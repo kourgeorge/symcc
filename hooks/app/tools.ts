@@ -948,7 +948,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       const answerOnly = str(a.answer)?.trim()
       const boardNow = answerOnly && askedBy ? await load($) : null
       // A paused board, or symcc turned off here, starts no work: the answer then takes the old path (task back to todo).
-      if (boardNow && modeOf(boardNow) !== 'paused' && onHere(boardNow) && workers.size + starting.size < boardNow.max_parallel && answerOnly && askedBy && $.agents.followUp && t.status === 'waiting' && t.ask?.by === 'worker' && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ['answer'])) {
+      if (boardNow && modeOf(boardNow) !== 'paused' && onHere(boardNow) && answerOnly && askedBy && $.agents.followUp && t.status === 'waiting' && t.ask?.by === 'worker' && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ['answer'])) {
         askedWorkers.delete(t.id)
         // T-1253: the board change is written first, then the answer is sent; if the send fails the change is undone,
         // so there is never more than one worker on the task.

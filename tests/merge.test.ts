@@ -3065,15 +3065,15 @@ test('T-1244: a message that fails or is not delivered starts a new worker as be
   }
 })
 
-test('T-1253: a full board (max_parallel reached): the answer does not resume the worker, the task goes to todo', async () => {
+test('T-1255: a full board (max_parallel 1, another worker running): the answer still resumes the same worker', async () => {
   try {
     const { w, followed } = await askedWorld(true, { max_parallel: 1 })
     workers.set('agent-other', { task: 'T-9', worktree: '/wt9', branch: 'symcc/T-9', since: Date.now() })
     await runTool(w.$, 'change', { task: 'T-1', answer: 'Use Foo' })
-    expect(followed).toEqual([])
-    expect(find(await load(w.$), 'T-1')!.status).toBe('todo')
-    expect(workers.has('agent-ask')).toBe(false)
-    expect(workers.size).toBe(1)
+    expect(followed.length).toBe(1)
+    expect(find(await load(w.$), 'T-1')!.status).toBe('doing')
+    expect(workers.get('agent-ask')?.task).toBe('T-1')
+    expect(workers.size).toBe(2)
   } finally {
     askedWorkers.clear()
     cleanUp()
