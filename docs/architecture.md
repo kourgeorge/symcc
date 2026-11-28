@@ -148,7 +148,9 @@ This is the list in `hooks/engine.ts`, by the file each name comes from (paths a
 
 **`hooks/app/roles`**: `changeRole`, `loadRoles`, `newRoleFile`, `roleDraftOf`, `roleLists`, `roleView`, `saveRoleDraft`
 
-**`hooks/app/scouts`**: `cancelScoutEdit`, `editScout`, `loadScoutResults`, `loadScoutRunHistory`, `newScout`, `readScoutRunReport`, `runScoutNow`, `saveScout`, `scoutPlace`, `scoutPlaceValue`, `setScoutPaused`
+**`hooks/app/scouts`**: `loadScoutResults`, `loadScoutRunHistory`, `readScoutRunReport`, `runScoutNow`, `scoutPlace`, `scoutPlaceValue`, `setScoutPaused`
+
+**`hooks/app/scout-edit`**: `cancelScoutEdit`, `editScout`, `newScout`, `saveScout`
 
 **`hooks/app/starts`**: `drainStarts`, `leadTurn`, `StartCancelled`
 
