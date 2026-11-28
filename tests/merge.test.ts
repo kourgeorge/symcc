@@ -3079,6 +3079,41 @@ test('T-1244: a message that fails or is not delivered starts a new worker as be
   }
 })
 
+test('T-1253: a full board (max_parallel reached): the answer does not resume the worker, the task goes to todo', async () => {
+  try {
+    const { w, followed } = await askedWorld(true, { max_parallel: 1 })
+    workers.set('agent-other', { task: 'T-9', worktree: '/wt9', branch: 'symcc/T-9', since: Date.now() })
+    await runTool(w.$, 'change', { task: 'T-1', answer: 'Use Foo' })
+    expect(followed).toEqual([])
+    expect(find(await load(w.$), 'T-1')!.status).toBe('todo')
+    expect(workers.has('agent-ask')).toBe(false)
+    expect(workers.size).toBe(1)
+  } finally {
+    askedWorkers.clear()
+    cleanUp()
+  }
+})
+
+test('T-1253: the board is changed before the answer is sent; a failed send leaves no resumed worker', async () => {
+  try {
+    const { w } = await askedWorld()
+    let seen = ''
+    w.$.agents.followUp = async () => {
+      seen = find(await load(w.$), 'T-1')!.status
+      throw new Error('gone')
+    }
+    await runTool(w.$, 'change', { task: 'T-1', answer: 'Use Foo' })
+    expect(seen).toBe('doing')
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('todo')
+    expect(t.details.split("Owner's answer").length).toBe(2)
+    expect(workers.has('agent-ask')).toBe(false)
+  } finally {
+    askedWorkers.clear()
+    cleanUp()
+  }
+})
+
 test('T-1239: a note on a task whose work is handed back (checker or tests) is not sent to the worker', async () => {
   try {
     const { w, sent } = await steerWorld()
