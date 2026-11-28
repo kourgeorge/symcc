@@ -1004,7 +1004,9 @@ export async function saveReport(host: Host, t: SymccTask, answer: string) {
  */
 export async function finishWork(host: Host, agentId: string, w: Pick<Worker, 'task' | 'worktree' | 'branch'>, answer: string, end: TurnEnd = { reason: 'answer' }, gaveUp: () => boolean = () => false, release?: Promise<unknown>, limit?: TurnLimit) {
   const ended = await finishTry(host, agentId, w, answer, end, gaveUp, release, limit)
-  if (ended && !gaveUp()) await clearScratch(host, w.worktree).catch(() => false)
+  // T-1254: a worker that asked the owner is resumed after the answer (same try): keep its .scratch/ (a new try empties it when it starts)
+  const asked = !!agentId && askedWorkers.get(w.task)?.agentId === agentId
+  if (ended && !gaveUp() && !asked) await clearScratch(host, w.worktree).catch(() => false)
 }
 
 /** finishWork's body: true when this try's outcome was written (its folder's .scratch/ may be emptied), false when it was not ours to end. */
