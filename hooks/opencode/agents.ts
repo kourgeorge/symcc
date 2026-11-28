@@ -286,7 +286,8 @@ export function opencodeAgents(api: OcSessionApi, o: OpencodeAgentsOptions): Ope
     },
     list: async () => [...runs.values()],
     async send(agentId, text) {
-      if (runs.get(agentId)?.status === 'running') await api.prompt({ sessionID: agentId, text, delivery: 'steer' })
+      if (runs.get(agentId)?.status !== 'running') throw new Error(`${agentId} is not running`)
+      await api.prompt({ sessionID: agentId, text, delivery: 'steer' })
     },
     async stop(agentId) {
       const r = runs.get(agentId)
