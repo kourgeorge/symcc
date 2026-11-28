@@ -30,6 +30,7 @@
 // the other two as one TuiState object), the two slots, the timer, startTui and loadTuiRuntime.
 import { DEFAULT_NAME, dataDir } from '../name'
 import { bandDraw, panelLines, LETTER_KEYS, type LetterKey, hasPage, actionCommand, PANEL_MARK, GROUPS_OPEN, scoutRunsIn, settingsPlace, SETTINGS_OPEN, CHOICE_KEYS, approveSent, NEW_OPEN_MS, type DefDraft, type ApproveSent, type ChoiceKey, type ViewFile, type Line, type PanelAction, type PanelHit, type PanelKey, type PanelGroup, type PanelTab, type BandHit } from './board-view'
+import { hasMergedChanges } from '../core/board-file'
 import { SETTING_GROUPS, isScoutRunReport, type SettingName } from '../board'
 import { resolveReport, type ReportPick } from '../core/task-sections'
 import { PARTS_KEY, safePartsFile, viewStubFilled, withViewParts } from '../core/board-parts'
@@ -282,7 +283,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
     readTaskParts()
     // T-1113: a done task with no Changes in the view file (older than the newest few): tell the engine it is open
     const t = id ? file()?.view.tasks.find(x => x.id === id) : undefined
-    if (t?.status === 'done' && !file()?.view.changes?.[id]) void send(panelSession || shownSession, { kind: 'show', id })
+    if (t && hasMergedChanges(t) && !file()?.view.changes?.[id]) void send(panelSession || shownSession, { kind: 'show', id })
     setRun('')
     setRunCursor(0)
     setScroll(0)

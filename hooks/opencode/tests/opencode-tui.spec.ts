@@ -2752,8 +2752,10 @@ test('T-627: drawnLines cuts a line into the rows it takes: at line breaks, and 
 })
 
 test('T-1113: opening a done task with no Changes in the view file tells the engine it is open (/symcc-task T-5); one with Changes sends nothing', async () => {
-  for (const has of [false, true]) {
-    const f0 = viewFile()
+  // cases: [has Changes already, has a merged commit]; a done task that can never have Changes sends nothing
+  for (const [has, merged] of [[false, true], [true, true], [false, false]] as const) {
+    const f1 = viewFile()
+    const f0: ViewFile = { ...f1, view: { ...f1.view, tasks: f1.view.tasks.map(t => (t.id === 'T-5' && merged ? { ...t, merged: 'a'.repeat(40) } : t)) } }
     const f: ViewFile = { ...f0, view: { ...f0.view, ...(has ? { changes: { 'T-5': { files: [{ file: 'src/a.ts', added: 1, removed: 0 }], error: '' } } } : {}) } }
     const sent: { name: string; text: string }[] = []
     const slots: { append: string; render: (input: never) => unknown }[] = []
@@ -2779,7 +2781,7 @@ test('T-1113: opening a done task with no Changes in the view file tells the eng
     await board.press('down', 'ses_1')
     await board.press('open', 'ses_1')
     expect(board.state().opened).toBe('T-5')
-    expect(sent.filter(s => s.name === 'symcc-task').map(s => ({ name: s.name, text: s.text }))).toEqual(has ? [] : [{ name: 'symcc-task', text: 'T-5' }])
+    expect(sent.filter(s => s.name === 'symcc-task').map(s => ({ name: s.name, text: s.text }))).toEqual(has || !merged ? [] : [{ name: 'symcc-task', text: 'T-5' }])
     board.stop()
   }
 })
