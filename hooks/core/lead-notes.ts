@@ -7,6 +7,11 @@ export type LeadNote = { day: string; text: string }
 const NOTE_START = /^Note \(lead(?:, ([^)]*))?\):\s*/
 const ANSWER_START = /^(?:Owner's answer\b|Follow-up question \(owner\b)/
 
+/** `details` with the owner's answer added as a new paragraph; ANSWER_START above reads this wording back. */
+export function withOwnerAnswer(details: string, answer: string, question?: string): string {
+  return `${details.trimEnd()}\n\nOwner's answer${question ? ` to "${question}"` : ''}: ${answer}`
+}
+
 /**
  * `details` split into the task's own text and the lead's notes (oldest first). A note is a paragraph that starts
  * "Note (lead, <day>): "; the paragraphs after it that are not another note or the owner's answer belong to it.

@@ -33,6 +33,7 @@ import { publish, enableHere, statusView } from './lead'
 import { orgMemTool, orgMemNow } from './org-mem'
 import { tasksListText } from '../core/task-list'
 import { clean } from '../core/text'
+import { withOwnerAnswer } from '../core/lead-notes'
 import { folderName } from '../core/banner'
 import { liveStatusText } from '../core/live-text'
 import { chatTasksText, chatStatusText, chatTaskText } from '../core/chat-text'
@@ -852,7 +853,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       const noted = note ? addDetailsText(t.details, note, dayOf(Date.now(), localOffset())) : undefined
       // The owner's answer is appended to the details too, so it counts toward the limit.
       const answerIn = str(a.answer)?.trim()
-      const answered = answerIn ? `${(noted ?? (str(a.details) || t.details)).trimEnd()}\n\nOwner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ''}: ${answerIn}` : undefined
+      const answered = answerIn ? withOwnerAnswer(noted ?? (str(a.details) || t.details), answerIn, t.ask?.text) : undefined
       const tooLong = detailsTooLong(clean(answered ?? noted ?? str(a.details) ?? '', Infinity).length)
       if (tooLong) throw new Error(tooLong)
       // T-1182/T-1194: a plain folder (no project) holds only scratch; a task given a project starts clean in a git copy.
@@ -929,7 +930,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
         try {
           for (const agentId of runningAgents) await $.agents.send(agentId, STEER_TEXT(note!))
           const answer = str(a.answer)?.trim()
-          const answered = answer ? `${(noted ?? t.details).trimEnd()}\n\nOwner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ''}: ${answer}` : undefined
+          const answered = answer ? withOwnerAnswer(noted ?? t.details, answer, t.ask?.text) : undefined
           await change($, x => {
             const cur = find(x, t.id) ?? t
             const p = { ...fields(), ...(answered ? { details: answered } : {}) }
@@ -961,7 +962,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
             const runs = cur?.status === 'waiting' ? reopenAsked(cur.runs, askedBy.agentId, at) : null
             if (!cur || !runs) return [x, false] as [Board, boolean]
             before = cur
-            const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker' }, runs, details: `${cur.details.trimEnd()}\n\nOwner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ''}: ${answerOnly}` }
+            const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker' }, runs, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text) }
             const lines = [...leadLines(changeLines(t, {}, false, answerOnly)), tryEntry(cur, 'stage', ANSWER_SAME_WORKER_LINE)]
             return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at, ...lines) }, at, S.N.dir), true] as [Board, boolean]
           })
@@ -999,7 +1000,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       const patch: Partial<BoardTask> = { status: keep ? t.status : 'todo', note: t.status === 'paused' ? t.note : wasDoing ? 'changed; restarting' : 'changed', ...(failedOnClash(t) ? { merge_main: true } : {}), ...fields() }
       // The owner's answer to a waiting task goes into its details (for the next worker) and its timeline.
       const answer = str(a.answer)?.trim()
-      if (answer) patch.details = `${(patch.details ?? t.details).trimEnd()}\n\nOwner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ''}: ${answer}`
+      if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text)
       await change($, x => {
         const cur = find(x, t.id) ?? t
         const lines = leadLines(changeLines(t, patch, wasDoing && !fresh, answer, note))

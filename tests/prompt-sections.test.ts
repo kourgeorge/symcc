@@ -6,7 +6,7 @@ import { buildPrompt, PROMPT_SECTIONS, PROMPT_ORDER, promptTemplate, type Prompt
 import { fillPlaceholders, taskValue } from '../hooks/core/prompt-fill'
 import { fillPrompt, fillRole, ROLE_PLACEHOLDERS, promptSectionLines } from '../hooks/core/prompts'
 import { roleSection, leadRoleText } from '../hooks/core/roles'
-import { splitLeadNotes, leadNotesText } from '../hooks/core/lead-notes'
+import { splitLeadNotes, leadNotesText, withOwnerAnswer } from '../hooks/core/lead-notes'
 import { checkerEntry, checkerProblems } from '../hooks/core/checker'
 import checkerText from '../prompts/checker'
 import { firstFinding,triesRows,triesTable } from '../hooks/core/tries-table'
@@ -75,6 +75,14 @@ test('(c) the lead\'s notes are split from "What to do" and listed oldest first 
   expect(notes.indexOf('second note')).toBeGreaterThan(notes.indexOf('first note'))
   // the owner's answer stays in the text
   expect(splitLeadNotes(`A\n\nNote (lead, 2026-11-20): n\n\nOwner's answer: yes`).text).toBe("A\n\nOwner's answer: yes")
+})
+
+test('withOwnerAnswer adds the answer as a paragraph that splitLeadNotes keeps in the text', () => {
+  expect(withOwnerAnswer('Do it.  \n', 'yes')).toBe("Do it.\n\nOwner's answer: yes")
+  expect(withOwnerAnswer('Do it.', 'Use Foo', 'Which name?')).toBe(`Do it.\n\nOwner's answer to "Which name?": Use Foo`)
+  expect(withOwnerAnswer('Do it.', 'yes', '')).toBe("Do it.\n\nOwner's answer: yes")
+  const d = withOwnerAnswer('Do it.\n\nNote (lead, 2026-11-20): n', 'Use Foo', 'Which name?')
+  expect(splitLeadNotes(d)).toEqual({ text: `Do it.\n\nOwner's answer to "Which name?": Use Foo`, notes: [{ day: '2026-11-20', text: 'n' }] })
 })
 
 test("(d) the owner's request and the why line come under \"Why, in the owner's words\"", () => {
