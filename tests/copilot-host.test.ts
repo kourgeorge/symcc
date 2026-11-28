@@ -178,6 +178,23 @@ test('/symcc writes the text board to the Copilot timeline (session.log) and sen
   await w.run.end()
 })
 
+test('T-965: a command whose answer is for the lead sends it once through host.lead (enqueue, symcc\'s source), and it is not taken for the owner\'s', async () => {
+  const w = await started()
+  w.sends.length = 0
+  const logged = w.logs.length
+  await w.command('symcc-scout').handler({ sessionId: 'cp-1', command: '/symcc-scout', commandName: 'symcc-scout', args: '' })
+  expect(w.logs.length).toBe(logged)
+  expect(w.sends.length).toBe(1)
+  expect(w.sends[0]!.mode).toBe('enqueue')
+  expect(w.sends[0]!.source).toBe(SYMCC_SOURCE)
+  expect(w.sends[0]!.prompt).toContain('No scouts yet')
+  const hook = w.opts.hooks!.handlers!.onUserPromptSubmitted!
+  const before = heard.owner?.text
+  await hook({ prompt: w.sends[0]!.prompt, sessionId: 'cp-1', workingDirectory: ROOT }, { sessionId: 'cp-1' })
+  expect(heard.owner?.text).toBe(before)
+  await w.run.end()
+})
+
 test('each prompt gets the lead\'s guide as additionalContext; the owner\'s prompt is heard, symcc\'s own send is not', async () => {
   const w = await started()
   const hook = w.opts.hooks!.handlers!.onUserPromptSubmitted!

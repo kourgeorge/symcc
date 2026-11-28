@@ -18,7 +18,6 @@ import { SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL } from '../core/scouts'
 import { COMMANDS, runCommand, toolCall, toolCallFailed, leadGuideText, ownerTyped, meanwhileForPrompt, type CommandAnswer } from '../app/symcc'
 import { S, useName, toolName } from '../app/state'
 import type { CpCommand, CpHooks, CpPreToolUseOutput, CpSession, CpTool } from './sdk'
-import { SYMCC_SOURCE } from './lead'
 import { preToolUse } from './guard'
 
 /** The arguments a tool is given, as an object (anything else is none). */
@@ -99,9 +98,9 @@ export function copilotCommandList(host: Host): { name: string; description: str
 
 /**
  * The slash commands: each runs symcc's runCommand with the text after it. An answer for the owner goes to the
- * timeline (session.log); any other is a prompt for the lead (enqueue, told to `sent` so it isn't taken for the owner's).
+ * timeline (session.log); any other is a prompt for the lead (host.lead.send: enqueue, remembered so it isn't taken for the owner's).
  */
-export function copilotCommands(host: Host, session: () => CpSession | undefined, sent: (prompt: string) => void = () => undefined): CpCommand[] {
+export function copilotCommands(host: Host, session: () => CpSession | undefined): CpCommand[] {
   return copilotCommandList(host).map(c => ({
     name: c.name,
     description: c.description,
@@ -112,8 +111,7 @@ export function copilotCommands(host: Host, session: () => CpSession | undefined
       const answer: CommandAnswer | null = await runCommand(host, c.runs, (ctx.args ?? '').trim()).catch((err: Error) => ({ text: `${S.N.name}: /${c.name} failed: ${err?.message ?? err}`, isTextDisplayOnly: true as const }))
       if (!answer) return
       if (answer.isTextDisplayOnly) return void (await s.log(answer.text).catch(() => undefined))
-      sent(answer.text)
-      await s.send({ prompt: answer.text, mode: 'enqueue', source: SYMCC_SOURCE })
+      await host.lead.send(answer.text)
     },
   }))
 }

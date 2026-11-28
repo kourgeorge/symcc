@@ -8,7 +8,7 @@
 // apart from the engine: ui.panel (view.ts) writes each published view to .<name>/view.json for it, while the
 // features say no panel and no band, so a /symcc the TUI doesn't take answers with the text board. With no `agents` given, no agent can start (its start is "not ready", so a task waits); with no
 // `lead`, a board update goes nowhere.
-import { type Host, type HostFeatures, type HostWords, noUi } from '../host'
+import { type Host, type HostFeatures, type HostWords, gitRepoRoot, noUi } from '../host'
 import { viewFilePanel } from './view'
 import { writeSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -87,10 +87,7 @@ export function opencodeHost(o: OpencodeHostOptions): Host {
     plugin: { name: 'symcc', root: o.pluginRoot ?? PLUGIN_ROOT },
     session: {
       id: async () => id,
-      async repo() {
-        const r = await runCommand(['git', 'rev-parse', '--show-toplevel'], { cwd: o.dir, timeoutMs: 15_000 })
-        return r.exitCode === 0 && r.stdout.trim() ? { root: r.stdout.trim() } : null
-      },
+      repo: () => gitRepoRoot(runCommand, o.dir),
       root: async () => o.dir,
       usage: async () => ({}),
     },

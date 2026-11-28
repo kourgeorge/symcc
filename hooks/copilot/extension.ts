@@ -78,7 +78,7 @@ export async function startCopilot(o: CopilotStartOptions): Promise<CopilotRun> 
   }
   ref.session = await joinSession({
     tools: { definitions: copilotTools(host) },
-    commands: copilotCommands(host, () => ref.session, remember),
+    commands: copilotCommands(host, () => ref.session),
     hooks: { handlers: copilotHooks(host, o.dir, ours, end) },
     ...(agents ? { requestedEnvironmentVariables: [...PROVIDER_SECRETS] } : {}),
   })

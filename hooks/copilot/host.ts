@@ -8,7 +8,7 @@
 // The agents (workers, checkers and scouts as SDK child sessions, each in its own folder with its own guard) are
 // agents.ts (T-959), given in as `agents` by extension.ts when its entry hands it the SDK; with none given (no SDK)
 // no agent can start: its start is "not ready", so its task waits. Not built yet: a band (a statusLine script).
-import { type Host, type HostFeatures, type HostWords, noUi } from '../host'
+import { type Host, type HostFeatures, type HostWords, gitRepoRoot, noUi } from '../host'
 import type { CpSession } from './sdk'
 import { copilotLead } from './lead'
 
@@ -72,10 +72,7 @@ export function copilotHost(o: CopilotHostOptions): Host {
     session: {
       // lead.json's owner: this Copilot session (a new one after /clear)
       id: async () => `copilot-${o.session()?.sessionId ?? 'unjoined'}`,
-      async repo() {
-        const r = await o.system.run(['git', 'rev-parse', '--show-toplevel'], { cwd: o.dir, timeoutMs: 15_000 })
-        return r.exitCode === 0 && r.stdout.trim() ? { root: r.stdout.trim() } : null
-      },
+      repo: () => gitRepoRoot(o.system.run, o.dir),
       root: async () => o.dir,
       usage: async () => ({}),
     },

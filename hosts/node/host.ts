@@ -8,7 +8,7 @@ import { readFile, writeFile, mkdir, readdir, lstat, stat, realpath, access } fr
 import { spawn, spawnSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type Host, type HostFeatures, type HostFileEntry, type HostFileStat, type HostProcess, type HostProcesses, type HostRunResult, SYMCC_WORDS, etimeArgv, holderFromPs, manifestVersion, noUi, startFromEtime } from '../../hooks/host'
+import { type Host, type HostFeatures, type HostFileEntry, type HostFileStat, type HostProcess, type HostProcesses, type HostRunResult, SYMCC_WORDS, etimeArgv, gitRepoRoot, holderFromPs, manifestVersion, noUi, startFromEtime } from '../../hooks/host'
 
 /** What this host can do: no screen, and the lead is told when the CLI asks (it prints the update). */
 export const NODE_FEATURES: HostFeatures = { panel: false, band: false, wakeLead: 'next-turn', planMode: false, leadUsage: false, startQueue: false }
@@ -169,10 +169,7 @@ export function nodeHost(o: NodeHostOptions): Host {
     plugin: { name: 'symcc', root: pluginRoot, version: () => manifestVersion(nodeFs, pluginRoot) },
     session: {
       id: async () => id,
-      async repo() {
-        const r = await runCommand(['git', 'rev-parse', '--show-toplevel'], { cwd: o.root })
-        return r.exitCode === 0 && r.stdout.trim() ? { root: r.stdout.trim() } : null
-      },
+      repo: () => gitRepoRoot(runCommand, o.root),
       root: async () => o.root,
       usage: async () => {
         const usd = o.cost?.()

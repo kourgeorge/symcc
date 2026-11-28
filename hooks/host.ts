@@ -370,3 +370,9 @@ export const noUi: Host['ui'] = {
 export async function manifestVersion(fs: Pick<Host['fs'], 'read'>, root: string): Promise<string> {
   return versionOf(await fs.read(`${root}/.claude-plugin/plugin.json`).catch(() => ''))
 }
+
+/** host.session.repo's answer: the git repo folder `cwd` is in (git rev-parse --show-toplevel, 15 s at most), or null. */
+export async function gitRepoRoot(run: Host['run'], cwd: string): Promise<{ root: string } | null> {
+  const r = await run(['git', 'rev-parse', '--show-toplevel'], { cwd, timeoutMs: 15_000 })
+  return r.exitCode === 0 && r.stdout.trim() ? { root: r.stdout.trim() } : null
+}
