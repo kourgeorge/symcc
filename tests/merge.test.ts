@@ -2512,6 +2512,20 @@ test("a worker's ask_owner question makes the task wait for the owner with the q
   expect(w.calls).not.toContain(`root: git worktree remove --force ${WT}`)
 })
 
+test("T-1254: a worker that asked the owner keeps its .scratch/ (it carries on after the answer); a try that ends normally empties it", async () => {
+  try {
+    const asked = await workerAnswers('I asked the owner.', { ask: { question: 'Which name?' }, before: w => { w.$.agents.followUp = async () => undefined } })
+    expect(asked.t.status).toBe('waiting')
+    expect(askedWorkers.get('T-1')?.agentId).toBe('ag1')
+    expect(asked.w.calls.some(c => c.startsWith('rm ') && c.includes('.scratch'))).toBe(false)
+  } finally {
+    askedWorkers.clear()
+  }
+  const failed = await workerAnswers('stopped', { end: { reason: 'aborted' } })
+  expect(failed.t.status).toBe('failed')
+  expect(failed.w.calls).toContain(`rm -rf ${WT}/.scratch`)
+})
+
 test("a worker's question with options saves the options, and the lead is told to offer them", async () => {
   const { t } = await workerAnswers('', { notify: 'off', ask: { question: 'Which colour?', options: ['red', 'blue', 'green'] } })
   expect(t.status).toBe('waiting')
