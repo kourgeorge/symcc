@@ -280,6 +280,9 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
     setTaskPick(undefined)
     readTaskReport()
     readTaskParts()
+    // T-1113: a done task with no Changes in the view file (older than the newest few): tell the engine it is open
+    const t = id ? file()?.view.tasks.find(x => x.id === id) : undefined
+    if (t?.status === 'done' && !file()?.view.changes?.[id]) void send(panelSession || shownSession, { kind: 'show', id })
     setRun('')
     setRunCursor(0)
     setScroll(0)

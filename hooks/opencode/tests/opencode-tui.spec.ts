@@ -2751,6 +2751,39 @@ test('T-627: drawnLines cuts a line into the rows it takes: at line breaks, and 
   expect(drawnLines([{ text: 'x'.repeat(20), color: 'text' }], 8).map(lineText)).toEqual(['xxxxxxxx', 'xxxxxxxx', 'xxxx'])
 })
 
+test('T-1113: opening a done task with no Changes in the view file tells the engine it is open (/symcc-task T-5); one with Changes sends nothing', async () => {
+  for (const has of [false, true]) {
+    const f0 = viewFile()
+    const f: ViewFile = { ...f0, view: { ...f0.view, ...(has ? { changes: { 'T-5': { files: [{ file: 'src/a.ts', added: 1, removed: 0 }], error: '' } } } : {}) } }
+    const sent: { name: string; text: string }[] = []
+    const slots: { append: string; render: (input: never) => unknown }[] = []
+    const ctx: TuiContext = {
+      location: { directory: '/work/proj' },
+      theme: {},
+      renderer: { width: 120, height: 200 },
+      client: { session: { command: async (i: { name: string; text: string }) => void sent.push(unmarked(i)) } },
+      keymap: { layer: () => undefined },
+      ui: {
+        toast: { show: () => undefined },
+        dialog: { prompt: async () => undefined, select: async () => undefined },
+        panel: { open: () => true, close: () => undefined, current: () => undefined },
+        slot: claim => (slots.push(claim as never), () => undefined),
+      },
+    }
+    const board = startTui(ctx, { runtime: fakeRuntime(), readText: async p => (p === '/work/proj/.symcc/view.json' ? viewFileText(f) : Promise.reject(new Error('missing'))), every: () => () => undefined, now: () => NOW })
+    await board.refresh()
+    slots.find(s => s.append === 'session.panel')!.render({ name: BOARD_PANEL, sessionID: 'ses_1', width: 100, focused: true, close: () => undefined, focus: () => undefined } as never)
+    const ids = panelLines(f, { opened: '', cursor: 0 }, NOW, 100).ids
+    for (let i = 0; i < ids.indexOf('group:done'); i++) await board.press('down', 'ses_1')
+    await board.press('open', 'ses_1')
+    await board.press('down', 'ses_1')
+    await board.press('open', 'ses_1')
+    expect(board.state().opened).toBe('T-5')
+    expect(sent.filter(s => s.name === 'symcc-task').map(s => ({ name: s.name, text: s.text }))).toEqual(has ? [] : [{ name: 'symcc-task', text: 'T-5' }])
+    board.stop()
+  }
+})
+
 test('T-675: a done task\'s page draws before its parts file is read, and when it is missing (empty timeline, no error)', async () => {
   const f0 = viewFile()
   const timeline = [{ kind: 'merged', at: AT, text: 'try 1: merged after a long road' }]

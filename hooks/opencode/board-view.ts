@@ -999,6 +999,8 @@ export type PanelAction =
   | { kind: 'reject'; id: string; reason: string }
   /** show the files a task in review changed */
   | { kind: 'diff'; id: string }
+  /** (T-1113) tell the engine which task page is open, so its Changes are read: /<name>-task T-5 */
+  | { kind: 'show'; id: string }
   | { kind: 'answer'; id: string; answer: string }
   /** one of the task page's other actions: /<name>-task T-5 <verb> [arg] (drop's reason, role's name, review's on|off) */
   | { kind: 'task'; id: string; verb: TaskVerb; arg?: string }
@@ -1039,6 +1041,7 @@ const defCommandWord = (def: 'role' | 'kind') => (def === 'kind' ? 'type' : def)
 export function actionCommand(a: PanelAction, name: string = DEFAULT_NAME): { name: string; text: string } {
   if (a.kind === 'approve') return { name: `${name}-approve`, text: a.id }
   if (a.kind === 'reject') return { name: `${name}-reject`, text: `${a.id} ${a.reason.trim()}` }
+  if (a.kind === 'show') return { name: `${name}-task`, text: a.id }
   if (a.kind === 'diff') return { name: `${name}-diff`, text: a.id }
   if (a.kind === 'task') return { name: `${name}-task`, text: `${a.id} ${a.verb} ${a.arg?.trim() ?? ''}`.trim() }
   if (a.kind === 'scout') return { name: `${name}-scout`, text: a.paused === undefined ? a.scout : `${a.scout} ${a.paused ? 'pause' : 'resume'}` }

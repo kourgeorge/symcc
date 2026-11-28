@@ -10,6 +10,7 @@ import { hasMergedChanges, type BoardTask } from '../hooks/core/board-file'
 import { STUB_KEYS } from '../hooks/core/board-parts'
 import { when } from '../hooks/core/days'
 import { fakeHost } from './fake-host'
+import { changesOf } from '../hooks/opencode/view'
 
 const sha = (c: string) => c.repeat(40)
 const NOW = Date.parse('2026-11-26T12:00:00.000Z')
@@ -249,4 +250,17 @@ test('T-1127: a failed message read on a merge commit is not kept', async () => 
   const t = task({ id: 'T-9', merged })
   expect(await mergedChanges(host.host, t)).toBe(null)
   expect((await mergedChanges(host.host, t))?.before).toBe(sha('c'))
+})
+
+test('T-1113: changesOf reads the 20 newest done tasks and also the one task open in the board', async () => {
+  const merged = sha('d')
+  const w = gitWorld({ commits: { [merged]: { parents: [sha('b'), sha('c')], message: 'x' } }, numstat: NUMSTAT })
+  const tasks = Array.from({ length: 22 }, (_, i) => task({ id: `T-${i + 1}`, merged, updated_at: `2026-11-26T11:${String(i).padStart(2, '0')}:00.000Z` })) as unknown as SymccTask[]
+  const view = { tasks } as never
+  const plain = await changesOf(w.$, view)
+  expect(Object.keys(plain).length).toBe(20)
+  expect(plain['T-1']).toBe(undefined)
+  const withOpen = await changesOf(w.$, view, 'T-1')
+  expect(Object.keys(withOpen).length).toBe(21)
+  expect(withOpen['T-1']?.files.length).toBe(2)
 })

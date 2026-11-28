@@ -31,7 +31,11 @@ export async function resetPane($: Host, which?: PaneTab, task = '') {
  * A host with no panel (features.panel off) opens nothing: it answers isPlaced false, so the callers answer in text.
  */
 export async function openPane($: Host, o: { tab?: PaneTab; task?: string; focus?: boolean; quiet?: boolean } = {}) {
-  if (!$.features.panel) return { isPlaced: false }
+  if (!$.features.panel) {
+    // T-1113: no panel here, but the host's board (OpenCode's) still wants to know which task is open
+    if (o.task) await updateOpened($, () => o.task!)
+    return { isPlaced: false }
+  }
   const go = async () => {
     // the notice is fresh when the panel opens; not while git is missing (T-887: the Mac's git stand-in opens Apple's install pop-up)
     if (!S.fresh && !allGitReady() && S.gitState !== 'no-git') await recheckGit($).catch(() => undefined)
