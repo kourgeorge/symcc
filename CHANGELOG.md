@@ -2,6 +2,14 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `docs/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## 0.6.4 (2026-11-28)
+
+### Changed
+- Your answer to a worker's question goes back to the same worker when it can still be reached, instead of starting a new try.
+- Board changes and the lead's heartbeat are faster: one fewer process each, and the branch is read straight from `.git/HEAD`.
+- OpenCode: Changes now show for older done tasks, and board changes no longer wait for the view file.
+- Copilot slash commands send your message to the lead directly.
+
 ## 0.6.3 (2026-11-28)
 
 ### Added

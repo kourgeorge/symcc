@@ -95,6 +95,23 @@ function goOnRun(runs, now) {
   const agents = rest.agents ? { agents: rest.agents.map((a, i) => i === at ? { ...a, ended: a.ended ?? step.at, ended_by: "restarted" } : a.ended ? a : { ...a, ended: step.at }) } : {};
   return [...runs.slice(0, -1), { ...rest, ...agents, restarts: [...restartsOf(last), step] }];
 }
+function reopenAsked(runs, agentId, now) {
+  const last = runs?.at(-1);
+  if (!runs || !last || !last.ended || last.ended_by !== "asked")
+    return null;
+  const at = agentsOf(last).findLastIndex((a) => a.kind === "worker" && a.id === agentId && a.ended_by !== "restarted" && a.ended_by !== "dropped");
+  if (at < 0)
+    return null;
+  const { ended, ended_by: _b, ended_note: _n, ...rest } = last;
+  const step = { at: ended, why: "the owner answered", started: now };
+  const agents = agentsOf(last).map((a, i) => {
+    if (i !== at)
+      return a;
+    const { ended: _e, ended_by: _x, ...open } = a;
+    return open;
+  });
+  return [...runs.slice(0, -1), { ...rest, agents, restarts: [...restartsOf(last), step] }];
+}
 function undoGoOn(runs) {
   const last = runs?.at(-1);
   const step = restartsOf(last).at(-1);
@@ -1532,6 +1549,8 @@ ${para}` : para;
 }
 var noteAddedLine = (note) => quotedLine("the lead added a note", note);
 var STEER_TEXT = (note) => `A note was added to your task (from the lead): ${note.trim()}. Take it into account and carry on; don't start over.`;
+var ANSWER_TEXT = (answer) => `The owner answered your question: ${answer.trim()}. Carry on from where you stopped.`;
+var ANSWER_SAME_WORKER_LINE = "the owner's answer went to the same worker";
 var noteSteeredLine = (note) => quotedLine("lead steered the worker", note);
 function detailsBothRefusal(a) {
   const given = (v) => typeof v === "string" && v.trim() !== "";
@@ -9578,6 +9597,10 @@ var noUi = {
 async function manifestVersion(fs, root) {
   return versionOf(await fs.read(`${root}/.claude-plugin/plugin.json`).catch(() => ""));
 }
+async function gitRepoRoot(run, cwd) {
+  const r = await run(["git", "rev-parse", "--show-toplevel"], { cwd, timeoutMs: 15000 });
+  return r.exitCode === 0 && r.stdout.trim() ? { root: r.stdout.trim() } : null;
+}
 
 // hooks/app/state.ts
 var noPanel = {
@@ -9717,6 +9740,7 @@ var toolName = (tool) => S.W.tool(S.N.name, tool);
 var skippedRoles = new Map;
 var skippedKinds = new Map;
 var workers = new Map;
+var askedWorkers = new Map;
 var starting = new Set;
 var queuedWorkers = new Map;
 var finishing = new Set;
@@ -11991,97 +12015,6 @@ async function runScoutNow(host, name) {
   });
   return `scout ${s.name} is starting`;
 }
-async function readScoutFile(host, scout) {
-  const rel = safeScoutFile(scout, S.N.name);
-  if (rel === null)
-    return null;
-  const file = path(rel);
-  return await host.fs.exists(file).catch(() => false) ? await host.fs.read(file).catch(() => null) : null;
-}
-var findingsOf = (v) => scoutFindingsChoice(v) ?? "";
-async function scoutFindingsFor(host, name) {
-  const text = await readScoutFile(host, name);
-  return text === null ? undefined : parseScout(name, text)?.findings;
-}
-var leadEvery = (v) => typeof v === "number" ? Number.isSafeInteger(v) && v >= 0 ? v : null : typeof v === "string" ? everyMinutesOf(v) : null;
-async function leadScouts(host, a) {
-  const action = typeof a.action === "string" && a.action.trim() ? a.action.trim().toLowerCase() : "list";
-  const name = typeof a.name === "string" ? a.name.trim() : "";
-  if (action === "pause" || action === "resume")
-    return "only the owner pauses or resumes scouts";
-  if (action === "add") {
-    const bad = leadScoutNameError(name);
-    if (bad)
-      return bad;
-  } else if (name) {
-    if (safeScoutFile(name, S.N.name) === null)
-      return `"${name}" is not a valid scout name: ${SCOUT_FILE_NAME_RULE} (and no "." or ".." alone)`;
-  } else if (action !== "list" && action !== "run")
-    return `say which scout to ${action} (name)`;
-  const defs = await scheduleScouts(host);
-  const have = () => `have: ${defs.map((d) => d.name).join(", ") || "none"}`;
-  const known = defs.some((d) => d.name === name);
-  if (action === "list") {
-    if (!name)
-      return leadScoutsText([...scoutState.values()], Date.now(), S.N.scouts);
-    const st = scoutState.get(name);
-    if (!st || !known)
-      return `no scout named ${name} (${have()})`;
-    await pausedNow(host, st).catch(() => {
-      return;
-    });
-    return leadScoutText(st, Date.now(), true, await scoutRunsWithTasks(host, name).catch(() => []));
-  }
-  if (action === "run") {
-    if (!name)
-      return "say which scout to run (name)";
-    return runScoutNow(host, name);
-  }
-  if (action !== "add" && action !== "edit" && action !== "remove")
-    return `unknown action "${action}": use list, add, edit, remove or run`;
-  const file = safeScoutFile(name, S.N.name);
-  const old = await readScoutFile(host, name);
-  if (action === "remove") {
-    if (old === null && !known)
-      return `no scout named ${name} (${have()})`;
-    const r = await host.run(["rm", "-f", "--", path(file)]);
-    if (r.exitCode !== 0)
-      return `could not remove ${file}: ${r.stderr || r.stdout || `exit ${r.exitCode}`}`;
-    await scheduleScouts(host);
-    await publish(host, await load(host));
-    host.ui.refresh();
-    return `removed scout ${name} (${file})`;
-  }
-  if (action === "add" && (old !== null || known))
-    return `a scout named ${name} already exists; use action "edit" to change it`;
-  if (action === "edit" && old === null)
-    return `no scout named ${name} (${have()})`;
-  const def = old === null ? null : parseScout(name, old);
-  const everyGiven = a.every_minutes !== undefined && a.every_minutes !== null && a.every_minutes !== "";
-  const every = everyGiven ? leadEvery(a.every_minutes) : def && !def.bad_every ? def.every_minutes : null;
-  if (every === null)
-    return everyGiven || action === "add" ? "every_minutes must be a whole number: 0 for only on demand, or 1 or more" : `${name}'s every_minutes in its file is not valid; give every_minutes`;
-  const prompt = typeof a.prompt === "string" && a.prompt.trim() ? a.prompt : def?.prompt ?? "";
-  if (!prompt.trim())
-    return "prompt is missing: say in plain words what the scout looks for";
-  const model = typeof a.model === "string" ? a.model.trim() : def?.model ?? "";
-  if (a.findings !== undefined && a.findings !== null && !/^(auto|backlog|default|)$/i.test(String(a.findings).trim()))
-    return "findings must be auto, backlog or default (default: follow the board setting)";
-  const findings = a.findings === undefined || a.findings === null ? def?.findings ?? "" : findingsOf(String(a.findings));
-  const given = a.projects === undefined || a.projects === null ? undefined : scoutProjectNames(Array.isArray(a.projects) ? a.projects.join(" ") : String(a.projects)).filter((n) => n.toLowerCase() !== "none");
-  const projects = given ?? def?.projects ?? [];
-  if (given?.length) {
-    const bad = scoutProjectsError(given, S.projects);
-    if (bad)
-      return `projects refused: ${bad}`;
-  }
-  await host.run(["mkdir", "-p", path(S.N.scouts)]);
-  await host.fs.write(path(file), scoutText(old, { every_minutes: every, model, findings, projects }, prompt));
-  await scheduleScouts(host);
-  await publish(host, await load(host));
-  host.ui.refresh();
-  return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every)}${model ? `, model ${model}` : ""}${findings ? `, findings → ${findings}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
-}
 
 // hooks/app/migrate-data.ts
 var MOST_ARCHIVE_FILES2 = 1000;
@@ -12895,11 +12828,14 @@ async function takeLock(host) {
   const mine = lockText(me, Date.now(), selfProcess(host));
   const tmp = tmpFor(lock);
   await host.fs.write(tmp, mine);
+  let linked = false;
   try {
     const until = Date.now() + 5000;
     for (;; ) {
-      if ((await host.run(["ln", tmp, lock])).exitCode === 0)
+      if ((await host.run(["sh", "-c", 'ln "$1" "$2" && rm -f "$1"', "sh", tmp, lock])).exitCode === 0) {
+        linked = true;
         return mine;
+      }
       const held = await host.fs.read(lock).catch(() => null);
       const st = await host.fs.stat(lock).catch(() => null);
       if (held !== null && isLockStale(held, Date.now(), st?.mtimeMs, undefined, await holderAlive(host, held))) {
@@ -12912,9 +12848,10 @@ async function takeLock(host) {
       await host.clock.sleep(100);
     }
   } finally {
-    await host.run(["rm", "-f", tmp]).catch(() => {
-      return;
-    });
+    if (!linked)
+      await host.run(["rm", "-f", tmp]).catch(() => {
+        return;
+      });
   }
 }
 function selfProcess(host) {
@@ -15008,6 +14945,99 @@ async function playSample(host, set) {
   return null;
 }
 
+// hooks/app/scout-edit.ts
+async function readScoutFile(host, scout) {
+  const rel = safeScoutFile(scout, S.N.name);
+  if (rel === null)
+    return null;
+  const file = path(rel);
+  return await host.fs.exists(file).catch(() => false) ? await host.fs.read(file).catch(() => null) : null;
+}
+var findingsOf = (v) => scoutFindingsChoice(v) ?? "";
+async function scoutFindingsFor(host, name) {
+  const text = await readScoutFile(host, name);
+  return text === null ? undefined : parseScout(name, text)?.findings;
+}
+var leadEvery = (v) => typeof v === "number" ? Number.isSafeInteger(v) && v >= 0 ? v : null : typeof v === "string" ? everyMinutesOf(v) : null;
+async function leadScouts(host, a) {
+  const action = typeof a.action === "string" && a.action.trim() ? a.action.trim().toLowerCase() : "list";
+  const name = typeof a.name === "string" ? a.name.trim() : "";
+  if (action === "pause" || action === "resume")
+    return "only the owner pauses or resumes scouts";
+  if (action === "add") {
+    const bad = leadScoutNameError(name);
+    if (bad)
+      return bad;
+  } else if (name) {
+    if (safeScoutFile(name, S.N.name) === null)
+      return `"${name}" is not a valid scout name: ${SCOUT_FILE_NAME_RULE} (and no "." or ".." alone)`;
+  } else if (action !== "list" && action !== "run")
+    return `say which scout to ${action} (name)`;
+  const defs = await scheduleScouts(host);
+  const have = () => `have: ${defs.map((d) => d.name).join(", ") || "none"}`;
+  const known = defs.some((d) => d.name === name);
+  if (action === "list") {
+    if (!name)
+      return leadScoutsText([...scoutState.values()], Date.now(), S.N.scouts);
+    const st = scoutState.get(name);
+    if (!st || !known)
+      return `no scout named ${name} (${have()})`;
+    await pausedNow(host, st).catch(() => {
+      return;
+    });
+    return leadScoutText(st, Date.now(), true, await scoutRunsWithTasks(host, name).catch(() => []));
+  }
+  if (action === "run") {
+    if (!name)
+      return "say which scout to run (name)";
+    return runScoutNow(host, name);
+  }
+  if (action !== "add" && action !== "edit" && action !== "remove")
+    return `unknown action "${action}": use list, add, edit, remove or run`;
+  const file = safeScoutFile(name, S.N.name);
+  const old = await readScoutFile(host, name);
+  if (action === "remove") {
+    if (old === null && !known)
+      return `no scout named ${name} (${have()})`;
+    const r = await host.run(["rm", "-f", "--", path(file)]);
+    if (r.exitCode !== 0)
+      return `could not remove ${file}: ${r.stderr || r.stdout || `exit ${r.exitCode}`}`;
+    await scheduleScouts(host);
+    await publish(host, await load(host));
+    host.ui.refresh();
+    return `removed scout ${name} (${file})`;
+  }
+  if (action === "add" && (old !== null || known))
+    return `a scout named ${name} already exists; use action "edit" to change it`;
+  if (action === "edit" && old === null)
+    return `no scout named ${name} (${have()})`;
+  const def = old === null ? null : parseScout(name, old);
+  const everyGiven = a.every_minutes !== undefined && a.every_minutes !== null && a.every_minutes !== "";
+  const every = everyGiven ? leadEvery(a.every_minutes) : def && !def.bad_every ? def.every_minutes : null;
+  if (every === null)
+    return everyGiven || action === "add" ? "every_minutes must be a whole number: 0 for only on demand, or 1 or more" : `${name}'s every_minutes in its file is not valid; give every_minutes`;
+  const prompt = typeof a.prompt === "string" && a.prompt.trim() ? a.prompt : def?.prompt ?? "";
+  if (!prompt.trim())
+    return "prompt is missing: say in plain words what the scout looks for";
+  const model = typeof a.model === "string" ? a.model.trim() : def?.model ?? "";
+  if (a.findings !== undefined && a.findings !== null && !/^(auto|backlog|default|)$/i.test(String(a.findings).trim()))
+    return "findings must be auto, backlog or default (default: follow the board setting)";
+  const findings = a.findings === undefined || a.findings === null ? def?.findings ?? "" : findingsOf(String(a.findings));
+  const given = a.projects === undefined || a.projects === null ? undefined : scoutProjectNames(Array.isArray(a.projects) ? a.projects.join(" ") : String(a.projects)).filter((n) => n.toLowerCase() !== "none");
+  const projects = given ?? def?.projects ?? [];
+  if (given?.length) {
+    const bad = scoutProjectsError(given, S.projects);
+    if (bad)
+      return `projects refused: ${bad}`;
+  }
+  await host.run(["mkdir", "-p", path(S.N.scouts)]);
+  await host.fs.write(path(file), scoutText(old, { every_minutes: every, model, findings, projects }, prompt));
+  await scheduleScouts(host);
+  await publish(host, await load(host));
+  host.ui.refresh();
+  return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every)}${model ? `, model ${model}` : ""}${findings ? `, findings → ${findings}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
+}
+
 // hooks/core/task-branch.ts
 var TASK_BRANCH_MAIN = 40;
 var TASK_BRANCH_COMMITS = 100;
@@ -16052,8 +16082,11 @@ async function resetPane($, which, task2 = "") {
   await updateTab($, () => which);
 }
 async function openPane($, o = {}) {
-  if (!$.features.panel)
+  if (!$.features.panel) {
+    if (o.task)
+      await updateOpened($, () => o.task);
     return { isPlaced: false };
+  }
   const go = async () => {
     if (!S.fresh && !allGitReady() && S.gitState !== "no-git")
       await recheckGit($).catch(() => {
@@ -17567,6 +17600,33 @@ Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answer2}` : undefin
           steerFailed = `; the note could not be sent to the running worker (${err?.message ?? err}), so it restarts`;
         }
       }
+      const askedBy = askedWorkers.get(t.id);
+      const answerOnly = str(a.answer)?.trim();
+      const boardNow = answerOnly && askedBy ? await load($) : null;
+      if (boardNow && modeOf(boardNow) !== "paused" && onHere(boardNow) && answerOnly && askedBy && $.agents.followUp && t.status === "waiting" && t.ask?.by === "worker" && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ["answer"])) {
+        askedWorkers.delete(t.id);
+        try {
+          const sent = await $.agents.followUp(askedBy.agentId, ANSWER_TEXT(answerOnly));
+          if (sent?.isDelivered === false)
+            throw new Error("the host did not deliver it");
+          const at2 = now();
+          const resumed = await change($, (x) => {
+            const cur = find(x, t.id);
+            const runs2 = cur?.status === "waiting" ? reopenAsked(cur.runs, askedBy.agentId, at2) : null;
+            if (!cur || !runs2)
+              return [x, false];
+            const p = { status: "doing", note: "worker on it", live: { session: S.me, phase: "worker" }, runs: runs2, details: `${cur.details.trimEnd()}
+
+Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answerOnly}` };
+            const lines = [...leadLines(changeLines(t, {}, false, answerOnly)), tryEntry(cur, "stage", ANSWER_SAME_WORKER_LINE)];
+            return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at2, ...lines) }, at2, S.N.dir), true];
+          });
+          if (resumed) {
+            workers.set(askedBy.agentId, { task: t.id, worktree: askedBy.worktree, branch: askedBy.branch, since: Date.now() });
+            return `${t.id} answered; the answer went to the same worker, which carries on (no new worker)`;
+          }
+        } catch {}
+      }
       const wasDoing = t.status === "doing";
       const fresh = wasDoing && freshTry(t, Date.now());
       if (wasDoing)
@@ -18694,6 +18754,8 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
     const options = q.options;
     if (await writeIfSame(host, t, (cur) => ({ status: "waiting", ask: { ...q, text: question.slice(0, 1000), asked_at: now() }, note: "waiting for you", timeline: withTimeline(cur.timeline, now(), tryEntry(t, "asked", `worker asked: ${question}`, { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "asked", "question") })))
       return false;
+    if (host.agents.followUp && agentId)
+      askedWorkers.set(t.id, { agentId, attempts: Number(t.attempts) || 0, worktree: w.worktree, branch: w.branch });
     sayNeedsYou(host, b, t, question);
     tellLead(host, workerQuestionText(t.id, question, options), { urgent: true });
   } else if (need.length) {
@@ -19215,6 +19277,10 @@ var repoOf = (t) => {
 async function currentBranch($, cwd = S.root) {
   if (!S.root)
     return "";
+  const head = await $.fs.read(`${cwd.replace(/\/+$/, "")}/.git/HEAD`).catch(() => "");
+  const m = /^ref: refs\/heads\/([^\n]+)\n?$/.exec(head);
+  if (m)
+    return m[1].trim();
   return (await git($, ["symbolic-ref", "--short", "-q", "HEAD"], cwd).catch(() => null))?.stdout.trim() ?? "";
 }
 async function branchList($, cwd = S.root) {
@@ -21606,10 +21672,7 @@ function copilotHost(o) {
     plugin: { name: "symcc", root: o.pluginRoot },
     session: {
       id: async () => `copilot-${o.session()?.sessionId ?? "unjoined"}`,
-      async repo() {
-        const r = await o.system.run(["git", "rev-parse", "--show-toplevel"], { cwd: o.dir, timeoutMs: 15000 });
-        return r.exitCode === 0 && r.stdout.trim() ? { root: r.stdout.trim() } : null;
-      },
+      repo: () => gitRepoRoot(o.system.run, o.dir),
       root: async () => o.dir,
       usage: async () => ({})
     },
@@ -21874,9 +21937,7 @@ function copilotCommandList(host) {
     list2.splice(at3 < 0 ? list2.length : at3 + 1, 0, { name: board, description: `Show the ${S.N.name} board as text in the chat (as /${S.N.name}; there is no board panel here)`, runs: S.N.name });
   return list2;
 }
-function copilotCommands(host, session, sent = () => {
-  return;
-}) {
+function copilotCommands(host, session) {
   return copilotCommandList(host).map((c) => ({
     name: c.name,
     description: c.description,
@@ -21892,8 +21953,7 @@ function copilotCommands(host, session, sent = () => {
         return void await s.log(answer.text).catch(() => {
           return;
         });
-      sent(answer.text);
-      await s.send({ prompt: answer.text, mode: "enqueue", source: SYMCC_SOURCE });
+      await host.lead.send(answer.text);
     }
   }));
 }
@@ -22166,7 +22226,7 @@ async function startCopilot(o) {
   };
   ref.session = await joinSession({
     tools: { definitions: copilotTools(host) },
-    commands: copilotCommands(host, () => ref.session, remember2),
+    commands: copilotCommands(host, () => ref.session),
     hooks: { handlers: copilotHooks(host, o.dir, ours, end2) },
     ...agents2 ? { requestedEnvironmentVariables: [...PROVIDER_SECRETS] } : {}
   });
