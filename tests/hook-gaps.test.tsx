@@ -8,7 +8,7 @@ import type { On } from 'claude-code'
 import { type Board, LEAD_BEAT_MS, addTask, emptyBoard, patchTask } from '../hooks/board'
 import { runBy } from './agent-fixture'
 import { statsUsage } from '../hooks/core/stats'
-import { ran } from './fakes'
+import { ran, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
 import { DAM_POST_LINE, chatPostLine } from '../hooks/core/dam'
 
@@ -60,7 +60,7 @@ function world(on: On, o: { agents?: { id: string; type: string }[]; env?: Recor
   // really starts an agent, so each start then fails ("no implementation for agent.spawn").
   on('agent.spawn', (_, e) => ((e as unknown as { name?: string }).name === 'symcc-starter' || spawned.push(String((e as unknown as { name?: string }).name)), { model: 'sonnet' }) as never) // T-831: the hidden starter is no agent here
   on('process.run', (_, e) => {
-    const [cmd, ...rest] = (e as unknown as { argv: string[] }).argv
+    const [cmd, ...rest] = linkArgv((e as unknown as { argv: string[] }).argv)
     if (cmd === 'git') return { value: git(rest) }
     // the board's lock and its save through a temp file (see store.ts)
     if (cmd === 'ln') {

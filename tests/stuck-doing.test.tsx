@@ -9,7 +9,7 @@ import { test } from './reset'
 import type { On } from 'claude-code'
 import { type Board, addTask, emptyBoard, patchTask, workerIdOf } from '../hooks/board'
 import { runBy } from './agent-fixture'
-import { ran } from './fakes'
+import { ran, linkArgv } from './fakes'
 
 const T0 = 1_800_000_000_000
 const ISO = new Date(T0 - 10 * 60_000).toISOString()
@@ -38,7 +38,7 @@ function world(on: On, agents: Agent[], sid = 's1', gate: { wait?: Promise<void>
   on('ui.toast', () => ({ value: undefined }))
   on('agent.spawn', (_, e) => ((e as unknown as { name?: string }).name === 'symcc-starter' || spawned.push(String((e as unknown as { name?: string }).name)), { model: 'sonnet' }) as never) // T-831: the hidden starter is no agent here
   on('process.run', (_, e) => {
-    const [cmd, ...rest] = (e as unknown as { argv: string[] }).argv
+    const [cmd, ...rest] = linkArgv((e as unknown as { argv: string[] }).argv)
     if (cmd === 'git') return { value: rest[0] === 'rev-parse' && rest[1] === '--is-inside-work-tree' ? ran({ stdout: 'true\n' }) : ran({}) }
     if (cmd === 'ln') {
       if (files.has(key(rest[1]!))) return { value: ran({ exitCode: 1, stderr: 'File exists' }) }

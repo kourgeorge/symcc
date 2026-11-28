@@ -7,7 +7,7 @@ import { test } from './reset'
 import type { On } from 'claude-code'
 import { type Board, LEAD_BEAT_MS, addTask, emptyBoard, patchTask, workerIdOf } from '../hooks/board'
 import { runBy } from './agent-fixture'
-import { ran } from './fakes'
+import { ran, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
 
 const T0 = 1_800_000_000_000
@@ -38,7 +38,7 @@ function world(on: On) {
   on('ui.status', () => ({ value: undefined }))
   on('ui.toast', () => ({ value: undefined }))
   on('process.run', (_, e) => {
-    const [cmd, ...rest] = (e as unknown as { argv: string[] }).argv
+    const [cmd, ...rest] = linkArgv((e as unknown as { argv: string[] }).argv)
     // the board's lock and its save through a temp file (see store.ts)
     if (cmd === 'ln') {
       if (files.has(key(rest[1]!))) return { value: ran({ exitCode: 1, stderr: 'File exists' }) }

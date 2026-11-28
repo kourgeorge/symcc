@@ -12,7 +12,7 @@ import { QUEUED_NOTE } from '../hooks/app/starts'
 import { canRunNow, runNowPlanText, runNowQuestion, runNowShareText, runNowWaits } from '../hooks/core/run-now'
 import { TASK_ACTION_COMMANDS, actionCommand } from '../hooks/opencode/board-view'
 import { taskDoTool } from '../hooks/app/symcc'
-import { ran } from './fakes'
+import { ran, linkArgv } from './fakes'
 
 const T0 = 1_800_000_000_000
 const ISO = new Date(T0 - 60_000).toISOString()
@@ -31,7 +31,7 @@ function world(on: On, o: { failWorktree?: boolean; noRepo?: boolean } = {}) {
   on('ui.toast', () => ({ value: undefined }))
   on('agent.spawn', () => ({ model: 'sonnet' }) as never)
   on('process.run', (_, e) => {
-    const [cmd, ...rest] = (e as unknown as { argv: string[] }).argv
+    const [cmd, ...rest] = linkArgv((e as unknown as { argv: string[] }).argv)
     if (cmd === 'git' && o.failWorktree && rest.includes('worktree') && rest.includes('add')) return { value: ran({ exitCode: 1, stderr: 'boom worktree' }) }
     // T-1225: a folder with no repo is a control center and starts things; a repo with no commit is what is not set up
     if (cmd === 'git' && o.noRepo && rest[0] === 'rev-parse' && rest.includes('--verify')) return { value: ran({ exitCode: 128, stderr: 'no commits' }) }

@@ -37,6 +37,21 @@ export function appendLineRun(files: Map<string, string>, argv: readonly string[
   return true
 }
 
+/**
+ * T-1247: the lock is taken with one `sh -c 'ln "$1" "$2" && rm -f "$1"' sh TMP LOCK`; a fake `run` that only knows
+ * `ln` and `rm` gets the two commands one after the other.
+ */
+export function withLinkRun(run: Host['run']): Host['run'] {
+  return async (argv, o) => {
+    if (argv[0] === 'sh' && argv[1] === '-c' && argv[2]?.startsWith('ln "$1"')) {
+      const r = await run(['ln', argv[4]!, argv[5]!], o)
+      if (r.exitCode === 0) await run(['rm', '-f', argv[4]!], o)
+      return r
+    }
+    return run(argv, o)
+  }
+}
+
 /** The board panel's values kept in memory, as a host with a panel keeps them (each starts as the panel's start value). */
 export function memoryPanel(): PanelValues & { view: () => SymccView } {
   let opened = ''
@@ -88,7 +103,7 @@ export function fakeHost(parts: HostParts = {}) {
       stat: async p => Promise.reject(new Error(`no file ${p}`)),
       ...parts.fs,
     },
-    run: parts.run ?? (async () => done()),
+    run: parts.run ? withLinkRun(parts.run) : async () => done(),
     clock: { after: () => timer, every: () => timer, sleep: async () => undefined, ...parts.clock },
     ui: { ...noUi, panel, ...parts.ui },
   }

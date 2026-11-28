@@ -524,10 +524,15 @@ export async function takeLock(host: Host): Promise<string> {
   const mine = lockText(me, Date.now(), selfProcess(host))
   const tmp = tmpFor(lock)
   await host.fs.write(tmp, mine)
+  let linked = false
   try {
     const until = Date.now() + 5_000
     for (;;) {
-      if ((await host.run(['ln', tmp, lock])).exitCode === 0) return mine
+      // T-1247: one process links the lock into place and, when that worked, drops the temp file
+      if ((await host.run(['sh', '-c', 'ln "$1" "$2" && rm -f "$1"', 'sh', tmp, lock])).exitCode === 0) {
+        linked = true
+        return mine
+      }
       const held = await host.fs.read(lock).catch(() => null)
       const st = await host.fs.stat(lock).catch(() => null)
       if (held !== null && isLockStale(held, Date.now(), st?.mtimeMs, undefined, await holderAlive(host, held))) {
@@ -540,7 +545,7 @@ export async function takeLock(host: Host): Promise<string> {
       await host.clock.sleep(100)
     }
   } finally {
-    await host.run(['rm', '-f', tmp]).catch(() => undefined)
+    if (!linked) await host.run(['rm', '-f', tmp]).catch(() => undefined)
   }
 }
 

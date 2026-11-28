@@ -4,7 +4,7 @@ import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
 import { SCOUT_SOON_MS, SCOUT_SPREAD_MS, PAUSED_RECHECK_MS } from '../hooks/app/scouts'
-import { ran, entry } from './fakes'
+import { ran, entry, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
 import { parseScout } from '../hooks/board'
 
@@ -104,7 +104,7 @@ function world(on: On, o: { files?: Record<string, string>; dirs?: string[]; fai
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
   on('process.run', (_, e) => {
-    const [cmd, ...rest] = (e as unknown as { argv: string[] }).argv
+    const [cmd, ...rest] = linkArgv((e as unknown as { argv: string[] }).argv)
     if (cmd === 'git') return { value: rest[0] === 'rev-parse' && rest[1] === '--is-inside-work-tree' ? ok('true\n') : ok() }
     if (cmd === 'mkdir') for (const p of rest.filter(x => !x.startsWith('-'))) dirs.add(key(p))
     if (cmd === 'ln') {

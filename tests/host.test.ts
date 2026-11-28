@@ -9,6 +9,7 @@ import { findRoot, load, saveBoard, takeLock, dropLock, change } from '../hooks/
 import { tellLead } from '../hooks/app/tell'
 import { addTask, emptyBoard, type Board, lockText, parseLock, lockHolder, isLockStale, LOCK_STALE_MS } from '../hooks/board'
 import { test } from './reset'
+import { linkArgv } from './fakes'
 import { claudeHost, selfFromScript } from '../hooks/claude/host'
 
 // Fails the type check (scripts/typecheck.sh) if Claude Code's `$`, with the adapter's agents added, stops fitting a Host.
@@ -54,14 +55,14 @@ function memoryHost(root: string, ui: Host['ui'] = noUi, later = false) {
     },
     run: async argv => {
       ran.push(argv[0]!)
-      const [cmd, ...rest] = argv
+      const [cmd, ...rest] = linkArgv(argv)
       const args = rest.filter(a => !a.startsWith('-'))
       if (cmd === 'mv' || cmd === 'ln') {
         const [from, to] = args as [string, string]
         if (!files.has(from)) return done({ exitCode: 1, stderr: 'No such file' })
         if (cmd === 'ln' && files.has(to)) return done({ exitCode: 1, stderr: 'File exists' })
         files.set(to, files.get(from)!)
-        if (cmd === 'mv') files.delete(from)
+        if (cmd === 'mv' || argv[0] === 'sh') files.delete(from) // sh: the lock's ln && rm
         return done()
       }
       if (cmd === 'rm') {
@@ -96,7 +97,7 @@ test('a Host written by hand runs the board store: find the project, take the lo
   await saveBoard(host, { ...b, max_parallel: 3 })
   await dropLock(host, mine)
   expect((await load(host)).max_parallel).toBe(3)
-  expect(ran).toEqual(['mv', 'ln', 'rm', 'mv', 'rm'])
+  expect(ran).toEqual(['mv', 'sh', 'mv', 'rm'])
   expect([...files.keys()]).toEqual([`/proj/${S.N.boardFile}`])
 })
 

@@ -9,7 +9,7 @@ import type { On } from 'claude-code'
 import { type Board, addTask, emptyBoard, patchTask } from '../hooks/board'
 import { ORPHAN_WAIT_MS } from '../hooks/app/workers'
 import { RELOAD_SETTLE_MS } from '../hooks/app/cleanup'
-import { ran } from './fakes'
+import { ran, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
 import { runBy } from './agent-fixture'
 
@@ -40,7 +40,7 @@ function world(on: On, o: { agents?: { id: string; type: string }[] } = {}) {
   on('ui.toast', () => ({ value: undefined }))
   on('agent.spawn', (_, e) => ((e as unknown as { name?: string }).name === 'symcc-starter' || spawned.push({ name: String((e as unknown as { name?: string }).name) }), { model: 'sonnet' }) as never) // T-831: the hidden starter is no agent here
   on('process.run', (_, e) => {
-    const [cmd, ...rest] = (e as unknown as { argv: string[] }).argv
+    const [cmd, ...rest] = linkArgv((e as unknown as { argv: string[] }).argv)
     if (cmd === 'git') return { value: rest[0] === 'rev-parse' && rest[1] === '--is-inside-work-tree' ? ok('true\n') : ok() }
     // the board's lock and its save through a temp file (see store.ts)
     if (cmd === 'ln') {

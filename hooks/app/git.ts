@@ -60,6 +60,10 @@ export const repoOf = (t?: object | null): string => {
 /** The branch checked out in the project, '' when none (a detached HEAD). */
 export async function currentBranch($: Host, cwd = S.root): Promise<string> {
   if (!S.root) return ''
+  // T-1247: a normal repo's .git/HEAD names the branch; a worktree (.git is a file), a detached HEAD or a read error ask git
+  const head = await $.fs.read(`${cwd.replace(/\/+$/, '')}/.git/HEAD`).catch(() => '')
+  const m = /^ref: refs\/heads\/([^\n]+)\n?$/.exec(head)
+  if (m) return m[1]!.trim()
   return (await git($, ['symbolic-ref', '--short', '-q', 'HEAD'], cwd).catch(() => null))?.stdout.trim() ?? ''
 }
 

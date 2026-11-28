@@ -10,7 +10,7 @@ import { test } from './reset'
 import { DEBRIEF_TEXT } from '../hooks/core/org-mem'
 import type { On } from 'claude-code'
 import { type Board, addTask, emptyBoard, patchTask } from '../hooks/board'
-import { entry, ran } from './fakes'
+import { entry, ran, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
 import { runBy } from './agent-fixture'
 
@@ -131,7 +131,7 @@ function world(on: On, o: { work?: Record<string, string[]>; agents?: { id: stri
   on('ui.toast', (_, e) => (toasts.push(JSON.stringify(e)), { value: undefined }) as never)
   on('process.run', async (_, e) => {
     const { argv, init } = e as unknown as { argv: string[]; init?: { cwd?: string } }
-    const [cmd, ...rest] = argv
+    const [cmd, ...rest] = linkArgv(argv)
     const cwd = init?.cwd ?? ROOT
     if (cmd === 'git' && rest.includes('commit')) {
       if (o.holdCommitOf && cwd.endsWith(`/${o.holdCommitOf}`)) await held
