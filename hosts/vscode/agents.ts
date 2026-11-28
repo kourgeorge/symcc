@@ -173,7 +173,7 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
     list: async () => [...entries.values()].map(e => e.agent),
     async send(agentId, text) {
       const run = entries.get(agentId)?.run
-      if (!run?.steer) return
+      if (!run?.steer) throw new Error(`${agentId} can't take a message now`)
       const outcome = await run.steer(text)
       log(`${agentId}: message ${outcome === 'complete_delivered' ? 'delivered' : 'not delivered (the turn ended first)'}`)
     },

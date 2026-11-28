@@ -106,8 +106,10 @@ export function processAgents(runner: AgentRunner, onEnd: (agentId: string, end:
       return { agentId: id }
     },
     list: async () => [...runs.values()].map(r => r.agent),
-    // A process started with -p takes no more messages: what symcc would tell a running agent is dropped.
-    send: async () => undefined,
+    // A process started with -p takes no more messages: symcc cannot message a running agent (callers fall back).
+    send: async () => {
+      throw new Error('this runner takes no messages to a running agent')
+    },
     // T-656: a finished agent whose runner names its session gets one more run of that session, under the same id
     ...(runner.followUp && runner.session
       ? {
