@@ -44,6 +44,27 @@ export function goOnRun(runs: SymccRun[] | undefined, now: string): SymccRun[] |
 }
 
 /**
+ * T-1244: the runs with the last try going on again with the same worker, because the owner answered the question that
+ * worker asked (the try ended as "asked") and the answer was sent to it. The end is taken off, the wait is kept as a restart
+ * (so it does not count as work), and the worker's own entry is open again. Null when the last try did not end as
+ * asked, or has no worker `agentId`.
+ */
+export function reopenAsked(runs: SymccRun[] | undefined, agentId: string, now: string): SymccRun[] | null {
+  const last = runs?.at(-1)
+  if (!runs || !last || !last.ended || last.ended_by !== 'asked') return null
+  const at = agentsOf(last).findLastIndex(a => a.kind === 'worker' && a.id === agentId && a.ended_by !== 'restarted' && a.ended_by !== 'dropped')
+  if (at < 0) return null
+  const { ended, ended_by: _b, ended_note: _n, ...rest } = last
+  const step: RunRestart = { at: ended, why: 'the owner answered', started: now }
+  const agents = agentsOf(last).map((a, i) => {
+    if (i !== at) return a
+    const { ended: _e, ended_by: _x, ...open } = a
+    return open
+  })
+  return [...runs.slice(0, -1), { ...rest, agents, restarts: [...restartsOf(last), step] }]
+}
+
+/**
  * T-743: goOnRun undone, for a claim whose worker never started (see unclaimed in app/workers.ts): the last try ends
  * again as it did at its latest restart. Null when the last try is not one that goOnRun opened (it is ended, it has a
  * worker, or it has no restart).

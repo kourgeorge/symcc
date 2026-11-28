@@ -171,6 +171,12 @@ export const noteAddedLine = (note: string) => quotedLine('the lead added a note
 /** What a running worker is sent when the lead adds a note to its task (the note follows the colon). */
 export const STEER_TEXT = (note: string) => `A note was added to your task (from the lead): ${note.trim()}. Take it into account and carry on; don't start over.`
 
+/** T-1244: what a worker that asked the owner is sent when the owner answers (the answer follows the colon). */
+export const ANSWER_TEXT = (answer: string) => `The owner answered your question: ${answer.trim()}. Carry on from where you stopped.`
+
+/** T-1244: the timeline line of a try that went on with the same worker after the owner's answer. */
+export const ANSWER_SAME_WORKER_LINE = "the owner's answer went to the same worker"
+
 /** 'lead steered the worker: “...”', cut to ANSWER_LINE_CHARS. */
 export const noteSteeredLine = (note: string) => quotedLine('lead steered the worker', note)
 

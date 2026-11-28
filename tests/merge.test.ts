@@ -12,7 +12,7 @@ import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, soundSetFor, 
 import { usedRun, runBy } from './agent-fixture'
 import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/worktree'
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../hooks/core/passed-trees'
-import { S, leadQueue, workers, sayQueue, meanwhile, scoutRuns, haltedAnywhere } from '../hooks/app/state'
+import { S, leadQueue, askedWorkers, workers, sayQueue, meanwhile, scoutRuns, haltedAnywhere } from '../hooks/app/state'
 import { askCall, checkEdit } from '../hooks/app/ask'
 import { tellLead, noteForLead, meanwhileText } from '../hooks/app/tell'
 import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
@@ -2979,6 +2979,73 @@ test('T-1239: when sending fails, the note restarts the task and the answer says
     const t = find(await load(w.$), 'T-1')!
     expect(t.timeline.some(h => h.kind === 'restarted')).toBe(true)
   } finally {
+    cleanUp()
+  }
+})
+
+/** T-1244: T-1 waits on a question its worker (agent-ask) asked in try 1; the host can message a finished agent. */
+async function askedWorld(remember = true) {
+  const w = world()
+  const [b] = boardWith('review', [], {
+    attempts: 1,
+    status: 'waiting',
+    ask: { by: 'worker', text: 'Which name?', asked_at: ISO },
+    runs: [runBy('agent-ask', ISO, { ended: ISO, ended_by: 'asked', ended_note: 'question' })],
+    timeline: hist('created by the lead'),
+  })
+  await saveBoard(w.$, { ...b, mode: 'paused' })
+  if (remember) askedWorkers.set('T-1', { agentId: 'agent-ask', attempts: 1, worktree: '/wt', branch: 'symcc/T-1' })
+  const followed: string[] = []
+  w.$.agents.followUp = async (_id, text) => void followed.push(text)
+  return { w, followed }
+}
+
+test('T-1244: the owner answers a worker that can still be reached: one message, same try, no new worker', async () => {
+  try {
+    const { w, followed } = await askedWorld()
+    const said = String(await runTool(w.$, 'change', { task: 'T-1', answer: 'Use Foo' }))
+    expect(said).toMatch(/same worker/)
+    expect(followed).toEqual(['The owner answered your question: Use Foo. Carry on from where you stopped.'])
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('doing')
+    expect(t.attempts).toBe(1)
+    expect(t.runs!.length).toBe(1)
+    expect(t.runs![0]!.ended).toBeUndefined()
+    expect(workerIdOf(t)).toBe('agent-ask')
+    expect(workers.get('agent-ask')?.task).toBe('T-1')
+    expect(t.timeline.map(h => h.text).some(x => x.includes("the owner's answer went to the same worker"))).toBe(true)
+    expect(t.details).toMatch(/Owner's answer to "Which name\?": Use Foo$/)
+  } finally {
+    askedWorkers.clear()
+    cleanUp()
+  }
+})
+
+test('T-1244: a worker that is not remembered (a reload) gets no message: a new worker starts as before', async () => {
+  try {
+    const { w, followed } = await askedWorld(false)
+    await runTool(w.$, 'change', { task: 'T-1', answer: 'Use Foo' })
+    expect(followed.length).toBe(0)
+    expect(find(await load(w.$), 'T-1')!.status).toBe('todo')
+    expect(workers.has('agent-ask')).toBe(false)
+  } finally {
+    cleanUp()
+  }
+})
+
+test('T-1244: a message that fails or is not delivered starts a new worker as before', async () => {
+  try {
+    for (const bad of [async () => Promise.reject(new Error('gone')), async () => ({ isDelivered: false })]) {
+      const { w } = await askedWorld()
+      w.$.agents.followUp = bad
+      await runTool(w.$, 'change', { task: 'T-1', answer: 'Use Foo' })
+      const t = find(await load(w.$), 'T-1')!
+      expect(t.status).toBe('todo')
+      expect(workers.has('agent-ask')).toBe(false)
+      askedWorkers.clear()
+    }
+  } finally {
+    askedWorkers.clear()
     cleanUp()
   }
 })

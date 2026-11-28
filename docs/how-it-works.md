@@ -140,7 +140,10 @@ Examples of what scouts do while you are away:
 - A **dependencies** scout finds an outdated package with a security notice. The lead adds a
   task, a worker updates it and runs your tests. You review the diff.
 - A **bugs** scout finds a missing null check. The lead adds a bug task, a worker fixes it. If
-  the fix needs a choice (say, which error to show), it asks you.
+  the fix needs a choice (say, which error to show), it asks you. When you answer, the answer
+  goes back to the same worker as a message (if it can still be reached in this session, and the
+  host can message a finished worker), so it carries on from where it stopped; otherwise a new
+  worker starts with your answer in the task's details.
 
 The lead keeps it moving; you come back to merged work and a few questions.
 

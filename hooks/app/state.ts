@@ -261,6 +261,12 @@ export const skippedKinds = new Map<string, string>()
  */
 export type Worker = { task: string; worktree: string; branch: string; since: number }
 export const workers = new Map<string, Worker>() // agentId → work
+/**
+ * T-1244: the worker that asked the owner a question (ask_owner), by task id: its agent id, the try it asked in, and its
+ * folder. Kept in memory only, so a reload or restart forgets it (then the answer starts a new worker). The owner's
+ * answer is sent to it when it can still be reached (see tools.ts, change).
+ */
+export const askedWorkers = new Map<string, { agentId: string; attempts: number; worktree: string; branch: string }>()
 /** tasks this copy has claimed and is starting a worker for (not yet in `workers`) */
 export const starting = new Set<string>()
 /** of those, the workers whose start waits in the start queue (see app/starts.ts): task id → work; a stop takes them out */
