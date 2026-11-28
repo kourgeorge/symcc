@@ -9,7 +9,7 @@ import { taskBranch, removeWorktree, worktreeDir, taskWork, resetScratch } from 
 import { addProject, changeProjectPath, removeProject } from './projects'
 import { loadRoles, leadRoles } from './roles'
 import { loadKinds, leadKinds } from './kinds'
-import { S, heard, workers, starting, toolName, hasWorker, askedWorkers, stopped } from './state'
+import { S, onHere, heard, workers, starting, toolName, hasWorker, askedWorkers, stopped } from './state'
 import { debriefing } from './debrief'
 import { type Host, type HostFeatures, ALL_FEATURES } from '../host'
 import { load, change, now, path } from './store'
@@ -945,7 +945,9 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       // fails, or one the host says was not delivered, starts a new worker as before.
       const askedBy = askedWorkers.get(t.id)
       const answerOnly = str(a.answer)?.trim()
-      if (answerOnly && askedBy && $.agents.followUp && t.status === 'waiting' && t.ask?.by === 'worker' && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ['answer'])) {
+      const boardNow = answerOnly && askedBy ? await load($) : null
+      // A paused board, or symcc turned off here, starts no work: the answer then takes the old path (task back to todo).
+      if (boardNow && modeOf(boardNow) !== 'paused' && onHere(boardNow) && answerOnly && askedBy && $.agents.followUp && t.status === 'waiting' && t.ask?.by === 'worker' && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ['answer'])) {
         askedWorkers.delete(t.id)
         try {
           const sent = await $.agents.followUp(askedBy.agentId, ANSWER_TEXT(answerOnly))

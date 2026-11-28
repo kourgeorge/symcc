@@ -2984,7 +2984,7 @@ test('T-1239: when sending fails, the note restarts the task and the answer says
 })
 
 /** T-1244: T-1 waits on a question its worker (agent-ask) asked in try 1; the host can message a finished agent. */
-async function askedWorld(remember = true) {
+async function askedWorld(remember = true, over: Record<string, unknown> = {}) {
   const w = world()
   const [b] = boardWith('review', [], {
     attempts: 1,
@@ -2993,12 +2993,27 @@ async function askedWorld(remember = true) {
     runs: [runBy('agent-ask', ISO, { ended: ISO, ended_by: 'asked', ended_note: 'question' })],
     timeline: hist('created by the lead'),
   })
-  await saveBoard(w.$, { ...b, mode: 'paused' })
+  await saveBoard(w.$, { ...b, mode: 'auto', ...over } as typeof b)
   if (remember) askedWorkers.set('T-1', { agentId: 'agent-ask', attempts: 1, worktree: '/wt', branch: 'symcc/T-1' })
   const followed: string[] = []
   w.$.agents.followUp = async (_id, text) => void followed.push(text)
   return { w, followed }
 }
+
+test('T-1244: a paused board or symcc turned off: the answer sends nothing and the task goes to todo', async () => {
+  for (const over of [{ mode: 'paused' }, { enabled: false }]) {
+    try {
+      const { w, followed } = await askedWorld(true, over)
+      await runTool(w.$, 'change', { task: 'T-1', answer: 'Use Foo' })
+      expect(followed).toEqual([])
+      expect(find(await load(w.$), 'T-1')!.status).toBe('todo')
+      expect(workers.size).toBe(0)
+    } finally {
+      workers.clear()
+      askedWorkers.clear()
+    }
+  }
+})
 
 test('T-1244: the owner answers a worker that can still be reached: one message, same try, no new worker', async () => {
   try {
