@@ -2927,6 +2927,73 @@ test('T-678: a note within a minute of the retry after a checker send-back joins
   expect(workerIdOf(c)).toBe('agent-three')
 })
 
+/** T-1239: T-1 is doing on try 2 with a worker running (agent-two), the board paused so nothing claims it again. */
+async function steerWorld() {
+  const w = world()
+  await saveBoard(w.$, sentBackBoard(120_000))
+  workers.set('agent-two', { task: 'T-1', worktree: '/wt', branch: 'symcc/T-1', since: Date.now() })
+  const sent: string[] = []
+  w.$.agents.send = async (_to, text) => void sent.push(text)
+  return { w, sent }
+}
+
+test('T-1239: a note to a task whose worker runs is sent to it: no restart, same try, a "steered" timeline line', async () => {
+  try {
+    const { w, sent } = await steerWorld()
+    const said = await runTool(w.$, 'change', { task: 'T-1', add_details: 'mind the README' })
+    expect(said).toBe('T-1 note added; sent to its running worker (no restart)')
+    expect(sent).toEqual(["A note was added to your task (from the lead): mind the README. Take it into account and carry on; don't start over."])
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('doing')
+    expect(t.attempts).toBe(2)
+    expect(t.runs!.length).toBe(2)
+    expect(t.runs![1]!.ended_by).toBeUndefined()
+    expect(workers.has('agent-two')).toBe(true)
+    expect(t.details).toMatch(/Note \(lead, [\d-]+\): mind the README$/)
+    expect(t.timeline.map(h => h.text)).toContain('lead steered the worker: “mind the README”')
+    expect(t.timeline.some(h => h.kind === 'restarted')).toBe(false)
+  } finally {
+    cleanUp()
+  }
+})
+
+test('T-1239: a files change on a running task still restarts it', async () => {
+  try {
+    const { w, sent } = await steerWorld()
+    const said = await runTool(w.$, 'change', { task: 'T-1', files: ['src/new.ts'] })
+    expect(String(said)).toMatch(/restarting/)
+    expect(sent.length).toBe(0)
+    expect(find(await load(w.$), 'T-1')!.timeline.some(h => h.kind === 'restarted')).toBe(true)
+  } finally {
+    cleanUp()
+  }
+})
+
+test('T-1239: when sending fails, the note restarts the task and the answer says so', async () => {
+  try {
+    const { w } = await steerWorld()
+    w.$.agents.send = async () => Promise.reject(new Error('no send here'))
+    const said = String(await runTool(w.$, 'change', { task: 'T-1', add_details: 'mind the README' }))
+    expect(said).toMatch(/restarting with the note/)
+    expect(said).toMatch(/could not be sent to the running worker \(no send here\), so it restarts/)
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.timeline.some(h => h.kind === 'restarted')).toBe(true)
+  } finally {
+    cleanUp()
+  }
+})
+
+test('T-1239: a note on a task whose work is handed back (checker or tests) is not sent to the worker', async () => {
+  try {
+    const { w, sent } = await steerWorld()
+    await change(w.$, b => [patchTask(b, 'T-1', { live: { checking: { step: 'prep', at: ISO } } }, ISO), null])
+    await runTool(w.$, 'change', { task: 'T-1', add_details: 'mind the README' }).catch(() => undefined)
+    expect(sent.length).toBe(0)
+  } finally {
+    cleanUp()
+  }
+})
+
 test('T-678: a note on a try that has run over a minute still restarts it as before', async () => {
   const w = world()
   await saveBoard(w.$, sentBackBoard(120_000))
@@ -6026,6 +6093,8 @@ test('T-745: a retry whose merge of main clashes is aborted and the worker is to
 test('T-723: a fresh try restarted with a note says it keeps its try number', async () => {
   const { w, t } = await startedT1({ attempts: 1, runs: [{ started: ISO, ended: ISO, ended_by: 'finished', ended_note: 'checker found problems' }] })
   expect(t.attempts).toBe(2)
+  // T-1239: a note is sent to a running worker; with no way to send, it restarts on the same try
+  w.$.agents.send = async () => Promise.reject(new Error('no send'))
   const said = await runTool(w.$, 'change', { task: 'T-1', add_details: 'also check the README' })
   expect(String(said)).toMatch(/same try number/)
   workers.clear()

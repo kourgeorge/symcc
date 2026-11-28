@@ -168,6 +168,12 @@ export function addDetailsText(details: string, note: string, day: string): stri
 /** 'the lead added a note: “...”', cut to ANSWER_LINE_CHARS. */
 export const noteAddedLine = (note: string) => quotedLine('the lead added a note', note)
 
+/** What a running worker is sent when the lead adds a note to its task (the note follows the colon). */
+export const STEER_TEXT = (note: string) => `A note was added to your task (from the lead): ${note.trim()}. Take it into account and carry on; don't start over.`
+
+/** 'lead steered the worker: “...”', cut to ANSWER_LINE_CHARS. */
+export const noteSteeredLine = (note: string) => quotedLine('lead steered the worker', note)
+
 /** Why a change that gives both `details` (a full rewrite) and `add_details` (a note added) is refused; null when it is fine. */
 export function detailsBothRefusal(a: { details?: unknown; add_details?: unknown }): string | null {
   const given = (v: unknown) => typeof v === 'string' && v.trim() !== ''
