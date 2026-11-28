@@ -77,7 +77,8 @@ export function viewFilePanel(host: Pick<Host, 'fs' | 'run' | 'ui' | 'plugin'>):
     },
     updateView: async change => {
       view = change(view)
-      await write(view)
+      // T-1118: the board change doesn't wait for the file (the queue keeps the order; the last write has the newest view)
+      void write(view)
     },
   }
 }
@@ -104,12 +105,13 @@ const DONE_CHANGES = 20
 export async function changesOf(host: Host, v: SymccView, opened = ''): Promise<ViewChanges> {
   const out: ViewChanges = {}
   let done = 0
+  const reads: Promise<void>[] = []
   for (const t of [...(v.tasks ?? [])].sort((x, y) => String(y.updated_at).localeCompare(String(x.updated_at)))) {
     // T-1086: a done change task's list comes from its merged commits (see mergedChanges); the newest few are read
     // T-1113: the task open in the board is read even when it is older than the newest few
     if (hasMergedChanges(t) && (done++ < DONE_CHANGES || t.id === opened)) {
-      const got = await mergedChanges(host, t).catch(() => null)
-      if (got) out[t.id] = { files: got.files, error: '' }
+      // T-1118: these are read at the same time
+      reads.push(mergedChanges(host, t).catch(() => null).then(got => { if (got) out[t.id] = { files: got.files, error: '' } }))
       continue
     }
     if (t.status !== 'review' || isAnswered(t as BoardTask)) continue
@@ -118,6 +120,7 @@ export async function changesOf(host: Host, v: SymccView, opened = ''): Promise<
       (err: Error) => ({ files: [], error: err?.message ?? String(err) }),
     )
   }
+  await Promise.all(reads)
   return out
 }
 

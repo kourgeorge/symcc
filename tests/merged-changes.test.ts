@@ -10,7 +10,9 @@ import { hasMergedChanges, type BoardTask } from '../hooks/core/board-file'
 import { STUB_KEYS } from '../hooks/core/board-parts'
 import { when } from '../hooks/core/days'
 import { fakeHost } from './fake-host'
-import { changesOf } from '../hooks/opencode/view'
+import { changesOf, viewFilePanel } from '../hooks/opencode/view'
+import { VIEW_FILE, parseViewFile } from '../hooks/opencode/board-view'
+import { S } from '../hooks/app/state'
 
 const sha = (c: string) => c.repeat(40)
 const NOW = Date.parse('2026-11-26T12:00:00.000Z')
@@ -263,4 +265,41 @@ test('T-1113: changesOf reads the 20 newest done tasks and also the one task ope
   const withOpen = await changesOf(w.$, view, 'T-1')
   expect(Object.keys(withOpen).length).toBe(21)
   expect(withOpen['T-1']?.files.length).toBe(2)
+})
+
+test('T-1118: OpenCode\'s updateView does not wait for the view file; the last write has the newest view; Changes are read at the same time', async () => {
+  const merged = sha('d')
+  let release = () => {}
+  const gate = new Promise<void>(r => (release = r))
+  let inFlight = 0
+  let most = 0
+  const files = new Map<string, string>()
+  const host = fakeHost({
+    fs: { write: async (p, t) => void files.set(p, t) },
+    run: async argv => {
+      const a = argv.slice(1)
+      if (argv[0] === 'mv') { files.set(argv[3]!, files.get(argv[2]!)!); return { exitCode: 0, stdout: '', stderr: '' } }
+      if (a[0] === 'rev-list') {
+        inFlight++
+        most = Math.max(most, inFlight)
+        await gate
+        inFlight--
+        return { exitCode: 0, stdout: `${merged} ${sha('b')} ${sha('c')}\n`, stderr: '' }
+      }
+      if (a[0] === 'diff' && a.includes('--numstat')) return { exitCode: 0, stdout: NUMSTAT, stderr: '' }
+      return { exitCode: 1, stdout: '', stderr: '' }
+    },
+  }).host
+  S.root = '/proj'
+  const file = `/proj/${S.N.dir}/${VIEW_FILE}`
+  const mk = (n: number) => Array.from({ length: n }, (_, i) => task({ id: `T-${i + 1}`, merged, updated_at: `2026-11-26T11:${String(i).padStart(2, '0')}:00.000Z` })) as unknown as SymccTask[]
+  const panel = viewFilePanel(host)
+  await panel.updateView(() => ({ tasks: mk(2), working: [], scouts: [], mode: 'auto', test_commands: [] }) as never)
+  // it resolved while git was still waiting
+  expect(files.has(file)).toBe(false)
+  await panel.updateView(() => ({ tasks: mk(3), working: [], scouts: [], mode: 'auto', test_commands: [] }) as never)
+  release()
+  for (let i = 0; i < 200 && parseViewFile(files.get(file) ?? null)?.view.tasks.length !== 3; i++) await host.run(['true'])
+  expect(parseViewFile(files.get(file) ?? null)?.view.tasks.length).toBe(3)
+  expect(most).toBeGreaterThan(1)
 })
