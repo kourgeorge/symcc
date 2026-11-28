@@ -948,26 +948,44 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       const answerOnly = str(a.answer)?.trim()
       const boardNow = answerOnly && askedBy ? await load($) : null
       // A paused board, or symcc turned off here, starts no work: the answer then takes the old path (task back to todo).
-      if (boardNow && modeOf(boardNow) !== 'paused' && onHere(boardNow) && answerOnly && askedBy && $.agents.followUp && t.status === 'waiting' && t.ask?.by === 'worker' && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ['answer'])) {
+      if (boardNow && modeOf(boardNow) !== 'paused' && onHere(boardNow) && workers.size + starting.size < boardNow.max_parallel && answerOnly && askedBy && $.agents.followUp && t.status === 'waiting' && t.ask?.by === 'worker' && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ['answer'])) {
         askedWorkers.delete(t.id)
+        // T-1253: the board change is written first, then the answer is sent; if the send fails the change is undone,
+        // so there is never more than one worker on the task.
+        let before: BoardTask | null = null
+        let resumed = false
         try {
-          const sent = await $.agents.followUp(askedBy.agentId, ANSWER_TEXT(answerOnly))
-          if ((sent as { isDelivered?: unknown } | null | undefined)?.isDelivered === false) throw new Error('the host did not deliver it')
           const at = now()
-          const resumed = await change($, x => {
+          resumed = await change($, x => {
             const cur = find(x, t.id)
             const runs = cur?.status === 'waiting' ? reopenAsked(cur.runs, askedBy.agentId, at) : null
             if (!cur || !runs) return [x, false] as [Board, boolean]
+            before = cur
             const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker' }, runs, details: `${cur.details.trimEnd()}\n\nOwner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ''}: ${answerOnly}` }
             const lines = [...leadLines(changeLines(t, {}, false, answerOnly)), tryEntry(cur, 'stage', ANSWER_SAME_WORKER_LINE)]
             return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at, ...lines) }, at, S.N.dir), true] as [Board, boolean]
           })
-          if (resumed) {
-            workers.set(askedBy.agentId, { task: t.id, worktree: askedBy.worktree, branch: askedBy.branch, since: Date.now() })
-            return `${t.id} answered; the answer went to the same worker, which carries on (no new worker)`
-          }
         } catch {
-          // fall through: a new worker starts below
+          resumed = false // nothing was sent: the old path below
+        }
+        if (resumed) {
+          workers.set(askedBy.agentId, { task: t.id, worktree: askedBy.worktree, branch: askedBy.branch, since: Date.now() })
+          try {
+            const sent = await $.agents.followUp(askedBy.agentId, ANSWER_TEXT(answerOnly))
+            if ((sent as { isDelivered?: unknown } | null | undefined)?.isDelivered === false) throw new Error('the host did not deliver it')
+            return `${t.id} answered; the answer went to the same worker, which carries on (no new worker)`
+          } catch {
+            // undo: the worker is not running this task, the board goes back to how it was, the old path starts a new worker
+            workers.delete(askedBy.agentId)
+            const prev = before as BoardTask | null
+            if (prev) {
+              try {
+                await change($, x => patchTask(x, t.id, { status: prev.status, note: prev.note, live: prev.live, runs: prev.runs, details: prev.details, timeline: prev.timeline }, now(), S.N.dir))
+              } catch {
+                // the old path below still rewrites the task
+              }
+            }
+          }
         }
       }
       const wasDoing = t.status === 'doing'
