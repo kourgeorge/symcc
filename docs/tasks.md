@@ -146,9 +146,11 @@ you what it answered. Otherwise it asks you in the chat, short and plain, with t
 options (if any). In Claude Code it uses the chat pop-up (AskUserQuestion) with the same
 choices. On a host with no pop-up it writes them as numbered choices in plain text.
 
-You can answer in the pop-up or on the board, whichever comes first. Your answer goes into the
-task and sends it back to work, and a new try continues with it. What the worker already
-changed is kept.
+You can answer in the pop-up or on the board, whichever comes first. Your answer goes back to the
+same worker as one message, if that worker can still be reached in this session and the host can
+message a finished worker. It then carries on from where it stopped, in the same try; the timeline
+says "the owner's answer went to the same worker". Otherwise a new worker starts with your answer
+in the task's details. Either way, what the worker already changed is kept.
 
 **Answering a waiting task on the board.** Open the task (Enter on it under NEEDS YOU):
 
@@ -372,7 +374,8 @@ The steps, in this order:
 A try is one round of worker work plus what checks it (the checker, the tests and the merge). A new
 try starts only when that round is sent back for a real reason: failing tests, a clash with your
 branch, a checker that found real problems, your reject, or an answer or change that restarts the
-work on purpose.
+work on purpose. An answer that the same worker picks up (see "When a worker needs you") is
+not a new try: that worker just carries on.
 
 A restart symcc does itself is not a new try. When the app is reopened, the plugin reloads, another
 session takes over driving the board, or an old worker ends with no report, the new worker goes on
