@@ -2,6 +2,15 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `docs/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## 0.6.3 (2026-11-28)
+
+### Added
+- Notices for you: the lead can post an important message that stays on the board until you press Got it.
+
+### Changed
+- The lead's notes and answers reach a running worker as a message, with no restart of its try.
+- The Get started page describes a plain folder as a control center, and `/symcc-init git` makes it a repo.
+
 ## 0.6.2 (2026-11-28)
 
 ### Changed

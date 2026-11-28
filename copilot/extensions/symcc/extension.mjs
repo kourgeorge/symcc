@@ -1531,6 +1531,8 @@ function addDetailsText(details, note, day) {
 ${para}` : para;
 }
 var noteAddedLine = (note) => quotedLine("the lead added a note", note);
+var STEER_TEXT = (note) => `A note was added to your task (from the lead): ${note.trim()}. Take it into account and carry on; don't start over.`;
+var noteSteeredLine = (note) => quotedLine("lead steered the worker", note);
 function detailsBothRefusal(a) {
   const given = (v) => typeof v === "string" && v.trim() !== "";
   return given(a.details) && given(a.add_details) ? "Nothing changed: give either details (rewrites the whole text) or add_details (adds a note to it), not both. To rewrite and add a note, put the note at the end of the new details." : null;
@@ -1690,11 +1692,22 @@ var normQid = (id) => {
   const m = /^(?:q-?)?0*(\d+)$/i.exec(s);
   return m ? `Q-${m[1]}` : s;
 };
+var NOTICE_CHOICE = "Got it";
+var NOTICE_READ = "read";
 var isOpenQuestion = (q) => !q.answered_at && !q.dropped;
 function openQuestions(b) {
   return (b.questions ?? []).filter(isOpenQuestion);
 }
 var questionsForYou = (n) => n > 0 ? `${plural(n, "question")} for you` : "";
+function askedForYou(qs) {
+  const notices = qs.filter((q) => q.notice).length;
+  const questions = qs.length - notices;
+  if (!notices)
+    return questionsForYou(questions);
+  if (!questions)
+    return `${plural(notices, "notice")} for you`;
+  return `${plural(questions, "question")} and ${plural(notices, "notice")} for you`;
+}
 var questionsLabel = (n) => `Questions for you (${n})`;
 function cleanQuestions(v) {
   if (!Array.isArray(v))
@@ -1717,6 +1730,8 @@ function cleanQuestions(v) {
       q.answered_at = r.answered_at;
     if (r.answered_by === "board" || r.answered_by === "chat")
       q.answered_by = r.answered_by;
+    if (r.notice === true)
+      q.notice = true;
     if (r.dropped === true) {
       q.dropped = true;
       if (typeof r.drop_note === "string" && r.drop_note)
@@ -1749,6 +1764,14 @@ function addQuestion(b, text, options, at) {
   const q = { id: `Q-${n}`, by: "lead", text: words, options: opts, asked_at: at };
   return [{ ...b, questions: trimmed([...b.questions ?? [], q]), next_question: n + 1 }, q];
 }
+function addNotice(b, text, at) {
+  const words = clean(squash(String(text ?? "")), QUESTION_MAX);
+  if (!words)
+    throw new Error("text is missing: the notice for the owner, in plain words");
+  const n = nextNumber(b);
+  const q = { id: `Q-${n}`, by: "lead", text: words, options: [NOTICE_CHOICE], asked_at: at, notice: true };
+  return [{ ...b, questions: trimmed([...b.questions ?? [], q]), next_question: n + 1 }, q];
+}
 var findQuestion = (b, id) => (b.questions ?? []).find((q) => q.id === normQid(id));
 function answerQuestion(b, id, answer, by, at) {
   const q = findQuestion(b, id);
@@ -1771,10 +1794,12 @@ function dropQuestion(b, id, at, note = "") {
   const done = note ? { ...q, dropped: true, answered_at: at, drop_note: note } : { ...q, dropped: true, answered_at: at };
   return [{ ...b, questions: trimmed((b.questions ?? []).map((x) => x.id === q.id ? done : x)) }, { q: done, closed: true }];
 }
-var questionLine = (q) => `${q.id} ${q.text}${q.options?.length ? ` (${q.options.join(" | ")})` : ""}`;
+var questionLine = (q) => q.notice ? `${q.id} notice: ${q.text}` : `${q.id} ${q.text}${q.options?.length ? ` (${q.options.join(" | ")})` : ""}`;
 function closedText(q) {
   if (q.dropped)
     return q.drop_note ? `dropped: ${q.drop_note}` : "dropped";
+  if (q.notice)
+    return `read ${q.answered_by === "chat" ? "in the chat" : "on the board"} at ${q.answered_at ?? ""}`;
   return `answered ${q.answered_by === "chat" ? "in the chat" : "on the board"}: "${q.answer ?? ""}"`;
 }
 function questionsText(b, recent = 5) {
@@ -8821,7 +8846,7 @@ function groupLines(view, nowMs, offsetMin) {
   const you = p.needsYou.filter((t) => t.status !== "review" && t.status !== "failed");
   const waiting = p.todo.filter((t) => stateWord2(t, all).includes("waiting for"));
   const groups = [
-    { label: "Needs you", lines: [...asks.flatMap((q) => [`${q.id} question:`, ...askLines(q.text, q.options ?? [])]), ...you.flatMap((t) => taskLines(t, all, nowMs))] },
+    { label: "Needs you", lines: [...asks.flatMap((q) => [`${q.id} ${q.notice ? "notice" : "question"}:`, ...askLines(q.text, q.options ?? [])]), ...you.flatMap((t) => taskLines(t, all, nowMs))] },
     { label: "Running", lines: p.doing.filter((t) => !you.includes(t)).flatMap((t) => taskLines(t, all, nowMs, true)) },
     { label: "Review", lines: p.needsYou.filter((t) => t.status === "review").flatMap((t) => taskLines(t, all, nowMs)) },
     { label: "Failed", lines: p.needsYou.filter((t) => t.status === "failed").flatMap((t) => taskLines(t, all, nowMs)) },
@@ -16920,6 +16945,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   top of the task list${features.band ? ', and "1 question for you" in the band' : ""}); answer it there with a button or your own
   words, or in the chat (the lead closes it then).` : `, where it waits until it is
   answered${features.band ? ' ("1 question for you" in the band)' : ""}; the lead lists the open ones; answer it in the chat (the lead closes it then).`}
+  question with action notice posts an important message you must mark read (a Got it button); it stays until you do.
   board lists the open tasks and the backlog (done / dropped only as counts); it takes status
   and search to narrow the list, and task to see one task with its latest report.
   Each task merges into the branch you were on when it was made (there is no branch
@@ -17073,7 +17099,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - A worker whose run ended on an API error (retries used up, the context limit) or a refusal fails its try with that reason, and nothing is checked or merged; its work stays in its folder and branch, so ${S.N.name} retry continues from there. But when ${S.N.name} itself stopped that worker (a reload, a takeover, driving moved to another session), the try does not fail: a new worker goes on with the same try. What a worker writes in its hand-back is only its report: symcc never reads a question or a file request out of it.
 - A worker that runs past its time limit (max_minutes, plus any time the owner added) is not stopped: it keeps working, its task stays doing with the note "over time; asked the owner", and you are told "T-5 has run 45 min. Give it more time?" with the options +30 min | +60 min | Stop it (the owner hears "needs you" too, and the board shows them as buttons). Ask the owner in the chat, offering those choices as numbered plain chat text, plus "${answerTail()}"; put their pick into the task with ${S.N.name} change and answer: "+30 min", "+60 min" (any "+N min" works) or "Stop it". More time moves that task's limit later and the worker goes on. Stop it (or no answer by the limit plus max_minutes again) tells the worker to write down what it has and hand back; a few minutes later it is stopped and the task fails, with its work kept in its folder, branch and report, so a retry continues from there.
 - Details are limited to 8,000 characters; add and change refuse longer text (never cut it). Put long pasted material (a draft, a log) in a file and name the file in the details.
-- To add a note or one more line to a task's details, use ${S.N.name} change add_details: the note (added at the end as "Note (lead, <date>): ...", the rest kept, written in its timeline; a running task restarts). A change to a running task's details, title or files (add_details too) restarts its try, so put a note in the same change as an answer instead of sending it a moment later. After a checker send-back (or any other retry, not a task's first try), add your note within a minute of the retry starting: a retry under a minute old starts again with the note on the same try number (no lost try); later, the note restarts it as a new try. Changing only its priority or after-list keeps it running (saved for its next try). details rewrites the whole text, so use it only for a full rewrite, never both at once.
+- To add a note or one more line to a task's details, use ${S.N.name} change add_details: the note (added at the end as "Note (lead, <date>): ...", the rest kept, written in its timeline). On a running worker a note alone (with an answer, priority, after or needs_review) is sent to it as a message and it carries on with the same try, no restart (if it can't be sent, the task restarts with the note). A change to a running task's files, title or a full details rewrite still restarts its try, so put a note in the same change as an answer instead of sending it a moment later. A retry under a minute old that restarts starts again with the change on the same try number (no lost try); later, a restart is a new try. Changing only its priority or after-list keeps it running (saved for its next try). details rewrites the whole text, so use it only for a full rewrite, never both at once.
 - When the owner answers a waiting task, put the answer into the task with ${S.N.name} change and answer: their words (that sends it back to work; what the worker already changed is kept).
 - If you are told the repo has no commits, ask the owner whether to set one up; only when they say yes, run ${S.N.name} setup_git. Never do it without asking.
 - Set the test command with ${S.N.name} settings (e.g. ["npm test"]); for a new project pick the stack and test command when you plan the first tasks.
@@ -17118,7 +17144,7 @@ var TOOLS = () => [
   },
   {
     name: "change",
-    description: "Rewrite a task. details replaces the whole text; add_details adds a note to the end and keeps the rest (not both at once). A running task restarts on the new version (except when only priority, after or needs_review change: those are saved and its worker keeps running); a waiting, failed or in-review one goes back to work; a paused one stays paused with the change saved (only resume or retry starts it again); a backlog one stays in the backlog. Changing only needs_review (wait for the owner before merging) just sets that flag. backlog: true stashes the task in the backlog (a running one is stopped first); backlog: false moves it from the backlog to todo.",
+    description: "Rewrite a task. details replaces the whole text; add_details adds a note to the end and keeps the rest (not both at once). A running task restarts on the new version, except when only priority, after or needs_review change (saved, its worker keeps running) or only add_details (the note is sent to its running worker as a message, no restart); a waiting, failed or in-review one goes back to work; a paused one stays paused with the change saved (only resume or retry starts it again); a backlog one stays in the backlog. Changing only needs_review (wait for the owner before merging) just sets that flag. backlog: true stashes the task in the backlog (a running one is stopped first); backlog: false moves it from the backlog to todo.",
     inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, title: { type: "string" }, stage: { type: "string", enum: ["work", "check", "tests", "review"], description: "Move the task, with its branch as it is, to this stage of its run (only on its own, nothing else changes): work = a new worker try; check = a fresh checker now, then the merge line; tests = the merge line now, no checker (merges if its tests pass); review = ready for the owner (approve then runs the tests). A running worker or checker is stopped first. Works from todo, doing, failed, waiting and review; uses no automatic retry." }, details: { type: "string", description: "The new details: replaces the whole text. To add a line, use add_details instead." }, add_details: { type: "string", description: `A note added to the end of the details as a new paragraph ("Note (lead, <date>): ..."), keeping the old text; it is written in the task's timeline too. Not together with details.` }, files: { type: "array", items: { type: "string" } }, after: { type: "array", items: { type: "string" } }, priority: { type: "integer", minimum: -20, maximum: 19, description: "Lower runs first; 0 is normal (urgent: -1, -2…; later: 1, 2…). A whole number from -20 to 19." }, project: { type: "string", description: "The project (a name in the board's project table: a repo anywhere on disk) the task belongs to; only on a board with projects. Empty on a change clears it." }, needs_review: { type: "boolean" }, backlog: { type: "boolean", description: "true: stash in the backlog (never starts); false: move from the backlog to todo." }, role: { type: "string", description: `The worker role for the task (${BUILT_IN_ROLES.join(", ")} or a project role): researcher for "find out whether / how ..." tasks whose result is a note, not code; general when unsure.` }, kind: KIND_PARAM(), answer: { type: "string", description: "The owner's answer to a waiting task's question, in their words: it is added to the details and the task's timeline." }, merge_into: { type: "string", description: "Move the task to another existing local branch: it merges into that one (a task merges into the branch the owner was on when it was made)." } } }
   },
   { name: "approve", description: 'Approve a task that is ready for review: its work is merged into its branch (the one the owner was on when it was made) by the same checked merge as always (brought up to date, scope checked, tests run again if it had to merge). Only for a task in "review". For an answered investigation it is Done: the task ends done, nothing is merged, its folder is removed, and its branch too unless it has commits from earlier tries, which are kept (the reply says so); with keep_note: true (Keep as a note) a new small docs task is added too that writes docs/research/<topic>.md from the saved answer and merges as usual.', inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, keep_note: { type: "boolean", description: "Only for an answered investigation: also add a docs task that keeps its answer as docs/research/<topic>.md." } } } },
@@ -17127,8 +17153,8 @@ var TOOLS = () => [
   { name: "ask", description: "Make a task wait for the owner with a question. Not for a done or dropped task (retry it first).", inputSchema: { type: "object", required: ["task", "question"], properties: { task: { type: "string" }, question: { type: "string" } } } },
   {
     name: "question",
-    description: `Put a question for the owner that is not about one task (a settings choice, "add a scout?", "raise the version?") on the board, so it can't scroll away in the chat. action "add": text (the question, plain and short) and options (2 to 6 short choices; the owner can always type their own answer too); it gets an id like Q-3, shows in the board panel under "Questions for you", in the band and the status line ("1 question for you"), and the owner hears "needs you" once. "list" (the default): the open questions and the last closed ones. "answer": id and answer: the owner answered in the chat; closes it with their words (says so when it was already answered on the board). "drop": id: takes a question back that no longer matters. When the owner answers on the board you get a board update at once: "The owner answered your question Q-3 (…): <answer>. … Act on it.", and the question is already closed. For a question about one task use ${S.N.name} ask instead.`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["add", "list", "answer", "drop"], description: "What to do; list when left out." }, text: { type: "string", description: "For add: the question, plain and short." }, options: { type: "array", items: { type: "string" }, description: "For add: 2 to 6 short choices (buttons on the board)." }, id: { type: "string", description: "For answer / drop: the question, e.g. Q-3." }, answer: { type: "string", description: "For answer: the owner's answer from the chat, their words or the option they picked." } } }
+    description: `Put a question for the owner that is not about one task (a settings choice, "add a scout?", "raise the version?") on the board, so it can't scroll away in the chat. action "add": text (the question, plain and short) and options (2 to 6 short choices; the owner can always type their own answer too); it gets an id like Q-3, shows in the board panel under "Questions for you", in the band and the status line ("1 question for you"), and the owner hears "needs you" once. "list" (the default): the open questions and the last closed ones. "answer": id and answer: the owner answered in the chat; closes it with their words (says so when it was already answered on the board). "notice": text only (no options): an important message the owner must know ("the guard now auto-allows reads in project repos", "tests on main are broken"). It is a question with one button, Got it, and shows in the same places ("1 notice for you"). Use it only for things the owner must know, never for routine news, and rarely. Show it in the chat too, plainly, and say it waits on the board until they mark it read. It stays open until they press Got it (you get a board update "The owner read notice Q-7 (…)") or say in the chat they read it (then close it with action "answer" and answer "read"); it never closes on its own. "drop": id: takes a question back that no longer matters. When the owner answers on the board you get a board update at once: "The owner answered your question Q-3 (…): <answer>. … Act on it.", and the question is already closed. For a question about one task use ${S.N.name} ask instead.`,
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["add", "notice", "list", "answer", "drop"], description: "What to do; list when left out." }, text: { type: "string", description: "For add: the question, plain and short. For notice: the message, in plain words." }, options: { type: "array", items: { type: "string" }, description: "For add: 2 to 6 short choices (buttons on the board)." }, id: { type: "string", description: "For answer / drop: the question, e.g. Q-3." }, answer: { type: "string", description: "For answer: the owner's answer from the chat, their words or the option they picked." } } }
   },
   { name: "drop", description: "Stop and drop a task.", inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, reason: { type: "string" } } } },
   { name: "merged", description: `Mark a task done whose work is already merged outside the board (by hand), e.g. after its only failure was the merge tests timing out. ${S.N.name} checks it with git first: every commit on the task's branch must be in the branch it merges into (merged, fast-forwarded, or rebased as equal changes); if not, it is refused with the reason ("T-5's branch has 2 commits that aren't in main yet"). Works for a task that is to do, running (its worker is stopped first), failed, waiting, paused, in review or dropped. The task becomes done with the timeline line "merged outside the board (<commit>); marked done by the lead", its commits are recorded, its folder and branch are cleaned up like after a merge, and tasks waiting on it can start. Nothing is merged and no test runs. Only on the owner's word or a rule the owner set.`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" } } } },
@@ -17520,6 +17546,27 @@ Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answerIn}` : undefi
         await saveKeepingWorker(fields());
         return `${t.id} updated (its worker keeps running; this counts from its next try)`;
       }
+      let steerFailed = "";
+      const runningAgents = t.status === "doing" && note2 && !handedBack(t) && t.live?.phase !== "checker" && !mergingNow(t.id) ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : [];
+      if (runningAgents.length && givenOnly(a, ["add_details", "answer", "priority", "after", "needs_review", "backlog"])) {
+        try {
+          for (const agentId of runningAgents)
+            await $.agents.send(agentId, STEER_TEXT(note2));
+          const answer2 = str(a.answer)?.trim();
+          const answered2 = answer2 ? `${(noted ?? t.details).trimEnd()}
+
+Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answer2}` : undefined;
+          await change($, (x) => {
+            const cur = find(x, t.id) ?? t;
+            const p = { ...fields(), ...answered2 ? { details: answered2 } : {} };
+            const lines = [...leadLines(changeLines(t, p, false, answer2)), ...leadLines([["note", noteSteeredLine(note2)]])];
+            return patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, now(), ...lines) }, now(), S.N.dir);
+          });
+          return `${t.id} note added; sent to its running worker (no restart)`;
+        } catch (err) {
+          steerFailed = `; the note could not be sent to the running worker (${err?.message ?? err}), so it restarts`;
+        }
+      }
       const wasDoing = t.status === "doing";
       const fresh = wasDoing && freshTry(t, Date.now());
       if (wasDoing)
@@ -17540,7 +17587,7 @@ Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answer}`;
       });
       pump($);
       const how = fresh ? ` (its try had just started: it starts again${note2 ? " with the note" : ""} on the same try number)` : wasDoing ? ` (restarting${note2 ? " with the note" : ""})` : "";
-      return `${t.id} ${note2 ? "note added" : "updated"}${how}${t.status === "paused" ? ` (still paused; ${S.N.name} resume ${t.id} continues it)` : ""}${into ? `; it now merges into ${into}` : ""}`;
+      return `${t.id} ${note2 ? "note added" : "updated"}${how}${t.status === "paused" ? ` (still paused; ${S.N.name} resume ${t.id} continues it)` : ""}${into ? `; it now merges into ${into}` : ""}${steerFailed}`;
     }
     case "retry": {
       const t = await taskOrThrow($, id);
@@ -17829,15 +17876,23 @@ var popup = () => S.chat ? "" : S.W.askPopup;
 var answerTail = () => S.chat ? "reply with the number or your own words" : "or answer on the board";
 var optionsVia = (n) => popup() ? `with ${popup()}${n > 4 ? ` (it takes at most 4 options: show the first 3 plus "${REST_ON_BOARD}", or the owner types one under Other)` : ""}` : "as numbered plain chat text";
 var popupTied = (id) => popup() ? ` Set the ${popup()} question's header to exactly ${id}: ${S.N.name} then ties the pop-up to ${id}'s board question, so whichever the owner answers first closes the other. A board answer comes back as the pop-up's answer; a pop-up answer is put into ${id} for you (the tool result says what was done, and what is left for you).` : "";
-var QUESTION_ACTIONS = ["add", "list", "answer", "drop"];
+var QUESTION_ACTIONS = ["add", "notice", "list", "answer", "drop"];
 var stillOpen = (b) => {
-  const n = openQuestions(b).length;
-  return n ? ` (${questionsForYou(n)} still open)` : "";
+  const open = openQuestions(b);
+  return open.length ? ` (${askedForYou(open)} still open)` : "";
 };
 async function questionTool(host, a) {
   const action = typeof a.action === "string" && a.action.trim() ? a.action.trim() : "list";
   if (action === "list")
     return questionsText(await load(host));
+  if (action === "notice") {
+    const [q, b] = await change(host, (x) => {
+      const [y, q2] = addNotice(x, a.text, now());
+      return [y, [q2, y]];
+    });
+    sayQuestion(host, b, q.id);
+    return `added notice ${q.id} "${q.text}" with one button, ${NOTICE_CHOICE}. It stays on the board under "Questions for you" until the owner marks it read: it never closes on its own. Show it in the chat too, plainly, and say it waits on the board until they mark it read. When they press ${NOTICE_CHOICE} you get a board update ("The owner read notice ${q.id} …"). If they say in the chat that they read it, close it with ${S.N.name} question action answer, id ${q.id} and answer "${NOTICE_READ}".`;
+  }
   if (action === "add") {
     const [q, b] = await change(host, (x) => {
       const [y, q2] = addQuestion(x, a.text, a.options, now());
@@ -17858,6 +17913,8 @@ async function questionTool(host, a) {
     });
     if (!r.closed)
       return `${r.q.id} was already closed (${closedText(r.q)}); nothing changed.${r.q.answered_by === "board" ? " Use that answer and tell the owner it was taken." : ""}`;
+    if (r.q.notice)
+      return action === "answer" ? `notice ${r.q.id} closed: the owner read it${stillOpen(b)}` : `notice ${r.q.id} dropped; it is off the board${stillOpen(b)}`;
     return action === "answer" ? `${r.q.id} closed with the owner's answer: "${r.q.answer}"${stillOpen(b)}` : `${r.q.id} dropped; it is off the board${stillOpen(b)}`;
   }
   throw new Error(`unknown action "${action}": use one of ${QUESTION_ACTIONS.join(", ")}`);
