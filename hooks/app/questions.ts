@@ -1,6 +1,6 @@
 // The lead's questions for the owner on the board (see core/questions.ts): the lead's question tool, and the
 // owner's answer from the board panel's question page.
-import { type Board, type BoardTask, type OwnerQuestion, makeAsk, type QuestionClose, addQuestion, answerQuestion, dropQuestion, normQid, questionsText, closedText, boardAnswerLine, openQuestions, questionsForYou, QUESTION_MAX, QUESTION_OPTIONS, OPTION_MAX, taskAsks, asksOwner, isAnswered, find, patchTask, putTask } from '../board'
+import { type Board, type BoardTask, type OwnerQuestion, makeAsk, type QuestionClose, addQuestion, addNotice, askedForYou, NOTICE_CHOICE, NOTICE_READ, answerQuestion, dropQuestion, normQid, questionsText, closedText, boardAnswerLine, openQuestions, questionsForYou, QUESTION_MAX, QUESTION_OPTIONS, OPTION_MAX, taskAsks, asksOwner, isAnswered, find, patchTask, putTask } from '../board'
 import { clean, squash } from '../core/text'
 import { S } from './state'
 import type { Host } from '../host'
@@ -37,18 +37,26 @@ export const popupTied = (id: string): string =>
     : ''
 
 /** The question tool's actions. */
-export const QUESTION_ACTIONS = ['add', 'list', 'answer', 'drop'] as const
+export const QUESTION_ACTIONS = ['add', 'notice', 'list', 'answer', 'drop'] as const
 
 /** "(1 more question open)" after a close, or '' when none is left. */
 const stillOpen = (b: Board) => {
-  const n = openQuestions(b).length
-  return n ? ` (${questionsForYou(n)} still open)` : ''
+  const open = openQuestions(b)
+  return open.length ? ` (${askedForYou(open)} still open)` : ''
 }
 
 /** The lead's question tool: add, list, answer (the owner answered in the chat) or drop a question for the owner. */
 export async function questionTool(host: Host, a: In): Promise<string> {
   const action = typeof a.action === 'string' && a.action.trim() ? a.action.trim() : 'list'
   if (action === 'list') return questionsText(await load(host))
+  if (action === 'notice') {
+    const [q, b] = await change(host, x => {
+      const [y, q] = addNotice(x, a.text, now())
+      return [y, [q, y]] as [Board, [typeof q, Board]]
+    })
+    sayQuestion(host, b, q.id)
+    return `added notice ${q.id} "${q.text}" with one button, ${NOTICE_CHOICE}. It stays on the board under "Questions for you" until the owner marks it read: it never closes on its own. Show it in the chat too, plainly, and say it waits on the board until they mark it read. When they press ${NOTICE_CHOICE} you get a board update ("The owner read notice ${q.id} …"). If they say in the chat that they read it, close it with ${S.N.name} question action answer, id ${q.id} and answer "${NOTICE_READ}".`
+  }
   if (action === 'add') {
     const [q, b] = await change(host, x => {
       const [y, q] = addQuestion(x, a.text, a.options, now())
@@ -67,6 +75,7 @@ export async function questionTool(host: Host, a: In): Promise<string> {
       return [y, [r, y]] as [Board, [QuestionClose, Board]]
     })
     if (!r.closed) return `${r.q.id} was already closed (${closedText(r.q)}); nothing changed.${r.q.answered_by === 'board' ? ' Use that answer and tell the owner it was taken.' : ''}`
+    if (r.q.notice) return action === 'answer' ? `notice ${r.q.id} closed: the owner read it${stillOpen(b)}` : `notice ${r.q.id} dropped; it is off the board${stillOpen(b)}`
     return action === 'answer' ? `${r.q.id} closed with the owner's answer: "${r.q.answer}"${stillOpen(b)}` : `${r.q.id} dropped; it is off the board${stillOpen(b)}`
   }
   throw new Error(`unknown action "${action}": use one of ${QUESTION_ACTIONS.join(', ')}`)

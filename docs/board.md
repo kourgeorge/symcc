@@ -466,7 +466,8 @@ words as bold headings with the same spacing):
 
 - `NEEDS YOU` is the first section, shown only while something waits for you, and hidden (no
   heading, no empty line) otherwise. One row each, in the warning color: the open board questions
-  (`Q-n` and their text), then the tasks that wait for you (a worker's question, a file request,
+  (`Q-n` and their text; a notice from the lead shows the same way with one **Got it** button, see
+  "When the lead asks you something" in tasks.md), then the tasks that wait for you (a worker's question, a file request,
   more time), the tasks ready for review and the answered investigations to read. It is the same
   list as the band above the prompt and the board's NEEDS YOU. Enter (or a click) on a row opens
   that task's page or the question; the rows are the first stops of the arrow keys. Rows are cut

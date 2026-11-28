@@ -70,7 +70,7 @@ export function askLines(text: string, choices: readonly string[]): string[] {
   return [`? ${cut(text, ASK_MAX)}`, ...choices.map((c, i) => `${i + 1}. ${cut(c, CHOICE_MAX)}`)]
 }
 
-type TaskView = { tasks: SymccTask[]; questions?: readonly (Pick<OwnerQuestion, 'id' | 'text' | 'answered_at' | 'dropped'> & { options?: string[] })[] }
+type TaskView = { tasks: SymccTask[]; questions?: readonly (Pick<OwnerQuestion, 'id' | 'text' | 'answered_at' | 'dropped' | 'notice'> & { options?: string[] })[] }
 
 /** A task's short word on its line: "running: test, try 2, 12m" is made by runningState; here the rest. */
 export function stateWord(t: BoardTask, all: readonly SymccTask[]): string {
@@ -118,7 +118,7 @@ function groupLines(view: TaskView, nowMs: number, offsetMin: number): { groups:
   const you = p.needsYou.filter(t => t.status !== 'review' && t.status !== 'failed')
   const waiting = p.todo.filter(t => stateWord(t, all).includes('waiting for'))
   const groups: { label: string; lines: string[] }[] = [
-    { label: 'Needs you', lines: [...asks.flatMap(q => [`${q.id} question:`, ...askLines(q.text, q.options ?? [])]), ...you.flatMap(t => taskLines(t, all, nowMs))] },
+    { label: 'Needs you', lines: [...asks.flatMap(q => [`${q.id} ${q.notice ? 'notice' : 'question'}:`, ...askLines(q.text, q.options ?? [])]), ...you.flatMap(t => taskLines(t, all, nowMs))] },
     { label: 'Running', lines: p.doing.filter(t => !you.includes(t)).flatMap(t => taskLines(t, all, nowMs, true)) },
     { label: 'Review', lines: p.needsYou.filter(t => t.status === 'review').flatMap(t => taskLines(t, all, nowMs)) },
     { label: 'Failed', lines: p.needsYou.filter(t => t.status === 'failed').flatMap(t => taskLines(t, all, nowMs)) },

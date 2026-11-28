@@ -237,7 +237,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const tasks = (v.tasks ?? []) as BoardTask[]
   const questions = (v.questions ?? []).filter(q => isOpenQuestion(q))
   const needs: PanelNeed[] = [
-    ...questions.map((q): PanelNeed => ({ id: q.id, kind: 'question', title: q.text, meta: meta(q.id, 'question from the lead'), choices: [...q.options, 'Answer…'], actions: [], ...(ms(q.asked_at) !== undefined ? { sinceMs: ms(q.asked_at)! } : {}) })),
+    ...questions.map((q): PanelNeed => ({ id: q.id, kind: 'question', title: q.text, meta: meta(q.id, q.notice ? 'notice from the lead' : 'question from the lead'), choices: q.notice ? [...q.options] : [...q.options, 'Answer…'], actions: [], ...(ms(q.asked_at) !== undefined ? { sinceMs: ms(q.asked_at)! } : {}) })),
     ...tasks.filter(t => needsYou(t, nowMs)).sort(newestFirst as (a: SymccTask, b: SymccTask) => number).map(t => taskNeed(t, v, o.changes ?? {})),
   ]
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...(v.archived_done ? { archived_done: v.archived_done } : {}) }

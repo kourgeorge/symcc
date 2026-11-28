@@ -213,7 +213,8 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     if (n >= 0) return pick(n + 1, sessionID)
     if (key !== 'a' || !panelKeys(f, open).some(k => k.word === 'answer')) return
     const choices = answerOptions(f, open)
-    const picked = choices.length > 1 ? await ctx.ui.dialog.select({ title: `Answer ${open}`, options: choices.map(c => ({ title: c, value: c })) }) : OWN_ANSWER
+    const notice = file()?.view.questions?.find(x => x.id === open)?.notice
+    const picked = choices.length > 1 ? await ctx.ui.dialog.select({ title: `Answer ${open}`, options: choices.map(c => ({ title: c, value: c })) }) : notice ? choices[0] : OWN_ANSWER
     if (picked) await answerWith(picked, sessionID)
   }
   /** A click on a task page's button without a key (T-680: Drop in review): the open task's action `id`, when its

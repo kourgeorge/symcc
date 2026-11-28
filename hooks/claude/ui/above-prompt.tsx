@@ -3,7 +3,7 @@
 // and the tasks that need you (in the warning color). The status line under the prompt has the rest of the board's facts.
 import { drawNow } from './now'
 import type { MatchedHook } from 'claude-code'
-import { bandBrand, bandWhere, bandItems, bandFronts, bandNote, bandSummary, BAND_INDENT, type BandSummaryView, planBandText, questionsForYou, driveWarning, liveIdleLine, type BandItem, type LiveView, type BoardTask } from '../../board'
+import { bandBrand, bandWhere, bandItems, bandFronts, bandNote, bandSummary, BAND_INDENT, type BandSummaryView, planBandText, askedForYou, driveWarning, liveIdleLine, type BandItem, type LiveView, type BoardTask } from '../../board'
 import { cutTitle, padWidth, textWidth } from '../../core/width'
 import { type PaneView, S } from '../../app/state'
 import { type $, panelValues } from '../panel'
@@ -98,7 +98,7 @@ export async function renderAbovePrompt($: $, e: Parameters<AbovePromptHook>[1],
   }
   const lines = [
     ...work.map(row),
-    ...asks.map((q, i) => <Text wrap="truncate" color={'warning' as never}>{line(i === 0 ? `⚠ ${questionsForYou(questions.length)}: ${q.id} ${q.text}` : `⚠ ${q.id} ${q.text}`)}</Text>),
+    ...asks.map((q, i) => <Text wrap="truncate" color={'warning' as never}>{line(i === 0 ? `⚠ ${askedForYou(questions)}: ${q.id} ${q.text}` : `⚠ ${q.id} ${q.text}`)}</Text>),
     ...yours.map(row),
     ...(drive ? [<Text wrap="truncate" color={'warning' as never}>{line(drive)}</Text>] : []),
     ...(plan ? [<Text wrap="truncate" color={'inactive' as never}>{line(plan)}</Text>] : []),

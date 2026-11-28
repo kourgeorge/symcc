@@ -1,6 +1,6 @@
 // The band above OpenCode's prompt (session.composer.top), as plain data (T-798: split out of board-view.ts): its
 // lines of colored text and what a click on each does, made from the view file with hooks/core's band helpers.
-import { statusCounts, newestFirst, bandLeads, bandNote, bandBrand, bandWhere, modeLabel, modeOf, planBandText, withCrew, questionsForYou, rowTitle, driveWarning, rowEndText, taskPhase, shownStatus } from '../board'
+import { statusCounts, newestFirst, bandLeads, bandNote, bandBrand, bandWhere, modeLabel, modeOf, planBandText, withCrew, askedForYou, rowTitle, driveWarning, rowEndText, taskPhase, shownStatus } from '../board'
 import type { ViewFile, Line } from './board-view'
 
 /** The colors of the band's rows, as Claude Code's band has them (above-prompt.tsx). */
@@ -43,7 +43,7 @@ export function bandDraw(f: ViewFile | null, nowMs: number, width: number, rows 
   const live = tasks.filter(t => order.includes(t.status)).sort(newestFirst)
   const plan = v.plan_mode ? planBandText(tasks.filter(t => t.status === 'doing').length) : ''
   const crew = { mode: modeOf(v), plan_mode: !!plan, max_parallel: v.max_parallel, tasks, scouts: v.scouts ?? [] }
-  const facts = (room: number) => withCrew((w, s) => `${bandWhere(f.root, f.name)} ${[modeLabel(modeOf(v)), questionsForYou(questions.length), w, summary, s, plan].filter(Boolean).join(' · ')}`, crew, nowMs, room)
+  const facts = (room: number) => withCrew((w, s) => `${bandWhere(f.root, f.name)} ${[modeLabel(modeOf(v)), askedForYou(questions), w, summary, s, plan].filter(Boolean).join(' · ')}`, crew, nowMs, room)
   // "𝄞 symcc", then " · <project>" only when it isn't called symcc too (see bandBrand), then the state
   const brand = bandBrand(f.name)
   // T-643: another session drives: a warning mark right after the brand, so it is never cut off

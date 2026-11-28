@@ -183,6 +183,14 @@ board with its `question` tool, with 2 to 6 short choices, and asks it briefly i
   "The owner answered your question Q-3 (…): Yes. … Act on it.". Answer in the chat instead and the lead closes it with your words. The
   lead can also drop a question that no longer matters.
 
+**Notices.** For something you must know (never routine news: "the guard now auto-allows
+reads in project repos", "tests on main are broken") the lead posts a **notice** with
+`question` action `notice`. It is a question with one button, **Got it**, and no box for your
+own words. It shows in Questions for you, in NEEDS YOU, in the band and the status line ("1
+notice for you", or counted with the questions), and you hear "needs you" once. It stays until
+you press Got it (the lead then gets "The owner read notice Q-7 (...)") or say in the chat that
+you read it (the lead closes it with `answer` "read"). It never closes on its own.
+
 **Both on the board and in the chat.** Where the host has a chat pop-up for questions
 (AskUserQuestion in Claude Code), the lead just asks with the pop-up, and symcc puts each
 question on the board by itself:

@@ -7,7 +7,7 @@ import type { On } from 'claude-code'
 import { fakeHost, memoryFs, done } from './fake-host'
 import { ran, readText, entry, pause } from './fakes'
 import { inProject } from './project'
-import { type Board, emptyBoard, readBoard, statusLine, boardText, addQuestion, answerQuestion, openQuestions, NEEDS_YOU_MARK } from '../hooks/board'
+import { type Board, emptyBoard, readBoard, statusLine, boardText, addQuestion, answerQuestion, openQuestions, askedForYou, NEEDS_YOU_MARK } from '../hooks/board'
 import { boardAnswerLine } from '../hooks/core/questions'
 import { S, sayQueue, meanwhile } from '../hooks/app/state'
 import { runTool, leadGuide, TOOLS } from '../hooks/app/tools'
@@ -365,4 +365,46 @@ test("a question's page tells the answer keys once: the dim line under the butto
     expect(tree, surface).not.toContain('" answer"')
     await ui.unmount()
   }
+})
+
+// T-1241: a notice is a question with one Got it button; it stays until the owner marks it read.
+test('T-1241: a notice has one Got it choice, counts in the band text and Needs you, and stays open', async () => {
+  const w = world()
+  const said = await call(w.host, { action: 'notice', text: 'Tests on main are broken' })
+  expect(said).toContain('added notice Q-1')
+  expect(said).toContain('never closes on its own')
+  const q = w.board().questions![0]!
+  expect(q).toMatchObject({ id: 'Q-1', text: 'Tests on main are broken', options: ['Got it'], notice: true })
+  expect(sayQueue).toEqual([`${NEEDS_YOU_MARK}Q-1`])
+  expect((w.panel.view() as { questions?: unknown[] }).questions).toEqual([q])
+  expect(askedForYou([q])).toBe('1 notice for you')
+  expect(askedForYou([q, { notice: undefined }])).toBe('1 question and 1 notice for you')
+  expect(boardText(w.board())).toContain('Questions for you (1):\n  Q-1 notice: Tests on main are broken')
+  expect(await call(w.host, { action: 'list' })).toContain('Q-1 notice: Tests on main are broken')
+  await expect(call(w.host, { action: 'notice', text: ' ' })).rejects.toThrow('text is missing')
+  // time passing closes nothing
+  await pause(50)
+  expect(openQuestions(w.board()).map(x => x.id)).toEqual(['Q-1'])
+})
+
+test('T-1241: Got it on the board closes the notice and the lead hears it was read', async () => {
+  const w = world()
+  w.host.features = { ...w.host.features, wakeLead: 'now' }
+  w.host.clock = { ...w.host.clock, after: (_ms, job) => (void Promise.resolve().then(job), { cancel: () => undefined }) }
+  await call(w.host, { action: 'notice', text: 'The guard now auto-allows reads in project repos' })
+  await answerOnBoard(w.host, 'Q-1', 'Got it')
+  expect(w.board().questions![0]).toMatchObject({ answer: 'Got it', answered_by: 'board' })
+  expect(w.board().questions![0]!.answered_at).toBeTruthy()
+  expect(openQuestions(w.board())).toEqual([])
+  await pause(0)
+  expect(w.toLead[0]).toContain('The owner read notice Q-1 (The guard now auto-allows reads in)')
+})
+
+test('T-1241: the lead closes a notice from the chat with answer read', async () => {
+  const w = world()
+  await call(w.host, { action: 'notice', text: 'A release renamed your branches' })
+  expect(await call(w.host, { action: 'answer', id: 'Q-1', answer: 'read' })).toBe('notice Q-1 closed: the owner read it')
+  expect(w.board().questions![0]).toMatchObject({ answer: 'read', answered_by: 'chat' })
+  expect(openQuestions(w.board())).toEqual([])
+  expect(await call(w.host, { action: 'list' })).toContain('Q-1 A release renamed your branches: read in the chat')
 })

@@ -965,7 +965,7 @@ function questionRow(q: OwnerQuestion, front: string, idWidth: number, w: number
   return [
     { text: front, color: 'ide', bold: true },
     { text: q.id.padEnd(idWidth), color: 'claude', bold: true },
-    { text: ' ? ', color: 'warning' },
+    { text: q.notice ? ' ! ' : ' ? ', color: 'warning' },
     { text: fitRow(front.length + idWidth + 3, q.text, '', w).title, color: 'text', bold: true },
   ]
 }
@@ -1078,7 +1078,7 @@ export const OWN_ANSWER = 'Answer…'
  *  OWN_ANSWER last; [] when it asks nothing. */
 export function answerOptions(f: ViewFile | null, id: string): string[] {
   const q = f?.view.questions?.find(x => x.id === id)
-  if (q) return [...q.options.slice(0, 8), OWN_ANSWER]
+  if (q) return q.notice ? [...q.options] : [...q.options.slice(0, 8), OWN_ANSWER]
   const t: BoardTask | undefined = f?.view.tasks.find(x => x.id === id)
   const asks = t ? taskAsks(t, f?.view.max_minutes) : null
   if (!asks) return []

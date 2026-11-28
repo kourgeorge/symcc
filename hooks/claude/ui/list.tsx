@@ -160,7 +160,7 @@ export async function listPage($: $, pane: PaneParts) {
           return (
             <Button key={row(q.id)} plain autoFocus={i === firstButton ? true : undefined} onPress={act(() => panelValues($).updateOpened(() => q.id))}>
               <Text bold color={C('claude')}>{q.id.padEnd(idWidth)}</Text>
-              <Text color={C('warning')}>{' ? '}</Text>
+              <Text color={C('warning')}>{q.notice ? ' ! ' : ' ? '}</Text>
               <Text bold color={C('text')}>{fitRow(idWidth + 3, q.text, '', width, false).title}</Text>
             </Button>
           )

@@ -16,6 +16,8 @@ export type OwnerQuestion = SymccAsk & {
   options: string[]
   /** where the answer came from: the board's buttons or box, or the chat (the lead put it in) */
   answered_by?: 'board' | 'chat'
+  /** T-1241: a notice, not a question: the lead's message the owner must mark read (one choice, NOTICE_CHOICE) */
+  notice?: true
   /** the lead took the question back (action drop) */
   dropped?: boolean
   /** why it was dropped, when it wasn't the lead's own drop (T-753: "the owner turned the question down in the chat") */
@@ -70,6 +72,10 @@ export const normQid = (id: unknown) => {
   return m ? `Q-${m[1]}` : s
 }
 
+/** T-1241: the one choice of a notice, and the answer the lead puts in when the owner said in the chat they read it. */
+export const NOTICE_CHOICE = 'Got it'
+export const NOTICE_READ = 'read'
+
 /** Is question `q` still open (not answered, not dropped)? */
 export const isOpenQuestion = (q: Pick<OwnerQuestion, 'answered_at' | 'dropped'>) => !q.answered_at && !q.dropped
 
@@ -80,6 +86,15 @@ export function openQuestions<Q extends Pick<OwnerQuestion, 'answered_at' | 'dro
 
 /** "1 question for you", "2 questions for you"; '' for none. */
 export const questionsForYou = (n: number) => (n > 0 ? `${plural(n, 'question')} for you` : '')
+
+/** "1 notice for you", "2 questions for you", "1 question and 1 notice for you" (T-1241); '' for none. */
+export function askedForYou(qs: readonly Pick<OwnerQuestion, 'notice'>[]): string {
+  const notices = qs.filter(q => q.notice).length
+  const questions = qs.length - notices
+  if (!notices) return questionsForYou(questions)
+  if (!questions) return `${plural(notices, 'notice')} for you`
+  return `${plural(questions, 'question')} and ${plural(notices, 'notice')} for you`
+}
 
 /** The title over the open questions in the board panel: "Questions for you (2)". */
 export const questionsLabel = (n: number) => `Questions for you (${n})`
@@ -100,6 +115,7 @@ export function cleanQuestions(v: unknown): OwnerQuestion[] | undefined {
     if (typeof r.answer === 'string') q.answer = r.answer
     if (typeof r.answered_at === 'string' && r.answered_at) q.answered_at = r.answered_at
     if (r.answered_by === 'board' || r.answered_by === 'chat') q.answered_by = r.answered_by
+    if (r.notice === true) q.notice = true
     if (r.dropped === true) {
       q.dropped = true
       if (typeof r.drop_note === 'string' && r.drop_note) q.drop_note = r.drop_note
@@ -136,6 +152,15 @@ export function addQuestion<B extends WithQuestions>(b: B, text: unknown, option
   return [{ ...b, questions: trimmed([...(b.questions ?? []), q]), next_question: n + 1 }, q]
 }
 
+/** T-1241: adds notice `text` (one choice, Got it) to board `b`: the new board and the notice. */
+export function addNotice<B extends WithQuestions>(b: B, text: unknown, at: string): [B, OwnerQuestion] {
+  const words = clean(squash(String(text ?? '')), QUESTION_MAX)
+  if (!words) throw new Error('text is missing: the notice for the owner, in plain words')
+  const n = nextNumber(b)
+  const q: OwnerQuestion = { id: `Q-${n}`, by: 'lead', text: words, options: [NOTICE_CHOICE], asked_at: at, notice: true }
+  return [{ ...b, questions: trimmed([...(b.questions ?? []), q]), next_question: n + 1 }, q]
+}
+
 /** Question `id` of board `b`, or undefined. */
 export const findQuestion = (b: WithQuestions, id: unknown) => (b.questions ?? []).find(q => q.id === normQid(id))
 
@@ -163,16 +188,18 @@ export function dropQuestion<B extends WithQuestions>(b: B, id: unknown, at: str
 }
 
 /** One question as a line: "Q-3 Raise the version? (Yes | No)". */
-export const questionLine = (q: OwnerQuestion) => `${q.id} ${q.text}${q.options?.length ? ` (${q.options.join(' | ')})` : ''}`
+export const questionLine = (q: OwnerQuestion) => q.notice ? `${q.id} notice: ${q.text}` : `${q.id} ${q.text}${q.options?.length ? ` (${q.options.join(' | ')})` : ''}`
 
 /** How a closed question ended, in a few words: 'answered on the board: "Yes"', 'dropped'. */
 export function closedText(q: OwnerQuestion): string {
   if (q.dropped) return q.drop_note ? `dropped: ${q.drop_note}` : 'dropped'
+  if (q.notice) return `read ${q.answered_by === 'chat' ? 'in the chat' : 'on the board'} at ${q.answered_at ?? ''}`
   return `answered ${q.answered_by === 'chat' ? 'in the chat' : 'on the board'}: "${q.answer ?? ''}"`
 }
 
 /** The block the lead gets, in a board update sent at once, when the owner answered its question on the board. */
 export function boardAnswerLine(q: OwnerQuestion): string {
+  if (q.notice) return `The owner read notice ${q.id} (${q.text.split(/\s+/).slice(0, 6).join(' ')}). It is closed.`
   const answer = (q.answer ?? '').trim()
   const end = /[.?!]$/.test(answer) ? '' : '.'
   return `The owner answered your question ${q.id} ("${q.text}"): ${answer}${end} The question is closed. Act on it.`
