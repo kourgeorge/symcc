@@ -42,11 +42,13 @@ export function appendLineRun(files: Map<string, string>, argv: readonly string[
  * `ln` and `rm` gets the two commands one after the other.
  */
 export function withLinkRun(run: Host['run']): Host['run'] {
-  return async (argv, o) => {
+  // not an async function: another promise tick for every command would change the order the tests' background work ends in
+  return (argv, o) => {
     if (argv[0] === 'sh' && argv[1] === '-c' && argv[2]?.startsWith('ln "$1"')) {
-      const r = await run(['ln', argv[4]!, argv[5]!], o)
-      if (r.exitCode === 0) await run(['rm', '-f', argv[4]!], o)
-      return r
+      return run(['ln', argv[4]!, argv[5]!], o).then(async r => {
+        if (r.exitCode === 0) await run(['rm', '-f', argv[4]!], o)
+        return r
+      })
     }
     return run(argv, o)
   }
