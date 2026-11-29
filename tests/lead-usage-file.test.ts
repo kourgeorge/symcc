@@ -62,6 +62,25 @@ test('yesterday and last 7 days include lead and scouts, match the stats, and st
   expect((await readTodayTeam(g.host, [], now))?.past).toEqual({ yesterday: 1000, week: 1207 })
 })
 
+test('a file holding the last days still gets older log history for a longer range, once', async () => {
+  resetTodayTeam()
+  S.root = '/repo'
+  const old = [{ id: 'o1', atMs: now - 15 * DAY, tokens: { input: 40 } }, { id: 'o2', atMs: now - 25 * DAY, tokens: { input: 50 } }]
+  const recent = [{ id: 'y', atMs: YEST, tokens: { input: 1000 } }]
+  let calls = recent
+  const { g, files } = world(() => calls)
+  await readTodayTeam(g.host, [], now)
+  expect(Object.keys(parseLeadUsage(files.get('/repo/.symcc/lead-usage.json')!).days).length).toBe(1)
+  calls = [...recent, ...old]
+  const day30 = (f: string) => leadDayTotals(parseLeadUsage(f).days, { from: now - 30 * DAY, to: now })
+  files.set(`/repo/${S.N.boardFile}`, JSON.stringify(addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Add search', details: 'Done when: x.', files: ['src/'] }, new Date(now).toISOString())[0]))
+  await statsText(g.host, '30d full')
+  const first = files.get('/repo/.symcc/lead-usage.json')!
+  expect(day30(first)).toEqual({ calls: 3, tokens: { input: 1090 } })
+  await statsText(g.host, '30d full')
+  expect(day30(files.get('/repo/.symcc/lead-usage.json')!)).toEqual({ calls: 3, tokens: { input: 1090 } })
+})
+
 test('a host with leadUsage off adds nothing and breaks nothing', async () => {
   resetTodayTeam()
   S.root = '/repo'

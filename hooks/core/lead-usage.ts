@@ -33,16 +33,17 @@ export function parseLeadUsage(text: string | null | undefined): LeadUsageFile {
 
 /**
  * The file's text `text` with the calls not yet counted added (each call by its id, once); `text` unchanged (same string) when
- * none is new. While the file holds no day yet, every call is taken (the first fill); after that only calls of the last 10 days.
+ * none is new. Calls of the last 10 days are taken once each (by id); an older call only when the file has no figure for its day
+ * yet (history the host still holds is saved once; a saved old day is never changed).
  */
 export function addLeadCalls(text: string | null | undefined, calls: readonly { id: string; atMs: number; tokens: SymccTokens }[], nowMs: number): string | null {
   const f = parseLeadUsage(text)
-  const fill = !Object.keys(f.days).length
   const cutoff = nowMs - SEEN_DAYS * DAY
   let added = 0
   for (const c of calls) {
     const day = dayOf(c.atMs, 0)
-    if (!c.id || !day || f.seen[c.id] !== undefined || (!fill && c.atMs < cutoff)) continue
+    // an old call is only taken for a day the file does not have yet (a day of the host's log history not saved before)
+    if (!c.id || !day || f.seen[c.id] !== undefined || (c.atMs < cutoff && f.days[day])) continue
     f.seen[c.id] = c.atMs
     const cur = f.days[day]
     f.days[day] = { calls: (cur?.calls ?? 0) + 1, tokens: addTokens(cur?.tokens, c.tokens) }
