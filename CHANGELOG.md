@@ -2,6 +2,22 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `docs/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## 0.6.5 (2026-11-29)
+
+### Added
+- `/symcc-update` checks for a newer symcc and updates it in any client (Claude Code, Copilot CLI, OpenCode; for the VS Code/Cursor extension it prints the steps). The banner says when a new version is out.
+- The Live tab's TODAY section switches between today, yesterday, 7 days and all.
+
+### Changed
+- When you answer a worker's question, that same worker always carries on with its context, even if the board is full (it may go over max_parallel for a while). It keeps any extra minutes you gave it, an open "more time?" question, a "Stop it", and its `.scratch/` folder.
+- "Another window drives this board" now names that session.
+- A task's timeline shows the lead's question text ("the lead asked: ...").
+
+### Fixed
+- Windows: `/symcc-init` and the rest now work; symcc runs mkdir, rm, mv... from Git for Windows.
+- With Claude Code's agent teams turned on, symcc's own workers, checkers and scouts still start as normal background agents.
+- The lead can no longer chain a task to a task id that isn't on the board; it is told instead.
+
 ## 0.6.4 (2026-11-28)
 
 ### Changed

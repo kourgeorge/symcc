@@ -51089,6 +51089,11 @@ var isCheckerOutput = (s) => typeof s === "string" && s.startsWith(CHECKER_MARK)
 // ../../hooks/core/lead-notes.ts
 var NOTE_START = /^Note \(lead(?:, ([^)]*))?\):\s*/;
 var ANSWER_START = /^(?:Owner's answer\b|Follow-up question \(owner\b)/;
+function withOwnerAnswer(details, answer, question) {
+  return `${details.trimEnd()}
+
+Owner's answer${question ? ` to "${question}"` : ""}: ${answer}`;
+}
 function splitLeadNotes(details) {
   const paras = String(details ?? "").split(/\n{2,}/);
   const text2 = [];
@@ -51791,6 +51796,7 @@ function afterChangedLine(before, after) {
   return `${AFTER_CHANGED} ${show(before)} \u2192 ${show(after)}`;
 }
 var ownerAnsweredLine = (answer) => quotedLine("the owner answered", answer);
+var leadAskedLine = (question) => quotedLine("the lead asked", question);
 var quotedLine = (words, text2) => `${words}: \u201C${ellipsis(squash(text2), ANSWER_LINE_CHARS)}\u201D`;
 function stoppedLine(t, why2) {
   return `${tryLabel(t)}: ${/^restarted\b/.test(why2) ? why2 : `stopped: ${why2}`}`;
@@ -52853,17 +52859,18 @@ function parseLead(text2) {
   const handAt = num5(raw.handAt);
   const since2 = num5(raw.since);
   const active = num5(raw.active);
-  return { ...l, ...handTo ? { handTo, ...handAt !== void 0 ? { handAt } : {} } : {}, ...handFrom ? { handFrom } : {}, ...since2 !== void 0 ? { since: since2 } : {}, ...active !== void 0 ? { active } : {} };
+  const name = str3(raw.name);
+  return { ...l, ...handTo ? { handTo, ...handAt !== void 0 ? { handAt } : {} } : {}, ...handFrom ? { handFrom } : {}, ...since2 !== void 0 ? { since: since2 } : {}, ...active !== void 0 ? { active } : {}, ...name ? { name } : {} };
 }
-var driverTimes = (l) => ({ ...l?.since !== void 0 ? { since: l.since } : {}, ...l?.active !== void 0 ? { active: l.active } : {} });
+var driverTimes = (l) => ({ ...l?.since !== void 0 ? { since: l.since } : {}, ...l?.active !== void 0 ? { active: l.active } : {}, ...l?.name ? { name: l.name } : {} });
 var carriedText = (l, to, nowMs) => leadText(to, nowMs, { ...driverTimes(l), ...l?.handTo ? { handTo: l.handTo, ...l.handAt !== void 0 ? { handAt: l.handAt } : {} } : {} });
-function beatText(before, me, nowMs, activeAt) {
+function beatText(before, me, nowMs, activeAt, name) {
   const l = parseLead(before);
   const mine = l?.session === me && !l.handFrom ? l : null;
   const since2 = mine?.since ?? nowMs;
   const kept = l?.session === me ? l.active : void 0;
   const act = [kept, activeAt ?? void 0].filter((x) => typeof x === "number").reduce((a, x) => a === void 0 || x > a ? x : a, void 0);
-  return leadText(me, nowMs, { since: since2, ...act !== void 0 ? { active: act } : {} });
+  return leadText(me, nowMs, { since: since2, ...act !== void 0 ? { active: act } : {}, ...name ? { name } : {} });
 }
 function isFresh(heartbeat, nowMs, staleMs = LEAD_STALE_MS) {
   return nowMs - heartbeat <= staleMs && heartbeat - nowMs <= staleMs;
@@ -53171,6 +53178,8 @@ function detailsTooLong(length) {
   return `Nothing changed: the details would be ${n(length)} characters; the limit is ${n(DETAILS_MAX)}. Shorten it, or put the long text in a file and name the file in the details.`;
 }
 var knownDep = (b, id) => !!find(b, id) || (b.archived_done ?? []).includes(id);
+var badAfter = (b, ids, self) => (Array.isArray(ids) ? ids : []).map((x) => normId(String(x))).filter((x) => x === self || !knownDep(b, x));
+var badAfterText = (bad, verb) => `error: after: ${bad.join(", ")} ${bad.length === 1 ? "is" : "are"} not a task on the board (or the task itself); nothing was ${verb}. Add ${bad.length === 1 ? "that task" : "those tasks"} first, or leave ${bad.length === 1 ? "it" : "them"} out.`;
 var cleanRole = (r) => {
   const s = clean(r, 64);
   return s.toLowerCase() === "general" ? "" : s;
@@ -56115,7 +56124,8 @@ function driverFacts(l) {
   if (heartbeat === void 0) return void 0;
   const since2 = num3(l?.since);
   const active = num3(l?.active);
-  return { heartbeat, ...since2 !== void 0 ? { since: since2 } : {}, ...active !== void 0 ? { active } : {} };
+  const name = typeof l?.name === "string" && l.name ? l.name : void 0;
+  return { heartbeat, ...since2 !== void 0 ? { since: since2 } : {}, ...active !== void 0 ? { active } : {}, ...name ? { name } : {} };
 }
 function driverWhen(d, nowMs, withStart = true) {
   if (!d) return "";
@@ -56128,7 +56138,8 @@ function followForms(name, d, nowMs, idle = false) {
   const drive = { text: `/${name}-drive`, command: true };
   const facts = (withStart) => {
     const when3 = driverWhen(d, nowMs, withStart);
-    const parts = [when3 ? `driver ${when3}` : "", idle ? when3 ? "looks idle" : "the driver looks idle" : ""].filter(Boolean);
+    const who = d?.name ? `driver "${d.name}"` : "driver";
+    const parts = [when3 ? `${who} ${when3}` : d?.name ? who : "", idle ? when3 ? "looks idle" : "the driver looks idle" : ""].filter(Boolean);
     return brackets(parts.join(", "));
   };
   const long = (f) => [{ text: `this window follows${f}; ` }, drive, { text: " to drive from here" }];
@@ -57327,12 +57338,19 @@ function trainLine(x, depth, width) {
 }
 
 // ../../hooks/core/live-today.ts
-function liveToday(tasks, nowMs, offsetMin = localOffset(nowMs)) {
+var DAY_MS = 864e5;
+function spanOf(range, nowMs, offsetMin) {
   const today = dayOf(nowMs, offsetMin);
-  const isToday = (iso) => {
-    const n = ms(iso);
-    return n !== void 0 && dayOf(n, offsetMin) === today;
-  };
+  const shifted = nowMs + offsetMin * 6e4;
+  const dayStart = nowMs - (shifted % DAY_MS + DAY_MS) % DAY_MS;
+  const from = range === "today" ? dayStart : range === "yesterday" ? dayStart - DAY_MS : range === "week" ? dayStart - 7 * DAY_MS : -Infinity;
+  const to = range === "yesterday" || range === "week" ? dayStart : Infinity;
+  const has2 = (at3) => at3 !== void 0 && (range === "today" ? dayOf(at3, offsetMin) === today : at3 >= from && at3 < to);
+  return { dayStart, from, to, has: has2 };
+}
+function liveToday(tasks, nowMs, offsetMin = localOffset(nowMs), range = "today", archived) {
+  const span = spanOf(range, nowMs, offsetMin);
+  const isToday = (iso) => span.has(ms(iso));
   let merged = 0;
   let sentBack = 0;
   let failed2 = 0;
@@ -57343,6 +57361,10 @@ function liveToday(tasks, nowMs, offsetMin = localOffset(nowMs)) {
     sentBack += sentBackOf(t, isToday).all;
     if (t.status === "failed" && isToday(t.updated_at)) failed2++;
     for (const r of t.runs ?? []) if (tryTokens(r) && isToday(r.ended ?? r.started)) tokens += tokenCount(tryTokens(r));
+  }
+  if (range === "all" && archived) {
+    merged += archived.done;
+    tokens += tokenCount(archived.tokens);
   }
   return { merged, sentBack, failed: failed2, tokens };
 }
@@ -57381,12 +57403,13 @@ var TODAY_WHO = ["lead", "workers", "checkers", "scouts"];
 var TODAY_BAR = 16;
 var SPARK = "\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588";
 var HOUR = 36e5;
-function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs)) {
+function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs), range = "today", archived) {
+  const span = spanOf(range, nowMs, offsetMin);
   const today = dayOf(nowMs, offsetMin);
-  const shifted = nowMs + offsetMin * 6e4;
-  const dayStart = nowMs - (shifted % 864e5 + 864e5) % 864e5;
-  const hourOf = (at3) => Math.floor((at3 - dayStart) / HOUR);
-  const isToday = (at3) => at3 !== void 0 && dayOf(at3, offsetMin) === today;
+  const dayStart = span.dayStart;
+  const hourBase = range === "yesterday" ? dayStart - DAY_MS : dayStart;
+  const hourOf = (at3) => Math.floor((at3 - hourBase) / HOUR);
+  const isToday = span.has;
   const hours2 = Array.from({ length: 24 }, () => 0);
   let workers2 = 0;
   let checkers = 0;
@@ -57396,12 +57419,15 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs)) {
   const toMerge = [];
   const tries = [];
   let checkerBack = 0;
+  let usdSum = 0;
   for (const t of tasks) {
     for (const r of t.runs ?? []) {
       const start = ms(r.started);
       const end2 = ms(r.ended);
-      workMs += agentMs(r, nowMs, dayStart);
+      workMs += agentMs(r, nowMs, span.from, span.to);
       const at3 = end2 ?? start;
+      const cost = tryCost(r);
+      if (range !== "today" && typeof cost === "number" && Number.isFinite(cost) && isToday(at3)) usdSum += cost;
       if (!tryTokens(r) || !isToday(at3)) continue;
       const all = tokenCount(tryTokens(r));
       const chkTok = checkerTokensOf(r);
@@ -57409,7 +57435,7 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs)) {
       workers2 += all - chk;
       checkers += chk;
       const h = hourOf(at3);
-      if (h >= 0 && h < 24) hours2[h] += all;
+      if ((range === "today" || range === "yesterday") && h >= 0 && h < 24) hours2[h] += all;
     }
     checkerBack += sentBackOf(t, (at3) => isToday(ms(at3))).checker;
     const mergedAt = marksOf(t).filter((h) => h.kind === "merged").map((h) => ms(h.at)).filter(isToday);
@@ -57423,27 +57449,34 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs)) {
     const first = ms(t.runs?.[0]?.started);
     if (first !== void 0 && Math.max(...mergedAt) >= first) toMerge.push(Math.max(...mergedAt) - first);
   }
-  const mine = team && typeof team === "object" && team.day === today ? team : void 0;
+  const mine = range === "today" && team && typeof team === "object" && team.day === today ? team : void 0;
   const n = (x) => typeof x === "number" && Number.isFinite(x) && x > 0 ? x : 0;
   for (const [h, x] of (Array.isArray(mine?.hours) ? mine.hours : []).entries()) if (h < 24) hours2[h] += n(x);
+  if (range === "all" && archived) {
+    workers2 += tokenCount(archived.tokens);
+    workMs += n(archived.ms);
+    usdSum += n(archived.cost);
+  }
   const counts = { workers: workers2, checkers, scouts: n(mine?.scouts), lead: n(mine?.lead) };
   const who = TODAY_WHO.flatMap((w) => counts[w] > 0 ? [{ who: w, tokens: counts[w] }] : []);
   const now3 = Math.min(23, Math.max(0, hourOf(nowMs)));
   const firstHour = hours2.findIndex((n2) => n2 > 0);
   const perTask = { ...tok.length ? { tokens: median(tok) } : {}, ...work.length ? { workMs: median(work) } : {}, ...toMerge.length ? { mergeMs: median(toMerge) } : {} };
-  const usd = mine?.usd;
+  const usd = range === "today" ? mine?.usd : usdSum;
   return {
     ...Object.keys(perTask).length ? { perTask } : {},
     workMs: workMs + n(mine?.scout_ms),
     ...n(usd) ? { usd: n(usd) } : {},
     who,
-    ...typeof mine?.lead === "number" || typeof mine?.scouts === "number" ? { teamKnown: true } : {},
-    hours: firstHour < 0 || firstHour > now3 ? [] : hours2.slice(0, now3 + 1),
+    // the lead's and scouts' tokens are only kept for today: no "(tries only)" note for the other ranges
+    ...range !== "today" ? { past: true } : {},
+    ...typeof mine?.lead === "number" || typeof mine?.scouts === "number" || range !== "today" ? { teamKnown: true } : {},
+    hours: firstHour < 0 || range === "today" && firstHour > now3 ? [] : range === "today" ? hours2.slice(0, now3 + 1) : hours2,
     ...tries.length ? { firstTry: 100 * tries.filter((n2) => n2 === 1).length / tries.length, avgTries: tries.reduce((a, b) => a + b, 0) / tries.length } : {},
     ...checkerBack ? { sentBack: checkerBack } : {}
   };
 }
-var todayCostText = (usd) => `\u2248 ${usd >= 10 ? `$${Math.round(usd)}` : fmtCost(usd)} this session`;
+var todayCostText = (usd, session = true) => `\u2248 ${usd >= 10 ? `$${Math.round(usd)}` : fmtCost(usd)}${session ? " this session" : ""}`;
 function shares(who) {
   const all = who.reduce((s, w) => s + w.tokens, 0);
   return who.map((w) => {
@@ -57482,11 +57515,11 @@ function squeezeHours(hours2, per) {
   for (let i = 0; i < hours2.length; i += g) out.push(hours2.slice(i, i + g).reduce((s, n) => s + n, 0));
   return out;
 }
-function sparkSegs(hours2, per) {
+function sparkSegs(hours2, per, current = true) {
   const g = Math.max(1, Math.min(24, Math.floor(per)));
   const cells = squeezeHours(hours2, g);
   const text2 = sparkline(cells);
-  const cur = cells.length - 1;
+  const cur = current ? cells.length - 1 : -1;
   const out = [{ text: SPARK_EDGE_L, tone: "dim" }];
   const add = (t, tone) => {
     const last = out[out.length - 1];
@@ -57529,7 +57562,7 @@ function todayMoreLines(m, width) {
     if (m.workMs > 0) out.push({ text: "\u23F1 ", tone: "dim" }, { text: `${fmtDuration(m.workMs)} agent work`, tone: "text" });
     if (cost && m.usd !== void 0) {
       if (out.length) out.push({ text: " \xB7 ", tone: "dim" });
-      out.push({ text: todayCostText(m.usd), tone: "text" });
+      out.push({ text: todayCostText(m.usd, !m.past), tone: "text" });
     }
     if (busy && busiest >= 0) {
       gap();
@@ -57537,7 +57570,7 @@ function todayMoreLines(m, width) {
     }
     if (per2 > 0 && m.hours.length) {
       gap();
-      out.push({ text: label === "long" ? `${TOKEN_SIGN}/h 00` : `${TOKEN_SIGN} 00`, tone: "dim" }, ...sparkSegs(m.hours, per2), { text: "24", tone: "dim" });
+      out.push({ text: label === "long" ? `${TOKEN_SIGN}/h 00` : `${TOKEN_SIGN} 00`, tone: "dim" }, ...sparkSegs(m.hours, per2, !m.past), { text: "24", tone: "dim" });
     }
     return out;
   };
@@ -57560,7 +57593,7 @@ function todayMoreLines(m, width) {
   }
   const squeezed = (work) => {
     for (let per2 = 2; per2 <= 24; per2++) {
-      const x = work ? line4(false, false, per2) : [{ text: `${TOKEN_SIGN} 00`, tone: "dim" }, ...sparkSegs(m.hours, per2), { text: "24", tone: "dim" }];
+      const x = work ? line4(false, false, per2) : [{ text: `${TOKEN_SIGN} 00`, tone: "dim" }, ...sparkSegs(m.hours, per2, !m.past), { text: "24", tone: "dim" }];
       if (fits(x)) return x;
     }
     return null;
@@ -57610,9 +57643,9 @@ function pastLines(yesterday, week, width) {
   };
   return [line(PAST_LABELS.yesterday, yesterday), line(PAST_LABELS.week, week)].filter((x) => x.length);
 }
-function liveTodayLines(v, nowMs, width, offsetMin = localOffset(nowMs), note2 = false) {
-  const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin);
-  const d = liveToday(v.tasks, nowMs, offsetMin);
+function liveTodayLines(v, nowMs, width, offsetMin = localOffset(nowMs), note2 = false, range = "today") {
+  const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin, range, v.archived);
+  const d = liveToday(v.tasks, nowMs, offsetMin, range, v.archived);
   const tokens = Math.max(more.who.reduce((s, x) => s + x.tokens, 0), d.tokens, ...more.hours);
   const triesOnly = !more.teamKnown;
   const first = todayLines({ ...d, tokens }, width, triesOnly).map((text2) => text2.endsWith(TRIES_ONLY) ? [{ text: text2.slice(0, -TRIES_ONLY.length), tone: "text" }, { text: TRIES_ONLY, tone: "dim" }] : [{ text: text2, tone: "text" }]);
@@ -57988,7 +58021,9 @@ var SYMCC_WORDS = {
   assistant: "the assistant",
   app: "the app",
   backToBoard: "",
-  updateSteps: ""
+  updateSteps: "",
+  updateWith: "",
+  updateDone: "Restart the app"
 };
 var wordsOf2 = (words) => ({ ...SYMCC_WORDS, ...Object.fromEntries(Object.entries(words).filter(([, v]) => v !== void 0)) });
 var ALL_FEATURES = { panel: true, band: true, wakeLead: "now", planMode: true, leadUsage: true, startQueue: true };
@@ -59017,6 +59052,8 @@ var startS = () => ({
   /** the plugin's version from plugin.json, for the board's titles; '' = not known (see loadVersion) */
   version: "",
   versionRead: false,
+  /** T-1284: the newer symcc version GitHub offers ('' = none known or not checked yet), for the banner line */
+  newerVersion: "",
   root: "",
   /** whether the plugin is on, as the board said when it was last read (see load); for the places that can't wait */
   enabledNow: true,
@@ -64880,6 +64917,10 @@ function ownerTimeState(timeline, attempt, at3) {
   }
   return ask ? { time_ask: ask } : {};
 }
+function sameTryTime(timeline, attempt, at3) {
+  const added = ownerAddedMinutes(timeline, attempt);
+  return { ...added > 0 ? { extra_minutes: added } : {}, ...ownerTimeState(timeline, attempt, at3) };
+}
 async function answerOvertime(host, id, answer) {
   const b = await load(host);
   const t = find(b, id);
@@ -65317,6 +65358,8 @@ ${features.panel ? "" : `  /${S.N.name}-board               show the board panel
                        "fix" cleans up every item it offers, "fix b-T-5 w-T-5" only those. For a dropped
                        task, fix also deletes its folder with unsaved changes and its unmerged
                        branch (they can't be got back); for other tasks such work is only listed
+  /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
+                       (the extension: prints the steps)
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 c settings \xB7 m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify, scout_findings and
@@ -65566,12 +65609,12 @@ var TOOLS = () => [
   {
     name: "add",
     description: `Add a task to the ${S.N.name} board. A worker starts on it when it is ready.`,
-    inputSchema: { type: "object", required: ["title", "details", "why", "origin_by"], properties: { title: { type: "string" }, details: { type: "string", description: "What to build and how we know it works." }, files: { type: "array", items: { type: "string" }, description: 'Files/folders the worker may change, e.g. ["src/search.js", "test/"]. Empty = anywhere.' }, after: { type: "array", items: { type: "string" }, description: "Task IDs that must be done first." }, priority: { type: "integer", minimum: -20, maximum: 19, description: "Like Unix nice: lower runs first. Every task starts at 0; give urgent work -1, -2\u2026, later work 1, 2\u2026 A whole number from -20 to 19." }, project: { type: "string", description: "The project (a name in the board's project table: a repo anywhere on disk) the task belongs to; only on a board with projects. Empty on a change clears it." }, needs_review: { type: "boolean", description: "Wait for the owner to approve before merging, even when the board merges on its own (mode auto)." }, backlog: { type: "boolean", description: "Put it straight into the backlog: an idea or not-yet-clear work that never starts until moved to todo." }, role: { type: "string", description: 'The worker role that fits the task (see your instructions for the list): researcher for "find out whether / how ..." tasks whose result is a note, not code; general when unsure.' }, kind: KIND_PARAM(), why: { type: "string", description: "Required. One line: why this task exists." }, origin_by: { type: "string", enum: ["owner", "scout", "worker", "lead"], description: "Who it came from: the owner's request, a scout's report, a worker's report, or your own idea (lead)." }, request: { type: "string", description: `For an owner request: the owner's words, quoted exactly. When they are a short reply ("yes"), write: \u201C<owner's earlier ask, trimmed>\u201D \u2192 lead: \u201C<your question, short>\u201D \u2192 \u201C<reply>\u201D.` }, scout: { type: "string", description: `For a scout finding: the scout's name as on the board (e.g. "bugs", not its agent name "${S.N.name}-scout-bugs").` }, from_task: { type: "string", description: "For a split or follow-up, or a worker report: the task id it comes from, e.g. T-12." }, how: { type: "string", enum: ["split", "follow-up"], description: 'With from_task: "split" (part of a bigger task) or "follow-up" (more work after it).' } } }
+    inputSchema: { type: "object", required: ["title", "details", "why", "origin_by"], properties: { title: { type: "string" }, details: { type: "string", description: "What to build and how we know it works." }, files: { type: "array", items: { type: "string" }, description: 'Files/folders the worker may change, e.g. ["src/search.js", "test/"]. Empty = anywhere.' }, after: { type: "array", items: { type: "string" }, description: "Task ids that must be done first; each must already be on the board." }, priority: { type: "integer", minimum: -20, maximum: 19, description: "Like Unix nice: lower runs first. Every task starts at 0; give urgent work -1, -2\u2026, later work 1, 2\u2026 A whole number from -20 to 19." }, project: { type: "string", description: "The project (a name in the board's project table: a repo anywhere on disk) the task belongs to; only on a board with projects. Empty on a change clears it." }, needs_review: { type: "boolean", description: "Wait for the owner to approve before merging, even when the board merges on its own (mode auto)." }, backlog: { type: "boolean", description: "Put it straight into the backlog: an idea or not-yet-clear work that never starts until moved to todo." }, role: { type: "string", description: 'The worker role that fits the task (see your instructions for the list): researcher for "find out whether / how ..." tasks whose result is a note, not code; general when unsure.' }, kind: KIND_PARAM(), why: { type: "string", description: "Required. One line: why this task exists." }, origin_by: { type: "string", enum: ["owner", "scout", "worker", "lead"], description: "Who it came from: the owner's request, a scout's report, a worker's report, or your own idea (lead)." }, request: { type: "string", description: `For an owner request: the owner's words, quoted exactly. When they are a short reply ("yes"), write: \u201C<owner's earlier ask, trimmed>\u201D \u2192 lead: \u201C<your question, short>\u201D \u2192 \u201C<reply>\u201D.` }, scout: { type: "string", description: `For a scout finding: the scout's name as on the board (e.g. "bugs", not its agent name "${S.N.name}-scout-bugs").` }, from_task: { type: "string", description: "For a split or follow-up, or a worker report: the task id it comes from, e.g. T-12." }, how: { type: "string", enum: ["split", "follow-up"], description: 'With from_task: "split" (part of a bigger task) or "follow-up" (more work after it).' } } }
   },
   {
     name: "change",
     description: "Rewrite a task. details replaces the whole text; add_details adds a note to the end and keeps the rest (not both at once). A running task restarts on the new version, except when only priority, after or needs_review change (saved, its worker keeps running) or only add_details (the note is sent to its running worker as a message, no restart); a waiting, failed or in-review one goes back to work; a paused one stays paused with the change saved (only resume or retry starts it again); a backlog one stays in the backlog. Changing only needs_review (wait for the owner before merging) just sets that flag. backlog: true stashes the task in the backlog (a running one is stopped first); backlog: false moves it from the backlog to todo.",
-    inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, title: { type: "string" }, stage: { type: "string", enum: ["work", "check", "tests", "review"], description: "Move the task, with its branch as it is, to this stage of its run (only on its own, nothing else changes): work = a new worker try; check = a fresh checker now, then the merge line; tests = the merge line now, no checker (merges if its tests pass); review = ready for the owner (approve then runs the tests). A running worker or checker is stopped first. Works from todo, doing, failed, waiting and review; uses no automatic retry." }, details: { type: "string", description: "The new details: replaces the whole text. To add a line, use add_details instead." }, add_details: { type: "string", description: `A note added to the end of the details as a new paragraph ("Note (lead, <date>): ..."), keeping the old text; it is written in the task's timeline too. Not together with details.` }, files: { type: "array", items: { type: "string" } }, after: { type: "array", items: { type: "string" } }, priority: { type: "integer", minimum: -20, maximum: 19, description: "Lower runs first; 0 is normal (urgent: -1, -2\u2026; later: 1, 2\u2026). A whole number from -20 to 19." }, project: { type: "string", description: "The project (a name in the board's project table: a repo anywhere on disk) the task belongs to; only on a board with projects. Empty on a change clears it." }, needs_review: { type: "boolean" }, backlog: { type: "boolean", description: "true: stash in the backlog (never starts); false: move from the backlog to todo." }, role: { type: "string", description: `The worker role for the task (${BUILT_IN_ROLES.join(", ")} or a project role): researcher for "find out whether / how ..." tasks whose result is a note, not code; general when unsure.` }, kind: KIND_PARAM(), answer: { type: "string", description: "The owner's answer to a waiting task's question, in their words: it is added to the details and the task's timeline." }, merge_into: { type: "string", description: "Move the task to another existing local branch: it merges into that one (a task merges into the branch the owner was on when it was made)." } } }
+    inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, title: { type: "string" }, stage: { type: "string", enum: ["work", "check", "tests", "review"], description: "Move the task, with its branch as it is, to this stage of its run (only on its own, nothing else changes): work = a new worker try; check = a fresh checker now, then the merge line; tests = the merge line now, no checker (merges if its tests pass); review = ready for the owner (approve then runs the tests). A running worker or checker is stopped first. Works from todo, doing, failed, waiting and review; uses no automatic retry." }, details: { type: "string", description: "The new details: replaces the whole text. To add a line, use add_details instead." }, add_details: { type: "string", description: `A note added to the end of the details as a new paragraph ("Note (lead, <date>): ..."), keeping the old text; it is written in the task's timeline too. Not together with details.` }, files: { type: "array", items: { type: "string" } }, after: { type: "array", items: { type: "string" }, description: "Task ids that must be done first; each must already be on the board." }, priority: { type: "integer", minimum: -20, maximum: 19, description: "Lower runs first; 0 is normal (urgent: -1, -2\u2026; later: 1, 2\u2026). A whole number from -20 to 19." }, project: { type: "string", description: "The project (a name in the board's project table: a repo anywhere on disk) the task belongs to; only on a board with projects. Empty on a change clears it." }, needs_review: { type: "boolean" }, backlog: { type: "boolean", description: "true: stash in the backlog (never starts); false: move from the backlog to todo." }, role: { type: "string", description: `The worker role for the task (${BUILT_IN_ROLES.join(", ")} or a project role): researcher for "find out whether / how ..." tasks whose result is a note, not code; general when unsure.` }, kind: KIND_PARAM(), answer: { type: "string", description: "The owner's answer to a waiting task's question, in their words: it is added to the details and the task's timeline." }, merge_into: { type: "string", description: "Move the task to another existing local branch: it merges into that one (a task merges into the branch the owner was on when it was made)." } } }
   },
   { name: "approve", description: 'Approve a task that is ready for review: its work is merged into its branch (the one the owner was on when it was made) by the same checked merge as always (brought up to date, scope checked, tests run again if it had to merge). Only for a task in "review". For an answered investigation it is Done: the task ends done, nothing is merged, its folder is removed, and its branch too unless it has commits from earlier tries, which are kept (the reply says so); with keep_note: true (Keep as a note) a new small docs task is added too that writes docs/research/<topic>.md from the saved answer and merges as usual.', inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, keep_note: { type: "boolean", description: "Only for an answered investigation: also add a docs task that keeps its answer as docs/research/<topic>.md." } } } },
   { name: "reject", description: 'Reject a task that is ready for review: nothing is merged, it goes back to "todo" with the reason in its timeline, and a fresh worker picks it up. Only for a task in "review". For an answered investigation it is Ask more: the reason is the follow-up question; it goes back to "todo" and the fresh try gets the question and the earlier answer in its details.', inputSchema: { type: "object", required: ["task", "reason"], properties: { task: { type: "string" }, reason: { type: "string", description: "What is wrong and what to change, for the next worker (for an answered investigation: the follow-up question)." } } } },
@@ -65579,7 +65622,7 @@ var TOOLS = () => [
   { name: "ask", description: "Make a task wait for the owner with a question. Not for a done or dropped task (retry it first).", inputSchema: { type: "object", required: ["task", "question"], properties: { task: { type: "string" }, question: { type: "string" } } } },
   {
     name: "question",
-    description: `Put a question for the owner that is not about one task (a settings choice, "add a scout?", "raise the version?") on the board, so it can't scroll away in the chat. action "add": text (the question, plain and short) and options (2 to 6 short choices; the owner can always type their own answer too); it gets an id like Q-3, shows in the board panel under "Questions for you", in the band and the status line ("1 question for you"), and the owner hears "needs you" once. "list" (the default): the open questions and the last closed ones. "answer": id and answer: the owner answered in the chat; closes it with their words (says so when it was already answered on the board). "notice": text only (no options): an important message the owner must know ("the guard now auto-allows reads in project repos", "tests on main are broken"). It is a question with one button, Got it, and shows in the same places ("1 notice for you"). Use it only for things the owner must know, never for routine news, and rarely. Show it in the chat too, plainly, and say it waits on the board until they mark it read. It stays open until they press Got it (you get a board update "The owner read notice Q-7 (\u2026)") or say in the chat they read it (then close it with action "answer" and answer "read"); it never closes on its own. "drop": id: takes a question back that no longer matters. When the owner answers on the board you get a board update at once: "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", and the question is already closed. For a question about one task use ${S.N.name} ask instead.`,
+    description: `Put a question for the owner that is not about one task (a settings choice, "add a scout?", "raise the version?") on the board, so it can't scroll away in the chat. action "add": text (the question, plain and short) and options (2 to 6 short choices; the owner can always type their own answer too); it gets an id like Q-3, shows in the board panel under "Questions for you", in the band ("1 question for you"), and the owner hears "needs you" once. "list" (the default): the open questions and the last closed ones. "answer": id and answer: the owner answered in the chat; closes it with their words (says so when it was already answered on the board). "notice": text only (no options): an important message the owner must know ("the guard now auto-allows reads in project repos", "tests on main are broken"). It is a question with one button, Got it, and shows in the same places ("1 notice for you"). Use it only for things the owner must know, never for routine news, and rarely. Show it in the chat too, plainly, and say it waits on the board until they mark it read. It stays open until they press Got it (you get a board update "The owner read notice Q-7 (\u2026)") or say in the chat they read it (then close it with action "answer" and answer "read"); it never closes on its own. "drop": id: takes a question back that no longer matters. When the owner answers on the board you get a board update at once: "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", and the question is already closed. For a question about one task use ${S.N.name} ask instead.`,
     inputSchema: { type: "object", properties: { action: { type: "string", enum: ["add", "notice", "list", "answer", "drop"], description: "What to do; list when left out." }, text: { type: "string", description: "For add: the question, plain and short. For notice: the message, in plain words." }, options: { type: "array", items: { type: "string" }, description: "For add: 2 to 6 short choices (buttons on the board)." }, id: { type: "string", description: "For answer / drop: the question, e.g. Q-3." }, answer: { type: "string", description: "For answer: the owner's answer from the chat, their words or the option they picked." } } }
   },
   { name: "drop", description: "Stop and drop a task.", inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, reason: { type: "string" } } } },
@@ -65791,6 +65834,8 @@ async function runTool($, name, a) {
         reviewMode = modeOf(b) === "review";
         const o = makeOrigin(said, now(), b);
         forced = findingToBacklog(b, a.origin_by, own) && a.backlog !== true;
+        const badDeps = badAfter(b, a.after, `T-${b.next_id}`);
+        if (badDeps.length) throw new Error(badAfterText(badDeps, "added"));
         const [y, added] = addTask(b, { title: str(a.title) ?? "", details: str(a.details), files: a.files, after: a.after, priority: priorityIn(a), needs_review: a.needs_review === true, backlog: planBacklog(a.backlog === true || forced, S.plan), role, kind, origin: { ...said, evidence: evidenceText(o, heard) }, merge_into, project }, now(), S.N.dir);
         const first = b.tasks.find((x) => x.status !== "dropped" && x.status !== "done" && Date.parse(now()) - Date.parse(x.created_at) < ADD_AGAIN_MS && x.title === added.title && x.details === added.details && sameJson(x.files, added.files) && sameJson(x.after, added.after) && x.priority === added.priority && x.status === "backlog" === (added.status === "backlog") && (x.needs_review ?? false) === (added.needs_review ?? false) && (x.role ?? "") === (added.role ?? "") && (x.kind ?? "") === (added.kind ?? "") && x.merge_into === added.merge_into && (x.project ?? "") === (added.project ?? "") && sameJson({ ...x.origin, evidence: void 0, at: void 0 }, { ...added.origin, evidence: void 0, at: void 0 }));
         if (first) {
@@ -65850,6 +65895,10 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
       }
       const both = detailsBothRefusal(a);
       if (both) throw new Error(both);
+      if (list(a.after)) {
+        const badDeps = badAfter(await load($), list(a.after) ?? [], t.id);
+        if (badDeps.length) throw new Error(badAfterText(badDeps, "changed"));
+      }
       const switching = kind !== void 0 && isInvestigation(kind) !== isInvestigation(t);
       if (switching && isInvestigation(kind)) {
         const work = await taskWork($, t);
@@ -65859,9 +65908,7 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
       const note2 = str(a.add_details)?.trim();
       const noted = note2 ? addDetailsText(t.details, note2, dayOf(Date.now(), localOffset())) : void 0;
       const answerIn = str(a.answer)?.trim();
-      const answered2 = answerIn ? `${(noted ?? (str(a.details) || t.details)).trimEnd()}
-
-Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answerIn}` : void 0;
+      const answered2 = answerIn ? withOwnerAnswer(noted ?? (str(a.details) || t.details), answerIn, t.ask?.text) : void 0;
       const tooLong = detailsTooLong(clean(answered2 ?? noted ?? str(a.details) ?? "", Infinity).length);
       if (tooLong) throw new Error(tooLong);
       if (projectMoves && project && plainTask(t) && await $.fs.exists(worktreeDir(t.id))) await removeWorktree($, t.id, worktreeDir(t.id));
@@ -65930,9 +65977,7 @@ Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answerIn}` : void 0
         try {
           for (const agentId of runningAgents) await $.agents.send(agentId, STEER_TEXT(note2));
           const answer2 = str(a.answer)?.trim();
-          const answered3 = answer2 ? `${(noted ?? t.details).trimEnd()}
-
-Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answer2}` : void 0;
+          const answered3 = answer2 ? withOwnerAnswer(noted ?? t.details, answer2, t.ask?.text) : void 0;
           await change($, (x) => {
             const cur = find(x, t.id) ?? t;
             const p = { ...fields(), ...answered3 ? { details: answered3 } : {} };
@@ -65949,25 +65994,38 @@ Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answer2}` : void 0;
       const boardNow = answerOnly && askedBy ? await load($) : null;
       if (boardNow && modeOf(boardNow) !== "paused" && onHere(boardNow) && answerOnly && askedBy && $.agents.followUp && t.status === "waiting" && t.ask?.by === "worker" && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ["answer"])) {
         askedWorkers.delete(t.id);
+        let before = null;
+        let resumed = false;
         try {
-          const sent = await $.agents.followUp(askedBy.agentId, ANSWER_TEXT(answerOnly));
-          if (sent?.isDelivered === false) throw new Error("the host did not deliver it");
           const at3 = now();
-          const resumed = await change($, (x) => {
+          resumed = await change($, (x) => {
             const cur = find(x, t.id);
             const runs = cur?.status === "waiting" ? reopenAsked(cur.runs, askedBy.agentId, at3) : null;
             if (!cur || !runs) return [x, false];
-            const p = { status: "doing", note: "worker on it", live: { session: S.me, phase: "worker" }, runs, details: `${cur.details.trimEnd()}
-
-Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answerOnly}` };
+            before = cur;
+            const p = { status: "doing", note: "worker on it", live: { session: S.me, phase: "worker", ...sameTryTime(cur.timeline, cur.attempts, at3) }, runs, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text) };
             const lines = [...leadLines(changeLines(t, {}, false, answerOnly)), tryEntry(cur, "stage", ANSWER_SAME_WORKER_LINE)];
             return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at3, ...lines) }, at3, S.N.dir), true];
           });
-          if (resumed) {
-            workers.set(askedBy.agentId, { task: t.id, worktree: askedBy.worktree, branch: askedBy.branch, since: Date.now() });
-            return `${t.id} answered; the answer went to the same worker, which carries on (no new worker)`;
-          }
         } catch {
+          resumed = false;
+        }
+        if (resumed) {
+          workers.set(askedBy.agentId, { task: t.id, worktree: askedBy.worktree, branch: askedBy.branch, since: Date.now() });
+          try {
+            const sent = await $.agents.followUp(askedBy.agentId, ANSWER_TEXT(answerOnly));
+            if (sent?.isDelivered === false) throw new Error("the host did not deliver it");
+            return `${t.id} answered; the answer went to the same worker, which carries on (no new worker)`;
+          } catch {
+            workers.delete(askedBy.agentId);
+            const prev = before;
+            if (prev) {
+              try {
+                await change($, (x) => patchTask(x, t.id, { status: prev.status, note: prev.note, live: prev.live, runs: prev.runs, details: prev.details, timeline: prev.timeline }, now(), S.N.dir));
+              } catch {
+              }
+            }
+          }
         }
       }
       const wasDoing = t.status === "doing";
@@ -65977,9 +66035,7 @@ Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answerOnly}` };
       const keep = t.status === "dropped" || t.status === "paused";
       const patch = { status: keep ? t.status : "todo", note: t.status === "paused" ? t.note : wasDoing ? "changed; restarting" : "changed", ...failedOnClash(t) ? { merge_main: true } : {}, ...fields() };
       const answer = str(a.answer)?.trim();
-      if (answer) patch.details = `${(patch.details ?? t.details).trimEnd()}
-
-Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answer}`;
+      if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text);
       await change($, (x) => {
         const cur = find(x, t.id) ?? t;
         const lines = leadLines(changeLines(t, patch, wasDoing && !fresh, answer, note2));
@@ -66014,7 +66070,9 @@ Owner's answer${t.ask?.text ? ` to "${t.ask.text}"` : ""}: ${answer}`;
       if (checkingNow(t.id)) stopAsked.set(t.id, "sent to the owner");
       else if (t.status === "doing") await stopWorker($, t.id, "waiting for the owner");
       const asked = t.status === "doing" && !checkingNow(t.id);
-      const line = asked ? leadLine(stoppedEntry(t, "the lead asked the owner a question")) : t.status === "todo" ? ["asked", "the lead asked the owner a question", { by: "lead" }] : null;
+      const askedLine = leadAskedLine(str(a.question) ?? "");
+      const stopped2 = stoppedEntry(t, "the lead asked the owner a question");
+      const line = asked ? leadLine([stopped2[0], stoppedLine(t, askedLine), stopped2[2]]) : t.status === "todo" ? ["asked", askedLine, { by: "lead" }] : null;
       await change($, (x) => patchTask(x, t.id, { status: "waiting", ask: makeAsk("lead", (str(a.question) ?? "").slice(0, 1e3), now()), note: "waiting for you", ...failedOnClash(t) ? { merge_main: true } : {}, ...line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}, ...endedBy(find(x, t.id), now(), "stopped", "the lead asked the owner a question") }, now()));
       await haltChecker($, t.id, "the task was sent to the owner");
       return `${t.id} now waits for the owner`;
@@ -66111,7 +66169,7 @@ async function runNowTool($, id, anyway) {
   if (!canRunNow(t)) return runNowRefusal(t);
   if (mergingNow(t.id)) return MERGING_TEXT(t.id);
   if (checkingNow(t.id)) return `${CHECKING_TEXT(t.id)}; run it now again when that ends`;
-  if (!S.driving) return `${t.id} didn't start: another window drives this board, so run it now from there`;
+  if (!S.driving) return `${t.id} didn't start: another window drives this board${S.driver?.name ? `: "${S.driver.name}"` : ""}, so run it now from there`;
   if (inPlan(S.plan)) return runNowPlanText(t.id);
   const b = await load($);
   const waits = runNowWaits(b, t);
@@ -66389,9 +66447,7 @@ async function queueWorker(host, id) {
       const attempts = goOn ? cur.attempts : cur.attempts + 1;
       const upToDate = merged ? { timeline: withTimeline(cur.timeline, at3, tryEntry({ ...cur, attempts }, "stage", `brought up to date with ${intoOf(cur)} (${plural(merged, "commit")})`)) } : {};
       const clash = why2 === "clash" && !cur.merge_main ? { merge_main: true } : {};
-      const added = goOn ? ownerAddedMinutes(cur.timeline, attempts) : 0;
-      const time = goOn ? ownerTimeState(cur.timeline, attempts, at3) : {};
-      const y = patchTask(x, id, { status: "doing", live: { session: S.me, phase: "claimed", ...added > 0 ? { extra_minutes: added } : {}, ...time }, attempts, branch, note: claimNote(host), runs: addCommits(goOn ?? startRun(cur.runs, at3, !!cur.merge_main || why2 === "clash"), commit ? [commit] : []), ...upToDate, ...clash }, at3);
+      const y = patchTask(x, id, { status: "doing", live: { session: S.me, phase: "claimed", ...goOn ? sameTryTime(cur.timeline, attempts, at3) : {} }, attempts, branch, note: claimNote(host), runs: addCommits(goOn ?? startRun(cur.runs, at3, !!cur.merge_main || why2 === "clash"), commit ? [commit] : []), ...upToDate, ...clash }, at3);
       return [y, find(y, id)];
     });
     if (!t) return null;
@@ -66889,7 +66945,8 @@ async function saveReport(host, t, answer) {
 }
 async function finishWork(host, agentId, w, answer, end2 = { reason: "answer" }, gaveUp = () => false, release, limit) {
   const ended = await finishTry(host, agentId, w, answer, end2, gaveUp, release, limit);
-  if (ended && !gaveUp()) await clearScratch(host, w.worktree).catch(() => false);
+  const asked = !!agentId && askedWorkers.get(w.task)?.agentId === agentId;
+  if (ended && !gaveUp() && !asked) await clearScratch(host, w.worktree).catch(() => false);
 }
 async function finishTry(host, agentId, w, answer, end2, gaveUp, release, limit) {
   const letGo = handBackHolds.get(w.task);
@@ -67971,7 +68028,7 @@ async function claimLeadNow(host, fresh) {
   const [move, leadBefore] = await locked(host, async () => {
     const text2 = await readLeadText(host);
     const m = whoDrives(text2, S.me, Date.now());
-    if (drivesAfter(m)) await writeLead(host, beatText(text2, S.me, Date.now(), S.activeAt));
+    if (drivesAfter(m)) await writeLead(host, beatText(text2, S.me, Date.now(), S.activeAt, await host.session.name?.().catch(() => void 0)));
     return [m, text2];
   });
   if (move === "handover") {
@@ -68067,10 +68124,12 @@ async function driveHere(host) {
     const drives = await claimLead(host);
     return drives ? "This session drives the board now." : "Another session took the board just now; type it again to ask it to hand over.";
   }
-  const driver = parseLead(text2).session;
+  const driverLead = parseLead(text2);
+  const driver = driverLead.session;
   const running = (await load(host).catch(() => null))?.tasks.filter((t) => t.status === "doing" && t.live?.session === driver).map((t) => t.id) ?? [];
   const restart = running.length ? ` Its ${running.length} running ${running.length === 1 ? "worker" : "workers"} (${running.join(", ")}) ${running.length === 1 ? "stops" : "stop"} and ${running.length === 1 ? "is" : "are"} restarted here from the kept folder and branch; that doesn't use up a try.` : "";
-  const head = ask === "asked" ? `Already asked session ${shortSession(driver)} to hand over` : `Asked session ${shortSession(driver)} to hand over`;
+  const who = driverLead.name ? `session "${driverLead.name}" (${shortSession(driver)})` : `session ${shortSession(driver)}`;
+  const head = ask === "asked" ? `Already asked ${who} to hand over` : `Asked ${who} to hand over`;
   return `${head}; it will within 30 s, and this session drives the board within 30 s after that.${restart} If it doesn't answer within a few minutes, this session takes over anyway.`;
 }
 async function followBoard(host) {
@@ -68260,7 +68319,7 @@ async function publishView(host, b) {
   const branches = branchFacts(host, b, own || "main").facts;
   const team = todayTeam(host, [...scoutState.keys()]).team;
   const task_branches = taskBranchesView(host, b).facts;
-  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), test_commands: b.test_commands, ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.docs_test_commands?.length ? { docs_test_commands: b.docs_test_commands } : {}, home_branch: own, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
+  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), test_commands: b.test_commands, ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.docs_test_commands?.length ? { docs_test_commands: b.docs_test_commands } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
   const fit = fitView(host, v);
   if (fit.note) sizeNotes.set("the board view", fit.note);
   else sizeNotes.delete("the board view");
@@ -68301,7 +68360,7 @@ async function showDriver(host) {
   refreshStatus(host);
   const d = S.driver;
   const old = shownDriver;
-  const same2 = d?.since === old?.since && d?.active === old?.active && (d?.active !== void 0 || !d || !old || d.heartbeat - old.heartbeat < BEAT_SHOWN_MS);
+  const same2 = d?.since === old?.since && d?.active === old?.active && d?.name === old?.name && (d?.active !== void 0 || !d || !old || d.heartbeat - old.heartbeat < BEAT_SHOWN_MS);
   if (same2 && !!d === !!old) return;
   shownDriver = d;
   await updateView(host, (v) => {
@@ -68751,7 +68810,7 @@ async function digestTick(host, nowMs = Date.now()) {
 }
 
 // ../../hooks/app/update-check.ts
-var PLUGIN_URL = "https://raw.githubusercontent.com/kourgeorge/symcc/main/.claude-plugin/plugin.json";
+var PLUGIN_URL = "https://raw.githubusercontent.com/kourgeorge/symcc/main/.claude-plugin/marketplace.json";
 var TIMEOUT_MS = 5e3;
 var minorOf = (v) => {
   const m = /^\s*v?(\d+)\.(\d+)(?:\.\d+)?/.exec(typeof v === "string" ? v : "");
@@ -68767,29 +68826,89 @@ function updateLine(own, published, steps) {
   const head = `symcc ${published} is out (you have ${own})`;
   return steps ? `${head}. To update: ${steps}.` : `${head}; update it.`;
 }
-var checked = false;
-async function checkForUpdate(host) {
+function newerVersion(own, published) {
+  const num5 = (v) => {
+    const m = /^\s*v?(\d+)\.(\d+)(?:\.(\d+))?/.exec(v);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)] : null;
+  };
+  const a = num5(own);
+  const b = num5(published);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return b[i] > a[i];
+  return false;
+}
+async function latestVersion(host) {
   let timer;
   try {
-    if (checked || !S.version || S.guardOnly || S.fresh || !S.driving) return;
-    checked = true;
     const g = globalThis.fetch;
     const f = host.httpFetch ? async (url) => {
       const r = await host.httpFetch(url);
       return r.ok ? r.text : "";
     } : typeof g === "function" ? (url) => g(url).then((r) => r.ok ? r.text() : "") : void 0;
-    if (!f) return;
+    if (!f) return null;
     const timeout = new Promise((_, no) => {
       timer = host.clock.after(TIMEOUT_MS, () => no(new Error("slow")));
     });
     const answer = await Promise.race([f(PLUGIN_URL), timeout]);
-    const published = JSON.parse(answer).version;
-    if (typeof published !== "string" || !newerMinor(S.version, published)) return;
-    tellLead(host, updateLine(S.version, published, S.W.updateSteps));
+    const plugins = JSON.parse(answer).plugins ?? [];
+    const v = (plugins.find((p) => p.name === "symcc") ?? plugins[0])?.version;
+    return typeof v === "string" && minorOf(v) ? v : null;
   } catch {
+    return null;
   } finally {
     timer?.cancel();
   }
+}
+var checked = false;
+async function checkForUpdate(host) {
+  try {
+    if (checked || !S.version || S.guardOnly) return;
+    checked = true;
+    const published = await latestVersion(host);
+    if (!published || !newerVersion(S.version, published)) return;
+    S.newerVersion = published;
+    if (S.driving && !S.fresh && newerMinor(S.version, published)) tellLead(host, updateLine(S.version, published, S.W.updateSteps));
+    if (!S.fresh) await publish(host, await load(host)).catch(() => void 0);
+  } catch {
+  }
+}
+var CLONE_STEPS = ["git pull in <symcc clone>", "build and install the .vsix again (see docs/clients.md: cd <symcc clone>/hosts/vscode && npm ci; cd extension && npm ci && npx -y @vscode/vsce@4.1.1 package --out symcc.vsix; code --install-extension <symcc clone>/hosts/vscode/extension/symcc.vsix, or cursor --install-extension)", 'run "symcc: Restart symcc"'];
+function stepsFor(w, clone) {
+  if (w === "claude" || w === "copilot") {
+    const p = w === "claude" ? "claude" : "copilot";
+    return [[p, "plugin", "marketplace", "update", "symcc"], [p, "plugin", "update", "symcc@symcc"]];
+  }
+  return clone ? [["git", "pull"]] : [["opencode", "plugin", "update"]];
+}
+var lastLines = (s) => s.trim().split("\n").slice(-12).join("\n");
+async function updateText(host) {
+  const name = S.N.name;
+  const own = S.version;
+  const latest = await latestVersion(host);
+  if (!latest) return "I couldn't check for updates (no network?).";
+  if (!newerVersion(own, latest)) return `${name} ${own || latest} is up to date.`;
+  const w = S.W.updateWith;
+  const head = `${name} ${latest} is out (you have ${own || "an unknown version"}).`;
+  if (!w) return `${head} Update the extension by hand:
+${CLONE_STEPS.map((s, i) => `${i + 1}. ${s}`).join("\n")}
+The plugin it runs on updates with your client's own command (docs/clients.md).`;
+  const cwd = host.plugin.root;
+  const clone = w === "opencode" && await host.run(["git", "rev-parse", "--is-inside-work-tree"], { cwd, timeoutMs: 15e3 }).then((r) => r.exitCode === 0 && r.stdout.trim() === "true", () => false);
+  const steps = stepsFor(w, clone);
+  const out = [head];
+  for (const argv of steps) {
+    out.push(`$ ${argv.join(" ")}`);
+    const r = await host.run(argv, { ...clone ? { cwd } : {}, timeoutMs: 12e4 }).catch((err) => ({ exitCode: 1, stdout: "", stderr: err.message }));
+    const text2 = lastLines(`${r.stdout}
+${r.stderr}`);
+    if (text2) out.push(text2);
+    if (r.exitCode !== 0) {
+      out.push(`That failed (exit ${r.exitCode}). Run the steps yourself:`, ...steps.map((s) => s.join(" ")));
+      return out.join("\n");
+    }
+  }
+  out.push(`${S.W.updateDone} to start ${latest}.`);
+  return out.join("\n");
 }
 
 // ../../hooks/app/session-start.ts
@@ -68968,6 +69087,7 @@ function COMMANDS(features = ALL_FEATURES) {
     { name: `${S.N.name}-enable`, description: `Turn ${S.N.name} on in this window: the project too if it was disabled, in the mode the board had` },
     { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects, and "git" makes it a repo first if you want that; where a board exists it changes nothing`, argumentHint: "[git]" },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
+    { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: "[topic]" }
   ];
 }
@@ -69024,7 +69144,12 @@ function taskDoLine(id, c) {
 async function runCommand(host, command, args) {
   const isStats = command === `${S.N.name}-stats`;
   const isDoctor = command === `${S.N.name}-doctor`;
-  if (!isStats && !isDoctor && !commandNames(S.N.name).includes(command)) return null;
+  const isUpdate = command === `${S.N.name}-update`;
+  if (!isStats && !isDoctor && !isUpdate && !commandNames(S.N.name).includes(command)) return null;
+  if (isUpdate) {
+    await loadVersion(host);
+    return { text: await updateText(host).catch((err) => `Could not update: ${err.message}`), isTextDisplayOnly: true };
+  }
   if (!await findRoot(host)) return { text: startingText(), isTextDisplayOnly: true };
   if (S.guardOnly) return { text: guardOnlyText(), isTextDisplayOnly: true };
   if (isStats || isDoctor) {
