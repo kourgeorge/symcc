@@ -1,5 +1,5 @@
 import type { SymccTask } from '../../types'
-import { isFinished, priorityError, makeAsk, settingShown, allowFiles, refuseFiles, waitsForFiles, filesRefusedText, filesAllowedText, type BoardTask, STATUS_WORD, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, rolesLeadText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, stashTask, failedOnClash, patchTask, promoteTask, rejectTask, changeLines, stoppedEntry, stoppedLine, leadAskedLine, waitsForOwner, withTimeline, type TimelineAdd, timelineLineText, type SettingsInput, type SettingChange, testMinutesRefusal, isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, intoOf, crossBranchNotes, parseGoneBranch, saysMergeInstead, type Board, settingSetText, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, isScoutFindings, isTestsWithChanges, kindFor, isAnswered, askMoreTask, isInvestigation, checkKind, kindsLeadText, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText } from '../board'
+import { isFinished, priorityError, makeAsk, settingShown, allowFiles, refuseFiles, waitsForFiles, filesRefusedText, filesAllowedText, type BoardTask, STATUS_WORD, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, rolesLeadText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, stashTask, failedOnClash, patchTask, promoteTask, rejectTask, changeLines, stoppedEntry, stoppedLine, leadAskedLine, waitsForOwner, withTimeline, type TimelineAdd, timelineLineText, type SettingsInput, type SettingChange, testMinutesRefusal, isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, intoOf, crossBranchNotes, parseGoneBranch, saysMergeInstead, type Board, settingSetText, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, isScoutFindings, isTestsWithChanges, kindFor, isAnswered, askMoreTask, checkKind, kindsLeadText, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText } from '../board'
 import { scoutMemoryFile, linkTaskToScoutRun, knownScouts, isKnownScout, loadScoutRunHistory, scheduleScouts } from './scouts'
 import { scoutFindingsFor, leadScouts } from './scout-edit'
 import { checkerReportOf } from '../core/task-sections'
@@ -829,7 +829,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
         throw new Error(`Nothing changed: ${t.id} already has a copy in ${t.project || 'the board folder'}; drop and re-add it, or finish it first`)
       }
       // A task given the researcher role becomes an investigation, unless kind is given too.
-      const kind = (await kindIn($, a)) ?? (role && role !== t.role && isInvestigation(kindFor(undefined, role)) ? kindFor(undefined, role) : undefined)
+      const kind = (await kindIn($, a)) ?? (role && role !== t.role && workflowOf({ kind: kindFor(undefined, role) }).end !== 'merge' ? kindFor(undefined, role) : undefined)
       // T-1182: a change that would leave a change task with no project on a board over several repos is refused (an old task is left alone unless project or kind changes)
       const kindFlow = kind !== undefined ? workflowOfKind(S.kinds, kind) : undefined
       if ((project !== undefined || kind !== undefined) && !(project ?? t.project) && (kindFlow ?? workflowOf(t)).needsProject) {
@@ -872,7 +872,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       if (projectMoves && project && plainTask(t) && (await $.fs.exists(worktreeDir(t.id)))) await removeWorktree($, t.id, worktreeDir(t.id))
       const noteTimeline = (x: Board): Partial<SymccTask> => (note ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), ['note', noteAddedLine(note)]) } : {})
       const gone = parseGoneBranch(t.status === 'waiting' ? (t.ask?.text ?? null) : null)
-      if (projectMoves && a.merge_into === undefined && !isInvestigation(t)) into = await homeBranch($, repoOf(project ? { project } : undefined))
+      if (projectMoves && a.merge_into === undefined && workflowOf(t).end === 'merge') into = await homeBranch($, repoOf(project ? { project } : undefined))
       if (!into && gone && saysMergeInstead(str(a.answer) ?? '', gone.instead)) into = gone.instead
       const fields = (): Partial<BoardTask> => {
         const p: Partial<BoardTask> = {}
@@ -1169,7 +1169,7 @@ export async function runNowTool($: Host, id: string, anyway: boolean): Promise<
   const b = await load($)
   const waits = runNowWaits(b, t)
   if (waits.length && !anyway) return `${runNowQuestion(t.id, waits)} Nothing started. To start it without waiting: ${S.N.name} run with anyway: true (the owner: /${S.N.name}-task ${t.id} run anyway).`
-  if (workspaceNow() && !isProjectName(t.project ?? '') && !isInvestigation(t)) return `${noProjectText({ ...b, tasks: [t] })}; nothing started`
+  if (workspaceNow() && !isProjectName(t.project ?? '') && workflowOf(t).end === 'merge') return `${noProjectText({ ...b, tasks: [t] })}; nothing started`
   if (projectGone(t)) return `${t.id} didn't start: ${projectGone(t)}`
   if (S.gitState === 'no-git' || (!plainTask(t) && !(await taskGitReady($, b, t)))) return `${t.id} didn't start: git isn't set up ${t.project ? `in ${t.project}` : 'here'} yet`
   const busy = workers.size + starting.size

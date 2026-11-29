@@ -1,11 +1,12 @@
 // A worker's try hands back through Claude Code's own mechanisms, never through words in its text:
+import { workflowOf } from '../core/workflows'
 // - a question: the workers' ask_owner tool (as the host names it, see toolName in state.ts), served in the tool.call hook;
 // - more files: an edit outside the task's files is refused in the tool.check hook, and the path is recorded as a
 //   request to the owner. The host tells what a call would touch (a file path, or a shell command: FileTouch in
 //   host.ts; for Claude Code, its Edit, Write and NotebookEdit, and Bash: claude/tools.ts), so no tool name is read here.
 // Both are written to the task's current try on the board at once (live.ask, live.refused), so a plugin reload
 // before the hand-back doesn't lose them; finishWork (workers.ts) decides from the board.
-import { type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaceOk, gitWriteText, workerGitWriteText, scoutGitWriteText, editInProject, scoutEditText, editTarget, find, isInvestigation, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
+import { type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaceOk, gitWriteText, workerGitWriteText, scoutGitWriteText, editInProject, scoutEditText, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
 import { S, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { drivenElsewhere } from './lead'
 import type { FileTouch, Host } from '../host'
@@ -212,7 +213,7 @@ async function judgeEdit($: Host, agentId: string, touch: FileTouch, who: Who, c
   if (outside !== undefined) return { text: outsideFolderText(outside, w.worktree, S.N.dir), guard: 'path', what: outside }
   // an unreadable board throws on, so the hook's .catch refuses the edit (see guardFailed): never let it through unchecked
   const t = find(await load($), w.task)
-  if (!t || isInvestigation(t)) return undefined
+  if (!t || workflowOf(t).end !== 'merge') return undefined
   who.try = t.attempts
   // the throwaway .scratch/ is free to edit only where the project keeps no file there in git (T-456)
   const path = blockedEdit(real.path, real.worktree, t.files, S.N.dir, await scratchOn($, w.worktree))
@@ -302,7 +303,7 @@ async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string)
   if (!gitWrite($, command)) return undefined
   // an unreadable board throws on, so the hook's .catch refuses the command (see guardFailed)
   const t = find(await load($), w.task)
-  const reader = !t || isInvestigation(t) || !w.worktree.startsWith('/')
+  const reader = !t || workflowOf(t).end !== 'merge' || !w.worktree.startsWith('/')
   const git = gitWrite($, command, reader ? 'reader' : 'worker') ?? (gitPlaceOk(command, cwd, [...(await bothNames(diskLook($), w.worktree)), '/tmp']) ? undefined : 'git in another folder')
   return git ? { text: workerGitWriteText(git), guard: 'git', what: git } : undefined
 }

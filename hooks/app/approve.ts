@@ -1,6 +1,7 @@
 // T-755: Approve, Done and Merge now, moved out of workers.ts (imports go one way: this file imports workers.ts, never back).
+import { workflowOf } from '../core/workflows'
 import type { SymccTask } from '../../types'
-import { PREP_NOTE, type Board, type BoardTask, patchTask, putTask, find, DEFAULT_AUTO_RETRIES, reviewTask, ownerEditedLine, gitNote, intoOf, emptyBoard, withTimeline, tryEntry, resultEntry, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, waitsForFiles, isInvestigation, shortSha } from '../board'
+import { PREP_NOTE, type Board, type BoardTask, patchTask, putTask, find, DEFAULT_AUTO_RETRIES, reviewTask, ownerEditedLine, gitNote, intoOf, emptyBoard, withTimeline, tryEntry, resultEntry, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, waitsForFiles, shortSha } from '../board'
 import { workspaceNow, projectNames, projectGone, taskGitReady, gitStateOfTask, projectNotes } from './git'
 import { prepareWorktree, worktreeDir } from './worktree'
 import { type CheckResult, checkAndMerge, recordCommits } from './review'
@@ -24,8 +25,8 @@ export async function approve(host: Host, id: string, keepNote = false): Promise
   const b = await load(host)
   const t = reviewTask(b, id, 'approve')
   // T-1182: the note is a docs task, which needs a project on a board over several repos
-  if (isInvestigation(t) && keepNote && workspaceNow() && !t.project) throw new Error(`${t.id} has no project, and a note is a docs task that needs one on a board over several repos (${projectNames().join(', ')}): give ${t.id} a project (${S.N.name} change project), then keep it as a note`)
-  if (isInvestigation(t)) return endInvestigation(host, t, keepNote)
+  if (workflowOf(t).end !== 'merge' && keepNote && workspaceNow() && !t.project) throw new Error(`${t.id} has no project, and a note is a docs task that needs one on a board over several repos (${projectNames().join(', ')}): give ${t.id} a project (${S.N.name} change project), then keep it as a note`)
+  if (workflowOf(t).end !== 'merge') return endInvestigation(host, t, keepNote)
   if (keepNote) throw new Error(`${t.id} is a change task: keep_note is only for an answered investigation. Approve it without keep_note to merge it.`)
   return mergeFinished(host, b, t, 'approve')
 }

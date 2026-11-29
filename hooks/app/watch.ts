@@ -1,7 +1,8 @@
 // T-755: the regular check and the reload recovery (sending back idle tasks, lost workers), moved out of workers.ts
+import { workflowOf } from '../core/workflows'
 // (imports go one way: this file imports workers.ts, never back).
 import type { SymccTokens } from '../../types'
-import { type Board, type BoardTask, liveWorkersFor, modeOf, patchTask, find, intoOf, liveDriver, ownedHere, backToTodo, withTimeline, tryEntry, endedBy, finishingNow, mergedThisTry, mergedDone, handedBack, waitsForFiles, blockerFiles, asBlockers, stillBlocks, timeLimitOf, hardCapOf, WRAP_UP_GRACE_MS, isInvestigation, shortSha, withStoppedUsed, workerActiveMs } from '../board'
+import { type Board, type BoardTask, liveWorkersFor, modeOf, patchTask, find, intoOf, liveDriver, ownedHere, backToTodo, withTimeline, tryEntry, endedBy, finishingNow, mergedThisTry, mergedDone, handedBack, waitsForFiles, blockerFiles, asBlockers, stillBlocks, timeLimitOf, hardCapOf, WRAP_UP_GRACE_MS, shortSha, withStoppedUsed, workerActiveMs } from '../board'
 import { archiveOld } from './archive'
 import { checkHealth } from './health'
 import { repoOf, projectGone, git } from './git'
@@ -126,7 +127,7 @@ export async function sendBackIdle(host: Host, agents: HostAgent[]) {
       // T-733: a reload cut off its test and merge: the same branch is tested and merged again (mergeAgain), no new try,
       // at most AGAIN_MAX times per try; taken (finishing) once the board is saved, so a failed save leaves it to the next check.
       // An investigation's result is its answer, never tested or merged: it goes back to todo as before.
-      if (t.live?.checking && !isInvestigation(t) && t.live.phase !== 'checker' && againsThisTry(t, RELOAD_AGAIN) < AGAIN_MAX && !again.some(a => a.id === t.id)) {
+      if (t.live?.checking && workflowOf(t).end === 'merge' && t.live.phase !== 'checker' && againsThisTry(t, RELOAD_AGAIN) < AGAIN_MAX && !again.some(a => a.id === t.id)) {
         again.push(t)
         return t
       }
