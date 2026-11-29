@@ -190,6 +190,8 @@ export type SymccTask = {
   role?: string
   /** the task's kind (a kind file's name, e.g. "bug" or "investigation") the lead picked; missing = "change" */
   kind?: string
+  /** the workflow ("investigation" or "errand"; missing = "code") the task's kind had when it was set; kind file edits later don't change it */
+  workflow?: string
   /** wait for the owner's review before merging, even when the board's mode is "auto" */
   needs_review?: boolean
   /** one entry per worker try, oldest first */

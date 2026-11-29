@@ -17,6 +17,7 @@ import { askCall, checkEdit } from '../hooks/app/ask'
 import { tellLead, noteForLead, meanwhileText } from '../hooks/app/tell'
 import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
 import { check } from '../hooks/app/watch'
+import { isInvestigation } from '../hooks/board'
 import { workerFinished, pump, startWorker, lateHandBack, WORKER_PROMPT, workerQuestionText, type TurnEnd, notThisTry, unclaimed, SYMCC_STOPPED_NOTE } from '../hooks/app/workers'
 import { stopOrphans, formerWorker, ownerTimeState, sameTryTime } from '../hooks/app/cleanup'
 import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentLines, type TryRun } from '../hooks/core/runs'
@@ -7675,4 +7676,57 @@ test('T-1080: a report with no Done line saves none, and the merged update has n
   expect(t.done).toBe(undefined)
   expect(t.size).toBe(undefined)
   expect(leadQueue.join('\n')).not.toContain('Done:')
+})
+
+// ---------------- T-1288: an added kind runs the workflow its kind file names ----------------
+
+test('an added kind with workflow investigation waits in review after its hand-back and merges nothing', async () => {
+  const w = world()
+  const [b] = boardWith('auto', ['npm test'], { kind: 'spike', workflow: 'investigation', timeline: hist('created by the lead') } as Partial<BoardTask>)
+  await saveBoard(w.$, b)
+  w.put(`${WT}/.git`, 'gitdir: x')
+  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
+  await workerFinished(w.$, 'ag1', 'It can be done in src/a.ts.')
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('review')
+  expect(t.answer).toBe('It can be done in src/a.ts.')
+  expect(ranTests(w)).toEqual([])
+  expect(movedMain(w)).toBe(false)
+  expect(w.calls.some(c => / git commit/.test(c))).toBe(false)
+})
+
+test('an added kind with workflow errand ends done after its hand-back', async () => {
+  const w = world()
+  const [b] = boardWith('auto', ['npm test'], { kind: 'tidy', workflow: 'errand', timeline: hist('created by the lead') } as Partial<BoardTask>)
+  await saveBoard(w.$, b)
+  w.put(`${WT}/.git`, 'gitdir: x')
+  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
+  await workerFinished(w.$, 'ag1', 'Moved 3 files.')
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('done')
+  expect(ranTests(w)).toEqual([])
+  expect(movedMain(w)).toBe(false)
+})
+
+test('the kind-switch guard compares workflows: a change task with earlier work cannot become a spike (investigation) kind; a spike task can become a change', async () => {
+  const w = world({ answer: aheadBy(2) })
+  const kdir = `${ROOT}/.symcc/kinds`
+  w.put(`${kdir}/spike.md`, '---\ndescription: a probe\nworkflow: investigation\n---\n')
+  const { exists, list } = w.$.fs
+  Object.assign(w.$.fs, {
+    exists: async (p: string) => p === kdir || exists(p),
+    list: async (p: string) => (p === kdir ? [{ name: 'spike.md', kind: 'file' as const }] : list(p)),
+  })
+  const [b] = boardWith('auto', [], { status: 'failed' })
+  await saveBoard(w.$, b)
+  w.put(`${WT}/.git`, 'gitdir: x')
+  await expect(runTool(w.$, 'change', { task: 'T-1', kind: 'spike' })).rejects.toThrow('Nothing changed: T-1 has work from earlier tries on its branch; drop it or make a new task for the investigation')
+  expect(find(await load(w.$), 'T-1')!.workflow).toBe(undefined)
+  // a spike task (saved workflow investigation) may become a change: its scratch edits are thrown away
+  const [s] = boardWith('auto', [], { status: 'failed', kind: 'spike', workflow: 'investigation' } as Partial<BoardTask>)
+  await saveBoard(w.$, s)
+  await runTool(w.$, 'change', { task: 'T-1', kind: 'change' })
+  const t = find(await load(w.$), 'T-1')!
+  expect(isInvestigation(t)).toBe(false)
+  expect(t.workflow).toBe(undefined)
 })

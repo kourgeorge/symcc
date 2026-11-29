@@ -9,6 +9,7 @@ import { workspaceNow, plainTask, changeNeedsProject, noProjectText, repoOf, tas
 import { taskBranch, removeWorktree, worktreeDir, taskWork, resetScratch } from './worktree'
 import { addProject, changeProjectPath, removeProject } from './projects'
 import { loadRoles, leadRoles } from './roles'
+import { workflowOf, workflowOfKind } from '../core/workflows'
 import { loadKinds, leadKinds } from './kinds'
 import { S, onHere, heard, workers, starting, toolName, hasWorker, askedWorkers, stopped } from './state'
 import { debriefing } from './debrief'
@@ -738,7 +739,8 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       const kind = await kindIn($, a)
       const project = await projectIn($, a)
       // T-1182: on a board over several repos a change task needs a project (an investigation or errand may have none)
-      if (!project && !isInvestigation(kind ?? kindFor(undefined, role))) {
+      const flow = workflowOfKind(S.kinds, kind ?? kindFor(undefined, role))
+      if (!project && flow.needsProject) {
         const needs = changeNeedsProject(projectNames())
         if (needs) throw new Error(`Nothing added: ${needs}`)
       }
@@ -765,7 +767,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
         forced = findingToBacklog(b, a.origin_by, own) && a.backlog !== true
         const badDeps = badAfter(b, a.after, `T-${b.next_id}`)
         if (badDeps.length) throw new Error(badAfterText(badDeps, 'added'))
-        const [y, added] = addTask(b, { title: str(a.title) ?? '', details: str(a.details), files: a.files, after: a.after, priority: priorityIn(a), needs_review: a.needs_review === true, backlog: planBacklog(a.backlog === true || forced, S.plan), role, kind, origin: { ...said, evidence: evidenceText(o, heard) }, merge_into, project }, now(), S.N.dir)
+        const [y, added] = addTask(b, { title: str(a.title) ?? '', details: str(a.details), files: a.files, after: a.after, priority: priorityIn(a), needs_review: a.needs_review === true, backlog: planBacklog(a.backlog === true || forced, S.plan), role, kind, workflow: flow.name, origin: { ...said, evidence: evidenceText(o, heard) }, merge_into, project }, now(), S.N.dir)
         // T-1024: a retried add (the first one timed out after it went through) must not make a second task: the same
         // whole input within a few minutes, on a task that is not dropped or done, answers the task already there
         const first = b.tasks.find(x => x.status !== 'dropped' && x.status !== 'done' && Date.parse(now()) - Date.parse(x.created_at) < ADD_AGAIN_MS
@@ -829,7 +831,8 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       // A task given the researcher role becomes an investigation, unless kind is given too.
       const kind = (await kindIn($, a)) ?? (role && role !== t.role && isInvestigation(kindFor(undefined, role)) ? kindFor(undefined, role) : undefined)
       // T-1182: a change that would leave a change task with no project on a board over several repos is refused (an old task is left alone unless project or kind changes)
-      if ((project !== undefined || kind !== undefined) && !(project ?? t.project) && !isInvestigation(kind ?? t)) {
+      const kindFlow = kind !== undefined ? workflowOfKind(S.kinds, kind) : undefined
+      if ((project !== undefined || kind !== undefined) && !(project ?? t.project) && (kindFlow ?? workflowOf(t)).needsProject) {
         const needs = changeNeedsProject(projectNames())
         if (needs) throw new Error(`Nothing changed: ${needs}`)
       }
@@ -850,12 +853,12 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       // thrown away (below, once every refusal check has passed and its worker is stopped), so they are never committed.
       // A refused call must leave the folder alone.
       // Only a switch between an investigation and any other kind changes how the task runs.
-      const switching = kind !== undefined && isInvestigation(kind) !== isInvestigation(t)
-      if (switching && isInvestigation(kind)) {
+      const switching = kindFlow !== undefined && (kindFlow.end === 'merge') !== (workflowOf(t).end === 'merge')
+      if (switching && kindFlow.end !== 'merge') {
         const work = await taskWork($, t)
         if (work.commits !== 0 || work.dirty) throw new Error(`Nothing changed: ${t.id} has work from earlier tries on its branch${work.dirty ? ' or in its folder' : ''}; drop it or make a new task for the investigation`)
       }
-      const scratchGone = switching && !isInvestigation(kind) ? () => resetScratch($, t.id) : async () => undefined
+      const scratchGone = switching && kindFlow?.end === 'merge' ? () => resetScratch($, t.id) : async () => undefined
       // A note from the lead added to the details; the old text stays.
       const note = str(a.add_details)?.trim()
       const noted = note ? addDetailsText(t.details, note, dayOf(Date.now(), localOffset())) : undefined
@@ -881,7 +884,10 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
         if (a.priority !== undefined) p.priority = priorityIn(a)
         if (typeof a.needs_review === 'boolean') p.needs_review = a.needs_review
         if (role) p.role = role
-        if (kind) p.kind = kind
+        if (kind) {
+          p.kind = kind
+          p.workflow = kindFlow?.name
+        }
         if (into) p.merge_into = into
         if (project !== undefined) p.project = project
         return p

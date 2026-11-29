@@ -6,11 +6,12 @@
 import { DEFAULT_NAME } from '../name'
 import { BUILT_IN_KIND_TEXTS } from '../../kinds'
 import { DEFAULT_KIND, INVESTIGATION, ERRAND, KIND_NAME, kindOf } from './board-file'
+import { WORKFLOW_NAMES, isWorkflowName, type WorkflowName } from './workflows'
 import { frontMatterLine, splitFrontMatter } from './text'
 import { type DefSource, type BrokenDef, brokenNamed, defSource, defNameError, leadBrokenDefLine, sourceLabel } from './def-files'
 
 /** A task type, read from its file. Its name is always its file name (lowercase). */
-export type KindDef = { name: string; description: string; body: string; off?: boolean }
+export type KindDef = { name: string; description: string; body: string; off?: boolean; workflow?: WorkflowName }
 
 /** The kinds that come with the plugin (one text each in its kinds/ folder), in the order they are listed. */
 export const BUILT_IN_KINDS: readonly string[] = [DEFAULT_KIND, 'bug', 'feature', 'refactor', 'docs', INVESTIGATION, ERRAND]
@@ -23,14 +24,24 @@ export function readKind(name: string, text: string): KindDef | string {
   if (!fm.lines) return 'no front matter (it starts with a --- line, then description: ..., then ---)'
   let description = ''
   let off = false
+  let workflow: WorkflowName = 'code'
+  let badWorkflow: string | null = null
   for (const line of fm.lines) {
     const kv = frontMatterLine(line)
     const value = kv ? kv.value.replace(/\s+#.*$/, '').trim().replace(/^["']|["']$/g, '').trim() : ''
     if (kv?.key === 'description') description = value
+    if (kv?.key === 'workflow') {
+      const w = value.toLowerCase()
+      if (isWorkflowName(w)) workflow = w
+      else badWorkflow = value
+    }
     if (kv?.key === 'off') off = /^(true|yes)$/i.test(value)
   }
   if (!description) return 'no description'
-  return { name: n, description: description.slice(0, 200), body: fm.body.trim(), ...(off && !ALWAYS_ON_KINDS.includes(n) ? { off: true } : {}) }
+  if (badWorkflow !== null) return `bad workflow "${badWorkflow}" (use ${WORKFLOW_NAMES.slice(0, -1).join(', ')} or ${WORKFLOW_NAMES[WORKFLOW_NAMES.length - 1]})`
+  if ((n === INVESTIGATION || n === ERRAND) && workflow !== n) return `${n} always uses workflow ${n}`
+  if (n === DEFAULT_KIND && workflow !== 'code') return `${n} always uses workflow code`
+  return { name: n, workflow, description: description.slice(0, 200), body: fm.body.trim(), ...(off && !ALWAYS_ON_KINDS.includes(n) ? { off: true } : {}) }
 }
 
 /** A kind file as a KindDef, or null when it can't be used (see kindSkipReason). */
@@ -117,6 +128,7 @@ export const kindNameError = (name: string): string | null => defNameError('task
 /** A kind's file text: the front matter (description, then off when set), then the body. */
 export function kindFileText(k: Omit<KindDef, 'name'>): string {
   const lines = [`description: ${k.description.replace(/\s+/g, ' ').trim()}`]
+  if (k.workflow && k.workflow !== 'code') lines.push(`workflow: ${k.workflow}`)
   if (k.off) lines.push('off: true')
   return `---\n${lines.join('\n')}\n---\n${k.body.trim() ? `${k.body.trim()}\n` : ''}`
 }

@@ -5,6 +5,7 @@ import { cleanTokens, keepAgentIds } from './runs'
 import { isNum, isObj, parseStamp } from './text'
 import { timelineEntryOk } from './timeline'
 import { type OwnerQuestion, cleanAsk, cleanQuestions } from './questions'
+import { workflowOf, isWorkflowName } from './workflows'
 
 /** T-1137: the optional settings of one project. */
 export type ProjectSettings = { /** T-1196: the repo's real absolute path (~ expanded); repoOf reads it */ path?: string; test_commands?: string[] }
@@ -205,11 +206,11 @@ export const kindOf = (t: { kind?: unknown } | undefined): TaskKind => {
   const k = t?.kind
   return isKind(k) ? k.trim().toLowerCase() : DEFAULT_KIND
 }
-const kindName = (t: { kind?: unknown } | string | undefined): string => (typeof t === 'string' ? t.trim().toLowerCase() : kindOf(t))
-/** Whether task `t` (or kind name `t`) is an errand: it runs like an investigation, but ends done on its own with its report kept. */
-export const isErrand = (t: { kind?: unknown } | string | undefined): boolean => kindName(t) === ERRAND
-/** Whether task `t` (or kind name `t`) hands back a report and nothing is merged: an investigation or an errand. Every other kind runs as a change. */
-export const isInvestigation = (t: { kind?: unknown } | string | undefined): boolean => kindName(t) === INVESTIGATION || isErrand(t)
+const workflowFor = (t: { kind?: unknown; workflow?: unknown } | string | undefined) => workflowOf(typeof t === 'string' ? { kind: t } : t)
+/** Whether task `t` (or a fixed kind name) is an errand: it runs like an investigation, but ends done on its own with its report kept. */
+export const isErrand = (t: { kind?: unknown; workflow?: unknown } | string | undefined): boolean => workflowFor(t).end === 'done'
+/** Whether task `t` (or a fixed kind name) hands back a report and nothing is merged: an investigation or an errand. Every other kind runs as a change. */
+export const isInvestigation = (t: { kind?: unknown; workflow?: unknown } | string | undefined): boolean => workflowFor(t).end !== 'merge'
 /** The most of an investigation's answer kept on the task (the full text stays in its report file). */
 export const ANSWER_MAX_CHARS = 4000
 
@@ -501,6 +502,8 @@ function cleanTask(t: unknown, fixed: string[] = []): BoardTask | null {
     if (kindOf(x) === DEFAULT_KIND) delete x.kind
     else x.kind = kindOf(x)
   }
+  // the workflow saved when the kind was set (see workflowOf); only a known one that is not change is kept
+  if ('workflow' in x && !(isWorkflowName(x.workflow) && x.workflow !== 'code')) delete x.workflow
   if ('answer' in x && typeof x.answer !== 'string') delete x.answer
   // T-632: org-mem suggestions from its reports (see addSuggestions), kept until it is done or dropped
   if ('suggested' in x && !(strings(x.suggested) && (x.suggested as string[]).length)) delete x.suggested
