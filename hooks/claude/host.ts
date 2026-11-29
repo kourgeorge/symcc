@@ -6,7 +6,7 @@
 // `ui.refresh` is $.ui.invalidate('ui.render'), `ui.panel` carries the board panel's values, which only Claude Code's
 // `$` holds (claude/panel.ts), `words` gives symcc's tools their "mcp__<name>__<tool>" names, and `features` are all on.
 import type { EngineInterface } from 'claude-code'
-import { type Host, type HostAgentStart, type HostProcess, type HostProcesses, type HostWords, ALL_FEATURES, etimeArgv, holderFromPs, manifestVersion, startFromEtime } from '../host'
+import { type Host, type HostAgentStart, type HostProcess, type HostProcesses, type HostWords, ALL_FEATURES, etimeArgv, holderFromPs, manifestVersion, startFromEtime, withWindowsTools } from '../host'
 import { S } from '../app/state'
 import { claudeNames, workerTypeFor } from './agent-types'
 import { hostAgent, isNotReady, scoutNotReady } from './agents'
@@ -230,7 +230,7 @@ export function claudeHost($: EngineInterface): ClaudeHost {
     },
     // T-778: with no cwd, Claude Code starts the command in the session's working folder, which the lead's shell `cd`
     // moves (into a task's worktree that is later removed: then every command fails to start); the project root stays
-    run: async (argv, init) => $.process.run(argv, init?.cwd ? init : { ...init, cwd: await $.session.root() }),
+    run: withWindowsTools(async (argv, init) => $.process.run(argv, init?.cwd ? init : { ...init, cwd: await $.session.root() })),
     processes: claudeProcesses($),
     httpFetch: url => $.http.fetch(url),
     clock: { after: (ms, fn) => $.clock.after(ms, fn), every: (ms, fn) => $.clock.every(ms, fn), sleep: ms => $.clock.sleep(ms) },

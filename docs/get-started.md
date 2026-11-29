@@ -6,6 +6,8 @@ Install symcc, make your first board, ask for your first task, and learn how to 
 
 You need Claude Code (built and tested with **2.1.319**; the plugin API is early access and can change) and **git**. There is no build step.
 
+On Windows, install [Git for Windows](https://git-scm.com/download/win): symcc uses its tools (`mkdir`, `rm`, `mv`, `sh`).
+
 ```bash
 claude plugin install symcc --marketplace kourgeorge/symcc
 ```

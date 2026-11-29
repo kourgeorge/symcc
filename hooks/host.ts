@@ -378,3 +378,33 @@ export async function gitRepoRoot(run: Host['run'], cwd: string): Promise<{ root
   const r = await run(['git', 'rev-parse', '--show-toplevel'], { cwd, timeoutMs: 15_000 })
   return r.exitCode === 0 && r.stdout.trim() ? { root: r.stdout.trim() } : null
 }
+
+/** The Unix tools symcc runs as programs; Windows has none of them on PATH (T-1282). */
+const UNIX_TOOLS = new Set(['mkdir', 'rm', 'mv', 'cp', 'sh', 'grep', 'du', 'dd', 'uname', 'diff'])
+
+const NEEDS_GIT_TOOLS = "symcc on Windows needs Git for Windows' tools (mkdir, rm, mv, sh); install Git for Windows"
+
+/** Git for Windows' usr\bin folder, from `git --exec-path` (<Git>\mingw64\libexec\git-core), or null. */
+async function gitUsrBin(run: Host['run']): Promise<string | null> {
+  const r = await run(['git', '--exec-path'], { timeoutMs: 15_000 }).catch(() => null)
+  const m = r && r.exitCode === 0 ? /^(.*?)[\\/]+(?:mingw64|mingw32|clangarm64)[\\/]+libexec[\\/]+git-core[\\/]*$/i.exec(r.stdout.trim()) : null
+  return m ? `${m[1]}\\usr\\bin` : null
+}
+
+/**
+ * `run` that, on Windows only, starts a Unix tool (mkdir, rm, mv, sh and so on) from Git for Windows' usr\bin folder
+ * (found once through `git --exec-path`), and says so plainly when that isn't there. Other systems, and git itself: `run` unchanged.
+ */
+export function withWindowsTools(run: Host['run'], platform: string = (globalThis as { process?: { platform?: string } }).process?.platform ?? ''): Host['run'] {
+  if (platform !== 'win32') return run
+  let usrBin: Promise<string | null> | undefined
+  return async (argv, init) => {
+    const tool = argv[0]?.toLowerCase()
+    if (!tool || !UNIX_TOOLS.has(tool)) return run(argv, init)
+    const dir = await (usrBin ??= gitUsrBin(run))
+    if (!dir) throw new Error(NEEDS_GIT_TOOLS)
+    return run([`${dir}\\${tool}.exe`, ...argv.slice(1)], init).catch(err => {
+      throw /ENOENT|not found/i.test(String(err?.message ?? err)) ? new Error(NEEDS_GIT_TOOLS) : err
+    })
+  }
+}
