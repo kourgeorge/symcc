@@ -303,16 +303,70 @@ test("Claude Code's adapter: host.lead.send submits a prompt, ui.refresh redraws
 })
 
 /** Claude Code's `$`, only the agent parts claudeHost's `agents` use: what it was asked to spawn and send, and what spawn and list answer. */
-function claudeAgentsWorld(answer: (input: Record<string, unknown>) => Promise<{ agentId?: string; deny?: string }> = async () => ({ agentId: 'ag1' })) {
+function claudeAgentsWorld(
+  answer: (input: Record<string, unknown>) => Promise<{ agentId?: string; deny?: string }> = async () => ({ agentId: 'ag1' }),
+  teams?: string,
+  envSetAnswer: { deny?: string } = {},
+) {
   const spawns: Record<string, unknown>[] = []
   const sends: { to: { agentId: string }; text: string }[] = []
   let listed: { id: string; type: string; status: string; description: string }[] = []
+  const envNow = { teams }
+  const envSets: (string | undefined)[] = []
+  const teamsDuringSpawn: (string | undefined)[] = []
   const claude = {
-    agent: { spawn: async (input: Record<string, unknown>) => (spawns.push(input), answer(input)), list: async () => listed },
+    agent: { spawn: async (input: Record<string, unknown>) => (spawns.push(input), teamsDuringSpawn.push(envNow.teams), answer(input)), list: async () => listed },
     session: { send: async (m: { to: { agentId: string }; text: string }) => void sends.push(m) },
+    tool: { call: async () => ({}) },
+    env: {
+      get: async () => envNow.teams,
+      set: async (_name: string, value: string | undefined) => {
+        envSets.push(value)
+        if (!envSetAnswer.deny) envNow.teams = value
+        return envSetAnswer
+      },
+    },
   }
-  return { host: claudeHost(claude as unknown as EngineInterface), spawns, sends, list: (l: typeof listed) => void (listed = l) }
+  return { host: claudeHost(claude as unknown as EngineInterface), spawns, sends, envNow, envSets, teamsDuringSpawn, list: (l: typeof listed) => void (listed = l) }
 }
+
+const aWorker = { kind: 'worker' as const, prompt: 'p', name: 'symcc-T-1', description: 'Do it' }
+
+test('T-1264: spawn and startTrigger turn agent teams off while the agent starts, then put the old value back, also when the start throws', async () => {
+  for (const start of [(h: Host) => h.agents.spawn(aWorker), (h: Host) => h.agents.startTrigger!()]) {
+    const w = claudeAgentsWorld(async () => ({ agentId: 'ag1' }), '1')
+    await start(w.host)
+    expect(w.teamsDuringSpawn).toEqual(['0'])
+    expect(w.envNow.teams).toBe('1')
+    expect(w.envSets).toEqual(['0', '1'])
+    const bad = claudeAgentsWorld(async () => Promise.reject(new Error('boom')), '1')
+    let threw = false
+    try { await start(bad.host) } catch { threw = true }
+    expect(threw).toBe(true)
+    expect(bad.teamsDuringSpawn).toEqual(['0'])
+    expect(bad.envNow.teams).toBe('1')
+  }
+})
+
+test('T-1264: with agent teams unset or "0", spawn and startTrigger leave the variable alone', async () => {
+  for (const teams of [undefined, '0']) {
+    for (const start of [(h: Host) => h.agents.spawn(aWorker), (h: Host) => h.agents.startTrigger!()]) {
+      const w = claudeAgentsWorld(async () => ({ agentId: 'ag1' }), teams)
+      await start(w.host)
+      expect(w.envSets).toEqual([])
+      expect(w.spawns.length).toBe(1)
+    }
+  }
+})
+
+test('T-1264: a refused env.set does not stop the start', async () => {
+  for (const start of [(h: Host) => h.agents.spawn(aWorker), (h: Host) => h.agents.startTrigger!()]) {
+    const w = claudeAgentsWorld(async () => ({ agentId: 'ag1' }), '1', { deny: 'managed' })
+    expect(await start(w.host)).toEqual({ agentId: 'ag1' })
+    expect(w.spawns.length).toBe(1)
+    expect(w.envNow.teams).toBe('1')
+  }
+})
 
 test("host.agents.spawn starts a Claude Code subagent of the agent type that fits: a worker's by its role's tools, a scout as the scout type, a checker as the checker type (T-905)", async () => {
   const w = claudeAgentsWorld()

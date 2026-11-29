@@ -47,6 +47,22 @@ function startError(a: HostAgentStart, err: unknown): unknown {
   return notReady ? Object.assign(e, { notReady: true }) : e
 }
 
+/**
+ * T-1264: with agent teams on, every named agent becomes a teammate (reports not muted, finished agents stay "idle").
+ * Runs `start` with the variable set to "0", then puts the old value back, also when `start` throws.
+ */
+async function withTeamsOff<T>($: EngineInterface, start: () => Promise<T>): Promise<T> {
+  const old = await $.env.get('CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS')
+  if (old === undefined || /^(|0|false)$/i.test(old.trim())) return start()
+  const off = await $.env.set('CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS', '0')
+  if ('deny' in off && off.deny) return start() // managed settings hold the variable: start anyway
+  try {
+    return await start()
+  } finally {
+    await $.env.set('CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS', old)
+  }
+}
+
 /** host.agents for Claude Code, over the hook's own `$`. */
 export function claudeAgents($: EngineInterface): Host['agents'] {
   return {
@@ -54,7 +70,7 @@ export function claudeAgents($: EngineInterface): Host['agents'] {
       const input = { prompt: a.prompt, name: a.name, description: a.description, subagentType: agentTypeFor(a), ...(a.cwd !== undefined ? { cwd: a.cwd } : {}), ...(a.model ? { model: a.model } : {}) }
       let spawned: Awaited<ReturnType<EngineInterface['agent']['spawn']>>
       try {
-        spawned = await $.agent.spawn(input)
+        spawned = await withTeamsOff($, () => $.agent.spawn(input))
       } catch (err) {
         throw startError(a, err)
       }
@@ -63,7 +79,7 @@ export function claudeAgents($: EngineInterface): Host['agents'] {
     },
     // T-831: starts the hidden starter agent (see app/starts.ts); it is never listed, so it never shows as an agent
     async startTrigger() {
-      const spawned = await $.agent.spawn({ prompt: 'Reply OK', name: `${S.N.name}-starter`, description: `${S.N.name} start trigger`, subagentType: claudeNames(S.N.name).starter })
+      const spawned = await withTeamsOff($, () => $.agent.spawn({ prompt: 'Reply OK', name: `${S.N.name}-starter`, description: `${S.N.name} start trigger`, subagentType: claudeNames(S.N.name).starter }))
       if ('deny' in spawned && spawned.deny) throw new Error(spawned.deny)
       if (!('agentId' in spawned) || !spawned.agentId) return {}
       // T-857: stop the starter at once so its hand-back never reaches the lead's chat (no "Prompt dropped by a hook" line);
