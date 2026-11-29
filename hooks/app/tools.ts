@@ -22,7 +22,7 @@ import { playable, playSample } from './voice'
 import { pump, startNow, checkingNow, stopAsked, CHECKING_TEXT, mergingNow, MERGING_TEXT, fullAnswer } from './workers'
 import { approve, mergeWaiting } from './approve'
 import { stopWorker, setBoardMode, setSymcc } from './board-mode'
-import { answerOvertime, ownerAddedMinutes, ownerTimeState } from './cleanup'
+import { answerOvertime, sameTryTime } from './cleanup'
 import { haltChecker } from './checker'
 import { moveStage } from './move'
 import { isProjectName } from '../board'
@@ -963,9 +963,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
             if (!cur || !runs) return [x, false] as [Board, boolean]
             before = cur
             // the owner's added minutes and an open "more time?" question stay (liveFor drops them on a status change)
-            const added = ownerAddedMinutes(cur.timeline, cur.attempts)
-            const time = ownerTimeState(cur.timeline, cur.attempts, at)
-            const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker', ...(added > 0 ? { extra_minutes: added } : {}), ...time }, runs, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text) }
+            const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker', ...sameTryTime(cur.timeline, cur.attempts, at) }, runs, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text) }
             const lines = [...leadLines(changeLines(t, {}, false, answerOnly)), tryEntry(cur, 'stage', ANSWER_SAME_WORKER_LINE)]
             return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at, ...lines) }, at, S.N.dir), true] as [Board, boolean]
           })
