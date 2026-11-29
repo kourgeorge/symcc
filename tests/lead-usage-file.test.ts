@@ -1,0 +1,72 @@
+// T-1293: the lead's usage is saved per day in lead-usage.json; the Live tab's yesterday / last 7 days and the stats read it.
+import { expect } from 'claude-code/testing'
+import { test } from './reset'
+import { fakeHost, memoryFs } from './fake-host'
+import { readTodayTeam, resetTodayTeam } from '../hooks/app/lead'
+import { statsText } from '../hooks/app/tools'
+import { S } from '../hooks/app/state'
+import { addLeadCalls, parseLeadUsage, leadDayTotals } from '../hooks/core/lead-usage'
+import { addScoutRun } from '../hooks/core/scout-usage'
+import { pastDays } from '../hooks/core/live-today'
+import { teamData } from '../hooks/core/stats'
+import { addTask, emptyBoard } from '../hooks/board'
+import { dayOf } from '../hooks/core/days'
+import { todayAt } from './day-clock'
+
+const DAY = 86_400_000
+const now = todayAt(12)
+const YEST = now - DAY
+const AGO3 = now - 3 * DAY
+const AGO20 = now - 20 * DAY
+
+test('a call recorded twice counts once; saved days stay when the host gives nothing', () => {
+  const c = [{ id: 'a', atMs: YEST, tokens: { input: 100 } }]
+  const one = addLeadCalls(null, c, now)!
+  expect(addLeadCalls(one, c, now)).toBe(null)
+  const two = addLeadCalls(one, [...c, { id: 'b', atMs: YEST, tokens: { input: 5 } }], now)!
+  const f = parseLeadUsage(two)
+  expect(f.days[dayOf(YEST, 0)!]).toEqual({ calls: 2, tokens: { input: 105 } })
+  expect(leadDayTotals(f.days, { from: YEST, to: YEST }).calls).toBe(2)
+})
+
+function world(lead: () => { id: string; atMs: number; tokens: { input: number } }[], features = {}) {
+  const files = new Map<string, string>()
+  files.set('/repo/.symcc/scouts.json', addScoutRun(null, 'bugs', { endMs: AGO3, ms: 1, tokens: { input: 7 } }))
+  const g = fakeHost({ features, fs: memoryFs(files), lead: { send: async () => undefined, usage: async () => ({ lead: lead() }) } })
+  return { g, files }
+}
+
+test('yesterday and last 7 days include lead and scouts, match the stats, and stay after the host forgets', async () => {
+  resetTodayTeam()
+  S.root = '/repo'
+  let calls = [{ id: 'y', atMs: YEST, tokens: { input: 1000 } }, { id: 'w', atMs: AGO3, tokens: { input: 200 } }, { id: 'o', atMs: AGO20, tokens: { input: 9 } }]
+  const { g, files } = world(() => calls)
+  const t = await readTodayTeam(g.host, [], now)
+  // yesterday: lead 1000; week: lead 1000 + 200 and the scout's 7
+  expect(t?.past).toEqual({ yesterday: 1000, week: 1207 })
+  expect(files.has('/repo/.symcc/lead-usage.json')).toBe(true)
+  // the line: the tries' tokens (none here) plus the team's
+  expect(pastDays([], now, 7, undefined, t?.past?.week).tokens).toBe(1207)
+  expect(pastDays([], now, 7).tokens).toBe(0)
+  // the stats' whole-team lead figure for the same days
+  files.set(`/repo/${S.N.boardFile}`, JSON.stringify(addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Add search', details: 'Done when: x.', files: ['src/'] }, new Date(now).toISOString())[0]))
+  const st = await statsText(g.host, '7d full')
+  expect(st).toContain('1.2k tokens · 2 calls')
+  const list = (f: string) => leadDayTotals(parseLeadUsage(f).days, { from: now - 7 * DAY, to: now })
+  const lead = list(files.get('/repo/.symcc/lead-usage.json')!)
+  const td = teamData({ leadDays: parseLeadUsage(files.get('/repo/.symcc/lead-usage.json')!).days }, { from: now - 7 * DAY, to: now }, { tokens: {}, tries: 0 }, 0)
+  expect(td.lead?.tokens).toEqual(lead.tokens)
+  // the host forgets its logs: the saved days stay
+  calls = []
+  resetTodayTeam()
+  expect((await readTodayTeam(g.host, [], now))?.past).toEqual({ yesterday: 1000, week: 1207 })
+})
+
+test('a host with leadUsage off adds nothing and breaks nothing', async () => {
+  resetTodayTeam()
+  S.root = '/repo'
+  const { g, files } = world(() => [{ id: 'y', atMs: YEST, tokens: { input: 1000 } }], { leadUsage: false })
+  const t = await readTodayTeam(g.host, [], now)
+  expect(t?.past).toEqual({ yesterday: 0, week: 7 })
+  expect(files.has('/repo/.symcc/lead-usage.json')).toBe(false)
+})
