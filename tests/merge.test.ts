@@ -2179,7 +2179,19 @@ test('T-732: ask on a to-do task writes a timeline line the stats read as waitin
   const t = find(await load(w.$), 'T-1')!
   expect(t.status).toBe('waiting')
   expect(t.timeline.at(-1)!.kind).toBe('asked')
-  expect(t.timeline.at(-1)!.text).toBe('the lead asked the owner a question')
+  expect(t.timeline.at(-1)!.text).toBe('the lead asked: “A or B?”')
+})
+
+test('T-1278: ask writes the question into the timeline line, cut like the answer line, for to-do and running tasks', async () => {
+  const long = 'q'.repeat(500)
+  const w = world()
+  const [b] = boardWith('auto', [], { status: 'todo' })
+  await saveBoard(w.$, b)
+  await runTool(w.$, 'ask', { task: 'T-1', question: long })
+  const text = find(await load(w.$), 'T-1')!.timeline.at(-1)!.text
+  expect(text.startsWith('the lead asked: “qqq')).toBe(true)
+  expect(text.length).toBeLessThan(330)
+  expect(text.includes('…')).toBe(true)
 })
 
 test('T-737: pausing a to-do task writes a timeline line the stats read as waiting for you when it waits for the owner', async () => {
@@ -3723,7 +3735,9 @@ test('a try stopped by the lead says why: changed (which fields), paused, droppe
   expect(changed.r.ended).toBeDefined()
   expect((await tryEnds(w => runTool(w.$, 'pause', { task: 'T-1', reason: 'later' }))).end).toEqual(['stopped', 'paused: later'])
   expect((await tryEnds(w => runTool(w.$, 'drop', { task: 'T-1' }))).end).toEqual(['stopped', 'dropped'])
-  expect((await tryEnds(w => runTool(w.$, 'ask', { task: 'T-1', question: 'which?' }))).end).toEqual(['stopped', 'the lead asked the owner a question'])
+  const askedRun = await tryEnds(w => runTool(w.$, 'ask', { task: 'T-1', question: 'which?' }))
+  expect(askedRun.end).toEqual(['stopped', 'the lead asked the owner a question'])
+  expect(askedRun.t.timeline.some(h => h.kind === 'stopped' && h.text.endsWith('the lead asked: “which?”'))).toBe(true)
   expect((await tryEnds(w => runTool(w.$, 'change', { task: 'T-1', backlog: true }))).end).toEqual(['stopped', 'moved to the backlog'])
 })
 
