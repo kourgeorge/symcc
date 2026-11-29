@@ -1,6 +1,6 @@
 // The lead's questions for the owner that are not about one task ("raise the version?", "add a scout?"): kept on
 // the board file (board.questions), so they don't scroll away in the chat. Open ones show in the board panel's
-// "Questions for you" list, in the band and in the status line; an answer (on the board or in the chat) closes one,
+// "Questions for you" list, in the band; an answer (on the board or in the chat) closes one,
 // and it stays in the file as timeline.
 import type { SymccAsk } from '../../types'
 import { clean, isObj, squash, plural } from './text'

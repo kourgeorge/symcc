@@ -1,5 +1,5 @@
 // T-409: the lead's questions for the owner that are not about one task live on the board (board.questions), so
-// they don't scroll away in the chat: "Questions for you" in the panel, a count in the band and the status line,
+// they don't scroll away in the chat: "Questions for you" in the panel, a count in the band,
 // "needs you" once, a board answer wakes the lead at once with an act-on-it block (T-434), and a chat answer closes it through the tool.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
