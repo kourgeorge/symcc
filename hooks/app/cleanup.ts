@@ -207,7 +207,7 @@ const OWNER_ADDED = /^the owner gave it (\d+) more min \(limit now \d+ min\)$/
  * A reopen of Claude Code drops the task's `live` (and its extra_minutes); when the same try goes on, its limit
  * comes back from these lines, so the try's earlier minutes and the owner's added time both still count.
  */
-export function ownerAddedMinutes(timeline: BoardTask['timeline'], attempt: number): number {
+function ownerAddedMinutes(timeline: BoardTask['timeline'], attempt: number): number {
   let sum = 0
   for (const h of timeline ?? []) {
     if (h.kind !== 'step' || h.try !== attempt) continue
@@ -236,6 +236,12 @@ export function ownerTimeState(timeline: BoardTask['timeline'], attempt: number,
     else if (h.kind === 'step' && OWNER_ADDED.test(body)) ask = undefined
   }
   return ask ? { time_ask: ask } : {}
+}
+
+/** What a try that goes on keeps of the owner's time: added minutes, a "Stop it" wrap-up, an open "more time?" question. */
+export function sameTryTime(timeline: BoardTask['timeline'], attempt: number, at: string): Partial<NonNullable<BoardTask['live']>> {
+  const added = ownerAddedMinutes(timeline, attempt)
+  return { ...(added > 0 ? { extra_minutes: added } : {}), ...ownerTimeState(timeline, attempt, at) }
 }
 
 /**

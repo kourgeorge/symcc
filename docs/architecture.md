@@ -272,9 +272,9 @@ With no files in `docs/blog/`, there is no Blog link and no blog pages.
 This part is for people who want to change the team animation.
 
 `docs/architecture.svg` is the moving picture in [How it works](how-it-works.md#pictures-and-the-video).
-It shows who does what in symcc: you (the owner), the lead, the board, the workers and the scouts.
+It shows who does what in symcc: you (the owner), the lead, the board, the workers, the checker, the test stage and the scouts.
 It is one SVG file with SMIL animation only: no JavaScript, no outside fonts or images, so
-GitHub plays it inside an `<img>` tag. It is 900x560, loops every 41 seconds, and uses the
+GitHub plays it inside an `<img>` tag. It is 900x656, loops every 52 seconds, and uses the
 same colors and rounded dark card as `docs/logo.svg`, so it looks the same in light and dark mode.
 
 ### Who is in the picture
@@ -286,6 +286,8 @@ same colors and rounded dark card as `docs/logo.svg`, so it looks the same in li
 | The board | middle | a card with task rows T-1 … T-4 and their status: todo, doing, review, done |
 | Worker agents | bottom | three blue robots, each in its own dashed box: "worker 1 · worktree T-1" and so on, so they work apart and don't collide |
 | Scouts | right side | green robots with a clock: "scout: tests · every 30 min" (wakes up) and "scout: docs · every day" (keeps sleeping) |
+| Checker (optional) | below the workers, left | a yellow robot in a box: "checker · tries to break it", with an "optional" label. A finished task passes through it: "checking…", then "OK ✓" or "sent back ✗" with the reason |
+| Test stage | below the workers, right | a box: "tests · your test commands" (merge queue). Each task shows "testing…", then "✓ passed"; then it waits for your approve and merges |
 | main branch | very bottom | a line that grows one dot each time a task is merged |
 
 ### What happens when
@@ -295,10 +297,10 @@ same colors and rounded dark card as `docs/logo.svg`, so it looks the same in li
 | 0–4.5 | 1/6 You say what you want | Your speech bubble: "add search, nicer errors, and dark mode" |
 | 4.5–9 | 2/6 The lead breaks it into tasks | The lead says "3 tasks: T-1, T-2, T-3"; three cards fly from the lead onto the board as `todo` |
 | 9–14 | 3/6 Workers pick up tasks in parallel | Each card flies to its own worker's box ("worktree T-1/2/3"); the workers bob and type; the board says `doing` |
-| 14–18 | 4/6 Every change is checked | In each box: "own files only ✓", "tests pass ✓"; the board says `review` |
-| 18–24 | 5/6 You supervise and approve | The lead tells you "T-1 ready for review"; you press "approve T-1"; the card goes into main (new dot), T-1 is `done`. Then "T-2, T-3 ready too", approved, two more dots |
-| 24–35.8 | 6/6 Scouts look ahead on their own | The tests scout wakes up (its clock rings), looks at `search.ts` through its telescope, and sends the lead a note: "src/search.ts:42 has no tests". The lead adds T-4 to the board; free worker 1 picks it up in "worktree T-4"; checks pass; review; you approve; it is merged (dot T-4) |
-| 35.8–41 | (end card) | "You direct. The lead plans. Workers build. Scouts find what's next. Everything on one board." |
+| 14–21.5 | 4/6 Every change is checked and tested | In each box: "own files only ✓", "tests pass ✓" (the worker's own run). Then each task goes to the checker: T-1 and T-2 get "OK ✓"; T-3 is "sent back ✗" ("dark mode hides the save button"), goes back to worker 3, is fixed, and passes later. Then each task runs the tests in the test stage ("✓ passed") and the board says `review` |
+| 21.5–31.5 | 5/6 You supervise and approve | The lead tells you "T-1 ready for review"; you press "approve T-1"; the card goes into main (new dot), T-1 is `done`. The same for T-2, and for T-3 after its second round |
+| 31.5–46.4 | 6/6 Scouts look ahead on their own | The tests scout wakes up (its clock rings), looks at `search.ts` through its telescope, and sends the lead a note: "src/search.ts:42 has no tests". The lead adds T-4 to the board; free worker 1 picks it up in "worktree T-4"; checker OK; tests passed; review; you approve; it is merged (dot T-4) |
+| 46.4–52 | (end card) | "You direct. The lead plans. Workers build. Scouts find what's next. Everything on one board." |
 
 ### How to change the picture
 
@@ -322,8 +324,9 @@ Then open `docs/architecture.svg` in a browser to watch it.
 ```js
 // docs/architecture.svg generator. Every piece is shown in time windows [start, end]
 // (seconds) inside one loop of T seconds. Run: node gen.js > docs/architecture.svg
-const T = 41
-const W = 900, H = 560
+const T = 52
+const W = 900, H = 656
+const D = 7.5 // the scouts part starts D seconds later than it used to, to make room for checker and tests
 const SANS = "-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace"
 const C = {
@@ -407,37 +410,51 @@ const LEAD = [56, 206]
 const rowY = i => 112 + i * 46
 const BX = [40, 320, 600]
 const DX = [200, 320, 440, 560]
+// path: [leave worker, in checker, leave checker, in tests, leave tests, in main]
+// (T-3 is sent back once: its path has the way back to the worker and a second round)
+// ck: checker marks [start, end, kind]; ts: test marks [start, end, kind]
 const tasks = [
-  { id: 'T-1', title: 'search', w: 0, fly: [5, 9.5, 21.2], land: [5.8, 10.3, 22],
-    st: { todo: 5.8, doing: 10.3, review: 15.6, done: 22 } },
-  { id: 'T-2', title: 'nicer errors', w: 1, fly: [5.8, 10, 22.4], land: [6.6, 10.8, 23.2],
-    st: { todo: 6.6, doing: 10.8, review: 16.4, done: 23.2 } },
-  { id: 'T-3', title: 'dark mode', w: 2, fly: [6.6, 10.5, 23.1], land: [7.4, 11.3, 23.9],
-    st: { todo: 7.4, doing: 11.3, review: 17.1, done: 23.9 } },
-  { id: 'T-4', title: 'tests for search', w: 0, fly: [29, 30.2, 33.5], land: [29.8, 31, 34.3],
-    st: { todo: 29.8, doing: 31, review: 32.5, done: 34.3 } },
+  { id: 'T-1', title: 'search', w: 0, fly: [5, 9.5], land: [5.8, 10.3],
+    st: { todo: 5.8, doing: 10.3, review: 21.2, done: 24.2 },
+    path: [16.6, 17.4, 19.2, 20.0, 23.2, 24.2],
+    ck: [[17.4, 18.6, 'look'], [18.6, 19.2, 'ok']], ts: [[20.0, 21.2, 'run'], [21.2, 23.2, 'pass']] },
+  { id: 'T-2', title: 'nicer errors', w: 1, fly: [5.8, 10], land: [6.6, 10.8],
+    st: { todo: 6.6, doing: 10.8, review: 21.8, done: 26.6 },
+    path: [17.2, 18.0, 19.8, 20.6, 25.6, 26.6],
+    ck: [[18.0, 19.2, 'look'], [19.2, 19.8, 'ok']], ts: [[20.6, 21.8, 'run'], [21.8, 25.6, 'pass']] },
+  { id: 'T-3', title: 'dark mode', w: 2, fly: [6.6, 10.5], land: [7.4, 11.3],
+    st: { todo: 7.4, doing: 11.3, review: 29.0, done: 31.0 },
+    back: { hand: 17.8, ck: 18.6, leave: 20.4, wk: 21.2 },
+    path: [24.6, 25.4, 27.0, 27.8, 30.0, 31.0],
+    ck: [[18.6, 19.8, 'look'], [19.8, 20.4, 'back'], [25.4, 26.6, 'look'], [26.6, 27.0, 'ok']],
+    ts: [[27.8, 29.0, 'run'], [29.0, 30.0, 'pass']] },
+  { id: 'T-4', title: 'tests for search', w: 0, fly: [29 + D, 30.2 + D], land: [29.8 + D, 31 + D],
+    st: { todo: 29.8 + D, doing: 31 + D, review: 44.0, done: 45.9 },
+    path: [40.2, 40.9, 42.3, 43.0, 45.0, 45.9],
+    ck: [[40.9, 41.9, 'look'], [41.9, 42.3, 'ok']], ts: [[43.0, 44.0, 'run'], [44.0, 45.0, 'pass']] },
 ]
 // what each worker box shows: [start, end, task index or null], plus work and check windows
 const workers = [
-  { slots: [[10.3, 21.2, 0], [31, 33.5, 3]], work: [[10.3, 14.5], [31, 31.9]],
-    own: [[14.5, 21.2], [31.9, 33.5]], tests: [[15.2, 21.2], [32.4, 33.5]] },
-  { slots: [[10.8, 22.4, 1]], work: [[10.8, 15.3]], own: [[15.3, 22.4]], tests: [[16, 22.4]] },
-  { slots: [[11.3, 23.1, 2]], work: [[11.3, 16]], own: [[16, 23.1]], tests: [[16.7, 23.1]] },
+  { slots: [[10.3, 16.6, 0], [31 + D, 40.2, 3]], work: [[10.3, 14.5], [31 + D, 39.4]],
+    own: [[14.5, 16.6], [39.4, 40.2]], tests: [[15.2, 16.6], [39.7, 40.2]] },
+  { slots: [[10.8, 17.2, 1]], work: [[10.8, 15.3]], own: [[15.3, 17.2]], tests: [[16, 17.2]] },
+  { slots: [[11.3, 17.8, 2], [21.2, 24.6, 2]], work: [[11.3, 16], [21.2, 23.2]],
+    own: [[16, 17.8], [23.2, 24.6]], tests: [[16.7, 17.8], [23.9, 24.6]] },
 ]
 const captions = [
   [0, 4.5, 'You say what you want'],
   [4.5, 9, 'The lead breaks it into tasks'],
   [9, 14, 'Workers pick up tasks in parallel'],
-  [14, 18, 'Every change is checked'],
-  [18, 24, 'You supervise and approve'],
-  [24, 35.8, 'Scouts look ahead on their own'],
+  [14, 21.5, 'Every change is checked and tested'],
+  [21.5, 24 + D, 'You supervise and approve'],
+  [24 + D, 46.4, 'Scouts look ahead on their own'],
 ]
-const END = 35.8
-const SCOUT_WAKE = 24.5
+const END = 46.4
+const SCOUT_WAKE = 24.5 + D
 
 // ---------- build ----------
 const out = []
-out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="How symcc works: you are the owner. You tell the lead agent what you want; it breaks the work into tasks on the board; worker agents build them in parallel, each in its own worktree; every change is checked and tested; you approve and it is merged into main. Scouts wake up on a timer, find the next job and report it to the lead, which adds a task for a free worker.">`)
+out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="How symcc works: you are the owner. You tell the lead agent what you want; it breaks the work into tasks on the board; worker agents build them in parallel, each in its own worktree; every change is checked by an optional checker agent and tested before the merge; you approve and it is merged into main. Scouts wake up on a timer, find the next job and report it to the lead, which adds a task for a free worker.">`)
 out.push(`<title>How symcc works</title>`)
 out.push(`<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.bg1}"/><stop offset="1" stop-color="${C.bg2}"/></linearGradient></defs>`)
 out.push(`<rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="24" fill="url(#bg)" stroke="${C.edge}" stroke-width="2"/>`)
@@ -487,16 +504,16 @@ out.push(show([[0, SCOUT_WAKE]], `<g>${anim('animate', 'opacity', wiggle([[0, SC
 out.push(show([[SCOUT_WAKE + 0.5, T]],
   `<g transform="rotate(-12 700 140)"><rect x="700" y="134" width="34" height="11" rx="3" fill="${C.orange}"/><rect x="730" y="131" width="10" height="17" rx="3" fill="${C.peach}"/></g>`))
 const scan = [[0, 0]]
-for (let t = 25.5, k = 0; t <= 27.5; t += 0.5, k++) scan.push([t, k % 2 ? 0 : 30])
-out.push(show([[25.2, 28.6]],
+for (let t = 25.5 + D, k = 0; t <= 27.5 + D; t += 0.5, k++) scan.push([t, k % 2 ? 0 : 30])
+out.push(show([[25.2 + D, 28.6 + D]],
   `<rect x="770" y="110" width="88" height="64" rx="6" fill="${C.bg1}" stroke="${C.edge}"/>` +
   text(778, 126, 'search.ts', { size: 13, mono: true, fill: C.dim }) +
   `<g fill="${C.line}"><rect x="778" y="136" width="60" height="5" rx="2"/><rect x="778" y="148" width="44" height="5" rx="2"/><rect x="778" y="160" width="66" height="5" rx="2"/></g>` +
   move(scan.map(([t, y]) => [t, 0, y]), `<rect x="772" y="132" width="84" height="12" rx="3" fill="${C.yellow}" opacity="0.35"/>`)))
 out.push(text(652, 200, 'scout: tests · every 30 min', { size: 14, fill: C.scout }))
 out.push(show([[0, SCOUT_WAKE]], text(652, 218, 'asleep', { size: 13, fill: C.dim })))
-out.push(show([[SCOUT_WAKE, 28.5]], text(652, 218, 'awake: reading the code…', { size: 13, fill: C.yellow })))
-out.push(show([[28.5, T]], text(652, 218, 'reported 1 thing to the lead', { size: 13, fill: C.green })))
+out.push(show([[SCOUT_WAKE, 28.5 + D]], text(652, 218, 'awake: reading the code…', { size: 13, fill: C.yellow })))
+out.push(show([[28.5 + D, T]], text(652, 218, 'reported 1 thing to the lead', { size: 13, fill: C.green })))
 // scout 2 (stays asleep)
 out.push(robot(680, 270, C.scout, [[T + 1, T + 2]]))
 out.push(clock(718, 242, C.scout))
@@ -531,25 +548,58 @@ workers.forEach((wk, w) => {
   out.push(show(wk.tests, check(bx + 100, 432, 'tests pass')))
 })
 
+// checker and tests (between the workers and main)
+const CK = '#e8c66a', BAD = '#f08a7a'
+const ckX = w => 112 + w * 108, tsX = w => 476 + w * 128, STAGE_Y = 504
+out.push(`<rect x="40" y="472" width="400" height="100" rx="14" fill="${C.panel}" stroke="${C.line}" stroke-width="1.5"/>`)
+out.push(robot(72, 522, CK))
+out.push(text(112, 494, 'checker · tries to break it', { size: 14, bold: true, fill: CK }))
+out.push(`<rect x="366" y="480" width="62" height="19" rx="9.5" fill="none" stroke="${C.dim}"/>` + text(397, 494, 'optional', { size: 12, fill: C.dim, anchor: 'middle' }))
+out.push(text(450, 530, '→', { size: 22, bold: true, fill: C.dim, anchor: 'middle' }))
+out.push(`<rect x="460" y="472" width="400" height="100" rx="14" fill="${C.panel}" stroke="${C.line}" stroke-width="1.5"/>`)
+out.push(text(476, 494, 'tests · your test commands', { size: 14, bold: true, fill: C.blue }))
+out.push(text(846, 494, 'merge queue', { size: 13, fill: C.dim, anchor: 'end' }))
+out.push(text(476, 563, 'then it waits for your approve, then merges', { size: 12, fill: C.dim }))
+const MARK = {
+  look: ['checking…', C.yellow], ok: ['OK ✓', C.green], back: ['sent back ✗', BAD],
+  run: ['testing…', C.yellow], pass: ['✓ passed', C.green],
+}
+tasks.forEach(t => {
+  for (const [list, x] of [[t.ck, ckX(t.w)], [t.ts, tsX(t.w)]])
+    for (const [a, b, k] of list)
+      out.push(show([[a, b]], text(x + 32, 546, MARK[k][0], { size: 13, bold: true, fill: MARK[k][1], anchor: 'middle' }), 0.15))
+})
+out.push(show([[19.8, 22.4]], text(112, 563, 'sent back: dark mode hides the save button', { size: 12, fill: BAD })))
+
 // main branch
 const mergeAt = tasks.map(t => t.st.done)
-out.push(text(40, 505, 'main', { size: 16, mono: true, bold: true, fill: C.peach }))
+const MY = 606
+out.push(text(40, MY + 5, 'main', { size: 16, mono: true, bold: true, fill: C.peach }))
 const grow = [[0, 100]]
 mergeAt.forEach((m, i) => grow.push([m - 0.4, i ? DX[i - 1] : 100], [m, DX[i]]))
-out.push(`<line x1="100" y1="500" x2="100" y2="500" stroke="${C.peach}" stroke-width="4" stroke-linecap="round">${anim('animate', 'x2', grow)}</line>`)
-out.push(`<circle cx="100" cy="500" r="7" fill="${C.peach}"/>`)
+out.push(`<line x1="100" y1="${MY}" x2="100" y2="${MY}" stroke="${C.peach}" stroke-width="4" stroke-linecap="round">${anim('animate', 'x2', grow)}</line>`)
+out.push(`<circle cx="100" cy="${MY}" r="7" fill="${C.peach}"/>`)
 mergeAt.forEach((m, i) => out.push(show([[m, T]],
-  `<circle cx="${DX[i]}" cy="500" r="8" fill="${C.orange}" stroke="${C.peach}" stroke-width="2"/>` +
-  text(DX[i], 528, tasks[i].id, { size: 13, anchor: 'middle', fill: C.dim, mono: true }), 0.15)))
-out.push(text(860, 505, 'one new dot for each approved merge', { size: 13, fill: C.dim, anchor: 'end' }))
+  `<circle cx="${DX[i]}" cy="${MY}" r="8" fill="${C.orange}" stroke="${C.peach}" stroke-width="2"/>` +
+  text(DX[i], MY + 28, tasks[i].id, { size: 13, anchor: 'middle', fill: C.dim, mono: true }), 0.15)))
+out.push(text(860, MY + 5, 'one new dot for each merged task', { size: 13, fill: C.dim, anchor: 'end' }))
 
-// flying task cards: lead -> board -> worker -> main
+// flying task cards: lead -> board -> worker, then worker -> checker -> tests -> main
+const card = t => `<rect x="0" y="0" width="64" height="24" rx="6" fill="${C.peach}"/>` +
+  text(32, 17, t.id, { size: 14, mono: true, bold: true, fill: C.bg1, anchor: 'middle' })
 tasks.forEach((t, i) => {
-  const row = [351, rowY(i) + 6], wk = [BX[t.w] + 100, 355], main = [DX[i] - 32, 488]
-  const fr = [[t.fly[0], ...LEAD], [t.land[0], ...row], [t.fly[1], ...row], [t.land[1], ...wk], [t.fly[2], ...wk], [t.land[2], ...main]]
-  out.push(show([[t.fly[0], t.land[0]], [t.fly[1], t.land[1]], [t.fly[2], t.land[2] - 0.15]],
-    move(fr, `<rect x="0" y="0" width="64" height="24" rx="6" fill="${C.peach}"/>` +
-      text(32, 17, t.id, { size: 14, mono: true, bold: true, fill: C.bg1, anchor: 'middle' })), 0.15))
+  const row = [351, rowY(i) + 6], wk = [BX[t.w] + 100, 355], ck = [ckX(t.w), STAGE_Y], ts = [tsX(t.w), STAGE_Y], main = [DX[i] - 32, MY - 12]
+  const fr = [[t.fly[0], ...LEAD], [t.land[0], ...row], [t.fly[1], ...row], [t.land[1], ...wk]]
+  out.push(show([[t.fly[0], t.land[0]], [t.fly[1], t.land[1] - 0.15]], move(fr, card(t)), 0.15))
+  const [h, a, l, b, m, e] = t.path
+  let fr2 = [[h, ...wk], [a, ...ck], [l, ...ck], [b, ...ts], [m, ...ts], [e, ...main]]
+  let win = [[h, e - 0.15]]
+  if (t.back) {
+    const k = t.back
+    fr2 = [[k.hand, ...wk], [k.ck, ...ck], [k.leave, ...ck], [k.wk, ...wk], ...fr2]
+    win = [[k.hand, k.wk - 0.15], [h, e - 0.15]]
+  }
+  out.push(show(win, move(fr2, card(t)), 0.15))
 })
 
 // bubbles from you / the lead
@@ -560,22 +610,24 @@ const youSays = s => bubble(130, 118, 400, 34, 'M146 118 L170 118 L108 96 Z', s)
 const leadSays = (s, w) => bubble(130, 148, w || 188, 34, 'M146 182 L168 182 L112 208 Z', s)
 out.push(show([[0.5, 4.5]], youSays('“add search, nicer errors, and dark mode”')))
 out.push(show([[4.6, 8.5]], leadSays('3 tasks: T-1, T-2, T-3', 196)))
-out.push(show([[18.3, 21.1]], leadSays('T-1 ready for review')))
-out.push(show([[21.3, 23.6]], leadSays('T-2, T-3 ready too')))
-out.push(show([[29, 30.4]], leadSays('added T-4 to the board', 196)))
-out.push(show([[32.6, 33.9]], leadSays('T-4 ready for review')))
+out.push(show([[21.6, 24.0]], leadSays('T-1 ready for review')))
+out.push(show([[24.4, 26.8]], leadSays('T-2 ready for review')))
+out.push(show([[29.2, 31.2]], leadSays('T-3 ready for review')))
+out.push(show([[29 + D, 30.4 + D]], leadSays('added T-4 to the board', 196)))
+out.push(show([[44.2, 45.9]], leadSays('T-4 ready for review')))
 // approve button: shown, then pressed
 const button = (s, a, click, b) => {
   const w = 22 + s.length * 8
   return show([[a, click]], `<rect x="125" y="110" width="${w}" height="26" rx="13" fill="none" stroke="${C.green}" stroke-width="2"/>` + text(125 + w / 2, 128, s, { size: 14, bold: true, fill: C.green, anchor: 'middle' }), 0.15) +
     show([[click, b]], `<rect x="125" y="110" width="${w}" height="26" rx="13" fill="${C.green}"/>` + text(125 + w / 2, 128, s + ' ✓', { size: 14, bold: true, fill: C.bg1, anchor: 'middle' }), 0.1)
 }
-out.push(button('approve T-1', 19.3, 20.4, 21.4))
-out.push(button('approve T-2, T-3', 21.9, 22.3, 23.7))
-out.push(button('approve T-4', 32.9, 33.3, 34))
+out.push(button('approve T-1', 22.4, 23.0, 24.2))
+out.push(button('approve T-2', 25.0, 25.6, 26.6))
+out.push(button('approve T-3', 29.6, 30.0, 31.0))
+out.push(button('approve T-4', 44.6, 45.0, 45.9))
 
 // the scout's note to the lead
-out.push(show([[27.5, 30.6]], move([[27.5, 650, 160], [28.5, 40, 270]],
+out.push(show([[27.5 + D, 30.6 + D]], move([[27.5 + D, 650, 160], [28.5 + D, 40, 270]],
   `<rect x="0" y="0" width="262" height="32" rx="6" fill="${C.yellow}"/>` +
   text(12, 21, 'src/search.ts:42 has no tests', { size: 13, mono: true, fill: C.bg1, bold: true }))))
 

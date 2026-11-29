@@ -18,7 +18,7 @@ import { tellLead, noteForLead, meanwhileText } from '../hooks/app/tell'
 import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
 import { check } from '../hooks/app/watch'
 import { workerFinished, pump, startWorker, lateHandBack, WORKER_PROMPT, workerQuestionText, type TurnEnd, notThisTry, unclaimed, SYMCC_STOPPED_NOTE } from '../hooks/app/workers'
-import { stopOrphans, formerWorker, ownerTimeState } from '../hooks/app/cleanup'
+import { stopOrphans, formerWorker, ownerTimeState, sameTryTime } from '../hooks/app/cleanup'
 import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentLines, type TryRun } from '../hooks/core/runs'
 import { statsData } from '../hooks/core/stats'
 import { setSymcc, setBoardMode } from '../hooks/app/board-mode'
@@ -6586,6 +6586,16 @@ test('T-885: after a "+30 min" answer the question is not brought back by a reop
   expect(ownerTimeState(timeline, 1, STOP)).toEqual({})
   expect(ownerTimeState(timeline.slice(0, 1), 1, STOP)).toEqual({ time_ask: ISO })
   expect(ownerTimeState(timeline.slice(0, 1), 2, STOP)).toEqual({})
+})
+
+test('T-1270: sameTryTime keeps the added minutes and an open "more time?" question of the same try', () => {
+  const asked = { at: ISO, kind: 'out-of-time' as const, text: 'try 1: ran 45 min, over its time limit; asked the owner for more time', try: 1 }
+  const gave = { at: ISO, kind: 'step' as const, text: 'try 1: the owner gave it 30 more min (limit now 75 min)', try: 1 }
+  expect(sameTryTime([], 1, STOP)).toEqual({})
+  expect(sameTryTime([asked], 1, STOP)).toEqual({ time_ask: ISO })
+  expect(sameTryTime([asked, gave], 1, STOP)).toEqual({ extra_minutes: 30 })
+  expect(sameTryTime([asked, gave, { ...asked, text: 'try 1: ran 75 min, over its time limit; asked the owner for more time' }], 1, STOP)).toEqual({ extra_minutes: 30, time_ask: ISO })
+  expect(sameTryTime([asked, gave], 2, STOP)).toEqual({})
 })
 
 test('T-873: a new try does not take the minutes the owner gave an earlier try', async () => {
