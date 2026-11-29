@@ -4,7 +4,7 @@
 // drive from here". Each has shorter forms for a narrow place: "started …" goes first, then the commands get short.
 
 /** What a window knows of the driving window, from lead.json (see Lead): its heartbeat, and since T-952 when it claimed the board and when it was last active. */
-export type DriverFacts = { heartbeat: number; since?: number; active?: number }
+export type DriverFacts = { heartbeat: number; since?: number; active?: number; name?: string }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const two = (n: number) => String(n).padStart(2, '0')
@@ -29,12 +29,13 @@ export function agoShort(ms: number): string {
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
 /** DriverFacts from what lead.json holds (undefined when it names no heartbeat). */
-export function driverFacts(l: { heartbeat?: unknown; since?: unknown; active?: unknown } | null | undefined): DriverFacts | undefined {
+export function driverFacts(l: { heartbeat?: unknown; since?: unknown; active?: unknown; name?: unknown } | null | undefined): DriverFacts | undefined {
   const heartbeat = num(l?.heartbeat)
   if (heartbeat === undefined) return undefined
   const since = num(l?.since)
   const active = num(l?.active)
-  return { heartbeat, ...(since !== undefined ? { since } : {}), ...(active !== undefined ? { active } : {}) }
+  const name = typeof l?.name === 'string' && l.name ? l.name : undefined
+  return { heartbeat, ...(since !== undefined ? { since } : {}), ...(active !== undefined ? { active } : {}), ...(name ? { name } : {}) }
 }
 
 /**
@@ -63,7 +64,9 @@ export function followForms(name: string, d: DriverFacts | undefined, nowMs: num
   const drive = { text: `/${name}-drive`, command: true }
   const facts = (withStart: boolean) => {
     const when = driverWhen(d, nowMs, withStart)
-    const parts = [when ? `driver ${when}` : '', idle ? (when ? 'looks idle' : 'the driver looks idle') : ''].filter(Boolean)
+    // T-1277: the driver's name, when its host knows one: driver "api-refactor" started ...
+    const who = d?.name ? `driver "${d.name}"` : 'driver'
+    const parts = [when ? `${who} ${when}` : d?.name ? who : '', idle ? (when ? 'looks idle' : 'the driver looks idle') : ''].filter(Boolean)
     return brackets(parts.join(', '))
   }
   const long = (f: string): NoticePart[] => [{ text: `this window follows${f}; ` }, drive, { text: ' to drive from here' }]

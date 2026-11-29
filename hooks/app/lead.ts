@@ -82,7 +82,7 @@ async function claimLeadNow(host: Host, fresh: boolean): Promise<boolean> {
     const text = await readLeadText(host)
     const m = whoDrives(text, S.me, Date.now())
     // T-952: the heartbeat keeps `since` (when this window claimed the board) and saves `active` (its owner's last prompt or turn end)
-    if (drivesAfter(m)) await writeLead(host, beatText(text, S.me, Date.now(), S.activeAt))
+    if (drivesAfter(m)) await writeLead(host, beatText(text, S.me, Date.now(), S.activeAt, await host.session.name?.().catch(() => undefined)))
     return [m, text] as const
   })
   // the owner asked another session to drive (/<name>-drive): stop the workers here, then hand lead.json over
@@ -227,10 +227,13 @@ export async function driveHere(host: Host): Promise<string> {
     const drives = await claimLead(host)
     return drives ? 'This session drives the board now.' : 'Another session took the board just now; type it again to ask it to hand over.'
   }
-  const driver = parseLead(text)!.session
+  const driverLead = parseLead(text)!
+  const driver = driverLead.session
   const running = (await load(host).catch(() => null))?.tasks.filter(t => t.status === 'doing' && t.live?.session === driver).map(t => t.id) ?? []
   const restart = running.length ? ` Its ${running.length} running ${running.length === 1 ? 'worker' : 'workers'} (${running.join(', ')}) ${running.length === 1 ? 'stops' : 'stop'} and ${running.length === 1 ? 'is' : 'are'} restarted here from the kept folder and branch; that doesn't use up a try.` : ''
-  const head = ask === 'asked' ? `Already asked session ${shortSession(driver)} to hand over` : `Asked session ${shortSession(driver)} to hand over`
+  // T-1277: the driving session's name, when its host told one
+  const who = driverLead.name ? `session "${driverLead.name}" (${shortSession(driver)})` : `session ${shortSession(driver)}`
+  const head = ask === 'asked' ? `Already asked ${who} to hand over` : `Asked ${who} to hand over`
   return `${head}; it will within 30 s, and this session drives the board within 30 s after that.${restart} If it doesn't answer within a few minutes, this session takes over anyway.`
 }
 
@@ -586,7 +589,7 @@ async function showDriver(host: Host) {
   refreshStatus(host)
   const d = S.driver
   const old = shownDriver
-  const same = d?.since === old?.since && d?.active === old?.active && (d?.active !== undefined || !d || !old || d.heartbeat - old.heartbeat < BEAT_SHOWN_MS)
+  const same = d?.since === old?.since && d?.active === old?.active && d?.name === old?.name && (d?.active !== undefined || !d || !old || d.heartbeat - old.heartbeat < BEAT_SHOWN_MS)
   if (same && !!d === !!old) return
   shownDriver = d
   await updateView(host, v => {

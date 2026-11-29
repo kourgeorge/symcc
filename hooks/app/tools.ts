@@ -1149,7 +1149,7 @@ export async function runNowTool($: Host, id: string, anyway: boolean): Promise<
   if (!canRunNow(t)) return runNowRefusal(t)
   if (mergingNow(t.id)) return MERGING_TEXT(t.id)
   if (checkingNow(t.id)) return `${CHECKING_TEXT(t.id)}; run it now again when that ends`
-  if (!S.driving) return `${t.id} didn't start: another window drives this board, so run it now from there`
+  if (!S.driving) return `${t.id} didn't start: another window drives this board${S.driver?.name ? `: "${S.driver.name}"` : ''}, so run it now from there`
   // plan mode: nothing starts, not even a run now (T-964); the task is left as it is (a backlog one stays there)
   if (inPlan(S.plan)) return runNowPlanText(t.id)
   const b = await load($)
