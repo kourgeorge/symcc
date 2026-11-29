@@ -23,7 +23,7 @@ test('a call recorded twice counts once; saved days stay when the host gives not
   const c = [{ session: 's', id: 'a', atMs: YEST, tokens: { input: 100 } }]
   const one = addLeadCalls(null, c, now)!
   expect(addLeadCalls(one, c, now)).toBe(null)
-  const two = addLeadCalls(one, [...c, { session: 's', id: 'b', atMs: YEST, tokens: { input: 5 } }], now)!
+  const two = addLeadCalls(one, [...c, { session: 's', id: 'b', atMs: YEST + 1000, tokens: { input: 5 } }], now)!
   const f = parseLeadUsage(two)
   expect(f.days[dayOf(YEST, 0)!]).toEqual({ calls: 2, tokens: { input: 105 } })
   expect(leadDayTotals(f.days, { from: YEST, to: YEST }).calls).toBe(2)

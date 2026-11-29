@@ -8,15 +8,13 @@ import { addTokens, cleanTokens } from './runs'
 
 /** The lead's calls and tokens of one day. */
 export type LeadDay = { calls: number; tokens: SymccTokens }
-/** How far a session's log is read: the latest call time counted, and the ids of the calls at exactly that time. */
-export type LeadMark = { at: number; ids: string[] }
+/** The span of call times of one session already counted (both ends included). */
+export type LeadMark = { lo: number; hi: number }
 /** The saved file: figures per day, and a marker per session so a log read again adds nothing. */
 export type LeadUsageFile = { days: Record<string, LeadDay>; sessions: Record<string, LeadMark> }
 
 const DAY = 86_400_000
-const KEEP_DAYS = 365
-const KEEP_SESSIONS = 200
-const MAX_IDS = 20
+const KEEP_SESSIONS = 1000
 
 /** The saved file's text read; empty days and sessions for a missing or broken file. */
 export function parseLeadUsage(text: string | null | undefined): LeadUsageFile {
@@ -33,41 +31,42 @@ export function parseLeadUsage(text: string | null | undefined): LeadUsageFile {
     for (const [k, v] of Object.entries(raw!.sessions as Record<string, unknown>)) {
       if (!isObj(v)) continue
       const o = v as Record<string, unknown>
-      if (typeof o.at !== 'number' || !Number.isFinite(o.at)) continue
-      out.sessions[k] = { at: o.at, ids: Array.isArray(o.ids) ? o.ids.filter((x): x is string => typeof x === 'string') : [] }
+      if (typeof o.lo !== 'number' || typeof o.hi !== 'number' || !Number.isFinite(o.lo) || !Number.isFinite(o.hi)) continue
+      out.sessions[k] = { lo: o.lo, hi: o.hi }
     }
   return out
 }
 
 /**
- * The file's text `text` with the calls past each session's marker added; null when nothing changes. A call with no session (a total, not a dated call) is not saved. A call is new when its
- * session has no marker yet, or it is later than the marker, or at the marker's time with an id not yet counted.
+ * The file's text `text` with the new calls added; null when nothing changes. A call with no session (a total, not a dated call) is not saved.
+ * A session's marker is the span of call times already counted: a call inside it was counted before, one before or after it is new
+ * (so a longer read adds the older calls, and a log read again adds nothing). Only the newest sessions keep a marker; a call of a session
+ * that would lose its marker at once is not counted.
  */
-export function addLeadCalls(text: string | null | undefined, calls: readonly { id: string; atMs: number; session?: string; tokens: SymccTokens }[], nowMs: number): string | null {
+export function addLeadCalls(text: string | null | undefined, calls: readonly { id: string; atMs: number; session?: string; tokens: SymccTokens }[], _nowMs: number): string | null {
   const f = parseLeadUsage(text)
-  const marks: Record<string, LeadMark> = Object.create(null)
+  const fresh: Record<string, { mark: LeadMark; days: Record<string, LeadDay> }> = Object.create(null)
   for (const c of calls) {
     const day = dayOf(c.atMs, 0)
     const s = c.session
     const old = s ? f.sessions[s] : undefined
-    if (!s || !c.id || !day || (old && (c.atMs < old.at || (c.atMs === old.at && old.ids.includes(c.id))))) continue
-    const cur = f.days[day]
-    f.days[day] = { calls: (cur?.calls ?? 0) + 1, tokens: addTokens(cur?.tokens, c.tokens) }
-    const m = marks[s] ?? (marks[s] = old ? { at: old.at, ids: [...old.ids] } : { at: c.atMs, ids: [] })
-    if (c.atMs > m.at) {
-      m.at = c.atMs
-      m.ids = []
-    }
-    if (c.atMs === m.at && m.ids.length < MAX_IDS) m.ids.push(c.id)
+    if (!s || !c.id || !day || (old && c.atMs >= old.lo && c.atMs <= old.hi)) continue
+    const n = fresh[s] ?? (fresh[s] = { mark: old ? { ...old } : { lo: c.atMs, hi: c.atMs }, days: Object.create(null) })
+    n.mark.lo = Math.min(n.mark.lo, c.atMs)
+    n.mark.hi = Math.max(n.mark.hi, c.atMs)
+    const cur = n.days[day]
+    n.days[day] = { calls: (cur?.calls ?? 0) + 1, tokens: addTokens(cur?.tokens, c.tokens) }
   }
-  Object.assign(f.sessions, marks)
-  const from = dayOf(nowMs - KEEP_DAYS * DAY, 0)
-  for (const k of Object.keys(f.days)) if (from && k < from) delete f.days[k]
-  const keep = Object.entries(f.sessions)
-    .filter(([, m]) => !from || (dayOf(m.at, 0) ?? '') >= from)
-    .sort((a, b) => b[1].at - a[1].at)
-    .slice(0, KEEP_SESSIONS)
-  f.sessions = Object.fromEntries(keep)
+  const all: Record<string, LeadMark> = { ...f.sessions }
+  for (const [s, n] of Object.entries(fresh)) all[s] = n.mark
+  const keep = new Set(Object.entries(all).sort((a, b) => b[1].hi - a[1].hi).slice(0, KEEP_SESSIONS).map(([k]) => k))
+  f.sessions = Object.fromEntries(Object.entries(all).filter(([k]) => keep.has(k)))
+  for (const [s, n] of Object.entries(fresh))
+    if (keep.has(s))
+      for (const [d, v] of Object.entries(n.days)) {
+        const cur = f.days[d]
+        f.days[d] = { calls: (cur?.calls ?? 0) + v.calls, tokens: addTokens(cur?.tokens, v.tokens) }
+      }
   const next = JSON.stringify(f) + '\n'
   return next === text ? null : next
 }
