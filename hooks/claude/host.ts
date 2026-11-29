@@ -203,6 +203,54 @@ function envGet($: EngineInterface, name: string): Promise<string | undefined> {
  * `$.noun.event(...)` or handed to the plugin's own functions, so `$` can't be wrapped as a whole (and some calls want
  * their first argument written out: see envGet).
  */
+/** T-1303: the longest $.process.run lets a command run (its docs: "ten minutes at most"); a longer limit goes through $.process.spawn. */
+export const PROCESS_RUN_MAX_MS = 600_000
+const OUTPUT_MAX = 4_194_304
+const PID_MARK = '__symcc_pid__'
+
+/**
+ * Runs a command for longer than $.process.run allows: $.process.spawn, its output collected (the first 4 MiB of each
+ * stream, like run) and the child killed (the loop left) when `init.timeoutMs` passes. Past it, it throws "still
+ * running after <ms>ms", the same words run uses, so the test-timeout check knows it.
+ */
+export async function runLong($: EngineInterface, argv: readonly string[], init: { cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  const limit = init.timeoutMs ?? 0
+  // The child tells its pid first (a marker line on stderr, then exec), so a command that hangs and prints nothing can
+  // still be killed at the deadline: return() waits behind the pending next() and would never run.
+  const wrapped = ['/bin/sh', '-c', `echo "${PID_MARK}$$" >&2; exec "$@"`, 'sh', ...argv]
+  const it = $.process.spawn({ argv: wrapped, ...(init.cwd ? { cwd: init.cwd } : {}), ...(init.env ? { env: init.env } : {}) })
+  let stdout = ''
+  let stderr = ''
+  let pid: string | undefined
+  let seenErr = false
+  let timer: { cancel: () => void } | undefined
+  const late = new Promise<'late'>(res => { timer = $.clock.after(limit, () => res('late')) })
+  try {
+    for (;;) {
+      const next = await Promise.race([it.next(), late])
+      if (next === 'late') {
+        if (pid) void $.process.run(['/bin/sh', '-c', `pkill -KILL -P ${pid}; kill -KILL ${pid}`], { timeoutMs: 30_000 }).catch(() => undefined)
+        void Promise.resolve(it.return(undefined as never)).catch(() => undefined) // not awaited: it waits behind the pending next()
+        throw new Error(`$.process.spawn(${argv[0]}) aborted: still running after ${limit}ms`)
+      }
+      if (next.done) return { exitCode: next.value.code ?? 1, stdout, stderr }
+      let text = next.value.text
+      if (next.value.stream === 'stderr' && !seenErr) {
+        seenErr = true
+        const m = new RegExp(`^${PID_MARK}(\\d+)\\n`).exec(text)
+        if (m) {
+          pid = m[1]
+          text = text.slice(m[0].length)
+        }
+      }
+      if (next.value.stream === 'stdout') stdout = (stdout + text).slice(0, OUTPUT_MAX)
+      else stderr = (stderr + text).slice(0, OUTPUT_MAX)
+    }
+  } finally {
+    timer?.cancel()
+  }
+}
+
 export function claudeHost($: EngineInterface): ClaudeHost {
   // T-724: a background command of a worker still running at its hand-back is stopped by its task id with the TaskStop tool
   useTaskStop(id => $.tool.call({ tool: 'TaskStop', task_id: id }))
@@ -232,7 +280,10 @@ export function claudeHost($: EngineInterface): ClaudeHost {
     },
     // T-778: with no cwd, Claude Code starts the command in the session's working folder, which the lead's shell `cd`
     // moves (into a task's worktree that is later removed: then every command fails to start); the project root stays
-    run: withWindowsTools(async (argv, init) => $.process.run(argv, init?.cwd ? init : { ...init, cwd: await $.session.root() })),
+    run: withWindowsTools(async (argv, init) => {
+      const at = init?.cwd ? init : { ...init, cwd: await $.session.root() }
+      return (at.timeoutMs ?? 0) > PROCESS_RUN_MAX_MS ? runLong($, argv, at) : $.process.run(argv, at)
+    }),
     processes: claudeProcesses($),
     httpFetch: url => $.http.fetch(url),
     clock: { after: (ms, fn) => $.clock.after(ms, fn), every: (ms, fn) => $.clock.every(ms, fn), sleep: ms => $.clock.sleep(ms) },

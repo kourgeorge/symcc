@@ -457,3 +457,34 @@ test("Claude Code's adapter: host.lead.usage reads the lead's calls from Claude 
   expect(await host.lead.usage('/p/app', { kind: 'all' }, 0)).toEqual({ lead: [], leadSessions: 0, leadFrom: "Claude Code's session logs" })
   expect(listed).toEqual(['/h/.claude/projects/-p-app'])
 })
+
+test("T-1303: a test limit over $.process.run's ten minutes goes through $.process.spawn, which collects the output and stops at the limit", async () => {
+  const runs: unknown[] = []
+  const timers: Array<() => void> = []
+  const mk = (pieces: Array<{ stream: 'stdout' | 'stderr'; text: string }>, hang = false) => async function* () {
+    for (const p of pieces) yield p
+    if (hang) await new Promise(() => {})
+    return { code: 3, signal: null }
+  }
+  const claude = (gen: () => AsyncGenerator<unknown, unknown>, spawned: unknown[]) => ({
+    session: { root: async () => '/p' },
+    process: { run: async (argv: readonly string[], init?: unknown) => (runs.push([argv, init]), { exitCode: 0, stdout: 'capped', stderr: '' }), spawn: (r: unknown) => (spawned.push(r), gen()) },
+    clock: { after: (_ms: number, fn: () => void) => (timers.push(fn), { cancel: () => {} }) },
+  })
+  const spawned: unknown[] = []
+  const host = claudeHost(claude(mk([{ stream: 'stdout', text: 'a' }, { stream: 'stderr', text: 'b' }, { stream: 'stdout', text: 'c' }]), spawned) as unknown as EngineInterface)
+  // within ten minutes: $.process.run as before
+  expect((await host.run(['sh'], { cwd: '/p', timeoutMs: 600_000 })).stdout).toBe('capped')
+  // over: spawn, output collected, exit code kept
+  expect(await host.run(['sh', '-c', 'x'], { cwd: '/p', timeoutMs: 1_800_000 })).toEqual({ exitCode: 3, stdout: 'ac', stderr: 'b' })
+  expect(spawned).toEqual([{ argv: ['/bin/sh', '-c', 'echo "__symcc_pid__$$" >&2; exec "$@"', 'sh', 'sh', '-c', 'x'], cwd: '/p' }])
+  expect(runs.length).toBe(1)
+  // past the limit: throws the words the timeout check reads, with the real limit
+  // a command that hangs and prints nothing but its pid: next() never settles, so the host kills it by that pid
+  const hung = claudeHost(claude(mk([{ stream: 'stderr', text: '__symcc_pid__4242\n' }], true), []) as unknown as EngineInterface)
+  const p = hung.run(['sh'], { cwd: '/p', timeoutMs: 1_800_000 }).catch((e: Error) => e.message)
+  for (let i = 0; i < 20; i++) await Promise.resolve()
+  timers[timers.length - 1]!()
+  expect(await p).toMatch(/still running after 1800000ms/)
+  expect(JSON.stringify(runs[runs.length - 1])).toContain('kill -KILL 4242')
+})

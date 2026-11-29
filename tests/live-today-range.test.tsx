@@ -42,10 +42,16 @@ test('T-1281: each range counts its own days: today, yesterday, the 7 days befor
   expect(todayMore(TASKS, TEAM, T0, 0, 'today').usd).toBe(12.4)
   expect(todayMore(TASKS, TEAM, T0, 0, 'yesterday').usd).toBe(undefined)
   expect(todayMore(TASKS, TEAM, T0, 0, 'all', ARCHIVED).usd).toBe(7)
-  // the hours only for today and yesterday
+  // the hours: today and yesterday as before; 7 days and all add each hour of the day over their days (T-1295)
   expect(todayMore(TASKS, TEAM, T0, 0, 'today').hours.length).toBe(13)
   expect(todayMore(TASKS, TEAM, T0, 0, 'yesterday').hours.length).toBe(24)
-  expect([todayMore(TASKS, TEAM, T0, 0, 'week').hours, todayMore(TASKS, TEAM, T0, 0, 'all').hours]).toEqual([[], []])
+  const sums = (range: TodayRange) => todayMore(TASKS, TEAM, T0, 0, range).hours.map(n => n / M)
+  const week = sums('week')
+  expect([week.length, week[8], week[10], week[11], week[12]]).toEqual([24, 4, 2, 6, 0])
+  expect(todayMore(TASKS, TEAM, T0, 0, 'week').days).toBe(7)
+  // all: four sets (today, yesterday, 3 and 20 days ago); 21 days from the first try to today
+  const all = sums('all')
+  expect([all[8], all[10], all[11], todayMore(TASKS, TEAM, T0, 0, 'all').days]).toEqual([8, 4, 12, 21])
 })
 
 test('T-1281: the lines of each range: today as before, the yesterday and last 7 days lines stay, no "(tries only)" note off today', () => {
@@ -60,7 +66,17 @@ test('T-1281: the lines of each range: today as before, the yesterday and last 7
   // yesterday's hours: the sparkline spans the whole day, with no dots for hours to come
   expect(yesterday.some(l => /00▕[▁▂▃▄▅▆▇█ ]+▏24$/.test(l))).toBe(true)
   expect(lines('week')[0]).toBe('✓ 6 merged   ↺ 0 sent back   ✗ 0 failed   Σ ⌀ 12M')
-  expect(lines('week').some(l => l.includes('00▕'))).toBe(false)
+  // T-1295: the by-hour line for 7 days and all: the busiest hour's sum and its average per day
+  expect(lines('week').some(l => l.includes('busiest hour 11:00 · ⌀ 6M (857.1k/day)') && /⌀\/h 00▕[▁▂▃▄▅▆▇█ ]+▏24$/.test(l))).toBe(true)
+  expect(lines('all').some(l => l.includes('busiest hour 11:00 · ⌀ 12M (571.4k/day)'))).toBe(true)
+  // at 40, 64 and 100 columns the sparkline is still there for 7 days and all
+  for (const w of [40, 64, 100]) for (const r of ['week', 'all'] as const) {
+    const ls = texts(liveTodayLines({ tasks: TASKS, today_team: TEAM, archived: ARCHIVED }, T0, w, 0, r))
+    expect([w, r, ls.some(l => /00▕[▁▂▃▄▅▆▇█ ]+▏24$/.test(l)), ls.every(l => l.length <= w)]).toEqual([w, r, true, true])
+  }
+  // the VS Code hours row says the same
+  const hoursRow = (r: TodayRange) => liveTodayRows({ tasks: TASKS, today_team: TEAM, archived: ARCHIVED }, T0, 0, r).find(x => x.key === 'hours')!.segs.map(x => x.text).join('')
+  expect(hoursRow('week').endsWith('busiest 11:00 · 6M (857.1k/day)')).toBe(true)
   expect(lines('all')[0]).toBe('✓ 17 merged   ↺ 0 sent back   ✗ 0 failed   Σ ⌀ 34M')
   expect(lines('all').some(l => l.includes('≈ $7') && !l.includes('session'))).toBe(true)
   // the dim "yesterday:" and "last 7 days:" lines are in every range, as they are
