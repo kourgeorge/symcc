@@ -2046,3 +2046,51 @@ test('T-1120: the tool texts say a task waits for the owner after 2 checker send
   const board = TOOLS().find(t => t.name === 'board') as { inputSchema: { properties: { task: { description: string } } } } | undefined
   expect(board?.inputSchema.properties.task.description.includes('In chat mode')).toBe(true)
 })
+
+// T-1297: checkers count against max_parallel
+async function slotWorld(max: number, tasks = 1) {
+  const w = world()
+  inRepo(w)
+  let b = boardWith(false, { status: 'todo' }, { max_parallel: max })
+  for (let i = 1; i < tasks; i++) b = addTask(b, { origin: { why: 'a test' }, title: `More ${i}`, details: 'Make more.\nDone when: a test.', files: [`lib${i}/`] }, ISO)[0]
+  await saveBoard(w.$, b)
+  S.me = 'me'
+  S.startupDone = true
+  S.driving = true
+  w.$.features = { ...w.$.features, startQueue: false }
+  w.$.plugin = { name: 'symcc', root: '/plugin' }
+  w.$.fs.list = async () => []
+  return w
+}
+const checkerOf = (task: string) => ({ task, worktree: '/w', end: () => {} })
+
+test('T-1297: with max_parallel 1 a running checker holds the slot; when it ends the next task starts', async () => {
+  const w = await slotWorld(1)
+  checkerRuns.set('chk-1', checkerOf('T-9'))
+  await pump(w.$)
+  await turn()
+  expect(w.spawns.length).toBe(0)
+  checkerRuns.delete('chk-1')
+  await pump(w.$)
+  await until(() => w.spawns.length > 0)
+  expect(w.spawns.length).toBe(1)
+})
+
+test('T-1297: max_parallel 2 with one checker and one worker: nothing else starts', async () => {
+  const w = await slotWorld(2, 2)
+  checkerRuns.set('chk-1', checkerOf('T-9'))
+  workers.set('w-1', { task: 'T-8', worktree: '/w8', branch: 'b', since: Date.now() })
+  await pump(w.$)
+  await turn()
+  expect(w.spawns.length).toBe(0)
+  workers.delete('w-1')
+  checkerRuns.delete('chk-1')
+})
+
+test('T-1297: run now still starts one over the limit while a checker runs', async () => {
+  const w = await slotWorld(1)
+  checkerRuns.set('chk-1', checkerOf('T-9'))
+  const text = await runTool(w.$, 'run', { task: 'T-1' })
+  expect(String(text)).toContain('one over the limit')
+  checkerRuns.delete('chk-1')
+})

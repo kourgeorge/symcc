@@ -11,7 +11,7 @@ import { addProject, changeProjectPath, removeProject } from './projects'
 import { loadRoles, leadRoles } from './roles'
 import { workflowOf, workflowOfKind } from '../core/workflows'
 import { loadKinds, leadKinds } from './kinds'
-import { S, onHere, heard, workers, starting, toolName, hasWorker, askedWorkers, stopped } from './state'
+import { S, agentsBusy, onHere, heard, workers, starting, toolName, hasWorker, askedWorkers, stopped } from './state'
 import { debriefing } from './debrief'
 import { type Host, type HostFeatures, ALL_FEATURES } from '../host'
 import { load, change, now, path } from './store'
@@ -280,7 +280,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   setting); change merge_into moves one task to another existing branch.
   settings: test_commands (must pass before a merge), docs_test_commands (run instead of them
   when a prose-only role changed only prose, none by default), test_minutes (how many minutes each test
-  command may run before merging, 1-120, 10 by default), max_parallel (workers at once, 1-8),
+  command may run before merging, 1-120, 10 by default), max_parallel (agents at once, workers and checkers, 1-8),
   max_minutes (a worker running longer makes symcc ask you for more time), auto_retries (new tries on their own
   after failing tests, 2 by default), archive_days (done and dropped tasks older than this
   many days move to the archive, 14 by default, 0 = never), ${features.panel ? `open_on_start (open the board panel when a
@@ -309,7 +309,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   After each worker finishes, the lead gets a "[${S.N.name}] Board update" message and decides what
   to do next: retry, change, split, ask you, or drop.`,
   workers: `Workers
-  • Up to max_parallel run at once (3 by default), one per task.
+  • Up to max_parallel agents (workers and checkers) run at once (3 by default), one per task.
   • Run now (on a task's page, or /${S.N.name}-task T-5 run) starts one at once: even when
     every slot is busy (one over; nothing else starts until back under) or the board is
     paused (only that one starts). One that waits on unfinished tasks asks first.
@@ -1172,7 +1172,7 @@ export async function runNowTool($: Host, id: string, anyway: boolean): Promise<
   if (workspaceNow() && !isProjectName(t.project ?? '') && workflowOf(t).end === 'merge') return `${noProjectText({ ...b, tasks: [t] })}; nothing started`
   if (projectGone(t)) return `${t.id} didn't start: ${projectGone(t)}`
   if (S.gitState === 'no-git' || (!plainTask(t) && !(await taskGitReady($, b, t)))) return `${t.id} didn't start: git isn't set up ${t.project ? `in ${t.project}` : 'here'} yet`
-  const busy = workers.size + starting.size
+  const busy = agentsBusy()
   const over = busy >= b.max_parallel ? { busy, max: b.max_parallel } : undefined
   const paused = modeOf(b) === 'paused'
   await change($, x => {

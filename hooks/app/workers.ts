@@ -12,7 +12,7 @@ import { logNeedsFiles } from './evidence'
 import { loadRoles } from './roles'
 import { runChecker, checkerName, cleanFolder, STOPPED_AGAIN } from './checker'
 import { loadKinds } from './kinds'
-import { S, onHere, workers, starting, queuedWorkers, type Worker, notReady, checkerNotReady, heard, finishing, approving, stopped, movedAway, isOwnAgent, rememberOnBoard, checkerRuns, adoptedCheckers, askedWorkers, hasWorker, busyHere, haltedAnywhere, movedRefused } from './state'
+import { S, agentsBusy, onHere, workers, starting, queuedWorkers, type Worker, notReady, checkerNotReady, heard, finishing, approving, stopped, movedAway, isOwnAgent, rememberOnBoard, checkerRuns, adoptedCheckers, askedWorkers, hasWorker, busyHere, haltedAnywhere, movedRefused } from './state'
 import { type Host, type HostAgent, type HostAgentStarted, ENDED_STATUSES, agentState, notReadyYet } from '../host'
 import { startAgent, startCancelled, claimNote } from './starts'
 import { load, change, now, path, safeWrite, aboutToWait, holdPublish } from './store'
@@ -119,7 +119,7 @@ export async function pump(host: Host) {
   // so one wake-up starts them all. A worker still in the queue counts as running (it is in `starting`).
   const queued: Promise<void>[] = []
   for (const t of ready(b)) {
-    if (workers.size + starting.size >= b.max_parallel) break
+    if (agentsBusy() >= b.max_parallel) break
     if (busyHere(t.id)) continue
     if (projectGone(t)) continue // an unknown project can't start
     const repo = repoOf(t)
