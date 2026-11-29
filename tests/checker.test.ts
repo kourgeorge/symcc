@@ -2087,6 +2087,17 @@ test('T-1297: max_parallel 2 with one checker and one worker: nothing else start
   checkerRuns.delete('chk-1')
 })
 
+test('T-1297: a checker adopted after a reload (kept in checkerRuns and adoptedCheckers) holds the slot', async () => {
+  const w = await slotWorld(1)
+  adoptedCheckers.set('T-9', { id: 'chk-1' })
+  checkerRuns.set('chk-1', { task: 'T-9', worktree: '/w', end: () => {} })
+  await pump(w.$)
+  await turn()
+  expect(w.spawns.length).toBe(0)
+  adoptedCheckers.delete('T-9')
+  checkerRuns.delete('chk-1')
+})
+
 test('T-1297: run now still starts one over the limit while a checker runs', async () => {
   const w = await slotWorld(1)
   checkerRuns.set('chk-1', checkerOf('T-9'))
