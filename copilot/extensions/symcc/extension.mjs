@@ -1837,6 +1837,57 @@ function questionsText(b, recent = 5) {
 `);
 }
 
+// hooks/core/workflows.ts
+var WORKFLOWS = {
+  code: {
+    name: "code",
+    summary: "the worker changes project files; then the optional check, the tests and the merge",
+    steps: [
+      { name: "work", kind: "agent", prompt: "change" },
+      { name: "prep", kind: "deterministic" },
+      { name: "check", kind: "agent", prompt: "checker", optional: "checker-setting" },
+      { name: "tests", kind: "deterministic" },
+      { name: "merge", kind: "deterministic" }
+    ],
+    end: "merge",
+    writesOutside: false,
+    needsProject: true
+  },
+  investigation: {
+    name: "investigation",
+    summary: "the worker finds an answer and hands it back; nothing is committed or merged, and the owner reads it",
+    steps: [{ name: "work", kind: "agent", prompt: "investigation" }, { name: "review", kind: "deterministic" }],
+    end: "owner-reads",
+    writesOutside: false,
+    needsProject: false
+  },
+  errand: {
+    name: "errand",
+    summary: "work outside the project or with nothing to merge; the task ends done when the worker hands back",
+    steps: [{ name: "work", kind: "agent", prompt: "investigation" }, { name: "done", kind: "deterministic" }],
+    end: "done",
+    writesOutside: true,
+    needsProject: false
+  }
+};
+var workPromptOf = (w) => {
+  const work = w.steps.find((s) => s.name === "work");
+  return work?.kind === "agent" ? work.prompt : "change";
+};
+var hasCheckStep = (w) => w.steps.some((s) => s.kind === "agent" && s.optional === "checker-setting");
+var WORKFLOW_NAMES = Object.keys(WORKFLOWS);
+var isWorkflowName = (v) => typeof v === "string" && Object.prototype.hasOwnProperty.call(WORKFLOWS, v);
+var byKindName = (kind) => {
+  const n = typeof kind === "string" ? kind.trim().toLowerCase() : "";
+  return n === "investigation" ? WORKFLOWS.investigation : n === "errand" ? WORKFLOWS.errand : WORKFLOWS.code;
+};
+var workflowOf = (t) => isWorkflowName(t?.workflow) ? WORKFLOWS[t.workflow] : byKindName(t?.kind);
+function workflowOfKind(kinds, kindName) {
+  const n = kindName.trim().toLowerCase();
+  const k = kinds.find((x) => x.name === n);
+  return k?.workflow ? WORKFLOWS[k.workflow] : byKindName(n);
+}
+
 // hooks/core/board-file.ts
 var isProjectName = (p) => typeof p === "string" && /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(p) && p !== ".." && p.length <= 200;
 var projectOf = (b, t) => {
@@ -1883,9 +1934,6 @@ var kindOf = (t) => {
   const k = t?.kind;
   return isKind(k) ? k.trim().toLowerCase() : DEFAULT_KIND;
 };
-var kindName = (t) => typeof t === "string" ? t.trim().toLowerCase() : kindOf(t);
-var isErrand = (t) => kindName(t) === ERRAND;
-var isInvestigation = (t) => kindName(t) === INVESTIGATION || isErrand(t);
 var ANSWER_MAX_CHARS = 4000;
 var CHECK_STEPS = ["prep", "testing", "checker", "queue", "merging"];
 var CHECKED_STATUSES = ["doing", "review", "waiting"];
@@ -2077,6 +2125,8 @@ function cleanTask(t, fixed2 = []) {
     else
       x.kind = kindOf(x);
   }
+  if ("workflow" in x && !(isWorkflowName(x.workflow) && x.workflow !== "code"))
+    delete x.workflow;
   if ("answer" in x && typeof x.answer !== "string")
     delete x.answer;
   if ("suggested" in x && !(strings(x.suggested) && x.suggested.length))
@@ -2234,7 +2284,7 @@ var MODES = ["paused", "review", "auto"];
 var isMode = (m) => typeof m === "string" && MODES.includes(m);
 var modeOf = (b) => isMode(b?.mode) ? b.mode : "auto";
 var isSha = (x) => typeof x === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(x);
-var hasMergedChanges = (t) => t.status === "done" && !isInvestigation(t) && isSha(t.merged);
+var hasMergedChanges = (t) => t.status === "done" && workflowOf(t).end === "merge" && isSha(t.merged);
 function cleanCommitFields(t) {
   if (!t || typeof t !== "object")
     return t;
@@ -2858,6 +2908,10 @@ var cleanRole = (r) => {
   return s.toLowerCase() === "general" ? "" : s;
 };
 var kindFor = (kind, role) => isKind(kind) ? kindOf({ kind }) : cleanRole(role).toLowerCase() === "researcher" ? INVESTIGATION : DEFAULT_KIND;
+var newFlow = (f) => {
+  const kind = kindFor(f.kind, f.role);
+  return { kind, workflow: f.workflow ?? workflowOf({ kind }).name };
+};
 function addTask(b, f, now, dir = DATA_DIR) {
   const title = clean(f.title, 200);
   if (!title)
@@ -2868,7 +2922,7 @@ function addTask(b, f, now, dir = DATA_DIR) {
     id: `T-${b.next_id}`,
     title,
     details: clean(f.details ?? title, DETAILS_MAX),
-    files: cleanFiles(f.files, dir, isErrand({ kind: f.kind })),
+    files: cleanFiles(f.files, dir, workflowOf(newFlow(f)).writesOutside),
     status: f.backlog === true ? "backlog" : "todo",
     note: "",
     priority: isPriority(f.priority) ? f.priority : 0,
@@ -2883,7 +2937,8 @@ function addTask(b, f, now, dir = DATA_DIR) {
     ...f.needs_review === true ? { needs_review: true } : {},
     ...clean(f.project, 255) ? { project: clean(f.project, 255) } : {},
     ...cleanRole(f.role) ? { role: cleanRole(f.role) } : {},
-    ...kindFor(f.kind, f.role) !== DEFAULT_KIND ? { kind: kindFor(f.kind, f.role) } : {}
+    ...kindFor(f.kind, f.role) !== DEFAULT_KIND ? { kind: kindFor(f.kind, f.role) } : {},
+    ...newFlow(f).workflow !== "code" ? { workflow: newFlow(f).workflow } : {}
   };
   return [{ ...b, next_id: b.next_id + 1, tasks: [...b.tasks, t] }, t];
 }
@@ -2932,7 +2987,7 @@ function patchTask(b, id, patch, now, dir = DATA_DIR) {
   if (patch.details !== undefined)
     next.details = clean(patch.details, DETAILS_MAX);
   if (patch.files !== undefined)
-    next.files = cleanFiles(patch.files, dir, isErrand(patch.kind !== undefined ? { kind: patch.kind } : t));
+    next.files = cleanFiles(patch.files, dir, workflowOf(patch.kind !== undefined ? { kind: patch.kind, workflow: patch.workflow } : t).writesOutside);
   if (patch.role !== undefined) {
     const role = cleanRole(patch.role);
     if (role)
@@ -2946,7 +3001,12 @@ function patchTask(b, id, patch, now, dir = DATA_DIR) {
       next.kind = kind;
     else
       delete next.kind;
-    if (!isErrand({ kind }) && next.files?.some((f) => f.startsWith("/")))
+    const flow = isWorkflowName(patch.workflow) ? patch.workflow : workflowOf({ kind }).name;
+    if (flow !== "code")
+      next.workflow = flow;
+    else
+      delete next.workflow;
+    if (!workflowOf({ kind, workflow: flow }).writesOutside && next.files?.some((f) => f.startsWith("/")))
       next.files = next.files.filter((f) => !f.startsWith("/"));
   }
   if (patch.project !== undefined) {
@@ -3076,18 +3136,18 @@ function amountOf(a) {
   return n >= 1 && n <= 600 ? n : undefined;
 }
 var outOfTimeNote = (limit) => `stopped: ran over ${limit} min; the work so far is in its folder and report, and a retry continues from there`;
-var isAnswered = (t) => t?.status === "review" && isInvestigation(t);
+var isAnswered = (t) => t?.status === "review" && workflowOf(t).end !== "merge";
 function answeredTask(b, id, what) {
   const t = find(b, id);
   if (!t)
     throw new Error(`${id} is not on the board`);
   if (!isAnswered(t))
-    throw new Error(`${t.id} is not an answered investigation (it is ${STATUS_WORD[t.status]}${isInvestigation(t) ? "" : ", a change task"}); only an answered investigation can be ${what}`);
+    throw new Error(`${t.id} is not an answered investigation (it is ${STATUS_WORD[t.status]}${workflowOf(t).end !== "merge" ? "" : ", a change task"}); only an answered investigation can be ${what}`);
   return t;
 }
 function investigationDone(b, id, now, kept) {
   const t = answeredTask(b, id, "marked done");
-  const errand = isErrand(t);
+  const errand = workflowOf(t).end === "done";
   const line = `try ${t.attempts}: ${errand ? "the errand is finished" : "the owner read the answer"} → done (nothing merged)${kept ? `; kept as a note by ${kept}` : ""}`;
   return patchTask(b, t.id, { status: "done", note: kept ? `answered; kept as a note by ${kept}` : errand ? "done" : "answered", merge_main: undefined, test_output: undefined, timeline: withTimeline(t.timeline, now, ["done", line, { try: Number(t.attempts) || 0, result: `done (nothing merged)${kept ? `; kept as a note by ${kept}` : ""}` }]) }, now);
 }
@@ -4295,7 +4355,7 @@ function settingAbout(name) {
     case "test_minutes":
       return `How long each test command may run before it fails: ${range}.`;
     case "max_parallel":
-      return `How many workers run at once: ${range}.`;
+      return `How many agents (workers and checkers) run at once: ${range}.`;
     case "max_minutes":
       return `How long a worker runs before symcc asks you for more time: ${range}.`;
     case "auto_retries":
@@ -4771,7 +4831,7 @@ var SCOUT_EDIT_FIELDS = ["every", "model", "prompt", "findings", "projects"];
 var NEW_SCOUT_EVERY = 60;
 var DEF_ACTIONS = ["on", "off", "reset", "remove"];
 var ROLE_EDIT_FIELDS = ["description", "model", "skills", "tools", "code", "checklist"];
-var KIND_EDIT_FIELDS = ["description", "body"];
+var KIND_EDIT_FIELDS = ["description", "workflow", "body"];
 var CLEARED_BY_NONE = ["model", "skills", "tools"];
 var defEditFields = (def) => def === "role" ? ROLE_EDIT_FIELDS : KIND_EDIT_FIELDS;
 var defUsage = (def, name = DEFAULT_NAME, word = def === "kind" ? "type" : "role") => `/${name}-settings ${word} <name> on, off, reset or remove; /${name}-settings ${word} <name> add (a new one); /${name}-settings ${word} <name> edit ${defEditFields(def).join("|")} <value>; or /${name}-settings ${word} <name> save {"<field>":"<value>",...}`;
@@ -5047,6 +5107,7 @@ The worker changes documentation only (README, docs/, comments), not code.
 // kinds/investigation.ts
 var investigation_default2 = `---
 description: find an answer and hand it back; nothing is merged
+workflow: investigation
 ---
 The worker finds the answer and hands it back in full; nothing is committed, tested or merged.
 `;
@@ -5054,6 +5115,7 @@ The worker finds the answer and hands it back in full; nothing is committed, tes
 // kinds/errand.ts
 var errand_default = `---
 description: work outside the project or with nothing to merge (make or tidy files elsewhere such as ~/Desktop, gather, write, run something); ends done with a report
+workflow: errand
 ---
 This is an errand, not an investigation: do the work the task asks for (for example tidy a folder outside the project, gather files, write something outside the project), then hand back a short report of what you did and where (paths, results). You may write outside the project where the task says (for example a folder on ~/Desktop). Changes inside your project copy are thrown away; nothing is committed, tested or merged. The task ends done on its own with your report kept.
 `;
@@ -5072,17 +5134,32 @@ function readKind(name, text) {
     return "no front matter (it starts with a --- line, then description: ..., then ---)";
   let description = "";
   let off = false;
+  let workflow = "code";
+  let badWorkflow = null;
   for (const line of fm.lines) {
     const kv = frontMatterLine(line);
     const value = kv ? kv.value.replace(/\s+#.*$/, "").trim().replace(/^["']|["']$/g, "").trim() : "";
     if (kv?.key === "description")
       description = value;
+    if (kv?.key === "workflow") {
+      const w = value.toLowerCase();
+      if (isWorkflowName(w))
+        workflow = w;
+      else
+        badWorkflow = value;
+    }
     if (kv?.key === "off")
       off = /^(true|yes)$/i.test(value);
   }
   if (!description)
     return "no description";
-  return { name: n, description: description.slice(0, 200), body: fm.body.trim(), ...off && !ALWAYS_ON_KINDS.includes(n) ? { off: true } : {} };
+  if (badWorkflow !== null)
+    return `bad workflow "${badWorkflow}" (use ${WORKFLOW_NAMES.slice(0, -1).join(", ")} or ${WORKFLOW_NAMES[WORKFLOW_NAMES.length - 1]})`;
+  if ((n === INVESTIGATION || n === ERRAND) && workflow !== n)
+    return `${n} always uses workflow ${n}`;
+  if (n === DEFAULT_KIND && workflow !== "code")
+    return `${n} always uses workflow code`;
+  return { name: n, workflow, description: description.slice(0, 200), body: fm.body.trim(), ...off && !ALWAYS_ON_KINDS.includes(n) ? { off: true } : {} };
 }
 function parseKind(name, text) {
   const k = readKind(name, text);
@@ -5140,13 +5217,17 @@ The task type is ${name}${k ? ` (${k.description})` : ""}.
 function kindsLeadText(kinds, name = DEFAULT_NAME) {
   const list = kindNames(kinds).map((n) => {
     const k = findKind(kinds, n);
-    return k ? `${n} (${k.description})` : n;
+    const w = workflowOfKind(kinds, n).name;
+    return k ? `${n} (${k.description}; workflow ${w})` : `${n} (workflow ${w})`;
   });
-  return `- Task types (the kind parameter of ${name} add / change): ${list.join("; ")}. Pick the task type that fits each task; ${DEFAULT_KIND} when unsure. Every task type is worked, tested and merged like a change, except ${INVESTIGATION} and ${ERRAND} (see below).`;
+  const flows = WORKFLOW_NAMES.map((w) => `${w} = ${WORKFLOWS[w].summary}`).join("; ");
+  return `- Task types (the kind parameter of ${name} add / change): ${list.join("; ")}. Pick the task type that fits each task; ${DEFAULT_KIND} when unsure. Each task type runs one workflow: ${flows}. A task keeps the workflow its task type had when the type was set.`;
 }
 var kindNameError = (name) => defNameError("task type", name);
 function kindFileText(k) {
   const lines = [`description: ${k.description.replace(/\s+/g, " ").trim()}`];
+  if (k.workflow && k.workflow !== "code")
+    lines.push(`workflow: ${k.workflow}`);
   if (k.off)
     lines.push("off: true");
   return `---
@@ -5156,7 +5237,7 @@ ${lines.join(`
 ${k.body.trim() ? `${k.body.trim()}
 ` : ""}`;
 }
-var leadKindLine = (k, source) => `- ${k.name} (${sourceLabel(source, k.off)}): ${k.description}`;
+var leadKindLine = (k, source) => `- ${k.name} (${sourceLabel(source, k.off)}; workflow ${k.workflow ?? "code"}): ${k.description}`;
 var leadBrokenKindLine = (b, builtIn) => leadBrokenDefLine("task type", b, builtIn);
 function leadKindsText(builtIn, project, dir, broken = []) {
   const all = mergeKinds([...builtIn], [...project]);
@@ -6799,7 +6880,7 @@ function statusCell(t, nowMs, since) {
     const at = typeof since === "number" ? since : Date.parse(since ?? "");
     return Number.isFinite(at) ? fmtDuration(Math.max(0, nowMs - at)) : "";
   }
-  if (t.status === "review" && isInvestigation(t))
+  if (t.status === "review" && workflowOf(t).end !== "merge")
     return ANSWER_CELL;
   return { review: "review", waiting: "waiting", failed: "failed", paused: "paused" }[t.status] ?? "";
 }
@@ -7232,6 +7313,72 @@ var mbText = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 var sizeWarnText = (file, bytes) => bytes > READ_LIMIT_BYTES ? `${file} is ${mbText(bytes)}, over the 4 MB limit on reading or writing one file, so symcc can't read it` : `${file} is ${mbText(bytes)}, close to the 4 MB limit on reading or writing one file; past it symcc can't read it`;
 var shortSizeWarns = (text) => text.replace(/(\S+) is ([\d.]+ MB), over the 4 MB limit on (?:reading or writing|reading|writing) one file, so symcc can't (read|write) it(?:; nothing that needs it works until it is smaller)?/g, (_m, file, mb, doing) => `${file.split("/").pop()} ${mb}: too big, can't ${doing} it`).replace(/(\S+) is ([\d.]+ MB), close to the 4 MB limit on reading or writing one file; past it symcc can't read it/g, "$1 $2, near the 4 MB limit");
 var tooBigText = (file, bytes, doing = "read") => `${file} is ${mbText(bytes)}, over the 4 MB limit on ${doing === "read" ? "reading" : "writing"} one file, so symcc can't ${doing} it; nothing that needs it works until it is smaller`;
+// hooks/core/lead-usage.ts
+var KEEP_SESSIONS = 1000;
+function parseLeadUsage(text) {
+  const raw = jsonObj(text);
+  const out = { days: Object.create(null), sessions: Object.create(null) };
+  if (isObj(raw?.days))
+    for (const [k, v] of Object.entries(raw.days)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !isObj(v))
+        continue;
+      const o = v;
+      const calls = typeof o.calls === "number" && Number.isFinite(o.calls) && o.calls >= 0 ? o.calls : 0;
+      out.days[k] = { calls, tokens: cleanTokens(o.tokens) ?? {} };
+    }
+  if (isObj(raw?.sessions))
+    for (const [k, v] of Object.entries(raw.sessions)) {
+      if (!isObj(v))
+        continue;
+      const o = v;
+      if (typeof o.lo !== "number" || typeof o.hi !== "number" || !Number.isFinite(o.lo) || !Number.isFinite(o.hi))
+        continue;
+      out.sessions[k] = { lo: o.lo, hi: o.hi };
+    }
+  return out;
+}
+function addLeadCalls(text, calls, _nowMs) {
+  const f = parseLeadUsage(text);
+  const fresh = Object.create(null);
+  for (const c of calls) {
+    const day = dayOf(c.atMs, 0);
+    const s = c.session;
+    const old = s ? f.sessions[s] : undefined;
+    if (!s || !c.id || !day || old && c.atMs >= old.lo && c.atMs <= old.hi)
+      continue;
+    const n = fresh[s] ?? (fresh[s] = { mark: old ? { ...old } : { lo: c.atMs, hi: c.atMs }, days: Object.create(null) });
+    n.mark.lo = Math.min(n.mark.lo, c.atMs);
+    n.mark.hi = Math.max(n.mark.hi, c.atMs);
+    const cur = n.days[day];
+    n.days[day] = { calls: (cur?.calls ?? 0) + 1, tokens: addTokens(cur?.tokens, c.tokens) };
+  }
+  const all = { ...f.sessions };
+  for (const [s, n] of Object.entries(fresh))
+    all[s] = n.mark;
+  const keep = new Set(Object.entries(all).sort((a, b) => b[1].hi - a[1].hi).slice(0, KEEP_SESSIONS).map(([k]) => k));
+  f.sessions = Object.fromEntries(Object.entries(all).filter(([k]) => keep.has(k)));
+  for (const [s, n] of Object.entries(fresh))
+    if (keep.has(s))
+      for (const [d, v] of Object.entries(n.days)) {
+        const cur = f.days[d];
+        f.days[d] = { calls: (cur?.calls ?? 0) + v.calls, tokens: addTokens(cur?.tokens, v.tokens) };
+      }
+  const next = JSON.stringify(f) + `
+`;
+  return next === text ? null : next;
+}
+function leadDayTotals(days, s) {
+  const out = { calls: 0, tokens: {} };
+  const lo = s.from === undefined ? "" : s.from === Infinity ? "9999" : dayOf(s.from, 0);
+  const hi = s.to === undefined ? "9999" : dayOf(s.to, 0);
+  for (const [d, f] of Object.entries(days))
+    if (d >= lo && d <= hi) {
+      out.calls += f.calls;
+      out.tokens = addTokens(out.tokens, f.tokens);
+    }
+  return out;
+}
+
 // hooks/core/scout-usage.ts
 var num4 = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0;
 var figs = (v) => {
@@ -7362,9 +7509,9 @@ function failedRows(reasons) {
   return other ? [...rows, { key: "other", label: FAIL_LABEL.other, n: other, ...small.length ? { folded: small.map((k) => `${FAIL_LABEL[k]} ${reasons[k]}`).join(", ") } : {} }] : rows;
 }
 function mergedHow(t) {
-  if (isErrand(t))
+  if (workflowOf(t).end === "done")
     return "errand";
-  if (kindOf(t) === INVESTIGATION)
+  if (workflowOf(t).end === "owner-reads")
     return "answered";
   if (t.timeline.some((l) => l.how === "outside"))
     return "outside";
@@ -7379,7 +7526,7 @@ function originKey(t) {
     return "unknown";
   return o.by === "scout" && o.scout ? `scout ${o.scout}` : o.by;
 }
-var isAnsweredInvestigation = (t) => kindOf(t) === INVESTIGATION && (t.status === "done" || t.status === "review" || (t.runs ?? []).some(isAnsweredRun));
+var isAnsweredInvestigation = (t) => workflowOf(t).end === "owner-reads" && (t.status === "done" || t.status === "review" || (t.runs ?? []).some(isAnsweredRun));
 var STAGES = ["free", "blocked", "backlog", "work", "prep", "check", "queue", "tests", "merge", "owner"];
 var ACTIVE_STAGES = ["work", "prep", "check", "tests", "merge"];
 var STAGE_LABEL = { free: "waiting to start", blocked: "waiting on tasks", backlog: "in the backlog", work: "work", prep: "prep", check: "check", queue: "merge queue", tests: "tests", merge: "merge", owner: "waiting for you" };
@@ -7609,8 +7756,8 @@ function statsData(input) {
   const withData = all.filter((t) => F(t).hasData);
   const tokKnown = withData.filter((t) => F(t).tokens !== undefined);
   const totalTok = sumTokens(tokKnown.map((t) => F(t).tokens));
-  const isInv = (t) => kindOf(t) === INVESTIGATION;
-  const notChange = (t) => isInvestigation(t);
+  const isInv = (t) => workflowOf(t).end === "owner-reads";
+  const notChange = (t) => workflowOf(t).end !== "merge";
   const inv = all.filter(isInv);
   const answered = inv.filter(isAnsweredInvestigation);
   const finished = all.filter((t) => t.status === "done");
@@ -7806,7 +7953,7 @@ function leadTotals(calls, s) {
   return { calls: inside2.length, tokens: sumTokens(inside2.map((c) => c.tokens)) };
 }
 function teamData(team, span, workers, merged) {
-  const lt = team.lead ? leadTotals(team.lead, span) : null;
+  const lt = team.leadDays ? leadDayTotals(team.leadDays, span) : team.lead ? leadTotals(team.lead, span) : null;
   const from = team.leadFrom ?? team.lead?.find((c) => c.from)?.from;
   const lead = lt ? { ...lt, ...team.leadSessions !== undefined ? { sessions: team.leadSessions } : {}, ...from ? { from } : {} } : null;
   const sc = scoutTotals(team.scouts ?? {}, span);
@@ -7864,7 +8011,6 @@ var ms = (iso) => {
 var LIVE_STATIONS = ["work", "check", "queue", "tests", "you", "done"];
 var LIVE_AGENT_MARK = "✧";
 var LIVE_LEGEND = `${LIVE_AGENT_MARK} = an agent works here (needs an agent slot) · ${TOKEN_SIGN} = tokens`;
-var TOKENS_NOTE = `${TOKEN_SIGN} = tokens`;
 function liveLegend(width) {
   return wrapLine(LIVE_LEGEND, Math.max(1, Math.floor(width)));
 }
@@ -7940,7 +8086,7 @@ function idleDone(tasks) {
 }
 var liveStations = (checker) => LIVE_STATIONS.filter((s) => s !== "you" && (s !== "check" || checker));
 function laneStations(t, checker, review) {
-  if (isInvestigation(t))
+  if (workflowOf(t).end !== "merge")
     return ["work", "done"];
   return LIVE_STATIONS.filter((s) => (s !== "check" || checker) && (s !== "you" || review));
 }
@@ -7976,7 +8122,7 @@ function usageOf(t, nowMs) {
   return { ...activeMs > 0 ? { activeMs } : {}, ...worker > 0 ? { workerTokens: worker } : {}, ...checker > 0 ? { checkerTokens: checker } : {} };
 }
 function usualTokens(tasks) {
-  const xs = tasks.filter((t) => t.status === "done" && !isInvestigation(t) && (t.runs ?? []).some((r) => tryTokens(r))).map((t) => tokenCount(sumTokens((t.runs ?? []).map(tryTokens)))).filter((n) => n > 0);
+  const xs = tasks.filter((t) => t.status === "done" && workflowOf(t).end === "merge" && (t.runs ?? []).some((r) => tryTokens(r))).map((t) => tokenCount(sumTokens((t.runs ?? []).map(tryTokens)))).filter((n) => n > 0);
   return median(xs);
 }
 function stationSince(t, station, startMs) {
@@ -8007,14 +8153,14 @@ function liveLanes(view, nowMs) {
   const checker = view.checker === true;
   const usual = usualTokens(view.tasks);
   const retries = view.auto_retries ?? DEFAULT_AUTO_RETRIES;
-  const lanes = view.tasks.filter((t) => shownStatus(t, nowMs) === "doing" || t.status === "review" && !isInvestigation(t) || t.status === "waiting" && needsYou(t, nowMs)).map((x) => {
+  const lanes = view.tasks.filter((t) => shownStatus(t, nowMs) === "doing" || t.status === "review" && workflowOf(t).end === "merge" || t.status === "waiting" && needsYou(t, nowMs)).map((x) => {
     const t = x;
     const waiting = shownStatus(t, nowMs) !== "doing";
-    const stations = isInvestigation(t) && waiting ? ["work", "you", "done"] : laneStations(t, checker, waiting || t.status === "review" || needsReview(view, t));
+    const stations = workflowOf(t).end !== "merge" && waiting ? ["work", "you", "done"] : laneStations(t, checker, waiting || t.status === "review" || needsReview(view, t));
     let stage = taskPhase(t, nowMs).stage ?? "worker";
     if (stage === "worker" && handedBack(t))
       stage = "prep";
-    const investigation = isInvestigation(t);
+    const investigation = workflowOf(t).end !== "merge";
     let station = waiting ? "you" : investigation ? stage === "worker" ? "work" : "done" : t.status !== "doing" && stations.includes("you") ? "done" : stationOf(stage, checker);
     const skipped = checker && !investigation && checkSkipped(t, stage, waiting);
     if (skipped && station === "check")
@@ -8062,7 +8208,7 @@ function finishedAt(t) {
     const xs = marks.filter((h) => h.kind === kind).map((h) => ms(h.at)).filter((n) => n !== undefined);
     return xs.length ? Math.max(...xs) : undefined;
   };
-  if (isInvestigation(t) || !marks.some((h) => h.kind === "merged"))
+  if (workflowOf(t).end !== "merge" || !marks.some((h) => h.kind === "merged"))
     return;
   const at = latest("merged") ?? lastEnd;
   return at !== undefined ? { atMs: at, word: "merged" } : undefined;
@@ -8455,7 +8601,9 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs), range = "
   const today = dayOf(nowMs, offsetMin);
   const dayStart = span.dayStart;
   const hourBase = range === "yesterday" ? dayStart - DAY_MS : dayStart;
-  const hourOf = (at) => Math.floor((at - hourBase) / HOUR);
+  const sumHours = range === "week" || range === "all";
+  const hourOf = (at) => sumHours ? Math.floor(((at - hourBase) % DAY_MS + DAY_MS) % DAY_MS / HOUR) : Math.floor((at - hourBase) / HOUR);
+  let firstAt = Infinity;
   const isToday = span.has;
   const hours = Array.from({ length: 24 }, () => 0);
   let workers = 0;
@@ -8484,8 +8632,9 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs), range = "
       workers += all - chk;
       checkers += chk;
       const h = hourOf(at);
-      if ((range === "today" || range === "yesterday") && h >= 0 && h < 24)
+      if (h >= 0 && h < 24)
         hours[h] += all;
+      firstAt = Math.min(firstAt, at);
     }
     checkerBack += sentBackOf(t, (at) => isToday(ms(at))).checker;
     const mergedAt = marksOf(t).filter((h) => h.kind === "merged").map((h) => ms(h.at)).filter(isToday);
@@ -8525,6 +8674,7 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs), range = "
     who,
     ...range !== "today" ? { past: true } : {},
     ...typeof mine?.lead === "number" || typeof mine?.scouts === "number" || range !== "today" ? { teamKnown: true } : {},
+    ...sumHours ? { days: range === "week" ? 7 : Math.max(1, Math.ceil((dayStart + DAY_MS - firstAt) / DAY_MS)) } : {},
     hours: firstHour < 0 || range === "today" && firstHour > now ? [] : range === "today" ? hours.slice(0, now + 1) : hours,
     ...tries.length ? { firstTry: 100 * tries.filter((n2) => n2 === 1).length / tries.length, avgTries: tries.reduce((a, b) => a + b, 0) / tries.length } : {},
     ...checkerBack ? { sentBack: checkerBack } : {}
@@ -8560,6 +8710,11 @@ function sparkline(hours) {
   return hours.map((n) => n > 0 && max > 0 ? SPARK[Math.min(SPARK.length - 1, Math.max(0, Math.ceil(n / max * SPARK.length) - 1))] : " ").join("");
 }
 var hh = (h) => String(h).padStart(2, "0");
+function busiestText(m, busiest, withSign) {
+  const sum = m.hours[busiest];
+  const f = withSign ? fmtTok : fmtTokens;
+  return `${hh(busiest)}:00 · ${f(sum)}${m.days && m.days > 1 ? ` (${fmtTokens(sum / m.days)}/day)` : ""}`;
+}
 var SPARK_FUTURE = "·";
 var SPARK_EDGE_L = "▕";
 var SPARK_EDGE_R = "▏";
@@ -8631,7 +8786,7 @@ function todayMoreLines(m, width) {
     }
     if (busy && busiest >= 0) {
       gap();
-      out.push({ text: `busiest hour ${hh(busiest)}:00 · ${fmtTok(m.hours[busiest])}`, tone: "dim" });
+      out.push({ text: `busiest hour ${busiestText(m, busiest, true)}`, tone: "dim" });
     }
     if (per2 > 0 && m.hours.length) {
       gap();
@@ -8679,7 +8834,7 @@ function todayMoreLines(m, width) {
     four = four.length ? [{ text: fitText(segText(four), w), tone: "text" }] : four;
   return [two2, three, four].filter((x) => x.length);
 }
-function pastDays(tasks, nowMs, days, offsetMin = localOffset(nowMs)) {
+function pastDays(tasks, nowMs, days, offsetMin = localOffset(nowMs), teamTokens = 0) {
   const shifted = nowMs + offsetMin * 60000;
   const to = nowMs - (shifted % 86400000 + 86400000) % 86400000;
   const from = to - Math.max(0, Math.floor(days)) * 86400000;
@@ -8700,7 +8855,7 @@ function pastDays(tasks, nowMs, days, offsetMin = localOffset(nowMs)) {
       workMs += agentMs(r, nowMs, from, to);
     }
   }
-  return { merged, tokens, workMs: Math.max(0, workMs) };
+  return { merged, tokens: tokens + (Number.isFinite(teamTokens) && teamTokens > 0 ? teamTokens : 0), workMs: Math.max(0, workMs) };
 }
 var pastTime = (n) => n >= 10 * HOUR ? `${Math.round(n / HOUR)}h` : fmtDuration(n);
 var PAST_LABELS = { yesterday: "yesterday:", week: "last 7 days:" };
@@ -8724,14 +8879,14 @@ function pastLines(yesterday, week, width) {
   };
   return [line(PAST_LABELS.yesterday, yesterday), line(PAST_LABELS.week, week)].filter((x) => x.length);
 }
-function liveTodayLines(v, nowMs, width, offsetMin = localOffset(nowMs), note = false, range = "today") {
+function liveTodayLines(v, nowMs, width, offsetMin = localOffset(nowMs), range = "today") {
   const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin, range, v.archived);
   const d = liveToday(v.tasks, nowMs, offsetMin, range, v.archived);
   const tokens = Math.max(more.who.reduce((s, x) => s + x.tokens, 0), d.tokens, ...more.hours);
   const triesOnly = !more.teamKnown;
   const first = todayLines({ ...d, tokens }, width, triesOnly).map((text) => text.endsWith(TRIES_ONLY) ? [{ text: text.slice(0, -TRIES_ONLY.length), tone: "text" }, { text: TRIES_ONLY, tone: "dim" }] : [{ text, tone: "text" }]);
-  const past = pastLines(pastDays(v.tasks, nowMs, 1, offsetMin), pastDays(v.tasks, nowMs, 7, offsetMin), width);
-  return [...first, ...todayMoreLines(more, width), ...past.length ? [[]] : [], ...past, ...note ? wrapLine(TOKENS_NOTE, width).map((text) => [{ text, tone: "dim" }]) : []];
+  const past = pastLines(pastDays(v.tasks, nowMs, 1, offsetMin, v.today_team?.past?.yesterday), pastDays(v.tasks, nowMs, 7, offsetMin, v.today_team?.past?.week), width);
+  return [...first, ...todayMoreLines(more, width), ...past.length ? [[]] : [], ...past];
 }
 
 // hooks/core/logo.ts
@@ -9805,6 +9960,7 @@ var queuedWorkers = new Map;
 var finishing = new Set;
 var scoutRuns = new Map;
 var checkerRuns = new Map;
+var agentsBusy = () => workers.size + starting.size + checkerRuns.size;
 var stopped = new Set;
 var movedAway = new Set;
 var MOVED_WHY = "the owner moved driving to another session";
@@ -9991,6 +10147,100 @@ function meanwhileForPrompt() {
   return { text: `[${S.N.name}] ${meanwhileText(lines)}
 (Happened since your last message; take it into account.)`, back };
 }
+
+// hooks/app/starts.ts
+class StartCancelled extends Error {
+  cancelled = true;
+  constructor(why = "it was stopped before it started") {
+    super(why);
+  }
+}
+var startCancelled = (err) => !!err?.cancelled;
+var waiting = [];
+var leadBusy = false;
+var woke = false;
+var wakeLine = (a) => `Starting ${a.kind} ${a.name} (${a.description}): ${S.N.name} starts agents only when a turn starts or ends, so this short update lets it start now.${START_LINE_END}`;
+var QUEUED_NOTE = "starting at the next turn";
+function startAgent(host, input, still) {
+  if (!host.features.startQueue)
+    return startNow(host, { input, ...still ? { still } : {} });
+  return new Promise((resolve, reject) => {
+    waiting.push({ input, resolve, reject, ...still ? { still } : {} });
+    if (leadBusy || woke)
+      return;
+    woke = true;
+    if (S.enabledNow)
+      wake(host, input);
+    else
+      host.ui.toast(S.N.toast(`${input.kind} ${input.name} starts at the next turn`));
+  });
+}
+var STARTER_TIMEOUT_MS = 60000;
+var starter = null;
+var starterIds = new Set;
+var isStarter = (agentId) => starterIds.has(agentId);
+function wakeLeadFor(host) {
+  const first = waiting[0];
+  if (first && S.enabledNow)
+    tellLead(host, wakeLine(first.input));
+}
+function wake(host, input) {
+  if (!host.agents.startTrigger)
+    return tellLead(host, wakeLine(input));
+  if (starter)
+    return;
+  const mine = { spawning: Promise.resolve() };
+  starter = mine;
+  let release = () => {};
+  const released = new Promise((r) => release = r);
+  const giveUp = () => {
+    release();
+    if (starter !== mine)
+      return;
+    mine.timer?.cancel();
+    starter = null;
+    if (waiting.length)
+      wakeLeadFor(host);
+  };
+  mine.timer = host.clock.after(STARTER_TIMEOUT_MS, giveUp);
+  const started2 = host.agents.startTrigger().then((r) => {
+    if (!r.agentId)
+      return giveUp();
+    starterIds.add(r.agentId);
+    mine.id = r.agentId;
+  }, giveUp);
+  mine.spawning = Promise.race([started2, released]);
+}
+var lastSeen;
+function rewakeStarts(host) {
+  const first = waiting[0];
+  if (!first || !host.features.startQueue)
+    return lastSeen = undefined, false;
+  if (first !== lastSeen)
+    return lastSeen = first, false;
+  if (starter || !S.enabledNow)
+    return false;
+  lastSeen = undefined;
+  leadBusy = false;
+  woke = true;
+  wake(host, first.input);
+  return true;
+}
+function cancelStarts(which, why) {
+  const out = waiting.filter((w) => which(w.input));
+  for (const w of out)
+    waiting.splice(waiting.indexOf(w), 1);
+  for (const w of out)
+    w.reject(new StartCancelled(why));
+  return out.length;
+}
+async function startNow(host, w) {
+  if (w.still && !await w.still())
+    throw new StartCancelled;
+  return host.agents.spawn(w.input);
+}
+var STARTING_NOTE = "worker starting";
+var claimNote = (host) => host.features.startQueue ? QUEUED_NOTE : STARTING_NOTE;
 
 // hooks/app/health.ts
 var toldFile = () => path(`${S.N.dir}/health-told.json`);
@@ -11047,2045 +11297,6 @@ async function pickBoardName(taken, random = Math.random) {
   return name;
 }
 
-// hooks/app/board-name.ts
-var useFriendly = (friendly) => {
-  if (S.N.friendly !== friendly) {
-    S.N = namesFor(S.N.name, friendly);
-  }
-};
-var reposOf = () => [...new Set([S.root, ...Object.values(S.projects)].filter(Boolean))];
-async function prefixTaken(host, friendly) {
-  for (const repo of reposOf()) {
-    const r = await git(host, ["for-each-ref", "--format=%(refname)", `refs/heads/${S.N.name}/${friendly}/`], repo).catch(() => null);
-    if (r?.exitCode === 0 && r.stdout.trim())
-      return true;
-  }
-  return false;
-}
-var newFriendlyName = (host, random) => pickBoardName((n) => prefixTaken(host, n), random);
-async function renameOldBranches(host, b, friendly) {
-  const lines = [];
-  const tasks = [];
-  for (const t of b.tasks) {
-    const old = `${S.N.name}/${t.id}`;
-    const next = `${S.N.name}/${friendly}/${t.id}`;
-    if ((t.branch ?? old) !== old || projectGone(t)) {
-      tasks.push(t);
-      continue;
-    }
-    const repo = repoOf(t);
-    const has2 = (await git(host, ["rev-parse", "--verify", "-q", `refs/heads/${old}`], repo).catch(() => null))?.exitCode === 0;
-    if (!has2) {
-      tasks.push(t.branch ? { ...t, branch: next } : t);
-      continue;
-    }
-    if ((await git(host, ["rev-parse", "--verify", "-q", `refs/heads/${next}`], repo).catch(() => null))?.exitCode === 0) {
-      tasks.push(t);
-      continue;
-    }
-    const r = await git(host, ["branch", "-m", old, next], repo).catch(() => null);
-    if (r?.exitCode === 0) {
-      lines.push(`branch ${old} renamed to ${next}`);
-      tasks.push({ ...t, branch: next });
-    } else {
-      lines.push(`branch ${old} could not be renamed (${((r?.stderr || r?.stdout) ?? "git failed").trim().slice(0, 100)}); it is renamed when ${t.id} starts a try`);
-      tasks.push(t);
-    }
-  }
-  return { board: { ...b, tasks }, lines };
-}
-async function renameIfOld(host, t, repo) {
-  const old = `${S.N.name}/${t.id}`;
-  if (!S.N.friendly || (t.branch ?? old) !== old)
-    return t.branch ?? undefined;
-  const next = S.N.branch(t.id);
-  const has2 = (await git(host, ["rev-parse", "--verify", "-q", `refs/heads/${old}`], repo).catch(() => null))?.exitCode === 0;
-  if (!has2)
-    return next;
-  const r = await git(host, ["branch", "-m", old, next], repo).catch(() => null);
-  return r?.exitCode === 0 ? next : old;
-}
-
-// hooks/app/events.ts
-var EVENT_LOG_LINES = 5000;
-var eventsFile = () => `${S.root}/${S.N.dir}/events.jsonl`;
-async function logEvents(events, host) {
-  if (!S.root)
-    return;
-  const file = eventsFile();
-  const old = await host.fs.read(file).catch(() => "");
-  const lines = [...String(old ?? "").split(`
-`).filter((l) => l.trim()), ...events.map((e) => JSON.stringify(e))];
-  const tmp = `${file}.tmp-${Math.random().toString(36).slice(2, 10)}`;
-  await host.fs.write(tmp, lines.slice(-EVENT_LOG_LINES).join(`
-`) + `
-`);
-  const r = await host.run(["mv", "-f", tmp, file]);
-  if (r.exitCode !== 0) {
-    await host.run(["rm", "-f", tmp]).catch(() => {
-      return;
-    });
-    throw new Error(`couldn't save ${S.N.dir}/events.jsonl: ${(r.stderr || r.stdout).trim().slice(0, 200)}`);
-  }
-}
-var listeners = new Set;
-var failed = new WeakSet;
-function onTaskEvent(fn) {
-  listeners.add(fn);
-  return () => void listeners.delete(fn);
-}
-function reportOnce(host, fn, what, e) {
-  if (failed.has(fn))
-    return;
-  failed.add(fn);
-  try {
-    host.ui.toast(S.N.toast(`${what}: ${e?.message ?? String(e)}`));
-  } catch {}
-}
-async function logTaskEvents(host, events) {
-  if (!events.length)
-    return;
-  await logEvents(events, host).catch((e) => reportOnce(host, logEvents, "the activity log was not written", e));
-}
-async function emitTaskEvents(host, events) {
-  if (!events.length)
-    return;
-  for (const fn of [...listeners]) {
-    try {
-      await fn(events, host);
-    } catch (e) {
-      reportOnce(host, fn, "a task event listener failed", e);
-    }
-  }
-}
-
-// hooks/app/archive.ts
-var MOST_ARCHIVE_FILES = 1000;
-async function readArchiveFile(host) {
-  const base = path(S.N.archiveFile);
-  const texts = [];
-  const tasks = new Map;
-  for (let i = 0;i < MOST_ARCHIVE_FILES; i++) {
-    const file = archiveChunkFile(base, i);
-    if (!await host.fs.exists(file).catch(() => false))
-      break;
-    const text = await readWhole(host, file);
-    texts.push({ file, text });
-    const r = readArchive(text);
-    if (r.broken)
-      return { archive: emptyArchive(), text, texts, broken: i ? `${fileName(file)}: ${r.broken}` : r.broken };
-    for (const t of r.archive.tasks) {
-      tasks.delete(t.id);
-      tasks.set(t.id, t);
-    }
-  }
-  return { archive: { version: 1, tasks: [...tasks.values()] }, text: texts[0]?.text ?? null, texts };
-}
-async function reportBroken(host, text, reason) {
-  if (S.archiveBroken === text)
-    return;
-  S.archiveBroken = text;
-  const copy = `${S.N.archiveFile}.broken-${now().replace(/[:.]/g, "-")}`;
-  const ok = await host.fs.write(path(copy), text).then(() => true, () => false);
-  const msg = brokenArchiveText(S.N.archiveFile, reason, ok ? copy : undefined);
-  host.ui.toast(S.N.toast(msg));
-  tellLead(host, msg);
-}
-async function saveArchive(host, a) {
-  const base = path(S.N.archiveFile);
-  const chunks = archiveChunks(a.tasks);
-  for (let i = 0;i < chunks.length; i++) {
-    const file = archiveChunkFile(base, i);
-    const now2 = await host.fs.exists(file).catch(() => false) ? await readWhole(host, file).catch(() => null) : null;
-    if (now2 !== chunks[i])
-      await safeWrite(host, file, chunks[i], i ? `the archive (${fileName(file)})` : "the archive");
-  }
-  for (let i = chunks.length;i < MOST_ARCHIVE_FILES; i++) {
-    const file = archiveChunkFile(base, i);
-    if (!await host.fs.exists(file).catch(() => false))
-      break;
-    await host.run(["rm", "-f", file]).catch(() => {
-      return;
-    });
-  }
-}
-async function renameArchivedScoutOrigins(host, known) {
-  if (await migrateIfOld(host))
-    return [];
-  return locked(host, async () => {
-    const r = await readArchiveFile(host);
-    if (r.broken)
-      return [];
-    const next = renameScoutOrigins(r.archive.tasks, S.N.name, known);
-    if (next.renamed.length)
-      await saveArchive(host, { ...r.archive, tasks: next.tasks });
-    return next.renamed;
-  });
-}
-async function archiveOld(host, nowMs = Date.now(), force = false) {
-  if (!S.driving)
-    return [];
-  if (!force && nowMs - S.lastArchive < ARCHIVE_EVERY_MS)
-    return [];
-  S.lastArchive = nowMs;
-  if (await migrateIfOld(host))
-    return [];
-  const moved = await locked(host, async () => {
-    const b = await load(host);
-    if (!onHere(b))
-      return null;
-    const old = toArchive(b, nowMs).filter((t) => !isStubbed(t.id));
-    if (!old.length)
-      return null;
-    const r = await readArchiveFile(host);
-    if (r.broken) {
-      await reportBroken(host, r.text ?? "", r.broken);
-      return null;
-    }
-    S.archiveBroken = "";
-    try {
-      await saveArchive(host, addToArchive(r.archive, old));
-    } catch (e) {
-      host.ui.toast(S.N.toast(`old tasks were not archived: ${e.message}`));
-      return null;
-    }
-    const { board: after, events } = await writeBoard(host, b, removeArchived(b, old));
-    return [after, old.map((t) => t.id), events];
-  });
-  if (!moved)
-    return [];
-  await emitTaskEvents(host, moved[2]);
-  await publish(host, moved[0]);
-  return [...moved[1]];
-}
-async function findArchived(host, id) {
-  const r = await readArchiveFile(host).catch(() => null);
-  if (!r || r.broken)
-    return;
-  const n = normId(id);
-  return r.archive.tasks.find((t) => t.id === n);
-}
-var archivedText = (id) => `${id} is archived (in ${S.N.archiveFile}); archived tasks can't be changed. Add a new task instead.`;
-async function bringBackArchived(host, id) {
-  const failed2 = await migrateIfOld(host);
-  if (failed2)
-    throw new Error(failed2);
-  const t = await findArchived(host, id);
-  if (!t)
-    throw new Error(`${normId(id)} is not on the board`);
-  if (t.status !== "dropped")
-    throw new Error(archivedText(t.id));
-  const [after, events] = await locked(host, async () => {
-    const b = await load(host);
-    if (find(b, t.id))
-      return [b, []];
-    const y = await writeBoard(host, b, bringBack(b, t, now()));
-    const r = await readArchiveFile(host);
-    if (!r.broken)
-      await saveArchive(host, { version: 1, tasks: r.archive.tasks.filter((x) => x.id !== t.id) }).catch(() => {
-        return;
-      });
-    return [y.board, y.events];
-  });
-  await emitTaskEvents(host, events);
-  await publish(host, after);
-  return `${t.id} brought back from the archive and queued`;
-}
-
-// hooks/app/starts.ts
-class StartCancelled extends Error {
-  cancelled = true;
-  constructor(why = "it was stopped before it started") {
-    super(why);
-  }
-}
-var startCancelled = (err) => !!err?.cancelled;
-var waiting = [];
-var leadBusy = false;
-var woke = false;
-var wakeLine = (a) => `Starting ${a.kind} ${a.name} (${a.description}): ${S.N.name} starts agents only when a turn starts or ends, so this short update lets it start now.${START_LINE_END}`;
-var QUEUED_NOTE = "starting at the next turn";
-function startAgent(host, input, still) {
-  if (!host.features.startQueue)
-    return startNow(host, { input, ...still ? { still } : {} });
-  return new Promise((resolve, reject) => {
-    waiting.push({ input, resolve, reject, ...still ? { still } : {} });
-    if (leadBusy || woke)
-      return;
-    woke = true;
-    if (S.enabledNow)
-      wake(host, input);
-    else
-      host.ui.toast(S.N.toast(`${input.kind} ${input.name} starts at the next turn`));
-  });
-}
-var STARTER_TIMEOUT_MS = 60000;
-var starter = null;
-var starterIds = new Set;
-var isStarter = (agentId) => starterIds.has(agentId);
-function wakeLeadFor(host) {
-  const first = waiting[0];
-  if (first && S.enabledNow)
-    tellLead(host, wakeLine(first.input));
-}
-function wake(host, input) {
-  if (!host.agents.startTrigger)
-    return tellLead(host, wakeLine(input));
-  if (starter)
-    return;
-  const mine = { spawning: Promise.resolve() };
-  starter = mine;
-  let release = () => {};
-  const released = new Promise((r) => release = r);
-  const giveUp = () => {
-    release();
-    if (starter !== mine)
-      return;
-    mine.timer?.cancel();
-    starter = null;
-    if (waiting.length)
-      wakeLeadFor(host);
-  };
-  mine.timer = host.clock.after(STARTER_TIMEOUT_MS, giveUp);
-  const started2 = host.agents.startTrigger().then((r) => {
-    if (!r.agentId)
-      return giveUp();
-    starterIds.add(r.agentId);
-    mine.id = r.agentId;
-  }, giveUp);
-  mine.spawning = Promise.race([started2, released]);
-}
-var lastSeen;
-function rewakeStarts(host) {
-  const first = waiting[0];
-  if (!first || !host.features.startQueue)
-    return lastSeen = undefined, false;
-  if (first !== lastSeen)
-    return lastSeen = first, false;
-  if (starter || !S.enabledNow)
-    return false;
-  lastSeen = undefined;
-  leadBusy = false;
-  woke = true;
-  wake(host, first.input);
-  return true;
-}
-function cancelStarts(which, why) {
-  const out = waiting.filter((w) => which(w.input));
-  for (const w of out)
-    waiting.splice(waiting.indexOf(w), 1);
-  for (const w of out)
-    w.reject(new StartCancelled(why));
-  return out.length;
-}
-async function startNow(host, w) {
-  if (w.still && !await w.still())
-    throw new StartCancelled;
-  return host.agents.spawn(w.input);
-}
-var STARTING_NOTE = "worker starting";
-var claimNote = (host) => host.features.startQueue ? QUEUED_NOTE : STARTING_NOTE;
-
-// hooks/app/org-mem.ts
-async function readGuide(host) {
-  try {
-    return await host.fs.read(path(orgMemFile(S.N.dir)));
-  } catch {
-    return null;
-  }
-}
-async function orgMemText(host, project) {
-  const keep = typeof project === "string" ? [project] : project;
-  return orgMemSection(orgMemForProjects(await readGuide(host), Object.keys(S.projects), keep), orgMemFile(S.N.dir));
-}
-async function keepSuggestions(host, id, answer) {
-  if (!S.root)
-    return;
-  const b = await load(host).catch(() => null);
-  const t = b ? find(b, id) : undefined;
-  if (!t)
-    return;
-  const next = addSuggestions(t.suggested, answer);
-  if (next.length === (t.suggested?.length ?? 0))
-    return;
-  await change(host, (b2) => {
-    const cur = find(b2, id);
-    if (!cur)
-      return b2;
-    const all = addSuggestions(cur.suggested, answer);
-    return all.length === (cur.suggested?.length ?? 0) ? b2 : patchTask(b2, id, { suggested: all }, now(), S.N.dir);
-  }).catch(() => {
-    return;
-  });
-}
-async function onDoneOrDropped(events, host) {
-  if (S.guardOnly || !S.root)
-    return;
-  const ends = events.filter((e) => e.kind === "state" && isFinished({ status: e.to }));
-  if (!ends.length)
-    return;
-  const b = await load(host);
-  const ids = ends.map((e) => e.task).filter((id) => (find(b, id)?.suggested?.length ?? 0) > 0);
-  if (!ids.length)
-    return;
-  const told = await change(host, (x) => {
-    const out = [];
-    let y = x;
-    for (const id of ids) {
-      const t = find(y, id);
-      if (!t?.suggested?.length || !isFinished(t))
-        continue;
-      if (t.status === "done")
-        out.push([id, t.suggested]);
-      y = { ...y, tasks: y.tasks.map((z) => z.id === id ? (({ suggested: _, ...rest }) => rest)(z) : z) };
-    }
-    return [y, out];
-  });
-  for (const [id, lines] of told)
-    tellLead(host, suggestedText(id, lines, toolName("orgmem")));
-}
-onTaskEvent(onDoneOrDropped);
-function newNotes(a) {
-  const all = Array.isArray(a.notes) ? a.notes : [a.notes ?? a.note];
-  const shared = typeof a.topic === "string" ? a.topic : "";
-  const out = [];
-  for (const x of all) {
-    if (typeof x === "string") {
-      if (x.trim())
-        out.push({ text: x, topic: shared });
-    } else if (x && typeof x === "object" && typeof x.text === "string" && x.text.trim()) {
-      const t = x.topic;
-      out.push({ text: x.text, topic: typeof t === "string" ? t : shared });
-    }
-  }
-  return out;
-}
-async function orgMemTool(host, a) {
-  if (!S.root)
-    return "No project folder yet.";
-  const file = orgMemFile(S.N.dir);
-  const action = typeof a.action === "string" && a.action.trim() ? a.action.trim().toLowerCase() : "list";
-  const date = now().slice(0, 10);
-  const save = (text) => safeWrite(host, path(file), text, "the organizational memory (org-mem)");
-  const which = typeof a.which === "number" || typeof a.which === "string" ? a.which : undefined;
-  if (action === "list")
-    return orgMemList(await readGuide(host), file);
-  return oneAtATime(file, async () => {
-    const old = await readGuide(host);
-    if (action === "add") {
-      const notes = newNotes(a);
-      if (!notes.length)
-        throw new Error("add needs notes: one or more {text, topic}");
-      const r = orgMemAdd(old, notes, date);
-      const parts = [];
-      if (r.full)
-        parts.push(`Not added: ${file} would go past ${ORG_MEM_MAX_LINES} lines. Remove or replace a note first (action list shows them).`);
-      if (r.added.length) {
-        await save(r.text);
-        parts.push(`Added to ${file}: ${r.added.map((x) => `"${x}"`).join(", ")}.`);
-      }
-      if (r.repeats.length)
-        parts.push(`Not added, already there (or close to a note there; use replace to improve it): ${r.repeats.map((x) => `"${x}"`).join(", ")}.`);
-      if (r.bad.length)
-        parts.push(`Not added (empty, looks secret or is file contents): ${r.bad.length}.`);
-      if (r.noTopic.length)
-        parts.push(`Not added, no good topic (${BAD_TOPIC}): ${r.noTopic.map((x) => `"${x}"`).join(", ")}.`);
-      return parts.join(`
-`);
-    }
-    if (action === "topic") {
-      const from = typeof a.from === "string" && a.from.trim() ? a.from : undefined;
-      const r = orgMemSetTopic(old, which, typeof a.topic === "string" ? a.topic : "", from, date);
-      const missing = r.missing.length ? ` No note ${r.missing.join(", ")} (skipped).` : "";
-      if (r.why)
-        return `Topics not changed: ${r.why}.${missing}`;
-      if (r.changed.length)
-        await save(r.text);
-      const t = cleanTopic(a.topic);
-      return r.changed.length ? `Set topic "${t}" on ${r.changed.length === 1 ? "note" : "notes"} ${r.changed.map((x) => x.n).join(", ")} in ${file}.${missing}` : `Those notes already have topic "${t}": nothing changed.${missing}`;
-    }
-    if (which === undefined)
-      throw new Error(`${action} needs which: the note's number (see action list) or its text`);
-    if (action === "remove") {
-      const r = orgMemRemove(old, which);
-      if (!r.removed)
-        return `No note ${JSON.stringify(which)} in ${file} (a number from action list, or the note's text): nothing removed.`;
-      await save(r.text);
-      return `Removed note ${r.removed.n} from ${file}: "${r.removed.text}".`;
-    }
-    if (action === "replace") {
-      const by = typeof a.by === "string" ? a.by : typeof a.note === "string" ? a.note : "";
-      const r = orgMemReplace(old, which, by, date, typeof a.topic === "string" ? a.topic : undefined);
-      if (r.why)
-        return `Not replaced: ${r.why}.`;
-      await save(r.text);
-      return `Replaced note ${r.old.n} in ${file}: "${r.old.text}" is now "${r.now}" [${r.topic}].`;
-    }
-    throw new Error(`action must be list, add, remove, replace or topic (got ${JSON.stringify(a.action)})`);
-  });
-}
-async function moveOldOrgMem(host) {
-  if (S.guardOnly || !S.root)
-    return;
-  const to = path(orgMemFile(S.N.dir));
-  try {
-    await oneAtATime(orgMemFile(S.N.dir), async () => {
-      const r = dropTaskIds(await readGuide(host));
-      if (r.changed)
-        await safeWrite(host, to, r.text, "the organizational memory (org-mem)");
-    });
-  } catch {}
-}
-var orgMemView = { open: false, confirm: null };
-function resetOrgMemView() {
-  orgMemView.open = false;
-  orgMemView.confirm = null;
-}
-async function orgMemNow(host) {
-  return { notes: S.root ? orgMemNotes(await readGuide(host)) : [], file: orgMemFile(S.N.dir) };
-}
-async function deleteOrgMem(host, n, expect, key) {
-  if (!S.root)
-    return { ok: false, text: "No project folder yet." };
-  const file = orgMemFile(S.N.dir);
-  return oneAtATime(file, async () => {
-    const old = await readGuide(host);
-    const { text, removed } = deleteOrgMemNote(old, n, expect, key);
-    if (!removed)
-      return { ok: false, text: `No note ${n} in ${file} (it may have changed): nothing deleted.` };
-    await safeWrite(host, path(file), text, "the organizational memory (org-mem)");
-    noteForLead(`The owner deleted org-mem note ${n}: "${brief(removed.text)}"; numbers after it moved up.`);
-    return { ok: true, text: `Deleted note ${n} from ${file}${removed.date ? ` (${removed.date})` : ""}.` };
-  }).catch((err) => ({ ok: false, text: `Couldn't delete note ${n}: ${err?.message ?? err}` }));
-}
-
-// hooks/app/scouts.ts
-var unreadableScouts = [];
-var unreadableScoutsText = () => unreadableScouts.map((f) => `${f}: can't be read, skipped (fix or remove ${S.N.scouts}/${f})`).join(`
-`);
-var toldProjects = new Set;
-async function loadScouts(host) {
-  const dir = path(S.N.scouts);
-  if (!await host.fs.exists(dir))
-    return unreadableScouts = [], [];
-  const out = [];
-  const bad = [];
-  for (const f of await host.fs.list(dir)) {
-    if (f.kind !== "file" || !f.name.endsWith(".md"))
-      continue;
-    const text = await host.fs.read(`${dir}/${f.name}`).then((t) => t, () => null);
-    if (text === null) {
-      bad.push(f.name);
-      continue;
-    }
-    const s = parseScout(f.name.replace(/\.md$/, ""), text, S.projects);
-    if (!s)
-      continue;
-    out.push(s);
-    const badP = scoutProjectsError(s.projects ?? [], S.projects);
-    const told = `${s.name}
-${(s.projects ?? []).filter((n) => !Object.prototype.hasOwnProperty.call(S.projects, n)).join(",")}`;
-    if (badP && !toldProjects.has(told)) {
-      toldProjects.add(told);
-      tellLead(host, `[${S.N.name}] scout ${s.name} never runs: ${badP}. Fix its projects: line in ${S.N.scouts}/${f.name}.`);
-    }
-  }
-  unreadableScouts = bad;
-  return out;
-}
-async function knownScouts(host) {
-  const names = new Set(scoutState.keys());
-  const files = await host.fs.list(path(S.N.scouts)).catch(() => []);
-  for (const f of files) {
-    if (f.kind !== "file")
-      continue;
-    const m = /^(.+?)(\.runs\.json|\.md)$/.exec(f.name);
-    if (m)
-      names.add(m[1]);
-  }
-  return [...names];
-}
-async function isKnownScout(host, name) {
-  if (scoutState.has(name))
-    return true;
-  if (safeScoutFile(name, S.N.name) === null)
-    return false;
-  for (const f of [scoutFile(name, S.N.name), scoutRunsFile(name, S.N.name)])
-    if (await host.fs.exists(path(f)).catch(() => false))
-      return true;
-  return false;
-}
-async function seedExampleScouts(host) {
-  try {
-    const dir = path(S.N.scouts);
-    if (await host.fs.exists(dir))
-      return [];
-    const from = `${host.plugin.root}/examples/scouts`;
-    const examples = [];
-    for (const f of await host.fs.list(from)) {
-      if (f.kind !== "file" || !f.name.endsWith(".md"))
-        continue;
-      const name = f.name.replace(/\.md$/, "");
-      if (!SCOUT_FILE_NAME.test(name))
-        continue;
-      examples.push({ name, text: await host.fs.read(`${from}/${f.name}`) });
-    }
-    if (!examples.length)
-      return [];
-    await changeScoutMemory(host, (old) => {
-      let text = old ?? "";
-      for (const e of examples)
-        text = scoutPausedText(parseScoutMemory(text), e.name, true);
-      return text;
-    });
-    const r = await host.run(["mkdir", "-p", dir]);
-    if (r.exitCode !== 0)
-      throw new Error(r.stderr || r.stdout || `mkdir exit ${r.exitCode}`);
-    for (const e of examples)
-      await host.fs.write(`${dir}/${e.name}.md`, e.text);
-    host.ui.toast(S.N.toast(`added ${examples.length} example scouts, all paused: try one with Run now (r on its page) or /${S.N.name}-scout <name>, or resume its timer with p or /${S.N.name}-scout <name> resume`));
-    return examples.map((e) => e.name);
-  } catch (e) {
-    host.ui.toast(S.N.toast(`couldn't add the example scouts: ${String(e?.message ?? e).slice(0, 200)}`));
-    return [];
-  }
-}
-var runBefore = new Map;
-var runStarted = new Map;
-var startWarned = new Set;
-var waking = new Map;
-var SCOUT_WAKE_MS = 30 * 60000;
-var historyWarned = false;
-var runsPath = (scout) => path(scoutRunsFile(scout, S.N.name));
-async function writeRunReport(host, rel, text) {
-  await host.run(["mkdir", "-p", path(`${S.N.dir}/reports/scouts`)]);
-  await safeWrite(host, path(rel), reportText(text), "the scout report");
-}
-async function loadScoutRunHistory(host, scout) {
-  if (safeScoutFile(scout, S.N.name) === null)
-    return [];
-  return parseScoutRuns(await host.fs.read(runsPath(scout)).catch(() => null));
-}
-async function readScoutRunReport(host, run) {
-  if (!isScoutRunReport(run.report))
-    return null;
-  return host.fs.read(path(run.report)).catch(() => null);
-}
-function changeScoutRuns(host, scout, fn) {
-  const file = runsPath(scout);
-  return oneAtATime(file, async () => {
-    const text = await host.fs.read(file).catch(() => null);
-    const runs2 = typeof text === "string" ? parseScoutRuns(text) : [];
-    const next = fn(runs2);
-    if (!next)
-      return;
-    await host.run(["mkdir", "-p", path(S.N.scouts)]);
-    await safeWrite(host, file, scoutRunsText(next.runs), `${scoutRunsFile(scout, S.N.name)}`);
-    const gone = next.dropped.map((r) => r.report).filter(isScoutRunReport).map((r) => path(r));
-    if (gone.length)
-      await host.run(["rm", "-f", "--", ...gone]).catch(() => {
-        return;
-      });
-  });
-}
-async function addRunToHistory(host, scout, run, answer) {
-  try {
-    if (answer.trim()) {
-      const base = scoutRunReportFile(scout, run.ended, S.N.name);
-      let rel = base;
-      for (let n = 2;n < 100 && await host.fs.exists(path(rel)).catch(() => false); n++)
-        rel = base.replace(/\.md$/, `-${n}.md`);
-      await writeRunReport(host, rel, answer);
-      run.report = rel;
-    }
-    await changeScoutRuns(host, scout, (runs2) => addScoutRunRecord(runs2, run));
-  } catch (e) {
-    if (historyWarned)
-      return;
-    historyWarned = true;
-    host.ui.toast(S.N.toast(`scout ${scout}: could not save this run in its history (${String(e?.message ?? e).slice(0, 200)}); later failures are not told again`));
-  }
-}
-async function linkTaskToScoutRun(host, scout, id, boardTasks) {
-  if (safeScoutFile(scout, S.N.name) === null)
-    return;
-  await changeScoutRuns(host, scout, (runs2) => {
-    const next = linkScoutRunTask(runs2, id, scout, boardTasks);
-    return next ? { runs: next, dropped: [] } : null;
-  }).catch(() => {
-    return;
-  });
-}
-async function scoutRunsWithTasks(host, scout) {
-  const runs2 = await loadScoutRunHistory(host, scout);
-  const tasks = runs2.length ? await load(host).then((b) => b.tasks).catch(() => []) : [];
-  const made = scoutRunTasks(runs2, tasks, scout);
-  return runs2.map((run, i) => ({ run, tasks: made[i] })).reverse();
-}
-async function runScout(host, s, misses = 0) {
-  const q = await queueScout(host, s, misses);
-  return typeof q === "string" ? q : q.started;
-}
-async function queueScout(host, s, misses = 0, byHand = false) {
-  const st = scoutState.get(s.name);
-  if (!st)
-    return `no scout named ${s.name}`;
-  if (!st.running)
-    await pausedNow(host, st);
-  const b = await load(host);
-  const why = scoutWhyNot(st, { driving: S.driving, gitOk: S.gitState === "ok", mode: modeOf(b), on: onHere(b), plan: inPlan(S.plan), newerData: S.newerData }, S.N.name);
-  if (why)
-    return why;
-  const badProject = scoutProjectsError(s.projects ?? [], S.projects);
-  if (badProject)
-    return `scout ${s.name} didn't start: ${badProject}`;
-  const lastRun = st.last_run;
-  const lastReport = st.last_report;
-  st.running = true;
-  await publish(host, b);
-  const open = b.tasks.filter((t) => OPEN.includes(t.status) || t.status === "backlog").map((t) => `${t.id} ${t.title}${t.status === "backlog" ? " (backlog)" : ""}`);
-  const prompt = scoutPrompt({ scout: s.name, root: S.root, instructions: s.prompt, open, closed: recentClosed(b.tasks), lastReport, lastRun, name: S.N.name, guide: await orgMemText(host, s.projects), projects: scoutProjectTable(s.projects, S.projects) });
-  if (!await drivesHere(host)) {
-    st.running = false;
-    await load(host).then((x) => publish(host, x)).catch(() => {
-      return;
-    });
-    return scoutWhyNot(st, { driving: false, gitOk: true, mode: modeOf(b), on: true }, S.N.name);
-  }
-  const spawn = startAgent(host, { kind: "scout", prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...s.model ? { model: s.model } : {} }, () => drivesHere(host));
-  return { started: scoutStarted(host, s, st, spawn, lastRun, misses, byHand) };
-}
-async function scoutStarted(host, s, st, spawn, lastRun, misses, byHand) {
-  let agentId;
-  try {
-    const spawned = await spawn;
-    if (!spawned.agentId)
-      throw new Error("the scout did not start");
-    agentId = spawned.agentId;
-  } catch (err) {
-    const msg = err?.message ?? String(err);
-    for (const x of new Set([st, scoutState.get(s.name) ?? st])) {
-      x.running = false;
-      x.last_run = lastRun;
-    }
-    await load(host).then((b) => publish(host, b)).catch(() => {
-      return;
-    });
-    if (startCancelled(err))
-      return `scout ${s.name} didn't start: ${msg}`;
-    if (notReadyYet(err) && onNotReady(misses) === "retry") {
-      timers.push(host.clock.after(SCOUT_RETRY_MS, () => void runScout(host, s, misses + 1)));
-      return `scout ${s.name} can't start yet (${msg}); trying again in a few seconds`;
-    }
-    const text = `scout ${s.name} didn't start: ${msg}`;
-    await addRunToHistory(host, s.name, { started: null, ended: now(), outcome: "not started", findings: 0, why: msg.slice(0, 300) }, "");
-    if (byHand || !startWarned.has(s.name)) {
-      startWarned.add(s.name);
-      host.ui.toast(S.N.toast(text));
-    }
-    return text;
-  }
-  startWarned.delete(s.name);
-  const cur = scoutState.get(s.name);
-  for (const x of cur && cur !== st ? [st, cur] : [st]) {
-    x.last_run = now();
-    if (!onDemand(s))
-      x.next_run = new Date(Date.parse(x.last_run) + s.every_minutes * 60000).toISOString();
-  }
-  runBefore.set(agentId, lastRun);
-  runStarted.set(agentId, Date.now());
-  scoutRuns.set(agentId, s.name);
-  await load(host).then((b) => publish(host, b)).catch(() => {
-    return;
-  });
-  return "";
-}
-var scoutMemoryFile = () => path(`${S.N.dir}/scouts.json`);
-async function loadScoutMemory(host) {
-  const text = await host.fs.read(scoutMemoryFile()).catch(() => null);
-  return parseScoutMemory(text);
-}
-async function scoutOriginsFixed(host) {
-  await migrateScoutOrigins(host);
-}
-async function migrateScoutOrigins(host) {
-  const b = await load(host);
-  const known = await knownScouts(host);
-  const archived = await renameArchivedScoutOrigins(host, known).catch(() => []);
-  const renamed = !renameScoutOrigins(b.tasks, S.N.name, known).renamed.length ? [] : await change(host, (y) => {
-    const r = renameScoutOrigins(y.tasks, S.N.name, known);
-    return [{ ...y, tasks: r.tasks }, r.renamed];
-  });
-  renamed.push(...archived);
-  if (!renamed.length)
-    return [];
-  for (const scout of new Set(renamed.map((r) => r.scout))) {
-    if (safeScoutFile(scout, S.N.name) === null)
-      continue;
-    const mine = renamed.filter((r) => r.scout === scout);
-    await changeScoutRuns(host, scout, (runs2) => {
-      let next = runs2;
-      for (const r of mine)
-        next = linkScoutRunTaskAt(next, r.id, r.at) ?? next;
-      return next === runs2 ? null : { runs: next, dropped: [] };
-    }).catch(() => {
-      return;
-    });
-  }
-  return renamed.map((r) => r.id);
-}
-function changeScoutMemory(host, fn) {
-  const file = scoutMemoryFile();
-  return oneAtATime(file, async () => {
-    if (S.newerData)
-      return;
-    const old = await host.fs.read(file).catch(() => null);
-    const next = fn(typeof old === "string" ? old : null);
-    if (next === null)
-      return;
-    await host.run(["mkdir", "-p", path(S.N.dir)]);
-    await safeWrite(host, file, keepScoutUsage(next, old), `${S.N.dir}/scouts.json`);
-  });
-}
-async function saveScoutMemory(host) {
-  await changeScoutMemory(host, (old) => {
-    const saved = parseScoutMemory(old);
-    for (const st of scoutState.values())
-      st.paused = saved[st.name]?.paused === true;
-    const kept = unreadableScouts.map((f) => f.replace(/\.md$/, "")).filter((n) => !scoutState.has(n) && saved[n]).map((n) => ({ name: n, ...saved[n] }));
-    return scoutMemoryText([...scoutState.values(), ...kept]);
-  });
-}
-async function lastFromRuns(host, name) {
-  const last = lastRunOf(await loadScoutRunHistory(host, name));
-  if (!last)
-    return { last_run: null };
-  const text = last.report ? await readScoutRunReport(host, { report: last.report }) : null;
-  return { last_run: last.last_run, ...text !== null ? { last_report: text.trim().slice(0, SCOUT_REPORT_CHARS) } : {} };
-}
-async function pausedNow(host, st) {
-  const saved = await loadScoutMemory(host);
-  st.paused = saved[st.name]?.paused === true;
-  return st.paused;
-}
-async function setScoutPaused(host, name, paused) {
-  if (!SCOUT_FILE_NAME.test(name))
-    return scoutFileNameError(name);
-  const defs = await scheduleScouts(host);
-  const st = scoutState.get(name);
-  if (!st || !defs.some((d) => d.name === name))
-    return `no scout named ${name} (have: ${defs.map((d) => d.name).join(", ") || "none"})`;
-  let already = false;
-  await changeScoutMemory(host, (old) => {
-    const saved = parseScoutMemory(old);
-    already = saved[name]?.paused === true === paused;
-    return already ? null : scoutPausedText(saved, name, paused);
-  });
-  if (already) {
-    st.paused = paused;
-    return paused ? `${name} is already paused; resume its timer with p on its page or /${S.N.name}-scout ${name} resume` : `${name} is not paused`;
-  }
-  st.paused = paused;
-  await publish(host, await load(host));
-  host.ui.refresh();
-  if (!paused)
-    return onDemand(st) ? `${name} resumed: it runs only on demand (run now, or /${S.N.name}-scout ${name})` : `${name} resumed: it runs ${everyText(st.every_minutes)} again`;
-  return `${name} paused: it doesn't run on its timer until you resume it (run now still runs it)${st.running ? "; the run going now finishes first" : ""}`;
-}
-async function recordScoutRun(host, name, run) {
-  await changeScoutMemory(host, (old) => addScoutRun(old, name, run));
-}
-function scoutTurnEnded(host, agentId, answer, background, tokens) {
-  if (!background?.length || !scoutRuns.has(agentId) || stopped.has(agentId))
-    return false;
-  const before = waking.get(agentId);
-  before?.timer.cancel();
-  const all = before?.tokens ? addTokens(before.tokens, tokens) : tokens;
-  const said = answer.trim() ? answer : before?.answer ?? answer;
-  const timer = host.clock.after(SCOUT_WAKE_MS, () => {
-    if (waking.get(agentId)?.timer !== timer)
-      return;
-    waking.delete(agentId);
-    if (scoutRuns.has(agentId))
-      scoutFinished(host, agentId, said, false, all).catch(() => {
-        return;
-      });
-  });
-  waking.set(agentId, { answer: said, ...all ? { tokens: all } : {}, timer });
-  return true;
-}
-async function scoutFinished(host, agentId, answer, end2 = false, tokens) {
-  const held = waking.get(agentId);
-  if (held) {
-    held.timer.cancel();
-    waking.delete(agentId);
-    if (held.tokens)
-      tokens = addTokens(held.tokens, tokens);
-    if (!answer.trim())
-      answer = held.answer;
-  }
-  const refusedMoved = movedRefused().has(agentId);
-  movedRefused().delete(agentId);
-  const stoppedRun = stopped.has(agentId) || refusedMoved || stopAnswer(answer);
-  const moved = movedAgents.has(agentId) || refusedMoved || /driving moved/i.test(answer);
-  const reason = stoppedRun || end2 === true ? "aborted" : end2 === false ? "answer" : end2.reason;
-  const name = scoutRuns.get(agentId);
-  scoutRuns.delete(agentId);
-  const started2 = runStarted.get(agentId);
-  runStarted.delete(agentId);
-  const endMs = Date.now();
-  await recordScoutRun(host, name, { endMs, ms: started2 === undefined ? 0 : endMs - started2, ...tokens !== undefined ? { tokens } : {} }).catch(() => {
-    return;
-  });
-  const before = runBefore.get(agentId) ?? null;
-  runBefore.delete(agentId);
-  const st = scoutState.get(name);
-  const outcome = scoutRunOutcome(reason, answer);
-  await addRunToHistory(host, name, { started: started2 === undefined ? null : new Date(started2).toISOString(), ended: new Date(endMs).toISOString(), outcome, findings: outcome === "found" ? countFindings(answer) : 0, ...tokens !== undefined ? { tokens } : {}, ...outcome === "found" || outcome === "nothing" ? { tasks: [] } : {}, ...stoppedRun && moved ? { why: DRIVING_MOVED } : {} }, answer);
-  if (reason !== "answer") {
-    if (st) {
-      st.running = false;
-      st.last_run = before;
-    }
-    await load(host).then((b) => publish(host, b)).catch(() => {
-      return;
-    });
-    const how = reason === "aborted" ? stoppedRun && moved ? ` ${DRIVING_MOVED}` : " was stopped" : reason === "error" ? "'s run ended on an error" : "'s run ended on a refusal";
-    host.ui.toast(S.N.toast(`scout ${name}${how}; nothing reported`));
-    return;
-  }
-  if (st) {
-    st.running = false;
-    st.last_report = answer.trim().slice(0, SCOUT_REPORT_CHARS);
-    await saveScoutMemory(host).catch(() => {
-      return;
-    });
-  }
-  await load(host).then((b) => publish(host, b)).catch(() => {
-    return;
-  });
-  const msg = scoutLeadMessage(name, answer, st?.paused === true);
-  if (msg) {
-    const at = now();
-    heard.scouts[name] = at;
-    heard.last = { what: `scout ${name} report`, at };
-    tellLead(host, msg);
-  }
-}
-var stopAnswer = (answer) => {
-  const a = answer.trim().replace(/^[\s"'`*_.]+|[\s"'`*_.!]+$/g, "").toLowerCase();
-  return a === "stopped" || a === DRIVING_MOVED;
-};
-var SCOUT_SOON_MS = 60000;
-var SCOUT_SPREAD_MS = 30000;
-var PAUSED_RECHECK_MS = 60000;
-function nextRunFrom(lastRun, everyMinutes, soon) {
-  const last = Date.parse(lastRun ?? "");
-  const at = Number.isFinite(last) ? last + everyMinutes * 60000 : NaN;
-  return Number.isFinite(at) && at > Date.now() ? at : soon();
-}
-function armScout(host, s, st) {
-  const armedFor = st.next_run;
-  const at = Date.parse(armedFor ?? "");
-  const wait = Number.isFinite(at) ? Math.max(0, at - Date.now()) : s.every_minutes * 60000;
-  timers.push(host.clock.after(wait, () => {
-    if (scoutState.get(s.name) !== st)
-      return;
-    if (st.next_run !== armedFor)
-      return armScout(host, s, st);
-    (async () => {
-      if (!st.running && await pausedNow(host, st).catch(() => false)) {
-        timers.push(host.clock.after(PAUSED_RECHECK_MS, () => scoutState.get(s.name) === st && armScout(host, s, st)));
-        return;
-      }
-      st.next_run = new Date(Date.now() + s.every_minutes * 60000).toISOString();
-      await runScout(host, s).catch(() => {
-        return;
-      });
-      if (scoutState.get(s.name) === st)
-        armScout(host, s, st);
-    })();
-  }));
-}
-var reloadFailLogged = false;
-async function scheduleScouts(host) {
-  let defs;
-  try {
-    defs = await loadScouts(host);
-  } catch (err) {
-    if (!reloadFailLogged)
-      host.ui.log(`${S.N.name}: couldn't read the scouts folder (${err?.message ?? err}); the scout timers stay as they were`, { to: "debug" });
-    reloadFailLogged = true;
-    throw err;
-  }
-  reloadFailLogged = false;
-  for (const t of timers.splice(0))
-    t.cancel();
-  for (const k of [...scoutState.keys()])
-    if (!defs.some((d) => d.name === k))
-      scoutState.delete(k);
-  const saved = defs.some((d) => !scoutState.has(d.name)) ? await loadScoutMemory(host) : {};
-  let soonCount = 0;
-  const startedAt2 = Date.now();
-  const soon = () => startedAt2 + SCOUT_SOON_MS + SCOUT_SPREAD_MS * soonCount++;
-  for (const s of [...defs].sort((a, b) => a.name.localeCompare(b.name))) {
-    const known = scoutState.get(s.name);
-    const old = known ?? { ...await lastFromRuns(host, s.name), running: false, ...saved[s.name]?.paused ? { paused: true } : {} };
-    const timed = !onDemand(s);
-    const st = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt };
-    if (timed) {
-      const keep = known && known.every_minutes === s.every_minutes && Number.isFinite(Date.parse(known.next_run ?? "")) ? known.next_run : undefined;
-      st.next_run = keep ?? new Date(nextRunFrom(st.last_run, s.every_minutes, soon)).toISOString();
-    }
-    if (s.model)
-      st.model = s.model;
-    if (s.summary)
-      st.summary = s.summary;
-    if (s.findings)
-      st.findings = s.findings;
-    if (s.projects?.length)
-      st.projects = s.projects;
-    if (s.warning)
-      st.warning = s.warning;
-    if (old?.last_report !== undefined)
-      st.last_report = old.last_report;
-    if (old?.paused)
-      st.paused = true;
-    scoutState.set(s.name, st);
-    if (timed)
-      armScout(host, s, st);
-  }
-  if (defs.some((d) => !onDemand(d)))
-    timers.push(host.clock.every(60000, () => refreshStatus(host)));
-  return defs;
-}
-async function runScoutNow(host, name) {
-  if (!SCOUT_FILE_NAME.test(name))
-    return scoutFileNameError(name);
-  const defs = await scheduleScouts(host);
-  const s = defs.find((d) => d.name === name);
-  if (!s)
-    return `no scout named ${name} (have: ${defs.map((d) => d.name).join(", ") || "none"})`;
-  const q = await queueScout(host, s, 0, true);
-  if (typeof q === "string")
-    return q;
-  q.started.catch(() => {
-    return;
-  });
-  return `scout ${s.name} is starting`;
-}
-
-// hooks/app/migrate-data.ts
-var MOST_ARCHIVE_FILES2 = 1000;
-var jsonOf = (text) => {
-  try {
-    return JSON.parse(text ?? "");
-  } catch {
-    return null;
-  }
-};
-async function archiveRaw(host) {
-  const out = [];
-  for (let i = 0;i < MOST_ARCHIVE_FILES2; i++) {
-    const file = archiveChunkFile(path(S.N.archiveFile), i);
-    if (!await host.fs.exists(file).catch(() => false))
-      break;
-    const text = await readWhole(host, file).catch(() => "");
-    const raw = jsonOf(text);
-    out.push({ file, text, tasks: Array.isArray(raw?.tasks) ? raw.tasks : [] });
-  }
-  return out;
-}
-async function boardForCount(host) {
-  const raw = await readBoardRaw(host);
-  const b = raw;
-  if (!b || !Array.isArray(b.tasks))
-    return raw;
-  return { ...b, tasks: b.tasks.filter((t) => !(t && typeof t === "object" && isStubbed(String(t.id)))) };
-}
-async function repoFolders(host) {
-  if (await host.fs.exists(`${S.root}/.git`).catch(() => false))
-    return [];
-  const dirs = (await host.fs.list(S.root).catch(() => [])).filter((e) => e.kind === "dir" && !e.name.startsWith(".") && e.name !== "node_modules" && e.name !== S.N.dir).map((e) => e.name);
-  const found = [];
-  for (const d of dirs)
-    if (isProjectName(d) && await host.fs.exists(`${S.root}/${d}/.git`).catch(() => false))
-      found.push(d);
-  return found.sort();
-}
-async function boardDataVersion(host) {
-  const raw = jsonOf(await host.fs.read(path(S.N.boardFile)).catch(() => null));
-  if (!isObj(raw))
-    return null;
-  if (typeof raw.data_version === "number")
-    return raw.data_version;
-  return raw.version === 1 ? 1 : null;
-}
-var toldNewer = 0;
-async function newerDataText(host) {
-  const v = await boardDataVersion(host);
-  if (v === null || v <= DATA_VERSION)
-    return S.newerData = 0, "";
-  S.newerData = v;
-  const msg = `This board's data is newer than this symcc (shape ${v}, this window knows ${DATA_VERSION}). Update symcc (claude plugin update symcc@symcc) and reload.`;
-  if (toldNewer !== v) {
-    toldNewer = v;
-    host.ui.toast(S.N.toast(msg));
-    tellLead(host, msg);
-  }
-  return msg;
-}
-async function oldInput(host, all = true) {
-  if (!all)
-    return { board: await boardForCount(host), archive: [], scouts: null, withRuns: new Set, fieldGuide: false, orgMem: false, repoFolders: await repoFolders(host), root: S.root };
-  const scoutsText = await host.fs.read(scoutMemoryFile()).catch(() => null);
-  const scouts2 = jsonOf(scoutsText);
-  const names = Object.keys(scouts2?.scouts ?? {});
-  const withRuns = new Set;
-  const unsafeScouts = names.filter((n) => safeScoutFile(n, S.N.name) === null);
-  for (const n of names)
-    if (safeScoutFile(n, S.N.name) !== null && await host.fs.exists(runsPath(n)).catch(() => false))
-      withRuns.add(n);
-  return {
-    board: await boardForCount(host),
-    archive: (await archiveRaw(host)).flatMap((a) => a.tasks),
-    scouts: scouts2,
-    withRuns,
-    unsafeScouts,
-    fieldGuide: await host.fs.exists(path(`${S.N.dir}/field-guide.md`)).catch(() => false),
-    orgMem: await host.fs.exists(path(orgMemFile(S.N.dir))).catch(() => false),
-    repoFolders: await repoFolders(host),
-    root: S.root
-  };
-}
-async function oldDataFound(host) {
-  const rows = oldDataRows(await oldInput(host));
-  return { rows, fixable: rows.some((r) => r.fix) };
-}
-var oldRowsText = (rows) => rows.map((r) => `${r.n} ${r.text}`).join("; ");
-async function migrateIfOld(host, all = true) {
-  let why = "";
-  backupOfThisTry = undefined;
-  try {
-    if (S.guardOnly || !S.root)
-      return "";
-    const newer = await newerDataText(host);
-    if (newer)
-      return newer;
-    const input = await oldInput(host, all);
-    if (!oldDataRows(input).some((r2) => r2.fix))
-      return "";
-    if (lastFailure && lastFailure.sig === await filesSignature(host))
-      return lastFailure.msg;
-    let reuse = failedBackup?.backup;
-    if (reuse && (await host.fs.list(path(reuse)).catch(() => [])).length === 0) {
-      failedBackup = null;
-      reuse = undefined;
-    }
-    const newest = await newestBackup(host);
-    const nowMs = Date.parse(now());
-    if (!reuse && newest && nowMs - newest.ms < BACKUP_EVERY_MS)
-      reuse = newest.backup;
-    await loadVersion(host);
-    const lastMs = Math.max(migratedAt, await lastMigratedMs(host, nowMs));
-    const cameBack = lastMs > 0 && nowMs - lastMs < CAME_BACK_MS;
-    const r = await migrateData(host, reuse);
-    if (r.failed)
-      why = r.failed;
-    else {
-      failedBackup = null;
-      migratedAt = nowMs;
-      if (cameBack) {
-        if (!toldOlderCopy) {
-          toldOlderCopy = true;
-          const msg3 = `an older symcc copy is writing to this board (old-shaped data came back after it was moved to the current shape; close windows still on an older symcc and restart any long-running server that loads symcc); a backup is in ${r.backup}/`;
-          host.ui.toast(S.N.toast(msg3));
-          tellLead(host, msg3);
-        }
-        return "";
-      }
-      const msg2 = `symcc moved your old data to the current shape; a backup is in ${r.backup}/`;
-      host.ui.toast(S.N.toast(msg2));
-      tellLead(host, msg2);
-      return "";
-    }
-  } catch (e) {
-    why = String(e?.message ?? e).slice(0, 150);
-  }
-  const failBackup = backupOfThisTry;
-  const msg = `symcc couldn't move your old data to the current shape (${why}); nothing was saved. Run /${S.N.name}-doctor.`;
-  lastFailure = { sig: await filesSignature(host), msg };
-  const plain2 = msg.replace(/\S*data\.before-migrate-\S*?\//g, "<backup>").replace(/[^\s/'"()]*\.\d+-[a-z0-9]+\.tmp/g, "<tmp>").replace(/(^|[\s'"(])\/[^\s'"()]*/g, "$1<path>");
-  failedBackup = failBackup && (!failedBackup || failedBackup.plain === plain2) ? { plain: plain2, backup: failBackup } : null;
-  if (plain2 !== toldFailure) {
-    toldFailure = plain2;
-    host.ui.toast(S.N.toast(msg));
-    tellLead(host, msg);
-  }
-  return msg;
-}
-var toldFailure = "";
-var backupOfThisTry;
-var failedBackup = null;
-var BACKUP_EVERY_MS = 60 * 60000;
-var CAME_BACK_MS = 24 * 60 * 60000;
-var migratedAt = 0;
-var toldOlderCopy = false;
-var backupTimeMs = (name) => {
-  const m = /(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z$/.exec(name);
-  return m ? Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) : NaN;
-};
-var COMPLETE_FILE = "backup-complete.json";
-async function newestBackup(host) {
-  const dir = path(S.N.dir);
-  let best = null;
-  for (const f of await host.fs.list(dir).catch(() => [])) {
-    if (f.kind !== "dir" || !f.name.startsWith(`data${BACKUP_MARK}`))
-      continue;
-    const ms3 = backupTimeMs(f.name);
-    if (!Number.isFinite(ms3) || best && ms3 <= best.ms)
-      continue;
-    const names = new Set((await host.fs.list(`${dir}/${f.name}`).catch(() => [])).map((e) => e.name));
-    if (names.has(COMPLETE_FILE) || names.has(MIGRATED_FILE))
-      best = { name: f.name, ms: ms3 };
-  }
-  return best ? { backup: fileName(`${dir}/${best.name}`), ms: best.ms } : null;
-}
-var MIGRATED_FILE = "migrated.json";
-async function lastMigratedMs(host, nowMs) {
-  const dir = path(S.N.dir);
-  let best = 0;
-  for (const f of await host.fs.list(dir).catch(() => [])) {
-    if (f.kind !== "dir" || !f.name.startsWith(`data${BACKUP_MARK}`))
-      continue;
-    const named = backupTimeMs(f.name);
-    if (!Number.isFinite(named) || nowMs - named >= CAME_BACK_MS)
-      continue;
-    const mark = jsonOf(await host.fs.read(`${dir}/${f.name}/${MIGRATED_FILE}`).catch(() => null));
-    const at = typeof mark?.at === "string" ? Date.parse(mark.at) : NaN;
-    if (Number.isFinite(at) && mark?.version === S.version && at > best)
-      best = at;
-  }
-  return best;
-}
-var lastFailure = null;
-async function filesSignature(host) {
-  const dir = path(S.N.dir);
-  const out = [];
-  const add = async (folder, keep) => {
-    for (const f of await host.fs.list(folder).catch(() => []))
-      if (f.kind === "file" && keep(f.name))
-        out.push(`${folder}/${f.name}:${f.size}:${f.mtimeMs}`);
-  };
-  await add(dir, (n) => /^(board|archive(-\d+)?|scouts)\.json$|^(org-mem|field-guide)\.md$/.test(n));
-  await add(`${dir}/${PARTS_DIR}`, (n) => n.endsWith(".json"));
-  await add(path(S.N.scouts), (n) => n.endsWith(".runs.json"));
-  return out.sort().join(`
-`);
-}
-async function backUp(host) {
-  const dir = path(S.N.dir);
-  const to = `${dir}/data${BACKUP_MARK}${now().replace(/[:.]/g, "-")}`;
-  const copy = async (from, rel) => {
-    const text = await host.fs.read(from);
-    await host.fs.write(`${to}/${rel}`, text);
-  };
-  await host.run(["mkdir", "-p", `${to}/${PARTS_DIR}`, `${to}/scouts`]);
-  const top = await host.fs.list(dir).catch(() => []);
-  for (const f of top)
-    if (f.kind === "file" && /^(board|archive(-\d+)?|scouts)\.json$|^(org-mem|field-guide)\.md$/.test(f.name))
-      await copy(`${dir}/${f.name}`, f.name);
-  for (const f of await host.fs.list(`${dir}/${PARTS_DIR}`).catch(() => []))
-    if (f.kind === "file" && f.name.endsWith(".json"))
-      await copy(`${dir}/${PARTS_DIR}/${f.name}`, `${PARTS_DIR}/${f.name}`);
-  for (const f of await host.fs.list(path(S.N.scouts)).catch(() => []))
-    if (f.kind === "file" && f.name.endsWith(".runs.json"))
-      await copy(`${path(S.N.scouts)}/${f.name}`, `scouts/${f.name}`);
-  await host.fs.write(`${to}/${COMPLETE_FILE}`, JSON.stringify({ at: now() }));
-  return fileName(to);
-}
-async function nameIfMissing(host) {
-  try {
-    if (S.guardOnly || !S.root)
-      return;
-    const raw = await readBoardRaw(host);
-    if (isObj(raw) && !isBoardName(raw.name))
-      await migrateData(host, undefined, true);
-  } catch {}
-}
-async function migrateData(host, reuseBackup, nameIt = false) {
-  if (S.guardOnly)
-    return { failed: "this window only guards a worker folder", done: [] };
-  lastFailure = null;
-  const done = [];
-  let backup;
-  try {
-    backup = reuseBackup ?? await backUp(host);
-  } catch (e) {
-    return { failed: `the backup could not be made, nothing was changed (${String(e?.message ?? e).slice(0, 120)})`, done: [] };
-  }
-  backupOfThisTry = backup;
-  done.push(`backup of the data files kept in ${backup}/`);
-  const before = oldDataRows(await oldInput(host));
-  const failed2 = await locked(host, async () => {
-    const raw = await readBoardRaw(host);
-    if (raw !== null) {
-      const unnamed = isObj(raw) && !isBoardName(raw.name) && (nameIt || (typeof raw.data_version === "number" ? raw.data_version < 3 : raw.version === 1));
-      const upgraded = upgradeBoard(raw, S.root, await repoFolders(host));
-      if (isObj(upgraded) && isObj(upgraded.projects))
-        S.projects = Object.fromEntries(Object.entries(upgraded.projects).flatMap(([n2, p]) => isObj(p) && typeof p.path === "string" && p.path ? [[n2, p.path]] : []));
-      const named = unnamed && isObj(upgraded) ? { ...upgraded, name: await newFriendlyName(host) } : upgraded;
-      const read = readBoardValue(named);
-      if (read.broken)
-        return `board.json: ${read.broken}`;
-      if (read.board.name) {
-        useFriendly(read.board.name);
-        if (unnamed)
-          done.push(`board.json: the board is named ${read.board.name}`);
-        const moved = await renameOldBranches(host, read.board, read.board.name);
-        read.board = moved.board;
-        for (const l of moved.lines)
-          done.push(l);
-      }
-      await saveBoard(host, read.board);
-      done.push(`board.json: ${read.board.tasks.length} tasks saved in the current shape`);
-      if (read.skipped || read.fixed.length)
-        done.push(`board.json: ${read.skipped} entries skipped, fixed: ${read.fixed.join("; ") || "none"}`);
-    }
-    const files = await archiveRaw(host);
-    const changed = new Map;
-    let n = 0;
-    for (const f of files)
-      for (const t of f.tasks) {
-        const up = isObj(t) ? upgradeArchiveTask(t) : null;
-        if (up)
-          n++;
-        changed.set(String(t?.id), up ?? t);
-      }
-    if (n) {
-      const tasks = files.flatMap((f) => f.tasks).map((t) => changed.get(String(t?.id)));
-      const r = readArchive(archiveText({ version: 1, tasks }));
-      if (r.broken)
-        return `the archive: ${r.broken}`;
-      await saveArchive(host, r.archive);
-      done.push(`archive: ${n} tasks brought to the current shape`);
-    }
-    return "";
-  }).catch((e) => String(e?.message ?? e).slice(0, 150));
-  if (failed2)
-    return { failed: `${failed2} (the backup is in ${backup}/)`, done, backup };
-  let usage = false;
-  await changeScoutMemory(host, (old) => {
-    const next = upgradeScoutUsage(old);
-    usage = next !== null;
-    return next;
-  });
-  if (usage)
-    done.push("scouts.json: usage totals with one-number tokens made unsplit");
-  const saved = jsonOf(await host.fs.read(scoutMemoryFile()).catch(() => null));
-  for (const [name, v] of Object.entries(saved?.scouts ?? {})) {
-    const mem = { last_run: typeof v?.last_run === "string" ? v.last_run : null, ...typeof v?.last_report === "string" ? { last_report: v.last_report } : {} };
-    if (safeScoutFile(name, S.N.name) === null || await host.fs.exists(runsPath(name)).catch(() => false))
-      continue;
-    const m = migratedScoutRun(mem, (ended) => scoutRunReportFile(name, ended, S.N.name), now());
-    if (!m)
-      continue;
-    if (m.run.report)
-      await writeRunReport(host, m.run.report, m.text);
-    await host.run(["mkdir", "-p", path(S.N.scouts)]);
-    await safeWrite(host, runsPath(name), scoutRunsText([m.run]), `${name}'s runs file`);
-    done.push(`scout ${name}: its last report is now its first run`);
-  }
-  let stripped = false;
-  await changeScoutMemory(host, (old) => {
-    const next = upgradeScoutFile(old, (name) => safeScoutFile(name, S.N.name) !== null, Date.now());
-    stripped = next !== null;
-    return next;
-  });
-  if (stripped)
-    done.push("scouts.json: last_run and last_report left out (read from the runs files), usage days older than a year cut");
-  const from = path(`${S.N.dir}/field-guide.md`);
-  const to = path(orgMemFile(S.N.dir));
-  if (await host.fs.exists(from).catch(() => false) && !await host.fs.exists(to).catch(() => false)) {
-    await host.run(["mv", "-f", from, to]);
-    done.push("field-guide.md moved to org-mem.md");
-  }
-  const after = oldDataRows(await oldInput(host)).filter((r) => r.fix);
-  if (after.length)
-    return { failed: `still in an old shape: ${oldRowsText(after)} (the backup is in ${backup}/)`, done, backup };
-  if (!before.length)
-    done.push("nothing was in an old shape");
-  failedBackup = null;
-  await host.fs.write(path(`${backup}/${MIGRATED_FILE}`), JSON.stringify({ at: now(), version: S.version })).catch(() => {});
-  return { failed: "", done, backup };
-}
-
-// hooks/app/slow-log.ts
-var SLOW_MS = 200;
-var LAG_BEAT_MS = 250;
-var LAG_LATE_MS = 1000;
-var SLOW_LINES = 500;
-var SLOW_LOG_FILE = "slow.log";
-var slowClock = { now: () => Date.now() };
-var queue = Promise.resolve();
-function addLine(host, line) {
-  if (!S.root || S.fresh || S.guardOnly)
-    return Promise.resolve();
-  const file = `${S.root}/${S.N.dir}/${SLOW_LOG_FILE}`;
-  queue = queue.then(async () => {
-    const old = await host.fs.read(file).catch(() => "");
-    const lines = old.split(`
-`).filter(Boolean);
-    lines.push(line);
-    await host.fs.write(file, lines.slice(-SLOW_LINES).join(`
-`) + `
-`);
-  }).catch(() => {
-    return;
-  });
-  return queue;
-}
-function note(host, step, started2) {
-  const ms3 = slowClock.now() - started2;
-  if (ms3 > SLOW_MS)
-    addLine(host, `${new Date(slowClock.now()).toISOString()} ${step} ${ms3} ms`);
-}
-async function timed(host, step, fn) {
-  const started2 = slowClock.now();
-  try {
-    return await fn();
-  } finally {
-    note(host, step, started2);
-  }
-}
-function timedSync(host, step, fn) {
-  const started2 = slowClock.now();
-  try {
-    return fn();
-  } finally {
-    note(host, step, started2);
-  }
-}
-var lag;
-function startLagTimer(host) {
-  lag?.cancel();
-  let last = slowClock.now();
-  lag = host.clock.every(LAG_BEAT_MS, () => {
-    const t = slowClock.now();
-    const late = t - last - LAG_BEAT_MS;
-    last = t;
-    if (late > LAG_LATE_MS)
-      addLine(host, `${new Date(t).toISOString()} lag ${late} ms late`);
-  });
-}
-
-// hooks/core/events.ts
-function savedPhase(t, nowMs) {
-  const marked = t.live?.checking?.at ? Date.parse(t.live?.checking.at) : NaN;
-  return taskPhase(t, Number.isFinite(marked) ? marked : nowMs);
-}
-function phaseEvents(before, after, nowMs) {
-  const at = new Date(nowMs).toISOString();
-  const t = after ?? before;
-  if (!t)
-    return [];
-  const base = { task: t.id, at, try: Number(t.attempts) || 0 };
-  if (!before)
-    return [{ ...base, kind: "created", from: null, to: after.status }];
-  if (!after)
-    return [{ ...base, kind: "removed", from: before.status, to: null }];
-  const a = savedPhase(before, nowMs);
-  const b = savedPhase(after, nowMs);
-  const out = [];
-  if (a.state !== b.state)
-    out.push({ ...base, kind: "state", from: a.state, to: b.state });
-  if (a.stage !== b.stage)
-    out.push({ ...base, kind: "stage", from: a.stage, to: b.stage, ...b.stage === "queue" && b.place ? { place: b.place } : {} });
-  if (a.waitsFor !== b.waitsFor)
-    out.push({ ...base, kind: "wait", from: a.waitsFor, to: b.waitsFor });
-  return out;
-}
-function boardEvents(before, after, nowMs) {
-  const old = new Map(before.tasks.map((t) => [t.id, t]));
-  const now2 = new Map(after.tasks.map((t) => [t.id, t]));
-  const out = [];
-  for (const t of after.tasks)
-    out.push(...phaseEvents(old.get(t.id), t, nowMs));
-  for (const t of before.tasks)
-    if (!now2.has(t.id))
-      out.push(...phaseEvents(t, undefined, nowMs));
-  return out;
-}
-var STAGE_LINE = { prep: "prep started", checker: "checker started", queue: "waits in the merge queue", test: "tests started", merge: "merge started" };
-var STAGE_STEP = { prep: "prep", checker: "checker", queue: "queue", test: "tests", merge: "merge" };
-function stageLine(e, t) {
-  const words = e.kind === "stage" && e.to ? STAGE_LINE[e.to] : undefined;
-  if (!words)
-    return null;
-  return `${tryLabel({ role: t.role, attempts: e.try })}: ${words}${e.place ? ` (place ${e.place})` : ""}`;
-}
-function withStageTimeline(b, events) {
-  const lines = new Map;
-  for (const e of events) {
-    const t = b.tasks.find((x) => x.id === e.task);
-    const line = t ? stageLine(e, t) : null;
-    const step = e.to ? STAGE_STEP[e.to] : undefined;
-    if (line && step)
-      lines.set(e.task, [...lines.get(e.task) ?? [], [e.at, ["stage", line, { try: e.try, step, ...e.place ? { place: e.place } : {} }]]]);
-  }
-  if (!lines.size)
-    return b;
-  return {
-    ...b,
-    tasks: b.tasks.map((t) => {
-      const adds = lines.get(t.id);
-      return adds ? { ...t, timeline: adds.reduce((h, [at, add]) => withTimeline(h, at, add), t.timeline) } : t;
-    })
-  };
-}
-
-// hooks/app/store.ts
-var now = () => new Date().toISOString();
-var startingText = () => `${S.N.name} is still starting, try again in a moment`;
-var path = (rel) => {
-  if (!S.root)
-    throw new Error(`the project folder is not known yet, so ${rel} has no place`);
-  return `${S.root}/${rel}`;
-};
-async function mainRoot(host, dir) {
-  if (!dir)
-    return "";
-  const clean3 = dir.replace(/\/+$/, "") || "/";
-  const board = await boardAbove(host, clean3);
-  if (board)
-    return board;
-  const r = await host.run(["git", "rev-parse", "--git-common-dir"], { cwd: clean3, timeoutMs: 15000 }).catch(() => null);
-  const common = r && r.exitCode === 0 ? r.stdout.trim().replace(/\/+$/, "") : "";
-  if (common && /(^|[\\/])\.git$/.test(common)) {
-    const abs = isAbsolute(common) ? common : `${clean3}/${common}`;
-    const main = normalPath(abs.slice(0, -".git".length));
-    const t = await host.run(["git", "rev-parse", "--show-toplevel"], { cwd: clean3, timeoutMs: 15000 }).catch(() => null);
-    const top = t && t.exitCode === 0 ? t.stdout.trim() : "";
-    const inMain = top && isAbsolute(top) ? within(normalPath(top), main) && within(main, normalPath(top)) : !isAbsolute(common);
-    if (inMain)
-      return main;
-    return await isWorkerFolder(host, clean3, main) ? main : clean3;
-  }
-  const mark = `/${S.N.worktrees}/`;
-  const at = clean3.indexOf(mark);
-  return at > 0 ? clean3.slice(0, at) : clean3;
-}
-async function realOf(host, p) {
-  const real = await Promise.resolve().then(() => host.fs.stat(p, { resolve: true })).then((st) => st.realPath, () => {
-    return;
-  });
-  return normalPath(real || p).replace(/\\/g, "/");
-}
-var within = (p, dir) => {
-  const slash = (x) => x.replace(/\\/g, "/").replace(/\/+$/, "");
-  const a = slash(p);
-  const d = slash(dir);
-  return a === d || a.startsWith(`${d}/`);
-};
-async function isWorkerFolder(host, dir, main) {
-  if (!dir || !main)
-    return false;
-  const [d, w] = await Promise.all([realOf(host, dir), realOf(host, `${main}/${S.N.worktrees}`)]);
-  return d !== w && within(d, w);
-}
-async function boardAbove(host, dir) {
-  if (!dir)
-    return "";
-  const clean3 = normalPath(dir);
-  const slashed = clean3.replace(/\\/g, "/");
-  const mark = `/${S.N.worktrees}/`;
-  let at = slashed.indexOf(mark);
-  while (at > 0) {
-    const id = slashed.slice(at + mark.length).split("/")[0];
-    const top = clean3.slice(0, at);
-    if (id) {
-      const sep = clean3.includes("\\") && !clean3.includes("/") ? "\\" : "/";
-      const has2 = await host.fs.exists(`${top}${sep}${S.N.boardFile.split("/").join(sep)}`).catch(() => false);
-      if (has2)
-        return top;
-    }
-    at = slashed.indexOf(mark, at + 1);
-  }
-  return "";
-}
-var isAbsolute = (p) => /^([\\/]|[A-Za-z]:[\\/])/.test(p);
-function normalPath(p) {
-  const start = /^[A-Za-z]:[\\/]/.test(p) ? p.slice(0, 3) : /^[\\/]{2}[^\\/]/.test(p) ? p.slice(0, 2) : p.startsWith("/") ? "/" : "";
-  const out = [];
-  for (const part of p.slice(start.length).split(/[\\/]/)) {
-    if (!part || part === ".")
-      continue;
-    if (part === "..")
-      out.pop();
-    else
-      out.push(part);
-  }
-  const sep = start.includes("\\") ? "\\" : "/";
-  return `${start}${out.join(sep)}` || "/";
-}
-async function findRoot(host) {
-  if (S.root)
-    return true;
-  const root = await projectRoot(host, await sessionFolder(host)).catch(() => "");
-  if (root && !S.root)
-    S.root = root;
-  return !!S.root;
-}
-async function sessionFolder(host) {
-  const own = await host.session.root().catch(() => "");
-  if (own && own !== "/")
-    return own;
-  return (await host.session.repo().catch(() => null))?.root || own || "";
-}
-async function projectRoot(host, dir) {
-  if (!dir)
-    return "";
-  const own = dir.replace(/[\\/]+$/, "") || "/";
-  if (!own.replace(/\\/g, "/").includes(`/${S.N.worktrees}/`))
-    return own;
-  const main = await mainRoot(host, own).catch(() => own);
-  if (main && main !== own && await isWorkerFolder(host, own, main).catch(() => false))
-    return main;
-  return own;
-}
-var tmpCount = 0;
-var tmpFor = (file) => tmpName(file, S.me || "unknown", `${++tmpCount}-${Math.random().toString(36).slice(2, 8)}`);
-async function safeWrite(host, file, text, what) {
-  const tmp = tmpFor(file);
-  const bytes = text.length * 3 > SIZE_WARN_BYTES ? utf8Bytes(text) : text.length;
-  noteSize(host, file, bytes);
-  let r;
-  try {
-    await host.fs.write(tmp, text).catch((e) => {
-      throw bytes > READ_LIMIT_BYTES ? new Error(`couldn't save ${what}: ${tooBigText(fileName(file), bytes, "write")}`) : e;
-    });
-    r = await host.run(["mv", "-f", tmp, file]);
-  } catch (e) {
-    await host.run(["rm", "-f", tmp]).catch(() => {
-      return;
-    });
-    throw e;
-  }
-  if (r.exitCode === 0)
-    return;
-  await host.run(["rm", "-f", tmp]).catch(() => {
-    return;
-  });
-  throw new Error(`couldn't save ${what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`);
-}
-var fileName = (file) => S.root && file.startsWith(`${S.root}/`) ? file.slice(S.root.length + 1) : file;
-function noteSize(host, file, bytes, refused) {
-  const name = fileName(file);
-  if (bytes <= SIZE_WARN_BYTES) {
-    sizeNotes.delete(name);
-    toldTooBig.delete(name);
-    return;
-  }
-  const told = sizeNotes.has(name) && (!refused || toldTooBig.has(name));
-  const msg = refused ?? sizeWarnText(name, bytes);
-  sizeNotes.set(name, msg);
-  if (refused)
-    toldTooBig.add(name);
-  if (told || S.guardOnly)
-    return;
-  try {
-    host.ui.toast(S.N.toast(msg));
-    tellLead(host, `${msg}. Tell the owner.`);
-  } catch {}
-}
-var toldTooBig = new Set;
-async function readWhole(host, file, quiet = false) {
-  let text;
-  try {
-    text = await host.fs.read(file);
-  } catch (e) {
-    const st = await host.fs.stat(file).catch(() => null);
-    if (!st || !(st.size > READ_LIMIT_BYTES))
-      throw e;
-    const msg = tooBigText(fileName(file), st.size);
-    noteSize(host, file, st.size, msg);
-    throw new Error(msg);
-  }
-  if (!quiet)
-    noteRead(host, file, text);
-  return text;
-}
-function noteRead(host, file, text) {
-  if (typeof text === "string" && (text.length * 3 > SIZE_WARN_BYTES || sizeNotes.has(fileName(file))))
-    noteSize(host, file, utf8Bytes(text));
-}
-var queues = new Map;
-function oneAtATime(key, fn) {
-  const run = (queues.get(key) ?? Promise.resolve()).then(fn, fn);
-  const tail = run.catch(() => {
-    return;
-  });
-  queues.set(key, tail);
-  tail.then(() => {
-    if (queues.get(key) === tail)
-      queues.delete(key);
-  });
-  return run;
-}
-var reported2 = new Map;
-async function keepCopy(host, text, what, say) {
-  const key = `${what}
-${say("")}
-${text}`;
-  const known = reported2.get(key);
-  if (known !== undefined)
-    return known;
-  if (S.guardOnly)
-    return "";
-  const copy = `${S.N.boardFile}.${what}-${now().replace(/[:.]/g, "-")}`;
-  const ok = await host.fs.write(path(copy), text).then(() => true, () => false);
-  const name = ok ? copy : "";
-  reported2.set(key, name);
-  const msg = say(name);
-  host.ui.toast(S.N.toast(msg));
-  tellLead(host, msg);
-  return name;
-}
-function fixText2(skipped, fixed2) {
-  const names = fixed2.filter((f) => /^\w+$/.test(f));
-  const notes = fixed2.filter((f) => !/^\w+$/.test(f));
-  return [
-    skipped ? `skipped ${skipped} task entr${skipped > 1 ? "ies" : "y"} that ${skipped > 1 ? "are" : "is"} not a task` : "",
-    names.length ? `bad value${names.length > 1 ? "s" : ""} for ${names.join(", ")} set to the default` : "",
-    ...notes
-  ].filter(Boolean).join("; ");
-}
-async function boardMtime(host) {
-  const st = await host.fs.stat(path(S.N.boardFile)).catch(() => null);
-  return st ? st.mtimeMs : null;
-}
-async function noteMtime(host, seen = false) {
-  S.readMtime = await boardMtime(host).catch(() => null);
-  if (seen)
-    S.boardMtime = S.readMtime;
-}
-async function load(host) {
-  await noteMtime(host);
-  const exists = await host.fs.exists(path(S.N.boardFile));
-  if (!exists) {
-    const b = emptyBoard();
-    S.enabledNow = onHere(b);
-    S.projects = {};
-    if (!S.N.friendly)
-      useFriendly(await newFriendlyName(host).catch(() => ""));
-    if (S.N.friendly)
-      b.name = S.N.friendly;
-    return b;
-  }
-  const { text, read: r, missing, missingFiles } = await readJoined(host);
-  if (r.broken) {
-    const copy = await keepCopy(host, text, "broken", (c) => brokenBoardText(S.N.boardFile, r.broken, c || undefined));
-    throw new Error(brokenBoardText(S.N.boardFile, r.broken, copy || undefined));
-  }
-  for (const f of toldMissing)
-    if (!missingFiles.has(f))
-      toldMissing.delete(f);
-  const fixed2 = [...r.fixed, ...missing.filter((m) => !toldMissing.has(m.file)).map((m) => m.text)];
-  for (const f of missingFiles)
-    toldMissing.add(f);
-  if (r.skipped || fixed2.length)
-    await keepCopy(host, text, "before-fix", (c) => `${S.N.boardFile}: ${fixText2(r.skipped, fixed2)}${c ? `. The file as it was is kept in ${c}` : ""}.`);
-  S.enabledNow = onHere(r.board);
-  S.projects = projectPaths(r.board);
-  useFriendly(r.board.name ?? "");
-  return r.board;
-}
-var projectPaths = (b) => Object.fromEntries(Object.entries(b.projects ?? {}).flatMap(([n, p]) => p?.path ? [[n, p.path]] : []));
-async function saveMigrated(host) {
-  if (!await host.fs.exists(path(S.N.boardFile)).catch(() => false))
-    return;
-  const got = await readJoined(host).catch(() => null);
-  if (!got)
-    return;
-  const { text, read: r, whole } = got;
-  if (r.broken || !whole)
-    return;
-  const what = `the done and dropped tasks' timeline, tries and details were moved to ${S.N.dir}/${PARTS_DIR}/, so the board file stays small`;
-  await keepCopy(host, text, "before-migrate", (c) => `${S.N.boardFile}: ${what}${c ? `. The file as it was is kept in ${c}` : ""}.`);
-  await change(host, (b) => b);
-}
-var partsSeen = new Map;
-async function stampOf(host, file) {
-  const st = await host.fs.stat(file).catch(() => null);
-  return st ? `${st.mtimeMs}|${st.size}` : undefined;
-}
-var stubbed = new Set;
-var isStubbed = (id) => stubbed.has(id);
-var missingParts = new Set;
-var partsPath = (rel) => path(`${S.N.dir}/${rel}`);
-async function readJoined(host, again = true) {
-  const file = path(S.N.boardFile);
-  const text = await readWhole(host, file, true);
-  let raw;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    noteRead(host, file, text);
-    return { text, read: readBoard(text), whole: false, missing: [], missingFiles: new Set };
-  }
-  const files = new Map;
-  const missingNow = new Set;
-  for (const rel of partsFilesNamed(raw)) {
-    const file2 = partsPath(rel);
-    const there = await host.fs.exists(file2).then((x) => x, (e) => ({ failed: String(e?.message ?? e).slice(0, 120) }));
-    if (typeof there === "object")
-      return { text, read: { ...readBoard(null), broken: `its parts file ${S.N.dir}/${rel} can't be checked (${there.failed})` }, whole: false, missing: [], missingFiles: new Set };
-    if (!there) {
-      partsSeen.delete(file2);
-      missingNow.add(rel);
-      continue;
-    }
-    const stamp = await stampOf(host, file2);
-    const had = partsSeen.get(file2);
-    if (had && stamp !== undefined && had.stamp === stamp) {
-      noteRead(host, file2, had.text);
-      files.set(rel, had.tasks);
-      continue;
-    }
-    const t = await readWhole(host, file2);
-    const p = readParts(t);
-    if (p.broken)
-      return { text, read: { ...readBoard(null), broken: `its parts file ${S.N.dir}/${rel} can't be read (${p.broken})` }, whole: false, missing: [], missingFiles: new Set };
-    files.set(rel, p.tasks);
-    partsSeen.set(file2, { text: t, tasks: p.tasks, stamp });
-  }
-  const j = joinParts(raw, files);
-  if (j.missing.length && again)
-    return readJoined(host, false);
-  stubbed = new Set(j.stubbed.map((s) => s.id));
-  missingParts = missingNow;
-  const whole = hasWholeFinished(raw, missingNow);
-  if (!whole)
-    noteRead(host, file, text);
-  const read = readBoardValue(j.raw);
-  return { text, raw: j.raw, read, whole, missing: j.missing.map((text2, i) => ({ text: text2, file: j.stubbed[i].file })), missingFiles: missingNow };
-}
-async function readBoardRaw(host) {
-  const got = await readJoined(host).catch(() => null);
-  return got && !got.read.broken && got.raw !== undefined ? got.raw : null;
-}
-var toldMissing = new Set;
-async function isOn(host) {
-  const text = await readWhole(host, path(S.N.boardFile)).catch(() => null);
-  return S.enabledNow = onHere(parseBoard(typeof text === "string" ? text : null));
-}
-var startWait = { mark: null };
-var aboutToWait = () => startWait.mark?.();
-async function takeLock(host) {
-  const lock = path(S.N.lockFile);
-  const me = `${await host.session.id().catch(() => "unknown")}:${Math.random().toString(36).slice(2, 10)}`;
-  const mine = lockText(me, Date.now(), selfProcess(host));
-  const tmp = tmpFor(lock);
-  await host.fs.write(tmp, mine);
-  let linked = false;
-  try {
-    const until = Date.now() + 5000;
-    for (;; ) {
-      if ((await host.run(["sh", "-c", 'ln "$1" "$2" && rm -f "$1"', "sh", tmp, lock])).exitCode === 0) {
-        linked = true;
-        return mine;
-      }
-      const held = await host.fs.read(lock).catch(() => null);
-      const st = await host.fs.stat(lock).catch(() => null);
-      if (held !== null && isLockStale(held, Date.now(), st?.mtimeMs, undefined, await holderAlive(host, held))) {
-        await dropIfSame(host, lock, held);
-        continue;
-      }
-      if (Date.now() > until)
-        throw new Error(`the board is busy (another session holds ${S.N.lockFile}); try again`);
-      aboutToWait();
-      await host.clock.sleep(100);
-    }
-  } finally {
-    if (!linked)
-      await host.run(["rm", "-f", tmp]).catch(() => {
-        return;
-      });
-  }
-}
-function selfProcess(host) {
-  try {
-    return host.processes?.self();
-  } catch {
-    return;
-  }
-}
-async function holderAlive(host, held) {
-  const p = lockHolder(held);
-  if (!p || !host.processes)
-    return;
-  return host.processes.alive(p).catch(() => {
-    return;
-  });
-}
-async function dropLock(host, mine) {
-  await dropIfSame(host, path(S.N.lockFile), mine);
-}
-async function dropIfSame(host, file, text) {
-  if (await host.fs.read(file).catch(() => null) === text)
-    await host.run(["rm", "-f", file]).catch(() => {
-      return;
-    });
-}
-var partsDirsMade = new WeakMap;
-async function ensurePartsDir(host) {
-  const dir = path(`${S.N.dir}/${PARTS_DIR}`);
-  const made = partsDirsMade.get(host) ?? new Set;
-  partsDirsMade.set(host, made);
-  if (made.has(dir))
-    return;
-  if (!await host.fs.exists(dir).catch(() => false))
-    await host.run(["mkdir", "-p", dir]).catch(() => {
-      return;
-    });
-  made.add(dir);
-}
-async function safeWriteIn(host, file, text, what) {
-  try {
-    await safeWrite(host, file, text, what);
-  } catch (e) {
-    partsDirsMade.delete(host);
-    await ensurePartsDir(host);
-    await safeWrite(host, file, text, what).catch(() => {
-      throw e;
-    });
-  }
-}
-async function saveBoard(host, b) {
-  const newer = await newerDataText(host);
-  if (newer)
-    throw new Error(newer);
-  const hold = new Set(b.tasks.filter((t) => !stubbed.has(t.id) && missingParts.has(partsFileOf(t.id))).map((t) => t.id));
-  const { board: slim, parts } = splitBoard(b, hold);
-  const want = new Map;
-  for (const [rel, all] of parts) {
-    const file = partsPath(rel);
-    const seen = partsSeen.get(file)?.tasks ?? {};
-    const gone = missingParts.has(rel);
-    const tasks = Object.fromEntries(Object.entries(all).filter(([id]) => !gone || !stubbed.has(id) || (id in seen)));
-    if (Object.keys(tasks).length)
-      want.set(file, tasks);
-  }
-  if (want.size)
-    await ensurePartsDir(host);
-  const first = new Map;
-  for (const [file, tasks] of want) {
-    const seen = partsSeen.get(file);
-    const text = partsText({ ...seen?.tasks ?? {}, ...tasks });
-    if (text !== seen?.text)
-      await safeWriteIn(host, file, text, `the board's ${fileName(file)}`);
-    first.set(file, text);
-  }
-  await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + `
-`, "the board");
-  S.projects = projectPaths(b);
-  for (const [file, tasks] of want) {
-    const text = partsText(tasks);
-    if (text !== first.get(file))
-      await safeWriteIn(host, file, text, `the board's ${fileName(file)}`);
-    partsSeen.set(file, { text, tasks, stamp: await stampOf(host, file) });
-  }
-  const dir = path(`${S.N.dir}/${PARTS_DIR}/`);
-  for (const file of [...partsSeen.keys()]) {
-    if (want.has(file) || !file.startsWith(dir))
-      continue;
-    partsSeen.delete(file);
-    await host.run(["rm", "-f", file]).catch(() => {
-      return;
-    });
-  }
-  await noteMtime(host, true);
-  currentStamp = await boardStamp(host);
-}
-async function writeBoard(host, before, after) {
-  const nowMs = Date.now();
-  const events = boardEvents(before, after, nowMs);
-  const saved = withStageTimeline(after, events);
-  await saveBoard(host, saved);
-  await logTaskEvents(host, events);
-  return { board: saved, events };
-}
-var currentStamp = null;
-var boardStamp = async (host) => {
-  const st = await host.fs.stat(path(S.N.boardFile)).catch(() => null);
-  return st ? `${S.root}|${st.mtimeMs}|${st.size}` : null;
-};
-async function migratedBoard(host) {
-  const m = await boardStamp(host);
-  if (m !== null && m === currentStamp)
-    return;
-  const failed2 = await migrateIfOld(host, false);
-  if (failed2)
-    throw new Error(failed2);
-  currentStamp = await boardStamp(host);
-}
-function change(host, fn) {
-  return timed(host, "change", () => changeBoard(host, fn));
-}
-async function changeBoard(host, fn) {
-  await migratedBoard(host);
-  return locked(host, async () => {
-    const before = await load(host);
-    const out = fn(before);
-    const [next, value] = Array.isArray(out) ? out : [out, undefined];
-    const { board: after, events } = await writeBoard(host, before, next);
-    return [after, value, events];
-  }).then(async ([after, value, events]) => {
-    await emitTaskEvents(host, events);
-    if (S.guardOnly)
-      return value;
-    if (heldViews > 0) {
-      heldBoard = after;
-      return value;
-    }
-    await publish(host, after);
-    checkHealth(host, after);
-    return value;
-  });
-}
-var heldViews = 0;
-var heldBoard = null;
-function holdPublish(host) {
-  heldViews++;
-  let done = false;
-  return async () => {
-    if (done)
-      return;
-    done = true;
-    heldViews--;
-    if (heldViews > 0 || !heldBoard)
-      return;
-    const b = heldBoard;
-    heldBoard = null;
-    await publish(host, b);
-    checkHealth(host, b);
-  };
-}
-function locked(host, fn) {
-  const run = S.writing.then(async () => {
-    const mine = await takeLock(host);
-    try {
-      return await fn();
-    } finally {
-      await dropLock(host, mine);
-    }
-  });
-  S.writing = run.catch(() => {
-    return;
-  });
-  return run;
-}
-
 // hooks/app/worktree.ts
 var PLAIN_MARKER = ".symcc-plain";
 var madeAsPlain = async ($, dir) => !await $.fs.exists(`${dir}/.git`) && await $.fs.exists(`${dir}/${PLAIN_MARKER}`);
@@ -13463,13 +11674,13 @@ async function defFiles(host, k, dir, shown, broken) {
   return out;
 }
 function skippedDef(host, k, file, reason) {
-  const note2 = skippedRoleNote(file, reason, S.N.name);
-  host.ui.log(note2, { to: "debug" });
+  const note = skippedRoleNote(file, reason, S.N.name);
+  host.ui.log(note, { to: "debug" });
   if (k.skipped.get(file) === reason)
     return;
   k.skipped.set(file, reason);
   host.ui.toast(S.N.toast(`skipped ${file}: ${reason}`));
-  tellLead(host, `${note2}. That ${k.noun} can't be used until the file is fixed ${k.fixHint}`);
+  tellLead(host, `${note}. That ${k.noun} can't be used until the file is fixed ${k.fixHint}`);
 }
 async function builtInDefs(host, k) {
   return typeof k.builtIn === "string" ? defFiles(host, k, `${host.plugin.root}/${k.builtIn}`, k.builtIn) : k.builtIn();
@@ -13667,6 +11878,65 @@ function resetRoleView() {
   roleView.confirmReset = false;
   roleView.naming = null;
   roleView.prompt = "";
+}
+
+// hooks/app/slow-log.ts
+var SLOW_MS = 200;
+var LAG_BEAT_MS = 250;
+var LAG_LATE_MS = 1000;
+var SLOW_LINES = 500;
+var SLOW_LOG_FILE = "slow.log";
+var slowClock = { now: () => Date.now() };
+var queue = Promise.resolve();
+function addLine(host, line) {
+  if (!S.root || S.fresh || S.guardOnly)
+    return Promise.resolve();
+  const file = `${S.root}/${S.N.dir}/${SLOW_LOG_FILE}`;
+  queue = queue.then(async () => {
+    const old = await host.fs.read(file).catch(() => "");
+    const lines = old.split(`
+`).filter(Boolean);
+    lines.push(line);
+    await host.fs.write(file, lines.slice(-SLOW_LINES).join(`
+`) + `
+`);
+  }).catch(() => {
+    return;
+  });
+  return queue;
+}
+function note(host, step, started2) {
+  const ms3 = slowClock.now() - started2;
+  if (ms3 > SLOW_MS)
+    addLine(host, `${new Date(slowClock.now()).toISOString()} ${step} ${ms3} ms`);
+}
+async function timed(host, step, fn) {
+  const started2 = slowClock.now();
+  try {
+    return await fn();
+  } finally {
+    note(host, step, started2);
+  }
+}
+function timedSync(host, step, fn) {
+  const started2 = slowClock.now();
+  try {
+    return fn();
+  } finally {
+    note(host, step, started2);
+  }
+}
+var lag;
+function startLagTimer(host) {
+  lag?.cancel();
+  let last = slowClock.now();
+  lag = host.clock.every(LAG_BEAT_MS, () => {
+    const t = slowClock.now();
+    const late = t - last - LAG_BEAT_MS;
+    last = t;
+    if (late > LAG_LATE_MS)
+      addLine(host, `${new Date(t).toISOString()} lag ${late} ms late`);
+  });
 }
 
 // hooks/app/merge-line.ts
@@ -14277,7 +12547,7 @@ ${m.stderr}`))
   if (skipped)
     testsRun = false;
   if (testsRun && cmds.length) {
-    const failed2 = await (async () => {
+    const failed = await (async () => {
       await markStep($, t, "testing", stopped2);
       for (const cmd of cmds) {
         await refresh();
@@ -14305,13 +12575,13 @@ ${r.stderr}`) };
         await recordPassedTree($, tree, cmds);
       return;
     })();
-    if (failed2)
-      return failed2;
+    if (failed)
+      return failed;
   }
   const passed = proseSkip ? `; ${PROSE_TESTS_SKIPPED}` : skipped ? `; ${testsSkippedText(tree)}` : docsRun ? `; ${PROSE_DOCS_CHECKS}` : "; tests passed";
   const flag = testsWithChangesOf(b);
   const size = await sizeOf($, main, candidate, repo);
-  const untested = mode !== "approve" && flag !== "off" && !isInvestigation(t) && untestedChange(changed) ? untestedText(t.id) : "";
+  const untested = mode !== "approve" && flag !== "off" && workflowOf(t).end === "merge" && untestedChange(changed) ? untestedText(t.id) : "";
   const flagged = untested ? { untested } : {};
   if (noVerdict)
     return { ok: true, review: true, noVerdict, ...size ? { size } : {}, ...flagged, detail: `checks passed, but ${noVerdict}; ready for review, nothing merged yet` };
@@ -14403,7 +12673,7 @@ var sharedValues = (t, dir) => ({
 });
 var investigationValues = (t, dir) => ({
   ...sharedValues(t, dir),
-  ...isErrand(t) ? {
+  ...workflowOf(t).end === "done" ? {
     job: "This task is an errand: do the work the task asks for, then hand back a short report. Nothing is committed, tested or merged; the task ends done on its own with your report kept.",
     may_run: "Do the work the task asks for, including outside the project (for example in other folders), but",
     hand_back: "hand back a short report of what you did and where (paths, results). Write it for the owner, in plain words."
@@ -14429,6 +12699,232 @@ var changeValues = (t, b, dir) => ({
   files: `Files you may change: ${filesBody(t.files)}`,
   test_command: workerTestText(S.N.name, testCommandsOf(b, t))
 });
+
+// hooks/app/events.ts
+var EVENT_LOG_LINES = 5000;
+var eventsFile = () => `${S.root}/${S.N.dir}/events.jsonl`;
+async function logEvents(events, host) {
+  if (!S.root)
+    return;
+  const file = eventsFile();
+  const old = await host.fs.read(file).catch(() => "");
+  const lines = [...String(old ?? "").split(`
+`).filter((l) => l.trim()), ...events.map((e) => JSON.stringify(e))];
+  const tmp = `${file}.tmp-${Math.random().toString(36).slice(2, 10)}`;
+  await host.fs.write(tmp, lines.slice(-EVENT_LOG_LINES).join(`
+`) + `
+`);
+  const r = await host.run(["mv", "-f", tmp, file]);
+  if (r.exitCode !== 0) {
+    await host.run(["rm", "-f", tmp]).catch(() => {
+      return;
+    });
+    throw new Error(`couldn't save ${S.N.dir}/events.jsonl: ${(r.stderr || r.stdout).trim().slice(0, 200)}`);
+  }
+}
+var listeners = new Set;
+var failed = new WeakSet;
+function onTaskEvent(fn) {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+function reportOnce(host, fn, what, e) {
+  if (failed.has(fn))
+    return;
+  failed.add(fn);
+  try {
+    host.ui.toast(S.N.toast(`${what}: ${e?.message ?? String(e)}`));
+  } catch {}
+}
+async function logTaskEvents(host, events) {
+  if (!events.length)
+    return;
+  await logEvents(events, host).catch((e) => reportOnce(host, logEvents, "the activity log was not written", e));
+}
+async function emitTaskEvents(host, events) {
+  if (!events.length)
+    return;
+  for (const fn of [...listeners]) {
+    try {
+      await fn(events, host);
+    } catch (e) {
+      reportOnce(host, fn, "a task event listener failed", e);
+    }
+  }
+}
+
+// hooks/app/org-mem.ts
+async function readGuide(host) {
+  try {
+    return await host.fs.read(path(orgMemFile(S.N.dir)));
+  } catch {
+    return null;
+  }
+}
+async function orgMemText(host, project) {
+  const keep = typeof project === "string" ? [project] : project;
+  return orgMemSection(orgMemForProjects(await readGuide(host), Object.keys(S.projects), keep), orgMemFile(S.N.dir));
+}
+async function keepSuggestions(host, id, answer) {
+  if (!S.root)
+    return;
+  const b = await load(host).catch(() => null);
+  const t = b ? find(b, id) : undefined;
+  if (!t)
+    return;
+  const next = addSuggestions(t.suggested, answer);
+  if (next.length === (t.suggested?.length ?? 0))
+    return;
+  await change(host, (b2) => {
+    const cur = find(b2, id);
+    if (!cur)
+      return b2;
+    const all = addSuggestions(cur.suggested, answer);
+    return all.length === (cur.suggested?.length ?? 0) ? b2 : patchTask(b2, id, { suggested: all }, now(), S.N.dir);
+  }).catch(() => {
+    return;
+  });
+}
+async function onDoneOrDropped(events, host) {
+  if (S.guardOnly || !S.root)
+    return;
+  const ends = events.filter((e) => e.kind === "state" && isFinished({ status: e.to }));
+  if (!ends.length)
+    return;
+  const b = await load(host);
+  const ids = ends.map((e) => e.task).filter((id) => (find(b, id)?.suggested?.length ?? 0) > 0);
+  if (!ids.length)
+    return;
+  const told = await change(host, (x) => {
+    const out = [];
+    let y = x;
+    for (const id of ids) {
+      const t = find(y, id);
+      if (!t?.suggested?.length || !isFinished(t))
+        continue;
+      if (t.status === "done")
+        out.push([id, t.suggested]);
+      y = { ...y, tasks: y.tasks.map((z) => z.id === id ? (({ suggested: _, ...rest }) => rest)(z) : z) };
+    }
+    return [y, out];
+  });
+  for (const [id, lines] of told)
+    tellLead(host, suggestedText(id, lines, toolName("orgmem")));
+}
+onTaskEvent(onDoneOrDropped);
+function newNotes(a) {
+  const all = Array.isArray(a.notes) ? a.notes : [a.notes ?? a.note];
+  const shared = typeof a.topic === "string" ? a.topic : "";
+  const out = [];
+  for (const x of all) {
+    if (typeof x === "string") {
+      if (x.trim())
+        out.push({ text: x, topic: shared });
+    } else if (x && typeof x === "object" && typeof x.text === "string" && x.text.trim()) {
+      const t = x.topic;
+      out.push({ text: x.text, topic: typeof t === "string" ? t : shared });
+    }
+  }
+  return out;
+}
+async function orgMemTool(host, a) {
+  if (!S.root)
+    return "No project folder yet.";
+  const file = orgMemFile(S.N.dir);
+  const action = typeof a.action === "string" && a.action.trim() ? a.action.trim().toLowerCase() : "list";
+  const date = now().slice(0, 10);
+  const save = (text) => safeWrite(host, path(file), text, "the organizational memory (org-mem)");
+  const which = typeof a.which === "number" || typeof a.which === "string" ? a.which : undefined;
+  if (action === "list")
+    return orgMemList(await readGuide(host), file);
+  return oneAtATime(file, async () => {
+    const old = await readGuide(host);
+    if (action === "add") {
+      const notes = newNotes(a);
+      if (!notes.length)
+        throw new Error("add needs notes: one or more {text, topic}");
+      const r = orgMemAdd(old, notes, date);
+      const parts = [];
+      if (r.full)
+        parts.push(`Not added: ${file} would go past ${ORG_MEM_MAX_LINES} lines. Remove or replace a note first (action list shows them).`);
+      if (r.added.length) {
+        await save(r.text);
+        parts.push(`Added to ${file}: ${r.added.map((x) => `"${x}"`).join(", ")}.`);
+      }
+      if (r.repeats.length)
+        parts.push(`Not added, already there (or close to a note there; use replace to improve it): ${r.repeats.map((x) => `"${x}"`).join(", ")}.`);
+      if (r.bad.length)
+        parts.push(`Not added (empty, looks secret or is file contents): ${r.bad.length}.`);
+      if (r.noTopic.length)
+        parts.push(`Not added, no good topic (${BAD_TOPIC}): ${r.noTopic.map((x) => `"${x}"`).join(", ")}.`);
+      return parts.join(`
+`);
+    }
+    if (action === "topic") {
+      const from = typeof a.from === "string" && a.from.trim() ? a.from : undefined;
+      const r = orgMemSetTopic(old, which, typeof a.topic === "string" ? a.topic : "", from, date);
+      const missing = r.missing.length ? ` No note ${r.missing.join(", ")} (skipped).` : "";
+      if (r.why)
+        return `Topics not changed: ${r.why}.${missing}`;
+      if (r.changed.length)
+        await save(r.text);
+      const t = cleanTopic(a.topic);
+      return r.changed.length ? `Set topic "${t}" on ${r.changed.length === 1 ? "note" : "notes"} ${r.changed.map((x) => x.n).join(", ")} in ${file}.${missing}` : `Those notes already have topic "${t}": nothing changed.${missing}`;
+    }
+    if (which === undefined)
+      throw new Error(`${action} needs which: the note's number (see action list) or its text`);
+    if (action === "remove") {
+      const r = orgMemRemove(old, which);
+      if (!r.removed)
+        return `No note ${JSON.stringify(which)} in ${file} (a number from action list, or the note's text): nothing removed.`;
+      await save(r.text);
+      return `Removed note ${r.removed.n} from ${file}: "${r.removed.text}".`;
+    }
+    if (action === "replace") {
+      const by = typeof a.by === "string" ? a.by : typeof a.note === "string" ? a.note : "";
+      const r = orgMemReplace(old, which, by, date, typeof a.topic === "string" ? a.topic : undefined);
+      if (r.why)
+        return `Not replaced: ${r.why}.`;
+      await save(r.text);
+      return `Replaced note ${r.old.n} in ${file}: "${r.old.text}" is now "${r.now}" [${r.topic}].`;
+    }
+    throw new Error(`action must be list, add, remove, replace or topic (got ${JSON.stringify(a.action)})`);
+  });
+}
+async function moveOldOrgMem(host) {
+  if (S.guardOnly || !S.root)
+    return;
+  const to = path(orgMemFile(S.N.dir));
+  try {
+    await oneAtATime(orgMemFile(S.N.dir), async () => {
+      const r = dropTaskIds(await readGuide(host));
+      if (r.changed)
+        await safeWrite(host, to, r.text, "the organizational memory (org-mem)");
+    });
+  } catch {}
+}
+var orgMemView = { open: false, confirm: null };
+function resetOrgMemView() {
+  orgMemView.open = false;
+  orgMemView.confirm = null;
+}
+async function orgMemNow(host) {
+  return { notes: S.root ? orgMemNotes(await readGuide(host)) : [], file: orgMemFile(S.N.dir) };
+}
+async function deleteOrgMem(host, n, expect, key) {
+  if (!S.root)
+    return { ok: false, text: "No project folder yet." };
+  const file = orgMemFile(S.N.dir);
+  return oneAtATime(file, async () => {
+    const old = await readGuide(host);
+    const { text, removed } = deleteOrgMemNote(old, n, expect, key);
+    if (!removed)
+      return { ok: false, text: `No note ${n} in ${file} (it may have changed): nothing deleted.` };
+    await safeWrite(host, path(file), text, "the organizational memory (org-mem)");
+    noteForLead(`The owner deleted org-mem note ${n}: "${brief(removed.text)}"; numbers after it moved up.`);
+    return { ok: true, text: `Deleted note ${n} from ${file}${removed.date ? ` (${removed.date})` : ""}.` };
+  }).catch((err) => ({ ok: false, text: `Couldn't delete note ${n}: ${err?.message ?? err}` }));
+}
 
 // hooks/app/debrief.ts
 var debriefs = new Map;
@@ -14745,6 +13241,11 @@ async function haltCheckersOf($, why, which) {
 }
 
 // hooks/app/kinds.ts
+var workflowArg = (a) => {
+  if (a.workflow === undefined || a.workflow === "")
+    return;
+  return isWorkflowName(a.workflow) ? a.workflow : `Nothing changed: bad workflow ${JSON.stringify(a.workflow)}; the workflows are: ${WORKFLOW_NAMES.join(", ")}`;
+};
 var KINDS = {
   noun: "task type",
   plural: "kinds",
@@ -14765,9 +13266,17 @@ var KINDS = {
   oneText: leadKindText,
   counts: "for the next task on",
   noDescription: "description is missing: say in a few words what this task type is (the lead reads it to choose)",
-  added: (a, description) => ({ description, body: typeof a.body === "string" ? a.body : "" }),
-  edited: (cur, a, description) => ({ description, body: typeof a.body === "string" ? a.body : cur.body, ...cur.off ? { off: true } : {} }),
-  turned: (cur, off) => ({ description: cur.description, body: cur.body, off }),
+  added: (a, description) => {
+    const w = workflowArg(a);
+    return typeof w === "string" && !isWorkflowName(w) ? w : { description, body: typeof a.body === "string" ? a.body : "", workflow: w ?? "code" };
+  },
+  edited: (cur, a, description) => {
+    const w = workflowArg(a);
+    if (typeof w === "string" && !isWorkflowName(w))
+      return w;
+    return { description, body: typeof a.body === "string" ? a.body : cur.body, workflow: w ?? cur.workflow, ...cur.off ? { off: true } : {} };
+  },
+  turned: (cur, off) => ({ description: cur.description, body: cur.body, workflow: cur.workflow, off }),
   alwaysOn: (name, off) => off && ALWAYS_ON_KINDS.includes(name) ? `${name} can't be turned off: it is one of the two ways a task runs (${ALWAYS_ON_KINDS.join(" and ")})` : "",
   offSaid: "the lead won't pick it for a new task and add refuses it; tasks that already have it keep it"
 };
@@ -14777,8 +13286,10 @@ function loadKinds(host) {
 async function leadKinds(host, a) {
   return (await changeKind(host, a)).text;
 }
-function changeKind(host, a) {
-  return manageDefs(host, KINDS, a);
+async function changeKind(host, a) {
+  const r = await manageDefs(host, KINDS, a);
+  const edited = a.action === "edit" && r.ok && isWorkflowName(a.workflow);
+  return edited ? { ...r, text: `${r.text}; tasks that already have it keep how they run` } : r;
 }
 var kindView = {
   list: false,
@@ -15004,6 +13515,21 @@ async function playSample(host, set) {
   return null;
 }
 
+// hooks/app/lead-usage-file.ts
+var leadUsageFile = () => path(`${S.N.dir}/lead-usage.json`);
+async function recordLeadUsage(host, range, nowMs) {
+  const file = leadUsageFile();
+  const text = await host.fs.read(file).catch(() => null);
+  if (!host.features.leadUsage)
+    return { usage: null, file: parseLeadUsage(text) };
+  const usage = await host.lead.usage(S.root, range, nowMs).catch(() => null);
+  const unreadable = text === null && await host.fs.exists(file).catch(() => false);
+  const next = !unreadable && usage && Array.isArray(usage.lead) ? addLeadCalls(text, usage.lead, nowMs) : null;
+  if (next !== null)
+    await host.fs.write(file, next).catch(() => {});
+  return { usage, file: parseLeadUsage(next ?? text) };
+}
+
 // hooks/app/scout-edit.ts
 async function readScoutFile(host, scout) {
   const rel = safeScoutFile(scout, S.N.name);
@@ -15120,6 +13646,139 @@ function sizeSegs(t) {
   return [...where ? [{ text: where, color: "inactive" }, dot()] : [], { text: sizeText(z).split(" · ")[0], color: "inactive" }, dot(), { text: added, color: "success" }, { text: " ", color: "text" }, { text: removed, color: "error" }];
 }
 var EDIT_WORD = "Edit ".trim();
+
+// hooks/app/archive.ts
+var MOST_ARCHIVE_FILES = 1000;
+async function readArchiveFile(host) {
+  const base = path(S.N.archiveFile);
+  const texts = [];
+  const tasks = new Map;
+  for (let i = 0;i < MOST_ARCHIVE_FILES; i++) {
+    const file = archiveChunkFile(base, i);
+    if (!await host.fs.exists(file).catch(() => false))
+      break;
+    const text = await readWhole(host, file);
+    texts.push({ file, text });
+    const r = readArchive(text);
+    if (r.broken)
+      return { archive: emptyArchive(), text, texts, broken: i ? `${fileName(file)}: ${r.broken}` : r.broken };
+    for (const t of r.archive.tasks) {
+      tasks.delete(t.id);
+      tasks.set(t.id, t);
+    }
+  }
+  return { archive: { version: 1, tasks: [...tasks.values()] }, text: texts[0]?.text ?? null, texts };
+}
+async function reportBroken(host, text, reason) {
+  if (S.archiveBroken === text)
+    return;
+  S.archiveBroken = text;
+  const copy = `${S.N.archiveFile}.broken-${now().replace(/[:.]/g, "-")}`;
+  const ok = await host.fs.write(path(copy), text).then(() => true, () => false);
+  const msg = brokenArchiveText(S.N.archiveFile, reason, ok ? copy : undefined);
+  host.ui.toast(S.N.toast(msg));
+  tellLead(host, msg);
+}
+async function saveArchive(host, a) {
+  const base = path(S.N.archiveFile);
+  const chunks = archiveChunks(a.tasks);
+  for (let i = 0;i < chunks.length; i++) {
+    const file = archiveChunkFile(base, i);
+    const now3 = await host.fs.exists(file).catch(() => false) ? await readWhole(host, file).catch(() => null) : null;
+    if (now3 !== chunks[i])
+      await safeWrite(host, file, chunks[i], i ? `the archive (${fileName(file)})` : "the archive");
+  }
+  for (let i = chunks.length;i < MOST_ARCHIVE_FILES; i++) {
+    const file = archiveChunkFile(base, i);
+    if (!await host.fs.exists(file).catch(() => false))
+      break;
+    await host.run(["rm", "-f", file]).catch(() => {
+      return;
+    });
+  }
+}
+async function renameArchivedScoutOrigins(host, known) {
+  if (await migrateIfOld(host))
+    return [];
+  return locked(host, async () => {
+    const r = await readArchiveFile(host);
+    if (r.broken)
+      return [];
+    const next = renameScoutOrigins(r.archive.tasks, S.N.name, known);
+    if (next.renamed.length)
+      await saveArchive(host, { ...r.archive, tasks: next.tasks });
+    return next.renamed;
+  });
+}
+async function archiveOld(host, nowMs = Date.now(), force = false) {
+  if (!S.driving)
+    return [];
+  if (!force && nowMs - S.lastArchive < ARCHIVE_EVERY_MS)
+    return [];
+  S.lastArchive = nowMs;
+  if (await migrateIfOld(host))
+    return [];
+  const moved = await locked(host, async () => {
+    const b = await load(host);
+    if (!onHere(b))
+      return null;
+    const old = toArchive(b, nowMs).filter((t) => !isStubbed(t.id));
+    if (!old.length)
+      return null;
+    const r = await readArchiveFile(host);
+    if (r.broken) {
+      await reportBroken(host, r.text ?? "", r.broken);
+      return null;
+    }
+    S.archiveBroken = "";
+    try {
+      await saveArchive(host, addToArchive(r.archive, old));
+    } catch (e) {
+      host.ui.toast(S.N.toast(`old tasks were not archived: ${e.message}`));
+      return null;
+    }
+    const { board: after, events } = await writeBoard(host, b, removeArchived(b, old));
+    return [after, old.map((t) => t.id), events];
+  });
+  if (!moved)
+    return [];
+  await emitTaskEvents(host, moved[2]);
+  await publish(host, moved[0]);
+  return [...moved[1]];
+}
+async function findArchived(host, id) {
+  const r = await readArchiveFile(host).catch(() => null);
+  if (!r || r.broken)
+    return;
+  const n = normId(id);
+  return r.archive.tasks.find((t) => t.id === n);
+}
+var archivedText = (id) => `${id} is archived (in ${S.N.archiveFile}); archived tasks can't be changed. Add a new task instead.`;
+async function bringBackArchived(host, id) {
+  const failed2 = await migrateIfOld(host);
+  if (failed2)
+    throw new Error(failed2);
+  const t = await findArchived(host, id);
+  if (!t)
+    throw new Error(`${normId(id)} is not on the board`);
+  if (t.status !== "dropped")
+    throw new Error(archivedText(t.id));
+  const [after, events] = await locked(host, async () => {
+    const b = await load(host);
+    if (find(b, t.id))
+      return [b, []];
+    const y = await writeBoard(host, b, bringBack(b, t, now()));
+    const r = await readArchiveFile(host);
+    if (!r.broken)
+      await saveArchive(host, { version: 1, tasks: r.archive.tasks.filter((x) => x.id !== t.id) }).catch(() => {
+        return;
+      });
+    return [y.board, y.events];
+  });
+  await emitTaskEvents(host, events);
+  await publish(host, after);
+  return `${t.id} brought back from the archive and queued`;
+}
 
 // hooks/app/projects.ts
 var expand = (p) => {
@@ -15950,9 +14609,9 @@ async function approve(host, id, keepNote = false) {
     outcomes.set(id, "failed");
   const b = await load(host);
   const t = reviewTask(b, id, "approve");
-  if (isInvestigation(t) && keepNote && workspaceNow() && !t.project)
+  if (workflowOf(t).end !== "merge" && keepNote && workspaceNow() && !t.project)
     throw new Error(`${t.id} has no project, and a note is a docs task that needs one on a board over several repos (${projectNames().join(", ")}): give ${t.id} a project (${S.N.name} change project), then keep it as a note`);
-  if (isInvestigation(t))
+  if (workflowOf(t).end !== "merge")
     return endInvestigation(host, t, keepNote);
   if (keepNote)
     throw new Error(`${t.id} is a change task: keep_note is only for an answered investigation. Approve it without keep_note to merge it.`);
@@ -16500,7 +15159,7 @@ async function moveStage($, id, word) {
   if (stage !== "work" && t.status === "doing" && !checkingNow(t.id) && t.live?.phase !== "checker")
     throw new Error(`${t.id}'s worker is still running; move it to work, or wait until it hands back`);
   if (stage !== "work") {
-    if (isInvestigation(t))
+    if (workflowOf(t).end !== "merge")
       throw new Error(`${t.id} is an investigation: it has no work to check, test or review`);
     if (projectGone(t))
       throw new Error(`${t.id} can't be moved to ${stage} now: ${projectGone(t)}`);
@@ -16634,7 +15293,7 @@ async function markMerged($, id, by) {
     throw new Error(`${t.id} is already done`);
   if (!MERGED_OUTSIDE_FROM.includes(t.status))
     throw new Error(`${t.id} is ${STATUS_WORD[t.status]}; only a task that is to do, running, failed, waiting, paused, in review or dropped can be marked as merged`);
-  if (isInvestigation(t))
+  if (workflowOf(t).end !== "merge")
     throw new Error(`${t.id} is an investigation: it has nothing to merge`);
   if (mergingNow(t.id))
     throw new Error(MERGING_TEXT(t.id));
@@ -16790,7 +15449,7 @@ function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width2 = 80, of
   }
   heading2(LIVE_SECTIONS.today);
   under(liveNowSegs(view, liveLanes(view, nowMs), nowMs, inner));
-  for (const t of liveTodayLines(view, nowMs, inner, offsetMin, !lanes.length))
+  for (const t of liveTodayLines(view, nowMs, inner, offsetMin))
     under(t);
   const om = liveOrgMem(notes, w);
   out.push("");
@@ -16800,9 +15459,8 @@ function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width2 = 80, of
   for (const x of om.newest)
     under(x.segs);
   out.push("", statusHint(name));
-  if (lanes.length)
-    for (const x of liveLegend(inner))
-      out.push(LIVE_INDENT + x);
+  for (const x of liveLegend(inner))
+    out.push(LIVE_INDENT + x);
   return out.join(`
 `);
 }
@@ -17050,7 +15708,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   setting); change merge_into moves one task to another existing branch.
   settings: test_commands (must pass before a merge), docs_test_commands (run instead of them
   when a prose-only role changed only prose, none by default), test_minutes (how many minutes each test
-  command may run before merging, 1-120, 10 by default), max_parallel (workers at once, 1-8),
+  command may run before merging, 1-120, 10 by default), max_parallel (agents at once, workers and checkers, 1-8),
   max_minutes (a worker running longer makes symcc ask you for more time), auto_retries (new tries on their own
   after failing tests, 2 by default), archive_days (done and dropped tasks older than this
   many days move to the archive, 14 by default, 0 = never), ${features.panel ? `open_on_start (open the board panel when a
@@ -17079,7 +15737,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   After each worker finishes, the lead gets a "[${S.N.name}] Board update" message and decides what
   to do next: retry, change, split, ask you, or drop.`,
   workers: `Workers
-  • Up to max_parallel run at once (3 by default), one per task.
+  • Up to max_parallel agents (workers and checkers) run at once (3 by default), one per task.
   • Run now (on a task's page, or /${S.N.name}-task T-5 run) starts one at once: even when
     every slot is busy (one over; nothing else starts until back under) or the board is
     paused (only that one starts). One that waits on unfinished tasks asks first.
@@ -17272,7 +15930,7 @@ var TOOLS = () => [
   {
     name: "kinds",
     description: `List, add, edit, reset, remove, turn off or turn on the task types (built-in ones in the plugin's kinds/ folder, the owner's own in ${S.N.dir}/kinds/<name>.md). action "list" (the default): every task type with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that task type in full (front matter and body). "add": writes ${S.N.dir}/kinds/<name>.md (name: letters, digits, - and _; description needed; optional body); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in task type is first copied to ${S.N.dir}/kinds/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added task type's file (confirm with the owner first). "off": the task type is never picked for a new task and add refuses it (change and investigation can't be turned off; tasks that already have it keep it); "on" turns it back on. Only change task types when the owner asks.`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "reset", "remove", "off", "on"], description: "What to do; list when left out." }, name: { type: "string", description: "The task type name, e.g. chore (letters, digits, - and _)." }, description: { type: "string", description: "For add / edit: what this task type is, in a few words (the lead reads it to choose)." }, body: { type: "string", description: "For add / edit: free text about the task type (the file's body)." } } }
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "reset", "remove", "off", "on"], description: "What to do; list when left out." }, name: { type: "string", description: "The task type name, e.g. chore (letters, digits, - and _)." }, description: { type: "string", description: "For add / edit: what this task type is, in a few words (the lead reads it to choose)." }, body: { type: "string", description: "For add / edit: free text about the task type (the file's body)." }, workflow: { type: "string", enum: [...WORKFLOW_NAMES], description: `For add / edit: how tasks of this type run: ${WORKFLOW_NAMES.map((w) => `${w} (${WORKFLOWS[w].summary})`).join("; ")}. add: code when left out; edit: kept when left out. Tasks that already have the type keep how they run.` } } }
   },
   {
     name: "orgmem",
@@ -17287,7 +15945,7 @@ var TOOLS = () => [
   },
   {
     name: "settings",
-    description: "Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Scouts, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_commands (shell commands that must pass before merging), docs_test_commands (shell commands, same shape and limit as test_commands, default none: run instead of test_commands when a task of a prose-only role (code: false) changed only prose, e.g. a docs link check; none: such a change runs no test), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries; anything else is refused), max_parallel (workers at once), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify (\"voice\", \"sound 1\", \"sound 2\", \"sound 3\" or \"off\": what plays when a task is merged or a question from a worker waits for the owner: \"voice\" says \"symcc: T-3 done\" / \"symcc: T-5 needs you\" out loud (the project name first), \"sound N\" a short chime from sound set N, each set with its own \"done\" and \"needs you\" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), scout_findings (\"auto\", the default: you decide, and a scout finding you add goes to todo and runs; \"backlog\": every task added with origin_by scout goes to the backlog, whatever you ask, and starts only when the owner moves it to todo), tests_with_changes (\"ask\", the default: a change task whose commit edits code but no test file still merges and you are told \"T-3 changed code but no test\"; \"review\": such a task waits for the owner to review it instead of merging; \"off\": not checked; docs-only changes are never flagged), checker (\"off\", the default, or \"on\": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode (\"paused\": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; \"review\": work runs and every finished task that passes waits for the owner to approve or reject it; \"auto\", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).",
+    description: "Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Scouts, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_commands (shell commands that must pass before merging), docs_test_commands (shell commands, same shape and limit as test_commands, default none: run instead of test_commands when a task of a prose-only role (code: false) changed only prose, e.g. a docs link check; none: such a change runs no test), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries; anything else is refused), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify (\"voice\", \"sound 1\", \"sound 2\", \"sound 3\" or \"off\": what plays when a task is merged or a question from a worker waits for the owner: \"voice\" says \"symcc: T-3 done\" / \"symcc: T-5 needs you\" out loud (the project name first), \"sound N\" a short chime from sound set N, each set with its own \"done\" and \"needs you\" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), scout_findings (\"auto\", the default: you decide, and a scout finding you add goes to todo and runs; \"backlog\": every task added with origin_by scout goes to the backlog, whatever you ask, and starts only when the owner moves it to todo), tests_with_changes (\"ask\", the default: a change task whose commit edits code but no test file still merges and you are told \"T-3 changed code but no test\"; \"review\": such a task waits for the owner to review it instead of merging; \"off\": not checked; docs-only changes are never flagged), checker (\"off\", the default, or \"on\": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode (\"paused\": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; \"review\": work runs and every finished task that passes waits for the owner to approve or reject it; \"auto\", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).",
     inputSchema: { type: "object", properties: { project: { type: "string", description: "A project name: with test_commands, sets that project's own test commands (a task of that project merges with them instead of the board's); with path, adds the project (a repo's top folder anywhere on disk; test_commands may come in the same call) or moves it; with remove, takes it out. Add, move and remove only after the owner said yes." }, path: { type: "string", description: "The full path of the repo (~ allowed). Without project, adds it named after its folder (a taken name is refused with a <parent>-<name> suggestion; an already added path answers with its name). With project: a new name adds the project; an existing one moves it (only while none of its open tasks has a copy or branch)." }, remove: { type: "boolean", description: "With project: true removes the project (refused while open tasks use it)." }, test_commands: { type: "array", items: { type: "string" } }, docs_test_commands: { type: "array", items: { type: "string" }, description: "Run instead of test_commands when a prose-only role (code: false) changed only prose; [] for none (such a change then runs no test)." }, test_minutes: { type: "number", description: "Minutes each test command may run before merging: a whole number 1-120 (default 10)." }, max_parallel: { type: "number" }, max_minutes: { type: "number" }, auto_retries: { type: "number" }, archive_days: { type: "number", description: "Done and dropped tasks older than this many days move to archive.json; 0 = never." }, open_on_start: { type: "boolean" }, notify: { type: "string", enum: ["voice", "sound 1", "sound 2", "sound 3", "off"] }, scout_findings: { type: "string", enum: ["auto", "backlog"], description: "auto (default): you decide where a scout finding goes; backlog: every task added with origin_by scout goes to the backlog." }, tests_with_changes: { type: "string", enum: ["off", "ask", "review"], description: "A change task that edits code but no test file: ask (default) merges and tells you; review waits for the owner; off does nothing." }, checker: { type: "string", enum: ["off", "on"], description: "on: a fresh checker tries to break each change before it joins the merge queue, where its tests run; off (default): no checker." }, mode: { type: "string", enum: ["paused", "review", "auto"] } } }
   },
   {
@@ -17307,7 +15965,10 @@ async function statsText($, args, full, readOnly = false) {
   const r = await readArchiveFile($).catch((e) => ({ archive: { version: 1, tasks: [] }, broken: e?.message ?? String(e) }));
   const archiveProblem = r.broken ? `${S.N.archiveFile} can't be read (${r.broken})` : !r.archive.tasks.length && archivedCount(b) ? `${archivedCount(b)} archived tasks, but ${S.N.archiveFile} holds none` : undefined;
   const nowMs = Date.now();
-  const team = { ...$.features.leadUsage ? await $.lead.usage(S.root, range, nowMs) : { leadProblem: LEAD_USAGE_UNREAD }, scouts: parseScoutUsage(await $.fs.read(scoutMemoryFile()).catch(() => null)) };
+  const rec = await recordLeadUsage($, range, nowMs);
+  const saved = Object.keys(rec.file.days).length > 0;
+  const leadPart = !$.features.leadUsage ? { leadProblem: LEAD_USAGE_UNREAD } : saved ? { ...rec.usage ?? {}, lead: undefined, leadDays: rec.file.days } : rec.usage ?? { leadProblem: LEAD_USAGE_UNREAD };
+  const team = { ...leadPart, scouts: parseScoutUsage(await $.fs.read(scoutMemoryFile()).catch(() => null)) };
   const usd = (await $.session.usage().catch(() => null))?.cost?.usd;
   if (typeof usd === "number" && Number.isFinite(usd))
     team.sessionUsd = usd;
@@ -17452,7 +16113,8 @@ async function runTool($, name, a) {
       const role = str(a.role)?.trim() ? checkRole(await loadRoles($), str(a.role)) : undefined;
       const kind = await kindIn($, a);
       const project = await projectIn($, a);
-      if (!project && !isInvestigation(kind ?? kindFor(undefined, role))) {
+      const flow = workflowOfKind(S.kinds, kind ?? kindFor(undefined, role));
+      if (!project && flow.needsProject) {
         const needs = changeNeedsProject(projectNames());
         if (needs)
           throw new Error(`Nothing added: ${needs}`);
@@ -17479,7 +16141,7 @@ async function runTool($, name, a) {
         const badDeps = badAfter(b, a.after, `T-${b.next_id}`);
         if (badDeps.length)
           throw new Error(badAfterText(badDeps, "added"));
-        const [y, added] = addTask(b, { title: str(a.title) ?? "", details: str(a.details), files: a.files, after: a.after, priority: priorityIn(a), needs_review: a.needs_review === true, backlog: planBacklog(a.backlog === true || forced, S.plan), role, kind, origin: { ...said, evidence: evidenceText(o, heard) }, merge_into, project }, now(), S.N.dir);
+        const [y, added] = addTask(b, { title: str(a.title) ?? "", details: str(a.details), files: a.files, after: a.after, priority: priorityIn(a), needs_review: a.needs_review === true, backlog: planBacklog(a.backlog === true || forced, S.plan), role, kind, workflow: flow.name, origin: { ...said, evidence: evidenceText(o, heard) }, merge_into, project }, now(), S.N.dir);
         const first = b.tasks.find((x) => x.status !== "dropped" && x.status !== "done" && Date.parse(now()) - Date.parse(x.created_at) < ADD_AGAIN_MS && x.title === added.title && x.details === added.details && sameJson(x.files, added.files) && sameJson(x.after, added.after) && x.priority === added.priority && x.status === "backlog" === (added.status === "backlog") && (x.needs_review ?? false) === (added.needs_review ?? false) && (x.role ?? "") === (added.role ?? "") && (x.kind ?? "") === (added.kind ?? "") && x.merge_into === added.merge_into && (x.project ?? "") === (added.project ?? "") && sameJson({ ...x.origin, evidence: undefined, at: undefined }, { ...added.origin, evidence: undefined, at: undefined }));
         if (first) {
           again = true;
@@ -17538,8 +16200,9 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
       if (projectMoves && (await $.fs.exists(`${worktreeDir(t.id)}/.git`) || !projectGone(t) && await branchExists($, taskBranch(t), repoOf(t)))) {
         throw new Error(`Nothing changed: ${t.id} already has a copy in ${t.project || "the board folder"}; drop and re-add it, or finish it first`);
       }
-      const kind = await kindIn($, a) ?? (role && role !== t.role && isInvestigation(kindFor(undefined, role)) ? kindFor(undefined, role) : undefined);
-      if ((project !== undefined || kind !== undefined) && !(project ?? t.project) && !isInvestigation(kind ?? t)) {
+      const kind = await kindIn($, a) ?? (role && role !== t.role && workflowOf({ kind: kindFor(undefined, role) }).end !== "merge" ? kindFor(undefined, role) : undefined);
+      const kindFlow = kind !== undefined ? workflowOfKind(S.kinds, kind) : undefined;
+      if ((project !== undefined || kind !== undefined) && !(project ?? t.project) && (kindFlow ?? workflowOf(t)).needsProject) {
         const needs = changeNeedsProject(projectNames());
         if (needs)
           throw new Error(`Nothing changed: ${needs}`);
@@ -17557,13 +16220,13 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
         if (badDeps.length)
           throw new Error(badAfterText(badDeps, "changed"));
       }
-      const switching = kind !== undefined && isInvestigation(kind) !== isInvestigation(t);
-      if (switching && isInvestigation(kind)) {
+      const switching = kindFlow !== undefined && kindFlow.end === "merge" !== (workflowOf(t).end === "merge");
+      if (switching && kindFlow.end !== "merge") {
         const work = await taskWork($, t);
         if (work.commits !== 0 || work.dirty)
           throw new Error(`Nothing changed: ${t.id} has work from earlier tries on its branch${work.dirty ? " or in its folder" : ""}; drop it or make a new task for the investigation`);
       }
-      const scratchGone = switching && !isInvestigation(kind) ? () => resetScratch($, t.id) : async () => {
+      const scratchGone = switching && kindFlow?.end === "merge" ? () => resetScratch($, t.id) : async () => {
         return;
       };
       const note2 = str(a.add_details)?.trim();
@@ -17577,7 +16240,7 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
         await removeWorktree($, t.id, worktreeDir(t.id));
       const noteTimeline = (x) => note2 ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), ["note", noteAddedLine(note2)]) } : {};
       const gone = parseGoneBranch(t.status === "waiting" ? t.ask?.text ?? null : null);
-      if (projectMoves && a.merge_into === undefined && !isInvestigation(t))
+      if (projectMoves && a.merge_into === undefined && workflowOf(t).end === "merge")
         into = await homeBranch($, repoOf(project ? { project } : undefined));
       if (!into && gone && saysMergeInstead(str(a.answer) ?? "", gone.instead))
         into = gone.instead;
@@ -17599,8 +16262,10 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
           p.needs_review = a.needs_review;
         if (role)
           p.role = role;
-        if (kind)
+        if (kind) {
           p.kind = kind;
+          p.workflow = kindFlow?.name;
+        }
         if (into)
           p.merge_into = into;
         if (project !== undefined)
@@ -17888,13 +16553,13 @@ async function runNowTool($, id, anyway) {
   const waits = runNowWaits(b, t);
   if (waits.length && !anyway)
     return `${runNowQuestion(t.id, waits)} Nothing started. To start it without waiting: ${S.N.name} run with anyway: true (the owner: /${S.N.name}-task ${t.id} run anyway).`;
-  if (workspaceNow() && !isProjectName(t.project ?? "") && !isInvestigation(t))
+  if (workspaceNow() && !isProjectName(t.project ?? "") && workflowOf(t).end === "merge")
     return `${noProjectText({ ...b, tasks: [t] })}; nothing started`;
   if (projectGone(t))
     return `${t.id} didn't start: ${projectGone(t)}`;
   if (S.gitState === "no-git" || !plainTask(t) && !await taskGitReady($, b, t))
     return `${t.id} didn't start: git isn't set up ${t.project ? `in ${t.project}` : "here"} yet`;
-  const busy = workers.size + starting.size;
+  const busy = agentsBusy();
   const over = busy >= b.max_parallel ? { busy, max: b.max_parallel } : undefined;
   const paused = modeOf(b) === "paused";
   await change($, (x) => {
@@ -18065,7 +16730,7 @@ var popupWaits = new Map;
 
 // hooks/app/workers.ts
 var WORKER_PROMPT = (t, b, dir, role, guide = "", learned = "", commits2 = [], since = null) => {
-  const kind = isInvestigation(t) ? "investigation" : "change";
+  const kind = workPromptOf(workflowOf(t)) === "investigation" ? "investigation" : "change";
   const values = { ...kind === "investigation" ? investigationValues(t, dir) : changeValues(t, b, dir), learned };
   return fillPrompt(kind, { ...values, role: roleSection(role, values, t), org_mem: guide }, t, b, commits2, since);
 };
@@ -18137,7 +16802,7 @@ async function pump(host) {
   const failed2 = (id) => (err) => startFailed(host, id, err);
   const queued = [];
   for (const t of ready(b)) {
-    if (workers.size + starting.size >= b.max_parallel)
+    if (agentsBusy() >= b.max_parallel)
       break;
     if (busyHere(t.id))
       continue;
@@ -18227,10 +16892,10 @@ async function queueWorker(host, id) {
     const plainNote = plain2 ? `
 
 You work in a plain folder (no git, no branch). The board's projects are folders you may read, but never write into: ${Object.entries(S.projects).map(([n, p]) => `${n}: ${p}`).join(", ")}. Read them with your file tools. Nothing you leave here is kept: put what the owner needs in your report.` : "";
-    const errandOut = (x) => isErrand(x) ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [];
+    const errandOut = (x) => workflowOf(x).writesOutside ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [];
     const spawn = startAgent(host, { kind: "worker", prompt: WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince2(host, t, dir, Date.parse(now()))) + plainNote + (errandOut(t).length ? `
 
-You may write here (outside the project): ${errandOut(t).join(", ")}` : "") + reportsNote(reports2, t.details) + behindNote(behind, intoOf(t), why), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...role?.tools ? { tools: role.tools } : {}, ...isProseRole(role) && !isInvestigation(t) ? { prose: true } : {}, ...errandOut(t).length || !isInvestigation(t) && t.files?.length ? { files: isErrand(t) ? errandOut(t) : t.files } : {}, cwd: dir, ...role?.model ? { model: role.model } : {} }, still);
+You may write here (outside the project): ${errandOut(t).join(", ")}` : "") + reportsNote(reports2, t.details) + behindNote(behind, intoOf(t), why), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...role?.tools ? { tools: role.tools } : {}, ...isProseRole(role) && workflowOf(t).end === "merge" ? { prose: true } : {}, ...errandOut(t).length || workflowOf(t).end === "merge" && t.files?.length ? { files: workflowOf(t).end === "done" ? errandOut(t) : t.files } : {}, cwd: dir, ...role?.model ? { model: role.model } : {} }, still);
     queued = true;
     queuedWorkers.set(id, { task: id, worktree: dir, branch, since: Date.now() });
     return { started: workerStarted(host, id, before, dir, branch, spawn, t.attempts).finally(() => (starting.delete(id), queuedWorkers.delete(id))) };
@@ -18817,7 +17482,7 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
   const summary = cutLine(answer, 600) || "(no summary)";
   if (t.live?.wrap_up) {
     const limit2 = timeLimitOf(b.max_minutes, t);
-    if (isInvestigation(t)) {
+    if (workflowOf(t).end !== "merge") {
       if (gaveUp())
         return false;
       await answered(host, t, answer, summary, limit2, agentId);
@@ -18829,7 +17494,7 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
     return true;
   }
   const q = t.live?.ask;
-  const need = isInvestigation(t) ? [] : t.live?.refused ?? [];
+  const need = workflowOf(t).end !== "merge" ? [] : t.live?.refused ?? [];
   if (q) {
     const question = q.text;
     const options = q.options;
@@ -18861,7 +17526,7 @@ The task now waits for the owner, who can allow the files from the board (Allow 
     if (await writeIfSame(host, t, (cur) => ({ status: "failed", note: ENDED_EARLY_NOTE, timeline: withTimeline(cur.timeline, now(), resultEntry(t, "failed", cutLine(summary, 300), `${ENDED_EARLY_NOTE}; nothing was checked or merged`, { reason: "other", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "stopped", ENDED_EARLY_NOTE) })))
       return false;
     tellLead(host, `${t.id} "${t.title}": ${ENDED_EARLY_NOTE} (something it started was still running, but ending its turn ends its work), so nothing was checked or merged and the task failed. Its work so far is kept in its folder and branch; ${S.N.name} retry ${t.id} starts a fresh try that continues from there.`);
-  } else if (isInvestigation(t)) {
+  } else if (workflowOf(t).end !== "merge") {
     if (gaveUp())
       return false;
     await stopLeftovers(host, t, end2);
@@ -18878,7 +17543,7 @@ The task now waits for the owner, who can allow the files from the board (Allow 
     const made = [];
     const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
     await letGo?.();
-    const first = checkerOn(b) ? checkerFirst(host, t, b, w.worktree, made, stop) : undefined;
+    const first = checkerOn(b) && hasCheckStep(workflowOf(t)) ? checkerFirst(host, t, b, w.worktree, made, stop) : undefined;
     const r = await checkAndMerge(host, t, w.worktree, b, "finish", made, stop, false, release, limit, first).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
     if (r.again)
       return false;
@@ -18983,7 +17648,7 @@ async function checkerStepAgain(host, t, b, dir, fromChecker, gaveUp, release, l
     await cleanFolder(host, dir);
   const adoptedWas = fromChecker && !why && adoptedCheckers.has(t.id);
   const waited = adoptedWas ? await afterChecker(host, t, b, dir, made, stop, true) : undefined;
-  const checker2 = fromChecker || checkerOn(b) && !t.timeline.some((h) => h.text === checkerLine(tryLabel(t), { ok: true }));
+  const checker2 = fromChecker || checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some((h) => h.text === checkerLine(tryLabel(t), { ok: true }));
   const r = why ? taskWasResult(why) : await checkAndMerge(host, t, dir, b, "finish", made, stop, false, release, limit, adoptedWas ? async () => waited : checker2 ? checkerFirst(host, t, b, dir, made, stop, true) : undefined).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
   if (r.again)
     return;
@@ -19108,7 +17773,7 @@ async function answered(host, t, answer, summary, limit, agentId) {
   const text = answer.trim() || "(no answer)";
   const kept = text.length > ANSWER_MAX_CHARS ? `${text.slice(0, ANSWER_MAX_CHARS - 1)}…` : text;
   const late = limit !== undefined;
-  const errand = isErrand(t);
+  const errand = workflowOf(t).end === "done";
   if (await writeIfSame(host, t, (cur) => ({ status: "review", note: late ? ANSWERED_LATE_NOTE : ANSWERED_NOTE, answer: kept, merge_main: undefined, test_output: undefined, time_ask: undefined, wrap_up: undefined, timeline: withTimeline(cur.timeline, now(), tryEntry(t, "answered", `answered${late ? ` (time ran out after ${limit} min)` : ""}: ${cutLine(summary, 300)}`, { agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), late ? "timed out" : "finished", late ? `${ANSWERED}; ran over ${limit} min` : finishedNote({ ok: true, detail: "", answered: true })) })))
     return;
   if (errand) {
@@ -19543,12 +18208,12 @@ async function gitReady($, b, repo = S.root) {
   return s === "ok";
 }
 var workspaceNow = () => S.gitState === "ok" && S.gitRoot === "no-repo";
-var plainTask = (t) => workspaceNow() && taskProject(t) === undefined && isInvestigation(t);
+var plainTask = (t) => workspaceNow() && taskProject(t) === undefined && workflowOf(t).end !== "merge";
 var changeNeedsProject = (names) => S.gitRoot === "no-repo" && !names.length ? "name the repo it changes (a project); this board's folder is not a repo" : names.length ? `on a board over several repos a change task needs a project: ${names.join(", ")} (only an investigation or an errand may have none)` : "";
 function noProjectText(b) {
   if (!workspaceNow())
     return "";
-  const ids = b.tasks.filter((t) => isOpenTask(t) && !isProjectName(taskProject(t)) && !isInvestigation(t)).map((t) => t.id);
+  const ids = b.tasks.filter((t) => isOpenTask(t) && !isProjectName(taskProject(t)) && workflowOf(t).end === "merge").map((t) => t.id);
   if (!ids.length)
     return "";
   const many = ids.length > 1;
@@ -19666,6 +18331,1533 @@ async function initGitSteps($, dir) {
     await gitOk($, ["add", "--", ".gitignore"], dir);
   }
   await gitOk($, [...asSymcc(), "commit", "-q", "--no-verify", "--allow-empty", "-m", `Initial commit (by ${S.N.name})`], dir);
+}
+
+// hooks/app/board-name.ts
+var useFriendly = (friendly) => {
+  if (S.N.friendly !== friendly) {
+    S.N = namesFor(S.N.name, friendly);
+  }
+};
+var reposOf = () => [...new Set([S.root, ...Object.values(S.projects)].filter(Boolean))];
+async function prefixTaken(host, friendly) {
+  for (const repo of reposOf()) {
+    const r = await git(host, ["for-each-ref", "--format=%(refname)", `refs/heads/${S.N.name}/${friendly}/`], repo).catch(() => null);
+    if (r?.exitCode === 0 && r.stdout.trim())
+      return true;
+  }
+  return false;
+}
+var newFriendlyName = (host, random) => pickBoardName((n) => prefixTaken(host, n), random);
+async function renameOldBranches(host, b, friendly) {
+  const lines = [];
+  const tasks = [];
+  for (const t of b.tasks) {
+    const old = `${S.N.name}/${t.id}`;
+    const next = `${S.N.name}/${friendly}/${t.id}`;
+    if ((t.branch ?? old) !== old || projectGone(t)) {
+      tasks.push(t);
+      continue;
+    }
+    const repo = repoOf(t);
+    const has2 = (await git(host, ["rev-parse", "--verify", "-q", `refs/heads/${old}`], repo).catch(() => null))?.exitCode === 0;
+    if (!has2) {
+      tasks.push(t.branch ? { ...t, branch: next } : t);
+      continue;
+    }
+    if ((await git(host, ["rev-parse", "--verify", "-q", `refs/heads/${next}`], repo).catch(() => null))?.exitCode === 0) {
+      tasks.push(t);
+      continue;
+    }
+    const r = await git(host, ["branch", "-m", old, next], repo).catch(() => null);
+    if (r?.exitCode === 0) {
+      lines.push(`branch ${old} renamed to ${next}`);
+      tasks.push({ ...t, branch: next });
+    } else {
+      lines.push(`branch ${old} could not be renamed (${((r?.stderr || r?.stdout) ?? "git failed").trim().slice(0, 100)}); it is renamed when ${t.id} starts a try`);
+      tasks.push(t);
+    }
+  }
+  return { board: { ...b, tasks }, lines };
+}
+async function renameIfOld(host, t, repo) {
+  const old = `${S.N.name}/${t.id}`;
+  if (!S.N.friendly || (t.branch ?? old) !== old)
+    return t.branch ?? undefined;
+  const next = S.N.branch(t.id);
+  const has2 = (await git(host, ["rev-parse", "--verify", "-q", `refs/heads/${old}`], repo).catch(() => null))?.exitCode === 0;
+  if (!has2)
+    return next;
+  const r = await git(host, ["branch", "-m", old, next], repo).catch(() => null);
+  return r?.exitCode === 0 ? next : old;
+}
+
+// hooks/app/migrate-data.ts
+var MOST_ARCHIVE_FILES2 = 1000;
+var jsonOf = (text) => {
+  try {
+    return JSON.parse(text ?? "");
+  } catch {
+    return null;
+  }
+};
+async function archiveRaw(host) {
+  const out = [];
+  for (let i = 0;i < MOST_ARCHIVE_FILES2; i++) {
+    const file = archiveChunkFile(path(S.N.archiveFile), i);
+    if (!await host.fs.exists(file).catch(() => false))
+      break;
+    const text = await readWhole(host, file).catch(() => "");
+    const raw = jsonOf(text);
+    out.push({ file, text, tasks: Array.isArray(raw?.tasks) ? raw.tasks : [] });
+  }
+  return out;
+}
+async function boardForCount(host) {
+  const raw = await readBoardRaw(host);
+  const b = raw;
+  if (!b || !Array.isArray(b.tasks))
+    return raw;
+  return { ...b, tasks: b.tasks.filter((t) => !(t && typeof t === "object" && isStubbed(String(t.id)))) };
+}
+async function repoFolders(host) {
+  if (await host.fs.exists(`${S.root}/.git`).catch(() => false))
+    return [];
+  const dirs = (await host.fs.list(S.root).catch(() => [])).filter((e) => e.kind === "dir" && !e.name.startsWith(".") && e.name !== "node_modules" && e.name !== S.N.dir).map((e) => e.name);
+  const found = [];
+  for (const d of dirs)
+    if (isProjectName(d) && await host.fs.exists(`${S.root}/${d}/.git`).catch(() => false))
+      found.push(d);
+  return found.sort();
+}
+async function boardDataVersion(host) {
+  const raw = jsonOf(await host.fs.read(path(S.N.boardFile)).catch(() => null));
+  if (!isObj(raw))
+    return null;
+  if (typeof raw.data_version === "number")
+    return raw.data_version;
+  return raw.version === 1 ? 1 : null;
+}
+var toldNewer = 0;
+async function newerDataText(host) {
+  const v = await boardDataVersion(host);
+  if (v === null || v <= DATA_VERSION)
+    return S.newerData = 0, "";
+  S.newerData = v;
+  const msg = `This board's data is newer than this symcc (shape ${v}, this window knows ${DATA_VERSION}). Update symcc (claude plugin update symcc@symcc) and reload.`;
+  if (toldNewer !== v) {
+    toldNewer = v;
+    host.ui.toast(S.N.toast(msg));
+    tellLead(host, msg);
+  }
+  return msg;
+}
+async function oldInput(host, all = true) {
+  if (!all)
+    return { board: await boardForCount(host), archive: [], scouts: null, withRuns: new Set, fieldGuide: false, orgMem: false, repoFolders: await repoFolders(host), root: S.root };
+  const scoutsText = await host.fs.read(scoutMemoryFile()).catch(() => null);
+  const scouts2 = jsonOf(scoutsText);
+  const names = Object.keys(scouts2?.scouts ?? {});
+  const withRuns = new Set;
+  const unsafeScouts = names.filter((n) => safeScoutFile(n, S.N.name) === null);
+  for (const n of names)
+    if (safeScoutFile(n, S.N.name) !== null && await host.fs.exists(runsPath(n)).catch(() => false))
+      withRuns.add(n);
+  return {
+    board: await boardForCount(host),
+    archive: (await archiveRaw(host)).flatMap((a) => a.tasks),
+    scouts: scouts2,
+    withRuns,
+    unsafeScouts,
+    fieldGuide: await host.fs.exists(path(`${S.N.dir}/field-guide.md`)).catch(() => false),
+    orgMem: await host.fs.exists(path(orgMemFile(S.N.dir))).catch(() => false),
+    repoFolders: await repoFolders(host),
+    root: S.root
+  };
+}
+async function oldDataFound(host) {
+  const rows = oldDataRows(await oldInput(host));
+  return { rows, fixable: rows.some((r) => r.fix) };
+}
+var oldRowsText = (rows) => rows.map((r) => `${r.n} ${r.text}`).join("; ");
+async function migrateIfOld(host, all = true) {
+  let why = "";
+  backupOfThisTry = undefined;
+  try {
+    if (S.guardOnly || !S.root)
+      return "";
+    const newer = await newerDataText(host);
+    if (newer)
+      return newer;
+    const input = await oldInput(host, all);
+    if (!oldDataRows(input).some((r2) => r2.fix))
+      return "";
+    if (lastFailure && lastFailure.sig === await filesSignature(host))
+      return lastFailure.msg;
+    let reuse = failedBackup?.backup;
+    if (reuse && (await host.fs.list(path(reuse)).catch(() => [])).length === 0) {
+      failedBackup = null;
+      reuse = undefined;
+    }
+    const newest = await newestBackup(host);
+    const nowMs = Date.parse(now());
+    if (!reuse && newest && nowMs - newest.ms < BACKUP_EVERY_MS)
+      reuse = newest.backup;
+    await loadVersion(host);
+    const lastMs = Math.max(migratedAt, await lastMigratedMs(host, nowMs));
+    const cameBack = lastMs > 0 && nowMs - lastMs < CAME_BACK_MS;
+    const r = await migrateData(host, reuse);
+    if (r.failed)
+      why = r.failed;
+    else {
+      failedBackup = null;
+      migratedAt = nowMs;
+      if (cameBack) {
+        if (!toldOlderCopy) {
+          toldOlderCopy = true;
+          const msg3 = `an older symcc copy is writing to this board (old-shaped data came back after it was moved to the current shape; close windows still on an older symcc and restart any long-running server that loads symcc); a backup is in ${r.backup}/`;
+          host.ui.toast(S.N.toast(msg3));
+          tellLead(host, msg3);
+        }
+        return "";
+      }
+      const msg2 = `symcc moved your old data to the current shape; a backup is in ${r.backup}/`;
+      host.ui.toast(S.N.toast(msg2));
+      tellLead(host, msg2);
+      return "";
+    }
+  } catch (e) {
+    why = String(e?.message ?? e).slice(0, 150);
+  }
+  const failBackup = backupOfThisTry;
+  const msg = `symcc couldn't move your old data to the current shape (${why}); nothing was saved. Run /${S.N.name}-doctor.`;
+  lastFailure = { sig: await filesSignature(host), msg };
+  const plain2 = msg.replace(/\S*data\.before-migrate-\S*?\//g, "<backup>").replace(/[^\s/'"()]*\.\d+-[a-z0-9]+\.tmp/g, "<tmp>").replace(/(^|[\s'"(])\/[^\s'"()]*/g, "$1<path>");
+  failedBackup = failBackup && (!failedBackup || failedBackup.plain === plain2) ? { plain: plain2, backup: failBackup } : null;
+  if (plain2 !== toldFailure) {
+    toldFailure = plain2;
+    host.ui.toast(S.N.toast(msg));
+    tellLead(host, msg);
+  }
+  return msg;
+}
+var toldFailure = "";
+var backupOfThisTry;
+var failedBackup = null;
+var BACKUP_EVERY_MS = 60 * 60000;
+var CAME_BACK_MS = 24 * 60 * 60000;
+var migratedAt = 0;
+var toldOlderCopy = false;
+var backupTimeMs = (name) => {
+  const m = /(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z$/.exec(name);
+  return m ? Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) : NaN;
+};
+var COMPLETE_FILE = "backup-complete.json";
+async function newestBackup(host) {
+  const dir = path(S.N.dir);
+  let best = null;
+  for (const f of await host.fs.list(dir).catch(() => [])) {
+    if (f.kind !== "dir" || !f.name.startsWith(`data${BACKUP_MARK}`))
+      continue;
+    const ms3 = backupTimeMs(f.name);
+    if (!Number.isFinite(ms3) || best && ms3 <= best.ms)
+      continue;
+    const names = new Set((await host.fs.list(`${dir}/${f.name}`).catch(() => [])).map((e) => e.name));
+    if (names.has(COMPLETE_FILE) || names.has(MIGRATED_FILE))
+      best = { name: f.name, ms: ms3 };
+  }
+  return best ? { backup: fileName(`${dir}/${best.name}`), ms: best.ms } : null;
+}
+var MIGRATED_FILE = "migrated.json";
+async function lastMigratedMs(host, nowMs) {
+  const dir = path(S.N.dir);
+  let best = 0;
+  for (const f of await host.fs.list(dir).catch(() => [])) {
+    if (f.kind !== "dir" || !f.name.startsWith(`data${BACKUP_MARK}`))
+      continue;
+    const named = backupTimeMs(f.name);
+    if (!Number.isFinite(named) || nowMs - named >= CAME_BACK_MS)
+      continue;
+    const mark = jsonOf(await host.fs.read(`${dir}/${f.name}/${MIGRATED_FILE}`).catch(() => null));
+    const at2 = typeof mark?.at === "string" ? Date.parse(mark.at) : NaN;
+    if (Number.isFinite(at2) && mark?.version === S.version && at2 > best)
+      best = at2;
+  }
+  return best;
+}
+var lastFailure = null;
+async function filesSignature(host) {
+  const dir = path(S.N.dir);
+  const out = [];
+  const add = async (folder, keep) => {
+    for (const f of await host.fs.list(folder).catch(() => []))
+      if (f.kind === "file" && keep(f.name))
+        out.push(`${folder}/${f.name}:${f.size}:${f.mtimeMs}`);
+  };
+  await add(dir, (n) => /^(board|archive(-\d+)?|scouts)\.json$|^(org-mem|field-guide)\.md$/.test(n));
+  await add(`${dir}/${PARTS_DIR}`, (n) => n.endsWith(".json"));
+  await add(path(S.N.scouts), (n) => n.endsWith(".runs.json"));
+  return out.sort().join(`
+`);
+}
+async function backUp(host) {
+  const dir = path(S.N.dir);
+  const to = `${dir}/data${BACKUP_MARK}${now().replace(/[:.]/g, "-")}`;
+  const copy = async (from, rel) => {
+    const text = await host.fs.read(from);
+    await host.fs.write(`${to}/${rel}`, text);
+  };
+  await host.run(["mkdir", "-p", `${to}/${PARTS_DIR}`, `${to}/scouts`]);
+  const top = await host.fs.list(dir).catch(() => []);
+  for (const f of top)
+    if (f.kind === "file" && /^(board|archive(-\d+)?|scouts)\.json$|^(org-mem|field-guide)\.md$/.test(f.name))
+      await copy(`${dir}/${f.name}`, f.name);
+  for (const f of await host.fs.list(`${dir}/${PARTS_DIR}`).catch(() => []))
+    if (f.kind === "file" && f.name.endsWith(".json"))
+      await copy(`${dir}/${PARTS_DIR}/${f.name}`, `${PARTS_DIR}/${f.name}`);
+  for (const f of await host.fs.list(path(S.N.scouts)).catch(() => []))
+    if (f.kind === "file" && f.name.endsWith(".runs.json"))
+      await copy(`${path(S.N.scouts)}/${f.name}`, `scouts/${f.name}`);
+  await host.fs.write(`${to}/${COMPLETE_FILE}`, JSON.stringify({ at: now() }));
+  return fileName(to);
+}
+async function nameIfMissing(host) {
+  try {
+    if (S.guardOnly || !S.root)
+      return;
+    const raw = await readBoardRaw(host);
+    if (isObj(raw) && !isBoardName(raw.name))
+      await migrateData(host, undefined, true);
+  } catch {}
+}
+async function migrateData(host, reuseBackup, nameIt = false) {
+  if (S.guardOnly)
+    return { failed: "this window only guards a worker folder", done: [] };
+  lastFailure = null;
+  const done = [];
+  let backup;
+  try {
+    backup = reuseBackup ?? await backUp(host);
+  } catch (e) {
+    return { failed: `the backup could not be made, nothing was changed (${String(e?.message ?? e).slice(0, 120)})`, done: [] };
+  }
+  backupOfThisTry = backup;
+  done.push(`backup of the data files kept in ${backup}/`);
+  const before = oldDataRows(await oldInput(host));
+  const failed2 = await locked(host, async () => {
+    const raw = await readBoardRaw(host);
+    if (raw !== null) {
+      const unnamed = isObj(raw) && !isBoardName(raw.name) && (nameIt || (typeof raw.data_version === "number" ? raw.data_version < 3 : raw.version === 1));
+      const upgraded = upgradeBoard(raw, S.root, await repoFolders(host));
+      if (isObj(upgraded) && isObj(upgraded.projects))
+        S.projects = Object.fromEntries(Object.entries(upgraded.projects).flatMap(([n2, p]) => isObj(p) && typeof p.path === "string" && p.path ? [[n2, p.path]] : []));
+      const named = unnamed && isObj(upgraded) ? { ...upgraded, name: await newFriendlyName(host) } : upgraded;
+      const read = readBoardValue(named);
+      if (read.broken)
+        return `board.json: ${read.broken}`;
+      if (read.board.name) {
+        useFriendly(read.board.name);
+        if (unnamed)
+          done.push(`board.json: the board is named ${read.board.name}`);
+        const moved = await renameOldBranches(host, read.board, read.board.name);
+        read.board = moved.board;
+        for (const l of moved.lines)
+          done.push(l);
+      }
+      await saveBoard(host, read.board);
+      done.push(`board.json: ${read.board.tasks.length} tasks saved in the current shape`);
+      if (read.skipped || read.fixed.length)
+        done.push(`board.json: ${read.skipped} entries skipped, fixed: ${read.fixed.join("; ") || "none"}`);
+    }
+    const files = await archiveRaw(host);
+    const changed = new Map;
+    let n = 0;
+    for (const f of files)
+      for (const t of f.tasks) {
+        const up = isObj(t) ? upgradeArchiveTask(t) : null;
+        if (up)
+          n++;
+        changed.set(String(t?.id), up ?? t);
+      }
+    if (n) {
+      const tasks = files.flatMap((f) => f.tasks).map((t) => changed.get(String(t?.id)));
+      const r = readArchive(archiveText({ version: 1, tasks }));
+      if (r.broken)
+        return `the archive: ${r.broken}`;
+      await saveArchive(host, r.archive);
+      done.push(`archive: ${n} tasks brought to the current shape`);
+    }
+    return "";
+  }).catch((e) => String(e?.message ?? e).slice(0, 150));
+  if (failed2)
+    return { failed: `${failed2} (the backup is in ${backup}/)`, done, backup };
+  let usage = false;
+  await changeScoutMemory(host, (old) => {
+    const next = upgradeScoutUsage(old);
+    usage = next !== null;
+    return next;
+  });
+  if (usage)
+    done.push("scouts.json: usage totals with one-number tokens made unsplit");
+  const saved = jsonOf(await host.fs.read(scoutMemoryFile()).catch(() => null));
+  for (const [name, v] of Object.entries(saved?.scouts ?? {})) {
+    const mem = { last_run: typeof v?.last_run === "string" ? v.last_run : null, ...typeof v?.last_report === "string" ? { last_report: v.last_report } : {} };
+    if (safeScoutFile(name, S.N.name) === null || await host.fs.exists(runsPath(name)).catch(() => false))
+      continue;
+    const m = migratedScoutRun(mem, (ended) => scoutRunReportFile(name, ended, S.N.name), now());
+    if (!m)
+      continue;
+    if (m.run.report)
+      await writeRunReport(host, m.run.report, m.text);
+    await host.run(["mkdir", "-p", path(S.N.scouts)]);
+    await safeWrite(host, runsPath(name), scoutRunsText([m.run]), `${name}'s runs file`);
+    done.push(`scout ${name}: its last report is now its first run`);
+  }
+  let stripped = false;
+  await changeScoutMemory(host, (old) => {
+    const next = upgradeScoutFile(old, (name) => safeScoutFile(name, S.N.name) !== null, Date.now());
+    stripped = next !== null;
+    return next;
+  });
+  if (stripped)
+    done.push("scouts.json: last_run and last_report left out (read from the runs files), usage days older than a year cut");
+  const from = path(`${S.N.dir}/field-guide.md`);
+  const to = path(orgMemFile(S.N.dir));
+  if (await host.fs.exists(from).catch(() => false) && !await host.fs.exists(to).catch(() => false)) {
+    await host.run(["mv", "-f", from, to]);
+    done.push("field-guide.md moved to org-mem.md");
+  }
+  const after = oldDataRows(await oldInput(host)).filter((r) => r.fix);
+  if (after.length)
+    return { failed: `still in an old shape: ${oldRowsText(after)} (the backup is in ${backup}/)`, done, backup };
+  if (!before.length)
+    done.push("nothing was in an old shape");
+  failedBackup = null;
+  await host.fs.write(path(`${backup}/${MIGRATED_FILE}`), JSON.stringify({ at: now(), version: S.version })).catch(() => {});
+  return { failed: "", done, backup };
+}
+
+// hooks/core/events.ts
+function savedPhase(t, nowMs) {
+  const marked = t.live?.checking?.at ? Date.parse(t.live?.checking.at) : NaN;
+  return taskPhase(t, Number.isFinite(marked) ? marked : nowMs);
+}
+function phaseEvents(before, after, nowMs) {
+  const at2 = new Date(nowMs).toISOString();
+  const t = after ?? before;
+  if (!t)
+    return [];
+  const base = { task: t.id, at: at2, try: Number(t.attempts) || 0 };
+  if (!before)
+    return [{ ...base, kind: "created", from: null, to: after.status }];
+  if (!after)
+    return [{ ...base, kind: "removed", from: before.status, to: null }];
+  const a = savedPhase(before, nowMs);
+  const b = savedPhase(after, nowMs);
+  const out = [];
+  if (a.state !== b.state)
+    out.push({ ...base, kind: "state", from: a.state, to: b.state });
+  if (a.stage !== b.stage)
+    out.push({ ...base, kind: "stage", from: a.stage, to: b.stage, ...b.stage === "queue" && b.place ? { place: b.place } : {} });
+  if (a.waitsFor !== b.waitsFor)
+    out.push({ ...base, kind: "wait", from: a.waitsFor, to: b.waitsFor });
+  return out;
+}
+function boardEvents(before, after, nowMs) {
+  const old = new Map(before.tasks.map((t) => [t.id, t]));
+  const now3 = new Map(after.tasks.map((t) => [t.id, t]));
+  const out = [];
+  for (const t of after.tasks)
+    out.push(...phaseEvents(old.get(t.id), t, nowMs));
+  for (const t of before.tasks)
+    if (!now3.has(t.id))
+      out.push(...phaseEvents(t, undefined, nowMs));
+  return out;
+}
+var STAGE_LINE = { prep: "prep started", checker: "checker started", queue: "waits in the merge queue", test: "tests started", merge: "merge started" };
+var STAGE_STEP = { prep: "prep", checker: "checker", queue: "queue", test: "tests", merge: "merge" };
+function stageLine(e, t) {
+  const words = e.kind === "stage" && e.to ? STAGE_LINE[e.to] : undefined;
+  if (!words)
+    return null;
+  return `${tryLabel({ role: t.role, attempts: e.try })}: ${words}${e.place ? ` (place ${e.place})` : ""}`;
+}
+function withStageTimeline(b, events) {
+  const lines = new Map;
+  for (const e of events) {
+    const t = b.tasks.find((x) => x.id === e.task);
+    const line = t ? stageLine(e, t) : null;
+    const step = e.to ? STAGE_STEP[e.to] : undefined;
+    if (line && step)
+      lines.set(e.task, [...lines.get(e.task) ?? [], [e.at, ["stage", line, { try: e.try, step, ...e.place ? { place: e.place } : {} }]]]);
+  }
+  if (!lines.size)
+    return b;
+  return {
+    ...b,
+    tasks: b.tasks.map((t) => {
+      const adds = lines.get(t.id);
+      return adds ? { ...t, timeline: adds.reduce((h, [at2, add]) => withTimeline(h, at2, add), t.timeline) } : t;
+    })
+  };
+}
+
+// hooks/app/store.ts
+var now = () => new Date().toISOString();
+var startingText = () => `${S.N.name} is still starting, try again in a moment`;
+var path = (rel) => {
+  if (!S.root)
+    throw new Error(`the project folder is not known yet, so ${rel} has no place`);
+  return `${S.root}/${rel}`;
+};
+async function mainRoot(host, dir) {
+  if (!dir)
+    return "";
+  const clean3 = dir.replace(/\/+$/, "") || "/";
+  const board = await boardAbove(host, clean3);
+  if (board)
+    return board;
+  const r = await host.run(["git", "rev-parse", "--git-common-dir"], { cwd: clean3, timeoutMs: 15000 }).catch(() => null);
+  const common = r && r.exitCode === 0 ? r.stdout.trim().replace(/\/+$/, "") : "";
+  if (common && /(^|[\\/])\.git$/.test(common)) {
+    const abs = isAbsolute(common) ? common : `${clean3}/${common}`;
+    const main = normalPath(abs.slice(0, -".git".length));
+    const t = await host.run(["git", "rev-parse", "--show-toplevel"], { cwd: clean3, timeoutMs: 15000 }).catch(() => null);
+    const top = t && t.exitCode === 0 ? t.stdout.trim() : "";
+    const inMain = top && isAbsolute(top) ? within(normalPath(top), main) && within(main, normalPath(top)) : !isAbsolute(common);
+    if (inMain)
+      return main;
+    return await isWorkerFolder(host, clean3, main) ? main : clean3;
+  }
+  const mark = `/${S.N.worktrees}/`;
+  const at2 = clean3.indexOf(mark);
+  return at2 > 0 ? clean3.slice(0, at2) : clean3;
+}
+async function realOf(host, p) {
+  const real = await Promise.resolve().then(() => host.fs.stat(p, { resolve: true })).then((st) => st.realPath, () => {
+    return;
+  });
+  return normalPath(real || p).replace(/\\/g, "/");
+}
+var within = (p, dir) => {
+  const slash = (x) => x.replace(/\\/g, "/").replace(/\/+$/, "");
+  const a = slash(p);
+  const d = slash(dir);
+  return a === d || a.startsWith(`${d}/`);
+};
+async function isWorkerFolder(host, dir, main) {
+  if (!dir || !main)
+    return false;
+  const [d, w] = await Promise.all([realOf(host, dir), realOf(host, `${main}/${S.N.worktrees}`)]);
+  return d !== w && within(d, w);
+}
+async function boardAbove(host, dir) {
+  if (!dir)
+    return "";
+  const clean3 = normalPath(dir);
+  const slashed = clean3.replace(/\\/g, "/");
+  const mark = `/${S.N.worktrees}/`;
+  let at2 = slashed.indexOf(mark);
+  while (at2 > 0) {
+    const id = slashed.slice(at2 + mark.length).split("/")[0];
+    const top = clean3.slice(0, at2);
+    if (id) {
+      const sep = clean3.includes("\\") && !clean3.includes("/") ? "\\" : "/";
+      const has2 = await host.fs.exists(`${top}${sep}${S.N.boardFile.split("/").join(sep)}`).catch(() => false);
+      if (has2)
+        return top;
+    }
+    at2 = slashed.indexOf(mark, at2 + 1);
+  }
+  return "";
+}
+var isAbsolute = (p) => /^([\\/]|[A-Za-z]:[\\/])/.test(p);
+function normalPath(p) {
+  const start = /^[A-Za-z]:[\\/]/.test(p) ? p.slice(0, 3) : /^[\\/]{2}[^\\/]/.test(p) ? p.slice(0, 2) : p.startsWith("/") ? "/" : "";
+  const out = [];
+  for (const part of p.slice(start.length).split(/[\\/]/)) {
+    if (!part || part === ".")
+      continue;
+    if (part === "..")
+      out.pop();
+    else
+      out.push(part);
+  }
+  const sep = start.includes("\\") ? "\\" : "/";
+  return `${start}${out.join(sep)}` || "/";
+}
+async function findRoot(host) {
+  if (S.root)
+    return true;
+  const root = await projectRoot(host, await sessionFolder(host)).catch(() => "");
+  if (root && !S.root)
+    S.root = root;
+  return !!S.root;
+}
+async function sessionFolder(host) {
+  const own = await host.session.root().catch(() => "");
+  if (own && own !== "/")
+    return own;
+  return (await host.session.repo().catch(() => null))?.root || own || "";
+}
+async function projectRoot(host, dir) {
+  if (!dir)
+    return "";
+  const own = dir.replace(/[\\/]+$/, "") || "/";
+  if (!own.replace(/\\/g, "/").includes(`/${S.N.worktrees}/`))
+    return own;
+  const main = await mainRoot(host, own).catch(() => own);
+  if (main && main !== own && await isWorkerFolder(host, own, main).catch(() => false))
+    return main;
+  return own;
+}
+var tmpCount = 0;
+var tmpFor = (file) => tmpName(file, S.me || "unknown", `${++tmpCount}-${Math.random().toString(36).slice(2, 8)}`);
+async function safeWrite(host, file, text, what) {
+  const tmp = tmpFor(file);
+  const bytes = text.length * 3 > SIZE_WARN_BYTES ? utf8Bytes(text) : text.length;
+  noteSize(host, file, bytes);
+  let r;
+  try {
+    await host.fs.write(tmp, text).catch((e) => {
+      throw bytes > READ_LIMIT_BYTES ? new Error(`couldn't save ${what}: ${tooBigText(fileName(file), bytes, "write")}`) : e;
+    });
+    r = await host.run(["mv", "-f", tmp, file]);
+  } catch (e) {
+    await host.run(["rm", "-f", tmp]).catch(() => {
+      return;
+    });
+    throw e;
+  }
+  if (r.exitCode === 0)
+    return;
+  await host.run(["rm", "-f", tmp]).catch(() => {
+    return;
+  });
+  throw new Error(`couldn't save ${what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`);
+}
+var fileName = (file) => S.root && file.startsWith(`${S.root}/`) ? file.slice(S.root.length + 1) : file;
+function noteSize(host, file, bytes, refused) {
+  const name = fileName(file);
+  if (bytes <= SIZE_WARN_BYTES) {
+    sizeNotes.delete(name);
+    toldTooBig.delete(name);
+    return;
+  }
+  const told = sizeNotes.has(name) && (!refused || toldTooBig.has(name));
+  const msg = refused ?? sizeWarnText(name, bytes);
+  sizeNotes.set(name, msg);
+  if (refused)
+    toldTooBig.add(name);
+  if (told || S.guardOnly)
+    return;
+  try {
+    host.ui.toast(S.N.toast(msg));
+    tellLead(host, `${msg}. Tell the owner.`);
+  } catch {}
+}
+var toldTooBig = new Set;
+async function readWhole(host, file, quiet = false) {
+  let text;
+  try {
+    text = await host.fs.read(file);
+  } catch (e) {
+    const st = await host.fs.stat(file).catch(() => null);
+    if (!st || !(st.size > READ_LIMIT_BYTES))
+      throw e;
+    const msg = tooBigText(fileName(file), st.size);
+    noteSize(host, file, st.size, msg);
+    throw new Error(msg);
+  }
+  if (!quiet)
+    noteRead(host, file, text);
+  return text;
+}
+function noteRead(host, file, text) {
+  if (typeof text === "string" && (text.length * 3 > SIZE_WARN_BYTES || sizeNotes.has(fileName(file))))
+    noteSize(host, file, utf8Bytes(text));
+}
+var queues = new Map;
+function oneAtATime(key, fn) {
+  const run2 = (queues.get(key) ?? Promise.resolve()).then(fn, fn);
+  const tail = run2.catch(() => {
+    return;
+  });
+  queues.set(key, tail);
+  tail.then(() => {
+    if (queues.get(key) === tail)
+      queues.delete(key);
+  });
+  return run2;
+}
+var reported2 = new Map;
+async function keepCopy(host, text, what, say) {
+  const key = `${what}
+${say("")}
+${text}`;
+  const known = reported2.get(key);
+  if (known !== undefined)
+    return known;
+  if (S.guardOnly)
+    return "";
+  const copy = `${S.N.boardFile}.${what}-${now().replace(/[:.]/g, "-")}`;
+  const ok = await host.fs.write(path(copy), text).then(() => true, () => false);
+  const name = ok ? copy : "";
+  reported2.set(key, name);
+  const msg = say(name);
+  host.ui.toast(S.N.toast(msg));
+  tellLead(host, msg);
+  return name;
+}
+function fixText2(skipped, fixed2) {
+  const names = fixed2.filter((f) => /^\w+$/.test(f));
+  const notes = fixed2.filter((f) => !/^\w+$/.test(f));
+  return [
+    skipped ? `skipped ${skipped} task entr${skipped > 1 ? "ies" : "y"} that ${skipped > 1 ? "are" : "is"} not a task` : "",
+    names.length ? `bad value${names.length > 1 ? "s" : ""} for ${names.join(", ")} set to the default` : "",
+    ...notes
+  ].filter(Boolean).join("; ");
+}
+async function boardMtime(host) {
+  const st = await host.fs.stat(path(S.N.boardFile)).catch(() => null);
+  return st ? st.mtimeMs : null;
+}
+async function noteMtime(host, seen = false) {
+  S.readMtime = await boardMtime(host).catch(() => null);
+  if (seen)
+    S.boardMtime = S.readMtime;
+}
+async function load(host) {
+  await noteMtime(host);
+  const exists = await host.fs.exists(path(S.N.boardFile));
+  if (!exists) {
+    const b = emptyBoard();
+    S.enabledNow = onHere(b);
+    S.projects = {};
+    if (!S.N.friendly)
+      useFriendly(await newFriendlyName(host).catch(() => ""));
+    if (S.N.friendly)
+      b.name = S.N.friendly;
+    return b;
+  }
+  const { text, read: r, missing, missingFiles } = await readJoined(host);
+  if (r.broken) {
+    const copy = await keepCopy(host, text, "broken", (c) => brokenBoardText(S.N.boardFile, r.broken, c || undefined));
+    throw new Error(brokenBoardText(S.N.boardFile, r.broken, copy || undefined));
+  }
+  for (const f of toldMissing)
+    if (!missingFiles.has(f))
+      toldMissing.delete(f);
+  const fixed2 = [...r.fixed, ...missing.filter((m) => !toldMissing.has(m.file)).map((m) => m.text)];
+  for (const f of missingFiles)
+    toldMissing.add(f);
+  if (r.skipped || fixed2.length)
+    await keepCopy(host, text, "before-fix", (c) => `${S.N.boardFile}: ${fixText2(r.skipped, fixed2)}${c ? `. The file as it was is kept in ${c}` : ""}.`);
+  S.enabledNow = onHere(r.board);
+  S.projects = projectPaths(r.board);
+  useFriendly(r.board.name ?? "");
+  return r.board;
+}
+var projectPaths = (b) => Object.fromEntries(Object.entries(b.projects ?? {}).flatMap(([n, p]) => p?.path ? [[n, p.path]] : []));
+async function saveMigrated(host) {
+  if (!await host.fs.exists(path(S.N.boardFile)).catch(() => false))
+    return;
+  const got = await readJoined(host).catch(() => null);
+  if (!got)
+    return;
+  const { text, read: r, whole } = got;
+  if (r.broken || !whole)
+    return;
+  const what = `the done and dropped tasks' timeline, tries and details were moved to ${S.N.dir}/${PARTS_DIR}/, so the board file stays small`;
+  await keepCopy(host, text, "before-migrate", (c) => `${S.N.boardFile}: ${what}${c ? `. The file as it was is kept in ${c}` : ""}.`);
+  await change(host, (b) => b);
+}
+var partsSeen = new Map;
+async function stampOf(host, file) {
+  const st = await host.fs.stat(file).catch(() => null);
+  return st ? `${st.mtimeMs}|${st.size}` : undefined;
+}
+var stubbed = new Set;
+var isStubbed = (id) => stubbed.has(id);
+var missingParts = new Set;
+var partsPath = (rel) => path(`${S.N.dir}/${rel}`);
+async function readJoined(host, again = true) {
+  const file = path(S.N.boardFile);
+  const text = await readWhole(host, file, true);
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    noteRead(host, file, text);
+    return { text, read: readBoard(text), whole: false, missing: [], missingFiles: new Set };
+  }
+  const files = new Map;
+  const missingNow = new Set;
+  for (const rel of partsFilesNamed(raw)) {
+    const file2 = partsPath(rel);
+    const there = await host.fs.exists(file2).then((x) => x, (e) => ({ failed: String(e?.message ?? e).slice(0, 120) }));
+    if (typeof there === "object")
+      return { text, read: { ...readBoard(null), broken: `its parts file ${S.N.dir}/${rel} can't be checked (${there.failed})` }, whole: false, missing: [], missingFiles: new Set };
+    if (!there) {
+      partsSeen.delete(file2);
+      missingNow.add(rel);
+      continue;
+    }
+    const stamp = await stampOf(host, file2);
+    const had = partsSeen.get(file2);
+    if (had && stamp !== undefined && had.stamp === stamp) {
+      noteRead(host, file2, had.text);
+      files.set(rel, had.tasks);
+      continue;
+    }
+    const t = await readWhole(host, file2);
+    const p = readParts(t);
+    if (p.broken)
+      return { text, read: { ...readBoard(null), broken: `its parts file ${S.N.dir}/${rel} can't be read (${p.broken})` }, whole: false, missing: [], missingFiles: new Set };
+    files.set(rel, p.tasks);
+    partsSeen.set(file2, { text: t, tasks: p.tasks, stamp });
+  }
+  const j = joinParts(raw, files);
+  if (j.missing.length && again)
+    return readJoined(host, false);
+  stubbed = new Set(j.stubbed.map((s) => s.id));
+  missingParts = missingNow;
+  const whole = hasWholeFinished(raw, missingNow);
+  if (!whole)
+    noteRead(host, file, text);
+  const read = readBoardValue(j.raw);
+  return { text, raw: j.raw, read, whole, missing: j.missing.map((text2, i) => ({ text: text2, file: j.stubbed[i].file })), missingFiles: missingNow };
+}
+async function readBoardRaw(host) {
+  const got = await readJoined(host).catch(() => null);
+  return got && !got.read.broken && got.raw !== undefined ? got.raw : null;
+}
+var toldMissing = new Set;
+async function isOn(host) {
+  const text = await readWhole(host, path(S.N.boardFile)).catch(() => null);
+  return S.enabledNow = onHere(parseBoard(typeof text === "string" ? text : null));
+}
+var startWait = { mark: null };
+var aboutToWait = () => startWait.mark?.();
+async function takeLock(host) {
+  const lock = path(S.N.lockFile);
+  const me = `${await host.session.id().catch(() => "unknown")}:${Math.random().toString(36).slice(2, 10)}`;
+  const mine = lockText(me, Date.now(), selfProcess(host));
+  const tmp = tmpFor(lock);
+  await host.fs.write(tmp, mine);
+  let linked = false;
+  try {
+    const until = Date.now() + 5000;
+    for (;; ) {
+      if ((await host.run(["sh", "-c", 'ln "$1" "$2" && rm -f "$1"', "sh", tmp, lock])).exitCode === 0) {
+        linked = true;
+        return mine;
+      }
+      const held = await host.fs.read(lock).catch(() => null);
+      const st = await host.fs.stat(lock).catch(() => null);
+      if (held !== null && isLockStale(held, Date.now(), st?.mtimeMs, undefined, await holderAlive(host, held))) {
+        await dropIfSame(host, lock, held);
+        continue;
+      }
+      if (Date.now() > until)
+        throw new Error(`the board is busy (another session holds ${S.N.lockFile}); try again`);
+      aboutToWait();
+      await host.clock.sleep(100);
+    }
+  } finally {
+    if (!linked)
+      await host.run(["rm", "-f", tmp]).catch(() => {
+        return;
+      });
+  }
+}
+function selfProcess(host) {
+  try {
+    return host.processes?.self();
+  } catch {
+    return;
+  }
+}
+async function holderAlive(host, held) {
+  const p = lockHolder(held);
+  if (!p || !host.processes)
+    return;
+  return host.processes.alive(p).catch(() => {
+    return;
+  });
+}
+async function dropLock(host, mine) {
+  await dropIfSame(host, path(S.N.lockFile), mine);
+}
+async function dropIfSame(host, file, text) {
+  if (await host.fs.read(file).catch(() => null) === text)
+    await host.run(["rm", "-f", file]).catch(() => {
+      return;
+    });
+}
+var partsDirsMade = new WeakMap;
+async function ensurePartsDir(host) {
+  const dir = path(`${S.N.dir}/${PARTS_DIR}`);
+  const made = partsDirsMade.get(host) ?? new Set;
+  partsDirsMade.set(host, made);
+  if (made.has(dir))
+    return;
+  if (!await host.fs.exists(dir).catch(() => false))
+    await host.run(["mkdir", "-p", dir]).catch(() => {
+      return;
+    });
+  made.add(dir);
+}
+async function safeWriteIn(host, file, text, what) {
+  try {
+    await safeWrite(host, file, text, what);
+  } catch (e) {
+    partsDirsMade.delete(host);
+    await ensurePartsDir(host);
+    await safeWrite(host, file, text, what).catch(() => {
+      throw e;
+    });
+  }
+}
+async function saveBoard(host, b) {
+  const newer = await newerDataText(host);
+  if (newer)
+    throw new Error(newer);
+  const hold = new Set(b.tasks.filter((t) => !stubbed.has(t.id) && missingParts.has(partsFileOf(t.id))).map((t) => t.id));
+  const { board: slim, parts } = splitBoard(b, hold);
+  const want = new Map;
+  for (const [rel, all] of parts) {
+    const file = partsPath(rel);
+    const seen = partsSeen.get(file)?.tasks ?? {};
+    const gone = missingParts.has(rel);
+    const tasks = Object.fromEntries(Object.entries(all).filter(([id]) => !gone || !stubbed.has(id) || (id in seen)));
+    if (Object.keys(tasks).length)
+      want.set(file, tasks);
+  }
+  if (want.size)
+    await ensurePartsDir(host);
+  const first = new Map;
+  for (const [file, tasks] of want) {
+    const seen = partsSeen.get(file);
+    const text = partsText({ ...seen?.tasks ?? {}, ...tasks });
+    if (text !== seen?.text)
+      await safeWriteIn(host, file, text, `the board's ${fileName(file)}`);
+    first.set(file, text);
+  }
+  await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + `
+`, "the board");
+  S.projects = projectPaths(b);
+  for (const [file, tasks] of want) {
+    const text = partsText(tasks);
+    if (text !== first.get(file))
+      await safeWriteIn(host, file, text, `the board's ${fileName(file)}`);
+    partsSeen.set(file, { text, tasks, stamp: await stampOf(host, file) });
+  }
+  const dir = path(`${S.N.dir}/${PARTS_DIR}/`);
+  for (const file of [...partsSeen.keys()]) {
+    if (want.has(file) || !file.startsWith(dir))
+      continue;
+    partsSeen.delete(file);
+    await host.run(["rm", "-f", file]).catch(() => {
+      return;
+    });
+  }
+  await noteMtime(host, true);
+  currentStamp = await boardStamp(host);
+}
+async function writeBoard(host, before, after) {
+  const nowMs = Date.now();
+  const events = boardEvents(before, after, nowMs);
+  const saved = withStageTimeline(after, events);
+  await saveBoard(host, saved);
+  await logTaskEvents(host, events);
+  return { board: saved, events };
+}
+var currentStamp = null;
+var boardStamp = async (host) => {
+  const st = await host.fs.stat(path(S.N.boardFile)).catch(() => null);
+  return st ? `${S.root}|${st.mtimeMs}|${st.size}` : null;
+};
+async function migratedBoard(host) {
+  const m = await boardStamp(host);
+  if (m !== null && m === currentStamp)
+    return;
+  const failed2 = await migrateIfOld(host, false);
+  if (failed2)
+    throw new Error(failed2);
+  currentStamp = await boardStamp(host);
+}
+function change(host, fn) {
+  return timed(host, "change", () => changeBoard(host, fn));
+}
+async function changeBoard(host, fn) {
+  await migratedBoard(host);
+  return locked(host, async () => {
+    const before = await load(host);
+    const out = fn(before);
+    const [next, value] = Array.isArray(out) ? out : [out, undefined];
+    const { board: after, events } = await writeBoard(host, before, next);
+    return [after, value, events];
+  }).then(async ([after, value, events]) => {
+    await emitTaskEvents(host, events);
+    if (S.guardOnly)
+      return value;
+    if (heldViews > 0) {
+      heldBoard = after;
+      return value;
+    }
+    await publish(host, after);
+    checkHealth(host, after);
+    return value;
+  });
+}
+var heldViews = 0;
+var heldBoard = null;
+function holdPublish(host) {
+  heldViews++;
+  let done = false;
+  return async () => {
+    if (done)
+      return;
+    done = true;
+    heldViews--;
+    if (heldViews > 0 || !heldBoard)
+      return;
+    const b = heldBoard;
+    heldBoard = null;
+    await publish(host, b);
+    checkHealth(host, b);
+  };
+}
+function locked(host, fn) {
+  const run2 = S.writing.then(async () => {
+    const mine = await takeLock(host);
+    try {
+      return await fn();
+    } finally {
+      await dropLock(host, mine);
+    }
+  });
+  S.writing = run2.catch(() => {
+    return;
+  });
+  return run2;
+}
+
+// hooks/app/scouts.ts
+var unreadableScouts = [];
+var unreadableScoutsText = () => unreadableScouts.map((f) => `${f}: can't be read, skipped (fix or remove ${S.N.scouts}/${f})`).join(`
+`);
+var toldProjects = new Set;
+async function loadScouts(host) {
+  const dir = path(S.N.scouts);
+  if (!await host.fs.exists(dir))
+    return unreadableScouts = [], [];
+  const out = [];
+  const bad = [];
+  for (const f of await host.fs.list(dir)) {
+    if (f.kind !== "file" || !f.name.endsWith(".md"))
+      continue;
+    const text = await host.fs.read(`${dir}/${f.name}`).then((t) => t, () => null);
+    if (text === null) {
+      bad.push(f.name);
+      continue;
+    }
+    const s = parseScout(f.name.replace(/\.md$/, ""), text, S.projects);
+    if (!s)
+      continue;
+    out.push(s);
+    const badP = scoutProjectsError(s.projects ?? [], S.projects);
+    const told = `${s.name}
+${(s.projects ?? []).filter((n) => !Object.prototype.hasOwnProperty.call(S.projects, n)).join(",")}`;
+    if (badP && !toldProjects.has(told)) {
+      toldProjects.add(told);
+      tellLead(host, `[${S.N.name}] scout ${s.name} never runs: ${badP}. Fix its projects: line in ${S.N.scouts}/${f.name}.`);
+    }
+  }
+  unreadableScouts = bad;
+  return out;
+}
+async function knownScouts(host) {
+  const names = new Set(scoutState.keys());
+  const files = await host.fs.list(path(S.N.scouts)).catch(() => []);
+  for (const f of files) {
+    if (f.kind !== "file")
+      continue;
+    const m = /^(.+?)(\.runs\.json|\.md)$/.exec(f.name);
+    if (m)
+      names.add(m[1]);
+  }
+  return [...names];
+}
+async function isKnownScout(host, name) {
+  if (scoutState.has(name))
+    return true;
+  if (safeScoutFile(name, S.N.name) === null)
+    return false;
+  for (const f of [scoutFile(name, S.N.name), scoutRunsFile(name, S.N.name)])
+    if (await host.fs.exists(path(f)).catch(() => false))
+      return true;
+  return false;
+}
+async function seedExampleScouts(host) {
+  try {
+    const dir = path(S.N.scouts);
+    if (await host.fs.exists(dir))
+      return [];
+    const from = `${host.plugin.root}/examples/scouts`;
+    const examples = [];
+    for (const f of await host.fs.list(from)) {
+      if (f.kind !== "file" || !f.name.endsWith(".md"))
+        continue;
+      const name = f.name.replace(/\.md$/, "");
+      if (!SCOUT_FILE_NAME.test(name))
+        continue;
+      examples.push({ name, text: await host.fs.read(`${from}/${f.name}`) });
+    }
+    if (!examples.length)
+      return [];
+    await changeScoutMemory(host, (old) => {
+      let text = old ?? "";
+      for (const e of examples)
+        text = scoutPausedText(parseScoutMemory(text), e.name, true);
+      return text;
+    });
+    const r = await host.run(["mkdir", "-p", dir]);
+    if (r.exitCode !== 0)
+      throw new Error(r.stderr || r.stdout || `mkdir exit ${r.exitCode}`);
+    for (const e of examples)
+      await host.fs.write(`${dir}/${e.name}.md`, e.text);
+    host.ui.toast(S.N.toast(`added ${examples.length} example scouts, all paused: try one with Run now (r on its page) or /${S.N.name}-scout <name>, or resume its timer with p or /${S.N.name}-scout <name> resume`));
+    return examples.map((e) => e.name);
+  } catch (e) {
+    host.ui.toast(S.N.toast(`couldn't add the example scouts: ${String(e?.message ?? e).slice(0, 200)}`));
+    return [];
+  }
+}
+var runBefore = new Map;
+var runStarted = new Map;
+var startWarned = new Set;
+var waking = new Map;
+var SCOUT_WAKE_MS = 30 * 60000;
+var historyWarned = false;
+var runsPath = (scout) => path(scoutRunsFile(scout, S.N.name));
+async function writeRunReport(host, rel, text) {
+  await host.run(["mkdir", "-p", path(`${S.N.dir}/reports/scouts`)]);
+  await safeWrite(host, path(rel), reportText(text), "the scout report");
+}
+async function loadScoutRunHistory(host, scout) {
+  if (safeScoutFile(scout, S.N.name) === null)
+    return [];
+  return parseScoutRuns(await host.fs.read(runsPath(scout)).catch(() => null));
+}
+async function readScoutRunReport(host, run2) {
+  if (!isScoutRunReport(run2.report))
+    return null;
+  return host.fs.read(path(run2.report)).catch(() => null);
+}
+function changeScoutRuns(host, scout, fn) {
+  const file = runsPath(scout);
+  return oneAtATime(file, async () => {
+    const text = await host.fs.read(file).catch(() => null);
+    const runs2 = typeof text === "string" ? parseScoutRuns(text) : [];
+    const next = fn(runs2);
+    if (!next)
+      return;
+    await host.run(["mkdir", "-p", path(S.N.scouts)]);
+    await safeWrite(host, file, scoutRunsText(next.runs), `${scoutRunsFile(scout, S.N.name)}`);
+    const gone = next.dropped.map((r) => r.report).filter(isScoutRunReport).map((r) => path(r));
+    if (gone.length)
+      await host.run(["rm", "-f", "--", ...gone]).catch(() => {
+        return;
+      });
+  });
+}
+async function addRunToHistory(host, scout, run2, answer) {
+  try {
+    if (answer.trim()) {
+      const base = scoutRunReportFile(scout, run2.ended, S.N.name);
+      let rel = base;
+      for (let n = 2;n < 100 && await host.fs.exists(path(rel)).catch(() => false); n++)
+        rel = base.replace(/\.md$/, `-${n}.md`);
+      await writeRunReport(host, rel, answer);
+      run2.report = rel;
+    }
+    await changeScoutRuns(host, scout, (runs2) => addScoutRunRecord(runs2, run2));
+  } catch (e) {
+    if (historyWarned)
+      return;
+    historyWarned = true;
+    host.ui.toast(S.N.toast(`scout ${scout}: could not save this run in its history (${String(e?.message ?? e).slice(0, 200)}); later failures are not told again`));
+  }
+}
+async function linkTaskToScoutRun(host, scout, id, boardTasks) {
+  if (safeScoutFile(scout, S.N.name) === null)
+    return;
+  await changeScoutRuns(host, scout, (runs2) => {
+    const next = linkScoutRunTask(runs2, id, scout, boardTasks);
+    return next ? { runs: next, dropped: [] } : null;
+  }).catch(() => {
+    return;
+  });
+}
+async function scoutRunsWithTasks(host, scout) {
+  const runs2 = await loadScoutRunHistory(host, scout);
+  const tasks = runs2.length ? await load(host).then((b) => b.tasks).catch(() => []) : [];
+  const made = scoutRunTasks(runs2, tasks, scout);
+  return runs2.map((run2, i) => ({ run: run2, tasks: made[i] })).reverse();
+}
+async function runScout(host, s, misses = 0) {
+  const q = await queueScout(host, s, misses);
+  return typeof q === "string" ? q : q.started;
+}
+async function queueScout(host, s, misses = 0, byHand = false) {
+  const st = scoutState.get(s.name);
+  if (!st)
+    return `no scout named ${s.name}`;
+  if (!st.running)
+    await pausedNow(host, st);
+  const b = await load(host);
+  const why = scoutWhyNot(st, { driving: S.driving, gitOk: S.gitState === "ok", mode: modeOf(b), on: onHere(b), plan: inPlan(S.plan), newerData: S.newerData }, S.N.name);
+  if (why)
+    return why;
+  const badProject = scoutProjectsError(s.projects ?? [], S.projects);
+  if (badProject)
+    return `scout ${s.name} didn't start: ${badProject}`;
+  const lastRun = st.last_run;
+  const lastReport = st.last_report;
+  st.running = true;
+  await publish(host, b);
+  const open = b.tasks.filter((t) => OPEN.includes(t.status) || t.status === "backlog").map((t) => `${t.id} ${t.title}${t.status === "backlog" ? " (backlog)" : ""}`);
+  const prompt = scoutPrompt({ scout: s.name, root: S.root, instructions: s.prompt, open, closed: recentClosed(b.tasks), lastReport, lastRun, name: S.N.name, guide: await orgMemText(host, s.projects), projects: scoutProjectTable(s.projects, S.projects) });
+  if (!await drivesHere(host)) {
+    st.running = false;
+    await load(host).then((x) => publish(host, x)).catch(() => {
+      return;
+    });
+    return scoutWhyNot(st, { driving: false, gitOk: true, mode: modeOf(b), on: true }, S.N.name);
+  }
+  const spawn = startAgent(host, { kind: "scout", prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...s.model ? { model: s.model } : {} }, () => drivesHere(host));
+  return { started: scoutStarted(host, s, st, spawn, lastRun, misses, byHand) };
+}
+async function scoutStarted(host, s, st, spawn, lastRun, misses, byHand) {
+  let agentId;
+  try {
+    const spawned = await spawn;
+    if (!spawned.agentId)
+      throw new Error("the scout did not start");
+    agentId = spawned.agentId;
+  } catch (err) {
+    const msg = err?.message ?? String(err);
+    for (const x of new Set([st, scoutState.get(s.name) ?? st])) {
+      x.running = false;
+      x.last_run = lastRun;
+    }
+    await load(host).then((b) => publish(host, b)).catch(() => {
+      return;
+    });
+    if (startCancelled(err))
+      return `scout ${s.name} didn't start: ${msg}`;
+    if (notReadyYet(err) && onNotReady(misses) === "retry") {
+      timers.push(host.clock.after(SCOUT_RETRY_MS, () => void runScout(host, s, misses + 1)));
+      return `scout ${s.name} can't start yet (${msg}); trying again in a few seconds`;
+    }
+    const text = `scout ${s.name} didn't start: ${msg}`;
+    await addRunToHistory(host, s.name, { started: null, ended: now(), outcome: "not started", findings: 0, why: msg.slice(0, 300) }, "");
+    if (byHand || !startWarned.has(s.name)) {
+      startWarned.add(s.name);
+      host.ui.toast(S.N.toast(text));
+    }
+    return text;
+  }
+  startWarned.delete(s.name);
+  const cur = scoutState.get(s.name);
+  for (const x of cur && cur !== st ? [st, cur] : [st]) {
+    x.last_run = now();
+    if (!onDemand(s))
+      x.next_run = new Date(Date.parse(x.last_run) + s.every_minutes * 60000).toISOString();
+  }
+  runBefore.set(agentId, lastRun);
+  runStarted.set(agentId, Date.now());
+  scoutRuns.set(agentId, s.name);
+  await load(host).then((b) => publish(host, b)).catch(() => {
+    return;
+  });
+  return "";
+}
+var scoutMemoryFile = () => path(`${S.N.dir}/scouts.json`);
+async function loadScoutMemory(host) {
+  const text = await host.fs.read(scoutMemoryFile()).catch(() => null);
+  return parseScoutMemory(text);
+}
+async function scoutOriginsFixed(host) {
+  await migrateScoutOrigins(host);
+}
+async function migrateScoutOrigins(host) {
+  const b = await load(host);
+  const known = await knownScouts(host);
+  const archived = await renameArchivedScoutOrigins(host, known).catch(() => []);
+  const renamed = !renameScoutOrigins(b.tasks, S.N.name, known).renamed.length ? [] : await change(host, (y) => {
+    const r = renameScoutOrigins(y.tasks, S.N.name, known);
+    return [{ ...y, tasks: r.tasks }, r.renamed];
+  });
+  renamed.push(...archived);
+  if (!renamed.length)
+    return [];
+  for (const scout of new Set(renamed.map((r) => r.scout))) {
+    if (safeScoutFile(scout, S.N.name) === null)
+      continue;
+    const mine = renamed.filter((r) => r.scout === scout);
+    await changeScoutRuns(host, scout, (runs2) => {
+      let next = runs2;
+      for (const r of mine)
+        next = linkScoutRunTaskAt(next, r.id, r.at) ?? next;
+      return next === runs2 ? null : { runs: next, dropped: [] };
+    }).catch(() => {
+      return;
+    });
+  }
+  return renamed.map((r) => r.id);
+}
+function changeScoutMemory(host, fn) {
+  const file = scoutMemoryFile();
+  return oneAtATime(file, async () => {
+    if (S.newerData)
+      return;
+    const old = await host.fs.read(file).catch(() => null);
+    const next = fn(typeof old === "string" ? old : null);
+    if (next === null)
+      return;
+    await host.run(["mkdir", "-p", path(S.N.dir)]);
+    await safeWrite(host, file, keepScoutUsage(next, old), `${S.N.dir}/scouts.json`);
+  });
+}
+async function saveScoutMemory(host) {
+  await changeScoutMemory(host, (old) => {
+    const saved = parseScoutMemory(old);
+    for (const st of scoutState.values())
+      st.paused = saved[st.name]?.paused === true;
+    const kept = unreadableScouts.map((f) => f.replace(/\.md$/, "")).filter((n) => !scoutState.has(n) && saved[n]).map((n) => ({ name: n, ...saved[n] }));
+    return scoutMemoryText([...scoutState.values(), ...kept]);
+  });
+}
+async function lastFromRuns(host, name) {
+  const last = lastRunOf(await loadScoutRunHistory(host, name));
+  if (!last)
+    return { last_run: null };
+  const text = last.report ? await readScoutRunReport(host, { report: last.report }) : null;
+  return { last_run: last.last_run, ...text !== null ? { last_report: text.trim().slice(0, SCOUT_REPORT_CHARS) } : {} };
+}
+async function pausedNow(host, st) {
+  const saved = await loadScoutMemory(host);
+  st.paused = saved[st.name]?.paused === true;
+  return st.paused;
+}
+async function setScoutPaused(host, name, paused) {
+  if (!SCOUT_FILE_NAME.test(name))
+    return scoutFileNameError(name);
+  const defs = await scheduleScouts(host);
+  const st = scoutState.get(name);
+  if (!st || !defs.some((d) => d.name === name))
+    return `no scout named ${name} (have: ${defs.map((d) => d.name).join(", ") || "none"})`;
+  let already = false;
+  await changeScoutMemory(host, (old) => {
+    const saved = parseScoutMemory(old);
+    already = saved[name]?.paused === true === paused;
+    return already ? null : scoutPausedText(saved, name, paused);
+  });
+  if (already) {
+    st.paused = paused;
+    return paused ? `${name} is already paused; resume its timer with p on its page or /${S.N.name}-scout ${name} resume` : `${name} is not paused`;
+  }
+  st.paused = paused;
+  await publish(host, await load(host));
+  host.ui.refresh();
+  if (!paused)
+    return onDemand(st) ? `${name} resumed: it runs only on demand (run now, or /${S.N.name}-scout ${name})` : `${name} resumed: it runs ${everyText(st.every_minutes)} again`;
+  return `${name} paused: it doesn't run on its timer until you resume it (run now still runs it)${st.running ? "; the run going now finishes first" : ""}`;
+}
+async function recordScoutRun(host, name, run2) {
+  await changeScoutMemory(host, (old) => addScoutRun(old, name, run2));
+}
+function scoutTurnEnded(host, agentId, answer, background, tokens) {
+  if (!background?.length || !scoutRuns.has(agentId) || stopped.has(agentId))
+    return false;
+  const before = waking.get(agentId);
+  before?.timer.cancel();
+  const all = before?.tokens ? addTokens(before.tokens, tokens) : tokens;
+  const said = answer.trim() ? answer : before?.answer ?? answer;
+  const timer = host.clock.after(SCOUT_WAKE_MS, () => {
+    if (waking.get(agentId)?.timer !== timer)
+      return;
+    waking.delete(agentId);
+    if (scoutRuns.has(agentId))
+      scoutFinished(host, agentId, said, false, all).catch(() => {
+        return;
+      });
+  });
+  waking.set(agentId, { answer: said, ...all ? { tokens: all } : {}, timer });
+  return true;
+}
+async function scoutFinished(host, agentId, answer, end2 = false, tokens) {
+  const held = waking.get(agentId);
+  if (held) {
+    held.timer.cancel();
+    waking.delete(agentId);
+    if (held.tokens)
+      tokens = addTokens(held.tokens, tokens);
+    if (!answer.trim())
+      answer = held.answer;
+  }
+  const refusedMoved = movedRefused().has(agentId);
+  movedRefused().delete(agentId);
+  const stoppedRun = stopped.has(agentId) || refusedMoved || stopAnswer(answer);
+  const moved = movedAgents.has(agentId) || refusedMoved || /driving moved/i.test(answer);
+  const reason = stoppedRun || end2 === true ? "aborted" : end2 === false ? "answer" : end2.reason;
+  const name = scoutRuns.get(agentId);
+  scoutRuns.delete(agentId);
+  const started2 = runStarted.get(agentId);
+  runStarted.delete(agentId);
+  const endMs = Date.now();
+  await recordScoutRun(host, name, { endMs, ms: started2 === undefined ? 0 : endMs - started2, ...tokens !== undefined ? { tokens } : {} }).catch(() => {
+    return;
+  });
+  const before = runBefore.get(agentId) ?? null;
+  runBefore.delete(agentId);
+  const st = scoutState.get(name);
+  const outcome = scoutRunOutcome(reason, answer);
+  await addRunToHistory(host, name, { started: started2 === undefined ? null : new Date(started2).toISOString(), ended: new Date(endMs).toISOString(), outcome, findings: outcome === "found" ? countFindings(answer) : 0, ...tokens !== undefined ? { tokens } : {}, ...outcome === "found" || outcome === "nothing" ? { tasks: [] } : {}, ...stoppedRun && moved ? { why: DRIVING_MOVED } : {} }, answer);
+  if (reason !== "answer") {
+    if (st) {
+      st.running = false;
+      st.last_run = before;
+    }
+    await load(host).then((b) => publish(host, b)).catch(() => {
+      return;
+    });
+    const how = reason === "aborted" ? stoppedRun && moved ? ` ${DRIVING_MOVED}` : " was stopped" : reason === "error" ? "'s run ended on an error" : "'s run ended on a refusal";
+    host.ui.toast(S.N.toast(`scout ${name}${how}; nothing reported`));
+    return;
+  }
+  if (st) {
+    st.running = false;
+    st.last_report = answer.trim().slice(0, SCOUT_REPORT_CHARS);
+    await saveScoutMemory(host).catch(() => {
+      return;
+    });
+  }
+  await load(host).then((b) => publish(host, b)).catch(() => {
+    return;
+  });
+  const msg = scoutLeadMessage(name, answer, st?.paused === true);
+  if (msg) {
+    const at2 = now();
+    heard.scouts[name] = at2;
+    heard.last = { what: `scout ${name} report`, at: at2 };
+    tellLead(host, msg);
+  }
+}
+var stopAnswer = (answer) => {
+  const a = answer.trim().replace(/^[\s"'`*_.]+|[\s"'`*_.!]+$/g, "").toLowerCase();
+  return a === "stopped" || a === DRIVING_MOVED;
+};
+var SCOUT_SOON_MS = 60000;
+var SCOUT_SPREAD_MS = 30000;
+var PAUSED_RECHECK_MS = 60000;
+function nextRunFrom(lastRun, everyMinutes, soon) {
+  const last = Date.parse(lastRun ?? "");
+  const at2 = Number.isFinite(last) ? last + everyMinutes * 60000 : NaN;
+  return Number.isFinite(at2) && at2 > Date.now() ? at2 : soon();
+}
+function armScout(host, s, st) {
+  const armedFor = st.next_run;
+  const at2 = Date.parse(armedFor ?? "");
+  const wait = Number.isFinite(at2) ? Math.max(0, at2 - Date.now()) : s.every_minutes * 60000;
+  timers.push(host.clock.after(wait, () => {
+    if (scoutState.get(s.name) !== st)
+      return;
+    if (st.next_run !== armedFor)
+      return armScout(host, s, st);
+    (async () => {
+      if (!st.running && await pausedNow(host, st).catch(() => false)) {
+        timers.push(host.clock.after(PAUSED_RECHECK_MS, () => scoutState.get(s.name) === st && armScout(host, s, st)));
+        return;
+      }
+      st.next_run = new Date(Date.now() + s.every_minutes * 60000).toISOString();
+      await runScout(host, s).catch(() => {
+        return;
+      });
+      if (scoutState.get(s.name) === st)
+        armScout(host, s, st);
+    })();
+  }));
+}
+var reloadFailLogged = false;
+async function scheduleScouts(host) {
+  let defs;
+  try {
+    defs = await loadScouts(host);
+  } catch (err) {
+    if (!reloadFailLogged)
+      host.ui.log(`${S.N.name}: couldn't read the scouts folder (${err?.message ?? err}); the scout timers stay as they were`, { to: "debug" });
+    reloadFailLogged = true;
+    throw err;
+  }
+  reloadFailLogged = false;
+  for (const t of timers.splice(0))
+    t.cancel();
+  for (const k of [...scoutState.keys()])
+    if (!defs.some((d) => d.name === k))
+      scoutState.delete(k);
+  const saved = defs.some((d) => !scoutState.has(d.name)) ? await loadScoutMemory(host) : {};
+  let soonCount = 0;
+  const startedAt2 = Date.now();
+  const soon = () => startedAt2 + SCOUT_SOON_MS + SCOUT_SPREAD_MS * soonCount++;
+  for (const s of [...defs].sort((a, b) => a.name.localeCompare(b.name))) {
+    const known = scoutState.get(s.name);
+    const old = known ?? { ...await lastFromRuns(host, s.name), running: false, ...saved[s.name]?.paused ? { paused: true } : {} };
+    const timed2 = !onDemand(s);
+    const st = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt };
+    if (timed2) {
+      const keep = known && known.every_minutes === s.every_minutes && Number.isFinite(Date.parse(known.next_run ?? "")) ? known.next_run : undefined;
+      st.next_run = keep ?? new Date(nextRunFrom(st.last_run, s.every_minutes, soon)).toISOString();
+    }
+    if (s.model)
+      st.model = s.model;
+    if (s.summary)
+      st.summary = s.summary;
+    if (s.findings)
+      st.findings = s.findings;
+    if (s.projects?.length)
+      st.projects = s.projects;
+    if (s.warning)
+      st.warning = s.warning;
+    if (old?.last_report !== undefined)
+      st.last_report = old.last_report;
+    if (old?.paused)
+      st.paused = true;
+    scoutState.set(s.name, st);
+    if (timed2)
+      armScout(host, s, st);
+  }
+  if (defs.some((d) => !onDemand(d)))
+    timers.push(host.clock.every(60000, () => refreshStatus(host)));
+  return defs;
+}
+async function runScoutNow(host, name) {
+  if (!SCOUT_FILE_NAME.test(name))
+    return scoutFileNameError(name);
+  const defs = await scheduleScouts(host);
+  const s = defs.find((d) => d.name === name);
+  if (!s)
+    return `no scout named ${name} (have: ${defs.map((d) => d.name).join(", ") || "none"})`;
+  const q = await queueScout(host, s, 0, true);
+  if (typeof q === "string")
+    return q;
+  q.started.catch(() => {
+    return;
+  });
+  return `scout ${s.name} is starting`;
 }
 
 // hooks/app/logo.ts
@@ -20360,8 +20552,9 @@ async function readTodayTeam(host, scouts2, nowMs) {
       hours[h] += n;
   };
   const out = { day };
+  const rec = await recordLeadUsage(host, { kind: "days", days: 8 }, nowMs);
   if (host.features.leadUsage) {
-    const u = await host.lead.usage(S.root, { kind: "days", days: 1 }, nowMs).catch(() => null);
+    const u = rec.usage;
     if (u && Array.isArray(u.lead)) {
       let lead2 = 0;
       for (const c of u.lead)
@@ -20397,12 +20590,18 @@ async function readTodayTeam(host, scouts2, nowMs) {
     out.scouts = scoutTok;
   if (scoutMs)
     out.scout_ms = scoutMs;
+  const spans = { yesterday: { from: dayStart - 86400000, to: dayStart - 1 }, week: { from: dayStart - 7 * 86400000, to: dayStart - 1 } };
+  const scoutU = parseScoutUsage(await host.fs.read(scoutMemoryFile()).catch(() => null));
+  const sum = (k) => tokenCount(leadDayTotals(rec.file.days, spans[k]).tokens) + tokenCount(scoutTotals(scoutU, spans[k]).tokens);
+  const past = { yesterday: sum("yesterday"), week: sum("week") };
+  if (past.yesterday || past.week)
+    out.past = past;
   const usd = (await host.session.usage().catch(() => null))?.cost?.usd;
   if (typeof usd === "number" && Number.isFinite(usd) && usd > 0)
     out.usd = usd;
   if (hours.some((n) => n > 0))
     out.hours = hours;
-  return out.lead === undefined && out.scouts === undefined && out.scout_ms === undefined && out.usd === undefined ? undefined : out;
+  return out.lead === undefined && out.past === undefined && out.scouts === undefined && out.scout_ms === undefined && out.usd === undefined ? undefined : out;
 }
 async function branchLine(host, b, own) {
   const parts = own ? [own] : [];
@@ -20637,7 +20836,7 @@ async function judgeEdit($, agentId, touch, who, cwd, kindOf2) {
   if (outside !== undefined)
     return { text: outsideFolderText(outside, w.worktree, S.N.dir), guard: "path", what: outside };
   const t = find(await load($), w.task);
-  if (!t || isInvestigation(t))
+  if (!t || workflowOf(t).end !== "merge")
     return;
   who.try = t.attempts;
   const path2 = blockedEdit(real.path, real.worktree, t.files, S.N.dir, await scratchOn($, w.worktree));
@@ -20686,7 +20885,7 @@ async function workerGitWrite($, w, command, cwd) {
   if (!gitWrite($, command))
     return;
   const t = find(await load($), w.task);
-  const reader = !t || isInvestigation(t) || !w.worktree.startsWith("/");
+  const reader = !t || workflowOf(t).end !== "merge" || !w.worktree.startsWith("/");
   const git2 = gitWrite($, command, reader ? "reader" : "worker") ?? (gitPlaceOk(command, cwd, [...await bothNames(diskLook($), w.worktree), "/tmp"]) ? undefined : "git in another folder");
   return git2 ? { text: workerGitWriteText(git2), guard: "git", what: git2 } : undefined;
 }
@@ -20824,7 +21023,7 @@ async function sendBackIdle(host, agents2) {
       const sha = merged.get(t.id);
       if (sha)
         return mergedDone(t, sha, "sent back to todo", now());
-      if (t.live?.checking && !isInvestigation(t) && t.live.phase !== "checker" && againsThisTry(t, RELOAD_AGAIN) < AGAIN_MAX && !again.some((a) => a.id === t.id)) {
+      if (t.live?.checking && workflowOf(t).end === "merge" && t.live.phase !== "checker" && againsThisTry(t, RELOAD_AGAIN) < AGAIN_MAX && !again.some((a) => a.id === t.id)) {
         again.push(t);
         return t;
       }
@@ -21794,9 +21993,49 @@ function agentFinished(host, agentId, run2) {
 var SYMCC_SOURCE = "automation-symcc";
 var NOT_JOINED = "symcc's Copilot extension has not joined its session yet";
 var leadSend = (text, how) => ({ prompt: text, mode: how?.urgent ? "immediate" : "enqueue", source: SYMCC_SOURCE });
+var LEAD_LOGS = "Copilot's session log";
+function leadCalls(jsonl, session) {
+  const byId2 = new Map;
+  for (const line of String(jsonl ?? "").split(`
+`)) {
+    if (!line.includes("session.usage_record"))
+      continue;
+    const o = jsonObj(line);
+    const d = o?.data;
+    if (!o || o.type !== "session.usage_record" || !d || typeof d !== "object")
+      continue;
+    const u = d.usage;
+    if (!u || typeof u !== "object")
+      continue;
+    if (o.agentId || d.agentId || u.agentId)
+      continue;
+    const src = d.sourceSessionId ?? u.sourceSessionId;
+    if (typeof src === "string" && src && src !== session)
+      continue;
+    const tokens = cleanTokens({ input: u.inputTokens, output: u.outputTokens, cache_read: u.cacheReadTokens, cache_write: u.cacheWriteTokens });
+    const acc = u.accounting;
+    const id = typeof acc?.usageId === "string" ? acc.usageId : "";
+    const atMs = Date.parse(typeof o.timestamp === "string" ? o.timestamp : "");
+    if (!tokens || !id || !Number.isFinite(atMs))
+      continue;
+    byId2.set(id, { id, atMs, session, tokens, from: LEAD_LOGS });
+  }
+  return [...byId2.values()];
+}
+async function leadUsage($, session) {
+  const home = await $.env("HOME") || await $.env("USERPROFILE");
+  if (!home || !session)
+    return { leadProblem: "can't find Copilot's session log (no session or HOME)" };
+  const path2 = `${home}/.copilot/session-state/${session}/events.jsonl`;
+  const text = await $.fs.read(path2).catch(() => null);
+  if (text === null)
+    return { leadProblem: `no session log at ${shortHome(path2, home)}` };
+  const lead2 = leadCalls(text, session);
+  return { lead: lead2, leadSessions: lead2.length ? 1 : 0, leadFrom: LEAD_LOGS };
+}
 function copilotLead(session, sent = () => {
   return;
-}) {
+}, files) {
   return {
     async send(text, how) {
       const s = session();
@@ -21806,12 +22045,12 @@ function copilotLead(session, sent = () => {
       sent(msg.prompt);
       return s.send(msg);
     },
-    usage: async () => ({})
+    usage: async () => files ? leadUsage(files, session()?.sessionId) : {}
   };
 }
 
 // hooks/copilot/host.ts
-var COPILOT_FEATURES = { panel: false, band: false, wakeLead: "now", planMode: false, leadUsage: false, startQueue: false };
+var COPILOT_FEATURES = { panel: false, band: false, wakeLead: "now", planMode: false, leadUsage: true, startQueue: false };
 var COPILOT_WORDS = {
   tool: (name, tool) => `${name}_${tool}`,
   fileTools: "view, apply_patch and bash call",
@@ -21845,7 +22084,7 @@ function copilotHost(o) {
       root: async () => o.dir,
       usage: async () => ({})
     },
-    lead: copilotLead(o.session, o.sent),
+    lead: copilotLead(o.session, o.sent, o.system),
     agents: o.agents ?? {
       spawn: async () => Promise.reject(notBuilt()),
       list: async () => [],

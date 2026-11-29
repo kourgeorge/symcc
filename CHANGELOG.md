@@ -2,6 +2,21 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `docs/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## 0.6.6 (2026-11-30)
+
+### Added
+- Every task type now names one of three fixed workflows (code, investigation, errand) from one registry. A kind file can say `workflow:`, and the lead's text, the kinds tool and the docs show it. The Task types page has a Workflow column and picker.
+- The Live tab's hour-of-day chart now also works for 7 days and all.
+- The Copilot host now reports the lead's token usage.
+
+### Changed
+- Checkers now count against "agents at once" (max_parallel): no new worker starts while all slots hold workers and checkers.
+- The Live tab's yesterday and last 7 days ⌀ now include the lead's and the scouts' tokens. symcc saves the lead's usage per day in `.symcc/lead-usage.json`.
+- The Live tab legend is one line, always at the bottom.
+
+### Fixed
+- `test_minutes` above 10 did nothing, because Claude Code's process.run is capped at 10 minutes.
+
 ## 0.6.5 (2026-11-29)
 
 ### Added
