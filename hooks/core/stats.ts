@@ -12,6 +12,7 @@ import { plural } from './text'
 // hooks/claude/stats-lines.ts still reads these two from here.
 export { cutTitle, textWidth } from './width'
 import { gapsOf, billedTokens, fmtDuration, fmtTokens, isAnsweredRun, PRICE_WEIGHT, runMs, sumTokens, tokenCount, tryTokens } from './runs'
+import { leadDayTotals, type LeadDay } from './lead-usage'
 import { scoutTotals, type ScoutUsage, type ScoutUsageFigures } from './scout-usage'
 
 // ---------------- the range ----------------
@@ -743,7 +744,7 @@ export const STAGES_NOTE = 'read from each done task\'s tries (work) and its tim
 
 /** One API call of the lead, as the host's adapter reads it (for Claude Code, see claude/lead-usage.ts): its message id,
  *  when, its tokens (each kind apart), and where it was read from (shown by /<name>-stats full). */
-export type LeadCall = { id: string; atMs: number; tokens: SymccTokens; from?: string }
+export type LeadCall = { id: string; atMs: number; /** T-1293: the session (log) it came from; the saved file keeps one marker per session */ session?: string; tokens: SymccTokens; from?: string }
 
 /** The time span a range covers, in ms ([from, to], either open); for an id range, from the first task made to the last change. */
 export function rangeSpan(r: StatsRange, tasks: Pick<SymccTask, 'created_at' | 'updated_at'>[], nowMs: number): { from?: number; to?: number } {
@@ -803,7 +804,7 @@ export function leadTotals(calls: LeadCall[], s: { from?: number; to?: number })
 }
 
 /** What the "Whole team" part needs: the lead's calls (or why they can't be read) and where they come from, the scouts' usage, and this session's $ if the host reports it. */
-export type TeamInput = { lead?: LeadCall[]; leadSessions?: number; leadProblem?: string; leadFrom?: string; leadUnread?: number; scouts?: Record<string, ScoutUsage>; sessionUsd?: number }
+export type TeamInput = { lead?: LeadCall[]; /** T-1293: the lead's saved days (lead-usage.json); read instead of `lead` when given */ leadDays?: Record<string, LeadDay>; leadSessions?: number; leadProblem?: string; leadFrom?: string; leadUnread?: number; scouts?: Record<string, ScoutUsage>; sessionUsd?: number }
 
 /** What a host's lead usage, the workers and the scouts add up to within a span (see teamData). */
 export type TeamData = {
@@ -821,7 +822,7 @@ export type TeamData = {
 
 /** The "Whole team" figures: lead, workers and scouts within span `span`, their total, and how many tasks merged. */
 export function teamData(team: TeamInput, span: { from?: number; to?: number }, workers: { tokens: SymccTokens; tries: number }, merged: number): TeamData {
-  const lt = team.lead ? leadTotals(team.lead, span) : null
+  const lt = team.leadDays ? leadDayTotals(team.leadDays, span) : team.lead ? leadTotals(team.lead, span) : null
   const from = team.leadFrom ?? team.lead?.find(c => c.from)?.from
   const lead = lt ? { ...lt, ...(team.leadSessions !== undefined ? { sessions: team.leadSessions } : {}), ...(from ? { from } : {}) } : null
   const sc = scoutTotals(team.scouts ?? {}, span)

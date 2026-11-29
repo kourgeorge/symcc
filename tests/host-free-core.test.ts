@@ -70,6 +70,6 @@ test('the stats say where the lead\'s calls come from as the adapter tells it', 
     env: async (n: string) => (n === 'HOME' ? '/h' : undefined),
     fs: { list: async (d: string) => (read.push(d), [{ name: 's.jsonl', kind: 'file', size: 1, mtimeMs: NOW, isLink: false }]), read: async () => line },
   } as unknown as Host
-  expect(await leadUsage($, '/p/my.app', { kind: 'all' }, NOW)).toEqual({ lead: [{ id: 'm1', atMs: NOW, tokens: { input: 5 }, from: LEAD_LOGS }], leadSessions: 1, leadFrom: LEAD_LOGS })
+  expect(await leadUsage($, '/p/my.app', { kind: 'all' }, NOW)).toEqual({ lead: [{ id: 'm1', atMs: NOW, session: 's', tokens: { input: 5 }, from: LEAD_LOGS }], leadSessions: 1, leadFrom: LEAD_LOGS })
   expect(read).toEqual(['/h/.claude/projects/-p-my-app'])
 })
