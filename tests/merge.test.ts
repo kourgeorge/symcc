@@ -3094,6 +3094,27 @@ test('T-1255: a full board (max_parallel 1, another worker running): the answer 
   }
 })
 
+test("T-1257: the answer to the same worker keeps the owner's added minutes and an open time question", async () => {
+  try {
+    const timeline = [
+      ...hist('created by the lead'),
+      { at: ISO, kind: 'step' as const, text: 'try 1: the owner gave it 30 more min (limit now 75 min)', try: 1 },
+      { at: ISO, kind: 'out-of-time' as const, text: 'try 1: ran 60 min, over its time limit; asked the owner for more time', try: 1 },
+    ]
+    const { w, followed } = await askedWorld(true, {})
+    await change(w.$, x => patchTask(x, 'T-1', { timeline } as Partial<BoardTask>, ISO))
+    await runTool(w.$, 'change', { task: 'T-1', answer: 'Use Foo' })
+    expect(followed.length).toBe(1)
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('doing')
+    expect(t.live?.extra_minutes).toBe(30)
+    expect(t.live?.time_ask).toBe(ISO)
+  } finally {
+    askedWorkers.clear()
+    cleanUp()
+  }
+})
+
 test('T-1253: the board is changed before the answer is sent; a failed send leaves no resumed worker', async () => {
   try {
     const { w } = await askedWorld()
