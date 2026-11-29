@@ -22,4 +22,5 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Releasing](releasing.md): the two release tracks (the plugin and the VS Code and Cursor extension) and the protocol number.
 - [Editor pictures](editor-pictures.md): how the `editor-*.svg` pictures of the extension are made.
 - [Poster](poster.svg): a one-page A3 poster of symcc (also as `poster.png`).
+- [Terminal poster](poster-terminal.svg): a dark, terminal-style poster of symcc with a light animation (also as `poster-terminal.png`).
 - [Built with symcc](built-with-symcc.md): symcc's own numbers: tasks, tries, tokens and what scouts found. Made by `bun scripts/site-stats.ts`.
