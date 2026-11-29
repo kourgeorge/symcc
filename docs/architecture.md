@@ -267,6 +267,10 @@ blog list and the RSS feed. The site build (`scripts/build-site.ts`) makes `blog
 the list `blog/index.html` (newest first) and `blog/rss.xml`, and adds a Blog link to the header.
 With no files in `docs/blog/`, there is no Blog link and no blog pages.
 
+## Workflows
+
+A workflow is how a task runs from work to its end. They are a fixed registry in `hooks/core/workflows.ts`: `code`, `investigation` and `errand`. Each entry lists its steps and has a one-line `summary` and traits (`end`, `writesOutside`, `needsProject`). Engine code asks a trait (`workflowOf(task).end`, `hasCheckStep(w)`), never a workflow's name. Each task type (kind) names its workflow with a `workflow:` line; the task saves it when its kind is set. To add a fourth workflow: add its name to `WorkflowName`, one entry to `WORKFLOWS` (with a `summary`), and the prompt texts its agent steps name. The lead text, the kinds tool and its error text list the names from the registry, so they need no change.
+
 ## The team picture
 
 This part is for people who want to change the team animation.

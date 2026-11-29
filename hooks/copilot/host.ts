@@ -14,9 +14,9 @@ import { copilotLead } from './lead'
 
 /**
  * What Copilot can do here, for now: no panel and no band (a later task adds a statusLine band), no plan mode for
- * symcc, no lead usage. The lead is woken at once (session.send), and agents start at once: there is no start queue.
+ * symcc; the lead's usage is read from the session's log (lead.ts). The lead is woken at once (session.send), and agents start at once: there is no start queue.
  */
-export const COPILOT_FEATURES: HostFeatures = { panel: false, band: false, wakeLead: 'now', planMode: false, leadUsage: false, startQueue: false }
+export const COPILOT_FEATURES: HostFeatures = { panel: false, band: false, wakeLead: 'now', planMode: false, leadUsage: true, startQueue: false }
 
 /** Copilot's words: an extension's tool is called by the name it gives ("symcc_board"); its file tools are view and apply_patch. */
 export const COPILOT_WORDS: HostWords = {
@@ -78,7 +78,7 @@ export function copilotHost(o: CopilotHostOptions): Host {
       root: async () => o.dir,
       usage: async () => ({}),
     },
-    lead: copilotLead(o.session, o.sent),
+    lead: copilotLead(o.session, o.sent, o.system),
     agents: o.agents ?? {
       spawn: async () => Promise.reject(notBuilt()),
       list: async () => [],

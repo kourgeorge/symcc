@@ -16,7 +16,7 @@ export function settingAbout(name: string): string {
     case 'test_commands': return 'Shell commands that must all pass before work is merged: one line, or up to 5 as a list.'
     case 'docs_test_commands': return 'Run instead of the test commands when only prose changed, such as a docs link check.'
     case 'test_minutes': return `How long each test command may run before it fails: ${range}.`
-    case 'max_parallel': return `How many workers run at once: ${range}.`
+    case 'max_parallel': return `How many agents (workers and checkers) run at once: ${range}.`
     case 'max_minutes': return `How long a worker runs before symcc asks you for more time: ${range}.`
     case 'auto_retries': return `How many new tries a task gets on its own after failing tests: ${range}.`
     case 'archive_days': return `Done and dropped tasks older than this move to the archive: ${range}${zero}.`
