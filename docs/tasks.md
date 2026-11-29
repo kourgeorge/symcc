@@ -885,8 +885,9 @@ table, with three columns: **NAME**, **FROM** and **WHAT IT'S FOR**.
 - **Off** means the lead never picks the task type for a new task. A task that already has it keeps
   it. `change` and `investigation` can't be turned off. **On** turns it back.
 
-A separate workflow for each task type was designed but never built, by choice. See
-[the old design](research/task-kinds-and-workflows.md) for the history.
+There are only three workflows, fixed in code on purpose: no configurable stages and no per-stage state
+on tasks. A task type picks one of the three. See [the old design](research/task-kinds-and-workflows.md)
+for the history.
 
 ## Worker roles
 
