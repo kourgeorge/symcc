@@ -164,3 +164,8 @@ test('stats html (T-731): "Each failed try" and "Tests that failed most" from th
   expect(none).toContain('No failing tests recorded.')
   expect(none).not.toContain('<td>tests failed</td>')
 })
+
+test('stats (T-1290): a kind of the owner whose workflow is investigation counts as an investigation', () => {
+  const d = statsData({ tasks: [task('T-1', 'Spike', { kind: 'spike', workflow: 'investigation', status: 'done' } as Partial<SymccTask>), task('T-2', 'Plain', {})], nowMs: NOW, name: S.N.name })
+  expect(d.invCount).toBe(1)
+})

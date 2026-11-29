@@ -12,7 +12,7 @@
 //
 // Everything here is plain data (colored pieces, groups, places in a list); each board draws it its own way.
 import type { SymccScout, SymccTask } from '../../types'
-import { type BoardTask, DEFAULT_AUTO_RETRIES, isInvestigation, kindOf, STATUS_WORD } from './board-file'
+import { type BoardTask, DEFAULT_AUTO_RETRIES, workflowOf, kindOf, STATUS_WORD } from './board-file'
 import { type Seg, STATUS_BADGE, STATUS_MARK, statusMark, wrapSegs } from './details'
 import { originOf } from './origin'
 import { shortSha, sizeText } from './commits'
@@ -113,7 +113,7 @@ export const TASK_ID_COLOR = 'claude'
 
 /** The color of a task's status on its page: its status's badge color (doing's while an approve runs). */
 export function taskColor(t: BoardTask, nowMs: number, merging = false): string {
-  if (t.status === 'review' && isInvestigation(t) && !merging) return 'success'
+  if (t.status === 'review' && workflowOf(t).end !== 'merge' && !merging) return 'success'
   return STATUS_BADGE[taskPhase(t, nowMs, undefined, { merging }).shown]
 }
 
@@ -150,7 +150,7 @@ export function taskStateGroups(t: BoardTask, o: { nowMs: number; merging?: bool
   const merging = !!o.merging
   const p = taskPhase(t, o.nowMs, undefined, { merging })
   const color = taskColor(t, o.nowMs, merging)
-  const answered = t.status === 'review' && isInvestigation(t) && !merging
+  const answered = t.status === 'review' && workflowOf(t).end !== 'merge' && !merging
   const status: Seg[] = [{ text: answered ? `${statusMark(t)} answered: read it` : `${p.shown === t.status ? statusMark(t) : STATUS_MARK[p.shown]} ${STATUS_WORD[p.shown]}`, color, bold: true }]
   if (p.shown === 'doing') {
     const step = stageStep(p.stage)

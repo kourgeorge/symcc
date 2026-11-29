@@ -1,6 +1,6 @@
 // The task page: its labelled rows and wrapping them to the panel width.
 import type { SymccStatus, SymccTask } from '../../types'
-import { type BoardTask, byRunOrder, inLineNote, intoOf, isInvestigation, modeOf, STATUS_WORD } from './board-file'
+import { type BoardTask, byRunOrder, inLineNote, intoOf, workflowOf, modeOf, STATUS_WORD } from './board-file'
 import { crossBranchNotes } from './git-setup'
 import { shortSha, sizeText, taskCommits } from './commits'
 import { originMark, originOf } from './origin'
@@ -113,7 +113,7 @@ export type StageMark = { step: StageStep; state: 'done' | 'now' | 'later' }
 export function taskStage(t: BadgeTask & Pick<SymccTask, 'needs_review'> & { kind?: unknown }, nowMs: number, board: { mode?: unknown; checker?: unknown } = {}, merging = false): StageMark[] | null {
   const p = taskPhase(t, nowMs, undefined, { merging })
   // a files-merge running (a waiting task shown doing) has a Stage line too, like an approve
-  if (!['doing', 'review', 'done'].includes(p.shown) || isInvestigation(t)) return null
+  if (!['doing', 'review', 'done'].includes(p.shown) || workflowOf(t).end !== 'merge') return null
   const hadChecker = agentsOf(t.runs?.at(-1)).some(a => a.kind === 'checker') || checkStepNow(t, nowMs) === 'checker'
   const review = t.status === 'review' || modeOf(board) !== 'auto' || t.needs_review === true
   const first: StageStep[] = ['worker', 'prep', ...(board.checker === true || hadChecker ? ['checker' as const] : []), 'queue', 'test']
@@ -210,7 +210,7 @@ export function detailRows(t: SymccTask, o: { roles: readonly Pick<RoleDef, 'nam
   R.push({ label: 'Role', segs: [{ text: r?.name ?? name, color: 'ide', bold: true }, ...(more ? [{ text: ` — ${more}`, color: 'inactive' }] : [])] })
   // the kind, next to the role (a plain change shows none): an investigation says nothing is merged, another kind what it is for
   const kind = kindMark(t)
-  const about = isInvestigation(t) ? 'nothing is merged' : findKind(o.kinds ?? [], kind)?.description ?? ''
+  const about = workflowOf(t).end !== 'merge' ? 'nothing is merged' : findKind(o.kinds ?? [], kind)?.description ?? ''
   if (kind) R.push({ label: 'Type', segs: [{ text: kind, color: 'suggestion', bold: true }, ...(about ? [{ text: ` — ${about}`, color: 'inactive' }] : [])] })
   R.push({ label: 'From', segs: originSegs(t) })
   const og = originOf(t)
@@ -267,7 +267,7 @@ export function answerText(t: Pick<BoardTask, 'answer'>, report: string | null |
 }
 
 /** Whether the task page shows an Answer section for `t`: an investigation with an answer (in review, or done after it was read). */
-export const showsAnswer = (t: Pick<BoardTask, 'kind' | 'answer' | 'status'>): boolean => isInvestigation(t) && (!!t.answer?.trim() || t.status === 'review')
+export const showsAnswer = (t: Pick<BoardTask, 'kind' | 'answer' | 'status'>): boolean => workflowOf(t).end !== 'merge' && (!!t.answer?.trim() || t.status === 'review')
 
 /** The width of the label column on the task page: the longest label, its colon and a space. */
 export const DETAIL_LABEL_WIDTH = 'Research: '.length

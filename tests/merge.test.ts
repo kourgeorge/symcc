@@ -17,7 +17,7 @@ import { askCall, checkEdit } from '../hooks/app/ask'
 import { tellLead, noteForLead, meanwhileText } from '../hooks/app/tell'
 import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
 import { check } from '../hooks/app/watch'
-import { isInvestigation } from '../hooks/board'
+import { workflowOf } from '../hooks/board'
 import { workerFinished, pump, startWorker, lateHandBack, WORKER_PROMPT, workerQuestionText, type TurnEnd, notThisTry, unclaimed, SYMCC_STOPPED_NOTE } from '../hooks/app/workers'
 import { stopOrphans, formerWorker, ownerTimeState, sameTryTime } from '../hooks/app/cleanup'
 import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentLines, type TryRun } from '../hooks/core/runs'
@@ -7727,6 +7727,6 @@ test('the kind-switch guard compares workflows: a change task with earlier work 
   await saveBoard(w.$, s)
   await runTool(w.$, 'change', { task: 'T-1', kind: 'change' })
   const t = find(await load(w.$), 'T-1')!
-  expect(isInvestigation(t)).toBe(false)
+  expect(workflowOf(t).end).toBe('merge')
   expect(t.workflow).toBe(undefined)
 })

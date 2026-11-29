@@ -6,7 +6,7 @@ import type { SymccTask } from '../../types'
 import { dayOf } from './days'
 import { billedTokens, tokenCount } from './runs'
 import { doneAtMs, median, mean, originKey, statsData, taskFigures, type StatsData, type TeamInput } from './stats'
-import { isInvestigation } from './board-file'
+import { workflowOf } from './board-file'
 
 export type SiteCount = { key: string; label: string; n: number }
 export type SiteStats = {
@@ -46,11 +46,11 @@ export function siteStats(input: { tasks: SymccTask[]; archived?: SymccTask[]; n
   const scouts = tok(team?.scouts.tokens)
   const lead = team?.lead ? tok(team.lead.tokens) : null
   const total = tok(team?.total ?? d.tokens)
-  const doneChange = every.filter(t => t.status === 'done' && !isInvestigation(t as { kind?: unknown }))
+  const doneChange = every.filter(t => t.status === 'done' && workflowOf(t as { kind?: unknown }).end === 'merge')
   const billed = doneChange.map(t => taskFigures(t, input.nowMs)).filter(f => f.hasData && f.tokens !== undefined).map(f => billedTokens(f.tokens))
   const perDay = new Map<string, number>()
   for (const t of every) {
-    if (t.status !== 'done' || isInvestigation(t as { kind?: unknown })) continue
+    if (t.status !== 'done' || workflowOf(t as { kind?: unknown }).end !== 'merge') continue
     const day = dayOf(doneAtMs(t) ?? Date.parse(t.updated_at || ''), off)
     if (day) perDay.set(day, (perDay.get(day) ?? 0) + 1)
   }
