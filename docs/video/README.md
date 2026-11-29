@@ -87,3 +87,17 @@ of `make_scouts_video.py` (only its scenes and thumbnail are new).
 It writes `docs/video/out/symcc_organization.mp4` (not committed), `docs/video/symcc_organization.srt`
 and `docs/video/symcc_organization_thumbnail.png`. The same checks work: `--times`, `--frame 12`,
 `--clip 2` and `--thumbnail`.
+
+## Steering recording (real, not drawn)
+
+`steering/` holds a real recording of steering a running worker: `steering.mp4` (74 seconds,
+1280x720), `steering.gif` (a 22-second preview), and three stills (the lead's "sent to its running
+worker" reply, the note arriving in the worker's own view, and the task timeline's `lead steered
+the worker` line). Unlike the other videos here, nothing is drawn: it is real Claude Code with
+this plugin (`claude --plugin-dir`, project settings only) in a throwaway demo repo (a tiny Python
+`todo.py` with a pytest test that sleeps 12 seconds, so the worker runs long enough to steer),
+run inside tmux at 120x34. The pane was snapshotted about 8 times a second, then the snapshots
+were drawn with Pillow (Menlo) and joined with ffmpeg. Long waits are sped up (the "faster"
+label shows when), and the four captions are only an overlay; the terminal text is never changed.
+The recording script is not kept in the repo: Claude's replies differ on every run, so a rebuild
+would not give the same video.
