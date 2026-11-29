@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1190" height="1684" viewBox="0 0 1190 1684" role="img" aria-label="symcc poster: an agent organization for your code">
+  <title>symcc: an agent organization for your code</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b1f2a"/>
+      <stop offset="1" stop-color="#2a2233"/>
+    </linearGradient>
+    <linearGradient id="clef" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2a58a"/>
+      <stop offset="1" stop-color="#d97757"/>
+    </linearGradient>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d97757"/>
+    </marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#59636e"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+    .h { font-size: 36px; font-weight: 700; }
+    .t { font-size: 34px; font-weight: 700; }
+    .s { font-size: 24px; fill: #59636e; }
+    .w { fill: #f5f5f7; }
+    .box { fill: #f6f8fa; stroke: #d1d9e0; stroke-width: 2; }
+    .hot { fill: #fbeee9; stroke: #d97757; stroke-width: 3; }
+  </style>
+  <rect width="1190" height="1684" fill="#ffffff"/>
+
+  <!-- header -->
+  <rect width="1190" height="330" fill="url(#bg)"/>
+  <g stroke="#4a5063" stroke-width="2">
+    <line x1="60" y1="100" x2="290" y2="100"/><line x1="60" y1="125" x2="290" y2="125"/>
+    <line x1="60" y1="150" x2="290" y2="150"/><line x1="60" y1="175" x2="290" y2="175"/>
+    <line x1="60" y1="200" x2="290" y2="200"/>
+  </g>
+  <g transform="translate(175 150) scale(0.85) translate(-161 -118)">
+    <g fill="none" stroke="url(#clef)" stroke-linecap="round" stroke-linejoin="round">
+      <path stroke-width="11" d="M164,138 C150,132 140,144 150,152 C162,160 184,152 184,132 C184,110 160,104 146,114 C126,128 124,160 150,170 C178,180 200,160 192,128 C186,104 160,90 152,70 C146,52 154,30 166,30 C178,30 180,52 166,70 C150,90 160,170 162,190 C164,206 142,210 136,198"/>
+    </g>
+    <circle cx="140" cy="194" r="11" fill="#d97757"/>
+  </g>
+  <text x="330" y="180" class="mono w" font-size="120" font-weight="700" letter-spacing="3">symcc</text>
+  <text x="60" y="268" class="w" font-size="38" font-weight="600">An agent organization for your code.</text>
+  <text x="60" y="308" font-size="26" style="fill:#f2a58a">You ask. Agents do the work. Tested work merges.</text>
+
+  <!-- loop -->
+  <text x="60" y="400" class="h">How the work flows</text>
+  <rect x="60" y="430" width="300" height="130" rx="16" class="box"/>
+  <text x="210" y="485" class="t" text-anchor="middle">You</text>
+  <text x="210" y="525" class="s" text-anchor="middle">ask in plain words</text>
+
+  <rect x="445" y="430" width="300" height="130" rx="16" class="hot"/>
+  <text x="595" y="485" class="t" text-anchor="middle">Lead + board</text>
+  <text x="595" y="525" class="s" text-anchor="middle">turns it into tasks</text>
+
+  <rect x="830" y="430" width="300" height="130" rx="16" class="box"/>
+  <text x="980" y="485" class="t" text-anchor="middle">Workers</text>
+  <text x="980" y="525" class="s" text-anchor="middle">each in its own copy</text>
+
+  <rect x="830" y="650" width="300" height="130" rx="16" class="box"/>
+  <text x="980" y="705" class="t" text-anchor="middle">Checker</text>
+  <text x="980" y="745" class="s" text-anchor="middle">tries to break it</text>
+
+  <rect x="445" y="650" width="300" height="130" rx="16" class="box"/>
+  <text x="595" y="705" class="t" text-anchor="middle">Tests</text>
+  <text x="595" y="745" class="s" text-anchor="middle">must pass</text>
+
+  <rect x="60" y="650" width="300" height="130" rx="16" class="hot"/>
+  <text x="210" y="705" class="t" text-anchor="middle">Merge</text>
+  <text x="210" y="745" class="s" text-anchor="middle">into your main branch</text>
+
+  <rect x="445" y="870" width="300" height="130" rx="16" class="box"/>
+  <text x="595" y="925" class="t" text-anchor="middle">Scouts</text>
+  <text x="595" y="965" class="s" text-anchor="middle">on a timer</text>
+
+  <g stroke="#d97757" stroke-width="5" fill="none" marker-end="url(#ah)">
+    <line x1="364" y1="470" x2="440" y2="470"/>
+    <line x1="749" y1="470" x2="825" y2="470"/>
+    <line x1="980" y1="564" x2="980" y2="645"/>
+    <line x1="826" y1="715" x2="750" y2="715"/>
+    <line x1="441" y1="715" x2="365" y2="715"/>
+    <path d="M595,866 L595,830 L787,830 L787,520 L750,520" />
+  </g>
+  <g stroke="#59636e" stroke-width="4" fill="none" marker-end="url(#ag)">
+    <line x1="440" y1="530" x2="364" y2="530" stroke-dasharray="10 8"/>
+    <path d="M210,784 L210,935 L440,935"/>
+  </g>
+  
+  <text x="60" y="1040" class="s">Scouts read the new code, find bugs, gaps and missing tests, and send new tasks to the lead.</text>
+  <text x="60" y="1076" class="s">Questions come back to you only when it must.</text>
+
+  <!-- points -->
+  <text x="60" y="1160" class="h">What you get</text>
+  <g>
+    <circle cx="80" cy="1210" r="9" fill="#d97757"/>
+    <text x="108" y="1220" class="t" font-size="28">One shared board</text>
+    <text x="108" y="1254" class="s" font-size="22">you and the lead see the same tasks</text>
+
+    <circle cx="660" cy="1210" r="9" fill="#d97757"/>
+    <text x="688" y="1220" class="t" font-size="28">Its own copy per task</text>
+    <text x="688" y="1254" class="s" font-size="22">with a file list; a guard refuses others</text>
+
+    <circle cx="80" cy="1316" r="9" fill="#d97757"/>
+    <text x="108" y="1326" class="t" font-size="28">Tested before merge</text>
+    <text x="108" y="1360" class="s" font-size="22">plus an optional checker</text>
+
+    <circle cx="660" cy="1316" r="9" fill="#d97757"/>
+    <text x="688" y="1326" class="t" font-size="28">Scouts look for work</text>
+    <text x="688" y="1360" class="s" font-size="22">bugs, missing tests, old packages</text>
+
+    <circle cx="80" cy="1422" r="9" fill="#d97757"/>
+    <text x="108" y="1432" class="t" font-size="28">Asks only when it must</text>
+    <text x="108" y="1466" class="s" font-size="22">questions, notices, review mode</text>
+
+    <circle cx="660" cy="1422" r="9" fill="#d97757"/>
+    <text x="688" y="1432" class="t" font-size="28">Shared memory, many repos</text>
+    <text x="688" y="1466" class="s" font-size="22">notes for all agents; one board, several repos</text>
+  </g>
+
+  <!-- footer -->
+  <rect y="1510" width="1190" height="174" fill="url(#bg)"/>
+  <text x="60" y="1560" class="w" font-size="26" font-weight="600">Claude Code  ·  OpenCode  ·  Copilot CLI  ·  VS Code / Cursor</text>
+  <text x="60" y="1616" class="mono" font-size="26" style="fill:#f2a58a">claude plugin install symcc --marketplace kourgeorge/symcc</text>
+  <text x="60" y="1658" font-size="24" style="fill:#c9d1d9">github.com/kourgeorge/symcc  ·  kourgeorge.github.io/symcc</text>
+</svg>
