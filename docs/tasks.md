@@ -165,6 +165,27 @@ in the task's details. Either way, what the worker already changed is kept.
   sends the task back to work.
 - **Any other question** has a text box: type the answer and press Enter.
 
+## Steering a running worker
+
+You don't have to wait for a worker to ask. Tell the lead ("T-5: also update the README") and
+it adds a note to the task with `change` and `add_details`. On a running task the note is sent
+to the worker as a message ("Take it into account and carry on; don't start over"). The worker
+carries on in the same try, the note is added at the end of the task's details, and the
+timeline says `lead steered the worker: "..."`.
+
+| What you change on a running task | What happens |
+|---|---|
+| A note (`add_details`), alone or with an answer, priority, `after` or `needs_review` | Steers the worker: same try, no restart |
+| Only priority, `after` or `needs_review` | Saved for its next try; the worker keeps running |
+| Its files, its title, or a full rewrite of its details | Restarts the try |
+
+A note and an answer for the same task go in one change, so the worker gets both at once.
+
+When the note can't reach the worker, the task restarts with the note, as before, and the lead
+is told why. That happens when the runner takes no messages (a worker started as a one-shot
+`-p` process), the worker has already handed back, the checker is running, or the task is
+merging.
+
 ## When the lead asks you something
 
 Some questions from the lead are not about one task ("raise the version?", "add a scout?",
