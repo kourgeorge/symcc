@@ -1,25 +1,25 @@
 {
   "from": "2026-11-09",
-  "to": "2026-11-28",
-  "days": 20,
+  "to": "2026-11-29",
+  "days": 21,
   "tasks": {
-    "done": 1097,
-    "dropped": 63,
-    "answered": 54,
+    "done": 1126,
+    "dropped": 64,
+    "answered": 55,
     "errands": 3,
-    "total": 1252
+    "total": 1284
   },
   "tries": {
-    "total": 2477,
-    "firstTry": 585,
-    "changeTasksWithData": 1090,
-    "firstTryRate": 53.7
+    "total": 2515,
+    "firstTry": 609,
+    "changeTasksWithData": 1119,
+    "firstTryRate": 54.4
   },
   "endedHow": [
     {
       "key": "merged-on-its-own",
       "label": "merged on its own",
-      "n": 1017
+      "n": 1046
     },
     {
       "key": "approved-by-you",
@@ -34,7 +34,7 @@
     {
       "key": "answered-investigation-",
       "label": "answered (investigation)",
-      "n": 54
+      "n": 55
     },
     {
       "key": "errand-done",
@@ -51,7 +51,7 @@
     {
       "key": "checker",
       "label": "sent back by checker",
-      "n": 614
+      "n": 616
     },
     {
       "key": "changed",
@@ -61,12 +61,12 @@
     {
       "key": "tests",
       "label": "tests failed",
-      "n": 102
+      "n": 105
     },
     {
       "key": "clash",
       "label": "clash with main",
-      "n": 95
+      "n": 96
     },
     {
       "key": "scope",
@@ -94,89 +94,89 @@
       "n": 39
     }
   ],
-  "workMs": 953296140,
+  "workMs": 964664078,
   "tokens": {
     "workers": {
-      "all": 2699337366,
-      "billed": 587701082
+      "all": 2739228980,
+      "billed": 596706223
     },
     "lead": {
-      "all": 3749185994,
-      "billed": 549104628
+      "all": 3791400782,
+      "billed": 557638604
     },
     "scouts": {
-      "all": 360340360,
-      "billed": 94527034
+      "all": 370497945,
+      "billed": 96533397
     },
     "total": {
-      "all": 6808863720,
-      "billed": 1231332743
+      "all": 6901127707,
+      "billed": 1250878225
     }
   },
   "perDone": {
-    "medianMs": 424988,
-    "avgMs": 785840,
-    "medianTokens": 1150062,
-    "avgTokens": 2968421,
-    "medianBilled": 266400,
-    "avgBilled": 651134
+    "medianMs": 411331,
+    "avgMs": 774336,
+    "medianTokens": 1095128,
+    "avgTokens": 2907926,
+    "medianBilled": 257310,
+    "avgBilled": 638547
   },
   "stages": [
     {
       "stage": "free",
       "label": "waiting to start",
-      "avgMs": 707854
+      "avgMs": 671948
     },
     {
       "stage": "blocked",
       "label": "waiting on tasks",
-      "avgMs": 2239162
+      "avgMs": 2134703
     },
     {
       "stage": "backlog",
       "label": "in the backlog",
-      "avgMs": 10546014
+      "avgMs": 9994961
     },
     {
       "stage": "work",
       "label": "work",
-      "avgMs": 822217
+      "avgMs": 797122
     },
     {
       "stage": "prep",
       "label": "prep",
-      "avgMs": 26387
+      "avgMs": 25256
     },
     {
       "stage": "check",
       "label": "check",
-      "avgMs": 349291
+      "avgMs": 332729
     },
     {
       "stage": "queue",
       "label": "merge queue",
-      "avgMs": 186674
+      "avgMs": 193264
     },
     {
       "stage": "tests",
       "label": "tests",
-      "avgMs": 367251
+      "avgMs": 374824
     },
     {
       "stage": "merge",
       "label": "merge",
-      "avgMs": 3045
+      "avgMs": 2990
     },
     {
       "stage": "owner",
       "label": "waiting for you",
-      "avgMs": 161209
+      "avgMs": 152786
     }
   ],
   "roles": [
     {
       "role": "general",
-      "n": 867
+      "n": 889
     },
     {
       "role": "docs",
@@ -184,15 +184,15 @@
     },
     {
       "role": "refactor",
-      "n": 80
+      "n": 82
     },
     {
       "role": "researcher",
-      "n": 67
+      "n": 68
     },
     {
       "role": "tester",
-      "n": 60
+      "n": 61
     },
     {
       "role": "security",
@@ -200,19 +200,19 @@
     },
     {
       "role": "writer",
-      "n": 8
+      "n": 14
     }
   ],
   "origins": [
     {
       "key": "owner",
       "label": "the owner",
-      "n": 673
+      "n": 695
     },
     {
       "key": "scout",
       "label": "scouts",
-      "n": 331
+      "n": 341
     },
     {
       "key": "worker",
@@ -228,19 +228,19 @@
   "scouts": [
     {
       "name": "gaps-bot",
-      "found": 95,
-      "merged": 92,
+      "found": 100,
+      "merged": 97,
       "dropped": 3,
       "open": 0,
-      "tokens": 127021194
+      "tokens": 130170977
     },
     {
       "name": "test-gaps",
-      "found": 54,
-      "merged": 53,
+      "found": 56,
+      "merged": 55,
       "dropped": 1,
       "open": 0,
-      "tokens": 50069791
+      "tokens": 56326542
     },
     {
       "name": "board-review",
@@ -260,11 +260,11 @@
     },
     {
       "name": "simplify",
-      "found": 36,
-      "merged": 36,
+      "found": 38,
+      "merged": 38,
       "dropped": 0,
       "open": 0,
-      "tokens": 18820054
+      "tokens": 19327614
     },
     {
       "name": "ideabot",
@@ -305,6 +305,14 @@
       "dropped": 0,
       "open": 0,
       "tokens": 12663459
+    },
+    {
+      "name": "blog",
+      "found": 1,
+      "merged": 1,
+      "dropped": 0,
+      "open": 0,
+      "tokens": 243491
     },
     {
       "name": "secrets",
@@ -410,7 +418,11 @@
     },
     {
       "day": "2026-11-28",
-      "done": 56
+      "done": 57
+    },
+    {
+      "day": "2026-11-29",
+      "done": 28
     }
   ]
 }
