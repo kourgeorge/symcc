@@ -6,7 +6,7 @@
 import { DEFAULT_NAME } from '../name'
 import { BUILT_IN_KIND_TEXTS } from '../../kinds'
 import { DEFAULT_KIND, INVESTIGATION, ERRAND, KIND_NAME, kindOf } from './board-file'
-import { WORKFLOW_NAMES, isWorkflowName, type WorkflowName } from './workflows'
+import { WORKFLOW_NAMES, WORKFLOWS, isWorkflowName, workflowOfKind, type WorkflowName } from './workflows'
 import { frontMatterLine, splitFrontMatter } from './text'
 import { type DefSource, type BrokenDef, brokenNamed, defSource, defNameError, leadBrokenDefLine, sourceLabel } from './def-files'
 
@@ -115,9 +115,11 @@ export function kindSection(name: string, kinds: readonly KindDef[]): string {
 export function kindsLeadText(kinds: readonly KindDef[], name: string = DEFAULT_NAME): string {
   const list = kindNames(kinds).map(n => {
     const k = findKind(kinds, n)
-    return k ? `${n} (${k.description})` : n
+    const w = workflowOfKind(kinds, n).name
+    return k ? `${n} (${k.description}; workflow ${w})` : `${n} (workflow ${w})`
   })
-  return `- Task types (the kind parameter of ${name} add / change): ${list.join('; ')}. Pick the task type that fits each task; ${DEFAULT_KIND} when unsure. Every task type is worked, tested and merged like a change, except ${INVESTIGATION} and ${ERRAND} (see below).`
+  const flows = WORKFLOW_NAMES.map(w => `${w} = ${WORKFLOWS[w].summary}`).join('; ')
+  return `- Task types (the kind parameter of ${name} add / change): ${list.join('; ')}. Pick the task type that fits each task; ${DEFAULT_KIND} when unsure. Each task type runs one workflow: ${flows}. A task keeps the workflow its task type had when the type was set.`
 }
 
 // ---------------- managing kinds (the lead's kinds tool and the panel's Kinds page; like the roles) ----------------
@@ -134,7 +136,7 @@ export function kindFileText(k: Omit<KindDef, 'name'>): string {
 }
 
 /** One kind's line for the lead's kinds list: "bug (built-in): something that works wrongly", with ", off" when it is off. */
-const leadKindLine = (k: KindDef, source: DefSource): string => `- ${k.name} (${sourceLabel(source, k.off)}): ${k.description}`
+const leadKindLine = (k: KindDef, source: DefSource): string => `- ${k.name} (${sourceLabel(source, k.off)}; workflow ${k.workflow ?? 'code'}): ${k.description}`
 
 /** The lead's line for a broken kind file: what it is, why, and the way out (reset for a built-in's name, remove for an added kind). */
 export const leadBrokenKindLine = (b: BrokenDef, builtIn: readonly KindDef[]): string => leadBrokenDefLine('task type', b, builtIn)

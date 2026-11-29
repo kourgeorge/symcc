@@ -173,6 +173,10 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 
 Task types: `investigation` hands back an answer for you to read; `errand` is work outside the project or with nothing to merge (make or tidy files elsewhere such as ~/Desktop, gather, write, run something; its worker may write outside the project where the task says: name the outside folder in the errand's files as an absolute path, e.g. `/Users/me/Desktop/talk/`) and ends done on its own with the worker's report, in every mode. Neither is merged. Every other task type runs like a change: committed, tested and merged.
 
+## The kinds tool
+
+The lead's `kinds` tool manages task types (`list`, `add`, `edit`, `reset`, `remove`, `off`, `on`). `add` and `edit` take `workflow`: one of `code`, `investigation` or `errand` (the names come from `hooks/core/workflows.ts`); `add` uses `code` when it is left out, `edit` keeps the current one. A bad value is refused with the allowed names. The list shows each task type's workflow. After an edit that changes it, the answer says tasks that already have the task type keep how they run. See [Task types](tasks.md#task-types).
+
 ## Settings
 
 Settings are the board's rules (how many workers, which tests, when to ask you). Change with `/symcc-settings` or by telling the lead (e.g. "give workers 90 minutes").

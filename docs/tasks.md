@@ -839,12 +839,15 @@ The built-in task types (in the plugin, one file each: `kinds/<name>.ts`):
 
 **Errands.** An `errand` runs like an investigation (no checks, no tests, its folder is removed after), with one difference: when the worker hands back, the task ends done on its own, in every mode, with the report kept. Use an investigation when you want an answer to read, an errand when you want something done. A failing errand fails like any task. An errand's worker may write outside the project, for example in a folder on your Desktop: name that folder in the errand's files as an absolute path (for example `/Users/me/Desktop/talk/`) and the worker may edit there (a leading `~/` means your home folder). Folders that are the project, inside it (its board, `.git`), `/` or your home folder itself are ignored. With the `claude -p` runner the worker may then edit only in the named folders.
 
-**Three ways a task runs.** `investigation` is one of them: its worker hands back an answer,
-nothing is committed, tested or merged, and it waits for you to read it (see
-[Investigation tasks](#investigation-tasks)). `errand` is another: its worker hands back, the
-task ends done on its own, and nothing is merged. Every other task type, `change` included, runs the
-same way: the worker changes files, which are committed, tested and merged (see
-[What happens when a worker finishes](#what-happens-when-a-worker-finishes)).
+**Workflows.** Every task type runs one of three workflows (the list is in `hooks/core/workflows.ts`):
+
+| Workflow | How a task runs |
+|---|---|
+| `code` | The worker changes project files; then the optional check, the tests and the merge (see [What happens when a worker finishes](#what-happens-when-a-worker-finishes)). The default. |
+| `investigation` | The worker finds an answer and hands it back; nothing is committed, tested or merged, and it waits for you to read it (see [Investigation tasks](#investigation-tasks)). |
+| `errand` | Work outside the project or with nothing to merge; the task ends done on its own after the worker hands back, and nothing is merged. |
+
+A task type file names its workflow with a `workflow:` line in the front matter. A missing line means `code`. The task types `change`, `investigation` and `errand` always use the workflow of their own name (`change` uses `code`). A task saves its workflow when its task type is set, so editing a task type file later does not change tasks that already have it: they keep how they run. The lead's text shows each task type's workflow, for example `bug (...; workflow code)`.
 
 **How the lead picks one.** The lead reads each task type's description and chooses the one that
 fits when it adds a task; `change` when unsure. To override it, tell the lead: "make T-5 a
@@ -855,20 +858,21 @@ bug" or "T-7 is an investigation". It changes the task type of a task that has n
 ```markdown
 ---
 description: small upkeep work - dependency bumps, config tidying
+workflow: code
 ---
 Keep the change small and say what you updated.
 ```
 
 `description` is required: it says what the task is, the lead reads it to choose, and the worker
-is told it. The name uses letters, digits, `-` and `_`. A file with the name of a built-in task type
-replaces it. The text under the front matter is extra advice for the worker. A file that can't be
+is told it. `workflow` is optional (`code`, `investigation` or `errand`; `code` when left out). The name uses letters, digits, `-` and `_`. A file with the name of a built-in task type
+replaces it. The text under the front matter is a note for people: it is never put into a prompt. A file that can't be
 used is skipped, with a note.
 
-A task type is only a label with a description. It does not change how a task runs, except `investigation` and `errand`: neither is merged.
+A task type has a description and a workflow. The workflow decides how its tasks run; the description and name are what the lead and the worker read.
 
 **Add, edit, reset, turn off.** The easy way is to ask the lead: "show me the task types", "add a
 `chore` task type for dependency bumps", "turn off the feature task type", "reset the bug task type". The lead
-uses its `kinds` tool (list, add, edit, reset, remove, off, on). Or use the board panel: the
+uses its `kinds` tool (list, add, edit, reset, remove, off, on); add and edit take a `workflow`. Or use the board panel: the
 Settings view (`c`) has a **Task types** row that opens the Task types page, with the same keys as the
 Roles page (Enter opens a task type, `n` adds a new one, `b` goes back). It is the same sort of
 table, with three columns: **NAME**, **FROM** and **WHAT IT'S FOR**.

@@ -9,7 +9,7 @@ import { workspaceNow, plainTask, changeNeedsProject, noProjectText, repoOf, tas
 import { taskBranch, removeWorktree, worktreeDir, taskWork, resetScratch } from './worktree'
 import { addProject, changeProjectPath, removeProject } from './projects'
 import { loadRoles, leadRoles } from './roles'
-import { workflowOf, workflowOfKind } from '../core/workflows'
+import { workflowOf, workflowOfKind, WORKFLOW_NAMES, WORKFLOWS } from '../core/workflows'
 import { loadKinds, leadKinds } from './kinds'
 import { S, onHere, heard, workers, starting, toolName, hasWorker, askedWorkers, stopped } from './state'
 import { debriefing } from './debrief'
@@ -511,7 +511,7 @@ export const TOOLS = () => [
   {
     name: 'kinds',
     description: `List, add, edit, reset, remove, turn off or turn on the task types (built-in ones in the plugin's kinds/ folder, the owner's own in ${S.N.dir}/kinds/<name>.md). action "list" (the default): every task type with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that task type in full (front matter and body). "add": writes ${S.N.dir}/kinds/<name>.md (name: letters, digits, - and _; description needed; optional body); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in task type is first copied to ${S.N.dir}/kinds/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added task type's file (confirm with the owner first). "off": the task type is never picked for a new task and add refuses it (change and investigation can't be turned off; tasks that already have it keep it); "on" turns it back on. Only change task types when the owner asks.`,
-    inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'add', 'edit', 'reset', 'remove', 'off', 'on'], description: 'What to do; list when left out.' }, name: { type: 'string', description: 'The task type name, e.g. chore (letters, digits, - and _).' }, description: { type: 'string', description: 'For add / edit: what this task type is, in a few words (the lead reads it to choose).' }, body: { type: 'string', description: 'For add / edit: free text about the task type (the file\'s body).' } } },
+    inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'add', 'edit', 'reset', 'remove', 'off', 'on'], description: 'What to do; list when left out.' }, name: { type: 'string', description: 'The task type name, e.g. chore (letters, digits, - and _).' }, description: { type: 'string', description: 'For add / edit: what this task type is, in a few words (the lead reads it to choose).' }, body: { type: 'string', description: 'For add / edit: free text about the task type (the file\'s body).' }, workflow: { type: 'string', enum: [...WORKFLOW_NAMES], description: `For add / edit: how tasks of this type run: ${WORKFLOW_NAMES.map(w => `${w} (${WORKFLOWS[w].summary})`).join('; ')}. add: code when left out; edit: kept when left out. Tasks that already have the type keep how they run.` } } },
   },
   {
     name: 'orgmem',

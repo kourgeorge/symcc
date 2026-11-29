@@ -7,6 +7,7 @@ import { parseKind, checkKind, kindNames, kindsLeadText } from '../hooks/board'
 import { S, leadQueue, skippedKinds } from '../hooks/app/state'
 import { leadGuide, manual, runTool } from '../hooks/app/tools'
 import { BUILT_IN_KIND_TEXTS } from '../kinds'
+import { WORKFLOWS } from '../hooks/core/workflows'
 
 const ROOT = '/proj'
 const MINE = `${ROOT}/.symcc/kinds`
@@ -71,11 +72,11 @@ const call = async ($: unknown, args: Record<string, unknown>) => String(await r
 test('kinds list shows every task type and where it comes from; with name, one kind in full', async () => {
   const { $ } = setup({ 'bug.md': '---\ndescription: a defect\n---\n', 'chore.md': '---\ndescription: small upkeep\noff: true\n---\n' })
   const list = await call($, {})
-  expect(list).toContain('- change (built-in): a general coding task')
-  expect(list).toContain('- bug (replaced): a defect')
-  expect(list).toContain('- chore (added, off): small upkeep')
+  expect(list).toContain('- change (built-in; workflow code): a general coding task')
+  expect(list).toContain('- bug (replaced; workflow code): a defect')
+  expect(list).toContain('- chore (added, off; workflow code): small upkeep')
   const one = await call($, { action: 'list', name: 'change' })
-  expect(one).toContain('change (built-in): a general coding task')
+  expect(one).toContain('change (built-in; workflow code): a general coding task')
   expect(one).toContain('file: kinds/change.ts (in the plugin)')
   expect(one).toContain('The worker changes project files, which are committed, tested and merged.')
   expect(await call($, { name: 'nope' })).toContain('no task type named nope')
@@ -99,7 +100,7 @@ test('kinds edit keeps what it is not given; editing a built-in makes a copy fir
   expect(out).toContain('saved task type bug (.symcc/kinds/bug.md) (copied the built-in task type to .symcc/kinds/bug.md first)')
   expect(BUILT_IN_KIND_TEXTS.bug).toBe(before)
   expect(parseKind('bug', mine['bug.md']!)).toMatchObject({ name: 'bug', description: 'a defect', body: BUG_BODY })
-  expect(await call($, {})).toContain('- bug (replaced): a defect')
+  expect(await call($, {})).toContain('- bug (replaced; workflow code): a defect')
   expect(await call($, { action: 'edit', name: 'nope', description: 'x' })).toContain('no task type named nope')
 })
 
@@ -122,7 +123,7 @@ test("an off kind is not offered to the lead and refused; on brings it back; cha
   expect(out).toContain('turned bug off')
   expect(out).toContain('copied the built-in task type')
   expect(parseKind('bug', mine['bug.md']!)).toMatchObject({ description: 'something that works wrongly', off: true, body: BUG_BODY })
-  expect(await call($, {})).toContain('- bug (replaced, off): something that works wrongly')
+  expect(await call($, {})).toContain('- bug (replaced, off; workflow code): something that works wrongly')
   expect(kindNames(S.kinds)).toEqual(['change', 'feature', 'refactor', 'docs', 'investigation', 'errand'])
   expect(kindsLeadText(S.kinds)).not.toContain('bug')
   expect(() => checkKind(S.kinds, 'bug')).toThrow('task type "bug" is turned off')
@@ -173,4 +174,29 @@ test('the change and errand descriptions say what they are for, and the lead gui
   expect(guide).toContain('Pick the task type by the result wanted')
   expect(guide).toContain('just make it on my Desktop" → errand')
   expect(guide).toContain('investigations and errands are not merged')
+})
+
+test('the lead text lists each kind\'s workflow and the three workflow summaries', async () => {
+  const { $ } = setup()
+  await call($, {})
+  const text = kindsLeadText(S.kinds)
+  expect(text).toContain('bug (something that works wrongly; workflow code)')
+  expect(text).toContain('workflow investigation)')
+  expect(text).toContain('workflow errand)')
+  for (const w of Object.values(WORKFLOWS)) expect(text).toContain(`${w.name} = ${w.summary}`)
+})
+
+test('kinds add and edit take a workflow; a bad one is refused with the allowed names; the list shows it', async () => {
+  const { $, mine } = setup()
+  expect(await call($, { action: 'add', name: 'spike', description: 'a quick look', workflow: 'investigation' })).toContain('added task type spike')
+  expect(mine['spike.md']).toContain('workflow: investigation')
+  expect(await call($, {})).toContain('- spike (added; workflow investigation): a quick look')
+  expect(kindsLeadText(S.kinds)).toContain('spike (a quick look; workflow investigation)')
+  expect(await call($, { action: 'add', name: 'odd', description: 'x', workflow: 'nope' })).toContain('the workflows are: code, investigation, errand')
+  expect(mine['odd.md']).toBe(undefined)
+  const edited = await call($, { action: 'edit', name: 'spike', workflow: 'errand' })
+  expect(edited).toContain('tasks that already have it keep how they run')
+  expect(mine['spike.md']).toContain('workflow: errand')
+  expect(await call($, { action: 'edit', name: 'spike', workflow: 'bad' })).toContain('the workflows are: code, investigation, errand')
+  expect(mine['spike.md']).toContain('workflow: errand')
 })
