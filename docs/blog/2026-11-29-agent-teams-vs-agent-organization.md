@@ -57,7 +57,7 @@ The docs name the best uses: research and review, debugging with competing ideas
 
 - **Debate.** Five agents testing five ideas about a bug and arguing until one survives: teams do that. symcc workers don't talk to each other.
 - **Light, one-off research.** "Look at this library from three angles" needs no board, no tests and no merge. A team is quicker to start.
-- **Talking to a worker mid-task.** In a team you open a teammate and type to it. In symcc you talk to the lead; a worker hears from you mainly when it asks you something.
+- **Talking to a worker mid-task.** In a team you open a teammate and type to it. In symcc you talk to the lead; it can pass a short note to a running worker, and your answers go back to the worker that asked ([Steer, don't restart](2026-11-29-steer-dont-restart.md)).
 
 ## Where symcc is better
 
