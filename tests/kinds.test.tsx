@@ -96,9 +96,9 @@ test("the lead's instructions list the kinds with their descriptions and say cha
   const { $ } = setup()
   await loadKinds($ as never)
   const text = kindsLeadText(S.kinds)
-  expect(text).toContain('bug (something that works wrongly)')
+  expect(text).toContain('bug (something that works wrongly; workflow code)')
   expect(text).toContain('change when unsure')
-  expect(leadGuide()).toContain('refactor (cleaning up code without changing what it does)')
+  expect(leadGuide()).toContain('refactor (cleaning up code without changing what it does; workflow code)')
 })
 
 test('the task page shows the kind next to the role; a plain change shows no kind row', async () => {

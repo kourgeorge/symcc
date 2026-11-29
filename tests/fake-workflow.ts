@@ -6,6 +6,7 @@ export const fakeName = (n: string) => n as WorkflowName
 
 /** Traits no real workflow has together: the hand-back waits for the owner (owner-reads), absolute folders are allowed, no project needed, no check step, and the work step uses the change prompt. */
 export const READER: Omit<WorkflowDef, 'name'> = {
+  summary: 'test only',
   end: 'owner-reads',
   writesOutside: true,
   needsProject: false,
@@ -13,6 +14,7 @@ export const READER: Omit<WorkflowDef, 'name'> = {
 }
 /** The hand-back ends it done; it needs a project; no check step; the work step uses the investigation prompt. */
 export const FINISHER: Omit<WorkflowDef, 'name'> = {
+  summary: 'test only',
   end: 'done',
   writesOutside: false,
   needsProject: true,
@@ -20,6 +22,7 @@ export const FINISHER: Omit<WorkflowDef, 'name'> = {
 }
 /** It merges like code, but needs no project, has no check step and uses the investigation prompt. */
 export const SHIPPER: Omit<WorkflowDef, 'name'> = {
+  summary: 'test only',
   end: 'merge',
   writesOutside: false,
   needsProject: false,
