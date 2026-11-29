@@ -2,7 +2,7 @@
 // open; that stretch is not work time. A step (queue, tests, ...) shows the time since the step began.
 import { expect, test } from 'claude-code/testing'
 import type { SymccRun, SymccTask } from '../types'
-import { goOnRun, activeFrom, agentLines, gapsOf, keepAgentIds, runMs, runsSummary, triesSummary, workerActiveMs, withWorkerStart, startRun, workerSince } from '../hooks/core/runs'
+import { goOnRun, reopenAsked, activeFrom, agentLines, gapsOf, keepAgentIds, runMs, runsSummary, triesSummary, workerActiveMs, withWorkerStart, startRun, workerSince } from '../hooks/core/runs'
 import { timeLimitOf, hardCapOf } from '../hooks/core/task'
 import { liveLanes, laneRight } from '../hooks/core/live'
 import { liveToday } from '../hooks/core/live-today'
@@ -200,6 +200,40 @@ test('T-873: the over-time check counts the try\'s active time from its first st
   expect(workerActiveMs(plain, NOW - 44 * MIN, NOW + 2 * MIN) / MIN > limit).toBe(true)
   // no start on the board: the worker's own start
   expect(workerActiveMs(undefined, NOW - 46 * MIN, NOW) / MIN > limit).toBe(true)
+})
+
+/** T-1258: a try whose worker ag1 worked 10 min and ended "asked" 3 h ago (plus `agent` fields on ag1). */
+const askedRun = (agent: Record<string, unknown> = {}): SymccRun => ({
+  started: at(3 * 60 + 10),
+  ended: at(3 * 60),
+  ended_by: 'asked',
+  ended_note: 'question',
+  agents: [{ id: 'ag1', kind: 'worker' as const, started: at(3 * 60 + 10), ended: at(3 * 60), ...agent }],
+})
+
+test('T-1258: reopenAsked keeps the 3 h wait out of the active time: 10 min before, 5 min after gives 15 min', () => {
+  const runs = reopenAsked([askedRun()], 'ag1', at(0))!
+  expect(runs.length).toBe(1)
+  const r = runs[0]!
+  expect(r.ended).toBeUndefined()
+  expect(r.agents?.[0]?.ended).toBeUndefined()
+  expect(workerActiveMs(r, NOW, NOW + 5 * MIN)).toBe(15 * MIN)
+})
+
+test('T-1258: reopenAsked gives null for another agent id', () => {
+  expect(reopenAsked([askedRun()], 'ag2', at(0))).toBe(null)
+})
+
+test('T-1258: reopenAsked gives null when the worker was stopped by a restart', () => {
+  expect(reopenAsked([askedRun({ ended_by: 'restarted' })], 'ag1', at(0))).toBe(null)
+})
+
+test('T-1258: reopenAsked gives null for a try that did not end as asked, or no tries', () => {
+  expect(reopenAsked([{ ...askedRun(), ended_by: 'finished' }], 'ag1', at(0))).toBe(null)
+  const { ended: _e, ended_by: _b, ...open } = askedRun()
+  expect(reopenAsked([open], 'ag1', at(0))).toBe(null)
+  expect(reopenAsked(undefined, 'ag1', at(0))).toBe(null)
+  expect(reopenAsked([], 'ag1', at(0))).toBe(null)
 })
 
 test('T-884: a claim that waited 3 h in the start queue counts its try time from the worker\'s start, so it is not asked for more time', () => {

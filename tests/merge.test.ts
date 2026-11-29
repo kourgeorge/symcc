@@ -3115,6 +3115,72 @@ test("T-1257: the answer to the same worker keeps the owner's added minutes and 
   }
 })
 
+/**
+ * T-1258: askedWorld with max_minutes 45, try 1 holding `timeline` lines, and its run having worked 50 active minutes
+ * that ended (asked) 3 h ago; the owner then answers, and the same worker (agent-ask) goes on.
+ */
+async function askedAfter50(timeline: BoardTask['timeline']) {
+  const MIN = 60_000
+  const asked = Date.now() - 3 * 60 * MIN
+  const started = new Date(asked - 50 * MIN).toISOString()
+  const ended = new Date(asked).toISOString()
+  const { w, followed } = await askedWorld(true, { max_minutes: 45 })
+  await change(w.$, x => patchTask(x, 'T-1', { timeline: [...hist('created by the lead'), ...timeline], runs: [runBy('agent-ask', started, { ended, ended_by: 'asked', ended_note: 'question' })] } as Partial<BoardTask>, ISO))
+  await runTool(w.$, 'change', { task: 'T-1', answer: 'Use Foo' })
+  return { w, followed }
+}
+const PLUS_30 = { at: ISO, kind: 'step' as const, text: 'try 1: the owner gave it 30 more min (limit now 75 min)', try: 1 }
+const TIME_UP = { at: ISO, kind: 'out-of-time' as const, text: 'try 1: time is up (the owner said stop); the worker was told to write down what it has and hand back', try: 1 }
+
+test('T-1258: a resumed worker with the owner\'s +30 min at 50 active minutes of 45: a watch tick does not ask for more time', async () => {
+  try {
+    const { w, followed } = await askedAfter50([PLUS_30])
+    expect(followed.length).toBe(1)
+    expect(find(await load(w.$), 'T-1')!.live?.extra_minutes).toBe(30)
+    S.driving = true
+    w.$.agents.list = async () => [{ id: 'agent-ask', kind: 'worker', status: 'running', description: 'T-1' }]
+    leadQueue.length = 0
+    await check(w.$)
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('doing')
+    expect(t.live?.time_ask).toBeUndefined()
+    expect(t.timeline.some(h => h.text.includes('asked the owner for more time'))).toBe(false)
+    expect(leadQueue.some(x => x.includes('Give it more time?'))).toBe(false)
+  } finally {
+    S.driving = false
+    askedWorkers.clear()
+    cleanUp()
+  }
+})
+
+test('T-1258: without the owner\'s +30 min the same resumed worker is asked for more time at the watch tick (the check above is real)', async () => {
+  try {
+    const { w } = await askedAfter50([])
+    S.driving = true
+    w.$.agents.list = async () => [{ id: 'agent-ask', kind: 'worker', status: 'running', description: 'T-1' }]
+    await check(w.$)
+    expect(find(await load(w.$), 'T-1')!.timeline.filter(h => h.text.includes('asked the owner for more time')).length).toBe(1)
+  } finally {
+    S.driving = false
+    askedWorkers.clear()
+    cleanUp()
+  }
+})
+
+test('T-1258: a worker the owner told "Stop it" stays wrapping up when the answer resumes it', async () => {
+  try {
+    const { w, followed } = await askedAfter50([TIME_UP])
+    expect(followed.length).toBe(1)
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('doing')
+    expect(t.live?.wrap_up).toBeDefined()
+    expect(t.live?.time_ask).toBeUndefined()
+  } finally {
+    askedWorkers.clear()
+    cleanUp()
+  }
+})
+
 test('T-1253: the board is changed before the answer is sent; a failed send leaves no resumed worker', async () => {
   try {
     const { w } = await askedWorld()
