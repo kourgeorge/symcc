@@ -129,6 +129,8 @@ export type TodayMore = {
   usd?: number
   who: { who: TodayWho; tokens: number }[]
   hours: number[]
+  /** T-1295: the days the hours add up (7 days, all: from the first try's day to today); absent for today and yesterday */
+  days?: number
   /** T-1281: the figures are not of today (no cost "this session", the sparkline has no current hour) */
   past?: boolean
   /** T-799: the lead's or the scouts' tokens today are known (so the Σ of everyone is complete) */
@@ -143,12 +145,15 @@ const HOUR = 3_600_000
 
 /** ▍Today's extra figures at `nowMs` (the same day as liveToday's), from the tasks and the view's `team`. */
 export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefined, nowMs: number, offsetMin: number = localOffset(nowMs), range: TodayRange = 'today', archived?: ArchivedTotals): TodayMore {
-  // T-1281: the figures are of `range`; the lead's and scouts' figures (`team`) exist for today only, the hours for today and yesterday
+  // T-1281: the figures are of `range`; the lead's and scouts' figures (`team`) exist for today only, the hours for every range (T-1295)
   const span = spanOf(range, nowMs, offsetMin)
   const today = dayOf(nowMs, offsetMin)
   const dayStart = span.dayStart
   const hourBase = range === 'yesterday' ? dayStart - DAY_MS : dayStart
-  const hourOf = (at: number) => Math.floor((at - hourBase) / HOUR)
+  const sumHours = range === 'week' || range === 'all'
+  // T-1295: 7 days and all: the hour of the owner's day, the tries of every day added into the same 24 hours
+  const hourOf = (at: number) => (sumHours ? Math.floor(((((at - hourBase) % DAY_MS) + DAY_MS) % DAY_MS) / HOUR) : Math.floor((at - hourBase) / HOUR))
+  let firstAt = Infinity
   const isToday = span.has
   const hours = Array.from({ length: 24 }, () => 0)
   let workers = 0
@@ -176,7 +181,8 @@ export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefin
       workers += all - chk
       checkers += chk
       const h = hourOf(at)
-      if ((range === 'today' || range === 'yesterday') && h >= 0 && h < 24) hours[h]! += all
+      if (h >= 0 && h < 24) hours[h]! += all
+      firstAt = Math.min(firstAt, at)
     }
     checkerBack += sentBackOf(t, at => isToday(ms(at))).checker
     const mergedAt = marksOf(t).filter(h => h.kind === 'merged').map(h => ms(h.at)).filter(isToday)
@@ -213,6 +219,7 @@ export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefin
     // the lead's and scouts' tokens are only kept for today: no "(tries only)" note for the other ranges
     ...(range !== 'today' ? { past: true } : {}),
     ...(typeof mine?.lead === 'number' || typeof mine?.scouts === 'number' || range !== 'today' ? { teamKnown: true } : {}),
+    ...(sumHours ? { days: range === 'week' ? 7 : Math.max(1, Math.ceil((dayStart + DAY_MS - firstAt) / DAY_MS)) } : {}),
     hours: firstHour < 0 || (range === 'today' && firstHour > now) ? [] : range === 'today' ? hours.slice(0, now + 1) : hours,
     ...(tries.length ? { firstTry: (100 * tries.filter(n => n === 1).length) / tries.length, avgTries: tries.reduce((a, b) => a + b, 0) / tries.length } : {}),
     ...(checkerBack ? { sentBack: checkerBack } : {}),
@@ -257,6 +264,13 @@ export function sparkline(hours: readonly number[]): string {
 }
 
 const hh = (h: number) => String(h).padStart(2, '0')
+
+/** T-1295: "10:00 · ⌀ 163M (23M/day)": the busiest hour, its sum and (over several days) its average per day; `withSign` false leaves the ⌀ off the sum (the plain rows). */
+function busiestText(m: TodayMore, busiest: number, withSign: boolean): string {
+  const sum = m.hours[busiest]!
+  const f = withSign ? fmtTok : fmtTokens
+  return `${hh(busiest)}:00 · ${f(sum)}${m.days && m.days > 1 ? ` (${fmtTokens(sum / m.days)}/day)` : ''}`
+}
 
 /** T-817: the dim mark for an hour still to come. */
 const SPARK_FUTURE = '·'
@@ -349,7 +363,7 @@ export function todayMoreLines(m: TodayMore, width: number): LiveSeg[][] {
     }
     if (busy && busiest >= 0) {
       gap()
-      out.push({ text: `busiest hour ${hh(busiest)}:00 · ${fmtTok(m.hours[busiest]!)}`, tone: 'dim' })
+      out.push({ text: `busiest hour ${busiestText(m, busiest, true)}`, tone: 'dim' })
     }
     if (per > 0 && m.hours.length) {
       gap()
@@ -523,7 +537,7 @@ export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team' | 'archiv
   if (perParts.length) rows.push({ key: 'per-task', label: TODAY_ROW.perTask, segs: perParts.flatMap((x, i): LiveSeg[] => [...(i ? [dot] : []), { text: x, tone: 'text' }]) })
   if (more.hours.length) {
     const busiest = more.hours.indexOf(Math.max(...more.hours))
-    rows.push({ key: 'hours', label: TODAY_ROW.hours, segs: [{ text: '00', tone: 'dim' }, ...sparkSegs(more.hours, 1, !more.past), { text: '24', tone: 'dim' }, { text: `   busiest ${hh(busiest)}:00 · ${fmtTokens(more.hours[busiest]!)}`, tone: 'dim' }] })
+    rows.push({ key: 'hours', label: TODAY_ROW.hours, segs: [{ text: '00', tone: 'dim' }, ...sparkSegs(more.hours, 1, !more.past), { text: '24', tone: 'dim' }, { text: `   busiest ${busiestText(more, busiest, false)}`, tone: 'dim' }] })
   }
   const past = (key: string, label: string, p: PastDays) => {
     const parts = [p.merged > 0 && `${p.merged} merged`, p.tokens > 0 && fmtTokens(p.tokens), p.workMs >= 1000 && pastTime(p.workMs)].filter((x): x is string => !!x)
