@@ -116,7 +116,7 @@ const SPARK = '▁▂▃▄▅▆▇█'
  * scouts' tokens and run time today, the session's cost so far as /cost says (absent when the host doesn't tell it), and
  * the lead's and scouts' tokens per hour of that day (24 numbers, the owner's hours).
  */
-export type TodayTeam = { day: string; lead?: number; scouts?: number; scout_ms?: number; usd?: number; hours?: number[] }
+export type TodayTeam = { day: string; lead?: number; scouts?: number; scout_ms?: number; usd?: number; hours?: number[]; /** T-1293: the lead's and scouts' tokens of yesterday and of the 7 days before today */ past?: { yesterday: number; week: number } }
 
 /**
  * ▍Today's extra figures: the medians per task merged today (its tokens, its tries' work time, from its first try's start
@@ -403,7 +403,8 @@ export type PastDays = { merged: number; tokens: number; workMs: number }
  * a task with a merge in them, the tokens of the tries that ended (or started, when not ended) in them, and the tries'
  * time inside them without their closed-app stretches.
  */
-export function pastDays(tasks: readonly SymccTask[], nowMs: number, days: number, offsetMin: number = localOffset(nowMs)): PastDays {
+export function pastDays(tasks: readonly SymccTask[], nowMs: number, days: number, offsetMin: number = localOffset(nowMs), teamTokens = 0): PastDays {
+  // T-1293: `teamTokens` are the lead's and scouts' tokens of the same days (counted as the stats count them)
   const shifted = nowMs + offsetMin * 60_000
   const to = nowMs - (((shifted % 86_400_000) + 86_400_000) % 86_400_000)
   const from = to - Math.max(0, Math.floor(days)) * 86_400_000
@@ -421,7 +422,7 @@ export function pastDays(tasks: readonly SymccTask[], nowMs: number, days: numbe
       workMs += agentMs(r, nowMs, from, to)
     }
   }
-  return { merged, tokens, workMs: Math.max(0, workMs) }
+  return { merged, tokens: tokens + (Number.isFinite(teamTokens) && teamTokens > 0 ? teamTokens : 0), workMs: Math.max(0, workMs) }
 }
 
 /** T-889: a worker time, short: "45m", "3h 05m" under 10 hours, else whole hours ("34h"). */
@@ -462,7 +463,7 @@ export function liveTodayLines(v: Pick<LiveView, 'tasks' | 'today_team' | 'archi
   const first = todayLines({ ...d, tokens }, width, triesOnly).map((text): LiveSeg[] =>
     text.endsWith(TRIES_ONLY) ? [{ text: text.slice(0, -TRIES_ONLY.length), tone: 'text' }, { text: TRIES_ONLY, tone: 'dim' }] : [{ text, tone: 'text' }])
   // T-889: then the dim yesterday and last 7 days lines (T-1043: after one blank line)
-  const past = pastLines(pastDays(v.tasks, nowMs, 1, offsetMin), pastDays(v.tasks, nowMs, 7, offsetMin), width)
+  const past = pastLines(pastDays(v.tasks, nowMs, 1, offsetMin, v.today_team?.past?.yesterday), pastDays(v.tasks, nowMs, 7, offsetMin, v.today_team?.past?.week), width)
   return [...first, ...todayMoreLines(more, width), ...(past.length ? [[] as LiveSeg[]] : []), ...past]
 }
 
@@ -529,8 +530,8 @@ export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team' | 'archiv
     if (parts.length) rows.push({ key, label, segs: [{ text: parts.join(' · '), tone: 'text' }] })
   }
   const before = rows.length
-  past('yesterday', TODAY_ROW.yesterday, pastDays(v.tasks, nowMs, 1, offsetMin))
-  past('week', TODAY_ROW.week, pastDays(v.tasks, nowMs, 7, offsetMin))
+  past('yesterday', TODAY_ROW.yesterday, pastDays(v.tasks, nowMs, 1, offsetMin, v.today_team?.past?.yesterday))
+  past('week', TODAY_ROW.week, pastDays(v.tasks, nowMs, 7, offsetMin, v.today_team?.past?.week))
   // T-1043: one blank row between today's rows and the past rows (only when a past row shows)
   if (rows.length > before) rows.splice(before, 0, { key: 'gap', label: '', segs: [] })
   return rows
