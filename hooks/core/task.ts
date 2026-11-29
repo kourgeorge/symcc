@@ -20,6 +20,14 @@ export function detailsTooLong(length: number): string | null {
 /** Whether `id` may stand in a task's `after`: on the board, or archived as done (it then counts as done). */
 const knownDep = (b: Board, id: string) => !!find(b, id) || (b.archived_done ?? []).includes(id)
 
+/** The `after` ids (as given) that can't be used for task `self`: not on the board (or archived as done), or the task itself. */
+export const badAfter = (b: Board, ids: unknown, self: string): string[] =>
+  (Array.isArray(ids) ? ids : []).map(x => normId(String(x))).filter(x => x === self || !knownDep(b, x))
+
+/** The refusal for a bad `after`; `verb` is what did not happen ("added" or "changed"). */
+export const badAfterText = (bad: string[], verb: string): string =>
+  `error: after: ${bad.join(', ')} ${bad.length === 1 ? 'is' : 'are'} not a task on the board (or the task itself); nothing was ${verb}. Add ${bad.length === 1 ? 'that task' : 'those tasks'} first, or leave ${bad.length === 1 ? 'it' : 'them'} out.`
+
 /** A task's role as stored: the name, or '' for general (which is the same as no role). */
 const cleanRole = (r: unknown): string => {
   const s = clean(r, 64)

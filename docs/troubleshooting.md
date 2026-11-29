@@ -2,6 +2,13 @@
 
 How to turn symcc off, where it keeps its files, and small facts that help when something looks wrong.
 
+## Windows: "Command 'mkdir' not found"
+
+`/symcc-init` stops with `failed to start: ENOENT: Command 'mkdir' not found`. symcc runs Unix tools
+(`mkdir`, `rm`, `mv`, `cp`, `sh`...), and Windows does not have them as programs. Install
+[Git for Windows](https://git-scm.com/download/win): symcc finds its `usr\bin` folder through
+`git --exec-path` and runs the tools from there. If Git for Windows is missing, symcc says so in plain words.
+
 ## Disabling symcc
 
 The board mode `paused` only stops the workers: Claude still acts as the lead. To have Claude

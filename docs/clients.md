@@ -4,7 +4,7 @@ symcc runs inside a program you already use: Claude Code (in the terminal or VS 
 
 ## Install
 
-Pick the program you use. Each section below has the same five parts: what you need first, the commands, how to start symcc and see the board, how to update, and the most common trouble. Every way needs **git**.
+Pick the program you use. Each section below has the same five parts: what you need first, the commands, how to start symcc and see the board, how to update, and the most common trouble. Every way needs **git**. On Windows that means [Git for Windows](https://git-scm.com/download/win), whose tools (`mkdir`, `rm`, `mv`, `sh`) symcc runs.
 
 | Where you work | Whose agents | Steps |
 |---|---|---|
