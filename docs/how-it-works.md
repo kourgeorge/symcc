@@ -32,7 +32,7 @@ plain file in your project. When two changes clash, a new worker sorts out the c
 
 ## Pictures and the video
 
-![How symcc works: you, the lead, workers and scouts](architecture.svg)
+![How symcc works: you, the lead, workers, the optional checker, the test stage and scouts](architecture.svg)
 
 <p align="center">
   <a href="video/symcc.mp4"><img src="video/symcc.gif" alt="symcc video preview: you talk to the lead, it puts tasks on the board, and workers move them from todo to running to done" width="800"></a>
@@ -41,8 +41,9 @@ plain file in your project. When two changes clash, a new worker sorts out the c
 </p>
 
 In short: you ask, or a scout finds something. The lead makes tasks and sets their order and
-files. Workers build in parallel. symcc checks the files and runs your tests, you review, and it
-merges. The [steps in full](reference.md#how-it-works-step-by-step) and [A task's life](#a-tasks-life)
+files. Workers build in parallel. symcc checks the files, an optional checker agent tries to break
+each change (the picture shows one task sent back once), your tests run before the merge, you
+review, and it merges. The [steps in full](reference.md#how-it-works-step-by-step) and [A task's life](#a-tasks-life)
 have the rest.
 
 ![symcc's loop: you direct the lead; the lead puts tasks on the board; workers build; tests and merge update the code; scouts look at the new code and find more work for the lead](organizational-loop.jpg)
