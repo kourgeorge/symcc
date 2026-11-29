@@ -29,6 +29,14 @@ test('a call recorded twice counts once; saved days stay when the host gives not
   expect(leadDayTotals(f.days, { from: YEST, to: YEST }).calls).toBe(2)
 })
 
+test('several calls of one old day in one batch are all saved, and read again add nothing', () => {
+  const t = now - 20 * DAY
+  const batch = [{ id: 'a', atMs: t, tokens: { input: 10 } }, { id: 'b', atMs: t + 1000, tokens: { input: 20 } }, { id: 'c', atMs: t + 2000, tokens: { input: 30 } }]
+  const one = addLeadCalls(null, batch, now)!
+  expect(parseLeadUsage(one).days[dayOf(t, 0)!]).toEqual({ calls: 3, tokens: { input: 60 } })
+  expect(addLeadCalls(one, batch, now)).toBe(null)
+})
+
 function world(lead: () => { id: string; atMs: number; tokens: { input: number } }[], features = {}) {
   const files = new Map<string, string>()
   files.set('/repo/.symcc/scouts.json', addScoutRun(null, 'bugs', { endMs: AGO3, ms: 1, tokens: { input: 7 } }))

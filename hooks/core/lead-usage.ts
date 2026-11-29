@@ -40,10 +40,12 @@ export function addLeadCalls(text: string | null | undefined, calls: readonly { 
   const f = parseLeadUsage(text)
   const cutoff = nowMs - SEEN_DAYS * DAY
   let added = 0
+  // the days the file had before this batch: an old call is judged by these, not by days this batch fills
+  const had = new Set(Object.keys(f.days))
   for (const c of calls) {
     const day = dayOf(c.atMs, 0)
-    // an old call is only taken for a day the file does not have yet (a day of the host's log history not saved before)
-    if (!c.id || !day || f.seen[c.id] !== undefined || (c.atMs < cutoff && f.days[day])) continue
+    // an old call is only taken for a day the file did not have yet (a day of the host's log history not saved before)
+    if (!c.id || !day || f.seen[c.id] !== undefined || (c.atMs < cutoff && had.has(day))) continue
     f.seen[c.id] = c.atMs
     const cur = f.days[day]
     f.days[day] = { calls: (cur?.calls ?? 0) + 1, tokens: addTokens(cur?.tokens, c.tokens) }
