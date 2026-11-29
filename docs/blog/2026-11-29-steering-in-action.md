@@ -66,4 +66,6 @@ The full recording is 74 seconds: [steering.mp4](../video/steering/steering.mp4)
 
 ## When it falls back to a restart
 
-Steering needs a worker that can still take a message. If the worker has already handed back, or the checker or the merge is running, or the runner takes no messages, symcc restarts the try with the note instead. Nothing is lost: the note is in the task's details. The full list and the "what steers / what restarts" table are in [Steer, don't restart](2026-11-29-steer-dont-restart.md#when-it-falls-back-to-a-restart).
+Steering needs a worker that can still take a message. If the runner takes no messages, or the worker has already handed back but its check and merge haven't started, symcc restarts the try with the note instead. The note is in the task's details, so the new try starts with it.
+
+While the checker, the tests or the merge are running, it's different: the change is refused and nothing is saved. The lead is told the task "is being tested and merged; try again in a moment". It sends the note again when that ends, or, if the task merged, adds a new task with the note. The full list and the "what steers / what restarts" table are in [Steer, don't restart](2026-11-29-steer-dont-restart.md#when-it-falls-back-to-a-restart).

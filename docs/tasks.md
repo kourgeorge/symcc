@@ -181,10 +181,17 @@ timeline says `lead steered the worker: "..."`.
 
 A note and an answer for the same task go in one change, so the worker gets both at once.
 
-When the note can't reach the worker, the task restarts with the note, as before, and the lead
-is told why. That happens when the runner takes no messages (a worker started as a one-shot
-`-p` process), the worker has already handed back, the checker is running, or the task is
-merging.
+When the note can't reach the worker, one of two things happens:
+
+- **The task restarts with the note**, as before, and the lead is told why. That happens when
+  the runner takes no messages (a worker started as a one-shot `-p` process), the message
+  could not be sent, or the worker has already handed back but its check and merge are not
+  running yet.
+- **The change is refused and nothing is saved** while the task's work is being checked,
+  tested or merged. The lead is told "T-5 is being tested and merged; try again in a moment"
+  (or "T-5 is being merged; wait a moment"). The lead sends the note again once that ends: if
+  the task failed and went back to work, the note goes in; if it merged, the task is done,
+  so the lead adds a new task with the note instead.
 
 ## When the lead asks you something
 
