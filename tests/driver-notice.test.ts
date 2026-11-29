@@ -54,6 +54,24 @@ test('T-952: a following window: the band and board warning name the driver; the
   expect(statusLine({ tasks: [{ id: 'T-1', status: 'doing' }] }, false, { nowMs: NOW, driver: DRIVER })).toBe('⏵ auto merge · this window follows (driver started Nov 23 09:26, active 3 min ago); /symcc-drive to drive from here · today ✓ 0')
 })
 
+test('T-1277: the driver name shows in the notice when lead.json has one; without it the text is as before', () => {
+  const l = parseLead(beatText(null, 'a', NOW, null, 'api-refactor'))!
+  expect(l.name).toBe('api-refactor')
+  const named = driverFacts({ ...l, since: SINCE, active: NOW - 3 * MIN })
+  expect(driveWarning(false, [], NOW, 'symcc', Infinity, named)).toBe('⚠ this window follows (driver "api-refactor" started Nov 23 09:26, active 3 min ago); /symcc-drive to drive from here')
+  expect(driveWarning(false, [], NOW, 'symcc', Infinity, { ...DRIVER })).toBe('⚠ this window follows (driver started Nov 23 09:26, active 3 min ago); /symcc-drive to drive from here')
+  expect(parseLead(beatText(null, 'a', NOW))!.name).toBe(undefined)
+})
+
+test('T-1277: a window that starts driving saves its session name in lead.json', async () => {
+  S.root = '/repo'
+  S.me = 'a'
+  const a = world('a', 'api-refactor')
+  await saveBoard(a.host, { ...emptyBoard(), tasks: [] })
+  expect(await claimLead(a.host, true)).toBe(true)
+  expect(parseLead(a.files.get(a.lead)!)?.name).toBe('api-refactor')
+})
+
 test('T-952: lead.json keeps `since` across heartbeats and saves the newest `active`; a claim starts a new `since`', () => {
   const t0 = NOW - 60 * MIN
   // nobody drove: a's first heartbeat claims the board now
@@ -75,11 +93,11 @@ test('T-952: lead.json keeps `since` across heartbeats and saves the newest `act
 })
 
 /** A fake Host on in-memory files (mv/ln/rm done on them), recording the status line. */
-function world(me: string) {
+function world(me: string, sessionName?: string) {
   const files = new Map<string, string>()
   const status: (string | undefined)[] = []
   const w = fakeHost({
-    session: { id: async () => me, repo: async () => null, root: async () => '/', usage: async () => ({}) },
+    session: { id: async () => me, repo: async () => null, root: async () => '/', usage: async () => ({}), ...(sessionName ? { name: async () => sessionName } : {}) },
     fs: memoryFs(files),
     run: async argv => {
       const [cmd, ...rest] = argv

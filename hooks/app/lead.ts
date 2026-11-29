@@ -82,7 +82,7 @@ async function claimLeadNow(host: Host, fresh: boolean): Promise<boolean> {
     const text = await readLeadText(host)
     const m = whoDrives(text, S.me, Date.now())
     // T-952: the heartbeat keeps `since` (when this window claimed the board) and saves `active` (its owner's last prompt or turn end)
-    if (drivesAfter(m)) await writeLead(host, beatText(text, S.me, Date.now(), S.activeAt))
+    if (drivesAfter(m)) await writeLead(host, beatText(text, S.me, Date.now(), S.activeAt, await host.session.name?.().catch(() => undefined)))
     return [m, text] as const
   })
   // the owner asked another session to drive (/<name>-drive): stop the workers here, then hand lead.json over
@@ -586,7 +586,7 @@ async function showDriver(host: Host) {
   refreshStatus(host)
   const d = S.driver
   const old = shownDriver
-  const same = d?.since === old?.since && d?.active === old?.active && (d?.active !== undefined || !d || !old || d.heartbeat - old.heartbeat < BEAT_SHOWN_MS)
+  const same = d?.since === old?.since && d?.active === old?.active && d?.name === old?.name && (d?.active !== undefined || !d || !old || d.heartbeat - old.heartbeat < BEAT_SHOWN_MS)
   if (same && !!d === !!old) return
   shownDriver = d
   await updateView(host, v => {

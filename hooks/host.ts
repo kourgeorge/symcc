@@ -268,6 +268,8 @@ export interface Host {
   session: {
     /** this session's id */
     id: () => Promise<string>
+    /** T-1277: this session's name (or window title) when the host knows one; saved in lead.json for the other windows to show */
+    name?: () => Promise<string | undefined>
     /** the project's git repository, or null outside one */
     repo: () => Promise<{ root: string } | null>
     /** the project's folder */

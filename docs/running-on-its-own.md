@@ -94,6 +94,9 @@ tests/limits line, and the same words in the band above the prompt, naming the w
 
     ⚠ this window follows (driver started Nov 23 09:26, active 3 min ago); /symcc-drive to drive from here
 
+When the driving window's host knows its session name, it is in the notice: `(driver "api-refactor" started …)`. With no
+name, the text is as above.
+
 "started" is when that window began driving; "active" is when its owner last typed a prompt or its
 turn last ended. When that isn't known (an older symcc drives, or OpenCode), it says when the
 driving window last checked in instead ("driver checked in 10 s ago"). It is a live window, not
