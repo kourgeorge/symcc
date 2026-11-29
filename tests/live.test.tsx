@@ -485,7 +485,9 @@ test('T-690: the Live tab draws at a normal and a narrow width with nothing cut,
     // (T-747, T-789: under the "TASKS" and "TODAY" headings, indented; T-767: by 1, a running lane starting "▶ ")
     expect(lines[0]).toMatch(/^─── ❯ TASKS ─+$/)
     // T-915: "─── ❯ TASKS " then the thin rule to the right edge
-    expect([textWidth(lines[0]!), lines.find(l => l.startsWith('─── ❯ TODAY '))]).toEqual([bodyColumns, `─── ❯ TODAY ${'─'.repeat(bodyColumns - 12)}`])
+    // T-1281: the choices of the range follow the rule when there is room (20 or more columns of heading)
+    const choices = ' today · yesterday · 7 days · all'
+    expect([textWidth(lines[0]!), lines.find(l => l.startsWith('─── ❯ TODAY '))]).toEqual([bodyColumns, bodyColumns >= 47 ? `─── ❯ TODAY ${'─'.repeat(bodyColumns - 12 - choices.length)}${choices}` : `─── ❯ TODAY ${'─'.repeat(bodyColumns - 12)}`])
     // T-789: an empty line under each heading, no bar; except TASKS when lanes run: its stage titles follow the heading
     // straight away, since they already set it off
     expect(lines[1]!.trim()).not.toBe('')

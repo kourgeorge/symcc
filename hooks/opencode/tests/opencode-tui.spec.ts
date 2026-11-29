@@ -18,13 +18,14 @@ import { readFile } from 'node:fs/promises'
 import { rowEndBoard, ROW_END, ROW_END_NOW } from '../../../tests/row-end-cases'
 import { BRANCH_LINES_100, BRANCH_STATE_ROWS_100, branchFactsAt, branchStateFactsAt, branchStateTasks, branchTasks, taskBranchDoing, taskBranchLong, taskBranchMerged, taskBranchTasks } from '../../../tests/branches-fixture'
 import type { TaskBranchFacts } from '../../core/task-branch'
-import { TODAY_BAR_START, TODAY_LINE_3, todayTasks, todayTeamOf } from '../../../tests/live-today-fixture'
+import { ARCHIVED, TODAY_BAR_START, TODAY_LINE_3, rangeTasks, todayTasks, todayTeamOf } from '../../../tests/live-today-fixture'
 import { PAST_WEEK, PAST_YESTERDAY, pastTasks } from '../../../tests/live-past-fixture'
 import { localOffset, dayOf, dayLabel } from '../../core/days'
 import { todayAt } from '../../../tests/day-clock'
 import { textWidth as textWidthOf } from '../../core/width'
 import { LIVE_INDENT, liveHeading, liveInner } from '../../core/live-seg'
 import { liveBranches } from '../../core/live-branches'
+import { todayHeading } from '../../core/live-today'
 import { LIST_TONE } from '../../core/details'
 import { taskSections } from '../../core/task-sections'
 import { viewTask, viewStubFilled } from '../../core/board-parts'
@@ -3278,7 +3279,7 @@ test('T-692: the Live tab draws the terminal panel\'s lanes and today (core/live
     const frame = Math.floor(NOW / 1000)
     const under = (x: string) => LIVE_INDENT + x
     // T-938: no mode line above the sections: it is ▍Today's first row, "Now:"
-    return [segText(liveHeading('Tasks', w)), ' ', under(liveLabelLine(layout)), ...lanes.flatMap(l => laneLines(l, layout, { nowMs: NOW, frame }).map(x => under(segText(x)))), ' ', segText(liveHeading('Today', w)), ' ', under(segText(liveNowSegs(view, lanes, NOW, inner))), ...todayLines(liveToday(whole, NOW), inner, true).map(under), ...liveLegend(inner).map(under)]
+    return [segText(liveHeading('Tasks', w)), ' ', under(liveLabelLine(layout)), ...lanes.flatMap(l => laneLines(l, layout, { nowMs: NOW, frame }).map(x => under(segText(x)))), ' ', segText(todayHeading('today', w)), ' ', under(segText(liveNowSegs(view, lanes, NOW, inner))), ...todayLines(liveToday(whole, NOW), inner, true).map(under), ...liveLegend(inner).map(under)]
   }
   // OpenCode reads the view file, whose done task comes slim (no timeline): the today row must still match
   const f: ViewFile = { ...f0, view: { ...view, tasks: whole.map(t => viewTask(t)) } }
@@ -3305,7 +3306,7 @@ test('T-692: the Live tab draws the terminal panel\'s lanes and today (core/live
     // each lane's first line is a click on its task
     const lane = d.lines.findIndex((l, i) => lineText(l).includes('T-612') && !!d.hits[i])
     expect(d.hits[lane]).toEqual({ open: 'T-612' })
-    expect(d.keys.map(k => k.key)).toEqual(['↑↓', 'Enter', 'l t s c', 'Esc'])
+    expect(d.keys.map(k => k.key)).toEqual(['↑↓', 'Enter', 'r', 'l t s c', 'Esc'])
   }
   // the current station blinks with the clock
   const lineOf = (now: number) => panelLines(f, { tab: 'live', opened: '', cursor: 0 }, now, 120).lines.map(lineText).find(t => t.includes('T-611'))!
@@ -4826,4 +4827,60 @@ test('T-1141: OpenCode\'s task page lists ▍Runs right above ▍Report', () => 
   const runs = heads.findIndex(l => l.startsWith('▍Runs'))
   expect(runs).toBeGreaterThan(-1)
   expect(heads[runs + 1]!.startsWith('▍Report')).toBe(true)
+})
+
+test('T-1281: the Live tab\'s ▍Today range: the heading names it, r and a click on a choice change it (today, yesterday, 7 days, all), the figures follow', async () => {
+  const RANGE_HEAD = /^─── ❯ (TODAY|YESTERDAY|LAST 7 DAYS|ALL) /
+  const f0 = viewFile()
+  const tasks = rangeTasks(NOW) as unknown as SymccTask[]
+  const f: ViewFile = { ...f0, view: { ...f0.view, tasks: tasks.map(t => viewTask(t)), archived: ARCHIVED } }
+  const parsed = parseViewFile(viewFileText(f))!
+  const shown = (range?: 'today' | 'yesterday' | 'week' | 'all') => {
+    const texts = panelLines(parsed, { tab: 'live', opened: '', cursor: 0, ...(range ? { range } : {}) }, NOW, 140).lines.map(lineText)
+    const at = texts.findIndex(x => RANGE_HEAD.test(x))
+    return { head: texts[at]!.split(' ─')[0], figures: texts.find(l => /✓ \d+ merged {3}/.test(l))!.trim() }
+  }
+  expect(shown()).toEqual(shown('today'))
+  expect(shown('today').head).toBe('─── ❯ TODAY')
+  expect(shown('yesterday')).toEqual({ head: '─── ❯ YESTERDAY', figures: '✓ 3 merged   ↺ 0 sent back   ✗ 0 failed   Σ ⌀ 6M' })
+  expect(shown('week')).toEqual({ head: '─── ❯ LAST 7 DAYS', figures: '✓ 6 merged   ↺ 0 sent back   ✗ 0 failed   Σ ⌀ 12M' })
+  expect(shown('all')).toEqual({ head: '─── ❯ ALL', figures: '✓ 17 merged   ↺ 0 sent back   ✗ 0 failed   Σ ⌀ 34M' })
+  // the choices are in the heading, each a click that picks its range
+  const head = panelLines(parsed, { tab: 'live', opened: '', cursor: 0, range: 'week' }, NOW, 140).lines.find(l => RANGE_HEAD.test(lineText(l)))!
+  expect(lineText(head)).toMatch(/ today · yesterday · 7 days · all$/)
+  expect(head.filter(s => s.hit).map(s => [s.text, s.hit])).toEqual([['today', { range: 'today' }], ['yesterday', { range: 'yesterday' }], ['7 days', { range: 'week' }], ['all', { range: 'all' }]])
+  // in the TUI: r cycles, a click picks
+  const files = new Map([['/work/proj/.symcc/view.json', viewFileText(f)]])
+  const slots: { append: string; render: (input: never) => unknown }[] = []
+  const ctx: TuiContext = {
+    location: { directory: '/work/proj' },
+    theme: {},
+    renderer: { width: 142, height: 200 },
+    client: { session: { command: async () => undefined } },
+    keymap: { layer: () => undefined },
+    ui: {
+      toast: { show: () => undefined },
+      dialog: { prompt: async () => 'why', select: async <V,>() => 'general' as V },
+      panel: { open: () => true, close: () => undefined, current: () => undefined },
+      slot: claim => (slots.push(claim as never), () => undefined),
+    },
+  }
+  const board = startTuiLive(ctx, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
+  await board.refresh()
+  const panel = slots.find(s => s.append === 'session.panel')!.render({ name: BOARD_PANEL, sessionID: 's', width: 142, focused: true, close: () => undefined } as never) as El
+  const settle = () => new Promise<void>(res => setTimeout(res, 0))
+  const heading = () => rowEls(panel).map(r => r.text).find(t => RANGE_HEAD.test(t))!.split(' ─')[0]
+  expect([board.state().tab, board.state().range, heading()]).toEqual(['live', 'today', '─── ❯ TODAY'])
+  const seen: string[] = []
+  for (let i = 0; i < 4; i++) {
+    await board.press('r', 's')
+    await settle()
+    seen.push(`${board.state().range} ${heading()}`)
+  }
+  expect(seen).toEqual(['yesterday ─── ❯ YESTERDAY', 'week ─── ❯ LAST 7 DAYS', 'all ─── ❯ ALL', 'today ─── ❯ TODAY'])
+  const seg = rowEls(panel).flatMap(r => r.segs).find(s => s.kids.join('') === '7 days')
+  expect(typeof seg?.props.onMouseUp).toBe('function')
+  ;(seg!.props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0, stopPropagation: () => undefined })
+  await settle()
+  expect([board.state().range, heading()]).toEqual(['week', '─── ❯ LAST 7 DAYS'])
 })

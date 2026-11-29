@@ -2,7 +2,7 @@
 // board-view.ts, as T-798 did for the band, Scouts and Settings): the Live tab's page and cursor ids, its body, and
 // the Organizational memory page's body.
 import {
-  liveIdle, LIVE_INDENT, liveLegend, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, liveBold, liveHeading, liveIndented, liveInner, liveBranchBlocks, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveNowSegs, liveLabelSegs, liveNeeds, laneLines, liveOrgMem, liveTrains, trainRows, liveTodayLines, wrapSegs,
+  liveIdle, LIVE_INDENT, liveLegend, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, liveBold, liveHeading, liveIndented, liveInner, liveBranchBlocks, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveNowSegs, liveLabelSegs, liveNeeds, laneLines, liveOrgMem, liveTrains, trainRows, liveTodayLines, todayHeading, type TodayRange, wrapSegs,
 } from '../board'
 import { headerRule, navRow, PILL_COLOR } from '../core/page-header'
 import { dataDir } from '../name'
@@ -48,7 +48,7 @@ export const LIVE_BLINK_MS = 1000
  * T-747, T-789: each section (Tasks, Today, Branches, Organizational memory) starts with a bold UPPERCASE heading (core's
  * liveHeading), one empty line above (none above the first) and one under it, its lines indented by LIVE_INDENT.
  */
-export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number): Body {
+export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number, range: TodayRange = 'today'): Body {
   const b = bodyMaker()
   const v = f.view
   // T-771: the running lanes, then the just-merged ones (dim, ✓ at "merged"); each a cursor stop that opens its task
@@ -112,12 +112,13 @@ export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number):
   }
   // T-738: one empty line above each section after the first (Today, Branches, Organizational memory)
   b.blank()
-  b.add(liveSegs(liveHeading(LIVE_SECTIONS.today, w)))
+  // T-1281: the heading names the range and shows the choices; a click on a choice picks it
+  b.add(todayHeading(range, w).map(x => ({ text: x.text, color: LIVE_TONE[x.tone], ...(liveBold(x.tone) ? { bold: true } : {}), ...(x.range ? { hit: { range: x.range } } : {}) })))
   b.blank()
   // T-938: the first row is "Now:" the mode line; T-770: while scouts run (or one is due) their mark at its end
   // ("⌕ gaps-bot 4m"), a click on it opens the Scouts tab
   b.add([{ text: LIVE_INDENT, color: 'text' }, ...liveNowSegs(v, liveLanes(v, nowMs), nowMs, inner).map((x, i) => (i === 0 ? { text: x.text, color: LIVE_TONE.dim } : i === 1 ? { text: x.text, color: 'text', bold: true } : { text: x.text, color: LIVE_TONE[x.tone], hit: { tab: 'scouts' as const } }))])
-  for (const t of liveTodayLines(v, nowMs, inner, undefined, !lanes.length)) b.add(under(t))
+  for (const t of liveTodayLines(v, nowMs, inner, undefined, !lanes.length, range)) b.add(under(t))
   // T-718: the Organizational memory section, just above the footer
   b.blank()
   b.add(liveSegs(om.head))

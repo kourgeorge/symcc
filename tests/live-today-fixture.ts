@@ -31,3 +31,17 @@ export const todayTeamOf = (t0: number, offsetMin: number, hours?: Record<number
 /** T-809: the lines these give at a wide panel (the bar's shares: workers 5.7M, checkers 0.3M, scouts 3M, lead 1M): 2 the bar alone, 3 the medians, 4 work, cost, busiest hour, sparkline. */
 export const TODAY_LINE_3 = 'median ⌀ 2M/task · 15m work · 30m start-to-merge   first try 67% · avg 1.3 tries/task'
 export const TODAY_BAR_START = '⌀ ████████████████ lead 10% · workers 57% · checkers 3% · scouts 30%'
+
+/** T-1281: the totals of the archived tasks: 5 done, 1 dropped, 10M tokens, 60m, $7. */
+export const ARCHIVED = { done: 5, dropped: 1, tries: 6, ms: 60 * 60_000, tokens: { input: 10_000_000 }, cost: 7 }
+
+/**
+ * T-1281: the fixture's three tasks (todayTasks) merged today, again yesterday, 3 days ago and 20 days ago (ids T-1..3,
+ * Y-1..3, D3-1..3, D20-1..3), each set around 12:00 of its day when `t0` is 12:00. Each set: 6M tokens (5.7M workers,
+ * 0.3M checkers), 1h of agent work, medians 2M / 15m / 30m.
+ */
+export function rangeTasks(t0: number) {
+  const DAY = 86_400_000
+  const set = (prefix: string, days: number) => todayTasks(t0 - days * DAY).map(t => ({ ...t, id: `${prefix}-${t.id.slice(2)}`, title: `${prefix}-${t.id.slice(2)}` }))
+  return [...todayTasks(t0), ...set('Y', 1), ...set('D3', 3), ...set('D20', 20)]
+}

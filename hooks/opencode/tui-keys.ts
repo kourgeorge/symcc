@@ -4,6 +4,7 @@
 import { dataDir } from '../name'
 import { reportPickId, reportPickOf, pagePlace, panelKeys, panelTaskActions, approveInProgress, panelRoleChoices, TASK_ACTION_COMMANDS, hasPage, answerOptions, moveCursor, OWN_ANSWER, groupOf, groupId, BACKLOG_MORE_ID, dayOfId, dayId, settingsPlace, orgMemNoteOf, ORG_MEM_PAGE, orgMemPageId, orgMemPageTopic, LIVE_OM_ALL_ID, liveNoteId, liveTopicId, branchIdTask, orgMemIn, defPageId, rolePromptId, settingGroupOf, settingGroupId, PANEL_TABS, CHOICE_KEYS, editOf, editBoxId, boardPageOf, removeAsk, resetAsk, EDIT_SAVE_ID, EDIT_CANCEL_ID, type ChoiceKey, type PanelHit, type PanelKey, type PanelTab } from './board-view'
 import { taskReports, taskActions, type TaskAction, type TaskActionId, isSettingPage, nextFindings, nextMode, modeOf, promptsOfRole, showsHeader, showsDriveButton, defEditFields, type SettingName } from '../board'
+import { nextRange } from '../core/live-today'
 import { orgMemDeleteAsk, orgMemFile, orgMemNoteKey, orgMemTopicCounts } from '../core/org-mem'
 import { runNowQuestion, runNowWaits, RUN_NOW_NO, RUN_NOW_YES } from '../core/run-now'
 import { WHEEL_LINES, type TuiContext, type TuiMouseEvent, type TuiState } from './tui-draw'
@@ -14,7 +15,7 @@ const TAB_OF: Partial<Record<PanelKey, PanelTab>> = Object.fromEntries(PANEL_TAB
 
 /** The panel's keys and mouse handlers, over the panel state `s` and its dialogs. */
 export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
-  const { d, name, file, now, opened, tab, run, draw, cursor, setCursor, runCursor, setRunCursor, scroll, setScroll, edit, setEdit, search, searchFor, searchChoice, approving, setApproving, setSent, setBacklogAll, fromLive, setFromLive, openPage, showTab, openRun, toggle, toggleDay, toggleSettingGroup, keepPage, listIds, send, sendOk, pickReport } = s
+  const { d, name, file, now, opened, tab, run, draw, cursor, setCursor, runCursor, setRunCursor, scroll, setScroll, edit, setEdit, search, searchFor, searchChoice, approving, setApproving, setSent, setBacklogAll, range, setRange, fromLive, setFromLive, openPage, showTab, openRun, toggle, toggleDay, toggleSettingGroup, keepPage, listIds, send, sendOk, pickReport } = s
   const { askSearch, changeSetting, editScout, openEdit, yes, newDef, newScout, editBox, saveEdit, setUpGit } = dialogs
   /** The Settings tab's keys: the list moves, changes a setting or opens the Roles or Kinds page; that page moves and
    *  opens a role or task type (n makes a new one); its page turns it off or on (o), resets it (r), edits it (e) or
@@ -162,6 +163,8 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     if (key === 'up' || key === 'down') return void setCursor(moveCursor(cursor(), key === 'up' ? -1 : 1, ids.length))
     if (key === 'open' && ids.length) return openLive(ids[moveCursor(cursor(), 0, ids.length)]!)
     if (key === 'back') return showTab('tasks')
+    // T-1281: r changes the Today section's range: today, yesterday, 7 days, all
+    if (key === 'r') return void setRange(nextRange(range()))
   }
   const press = async (key: PanelKey, sessionID: string) => {
     // Esc closes the panel (OpenCode 2.3 leaves closing to the panel's own keys)
@@ -334,6 +337,7 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     // a lane on the Live tab opens its task on the Tasks tab
     if ('open' in hit && tab() === 'live') return openLive(hit.open)
     if ('more' in hit) return void setBacklogAll(true)
+    if ('range' in hit) return void setRange(hit.range)
     const id = 'open' in hit ? hit.open : 'day' in hit ? dayId(hit.day) : groupId(hit.group)
     const at = (tab() === 'tasks' ? listIds() : draw().ids).indexOf(id)
     if (at >= 0) setCursor(at)

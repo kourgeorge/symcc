@@ -4,7 +4,7 @@
 // so each client (Claude Code's terminal panel now; VS Code and OpenCode later) only draws the segments.
 // T-797: the sections have their own files: live-today.ts, live-orgmem.ts, live-branches.ts; the shared pieces are in live-seg.ts.
 import type { SymccMode, SymccTask } from '../../types'
-import { type BoardTask, type ChangeSize, OPEN, byRunOrder, DEFAULT_AUTO_RETRIES, emptyBoard, kindOf, isInvestigation, modeOf } from './board-file'
+import { type ArchivedTotals, type BoardTask, type ChangeSize, OPEN, byRunOrder, DEFAULT_AUTO_RETRIES, emptyBoard, kindOf, isInvestigation, modeOf } from './board-file'
 import { taskPhase, type PhaseStage } from './phase'
 import { handedBack, shownStatus } from './lead'
 import { median } from './stats'
@@ -176,6 +176,7 @@ export const liveKeys = (): KeyHint[] => [
   { key: '↑↓', word: 'move' },
   { key: 'Enter', word: 'open task' },
   { key: 'w', word: 'watch worker' },
+  { key: 'r', word: 'range' },
   { key: LIVE_VIEW_KEYS, word: 'views' },
   { key: 'Esc', word: 'close' },
 ]
@@ -201,7 +202,7 @@ export function tabRow(tabs: readonly { key: string; label: string; count?: numb
 }
 
 /** What the Live tab reads of the board view. */
-export type LiveView = { tasks: SymccTask[]; checker?: boolean; auto_retries?: number; max_parallel?: number; mode?: SymccMode; archived_done?: string[]; branches?: BranchFacts; /** T-769: ▍Today's lead, scout and cost figures (app/lead.ts) */ today_team?: TodayTeam }
+export type LiveView = { tasks: SymccTask[]; checker?: boolean; auto_retries?: number; max_parallel?: number; mode?: SymccMode; archived_done?: string[]; /** T-1281: what was moved to archive.json (the Today section's "all" adds it) */ archived?: ArchivedTotals; branches?: BranchFacts; /** T-769: ▍Today's lead, scout and cost figures (app/lead.ts) */ today_team?: TodayTeam }
 
 /**
  * One lane: a task in doing. `station` is where it is (`at` its place in `stations`); `sinceMs` when it got there;

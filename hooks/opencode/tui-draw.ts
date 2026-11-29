@@ -4,6 +4,7 @@
 import { DEFAULT_NAME, dataDir } from '../name'
 import { VIEW_FILE, parseViewFile, type DefDraft, type ApproveSent, type ViewFile, type Line, type PanelAction, type PanelHit, type PanelKey, type PanelGroup, type PanelTab, type PanelDraw, type PanelChoice } from './board-view'
 import type { ReportPick } from '../core/task-sections'
+import type { TodayRange } from '../core/live-today'
 
 /** A node of OpenTUI's Solid renderer (a box or a text). */
 export type TuiNode = unknown
@@ -211,7 +212,7 @@ export type TuiBoard = {
   refresh: () => Promise<void>
   /** the panel's state: the tab, the open task or scout ('' = the list), the open run of that scout, the cursor, the
    *  open groups, the open Settings groups (their titles) and the scroll */
-  state: () => { tab: PanelTab; opened: string; run: string; cursor: number; groups: Record<PanelGroup, boolean>; backlogAll: boolean; openDays: string[]; settingsOpen: string[]; scroll: number }
+  state: () => { tab: PanelTab; opened: string; run: string; cursor: number; groups: Record<PanelGroup, boolean>; backlogAll: boolean; range: TodayRange; openDays: string[]; settingsOpen: string[]; scroll: number }
   /** runs one of the panel's keys, as the keymap does */
   press: (key: PanelKey, sessionID: string) => Promise<void>
   stop: () => void
@@ -241,6 +242,9 @@ export type TuiState = {
   readonly setApproving: (a: ApproveSent | undefined) => void
   readonly setSent: (s: { id: string; answer: string } | undefined) => void
   readonly setBacklogAll: (all: boolean) => void
+  /** T-1281: the range of the Live tab's Today section (not saved) */
+  readonly range: () => TodayRange
+  readonly setRange: (r: TodayRange) => void
   readonly fromLive: () => boolean
   readonly setFromLive: (live: boolean) => void
   /** the panel's drawing now (its lines, hits, row ids and scroll) */

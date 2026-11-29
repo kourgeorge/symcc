@@ -604,6 +604,14 @@ words as bold headings with the same spacing):
    last 7 days: ✓ 176 merged · ⌀ 854M · ⏱ 53h
   ```
 
+  **The range.** The heading shows a choice, `─── ❯ TODAY ─── today · yesterday · 7 days · all`, with the chosen one highlighted;
+  the key `r` cycles it (today, yesterday, 7 days, all, today ...), and in VS Code / Cursor and OpenCode a click on a choice picks it. With another range the heading
+  names it (`❯ LAST 7 DAYS`) and every figure in the section is for that range: merged, sent back, failed, the tokens
+  and the who-spent bar, the medians, first try, agent work time. `7 days` is the seven days before today (the same days as the `last 7 days` line);
+  `all` is every task on the board plus the archive's totals (its done tasks, tries' tokens, time and cost). The lead's and the scouts' tokens are kept for today only,
+  so another range counts the tries alone (no `(tries only)` note); the cost is `≈ $N` (no `this session`) and only when the tries or the archive report one;
+  the per-hour sparkline is for today and yesterday only. `Now:` and the two dim `yesterday` / `last 7 days` lines stay in every range. The choice is per window: it is not saved and is `today` again after a reload.
+
   The first line: merged, sent back (every send-back today: the checker's problems, tests failed, a clash with main), failed, and the tokens of everyone today (`Σ ⌀ 320.7M`; workers, checkers, scouts and the lead: the same total the bar's shares are out of, so it is never smaller than the busiest hour; when the lead's and the scouts' tokens aren't known it is the tries only and says a dim `(tries only)`). The second: a bar of who spent today's tokens (with a dim `⌀` in front; the lead, workers, checkers, scouts; each in
   its board color and its own shade), with the shares; it is the only bar in the section. The third:
   for the tasks merged today, the middle value (median) of their tokens, their work time and the time

@@ -15,7 +15,7 @@
 import type { RenderChildren } from 'claude-code'
 import { laneLines, liveIdle, liveIdleFacts, LIVE_AGENT_MARK, LIVE_IDLE, LIVE_RUN_MARK, type LiveLane, type LiveStation, type LiveLayout, laneRight, liveNowSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows } from '../../core/live'
 import { liveInner, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, segText } from '../../core/live-seg'
-import { liveTodayRows } from '../../core/live-today'
+import { liveTodayRows, TODAY_RANGES } from '../../core/live-today'
 import { liveBranchBlocks } from '../../core/live-branches'
 import { STATUS_MARK } from '../../core/details'
 import { textWidth } from '../../core/width'
@@ -23,7 +23,7 @@ import { nextMode } from '../../board'
 import { S } from '../../app/state'
 import { panelValues, type $ } from '../panel'
 import type { PaneParts } from './parts'
-import { ORG_MEM_ALL_KEY, branchKey, needKey, laneKey, liveTick, openOrgMemPage, trainKey } from './live'
+import { live, ORG_MEM_ALL_KEY, branchKey, needKey, laneKey, liveTick, openOrgMemPage, trainKey } from './live'
 import { cutEnd, mdLink, mdText, modeColor, NO_TITLE, ROW_HOVER, testsValue, vsFacts, vsFooter, vsHref, vsLink, vsRow } from './vscode'
 import { ASK_LEAD, askLead, vsRowRoom } from './vscode-list'
 import { ORG_MEM_MAX_LINES, type OrgMemNote } from '../../core/org-mem'
@@ -89,13 +89,14 @@ export const LIVE_STATUS = 'Status'
 
 /** T-1003: one section of the Live tab in VS Code (`live-<key>`): a plain bold heading (`live-<key>-head`, with an
  *  optional dim count after it; nothing folds), then its rows tight. The page Box's gap spaces the sections. */
-function liveSection($: $, pane: PaneParts, key: string, name: string, body: () => RenderChildren[], count?: number | string) {
+function liveSection($: $, pane: PaneParts, key: string, name: string, body: () => RenderChildren[], count?: number | string, aside?: RenderChildren) {
   const { Box, Text, C } = pane
   return (
     <Box key={`live-${key}`} flexDirection="column" rowGap="xs">
       <Box key={`live-${key}-head`} flexDirection="row" columnGap={1}>
         <Text bold color={C('text')}>{name}</Text>
         {count === undefined ? null : <Text color={C('inactive')}>{String(count)}</Text>}
+        {aside ?? null}
       </Box>
       {body() as never}
     </Box>
@@ -399,14 +400,18 @@ export function livePageVs($: $, pane: PaneParts, notes: readonly OrgMemNote[]) 
   ]
 
   // ---- Today: the day's figures as label/value rows (core's liveTodayRows); Tokens in one color
-  const today = () => [vsFacts(vs, 'live-today-rows', liveTodayRows(v, nowMs).map(r => ({ key: r.key, label: r.key === 'gap' ? ' ' : r.label, value: [<Text key="v" wrap="wrap">{r.key === 'gap' ? ' ' : segsText(r.segs, r.key === 'tokens' ? 'text' : undefined)}</Text>] })))]
+  // T-1281: the range choices next to the heading ("today · yesterday · 7 days · all"): the chosen one bold, the others links
+  const rangeText = TODAY_RANGES.map(x => (x.range === live.range ? `**${mdText(x.label)}**` : mdLink(x.label, vsHref('do', `today-range/${x.range}`)))).join(' · ')
+  const rangeLinks = TODAY_RANGES.map((x): [string, () => void] => [vsHref('do', `today-range/${x.range}`), () => ((live.range = x.range), $.ui.invalidate('ui.render'))])
+  const rangeAside = vsLink(vs, 'live-today-range', rangeText, rangeLinks)
+  const today = () => [vsFacts(vs, 'live-today-rows', liveTodayRows(v, nowMs, undefined, live.range).map(r => ({ key: r.key, label: r.key === 'gap' ? ' ' : r.label, value: [<Text key="v" wrap="wrap">{r.key === 'gap' ? ' ' : segsText(r.segs, r.key === 'tokens' ? 'text' : undefined)}</Text>] })))]
 
   // T-1037: one thin dim line between each pair of shown sections (none above the first or below the last)
   const sections = [
     liveSection($, pane, 'status', LIVE_STATUS, status),
     liveSection($, pane, 'tasks', LIVE_SECTIONS.tasks, tasks, backlogCount ? `${backlogCount} backlog` : undefined),
     branchesVs($, pane, open),
-    liveSection($, pane, 'today', LIVE_SECTIONS.today, today),
+    liveSection($, pane, 'today', TODAY_RANGES.find(x => x.range === live.range)!.name, today, undefined, rangeAside),
     orgMemLineVs($, pane, notes),
   ].filter(Boolean)
   const spaced = sections.flatMap((s, i) => (i ? [

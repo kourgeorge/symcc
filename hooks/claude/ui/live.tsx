@@ -18,7 +18,7 @@
 // liveHeading; no bar, no rule), one empty line above it (none above the first) and one under it, its lines indented by LIVE_INDENT.
 import { liveIdle, liveLegend, laneLines, liveBold, liveNowSegs, liveKeys, liveLabelSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows } from '../../core/live'
 import { LIVE_INDENT, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, liveHeading, liveIndented, liveInner } from '../../core/live-seg'
-import { liveTodayLines } from '../../core/live-today'
+import { liveTodayLines, nextRange, todayHeading, type TodayRange } from '../../core/live-today'
 import { liveOrgMem } from '../../core/live-orgmem'
 import { liveBranchBlocks } from '../../core/live-branches'
 import { footerRule } from '../../board'
@@ -33,7 +33,7 @@ import { orgMemView } from '../../app/org-mem'
 export const LIVE_TICK_MS = 1000
 
 /** The Live tab's redraws (`frame`, a count) and its redraw timer: it stops itself once a tick finds no redraw since the last one (the tab or the panel was left). */
-export const live = { frame: 0, timer: null as { cancel(): void } | null, seen: -1 }
+export const live = { frame: 0, timer: null as { cancel(): void } | null, seen: -1, /** T-1281: the range ▍Today shows in this window (not saved; today after a reload) */ range: 'today' as TodayRange }
 
 /** Stops the Live tab's redraw timer (another page is drawn). */
 export function stopLiveTick() {
@@ -122,7 +122,12 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
     if (agentId) await $.ui.view({ agentId })
     else $.ui.toast(S.N.toast(target ? `${target.id} has no worker running now.` : 'No worker is running now.'))
   })
-  const today = liveTodayLines(v, nowMs, inner, undefined, !lanes.length)
+  const today = liveTodayLines(v, nowMs, inner, undefined, !lanes.length, live.range)
+  /** T-1281: r changes ▍Today's range: today, yesterday, 7 days, all, today ... */
+  const cycleRange = act(async () => {
+    live.range = nextRange(live.range)
+    $.ui.invalidate('ui.render')
+  })
   const nowSegs = liveNowSegs(v, liveLanes(v, nowMs), nowMs, inner)
   const needs = liveNeeds(v, nowMs, inner)
   const om = liveOrgMem(notes, width)
@@ -180,7 +185,7 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
         ),
       ])}
       <Text key="live-today-blank"> </Text>
-      <Text key="live-today-head">{draw(liveHeading(LIVE_SECTIONS.today, width))}</Text>
+      <Text key="live-today-head">{draw(todayHeading(live.range, width))}</Text>
       <Text key="live-today-under"> </Text>
       {/* T-938: ▍Today's first row, "Now:" the mode line (it was a line of its own above the sections); T-770: while
           scouts run or one is due, their mark at its end ("⌕ gaps-bot 4m"), a plain Button that opens the Scouts tab */}
@@ -198,6 +203,7 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
       ))}
       <Box key="live-keys" display="none">
         <Button key="live-watch" label="w" hotkey="w" onPress={watch} />
+        <Button key="live-range" label="r" hotkey="r" onPress={cycleRange} />
       </Box>
       <Text key="live-om-blank"> </Text>
       <Text key="live-om-head">{draw(om.head)}</Text>

@@ -29,6 +29,7 @@
 // ctx.ui.dialog prompts), tui-keys.ts (the key and mouse handlers); this file keeps the panel's signals (handed to
 // the other two as one TuiState object), the two slots, the timer, startTui and loadTuiRuntime.
 import { DEFAULT_NAME, dataDir } from '../name'
+import type { TodayRange } from '../core/live-today'
 import { bandDraw, panelLines, LETTER_KEYS, type LetterKey, hasPage, actionCommand, PANEL_MARK, GROUPS_OPEN, scoutRunsIn, settingsPlace, SETTINGS_OPEN, CHOICE_KEYS, approveSent, NEW_OPEN_MS, type DefDraft, type ApproveSent, type ChoiceKey, type ViewFile, type Line, type PanelAction, type PanelHit, type PanelKey, type PanelGroup, type PanelTab, type BandHit } from './board-view'
 import { hasMergedChanges } from '../core/board-file'
 import { SETTING_GROUPS, isScoutRunReport, type SettingName } from '../board'
@@ -113,6 +114,8 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   const [groups, setGroups] = r.createSignal<Record<PanelGroup, boolean>>({ ...GROUPS_OPEN })
   // T-945: the whole backlog shown (Enter or a click on its "… N more" row), as the terminal's S.backlogAll
   const [backlogAll, setBacklogAll] = r.createSignal(false)
+  // T-1281: the range of the Live tab's Today section (not saved: today again after a reload)
+  const [range, setRange] = r.createSignal<TodayRange>('today')
   // T-946: the older days open in the Done group ("2026-11-22"), as the terminal's openDays
   const [openDays, setOpenDays] = r.createSignal<string[]>([])
   const [scroll, setScroll] = r.createSignal(0)
@@ -332,7 +335,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   /** Whether the cursor is on a page's own rows (a scout's runs, the Roles or Kinds list), not the tab's list. */
   const onPage = () => tab() !== 'tasks' && !!opened()
   const draw = () => {
-    return panelLines(file(), { tab: tab(), opened: opened(), run: run(), report: report(), cursor: onPage() ? runCursor() : cursor(), groups: groups(), backlogAll: backlogAll(), openDays: openDays(), settingsOpen: settingsOpen(), scroll: scroll(), ...(rows() ? { rows: rows()! } : {}), ...(sent() ? { sent: sent()! } : {}), ...(taskReport() ? { taskReport: taskReport()! } : {}), ...(taskPick() ? { taskPick: taskPick()! } : {}), pageCursor: runCursor(), ...(approving() ? { approving: approving()! } : {}), ...searchChoice(), ...(edit() ? { edit: edit()! } : {}), ...(fromLive() ? { from: 'live' as const } : {}) }, now(), width)
+    return panelLines(file(), { tab: tab(), opened: opened(), run: run(), report: report(), cursor: onPage() ? runCursor() : cursor(), groups: groups(), backlogAll: backlogAll(), range: range(),openDays: openDays(), settingsOpen: settingsOpen(), scroll: scroll(), ...(rows() ? { rows: rows()! } : {}), ...(sent() ? { sent: sent()! } : {}), ...(taskReport() ? { taskReport: taskReport()! } : {}), ...(taskPick() ? { taskPick: taskPick()! } : {}), pageCursor: runCursor(), ...(approving() ? { approving: approving()! } : {}), ...searchChoice(), ...(edit() ? { edit: edit()! } : {}), ...(fromLive() ? { from: 'live' as const } : {}) }, now(), width)
   }
   /** The rows of the Tasks tab's list, even while a task's page is open (whose draw has no rows), so "open this id"
    *  can put the list cursor on that task and b comes back to it (T-568). */
@@ -344,7 +347,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
     setScroll(0)
     loadSearch()
   }
-  const s: TuiState = { d, name, file, now, opened, tab, run, draw, cursor, setCursor, runCursor, setRunCursor, scroll, setScroll, edit, setEdit, search, searchFor, searchChoice, approving, setApproving, setSent, setBacklogAll, fromLive, setFromLive, openPage, showTab, openRun, toggle, toggleDay, toggleSettingGroup, keepPage, listIds, say, send, sendOk, pickReport, asking: '', pendingOpen: undefined, backTo: undefined }
+  const s: TuiState = { d, name, file, now, opened, tab, run, draw, cursor, setCursor, runCursor, setRunCursor, scroll, setScroll, edit, setEdit, search, searchFor, searchChoice, approving, setApproving, setSent, setBacklogAll, range, setRange, fromLive, setFromLive, openPage, showTab, openRun, toggle, toggleDay, toggleSettingGroup, keepPage, listIds, say, send, sendOk, pickReport, asking: '', pendingOpen: undefined, backTo: undefined }
   // the dialogs (tui-dialogs.ts) and the keys and mouse (tui-keys.ts) work on the panel through `s`
   const dialogs = makeDialogs(ctx, s)
   const { openEdit } = dialogs
@@ -455,7 +458,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   const stopTimer = d.every(REFRESH_MS, reread)
   return {
     refresh,
-    state: () => ({ tab: tab(), opened: opened(), run: run(), cursor: onPage() ? runCursor() : cursor(), groups: groups(), backlogAll: backlogAll(), openDays: openDays(), settingsOpen: settingsOpen(), scroll: scroll() }),
+    state: () => ({ tab: tab(), opened: opened(), run: run(), cursor: onPage() ? runCursor() : cursor(), groups: groups(), backlogAll: backlogAll(), range: range(),openDays: openDays(), settingsOpen: settingsOpen(), scroll: scroll() }),
     press,
     stop: () => {
       stopTimer()
