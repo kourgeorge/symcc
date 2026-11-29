@@ -247,3 +247,30 @@ test('Copilot lead and agents before they are built: a send before the join is r
   expect((start as Error).message).toBe(AGENTS_NOT_BUILT)
   await w.run.end()
 })
+
+// T-1298: the lead's usage is read from the session's own events.jsonl
+const rec = (id: string, at: string, extra: Record<string, unknown> = {}, tokens = { inputTokens: 100, outputTokens: 10, cacheReadTokens: 50, cacheWriteTokens: 5, reasoningTokens: 3 }) =>
+  JSON.stringify({ type: 'session.usage_record', timestamp: at, ...extra, data: { sourceSessionId: 'cp-1', usage: { ...tokens, accounting: { usageId: id } } } })
+
+test('Copilot lead usage: the lead calls are counted once, a sub-agent call is not, broken lines and a missing log are skipped', async () => {
+  const log = [
+    rec('c1', '2026-11-18T10:00:00.000Z'),
+    'not json session.usage_record {',
+    JSON.stringify({ type: 'assistant.message', data: { content: 'session.usage_record hello' } }),
+    rec('sub', '2026-11-18T10:01:00.000Z', { agentId: 'a1' }),
+    rec('c1', '2026-11-18T10:00:00.000Z'),
+    rec('c2', '2026-11-19T10:00:00.000Z', {}, { inputTokens: 7, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }),
+  ].join('\n')
+  const files = new Map([['/home/u/.copilot/session-state/cp-1/events.jsonl', log]])
+  const files$ = { fs: memoryFs(files), env: async (n: string) => (n === 'HOME' ? '/home/u' : undefined) }
+  const session = { sessionId: 'cp-1', send: async () => '', log: async () => undefined } as CpSession
+  const lead = copilotLead(() => session, undefined, files$)
+  const u = await lead.usage('/repo', { kind: 'all' }, 0)
+  expect(u.lead!.map(c => c.id)).toEqual(['c1', 'c2'])
+  expect(u.lead![0]).toEqual({ id: 'c1', atMs: Date.parse('2026-11-18T10:00:00.000Z'), session: 'cp-1', tokens: { input: 100, output: 10, cache_read: 50, cache_write: 5 }, from: "Copilot's session log" })
+  expect((await lead.usage('/repo', { kind: 'all' }, 0)).lead).toEqual(u.lead)
+  const gone = await copilotLead(() => ({ ...session, sessionId: 'other' }), undefined, files$).usage('/repo', { kind: 'all' }, 0)
+  expect(gone.lead).toBe(undefined)
+  expect(typeof gone.leadProblem).toBe('string')
+  expect((await copilotLead(() => undefined, undefined, files$).usage('/repo', { kind: 'all' }, 0)).lead).toBe(undefined)
+})

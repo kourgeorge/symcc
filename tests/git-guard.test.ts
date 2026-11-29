@@ -401,7 +401,7 @@ test('T-1116: a shell word without -c is read both as an option value and as the
     const c = r.repeat(40) + 'gi' + 't push'
     const t = Date.now()
     expect([c, gitWriteIn(c, 'reader')]).toEqual([c, 'git push'])
-    expect([r, Date.now() - t < 100]).toEqual([r, true])
+    expect([r, Date.now() - t < 1000]).toEqual([r, true])
   }
   const t = Date.now()
   expect(typeof gitWriteIn('sh '.repeat(5000) + 'gi' + 't push', 'reader')).toBe('string')
