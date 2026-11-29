@@ -3,26 +3,29 @@
 //     NAME        FROM       MODEL   WEB  WRITES  WHAT IT'S FOR
 //   ❯ general     changed    —       —    code    a plain worker for any task
 //     researcher  built-in   —       web  —       finds things out and hands back an answer
-// When narrow the columns go in this order: MODEL, WEB, WRITES; then the description is cut. The name never cuts.
+// When narrow the columns go in this order: MODEL, WEB, WRITES (the Task types table: FROM); then the description is cut. The name never cuts.
 // Also what a role writes (code, prose only, or nothing), as its WRITES cell and as the "Writes: ..." line of its page.
 import { type RoleDef, isCheckerRole, isProseRole } from './roles'
 import type { KindDef } from './kinds'
 import { type DefSource, type BrokenDef, brokenLabel } from './def-files'
 import { textWidth, padWidth, cutTitle } from './width'
 import { plural } from './text'
+import { workflowOfKind } from './workflows'
 
 /** A column of the table. */
-export type DefCol = 'name' | 'from' | 'model' | 'web' | 'writes' | 'about'
+export type DefCol = 'name' | 'from' | 'model' | 'web' | 'writes' | 'workflow' | 'about'
 
 /** The column heads, as the table's first line shows them. */
-export const DEF_COL_HEADS: Record<DefCol, string> = { name: 'NAME', from: 'FROM', model: 'MODEL', web: 'WEB', writes: 'WRITES', about: "WHAT IT'S FOR" }
+export const DEF_COL_HEADS: Record<DefCol, string> = { name: 'NAME', from: 'FROM', model: 'MODEL', web: 'WEB', writes: 'WRITES', workflow: 'WORKFLOW', about: "WHAT IT'S FOR" }
 
 /** The Roles page's columns, and the Kinds page's. */
 export const ROLE_COLS: readonly DefCol[] = ['name', 'from', 'model', 'web', 'writes', 'about']
-export const KIND_COLS: readonly DefCol[] = ['name', 'from', 'about']
+export const KIND_COLS: readonly DefCol[] = ['name', 'from', 'workflow', 'about']
 
 /** The columns that go when the table is narrow, first to last; then the description is cut. */
 export const DROP_ORDER: readonly DefCol[] = ['model', 'web', 'writes']
+/** The Task types table has no MODEL, WEB or WRITES, so when narrow FROM goes (the workflow stays: it is what the page is for). */
+const dropOrderOf = (all: readonly DefCol[]): readonly DefCol[] => (all.includes('workflow') ? [...DROP_ORDER, 'from'] : DROP_ORDER)
 
 /** A cell that says nothing ("no model", "no web", "writes nothing"). */
 export const NONE_CELL = '—'
@@ -69,6 +72,10 @@ export const codePickOf = (r: Pick<RoleDef, 'code'> | undefined): CodePick => (i
 /** What the pick says under its choices. */
 export const CODE_PICK_HINT = 'code: its tests run before merging · prose only: it may only change prose files (.md), and only docs checks run'
 
+/** What the task type's Workflow pick says under its choices, and the line a fixed-name task type shows instead of a pick. */
+export const WORKFLOW_HINT = 'open tasks keep how they run'
+export const workflowFixedText = (workflow: string): string => `${workflow}: the name of this task type fixes it`
+
 /** One line of the table: the name, each cell's text, whether it is off (a dim line), and why its file can't be read. */
 export type DefRow = { name: string; off: boolean; cells: Partial<Record<DefCol, string>>; broken?: string; mine?: boolean }
 /** Whether the owner's own file says it (changed or added; for the heading's count). */
@@ -85,7 +92,7 @@ export function roleTableRow(r: RoleDef, source: DefSource | undefined): DefRow 
   }
 }
 /** A kind's line. */
-export const kindTableRow = (k: KindDef, source: DefSource | undefined): DefRow => ({ name: k.name, off: !!k.off, mine: mineOf(source), cells: { from: defFrom(source, !!k.off), about: k.description } })
+export const kindTableRow = (k: KindDef, source: DefSource | undefined): DefRow => ({ name: k.name, off: !!k.off, mine: mineOf(source), cells: { from: defFrom(source, !!k.off), workflow: workflowOfKind([k], k.name).name, about: k.description } })
 /** The line of a file that can't be read: its name, then why. */
 export const brokenTableRow = (b: BrokenDef): DefRow => ({ name: b.name, off: false, cells: {}, broken: brokenLabel(b) })
 
@@ -111,7 +118,7 @@ export function defLayout(rows: readonly DefRow[], all: readonly DefCol[], width
   let cols = [...all]
   const room = width - TABLE_INDENT
   const fixed = () => cols.filter(c => c !== 'about').reduce((n, c) => n + widths[c] + TABLE_GAP, 0)
-  for (const d of DROP_ORDER) if (fixed() + MIN_ABOUT > room && cols.includes(d)) cols = cols.filter(c => c !== d)
+  for (const d of dropOrderOf(all)) if (fixed() + MIN_ABOUT > room && cols.includes(d)) cols = cols.filter(c => c !== d)
   if (cols.includes('about')) {
     const left = room - fixed()
     if (left < 2) cols = cols.filter(c => c !== 'about')

@@ -82,6 +82,11 @@ export const findKind = <K extends { name: string }>(kinds: readonly K[], name: 
 /** The kinds that can't be turned off: the two ways a task runs. */
 export const ALWAYS_ON_KINDS: readonly string[] = [DEFAULT_KIND, INVESTIGATION]
 
+/** The kinds whose workflow is fixed by their name (change runs code, investigation and errand run their own): the pages show it but offer no pick. */
+export const FIXED_WORKFLOW_KINDS: readonly string[] = [DEFAULT_KIND, INVESTIGATION, ERRAND]
+/** Whether kind `name` may pick its workflow (every kind but the fixed names). */
+export const canPickWorkflow = (name: string): boolean => !FIXED_WORKFLOW_KINDS.includes(name.trim().toLowerCase())
+
 /** The names of the kinds a new task can get: the loaded ones that are not off, plus change and investigation, which are always known (the two ways a task runs). */
 export function kindNames(kinds: readonly KindDef[]): string[] {
   const names = kinds.filter(k => !k.off).map(k => k.name)

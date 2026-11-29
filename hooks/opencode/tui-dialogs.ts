@@ -3,6 +3,7 @@
 // git), and what each sends once answered. They read and set the panel through `s` (tui.ts's TuiState).
 import { dataDir } from '../name'
 import { settingsPlace, defPageId, defDraftOf, draftChanges, draftError, boardPageOf, DEF_EDIT_BOXES, SETUP_GIT_ASK, newNameError, EDIT_FIRST_BOX } from './board-view'
+import { WORKFLOW_NAMES, type WorkflowName } from '../core/workflows'
 import { parseSettingValue, settingChoices, settingInfo, settingShown, settingValue, viewAsBoard, everyText, everyMinutesOf, SEARCH_WORDS, NEW_SCOUT_EVERY, showsHeader, type SettingName, type ScoutEditField, type DefEditField } from '../board'
 import { choiceNote, settingAbout } from '../core/setting-notes'
 import type { SymccScout } from '../../types'
@@ -116,6 +117,11 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     if (!e || !place?.def) return
     // T-918: the Writes pick has two choices, so Enter (or a click) switches it: code ↔ prose only (sent as code: true or false)
     if (field === 'code') return void setEdit({ ...e, values: { ...e.values, code: e.values.code === 'false' ? 'true' : 'false' } })
+    // T-1292: the Workflow pick cycles through the registry's workflows
+    if (field === 'workflow') {
+      const i = WORKFLOW_NAMES.indexOf((e.values.workflow ?? 'code') as WorkflowName)
+      return void setEdit({ ...e, values: { ...e.values, workflow: WORKFLOW_NAMES[(i + 1) % WORKFLOW_NAMES.length]! } })
+    }
     const box = DEF_EDIT_BOXES[field]
     const now = (e.values[field] ?? '').split('\n').find(l => l.trim())?.trim() ?? ''
     const value = await ctx.ui.dialog.prompt({ title: `${place.def.name}: ${box.label}${now ? ` (now: ${now})` : ''}`, description: box.placeholder(place.list === 'roles' ? 'role' : 'kind'), placeholder: box.placeholder(place.list === 'roles' ? 'role' : 'kind') })

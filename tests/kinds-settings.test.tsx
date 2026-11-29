@@ -2,6 +2,7 @@
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import { SETTING_GROUPS } from '../hooks/board'
+import { WORKFLOW_NAMES } from '../hooks/core/workflows'
 import type { On } from 'claude-code'
 import { ICON } from '../hooks/name'
 import { inProject } from './project'
@@ -98,17 +99,17 @@ test('Settings has a Task types row next to Roles; its page lists the task types
   expect((await ui.find({ key: 'settings-kinds' }))?.props.label).toBe('Task types: 8 task types · 1 off')
   expect(await ui.find({ key: 'kindRow:change' })).toBeUndefined()
   await ui.press({ key: 'settings-kinds' })
-  // T-918: the heading with its count, the column heads, one line per kind (NAME, FROM, WHAT IT'S FOR), the cursor's ❯
+  // T-918: the heading with its count, the column heads, one line per kind (NAME, FROM, WORKFLOW, WHAT IT'S FOR), the cursor's ❯
   expect((await ui.find({ type: 'Text', text: 'Task types' }))?.text).toBe('Task types')
   expect((await ui.find({ type: 'Text', text: /^8 task types/ }))?.text).toBe('8 task types · 2 changed by you · 1 off')
-  expect((await ui.find({ type: 'Text', text: /^  NAME/ }))?.text).toBe("  NAME           FROM          WHAT IT'S FOR")
+  expect((await ui.find({ type: 'Text', text: /^  NAME/ }))?.text).toBe("  NAME           FROM          WORKFLOW       WHAT IT'S FOR")
   const label = async (name: string) => (await ui.find({ key: `kindRow:${name}` }))?.props.label
   expect(await label('change')).toBe('change: built-in')
   expect(await label('bug')).toBe('bug: off')
   expect(await label('chore')).toBe('chore: added by you')
   expect(await label('investigation')).toBe('investigation: built-in')
-  expect((await ui.find({ key: 'kindRow:chore' }))?.text).toBe('  chore          added by you  small upkeep')
-  expect((await ui.find({ key: 'kindRow:change' }))?.text).toMatch(/^❯ change         built-in      /)
+  expect((await ui.find({ key: 'kindRow:chore' }))?.text).toBe('  chore          added by you  code           small upkeep')
+  expect((await ui.find({ key: 'kindRow:change' }))?.text).toMatch(/^❯ change         built-in      code           /)
   expect((await ui.find({ key: 'kind-new' }))?.text).toBe('  + New task type (n)')
   // no "Enter opens" line and no Back button: the key line says them
   expect(await ui.find({ type: 'Text', text: /Enter opens a kind/ })).toBeUndefined()
@@ -167,6 +168,50 @@ test('New kind makes .symcc/kinds/<name>.md and opens it; Edit saves; a bad name
   expect(mine['chore.md']).toContain('description: small upkeep')
   expect(await ui.find({ key: 'kind-remove' })).toBeDefined()
   await ui.unmount()
+})
+
+test('T-1292: the Task types edit page picks a workflow from the registry; saving writes the workflow: line; change, investigation and errand show theirs with no pick', async ($, on) => {
+  stateOf(on, VIEW)
+  const { mine } = fakeKinds(on, { 'chore.md': '---\ndescription: small upkeep\n---\n' })
+  const ui = await settings($)
+  await ui.press({ key: 'kindRow:chore' })
+  await ui.press({ key: 'kind-edit' })
+  for (const w of WORKFLOW_NAMES) expect(await ui.find({ key: `kind-workflow-${w}` })).toBeDefined()
+  expect((await ui.find({ type: 'Text', text: /^open tasks/ }))?.text).toBe('open tasks keep how they run')
+  await ui.press({ key: 'kind-workflow-investigation' })
+  await ui.press({ key: 'kind-save' })
+  expect(mine['chore.md']).toContain('workflow: investigation')
+  for (const fixed of ['change', 'investigation', 'errand']) {
+    await ui.press({ key: 'kind-back' })
+    await ui.press({ key: `kindRow:${fixed}` })
+    await ui.press({ key: 'kind-edit' })
+    expect(await ui.find({ key: 'kind-workflow-investigation' })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /^(code|investigation|errand): the name of this task type fixes it/ }))?.text).toBe(`${fixed === 'change' ? 'code' : fixed}: the name of this task type fixes it`)
+    await ui.press({ key: 'kind-edit-cancel' })
+  }
+  await ui.unmount()
+})
+
+test('T-1292: the Task types table keeps its WORKFLOW column at 100, 64 and 40 columns (FROM goes first)', async ($, on) => {
+  stateOf(on, VIEW)
+  fakeKinds(on, { 'chore.md': '---\ndescription: small upkeep\nworkflow: errand\n---\n' })
+  await $.session.start({ cwd: '/proj' } as never)
+  let first = true
+  const at = async (cols: number) => {
+    const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: cols } })
+    if (first) for (const g of SETTING_GROUPS) await ui.press({ key: `group:${g.title}` })
+    if (first) await ui.press({ key: 'settings-kinds' })
+    first = false
+    const head = (await ui.find({ type: 'Text', text: /^  NAME/ }))?.text
+    const chore = (await ui.find({ key: 'kindRow:chore' }))?.text
+    await ui.unmount()
+    return [head?.replace(/ +/g, ' '), chore?.replace(/ +/g, ' ')]
+  }
+  expect((await at(100))[0]).toBe(" NAME FROM WORKFLOW WHAT IT'S FOR")
+  expect((await at(64))[0]).toBe(" NAME FROM WORKFLOW WHAT IT'S FOR")
+  const narrow = await at(40)
+  expect(narrow[0]?.startsWith(' NAME WORKFLOW')).toBe(true)
+  expect(narrow[1]?.startsWith(' chore errand')).toBe(true)
 })
 
 test('New kind over a file that is there but can not be read: says so with the way out (like New role), and writes nothing', async ($, on) => {

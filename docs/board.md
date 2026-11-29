@@ -242,6 +242,24 @@ The board shows every task, what it is doing now and what it did. This page cove
   (`n`) asks for a name, makes `.symcc/roles/<name>.md` from a short template and opens it
   in the edit page. All of it uses the same checks as the lead's `roles` tool (see
   [Worker roles](tasks.md#worker-roles)), and a toast says what changed.
+- The **Task types** page is the same kind of table, with the columns **NAME**, **FROM**,
+  **WORKFLOW** and **WHAT IT'S FOR**:
+
+  ```
+    NAME           FROM          WORKFLOW       WHAT IT'S FOR
+  ❯ change         built-in      code           a change to the project
+    investigation  built-in      investigation  find an answer and hand it back
+    chore          added by you  code           small upkeep
+  ```
+
+  **WORKFLOW** is the workflow the task type runs: `code`, `investigation` or `errand` (the
+  list comes from `hooks/core/workflows.ts`, so a new workflow shows up by itself). When the
+  panel is narrow, FROM goes first, then the description is cut; WORKFLOW and the name stay.
+  A task type's Edit page has a **Workflow** pick (one choice per workflow) under Description,
+  with the line "open tasks keep how they run" under it; Save writes the `workflow:` line of
+  `.symcc/kinds/<name>.md`. `change`, `investigation` and `errand` show their workflow with no
+  pick: their name fixes it. On OpenCode, Enter on the Workflow box switches to the next one
+  (sent with the save as `workflow`).
 - Typed form: `/symcc-settings max_parallel 5`, `/symcc-settings notify sound 2`,
   `/symcc-settings mode review`, `/symcc-settings test_commands "npm test"`. A wrong name
   or value says why, e.g. `max_parallel must be a whole number, 1-8`.

@@ -4,12 +4,13 @@
 import {
   SETTING_GROUPS, isSettingPage, settingInfo, settingDots, settingsRuleWidth, settingRowValue, settingWithProjects, settingsHelpOf, viewAsBoard, cantPlayNotify, groupSummaryParts, wrapSegs,
   type KeyHint, type SettingPage, type RoleDef, type DefEditField, roleEditKeys, defEditFields, roleTools, roleFileText, roleSkipReason, kindFileText, kindSkipReason,
-  isCheckerRole, checkerOn, roleNameError, kindNameError, leadScoutNameError, ROLE_PROMPTS, ROLE_SLOT, promptsOfRole, type RolePromptKind,
+  isCheckerRole, checkerOn, canPickWorkflow, roleNameError, kindNameError, leadScoutNameError, ROLE_PROMPTS, ROLE_SLOT, promptsOfRole, type RolePromptKind,
 } from '../board'
 import { type DefSource, sourceLabel, defNamed } from '../core/def-files'
 import { ROLE_PLACEHOLDERS } from '../core/prompts'
+import { WORKFLOW_NAMES, isWorkflowName, type WorkflowName } from '../core/workflows'
 import { CHANGED_HEADING, changeLines, roleStateGroups } from '../core/role-changes'
-import { type DefRow, ROLE_COLS, KIND_COLS, CURSOR_MARK, TABLE_INDENT, CODE_PICK_LABEL, roleTableRow, kindTableRow, defsCountText, defLayout, defCells, defCellTone, newDefText, roleWritesLine, codePickOf } from '../core/def-table'
+import { type DefRow, ROLE_COLS, KIND_COLS, CURSOR_MARK, TABLE_INDENT, CODE_PICK_LABEL, WORKFLOW_HINT, workflowFixedText, roleTableRow, kindTableRow, defsCountText, defLayout, defCells, defCellTone, newDefText, roleWritesLine, codePickOf } from '../core/def-table'
 import { roleButtons as headerRoleButtons, navRow, PILL_COLOR, placeIn } from '../core/page-header'
 import { plural } from '../core/text'
 import { DEFAULT_NAME, dataDir } from '../name'
@@ -26,7 +27,7 @@ export type DefDraft = { page: string; values: Record<string, string>; error?: s
 export function defDraftOf(list: DefList, d: ViewDef): DefDraft {
   const values: Record<string, string> = list === 'roles'
     ? { description: d.description, model: d.model ?? '', skills: (d.skills ?? []).join(', '), tools: (d.tools ?? []).join(', '), code: codePickOf(d) === 'prose' ? 'false' : 'true', checklist: d.text }
-    : { description: d.description, body: d.text }
+    : { description: d.description, workflow: d.workflow ?? 'code', body: d.text }
   return { page: defPageId(list, d.name), values }
 }
 
@@ -38,6 +39,7 @@ export const DEF_EDIT_BOXES: Record<DefEditField, { label: string; placeholder: 
   tools: { label: 'Tools', placeholder: () => 'extra tools: web, to search and read the web (empty: none)' },
   code: { label: 'Writes', placeholder: () => 'Enter switches: code (its tests run before merging) or prose only (only .md files; only docs checks run)' },
   checklist: { label: 'Checklist', placeholder: () => 'what a worker with this role checks, one line each' },
+  workflow: { label: 'Workflow', placeholder: () => `Enter switches: ${WORKFLOW_NAMES.join(', ')}; ${WORKFLOW_HINT}` },
   body: { label: 'Body', placeholder: () => 'free text about the task type' },
 }
 
@@ -67,7 +69,7 @@ export function draftError(list: DefList, name: string, draft: DefDraft): string
   const description = (v.description ?? '').trim()
   if (!description) return noDescriptionText(list)
   const items = (s: string | undefined) => (s ?? '').split(',').map(x => x.trim()).filter(Boolean)
-  if (list === 'kinds') return kindSkipReason(name.toLowerCase(), kindFileText({ description, body: v.body ?? '' })) ?? ''
+  if (list === 'kinds') return kindSkipReason(name.toLowerCase(), kindFileText({ description, body: v.body ?? '', ...(isWorkflowName(v.workflow) ? { workflow: v.workflow } : {}) })) ?? ''
   const tools = roleTools(items(v.tools))
   if (typeof tools === 'string') return tools
   const model = (v.model ?? '').trim()
@@ -172,7 +174,7 @@ function defsCount(f: ViewFile, list: DefList): string {
 export function viewDefRow(list: DefList, x: ViewDef): DefRow & { warning?: string } {
   if (x.broken) return { name: x.name, off: false, cells: {}, broken: x.broken }
   const source = (x.source || undefined) as DefSource | undefined
-  if (list === 'kinds') return kindTableRow({ name: x.name, description: x.description, body: x.text, ...(x.off ? { off: true } : {}) }, source)
+  if (list === 'kinds') return kindTableRow({ name: x.name, description: x.description, body: x.text, ...(x.workflow ? { workflow: x.workflow } : {}), ...(x.off ? { off: true } : {}) }, source)
   const r: RoleDef = { name: x.name, description: x.description, ...(x.model ? { model: x.model } : {}), skills: x.skills ?? [], ...(x.tools?.length ? { tools: x.tools } : {}), ...(x.off ? { off: true } : {}), ...(x.code === false ? { code: false as const } : {}), prompt: x.text }
   return { ...roleTableRow(r, source), ...(x.warning ? { warning: x.warning } : {}) }
 }
@@ -332,7 +334,9 @@ export function defEditPage(f: ViewFile, list: DefList, x: ViewDef, draft: DefDr
   b.add([{ text: x.name, color: 'claude', bold: true }, { text: ' editing', color: 'warning', bold: true }])
   for (const l of wrapSegs([{ text: `save writes ${file}${x.source === 'built-in' ? ` (a copy of the built-in ${def}; Reset to built-in undoes it)` : ''}`, color: 'inactive' }], w)) b.add(l)
   if (def === 'role') for (const l of wrapSegs([{ text: `the name is the file's name: to rename the role, rename ${file}`, color: 'inactive' }], w)) b.add(l)
-  const fields = defEditFields(def)
+  // a task type whose name fixes its workflow (change, investigation, errand) shows it as a line, with no box
+  const fixedWorkflow = def === 'kind' && !canPickWorkflow(x.name)
+  const fields = defEditFields(def).filter(k => !(k === 'workflow' && fixedWorkflow))
   // the cursor goes over Save, Cancel and the boxes, as Claude Code's ↑↓ (it starts on the first box: EDIT_FIRST_BOX)
   const ids = [EDIT_SAVE_ID, EDIT_CANCEL_ID, ...fields.map(editBoxId)]
   const selected = ids[Math.min(Math.max(0, cursor), ids.length - 1)]!
@@ -352,6 +356,12 @@ export function defEditPage(f: ViewFile, list: DefList, x: ViewDef, draft: DefDr
     b.add([{ text: editBoxId(k) === selected ? '› ' : '  ', color: 'ide', bold: true }, { text: box.label, color: 'text', bold: true }], hit)
     if (value.trim()) for (const l of textLines(value, 'text', w, 4)) b.add(l, hit)
     else b.add([{ text: `    ${box.placeholder(def)}`, color: 'inactive' }], hit)
+    if (k === 'workflow') b.add([{ text: `    ${WORKFLOW_HINT}`, color: 'inactive' }], hit)
+  }
+  if (fixedWorkflow) {
+    b.blank()
+    b.add([{ text: '  Workflow', color: 'text', bold: true }])
+    b.add([{ text: `    ${workflowFixedText(draft.values.workflow ?? 'code')}`, color: 'inactive' }])
   }
   return { ...b, ids, selected, head }
 }

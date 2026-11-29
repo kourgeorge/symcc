@@ -7,7 +7,8 @@
 // links that wraps (Edit · See the prompt · Turn off · Reset to built-in · Remove), then its parts under headings.
 // Removing asks first, inline with no box, with one "Yes, remove" Button and a Cancel link. The edit pages have one Save Button and a
 // Cancel link. No key hints.
-import { ROLE_PLACEHOLDERS, ROLE_SLOT, ROLE_PROMPTS, promptsOfRole, isCheckerRole, type RoleDef, type KindDef, type RolePromptKind } from '../../board'
+import { WORKFLOW_NAMES } from '../../core/workflows'
+import { canPickWorkflow, ROLE_PLACEHOLDERS, ROLE_SLOT, ROLE_PROMPTS, promptsOfRole, isCheckerRole, type RoleDef, type KindDef, type RolePromptKind } from '../../board'
 import { type DefSource, type BrokenDef, brokenLabel } from '../../core/def-files'
 import { S } from '../../app/state'
 import { type $ } from '../panel'
@@ -21,7 +22,7 @@ import { vsBadge, vsFooter, vsHref, vsLink, mdLink, vsSection } from './vscode'
 import { type PageHeader, vsPageHeader } from './page-header'
 import { defActions } from '../../core/page-header'
 import { type RolePageFacts, CHANGED_HEADING, changeLines } from '../../core/role-changes'
-import { type DefRow, type DefCol, type DefCell, type CodePick, DEF_COL_HEADS, ROLE_COLS, KIND_COLS, TABLE_GAP, CODE_PICKS, CODE_PICK_LABEL, CODE_PICK_HINT, defsCountText, defWord, defLayout, defCells, defCellTone, roleWritesLine, codePickOf } from '../../core/def-table'
+import { type DefRow, type DefCol, type DefCell, type CodePick, DEF_COL_HEADS, ROLE_COLS, KIND_COLS, TABLE_GAP, CODE_PICKS, CODE_PICK_LABEL, CODE_PICK_HINT, WORKFLOW_HINT, workflowFixedText, defsCountText, defWord, defLayout, defCells, defCellTone, roleWritesLine, codePickOf } from '../../core/def-table'
 import { type CodeDraft, roleRows, kindRows, saveRoleEdit } from './role-table'
 
 
@@ -430,6 +431,12 @@ export function kindEditPageVs($: $, pane: PaneParts, source: DefSource | undefi
         if (said) $.ui.toast(S.N.toast(said))
       }), () => ((kindView.draft = null), k.redraw()), d.error)}
       {box('description', 'Description', 'what this task type is, in a few words', { autoFocus: true })}
+      {k.section('kind-workflow', 'Workflow', canPickWorkflow(d.kind)
+        ? [
+            k.links('kind-workflow', WORKFLOW_NAMES.map(w => [`${w === d.workflow ? '●' : '○'} ${w}`, w, () => ((d.workflow = w), k.redraw())] as Action)),
+            k.plain('vs-kind-workflow-hint', WORKFLOW_HINT),
+          ]
+        : [k.plain('vs-kind-workflow-fixed', workflowFixedText(d.workflow))])}
       {box('body', 'Body', 'free text about the task type', { rows: 6 })}
       {vsFooter(k.vs, 'kind-edit-keys')}
     </k.Box>

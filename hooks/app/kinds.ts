@@ -1,4 +1,4 @@
-import { type KindDef, builtInKinds, parseKind, kindSkipReason, mergeKinds, kindNameError, kindFileText, leadBrokenKindLine, leadKindsText, leadKindText, ALWAYS_ON_KINDS, NEW_KIND_TEMPLATE } from '../board'
+import { type KindDef, builtInKinds, parseKind, kindSkipReason, mergeKinds, kindNameError, kindFileText, leadBrokenKindLine, leadKindsText, leadKindText, ALWAYS_ON_KINDS, NEW_KIND_TEMPLATE, canPickWorkflow } from '../board'
 import type { BrokenDef } from '../core/def-files'
 import { skippedKinds, S } from './state'
 import type { Host } from '../host'
@@ -81,7 +81,7 @@ export async function changeKind(host: Host, a: LeadKindInput): Promise<{ ok: bo
 // ---------------- the Kinds page of the panel's Settings view ----------------
 
 /** A kind's edit mode in the panel: one box per part of its file. */
-export type KindDraft = { kind: string; description: string; body: string; error: string }
+export type KindDraft = { kind: string; description: string; body: string; workflow: WorkflowName; error: string }
 
 /** What the Kinds page (opened from Settings) shows, like roleView: whether it is shown (`list`), the opened kind ('' = none),
  *  its edit mode, the Remove confirm step, the new kind's name box. */
@@ -103,7 +103,7 @@ export function resetKindView() {
 }
 
 /** The edit mode for kind `k`, filled from it. */
-export const kindDraftOf = (k: KindDef): KindDraft => ({ kind: k.name, description: k.description, body: k.body, error: '' })
+export const kindDraftOf = (k: KindDef): KindDraft => ({ kind: k.name, description: k.description, body: k.body, workflow: k.workflow ?? 'code', error: '' })
 
 /** Saves the edit mode through the kinds tool's edit; says what happened, or keeps the edit mode open with the error. */
 export async function saveKindDraft(host: Host): Promise<string> {
@@ -114,7 +114,7 @@ export async function saveKindDraft(host: Host): Promise<string> {
     host.ui.refresh()
     return ''
   }
-  const r = await changeKind(host, { action: 'edit', name: d.kind, description: d.description, body: d.body })
+  const r = await changeKind(host, { action: 'edit', name: d.kind, description: d.description, body: d.body, ...(canPickWorkflow(d.kind) ? { workflow: d.workflow } : {}) })
   if (!r.ok) {
     d.error = r.text
     host.ui.refresh()
