@@ -1,7 +1,7 @@
 // Adding and changing tasks, which ones may start, and the backlog.
 import type { SymccTask } from '../../types'
 import { workflowOf, isWorkflowName, type WorkflowName } from './workflows'
-import { BACKLOG_FROM, byRunOrder, isPriority, type Board, type BoardTask, cleanFiles, cleanLive, type Live, DEFAULT_KIND, INVESTIGATION, isInvestigation, isErrand, isKind, kindOf, type TaskKind, DATA_DIR, find, intoOf, isFinished, normId, STATUS_WORD, waitsForFiles } from './board-file'
+import { BACKLOG_FROM, byRunOrder, isPriority, type Board, type BoardTask, cleanFiles, cleanLive, type Live, DEFAULT_KIND, INVESTIGATION, isKind, kindOf, type TaskKind, DATA_DIR, find, intoOf, isFinished, normId, STATUS_WORD, waitsForFiles } from './board-file'
 import { depDone } from './archive'
 import { timelineEntry, withTimeline } from './timeline'
 import { createdLine, makeOrigin, type OriginInput } from './origin'
@@ -57,7 +57,7 @@ export function addTask(b: Board, f: { title: string; details?: string; files?: 
     id: `T-${b.next_id}`,
     title,
     details: clean(f.details ?? title, DETAILS_MAX),
-    files: cleanFiles(f.files, dir, isErrand(newFlow(f))),
+    files: cleanFiles(f.files, dir, workflowOf(newFlow(f)).writesOutside),
     status: f.backlog === true ? 'backlog' : 'todo',
     note: '',
     priority: isPriority(f.priority) ? f.priority : 0,
@@ -120,7 +120,7 @@ export function patchTask(b: Board, id: string, patch: TaskPatch, now: string, d
   }
   if (patch.title !== undefined) next.title = clean(patch.title, 200)
   if (patch.details !== undefined) next.details = clean(patch.details, DETAILS_MAX)
-  if (patch.files !== undefined) next.files = cleanFiles(patch.files, dir, isErrand(patch.kind !== undefined ? { kind: patch.kind, workflow: patch.workflow } : t))
+  if (patch.files !== undefined) next.files = cleanFiles(patch.files, dir, workflowOf(patch.kind !== undefined ? { kind: patch.kind, workflow: patch.workflow } : t).writesOutside)
   if (patch.role !== undefined) {
     const role = cleanRole(patch.role)
     if (role) next.role = role
@@ -135,7 +135,7 @@ export function patchTask(b: Board, id: string, patch: TaskPatch, now: string, d
     if (flow !== 'code') next.workflow = flow
     else delete next.workflow
     // T-1129: only an errand's files may be absolute folders outside the project
-    if (!isErrand({ kind, workflow: flow }) && next.files?.some(f => f.startsWith('/'))) next.files = next.files.filter(f => !f.startsWith('/'))
+    if (!workflowOf({ kind, workflow: flow }).writesOutside && next.files?.some(f => f.startsWith('/'))) next.files = next.files.filter(f => !f.startsWith('/'))
   }
   if (patch.project !== undefined) {
     const project = clean(patch.project, 255)
@@ -353,13 +353,13 @@ export const outOfTimeNote = (limit: number) => `stopped: ran over ${limit} min;
 // ---------------- an answered investigation: Done, Keep as a note, Ask more ----------------
 
 /** Whether `t` is an investigation whose answer waits in review for the owner to read it. */
-export const isAnswered = (t: Pick<BoardTask, 'status' | 'kind'> | undefined): boolean => t?.status === 'review' && isInvestigation(t)
+export const isAnswered = (t: Pick<BoardTask, 'status' | 'kind'> | undefined): boolean => t?.status === 'review' && workflowOf(t).end !== 'merge'
 
 /** Task `id` on board `b`, which must be an answered investigation (see isAnswered); throws otherwise. `what` is said in the error. */
 function answeredTask(b: Board, id: string, what: string): BoardTask {
   const t = find(b, id)
   if (!t) throw new Error(`${id} is not on the board`)
-  if (!isAnswered(t)) throw new Error(`${t.id} is not an answered investigation (it is ${STATUS_WORD[t.status]}${isInvestigation(t) ? '' : ', a change task'}); only an answered investigation can be ${what}`)
+  if (!isAnswered(t)) throw new Error(`${t.id} is not an answered investigation (it is ${STATUS_WORD[t.status]}${workflowOf(t).end !== 'merge' ? '' : ', a change task'}); only an answered investigation can be ${what}`)
   return t
 }
 
@@ -369,7 +369,7 @@ function answeredTask(b: Board, id: string, what: string): BoardTask {
  */
 export function investigationDone(b: Board, id: string, now: string, kept?: string): Board {
   const t = answeredTask(b, id, 'marked done')
-  const errand = isErrand(t)
+  const errand = workflowOf(t).end === 'done'
   const line = `try ${t.attempts}: ${errand ? 'the errand is finished' : 'the owner read the answer'} → done (nothing merged)${kept ? `; kept as a note by ${kept}` : ''}`
   return patchTask(b, t.id, { status: 'done', note: kept ? `answered; kept as a note by ${kept}` : errand ? 'done' : 'answered', merge_main: undefined, test_output: undefined, timeline: withTimeline(t.timeline, now, ['done', line, { try: Number(t.attempts) || 0, result: `done (nothing merged)${kept ? `; kept as a note by ${kept}` : ''}` }]) }, now)
 }

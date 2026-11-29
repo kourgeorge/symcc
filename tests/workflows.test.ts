@@ -4,7 +4,7 @@ import { test } from './reset'
 import { change, load } from '../hooks/app/store'
 import { runTool } from '../hooks/app/tools'
 import { S } from '../hooks/app/state'
-import { readKind, kindFileText, find, isInvestigation, isErrand, parseBoard } from '../hooks/board'
+import { readKind, kindFileText, find, isInvestigation, isErrand, parseBoard, addTask, emptyBoard, isAnswered } from '../hooks/board'
 import { WORKFLOWS, WORKFLOW_NAMES, workflowOf, workflowOfKind, hasCheckStep, workPromptOf } from '../hooks/core/workflows'
 import { ROLE_PROMPTS } from '../hooks/core/prompts'
 import { BUILT_IN_KIND_TEXTS } from '../kinds'
@@ -132,4 +132,15 @@ test('changing a task to a kind sets its workflow from the kind; a code kind cle
   expect(find(await load(w.host), 'T-1')!.workflow).toBe('investigation')
   await runTool(w.host, 'change', { task: 'T-1', kind: 'chore' })
   expect(find(await load(w.host), 'T-1')!.workflow).toBe(undefined)
+})
+
+test('T-1289: engine call sites read the workflow traits, not the kind name', () => {
+  // a kind named "spike" that saved workflow errand: absolute folders are kept (writesOutside), and the report ends done
+  const [b0, errand] = addTask(emptyBoard(), { title: 'x', origin: { by: 'owner', why: 'test' }, kind: 'spike', workflow: 'errand', files: ['/tmp/out-folder'] }, '2026-01-01T00:00:00Z', '/proj')
+  expect(errand.files).toEqual(['/tmp/out-folder'])
+  const [, code] = addTask(b0, { title: 'y', origin: { by: 'owner', why: 'test' }, kind: 'spike', workflow: 'code', files: ['/tmp/out-folder'] }, '2026-01-01T00:00:00Z', '/proj')
+  expect(code.files).toEqual([])
+  const [, inv] = addTask(emptyBoard(), { title: 'z', origin: { by: 'owner', why: 'test' }, kind: 'spike', workflow: 'investigation' }, '2026-01-01T00:00:00Z', '/proj')
+  expect(isAnswered({ ...inv, status: 'review' })).toBe(true)
+  expect(isAnswered({ ...code, status: 'review' })).toBe(false)
 })

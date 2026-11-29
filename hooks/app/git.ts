@@ -1,4 +1,5 @@
-import { isFinished, isInvestigation, startBranch, type Board, type GitState, gitStateOf, noGitText, setupAskText, gitInstallStep, gitNotice, type InstallFacts, gitignoreWith, gitignoreBase, riskyFiles, parseLsTree, ignoreLineFor, setupDoneText, isProjectName } from '../board'
+import { isFinished, startBranch, type Board, type GitState, gitStateOf, noGitText, setupAskText, gitInstallStep, gitNotice, type InstallFacts, gitignoreWith, gitignoreBase, riskyFiles, parseLsTree, ignoreLineFor, setupDoneText, isProjectName } from '../board'
+import { workflowOf } from '../core/workflows'
 import { publish } from './lead'
 import { S } from './state'
 import { type Host } from '../host'
@@ -266,7 +267,7 @@ export async function gitReady($: Host, b?: Board, repo = S.root): Promise<boole
 export const workspaceNow = (): boolean => S.gitState === 'ok' && S.gitRoot === 'no-repo'
 
 /** T-1182: a task that runs in a plain folder (no git copy, no branch): an investigation or errand with no project on a workspace board. */
-export const plainTask = (t: object | null | undefined): boolean => workspaceNow() && taskProject(t) === undefined && isInvestigation(t as { kind?: unknown })
+export const plainTask = (t: object | null | undefined): boolean => workspaceNow() && taskProject(t) === undefined && workflowOf(t as { kind?: unknown }).end !== 'merge'
 
 /** T-1182: why a change task can't have no project on a board over several repos; '' when there are no project folders. */
 export const changeNeedsProject = (names: readonly string[]): string =>
@@ -275,7 +276,7 @@ export const changeNeedsProject = (names: readonly string[]): string =>
 /** T-1178: on a workspace board, the open change tasks with no project (they can't start there; investigations and errands may have none, T-1182); '' when none or not a workspace. */
 export function noProjectText(b: Board): string {
   if (!workspaceNow()) return ''
-  const ids = b.tasks.filter(t => isOpenTask(t) && !isProjectName(taskProject(t)) && !isInvestigation(t)).map(t => t.id)
+  const ids = b.tasks.filter(t => isOpenTask(t) && !isProjectName(taskProject(t)) && workflowOf(t).end === 'merge').map(t => t.id)
   if (!ids.length) return ''
   const many = ids.length > 1
   return `${ids.join(', ')} ${many ? 'have' : 'has'} no project, so ${many ? "they can't" : "it can't"} start on a board over several repos (a change task needs a project); give ${many ? 'each' : 'it'} a project (${S.N.name} change project)`

@@ -1,5 +1,6 @@
 import type { SymccTask, SymccTokens } from '../../types'
-import { doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, type RoleDef, roleSection, mayStart, modeOf, ready, patchTask, putTask, find, startRun, findRole, roleOf, workerName, workerDescription, onNotReady, endRun, tryLabel, needFilesQuestion, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, liveDriver, emptyBoard, ownedHere, backToTodo, stoppedEntry, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, notUsedEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, inPlan, mergedThisTry, mergedDone, handedBack, addCommits, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, ranOverNote, waitsForFiles, waitFilesNote, timeLimitOf, WRAP_UP_TEXT, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, isInvestigation, isErrand, errandFolders, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, keepNoteTask, noteFilesInUse, ANSWERED, fillPrompt, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, workerStartedEntry, workerHandedBackEntry, withFailedTests, withAgentUsed, goOnRun, undoGoOn, restartsOf, restartedAgent, workerIdOf, checkerIdOf, onTask, withWorkerStart, withLostCheckerEnd, DEFAULT_ROLE, workerSince, isProseRole, checkerSendBacks, CHECKER_SEND_BACKS, checkerAskText, CHECKER_ASK_OPTIONS, firstProblemOf, CHECKER_MARK } from '../board'
+import { workflowOf, workPromptOf, hasCheckStep } from '../core/workflows'
+import { doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, type RoleDef, roleSection, mayStart, modeOf, ready, patchTask, putTask, find, startRun, findRole, roleOf, workerName, workerDescription, onNotReady, endRun, tryLabel, needFilesQuestion, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, liveDriver, emptyBoard, ownedHere, backToTodo, stoppedEntry, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, notUsedEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, inPlan, mergedThisTry, mergedDone, handedBack, addCommits, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, ranOverNote, waitsForFiles, waitFilesNote, timeLimitOf, WRAP_UP_TEXT, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, errandFolders, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, keepNoteTask, noteFilesInUse, ANSWERED, fillPrompt, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, workerStartedEntry, workerHandedBackEntry, withFailedTests, withAgentUsed, goOnRun, undoGoOn, restartsOf, restartedAgent, workerIdOf, checkerIdOf, onTask, withWorkerStart, withLostCheckerEnd, DEFAULT_ROLE, workerSince, isProseRole, checkerSendBacks, CHECKER_SEND_BACKS, checkerAskText, CHECKER_ASK_OPTIONS, firstProblemOf, CHECKER_MARK } from '../board'
 import { repoOf, plainTask, projectGone, gitReady, taskGitReady, branchExists, homeBranch, git, gitLines } from './git'
 import { prepareWorktree, removeWorktree, worktreeDir, taskWork, resetScratch, clearScratch, taskBranch, copyReports, deleteMergedBranch, type BehindWhy } from './worktree'
 import { publish, drivesHere, drivenElsewhere, readLeadText } from './lead'
@@ -33,7 +34,7 @@ import { reportPart } from '../core/scouts'
  *  the prompt shows it (orgMemText; '' for none). `learned`: the end-of-report ask for org-mem suggestions, only on a host
  *  with no debrief (learnedAsk, T-656); '' by default: the debrief asks after the hand-back instead. */
 export const WORKER_PROMPT = (t: BoardTask, b: Board, dir: string, role?: RoleDef, guide = '', learned = '', commits: readonly string[] = [], since: ChangedSince | null = null) => {
-  const kind = isInvestigation(t) ? 'investigation' : 'change'
+  const kind = workPromptOf(workflowOf(t)) === 'investigation' ? 'investigation' : 'change'
   const values = { ...(kind === 'investigation' ? investigationValues(t, dir) : changeValues(t, b, dir)), learned }
   return fillPrompt(kind, { ...values, role: roleSection(role, values, t), org_mem: guide }, t, b, commits, since)
 }
@@ -231,8 +232,8 @@ async function queueWorker(host: Host, id: string): Promise<{ started: Promise<v
       return cur?.status === 'doing' && cur.live?.session === S.me && cur.attempts === t.attempts
     }
     const plainNote = plain ? `\n\nYou work in a plain folder (no git, no branch). The board's projects are folders you may read, but never write into: ${Object.entries(S.projects).map(([n, p]) => `${n}: ${p}`).join(', ')}. Read them with your file tools. Nothing you leave here is kept: put what the owner needs in your report.` : ''
-    const errandOut = (x: BoardTask) => (isErrand(x) ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [])
-    const spawn = startAgent(host, { kind: 'worker', prompt: WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince(host, t, dir, Date.parse(now()))) + plainNote + (errandOut(t).length ? `\n\nYou may write here (outside the project): ${errandOut(t).join(', ')}` : '') + reportsNote(reports, t.details) + behindNote(behind, intoOf(t), why), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...(role?.tools ? { tools: role.tools } : {}), ...(isProseRole(role) && !isInvestigation(t) ? { prose: true as const } : {}), ...(errandOut(t).length || (!isInvestigation(t) && t.files?.length) ? { files: isErrand(t) ? errandOut(t) : t.files } : {}), cwd: dir, ...(role?.model ? { model: role.model } : {}) }, still)
+    const errandOut = (x: BoardTask) => (workflowOf(x).writesOutside ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [])
+    const spawn = startAgent(host, { kind: 'worker', prompt: WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince(host, t, dir, Date.parse(now()))) + plainNote + (errandOut(t).length ? `\n\nYou may write here (outside the project): ${errandOut(t).join(', ')}` : '') + reportsNote(reports, t.details) + behindNote(behind, intoOf(t), why), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...(role?.tools ? { tools: role.tools } : {}), ...(isProseRole(role) && workflowOf(t).end === 'merge' ? { prose: true as const } : {}), ...(errandOut(t).length || (workflowOf(t).end === 'merge' && t.files?.length) ? { files: workflowOf(t).end === 'done' ? errandOut(t) : t.files } : {}), cwd: dir, ...(role?.model ? { model: role.model } : {}) }, still)
     queued = true
     queuedWorkers.set(id, { task: id, worktree: dir, branch, since: Date.now() })
     return { started: workerStarted(host, id, before, dir, branch, spawn, t.attempts).finally(() => (starting.delete(id), queuedWorkers.delete(id))) }
@@ -1033,7 +1034,7 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
   if (t.live?.wrap_up) {
     const limit = timeLimitOf(b.max_minutes, t)
     // An investigation's hand-back is its answer so far: it still goes to review for the owner to read.
-    if (isInvestigation(t)) {
+    if (workflowOf(t).end !== 'merge') {
       if (gaveUp()) return false
       await answered(host, t, answer, summary, limit, agentId)
       return true
@@ -1043,7 +1044,7 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
     return true
   }
   const q = t.live?.ask
-  const need = isInvestigation(t) ? [] : (t.live?.refused ?? [])
+  const need = workflowOf(t).end !== 'merge' ? [] : (t.live?.refused ?? [])
   if (q) {
     // Straight to the owner: the task waits with the question; their answer sends it back to work.
     const question = q.text
@@ -1070,7 +1071,7 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
     // The host saw a background command of it still running when its turn ended with no report: its work isn't done.
     if (await writeIfSame(host, t, cur => ({ status: 'failed', note: ENDED_EARLY_NOTE, timeline: withTimeline(cur.timeline, now(), resultEntry(t, 'failed', cutLine(summary, 300), `${ENDED_EARLY_NOTE}; nothing was checked or merged`, { reason: 'other', agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), 'stopped', ENDED_EARLY_NOTE) }))) return false
     tellLead(host, `${t.id} "${t.title}": ${ENDED_EARLY_NOTE} (something it started was still running, but ending its turn ends its work), so nothing was checked or merged and the task failed. Its work so far is kept in its folder and branch; ${S.N.name} retry ${t.id} starts a fresh try that continues from there.`)
-  } else if (isInvestigation(t)) {
+  } else if (workflowOf(t).end !== 'merge') {
     if (gaveUp()) return false
     await stopLeftovers(host, t, end)
     await warnEndedEarly(host, t, answer)
@@ -1086,7 +1087,7 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
     // T-1029: the quick steps of the hand-back are done: the view is drawn once now, before the long check starts
     await letGo?.()
     // The checker setting: a change that is not docs only gets a checker after its prep step, before it joins the merge line (checkerFirst).
-    const first = checkerOn(b) ? checkerFirst(host, t, b, w.worktree, made, stop) : undefined
+    const first = checkerOn(b) && hasCheckStep(workflowOf(t)) ? checkerFirst(host, t, b, w.worktree, made, stop) : undefined
     const r: CheckResult = await checkAndMerge(host, t, w.worktree, b, 'finish', made, stop, false, release, limit, first).catch((e: Error) => ({ ok: false, reason: 'other' as const, detail: `checking failed: ${e.message.slice(0, 300)}` }))
     // T-428: the checker was stopped before its verdict: the task stays "doing" in its checker step, and a new checker starts (restartCheckers)
     if (r.again) return false
@@ -1212,7 +1213,7 @@ async function checkerStepAgain(host: Host, t: SymccTask, b: Board, dir: string,
   // its verdict then goes on as a fresh checker's would, through the merge line's prep
   const adoptedWas = fromChecker && !why && adoptedCheckers.has(t.id)
   const waited = adoptedWas ? await afterChecker(host, t, b, dir, made, stop, true) : undefined
-  const checker = fromChecker || (checkerOn(b) && !t.timeline.some(h => h.text === checkerLine(tryLabel(t), { ok: true })))
+  const checker = fromChecker || (checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some(h => h.text === checkerLine(tryLabel(t), { ok: true })))
   const r: CheckResult = why
     ? taskWasResult(why)
     : await checkAndMerge(host, t, dir, b, 'finish', made, stop, false, release, limit, adoptedWas ? async () => waited : checker ? checkerFirst(host, t, b, dir, made, stop, true) : undefined).catch((e: Error) => ({ ok: false, reason: 'other' as const, detail: `checking failed: ${e.message.slice(0, 300)}` }))
@@ -1368,7 +1369,7 @@ async function answered(host: Host, t: SymccTask, answer: string, summary: strin
   const kept = text.length > ANSWER_MAX_CHARS ? `${text.slice(0, ANSWER_MAX_CHARS - 1)}…` : text
   const late = limit !== undefined
   // An errand ends done on its own (nothing for the owner to read first): same end as the owner's Done on an investigation.
-  const errand = isErrand(t)
+  const errand = workflowOf(t).end === 'done'
   if (await writeIfSame(host, t, cur => ({ status: 'review', note: late ? ANSWERED_LATE_NOTE : ANSWERED_NOTE, answer: kept, merge_main: undefined, test_output: undefined, time_ask: undefined, wrap_up: undefined, timeline: withTimeline(cur.timeline, now(), tryEntry(t, 'answered', `answered${late ? ` (time ran out after ${limit} min)` : ''}: ${cutLine(summary, 300)}`, { agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), late ? 'timed out' : 'finished', late ? `${ANSWERED}; ran over ${limit} min` : finishedNote({ ok: true, detail: '', answered: true })) }))) return
   if (errand) {
     await endInvestigation(host, t, false, agentId)

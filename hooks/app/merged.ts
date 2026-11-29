@@ -1,6 +1,7 @@
 // T-514: mark a task done when its work was already merged outside the board (by hand), checked with git.
+import { workflowOf } from '../core/workflows'
 // Nothing is merged and no test runs: the work is already in the branch it merges into.
-import { type BoardTask, find, putTask, intoOf, isInvestigation, isSha, isTaskCommit, trailerPrefix, taskCommits, shortSha, STATUS_WORD, gitNote, mergedOutside, notMergedText, MERGED_OUTSIDE_FROM } from '../board'
+import { type BoardTask, find, putTask, intoOf, isSha, isTaskCommit, trailerPrefix, taskCommits, shortSha, STATUS_WORD, gitNote, mergedOutside, notMergedText, MERGED_OUTSIDE_FROM } from '../board'
 import { S } from './state'
 import { type Host } from '../host'
 import { load, change, now } from './store'
@@ -97,7 +98,7 @@ export async function markMerged($: Host, id: string, by: string): Promise<strin
   if (!t) throw new Error(`${id} is not on the board`)
   if (t.status === 'done') throw new Error(`${t.id} is already done`)
   if (!MERGED_OUTSIDE_FROM.includes(t.status)) throw new Error(`${t.id} is ${STATUS_WORD[t.status]}; only a task that is to do, running, failed, waiting, paused, in review or dropped can be marked as merged`)
-  if (isInvestigation(t)) throw new Error(`${t.id} is an investigation: it has nothing to merge`)
+  if (workflowOf(t).end !== 'merge') throw new Error(`${t.id} is an investigation: it has nothing to merge`)
   if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
   if (checkingNow(t.id)) throw new Error(`${CHECKING_TEXT(t.id)}; try again when that ends`)
   if (!(await taskGitReady($, b, t))) throw new Error(`${t.id} was not marked as merged: ${projectGone(t) || gitNote(gitStateOfTask(t)) || projectNotes() || gitNote(S.gitState)}`)
