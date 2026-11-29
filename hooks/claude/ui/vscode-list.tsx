@@ -13,7 +13,7 @@
 // No key hints: the search is a box at the top. An empty board says so, with one
 // primary button that starts a message to the lead in the prompt box.
 import type { SymccStatus, SymccTask } from '../../../types'
-import { openAfter, isFinished, statusMark, archivedNote, archivedOf, BACKLOG_SHOWN, ALL_CLEAR, statusCell, rowCell, rowMark, rowStates, stateText, TITLE_ROOM, rowExtra, rowTitle, fitRow, WAITS_FOR, kindTag, SEARCH_WORDS, isInvestigation, needsYou, kindMark, fmtDuration, ownersTurn, shownStatus, LIST_TONE } from '../../board'
+import { openAfter, isFinished, statusMark, archivedNote, archivedOf, BACKLOG_SHOWN, ALL_CLEAR, statusCell, rowCell, rowMark, rowStates, stateText, TITLE_ROOM, rowExtra, rowTitle, fitRow, WAITS_FOR, kindTag, SEARCH_WORDS, workflowOf, needsYou, kindMark, fmtDuration, ownersTurn, shownStatus, LIST_TONE } from '../../board'
 import { S } from '../../app/state'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
@@ -109,7 +109,7 @@ export async function listPageVs($: $, pane: PaneParts) {
     // a done or dropped task is one line: its mark (the terminal list's), the ID link, the dim title; no status line
     const ended = isFinished(x)
     const needs = needsYou(x, nowMs)
-    const extra = rowExtra(x, v.tasks, v.home_branch ?? '', v.max_minutes, nowMs).replace(/^Enter to review$/, isInvestigation(x) ? '' : 'ready for your review')
+    const extra = rowExtra(x, v.tasks, v.home_branch ?? '', v.max_minutes, nowMs).replace(/^Enter to review$/, workflowOf(x).end !== 'merge' ? '' : 'ready for your review')
     let body = extra
     // "→ other-branch" first, when it merges elsewhere (kept whole)
     const branch = body.startsWith('→ ') ? body.split(' · ')[0]! : ''

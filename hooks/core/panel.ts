@@ -1,7 +1,7 @@
 // The Tasks view of the board panel: sections, rows and key hints; and the workers and scouts of the line above the prompt.
 import type { SymccMode, SymccScout, SymccStatus, SymccTask } from '../../types'
 import { openAfter } from './archive'
-import { asBlockers, byRunOrder, type BoardTask, type CheckStep, type TurnStep, emptyBoard, OPEN, intoOf, isFinished, hasMergedChanges, isInvestigation, kindOf, STATUS_WORD, waitsForFiles } from './board-file'
+import { asBlockers, byRunOrder, type BoardTask, type CheckStep, type TurnStep, emptyBoard, OPEN, intoOf, isFinished, hasMergedChanges, workflowOf, kindOf, STATUS_WORD, waitsForFiles } from './board-file'
 import { asksMoreTime, needsYou, needsYouFirst } from './commands'
 import { boardSections, type DayGroup, dayLabel, dayOf, localOffset, taskDay } from './days'
 import { approveRunning, checkStepNow, finishingNow, shownStatus } from './lead'
@@ -175,7 +175,7 @@ export function statusCell(t: Pick<SymccTask, 'status' | 'runs'> & Pick<BoardTas
     return Number.isFinite(at) ? fmtDuration(Math.max(0, nowMs - at)) : ''
   }
   // an answered investigation waits for the owner to read its answer, not to review a change
-  if (t.status === 'review' && isInvestigation(t)) return ANSWER_CELL
+  if (t.status === 'review' && workflowOf(t).end !== 'merge') return ANSWER_CELL
   return ({ review: 'review', waiting: 'waiting', failed: 'failed', paused: 'paused' } as Partial<Record<SymccStatus, string>>)[t.status] ?? ''
 }
 
@@ -325,7 +325,7 @@ function rowExtraOf(t: BoardTask, tasks: Pick<SymccTask, 'id' | 'status'>[], max
       return open.length ? `${WAITS_FOR} ${open.join(', ')}` : roleTag(t)
     }
     case 'review':
-      return isInvestigation(t) ? kindTag(t) : 'Enter to review'
+      return workflowOf(t).end !== 'merge' ? kindTag(t) : 'Enter to review'
     case 'waiting':
       return askText(t.ask)
     case 'failed':
@@ -657,7 +657,7 @@ export const MARK_MERGED_FROM: readonly SymccStatus[] = ['failed', 'waiting', 'p
 export const canPickRole = (t: Pick<SymccTask, 'status'>): boolean => ['todo', 'paused', 'failed', 'backlog'].includes(t.status)
 
 /** Whether task `t`'s page offers "Already merged" (T-514): its work stopped short of the board's merge and was tried. */
-export const canMarkMerged = (t: Pick<BoardTask, 'status' | 'kind' | 'attempts'>): boolean => MARK_MERGED_FROM.includes(t.status) && !isInvestigation(t) && t.attempts > 0
+export const canMarkMerged = (t: Pick<BoardTask, 'status' | 'kind' | 'attempts'>): boolean => MARK_MERGED_FROM.includes(t.status) && workflowOf(t).end === 'merge' && t.attempts > 0
 
 /** Whether task `t` asks the owner something (see taskAsks): a running worker over its time limit, or a waiting task
  *  whose finished work does not wait only for the owner's files. */

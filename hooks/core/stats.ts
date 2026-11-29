@@ -5,13 +5,14 @@
 import type { SymccTimelineEntry, SymccRun, SymccStatus, SymccTask, SymccTokens } from '../../types'
 import { type FailReason, onPurposeStop } from './timeline'
 import { DEFAULT_NAME } from '../name'
-import { INVESTIGATION, isErrand, isInvestigation, kindOf, STATUS_WORD } from './board-file'
+import { workflowOf, STATUS_WORD } from './board-file'
 import { dayLabel, dayOf } from './days'
 import { ORIGIN_MARK } from './origin'
 import { plural } from './text'
 // hooks/claude/stats-lines.ts still reads these two from here.
 export { cutTitle, textWidth } from './width'
 import { gapsOf, billedTokens, fmtDuration, fmtTokens, isAnsweredRun, PRICE_WEIGHT, runMs, sumTokens, tokenCount, tryTokens } from './runs'
+import { leadDayTotals, type LeadDay } from './lead-usage'
 import { scoutTotals, type ScoutUsage, type ScoutUsageFigures } from './scout-usage'
 
 // ---------------- the range ----------------
@@ -109,9 +110,9 @@ export function failedRows(reasons: Record<FailReason, number>): { key: FailReas
  * How a done task ended: merged on its own, approved by the owner, merged outside the board (by hand, then
  * marked done), "answered" for an investigation (nothing is merged), or null when its timeline doesn't say.
  */
-export function mergedHow(t: Pick<SymccTask, 'timeline'> & { kind?: unknown }): 'own' | 'approved' | 'answered' | 'errand' | 'outside' | null {
-  if (isErrand(t as { kind?: unknown })) return 'errand'
-  if (kindOf(t as { kind?: unknown }) === INVESTIGATION) return 'answered'
+export function mergedHow(t: Pick<SymccTask, 'timeline'> & { kind?: unknown; workflow?: unknown }): 'own' | 'approved' | 'answered' | 'errand' | 'outside' | null {
+  if (workflowOf(t).end === 'done') return 'errand'
+  if (workflowOf(t).end === 'owner-reads') return 'answered'
   // T-514: merged by hand, then marked done on the board
   if (t.timeline.some(l => l.how === 'outside')) return 'outside'
   const merged = t.timeline.filter(l => l.how === 'own' || l.how === 'approved')
@@ -130,8 +131,8 @@ export function originKey(t: Pick<SymccTask, 'origin'>): string {
  * Whether investigation `t` has been answered: read by the owner (done), waiting to be read
  * (review), or a try of it handed back an answer.
  */
-export const isAnsweredInvestigation = (t: Pick<SymccTask, 'status' | 'runs'> & { kind?: unknown }): boolean =>
-  kindOf(t as { kind?: unknown }) === INVESTIGATION && (t.status === 'done' || t.status === 'review' || (t.runs ?? []).some(isAnsweredRun))
+export const isAnsweredInvestigation = (t: Pick<SymccTask, 'status' | 'runs'> & { kind?: unknown; workflow?: unknown }): boolean =>
+  workflowOf(t).end === 'owner-reads' && (t.status === 'done' || t.status === 'review' || (t.runs ?? []).some(isAnsweredRun))
 
 // ---------------- time per stage (T-719) ----------------
 
@@ -543,8 +544,8 @@ export function statsData(input: StatsInput & { full?: boolean }): StatsData {
   const totalTok = sumTokens(tokKnown.map(t => F(t).tokens))
   // Investigations hand back an answer and merge nothing: they are counted on their own, not in the
   // done, first-try and merge figures (those are for change tasks).
-  const isInv = (t: SymccTask) => kindOf(t as { kind?: unknown }) === INVESTIGATION
-  const notChange = (t: SymccTask) => isInvestigation(t as { kind?: unknown })
+  const isInv = (t: SymccTask) => workflowOf(t).end === 'owner-reads'
+  const notChange = (t: SymccTask) => workflowOf(t).end !== 'merge'
   const inv = all.filter(isInv)
   const answered = inv.filter(isAnsweredInvestigation)
   const finished = all.filter(t => t.status === 'done')
@@ -743,7 +744,7 @@ export const STAGES_NOTE = 'read from each done task\'s tries (work) and its tim
 
 /** One API call of the lead, as the host's adapter reads it (for Claude Code, see claude/lead-usage.ts): its message id,
  *  when, its tokens (each kind apart), and where it was read from (shown by /<name>-stats full). */
-export type LeadCall = { id: string; atMs: number; tokens: SymccTokens; from?: string }
+export type LeadCall = { id: string; atMs: number; /** T-1293: the session (log) it came from; the saved file keeps one marker per session */ session?: string; tokens: SymccTokens; from?: string }
 
 /** The time span a range covers, in ms ([from, to], either open); for an id range, from the first task made to the last change. */
 export function rangeSpan(r: StatsRange, tasks: Pick<SymccTask, 'created_at' | 'updated_at'>[], nowMs: number): { from?: number; to?: number } {
@@ -803,7 +804,7 @@ export function leadTotals(calls: LeadCall[], s: { from?: number; to?: number })
 }
 
 /** What the "Whole team" part needs: the lead's calls (or why they can't be read) and where they come from, the scouts' usage, and this session's $ if the host reports it. */
-export type TeamInput = { lead?: LeadCall[]; leadSessions?: number; leadProblem?: string; leadFrom?: string; leadUnread?: number; scouts?: Record<string, ScoutUsage>; sessionUsd?: number }
+export type TeamInput = { lead?: LeadCall[]; /** T-1293: the lead's saved days (lead-usage.json); read instead of `lead` when given */ leadDays?: Record<string, LeadDay>; leadSessions?: number; leadProblem?: string; leadFrom?: string; leadUnread?: number; scouts?: Record<string, ScoutUsage>; sessionUsd?: number }
 
 /** What a host's lead usage, the workers and the scouts add up to within a span (see teamData). */
 export type TeamData = {
@@ -821,7 +822,7 @@ export type TeamData = {
 
 /** The "Whole team" figures: lead, workers and scouts within span `span`, their total, and how many tasks merged. */
 export function teamData(team: TeamInput, span: { from?: number; to?: number }, workers: { tokens: SymccTokens; tries: number }, merged: number): TeamData {
-  const lt = team.lead ? leadTotals(team.lead, span) : null
+  const lt = team.leadDays ? leadDayTotals(team.leadDays, span) : team.lead ? leadTotals(team.lead, span) : null
   const from = team.leadFrom ?? team.lead?.find(c => c.from)?.from
   const lead = lt ? { ...lt, ...(team.leadSessions !== undefined ? { sessions: team.leadSessions } : {}), ...(from ? { from } : {}) } : null
   const sc = scoutTotals(team.scouts ?? {}, span)

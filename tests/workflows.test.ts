@@ -4,7 +4,7 @@ import { test } from './reset'
 import { change, load } from '../hooks/app/store'
 import { runTool } from '../hooks/app/tools'
 import { S } from '../hooks/app/state'
-import { readKind, kindFileText, find, isInvestigation, isErrand, parseBoard, addTask, emptyBoard, isAnswered } from '../hooks/board'
+import { readKind, kindFileText, find, parseBoard, addTask, emptyBoard, isAnswered } from '../hooks/board'
 import { WORKFLOWS, WORKFLOW_NAMES, workflowOf, workflowOfKind, hasCheckStep, workPromptOf } from '../hooks/core/workflows'
 import { ROLE_PROMPTS } from '../hooks/core/prompts'
 import { BUILT_IN_KIND_TEXTS } from '../kinds'
@@ -49,9 +49,8 @@ test('the registry: traits per workflow, and the old name checks answer the same
   expect([workflowOf({}).name, workflowOf({ kind: 'bug' }).name, workflowOf({ kind: 'investigation' }).name, workflowOf({ kind: 'errand' }).name]).toEqual(['code', 'code', 'investigation', 'errand'])
   expect(workflowOf({ kind: 'spike', workflow: 'investigation' }).name).toBe('investigation')
   expect(workflowOf({ kind: 'spike', workflow: 'nonsense' }).name).toBe('code')
-  expect(isInvestigation({ kind: 'spike', workflow: 'errand' })).toBe(true)
-  expect(isErrand({ kind: 'spike', workflow: 'errand' })).toBe(true)
-  expect(isErrand({ kind: 'spike', workflow: 'investigation' })).toBe(false)
+  expect(workflowOf({ kind: 'spike', workflow: 'errand' }).end).toBe('done')
+  expect(workflowOf({ kind: 'spike', workflow: 'investigation' }).end).toBe('owner-reads')
   expect(workflowOfKind([{ name: 'spike', workflow: 'errand' }], 'Spike').name).toBe('errand')
   expect(workflowOfKind([], 'investigation').name).toBe('investigation')
   expect(workflowOfKind([], 'spike').name).toBe('code')
@@ -118,8 +117,8 @@ test('adding a task of a kind with workflow investigation saves the workflow; ed
   files.set('/repo/.symcc/kinds/chore.md', file('workflow: investigation\n'))
   await runTool(w.host, 'kinds', { action: 'list' })
   b = await load(w.host)
-  expect(isInvestigation(find(b, 'T-1')!)).toBe(true)
-  expect(isInvestigation(find(b, 'T-2')!)).toBe(false)
+  expect(workflowOf(find(b, 'T-1')!).end).toBe('owner-reads')
+  expect(workflowOf(find(b, 'T-2')!).end).toBe('merge')
   // changing the title (a retry-like edit) keeps it
   await runTool(w.host, 'change', { task: 'T-1', title: 'Probe it again' })
   expect(find(await load(w.host), 'T-1')!.workflow).toBe('investigation')

@@ -123,7 +123,7 @@ export function opencodeLead(api: OcSessionApi, o: OpencodeLeadOptions): Opencod
           if (m.type !== 'assistant') continue
           const tokens = ocTokens(m.tokens)
           const atMs = m.time?.completed ?? m.time?.created
-          if (tokens && typeof atMs === 'number') lead.push({ id, atMs, tokens, from: OPENCODE_LEAD_MESSAGES_FROM })
+          if (tokens && typeof atMs === 'number') lead.push({ id: `${id}:${atMs}`, session: id, atMs, tokens, from: OPENCODE_LEAD_MESSAGES_FROM })
         }
       } catch (err) {
         const why = (err as Error)?.message ?? String(err)

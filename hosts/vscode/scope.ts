@@ -4,7 +4,7 @@
 // back (agents.ts handBack). The rule is the merge's own: the task's files, plus the throwaway .scratch/ where the
 // project keeps nothing there in git (its info/exclude line keeps it out of what git lists).
 import type { Host } from '../../hooks/host'
-import { find, intoOf, isInvestigation, outOfScope } from '../../hooks/board'
+import { find, intoOf, workflowOf, outOfScope } from '../../hooks/board'
 import { S, workers } from '../../hooks/app/state'
 import { load } from '../../hooks/app/store'
 import { git } from '../../hooks/app/git'
@@ -48,7 +48,7 @@ export async function handBackNote($: Host, agentId: string): Promise<string | u
   const w = workers.get(agentId)
   if (!w) return undefined
   const t = find(await load($), w.task)
-  if (!t || isInvestigation(t) || !t.files.length) return undefined
+  if (!t || workflowOf(t).end !== 'merge' || !t.files.length) return undefined
   const { base, files } = await changedInFolder($, w.worktree, intoOf(t))
   const bad = outOfScope(files, t.files, S.N.dir)
   return bad.length ? outsideTaskText(bad, t.files, base) : undefined
