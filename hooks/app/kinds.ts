@@ -2,15 +2,22 @@ import { type KindDef, builtInKinds, parseKind, kindSkipReason, mergeKinds, kind
 import type { BrokenDef } from '../core/def-files'
 import { skippedKinds, S } from './state'
 import type { Host } from '../host'
+import { WORKFLOW_NAMES, isWorkflowName, type WorkflowName } from '../core/workflows'
 import { type DefKind, loadDefs, defLists, manageDefs, newDefFile } from './def-files'
 
 // ---------------- task types ----------------
 // The plugin's kinds are texts (kinds/<name>.ts); the project's .<name>/kinds/<name>.md files are read like the roles (see def-files.ts), over them.
 
 /** What the lead's kinds tool gets. */
-export type LeadKindInput = { action?: unknown; name?: unknown; description?: unknown; body?: unknown }
+export type LeadKindInput = { action?: unknown; name?: unknown; description?: unknown; body?: unknown; workflow?: unknown }
 
 /** What makes kinds kinds for the shared code (def-files.ts): built-in texts, lowercase names, a description and a body. */
+/** The workflow the tool call names (undefined when not given), or why it is refused (the allowed names listed from the registry). */
+const workflowArg = (a: LeadKindInput): WorkflowName | undefined | string => {
+  if (a.workflow === undefined || a.workflow === '') return undefined
+  return isWorkflowName(a.workflow) ? a.workflow : `Nothing changed: bad workflow ${JSON.stringify(a.workflow)}; the workflows are: ${WORKFLOW_NAMES.join(', ')}`
+}
+
 const KINDS: DefKind<KindDef, LeadKindInput> = {
   noun: 'task type',
   plural: 'kinds',
@@ -31,8 +38,15 @@ const KINDS: DefKind<KindDef, LeadKindInput> = {
   oneText: leadKindText,
   counts: 'for the next task on',
   noDescription: 'description is missing: say in a few words what this task type is (the lead reads it to choose)',
-  added: (a, description) => ({ description, body: typeof a.body === 'string' ? a.body : '', workflow: 'code' }),
-  edited: (cur, a, description) => ({ description, body: typeof a.body === 'string' ? a.body : cur.body, workflow: cur.workflow, ...(cur.off ? { off: true } : {}) }),
+  added: (a, description) => {
+    const w = workflowArg(a)
+    return typeof w === 'string' && !isWorkflowName(w) ? w : { description, body: typeof a.body === 'string' ? a.body : '', workflow: (w as WorkflowName | undefined) ?? 'code' }
+  },
+  edited: (cur, a, description) => {
+    const w = workflowArg(a)
+    if (typeof w === 'string' && !isWorkflowName(w)) return w
+    return { description, body: typeof a.body === 'string' ? a.body : cur.body, workflow: (w as WorkflowName | undefined) ?? cur.workflow, ...(cur.off ? { off: true } : {}) }
+  },
   turned: (cur, off) => ({ description: cur.description, body: cur.body, workflow: cur.workflow, off }),
   alwaysOn: (name, off) => (off && ALWAYS_ON_KINDS.includes(name) ? `${name} can't be turned off: it is one of the two ways a task runs (${ALWAYS_ON_KINDS.join(' and ')})` : ''),
   offSaid: "the lead won't pick it for a new task and add refuses it; tasks that already have it keep it",
@@ -58,8 +72,10 @@ export async function leadKinds(host: Host, a: LeadKindInput): Promise<string> {
 }
 
 /** The kinds tool's work (see leadKinds); `ok` says a kind file was written or removed. */
-export function changeKind(host: Host, a: LeadKindInput): Promise<{ ok: boolean; text: string }> {
-  return manageDefs(host, KINDS, a)
+export async function changeKind(host: Host, a: LeadKindInput): Promise<{ ok: boolean; text: string }> {
+  const r = await manageDefs(host, KINDS, a)
+  const edited = a.action === 'edit' && r.ok && isWorkflowName(a.workflow)
+  return edited ? { ...r, text: `${r.text}; tasks that already have it keep how they run` } : r
 }
 
 // ---------------- the Kinds page of the panel's Settings view ----------------

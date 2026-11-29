@@ -17,6 +17,8 @@ export type StepDef = { name: string; kind: 'agent'; prompt: PromptId; optional?
 /** A workflow: its steps in order (a description the engine reads; there is no step runner and no per-task step state), plus the traits the engine asks about. */
 export type WorkflowDef = {
   name: WorkflowName
+  /** one plain line for the lead's text and the docs */
+  summary: string
   steps: readonly StepDef[]
   /** how it ends: 'merge' (commit, test, merge), 'owner-reads' (the hand-back is an answer that waits in review), 'done' (the hand-back ends it done) */
   end: 'merge' | 'owner-reads' | 'done'
@@ -29,6 +31,7 @@ export type WorkflowDef = {
 export const WORKFLOWS: Record<WorkflowName, WorkflowDef> = {
   code: {
     name: 'code',
+    summary: 'the worker changes project files; then the optional check, the tests and the merge',
     steps: [
       { name: 'work', kind: 'agent', prompt: 'change' },
       { name: 'prep', kind: 'deterministic' },
@@ -42,6 +45,7 @@ export const WORKFLOWS: Record<WorkflowName, WorkflowDef> = {
   },
   investigation: {
     name: 'investigation',
+    summary: 'the worker finds an answer and hands it back; nothing is committed or merged, and the owner reads it',
     steps: [{ name: 'work', kind: 'agent', prompt: 'investigation' }, { name: 'review', kind: 'deterministic' }],
     end: 'owner-reads',
     writesOutside: false,
@@ -49,6 +53,7 @@ export const WORKFLOWS: Record<WorkflowName, WorkflowDef> = {
   },
   errand: {
     name: 'errand',
+    summary: 'work outside the project or with nothing to merge; the task ends done when the worker hands back',
     steps: [{ name: 'work', kind: 'agent', prompt: 'investigation' }, { name: 'done', kind: 'deterministic' }],
     end: 'done',
     writesOutside: true,
