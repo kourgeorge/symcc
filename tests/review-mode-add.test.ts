@@ -77,3 +77,22 @@ test('T-1045: the add tool\'s request description says a short reply is quoted w
   const props = (add.inputSchema as unknown as { properties: Record<string, { description: string }> }).properties
   expect(props.request!.description).toContain('When they are a short reply ("yes"), write: “<owner\'s earlier ask, trimmed>” → lead: “<your question, short>” → “<reply>”')
 })
+
+test('T-1280: add with an unknown after id is refused and adds nothing', async ($, on) => {
+  const files = setup(on, { tasks: [] })
+  const out = await call($, 'add', { ...wish, after: ['T-1'] })
+  expect(out).toContain('T-1')
+  expect(out).toContain('nothing was added')
+  expect(JSON.parse(files['/board.json']!).tasks).toEqual([])
+})
+
+test('T-1280: change with an unknown or own after id is refused and keeps the old after', async ($, on) => {
+  const task = (id: string, after: string[]) => ({ id, title: id, details: 'd', files: [], status: 'todo', after, note: '', priority: 0 })
+  const files = setup(on, { tasks: [task('T-1', []), task('T-2', [])], next_id: 3 })
+  const out = await call($, 'change', { task: 'T-2', after: ['T-1', 'T-77'] })
+  expect(out).toContain('T-77')
+  expect(out).toContain('nothing was changed')
+  const self = await call($, 'change', { task: 'T-2', after: ['T-2'] })
+  expect(self).toContain('T-2')
+  expect(JSON.parse(files['/board.json']!).tasks.find((t: { id: string }) => t.id === 'T-2').after).toEqual([])
+})
