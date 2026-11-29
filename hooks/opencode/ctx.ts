@@ -38,6 +38,8 @@ export type OcTokens = { readonly input?: number; readonly output?: number; read
 export type OcSessionInfo = {
   readonly id: string
   readonly parentID?: string
+  /** T-1277: the session's title (given or made up by OpenCode) */
+  readonly title?: string
   /** the model the session uses now */
   readonly model?: OcModelRef
   /** what session.create was given (symcc's agents carry { symcc: their kind }) */

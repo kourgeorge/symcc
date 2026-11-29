@@ -10,7 +10,7 @@ import { type Host, type HostAgentStart, type HostProcess, type HostProcesses, t
 import { S } from '../app/state'
 import { claudeNames, workerTypeFor } from './agent-types'
 import { hostAgent, isNotReady, scoutNotReady } from './agents'
-import { leadUsage } from './lead-usage'
+import { leadUsage, sessionName } from './lead-usage'
 import { panelValues } from './panel'
 import { useTaskStop } from './background'
 
@@ -216,7 +216,7 @@ export function claudeHost($: EngineInterface): ClaudeHost {
       },
       version: () => manifestVersion(host.fs, $.plugin.root),
     },
-    session: { id: () => $.session.id(), repo: () => $.session.repo(), root: () => $.session.root(), usage: () => $.session.usage() },
+    session: { id: () => $.session.id(), name: async () => sessionName(host, await $.session.root(), await $.session.id()), repo: () => $.session.repo(), root: () => $.session.root(), usage: () => $.session.usage() },
     lead: { send: text => $.prompt.submit({ text }), usage: (root, range, nowMs) => leadUsage(host, root, range, nowMs) },
     agents: claudeAgents($),
     words: CLAUDE_WORDS,

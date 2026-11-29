@@ -6,7 +6,8 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { emptyBoard, leadText, parseLead, beatText, handRequest, noHandRequest, handedText, statusLine, statusRoom, offStatusLine, offHereAnswer, driveWarning } from '../hooks/board'
 import { agoShort, driverFacts, startedText } from '../hooks/core/driver-notice'
-import { claimLead, startHere, disableHere } from '../hooks/app/lead'
+import { claimLead, startHere, disableHere, driveHere } from '../hooks/app/lead'
+import { lastTitle, sessionName } from '../hooks/claude/lead-usage'
 import { runCommand } from '../hooks/app/symcc'
 import { takeBoardUpdate } from '../hooks/app/tell'
 import { S } from '../hooks/app/state'
@@ -70,6 +71,31 @@ test('T-1277: a window that starts driving saves its session name in lead.json',
   await saveBoard(a.host, { ...emptyBoard(), tasks: [] })
   expect(await claimLead(a.host, true)).toBe(true)
   expect(parseLead(a.files.get(a.lead)!)?.name).toBe('api-refactor')
+})
+
+test('T-1277: Claude Code: the session name is the last customTitle in its log; none when it has none', async () => {
+  const log = ['{"type":"user"}', '{"type":"custom-title","customTitle":"first"}', 'broken {', '{"type":"custom-title","customTitle":"api-refactor"}'].join('\n')
+  expect(lastTitle(log)).toBe('api-refactor')
+  expect(lastTitle('{"type":"user"}')).toBe(undefined)
+  let argv: string[] = []
+  const $ = { env: async (n: string) => (n === 'HOME' ? '/h' : undefined), run: async (a: string[]) => ((argv = a), done({ stdout: log })) }
+  expect(await sessionName($ as never, '/my/repo', 'abc')).toBe('api-refactor')
+  expect(argv[argv.length - 1]).toBe('/h/.claude/projects/-my-repo/abc.jsonl')
+  const none = { env: $.env, run: async () => done({ exitCode: 1 }) }
+  expect(await sessionName(none as never, '/my/repo', 'abc')).toBe(undefined)
+})
+
+test('T-1277: /symcc-drive names the driving session when lead.json has a name', async () => {
+  S.root = '/repo'
+  S.me = 'b'
+  const w = world('b')
+  await saveBoard(w.host, { ...emptyBoard(), tasks: [] })
+  w.files.set(w.lead, leadText('a', Date.now(), { since: Date.now(), name: 'api-refactor' }))
+  expect(await driveHere(w.host)).toContain('Asked session "api-refactor" (a) to hand over')
+  expect(await driveHere(w.host)).toContain('Already asked session "api-refactor" (a) to hand over')
+  // no name saved: as before
+  w.files.set(w.lead, leadText('a', Date.now(), { since: Date.now() }))
+  expect(await driveHere(w.host)).toContain('Asked session a to hand over')
 })
 
 test('T-952: lead.json keeps `since` across heartbeats and saves the newest `active`; a claim starts a new `since`', () => {

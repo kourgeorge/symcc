@@ -167,7 +167,13 @@ export function symccServer(o: ServerOptions = {}): OcServerPlugin {
             log: text => ref.host?.ui.log(text),
           })
       const leadApi = o.hostOptions?.lead ? undefined : opencodeLead(ctx.session, { lead, log: text => ref.host?.ui.log(text) })
-      const host = (o.host ?? opencodeHost)({ ...o.hostOptions, ...(agents ? { agents } : {}), ...(leadApi ? { lead: leadApi } : {}), dir })
+      // T-1277: the lead session's title, unless it is still OpenCode's made-up "New session - <date>"
+      const name = async () => {
+        const id = lead()
+        const title = id ? (await ctx.session.get({ sessionID: id })).title?.trim() : undefined
+        return title && !/^(new session|child session) - /i.test(title) ? title : undefined
+      }
+      const host = (o.host ?? opencodeHost)({ name, ...o.hostOptions,...(agents ? { agents } : {}), ...(leadApi ? { lead: leadApi } : {}), dir })
       ref.host = host
       const say = (text: string) => host.ui.toast(text)
       useName(host)

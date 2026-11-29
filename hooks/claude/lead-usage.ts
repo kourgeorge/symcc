@@ -37,6 +37,35 @@ export function leadCalls(jsonl: string): LeadCall[] {
 /** Claude Code's folder name for a project path under ~/.claude/projects: every character not a letter or digit becomes "-". */
 export const projectFolderName = (root: string) => String(root ?? '').replace(/[^a-zA-Z0-9]/g, '-')
 
+/** The last name in session log lines `text` ({"type":"custom-title","customTitle":"api-refactor"}, written by /rename or --name), or undefined. */
+export function lastTitle(text: string): string | undefined {
+  let title: string | undefined
+  for (const line of String(text ?? '').split('\n')) {
+    if (!line.includes('"customTitle"')) continue
+    try {
+      const t = (JSON.parse(line) as { customTitle?: unknown }).customTitle
+      if (typeof t === 'string' && t.trim()) title = t.trim()
+    } catch {
+      // a broken line is skipped
+    }
+  }
+  return title
+}
+
+/**
+ * T-1277: this session's name: Claude Code writes it into the session log (~/.claude/projects/<folder>/<session>.jsonl)
+ * when the owner runs /rename or starts with --name; the plugin API has no call for it. Only the lines that hold
+ * "customTitle" are read (grep, so a big log is no problem). undefined when the session has no name.
+ */
+export async function sessionName($: Pick<Host, 'env' | 'run'>, root: string, id: string): Promise<string | undefined> {
+  const home = (await $.env('HOME')) || (await $.env('USERPROFILE'))
+  const base = (await $.env('CLAUDE_CONFIG_DIR')) || (home ? `${home}/.claude` : '')
+  if (!base || !id) return undefined
+  const path = `${base}/projects/${projectFolderName(root)}/${id}.jsonl`
+  const r = await $.run(['grep', '-h', '"customTitle"', path], { cwd: path.slice(0, path.lastIndexOf('/')) || '/', timeoutMs: 10_000 }).catch(() => null)
+  return r && r.exitCode === 0 ? lastTitle(String(r.stdout ?? '')) : undefined
+}
+
 /** The most $.fs.read takes (Claude Code refuses a bigger file). */
 export const READ_LIMIT = 4 * 1024 * 1024
 /** The size in MiB of one part a bigger log is read in (under the 4 MiB of stdout $.process.run keeps). */
