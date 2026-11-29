@@ -5,7 +5,7 @@
 import type { SymccTimelineEntry, SymccRun, SymccStatus, SymccTask, SymccTokens } from '../../types'
 import { type FailReason, onPurposeStop } from './timeline'
 import { DEFAULT_NAME } from '../name'
-import { INVESTIGATION, isErrand, isInvestigation, kindOf, STATUS_WORD } from './board-file'
+import { workflowOf, STATUS_WORD } from './board-file'
 import { dayLabel, dayOf } from './days'
 import { ORIGIN_MARK } from './origin'
 import { plural } from './text'
@@ -109,9 +109,9 @@ export function failedRows(reasons: Record<FailReason, number>): { key: FailReas
  * How a done task ended: merged on its own, approved by the owner, merged outside the board (by hand, then
  * marked done), "answered" for an investigation (nothing is merged), or null when its timeline doesn't say.
  */
-export function mergedHow(t: Pick<SymccTask, 'timeline'> & { kind?: unknown }): 'own' | 'approved' | 'answered' | 'errand' | 'outside' | null {
-  if (isErrand(t as { kind?: unknown })) return 'errand'
-  if (kindOf(t as { kind?: unknown }) === INVESTIGATION) return 'answered'
+export function mergedHow(t: Pick<SymccTask, 'timeline'> & { kind?: unknown; workflow?: unknown }): 'own' | 'approved' | 'answered' | 'errand' | 'outside' | null {
+  if (workflowOf(t).end === 'done') return 'errand'
+  if (workflowOf(t).end === 'owner-reads') return 'answered'
   // T-514: merged by hand, then marked done on the board
   if (t.timeline.some(l => l.how === 'outside')) return 'outside'
   const merged = t.timeline.filter(l => l.how === 'own' || l.how === 'approved')
@@ -130,8 +130,8 @@ export function originKey(t: Pick<SymccTask, 'origin'>): string {
  * Whether investigation `t` has been answered: read by the owner (done), waiting to be read
  * (review), or a try of it handed back an answer.
  */
-export const isAnsweredInvestigation = (t: Pick<SymccTask, 'status' | 'runs'> & { kind?: unknown }): boolean =>
-  kindOf(t as { kind?: unknown }) === INVESTIGATION && (t.status === 'done' || t.status === 'review' || (t.runs ?? []).some(isAnsweredRun))
+export const isAnsweredInvestigation = (t: Pick<SymccTask, 'status' | 'runs'> & { kind?: unknown; workflow?: unknown }): boolean =>
+  workflowOf(t).end === 'owner-reads' && (t.status === 'done' || t.status === 'review' || (t.runs ?? []).some(isAnsweredRun))
 
 // ---------------- time per stage (T-719) ----------------
 
@@ -543,8 +543,8 @@ export function statsData(input: StatsInput & { full?: boolean }): StatsData {
   const totalTok = sumTokens(tokKnown.map(t => F(t).tokens))
   // Investigations hand back an answer and merge nothing: they are counted on their own, not in the
   // done, first-try and merge figures (those are for change tasks).
-  const isInv = (t: SymccTask) => kindOf(t as { kind?: unknown }) === INVESTIGATION
-  const notChange = (t: SymccTask) => isInvestigation(t as { kind?: unknown })
+  const isInv = (t: SymccTask) => workflowOf(t).end === 'owner-reads'
+  const notChange = (t: SymccTask) => workflowOf(t).end !== 'merge'
   const inv = all.filter(isInv)
   const answered = inv.filter(isAnsweredInvestigation)
   const finished = all.filter(t => t.status === 'done')

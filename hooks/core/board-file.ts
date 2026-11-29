@@ -6,6 +6,7 @@ import { isNum, isObj, parseStamp } from './text'
 import { timelineEntryOk } from './timeline'
 import { type OwnerQuestion, cleanAsk, cleanQuestions } from './questions'
 import { workflowOf, isWorkflowName } from './workflows'
+export { workflowOf }
 
 /** T-1137: the optional settings of one project. */
 export type ProjectSettings = { /** T-1196: the repo's real absolute path (~ expanded); repoOf reads it */ path?: string; test_commands?: string[] }
@@ -206,11 +207,6 @@ export const kindOf = (t: { kind?: unknown } | undefined): TaskKind => {
   const k = t?.kind
   return isKind(k) ? k.trim().toLowerCase() : DEFAULT_KIND
 }
-const workflowFor = (t: { kind?: unknown; workflow?: unknown } | string | undefined) => workflowOf(typeof t === 'string' ? { kind: t } : t)
-/** Whether task `t` (or a fixed kind name) is an errand: it runs like an investigation, but ends done on its own with its report kept. */
-export const isErrand = (t: { kind?: unknown; workflow?: unknown } | string | undefined): boolean => workflowFor(t).end === 'done'
-/** Whether task `t` (or a fixed kind name) hands back a report and nothing is merged: an investigation or an errand. Every other kind runs as a change. */
-export const isInvestigation = (t: { kind?: unknown; workflow?: unknown } | string | undefined): boolean => workflowFor(t).end !== 'merge'
 /** The most of an investigation's answer kept on the task (the full text stays in its report file). */
 export const ANSWER_MAX_CHARS = 4000
 
@@ -670,7 +666,7 @@ export const modeOf = (b: { mode?: unknown } | null | undefined): SymccMode => (
 export const isSha = (x: unknown): x is string => typeof x === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(x)
 
 /** T-1086: whether a done task has something merged to show under Changes: a change task (not an investigation or errand) with its merged commit recorded. */
-export const hasMergedChanges = (t: { status?: unknown; kind?: unknown; merged?: unknown }): boolean => t.status === 'done' && !isInvestigation(t) && isSha(t.merged)
+export const hasMergedChanges = (t: { status?: unknown; kind?: unknown; merged?: unknown }): boolean => t.status === 'done' && workflowOf(t).end === 'merge' && isSha(t.merged)
 
 /**
  * A task from board.json with its commit fields made safe: `runs[].commits` keeps only full

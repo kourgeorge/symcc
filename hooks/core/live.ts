@@ -4,7 +4,7 @@
 // so each client (Claude Code's terminal panel now; VS Code and OpenCode later) only draws the segments.
 // T-797: the sections have their own files: live-today.ts, live-orgmem.ts, live-branches.ts; the shared pieces are in live-seg.ts.
 import type { SymccMode, SymccTask } from '../../types'
-import { type ArchivedTotals, type BoardTask, type ChangeSize, OPEN, byRunOrder, DEFAULT_AUTO_RETRIES, emptyBoard, kindOf, isInvestigation, modeOf } from './board-file'
+import { type ArchivedTotals, type BoardTask, type ChangeSize, OPEN, byRunOrder, DEFAULT_AUTO_RETRIES, emptyBoard, kindOf, workflowOf, modeOf } from './board-file'
 import { taskPhase, type PhaseStage } from './phase'
 import { handedBack, shownStatus } from './lead'
 import { median } from './stats'
@@ -153,7 +153,7 @@ export function liveIdleLine(view: Pick<LiveView, 'tasks' | 'mode' | 'archived_d
 export const liveStations = (checker: boolean): LiveStation[] => LIVE_STATIONS.filter(s => s !== 'you' && (s !== 'check' || checker))
 /** T-846: the stations of one task's real path: an investigation goes work → done; a task that needs review has "you" before done. */
 export function laneStations(t: { kind?: unknown }, checker: boolean, review: boolean): LiveStation[] {
-  if (isInvestigation(t as SymccTask)) return ['work', 'done']
+  if (workflowOf(t as SymccTask).end !== 'merge') return ['work', 'done']
   return LIVE_STATIONS.filter(s => (s !== 'check' || checker) && (s !== 'you' || review))
 }
 /** T-846: the columns the lanes share (the label line over them): every station any lane has, in order; the usual stations when no lane runs. */
@@ -279,7 +279,7 @@ function usageOf(t: SymccTask, nowMs?: number): Pick<LiveLane, 'activeMs' | 'wor
 /** The board's usual tokens per merged task: the middle value over the done tasks (not investigations) with tokens. */
 export function usualTokens(tasks: readonly SymccTask[]): number | undefined {
   const xs = tasks
-    .filter(t => t.status === 'done' && !isInvestigation(t) && (t.runs ?? []).some(r => tryTokens(r)))
+    .filter(t => t.status === 'done' && workflowOf(t).end === 'merge' && (t.runs ?? []).some(r => tryTokens(r)))
     .map(t => tokenCount(sumTokens((t.runs ?? []).map(tryTokens))))
     .filter(n => n > 0)
   return median(xs)
@@ -327,15 +327,15 @@ export function liveLanes(view: LiveView, nowMs: number): LiveLane[] {
   const retries = view.auto_retries ?? DEFAULT_AUTO_RETRIES
   const lanes = view.tasks
     // T-846: a task in review (tests passed, waits for the owner) keeps its lane, sitting at "you"
-    .filter(t => shownStatus(t as BoardTask, nowMs) === 'doing' || (t.status === 'review' && !isInvestigation(t)) || (t.status === 'waiting' && needsYou(t as BoardTask, nowMs)))
+    .filter(t => shownStatus(t as BoardTask, nowMs) === 'doing' || (t.status === 'review' && workflowOf(t).end === 'merge') || (t.status === 'waiting' && needsYou(t as BoardTask, nowMs)))
     .map((x): LiveLane => {
       const t = x as BoardTask
       const waiting = shownStatus(t, nowMs) !== 'doing'
       // an investigation has no "you" station of its own: one that waits for the owner gets one (work, you, done)
-      const stations = isInvestigation(t) && waiting ? (['work', 'you', 'done'] as LiveStation[]) : laneStations(t, checker, waiting || t.status === 'review' || needsReview(view, t))
+      const stations = workflowOf(t).end !== 'merge' && waiting ? (['work', 'you', 'done'] as LiveStation[]) : laneStations(t, checker, waiting || t.status === 'review' || needsReview(view, t))
       let stage: PhaseStage = taskPhase(t, nowMs).stage ?? 'worker'
       if (stage === 'worker' && handedBack(t)) stage = 'prep'
-      const investigation = isInvestigation(t)
+      const investigation = workflowOf(t).end !== 'merge'
       // an approve running on a task with a "you" station: the owner said yes, so it sits at done, never back at tests
       let station: LiveStation = waiting ? 'you' : investigation ? (stage === 'worker' ? 'work' : 'done') : t.status !== 'doing' && stations.includes('you') ? 'done' : stationOf(stage, checker)
       const skipped = checker && !investigation && checkSkipped(t, stage, waiting)
@@ -389,7 +389,7 @@ function finishedAt(t: SymccTask): { atMs: number; word: 'merged' } | undefined 
     const xs = marks.filter(h => h.kind === kind).map(h => ms(h.at)).filter((n): n is number => n !== undefined)
     return xs.length ? Math.max(...xs) : undefined
   }
-  if (isInvestigation(t) || !marks.some(h => h.kind === 'merged')) return undefined
+  if (workflowOf(t).end !== 'merge' || !marks.some(h => h.kind === 'merged')) return undefined
   const at = latest('merged') ?? lastEnd
   return at !== undefined ? { atMs: at, word: 'merged' } : undefined
 }
