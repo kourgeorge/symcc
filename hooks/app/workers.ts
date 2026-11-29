@@ -22,7 +22,7 @@ import { answerTail, optionsVia, popupTied } from './questions'
 import { changeValues, investigationValues } from './prompt-values'
 import { debriefing, learnedAsk, startDebrief } from './debrief'
 import { orgMemText, keepSuggestions } from './org-mem'
-import { ownerAddedMinutes, ownerTimeState } from './cleanup'
+import { sameTryTime } from './cleanup'
 import { plural } from '../core/text'
 import { reportPart } from '../core/scouts'
 
@@ -214,11 +214,8 @@ async function queueWorker(host: Host, id: string): Promise<{ started: Promise<v
       const upToDate = merged ? { timeline: withTimeline(cur!.timeline, at, tryEntry({ ...cur!, attempts }, 'stage', `brought up to date with ${intoOf(cur!)} (${plural(merged, 'commit')})`)) } : {}
       // and when merging it in clashed, this try merges it in itself (its prompt asks, the git guard lets it), as the clash retry does
       const clash = why === 'clash' && !cur!.merge_main ? { merge_main: true as const } : {}
-      // T-873: the same try going on keeps the minutes the owner gave it (the reopen dropped its live record)
-      const added = goOn ? ownerAddedMinutes(cur!.timeline, attempts) : 0
-      // T-885: and stays stopped after a "Stop it" (or keeps its open "more time?" question)
-      const time = goOn ? ownerTimeState(cur!.timeline, attempts, at) : {}
-      const y = patchTask(x, id, { status: 'doing', live: { session: S.me, phase: 'claimed', ...(added > 0 ? { extra_minutes: added } : {}), ...time }, attempts, branch, note: claimNote(host), runs: addCommits(goOn ?? startRun(cur!.runs, at, !!cur!.merge_main || why === 'clash'), commit ? [commit] : []), ...upToDate, ...clash }, at)
+      // T-873, T-885: the same try going on keeps the owner's time (the reopen dropped its live record)
+      const y = patchTask(x, id, { status: 'doing', live: { session: S.me, phase: 'claimed', ...(goOn ? sameTryTime(cur!.timeline, attempts, at) : {}) }, attempts, branch, note: claimNote(host), runs: addCommits(goOn ?? startRun(cur!.runs, at, !!cur!.merge_main || why === 'clash'), commit ? [commit] : []), ...upToDate, ...clash }, at)
       return [y, find(y, id)!]
     })
     if (!t) return null

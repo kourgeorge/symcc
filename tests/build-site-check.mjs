@@ -256,5 +256,22 @@ if (existsSync(join(out, 'style.css'))) {
   if (!css.includes('.timeline') || !/\.timeline \.release pre \{ max-width: 100%/.test(css)) bad('style.css: timeline code blocks are not held to the page width')
 }
 
+// (T-1273) the blog list: an intro, and per post one card link with date, title and summary
+{
+  const blog = readFileSync(join(out, 'blog/index.html'), 'utf8')
+  if (!blog.includes('class="blog-list"') || !blog.includes('class="blog-intro"')) bad('blog list has no .blog-list wrapper or intro line')
+  if (!blog.includes('href="rss.xml"')) bad('blog list does not link rss.xml')
+  const items = [...blog.matchAll(/<li><a class="post" href="([^"]+\.html)">(.*?)<\/a><\/li>/g)]
+  if (items.length < 1) bad('blog list has no post cards')
+  items.forEach((m, i) => {
+    if (!/<time datetime="\d{4}-\d{2}-\d{2}">[^<]+<\/time> · \d+ min read/.test(m[2])) bad(`blog card ${m[1]} has no date and reading time`)
+    if (!/<span class="post-title">[^<]+<\/span>/.test(m[2])) bad(`blog card ${m[1]} has no title`)
+    if (!/<span class="post-summary">[^<]+<\/span>/.test(m[2])) bad(`blog card ${m[1]} has no summary`)
+    if (m[2].includes('post-new') !== (i === 0)) bad(`blog card ${m[1]}: only the first card is Latest`)
+  })
+  const css = readFileSync(join(out, 'style.css'), 'utf8')
+  if (!/\.blog-list \.post:hover/.test(css)) bad('style.css: no hover style for the blog cards')
+}
+
 for (const f of fails) console.log(`FAIL: ${f}`)
 process.exit(fails.length ? 1 : 0)
