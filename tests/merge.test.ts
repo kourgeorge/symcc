@@ -45,6 +45,7 @@ import { fakeHost, memoryFs } from './fake-host'
 import { drainStarts, queuedStarts, QUEUED_NOTE } from '../hooks/app/starts'
 import { withStarts } from './starts'
 import { hist } from './timeline-fixture'
+import { withWorkflow, READER, FINISHER, SHIPPER } from './fake-workflow'
 
 /** Whether `call` is `mv -f <file>.<session>.<n>.tmp <file>`: a save of `file` through its own temp file. */
 const tmpMove = (call: string, file: string) => {
@@ -5866,6 +5867,50 @@ for (const mode of ['auto', 'review'] as const)
     expect(w.calls.some(c => / git commit/.test(c))).toBe(false)
     expect(w.calls).toContain(`root: git worktree remove --force ${WT}`)
   })
+
+// T-1299: the hand-back follows the workflow's end trait, not the kind name. The fake workflows are in the registry for one test only.
+/** T-1 of kind `kind` with saved workflow `workflow` is "doing" with worker ag1, which hands back `answer`. */
+async function fakeFlowAnswers(kind: string, workflow: string, answer: string) {
+  const w = world()
+  const [b] = boardWith('auto', ['npm test'], { kind, workflow, timeline: hist('created by the lead'), runs: [{ started: ISO }] } as Partial<BoardTask>)
+  await saveBoard(w.$, b)
+  w.put(`${WT}/.git`, 'gitdir: x')
+  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
+  await workerFinished(w.$, 'ag1', answer)
+  return { w, t: find(await load(w.$), 'T-1')! }
+}
+
+test("T-1299: a hand-back of an owner-reads workflow waits in review and merges nothing, whatever its kind name", async () => {
+  await withWorkflow('fake-reader', READER, async () => {
+    const { w, t } = await fakeFlowAnswers('chore', 'fake-reader', 'The answer.')
+    expect(t.status).toBe('review')
+    expect(t.note).toBe('answered; waiting for you to read it')
+    expect(ranTests(w)).toEqual([])
+    expect(movedMain(w)).toBe(false)
+    expect(w.calls.some(c => / git commit/.test(c))).toBe(false)
+  })
+})
+
+test("T-1299: a hand-back of an end-done workflow ends it done on its own, whatever its kind name", async () => {
+  await withWorkflow('fake-finisher', FINISHER, async () => {
+    const { w, t } = await fakeFlowAnswers('chore', 'fake-finisher', 'Moved 3 files.')
+    expect(t.status).toBe('done')
+    expect(t.note).toBe('done')
+    expect(ranTests(w)).toEqual([])
+    expect(movedMain(w)).toBe(false)
+    expect(w.calls.some(c => / git commit/.test(c))).toBe(false)
+  })
+})
+
+test("T-1299: a hand-back of a merge workflow goes on to tests and the merge, even under the kind name investigation", async () => {
+  await withWorkflow('fake-shipper', SHIPPER, async () => {
+    const { w, t } = await fakeFlowAnswers('investigation', 'fake-shipper', 'Changed src/a.ts.')
+    expect(t.status).toBe('done')
+    expect(t.note).toContain('merged into main')
+    expect(movedMain(w)).toBe(true)
+    expect(ranTests(w).length).toBeGreaterThan(0)
+  })
+})
 
 test("a long investigation answer is cut on the task; the report keeps it all", async () => {
   const long = 'x'.repeat(ANSWER_MAX_CHARS + 500)
