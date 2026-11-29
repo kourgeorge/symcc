@@ -68,6 +68,8 @@ export type OpencodeHostOptions = {
   dir: string
   /** this copy's session id for symcc (the lead.json owner); default: one per OpenCode server */
   sessionId?: string
+  /** T-1277: the lead session's title, when known (saved in lead.json for the other windows) */
+  name?: () => Promise<string | undefined>
   /** symcc's own folder (default: the one this file ships in) */
   pluginRoot?: string
   /** where notices and debug lines go (default: stderr, debug lines only with SYMCC_DEBUG set) */
@@ -87,6 +89,7 @@ export function opencodeHost(o: OpencodeHostOptions): Host {
     plugin: { name: 'symcc', root: o.pluginRoot ?? PLUGIN_ROOT },
     session: {
       id: async () => id,
+      ...(o.name ? { name: o.name } : {}),
       repo: () => gitRepoRoot(runCommand, o.dir),
       root: async () => o.dir,
       usage: async () => ({}),
