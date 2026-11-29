@@ -477,12 +477,14 @@ test("T-1303: a test limit over $.process.run's ten minutes goes through $.proce
   expect((await host.run(['sh'], { cwd: '/p', timeoutMs: 600_000 })).stdout).toBe('capped')
   // over: spawn, output collected, exit code kept
   expect(await host.run(['sh', '-c', 'x'], { cwd: '/p', timeoutMs: 1_800_000 })).toEqual({ exitCode: 3, stdout: 'ac', stderr: 'b' })
-  expect(spawned).toEqual([{ argv: ['sh', '-c', 'x'], cwd: '/p' }])
+  expect(spawned).toEqual([{ argv: ['/bin/sh', '-c', 'echo "__symcc_pid__$$" >&2; exec "$@"', 'sh', 'sh', '-c', 'x'], cwd: '/p' }])
   expect(runs.length).toBe(1)
   // past the limit: throws the words the timeout check reads, with the real limit
-  const hung = claudeHost(claude(mk([], true), []) as unknown as EngineInterface)
+  // a command that hangs and prints nothing but its pid: next() never settles, so the host kills it by that pid
+  const hung = claudeHost(claude(mk([{ stream: 'stderr', text: '__symcc_pid__4242\n' }], true), []) as unknown as EngineInterface)
   const p = hung.run(['sh'], { cwd: '/p', timeoutMs: 1_800_000 }).catch((e: Error) => e.message)
   for (let i = 0; i < 20; i++) await Promise.resolve()
   timers[timers.length - 1]!()
   expect(await p).toMatch(/still running after 1800000ms/)
+  expect(JSON.stringify(runs[runs.length - 1])).toContain('kill -KILL 4242')
 })
