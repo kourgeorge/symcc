@@ -283,6 +283,12 @@ export type CheckerEnd = { answer: string | null; why?: string; tokens?: SymccTo
  * (its Bash is kept inside it, see checkEdit), and how to hand its end to the step waiting for it
  */
 export const checkerRuns = new Map<string, { task: string; worktree: string; end: (e: CheckerEnd) => void; held?: { answer: string; tokens?: SymccTokens } }>()
+/**
+ * T-1297: how many agent slots are busy now: workers, workers still starting and running checkers (adopted ones after
+ * a reload are in checkerRuns too). max_parallel is compared with this. A checker is never queued behind the pump:
+ * it starts right after its worker's hand-back, taking the slot that worker just freed, so nothing can deadlock.
+ */
+export const agentsBusy = () => workers.size + starting.size + checkerRuns.size
 /** agents this plugin has stopped: every tool they try is refused, so they can't change anything and end soon */
 export const stopped = new Set<string>()
 
