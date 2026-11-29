@@ -3751,7 +3751,15 @@ test('T-706: Edit opens Claude Code\'s edit page: "<name> editing", where Save w
   // a kind: Description and Body
   const chore = f.view.kinds!.find(k => k.name === 'chore')!
   const k = panelLines(f, { tab: 'settings', opened: 'kind:chore', cursor: EDIT_FIRST_BOX, edit: defDraftOf('kinds', chore) }, NOW, 140)
-  expect(k.ids).toEqual(['edit:save', 'edit:cancel', 'box:description', 'box:body'])
+  expect(k.ids).toEqual(['edit:save', 'edit:cancel', 'box:description', 'box:workflow', 'box:body'])
+  // T-1292: the Workflow box shows the kind's workflow and the hint; a fixed-name task type shows a line and no box
+  const kt = k.lines.map(lineText)
+  expect(kt[kt.indexOf('  Workflow') + 1]).toBe('    code')
+  expect(kt[kt.indexOf('  Workflow') + 2]).toBe('    open tasks keep how they run')
+  const inv = { ...chore, name: 'investigation', workflow: 'investigation' as const }
+  const fixed = panelLines({ ...f, view: { ...f.view, kinds: [...f.view.kinds!, inv] } }, { tab: 'settings', opened: 'kind:investigation', cursor: EDIT_FIRST_BOX, edit: defDraftOf('kinds', inv) }, NOW, 140)
+  expect(fixed.ids).toEqual(['edit:save', 'edit:cancel', 'box:description', 'box:body'])
+  expect(fixed.lines.map(lineText)).toContain('    investigation: the name of this task type fixes it')
   expect(k.lines.map(lineText).slice(0, 3)).toEqual(['chore editing', 'save writes .symcc/kinds/chore.md', '[ Save ] [ Cancel (x) ]'])
   // an edit mode for another page is not drawn
   expect(panelLines(f, { tab: 'settings', opened: 'role:docs', cursor: 0, edit }, NOW, 140).lines.map(lineText).some(l => l.startsWith('[Edit] [Prompt]'))).toBe(true)
@@ -3767,6 +3775,7 @@ test('T-706: Edit opens Claude Code\'s edit page: "<name> editing", where Save w
   expect(draftError('roles', 'docs', { page: 'role:docs', values: { description: 'docs', tools: 'web, foo' } })).toBe(roleTools(['foo']) as string)
   expect(draftError('roles', 'docs', { page: 'role:docs', values: { description: 'docs', tools: 'web', checklist: '- one' } })).toBe('')
   expect(draftError('kinds', 'chore', { page: 'kind:chore', values: { description: 'a chore', body: 'x' } })).toBe('')
+  expect(actionCommand({ kind: 'def-save', def: 'kind', name: 'chore', fields: { workflow: 'investigation' } })).toEqual({ name: 'symcc-settings', text: 'type chore save {"workflow":"investigation"}' })
   expect(actionCommand({ kind: 'setup-git' })).toEqual({ name: 'symcc-settings', text: 'git setup' })
 })
 
@@ -4675,11 +4684,13 @@ test('T-918: the Roles table drops MODEL, then WEB, then WRITES when narrow, the
   expect(row(48, 'writer')).toBe('  writer      built-in  prose   plain-English w…')
   expect(row(40, 'writer')).toBe('  writer      built-in  plain-English w…')
   expect(row(24, 'researcher')).toBe('  researcher  built-in')
-  // the Kinds table: NAME, FROM, WHAT IT'S FOR
+  // the Kinds table: NAME, FROM, WORKFLOW, WHAT IT'S FOR
   const kinds = panelLines(g, { tab: 'settings', opened: 'kinds', cursor: 1 }, NOW, 140).lines.map(lineText)
   expect(kinds).toContain('▍Task types  2 task types · 1 changed by you')
-  expect(kinds).toContain("  NAME    FROM      WHAT IT'S FOR")
-  expect(kinds).toContain('❯ bug     changed   A bug to fix')
+  expect(kinds).toContain("  NAME    FROM      WORKFLOW  WHAT IT'S FOR")
+  expect(kinds).toContain('❯ bug     changed   code      A bug to fix')
+  // T-1292: at 100, 64 and 40 columns the WORKFLOW column stays (FROM goes first, then the description is cut)
+  for (const w of [100, 64, 40]) expect(panelLines(g, { tab: 'settings', opened: 'kinds', cursor: 1 }, NOW, w).lines.map(lineText).some(l => /^ +NAME +(FROM +)?WORKFLOW/.test(l))).toBe(true)
   // every role's page says what it writes
   const writes = (name: string) => panelLines(g, { tab: 'settings', opened: `role:${name}`, cursor: 0 }, NOW, 140).lines.map(lineText).find(l => l.startsWith('Writes: '))
   expect(writes('general')).toBe('Writes: code (tests run before merging)')

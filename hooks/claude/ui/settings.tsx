@@ -1,5 +1,6 @@
 // The board panel's Settings view.
-import { SETTING_GROUPS, groupSummaryParts, isSettingPage, settingChoices, settingShown, settingWithProjects, settingRowValue, settingsHelpOf, settingInfo, settingDots, settingsRuleWidth, groupHint, cantPlayNotify, type SettingsInput, type SettingName, type SettingPage, settingValue, viewAsBoard, parseSettingValue, settingsKeys, boxHint, pickHint, type RoleDef, mergeRoles, roleKeys, roleEditKeys, rolesKeys, rolePromptKeys, ROLE_PLACEHOLDERS, ROLE_SLOT, ROLE_PROMPTS, promptsOfRole, type RolePromptKind, type KindDef, mergeKinds, kindsKeys, findKind, isCheckerRole, checkerOn } from '../../board'
+import { SETTING_GROUPS, groupSummaryParts, isSettingPage, settingChoices, settingShown, settingWithProjects, settingRowValue, settingsHelpOf, settingInfo, settingDots, settingsRuleWidth, groupHint, cantPlayNotify, type SettingsInput, type SettingName, type SettingPage, settingValue, viewAsBoard, parseSettingValue, settingsKeys, boxHint, pickHint, type RoleDef, mergeRoles, roleKeys, roleEditKeys, rolesKeys, rolePromptKeys, ROLE_PLACEHOLDERS, ROLE_SLOT, ROLE_PROMPTS, promptsOfRole, type RolePromptKind, type KindDef, mergeKinds, kindsKeys, findKind, isCheckerRole, checkerOn, canPickWorkflow } from '../../board'
+import { WORKFLOW_NAMES } from '../../core/workflows'
 import { type DefSource, type BrokenDef, defSource, sourceLabel, brokenNamed, brokenLabel } from '../../core/def-files'
 import { S } from '../../app/state'
 import { type $ } from '../panel'
@@ -15,7 +16,7 @@ import { arrows, headingFocused, row } from './arrows'
 import { settingsPageVs } from './vscode-settings'
 import { rolesPageVs, rolePageVs, brokenRolePageVs, rolePromptPageVs, roleEditPageVs, kindsPageVs, kindPageVs, kindEditPageVs } from './vscode-roles'
 import { claudeHost } from '../host'
-import { type DefRow, type DefCol, type CodePick, ROLE_COLS, KIND_COLS, CURSOR_MARK, TABLE_INDENT, CODE_PICKS, CODE_PICK_LABEL, CODE_PICK_HINT, defsCountText, defWord, defLayout, defCells, defCellTone, defLineText, newDefText, roleWritesLine, codePickOf } from '../../core/def-table'
+import { type DefRow, type DefCol, type CodePick, ROLE_COLS, KIND_COLS, CURSOR_MARK, TABLE_INDENT, CODE_PICKS, CODE_PICK_LABEL, CODE_PICK_HINT, WORKFLOW_HINT, workflowFixedText, defsCountText, defWord, defLayout, defCells, defCellTone, defLineText, newDefText, roleWritesLine, codePickOf } from '../../core/def-table'
 import { type CodeDraft, roleRows, kindRows, saveRoleEdit } from './role-table'
 import { plural } from '../../core/text'
 import { pickBoxParts, settingAbout, wrapWords } from '../../core/setting-notes'
@@ -408,6 +409,23 @@ function kindEditPage($: $, pane: PaneParts, source: DefSource | undefined) {
       </Box>
       {d.error ? <Text color={C('error')}>{d.error}</Text> : null}
       {box('description', 'Description', 'what this task type is, in a few words', { autoFocus: true })}
+      <Box key="kind-workflow-pick" flexDirection="column">
+        {heading('Workflow')}
+        {canPickWorkflow(d.kind) ? (
+          <Box flexDirection="column">
+            <Box flexDirection="row" gap={2}>
+              {WORKFLOW_NAMES.map(w => (
+                <Button key={`kind-workflow-${w}`} plain label={w} onPress={() => ((d.workflow = w), $.ui.invalidate('ui.render'))}>
+                  <Text bold={w === d.workflow} color={C(w === d.workflow ? 'ide' : 'text')}>{`${w === d.workflow ? '●' : '○'} ${w}`}</Text>
+                </Button>
+              ))}
+            </Box>
+            <Text color={C('inactive')}>{WORKFLOW_HINT}</Text>
+          </Box>
+        ) : (
+          <Text key="kind-workflow-fixed" color={C('inactive')}>{workflowFixedText(d.workflow)}</Text>
+        )}
+      </Box>
       {box('body', 'Body', 'free text about the task type', { rows: 6 })}
       {footer(roleEditKeys(), 'kind-edit-keys')}
     </Box>

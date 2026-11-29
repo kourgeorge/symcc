@@ -82,7 +82,9 @@ export type ViewFile = {
  *  them in the view file, T-580: the TUI can't run git; its task page lists them under Changes). */
 export type ViewChanges = Record<string, { files: DiffFile[]; error: string }>
 
-/** One role or task type as the Roles and Task types pages show it (view.ts puts them in the view file, made with viewDefs). */
+import type { WorkflowName } from '../core/workflows'
+
+/** One role or task type as the Roles and Task types pages show it(view.ts puts them in the view file, made with viewDefs). */
 export type ViewDef = {
   name: string
   description: string
@@ -94,6 +96,8 @@ export type ViewDef = {
   model?: string
   skills?: string[]
   tools?: string[]
+  /** a task type's workflow (T-1292) */
+  workflow?: WorkflowName
   /** a prose-only role (code: false, T-900) */
   code?: false
   /** a role's checklist, or a kind's body */
@@ -139,6 +143,7 @@ export function viewDefs(def: 'role' | 'kind', all: readonly (RoleDef | KindDef)
       source,
       off: !!d.off && !checker,
       ...(role ? { model: role.model ?? '', skills: [...role.skills], tools: [...(role.tools ?? [])], ...(role.code === false ? { code: false as const } : {}) } : {}),
+      ...(role ? {} : { workflow: (d as KindDef).workflow ?? 'code' }),
       text: role ? role.prompt : (d as KindDef).body,
       ...(role?.warning ? { warning: role.warning } : {}),
       file,
