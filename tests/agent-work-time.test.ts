@@ -43,6 +43,18 @@ test('past days use the same rule', () => {
   expect(pastDays([task([base([worker, checker('c1', 20, 25)])])], now, 1).workMs).toBe(15 * MIN)
 })
 
+// T-1293: yesterday and last 7 days add the lead's and scouts' tokens; without team data the figure is the tries' alone
+test('past days add the team tokens', () => {
+  const now = T0 + 24 * 60 * MIN
+  const run = { ...base([{ ...worker, tokens: { input: 1000 } }])} as SymccRun
+  const ts = [task([run])]
+  const only = pastDays(ts, now, 1).tokens
+  expect(only).toBe(1000)
+  expect(pastDays(ts, now, 1, undefined, 500).tokens).toBe(1500)
+  expect(pastDays(ts, now, 7, undefined, 700).tokens).toBe(1700)
+  expect(pastDays(ts, now, 7, undefined, undefined).tokens).toBe(only)
+})
+
 function dayKey(): string {
   const d = new Date(NOW)
   const p = (n: number) => String(n).padStart(2, '0')
