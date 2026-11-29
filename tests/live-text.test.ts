@@ -254,3 +254,9 @@ test('T-915: liveHeading at 80 columns and narrow, and the /symcc-status heading
     for (const h of heads) expect([h, h.startsWith('─── ❯ '), textWidth(h)]).toEqual([h, true, w])
   }
 })
+
+test('T-1285: with no lane the status text ends with the full legend and TODAY has no "= tokens" line', () => {
+  const text = liveStatusText(emptyBoard() as never, [] as never, NOON, 'symcc', 80)
+  expect(text.split('\n').at(-1)).toBe(' ✧ = an agent works here (needs an agent slot) · ⌀ = tokens')
+  expect(statusSection(text, 'TODAY').some(l => l.includes('= tokens'))).toBe(false)
+})

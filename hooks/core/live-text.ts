@@ -76,7 +76,7 @@ export function liveStatusText(view: StatusView, notes: readonly OrgMemNote[], n
   heading(LIVE_SECTIONS.today)
   // T-938: the first row is "Now:" the mode line (mode, agents, the scouts running and the next one)
   under(liveNowSegs(view, liveLanes(view, nowMs), nowMs, inner))
-  for (const t of liveTodayLines(view, nowMs, inner, offsetMin, !lanes.length)) under(t)
+  for (const t of liveTodayLines(view, nowMs, inner, offsetMin)) under(t)
   // ORGANIZATIONAL MEMORY: the count (in the heading) and the newest notes
   const om = liveOrgMem(notes, w)
   out.push('')
@@ -84,7 +84,7 @@ export function liveStatusText(view: StatusView, notes: readonly OrgMemNote[], n
   if (om.empty) out.push(LIVE_INDENT + om.empty)
   for (const x of om.newest) under(x.segs)
   out.push('', statusHint(name))
-  // T-933: the ✧ / ⌀ legend (only when lanes show those marks) is the text's last lines, after the hint line
-  if (lanes.length) for (const x of liveLegend(inner)) out.push(LIVE_INDENT + x)
+  // T-933, T-1285: the ✧ / ⌀ legend (with or without lanes) is the text's last lines, after the hint line
+  for (const x of liveLegend(inner)) out.push(LIVE_INDENT + x)
   return out.join('\n')
 }
