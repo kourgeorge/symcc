@@ -8789,7 +8789,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "type": "Box",
         "props": {"key":"setting-box-max_parallel","flexDirection":"column","borderStyle":"round","borderColor":"ide","paddingX":1},
         "children": [
-          {"type":"Text","props":{"color":"inactive"},"children":["How many agents (workers and checkers) run at once: 1-8."]},
+          {"type":"Text","props":{"color":"inactive"},"children":["How many agents (workers and checkers) run at"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["once: 1-8."]},
           {"type":"Text","children":[" "]},
           {
             "type": "Input",
@@ -9140,7 +9141,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "type": "Box",
         "props": {"key":"setting-box-max_parallel","flexDirection":"column","borderStyle":"round","borderColor":"ide","paddingX":1},
         "children": [
-          {"type":"Text","props":{"color":"inactive"},"children":["How many agents (workers and checkers) run at once: 1-8."]},
+          {"type":"Text","props":{"color":"inactive"},"children":["How many agents (workers and checkers) run at"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["once: 1-8."]},
           {"type":"Text","children":[" "]},
           {
             "type": "Input",
@@ -9499,7 +9501,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "type": "Box",
         "props": {"key":"setting-box-max_parallel","flexDirection":"column","borderStyle":"round","borderColor":"ide","paddingX":1},
         "children": [
-          {"type":"Text","props":{"color":"inactive"},"children":["How many agents (workers and checkers) run at once: 1-8."]},
+          {"type":"Text","props":{"color":"inactive"},"children":["How many agents (workers and checkers) run at"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["once: 1-8."]},
           {"type":"Text","children":[" "]},
           {
             "type": "Input",
