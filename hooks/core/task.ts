@@ -1,5 +1,6 @@
 // Adding and changing tasks, which ones may start, and the backlog.
 import type { SymccTask } from '../../types'
+import { workflowOf, isWorkflowName, type WorkflowName } from './workflows'
 import { BACKLOG_FROM, byRunOrder, isPriority, type Board, type BoardTask, cleanFiles, cleanLive, type Live, DEFAULT_KIND, INVESTIGATION, isInvestigation, isErrand, isKind, kindOf, type TaskKind, DATA_DIR, find, intoOf, isFinished, normId, STATUS_WORD, waitsForFiles } from './board-file'
 import { depDone } from './archive'
 import { timelineEntry, withTimeline } from './timeline'
@@ -37,11 +38,17 @@ const cleanRole = (r: unknown): string => {
 /** The kind a task gets: `kind` when given (in lowercase), else "investigation" for a researcher, else "change". */
 export const kindFor = (kind: unknown, role: unknown): TaskKind => (isKind(kind) ? kindOf({ kind }) : cleanRole(role).toLowerCase() === 'researcher' ? INVESTIGATION : DEFAULT_KIND)
 
+/** The kind and workflow a new task gets: the workflow given (from its kind file), else the fixed kind name's. */
+const newFlow = (f: { kind?: unknown; role?: string; workflow?: WorkflowName }): { kind: TaskKind; workflow: WorkflowName } => {
+  const kind = kindFor(f.kind, f.role)
+  return { kind, workflow: f.workflow ?? workflowOf({ kind }).name }
+}
+
 /**
  * A new task on board `b`. `merge_into` is the branch it merges into (and its worker's copy starts
  * from): the branch checked out in the project now; "main" when not given.
  */
-export function addTask(b: Board, f: { title: string; details?: string; files?: unknown; after?: unknown; priority?: number; needs_review?: boolean; backlog?: boolean; role?: string; kind?: unknown; origin?: OriginInput; merge_into?: string; project?: string }, now: string, dir: string = DATA_DIR): [Board, BoardTask] {
+export function addTask(b: Board, f: { title: string; details?: string; files?: unknown; after?: unknown; priority?: number; needs_review?: boolean; backlog?: boolean; role?: string; kind?: unknown; workflow?: WorkflowName; origin?: OriginInput; merge_into?: string; project?: string }, now: string, dir: string = DATA_DIR): [Board, BoardTask] {
   const title = clean(f.title, 200)
   if (!title) throw new Error('a task needs a title')
   const origin = makeOrigin(f.origin, now, b)
@@ -50,7 +57,7 @@ export function addTask(b: Board, f: { title: string; details?: string; files?: 
     id: `T-${b.next_id}`,
     title,
     details: clean(f.details ?? title, DETAILS_MAX),
-    files: cleanFiles(f.files, dir, isErrand({ kind: f.kind })),
+    files: cleanFiles(f.files, dir, isErrand(newFlow(f))),
     status: f.backlog === true ? 'backlog' : 'todo',
     note: '',
     priority: isPriority(f.priority) ? f.priority : 0,
@@ -67,6 +74,8 @@ export function addTask(b: Board, f: { title: string; details?: string; files?: 
     ...(cleanRole(f.role) ? { role: cleanRole(f.role) } : {}),
     // "change" is the default, so it is never stored
     ...(kindFor(f.kind, f.role) !== DEFAULT_KIND ? { kind: kindFor(f.kind, f.role) } : {}),
+    // saved when the kind is set, so editing the kind file later doesn't change how this task runs (change is the default, never stored)
+    ...(newFlow(f).workflow !== 'code' ? { workflow: newFlow(f).workflow } : {}),
   }
   return [{ ...b, next_id: b.next_id + 1, tasks: [...b.tasks, t] }, t]
 }
@@ -111,7 +120,7 @@ export function patchTask(b: Board, id: string, patch: TaskPatch, now: string, d
   }
   if (patch.title !== undefined) next.title = clean(patch.title, 200)
   if (patch.details !== undefined) next.details = clean(patch.details, DETAILS_MAX)
-  if (patch.files !== undefined) next.files = cleanFiles(patch.files, dir, isErrand(patch.kind !== undefined ? { kind: patch.kind } : t))
+  if (patch.files !== undefined) next.files = cleanFiles(patch.files, dir, isErrand(patch.kind !== undefined ? { kind: patch.kind, workflow: patch.workflow } : t))
   if (patch.role !== undefined) {
     const role = cleanRole(patch.role)
     if (role) next.role = role
@@ -121,8 +130,12 @@ export function patchTask(b: Board, id: string, patch: TaskPatch, now: string, d
     const kind = kindOf(patch)
     if (kind !== DEFAULT_KIND) next.kind = kind
     else delete next.kind
+    // the workflow saved with the kind (only when it is not change); a kind set without one gets the fixed kind name's
+    const flow = isWorkflowName(patch.workflow) ? patch.workflow : workflowOf({ kind }).name
+    if (flow !== 'code') next.workflow = flow
+    else delete next.workflow
     // T-1129: only an errand's files may be absolute folders outside the project
-    if (!isErrand({ kind }) && next.files?.some(f => f.startsWith('/'))) next.files = next.files.filter(f => !f.startsWith('/'))
+    if (!isErrand({ kind, workflow: flow }) && next.files?.some(f => f.startsWith('/'))) next.files = next.files.filter(f => !f.startsWith('/'))
   }
   if (patch.project !== undefined) {
     const project = clean(patch.project, 255)
