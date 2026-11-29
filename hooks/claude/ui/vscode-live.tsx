@@ -13,7 +13,7 @@
 // up under them. The current station blinks with a CSS animation inside the Svg, and stays steady when VS Code asks for
 // reduced motion. T-715: under a lane hang its waiting trains, one line each, indented by their level.
 import type { RenderChildren } from 'claude-code'
-import { laneLines, liveIdle, liveIdleFacts, LIVE_AGENT_MARK, LIVE_IDLE, LIVE_RUN_MARK, type LiveLane, type LiveStation, type LiveLayout, laneRight, liveNowSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows } from '../../core/live'
+import { laneLines, liveLegend, liveIdle, liveIdleFacts, LIVE_AGENT_MARK, LIVE_IDLE, LIVE_RUN_MARK, type LiveLane, type LiveStation, type LiveLayout, laneRight, liveNowSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows } from '../../core/live'
 import { liveInner, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, segText } from '../../core/live-seg'
 import { liveTodayRows, TODAY_RANGES } from '../../core/live-today'
 import { liveBranchBlocks } from '../../core/live-branches'
@@ -427,6 +427,10 @@ export function livePageVs($: $, pane: PaneParts, notes: readonly OrgMemNote[]) 
       {spaced}
       {/* T-930, T-933: the footer's Box takes the room left on a short page and puts the footer at its bottom */}
       <Box key="live-foot" flexDirection="column" flexGrow={1} justifyContent="flex-end">{vsFooter(vs, 'live-hint')}</Box>
+      {/* T-1285: the one legend is the last lines of the tab */}
+      <Box key="live-key" flexDirection="column">
+        {liveLegend(liveInner(width)).map((x, i) => <Text key={i ? `live-legend-${i}` : 'live-legend'} wrap="wrap" color={C('inactive')}>{x}</Text>)}
+      </Box>
     </Box>
   )
 }

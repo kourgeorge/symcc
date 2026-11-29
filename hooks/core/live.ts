@@ -34,8 +34,6 @@ export const LIVE_STATIONS: readonly LiveStation[] = ['work', 'check', 'queue', 
 export const LIVE_AGENT_MARK = '✧'
 /** The line under the lanes that says what LIVE_AGENT_MARK after a station name means. */
 export const LIVE_LEGEND = `${LIVE_AGENT_MARK} = an agent works here (needs an agent slot) · ${TOKEN_SIGN} = tokens`
-/** T-855: the dim note ending ▍Today when no lane shows the key line. */
-export const TOKENS_NOTE = `${TOKEN_SIGN} = tokens`
 /** The legend under the lanes in `width` columns: LIVE_LEGEND, cut at spaces onto more lines when narrow (never wider).
  *  T-867: the lanes have no token bar any more, so nothing about a bar. */
 export function liveLegend(width: number): string[] {

@@ -4,7 +4,8 @@
 // figures (readTodayTeam), and the terminal and VS Code Live tabs draw it (OpenCode's: hooks/opencode/tests).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { LIVE_INDENT, LIVE_TONE, segText, type LiveSeg } from '../hooks/core/live-seg'
+import { liveLegend } from '../hooks/core/live'
+import { LIVE_INDENT, LIVE_TONE, liveInner, segText, type LiveSeg } from '../hooks/core/live-seg'
 import { liveTodayLines, liveTodayRows, squeezeHours, todayBar, todayMore, todayMoreLines, type TodayTeam } from '../hooks/core/live-today'
 import { textWidth } from '../hooks/core/width'
 import { dayOf, localOffset } from '../hooks/core/days'
@@ -253,8 +254,9 @@ test('T-769: the terminal and VS Code Live tabs show ▍Today\'s 4 lines, and a 
       expect([bodyColumns, today[3], / ⌀(?:\/h)? 00▕[▁▂▃▄▅▆▇█]+·*▏24$/.test(today[3] ?? '')]).toEqual([bodyColumns, today[3], true])
       expect([bodyColumns, today[3]?.includes('busiest')]).toEqual([bodyColumns, false])
     }
-    // T-855: no lane, so no key line: the dim note ends ▍Today
-    expect(all[at + 7]).toBe(`${LIVE_INDENT}⌀ = tokens`)
+    // T-1285: no "⌀ = tokens" line inside ▍Today; the full legend is the page's last line(s), with no lane too
+    expect(all.slice(at, all.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))).some(l => l.includes('= tokens'))).toBe(false)
+    expect(all.slice(-liveLegend(liveInner(bodyColumns)).length)).toEqual(liveLegend(liveInner(bodyColumns)).map(x => LIVE_INDENT + x))
     await t.press({ key: 'tab-tasks' })
     await t.unmount()
   }

@@ -49,7 +49,7 @@ test('T-1281: each range counts its own days: today, yesterday, the 7 days befor
 })
 
 test('T-1281: the lines of each range: today as before, the yesterday and last 7 days lines stay, no "(tries only)" note off today', () => {
-  const lines = (range: TodayRange) => texts(liveTodayLines({ tasks: TASKS, today_team: TEAM, archived: ARCHIVED }, T0, 140, 0, false, range))
+  const lines = (range: TodayRange) => texts(liveTodayLines({ tasks: TASKS, today_team: TEAM, archived: ARCHIVED }, T0, 140, 0, range))
   const today = lines('today')
   expect(today).toEqual(texts(liveTodayLines({ tasks: TASKS, today_team: TEAM }, T0, 140, 0)))
   expect(today[0]).toBe('✓ 3 merged   ↺ 0 sent back   ✗ 0 failed   Σ ⌀ 10M')

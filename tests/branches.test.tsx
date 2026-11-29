@@ -282,7 +282,7 @@ test('T-973: the VS Code Live tab has the Status, Tasks, Branches, Today and Org
   const tree = await ui.drawn()
   const page = vsNodes(tree).find(n => n.type === 'Box' && ((n.children ?? []) as VsNode[]).some(k => vsKey(k) === 'live-tasks'))!
   expect(page.props?.gap).toBe(1)
-  expect(((page.children ?? []) as VsNode[]).map(vsKey)).toEqual(['vs-header', 'live-status', 'live-sep-1', 'live-tasks', 'live-sep-2', 'live-br', 'live-sep-3', 'live-today', 'live-sep-4', 'live-om', 'live-foot'])
+  expect(((page.children ?? []) as VsNode[]).map(vsKey)).toEqual(['vs-header', 'live-status', 'live-sep-1', 'live-tasks', 'live-sep-2', 'live-br', 'live-sep-3', 'live-today', 'live-sep-4', 'live-om', 'live-foot', 'live-key'])
   // T-1003: each heading is plain bold words (no Button, no chevron, no UPPERCASE), nothing folds; the Tasks heading has its dim backlog count
   const heads: [string, string][] = [['live-status-head', 'Status'], ['live-tasks-head', 'Tasks'], ['live-br-head', 'Branches'], ['live-today-head', 'Today']]
   const backlog = liveView().value.tasks.filter(t => t.status === 'backlog').length
@@ -328,7 +328,7 @@ for (const hideBranches of [false, true])
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'vscode' })
     await ui.press({ key: 'tab-live' })
     const page = vsNodes(await ui.drawn()).find(n => n.type === 'Box' && ((n.children ?? []) as VsNode[]).some(k => vsKey(k) === 'live-tasks'))!
-    const keys = ((page.children ?? []) as VsNode[]).map(vsKey).filter(k => k !== 'vs-header' && k !== 'live-foot')
+    const keys = ((page.children ?? []) as VsNode[]).map(vsKey).filter(k => k !== 'vs-header' && k !== 'live-foot' && k !== 'live-key')
     const sections = hideBranches ? ['live-status', 'live-tasks', 'live-today', 'live-om'] : ['live-status', 'live-tasks', 'live-br', 'live-today', 'live-om']
     expect(keys.filter(k => !k.startsWith('live-sep-'))).toEqual(sections)
     expect(keys.map(k => (k.startsWith('live-sep-') ? '-' : 's')).join('')).toBe(sections.map(() => 's').join('-'))

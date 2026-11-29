@@ -72,8 +72,8 @@ The board shows every task, what it is doing now and what it did. This page cove
   `└─◇ T-4 … waits`), BRANCHES (once git's figures were read), TODAY (merged, sent back, failed,
   tokens, the averages and first-try share, then the yesterday and last 7 days lines) and
   ORGANIZATIONAL MEMORY (the count and the 3 newest notes), then the line
-  `/symcc-board opens the board · /symcc-tasks lists the tasks`. When tasks show, the
-  `✧ = an agent works here (needs an agent slot) · ⌀ = tokens` legend comes last, after that
+  `/symcc-board opens the board · /symcc-tasks lists the tasks`. The
+  `✧ = an agent works here (needs an agent slot) · ⌀ = tokens` legend always comes last (with or without tasks), after that
   line, never under the task rows (as on the board, where it is the page's last line).
 - **Nothing in the panel needs Esc.** Esc in a text box or a pick list usually just gives
   the keys to the Claude Code prompt without the panel hearing of it (see
@@ -509,7 +509,7 @@ words as bold headings with the same spacing):
   split, then `(×median)`, then `⌀`, and the clock `⏱` last; the try stays. The task type (dim) ends this second row, two spaces after the last part; on a panel too narrow for it, it is dropped, never wrapped (waiting child rows show no task type). A running row's first line has no time at its end (the `⏱` below says it), so its title gets that room. A
   running worker's tokens are only known when it hands back, so until then the row shows the
   earlier tries' sum with `+ …` (`⌀ 4.0M + …`), or `⌀ at hand-back` on a first try.
-- **Signs on the boards:** `⌀` = tokens (a count has `⌀` in front: `⌀ 716.1k`; the legend at the bottom of the Live tab, below the footer, says so, and with no lane the same dim note, `⌀ = tokens`, ends TODAY). `median` marks a median (`median ⌀ 2M/task`). Task pages (the agent lines, the Tries summary's checker part) use it too. `/symcc-stats` and its HTML page keep the word "tokens".
+- **Signs on the boards:** `⌀` = tokens (a count has `⌀` in front: `⌀ 716.1k`; the legend at the bottom of the Live tab, below the footer, says so, with or without lanes). `median` marks a median (`median ⌀ 2M/task`). Task pages (the agent lines, the Tries summary's checker part) use it too. `/symcc-stats` and its HTML page keep the word "tokens".
 - Just merged: a task that merged in the last 10 minutes keeps its lane for a while, under the
   running ones, drawn as finished: the track filled up to `merged` with `✓` there (green), a dim `✓ `
   where a running lane has `▶ `, the id in the accent color, the title and second row dim, and `merged 3m ago` at the start of the second row, before `try` (T-1177; it shortens to `3m ago` only when every other part of the row is gone).

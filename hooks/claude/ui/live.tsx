@@ -122,7 +122,7 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
     if (agentId) await $.ui.view({ agentId })
     else $.ui.toast(S.N.toast(target ? `${target.id} has no worker running now.` : 'No worker is running now.'))
   })
-  const today = liveTodayLines(v, nowMs, inner, undefined, !lanes.length, live.range)
+  const today = liveTodayLines(v, nowMs, inner, undefined, live.range)
   /** T-1281: r changes ▍Today's range: today, yesterday, 7 days, all, today ... */
   const cycleRange = act(async () => {
     live.range = nextRange(live.range)
@@ -233,15 +233,15 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
       ))}
       {/* T-930, T-933: on a short page (the page is the pane's height, see fill) this Box takes the room left, so the
           footer and the legend sit at the bottom of the screen */}
-      {lanes.length ? <Box key="live-fill" flexDirection="column" flexGrow={1} /> : null}
+      <Box key="live-fill" flexDirection="column" flexGrow={1} />
       <Text key="live-foot-rule"color={C('subtle')}>{footerRule(width)}</Text>
       {keyLines(liveKeys(), 'live-hint')}
       {/* T-933: the legend is the very last lines of the page, below the footer's key line */}
-      {lanes.length ? (
+      {(
         <Box key="live-key" flexDirection="column">
           {liveLegend(inner).map((x, i) => <Text key={i ? `live-legend-${i}` : 'live-legend'} color={C('inactive')}>{LIVE_INDENT + x}</Text>)}
         </Box>
-      ) : null}
+      )}
     </Box>
   )
 }

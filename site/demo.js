@@ -215,7 +215,6 @@
     L.push('')
     L.push(' ' + sp('yesterday:   ✓ 77 merged · ⌀ 355M · ⏱ 34h', 'dim'))
     L.push(' ' + sp('last 7 days: ✓ 176 merged · ⌀ 854M · ⏱ 53h', 'dim'))
-    if (!s.lanes.length) L.push(' ' + sp('⌀ = tokens', 'dim'))
     if (wide) {
       L.push('')
       L.push(liveHead('Organizational memory', '   ' + sp('60 / 60', 'dim'), '   60 / 60'), '')
@@ -230,7 +229,7 @@
     L.push('')
     L.push(sp('↑↓ move · Enter open task · w watch worker · Esc close', 'dim'))
     // T-933: the legend is the very last lines, below the footer's key line
-    if (s.lanes.length) L.push(' ' + sp('✧ = an agent works here (needs an agent slot) · ⌀ = tokens', 'dim'))
+    L.push(' ' + sp('✧ = an agent works here (needs an agent slot) · ⌀ = tokens', 'dim'))
     return L.join('\n')
   }
 

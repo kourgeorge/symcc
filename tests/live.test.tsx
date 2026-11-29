@@ -409,17 +409,16 @@ test('T-757: the terminal and VS Code Live tabs show the whole task\'s tokens ×
   }
   t757Check(id => subs[id]!, id => warns[id]!)
   expect(lines.some(x => x.includes('bar:') || x.includes('usual per task'))).toBe(false)
-  expect(lines.some(x => x.includes('⌀ = tokens'))).toBe(true)
   expect(lines.filter(x => x.includes('⌀ = tokens')).length).toBe(1)
+  expect(lines.at(-1)).toBe(LIVE_INDENT + LIVE_LEGEND)
   await t.press({ key: 'tab-tasks' })
   await t.unmount()
 
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100 }, surface: 'vscode' })
   await ui.press({ key: 'tab-live' })
-  // T-1003: one line per lane in VS Code: no bar Svg, no second line, no legend
+  // T-1003: one line per lane in VS Code: no bar Svg, no second line
   expect((await ui.findAll({ type: 'Svg' })).some(x => /[▕█░]/.test(String(x.props.alt ?? '')))).toBe(false)
   for (const x of T757.slice(1)) expect(await ui.find({ key: `live-sub:${x.id}` })).toBeUndefined()
-  expect(await ui.find({ key: 'live-legend' })).toBeUndefined()
   await ui.press({ key: 'tab-tasks' })
   await ui.unmount()
 
@@ -627,7 +626,7 @@ for (const checker of [true, false])
     expect((await ui.find({ key: 'live-right:T-684' }))?.text).toBe('try 2 · #2')
     expect(svgs.filter(x => String(x.props.alt).startsWith('▕')).length).toBe(0)
     expect(await ui.find({ key: 'live-sub:T-685' })).toBeUndefined()
-    // T-1003: the full title in its cell, one shared header with the station names in full words, no legend
+    // T-1003: the full title in its cell, one shared header with the station names in full words, the legend at the very bottom
     expect((await ui.find({ key: 'live-title:T-684' }))?.text).toBe('/symcc-doctor checks the hooks')
     const header = svgs.find(x => String(x.props.source).includes('<text'))
     expect(String(header?.props.source)).toContain('>work<')
@@ -637,12 +636,12 @@ for (const checker of [true, false])
     expect(await ui.find({ key: 'live-next' })).toBeUndefined()
     expect(today).toMatch(/^✓ \d+ merged/)
     expect((await ui.find({ key: 'live-today-rows-results-value' }))?.text).toMatch(/^✓ \d+ merged · ↺ \d+ sent back · ✗ \d+ failed$/)
-    expect(await ui.find({ key: 'live-legend' })).toBeUndefined()
+    expect((await ui.find({ key: 'live-key' }))?.text).toBe(LIVE_LEGEND)
     await ui.press({ key: 'tab-tasks' })
     await ui.unmount()
   })
 
-test('T-930, T-933: the legend is the very last lines of the page, below the footer key line; the room left goes above the footer, in the terminal; in VS Code it ends the Tasks section (T-973)', async ($, on) => {
+test('T-930, T-933: the legend is the very last lines of the page, below the footer key line; the room left goes above the footer, in the terminal; in VS Code it follows the footer Box (T-1285)', async ($, on) => {
   seedBoard(on, { view: liveView(calm(TASKS)) })
   on('ui.toast', () => ({ value: undefined }))
   type Keyed = Node & { key?: unknown }
@@ -678,19 +677,20 @@ test('T-930, T-933: the legend is the very last lines of the page, below the foo
     await ui.press({ key: 'tab-tasks' })
     await ui.unmount()
   }
-  // T-973: in VS Code the legend ends the Tasks section (under the lanes); the footer's Box takes the room left and puts
+  // T-1285: in VS Code the legend follows the footer's Box; the footer's Box takes the room left and puts
   // the footer at the page's bottom, as its last child
   const vs = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100 }, surface: 'vscode' })
   await vs.press({ key: 'tab-live' })
   const drawnVs = nodes(await vs.drawn())
   const section = drawnVs.find(n => keyOf(n) === 'live-tasks')!
   expect(kidsOf(section).map(keyOf).at(-1)).toBe('live-lanes')
-  expect(drawnVs.some(n => keyOf(n) === 'live-key')).toBe(false)
   const page = drawnVs.find(n => kidsOf(n).some(k => keyOf(k) === 'live-foot'))!
   expect(page.props?.flexGrow).toBe(1)
-  const last = kidsOf(page).at(-1)
-  expect([keyOf(last), last?.props?.flexGrow, last?.props?.justifyContent]).toEqual(['live-foot', 1, 'flex-end'])
-  expect(kidsOf(last).map(keyOf)).toEqual(['live-hint-footer'])
+  // T-1285: the legend is the last child, right after the footer's Box
+  const [foot, legend] = kidsOf(page).slice(-2)
+  expect([keyOf(foot), foot?.props?.flexGrow, foot?.props?.justifyContent]).toEqual(['live-foot', 1, 'flex-end'])
+  expect(kidsOf(foot).map(keyOf)).toEqual(['live-hint-footer'])
+  expect([keyOf(legend), nodes(legend).filter(n => n.type === 'Text').map(textOf)]).toEqual(['live-key', [LIVE_LEGEND]])
   await vs.press({ key: 'tab-tasks' })
   await vs.unmount()
 })
@@ -715,7 +715,6 @@ test('T-691, T-758: with no task in doing, the VS Code Live tab says so and show
   await ui.press({ key: 'tab-live' })
   expect((await ui.find({ key: 'live-head' }))?.text).toBe('⏵ auto merge · agents 0/3 busy')
   expect((await ui.find({ key: 'live-empty' }))?.text).toBe('Nothing running · 4 waiting: T-601 needs you, T-690 ready, T-691 waits for T-690')
-  expect(await ui.find({ key: 'live-legend' })).toBeUndefined()
   expect(await ui.find({ key: 'live-divider' })).toBeUndefined()
   expect(await ui.find({ key: 'live-next' })).toBeUndefined()
   expect((await ui.find({ key: 'live-today-rows-results-value' }))?.text).toMatch(/^✓ \d+ merged/)

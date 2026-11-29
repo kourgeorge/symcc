@@ -118,7 +118,7 @@ export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number, 
   // T-938: the first row is "Now:" the mode line; T-770: while scouts run (or one is due) their mark at its end
   // ("⌕ gaps-bot 4m"), a click on it opens the Scouts tab
   b.add([{ text: LIVE_INDENT, color: 'text' }, ...liveNowSegs(v, liveLanes(v, nowMs), nowMs, inner).map((x, i) => (i === 0 ? { text: x.text, color: LIVE_TONE.dim } : i === 1 ? { text: x.text, color: 'text', bold: true } : { text: x.text, color: LIVE_TONE[x.tone], hit: { tab: 'scouts' as const } }))])
-  for (const t of liveTodayLines(v, nowMs, inner, undefined, !lanes.length, range)) b.add(under(t))
+  for (const t of liveTodayLines(v, nowMs, inner, undefined, range)) b.add(under(t))
   // T-718: the Organizational memory section, just above the footer
   b.blank()
   b.add(liveSegs(om.head))
@@ -140,7 +140,7 @@ export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number, 
   if (om.grid.length) b.add([{ text: LIVE_INDENT + om.topicsLabel, color: 'inactive' }])
   for (const r of om.grid) b.add(r.flatMap((c, j) => marked(c.segs, liveTopicId(c.topic), j === 0)), r.length === 1 ? { open: liveTopicId(r[0]!.topic) } : null)
   // T-930, T-933: the legend is the very last lines of the page, below the footer's key line (panelLines puts it there)
-  const bottom: Line[] = lanes.length ? [...liveLegend(inner).map((x): Line => [{ text: LIVE_INDENT + x, color: 'inactive' }])] : []
+  const bottom: Line[] = liveLegend(inner).map((x): Line => [{ text: LIVE_INDENT + x, color: 'inactive' }])
   return { ...b, ids, selected, bottom }
 }
 
