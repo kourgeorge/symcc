@@ -362,7 +362,7 @@ export const projectTestsList = (b: { projects?: Record<string, { test_commands?
 export const projectsWithoutTests = (b: { projects?: Record<string, { test_commands?: string[] }> }): string[] =>
   Object.entries(b.projects ?? {}).filter(([, x]) => !x?.test_commands?.length).map(([p]) => p)
 
-export type BannerBoard = Pick<Board, 'test_commands' | 'max_parallel' | 'max_minutes' | 'auto_retries'> & Partial<Pick<Board, 'archived' | 'projects'>> & { tasks: (Pick<SymccTask, 'status' | 'runs'> & Partial<Pick<SymccTask, 'note' | 'updated_at'>> & Pick<BoardTask, 'live'>)[]; home_branch?: string; /** T-1218: the board's friendly name, shown after the version */ board_name?: string; branch_line?: string; branch_note?: string; mode?: SymccMode; on_here?: boolean; off_here?: OffHere; /** T-952: the driving window (from lead.json) when this one doesn't drive */ driver?: DriverFacts }
+export type BannerBoard = Pick<Board, 'test_commands' | 'max_parallel' | 'max_minutes' | 'auto_retries'> & Partial<Pick<Board, 'archived' | 'projects'>> & { tasks: (Pick<SymccTask, 'status' | 'runs'> & Partial<Pick<SymccTask, 'note' | 'updated_at'>> & Pick<BoardTask, 'live'>)[]; home_branch?: string; /** T-1218: the board's friendly name, shown after the version */ board_name?: string; /** T-1284: a newer symcc version is out */ newer_version?: string; branch_line?: string; branch_note?: string; mode?: SymccMode; on_here?: boolean; off_here?: OffHere; /** T-952: the driving window (from lead.json) when this one doesn't drive */ driver?: DriverFacts }
 
 /** "2 doing", "1 to do", ... for each status in `order` that has tasks, in that order. */
 export function statusCounts(tasks: (Pick<SymccTask, 'status'> & Pick<BoardTask, 'live'>)[], order: SymccStatus[], nowMs: number = Date.now()): string[] {
@@ -400,6 +400,16 @@ function cutParts(parts: BannerPart[], room: number): BannerPart[] {
   }
   if (room > 0) out.push({ text: '…', tone: out[out.length - 1]?.tone ?? 'plain' })
   return out
+}
+
+/** T-1284: the banner's notice text, "symcc 0.6.5 is out · /symcc-update". */
+export const updateNoticeText = (version: string, name: string = DEFAULT_NAME) => `${namesFor(name).name} ${version} is out · /${name}-update`
+
+/** The notice as banner parts: the text plain, the command in the accent color. */
+export const updateNoticeParts = (version: string, name: string = DEFAULT_NAME): BannerPart[] => {
+  const full = updateNoticeText(version, name)
+  const cmd = `/${name}-update`
+  return [{ text: full.slice(0, full.length - cmd.length), tone: 'plain' }, { text: cmd, tone: 'accent', bold: true }]
 }
 
 /**
@@ -457,6 +467,8 @@ export function bannerLines(b: BannerBoard, root: string, home: string, driving:
   const room4 = w - (wide && logo[3] !== undefined ? logo[3].length + 1 : 0)
   const warn = driveWarning(driving, b.tasks, nowMs ?? Date.now(), name, room4, b.driver)
   if (warn) texts.push([{ text: warn, tone: 'warning' }])
+  // T-1284: a newer symcc is out
+  if (b.newer_version) texts.push(updateNoticeParts(b.newer_version, name))
   // The fixed lines sit beside the drawing; the drawing's lower lines (the clef's hook) stand alone when nothing
   // is beside them, and the counts line goes under the drawing, from the left edge, so it keeps the full width.
   if (wide) texts.push(...Array.from({ length: Math.max(0, ICON_ART.length - texts.length) }, () => [] as BannerPart[]))

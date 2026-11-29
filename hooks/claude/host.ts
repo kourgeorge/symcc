@@ -37,6 +37,8 @@ export const CLAUDE_WORDS: Required<HostWords> = {
   app: 'Claude Code',
   backToBoard: 'ctrl+x tab',
   updateSteps: 'claude plugin marketplace update symcc, then claude plugin update symcc@symcc, then /reload-plugins',
+  updateWith: 'claude',
+  updateDone: 'Close and reopen Claude Code (in VS Code: reload the window)',
 }
 
 /** An error from a start, marked when it only means the agent type isn't there yet (see notReadyYet in host.ts). */

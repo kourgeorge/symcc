@@ -27,7 +27,7 @@ After any of them, keep the board out of git in each project: `echo ".symcc/" >>
 
   To try it from a clone instead, with nothing installed, see [the reference](reference.md#install-other-ways-and-fixes).
 - **Start it and see the board:** `cd` into your project and run `claude`. Type `/symcc-init` once in the folder you want the board in; it makes the board and opens the panel. Later, `/symcc` opens the board again.
-- **Update** (then start Claude Code again):
+- **Update** (then start Claude Code again): type `/symcc-update` in Claude Code, or run:
 
   ```bash
   claude plugin marketplace update symcc && claude plugin update symcc@symcc
@@ -47,7 +47,7 @@ Use this to run Claude's agents inside VS Code. You need only the Claude Code ex
   ```
 
 - **Start it and see the board:** open your project folder in VS Code, open the Claude Code panel, and type `/symcc-init` once (later, `/symcc`). The board there is clicked, not typed: see [In VS Code](#in-vs-code).
-- **Update:** the same as in the terminal, `claude plugin marketplace update symcc && claude plugin update symcc@symcc`, then reload the VS Code window.
+- **Update:** type `/symcc-update`, or the same as in the terminal, `claude plugin marketplace update symcc && claude plugin update symcc@symcc`, then reload the VS Code window.
 - **Common trouble:** `/symcc` is unknown? The plugin was installed after the panel started: reload the window (**Developer: Reload Window**).
 
 ### Install in OpenCode
@@ -68,7 +68,7 @@ Use this to run Claude's agents inside VS Code. You need only the Claude Code ex
   ```
 
 - **Start it and see the board:** `cd` into your project, run `opencode`, open a session and type `/symcc-init` once. The board panel opens next to the session; `/symcc-board` opens or closes it later.
-- **Update:** `opencode plugin update` for the first way; `git pull` in the clone for the second. Then restart OpenCode.
+- **Update:** type `/symcc-update`, or run `opencode plugin update` for the first way; `git pull` in the clone for the second. Then restart OpenCode.
 - **Common trouble:** "Plugin failed": check `opencode --version` says 2.3 or higher. More in [Install details in OpenCode](#install-details-in-opencode).
 
 ### Install in Copilot CLI
@@ -82,7 +82,7 @@ Use this to run Claude's agents inside VS Code. You need only the Claude Code ex
   ```
 
 - **Start it and see the board:** `cd` into your project and run `copilot --experimental` (extensions are still experimental; without it symcc does not load). Say yes when Copilot asks you to trust the folder, then type `/symcc-init` once. There is no board panel yet: `/symcc` prints the board as text in the chat.
-- **Update:**
+- **Update:** type `/symcc-update`, or run:
 
   ```bash
   copilot plugin marketplace update symcc
@@ -119,7 +119,7 @@ Use this to run Claude's agents inside VS Code. You need only the Claude Code ex
 
   Once the extension is published, this one command will be enough: `code --install-extension kourgeorge.symcc` (or `cursor --install-extension kourgeorge.symcc`).
 - **Start it and see the board:** open a project folder that is a git repository and click the symcc icon in the activity bar. Run **symcc: Set up symcc in this project** (or tell the lead `/symcc-init`) once.
-- **Update:** pull the clone (`git pull` in `<symcc clone>`), build and install the `.vsix` again as above, then run **symcc: Restart symcc**. When you update the symcc plugin itself, run **symcc: Restart symcc** too.
+- **Update:** `/symcc-update` tells you when a newer symcc is out and prints these steps (it builds nothing here): pull the clone (`git pull` in `<symcc clone>`), build and install the `.vsix` again as above, then run **symcc: Restart symcc**. When you update the symcc plugin itself, run **symcc: Restart symcc** too.
 - **Common trouble:** the sidebar says symcc is not installed? Install it with one of the programs above, or point `symcc.pluginPath` at your clone, then run **symcc: Look for the installed symcc again**. More in [Using symcc in VS Code and Cursor](#using-symcc-in-vs-code-and-cursor).
 
 ## Claude Code

@@ -132,6 +132,10 @@ export type HostWords = {
   backToBoard?: string
   /** how to update symcc here, the part after "To update: " (Claude Code: its plugin commands); '' (the default) says only "update it" */
   updateSteps?: string
+  /** T-1284: the program /<name>-update updates symcc for; '' (the default) prints the steps for the VS Code / Cursor extension */
+  updateWith?: 'claude' | 'copilot' | 'opencode' | ''
+  /** T-1284: what to do after the update, before " to start 0.6.5." (Claude Code: "Close and reopen Claude Code (in VS Code: reload the window)") */
+  updateDone?: string
 }
 
 /**
@@ -147,6 +151,8 @@ export const SYMCC_WORDS: Required<HostWords> = {
   app: 'the app',
   backToBoard: '',
   updateSteps: '',
+  updateWith: '',
+  updateDone: 'Restart the app',
 }
 
 /** A host's words with symcc's own for every word it leaves out. */

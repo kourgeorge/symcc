@@ -39,7 +39,7 @@ function ready() {
   return fakeHost({}).host
 }
 
-const answer = (version: string) => async () => ({ ok: true, text: async () => JSON.stringify({ name: 'symcc', version }) })
+const answer = (version: string) => async () => ({ ok: true, text: async () => JSON.stringify({ name: 'symcc', plugins: [{ name: 'symcc', version }] }) })
 
 test('a newer minor reaches the lead once', async () => {
   const host = ready()
@@ -59,7 +59,7 @@ test('a patch release, a bad answer or a failing fetch adds nothing', async () =
 })
 
 test('the host fetch is used when there is no global fetch (Claude Code)', async () => {
-  const host = { ...ready(), httpFetch: async () => ({ ok: true, text: JSON.stringify({ version: '0.6.3' }) }) }
+  const host = { ...ready(), httpFetch: async () => ({ ok: true, text: JSON.stringify({ plugins: [{ name: 'symcc', version: '0.6.3' }] }) }) }
   await withFetch(undefined, () => checkForUpdate(host))
   expect(leadQueue.filter(t => t.includes('0.6.3 is out')).length).toBe(1)
 })

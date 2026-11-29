@@ -11,7 +11,8 @@ import { changeRole } from './roles'
 import { changeKind } from './kinds'
 import { scheduleScouts, runScoutNow, setScoutPaused, unreadableScoutsText } from './scouts'
 import { leadScouts } from './scout-edit'
-import { S, scoutState, hasWorker } from './state'
+import { S, scoutState, hasWorker, loadVersion } from './state'
+import { updateText } from './update-check'
 import { load, findRoot, startingText } from './store'
 import { noteForLead, tellLead, brief } from './tell'
 import { playable } from './voice'
@@ -52,6 +53,7 @@ export function COMMANDS(features: HostFeatures = ALL_FEATURES): { name: string;
     { name: `${S.N.name}-enable`, description: `Turn ${S.N.name} on in this window: the project too if it was disabled, in the mode the board had` },
     { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects, and "git" makes it a repo first if you want that; where a board exists it changes nothing`, argumentHint: '[git]' },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
+    { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: '[topic]' },
   ]
 }
@@ -111,7 +113,13 @@ export type CommandAnswer = { text: string; isTextDisplayOnly?: true }
 export async function runCommand(host: Host, command: string, args: string): Promise<CommandAnswer | null> {
   const isStats = command === `${S.N.name}-stats`
   const isDoctor = command === `${S.N.name}-doctor`
-  if (!isStats && !isDoctor && !commandNames(S.N.name).includes(command)) return null
+  const isUpdate = command === `${S.N.name}-update`
+  if (!isStats && !isDoctor && !isUpdate && !commandNames(S.N.name).includes(command)) return null
+  // T-1284: needs no board and no project folder
+  if (isUpdate) {
+    await loadVersion(host)
+    return { text: await updateText(host).catch((err: Error) => `Could not update: ${err.message}`), isTextDisplayOnly: true }
+  }
   // Before session start set the project folder (a plugin reload): learn it from the session first;
   // if it still isn't known, answer and write nothing (never a board or lock path from "/").
   if (!(await findRoot(host))) return { text: startingText(), isTextDisplayOnly: true }

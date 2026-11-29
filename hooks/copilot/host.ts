@@ -26,6 +26,8 @@ export const COPILOT_WORDS: HostWords = {
   askPopup: '',
   assistant: 'Copilot',
   app: 'Copilot CLI',
+  updateWith: 'copilot',
+  updateDone: 'Restart Copilot CLI',
 }
 
 /** Why agents can't start: the Copilot host was given no agents (no SDK). Marked "not ready", so a task waits. */

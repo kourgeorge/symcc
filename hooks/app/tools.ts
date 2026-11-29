@@ -212,6 +212,8 @@ ${features.panel ? '' : `  /${S.N.name}-board               show the board panel
                        "fix" cleans up every item it offers, "fix b-T-5 w-T-5" only those. For a dropped
                        task, fix also deletes its folder with unsaved changes and its unmerged
                        branch (they can't be got back); for other tasks such work is only listed
+  /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
+                       (the extension: prints the steps)
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks · l live · s scouts · c settings · m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify, scout_findings and

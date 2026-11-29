@@ -73,7 +73,7 @@ claude plugin install symcc@symcc
 
 Inside a session, `/plugin install symcc --marketplace kourgeorge/symcc` works too. It
 installs for you (user scope); add `--scope project` to share it with your project.
-Update (then restart Claude Code) and uninstall:
+Update (type `/symcc-update`, or run these; then restart Claude Code) and uninstall:
 
 ```bash
 claude plugin marketplace update symcc && claude plugin update symcc@symcc
@@ -168,6 +168,7 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 | `/symcc-init [git]` | Create `.symcc/` with the board in the folder Claude started in (a board in a parent folder does not matter), turn symcc on, become the lead, add the example scouts and open the panel. In a folder that is not a repo the board is a control center that works with projects; `/symcc-init git` makes the folder a repo first, if you want that. Where `.symcc/` already exists it changes nothing |
 | `/symcc-disable here` | Turn symcc off in this window only (plain Claude here). It is kept in this session, not in `board.json`; other windows are not changed. If this window drives the board, it hands driving over |
 | `/symcc-drive` | Make this session drive the board (start workers, merge, run scouts). If another session drives, it hands over within 30 s: its running workers stop and restart here from their kept folders and branches, without using up a try. If it doesn't answer within 3 minutes, this session takes over anyway. The other windows name the driver: "this window follows (driver started Nov 23 09:26, active 3 min ago); /symcc-drive to drive from here" (lead.json keeps `since` and `active` for it) |
+| `/symcc-update` | Check GitHub for a newer symcc and, if there is one, update it for the client you are in (Claude Code, Copilot CLI, OpenCode), one command at a time, showing each result. In the VS Code / Cursor extension it prints the steps instead. When a newer version is out, the banner says so: `symcc 0.6.5 is out · /symcc-update` (checked once per session) |
 | `/symcc-help [topic]` | The built-in manual |
 
 Task types: `investigation` hands back an answer for you to read; `errand` is work outside the project or with nothing to merge (make or tidy files elsewhere such as ~/Desktop, gather, write, run something; its worker may write outside the project where the task says: name the outside folder in the errand's files as an absolute path, e.g. `/Users/me/Desktop/talk/`) and ends done on its own with the worker's report, in every mode. Neither is merged. Every other task type runs like a change: committed, tested and merged.

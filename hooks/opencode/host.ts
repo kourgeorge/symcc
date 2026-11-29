@@ -28,6 +28,8 @@ export const OPENCODE_WORDS: HostWords = {
   fileTools: 'read, edit and write',
   planMode: "OpenCode's Plan agent (Tab switches to it)",
   askPopup: '',
+  updateWith: 'opencode',
+  updateDone: 'Restart OpenCode',
 }
 
 /** The symcc folder this file ships in (where roles/, kinds/, examples/ and .claude-plugin/plugin.json are). */
