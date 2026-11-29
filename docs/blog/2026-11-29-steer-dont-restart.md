@@ -51,11 +51,14 @@ So if you have a note and an answer for the same task, the lead sends them toget
 Sometimes the note can't reach a worker. Then the task restarts with the note, as it did before, and the lead is told why. This happens when:
 
 - the runner takes no messages (for example a worker started as a one-shot `-p` process);
-- the worker has already handed back its work;
-- the checker is running on the task;
-- the task is merging.
+- the message could not be sent;
+- the worker has already handed back its work, but its check and merge are not running yet.
 
 Nothing is lost in these cases. The note is in the details, and the new try starts with it.
+
+## When the note is refused
+
+While the task's work is being checked, tested or merged, the change is refused and nothing is saved. The lead is told "T-5 is being tested and merged; try again in a moment" (or "T-5 is being merged; wait a moment"). It then waits for that to end. If the task failed and went back to work, the lead sends the note again. If it merged, the task is done, so the lead adds a new task with the note instead.
 
 ## A fair comparison with agent teams
 

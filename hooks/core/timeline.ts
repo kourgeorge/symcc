@@ -95,6 +95,9 @@ export function afterChangedLine(before: readonly string[], after: readonly stri
 /** 'the owner answered: “...”', cut to ANSWER_LINE_CHARS. */
 export const ownerAnsweredLine = (answer: string) => quotedLine('the owner answered', answer)
 
+/** 'the lead asked: “...”', cut to ANSWER_LINE_CHARS. */
+export const leadAskedLine = (question: string) => quotedLine('the lead asked', question)
+
 /** '<words>: “<text>”', the text on one line and cut to ANSWER_LINE_CHARS. */
 const quotedLine = (words: string, text: string) => `${words}: “${ellipsis(squash(text), ANSWER_LINE_CHARS)}”`
 

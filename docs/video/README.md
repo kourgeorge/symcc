@@ -90,14 +90,18 @@ and `docs/video/symcc_organization_thumbnail.png`. The same checks work: `--time
 
 ## Steering recording (real, not drawn)
 
-`steering/` holds a real recording of steering a running worker: `steering.mp4` (74 seconds,
-1280x720), `steering.gif` (a 22-second preview), and three stills (the lead's "sent to its running
+`steering/` holds a real recording of steering a running worker: `steering.mp4` (71 seconds,
+1280x720), `steering.gif` (a 20-second preview), and three stills (the lead's "sent to its running
 worker" reply, the note arriving in the worker's own view, and the task timeline's `lead steered
 the worker` line). Unlike the other videos here, nothing is drawn: it is real Claude Code with
 this plugin (`claude --plugin-dir`, project settings only) in a throwaway demo repo (a tiny Python
-`todo.py` with a pytest test that sleeps 12 seconds, so the worker runs long enough to steer),
-run inside tmux at 120x34. The pane was snapshotted about 8 times a second, then the snapshots
-were drawn with Pillow (Menlo) and joined with ffmpeg. Long waits are sped up (the "faster"
-label shows when), and the four captions are only an overlay; the terminal text is never changed.
-The recording script is not kept in the repo: Claude's replies differ on every run, so a rebuild
-would not give the same video.
+`todo.py` with a pytest test that sleeps 25 seconds, so the worker runs long enough to steer),
+run inside tmux at a fixed 120x34. The pane was snapshotted about 8 times a second with
+`tmux capture-pane -e -p -N`; `-N` keeps the trailing spaces and their colors, which is what keeps
+the board panel's light background solid (without it the empty ends of lines and the empty lines
+turn black). The snapshots were drawn with Pillow (Menlo) and joined with ffmpeg: every row is
+padded to the full 120 cells and a padded cell only gets a background when tmux reported one; no
+color is made up. Long waits are sped up (the "faster" label shows when), and the four captions are
+only an overlay in a strip under the terminal; the terminal text is never changed. At one point the
+worker asks to approve a command; that is real and was approved by hand. The recording script is
+not kept in the repo: Claude's replies differ on every run, so a rebuild would not give the same video.
