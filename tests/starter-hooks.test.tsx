@@ -55,6 +55,7 @@ function fake$(starter: (n: number) => unknown = n => ({ agentId: `starter-${n}`
       },
       list: async () => [],
     },
+    env: { get: async () => undefined, set: async () => ({}) },
     prompt: { submit: async (p: { text: string }) => (prompts.push(p.text), { isDelivered: true }) },
     fs: { read: fsCall('read'), write: fsCall('write'), exists: fsCall('exists'), list: fsCall('list'), stat: fsCall('stat') },
     clock: { after: (ms: number, f: () => void) => (timers.push({ ms, f }), { cancel() {} }), every: () => ({ cancel() {} }), sleep: async () => {} },
