@@ -20,10 +20,10 @@ const AGO3 = now - 3 * DAY
 const AGO20 = now - 20 * DAY
 
 test('a call recorded twice counts once; saved days stay when the host gives nothing', () => {
-  const c = [{ id: 'a', atMs: YEST, tokens: { input: 100 } }]
+  const c = [{ session: 's', id: 'a', atMs: YEST, tokens: { input: 100 } }]
   const one = addLeadCalls(null, c, now)!
   expect(addLeadCalls(one, c, now)).toBe(null)
-  const two = addLeadCalls(one, [...c, { id: 'b', atMs: YEST, tokens: { input: 5 } }], now)!
+  const two = addLeadCalls(one, [...c, { session: 's', id: 'b', atMs: YEST, tokens: { input: 5 } }], now)!
   const f = parseLeadUsage(two)
   expect(f.days[dayOf(YEST, 0)!]).toEqual({ calls: 2, tokens: { input: 105 } })
   expect(leadDayTotals(f.days, { from: YEST, to: YEST }).calls).toBe(2)
@@ -31,23 +31,23 @@ test('a call recorded twice counts once; saved days stay when the host gives not
 
 test('several calls of one old day in one batch are all saved, and read again add nothing', () => {
   const t = now - 20 * DAY
-  const batch = [{ id: 'a', atMs: t, tokens: { input: 10 } }, { id: 'b', atMs: t + 1000, tokens: { input: 20 } }, { id: 'c', atMs: t + 2000, tokens: { input: 30 } }]
+  const batch = [{ session: 's', id: 'a', atMs: t, tokens: { input: 10 } }, { session: 's', id: 'b', atMs: t + 1000, tokens: { input: 20 } }, { session: 's', id: 'c', atMs: t + 2000, tokens: { input: 30 } }]
   const one = addLeadCalls(null, batch, now)!
   expect(parseLeadUsage(one).days[dayOf(t, 0)!]).toEqual({ calls: 3, tokens: { input: 60 } })
   expect(addLeadCalls(one, batch, now)).toBe(null)
 })
 
-test('an old day saved partly gets an earlier call later; a short read after a long one keeps all days', () => {
+test('an old day saved partly gets an earlier call of another session later; a short read after a long one keeps all days', () => {
   const t = now - 14 * DAY
-  const a = addLeadCalls(null, [{ id: 'late', atMs: t, tokens: { input: 10 } }], now)!
-  const b = addLeadCalls(a, [{ id: 'early', atMs: t - 3600000, tokens: { input: 5 } }, { id: 'late', atMs: t, tokens: { input: 10 } }], now)
+  const a = addLeadCalls(null, [{ session: 's', id: 'late', atMs: t, tokens: { input: 10 } }], now)!
+  const b = addLeadCalls(a, [{ session: 's2', id: 'early', atMs: t - 3600000, tokens: { input: 5 } }, { session: 's', id: 'late', atMs: t, tokens: { input: 10 } }], now)
   expect(b).not.toBe(null)
-  const long = addLeadCalls(null, [{ id: 'x', atMs: now - 30 * DAY, tokens: { input: 1 } }, { id: 'y', atMs: now - 12 * DAY, tokens: { input: 2 } }], now)!
-  const short = addLeadCalls(long, [{ id: 'y', atMs: now - 12 * DAY, tokens: { input: 2 } }, { id: 'z', atMs: now - DAY, tokens: { input: 3 } }], now)!
+  const long = addLeadCalls(null, [{ session: 's', id: 'x', atMs: now - 30 * DAY, tokens: { input: 1 } }, { session: 's', id: 'y', atMs: now - 12 * DAY, tokens: { input: 2 } }], now)!
+  const short = addLeadCalls(long, [{ session: 's', id: 'y', atMs: now - 12 * DAY, tokens: { input: 2 } }, { session: 's', id: 'z', atMs: now - DAY, tokens: { input: 3 } }], now)!
   expect(Object.keys(parseLeadUsage(short).days).length).toBe(3)
 })
 
-function world(lead: () => { id: string; atMs: number; tokens: { input: number } }[], features = {}) {
+function world(lead: () => { session: string; id: string; atMs: number; tokens: { input: number } }[], features = {}) {
   const files = new Map<string, string>()
   files.set('/repo/.symcc/scouts.json', addScoutRun(null, 'bugs', { endMs: AGO3, ms: 1, tokens: { input: 7 } }))
   const g = fakeHost({ features, fs: memoryFs(files), lead: { send: async () => undefined, usage: async () => ({ lead: lead() }) } })
@@ -57,7 +57,7 @@ function world(lead: () => { id: string; atMs: number; tokens: { input: number }
 test('yesterday and last 7 days include lead and scouts, match the stats, and stay after the host forgets', async () => {
   resetTodayTeam()
   S.root = '/repo'
-  let calls = [{ id: 'y', atMs: YEST, tokens: { input: 1000 } }, { id: 'w', atMs: AGO3, tokens: { input: 200 } }, { id: 'o', atMs: AGO20, tokens: { input: 9 } }]
+  let calls = [{ session: 's', id: 'y', atMs: YEST, tokens: { input: 1000 } }, { session: 's', id: 'w', atMs: AGO3, tokens: { input: 200 } }, { session: 's', id: 'o', atMs: AGO20, tokens: { input: 9 } }]
   const { g, files } = world(() => calls)
   const t = await readTodayTeam(g.host, [], now)
   // yesterday: lead 1000; week: lead 1000 + 200 and the scout's 7
@@ -83,8 +83,8 @@ test('yesterday and last 7 days include lead and scouts, match the stats, and st
 test('a file holding the last days still gets older log history for a longer range, once', async () => {
   resetTodayTeam()
   S.root = '/repo'
-  const old = [{ id: 'o1', atMs: now - 15 * DAY, tokens: { input: 40 } }, { id: 'o2', atMs: now - 25 * DAY, tokens: { input: 50 } }]
-  const recent = [{ id: 'y', atMs: YEST, tokens: { input: 1000 } }]
+  const old = [{ session: 'old', id: 'o1', atMs: now - 15 * DAY, tokens: { input: 40 } }, { session: 'old2', id: 'o2', atMs: now - 25 * DAY, tokens: { input: 50 } }]
+  const recent = [{ session: 's', id: 'y', atMs: YEST, tokens: { input: 1000 } }]
   let calls = recent
   const { g, files } = world(() => calls)
   await readTodayTeam(g.host, [], now)
@@ -102,8 +102,31 @@ test('a file holding the last days still gets older log history for a longer ran
 test('a host with leadUsage off adds nothing and breaks nothing', async () => {
   resetTodayTeam()
   S.root = '/repo'
-  const { g, files } = world(() => [{ id: 'y', atMs: YEST, tokens: { input: 1000 } }], { leadUsage: false })
+  const { g, files } = world(() => [{ session: 's', id: 'y', atMs: YEST, tokens: { input: 1000 } }], { leadUsage: false })
   const t = await readTodayTeam(g.host, [], now)
   expect(t?.past).toEqual({ yesterday: 0, week: 7 })
   expect(files.has('/repo/.symcc/lead-usage.json')).toBe(false)
+})
+
+test('100,000 calls over 60 days keep the file small; a log read twice or in two parts counts each call once', () => {
+  const all = Array.from({ length: 100_000 }, (_, i) => ({ session: `s${i % 30}`, id: `m${i}`, atMs: now - 60 * DAY + Math.floor((i / 100_000) * 60 * DAY), tokens: { input: 1 } }))
+  const text = addLeadCalls(null, all, now)!
+  expect(text.length).toBeLessThan(100_000)
+  expect(leadDayTotals(parseLeadUsage(text).days, {}).calls).toBe(100_000)
+  expect(addLeadCalls(text, all, now)).toBe(null)
+  const calls = [1, 2, 3, 4].map(i => ({ session: 'p', id: `c${i}`, atMs: YEST + i, tokens: { input: i } }))
+  const a = addLeadCalls(null, calls.slice(0, 2), now)!
+  const b = addLeadCalls(a, calls, now)!
+  expect(leadDayTotals(parseLeadUsage(b).days, {}).calls).toBe(4)
+})
+
+test('a lead-usage.json the host cannot read is not overwritten', async () => {
+  resetTodayTeam()
+  S.root = '/repo'
+  const { g, files } = world(() => [{ session: 's', id: 'y', atMs: YEST, tokens: { input: 1000 } }])
+  files.set('/repo/.symcc/lead-usage.json', '{}')
+  const read = g.host.fs.read
+  g.host.fs.read = async (p: string) => (p.endsWith('lead-usage.json') ? Promise.reject(new Error('too big')) : read(p))
+  await readTodayTeam(g.host, [], now)
+  expect(files.get('/repo/.symcc/lead-usage.json')).toBe('{}')
 })

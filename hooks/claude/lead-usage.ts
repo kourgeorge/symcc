@@ -14,7 +14,7 @@ export const LEAD_LOGS = "Claude Code's session logs"
  * The lead's calls in one session log (Claude Code's <session>.jsonl): only assistant lines of the main chat
  * (not sidechains) with usage; only the usage numbers are read. A call written over several lines counts once.
  */
-export function leadCalls(jsonl: string): LeadCall[] {
+export function leadCalls(jsonl: string, session?: string): LeadCall[] {
   const byId = new Map<string, LeadCall>()
   let n = 0
   for (const line of String(jsonl ?? '').split('\n')) {
@@ -29,7 +29,7 @@ export function leadCalls(jsonl: string): LeadCall[] {
     const id = typeof m!.id === 'string' && m!.id ? m!.id : `line-${n++}`
     const atMs = Date.parse(typeof o.timestamp === 'string' ? o.timestamp : '')
     const old = byId.get(id)
-    if (!old || tokenCount(tokens) > tokenCount(old.tokens)) byId.set(id, { id, atMs, tokens, from: LEAD_LOGS })
+    if (!old || tokenCount(tokens) > tokenCount(old.tokens)) byId.set(id, { id, atMs, ...(session ? { session } : {}), tokens, from: LEAD_LOGS })
   }
   return [...byId.values()]
 }
@@ -124,7 +124,7 @@ export async function leadUsage($: Pick<Host, 'env' | 'fs' | 'run'>, root: strin
     let text = f.size > READ_LIMIT ? null : await $.fs.read(path).catch(() => null)
     if (text === null) text = await bigLogUsageLines($, path)
     if (text === null) { unread++; continue }
-    const calls = leadCalls(String(text))
+    const calls = leadCalls(String(text), f.name.slice(0, -'.jsonl'.length))
     if (calls.length) sessions++
     for (const c of calls) lead.set(c.id, c)
   }

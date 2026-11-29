@@ -16,7 +16,9 @@ export async function recordLeadUsage(host: Host, range: StatsRange, nowMs: numb
   const text = await host.fs.read(file).catch(() => null)
   if (!host.features.leadUsage) return { usage: null, file: parseLeadUsage(text) }
   const usage = await host.lead.usage(S.root, range, nowMs).catch(() => null)
-  const next = usage && Array.isArray(usage.lead) ? addLeadCalls(text, usage.lead, nowMs) : null
+  // a file that exists but can't be read (e.g. over the host's read limit) is never overwritten: that would lose its history
+  const unreadable = text === null && (await host.fs.exists(file).catch(() => false))
+  const next = !unreadable && usage && Array.isArray(usage.lead) ? addLeadCalls(text, usage.lead, nowMs) : null
   if (next !== null) await host.fs.write(file, next).catch(() => {})
   return { usage, file: parseLeadUsage(next ?? text) }
 }

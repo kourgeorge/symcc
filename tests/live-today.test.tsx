@@ -157,7 +157,7 @@ function todayTeamHost(now: number) {
   const files = new Map([[`/repo/${scoutRunsFile('bugs', 'symcc')}`, JSON.stringify({ runs: [{ started: new Date(started).toISOString(), ended: new Date(ended).toISOString(), outcome: 'found', findings: 1, tokens: { input: 400_000 } }, { started: null, ended: new Date(now - 3 * 86_400_000).toISOString(), outcome: 'found', findings: 1, tokens: { input: 9 } }] })]])
   const g = fakeHost({
     fs: memoryFs(files),
-    lead: { send: async () => undefined, usage: async () => ({ lead: [{ id: 'a', atMs: inToday(now, 0.9), tokens: { input: 70_000 } }, { id: 'b', atMs: now - 3 * 86_400_000, tokens: { input: 5 } }] }) },
+    lead: { send: async () => undefined, usage: async () => ({ lead: [{ session: 's', id: 'a', atMs: inToday(now, 0.9), tokens: { input: 70_000 } }, { session: 's', id: 'b', atMs: now - 3 * 86_400_000, tokens: { input: 5 } }] }) },
     session: { id: async () => 'me', repo: async () => null, root: async () => '/', usage: async () => ({ cost: { usd: 3.5 } }) },
   })
   return { g, scoutMs: ended - started }
@@ -200,7 +200,7 @@ test('T-769: publish itself reads ▍Today\'s team figures on a host with no pan
   const now = Date.now()
   const g = fakeHost({
     features: { panel: false, band: false, leadUsage: true },
-    lead: { send: async () => undefined, usage: async () => ({ lead: [{ id: 'a', atMs: inToday(now, 0.5), tokens: { input: 70_000 } }] }) },
+    lead: { send: async () => undefined, usage: async () => ({ lead: [{ session: 's', id: 'a', atMs: inToday(now, 0.5), tokens: { input: 70_000 } }] }) },
     session: { id: async () => 'me', repo: async () => null, root: async () => '/', usage: async () => ({ cost: { usd: 3.5 } }) },
   })
   await publish(g.host, emptyBoard())

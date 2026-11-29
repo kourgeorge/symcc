@@ -744,7 +744,7 @@ export const STAGES_NOTE = 'read from each done task\'s tries (work) and its tim
 
 /** One API call of the lead, as the host's adapter reads it (for Claude Code, see claude/lead-usage.ts): its message id,
  *  when, its tokens (each kind apart), and where it was read from (shown by /<name>-stats full). */
-export type LeadCall = { id: string; atMs: number; tokens: SymccTokens; from?: string }
+export type LeadCall = { id: string; atMs: number; /** T-1293: the session (log) it came from; the saved file keeps one marker per session */ session?: string; tokens: SymccTokens; from?: string }
 
 /** The time span a range covers, in ms ([from, to], either open); for an id range, from the first task made to the last change. */
 export function rangeSpan(r: StatsRange, tasks: Pick<SymccTask, 'created_at' | 'updated_at'>[], nowMs: number): { from?: number; to?: number } {
