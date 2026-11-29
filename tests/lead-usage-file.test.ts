@@ -37,6 +37,16 @@ test('several calls of one old day in one batch are all saved, and read again ad
   expect(addLeadCalls(one, batch, now)).toBe(null)
 })
 
+test('an old day saved partly gets an earlier call later; a short read after a long one keeps all days', () => {
+  const t = now - 14 * DAY
+  const a = addLeadCalls(null, [{ id: 'late', atMs: t, tokens: { input: 10 } }], now)!
+  const b = addLeadCalls(a, [{ id: 'early', atMs: t - 3600000, tokens: { input: 5 } }, { id: 'late', atMs: t, tokens: { input: 10 } }], now)
+  expect(b).not.toBe(null)
+  const long = addLeadCalls(null, [{ id: 'x', atMs: now - 30 * DAY, tokens: { input: 1 } }, { id: 'y', atMs: now - 12 * DAY, tokens: { input: 2 } }], now)!
+  const short = addLeadCalls(long, [{ id: 'y', atMs: now - 12 * DAY, tokens: { input: 2 } }, { id: 'z', atMs: now - DAY, tokens: { input: 3 } }], now)!
+  expect(Object.keys(parseLeadUsage(short).days).length).toBe(3)
+})
+
 function world(lead: () => { id: string; atMs: number; tokens: { input: number } }[], features = {}) {
   const files = new Map<string, string>()
   files.set('/repo/.symcc/scouts.json', addScoutRun(null, 'bugs', { endMs: AGO3, ms: 1, tokens: { input: 7 } }))

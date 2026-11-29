@@ -11,8 +11,6 @@ export type LeadDay = { calls: number; tokens: SymccTokens }
 export type LeadUsageFile = { days: Record<string, LeadDay>; seen: Record<string, number> }
 
 const DAY = 86_400_000
-/** A call older than this (before the file's first fill) is not added, and its id is no longer remembered. */
-const SEEN_DAYS = 10
 const KEEP_DAYS = 365
 
 /** The saved file's text read; {} days and seen for a missing or broken file. */
@@ -33,28 +31,27 @@ export function parseLeadUsage(text: string | null | undefined): LeadUsageFile {
 
 /**
  * The file's text `text` with the calls not yet counted added (each call by its id, once); `text` unchanged (same string) when
- * none is new. Calls of the last 10 days are taken once each (by id); an older call only when the file has no figure for its day
- * yet (history the host still holds is saved once; a saved old day is never changed).
+ * none is new. Every call is taken once by its id, whatever its age; ids stay as long as their day is kept.
  */
 export function addLeadCalls(text: string | null | undefined, calls: readonly { id: string; atMs: number; tokens: SymccTokens }[], nowMs: number): string | null {
   const f = parseLeadUsage(text)
-  const cutoff = nowMs - SEEN_DAYS * DAY
   let added = 0
-  // the days the file had before this batch: an old call is judged by these, not by days this batch fills
-  const had = new Set(Object.keys(f.days))
   for (const c of calls) {
     const day = dayOf(c.atMs, 0)
-    // an old call is only taken for a day the file did not have yet (a day of the host's log history not saved before)
-    if (!c.id || !day || f.seen[c.id] !== undefined || (c.atMs < cutoff && had.has(day))) continue
+    if (!c.id || !day || f.seen[c.id] !== undefined) continue
     f.seen[c.id] = c.atMs
     const cur = f.days[day]
     f.days[day] = { calls: (cur?.calls ?? 0) + 1, tokens: addTokens(cur?.tokens, c.tokens) }
     added++
   }
   if (!added) return null
-  for (const [id, at] of Object.entries(f.seen)) if (at < cutoff) delete f.seen[id]
   const from = dayOf(nowMs - KEEP_DAYS * DAY, 0)
   for (const k of Object.keys(f.days)) if (from && k < from) delete f.days[k]
+  // ids stay as long as their day is kept
+  for (const [id, at] of Object.entries(f.seen)) {
+    const d = dayOf(at, 0)
+    if (from && d && d < from) delete f.seen[id]
+  }
   return JSON.stringify(f, null, 2) + '\n'
 }
 
