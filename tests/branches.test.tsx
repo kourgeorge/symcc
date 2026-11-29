@@ -288,7 +288,7 @@ test('T-973: the VS Code Live tab has the Status, Tasks, Branches, Today and Org
   const backlog = liveView().value.tasks.filter(t => t.status === 'backlog').length
   for (const [k, label] of heads) {
     const b = await ui.find({ key: k })
-    expect([k, b?.type, b?.props.label, b?.text]).toEqual([k, 'Box', undefined, k === 'live-tasks-head' && backlog ? `${label}${backlog} backlog` : label])
+    expect([k, b?.type, b?.props.label, b?.text]).toEqual([k, 'Box', undefined, k === 'live-tasks-head' && backlog ? `${label}${backlog} backlog` : k === 'live-today-head' ? `${label}${String((await ui.find({ key: 'live-today-range' }))?.props.text)}` : label])
     expect([k, vsNodes(b).find(n => n.type === 'Text')?.props?.bold]).toEqual([k, true])
   }
   expect((await ui.findAll({ type: 'Button' })).filter(b => /^[▾▸]/.test(String(b.props.label)))).toEqual([])

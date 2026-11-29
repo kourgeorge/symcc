@@ -53,6 +53,7 @@ import { orgMemKeys, orgMemOfTopic, type OrgMemNote } from '../core/org-mem'
 import { type DefDraft, defsIn, settingsPlace, editOf, defEditPage, rolePromptPage, defPage, defsList, settingsBody, SETTINGS_OPEN, defEditKeys, settingGroupOf, roleListIds } from './board-view-settings'
 import { scoutsBody } from './board-view-scouts'
 import { orgMemPageTopic, orgMemIn, liveBody, orgMemBody } from './board-view-live'
+import type { TodayRange } from '../core/live-today'
 export * from './board-view-band'
 export * from './board-view-live'
 export * from './board-view-scouts'
@@ -232,7 +233,7 @@ export type PanelGroup = 'backlog' | 'done' | 'dropped'
  *  and (T-680) press a task page's button that has no key (Drop in review): `action`, its id in core's taskActions;
  *  and (T-706) on a role's or kind's edit page, change one of its boxes (`editField`) or press Save (`save`);
  *  and (T-946) open or fold an older day's row in the open Done group (`day`, "2026-11-22"). */
-export type PanelHit = { open: string } | { group: PanelGroup } | { more: 'backlog' } | { day: string } | { key: PanelKey } | { tab: PanelTab } | { scout: string } | { run: string } | { setting: SettingName } | { page: string } | { choice: number } | { settingGroup: string } | { action: TaskActionId } | { editField: DefEditField } | { save: true } | { report: ReportPick }
+export type PanelHit = { open: string } | { group: PanelGroup } | { more: 'backlog' } | { day: string } | { key: PanelKey } | { tab: PanelTab } | { scout: string } | { run: string } | { setting: SettingName } | { page: string } | { choice: number } | { settingGroup: string } | { action: TaskActionId } | { editField: DefEditField } | { save: true } | { report: ReportPick } | { range: TodayRange }
 
 /** One colored piece of a line, with what a click on it does (only the footer's key hints have one). */
 export type DrawSeg = Seg & { hit?: PanelHit }
@@ -287,6 +288,8 @@ export type PanelChoice = {
   backlogAll?: boolean
   /** T-946: the older days open in the Done group ("2026-11-22"), as the terminal's openDays; none when left out */
   openDays?: string[]
+  /** T-1281: the range the Live tab's Today section shows (today when left out) */
+  range?: TodayRange
 }
 
 /** An approve this panel sent: the task and when (ms). */
@@ -488,7 +491,7 @@ export function panelLines(f: ViewFile | null, choice: PanelChoice, nowMs: numbe
   if (tab === 'live') {
     // T-687: the Organizational memory page, opened from the button at the tab's bottom
     const topic = orgMemPageTopic(choice.opened)
-    body = topic !== null ? orgMemBody(f, choice.cursor, w, topic) : liveBody(f, choice.cursor, nowMs, w)
+    body = topic !== null ? orgMemBody(f, choice.cursor, w, topic) : liveBody(f, choice.cursor, nowMs, w, choice.range)
     keys = panelKeys(f, topic !== null ? choice.opened : '', 'live')
   } else if (tab === 'scouts') {
     body = scoutsBody(f, choice, nowMs, w)

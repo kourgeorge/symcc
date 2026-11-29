@@ -4,21 +4,45 @@ import { median, taskFigures } from './stats'
 import { padWidth, textWidth, wrapLine } from './width'
 import { agentMs, checkerTokensOf, tryCost, tryTokens, fmtCost, fmtDuration, fmtTokens, tokenCount, TOKEN_SIGN, fmtTok } from './runs'
 import { dayOf, localOffset } from './days'
+import type { ArchivedTotals } from './board-file'
 import { TOKENS_NOTE, type LiveView } from './live'
-import { marksOf, sentBackOf, type LiveSeg, segs, segText, fitText, ms, type TodayWho } from './live-seg'
+import { marksOf, sentBackOf, liveHeading, type LiveSeg, segs, segText, fitText, ms, type TodayWho } from './live-seg'
+
+/** T-1281: the range ▍Today shows: today (the default), yesterday, the 7 days before today, or all (the board and its archive). */
+export type TodayRange = 'today' | 'yesterday' | 'week' | 'all'
+/** The ranges in the order the key cycles them, with the words of the heading's choices and the heading's name. */
+export const TODAY_RANGES: readonly { range: TodayRange; label: string; name: string }[] = [
+  { range: 'today', label: 'today', name: 'Today' },
+  { range: 'yesterday', label: 'yesterday', name: 'Yesterday' },
+  { range: 'week', label: '7 days', name: 'Last 7 days' },
+  { range: 'all', label: 'all', name: 'All' },
+]
+/** The range after `r` (all comes back to today). */
+export const nextRange = (r: TodayRange): TodayRange => TODAY_RANGES[(TODAY_RANGES.findIndex(x => x.range === r) + 1) % TODAY_RANGES.length]!.range
+
+const DAY_MS = 86_400_000
+
+/** The stretch of time `range` covers at `nowMs`: `has(at)` says whether a time is in it (today: the owner's day as dayOf says), `dayStart` is the start of today. */
+function spanOf(range: TodayRange, nowMs: number, offsetMin: number) {
+  const today = dayOf(nowMs, offsetMin)
+  const shifted = nowMs + offsetMin * 60_000
+  const dayStart = nowMs - (((shifted % DAY_MS) + DAY_MS) % DAY_MS)
+  const from = range === 'today' ? dayStart : range === 'yesterday' ? dayStart - DAY_MS : range === 'week' ? dayStart - 7 * DAY_MS : -Infinity
+  const to = range === 'yesterday' || range === 'week' ? dayStart : Infinity
+  const has = (at: number | undefined): at is number => at !== undefined && (range === 'today' ? dayOf(at, offsetMin) === today : at >= from && at < to)
+  return { dayStart, from, to, has }
+}
 
 /** Today's numbers: tasks merged, checker send-backs, tasks failed, and the worker tries' tokens. */
 export type LiveToday = { merged: number; sentBack: number; failed: number; tokens: number }
 
 /** Today's numbers at `nowMs` (the owner's day, `offsetMin` east of UTC): merged (a "merged" timeline line today), sent back
  *  (the checker's send-backs today; a task given without its timeline, as a board view's done one, is counted by its
- *  timeline marks, see viewTask), failed (tasks failed now that failed today), tokens (of the tries that ended today, or run today). */
-export function liveToday(tasks: readonly SymccTask[], nowMs: number, offsetMin: number = localOffset(nowMs)): LiveToday {
-  const today = dayOf(nowMs, offsetMin)
-  const isToday = (iso: string | undefined) => {
-    const n = ms(iso)
-    return n !== undefined && dayOf(n, offsetMin) === today
-  }
+ *  timeline marks, see viewTask), failed (tasks failed now that failed today), tokens (of the tries that ended today, or run today).
+ *  T-1281: for another `range` the same figures of that range; "all" adds the archive's totals (`archived`: its done tasks and its tries' tokens). */
+export function liveToday(tasks: readonly SymccTask[], nowMs: number, offsetMin: number = localOffset(nowMs), range: TodayRange = 'today', archived?: ArchivedTotals): LiveToday {
+  const span = spanOf(range, nowMs, offsetMin)
+  const isToday = (iso: string | undefined) => span.has(ms(iso))
   let merged = 0
   let sentBack = 0
   let failed = 0
@@ -29,6 +53,10 @@ export function liveToday(tasks: readonly SymccTask[], nowMs: number, offsetMin:
     sentBack += sentBackOf(t, isToday).all
     if (t.status === 'failed' && isToday(t.updated_at)) failed++
     for (const r of t.runs ?? []) if (tryTokens(r) && isToday(r.ended ?? r.started)) tokens += tokenCount(tryTokens(r))
+  }
+  if (range === 'all' && archived) {
+    merged += archived.done
+    tokens += tokenCount(archived.tokens)
   }
   return { merged, sentBack, failed, tokens }
 }
@@ -101,6 +129,8 @@ export type TodayMore = {
   usd?: number
   who: { who: TodayWho; tokens: number }[]
   hours: number[]
+  /** T-1281: the figures are not of today (no cost "this session", the sparkline has no current hour) */
+  past?: boolean
   /** T-799: the lead's or the scouts' tokens today are known (so the Σ of everyone is complete) */
   teamKnown?: boolean
   /** T-781: of the tasks merged today with try data: the share merged on the first try (percent), the tries per task, and the checker's send-backs today */
@@ -112,12 +142,14 @@ export type TodayMore = {
 const HOUR = 3_600_000
 
 /** ▍Today's extra figures at `nowMs` (the same day as liveToday's), from the tasks and the view's `team`. */
-export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefined, nowMs: number, offsetMin: number = localOffset(nowMs)): TodayMore {
+export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefined, nowMs: number, offsetMin: number = localOffset(nowMs), range: TodayRange = 'today', archived?: ArchivedTotals): TodayMore {
+  // T-1281: the figures are of `range`; the lead's and scouts' figures (`team`) exist for today only, the hours for today and yesterday
+  const span = spanOf(range, nowMs, offsetMin)
   const today = dayOf(nowMs, offsetMin)
-  const shifted = nowMs + offsetMin * 60_000
-  const dayStart = nowMs - (((shifted % 86_400_000) + 86_400_000) % 86_400_000)
-  const hourOf = (at: number) => Math.floor((at - dayStart) / HOUR)
-  const isToday = (at: number | undefined): at is number => at !== undefined && dayOf(at, offsetMin) === today
+  const dayStart = span.dayStart
+  const hourBase = range === 'yesterday' ? dayStart - DAY_MS : dayStart
+  const hourOf = (at: number) => Math.floor((at - hourBase) / HOUR)
+  const isToday = span.has
   const hours = Array.from({ length: 24 }, () => 0)
   let workers = 0
   let checkers = 0
@@ -127,12 +159,15 @@ export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefin
   const toMerge: number[] = []
   const tries: number[] = []
   let checkerBack = 0
+  let usdSum = 0
   for (const t of tasks) {
     for (const r of t.runs ?? []) {
       const start = ms(r.started)
       const end = ms(r.ended)
-      workMs += agentMs(r, nowMs, dayStart)
+      workMs += agentMs(r, nowMs, span.from, span.to)
       const at = end ?? start
+      const cost = tryCost(r)
+      if (range !== 'today' && typeof cost === 'number' && Number.isFinite(cost) && isToday(at)) usdSum += cost
       if (!tryTokens(r) || !isToday(at)) continue
       const all = tokenCount(tryTokens(r))
       // T-785: the checkers' part from the try's checker entries
@@ -141,7 +176,7 @@ export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefin
       workers += all - chk
       checkers += chk
       const h = hourOf(at)
-      if (h >= 0 && h < 24) hours[h]! += all
+      if ((range === 'today' || range === 'yesterday') && h >= 0 && h < 24) hours[h]! += all
     }
     checkerBack += sentBackOf(t, at => isToday(ms(at))).checker
     const mergedAt = marksOf(t).filter(h => h.kind === 'merged').map(h => ms(h.at)).filter(isToday)
@@ -155,29 +190,37 @@ export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefin
     const first = ms(t.runs?.[0]?.started)
     if (first !== undefined && Math.max(...mergedAt) >= first) toMerge.push(Math.max(...mergedAt) - first)
   }
-  const mine = team && typeof team === 'object' && team.day === today ? team : undefined
+  const mine = range === 'today' && team && typeof team === 'object' && team.day === today ? team : undefined
   const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0)
   for (const [h, x] of (Array.isArray(mine?.hours) ? mine.hours : []).entries()) if (h < 24) hours[h]! += n(x)
+  // "all" counts the archive's tries too (their tokens as the workers', their time and cost)
+  if (range === 'all' && archived) {
+    workers += tokenCount(archived.tokens)
+    workMs += n(archived.ms)
+    usdSum += n(archived.cost)
+  }
   const counts: Record<TodayWho, number> = { workers, checkers, scouts: n(mine?.scouts), lead: n(mine?.lead) }
   const who = TODAY_WHO.flatMap(w => (counts[w] > 0 ? [{ who: w, tokens: counts[w] }] : []))
   const now = Math.min(23, Math.max(0, hourOf(nowMs)))
   const firstHour = hours.findIndex(n => n > 0)
   const perTask = { ...(tok.length ? { tokens: median(tok) } : {}), ...(work.length ? { workMs: median(work) } : {}), ...(toMerge.length ? { mergeMs: median(toMerge) } : {}) }
-  const usd = mine?.usd
+  const usd = range === 'today' ? mine?.usd : usdSum
   return {
     ...(Object.keys(perTask).length ? { perTask } : {}),
     workMs: workMs + n(mine?.scout_ms),
     ...(n(usd) ? { usd: n(usd) } : {}),
     who,
-    ...(typeof mine?.lead === 'number' || typeof mine?.scouts === 'number' ? { teamKnown: true } : {}),
-    hours: firstHour < 0 || firstHour > now ? [] : hours.slice(0, now + 1),
+    // the lead's and scouts' tokens are only kept for today: no "(tries only)" note for the other ranges
+    ...(range !== 'today' ? { past: true } : {}),
+    ...(typeof mine?.lead === 'number' || typeof mine?.scouts === 'number' || range !== 'today' ? { teamKnown: true } : {}),
+    hours: firstHour < 0 || (range === 'today' && firstHour > now) ? [] : range === 'today' ? hours.slice(0, now + 1) : hours,
     ...(tries.length ? { firstTry: (100 * tries.filter(n => n === 1).length) / tries.length, avgTries: tries.reduce((a, b) => a + b, 0) / tries.length } : {}),
     ...(checkerBack ? { sentBack: checkerBack } : {}),
   }
 }
 
 /** Dollars, short: "≈ $64" from ten dollars on, else "≈ $4.20". */
-export const todayCostText = (usd: number) => `≈ ${usd >= 10 ? `$${Math.round(usd)}` : fmtCost(usd)} this session`
+export const todayCostText = (usd: number, session = true) => `≈ ${usd >= 10 ? `$${Math.round(usd)}` : fmtCost(usd)}${session ? ' this session' : ''}`
 
 /** The shares of `who`'s tokens in whole percents ("<1%" for a small one). */
 function shares(who: TodayMore['who']): string[] {
@@ -241,11 +284,12 @@ export function squeezeHours(hours: readonly number[], per: number): number[] {
  * cells are bars (a space for none), the cell with the current hour is in the accent color ('now'), and the hours still
  * to come are dim dots, so the cells always span 00 to 24.
  */
-export function sparkSegs(hours: readonly number[], per: number): LiveSeg[] {
+export function sparkSegs(hours: readonly number[], per: number, current = true): LiveSeg[] {
   const g = Math.max(1, Math.min(24, Math.floor(per)))
   const cells = squeezeHours(hours, g)
   const text = sparkline(cells)
-  const cur = cells.length - 1
+  // T-1281: a past day has no current hour
+  const cur = current ? cells.length - 1 : -1
   const out: LiveSeg[] = [{ text: SPARK_EDGE_L, tone: 'dim' }]
   const add = (t: string, tone: LiveSeg['tone']) => {
     const last = out[out.length - 1]!
@@ -301,7 +345,7 @@ export function todayMoreLines(m: TodayMore, width: number): LiveSeg[][] {
     if (m.workMs > 0) out.push({ text: '⏱ ', tone: 'dim' }, { text: `${fmtDuration(m.workMs)} agent work`, tone: 'text' })
     if (cost && m.usd !== undefined) {
       if (out.length) out.push({ text: ' · ', tone: 'dim' })
-      out.push({ text: todayCostText(m.usd), tone: 'text' })
+      out.push({ text: todayCostText(m.usd, !m.past), tone: 'text' })
     }
     if (busy && busiest >= 0) {
       gap()
@@ -309,7 +353,7 @@ export function todayMoreLines(m: TodayMore, width: number): LiveSeg[][] {
     }
     if (per > 0 && m.hours.length) {
       gap()
-      out.push({ text: label === 'long' ? `${TOKEN_SIGN}/h 00` : `${TOKEN_SIGN} 00`, tone: 'dim' }, ...sparkSegs(m.hours, per), { text: '24', tone: 'dim' })
+      out.push({ text: label === 'long' ? `${TOKEN_SIGN}/h 00` : `${TOKEN_SIGN} 00`, tone: 'dim' }, ...sparkSegs(m.hours, per, !m.past), { text: '24', tone: 'dim' })
     }
     return out
   }
@@ -334,7 +378,7 @@ export function todayMoreLines(m: TodayMore, width: number): LiveSeg[][] {
   // squeezed: 2, 3, 4 (and more) hours to a cell, the smallest that fits, the labels staying
   const squeezed = (work: boolean) => {
     for (let per = 2; per <= 24; per++) {
-      const x = work ? line4(false, false, per) : [{ text: `${TOKEN_SIGN} 00`, tone: 'dim' as const }, ...sparkSegs(m.hours, per), { text: '24', tone: 'dim' as const }]
+      const x = work ? line4(false, false, per) : [{ text: `${TOKEN_SIGN} 00`, tone: 'dim' as const }, ...sparkSegs(m.hours, per, !m.past), { text: '24', tone: 'dim' as const }]
       if (fits(x)) return x
     }
     return null
@@ -409,9 +453,9 @@ export function pastLines(yesterday: PastDays, week: PastDays, width: number): L
 }
 
 /** All of ▍Today's lines in `width` columns (each under LIVE_INDENT): the figures (todayLines), then todayMoreLines. */
-export function liveTodayLines(v: Pick<LiveView, 'tasks' | 'today_team'>, nowMs: number, width: number, offsetMin: number = localOffset(nowMs), note = false): LiveSeg[][] {
-  const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin)
-  const d = liveToday(v.tasks, nowMs, offsetMin)
+export function liveTodayLines(v: Pick<LiveView, 'tasks' | 'today_team' | 'archived'>, nowMs: number, width: number, offsetMin: number = localOffset(nowMs), note = false, range: TodayRange = 'today'): LiveSeg[][] {
+  const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin, range, v.archived)
+  const d = liveToday(v.tasks, nowMs, offsetMin, range, v.archived)
   // T-799: Σ is everyone's tokens (the bar's total), never less than the busiest hour
   const tokens = Math.max(more.who.reduce((s, x) => s + x.tokens, 0), d.tokens, ...more.hours)
   const triesOnly = !more.teamKnown
@@ -421,6 +465,21 @@ export function liveTodayLines(v: Pick<LiveView, 'tasks' | 'today_team'>, nowMs:
   // T-889: then the dim yesterday and last 7 days lines (T-1043: after one blank line)
   const past = pastLines(pastDays(v.tasks, nowMs, 1, offsetMin), pastDays(v.tasks, nowMs, 7, offsetMin), width)
   return [...first, ...todayMoreLines(more, width), ...(past.length ? [[] as LiveSeg[]] : []), ...past, ...(note ? wrapLine(TOKENS_NOTE, width).map((text): LiveSeg[] => [{ text, tone: 'dim' }]) : [])]
+}
+
+/** T-1281: a heading piece; the choices carry their `range` (a client that can click makes them buttons). */
+export type TodayHeadSeg = LiveSeg & { range?: TodayRange }
+
+/**
+ * T-1281: ▍Today's heading in `width` columns: the usual heading with the range's name ("❯ LAST 7 DAYS"), then the
+ * choices "today · yesterday · 7 days · all" with the chosen one in the accent color. Too narrow for the choices: the heading alone.
+ */
+export function todayHeading(range: TodayRange, width: number): TodayHeadSeg[] {
+  const name = TODAY_RANGES.find(x => x.range === range)!.name
+  const choices = TODAY_RANGES.flatMap((x, i): TodayHeadSeg[] => [...(i ? [{ text: ' · ', tone: 'dim' as const }] : []), { text: x.label, tone: x.range === range ? ('now' as const) : ('dim' as const), range: x.range }])
+  const room = width - textWidth(segText(choices)) - 1
+  if (room < textWidth(`─── ❯ ${name.toUpperCase()} ─`)) return liveHeading(name, width)
+  return [...liveHeading(name, room), { text: ' ', tone: 'heading' }, ...choices]
 }
 
 /** T-973: one label/value row of a section (VS Code's Live tab): its key, its label ("Tokens") and its value in parts. */
@@ -435,9 +494,9 @@ export const TODAY_ROW = { results: 'Results', tokens: 'Tokens', time: 'Agent ti
  * there are some), Hours (the day's sparkline and the busiest hour; only once tokens were spent), Yesterday and 7 days
  * (merged · tokens · time; only when not all 0). Nothing is cut: the client wraps.
  */
-export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team'>, nowMs: number, offsetMin: number = localOffset(nowMs)): LiveRow[] {
-  const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin)
-  const d = liveToday(v.tasks, nowMs, offsetMin)
+export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team' | 'archived'>, nowMs: number, offsetMin: number = localOffset(nowMs), range: TodayRange = 'today'): LiveRow[] {
+  const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin, range, v.archived)
+  const d = liveToday(v.tasks, nowMs, offsetMin, range, v.archived)
   const tokens = Math.max(more.who.reduce((s, x) => s + x.tokens, 0), d.tokens, ...more.hours)
   const dot: LiveSeg = { text: ' · ', tone: 'dim' }
   const rows: LiveRow[] = [
@@ -449,7 +508,7 @@ export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team'>, nowMs: 
     label: TODAY_ROW.tokens,
     segs: [{ text: fmtTokens(tokens), tone: 'text' }, ...more.who.flatMap((x, i): LiveSeg[] => [dot, { text: `${x.who} ${sh[i]}`, tone: x.who }]), ...(more.teamKnown ? [] : [{ text: TRIES_ONLY, tone: 'dim' as const }])],
   })
-  rows.push({ key: 'time', label: TODAY_ROW.time, segs: [{ text: fmtDuration(more.workMs), tone: 'text' }, ...(more.usd !== undefined ? [dot, { text: todayCostText(more.usd), tone: 'dim' as const }] : [])] })
+  rows.push({ key: 'time', label: TODAY_ROW.time, segs: [{ text: fmtDuration(more.workMs), tone: 'text' }, ...(more.usd !== undefined ? [dot, { text: todayCostText(more.usd, !more.past), tone: 'dim' as const }] : [])] })
   const per = more.perTask
   const perParts = [
     ...(per?.tokens !== undefined ? [`⌀ ${fmtTokens(per.tokens)}/task`] : []),
@@ -464,7 +523,7 @@ export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team'>, nowMs: 
   if (perParts.length) rows.push({ key: 'per-task', label: TODAY_ROW.perTask, segs: perParts.flatMap((x, i): LiveSeg[] => [...(i ? [dot] : []), { text: x, tone: 'text' }]) })
   if (more.hours.length) {
     const busiest = more.hours.indexOf(Math.max(...more.hours))
-    rows.push({ key: 'hours', label: TODAY_ROW.hours, segs: [{ text: '00', tone: 'dim' }, ...sparkSegs(more.hours, 1), { text: '24', tone: 'dim' }, { text: `   busiest ${hh(busiest)}:00 · ${fmtTokens(more.hours[busiest]!)}`, tone: 'dim' }] })
+    rows.push({ key: 'hours', label: TODAY_ROW.hours, segs: [{ text: '00', tone: 'dim' }, ...sparkSegs(more.hours, 1, !more.past), { text: '24', tone: 'dim' }, { text: `   busiest ${hh(busiest)}:00 · ${fmtTokens(more.hours[busiest]!)}`, tone: 'dim' }] })
   }
   const past = (key: string, label: string, p: PastDays) => {
     const parts = [p.merged > 0 && `${p.merged} merged`, p.tokens > 0 && fmtTokens(p.tokens), p.workMs >= 1000 && pastTime(p.workMs)].filter((x): x is string => !!x)
