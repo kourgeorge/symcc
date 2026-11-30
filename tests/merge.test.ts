@@ -3430,6 +3430,15 @@ test('T-1308: a completion wakes the lead and a completion-only update needs no 
   S.leadTimer = null
 })
 
+test('T-1308: a merge that left out secret-looking files keeps the normal ending', () => {
+  const { $ } = leadWorld()
+  S.leadTimer = { cancel() {} }
+  tellLead($, '✓ T-1 "x" merged into main (abc); left out .env: the name looks like a secret, so it was not committed or merged (still in the folder).')
+  const update = takeBoardUpdate()!
+  expect(update).not.toContain('No reply needed')
+  S.leadTimer = null
+})
+
 test('owner settings changes are queued for the lead, not sent', async () => {
   const w = world()
   await saveBoard(w.$, emptyBoard())

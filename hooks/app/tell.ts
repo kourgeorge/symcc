@@ -25,7 +25,7 @@ export function meanwhileText(lines: readonly string[]): string {
 }
 
 /** A line telling a task is completed (merged or done); an update of only such lines asks for no reply. */
-const isCompletionLine = (l: string) => l.startsWith('✓ T-') && !l.includes('ask the owner')
+const isCompletionLine = (l: string) => l.startsWith('✓ T-') && !l.includes('ask the owner') && !l.includes('looks like a secret')
 
 /**
  * Tells the lead `text` in the next board update. A host that wakes the lead at once (features.wakeLead 'now') sends
