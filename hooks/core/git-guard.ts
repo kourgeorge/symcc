@@ -72,7 +72,7 @@ function errandBad(sub: string, args: string[]): string | undefined {
   if (sub === 'clone') {
     // `git clone <url> <folder>`: the folder is a plain relative path (the shell's folder is checked) or one of the places
     const to = words[1]
-    if (words.length !== 2 || /(^|\/)\.\.(\/|$)/.test(to!)) return 'git clone without a folder'
+    if (words.length !== 2 || /(^|\/)\.\.(\/|$)/.test(to!) || /^~|[$`]/.test(to!)) return 'git clone without a folder'
     return !to!.startsWith('/') || insideAny(resolvePath('/', to!), folderList(clonePlaces), false) !== undefined ? undefined : 'git clone outside its folders'
   }
   if (sub === 'push') {
