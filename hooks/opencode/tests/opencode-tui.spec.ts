@@ -1566,8 +1566,8 @@ test('T-559: the Scouts tab lists the scouts from view.json, a scout\'s page sho
   const ruleAt = s.findIndex(l => /^─+$/.test(l))
   expect(s.slice(0, ruleAt).some(l => l.includes('· default') || l.includes('max_parallel'))).toBe(false)
   expect(s.find(l => l.includes('Test commands .'))).toContain('bun test')
-  // T-908: docs_test_commands sits right after test_commands under Checks before merging, none by default
-  expect(settings.ids[settings.ids.indexOf('test_commands') + 1]).toBe('docs_test_commands')
+  // T-1317: test_sets sits right after test_commands under Checks before merging, none by default
+  expect(settings.ids[settings.ids.indexOf('test_commands') + 1]).toBe('test_sets')
   expect(s.find(l => /^› /.test(l))).toContain(SETTINGS.find(x => x.name === 'mode')!.label)
   expect(settings.ids.slice(0, 2)).toEqual(['settings-group:Work', 'mode'])
   // T-1047: under a rule, the selected row's help: its label, its meaning, then "name · default X · range"

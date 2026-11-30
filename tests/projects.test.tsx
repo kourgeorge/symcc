@@ -7,7 +7,7 @@ import { change, load } from '../hooks/app/store'
 import { runTool } from '../hooks/app/tools'
 import { S } from '../hooks/app/state'
 import { projectNames, repoOf } from '../hooks/app/git'
-import { bandItems, bannerLines, emptyBoard, settingWithProjects, rowTitle, readBoard, parseBoard, isProjectName, testCommandsOf, docsTestCommandsOf, mergeTestCount } from '../hooks/board'
+import { bandItems, bannerLines, emptyBoard, settingWithProjects, rowTitle, readBoard, parseBoard, isProjectName, testCommandsOf, testSetsOf, testCommandsFor, mergeTestCount } from '../hooks/board'
 import { workerTestText } from '../hooks/app/prompt-values'
 import { chatTasksText } from '../hooks/core/chat-text'
 import { tasksListText } from '../hooks/core/task-list'
@@ -181,13 +181,19 @@ test('T-1153: a project that is not one plain folder name is dropped on load, an
 })
 
 test("T-1229: a task of a project runs only that project's test commands; the board's are for a task with no project", async () => {
-  const b = { test_commands: ['npm test'], docs_test_commands: ['lint docs'], projects: { client: { test_commands: ['test -f ok'] }, api: {} } }
+  const b = { test_commands: ['npm test'], test_sets: [{ name: 'docs', when: ['docs/'], commands: ['lint docs'] }], projects: { client: { test_commands: ['test -f ok'] }, api: {} } }
   expect(testCommandsOf(b, { project: 'client' })).toEqual(['test -f ok'])
   expect(testCommandsOf(b, { project: 'api' })).toEqual([])
   expect(testCommandsOf(b, { project: 'server' })).toEqual([])
   expect(testCommandsOf(b, {})).toEqual(['npm test'])
-  expect(docsTestCommandsOf(b, { project: 'client' })).toEqual([])
-  expect(docsTestCommandsOf(b, {})).toEqual(['lint docs'])
+  expect(testSetsOf(b, { project: 'client' })).toEqual([])
+  expect(testCommandsFor(b, { project: 'client' }, ['docs/a.md'])).toEqual(['test -f ok'])
+  expect(testCommandsFor(b, {}, ['docs/a.md'])).toEqual(['npm test', 'lint docs'])
+  expect(testCommandsFor(b, {}, ['src/a.ts'])).toEqual(['npm test'])
+  // T-1317: a project's own test_sets replace the board's
+  const own = { ...b, test_sets: [{ name: 'site', when: ['site/'], commands: ['board-site'] }], projects: { client: { test_commands: ['x'], test_sets: [{ name: 'own', when: ['site/'], commands: ['own.sh'] }] } } }
+  expect(testCommandsFor(own, { project: 'client' }, ['site/a.html'])).toEqual(['x', 'own.sh'])
+  expect(testCommandsFor(own, {}, ['site/a.html'])).toEqual(['npm test', 'board-site'])
   expect(mergeTestCount({ ...b, test_commands: ['a', 'b', 'c'] }, { project: 'client' })).toBe(1)
   expect(mergeTestCount(b, { project: 'api' })).toBe(0)
   expect(workerTestText('symcc', testCommandsOf(b, { project: 'api' }))).toContain('There is no test command')

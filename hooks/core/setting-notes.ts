@@ -14,7 +14,7 @@ export function settingAbout(name: string): string {
   const zero = x.name === 'archive_days' ? ' (0 = never)' : ''
   switch (x.name) {
     case 'test_commands': return 'Shell commands that must all pass before work is merged: one line, or up to 5 as a list.'
-    case 'docs_test_commands': return 'Run instead of the test commands when only prose changed, such as a docs link check.'
+    case 'test_sets': return 'Named sets of test commands, each run only when a change touches the files its "when" lists (no "when": always).'
     case 'test_minutes': return `How long each test command may run before it fails: ${range}.`
     case 'max_parallel': return `How many agents (workers and checkers) run at once: ${range}.`
     case 'max_minutes': return `How long a worker runs before symcc asks you for more time: ${range}.`

@@ -10,7 +10,7 @@
 // T-686 took the instructions' first line off the scout pages' header (a scout without a summary shows none).
 // T-751 gave the scout pages the 4-line page header (‹ Scouts and its place, name and summary, state, buttons) and its heavy rule.
 // T-775 drew every header button "[Label]" in one style, and Back "‹ [Scouts]".
-// T-908 added the docs_test_commands row under Checks before merging (after test_commands) on the Settings pages.
+// T-908 added the test_sets row under Checks before merging (after test_commands) on the Settings pages.
 // T-912 added "scout findings by default: ..." on top of the Scouts list, a findings column to its rows, the Findings
 // line (f) under the scout pages' header (no "findings →" in their state any more) and "f findings" to their key hints.
 // T-1219 added the ▍Projects box (and its hint) to the edit page and a "Projects: ..." line under the scout pages' Findings line.
@@ -5384,11 +5384,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["none"]}
         ]
       },
@@ -5720,11 +5720,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["none"]}
         ]
       },
@@ -6064,11 +6064,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["none"]}
         ]
       },
@@ -6458,11 +6458,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["none"]}
         ]
       },
@@ -6844,11 +6844,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["none"]}
         ]
       },
@@ -7238,11 +7238,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["none"]}
         ]
       },
@@ -7582,11 +7582,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["none"]}
         ]
       },
@@ -7994,11 +7994,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["none"]}
         ]
       },
@@ -8414,11 +8414,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["none"]}
         ]
       },
@@ -8850,11 +8850,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["none"]}
         ]
       },
@@ -9202,11 +9202,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["none"]}
         ]
       },
@@ -9562,11 +9562,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["none"]}
         ]
       },
@@ -9933,11 +9933,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["none"]}
         ]
       },
@@ -10296,11 +10296,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["none"]}
         ]
       },
@@ -10667,11 +10667,11 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:docs_test_commands","label":"Docs test commands: none","plain":true},
+        "props": {"key":"setting:test_sets","label":"Test sets: none","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Docs test commands"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" .. "]},
+          {"type":"Text","props":{"color":"text"},"children":["  Test sets"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["none"]}
         ]
       },

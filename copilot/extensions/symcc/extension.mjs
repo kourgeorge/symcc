@@ -1889,6 +1889,13 @@ function workflowOfKind(kinds, kindName) {
 }
 
 // hooks/core/board-file.ts
+var isTestSets = (v) => Array.isArray(v) && v.every((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim() !== "" && Array.isArray(x.commands) && x.commands.every((c) => typeof c === "string") && (x.when === undefined || Array.isArray(x.when) && x.when.every((c) => typeof c === "string")));
+var matchesWhen = (pattern, file) => {
+  const p = pattern.trim().replace(/^\.\//, "");
+  if (!p)
+    return false;
+  return p.endsWith("/") ? file.startsWith(p) : file === p || file.startsWith(`${p}/`);
+};
 var isProjectName = (p) => typeof p === "string" && /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(p) && p !== ".." && p.length <= 200;
 var projectOf = (b, t) => {
   const p = t?.project;
@@ -1898,9 +1905,13 @@ var testCommandsOf = (b, t) => {
   const p = t?.project;
   return p === undefined || p === null || p === "" ? b.test_commands : projectOf(b, t)?.test_commands ?? [];
 };
-var docsTestCommandsOf = (b, t) => {
+var testSetsOf = (b, t) => {
   const p = t?.project;
-  return p === undefined || p === null || p === "" ? b.docs_test_commands ?? [] : [];
+  return p === undefined || p === null || p === "" ? b.test_sets ?? [] : projectOf(b, t)?.test_sets ?? [];
+};
+var testCommandsFor = (b, t, changed) => {
+  const lists = [testCommandsOf(b, t), ...testSetsOf(b, t).filter((s) => !s.when?.length || s.when.some((w) => changed.some((f) => matchesWhen(w, f)))).map((s) => s.commands)];
+  return [...new Set(lists.flat().map((c) => c.trim()).filter(Boolean))];
 };
 var DATA_VERSION = 3;
 var SOUND_SETS = [1, 2, 3];
@@ -1995,7 +2006,7 @@ function isLockStale(text, nowMs, fileMs, maxAgeMs = LOCK_STALE_MS, holderAlive)
 }
 var DEFAULT_TEST_MINUTES = 10;
 var testMinutesOf = (b) => typeof b?.test_minutes === "number" && Number.isFinite(b.test_minutes) && b.test_minutes >= 1 ? Math.round(b.test_minutes) : DEFAULT_TEST_MINUTES;
-var mergeTestCount = (b, t) => Math.max(testCommandsOf(b, t).length, docsTestCommandsOf(b, t).length);
+var mergeTestCount = (b, t) => new Set([...testCommandsOf(b, t), ...testSetsOf(b, t).flatMap((s) => s.commands)].map((c) => c.trim()).filter(Boolean)).size;
 var MERGE_LINE_FILE = "merge-line.json";
 var mergeLineStaleMs = (testMinutes) => 2 * testMinutes * 60000;
 var MERGE_LINE_STALE_MS = mergeLineStaleMs(DEFAULT_TEST_MINUTES);
@@ -2037,7 +2048,7 @@ var SETTING_OK = {
   name: (v) => typeof v === "string" && /^[a-z]+-[a-z]+$/.test(v),
   mode: (v) => isMode(v),
   test_commands: (v) => Array.isArray(v) && v.every((c) => typeof c === "string"),
-  docs_test_commands: (v) => Array.isArray(v) && v.every((c) => typeof c === "string"),
+  test_sets: (v) => isTestSets(v),
   max_parallel: (v) => isNum(v) && v >= 0,
   max_minutes: (v) => isNum(v) && v >= 0,
   auto_retries: (v) => isNum(v) && v >= 0,
@@ -2049,7 +2060,7 @@ var SETTING_OK = {
   scout_findings: (v) => isScoutFindings(v),
   tests_with_changes: (v) => isTestsWithChanges(v),
   checker: (v) => typeof v === "boolean",
-  projects: (v) => isObj(v) && Object.values(v).every((p) => isObj(p) && (p.path === undefined || typeof p.path === "string" && p.path.startsWith("/")) && [p.test_commands].every((l) => l === undefined || Array.isArray(l) && l.every((c) => typeof c === "string")))
+  projects: (v) => isObj(v) && Object.values(v).every((p) => isObj(p) && (p.path === undefined || typeof p.path === "string" && p.path.startsWith("/")) && [p.test_commands].every((l) => l === undefined || Array.isArray(l) && l.every((c) => typeof c === "string")) && (p.test_sets === undefined || isTestSets(p.test_sets)))
 };
 function cleanArchived(v) {
   if (!isObj(v))
@@ -4391,8 +4402,8 @@ function settingAbout(name) {
   switch (x.name) {
     case "test_commands":
       return "Shell commands that must all pass before work is merged: one line, or up to 5 as a list.";
-    case "docs_test_commands":
-      return "Run instead of the test commands when only prose changed, such as a docs link check.";
+    case "test_sets":
+      return 'Named sets of test commands, each run only when a change touches the files its "when" lists (no "when": always).';
     case "test_minutes":
       return `How long each test command may run before it fails: ${range}.`;
     case "max_parallel":
@@ -4618,12 +4629,12 @@ function spokenLine(items) {
   const bare = needs.includes("") && !needs.some(Boolean) ? "needs you" : "";
   return [spokenDone(done), spokenNeedsYou(needs), bare].filter(Boolean).join(". ");
 }
-var SETTING_NAMES = ["test_commands", "docs_test_commands", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "mode", "enabled"];
+var SETTING_NAMES = ["test_commands", "test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "mode", "enabled"];
 var testMinutesRefusal = (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_TEST_MINUTES ? "" : `test_minutes must be a whole number of minutes from 1 to ${MAX_TEST_MINUTES} (got ${JSON.stringify(v)})`;
 var MAX_TEST_COMMANDS = 5;
 var SETTINGS = [
   { name: "test_commands", label: "Test commands", kind: "commands", default: "none", range: "one shell line, or a list of up to 5 lines" },
-  { name: "docs_test_commands", label: "Docs test commands", kind: "commands", default: "none", range: "one shell line, or a list of up to 5 lines" },
+  { name: "test_sets", label: "Test sets", kind: "sets", default: "none", range: "a JSON list of {name, when, commands}" },
   { name: "test_minutes", label: "Time per test", kind: "number", min: 1, max: MAX_TEST_MINUTES, default: String(DEFAULT_TEST_MINUTES), range: `1-${MAX_TEST_MINUTES}` },
   { name: "max_parallel", label: "Workers at once", kind: "number", min: 1, max: 8, default: "3", range: "1-8" },
   { name: "max_minutes", label: "Time per worker", kind: "number", min: 5, max: 600, default: "45", range: "5-600" },
@@ -4640,7 +4651,7 @@ var SETTINGS = [
 var SETTING_PAGES = ["roles", "kinds"];
 var SETTING_GROUPS = [
   { title: "Work", items: ["mode", "max_parallel", "max_minutes", "auto_retries", "enabled"] },
-  { title: "Checks before merging", items: ["test_commands", "docs_test_commands", "test_minutes", "tests_with_changes", "checker"] },
+  { title: "Checks before merging", items: ["test_commands", "test_sets", "test_minutes", "tests_with_changes", "checker"] },
   { title: "Workers", items: ["roles", "kinds"] },
   { title: "Scouts", items: ["scout_findings"] },
   { title: "Board and alerts", items: ["notify", "open_on_start", "archive_days"] }
@@ -4651,6 +4662,23 @@ var settingInfo = (name) => SETTINGS.find((s) => s.name === name);
 var SETTING_LABEL_WIDTH = Math.max(...SETTINGS.map((x) => x.label.length), "Task types".length);
 var settingShown = (name, value) => name === "mode" && isMode(value) ? MODE_NAME[value] : value;
 var testCommandsText = (cmds) => !cmds.length ? "none" : cmds.length === 1 && !cmds[0].trim().startsWith("[") ? cmds[0] : JSON.stringify(cmds);
+var MAX_TEST_SETS = 10;
+var testSetsText = (sets) => !sets.length ? "none" : JSON.stringify(sets);
+var testSetLine = (s) => `${s.name} [${s.when?.length ? s.when.join(", ") : "always"}]: ${s.commands.join(" ; ") || "no commands"}`;
+var testSetsShort = (sets) => !sets.length ? "none" : sets.map(testSetLine).join(" · ");
+function cleanTestSets(list) {
+  let cut = "";
+  const all = list.map((s) => {
+    const commands = s.commands.map((c) => c.trim()).filter(Boolean);
+    if (commands.length > MAX_TEST_COMMANDS)
+      cut = ` (only the first ${MAX_TEST_COMMANDS} commands of a set are kept)`;
+    const when2 = (s.when ?? []).map((w) => w.trim()).filter(Boolean);
+    return { name: s.name.trim(), ...when2.length ? { when: when2 } : {}, commands: commands.slice(0, MAX_TEST_COMMANDS) };
+  }).filter((s) => s.commands.length);
+  if (all.length > MAX_TEST_SETS)
+    cut = ` (only the first ${MAX_TEST_SETS} sets are kept)`;
+  return { sets: all.slice(0, MAX_TEST_SETS), cut };
+}
 var TESTS_SHORT_MAX = 24;
 var RUNNERS = new Set(["sh", "bash", "zsh", "npx", "bunx", "pnpx", "node", "deno", "python", "python3", "env", "exec"]);
 function testName(cmd) {
@@ -4683,8 +4711,8 @@ function settingValue(b, name, root = "") {
   switch (name) {
     case "test_commands":
       return testCommandsText(b.test_commands ?? []);
-    case "docs_test_commands":
-      return testCommandsText(b.docs_test_commands ?? []);
+    case "test_sets":
+      return testSetsText(b.test_sets ?? []);
     case "open_on_start":
       return openOnStart(b) ? "on" : "off";
     case "notify":
@@ -4714,10 +4742,13 @@ function applySettings(b, a) {
     y.test_commands = all.slice(0, MAX_TEST_COMMANDS);
     add("test_commands", `tests: ${testCommandsText(y.test_commands)}`, all.length > MAX_TEST_COMMANDS ? ` (only the first ${MAX_TEST_COMMANDS} kept: test_commands holds up to ${MAX_TEST_COMMANDS})` : "");
   }
-  if (Array.isArray(a.docs_test_commands)) {
-    const all = a.docs_test_commands.map((x) => String(x).trim()).filter(Boolean);
-    y.docs_test_commands = all.slice(0, MAX_TEST_COMMANDS);
-    add("docs_test_commands", `docs checks for prose-only changes: ${testCommandsText(y.docs_test_commands)}`, all.length > MAX_TEST_COMMANDS ? ` (only the first ${MAX_TEST_COMMANDS} kept: docs_test_commands holds up to ${MAX_TEST_COMMANDS})` : "");
+  if (isTestSets(a.test_sets)) {
+    const { sets, cut } = cleanTestSets(a.test_sets);
+    if (sets.length)
+      y.test_sets = sets;
+    else
+      delete y.test_sets;
+    add("test_sets", `test sets: ${testSetsShort(sets)}`, cut);
   }
   for (const name of ["max_parallel", "max_minutes", "auto_retries", "archive_days", "test_minutes"]) {
     const n2 = a[name];
@@ -4745,21 +4776,33 @@ function applySettings(b, a) {
   return { board: y, changes };
 }
 function applyProjectSettings(b, project, a) {
-  if (!Array.isArray(a.test_commands))
+  const hasCmds = Array.isArray(a.test_commands);
+  const hasSets = isTestSets(a.test_sets);
+  if (!hasCmds && !hasSets)
     return { board: b, text: "" };
-  const all = a.test_commands.map((x) => String(x).trim()).filter(Boolean);
-  const cmds = all.slice(0, MAX_TEST_COMMANDS);
   const projects = { ...b.projects ?? {} };
-  const { test_commands: _gone, ...others } = projects[project] ?? {};
-  const entry = cmds.length ? { ...others, test_commands: cmds } : others;
+  let entry = { ...projects[project] ?? {} };
+  const texts = [];
+  if (hasCmds) {
+    const all = a.test_commands.map((x) => String(x).trim()).filter(Boolean);
+    const cmds = all.slice(0, MAX_TEST_COMMANDS);
+    const { test_commands: _gone, ...others } = entry;
+    entry = cmds.length ? { ...others, test_commands: cmds } : others;
+    texts.push(`${project}: tests: ${testCommandsText(cmds)}${all.length > MAX_TEST_COMMANDS ? ` (only the first ${MAX_TEST_COMMANDS} kept)` : ""}`);
+  }
+  if (hasSets) {
+    const { sets, cut } = cleanTestSets(a.test_sets);
+    const { test_sets: _gone, ...others } = entry;
+    entry = sets.length ? { ...others, test_sets: sets } : others;
+    texts.push(`${project}: test sets: ${testSetsShort(sets)}${cut}`);
+  }
   if (Object.keys(entry).length)
     projects[project] = entry;
   else
     delete projects[project];
   const { projects: _old, ...rest } = b;
   const board = Object.keys(projects).length ? { ...rest, projects } : rest;
-  const cut = all.length > MAX_TEST_COMMANDS ? ` (only the first ${MAX_TEST_COMMANDS} kept)` : "";
-  return { board, text: `${project}: tests: ${testCommandsText(cmds)}${cut}` };
+  return { board, text: texts.join("; ") };
 }
 var findingToBacklog = (b, originBy, own) => originBy === "scout" && (own ?? scoutFindingsOf(b)) === "backlog";
 var settingSetText = (c) => `${c.name} set to ${c.value}${c.cut}`;
@@ -4818,6 +4861,16 @@ function parseSettingValue(name, raw) {
       const list = v.toLowerCase() === "none" ? [] : commandList(v);
       return list ? { ok: true, input: { [name]: list } } : bad(BAD_LIST_MESSAGE);
     }
+    case "sets": {
+      if (v === "" || v.toLowerCase() === "none")
+        return { ok: true, input: { [name]: [] } };
+      try {
+        const a = JSON.parse(v);
+        if (isTestSets(a))
+          return { ok: true, input: { [name]: a } };
+      } catch {}
+      return bad(`${name} must be none or a JSON list like [{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}]`);
+    }
   }
 }
 function parseSettingsCommand(args, name = DEFAULT_NAME) {
@@ -4852,14 +4905,14 @@ function leadSettingsText(b, can, root = "") {
     ...SETTING_GROUPS.flatMap((g) => [
       `## ${g.title}`,
       ...groupSettings(g).map((s) => {
-        const value = s.name === "notify" ? notifyOf(b, can) : settingValue(b, s.name, root);
+        const value = s.name === "notify" ? notifyOf(b, can) : s.name === "test_sets" ? testSetsShort(b.test_sets ?? []) : settingValue(b, s.name, root);
         const extra = s.name === "notify" ? `; this machine can play: ${notifyChoices(can).join(", ")}` : s.name === "enabled" ? "; only the owner can change it" : "";
         const stored = s.name === "mode" ? { default: "auto", range: "paused / review / auto", words: settingWords(s.name, true) + ' (the owner reads review as "approve merge" and auto as "auto merge")' } : s;
         return `${s.name}: ${value} (default ${stored.default}, can be ${stored.range}) ${"words" in stored ? stored.words : settingWords(s.name, true)}${extra}`;
       }),
       ...g.items.some(isSettingPage) ? ["roles and task types: use the roles and kinds tools (the owner sees roles and task types as pages in the Settings view)", "org-mem (organizational memory): change it with the orgmem tool (the owner sees its notes on the Organizational memory page, opened from the Organizational memory section (newest notes and topics) at the bottom of the board's Live tab, and may delete them there)"] : []
     ]),
-    ...Object.entries(b.projects ?? {}).filter(([, v]) => v?.test_commands?.length || v?.path).map(([name, v]) => v.test_commands?.length ? `project ${name}${v.path ? ` → ${v.path}` : ""}: test_commands: ${testCommandsText(v.test_commands)}` : `project ${projectNoTestText(name, v.path)}`)
+    ...Object.entries(b.projects ?? {}).filter(([, v]) => v?.test_commands?.length || v?.test_sets?.length || v?.path).map(([name, v]) => v.test_commands?.length || v.test_sets?.length ? `project ${name}${v.path ? ` → ${v.path}` : ""}: ${[v.test_commands?.length ? `test_commands: ${testCommandsText(v.test_commands)}` : "", ...(v.test_sets ?? []).map((s) => `test set ${testSetLine(s)}`)].filter(Boolean).join(" · ")}` : `project ${projectNoTestText(name, v.path)}`)
   ].join(`
 `);
 }
@@ -6234,8 +6287,6 @@ function notProseText(role, bad, undone = false) {
   const head = `role ${role} is prose only (code: false), but the try changed files that are not prose (${bad.slice(0, 5).join(", ")}${more}); only .md files that are not agent instructions (and images or media) may change`;
   return undone ? `${head}. Those changes were undone on the task's branch, so the next try starts without them; a task that needs code needs another role` : `${head}. To fix: give the task another role with change`;
 }
-var PROSE_TESTS_SKIPPED = "tests skipped: only prose changed";
-var PROSE_DOCS_CHECKS = "docs checks only: only prose changed";
 var CHECKER_DIFF_CHARS = 40000;
 var OK_LINE = /^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i;
 function checkerVerdict(answer) {
@@ -12382,7 +12433,7 @@ async function checkAndMerge($, t, dir, b, mode = "finish", made = [], stop = ()
   if (pre && "result" in pre)
     return withSecrets(pre.result);
   const noVerdict = pre?.noVerdict;
-  const turn = () => inMergeLine($, t.id, (refresh) => upToDateTestMove($, t, dir, repo, b, mode, made, stopped2, retest, target, head, changed, refresh, noVerdict, prose), {
+  const turn = () => inMergeLine($, t.id, (refresh) => upToDateTestMove($, t, dir, repo, b, mode, made, stopped2, retest, target, head, changed, refresh, noVerdict), {
     t,
     stopped: stopped2,
     repo,
@@ -12554,7 +12605,7 @@ async function markStep($, t, step, stopped2) {
     return;
   });
 }
-async function upToDateTestMove($, t, dir, repo, b, mode, made, stopped2, retest, target, head, changed, refresh, noVerdict, prose = false) {
+async function upToDateTestMove($, t, dir, repo, b, mode, made, stopped2, retest, target, head, changed, refresh, noVerdict) {
   const early = stopped2();
   if (early)
     return early;
@@ -12577,14 +12628,7 @@ ${m.stderr}`))
     made.push(candidate);
   }
   let testsRun = mode === "finish" || candidate !== head || retest;
-  const proseOnly = prose && docsOnly(changed);
-  const testCmds = testCommandsOf(b, t);
-  const docsCmds = proseOnly ? docsTestCommandsOf(b, t) : [];
-  const docsRun = docsCmds.length > 0;
-  const cmds = docsRun ? docsCmds : testCmds;
-  const proseSkip = proseOnly && !docsRun && testCmds.length > 0;
-  if (proseSkip)
-    testsRun = false;
+  const cmds = testCommandsFor(b, t, changed);
   const tree = testsRun && cmds.length ? await testedTree($, candidate, dir) : "";
   const skipped = !!tree && treePassed(await readPassedTrees($), tree, cmds);
   if (skipped)
@@ -12621,7 +12665,7 @@ ${r.stderr}`) };
     if (failed)
       return failed;
   }
-  const passed = proseSkip ? `; ${PROSE_TESTS_SKIPPED}` : skipped ? `; ${testsSkippedText(tree)}` : docsRun ? `; ${PROSE_DOCS_CHECKS}` : "; tests passed";
+  const passed = skipped ? `; ${testsSkippedText(tree)}` : "; tests passed";
   const flag = testsWithChangesOf(b);
   const size = await sizeOf($, main, candidate, repo);
   const untested = mode !== "approve" && flag !== "off" && workflowOf(t).end === "merge" && untestedChange(changed) ? untestedText(t.id) : "";
@@ -12629,7 +12673,7 @@ ${r.stderr}`) };
   if (noVerdict)
     return { ok: true, review: true, noVerdict, ...size ? { size } : {}, ...flagged, detail: `checks passed, but ${noVerdict}; ready for review, nothing merged yet` };
   if (mode === "finish" && (needsReview(b, t) || untested && flag === "review"))
-    return { ok: true, review: true, ...size ? { size } : {}, ...flagged, detail: `checks passed${cmds.length || proseSkip ? passed : "; no test command set"}; ready for review, nothing merged yet${untested ? ` (${untested})` : ""}` };
+    return { ok: true, review: true, ...size ? { size } : {}, ...flagged, detail: `checks passed${cmds.length ? passed : "; no test command set"}; ready for review, nothing merged yet${untested ? ` (${untested})` : ""}` };
   const s = stopped2();
   if (s)
     return s;
@@ -12642,7 +12686,7 @@ ${r.stderr}`) };
     return goneResult(target);
   if (!moved.ok)
     return { ok: false, detail: moved.detail, ...moved.reason ? { reason: moved.reason } : {}, ...moved.blocked ? { blocked: moved.blocked } : {}, ...moved.detail === movedText(target) ? { moved: true } : {} };
-  const tests = !cmds.length && !proseSkip ? "; no test command set" : skipped || testsRun || proseSkip ? passed : "";
+  const tests = !cmds.length ? "; no test command set" : skipped || testsRun ? passed : "";
   let notes = [];
   if (researchNotes(changed).length) {
     const n = await git($, ["diff", "--name-only", "--no-renames", "-z", "--diff-filter=AM", main, candidate], repo);
@@ -15749,8 +15793,8 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   and search to narrow the list, and task to see one task with its latest report.
   Each task merges into the branch you were on when it was made (there is no branch
   setting); change merge_into moves one task to another existing branch.
-  settings: test_commands (must pass before a merge), docs_test_commands (run instead of them
-  when a prose-only role changed only prose, none by default), test_minutes (how many minutes each test
+  settings: test_commands (must pass before a merge), test_sets (more commands that run
+  only when the task changed a matching file, none by default), test_minutes (how many minutes each test
   command may run before merging, 1-120, 10 by default), max_parallel (agents at once, workers and checkers, 1-8),
   max_minutes (a worker running longer makes symcc ask you for more time), auto_retries (new tries on their own
   after failing tests, 2 by default), archive_days (done and dropped tasks older than this
@@ -15988,8 +16032,8 @@ var TOOLS = () => [
   },
   {
     name: "settings",
-    description: "Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Scouts, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_commands (shell commands that must pass before merging), docs_test_commands (shell commands, same shape and limit as test_commands, default none: run instead of test_commands when a task of a prose-only role (code: false) changed only prose, e.g. a docs link check; none: such a change runs no test), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries; anything else is refused), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify (\"voice\", \"sound 1\", \"sound 2\", \"sound 3\" or \"off\": what plays when a task is merged or a question from a worker waits for the owner: \"voice\" says \"symcc: T-3 done\" / \"symcc: T-5 needs you\" out loud (the project name first), \"sound N\" a short chime from sound set N, each set with its own \"done\" and \"needs you\" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), scout_findings (\"auto\", the default: you decide, and a scout finding you add goes to todo and runs; \"backlog\": every task added with origin_by scout goes to the backlog, whatever you ask, and starts only when the owner moves it to todo), tests_with_changes (\"ask\", the default: a change task whose commit edits code but no test file still merges and you are told \"T-3 changed code but no test\"; \"review\": such a task waits for the owner to review it instead of merging; \"off\": not checked; docs-only changes are never flagged), checker (\"off\", the default, or \"on\": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode (\"paused\": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; \"review\": work runs and every finished task that passes waits for the owner to approve or reject it; \"auto\", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).",
-    inputSchema: { type: "object", properties: { project: { type: "string", description: "A project name: with test_commands, sets that project's own test commands (a task of that project merges with them instead of the board's); with path, adds the project (a repo's top folder anywhere on disk; test_commands may come in the same call) or moves it; with remove, takes it out. Add, move and remove only after the owner said yes." }, path: { type: "string", description: "The full path of the repo (~ allowed). Without project, adds it named after its folder (a taken name is refused with a <parent>-<name> suggestion; an already added path answers with its name). With project: a new name adds the project; an existing one moves it (only while none of its open tasks has a copy or branch)." }, remove: { type: "boolean", description: "With project: true removes the project (refused while open tasks use it)." }, test_commands: { type: "array", items: { type: "string" } }, docs_test_commands: { type: "array", items: { type: "string" }, description: "Run instead of test_commands when a prose-only role (code: false) changed only prose; [] for none (such a change then runs no test)." }, test_minutes: { type: "number", description: "Minutes each test command may run before merging: a whole number 1-120 (default 10)." }, max_parallel: { type: "number" }, max_minutes: { type: "number" }, auto_retries: { type: "number" }, archive_days: { type: "number", description: "Done and dropped tasks older than this many days move to archive.json; 0 = never." }, open_on_start: { type: "boolean" }, notify: { type: "string", enum: ["voice", "sound 1", "sound 2", "sound 3", "off"] }, scout_findings: { type: "string", enum: ["auto", "backlog"], description: "auto (default): you decide where a scout finding goes; backlog: every task added with origin_by scout goes to the backlog." }, tests_with_changes: { type: "string", enum: ["off", "ask", "review"], description: "A change task that edits code but no test file: ask (default) merges and tells you; review waits for the owner; off does nothing." }, checker: { type: "string", enum: ["off", "on"], description: "on: a fresh checker tries to break each change before it joins the merge queue, where its tests run; off (default): no checker." }, mode: { type: "string", enum: ["paused", "review", "auto"] } } }
+    description: 'Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Scouts, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_commands (shell commands that must pass before merging), test_sets (a list of sets {name, when, commands}: commands has shell commands like test_commands, up to 5; when is a list of file patterns, a folder with a trailing slash like "site/" or one file like "README.md"; a set runs before merging when the task changed at least one matching file, a set with no when always runs; test_commands always run first, each command runs once; default none; [] clears them), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries; anything else is refused), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify ("voice", "sound 1", "sound 2", "sound 3" or "off": what plays when a task is merged or a question from a worker waits for the owner: "voice" says "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project name first), "sound N" a short chime from sound set N, each set with its own "done" and "needs you" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), scout_findings ("auto", the default: you decide, and a scout finding you add goes to todo and runs; "backlog": every task added with origin_by scout goes to the backlog, whatever you ask, and starts only when the owner moves it to todo), tests_with_changes ("ask", the default: a change task whose commit edits code but no test file still merges and you are told "T-3 changed code but no test"; "review": such a task waits for the owner to review it instead of merging; "off": not checked; docs-only changes are never flagged), checker ("off", the default, or "on": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode ("paused": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; "review": work runs and every finished task that passes waits for the owner to approve or reject it; "auto", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).',
+    inputSchema: { type: "object", properties: { project: { type: "string", description: "A project name: with test_commands, sets that project's own test commands (a task of that project merges with them instead of the board's); with path, adds the project (a repo's top folder anywhere on disk; test_commands may come in the same call) or moves it; with remove, takes it out. Add, move and remove only after the owner said yes." }, path: { type: "string", description: "The full path of the repo (~ allowed). Without project, adds it named after its folder (a taken name is refused with a <parent>-<name> suggestion; an already added path answers with its name). With project: a new name adds the project; an existing one moves it (only while none of its open tasks has a copy or branch)." }, remove: { type: "boolean", description: "With project: true removes the project (refused while open tasks use it)." }, test_commands: { type: "array", items: { type: "string" } }, test_sets: { type: "array", items: { type: "object", properties: { name: { type: "string" }, when: { type: "array", items: { type: "string" }, description: 'File patterns: a folder with a trailing slash ("site/") or one file; empty or missing = always.' }, commands: { type: "array", items: { type: "string" } } }, required: ["name", "commands"] }, description: "Named sets of test commands that run when a changed file matches their when (with project: that project's own sets, replacing the board's); [] for none." }, test_minutes: { type: "number", description: "Minutes each test command may run before merging: a whole number 1-120 (default 10)." }, max_parallel: { type: "number" }, max_minutes: { type: "number" }, auto_retries: { type: "number" }, archive_days: { type: "number", description: "Done and dropped tasks older than this many days move to archive.json; 0 = never." }, open_on_start: { type: "boolean" }, notify: { type: "string", enum: ["voice", "sound 1", "sound 2", "sound 3", "off"] }, scout_findings: { type: "string", enum: ["auto", "backlog"], description: "auto (default): you decide where a scout finding goes; backlog: every task added with origin_by scout goes to the backlog." }, tests_with_changes: { type: "string", enum: ["off", "ask", "review"], description: "A change task that edits code but no test file: ask (default) merges and tells you; review waits for the owner; off does nothing." }, checker: { type: "string", enum: ["off", "on"], description: "on: a fresh checker tries to break each change before it joins the merge queue, where its tests run; off (default): no checker." }, mode: { type: "string", enum: ["paused", "review", "auto"] } } }
   },
   {
     name: "doctor",
@@ -16676,18 +16720,20 @@ async function saveSettings($, a, who) {
     const refusal = projectRefusal(name ?? "", projectNames());
     if (refusal)
       return { error: refusal, changes: [] };
-    const other = SETTING_NAMES.filter((k) => k !== "test_commands" && a[k] !== undefined);
+    const other = SETTING_NAMES.filter((k) => k !== "test_commands" && k !== "test_sets" && a[k] !== undefined);
     if (other.length)
-      return { error: `Nothing changed: with a project only test_commands can be set (not ${other.join(", ")}); set those without project.`, changes: [] };
-    if (!Array.isArray(a.test_commands))
-      return { error: "Nothing changed: give test_commands (a list) with the project.", changes: [] };
+      return { error: `Nothing changed: with a project only test_commands and test_sets can be set (not ${other.join(", ")}); set those without project.`, changes: [] };
+    if (!Array.isArray(a.test_commands) && a.test_sets === undefined)
+      return { error: "Nothing changed: give test_commands (a list) or test_sets with the project.", changes: [] };
+    if (a.test_sets !== undefined && !isTestSets(a.test_sets))
+      return { error: "Nothing changed: test_sets must be a list of {name, when (optional list of file patterns), commands (list)}", changes: [] };
     let text = "";
     await change($, (b) => {
       const r = applyProjectSettings(b, name ?? "", a);
       text = r.text;
       return [r.board, null];
     });
-    return { changes: [{ name: "test_commands", value: text, said: text, cut: "" }] };
+    return { changes: [{ name: Array.isArray(a.test_commands) ? "test_commands" : "test_sets", value: text, said: text, cut: "" }] };
   }
   const changes = await change($, (b) => {
     const r = applySettings(b, a);
@@ -16697,7 +16743,7 @@ async function saveSettings($, a, who) {
   pump($);
   return { changes, mode };
 }
-var WORK_SETTINGS = new Set(["mode", "max_parallel", "test_commands", "docs_test_commands", "test_minutes", "checker", "scout_findings", "max_minutes", "auto_retries", "tests_with_changes"]);
+var WORK_SETTINGS = new Set(["mode", "max_parallel", "test_commands", "test_sets", "test_minutes", "checker", "scout_findings", "max_minutes", "auto_retries", "tests_with_changes"]);
 async function ownerSettings($, a, where) {
   if (typeof a.enabled === "boolean") {
     const { enabled, ...rest } = a;
@@ -20675,7 +20721,7 @@ async function publishView(host, b) {
   const branches = branchFacts(host, b, own || "main").facts;
   const team = todayTeam(host, [...scoutState.keys()]).team;
   const task_branches = taskBranchesView(host, b).facts;
-  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), test_commands: b.test_commands, ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.docs_test_commands?.length ? { docs_test_commands: b.docs_test_commands } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
+  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), test_commands: b.test_commands, ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
   const fit = fitView(host, v);
   if (fit.note)
     sizeNotes.set("the board view", fit.note);

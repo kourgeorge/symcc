@@ -73,9 +73,10 @@ export function settingsPageVs($: $, pane: PaneParts, ctx: VsSettingsCtx) {
     }
     // a box: what was typed stays while the page redraws (S.settingEdit), the saved value otherwise
     const ed = S.settingEdit?.name === name ? S.settingEdit : null
-    const shown = now === 'none' && x.kind === 'commands' ? '' : now
+    const listy = x.kind === 'commands' || x.kind === 'sets'
+    const shown = now === 'none' && listy ? '' : now
     const submit = (value: string) => {
-      const typed = value.trim() ? value : x.kind === 'commands' ? 'none' : ''
+      const typed = value.trim() ? value : listy ? 'none' : ''
       if (!typed) return void ((S.settingEdit = { name, value, error: `${x.label} must be a whole number, ${x.range}` }), redraw())
       const r = parseSettingValue(name, typed)
       if (r.ok === false) return void ((S.settingEdit = { name, value, error: r.message.replace(name, x.label) }), redraw())
@@ -89,7 +90,7 @@ export function settingsPageVs($: $, pane: PaneParts, ctx: VsSettingsCtx) {
           <Input
             key={`setting:${name}`}
             value={ed ? ed.value : shown}
-            placeholder={x.kind === 'commands' ? 'e.g. cd web && npm test, or empty for none' : `a whole number, ${x.range}`}
+            placeholder={x.kind === 'commands' ? 'e.g. cd web && npm test, or empty for none' : x.kind === 'sets' ? 'e.g. [{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}], or empty for none' : `a whole number, ${x.range}`}
             submitLabel="Save"
             onInput={value => void (S.settingEdit = { name, value, error: '' })}
             onSubmit={submit}

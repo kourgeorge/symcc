@@ -89,7 +89,7 @@ not part of this build.
 | Change | Where | Meaning |
 |---|---|---|
 | `project` | each task | The folder name below the workspace, for example `rubrica`. Missing: the task needs no repo (research or a note). |
-| Per-project settings | board | Only what can't be guessed, for example `test_commands` and `docs_test_commands` for one repo. |
+| Per-project settings | board | Only what can't be guessed, for example `test_commands` and `test_sets` for one repo. |
 
 The exact shape (a `projects` list or a settings map by folder name) is left to the data task.
 Decision 2 says symcc keeps no repo list, so only projects with settings would be stored.

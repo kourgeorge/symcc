@@ -443,7 +443,7 @@ happened to it meanwhile), or the lead is told it landed.
 | Limit | Value |
 |---|---|
 | One test command | `test_minutes` (10 by default; raise it for a slow suite, e.g. "set test_minutes to 20") |
-| The whole turn (catch up, tests, merge) | `test_minutes` for each test command (at least one; counted from `test_commands` or `docs_test_commands`, whichever list is longer) plus 5 minutes for git and the board: 15 minutes with one command by default, 35 with three |
+| The whole turn (catch up, tests, merge) | `test_minutes` for each test command (at least one; counted from all the commands of `test_commands` and `test_sets`, each once) plus 5 minutes for git and the board: 15 minutes with one command by default, 35 with three |
 | Waiting in the queue | Does not count: the limit starts at the task's own turn, so each task has its own limit and the queue keeps moving |
 | A stale queue entry (left by a session that died) | Older than twice `test_minutes`: cleared by itself |
 
@@ -921,13 +921,9 @@ skills: [code-review]
     for agents: `CLAUDE.md`, `AGENTS.md`, `roles/*.md`, scout files, an app's prompt files
     (anything under a `prompts/`, `prompt/`, `instructions/` or `system-prompts/` folder) and
     other prompt files count as code. So a prose-only role can never merge code.
-  - **Tests:** the `test_commands` do not run. If the `docs_test_commands` setting has
-    commands (for example a docs link check like `sh tests/build-site.sh`), those run instead,
-    and a failing one fails the try like a failing test; the task's timeline says
-    `docs checks only: only prose changed`. With no `docs_test_commands` (the default) no test
-    runs, and the timeline says `tests skipped: only prose changed`. A normal role's docs-only
-    change still runs the `test_commands`. (The checker already skips a change that is only
-    prose, for every role.)
+  - **Tests:** the same as for any role: `test_commands` plus the `test_sets` whose `when`
+    matches the changed files (so a docs-only change runs only the sets that list docs). (The
+    checker already skips a change that is only prose, for every role.)
   - **Prompt:** its worker is told to check its facts and links instead of running tests (in
     Claude Code it starts as a `-prose` worker type, for example `symcc:worker-web-prose`).
   - An investigation with such a role works as before.

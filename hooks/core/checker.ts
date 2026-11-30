@@ -72,11 +72,6 @@ export function notProseText(role: string, bad: readonly string[], undone = fals
   return undone ? `${head}. Those changes were undone on the task's branch, so the next try starts without them; a task that needs code needs another role` : `${head}. To fix: give the task another role with change`
 }
 
-/** The timeline's words when a prose-only role's change skipped the tests (T-900). */
-export const PROSE_TESTS_SKIPPED = 'tests skipped: only prose changed'
-/** The timeline's words when a prose-only role's change ran the board's docs_test_commands instead of its test_commands (T-908). */
-export const PROSE_DOCS_CHECKS = 'docs checks only: only prose changed'
-
 /** The most of the diff a checker's prompt holds; the rest it reads with git diff itself. */
 export const CHECKER_DIFF_CHARS = 40_000
 

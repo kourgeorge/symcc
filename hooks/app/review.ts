@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { workflowOf } from '../core/workflows'
-import { type ChangeSize, parseShortstat, type Blockers, type BoardTask, type TurnStep, type Board, commitMessage, outOfScope, outOfScopeText, testTail, needsReview, find, patchTask, addCommits, moveTarget, researchNotes, intoOf, isTaskCommit, testTimeoutMs, testsWithChangesOf, untestedChange, untestedText, shortSha, secretFiles, secretsLeftText, onlySecretsQuestion, nameList, isPlainRelPath, SCRATCH_DIR, movedText, tryLabel, tryEntry, taskWasResult, type FailReason, withTimeline, findRole, roleOf, isProseRole, notProse, notProseText, docsOnly, PROSE_TESTS_SKIPPED, PROSE_DOCS_CHECKS, testCommandsOf, docsTestCommandsOf } from '../board'
+import { type ChangeSize, parseShortstat, type Blockers, type BoardTask, type TurnStep, type Board, commitMessage, outOfScope, outOfScopeText, testTail, needsReview, find, patchTask, addCommits, moveTarget, researchNotes, intoOf, isTaskCommit, testTimeoutMs, testsWithChangesOf, untestedChange, untestedText, shortSha, secretFiles, secretsLeftText, onlySecretsQuestion, nameList, isPlainRelPath, SCRATCH_DIR, movedText, tryLabel, tryEntry, taskWasResult, type FailReason, withTimeline, findRole, roleOf, isProseRole, notProse, notProseText, testCommandsFor } from '../board'
 import { loadRoles } from './roles'
 import { gitOk, git, asSymcc, branchExists, repoOf } from './git'
 import { taskBranch, scratchOn } from './worktree'
@@ -180,7 +180,7 @@ export async function checkAndMerge($: Host, t: SymccTask, dir: string, b: Board
     return withSecrets({ ok: false, reason: 'scope', detail: outOfScopeText(bad, t.files, !undo) + undo })
   }
   // T-900: a task whose role says code: false may only change prose (the checker's strict rule): anything else fails
-  // the scope check the same way, so such a role can never merge code; and its prose-only change skips the tests
+  // the scope check the same way, so such a role can never merge code
   const role = findRole(await loadRoles($).catch(() => S.roles), roleOf(t))
   const prose = isProseRole(role)
   const code = prose ? notProse(touched) : []
@@ -197,7 +197,7 @@ export async function checkAndMerge($: Host, t: SymccTask, dir: string, b: Board
   // So the branch can only move under it by hand (the owner committed to it meanwhile): then the same branch is tested
   // again (T-733, below), at most AGAIN_MAX times per try; only after that does the turn fail as one normal try.
   // The time limit runs only during its own turn (each task in front has its own limit and `release`, so the line keeps moving).
-  const turn = () => inMergeLine<CheckResult>($, t.id, refresh => upToDateTestMove($, t, dir, repo, b, mode, made, stopped, retest, target, head, changed, refresh, noVerdict, prose), {
+  const turn = () => inMergeLine<CheckResult>($, t.id, refresh => upToDateTestMove($, t, dir, repo, b, mode, made, stopped, retest, target, head, changed, refresh, noVerdict), {
     t,
     stopped,
     repo,
@@ -423,7 +423,7 @@ export async function markStep($: Host, t: SymccTask, step: TurnStep, stopped: (
  * `target`, test, move `target` forward. `refresh` dates the task's place in line again (before each test command, so a
  * long run is never taken as stale). `noVerdict`: the checker gave no verdict (why), so after the tests it stops for review.
  */
-async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string, b: Board, mode: CheckMode, made: string[], stopped: () => CheckResult | undefined, retest: boolean, target: string, head: string, changed: string[], refresh: () => Promise<void>, noVerdict?: string, prose = false): Promise<CheckResult> {
+async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string, b: Board, mode: CheckMode, made: string[], stopped: () => CheckResult | undefined, retest: boolean, target: string, head: string, changed: string[], refresh: () => Promise<void>, noVerdict?: string): Promise<CheckResult> {
   // First, before touching the folder: a step stopped or given up while it waited in the merge
   // line does nothing, as the next try may already be using the folder.
   const early = stopped()
@@ -447,16 +447,8 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
     made.push(candidate)
   }
   let testsRun = mode === 'finish' || candidate !== head || retest
-  // T-900: a prose-only role's change (it passed the scope check above, so every file is prose) runs no test command;
-  // T-908: unless the board has docs_test_commands, which then run instead of test_commands
-  const proseOnly = prose && docsOnly(changed)
-  // T-1153: a task of a project runs that project's own test commands (board.json projects[name]) when set, else the board's
-  const testCmds = testCommandsOf(b, t)
-  const docsCmds = proseOnly ? docsTestCommandsOf(b, t) : []
-  const docsRun = docsCmds.length > 0
-  const cmds = docsRun ? docsCmds : testCmds
-  const proseSkip = proseOnly && !docsRun && testCmds.length > 0
-  if (proseSkip) testsRun = false
+  // T-1317: the test commands for the files this task changed: test_commands, plus the test sets whose `when` matches (a project's own replace the board's)
+  const cmds = testCommandsFor(b, t, changed)
   // T-527: the code about to be tested (its git tree, the target merged in). When this same tree already passed
   // these same test commands, the run is skipped. Unknown (git could not tell): the tests run as usual.
   const tree = testsRun && cmds.length ? await testedTree($, candidate, dir) : ''
@@ -488,7 +480,7 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
     })()
     if (failed) return failed
   }
-  const passed = proseSkip ? `; ${PROSE_TESTS_SKIPPED}` : skipped ? `; ${testsSkippedText(tree)}` : docsRun ? `; ${PROSE_DOCS_CHECKS}` : '; tests passed'
+  const passed = skipped ? `; ${testsSkippedText(tree)}` : '; tests passed'
   // tests_with_changes: a change task's work that edits code but no test file is flagged (not on the owner's approve).
   const flag = testsWithChangesOf(b)
   // T-1080: the size of what merges (or waits for review): the target as it is now against the tested tip
@@ -497,7 +489,7 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
   const flagged = untested ? { untested } : {}
   // the checker gave no verdict (it ran before the line): the task waits for the owner's review, nothing merged
   if (noVerdict) return { ok: true, review: true, noVerdict, ...(size ? { size } : {}), ...flagged, detail: `checks passed, but ${noVerdict}; ready for review, nothing merged yet` }
-  if (mode === 'finish' && (needsReview(b, t) || (untested && flag === 'review'))) return { ok: true, review: true, ...(size ? { size } : {}), ...flagged, detail: `checks passed${cmds.length || proseSkip ? passed : '; no test command set'}; ready for review, nothing merged yet${untested ? ` (${untested})` : ''}` }
+  if (mode === 'finish' && (needsReview(b, t) || (untested && flag === 'review'))) return { ok: true, review: true, ...(size ? { size } : {}), ...flagged, detail: `checks passed${cmds.length ? passed : '; no test command set'}; ready for review, nothing merged yet${untested ? ` (${untested})` : ''}` }
   // Move main forward (compare-and-swap). If the person has main checked out, update their
   // files too, but never over their uncommitted changes, untracked or ignored files in files the merge changes.
   const s = stopped()
@@ -510,7 +502,7 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
   const moved = await timed($, `${t.id} merge`, () => moveTarget(args => git($, args, repo), { target, id: t.id, from: main, to: candidate, checkedOut: current === target, note: `${S.N.name} ${t.id}`, skipDir: S.N.dir, action: mode === 'approve' ? 'approve' : 'retry' }))
   if (!moved.ok && !(await branchExists($, target, repo))) return goneResult(target)
   if (!moved.ok) return { ok: false, detail: moved.detail, ...(moved.reason ? { reason: moved.reason } : {}), ...(moved.blocked ? { blocked: moved.blocked } : {}), ...(moved.detail === movedText(target) ? { moved: true } : {}) }
-  const tests = !cmds.length && !proseSkip ? '; no test command set' : skipped || testsRun || proseSkip ? passed : ''
+  const tests = !cmds.length ? '; no test command set' : skipped || testsRun ? passed : ''
   // Research notes the merge added or changed (not deleted): asked of git only when the work touched docs/research/.
   let notes: string[] = []
   if (researchNotes(changed).length) {

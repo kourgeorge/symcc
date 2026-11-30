@@ -1266,7 +1266,7 @@ test('"c" and the Settings tab show one row per setting: label, dot leaders, val
   expect(tasksTab?.props.color).toBe('inactive')
   for (const g of SETTING_GROUPS) await ui.press({ key: `group:${g.title}` })
   const keys = (await ui.findAll({ type: 'Button' })).map(r => String(r.props.key)).filter(k => k.startsWith('setting:'))
-  expect(keys).toEqual(['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled', 'test_commands', 'docs_test_commands', 'test_minutes', 'tests_with_changes', 'checker', 'scout_findings', 'notify', 'open_on_start', 'archive_days'].map(n => `setting:${n}`))
+  expect(keys).toEqual(['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled', 'test_commands', 'test_sets', 'test_minutes', 'tests_with_changes', 'checker', 'scout_findings', 'notify', 'open_on_start', 'archive_days'].map(n => `setting:${n}`))
   // T-1042: "label ... value", values in one column, no default/range on the row
   expect(SETTINGS.every(x => x.label.length > 0 && x.label !== x.name)).toBe(true)
   expect(await ui.find({ type: 'Text', text: /^npm test$/ })).toBeDefined()
@@ -1348,7 +1348,7 @@ test('Settings groups its rows under 5 headings, in order; with every group open
   // each row's name sits under its own heading, before the next one
   const under: Record<string, string[]> = {
     Work: ['Mode', 'Workers at once', 'Time per worker', 'Retries on failure', 'Symcc on'],
-    'Checks before merging': ['Test commands', 'Docs test commands', 'Time per test', 'Code without tests', 'Checker'],
+    'Checks before merging': ['Test commands', 'Test sets', 'Time per test', 'Code without tests', 'Checker'],
     Workers: ['Roles', 'Task types'],
     Scouts: ['Scout findings'],
     'Board and alerts': ['Alert', 'Open on start', 'Archive after'],

@@ -1685,7 +1685,7 @@ test('the repo-root package.json (T-497) lets `opencode plugin add github:kourge
   for (const key of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies', 'scripts']) expect(key in pkg).toBe(false)
 })
 
-test('T-900: on OpenCode the built-in writer role loads with web and code: false; its prose-only change merges with no test command run, a .ts or roles/*.md change is refused at the scope check, and a normal role\'s docs change still runs the tests', async () => {
+test('T-900: on OpenCode the built-in writer role loads with web and code: false; its prose-only change merges after the tests, a .ts or roles/*.md change is refused at the scope check, and a normal role\'s docs change still runs the tests', async () => {
   reset()
   const p = await project()
   try {
@@ -1697,8 +1697,8 @@ test('T-900: on OpenCode the built-in writer role loads with web and code: false
     expect(sessionPrompt({ kind: 'worker', prompt: 'Task T-1', prose: true }, 'symcc')).toContain('check your facts and links')
     expect(sessionPrompt({ kind: 'worker', prompt: 'Task T-1' }, 'symcc')).toContain('run the tests you were given')
     // a test command that fails if it ever runs
-    const boardOf = async (role: string, files: string[]) => {
-      const b = { ...JSON.parse(await readFile(`${p.main}/.symcc/board.json`, 'utf8')), test_commands: ['exit 7'] }
+    const boardOf = async (role: string, files: string[], cmds = ['exit 7']) => {
+      const b = { ...JSON.parse(await readFile(`${p.main}/.symcc/board.json`, 'utf8')), test_commands: cmds }
       const b2 = patchTask(b, 'T-1', { role, files, attempts: 1 }, '2026-11-18T00:00:00.000Z')
       await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify(b2))
       return [b2, find(b2, 'T-1')!] as const
@@ -1720,11 +1720,11 @@ test('T-900: on OpenCode the built-in writer role loads with web and code: false
     r = await checkAndMerge(host, t, p.wt, b, 'finish', [])
     expect(r.ok ? '' : r.reason).toBe('scope')
     expect(r.detail).toContain('roles/x.md')
-    // only the note left (the refused files were undone on the branch): it merges with no test run
+    // only the note left (the refused files were undone on the branch): it runs the tests like any change (here a passing one)
     await writeFile(`${p.wt}/docs/plan.md`, '# Plan\n\nMore.\n')
-    ;[b, t] = await boardOf('writer', ['docs/'])
+    ;[b, t] = await boardOf('writer', ['docs/'], ['true'])
     r = await checkAndMerge(host, t, p.wt, b, 'finish', [])
-    expect(r.detail).toContain('; tests skipped: only prose changed')
+    expect(r.detail).toContain('; tests passed')
     expect(r.ok && 'merged' in r && !!r.merged).toBe(true)
     expect(await readFile(`${p.main}/docs/plan.md`, 'utf8')).toBe('# Plan\n\nMore.\n')
     // a normal role's docs-only change runs the (failing) test command

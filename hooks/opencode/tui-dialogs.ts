@@ -32,7 +32,7 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     else {
       s.asking = setting
       if (choices.length) value = await ctx.ui.dialog.select({ title: `${setting} (now ${settingShown(setting, now)}): ${settingAbout(setting)}`, options: choices.map(c => ({ title: c === now ? `${settingShown(setting, c)} (now)` : settingShown(setting, c), description: choiceNote(setting, c), value: c })) })
-      else value = (await ctx.ui.dialog.prompt({ title: `${setting} (now ${now})`, description: settingAbout(setting), placeholder: info.kind === 'commands' ? 'e.g. npm test, or none' : info.range }))?.trim()
+      else value = (await ctx.ui.dialog.prompt({ title: `${setting} (now ${now})`, description: settingAbout(setting), placeholder: info.kind === 'commands' ? 'e.g. npm test, or none' : info.kind === 'sets' ? 'e.g. [{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}], or none' : info.range }))?.trim()
       // its group was closed meanwhile: the pick or box was cancelled
       if (s.asking !== setting) return
       s.asking = ''

@@ -152,10 +152,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   takes), default and range; on a group heading it shows a one-line hint. The rows are
   grouped under short headings (names below are the setting names):
   - **Work**: `mode`, `max_parallel`, `max_minutes`, `auto_retries`, `enabled`
-  - **Checks before merging**: `test_commands`, `docs_test_commands` (shell commands, like
-    `test_commands` and up to 5, none by default; they run instead of `test_commands` when a
-    task of a prose-only role, `code: false`, changed only prose; see
-    [Worker roles](tasks.md#worker-roles)), `test_minutes` (how many minutes each test
+  - **Checks before merging**: `test_commands`, `test_sets` (named sets of test commands, each run only when a change touches the files its `when` lists; none by default), `test_minutes` (how many minutes each test
     command may run before merging, a whole number from 1 to 120, 10 by default; any other value
     is refused), `tests_with_changes`, `checker`
   - **Workers**: the **Roles** and **Task types** rows (org-mem is on the Live tab, see

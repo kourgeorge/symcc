@@ -549,7 +549,7 @@ export async function settingsPage($: $, pane: PaneParts) {
     S.settingPick = null
     const options = settingChoices(name, v.notify_choices)
     if (options.length) S.settingPick = { name, options }
-    else S.settingEdit = { name, value: now === 'none' && info.kind === 'commands' ? '' : now, error: '' }
+    else S.settingEdit = { name, value: now === 'none' && (info.kind === 'commands' || info.kind === 'sets') ? '' : now, error: '' }
     $.ui.invalidate('ui.render')
   })
   /** The setting's description in dim text, one Text per wrapped line, then an empty line (T-1105). */
@@ -568,7 +568,7 @@ export async function settingsPage($: $, pane: PaneParts) {
           key="setting-edit"
           label={name}
           value={ed.value}
-          placeholder={info.kind === 'commands' ? 'e.g. cd web && npm test, or none' : `a whole number, ${info.range}`}
+          placeholder={info.kind === 'commands' ? 'e.g. cd web && npm test, or none' : info.kind === 'sets' ? 'e.g. [{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}], or none' : `a whole number, ${info.range}`}
           autoFocus
           onInput={value => void (ed.value = value)}
           onSubmit={value => {

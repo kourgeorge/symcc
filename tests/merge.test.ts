@@ -565,13 +565,13 @@ function withProjectRole(w: ReturnType<typeof world>, name: string, text: string
 }
 const PROSE_ROLE = '---\ndescription: writes prose\ncode: false\n---\n- check every claim\n'
 
-test('T-900: a code: false task that changes only .md files merges with no test command run, and says "tests skipped"', async () => {
+test('T-1317: a code: false task that changes only .md files runs the always tests like any other task', async () => {
   const w = world({ changed: ['docs/plan.md', 'docs/notes.md'] })
   withProjectRole(w, 'scribe', PROSE_ROLE)
   const [b, t] = boardWith('auto', ['npm test'], { files: ['docs/'], role: 'scribe' })
   const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
-  expect(r).toEqual({ ok: true, merged: H1, detail: `merged into main (${H1.slice(0, 8)}); tests skipped: only prose changed` })
-  expect(ranTests(w)).toEqual([])
+  expect(r).toEqual({ ok: true, merged: H1, detail: `merged into main (${H1.slice(0, 8)}); tests passed` })
+  expect(ranTests(w)).toEqual(['/bin/sh -c npm test'])
   expect(w.git.main).toBe(H1)
 })
 
@@ -598,38 +598,43 @@ test('T-900: a normal role\'s docs-only change still runs the tests', async () =
   expect(ranTests(w)).toEqual(['/bin/sh -c npm test'])
 })
 
-test('T-908: a code: false task that changes only docs/*.md runs docs_test_commands (not test_commands), and says "docs checks only"', async () => {
-  const w = world({ changed: ['docs/plan.md'] })
-  withProjectRole(w, 'scribe', PROSE_ROLE)
-  const [b0, t] = boardWith('auto', ['npm test'], { files: ['docs/'], role: 'scribe' })
-  const b = { ...b0, docs_test_commands: ['sh tests/build-site.sh'] }
+const SITE_SET = { name: 'site', when: ['site/', 'docs/'], commands: ['sh tests/build-site.sh'] }
+const COPILOT_SET = { name: 'copilot', when: ['copilot/'], commands: ['sh tests/copilot-bundle.sh'] }
+
+test('T-1317: a change touching only site/ files runs the always tests and the site set, not the copilot set', async () => {
+  const w = world({ changed: ['site/index.html'] })
+  const [b0, t] = boardWith('auto', ['npm test'], { files: ['site/'] })
+  const b = { ...b0, test_sets: [SITE_SET, COPILOT_SET] }
   const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
-  expect(r).toEqual({ ok: true, merged: H1, detail: `merged into main (${H1.slice(0, 8)}); docs checks only: only prose changed` })
-  expect(ranTests(w)).toEqual(['/bin/sh -c sh tests/build-site.sh'])
-  expect(w.git.main).toBe(H1)
+  expect(r.detail).toBe(`merged into main (${H1.slice(0, 8)}); tests passed`)
+  expect(ranTests(w)).toEqual(['/bin/sh -c npm test', '/bin/sh -c sh tests/build-site.sh'])
 })
 
-test('T-908: a code: false task\'s failing docs command fails the check and nothing merges', async () => {
+test('T-1317: a change touching nothing a set lists runs only the always tests', async () => {
+  const w = world({ changed: ['src/a.ts'] })
+  const [b0, t] = boardWith('auto', ['npm test'], { files: ['src/'] })
+  const b = { ...b0, test_sets: [SITE_SET, COPILOT_SET] }
+  await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(ranTests(w)).toEqual(['/bin/sh -c npm test'])
+})
+
+test('T-1317: a command listed in two matching sets runs once; a set with no when always runs', async () => {
+  const w = world({ changed: ['docs/a.md'] })
+  const [b0, t] = boardWith('auto', ['npm test'], { files: ['docs/'] })
+  const b = { ...b0, test_sets: [SITE_SET, { name: 'again', when: ['docs/a.md'], commands: ['sh tests/build-site.sh', 'npm test'] }, { name: 'all', commands: ['sh lint.sh'] }] }
+  await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(ranTests(w)).toEqual(['/bin/sh -c npm test', '/bin/sh -c sh tests/build-site.sh', '/bin/sh -c sh lint.sh'])
+})
+
+test('T-1317: a failing command in a matching set fails the try and nothing merges', async () => {
   const w = world({ changed: ['docs/plan.md'] }, { 'sh tests/build-site.sh': { exitCode: 1, stdout: 'broken link: docs/gone.md', stderr: '' } })
-  withProjectRole(w, 'scribe', PROSE_ROLE)
-  const [b0, t] = boardWith('auto', ['npm test'], { files: ['docs/'], role: 'scribe' })
-  const b = { ...b0, docs_test_commands: ['sh tests/build-site.sh'] }
+  const [b0, t] = boardWith('auto', ['npm test'], { files: ['docs/'] })
+  const b = { ...b0, test_sets: [SITE_SET] }
   const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
   expect(r.ok).toBe(false)
   expect(r.reason).toBe('tests')
   expect(r.command).toBe('sh tests/build-site.sh')
-  expect(ranTests(w)).toEqual(['/bin/sh -c sh tests/build-site.sh'])
   expect(w.git.main).toBe(M1)
-})
-
-test('T-908: a normal role\'s docs-only change runs test_commands, not docs_test_commands', async () => {
-  const w = world({ changed: ['docs/plan.md'] })
-  withProjectRole(w, 'plain', '---\ndescription: a normal one\n---\n')
-  const [b0, t] = boardWith('auto', ['npm test'], { files: ['docs/'], role: 'plain' })
-  const b = { ...b0, docs_test_commands: ['sh tests/build-site.sh'] }
-  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
-  expect(r.detail).toBe(`merged into main (${H1.slice(0, 8)}); tests passed`)
-  expect(ranTests(w)).toEqual(['/bin/sh -c npm test'])
 })
 
 test('checkAndMerge undoes files outside the task on the branch, so the next try passes and keeps the work inside it', async () => {
@@ -5377,11 +5382,12 @@ test('the merge time limit grows with the test commands: three get more time tha
   expect(finishLimitMs(0)).toBe(finishLimitMs(1))
 })
 
-test('T-908: the merge time limit counts the longer of test_commands and docs_test_commands', () => {
-  expect(mergeTestCount({ test_commands: ['npm test'], docs_test_commands: ['a', 'b', 'c'] })).toBe(3)
-  expect(mergeTestCount({ test_commands: ['a', 'b'], docs_test_commands: ['d'] })).toBe(2)
+test('T-1317: the merge time limit counts every command the sets could run, each once', () => {
+  const sets = [{ name: 'a', commands: ['x', 'y'] }, { name: 'b', when: ['z/'], commands: ['y', 'z'] }]
+  expect(mergeTestCount({ test_commands: ['npm test'], test_sets: sets })).toBe(4)
+  expect(mergeTestCount({ test_commands: ['x'], test_sets: sets })).toBe(3)
   expect(mergeTestCount({ test_commands: ['a'] })).toBe(1)
-  expect(finishLimitMs(mergeTestCount({ test_commands: ['npm test'], docs_test_commands: ['a', 'b', 'c'] }), 10)).toBe(35 * 60_000)
+  expect(finishLimitMs(mergeTestCount({ test_commands: ['npm test'], test_sets: sets }), 10)).toBe(45 * 60_000)
 })
 
 test('a finish step with three slow but finishing test commands (8 min each) is not given up: it merges under its limit', async () => {

@@ -53,20 +53,23 @@ test('settings still changes a setting, and the list shows the new value', async
   expect(await call($, {})).toContain('max_parallel: 4 (default 3')
 })
 
-test('T-908: docs_test_commands is listed under "Checks before merging" (default none), set by the tool and by /symcc-settings', async ($, on) => {
+test('T-1317: test_sets is listed under "Checks before merging" (default none), set by the tool and by /symcc-settings; docs_test_commands is gone', async ($, on) => {
   const files = setup(on, { tasks: [], test_commands: ['npm test'] })
   let out = await call($, {})
-  expect(out).toMatch(/^docs_test_commands: none \(default none/m)
-  expect(out.indexOf('docs_test_commands:')).toBeGreaterThan(out.indexOf('Checks before merging'))
-  expect(out.indexOf('docs_test_commands:')).toBeLessThan(out.indexOf('Workers'))
-  expect(await call($, { docs_test_commands: ['sh tests/build-site.sh'] })).toContain('docs checks for prose-only changes: sh tests/build-site.sh')
+  expect(out).toMatch(/^test_sets: none \(default none/m)
+  expect(out).not.toContain('docs_test_commands')
+  expect(out.indexOf('test_sets:')).toBeGreaterThan(out.indexOf('Checks before merging'))
+  expect(out.indexOf('test_sets:')).toBeLessThan(out.indexOf('Workers'))
+  const set = { name: 'site', when: ['site/'], commands: ['sh tests/build-site.sh'] }
+  expect(await call($, { test_sets: [set] })).toContain('test sets: site [site/]: sh tests/build-site.sh')
   const saved = JSON.parse(files['/board.json']!)
-  expect(saved.docs_test_commands).toEqual(['sh tests/build-site.sh'])
+  expect(saved.test_sets).toEqual([set])
   expect(saved.test_commands).toEqual(['npm test'])
   out = await call($, {})
-  expect(out).toMatch(/^docs_test_commands: sh tests\/build-site.sh \(default none/m)
-  expect(parseSettingsCommand('docs_test_commands "sh tests/build-site.sh"')).toEqual({ kind: 'set', setting: 'docs_test_commands', input: { docs_test_commands: ['sh tests/build-site.sh'] } })
-  expect(parseSettingsCommand('docs_test_commands none')).toEqual({ kind: 'set', setting: 'docs_test_commands', input: { docs_test_commands: [] } })
+  expect(out).toMatch(/^test_sets: site \[site\/\]: sh tests\/build-site.sh \(default none/m)
+  expect(parseSettingsCommand(`test_sets ${JSON.stringify([set])}`)).toEqual({ kind: 'set', setting: 'test_sets', input: { test_sets: [set] } })
+  expect(parseSettingsCommand('test_sets none')).toEqual({ kind: 'set', setting: 'test_sets', input: { test_sets: [] } })
+  expect(parseSettingsCommand('test_sets nonsense').kind).toBe('bad')
 })
 
 test('T-510: test_minutes is listed under "Checks before merging" (default 10), can be set, and a bad value is refused', async ($, on) => {

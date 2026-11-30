@@ -8,8 +8,25 @@ import { type OwnerQuestion, cleanAsk, cleanQuestions } from './questions'
 import { workflowOf, isWorkflowName } from './workflows'
 export { workflowOf }
 
+/**
+ * T-1317: a named set of test commands. `when` lists file patterns (a folder with a trailing slash like "site/", or one
+ * file like "README.md"): the set runs when the task changed at least one matching file; empty or missing: it always runs.
+ */
+export type TestSet = { name: string; when?: string[]; commands: string[] }
+
 /** T-1137: the optional settings of one project. */
-export type ProjectSettings = { /** T-1196: the repo's real absolute path (~ expanded); repoOf reads it */ path?: string; test_commands?: string[] }
+export type ProjectSettings = { /** T-1196: the repo's real absolute path (~ expanded); repoOf reads it */ path?: string; test_commands?: string[]; /** T-1317: the project's own test sets (they replace the board's) */ test_sets?: TestSet[] }
+
+/** T-1317: whether `v` is a usable list of test sets. */
+export const isTestSets = (v: unknown): v is TestSet[] =>
+  Array.isArray(v) && v.every(x => x && typeof x === 'object' && typeof x.name === 'string' && x.name.trim() !== '' && Array.isArray(x.commands) && x.commands.every((c: unknown) => typeof c === 'string') && (x.when === undefined || (Array.isArray(x.when) && x.when.every((c: unknown) => typeof c === 'string'))))
+
+/** T-1317: whether changed file `file` matches `pattern`: the same file, or a file inside the folder it names ("site/" or "site"). */
+export const matchesWhen = (pattern: string, file: string): boolean => {
+  const p = pattern.trim().replace(/^\.\//, '')
+  if (!p) return false
+  return p.endsWith('/') ? file.startsWith(p) : file === p || file.startsWith(`${p}/`)
+}
 
 /**
  * T-1153: whether `p` can be a project name: one plain name (letters, digits, . _ -), never "." or "..", a hidden
@@ -29,10 +46,19 @@ export const testCommandsOf = (b: { test_commands: string[]; projects?: Record<s
   return p === undefined || p === null || p === '' ? b.test_commands : (projectOf(b, t)?.test_commands ?? [])
 }
 
-/** T-1229: the docs test commands task `t`'s prose-only change runs: the board's for a task with no project, none for a task of a project. */
-export const docsTestCommandsOf = (b: { docs_test_commands?: string[]; projects?: Record<string, ProjectSettings> }, t?: object | null): string[] => {
+/** T-1317: the test sets task `t`'s merge may run: its project's own (none when it has none) for a task of a project, else the board's. */
+export const testSetsOf = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t?: object | null): TestSet[] => {
   const p = (t as { project?: unknown } | null | undefined)?.project
-  return p === undefined || p === null || p === '' ? (b.docs_test_commands ?? []) : []
+  return p === undefined || p === null || p === '' ? (b.test_sets ?? []) : (projectOf(b, t)?.test_sets ?? [])
+}
+
+/**
+ * T-1317: the test commands a merge of task `t` runs for the files it `changed`: test_commands first (the always set),
+ * then each test set with no `when` or with a `when` that matches a changed file, in order; each command once.
+ */
+export const testCommandsFor = (b: { test_commands: string[]; test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined, changed: readonly string[]): string[] => {
+  const lists = [testCommandsOf(b, t), ...testSetsOf(b, t).filter(s => !s.when?.length || s.when.some(w => changed.some(f => matchesWhen(w, f)))).map(s => s.commands)]
+  return [...new Set(lists.flat().map(c => c.trim()).filter(Boolean))]
 }
 
 /**
@@ -53,8 +79,8 @@ export type Board = {
   mode: SymccMode
   /** shell commands that must pass before a task's work is merged */
   test_commands: string[]
-  /** T-908: shell commands run instead of test_commands when a prose-only role (code: false) changed only prose; absent or empty: such a change runs no test */
-  docs_test_commands?: string[]
+  /** T-1317: named sets of test commands; a set runs when a changed file matches its `when` (none: always), on top of test_commands */
+  test_sets?: TestSet[]
   max_parallel: number
   /** a worker running longer than this (plus its task's extra_minutes) makes symcc ask the owner for more time (see overtimeQuestion) */
   max_minutes: number
@@ -314,11 +340,11 @@ export const DEFAULT_TEST_MINUTES = 10
 export const testMinutesOf = (b: { test_minutes?: unknown }): number => (typeof b?.test_minutes === 'number' && Number.isFinite(b.test_minutes) && b.test_minutes >= 1 ? Math.round(b.test_minutes) : DEFAULT_TEST_MINUTES)
 
 /**
- * How many test commands a merge turn on board `b` may run, for its time limit (finishLimitMs): a prose-only change of a
- * code: false role runs docs_test_commands instead of test_commands (T-908), and the limit is set before that is known,
- * so it counts the longer of the two lists.
+ * How many test commands a merge turn on board `b` may run, for its time limit (finishLimitMs): the limit is set before
+ * the changed files are known, so it counts every command the task's sets could run (each once).
  */
-export const mergeTestCount = (b: { test_commands: string[]; docs_test_commands?: string[]; projects?: Record<string, ProjectSettings> }, t?: object | null): number => Math.max(testCommandsOf(b, t).length, docsTestCommandsOf(b, t).length)
+export const mergeTestCount = (b: { test_commands: string[]; test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t?: object | null): number =>
+  new Set([...testCommandsOf(b, t), ...testSetsOf(b, t).flatMap(s => s.commands)].map(c => c.trim()).filter(Boolean)).size
 
 /**
  * The merge line, one merge at a time per repo (<data folder>/merge-line.json, T-546): every way into a merge (a hand-back, an approve, a
@@ -414,7 +440,7 @@ const SETTING_OK: { [K in Exclude<keyof Board, 'data_version' | 'tasks' | 'next_
   name: v => typeof v === 'string' && /^[a-z]+-[a-z]+$/.test(v),
   mode: v => isMode(v),
   test_commands: v => Array.isArray(v) && v.every(c => typeof c === 'string'),
-  docs_test_commands: v => Array.isArray(v) && v.every(c => typeof c === 'string'),
+  test_sets: v => isTestSets(v),
   max_parallel: v => isNum(v) && v >= 0,
   max_minutes: v => isNum(v) && v >= 0,
   auto_retries: v => isNum(v) && v >= 0,
@@ -426,7 +452,7 @@ const SETTING_OK: { [K in Exclude<keyof Board, 'data_version' | 'tasks' | 'next_
   scout_findings: v => isScoutFindings(v),
   tests_with_changes: v => isTestsWithChanges(v),
   checker: v => typeof v === 'boolean',
-  projects: v => isObj(v) && Object.values(v).every(p => isObj(p) && (p.path === undefined || (typeof p.path === 'string' && p.path.startsWith('/'))) && [p.test_commands].every(l => l === undefined || (Array.isArray(l) && l.every(c => typeof c === 'string')))),
+  projects: v => isObj(v) && Object.values(v).every(p => isObj(p) && (p.path === undefined || (typeof p.path === 'string' && p.path.startsWith('/'))) && [p.test_commands].every(l => l === undefined || (Array.isArray(l) && l.every(c => typeof c === 'string'))) && (p.test_sets === undefined || isTestSets(p.test_sets))),
 }
 
 /**
