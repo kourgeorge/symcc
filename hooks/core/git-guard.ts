@@ -46,7 +46,7 @@ const GIT_WRITES = new Set(GIT_ALL.filter(c => !GIT_READS.has(c)))
 const WORKER_GIT = new Set(['commit', 'merge', 'cherry-pick', 'revert', 'restore', 'reset', 'add', 'stage', 'rm', 'mv', 'clean', 'am', 'apply', 'bisect', 'rebase', 'checkout'])
 
 const DEFAULT_BRANCHES = new Set(['main', 'master'])
-const branchName = (r: string) => r.replace(/^(refs\/)?heads\//, '')
+const branchName = (r: string) => r.replace(/^(refs\/)?heads\//i, '').toLowerCase()
 
 /** Options of push that force, delete, or push more than one branch (the default branch among them). */
 const PUSH_BAD_OPTION = ['force', 'force-with-lease', 'force-if-includes', 'delete', 'mirror', 'all', 'prune', 'receive-pack', 'exec']
@@ -65,6 +65,7 @@ function errandBad(sub: string, args: string[]): string | undefined {
     if (words.length < 2) return 'git push without a branch name'
     for (const r of words.slice(1)) {
       if (r.startsWith('+')) return 'git push --force'
+      if (r.includes('*')) return 'git push with a wildcard'
       const [src, dst] = r.split(':')
       if (src === 'HEAD' && dst === undefined) return 'git push HEAD without a branch name'
       if (src === '') return 'git push that deletes a branch'
@@ -72,6 +73,7 @@ function errandBad(sub: string, args: string[]): string | undefined {
     }
     return undefined
   }
+  if (sub === 'config' && args.some(a => /alias\./i.test(a))) return 'git config alias (it can hide a push)'
   if (['branch', 'update-ref', 'symbolic-ref'].includes(sub) && words.some(w => DEFAULT_BRANCHES.has(branchName(w)))) return `git ${sub} on the default branch`
   return undefined
 }
@@ -527,6 +529,7 @@ function gitCall(words: string[], i: number, who: GitWho): string | undefined {
       if (who !== 'errand' && !GIT_OPTION_OK.has(words[j]!)) return `git ${words[j]!.split('=')[0]}`
       // an errand's `-C <dir>` and `-c <setting>` take the next word; it is not the command
       if (who === 'errand' && (words[j] === '-C' || words[j] === '-c')) {
+        if (words[j] === '-c' && /^alias\./i.test(words[j + 1] ?? '')) return 'git -c alias (it can hide a push)'
         j++
         if (at?.has(j)) return BUILT
       }
