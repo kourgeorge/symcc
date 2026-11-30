@@ -58,7 +58,7 @@ let clonePlaces: Folders = []
 const ERRAND_BAD_OPTION = ['upload-pack', 'receive-pack', 'exec', 'config', 'template', 'separate-git-dir', 'autostash', 'mirror', 'all', 'tags', 'prune', 'recurse-submodules', 'force', 'force-with-lease', 'force-if-includes', 'delete']
 
 const DEFAULT_BRANCHES = new Set(['main', 'master'])
-const branchName = (r: string) => r.replace(/^refs\/heads\//, '')
+const branchName = (r: string) => r.replace(/^(refs\/)?heads\//, '')
 
 /** What stops an errand's clone, fetch, pull or push `sub` with words `args`, or undefined: the shape of its words only. */
 function errandBad(sub: string, args: string[]): string | undefined {
@@ -82,6 +82,7 @@ function errandBad(sub: string, args: string[]): string | undefined {
       if (r.startsWith('+')) return 'git push --force'
       const [src, dst] = r.split(':')
       if (src === 'HEAD' && dst === undefined) return 'git push HEAD without a branch name'
+      if (src === '') return 'git push that deletes a branch'
       if (DEFAULT_BRANCHES.has(branchName(dst ?? src!))) return 'git push to the default branch'
     }
     return undefined
