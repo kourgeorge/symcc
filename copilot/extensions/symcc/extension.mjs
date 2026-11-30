@@ -3451,6 +3451,38 @@ help last-modified log ls-files ls-tree merge-base name-rev patch-id range-diff 
 show-branch show-index show-ref status stripspace var verify-commit verify-pack verify-tag version whatchanged`.split(/\s+/));
 var GIT_WRITES = new Set(GIT_ALL.filter((c) => !GIT_READS.has(c)));
 var WORKER_GIT = new Set(["commit", "merge", "cherry-pick", "revert", "restore", "reset", "add", "stage", "rm", "mv", "clean", "am", "apply", "bisect", "rebase", "checkout"]);
+var DEFAULT_BRANCHES = new Set(["main", "master"]);
+var branchName = (r) => r.replace(/^(refs\/)?heads\//i, "").toLowerCase();
+var PUSH_BAD_OPTION = ["force", "force-with-lease", "force-if-includes", "delete", "mirror", "all", "prune", "receive-pack", "exec"];
+function errandBad(sub, args) {
+  const words = args.filter((a) => !a.startsWith("-"));
+  if (sub === "push") {
+    const opts = args.filter((a) => a.startsWith("-"));
+    if (opts.some((a) => a.startsWith("--") ? PUSH_BAD_OPTION.some((n) => longStart(a, n)) : /^-[a-zA-Z]*[fd]/.test(a)))
+      return "git push with that option";
+    if (words.length < 2)
+      return "git push without a branch name";
+    for (const r of words.slice(1)) {
+      if (r.startsWith("+"))
+        return "git push --force";
+      if (r.includes("*"))
+        return "git push with a wildcard";
+      const [src, dst] = r.split(":");
+      if (src === "HEAD" && dst === undefined)
+        return "git push HEAD without a branch name";
+      if (src === "")
+        return "git push that deletes a branch";
+      if (DEFAULT_BRANCHES.has(branchName(dst ?? src)))
+        return "git push to the default branch";
+    }
+    return;
+  }
+  if (sub === "config" && args.some((a) => /alias\./i.test(a)))
+    return "git config alias (it can hide a push)";
+  if (["branch", "update-ref", "symbolic-ref"].includes(sub) && words.some((w) => DEFAULT_BRANCHES.has(branchName(w))))
+    return `git ${sub} on the default branch`;
+  return;
+}
 var scratchInit = (args) => args.length === 1 && /^\/(?:private\/)?tmp\/[\w.@+,-]+(?:\/[\w.@+,-]+)*\/?$/.test(args[0]) && !args[0].split("/").includes("..");
 var longStart = (a, name) => {
   const long = /^--([^=]+)/.exec(a)?.[1];
@@ -3838,8 +3870,15 @@ function gitCall(words, i, who) {
     for (;words[j]?.startsWith("-"); j++) {
       if (at?.has(j))
         return BUILT;
-      if (!GIT_OPTION_OK.has(words[j]))
+      if (who !== "errand" && !GIT_OPTION_OK.has(words[j]))
         return `git ${words[j].split("=")[0]}`;
+      if (who === "errand" && (words[j] === "-C" || words[j] === "-c")) {
+        if (words[j] === "-c" && /^alias\./i.test(words[j + 1] ?? ""))
+          return "git -c alias (it can hide a push)";
+        j++;
+        if (at?.has(j))
+          return BUILT;
+      }
     }
     if (at?.has(j))
       return BUILT;
@@ -3855,7 +3894,9 @@ function gitCall(words, i, who) {
     return;
   if (sub === "branch" && branchListOnly(args))
     return;
-  if (sub === "init" && who === "worker" && scratchInit(args))
+  if (who === "errand")
+    return errandBad(sub, args);
+  if (sub === "init" && who !== "reader" && scratchInit(args))
     return;
   if (who === "reader" || !WORKER_GIT.has(sub))
     return `git ${sub}`;
@@ -3866,7 +3907,7 @@ function gitWriteIn(text, who = "reader") {
     return;
   const joined = joinLines(text);
   const flat = joined.replace(/["'\\]/g, "");
-  if (/(?<![\w])GIT_\w*=/.test(flat))
+  if (who !== "errand" && /(?<![\w])GIT_\w*=/.test(flat))
     return "a GIT_ setting";
   if (/core\.hookspath/i.test(flat))
     return "core.hooksPath";
@@ -3892,7 +3933,7 @@ function gitPlaceOk(command, cwd, places) {
 }
 var PLAIN_TEXT = 'Every git call where a command starts counts (also after &&, ;, |, $( and in sh -c "..."), and any git command not on the allowed list (an alias too) is refused.';
 var gitWriteText = (what) => `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT}`;
-var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. In your own folder (or a scratch repository under /tmp) you may change git on your own branch: commit, merge, cherry-pick, revert, restore, checkout -- <file>, reset, rebase of your branch, bisect, add, rm. Not allowed: push, fetch, pull, remote, tag, config, stash, worktree, update-ref, symbolic-ref, making, switching to or deleting a branch, rebase -x/--exec/--update-refs, bisect run, --autostash, git options before the command (-C, -c, --git-dir...), GIT_* settings, and git in any other folder (cd to your folder or to /tmp/... with a full path). ${PLAIN_TEXT}`;
+var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. In your own folder (or a scratch repository under /tmp) you may change git on your own branch: commit, merge, cherry-pick, revert, restore, checkout -- <file>, reset, rebase of your branch, bisect, add, rm. Not allowed: push, fetch, pull, clone, remote, tag, config, stash, worktree, update-ref, symbolic-ref, making, switching to or deleting a branch, rebase -x/--exec/--update-refs, bisect run, --autostash, git options before the command (-C, -c, --git-dir...), GIT_* settings, and git in any other folder (cd to your folder or to /tmp/... with a full path). An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push, never moves main or master, and never changes the project's own folder. ${PLAIN_TEXT}`;
 var scoutGitWriteText = (what) => `Refused: ${what} may change the repository, and a scout may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list). You run in the owner's own folder: don't commit, push, merge, reset, switch branches, stash or move any branch or tag. Report what you find instead. ${PLAIN_TEXT}`;
 // hooks/core/git-setup.ts
 function startBranch(current, originHead, branches) {
@@ -5117,7 +5158,7 @@ var errand_default = `---
 description: work outside the project or with nothing to merge (make or tidy files elsewhere such as ~/Desktop, gather, write, run something); ends done with a report
 workflow: errand
 ---
-This is an errand, not an investigation: do the work the task asks for (for example tidy a folder outside the project, gather files, write something outside the project), then hand back a short report of what you did and where (paths, results). You may write outside the project where the task says (for example a folder on ~/Desktop). Changes inside your project copy are thrown away; nothing is committed, tested or merged. The task ends done on its own with your report kept.
+This is an errand, not an investigation: do the work the task asks for (for example tidy a folder outside the project, gather files, write something outside the project), then hand back a short report of what you did and where (paths, results). You may write outside the project where the task says (for example a folder on ~/Desktop). You may use git and gh freely (clone, fetch, pull, push a feature branch, tag), but never push to main or master, never force a push, and never change the project's own folder or its .symcc/ folder. Changes inside your project copy are thrown away; nothing is committed, tested or merged. The task ends done on its own with your report kept.
 `;
 
 // kinds/index.ts
@@ -10050,13 +10091,13 @@ var notDrivingText = (name = DEFAULT_NAME) => `This window does not drive the bo
 // hooks/app/tell.ts
 var START_LINE_END = " Nothing to do for it.";
 var MEANWHILE_SHOWN = 10;
-function meanwhileText(lines, shown = MEANWHILE_SHOWN) {
+function meanwhileText(lines) {
   if (!lines.length)
     return "";
-  const more = lines.length - shown;
-  return ["Meanwhile (nothing to answer):", ...lines.slice(0, shown).map((l) => `- ${l}`), ...more > 0 ? [`- +${more} more`] : []].join(`
+  return ["Meanwhile (nothing to answer):", ...lines.map((l) => `- ${l}`)].join(`
 `);
 }
+var isCompletionLine = (l) => l.startsWith("✓ T-") && !l.includes("ask the owner") && !l.includes("looks like a secret");
 function tellLead(host, text, how) {
   if (!S.enabledNow)
     return;
@@ -10078,7 +10119,7 @@ var LEAD_RETRY_MS = 2 * 60000;
 function sendBoardUpdate(host) {
   const urgent = S.leadUrgent;
   const lines = leadQueue.slice();
-  const before = meanwhile.slice();
+  const before = meanwhile.slice(0, MEANWHILE_SHOWN);
   const update = takeBoardUpdate();
   if (!update)
     return;
@@ -10105,11 +10146,13 @@ function takeBoardUpdate() {
 `);
   if (!body || !S.enabledNow)
     return;
-  const before = meanwhileText(meanwhile.splice(0));
-  const startOnly = !before && body.split(`
+  const before = meanwhileText(meanwhile.splice(0, MEANWHILE_SHOWN));
+  const parts = body.split(`
 
-`).every((l) => l.startsWith("Starting ") && l.endsWith(START_LINE_END));
-  const ending = startOnly ? "No reply needed; end the turn without a message." : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.
+`);
+  const startOnly = !before && parts.every((l) => l.startsWith("Starting ") && l.endsWith(START_LINE_END));
+  const quiet = startOnly || parts.every(isCompletionLine);
+  const ending = quiet ? "No reply needed; end the turn without a message." : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.
 Reply shape: one line per task ("✓ T-5  merged   what it means"); a routine update with no news is one short line at most.`;
   const label = !before && body.split(`
 
@@ -10120,7 +10163,7 @@ Reply shape: one line per task ("✓ T-5  merged   what it means"); a routine up
 
 ` : ""}${body}
 
-${ending}${startOnly ? "" : damEnding()}`;
+${ending}${quiet ? "" : damEnding()}`;
 }
 var damEnding = () => S.chat ? `${S.chat === "dam" ? `
 
@@ -10134,7 +10177,7 @@ function noteForLead(text) {
   meanwhile.push(text.trim());
 }
 function meanwhileForPrompt() {
-  const lines = meanwhile.splice(0);
+  const lines = meanwhile.splice(0, MEANWHILE_SHOWN);
   if (!lines.length || !S.enabledNow)
     return { text: "", back: () => {} };
   let put = false;
@@ -12676,7 +12719,7 @@ var investigationValues = (t, dir) => ({
   ...workflowOf(t).end === "done" ? {
     job: "This task is an errand: do the work the task asks for, then hand back a short report. Nothing is committed, tested or merged; the task ends done on its own with your report kept.",
     may_run: "Do the work the task asks for, including outside the project (for example in other folders), but",
-    hand_back: "hand back a short report of what you did and where (paths, results). Write it for the owner, in plain words."
+    hand_back: "hand back a short report of what you did and where (paths, results). Write it for the owner, in plain words. Begin the report with a first line `Done:` when the whole job is finished, or `Not done:` and the reason when any part could not be done, so the report is clear at a glance."
   } : {
     job: "This task is an investigation: your job is to find the answer and hand it back in full. Your hand-back is the result; the owner reads it. Nothing is committed, tested or merged.",
     may_run: "You may run read-only commands and experiments, outside the project or in that folder, but",
@@ -17778,10 +17821,10 @@ async function answered(host, t, answer, summary, limit, agentId) {
     return;
   if (errand) {
     await endInvestigation(host, t, false, agentId);
-    tellLead(host, `${t.id} "${t.title}" (errand) is done${late ? ` (its time of ${limit} minutes ran out, so this is what it had)` : ""}; nothing was merged. Its report (full: ${S.N.name} board task ${t.id}):
+    tellLead(host, `${t.id} "${t.title}" (errand) ended${late ? ` (its time of ${limit} minutes ran out, so this is what it had)` : ""}; nothing was merged. The task is marked done because an errand ends on its own, but that does not mean the job was done. Its report (full: ${S.N.name} board task ${t.id}):
 ${reportPart(text)}
 
-Tell the owner what it did.`);
+Read it: if it says the job was done, tell the owner what it did; if it says something was not done, tell the owner and decide the next step (a new errand, or ask them).`);
     return;
   }
   tellLead(host, `${t.id} "${t.title}" is answered${late ? ` (its time of ${limit} minutes ran out, so this is its answer so far)` : ""} and waits for the owner to read it (nothing was committed, tested or merged). Its answer (full: ${S.N.name} board task ${t.id}):
@@ -17929,7 +17972,7 @@ The full report is on the task page.`);
   const doneSaid = r.ok ? find(await load(host).catch(() => b), t.id)?.done : undefined;
   const doneNote = doneSaid ? ` Done: ${doneSaid}` : "";
   if (r.ok && (approved || !r.untested && !r.secrets?.length))
-    return noteForLead(`✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}`);
+    return tellLead(host, `✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}`);
   tellLead(host, r.ok ? `✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}${r.untested ? ` ${r.untested}: add a test task, or ask the owner.` : ""}` : `✗ ${t.id} "${t.title}" was not merged: ${detail}${gaveUp}`);
 }
 var outcomes = new Map;
@@ -20881,12 +20924,28 @@ async function checkerCheck($, touch, worktree) {
     return { text: gitWriteText(git2), guard: "git", what: git2 };
   return outsideOwnFolder($, touch, worktree);
 }
+async function inProjectOutside($, cwd, worktree) {
+  if (!cwd)
+    return false;
+  const look = diskLook($);
+  const under = (p, d) => p === d.replace(/\/+$/, "") || p.startsWith(`${d.replace(/\/+$/, "")}/`);
+  const [cwds, wts, tops] = await Promise.all([bothNames(look, cwd), bothNames(look, worktree), Promise.all(guardedRoots().map((r) => bothNames(look, r))).then((x) => x.flat())]);
+  return cwds.some((c) => tops.some((r) => under(c, r)) && !wts.some((d) => under(c, d)));
+}
 async function workerGitWrite($, w, command, cwd) {
   if (!gitWrite($, command))
     return;
   const t = find(await load($), w.task);
-  const reader = !t || workflowOf(t).end !== "merge" || !w.worktree.startsWith("/");
-  const git2 = gitWrite($, command, reader ? "reader" : "worker") ?? (gitPlaceOk(command, cwd, [...await bothNames(diskLook($), w.worktree), "/tmp"]) ? undefined : "git in another folder");
+  const flow = t ? workflowOf(t) : undefined;
+  const reader = !t || flow.end !== "merge" && !flow.writesOutside || !w.worktree.startsWith("/");
+  if (!reader && flow?.writesOutside) {
+    const dirs = [cwd, ...[...command.matchAll(/\s-C[\s=]*["']?([^\s"';&|)]+)/g)].map((m) => m[1].startsWith("/") ? m[1] : cwd ? `${cwd}/${m[1]}` : undefined)];
+    const inProject = (await Promise.all(dirs.map((d) => inProjectOutside($, d, w.worktree)))).some(Boolean);
+    const git3 = gitWrite($, command, "errand") ?? (inProject ? "git in the project folder outside its own" : undefined);
+    return git3 ? { text: workerGitWriteText(git3), guard: "git", what: git3 } : undefined;
+  }
+  const places = [...await bothNames(diskLook($), w.worktree), "/tmp"];
+  const git2 = gitWrite($, command, reader ? "reader" : "worker") ?? (gitPlaceOk(command, cwd, places) ? undefined : "git in another folder");
   return git2 ? { text: workerGitWriteText(git2), guard: "git", what: git2 } : undefined;
 }
 async function scoutCheck($, touch) {

@@ -2,15 +2,24 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `docs/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## 0.6.7 (2026-11-30)
+
+### Added
+- The website's front page and the README now show the animated team picture (lead, workers, checker, scouts) first.
+- An errand's worker now works like a Claude Code subagent: it may use git freely in any folder (clone, fetch, pull, tag, `git -C`, push a branch by name) and gh, and it may commit in the folders named in its files. It is still refused pushes to main or master, forced pushes, and writing in the project's own folder or board. Other task types keep the strict rules.
+- The Live tab's Today range choices (today, yesterday, 7 days, all) can now be clicked in the terminal.
+
+### Changed
+- The lead now always hears when a task is completed: a merge wakes it, and no "Meanwhile" line is lost.
+- The lead's errand message no longer says "done" when the worker's report says the job wasn't done.
+- New blog post: "Three ways a task can end".
+
 ## 0.6.6 (2026-11-30)
 
 ### Added
-- The website's front page now shows the animated team picture (lead, workers, checker, scouts) right after the top block.
 - Every task type now names one of three fixed workflows (code, investigation, errand) from one registry. A kind file can say `workflow:`, and the lead's text, the kinds tool and the docs show it. The Task types page has a Workflow column and picker.
 - The Live tab's hour-of-day chart now also works for 7 days and all.
 - The Copilot host now reports the lead's token usage.
-
-- An errand's worker now works like a Claude Code subagent: it may use git freely in any folder (clone, fetch, pull, tag, `git -C`, push a branch by name) and gh. It is still refused pushes to main or master, forced pushes, and writing in the project's own folder or board. Other task types keep the strict rules.
 
 ### Changed
 - Checkers now count against "agents at once" (max_parallel): no new worker starts while all slots hold workers and checkers.
