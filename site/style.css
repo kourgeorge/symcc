@@ -316,3 +316,7 @@ main.home > section.built { max-width: 46rem; text-align: center; }
 .blog-list .post:hover .post-title { color: var(--link); }
 .blog-list li:first-child .post-title { font-size: 1.5rem; }
 .blog-list .post-summary { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--fg); }
+
+/* the animated team picture right after the hero (T-1314): it has its own dark background, so it looks the same in light and dark */
+.team-picture { margin: 1.5rem auto; max-width: 900px; text-align: center; }
+.team-picture img { display: block; max-width: 100%; height: auto; border-radius: 24px; box-shadow: 0 2px 16px rgba(0, 0, 0, .25); }

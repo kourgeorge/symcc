@@ -5,6 +5,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ## 0.6.6 (2026-11-30)
 
 ### Added
+- The website's front page now shows the animated team picture (lead, workers, checker, scouts) right after the top block.
 - Every task type now names one of three fixed workflows (code, investigation, errand) from one registry. A kind file can say `workflow:`, and the lead's text, the kinds tool and the docs show it. The Task types page has a Workflow column and picker.
 - The Live tab's hour-of-day chart now also works for 7 days and all.
 - The Copilot host now reports the lead's token usage.

@@ -697,6 +697,8 @@ export function build(root: string, out: string): string[] {
   for (const m of indexHtml.matchAll(/\bsrc="(?![a-z][a-z0-9+.-]*:|\/)([^"#?]+)"/gi)) {
     if (!existsSync(join(root, 'site', m[1]!))) images.add(m[1]!)
   }
+  // the animated team picture on the front page (T-1314): docs/architecture.svg is published as architecture.svg
+  if (existsSync(join(root, 'docs/architecture.svg'))) cpSync(join(root, 'docs/architecture.svg'), join(out, 'architecture.svg'))
   for (const img of images) {
     const from = join(root, img)
     if (!existsSync(from)) continue

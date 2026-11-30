@@ -22,6 +22,10 @@ bun "$here/tests/build-site-check.mjs" "$tmp/real" "$here/.github/workflows/page
 # (T-1145) the numbers of docs/data/symcc-stats.json are on the home page and on the Built with symcc page (and its .md copy)
 done_n="$(bun -e 'const s = JSON.parse(await Bun.file(process.argv[1]).text()); console.log(String(s.tasks.done).replace(/\B(?=(\d{3})+(?!\d))/g, ","))' "$here/docs/data/symcc-stats.json")"
 grep -q "<strong>$done_n</strong><span>tasks merged" "$tmp/real/index.html" || bad "home page does not show $done_n tasks merged from the stats JSON"
+# (T-1314) the animated team picture is published and is the first picture or video after the hero
+[ -f "$tmp/real/architecture.svg" ] || bad "built site has no architecture.svg"
+first_media="$(tr '\n' ' ' < "$tmp/real/index.html" | sed 's/.*class="hero"//' | grep -oE '<(img|video)[^>]*>' | head -1)"
+case "$first_media" in '<img src="architecture.svg"'*) ;; *) bad "first picture after the hero is not architecture.svg: $first_media" ;; esac
 grep -q "{{stat" "$tmp/real/index.html" && bad "home page still has a {{stat marker"
 grep -q "<strong>$done_n</strong>" "$tmp/real/built-with-symcc.html" || bad "built-with-symcc.html does not show $done_n tasks merged"
 grep -q "{{stats" "$tmp/real/built-with-symcc.html" "$tmp/real/built-with-symcc.md" && bad "built-with-symcc has a {{stats marker left"
