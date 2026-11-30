@@ -9,7 +9,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 - The Live tab's hour-of-day chart now also works for 7 days and all.
 - The Copilot host now reports the lead's token usage.
 
-- An errand's worker may now use git more freely: clone (into a folder named in its files or /tmp), fetch, pull and push a branch by name, in its own folder or the named folders. Pushing to main or master and forced pushes are refused. Other task types keep the strict rules.
+- An errand's worker now works like a Claude Code subagent: it may use git freely in any folder (clone, fetch, pull, tag, `git -C`, push a branch by name) and gh. It is still refused pushes to main or master, forced pushes, and writing in the project's own folder or board. Other task types keep the strict rules.
 
 ### Changed
 - Checkers now count against "agents at once" (max_parallel): no new worker starts while all slots hold workers and checkers.

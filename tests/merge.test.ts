@@ -4381,40 +4381,34 @@ test("T-1053, T-1062: a worker may change git in its own folder on its own branc
   workers.clear()
 })
 
-test('T-1306: an errand may add and commit in the folders named in its files, never push, tag, -C or other folders', async () => {
+test('T-1312: an errand uses git like a subagent anywhere; never main, forced pushes, or the project folder; the others stay strict', async () => {
   S.me = 'me'
   const f = world()
-  const [b] = boardWith('auto', ['npm test'], { kind: 'errand', files: ['/some/outside/folder/'], agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
+  const [b] = boardWith('auto', ['npm test'], { kind: 'errand', agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
   await saveBoard(f.$, b)
   const wt5 = `${ROOT}/.symcc/worktrees/T-5`
   workers.set('ag1', { task: 'T-1', worktree: wt5, branch: 'symcc/T-1', since: T0 })
   const bash = (command: string, cwd: string | undefined = wt5) => checkEdit(f.$, 'ag1', { command }, cwd)
-  expect(await bash('git add -A && git commit -m x', '/some/outside/folder')).toBeUndefined()
-  expect(await bash('cd /some/outside/folder && git add -A && git commit -m x')).toBeUndefined()
-  expect(await bash('cd /some/outside/folder/sub && git commit -m x')).toBeUndefined()
-  // T-1311: clone, fetch, pull and a feature-branch push in those folders
-  for (const c of ['cd /some/outside/folder && git fetch origin', 'cd /some/outside/folder && git pull origin feat', 'cd /some/outside/folder && git push origin feat', 'cd /some/outside/folder && git push -u origin feat', 'git clone https://x.test/r.git /some/outside/folder/r', 'git clone https://x.test/r.git /tmp/r'])
-    expect([c, await bash(c)]).toEqual([c, undefined])
+  for (const c of ['git add -A && git commit -m x', 'git fetch origin', 'git pull origin feat', 'git push origin feat', 'git push -u origin feat', 'git clone https://x.test/r.git /some/other/r', 'git tag v1', 'git -C /some/other commit -m x', 'cd /some/other && git push origin feat'])
+    expect([c, await bash(c, '/some/other')]).toEqual([c, undefined])
+  for (const c of ['git fetch origin', 'git tag v1', 'git push origin feat']) expect([c, await bash(c)]).toEqual([c, undefined])
   for (const [c, what] of [
-    ['cd /some/outside/folder && git push', 'git push without a branch name'],
-    ['cd /some/outside/folder && git push origin main', 'git push to the default branch'],
-    ['cd /some/outside/folder && git push origin HEAD:master', 'git push to the default branch'],
-    ['cd /some/outside/folder && git push --force origin feat', 'git push with that option'],
-    ['cd /some/outside/folder && git push origin +feat', 'git push --force'],
-    ['cd /some/other && git push origin feat', 'git in another folder'],
-    ['cd /some/other && git pull origin feat', 'git in another folder'],
-    ['git clone https://x.test/r.git /some/other/r', 'git clone outside its folders'],
-    ['cd /some/outside/folder && git tag v1', 'git tag'],
-    ['git -C /some/outside/folder commit -m x', 'git -C'],
-    ['cd /some/other && git commit -m x', 'git in another folder'],
-  ] as const) expect([c, await bash(c)]).toEqual([c, workerGitWriteText(what)])
+    ['git push origin main', 'git push to the default branch'],
+    ['git push origin HEAD:master', 'git push to the default branch'],
+    ['git push --force origin feat', 'git push with that option'],
+    ['git push origin +feat', 'git push --force'],
+  ] as const) expect([c, await bash(c, '/some/other')]).toEqual([c, workerGitWriteText(what)])
+  // the project's own folder: a git command run there (its shell folder) is refused
+  expect(await bash('git commit -m x', ROOT)).toBe(workerGitWriteText('git in the project folder outside its own'))
+  // writing the project's board folder is refused
+  expect(await checkEdit(f.$, 'ag1', { path: `${ROOT}/.symcc/board.json` })).toMatch(/outside|Refused/)
   // an investigation stays a reader
   await saveBoard(f.$, patchTask(b, 'T-1', { kind: 'investigation' } as Partial<BoardTask>, ISO))
-  expect(await bash('cd /some/outside/folder && git commit -m x')).toBe(workerGitWriteText('git commit'))
+  expect(await bash('git commit -m x')).toBe(workerGitWriteText('git commit'))
   for (const c of ['push origin feat', 'fetch origin', 'pull origin feat']) expect(await bash(`git ${c}`)).toBe(workerGitWriteText(`git ${c.split(' ')[0]}`))
   // a change task stays a plain worker
   await saveBoard(f.$, patchTask(b, 'T-1', { kind: 'change' } as Partial<BoardTask>, ISO))
-  expect(await bash('git push origin feat', wt5)).toBe(workerGitWriteText('git push'))
+  for (const c of ['push origin feat', 'fetch origin', 'pull origin feat']) expect(await bash(`git ${c}`, wt5)).toBe(workerGitWriteText(`git ${c.split(' ')[0]}`))
   workers.clear()
 })
 
