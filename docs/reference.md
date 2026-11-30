@@ -109,7 +109,7 @@ move to todo. See [Plan mode](tasks.md#plan-mode).
 
 In `auto`, say "T-5 needs review" and just that task waits. Workers may change git only in their
 own folder and on their own branch (commit, merge, reset...; never push, fetch, pull, other branches, worktree,
-config or tags; see [a worker's git](tasks.md#a-workers-git)), only symcc merges into main, and
+config or tags; an errand's worker may also clone, fetch, pull and push a feature branch; see [a worker's git](tasks.md#a-workers-git)), only symcc merges into main, and
 scouts can't edit files. See [approval before merge](tasks.md#approval-before-merge).
 
 ## The board panel and its keys

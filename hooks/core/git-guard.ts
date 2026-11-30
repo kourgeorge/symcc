@@ -26,6 +26,9 @@ symbolic-ref tag unpack-file unpack-objects update-index update-ref update-serve
 upload-archive--writer upload-pack url-parse var verify-commit verify-pack verify-tag version web--browse
 whatchanged worktree write-tree lfs`.split(/\s+/)
 
+/** GitWho runs git: a checker, scout or investigation ('reader'), a change task's worker, or an errand's worker. */
+export type GitWho = 'reader' | 'worker' | 'errand'
+
 /** The git commands that only read (and write no file, run no program, reach no other repository). */
 const GIT_READS = new Set(`annotate blame cat-file check-attr check-ignore check-mailmap check-ref-format cherry column
 count-objects describe diff diff-files diff-index diff-pairs diff-tree fmt-merge-msg for-each-ref get-tar-commit-id grep
@@ -41,6 +44,51 @@ const GIT_WRITES = new Set(GIT_ALL.filter(c => !GIT_READS.has(c)))
  * worktree... each changes what the owner's folder shares.
  */
 const WORKER_GIT = new Set(['commit', 'merge', 'cherry-pick', 'revert', 'restore', 'reset', 'add', 'stage', 'rm', 'mv', 'clean', 'am', 'apply', 'bisect', 'rebase', 'checkout'])
+
+/**
+ * What an errand's worker may also run (T-1311), within errandBad: it is general work, so it may bring in and send out
+ * branches. Where it runs is checked by gitPlaceOk (its folder or the folders named in its files).
+ */
+const ERRAND_GIT = new Set(['clone', 'fetch', 'pull', 'push'])
+
+/** The folders a clone may go into (set by gitWriteIn; the text is read in one go). */
+let clonePlaces: Folders = []
+
+/** Options of clone, fetch, pull and push that run a program, change the config or a folder outside, force, or push more than one branch. */
+const ERRAND_BAD_OPTION = ['upload-pack', 'receive-pack', 'exec', 'config', 'template', 'separate-git-dir', 'autostash', 'mirror', 'all', 'tags', 'prune', 'recurse-submodules', 'force', 'force-with-lease', 'force-if-includes', 'delete']
+
+const DEFAULT_BRANCHES = new Set(['main', 'master'])
+const branchName = (r: string) => r.replace(/^refs\/heads\//, '')
+
+/** What stops an errand's clone, fetch, pull or push `sub` with words `args`, or undefined: the shape of its words only. */
+function errandBad(sub: string, args: string[]): string | undefined {
+  const bad = `git ${sub}`
+  const opts = args.filter(a => a.startsWith('-'))
+  // short options: -f (force), -c (config), -C
+  if (opts.some(a => (a.startsWith('--') ? ERRAND_BAD_OPTION.some(n => longStart(a, n)) : /^-[a-zA-Z]*[fcCd]/.test(a)))) return `${bad} with that option`
+  // a transport that runs a program (ext::...)
+  if (args.some(a => a.includes('::'))) return `${bad} through a program`
+  const words = args.filter(a => !a.startsWith('-'))
+  if (sub === 'clone') {
+    // `git clone <url> <folder>`: the folder is a plain relative path (the shell's folder is checked) or one of the places
+    const to = words[1]
+    if (words.length !== 2 || /(^|\/)\.\.(\/|$)/.test(to!)) return 'git clone without a folder'
+    return !to!.startsWith('/') || insideAny(resolvePath('/', to!), folderList(clonePlaces), false) !== undefined ? undefined : 'git clone outside its folders'
+  }
+  if (sub === 'push') {
+    // the remote and the branch must be named; the branch is not the default one and not forced (+)
+    if (words.length < 2) return 'git push without a branch name'
+    for (const r of words.slice(1)) {
+      if (r.startsWith('+')) return 'git push --force'
+      const [src, dst] = r.split(':')
+      if (src === 'HEAD' && dst === undefined) return 'git push HEAD without a branch name'
+      if (DEFAULT_BRANCHES.has(branchName(dst ?? src!))) return 'git push to the default branch'
+    }
+    return undefined
+  }
+  // fetch and pull: no `a:b` refspec, which would write a local branch
+  return words.slice(1).some(r => r.includes(':')) ? `git ${sub} with a refspec` : undefined
+}
 
 /**
  * The one `git init` a worker may run: a new scratch repository at a plain full path under /tmp (`git init /tmp/x`).
@@ -361,7 +409,7 @@ function splitCommands(s: string, out: string[][], budget: Budget): void {
 }
 
 /** The first git command in shell text `text` that `who` may not run, as gitWriteIn returns it. */
-function checkText(text: string, who: 'reader' | 'worker', budget: Budget): string | undefined {
+function checkText(text: string, who: GitWho, budget: Budget): string | undefined {
   const commands: string[][] = []
   splitCommands(text, commands, budget)
   for (const words of commands) {
@@ -376,7 +424,7 @@ function checkText(text: string, who: 'reader' | 'worker', budget: Budget): stri
  * and numbers are skipped (`sudo -u root`, `timeout -s KILL 5`, `nice -n 5`); the first word left is the command. The
  * script after `sh -c`, `eval`, `watch` and `env -S` is read as commands again, and so is the command after find's -exec.
  */
-function checkCommand(words: string[], who: 'reader' | 'worker', budget: Budget, findExec: boolean): string | undefined {
+function checkCommand(words: string[], who: GitWho, budget: Budget, findExec: boolean): string | undefined {
   if (findExec)
     for (let j = 0; j < words.length; j++) {
       if (!FIND_EXEC.has(words[j]!)) continue
@@ -480,7 +528,7 @@ function checkCommand(words: string[], who: 'reader' | 'worker', budget: Budget,
 }
 
 /** The refused git call when `words[i]` is the command: `git` (also by a path, `\git`, `"git"`) or git-<command>. */
-function gitCall(words: string[], i: number, who: 'reader' | 'worker'): string | undefined {
+function gitCall(words: string[], i: number, who: GitWho): string | undefined {
   const n = nameOf(words[i]!)
   let sub: string | undefined
   let j = i + 1
@@ -503,7 +551,8 @@ function gitCall(words: string[], i: number, who: 'reader' | 'worker'): string |
   if (sub === 'grep' && args.some(a => /^-[a-zA-Z]*O/.test(a) || longStart(a, 'open-files-in-pager'))) return 'git grep -O'
   if (GIT_READS.has(sub)) return undefined
   if (sub === 'branch' && branchListOnly(args)) return undefined
-  if (sub === 'init' && who === 'worker' && scratchInit(args)) return undefined
+  if (sub === 'init' && who !== 'reader' && scratchInit(args)) return undefined
+  if (who === 'errand' && ERRAND_GIT.has(sub)) return errandBad(sub, args)
   if (who === 'reader' || !WORKER_GIT.has(sub)) return `git ${sub}`
   return WORKER_LIMITS[sub]?.bad(args)
 }
@@ -518,8 +567,9 @@ function gitCall(words: string[], i: number, who: 'reader' | 'worker'): string |
  * an investigation) may run only GIT_READS (and `git branch` only listing); 'worker' also WORKER_GIT, within
  * WORKER_LIMITS. Every other name is refused: writes, aliases (`git co`), add-ons.
  */
-export function gitWriteIn(text: unknown, who: 'reader' | 'worker' = 'reader'): string | undefined {
+export function gitWriteIn(text: unknown, who: GitWho = 'reader', places: Folders = []): string | undefined {
   if (typeof text !== 'string') return undefined
+  clonePlaces = places
   // the shell joins a backslash at a line's end with the next line (`git \` + newline + `push` runs `git push`)
   const joined = joinLines(text)
   const flat = joined.replace(/["'\\]/g, '')
@@ -597,7 +647,7 @@ export const gitWriteText = (what: string) =>
  * more than its own branch: branch names, remotes, settings, tags and the stash are shared with the owner's folder.
  */
 export const workerGitWriteText = (what: string) =>
-  `Refused: ${what} may change more than your own branch. In your own folder (an errand: also the folders named in its files; or a scratch repository under /tmp) you may change git on your own branch: commit, merge, cherry-pick, revert, restore, checkout -- <file>, reset, rebase of your branch, bisect, add, rm. Not allowed: push, fetch, pull, remote, tag, config, stash, worktree, update-ref, symbolic-ref, making, switching to or deleting a branch, rebase -x/--exec/--update-refs, bisect run, --autostash, git options before the command (-C, -c, --git-dir...), GIT_* settings, and git in any other folder (cd to your folder or to /tmp/... with a full path). ${PLAIN_TEXT}`
+  `Refused: ${what} may change more than your own branch. In your own folder (an errand: also the folders named in its files; or a scratch repository under /tmp) you may change git on your own branch: commit, merge, cherry-pick, revert, restore, checkout -- <file>, reset, rebase of your branch, bisect, add, rm. An errand worker may also clone (into a folder named in its files or /tmp), fetch, pull and push a branch by name (git push origin <branch>), never to main or master and never forced; for everyone else push, fetch, pull and clone are refused. Not allowed: remote, tag, config, stash, worktree, update-ref, symbolic-ref, making, switching to or deleting a branch, rebase -x/--exec/--update-refs, bisect run, --autostash, git options before the command (-C, -c, --git-dir...), GIT_* settings, and git in any other folder (cd to your folder or to /tmp/... with a full path). ${PLAIN_TEXT}`
 
 /**
  * The reason a scout reads when its Bash command runs git command `what` (from gitWriteIn), which may change

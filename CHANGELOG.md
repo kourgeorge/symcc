@@ -9,6 +9,8 @@ When a set of user-facing changes is ready to release, bump the version in both 
 - The Live tab's hour-of-day chart now also works for 7 days and all.
 - The Copilot host now reports the lead's token usage.
 
+- An errand's worker may now use git more freely: clone (into a folder named in its files or /tmp), fetch, pull and push a branch by name, in its own folder or the named folders. Pushing to main or master and forced pushes are refused. Other task types keep the strict rules.
+
 ### Changed
 - Checkers now count against "agents at once" (max_parallel): no new worker starts while all slots hold workers and checkers.
 - The Live tab's yesterday and last 7 days ⌀ now include the lead's and the scouts' tokens. symcc saves the lead's usage per day in `.symcc/lead-usage.json`.

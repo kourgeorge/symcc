@@ -539,3 +539,12 @@ test("T-1116: the new guard refuses everything main's old regex guard refused, b
   for (const c of ['echo &>x git push', "'$(git push)'", 'env -Si git push', 'find bash git push', 'nice root watch bash git push', 'eval -E git push', "'git push' x", 'bash -c git push', 'time "-u" > git commit', 'bash - -i -k KILL git push'])
     expect([c, typeof oldGitWriteIn(c, 'reader'), gitWriteIn(c, 'reader')]).toEqual([c, 'string', undefined])
 })
+
+test('T-1311: an errand may clone, fetch, pull and push a feature branch; the others may not', () => {
+  const ok = ['git fetch origin', 'git pull origin feat', 'git push origin feat', 'git push -u origin refs/heads/feat', 'git push origin feat:other', 'git clone https://x.test/r.git /tmp/r', 'git clone https://x.test/r.git r', 'git clone https://x.test/r.git /w/r', 'git commit -m x']
+  for (const c of ok) expect([c, gitWriteIn(c, 'errand', ['/w', '/tmp'])]).toEqual([c, undefined])
+  const no = ['git push', 'git push origin', 'git push origin HEAD', 'git push origin main', 'git push origin master', 'git push origin feat:main', 'git push origin HEAD:refs/heads/master', 'git push origin :main', 'git push -f origin feat', 'git push --force origin feat', 'git push --force-with-lease origin feat', 'git push origin +feat', 'git push --all origin', 'git push --mirror origin', 'git fetch origin main:main', 'git pull --upload-pack=x origin', 'git clone ext::sh /tmp/r', 'git clone https://x.test/r.git /other/r', 'git clone https://x.test/r.git /w/x/../../o', 'git clone https://x.test/r.git', 'git -C /w push origin feat', 'git tag v1', 'git remote add a b', 'git stash', 'git config a b']
+  for (const c of no) expect([c, typeof gitWriteIn(c, 'errand', ['/w', '/tmp'])]).toEqual([c, 'string'])
+  for (const who of ['reader', 'worker'] as const)
+    for (const c of ['git push origin feat', 'git fetch origin', 'git pull origin feat', 'git clone https://x.test/r.git /tmp/r']) expect([c, who, typeof gitWriteIn(c, who)]).toEqual([c, who, 'string'])
+})
