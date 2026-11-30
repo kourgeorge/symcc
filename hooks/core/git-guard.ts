@@ -525,6 +525,11 @@ function gitCall(words: string[], i: number, who: GitWho): string | undefined {
     for (; words[j]?.startsWith('-'); j++) {
       if (at?.has(j)) return BUILT
       if (who !== 'errand' && !GIT_OPTION_OK.has(words[j]!)) return `git ${words[j]!.split('=')[0]}`
+      // an errand's `-C <dir>` and `-c <setting>` take the next word; it is not the command
+      if (who === 'errand' && (words[j] === '-C' || words[j] === '-c')) {
+        j++
+        if (at?.has(j)) return BUILT
+      }
     }
     if (at?.has(j)) return BUILT
     sub = words[j++]?.toLowerCase()

@@ -317,7 +317,10 @@ async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string)
   const reader = !t || (flow!.end !== 'merge' && !flow!.writesOutside) || !w.worktree.startsWith('/')
   if (!reader && flow?.writesOutside) {
     // T-1312: an errand uses git like a subagent, in any folder; only the default branch, force pushes and the project's own folders are off limits
-    const git = gitWrite($, command, 'errand') ?? ((await inProjectOutside($, cwd, w.worktree)) ? 'git in the project folder outside its own' : undefined)
+    // the folders git runs in: the shell's, and each `git -C <dir>` (a relative one is taken from the shell's folder)
+    const dirs = [cwd, ...[...command.matchAll(/\s-C[\s=]*["']?([^\s"';&|)]+)/g)].map(m => (m[1]!.startsWith('/') ? m[1]! : cwd ? `${cwd}/${m[1]!}` : undefined))]
+    const inProject = (await Promise.all(dirs.map(d => inProjectOutside($, d, w.worktree)))).some(Boolean)
+    const git = gitWrite($, command, 'errand') ?? (inProject ? 'git in the project folder outside its own' : undefined)
     return git ? { text: workerGitWriteText(git), guard: 'git', what: git } : undefined
   }
   const places = [...(await bothNames(diskLook($), w.worktree)), '/tmp']

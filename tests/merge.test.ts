@@ -4400,6 +4400,10 @@ test('T-1312: an errand uses git like a subagent anywhere; never main, forced pu
   ] as const) expect([c, await bash(c, '/some/other')]).toEqual([c, workerGitWriteText(what)])
   // the project's own folder: a git command run there (its shell folder) is refused
   expect(await bash('git commit -m x', ROOT)).toBe(workerGitWriteText('git in the project folder outside its own'))
+  // `git -C` into the project's folder is refused too, from any shell folder
+  for (const c of [`git -C ${ROOT} reset --hard`, `git -C ${ROOT} checkout main`, 'git -C ../../.. reset --hard'])
+    expect([c, String(await bash(c)).startsWith('Refused:')]).toEqual([c, true])
+  expect(await bash('git -C /some/other push origin main', '/some/other')).toBe(workerGitWriteText('git push to the default branch'))
   // writing the project's board folder is refused
   expect(await checkEdit(f.$, 'ag1', { path: `${ROOT}/.symcc/board.json` })).toMatch(/outside|Refused/)
   // an investigation stays a reader
