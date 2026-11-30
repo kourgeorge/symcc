@@ -18,6 +18,10 @@
 It works in Claude Code, OpenCode, GitHub Copilot CLI, and VS Code or Cursor.
 
 <p align="center">
+  <img src="docs/architecture.svg" alt="How symcc works: you talk to the lead, it puts tasks on the board, workers build them in parallel, and scouts find the next job" width="860">
+</p>
+
+<p align="center">
   <img src="docs/demo.svg" alt="symcc demo: you talk to the lead, it puts tasks on the board, and workers build them" width="860">
 </p>
 
