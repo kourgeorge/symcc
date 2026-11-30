@@ -1530,7 +1530,7 @@ export async function settle(host: Host, t: SymccTask, b: Board, r: CheckResult,
   // T-1080: the merged update says what the whole task did (its worker's "Done:" line, kept on the task)
   const doneSaid = r.ok ? (find(await load(host).catch(() => b), t.id) as BoardTask | undefined)?.done : undefined
   const doneNote = doneSaid ? ` Done: ${doneSaid}` : ''
-  if (r.ok && (approved || (!r.untested && !r.secrets?.length))) return noteForLead(`✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}`)
+  if (r.ok && (approved || (!r.untested && !r.secrets?.length))) return tellLead(host,`✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}`)
   tellLead(host, r.ok ? `✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}${r.untested ? ` ${r.untested}: add a test task, or ask the owner.` : ''}` : `✗ ${t.id} "${t.title}" was not merged: ${detail}${gaveUp}`)
 }
 

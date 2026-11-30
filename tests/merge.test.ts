@@ -14,7 +14,7 @@ import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../hooks/core/passed-trees'
 import { S, leadQueue, askedWorkers, workers, sayQueue, meanwhile, scoutRuns, haltedAnywhere } from '../hooks/app/state'
 import { askCall, checkEdit } from '../hooks/app/ask'
-import { tellLead, noteForLead, meanwhileText } from '../hooks/app/tell'
+import { tellLead, noteForLead, meanwhileText, takeBoardUpdate } from '../hooks/app/tell'
 import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
 import { check } from '../hooks/app/watch'
 import { workflowOf } from '../hooks/board'
@@ -3398,12 +3398,36 @@ test("the owner's own actions are queued, not sent; the next real board update s
   expect(sent[1]).not.toContain('Meanwhile')
 })
 
-test('the Meanwhile block shows at most 10 lines, then "+N more"', () => {
+test('T-1308: 15 Meanwhile lines are all delivered over two updates, none lost', () => {
+  const { $, sent } = leadWorld()
   expect(meanwhileText([])).toBe('')
-  const text = meanwhileText(Array.from({ length: 13 }, (_, i) => `line ${i + 1}`))
-  expect(text).toContain('- line 10')
-  expect(text).not.toContain('line 11')
-  expect(text.endsWith('- +3 more')).toBe(true)
+  for (let i = 1; i <= 15; i++) noteForLead(`line ${i}`)
+  tellLead($, '✗ T-4 "w" was not merged: tests fail')
+  expect(sent.length).toBe(1)
+  expect(sent[0]).toContain('- line 10')
+  expect(sent[0]).not.toContain('line 11')
+  expect(sent[0]).not.toContain('more')
+  expect(meanwhile.length).toBe(5)
+  S.leadTimer = null
+  tellLead($, '✗ T-5 "v" was not merged: tests fail')
+  expect(sent[1]).toContain('- line 11')
+  expect(sent[1]).toContain('- line 15')
+  expect(meanwhile.length).toBe(0)
+})
+
+test('T-1308: a completion wakes the lead and a completion-only update needs no reply; with a question it does', () => {
+  const { $, sent } = leadWorld()
+  tellLead($, '✓ T-2 "y" merged into main.')
+  expect(sent.length).toBe(1)
+  expect(sent[0]).toContain('No reply needed; end the turn without a message.')
+  S.leadTimer = null
+  S.leadTimer = { cancel() {} }
+  tellLead($, '✓ T-3 "z" merged into main.')
+  tellLead($, 'T-9 "q" asks: which one?')
+  const update = takeBoardUpdate()!
+  expect(update).not.toContain('No reply needed')
+  expect(update).toContain('Lead: decide what happens next')
+  S.leadTimer = null
 })
 
 test('owner settings changes are queued for the lead, not sent', async () => {
@@ -3425,21 +3449,20 @@ test('T-800: the mode-change answer says "approve merge", and board.json keeps "
   expect((await load(w.$)).mode).toBe('review')
 })
 
-test('a merge the owner approved sends no board update; it joins the Meanwhile lines', async () => {
+test('T-1308: a merge the owner approved wakes the lead with a completion line', async () => {
   const w = await inReview()
   await runTool(w.$, 'approve', { task: 'T-1' })
   expect(find(await load(w.$), 'T-1')!.status).toBe('done')
-  expect(leadQueue).toEqual([])
-  expect(meanwhile).toEqual([`✓ T-1 "Do it" merged into main (${H1.slice(0, 8)}); approved by the owner.`])
+  expect(meanwhile).toEqual([])
+  expect(leadQueue).toEqual([`✓ T-1 "Do it" merged into main (${H1.slice(0, 8)}); approved by the owner.`])
 })
 
 test("a worker's result still reaches the lead, as the outcome only (its report came as the hand-back)", async () => {
   const { t } = await finishes('I changed src/a.ts and added a very particular sentence.')
   expect(t.status).toBe('done')
-  const msg = meanwhile.join('\n')
+  const msg = leadQueue.join('\n')
   expect(msg).toMatch(/^✓ T-1 "Do it" merged into main \([0-9a-f]{8}\)/)
   expect(msg).not.toContain('very particular sentence')
-  expect(leadQueue).toEqual([])
 })
 
 // ---------------- notify: off, sound or voice ----------------
@@ -5073,7 +5096,7 @@ test('an uncommitted change in a file the task changes: the task waits with a no
     expect(ranTests(w)).toEqual(['/bin/sh -c npm test'])
     expect(spawned).toEqual([])
     expect(x.attempts).toBe(1)
-    expect(meanwhile.some(m => m.startsWith('✓ T-1 "Do it" merged into main'))).toBe(true)
+    expect(leadQueue.some(m => m.startsWith('✓ T-1 "Do it" merged into main'))).toBe(true)
     expect(w.git.status).toBe(' M README.md\0')
   } finally {
     cleanUp()
@@ -5140,7 +5163,7 @@ test('T-951: two tasks waiting for files both merge, one after the other, in one
     expect(x2.status).toBe('done')
     expect(x1.live?.merge_wait).toBeUndefined()
     expect(x2.live?.merge_wait).toBeUndefined()
-    const merged = meanwhile.filter(m => /^✓ T-[12] "/.test(m)).map(m => m.slice(2, 5))
+    const merged = leadQueue.filter(m => /^✓ T-[12] "/.test(m)).map(m => m.slice(2, 5))
     expect(merged).toEqual(['T-1', 'T-2'])
     // git status is read again before the second merge (the first one may have changed the owner's files)
     expect(w.calls.filter(c => c.startsWith('root: git status --porcelain -z')).length).toBeGreaterThanOrEqual(2)
@@ -7692,7 +7715,7 @@ test("T-1080: a merged try saves its size and its Done line; the lead's update a
   expect(t.status).toBe('done')
   expect(t.size).toEqual({ files: 25, added: 539, removed: 3722 })
   expect(t.done).toBe('Git is checked against a short list.')
-  expect(meanwhile.join('\n')).toContain('Done: Git is checked against a short list.')
+  expect(leadQueue.join('\n')).toContain('Done: Git is checked against a short list.')
   expect(w.calls.filter(c => c.includes('commit')).join('@@')).toContain('Git is checked')
 })
 

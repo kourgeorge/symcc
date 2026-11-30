@@ -15,15 +15,17 @@ import type { Host } from '../host'
 /** The end of a start line (see wakeLine in starts.ts); an update of only such lines asks for no reply. */
 export const START_LINE_END = ' Nothing to do for it.'
 
-/** At most this many "Meanwhile" lines are shown; the rest are counted ("+N more"). */
+/** At most this many "Meanwhile" lines go in one update or prompt; the rest wait (never dropped) for the next one. */
 export const MEANWHILE_SHOWN = 10
 
 /** The "Meanwhile": block for `lines` ('' when there are none). */
-export function meanwhileText(lines: readonly string[], shown = MEANWHILE_SHOWN): string {
+export function meanwhileText(lines: readonly string[]): string {
   if (!lines.length) return ''
-  const more = lines.length - shown
-  return ['Meanwhile (nothing to answer):', ...lines.slice(0, shown).map(l => `- ${l}`), ...(more > 0 ? [`- +${more} more`] : [])].join('\n')
+  return ['Meanwhile (nothing to answer):', ...lines.map(l => `- ${l}`)].join('\n')
 }
+
+/** A line telling a task is completed (merged or done); an update of only such lines asks for no reply. */
+const isCompletionLine = (l: string) => l.startsWith('✓ T-') && !l.includes('ask the owner')
 
 /**
  * Tells the lead `text` in the next board update. A host that wakes the lead at once (features.wakeLead 'now') sends
@@ -63,7 +65,7 @@ export const LEAD_RETRY_MS = 2 * 60_000
 function sendBoardUpdate(host: Host) {
   const urgent = S.leadUrgent
   const lines = leadQueue.slice()
-  const before = meanwhile.slice()
+  const before = meanwhile.slice(0, MEANWHILE_SHOWN)
   const update = takeBoardUpdate()
   if (!update) return
   void (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {}, err => {
@@ -88,14 +90,16 @@ export function takeBoardUpdate(): string | undefined {
   S.leadUrgent = false
   const body = leadQueue.splice(0).join('\n\n')
   if (!body || !S.enabledNow) return undefined
-  const before = meanwhileText(meanwhile.splice(0))
-  const startOnly = !before && body.split('\n\n').every(l => l.startsWith('Starting ') && l.endsWith(START_LINE_END))
-  const ending = startOnly
+  const before = meanwhileText(meanwhile.splice(0, MEANWHILE_SHOWN))
+  const parts = body.split('\n\n')
+  const startOnly = !before && parts.every(l => l.startsWith('Starting ') && l.endsWith(START_LINE_END))
+  const quiet = startOnly || parts.every(isCompletionLine)
+  const ending = quiet
     ? 'No reply needed; end the turn without a message.'
     : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.\nReply shape: one line per task ("✓ T-5  merged   what it means"); a routine update with no news is one short line at most.`
   // an update with only the health check's text opens with that label, not with "Board update:" (the text carries its own)
   const label = !before && body.split('\n\n').every(l => l.startsWith(`[${S.N.name} health check]`)) ? '' : `[${S.N.name}] Board update:\n\n`
-  return `${label}${before ? `${before}\n\n` : ''}${body}\n\n${ending}${startOnly ? '' : damEnding()}`
+  return `${label}${before ? `${before}\n\n` : ''}${body}\n\n${ending}${quiet ? '' : damEnding()}`
 }
 
 /**
@@ -121,7 +125,7 @@ export function noteForLead(text: string) {
  * `text` is '' when none wait or symcc is off.
  */
 export function meanwhileForPrompt(): { text: string; back: () => void } {
-  const lines = meanwhile.splice(0)
+  const lines = meanwhile.splice(0, MEANWHILE_SHOWN)
   if (!lines.length || !S.enabledNow) return { text: '', back: () => {} }
   let put = false
   const back = () => {

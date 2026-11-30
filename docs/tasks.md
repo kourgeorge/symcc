@@ -533,9 +533,10 @@ something to say, the lead also gets a short digest: tasks on try 3 or more, tes
 2 or more tries, the checker sending work back, and tasks stuck for a long time.
 
 What you do yourself on the board (approve, reject, drop, move to todo, stash, mode and
-settings changes, answering a task) and merges you approved don't wake the lead. They are
-kept as short lines ("The owner approved T-5: …"), like quiet retries, reload restarts and plain merges, and put under "Meanwhile" at the
-top of the next board update (at most 10, then "+N more"). They are still in each task's timeline.
+settings changes, answering a task) don't wake the lead. They are
+kept as short lines ("The owner approved T-5: …"), like quiet retries and reload restarts, and put under "Meanwhile" at the
+top of the next board update (at most 10 in one update; the rest wait for the next one, none is dropped). They are still in each task's timeline.
+A completed task (merged, also one you approved) always wakes the lead.
 
 ### How the lead talks to you
 
@@ -550,11 +551,12 @@ always says what happened ("T-743 merged", not "Good news: …").
 
   The marks: ✓ merged, ✗ failed, ↺ sent back / retrying, ▶ started, ⌕ checker, ◐ needs your
   review. Then, only if something needs you, one line saying what.
-- **Quiet lines** (a retry on its own, a restart after a reload, a plain merge): symcc adds them
+- **Quiet lines** (a retry on its own, a restart after a reload): symcc adds them
   as "Meanwhile" lines to the next update instead of waking the lead; they need no message to
-  you. A merge with a flag (for example "changed code but no test") still wakes it. Each board update symcc
-  sends the lead reminds it of this. An update that holds only "Starting ..." lines (sent just to let symcc start
-  an agent) says "No reply needed; end the turn without a message." instead.
+  you. A merge always wakes the lead, so no completion is missed; an update that holds only
+  "✓ T-n ... merged" lines, or only "Starting ..." lines (sent just to let symcc start
+  an agent), says "No reply needed; end the turn without a message." instead. A merge with a flag
+  (for example "changed code but no test") asks the lead to act as before.
 - **How agents get started (Claude Code):** Claude Code only keeps symcc's guards for an agent
   started inside a turn hook. So when work waits and the lead is idle, symcc starts a tiny hidden
   helper agent (`symcc:starter`, haiku, no tools, never on the board or in the stats); its end is
