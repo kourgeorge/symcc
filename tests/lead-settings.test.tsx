@@ -3,7 +3,7 @@ import { test } from './reset'
 import type { On } from 'claude-code'
 import { inProject } from './project'
 import { ran, readText } from './fakes'
-import { parseSettingsCommand } from '../hooks/board'
+import { parseSettingsCommand, applySettings, emptyBoard, matchesWhen, cleanTestSets } from '../hooks/board'
 
 /** A fake board.json: a save (write to a temp file, then mv over it) is kept, so the next read sees it. */
 function setup(on: On, board: Record<string, unknown>) {
@@ -70,6 +70,39 @@ test('T-1317: test_sets is listed under "Checks before merging" (default none), 
   expect(parseSettingsCommand(`test_sets ${JSON.stringify([set])}`)).toEqual({ kind: 'set', setting: 'test_sets', input: { test_sets: [set] } })
   expect(parseSettingsCommand('test_sets none')).toEqual({ kind: 'set', setting: 'test_sets', input: { test_sets: [] } })
   expect(parseSettingsCommand('test_sets nonsense').kind).toBe('bad')
+})
+
+test('T-1318: a bad test_sets is refused with a clear message and nothing changes', async ($, on) => {
+  const files = setup(on, { tasks: [], test_commands: ['npm test'] })
+  const before = files['/board.json']
+  const out1 = await call($, { test_sets: [{ name: 'site', when: 'site/', commands: ['x'] }] })
+  expect(out1).toContain('test_sets must be a list')
+  expect(out1).toContain('"site"')
+  expect(files['/board.json']).toBe(before)
+  expect(await call($, { test_sets: [{ commands: ['x'] }] })).toContain('test_sets must be a list')
+  expect(await call($, { test_sets: 'oops' })).toContain('test_sets must be a list')
+  expect(await call($, { test_commands: ['a'], test_sets: [{ commands: ['x'] }] })).toContain('test_sets must be a list')
+  expect(files['/board.json']).toBe(before)
+})
+
+test('T-1318: applySettings leaves test_sets alone for a bad value; matchesWhen and cleanTestSets limits', () => {
+  const set = { name: 'site', when: ['site/'], commands: ['x'] }
+  const b = { ...emptyBoard(), test_sets: [set] }
+  expect(applySettings(b, { test_sets: 'oops' }).board.test_sets).toEqual([set])
+  expect(applySettings(b, { test_sets: 'oops' }).changes).toEqual([])
+  expect(matchesWhen('./site/', 'site/a.js')).toBe(true)
+  expect(matchesWhen('site', 'site/a.js')).toBe(true)
+  expect(matchesWhen('site', 'sitemap.xml')).toBe(false)
+  expect(matchesWhen('', 'site/a.js')).toBe(false)
+  // more than 10 sets: only the first 10 are kept, and the note says so
+  const many = Array.from({ length: 12 }, (_, i) => ({ name: `s${i}`, commands: ['x'] }))
+  const m = cleanTestSets(many)
+  expect(m.sets.map(s => s.name)).toEqual(many.slice(0, 10).map(s => s.name))
+  expect(m.cut).toContain('only the first 10 sets')
+  // more than 5 commands in a set: only the first 5 are kept, and the note says so
+  const c = cleanTestSets([{ name: 'a', commands: ['1', '2', '3', '4', '5', '6', '7'] }])
+  expect(c.sets[0]!.commands).toEqual(['1', '2', '3', '4', '5'])
+  expect(c.cut).toContain('only the first 5 commands')
 })
 
 test('T-510: test_minutes is listed under "Checks before merging" (default 10), can be set, and a bad value is refused', async ($, on) => {

@@ -563,6 +563,15 @@ export function settingValue(b: Partial<Board>, name: SettingName, root = ''): s
   }
 }
 
+/** T-1318: '' when `v` is a usable list of test sets, else the refusal text (naming the first bad set). */
+export function testSetsRefusal(v: unknown): string {
+  if (isTestSets(v)) return ''
+  const bad = Array.isArray(v) ? v.findIndex(x => !isTestSets([x])) : -1
+  const name = bad < 0 ? undefined : (v as { name?: unknown }[])[bad]?.name
+  const which = bad < 0 ? '' : ` (set ${bad + 1}${typeof name === 'string' && name ? ` "${name}"` : ''} is wrong)`
+  return `Nothing changed: test_sets must be a list of {name, when (optional list of file patterns), commands (list)}${which}`
+}
+
 /** What the settings tool takes: each key optional; anything of the wrong type is left alone. */
 export type SettingsInput = Record<string, unknown>
 

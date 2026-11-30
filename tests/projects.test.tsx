@@ -103,6 +103,15 @@ test('per-project test_commands round-trip through board.json, only for a projec
   expect(boardOf(files).projects?.client).toEqual({ path: '/ws/client' })
 })
 
+test('T-1318: a project call with an invalid test_sets is refused and changes nothing', async () => {
+  const { w, files } = await world(['client'])
+  await runTool(w.host, 'settings', { project: 'client', test_commands: ['npm test'] })
+  const before = files.get('/ws/.symcc/board.json')
+  expect(await runTool(w.host, 'settings', { project: 'client', test_sets: [{ name: 'site', when: 'site/', commands: ['x'] }] })).toContain('test_sets must be a list')
+  expect(await runTool(w.host, 'settings', { project: 'client', test_sets: [{ commands: ['x'] }] })).toContain('test_sets must be a list')
+  expect(files.get('/ws/.symcc/board.json')).toBe(before)
+})
+
 test('the chat list and chat page show the project tag; a task with none shows none', async () => {
   const tasks = [
     { ...BOARD_TASKS.find(t => t.id === 'T-406')!, title: 'Fix login', project: 'client' },
