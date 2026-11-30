@@ -5866,7 +5866,21 @@ for (const mode of ['auto', 'review'] as const)
     expect(movedMain(w)).toBe(false)
     expect(w.calls.some(c => / git commit/.test(c))).toBe(false)
     expect(w.calls).toContain(`root: git worktree remove --force ${WT}`)
+    // T-1307: the lead is not told "is done"; it is told to read the report
+    const told = leadQueue.join('\n')
+    expect(told).toContain('T-1 "Do it" (errand) ended; nothing was merged.')
+    expect(told).not.toContain('is done')
+    expect(told).toContain('Read it: if it says the job was done')
   })
+
+test('T-1307: the errand worker prompt asks for a first line Done: or Not done:, an investigation prompt does not', () => {
+  const [b] = boardWith('auto', ['npm test'], { kind: 'errand' } as Partial<BoardTask>)
+  const p = WORKER_PROMPT(b.tasks[0]!, b, WT)
+  expect(p).toContain('`Done:`')
+  expect(p).toContain('`Not done:`')
+  const [i] = boardWith('auto', ['npm test'], { kind: 'investigation' } as Partial<BoardTask>)
+  expect(WORKER_PROMPT(i.tasks[0]!, i, WT)).not.toContain('`Not done:`')
+})
 
 // T-1299: the hand-back follows the workflow's end trait, not the kind name. The fake workflows are in the registry for one test only.
 /** T-1 of kind `kind` with saved workflow `workflow` is "doing" with worker ag1, which hands back `answer`. */

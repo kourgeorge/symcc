@@ -36,7 +36,7 @@ export const investigationValues = (t: BoardTask, dir: string): Record<string, s
     ? {
       job: 'This task is an errand: do the work the task asks for, then hand back a short report. Nothing is committed, tested or merged; the task ends done on its own with your report kept.',
       may_run: 'Do the work the task asks for, including outside the project (for example in other folders), but',
-      hand_back: 'hand back a short report of what you did and where (paths, results). Write it for the owner, in plain words.',
+      hand_back: 'hand back a short report of what you did and where (paths, results). Write it for the owner, in plain words. Begin the report with a first line `Done:` when the whole job is finished, or `Not done:` and the reason when any part could not be done, so the report is clear at a glance.',
     }
     : {
       job: 'This task is an investigation: your job is to find the answer and hand it back in full. Your hand-back is the result; the owner reads it. Nothing is committed, tested or merged.',
