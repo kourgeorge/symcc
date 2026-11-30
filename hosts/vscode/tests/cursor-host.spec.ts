@@ -14,7 +14,8 @@ import type { PanelSize, PanelStep, PanelView } from '../protocol'
 import { PROTOCOL } from '../contract'
 import { addStep, readSteps, sessionMarkdown } from '../steps'
 import { CHECKER_SHOWN_CHARS, TIMELINE_SHOWN, panelView, taskSessions } from '../view'
-import type { PaneView } from '../../../hooks/app/state'
+import { askedWorkers, workers, type PaneView } from '../../../hooks/app/state'
+import { debriefing } from '../../../hooks/app/debrief'
 import { driveWarning, timelineTime } from '../../../hooks/board'
 import { modelInfos, type SdkRunResult, type SdkStep, type SdkToolVerdict } from '../sdk'
 import { copilotGuard } from '../guard'
@@ -104,6 +105,75 @@ test("a Cursor worker's ask_owner call reaches the board as a question for the o
     await rm(repo, { recursive: true, force: true })
   }
 }, 120_000)
+
+test("the owner's answer to a worker's question goes on in the same worker, in a turn in which it can write (T-1244): its follow-up after the hand-back only reads, and the turn with the answer is a working one", async () => {
+  const repo = await scratchRepo()
+  const sdk = fakeSdk(async t => {
+    if (isLead(t)) return { status: 'finished', result: 'Noted.' }
+    if (!isWorker(t)) return { status: 'finished', result: 'Looks fine.' }
+    // the follow-up after a hand-back (T-656) only reads
+    if (t.mode === 'plan') return { status: 'finished', result: 'none' }
+    // its first turn asks the owner; the turn with the owner's answer writes the file
+    if (!t.text.includes('The owner answered your question')) {
+      await t.agent.tools.ask_owner!.execute({ question: 'Which greeting should hello.txt hold?' })
+      return { status: 'finished', result: 'I asked the owner which greeting to write.' }
+    }
+    await writeFile(`${t.agent.options.cwd}/hello.txt`, 'hello from the fake worker\n')
+    return { status: 'finished', result: 'Wrote hello.txt with the greeting the owner chose.' }
+  })
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-answer' })
+  try {
+    await s.command('symcc-init')
+    await s.tool('settings', { test_commands: ['sh check.sh'] })
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), 60_000, 'T-1 to wait with the question')
+    // only once its follow-up about organizational memory has ended does the answer go back to the same worker
+    const asked = askedWorkers.get('T-1')!.agentId
+    const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
+    await until(() => worker.turns.length === 2 && !debriefing(asked), 20_000, 'the follow-up after the hand-back to end')
+    expect(await s.tool('change', { task: 'T-1', answer: 'the usual one' })).toContain('the answer went to the same worker')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
+
+    // one worker did it all: it asked, answered the follow-up in a plan turn, and wrote in the turn with the answer
+    expect(sdk.agents.filter(a => 'ask_owner' in a.tools).length).toBe(1)
+    expect(worker.turns.slice(0, 3).map(t => t.mode)).toEqual(['agent', 'plan', 'agent'])
+    expect(worker.turns[2]!.text).toContain('The owner answered your question: the usual one')
+    expect((await git(repo, 'show', 'main:hello.txt')).stdout).toBe('hello from the fake worker\n')
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 120_000)
+
+test('a finished SDK agent gets a follow-up that only reads, but one the engine holds as a running worker again gets a working turn, which says so and ends with the check of its files', async () => {
+  const sdk = fakeSdk(async t => ({ status: 'finished', result: `${t.mode}: ${t.text.slice(0, 40)}` }))
+  const ends: [string, AgentRunEnd][] = []
+  const checked: string[] = []
+  const agents = sdkAgents({ sdk, model: 'm', onEnd: (id, e) => void ends.push([id, e]), onTool: async () => '', handBack: async id => void checked.push(id) })
+  const a = await agents.spawn({ kind: 'worker', prompt: 'do it', name: 'w', description: 'T-1', cwd: '/tmp' })
+  const id = a.agentId!
+  try {
+    await until(() => ends.length === 1)
+    expect(checked).toEqual([id])
+    // it handed back, so the engine holds it no more: the follow-up about organizational memory is a plan turn, and no check of its files follows
+    await agents.followUp!(id, 'Anything for org-mem?')
+    await until(() => ends.length === 2)
+    expect(sdk.agents[0]!.turns[1]!.mode).toBe('plan')
+    expect(ends[1]![1].answer).toBe('plan: Anything for org-mem?')
+    expect(checked).toEqual([id])
+    // the owner answered its question: the engine holds it as its task's worker again, then sends the answer. The turn
+    // says agent: sent with no mode it would be a plan turn, like the one before it
+    workers.set(id, { task: 'T-1', worktree: '/tmp', branch: 'symcc/a-board/T-1', since: Date.now() })
+    await agents.followUp!(id, 'The owner answered your question: hi.')
+    await until(() => ends.length === 3)
+    expect([sdk.agents[0]!.turns[2]!.sentMode, sdk.agents[0]!.turns[2]!.mode]).toEqual(['agent', 'agent'])
+    expect(ends[2]![1].answer).toBe('agent: The owner answered your question: hi.')
+    expect(checked).toEqual([id, id])
+  } finally {
+    workers.delete(id)
+    await agents.stopAll()
+  }
+})
 
 test('a running SDK worker takes a message mid-turn (steer), a stop ends it as aborted, and a finished one gets a read-only follow-up', async () => {
   const sdk = fakeSdk(async t => {
@@ -225,8 +295,16 @@ test("the lead chat on Cursor: it loads the project's and plugins' settings, a t
     await s.message('/tmp/x is full')
     await until(() => leadTurns().some(t => t.text.endsWith('/tmp/x is full')), 20_000, 'the plain message')
 
-    // the lead loads the project's and plugins' settings; a worker loads none, as before
+    // the owner chose plan, so the plain message's turn was a plan turn too; once the owner chooses agent again the
+    // next turn says so, since the SDK keeps a turn's mode for the next ones
+    expect(leadTurns().find(t => t.text.endsWith('/tmp/x is full'))!.mode).toBe('plan')
+    await s.lead.idle()
     s.lead.configure({ model: undefined, mode: 'agent' })
+    await s.message('now change it')
+    await until(() => leadTurns().some(t => t.text.endsWith('now change it')), 20_000, 'the turn after the owner chose agent again')
+    expect(leadTurns().find(t => t.text.endsWith('now change it'))!.mode).toBe('agent')
+
+    // the lead loads the project's and plugins' settings; a worker loads none, as before
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
     await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
     expect(sdk.agents.filter(a => 'add' in a.tools).map(a => a.options.settings)).toEqual([['project', 'plugins']])

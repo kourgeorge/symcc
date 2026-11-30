@@ -1,12 +1,16 @@
 // A stand-in for the Cursor SDK (no model): each turn of an agent runs a script the test gives (`Behave`), which can
 // write files in the agent's folder, call the tools it was given, wait for a message put into the turn (steer), and
-// answers how the turn ended. Every agent made and every turn sent is recorded for the test to look at.
+// answers how the turn ended. Every agent made and every turn sent is recorded for the test to look at. Like the SDK,
+// it keeps a turn's mode for the agent's next turns: one sent with no mode after a plan turn is a plan turn too.
 import type { Sdk, SdkAgentOptions, SdkImage, SdkModel, SdkModelInfo, SdkRunResult, SdkStep, SdkTool } from '../sdk'
 
 export type Turn = {
   agent: FakeAgent
   text: string
-  mode?: 'agent' | 'plan'
+  /** the mode the turn runs in: the one it was sent with, else the mode of the agent's turn before, as the Cursor SDK keeps it; a new agent's is agent */
+  mode: 'agent' | 'plan'
+  /** the mode the turn was sent with, when it was sent with one */
+  sentMode?: 'agent' | 'plan'
   model?: SdkModel
   images?: readonly SdkImage[]
   /** sent with `force` (a new try after the service cut a run off) */
@@ -46,10 +50,12 @@ export function fakeSdk(behave: Behave, models: SdkModelInfo[] = []): Sdk & { ag
           const onCancel = new Promise<void>(r => (cancel = r))
           const waiters: ((m: string) => void)[] = []
           let taken = 0
+          const mode = so?.mode ?? agent.turns.at(-1)?.mode ?? 'agent'
           const turn: Turn = {
             agent,
             text,
-            ...(so?.mode ? { mode: so.mode } : {}),
+            mode,
+            ...(so?.mode ? { sentMode: so.mode } : {}),
             ...(so?.model ? { model: so.model } : {}),
             ...(so?.images ? { images: so.images } : {}),
             ...(so?.force ? { force: true } : {}),

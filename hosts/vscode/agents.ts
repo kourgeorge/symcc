@@ -10,7 +10,7 @@ import { ASK_TOOL_DEF } from '../../hooks/app/ask'
 import { TOOLS } from '../../hooks/app/tools'
 import { SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL } from '../../hooks/core/scouts'
 import { addTokens, cleanTokens } from '../../hooks/core/runs'
-import { S } from '../../hooks/app/state'
+import { S, workers } from '../../hooks/app/state'
 import type { Sdk, SdkAgent, SdkRun, SdkRunResult, SdkStep, SdkTool, SdkToolGuard } from './sdk'
 import { RETRY_DELAYS_MS, pause, resumeText, retryingText, serviceError, serviceErrorText } from './retry'
 
@@ -101,7 +101,7 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
     )
 
   /** One run of `e` with `text`, sent on from where it stopped when the agent service cut it off. */
-  async function run(id: string, e: Entry, text: string, mode?: 'plan'): Promise<AgentRunEnd> {
+  async function run(id: string, e: Entry, text: string, mode?: 'agent' | 'plan'): Promise<AgentRunEnd> {
     const delays = o.retryDelaysMs ?? RETRY_DELAYS_MS
     let spent: AgentRunEnd['tokens']
     for (let n = 0, message = text; ; n++) {
@@ -132,19 +132,19 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
     }
   }
 
-  /** Runs one turn of `e` with `text`; its end goes to onEnd once. */
-  async function turn(id: string, e: Entry, text: string, mode?: 'plan') {
+  /** Runs one turn of `e` with `text`, in `mode` when one is given (else in the mode of its turn before; a new agent's is agent); its end goes to onEnd once. */
+  async function turn(id: string, e: Entry, text: string, mode?: 'agent' | 'plan') {
     e.agent = { ...e.agent, status: 'running' }
     let done!: () => void
     e.ended = new Promise<void>(r => (done = r))
     let end = await run(id, e, text, mode)
     // the merge refuses a worker's whole try when it changed files outside its task: it gets a turn or two to undo them
-    for (let n = 0; o.handBack && e.start.kind === 'worker' && !mode && !e.killed && end.end.reason === 'answer' && n < HAND_BACK_TURNS; n++) {
+    for (let n = 0; o.handBack && e.start.kind === 'worker' && mode !== 'plan' && !e.killed && end.end.reason === 'answer' && n < HAND_BACK_TURNS; n++) {
       const say = await o.handBack(id).catch(err => void log(`${id}: couldn't check its files: ${(err as Error).message}`))
       if (!say) break
       log(`${id}: changed files outside its task; asking it to undo them`)
       o.onStep?.(id, { kind: 'status', text: 'checking: files outside the task; symcc asks the worker to undo them' })
-      const again = await run(id, e, say)
+      const again = await run(id, e, say, mode)
       const tokens = end.tokens || again.tokens ? addTokens(end.tokens, again.tokens) : undefined
       end = again.isAborted ? { ...again, tokens } : { ...end, tokens }
     }
@@ -184,12 +184,17 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       e.wake?.()
       await e.run?.cancel().catch(() => undefined)
     },
-    // T-656: a finished agent gets one more turn with its whole memory of the task; a follow-up only reads
+    // T-656: a finished agent gets one more turn with its whole memory of the task. The follow-up after a hand-back
+    // only reads: a plan turn, in which the SDK's edit tool writes no file of the project. T-1244: the owner's answer
+    // to a worker's question comes the same way and carries its task on. The engine holds the agent as a running
+    // worker again before it sends the answer, so that turn is a working one, which ends with the check of its files
+    // like its first. It says so (agent): the SDK keeps the plan mode of the follow-up before it, and in a plan turn
+    // the worker could not write what the owner answered.
     async followUp(agentId, text) {
       const e = entries.get(agentId)
       if (!e?.sdk || e.agent.status !== 'completed') throw new Error(`${agentId} is no finished agent`)
       e.killed = false
-      void turn(agentId, e, text, 'plan')
+      void turn(agentId, e, text, workers.has(agentId) ? 'agent' : 'plan')
     },
     running: () => [...entries.values()].filter(e => e.agent.status === 'running' || e.agent.status === 'pending').length,
     async stopAll(graceMs = 10_000) {

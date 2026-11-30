@@ -48,6 +48,8 @@ export type SdkImage = { data: string; mimeType: string }
  * `plan`: a read-only turn; `model`: this turn's model, instead of the agent's; `images`: pictures with the message;
  * `onStep`: each step of the turn as it happens; `force`: first end a run the service left open (a new try after it cut
  * one off). Only one turn runs at a time: send waits for none, so the caller keeps them apart.
+ * The Cursor SDK keeps a turn's mode for the agent's next turns: a turn sent with no mode after a plan turn is a plan
+ * turn too, in which the edit tool writes no file of the project. So a turn that must not be one says `agent`.
  */
 export type SdkSendOptions = { mode?: 'agent' | 'plan'; model?: SdkModel; images?: readonly SdkImage[]; onStep?: (s: SdkStep) => void; force?: boolean }
 
