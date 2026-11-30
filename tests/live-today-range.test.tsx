@@ -136,6 +136,12 @@ test('T-1281: the terminal Live tab: r cycles the range (the heading and the fig
   expect(seen[2]).toBe('─── ❯ LAST 7 DAYS ✓ 6 merged')
   expect(seen[3]).toBe('─── ❯ ALL ✓ 17 merged')
   expect(seen[4]).toMatch(/^─── ❯ TODAY ✓ \d+ merged$/)
+  // T-1310: each choice in the heading is a button: a press on "yesterday" shows yesterday's figures
+  await t.press({ key: 'live-today-range:yesterday' })
+  expect(await shown()).toBe('─── ❯ YESTERDAY ✓ 3 merged')
+  await t.press({ key: 'live-today-range:all' })
+  expect(await shown()).toBe('─── ❯ ALL ✓ 17 merged')
+  await t.press({ key: 'live-today-range:today' })
   await t.press({ key: 'tab-tasks' })
   await t.unmount()
 

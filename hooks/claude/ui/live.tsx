@@ -128,6 +128,12 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
     live.range = nextRange(live.range)
     $.ui.invalidate('ui.render')
   })
+  /** T-1310: a click on a choice in the heading picks that range. */
+  const pickRange = (range: TodayRange) =>
+    act(async () => {
+      live.range = range
+      $.ui.invalidate('ui.render')
+    })
   const nowSegs = liveNowSegs(v, liveLanes(v, nowMs), nowMs, inner)
   const needs = liveNeeds(v, nowMs, inner)
   const om = liveOrgMem(notes, width)
@@ -185,7 +191,18 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
         ),
       ])}
       <Text key="live-today-blank"> </Text>
-      <Text key="live-today-head">{draw(todayHeading(live.range, width))}</Text>
+      {/* T-1310: each range choice in the heading is a plain Button that picks it (r still cycles) */}
+      <Box key="live-today-head" flexDirection="row">
+        {todayHeading(live.range, width).map((s, i) =>
+          s.range ? (
+            <Button key={`live-today-range:${s.range}`} plain label={s.text} onPress={pickRange(s.range)}>
+              <Text>{draw([s])}</Text>
+            </Button>
+          ) : (
+            <Text key={`live-today-head:${i}`}>{draw([s])}</Text>
+          ),
+        )}
+      </Box>
       <Text key="live-today-under"> </Text>
       {/* T-938: ▍Today's first row, "Now:" the mode line (it was a line of its own above the sections); T-770: while
           scouts run or one is due, their mark at its end ("⌕ gaps-bot 4m"), a plain Button that opens the Scouts tab */}
