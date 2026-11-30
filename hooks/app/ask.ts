@@ -6,7 +6,7 @@ import { workflowOf } from '../core/workflows'
 //   host.ts; for Claude Code, its Edit, Write and NotebookEdit, and Bash: claude/tools.ts), so no tool name is read here.
 // Both are written to the task's current try on the board at once (live.ask, live.refused), so a plugin reload
 // before the hand-back doesn't lose them; finishWork (workers.ts) decides from the board.
-import { type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaceOk, gitWriteText, workerGitWriteText, scoutGitWriteText, editInProject, scoutEditText, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
+import { type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaceOk, gitWriteText, workerGitWriteText, scoutGitWriteText, errandFolders, editInProject, scoutEditText, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
 import { S, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { drivenElsewhere } from './lead'
 import type { FileTouch, Host } from '../host'
@@ -296,15 +296,18 @@ async function checkerCheck($: Host, touch: FileTouch, worktree: string): Promis
  * Why worker `w`'s shell `command` is refused for git (T-1062): a command of the worker deny list (gitWriteIn: push,
  * tag, config, update-ref, a branch, stash, `git -C`...; `git update-ref refs/heads/main` from its folder would really
  * move main), or a git write run anywhere but its own folder or /tmp (gitPlaceOk, with the shell's folder `cwd`). An
- * investigation's changes are never kept, so its worker only reads with git. symcc still checks every commit of the
+ * investigation's changes are never kept, so its worker only reads with git; an errand (writesOutside) may also use git in the
+ * folders named in its files. symcc still checks every commit of the
  * try at merge time. Undefined: allowed.
  */
 async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string): Promise<Refusal | undefined> {
   if (!gitWrite($, command)) return undefined
   // an unreadable board throws on, so the hook's .catch refuses the command (see guardFailed)
   const t = find(await load($), w.task)
-  const reader = !t || workflowOf(t).end !== 'merge' || !w.worktree.startsWith('/')
-  const git = gitWrite($, command, reader ? 'reader' : 'worker') ?? (gitPlaceOk(command, cwd, [...(await bothNames(diskLook($), w.worktree)), '/tmp']) ? undefined : 'git in another folder')
+  const flow = t ? workflowOf(t) : undefined
+  const reader = !t || (flow!.end !== 'merge' && !flow!.writesOutside) || !w.worktree.startsWith('/')
+  const named = flow?.writesOutside ? errandFolders(t!.files, S.root, S.home, Object.values(S.projects ?? {})).map(x => x.replace(/\/+$/, '')) : []
+  const git = gitWrite($, command, reader ? 'reader' : 'worker') ?? (gitPlaceOk(command, cwd, [...(await bothNames(diskLook($), w.worktree)), ...(await Promise.all(named.map(x => bothNames(diskLook($), x)))).flat(), '/tmp']) ? undefined : 'git in another folder')
   return git ? { text: workerGitWriteText(git), guard: 'git', what: git } : undefined
 }
 

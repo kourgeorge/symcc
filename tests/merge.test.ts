@@ -4349,6 +4349,29 @@ test("T-1053, T-1062: a worker may change git in its own folder on its own branc
   workers.clear()
 })
 
+test('T-1306: an errand may add and commit in the folders named in its files, never push, tag, -C or other folders', async () => {
+  S.me = 'me'
+  const f = world()
+  const [b] = boardWith('auto', ['npm test'], { kind: 'errand', files: ['/some/outside/folder/'], agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
+  await saveBoard(f.$, b)
+  const wt5 = `${ROOT}/.symcc/worktrees/T-5`
+  workers.set('ag1', { task: 'T-1', worktree: wt5, branch: 'symcc/T-1', since: T0 })
+  const bash = (command: string, cwd: string | undefined = wt5) => checkEdit(f.$, 'ag1', { command }, cwd)
+  expect(await bash('git add -A && git commit -m x', '/some/outside/folder')).toBeUndefined()
+  expect(await bash('cd /some/outside/folder && git add -A && git commit -m x')).toBeUndefined()
+  expect(await bash('cd /some/outside/folder/sub && git commit -m x')).toBeUndefined()
+  for (const [c, what] of [
+    ['cd /some/outside/folder && git push', 'git push'],
+    ['cd /some/outside/folder && git tag v1', 'git tag'],
+    ['git -C /some/outside/folder commit -m x', 'git -C'],
+    ['cd /some/other && git commit -m x', 'git in another folder'],
+  ] as const) expect([c, await bash(c)]).toEqual([c, workerGitWriteText(what)])
+  // an investigation stays a reader
+  await saveBoard(f.$, patchTask(b, 'T-1', { kind: 'investigation' } as Partial<BoardTask>, ISO))
+  expect(await bash('cd /some/outside/folder && git commit -m x')).toBe(workerGitWriteText('git commit'))
+  workers.clear()
+})
+
 test('after a reload (no worker in memory), an edit outside the files is still refused and recorded, found from the board (T-293)', async () => {
   S.me = 'me'
   workers.clear()
