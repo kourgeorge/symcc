@@ -187,6 +187,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
   const agents = sdkAgents({
     sdk: o.sdk,
     model: o.workerModel ?? o.sdk.defaultModel,
+    ...(o.home ? { home: o.home } : {}),
     onEnd: (agentId, end) => agentFinished(ref.host!, agentId, end),
     onTool: async (agentId, tool, input) => answerText(tool, await toolCall(ref.host!, toolName(tool), agentId, input)),
     onStep,

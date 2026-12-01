@@ -69,10 +69,12 @@ export type SdkToolGuard = (call: SdkToolCall) => Promise<SdkToolVerdict>
 
 /**
  * `disallowedTools` in the Cursor SDK's tool names (shell, edit, delete, webSearch, task, ...), which another SDK maps to
- * its own; `settings`: none when absent; `guard`: symcc's check before each tool call, called only by an SDK that can
- * check a call before it runs (Copilot's can; Cursor's can't).
+ * its own; `allowedTools`: the only built-in tools the agent gets, in the same names (disallowedTools still wins; "mcp"
+ * keeps `tools`, symcc's own), used by the Cursor SDK only: Copilot's keeps its own set less disallowedTools;
+ * `settings`: none when absent; `guard`: symcc's check before each tool call, called only by an SDK that can check a
+ * call before it runs (Copilot's can; Cursor's can't).
  */
-export type SdkAgentOptions = { model: string; cwd: string; tools: Record<string, SdkTool>; disallowedTools: readonly string[]; settings?: readonly SdkSettingSource[]; guard?: SdkToolGuard }
+export type SdkAgentOptions = { model: string; cwd: string; tools: Record<string, SdkTool>; disallowedTools: readonly string[]; allowedTools?: readonly string[]; settings?: readonly SdkSettingSource[]; guard?: SdkToolGuard }
 
 /**
  * `name`: whose agents these are, in the owner's words ("Cursor"); `defaultModel`: the model of an agent nothing names
@@ -187,7 +189,7 @@ export function cursorSdk(env: Record<string, string | undefined> = process.env)
         ]),
       )
       const local = { cwd: o.cwd, customTools, ...(o.settings?.length ? { settingSources: [...o.settings] } : {}) }
-      const agent = await Agent.create({ model: { id: o.model }, local, disallowedTools: [...o.disallowedTools] })
+      const agent = await Agent.create({ model: { id: o.model }, local, disallowedTools: [...o.disallowedTools], ...(o.allowedTools ? { tools: [...o.allowedTools] } : {}) })
       return {
         id: agent.agentId,
         async send(text, so) {

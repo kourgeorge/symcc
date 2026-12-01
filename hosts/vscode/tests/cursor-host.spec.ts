@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
 import type { AgentRunEnd } from '../../../hooks/app/symcc'
-import { HAND_BACK_TURNS, agentToolDefs, disallowedFor, runEnd, sdkAgents, withCursorPrompt } from '../agents'
+import { HAND_BACK_TURNS, agentToolDefs, allowedFor, disallowedFor, roleSkillsText, runEnd, sdkAgents, withCursorPrompt } from '../agents'
 import { leadChat, type LeadEvent } from '../lead'
 import { actionCommand, openCursorSession } from '../session'
 import type { PanelSize, PanelStep, PanelView } from '../protocol'
@@ -58,9 +58,14 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     return { status: 'finished', result: 'Looks fine.' }
   })
   const lead: LeadEvent[] = []
-  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-t1', onLead: e => void lead.push(e) })
+  const home = await mkdtemp('/tmp/symcc-cursor-home-')
+  await mkdir(`${home}/.cursor/skills/house-style`, { recursive: true })
+  await writeFile(`${home}/.cursor/skills/house-style/SKILL.md`, '---\nname: house-style\ndescription: how we write\n---\n')
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-t1', home, onLead: e => void lead.push(e) })
   try {
     await s.command('symcc-init')
+    await mkdir(`${repo}/.symcc/roles`, { recursive: true })
+    await writeFile(`${repo}/.symcc/roles/general.md`, '---\ndescription: plain work\nskills: house-style\n---\n')
     expect(await s.tool('settings', { test_commands: ['sh check.sh'] })).toContain('sh check.sh')
     expect(await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })).toContain('added T-1')
     await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
@@ -72,6 +77,9 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     expect(w.turns[0]!.text).toContain('ask_owner')
     expect(w.options.disallowedTools).toContain('task')
     expect(w.options.disallowedTools).not.toContain('edit')
+    expect(w.options.allowedTools).toContain('edit')
+    // its role's skill, named in the role file, is found in the user's skills and handed over by its SKILL.md
+    expect(w.turns[0]!.text).toContain(`- house-style: ${home}/.cursor/skills/house-style/SKILL.md`)
     expect((await git(repo, 'show', 'main:hello.txt')).stdout).toBe('hello from the fake worker\n')
 
     // the lead was woken with the news: a turn of its own, from symcc, with the lead guide in front of the first one
@@ -82,6 +90,7 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
+    await rm(home, { recursive: true, force: true })
   }
 }, 120_000)
 
@@ -224,10 +233,47 @@ test("an SDK agent's symcc tools: a worker's ask_owner, a scout's board tools, e
   expect(agentToolDefs('checker').map(d => d.name)).toEqual(['board', 'stats'])
   expect(disallowedFor({ kind: 'worker', tools: ['web'] })).toEqual(['task', 'generateImage'])
   expect(disallowedFor({ kind: 'scout' })).toEqual(['task', 'generateImage', 'webSearch', 'webFetch', 'edit', 'delete', 'applyAgentDiff'])
+  expect(sdk.agents[0]!.options.allowedTools).toEqual(allowedFor({ kind: 'worker' }))
   expect(withCursorPrompt({ kind: 'worker', prompt: '# Task T-1: x' })).toContain('ask_owner')
   expect(withCursorPrompt({ kind: 'worker', prompt: '# Task T-1: x' }).endsWith('\n\n# Task T-1: x')).toBe(true)
   expect(runEnd({ status: 'error', error: 'boom' }, false)).toEqual({ answer: 'the Cursor agent run ended with status error: boom', end: { reason: 'error' }, isAborted: false, tokens: undefined })
   expect(runEnd({ status: 'finished', result: 'ok', usage: { inputTokens: 3, outputTokens: 4, cacheReadTokens: 5 } }, false).tokens).toEqual({ input: 3, output: 4, cache_read: 5 })
+})
+
+test("an SDK agent's built-in tools are an allow list, and a worker is pointed at its role's skills", async () => {
+  expect(allowedFor({ kind: 'worker' })).toEqual(['read', 'grep', 'glob', 'ls', 'semSearch', 'readLints', 'shell', 'await', 'readTodos', 'updateTodos', 'mcp', 'edit', 'delete'])
+  expect(allowedFor({ kind: 'worker', tools: ['web'] }).slice(-2)).toEqual(['webSearch', 'webFetch'])
+  expect(allowedFor({ kind: 'scout' })).not.toContain('edit')
+  for (const chatOnly of ['task', 'askQuestion', 'generateImage']) expect(allowedFor({ kind: 'worker', tools: ['web'] })).not.toContain(chatOnly)
+
+  const skill = (name: string, path: string) => ({ name, description: '', path, scope: 'user' as const })
+  expect(roleSkillsText(['tdd', 'design', 'nope'], [skill('tdd', '/h/.cursor/skills/tdd/SKILL.md'), skill('Design pages', '/h/.agents/skills/design/SKILL.md')])).toBe(
+    "Your role's skills: read each one's SKILL.md before you start, and follow it.\n- tdd: /h/.cursor/skills/tdd/SKILL.md\n- Design pages: /h/.agents/skills/design/SKILL.md\nYour role's skills not found on this machine: nope.",
+  )
+  expect(roleSkillsText([], [skill('tdd', '/x/SKILL.md')])).toBe('')
+
+  const home = await mkdtemp('/tmp/symcc-skills-home-')
+  const project = await mkdtemp('/tmp/symcc-skills-project-')
+  try {
+    await mkdir(`${home}/.cursor/skills/tdd`, { recursive: true })
+    await writeFile(`${home}/.cursor/skills/tdd/SKILL.md`, '---\nname: tdd\ndescription: test first\n---\nWrite the test first.\n')
+    await mkdir(`${project}/.claude/skills/api`, { recursive: true })
+    await writeFile(`${project}/.claude/skills/api/SKILL.md`, '---\ndescription: the API rules\n---\n')
+    const sdk = fakeSdk(async () => ({ status: 'finished', result: 'done' }))
+    const agents = sdkAgents({ sdk, model: 'm', home, onEnd: () => undefined, onTool: async () => '' })
+    await agents.spawn({ kind: 'worker', prompt: '# Task T-1: x', name: 'w', description: 'T-1', cwd: project, skills: ['tdd', 'api', 'missing'] })
+    await agents.spawn({ kind: 'worker', prompt: '# Task T-2: y', name: 'w2', description: 'T-2', cwd: project })
+    await until(() => sdk.agents.length === 2 && sdk.agents.every(a => a.turns.length === 1))
+    const first = sdk.agents[0]!.turns[0]!.text
+    expect(first).toContain(`- tdd: ${home}/.cursor/skills/tdd/SKILL.md`)
+    expect(first).toContain(`- api: ${project}/.claude/skills/api/SKILL.md`)
+    expect(first.endsWith("Your role's skills not found on this machine: missing.")).toBe(true)
+    expect(sdk.agents[1]!.turns[0]!.text.endsWith('# Task T-2: y')).toBe(true)
+    await agents.stopAll()
+  } finally {
+    await rm(home, { recursive: true, force: true })
+    await rm(project, { recursive: true, force: true })
+  }
 })
 
 test('the lead chat: an idle lead starts at once, messages for a busy lead go together as its next turn, an urgent one goes into the running turn', async () => {

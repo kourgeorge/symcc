@@ -1,8 +1,9 @@
 // The Cursor SDK on first use. Its license (Cursor's own) keeps it out of symcc, so serve fetches it: the tarballs of
 // @cursor/sdk and the open packages it imports come from npm at the versions pinned here, each checked against its
 // sha512, into a cache folder that serve imports it from. A Node that finds @cursor/sdk by itself (after npm install
-// in hosts/vscode) uses that one. The platform packages (@cursor/sdk-<os>-<cpu>) only carry ripgrep, which serve
-// takes from the editor (CURSOR_RIPGREP_PATH) or the PATH.
+// in hosts/vscode) uses that one. The platform packages (@cursor/sdk-<os>-<cpu>) are left out: they carry ripgrep,
+// which serve takes from the editor (CURSOR_RIPGREP_PATH) or the PATH, tree-sitter, and the helper sandboxOptions
+// needs, which the SDK only looks for beside the running script or Node, never in this cache.
 import { createHash } from 'node:crypto'
 import { access, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'

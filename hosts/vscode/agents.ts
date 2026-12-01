@@ -2,6 +2,8 @@
 // one agent in its folder, given its base prompt and its task's prompt as one turn. Unlike a `claude -p` process (hooks/process/agents.ts) a running agent
 // takes messages (send: the SDK's steer, e.g. "wrap up"), and symcc's own tools are served to it from this process
 // (the workers' ask_owner; the scouts' board, stats and scouts), so its prompt names them as Claude Code's does.
+import { homedir } from 'node:os'
+import { basename, dirname } from 'node:path'
 import type { Host, HostAgent, HostAgentStart } from '../../hooks/host'
 import { SYMCC_WORDS } from '../../hooks/host'
 import type { AgentRunEnd } from '../../hooks/app/symcc'
@@ -13,6 +15,7 @@ import { addTokens, cleanTokens } from '../../hooks/core/runs'
 import { S, workers } from '../../hooks/app/state'
 import type { Sdk, SdkAgent, SdkRun, SdkRunResult, SdkStep, SdkTool, SdkToolGuard } from './sdk'
 import { RETRY_DELAYS_MS, pause, resumeText, retryingText, serviceError, serviceErrorText } from './retry'
+import { listSkills, type Skill } from './skills'
 
 /** How many more turns a worker gets to undo its files outside its task before it hands back. */
 export const HAND_BACK_TURNS = 2
@@ -34,11 +37,36 @@ export function disallowedFor(a: Pick<HostAgentStart, 'kind' | 'tools'>): string
   return ['task', 'generateImage', ...web, ...edits]
 }
 
+/**
+ * The only built-in SDK tools agent `a` gets, so the ones made for Cursor's own chat (SwitchMode, SendToCall, CreateGoal,
+ * ConnectScm) and any the service adds later stay away from symcc's agents: files, search, the shell and its todos, MCP
+ * (symcc's own tools come through it), edits for a worker, and the web when its role gives it web tools.
+ */
+export function allowedFor(a: Pick<HostAgentStart, 'kind' | 'tools'>): string[] {
+  const edits = a.kind === 'worker' ? ['edit', 'delete'] : []
+  const web = a.tools?.includes('web') ? ['webSearch', 'webFetch'] : []
+  return ['read', 'grep', 'glob', 'ls', 'semSearch', 'readLints', 'shell', 'await', 'readTodos', 'updateTodos', 'mcp', ...edits, ...web]
+}
+
 /** The prompt agent `a` runs with: its base prompt in symcc's words, naming its tools, then its task's prompt. */
 export const withCursorPrompt = (a: Pick<HostAgentStart, 'kind' | 'prompt' | 'tools' | 'prose'>): string => {
   const tool = (t: string) => SYMCC_WORDS.tool(S.N.name, t)
   const base = basePromptFor(a.kind, S.N.name, tool, { symccTools: true, web: a.tools?.includes('web') === true, prose: a.prose === true })
   return `${base}\n\n${a.prompt}`
+}
+
+/**
+ * What a worker is told of its role's skills `names`, found among `skills` by name or folder: each one's SKILL.md to read,
+ * then the ones not found. Its agent loads no skills of its own (no settingSources: the user's would bring their hooks).
+ */
+export function roleSkillsText(names: readonly string[], skills: readonly Skill[]): string {
+  const of = (n: string) => skills.find(s => s.name === n || basename(dirname(s.path)) === n)
+  const found = names.flatMap(n => of(n) ?? [])
+  const missing = names.filter(n => !of(n))
+  return [
+    ...(found.length ? ["Your role's skills: read each one's SKILL.md before you start, and follow it.", ...found.map(s => `- ${s.name}: ${s.path}`)] : []),
+    ...(missing.length ? [`Your role's skills not found on this machine: ${missing.join(', ')}.`] : []),
+  ].join('\n')
 }
 
 /** Role models in Claude Code's words mean "symcc's default" here; any other name is a model id of the SDK's. */
@@ -74,6 +102,8 @@ export type SdkAgentsOptions = {
   handBack?: (agentId: string) => Promise<string | undefined>
   /** how long to wait before each new try of a run the agent service cut off */
   retryDelaysMs?: readonly number[]
+  /** the user's home, whose skill folders a role's skills are also looked for in (default: the system's) */
+  home?: string
   /** a line for the debug log */
   log?: (line: string) => void
 }
@@ -164,10 +194,12 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       const e: Entry = { agent: { id, kind: a.kind === 'worker' ? 'worker' : 'scout', status: 'pending', name: a.name, description: a.description }, start: a, killed: false, ended: Promise.resolve() }
       const model = a.model && !CLAUDE_MODEL_WORDS.test(a.model) ? a.model : o.model
       const cwd = a.cwd ?? S.root
-      e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), ...(o.guard ? { guard: o.guard(id, cwd) } : {}) })
+      e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), allowedTools: allowedFor(a), ...(o.guard ? { guard: o.guard(id, cwd) } : {}) })
       entries.set(id, e)
       log(`${id} started (${a.kind}, ${model}) in ${cwd}`)
-      void turn(id, e, withCursorPrompt(a))
+      const home = o.home ?? homedir()
+      const skills = a.skills?.length ? roleSkillsText(a.skills, [...(await listSkills(cwd, home)), ...(S.root && S.root !== cwd ? await listSkills(S.root, undefined) : [])]) : ''
+      void turn(id, e, withCursorPrompt(a) + (skills ? `\n\n${skills}` : ''))
       return { agentId: id }
     },
     list: async () => [...entries.values()].map(e => e.agent),
