@@ -64,7 +64,7 @@ for agents in cursor copilot; do
         let m
         try { m = JSON.parse(line) } catch { bad("a line that is not JSON: " + line) }
         if (lines.length === 1) {
-          if (JSON.stringify(m) !== JSON.stringify({ event: "ready", version, protocol: Number(protocol), safety: { toolList: true, checkCalls: true, undoCheck: true } })) bad("the first line is not the ready line: " + line)
+          if (JSON.stringify(m) !== JSON.stringify({ event: "ready", version, protocol: Number(protocol), safety: { toolList: true, checkCalls: true, undoCheck: true }, models: true })) bad("the first line is not the ready line: " + line)
           child.stdin.write(JSON.stringify({ op: "webview", surface: "panel", message: { type: "ready" } }) + "\n")
         } else if (m.event === "webview" && m.message.type === "agents" && m.surface === "panel") {
           if (m.message.current !== agents || !m.message.list.some(a => a.id === "cursor") || !m.message.list.some(a => a.id === "copilot")) bad("the agents answer is wrong: " + line)
