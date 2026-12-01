@@ -23,11 +23,12 @@ const page = new URLSearchParams(location.search).get('page') as BoardPage | nul
 const oldExtension = new URLSearchParams(location.search).get('editor') === 'none'
 
 /**
- * For looking at the Settings page: ?q= types a search, ?at=safety picks a section in its table of contents,
- * ?open=role:general opens a row, ?click=<selector> clicks something on the page and shows it. A headless screenshot is
- * taken once the page has loaded, so each step runs the moment what it needs is drawn, not after a timer.
+ * For looking at a page: ?click=<selector> clicks something on it (a task's row on the Board, the model chip on Now).
+ * On the Settings page it also scrolls to what it clicked, ?q= types a search, ?at=safety picks a section in its table
+ * of contents and ?open=role:general opens a row. A headless screenshot is taken once the page has loaded, so each step
+ * runs the moment what it needs is drawn, not after a timer.
  */
-function settingsShot() {
+function shot() {
   const q = new URLSearchParams(location.search)
   const find = q.get('q')
   const at = q.get('at')
@@ -43,6 +44,7 @@ function settingsShot() {
     })
     watch.observe(document.body, { childList: true, subtree: true, attributes: true })
   }
+  if (page !== 'settings') return void (click && when(() => document.querySelector(click), el => (el as HTMLElement).click()))
   // the page's tab panel shows a moment after the page is drawn; until then nothing on it has a place to scroll to
   when(
     () => (document.querySelector('.set-list')?.clientHeight ? document.querySelector('.set-search') : null),
@@ -65,7 +67,7 @@ function settingsShot() {
     },
   )
 }
-settingsShot()
+shot()
 
 const stations4 = ['work', 'check', 'queue', 'tests', 'done'] as const
 const lane = (id: string, title: string, at: number, sinceMin: number, more: Partial<PanelLane> = {}): PanelLane => ({ id, title, kind: '', stations: [...stations4], at, skipped: [], sinceMs: m(sinceMin), tryNo: 1, tries: 3, agent: at === 0 || at === 1, ...more })
@@ -104,6 +106,7 @@ const next = [task('T-46', 'Paginate the customer list', 'todo', 'up next'), tas
 const news: PanelNews[] = [
   { key: 'n1', task: 'T-42', title: 'CSV export for invoices', tone: 'other', kind: 'created', text: 'created by the owner', atMs: m(31) },
   { key: 'n2', task: 'T-39', title: 'Rate-limit login attempts', tone: 'other', kind: 'created', text: 'created by the owner', atMs: m(31) },
+  { key: 'n5', task: 'T-43', title: 'Fix the flaky date test', tone: 'other', kind: 'created', text: 'created by the lead', atMs: m(19) },
   { key: 'n3', task: 'T-40', title: 'Upgrade undici to 7', tone: 'bad', kind: 'failed', text: 'tests failed', why: 'tests failed: `…` (exit 1): 2 proxy tests time out after 5000 ms', atMs: m(17) },
   { key: 'n4', task: 'T-38', title: 'Dark mode toggle', tone: 'good', kind: 'merged', text: 'merged', atMs: m(3) },
 ]
@@ -287,7 +290,7 @@ function busyView(): PanelView {
     lanes,
     next,
     tasks: [
-      ...needs.filter(n => n.id.startsWith('T-')).map(n => task(n.id, n.id === 'T-44' ? 'CSV export for invoices' : n.title, n.kind === 'failed' ? 'failed' : n.kind === 'review' ? 'review' : 'waiting', n.kind === 'failed' ? 'failed' : n.kind === 'review' ? 'ready for review' : 'waits for you', { needsYou: true, actions: n.actions, sessions: SESSIONS[n.id] ?? [] })),
+      ...needs.filter(n => n.id.startsWith('T-')).map(n => task(n.id, n.id === 'T-44' ? 'CSV export for invoices' : n.title, n.kind === 'failed' ? 'failed' : n.kind === 'review' ? 'review' : 'waiting', n.kind === 'failed' ? 'failed' : n.kind === 'review' ? 'ready for review' : 'waits for you', { needsYou: true, actions: n.actions, sessions: SESSIONS[n.id] ?? [], attempts: SESSIONS[n.id]?.length ?? 1 })),
       task('T-42', 'CSV export for invoices', 'doing', 'running'),
       task('T-43', 'Fix the flaky date test', 'doing', 'running', { kind: 'bug', details: 'The date test fails around midnight UTC because it builds “today” from the local clock.' }),
       task('T-45', 'Webhook retry backoff', 'doing', 'running', {
@@ -421,7 +424,8 @@ window.acquireVsCodeApi = () => ({
     }
     // serve restarts with the other agents: here, the page reloads with them
     if (msg.type === 'agents-set') return void location.assign(`?${new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(location.search)), agents: msg.agents })}`)
-    if (msg.type === 'worktrees') return void later(250, () => send({ type: 'worktrees', list: worktrees, atMs: Date.now() }))
+    // at once: a headless screenshot is taken as the page loads, before any timer fires
+    if (msg.type === 'worktrees') return send({ type: 'worktrees', list: worktrees, atMs: Date.now() })
     if (msg.type === 'worktree') {
       const w = worktrees.find(x => x.path === msg.path)
       const text = msg.action === 'copy' ? "Copied the folder's path." : msg.action === 'remove' ? `Removed ${w?.where}. Its branch ${w?.branch} is kept.` : ''

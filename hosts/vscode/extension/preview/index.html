@@ -246,6 +246,10 @@
     --vscode-charts-purple: #652d90;
     --vscode-charts-orange: #d18616;
   }
+  /* Firefox ignores ::-webkit-scrollbar and would draw the system's own scrollbars: give them the editor's slider colour */
+  @supports (-moz-appearance: none) {
+    :root:root { scrollbar-color: var(--vscode-scrollbarSlider-background) transparent; }
+  }
 </style>
 <link rel="stylesheet" href="../dist/preview.css">
 </head>
