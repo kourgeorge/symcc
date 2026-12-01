@@ -174,6 +174,11 @@
         "category": "symcc"
       },
       {
+        "command": "symcc.chooseSymcc",
+        "title": "Choose which symcc to use…",
+        "category": "symcc"
+      },
+      {
         "command": "symcc.update",
         "title": "Update symcc",
         "category": "symcc"

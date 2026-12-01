@@ -2,7 +2,7 @@
 // holds, the newest copy whose contract fits, and the one message when none does; and how it updates and installs
 // symcc (../extension/src/update.ts). Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { CLAUDE, COPILOT, OPENCODE, SETTING, choose, compareVersions, describe, devCopy, editorRipgrep, fit, nodeFits, pick, places, safetyUnheard, sandboxUnheard, sourceOf, type Copy, type FindFs } from '../extension/src/find'
+import { CLAUDE, COPILOT, OPENCODE, SETTING, choiceFor, choose, compareVersions, describe, devCopy, editorRipgrep, fit, nodeFits, pick, places, safetyUnheard, sandboxUnheard, sourceOf, stateOf, tilde, type Copy, type FindFs } from '../extension/src/find'
 import { cloneSteps, installSteps, notFound, onPath, shellLine, updateSteps } from '../extension/src/update'
 
 /** Files by path; a folder lists what is under it; `links` maps a link to its target. */
@@ -103,6 +103,40 @@ test("symcc.pluginPath wins over symcc.source; a folder a harness installed is n
   expect(pick(all, `${H}/pinned`, 'auto', speaks, fs).copy).toMatchObject({ root: `${H}/pinned`, from: CLAUDE })
   expect(pick(all, '/src/symcc', 'claude-code', speaks, fs).copy).toMatchObject({ root: '/src/symcc', from: SETTING, version: '0.6.10' })
   expect(pick(all, '/nowhere', 'auto', speaks, fs)).toEqual({ copies: [], problem: { kind: 'path', text: 'symcc.pluginPath is /nowhere, which holds no symcc (no .claude-plugin/plugin.json there).' } })
+})
+
+test("choosing a copy keeps its harness in symcc.source (and clears symcc.pluginPath) when the harness's folder for it moves with each update, or the harness picks it anyway; a clone that isn't its harness's pick, or any other folder, is kept as symcc.pluginPath", () => {
+  const H = '/home/d'
+  const speaks = { low: 1, high: 1 }
+  const at = (root: string, from: string, version: string, protocol?: number): Copy => ({ root, from, version, ...(protocol === undefined ? {} : { protocol }), serve: '', webview: '' })
+  const claude = at(`${H}/.claude/plugins/cache/symcc/symcc/0.6.8`, CLAUDE, '0.6.8', 1)
+  const claudeNewer = at(`${H}/.claude/plugins/cache/symcc/symcc/0.6.9`, CLAUDE, '0.6.9', 1)
+  const npm = at(`${H}/.cache/opencode/npm/git-symcc-abc/250/node_modules/symcc`, OPENCODE, '0.6.9', 1)
+  const linked = at('/src/clone', OPENCODE, '0.6.10', 1)
+  const oldLinked = at('/src/old-clone', OPENCODE, '0.6.7', 1)
+  const all = [claude, claudeNewer, npm, linked, oldLinked]
+  const fs = memFs({})
+  expect([choiceFor(claude, all, speaks, {}, H, fs), choiceFor(npm, all, speaks, {}, H, fs), choiceFor(linked, all, speaks, {}, H, fs)]).toEqual([
+    { source: 'claude-code', pluginPath: '' },
+    { source: 'opencode', pluginPath: '' },
+    { source: 'opencode', pluginPath: '' },
+  ])
+  expect(choiceFor(oldLinked, all, speaks, {}, H, fs)).toEqual({ pluginPath: '/src/old-clone' })
+  expect(choiceFor(at('/src/symcc', SETTING, '0.6.11', 1), all, speaks, {}, H, fs)).toEqual({ pluginPath: '/src/symcc' })
+})
+
+test("the picker says of each copy whether it is in use, too old for the extension (and why) or newer than it, and writes the home folder as ~ but on Windows", () => {
+  const speaks = { low: 1, high: 1 }
+  const at = (version: string, protocol?: number): Copy => ({ root: `/c/${version}`, from: CLAUDE, version, ...(protocol === undefined ? {} : { protocol }), serve: '', webview: '' })
+  expect([stateOf(at('0.6.9', 1), speaks, true), stateOf(at('0.6.8', 1), speaks, false), stateOf(at('0.5.30'), speaks, false), stateOf(at('0.5.41', 0), speaks, false), stateOf(at('0.7.0', 2), speaks, false)]).toEqual([
+    'In use',
+    '',
+    'Too old for this extension: it has no editor files yet',
+    'Too old for this extension: it speaks protocol 0, and the extension speaks 1',
+    'Newer than this extension: it speaks protocol 2, and the extension speaks 1',
+  ])
+  expect([tilde('/home/d/.claude/plugins', '/home/d', 'linux'), tilde('/home/d', '/home/d', 'darwin'), tilde('/home/dx/symcc', '/home/d', 'linux'), tilde('/src/symcc', '/home/d', 'linux')]).toEqual(['~/.claude/plugins', '~', '/home/dx/symcc', '/src/symcc'])
+  expect(tilde('C:\\Users\\d\\symcc', 'C:\\Users\\d', 'win32')).toBe('C:\\Users\\d\\symcc')
 })
 
 test("each copy updates the way it came: a copy its harness keeps with that harness's commands, from the home folder; a clone (OpenCode's link, Copilot CLI's marketplace folder, symcc.pluginPath) with git pull there; any other folder can't be", () => {

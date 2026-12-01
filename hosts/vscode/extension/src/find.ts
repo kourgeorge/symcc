@@ -210,6 +210,27 @@ export function pick(all: readonly Copy[], path: string, source: Source, speaks:
 }
 
 /**
+ * What choosing copy `c` (of `all`, the copies the harnesses installed) keeps: its harness as symcc.source, with
+ * symcc.pluginPath cleared, when the harness keeps the copy in a folder its updates replace or that harness's source
+ * picks this copy anyway; else its folder as symcc.pluginPath.
+ */
+export function choiceFor(c: Copy, all: readonly Copy[], speaks: Speaks, env: Record<string, string | undefined>, home: string, fs: FindFs = nodeFindFs): { source?: Source; pluginPath: string } {
+  const source = sourceOf(c.from)
+  const first = source && pick(all, '', source, speaks, fs).copy
+  return source && (harnessKeeps(c, env, home) || (first && samePlace(first.root, c.root, fs))) ? { source, pluginPath: '' } : { pluginPath: c.root }
+}
+
+/** What the picker says of copy `c`: in use (`inUse`), too old or newer than the extension and why, or nothing when it fits. */
+export function stateOf(c: Copy, speaks: Speaks, inUse: boolean): string {
+  if (inUse) return 'In use'
+  const f = fit(c, speaks)
+  return f.kind === 'old' ? `Too old for this extension: ${f.why}` : f.kind === 'new' ? `Newer than this extension: ${f.why}` : ''
+}
+
+/** Folder `path` with the home folder `home` written ~, as the editor writes paths on `platform` (not on Windows). */
+export const tilde = (path: string, home: string, platform: string): string => (platform !== 'win32' && home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path)
+
+/**
  * What the owner is told when symcc.safety.sandbox is on (`wanted`) and the copy that runs, from `from`, is from before
  * the sandbox: such a serve takes no notice of --sandbox on, and its ready line `ready` says nothing of it. Nothing when
  * the setting is off, or serve heard it (it then says itself when it can't sandbox).
