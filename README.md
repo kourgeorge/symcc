@@ -15,6 +15,14 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
 </p>
 
+One coding agent does one thing at a time, and you have to check everything it writes. symcc lets you hand it a list of work and trust what comes back.
+
+- **One lead to talk to.** You say what you want in plain words; the lead turns it into tasks on a board.
+- **Workers in parallel.** Each worker has its own copy of the code and a list of files it may change.
+- **Checked before it counts.** Nothing merges until your tests pass; a checker can try to break each change first.
+- **Scouts.** Helpers on a timer look for bugs, missing tests and old packages while you are away.
+- **Organizational memory.** Agents suggest short notes about the project for the next agents.
+
 It works in Claude Code, OpenCode, GitHub Copilot CLI, and VS Code or Cursor.
 
 <p align="center">
