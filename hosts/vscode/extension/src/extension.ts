@@ -97,11 +97,21 @@ export function activate(ctx: vscode.ExtensionContext) {
     void vscode.commands.executeCommand('setContext', 'symcc.problem', problem?.kind ?? '')
     return { copy, problem }
   }
-  /** Says once why serve can't run (no copy at all shows in the sidebar instead). */
+  /** Says once why serve can't run, with a button for the next step (no copy at all shows in the sidebar too). */
   const tellProblem = () => {
     if (!problem) return
-    if (problem.kind === 'none') return void vscode.commands.executeCommand('symcc.setup.focus')
-    void vscode.window.showWarningMessage(problem.text, 'Show the log').then(pick => pick && out.show())
+    const s = source()
+    const harness = s === 'auto' ? '' : SOURCES[s]
+    const next: Record<Problem['kind'], string[]> = { old: ['Update it', CHOOSE], new: ['Update the extension', CHOOSE], none: ['Install symcc…'], source: [`Install with ${harness}`, CHOOSE], path: [CHOOSE], node: [] }
+    if (problem.kind === 'none') void vscode.commands.executeCommand('symcc.setup.focus')
+    void vscode.window.showWarningMessage(problem.text, ...next[problem.kind], ...(problem.kind === 'none' ? [] : ['Show the log'])).then(pick => {
+      if (pick === 'Update it') return update(top)
+      if (pick === 'Update the extension') return showExtension()
+      if (pick === 'Install symcc…') return install()
+      if (pick === `Install with ${harness}`) return install(harness)
+      if (pick === CHOOSE) return chooseSymcc()
+      if (pick) out.show()
+    })
   }
   const fromWhere = () => (copy ? `symcc ${copy.version} from ${copy.from}` : '')
 
@@ -128,7 +138,12 @@ export function activate(ctx: vscode.ExtensionContext) {
     if (!folder) return void status.hide()
     status.show()
     const where = fromWhere()
-    const tip = (text: string) => new vscode.MarkdownString(where ? `${text}\n\n---\n\n${where}` : text)
+    const links = `[Choose…](command:symcc.chooseSymcc)${copy || problem?.kind === 'old' ? ' · [Update](command:symcc.update)' : ''}`
+    const tip = (text: string) => {
+      const md = new vscode.MarkdownString(`${text}\n\n---\n\n${where ? `${where} · ` : ''}${links}`)
+      md.isTrusted = { enabledCommands: ['symcc.chooseSymcc', 'symcc.update'] }
+      return md
+    }
     if (problem) return void ((status.text = '$(warning) symcc'), (status.tooltip = tip(problem.text)))
     if (s.state === 'starting') return void ((status.text = '$(loading~spin) symcc'), (status.tooltip = tip('symcc is starting')))
     if (s.state === 'failed') return void ((status.text = '$(error) symcc'), (status.tooltip = tip(s.text ?? 'symcc stopped')), (status.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground')))
@@ -222,7 +237,7 @@ export function activate(ctx: vscode.ExtensionContext) {
           out.appendLine(unheard)
           if (told.has(unheard)) continue
           told.add(unheard)
-          void vscode.window.showWarningMessage(unheard, 'Show the log').then(pick => pick && out.show())
+          void vscode.window.showWarningMessage(unheard, 'Update it', 'Show the log').then(pick => (pick === 'Update it' ? update() : pick && out.show()))
         }
       },
       webview: (m, surface) => post(m, surface),

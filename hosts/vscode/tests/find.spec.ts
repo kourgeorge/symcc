@@ -2,6 +2,7 @@
 // holds, the newest copy whose contract fits, and the one message when none does; and how it updates and installs
 // symcc (../extension/src/update.ts). Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
+import { readFile } from 'node:fs/promises'
 import { CLAUDE, COPILOT, OPENCODE, SETTING, choiceFor, choose, compareVersions, describe, devCopy, editorRipgrep, fit, nodeFits, pick, places, safetyUnheard, sandboxUnheard, sourceOf, stateOf, tilde, type Copy, type FindFs } from '../extension/src/find'
 import { cloneSteps, installSteps, notFound, onPath, shellLine, updateSteps } from '../extension/src/update'
 
@@ -188,6 +189,26 @@ test("a harness's command is on the PATH when a folder of it holds the command, 
   const winEnv = { Path: 'C:\\Windows;C:\\Users\\d\\AppData\\Roaming\\npm;"C:\\Program Files\\nodejs";C:\\tools', PathExt: '.COM;.EXE;.BAT;.CMD' }
   expect(['copilot', 'opencode', 'claude'].map(c => onPath(c, winEnv, 'win32', winFs))).toEqual([true, true, false])
   expect(onPath('copilot', { PATH: 'C:\\Users\\d\\AppData\\Roaming\\npm' }, 'win32', winFs)).toBe(true)
+})
+
+test("the Set up view has the next step for each reason symcc can't run, as links to the extension's own commands (and the editor's Settings and Extensions view) beside the terminal commands", async () => {
+  type Pkg = { contributes: { commands: { command: string }[]; viewsWelcome: { view: string; when: string; contents: string }[] } }
+  const pkg = JSON.parse(await readFile(new URL('../extension/package.json', import.meta.url), 'utf8')) as Pkg
+  const welcome = (kind: string) => pkg.contributes.viewsWelcome.find(v => v.view === 'symcc.setup' && v.when === `symcc.problem == ${kind}`)?.contents ?? ''
+  const ours = new Set(pkg.contributes.commands.map(c => c.command))
+  for (const kind of ['none', 'old', 'new', 'node', 'path', 'source']) {
+    const links = [...welcome(kind).matchAll(/\]\(command:([\w.]+)/g)].map(m => m[1]!)
+    expect(links.length).toBeGreaterThan(0)
+    expect(links.filter(c => !ours.has(c) && c !== 'workbench.action.openSettings' && c !== 'workbench.extensions.search')).toEqual([])
+  }
+  expect([welcome('none'), welcome('old'), welcome('source')].map(t => [t.includes('(command:symcc.install)'), t.includes('(command:symcc.update)'), t.includes('(command:symcc.chooseSymcc)')])).toEqual([
+    [true, false, false],
+    [false, true, true],
+    [true, false, true],
+  ])
+  expect(welcome('none')).toContain('claude plugin install symcc --marketplace kourgeorge/symcc')
+  expect(welcome('old')).toContain('claude plugin marketplace update symcc && claude plugin update symcc@symcc')
+  expect(['symcc.chooseSymcc', 'symcc.update', 'symcc.install', 'symcc.choosePlugin', 'symcc.findPlugin'].filter(c => !ours.has(c))).toEqual([])
 })
 
 test("symcc.safety.sandbox on, and a symcc from before the sandbox (its ready line says nothing of it): the owner is told the workers are not sandboxed, and how to update; nothing when the setting is off, or serve heard it", () => {
