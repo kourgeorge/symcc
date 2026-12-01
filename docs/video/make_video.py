@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import sys
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1280, 720
@@ -208,43 +208,51 @@ BACKGROUND = None
 
 # ---------------------------------------------------------------- logo (treble clef)
 
-CLEF_PATH = ("M164,138 C150,132 140,144 150,152 C162,160 184,152 184,132 C184,110 160,104 146,114 "
-             "C126,128 124,160 150,170 C178,180 200,160 192,128 C186,104 160,90 152,70 "
-             "C146,52 154,30 166,30 C178,30 180,52 166,70 C150,90 160,170 162,190 "
-             "C164,206 142,210 136,198")
+# The G clef outline from Bravura, SIL Open Font License 1.1: a filled shape, its box from 0,0 and 100 units tall.
+CLEF_PATH = ("M21.4,38.9C21.3,38.2 21.4,38.2 21.8,37.8C27.9,32.1 32.6,24.8 32.6,16.1"
+             "C32.6,11.2 31.2,6.3 28.9,2.8C28,1.6 26.5,0 25.9,0C25.1,0 23.3,1.5 22.2,2.7"
+             "C18,7.4 16.6,14.5 16.6,20.4C16.6,23.7 17,27.4 17.4,29.8C17.5,30.5 17.6,30.6 16.9,31.2"
+             "C8.7,37.9 0,46.1 0,57.6C0,67.5 6.8,76.9 20.7,76.9C22,76.9 23.5,76.8 24.7,76.5"
+             "C25.3,76.4 25.4,76.4 25.5,77.1C26.2,80.9 27.1,85.8 27.1,88.5C27.1,96.9 21.4,97.9 18,97.9"
+             "C14.9,97.9 13.4,97 13.4,96.3C13.4,95.9 14,95.7 15.3,95.3C17,94.8 19.1,93.3 19.1,90"
+             "C19.1,86.8 17.1,84.2 13.6,84.2C9.8,84.2 7.5,87.2 7.5,90.7C7.5,94.4 9.7,100 18.3,100"
+             "C22.2,100 29.6,98.3 29.6,88.6C29.6,85.4 28.5,80 27.9,76.4C27.8,75.7 27.8,75.8 28.6,75.5"
+             "C34.4,73.2 38.2,68.3 38.2,61.9C38.2,54.6 32.9,48.2 24.5,48.2C23,48.2 23,48.2 22.8,47.2Z"
+             "M26.8,8.8C28.6,8.8 30.2,10.4 30.2,13.5C30.2,19.8 24.8,24.9 20.3,28.9"
+             "C19.9,29.2 19.6,29.2 19.5,28.4C19.3,26.9 19.2,25 19.2,23.2C19.2,14.3 23.3,8.8 26.8,8.8Z"
+             "M20.6,47.6C20.7,48.7 20.7,48.6 19.7,49C14.7,50.7 11.4,55.2 11.4,60"
+             "C11.4,65.1 14.1,68.8 18,70.1C18.5,70.3 19.1,70.4 19.5,70.4C20,70.4 20.2,70.2 20.2,69.8"
+             "C20.2,69.4 19.8,69.2 19.4,69.1C17,68.1 15.3,65.6 15.3,63C15.3,59.7 17.5,57.3 21,56.3"
+             "C21.9,56.1 22,56.2 22.1,56.8L24.9,73.7C25.1,74.4 25,74.4 24.1,74.5"
+             "C23.2,74.7 22.1,74.8 21,74.8C11,74.8 4.6,69.3 4.6,61.4C4.6,58 5.1,53.5 9.9,48.2"
+             "C13.3,44.4 15.9,42.3 18.6,40.1C19.1,39.6 19.2,39.7 19.4,40.3ZM24.5,56.7"
+             "C24.4,56 24.4,55.8 25.1,55.9C29.7,56.3 33.5,60.1 33.5,65.1C33.5,68.7 31.4,71.6 28.2,73.2"
+             "C27.5,73.6 27.4,73.6 27.3,72.9Z")
 
 
-def clef_points():
-    toks = re.findall(r"[MC]|-?[0-9.]+", CLEF_PATH)
-    pts, i, cur = [], 0, None
-    while i < len(toks):
-        t = toks[i]
-        if t == "M":
-            cur = (float(toks[i + 1]), float(toks[i + 2]))
-            pts.append(cur)
-            i += 3
-        elif t == "C":
-            i += 1
-            while i < len(toks) and toks[i] not in ("M", "C"):
-                p1 = (float(toks[i]), float(toks[i + 1]))
-                p2 = (float(toks[i + 2]), float(toks[i + 3]))
-                p3 = (float(toks[i + 4]), float(toks[i + 5]))
-                for k in range(1, 25):
-                    u = k / 24
-                    x = ((1 - u) ** 3 * cur[0] + 3 * (1 - u) ** 2 * u * p1[0]
-                         + 3 * (1 - u) * u * u * p2[0] + u ** 3 * p3[0])
-                    y = ((1 - u) ** 3 * cur[1] + 3 * (1 - u) ** 2 * u * p1[1]
-                         + 3 * (1 - u) * u * u * p2[1] + u ** 3 * p3[1])
-                    pts.append((x, y))
+def clef_outlines():
+    """The clef's closed outlines (M, L, C, Z) as point lists, curves flattened, in logo units."""
+    outlines, cur = [], None
+    for cmd, args in re.findall(r"([MLCZ])([^MLCZ]*)", CLEF_PATH):
+        v = [float(n) for n in re.findall(r"-?[0-9.]+", args)]
+        if cmd in "ML":
+            cur = (v[0], v[1])
+            if cmd == "M":
+                outlines.append([])
+            outlines[-1].append(cur)
+        elif cmd == "C":
+            for j in range(0, len(v), 6):
+                p1, p2, p3 = (v[j], v[j + 1]), (v[j + 2], v[j + 3]), (v[j + 4], v[j + 5])
+                for k in range(1, 17):
+                    u = k / 16
+                    outlines[-1].append(tuple((1 - u) ** 3 * cur[a] + 3 * (1 - u) ** 2 * u * p1[a]
+                                              + 3 * (1 - u) * u * u * p2[a] + u ** 3 * p3[a] for a in (0, 1)))
                 cur = p3
-                i += 6
-        else:
-            i += 1
-    # the logo applies: translate(158 118) scale(0.7) translate(-161 -118)
-    return [(158 + (x - 161) * 0.7, 118 + (y - 118) * 0.7) for x, y in pts]
+    # the logo applies: translate(134 52.6) scale(1.3)
+    return [[(134 + x * 1.3, 52.6 + y * 1.3) for x, y in o] for o in outlines]
 
 
-_CLEF = clef_points()
+_CLEF = clef_outlines()
 _logo_cache = {}
 
 
@@ -261,22 +269,17 @@ def draw_logo(c, cx, cy, k, staff=True, word=True):
             c.line([P(60, yy), P(250, yy)], LINE, 2 * k)
     key = round(k, 3)
     if key not in _logo_cache:
-        xs = [p[0] for p in _CLEF]
-        ys = [p[1] for p in _CLEF]
-        pad = 12
+        xs = [x for o in _CLEF for x, _ in o]
+        ys = [y for o in _CLEF for _, y in o]
+        pad = 1
         x0, y0 = min(xs) - pad, min(ys) - pad
         wpx = int((max(xs) - x0 + pad) * k * S)
         hpx = int((max(ys) - y0 + pad) * k * S)
         mask = Image.new("L", (wpx, hpx), 0)
-        md = ImageDraw.Draw(mask)
-        pts = [((x - x0) * k * S, (y - y0) * k * S) for x, y in _CLEF]
-        sw = 11 * 0.7 * k * S
-        md.line(pts, fill=255, width=int(round(sw)))
-        for px, py in pts:  # round joins everywhere: a smooth stroke
-            md.ellipse([px - sw / 2, py - sw / 2, px + sw / 2, py + sw / 2], fill=255)
-        bx, by = (158 + (140 - 161) * 0.7 - x0) * k * S, (118 + (194 - 118) * 0.7 - y0) * k * S
-        r = 11 * 0.7 * k * S
-        md.ellipse([bx - r, by - r, bx + r, by + r], fill=255)
+        for o in _CLEF:  # each outline flips what it covers, so the holes inside the clef stay open
+            layer = Image.new("L", (wpx, hpx), 0)
+            ImageDraw.Draw(layer).polygon([((x - x0) * k * S, (y - y0) * k * S) for x, y in o], fill=255)
+            mask = ImageChops.difference(mask, layer)
         g = Image.linear_gradient("L").resize((wpx, hpx))
         col = Image.composite(Image.new("RGB", (wpx, hpx), ACCENT),
                               Image.new("RGB", (wpx, hpx), ACCENT_LIGHT), g)
