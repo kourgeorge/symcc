@@ -1,8 +1,8 @@
 // Demo data for the Settings page and the Guide in the browser preview: the board's settings in the engine's words
-// (hooks/core/settings.ts, hooks/core/setting-notes.ts), the built-in roles and task types, two projects, and the
-// extension's own settings.
+// (hooks/core/settings.ts, hooks/core/setting-notes.ts), the built-in roles and task types, two projects, the scouts,
+// and the extension's own settings.
 import type { EditorSettings } from '../../contract'
-import type { PanelKind, PanelRole, PanelSetting, PanelSettingGroup, PanelSettings } from '../../protocol'
+import type { PanelKind, PanelRole, PanelScout, PanelSetting, PanelSettingGroup, PanelSettings } from '../../protocol'
 
 const ROOT = '/home/dana/src/billing-service'
 const PLUGIN = '/home/dana/.symcc'
@@ -137,12 +137,42 @@ export const editor: { version: string; settings: EditorSettings; folders: strin
   folders: [ROOT, '/home/dana/src/billing-web', '/home/dana/src/invoice-pdf'],
 }
 
+export let scouts: PanelScout[] = [
+  { name: 'test-gaps', summary: 'Looks for modules with no tests and suggests the ones worth covering.', every: 'every day', running: false, paused: false, lastRunMs: Date.now() - 190 * 60_000, nextRunMs: Date.now() + 21 * 3_600_000, everyMinutes: 1440, findings: 'backlog', file: '.symcc/scouts/test-gaps.md' },
+  { name: 'secrets', summary: 'Looks for keys and tokens committed by mistake.', every: 'every 2 days', running: true, paused: false, lastRunMs: Date.now() - 2900 * 60_000, everyMinutes: 2880, model: 'gpt-5.5', projects: ['billing-web'], file: '.symcc/scouts/secrets.md' },
+]
+
 export const setRoles = (r: PanelRole[]) => void (roles = r)
 export const setKinds = (k: PanelKind[]) => void (kinds = k)
 export const setProjects = (p: typeof projects) => void (projects = p)
 
+/** A scout's setting as /symcc-scout changes it: paused, every N minutes, its model, findings or projects ('' for none). */
+export function setScout(name: string, field: string, value = ''): string {
+  const s = scouts.find(x => x.name === name)
+  if (!s) throw new Error(`No scout ${name}.`)
+  const every = (n: number) => (n === 0 ? 'only when asked' : n % 1440 === 0 ? (n === 1440 ? 'every day' : `every ${n / 1440} days`) : n % 60 === 0 ? (n === 60 ? 'every hour' : `every ${n / 60} hours`) : `every ${n} min`)
+  const next: PanelScout = { ...s }
+  if (field === 'pause' || field === 'resume') next.paused = field === 'pause'
+  else if (field === 'every') (next.everyMinutes = Number(value)), (next.every = every(Number(value)))
+  else if (field === 'model') value ? (next.model = value) : delete next.model
+  else if (field === 'findings') value === 'auto' || value === 'backlog' ? (next.findings = value) : delete next.findings
+  else if (field === 'projects') value ? (next.projects = value.split(',')) : delete next.projects
+  scouts = scouts.map(x => (x === s ? next : x))
+  const said: Record<string, string> = { pause: 'is paused', resume: 'runs on its timer again', every: `runs ${next.every}`, model: `runs on ${value || 'the default model'}`, findings: `sends its findings to ${value || "the board's default"}`, projects: `looks at ${value ? value.split(',').join(', ') : 'every project'}` }
+  return `The scout ${name} ${said[field] ?? 'changed'}.`
+}
+
+// ?sandbox=none: the sandbox is asked for and this machine has none; ?safety=old: the tool list is turned off and a
+// symcc from before the safety switches keeps them all on
+const query = new URLSearchParams(location.search)
+const noSandbox = query.get('sandbox') === 'none'
+const oldSafety = query.get('safety') === 'old'
+if (noSandbox) editor.settings['safety.sandbox'] = true
+if (oldSafety) editor.settings['safety.toolList'] = false
+
 export function settings(agents: { id: string; name: string }): PanelSettings {
   const e = editor.settings
+  const sandbox = !e['safety.sandbox'] ? 'off' : noSandbox ? 'none' : 'on'
   return {
     groups: groups(),
     roles,
@@ -150,7 +180,7 @@ export function settings(agents: { id: string; name: string }): PanelSettings {
     projects,
     workspace: false,
     root: ROOT,
-    safety: { toolList: e['safety.toolList'], checkCalls: e['safety.checkCalls'], undoCheck: e['safety.undoCheck'], sandbox: e['safety.sandbox'] ? 'on' : 'off', writable: e['safety.sandboxWritable'] },
+    safety: { toolList: oldSafety || e['safety.toolList'], checkCalls: oldSafety || e['safety.checkCalls'], undoCheck: oldSafety || e['safety.undoCheck'], sandbox, ...(sandbox === 'none' ? { sandboxWhy: 'bubblewrap (bwrap) is not installed' } : {}), writable: e['safety.sandboxWritable'] },
     agents,
   }
 }
