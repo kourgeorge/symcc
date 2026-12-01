@@ -16,6 +16,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Run only the tests a change needs](blog/2026-12-01-test-sets-run-only-what-changed.md): blog post on test sets, which run only the tests that match the files a task changed.
 - [symcc now lives inside Cursor and VS Code](blog/2026-12-01-symcc-in-cursor-and-vs-code.md): blog post on the editor extension: the board, the Settings page and the Guide.
 - [Who talks to whom](blog/2026-12-02-who-talks-to-whom.md): blog post on how the owner, the lead and the workers talk, with a diagram of who sends what to whom.
+- [Parallel agents don't clash if you plan the files](blog/2026-12-02-parallel-agents-dont-clash.md): blog post on how symcc avoids merge conflicts between parallel agents, and where it does not help.
 - [What's new](../CHANGELOG.md): every release, newest first, as a timeline.
 
 ## For contributors
