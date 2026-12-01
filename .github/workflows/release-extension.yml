@@ -1,5 +1,7 @@
-# Publishes the VS Code and Cursor extension (hosts/vscode/extension, kourgeorge.symcc) to the VS Code Marketplace
-# and Open VSX when a tag vscode-v<version> is pushed. docs/releasing.md has the steps and the one-time setup.
+# Releases the VS Code and Cursor extension (hosts/vscode/extension, kourgeorge.symcc). Run workflow with publish on
+# tags the commit vscode-v<version>; that run, or a tag vscode-v<version> pushed by hand, publishes the VSIX to the
+# VS Code Marketplace and Open VSX and attaches it to a GitHub release. With publish off, the run only builds and checks
+# the VSIX and keeps it as the run's artifact. docs/releasing.md has the steps and the one-time setup.
 # The Marketplace login is Trusted Publishing (no secret; vsce publish --oidc). The secret OVSX_PAT is an Open VSX token.
 # Open VSX is optional: without OVSX_PAT that step is skipped and only the VS Code Marketplace gets the release
 # (Cursor users then have no store to install from).
@@ -8,12 +10,21 @@ name: release-extension
 on:
   push:
     tags: ['vscode-v*']
+  workflow_dispatch: # the Run workflow button in the Actions tab
+    inputs:
+      publish:
+        description: >-
+          Publish: tag the commit vscode-v<version>, send the VSIX to the stores and make a GitHub release.
+          Off: only build the VSIX
+        type: boolean
+        default: true
 
 permissions:
-  contents: read
+  contents: read # the jobs that tag and publish ask for more
 
 concurrency:
-  group: release-extension
+  # one release at a time; a run with publish off has its own group, so it never holds up or cancels a release
+  group: release-extension-${{ github.event.inputs.publish == 'false' && github.run_id || 'publish' }}
   cancel-in-progress: false
 
 env:
@@ -21,14 +32,10 @@ env:
   OVSX: 'ovsx@1.4.0'
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    env:
-      # job level, so the `if:` of the Open VSX steps can see it (a step's own env is not applied yet there)
-      OVSX_PAT: ${{ secrets.OVSX_PAT }}
-    permissions:
-      contents: read
-      id-token: write # Trusted Publishing: vsce asks GitHub for an OIDC token
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     defaults:
       run:
         working-directory: hosts/vscode/extension
@@ -38,18 +45,38 @@ jobs:
         with:
           node-version: 22
       - uses: oven-sh/setup-bun@v2
-      - name: The tag matches the version
+      - name: The version
+        id: version
         run: |
           version=$(node -p "require('./package.json').version")
-          if [ "$GITHUB_REF_NAME" != "vscode-v$version" ]; then
-            echo "::error::the tag is $GITHUB_REF_NAME, but package.json says $version (tag vscode-v$version)"
-            exit 1
-          fi
-          if ! grep -q "^## $version\$" CHANGELOG.md; then
-            echo "::error::CHANGELOG.md has no '## $version' section"
-            exit 1
-          fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Skipped with publish off: a build to try a branch needn't be ready to release
+      - name: Ready to release
+        if: github.event_name == 'push' || inputs.publish
+        run: |
+          tag="vscode-v$VERSION"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, but package.json says $VERSION (tag $tag)"
+            exit 1
+          fi
+          if ! grep -q "^## $VERSION\$" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $VERSION' section"
+            exit 1
+          fi
+          symcc=$(node -p "require('../../../.claude-plugin/plugin.json').version")
+          if [ "$VERSION" != "$symcc" ]; then
+            echo "::error::package.json says $VERSION, but symcc (.claude-plugin/plugin.json) says $symcc"
+            exit 1
+          fi
+          # Run workflow pushes the tag after the build: a tag already on this commit is a re-run
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            released=$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" | tail -n 1 | cut -f 1)
+            if [ -n "$released" ] && [ "$released" != "$GITHUB_SHA" ]; then
+              echo "::error::$tag is already released from $released: bump the version first"
+              exit 1
+            fi
+          fi
       - name: Install
         run: |
           (cd .. && npm ci --omit=optional --no-audit --no-fund)
@@ -65,6 +92,58 @@ jobs:
           name: symcc-${{ env.VERSION }}.vsix
           path: hosts/vscode/extension/symcc-${{ env.VERSION }}.vsix
           if-no-files-found: error
+
+  # Before the stores, so a store that fails can't lose the tag or the GitHub release
+  release:
+    needs: build
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the tag and make the GitHub release
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: symcc-${{ env.VERSION }}.vsix
+      # A push made with the workflow's own token starts no workflow run, so this tag doesn't publish a second time.
+      # A re-run finds the tag on this commit already, and the push changes nothing.
+      - name: Tag the commit
+        if: github.event_name == 'workflow_dispatch'
+        run: git push origin "${GITHUB_SHA}:refs/tags/vscode-v$VERSION"
+      # A re-run finds the release made already, so it uploads the VSIX to it again
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v head="## $VERSION" '$0 == head { on = 1; next } /^## / { on = 0 } on' \
+            hosts/vscode/extension/CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if gh release view "vscode-v$VERSION" > /dev/null 2>&1; then
+            gh release upload "vscode-v$VERSION" "symcc-$VERSION.vsix" --clobber
+          else
+            gh release create "vscode-v$VERSION" "symcc-$VERSION.vsix" --verify-tag \
+              --title "VS Code and Cursor extension $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+
+  # Only vsce and ovsx run with the Marketplace login: no checkout, no npm ci
+  publish:
+    needs: [build, release]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      # job level, so the `if:` of the Open VSX steps can see it (a step's own env is not applied yet there)
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    permissions:
+      id-token: write # Trusted Publishing: vsce asks GitHub for an OIDC token
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: symcc-${{ env.VERSION }}.vsix
       # --skip-duplicate: re-running the job after one store failed publishes to the other only
       - name: Publish to the VS Code Marketplace
         run: npx -y "$VSCE" publish --oidc --skip-duplicate --packagePath "symcc-$VERSION.vsix"

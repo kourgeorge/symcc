@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Added
+- The extension is released with one click: **Run workflow** on the release-extension workflow (GitHub's Actions tab) tags the commit `vscode-v<version>`, publishes it to the stores and makes a GitHub release with the VSIX attached, where anyone can download it. With publish off, the run only builds and checks the VSIX and keeps it as the run's artifact. A tag pushed by hand still releases, and now makes the GitHub release too.
+
 ## 0.6.9 (2026-12-01)
 
 One version number now covers the plugin, the editor bundle, the Copilot bundle and the Cursor / VS Code extension.
