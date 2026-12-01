@@ -1,8 +1,9 @@
 // How the editor extension finds the symcc it runs (../extension/src/find.ts): the harnesses' records, what each copy
-// holds, the newest copy whose contract fits, and the one message when none does. Run with `npx -y bun test ./tests/`
-// in hosts/vscode/ (or `npm test` there).
+// holds, the newest copy whose contract fits, and the one message when none does; and how it updates and installs
+// symcc (../extension/src/update.ts). Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
 import { CLAUDE, COPILOT, OPENCODE, SETTING, choose, compareVersions, describe, devCopy, editorRipgrep, fit, nodeFits, pick, places, safetyUnheard, sandboxUnheard, sourceOf, type Copy, type FindFs } from '../extension/src/find'
+import { cloneSteps, installSteps, notFound, onPath, shellLine, updateSteps } from '../extension/src/update'
 
 /** Files by path; a folder lists what is under it; `links` maps a link to its target. */
 function memFs(files: Record<string, string>, links: Record<string, string> = {}): FindFs {
@@ -102,6 +103,57 @@ test("symcc.pluginPath wins over symcc.source; a folder a harness installed is n
   expect(pick(all, `${H}/pinned`, 'auto', speaks, fs).copy).toMatchObject({ root: `${H}/pinned`, from: CLAUDE })
   expect(pick(all, '/src/symcc', 'claude-code', speaks, fs).copy).toMatchObject({ root: '/src/symcc', from: SETTING, version: '0.6.10' })
   expect(pick(all, '/nowhere', 'auto', speaks, fs)).toEqual({ copies: [], problem: { kind: 'path', text: 'symcc.pluginPath is /nowhere, which holds no symcc (no .claude-plugin/plugin.json there).' } })
+})
+
+test("each copy updates the way it came: a copy its harness keeps with that harness's commands, from the home folder; a clone (OpenCode's link, Copilot CLI's marketplace folder, symcc.pluginPath) with git pull there; any other folder can't be", () => {
+  const H = '/home/d'
+  const at = (root: string, from: string): Copy => ({ root, from, version: '0.5.30', serve: '', webview: '' })
+  const fs = memFs({ '/src/clone/.git/HEAD': '', '/src/worktree/.git': 'gitdir: /src/clone/.git/worktrees/w', '/src/plain/README.md': '' })
+  const claude = ['claude plugin marketplace update symcc', 'claude plugin update symcc@symcc']
+  const copilot = ['copilot plugin marketplace update symcc', 'copilot plugin update symcc@symcc']
+  expect(updateSteps(at(`${H}/.claude/plugins/cache/symcc/symcc/0.5.30`, CLAUDE), {}, H, fs)).toEqual({ steps: claude, cwd: H })
+  expect(updateSteps(at(`${H}/pinned`, CLAUDE), {}, H, fs)).toEqual({ steps: claude, cwd: H })
+  expect(updateSteps(at(`${H}/.copilot/installed-plugins/symcc/symcc`, COPILOT), {}, H, fs)).toEqual({ steps: copilot, cwd: H })
+  expect(updateSteps(at('/k/installed-plugins/symcc/symcc', COPILOT), { COPILOT_HOME: '/k' }, H, fs)).toEqual({ steps: copilot, cwd: H })
+  expect(updateSteps(at(`${H}/.cache/opencode/npm/git-symcc-6d63880f6904/1795357073442/node_modules/symcc`, OPENCODE), {}, H, fs)).toEqual({ steps: ['opencode plugin update'], cwd: H })
+  const pull = (cwd: string) => ({ steps: ['git pull --ff-only'], cwd })
+  expect([updateSteps(at('/src/clone', OPENCODE), {}, H, fs), updateSteps(at('/src/clone', COPILOT), {}, H, fs), updateSteps(at('/src/worktree', SETTING), {}, H, fs)]).toEqual([pull('/src/clone'), pull('/src/clone'), pull('/src/worktree')])
+  expect(updateSteps(at('/src/plain', SETTING), {}, H, fs)).toEqual({ why: "/src/plain is no git clone, so it can't be updated from here: update it the way you got it, or choose another symcc." })
+})
+
+test("symcc installs with each harness as docs/clients.md says (Copilot CLI's marketplace added only when Copilot doesn't know it yet), or as a clone in a folder", () => {
+  const H = '/home/d'
+  const knows = memFs({ [`${H}/.copilot/settings.json`]: JSON.stringify({ extraKnownMarketplaces: { symcc: { source: { source: 'github', repo: 'kourgeorge/symcc' } } } }) })
+  const none = memFs({})
+  expect(installSteps(CLAUDE, {}, H, none)).toEqual({ steps: ['claude plugin install symcc --marketplace kourgeorge/symcc'], cwd: H })
+  expect(installSteps(COPILOT, {}, H, none)).toEqual({ steps: ['copilot plugin marketplace add kourgeorge/symcc', 'copilot plugin install symcc@symcc'], cwd: H })
+  expect(installSteps(COPILOT, {}, H, knows)).toEqual({ steps: ['copilot plugin install symcc@symcc'], cwd: H })
+  expect(installSteps(OPENCODE, {}, H, none)).toEqual({ steps: ['opencode plugin add github:kourgeorge/symcc'], cwd: H })
+  expect(installSteps(SETTING, {}, H, none)).toBe(undefined)
+  expect(cloneSteps('/src')).toEqual({ steps: ['git clone https://github.com/kourgeorge/symcc symcc'], cwd: '/src' })
+})
+
+test('the steps run through cmd.exe on Windows (Windows PowerShell 5 has no &&) and /bin/sh elsewhere, each once the one before worked', () => {
+  const steps = ['copilot plugin marketplace update symcc', 'copilot plugin update symcc@symcc']
+  const line = 'copilot plugin marketplace update symcc && copilot plugin update symcc@symcc'
+  expect(shellLine(steps, 'win32')).toEqual({ shell: 'cmd.exe', args: ['/d', '/c'], line })
+  expect([shellLine(steps, 'linux'), shellLine(steps, 'darwin')]).toEqual([
+    { shell: '/bin/sh', args: ['-c'], line },
+    { shell: '/bin/sh', args: ['-c'], line },
+  ])
+  expect(shellLine(['opencode plugin update'], 'linux').line).toBe('opencode plugin update')
+  expect([notFound('linux'), notFound('win32')]).toEqual(['command not found', 'is not recognized as an internal or external command'])
+})
+
+test("a harness's command is on the PATH when a folder of it holds the command, on Windows with one of PATHEXT's endings and in any case of the variables' names", () => {
+  const posixFs = memFs({ '/home/d/.local/bin/claude': '', '/usr/bin/git': '', '/opt/opencode/bin/opencode/README.md': '' })
+  const env = { PATH: '/usr/bin:/home/d/.local/bin:/opt/opencode/bin' }
+  expect(['claude', 'git', 'copilot', 'opencode'].map(c => onPath(c, env, 'linux', posixFs))).toEqual([true, true, false, false])
+  expect(onPath('claude', {}, 'linux', posixFs)).toBe(false)
+  const winFs = memFs({ 'C:\\Users\\d\\AppData\\Roaming\\npm\\copilot.cmd': '', 'C:\\Program Files\\nodejs\\opencode.cmd': '', 'C:\\tools\\claude': '' })
+  const winEnv = { Path: 'C:\\Windows;C:\\Users\\d\\AppData\\Roaming\\npm;"C:\\Program Files\\nodejs";C:\\tools', PathExt: '.COM;.EXE;.BAT;.CMD' }
+  expect(['copilot', 'opencode', 'claude'].map(c => onPath(c, winEnv, 'win32', winFs))).toEqual([true, true, false])
+  expect(onPath('copilot', { PATH: 'C:\\Users\\d\\AppData\\Roaming\\npm' }, 'win32', winFs)).toBe(true)
 })
 
 test("symcc.safety.sandbox on, and a symcc from before the sandbox (its ready line says nothing of it): the owner is told the workers are not sandboxed, and how to update; nothing when the setting is off, or serve heard it", () => {

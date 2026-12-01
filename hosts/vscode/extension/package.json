@@ -172,6 +172,16 @@
         "command": "symcc.choosePlugin",
         "title": "Choose the symcc folder",
         "category": "symcc"
+      },
+      {
+        "command": "symcc.update",
+        "title": "Update symcc",
+        "category": "symcc"
+      },
+      {
+        "command": "symcc.install",
+        "title": "Install symcc…",
+        "category": "symcc"
       }
     ],
     "configuration": {

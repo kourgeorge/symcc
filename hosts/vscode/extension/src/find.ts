@@ -4,7 +4,7 @@
 // serve speaks (editor/serve.json). The newest copy whose contract this extension speaks wins. No vscode here, so the
 // host's tests (hosts/vscode/tests/find.spec.ts) run it.
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { EditorSettings } from '../../contract'
 
 /** An installed symcc: its folder, who installed it, and what the extension runs from it. */
@@ -107,6 +107,24 @@ export function places(env: Record<string, string | undefined>, home: string, fs
   }
   return found
 }
+
+/**
+ * Whether copy `c` is one its harness keeps in a folder of its own, which the harness's update replaces (Claude Code's
+ * plugin cache, Copilot CLI's installed-plugins, OpenCode's npm cache), rather than a folder it loads as it is, such as
+ * a clone.
+ */
+export function harnessKeeps(c: Copy, env: Record<string, string | undefined>, home: string): boolean {
+  const dirs = harnessDirs(env, home)
+  const inside = (dir: string) => {
+    const r = relative(dir, c.root)
+    return !!r && r.split(/[\\/]/)[0] !== '..' && !isAbsolute(r)
+  }
+  return c.from === CLAUDE || (c.from === COPILOT && inside(join(dirs.copilot, 'installed-plugins'))) || (c.from === OPENCODE && inside(dirs.opencodeCache))
+}
+
+/** Whether Copilot CLI knows symcc's marketplace already: its settings.json lists the marketplaces added to it. */
+export const copilotKnowsSymcc = (env: Record<string, string | undefined>, home: string, fs: FindFs = nodeFindFs): boolean =>
+  obj(json(fs.read(join(harnessDirs(env, home).copilot, 'settings.json')))?.extraKnownMarketplaces).symcc !== undefined
 
 /** What a folder holds: its version, and its serve's contract number (none before symcc shipped editor/). */
 export function describe(root: string, from: string, fs: FindFs = nodeFindFs): Copy | undefined {
