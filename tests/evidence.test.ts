@@ -8,7 +8,7 @@ import { addTask, emptyBoard, patchTask, workerGitWriteText, blockedEditText, AS
 import { runBy } from './agent-fixture'
 import { checkEdit, askCall } from '../hooks/app/ask'
 import { toolCall } from '../hooks/app/symcc'
-import { finishWork } from '../hooks/app/workers'
+import { finishWork } from '../hooks/app/finish'
 import { EVIDENCE_MAX_BYTES, evidenceArchiveFile, evidenceWritten, logAsked, logQueue, logVerdict } from '../hooks/app/evidence'
 import { logEvents, type TaskEvent } from '../hooks/app/events'
 import { type EvidenceEvent, cleanBit, commandHead, programName, shortReason, problemCount, REASON_MAX } from '../hooks/core/evidence'

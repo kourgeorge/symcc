@@ -8381,23 +8381,29 @@ function liveScoutMark(runs, nowMs, room = Infinity, next) {
     const text = nextText ? ` ${nextText}` : "";
     return text && textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + text) <= room ? { gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text } : null;
   }
-  const names = list.map((r) => `${r.name} ${fmtDuration(nowMs - r.since)}`).join(", ");
-  if (nextText) {
-    const text = ` ${names}`, tail = ` · ${nextText}`;
-    if (textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + text + tail) <= room)
-      return { gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text, next: tail };
-  }
-  for (const f of [names, plural(n, "scout"), `${n}`]) {
-    const text = ` ${f}`;
-    if (textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + text) <= room)
-      return { gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text };
+  const items = list.map((r) => ` ${r.name} ${fmtDuration(nowMs - r.since)}`);
+  for (const tail of nextText ? [` · ${nextText}`, ""] : [""]) {
+    for (let k = n;k >= 1; k--) {
+      const plus = k < n ? ` +${n - k}` : "";
+      const width = items.slice(0, k).reduce((w, t) => w + textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + t), 0) + textWidth(plus + tail);
+      if (width > room)
+        continue;
+      return {
+        gap: LIVE_SCOUT_GAP,
+        mark: LIVE_SCOUT_MARK,
+        text: items[0],
+        ...k > 1 ? { more: items.slice(1, k).map((t) => ({ gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text: t })) } : {},
+        ...plus ? { plus } : {},
+        ...tail ? { next: tail } : {}
+      };
+    }
   }
   return null;
 }
 function liveHeaderSegs(view, lanes, nowMs, width = Infinity) {
   const head = liveHeader(view, lanes);
   const m = liveScoutMark(scoutsRunning(view.scouts), nowMs, width - textWidth(head), scoutNext(view.scouts));
-  return [{ text: head, tone: "text" }, ...m ? [{ text: m.gap, tone: "text" }, { text: m.mark, tone: "scouts" }, { text: m.text, tone: "dim" }, ...m.next ? [{ text: m.next, tone: "dim" }] : []] : []];
+  return [{ text: head, tone: "text" }, ...m ? [{ text: m.gap, tone: "text" }, { text: m.mark, tone: "scouts" }, { text: m.text, tone: "dim" }, ...(m.more ?? []).flatMap((x) => [{ text: x.gap, tone: "text" }, { text: x.mark, tone: "scouts" }, { text: x.text, tone: "dim" }]), ...m.plus ? [{ text: m.plus, tone: "dim" }] : [], ...m.next ? [{ text: m.next, tone: "dim" }] : []] : []];
 }
 var LIVE_NOW_LABEL = "Now: ";
 function liveNowSegs(view, lanes, nowMs, width = Infinity) {
@@ -11399,353 +11405,6 @@ async function pickBoardName(taken, random = Math.random) {
   return name;
 }
 
-// hooks/app/worktree.ts
-var PLAIN_MARKER = ".symcc-plain";
-var madeAsPlain = async ($, dir) => !await $.fs.exists(`${dir}/.git`) && await $.fs.exists(`${dir}/${PLAIN_MARKER}`);
-var unmarkedText = (id) => `${id}'s folder has no .git and wasn't made as a plain folder; left as it is`;
-async function removePlain($, id, dir) {
-  if (!await $.fs.exists(dir))
-    return true;
-  if (await madeAsPlain($, dir))
-    return (await $.run(["rm", "-rf", dir])).exitCode === 0;
-  if (!keptDirty.has(`plain:${id}`))
-    tellLead($, `Note: ${unmarkedText(id)}.`);
-  keptDirty.add(`plain:${id}`);
-  return false;
-}
-var worktreeDir = (id) => `${S.root}/${S.N.worktrees}/${id}`;
-var taskBranch = (t) => t.branch ?? S.N.branch(t.id);
-function prepareWorktree($, t, target, catchUp = false) {
-  const dir = worktreeDir(t.id);
-  const before = preparing.get(dir) ?? Promise.resolve();
-  const run = before.then(() => prepareNow($, t, target, catchUp));
-  const tail = run.then(() => {
-    return;
-  }, () => {
-    return;
-  });
-  preparing.set(dir, tail);
-  tail.then(() => {
-    if (preparing.get(dir) === tail)
-      preparing.delete(dir);
-  });
-  return run;
-}
-var preparing = new Map;
-async function addWorktree($, dir, branch, target, repo) {
-  if (await branchExists($, branch, repo)) {
-    await gitOk($, ["worktree", "add", dir, branch], repo);
-    return false;
-  }
-  const r = await git($, ["worktree", "add", "-b", branch, dir, target], repo);
-  if (r.exitCode === 0)
-    return true;
-  if (!await branchExists($, branch, repo))
-    throw new Error(`git worktree add -b ${branch} ${dir} ${target}: ${(r.stderr || r.stdout).trim().slice(0, 300)}`);
-  if (!await $.fs.exists(`${dir}/.git`))
-    await gitOk($, ["worktree", "add", dir, branch], repo);
-  return false;
-}
-async function prepareNow($, t, target, catchUp) {
-  const dir = worktreeDir(t.id);
-  const repo = repoOf(t);
-  const branch = plainTask(t) ? taskBranch(t) : await renameIfOld($, t, repo).catch(() => {
-    return;
-  }) ?? taskBranch(t);
-  if (plainTask(t)) {
-    if (await $.fs.exists(dir) && !await $.fs.exists(`${dir}/.git`) && !await $.fs.exists(`${dir}/${PLAIN_MARKER}`))
-      throw new Error(unmarkedText(t.id));
-    if ((await $.run(["mkdir", "-p", dir])).exitCode !== 0)
-      throw new Error(`could not make the folder ${dir}`);
-    if (!await $.fs.exists(`${dir}/${PLAIN_MARKER}`))
-      await $.fs.write(`${dir}/${PLAIN_MARKER}`, `made by symcc as a plain folder (no git copy); safe to delete with the task
-`);
-    const plain2 = { dir, branch, behind: 0 };
-    return plain2;
-  }
-  let made = false;
-  if (!await $.fs.exists(`${dir}/.git`)) {
-    if (await $.fs.exists(dir)) {
-      if (!await madeAsPlain($, dir))
-        throw new Error(unmarkedText(t.id));
-      await $.run(["rm", "-rf", dir]);
-    }
-    await git($, ["worktree", "prune"], repo);
-    made = await addWorktree($, dir, branch, target, repo);
-  }
-  const kept = catchUp && !made ? await catchUpBranch($, dir, branch, target, t).catch(() => ({ behind: 0 })) : { behind: 0 };
-  await copyTypes($, dir, repo).catch(() => false);
-  await prepareScratch($, dir).catch(() => false);
-  return { dir, branch, ...kept };
-}
-async function catchUpBranch($, dir, branch, target, t) {
-  const count = async (range) => {
-    const r = await git($, ["rev-list", "--count", range], dir);
-    const n = r.exitCode === 0 ? Number(r.stdout.trim() || "0") : NaN;
-    return Number.isFinite(n) ? n : null;
-  };
-  const behind = await count(`refs/heads/${branch}..refs/heads/${target}`);
-  if (!behind)
-    return { behind: 0, ...t ? await earlierCatchUp($, dir, t) : {} };
-  const own = await count(`refs/heads/${target}..refs/heads/${branch}`);
-  if (own === null)
-    return { behind: 0 };
-  const st = await git($, ["status", "--porcelain"], dir);
-  if (st.exitCode !== 0)
-    return { behind, why: "failed" };
-  if (st.stdout.trim())
-    return { behind, why: "changes" };
-  if (own === 0) {
-    const r = await git($, ["merge", "--ff-only", "-q", `refs/heads/${target}`], dir);
-    return r.exitCode === 0 ? { behind: 0 } : { behind, why: "failed" };
-  }
-  const subject = `${t?.id ?? branch}: bring up to date with ${target}`;
-  const message = t ? commitMessage(t, { name: S.N.name, subject }) : subject;
-  const m = await git($, [...asSymcc(), "merge", "--no-edit", "--no-verify", "-m", message, `refs/heads/${target}`], dir);
-  if (m.exitCode === 0) {
-    const head = (await git($, ["rev-parse", "HEAD"], dir)).stdout.trim();
-    return { behind: 0, merged: behind, ...isSha(head) ? { commit: head } : {} };
-  }
-  await git($, ["merge", "--abort"], dir);
-  return { behind, why: /^CONFLICT|fix conflicts|unmerged/im.test(`${m.stdout}
-${m.stderr}`) ? "clash" : "failed" };
-}
-async function earlierCatchUp($, dir, t) {
-  if (!(t.attempts > 0))
-    return {};
-  const r = await git($, ["log", "-1", "--format=%H %P%n%B", "HEAD"], dir);
-  if (r.exitCode !== 0)
-    return {};
-  const [first = "", ...body] = String(r.stdout ?? "").split(`
-`);
-  const [head = "", ...parents] = first.trim().split(/\s+/);
-  return isSha(head) && parents.length > 1 && isTaskCommit(body.join(`
-`), t.id, S.N.name, t.attempts) ? { commit: head } : {};
-}
-async function scratchTracked($, dir) {
-  const r = await git($, ["ls-files", "--", SCRATCH_DIR], dir);
-  return r.exitCode !== 0 || r.stdout.trim() !== "";
-}
-async function scratchOn($, dir) {
-  const known = scratchUse.get(dir);
-  if (known !== undefined)
-    return known;
-  const on = !await scratchTracked($, dir);
-  scratchUse.set(dir, on);
-  return on;
-}
-async function prepareScratch($, dir) {
-  const on = !await scratchTracked($, dir);
-  scratchUse.set(dir, on);
-  if (!on)
-    return false;
-  const r = await git($, ["rev-parse", "--git-path", "info/exclude"], dir);
-  const where = r.exitCode === 0 ? r.stdout.trim() : "";
-  if (!where)
-    return false;
-  const file = where.startsWith("/") ? where : `${dir}/${where}`;
-  const old = await Promise.resolve().then(() => $.fs.read(file)).then((x) => String(x), () => "");
-  if (!old.split(`
-`).some((l) => l.trim() === SCRATCH_EXCLUDE)) {
-    if ((await $.run(["mkdir", "-p", file.slice(0, file.lastIndexOf("/")) || "/"])).exitCode !== 0)
-      return false;
-    await $.fs.write(file, `${old}${old && !old.endsWith(`
-`) ? `
-` : ""}${SCRATCH_EXCLUDE}
-`);
-  }
-  return clearScratch($, dir);
-}
-async function clearScratch($, dir) {
-  if (await scratchTracked($, dir)) {
-    scratchUse.set(dir, false);
-    return false;
-  }
-  if ((await git($, ["check-ignore", "-q", "--", `${SCRATCH_DIR}/x`], dir)).exitCode !== 0)
-    return false;
-  const to = `${dir}/${SCRATCH_DIR}`;
-  if ((await $.run(["rm", "-rf", to], { cwd: dir })).exitCode !== 0)
-    return false;
-  return (await $.run(["mkdir", "-p", to], { cwd: dir })).exitCode === 0;
-}
-var TYPES_DIR = ".claude-plugin/types";
-async function copyTypes($, dir, repo = S.root) {
-  const from = `${repo}/${TYPES_DIR}`;
-  const to = `${dir}/${TYPES_DIR}`;
-  if (!await $.fs.exists(from))
-    return false;
-  if ((await git($, ["check-ignore", "-q", "--", `${TYPES_DIR}/tsconfig.json`], dir)).exitCode !== 0)
-    return false;
-  const run = async (argv) => (await $.run(argv, { cwd: dir })).exitCode === 0;
-  if (!await run(["rm", "-rf", to]))
-    return false;
-  if (!await run(["mkdir", "-p", `${dir}/.claude-plugin`]))
-    return false;
-  if (!await run(["cp", "-R", from, to])) {
-    await run(["rm", "-rf", to]);
-    return false;
-  }
-  return true;
-}
-async function copyReports($, t, dir) {
-  const named = namedReports(t.details, S.N.dir);
-  const wanted = t.origin?.task ? [latestReportPattern(S.N.dir, t.origin.task), ...named] : named;
-  if (!wanted.length)
-    return [];
-  const reports2 = `${S.N.dir}/reports`;
-  let names = null;
-  const files = [];
-  for (const w of wanted) {
-    if (!w.endsWith("-try-*.md")) {
-      files.push(w);
-      continue;
-    }
-    names ??= (await Promise.resolve().then(() => $.fs.list(path(reports2))).catch(() => [])).filter((e) => e.kind === "file").map((e) => e.name);
-    const latest = latestReportOf(w.slice(reports2.length + 1, -"-try-*.md".length), names);
-    if (latest)
-      files.push(`${reports2}/${latest}`);
-  }
-  const copied = [];
-  for (const f of [...new Set(files)]) {
-    const text = await Promise.resolve().then(() => $.fs.read(path(f))).then((x) => String(x), () => null);
-    if (text === null)
-      continue;
-    if (!copied.length) {
-      const mk = await $.run(["mkdir", "-p", `${dir}/${S.N.dir}/reports`]);
-      if (mk.exitCode !== 0)
-        return [];
-      await $.fs.write(`${dir}/${S.N.dir}/.gitignore`, `*
-`);
-    }
-    await $.fs.write(`${dir}/${f}`, text);
-    copied.push(f);
-  }
-  return copied;
-}
-async function taskWork($, t) {
-  const branch = taskBranch(t);
-  let commits2 = 0;
-  const repo = repoOf(t);
-  if (await branchExists($, branch, repo)) {
-    const r = await git($, ["rev-list", "--count", `refs/heads/${intoOf(t)}..refs/heads/${branch}`], repo).catch(() => null);
-    const n = r && r.exitCode === 0 ? Number(r.stdout.trim() || "0") : NaN;
-    commits2 = Number.isFinite(n) ? n : null;
-  }
-  const dir = worktreeDir(t.id);
-  let dirty = false;
-  if (await $.fs.exists(`${dir}/.git`)) {
-    const st = await git($, ["status", "--porcelain"], dir).catch(() => null);
-    dirty = !st || st.exitCode !== 0 || !!st.stdout.trim();
-  }
-  return { commits: commits2, dirty };
-}
-async function resetScratch($, id) {
-  const dir = worktreeDir(id);
-  if (!await $.fs.exists(`${dir}/.git`))
-    return;
-  await gitOk($, ["reset", "-q", "--hard"], dir);
-  await gitOk($, ["clean", "-fdq"], dir);
-}
-async function removeWorktree($, taskId, dir, except, ownCheck = false) {
-  if (!ownCheck && (finishing.has(taskId) || approving.has(taskId)))
-    return false;
-  const agents2 = await agentsNow($);
-  if (!agents2)
-    return false;
-  const t = find(await load($), taskId);
-  if (liveWorkersFor({ id: taskId, runs: t?.runs }, agents2.map(agentState), S.N.name).some((a) => a.id !== except))
-    return false;
-  const repo = repoOf(t);
-  if (plainTask(t) || await $.fs.exists(dir) && !await $.fs.exists(`${dir}/.git`))
-    return removePlain($, taskId, dir);
-  await git($, ["worktree", "remove", "--force", dir], repo);
-  await git($, ["worktree", "prune"], repo);
-  return true;
-}
-async function deleteMergedBranch($, branch, into, repo = S.root) {
-  const ref = `refs/heads/${branch}`;
-  const tip = await git($, ["rev-parse", "--verify", "-q", ref], repo);
-  const sha = tip.stdout.trim();
-  if (tip.exitCode !== 0 || !/^[0-9a-f]{7,64}$/i.test(sha))
-    return false;
-  if ((await git($, ["merge-base", "--is-ancestor", sha, `refs/heads/${into}`], repo)).exitCode !== 0)
-    return false;
-  const list = await git($, ["worktree", "list", "--porcelain"], repo);
-  if (list.exitCode !== 0 || list.stdout.split(`
-`).some((l) => l.trim() === `branch ${ref}`))
-    return false;
-  return (await git($, ["update-ref", "-d", ref, sha], repo)).exitCode === 0;
-}
-async function cleanupMerged($, b) {
-  const agents2 = await agentsNow($);
-  if (!agents2)
-    return;
-  const busy = new Set([...workers.values()].map((w) => w.task));
-  const existing = [];
-  for (const t of b.tasks)
-    if (isFinished(t) && await $.fs.exists(`${worktreeDir(t.id)}/.git`))
-      existing.push(t.id);
-  let dirs = 0;
-  for (const t of b.tasks) {
-    if (!isFinished(t) || busy.has(t.id) || starting.has(t.id) || finishing.has(t.id) || approving.has(t.id))
-      continue;
-    if (!await $.fs.exists(worktreeDir(t.id)) || await $.fs.exists(`${worktreeDir(t.id)}/.git`))
-      continue;
-    if (liveWorkersFor({ id: t.id, runs: t.runs }, agents2.map(agentState), S.N.name).length)
-      continue;
-    if (!await madeAsPlain($, worktreeDir(t.id))) {
-      await removePlain($, t.id, worktreeDir(t.id));
-      continue;
-    }
-    if ((await $.run(["rm", "-rf", worktreeDir(t.id)])).exitCode === 0)
-      dirs++;
-  }
-  for (const id of worktreesToRemove(b.tasks, existing)) {
-    const t = find(b, id);
-    if (busy.has(id) || starting.has(id) || finishing.has(id) || approving.has(id) || liveWorkersFor({ id, runs: t?.runs }, agents2.map(agentState), S.N.name).length)
-      continue;
-    const dir = worktreeDir(id);
-    const st = await git($, ["status", "--porcelain"], dir);
-    if (st.exitCode !== 0)
-      continue;
-    if (st.stdout.trim()) {
-      if (!keptDirty.has(id))
-        tellLead($, `Note: ${id} is ${t?.status ?? "closed"} but its folder ${S.N.dir}/worktrees/${id} has uncommitted changes, so I left it. Remove it by hand when it is no longer needed.`);
-      keptDirty.add(id);
-      continue;
-    }
-    if (!projectGone(t) && (await git($, ["worktree", "remove", dir], repoOf(t))).exitCode === 0)
-      dirs++;
-  }
-  const known = b.tasks.filter((t) => !projectGone(t));
-  const repoTasks = (repo) => known.filter((t) => repoOf(t) === repo);
-  const rootNeeded = S.gitRoot === "ok";
-  const repos = [...new Set(known.map((t) => repoOf(t)))].filter((r) => r !== S.root || rootNeeded);
-  if (!repos.includes(S.root) && rootNeeded)
-    repos.push(S.root);
-  for (const repo of repos)
-    await git($, ["worktree", "prune"], repo);
-  let branches = 0;
-  for (const repo of repos) {
-    const here = repoTasks(repo);
-    for (const into of [...new Set(here.filter((t) => t.status === "done").map(intoOf))]) {
-      const merged = await git($, ["branch", "--merged", into, "--format=%(refname:short)"], repo);
-      if (merged.exitCode !== 0)
-        continue;
-      const done = here.filter((t) => intoOf(t) === into);
-      for (const br of branchesToDelete(done, merged.stdout.split(`
-`), S.N.branch("")))
-        if (await deleteMergedBranch($, br, into, repo))
-          branches++;
-    }
-  }
-  const text = S.toldCleanup ? "" : cleanupText(branches, dirs);
-  if (text) {
-    S.toldCleanup = true;
-    tellLead($, text);
-  }
-}
-
 // hooks/app/def-files.ts
 async function defFiles(host, k, dir, shown, broken) {
   if (!await host.fs.exists(dir).catch(() => false))
@@ -13335,72 +12994,6 @@ async function haltCheckersOf($, why, which) {
   }
 }
 
-// hooks/app/kinds.ts
-var workflowArg = (a) => {
-  if (a.workflow === undefined || a.workflow === "")
-    return;
-  return isWorkflowName(a.workflow) ? a.workflow : `Nothing changed: bad workflow ${JSON.stringify(a.workflow)}; the workflows are: ${WORKFLOW_NAMES.join(", ")}`;
-};
-var KINDS = {
-  noun: "task type",
-  plural: "kinds",
-  skipped: skippedKinds,
-  parse: parseKind,
-  skipReason: kindSkipReason,
-  nameError: kindNameError,
-  fileText: kindFileText,
-  fixHint: "(front matter with a description; a name of letters, digits, - and _); if a built-in task type has that name, it is used meanwhile.",
-  builtIn: builtInKinds,
-  merge: mergeKinds,
-  get: () => S.kinds,
-  set: (all) => void (S.kinds = all),
-  newName: (asked) => asked.toLowerCase(),
-  builtInFile: (name) => `kinds/${name}.ts (in the plugin)`,
-  listText: leadKindsText,
-  brokenLine: leadBrokenKindLine,
-  oneText: leadKindText,
-  counts: "for the next task on",
-  noDescription: "description is missing: say in a few words what this task type is (the lead reads it to choose)",
-  added: (a, description) => {
-    const w = workflowArg(a);
-    return typeof w === "string" && !isWorkflowName(w) ? w : { description, body: typeof a.body === "string" ? a.body : "", workflow: w ?? "code" };
-  },
-  edited: (cur, a, description) => {
-    const w = workflowArg(a);
-    if (typeof w === "string" && !isWorkflowName(w))
-      return w;
-    return { description, body: typeof a.body === "string" ? a.body : cur.body, workflow: w ?? cur.workflow, ...cur.off ? { off: true } : {} };
-  },
-  turned: (cur, off) => ({ description: cur.description, body: cur.body, workflow: cur.workflow, off }),
-  alwaysOn: (name, off) => off && ALWAYS_ON_KINDS.includes(name) ? `${name} can't be turned off: it is one of the two ways a task runs (${ALWAYS_ON_KINDS.join(" and ")})` : "",
-  offSaid: "the lead won't pick it for a new task and add refuses it; tasks that already have it keep it"
-};
-function loadKinds(host) {
-  return loadDefs(host, KINDS);
-}
-async function leadKinds(host, a) {
-  return (await changeKind(host, a)).text;
-}
-async function changeKind(host, a) {
-  const r = await manageDefs(host, KINDS, a);
-  const edited = a.action === "edit" && r.ok && isWorkflowName(a.workflow);
-  return edited ? { ...r, text: `${r.text}; tasks that already have it keep how they run` } : r;
-}
-var kindView = {
-  list: false,
-  open: "",
-  draft: null,
-  confirmRemove: false,
-  naming: null
-};
-function resetKindView() {
-  kindView.list = false;
-  kindView.open = "";
-  kindView.draft = null;
-  kindView.confirmRemove = false;
-  kindView.naming = null;
-}
-
 // hooks/app/voice.ts
 var WIN_TEXT_VAR = "SYMCC_NOTIFY_TEXT";
 var PS = ["powershell", "-NoProfile", "-NonInteractive", "-Command"];
@@ -13991,6 +13584,72 @@ async function removeProject($, name) {
   return { text: `project ${name} removed` };
 }
 
+// hooks/app/kinds.ts
+var workflowArg = (a) => {
+  if (a.workflow === undefined || a.workflow === "")
+    return;
+  return isWorkflowName(a.workflow) ? a.workflow : `Nothing changed: bad workflow ${JSON.stringify(a.workflow)}; the workflows are: ${WORKFLOW_NAMES.join(", ")}`;
+};
+var KINDS = {
+  noun: "task type",
+  plural: "kinds",
+  skipped: skippedKinds,
+  parse: parseKind,
+  skipReason: kindSkipReason,
+  nameError: kindNameError,
+  fileText: kindFileText,
+  fixHint: "(front matter with a description; a name of letters, digits, - and _); if a built-in task type has that name, it is used meanwhile.",
+  builtIn: builtInKinds,
+  merge: mergeKinds,
+  get: () => S.kinds,
+  set: (all) => void (S.kinds = all),
+  newName: (asked) => asked.toLowerCase(),
+  builtInFile: (name) => `kinds/${name}.ts (in the plugin)`,
+  listText: leadKindsText,
+  brokenLine: leadBrokenKindLine,
+  oneText: leadKindText,
+  counts: "for the next task on",
+  noDescription: "description is missing: say in a few words what this task type is (the lead reads it to choose)",
+  added: (a, description) => {
+    const w = workflowArg(a);
+    return typeof w === "string" && !isWorkflowName(w) ? w : { description, body: typeof a.body === "string" ? a.body : "", workflow: w ?? "code" };
+  },
+  edited: (cur, a, description) => {
+    const w = workflowArg(a);
+    if (typeof w === "string" && !isWorkflowName(w))
+      return w;
+    return { description, body: typeof a.body === "string" ? a.body : cur.body, workflow: w ?? cur.workflow, ...cur.off ? { off: true } : {} };
+  },
+  turned: (cur, off) => ({ description: cur.description, body: cur.body, workflow: cur.workflow, off }),
+  alwaysOn: (name, off) => off && ALWAYS_ON_KINDS.includes(name) ? `${name} can't be turned off: it is one of the two ways a task runs (${ALWAYS_ON_KINDS.join(" and ")})` : "",
+  offSaid: "the lead won't pick it for a new task and add refuses it; tasks that already have it keep it"
+};
+function loadKinds(host) {
+  return loadDefs(host, KINDS);
+}
+async function leadKinds(host, a) {
+  return (await changeKind(host, a)).text;
+}
+async function changeKind(host, a) {
+  const r = await manageDefs(host, KINDS, a);
+  const edited = a.action === "edit" && r.ok && isWorkflowName(a.workflow);
+  return edited ? { ...r, text: `${r.text}; tasks that already have it keep how they run` } : r;
+}
+var kindView = {
+  list: false,
+  open: "",
+  draft: null,
+  confirmRemove: false,
+  naming: null
+};
+function resetKindView() {
+  kindView.list = false;
+  kindView.open = "";
+  kindView.draft = null;
+  kindView.confirmRemove = false;
+  kindView.naming = null;
+}
+
 // hooks/core/stats-html.ts
 var escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var E = escapeHtml;
@@ -14237,7 +13896,7 @@ async function mergeRuns(host, b) {
   return null;
 }
 var repoList = () => [S.root, ...Object.values(S.projects)];
-var agentsNow2 = (host) => host.agents.list().then((a) => a.map(agentState), () => null);
+var agentsNow = (host) => host.agents.list().then((a) => a.map(agentState), () => null);
 function inUse(id, t, agents2) {
   if (busyHere(id))
     return true;
@@ -14286,7 +13945,7 @@ async function findAll(host, b, mergingId) {
   const shown = (p) => p.startsWith(`${S.root}/`) ? p.slice(S.root.length + 1) : p;
   const archived = await readArchiveFile(host).then((r) => r.broken ? [] : r.archive.tasks, () => []);
   const taskOf = (id) => b?.tasks.find((t) => t.id === id) ?? archived.find((t) => t.id === id);
-  const agents2 = await agentsNow2(host);
+  const agents2 = await agentsNow(host);
   const backups = [];
   const data = [];
   const trees = [];
@@ -14408,7 +14067,7 @@ async function findAll(host, b, mergingId) {
         const nt = nb.tasks.find((x) => x.id === id) ?? taskOf(id);
         if (nt && !isFinished(nt))
           return `${id} is ${nt.status} now`;
-        if (inUse(id, nt, await agentsNow2(host)))
+        if (inUse(id, nt, await agentsNow(host)))
           return "an agent may still use it";
         if (!(lose && nt?.status === "dropped") && await changedFiles(host, wt) !== 0)
           return "it has uncommitted changes now";
@@ -14518,7 +14177,7 @@ ${dry.stderr}`).length : 0;
           const nt = nb.tasks.find((x) => x.id === id) ?? taskOf(id);
           if (nt?.status !== "dropped")
             return `${id} is not dropped now`;
-          if (inUse(id, nt, await agentsNow2(host)))
+          if (inUse(id, nt, await agentsNow(host)))
             return "an agent may still use it";
           const cur = await git(host, ["rev-parse", "--verify", "-q", `refs/heads/${br}`], repo).catch(() => null);
           if (cur?.exitCode !== 0 || cur.stdout.trim() !== sha)
@@ -14570,6 +14229,135 @@ ${list}`;
     done.push({ id: f.id, text: f.text, ...f.bytes !== undefined ? { bytes: f.bytes } : {}, failed: failed2, ...f.done ? { done: f.done } : {} });
   }
   return fixedText(done, S.N.name, gone);
+}
+
+// hooks/app/limits.ts
+async function stoppedBySymcc(host, agentId, end2) {
+  if (end2.reason !== "error" && end2.reason !== "aborted")
+    return false;
+  if (stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId))
+    return true;
+  return drivenElsewhere(host).catch(() => false);
+}
+function notThisTry(t, agentId) {
+  const last = t.runs?.at(-1);
+  const cur = workerIdOf(t);
+  if (cur && cur !== agentId)
+    return true;
+  return cur !== agentId && (onTask({ runs: t.runs?.slice(0, -1) }, agentId) || restartedAgent(last, agentId));
+}
+var stopAsked = new Map;
+var offAsked = new Map;
+async function endCheck(host, id) {
+  offAsked.delete(id);
+  movedAway.delete(id);
+  if (!stopAsked.has(id))
+    return;
+  stopAsked.delete(id);
+  try {
+    if (find(await load(host), id)?.status === "dropped")
+      await removeWorktree(host, id, worktreeDir(id));
+  } catch {}
+}
+var OVER = Symbol("over");
+async function withLimit(host, ms3, run2) {
+  let gaveUp = false;
+  let letGo = () => {};
+  const over = new Promise((r) => letGo = () => r(OVER));
+  const limit = ms3 === null ? undefined : stepLimit(host, ms3, () => (gaveUp = true, letGo()));
+  const step = run2(() => gaveUp, over, limit);
+  const how = await Promise.race([step, over]);
+  limit?.stop();
+  if (how === OVER)
+    step.catch(() => {
+      return;
+    });
+  return how;
+}
+function stepLimit(host, ms3, over) {
+  let fired = false;
+  let timer = null;
+  const stop = () => void (timer?.cancel(), timer = null);
+  const fire = () => void (fired || (fired = true, over()));
+  return { start: () => void (stop(), fired || (timer = afterMs(host, ms3, fire))), stop };
+}
+function afterMs(host, ms3, f) {
+  try {
+    return host.clock.after(ms3, f) ?? null;
+  } catch {
+    return null;
+  }
+}
+async function finishRanOver(host, id, tryNo2, limitMs) {
+  const min = Math.round(limitMs / 60000);
+  const still = (t2) => t2?.status === "doing" && t2.attempts === tryNo2;
+  const before = find(await load(host).catch(() => null) ?? emptyBoard(), id);
+  if (!still(before))
+    return;
+  const sha = mergedThisTry(before) ?? (S.gitState === "ok" ? await alreadyMerged(host, before).catch(() => null) : null);
+  const out = await change(host, (x) => {
+    const cur = find(x, id);
+    if (!still(cur))
+      return [x, null];
+    const retries2 = x.auto_retries ?? DEFAULT_AUTO_RETRIES;
+    const next2 = sha ? mergedDone(cur, sha, `sent back to todo (its checking and merging ran over ${min} min)`, now()) : ranOverTry(cur, min, retries2);
+    return [putTask(x, next2), { t: cur, next: next2, retries: retries2 }];
+  });
+  if (!out)
+    return;
+  const { t, next, retries } = out;
+  if (sha)
+    tellLead(host, `✓ ${id} "${t.title}" is done: its checking and merging ran over ${min} minutes, but its work was already merged (${shortSha(sha)}).`);
+  else
+    tellLead(host, ranOverText(next, min, retries));
+}
+function ranOverTry(t, min, retries) {
+  const { live: _l, test_output: _o, ...rest } = t;
+  const tries = t.test_tries ?? 0;
+  const retry = onTestFail(t, retries) === "retry";
+  const note2 = retry ? `${ranOverNote(min)}; a new try will look at it (${tries + 1} of ${retries})` : `${ranOverNote(min)}; nothing was merged (after ${tries} automatic ${tries === 1 ? "retry" : "retries"})`;
+  return { ...rest, status: retry ? "todo" : "failed", note: note2, ...retry ? { test_tries: tries + 1 } : {}, updated_at: now(), timeline: withTimeline(t.timeline, now(), tryEntry(t, "failed", note2, { reason: "timeout" })), ...t.status === "doing" ? endedBy(t, now(), "stopped", ranOverNote(min)) : {} };
+}
+function ranOverText(t, min, retries) {
+  if (t.status === "failed")
+    return `✗ ${t.id} "${t.title}" failed: its checking and merging ran over ${min} minutes and was stopped, and it has no automatic retries left; nothing was merged. Its folder and branch are kept. Look at why the test commands are so slow or hang, then ${S.N.name} retry ${t.id}.`;
+  return `${t.id} "${t.title}": its checking and merging ran over ${min} minutes and was stopped, so it counts as a failed try; retrying on its own (${t.test_tries ?? 1} of ${retries}), its folder and branch kept. Nothing to do unless it keeps running over.`;
+}
+function everyMs(host, ms3, f) {
+  try {
+    return host.clock.every(ms3, f);
+  } catch {
+    return null;
+  }
+}
+function markFinishing(host, id, tryNo2, on = true) {
+  return timed(host, "markFinishing", () => markFinishingNow(host, id, tryNo2, on));
+}
+async function markFinishingNow(host, id, tryNo2, on) {
+  if (!on && !hasMark(find(await load(host), id)))
+    return;
+  await change(host, (x) => {
+    const t = find(x, id);
+    if (t?.status !== "doing" || t.attempts !== tryNo2 || !on && !hasMark(t))
+      return x;
+    const at2 = now();
+    return patchTask(x, id, { live: { checking: on ? { ...t.live?.checking ?? { step: "prep" }, at: at2 } : undefined } }, t.updated_at);
+  });
+}
+var hasMark = (t) => !!t?.live?.checking;
+async function markChecking(host, id, status, tryNo2, on = true) {
+  if (!find(await load(host), id)?.live?.checking)
+    return;
+  await change(host, (x) => {
+    const t = find(x, id);
+    if (!t?.live?.checking || t.status !== status || t.attempts !== tryNo2)
+      return x;
+    return patchTask(x, id, { live: { checking: on ? { ...t.live.checking, at: now() } : undefined } }, t.updated_at);
+  });
+}
+var startNext = { pump: async () => {} };
+function sameTry(cur, was, agentId) {
+  return cur.status === "doing" && workerIdOf(cur) === workerIdOf(was) && (agentId === undefined || (workerIdOf(cur) ?? agentId) === agentId) && (cur.runs?.length ?? 0) === (was.runs?.length ?? 0) && cur.runs?.[cur.runs.length - 1]?.started === was.runs?.[was.runs.length - 1]?.started;
 }
 
 // hooks/app/changes.ts
@@ -15544,6 +15332,7 @@ function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width2 = 80, of
   }
   heading2(LIVE_SECTIONS.today);
   under(liveNowSegs(view, liveLanes(view, nowMs), nowMs, inner));
+  out.push("");
   for (const t of liveTodayLines(view, nowMs, inner, offsetMin))
     under(t);
   const om = liveOrgMem(notes, w);
@@ -16825,243 +16614,7 @@ async function questionTool(host, a) {
 }
 var popupWaits = new Map;
 
-// hooks/app/workers.ts
-var WORKER_PROMPT = (t, b, dir, role, guide = "", learned = "", commits2 = [], since = null) => {
-  const kind = workPromptOf(workflowOf(t)) === "investigation" ? "investigation" : "change";
-  const values = { ...kind === "investigation" ? investigationValues(t, dir) : changeValues(t, b, dir), learned };
-  return fillPrompt(kind, { ...values, role: roleSection(role, values, t), org_mem: guide }, t, b, commits2, since);
-};
-async function changedSince2(host, t, dir, nowMs = Date.now()) {
-  if (!mayBeStale(t, nowMs))
-    return null;
-  let tracked = [];
-  const named = t.files?.length ? [] : pathsNamed(`${t.title ?? ""}
-${t.details ?? ""}`);
-  if (named.length)
-    tracked = await gitLines(host, ["ls-files", "--", ...named], dir);
-  const { paths, scope } = changedSincePaths(t, tracked);
-  const range = ["--no-merges", `--since=${t.created_at}`, `refs/heads/${intoOf(t)}`, ...paths.length ? ["--", ...paths] : []];
-  const count2 = await git(host, ["rev-list", "--count", ...range], dir).catch(() => null);
-  const total = count2 && count2.exitCode === 0 ? Number(count2.stdout.trim()) : NaN;
-  if (!Number.isFinite(total) || total <= 0)
-    return null;
-  let commits2 = [];
-  if (scope !== "none")
-    commits2 = await gitLines(host, ["log", "--format=%h %s", "-n", String(CHANGED_SINCE_MAX), ...range], dir);
-  return { created: t.created_at, nowMs, commits: commits2, total, scope };
-}
-async function earlierCommits(host, t, dir) {
-  if (!t.runs?.some((r) => r.commits?.length))
-    return [];
-  return gitLines(host, ["log", "--format=%h %s", "-n", "10", `refs/heads/${intoOf(t)}..HEAD`], dir);
-}
-var reportsNote = (copied, details2) => {
-  const extra = copied.filter((f) => !details2.includes(f));
-  if (!extra.length)
-    return "";
-  const many = extra.length > 1;
-  return `
-
-Earlier answer${many ? "s" : ""} for this task: ${extra.join(", ")}. ${many ? "They are" : "It is"} copied into your own folder at that path (git-ignored, never committed): read ${many ? "them" : "it"} there before you start, not in the main project folder.`;
-};
-var behindNote = (behind, into, why = "commits") => {
-  if (behind <= 0)
-    return "";
-  const n = plural(behind, "commit");
-  if (why === "clash")
-    return `
-
-Note: ${into} has ${plural(behind, "new commit")} you don't have yet; merge them in first.`;
-  const head = why === "changes" ? `your folder has uncommitted work from an earlier try and is ${n} behind ${into}.` : why === "failed" ? `symcc could not move your branch up to ${into}, so it is ${n} behind ${into}.` : `your branch has commits from an earlier try, and ${into} has ${plural(behind, "newer commit")} your branch lacks.`;
-  return `
-
-Note: ${head} Your folder shows the older code; symcc brings your work up to date with ${into} when it merges.`;
-};
-async function pump(host) {
-  if (!S.startupDone)
-    return;
-  if (!S.driving)
-    return;
-  if (inPlan(S.plan))
-    return;
-  if (S.newerData)
-    return;
-  const b = await load(host);
-  if (modeOf(b) === "paused" || !onHere(b))
-    return;
-  if (!ready(b).length)
-    return;
-  if (S.gitState === "no-git")
-    return;
-  if (!await gitReady(host, b))
-    return;
-  const repoOk = new Map;
-  const failed2 = (id) => (err) => startFailed(host, id, err);
-  const queued = [];
-  for (const t of ready(b)) {
-    if (agentsBusy() >= b.max_parallel)
-      break;
-    if (busyHere(t.id))
-      continue;
-    if (projectGone(t))
-      continue;
-    const repo = repoOf(t);
-    if (!plainTask(t) && (repo === S.root ? S.gitRoot !== "ok" : !(repoOk.get(repo) ?? (repoOk.set(repo, await gitReady(host, b, repo)), repoOk.get(repo)))))
-      continue;
-    const q = await queueWorker(host, t.id).catch(async (err) => (await failed2(t.id)(err), null));
-    if (q)
-      queued.push(q.started.catch(failed2(t.id)));
-  }
-  await Promise.all(queued);
-}
-async function startFailed(host, id, err) {
-  await change(host, (x) => patchTask(x, id, { status: "failed", note: `couldn't start: ${err.message.slice(0, 200)}`, ...endedBy(find(x, id), now(), "stopped", "couldn't start") }, now()));
-  tellLead(host, `${id} couldn't start: ${err.message.slice(0, 300)}`);
-}
-async function startNow2(host, id, line) {
-  const q = await queueWorker(host, id).catch(async (err) => (await startFailed(host, id, err), null));
-  if (!q)
-    return false;
-  await change(host, (x) => {
-    const cur = find(x, id);
-    return cur?.status === "doing" ? patchTask(x, id, { timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "run-now", line)) }, now()) : x;
-  }).catch(() => {
-    return;
-  });
-  q.started.catch((err) => startFailed(host, id, err));
-  return true;
-}
-async function queueWorker(host, id) {
-  if (busyHere(id))
-    return null;
-  starting.add(id);
-  onPurpose.delete(id);
-  let queued = false;
-  try {
-    const listed = await agentsNow(host);
-    if (!listed)
-      return null;
-    const agents2 = [...listed, ...knownWorkers()].filter((a) => !stopped.has(a.id) && !debriefing(a.id));
-    const b = await load(host);
-    const t0 = find(b, id);
-    if (!mayStart(t0, agents2.map(agentState), S.N.name))
-      return null;
-    const plain2 = plainTask(t0);
-    if (projectGone(t0))
-      return null;
-    if (!plain2 && (repoOf(t0) === S.root ? S.gitRoot !== "ok" : !await taskGitReady(host, b, t0)))
-      return null;
-    if (!plain2 && await mergedBeforeStart(host, t0))
-      return null;
-    if (!plain2 && await waitIfBranchGone(host, b, t0, "start"))
-      return null;
-    const tryNo2 = t0.attempts > 0 && goOnRun(t0.runs, now()) ? t0.attempts : t0.attempts + 1;
-    const { dir, branch, behind, why, merged, commit } = await prepareWorktree(host, { ...t0, attempts: tryNo2 }, intoOf(t0), true);
-    const reports2 = await copyReports(host, t0, dir).catch(() => []);
-    const roles2 = await loadRoles(host);
-    await loadKinds(host).catch(() => {
-      return;
-    });
-    const t = await change(host, (x) => {
-      const cur = find(x, id);
-      if (!mayStart(cur, agents2.map(agentState), S.N.name))
-        return [x, null];
-      const at2 = now();
-      const goOn = cur.attempts > 0 ? goOnRun(cur.runs, at2) : null;
-      const attempts = goOn ? cur.attempts : cur.attempts + 1;
-      const upToDate = merged ? { timeline: withTimeline(cur.timeline, at2, tryEntry({ ...cur, attempts }, "stage", `brought up to date with ${intoOf(cur)} (${plural(merged, "commit")})`)) } : {};
-      const clash = why === "clash" && !cur.merge_main ? { merge_main: true } : {};
-      const y = patchTask(x, id, { status: "doing", live: { session: S.me, phase: "claimed", ...goOn ? sameTryTime(cur.timeline, attempts, at2) : {} }, attempts, branch, note: claimNote(host), runs: addCommits(goOn ?? startRun(cur.runs, at2, !!cur.merge_main || why === "clash"), commit ? [commit] : []), ...upToDate, ...clash }, at2);
-      return [y, find(y, id)];
-    });
-    if (!t)
-      return null;
-    const before = find(b, id);
-    const role = findRole(roles2, roleOf(t));
-    const still = async () => {
-      if (!S.enabledNow)
-        return false;
-      if (!await drivesHere(host))
-        return false;
-      const cur = find(await load(host), id);
-      return cur?.status === "doing" && cur.live?.session === S.me && cur.attempts === t.attempts;
-    };
-    const plainNote = plain2 ? `
-
-You work in a plain folder (no git, no branch). The board's projects are folders you may read, but never write into: ${Object.entries(S.projects).map(([n, p]) => `${n}: ${p}`).join(", ")}. Read them with your file tools. Nothing you leave here is kept: put what the owner needs in your report.` : "";
-    const errandOut = (x) => workflowOf(x).writesOutside ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [];
-    const spawn = startAgent(host, { kind: "worker", prompt: WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince2(host, t, dir, Date.parse(now()))) + plainNote + (errandOut(t).length ? `
-
-You may write here (outside the project): ${errandOut(t).join(", ")}` : "") + reportsNote(reports2, t.details) + behindNote(behind, intoOf(t), why), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...role?.tools ? { tools: role.tools } : {}, ...isProseRole(role) && workflowOf(t).end === "merge" ? { prose: true } : {}, ...errandOut(t).length || workflowOf(t).end === "merge" && t.files?.length ? { files: workflowOf(t).end === "done" ? errandOut(t) : t.files } : {}, cwd: dir, ...role?.model ? { model: role.model } : {} }, still);
-    queued = true;
-    queuedWorkers.set(id, { task: id, worktree: dir, branch, since: Date.now() });
-    return { started: workerStarted(host, id, before, dir, branch, spawn, t.attempts).finally(() => (starting.delete(id), queuedWorkers.delete(id))) };
-  } finally {
-    if (!queued)
-      starting.delete(id);
-  }
-}
-async function workerStarted(host, id, before, dir, branch, spawn, claimed) {
-  let agentId;
-  try {
-    const spawned = await spawn;
-    if (!spawned.agentId)
-      throw new Error("the worker did not start");
-    agentId = spawned.agentId;
-  } catch (err) {
-    if (startCancelled(err)) {
-      if (!onPurpose.has(id))
-        await change(host, (x) => {
-          const cur2 = find(x, id);
-          return cur2?.status === "doing" && cur2.live?.phase === "claimed" && cur2.attempts === claimed && !handedBack(cur2) ? putTask(x, unclaimed(cur2, now())) : x;
-        }).catch(() => {
-          return;
-        });
-      return;
-    }
-    const misses = notReady.get(id) ?? 0;
-    if (!notReadyYet(err) || onNotReady(misses) === "fail") {
-      notReady.delete(id);
-      throw err;
-    }
-    notReady.set(id, misses + 1);
-    await change(host, (x) => find(x, id)?.status === "doing" && find(x, id)?.live?.session === S.me ? patchTask(x, id, { status: "todo", attempts: before.attempts, branch: before.branch, note: before.note, runs: before.runs }, now()) : x);
-    return;
-  }
-  notReady.delete(id);
-  workers.set(agentId, { task: id, worktree: dir, branch, since: Date.now() });
-  await change(host, (x) => {
-    const cur2 = find(x, id);
-    if (cur2?.status !== "doing")
-      return x;
-    const at2 = now();
-    const again = restartsOf(cur2.runs?.at(-1)).at(-1);
-    const entry = again && !workerIdOf(cur2) ? workerRestartedEntry(cur2, again.why) : workerStartedEntry(cur2, !!cur2.runs?.at(-1)?.merge_main, workerName(S.N.name, id));
-    const line = cur2.attempts === claimed ? { timeline: withTimeline(cur2.timeline, at2, entry) } : {};
-    return patchTask(x, id, { runs: withWorkerStart(cur2.runs, agentId, at2), ...cur2.live?.phase === "claimed" ? { note: "worker on it", live: { phase: "worker" } } : {}, ...line }, at2);
-  });
-  const cur = find(await load(host), id);
-  if (cur?.status === "doing" && cur.attempts === claimed && cur.live?.wrap_up)
-    await host.agents.send(agentId, WRAP_UP_TEXT).catch(() => {
-      return;
-    });
-}
-async function mergedBeforeStart(host, t) {
-  if (!(t.attempts > 0))
-    return false;
-  const sha = mergedThisTry(t) ?? await alreadyMerged(host, t).catch(() => null);
-  if (!sha)
-    return false;
-  const done = await change(host, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.status !== "todo" || cur.attempts !== t.attempts)
-      return [x, false];
-    return [putTask(x, mergedDone(cur, sha, "tried again", now())), true];
-  });
-  if (done)
-    tellLead(host, `✓ ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`);
-  return done;
-}
+// hooks/app/finish.ts
 async function waitIfBranchGone(host, b, t, when3) {
   if (projectGone(t))
     return false;
@@ -17085,220 +16638,11 @@ async function waitIfBranchGone(host, b, t, when3) {
   }
   return true;
 }
-async function agentsNow(host) {
+async function agentsNow2(host) {
   return host.agents.list().catch(() => null);
 }
-var knownWorkers = () => [...workers].map(([id, w]) => ({ id, kind: "worker", status: "running", description: w.task }));
-var ORPHAN_WAIT_MS = 20000;
-async function waitEnded(host, ids, ms3) {
-  if (!ids.length)
-    return [];
-  const until = Date.now() + ms3;
-  for (let waited = 0;; waited += 500) {
-    const agents2 = await agentsNow(host);
-    const alive = agents2 ? agents2.filter((a) => ids.includes(a.id) && !ENDED_STATUSES.includes(a.status)) : ids.map((id) => ({ id, kind: "worker", status: "running" }));
-    if (!alive.length || waited >= ms3 || Date.now() > until)
-      return alive;
-    aboutToWait();
-    await host.clock.sleep(500);
-  }
-}
-function workerFinished(host, agentId, answer, end2 = { reason: "answer" }, tokens, cost) {
-  return timed(host, "workerFinished", () => workerFinishedNow(host, agentId, answer, end2, tokens, cost));
-}
-async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
-  const w = workers.get(agentId);
-  if (!w)
-    return;
-  workers.delete(agentId);
-  if (finishing.has(w.task))
-    return;
-  const at2 = now();
-  heard.workers[w.task] = at2;
-  heard.last = { what: `${w.task} worker report`, at: at2 };
-  finishing.add(w.task);
-  let tryNo2;
-  let limitMs = finishLimitMs(0);
-  const ended = now();
-  const bySymcc = await stoppedBySymcc(host, agentId, end2);
-  let restarted = false;
-  const letGo = holdPublish(host);
-  handBackHolds.set(w.task, letGo);
-  try {
-    tryNo2 = await change(host, (x) => {
-      const t = find(x, w.task);
-      if (t?.status !== "doing")
-        return [x, undefined];
-      if (handedBack(t) || notThisTry(t, agentId))
-        return [x, null];
-      if (bySymcc && !t.live?.wrap_up && !t.live?.ask && !t.live?.refused?.length) {
-        restarted = true;
-        const runs2 = t.runs?.length ? withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== undefined ? { cost } : {} }) : t.runs;
-        return [putTask(x, backToTodo({ ...t, ...runs2 ? { runs: runs2 } : {} }, SYMCC_STOPPED_NOTE, ended)), null];
-      }
-      limitMs = finishLimitMs(mergeTestCount(x, t), testMinutesOf(x));
-      return [patchTask(x, w.task, { live: { checking: { step: "prep", at: ended }, phase: undefined, time_ask: undefined }, timeline: withTimeline(t.timeline, ended, workerHandedBackEntry(t, workerName(S.N.name, t.id))), ...t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== undefined ? { cost } : {} }), ended) } : {} }, ended), t.attempts];
-    });
-  } catch {
-    keptHandBacks.set(agentId, { w, answer, end: end2, tokens, cost });
-    finishing.delete(w.task);
-    handBackHolds.delete(w.task);
-    await letGo();
-    return;
-  }
-  if (tryNo2 === null) {
-    finishing.delete(w.task);
-    handBackHolds.delete(w.task);
-    await letGo();
-    if (restarted)
-      await pump(host);
-    return;
-  }
-  if (tryNo2 !== undefined && end2.reason === "answer" && !stopped.has(agentId))
-    startDebrief(host, agentId, w.task, tryNo2, answer);
-  try {
-    await finishUnderLimit(host, w.task, tryNo2, limitMs, (gaveUp, over, limit) => finishWork(host, agentId, w, answer, end2, gaveUp, over, limit));
-  } finally {
-    handBackHolds.delete(w.task);
-    await letGo();
-  }
-}
 var handBackHolds = new Map;
-async function finishUnderLimit(host, id, tryNo2, limitMs, step) {
-  let beat = null;
-  try {
-    if (tryNo2 !== undefined)
-      beat = everyMs(host, FINISH_BEAT_MS, () => void markFinishing(host, id, tryNo2).catch(() => {
-        return;
-      }));
-    const how = await withLimit(host, tryNo2 === undefined ? null : limitMs, step);
-    if (how === OVER) {
-      beat?.cancel();
-      beat = null;
-      finishing.delete(id);
-      await finishRanOver(host, id, tryNo2, limitMs);
-    }
-  } finally {
-    beat?.cancel();
-    await endFinishing(host, id, tryNo2);
-  }
-  await checkerAgainNow(host, id);
-  await pump(host);
-}
-async function endFinishing(host, id, tryNo2) {
-  if (tryNo2 !== undefined)
-    await markFinishing(host, id, tryNo2, false).catch(() => {
-      return;
-    });
-  finishing.delete(id);
-  await endCheck(host, id);
-}
-var SYMCC_STOPPED_NOTE = `restarted: its worker was stopped by a reload or a takeover`;
-async function stoppedBySymcc(host, agentId, end2) {
-  if (end2.reason !== "error" && end2.reason !== "aborted")
-    return false;
-  if (stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId))
-    return true;
-  return drivenElsewhere(host).catch(() => false);
-}
-function notThisTry(t, agentId) {
-  const last = t.runs?.at(-1);
-  const cur = workerIdOf(t);
-  if (cur && cur !== agentId)
-    return true;
-  return cur !== agentId && (onTask({ runs: t.runs?.slice(0, -1) }, agentId) || restartedAgent(last, agentId));
-}
-function workerRestartedEntry(t, why) {
-  const w = why.trim();
-  const reason = !w ? "" : /^after\b/.test(w) ? ` ${w}` : `: ${w}`;
-  const role = roleOf(t);
-  return ["stage", `try ${t.attempts}: worker restarted${reason}${role === DEFAULT_ROLE ? "" : ` (role ${role})`}`, { try: Number(t.attempts) || 0 }];
-}
-var keptHandBacks = new Map;
-var keptFor = (id) => [...keptHandBacks.values()].some((k) => k.w.task === id);
-function resumeKept(host) {
-  for (const [agentId, k] of [...keptHandBacks]) {
-    keptHandBacks.delete(agentId);
-    workers.set(agentId, k.w);
-    workerFinished(host, agentId, k.answer, k.end, k.tokens, k.cost).catch(() => {
-      return;
-    });
-  }
-}
 var checkerAgain = new Set;
-async function checkerAgainNow(host, id) {
-  if (!checkerAgain.delete(id))
-    return;
-  const agents2 = await agentsNow(host);
-  if (agents2)
-    await restartCheckers(host, agents2).catch(() => {
-      return;
-    });
-}
-var OVER = Symbol("over");
-async function withLimit(host, ms3, run2) {
-  let gaveUp = false;
-  let letGo = () => {};
-  const over = new Promise((r) => letGo = () => r(OVER));
-  const limit = ms3 === null ? undefined : stepLimit(host, ms3, () => (gaveUp = true, letGo()));
-  const step = run2(() => gaveUp, over, limit);
-  const how = await Promise.race([step, over]);
-  limit?.stop();
-  if (how === OVER)
-    step.catch(() => {
-      return;
-    });
-  return how;
-}
-function stepLimit(host, ms3, over) {
-  let fired = false;
-  let timer = null;
-  const stop = () => void (timer?.cancel(), timer = null);
-  const fire = () => void (fired || (fired = true, over()));
-  return { start: () => void (stop(), fired || (timer = afterMs(host, ms3, fire))), stop };
-}
-function afterMs(host, ms3, f) {
-  try {
-    return host.clock.after(ms3, f) ?? null;
-  } catch {
-    return null;
-  }
-}
-async function finishRanOver(host, id, tryNo2, limitMs) {
-  const min = Math.round(limitMs / 60000);
-  const still = (t2) => t2?.status === "doing" && t2.attempts === tryNo2;
-  const before = find(await load(host).catch(() => null) ?? emptyBoard(), id);
-  if (!still(before))
-    return;
-  const sha = mergedThisTry(before) ?? (S.gitState === "ok" ? await alreadyMerged(host, before).catch(() => null) : null);
-  const out = await change(host, (x) => {
-    const cur = find(x, id);
-    if (!still(cur))
-      return [x, null];
-    const retries2 = x.auto_retries ?? DEFAULT_AUTO_RETRIES;
-    const next2 = sha ? mergedDone(cur, sha, `sent back to todo (its checking and merging ran over ${min} min)`, now()) : ranOverTry(cur, min, retries2);
-    return [putTask(x, next2), { t: cur, next: next2, retries: retries2 }];
-  });
-  if (!out)
-    return;
-  const { t, next, retries } = out;
-  if (sha)
-    tellLead(host, `✓ ${id} "${t.title}" is done: its checking and merging ran over ${min} minutes, but its work was already merged (${shortSha(sha)}).`);
-  else
-    tellLead(host, ranOverText(next, min, retries));
-}
-function ranOverTry(t, min, retries) {
-  const { live: _l, test_output: _o, ...rest } = t;
-  const tries = t.test_tries ?? 0;
-  const retry = onTestFail(t, retries) === "retry";
-  const note2 = retry ? `${ranOverNote(min)}; a new try will look at it (${tries + 1} of ${retries})` : `${ranOverNote(min)}; nothing was merged (after ${tries} automatic ${tries === 1 ? "retry" : "retries"})`;
-  return { ...rest, status: retry ? "todo" : "failed", note: note2, ...retry ? { test_tries: tries + 1 } : {}, updated_at: now(), timeline: withTimeline(t.timeline, now(), tryEntry(t, "failed", note2, { reason: "timeout" })), ...t.status === "doing" ? endedBy(t, now(), "stopped", ranOverNote(min)) : {} };
-}
-function ranOverText(t, min, retries) {
-  if (t.status === "failed")
-    return `✗ ${t.id} "${t.title}" failed: its checking and merging ran over ${min} minutes and was stopped, and it has no automatic retries left; nothing was merged. Its folder and branch are kept. Look at why the test commands are so slow or hang, then ${S.N.name} retry ${t.id}.`;
-  return `${t.id} "${t.title}": its checking and merging ran over ${min} minutes and was stopped, so it counts as a failed try; retrying on its own (${t.test_tries ?? 1} of ${retries}), its folder and branch kept. Nothing to do unless it keeps running over.`;
-}
 async function landIfMerged(host, t, merged, made, kind, status) {
   const sha = merged ?? (S.gitState === "ok" ? await alreadyMerged(host, t).catch(() => null) : null);
   if (sha)
@@ -17325,127 +16669,13 @@ async function landedLate(host, t, sha, made, kind, status) {
     tellLead(host, `✓ ${t.id} "${t.title}" is done after all: its checking and merging was given up as stuck, but it ended late and its work was merged into ${into} (${short}).`);
     if (await removeWorktree(host, t.id, worktreeDir(t.id)).catch(() => false))
       await deleteMergedBranch(host, taskBranch(t), into, repoOf(t)).catch(() => false);
-    pump(host);
+    startNext.pump(host);
     return;
   }
   if (r.cur?.status === "done" && r.cur.merged)
     return;
   const now_ = r.cur ? `it is now ${r.cur.status}${r.cur.attempts !== t.attempts ? `, on try ${r.cur.attempts}` : ""}` : "it is no longer on the board";
   tellLead(host, `${t.id} "${t.title}": its checking and merging (${tryLabel(t)}) was given up as stuck, but it ended late and its work was merged into ${into} (${short}) after all. The task moved on meanwhile (${now_}), so I left it as it is: decide whether it is done (then drop the new try) or still needs work.`);
-}
-function everyMs(host, ms3, f) {
-  try {
-    return host.clock.every(ms3, f);
-  } catch {
-    return null;
-  }
-}
-function markFinishing(host, id, tryNo2, on = true) {
-  return timed(host, "markFinishing", () => markFinishingNow(host, id, tryNo2, on));
-}
-async function markFinishingNow(host, id, tryNo2, on) {
-  if (!on && !hasMark(find(await load(host), id)))
-    return;
-  await change(host, (x) => {
-    const t = find(x, id);
-    if (t?.status !== "doing" || t.attempts !== tryNo2 || !on && !hasMark(t))
-      return x;
-    const at2 = now();
-    return patchTask(x, id, { live: { checking: on ? { ...t.live?.checking ?? { step: "prep" }, at: at2 } : undefined } }, t.updated_at);
-  });
-}
-var hasMark = (t) => !!t?.live?.checking;
-async function markChecking(host, id, status, tryNo2, on = true) {
-  if (!find(await load(host), id)?.live?.checking)
-    return;
-  await change(host, (x) => {
-    const t = find(x, id);
-    if (!t?.live?.checking || t.status !== status || t.attempts !== tryNo2)
-      return x;
-    return patchTask(x, id, { live: { checking: on ? { ...t.live.checking, at: now() } : undefined } }, t.updated_at);
-  });
-}
-async function lateHandBack(host, agentId) {
-  if (isOwnAgent(agentId))
-    return false;
-  const b = await load(host).catch(() => null);
-  const t = b?.tasks.find((x) => workerIdOf(x) === agentId);
-  if (!t || t.status !== "doing" || t.live?.session !== S.me || finishing.has(t.id) || starting.has(t.id) || handedBack(t))
-    return false;
-  if (hasWorker(t.id))
-    return false;
-  workers.set(agentId, { task: t.id, worktree: worktreeDir(t.id), branch: taskBranch(t), since: workerSince(t.runs?.at(-1)) ?? Date.now() });
-  return true;
-}
-async function agentOnBoard(host, agentId) {
-  if (!agentId || !S.root)
-    return;
-  const b = await load(host);
-  const chk = b.tasks.find((x) => x.status === "doing" && checkerIdOf(x) === agentId);
-  const t = b.tasks.find((x) => workerIdOf(x) === agentId);
-  const was = !chk && !t ? b.tasks.find((x) => onTask(x, agentId)) : undefined;
-  const found = chk ? { kind: "checker", task: chk.id, worktree: worktreeDir(chk.id) } : !t ? was ? { kind: "ended", task: was.id } : undefined : t.status !== "doing" || handedBack(t) || starting.has(t.id) || queuedWorkers.has(t.id) ? { kind: "ended", task: t.id } : { kind: "worker", worker: { task: t.id, worktree: worktreeDir(t.id), branch: taskBranch(t), since: runStart(t) } };
-  if (found)
-    rememberOnBoard(agentId);
-  return found;
-}
-function runStart(t) {
-  return workerSince(t.runs?.at(-1)) ?? Date.now();
-}
-async function workerOf2(host, agentId) {
-  const w = workers.get(agentId);
-  if (w)
-    return w;
-  const on = await agentOnBoard(host, agentId);
-  return on?.kind === "worker" ? on.worker : undefined;
-}
-var stopAsked = new Map;
-var offAsked = new Map;
-async function stopChecks(host, why) {
-  const back = [];
-  const review2 = [];
-  for (const id of [...finishing, ...approving]) {
-    if (stopAsked.has(id) || back.includes(id) || review2.includes(id))
-      continue;
-    const kind = await change(host, (x) => {
-      const cur = find(x, id);
-      if ((cur?.status === "review" || cur?.status === "waiting") && approving.has(id))
-        return [x, "review"];
-      if (cur?.status !== "doing" || !finishing.has(id))
-        return [x, null];
-      const y = patchTask(x, id, { status: "todo", note: `stopped: ${why} while its work was being checked; nothing merged, continues when it is on again`, timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, `${why} while its work was being checked; nothing merged, its files are kept`)), ...endedBy(cur, now(), "stopped", `${why} while its work was being checked`) }, now());
-      return [y, "back"];
-    });
-    if (!kind)
-      continue;
-    stopAsked.set(id, `stopped because ${why}`);
-    offAsked.set(id, why);
-    (kind === "back" ? back : review2).push(id);
-  }
-  return { back, review: review2 };
-}
-function stoppedChecksText(s) {
-  const out = [];
-  if (s.back.length)
-    out.push(`${s.back.join(", ")} ${s.back.length === 1 ? "was" : "were"} being tested and merged and went back to todo`);
-  if (s.review.length)
-    out.push(`${s.review.join(", ")} ${s.review.length === 1 ? "was" : "were"} already merging and stayed in review`);
-  return out.length ? `${out.join("; ")} (if a merge had already happened, that task is done)` : "";
-}
-var checkingNow = (id) => finishing.has(id) || approving.has(id);
-var CHECKING_TEXT = (id) => `${id} is being tested and merged`;
-var mergingNow = (id) => approving.has(id);
-var MERGING_TEXT = (id) => `${id} is being merged; wait a moment`;
-async function endCheck(host, id) {
-  offAsked.delete(id);
-  movedAway.delete(id);
-  if (!stopAsked.has(id))
-    return;
-  stopAsked.delete(id);
-  try {
-    if (find(await load(host), id)?.status === "dropped")
-      await removeWorktree(host, id, worktreeDir(id));
-  } catch {}
 }
 async function stopLeftovers(host, t, end2) {
   const running = end2.background?.length ?? 0;
@@ -17664,119 +16894,6 @@ async function finishTail(host, t, b, r, made, summary, worktree, agentId, gaveU
         throw e;
     });
 }
-async function restartCheckers(host, agents2) {
-  const b = await load(host).catch(() => null);
-  if (!b || !onHere(b))
-    return;
-  const live2 = liveDriver(await readLeadText(host), Date.now());
-  const adoptedIds = new Set([...adoptedCheckers.values()].map((v) => v.id));
-  const running = new Set([...checkerRuns].filter(([id]) => !adoptedIds.has(id)).map(([, r]) => r.task));
-  const checkerAlive = (id) => agents2.some((a) => a.name === checkerName(S.N.name, id) && !stopped.has(a.id) && !ENDED_STATUSES.includes(a.status));
-  const lost = b.tasks.filter((t) => t.status === "doing" && t.live?.phase === "checker" && handedBack(t) && ownedHere(t, S.me, live2) && !busyHere(t.id) && !running.has(t.id) && !onPurpose.has(t.id) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)));
-  for (const t of lost)
-    checkAgain(host, t).catch(() => {
-      return;
-    });
-}
-async function checkAgain(host, t0, moved = false) {
-  const id = t0.id;
-  const tryNo2 = t0.attempts;
-  if (finishing.has(id))
-    return;
-  finishing.add(id);
-  let go;
-  try {
-    const b2 = await load(host);
-    const t2 = find(b2, id);
-    if (!t2 || !sameTry(t2, t0) || t2.live?.phase !== "checker")
-      return;
-    const sha = mergedThisTry(t2) ?? (S.gitState === "ok" ? await alreadyMerged(host, t2).catch(() => null) : null);
-    if (sha) {
-      const done = await change(host, (x) => {
-        const cur = find(x, id);
-        return cur && cur.status === "doing" && sameTry(cur, t0) ? [putTask(x, mergedDone(cur, sha, "checked again", now())), true] : [x, false];
-      });
-      if (done)
-        tellLead(host, `✓ ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`);
-      return;
-    }
-    const dir2 = worktreeDir(id);
-    const note2 = "restarted: its checker stopped when the plugin reloaded, and its folder couldn't be read to start it again";
-    if (await folderGone(host, t0, note2, `${id} "${t2.title}": its checker stopped when the plugin reloaded and could not be started again (its folder couldn't be read), so it goes back to todo; the next try goes on from the same branch. This is not counted as a retry.`))
-      return;
-    if (!adoptedCheckers.has(id))
-      await change(host, (x) => {
-        const cur = find(x, id);
-        const runs2 = cur && sameTry(cur, t0) ? withLostCheckerEnd(cur.runs, cur.live?.checking?.at) : undefined;
-        return cur && runs2 && runs2 !== cur.runs ? patchTask(x, id, { runs: runs2 }, cur.updated_at) : x;
-      }).catch(() => {
-        return;
-      });
-    await markFinishing(host, id, tryNo2).catch(() => {
-      return;
-    });
-    if (!moved && !checkerNotReady.has(id) && !adoptedCheckers.has(id))
-      noteForLead(`${id} "${t2.title}": its checker stopped when the plugin reloaded, so I started a new checker on the same work. This is not counted as a retry; nothing to do.`);
-    go = { b: b2, t: t2, dir: dir2 };
-  } finally {
-    if (!go)
-      await endFinishing(host, id, tryNo2);
-  }
-  const { b, t, dir } = go;
-  await finishUnderLimit(host, id, tryNo2, finishLimitMs(mergeTestCount(b, t), testMinutesOf(b)), (gaveUp, over, limit) => checkerStepAgain(host, t, b, dir, true, gaveUp, over, limit, moved));
-}
-async function folderGone(host, t0, note2, tell) {
-  const head = await git(host, ["rev-parse", "-q", "--verify", "HEAD"], worktreeDir(t0.id)).catch(() => null);
-  if (head && head.exitCode === 0 && head.stdout.trim())
-    return false;
-  const back = await change(host, (x) => {
-    const cur = find(x, t0.id);
-    return cur && sameTry(cur, t0) ? [putTask(x, backToTodo(cur, note2, now())), true] : [x, false];
-  });
-  if (back)
-    noteForLead(tell);
-  return true;
-}
-async function checkerStepAgain(host, t, b, dir, fromChecker, gaveUp, release, limit, moved = false) {
-  const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
-  const made = [];
-  const why = fromChecker ? stop() : undefined;
-  if (fromChecker && !moved && !why && !adoptedCheckers.has(t.id))
-    await cleanFolder(host, dir);
-  const adoptedWas = fromChecker && !why && adoptedCheckers.has(t.id);
-  const waited = adoptedWas ? await afterChecker(host, t, b, dir, made, stop, true) : undefined;
-  const checker2 = fromChecker || checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some((h) => h.text === checkerLine(tryLabel(t), { ok: true }));
-  const r = why ? taskWasResult(why) : await checkAndMerge(host, t, dir, b, "finish", made, stop, false, release, limit, adoptedWas ? async () => waited : checker2 ? checkerFirst(host, t, b, dir, made, stop, true) : undefined).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
-  if (r.again)
-    return;
-  await finishTail(host, t, b, r, made, await reportSummary(host, t), dir, workerIdOf(t), gaveUp);
-}
-async function mergeAgain(host, t0) {
-  const id = t0.id;
-  const tryNo2 = t0.attempts;
-  let go;
-  try {
-    const b2 = await load(host);
-    const t2 = find(b2, id);
-    if (!t2 || !sameTry(t2, t0))
-      return;
-    const dir2 = worktreeDir(id);
-    const note2 = "restarted: its test and merge stopped before the end (the plugin reloaded), and its folder couldn't be read to test it again";
-    if (await folderGone(host, t0, note2, `${id} "${t2.title}": its test and merge stopped when the plugin reloaded and could not be started again (its folder couldn't be read), so it goes back to todo; the next worker goes on from the same folder and branch.`))
-      return;
-    await noteAgain(host, t2, RELOAD_AGAIN);
-    await markFinishing(host, id, tryNo2).catch(() => {
-      return;
-    });
-    noteForLead(`${id} "${t2.title}": its test and merge stopped when the plugin reloaded, so I put the same branch back in the merge line to test and merge it again. This is not a new try; nothing to do.`);
-    go = { b: b2, t: t2, dir: dir2 };
-  } finally {
-    if (!go)
-      await endFinishing(host, id, tryNo2);
-  }
-  const { b, t, dir } = go;
-  await finishUnderLimit(host, id, tryNo2, finishLimitMs(mergeTestCount(b, t), testMinutesOf(b)), (gaveUp, over, limit) => checkerStepAgain(host, t, b, dir, false, gaveUp, over, limit));
-}
 async function reportSummary(host, t) {
   const rel = t.runs?.at(-1)?.report;
   const text = rel ? await host.fs.read(path(rel)).catch(() => "") : "";
@@ -17845,7 +16962,7 @@ async function checkerStopped(host, id, before) {
   const fresh = [...stopped].filter((a) => !before.has(a));
   if (!fresh.length)
     return false;
-  const agents2 = await agentsNow(host);
+  const agents2 = await agentsNow2(host);
   return !!agents2?.some((a) => fresh.includes(a.id) && a.name === checkerName(S.N.name, id));
 }
 async function unsayProblems(host, t, report) {
@@ -18058,16 +17175,912 @@ async function endInvestigation(host, t, keepNote, handBackFrom) {
     await git(host, ["branch", "-D", branch], repoOf(t));
   if (kept)
     tellLead(host, `${t.id} "${t.title}" is done.${kept}`);
-  pump(host);
+  startNext.pump(host);
   outcomes.set(t.id, "done");
   if (!added)
     return `${t.id} done: the answer was read; nothing was merged${kept ? `.${kept}` : ""}`;
   return `${t.id} done: the answer was read; nothing was merged. Added ${added.id} "${added.title}": it writes ${added.files[0]} from the answer and merges as usual${kept ? `.${kept}` : ""}`;
 }
-var onPurpose = new Map;
-function sameTry(cur, was, agentId) {
-  return cur.status === "doing" && workerIdOf(cur) === workerIdOf(was) && (agentId === undefined || (workerIdOf(cur) ?? agentId) === agentId) && (cur.runs?.length ?? 0) === (was.runs?.length ?? 0) && cur.runs?.[cur.runs.length - 1]?.started === was.runs?.[was.runs.length - 1]?.started;
+
+// hooks/app/worktree.ts
+var PLAIN_MARKER = ".symcc-plain";
+var madeAsPlain = async ($, dir) => !await $.fs.exists(`${dir}/.git`) && await $.fs.exists(`${dir}/${PLAIN_MARKER}`);
+var unmarkedText = (id) => `${id}'s folder has no .git and wasn't made as a plain folder; left as it is`;
+async function removePlain($, id, dir) {
+  if (!await $.fs.exists(dir))
+    return true;
+  if (await madeAsPlain($, dir))
+    return (await $.run(["rm", "-rf", dir])).exitCode === 0;
+  if (!keptDirty.has(`plain:${id}`))
+    tellLead($, `Note: ${unmarkedText(id)}.`);
+  keptDirty.add(`plain:${id}`);
+  return false;
 }
+var worktreeDir = (id) => `${S.root}/${S.N.worktrees}/${id}`;
+var taskBranch = (t) => t.branch ?? S.N.branch(t.id);
+function prepareWorktree($, t, target, catchUp = false) {
+  const dir = worktreeDir(t.id);
+  const before = preparing.get(dir) ?? Promise.resolve();
+  const run2 = before.then(() => prepareNow($, t, target, catchUp));
+  const tail = run2.then(() => {
+    return;
+  }, () => {
+    return;
+  });
+  preparing.set(dir, tail);
+  tail.then(() => {
+    if (preparing.get(dir) === tail)
+      preparing.delete(dir);
+  });
+  return run2;
+}
+var preparing = new Map;
+async function addWorktree($, dir, branch, target, repo) {
+  if (await branchExists($, branch, repo)) {
+    await gitOk($, ["worktree", "add", dir, branch], repo);
+    return false;
+  }
+  const r = await git($, ["worktree", "add", "-b", branch, dir, target], repo);
+  if (r.exitCode === 0)
+    return true;
+  if (!await branchExists($, branch, repo))
+    throw new Error(`git worktree add -b ${branch} ${dir} ${target}: ${(r.stderr || r.stdout).trim().slice(0, 300)}`);
+  if (!await $.fs.exists(`${dir}/.git`))
+    await gitOk($, ["worktree", "add", dir, branch], repo);
+  return false;
+}
+async function prepareNow($, t, target, catchUp) {
+  const dir = worktreeDir(t.id);
+  const repo = repoOf(t);
+  const branch = plainTask(t) ? taskBranch(t) : await renameIfOld($, t, repo).catch(() => {
+    return;
+  }) ?? taskBranch(t);
+  if (plainTask(t)) {
+    if (await $.fs.exists(dir) && !await $.fs.exists(`${dir}/.git`) && !await $.fs.exists(`${dir}/${PLAIN_MARKER}`))
+      throw new Error(unmarkedText(t.id));
+    if ((await $.run(["mkdir", "-p", dir])).exitCode !== 0)
+      throw new Error(`could not make the folder ${dir}`);
+    if (!await $.fs.exists(`${dir}/${PLAIN_MARKER}`))
+      await $.fs.write(`${dir}/${PLAIN_MARKER}`, `made by symcc as a plain folder (no git copy); safe to delete with the task
+`);
+    const plain2 = { dir, branch, behind: 0 };
+    return plain2;
+  }
+  let made = false;
+  if (!await $.fs.exists(`${dir}/.git`)) {
+    if (await $.fs.exists(dir)) {
+      if (!await madeAsPlain($, dir))
+        throw new Error(unmarkedText(t.id));
+      await $.run(["rm", "-rf", dir]);
+    }
+    await git($, ["worktree", "prune"], repo);
+    made = await addWorktree($, dir, branch, target, repo);
+  }
+  const kept = catchUp && !made ? await catchUpBranch($, dir, branch, target, t).catch(() => ({ behind: 0 })) : { behind: 0 };
+  await copyTypes($, dir, repo).catch(() => false);
+  await prepareScratch($, dir).catch(() => false);
+  return { dir, branch, ...kept };
+}
+async function catchUpBranch($, dir, branch, target, t) {
+  const count2 = async (range) => {
+    const r = await git($, ["rev-list", "--count", range], dir);
+    const n = r.exitCode === 0 ? Number(r.stdout.trim() || "0") : NaN;
+    return Number.isFinite(n) ? n : null;
+  };
+  const behind = await count2(`refs/heads/${branch}..refs/heads/${target}`);
+  if (!behind)
+    return { behind: 0, ...t ? await earlierCatchUp($, dir, t) : {} };
+  const own = await count2(`refs/heads/${target}..refs/heads/${branch}`);
+  if (own === null)
+    return { behind: 0 };
+  const st = await git($, ["status", "--porcelain"], dir);
+  if (st.exitCode !== 0)
+    return { behind, why: "failed" };
+  if (st.stdout.trim())
+    return { behind, why: "changes" };
+  if (own === 0) {
+    const r = await git($, ["merge", "--ff-only", "-q", `refs/heads/${target}`], dir);
+    return r.exitCode === 0 ? { behind: 0 } : { behind, why: "failed" };
+  }
+  const subject = `${t?.id ?? branch}: bring up to date with ${target}`;
+  const message = t ? commitMessage(t, { name: S.N.name, subject }) : subject;
+  const m = await git($, [...asSymcc(), "merge", "--no-edit", "--no-verify", "-m", message, `refs/heads/${target}`], dir);
+  if (m.exitCode === 0) {
+    const head = (await git($, ["rev-parse", "HEAD"], dir)).stdout.trim();
+    return { behind: 0, merged: behind, ...isSha(head) ? { commit: head } : {} };
+  }
+  await git($, ["merge", "--abort"], dir);
+  return { behind, why: /^CONFLICT|fix conflicts|unmerged/im.test(`${m.stdout}
+${m.stderr}`) ? "clash" : "failed" };
+}
+async function earlierCatchUp($, dir, t) {
+  if (!(t.attempts > 0))
+    return {};
+  const r = await git($, ["log", "-1", "--format=%H %P%n%B", "HEAD"], dir);
+  if (r.exitCode !== 0)
+    return {};
+  const [first = "", ...body] = String(r.stdout ?? "").split(`
+`);
+  const [head = "", ...parents] = first.trim().split(/\s+/);
+  return isSha(head) && parents.length > 1 && isTaskCommit(body.join(`
+`), t.id, S.N.name, t.attempts) ? { commit: head } : {};
+}
+async function scratchTracked($, dir) {
+  const r = await git($, ["ls-files", "--", SCRATCH_DIR], dir);
+  return r.exitCode !== 0 || r.stdout.trim() !== "";
+}
+async function scratchOn($, dir) {
+  const known = scratchUse.get(dir);
+  if (known !== undefined)
+    return known;
+  const on = !await scratchTracked($, dir);
+  scratchUse.set(dir, on);
+  return on;
+}
+async function prepareScratch($, dir) {
+  const on = !await scratchTracked($, dir);
+  scratchUse.set(dir, on);
+  if (!on)
+    return false;
+  const r = await git($, ["rev-parse", "--git-path", "info/exclude"], dir);
+  const where = r.exitCode === 0 ? r.stdout.trim() : "";
+  if (!where)
+    return false;
+  const file = where.startsWith("/") ? where : `${dir}/${where}`;
+  const old = await Promise.resolve().then(() => $.fs.read(file)).then((x) => String(x), () => "");
+  if (!old.split(`
+`).some((l) => l.trim() === SCRATCH_EXCLUDE)) {
+    if ((await $.run(["mkdir", "-p", file.slice(0, file.lastIndexOf("/")) || "/"])).exitCode !== 0)
+      return false;
+    await $.fs.write(file, `${old}${old && !old.endsWith(`
+`) ? `
+` : ""}${SCRATCH_EXCLUDE}
+`);
+  }
+  return clearScratch($, dir);
+}
+async function clearScratch($, dir) {
+  if (await scratchTracked($, dir)) {
+    scratchUse.set(dir, false);
+    return false;
+  }
+  if ((await git($, ["check-ignore", "-q", "--", `${SCRATCH_DIR}/x`], dir)).exitCode !== 0)
+    return false;
+  const to = `${dir}/${SCRATCH_DIR}`;
+  if ((await $.run(["rm", "-rf", to], { cwd: dir })).exitCode !== 0)
+    return false;
+  return (await $.run(["mkdir", "-p", to], { cwd: dir })).exitCode === 0;
+}
+var TYPES_DIR = ".claude-plugin/types";
+async function copyTypes($, dir, repo = S.root) {
+  const from = `${repo}/${TYPES_DIR}`;
+  const to = `${dir}/${TYPES_DIR}`;
+  if (!await $.fs.exists(from))
+    return false;
+  if ((await git($, ["check-ignore", "-q", "--", `${TYPES_DIR}/tsconfig.json`], dir)).exitCode !== 0)
+    return false;
+  const run2 = async (argv) => (await $.run(argv, { cwd: dir })).exitCode === 0;
+  if (!await run2(["rm", "-rf", to]))
+    return false;
+  if (!await run2(["mkdir", "-p", `${dir}/.claude-plugin`]))
+    return false;
+  if (!await run2(["cp", "-R", from, to])) {
+    await run2(["rm", "-rf", to]);
+    return false;
+  }
+  return true;
+}
+async function copyReports($, t, dir) {
+  const named = namedReports(t.details, S.N.dir);
+  const wanted = t.origin?.task ? [latestReportPattern(S.N.dir, t.origin.task), ...named] : named;
+  if (!wanted.length)
+    return [];
+  const reports2 = `${S.N.dir}/reports`;
+  let names = null;
+  const files = [];
+  for (const w of wanted) {
+    if (!w.endsWith("-try-*.md")) {
+      files.push(w);
+      continue;
+    }
+    names ??= (await Promise.resolve().then(() => $.fs.list(path(reports2))).catch(() => [])).filter((e) => e.kind === "file").map((e) => e.name);
+    const latest = latestReportOf(w.slice(reports2.length + 1, -"-try-*.md".length), names);
+    if (latest)
+      files.push(`${reports2}/${latest}`);
+  }
+  const copied = [];
+  for (const f of [...new Set(files)]) {
+    const text = await Promise.resolve().then(() => $.fs.read(path(f))).then((x) => String(x), () => null);
+    if (text === null)
+      continue;
+    if (!copied.length) {
+      const mk = await $.run(["mkdir", "-p", `${dir}/${S.N.dir}/reports`]);
+      if (mk.exitCode !== 0)
+        return [];
+      await $.fs.write(`${dir}/${S.N.dir}/.gitignore`, `*
+`);
+    }
+    await $.fs.write(`${dir}/${f}`, text);
+    copied.push(f);
+  }
+  return copied;
+}
+async function taskWork($, t) {
+  const branch = taskBranch(t);
+  let commits2 = 0;
+  const repo = repoOf(t);
+  if (await branchExists($, branch, repo)) {
+    const r = await git($, ["rev-list", "--count", `refs/heads/${intoOf(t)}..refs/heads/${branch}`], repo).catch(() => null);
+    const n = r && r.exitCode === 0 ? Number(r.stdout.trim() || "0") : NaN;
+    commits2 = Number.isFinite(n) ? n : null;
+  }
+  const dir = worktreeDir(t.id);
+  let dirty = false;
+  if (await $.fs.exists(`${dir}/.git`)) {
+    const st = await git($, ["status", "--porcelain"], dir).catch(() => null);
+    dirty = !st || st.exitCode !== 0 || !!st.stdout.trim();
+  }
+  return { commits: commits2, dirty };
+}
+async function resetScratch($, id) {
+  const dir = worktreeDir(id);
+  if (!await $.fs.exists(`${dir}/.git`))
+    return;
+  await gitOk($, ["reset", "-q", "--hard"], dir);
+  await gitOk($, ["clean", "-fdq"], dir);
+}
+async function removeWorktree($, taskId, dir, except, ownCheck = false) {
+  if (!ownCheck && (finishing.has(taskId) || approving.has(taskId)))
+    return false;
+  const agents2 = await agentsNow2($);
+  if (!agents2)
+    return false;
+  const t = find(await load($), taskId);
+  if (liveWorkersFor({ id: taskId, runs: t?.runs }, agents2.map(agentState), S.N.name).some((a) => a.id !== except))
+    return false;
+  const repo = repoOf(t);
+  if (plainTask(t) || await $.fs.exists(dir) && !await $.fs.exists(`${dir}/.git`))
+    return removePlain($, taskId, dir);
+  await git($, ["worktree", "remove", "--force", dir], repo);
+  await git($, ["worktree", "prune"], repo);
+  return true;
+}
+async function deleteMergedBranch($, branch, into, repo = S.root) {
+  const ref = `refs/heads/${branch}`;
+  const tip = await git($, ["rev-parse", "--verify", "-q", ref], repo);
+  const sha = tip.stdout.trim();
+  if (tip.exitCode !== 0 || !/^[0-9a-f]{7,64}$/i.test(sha))
+    return false;
+  if ((await git($, ["merge-base", "--is-ancestor", sha, `refs/heads/${into}`], repo)).exitCode !== 0)
+    return false;
+  const list2 = await git($, ["worktree", "list", "--porcelain"], repo);
+  if (list2.exitCode !== 0 || list2.stdout.split(`
+`).some((l) => l.trim() === `branch ${ref}`))
+    return false;
+  return (await git($, ["update-ref", "-d", ref, sha], repo)).exitCode === 0;
+}
+async function cleanupMerged($, b) {
+  const agents2 = await agentsNow2($);
+  if (!agents2)
+    return;
+  const busy = new Set([...workers.values()].map((w) => w.task));
+  const existing = [];
+  for (const t of b.tasks)
+    if (isFinished(t) && await $.fs.exists(`${worktreeDir(t.id)}/.git`))
+      existing.push(t.id);
+  let dirs = 0;
+  for (const t of b.tasks) {
+    if (!isFinished(t) || busy.has(t.id) || starting.has(t.id) || finishing.has(t.id) || approving.has(t.id))
+      continue;
+    if (!await $.fs.exists(worktreeDir(t.id)) || await $.fs.exists(`${worktreeDir(t.id)}/.git`))
+      continue;
+    if (liveWorkersFor({ id: t.id, runs: t.runs }, agents2.map(agentState), S.N.name).length)
+      continue;
+    if (!await madeAsPlain($, worktreeDir(t.id))) {
+      await removePlain($, t.id, worktreeDir(t.id));
+      continue;
+    }
+    if ((await $.run(["rm", "-rf", worktreeDir(t.id)])).exitCode === 0)
+      dirs++;
+  }
+  for (const id of worktreesToRemove(b.tasks, existing)) {
+    const t = find(b, id);
+    if (busy.has(id) || starting.has(id) || finishing.has(id) || approving.has(id) || liveWorkersFor({ id, runs: t?.runs }, agents2.map(agentState), S.N.name).length)
+      continue;
+    const dir = worktreeDir(id);
+    const st = await git($, ["status", "--porcelain"], dir);
+    if (st.exitCode !== 0)
+      continue;
+    if (st.stdout.trim()) {
+      if (!keptDirty.has(id))
+        tellLead($, `Note: ${id} is ${t?.status ?? "closed"} but its folder ${S.N.dir}/worktrees/${id} has uncommitted changes, so I left it. Remove it by hand when it is no longer needed.`);
+      keptDirty.add(id);
+      continue;
+    }
+    if (!projectGone(t) && (await git($, ["worktree", "remove", dir], repoOf(t))).exitCode === 0)
+      dirs++;
+  }
+  const known = b.tasks.filter((t) => !projectGone(t));
+  const repoTasks = (repo) => known.filter((t) => repoOf(t) === repo);
+  const rootNeeded = S.gitRoot === "ok";
+  const repos = [...new Set(known.map((t) => repoOf(t)))].filter((r) => r !== S.root || rootNeeded);
+  if (!repos.includes(S.root) && rootNeeded)
+    repos.push(S.root);
+  for (const repo of repos)
+    await git($, ["worktree", "prune"], repo);
+  let branches = 0;
+  for (const repo of repos) {
+    const here = repoTasks(repo);
+    for (const into of [...new Set(here.filter((t) => t.status === "done").map(intoOf))]) {
+      const merged = await git($, ["branch", "--merged", into, "--format=%(refname:short)"], repo);
+      if (merged.exitCode !== 0)
+        continue;
+      const done = here.filter((t) => intoOf(t) === into);
+      for (const br of branchesToDelete(done, merged.stdout.split(`
+`), S.N.branch("")))
+        if (await deleteMergedBranch($, br, into, repo))
+          branches++;
+    }
+  }
+  const text = S.toldCleanup ? "" : cleanupText(branches, dirs);
+  if (text) {
+    S.toldCleanup = true;
+    tellLead($, text);
+  }
+}
+
+// hooks/app/workers.ts
+var WORKER_PROMPT = (t, b, dir, role, guide = "", learned = "", commits2 = [], since = null) => {
+  const kind = workPromptOf(workflowOf(t)) === "investigation" ? "investigation" : "change";
+  const values = { ...kind === "investigation" ? investigationValues(t, dir) : changeValues(t, b, dir), learned };
+  return fillPrompt(kind, { ...values, role: roleSection(role, values, t), org_mem: guide }, t, b, commits2, since);
+};
+async function changedSince2(host, t, dir, nowMs = Date.now()) {
+  if (!mayBeStale(t, nowMs))
+    return null;
+  let tracked = [];
+  const named = t.files?.length ? [] : pathsNamed(`${t.title ?? ""}
+${t.details ?? ""}`);
+  if (named.length)
+    tracked = await gitLines(host, ["ls-files", "--", ...named], dir);
+  const { paths, scope } = changedSincePaths(t, tracked);
+  const range = ["--no-merges", `--since=${t.created_at}`, `refs/heads/${intoOf(t)}`, ...paths.length ? ["--", ...paths] : []];
+  const count2 = await git(host, ["rev-list", "--count", ...range], dir).catch(() => null);
+  const total = count2 && count2.exitCode === 0 ? Number(count2.stdout.trim()) : NaN;
+  if (!Number.isFinite(total) || total <= 0)
+    return null;
+  let commits2 = [];
+  if (scope !== "none")
+    commits2 = await gitLines(host, ["log", "--format=%h %s", "-n", String(CHANGED_SINCE_MAX), ...range], dir);
+  return { created: t.created_at, nowMs, commits: commits2, total, scope };
+}
+async function earlierCommits(host, t, dir) {
+  if (!t.runs?.some((r) => r.commits?.length))
+    return [];
+  return gitLines(host, ["log", "--format=%h %s", "-n", "10", `refs/heads/${intoOf(t)}..HEAD`], dir);
+}
+var reportsNote = (copied, details2) => {
+  const extra = copied.filter((f) => !details2.includes(f));
+  if (!extra.length)
+    return "";
+  const many = extra.length > 1;
+  return `
+
+Earlier answer${many ? "s" : ""} for this task: ${extra.join(", ")}. ${many ? "They are" : "It is"} copied into your own folder at that path (git-ignored, never committed): read ${many ? "them" : "it"} there before you start, not in the main project folder.`;
+};
+var behindNote = (behind, into, why = "commits") => {
+  if (behind <= 0)
+    return "";
+  const n = plural(behind, "commit");
+  if (why === "clash")
+    return `
+
+Note: ${into} has ${plural(behind, "new commit")} you don't have yet; merge them in first.`;
+  const head = why === "changes" ? `your folder has uncommitted work from an earlier try and is ${n} behind ${into}.` : why === "failed" ? `symcc could not move your branch up to ${into}, so it is ${n} behind ${into}.` : `your branch has commits from an earlier try, and ${into} has ${plural(behind, "newer commit")} your branch lacks.`;
+  return `
+
+Note: ${head} Your folder shows the older code; symcc brings your work up to date with ${into} when it merges.`;
+};
+async function pump(host) {
+  if (!S.startupDone)
+    return;
+  if (!S.driving)
+    return;
+  if (inPlan(S.plan))
+    return;
+  if (S.newerData)
+    return;
+  const b = await load(host);
+  if (modeOf(b) === "paused" || !onHere(b))
+    return;
+  if (!ready(b).length)
+    return;
+  if (S.gitState === "no-git")
+    return;
+  if (!await gitReady(host, b))
+    return;
+  const repoOk = new Map;
+  const failed2 = (id) => (err) => startFailed(host, id, err);
+  const queued = [];
+  for (const t of ready(b)) {
+    if (agentsBusy() >= b.max_parallel)
+      break;
+    if (busyHere(t.id))
+      continue;
+    if (projectGone(t))
+      continue;
+    const repo = repoOf(t);
+    if (!plainTask(t) && (repo === S.root ? S.gitRoot !== "ok" : !(repoOk.get(repo) ?? (repoOk.set(repo, await gitReady(host, b, repo)), repoOk.get(repo)))))
+      continue;
+    const q = await queueWorker(host, t.id).catch(async (err) => (await failed2(t.id)(err), null));
+    if (q)
+      queued.push(q.started.catch(failed2(t.id)));
+  }
+  await Promise.all(queued);
+}
+startNext.pump = pump;
+async function startFailed(host, id, err) {
+  await change(host, (x) => patchTask(x, id, { status: "failed", note: `couldn't start: ${err.message.slice(0, 200)}`, ...endedBy(find(x, id), now(), "stopped", "couldn't start") }, now()));
+  tellLead(host, `${id} couldn't start: ${err.message.slice(0, 300)}`);
+}
+async function startNow2(host, id, line) {
+  const q = await queueWorker(host, id).catch(async (err) => (await startFailed(host, id, err), null));
+  if (!q)
+    return false;
+  await change(host, (x) => {
+    const cur = find(x, id);
+    return cur?.status === "doing" ? patchTask(x, id, { timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "run-now", line)) }, now()) : x;
+  }).catch(() => {
+    return;
+  });
+  q.started.catch((err) => startFailed(host, id, err));
+  return true;
+}
+async function queueWorker(host, id) {
+  if (busyHere(id))
+    return null;
+  starting.add(id);
+  onPurpose.delete(id);
+  let queued = false;
+  try {
+    const listed = await agentsNow2(host);
+    if (!listed)
+      return null;
+    const agents2 = [...listed, ...knownWorkers()].filter((a) => !stopped.has(a.id) && !debriefing(a.id));
+    const b = await load(host);
+    const t0 = find(b, id);
+    if (!mayStart(t0, agents2.map(agentState), S.N.name))
+      return null;
+    const plain2 = plainTask(t0);
+    if (projectGone(t0))
+      return null;
+    if (!plain2 && (repoOf(t0) === S.root ? S.gitRoot !== "ok" : !await taskGitReady(host, b, t0)))
+      return null;
+    if (!plain2 && await mergedBeforeStart(host, t0))
+      return null;
+    if (!plain2 && await waitIfBranchGone(host, b, t0, "start"))
+      return null;
+    const tryNo2 = t0.attempts > 0 && goOnRun(t0.runs, now()) ? t0.attempts : t0.attempts + 1;
+    const { dir, branch, behind, why, merged, commit } = await prepareWorktree(host, { ...t0, attempts: tryNo2 }, intoOf(t0), true);
+    const reports2 = await copyReports(host, t0, dir).catch(() => []);
+    const roles2 = await loadRoles(host);
+    await loadKinds(host).catch(() => {
+      return;
+    });
+    const t = await change(host, (x) => {
+      const cur = find(x, id);
+      if (!mayStart(cur, agents2.map(agentState), S.N.name))
+        return [x, null];
+      const at2 = now();
+      const goOn = cur.attempts > 0 ? goOnRun(cur.runs, at2) : null;
+      const attempts = goOn ? cur.attempts : cur.attempts + 1;
+      const upToDate = merged ? { timeline: withTimeline(cur.timeline, at2, tryEntry({ ...cur, attempts }, "stage", `brought up to date with ${intoOf(cur)} (${plural(merged, "commit")})`)) } : {};
+      const clash = why === "clash" && !cur.merge_main ? { merge_main: true } : {};
+      const y = patchTask(x, id, { status: "doing", live: { session: S.me, phase: "claimed", ...goOn ? sameTryTime(cur.timeline, attempts, at2) : {} }, attempts, branch, note: claimNote(host), runs: addCommits(goOn ?? startRun(cur.runs, at2, !!cur.merge_main || why === "clash"), commit ? [commit] : []), ...upToDate, ...clash }, at2);
+      return [y, find(y, id)];
+    });
+    if (!t)
+      return null;
+    const before = find(b, id);
+    const role = findRole(roles2, roleOf(t));
+    const still = async () => {
+      if (!S.enabledNow)
+        return false;
+      if (!await drivesHere(host))
+        return false;
+      const cur = find(await load(host), id);
+      return cur?.status === "doing" && cur.live?.session === S.me && cur.attempts === t.attempts;
+    };
+    const plainNote = plain2 ? `
+
+You work in a plain folder (no git, no branch). The board's projects are folders you may read, but never write into: ${Object.entries(S.projects).map(([n, p]) => `${n}: ${p}`).join(", ")}. Read them with your file tools. Nothing you leave here is kept: put what the owner needs in your report.` : "";
+    const errandOut = (x) => workflowOf(x).writesOutside ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [];
+    const spawn = startAgent(host, { kind: "worker", prompt: WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince2(host, t, dir, Date.parse(now()))) + plainNote + (errandOut(t).length ? `
+
+You may write here (outside the project): ${errandOut(t).join(", ")}` : "") + reportsNote(reports2, t.details) + behindNote(behind, intoOf(t), why), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...role?.tools ? { tools: role.tools } : {}, ...isProseRole(role) && workflowOf(t).end === "merge" ? { prose: true } : {}, ...errandOut(t).length || workflowOf(t).end === "merge" && t.files?.length ? { files: workflowOf(t).end === "done" ? errandOut(t) : t.files } : {}, cwd: dir, ...role?.model ? { model: role.model } : {} }, still);
+    queued = true;
+    queuedWorkers.set(id, { task: id, worktree: dir, branch, since: Date.now() });
+    return { started: workerStarted(host, id, before, dir, branch, spawn, t.attempts).finally(() => (starting.delete(id), queuedWorkers.delete(id))) };
+  } finally {
+    if (!queued)
+      starting.delete(id);
+  }
+}
+async function workerStarted(host, id, before, dir, branch, spawn, claimed) {
+  let agentId;
+  try {
+    const spawned = await spawn;
+    if (!spawned.agentId)
+      throw new Error("the worker did not start");
+    agentId = spawned.agentId;
+  } catch (err) {
+    if (startCancelled(err)) {
+      if (!onPurpose.has(id))
+        await change(host, (x) => {
+          const cur2 = find(x, id);
+          return cur2?.status === "doing" && cur2.live?.phase === "claimed" && cur2.attempts === claimed && !handedBack(cur2) ? putTask(x, unclaimed(cur2, now())) : x;
+        }).catch(() => {
+          return;
+        });
+      return;
+    }
+    const misses = notReady.get(id) ?? 0;
+    if (!notReadyYet(err) || onNotReady(misses) === "fail") {
+      notReady.delete(id);
+      throw err;
+    }
+    notReady.set(id, misses + 1);
+    await change(host, (x) => find(x, id)?.status === "doing" && find(x, id)?.live?.session === S.me ? patchTask(x, id, { status: "todo", attempts: before.attempts, branch: before.branch, note: before.note, runs: before.runs }, now()) : x);
+    return;
+  }
+  notReady.delete(id);
+  workers.set(agentId, { task: id, worktree: dir, branch, since: Date.now() });
+  await change(host, (x) => {
+    const cur2 = find(x, id);
+    if (cur2?.status !== "doing")
+      return x;
+    const at2 = now();
+    const again = restartsOf(cur2.runs?.at(-1)).at(-1);
+    const entry = again && !workerIdOf(cur2) ? workerRestartedEntry(cur2, again.why) : workerStartedEntry(cur2, !!cur2.runs?.at(-1)?.merge_main, workerName(S.N.name, id));
+    const line = cur2.attempts === claimed ? { timeline: withTimeline(cur2.timeline, at2, entry) } : {};
+    return patchTask(x, id, { runs: withWorkerStart(cur2.runs, agentId, at2), ...cur2.live?.phase === "claimed" ? { note: "worker on it", live: { phase: "worker" } } : {}, ...line }, at2);
+  });
+  const cur = find(await load(host), id);
+  if (cur?.status === "doing" && cur.attempts === claimed && cur.live?.wrap_up)
+    await host.agents.send(agentId, WRAP_UP_TEXT).catch(() => {
+      return;
+    });
+}
+async function mergedBeforeStart(host, t) {
+  if (!(t.attempts > 0))
+    return false;
+  const sha = mergedThisTry(t) ?? await alreadyMerged(host, t).catch(() => null);
+  if (!sha)
+    return false;
+  const done = await change(host, (x) => {
+    const cur = find(x, t.id);
+    if (!cur || cur.status !== "todo" || cur.attempts !== t.attempts)
+      return [x, false];
+    return [putTask(x, mergedDone(cur, sha, "tried again", now())), true];
+  });
+  if (done)
+    tellLead(host, `✓ ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`);
+  return done;
+}
+var knownWorkers = () => [...workers].map(([id, w]) => ({ id, kind: "worker", status: "running", description: w.task }));
+var ORPHAN_WAIT_MS = 20000;
+async function waitEnded(host, ids, ms3) {
+  if (!ids.length)
+    return [];
+  const until = Date.now() + ms3;
+  for (let waited = 0;; waited += 500) {
+    const agents2 = await agentsNow2(host);
+    const alive = agents2 ? agents2.filter((a) => ids.includes(a.id) && !ENDED_STATUSES.includes(a.status)) : ids.map((id) => ({ id, kind: "worker", status: "running" }));
+    if (!alive.length || waited >= ms3 || Date.now() > until)
+      return alive;
+    aboutToWait();
+    await host.clock.sleep(500);
+  }
+}
+function workerFinished(host, agentId, answer, end2 = { reason: "answer" }, tokens, cost) {
+  return timed(host, "workerFinished", () => workerFinishedNow(host, agentId, answer, end2, tokens, cost));
+}
+async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
+  const w = workers.get(agentId);
+  if (!w)
+    return;
+  workers.delete(agentId);
+  if (finishing.has(w.task))
+    return;
+  const at2 = now();
+  heard.workers[w.task] = at2;
+  heard.last = { what: `${w.task} worker report`, at: at2 };
+  finishing.add(w.task);
+  let tryNo2;
+  let limitMs = finishLimitMs(0);
+  const ended = now();
+  const bySymcc = await stoppedBySymcc(host, agentId, end2);
+  let restarted = false;
+  const letGo = holdPublish(host);
+  handBackHolds.set(w.task, letGo);
+  try {
+    tryNo2 = await change(host, (x) => {
+      const t = find(x, w.task);
+      if (t?.status !== "doing")
+        return [x, undefined];
+      if (handedBack(t) || notThisTry(t, agentId))
+        return [x, null];
+      if (bySymcc && !t.live?.wrap_up && !t.live?.ask && !t.live?.refused?.length) {
+        restarted = true;
+        const runs2 = t.runs?.length ? withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== undefined ? { cost } : {} }) : t.runs;
+        return [putTask(x, backToTodo({ ...t, ...runs2 ? { runs: runs2 } : {} }, SYMCC_STOPPED_NOTE, ended)), null];
+      }
+      limitMs = finishLimitMs(mergeTestCount(x, t), testMinutesOf(x));
+      return [patchTask(x, w.task, { live: { checking: { step: "prep", at: ended }, phase: undefined, time_ask: undefined }, timeline: withTimeline(t.timeline, ended, workerHandedBackEntry(t, workerName(S.N.name, t.id))), ...t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== undefined ? { cost } : {} }), ended) } : {} }, ended), t.attempts];
+    });
+  } catch {
+    keptHandBacks.set(agentId, { w, answer, end: end2, tokens, cost });
+    finishing.delete(w.task);
+    handBackHolds.delete(w.task);
+    await letGo();
+    return;
+  }
+  if (tryNo2 === null) {
+    finishing.delete(w.task);
+    handBackHolds.delete(w.task);
+    await letGo();
+    if (restarted)
+      await pump(host);
+    return;
+  }
+  if (tryNo2 !== undefined && end2.reason === "answer" && !stopped.has(agentId))
+    startDebrief(host, agentId, w.task, tryNo2, answer);
+  try {
+    await finishUnderLimit(host, w.task, tryNo2, limitMs, (gaveUp, over, limit) => finishWork(host, agentId, w, answer, end2, gaveUp, over, limit));
+  } finally {
+    handBackHolds.delete(w.task);
+    await letGo();
+  }
+}
+async function finishUnderLimit(host, id, tryNo2, limitMs, step) {
+  let beat = null;
+  try {
+    if (tryNo2 !== undefined)
+      beat = everyMs(host, FINISH_BEAT_MS, () => void markFinishing(host, id, tryNo2).catch(() => {
+        return;
+      }));
+    const how = await withLimit(host, tryNo2 === undefined ? null : limitMs, step);
+    if (how === OVER) {
+      beat?.cancel();
+      beat = null;
+      finishing.delete(id);
+      await finishRanOver(host, id, tryNo2, limitMs);
+    }
+  } finally {
+    beat?.cancel();
+    await endFinishing(host, id, tryNo2);
+  }
+  await checkerAgainNow(host, id);
+  await pump(host);
+}
+async function endFinishing(host, id, tryNo2) {
+  if (tryNo2 !== undefined)
+    await markFinishing(host, id, tryNo2, false).catch(() => {
+      return;
+    });
+  finishing.delete(id);
+  await endCheck(host, id);
+}
+var SYMCC_STOPPED_NOTE = `restarted: its worker was stopped by a reload or a takeover`;
+function workerRestartedEntry(t, why) {
+  const w = why.trim();
+  const reason = !w ? "" : /^after\b/.test(w) ? ` ${w}` : `: ${w}`;
+  const role = roleOf(t);
+  return ["stage", `try ${t.attempts}: worker restarted${reason}${role === DEFAULT_ROLE ? "" : ` (role ${role})`}`, { try: Number(t.attempts) || 0 }];
+}
+var keptHandBacks = new Map;
+var keptFor = (id) => [...keptHandBacks.values()].some((k) => k.w.task === id);
+function resumeKept(host) {
+  for (const [agentId, k] of [...keptHandBacks]) {
+    keptHandBacks.delete(agentId);
+    workers.set(agentId, k.w);
+    workerFinished(host, agentId, k.answer, k.end, k.tokens, k.cost).catch(() => {
+      return;
+    });
+  }
+}
+async function checkerAgainNow(host, id) {
+  if (!checkerAgain.delete(id))
+    return;
+  const agents2 = await agentsNow2(host);
+  if (agents2)
+    await restartCheckers(host, agents2).catch(() => {
+      return;
+    });
+}
+async function lateHandBack(host, agentId) {
+  if (isOwnAgent(agentId))
+    return false;
+  const b = await load(host).catch(() => null);
+  const t = b?.tasks.find((x) => workerIdOf(x) === agentId);
+  if (!t || t.status !== "doing" || t.live?.session !== S.me || finishing.has(t.id) || starting.has(t.id) || handedBack(t))
+    return false;
+  if (hasWorker(t.id))
+    return false;
+  workers.set(agentId, { task: t.id, worktree: worktreeDir(t.id), branch: taskBranch(t), since: workerSince(t.runs?.at(-1)) ?? Date.now() });
+  return true;
+}
+async function agentOnBoard(host, agentId) {
+  if (!agentId || !S.root)
+    return;
+  const b = await load(host);
+  const chk = b.tasks.find((x) => x.status === "doing" && checkerIdOf(x) === agentId);
+  const t = b.tasks.find((x) => workerIdOf(x) === agentId);
+  const was = !chk && !t ? b.tasks.find((x) => onTask(x, agentId)) : undefined;
+  const found = chk ? { kind: "checker", task: chk.id, worktree: worktreeDir(chk.id) } : !t ? was ? { kind: "ended", task: was.id } : undefined : t.status !== "doing" || handedBack(t) || starting.has(t.id) || queuedWorkers.has(t.id) ? { kind: "ended", task: t.id } : { kind: "worker", worker: { task: t.id, worktree: worktreeDir(t.id), branch: taskBranch(t), since: runStart(t) } };
+  if (found)
+    rememberOnBoard(agentId);
+  return found;
+}
+function runStart(t) {
+  return workerSince(t.runs?.at(-1)) ?? Date.now();
+}
+async function workerOf2(host, agentId) {
+  const w = workers.get(agentId);
+  if (w)
+    return w;
+  const on = await agentOnBoard(host, agentId);
+  return on?.kind === "worker" ? on.worker : undefined;
+}
+async function stopChecks(host, why) {
+  const back = [];
+  const review2 = [];
+  for (const id of [...finishing, ...approving]) {
+    if (stopAsked.has(id) || back.includes(id) || review2.includes(id))
+      continue;
+    const kind = await change(host, (x) => {
+      const cur = find(x, id);
+      if ((cur?.status === "review" || cur?.status === "waiting") && approving.has(id))
+        return [x, "review"];
+      if (cur?.status !== "doing" || !finishing.has(id))
+        return [x, null];
+      const y = patchTask(x, id, { status: "todo", note: `stopped: ${why} while its work was being checked; nothing merged, continues when it is on again`, timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, `${why} while its work was being checked; nothing merged, its files are kept`)), ...endedBy(cur, now(), "stopped", `${why} while its work was being checked`) }, now());
+      return [y, "back"];
+    });
+    if (!kind)
+      continue;
+    stopAsked.set(id, `stopped because ${why}`);
+    offAsked.set(id, why);
+    (kind === "back" ? back : review2).push(id);
+  }
+  return { back, review: review2 };
+}
+function stoppedChecksText(s) {
+  const out = [];
+  if (s.back.length)
+    out.push(`${s.back.join(", ")} ${s.back.length === 1 ? "was" : "were"} being tested and merged and went back to todo`);
+  if (s.review.length)
+    out.push(`${s.review.join(", ")} ${s.review.length === 1 ? "was" : "were"} already merging and stayed in review`);
+  return out.length ? `${out.join("; ")} (if a merge had already happened, that task is done)` : "";
+}
+var checkingNow = (id) => finishing.has(id) || approving.has(id);
+var CHECKING_TEXT = (id) => `${id} is being tested and merged`;
+var mergingNow = (id) => approving.has(id);
+var MERGING_TEXT = (id) => `${id} is being merged; wait a moment`;
+async function restartCheckers(host, agents2) {
+  const b = await load(host).catch(() => null);
+  if (!b || !onHere(b))
+    return;
+  const live2 = liveDriver(await readLeadText(host), Date.now());
+  const adoptedIds = new Set([...adoptedCheckers.values()].map((v) => v.id));
+  const running = new Set([...checkerRuns].filter(([id]) => !adoptedIds.has(id)).map(([, r]) => r.task));
+  const checkerAlive = (id) => agents2.some((a) => a.name === checkerName(S.N.name, id) && !stopped.has(a.id) && !ENDED_STATUSES.includes(a.status));
+  const lost = b.tasks.filter((t) => t.status === "doing" && t.live?.phase === "checker" && handedBack(t) && ownedHere(t, S.me, live2) && !busyHere(t.id) && !running.has(t.id) && !onPurpose.has(t.id) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)));
+  for (const t of lost)
+    checkAgain(host, t).catch(() => {
+      return;
+    });
+}
+async function checkAgain(host, t0, moved = false) {
+  const id = t0.id;
+  const tryNo2 = t0.attempts;
+  if (finishing.has(id))
+    return;
+  finishing.add(id);
+  let go;
+  try {
+    const b2 = await load(host);
+    const t2 = find(b2, id);
+    if (!t2 || !sameTry(t2, t0) || t2.live?.phase !== "checker")
+      return;
+    const sha = mergedThisTry(t2) ?? (S.gitState === "ok" ? await alreadyMerged(host, t2).catch(() => null) : null);
+    if (sha) {
+      const done = await change(host, (x) => {
+        const cur = find(x, id);
+        return cur && cur.status === "doing" && sameTry(cur, t0) ? [putTask(x, mergedDone(cur, sha, "checked again", now())), true] : [x, false];
+      });
+      if (done)
+        tellLead(host, `✓ ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`);
+      return;
+    }
+    const dir2 = worktreeDir(id);
+    const note2 = "restarted: its checker stopped when the plugin reloaded, and its folder couldn't be read to start it again";
+    if (await folderGone(host, t0, note2, `${id} "${t2.title}": its checker stopped when the plugin reloaded and could not be started again (its folder couldn't be read), so it goes back to todo; the next try goes on from the same branch. This is not counted as a retry.`))
+      return;
+    if (!adoptedCheckers.has(id))
+      await change(host, (x) => {
+        const cur = find(x, id);
+        const runs2 = cur && sameTry(cur, t0) ? withLostCheckerEnd(cur.runs, cur.live?.checking?.at) : undefined;
+        return cur && runs2 && runs2 !== cur.runs ? patchTask(x, id, { runs: runs2 }, cur.updated_at) : x;
+      }).catch(() => {
+        return;
+      });
+    await markFinishing(host, id, tryNo2).catch(() => {
+      return;
+    });
+    if (!moved && !checkerNotReady.has(id) && !adoptedCheckers.has(id))
+      noteForLead(`${id} "${t2.title}": its checker stopped when the plugin reloaded, so I started a new checker on the same work. This is not counted as a retry; nothing to do.`);
+    go = { b: b2, t: t2, dir: dir2 };
+  } finally {
+    if (!go)
+      await endFinishing(host, id, tryNo2);
+  }
+  const { b, t, dir } = go;
+  await finishUnderLimit(host, id, tryNo2, finishLimitMs(mergeTestCount(b, t), testMinutesOf(b)), (gaveUp, over, limit) => checkerStepAgain(host, t, b, dir, true, gaveUp, over, limit, moved));
+}
+async function folderGone(host, t0, note2, tell) {
+  const head = await git(host, ["rev-parse", "-q", "--verify", "HEAD"], worktreeDir(t0.id)).catch(() => null);
+  if (head && head.exitCode === 0 && head.stdout.trim())
+    return false;
+  const back = await change(host, (x) => {
+    const cur = find(x, t0.id);
+    return cur && sameTry(cur, t0) ? [putTask(x, backToTodo(cur, note2, now())), true] : [x, false];
+  });
+  if (back)
+    noteForLead(tell);
+  return true;
+}
+async function checkerStepAgain(host, t, b, dir, fromChecker, gaveUp, release, limit, moved = false) {
+  const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
+  const made = [];
+  const why = fromChecker ? stop() : undefined;
+  if (fromChecker && !moved && !why && !adoptedCheckers.has(t.id))
+    await cleanFolder(host, dir);
+  const adoptedWas = fromChecker && !why && adoptedCheckers.has(t.id);
+  const waited = adoptedWas ? await afterChecker(host, t, b, dir, made, stop, true) : undefined;
+  const checker2 = fromChecker || checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some((h) => h.text === checkerLine(tryLabel(t), { ok: true }));
+  const r = why ? taskWasResult(why) : await checkAndMerge(host, t, dir, b, "finish", made, stop, false, release, limit, adoptedWas ? async () => waited : checker2 ? checkerFirst(host, t, b, dir, made, stop, true) : undefined).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
+  if (r.again)
+    return;
+  await finishTail(host, t, b, r, made, await reportSummary(host, t), dir, workerIdOf(t), gaveUp);
+}
+async function mergeAgain(host, t0) {
+  const id = t0.id;
+  const tryNo2 = t0.attempts;
+  let go;
+  try {
+    const b2 = await load(host);
+    const t2 = find(b2, id);
+    if (!t2 || !sameTry(t2, t0))
+      return;
+    const dir2 = worktreeDir(id);
+    const note2 = "restarted: its test and merge stopped before the end (the plugin reloaded), and its folder couldn't be read to test it again";
+    if (await folderGone(host, t0, note2, `${id} "${t2.title}": its test and merge stopped when the plugin reloaded and could not be started again (its folder couldn't be read), so it goes back to todo; the next worker goes on from the same folder and branch.`))
+      return;
+    await noteAgain(host, t2, RELOAD_AGAIN);
+    await markFinishing(host, id, tryNo2).catch(() => {
+      return;
+    });
+    noteForLead(`${id} "${t2.title}": its test and merge stopped when the plugin reloaded, so I put the same branch back in the merge line to test and merge it again. This is not a new try; nothing to do.`);
+    go = { b: b2, t: t2, dir: dir2 };
+  } finally {
+    if (!go)
+      await endFinishing(host, id, tryNo2);
+  }
+  const { b, t, dir } = go;
+  await finishUnderLimit(host, id, tryNo2, finishLimitMs(mergeTestCount(b, t), testMinutesOf(b)), (gaveUp, over, limit) => checkerStepAgain(host, t, b, dir, false, gaveUp, over, limit));
+}
+var onPurpose = new Map;
 var queuedNeverStarted = (t) => t.status === "doing" && t.live?.phase === "claimed" && !handedBack(t) && !starting.has(t.id) && !queuedWorkers.has(t.id);
 function unclaimed(t, at2) {
   const { live: _l, runs: _r, ...rest } = t;
@@ -18112,10 +18125,10 @@ var repoOf = (t) => {
   const p = taskProject(t);
   if (p === undefined)
     return S.root;
-  const path2 = projectPath(p);
-  if (!path2)
+  const path3 = projectPath(p);
+  if (!path3)
     throw new Error(`'${String(p).slice(0, 80)}' is not in this board's project table`);
-  return path2;
+  return path3;
 };
 async function currentBranch($, cwd = S.root) {
   if (!S.root)
@@ -18318,7 +18331,7 @@ function noProjectText(b) {
 }
 var workspaceText = () => `This folder holds several repos, so ${S.N.name} won't set up one git repo over them. Add each repo as a project (${S.N.name} settings with project and path), or open ${S.W.app} in one repo.`;
 async function holdsRepos($) {
-  const dirs = async (path2) => (await $.fs.list(path2).catch(() => [])).filter((e) => e.kind === "dir" && !e.name.startsWith(".") && e.name !== "node_modules" && e.name !== S.N.dir).map((e) => e.name);
+  const dirs = async (path3) => (await $.fs.list(path3).catch(() => [])).filter((e) => e.kind === "dir" && !e.name.startsWith(".") && e.name !== "node_modules" && e.name !== S.N.dir).map((e) => e.name);
   for (const a of await dirs(S.root)) {
     if (await $.fs.exists(`${S.root}/${a}/.git`))
       return true;
@@ -20857,9 +20870,9 @@ async function bothNames(look, dir) {
   });
   return real && real !== dir ? [dir, real] : [dir];
 }
-async function realEdit($, path2, worktree, roots) {
-  const asIs = { path: path2, worktree: [worktree], root: [...roots] };
-  const p = editTarget(path2);
+async function realEdit($, path3, worktree, roots) {
+  const asIs = { path: path3, worktree: [worktree], root: [...roots] };
+  const p = editTarget(path3);
   const root = roots[0] ?? "";
   if (!p || !worktree.startsWith("/") || !root.startsWith("/"))
     return asIs;
@@ -20936,12 +20949,12 @@ async function judgeEdit($, agentId, touch, who, cwd, kindOf2) {
   if (!t || workflowOf(t).end !== "merge")
     return;
   who.try = t.attempts;
-  const path2 = blockedEdit(real.path, real.worktree, t.files, S.N.dir, await scratchOn($, w.worktree));
-  if (!path2)
+  const path3 = blockedEdit(real.path, real.worktree, t.files, S.N.dir, await scratchOn($, w.worktree));
+  if (!path3)
     return;
-  if (!t.live?.refused?.includes(path2))
-    await recordOnTry($, w, t.attempts, (cur) => cur.live?.refused?.includes(path2) ? null : { refused: [...cur.live?.refused ?? [], path2] }).catch(() => false);
-  return { text: blockedEditText(path2), guard: "files", what: path2 };
+  if (!t.live?.refused?.includes(path3))
+    await recordOnTry($, w, t.attempts, (cur) => cur.live?.refused?.includes(path3) ? null : { refused: [...cur.live?.refused ?? [], path3] }).catch(() => false);
+  return { text: blockedEditText(path3), guard: "files", what: path3 };
 }
 async function listedKind($, agentId) {
   const list2 = await Promise.resolve().then(() => $.agents.list()).catch(() => {
@@ -22139,10 +22152,10 @@ async function leadUsage($, session) {
   const home = await $.env("HOME") || await $.env("USERPROFILE");
   if (!home || !session)
     return { leadProblem: "can't find Copilot's session log (no session or HOME)" };
-  const path2 = `${home}/.copilot/session-state/${session}/events.jsonl`;
-  const text = await $.fs.read(path2).catch(() => null);
+  const path3 = `${home}/.copilot/session-state/${session}/events.jsonl`;
+  const text = await $.fs.read(path3).catch(() => null);
   if (text === null)
-    return { leadProblem: `no session log at ${shortHome(path2, home)}` };
+    return { leadProblem: `no session log at ${shortHome(path3, home)}` };
   const lead2 = leadCalls(text, session);
   return { lead: lead2, leadSessions: lead2.length ? 1 : 0, leadFrom: LEAD_LOGS };
 }
@@ -22551,7 +22564,7 @@ function copilotAgents(o) {
   const waitMs = o.waitMs ?? 20000;
   const pollMs = o.pollMs ?? 100;
   const keepMs = o.keepMs ?? 10 * 60000;
-  const ready2 = o.ready ?? ((id) => workers.has(id) || scoutRuns.has(id) || checkerRuns.has(id));
+  const ready3 = o.ready ?? ((id) => workers.has(id) || scoutRuns.has(id) || checkerRuns.has(id));
   const ended = (r) => r.status === "completed" || r.status === "failed" || r.status === "killed";
   const close = async (r) => {
     if (r.closed)
@@ -22599,7 +22612,7 @@ function copilotAgents(o) {
   };
   const run2 = async (r, a) => {
     const clock = o.host().clock;
-    for (const until = Date.now() + waitMs;!await Promise.resolve(ready2(r.id, a.kind)).catch(() => false); ) {
+    for (const until = Date.now() + waitMs;!await Promise.resolve(ready3(r.id, a.kind)).catch(() => false); ) {
       if (Date.now() >= until || r.status !== "pending") {
         if (r.status === "pending")
           finish(r, { answer: `${name} never recorded this ${a.kind}, so it was not started`, end: { reason: "error" }, isAborted: false, tokens: undefined });

@@ -11,7 +11,9 @@ import { S, approving } from './state'
 import { type Host } from '../host'
 import { load, change, now } from './store'
 import { tellLead } from './tell'
-import { OVER, endCheck, endInvestigation, everyMs, holdForFiles, landIfMerged, markChecking, offAsked, outcomes, pump, ranOverText, ranOverTry, settle, stopAsked, waitIfBranchGone, withLimit } from './workers'
+import { pump } from './workers'
+import { OVER, endCheck, everyMs, markChecking, offAsked, ranOverText, ranOverTry, stopAsked, withLimit } from './limits'
+import { endInvestigation, holdForFiles, landIfMerged, outcomes, settle, waitIfBranchGone } from './finish'
 
 /** How task `id`'s last Approve, Done, Keep as a note or Merge now ended (see outcomes); undefined when none ran. */
 export const mergeOutcome = (id: string) => outcomes.get(id)

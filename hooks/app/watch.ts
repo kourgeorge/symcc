@@ -16,7 +16,8 @@ import { load, change, now } from './store'
 import { tellLead, noteForLead } from './tell'
 import { mergeWaiting } from './approve'
 import { cleanLeftoverTmp, stopOrphans, timedOut, askOvertime, wrapUp } from './cleanup'
-import { afterMs, checkingNow, keptFor, mergeAgain, onPurpose, pump, queuedNeverStarted, restartCheckers, resumeKept, sameTry, unclaimed } from './workers'
+import { checkingNow, keptFor, mergeAgain, onPurpose, pump, queuedNeverStarted, restartCheckers, resumeKept, unclaimed } from './workers'
+import { afterMs, sameTry } from './limits'
 
 /**
  * The regular check's part for tasks whose finished work waits only for the owner's files

@@ -5,7 +5,7 @@ import { S, workers, starting, finishing, approving, keptDirty, scratchUse } fro
 import { type Host, agentState } from '../host'
 import { load, path } from './store'
 import { tellLead } from './tell'
-import { agentsNow } from './workers'
+import { agentsNow } from './finish'
 import { git, gitOk, asSymcc, repoOf, plainTask, projectGone, branchExists } from './git'
 
 // A task's worker folder, from making it to removing it (T-1207: moved here from git.ts).

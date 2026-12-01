@@ -7,6 +7,8 @@ import * as boardMode from '../hooks/app/board-mode'
 import * as cleanup from '../hooks/app/cleanup'
 import * as approveMod from '../hooks/app/approve'
 import * as watch from '../hooks/app/watch'
+import * as limits from '../hooks/app/limits'
+import * as finish from '../hooks/app/finish'
 
 const BOARD_MODE = ['haltWorkers', 'haltAll', 'stopWorker', 'setBoardMode', 'setSymcc', 'stopForQuit']
 const CLEANUP = ['LIVE', 'stopOrphans', 'RELOAD_SETTLE_MS', 'cleanLeftoverTmp', 'timedOut', 'overtimeLeadText', 'askOvertime', 'wrapUp', 'answerOvertime']
@@ -38,5 +40,21 @@ test('T-755: approve and merge functions come from approve.ts, the regular check
     expect(name in watch).toBe(true)
     expect(name in workers).toBe(false)
   }
-  for (const name of ['endInvestigation', 'fullAnswer', 'restartCheckers', 'checkAgain', 'mergeAgain', 'settle', 'onPurpose', 'unclaimQueued']) expect(name in workers).toBe(true)
+  for (const name of ['restartCheckers', 'checkAgain', 'mergeAgain', 'onPurpose', 'unclaimQueued']) expect(name in workers).toBe(true)
+})
+
+// T-1322: the time-limit helpers and shared check marks moved to limits.ts, finishing a try and settling its check to finish.ts.
+// The imports go limits.ts <- finish.ts <- workers.ts: neither new file imports workers.ts (finish.ts reaches pump through limits.ts's startNext).
+const LIMITS = ['OVER', 'withLimit', 'afterMs', 'everyMs', 'ranOverTry', 'ranOverText', 'finishRanOver', 'markChecking', 'markFinishing', 'endCheck', 'stoppedBySymcc', 'notThisTry', 'sameTry']
+const FINISH = ['finishWork', 'saveReport', 'endFailure', 'settle', 'holdForFiles', 'endInvestigation', 'fullAnswer', 'landIfMerged', 'waitIfBranchGone']
+
+test('T-1322: limit helpers come from limits.ts, finish and settle from finish.ts, none from workers.ts', () => {
+  for (const name of LIMITS) {
+    expect(name in limits).toBe(true)
+    expect(name in workers).toBe(false)
+  }
+  for (const name of FINISH) {
+    expect(name in finish).toBe(true)
+    expect(name in workers).toBe(false)
+  }
 })
