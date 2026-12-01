@@ -408,7 +408,7 @@ window.acquireVsCodeApi = () => ({
       if (page) send({ type: 'go', page })
       return
     }
-    if (msg.type === 'restart' || msg.type === 'log' || msg.type === 'session' || msg.type === 'open-file' || msg.type === 'open-board' || msg.type === 'open-settings') return
+    if (msg.type === 'restart' || msg.type === 'log' || msg.type === 'session' || msg.type === 'open-file' || msg.type === 'open-board' || msg.type === 'open-settings' || msg.type === 'providers-set' || msg.type === 'api-key') return
     // the extension writes symcc.<key>; one serve runs with restarts it, so the board comes again with it
     if (msg.type === 'editor-setting') {
       editor.settings = { ...editor.settings, [msg.key]: msg.value }

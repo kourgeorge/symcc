@@ -14,7 +14,7 @@
 //
 // Command line: node serve.mjs --root <project> [--agents <name>] [--lead-model <id>] [--worker-model <id>]
 //               [--state-dir <folder>] [--plugin-root <symcc>] [--sandbox on] [--sandbox-writable <folders>]
-//               [--tool-list off] [--check-calls off] [--undo-check off]
+//               [--tool-list off] [--check-calls off] [--undo-check off] [--models stdin]
 //   --agents      whose agents run the lead and the workers ("cursor" when absent); serve lists the choices (AgentChoice)
 //   --state-dir   where serve keeps the window's chat and the lead's settings (the editor's storage for the workspace)
 //   --sandbox     "on": each worker's shell commands run in a sandbox where they can write only in its own folder and
@@ -27,6 +27,9 @@
 //                 when a worker hands back and before a merge stay ("on" when absent)
 //   --undo-check  "off": a worker that changed files outside its task's files hands back as it is, without a turn to
 //                 undo them; the merge then refuses its try ("on" when absent)
+//   --models      "stdin": the extension's first line on stdin is a models line (ExtensionLine "models": the owner's
+//                 own providers, their keys and the Cursor API key); serve waits for it a few seconds before it
+//                 starts an agent. Keys travel only that way, never on the command line or in the environment.
 // Environment:  HTTPS_PROXY, HTTP_PROXY, NO_PROXY (and lower case): the proxy serve's network calls go through.
 //               CURSOR_RIPGREP_PATH: the editor's ripgrep, for the Cursor agents' search tool.
 //               COPILOT_CLI_PATH: the GitHub Copilot CLI to run Copilot's agents with (else copilot on the PATH).
@@ -49,9 +52,10 @@ export type BoardPage = 'now' | 'board' | 'trees' | 'scouts' | 'memory' | 'setti
  * notice says why). A symcc from before the sandbox takes no notice of --sandbox and sends no `sandbox`: an extension
  * that asked for it then tells the owner. `safety` says what became of --tool-list, --check-calls and --undo-check
  * (true: on); a symcc from before them sends none and keeps all three on, which an extension that turned one off tells
- * the owner.
+ * the owner. `models` true: serve takes models lines; a symcc from before them sends none and runs only the agents'
+ * own models, which an extension with providers or a Cursor API key set tells the owner.
  */
-export type ReadyEvent = { event: 'ready'; version: string; protocol: number; sandbox?: boolean; safety?: { toolList: boolean; checkCalls: boolean; undoCheck: boolean } }
+export type ReadyEvent = { event: 'ready'; version: string; protocol: number; sandbox?: boolean; safety?: { toolList: boolean; checkCalls: boolean; undoCheck: boolean }; models?: boolean }
 
 /** What serve asks the editor to do. */
 export type EditorAction =
@@ -103,7 +107,54 @@ export type ExtensionLine =
   | { id: number; op: 'worktree-base'; path: string; file: string }
   /** a slash command of symcc's (without the slash, e.g. symcc-init); answers its text */
   | { id: number; op: 'command'; name: string; args?: string }
+  /**
+   * the owner's own providers and the keys: first when serve was started with --models stdin, then again whenever one
+   * changes; agents started after it use it, the running ones keep theirs. A symcc from before answers it with an error.
+   */
+  | ({ op: 'models' } & ModelsConfig)
   | { op: 'stop' }
+
+/** The API a provider of the owner's own speaks, as the GitHub Copilot runtime names it ("openai": any OpenAI-compatible server). */
+export type ProviderType = 'openai' | 'azure' | 'anthropic' | 'google'
+
+/** One model of a provider. `id`: the name the endpoint knows it by (on Azure, its deployment's). */
+export type ProviderModel = {
+  id: string
+  /** the name the menus show (`id` when none) */
+  name?: string
+  /** its context window and the most tokens of one answer, for a model the runtime doesn't know by `id` */
+  contextTokens?: number
+  outputTokens?: number
+  /** whether it takes pictures; every model must call tools, as symcc's agents work through them */
+  vision?: boolean
+  /** the reasoning efforts it takes (low, medium, high, ...); none: it has no such choice */
+  efforts?: string[]
+}
+
+/**
+ * A model provider of the owner's own (symcc.providers, a machine setting): an endpoint and its models, picked as
+ * "<id>/<model id>". Its key is not here: the extension keeps it in the editor's secret storage.
+ */
+export type Provider = {
+  /** a short name that never changes: 1 to 40 lower-case letters, digits and - */
+  id: string
+  name: string
+  type: ProviderType
+  /** the endpoint, up to its version ("https://host/v1"; on Azure the resource, "https://name.openai.azure.com") */
+  baseUrl: string
+  /** the OpenAI API it speaks: chat completions (most servers; the default) or responses (OpenAI's newest models) */
+  wireApi?: 'completions' | 'responses'
+  /** Azure's api-version for the deployment route; none: Azure's v1 route */
+  azureApiVersion?: string
+  /** more HTTP headers on each request, as the endpoint needs; never a key */
+  headers?: Record<string, string>
+  models: ProviderModel[]
+  /** kept, but its models aren't listed and no agent runs on them */
+  off?: boolean
+}
+
+/** A models line's content: the providers, their keys by provider id, and the Cursor API key when the owner keeps one in the editor. */
+export type ModelsConfig = { providers: Provider[]; keys: Record<string, string>; cursorKey?: string }
 
 /** Where serve is, as the extension tells the webview (it can't tell before serve is up). */
 export type EngineState = { state: 'starting' | 'ready' | 'stopped' | 'failed'; text?: string }
@@ -148,16 +199,33 @@ export type WebviewToExtension =
   | { type: 'choose-symcc' }
   /** update the symcc in use, in the editor's terminal; serve restarts from the updated copy once that worked */
   | { type: 'update-symcc' }
+  /** write symcc.providers (the extension keeps only what is well formed); an extension from before ignores it */
+  | { type: 'providers-set'; providers: Provider[] }
+  /**
+   * ask the owner for the key of provider `provider` ("cursor": the Cursor API key) in the editor's own masked input,
+   * and keep it in the editor's secret storage; `forget`: drop it instead. The key never comes back to the webview.
+   */
+  | { type: 'api-key'; provider: string; forget?: boolean }
 
 /**
  * What the extension sends the webview itself: where serve is, the page to show after the panel opened, the answer to a
  * pick-folder, and `editor`: its version, its settings, the workspace's folders (the first is the board's) and the
  * symcc it runs (its version, where it came from: a harness or symcc.pluginPath, and its folder), after the webview's
  * ready and whenever one changes. An extension from before sends no `editor`: the Settings page then shows no way to
- * change the extension's settings; one from before `symcc` sends none, nor does one that runs no symcc.
+ * change the extension's settings; one from before `symcc` sends none, nor does one that runs no symcc. `models`: the
+ * owner's own providers as symcc.providers holds them (well formed only), which of them have a key kept (never the key
+ * itself), whether a Cursor API key is kept, and why some of symcc.providers was left out; an extension from before
+ * sends none, and the Settings page then shows no way to add a provider.
  */
 export type ExtensionToWebview =
   | { type: 'engine'; engine: EngineState }
   | { type: 'go'; page: BoardPage; task?: string }
   | { type: 'reply'; id: number; ok: boolean; text: string }
-  | { type: 'editor'; version: string; settings: EditorSettings; folders: string[]; symcc?: { version: string; from: string; root: string } }
+  | {
+      type: 'editor'
+      version: string
+      settings: EditorSettings
+      folders: string[]
+      symcc?: { version: string; from: string; root: string }
+      models?: { providers: Provider[]; keys: Record<string, boolean>; cursorKey: boolean; problems: string[] }
+    }

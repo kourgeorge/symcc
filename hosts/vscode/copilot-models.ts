@@ -11,7 +11,7 @@ export type CopilotModel = {
   billing?: { multiplier?: number }
 }
 
-const EFFORT_WORDS: Record<string, string> = { none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
+export const EFFORT_WORDS: Readonly<Record<string, string>> = { none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 
 /** Copilot's model list as the host's: the ones the account may use, each with its reasoning efforts (medium by default). */
 export function copilotModels(list: readonly CopilotModel[]): SdkModelInfo[] {

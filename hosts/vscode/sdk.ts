@@ -33,12 +33,14 @@ export type SdkModel = { id: string; params?: { id: string; value: string }[]; m
 /**
  * A model the account can use, as Cursor's model picker shows it: its name, its options (context, reasoning, fast, ...)
  * with the values each can take, and the combinations of them the model has (`variants`, `params` by option id), one
- * of them its default; a `maxMode` variant costs more.
+ * of them its default; a `maxMode` variant costs more. `provider`: the name of the owner's own provider it comes from
+ * (./providers.ts), which menus group it under; none for the agents' own models.
  */
 export type SdkModelInfo = {
   id: string
   label: string
   description?: string
+  provider?: string
   options: { id: string; label: string; values: { value: string; label: string }[] }[]
   variants: { params: Record<string, string>; maxMode?: boolean; isDefault?: boolean }[]
 }
