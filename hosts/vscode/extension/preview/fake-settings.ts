@@ -100,7 +100,7 @@ const kind = (name: string, description: string, more: Partial<PanelKind> = {}):
   off: false,
   source: 'built-in',
   file: `kinds/${name}`,
-  path: `${PLUGIN}/hooks/kinds/${name}.ts`,
+  path: `${PLUGIN}/kinds/${name}.ts`,
   ...more,
 })
 export let kinds: PanelKind[] = [

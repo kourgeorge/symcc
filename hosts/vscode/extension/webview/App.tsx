@@ -139,7 +139,7 @@ export function App() {
     ) : p === 'scouts' ? (
       <Scouts scouts={view.scouts} onSay={say} />
     ) : p === 'settings' ? (
-      <SettingsPage view={view} editor={editor} lead={lead} onSay={say} onPage={go} {...(section ? { section } : {})} />
+      <SettingsPage view={view} editor={editor} lead={lead} onSay={say} onPage={go} section={section} />
     ) : p === 'guide' ? (
       <GuidePage view={view} editor={editor} onSay={say} onPage={go} onSettings={openSettings} />
     ) : (

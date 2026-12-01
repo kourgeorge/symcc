@@ -5,7 +5,7 @@
 // (symcc.*) go to the extension, which restarts serve when serve runs with them.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { EditorSettingKey, EditorSettings, EngineState } from '../../contract'
-import type { AgentChoice, BoardPage, DefFields, FromWebview, ModelInfo, PanelKind, PanelProject, PanelRole, PanelScout, PanelSetting, PanelSettingGroup, PanelView } from '../../protocol'
+import type { AgentChoice, BoardPage, DefFields, ModelInfo, PanelKind, PanelProject, PanelRole, PanelScout, PanelSetting, PanelSettingGroup, PanelView } from '../../protocol'
 import type { EditorInfo, Lead, Say } from './App'
 import { ask, onMessage, tell } from './bridge'
 import { Icon } from './parts'
@@ -94,9 +94,6 @@ const PROJECT_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,199}$/
 const RESTART_WAIT_MS = 20_000
 /** How long an answer stays under its control. */
 const SAID_MS = 6000
-
-/** The extension's own messages without an answer, which bridge.ts's tell doesn't list. */
-const tellExtension = (m: Extract<FromWebview, { type: 'editor-setting' | 'open-settings' }>) => tell(m as unknown as Parameters<typeof tell>[0])
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -870,7 +867,7 @@ function useMachine<K extends EditorSettingKey>(ctx: Ctx, key: K) {
   const send = (v: EditorSettings[K]) => {
     setAsking(null)
     setSent(v)
-    tellExtension({ type: 'editor-setting', key, value: v })
+    tell({ type: 'editor-setting', key, value: v })
     if (restarts) wait('Saved; symcc restarts with it…')
     else setSaid({ busy: false, text: 'Saved.' })
   }
@@ -1740,7 +1737,7 @@ function AdvancedPart({ ctx }: { ctx: Ctx }) {
             Show log
           </Button>
           {ctx.editor && (
-            <Button secondary icon="settings-gear" onClick={() => tellExtension({ type: 'open-settings' })}>
+            <Button secondary icon="settings-gear" onClick={() => tell({ type: 'open-settings' })}>
               Open in VS Code Settings
             </Button>
           )}
