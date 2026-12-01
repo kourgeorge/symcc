@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Your own models. **symcc: Add a model provider…** adds an OpenAI-compatible server (vLLM, LiteLLM, LM Studio, a
+  gateway), OpenAI, Azure OpenAI, Anthropic, Google Gemini or Ollama, with its address, its key and its models, to the
+  new machine setting `symcc.providers`, then opens the board's Settings page. The board's model menus list the models
+  under the provider's name, for the lead and the agents. They run on GitHub Copilot's runtime, with Cursor's agents
+  too.
+- **symcc: Set an API key…** sets, replaces or forgets a provider's key, or a Cursor API key for another Cursor account
+  than the one signed in. Keys are kept in the editor's secret storage, never in settings, and reach symcc only on its
+  input, never on its command line or in its environment. A new provider or key restarts nothing.
+- The board's Settings page has a Models section: the providers and their models, Set key and Forget key (the editor
+  asks for the key, which never reaches the page), Fetch models and Test connection.
+- A symcc too old to take model providers or a Cursor API key is named in a message, with a button to update it.
+
 ## 0.6.10
 
 - **symcc: Choose which symcc to use…**: Automatic (the newest that fits), every copy on this machine with where it

@@ -420,6 +420,15 @@ It needs VS Code 1.101 or newer, or a Cursor built on it: symcc needs Node 22.13
 - You can also pick the agents in the board's model menu. symcc restarts with them.
 - Behind a proxy: `symcc.proxy`, else the editor's `http.proxy`, else `HTTPS_PROXY`.
 
+### Your own models
+
+- Add a model provider of your own with **symcc: Add a model provider…**, or in the **Models** section of the board's Settings page: an OpenAI-compatible server (vLLM, LiteLLM, LM Studio, a gateway), OpenAI, Azure OpenAI, Anthropic, Google Gemini or Ollama, with its address and its models. There, **Fetch models** asks the server for its list, and **Test connection** has one of its models answer a line.
+- The providers are kept in `symcc.providers`, a machine setting, so a project's settings can't send your requests elsewhere. Their keys are not: **symcc: Set an API key…** (or **Set key** on the Settings page) asks in the editor's masked input and keeps each key in the editor's secret storage. symcc gets the providers and the keys on its stdin, never on its command line, in its environment, in a log or in a file.
+- The board's model menus list your models under the provider's name, for the lead and for each role. A setting names one as `<provider id>/<model id>`, such as `lab/qwen3`.
+- They run on GitHub Copilot's runtime, with `"symcc.agents": "cursor"` too, since the Cursor SDK takes no endpoint of your own. So they need the Copilot CLI (`npm install -g @github/copilot`).
+- **Cursor API key**, in **symcc: Set an API key…**, runs Cursor's agents on another Cursor account than the one you signed in with.
+- A change restarts nothing: the agents that start after it use it, and the running ones keep theirs. An older symcc doesn't take them, and the extension says so, with **Update it**.
+
 ### Using it
 
 - **symcc: Set up symcc in this project** (or `/symcc-init` to the lead) creates the board. Then tell the lead what you want done.
@@ -430,7 +439,7 @@ It needs VS Code 1.101 or newer, or a Cursor built on it: symcc needs Node 22.13
 - A running task has Pause and Stop on its row. Stop asks first, then drops the task.
 - When the agent service cuts a run off (an HTTP 504, for example), symcc sends it on after 15 seconds, 45 seconds and 2 minutes before the try fails.
 - **symcc: Message the lead** sends the lead a message from anywhere.
-- The settings are `symcc.agents`, `symcc.leadModel`, `symcc.workerModel`, `symcc.source`, `symcc.pluginPath`, `symcc.nodePath`, `symcc.proxy`, `symcc.notify`, `symcc.safety.toolList`, `symcc.safety.checkCalls`, `symcc.safety.undoCheck`, `symcc.safety.sandbox` and `symcc.safety.sandboxWritable`.
+- The settings are `symcc.agents`, `symcc.leadModel`, `symcc.workerModel`, `symcc.source`, `symcc.pluginPath`, `symcc.nodePath`, `symcc.proxy`, `symcc.notify`, `symcc.safety.toolList`, `symcc.safety.checkCalls`, `symcc.safety.undoCheck`, `symcc.safety.sandbox`, `symcc.safety.sandboxWritable` and `symcc.providers`.
 - The three switches `symcc.safety.toolList`, `symcc.safety.checkCalls` and `symcc.safety.undoCheck` are on by default. Off, Cursor's agents get all of the Cursor SDK's tools but a few (as symcc 0.6.7 did), the agents' shell commands and file writes run without symcc's check before them (the checks when a worker hands back and before the merge stay), and a worker with changes outside its task's files hands back without a turn to undo them (the merge then refuses its try). An older symcc keeps all three on, and the extension says so.
 - `symcc.safety.sandbox` (off by default) runs each worker's shell commands in a sandbox where they can write only in the worker's own folder and `/tmp` (Cursor's agents, on Linux with bubblewrap and on macOS). It limits where they write, not what they read or reach on the network; where the machine has no sandbox, symcc warns the owner when it starts and the commands run as before. `symcc.safety.sandboxWritable` lists more folders they may write, such as `~/.npm`.
 

@@ -4,6 +4,10 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Added
+- Cursor and VS Code extension: your own models. Add a model provider (an OpenAI-compatible server such as vLLM, LiteLLM, LM Studio or Ollama, OpenAI, Azure OpenAI, Anthropic or Google Gemini) with **symcc: Add a model provider…** or in the new Models section of the board's Settings page, which also fetches a provider's models and tests the connection. Pick its models for the lead and the agents: the model menus list them under the provider's name. They run on GitHub Copilot's runtime, with Cursor's agents too.
+- Cursor and VS Code extension: **symcc: Set an API key…** keeps each provider's key, and a Cursor API key for another Cursor account than the one signed in, in the editor's secret storage, never in settings. symcc gets them only on its input, never on its command line or in its environment, and takes a new provider or key without a restart. An older symcc that doesn't take them is named, with Update.
+
 ## 0.6.10 (2026-12-01)
 
 ### Added
