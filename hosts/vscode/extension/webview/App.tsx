@@ -1,7 +1,8 @@
 // The board panel, drawn like the workbench around it: VS Code's panel tabs (Now, Board, Worktrees, Scouts, Memory)
-// with the project, its counts and the mode switch at their right, and the page under them. Now is the lead's chat in
-// the main area and the work beside it as folding views, the way VS Code stacks views in a side bar: what needs the
-// owner (each decided in place when opened), what runs, what's next.
+// with the project, its counts, the mode switch and two title-bar buttons (Settings, How symcc works) at their right,
+// and the page under them. Now is the lead's chat in the main area and the work beside it as folding views, the way
+// VS Code stacks views in a side bar: what needs the owner (each decided in place when opened), what runs, what's next.
+// Settings and the Guide open in place of the tab's page, with no tab shown as selected.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelLane, PanelMode, PanelNeed, PanelOrgMem, PanelScout, PanelSize, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../../protocol'
 import type { EditorSettings } from '../../contract'
@@ -16,6 +17,10 @@ import { Badge, Button, Collapsible, TabHeader, TabPanel, Tabs, Textarea, Textfi
 import { Worktrees, type WorktreeList } from './worktrees'
 
 type Page = BoardPage
+/** A page with a tab; Settings and the Guide open from their buttons at the tabs' right. */
+type TabPage = Exclude<Page, 'settings' | 'guide'>
+/** What a page brings into view as it opens: a task or a need, by id. A new one each time, so asking twice works. */
+export type Focus = { id: string }
 type Notice = { text: string; bad: boolean; at: number }
 export type Say = (text: string, bad?: boolean) => void
 export type Steps = Record<string, PanelStep[]>
@@ -89,28 +94,44 @@ export function NoticeLine({ notice }: { notice: Notice | null }) {
   )
 }
 
-const PAGES: { page: Page; word: string }[] = [
+const PAGES: { page: TabPage; word: string }[] = [
   { page: 'now', word: 'Now' },
   { page: 'board', word: 'Board' },
   { page: 'trees', word: 'Worktrees' },
   { page: 'scouts', word: 'Scouts' },
   { page: 'memory', word: 'Memory' },
-  { page: 'settings', word: 'Settings' },
-  { page: 'guide', word: 'Guide' },
+]
+const tabbed = (p: Page): p is TabPage => PAGES.some(x => x.page === p)
+
+/** The pages the title-bar buttons open; a pressed button goes back to the tab it opened over. */
+const ASIDE: { page: Exclude<Page, TabPage>; icon: string; word: string }[] = [
+  { page: 'settings', icon: 'settings-gear', word: 'Settings' },
+  { page: 'guide', icon: 'question', word: 'How symcc works' },
 ]
 
 export function App() {
   const [page, setPage] = useState<Page>('now')
-  const [focus, setFocus] = useState<string | null>(null)
-  const { view, chat, busy, engine, network, steps, lead, trees, editor } = useSymcc((p, task) => (setPage(p), task && setFocus(task)))
+  // the tab Settings and the Guide show over: vscode-tabs keeps it selected, so the tab list stays in the Tab order
+  const [tab, setTab] = useState<TabPage>('now')
+  const [focus, setFocus] = useState<Focus | null>(null)
+  const [section, setSection] = useState<string | undefined>()
+  const go = useCallback((p: Page, at: { task?: string; section?: string } = {}) => {
+    setPage(p)
+    if (tabbed(p)) setTab(p)
+    setFocus(at.task ? { id: at.task } : null)
+    setSection(at.section)
+  }, [])
+  const { view, chat, busy, engine, network, steps, lead, trees, editor } = useSymcc((p, task) => go(p, task ? { task } : {}))
   const [notice, say] = useNotice()
-  const openTask = useCallback((id: string) => (setPage('board'), setFocus(id)), [])
+  const openTask = useCallback((id: string) => go('board', { task: id }), [go])
+  const openSettings = useCallback((s?: string) => go('settings', s ? { section: s } : {}), [go])
   const needs = view?.counts.needs ?? 0
-  const at = Math.max(0, PAGES.findIndex(p => p.page === page))
+  const at = Math.max(0, PAGES.findIndex(p => p.page === tab))
+  const aside = ASIDE.find(a => a.page === page)
 
   const body = (p: Page): ReactNode =>
     !view ? null : p === 'now' ? (
-      <Now view={view} chat={chat} busy={busy} steps={steps} lead={lead} ready={engine.state === 'ready'} onSay={say} onTask={openTask} onPage={setPage} />
+      <Now view={view} chat={chat} busy={busy} steps={steps} lead={lead} ready={engine.state === 'ready'} focus={focus} onSay={say} onTask={openTask} onPage={go} />
     ) : p === 'board' ? (
       <Board view={view} steps={steps} focus={focus} onSay={say} onTask={openTask} />
     ) : p === 'trees' ? (
@@ -118,9 +139,9 @@ export function App() {
     ) : p === 'scouts' ? (
       <Scouts scouts={view.scouts} onSay={say} />
     ) : p === 'settings' ? (
-      <SettingsPage view={view} editor={editor} lead={lead} onSay={say} onPage={setPage} />
+      <SettingsPage view={view} editor={editor} lead={lead} onSay={say} onPage={go} {...(section ? { section } : {})} />
     ) : p === 'guide' ? (
-      <GuidePage view={view} editor={editor} onSay={say} onPage={setPage} />
+      <GuidePage view={view} editor={editor} onSay={say} onPage={go} onSettings={openSettings} />
     ) : (
       <Memory mem={view.orgMem} onSay={say} />
     )
@@ -132,9 +153,9 @@ export function App() {
       ) : view && !view.on ? (
         <OffScreen view={view} onSay={say} />
       ) : view ? (
-        <Tabs panel selectedIndex={at} onVscTabsSelect={e => setPage(PAGES[e.detail.selectedIndex]?.page ?? 'now')} className="pages">
+        <Tabs panel selectedIndex={at} onVscTabsSelect={e => go(PAGES[e.detail.selectedIndex]?.page ?? 'now')} className={`pages${aside ? ' aside' : ''}`}>
           {PAGES.map(p => (
-            <TabHeader key={p.page} slot="header" panel>
+            <TabHeader key={p.page} slot="header" panel aria-selected={p.page === page ? 'true' : 'false'}>
               {p.word}
               {p.page === 'now' && !!needs && (
                 <Badge variant="tab-header-counter" title={`${needs} need${needs === 1 ? 's' : ''} you`}>
@@ -144,7 +165,7 @@ export function App() {
             </TabHeader>
           ))}
           <div slot="addons" className="tab-addons">
-            <Header view={view} onSay={say} />
+            <Header view={view} page={page} onToggle={p => go(p === page ? tab : p)} onSay={say} />
           </div>
           {PAGES.map(p => (
             <TabPanel key={p.page} panel className="page-panel">
@@ -156,6 +177,12 @@ export function App() {
               )}
             </TabPanel>
           ))}
+          {aside && (
+            <section className="page-panel" aria-label={aside.word}>
+              <Banners view={view} network={network} onSay={say} />
+              {body(page)}
+            </section>
+          )}
         </Tabs>
       ) : (
         <EngineScreen engine={{ state: 'starting' }} />
@@ -165,7 +192,7 @@ export function App() {
   )
 }
 
-function Header({ view, onSay }: { view: PanelView; onSay: Say }) {
+function Header({ view, page, onToggle, onSay }: { view: PanelView; page: Page; onToggle: (p: Exclude<Page, TabPage>) => void; onSay: Say }) {
   const c = view.counts
   return (
     <div className="head">
@@ -182,6 +209,13 @@ function Header({ view, onSay }: { view: PanelView; onSay: Say }) {
         {c.running} running · {c.next} up next · {c.doneToday} done today
       </span>
       <ModeMenu view={view} onSay={onSay} />
+      <span className="head-actions">
+        {ASIDE.map(a => (
+          <button key={a.page} type="button" className="icon-btn" title={a.word} aria-label={a.word} aria-pressed={page === a.page} onClick={() => onToggle(a.page)}>
+            <Icon name={a.icon} />
+          </button>
+        ))}
+      </span>
     </div>
   )
 }
@@ -407,7 +441,7 @@ function useStacked() {
   return on
 }
 
-function Now({ view, chat, busy, steps, lead, ready, onSay, onTask, onPage }: { view: PanelView; chat: ChatItem[]; busy: boolean; steps: Steps; lead: Lead; ready: boolean; onSay: Say; onTask: (id: string) => void; onPage: (p: Page) => void }) {
+function Now({ view, chat, busy, steps, lead, ready, focus, onSay, onTask, onPage }: { view: PanelView; chat: ChatItem[]; busy: boolean; steps: Steps; lead: Lead; ready: boolean; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onPage: (p: Page) => void }) {
   const stacked = useStacked()
   return (
     <div className="now">
@@ -415,7 +449,7 @@ function Now({ view, chat, busy, steps, lead, ready, onSay, onTask, onPage }: { 
         <LeadChat chat={chat} news={view.news} lanes={view.lanes} busy={busy} lead={steps[LEAD_AGENT] ?? []} ready={ready} settings={lead.settings} models={lead.models} slash={lead.slash} agents={lead.agents} onSay={onSay} onTask={onTask} />
       </section>
       <aside className="now-views" aria-label="The work">
-        <WorkViews view={view} steps={steps} onSay={onSay} onTask={onTask} onMemory={() => onPage('memory')} stacked={stacked} />
+        <WorkViews view={view} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onMemory={() => onPage('memory')} stacked={stacked} />
       </aside>
     </div>
   )
@@ -424,12 +458,12 @@ function Now({ view, chat, busy, steps, lead, ready, onSay, onTask, onPage }: { 
 const NEXT_SHOWN = 8
 
 /**
- * The work as folding views, like a side bar's: what needs the owner (each opens to be decided in place), what runs
- * with what its agent does now, and what's next; the merged, the backlog and org-mem folded below. `lead` goes
- * after Needs you (the sidebar's lead). `stacked` (the views above the chat on a narrow page) folds Running and Up next
- * to their headers and counts.
+ * The work as folding views, like a side bar's: what needs the owner (each opens to be decided in place, `focus` among
+ * them opened and scrolled to), what runs with what its agent does now, and what's next; the merged, the backlog and
+ * org-mem folded below. `lead` goes after Needs you (the sidebar's lead). `stacked` (the views above the chat on a
+ * narrow page) folds Running and Up next to their headers and counts.
  */
-export function WorkViews({ view, steps, onSay, onTask, onMemory, lead, compact = false, stacked = false }: { view: PanelView; steps: Steps; onSay: Say; onTask: (id: string) => void; onMemory?: () => void; lead?: ReactNode; compact?: boolean; stacked?: boolean }) {
+export function WorkViews({ view, steps, focus = null, onSay, onTask, onMemory, lead, compact = false, stacked = false }: { view: PanelView; steps: Steps; focus?: Focus | null; onSay: Say; onTask: (id: string) => void; onMemory?: () => void; lead?: ReactNode; compact?: boolean; stacked?: boolean }) {
   const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
   const merged = view.lanes.filter(l => l.doneMs !== undefined)
   const next = view.next.slice(0, compact ? 4 : NEXT_SHOWN)
@@ -445,7 +479,7 @@ export function WorkViews({ view, steps, onSay, onTask, onMemory, lead, compact 
         {view.needs.length ? (
           <ul className="rows">
             {view.needs.map((n, i) => (
-              <NeedItem key={n.id} need={n} task={view.tasks.find(t => t.id === n.id)} first={i === 0} onSay={onSay} onTask={onTask} />
+              <NeedItem key={n.id} need={n} task={view.tasks.find(t => t.id === n.id)} first={i === 0} focus={focus} onSay={onSay} onTask={onTask} />
             ))}
           </ul>
         ) : (
@@ -551,12 +585,19 @@ export function WorkViews({ view, steps, onSay, onTask, onMemory, lead, compact 
 
 const NEED_ICON: Record<PanelNeed['kind'], string> = { question: 'comment-discussion', asks: 'question', files: 'file-add', time: 'watch', review: 'git-pull-request', answer: 'book', failed: 'error' }
 
-/** One thing that needs the owner: a row that opens to decide it in place (the first one opens by itself). */
-export function NeedItem({ need, task, first = false, onSay, onTask }: { need: PanelNeed; task?: PanelTask; first?: boolean; onSay: Say; onTask: (id: string) => void }) {
+/** One thing that needs the owner: a row that opens to decide it in place (the first one opens by itself, and so does the one in `focus`). */
+export function NeedItem({ need, task, first = false, focus, onSay, onTask }: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: Focus | null; onSay: Say; onTask: (id: string) => void }) {
   const now = useNow(30_000)
-  const [open, setOpen] = useState(first)
+  const [open, setOpen] = useState(first || focus?.id === need.id)
+  const li = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (focus?.id !== need.id) return
+    setOpen(true)
+    li.current?.scrollIntoView({ block: 'nearest' })
+    li.current?.querySelector('button')?.focus()
+  }, [focus])
   return (
-    <li className={`need is-${need.kind}${open ? ' open' : ''}`}>
+    <li ref={li} className={`need is-${need.kind}${open ? ' open' : ''}`}>
       <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(o => !o)} title={need.title}>
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />
         <Icon name={NEED_ICON[need.kind]} />
@@ -780,7 +821,7 @@ const GROUPS: { key: string; title: string; has: (t: PanelTask) => boolean; open
   { key: 'dropped', title: 'Dropped', has: t => !t.needsYou && (t.status === 'dropped' || t.status === 'failed'), open: false },
 ]
 
-function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: Steps; focus: string | null; onSay: Say; onTask: (id: string) => void }) {
+function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void }) {
   const [filter, setFilter] = useState('')
   const f = filter.trim().toLowerCase()
   const tasks = f ? view.tasks.filter(t => `${t.id} ${t.title} ${t.kind} ${t.role}`.toLowerCase().includes(f)) : view.tasks
@@ -796,7 +837,7 @@ function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: 
       {GROUPS.map(g => {
         const xs = tasks.filter(g.has)
         if (!xs.length) return null
-        const open = g.open || !!f || xs.some(t => t.id === focus)
+        const open = g.open || !!f || xs.some(t => t.id === focus?.id)
         return (
           <Collapsible key={`${g.key}-${open}`} heading={g.title} open={open} className={`view is-${g.key}`}>
             <Badge slot="decorations" variant={g.key === 'needs' ? 'activity-bar-counter' : 'counter'}>
@@ -804,7 +845,7 @@ function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: 
             </Badge>
             <ul className="rows">
               {xs.map(t => (
-                <TaskRow key={t.id} task={t} steps={steps} focused={t.id === focus} onSay={onSay} onTask={onTask} />
+                <TaskRow key={t.id} task={t} steps={steps} focus={focus} onSay={onSay} onTask={onTask} />
               ))}
             </ul>
           </Collapsible>
@@ -816,7 +857,8 @@ function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: 
 
 const STATUS_ICON: Record<PanelTask['status'], string> = { backlog: 'archive', todo: 'circle-large-outline', doing: 'loading', paused: 'debug-pause', waiting: 'bell-dot', review: 'git-pull-request', failed: 'error', done: 'pass', dropped: 'circle-slash' }
 
-function TaskRow({ task, steps, focused, onSay, onTask }: { task: PanelTask; steps: Steps; focused: boolean; onSay: Say; onTask: (id: string) => void }) {
+function TaskRow({ task, steps, focus, onSay, onTask }: { task: PanelTask; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void }) {
+  const focused = focus?.id === task.id
   const [open, setOpen] = useState(focused)
   const [box, setBox] = useState<PanelAction | null>(null)
   const [text, setText] = useState('')
@@ -827,7 +869,7 @@ function TaskRow({ task, steps, focused, onSay, onTask }: { task: PanelTask; ste
     setOpen(true)
     li.current?.scrollIntoView({ block: 'center' })
     li.current?.querySelector('button')?.focus()
-  }, [focused])
+  }, [focus])
   const act = (a: PanelAction, words = '') => {
     setSending(a.label)
     ask({ type: 'act', task: task.id, action: a.id, ...(words ? { text: words } : {}) })

@@ -238,6 +238,11 @@ kbd {
   opacity: 0.4;
   cursor: default;
 }
+/* a title-bar action that is on, as VS Code draws a toggled action */
+.icon-btn[aria-pressed='true'],
+.icon-btn[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--vscode-actionBar-toggledBackground, var(--vscode-inputOption-activeBackground, rgba(36, 137, 219, 0.51)));
+}
 .actions,
 .field-row {
   display: flex;
@@ -278,11 +283,12 @@ vscode-tabs.pages {
   display: flex;
   flex-direction: column;
   --vscode-panel-background: transparent;
+  --tab-fg: var(--vscode-panelTitle-activeForeground, #cccccc);
 }
 vscode-tab-header vscode-badge {
   margin-left: 6px;
 }
-vscode-tab-panel.page-panel {
+.page-panel {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -292,6 +298,18 @@ vscode-tab-panel.page-panel {
 }
 vscode-tab-panel[hidden] {
   display: none;
+}
+/* Settings and the Guide show in place of the tab's page; that tab stays selected inside vscode-tabs (the tab list's
+   way in for the keyboard, and Enter on it goes back) but is drawn like the others */
+vscode-tabs.pages.aside > vscode-tab-panel {
+  display: none;
+}
+vscode-tabs.pages.aside > vscode-tab-header[active] {
+  --vscode-panelTitle-activeBorder: transparent;
+  --vscode-panelTitle-activeForeground: var(--vscode-panelTitle-inactiveForeground, #9d9d9d);
+}
+vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
+  --vscode-panelTitle-activeForeground: var(--tab-fg);
 }
 .tab-addons {
   display: flex;
@@ -304,6 +322,11 @@ vscode-tab-panel[hidden] {
   gap: 14px;
   min-width: 0;
   padding-left: 12px;
+}
+.head-actions {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: -6px;
 }
 .head-project {
   display: inline-flex;
@@ -331,6 +354,12 @@ vscode-tab-panel[hidden] {
 }
 @media (max-width: 620px) {
   .head .head-project {
+    display: none;
+  }
+}
+/* the mode keeps its icon (and its name in the tooltip), so Settings and the Guide's buttons stay in the tab bar */
+@media (max-width: 600px) {
+  .head .dropdown > span:not(.codicon) {
     display: none;
   }
 }
