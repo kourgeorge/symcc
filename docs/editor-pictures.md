@@ -13,7 +13,7 @@ outside fonts or images. They use the same colors and rounded dark card as `docs
 | `docs/editor-releases.svg` | the plugin's release track and the extension's | [releasing.md](releasing.md) |
 
 The extension's own README is its page in the VS Code Marketplace, which shows no SVG and only https images. So it
-shows `docs/cursor/how-it-works.png`, a PNG of `editor-extension.svg`, from raw.githubusercontent.com.
+shows `docs/vscode/how-it-works.png`, a PNG of `editor-extension.svg`, from raw.githubusercontent.com.
 
 ## How to change the editor pictures
 
@@ -36,7 +36,7 @@ size with Chrome (or Chromium):
 ```bash
 google-chrome --headless --no-sandbox --hide-scrollbars --force-device-scale-factor=2 \
   --default-background-color=00000000 --window-size=900,360 \
-  --screenshot=docs/cursor/how-it-works.png "file://$PWD/docs/editor-extension.svg"
+  --screenshot=docs/vscode/how-it-works.png "file://$PWD/docs/editor-extension.svg"
 ```
 
 ## The editor pictures script

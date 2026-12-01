@@ -5,7 +5,7 @@ the tasks in parallel, each in its own git worktree. symcc runs your tests and m
 
 This extension shows symcc's board and the lead's chat in your editor. The agents are Cursor's or GitHub Copilot's.
 
-![The Now page: what needs you, the lead's chat, and what is running](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/cursor/now.png)
+![The Now page: what needs you, the lead's chat, and what is running](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/now.png)
 
 ## What you need
 
@@ -41,7 +41,7 @@ This extension shows symcc's board and the lead's chat in your editor. The agent
 
 ## How it finds symcc
 
-![You install symcc once with a harness; the extension finds and starts that copy, and symcc runs the agents](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/cursor/how-it-works.png)
+![You install symcc once with a harness; the extension finds and starts that copy, and symcc runs the agents](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/how-it-works.png)
 
 The extension looks in this order:
 
@@ -101,25 +101,25 @@ in this project** (or type `/symcc-init` to the lead). Then tell the lead what y
 
 The **Board** page shows each task with its agent's steps as they happen:
 
-![The Board page with a task's steps](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/cursor/board-steps.png)
+![The Board page with a task's steps](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/board-steps.png)
 
 The **Worktrees** page shows the folder each piece of work is in, on its branch, with its changes:
 
-![The Worktrees page](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/cursor/worktrees.png)
+![The Worktrees page](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/worktrees.png)
 
 The sidebar shows the board at a glance. Its badge counts what needs you.
 
 The question mark at the top right of the board opens the **Guide**, "How symcc works". It shows the path a piece of
 work takes, in pictures, and what keeps your project safe, with each safety layer on or off as you set it:
 
-![The Guide: the path a piece of work takes, and what keeps your project safe](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/cursor/guide.png)
+![The Guide: the path a piece of work takes, and what keeps your project safe](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/guide.png)
 
 ## Settings
 
 The gear at the top right of the board opens its **Settings** page. It holds every setting in one place: the board's,
 its roles and task types, its projects and scouts, the safety layers and the extension's own:
 
-![The Settings page: the safety switches and the checks before anything merges](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/cursor/settings.png)
+![The Settings page: the safety switches and the checks before anything merges](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/settings.png)
 
 The extension's own settings are in the editor's Settings too:
 
