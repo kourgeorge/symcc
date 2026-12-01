@@ -85,6 +85,9 @@ export const unreadShellText = "Refused: symcc can't read this shell command, so
 /** The error of a worker's shell command after symcc let go of its sandbox. */
 export const closedText = 'Refused: your sandbox is closed (your turn ended, or symcc is stopping), so no shell command runs now.'
 
+/** Where the Cursor SDK finds its key in the environment (it reads either name in any case): not for the workers' commands. */
+export const SDK_KEYS: readonly string[] = ['GROK_BUILD_API_KEY', 'CURSOR_API_KEY', 'grok_build_api_key', 'cursor_api_key']
+
 /**
  * The command and folder a shell call runs with: the guard's change of them where it made one (the way providerGuards
  * takes it), else the call's own; undefined when the command is no text.

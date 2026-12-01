@@ -17,7 +17,7 @@ import { openCursorSession, type CursorSession } from './session'
 import { cursorSdk } from './sdk'
 import { copilotSdk } from './copilot'
 import { copilotGuard, cursorGuard } from './guard'
-import { noSandboxHere, noSandboxHereText, sandboxSetting } from './sandboxes'
+import { SDK_KEYS, noSandboxHere, noSandboxHereText, sandboxSetting } from './sandboxes'
 import { MODES, PANEL_ACTIONS, openBoard } from './board'
 import type { LeadChoice, LeadEvent } from './lead'
 import type { Sdk, SdkImage, SdkModel } from './sdk'
@@ -192,7 +192,7 @@ async function main() {
     ...(debug ? { log: debug } : {}),
     // the Cursor SDK's login is not for the workers' commands: the folder it is kept in shows empty to them, and the
     // key in the environment is dropped from theirs
-    ...(sandbox ? { sandbox: { ...sandbox, hide: [join(homedir(), '.cursor', 'sdk')], unset: ['CURSOR_API_KEY'] } } : {}),
+    ...(sandbox ? { sandbox: { ...sandbox, hide: [join(homedir(), '.cursor', 'sdk')], unset: SDK_KEYS } } : {}),
     ...(asked && noSandboxWhy !== undefined ? { noSandbox: { why: noSandboxWhy, write: asked.write } } : {}),
     ...safety,
     agents: AGENT_CHOICES.find(c => c.id === (opts.agents ?? AGENT_CHOICES[0]!.id)) ?? AGENT_CHOICES[0]!,

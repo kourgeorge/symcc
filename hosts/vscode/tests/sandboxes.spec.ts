@@ -25,7 +25,7 @@ import { openCursorSession } from '../session'
 import type { PanelStep } from '../protocol'
 import { providerGuards, type ShellArgs, type ShellCore, type SdkToolGuard } from '../sdk'
 import { bwrapArgs, sandboxedCommand, sandboxFor, shellQuote, type Sandbox, type SandboxOptions } from '../sandbox'
-import { closedText, noSandboxHere, noSandboxHereText, noSandboxText, noWorkerSandboxText, sandboxSetting, sandboxText, workerSandboxes } from '../sandboxes'
+import { SDK_KEYS, closedText, noSandboxHere, noSandboxHereText, noSandboxText, noWorkerSandboxText, sandboxSetting, sandboxText, workerSandboxes } from '../sandboxes'
 import { fakeSdk, until, type Turn } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -154,13 +154,13 @@ test("a worker's command its guard lets run comes out as its sandbox's line, whi
     const tmps = join(base, 'tmps')
     await mkdir(tmps)
     const machine = { os: 'linux', path: bin }
-    const boxes = workerSandboxes({ machine, tmpRoot: tmps, unset: ['CURSOR_API_KEY'], worker: id => (id === 'w1' ? { worktree, branch: BRANCH } : undefined), repos: () => [root] })
+    const boxes = workerSandboxes({ machine, tmpRoot: tmps, unset: SDK_KEYS, worker: id => (id === 'w1' ? { worktree, branch: BRANCH } : undefined), repos: () => [root] })
     const g = boxes.guard(standIn, 'w1', worktree)
     const first = await g(shellCall('make test', 'src'))
-    const s = await madeIn(tmps, worktree, BRANCH, { ...machine, repos: [root], unset: ['CURSOR_API_KEY'] })
+    const s = await madeIn(tmps, worktree, BRANCH, { ...machine, repos: [root], unset: SDK_KEYS })
     expect(first).toEqual(lineOf(s, 'make test', join(worktree, 'src')))
     expect((first as { args: ShellArgs }).args).toEqual({ command: `${join(bin, 'bwrap')} ${bwrapArgs(s.places, join(worktree, 'src'), s).join(' ')} -- /bin/bash -c 'make test'`, workingDirectory: worktree })
-    expect((first as { args: ShellArgs }).args.command).toContain(' --unsetenv CURSOR_API_KEY ')
+    for (const key of ['GROK_BUILD_API_KEY', 'CURSOR_API_KEY', 'cursor_api_key']) expect((first as { args: ShellArgs }).args.command).toContain(` --unsetenv ${key} `)
     expect(await g(shellCall('ls'))).toEqual(lineOf(s, 'ls'))
     expect(await g(shellCall('ls', `${worktree}/a/../b`))).toEqual(lineOf(s, 'ls', `${worktree}/b`))
     // a folder outside the worker's own: the command starts there, and the line still runs from the worker's folder

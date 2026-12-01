@@ -81,7 +81,9 @@ const CLAUDE_MODEL_WORDS = /^(opus|sonnet|haiku|inherit|default)$/i
 /** How a run of `who`'s agent ended, in symcc's words. */
 export function runEnd(r: SdkRunResult, killed: boolean, who = 'Cursor'): AgentRunEnd {
   const u = r.usage
-  const tokens = u ? cleanTokens({ input: u.inputTokens, output: u.outputTokens, cache_read: u.cacheReadTokens, cache_write: u.cacheWriteTokens }) : undefined
+  // the SDKs count the cache reads and writes inside inputTokens; symcc's input is the rest, as Claude Code's is
+  const input = u?.inputTokens === undefined ? undefined : Math.max(0, u.inputTokens - (u.cacheReadTokens ?? 0) - (u.cacheWriteTokens ?? 0))
+  const tokens = u ? cleanTokens({ input, output: u.outputTokens, cache_read: u.cacheReadTokens, cache_write: u.cacheWriteTokens }) : undefined
   if (killed || r.status === 'cancelled') return { answer: r.result ?? '', end: { reason: 'aborted' }, isAborted: true, tokens }
   if (r.status === 'finished') return { answer: r.result ?? '', end: { reason: 'answer' }, isAborted: false, tokens }
   const why = r.error === undefined ? '' : `: ${typeof r.error === 'string' ? r.error : JSON.stringify(r.error)}`.slice(0, 500)
@@ -223,6 +225,7 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       if (!run?.steer) throw new Error(`${agentId} can't take a message now`)
       const outcome = await run.steer(text)
       log(`${agentId}: message ${outcome === 'complete_delivered' ? 'delivered' : 'not delivered (the turn ended first)'}`)
+      if (outcome !== 'complete_delivered') throw new Error(`${agentId}'s turn ended before the message reached it`)
     },
     async stop(agentId) {
       const e = entries.get(agentId)

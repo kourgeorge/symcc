@@ -237,7 +237,22 @@ test("an SDK agent's symcc tools: a worker's ask_owner, a scout's board tools, e
   expect(withCursorPrompt({ kind: 'worker', prompt: '# Task T-1: x' })).toContain('ask_owner')
   expect(withCursorPrompt({ kind: 'worker', prompt: '# Task T-1: x' }).endsWith('\n\n# Task T-1: x')).toBe(true)
   expect(runEnd({ status: 'error', error: 'boom' }, false)).toEqual({ answer: 'the Cursor agent run ended with status error: boom', end: { reason: 'error' }, isAborted: false, tokens: undefined })
-  expect(runEnd({ status: 'finished', result: 'ok', usage: { inputTokens: 3, outputTokens: 4, cacheReadTokens: 5 } }, false).tokens).toEqual({ input: 3, output: 4, cache_read: 5 })
+  // the SDK's inputTokens hold the cache reads and writes too: symcc's input is what is left
+  expect(runEnd({ status: 'finished', result: 'ok', usage: { inputTokens: 7505, outputTokens: 40, cacheReadTokens: 2880, cacheWriteTokens: 100 } }, false).tokens).toEqual({ input: 4525, output: 40, cache_read: 2880, cache_write: 100 })
+})
+
+test("a message that reaches a worker after its turn ended isn't taken as sent: send fails, so the engine restarts the task instead", async () => {
+  const sdk = fakeSdk(async t => (await t.onCancel, { status: 'cancelled' }))
+  const create = sdk.create
+  sdk.create = async options => {
+    const a = await create(options)
+    return { ...a, send: async (text, so) => ({ ...(await a.send(text, so)), steer: async () => 'revert_to_followup' }) }
+  }
+  const agents = sdkAgents({ sdk, model: 'm', onEnd: () => undefined, onTool: async () => '' })
+  const w = await agents.spawn({ kind: 'worker', prompt: 'do it', name: 'w', description: 'T-1', cwd: '/tmp' })
+  await until(() => sdk.agents[0]?.turns.length === 1)
+  expect(await agents.send(w.agentId!, 'Wrap up now').then(() => 'sent', (e: Error) => e.message)).toBe(`${w.agentId}'s turn ended before the message reached it`)
+  await agents.stopAll()
 })
 
 test("an SDK agent's built-in tools are an allow list, and a worker is pointed at its role's skills", async () => {
