@@ -144,15 +144,20 @@ export type WebviewToExtension =
   | { type: 'pick-folder'; id: number; title: string }
   /** open the editor's own Settings at symcc.<key> (at all of symcc's without a key) */
   | { type: 'open-settings'; key?: EditorSettingKey }
+  /** ask the owner which symcc to use, in the editor's own picker; an extension from before ignores it */
+  | { type: 'choose-symcc' }
+  /** update the symcc in use, in the editor's terminal; serve restarts from the updated copy once that worked */
+  | { type: 'update-symcc' }
 
 /**
  * What the extension sends the webview itself: where serve is, the page to show after the panel opened, the answer to a
- * pick-folder, and `editor`: its version, its settings and the workspace's folders (the first is the board's), after
- * the webview's ready and whenever one changes. An extension from before sends no `editor`: the Settings page then
- * shows no way to change the extension's settings.
+ * pick-folder, and `editor`: its version, its settings, the workspace's folders (the first is the board's) and the
+ * symcc it runs (its version, where it came from: a harness or symcc.pluginPath, and its folder), after the webview's
+ * ready and whenever one changes. An extension from before sends no `editor`: the Settings page then shows no way to
+ * change the extension's settings; one from before `symcc` sends none, nor does one that runs no symcc.
  */
 export type ExtensionToWebview =
   | { type: 'engine'; engine: EngineState }
   | { type: 'go'; page: BoardPage; task?: string }
   | { type: 'reply'; id: number; ok: boolean; text: string }
-  | { type: 'editor'; version: string; settings: EditorSettings; folders: string[] }
+  | { type: 'editor'; version: string; settings: EditorSettings; folders: string[]; symcc?: { version: string; from: string; root: string } }

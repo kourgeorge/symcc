@@ -3,7 +3,7 @@
 import type { BoardPage } from '../../contract'
 import type { ChatItem, FromWebview, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelOrgNote, PanelSettings, PanelStep, PanelTask, PanelView, PanelWorktree, SlashItem, ToWebview } from '../../protocol'
 import { copilotModels } from '../../copilot-models'
-import { board, editor, kinds, projects, roles, scouts, setKinds, setProjects, setRoles, setScout, settings } from './fake-settings'
+import { board, copies, editor, kinds, projects, roles, scouts, setKinds, setProjects, setRoles, setScout, settings } from './fake-settings'
 
 const now = Date.now()
 const m = (min: number) => now - min * 60_000
@@ -416,6 +416,15 @@ window.acquireVsCodeApi = () => ({
       if (msg.key === 'notify') return
       later(300, () => send({ type: 'engine', engine: { state: 'starting' } }))
       return void later(1600, () => (send({ type: 'engine', engine: { state: 'ready' } }), send({ type: 'view', view: view() })))
+    }
+    // the editor's picker of which symcc to use, and the update in its terminal: here the next copy, or the same one a
+    // version on, and serve comes back from it
+    if (msg.type === 'choose-symcc' || msg.type === 'update-symcc') {
+      const s = editor.symcc ?? copies[0]!
+      const bump = (v: string) => v.replace(/\d+$/, n => String(Number(n) + 1))
+      editor.symcc = msg.type === 'choose-symcc' ? copies[(copies.indexOf(s) + 1) % copies.length]! : { ...s, version: bump(s.version), root: s.root.endsWith(s.version) ? `${s.root.slice(0, -s.version.length)}${bump(s.version)}` : s.root }
+      later(msg.type === 'choose-symcc' ? 600 : 2000, () => send({ type: 'engine', engine: { state: 'starting' } }))
+      return void later(msg.type === 'choose-symcc' ? 1800 : 3200, () => (send({ type: 'editor', ...editor }), send({ type: 'engine', engine: { state: 'ready' } }), send({ type: 'view', view: view() })))
     }
     // the folder dialog: a folder that fits what it asks for
     if (msg.type === 'pick-folder') {

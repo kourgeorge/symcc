@@ -59,11 +59,12 @@ export function activate(ctx: vscode.ExtensionContext) {
     const off = SWITCHES.filter(([name]) => conf().get<unknown>(`safety.${name}`) === false).flatMap(([, option]) => [option, 'off'])
     return [...(agents ? ['--agents', agents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : []), ...sandbox, ...off]
   }
-  /** What the extension tells the board's webview of itself: its version, its settings, and the workspace's folders with the one serve runs for first. */
+  /** What the extension tells the board's webview of itself: its version, its settings, the workspace's folders with the one serve runs for first, and the symcc it runs. */
   const editorInfo = (): ExtensionToWebview => {
     const served = folder?.uri.fsPath
     const folders = (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath).filter(f => f !== served)
-    return { type: 'editor', version: String(ctx.extension.packageJSON.version ?? ''), settings: editorSettings(key => conf().get<unknown>(key)), folders: served ? [served, ...folders] : folders }
+    const symcc = copy && { version: copy.version, from: copy.from, root: copy.root }
+    return { type: 'editor', version: String(ctx.extension.packageJSON.version ?? ''), settings: editorSettings(key => conf().get<unknown>(key)), folders: served ? [served, ...folders] : folders, ...(symcc ? { symcc } : {}) }
   }
 
   const pluginPath = () => conf().get<string>('pluginPath')?.trim() ?? ''
@@ -286,6 +287,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     if (m.type === 'open-board') return openBoard(m.page ?? 'now', m.task)
     if (m.type === 'editor-setting') return void setEditorSetting(m.key, m.value)
     if (m.type === 'pick-folder') return void pickFolder(from, m.id, m.title)
+    if (m.type === 'choose-symcc') return chooseSymcc()
+    if (m.type === 'update-symcc') return void update()
     if (m.type === 'open-settings') return void vscode.commands.executeCommand('workbench.action.openSettings', isEditorSettingKey(m.key) ? `symcc.${m.key}` : `@ext:${ctx.extension.id}`)
     if (m.type === 'ready') {
       void from.postMessage({ type: 'engine', engine: engine.state } satisfies ExtensionToWebview)

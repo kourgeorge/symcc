@@ -58,7 +58,7 @@ const MACHINE: Record<EditorSettingKey, { label: string; about: string; more?: s
   workerModel: { label: 'Worker model', about: "The model of the workers whose role names none. A role's own model comes first." },
   proxy: { label: 'Proxy', about: "The proxy symcc's network calls go through, such as http://proxy.example.com:912. Empty: the editor's http.proxy setting, then HTTPS_PROXY." },
   pluginPath: { label: 'Plugin path', about: 'The symcc folder to run: a clone, or an installed copy. Empty: the newest symcc that Claude Code, Copilot CLI or OpenCode installed.', more: 'symcc folder' },
-  source: { label: 'Source', about: 'The harness whose symcc runs: the newest one this extension can run that it installed, or from any harness. The plugin path, when set, wins over it.', more: 'harness claude code copilot cli opencode automatic' },
+  source: { label: 'Source', about: 'The harness whose symcc runs: the newest one this extension can run, from any harness or from the one named. The plugin path, when set, wins over it.', more: 'harness claude code copilot cli opencode automatic' },
   nodePath: { label: 'Node path', about: "The Node.js to run symcc with, 22.13 or newer. Empty: the editor's own." },
   notify: { label: 'Editor notifications', about: "Show a notification in the editor's corner when something needs you and no board is in view.", more: 'notify' },
   'safety.toolList': { label: 'Tool list', about: "Give Cursor's agents only the tools symcc's work needs.", more: "Off: they get all of the SDK's tools but the few symcc never gives." },
@@ -67,6 +67,14 @@ const MACHINE: Record<EditorSettingKey, { label: string; about: string; more?: s
   'safety.sandbox': { label: 'Sandbox', about: "Run workers' shell commands in the operating system's sandbox, writing only in their own folder and /tmp.", more: 'It limits where they write: they still read the disk and reach the network.' },
   'safety.sandboxWritable': { label: 'More folders the sandbox may write', about: 'Such as tool caches: ~/.npm for npm, ~/.bun/install/cache for bun.' },
 }
+
+/** symcc.source's choices (package.json's enum), each with the harness it names. */
+const SOURCES: { value: Value<'source'>; label: string; description: string }[] = [
+  { value: 'auto', label: 'Automatic', description: 'The newest symcc this extension can run, from any harness' },
+  { value: 'claude-code', label: 'Claude Code', description: 'The newest one Claude Code installed' },
+  { value: 'copilot-cli', label: 'Copilot CLI', description: 'The newest one Copilot CLI installed' },
+  { value: 'opencode', label: 'OpenCode', description: 'The newest one OpenCode installed, or the clone you linked' },
+]
 
 /** The safety switches in the order they act, with which agents each one limits (AgentChoice ids). */
 const SAFETY: { key: 'safety.toolList' | 'safety.checkCalls' | 'safety.undoCheck' | 'safety.sandbox'; live: 'toolList' | 'checkCalls' | 'undoCheck' | 'sandbox'; agents: string[]; who: string }[] = [
@@ -188,7 +196,18 @@ function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[]
     },
     { id: 'alerts', title: placed.get('alerts')?.title ?? TITLES.alerts, group: placed.get('alerts'), entries: [...board(placed.get('alerts')), machine('notify')] },
     ...extra.map(p => ({ ...p, entries: board(p.group) })),
-    { id: 'advanced', title: TITLES.advanced, entries: [machine('proxy'), machine('pluginPath'), machine('nodePath'), { key: 'actions', words: words('restart symcc show the log open in vs code settings extension version', editor?.version) }] },
+    {
+      id: 'advanced',
+      title: TITLES.advanced,
+      entries: [
+        machine('proxy'),
+        ...(editor?.symcc ? [{ key: 'in-use', words: words('symcc in use where it comes from choose update', editor.symcc.version, editor.symcc.from, editor.symcc.root) }] : []),
+        ...(editor?.settings.source ? [machine('source', ...SOURCES.map(x => x.label))] : []),
+        machine('pluginPath'),
+        machine('nodePath'),
+        { key: 'actions', words: words('restart symcc show the log open in vs code settings extension version', editor?.version) },
+      ],
+    },
   ]
   return parts
 }
@@ -416,7 +435,7 @@ function Hint({ ctx, part }: { ctx: Ctx; part: Part }) {
         </button>
       </>
     ) : part.id === 'advanced' ? (
-      'How this editor runs symcc. Changing the proxy or a path restarts symcc.'
+      'How this editor runs symcc, and which symcc it runs. Changing the proxy, the source or a path restarts symcc.'
     ) : (
       (part.group?.hint ?? '')
     )
@@ -1799,6 +1818,36 @@ function AlertsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup | undef
   )
 }
 
+/** The symcc the extension runs: its version, where it came from and its folder; the editor's picker of another, and its update. */
+function InUse({ ctx }: { ctx: Ctx }) {
+  const [asking, setAsking] = useState(false)
+  const { said, setSaid } = useSaid()
+  const s = ctx.editor?.symcc
+  if (!s) return null
+  const running = ctx.view.counts.running
+  const update = () => {
+    setAsking(false)
+    tell({ type: 'update-symcc' })
+    setSaid({ busy: false, text: 'The update runs in the terminal panel; symcc restarts from the updated copy once it worked.' })
+  }
+  return (
+    <Item id="in-use" label="symcc in use" about={`symcc ${s.version} from ${s.from}`} said={said}>
+      <span className="set-ro-line">
+        <code className="set-path">{s.root}</code>
+        <span className="set-ro-line">
+          <Button secondary icon="arrow-swap" onClick={() => tell({ type: 'choose-symcc' })}>
+            Choose…
+          </Button>
+          <Button secondary icon="sync" onClick={() => (running ? setAsking(true) : update())}>
+            Update
+          </Button>
+        </span>
+      </span>
+      {asking && <Confirm text={`Updating restarts symcc once it worked: ${running === 1 ? 'the running worker stops and its task goes' : `the ${running} running workers stop and their tasks go`} back to the board. Update it?`} yes="Update and restart" onYes={update} onNo={() => setAsking(false)} />}
+    </Item>
+  )
+}
+
 function AdvancedPart({ ctx }: { ctx: Ctx }) {
   const [asking, setAsking] = useState(false)
   const { said, wait } = useRestartSaid(ctx, 'symcc restarted.', null)
@@ -1807,14 +1856,22 @@ function AdvancedPart({ ctx }: { ctx: Ctx }) {
     tell({ type: 'restart' })
     wait('Restarting symcc…')
   }
+  const source = ctx.editor?.settings.source
+  const named = SOURCES.find(x => x.value === source && x.value !== 'auto')
   return (
     <>
       {ctx.show('machine-proxy') && <MachineItem ctx={ctx} k="proxy">{m => <TextLine label="Proxy" mono placeholder="http://proxy.example.com:912" value={m.value} onSave={m.change} />}</MachineItem>}
+      {ctx.show('in-use') && <InUse ctx={ctx} />}
+      {ctx.show('machine-source') && source && (
+        <MachineItem ctx={ctx} k="source" extra={!!ctx.editor?.settings.pluginPath && <p className="set-note">The plugin path below is set, so symcc runs from that folder.</p>}>
+          {m => <Select label="Source" value={m.value} options={SOURCES} onChange={v => m.change(SOURCES.find(x => x.value === v)?.value ?? 'auto')} />}
+        </MachineItem>
+      )}
       {ctx.show('machine-pluginPath') && (
         <MachineItem ctx={ctx} k="pluginPath">
           {m => (
             <span className="set-ro-line">
-              {m.value ? <code className="set-path">{m.value}</code> : <span className="set-note">The newest installed symcc</span>}
+              {m.value ? <code className="set-path">{m.value}</code> : <span className="set-note">{named ? `The newest symcc ${named.label} installed` : 'The newest installed symcc'}</span>}
               <Button secondary icon="folder-opened" onClick={() => void ask({ type: 'pick-folder', title: 'Choose the symcc folder' }).then(p => p && m.change(p), (e: Error) => ctx.onSay(e.message, true))}>
                 Choose…
               </Button>

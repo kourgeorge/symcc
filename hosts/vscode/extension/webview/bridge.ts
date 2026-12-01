@@ -45,7 +45,7 @@ export function ask(m: Ask): Promise<string> {
   })
 }
 
-export const tell = (m: Extract<FromWebview, { type: 'ready' | 'restart' | 'log' | 'session' | 'lead-set' | 'lead-stop' | 'agents-set' | 'open-file' | 'worktrees' | 'open-board' | 'editor-setting' | 'open-settings' }>) => api.postMessage(m)
+export const tell = (m: Extract<FromWebview, { type: 'ready' | 'restart' | 'log' | 'session' | 'lead-set' | 'lead-stop' | 'agents-set' | 'open-file' | 'worktrees' | 'open-board' | 'editor-setting' | 'open-settings' | 'choose-symcc' | 'update-symcc' }>) => api.postMessage(m)
 
 /** Which view this webview is: the board panel, or the sidebar in the activity bar (the extension's page says). */
 export const surface: 'panel' | 'side' = document.body.dataset.surface === 'side' ? 'side' : 'panel'
