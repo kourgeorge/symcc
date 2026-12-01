@@ -1,7 +1,7 @@
 // A stand-in for the extension in a plain browser: demo data (made up, for looking at the panel) and replies that
 // act like the engine's, so every card and button can be tried. Loaded before the webview's bridge.
 import type { BoardPage } from '../../contract'
-import type { ChatItem, FromWebview, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelOrgNote, PanelStep, PanelTask, PanelView, PanelWorktree, SlashItem, ToWebview } from '../../protocol'
+import type { ChatItem, FromWebview, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelOrgNote, PanelSettings, PanelStep, PanelTask, PanelView, PanelWorktree, SlashItem, ToWebview } from '../../protocol'
 import { copilotModels } from '../../copilot-models'
 import { board, editor, kinds, projects, roles, scouts, setKinds, setProjects, setRoles, setScout, settings } from './fake-settings'
 
@@ -13,6 +13,8 @@ const state = new URLSearchParams(location.search).get('state')
 if (new URLSearchParams(location.search).get('surface') === 'side') document.body.dataset.surface = 'side'
 // ?state=off: no board here yet; ?state=disabled: a board symcc was turned off on
 if (state === 'off' || state === 'disabled') (window as unknown as { __off: boolean }).__off = true
+// ?sandbox=none: this machine can't sandbox; ?sandbox=on: the workers' commands run in it, with one folder more
+const sandbox = new URLSearchParams(location.search).get('sandbox')
 // ?agents=copilot: the lead and the workers on GitHub Copilot's agents
 const copilot = new URLSearchParams(location.search).get('agents') === 'copilot'
 // ?page=settings (or guide, board, …): the panel opens at that page
@@ -326,9 +328,12 @@ function busyView(): PanelView {
     ...(state === 'follows' && !drives ? { follows: { parts: [{ text: 'this window follows (driver started Nov 26 09:12, active 2 min ago); ' }, { text: '/symcc-drive', command: true }, { text: ' to drive from here' }], button: 'Drive here', command: 'symcc-drive' } } : {}),
     dir: '.symcc',
     nowMs: Date.now(),
-    settings: settings(copilot ? AGENTS[1]! : AGENTS[0]!),
+    settings: withSandbox(settings(copilot ? AGENTS[1]! : AGENTS[0]!)),
   }
 }
+
+const withSandbox = (s: PanelSettings): PanelSettings =>
+  sandbox === 'none' ? { ...s, safety: { ...s.safety, sandbox: 'none', sandboxWhy: 'bwrap is not installed on this machine.' } } : sandbox === 'on' ? { ...s, safety: { ...s.safety, sandbox: 'on', writable: ['~/.npm', '~/.cache/ms-playwright'] } } : s
 
 let notes: Omit<PanelOrgNote, 'key' | 'head' | 'ask'>[] = [
   { n: 7, date: '2026-11-23', topic: 'tests', text: 'Run one test file with npm test -- test/invoices; the whole suite takes four minutes.' },
