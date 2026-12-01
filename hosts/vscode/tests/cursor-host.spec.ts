@@ -145,7 +145,7 @@ test("the owner's answer to a worker's question goes on in the same worker, in a
     await until(async () => {
       try {
         sent = await s.tool('change', { task: 'T-1', answer: 'the usual one' })
-        return true
+        return !String(sent).includes('try again in a moment')
       } catch (e) {
         if (!String(e).includes('try again in a moment')) throw e
         return false
