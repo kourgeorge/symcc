@@ -14,6 +14,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Three ways a task can end](blog/2026-11-30-three-ways-a-task-can-end.md): blog post on the three workflows and how a task type picks one.
 - [Follow a task through the pipeline](blog/2026-12-01-follow-a-task-through-the-pipeline.md): blog post with a state diagram of every state and how a task moves between them.
 - [Run only the tests a change needs](blog/2026-12-01-test-sets-run-only-what-changed.md): blog post on test sets, which run only the tests that match the files a task changed.
+- [symcc now lives inside Cursor and VS Code](blog/2026-12-01-symcc-in-cursor-and-vs-code.md): blog post on the editor extension: the board, the Settings page and the Guide.
 - [What's new](../CHANGELOG.md): every release, newest first, as a timeline.
 
 ## For contributors
