@@ -478,12 +478,14 @@ export const LIVE_SCOUT_MARK = '⌕'
 export const LIVE_SCOUT_GAP = ' · '
 
 /**
- * T-770: the scout mark at the end of the Live tab's mode line ("⌕ gaps-bot 4m, board-review 1m · next: simplify in 40m"), or null when no
- * scout runs and none is due. `room`: the columns left after the mode line. The names and times when they fit (oldest run first),
- * else "⌕ 3 scouts", else "⌕ 3", else nothing. T-847: `next` (the scout due soonest) is added at the end while it fits, and dropped first.
- * `text` is what comes after the mark (with its leading space, '' when only "next" shows), drawn dim; `next` is the "next" part (with its leading separator), drawn dim.
+ * T-770, T-1325: the scouts at the end of the Live tab's mode line ("⌕ gaps-bot 4m · ⌕ board-review 1m · next: simplify in 40m"), or null when no
+ * scout runs and none is due. `room`: the columns left after the mode line. Every running scout is "⌕ name time", oldest run first. When
+ * they don't fit: as many as fit, then " +N" for the rest (at least one shows); `next` stays while it can and goes only when not even one
+ * scout fits beside it. `text` is what follows the first mark (leading space), drawn dim; `more` the other scouts (gap, mark, text);
+ * `plus` is " +N"; `next` is the "next" part (with its leading separator), drawn dim.
  */
-export function liveScoutMark(runs: readonly LiveScoutRun[] | undefined, nowMs: number, room = Infinity, next?: LiveScoutNext | null): { gap: string; mark: string; text: string; next?: string } | null {
+export type LiveScoutMark = { gap: string; mark: string; text: string; more?: { gap: string; mark: string; text: string }[]; plus?: string; next?: string }
+export function liveScoutMark(runs: readonly LiveScoutRun[] | undefined, nowMs: number, room = Infinity, next?: LiveScoutNext | null): LiveScoutMark | null {
   const list = (Array.isArray(runs) ? runs : []).filter(r => r && typeof r.name === 'string' && Number.isFinite(r.since)).slice().sort((a, b) => a.since - b.since)
   const n = list.length
   const nextText = next && Number.isFinite(next.at) ? `next: ${next.name} in ${fmtDuration(next.at - nowMs)}` : ''
@@ -491,14 +493,18 @@ export function liveScoutMark(runs: readonly LiveScoutRun[] | undefined, nowMs: 
     const text = nextText ? ` ${nextText}` : ''
     return text && textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + text) <= room ? { gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text } : null
   }
-  const names = list.map(r => `${r.name} ${fmtDuration(nowMs - r.since)}`).join(', ')
-  if (nextText) {
-    const text = ` ${names}`, tail = ` · ${nextText}`
-    if (textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + text + tail) <= room) return { gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text, next: tail }
-  }
-  for (const f of [names, plural(n, 'scout'), `${n}`]) {
-    const text = ` ${f}`
-    if (textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + text) <= room) return { gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text }
+  const items = list.map(r => ` ${r.name} ${fmtDuration(nowMs - r.since)}`)
+  for (const tail of nextText ? [` · ${nextText}`, ''] : ['']) {
+    for (let k = n; k >= 1; k--) {
+      const plus = k < n ? ` +${n - k}` : ''
+      const width = items.slice(0, k).reduce((w, t) => w + textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + t), 0) + textWidth(plus + tail)
+      if (width > room) continue
+      return {
+        gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text: items[0]!,
+        ...(k > 1 ? { more: items.slice(1, k).map(t => ({ gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text: t })) } : {}),
+        ...(plus ? { plus } : {}), ...(tail ? { next: tail } : {}),
+      }
+    }
   }
   return null
 }
@@ -508,7 +514,7 @@ export function liveScoutMark(runs: readonly LiveScoutRun[] | undefined, nowMs: 
 export function liveHeaderSegs(view: LiveView & { scouts?: readonly ScoutLike[] }, lanes: readonly LiveLane[], nowMs: number, width = Infinity): LiveSeg[] {
   const head = liveHeader(view, lanes)
   const m = liveScoutMark(scoutsRunning(view.scouts), nowMs, width - textWidth(head), scoutNext(view.scouts))
-  return [{ text: head, tone: 'text' }, ...(m ? [{ text: m.gap, tone: 'text' as const }, { text: m.mark, tone: 'scouts' as const }, { text: m.text, tone: 'dim' as const }, ...(m.next ? [{ text: m.next, tone: 'dim' as const }] : [])] : [])]
+  return [{ text: head, tone: 'text' }, ...(m ? [{ text: m.gap, tone: 'text' as const }, { text: m.mark, tone: 'scouts' as const }, { text: m.text, tone: 'dim' as const }, ...(m.more ?? []).flatMap(x => [{ text: x.gap, tone: 'text' as const }, { text: x.mark, tone: 'scouts' as const }, { text: x.text, tone: 'dim' as const }]), ...(m.plus ? [{ text: m.plus, tone: 'dim' as const }] : []), ...(m.next ? [{ text: m.next, tone: 'dim' as const }] : [])] : [])]
 }
 
 /** T-938: the label of ▍Today's first row, the mode line ("Now: ⏵ auto merge · agents 1/3 busy · ⌕ …"). */

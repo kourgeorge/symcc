@@ -237,7 +237,10 @@ test('T-769: the terminal and VS Code Live tabs show ▍Today\'s 4 lines, and a 
     expect(all[at + 1]!.trim()).toBe('')
     // T-938: the first row is "Now:" the mode line; the figures follow it
     expect(all[at + 2]!.startsWith(`${LIVE_INDENT}Now: ⏵ `)).toBe(true)
-    const today = all.slice(at + 3, at + 7)
+    // T-1325: exactly one empty line between the Now row and the figures
+    expect(all[at + 3]!.trim()).toBe('')
+    expect(all[at + 4]!.trim()).not.toBe('')
+    const today = all.slice(at + 4, at + 8)
     for (const l of all) expect([bodyColumns, l, textWidth(l) <= bodyColumns]).toEqual([bodyColumns, l, true])
     if (bodyColumns === 140) {
       expect(today[0]).toBe(`${LIVE_INDENT}✓ 3 merged   ↺ 0 sent back   ✗ 0 failed   Σ ⌀ 10M`)

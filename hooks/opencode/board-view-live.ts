@@ -118,6 +118,7 @@ export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number, 
   // T-938: the first row is "Now:" the mode line; T-770: while scouts run (or one is due) their mark at its end
   // ("⌕ gaps-bot 4m"), a click on it opens the Scouts tab
   b.add([{ text: LIVE_INDENT, color: 'text' }, ...liveNowSegs(v, liveLanes(v, nowMs), nowMs, inner).map((x, i) => (i === 0 ? { text: x.text, color: LIVE_TONE.dim } : i === 1 ? { text: x.text, color: 'text', bold: true } : { text: x.text, color: LIVE_TONE[x.tone], hit: { tab: 'scouts' as const } }))])
+  b.blank()
   for (const t of liveTodayLines(v, nowMs, inner, undefined, range)) b.add(under(t))
   // T-718: the Organizational memory section, just above the footer
   b.blank()

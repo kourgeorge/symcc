@@ -597,19 +597,20 @@ words as bold headings with the same spacing):
 - The first row under the `TODAY` heading is `Now:`, then the board mode and `agents N/M busy` (workers and checkers running
   against `max_parallel`); there is no line of its own for this above the sections. While a scout runs, a small mark goes at the end of that row: `⌕`
   in the scout color, then each running scout's name and how long this run of it has gone on, dim
-  (`Now: ⏵ auto merge · agents 2/3 busy · ⌕ gaps-bot 4m, board-review 1m`). When the names don't fit, it
-  says `⌕ 3 scouts`, and on a very narrow panel just `⌕ 3`. A scout still waiting to start
+  (`Now: ⏵ auto merge · agents 2/3 busy · ⌕ gaps-bot 4m · ⌕ board-review 1m`), in the order they started. When they don't fit, as many as fit show,
+  then `+N` for the rest. A scout still waiting to start
   isn't shown. After the running scouts the line also names the next scout due, the one whose
   timer fires soonest (`⌕ gaps-bot 4m · next: simplify in 40m`); with no scout running it is
   just `⌕ next: gaps-bot in 12m`. Paused scouts and scouts that run only on demand are never
   the next one, and with none due there is no "next" part. On a narrow panel the "next" part
-  goes first, then the names shrink; narrower still, `agents N/M busy` goes too and only the mode stays. With nothing running and nothing due there is no mark. A click on it (or the `s` key)
-  opens the Scouts tab; this works on every board. The status line under the prompt and the band stay as they are. Under the `Now:` row, four lines about today, then two dim lines about the days before:
+  goes last (a scout is dropped to `+N` before it goes); narrower still, `agents N/M busy` goes too and only the mode stays. With nothing running and nothing due there is no mark. A click on it (or the `s` key)
+  opens the Scouts tab; this works on every board. The status line under the prompt and the band stay as they are. Under the `Now:` row, one empty line, then four lines about today, then two dim lines about the days before:
 
   ```
   ─── ❯ TODAY ──────────────────────────────────────────────
 
    Now: ⏵ auto merge · agents 1/3 busy · ⌕ org-mem-review 2m · next: version-reminder in 4m
+
    ✓ 67 merged   ↺ 76 sent back   ✗ 0 failed   Σ ⌀ 320.7M
    ⌀ ████████████████ lead 3% · workers 84% · checkers 8% · scouts 5%
    median ⌀ 2.8M/task · 9m work · 23m start-to-merge   first try 34% · avg 2.4 tries/task   ⌕ 68 sent back by the checker

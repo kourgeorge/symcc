@@ -215,6 +215,7 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
           </Button>
         ) : null}
       </Box>
+      <Text key="live-now-blank"> </Text>
       {today.map((line, i) => (
         <Text key={`live-today-${i}`}>{under(line)}</Text>
       ))}

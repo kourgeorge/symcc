@@ -76,6 +76,7 @@ export function liveStatusText(view: StatusView, notes: readonly OrgMemNote[], n
   heading(LIVE_SECTIONS.today)
   // T-938: the first row is "Now:" the mode line (mode, agents, the scouts running and the next one)
   under(liveNowSegs(view, liveLanes(view, nowMs), nowMs, inner))
+  out.push('')
   for (const t of liveTodayLines(view, nowMs, inner, offsetMin)) under(t)
   // ORGANIZATIONAL MEMORY: the count (in the heading) and the newest notes
   const om = liveOrgMem(notes, w)

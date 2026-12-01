@@ -2,6 +2,11 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `docs/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## Unreleased
+
+### Changed
+- Live tab: the Now line shows every running scout (`⌕ deps 49s · ⌕ bugs 12s`), with `+N` when they don't fit, and an empty line now separates it from the stats below.
+
 ## 0.6.8 (2026-12-01)
 
 ### Added

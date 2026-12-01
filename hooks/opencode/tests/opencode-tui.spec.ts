@@ -3219,7 +3219,10 @@ test('T-769: the Live tab\'s ▍Today has 4 lines (medians per task, work time, 
     expect(texts[at + 1]!.trim()).toBe('')
     // T-938: the first row is "Now:" the mode line, the figures under it
     expect(texts[at + 2]!.startsWith(`${LIVE_INDENT}Now: ⏵ `)).toBe(true)
-    return { texts, lines: texts.slice(at + 3, at + 7) }
+    // T-1325: exactly one empty line between the Now row and the figures
+    expect(texts[at + 3]!.trim()).toBe('')
+    expect(texts[at + 4]!.trim()).not.toBe('')
+    return { texts, lines: texts.slice(at + 4, at + 8) }
   }
   const wide = today(140)
   expect(wide.lines[0]).toBe(`${LIVE_INDENT}✓ 3 merged   ↺ 0 sent back   ✗ 0 failed   Σ ⌀ 10M`)
@@ -3411,7 +3414,7 @@ test('T-692: in the TUI, l (or a click on the Live tab) shows the Live tab; ↓ 
   const liveRows = rowEls(panel).map(r => r.text)
   expect(liveRows.some(r => r.includes('next up'))).toBe(false)
   expect(liveRows[liveRows.findIndex(r => r.startsWith('─── ❯ TODAY ─')) + 2]?.trimStart().startsWith('Now: ⏵ ')).toBe(true)
-  expect(liveRows[liveRows.findIndex(r => r.startsWith('─── ❯ TODAY ─')) + 3]?.trimStart().startsWith('✓ ')).toBe(true)
+  expect(liveRows[liveRows.findIndex(r => r.startsWith('─── ❯ TODAY ─')) + 4]?.trimStart().startsWith('✓ ')).toBe(true)
   await board.press('down', 's')
   await board.press('down', 's')
   await board.press('open', 's')
@@ -3486,7 +3489,7 @@ test('T-715: the Live tab hangs the waiting trains under their lanes as the term
     expect(d.ids).toEqual(['need:T-701', ...lanes.flatMap(l => [l.id, ...trainRows(t.lanes[l.id]!, liveInner(w)).flatMap(r => (r.id ? [r.id] : []))]), 'om-all'])
     expect(d.hits[d.lines.findIndex(l => lineText(l).includes('└─◇ T-714'))]).toEqual({ open: 'T-714' })
     expect(texts.some(x => x.includes('next up'))).toBe(false)
-    expect(texts[texts.findIndex(x => x.startsWith('─── ❯ TODAY ─')) + 3]?.startsWith(`${LIVE_INDENT}✓ `)).toBe(true)
+    expect(texts[texts.findIndex(x => x.startsWith('─── ❯ TODAY ─')) + 4]?.startsWith(`${LIVE_INDENT}✓ `)).toBe(true)
   }
 })
 
@@ -3510,7 +3513,7 @@ test('T-767: the OpenCode Live tab indents by 1 under the headings; a running la
     // T-819: a waiting train's id is accent, the rest of its row dim
     expect(train.map(x => [x.text, x.color, !!x.bold])).toEqual(train.map(x => (x.text.trim() === 'T-714' ? [x.text, 'claude', true] : [x.text, 'inactive', false])))
     expect(texts[texts.findIndex(x => x.startsWith('─── ❯ TODAY ─')) + 2]?.startsWith(' Now: ⏵ ')).toBe(true)
-    expect(texts[texts.findIndex(x => x.startsWith('─── ❯ TODAY ─')) + 3]?.startsWith(' ✓ ')).toBe(true)
+    expect(texts[texts.findIndex(x => x.startsWith('─── ❯ TODAY ─')) + 4]?.startsWith(' ✓ ')).toBe(true)
   }
 })
 
@@ -4453,9 +4456,9 @@ test('T-770: the Live tab\'s mode line ends in "⌕ gaps-bot 4m" while scouts ru
   const head = `${LIVE_INDENT}Now: ${liveHeader(base, liveLanes(base, NOW))}`
   expect(draw(undefined, 80).text).toBe(head)
   expect(draw([runs[1]!], 80).text).toBe(`${head} · ⌕ gaps-bot 4m`)
-  expect(draw(runs, 80).text).toBe(`${head} · ⌕ gaps-bot 4m, board-review 1m`)
-  expect(draw(runs, 50).text).toBe(`${head} · ⌕ 2 scouts`)
-  expect(draw(runs, 44).text).toBe(`${head} · ⌕ 2`)
+  expect(draw(runs, 80).text).toBe(`${head} · ⌕ gaps-bot 4m · ⌕ board-review 1m`)
+  expect(draw(runs, 56).text).toBe(`${head} · ⌕ gaps-bot 4m +1`)
+  expect(draw(runs, 44).text).toBe(head)
   for (const w of [120, 80, 44, 32]) expect([w, textWidthOf(draw(runs, w).text) <= w]).toEqual([w, true])
   // narrower than the label and the mode line: "agents n/m busy" goes too, the mode stays
   expect(draw(runs, 32).text).toBe(`${LIVE_INDENT}Now: ⏵ auto merge`)

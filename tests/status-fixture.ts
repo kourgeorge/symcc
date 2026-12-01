@@ -44,7 +44,7 @@ export function statusBoard(nowMs: number, quiet = false): Board {
 /** The TODAY lines the Live tab draws for `b` at `nowMs` in an 80-column chat (as /<name>-status prints them): T-938: first
  *  the "Now:" row (the mode line: mode, agents; no scouts here), then the figures. */
 export const statusTodayLines = (b: Board, nowMs: number): string[] =>
-  [liveNowSegs(b as never, liveTaskLanes(b as never, nowMs).filter(l => !l.done), nowMs, 79), ...liveTodayLines({ tasks: b.tasks }, nowMs, 79)].map(x => (LIVE_INDENT + segText(x)).trimEnd())
+  [liveNowSegs(b as never, liveTaskLanes(b as never, nowMs).filter(l => !l.done), nowMs, 79), [], ...liveTodayLines({ tasks: b.tasks }, nowMs, 79)].map(x => (LIVE_INDENT + segText(x)).trimEnd())
 
 /** The section headings' words in a /<name>-status text, in order (each heading line starts with "─── ❯ " and one). */
 export const statusHeadings = (text: string): string[] =>

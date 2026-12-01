@@ -81,7 +81,9 @@ function statusTextHasLiveSections(now: number) {
   expect(text.split('\n')[0]).toMatch(/^─── ❯ NEEDS YOU /)
   expect(text.split('\n').filter(l => l.includes(' busy'))).toEqual([' Now: ⏵ auto merge · agents 0/3 busy'])
   expect(statusSection(text, 'TODAY')[0]).toBe(' Now: ⏵ auto merge · agents 0/3 busy')
-  expect(statusSection(text, 'TODAY')[1]!.startsWith(' ✓ 2 merged')).toBe(true)
+  // T-1325: one empty line between the Now row and the figures
+  expect(statusSection(text, 'TODAY')[1]).toBe('')
+  expect(statusSection(text, 'TODAY')[2]!.startsWith(' ✓ 2 merged')).toBe(true)
   // the count and the 3 newest notes
   expect(text).toContain('ORGANIZATIONAL MEMORY   4 / 60')
   expect(statusSection(text, 'ORGANIZATIONAL MEMORY').length).toBe(3)

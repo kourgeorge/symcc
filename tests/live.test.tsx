@@ -496,7 +496,7 @@ test('T-690: the Live tab draws at a normal and a narrow width with nothing cut,
     for (const id of ['T-684', 'T-685', 'T-686', 'T-687', 'T-688']) expect(lines.some(l => l.startsWith(`${LIVE_INDENT}▶ ${id} `))).toBe(true)
     expect(lines.filter(l => /^ {3}try \d\/\d/.test(l)).length).toBe(5)
     // T-758: ▍Today holds the Now row (T-938), then the figures line (no "next up" line, no "today" label)
-    expect(lines[lines.findIndex(l => l.startsWith('─── ❯ TODAY ─')) + 3]?.startsWith(`${LIVE_INDENT}✓ 1 merged`)).toBe(true)
+    expect(lines[lines.findIndex(l => l.startsWith('─── ❯ TODAY ─')) + 4]?.startsWith(`${LIVE_INDENT}✓ 1 merged`)).toBe(true)
     expect(lines.some(l => l.trimStart().startsWith('next up') || l.trimStart().startsWith('today'))).toBe(false)
     // (T-760: a narrow panel wraps the mark's legend line, cut at a space)
     if (bodyColumns === 80) expect(lines).toContain(LIVE_INDENT + LIVE_LEGEND)
@@ -547,7 +547,7 @@ test('T-690, T-758: with no task in doing, the Live tab says so and shows no nex
   expect([lines[0]!.replace(/ ─+$/, ''), lines[1]!.trim(), lines[2]]).toEqual(['─── ❯ TASKS', '', `${LIVE_INDENT}Nothing running · 3 waiting: T-690 ready`])
   expect(lines.some(l => l.includes('next up'))).toBe(false)
   expect(lines.includes(LIVE_INDENT + '─'.repeat(12))).toBe(false)
-  expect(lines[lines.findIndex(l => l.startsWith('─── ❯ TODAY ─')) + 3]?.startsWith(`${LIVE_INDENT}✓ `)).toBe(true)
+  expect(lines[lines.findIndex(l => l.startsWith('─── ❯ TODAY ─')) + 4]?.startsWith(`${LIVE_INDENT}✓ `)).toBe(true)
   await ui.press({ key: 'tab-tasks' })
   await ui.unmount()
 })
@@ -594,7 +594,7 @@ for (const checker of [true, false])
     const tracks: string[] = []
     for (const id of ids) tracks.push(steadyMark((await t.find({ key: `live:${id}` }))!.text.match(/[●○◉◎][━─●○◉◎]*/)![0]))
     // the terminal's lines under a heading are indented (T-747); VS Code's words are the same
-    const today = lines[lines.findIndex(l => l.startsWith('─── ❯ TODAY ─')) + 3]!.slice(LIVE_INDENT.length)
+    const today = lines[lines.findIndex(l => l.startsWith('─── ❯ TODAY ─')) + 4]!.slice(LIVE_INDENT.length)
     expect(today.startsWith('✓ ')).toBe(true)
     await t.press({ key: 'tab-tasks' })
     await t.unmount()
@@ -925,21 +925,19 @@ test('T-715: Enter on a train (terminal) or a click on it (VS Code) opens that t
 const RUNS = [{ name: 'board-review', since: T0 - 60_000 }, { name: 'gaps-bot', since: T0 - 4 * 60_000 }]
 /** T-808: the running scouts as the view holds them (the header works the runs out from these) */
 const asScouts = (runs: readonly { name: string; since: number }[]) => runs.map(r => ({ name: r.name, running: true, started: true, last_run: new Date(r.since).toISOString() }))
-test('T-770: liveScoutMark shows the names and times, then "N scouts", then "N", then nothing as the room shrinks', () => {
+test('T-770, T-1325: liveScoutMark shows every running scout in start order, then "+N" for the ones that do not fit, then nothing', () => {
   expect(liveScoutMark(undefined, T0)).toBe(null)
   expect(liveScoutMark([], T0)).toBe(null)
   expect(liveScoutMark([RUNS[1]!], T0)).toEqual({ gap: ' · ', mark: '⌕', text: ' gaps-bot 4m' })
-  expect(liveScoutMark(RUNS, T0)?.text).toBe(' gaps-bot 4m, board-review 1m')
-  expect(liveScoutMark(RUNS, T0, 20)?.text).toBe(' 2 scouts')
-  expect(liveScoutMark([RUNS[1]!], T0, 12)?.text).toBe(' 1 scout')
-  expect(liveScoutMark(RUNS, T0, 6)?.text).toBe(' 2')
-  expect(liveScoutMark(RUNS, T0, 4)).toBe(null)
+  expect(liveScoutMark(RUNS, T0)).toEqual({ gap: ' · ', mark: '⌕', text: ' gaps-bot 4m', more: [{ gap: ' · ', mark: '⌕', text: ' board-review 1m' }] })
+  expect(liveScoutMark(RUNS, T0, 20)).toEqual({ gap: ' · ', mark: '⌕', text: ' gaps-bot 4m', plus: ' +1' })
+  expect(liveScoutMark(RUNS, T0, 15)).toBe(null)
   const head = (runs: typeof RUNS, w: number) => segText(liveHeaderSegs({ ...view(true), scouts: asScouts(runs) }, liveLanes(view(true), T0), T0, w))
   expect(head([], 80)).toBe('⏵ auto merge · agents 2/3 busy')
-  expect(head(RUNS, 80)).toBe('⏵ auto merge · agents 2/3 busy · ⌕ gaps-bot 4m, board-review 1m')
-  expect(head(RUNS, 44)).toBe('⏵ auto merge · agents 2/3 busy · ⌕ 2 scouts')
+  expect(head(RUNS, 80)).toBe('⏵ auto merge · agents 2/3 busy · ⌕ gaps-bot 4m · ⌕ board-review 1m')
+  expect(head(RUNS, 52)).toBe('⏵ auto merge · agents 2/3 busy · ⌕ gaps-bot 4m +1')
   for (const w of [80, 40, 30, 26]) expect(textWidth(head(RUNS, w))).toBeLessThanOrEqual(Math.max(w, textWidth(head([], w))))
-  expect(liveHeaderSegs({ ...view(true), scouts: asScouts(RUNS) }, [], T0).map(s => s.tone)).toEqual(['text', 'text', 'scouts', 'dim'])
+  expect(liveHeaderSegs({ ...view(true), scouts: asScouts(RUNS) }, [], T0).map(s => s.tone)).toEqual(['text', 'text', 'scouts', 'dim', 'text', 'scouts', 'dim'])
 })
 
 // T-847: the mode line also names the next scout due ("⌕ next: gaps-bot in 12m"), after the running ones; paused and on-demand scouts never
@@ -963,6 +961,10 @@ test('T-847: liveHeaderSegs shows next alone, running plus next, and drops next 
   expect(head(asScouts([RUNS[0]!]), 80)).toBe(`${base} · ⌕ board-review 1m · next: gaps-bot in 12m`)
   expect(head(asScouts([RUNS[0]!]), 56)).toBe(`${base} · ⌕ board-review 1m`)
   expect(head([], 40)).toBe(base)
+  // T-1325: several running scouts keep "next:" ahead of the scouts: "+N" takes the rest first
+  const two = asScouts(RUNS)
+  expect(head(two, 100)).toBe(`${base} · ⌕ gaps-bot 4m · ⌕ board-review 1m · next: simplify in 40m`.replace('simplify in 40m', 'gaps-bot in 12m'))
+  expect(head(two, 80)).toBe(`${base} · ⌕ gaps-bot 4m +1 · next: gaps-bot in 12m`)
   expect(segText(liveHeaderSegs({ ...view(true), scouts: [NEXT_SCOUTS[2]!, NEXT_SCOUTS[3]!] } as never, liveLanes(view(true), T0), T0, 80))).toBe(base)
 })
 
@@ -970,9 +972,9 @@ const scoutView = (runs: unknown[], more: unknown[] = []) => ({ ...liveView(calm
 for (const [runs, w, want, more] of [
   [[], 80, '⏵ auto merge · agents 2/3 busy'],
   [[RUNS[1]], 80, '⏵ auto merge · agents 2/3 busy · ⌕ gaps-bot 4m'],
-  [RUNS, 80, '⏵ auto merge · agents 2/3 busy · ⌕ gaps-bot 4m, board-review 1m'],
-  [RUNS, 50, '⏵ auto merge · agents 2/3 busy · ⌕ 2 scouts'],
-  [RUNS, 44, '⏵ auto merge · agents 2/3 busy · ⌕ 2'],
+  [RUNS, 80, '⏵ auto merge · agents 2/3 busy · ⌕ gaps-bot 4m · ⌕ board-review 1m'],
+  [RUNS, 56, '⏵ auto merge · agents 2/3 busy · ⌕ gaps-bot 4m +1'],
+  [RUNS, 44, '⏵ auto merge · agents 2/3 busy'],
   [[], 80, '⏵ auto merge · agents 2/3 busy · ⌕ next: gaps-bot in 12m', NEXT_SCOUTS],
   [[RUNS[0]], 100, '⏵ auto merge · agents 2/3 busy · ⌕ board-review 1m · next: gaps-bot in 12m', NEXT_SCOUTS],
   [[RUNS[0]], 56, '⏵ auto merge · agents 2/3 busy · ⌕ board-review 1m', NEXT_SCOUTS],
