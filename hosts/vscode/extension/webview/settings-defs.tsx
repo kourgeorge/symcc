@@ -198,7 +198,7 @@ export function RoleRow({ ctx, role, made }: { ctx: Ctx; role: PanelRole; made: 
             </dd>
             <dt>Model</dt>
             <dd>
-              <Select combobox label="Model" value={d.model} options={modelOptions(ctx.lead.models, d.model)} onChange={v => set({ model: v })} />
+              <Select combobox label="Model" value={d.model} options={modelOptions(ctx, d.model)} onChange={v => set({ model: v })} />
             </dd>
             <dt>Skills</dt>
             <dd>

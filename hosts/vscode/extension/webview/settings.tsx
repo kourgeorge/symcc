@@ -13,13 +13,17 @@ import { MACHINE, SOURCES, SAFETY, RESTART_WAIT_MS, plural, words, samePath, bas
 import { DefsPart } from './settings-defs'
 import { ProjectsPart } from './settings-projects'
 import { ScoutsPart, SafetyPart, AlertsPart, AdvancedPart } from './settings-scouts-safety'
+import { ModelsPart } from './settings-models'
+import { PROVIDER_TEMPLATES } from '../../providers'
+import { TYPE_WORDS } from './models'
 import './settings.css'
 
 /** The page's sections in order; the `section` prop names one to show. */
-export type SettingsSection = 'agents' | 'work' | 'checks' | 'roles' | 'kinds' | 'projects' | 'scouts' | 'safety' | 'alerts' | 'advanced'
+export type SettingsSection = 'agents' | 'models' | 'work' | 'checks' | 'roles' | 'kinds' | 'projects' | 'scouts' | 'safety' | 'alerts' | 'advanced'
 
 const TITLES: Record<SettingsSection, string> = {
   agents: 'Agents',
+  models: 'Models',
   work: 'Work',
   checks: 'Checks before merging',
   roles: 'Roles',
@@ -55,8 +59,18 @@ function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[]
   const projects = (s?.projects ?? []).map(p => ({ key: `project-${p.name}`, words: words('project repository', p.name, p.path, ...p.testCommands) }))
   const folders = (editor?.folders ?? []).slice(1).filter(f => !(s?.projects ?? []).some(p => samePath(p.path, f)) && !(s && samePath(f, s.root)))
   const scouts = view.scouts.map(x => ({ key: `scout-${x.name}`, words: words('scout', x.name, x.summary, x.every, x.model, x.findings, ...(x.projects ?? []), x.paused && 'paused') }))
+  const own = editor?.models
+  const providers: Entry[] = own
+    ? [
+        ...(own.problems.length ? [{ key: 'provider-problems', words: words('provider problems', ...own.problems), extra: true as const }] : []),
+        ...own.providers.map(p => ({ key: `provider-${p.id}`, words: words('model provider', p.name, p.id, TYPE_WORDS[p.type], p.baseUrl, own.keys[p.id] ? 'key set' : 'no key', p.off && 'off', ...p.models.flatMap(m => [m.id, m.name])) })),
+        { key: 'provider-add', words: words('add a provider model server api key', ...PROVIDER_TEMPLATES.flatMap(t => [t.label, t.detail])), extra: true },
+        { key: 'cursor-key', words: words('cursor api key account', own.cursorKey ? 'set' : 'not set') },
+      ]
+    : [{ key: 'provider-old', words: 'models providers api key update the extension', extra: true }]
   const parts: Part[] = [
     { id: 'agents', title: TITLES.agents, entries: [machine('agents', ...lead.agents.list.map(a => a.name)), machine('leadModel', modelName(editor?.settings.leadModel) ?? ''), machine('workerModel', modelName(editor?.settings.workerModel) ?? '')] },
+    ...(editor ? [{ id: 'models', title: TITLES.models, entries: providers }] : []),
     ...(s
       ? ([
           { id: 'work', title: placed.get('work')?.title ?? TITLES.work, group: placed.get('work'), entries: board(placed.get('work')) },
@@ -301,6 +315,8 @@ function Hint({ ctx, part }: { ctx: Ctx; part: Part }) {
   const text: ReactNode =
     part.id === 'agents' ? (
       'Whose agents do the work, and the models they run on. Changing one restarts symcc.'
+    ) : part.id === 'models' ? (
+      "Run the lead and the agents on models of your own: a company or local server, or a service you have an API key for. Keys stay in the editor's secret storage, never in settings or the project."
     ) : part.id === 'roles' ? (
       <>What a task's worker is told, and the model and tools it gets. Changing one of symcc's own roles writes this project's copy in {dir}/roles.</>
     ) : part.id === 'kinds' ? (
@@ -336,6 +352,8 @@ function PartBody({ ctx, part }: { ctx: Ctx; part: Part }) {
   switch (part.id) {
     case 'agents':
       return <AgentsPart ctx={ctx} />
+    case 'models':
+      return <ModelsPart ctx={ctx} />
     case 'roles':
       return <DefsPart ctx={ctx} noun="role" />
     case 'kinds':
@@ -373,12 +391,12 @@ function AgentsPart({ ctx }: { ctx: Ctx }) {
       )}
       {show('machine-leadModel') && (
         <MachineItem ctx={ctx} k="leadModel" extra={lead.settings.modelLabel && <p className="set-note">The chat runs on {lead.settings.modelLabel} now.</p>}>
-          {m => <Select combobox label="Lead model" value={m.value} options={modelOptions(lead.models, m.value)} onChange={m.change} />}
+          {m => <Select combobox label="Lead model" value={m.value} options={modelOptions(ctx, m.value)} onChange={m.change} />}
         </MachineItem>
       )}
       {show('machine-workerModel') && (
         <MachineItem ctx={ctx} k="workerModel">
-          {m => <Select combobox label="Worker model" value={m.value} options={modelOptions(lead.models, m.value)} onChange={m.change} />}
+          {m => <Select combobox label="Worker model" value={m.value} options={modelOptions(ctx, m.value)} onChange={m.change} />}
         </MachineItem>
       )}
     </>
