@@ -6,7 +6,7 @@
 // Nothing imports this file yet; the hosts still import those files directly.
 // The list may lag behind the hosts (T-645): a host starting or stopping to use an engine name needs no edit here.
 // tests/engine-names.mjs (run by tests/host-free.sh) only prints the differences as notes; refresh this list from
-// them when the split starts. tests/engine.test.ts checks each value is the same as in its source file. A name the hosts take from two files (answerChoices: hooks/board.ts and hooks/core/panel.ts) is
+// them when the split starts. tests/engine.test.ts checks each value is the same as in its source file. A name the hosts take from two files (answerChoices: hooks/board.ts and hooks/core/task-actions.ts) is
 // listed once, from hooks/board.ts, which re-exports hooks/core/.
 export { ASK_TOOL_DEF, hookFailed, listedKind } from './app/ask'
 export { setBoardMode, stopForQuit } from './app/board-mode'

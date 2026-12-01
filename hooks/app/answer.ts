@@ -9,7 +9,7 @@ import { noteForLead, brief } from './tell'
 import { findRoot, load } from './store'
 import { normId } from '../core/board-file'
 import { normQid } from '../core/questions'
-import { answerChoices } from '../core/panel'
+import { answerChoices } from '../core/task-actions'
 import { answeredLeadLine } from '../core/commands'
 
 /**

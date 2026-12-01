@@ -1,7 +1,7 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { parseOvertimeAnswer } from '../hooks/core/task'
-import { waitOrder } from '../hooks/core/panel'
+import { waitOrder } from '../hooks/core/search'
 import type { SymccTask } from '../types'
 
 // T-359 made these pass the strict type check; they must still work the same way.
