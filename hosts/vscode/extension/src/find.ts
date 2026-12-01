@@ -152,6 +152,18 @@ export function sandboxUnheard(wanted: boolean, ready: { version: string; sandbo
   return `symcc.safety.sandbox is on, but symcc ${ready.version}${from ? ` from ${from}` : ''} is from before the sandbox: its workers' shell commands run without it. Update symcc: ${UPDATE[from] ?? 'install a newer symcc'}.`
 }
 
+/**
+ * What the owner is told when safety switches are off (`off`: toolList, checkCalls, undoCheck) and the copy that runs,
+ * from `from`, is from before them: such a serve takes no notice of --tool-list, --check-calls and --undo-check and
+ * keeps all three on, and its ready line `ready` has no safety. Nothing when every switch is on, or serve heard them.
+ */
+export function safetyUnheard(off: readonly string[], ready: { version: string; safety?: object }, from: string): string | undefined {
+  if (!off.length || (ready.safety && typeof ready.safety === 'object')) return undefined
+  const names = off.map(k => `symcc.safety.${k}`)
+  const named = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+  return `${named} ${names.length === 1 ? 'is' : 'are'} off, but symcc ${ready.version}${from ? ` from ${from}` : ''} is from before ${names.length === 1 ? 'that switch and keeps it' : 'those switches and keeps them'} on. Update symcc: ${UPDATE[from] ?? 'install a newer symcc'}.`
+}
+
 /** The Node serve needs: 22.13 or newer, for node:sqlite (the Cursor SDK's). */
 export const NODE_NEEDED = '22.13'
 export const nodeFits = (version: string): boolean => compareVersions(version, NODE_NEEDED) >= 0

@@ -431,7 +431,8 @@ After you update symcc, run **symcc: Restart symcc**.
 - A running task has Pause and Stop on its row. Stop asks first, then drops the task.
 - When the agent service cuts a run off (an HTTP 504, for example), symcc sends it on after 15 seconds, 45 seconds and 2 minutes before the try fails.
 - **symcc: Message the lead** sends the lead a message from anywhere.
-- The settings are `symcc.agents`, `symcc.leadModel`, `symcc.workerModel`, `symcc.pluginPath`, `symcc.nodePath`, `symcc.proxy`, `symcc.notify`, `symcc.safety.sandbox` and `symcc.safety.sandboxWritable`.
+- The settings are `symcc.agents`, `symcc.leadModel`, `symcc.workerModel`, `symcc.pluginPath`, `symcc.nodePath`, `symcc.proxy`, `symcc.notify`, `symcc.safety.toolList`, `symcc.safety.checkCalls`, `symcc.safety.undoCheck`, `symcc.safety.sandbox` and `symcc.safety.sandboxWritable`.
+- The three switches `symcc.safety.toolList`, `symcc.safety.checkCalls` and `symcc.safety.undoCheck` are on by default. Off, Cursor's agents get all of the Cursor SDK's tools but a few (as symcc 0.6.7 did), the agents' shell commands and file writes run without symcc's check before them (the checks when a worker hands back and before the merge stay), and a worker with changes outside its task's files hands back without a turn to undo them (the merge then refuses its try). An older symcc keeps all three on, and the extension says so.
 - `symcc.safety.sandbox` (off by default) runs each worker's shell commands in a sandbox where they can write only in the worker's own folder and `/tmp` (Cursor's agents, on Linux with bubblewrap and on macOS). It limits where they write, not what they read or reach on the network; where the machine has no sandbox, symcc warns the owner when it starts and the commands run as before. `symcc.safety.sandboxWritable` lists more folders they may write, such as `~/.npm`.
 
 ### Building it

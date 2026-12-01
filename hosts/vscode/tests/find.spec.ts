@@ -2,7 +2,7 @@
 // holds, the newest copy whose contract fits, and the one message when none does. Run with `npx -y bun test ./tests/`
 // in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { CLAUDE, COPILOT, OPENCODE, choose, compareVersions, describe, devCopy, editorRipgrep, nodeFits, places, sandboxUnheard, type Copy, type FindFs } from '../extension/src/find'
+import { CLAUDE, COPILOT, OPENCODE, choose, compareVersions, describe, devCopy, editorRipgrep, nodeFits, places, safetyUnheard, sandboxUnheard, type Copy, type FindFs } from '../extension/src/find'
 
 /** Files by path; a folder lists what is under it; `links` maps a link to its target. */
 function memFs(files: Record<string, string>, links: Record<string, string> = {}): FindFs {
@@ -71,6 +71,18 @@ test("symcc.safety.sandbox on, and a symcc from before the sandbox (its ready li
   )
   expect(sandboxUnheard(true, old, '')).toBe("symcc.safety.sandbox is on, but symcc 0.6.7 is from before the sandbox: its workers' shell commands run without it. Update symcc: install a newer symcc.")
   expect([sandboxUnheard(false, old, CLAUDE), sandboxUnheard(true, { version: '0.6.8', sandbox: true }, CLAUDE), sandboxUnheard(true, { version: '0.6.8', sandbox: false }, CLAUDE)]).toEqual([undefined, undefined, undefined])
+})
+
+test("a safety switch turned off, and a symcc from before the switches (its ready line has no safety): the owner is told it keeps them on, and how to update; nothing when every switch is on, or serve heard them", () => {
+  const old = { version: '0.6.7' }
+  expect(safetyUnheard(['checkCalls'], old, CLAUDE)).toBe(
+    'symcc.safety.checkCalls is off, but symcc 0.6.7 from Claude Code is from before that switch and keeps it on. Update symcc: claude plugin marketplace update symcc && claude plugin update symcc@symcc.',
+  )
+  expect(safetyUnheard(['toolList', 'checkCalls', 'undoCheck'], old, '')).toBe(
+    'symcc.safety.toolList, symcc.safety.checkCalls and symcc.safety.undoCheck are off, but symcc 0.6.7 is from before those switches and keeps them on. Update symcc: install a newer symcc.',
+  )
+  const heard = { version: '0.6.8', safety: { toolList: false, checkCalls: true, undoCheck: true } }
+  expect([safetyUnheard([], old, CLAUDE), safetyUnheard(['toolList'], heard, CLAUDE)]).toEqual([undefined, undefined])
 })
 
 test('versions compare part by part; Node 22.13 or newer runs serve', () => {
