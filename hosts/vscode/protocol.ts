@@ -109,7 +109,113 @@ export type PanelSession = { label: string; agent: string; running: boolean }
 /** A board event for the stream: a merge, a failure, the checker's problems, a new task. */
 export type PanelNews = { key: string; task: string; title: string; tone: 'good' | 'bad' | 'other'; kind: string; text: string; atMs: number; why?: string }
 
-export type PanelScout = { name: string; summary?: string; every: string; running: boolean; paused: boolean; lastRunMs?: number; nextRunMs?: number; lastReport?: string; warning?: string }
+/**
+ * A scout, with what its settings need: `everyMinutes` between runs (0: only when asked), its `model`, where its
+ * `findings` go (none: the board's scout_findings), the `projects` it looks at, and its file (".symcc/scouts/x.md").
+ */
+export type PanelScout = {
+  name: string
+  summary?: string
+  every: string
+  running: boolean
+  paused: boolean
+  lastRunMs?: number
+  nextRunMs?: number
+  lastReport?: string
+  warning?: string
+  everyMinutes?: number
+  model?: string
+  findings?: 'auto' | 'backlog'
+  projects?: string[]
+  file?: string
+}
+
+/** A board setting's kind (hooks/core/settings.ts SettingKind): shell lines, a whole number, on/off, or one of its choices. */
+export type PanelSettingKind = 'commands' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested'
+
+/**
+ * One board setting as the Settings page shows it, in the board's words (hooks/core/settings.ts SETTINGS, settingAbout,
+ * choiceNote). It is kept in the board's file (.symcc/board.json), so it is the same in every window on the project.
+ * `value` is as stored ("3", "on", "review"), and for test commands `lines` holds the lines; `shown` is as the owner
+ * reads it ("45 min", "approve merge"); `isDefault`: the board holds its default.
+ */
+export type PanelSetting = {
+  name: string
+  label: string
+  kind: PanelSettingKind
+  value: string
+  lines?: string[]
+  shown: string
+  about: string
+  default: string
+  range: string
+  min?: number
+  max?: number
+  /** the values it is picked from: each as the owner reads it, and what it means */
+  choices?: { value: string; label: string; note?: string }[]
+  isDefault: boolean
+  /** only the owner may change it, not the lead (enabled) */
+  ownerOnly?: boolean
+}
+
+/** A category of the board's settings (hooks/core/settings.ts SETTING_GROUPS): its one-line hint and its settings in order. */
+export type PanelSettingGroup = { title: string; hint: string; settings: PanelSetting[] }
+
+/** Where a role or a task type comes from: symcc's own, the project's own file, or the project's file in place of symcc's of that name. */
+export type PanelDefSource = 'built-in' | 'project' | 'replaced'
+
+/**
+ * A worker role (hooks/core/roles.ts RoleDef): `prompt` is its checklist (the file's body), `web` its `tools: web`, `prose`
+ * its `code: false`. `file` is where it is as the owner reads it ("roles/general.md" in symcc, ".symcc/roles/x.md"),
+ * `path` the same in full, to open it. `warning`: why its file can't be used as it is.
+ */
+export type PanelRole = {
+  name: string
+  description: string
+  model?: string
+  skills: string[]
+  web: boolean
+  prose: boolean
+  off: boolean
+  prompt: string
+  source: PanelDefSource
+  file: string
+  path: string
+  warning?: string
+}
+
+/** A task type (hooks/core/kinds.ts KindDef): `body` is what a worker on such a task is told, `workflow` how its tasks run (none: a change). */
+export type PanelKind = { name: string; description: string; body: string; off: boolean; workflow?: string; source: PanelDefSource; file: string; path: string; warning?: string }
+
+/** The fields of a role or a task type the owner saves from the Settings page (each one given replaces the file's). */
+export type DefFields = { description?: string; model?: string; skills?: string[]; web?: boolean; prose?: boolean; prompt?: string; body?: string; workflow?: string }
+
+/** Another repository on the board (its project table): its name, folder, own test commands, and how many open tasks name it. */
+export type PanelProject = { name: string; path: string; testCommands: string[]; openTasks: number }
+
+/**
+ * What limits the agents in this window now, as serve runs (the Guide's diagram and the Settings page's Safety part).
+ * `toolList`: Cursor's agents get symcc's short list of tools. `checkCalls`: each shell command and file write of an
+ * agent is checked before it runs. `undoCheck`: a worker undoes its changes outside its task's files before it hands
+ * back. `sandbox`: its shell commands run in the operating system's sandbox ('none': asked for, but this machine has
+ * none, and `sandboxWhy` says why), and `writable` lists the more folders they may write.
+ */
+export type PanelSafety = { toolList: boolean; checkCalls: boolean; undoCheck: boolean; sandbox: 'off' | 'on' | 'none'; sandboxWhy?: string; writable: string[] }
+
+/** The Settings page's part from serve: the board's settings, its roles, task types and projects, and what limits the agents now. */
+export type PanelSettings = {
+  groups: PanelSettingGroup[]
+  roles: PanelRole[]
+  kinds: PanelKind[]
+  projects: PanelProject[]
+  /** the board's folder is no git repository: a change task needs a project */
+  workspace: boolean
+  /** the board's folder (full path): a task with no project works in its repository */
+  root: string
+  safety: PanelSafety
+  /** whose agents run here */
+  agents: AgentChoice
+}
 
 /**
  * Why nothing runs, in the board's words (hooks/core/live.ts liveIdleFacts): `text` says it whole ("Nothing running ·
@@ -175,6 +281,8 @@ export type PanelView = {
   /** the data folder in the project (".symcc"), where each agent's session is kept: <dir>/sessions/<agent>.jsonl */
   dir: string
   nowMs: number
+  /** what the Settings page and the Guide show from serve */
+  settings?: PanelSettings
 }
 
 /** The lead chat's events, as the engine sends them (./lead.ts LeadEvent). */
@@ -265,7 +373,6 @@ export type ToWebview =
   | { type: 'network'; problem: NetworkProblem | null }
   | { type: 'steps'; all: Record<string, PanelStep[]> }
   | { type: 'step'; agent: string; step: PanelStep }
-  | { type: 'reply'; id: number; ok: boolean; text: string }
   | { type: 'scouts'; text: string }
   | { type: 'models'; models: ModelInfo[] }
   | { type: 'slash'; items: SlashItem[] }
@@ -292,3 +399,11 @@ export type FromWebview =
   | { type: 'open-file'; path: string; line?: number }
   | { type: 'worktrees' }
   | { type: 'worktree'; id: number; path: string; action: WorktreeAction; file?: string }
+  /** a board setting, as the owner changes it (/symcc-settings NAME VALUE): `value` as typed ("5", "on", "review"), or the lines of test commands */
+  | { type: 'setting'; id: number; name: string; value: string | string[] }
+  /** a role's or task type's file, as the owner: add one, save its fields, turn it on or off, put symcc's back (reset), or remove the project's own */
+  | { type: 'def'; id: number; noun: 'role' | 'kind'; name: string; action: 'add' | 'save' | 'on' | 'off' | 'reset' | 'remove'; fields?: DefFields }
+  /** a project (another repository) of the board, as the owner: add it, move it to another folder, set its test commands, or remove it */
+  | { type: 'project'; id: number; action: 'add' | 'path' | 'tests' | 'remove'; name: string; path?: string; testCommands?: string[] }
+  /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), model, findings (auto, backlog) and projects (names joined by ",") */
+  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'model' | 'findings' | 'projects'; value?: string }

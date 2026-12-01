@@ -4,9 +4,12 @@
 // owner (each decided in place when opened), what runs, what's next.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelLane, PanelMode, PanelNeed, PanelOrgMem, PanelScout, PanelSize, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../../protocol'
+import type { EditorSettings } from '../../contract'
 import { LEAD_AGENT, addStep } from '../../steps'
 import { ask, onMessage, tell } from './bridge'
 import { LeadChat, useDismiss } from './chat'
+import { GuidePage } from './guide'
+import { SettingsPage } from './settings'
 import { Icon, IdleNote, Mark, Markdown, STATION_WORD, ago, duration, tokensWord, useNow } from './parts'
 import { TaskSession, latestStep, openSession, stepIcon, stepWords } from './session'
 import { Badge, Button, Collapsible, TabHeader, TabPanel, Tabs, Textarea, Textfield, focusMe, valueOf } from './ui'
@@ -17,7 +20,9 @@ type Notice = { text: string; bad: boolean; at: number }
 export type Say = (text: string, bad?: boolean) => void
 export type Steps = Record<string, PanelStep[]>
 /** The lead chat's model and mode, the account's models, the slash commands, and whose agents run. */
-type Lead = { settings: LeadSettings; models: ModelInfo[]; slash: SlashItem[]; agents: { list: AgentChoice[]; current: string } }
+export type Lead = { settings: LeadSettings; models: ModelInfo[]; slash: SlashItem[]; agents: { list: AgentChoice[]; current: string } }
+/** What the extension tells of itself: its version, its settings (symcc.*) and the workspace's folders; null from an extension from before. */
+export type EditorInfo = { version: string; settings: EditorSettings; folders: string[] }
 
 /** The words of the board's empty list (hooks/core/panel.ts ALL_CLEAR). */
 const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what you want next.'] as const
@@ -32,6 +37,7 @@ export function useSymcc(onGo?: (page: Page, task?: string) => void) {
   const [steps, setSteps] = useState<Steps>({})
   const [lead, setLead] = useState<Lead>({ settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } })
   const [trees, setTrees] = useState<WorktreeList | null>(null)
+  const [editor, setEditor] = useState<EditorInfo | null>(null)
   const go = useRef(onGo)
   go.current = onGo
 
@@ -49,11 +55,12 @@ export function useSymcc(onGo?: (page: Page, task?: string) => void) {
       else if (m.type === 'agents') setLead(l => ({ ...l, agents: { list: m.list, current: m.current } }))
       else if (m.type === 'worktrees') setTrees({ list: m.list, atMs: m.atMs, ...(m.error ? { error: m.error } : {}) })
       else if (m.type === 'go') go.current?.(m.page, m.task)
+      else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders })
     })
     tell({ type: 'ready' })
     return off
   }, [])
-  return { view, chat, busy, engine, network, steps, lead, trees }
+  return { view, chat, busy, engine, network, steps, lead, trees, editor }
 }
 
 /** A short line that says how an action went, gone after a few seconds (an error stays longer). */
@@ -88,12 +95,14 @@ const PAGES: { page: Page; word: string }[] = [
   { page: 'trees', word: 'Worktrees' },
   { page: 'scouts', word: 'Scouts' },
   { page: 'memory', word: 'Memory' },
+  { page: 'settings', word: 'Settings' },
+  { page: 'guide', word: 'Guide' },
 ]
 
 export function App() {
   const [page, setPage] = useState<Page>('now')
   const [focus, setFocus] = useState<string | null>(null)
-  const { view, chat, busy, engine, network, steps, lead, trees } = useSymcc((p, task) => (setPage(p), task && setFocus(task)))
+  const { view, chat, busy, engine, network, steps, lead, trees, editor } = useSymcc((p, task) => (setPage(p), task && setFocus(task)))
   const [notice, say] = useNotice()
   const openTask = useCallback((id: string) => (setPage('board'), setFocus(id)), [])
   const needs = view?.counts.needs ?? 0
@@ -108,6 +117,10 @@ export function App() {
       <Worktrees view={view} steps={steps} trees={trees} onSay={say} onTask={openTask} />
     ) : p === 'scouts' ? (
       <Scouts scouts={view.scouts} onSay={say} />
+    ) : p === 'settings' ? (
+      <SettingsPage view={view} editor={editor} lead={lead} onSay={say} onPage={setPage} />
+    ) : p === 'guide' ? (
+      <GuidePage view={view} editor={editor} onSay={say} onPage={setPage} />
     ) : (
       <Memory mem={view.orgMem} onSay={say} />
     )

@@ -14,12 +14,19 @@
 //
 // Command line: node serve.mjs --root <project> [--agents <name>] [--lead-model <id>] [--worker-model <id>]
 //               [--state-dir <folder>] [--plugin-root <symcc>] [--sandbox on] [--sandbox-writable <folders>]
+//               [--tool-list off] [--check-calls off] [--undo-check off]
 //   --agents      whose agents run the lead and the workers ("cursor" when absent); serve lists the choices (AgentChoice)
 //   --state-dir   where serve keeps the window's chat and the lead's settings (the editor's storage for the workspace)
 //   --sandbox     "on": each worker's shell commands run in a sandbox where they can write only in its own folder and
 //                 /tmp, for Cursor's agents on Linux (bubblewrap) and macOS; where there is none, serve says why in a
 //                 notice, and its ready line says which it is ("off" when absent)
 //   --sandbox-writable  more folders those commands may write: full paths joined by ":" (";" on Windows), ~ for home
+//   --tool-list   "off": Cursor's agents get all of the SDK's tools but the few symcc never gives (as symcc 0.6.7 did),
+//                 not symcc's short list ("on" when absent)
+//   --check-calls "off": an agent's shell commands and file writes run without symcc's check before them; the checks
+//                 when a worker hands back and before a merge stay ("on" when absent)
+//   --undo-check  "off": a worker that changed files outside its task's files hands back as it is, without a turn to
+//                 undo them; the merge then refuses its try ("on" when absent)
 // Environment:  HTTPS_PROXY, HTTP_PROXY, NO_PROXY (and lower case): the proxy serve's network calls go through.
 //               CURSOR_RIPGREP_PATH: the editor's ripgrep, for the Cursor agents' search tool.
 //               COPILOT_CLI_PATH: the GitHub Copilot CLI to run Copilot's agents with (else copilot on the PATH).
@@ -34,15 +41,17 @@ export const PROTOCOL = 1
 export type Surface = 'panel' | 'side'
 
 /** A page of the board panel. */
-export type BoardPage = 'now' | 'board' | 'trees' | 'scouts' | 'memory'
+export type BoardPage = 'now' | 'board' | 'trees' | 'scouts' | 'memory' | 'settings' | 'guide'
 
 /**
  * serve's first line on stdout: which symcc it is and which contract it speaks. `sandbox` is there only when serve was
  * started with --sandbox on: whether the workers' shell commands run in the sandbox (false: they can't here, and a
  * notice says why). A symcc from before the sandbox takes no notice of --sandbox and sends no `sandbox`: an extension
- * that asked for it then tells the owner.
+ * that asked for it then tells the owner. `safety` says what became of --tool-list, --check-calls and --undo-check
+ * (true: on); a symcc from before them sends none and keeps all three on, which an extension that turned one off tells
+ * the owner.
  */
-export type ReadyEvent = { event: 'ready'; version: string; protocol: number; sandbox?: boolean }
+export type ReadyEvent = { event: 'ready'; version: string; protocol: number; sandbox?: boolean; safety?: { toolList: boolean; checkCalls: boolean; undoCheck: boolean } }
 
 /** What serve asks the editor to do. */
 export type EditorAction =
@@ -99,8 +108,48 @@ export type ExtensionLine =
 /** Where serve is, as the extension tells the webview (it can't tell before serve is up). */
 export type EngineState = { state: 'starting' | 'ready' | 'stopped' | 'failed'; text?: string }
 
-/** The webview messages the extension handles itself (ready also goes on to serve, which answers with what to show). */
-export type WebviewToExtension = { type: 'ready' } | { type: 'restart' } | { type: 'log' } | { type: 'open-board'; page?: BoardPage; task?: string }
+/**
+ * The extension's own settings (symcc.<key> in the editor's settings), as it tells the webview, whose Settings page
+ * shows and changes them. The paths and the safety.* ones are machine settings, so a project's settings can't change
+ * them; agents, the models, the proxy, the paths and the safety.* ones restart serve when they change.
+ */
+export type EditorSettings = {
+  agents: string
+  leadModel: string
+  workerModel: string
+  proxy: string
+  pluginPath: string
+  nodePath: string
+  notify: boolean
+  'safety.toolList': boolean
+  'safety.checkCalls': boolean
+  'safety.undoCheck': boolean
+  'safety.sandbox': boolean
+  'safety.sandboxWritable': string[]
+}
+export type EditorSettingKey = keyof EditorSettings
 
-/** What the extension sends the webview itself: where serve is, and the page to show after the panel opened. */
-export type ExtensionToWebview = { type: 'engine'; engine: EngineState } | { type: 'go'; page: BoardPage; task?: string }
+/** The webview messages the extension handles itself (ready also goes on to serve, which answers with what to show). */
+export type WebviewToExtension =
+  | { type: 'ready' }
+  | { type: 'restart' }
+  | { type: 'log' }
+  | { type: 'open-board'; page?: BoardPage; task?: string }
+  /** write symcc.<key> in the owner's own settings (one serve runs with restarts it); an extension from before ignores it */
+  | { type: 'editor-setting'; key: EditorSettingKey; value: string | boolean | string[] }
+  /** ask the owner for a folder: the extension answers with a reply whose text is its full path ('' when cancelled) */
+  | { type: 'pick-folder'; id: number; title: string }
+  /** open the editor's own Settings at symcc.<key> (at all of symcc's without a key) */
+  | { type: 'open-settings'; key?: EditorSettingKey }
+
+/**
+ * What the extension sends the webview itself: where serve is, the page to show after the panel opened, the answer to a
+ * pick-folder, and `editor`: its version, its settings and the workspace's folders (the first is the board's), after
+ * the webview's ready and whenever one changes. An extension from before sends no `editor`: the Settings page then
+ * shows no way to change the extension's settings.
+ */
+export type ExtensionToWebview =
+  | { type: 'engine'; engine: EngineState }
+  | { type: 'go'; page: BoardPage; task?: string }
+  | { type: 'reply'; id: number; ok: boolean; text: string }
+  | { type: 'editor'; version: string; settings: EditorSettings; folders: string[] }
