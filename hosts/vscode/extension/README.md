@@ -65,7 +65,19 @@ The **Worktrees** page shows the folder each piece of work is in, on its branch,
 
 The sidebar shows the board at a glance. Its badge counts what needs you.
 
+The question mark at the top right of the board opens the **Guide**, "How symcc works". It shows the path a piece of
+work takes, in pictures, and what keeps your project safe, with each safety layer on or off as you set it:
+
+![The Guide: the path a piece of work takes, and what keeps your project safe](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/cursor/guide.png)
+
 ## Settings
+
+The gear at the top right of the board opens its **Settings** page. It holds every setting in one place: the board's,
+its roles and task types, its projects and scouts, the safety layers and the extension's own:
+
+![The Settings page: the safety switches and the checks before anything merges](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/cursor/settings.png)
+
+The extension's own settings are in the editor's Settings too:
 
 | Setting | What it does |
 | --- | --- |
