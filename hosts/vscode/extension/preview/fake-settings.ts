@@ -1,8 +1,9 @@
 // Demo data for the Settings page and the Guide in the browser preview: the board's settings in the engine's words
 // (hooks/core/settings.ts, hooks/core/setting-notes.ts), the built-in roles and task types, two projects, the scouts,
-// and the extension's own settings and the symcc copies it could run.
-import type { ExtensionToWebview } from '../../contract'
+// the extension's own settings, the owner's own model providers and the symcc copies it could run.
+import type { ExtensionToWebview, Provider } from '../../contract'
 import type { PanelKind, PanelRole, PanelScout, PanelSetting, PanelSettingGroup, PanelSettings } from '../../protocol'
+import { providersFrom } from '../../providers'
 
 const ROOT = '/home/dana/src/billing-service'
 const PLUGIN = '/home/dana/.symcc'
@@ -130,9 +131,33 @@ export const copies: Symcc[] = [
   { version: '0.6.10', from: 'OpenCode', root: '/home/dana/src/symcc' },
 ]
 
+/**
+ * The owner's own providers as symcc.providers holds them: a vLLM server on this machine, Azure with its key kept,
+ * OpenAI with none yet, Ollama switched off, and one a hand edit named wrong, which the extension leaves out.
+ */
+const written = [
+  {
+    id: 'lab',
+    name: 'Lab vLLM',
+    type: 'openai',
+    baseUrl: 'http://localhost:8000/v1',
+    models: [
+      { id: 'Qwen/Qwen3-Coder-30B-A3B-Instruct', name: 'Qwen3 Coder 30B', contextTokens: 262144, outputTokens: 32768 },
+      { id: 'openai/gpt-oss-120b', name: 'gpt-oss 120B', contextTokens: 131072, efforts: ['low', 'medium', 'high'] },
+    ],
+  },
+  { id: 'azure', name: 'Azure OpenAI', type: 'azure', baseUrl: 'https://dana-ai.openai.azure.com', models: [{ id: 'gpt-5-mini', name: 'GPT-5 mini', vision: true, efforts: ['low', 'medium', 'high'] }] },
+  { id: 'openai', name: 'OpenAI', type: 'openai', baseUrl: 'https://api.openai.com/v1', wireApi: 'responses', models: [{ id: 'gpt-5.1', name: 'GPT-5.1', vision: true, efforts: ['low', 'medium', 'high'] }] },
+  { id: 'ollama', name: 'Ollama', type: 'openai', baseUrl: 'http://localhost:11434/v1', models: [{ id: 'llama3.3:70b', name: 'Llama 3.3 70B' }, { id: 'qwen3:32b' }], off: true },
+  { id: 'Team Gateway', name: 'Team gateway', type: 'openai', baseUrl: 'https://llm-gateway.example.com/v1', models: [{ id: 'claude-sonnet' }] },
+] satisfies (Omit<Provider, 'type'> & { type: string })[]
+/** The keys kept in the secret storage, by provider id; the page hears only which providers have one. */
+export const secrets = new Set(['azure'])
+
 export const editor: Omit<Extract<ExtensionToWebview, { type: 'editor' }>, 'type'> = {
   version: '0.2.0',
   symcc: copies[0]!,
+  models: { ...providersFrom(written), keys: {}, cursorKey: false },
   settings: {
     agents: 'cursor',
     leadModel: '',
@@ -183,6 +208,18 @@ const noSandbox = query.get('sandbox') === 'none'
 const oldSafety = query.get('safety') === 'old'
 if (noSandbox) editor.settings['safety.sandbox'] = true
 if (oldSafety) editor.settings['safety.toolList'] = false
+
+// ?models=empty: no providers of the owner's own yet; ?models=none: an extension from before them, which sends none
+const ownModels = query.get('models')
+if (ownModels === 'none') delete editor.models
+if (ownModels === 'empty') editor.models = { providers: [], keys: {}, cursorKey: false, problems: [] }
+
+/** The editor message's models as the extension sends them: which providers have a key kept, never the key. */
+export function withKeys(): void {
+  const m = editor.models
+  if (m) m.keys = Object.fromEntries(m.providers.filter(p => secrets.has(p.id)).map(p => [p.id, true]))
+}
+withKeys()
 
 export function settings(agents: { id: string; name: string }): PanelSettings {
   const e = editor.settings
