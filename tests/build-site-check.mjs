@@ -45,7 +45,7 @@ if (checked < 50) bad(`only ${checked} internal links checked; expected many mor
 const SITE = 'https://kourgeorge.github.io/symcc/'
 const GITHUB = /^https:\/\/github\.com\/kourgeorge\/symcc\/(blob|tree)\/main\/([^#?]+)/
 const llmsFile = join(out, 'llms.txt')
-const pages = html.map(f => relative(out, f)).filter(p => p !== 'index.html' && p !== 'research/index.html' && p !== 'blog/index.html')
+const pages = html.map(f => relative(out, f)).filter(p => p !== 'index.html' && p !== 'research/index.html' && p !== 'blog/index.html' && p !== 'pipeline.html')
 if (!existsSync(llmsFile)) bad('missing llms.txt')
 else {
   const llms = readFileSync(llmsFile, 'utf8')
@@ -114,8 +114,16 @@ for (const p of ['research/index.html', 'docs.html']) {
 if (read('research/index.html').includes('toc-')) bad('research/index.html should have no contents list')
 
 // the top bar: exactly Overview · Get started · How it works · Blog · GitHub, on every page; a top-bar page marks itself
-const TOP = [['index.html', 'Overview'], ['get-started.html', 'Get started'], ['how-it-works.html', 'How it works'], ['blog/index.html', 'Blog'], ['https://github.com/kourgeorge/symcc', 'GitHub']]
-const pagesAll = html.map(f => relative(out, f))
+const TOP = [['index.html', 'Overview'], ['get-started.html', 'Get started'], ['how-it-works.html', 'How it works'], ['pipeline.html', 'Pipeline'], ['blog/index.html', 'Blog'], ['https://github.com/kourgeorge/symcc', 'GitHub']]
+// (T-1326) pipeline.html is a standalone page with its own look (no site header, no .md copy): checked here, left out below
+const pipeline = existsSync(join(out, 'pipeline.html')) ? readFileSync(join(out, 'pipeline.html'), 'utf8') : ''
+if (!pipeline.startsWith('<!doctype html>')) bad('pipeline.html is missing or does not start with <!doctype html>')
+if (!/<title>[^<]+<\/title>/.test(pipeline)) bad('pipeline.html has no <title>')
+if (!pipeline.includes('<a href="index.html">')) bad('pipeline.html has no link back to the front page')
+if (pipeline.includes('claude:viewport-fit-sides')) bad('pipeline.html still has the viewer-only meta')
+const home = readFileSync(join(out, 'index.html'), 'utf8')
+if (!/<img src="architecture\.svg"[^>]*><\/p>\s*<p class="team-picture-link"><a href="pipeline\.html">See it step by step: agents and pipelines<\/a><\/p>/.test(home)) bad('front page does not link pipeline.html right after the architecture picture')
+const pagesAll = html.map(f => relative(out, f)).filter(p => p !== 'pipeline.html')
 for (const p of pagesAll) {
   const nav = /<header class="site"[\s\S]*?<nav>([\s\S]*?)<\/nav>/.exec(read(p))?.[1] ?? ''
   const links = [...nav.matchAll(/<a href="([^"]+)"( aria-current="page")?>([^<]*)<\/a>/g)]

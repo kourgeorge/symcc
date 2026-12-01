@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="An animated picture of how symcc agents (you, scouts, the lead, workers and checkers) pass tasks along pipes, with notes in each task's chart.">
+<title>Agents and pipelines · symcc</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one wide pipeline diagram (agents as nodes, pipes between them, tasks as glowing tokens that carry notes), a chart strip for the selected task, and a short key. A deliberate single look: deep ink with one colour per kind of agent. */
+:root {
+  --bg: #070a11;
+  --panel: #0e1422;
+  --pipe: #1a2338;
+  --line: #243049;
+  --fg: #dfe6f3;
+  --dim: #7a89a5;
+  --lead: #5aa2ff;
+  --worker: #f2a93b;
+  --check: #a98bff;
+  --lab: #38d0c0;
+  --ok: #55d68f;
+  --scout: #ff7a6b;
+  --head: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+.wrap { max-width: 1320px; margin: 0 auto; padding-block: 18px 32px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; justify-content: space-between; margin-bottom: 14px; }
+h1 { font-family: var(--head); font-size: clamp(24px, 4vw, 36px); line-height: 1.1; margin: 0; text-wrap: balance; }
+h1 em { font-style: normal; background: linear-gradient(90deg, var(--lead), var(--check), var(--scout)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sub { color: var(--dim); margin: 6px 0 0; max-width: 66ch; font-family: var(--head); font-size: 14px; }
+.nums { display: flex; gap: 8px; flex-wrap: wrap; }
+.num { border: 1px solid var(--line); background: var(--panel); padding: 5px 12px; min-width: 92px; }
+.num small { display: block; color: var(--dim); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+.num b { font-family: var(--head); font-size: 22px; font-variant-numeric: tabular-nums; }
+.stagewrap { overflow-x: auto; border: 1px solid var(--line); background: radial-gradient(circle at 1px 1px, #18213a 1px, transparent 1.5px) 0 0 / 22px 22px, var(--panel); }
+svg { display: block; min-width: 860px; width: 100%; height: auto; }
+.pipe { fill: none; stroke: var(--pipe); stroke-width: 9; stroke-linecap: round; }
+.flow { fill: none; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 3 15; animation: dash 1.1s linear infinite; opacity: .9; }
+.back { stroke-dasharray: 5 9; }
+@keyframes dash { to { stroke-dashoffset: -18; } }
+.node rect { fill: #0b1120; stroke: var(--nc); stroke-width: 1.5; transition: filter .3s; }
+.node.on rect { filter: drop-shadow(0 0 9px var(--nc)); fill: #101a2f; }
+.node text { font-family: var(--head); fill: var(--fg); }
+.node .t { font-size: 14px; font-weight: 700; }
+.node .s { font-size: 10px; fill: var(--dim); font-family: var(--mono); }
+.cnt { font-family: var(--mono); font-size: 11px; fill: var(--nc); }
+.tok { cursor: pointer; }
+.tok circle.body { fill: #0b1120; stroke: var(--tc); stroke-width: 2.5; }
+.tok.sel circle.body { fill: var(--tc); }
+.tok.sel text { fill: #06090f; }
+.tok text { font-family: var(--mono); font-size: 10px; font-weight: 500; fill: var(--fg); text-anchor: middle; pointer-events: none; }
+.tok .badge { fill: var(--fg); }
+.tok .badgeT { fill: #06090f; font-size: 8px; }
+.tok:focus-visible circle.body { stroke: #fff; }
+.ring { fill: none; stroke: var(--tc); stroke-width: 1; opacity: .55; }
+.tok.sel .ring { opacity: 1; }
+.tok.out { opacity: 0; transition: opacity 1s; }
+.edgeLabel { font-family: var(--mono); font-size: 10px; fill: var(--dim); }
+.chart { margin-top: 12px; border: 1px solid var(--line); background: var(--panel); padding: 12px; }
+.chart h2 { margin: 0 0 8px; font-family: var(--head); font-size: 15px; display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+.chart h2 small { color: var(--dim); font-family: var(--mono); font-weight: 400; font-size: 12px; }
+.notes { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; list-style: none; margin: 0; padding-left: 0; }
+.notes li { flex: 0 0 210px; border: 1px solid var(--line); border-top: 3px solid var(--nc); padding: 6px 8px; background: #0b1120; }
+.notes li b { display: block; color: var(--nc); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+.notes li.new { animation: pop .5s ease; }
+@keyframes pop { from { transform: translateY(6px); opacity: 0; } }
+.controls { margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn { background: transparent; color: var(--fg); border: 1px solid var(--line); padding: 6px 12px; font: inherit; cursor: pointer; }
+.btn[aria-pressed="true"] { border-color: var(--ok); color: var(--ok); background: #0d2319; }
+.btn.sign { background: var(--ok); color: #05120b; border-color: var(--ok); font-weight: 500; }
+.btn:focus-visible { outline: 2px solid var(--lead); outline-offset: 2px; }
+.key { margin-top: 12px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1000px) { .key { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .key { grid-template-columns: minmax(0, 1fr); } }
+.k { border: 1px solid var(--line); border-left: 3px solid var(--kc); padding: 6px 9px; background: var(--panel); min-width: 0; }
+.k b { display: block; color: var(--kc); font-family: var(--head); font-size: 13px; }
+.k span { color: var(--dim); }
+@media (prefers-reduced-motion: reduce) { .flow { animation: none; } .notes li.new { animation: none; } .node rect, .tok.out { transition: none; } }
+.back { display: block; max-width: 1320px; margin: 0 auto; padding: 12px max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); font-family: var(--mono); font-size: 12px; }
+.back a { color: var(--dim); text-decoration: none; }
+.back a:hover, .back a:focus-visible { color: var(--fg); }
+</style>
+</head>
+<body>
+<nav class="back" aria-label="Back to the site"><a href="index.html">← symcc</a></nav>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Agents and <em>pipelines</em></h1>
+      <p class="sub">Think of a ward. Every task is a patient with a chart. Each agent does one job, writes a note in the chart and passes the task on. Click a task to read its chart.</p>
+    </div>
+    <div class="nums" aria-live="polite">
+      <div class="num"><small>on the board</small><b id="nQ">0</b></div>
+      <div class="num"><small>being built</small><b id="nW">0</b></div>
+      <div class="num"><small>merged</small><b id="nD">0</b></div>
+    </div>
+  </header>
+
+  <div class="stagewrap">
+    <svg id="svg" viewBox="0 0 1230 600" role="img" aria-label="Pipeline: you and the scouts feed the lead, the lead puts tasks on the board, three workers build them in parallel, a checker per task tries to break each one and may send it back to its worker, tests run, you approve, and the change merges into main.">
+      <g id="pipes"></g>
+      <g id="nodes"></g>
+      <g id="toks"></g>
+    </svg>
+  </div>
+
+  <section class="chart" aria-live="polite">
+    <h2 id="cTitle">Chart</h2>
+    <ul class="notes" id="notes"></ul>
+    <div class="controls">
+      <button class="btn" id="appr" type="button" aria-pressed="false">You approve every merge: off</button>
+      <span id="signSlot"></span>
+    </div>
+  </section>
+
+  <div class="key">
+    <div class="k" style="--kc:var(--ok)"><b>You</b><span>Ask for work, approve merges, answer questions.</span></div>
+    <div class="k" style="--kc:var(--lead)"><b>Lead</b><span>Splits a wish into small tasks and sets their order. Never builds.</span></div>
+    <div class="k" style="--kc:var(--worker)"><b>Workers</b><span>One task each, in their own copy of the code, in parallel.</span></div>
+    <div class="k" style="--kc:var(--check)"><b>Checkers</b><span>A fresh checker per task tries to break the work and sends it back to its worker with a report. Workers and checkers share three slots.</span></div>
+    <div class="k" style="--kc:var(--lab)"><b>Tests</b><span>Only the test sets that match the files that changed.</span></div>
+    <div class="k" style="--kc:var(--scout)"><b>Scouts</b><span>Wake on a timer, find work nobody asked for.</span></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var NS = 'http://www.w3.org/2000/svg';
+  var $ = function (id) { return document.getElementById(id); };
+  function el(name, attrs, parent) { var e = document.createElementNS(NS, name); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+
+  var NW = 100, NH = 74;
+  var N = {
+    you: { x: 66, y: 290, c: 'ok', t: 'You', s: 'ask · approve' },
+    scouts: { x: 218, y: 70, c: 'scout', t: 'Scouts', s: 'on a timer' },
+    lead: { x: 218, y: 290, c: 'lead', t: 'Lead', s: 'plan · order' },
+    queue: { x: 372, y: 290, c: 'lead', t: 'Board', s: 'todo' },
+    w1: { x: 560, y: 120, c: 'worker', t: 'Worker', s: 'own copy' },
+    w2: { x: 560, y: 290, c: 'worker', t: 'Worker', s: 'own copy' },
+    w3: { x: 560, y: 460, c: 'worker', t: 'Worker', s: 'own copy' },
+    c1: { x: 730, y: 120, c: 'check', t: 'Checker', s: 'breaks it?' },
+    c2: { x: 730, y: 290, c: 'check', t: 'Checker', s: 'breaks it?' },
+    c3: { x: 730, y: 460, c: 'check', t: 'Checker', s: 'breaks it?' },
+    tests: { x: 868, y: 290, c: 'lab', t: 'Tests', s: 'sets that match' },
+    gate: { x: 1000, y: 290, c: 'ok', t: 'Approval', s: 'you or auto' },
+    main: { x: 1140, y: 290, c: 'ok', t: 'main', s: 'merged' }
+  };
+  var CAP = { lead: 1, w1: 1, w2: 1, w3: 1, c1: 1, c2: 1, c3: 1, tests: 1, gate: 1 };
+  var DWELL = { you: 0.9, scouts: 0.9, lead: 1.5, queue: 1.0, w1: 4.6, w2: 4.6, w3: 4.6, c1: 2.6, c2: 2.6, c3: 2.6, tests: 2.2, gate: 1.3 };
+  var WORKERS = ['w1', 'w2', 'w3'];
+  function isC(n) { return /^c\d$/.test(n); }
+  var WHO = { you: ['You', 'var(--ok)'], lead: ['Lead', 'var(--lead)'], worker: ['Worker', 'var(--worker)'], check: ['Checker', 'var(--check)'], lab: ['Tests', 'var(--lab)'], scout: ['Scout', 'var(--scout)'] };
+  var TITLES = ['search command', 'friendlier errors', 'docs for search', 'retry on timeout', 'split big file', 'empty query test', 'link check', 'progress bar', 'rename --json flag'];
+  var COLORS = ['var(--lead)', 'var(--worker)', 'var(--check)', 'var(--lab)', 'var(--scout)', 'var(--ok)'];
+
+  /* ---- edges ---- */
+  var EDGES = {}, EDGE_COLOR = {};
+  function side(id, dir) { return [N[id].x + dir * NW / 2, N[id].y]; }
+  function hcurve(a, b) {
+    var p = side(a, 1), q = side(b, -1), dx = (q[0] - p[0]) * 0.5;
+    return 'M' + p[0] + ',' + p[1] + ' C' + (p[0] + dx) + ',' + p[1] + ' ' + (q[0] - dx) + ',' + q[1] + ' ' + q[0] + ',' + q[1];
+  }
+  var defs = {
+    'you>lead': hcurve('you', 'lead'),
+    'scouts>lead': 'M' + N.scouts.x + ',' + (N.scouts.y + NH / 2) + ' L' + N.lead.x + ',' + (N.lead.y - NH / 2),
+    'lead>queue': hcurve('lead', 'queue'),
+    'tests>gate': hcurve('tests', 'gate'),
+    'gate>main': hcurve('gate', 'main')
+  };
+  WORKERS.forEach(function (w) {
+    var c = 'c' + w.charAt(1), y = N[w].y + 16, x1 = N[c].x - NW / 2, x0 = N[w].x + NW / 2;
+    defs['queue>' + w] = hcurve('queue', w);
+    defs[w + '>' + c] = hcurve(w, c);
+    defs[c + '>tests'] = hcurve(c, 'tests');
+    defs[c + '>' + w] = 'M' + x1 + ',' + y + ' C' + (x1 - 14) + ',' + (y + 34) + ' ' + (x0 + 14) + ',' + (y + 34) + ' ' + x0 + ',' + y;
+  });
+  var pipes = $('pipes');
+  Object.keys(defs).forEach(function (k) {
+    var from = k.split('>')[0], isBack = /^c\d>w\d$/.test(k);
+    var col = isBack ? 'var(--scout)' : 'var(--' + N[from].c + ')';
+    el('path', { d: defs[k], 'class': 'pipe' }, pipes);
+    var f = el('path', { d: defs[k], 'class': 'flow' + (isBack ? ' back' : ''), style: 'stroke:' + col }, pipes);
+    var base = el('path', { d: defs[k], fill: 'none', stroke: 'none' }, pipes);
+    EDGES[k] = base; EDGE_COLOR[k] = col;
+  });
+
+  /* ---- nodes ---- */
+  var nodeEls = {}, cntEls = {};
+  var nodesG = $('nodes');
+  Object.keys(N).forEach(function (id) {
+    var n = N[id];
+    var g = el('g', { 'class': 'node', style: '--nc:var(--' + n.c + ')' }, nodesG);
+    el('rect', { x: n.x - NW / 2, y: n.y - NH / 2, width: NW, height: NH, rx: 14 }, g);
+    var t = el('text', { x: n.x, y: n.y - 22, 'text-anchor': 'middle', 'class': 't' }, g); t.textContent = n.t;
+    var s = el('text', { x: n.x, y: n.y - 8, 'text-anchor': 'middle', 'class': 's' }, g); s.textContent = n.s;
+    nodeEls[id] = g;
+  });
+  [['queue', 'waiting'], ['main', 'merged']].forEach(function (p) {
+    var n = N[p[0]], c = el('text', { x: p[0] === 'queue' ? n.x - 10 : n.x, y: n.y + NH / 2 + 16, 'text-anchor': p[0] === 'queue' ? 'end' : 'middle', 'class': 'cnt', style: '--nc:var(--' + n.c + ')' }, nodesG); cntEls[p[0]] = c;
+  });
+
+  /* ---- tasks ---- */
+  var toks = [], occ = {}, nextId = 1, nextTitle = 0, done = 0, sel = null, approval = false, spawnClock = 0, flip = 0;
+  var toksG = $('toks');
+  function hex() { var s = ''; for (var i = 0; i < 7; i++) s += '0123456789abcdef'[Math.floor(Math.random() * 16)]; return s; }
+  function mk(from) {
+    var node = from === 'scout' ? 'scouts' : 'you';
+    var k = { id: 'T-' + nextId, t: TITLES[nextTitle++ % TITLES.length], node: node, state: 'at', timer: DWELL[node], notes: [], back: nextId % 3 === 0, x: N[node].x, y: N[node].y + 17, prog: 0, color: COLORS[nextId % COLORS.length], from: from };
+    nextId++;
+    var g = el('g', { 'class': 'tok', tabindex: '0', role: 'button', 'aria-label': 'Task ' + k.id + ', ' + k.t, style: '--tc:' + k.color }, toksG);
+    el('circle', { r: 17, 'class': 'ring' }, g);
+    el('circle', { r: 12, 'class': 'body' }, g);
+    var tx = el('text', { y: 3.5 }, g); tx.textContent = k.id.slice(2);
+    el('circle', { cx: 11, cy: -10, r: 6, 'class': 'badge' }, g);
+    var bt = el('text', { x: 11, y: -7.2, 'class': 'badgeT' }, g);
+    g.addEventListener('click', function () { select(k); });
+    g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(k); } });
+    k.el = g; k.badge = bt; toks.push(k);
+    return k;
+  }
+  function note(k, who, text) { k.notes.push({ who: who, text: text }); k.badge.textContent = k.notes.length; if (k === sel) chart(true); }
+  function select(k) { sel = k; chart(false); toks.forEach(function (t) { t.el.classList.toggle('sel', t === sel); }); }
+  function chart(fresh) {
+    if (!sel) { $('cTitle').textContent = 'Chart'; $('notes').innerHTML = ''; return; }
+    var where = sel.state === 'done' ? 'merged into main' : (sel.state === 'move' ? 'moving' : 'at ' + N[sel.node].t);
+    $('cTitle').innerHTML = sel.id + ' · ' + sel.t + ' <small>' + where + '</small>';
+    $('notes').innerHTML = sel.notes.map(function (n, i) {
+      return '<li class="' + (fresh && i === sel.notes.length - 1 ? 'new' : '') + '" style="--nc:' + WHO[n.who][1] + '"><b>' + WHO[n.who][0] + '</b>' + n.text + '</li>';
+    }).join('');
+    var ul = $('notes'); ul.scrollLeft = ul.scrollWidth;
+  }
+
+  function queueIndex(k) { return toks.filter(function (t) { return t.node === 'queue' && t.state === 'at' && !t.gone; }).indexOf(k); }
+  function slot(k) {
+    var n = N[k.node];
+    if (k.node === 'queue') { var i = Math.max(0, queueIndex(k)); return [n.x - 33 + (i % 3) * 33, n.y - NH / 2 - 24 - Math.floor(i / 3) * 30]; }
+    if (k.node === 'main') return [n.x, n.y + 17];
+    return [n.x, n.y + 17];
+  }
+  function target(k) {
+    switch (k.node) {
+      case 'you': case 'scouts': return 'lead';
+      case 'lead': return 'queue';
+      case 'queue': for (var i = 0; i < 3; i++) if (!occ[WORKERS[i]] && !occ['c' + (i + 1)]) return WORKERS[i]; return null;
+      case 'w1': case 'w2': case 'w3': return 'c' + k.node.charAt(1);
+      case 'c1': case 'c2': case 'c3': return k.sendBack ? 'w' + k.node.charAt(1) : 'tests';
+      case 'tests': return 'gate';
+      case 'gate': return 'main';
+    }
+    return null;
+  }
+  function leaveNotes(k) {
+    if (k.node === 'lead') note(k, 'lead', k.from === 'scout' ? 'Booked it on the board.' : 'Split the wish into a small task and booked it on the board.');
+    else if (WORKERS.indexOf(k.node) >= 0) note(k, 'worker', 'Done. Changed 3 files, added a test. Handing over with a report.');
+    else if (isC(k.node)) {
+      if (k.sendBack) note(k, 'check', 'Found a problem: empty input crashes it. Sent back with a report.');
+      else note(k, 'check', 'Could not break it. Signed off.');
+    } else if (k.node === 'tests') note(k, 'lab', 'Only the matching test sets ran. All pass.');
+  }
+  function arriveNotes(k) {
+    if (WORKERS.indexOf(k.node) >= 0) note(k, 'worker', 'Own copy of the code, own branch symcc/' + k.id + '. Starting' + (k.sendBack ? ' again from the report.' : '.'));
+    if (k.node === 'main') { note(k, 'you', 'Merged into main (commit ' + hex() + ').'); }
+  }
+  function tryLeave(k) {
+    if (k.node === 'gate' && approval && !k.approved) { k.timer = 0.3; return; }
+    var nx = target(k);
+    if (!nx) { k.timer = 0.4; return; }
+    if (CAP[nx] && occ[nx]) { k.timer = 0.4; return; }
+    leaveNotes(k);
+    if (CAP[k.node] && occ[k.node] === k) occ[k.node] = null;
+    if (CAP[nx]) occ[nx] = k;
+    var key = k.node + '>' + nx;
+    k.edge = EDGES[key]; k.len = k.edge.getTotalLength();
+    var p0 = k.edge.getPointAtLength(0); k.ox = k.x - p0.x; k.oy = k.y - p0.y;
+    k.dur = /^c\d>w\d$/.test(key) ? 1.6 : 1.4; k.prog = 0; k.from = k.from; k.to = nx; k.state = 'move'; k.col = EDGE_COLOR[key];
+  }
+  function arrive(k) {
+    k.node = k.to; k.state = 'at'; k.timer = DWELL[k.node] || 0.9; arriveNotes(k);
+    if (isC(k.node)) { k.sendBack = k.back; k.back = false; }
+    if (k.node === 'main') { k.state = 'done'; k.timer = 1.6; done++; k.gone = true; }
+    if (!isC(k.node)) k.sendBack = false;
+    if (k === sel) chart(false);
+  }
+  function ease(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+
+  function update(dt) {
+    toks.slice().forEach(function (k) {
+      if (k.state === 'move') {
+        k.prog += dt / k.dur;
+        if (k.prog >= 1) { var p = k.edge.getPointAtLength(k.len); k.x = p.x; k.y = p.y; arrive(k); }
+        else {
+          var q = k.edge.getPointAtLength(ease(k.prog) * k.len), w = Math.max(0, 1 - k.prog * 4);
+          k.x = q.x + k.ox * w; k.y = q.y + k.oy * w;
+        }
+      } else if (k.state === 'at') {
+        var s = slot(k), f = Math.min(1, dt * 6);
+        k.x += (s[0] - k.x) * f; k.y += (s[1] - k.y) * f;
+        k.timer -= dt; if (k.timer <= 0) tryLeave(k);
+      } else if (k.state === 'done') {
+        k.timer -= dt; k.el.classList.add('out');
+        if (k.timer <= 0) { k.el.remove(); toks = toks.filter(function (t) { return t !== k; }); if (sel === k) { sel = toks.filter(function (t) { return t.node.charAt(0) === 'w'; })[0] || toks[0] || null; if (sel) select(sel); } }
+      }
+    });
+    spawnClock += dt;
+    if (spawnClock > 3.8) { spawnClock = 0; if (toks.filter(function (t) { return t.state !== 'done'; }).length < 8) { var k = mk(flip++ % 2 ? 'scout' : 'you'); note(k, k.from === 'scout' ? 'scout' : 'you', k.from === 'scout' ? 'On my round I found work nobody booked: ' + k.t + '.' : 'Asked the lead: ' + k.t + '.'); } }
+  }
+  function draw() {
+    toks.forEach(function (k) { k.el.setAttribute('transform', 'translate(' + k.x.toFixed(1) + ',' + k.y.toFixed(1) + ')'); });
+    var queued = toks.filter(function (t) { return t.node === 'queue' && t.state === 'at'; }).length;
+    var building = toks.filter(function (t) { return WORKERS.indexOf(t.node) >= 0 && t.state === 'at'; }).length;
+    $('nQ').textContent = queued; $('nW').textContent = building; $('nD').textContent = done;
+    cntEls.queue.textContent = queued ? queued + ' waiting' : ''; cntEls.main.textContent = done + ' merged';
+    Object.keys(nodeEls).forEach(function (id) { nodeEls[id].classList.toggle('on', !!occ[id] || (id === 'queue' && queued > 0)); });
+    var atGate = occ.gate && occ.gate.state === 'at' ? occ.gate : null;
+    var slotEl = $('signSlot');
+    if (approval && atGate && !atGate.approved) {
+      if (!slotEl.firstChild || slotEl.firstChild.getAttribute('data-id') !== atGate.id) {
+        slotEl.innerHTML = '';
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'btn sign'; b.textContent = 'Approve ' + atGate.id; b.setAttribute('data-id', atGate.id);
+        b.addEventListener('click', function () { atGate.approved = true; slotEl.innerHTML = ''; }); slotEl.appendChild(b);
+      }
+    } else if (slotEl.firstChild) slotEl.innerHTML = '';
+  }
+
+  $('appr').addEventListener('click', function () {
+    approval = !approval; this.setAttribute('aria-pressed', approval ? 'true' : 'false');
+    this.textContent = 'You approve every merge: ' + (approval ? 'on' : 'off');
+  });
+
+  /* ---- resting state: a full pipeline mid-flight ---- */
+  function seed(from, node, notes) {
+    var k = mk(from); k.node = node; var s = slot(k); k.x = s[0]; k.y = s[1]; k.timer = 1 + Math.random() * 3;
+    if (CAP[node]) occ[node] = k;
+    notes.forEach(function (n) { note(k, n[0], n[1]); });
+    return k;
+  }
+  var ask = function (k) { return ['you', 'Asked the lead: ' + k + '.']; };
+  var split = ['lead', 'Split the wish into a small task and booked it on the board.'];
+  var start = function (id) { return ['worker', 'Own copy of the code, own branch symcc/' + id + '. Starting.']; };
+  var handed = ['worker', 'Done. Changed 3 files, added a test. Handing over with a report.'];
+  var A = seed('you', 'tests', [ask('search command'), split, start('T-1'), handed, ['check', 'Could not break it. Signed off.']]);
+  var B = seed('you', 'w1', [ask('friendlier errors'), split, start('T-2')]);
+  var C = seed('scout', 'w2', [['scout', 'On my round I found work nobody booked: docs for search.'], ['lead', 'Booked it on the board.'], start('T-3')]);
+  var D = seed('you', 'c3', [ask('retry on timeout'), split, start('T-4'), handed]);
+  var E = seed('you', 'queue', [ask('split big file'), split]);
+  var F = seed('scout', 'queue', [['scout', 'On my round I found work nobody booked: empty query test.'], ['lead', 'Booked it on the board.']]);
+  var G = seed('you', 'lead', [ask('link check')]);
+  A.t = 'search command'; B.t = 'friendlier errors'; C.t = 'docs for search'; D.t = 'retry on timeout'; E.t = 'split big file'; F.t = 'empty query test'; G.t = 'link check';
+  nextTitle = 7;
+  toks.forEach(function (k) { k.back = false; });
+  D.sendBack = true;
+  select(D); draw();
+
+  if (!REDUCED) {
+    var last = performance.now();
+    (function frame(ts) { var dt = Math.min(0.05, (ts - last) / 1000); last = ts; update(dt); draw(); requestAnimationFrame(frame); })(last);
+  }
+})();
+</script>
+</body>
+</html>
