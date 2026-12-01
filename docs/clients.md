@@ -95,14 +95,14 @@ Use this to run Claude's agents inside VS Code. You need only the Claude Code ex
 
 **First, choose.** The symcc editor extension runs **Cursor's** or **GitHub Copilot's** agents. If you want **Claude's** agents in VS Code, you don't need this extension: use [Claude Code in VS Code](#install-in-claude-code-in-vs-code) instead.
 
-**Not in the Marketplace yet.** The extension (`kourgeorge.symcc`) is not published to the VS Code Marketplace or Open VSX yet, so `code --install-extension kourgeorge.symcc` fails with "not found". Until it is, build it from a clone as a `.vsix` file (one file that holds the whole extension) and install that file.
+**Where to get it.** In VS Code, install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=kourgeorge.symcc): search for symcc in the Extensions view, or run `code --install-extension kourgeorge.symcc`. Cursor's Extensions view searches Open VSX, where the extension is not yet, so in Cursor install its `.vsix` file (one file that holds the whole extension): download `symcc-<version>.vsix` from the [GitHub release](https://github.com/kourgeorge/symcc/releases) of `vscode-v<version>` when it has one, then run `cursor --install-extension <that file>`, or build the file from a clone as below.
 
 - **You need first:**
-  - symcc installed by one of the programs above (Claude Code, Copilot CLI or OpenCode), or a clone of symcc. The extension brings no symcc of its own; it finds and runs that copy.
+  - symcc installed by one of the programs above (Claude Code, Copilot CLI or OpenCode), or a clone of symcc. The extension brings no symcc of its own; it finds and runs that copy. **symcc: Install symcc…** runs the install commands for you, in the editor's terminal.
   - VS Code 1.101 or newer, or a Cursor built on it.
-  - Node and npm (to build the file), and git.
+  - git, and Node and npm only to build the file yourself.
   - For the agents, one of these. Cursor's (the `symcc.agents` setting is `"cursor"`, the default): set `CURSOR_API_KEY`, or have a saved Cursor login. GitHub Copilot's (`"symcc.agents": "copilot"`): install the Copilot CLI (`npm install -g @github/copilot`) and run `copilot login` once.
-- **Commands.** Clone symcc if you have no clone yet (`git clone https://github.com/kourgeorge/symcc`). Then, with `<symcc clone>` being that clone's folder:
+- **Build the file yourself** (only when you can't install it as above). Clone symcc if you have no clone yet (`git clone https://github.com/kourgeorge/symcc`). Then, with `<symcc clone>` being that clone's folder:
 
   ```bash
   cd <symcc clone>/hosts/vscode && npm ci
@@ -116,11 +116,9 @@ Use this to run Claude's agents inside VS Code. You need only the Claude Code ex
   ```
 
   In Cursor, use `cursor --install-extension` with the same full path. On a Mac, don't add `--omit=optional` to `npm ci`: it leaves out esbuild's Mac program, and the build fails with "Expected 0.25.12 but got 0.21.5".
-
-  Once the extension is published, this one command will be enough: `code --install-extension kourgeorge.symcc` (or `cursor --install-extension kourgeorge.symcc`).
 - **Start it and see the board:** open a project folder that is a git repository and click the symcc icon in the activity bar. Run **symcc: Set up symcc in this project** (or tell the lead `/symcc-init`) once.
-- **Update:** `/symcc-update` tells you when a newer symcc is out and prints these steps (it builds nothing here): pull the clone (`git pull` in `<symcc clone>`), build and install the `.vsix` again as above, then run **symcc: Restart symcc**. When you update the symcc plugin itself, run **symcc: Restart symcc** too.
-- **Common trouble:** the sidebar says symcc is not installed? Install it with one of the programs above, or point `symcc.pluginPath` at your clone, then run **symcc: Look for the installed symcc again**. More in [Using symcc in VS Code and Cursor](#using-symcc-in-vs-code-and-cursor).
+- **Update:** the extension from the Marketplace updates on its own. **symcc: Update symcc** (or **Update** in the status bar's tooltip or on the board's Settings page) updates the symcc it runs with the program that installed it, in the editor's terminal, then restarts symcc. `/symcc-update` tells you when a newer symcc is out and prints the steps for an extension built from a clone (it builds nothing here): pull the clone (`git pull` in `<symcc clone>`), build and install the `.vsix` again as above, then run **symcc: Restart symcc**. When you update the symcc plugin yourself, run **symcc: Restart symcc** too.
+- **Common trouble:** the sidebar says symcc is not installed? Run **symcc: Install symcc…**, or install it with one of the programs above, or point `symcc.pluginPath` at your clone, then run **symcc: Look for the installed symcc again**. The extension says symcc is too old? **Update it** in that message runs your harness's update. **symcc: Choose which symcc to use…** lists every copy on the machine, where it came from and whether the extension can run it. More in [Using symcc in VS Code and Cursor](#using-symcc-in-vs-code-and-cursor).
 
 ## Claude Code
 
@@ -400,19 +398,20 @@ The symcc extension (`kourgeorge.symcc`) shows the board, a sidebar and the lead
 
 ![symcc in VS Code and Cursor: the extension finds and starts the symcc a harness installed, and that symcc runs the agents](editor-extension.svg)
 
-The extension is not in the VS Code Marketplace or Open VSX yet: build it from a clone and install the file, as in [Install the symcc extension in VS Code or Cursor](#install-the-symcc-extension-in-vs-code-or-cursor).
+VS Code installs it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=kourgeorge.symcc). Cursor's Extensions view searches Open VSX, where it is not yet, so Cursor installs its `.vsix` file, as in [Install the symcc extension in VS Code or Cursor](#install-the-symcc-extension-in-vs-code-or-cursor).
 
 It needs VS Code 1.101 or newer, or a Cursor built on it: symcc needs Node 22.13 or newer, and these editors bring it. With an older editor, set `symcc.nodePath` to a Node 22.13 or newer.
 
 ### How it finds symcc
 
 - First the folder in `symcc.pluginPath`, when you set one.
-- Else the copies the harnesses installed: Claude Code's installed plugins, Copilot CLI's installed plugins and a folder you added as its marketplace, then OpenCode's plugin link and its plugin cache.
-- It runs the newest copy whose editor files speak its protocol number (see [The contract and its number](architecture.md#the-contract-and-its-number)). The status bar item's tooltip says which, for example "symcc 0.5.42 from Claude Code". **symcc: Show the log** lists every copy it found.
-- When it finds none, the sidebar shows the install commands, **Look again**, and **Choose the symcc folder**.
-- When the copy is too old (from before symcc had editor files) or too new for the extension, one message says what to update: the plugin, with your harness's update command, or the extension.
+- Else the copies the harnesses installed: Claude Code's installed plugins, Copilot CLI's installed plugins and a folder you added as its marketplace, then OpenCode's plugin link and its plugin cache. With `symcc.source` set to a harness (`claude-code`, `copilot-cli` or `opencode`; `auto` by default), only that harness's copies count.
+- It runs the newest copy whose editor files speak its protocol number (see [The contract and its number](architecture.md#the-contract-and-its-number)). The status bar item's tooltip says which, for example "symcc 0.5.42 from Claude Code", with **Choose…** and **Update** links. **symcc: Show the log** lists every copy it found.
+- **symcc: Choose which symcc to use…** lists **Automatic**, every copy on this machine with where it came from and whether the extension can run it, a folder, and a new install. Choosing a harness's copy sets `symcc.source` to that harness, since a harness puts each update in a new folder; choosing a folder sets `symcc.pluginPath`. The board's Settings page shows the symcc in use, with **Choose…** and **Update**.
+- When it finds none, the sidebar shows **Install symcc**, the install commands, **Look again**, and **Choose the symcc folder**.
+- When the copy is too old (from before symcc had editor files) or too new for the extension, one message says what to update, with a button that does it: **Update it** runs your harness's update command in the editor's terminal; for a copy newer than the extension, update the extension.
 
-After you update symcc, run **symcc: Restart symcc**.
+**symcc: Update symcc** restarts symcc once the update worked. After you update symcc yourself, run **symcc: Restart symcc**.
 
 ### The agents
 
@@ -431,7 +430,7 @@ After you update symcc, run **symcc: Restart symcc**.
 - A running task has Pause and Stop on its row. Stop asks first, then drops the task.
 - When the agent service cuts a run off (an HTTP 504, for example), symcc sends it on after 15 seconds, 45 seconds and 2 minutes before the try fails.
 - **symcc: Message the lead** sends the lead a message from anywhere.
-- The settings are `symcc.agents`, `symcc.leadModel`, `symcc.workerModel`, `symcc.pluginPath`, `symcc.nodePath`, `symcc.proxy`, `symcc.notify`, `symcc.safety.toolList`, `symcc.safety.checkCalls`, `symcc.safety.undoCheck`, `symcc.safety.sandbox` and `symcc.safety.sandboxWritable`.
+- The settings are `symcc.agents`, `symcc.leadModel`, `symcc.workerModel`, `symcc.source`, `symcc.pluginPath`, `symcc.nodePath`, `symcc.proxy`, `symcc.notify`, `symcc.safety.toolList`, `symcc.safety.checkCalls`, `symcc.safety.undoCheck`, `symcc.safety.sandbox` and `symcc.safety.sandboxWritable`.
 - The three switches `symcc.safety.toolList`, `symcc.safety.checkCalls` and `symcc.safety.undoCheck` are on by default. Off, Cursor's agents get all of the Cursor SDK's tools but a few (as symcc 0.6.7 did), the agents' shell commands and file writes run without symcc's check before them (the checks when a worker hands back and before the merge stay), and a worker with changes outside its task's files hands back without a turn to undo them (the merge then refuses its try). An older symcc keeps all three on, and the extension says so.
 - `symcc.safety.sandbox` (off by default) runs each worker's shell commands in a sandbox where they can write only in the worker's own folder and `/tmp` (Cursor's agents, on Linux with bubblewrap and on macOS). It limits where they write, not what they read or reach on the network; where the machine has no sandbox, symcc warns the owner when it starts and the commands run as before. `symcc.safety.sandboxWritable` lists more folders they may write, such as `~/.npm`.
 

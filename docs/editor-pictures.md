@@ -207,12 +207,12 @@ function releasesPicture() {
     ] },
     { y: 240, name: 'The extension', when: 'rarely', color: EDITOR, boxes: [
       { title: 'You change', lines: ['how it finds symcc,', 'its frame or glue'] },
-      { title: 'Release it', lines: ['bump, merge, push a', '`vscode-v<version>` tag'] },
+      { title: 'Release it', lines: ['bump, merge, then click', 'Run workflow in Actions'] },
       { title: 'People get it', lines: ['from the Marketplace or', 'Open VSX, on its own'] },
     ] },
   ]
   return svg(W, H, 'Two things to release',
-    'Two things to release. The plugin, for most changes: you change the engine, serve or the board\'s webview; you release it by rebuilding editor/, bumping the version and merging; people get it with their harness\'s update, then Restart symcc in the editor. The extension, rarely: you change how it finds symcc, its frame or its editor glue; you release it by bumping its version, merging and pushing a vscode-v tag; people get it from the VS Code Marketplace or Open VSX, on its own. When the protocol number is raised, release the extension first, then the plugin.',
+    'Two things to release. The plugin, for most changes: you change the engine, serve or the board\'s webview; you release it by rebuilding editor/, bumping the version and merging; people get it with their harness\'s update, then Restart symcc in the editor. The extension, rarely: you change how it finds symcc, its frame or its editor glue; you release it by bumping its version, merging, then clicking Run workflow in GitHub Actions; people get it from the VS Code Marketplace or Open VSX, on its own. When the protocol number is raised, release the extension first, then the plugin.',
     [
       heading(W, 'Two things to release', 'Most changes need only a plugin release.'),
       ...lanes.map(l => [

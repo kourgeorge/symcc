@@ -77,17 +77,22 @@
       {
         "view": "symcc.setup",
         "when": "symcc.problem == none",
-        "contents": "This extension runs the symcc you install with Claude Code, Copilot CLI or OpenCode, and none is installed on this machine yet.\nIn a terminal, install it with Claude Code:\nclaude plugin install symcc --marketplace kourgeorge/symcc\nor with Copilot CLI:\ncopilot plugin marketplace add kourgeorge/symcc\ncopilot plugin install symcc@symcc\nThen:\n[Look again](command:symcc.findPlugin)\nA clone of symcc works too:\n[Choose the symcc folder](command:symcc.choosePlugin)\n[How to install symcc](https://github.com/kourgeorge/symcc#install)"
+        "contents": "This extension runs the symcc you install with Claude Code, Copilot CLI or OpenCode, and none is installed on this machine yet.\n[Install symcc](command:symcc.install)\nOr install it in a terminal, with Claude Code:\nclaude plugin install symcc --marketplace kourgeorge/symcc\nor with Copilot CLI:\ncopilot plugin marketplace add kourgeorge/symcc\ncopilot plugin install symcc@symcc\nor with OpenCode 2.3 or newer:\nopencode plugin add github:kourgeorge/symcc\nThen:\n[Look again](command:symcc.findPlugin)\nA clone of symcc works too:\n[Choose the symcc folder](command:symcc.choosePlugin)\n[How to install symcc](https://github.com/kourgeorge/symcc#install)"
       },
       {
         "view": "symcc.setup",
         "when": "symcc.problem == old",
-        "contents": "The symcc on this machine is too old for this extension. Update it in the harness you installed it with, then look again. The log says which copy and the command.\n[Look again](command:symcc.findPlugin)\n[Show the log](command:symcc.showLog)\n[Choose another symcc folder](command:symcc.choosePlugin)"
+        "contents": "The symcc on this machine is too old for this extension. Update it from here, or choose another symcc.\n[Update symcc](command:symcc.update)\n[Choose which symcc to use](command:symcc.chooseSymcc)\nOr update it in a terminal, with the harness you installed it with. Claude Code:\nclaude plugin marketplace update symcc && claude plugin update symcc@symcc\nCopilot CLI:\ncopilot plugin marketplace update symcc\ncopilot plugin update symcc@symcc\nOpenCode:\nopencode plugin update\nor git pull in the clone you linked. Then:\n[Look again](command:symcc.findPlugin)\nThe log says which copy it found:\n[Show the log](command:symcc.showLog)"
       },
       {
         "view": "symcc.setup",
         "when": "symcc.problem == new",
-        "contents": "The symcc on this machine is newer than this extension. Update the symcc extension, then look again.\n[Look again](command:symcc.findPlugin)\n[Show the log](command:symcc.showLog)"
+        "contents": "The symcc on this machine is newer than this extension. Update the symcc extension, or choose another symcc.\n[Update the extension](command:workbench.extensions.search?%5B%22%40id%3Akourgeorge.symcc%22%5D)\n[Choose which symcc to use](command:symcc.chooseSymcc)\n[Look again](command:symcc.findPlugin)\n[Show the log](command:symcc.showLog)"
+      },
+      {
+        "view": "symcc.setup",
+        "when": "symcc.problem == source",
+        "contents": "The harness symcc.source names has no symcc on this machine. Install symcc with it, or choose another symcc.\n[Install symcc](command:symcc.install)\n[Choose which symcc to use](command:symcc.chooseSymcc)\n[Open the setting](command:workbench.action.openSettings?%5B%22symcc.source%22%5D)"
       },
       {
         "view": "symcc.setup",
@@ -97,7 +102,7 @@
       {
         "view": "symcc.setup",
         "when": "symcc.problem == path",
-        "contents": "The folder in symcc.pluginPath holds no symcc.\n[Choose the symcc folder](command:symcc.choosePlugin)\n[Open the setting](command:workbench.action.openSettings?%5B%22symcc.pluginPath%22%5D)"
+        "contents": "The folder in symcc.pluginPath holds no symcc.\n[Choose which symcc to use](command:symcc.chooseSymcc)\n[Open the setting](command:workbench.action.openSettings?%5B%22symcc.pluginPath%22%5D)"
       }
     ],
     "menus": {
@@ -172,6 +177,21 @@
         "command": "symcc.choosePlugin",
         "title": "Choose the symcc folder",
         "category": "symcc"
+      },
+      {
+        "command": "symcc.chooseSymcc",
+        "title": "Choose which symcc to use…",
+        "category": "symcc"
+      },
+      {
+        "command": "symcc.update",
+        "title": "Update symcc",
+        "category": "symcc"
+      },
+      {
+        "command": "symcc.install",
+        "title": "Install symcc…",
+        "category": "symcc"
       }
     ],
     "configuration": {
@@ -196,7 +216,31 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "markdownDescription": "The symcc folder to run (a clone, or an installed copy). Empty: the newest symcc that Claude Code, Copilot CLI or OpenCode installed."
+          "markdownDescription": "The symcc folder to run: a clone, or any folder that holds symcc. It wins over `#symcc.source#`. Empty: `#symcc.source#` says which symcc runs. **symcc: Choose which symcc to use…** sets it when you choose a folder."
+        },
+        "symcc.source": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "claude-code",
+            "copilot-cli",
+            "opencode"
+          ],
+          "enumItemLabels": [
+            "Automatic",
+            "Claude Code",
+            "Copilot CLI",
+            "OpenCode"
+          ],
+          "markdownEnumDescriptions": [
+            "The newest symcc this extension can run, from any harness.",
+            "The newest symcc Claude Code installed that this extension can run.",
+            "The newest symcc Copilot CLI installed that this extension can run.",
+            "The newest symcc OpenCode installed that this extension can run: the copy `opencode plugin add` keeps, or the clone you linked."
+          ],
+          "default": "auto",
+          "scope": "machine",
+          "markdownDescription": "Where the extension takes symcc from while `#symcc.pluginPath#` is empty: the harness that installed it. A harness keeps symcc in a folder that changes with each update, so the extension keeps the harness, not the folder. **symcc: Choose which symcc to use…** sets it."
         },
         "symcc.nodePath": {
           "type": "string",

@@ -8,7 +8,8 @@ import * as path from 'node:path'
 import * as fs from 'node:fs'
 import { homedir } from 'node:os'
 import { Engine } from './engine'
-import { NODE_NEEDED, SETTING, choose, describe, devCopy, editorRipgrep, nodeFits, places, safetyUnheard, sandboxUnheard, type Copy } from './find'
+import { CLAUDE, COPILOT, NODE_NEEDED, OPENCODE, SETTING, SOURCES, choiceFor, choose, describe, devCopy, editorRipgrep, fit, harnessAt, harnessKeeps, nodeFits, pick, places, safetyUnheard, samePlace, sandboxUnheard, sourceOf, stateOf, tilde, type Copy, type Problem, type Source } from './find'
+import { COMMAND, REPO, cloneSteps, installSteps, notFound, onPath, shellLine, updateSteps, type Steps } from './update'
 import { editorSettingValue, editorSettings, isEditorSettingKey } from './editor-settings'
 import { PROTOCOL, type BoardPage, type EditorAction, type EngineState, type ExtensionToWebview, type Surface } from '../../contract'
 
@@ -18,9 +19,8 @@ const TEXT_SCHEME = 'symcc-text'
 const BASE_SCHEME = 'symcc-base'
 /** The contracts this extension speaks. */
 const SPEAKS = { low: 1, high: PROTOCOL }
-
-/** Why serve can't run, for the setup view (package.json viewsWelcome) and the message. */
-type Problem = { kind: 'none' | 'old' | 'new' | 'node' | 'path'; text: string }
+/** The button that opens the picker of which symcc to use. */
+const CHOOSE = 'Choose another symcc…'
 
 /** The safety switches (symcc.safety.<name>, on by default) and the option serve turns each one off with. */
 const SWITCHES = [
@@ -59,38 +59,60 @@ export function activate(ctx: vscode.ExtensionContext) {
     const off = SWITCHES.filter(([name]) => conf().get<unknown>(`safety.${name}`) === false).flatMap(([, option]) => [option, 'off'])
     return [...(agents ? ['--agents', agents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : []), ...sandbox, ...off]
   }
-  /** What the extension tells the board's webview of itself: its version, its settings, and the workspace's folders with the one serve runs for first. */
+  /** What the extension tells the board's webview of itself: its version, its settings, the workspace's folders with the one serve runs for first, and the symcc it runs. */
   const editorInfo = (): ExtensionToWebview => {
     const served = folder?.uri.fsPath
     const folders = (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath).filter(f => f !== served)
-    return { type: 'editor', version: String(ctx.extension.packageJSON.version ?? ''), settings: editorSettings(key => conf().get<unknown>(key)), folders: served ? [served, ...folders] : folders }
+    const symcc = copy && { version: copy.version, from: copy.from, root: copy.root }
+    return { type: 'editor', version: String(ctx.extension.packageJSON.version ?? ''), settings: editorSettings(key => conf().get<unknown>(key)), folders: served ? [served, ...folders] : folders, ...(symcc ? { symcc } : {}) }
   }
 
-  // the symcc copy serve runs from, or why there is none
+  const pluginPath = () => conf().get<string>('pluginPath')?.trim() ?? ''
+  const source = (): Source => editorSettings(key => conf().get<unknown>(key)).source ?? 'auto'
+  // the settings the copy was last looked for with: written back the same, they restart nothing
+  let lookedWith = ''
+  const choiceNow = () => `${pluginPath()}\n${source()}`
+
+  // the symcc copy serve runs from, or why there is none; `top` is the copy a problem names, and `machine` every copy
+  // the harnesses installed
   let copy: Copy | undefined
   let problem: Problem | undefined
+  let top: Copy | undefined
+  let machine: Copy[] = []
   const find = () => {
-    const setting = conf().get<string>('pluginPath')?.trim()
+    const setting = pluginPath()
+    const from = source()
+    lookedWith = choiceNow()
     const dev = !setting && ctx.extensionMode === vscode.ExtensionMode.Development ? devCopy(ctx.extensionPath, PROTOCOL) : undefined
-    const copies = setting ? [describe(setting, SETTING)].flatMap(c => c ?? []) : dev ? [dev] : places(process.env, homedir()).flatMap(p => describe(p.root, p.from) ?? [])
-    for (const c of copies) out.appendLine(`found symcc ${c.version} from ${c.from} (${c.protocol === undefined ? 'no editor files' : `protocol ${c.protocol}`}): ${c.root}`)
-    const chosen = choose(copies, SPEAKS)
+    machine = places(process.env, homedir()).flatMap(p => describe(p.root, p.from) ?? [])
+    const chosen = dev ? choose([dev], SPEAKS) : pick(machine, setting, from, SPEAKS)
+    for (const c of dev ? [dev] : [...machine, ...chosen.copies.filter(c => !machine.includes(c))]) out.appendLine(`found symcc ${c.version} from ${c.from} (${c.protocol === undefined ? 'no editor files' : `protocol ${c.protocol}`}): ${c.root}`)
+    if (!dev && !setting && from !== 'auto') out.appendLine(`symcc.source is ${from}: only the copies ${SOURCES[from]} installed count`)
     copy = chosen.copy
     problem = chosen.problem
-    if (setting && !copies.length) problem = { kind: 'path', text: `symcc.pluginPath is ${setting}, which holds no symcc (no .claude-plugin/plugin.json there).` }
-    else if (!copy && !problem) problem = { kind: 'none', text: 'symcc is not installed on this machine yet: install it with Claude Code, Copilot CLI or OpenCode, then look again.' }
-    else if (copy && !conf().get<string>('nodePath') && !nodeFits(process.versions.node))
+    top = chosen.top
+    if (copy && !conf().get<string>('nodePath') && !nodeFits(process.versions.node))
       problem = { kind: 'node', text: `symcc needs Node ${NODE_NEEDED} or newer, and this editor runs Node ${process.versions.node}. Update the editor, or set symcc.nodePath to a newer Node.` }
     out.appendLine(copy && !problem ? `using symcc ${copy.version} from ${copy.from}: ${copy.root}` : `not starting symcc: ${problem?.text}`)
     void vscode.commands.executeCommand('setContext', 'symcc.found', !!copy && !problem)
     void vscode.commands.executeCommand('setContext', 'symcc.problem', problem?.kind ?? '')
     return { copy, problem }
   }
-  /** Says once why serve can't run (no copy at all shows in the sidebar instead). */
+  /** Says once why serve can't run, with a button for the next step (no copy at all shows in the sidebar too). */
   const tellProblem = () => {
     if (!problem) return
-    if (problem.kind === 'none') return void vscode.commands.executeCommand('symcc.setup.focus')
-    void vscode.window.showWarningMessage(problem.text, 'Show the log').then(pick => pick && out.show())
+    const s = source()
+    const harness = s === 'auto' ? '' : SOURCES[s]
+    const next: Record<Problem['kind'], string[]> = { old: ['Update it', CHOOSE], new: ['Update the extension', CHOOSE], none: ['Install symcc…'], source: [`Install with ${harness}`, CHOOSE], path: [CHOOSE], node: [] }
+    if (problem.kind === 'none') void vscode.commands.executeCommand('symcc.setup.focus')
+    void vscode.window.showWarningMessage(problem.text, ...next[problem.kind], ...(problem.kind === 'none' ? [] : ['Show the log'])).then(pick => {
+      if (pick === 'Update it') return update(top)
+      if (pick === 'Update the extension') return showExtension()
+      if (pick === 'Install symcc…') return install()
+      if (pick === `Install with ${harness}`) return install(harness)
+      if (pick === CHOOSE) return chooseSymcc()
+      if (pick) out.show()
+    })
   }
   const fromWhere = () => (copy ? `symcc ${copy.version} from ${copy.from}` : '')
 
@@ -117,7 +139,12 @@ export function activate(ctx: vscode.ExtensionContext) {
     if (!folder) return void status.hide()
     status.show()
     const where = fromWhere()
-    const tip = (text: string) => new vscode.MarkdownString(where ? `${text}\n\n---\n\n${where}` : text)
+    const links = `[Choose…](command:symcc.chooseSymcc)${copy || problem?.kind === 'old' ? ' · [Update](command:symcc.update)' : ''}`
+    const tip = (text: string) => {
+      const md = new vscode.MarkdownString(`${text}\n\n---\n\n${where ? `${where} · ` : ''}${links}`)
+      md.isTrusted = { enabledCommands: ['symcc.chooseSymcc', 'symcc.update'] }
+      return md
+    }
     if (problem) return void ((status.text = '$(warning) symcc'), (status.tooltip = tip(problem.text)))
     if (s.state === 'starting') return void ((status.text = '$(loading~spin) symcc'), (status.tooltip = tip('symcc is starting')))
     if (s.state === 'failed') return void ((status.text = '$(error) symcc'), (status.tooltip = tip(s.text ?? 'symcc stopped')), (status.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground')))
@@ -211,7 +238,7 @@ export function activate(ctx: vscode.ExtensionContext) {
           out.appendLine(unheard)
           if (told.has(unheard)) continue
           told.add(unheard)
-          void vscode.window.showWarningMessage(unheard, 'Show the log').then(pick => pick && out.show())
+          void vscode.window.showWarningMessage(unheard, 'Update it', 'Show the log').then(pick => (pick === 'Update it' ? update() : pick && out.show()))
         }
       },
       webview: (m, surface) => post(m, surface),
@@ -260,6 +287,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     if (m.type === 'open-board') return openBoard(m.page ?? 'now', m.task)
     if (m.type === 'editor-setting') return void setEditorSetting(m.key, m.value)
     if (m.type === 'pick-folder') return void pickFolder(from, m.id, m.title)
+    if (m.type === 'choose-symcc') return chooseSymcc()
+    if (m.type === 'update-symcc') return void update()
     if (m.type === 'open-settings') return void vscode.commands.executeCommand('workbench.action.openSettings', isEditorSettingKey(m.key) ? `symcc.${m.key}` : `@ext:${ctx.extension.id}`)
     if (m.type === 'ready') {
       void from.postMessage({ type: 'engine', engine: engine.state } satisfies ExtensionToWebview)
@@ -310,17 +339,246 @@ export function activate(ctx: vscode.ExtensionContext) {
     openPanel(quiet)
   }
 
-  /** Looks for the copy again and restarts serve from it; open pages load from the new copy. */
-  async function restart(tell = true) {
-    const was = copy?.webview
-    await engine.stop()
-    find()
-    if (copy?.webview !== was) {
-      if (panel) showPage(panel.webview, 'panel')
-      if (side) showPage(side.webview, 'side')
+  // one restart at a time: two at once could start serve from a copy the later one no longer chose
+  let restarting = Promise.resolve()
+  /**
+   * Looks for the copy again and restarts serve from it, after a restart still going; open pages load from the new copy,
+   * and stay as they are while none fits. `changed`: only when symcc.pluginPath or symcc.source changed since the last
+   * look. `updated`: the copy's files changed, so open pages load again from the same folder too.
+   */
+  function restart(tell = true, changed = false, updated = false): Promise<void> {
+    restarting = restarting
+      .catch(() => undefined)
+      .then(async () => {
+        if (changed && choiceNow() === lookedWith) return
+        const was = copy?.webview
+        await engine.stop()
+        find()
+        if (copy && (updated || copy.webview !== was)) {
+          if (panel) showPage(panel.webview, 'panel')
+          if (side) showPage(side.webview, 'side')
+        }
+        post(editorInfo())
+        drawStatus(engine.state)
+        start(tell)
+      })
+    return restarting
+  }
+
+  // while the extension writes symcc.source and symcc.pluginPath, their changes restart nothing: it restarts once after
+  let choosing = false
+  /** Keeps the owner's choice of copy in symcc.source and symcc.pluginPath ('' clears it), then looks again (`updated`: as restart). */
+  async function keep(choice: { source?: Source | undefined; pluginPath: string }, updated = false) {
+    choosing = true
+    try {
+      if (choice.source && choice.source !== source()) await conf().update('source', choice.source === 'auto' ? undefined : choice.source, vscode.ConfigurationTarget.Global)
+      if (choice.pluginPath !== pluginPath()) await conf().update('pluginPath', choice.pluginPath || undefined, vscode.ConfigurationTarget.Global)
+    } catch (err) {
+      void vscode.window.showWarningMessage(`symcc couldn't keep your choice in the settings: ${(err as Error).message}`)
+    } finally {
+      choosing = false
     }
-    drawStatus(engine.state)
-    start(tell)
+    await restart(false, false, updated)
+  }
+  /** Says what runs now, after `done` ("Updated", "Installed"), or why nothing does. */
+  const tellRunning = (done = '') => (copy && !problem ? void vscode.window.showInformationMessage(done ? `${done}: using ${fromWhere()}.` : `Using ${fromWhere()}.`) : tellProblem())
+
+  /**
+   * Runs `s` as a task in the terminal panel, where the owner sees it, on the machine the copies are on (the remote one
+   * in a remote window); resolves with its exit code, undefined when it was stopped.
+   */
+  function inTerminal(name: string, s: Steps): Promise<number | undefined> {
+    const { shell, args, line } = shellLine(s.steps, process.platform)
+    out.appendLine(`running in the terminal, in ${s.cwd}: ${line}`)
+    // a window with no folder open takes only a Global task
+    const task = new vscode.Task({ type: 'symcc', run: name }, folder ?? vscode.TaskScope.Global, name, 'symcc', new vscode.ShellExecution(line, { executable: shell, shellArgs: args, cwd: s.cwd }), [])
+    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true, showReuseMessage: false }
+    const ours = (e: { execution: vscode.TaskExecution }) => e.execution.task === task || e.execution.task.definition.run === name
+    return new Promise((resolve, reject) => {
+      const subs: vscode.Disposable[] = []
+      const end = (then: () => void) => {
+        for (const d of subs.splice(0)) d.dispose()
+        clearTimeout(late)
+        then()
+      }
+      // the editor drops a task it can't run without a word: one that hasn't started by now never will
+      const late = setTimeout(() => end(() => reject(new Error("the editor didn't start it"))), 30_000)
+      subs.push(
+        vscode.tasks.onDidStartTask(e => ours(e) && clearTimeout(late)),
+        vscode.tasks.onDidEndTaskProcess(e => ours(e) && end(() => resolve(e.exitCode))),
+        // a task whose process never started ends with no exit code
+        vscode.tasks.onDidEndTask(e => ours(e) && setTimeout(() => end(() => resolve(undefined)), 500)),
+      )
+      vscode.tasks.executeTask(task).then(undefined, (err: Error) => end(() => reject(err)))
+    })
+  }
+  // what runs in the terminal now (one update or install at a time), as a message says it
+  let running = ''
+  /** Runs `s` in the terminal as task `name` (`doing`: what it does, in the owner's words); says why when it fails. Resolves with whether it worked. */
+  async function job(name: string, s: Steps, doing: string): Promise<boolean> {
+    if (running) {
+      void vscode.window.showInformationMessage(`${running} is still running in the terminal: wait for it to end.`)
+      return false
+    }
+    running = doing
+    try {
+      const code = await inTerminal(name, s)
+      out.appendLine(`${doing}: ${code === undefined ? 'stopped' : `exit code ${code}`}`)
+      if (code === 0) return true
+      void vscode.window.showWarningMessage(
+        code === undefined ? `${doing} stopped before it ended.` : `${doing} failed with exit code ${code}: the terminal shows why. "${notFound(process.platform)}" there usually means ${s.steps[0]?.split(' ')[0]} isn't on this machine's PATH.`,
+      )
+      return false
+    } catch (err) {
+      void vscode.window.showErrorMessage(`symcc couldn't run ${s.steps.join(', then ')} in a terminal here: ${(err as Error).message}`)
+      return false
+    } finally {
+      running = ''
+    }
+  }
+
+  /**
+   * Updates copy `c` in the terminal: the copy in use, else the one the problem names. Once that worked, keeps `then`
+   * (the choice it was updated for), looks again and says what runs now.
+   */
+  async function update(c = copy ?? (problem?.kind === 'old' ? top : undefined), then?: { source?: Source | undefined; pluginPath: string }): Promise<void> {
+    if (!c) return tellProblem()
+    const home = homedir()
+    const s = updateSteps(c, process.env, home)
+    if ('why' in s) return void vscode.window.showWarningMessage(s.why, CHOOSE).then(pick => pick && chooseSymcc())
+    if (!(await job('Update symcc', s, `Updating symcc ${c.version} from ${c.from}`))) return
+    // symcc.pluginPath at a folder its harness keeps names the old version's folder now: the harness keeps the choice
+    const moved = !then && pluginPath() && harnessKeeps(c, process.env, home) ? sourceOf(c.from) : undefined
+    const choice = then ?? (moved ? { source: moved, pluginPath: '' } : undefined)
+    await (choice ? keep(choice, true) : restart(false, false, true))
+    if (problem?.kind !== 'old' || !top) return tellRunning('Updated')
+    const pick = await vscode.window.showWarningMessage(`Updated, but symcc ${top.version} from ${top.from} is still too old for this extension: ${fit(top, SPEAKS).why}. Install a newer symcc, or choose another one.`, 'Install symcc…', CHOOSE, 'Show the log')
+    if (pick === 'Install symcc…') return install()
+    if (pick === CHOOSE) return chooseSymcc()
+    if (pick) out.show()
+  }
+
+  /** Opens this extension in the Extensions view, where it updates. */
+  const showExtension = () => void vscode.commands.executeCommand('workbench.extensions.search', `@id:${ctx.extension.id}`)
+
+  /** Keeps `choice` and says what runs. */
+  async function useChosen(choice: { source?: Source | undefined; pluginPath: string }) {
+    await keep(choice)
+    tellRunning()
+  }
+  /**
+   * Uses copy `c`, keeping `choice` (what choosing it writes), and says what runs; one too old to run is offered an update
+   * instead, and for one newer than the extension the extension's own.
+   */
+  async function useCopy(c: Copy, choice: { source?: Source | undefined; pluginPath: string }): Promise<void> {
+    const f = fit(c, SPEAKS)
+    if (f.kind === 'fits') return useChosen(choice)
+    const what = `symcc ${c.version} from ${c.from}`
+    if (f.kind === 'new') {
+      const pick = await vscode.window.showWarningMessage(`${what} is newer than this extension: ${f.why}. Update the symcc extension.`, 'Update the extension', CHOOSE)
+      return pick === CHOOSE ? chooseSymcc() : pick && showExtension()
+    }
+    const s = updateSteps(c, process.env, homedir())
+    const pick = await vscode.window.showWarningMessage(`${what} is too old for this extension: ${f.why}, so it can't run. ${'why' in s ? s.why : 'Update it?'}`, ...('why' in s ? [] : ['Update it']), CHOOSE)
+    if (pick === 'Update it') return update(c, choice)
+    if (pick === CHOOSE) return chooseSymcc()
+  }
+
+  /** Asks for a symcc folder (a clone, or any folder that holds symcc) to run as symcc.pluginPath. */
+  async function chooseFolder() {
+    const [picked] = (await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Use this symcc', title: 'The symcc folder (a clone, or an installed copy)' })) ?? []
+    if (!picked) return
+    const c = describe(picked.fsPath, harnessAt(picked.fsPath, machine) ?? SETTING)
+    if (!c) return void vscode.window.showErrorMessage(`${picked.fsPath} holds no symcc (no .claude-plugin/plugin.json there).`)
+    return useCopy(c, { pluginPath: picked.fsPath })
+  }
+
+  /**
+   * Asks which symcc to use: Automatic (the newest that fits, from any harness), one of the copies on this machine (each
+   * that can be updated from here with an Update button), a folder, or a new install.
+   */
+  function chooseSymcc() {
+    const home = homedir()
+    type Item = vscode.QuickPickItem & { act?: () => unknown; copy?: Copy }
+    // the folder in symcc.pluginPath, or this clone in development, when it is no harness's
+    const own = copy ?? top
+    const copies = own && !machine.some(m => samePlace(m.root, own.root)) ? [...machine, own] : machine
+    const inUse = (c: Copy) => !!copy && !problem && samePlace(c.root, copy.root)
+    const row = (c: Copy): Item => {
+      const folder = tilde(c.root, home, process.platform)
+      const named = c.from !== SETTING
+      const s = updateSteps(c, process.env, home)
+      return {
+        label: `symcc ${c.version}`,
+        description: named ? c.from : folder,
+        detail: [stateOf(c, SPEAKS, inUse(c)), named ? folder : ''].filter(Boolean).join(' · ') || undefined,
+        buttons: 'why' in s ? [] : [{ iconPath: new vscode.ThemeIcon('sync'), tooltip: 'Update it' }],
+        act: () => useCopy(c, choiceFor(c, machine, SPEAKS, process.env, home)),
+        copy: c,
+      }
+    }
+    const auto = choose(machine, SPEAKS).copy
+    const chosenAuto = !pluginPath() && source() === 'auto'
+    const items: Item[] = [
+      { label: 'Automatic', description: auto ? `symcc ${auto.version} from ${auto.from}` : 'none fits now', detail: `${chosenAuto ? 'Chosen now · ' : ''}The newest symcc this extension can run, from any harness`, act: () => useChosen({ source: 'auto', pluginPath: '' }) },
+      ...(copies.length ? [{ label: 'On this machine', kind: vscode.QuickPickItemKind.Separator }, ...copies.map(row)] : []),
+      { label: '', kind: vscode.QuickPickItemKind.Separator },
+      { label: 'A folder…', detail: 'A clone, or any folder that holds symcc', act: chooseFolder },
+      { label: 'Install symcc…', detail: 'With Claude Code, Copilot CLI or OpenCode, or as a clone', act: () => install() },
+    ]
+    const qp = vscode.window.createQuickPick<Item>()
+    qp.title = 'Which symcc to use'
+    qp.items = items
+    qp.matchOnDescription = true
+    qp.matchOnDetail = true
+    const current = chosenAuto ? items[0] : items.find(i => i.copy && inUse(i.copy))
+    if (current) qp.activeItems = [current]
+    qp.onDidTriggerItemButton(e => {
+      qp.hide()
+      if (e.item.copy) void update(e.item.copy)
+    })
+    qp.onDidAccept(() => {
+      const picked = qp.selectedItems[0]
+      qp.hide()
+      void picked?.act?.()
+    })
+    qp.onDidHide(() => qp.dispose())
+    qp.show()
+  }
+
+  /** Installs symcc with harness `from` (asked when not given), or clones it into a folder; then says what runs. */
+  async function install(from?: string): Promise<void> {
+    const home = homedir()
+    if (!from) {
+      const where = (cmd: string) => `${cmd} ${onPath(cmd, process.env, process.platform) ? 'is on' : 'not found on'} the PATH`
+      const harness = (h: string, note = ''): vscode.QuickPickItem & { from?: string } => ({ label: h, description: where(COMMAND[h]!), detail: `${installSteps(h, process.env, home)!.steps.join(', then ')}${note}`, from: h })
+      const picked = await vscode.window.showQuickPick(
+        [harness(CLAUDE), harness(COPILOT), harness(OPENCODE, ' (OpenCode 2.3 or newer)'), { label: 'A clone in a folder…', description: where('git'), detail: `git clone https://github.com/${REPO}, into a folder you choose` }],
+        { title: 'Install symcc with', placeHolder: "A command not found on the editor's PATH may still be on a terminal's" },
+      )
+      if (!picked) return
+      if (!picked.from) return cloneInto()
+      from = picked.from
+    }
+    const s = installSteps(from, process.env, home)
+    if (!s || !(await job(`Install symcc with ${from}`, s, `Installing symcc with ${from}`))) return
+    await keep({ source: sourceOf(from), pluginPath: '' })
+    tellRunning('Installed')
+  }
+  /** Clones symcc into a folder the owner chooses, and runs that clone (symcc.pluginPath). */
+  async function cloneInto(): Promise<void> {
+    const [parent] = (await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Clone symcc here', title: 'The folder to clone symcc into' })) ?? []
+    if (!parent) return
+    const target = path.join(parent.fsPath, 'symcc')
+    if (fs.existsSync(target)) {
+      const there = describe(target, SETTING)
+      if (!there) return void vscode.window.showErrorMessage(`${target} is there already, and holds no symcc. Choose another folder.`)
+      if ((await vscode.window.showInformationMessage(`${target} holds symcc ${there.version} already.`, 'Use it')) !== 'Use it') return
+      return useCopy(there, { pluginPath: target })
+    }
+    if (!(await job('Clone symcc', cloneSteps(parent.fsPath), `Cloning symcc into ${target}`))) return
+    await keep({ pluginPath: target })
+    tellRunning(`Cloned into ${target}`)
   }
 
   // the sidebar while no copy fits: package.json's viewsWelcome says what to do
@@ -368,19 +626,16 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.commands.registerCommand('symcc.showLog', () => out.show()),
     vscode.commands.registerCommand('symcc.findPlugin', async () => {
       await restart(false)
-      if (copy && !problem) void vscode.window.showInformationMessage(`Using ${fromWhere()}.`)
-      else tellProblem()
+      tellRunning()
     }),
-    vscode.commands.registerCommand('symcc.choosePlugin', async () => {
-      const [picked] = (await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Use this symcc', title: 'The symcc folder (a clone, or an installed copy)' })) ?? []
-      if (!picked) return
-      const c = describe(picked.fsPath, SETTING)
-      if (!c) return void vscode.window.showErrorMessage(`${picked.fsPath} holds no symcc (no .claude-plugin/plugin.json there).`)
-      await conf().update('pluginPath', picked.fsPath, vscode.ConfigurationTarget.Global)
-    }),
+    vscode.commands.registerCommand('symcc.update', () => update()),
+    vscode.commands.registerCommand('symcc.install', () => install()),
+    vscode.commands.registerCommand('symcc.choosePlugin', () => chooseFolder()),
+    vscode.commands.registerCommand('symcc.chooseSymcc', () => chooseSymcc()),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('symcc')) post(editorInfo())
-      if (['symcc.pluginPath', 'symcc.nodePath'].some(k => e.affectsConfiguration(k))) return void restart()
+      if (e.affectsConfiguration('symcc.nodePath')) return void restart()
+      if (['symcc.pluginPath', 'symcc.source'].some(k => e.affectsConfiguration(k))) return void (choosing || restart(true, true))
       const again = ['symcc.agents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy', 'symcc.safety'].some(k => e.affectsConfiguration(k))
       if (again && engine.state.state !== 'stopped') void engine.restart()
     }),

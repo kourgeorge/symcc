@@ -5,7 +5,7 @@ For people who release symcc. symcc has two things to release, on two tracks:
 | What | Where it lives | How people get it | How you release it |
 |---|---|---|---|
 | The plugin | the whole repository | Claude Code, Copilot CLI or OpenCode installs it | bump its version, merge to `main` |
-| The extension (`kourgeorge.symcc`) | `hosts/vscode/extension/` | the VS Code Marketplace or Open VSX | bump its version, push a `vscode-v<version>` tag |
+| The extension (`kourgeorge.symcc`) | `hosts/vscode/extension/` | the VS Code Marketplace or Open VSX, or the VSIX on its GitHub release | bump its version, merge, then **Run workflow** in Actions |
 
 The plugin is the product. The extension is only a client: it finds the plugin a harness installed, runs that copy's
 `editor/serve.mjs`, and shows that copy's `editor/webview/`. So most changes need only a plugin release, and the
@@ -48,30 +48,41 @@ to date. `sh scripts/typecheck.sh` prints the first as a note.
 The extension's version is always symcc's version (`.claude-plugin/plugin.json`), so the tag is
 `vscode-v<symcc version>`, for example `vscode-v0.6.8`. A test fails when the two differ.
 
-1. In a release, bump `version` in `hosts/vscode/extension/package.json` together with the plugin's, run
+1. In the release commit, bump `version` in `hosts/vscode/extension/package.json` together with the plugin's, run
    `npm install --package-lock-only` there, and rename or add the matching `## <version>` section in
    `hosts/vscode/extension/CHANGELOG.md`.
 2. Try it: `npm run package` in `hosts/vscode/extension` writes `symcc-<version>.vsix`. Install it with
    `code --install-extension symcc-<version>.vsix` (or `cursor --install-extension`).
 3. Merge to `main`.
-4. Tag that commit on `kourgeorge/symcc` and push the tag:
-
-   ```bash
-   git tag vscode-v0.6.8
-   git push origin vscode-v0.6.8
-   ```
-
-5. `.github/workflows/release-extension.yml` runs. It checks that the tag matches the version and that the CHANGELOG
-   has its section, type-checks, runs the lookup tests, packages one VSIX for all platforms, keeps it as the run's
-   artifact, then publishes it to the VS Code Marketplace and to Open VSX. vsce and ovsx are pinned in the workflow.
-   Open VSX is optional: when the secret `OVSX_PAT` is not set, that step is skipped (with a notice in the run) and
-   only the VS Code Marketplace gets the release. Cursor users then have no store to install from.
+4. In `kourgeorge/symcc`, Actions, release-extension, **Run workflow**: keep the branch `main` and **publish** ticked,
+   and run it.
+5. `.github/workflows/release-extension.yml` checks that the extension's version is symcc's, that the CHANGELOG has its
+   section, and that no other commit has the tag `vscode-v<version>` yet (if one has, it stops: "bump the version
+   first"). It type-checks, runs the lookup tests, packages one VSIX for all platforms and keeps it as the run's
+   artifact. Then it tags the commit `vscode-v<version>`, makes a GitHub release for that tag with the VSIX attached
+   and the CHANGELOG's section as its notes, and publishes the VSIX to the VS Code Marketplace and to Open VSX. vsce
+   and ovsx are pinned in the workflow. Open VSX is optional: when the secret `OVSX_PAT` is not set, that step is
+   skipped (with a notice in the run) and only the VS Code Marketplace gets the release. Cursor users then have no
+   store to install from.
 6. Check both pages a few minutes later:
    [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=kourgeorge.symcc) and
    [Open VSX](https://open-vsx.org/extension/kourgeorge/symcc). Installed copies update on their own.
 
-When one store fails (a wrong policy or an expired Open VSX token, say), fix it and use **Re-run failed jobs**. The version already published is
-skipped, and the other store gets it.
+Tagging by hand still works in place of step 4: tag the merged commit and push the tag
+(`git tag vscode-v<version> && git push origin vscode-v<version>`). The run checks that the tag matches the version,
+then does the rest the same way.
+
+With **publish** unticked, the run only builds and checks the VSIX of the branch you chose and keeps it as the run's
+artifact (on the run's page, under Artifacts, until it expires). It tags nothing, publishes nothing and makes no
+GitHub release: use it to try a branch.
+
+People who want the VSIX itself, to install it by hand, download it from the GitHub release of its tag
+`vscode-v<version>` on the [Releases](https://github.com/kourgeorge/symcc/releases) page, then run
+`code --install-extension symcc-<version>.vsix` (or `cursor --install-extension`).
+
+When one store fails (a wrong policy or an expired Open VSX token, say), fix it and use **Re-run failed jobs**. Only the
+stores' job runs again: the version already published is skipped, and the other store gets it. The tag and the GitHub
+release are made before the stores, so a store that fails doesn't lose them.
 
 ## One-time setup
 
@@ -82,14 +93,15 @@ George owns the publisher and the secrets. Once:
      [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage) (create it there if not).
    - Add a Trusted Publishing policy: open the publisher, choose **Trusted Publishing**, expand **Create**. Fill in
      repository owner `kourgeorge`, repository `symcc`, workflow `release-extension.yml`, and leave Environment empty
-     (the workflow uses none). No token is stored anywhere: the workflow's job has `id-token: write`, and
+     (the workflow uses none). No token is stored anywhere: the workflow's publish job has `id-token: write`, and
      `vsce publish --oidc` swaps GitHub's one-time OIDC token for a Marketplace credential that lasts 15 minutes.
      It works in vsce 4.1.1, the pinned version (its `publish` has the `--oidc` option).
    - If the repository is private, the workflow must run within 48 hours of making the policy; the first good run
      makes it permanent.
-   - First upload: the docs don't say whether the extension must already exist. If the first tagged run fails for
-     that reason, upload `symcc-<version>.vsix` once by hand (the run keeps it as an artifact) at the publisher's page
-     on [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage), then use tags from then on.
+   - First upload: the docs don't say whether the extension must already exist. If the first release run fails for
+     that reason, upload `symcc-<version>.vsix` once by hand (it is on the GitHub release the run made) at the
+     publisher's page on [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage), then use
+     **Re-run failed jobs** so that Open VSX gets it too.
    - Sources: [Publishing Extensions, Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
      and the [Microsoft announcement](https://developer.microsoft.com/blog/trusted-publishing-visual-studio-marketplace).
      The docs name no minimum vsce version; that 4.1.1 has `--oidc` was checked in its published package.
@@ -99,7 +111,9 @@ George owns the publisher and the secrets. Once:
    - Make an access token (Settings, Access Tokens).
    - Create the namespace: `npx ovsx@1.4.0 create-namespace kourgeorge -p <token>`.
 3. **GitHub.** In `kourgeorge/symcc`, Settings, Secrets and variables, Actions, add one repository secret:
-   `OVSX_PAT` (the Open VSX token; leave it out to skip Open VSX). The Marketplace needs no secret.
+   `OVSX_PAT` (the Open VSX token; leave it out to skip Open VSX). The Marketplace needs no secret. The tag and the
+   GitHub release need none either: the workflow makes them with its own token, which may write only in that one job.
+   If a ruleset protects tags, it must let the workflow create `vscode-v*` tags.
 
 ## The protocol number
 

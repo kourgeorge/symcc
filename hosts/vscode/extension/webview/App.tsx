@@ -26,8 +26,8 @@ export type Say = (text: string, bad?: boolean) => void
 export type Steps = Record<string, PanelStep[]>
 /** The lead chat's model and mode, the account's models, the slash commands, and whose agents run. */
 export type Lead = { settings: LeadSettings; models: ModelInfo[]; slash: SlashItem[]; agents: { list: AgentChoice[]; current: string } }
-/** What the extension tells of itself: its version, its settings (symcc.*) and the workspace's folders; null from an extension from before. */
-export type EditorInfo = { version: string; settings: EditorSettings; folders: string[] }
+/** What the extension tells of itself: its version, its settings (symcc.*), the workspace's folders and the symcc it runs; null from an extension from before. */
+export type EditorInfo = { version: string; settings: EditorSettings; folders: string[]; symcc?: { version: string; from: string; root: string } }
 
 /** The words of the board's empty list (hooks/core/panel.ts ALL_CLEAR). */
 const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what you want next.'] as const
@@ -60,7 +60,7 @@ export function useSymcc(onGo?: (page: Page, task?: string) => void) {
       else if (m.type === 'agents') setLead(l => ({ ...l, agents: { list: m.list, current: m.current } }))
       else if (m.type === 'worktrees') setTrees({ list: m.list, atMs: m.atMs, ...(m.error ? { error: m.error } : {}) })
       else if (m.type === 'go') go.current?.(m.page, m.task)
-      else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders })
+      else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders, ...(m.symcc ? { symcc: m.symcc } : {}) })
     })
     tell({ type: 'ready' })
     return off

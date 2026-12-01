@@ -19,7 +19,7 @@ Using another program? Each has its own steps in [Clients](clients.md#install):
 - [Claude Code in VS Code](clients.md#install-in-claude-code-in-vs-code): the same command, then use the Claude Code extension's panel. No symcc extension needed.
 - [OpenCode](clients.md#install-in-opencode)
 - [Copilot CLI](clients.md#install-in-copilot-cli)
-- [The symcc extension for VS Code or Cursor](clients.md#install-the-symcc-extension-in-vs-code-or-cursor), for Cursor's or GitHub Copilot's agents. It is not in the Marketplace yet; the page shows how to build and install it.
+- [The symcc extension for VS Code or Cursor](clients.md#install-the-symcc-extension-in-vs-code-or-cursor), for Cursor's or GitHub Copilot's agents. VS Code installs it from the Marketplace; in Cursor you install its `.vsix` file, as the page shows.
 
 ## The first board
 

@@ -35,7 +35,7 @@ You need **git** and one of these programs:
 | Claude Code in VS Code | the same command, then `/symcc-init` in the Claude Code extension's panel (no symcc extension needed) | [Claude Code in VS Code](https://kourgeorge.github.io/symcc/clients.html#install-in-claude-code-in-vs-code) |
 | OpenCode 2.3+ | `opencode plugin add github:kourgeorge/symcc` | [OpenCode](https://kourgeorge.github.io/symcc/clients.html#install-in-opencode) |
 | Copilot CLI | `copilot plugin marketplace add kourgeorge/symcc` then `copilot plugin install symcc@symcc` (start it with `copilot --experimental`) | [Copilot CLI](https://kourgeorge.github.io/symcc/clients.html#install-in-copilot-cli) |
-| VS Code or Cursor, symcc extension (Cursor's or Copilot's agents) | Not in the Marketplace yet: install symcc with one of the above, then build the extension from a clone | [symcc extension](https://kourgeorge.github.io/symcc/clients.html#install-the-symcc-extension-in-vs-code-or-cursor) |
+| VS Code or Cursor, symcc extension (Cursor's or Copilot's agents) | Install symcc with one of the above, then the extension: from the VS Code Marketplace in VS Code (`code --install-extension kourgeorge.symcc`), from its `.vsix` file in Cursor | [symcc extension](https://kourgeorge.github.io/symcc/clients.html#install-the-symcc-extension-in-vs-code-or-cursor) |
 
 Each link has what you need first, the commands, how to start and update, and common trouble.
 

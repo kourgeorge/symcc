@@ -6,11 +6,11 @@
 // (../extension/src/editor-settings.ts).
 import { test, expect } from 'bun:test'
 import { readFile } from 'node:fs/promises'
-import { EDITOR_DEFAULTS, editorSettingValue, editorSettings } from '../extension/src/editor-settings'
+import { EDITOR_CHOICES, EDITOR_DEFAULTS, editorSettingValue, editorSettings } from '../extension/src/editor-settings'
 
 const MACHINE_ONLY = ['symcc.pluginPath', 'symcc.nodePath', 'symcc.proxy', 'symcc.safety.toolList', 'symcc.safety.checkCalls', 'symcc.safety.undoCheck', 'symcc.safety.sandbox', 'symcc.safety.sandboxWritable']
 
-type Property = { type?: string; default?: unknown; scope?: string; markdownDescription?: string; description?: string }
+type Property = { type?: string; default?: unknown; scope?: string; markdownDescription?: string; description?: string; enum?: string[]; markdownEnumDescriptions?: string[] }
 const properties = async () =>
   (JSON.parse(await readFile(new URL('../extension/package.json', import.meta.url), 'utf8')) as { contributes: { configuration: { properties: Record<string, Property> } } }).contributes.configuration.properties
 
@@ -31,6 +31,16 @@ test("the settings the Settings page shows are the extension's own, each with th
   expect(Object.entries(EDITOR_DEFAULTS).map(([k, d]) => [k, props[`symcc.${k}`]?.default])).toEqual(Object.entries(EDITOR_DEFAULTS))
   for (const k of Object.keys(EDITOR_DEFAULTS)) expect(!!(props[`symcc.${k}`]?.markdownDescription ?? props[`symcc.${k}`]?.description)).toBe(true)
   expect([EDITOR_DEFAULTS['safety.toolList'], EDITOR_DEFAULTS['safety.checkCalls'], EDITOR_DEFAULTS['safety.undoCheck'], EDITOR_DEFAULTS['safety.sandbox']]).toEqual([true, true, true, false])
+})
+
+test("symcc.source, the harness whose symcc runs, is a machine setting too, with auto and the three harnesses as its choices, each with words; the page may write only one of them, and any other value reads as auto", async () => {
+  const source = (await properties())['symcc.source']
+  expect([source?.scope, source?.default, source?.enum]).toEqual(['machine', 'auto', ['auto', 'claude-code', 'copilot-cli', 'opencode']])
+  expect(EDITOR_CHOICES.source).toEqual(source?.enum)
+  expect(source?.markdownEnumDescriptions?.filter(Boolean).length).toBe(4)
+  expect([editorSettings(k => (k === 'source' ? 'opencode' : undefined)).source, editorSettings(k => (k === 'source' ? 'zed' : undefined)).source]).toEqual(['opencode', 'auto'])
+  expect(editorSettingValue('source', ' copilot-cli ')).toEqual({ key: 'source', value: 'copilot-cli' })
+  expect(editorSettingValue('source', 'zed')).toEqual({ why: 'symcc.source is auto, claude-code, copilot-cli or opencode, not "zed"' })
 })
 
 test("the extension's settings read as the page shows them, a value of the wrong kind as the default; the page may write only a setting the extension has, with a value of its kind", () => {

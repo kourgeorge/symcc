@@ -1,7 +1,7 @@
 // Demo data for the Settings page and the Guide in the browser preview: the board's settings in the engine's words
 // (hooks/core/settings.ts, hooks/core/setting-notes.ts), the built-in roles and task types, two projects, the scouts,
-// and the extension's own settings.
-import type { EditorSettings } from '../../contract'
+// and the extension's own settings and the symcc copies it could run.
+import type { ExtensionToWebview } from '../../contract'
 import type { PanelKind, PanelRole, PanelScout, PanelSetting, PanelSettingGroup, PanelSettings } from '../../protocol'
 
 const ROOT = '/home/dana/src/billing-service'
@@ -122,14 +122,24 @@ export let projects = [
   { name: 'tax-tables', path: '/home/dana/src/tax-tables', testCommands: [], openTasks: 0 },
 ]
 
-export const editor: { version: string; settings: EditorSettings; folders: string[] } = {
+type Symcc = NonNullable<Extract<ExtensionToWebview, { type: 'editor' }>['symcc']>
+/** The copies the editor's picker of which symcc to use goes through here, the next one each time. */
+export const copies: Symcc[] = [
+  { version: '0.6.9', from: 'Claude Code', root: '/home/dana/.claude/plugins/cache/symcc/symcc/0.6.9' },
+  { version: '0.6.9', from: 'Copilot CLI', root: '/home/dana/.copilot/installed-plugins/symcc/symcc' },
+  { version: '0.6.10', from: 'OpenCode', root: '/home/dana/src/symcc' },
+]
+
+export const editor: Omit<Extract<ExtensionToWebview, { type: 'editor' }>, 'type'> = {
   version: '0.2.0',
+  symcc: copies[0]!,
   settings: {
     agents: 'cursor',
     leadModel: '',
     workerModel: '',
     proxy: '',
     pluginPath: '',
+    source: 'auto',
     nodePath: '',
     notify: true,
     'safety.toolList': true,
