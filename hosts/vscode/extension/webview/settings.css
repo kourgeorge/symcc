@@ -1,0 +1,664 @@
+/*
+ * The Settings page, drawn like VS Code's Settings editor: the search over a table of contents and the sections, each
+ * setting a block with VS Code's modified bar, and 22px rows for the roles, task types and projects. Every colour is a
+ * --vscode-* theme variable, through styles.css's aliases where one names the role. See ../DESIGN.md.
+ */
+
+.set {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: set / inline-size;
+}
+
+/* ---------- the search ---------- */
+
+.set-bar {
+  display: flex;
+  align-items: center;
+  padding: 8px 20px;
+}
+.set-bar vscode-textfield.set-search {
+  width: min(100%, 720px);
+}
+.set-found {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- the table of contents beside the list ---------- */
+
+.set-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(184px, 18%, 220px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.set-toc {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 0 12px;
+}
+.set-toc-row {
+  width: 100%;
+  min-height: var(--row);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 20px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.set-toc-row > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.set-toc-row:hover {
+  color: var(--hover-fg);
+  background: var(--hover);
+}
+.set-toc-row[aria-current='true'] {
+  color: var(--vscode-list-inactiveSelectionForeground, inherit);
+  background: var(--vscode-list-inactiveSelectionBackground, #37373d);
+}
+.set-toc:focus-within .set-toc-row[aria-current='true'] {
+  color: var(--vscode-list-activeSelectionForeground, #ffffff);
+  background: var(--vscode-list-activeSelectionBackground, #04395e);
+}
+.set-toc-count {
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.set-toc:focus-within .set-toc-row[aria-current='true'] .set-toc-count {
+  color: inherit;
+}
+
+.set-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+.set-list.scrolled {
+  box-shadow: inset 0 6px 6px -6px var(--vscode-scrollbar-shadow, #000000);
+}
+.set-in {
+  max-width: 920px;
+  padding: 0 16px 48px 4px;
+}
+
+/* ---------- sections ---------- */
+
+.set-sec {
+  padding-top: 18px;
+}
+.set-sec:first-of-type {
+  padding-top: 4px;
+}
+.set-sec-title {
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--vscode-settings-headerForeground, var(--fg));
+}
+.set-hint {
+  max-width: 80ch;
+  padding: 2px 14px 6px;
+  color: var(--dim);
+}
+.set-hint code {
+  overflow-wrap: anywhere;
+}
+.set-note-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 80ch;
+  padding: 10px 14px 0;
+  color: var(--dim);
+}
+.set-note-line .codicon {
+  font-size: 14px;
+  margin-top: 1px;
+  color: var(--ask);
+}
+.set-note-line + .set-sec {
+  padding-top: 16px;
+}
+.set-none {
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  color: var(--dim);
+}
+
+/* ---------- a setting ---------- */
+
+.set-item {
+  position: relative;
+  padding: 10px 14px 12px;
+}
+.set-item:hover {
+  background: var(--vscode-settings-rowHoverBackground, rgba(42, 45, 46, 0.3));
+}
+.set-item:focus-within {
+  background: var(--vscode-settings-focusedRowBackground, rgba(42, 45, 46, 0.6));
+}
+/* VS Code's indicator of a setting that is not at its default */
+.set-item.modified::before,
+.set-sub.modified::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 13px;
+  bottom: 13px;
+  border-left: 2px solid var(--vscode-settings-modifiedItemIndicator, rgba(187, 128, 9, 0.4));
+}
+.set-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 20px;
+}
+.set-label {
+  font-weight: 600;
+}
+.set-scope {
+  padding: 0 5px;
+  border-radius: 9px;
+  border: 1px solid var(--input-line);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.set-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.set-flag .codicon {
+  font-size: 12px;
+}
+.set .set-reset {
+  font-size: 12px;
+}
+.set-about {
+  max-width: 76ch;
+  margin-top: 2px;
+}
+.set-ctl {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.set-ctl > :is(p, div, dl, ul) {
+  flex: 1 0 100%;
+}
+.set-ctl > vscode-checkbox:first-child {
+  margin-top: -4px;
+}
+.set-note {
+  font-size: 12px;
+  color: var(--dim);
+}
+.set-ro {
+  color: var(--dim);
+}
+.set-ro-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+code.set-path {
+  overflow-wrap: anywhere;
+}
+.set-said {
+  margin-top: 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  max-width: 76ch;
+  font-size: 12px;
+  color: var(--dim);
+}
+.set-said .codicon {
+  font-size: 12px;
+  margin-top: 2px;
+}
+.set-said .codicon-loading {
+  color: var(--run);
+}
+.set-said.bad {
+  color: var(--bad);
+}
+.set-invalid {
+  font-size: 12px;
+  color: var(--bad);
+}
+.set-warn,
+.set-live {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 76ch;
+}
+.set-live {
+  font-size: 12px;
+}
+.set-warn .codicon,
+.set-live .codicon {
+  font-size: 14px;
+}
+.set-warn .codicon-warning,
+.set-live .codicon-warning {
+  color: var(--warn);
+}
+.set-live .codicon-info {
+  color: var(--ask);
+}
+.set-live .codicon-loading {
+  color: var(--run);
+}
+/* VS Code's warning box, around a change that stops work */
+.set-confirm {
+  max-width: 560px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-inputValidation-warningBorder, var(--warn));
+  background: var(--vscode-inputValidation-warningBackground, transparent);
+}
+.set-ctl > .set-confirm {
+  flex: 0 1 560px;
+}
+
+/* ---------- controls ---------- */
+
+vscode-single-select.set-select {
+  max-width: 100%;
+}
+vscode-textfield.set-text {
+  width: min(100%, 420px);
+}
+vscode-textfield.set-wide,
+vscode-textarea.set-wide {
+  width: 100%;
+  max-width: 640px;
+}
+.set .set-mono,
+.set-mono-end,
+.set-mono-label {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* vscode-elements' fields take their font from these variables, inside their own shadow roots */
+vscode-textfield.set-mono {
+  --vscode-font-family: var(--mono);
+  --vscode-font-size: 12px;
+}
+.set-mono-label {
+  font-weight: 600;
+}
+.set-num-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.set-num-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+vscode-textfield.set-num {
+  width: 96px;
+}
+.set-unit {
+  color: var(--dim);
+}
+
+/* a list edited in place, like VS Code's list settings */
+.set-list-edit {
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.set-entries {
+  display: flex;
+  flex-direction: column;
+}
+.set-entry {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 0 8px;
+  border-radius: 3px;
+}
+.set-entry:hover {
+  background: var(--hover);
+}
+.set-entry code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  color: inherit;
+  background: none;
+  font-size: 12px;
+}
+.set-entry-actions {
+  display: inline-flex;
+  gap: 2px;
+  opacity: 0;
+}
+.set-entry:hover .set-entry-actions,
+.set-entry:focus-within .set-entry-actions {
+  opacity: 1;
+}
+.set-entry.editing {
+  padding: 2px 0;
+}
+.set-entry.editing:hover {
+  background: none;
+}
+.set-entry.editing vscode-textfield {
+  flex: 1;
+  min-width: 140px;
+}
+.set-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.set-add vscode-textfield {
+  flex: 1;
+  min-width: 160px;
+  max-width: 420px;
+}
+.set-empty {
+  font-size: 12px;
+  color: var(--dim);
+}
+.set-empty.set-pad {
+  padding: 4px 14px;
+}
+
+/* ---------- rows: roles, task types, projects ---------- */
+
+.set-rows {
+  padding: 2px 0 8px;
+}
+.set-row-head {
+  width: 100%;
+  min-height: var(--row);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 0 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.set-row-head:hover {
+  color: var(--hover-fg);
+  background: var(--hover);
+}
+.set-row.open > .set-row-head {
+  background: var(--vscode-list-inactiveSelectionBackground, #37373d);
+}
+.set-row-head .codicon {
+  font-size: 14px;
+}
+.set-row-head .codicon-warning {
+  color: var(--warn);
+}
+.set-name {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.set-desc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+}
+.set-end {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.set-row.off .set-name {
+  color: var(--dim);
+}
+.set-row-head.set-static {
+  cursor: default;
+}
+.set-row-head.set-static:hover {
+  color: inherit;
+  background: none;
+}
+.set-new {
+  color: var(--dim);
+}
+.set-new:hover {
+  color: var(--fg);
+}
+
+/* a row's editor, under its row */
+.set-edit {
+  max-width: 860px;
+  padding: 10px 14px 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.set-edit-about {
+  max-width: 80ch;
+  color: var(--dim);
+}
+.set-edit-about code,
+.set-file {
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.set-form {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 16px;
+}
+.set-form > dt {
+  padding-top: 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.set-form > dd {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.set-form > dd.set-ro-line {
+  flex-direction: row;
+  padding-top: 2px;
+}
+.set-form > dd.set-checks {
+  gap: 0;
+}
+.set-form > dd > .set-list-edit {
+  width: 100%;
+}
+.set-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.set-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.set-actions .gap {
+  flex: 1;
+}
+
+/* ---------- scouts, safety ---------- */
+
+.set-scout .set-head {
+  min-height: 26px;
+}
+.set-scout .set-head .codicon {
+  font-size: 14px;
+}
+.set-scout .set-head .codicon-loading {
+  color: var(--run);
+}
+.set-scout .set-form {
+  margin-top: 10px;
+}
+.set-links {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.set-sub {
+  position: relative;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.set-sub.modified::before {
+  left: -9px;
+  top: 2px;
+  bottom: 2px;
+}
+.set-sub-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.set-sub-label .set-reset {
+  font-weight: 400;
+}
+.set-layers {
+  max-width: 680px;
+}
+.set-layers li {
+  min-height: var(--row);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.set-layers .codicon {
+  font-size: 14px;
+}
+.set-layers .on .codicon {
+  color: var(--good);
+}
+.set-layers .off .codicon {
+  color: var(--dim);
+}
+.set-layer-label {
+  flex: none;
+  width: 136px;
+}
+.set-layer-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+}
+.set-layers .link {
+  flex: none;
+  font-size: 12px;
+}
+
+/* ---------- narrow panels: the sections stack without the table of contents ---------- */
+
+@container set (max-width: 640px) {
+  .set-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .set-toc {
+    display: none;
+  }
+  .set-bar {
+    padding: 8px 12px;
+  }
+  .set-in {
+    padding: 0 6px 40px 0;
+  }
+  .set-end {
+    max-width: 55%;
+  }
+}
+@container set (max-width: 520px) {
+  .set-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .set-form > dd + dt {
+    margin-top: 8px;
+  }
+  .set-form > dt {
+    padding-top: 0;
+  }
+  .set-edit {
+    padding-left: 28px;
+  }
+  .set-layer-label {
+    width: auto;
+  }
+  .set-row-head .set-desc {
+    display: none;
+  }
+  .set-row-head .set-end {
+    flex: 1;
+    max-width: none;
+    text-align: right;
+  }
+}
