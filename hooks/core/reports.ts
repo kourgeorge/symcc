@@ -94,3 +94,31 @@ export function doneLine(report: string): string {
   }
   return ''
 }
+
+/** T-1350: the words of a report's `Result:` line. */
+export type ReportResult = 'done' | 'partial' | 'blocked' | 'answer' | 'ok' | 'problems' | 'nothing' | 'found'
+const REPORT_RESULTS: readonly string[] = ['done', 'partial', 'blocked', 'answer', 'ok', 'problems', 'nothing', 'found']
+
+/**
+ * T-1350: one reader for a report's top: its `Result: <word>` line (one of the first 5 non-empty lines, light markdown
+ * around it is fine) and its Done line. A checker's endings count too: a last line of just OK is 'ok', a "Problems:" block
+ * that ends the report is 'problems'; a Result line wins. null when there is none or the word is unknown.
+ */
+export function reportBlock(report: string): { result: ReportResult; done: string } | null {
+  try {
+    const lines = String(report ?? '').split('\n').map(l => l.trim()).filter(Boolean)
+    for (const l of lines.slice(0, 5)) {
+      const m = /^(?:[>#*_\s-]*)(?:\*\*|__)?result(?:\*\*|__)?\s*:(?:\*\*|__)?\s*([A-Za-z]+)[\s*_.]*$/i.exec(l)
+      if (!m) continue
+      const word = m[1]!.toLowerCase()
+      return REPORT_RESULTS.includes(word) ? { result: word as ReportResult, done: doneLine(report) } : null
+    }
+    if (/^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i.test(lines.at(-1) ?? '')) return { result: 'ok', done: doneLine(report) }
+    // a "Problems:" heading followed by "- " items to the end of the report
+    const h = lines.findLastIndex(l => /^(\*\*|__|\*|_)?Problems:(\*\*|__|\*|_)?$/.test(l))
+    if (h >= 0 && h < lines.length - 1 && /^[-*]( |$)/.test(lines[h + 1]!)) return { result: 'problems', done: doneLine(report) }
+    return null
+  } catch {
+    return null
+  }
+}
