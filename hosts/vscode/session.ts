@@ -90,6 +90,12 @@ export type CursorSessionOptions = {
   home?: string
   /** symcc.safety.sandbox: each worker's shell commands run in a sandbox (./sandboxes.ts), with these folders it may also write or must not read and these variables it does not get; absent: no sandbox */
   sandbox?: Omit<WorkerSandboxesOptions, 'onNoSandbox' | 'log'>
+  /** false: Cursor's agents get no allow list of the SDK's tools, only the deny list (serve's --tool-list off) */
+  toolList?: boolean
+  /** false: no agent's shell command or file write is checked before it runs (serve's --check-calls off); a worker's commands still run in its sandbox */
+  checkCalls?: boolean
+  /** false: a worker that changed files outside its task's files hands back as it is, with no turn to undo them (serve's --undo-check off) */
+  undoCheck?: boolean
 }
 
 export type CursorSession = {
@@ -186,7 +192,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     sendWords(agent)
     o.onStep?.(agent, step)
   }
-  const guard = o.sdk.guard
+  const guard = o.checkCalls === false ? undefined : o.sdk.guard
   // a machine that can't sandbox the workers is told of once, on the board and in the log
   const sandbox = o.sandbox
     ? workerSandboxes({
@@ -205,10 +211,11 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     onEnd: (agentId, end) => agentFinished(ref.host!, agentId, end),
     onTool: async (agentId, tool, input) => answerText(tool, await toolCall(ref.host!, toolName(tool), agentId, input)),
     onStep,
-    handBack: agentId => handBackNote(ref.host!, agentId),
+    ...(o.undoCheck === false ? {} : { handBack: (agentId: string) => handBackNote(ref.host!, agentId) }),
     log,
     ...(guard ? { guard: (agentId: string, dir: string) => guard({ host: ref.host!, dir, agentId }) } : {}),
     ...(sandbox ? { sandbox } : {}),
+    ...(o.toolList === false ? { toolList: false } : {}),
   })
   const leadTools = (): Record<string, SdkTool> =>
     Object.fromEntries(

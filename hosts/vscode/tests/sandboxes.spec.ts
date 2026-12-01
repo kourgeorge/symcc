@@ -221,6 +221,39 @@ test("with the setting on, only a worker's guard is wrapped: a scout and a check
   })
 }, 120_000)
 
+test("with the check before each call off (serve's --check-calls off), no agent gets symcc's guard, but a worker's shell commands still run in its sandbox: a command symcc would refuse comes out as the sandbox's line, and a file write goes as it is; with no sandbox the worker gets no guard at all", async () => {
+  await withScratch(async base => {
+    await mkdir(join(base, 'bin'))
+    await writeFile(join(base, 'bin/bwrap'), FAKE_BWRAP)
+    await chmod(join(base, 'bin/bwrap'), 0o755)
+    for (const sandboxed of [true, false]) {
+      const repo = await scratchRepo(base)
+      const sdk = fakeSdk(async t => (isWorker(t) ? await t.onCancel.then(() => ({ status: 'cancelled' as const })) : { status: 'finished' as const, result: 'ok' }))
+      sdk.guard = cursorGuard
+      const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: `cursor-no-check-${sandboxed}`, checkCalls: false, ...(sandboxed ? { sandbox: { machine: { os: 'linux', path: join(base, 'bin') }, tmpRoot: base } } : {}) })
+      try {
+        await s.command('symcc-init')
+        await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+        await until(() => !!workerIn(repo) && sdk.agents.some(isWorkerAgent), 60_000, 'the worker')
+        const worker = sdk.agents.find(isWorkerAgent)!
+        await s.message('hello')
+        await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
+        expect(sdk.agents.find(a => 'add' in a.tools)!.options.guard).toBe(undefined)
+        if (!sandboxed) {
+          expect(worker.options.guard).toBe(undefined)
+          continue
+        }
+        const guard = worker.options.guard!
+        const into = await guard(shellCall(`echo true > ${repo}/README.md`, worker.options.cwd))
+        expect(into && 'args' in into ? (into.args as ShellArgs).command.startsWith(`${join(base, 'bin/bwrap')} `) : into).toBe(true)
+        expect(await guard({ toolName: 'edit', toolArgs: { path: `${repo}/README.md` } })).toBe(undefined)
+      } finally {
+        await s.close()
+      }
+    }
+  })
+}, 120_000)
+
 test("should the machine have no sandbox tool after all (serve looks before it opens a session, so this is a tool that went away since), the workers' commands run with the guard's own verdicts, as before, and the owner is told why once a session, whichever worker hits it first", async () => {
   await withScratch(async base => {
     const { worktree } = await newProject(base)
@@ -463,7 +496,7 @@ test("whether this machine can sandbox the workers is asked before a session ope
   )
 }, 60_000)
 
-test("serve's ready line says what became of --sandbox on, and a notice tells the owner when the workers' commands run without the sandbox: with GitHub Copilot's agents, and on a machine whose tool can't start; with the setting off, the ready line is as it always was", async () => {
+test("serve's ready line says what became of --sandbox on, and a notice tells the owner when the workers' commands run without the sandbox: with GitHub Copilot's agents, and on a machine whose tool can't start; with the setting off, the ready line has no sandbox field", async () => {
   await withScratch(async base => {
     const repo = await scratchRepo(base)
     const version = (JSON.parse(await readFile(`${PLUGIN_ROOT}/.claude-plugin/plugin.json`, 'utf8')) as { version: string }).version
@@ -474,7 +507,7 @@ test("serve's ready line says what became of --sandbox on, and a notice tells th
       const lines = r.stdout.split('\n').filter(Boolean).map(l => JSON.parse(l) as Line)
       return { ready: lines[0], notices: lines.filter(l => l.event === 'editor' && l.action?.do === 'notify').map(l => l.action) }
     }
-    const ready = { event: 'ready', version, protocol: PROTOCOL }
+    const ready = { event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: true, undoCheck: true } }
     expect(await serve([])).toEqual({ ready, notices: [] })
     expect(await serve(['--sandbox', 'off'])).toEqual({ ready, notices: [] })
     expect(await serve(['--agents', 'copilot', '--sandbox', 'on'])).toEqual({

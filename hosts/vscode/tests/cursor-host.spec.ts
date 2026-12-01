@@ -465,6 +465,52 @@ test("before a Cursor worker hands back, files it changed outside its task are i
   await stubborn.stopAll()
 })
 
+test("with the tool list off (serve's --tool-list off) an SDK agent gets no allow list, only the deny list, as symcc 0.6.7 did", async () => {
+  const sdk = fakeSdk(async () => ({ status: 'finished', result: 'done' }))
+  const agents = sdkAgents({ sdk, model: 'm', onEnd: () => undefined, onTool: async () => '', toolList: false })
+  await agents.spawn({ kind: 'worker', prompt: 'do it', name: 'w', description: 'T-1', cwd: '/tmp', tools: ['web'] })
+  await agents.spawn({ kind: 'scout', prompt: 'look', name: 's', description: 'scout', cwd: '/tmp' })
+  await until(() => sdk.agents.length === 2 && sdk.agents.every(a => a.turns.length === 1))
+  expect(sdk.agents.map(a => a.options.allowedTools)).toEqual([undefined, undefined])
+  expect(sdk.agents.map(a => a.options.disallowedTools)).toEqual([disallowedFor({ kind: 'worker', tools: ['web'] }), disallowedFor({ kind: 'scout' })])
+  await agents.stopAll()
+})
+
+test("with the three switches off, a Cursor worker gets no allow list and no check before its calls, and hands back with no turn to undo its file outside the task, so the merge refuses its try; the lead gets no check either", async () => {
+  const repo = await scratchRepo()
+  await mkdir(`${repo}/.scratch`, { recursive: true })
+  await writeFile(`${repo}/.scratch/notes.md`, 'kept in git\n')
+  await git(repo, 'add', '.')
+  await git(repo, 'commit', '-qm', 'scratch notes')
+  const sdk = fakeSdk(async t => {
+    if (!isWorker(t) || t.mode === 'plan') return { status: 'finished', result: 'none' }
+    const dir = t.agent.options.cwd!
+    await writeFile(`${dir}/hello.txt`, 'hello from the fake worker\n')
+    await writeFile(`${dir}/.scratch/try.sh`, 'cat hello.txt\n')
+    return { status: 'finished', result: 'Wrote hello.txt.' }
+  })
+  sdk.guard = cursorGuard
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-switches-off', toolList: false, checkCalls: false, undoCheck: false })
+  try {
+    await s.command('symcc-init')
+    await s.tool('settings', { test_commands: ['sh check.sh'], auto_retries: 0 })
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(async () => (await board(repo)).tasks[0]?.status === 'failed', 60_000, 'T-1 to fail')
+    const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
+    expect([worker.options.allowedTools, worker.options.guard]).toEqual([undefined, undefined])
+    expect(worker.turns.filter(t => t.mode !== 'plan').length).toBe(1)
+    expect((await git(repo, 'ls-tree', '--name-only', 'main')).stdout).not.toContain('hello.txt')
+    expect(await s.tool('board', { task: 'T-1' })).toContain('.scratch/try.sh')
+
+    await s.message('hello')
+    await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
+    expect(sdk.agents.find(a => 'add' in a.tools)!.options.guard).toBe(undefined)
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 120_000)
+
 test("a worker's throwaway script in .scratch/, where the project keeps files in git, is undone before it hands back, and its task merges", async () => {
   const repo = await scratchRepo()
   await mkdir(`${repo}/.scratch`, { recursive: true })
@@ -1012,16 +1058,20 @@ test("organizational memory on the panel: its notes newest first in the board's 
   }
 }, 60_000)
 
-test("the engine process's first line is ready, with symcc's version and the protocol number", async () => {
+test("the engine process's first line is ready, with symcc's version, the protocol number and what became of the three switches: each on unless it says off", async () => {
   const repo = await scratchRepo()
   try {
     // stdin is empty, so the process ends right after it is ready
-    const r = await runCommand([process.execPath, `${PLUGIN_ROOT}/hosts/vscode/main.ts`, '--root', repo], { cwd: repo, timeoutMs: 30_000 })
-    const first = JSON.parse(r.stdout.split('\n')[0] ?? '') as unknown
+    const first = async (...args: string[]) => {
+      const r = await runCommand([process.execPath, `${PLUGIN_ROOT}/hosts/vscode/main.ts`, '--root', repo, ...args], { cwd: repo, timeoutMs: 30_000 })
+      return JSON.parse(r.stdout.split('\n')[0] ?? '') as unknown
+    }
     const version = (JSON.parse(await readFile(`${PLUGIN_ROOT}/.claude-plugin/plugin.json`, 'utf8')) as { version: string }).version
-    expect(first).toEqual({ event: 'ready', version, protocol: PROTOCOL })
+    expect(await first()).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: true, undoCheck: true } })
     expect(version).toMatch(/^\d+\.\d+\.\d+$/)
+    expect(await first('--tool-list', 'off', '--check-calls', 'off', '--undo-check', 'off')).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: false, checkCalls: false, undoCheck: false } })
+    expect(await first('--check-calls', 'off', '--tool-list', 'no', '--undo-check', 'on')).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: false, undoCheck: true } })
   } finally {
     await rm(repo, { recursive: true, force: true })
   }
-}, 40_000)
+}, 60_000)

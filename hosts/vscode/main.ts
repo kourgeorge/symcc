@@ -50,6 +50,11 @@ export const AGENT_CHOICES: readonly AgentChoice[] = [
   { id: 'copilot', name: 'GitHub Copilot' },
 ]
 
+/** What --tool-list, --check-calls and --undo-check leave on: each one is on unless it says "off". */
+export function safetyOf(opts: Readonly<Record<string, string>>): { toolList: boolean; checkCalls: boolean; undoCheck: boolean } {
+  return { toolList: opts['tool-list'] !== 'off', checkCalls: opts['check-calls'] !== 'off', undoCheck: opts['undo-check'] !== 'off' }
+}
+
 /** Whose agents run the lead and the workers: Cursor's when nothing says. */
 export function sdkFor(agents: string | undefined): Sdk {
   if (agents === undefined || agents === 'cursor') return cursorSdk({ guard: cursorGuard })
@@ -155,8 +160,9 @@ async function main() {
   if (noSandbox) debug?.(noSandbox)
   const root = opts.root ?? process.cwd()
   const pluginRoot = opts['plugin-root'] ?? PLUGIN_ROOT
-  // the ready line says what became of --sandbox on, so an extension that asked knows this symcc heard it
-  const ready: ReadyEvent = { event: 'ready', version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...(asked ? { sandbox: !!sandbox } : {}) }
+  const safety = safetyOf(opts)
+  // the ready line says what became of --sandbox on and the three switches, so an extension that asked knows this symcc heard it
+  const ready: ReadyEvent = { event: 'ready', version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...(asked ? { sandbox: !!sandbox } : {}), safety }
   const env = process.env
   let session: CursorSession | undefined
   const board = openBoard({
@@ -190,6 +196,7 @@ async function main() {
     // the Cursor SDK's login is not for the workers' commands: the folder it is kept in shows empty to them, and the
     // key in the environment is dropped from theirs
     ...(sandbox ? { sandbox: { ...sandbox, hide: [join(homedir(), '.cursor', 'sdk')], unset: ['CURSOR_API_KEY'] } } : {}),
+    ...safety,
   }))
   let stopping: Promise<void> | undefined
   const stop = (why?: string) =>

@@ -98,6 +98,8 @@ export type SdkAgentsOptions = {
   onTool: (agentId: string, tool: string, input: Record<string, unknown>) => Promise<string>
   /** symcc's guard for agent `agentId` in folder `dir`, when the SDK can check a call before it runs (Sdk.guard) */
   guard?: (agentId: string, dir: string) => SdkToolGuard
+  /** false: the agents get no allow list (allowedFor), only the deny list, as symcc 0.6.7 did (serve's --tool-list off) */
+  toolList?: boolean
   /** symcc.safety.sandbox: each worker's shell commands run in its sandbox (./sandboxes.ts), and its first prompt says so; the lead, scouts and checkers are left as they are */
   sandbox?: WorkerSandboxes
   /** each step of agent `agentId`'s turns as it happens */
@@ -207,7 +209,7 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       const sandbox = a.kind === 'worker' ? o.sandbox : undefined
       const checked = o.guard?.(id, cwd)
       const guard = sandbox ? sandbox.guard(checked ?? (async () => undefined), id, cwd, outsideFolders(a)) : checked
-      e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), allowedTools: allowedFor(a), ...(guard ? { guard } : {}) })
+      e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), ...(o.toolList === false ? {} : { allowedTools: allowedFor(a) }), ...(guard ? { guard } : {}) })
       entries.set(id, e)
       log(`${id} started (${a.kind}, ${model}) in ${cwd}`)
       const home = o.home ?? homedir()
