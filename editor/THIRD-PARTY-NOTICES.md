@@ -825,6 +825,12 @@ Its package names this license and holds no license file. Source: https://github
         
     Git Logo by [Jason Long](https://bsky.app/profile/jasonlong.me) is licensed under the [Creative Commons Attribution 3.0 Unported License](https://creativecommons.org/licenses/by/3.0/).
 
+## Bravura 1.392 (OFL-1.1)
+
+    The treble clef of symcc's mark is the G clef outline of the Bravura music font.
+    Copyright © 2019, Steinberg Media Technologies GmbH (http://www.steinberg.net/), with Reserved Font Name "Bravura".
+    This Font Software is licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+
 ## agent-base 7.1.4 (MIT)
 
     (The MIT License)

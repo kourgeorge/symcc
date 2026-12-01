@@ -2785,9 +2785,9 @@ var require_dispatcher_base = __commonJS({
       }
       close(callback) {
         if (callback === void 0) {
-          return new Promise((resolve5, reject) => {
+          return new Promise((resolve6, reject) => {
             this.close((err, data) => {
-              return err ? reject(err) : resolve5(data);
+              return err ? reject(err) : resolve6(data);
             });
           });
         }
@@ -2825,9 +2825,9 @@ var require_dispatcher_base = __commonJS({
           err = null;
         }
         if (callback === void 0) {
-          return new Promise((resolve5, reject) => {
+          return new Promise((resolve6, reject) => {
             this.destroy(err, (err2, data) => {
-              return err2 ? reject(err2) : resolve5(data);
+              return err2 ? reject(err2) : resolve6(data);
             });
           });
         }
@@ -4491,8 +4491,8 @@ var require_webidl = __commonJS({
       return new TypeError(`${message.header}: ${message.message}`);
     };
     webidl.errors.conversionFailed = function(opts) {
-      const plural2 = opts.types.length === 1 ? "" : " one of";
-      const message = `${opts.argument} could not be converted to${plural2}: ${opts.types.join(", ")}.`;
+      const plural3 = opts.types.length === 1 ? "" : " one of";
+      const message = `${opts.argument} could not be converted to${plural3}: ${opts.types.join(", ")}.`;
       return webidl.errors.exception({
         header: opts.prefix,
         message
@@ -6333,8 +6333,8 @@ var require_promise = __commonJS({
     function createDeferredPromise() {
       let res;
       let rej;
-      const promise = new Promise((resolve5, reject) => {
-        res = resolve5;
+      const promise = new Promise((resolve6, reject) => {
+        res = resolve6;
         rej = reject;
       });
       return { promise, resolve: res, reject: rej };
@@ -6683,7 +6683,7 @@ var require_client_h1 = __commonJS({
       kHTTPContext,
       kClosed
     } = require_symbols();
-    var constants2 = require_constants2();
+    var constants3 = require_constants2();
     var EMPTY_BUF = Buffer.alloc(0);
     var FastBuffer = Buffer[Symbol.species];
     var removeAllListeners = util.removeAllListeners;
@@ -6819,7 +6819,7 @@ var require_client_h1 = __commonJS({
          */
       constructor(client, socket, { exports: exports2 }) {
         this.llhttp = exports2;
-        this.ptr = this.llhttp.llhttp_alloc(constants2.TYPE.RESPONSE);
+        this.ptr = this.llhttp.llhttp_alloc(constants3.TYPE.RESPONSE);
         this.client = client;
         this.socket = socket;
         this.timeout = null;
@@ -6915,11 +6915,11 @@ var require_client_h1 = __commonJS({
             currentParser = null;
             currentBufferRef = null;
           }
-          if (ret !== constants2.ERROR.OK) {
+          if (ret !== constants3.ERROR.OK) {
             const data = chunk.subarray(llhttp.llhttp_get_error_pos(this.ptr) - currentBufferPtr);
-            if (ret === constants2.ERROR.PAUSED_UPGRADE) {
+            if (ret === constants3.ERROR.PAUSED_UPGRADE) {
               this.onUpgrade(data);
-            } else if (ret === constants2.ERROR.PAUSED) {
+            } else if (ret === constants3.ERROR.PAUSED) {
               this.paused = true;
               socket.unshift(data);
             } else {
@@ -6942,10 +6942,10 @@ var require_client_h1 = __commonJS({
         } finally {
           currentParser = null;
         }
-        if (ret === constants2.ERROR.OK) {
+        if (ret === constants3.ERROR.OK) {
           return null;
         }
-        if (ret === constants2.ERROR.PAUSED || ret === constants2.ERROR.PAUSED_UPGRADE) {
+        if (ret === constants3.ERROR.PAUSED || ret === constants3.ERROR.PAUSED_UPGRADE) {
           this.paused = true;
           return null;
         }
@@ -6962,7 +6962,7 @@ var require_client_h1 = __commonJS({
           const len = new Uint8Array(llhttp.memory.buffer, ptr).indexOf(0);
           message = "Response does not match the HTTP/1.1 protocol (" + Buffer.from(llhttp.memory.buffer, ptr, len).toString() + ")";
         }
-        return new HTTPParserError(message, constants2.ERROR[ret], data);
+        return new HTTPParserError(message, constants3.ERROR[ret], data);
       }
       destroy() {
         assert(currentParser === null);
@@ -7173,7 +7173,7 @@ var require_client_h1 = __commonJS({
           socket[kBlocking] = false;
           client[kResume]();
         }
-        return pause2 ? constants2.ERROR.PAUSED : 0;
+        return pause2 ? constants3.ERROR.PAUSED : 0;
       }
       /**
        * @param {Buffer} buf
@@ -7199,7 +7199,7 @@ var require_client_h1 = __commonJS({
         }
         this.bytesRead += buf.length;
         if (request.onData(buf) === false) {
-          return constants2.ERROR.PAUSED;
+          return constants3.ERROR.PAUSED;
         }
         return 0;
       }
@@ -7239,13 +7239,13 @@ var require_client_h1 = __commonJS({
         if (socket[kWriting]) {
           assert(client[kRunning] === 0);
           util.destroy(socket, new InformationalError("reset"));
-          return constants2.ERROR.PAUSED;
+          return constants3.ERROR.PAUSED;
         } else if (!shouldKeepAlive) {
           util.destroy(socket, new InformationalError("reset"));
-          return constants2.ERROR.PAUSED;
+          return constants3.ERROR.PAUSED;
         } else if (socket[kReset] && client[kRunning] === 0) {
           util.destroy(socket, new InformationalError("reset"));
-          return constants2.ERROR.PAUSED;
+          return constants3.ERROR.PAUSED;
         } else if (client[kPipelining] == null || client[kPipelining] === 1) {
           setImmediate(client[kResume]);
         } else {
@@ -7760,12 +7760,12 @@ upgrade: ${upgrade}\r
           cb();
         }
       }
-      const waitForDrain = () => new Promise((resolve5, reject) => {
+      const waitForDrain = () => new Promise((resolve6, reject) => {
         assert(callback === null);
         if (socket[kError]) {
           reject(socket[kError]);
         } else {
-          callback = resolve5;
+          callback = resolve6;
         }
       });
       socket.on("close", onDrain).on("drain", onDrain);
@@ -8649,12 +8649,12 @@ var require_client_h2 = __commonJS({
           cb();
         }
       }
-      const waitForDrain = () => new Promise((resolve5, reject) => {
+      const waitForDrain = () => new Promise((resolve6, reject) => {
         assert(callback === null);
         if (socket[kError]) {
           reject(socket[kError]);
         } else {
-          callback = resolve5;
+          callback = resolve6;
         }
       });
       h2stream.on("close", onDrain).on("drain", onDrain);
@@ -8971,16 +8971,16 @@ var require_client = __commonJS({
         return this[kNeedDrain] < 2;
       }
       [kClose]() {
-        return new Promise((resolve5) => {
+        return new Promise((resolve6) => {
           if (this[kSize]) {
-            this[kClosedResolve] = resolve5;
+            this[kClosedResolve] = resolve6;
           } else {
-            resolve5(null);
+            resolve6(null);
           }
         });
       }
       [kDestroy](err) {
-        return new Promise((resolve5) => {
+        return new Promise((resolve6) => {
           const requests = this[kQueue].splice(this[kPendingIdx]);
           for (let i = 0; i < requests.length; i++) {
             const request = requests[i];
@@ -8993,7 +8993,7 @@ var require_client = __commonJS({
               this[kClosedResolve]();
               this[kClosedResolve] = null;
             }
-            resolve5(null);
+            resolve6(null);
           };
           if (this[kHTTPContext]) {
             this[kHTTPContext].destroy(err, callback);
@@ -9400,8 +9400,8 @@ var require_pool_base = __commonJS({
           }
           return Promise.all(closeAll);
         } else {
-          return new Promise((resolve5) => {
-            this[kClosedResolve] = resolve5;
+          return new Promise((resolve6) => {
+            this[kClosedResolve] = resolve6;
           });
         }
       }
@@ -10523,7 +10523,7 @@ var require_socks5_proxy_agent = __commonJS({
         const proxyHost = this[kProxyUrl].hostname;
         const proxyPort = parseInt(this[kProxyUrl].port) || 1080;
         debug("creating SOCKS5 connection to", proxyHost, proxyPort);
-        const socket = await new Promise((resolve5, reject) => {
+        const socket = await new Promise((resolve6, reject) => {
           this[kConnector]({
             hostname: proxyHost,
             host: proxyHost,
@@ -10533,7 +10533,7 @@ var require_socks5_proxy_agent = __commonJS({
             if (err) {
               reject(err);
             } else {
-              resolve5(socket2);
+              resolve6(socket2);
             }
           });
         });
@@ -10543,14 +10543,14 @@ var require_socks5_proxy_agent = __commonJS({
           socket.destroy();
         });
         await socks5Client.handshake();
-        await new Promise((resolve5, reject) => {
+        await new Promise((resolve6, reject) => {
           const timeout = setTimeout(() => {
             reject(new Error("SOCKS5 authentication timeout"));
           }, 5e3);
           const onAuthenticated = () => {
             clearTimeout(timeout);
             socks5Client.removeListener("error", onError);
-            resolve5();
+            resolve6();
           };
           const onError = (err) => {
             clearTimeout(timeout);
@@ -10559,14 +10559,14 @@ var require_socks5_proxy_agent = __commonJS({
           };
           if (socks5Client.state === STATES.AUTHENTICATED) {
             clearTimeout(timeout);
-            resolve5();
+            resolve6();
           } else {
             socks5Client.once("authenticated", onAuthenticated);
             socks5Client.once("error", onError);
           }
         });
         await socks5Client.connect(targetHost, targetPort);
-        await new Promise((resolve5, reject) => {
+        await new Promise((resolve6, reject) => {
           const timeout = setTimeout(() => {
             reject(new Error("SOCKS5 connection timeout"));
           }, 5e3);
@@ -10574,7 +10574,7 @@ var require_socks5_proxy_agent = __commonJS({
             debug("SOCKS5 tunnel established to", targetHost, targetPort, "via", info);
             clearTimeout(timeout);
             socks5Client.removeListener("error", onError);
-            resolve5();
+            resolve6();
           };
           const onError = (err) => {
             clearTimeout(timeout);
@@ -10617,8 +10617,8 @@ var require_socks5_proxy_agent = __commonJS({
                       socket,
                       servername: this[kRequestTls]?.servername || targetHost
                     });
-                    await new Promise((resolve5, reject) => {
-                      finalSocket.once("secureConnect", resolve5);
+                    await new Promise((resolve6, reject) => {
+                      finalSocket.once("secureConnect", resolve6);
                       finalSocket.once("error", reject);
                     });
                   }
@@ -11751,7 +11751,7 @@ var require_readable = __commonJS({
         if (this._readableState.closeEmitted) {
           return Promise.resolve(null);
         }
-        return new Promise((resolve5, reject) => {
+        return new Promise((resolve6, reject) => {
           if (this[kContentLength] && this[kContentLength] > limit || this[kBytesRead] > limit) {
             this.destroy(new AbortError());
           }
@@ -11765,11 +11765,11 @@ var require_readable = __commonJS({
               if (signal2.aborted) {
                 reject(signal2.reason ?? new AbortError());
               } else {
-                resolve5(null);
+                resolve6(null);
               }
             });
           } else {
-            this.on("close", resolve5);
+            this.on("close", resolve6);
           }
           this.on("error", noop).on("data", () => {
             if (this[kBytesRead] > limit) {
@@ -11797,7 +11797,7 @@ var require_readable = __commonJS({
     }
     function consume(stream, type) {
       assert(!stream[kConsume]);
-      return new Promise((resolve5, reject) => {
+      return new Promise((resolve6, reject) => {
         if (isUnusable(stream)) {
           const rState = stream._readableState;
           if (rState.destroyed && rState.closeEmitted === false) {
@@ -11812,7 +11812,7 @@ var require_readable = __commonJS({
             stream[kConsume] = {
               type,
               stream,
-              resolve: resolve5,
+              resolve: resolve6,
               reject,
               length: 0,
               body: []
@@ -11886,18 +11886,18 @@ var require_readable = __commonJS({
       return buffer;
     }
     function consumeEnd(consume2, encoding) {
-      const { type, body, resolve: resolve5, stream, length } = consume2;
+      const { type, body, resolve: resolve6, stream, length } = consume2;
       try {
         if (type === "text") {
-          resolve5(chunksDecode(body, length, encoding));
+          resolve6(chunksDecode(body, length, encoding));
         } else if (type === "json") {
-          resolve5(JSON.parse(chunksDecode(body, length, encoding)));
+          resolve6(JSON.parse(chunksDecode(body, length, encoding)));
         } else if (type === "arrayBuffer") {
-          resolve5(chunksConcat(body, length).buffer);
+          resolve6(chunksConcat(body, length).buffer);
         } else if (type === "blob") {
-          resolve5(new Blob(body, { type: stream[kContentType] }));
+          resolve6(new Blob(body, { type: stream[kContentType] }));
         } else if (type === "bytes") {
-          resolve5(chunksConcat(body, length));
+          resolve6(chunksConcat(body, length));
         }
         consumeFinish(consume2);
       } catch (err) {
@@ -12087,9 +12087,9 @@ var require_api_request = __commonJS({
     };
     function request(opts, callback) {
       if (callback === void 0) {
-        return new Promise((resolve5, reject) => {
+        return new Promise((resolve6, reject) => {
           request.call(this, opts, (err, data) => {
-            return err ? reject(err) : resolve5(data);
+            return err ? reject(err) : resolve6(data);
           });
         });
       }
@@ -12301,9 +12301,9 @@ var require_api_stream = __commonJS({
     };
     function stream(opts, factory, callback) {
       if (callback === void 0) {
-        return new Promise((resolve5, reject) => {
+        return new Promise((resolve6, reject) => {
           stream.call(this, opts, factory, (err, data) => {
-            return err ? reject(err) : resolve5(data);
+            return err ? reject(err) : resolve6(data);
           });
         });
       }
@@ -12591,9 +12591,9 @@ var require_api_upgrade = __commonJS({
     };
     function upgrade(opts, callback) {
       if (callback === void 0) {
-        return new Promise((resolve5, reject) => {
+        return new Promise((resolve6, reject) => {
           upgrade.call(this, opts, (err, data) => {
-            return err ? reject(err) : resolve5(data);
+            return err ? reject(err) : resolve6(data);
           });
         });
       }
@@ -12686,9 +12686,9 @@ var require_api_connect = __commonJS({
     };
     function connect(opts, callback) {
       if (callback === void 0) {
-        return new Promise((resolve5, reject) => {
+        return new Promise((resolve6, reject) => {
           connect.call(this, opts, (err, data) => {
-            return err ? reject(err) : resolve5(data);
+            return err ? reject(err) : resolve6(data);
           });
         });
       }
@@ -13961,8 +13961,8 @@ var require_snapshot_utils = __commonJS({
 var require_snapshot_recorder = __commonJS({
   "node_modules/undici/lib/mock/snapshot-recorder.js"(exports, module) {
     "use strict";
-    var { writeFile: writeFile4, readFile: readFile5, mkdir: mkdir5 } = __require("node:fs/promises");
-    var { dirname: dirname7, resolve: resolve5 } = __require("node:path");
+    var { writeFile: writeFile4, readFile: readFile6, mkdir: mkdir6 } = __require("node:fs/promises");
+    var { dirname: dirname9, resolve: resolve6 } = __require("node:path");
     var { setTimeout: setTimeout2, clearTimeout: clearTimeout2 } = __require("node:timers");
     var { InvalidArgumentError, UndiciError } = require_errors();
     var { hashId, isUrlExcludedFactory, normalizeHeaders, createHeaderFilters } = require_snapshot_utils();
@@ -14163,7 +14163,7 @@ var require_snapshot_recorder = __commonJS({
           throw new InvalidArgumentError("Snapshot path is required");
         }
         try {
-          const data = await readFile5(resolve5(path2), "utf8");
+          const data = await readFile6(resolve6(path2), "utf8");
           const parsed = JSON.parse(data);
           if (Array.isArray(parsed)) {
             this.#snapshots.clear();
@@ -14192,8 +14192,8 @@ var require_snapshot_recorder = __commonJS({
         if (!path2) {
           throw new InvalidArgumentError("Snapshot path is required");
         }
-        const resolvedPath = resolve5(path2);
-        await mkdir5(dirname7(resolvedPath), { recursive: true });
+        const resolvedPath = resolve6(path2);
+        await mkdir6(dirname9(resolvedPath), { recursive: true });
         const data = Array.from(this.#snapshots.entries()).map(([hash, snapshot]) => ({
           hash,
           snapshot
@@ -19574,10 +19574,10 @@ var require_headers = __commonJS({
         const lowercaseName = isLowerCase ? name : name.toLowerCase();
         const exists2 = this.headersMap.get(lowercaseName);
         if (exists2) {
-          const delimiter = lowercaseName === "cookie" ? "; " : ", ";
+          const delimiter2 = lowercaseName === "cookie" ? "; " : ", ";
           this.headersMap.set(lowercaseName, {
             name: exists2.name,
-            value: `${exists2.value}${delimiter}${value}`
+            value: `${exists2.value}${delimiter2}${value}`
           });
         } else {
           this.headersMap.set(lowercaseName, { name, value });
@@ -22172,7 +22172,7 @@ var require_fetch = __commonJS({
         const agent = fetchParams.controller.dispatcher;
         const path2 = url.pathname + url.search;
         const hasTrailingQuestionMark = url.search.length === 0 && url.href[url.href.length - url.hash.length - 1] === "?";
-        return new Promise((resolve5, reject) => agent.dispatch(
+        return new Promise((resolve6, reject) => agent.dispatch(
           {
             path: hasTrailingQuestionMark ? `${path2}?` : path2,
             origin: url.origin,
@@ -22260,7 +22260,7 @@ var require_fetch = __commonJS({
               }
               this.body = new Readable({ read: resume });
               const onError = this.onError.bind(this);
-              resolve5({
+              resolve6({
                 status,
                 statusText: statusText2,
                 headersList,
@@ -22313,7 +22313,7 @@ var require_fetch = __commonJS({
                   headersList.append(headerName, String(value), true);
                 }
               }
-              resolve5({
+              resolve6({
                 status,
                 statusText: STATUS_CODES[status],
                 headersList,
@@ -22337,7 +22337,7 @@ var require_fetch = __commonJS({
                   headersList.append(nameStr, value.toString("latin1"), true);
                 }
               }
-              resolve5({
+              resolve6({
                 status,
                 statusText: STATUS_CODES[status],
                 headersList,
@@ -26769,20 +26769,20 @@ var require_ms = __commonJS({
     function fmtLong(ms4) {
       var msAbs = Math.abs(ms4);
       if (msAbs >= d) {
-        return plural2(ms4, msAbs, d, "day");
+        return plural3(ms4, msAbs, d, "day");
       }
       if (msAbs >= h) {
-        return plural2(ms4, msAbs, h, "hour");
+        return plural3(ms4, msAbs, h, "hour");
       }
       if (msAbs >= m) {
-        return plural2(ms4, msAbs, m, "minute");
+        return plural3(ms4, msAbs, m, "minute");
       }
       if (msAbs >= s) {
-        return plural2(ms4, msAbs, s, "second");
+        return plural3(ms4, msAbs, s, "second");
       }
       return ms4 + " ms";
     }
-    function plural2(ms4, msAbs, n, name) {
+    function plural3(ms4, msAbs, n, name) {
       var isPlural = msAbs >= n * 1.5;
       return Math.round(ms4 / n) + " " + name + (isPlural ? "s" : "");
     }
@@ -26883,8 +26883,8 @@ var require_common = __commonJS({
         }
         return debug;
       }
-      function extend(namespace, delimiter) {
-        const newDebug = createDebug(this.namespace + (typeof delimiter === "undefined" ? ":" : delimiter) + namespace);
+      function extend(namespace, delimiter2) {
+        const newDebug = createDebug(this.namespace + (typeof delimiter2 === "undefined" ? ":" : delimiter2) + namespace);
         newDebug.log = this.log;
         return newDebug;
       }
@@ -27385,8 +27385,8 @@ var require_helpers = __commonJS({
     function req(url, opts = {}) {
       const href = typeof url === "string" ? url : url.href;
       const req2 = (href.startsWith("https:") ? https : http).request(url, opts);
-      const promise = new Promise((resolve5, reject) => {
-        req2.once("response", resolve5).once("error", reject).end();
+      const promise = new Promise((resolve6, reject) => {
+        req2.once("response", resolve6).once("error", reject).end();
       });
       req2.then = promise.then.bind(promise);
       return req2;
@@ -27563,7 +27563,7 @@ var require_parse_proxy_response = __commonJS({
     var debug_1 = __importDefault(require_src());
     var debug = (0, debug_1.default)("https-proxy-agent:parse-proxy-response");
     function parseProxyResponse(socket) {
-      return new Promise((resolve5, reject) => {
+      return new Promise((resolve6, reject) => {
         let buffersLength = 0;
         const buffers = [];
         function read() {
@@ -27629,7 +27629,7 @@ var require_parse_proxy_response = __commonJS({
           }
           debug("got proxy server response: %o %o", firstLine, headers);
           cleanup();
-          resolve5({
+          resolve6({
             connect: {
               statusCode,
               statusText: statusText2,
@@ -29013,8 +29013,8 @@ var require_semaphore = __commonJS({
         this._waiting = [];
       }
       lock(thunk) {
-        return new Promise((resolve5, reject) => {
-          this._waiting.push({ thunk, resolve: resolve5, reject });
+        return new Promise((resolve6, reject) => {
+          this._waiting.push({ thunk, resolve: resolve6, reject });
           this.runNext();
         });
       }
@@ -30641,9 +30641,9 @@ ${JSON.stringify(message, null, 4)}`);
           if (typeof cancellationStrategy.sender.enableCancellation === "function") {
             cancellationStrategy.sender.enableCancellation(requestMessage);
           }
-          return new Promise(async (resolve5, reject) => {
+          return new Promise(async (resolve6, reject) => {
             const resolveWithCleanup = (r) => {
-              resolve5(r);
+              resolve6(r);
               cancellationStrategy.sender.cleanup(id);
               disposable?.dispose();
             };
@@ -31073,10 +31073,10 @@ var require_ril = __commonJS({
         return api_1.Disposable.create(() => this.stream.off("end", listener));
       }
       write(data, encoding) {
-        return new Promise((resolve5, reject) => {
+        return new Promise((resolve6, reject) => {
           const callback = (error) => {
             if (error === void 0 || error === null) {
-              resolve5();
+              resolve6();
             } else {
               reject(error);
             }
@@ -31371,10 +31371,10 @@ var require_main = __commonJS({
     }
     function createClientPipeTransport(pipeName, encoding = "utf-8") {
       let connectResolve;
-      const connected = new Promise((resolve5, _reject) => {
-        connectResolve = resolve5;
+      const connected = new Promise((resolve6, _reject) => {
+        connectResolve = resolve6;
       });
-      return new Promise((resolve5, reject) => {
+      return new Promise((resolve6, reject) => {
         const server = (0, net_1.createServer)((socket) => {
           server.close();
           connectResolve([
@@ -31385,7 +31385,7 @@ var require_main = __commonJS({
         server.on("error", reject);
         server.listen(pipeName, () => {
           server.removeListener("error", reject);
-          resolve5({
+          resolve6({
             onConnected: () => {
               return connected;
             },
@@ -31405,10 +31405,10 @@ var require_main = __commonJS({
     }
     function createClientSocketTransport(port, encoding = "utf-8") {
       let connectResolve;
-      const connected = new Promise((resolve5, _reject) => {
-        connectResolve = resolve5;
+      const connected = new Promise((resolve6, _reject) => {
+        connectResolve = resolve6;
       });
-      return new Promise((resolve5, reject) => {
+      return new Promise((resolve6, reject) => {
         const server = (0, net_1.createServer)((socket) => {
           server.close();
           connectResolve([
@@ -31425,7 +31425,7 @@ var require_main = __commonJS({
             return;
           }
           const boundPort = address.port;
-          resolve5({
+          resolve6({
             port: () => boundPort,
             onConnected: () => {
               return connected;
@@ -39192,13 +39192,13 @@ function withAbort(call, signal2) {
   if (signal2.aborted) {
     return Promise.reject(abortError(signal2));
   }
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve6, reject) => {
     const onAbort = () => reject(abortError(signal2));
     signal2.addEventListener("abort", onAbort, { once: true });
     call().then(
       (value) => {
         signal2.removeEventListener("abort", onAbort);
-        resolve5(value);
+        resolve6(value);
       },
       (error) => {
         signal2.removeEventListener("abort", onAbort);
@@ -40211,8 +40211,8 @@ var init_copilotRequestHandler = __esm({
           throw new Error("WebSocket response bridge is not attached");
         }
         this.#response = bridge;
-        this.#completion = new Promise((resolve5) => {
-          this.#resolveCompletion = resolve5;
+        this.#completion = new Promise((resolve6) => {
+          this.#resolveCompletion = resolve6;
         });
       }
       async sendResponseMessage(data) {
@@ -40292,12 +40292,12 @@ var init_copilotRequestHandler = __esm({
             )
           );
         });
-        await new Promise((resolve5, reject) => {
+        await new Promise((resolve6, reject) => {
           if (upstream.readyState === WebSocket.OPEN) {
-            resolve5();
+            resolve6();
             return;
           }
-          upstream.addEventListener("open", () => resolve5(), { once: true });
+          upstream.addEventListener("open", () => resolve6(), { once: true });
           upstream.addEventListener("error", () => reject(new Error("WebSocket error")), {
             once: true
           });
@@ -40478,8 +40478,8 @@ var init_copilotRequestHandler = __esm({
                 return { value: void 0, done: true };
               }
               while (this.#buffer.length === 0) {
-                await new Promise((resolve5) => {
-                  this.#waker = resolve5;
+                await new Promise((resolve6) => {
+                  this.#waker = resolve6;
                 });
               }
               const item = this.#buffer.shift();
@@ -40604,8 +40604,8 @@ var init_copilotRequestHandler = __esm({
       }
       async nextChunk() {
         while (this.#frames.length === 0 && !this.#done && !this.#hasError) {
-          await new Promise((resolve5) => {
-            this.#dataWaker = resolve5;
+          await new Promise((resolve6) => {
+            this.#dataWaker = resolve6;
           });
         }
         if (this.#frames.length > 0) {
@@ -40665,8 +40665,8 @@ var init_copilotRequestHandler = __esm({
         try {
           while (!this.#cancelled) {
             while (this.#queued >= HTTP_RESPONSE_READ_AHEAD_BYTES && !this.#cancelled) {
-              await new Promise((resolve5) => {
-                this.#spaceWaker = resolve5;
+              await new Promise((resolve6) => {
+                this.#spaceWaker = resolve6;
               });
             }
             if (this.#cancelled) {
@@ -40682,7 +40682,7 @@ var init_copilotRequestHandler = __esm({
               this.#wakeData();
               continue;
             }
-            await new Promise((resolve5) => setImmediate(resolve5));
+            await new Promise((resolve6) => setImmediate(resolve6));
           }
         } catch (error) {
           if (!this.#cancelled) {
@@ -42763,7 +42763,7 @@ var init_session = __esm({
         if (signal2?.aborted === true) {
           return Promise.reject(abortError2());
         }
-        return new Promise((resolve5, reject) => {
+        return new Promise((resolve6, reject) => {
           let settled = false;
           let reading = false;
           let rereadRequested = false;
@@ -42798,7 +42798,7 @@ var init_session = __esm({
                 rereadRequested = false;
                 const envelope = await this.rpc.workflow.getRun({ runId });
                 if (isWorkflowRunTerminal(envelope.status)) {
-                  finish(() => resolve5(envelope));
+                  finish(() => resolve6(envelope));
                   return;
                 }
               } while (rereadRequested && !settled);
@@ -43055,8 +43055,8 @@ var init_session = __esm({
           return message;
         }
         let resolveOutcome;
-        const outcomePromise = new Promise((resolve5) => {
-          resolveOutcome = resolve5;
+        const outcomePromise = new Promise((resolve6) => {
+          resolveOutcome = resolve6;
         });
         let lastAssistantMessage;
         let messageId;
@@ -43162,8 +43162,8 @@ var init_session = __esm({
         const dispatched = /* @__PURE__ */ new Set();
         let completionEventId;
         let resolveDispatched;
-        const dispatchCompleted = new Promise((resolve5) => {
-          resolveDispatched = resolve5;
+        const dispatchCompleted = new Promise((resolve6) => {
+          resolveDispatched = resolve6;
         });
         const unsubscribe = this.on((event) => {
           if (event.agentId || event.type !== "session.idle" && event.type !== "session.autopilot_stopped" && event.type !== "session.error") {
@@ -43235,8 +43235,8 @@ var init_session = __esm({
           throw new Error("Session is disconnected");
         }
         let resolveOutcome;
-        const outcomePromise = new Promise((resolve5) => {
-          resolveOutcome = resolve5;
+        const outcomePromise = new Promise((resolve6) => {
+          resolveOutcome = resolve6;
         });
         const fail = (error) => resolveOutcome({ kind: "error", error });
         let messageId;
@@ -43607,8 +43607,8 @@ var init_session = __esm({
             if (controller.signal.aborted) {
               return;
             }
-            const aborted = new Promise((resolve5) => {
-              controller.signal.addEventListener("abort", () => resolve5(void 0), {
+            const aborted = new Promise((resolve6) => {
+              controller.signal.addEventListener("abort", () => resolve6(void 0), {
                 once: true
               });
             });
@@ -44622,8 +44622,8 @@ var init_session = __esm({
         cancelled.addEventListener("abort", abort, { once: true });
         this.pendingShellAuthenticationRequests.set(request.requestId, controller);
         try {
-          const cancellation = new Promise((resolve5) => {
-            controller.signal.addEventListener("abort", () => resolve5(void 0), {
+          const cancellation = new Promise((resolve6) => {
+            controller.signal.addEventListener("abort", () => resolve6(void 0), {
               once: true
             });
           });
@@ -45059,8 +45059,8 @@ import {
 } from "node:fs";
 import { createHash as createHash3 } from "node:crypto";
 import { createRequire } from "node:module";
-import { homedir as homedir4 } from "node:os";
-import { dirname as dirname4, join as join5, relative as relative2, sep as sep2 } from "node:path";
+import { homedir as homedir6 } from "node:os";
+import { dirname as dirname6, join as join8, relative as relative2, sep as sep2 } from "node:path";
 function validateFile(path2, label) {
   if (!existsSync(path2)) {
     throw new Error(`${label} not found at ${path2}.`);
@@ -45083,7 +45083,7 @@ function collectRuntimeAssets(sources) {
   const assets = [];
   const visit = (directory) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const source = join5(directory, entry.name);
+      const source = join8(directory, entry.name);
       const sourceRelative = relative2(sources.packageRoot, source);
       if (isExcluded(sourceRelative)) {
         continue;
@@ -45110,9 +45110,9 @@ function collectRuntimeAssets(sources) {
 function sourceFingerprint(assets) {
   const hash = createHash3("sha256");
   for (const asset of assets) {
-    const stat4 = lstatSync(asset.source);
+    const stat5 = lstatSync(asset.source);
     hash.update(asset.relativePath).update("\0");
-    hash.update(`${stat4.size}:${stat4.mtimeMs}`).update("\0");
+    hash.update(`${stat5.size}:${stat5.mtimeMs}`).update("\0");
   }
   return hash.digest("hex").slice(0, 20);
 }
@@ -45125,38 +45125,38 @@ function makeExecutable(path2) {
     chmodSync(path2, mode | 73);
   }
 }
-function defaultRuntimeCacheRoot(platform = process.platform, home = homedir4(), environment = process.env) {
-  const cacheDirectory = platform === "win32" ? environment.LOCALAPPDATA ?? join5(home, "AppData", "Local") : platform === "darwin" ? join5(home, "Library", "Caches") : environment.XDG_CACHE_HOME ?? join5(home, ".cache");
-  return join5(cacheDirectory, "copilot-sdk", "runtime");
+function defaultRuntimeCacheRoot(platform = process.platform, home = homedir6(), environment = process.env) {
+  const cacheDirectory = platform === "win32" ? environment.LOCALAPPDATA ?? join8(home, "AppData", "Local") : platform === "darwin" ? join8(home, "Library", "Caches") : environment.XDG_CACHE_HOME ?? join8(home, ".cache");
+  return join8(cacheDirectory, "copilot-sdk", "runtime");
 }
 function materializeRuntimeBundle(sources, cacheRoot = defaultRuntimeCacheRoot(), cacheKey = `${sources.platform}-${sourceFingerprint(collectRuntimeAssets(sources))}`) {
   const assets = collectRuntimeAssets(sources);
   const wrapperName = sources.platform.startsWith("win32") ? "copilot-runtime.exe" : "copilot-runtime";
-  const prebuildDir = join5("prebuilds", sources.platform);
-  const wrapperRelative = join5(prebuildDir, wrapperName);
-  const runtimeNodeRelative = join5(prebuildDir, "runtime.node");
+  const prebuildDir = join8("prebuilds", sources.platform);
+  const wrapperRelative = join8(prebuildDir, wrapperName);
+  const runtimeNodeRelative = join8(prebuildDir, "runtime.node");
   const sourceWrapper = assets.find((asset) => asset.relativePath === wrapperRelative)?.source;
   const sourceRuntimeNode = assets.find(
     (asset) => asset.relativePath === runtimeNodeRelative
   )?.source;
   validateRuntimeBundle(sourceWrapper ?? "", sourceRuntimeNode ?? "");
-  const installDir = join5(cacheRoot, cacheKey);
-  const installedWrapper = join5(installDir, wrapperRelative);
-  const installedRuntimeNode = join5(installDir, runtimeNodeRelative);
+  const installDir = join8(cacheRoot, cacheKey);
+  const installedWrapper = join8(installDir, wrapperRelative);
+  const installedRuntimeNode = join8(installDir, runtimeNodeRelative);
   if (existsSync(installDir)) {
     validateRuntimeBundle(installedWrapper, installedRuntimeNode);
     makeExecutable(installedWrapper);
     return installedWrapper;
   }
   mkdirSync(cacheRoot, { recursive: true });
-  const stagingDir = mkdtempSync(join5(cacheRoot, ".runtime-"));
+  const stagingDir = mkdtempSync(join8(cacheRoot, ".runtime-"));
   try {
     for (const asset of assets) {
-      const destination = join5(stagingDir, asset.relativePath);
-      mkdirSync(dirname4(destination), { recursive: true });
+      const destination = join8(stagingDir, asset.relativePath);
+      mkdirSync(dirname6(destination), { recursive: true });
       copyFileSync(asset.source, destination);
     }
-    const stagedWrapper = join5(stagingDir, wrapperRelative);
+    const stagedWrapper = join8(stagingDir, wrapperRelative);
     makeExecutable(stagedWrapper);
     renameSync(stagingDir, installDir);
   } catch (error) {
@@ -45192,7 +45192,7 @@ function getRuntimePackageName(platform) {
   return `@microsoft/copilot-sdk-${platform}`;
 }
 function resolvePackageRoot(packageName, searchPaths = require2.resolve.paths(packageName) ?? []) {
-  return searchPaths.map((base) => join5(base, ...packageName.split("/"))).find((candidate) => existsSync(join5(candidate, "package.json")));
+  return searchPaths.map((base) => join8(base, ...packageName.split("/"))).find((candidate) => existsSync(join8(candidate, "package.json")));
 }
 async function ensureRuntimeBundle(version, options = {}) {
   const platform = options.platform ?? getRuntimePlatform();
@@ -45203,7 +45203,7 @@ async function ensureRuntimeBundle(version, options = {}) {
       throw new Error(`Could not resolve ${packageName2} for Copilot CLI ${version}.`);
     }
     validateFile(
-      join5(packageRoot2, "prebuilds", platform, "runtime.node"),
+      join8(packageRoot2, "prebuilds", platform, "runtime.node"),
       "Copilot runtime.node"
     );
     return materializeRuntimeBundle(
@@ -45220,10 +45220,10 @@ async function ensureRuntimeBundle(version, options = {}) {
     );
   }
   const wrapperName = platform.startsWith("win32") ? "copilot-runtime.exe" : "copilot-runtime";
-  const prebuildDir = join5(packageRoot, "prebuilds", platform);
-  const wrapper = join5(prebuildDir, wrapperName);
+  const prebuildDir = join8(packageRoot, "prebuilds", platform);
+  const wrapper = join8(prebuildDir, wrapperName);
   try {
-    validateRuntimeBundle(wrapper, join5(prebuildDir, "runtime.node"));
+    validateRuntimeBundle(wrapper, join8(prebuildDir, "runtime.node"));
   } catch (error) {
     throw new Error(
       `${packageName} is missing required Copilot CLI runtime files. Reinstall @microsoft/copilot-sdk.`,
@@ -45363,7 +45363,7 @@ function createLocalModelJsonCodec() {
       if (settingsResponseMethods.has(method)) {
         const containsBigInt = (value) => typeof value === "bigint" || value !== null && typeof value === "object" && Object.values(value).some(containsBigInt);
         if (!request.exactSettings && containsBigInt(precise.result)) {
-          const failure = {
+          const failure2 = {
             jsonrpc: "2.0",
             id: message.id,
             error: {
@@ -45375,7 +45375,7 @@ function createLocalModelJsonCodec() {
               }
             }
           };
-          return failure;
+          return failure2;
         }
         message.result = request.exactSettings ? precise.result : message.result;
         return message;
@@ -45654,7 +45654,7 @@ __export(ffiRuntimeHost_exports, {
   FfiRuntimeHost: () => FfiRuntimeHost
 });
 import { existsSync as existsSync2 } from "node:fs";
-import { resolve as resolve2 } from "node:path";
+import { resolve as resolve3 } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 function loadLibrary(libraryPath) {
   if (loadedLibrary) {
@@ -45781,13 +45781,13 @@ var init_ffiRuntimeHost = __esm({
        * Loads the runtime cdylib at the given path and prepares the FFI host.
        */
       static create(libraryPath, cliEntrypoint, environment, args) {
-        const fullLibraryPath = resolve2(libraryPath);
+        const fullLibraryPath = resolve3(libraryPath);
         if (!existsSync2(fullLibraryPath)) {
           throw new Error(`FFI runtime library not found at '${fullLibraryPath}'.`);
         }
         return new _FfiRuntimeHost(
           fullLibraryPath,
-          cliEntrypoint ? resolve2(cliEntrypoint) : void 0,
+          cliEntrypoint ? resolve3(cliEntrypoint) : void 0,
           environment,
           args
         );
@@ -46027,7 +46027,7 @@ import { spawn as spawn2 } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   accessSync,
-  constants,
+  constants as constants2,
   existsSync as existsSync3,
   lstatSync as lstatSync2,
   readlinkSync,
@@ -46035,7 +46035,7 @@ import {
   statSync as statSync2
 } from "node:fs";
 import { isIPv6, Socket } from "node:net";
-import { basename as basename2, dirname as dirname5, isAbsolute as isAbsolute2, join as join6, resolve as resolve3, sep as sep3, win32 } from "node:path";
+import { basename as basename4, dirname as dirname7, isAbsolute as isAbsolute3, join as join9, resolve as resolve4, sep as sep3, win32 } from "node:path";
 function groupHostSessionSettings(settings) {
   const paths = {
     enableExperimentalMode: ["experiments", "enableExperimentalMode"],
@@ -46456,11 +46456,11 @@ function getBundledRuntimePath() {
 }
 async function resolveInProcessRuntimeLibraryPath(explicitEntrypoint) {
   if (!explicitEntrypoint) {
-    return join6(dirname5(await getBundledRuntimePath()), "runtime.node");
+    return join9(dirname7(await getBundledRuntimePath()), "runtime.node");
   }
-  const entrypointDirectory = dirname5(resolve3(explicitEntrypoint));
-  const adjacentRuntime = join6(entrypointDirectory, "runtime.node");
-  return existsSync3(adjacentRuntime) ? adjacentRuntime : join6(
+  const entrypointDirectory = dirname7(resolve4(explicitEntrypoint));
+  const adjacentRuntime = join9(entrypointDirectory, "runtime.node");
+  return existsSync3(adjacentRuntime) ? adjacentRuntime : join9(
     entrypointDirectory,
     "prebuilds",
     getNapiPrebuildsFolder(explicitEntrypoint),
@@ -46498,7 +46498,7 @@ function physicalDirectory(directory) {
     return realpathSync.native(directory);
   } catch {
     return walkPhysicalPath(
-      isAbsolute2(directory) ? directory : `${process.cwd()}${sep3}${directory}`
+      isAbsolute3(directory) ? directory : `${process.cwd()}${sep3}${directory}`
     );
   }
 }
@@ -46512,10 +46512,10 @@ function walkPhysicalPath(absolutePath) {
       continue;
     }
     if (part === "..") {
-      resolved = dirname5(resolved);
+      resolved = dirname7(resolved);
       continue;
     }
-    const next = join6(resolved, part);
+    const next = join9(resolved, part);
     if (!lstatSync2(next).isSymbolicLink()) {
       resolved = next;
       continue;
@@ -46804,7 +46804,7 @@ var init_client = __esm({
         }
         if (options.plugins?.builtinDirectories) {
           for (const path2 of options.plugins?.builtinDirectories) {
-            if (!isAbsolute2(path2)) {
+            if (!isAbsolute3(path2)) {
               throw new Error(
                 `builtinPluginDirectories must contain only absolute paths: ${path2}`
               );
@@ -48192,7 +48192,7 @@ var init_client = __esm({
                 `session.delete timed out after ${CLOUD_SESSION_CLEANUP_TIMEOUT_MS}ms`
               );
             } catch (cleanupError) {
-              const failure = new AggregateError(
+              const failure2 = new AggregateError(
                 [e, cleanupError],
                 `Failed to initialize and delete cloud session ${uninitializedCloudSessionId}`
               );
@@ -48200,10 +48200,10 @@ var init_client = __esm({
                 this.recordFailedAutoModeRecoveryCleanup(
                   connection,
                   uninitializedCloudSessionId,
-                  failure
+                  failure2
                 );
               }
-              throw failure;
+              throw failure2;
             }
           }
           throw e;
@@ -48703,9 +48703,9 @@ var init_client = __esm({
             throw new Error(`Failed to detach session: ${response.error || "Unknown error"}`);
           }
         } catch (cleanupError) {
-          const failure = new AggregateError([error, cleanupError], error.message);
-          this.recordFailedAutoModeRecoveryCleanup(connection, session.sessionId, failure);
-          throw failure;
+          const failure2 = new AggregateError([error, cleanupError], error.message);
+          this.recordFailedAutoModeRecoveryCleanup(connection, session.sessionId, failure2);
+          throw failure2;
         } finally {
           cancellation.cancel();
           cancellation.dispose();
@@ -48713,13 +48713,13 @@ var init_client = __esm({
         }
         throw error;
       }
-      recordFailedAutoModeRecoveryCleanup(connection, sessionId, failure) {
+      recordFailedAutoModeRecoveryCleanup(connection, sessionId, failure2) {
         let failed2 = this.failedAutoModeRecoveryCleanups.get(connection);
         if (!failed2) {
           failed2 = /* @__PURE__ */ new Map();
           this.failedAutoModeRecoveryCleanups.set(connection, failed2);
         }
-        failed2.set(sessionId, failure);
+        failed2.set(sessionId, failure2);
       }
       /**
        * Start a complete AHP listener hosted in-process by this runtime.
@@ -49447,7 +49447,7 @@ var init_client = __esm({
         if (this.options.baseDirectory) {
           env.COPILOT_HOME = this.options.baseDirectory;
           if (this.connectionConfig.kind === "inprocess") {
-            env.COPILOT_CACHE_HOME = join6(this.options.baseDirectory, "cache");
+            env.COPILOT_CACHE_HOME = join9(this.options.baseDirectory, "cache");
           }
         }
         if (this.options.mode === "empty") {
@@ -49510,7 +49510,7 @@ var init_client = __esm({
           }
           const cliPath = this.resolvedCliPath;
           const workingDirectory = this.options.workingDirectory;
-          const launchedCliPath = isAbsolute2(cliPath) || basename2(cliPath) === cliPath ? cliPath : cliPath.endsWith(".js") ? join6(
+          const launchedCliPath = isAbsolute3(cliPath) || basename4(cliPath) === cliPath ? cliPath : cliPath.endsWith(".js") ? join9(
             process.platform !== "win32" && existsSync3(workingDirectory) ? physicalDirectory(workingDirectory) : workingDirectory,
             cliPath
           ) : `${workingDirectory}${sep3}${cliPath}`;
@@ -49523,7 +49523,7 @@ var init_client = __esm({
           try {
             workingDirectoryProblem = statSync2(workingDirectory).isDirectory() ? void 0 : "does not exist or is not a directory";
             if (!workingDirectoryProblem) {
-              accessSync(workingDirectory, constants.X_OK);
+              accessSync(workingDirectory, constants2.X_OK);
             }
           } catch (error) {
             const code = error.code;
@@ -50471,9 +50471,10 @@ var init_dist = __esm({
 });
 
 // main.ts
-import { basename as basename4, dirname as dirname6, resolve as resolve4 } from "node:path";
+import { homedir as homedir9 } from "node:os";
+import { basename as basename6, dirname as dirname8, join as join11, resolve as resolve5 } from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // ../../hooks/name.ts
 var DEFAULT_NAME = "symcc";
@@ -51155,9 +51156,9 @@ var REASON_WORDS = {
 function firstSentence(s, max = 200) {
   const one = String(s ?? "").replace(/\s+/g, " ").trim();
   const m = /^(.*?(?<!\b(?:e\.g|i\.e|etc|vs|approx|cf))[.!?])(?=\s+[A-Z`"'(\[*]|$)/.exec(one);
-  const sentence = m ? m[1] : one;
-  if (sentence.length <= max) return sentence;
-  const cut2 = sentence.slice(0, max);
+  const sentence2 = m ? m[1] : one;
+  if (sentence2.length <= max) return sentence2;
+  const cut2 = sentence2.slice(0, max);
   return `${cut2.slice(0, Math.max(cut2.lastIndexOf(" "), max / 2))}\u2026`;
 }
 function firstFinding(line) {
@@ -52490,7 +52491,7 @@ function errandFolders(files, root, home, projectPaths2 = []) {
   };
   const r = norm(root)?.toLowerCase() ?? "";
   const h = home ? norm(home)?.toLowerCase() ?? "" : "";
-  const inside3 = projectPaths2.map((x) => norm(x)?.toLowerCase() ?? "").filter((x) => x && x !== "/");
+  const inside4 = projectPaths2.map((x) => norm(x)?.toLowerCase() ?? "").filter((x) => x && x !== "/");
   const out = [];
   for (const f0 of files ?? []) {
     const f = f0.startsWith("~/") && home ? `${home}/${f0.slice(2)}` : f0;
@@ -52499,7 +52500,7 @@ function errandFolders(files, root, home, projectPaths2 = []) {
     if (n === null || n === "/") continue;
     const p = n.toLowerCase();
     if (h && p === h || r && r !== "/" && (p === r || p.startsWith(`${r}/`))) continue;
-    if (inside3.some((x) => p === x || p.startsWith(`${x}/`))) continue;
+    if (inside4.some((x) => p === x || p.startsWith(`${x}/`))) continue;
     out.push(f.endsWith("/") ? `${n}/` : n);
   }
   return out;
@@ -53377,11 +53378,11 @@ function outOfScope(changed, allowed, dir = DATA_DIR) {
     return new RegExp(`^${out}$`);
   };
   if (allowed.some((g) => [".", "./", ""].includes(g.trim()))) allowed = [];
-  const inside3 = (f) => allowed.some((g) => {
+  const inside4 = (f) => allowed.some((g) => {
     const n = g.trim().replace(/^\.\//, "");
     return re(n).test(f) || !/[*?]/.test(n) && f.startsWith(n.replace(/\/$/, "") + "/");
   });
-  return changed.filter((f) => f.startsWith(dir + "/") || f.startsWith(".git/") || allowed.length > 0 && !inside3(f));
+  return changed.filter((f) => f.startsWith(dir + "/") || f.startsWith(".git/") || allowed.length > 0 && !inside4(f));
 }
 function needFilesQuestion(id, files) {
   return `${id} needs to change files outside its list: ${files.join(", ")}. Allow them?`;
@@ -53803,6 +53804,7 @@ var NOTES = {
   open_on_start: { on: "the panel opens with the session", off: "the panel stays closed" },
   enabled: { on: "symcc works as normal", off: "symcc rests" }
 };
+var choiceNote = (name, value) => NOTES[name]?.[value] ?? "";
 function settingWords(name, raw = false) {
   const notes = Object.entries(NOTES[name] ?? {}).map(([value, note2]) => `${raw ? value : settingShown(name, value)}: ${note2}`);
   return [settingAbout(name), ...notes].join(" \xB7 ");
@@ -53994,11 +53996,27 @@ var SETTING_GROUPS = [
   { title: "Scouts", items: ["scout_findings"] },
   { title: "Board and alerts", items: ["notify", "open_on_start", "archive_days"] }
 ];
+var groupHint = (title) => ({ Work: "How work runs: the mode, how many workers, how long and how often they retry.", "Checks before merging": "The tests and checks a change passes before it is merged.", Workers: "The worker roles and the task types.", Scouts: "What scouts do with what they find.", "Board and alerts": "The board panel and how symcc tells you things." })[title] ?? "";
 var isSettingPage = (x) => SETTING_PAGES.includes(x);
 var groupSettings = (g) => g.items.flatMap((x) => isSettingPage(x) ? [] : [settingInfo(x)]);
+function settingRowValue(name, value) {
+  if (name === "max_minutes" || name === "test_minutes") return `${value} min`;
+  if (name === "archive_days") return value === "0" ? "never" : `${value} day${value === "1" ? "" : "s"}`;
+  if (name === "mode") return settingShown(name, value);
+  return value;
+}
 var settingInfo = (name) => SETTINGS.find((s) => s.name === name);
 var SETTING_LABEL_WIDTH = Math.max(...SETTINGS.map((x) => x.label.length), "Task types".length);
 var settingShown = (name, value) => name === "mode" && isMode(value) ? MODE_NAME[value] : value;
+function settingChoices(name, notifyChoices2) {
+  const kind = settingInfo(name)?.kind;
+  if (kind === "mode") return [...MODES];
+  if (kind === "findings") return [...SCOUT_FINDINGS_CHOICES];
+  if (kind === "untested") return [...TESTS_WITH_CHANGES_CHOICES];
+  if (kind === "notify") return notifyChoices2?.length ? [...notifyChoices2] : ["off"];
+  return [];
+}
+var viewAsBoard = (v) => ({ ...v, ...v.on_here !== void 0 ? { enabled: v.on_here } : {}, ...v.notify_now !== void 0 ? { notify: v.notify_now } : {} });
 var testCommandsText = (cmds) => !cmds.length ? "none" : cmds.length === 1 && !cmds[0].trim().startsWith("[") ? cmds[0] : JSON.stringify(cmds);
 var MAX_TEST_SETS = 10;
 var testSetsText = (sets) => !sets.length ? "none" : JSON.stringify(sets);
@@ -54393,6 +54411,8 @@ var findKind = (kinds2, name) => {
   return kinds2.find((k) => k.name === n);
 };
 var ALWAYS_ON_KINDS = [DEFAULT_KIND, INVESTIGATION];
+var FIXED_WORKFLOW_KINDS = [DEFAULT_KIND, INVESTIGATION, ERRAND];
+var canPickWorkflow = (name) => !FIXED_WORKFLOW_KINDS.includes(name.trim().toLowerCase());
 function kindNames(kinds2) {
   const names2 = kinds2.filter((k) => !k.off).map((k) => k.name);
   if (!names2.includes(DEFAULT_KIND)) names2.unshift(DEFAULT_KIND);
@@ -55514,9 +55534,9 @@ function cutLine(text2, max) {
   const s = text2.replace(/\s+/g, " ").trim();
   if (s.length <= max) return s;
   const room = s.slice(0, Math.max(1, max - 1));
-  let sentence = -1;
-  for (const m of room.matchAll(/[.!?](?=\s)/g)) sentence = m.index + 1;
-  if (sentence >= room.length * 0.6) return `${room.slice(0, sentence)} \u2026`;
+  let sentence2 = -1;
+  for (const m of room.matchAll(/[.!?](?=\s)/g)) sentence2 = m.index + 1;
+  if (sentence2 >= room.length * 0.6) return `${room.slice(0, sentence2)} \u2026`;
   const space = s[room.length] === " " ? room.length : room.lastIndexOf(" ");
   const cut2 = space > 0 ? room.slice(0, space) : room;
   return `${cut2.replace(/[\s,;:—–-]+$/, "")}\u2026`;
@@ -55590,8 +55610,8 @@ function endedEarlyLine(answer) {
   const sentences = last.split(/(?<=[.!?])\s+|\n+/);
   return sentences.find((s) => !/^\s*if\b/i.test(s) && STILL.test(s) && GOES_ON.test(s))?.trim() ?? "";
 }
-function endedEarlyNote(id, sentence) {
-  return `${id}'s answer may have ended before its work finished: "${cutLine(sentence, 200)}" (only a warning: its try goes on to the tests and merge as usual)`;
+function endedEarlyNote(id, sentence2) {
+  return `${id}'s answer may have ended before its work finished: "${cutLine(sentence2, 200)}" (only a warning: its try goes on to the tests and merge as usual)`;
 }
 function saidBefore(t, detail) {
   for (const { text: line } of [...t.timeline ?? []].reverse()) {
@@ -56759,8 +56779,8 @@ function parseStatsArgs(args) {
   const words = String(args ?? "").trim().split(/\s+/).filter(Boolean);
   const full = words.some((w) => /^full$/i.test(w));
   const html = words.some((w) => /^html$/i.test(w));
-  const inside3 = words.some((w) => /^inside$/i.test(w));
-  return { full, html, inside: inside3, range: words.filter((w) => !/^(full|html|inside)$/i.test(w)).join(" ") };
+  const inside4 = words.some((w) => /^inside$/i.test(w));
+  return { full, html, inside: inside4, range: words.filter((w) => !/^(full|html|inside)$/i.test(w)).join(" ") };
 }
 function unlinkedCount(mine, runs) {
   if (!runs.length) return void 0;
@@ -56985,8 +57005,8 @@ function scoutResultsText(r) {
   return `${r.tasks ? `${plural(r.tasks, "task")} (${r.merged} merged, ${r.dropped} dropped, ${r.open} open)` : "no tasks"} \xB7 ${fmtTokens(r.scoutTokens)} scout tokens \xB7 ${per === null ? "\u2014" : fmtTokens(per)} per merged`;
 }
 function leadTotals(calls, s) {
-  const inside3 = calls.filter((c) => (s.from === void 0 || Number.isFinite(c.atMs) && c.atMs >= s.from) && (s.to === void 0 || Number.isFinite(c.atMs) && c.atMs <= s.to));
-  return { calls: inside3.length, tokens: sumTokens(inside3.map((c) => c.tokens)) };
+  const inside4 = calls.filter((c) => (s.from === void 0 || Number.isFinite(c.atMs) && c.atMs >= s.from) && (s.to === void 0 || Number.isFinite(c.atMs) && c.atMs <= s.to));
+  return { calls: inside4.length, tokens: sumTokens(inside4.map((c) => c.tokens)) };
 }
 function teamData(team, span, workers2, merged) {
   const lt = team.leadDays ? leadDayTotals(team.leadDays, span) : team.lead ? leadTotals(team.lead, span) : null;
@@ -57309,21 +57329,28 @@ function liveScoutMark(runs, nowMs, room = Infinity, next) {
     const text2 = nextText ? ` ${nextText}` : "";
     return text2 && textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + text2) <= room ? { gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text: text2 } : null;
   }
-  const names2 = list2.map((r) => `${r.name} ${fmtDuration(nowMs - r.since)}`).join(", ");
-  if (nextText) {
-    const text2 = ` ${names2}`, tail = ` \xB7 ${nextText}`;
-    if (textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + text2 + tail) <= room) return { gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text: text2, next: tail };
-  }
-  for (const f of [names2, plural(n, "scout"), `${n}`]) {
-    const text2 = ` ${f}`;
-    if (textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + text2) <= room) return { gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text: text2 };
+  const items = list2.map((r) => ` ${r.name} ${fmtDuration(nowMs - r.since)}`);
+  for (const tail of nextText ? [` \xB7 ${nextText}`, ""] : [""]) {
+    for (let k = n; k >= 1; k--) {
+      const plus = k < n ? ` +${n - k}` : "";
+      const width = items.slice(0, k).reduce((w, t) => w + textWidth(LIVE_SCOUT_GAP + LIVE_SCOUT_MARK + t), 0) + textWidth(plus + tail);
+      if (width > room) continue;
+      return {
+        gap: LIVE_SCOUT_GAP,
+        mark: LIVE_SCOUT_MARK,
+        text: items[0],
+        ...k > 1 ? { more: items.slice(1, k).map((t) => ({ gap: LIVE_SCOUT_GAP, mark: LIVE_SCOUT_MARK, text: t })) } : {},
+        ...plus ? { plus } : {},
+        ...tail ? { next: tail } : {}
+      };
+    }
   }
   return null;
 }
 function liveHeaderSegs(view, lanes, nowMs, width = Infinity) {
   const head = liveHeader(view, lanes);
   const m = liveScoutMark(scoutsRunning(view.scouts), nowMs, width - textWidth(head), scoutNext(view.scouts));
-  return [{ text: head, tone: "text" }, ...m ? [{ text: m.gap, tone: "text" }, { text: m.mark, tone: "scouts" }, { text: m.text, tone: "dim" }, ...m.next ? [{ text: m.next, tone: "dim" }] : []] : []];
+  return [{ text: head, tone: "text" }, ...m ? [{ text: m.gap, tone: "text" }, { text: m.mark, tone: "scouts" }, { text: m.text, tone: "dim" }, ...(m.more ?? []).flatMap((x) => [{ text: x.gap, tone: "text" }, { text: x.mark, tone: "scouts" }, { text: x.text, tone: "dim" }]), ...m.plus ? [{ text: m.plus, tone: "dim" }] : [], ...m.next ? [{ text: m.next, tone: "dim" }] : []] : []];
 }
 var LIVE_NOW_LABEL = "Now: ";
 function liveNowSegs(view, lanes, nowMs, width = Infinity) {
@@ -57801,16 +57828,16 @@ function pastDays(tasks, nowMs, days, offsetMin = localOffset(nowMs), teamTokens
   const shifted = nowMs + offsetMin * 6e4;
   const to = nowMs - (shifted % 864e5 + 864e5) % 864e5;
   const from = to - Math.max(0, Math.floor(days)) * 864e5;
-  const inside3 = (at3) => at3 !== void 0 && at3 >= from && at3 < to;
+  const inside4 = (at3) => at3 !== void 0 && at3 >= from && at3 < to;
   let merged = 0;
   let tokens = 0;
   let workMs = 0;
   for (const t of tasks) {
-    if (marksOf(t).some((h) => h.kind === "merged" && inside3(ms(h.at)))) merged++;
+    if (marksOf(t).some((h) => h.kind === "merged" && inside4(ms(h.at)))) merged++;
     for (const r of t.runs ?? []) {
       const start = ms(r.started);
       const end2 = ms(r.ended);
-      if (tryTokens(r) && inside3(end2 ?? start)) tokens += tokenCount(tryTokens(r));
+      if (tryTokens(r) && inside4(end2 ?? start)) tokens += tokenCount(tryTokens(r));
       if (start === void 0) continue;
       workMs += agentMs(r, nowMs, from, to);
     }
@@ -58272,12 +58299,12 @@ async function realPathOf(base, p, look) {
   if (!full.startsWith("/")) return void 0;
   const parts = full.split("/").filter((x) => x && x !== ".");
   for (let n = parts.length; n >= 0; n--) {
-    const real2 = await look.real(`/${parts.slice(0, n).join("/")}`).catch(() => void 0);
-    if (real2 === void 0) continue;
-    if (!real2.startsWith("/")) return void 0;
+    const real3 = await look.real(`/${parts.slice(0, n).join("/")}`).catch(() => void 0);
+    if (real3 === void 0) continue;
+    if (!real3.startsWith("/")) return void 0;
     const next = parts[n];
-    if (next !== void 0 && next !== ".." && await look.isLink(real2, next).catch(() => false)) return null;
-    return resolvePath("/", [real2, ...parts.slice(n)].join("/"));
+    if (next !== void 0 && next !== ".." && await look.isLink(real3, next).catch(() => false)) return null;
+    return resolvePath("/", [real3, ...parts.slice(n)].join("/"));
   }
   return void 0;
 }
@@ -59600,8 +59627,8 @@ var wakeLine = (a) => `Starting ${a.kind} ${a.name} (${a.description}): ${S.N.na
 var QUEUED_NOTE = "starting at the next turn";
 function startAgent(host, input, still) {
   if (!host.features.startQueue) return startNow(host, { input, ...still ? { still } : {} });
-  return new Promise((resolve5, reject) => {
-    waiting.push({ input, resolve: resolve5, reject, ...still ? { still } : {} });
+  return new Promise((resolve6, reject) => {
+    waiting.push({ input, resolve: resolve6, reject, ...still ? { still } : {} });
     if (leadBusy || woke) return;
     woke = true;
     if (S.enabledNow) wake(host, input);
@@ -60904,7 +60931,7 @@ async function manageText(host, k, a) {
   const source = defSource(name, builtIn, project);
   const cur = p ?? b;
   if (action === "list") return cur && source ? k.oneText(cur, source, source === "built-in" ? k.builtInFile(name) : file) : `no ${noun} named ${asked} (${have()})`;
-  const rm2 = async () => {
+  const rm3 = async () => {
     const r = await host.run(["rm", "-f", "--", path(file)]);
     return r.exitCode === 0 ? "" : `could not remove ${file}: ${r.stderr || r.stdout || `exit ${r.exitCode}`}`;
   };
@@ -60925,13 +60952,13 @@ async function manageText(host, k, a) {
   if (action === "reset") {
     if (!b) return p || hasFile2 ? `${name} is your own ${noun}, not a built-in one: use action "remove" to delete it (ask the owner first)` : `no ${noun} named ${asked} (${have()})`;
     if (!hasFile2) return `${name} is already the built-in ${noun}`;
-    const err2 = await rm2();
+    const err2 = await rm3();
     return err2 || await done(`${name} is the built-in ${noun} again (your version ${file} is deleted)`);
   }
   if (action === "remove") {
     if (b) return `${name} is a built-in ${noun} and can't be removed: use action "reset" to undo your changes, or "off" to turn it off`;
     if (!hasFile2) return `no ${noun} named ${asked} (${have()})`;
-    const err2 = await rm2();
+    const err2 = await rm3();
     return err2 || await done(`removed ${noun} ${name} (your file ${file} is deleted)`);
   }
   if (action === "add") {
@@ -61012,6 +61039,9 @@ var ROLES = {
 };
 function loadRoles(host) {
   return loadDefs(host, ROLES);
+}
+function roleLists(host) {
+  return defLists(host, ROLES);
 }
 async function leadRoles(host, a) {
   return (await changeRole(host, a)).text;
@@ -62050,13 +62080,13 @@ async function runChecker($, t, b, dir, stop = () => void 0, tryLater) {
     }
   }
   let overTime = false;
-  const ended = new Promise((resolve5) => {
+  const ended = new Promise((resolve6) => {
     let timer = null;
     const done = (e) => {
       if (checkerRuns.get(agentId)?.end !== done) return;
       checkerRuns.delete(agentId);
       timer?.cancel();
-      resolve5(e);
+      resolve6(e);
     };
     checkerRuns.set(agentId, { task: t.id, worktree: dir, end: done, ...held ? { held } : {} });
     const min = b.max_minutes;
@@ -62239,6 +62269,9 @@ var KINDS = {
 };
 function loadKinds(host) {
   return loadDefs(host, KINDS);
+}
+function kindLists(host) {
+  return defLists(host, KINDS);
 }
 async function leadKinds(host, a) {
   return (await changeKind(host, a)).text;
@@ -62680,11 +62713,11 @@ async function checkRepo($, path2) {
   const [top, prefix] = r.stdout.split("\n");
   if (!top) return { error: `Nothing changed: ${path2} is not a git repo` };
   if ((prefix ?? "").trim() !== "") return { error: `Nothing changed: ${path2} is a folder inside the repo ${top}, not the repo's top folder; give ${top}` };
-  const real2 = top.trim();
-  if (real2.split("/").includes(S.N.dir)) return { error: `Nothing changed: ${path2} is inside a ${S.N.dir} folder` };
-  const head = await git($, ["rev-parse", "--verify", "-q", "HEAD"], real2, 15e3).catch(() => null);
-  if (!head || head.exitCode !== 0) return { error: `Nothing changed: the repo ${real2} has no commits yet` };
-  return { top: real2 };
+  const real3 = top.trim();
+  if (real3.split("/").includes(S.N.dir)) return { error: `Nothing changed: ${path2} is inside a ${S.N.dir} folder` };
+  const head = await git($, ["rev-parse", "--verify", "-q", "HEAD"], real3, 15e3).catch(() => null);
+  if (!head || head.exitCode !== 0) return { error: `Nothing changed: the repo ${real3} has no commits yet` };
+  return { top: real3 };
 }
 async function savePath($, b, name, rawPath, skip, ready2 = async () => null) {
   const c = await checkRepo($, expand(rawPath));
@@ -64127,6 +64160,7 @@ function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width = 80, off
   }
   heading2(LIVE_SECTIONS.today);
   under(liveNowSegs(view, liveLanes(view, nowMs), nowMs, inner));
+  out.push("");
   for (const t of liveTodayLines(view, nowMs, inner, offsetMin)) under(t);
   const om = liveOrgMem(notes, w);
   out.push("");
@@ -65408,7 +65442,7 @@ You work in a plain folder (no git, no branch). The board's projects are folders
     const errandOut = (x) => workflowOf(x).writesOutside ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [];
     const spawn3 = startAgent(host, { kind: "worker", prompt: WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince2(host, t, dir, Date.parse(now()))) + plainNote + (errandOut(t).length ? `
 
-You may write here (outside the project): ${errandOut(t).join(", ")}` : "") + reportsNote(reports, t.details) + behindNote(behind, intoOf(t), why2), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...role?.tools ? { tools: role.tools } : {}, ...isProseRole(role) && workflowOf(t).end === "merge" ? { prose: true } : {}, ...errandOut(t).length || workflowOf(t).end === "merge" && t.files?.length ? { files: workflowOf(t).end === "done" ? errandOut(t) : t.files } : {}, cwd: dir, ...role?.model ? { model: role.model } : {} }, still);
+You may write here (outside the project): ${errandOut(t).join(", ")}` : "") + reportsNote(reports, t.details) + behindNote(behind, intoOf(t), why2), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...role?.tools ? { tools: role.tools } : {}, ...role?.skills.length ? { skills: role.skills } : {}, ...isProseRole(role) && workflowOf(t).end === "merge" ? { prose: true } : {}, ...errandOut(t).length || workflowOf(t).end === "merge" && t.files?.length ? { files: workflowOf(t).end === "done" ? errandOut(t) : t.files } : {}, cwd: dir, ...role?.model ? { model: role.model } : {} }, still);
     queued = true;
     queuedWorkers.set(id, { task: id, worktree: dir, branch, since: Date.now() });
     return { started: workerStarted(host, id, before, dir, branch, spawn3, t.attempts).finally(() => (starting.delete(id), queuedWorkers.delete(id))) };
@@ -66411,14 +66445,14 @@ ${v.stdout}`);
   const hasGit = true;
   const [inRepo, up] = hasGit ? await Promise.all([run2(["rev-parse", "--is-inside-work-tree"]), run2(["rev-parse", "--show-cdup"])]) : [null, null];
   if (hasGit && (!inRepo || !up)) return last;
-  const inside3 = hasGit && inRepo?.stdout.trim() === "true" && !up?.stdout.trim();
+  const inside4 = hasGit && inRepo?.stdout.trim() === "true" && !up?.stdout.trim();
   let hasHead = false;
-  if (inside3) {
+  if (inside4) {
     const h = await run2(["rev-parse", "--verify", "-q", "HEAD"]);
     if (!h) return last;
     hasHead = h.exitCode === 0;
   }
-  return gitStateOf({ hasGit, inside: inside3, hasHead });
+  return gitStateOf({ hasGit, inside: inside4, hasHead });
 }
 async function installStepOf($) {
   const has2 = async (name) => (await $.run(["sh", "-c", 'command -v "$1" >/dev/null 2>&1', "sh", name], { timeoutMs: 5e3 }).catch(() => null))?.exitCode === 0;
@@ -66492,10 +66526,10 @@ async function gitReady($, b, repo = S.root) {
     } else if (!S.repoGit.has(repo)) S.repoGit.set(repo, s2);
     return s2 === "ok";
   }
-  const real2 = await probeGit($);
-  S.gitRoot = real2;
+  const real3 = await probeGit($);
+  S.gitRoot = real3;
   const board = b ?? await load($);
-  const s = real2 === "no-repo" ? "ok" : real2;
+  const s = real3 === "no-repo" ? "ok" : real3;
   if (s === "no-git" && (s !== S.gitState || !S.gitInstall)) S.gitInstall = await installStepOf($).catch(() => "");
   if (s !== "no-git") S.gitInstall = "";
   if (s !== S.gitState) {
@@ -67054,8 +67088,8 @@ async function mainRoot(host, dir) {
   return at3 > 0 ? clean3.slice(0, at3) : clean3;
 }
 async function realOf(host, p) {
-  const real2 = await Promise.resolve().then(() => host.fs.stat(p, { resolve: true })).then((st) => st.realPath, () => void 0);
-  return normalPath(real2 || p).replace(/\\/g, "/");
+  const real3 = await Promise.resolve().then(() => host.fs.stat(p, { resolve: true })).then((st) => st.realPath, () => void 0);
+  return normalPath(real3 || p).replace(/\\/g, "/");
 }
 var within = (p, dir) => {
   const slash = (x) => x.replace(/\\/g, "/").replace(/\/+$/, "");
@@ -68684,8 +68718,8 @@ var diskLook = ($) => ({
 });
 async function bothNames(look, dir) {
   if (!dir.startsWith("/")) return [dir];
-  const real2 = await realPathOf("/", dir, look).catch(() => void 0);
-  return real2 && real2 !== dir ? [dir, real2] : [dir];
+  const real3 = await realPathOf("/", dir, look).catch(() => void 0);
+  return real3 && real3 !== dir ? [dir, real3] : [dir];
 }
 async function realEdit($, path2, worktree, roots) {
   const asIs = { path: path2, worktree: [worktree], root: [...roots] };
@@ -68744,14 +68778,14 @@ async function judgeEdit($, agentId, touch, who, cwd, kindOf3) {
   if (!w) return unknownAgentCheck($, agentId, kindOf3);
   Object.assign(who, { role: "worker", task: w.task });
   if ("command" in touch) return await outsideOwnFolder($, touch, w.worktree) ?? workerGitWrite($, w, touch.command, cwd);
-  const real2 = await realEdit($, touch.path, w.worktree, guardedRoots());
-  if (real2 === null) return { text: brokenLinkText(editTarget(touch.path)), guard: "link" };
-  const outside = real2.root.length ? editOutsideFolder(real2.path, real2.worktree, real2.root) : void 0;
+  const real3 = await realEdit($, touch.path, w.worktree, guardedRoots());
+  if (real3 === null) return { text: brokenLinkText(editTarget(touch.path)), guard: "link" };
+  const outside = real3.root.length ? editOutsideFolder(real3.path, real3.worktree, real3.root) : void 0;
   if (outside !== void 0) return { text: outsideFolderText(outside, w.worktree, S.N.dir), guard: "path", what: outside };
   const t = find(await load($), w.task);
   if (!t || workflowOf(t).end !== "merge") return void 0;
   who.try = t.attempts;
-  const path2 = blockedEdit(real2.path, real2.worktree, t.files, S.N.dir, await scratchOn($, w.worktree));
+  const path2 = blockedEdit(real3.path, real3.worktree, t.files, S.N.dir, await scratchOn($, w.worktree));
   if (!path2) return void 0;
   if (!t.live?.refused?.includes(path2)) await recordOnTry($, w, t.attempts, (cur) => cur.live?.refused?.includes(path2) ? null : { refused: [...cur.live?.refused ?? [], path2] }).catch(() => false);
   return { text: blockedEditText(path2), guard: "files", what: path2 };
@@ -68810,27 +68844,27 @@ async function scoutCheck($, touch) {
     const git2 = gitWrite($, touch.command);
     return git2 ? { text: scoutGitWriteText(git2), guard: "git", what: git2 } : void 0;
   }
-  const real2 = await realEdit($, touch.path, S.root, guardedRoots());
-  if (real2 === null) return { text: brokenLinkText(editTarget(touch.path)), guard: "link" };
-  const rel = editInProject(real2.path, real2.root);
+  const real3 = await realEdit($, touch.path, S.root, guardedRoots());
+  if (real3 === null) return { text: brokenLinkText(editTarget(touch.path)), guard: "link" };
+  const rel = editInProject(real3.path, real3.root);
   return rel !== void 0 ? { text: scoutEditText(rel), guard: "scout-edit", what: rel } : void 0;
 }
 async function outsideOwnFolder($, touch, worktree) {
   if ("command" in touch) return bashOutside($, touch.command, worktree, guardedRoots());
-  const real2 = await realEdit($, touch.path, worktree, guardedRoots());
-  if (real2 === null) return { text: brokenLinkText(editTarget(touch.path)), guard: "link" };
-  const outside = real2.root.length ? editOutsideFolder(real2.path, real2.worktree, real2.root) : void 0;
+  const real3 = await realEdit($, touch.path, worktree, guardedRoots());
+  if (real3 === null) return { text: brokenLinkText(editTarget(touch.path)), guard: "link" };
+  const outside = real3.root.length ? editOutsideFolder(real3.path, real3.worktree, real3.root) : void 0;
   return outside !== void 0 ? { text: outsideFolderText(outside, worktree, S.N.dir), guard: "path", what: outside } : void 0;
 }
 var guardLogged = /* @__PURE__ */ new Set();
 var GUARD_LOGGED_MAX = 50;
-function guardFailed($, hook, agentId, failure) {
+function guardFailed($, hook, agentId, failure2) {
   const own = isOwnAgent(agentId) || !!agentId && boardAgents.has(agentId);
-  const reason = hookFailed($, hook, failure, own ? "the call of its agent was refused" : "the call went on unchecked");
+  const reason = hookFailed($, hook, failure2, own ? "the call of its agent was refused" : "the call went on unchecked");
   return own ? guardFailedText(S.N.name, reason) : void 0;
 }
-function hookFailed($, hook, failure, outcome) {
-  const reason = guardReason(failure?.kind, failure?.message);
+function hookFailed($, hook, failure2, outcome) {
+  const reason = guardReason(failure2?.kind, failure2?.message);
   const key = `${hook}: ${reason}`;
   if (!guardLogged.has(key)) {
     if (guardLogged.size >= GUARD_LOGGED_MAX) guardLogged.clear();
@@ -69706,13 +69740,13 @@ import { fileURLToPath } from "node:url";
 var NODE_FEATURES = { panel: false, band: false, wakeLead: "next-turn", planMode: false, leadUsage: false, startQueue: false };
 var PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 function runCommand2(argv, init = {}) {
-  return new Promise((resolve5) => {
+  return new Promise((resolve6) => {
     const [cmd, ...args] = argv;
-    if (!cmd) return resolve5({ exitCode: 127, stdout: "", stderr: "no command" });
+    if (!cmd) return resolve6({ exitCode: 127, stdout: "", stderr: "no command" });
     let stdout = "";
     let stderr = "";
     let done = false;
-    const finish = (r) => void (done || (done = true, timer && clearTimeout(timer), resolve5(r)));
+    const finish = (r) => void (done || (done = true, timer && clearTimeout(timer), resolve6(r)));
     const child = spawn(cmd, args, { cwd: init.cwd, env: { ...process.env, ...init.env }, stdio: ["ignore", "pipe", "pipe"] });
     const timer = init.timeoutMs ? setTimeout(() => (child.kill("SIGKILL"), finish({ exitCode: 124, stdout, stderr: `${stderr}
 timed out after ${init.timeoutMs} ms` })), init.timeoutMs) : null;
@@ -69737,8 +69771,8 @@ var nodeFs = {
       const s = await lstat(`${p}/${e.name}`).catch(() => null);
       if (!s) continue;
       const link = s.isSymbolicLink();
-      const real2 = link ? await stat(`${p}/${e.name}`).catch(() => null) : s;
-      out.push({ name: e.name, kind: real2 ? kindOf2(real2) : "other", size: s.size, mtimeMs: s.mtimeMs, isLink: link });
+      const real3 = link ? await stat(`${p}/${e.name}`).catch(() => null) : s;
+      out.push({ name: e.name, kind: real3 ? kindOf2(real3) : "other", size: s.size, mtimeMs: s.mtimeMs, isLink: link });
     }
     return out;
   },
@@ -69746,8 +69780,8 @@ var nodeFs = {
     const s = await lstat(p);
     const link = s.isSymbolicLink();
     if (!options?.resolve) return { kind: link ? "other" : kindOf2(s), size: s.size, mtimeMs: s.mtimeMs, isLink: link };
-    const real2 = await stat(p);
-    const out = { kind: kindOf2(real2), size: real2.size, mtimeMs: real2.mtimeMs, isLink: link, realPath: await realpath(p) };
+    const real3 = await stat(p);
+    const out = { kind: kindOf2(real3), size: real3.size, mtimeMs: real3.mtimeMs, isLink: link, realPath: await realpath(p) };
     return out;
   }
 };
@@ -69833,6 +69867,10 @@ function nodeHost(o) {
     }
   };
 }
+
+// agents.ts
+import { homedir } from "node:os";
+import { basename, dirname as dirname2 } from "node:path";
 
 // steps.ts
 var STEPS_KEPT = 200;
@@ -69926,6 +69964,54 @@ function pause(ms4) {
   return { done, wake: wake3 };
 }
 
+// skills.ts
+import { readdir as readdir2, readFile as readFile3 } from "node:fs/promises";
+import { join as join2 } from "node:path";
+var SKILL_DIRS = [".cursor/skills", ".agents/skills", ".claude/skills"];
+function field(front, key) {
+  const i = front.findIndex((l) => l.startsWith(`${key}:`));
+  if (i < 0) return void 0;
+  let v = front[i].slice(key.length + 1).trim();
+  if (/^[>|][-+]?$/.test(v) || v === "") {
+    const more = [];
+    for (const l of front.slice(i + 1)) {
+      if (!/^\s/.test(l)) break;
+      more.push(l.trim());
+    }
+    v = more.join(" ");
+  }
+  if (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.endsWith(v[0])) v = v.slice(1, -1).replace(/\\"/g, '"');
+  return v || void 0;
+}
+function skillOf(text2, folder) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text2);
+  const front = m ? m[1].split(/\r?\n/) : [];
+  const hint = field(front, "argument-hint");
+  return { name: field(front, "name") ?? folder, description: field(front, "description") ?? "", ...hint ? { argumentHint: hint } : {} };
+}
+async function skillsIn(dir, scope) {
+  const names2 = await readdir2(dir).catch(() => []);
+  const out = await Promise.all(
+    names2.map(async (folder) => {
+      const path2 = join2(dir, folder, "SKILL.md");
+      const text2 = await readFile3(path2, "utf8").catch(() => void 0);
+      return text2 === void 0 ? void 0 : { ...skillOf(text2, folder), path: path2, scope };
+    })
+  );
+  return out.filter((s) => !!s);
+}
+async function listSkills(root, home) {
+  const dirs = [...SKILL_DIRS.map((d) => ({ dir: join2(root, d), scope: "project" })), ...home && home !== root ? SKILL_DIRS.map((d) => ({ dir: join2(home, d), scope: "user" })) : []];
+  const seen2 = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const list2 of await Promise.all(dirs.map((d) => skillsIn(d.dir, d.scope))))
+    for (const s of list2.sort((a, b) => a.name.localeCompare(b.name))) if (!seen2.has(s.name)) seen2.add(s.name), out.push(s);
+  return out;
+}
+var skillMessage = (s, rest) => `Use the skill "${s.name}": read ${s.path} and follow it. Other skills it names are beside it (${join2(s.path, "..", "..")}/<name>/SKILL.md).${rest ? `
+
+${rest}` : ""}`;
+
 // agents.ts
 var HAND_BACK_TURNS = 2;
 function agentToolDefs(kind) {
@@ -69938,6 +70024,11 @@ function disallowedFor(a) {
   const edits = a.kind === "worker" ? [] : ["edit", "delete", "applyAgentDiff"];
   return ["task", "generateImage", ...web, ...edits];
 }
+function allowedFor(a) {
+  const edits = a.kind === "worker" ? ["edit"] : [];
+  const web = a.tools?.includes("web") ? ["webSearch", "webFetch"] : [];
+  return ["read", "grep", "glob", "ls", "semSearch", "readLints", "shell", "await", "readTodos", "updateTodos", "mcp", ...edits, ...web];
+}
 var withCursorPrompt = (a) => {
   const tool = (t) => SYMCC_WORDS.tool(S.N.name, t);
   const base = basePromptFor(a.kind, S.N.name, tool, { symccTools: true, web: a.tools?.includes("web") === true, prose: a.prose === true });
@@ -69945,10 +70036,21 @@ var withCursorPrompt = (a) => {
 
 ${a.prompt}`;
 };
+function roleSkillsText(names2, skills) {
+  const of = (n) => skills.find((s) => s.name === n || basename(dirname2(s.path)) === n);
+  const found = names2.flatMap((n) => of(n) ?? []);
+  const missing = names2.filter((n) => !of(n));
+  return [
+    ...found.length ? ["Your role's skills: read each one's SKILL.md before you start, and follow it.", ...found.map((s) => `- ${s.name}: ${s.path}`)] : [],
+    ...missing.length ? [`Your role's skills not found on this machine: ${missing.join(", ")}.`] : []
+  ].join("\n");
+}
+var outsideFolders = (a) => (a.files ?? []).filter((f) => f.startsWith("/"));
 var CLAUDE_MODEL_WORDS = /^(opus|sonnet|haiku|inherit|default)$/i;
 function runEnd(r, killed, who = "Cursor") {
   const u = r.usage;
-  const tokens = u ? cleanTokens({ input: u.inputTokens, output: u.outputTokens, cache_read: u.cacheReadTokens, cache_write: u.cacheWriteTokens }) : void 0;
+  const input = u?.inputTokens === void 0 ? void 0 : Math.max(0, u.inputTokens - (u.cacheReadTokens ?? 0) - (u.cacheWriteTokens ?? 0));
+  const tokens = u ? cleanTokens({ input, output: u.outputTokens, cache_read: u.cacheReadTokens, cache_write: u.cacheWriteTokens }) : void 0;
   if (killed || r.status === "cancelled") return { answer: r.result ?? "", end: { reason: "aborted" }, isAborted: true, tokens };
   if (r.status === "finished") return { answer: r.result ?? "", end: { reason: "answer" }, isAborted: false, tokens };
   const why2 = r.error === void 0 ? "" : `: ${typeof r.error === "string" ? r.error : JSON.stringify(r.error)}`.slice(0, 500);
@@ -69999,18 +70101,19 @@ function sdkAgents(o) {
     let done;
     e.ended = new Promise((r) => done = r);
     let end2 = await run2(id, e, text2, mode);
-    for (let n2 = 0; o.handBack && e.start.kind === "worker" && !mode && !e.killed && end2.end.reason === "answer" && n2 < HAND_BACK_TURNS; n2++) {
+    for (let n2 = 0; o.handBack && e.start.kind === "worker" && mode !== "plan" && !e.killed && end2.end.reason === "answer" && n2 < HAND_BACK_TURNS; n2++) {
       const say = await o.handBack(id).catch((err) => void log(`${id}: couldn't check its files: ${err.message}`));
       if (!say) break;
       log(`${id}: changed files outside its task; asking it to undo them`);
       o.onStep?.(id, { kind: "status", text: "checking: files outside the task; symcc asks the worker to undo them" });
-      const again = await run2(id, e, say);
+      const again = await run2(id, e, say, mode);
       const tokens = end2.tokens || again.tokens ? addTokens(end2.tokens, again.tokens) : void 0;
       end2 = again.isAborted ? { ...again, tokens } : { ...end2, tokens };
     }
     e.agent = { ...e.agent, status: end2.isAborted ? "killed" : end2.end.reason === "answer" ? "completed" : "failed" };
     done();
     log(`${id} ended: ${e.agent.status}`);
+    if (e.start.kind === "worker") void o.sandbox?.release(id);
     try {
       o.onEnd(id, end2);
     } catch (err) {
@@ -70023,10 +70126,19 @@ function sdkAgents(o) {
       const e = { agent: { id, kind: a.kind === "worker" ? "worker" : "scout", status: "pending", name: a.name, description: a.description }, start: a, killed: false, ended: Promise.resolve() };
       const model = a.model && !CLAUDE_MODEL_WORDS.test(a.model) ? a.model : o.model;
       const cwd = a.cwd ?? S.root;
-      e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), ...o.guard ? { guard: o.guard(id, cwd) } : {} });
+      const sandbox = a.kind === "worker" ? o.sandbox : void 0;
+      const checked2 = o.guard?.(id, cwd);
+      const guard = sandbox ? sandbox.guard(checked2 ?? (async () => void 0), id, cwd, outsideFolders(a)) : checked2;
+      e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), ...o.toolList === false ? {} : { allowedTools: allowedFor(a) }, ...guard ? { guard } : {} });
       entries.set(id, e);
       log(`${id} started (${a.kind}, ${model}) in ${cwd}`);
-      void turn(id, e, withCursorPrompt(a));
+      const home = o.home ?? homedir();
+      const skills = a.skills?.length ? roleSkillsText(a.skills, [...await listSkills(cwd, home), ...S.root && S.root !== cwd ? await listSkills(S.root, void 0) : []]) : "";
+      void turn(id, e, withCursorPrompt(a) + (skills ? `
+
+${skills}` : "") + (sandbox ? `
+
+${sandbox.note(outsideFolders(a))}` : ""));
       return { agentId: id };
     },
     list: async () => [...entries.values()].map((e) => e.agent),
@@ -70035,6 +70147,7 @@ function sdkAgents(o) {
       if (!run3?.steer) throw new Error(`${agentId} can't take a message now`);
       const outcome = await run3.steer(text2);
       log(`${agentId}: message ${outcome === "complete_delivered" ? "delivered" : "not delivered (the turn ended first)"}`);
+      if (outcome !== "complete_delivered") throw new Error(`${agentId}'s turn ended before the message reached it`);
     },
     async stop(agentId) {
       const e = entries.get(agentId);
@@ -70043,12 +70156,17 @@ function sdkAgents(o) {
       e.wake?.();
       await e.run?.cancel().catch(() => void 0);
     },
-    // T-656: a finished agent gets one more turn with its whole memory of the task; a follow-up only reads
+    // T-656: a finished agent gets one more turn with its whole memory of the task. The follow-up after a hand-back
+    // only reads: a plan turn, in which the SDK's edit tool writes no file of the project. T-1244: the owner's answer
+    // to a worker's question comes the same way and carries its task on. The engine holds the agent as a running
+    // worker again before it sends the answer, so that turn is a working one, which ends with the check of its files
+    // like its first. It says so (agent): the SDK keeps the plan mode of the follow-up before it, and in a plan turn
+    // the worker could not write what the owner answered.
     async followUp(agentId, text2) {
       const e = entries.get(agentId);
       if (!e?.sdk || e.agent.status !== "completed") throw new Error(`${agentId} is no finished agent`);
       e.killed = false;
-      void turn(agentId, e, text2, "plan");
+      void turn(agentId, e, text2, workers.has(agentId) ? "agent" : "plan");
     },
     running: () => [...entries.values()].filter((e) => e.agent.status === "running" || e.agent.status === "pending").length,
     async stopAll(graceMs = 1e4) {
@@ -70060,6 +70178,7 @@ function sdkAgents(o) {
       }
       await Promise.race([Promise.all(live.map((e) => e.ended)), new Promise((r) => setTimeout(r, graceMs))]);
       await Promise.all([...entries.values()].map((e) => e.sdk?.close().catch(() => void 0)));
+      await o.sandbox?.close();
     }
   };
 }
@@ -70101,14 +70220,14 @@ ${text2}` : text2;
 ---
 
 ${body}` : body;
-      const how = { ...o.onStep ? { onStep: o.onStep } : {}, ...choice.model ? { model: choice.model } : {}, ...choice.mode === "plan" ? { mode: "plan" } : {} };
+      const how = { ...o.onStep ? { onStep: o.onStep } : {}, ...choice.model ? { model: choice.model } : {}, mode: choice.mode };
       const delays = o.retryDelaysMs ?? RETRY_DELAYS_MS;
       for (let n = 0, say = message; ; n++) {
         let r;
         let failed2 = "";
         try {
           const sent = n ? { ...how, force: true } : images?.length ? { ...how, images } : how;
-          run2 = await (await getAgent()).send(say, Object.keys(sent).length ? sent : void 0);
+          run2 = await (await getAgent()).send(say, sent);
           started2 = true;
           r = await run2.wait();
         } catch (err) {
@@ -70448,7 +70567,12 @@ function panelView(v, o) {
       ...ms3(s.last_run) !== void 0 ? { lastRunMs: ms3(s.last_run) } : {},
       ...ms3(s.next_run) !== void 0 ? { nextRunMs: ms3(s.next_run) } : {},
       ...s.last_report ? { lastReport: s.last_report } : {},
-      ...s.warning ? { warning: s.warning } : {}
+      ...s.warning ? { warning: s.warning } : {},
+      everyMinutes: onDemand(s) ? 0 : s.every_minutes,
+      ...s.model ? { model: s.model } : {},
+      ...s.findings ? { findings: s.findings } : {},
+      ...s.projects?.length ? { projects: [...s.projects] } : {},
+      file: scoutFile(s.name, o.name ?? DEFAULT_NAME)
     })
   );
   const off = v.on_here === false ? v.off_here === "new" ? "symcc is not set up in this project yet." : typeof v.off_here === "string" ? v.off_here : "symcc is off in this project." : void 0;
@@ -70482,58 +70606,653 @@ function panelView(v, o) {
   };
 }
 
-// skills.ts
-import { readdir as readdir2, readFile as readFile3 } from "node:fs/promises";
-import { join as join2 } from "node:path";
-var SKILL_DIRS = [".cursor/skills", ".agents/skills", ".claude/skills"];
-function field(front, key) {
-  const i = front.findIndex((l) => l.startsWith(`${key}:`));
-  if (i < 0) return void 0;
-  let v = front[i].slice(key.length + 1).trim();
-  if (/^[>|][-+]?$/.test(v) || v === "") {
-    const more = [];
-    for (const l of front.slice(i + 1)) {
-      if (!/^\s/.test(l)) break;
-      more.push(l.trim());
-    }
-    v = more.join(" ");
-  }
-  if (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.endsWith(v[0])) v = v.slice(1, -1).replace(/\\"/g, '"');
-  return v || void 0;
+// settings.ts
+import { join as join3 } from "node:path";
+var SOURCE = { "built-in": "built-in", replaced: "replaced", added: "project" };
+function panelSetting(x, b, notifyChoices2) {
+  const now3 = settingValue(b, x.name);
+  const lines = x.kind === "commands" ? [...b[x.name] ?? []] : void 0;
+  const sets = x.kind === "sets" ? b[x.name] ?? [] : void 0;
+  const picks = x.kind === "onoff" ? ["on", "off"] : settingChoices(x.name, notifyChoices2);
+  const cantPlay = x.kind === "notify" && !picks.includes(now3);
+  const choice = (value) => ({ value, label: settingShown(x.name, value), ...choiceNote(x.name, value) ? { note: choiceNote(x.name, value) } : {} });
+  const best = notifyChoices2 ? bestNotify({ sound: notifyChoices2.includes("sound 2"), voice: notifyChoices2.includes("voice") }) : "sound 2";
+  return {
+    name: x.name,
+    label: x.label,
+    kind: x.kind,
+    value: lines ? lines.join("\n") : sets ? sets.length ? JSON.stringify(sets) : "" : now3,
+    ...lines ? { lines } : {},
+    shown: lines ? lines.join(" \xB7 ") || "none" : sets ? testSetsShort(sets) : settingRowValue(x.name, now3),
+    about: settingAbout(x.name),
+    default: x.default,
+    range: x.range,
+    ...x.min !== void 0 ? { min: x.min } : {},
+    ...x.max !== void 0 ? { max: x.max } : {},
+    ...picks.length ? { choices: [...picks.map(choice), ...cantPlay ? [{ value: now3, label: `${now3} (can't play here)`, note: "can't play here: nothing plays" }] : []] } : {},
+    isDefault: now3 === (x.name === "notify" ? best : settingValue(emptyBoard(), x.name)),
+    ...x.name === "enabled" ? { ownerOnly: true } : {}
+  };
 }
-function skillOf(text2, folder) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text2);
-  const front = m ? m[1].split(/\r?\n/) : [];
-  const hint = field(front, "argument-hint");
-  return { name: field(front, "name") ?? folder, description: field(front, "description") ?? "", ...hint ? { argumentHint: hint } : {} };
+function settingGroups(v) {
+  const b = viewAsBoard(v);
+  return SETTING_GROUPS.map((g) => ({ title: g.title, hint: groupHint(g.title), settings: groupSettings(g).map((x) => panelSetting(x, b, v.notify_choices)) })).filter((g) => g.settings.length);
 }
-async function skillsIn(dir, scope) {
-  const names2 = await readdir2(dir).catch(() => []);
-  const out = await Promise.all(
-    names2.map(async (folder) => {
-      const path2 = join2(dir, folder, "SKILL.md");
-      const text2 = await readFile3(path2, "utf8").catch(() => void 0);
-      return text2 === void 0 ? void 0 : { ...skillOf(text2, folder), path: path2, scope };
-    })
+var projectFile = (root, file) => ({ file, path: join3(root, file) });
+function panelRoles(l, o) {
+  const shown = mergeRoles(l.builtIn, l.project);
+  const role = (r, source, at3, warning) => ({
+    name: r.name,
+    description: r.description,
+    ...r.model ? { model: r.model } : {},
+    skills: [...r.skills],
+    web: (r.tools ?? []).includes("web"),
+    prose: r.code === false,
+    off: !!r.off,
+    prompt: r.prompt,
+    source,
+    ...at3,
+    ...warning ? { warning } : {}
+  });
+  return [
+    ...shown.map((r) => {
+      const bad = brokenNamed(l.broken, r.name);
+      if (bad) return role(r, "replaced", projectFile(o.root, bad.file), brokenLabel(bad));
+      const source = defSource(r.name, l.builtIn, l.project) ?? "built-in";
+      const at3 = source === "built-in" ? { file: `roles/${r.name}.md`, path: join3(o.pluginRoot, "roles", `${r.name}.md`) } : projectFile(o.root, `${l.dir}/${r.name}.md`);
+      return role(r, SOURCE[source], at3, r.warning);
+    }),
+    ...l.broken.filter((b) => !defNamed(shown, b.name)).map((b) => role({ name: b.name, description: "", skills: [], prompt: "" }, "project", projectFile(o.root, b.file), brokenLabel(b)))
+  ];
+}
+function panelKinds(l, o) {
+  const shown = mergeKinds(l.builtIn, l.project);
+  const kind = (k, source, at3, warning) => ({
+    name: k.name,
+    description: k.description,
+    body: k.body,
+    off: !!k.off,
+    ...k.workflow && k.workflow !== "code" ? { workflow: k.workflow } : {},
+    source,
+    ...at3,
+    ...warning ? { warning } : {}
+  });
+  return [
+    ...shown.map((k) => {
+      const bad = brokenNamed(l.broken, k.name);
+      if (bad) return kind(k, "replaced", projectFile(o.root, bad.file), brokenLabel(bad));
+      const source = defSource(k.name, l.builtIn, l.project) ?? "built-in";
+      const at3 = source === "built-in" ? { file: `kinds/${k.name}.ts`, path: join3(o.pluginRoot, "kinds", `${k.name}.ts`) } : projectFile(o.root, `${l.dir}/${k.name}.md`);
+      return kind(k, SOURCE[source], at3);
+    }),
+    ...l.broken.filter((b) => !defNamed(shown, b.name)).map((b) => kind({ name: b.name, description: "", body: "" }, "project", projectFile(o.root, b.file), brokenLabel(b)))
+  ];
+}
+function panelProjects(v) {
+  const open = (v.tasks ?? []).filter((t) => !isFinished(t));
+  return Object.entries(v.projects ?? {}).map(([name, p]) => ({ name, path: p.path ?? "", testCommands: [...p.test_commands ?? []], openTasks: open.filter((t) => t.project === name).length }));
+}
+function panelSettings(v, o) {
+  return { groups: settingGroups(v), roles: panelRoles(o.roles, o), kinds: panelKinds(o.kinds, o), projects: panelProjects(v), workspace: o.workspace, root: o.root, safety: o.safety, agents: o.agents };
+}
+
+// sandboxes.ts
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir as tmpdir2 } from "node:os";
+import { delimiter, join as join5 } from "node:path";
+
+// sandbox.ts
+import { execFile } from "node:child_process";
+import { constants } from "node:fs";
+import { access as access2, appendFile, mkdir as mkdir2, readFile as readFile4, realpath as realpath2, stat as stat2 } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename as basename2, dirname as dirname3, isAbsolute as isAbsolute2, join as join4, resolve as resolve2 } from "node:path";
+var SANDBOX_EXEC = "/usr/bin/sandbox-exec";
+var inside2 = (dir, p) => p === dir || p.startsWith(dir.endsWith("/") ? dir : `${dir}/`);
+var plainBranch = (branch) => branch.split("/").every((piece) => piece !== "" && piece !== "." && piece !== "..");
+var openBranch = (p) => plainBranch(p.branch) ? p.branch : void 0;
+function refFolders(p) {
+  const branch = openBranch(p);
+  const dir = branch?.includes("/") ? dirname3(branch) : void 0;
+  return dir ? [join4(p.git, "refs/heads", dir), join4(p.git, "logs/refs/heads", dir)] : [];
+}
+var ownConfig = (p) => join4(p.own, "config.worktree");
+var closedFiles = (p) => "plain" in p ? [] : [join4(p.worktree, ".git"), join4(p.own, "commondir"), join4(p.own, "gitdir"), ownConfig(p)];
+var BWRAP_BASE = [
+  "--ro-bind",
+  "/",
+  "/",
+  "--dev",
+  "/dev",
+  "--proc",
+  "/proc",
+  // its own process ids: it sees and signals only the processes it started
+  "--unshare-pid",
+  // when the shell that runs the line is killed, what runs inside ends too (see sandboxedCommand)
+  "--die-with-parent",
+  // no terminal of its own: a program could push keys into one, for the shell outside to run
+  "--new-session",
+  // programs make temporary files in $TMPDIR, which may name a folder the sandbox keeps closed
+  "--setenv",
+  "TMPDIR",
+  "/tmp"
+];
+function bwrapArgs(p, start, o = {}) {
+  const write = [p.worktree, ..."plain" in p ? [] : [join4(p.git, "objects"), p.own, ...refFolders(p)], ...o.write ?? []];
+  const back = "plain" in p ? [] : [p.checkout ?? p.git].filter((d) => inside2("/tmp", d));
+  const shown = [...back.map((at3) => ({ at: at3, how: "--ro-bind" })), ...write.map((at3) => ({ at: at3, how: "--bind" })), ...closedFiles(p).map((at3) => ({ at: at3, how: "--ro-bind" }))];
+  shown.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+  return [
+    ...BWRAP_BASE,
+    ...(o.unset ?? []).flatMap((name) => ["--unsetenv", name]),
+    ...o.tmp ? ["--bind", o.tmp, "/tmp"] : ["--tmpfs", "/tmp"],
+    ...shown.flatMap((m) => [m.how, m.at, m.at]),
+    ...(o.hide ?? []).flatMap((d) => ["--tmpfs", d]),
+    "--chdir",
+    start
+  ];
+}
+var sbString = (path2) => `"${path2.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
+function seatbeltProfile(p, temp, o = {}) {
+  const git2 = "plain" in p ? void 0 : p;
+  const branch = git2 && openBranch(git2);
+  const refs = git2 && branch ? [join4(git2.git, "refs/heads", branch), join4(git2.git, "refs/heads", `${branch}.lock`), join4(git2.git, "logs/refs/heads", branch)] : [];
+  const write = [
+    ...[p.worktree, ...git2 ? [join4(git2.git, "objects"), git2.own] : []].map((d) => `(subpath ${sbString(d)})`),
+    ...refs.map((f) => `(literal ${sbString(f)})`),
+    ...[temp, ...o.tmp ? [o.tmp] : [], ...o.write ?? []].map((d) => `(subpath ${sbString(d)})`),
+    '(literal "/dev/null")',
+    '(literal "/dev/zero")',
+    '(regex #"^/dev/tty")',
+    '(regex #"^/dev/fd/")'
+  ];
+  const rule = (head, items) => `(${head}
+${items.map((i) => `  ${i}`).join("\n")})`;
+  const closed = closedFiles(p);
+  return [
+    "(version 1)",
+    "(allow default)",
+    "(deny file-write*)",
+    rule("allow file-write*", write),
+    ...closed.length ? [rule("deny file-write*", closed.map((f) => `(literal ${sbString(f)})`))] : [],
+    ...o.hide?.length ? [rule("deny file-read* file-write*", o.hide.map((d) => `(subpath ${sbString(d)})`))] : [],
+    ""
+  ].join("\n");
+}
+var sq = (word2) => `'${word2.replace(/'/g, `'\\''`)}'`;
+var shellQuote = (word2) => /^[\w./:@%+,-][\w./:@%+,=-]*$/.test(word2) ? word2 : sq(word2);
+function pickBackend(os, found) {
+  if (os === "darwin") return found.sandboxExec ? { kind: "sandbox-exec", path: found.sandboxExec } : { why: `${SANDBOX_EXEC} is missing on this Mac` };
+  if (os === "linux") return found.bwrap ? { kind: "bwrap", path: found.bwrap } : { why: "bwrap (bubblewrap) is not installed; install the bubblewrap package to sandbox workers" };
+  if (os === "win32") return { why: "Windows has no sandbox tool symcc can use" };
+  return { why: `symcc has no sandbox tool for ${os}` };
+}
+function startFolder(s, cwd) {
+  const real3 = s.places.worktree;
+  if (!cwd) return real3;
+  const at3 = resolve2(real3, cwd);
+  const base = [real3, s.folder].find((b) => inside2(b, at3));
+  return base === void 0 ? at3 : real3 + at3.slice(base.length);
+}
+function sandboxedCommand(s, command, cwd) {
+  const start = startFolder(s, cwd);
+  const bwrap = s.tool.kind === "bwrap";
+  const words = bwrap ? [s.tool.path, ...bwrapArgs(s.places, start, s), "--"] : [s.tool.path, "-p", seatbeltProfile(s.places, s.tmpdir, s), ...s.unset.length ? ["/usr/bin/env", ...s.unset.flatMap((name) => ["-u", name])] : []];
+  return { line: `${[...words, s.shell, "-c"].map(shellQuote).join(" ")} ${sq(command)}`, cwd: bwrap ? s.places.worktree : start };
+}
+function hintFor(said) {
+  if (/uid map/i.test(said)) return " On Ubuntu 24.04 and later this is most likely AppArmor, which keeps bwrap from setting up its sandbox: give bwrap an AppArmor profile, or run sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0.";
+  if (/mount proc/i.test(said)) return " Inside a container bwrap may not mount a fresh /proc; the container has to allow it (podman --privileged, for example).";
+  if (/sandbox_apply/i.test(said)) return " This process already runs in a sandbox (Cursor's or Claude Code's own), and macOS can't start one sandbox inside another.";
+  return "";
+}
+var readText = (file) => readFile4(file, "utf8").then((t) => t.replace(/[\r\n]+$/, ""), () => void 0);
+var real = (p) => realpath2(p).catch(() => void 0);
+async function findPlaces(folder, branch, gits) {
+  const worktree = await real(folder);
+  if (!worktree) return { why: `${folder} does not exist` };
+  if (await stat2(join4(worktree, PLAIN_MARKER)).catch(() => void 0)) return { worktree, plain: true };
+  const dotGit = await stat2(join4(worktree, ".git")).catch(() => void 0);
+  if (!dotGit) return { why: `${folder} is not a git worktree: it has no .git` };
+  if (dotGit.isDirectory()) return { why: `${folder} is a main checkout (its .git is a folder), not a worker's worktree` };
+  const text2 = await readText(join4(worktree, ".git")) ?? "";
+  if (!text2.startsWith("gitdir: ")) return { why: `${folder}/.git does not name a git folder (it has no "gitdir: " line)` };
+  const own = await real(resolve2(worktree, text2.slice(8)));
+  if (!own) return { why: `${folder}/.git names ${text2.slice(8)}, which does not exist` };
+  const common = await readText(join4(own, "commondir"));
+  if (!common) return { why: `${folder} is not a linked worktree: ${own} has no commondir` };
+  const git2 = await real(resolve2(own, common));
+  if (!git2) return { why: `${own}/commondir names ${common}, which does not exist` };
+  if (!gits.includes(git2)) return { why: `${folder}/.git leads to the git folder ${git2}, which is not one of the board's (${gits.join(", ") || "none found"})` };
+  if (dirname3(own) !== join4(git2, "worktrees")) return { why: `${folder}/.git names ${own}, which is not a worktree's folder in the git folder it leads to (${git2})` };
+  const back = await readText(join4(own, "gitdir"));
+  if (!back || await real(resolve2(own, back)) !== join4(worktree, ".git")) return { why: `${folder}/.git names ${own}, which is not this worktree's: its gitdir file names ${back || "none"}` };
+  if (!plainBranch(branch)) return { why: `"${branch}" can't be the branch of ${folder}: a branch's name has no empty, "." or ".." piece` };
+  return { worktree, git: git2, own, branch, ...basename2(git2) === ".git" ? { checkout: dirname3(git2) } : {} };
+}
+async function gitFolderOf(repo, timeoutMs = 15e3) {
+  const said = await new Promise(
+    (done) => execFile("git", ["rev-parse", "--git-common-dir"], { cwd: repo, timeout: timeoutMs, killSignal: "SIGKILL" }, (err, stdout) => done(err ? "" : stdout.trim()))
   );
-  return out.filter((s) => !!s);
+  return said ? real(resolve2(repo, said)) : void 0;
 }
-async function listSkills(root, home) {
-  const dirs = [...SKILL_DIRS.map((d) => ({ dir: join2(root, d), scope: "project" })), ...home && home !== root ? SKILL_DIRS.map((d) => ({ dir: join2(home, d), scope: "user" })) : []];
-  const seen2 = /* @__PURE__ */ new Set();
+async function makeNeeded(s) {
+  const p = s.places;
+  if ("plain" in p) return;
+  for (const d of refFolders(p)) await mkdir2(d, { recursive: true });
+  if (s.tool.kind === "bwrap") await appendFile(ownConfig(p), "");
+}
+var runnable = async (file) => (await stat2(file).catch(() => void 0))?.isFile() === true && await access2(file, constants.X_OK).then(() => true, () => false);
+async function findBackend(os = process.platform, path2 = process.env.PATH ?? "") {
+  let bwrap;
+  if (os === "linux") {
+    for (const dir of path2.split(":")) if (!bwrap && dir.startsWith("/") && await runnable(join4(dir, "bwrap"))) bwrap = join4(dir, "bwrap");
+  }
+  const sandboxExec = os === "darwin" && await runnable(SANDBOX_EXEC) ? SANDBOX_EXEC : void 0;
+  return pickBackend(os, { bwrap, sandboxExec });
+}
+async function tryLine(line, cwd, timeoutMs) {
+  const r = await new Promise(
+    (done) => execFile("/bin/sh", ["-c", line], { cwd, timeout: timeoutMs, killSignal: "SIGKILL" }, (err, stdout, stderr) => done({ err, said: stderr.trim() || stdout.trim() }))
+  );
+  if (!r.err) return void 0;
+  const how = r.err.killed ? `no answer in ${timeoutMs / 1e3}s` : typeof r.err.code === "number" ? `exit ${r.err.code}` : String(r.err.code ?? r.err.signal);
+  const said = (r.said || (typeof r.err.code === "string" ? r.err.message : "")).split("\n").slice(0, 3).join(" ").slice(0, 300);
+  return { how: `${how}${said ? `: ${said}` : ""}`, hint: hintFor(said) };
+}
+async function checkTool(tool, shell, timeoutMs = 15e3) {
+  const words = tool.kind === "bwrap" ? [tool.path, ...BWRAP_BASE, "--tmpfs", "/tmp", "--"] : [tool.path, "-p", "(version 1)\n(allow default)\n"];
+  const no = await tryLine([...words, shell, "-c", "true"].map(shellQuote).join(" "), "/", timeoutMs);
+  return no && `${tool.kind} could not start a sandbox here (${no.how}).${no.hint}`;
+}
+async function checkSandbox(s, timeoutMs = 15e3) {
+  const { line, cwd } = sandboxedCommand(s, "true");
+  const no = await tryLine(line, cwd, timeoutMs);
+  return no && `${s.tool.kind} could not start the sandbox of ${s.folder} (${no.how}).${no.hint}`;
+}
+var shellOf = (os) => os === "darwin" ? "/bin/zsh" : "/bin/bash";
+async function workingTool(o = {}) {
+  const os = o.os ?? process.platform;
+  const tool = await findBackend(os, o.path ?? process.env.PATH ?? "");
+  if ("why" in tool) return tool;
+  const why2 = await checkTool(tool, o.shell ?? shellOf(os));
+  return why2 ? { why: why2 } : tool;
+}
+var opensProject = (p, at3) => inside2(at3, p.worktree) || ("plain" in p ? [] : [p.git, ...p.checkout ? [p.checkout] : []]).some((d) => inside2(at3, d) || inside2(d, at3));
+async function sandboxFor(folder, branch, o = {}) {
+  const os = o.os ?? process.platform;
+  const tool = await findBackend(os, o.path ?? process.env.PATH ?? "");
+  if ("why" in tool) return { why: tool.why, cause: "machine" };
+  const gits = (await Promise.all((o.repos ?? []).map((repo) => gitFolderOf(repo)))).filter((g) => g !== void 0);
+  const places = await findPlaces(folder, branch, gits);
+  if ("why" in places) return { why: places.why, cause: "folder" };
+  if (tool.kind === "bwrap" && !("plain" in places) && !branch.includes("/"))
+    return { why: `the worker in ${folder} works on branch ${branch}, which bwrap could let move only by opening every branch, main too`, cause: "folder" };
+  const hide = [];
+  for (const h of o.hide ?? []) {
+    const at3 = await real(h);
+    if (!at3) continue;
+    if (!(await stat2(at3).catch(() => void 0))?.isDirectory()) return { why: `${h} is to be hidden, but only a folder can be`, cause: "folder" };
+    if (inside2(at3, places.worktree) || ("plain" in places ? false : inside2(at3, places.git))) return { why: `${h} is to be hidden, but it holds the worker's folder or its git folder`, cause: "folder" };
+    hide.push(at3);
+  }
+  const write = [];
+  for (const w of o.write ?? []) {
+    if (!isAbsolute2(w)) return { why: `${w} is to be writable, but only a full path can be`, cause: "folder" };
+    const at3 = await real(w);
+    if (!at3) continue;
+    if (opensProject(places, at3)) return { why: `${w} is to be writable, but it holds the worker's folder, or lies in or holds the project's checkout or git folder`, cause: "folder" };
+    if (!write.includes(at3)) write.push(at3);
+  }
+  try {
+    if (o.tmp) await mkdir2(o.tmp, { recursive: true });
+    await makeNeeded({ tool, places });
+  } catch (err) {
+    return { why: `symcc could not make the folders the sandbox opens: ${err.message}`, cause: "folder" };
+  }
+  const tmp = o.tmp ? await real(o.tmp) : void 0;
+  const s = { tool, shell: o.shell ?? shellOf(os), folder: resolve2(folder), places, ...tmp ? { tmp } : {}, hide, write, unset: [...new Set(o.unset ?? [])], tmpdir: await real(tmpdir()) ?? tmpdir() };
+  const why2 = await checkSandbox(s);
+  if (!why2) return s;
+  const noTool = await checkTool(tool, s.shell);
+  return noTool ? { why: noTool, cause: "machine" } : { why: why2, cause: "folder" };
+}
+
+// guard.ts
+import { homedir as homedir2 } from "node:os";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+
+// ../../hooks/copilot/guard.ts
+var READ_ONLY_TOOLS = /* @__PURE__ */ new Set([
+  "view",
+  "grep",
+  "rg",
+  "glob",
+  "lsp",
+  "web_fetch",
+  "web_search",
+  "report_intent",
+  "think",
+  "update_todo",
+  "read_bash",
+  "stop_bash",
+  "list_bash",
+  "read_powershell",
+  "stop_powershell",
+  "list_powershell",
+  "task",
+  "read_agent",
+  "list_agents",
+  "ask_user",
+  "skill",
+  "fetch_copilot_cli_documentation",
+  "store_memory"
+]);
+var SHELL_TOOLS = /* @__PURE__ */ new Set(["bash", "powershell", "local_shell"]);
+var SHELL_INPUT_TOOLS = /* @__PURE__ */ new Set(["write_bash", "write_powershell"]);
+var FILE_TOOLS = /* @__PURE__ */ new Set(["edit", "create", "str_replace_editor", "str_replace"]);
+function knownTool(tool) {
+  return READ_ONLY_TOOLS.has(tool) || FILE_TOOLS.has(tool) || SHELL_TOOLS.has(tool) || SHELL_INPUT_TOOLS.has(tool) || tool === "apply_patch" || isSymccTool(tool);
+}
+var unknownToolText = (tool) => `Refused: symcc workers in Copilot may only use known tools; ${tool || "a tool with no name"} is not one.`;
+var SPACE = "\\s\\u0085";
+var LEAD_SPACE = new RegExp(`^[${SPACE}]+`);
+var EDGE_SPACE = new RegExp(`^[${SPACE}]+|[${SPACE}]+$`, "g");
+var HEADER = new RegExp(`^\\*\\*\\*[${SPACE}]*(?:(?:add|update|delete)[${SPACE}]+file|move[${SPACE}]+to)[${SPACE}]*:([^\\n]*)$`, "i");
+var ODD_CHAR = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029\ufeff]/;
+var patchHeaders = (text2) => text2.split("\n").filter((line) => line.replace(LEAD_SPACE, "").startsWith("***"));
+function patchFiles(text2) {
   const out = [];
-  for (const list2 of await Promise.all(dirs.map((d) => skillsIn(d.dir, d.scope))))
-    for (const s of list2.sort((a, b) => a.name.localeCompare(b.name))) if (!seen2.has(s.name)) seen2.add(s.name), out.push(s);
+  for (const line of patchHeaders(text2)) {
+    const m = HEADER.exec(line.replace(LEAD_SPACE, ""));
+    const p = (m?.[1] ?? "").replace(EDGE_SPACE, "");
+    if (p && !out.includes(p)) out.push(p);
+  }
   return out;
 }
-var skillMessage = (s, rest) => `Use the skill "${s.name}": read ${s.path} and follow it. Other skills it names are beside it (${join2(s.path, "..", "..")}/<name>/SKILL.md).${rest ? `
+function patchOddHeader(text2) {
+  return patchHeaders(text2).some((line) => ODD_CHAR.test(line));
+}
+var patchOddText = "Refused: symcc can't read this patch's file names safely; remove control characters (like \\r) and odd line breaks from its '***' lines.";
+var str2 = (v) => typeof v === "string" ? v : "";
+var quoted = (parts) => parts.map((s) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`).join(" ");
+function commandOf(v) {
+  if (typeof v === "string") return v;
+  if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string")) return quoted(v);
+  return "";
+}
+function argsObject(args) {
+  if (args && typeof args === "object" && !Array.isArray(args)) return args;
+  if (typeof args === "string" && args.trimStart().startsWith("{")) {
+    try {
+      const v = JSON.parse(args);
+      if (v && typeof v === "object" && !Array.isArray(v)) return v;
+    } catch {
+    }
+  }
+  return {};
+}
+function patchTexts(toolArgs) {
+  const f = argsObject(toolArgs);
+  return [typeof toolArgs === "string" ? toolArgs : "", str2(f.input), str2(f.patch), str2(f.patchText)];
+}
+function copilotTouches(dir, toolName2, toolArgs) {
+  if (READ_ONLY_TOOLS.has(toolName2)) return [];
+  const f = argsObject(toolArgs);
+  const file = (p) => ({ path: normalPath(isAbsolute(p) ? p : `${dir}/${p}`) });
+  const shell = (c) => c.trim() ? [{ command: c }] : [];
+  if (toolName2 === "apply_patch") return [...new Set(patchTexts(toolArgs).flatMap(patchFiles))].map(file);
+  if (FILE_TOOLS.has(toolName2)) return toolName2 === "str_replace_editor" && f.command === "view" ? [] : str2(f.path) ? [file(str2(f.path))] : [];
+  if (SHELL_TOOLS.has(toolName2)) return shell(commandOf(f.command));
+  if (SHELL_INPUT_TOOLS.has(toolName2)) return shell(str2(f.input));
+  return [];
+}
+var splitShellText = "Refused: symcc workers run each shell command on its own; send the whole command in one bash call (no shellId, no async, no write_bash).";
+function splitShell(tool, args) {
+  if (SHELL_INPUT_TOOLS.has(tool)) return true;
+  if (!SHELL_TOOLS.has(tool)) return false;
+  const f = argsObject(args);
+  return f.shellId !== void 0 && f.shellId !== null || f.async !== void 0 && f.async !== false;
+}
+function shellWrap(dir, tool, command) {
+  if (Array.isArray(command)) {
+    return ["bash", "-c", 'cd -- "$0" || exit 1\nexec "$@"', dir, ...command];
+  }
+  if (tool === "powershell") {
+    const child = `Set-Location -LiteralPath ${psQuote(dir)} -ErrorAction Stop
+${command}`;
+    return `$null | & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -EncodedCommand ${utf16Base64(child)}`;
+  }
+  return `( cd -- ${shQuote(dir)} || exit 1
+exec bash -c ${shQuote(command)}
+) </dev/null`;
+}
+var shQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+var psQuote = (s) => `'${s.replace(/['‘’‚‛]/g, (m) => m + m)}'`;
+function utf16Base64(s) {
+  const bytes = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    bytes.push(c & 255, c >> 8);
+  }
+  const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const [a, b, c] = [bytes[i], bytes[i + 1], bytes[i + 2]];
+    const n = a << 16 | (b ?? 0) << 8 | (c ?? 0);
+    out += abc[n >> 18 & 63] + abc[n >> 12 & 63] + (b === void 0 ? "=" : abc[n >> 6 & 63]) + (c === void 0 ? "=" : abc[n & 63]);
+  }
+  return out;
+}
+var shellUnreadText = "Refused: symcc couldn't read this shell command; give the command as one text.";
+var patchNoFilesText = "Refused: symcc couldn't find which files this patch changes; give each file a '*** Add File: ', '*** Update File: ' or '*** Delete File: ' line.";
+var deny = (reason) => ({ permissionDecision: "deny", permissionDecisionReason: reason });
+async function preToolUse(host, dir, agentId, input, kindOf3) {
+  try {
+    useName(host);
+    const tool = typeof input?.toolName === "string" ? input.toolName : "";
+    const call = await toolCall(host, `copilot:${tool || "unknown"}`, agentId, {});
+    if (call && "deny" in call) return deny(call.deny);
+    if (agentId && !knownTool(tool)) return deny(unknownToolText(tool));
+    if (agentId && splitShell(tool, input?.toolArgs)) return deny(splitShellText);
+    const args = argsObject(input?.toolArgs);
+    const command = args.command;
+    const shellCall = !!agentId && SHELL_TOOLS.has(tool);
+    if (shellCall && typeof command !== "string" && !(Array.isArray(command) && command.length && command.every((x) => typeof x === "string"))) return deny(shellUnreadText);
+    if (agentId && tool === "apply_patch" && patchTexts(input?.toolArgs).some(patchOddHeader)) return deny(patchOddText);
+    const touches = copilotTouches(dir, tool, input?.toolArgs);
+    if (agentId && tool === "apply_patch" && !touches.length) return deny(patchNoFilesText);
+    for (const touch of touches) {
+      const why2 = await toolCheck(host, agentId, touch, dir, kindOf3);
+      if (why2) return deny(why2);
+    }
+    if (!shellCall) return void 0;
+    const wrapped = { ...args, command: shellWrap(normalPath(dir), tool, command) };
+    return { modifiedArgs: typeof input?.toolArgs === "string" ? JSON.stringify(wrapped) : wrapped };
+  } catch (err) {
+    const why2 = toolCheckFailed(host, agentId, { kind: "error", message: err?.message ?? String(err) });
+    return why2 ? deny(why2) : void 0;
+  }
+}
 
-${rest}` : ""}`;
+// ../../hooks/opencode/guard.ts
+import { realpath as realpath3 } from "node:fs/promises";
+async function realPathOf2(p) {
+  try {
+    return await realpath3(p);
+  } catch {
+    const at3 = p.lastIndexOf("/");
+    if (at3 <= 0) return p;
+    return `${await realPathOf2(p.slice(0, at3))}/${p.slice(at3 + 1)}`;
+  }
+}
+
+// guard.ts
+var copilotGuard = (agent) => async (call) => {
+  const r = await preToolUse(agent.host, agent.dir, agent.agentId, call, async () => "symcc");
+  if (!r) return void 0;
+  return r.permissionDecision === "deny" ? { deny: r.permissionDecisionReason } : { args: r.modifiedArgs };
+};
+function shellFolder(dir, given, home = homedir2()) {
+  let p = given;
+  if (p.startsWith("file://"))
+    try {
+      p = fileURLToPath2(p);
+    } catch {
+    }
+  p = p.replace(/^~(?=$|[\\/])/, () => home);
+  return normalPath(isAbsolute(p) ? p : `${dir}/${p}`);
+}
+async function cursorTouch(dir, call) {
+  const f = call.toolArgs && typeof call.toolArgs === "object" ? call.toolArgs : {};
+  if (call.toolName === "shell" && typeof f.command === "string") {
+    const folder = typeof f.workingDirectory === "string" && f.workingDirectory ? shellFolder(dir, f.workingDirectory) : "";
+    const elsewhere = folder && folder !== normalPath(dir) && await realPathOf2(folder) !== await realPathOf2(dir);
+    return { command: elsewhere ? `cd '${folder.replace(/'/g, `'\\''`)}' && ${f.command}` : f.command };
+  }
+  if (call.toolName === "edit" && typeof f.path === "string" && f.path) return { path: normalPath(isAbsolute(f.path) ? f.path : `${dir}/${f.path}`) };
+  return void 0;
+}
+var unreadText2 = (tool) => `Refused: symcc can't tell what this ${tool || "unnamed"} call would touch, so it doesn't run.`;
+var cursorGuard = (agent) => async (call) => {
+  const { host, dir, agentId } = agent;
+  try {
+    useName(host);
+    const stop = await toolCall(host, `cursor:${call.toolName || "unknown"}`, agentId, {});
+    if (stop && "deny" in stop) return { deny: stop.deny };
+    const touch = await cursorTouch(dir, call);
+    if (!touch) return agentId ? { deny: unreadText2(call.toolName) } : void 0;
+    const why2 = await toolCheck(host, agentId, touch, dir, async () => "symcc");
+    return why2 ? { deny: why2 } : void 0;
+  } catch (err) {
+    const why2 = toolCheckFailed(host, agentId, { kind: "error", message: err?.message ?? String(err) });
+    return why2 ? { deny: why2 } : void 0;
+  }
+};
+
+// sandboxes.ts
+var sentence = (text2) => /[.!?]$/.test(text2) ? text2 : `${text2}.`;
+function sandboxText(os, also = []) {
+  const mac = os === "darwin";
+  const temp = mac ? "in the temp folder $TMPDIR (not in /tmp)" : "in /tmp";
+  const places = also.length ? `in your folder, ${temp} and in ${also.join(", ")}` : `in your folder and ${temp}`;
+  const own = mac ? "" : " That /tmp is your own: it starts empty, and what other programs keep in the machine's /tmp is not in it.";
+  const gone = mac ? "a cd or a variable is" : "a cd, a variable and a program left running in the background are";
+  return `Your shell commands run in a sandbox: they can write only ${places}, and the rest of the disk is read-only to them.${own} Each command starts fresh, in your folder unless the call names another one, so ${gone} gone in the next command: chain the steps that belong together with && in one command. If a tool must write somewhere else, don't work around it: say so to the owner.`;
+}
+var noSandboxHereText = (why2) => `symcc.safety.sandbox is on, but this machine can't sandbox the workers: ${sentence(why2)} Their shell commands run as before, without the sandbox; symcc's guard still checks each one.`;
+var noSandboxText = (why2) => `not sandboxed: ${sentence(why2)} So on this machine the workers' shell commands run as before, without the sandbox; symcc's guard still checks each one.`;
+var noWorkerSandboxText = (why2) => `Refused: symcc runs your shell commands in a sandbox, and can't make one for you: ${sentence(why2)} So no shell command of yours can run; say so to the owner in your report.`;
+var unreadShellText = "Refused: symcc can't read this shell command, so it can't run it in your sandbox.";
+var closedText2 = "Refused: your sandbox is closed (your turn ended, or symcc is stopping), so no shell command runs now.";
+var SDK_KEYS = ["GROK_BUILD_API_KEY", "CURSOR_API_KEY", "grok_build_api_key", "cursor_api_key"];
+function shellArgs(call, v) {
+  const of = (x) => x && typeof x === "object" ? x : {};
+  const asked = of(call.toolArgs);
+  const to = v && "args" in v ? of(v.args) : {};
+  const command = typeof to.command === "string" ? to.command : asked.command;
+  const folder = typeof to.workingDirectory === "string" ? to.workingDirectory : asked.workingDirectory;
+  return typeof command === "string" ? { command, ...typeof folder === "string" && folder ? { workingDirectory: folder } : {} } : void 0;
+}
+async function noSandboxHere(machine = {}) {
+  const tool = await workingTool(machine);
+  return "why" in tool ? tool.why : void 0;
+}
+var boardRepos = () => [...new Set([S.root, ...Object.values(S.projects)].filter(Boolean))];
+function workerSandboxes(o = {}) {
+  const log = o.log ?? (() => void 0);
+  const workerOf3 = o.worker ?? ((agentId) => workers.get(agentId));
+  const boxes = /* @__PURE__ */ new Map();
+  const removing = /* @__PURE__ */ new Set();
+  let told = false;
+  let closed = false;
+  function remove(dir) {
+    const gone = rm(dir, { recursive: true, force: true }).catch(() => void 0).finally(() => removing.delete(gone));
+    removing.add(gone);
+    return gone;
+  }
+  async function make(box, agentId, w, also) {
+    let tmp;
+    try {
+      tmp = await mkdtemp(join5(o.tmpRoot ?? tmpdir2(), "symcc-tmp-"));
+    } catch (err) {
+      return { why: `symcc could not make a /tmp for the worker's commands: ${err.message}`, cause: "folder" };
+    }
+    box.tmp = tmp;
+    const s = await sandboxFor(w.worktree, w.branch, { ...o.machine, repos: (o.repos ?? boardRepos)(), tmp, hide: o.hide ?? [], write: [...o.write ?? [], ...also], unset: o.unset ?? [] });
+    if ("why" in s || box.gone) {
+      box.tmp = void 0;
+      await remove(tmp);
+    }
+    if ("why" in s) log(`${agentId}: no sandbox for ${w.worktree} (${s.cause}): ${s.why}`);
+    else log(`${agentId}: its shell commands run in a sandbox for ${w.worktree} on ${w.branch}, its /tmp in ${tmp}`);
+    return s;
+  }
+  async function letGo(agentId, box) {
+    box.gone = true;
+    if (boxes.get(agentId) === box) boxes.delete(agentId);
+    const tmp = box.tmp;
+    box.tmp = void 0;
+    if (tmp) await remove(tmp);
+  }
+  return {
+    guard(guard, agentId, dir, also = []) {
+      return async (call) => {
+        const v = await guard(call);
+        if (call.toolName !== "shell" || v && "deny" in v) return v;
+        const args = shellArgs(call, v);
+        if (!args) return { deny: unreadShellText };
+        if (closed) return { deny: closedText2 };
+        const w = workerOf3(agentId);
+        if (!w) return { deny: noWorkerSandboxText("it has no record of your folder") };
+        let box = boxes.get(agentId);
+        if (!box) {
+          box = {};
+          boxes.set(agentId, box);
+          box.sandbox = make(box, agentId, w, also);
+        }
+        const s = await box.sandbox;
+        if (box.gone) return { deny: closedText2 };
+        if ("why" in s) {
+          if (s.cause === "folder") return { deny: noWorkerSandboxText(s.why) };
+          if (!told) {
+            told = true;
+            o.onNoSandbox?.(agentId, s.why);
+          }
+          return v;
+        }
+        try {
+          await makeNeeded(s);
+        } catch (err) {
+          return { deny: noWorkerSandboxText(`symcc could not make the folders the sandbox opens: ${err.message}`) };
+        }
+        const c = sandboxedCommand(s, args.command, args.workingDirectory ? shellFolder(dir, args.workingDirectory) : void 0);
+        return { args: { command: c.line, workingDirectory: c.cwd } };
+      };
+    },
+    note: (also = []) => sandboxText(o.machine?.os ?? process.platform, also),
+    async release(agentId) {
+      const box = boxes.get(agentId);
+      if (box) await letGo(agentId, box);
+    },
+    async close() {
+      closed = true;
+      await Promise.all([...boxes].map(([agentId, box]) => letGo(agentId, box)));
+      await Promise.all([...removing]);
+    }
+  };
+}
+function sandboxSetting(on, writable, home) {
+  if (on === void 0 || on === "off") return void 0;
+  if (on !== "on") throw new Error(`--sandbox is on or off, not ${on}`);
+  const folders = (writable ?? "").split(delimiter).map((f) => f.trim()).filter(Boolean);
+  return { write: folders.map((f) => f.replace(/^~(?=$|\/)/, () => home)) };
+}
 
 // worktrees.ts
-import { realpath as realpath2, stat as stat2 } from "node:fs/promises";
-import { basename, relative, sep } from "node:path";
-import { homedir } from "node:os";
+import { realpath as realpath4, stat as stat3 } from "node:fs/promises";
+import { basename as basename3, relative, sep } from "node:path";
+import { homedir as homedir3 } from "node:os";
 var COMMITS_SHOWN = 8;
 var FILES_SHOWN = 200;
 function parseWorktreeList(text2) {
@@ -70567,16 +71286,16 @@ function parseLog(text2) {
     return { sha, atMs: Number(at3) * 1e3 || 0, subject: subject.join("") };
   });
 }
-var real = (p) => realpath2(p).catch(() => p);
-var inside2 = (dir, p) => p === dir || p.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+var real2 = (p) => realpath4(p).catch(() => p);
+var inside3 = (dir, p) => p === dir || p.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 function whereOf(path2, root) {
-  if (inside2(root, path2)) return relative(root, path2) || basename(root);
-  const home = homedir();
-  return inside2(home, path2) ? `~${path2.slice(home.length)}` : path2;
+  if (inside3(root, path2)) return relative(root, path2) || basename3(root);
+  const home = homedir3();
+  return inside3(home, path2) ? `~${path2.slice(home.length)}` : path2;
 }
 async function factsOf($, e, kind, task, id, where, home) {
   const w = { path: e.path, where, kind, ...id ? { task: id } : {}, branch: e.branch, head: e.head.slice(0, 9), ahead: 0, behind: 0, files: [], dirty: 0, untracked: 0, commits: [], ...e.locked ? { locked: true } : {} };
-  if (e.prunable || !(await stat2(e.path).catch(() => null))?.isDirectory()) return { worktree: { ...w, missing: true } };
+  if (e.prunable || !(await stat3(e.path).catch(() => null))?.isDirectory()) return { worktree: { ...w, missing: true } };
   const run2 = async (args) => {
     const r = await git($, args, e.path, 3e4).catch(() => null);
     return r && r.exitCode === 0 ? r.stdout : null;
@@ -70606,20 +71325,21 @@ async function factsOf($, e, kind, task, id, where, home) {
   w.files = parseNumstat2(await run2(["diff", "--numstat", "-M", against]) ?? "").slice(0, FILES_SHOWN);
   return { worktree: w, ...fork ? { fork } : {} };
 }
-function projectWorktrees($, root, tasks, home) {
+function projectWorktrees($, root, tasks, home, repos = () => [root]) {
   let reading;
   const read = async () => {
-    const listed = await git($, ["worktree", "list", "--porcelain"], root, 3e4).catch(() => null);
-    if (!listed || listed.exitCode !== 0) throw new Error(`git couldn't list the worktrees${listed?.stderr ? `: ${listed.stderr.trim().slice(0, 200)}` : ""}`);
-    const [main2, own] = await Promise.all([real(root), real(`${root}/${S.N.worktrees}`)]);
+    const lists = await Promise.all([.../* @__PURE__ */ new Set([root, ...repos()])].map((repo) => git($, ["worktree", "list", "--porcelain"], repo, 3e4).catch(() => null)));
+    const listed = lists.filter((l) => l?.exitCode === 0);
+    if (!listed.length) throw new Error(`git couldn't list the worktrees${lists[0]?.stderr ? `: ${lists[0].stderr.trim().slice(0, 200)}` : ""}`);
+    const [main2, own] = await Promise.all([real2(root), real2(`${root}/${S.N.worktrees}`)]);
     const byId2 = new Map(tasks().map((t) => [t.id, t]));
-    const entries = parseWorktreeList(listed.stdout).filter((e) => !e.bare);
+    const found = await Promise.all(listed.flatMap((l) => parseWorktreeList(l.stdout).filter((e) => !e.bare)).map(async (e) => ({ e, at: await real2(e.path) })));
+    const entries = found.filter((x, i) => found.findIndex((y) => y.at === x.at) === i);
     const facts = await Promise.all(
-      entries.map(async (e) => {
-        const at3 = await real(e.path);
-        const kind = at3 === main2 ? "main" : inside2(own, at3) ? "task" : "other";
+      entries.map(async ({ e, at: at3 }) => {
+        const kind = at3 === main2 ? "main" : inside3(own, at3) ? "task" : "other";
         const id = kind === "task" ? relative(own, at3).split(sep)[0] : void 0;
-        const where = kind === "main" ? basename(root) : kind === "task" ? `${S.N.worktrees}/${id}` : whereOf(at3, main2);
+        const where = kind === "main" ? basename3(root) : kind === "task" ? `${S.N.worktrees}/${id}` : whereOf(at3, main2);
         return factsOf($, e, kind, id ? byId2.get(id) : void 0, id, where, home() || "main");
       })
     );
@@ -70644,10 +71364,10 @@ function projectWorktrees($, root, tasks, home) {
     list: async () => (await latest()).worktrees,
     async diff(path2) {
       const { w, against } = await known(path2);
-      const [stat4, patch, fresh] = await Promise.all([out(["diff", "--stat", "-M", against], path2), out(["diff", "-M", against], path2), out(["ls-files", "--others", "--exclude-standard"], path2)]);
+      const [stat5, patch, fresh] = await Promise.all([out(["diff", "--stat", "-M", against], path2), out(["diff", "-M", against], path2), out(["ls-files", "--others", "--exclude-standard"], path2)]);
       const what = against === "HEAD" ? `${w.where}: what isn't committed yet` : `${w.where}: its changes since it left ${w.base ?? "its base"} (committed or not)`;
       const added = fresh.split("\n").filter(Boolean);
-      return [`# ${what}`, stat4.replace(/\s+$/, "") || "(no changes to files git tracks)", added.length ? `# new files git doesn't track yet:
+      return [`# ${what}`, stat5.replace(/\s+$/, "") || "(no changes to files git tracks)", added.length ? `# new files git doesn't track yet:
 ${added.map((f) => `#   ${f}`).join("\n")}` : "", patch].filter(Boolean).join("\n\n");
     },
     async base(path2, file) {
@@ -70665,15 +71385,16 @@ ${added.map((f) => `#   ${f}`).join("\n")}` : "", patch].filter(Boolean).join("\
       if ([...workers.values()].some((x) => x.task === id) || starting.has(id) || finishing.has(id) || approving.has(id)) return `An agent still works in ${w.where}, so it stays.`;
       if (!await removeWorktree($, id, path2)) return `${w.where} is still in use, so it stays.`;
       reading = void 0;
+      if (await stat3(path2).catch(() => null)) return `${w.where} couldn't be removed: it is still there.`;
       return `Removed ${w.where}.${w.branch ? ` Its branch ${w.branch} is kept.` : ""}`;
     }
   };
 }
 
 // session.ts
-import { appendFile, mkdir as mkdir2 } from "node:fs/promises";
-import { dirname as dirname2, join as join3 } from "node:path";
-import { homedir as homedir2 } from "node:os";
+import { appendFile as appendFile2, mkdir as mkdir3 } from "node:fs/promises";
+import { dirname as dirname4, join as join6 } from "node:path";
+import { homedir as homedir4 } from "node:os";
 var CURSOR_FEATURES = { panel: true, band: false, wakeLead: "now", planMode: false, leadUsage: false, startQueue: false };
 var ACTION_COMMANDS = {
   approve: { word: "approve" },
@@ -70697,6 +71418,29 @@ function actionCommand(name, task, action, text2 = "") {
   return { command: `${name}-${c.word}`, args: words.join(" ") };
 }
 var emptyView = () => ({ tasks: [], working: [], scouts: [], mode: "auto", test_commands: [] });
+var DEF_ACTIONS2 = ["add", "save", "on", "off", "reset", "remove"];
+var SCOUT_FIELDS = ["pause", "resume", "every", "model", "findings", "projects"];
+function defInput(noun, name, f, now3 = []) {
+  const given = (k, as = k) => f[k] !== void 0 ? { [as]: f[k] } : {};
+  if (noun === "kind") return { ...given("description"), ...given("body"), ...canPickWorkflow(name) ? given("workflow") : {} };
+  const others = now3.filter((t) => t !== "web");
+  return {
+    ...given("description"),
+    ...given("model"),
+    ...f.skills !== void 0 ? { skills: [...f.skills] } : {},
+    ...f.web !== void 0 ? { tools: f.web ? [...others, "web"] : others } : {},
+    ...f.prose !== void 0 ? { code: !f.prose } : {},
+    ...given("prompt", "checklist")
+  };
+}
+function scoutHolds(st, field2, value) {
+  if (!st) return false;
+  if (field2 === "pause" || field2 === "resume") return !!st.paused === (field2 === "pause");
+  if (field2 === "every") return st.every_minutes === everyMinutesOf(value);
+  if (field2 === "model") return (st.model ?? "") === (value.toLowerCase() === "none" ? "" : value);
+  if (field2 === "findings") return /^(auto|backlog|default|)$/i.test(value) && (st.findings ?? "default") === (value.toLowerCase() || "default");
+  return (st.projects ?? []).join(" ") === scoutProjectNames(value).filter((n) => n.toLowerCase() !== "none").join(" ");
+}
 function answerText2(tool, r) {
   if (!r) return `${tool} is not one of ${S.N.name}'s tools`;
   return "deny" in r ? `Refused: ${r.deny}` : r.result;
@@ -70718,8 +71462,8 @@ async function openCursorSession(o) {
     writing = writing.then(async () => {
       for (const [agent, list2] of batch) {
         const file = sessionFile(agent);
-        await mkdir2(dirname2(file), { recursive: true });
-        await appendFile(file, list2.map((x) => `${JSON.stringify(x)}
+        await mkdir3(dirname4(file), { recursive: true });
+        await appendFile2(file, list2.map((x) => `${JSON.stringify(x)}
 `).join(""));
       }
     }).catch((err) => log(`couldn't write an agent's session: ${err.message}`));
@@ -70745,16 +71489,38 @@ async function openCursorSession(o) {
     sendWords(agent);
     o.onStep?.(agent, step);
   };
-  const guard = o.sdk.guard;
+  const guard = o.checkCalls === false ? void 0 : o.sdk.guard;
+  let noSandboxWhy = o.noSandbox?.why;
+  const sandbox = o.sandbox ? workerSandboxes({
+    ...o.sandbox,
+    log,
+    onNoSandbox: (agentId, why2) => {
+      log(`workers are not sandboxed on this machine: ${why2}`);
+      onStep(agentId, { kind: "status", text: noSandboxText(why2) });
+      noSandboxWhy = why2;
+      ref.host?.ui.refresh();
+    }
+  }) : void 0;
+  const safety = () => ({
+    toolList: o.toolList !== false,
+    checkCalls: o.checkCalls !== false,
+    undoCheck: o.undoCheck !== false,
+    sandbox: noSandboxWhy !== void 0 ? "none" : o.sandbox ? "on" : "off",
+    ...noSandboxWhy !== void 0 ? { sandboxWhy: noSandboxWhy } : {},
+    writable: [...o.sandbox?.write ?? o.noSandbox?.write ?? []]
+  });
   const agents = sdkAgents({
     sdk: o.sdk,
     model: o.workerModel ?? o.sdk.defaultModel,
+    ...o.home ? { home: o.home } : {},
     onEnd: (agentId, end2) => agentFinished(ref.host, agentId, end2),
     onTool: async (agentId, tool, input) => answerText2(tool, await toolCall(ref.host, toolName(tool), agentId, input)),
     onStep,
-    handBack: (agentId) => handBackNote(ref.host, agentId),
+    ...o.undoCheck === false ? {} : { handBack: (agentId) => handBackNote(ref.host, agentId) },
     log,
-    ...guard ? { guard: (agentId, dir) => guard({ host: ref.host, dir, agentId }) } : {}
+    ...guard ? { guard: (agentId, dir) => guard({ host: ref.host, dir, agentId }) } : {},
+    ...sandbox ? { sandbox } : {},
+    ...o.toolList === false ? { toolList: false } : {}
   });
   const leadTools = () => Object.fromEntries(
     TOOLS().map((d) => [
@@ -70788,6 +71554,16 @@ async function openCursorSession(o) {
   let shown = panelView(published, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now() });
   const changes = /* @__PURE__ */ new Map();
   const checkers = /* @__PURE__ */ new Map();
+  let defs;
+  const defLists2 = async () => {
+    if (defs && defs.of[0] === S.roles && defs.of[1] === S.kinds) return defs;
+    const roles = await roleLists(ref.host);
+    const rolesOf = S.roles;
+    const kinds2 = await kindLists(ref.host);
+    defs = { roles, kinds: kinds2, of: [rolesOf, S.kinds] };
+    return defs;
+  };
+  const agentsHere = o.agents ?? { id: o.sdk.name.toLowerCase(), name: o.sdk.name };
   const draw = async () => {
     const v = published;
     for (const t of v.tasks ?? []) {
@@ -70797,21 +71573,28 @@ async function openCursorSession(o) {
     for (const t of v.tasks ?? []) {
       const c = checkerOf(t);
       if (!c || checkers.has(c.file)) continue;
-      const text2 = await ref.host.fs.read(join3(o.root, c.file)).catch(() => null);
+      const text2 = await ref.host.fs.read(join6(o.root, c.file)).catch(() => null);
       if (text2 !== null) checkers.set(c.file, text2);
     }
     const orgMem = await orgMemNow(ref.host).catch(() => void 0);
-    shown = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...orgMem ? { orgMem } : {}, checkers: Object.fromEntries(checkers) });
+    const lists = await defLists2().catch((err) => void log(`couldn't read the roles and task types: ${err.message}`));
+    const settings = lists ? panelSettings(v, { roles: lists.roles, kinds: lists.kinds, pluginRoot: ref.host.plugin.root, root: S.root || o.root, workspace: workspaceNow(), safety: safety(), agents: agentsHere }) : void 0;
+    shown = { ...panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...orgMem ? { orgMem } : {}, checkers: Object.fromEntries(checkers) }), ...settings ? { settings } : {} };
     o.onView?.(shown);
   };
   let drawing = Promise.resolve();
   const redraw = () => void (drawing = drawing.then(draw).catch((err) => log(`couldn't draw the board panel: ${err.message}`)));
   const memo = { opened: "", tab: "", scout: "" };
+  let opensAt;
   const panel = {
     readOpened: async () => memo.opened,
     updateOpened: async (change2) => memo.opened = change2(memo.opened),
     readTab: async () => memo.tab,
-    updateTab: async (change2) => memo.tab = change2(memo.tab),
+    updateTab: async (change2) => {
+      memo.tab = change2(memo.tab);
+      opensAt = memo.tab === "settings" ? "settings" : void 0;
+      return memo.tab;
+    },
     readScoutOpen: async () => memo.scout,
     updateScoutOpen: async (change2) => memo.scout = change2(memo.scout),
     readView: async () => published,
@@ -70830,14 +71613,37 @@ async function openCursorSession(o) {
       status: (text2) => o.onStatus?.(text2),
       log: (text2) => log(text2),
       refresh: redraw,
-      open: async () => (o.onOpen?.(), { isPlaced: true }),
+      open: async () => {
+        const page = opensAt;
+        opensAt = void 0;
+        o.onOpen?.(page);
+        return { isPlaced: true };
+      },
       panel
     }
   };
   const ticks = host.clock.every(3e4, redraw);
   const command = async (name, args = "") => (await runCommand(host, name, args))?.text ?? `/${name} is not one of ${S.N.name}'s commands`;
-  const skills = () => listSkills(o.root, o.home ?? homedir2());
-  const worktrees = projectWorktrees(host, o.root, () => published.tasks ?? [], () => published.home_branch ?? "");
+  const ownerRefusal = async () => {
+    if (!await findRoot(host)) return startingText();
+    await refreshFresh(host);
+    if (S.fresh) return notSetUpAnswer(S.N.name);
+    return load(host).then(
+      () => void 0,
+      (err) => `${err.message} Then try again.`
+    );
+  };
+  const projectChanged = (r) => {
+    if ("error" in r) return { ok: false, text: r.error };
+    noteForLead(`The owner changed the settings: ${brief(r.text)}`);
+    return { ok: true, text: r.text };
+  };
+  const projectSaved = async (input) => {
+    const r = await saveSettings(host, input, "you");
+    return projectChanged(r.error ? { error: r.error } : { text: r.changes.map((c) => c.said + c.cut).join("; ") || "nothing changed" });
+  };
+  const skills = () => listSkills(o.root, o.home ?? homedir4());
+  const worktrees = projectWorktrees(host, o.root, () => published.tasks ?? [], () => published.home_branch ?? "", () => Object.values(S.projects));
   let models;
   ref.host = host;
   useName(host);
@@ -70892,6 +71698,55 @@ async function openCursorSession(o) {
     mode: (mode) => command(`${S.N.name}-mode`, mode),
     runScout: (name) => command(`${S.N.name}-scout`, name),
     forget: (n, key) => command(`${S.N.name}-settings`, `orgmem delete ${n} ${key}`),
+    async setting({ name, value }) {
+      const info = settingInfo(name);
+      if (info?.name !== name) return { ok: false, text: `There is no setting called ${name}; settings are: ${SETTING_NAMES.join(", ")}` };
+      const lines = Array.isArray(value) ? value.map((l) => String(l).trim()).filter(Boolean) : void 0;
+      const typed = lines ? lines.length ? JSON.stringify(lines) : "none" : String(value ?? "").trim() || (info.kind === "commands" || info.kind === "sets" ? "none" : "");
+      const args = `${name} ${typed}`;
+      const asked = parseSettingsCommand(args, S.N.name);
+      if (asked.kind === "bad") return { ok: false, text: asked.message };
+      const no = await ownerRefusal();
+      if (no) return { ok: false, text: no };
+      return { ok: true, text: await command(`${S.N.name}-settings`, args) };
+    },
+    async def({ noun, name, action, fields = {} }) {
+      if (noun !== "role" && noun !== "kind") return { ok: false, text: `there are roles and task types, not ${String(noun)}` };
+      if (!DEF_ACTIONS2.includes(action)) return { ok: false, text: `unknown action "${String(action)}": use ${DEF_ACTIONS2.join(", ")}` };
+      if (action === "save" && fields.description !== void 0 && !fields.description.trim()) return { ok: false, text: `description is missing: say in a few words what ${noun === "role" ? "the role is for" : "this task type is"}` };
+      const no = await ownerRefusal();
+      if (no) return { ok: false, text: no };
+      const given = defInput(noun, name, fields, noun === "role" ? defNamed(S.roles, name)?.tools : void 0);
+      const input = action === "add" ? { action, name, ...noun === "role" ? NEW_ROLE_TEMPLATE : NEW_KIND_TEMPLATE, ...given } : action === "save" ? { action: "edit", name, ...given } : { action, name };
+      const r = noun === "role" ? await changeRole(host, input) : await changeKind(host, input);
+      if (r.ok) await publish(host, await load(host));
+      return r;
+    },
+    async project({ action, name, path: path2, testCommands }) {
+      const no = await ownerRefusal();
+      if (no) return { ok: false, text: no };
+      const project2 = String(name ?? "").trim();
+      const tests = testCommands ? [...testCommands] : void 0;
+      if (action === "add" && project2 && projectNames().includes(project2)) return projectChanged(await addProject(host, project2, path2 ?? "", tests));
+      if (action === "add") return projectSaved({ ...project2 ? { project: project2 } : {}, path: path2 ?? "", ...tests ? { test_commands: tests } : {} });
+      if (action === "path") return projectSaved({ project: project2, path: path2 ?? "" });
+      if (action === "remove") return projectSaved({ project: project2, remove: true });
+      if (action === "tests") return projectSaved({ project: project2, test_commands: tests ?? [] });
+      return { ok: false, text: `unknown action "${String(action)}": use add, path, tests or remove` };
+    },
+    async scoutSet({ name, field: field2, value }) {
+      if (!SCOUT_FIELDS.includes(field2)) return { ok: false, text: `a scout's ${String(field2)} can't be set: set ${SCOUT_FIELDS.join(", ")}` };
+      if (!SCOUT_FILE_NAME.test(name)) return { ok: false, text: scoutFileNameError(name) };
+      const v = String(value ?? "").trim();
+      const none = field2 === "model" || field2 === "projects" ? "none" : field2 === "findings" ? "default" : "";
+      const args = field2 === "pause" || field2 === "resume" ? `${name} ${field2}` : `${name} ${field2} ${v || none}`.trim();
+      const asked = parseCommand(`${S.N.name}-scout`, args, void 0, S.N.name);
+      if (asked?.kind === "bad") return { ok: false, text: asked.message };
+      const no = await ownerRefusal();
+      if (no) return { ok: false, text: no };
+      const text2 = await command(`${S.N.name}-scout`, args);
+      return { ok: scoutHolds(scoutState.get(name), field2, v), text: text2 };
+    },
     worktrees,
     quiet: () => (S.startupDone || S.guardOnly) && agents.running() === 0 && !lead.busy() && workers.size === 0 && starting.size === 0 && queuedWorkers.size === 0 && finishing.size === 0 && approving.size === 0 && scoutRuns.size === 0 && checkerRuns.size === 0,
     close: (why2) => closing ??= (async () => {
@@ -70912,9 +71767,9 @@ async function openCursorSession(o) {
 
 // sdk-fetch.ts
 import { createHash } from "node:crypto";
-import { access as access2, mkdir as mkdir3, rename, rm, writeFile as writeFile2 } from "node:fs/promises";
-import { homedir as homedir3 } from "node:os";
-import { dirname as dirname3, join as join4 } from "node:path";
+import { access as access3, mkdir as mkdir4, rename, rm as rm2, writeFile as writeFile2 } from "node:fs/promises";
+import { homedir as homedir5 } from "node:os";
+import { dirname as dirname5, join as join7 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 var CURSOR_SDK = [
@@ -70931,10 +71786,10 @@ var tarballUrl = (registry, p) => `${registry.replace(/\/+$/, "")}/${p.name}/-/$
 var integrityOf = (data) => `sha512-${createHash("sha512").update(data).digest("base64")}`;
 function cacheDir(env = process.env, os = process.platform) {
   if (env.SYMCC_CACHE) return env.SYMCC_CACHE;
-  const home = homedir3();
-  if (os === "win32") return join4(env.LOCALAPPDATA || join4(home, "AppData", "Local"), "symcc", "Cache");
-  if (os === "darwin") return join4(home, "Library", "Caches", "symcc");
-  return join4(env.XDG_CACHE_HOME || join4(home, ".cache"), "symcc");
+  const home = homedir5();
+  if (os === "win32") return join7(env.LOCALAPPDATA || join7(home, "AppData", "Local"), "symcc", "Cache");
+  if (os === "darwin") return join7(home, "Library", "Caches", "symcc");
+  return join7(env.XDG_CACHE_HOME || join7(home, ".cache"), "symcc");
 }
 function untar(tar) {
   const words = (b) => new TextDecoder().decode(b).replace(/\0[\s\S]*$/, "");
@@ -70957,7 +71812,7 @@ function untar(tar) {
   }
   return files;
 }
-var exists = (p) => access2(p).then(
+var exists = (p) => access3(p).then(
   () => true,
   () => false
 );
@@ -70969,8 +71824,8 @@ var why = (err) => {
 async function cachedImport(o) {
   const main2 = o.files[0];
   const key = createHash("sha256").update(JSON.stringify(o.files)).digest("hex").slice(0, 10);
-  const dir = join4(o.cache, `${main2.name.replace(/^@/, "").replace(/\//g, "-")}-${main2.version}-${key}`);
-  const loader = join4(dir, "load.mjs");
+  const dir = join7(o.cache, `${main2.name.replace(/^@/, "").replace(/\//g, "-")}-${main2.version}-${key}`);
+  const loader = join7(dir, "load.mjs");
   if (!await exists(loader)) await install(o, dir);
   return await import(pathToFileURL(loader).href);
 }
@@ -70992,19 +71847,19 @@ async function install(o, dir) {
         const rel = f.path.split("/").slice(1).filter((s) => s && s !== ".");
         if (!rel.length) continue;
         if (rel.some((s) => s === ".." || /[\\:]/.test(s))) throw new Error(`${url} has a file outside its folder: ${f.path}`);
-        const to = join4(tmp, "node_modules", ...p.name.split("/"), ...rel);
-        await mkdir3(dirname3(to), { recursive: true });
+        const to = join7(tmp, "node_modules", ...p.name.split("/"), ...rel);
+        await mkdir4(dirname5(to), { recursive: true });
         await writeFile2(to, f.data);
       }
     }
-    await writeFile2(join4(tmp, "load.mjs"), `export * from ${JSON.stringify(o.files[0].name)}
+    await writeFile2(join7(tmp, "load.mjs"), `export * from ${JSON.stringify(o.files[0].name)}
 `);
-    await mkdir3(dirname3(dir), { recursive: true });
+    await mkdir4(dirname5(dir), { recursive: true });
     await rename(tmp, dir).catch(async (err) => {
-      if (!await exists(join4(dir, "load.mjs"))) throw err;
+      if (!await exists(join7(dir, "load.mjs"))) throw err;
     });
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm2(tmp, { recursive: true, force: true });
   }
 }
 async function loadCursorSdk(env = process.env, log) {
@@ -71044,12 +71899,59 @@ function modelInfos(list2) {
     }))
   }));
 }
-function hostRun(run2, onStep) {
+function providerGuards(guard, asked = { shell: 0, edit: 0 }) {
+  const ask = (call, what) => Promise.resolve().then(() => guard(call)).catch((err) => ({ deny: `Refused: symcc couldn't check this ${what} (${short2(String(err?.message ?? err), 200)}).` }));
+  return {
+    // a plain object with the shell's three members, so a member a later SDK adds fails loudly instead of running a command unchecked
+    shellCoreWrapper: (core) => ({
+      async *execute(ctx, args) {
+        asked.shell++;
+        const v = await ask({ toolName: "shell", toolArgs: { command: args.command, workingDirectory: args.workingDirectory } }, "command");
+        if (v && "deny" in v) {
+          yield { type: "stderr", data: `${v.deny}
+` };
+          yield { type: "exit", code: 1, aborted: false, localExecutionTimeMs: 0 };
+          return;
+        }
+        const to = v && "args" in v && v.args && typeof v.args === "object" ? v.args : {};
+        const command = typeof to.command === "string" ? to.command : args.command;
+        const workingDirectory = typeof to.workingDirectory === "string" ? to.workingDirectory : args.workingDirectory;
+        const same2 = command === args.command && workingDirectory === args.workingDirectory;
+        return yield* core.execute(ctx, same2 ? args : { ...args, command, workingDirectory });
+      },
+      getCwd: (...a) => core.getCwd(...a),
+      getWorkspacePath: (...a) => core.getWorkspacePath(...a)
+    }),
+    writeFileMutationGuard: {
+      async runExclusive(path2, write) {
+        asked.edit++;
+        const v = await ask({ toolName: "edit", toolArgs: { path: path2 } }, "file write");
+        if (v && "deny" in v) throw new Error(v.deny);
+        if (v && "args" in v) throw new Error("Refused: symcc can't change what this file write does, so it doesn't run.");
+        return write();
+      }
+    }
+  };
+}
+function uncheckedNote(m, t) {
+  if (m.type !== "tool_call" || m.status !== "completed") return void 0;
+  const r = m.result;
+  const tool = m.name === "shell" && typeof r?.value?.exitCode === "number" ? "shell" : m.name === "edit" && r?.status === "success" ? "edit" : void 0;
+  if (!tool) return void 0;
+  t.ran[tool].add(String(m.call_id ?? ""));
+  if (t.told || t.ran[tool].size <= t.asked[tool]) return void 0;
+  t.told = true;
+  return `symcc's check did not run before this agent's ${tool === "shell" ? "shell command" : "file write"}: the Cursor SDK seems to have changed. A worker's files are still checked when its turn ends and at the merge.`;
+}
+function hostRun(run2, onStep, tally) {
   if (onStep && run2.supports("stream"))
     void (async () => {
       for await (const m of run2.stream()) {
-        const s = stepOf(m);
+        const msg = m;
+        const s = stepOf(msg);
         if (s) onStep(s);
+        const note2 = tally && uncheckedNote(msg, tally);
+        if (note2) onStep({ kind: "status", text: note2 });
       }
     })().catch(() => void 0);
   return {
@@ -71061,6 +71963,17 @@ function hostRun(run2, onStep) {
     }
   };
 }
+function failure(m) {
+  const text2 = (v) => typeof v === "string" ? v : JSON.stringify(v);
+  if (m.status === "error") return m.result === void 0 ? "" : text2(m.result);
+  const r = m.result;
+  if (m.status !== "completed" || !r || typeof r !== "object") return void 0;
+  if (r.status === "error") return typeof r.error?.message === "string" && r.error.message ? r.error.message : text2(r);
+  const code = r.value?.exitCode;
+  if (m.name !== "shell" || typeof code !== "number" || code === 0) return void 0;
+  const said = typeof r.value?.stderr === "string" ? r.value.stderr.split("\n").find((l) => l.trim()) : void 0;
+  return `exit ${code}${said ? `: ${said.trim()}` : ""}`;
+}
 function stepOf(m) {
   if (m.type === "assistant") {
     const text2 = (m.message?.content ?? []).map((b) => b.type === "text" ? b.text ?? "" : "").join("");
@@ -71068,14 +71981,15 @@ function stepOf(m) {
   }
   if (m.type === "thinking") return typeof m.text === "string" && m.text ? { kind: "thinking", text: m.text } : void 0;
   if (m.type === "tool_call") {
-    const status = m.status === "error" ? "error" : m.status === "completed" ? "completed" : "running";
-    const result = status === "error" && m.result !== void 0 ? ` \u2192 ${short2(typeof m.result === "string" ? m.result : JSON.stringify(m.result), 300)}` : "";
-    return { kind: "tool", tool: String(m.name ?? "tool"), callId: String(m.call_id ?? ""), status, text: short2(argWords(m.args), 400) + result };
+    const why2 = failure(m);
+    const status = why2 !== void 0 ? "error" : m.status === "completed" ? "completed" : "running";
+    return { kind: "tool", tool: String(m.name ?? "tool"), callId: String(m.call_id ?? ""), status, text: short2(argWords(m.args), 400) + (why2 ? ` \u2192 ${short2(why2, 300)}` : "") };
   }
   if (m.type === "status" && typeof m.status === "string") return { kind: "status", text: [m.status.toLowerCase(), typeof m.message === "string" ? m.message : ""].filter(Boolean).join(": ") };
   return void 0;
 }
-function cursorSdk(env = process.env) {
+function cursorSdk(o = {}) {
+  const env = o.env ?? process.env;
   let loaded;
   const load2 = () => loaded ??= (async () => {
     const proxy = env.HTTPS_PROXY || env.https_proxy;
@@ -71086,29 +72000,32 @@ function cursorSdk(env = process.env) {
       const { HttpsProxyAgent } = await Promise.resolve().then(() => __toESM(require_dist2(), 1));
       https.globalAgent = new HttpsProxyAgent(proxy);
     }
-    const sdk = await loadCursorSdk(env);
+    const sdk = await (o.load ?? (() => loadCursorSdk(env)))();
     if (proxy) sdk.configureCursorSdk({ local: { useHttp1ForAgent: true } });
     return sdk;
   })();
   return {
     name: "Cursor",
     defaultModel: "composer-2.5",
-    async create(o) {
+    ...o.guard ? { guard: o.guard } : {},
+    async create(a) {
       const { Agent } = await load2();
       const customTools = Object.fromEntries(
-        Object.entries(o.tools).map(([name, t]) => [
+        Object.entries(a.tools).map(([name, t]) => [
           name,
           { description: t.description, inputSchema: t.inputSchema, execute: (input) => t.execute(input) }
         ])
       );
-      const local2 = { cwd: o.cwd, customTools, ...o.settings?.length ? { settingSources: [...o.settings] } : {} };
-      const agent = await Agent.create({ model: { id: o.model }, local: local2, disallowedTools: [...o.disallowedTools] });
+      const tally = { asked: { shell: 0, edit: 0 }, ran: { shell: /* @__PURE__ */ new Set(), edit: /* @__PURE__ */ new Set() }, told: false };
+      const guarded2 = a.guard ? { resourceProviderOptions: providerGuards(a.guard, tally.asked) } : {};
+      const local2 = { cwd: a.cwd, customTools, ...a.settings?.length ? { settingSources: [...a.settings] } : {}, ...guarded2 };
+      const agent = await Agent.create({ model: { id: a.model }, local: local2, disallowedTools: [...a.disallowedTools], ...a.allowedTools ? { tools: [...a.allowedTools] } : {} });
       return {
         id: agent.agentId,
         async send(text2, so) {
           const message = so?.images?.length ? { text: text2, images: so.images.map((i) => ({ data: i.data, mimeType: i.mimeType })) } : text2;
           const options = { ...so?.mode ? { mode: so.mode } : {}, ...so?.model ? { model: so.model } : {}, ...so?.force ? { local: { force: true } } : {} };
-          return hostRun(await agent.send(message, Object.keys(options).length ? options : void 0), so?.onStep);
+          return hostRun(await agent.send(message, Object.keys(options).length ? options : void 0), so?.onStep, a.guard ? tally : void 0);
         },
         summarize: async () => hostRun(await agent.summarize()),
         close: async () => void await agent[Symbol.asyncDispose]()
@@ -71123,7 +72040,7 @@ function cursorSdk(env = process.env) {
 
 // copilot.ts
 import { existsSync as existsSync4, readFileSync, realpathSync as realpathSync2 } from "node:fs";
-import { homedir as homedir5 } from "node:os";
+import { homedir as homedir7 } from "node:os";
 import { posix, win32 as win322 } from "node:path";
 
 // copilot-models.ts
@@ -71156,24 +72073,24 @@ async function loadCopilot() {
 var nodeFs2 = { exists: existsSync4, real: (p) => realpathSync2(p), read: (p) => readFileSync(p, "utf8") };
 function copilotCli(env = process.env, os = process.platform, fs = nodeFs2) {
   const win = os === "win32";
-  const { join: join8 } = win ? win322 : posix;
-  const home = env.HOME || env.USERPROFILE || homedir5();
-  const known = win ? [join8(env.LOCALAPPDATA || join8(home, "AppData", "Local"), "Microsoft", "WinGet", "Links"), join8(env.APPDATA || join8(home, "AppData", "Roaming"), "npm")] : [join8(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
+  const { join: join12 } = win ? win322 : posix;
+  const home = env.HOME || env.USERPROFILE || homedir7();
+  const known = win ? [join12(env.LOCALAPPDATA || join12(home, "AppData", "Local"), "Microsoft", "WinGet", "Links"), join12(env.APPDATA || join12(home, "AppData", "Roaming"), "npm")] : [join12(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
   const dirs = [...(env.PATH ?? env.Path ?? "").split(win ? ";" : ":").filter(Boolean), ...known];
   const npmEntry = (dir) => {
-    const pkg = join8(dir, "node_modules", "@github", "copilot");
+    const pkg = join12(dir, "node_modules", "@github", "copilot");
     try {
-      const bin = JSON.parse(fs.read(join8(pkg, "package.json"))).bin;
+      const bin = JSON.parse(fs.read(join12(pkg, "package.json"))).bin;
       const entry = typeof bin === "string" ? bin : bin?.copilot;
-      return entry && fs.exists(join8(pkg, entry)) ? join8(pkg, entry) : void 0;
+      return entry && fs.exists(join12(pkg, entry)) ? join12(pkg, entry) : void 0;
     } catch {
       return void 0;
     }
   };
   for (const dir of dirs) {
-    if (!win && fs.exists(join8(dir, "copilot"))) return fs.real(join8(dir, "copilot"));
-    if (win && fs.exists(join8(dir, "copilot.exe"))) return join8(dir, "copilot.exe");
-    if (win && fs.exists(join8(dir, "copilot.cmd"))) {
+    if (!win && fs.exists(join12(dir, "copilot"))) return fs.real(join12(dir, "copilot"));
+    if (win && fs.exists(join12(dir, "copilot.exe"))) return join12(dir, "copilot.exe");
+    if (win && fs.exists(join12(dir, "copilot.cmd"))) {
       const entry = npmEntry(dir);
       if (entry) return entry;
     }
@@ -71394,170 +72311,10 @@ function copilotSdk(o = {}) {
   };
 }
 
-// ../../hooks/copilot/guard.ts
-var READ_ONLY_TOOLS = /* @__PURE__ */ new Set([
-  "view",
-  "grep",
-  "rg",
-  "glob",
-  "lsp",
-  "web_fetch",
-  "web_search",
-  "report_intent",
-  "think",
-  "update_todo",
-  "read_bash",
-  "stop_bash",
-  "list_bash",
-  "read_powershell",
-  "stop_powershell",
-  "list_powershell",
-  "task",
-  "read_agent",
-  "list_agents",
-  "ask_user",
-  "skill",
-  "fetch_copilot_cli_documentation",
-  "store_memory"
-]);
-var SHELL_TOOLS = /* @__PURE__ */ new Set(["bash", "powershell", "local_shell"]);
-var SHELL_INPUT_TOOLS = /* @__PURE__ */ new Set(["write_bash", "write_powershell"]);
-var FILE_TOOLS = /* @__PURE__ */ new Set(["edit", "create", "str_replace_editor", "str_replace"]);
-function knownTool(tool) {
-  return READ_ONLY_TOOLS.has(tool) || FILE_TOOLS.has(tool) || SHELL_TOOLS.has(tool) || SHELL_INPUT_TOOLS.has(tool) || tool === "apply_patch" || isSymccTool(tool);
-}
-var unknownToolText = (tool) => `Refused: symcc workers in Copilot may only use known tools; ${tool || "a tool with no name"} is not one.`;
-var SPACE = "\\s\\u0085";
-var LEAD_SPACE = new RegExp(`^[${SPACE}]+`);
-var EDGE_SPACE = new RegExp(`^[${SPACE}]+|[${SPACE}]+$`, "g");
-var HEADER = new RegExp(`^\\*\\*\\*[${SPACE}]*(?:(?:add|update|delete)[${SPACE}]+file|move[${SPACE}]+to)[${SPACE}]*:([^\\n]*)$`, "i");
-var ODD_CHAR = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029\ufeff]/;
-var patchHeaders = (text2) => text2.split("\n").filter((line) => line.replace(LEAD_SPACE, "").startsWith("***"));
-function patchFiles(text2) {
-  const out = [];
-  for (const line of patchHeaders(text2)) {
-    const m = HEADER.exec(line.replace(LEAD_SPACE, ""));
-    const p = (m?.[1] ?? "").replace(EDGE_SPACE, "");
-    if (p && !out.includes(p)) out.push(p);
-  }
-  return out;
-}
-function patchOddHeader(text2) {
-  return patchHeaders(text2).some((line) => ODD_CHAR.test(line));
-}
-var patchOddText = "Refused: symcc can't read this patch's file names safely; remove control characters (like \\r) and odd line breaks from its '***' lines.";
-var str2 = (v) => typeof v === "string" ? v : "";
-var quoted = (parts) => parts.map((s) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`).join(" ");
-function commandOf(v) {
-  if (typeof v === "string") return v;
-  if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string")) return quoted(v);
-  return "";
-}
-function argsObject(args) {
-  if (args && typeof args === "object" && !Array.isArray(args)) return args;
-  if (typeof args === "string" && args.trimStart().startsWith("{")) {
-    try {
-      const v = JSON.parse(args);
-      if (v && typeof v === "object" && !Array.isArray(v)) return v;
-    } catch {
-    }
-  }
-  return {};
-}
-function patchTexts(toolArgs) {
-  const f = argsObject(toolArgs);
-  return [typeof toolArgs === "string" ? toolArgs : "", str2(f.input), str2(f.patch), str2(f.patchText)];
-}
-function copilotTouches(dir, toolName2, toolArgs) {
-  if (READ_ONLY_TOOLS.has(toolName2)) return [];
-  const f = argsObject(toolArgs);
-  const file = (p) => ({ path: normalPath(isAbsolute(p) ? p : `${dir}/${p}`) });
-  const shell = (c) => c.trim() ? [{ command: c }] : [];
-  if (toolName2 === "apply_patch") return [...new Set(patchTexts(toolArgs).flatMap(patchFiles))].map(file);
-  if (FILE_TOOLS.has(toolName2)) return toolName2 === "str_replace_editor" && f.command === "view" ? [] : str2(f.path) ? [file(str2(f.path))] : [];
-  if (SHELL_TOOLS.has(toolName2)) return shell(commandOf(f.command));
-  if (SHELL_INPUT_TOOLS.has(toolName2)) return shell(str2(f.input));
-  return [];
-}
-var splitShellText = "Refused: symcc workers run each shell command on its own; send the whole command in one bash call (no shellId, no async, no write_bash).";
-function splitShell(tool, args) {
-  if (SHELL_INPUT_TOOLS.has(tool)) return true;
-  if (!SHELL_TOOLS.has(tool)) return false;
-  const f = argsObject(args);
-  return f.shellId !== void 0 && f.shellId !== null || f.async !== void 0 && f.async !== false;
-}
-function shellWrap(dir, tool, command) {
-  if (Array.isArray(command)) {
-    return ["bash", "-c", 'cd -- "$0" || exit 1\nexec "$@"', dir, ...command];
-  }
-  if (tool === "powershell") {
-    const child = `Set-Location -LiteralPath ${psQuote(dir)} -ErrorAction Stop
-${command}`;
-    return `$null | & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -EncodedCommand ${utf16Base64(child)}`;
-  }
-  return `( cd -- ${shQuote(dir)} || exit 1
-exec bash -c ${shQuote(command)}
-) </dev/null`;
-}
-var shQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
-var psQuote = (s) => `'${s.replace(/['‘’‚‛]/g, (m) => m + m)}'`;
-function utf16Base64(s) {
-  const bytes = [];
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    bytes.push(c & 255, c >> 8);
-  }
-  const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 3) {
-    const [a, b, c] = [bytes[i], bytes[i + 1], bytes[i + 2]];
-    const n = a << 16 | (b ?? 0) << 8 | (c ?? 0);
-    out += abc[n >> 18 & 63] + abc[n >> 12 & 63] + (b === void 0 ? "=" : abc[n >> 6 & 63]) + (c === void 0 ? "=" : abc[n & 63]);
-  }
-  return out;
-}
-var shellUnreadText = "Refused: symcc couldn't read this shell command; give the command as one text.";
-var patchNoFilesText = "Refused: symcc couldn't find which files this patch changes; give each file a '*** Add File: ', '*** Update File: ' or '*** Delete File: ' line.";
-var deny = (reason) => ({ permissionDecision: "deny", permissionDecisionReason: reason });
-async function preToolUse(host, dir, agentId, input, kindOf3) {
-  try {
-    useName(host);
-    const tool = typeof input?.toolName === "string" ? input.toolName : "";
-    const call = await toolCall(host, `copilot:${tool || "unknown"}`, agentId, {});
-    if (call && "deny" in call) return deny(call.deny);
-    if (agentId && !knownTool(tool)) return deny(unknownToolText(tool));
-    if (agentId && splitShell(tool, input?.toolArgs)) return deny(splitShellText);
-    const args = argsObject(input?.toolArgs);
-    const command = args.command;
-    const shellCall = !!agentId && SHELL_TOOLS.has(tool);
-    if (shellCall && typeof command !== "string" && !(Array.isArray(command) && command.length && command.every((x) => typeof x === "string"))) return deny(shellUnreadText);
-    if (agentId && tool === "apply_patch" && patchTexts(input?.toolArgs).some(patchOddHeader)) return deny(patchOddText);
-    const touches = copilotTouches(dir, tool, input?.toolArgs);
-    if (agentId && tool === "apply_patch" && !touches.length) return deny(patchNoFilesText);
-    for (const touch of touches) {
-      const why2 = await toolCheck(host, agentId, touch, dir, kindOf3);
-      if (why2) return deny(why2);
-    }
-    if (!shellCall) return void 0;
-    const wrapped = { ...args, command: shellWrap(normalPath(dir), tool, command) };
-    return { modifiedArgs: typeof input?.toolArgs === "string" ? JSON.stringify(wrapped) : wrapped };
-  } catch (err) {
-    const why2 = toolCheckFailed(host, agentId, { kind: "error", message: err?.message ?? String(err) });
-    return why2 ? deny(why2) : void 0;
-  }
-}
-
-// guard.ts
-var copilotGuard = (agent) => async (call) => {
-  const r = await preToolUse(agent.host, agent.dir, agent.agentId, call, async () => "symcc");
-  if (!r) return void 0;
-  return r.permissionDecision === "deny" ? { deny: r.permissionDecisionReason } : { args: r.modifiedArgs };
-};
-
 // board.ts
-import { mkdir as mkdir4, readFile as readFile4, readdir as readdir3, stat as stat3, writeFile as writeFile3 } from "node:fs/promises";
-import { homedir as homedir6 } from "node:os";
-import { basename as basename3, isAbsolute as isAbsolute3, join as join7 } from "node:path";
+import { mkdir as mkdir5, readFile as readFile5, readdir as readdir3, stat as stat4, writeFile as writeFile3 } from "node:fs/promises";
+import { homedir as homedir8 } from "node:os";
+import { basename as basename5, isAbsolute as isAbsolute4, join as join10 } from "node:path";
 var NETWORK_ERROR = /network request failed|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|getaddrinfo|socket hang up|proxy/i;
 var CHAT_KEPT = 300;
 var TURN_STEPS_KEPT = 120;
@@ -71580,6 +72337,7 @@ function statusOf(v) {
   const r = v.counts.running;
   return { do: "status", text: r ? `$(pulse) symcc: ${r} running` : "symcc", tooltip: r ? v.lanes.map((l) => `${l.id} ${l.title}`).join("  \n") : "Nothing needs you. Open the board", needs: 0 };
 }
+var NO_FOLDER_PICKER = "Update the symcc extension to pick a folder here.";
 function openBoard(o) {
   const s = o.session;
   const service = o.choices.find((c) => c.id === o.agents)?.name ?? o.agents;
@@ -71604,18 +72362,18 @@ function openBoard(o) {
     if (!o.stateDir) return;
     const dir = o.stateDir;
     const text2 = JSON.stringify(data);
-    writing = writing.then(() => mkdir4(dir, { recursive: true })).then(() => writeFile3(join7(dir, file), text2)).catch((err) => o.log?.(`couldn't keep ${file}: ${err.message}`));
+    writing = writing.then(() => mkdir5(dir, { recursive: true })).then(() => writeFile3(join10(dir, file), text2)).catch((err) => o.log?.(`couldn't keep ${file}: ${err.message}`));
   };
   const kept = async (file) => {
     if (!o.stateDir) return void 0;
-    return readFile4(join7(o.stateDir, file), "utf8").then(
+    return readFile5(join10(o.stateDir, file), "utf8").then(
       (t) => JSON.parse(t),
       () => void 0
     );
   };
-  const confirm = (text2, button, detail) => new Promise((resolve5) => {
+  const confirm = (text2, button, detail) => new Promise((resolve6) => {
     const id = nextConfirm++;
-    confirms.set(id, resolve5);
+    confirms.set(id, resolve6);
     o.editor({ do: "confirm", id, text: text2, button, ...detail ? { detail } : {} });
   });
   const addChat = (who, text2, more = {}) => {
@@ -71690,7 +72448,7 @@ function openBoard(o) {
     );
   };
   const worktreeAction = async (dir, action, file) => {
-    const name = basename3(dir);
+    const name = basename5(dir);
     if (action === "window") o.editor({ do: "open-folder", path: dir });
     else if (action === "terminal") o.editor({ do: "terminal", cwd: dir, name: `${name} worktree` });
     else if (action === "reveal") o.editor({ do: "reveal", path: dir });
@@ -71699,7 +72457,7 @@ function openBoard(o) {
       return "Copied the folder's path.";
     } else if (action === "changes") o.editor({ do: "show-text", name: `${name} changes.diff`, language: "diff", content: await s().worktrees.diff(dir) });
     else if (action === "file" && file) {
-      const there = await stat3(join7(dir, file)).then(
+      const there = await stat4(join10(dir, file)).then(
         () => true,
         () => false
       );
@@ -71716,21 +72474,21 @@ function openBoard(o) {
     return "";
   };
   const openFile = async (name, line) => {
-    const full = name.startsWith("~/") ? join7(homedir6(), name.slice(2)) : isAbsolute3(name) ? name : join7(o.root, name);
-    let found = await stat3(full).catch(() => null) ? full : void 0;
-    if (!found && !isAbsolute3(name) && !name.startsWith("~/")) {
-      const dir = join7(o.root, view?.dir ?? ".symcc", "worktrees");
+    const full = name.startsWith("~/") ? join10(homedir8(), name.slice(2)) : isAbsolute4(name) ? name : join10(o.root, name);
+    let found = await stat4(full).catch(() => null) ? full : void 0;
+    if (!found && !isAbsolute4(name) && !name.startsWith("~/")) {
+      const dir = join10(o.root, view?.dir ?? ".symcc", "worktrees");
       const ids = await readdir3(dir).catch(() => []);
-      const there = (await Promise.all(ids.map(async (id) => await stat3(join7(dir, id, name)).catch(() => null) ? join7(dir, id, name) : null))).filter((x) => !!x);
+      const there = (await Promise.all(ids.map(async (id) => await stat4(join10(dir, id, name)).catch(() => null) ? join10(dir, id, name) : null))).filter((x) => !!x);
       if (there.length === 1) found = there[0];
     }
     if (!found) throw new Error(`There's no ${name} in this project.`);
-    if ((await stat3(found)).isDirectory()) return o.editor({ do: "open-file", path: found, folder: true });
+    if ((await stat4(found)).isDirectory()) return o.editor({ do: "open-file", path: found, folder: true });
     o.editor({ do: "open-file", path: found, ...line ? { line } : {} });
   };
   const openSession = async (agent, title) => {
-    const file = join7(o.root, sessionPath(view?.dir ?? ".symcc", agent));
-    const saved = await readFile4(file, "utf8").then(readSteps, () => []);
+    const file = join10(o.root, sessionPath(view?.dir ?? ".symcc", agent));
+    const saved = await readFile5(file, "utf8").then(readSteps, () => []);
     o.editor({ do: "show-text", name: `${agent}.md`, language: "markdown", content: sessionMarkdown(title, saved.length ? saved : steps[agent] ?? []) });
   };
   const answerOf = async (m) => {
@@ -71759,6 +72517,14 @@ function openBoard(o) {
     }
     if (m.type === "command") return s().command(m.name, m.args ?? "");
     if (m.type === "worktree") return worktreeAction(m.path, m.action, m.file);
+    const made = (a) => {
+      if (!a.ok) throw new Error(a.text);
+      return a.text;
+    };
+    if (m.type === "setting") return made(await s().setting(m));
+    if (m.type === "def") return made(await s().def(m));
+    if (m.type === "project") return made(await s().project(m));
+    if (m.type === "scout-set") return made(await s().scoutSet(m));
     if (m.type === "act") {
       if (!PANEL_ACTIONS2.includes(m.action)) throw new Error(`unknown action: ${String(m.action)}`);
       const act = (words) => s().act(m.task, m.action, words ?? "");
@@ -71806,6 +72572,8 @@ function openBoard(o) {
       if (m.type === "session") return void openSession(m.agent, m.title).catch((err) => o.log?.(`couldn't read the session: ${err.message}`));
       if (m.type === "open-file") return void openFile(m.path, m.line).catch((err) => o.editor({ do: "notify", level: "warning", text: err.message }));
       if (m.type === "worktrees") return void sendWorktrees();
+      if (m.type === "editor-setting" || m.type === "open-settings") return;
+      if (m.type === "pick-folder") return post({ type: "reply", id: m.id, ok: false, text: NO_FOLDER_PICKER }, surface);
       if (!("id" in m)) return;
       const reply = (ok, text2) => post({ type: "reply", id: m.id, ok, text: text2 }, surface);
       try {
@@ -71840,7 +72608,7 @@ function openBoard(o) {
       post({ type: "step", agent, step });
     },
     onToast: (text2) => o.editor({ do: "toast", text: text2 }),
-    onOpen: () => o.editor({ do: "open-board", quiet: true }),
+    onOpen: (page) => o.editor({ do: "open-board", ...page ? { page } : {}, quiet: true }),
     idle: () => writing
   };
 }
@@ -71849,8 +72617,8 @@ function openBoard(o) {
 var PROTOCOL = 1;
 
 // main.ts
-var HERE = dirname6(fileURLToPath2(import.meta.url));
-var PLUGIN_ROOT2 = resolve4(HERE, basename4(HERE) === "editor" ? ".." : basename4(HERE) === "dist" ? "../../.." : "../..");
+var HERE = dirname8(fileURLToPath3(import.meta.url));
+var PLUGIN_ROOT2 = resolve5(HERE, basename6(HERE) === "editor" ? ".." : basename6(HERE) === "dist" ? "../../.." : "../..");
 function parseOptions(argv) {
   const opts = {};
   for (let i = 0; i < argv.length; i++) {
@@ -71867,8 +72635,11 @@ var AGENT_CHOICES = [
   { id: "cursor", name: "Cursor" },
   { id: "copilot", name: "GitHub Copilot" }
 ];
+function safetyOf(opts) {
+  return { toolList: opts["tool-list"] !== "off", checkCalls: opts["check-calls"] !== "off", undoCheck: opts["undo-check"] !== "off" };
+}
 function sdkFor(agents) {
-  if (agents === void 0 || agents === "cursor") return cursorSdk();
+  if (agents === void 0 || agents === "cursor") return cursorSdk({ guard: cursorGuard });
   if (agents === "copilot") return copilotSdk({ guard: copilotGuard });
   throw new Error(`--agents is one of ${AGENT_CHOICES.map((c) => c.id).join(", ")}, not ${agents}`);
 }
@@ -71954,9 +72725,16 @@ async function main() {
   const debug = process.env.SYMCC_DEBUG ? (line) => void process.stderr.write(`[symcc] ${line}
 `) : void 0;
   const sdk = sdkFor(opts.agents);
+  const asked = sandboxSetting(opts.sandbox, opts["sandbox-writable"], homedir9());
+  const cursor = opts.agents === void 0 || opts.agents === "cursor";
+  const noSandboxWhy = !asked ? void 0 : !cursor ? `symcc's sandbox is for Cursor's agents only: ${sdk.name}'s workers run their shell commands without it` : await noSandboxHere();
+  const noSandbox = noSandboxWhy === void 0 ? void 0 : cursor ? noSandboxHereText(noSandboxWhy) : `symcc.safety.sandbox is on, but ${noSandboxWhy}.`;
+  const sandbox = noSandbox ? void 0 : asked;
+  if (noSandbox) debug?.(noSandbox);
   const root = opts.root ?? process.cwd();
   const pluginRoot = opts["plugin-root"] ?? PLUGIN_ROOT2;
-  const ready2 = { event: "ready", version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL };
+  const safety = safetyOf(opts);
+  const ready2 = { event: "ready", version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...asked ? { sandbox: !!sandbox } : {}, safety };
   const env = process.env;
   let session;
   const board = openBoard({
@@ -71984,9 +72762,15 @@ async function main() {
     onToast: (text2) => tty ? say(`* ${text2}`) : board.onToast(text2),
     onStatus: (text2) => tty ? text2 && say(`[status] ${text2}`) : void 0,
     onView: (view) => tty ? void 0 : board.onView(view),
-    onOpen: () => tty ? void 0 : board.onOpen(),
+    onOpen: (page) => tty ? void 0 : board.onOpen(page),
     onStep: (agent, step) => tty ? void 0 : board.onStep(agent, step),
-    ...debug ? { log: debug } : {}
+    ...debug ? { log: debug } : {},
+    // the Cursor SDK's login is not for the workers' commands: the folder it is kept in shows empty to them, and the
+    // key in the environment is dropped from theirs
+    ...sandbox ? { sandbox: { ...sandbox, hide: [join11(homedir9(), ".cursor", "sdk")], unset: SDK_KEYS } } : {},
+    ...asked && noSandboxWhy !== void 0 ? { noSandbox: { why: noSandboxWhy, write: asked.write } } : {},
+    ...safety,
+    agents: AGENT_CHOICES.find((c) => c.id === (opts.agents ?? AGENT_CHOICES[0].id)) ?? AGENT_CHOICES[0]
   });
   let stopping;
   const stop = (why2) => void (stopping ??= s.close(why2).catch((err) => void process.stderr.write(`[symcc] close failed: ${err.message}
@@ -71998,6 +72782,7 @@ async function main() {
   lines.on("close", () => stop("the editor closed symcc"));
   if (!tty) {
     out(ready2);
+    if (noSandbox) out({ event: "editor", action: { do: "notify", level: "warning", text: noSandbox } });
     void board.start().catch((err) => debug?.(`the board didn't start: ${err.message}`));
     lines.on("line", (line) => {
       if (!line.trim()) return;
@@ -72033,6 +72818,7 @@ async function main() {
     return;
   }
   say(`symcc on ${sdk.name}, project ${opts.root ?? process.cwd()}. Type to the lead; /tool <name> [json], /<command> [args], /quit.`);
+  if (noSandbox) say(`* ${noSandbox}`);
   lines.on("line", (line) => {
     const t = line.trim();
     if (!t) return;
@@ -72055,6 +72841,7 @@ main().catch((err) => {
 export {
   AGENT_CHOICES,
   parseOptions,
+  safetyOf,
   sdkFor
 };
 /*! Bundled license information:
