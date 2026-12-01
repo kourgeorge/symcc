@@ -1,6 +1,8 @@
 # Publishes the VS Code and Cursor extension (hosts/vscode/extension, kourgeorge.symcc) to the VS Code Marketplace
 # and Open VSX when a tag vscode-v<version> is pushed. docs/releasing.md has the steps and the one-time setup.
 # The Marketplace login is Trusted Publishing (no secret; vsce publish --oidc). The secret OVSX_PAT is an Open VSX token.
+# Open VSX is optional: without OVSX_PAT that step is skipped and only the VS Code Marketplace gets the release
+# (Cursor users then have no store to install from).
 name: release-extension
 
 on:
@@ -63,7 +65,14 @@ jobs:
       # --skip-duplicate: re-running the job after one store failed publishes to the other only
       - name: Publish to the VS Code Marketplace
         run: npx -y "$VSCE" publish --oidc --skip-duplicate --packagePath "symcc-$VERSION.vsix"
+      # Optional: secrets can't be read in `if:`, so the secret goes into an env var first
       - name: Publish to Open VSX
+        if: env.OVSX_PAT != ''
         run: npx -y "$OVSX" publish --skip-duplicate "symcc-$VERSION.vsix"
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+      - name: Open VSX skipped
+        if: env.OVSX_PAT == ''
+        run: echo "::notice::OVSX_PAT is not set, so Open VSX was skipped"
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}

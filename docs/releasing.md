@@ -64,6 +64,8 @@ The extension's version is always symcc's version (`.claude-plugin/plugin.json`)
 5. `.github/workflows/release-extension.yml` runs. It checks that the tag matches the version and that the CHANGELOG
    has its section, type-checks, runs the lookup tests, packages one VSIX for all platforms, keeps it as the run's
    artifact, then publishes it to the VS Code Marketplace and to Open VSX. vsce and ovsx are pinned in the workflow.
+   Open VSX is optional: when the secret `OVSX_PAT` is not set, that step is skipped (with a notice in the run) and
+   only the VS Code Marketplace gets the release. Cursor users then have no store to install from.
 6. Check both pages a few minutes later:
    [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=kourgeorge.symcc) and
    [Open VSX](https://open-vsx.org/extension/kourgeorge/symcc). Installed copies update on their own.
@@ -91,13 +93,13 @@ George owns the publisher and the secrets. Once:
    - Sources: [Publishing Extensions, Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
      and the [Microsoft announcement](https://developer.microsoft.com/blog/trusted-publishing-visual-studio-marketplace).
      The docs name no minimum vsce version; that 4.1.1 has `--oidc` was checked in its published package.
-2. **Open VSX.**
+2. **Open VSX** (optional; without it Cursor users have no store to install from).
    - Sign in at [open-vsx.org](https://open-vsx.org) with GitHub. In your profile, log in with an Eclipse account and
      sign the Open VSX Publisher Agreement.
    - Make an access token (Settings, Access Tokens).
    - Create the namespace: `npx ovsx@1.4.0 create-namespace kourgeorge -p <token>`.
 3. **GitHub.** In `kourgeorge/symcc`, Settings, Secrets and variables, Actions, add one repository secret:
-   `OVSX_PAT` (the Open VSX token). The Marketplace needs no secret.
+   `OVSX_PAT` (the Open VSX token; leave it out to skip Open VSX). The Marketplace needs no secret.
 
 ## The protocol number
 
