@@ -60,6 +60,16 @@ export type SdkSendOptions = { mode?: 'agent' | 'plan'; model?: SdkModel; images
 /** `summarize` condenses the conversation to free context (a run, like a turn), where the SDK can. */
 export type SdkAgent = { id: string; send: (text: string, o?: SdkSendOptions) => Promise<SdkRun>; summarize?: () => Promise<SdkRun>; close: () => Promise<void> }
 
+/**
+ * What an agent's send throws, before anything is sent, when its conversation can't go on on the turn's model (another
+ * runtime runs it, or its runtime can't switch to it): a new agent on that model has to take over. `why` in a few words.
+ */
+export class NewAgentNeeded extends Error {
+  constructor(readonly why: string) {
+    super(`a new conversation is needed: ${why}`)
+  }
+}
+
 /** Which of Cursor's own settings an agent loads: the project's rules, skills, AGENTS.md and MCP servers, the plugins'. */
 export type SdkSettingSource = 'project' | 'plugins'
 
@@ -85,6 +95,9 @@ export type SdkAgentOptions = { model: string; cwd: string; tools: Record<string
  * one for; `models` lists the models the account can use, where the SDK can; `close` lets go of what the SDK started;
  * `guard`: symcc's guard for this SDK's tool names, bound to one agent and the folder it runs in (no `agentId`: the
  * lead), handed to each agent as its SdkAgentOptions.guard; absent, nothing is checked before a call runs.
+ * `runtimeOf`: which runtime runs model `model`, where the Sdk has more than one (absent: one runs them all); an
+ * agent's conversation can't move to a model another runtime runs, and the shell commands of an agent on one where
+ * `sandboxed` says false can't be wrapped in symcc's sandbox.
  */
 export type Sdk = {
   name: string
@@ -93,6 +106,7 @@ export type Sdk = {
   models?: () => Promise<SdkModelInfo[]>
   close?: () => Promise<void>
   guard?: (agent: { host: Host; dir: string; agentId?: string }) => SdkToolGuard
+  runtimeOf?: (model: string) => { id: string; name: string; sandboxed: boolean }
 }
 
 type CursorSdkModule = typeof import('@cursor/sdk')
@@ -267,8 +281,11 @@ export function stepOf(m: SdkMessage): SdkStep | undefined {
   return undefined
 }
 
-/** `env`: where the proxy is read from (the process's when absent); `load`: the SDK's module (a test's fake; the real one when absent). */
-export type CursorSdkOptions = { env?: Record<string, string | undefined>; guard?: Sdk['guard']; load?: () => Promise<CursorSdkModule> }
+/**
+ * `env`: where the proxy is read from (the process's when absent); `load`: the SDK's module (a test's fake; the real one
+ * when absent); `key`: the Cursor API key the owner keeps in the editor now, else the SDK's own sign-in.
+ */
+export type CursorSdkOptions = { env?: Record<string, string | undefined>; guard?: Sdk['guard']; load?: () => Promise<CursorSdkModule>; key?: () => string | undefined }
 
 /**
  * Cursor's agents as the host's Sdk. Behind a proxy (HTTPS_PROXY), fetch and node:https go through it and the agent
@@ -309,7 +326,8 @@ export function cursorSdk(o: CursorSdkOptions = {}): Sdk {
       // types list only the override*Executor fields there, hence the cast
       const guarded = a.guard ? { resourceProviderOptions: providerGuards(a.guard, tally.asked) as never } : {}
       const local = { cwd: a.cwd, customTools, ...(a.settings?.length ? { settingSources: [...a.settings] } : {}), ...guarded }
-      const agent = await Agent.create({ model: { id: a.model }, local, disallowedTools: [...a.disallowedTools], ...(a.allowedTools ? { tools: [...a.allowedTools] } : {}) })
+      const apiKey = o.key?.()
+      const agent = await Agent.create({ model: { id: a.model }, local, disallowedTools: [...a.disallowedTools], ...(a.allowedTools ? { tools: [...a.allowedTools] } : {}), ...(apiKey ? { apiKey } : {}) })
       return {
         id: agent.agentId,
         async send(text, so) {
@@ -323,7 +341,8 @@ export function cursorSdk(o: CursorSdkOptions = {}): Sdk {
     },
     async models() {
       const { Cursor } = await load()
-      return modelInfos((await Cursor.models.list()) as unknown as ModelListItem[])
+      const apiKey = o.key?.()
+      return modelInfos((await (apiKey ? Cursor.models.list({ apiKey }) : Cursor.models.list())) as unknown as ModelListItem[])
     },
   }
 }

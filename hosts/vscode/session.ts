@@ -129,8 +129,10 @@ export type CursorSession = {
   message: (text: string, images?: readonly SdkImage[], queue?: boolean) => Promise<{ said?: string; sent?: LeadSent }>
   /** the slash commands the lead chat offers: symcc's and the skills */
   slash: () => Promise<SlashItem[]>
-  /** the models the account can use (none where the SDK can't list them) */
+  /** the models the account can use (none where the SDK can't list them), and the owner's own */
   models: () => Promise<SdkModelInfo[]>
+  /** the models are listed again next time: the owner's own providers changed */
+  forgetModels: () => void
   /** the board panel's view now */
   view: () => PanelView
   /** the newest steps of each agent this session ran (the lead's under "lead") */
@@ -467,11 +469,14 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       const mine = (await skills()).filter(k => !taken.has(k.name)).map((k): SlashItem => ({ name: k.name, description: k.description, kind: 'skill', scope: k.scope, ...(k.argumentHint ? { hint: k.argumentHint } : {}) }))
       return [...own, ...mine]
     },
-    models: () =>
-      (models ??= (o.sdk.models?.() ?? Promise.resolve([])).catch(err => {
-        models = undefined
+    models: () => {
+      const listed = (models ??= (o.sdk.models?.() ?? Promise.resolve([])).catch(err => {
+        if (models === listed) models = undefined
         throw err
-      })),
+      }))
+      return listed
+    },
+    forgetModels: () => void (models = undefined),
     view: () => shown,
     steps: () => Object.fromEntries(steps),
     act: async (task, action, text) => {

@@ -5,7 +5,7 @@ import { test, expect } from 'bun:test'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openBoard, type BoardOptions, type BoardSession } from '../board'
-import type { EditorAction, Surface } from '../contract'
+import type { EditorAction, Provider, Surface } from '../contract'
 import type { LeadChoice } from '../lead'
 import type { ModelInfo, PanelNeed, PanelOrgNote, PanelView, PanelWorktree, ToWebview } from '../protocol'
 import { until } from './fake-sdk'
@@ -303,4 +303,93 @@ test('a new need notifies once, the first view notifies nothing, and the status 
   expect(t.editor.filter(a => a.do === 'status').length).toBe(2)
   t.b.onView(viewOf({ on: false, off: 'symcc is off here' }))
   expect(t.editor.at(-1)).toEqual({ do: 'status', text: 'symcc: off', tooltip: 'symcc is off here', needs: 0 })
+})
+
+const QWEN = { id: 'lab/qwen3', label: 'Qwen 3', provider: 'Lab vLLM', options: [], variants: [] } as unknown as ModelInfo
+const LAB: Provider = { id: 'lab', name: 'Lab vLLM', type: 'openai', baseUrl: 'http://127.0.0.1:8000/v1', models: [{ id: 'qwen3' }] }
+
+/** A board whose session lists `list()` as the models. */
+function boardListing(list: () => ModelInfo[], o: Partial<BoardOptions> = {}) {
+  const { session } = fakeSession(() => viewOf())
+  return board({ ...o, session: () => ({ ...session, models: async () => list() }) as BoardSession })
+}
+
+test("the owner's own models: the menus get the list again when their providers change; a saved lead model of theirs stays until their providers are known, and goes back to the default once they don't list it", async () => {
+  const stateDir = await mkdtemp('/tmp/symcc-board-')
+  await writeFile(join(stateDir, 'lead-cursor.json'), JSON.stringify({ mode: 'agent', model: { id: 'lab/qwen3' }, modelLabel: 'Qwen 3' }))
+  let list = [MODEL]
+  let known = false
+  const t = boardListing(() => list, { stateDir, modelsKnown: () => known })
+  const leadModel = () => (t.sent.filter(x => x.m.type === 'lead').at(-1)!.m as Extract<ToWebview, { type: 'lead' }>).settings.model?.id
+  const listed = () => (t.sent.filter(x => x.m.type === 'models').at(-1)?.m as Extract<ToWebview, { type: 'models' }> | undefined)?.models.map(m => m.id)
+  await t.b.start()
+  await until(() => listed() !== undefined, 5000, 'the models')
+  expect(leadModel()).toBe('lab/qwen3')
+
+  known = true
+  list = [MODEL, QWEN]
+  await t.b.modelsChanged()
+  expect([listed(), leadModel()]).toEqual([['m-1', 'lab/qwen3'], 'lab/qwen3'])
+
+  list = [MODEL]
+  await t.b.modelsChanged()
+  expect([listed(), leadModel()]).toEqual([['m-1'], undefined])
+})
+
+test("the lead's new conversation on another runtime is a note in the chat, naming the model as the menus do", async () => {
+  const t = boardListing(() => [MODEL, QWEN])
+  await t.b.start()
+  await until(() => t.sent.some(x => x.m.type === 'models'), 5000, 'the models')
+  t.b.onLead({ type: 'new-conversation', model: 'lab/qwen3', why: 'it runs on another runtime' })
+  t.b.onLead({ type: 'new-conversation', model: 'gone/x', why: 'it runs on another runtime' })
+  const chat = t.sent.filter(x => x.m.type === 'chat').at(-1)!.m as Extract<ToWebview, { type: 'chat' }>
+  expect(chat.items.slice(-2).map(c => [c.who, c.text])).toEqual([
+    ['note', 'The lead starts a new conversation on Qwen 3 (Lab vLLM): it runs on another runtime.'],
+    ['note', 'The lead starts a new conversation on gone/x: it runs on another runtime.'],
+  ])
+})
+
+test("a provider's check: its steps go to the page that asked, then the reply says in a line how it went; one that can't be checked at all is not ok, in plain words", async () => {
+  const checked: unknown[] = []
+  const check: BoardOptions['checkProvider'] = async (p, what, model) => {
+    checked.push([p.id, what, model])
+    if (what === 'models')
+      return {
+        steps: [
+          { step: 'Reach 127.0.0.1:8000', ok: true, text: '127.0.0.1:8000 answered (HTTP 200)', ms: 4 },
+          { step: 'The key', ok: true, text: 'The server took the key' },
+          { step: 'The models', ok: true, text: '2 models' },
+        ],
+        models: [{ id: 'qwen3', contextTokens: 32768 }, { id: 'llama' }],
+      }
+    return {
+      steps: [
+        { step: 'Start the runtime', ok: true, text: 'The GitHub Copilot runtime is running', ms: 900 },
+        { step: `${model} answers`, ok: false, text: 'the model gave no answer', ms: 1200 },
+      ],
+    }
+  }
+  const t = board({ checkProvider: check })
+  await t.b.fromWebview({ type: 'provider-check', id: 4, provider: LAB, what: 'models' }, 'side')
+  expect(t.sent.map(x => [x.m.type, x.surface])).toEqual([
+    ['provider-checked', 'side'],
+    ['reply', 'side'],
+  ])
+  expect(t.sent[0]!.m).toEqual({ type: 'provider-checked', id: 4, provider: 'lab', steps: (await check(LAB, 'models')).steps, models: [{ id: 'qwen3', contextTokens: 32768 }, { id: 'llama' }] })
+  expect(t.replies().at(-1)).toEqual({ type: 'reply', id: 4, ok: true, text: '2 models' })
+
+  // a test with no model named takes the provider's first
+  await t.b.fromWebview({ type: 'provider-check', id: 5, provider: LAB, what: 'test' }, 'panel')
+  expect(checked.at(-1)).toEqual(['lab', 'test', 'qwen3'])
+  expect(t.replies().at(-1)).toEqual({ type: 'reply', id: 5, ok: true, text: 'qwen3 answers: the model gave no answer' })
+
+  await t.b.fromWebview({ type: 'provider-check', id: 6, provider: { ...LAB, id: 'Lab Server' }, what: 'models' }, 'panel')
+  expect(t.replies().at(-1)).toEqual({ type: 'reply', id: 6, ok: false, text: `"Lab Server" can't name a provider: use 1 to 40 lower-case letters, digits and -, starting with a letter or digit` })
+  await t.b.fromWebview({ type: 'provider-check', id: 7, provider: { ...LAB, models: [] }, what: 'test' }, 'panel')
+  expect(t.replies().at(-1)).toEqual({ type: 'reply', id: 7, ok: false, text: 'Lab vLLM has no model to test: add one first.' })
+  expect(t.sent.filter(x => x.m.type === 'provider-checked').length).toBe(2)
+
+  const old = board()
+  await old.b.fromWebview({ type: 'provider-check', id: 8, provider: LAB, what: 'models' }, 'panel')
+  expect(old.replies()).toEqual([{ type: 'reply', id: 8, ok: false, text: "This symcc can't check a provider." }])
 })

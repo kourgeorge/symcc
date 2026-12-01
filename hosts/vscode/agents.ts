@@ -208,12 +208,15 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       const e: Entry = { agent: { id, kind: a.kind === 'worker' ? 'worker' : 'scout', status: 'pending', name: a.name, description: a.description }, start: a, killed: false, ended: Promise.resolve() }
       const model = a.model && !CLAUDE_MODEL_WORDS.test(a.model) ? a.model : o.model
       const cwd = a.cwd ?? S.root
-      const sandbox = a.kind === 'worker' ? o.sandbox : undefined
+      const runtime = o.sdk.runtimeOf?.(model)
+      const unboxed = a.kind === 'worker' && !!o.sandbox && runtime?.sandboxed === false
+      const sandbox = a.kind === 'worker' && !unboxed ? o.sandbox : undefined
       const checked = o.guard?.(id, cwd)
       const guard = sandbox ? sandbox.guard(checked ?? (async () => undefined), id, cwd, outsideFolders(a)) : checked
       e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), ...(o.toolList === false ? {} : { allowedTools: allowedFor(a) }), ...(guard ? { guard } : {}) })
       entries.set(id, e)
       log(`${id} started (${a.kind}, ${model}) in ${cwd}`)
+      if (unboxed) o.onStep?.(id, { kind: 'status', text: `not sandboxed: this worker runs on ${model} through the ${runtime!.name} runtime, where symcc's sandbox can't wrap its shell commands. They run without it; symcc's guard still checks each one.` })
       const home = o.home ?? homedir()
       const skills = a.skills?.length ? roleSkillsText(a.skills, [...(await listSkills(cwd, home)), ...(S.root && S.root !== cwd ? await listSkills(S.root, undefined) : [])]) : ''
       void turn(id, e, withCursorPrompt(a) + (skills ? `\n\n${skills}` : '') + (sandbox ? `\n\n${sandbox.note(outsideFolders(a))}` : ''))

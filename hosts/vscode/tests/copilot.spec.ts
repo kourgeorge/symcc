@@ -5,7 +5,11 @@ import { test, expect } from 'bun:test'
 import { PLAN_NOTE, copilotCli, copilotModels, copilotSdk, excludedTools, protocolWords, readOnlyRefusal, type CliFs, type CopilotClient, type CopilotEvent, type CopilotModule, type CopilotPermissionRequest, type CopilotSession, type CopilotSessionConfig } from '../copilot'
 import { disallowedFor, sdkAgents } from '../agents'
 import type { AgentRunEnd } from '../../../hooks/app/symcc'
-import type { SdkStep, SdkToolCall } from '../sdk'
+import { NewAgentNeeded, type SdkStep, type SdkToolCall } from '../sdk'
+import { providersFrom } from '../providers'
+import { leadChat, type LeadEvent } from '../lead'
+import { OWN_NO_CLI } from '../sdk-router'
+import type { ModelsConfig } from '../contract'
 import { until } from './fake-sdk'
 
 type Emit = (type: string, data?: Record<string, unknown>, agentId?: string) => void
@@ -21,15 +25,18 @@ type FakeSession = CopilotSession & {
   abortedNow: Promise<void>
 }
 
-function fakeCopilot(script: Script, o: { signedIn?: () => boolean; models?: Parameters<typeof copilotModels>[0] } = {}) {
+function fakeCopilot(script: Script, o: { signedIn?: () => boolean; models?: Parameters<typeof copilotModels>[0]; setModel?: (model: string) => void } = {}) {
   const sessions: FakeSession[] = []
+  const deleted: string[] = []
   let starts = 0
   let stops = 0
+  let auths = 0
   const client = (): CopilotClient => ({
     start: async () => void starts++,
     stop: async () => void stops++,
-    getAuthStatus: async () => (o.signedIn?.() === false ? { isAuthenticated: false, statusMessage: 'no token' } : { isAuthenticated: true }),
+    getAuthStatus: async () => (auths++, o.signedIn?.() === false ? { isAuthenticated: false, statusMessage: 'no token' } : { isAuthenticated: true }),
     listModels: async () => [...(o.models ?? [])],
+    deleteSession: async id => void deleted.push(id),
     async createSession(config) {
       const handlers = new Set<(e: CopilotEvent) => void>()
       const emit: Emit = (type, data = {}, agentId) => {
@@ -51,7 +58,7 @@ function fakeCopilot(script: Script, o: { signedIn?: () => boolean; models?: Par
           return `m-${s.sent.length}`
         },
         abort: async () => ((s.aborted = true), aborted()),
-        setModel: async (model, mo) => void s.models.push({ model, ...(mo?.reasoningEffort ? { effort: mo.reasoningEffort } : {}) }),
+        setModel: async (model, mo) => (o.setModel?.(model), void s.models.push({ model, ...(mo?.reasoningEffort ? { effort: mo.reasoningEffort } : {}) })),
         disconnect: async () => void (s.closed = true),
         rpc: { timeline: { compact: async () => ({ success: true, summaryContent: 'We added a README.' }) } },
       }
@@ -67,7 +74,7 @@ function fakeCopilot(script: Script, o: { signedIn?: () => boolean; models?: Par
     } as unknown as CopilotModule['CopilotClient'],
     RuntimeConnection: { forSpawnedStdio: () => ({ kind: 'stdio' }) },
   }
-  return { sessions, load: async () => module, starts: () => starts, stops: () => stops }
+  return { sessions, deleted, load: async () => module, starts: () => starts, stops: () => stops, auths: () => auths }
 }
 
 /** A turn that answers `answer`, streamed in two pieces. */
@@ -398,4 +405,193 @@ test("the owner's copilot CLI is found on the PATH, else where its installers pu
   const local = 'C:\\Users\\d\\AppData\\Local'
   expect(copilotCli({ LOCALAPPDATA: local, USERPROFILE: 'C:\\Users\\d' }, 'win32', fs({ [`${local}\\Microsoft\\WinGet\\Links\\copilot.exe`]: '' }))).toBe(`${local}\\Microsoft\\WinGet\\Links\\copilot.exe`)
   expect(copilotCli({ PATH: '/usr/bin', HOME: '/home/d' }, 'linux', fs({}))).toBe(undefined)
+})
+
+const KEY = 'sk-lab-0123456789abcdef'
+const lab = { id: 'lab', name: 'Lab vLLM', type: 'openai', baseUrl: 'https://llm.example.com/v1', models: [{ id: 'meta-llama/Llama-3.3-70B', name: 'Llama 3.3 70B', contextTokens: 131072 }, { id: 'qwen3' }] }
+const OWN: ModelsConfig = { providers: providersFrom([lab, { ...lab, id: 'old', off: true }]).providers, keys: { lab: KEY, old: 'sk-old-0123456789' } }
+const ACCOUNT = [
+  { id: 'auto', name: 'Auto' },
+  { id: 'claude-opus-5.5', name: 'Claude Opus 5.5' },
+]
+
+test("with the owner's own providers, each session gets the ones that are on as its inference providers, with their keys, beside GitHub Copilot's models while signed in; the menus list the account's models, then the owner's", async () => {
+  const fake = fakeCopilot(answers('ok'), { models: ACCOUNT })
+  const sdk = copilotSdk({ load: fake.load, models: () => OWN })
+  await sdk.create({ model: 'lab/qwen3', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+  const c = fake.sessions[0]!.config
+  expect(c.model).toBe('lab/qwen3')
+  expect(c.inference!.providers).toEqual([{ name: 'lab', type: 'openai', baseUrl: 'https://llm.example.com/v1', apiKey: KEY }])
+  expect(c.inference!.models.map(m => [m.provider, m.id, m.maxContextWindowTokens])).toEqual([
+    ['lab', 'meta-llama/Llama-3.3-70B', 131072],
+    ['lab', 'qwen3', undefined],
+  ])
+  expect(c.github).toBe(undefined)
+  expect((await sdk.models!()).map(m => [m.id, m.provider ?? ''])).toEqual([
+    ['auto', ''],
+    ['claude-opus-5.5', ''],
+    ['lab/meta-llama/Llama-3.3-70B', 'Lab vLLM'],
+    ['lab/qwen3', 'Lab vLLM'],
+  ])
+
+  // no providers: a session as before them
+  const plain = fakeCopilot(answers('ok'))
+  await copilotSdk({ load: plain.load, models: () => ({ providers: [], keys: {} }) }).create({ model: 'auto', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+  expect([plain.sessions[0]!.config.inference, plain.sessions[0]!.config.github]).toEqual([undefined, undefined])
+})
+
+test("not signed in to GitHub Copilot but with providers of the owner's own: agents run on those only, the default on the first of them; one of the account's models is refused with what to do; once signed in, the account's run again", async () => {
+  let signedIn = false
+  const fake = fakeCopilot(answers('ok'), { signedIn: () => signedIn, models: ACCOUNT })
+  const sdk = copilotSdk({ load: fake.load, models: () => OWN })
+  const ends: AgentRunEnd[] = []
+  const agents = sdkAgents({ sdk, model: sdk.defaultModel, onEnd: (_id, e) => ends.push(e), onTool: async () => '' })
+  // a role that names a Claude Code model word runs on the default
+  await agents.spawn({ kind: 'worker', name: 'T-1', description: 'T-1', prompt: 'Add a README', cwd: '/tmp/w', model: 'sonnet' })
+  await until(() => ends.length === 1, 2000, 'the worker to end')
+  expect(ends[0]!.end.reason).toBe('answer')
+  expect(fake.sessions[0]!.config.model).toBe('lab/meta-llama/Llama-3.3-70B')
+  expect(fake.sessions[0]!.config.github).toEqual({ capi: { enabled: false } })
+  expect(fake.sessions[0]!.config.inference!.providers[0]!.apiKey).toBe(KEY)
+  const why = await sdk.create({ model: 'claude-opus-5.5', cwd: '/tmp/w', tools: {}, disallowedTools: [] }).then(
+    () => '',
+    (e: Error) => e.message,
+  )
+  expect(why).toBe("GitHub Copilot isn't signed in, so claude-opus-5.5 can't run: pick one of your own models for it, or run `copilot login` in a terminal (or set GH_TOKEN), then restart symcc")
+  expect((await sdk.models!()).map(m => m.id)).toEqual(['lab/meta-llama/Llama-3.3-70B', 'lab/qwen3'])
+
+  signedIn = true
+  await sdk.create({ model: 'claude-opus-5.5', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+  expect([fake.sessions.at(-1)!.config.model, fake.sessions.at(-1)!.config.github]).toEqual(['claude-opus-5.5', undefined])
+  expect(fake.starts()).toBe(1)
+  await agents.stopAll(100)
+})
+
+test("with the owner's providers gone and still no sign-in, the next agent is refused with how to sign in, and the runtime the agents before it run on keeps running", async () => {
+  let config = OWN
+  const fake = fakeCopilot(answers('ok'), { signedIn: () => false })
+  const sdk = copilotSdk({ load: fake.load, models: () => config })
+  await sdk.create({ model: 'lab/qwen3', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+  config = { providers: [], keys: {} }
+  const why = await sdk.create({ model: 'auto', cwd: '/tmp/w', tools: {}, disallowedTools: [] }).then(
+    () => '',
+    (e: Error) => e.message,
+  )
+  expect(why).toMatch(/isn't signed in \(no token\): run `copilot login`/)
+  expect([fake.stops(), fake.starts(), fake.sessions[0]!.closed]).toEqual([0, 1, false])
+})
+
+test("the Copilot runtime as Cursor's agents run the owner's models on it asks for no sign-in, never runs GitHub Copilot's models, and says what to install when there's no copilot CLI", async () => {
+  const fake = fakeCopilot(answers('ok'), { signedIn: () => false })
+  const sdk = copilotSdk({ load: fake.load, models: () => OWN, capi: false })
+  await sdk.create({ model: 'lab/qwen3', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+  expect(fake.auths()).toBe(0)
+  expect(fake.sessions[0]!.config.github).toEqual({ capi: { enabled: false } })
+  const none = await copilotSdk({ load: runtimes(() => undefined).load, env: {}, cli: () => undefined, models: () => OWN, capi: false, noCli: OWN_NO_CLI })
+    .create({ model: 'lab/qwen3', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+    .then(
+      () => '',
+      (e: Error) => e.message,
+    )
+  expect(none).toBe('symcc runs your own models on the GitHub Copilot runtime, and found no copilot CLI. Install it (npm install -g @github/copilot), then restart symcc. Or set COPILOT_CLI_PATH to it.')
+})
+
+test("a session switches between the account's models and the owner's with setModel; to one added since it started, or one the runtime won't switch to, a new session has to take over (NewAgentNeeded); between the account's own a refusal is the turn's error, as before", async () => {
+  let config = OWN
+  let refuse = ''
+  const fake = fakeCopilot(answers('ok'), {
+    setModel: m => {
+      if (m === refuse) throw new Error(`model ${m} is not available here (key ${KEY})`)
+    },
+  })
+  const agent = await copilotSdk({ load: fake.load, models: () => config }).create({ model: 'auto', cwd: '/tmp/p', tools: {}, disallowedTools: [] })
+  await (await agent.send('one', { model: { id: 'lab/qwen3' } })).wait()
+  await (await agent.send('two', { model: { id: 'claude-opus-5.5' } })).wait()
+  expect(fake.sessions[0]!.models.map(m => m.model)).toEqual(['lab/qwen3', 'claude-opus-5.5'])
+
+  config = { providers: providersFrom([lab, { ...lab, id: 'new' }]).providers, keys: {} }
+  const added = await agent.send('three', { model: { id: 'new/qwen3' } }).then(
+    () => undefined,
+    (e: unknown) => e,
+  )
+  expect(added instanceof NewAgentNeeded).toBe(true)
+  expect((added as NewAgentNeeded).why).toBe('it was added after this conversation started')
+
+  refuse = 'lab/qwen3'
+  const refused = await agent.send('four', { model: { id: 'lab/qwen3' } }).then(
+    () => undefined,
+    (e: unknown) => e,
+  )
+  expect(refused instanceof NewAgentNeeded).toBe(true)
+  expect((refused as NewAgentNeeded).why).toBe("GitHub Copilot didn't switch this conversation to it (model lab/qwen3 is not available here (key [key]))")
+
+  refuse = 'gpt-6'
+  const plain = await agent.send('five', { model: { id: 'gpt-6' } }).then(
+    () => undefined,
+    (e: unknown) => e,
+  )
+  expect([plain instanceof NewAgentNeeded, (plain as Error).message]).toEqual([false, `model gpt-6 is not available here (key ${KEY})`])
+  expect(fake.sessions.length).toBe(1)
+})
+
+test("the runtime's error in a turn has no key of the owner's in it", async () => {
+  const fake = fakeCopilot(async (_p, emit) => {
+    emit('session.error', { errorType: 'authentication', message: `401 from https://llm.example.com/v1: invalid key ${KEY}` })
+    emit('session.idle', {})
+  })
+  const agent = await copilotSdk({ load: fake.load, models: () => OWN }).create({ model: 'lab/qwen3', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+  const steps: SdkStep[] = []
+  const r = await (await agent.send('go', { onStep: s => steps.push(s) })).wait()
+  expect(r.error).toBe('401 from https://llm.example.com/v1: invalid key [key]')
+  expect(JSON.stringify(steps)).not.toContain(KEY)
+})
+
+test("on GitHub Copilot's agents, the lead switched to a model of the owner's its session can't take goes on in a new conversation, told in the chat, with the guide again", async () => {
+  let config: ModelsConfig = { providers: [], keys: {} }
+  const fake = fakeCopilot(answers('ok'))
+  const events: LeadEvent[] = []
+  const lead = leadChat({ sdk: copilotSdk({ load: fake.load, models: () => config }), cwd: '/tmp/p', model: 'auto', tools: () => ({}), guide: async () => 'GUIDE', onEvent: e => events.push(e) })
+  await lead.send('hello', 'owner')
+  await lead.idle()
+  config = OWN
+  lead.configure({ model: { id: 'lab/qwen3' } })
+  await lead.send('now on mine', 'owner')
+  await lead.idle()
+  expect(fake.sessions.map(s => s.config.model)).toEqual(['auto', 'lab/qwen3'])
+  expect(fake.sessions[0]!.closed).toBe(true)
+  expect(events.filter(e => e.type === 'new-conversation')).toEqual([{ type: 'new-conversation', model: 'lab/qwen3', why: 'it was added after this conversation started' }])
+  expect(fake.sessions[1]!.sent[0]!.prompt).toBe('GUIDE\n\n---\n\nnow on mine')
+  expect(events.filter(e => e.type === 'answer').length).toBe(2)
+  await lead.close()
+})
+
+test("a provider's test is a session of its own with only that provider (on, the model added when the page hasn't listed it yet) and its key, no GitHub Copilot model and no tool, needing no sign-in; it is always let go of, and a model that doesn't answer runs out of time", async () => {
+  const fake = fakeCopilot(
+    async (_p, emit) => {
+      emit('assistant.message', { messageId: 'a', content: ' Ready. ' })
+      emit('session.idle', {})
+    },
+    { signedIn: () => false },
+  )
+  const sdk = copilotSdk({ load: fake.load })
+  const provider = { ...providersFrom([lab]).providers[0]!, off: true }
+  expect(await sdk.ask({ provider, key: KEY, model: 'new-model', prompt: 'Answer with one word.', timeoutMs: 5000 })).toBe('Ready.')
+  const c = fake.sessions[0]!.config
+  expect(c.model).toBe('lab/new-model')
+  expect(c.github).toEqual({ capi: { enabled: false } })
+  expect([c.tools.definitions, c.tools.availableTools]).toEqual([[], []])
+  expect(c.inference!.providers).toEqual([{ name: 'lab', type: 'openai', baseUrl: 'https://llm.example.com/v1', apiKey: KEY }])
+  expect(c.inference!.models.map(m => m.id)).toEqual(['meta-llama/Llama-3.3-70B', 'qwen3', 'new-model'])
+  expect(c.permissions.onRequest({ kind: 'shell', commands: [{ identifier: 'ls', readOnly: true }] }).kind).toBe('reject')
+  expect([fake.sessions[0]!.closed, fake.deleted, fake.auths()]).toEqual([true, ['copilot-1'], 0])
+
+  const slow = fakeCopilot(async () => undefined)
+  const why = await copilotSdk({ load: slow.load })
+    .ask({ provider, key: KEY, model: 'qwen3', prompt: 'Answer with one word.', timeoutMs: 1000 })
+    .then(
+      () => '',
+      (e: Error) => e.message,
+    )
+  expect(why).toBe('no answer within 1 s')
+  expect([slow.sessions[0]!.aborted, slow.sessions[0]!.closed, slow.deleted]).toEqual([true, true, ['copilot-1']])
 })

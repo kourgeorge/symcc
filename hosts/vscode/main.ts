@@ -15,13 +15,16 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { openCursorSession, type CursorSession } from './session'
 import { cursorSdk } from './sdk'
-import { copilotSdk } from './copilot'
+import { copilotSdk, type CopilotSdk } from './copilot'
 import { copilotGuard, cursorGuard } from './guard'
 import { SDK_KEYS, noSandboxHere, noSandboxHereText, sandboxSetting } from './sandboxes'
 import { MODES, PANEL_ACTIONS, openBoard } from './board'
+import { afterModels, modelsStore, type ModelsStore } from './models-config'
+import { listProviderModels, testProviderModel } from './provider-check'
+import { OWN_NO_CLI, routedSdk } from './sdk-router'
 import type { LeadChoice, LeadEvent } from './lead'
 import type { Sdk, SdkImage, SdkModel } from './sdk'
-import { PROTOCOL, type EditorAction, type ReadyEvent, type ServeLine, type Surface } from './contract'
+import { PROTOCOL, type EditorAction, type ModelsConfig, type ReadyEvent, type ServeLine, type Surface } from './contract'
 import type { AgentChoice, FromWebview, PanelActionId, PanelMode, ToWebview } from './protocol'
 import { manifestVersion } from '../../hooks/host'
 import { nodeFs } from '../node/host'
@@ -55,14 +58,36 @@ export function safetyOf(opts: Readonly<Record<string, string>>): { toolList: bo
   return { toolList: opts['tool-list'] !== 'off', checkCalls: opts['check-calls'] !== 'off', undoCheck: opts['undo-check'] !== 'off' }
 }
 
-/** Whose agents run the lead and the workers: Cursor's when nothing says. */
-export function sdkFor(agents: string | undefined): Sdk {
-  if (agents === undefined || agents === 'cursor') return cursorSdk({ guard: cursorGuard })
-  if (agents === 'copilot') return copilotSdk({ guard: copilotGuard })
+/**
+ * Whose agents run the lead and the workers: Cursor's when nothing says, with the owner's own models (`models`) on the
+ * GitHub Copilot runtime, which Copilot's agents run them on too; `copilot`: that runtime, for a provider's test.
+ */
+export function sdkFor(agents: string | undefined, models: () => ModelsConfig = () => ({ providers: [], keys: {} }), log?: (line: string) => void): { sdk: Sdk; copilot: () => CopilotSdk } {
+  if (agents === undefined || agents === 'cursor') {
+    const cursor = cursorSdk({ guard: cursorGuard, key: () => models().cursorKey })
+    const copilot = () => copilotSdk({ guard: copilotGuard, models, capi: false, noCli: OWN_NO_CLI })
+    const sdk = routedSdk({ cursor, copilot: { sdk: copilot, guard: copilotGuard }, providers: () => models().providers, ...(log ? { log } : {}) })
+    return { sdk, copilot: sdk.copilot }
+  }
+  if (agents === 'copilot') {
+    const sdk = copilotSdk({ guard: copilotGuard, models })
+    return { sdk, copilot: () => sdk }
+  }
   throw new Error(`--agents is one of ${AGENT_CHOICES.map(c => c.id).join(', ')}, not ${agents}`)
 }
 
-type Request = { id?: unknown; op?: unknown; name?: unknown; input?: unknown; args?: unknown; text?: unknown; task?: unknown; action?: unknown; need?: unknown; mode?: unknown; model?: unknown; images?: unknown; path?: unknown; file?: unknown; n?: unknown; key?: unknown; surface?: unknown; message?: unknown; ok?: unknown }
+type Request = { id?: unknown; op?: unknown; name?: unknown; input?: unknown; args?: unknown; text?: unknown; task?: unknown; action?: unknown; need?: unknown; mode?: unknown; model?: unknown; images?: unknown; path?: unknown; file?: unknown; n?: unknown; key?: unknown; surface?: unknown; message?: unknown; ok?: unknown; providers?: unknown; keys?: unknown }
+
+/** Whether `r` is the extension's models line (contract.ts ExtensionLine "models"), not the debug request that lists the models. */
+const isModelsLine = (r: Request): boolean => r.op === 'models' && (r.providers !== undefined || r.keys !== undefined)
+
+/** Takes a models line into `store`; the debug log hears what came, never a key. */
+function takeModels(store: ModelsStore, r: Request, log?: (line: string) => void) {
+  const problems = store.set(r)
+  const { providers, keys, cursorKey } = store.now()
+  log?.(`the owner's providers: ${providers.map(p => `${p.id}${p.off ? ' (off)' : ''}${keys[p.id] ? ' (with a key)' : ''}`).join(', ') || 'none'}${cursorKey ? '; a Cursor API key' : ''}`)
+  for (const p of problems) log?.(`symcc.providers: ${p}`)
+}
 
 const word = (v: unknown, what: string): string => {
   if (typeof v !== 'string' || !v.trim()) throw new Error(`${what} is missing`)
@@ -135,6 +160,7 @@ function leadLine(e: LeadEvent): string | undefined {
   if (e.type === 'error') return `\n[lead error] ${e.text}\n`
   if (e.type === 'stopped') return '\n[lead stopped]\n'
   if (e.type === 'summarized') return `\n[lead summarized] ${e.text}\n`
+  if (e.type === 'new-conversation') return `\n[lead] starts a new conversation on ${e.model}: ${e.why}\n`
   if (e.type === 'message' && e.from === 'symcc') return `\n[symcc -> lead] ${e.text.length > 400 ? `${e.text.slice(0, 400)}...` : e.text}`
   return undefined
 }
@@ -142,10 +168,30 @@ function leadLine(e: LeadEvent): string | undefined {
 async function main() {
   const opts = parseOptions(process.argv.slice(2))
   const tty = process.stdin.isTTY === true
-  const out = (o: ServeLine | Record<string, unknown>) => void process.stdout.write(`${JSON.stringify(o)}\n`)
-  const say = (line: string) => void process.stdout.write(`${line}\n`)
-  const debug = process.env.SYMCC_DEBUG ? (line: string) => void process.stderr.write(`[symcc] ${line}\n`) : undefined
-  const sdk = sdkFor(opts.agents)
+  const models = modelsStore({ wait: !tty && opts.models === 'stdin' })
+  // no key goes out in a line, whatever carries it there (a runtime's error, a step, a chat line)
+  const out = (o: ServeLine | Record<string, unknown>) => void process.stdout.write(`${models.scrub(JSON.stringify(o))}\n`)
+  const say = (line: string) => void process.stdout.write(`${models.scrub(line)}\n`)
+  const debug = process.env.SYMCC_DEBUG ? (line: string) => void process.stderr.write(`[symcc] ${models.scrub(line)}\n`) : undefined
+  const engine = sdkFor(opts.agents, models.now, debug)
+  const sdk = afterModels(engine.sdk, models.ready)
+  // stdin is read from the start: a models line is taken at once, while the session opens; any other waits for it
+  const lines = createInterface({ input: process.stdin, terminal: false })
+  const early: string[] = []
+  let onLine = (line: string) => {
+    if (!tty && line.includes('"models"')) {
+      try {
+        const r = JSON.parse(line) as Request
+        if (isModelsLine(r)) return takeModels(models, r, debug)
+      } catch {
+        // not JSON: answered once the session is open
+      }
+    }
+    early.push(line)
+  }
+  let ended = false
+  lines.on('line', line => onLine(line))
+  lines.on('close', () => ((ended = true), models.giveUp()))
   const asked = sandboxSetting(opts.sandbox, opts['sandbox-writable'], homedir())
   // the workers' sandbox wraps the Cursor SDK's shell calls only (./sandboxes.ts): GitHub Copilot's workers have none
   const cursor = opts.agents === undefined || opts.agents === 'cursor'
@@ -159,7 +205,7 @@ async function main() {
   const pluginRoot = opts['plugin-root'] ?? PLUGIN_ROOT
   const safety = safetyOf(opts)
   // the ready line says what became of --sandbox on and the three switches, so an extension that asked knows this symcc heard it
-  const ready: ReadyEvent = { event: 'ready', version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...(asked ? { sandbox: !!sandbox } : {}), safety }
+  const ready: ReadyEvent = { event: 'ready', version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...(asked ? { sandbox: !!sandbox } : {}), safety, models: true }
   const env = process.env
   let session: CursorSession | undefined
   const board = openBoard({
@@ -175,6 +221,13 @@ async function main() {
     toWebview: (message: ToWebview, surface?: Surface) => out({ event: 'webview', message, ...(surface ? { surface } : {}) }),
     editor: (action: EditorAction) => out({ event: 'editor', action }),
     ...(debug ? { log: debug } : {}),
+    modelsKnown: models.known,
+    checkProvider: (p, what, model) => (what === 'test' && model ? testProviderModel(p, models.now().keys[p.id], model, engine.copilot) : listProviderModels(p, models.now().keys[p.id])),
+  })
+  models.onChange(() => {
+    if (!session) return
+    session.forgetModels()
+    void board.modelsChanged()
   })
   const s = (session = await openCursorSession({
     root,
@@ -201,20 +254,25 @@ async function main() {
   const stop = (why?: string) =>
     void (stopping ??= s
       .close(why)
-      .catch(err => void process.stderr.write(`[symcc] close failed: ${(err as Error).message}\n`))
+      .catch(err => void process.stderr.write(`[symcc] close failed: ${models.scrub((err as Error).message)}\n`))
       .finally(() => process.exit(0)))
   process.on('SIGTERM', () => stop('the editor stopped symcc'))
   process.on('SIGINT', () => stop('symcc got Ctrl-C'))
   // an editor that went away no longer reads stdout
   process.stdout.on('error', () => stop('the editor closed symcc'))
 
-  const lines = createInterface({ input: process.stdin, terminal: false })
-  lines.on('close', () => stop('the editor closed symcc'))
+  /** Takes the lines that waited for the session, then each new one, with `take`; stops once stdin ended. */
+  const listen = (take: (line: string) => void) => {
+    onLine = take
+    for (const line of early.splice(0)) take(line)
+    lines.on('close', () => stop('the editor closed symcc'))
+    if (ended) stop('the editor closed symcc')
+  }
   if (!tty) {
     out(ready)
     if (noSandbox) out({ event: 'editor', action: { do: 'notify', level: 'warning', text: noSandbox } })
     void board.start().catch(err => debug?.(`the board didn't start: ${(err as Error).message}`))
-    lines.on('line', line => {
+    listen(line => {
       if (!line.trim()) return
       let r: Request
       try {
@@ -222,6 +280,7 @@ async function main() {
       } catch {
         return out({ ok: false, error: 'not JSON' })
       }
+      if (isModelsLine(r)) return takeModels(models, r, debug)
       if (r.op === 'webview') {
         if ((r.surface !== 'panel' && r.surface !== 'side') || !r.message || typeof r.message !== 'object') return
         return void board.fromWebview(r.message as FromWebview, r.surface).catch(err => debug?.(`a webview message failed: ${(err as Error).message}`))
@@ -239,7 +298,7 @@ async function main() {
         return answer(s.message(r.text, imagesOf(r.images)).then(m => ({ text: m.said ?? 'sent', said: m.said ?? null })))
       }
       if (r.op === 'slash') return answer(s.slash().then(slash => ({ slash })))
-      if (r.op === 'models') return answer(s.models().then(models => ({ models })))
+      if (r.op === 'models') return answer(s.models().then(list => ({ models: list })))
       if (r.op === 'worktrees') return answer(s.worktrees.list().then(worktrees => ({ worktrees })))
       if (r.op === 'worktree-base') return answer(Promise.resolve().then(() => s.worktrees.base(word(r.path, 'path'), word(r.file, 'file'))))
       if (r.op === 'lead-set') return answer(Promise.resolve({ lead: s.lead.configure(choiceOf(r)) }))
@@ -251,7 +310,7 @@ async function main() {
   }
   say(`symcc on ${sdk.name}, project ${opts.root ?? process.cwd()}. Type to the lead; /tool <name> [json], /<command> [args], /quit.`)
   if (noSandbox) say(`* ${noSandbox}`)
-  lines.on('line', line => {
+  listen(line => {
     const t = line.trim()
     if (!t) return
     const run = async (): Promise<string | undefined> => {
