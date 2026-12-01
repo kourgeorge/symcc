@@ -8,10 +8,12 @@ import * as path from 'node:path'
 import * as fs from 'node:fs'
 import { homedir } from 'node:os'
 import { Engine } from './engine'
-import { CLAUDE, COPILOT, NODE_NEEDED, OPENCODE, SETTING, SOURCES, choiceFor, choose, describe, devCopy, editorRipgrep, fit, harnessAt, harnessKeeps, nodeFits, pick, places, safetyUnheard, samePlace, sandboxUnheard, sourceOf, stateOf, tilde, type Copy, type Problem, type Source } from './find'
+import { CLAUDE, COPILOT, NODE_NEEDED, OPENCODE, SETTING, SOURCES, choiceFor, choose, describe, devCopy, editorRipgrep, fit, harnessAt, harnessKeeps, modelsUnheard, nodeFits, pick, places, safetyUnheard, samePlace, sandboxUnheard, sourceOf, stateOf, tilde, type Copy, type Problem, type Source } from './find'
 import { COMMAND, REPO, cloneSteps, installSteps, notFound, onPath, shellLine, updateSteps, type Steps } from './update'
 import { editorSettingValue, editorSettings, isEditorSettingKey } from './editor-settings'
-import { PROTOCOL, type BoardPage, type EditorAction, type EngineState, type ExtensionToWebview, type Surface } from '../../contract'
+import { CURSOR_KEY, KEPT, addressProblem, editorModels, keyIdProblem, keptIds, modelIdsOf, modelsLine, placeholderAt, providersToWrite, secretId, secretName, suggestedId, suggestedName, takenIds, templateProvider, withProvider } from './models'
+import { PROTOCOL, type BoardPage, type EditorAction, type EngineState, type ExtensionToWebview, type Provider, type ReadyEvent, type Surface } from '../../contract'
+import { PROVIDER_TEMPLATES, providerIdProblem, providersFrom } from '../../providers'
 
 /** Text serve shows read-only (a diff, an agent's session): closing it never asks to save. */
 const TEXT_SCHEME = 'symcc-text'
@@ -21,6 +23,9 @@ const BASE_SCHEME = 'symcc-base'
 const SPEAKS = { low: 1, high: PROTOCOL }
 /** The button that opens the picker of which symcc to use. */
 const CHOOSE = 'Choose another symcc…'
+
+/** How long serve waits for the keys to be read from the secret storage before it starts without them (they follow). */
+const KEYS_WAIT_MS = 5000
 
 /** The safety switches (symcc.safety.<name>, on by default) and the option serve turns each one off with. */
 const SWITCHES = [
@@ -57,14 +62,31 @@ export function activate(ctx: vscode.ExtensionContext) {
     const writable = Array.isArray(listed) ? listed.filter((f): f is string => typeof f === 'string' && !!f.trim()).map(f => f.trim()) : []
     const sandbox = conf().get<boolean>('safety.sandbox') === true ? ['--sandbox', 'on', ...(writable.length ? ['--sandbox-writable', writable.join(path.delimiter)] : [])] : []
     const off = SWITCHES.filter(([name]) => conf().get<unknown>(`safety.${name}`) === false).flatMap(([, option]) => [option, 'off'])
-    return [...(agents ? ['--agents', agents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : []), ...sandbox, ...off]
+    // the providers and their keys come on stdin (the engine's first line), never here: this line is logged
+    return [...(agents ? ['--agents', agents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : []), ...sandbox, ...off, '--models', 'stdin']
   }
-  /** What the extension tells the board's webview of itself: its version, its settings, the workspace's folders with the one serve runs for first, and the symcc it runs. */
+  // the keys of the owner's providers and the Cursor API key by id, as the editor's secret storage holds them: read
+  // before serve first starts, then kept as they change, since serve gets them first thing on stdin
+  const keys = new Map<string, string>()
+  let keysRead = false
+  let keysReading = Promise.resolve()
+  const providersSetting = () => conf().get<unknown>('providers')
+  /**
+   * What the extension tells the board's webview of itself: its version, its settings, the workspace's folders with the
+   * one serve runs for first, the symcc it runs, and the owner's providers with which ids have a key (never a key).
+   */
   const editorInfo = (): ExtensionToWebview => {
     const served = folder?.uri.fsPath
     const folders = (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath).filter(f => f !== served)
     const symcc = copy && { version: copy.version, from: copy.from, root: copy.root }
-    return { type: 'editor', version: String(ctx.extension.packageJSON.version ?? ''), settings: editorSettings(key => conf().get<unknown>(key)), folders: served ? [served, ...folders] : folders, ...(symcc ? { symcc } : {}) }
+    return {
+      type: 'editor',
+      version: String(ctx.extension.packageJSON.version ?? ''),
+      settings: editorSettings(key => conf().get<unknown>(key)),
+      folders: served ? [served, ...folders] : folders,
+      ...(symcc ? { symcc } : {}),
+      models: editorModels(providersSetting(), keys.keys()),
+    }
   }
 
   const pluginPath = () => conf().get<string>('pluginPath')?.trim() ?? ''
@@ -218,8 +240,22 @@ export function activate(ctx: vscode.ExtensionContext) {
     }
   }
 
+  /** Says once in this window each of `unheard` (what the symcc running took no notice of), with Update it. */
+  const tellUnheard = (unheard: (string | undefined)[]) => {
+    for (const u of unheard) {
+      if (!u) continue
+      out.appendLine(u)
+      if (told.has(u)) continue
+      told.add(u)
+      void vscode.window.showWarningMessage(u, 'Update it', 'Show the log').then(pick => (pick === 'Update it' ? update() : pick && out.show()))
+    }
+  }
+  const modelsWanted = () => ({ providers: providersFrom(providersSetting()).providers.length > 0, cursorKey: keys.has(CURSOR_KEY) })
+  // the ready line of the serve that runs, which says whether it takes models lines
+  let heard: ReadyEvent | undefined
+
   const engine = new Engine(
-    { root: folder?.uri.fsPath ?? '', serve: () => copy?.serve ?? '', node: () => conf().get<string>('nodePath') || undefined, args: serveArgs, env: serveEnv },
+    { root: folder?.uri.fsPath ?? '', serve: () => copy?.serve ?? '', node: () => conf().get<string>('nodePath') || undefined, args: serveArgs, env: serveEnv, first: () => modelsLine(providersSetting(), keys) },
     {
       state: s => {
         if (s.state !== 'ready') served = undefined
@@ -229,17 +265,13 @@ export function activate(ctx: vscode.ExtensionContext) {
         if (s.state === 'ready') for (const w of waiting.splice(0)) w()
       },
       ready: r => {
+        heard = r
         out.appendLine(`symcc ${r.version} is up, speaking protocol ${r.protocol}${r.sandbox === undefined ? '' : `; the workers' sandbox is ${r.sandbox ? 'on' : 'not possible here'}`}`)
-        // an older symcc takes no notice of --sandbox on, and keeps every safety switch on: the owner must not think the
-        // workers are sandboxed, or that a switch is off
+        // an older symcc takes no notice of --sandbox on, keeps every safety switch on and runs no model of the owner's:
+        // the owner must not think the workers are sandboxed, that a switch is off, or that their models run
         const off = SWITCHES.filter(([name]) => conf().get<unknown>(`safety.${name}`) === false).map(([name]) => name)
-        for (const unheard of [sandboxUnheard(conf().get<boolean>('safety.sandbox') === true, r, copy?.from ?? ''), safetyUnheard(off, r, copy?.from ?? '')]) {
-          if (!unheard) continue
-          out.appendLine(unheard)
-          if (told.has(unheard)) continue
-          told.add(unheard)
-          void vscode.window.showWarningMessage(unheard, 'Update it', 'Show the log').then(pick => (pick === 'Update it' ? update() : pick && out.show()))
-        }
+        const from = copy?.from ?? ''
+        tellUnheard([sandboxUnheard(conf().get<boolean>('safety.sandbox') === true, r, from), safetyUnheard(off, r, from), modelsUnheard(modelsWanted(), r, from)])
       },
       webview: (m, surface) => post(m, surface),
       editor: a => void editor(a).catch(err => out.appendLine(`couldn't ${a.do}: ${(err as Error).message}`)),
@@ -250,6 +282,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   const start = (tell = false) => {
     if (!folder || engine.state.state !== 'stopped') return
     if (!copy || problem) return void (tell && tellProblem())
+    if (!keysRead) return void keysReading.then(() => start(tell))
     engine.start()
   }
   /** Resolves once serve is up (starting it if it isn't); rejects when it can't start. */
@@ -267,6 +300,174 @@ export function activate(ctx: vscode.ExtensionContext) {
     if ('why' in v) return out.appendLine(`the board asked to change a setting: ${v.why}`)
     await conf().update(v.key, v.value, vscode.ConfigurationTarget.Global).then(undefined, (err: Error) => void vscode.window.showWarningMessage(`symcc couldn't change symcc.${v.key}: ${err.message}`))
   }
+
+  /** Records in the global state whether `id` has a key kept. */
+  const markKept = (id: string, has: boolean) => {
+    const ids = new Set(keptIds(ctx.globalState.get(KEPT)))
+    if (has === ids.has(id)) return
+    if (has) ids.add(id)
+    else ids.delete(id)
+    void ctx.globalState.update(KEPT, [...ids])
+  }
+  /** Reads the key of `id` from the secret storage again; resolves with whether it changed. */
+  async function readKey(id: string): Promise<boolean> {
+    let key: string | undefined
+    try {
+      key = (await ctx.secrets.get(secretName(id)))?.trim() || undefined
+    } catch (err) {
+      out.appendLine(`couldn't read the key of ${id} from the editor's secret storage: ${(err as Error).message}`)
+      return false
+    }
+    markKept(id, !!key)
+    if (key === keys.get(id)) return false
+    if (key) keys.set(id, key)
+    else keys.delete(id)
+    return true
+  }
+  /** Tells serve the providers and keys as they are now (one still starting gets them next, one stopped when it starts), or that it doesn't take them. */
+  const tellServe = () => {
+    const s = engine.state.state
+    if (s === 'starting' || (s === 'ready' && heard?.models === true)) engine.send(modelsLine(providersSetting(), keys))
+    if (s === 'ready' && heard) tellUnheard([modelsUnheard(modelsWanted(), heard, copy?.from ?? '')])
+  }
+  const keysChanged = () => {
+    post(editorInfo())
+    tellServe()
+  }
+  /** Keeps `key` as the key of `id` in the secret storage, or forgets it (no key); resolves with whether that worked. */
+  async function keepKey(id: string, key: string | undefined): Promise<boolean> {
+    try {
+      await (key ? ctx.secrets.store(secretName(id), key) : ctx.secrets.delete(secretName(id)))
+    } catch (err) {
+      void vscode.window.showWarningMessage(`symcc couldn't ${key ? 'keep the key in' : 'forget the key from'} the editor's secret storage: ${(err as Error).message}`)
+      return false
+    }
+    markKept(id, !!key)
+    if (key) keys.set(id, key)
+    else keys.delete(id)
+    keysChanged()
+    return true
+  }
+  const providerOf = (id: string) => providersFrom(providersSetting()).providers.find(p => p.id === id)
+  /** The key of `id` in the owner's words. */
+  const whose = (id: string) => (id === CURSOR_KEY ? 'the Cursor API key' : `the key of ${providerOf(id)?.name ?? id}`)
+  /**
+   * Asks for the key of `id` (provider `p`, else symcc.providers' provider of that id) in the editor's masked input;
+   * undefined when the owner cancelled or gave none. `optional`: the provider may take none, and an empty answer is ''.
+   */
+  async function askKey(id: string, p: Pick<Provider, 'name' | 'baseUrl'> | undefined = providerOf(id), optional = false): Promise<string | undefined> {
+    const kept = "symcc keeps it in the editor's secret storage."
+    const key = await vscode.window.showInputBox({
+      title: id === CURSOR_KEY ? 'Cursor API key' : `API key of ${p?.name ?? id}`,
+      prompt:
+        id === CURSOR_KEY
+          ? `A key from Cursor's dashboard: Cursor's agents then run on its account, not the one you signed in with. ${kept}`
+          : `The key of ${p ? `${p.name} at ${p.baseUrl}` : `provider ${id}`}${optional ? ', if it takes one (leave it empty if not)' : ''}. ${kept}`,
+      password: true,
+      ignoreFocusOut: true,
+    })
+    return key === undefined ? undefined : key.trim() || (optional ? '' : undefined)
+  }
+  /** Asks for the key of `id` and keeps it. */
+  async function setKey(id: string) {
+    const key = await askKey(id)
+    if (key && (await keepKey(id, key))) vscode.window.setStatusBarMessage(`$(key) symcc keeps ${whose(id)} in the editor's secret storage`, 6000)
+  }
+  async function forgetKey(id: string) {
+    if (await keepKey(id, undefined)) vscode.window.setStatusBarMessage(`$(key) symcc forgot ${whose(id)}`, 6000)
+  }
+
+  /** Writes symcc.providers as the Settings page asked, when all of it is well formed; else says what isn't and writes nothing. */
+  async function setProviders(value: unknown) {
+    const v = providersToWrite(value)
+    if ('why' in v) return void vscode.window.showWarningMessage(`symcc didn't change symcc.providers: ${v.why}.`)
+    await conf()
+      .update('providers', v.providers.length ? v.providers : undefined, vscode.ConfigurationTarget.Global)
+      .then(undefined, (err: Error) => void vscode.window.showWarningMessage(`symcc couldn't change symcc.providers: ${err.message}`))
+  }
+  /** Sets the key of `id` as the Settings page asked ("cursor": the Cursor API key), or forgets it (`forget`). */
+  function apiKey(id: unknown, forget: boolean) {
+    if (typeof id !== 'string' || keyIdProblem(id)) return void out.appendLine('the board asked for a key, but named no provider symcc keeps one for')
+    void (forget ? forgetKey(id) : setKey(id))
+  }
+
+  /** symcc: Add a model provider…: what serves the models, its address, a short id, a name, its key and its models; then the Settings page. */
+  async function addProvider() {
+    const picked = await vscode.window.showQuickPick(
+      PROVIDER_TEMPLATES.map(t => ({ label: t.label, detail: t.detail, t })),
+      { title: 'Add a model provider', placeHolder: 'What serves the models', matchOnDetail: true, ignoreFocusOut: true },
+    )
+    if (!picked) return
+    const t = picked.t
+    const title = `Add a model provider: ${t.label}`
+    const hole = placeholderAt(t.baseUrl)
+    const baseUrl = await vscode.window.showInputBox({
+      title,
+      prompt: t.type === 'azure' ? "Your Azure OpenAI resource's address" : "Its API's address, up to its version (…/v1 for most servers)",
+      value: t.baseUrl,
+      ...(hole ? { valueSelection: hole } : {}),
+      ignoreFocusOut: true,
+      validateInput: addressProblem,
+    })
+    if (baseUrl === undefined) return
+    const taken = takenIds(providersSetting())
+    const id = await vscode.window.showInputBox({
+      title,
+      prompt: 'A short name that never changes: the menus and settings pick its models as <name>/<model>. Lower-case letters, digits and -.',
+      value: suggestedId(t, baseUrl, taken),
+      ignoreFocusOut: true,
+      validateInput: v => providerIdProblem(v.trim(), taken),
+    })
+    if (id === undefined) return
+    const name = await vscode.window.showInputBox({ title, prompt: 'The name the model menus list its models under', value: suggestedName(t, baseUrl), ignoreFocusOut: true })
+    if (name === undefined) return
+    const draft = templateProvider(t, { baseUrl, id, name, models: [] })
+    const key = t.key === 'none' ? '' : await askKey(draft.id, draft, t.key === 'optional')
+    if (key === undefined) return
+    const models = await vscode.window.showInputBox({
+      title,
+      prompt: `${t.type === 'azure' ? 'Its deployments' : 'Its models'}, by the names ${t.type === 'azure' ? 'Azure' : 'it'} knows them by, separated by commas. Leave it empty to fetch them on the board's Settings page.`,
+      placeHolder: 'model-one, model-two',
+      ignoreFocusOut: true,
+    })
+    if (models === undefined) return
+    const p = templateProvider(t, { baseUrl, id, name, models: modelIdsOf(models) })
+    const left = providersFrom([p]).problems
+    if (left.length) return void vscode.window.showWarningMessage(`symcc didn't add ${p.name}: ${left.join('; ')}.`)
+    try {
+      await conf().update('providers', withProvider(providersSetting(), p), vscode.ConfigurationTarget.Global)
+    } catch (err) {
+      return void vscode.window.showWarningMessage(`symcc couldn't add ${p.name} to symcc.providers: ${(err as Error).message}`)
+    }
+    if (key) await keepKey(p.id, key)
+    if (copy && !problem) openBoard('settings')
+    void vscode.window.showInformationMessage(p.models.length ? `Added ${p.name}: the model menus list its models under its name.` : `Added ${p.name}. Fetch its models on the board's Settings page, under Models.`)
+  }
+
+  /** symcc: Set an API key…: the key of a provider, or the Cursor API key, set, replaced or forgotten. */
+  async function setApiKey() {
+    const { providers } = providersFrom(providersSetting())
+    type Item = vscode.QuickPickItem & { id?: string; add?: boolean }
+    const has = (id: string) => (keys.has(id) ? 'Has a key' : 'No key')
+    const gone = [...keys.keys()].filter(id => id !== CURSOR_KEY && !providers.some(p => p.id === id))
+    const items: Item[] = [
+      ...providers.map(p => ({ label: p.name, description: has(p.id), detail: p.baseUrl, id: p.id })),
+      ...gone.map(id => ({ label: id, description: has(id), detail: 'No longer in symcc.providers', id })),
+      ...(providers.length ? [] : [{ label: 'Add a model provider…', detail: 'You have none yet', add: true }]),
+      { label: '', kind: vscode.QuickPickItemKind.Separator },
+      { label: 'Cursor API key', description: has(CURSOR_KEY), detail: "For Cursor's agents: run them on another Cursor account than the one you signed in with", id: CURSOR_KEY },
+    ]
+    const picked = await vscode.window.showQuickPick(items, { title: 'Set an API key', placeHolder: 'Whose key' })
+    if (picked?.add) return addProvider()
+    const id = picked?.id
+    if (!id) return
+    if (keys.has(id)) {
+      const what = await vscode.window.showQuickPick(['Replace the key', 'Forget the key'], { title: picked.label, placeHolder: `symcc keeps ${whose(id)} in the editor's secret storage` })
+      if (what === 'Forget the key') return forgetKey(id)
+      if (what !== 'Replace the key') return
+    }
+    return setKey(id)
+  }
   /** Asks the owner for a folder for webview `to`, which asked with `id`: the reply's text is its full path, '' when cancelled. */
   async function pickFolder(to: vscode.Webview, id: unknown, title: unknown) {
     if (typeof id !== 'number') return
@@ -281,11 +482,13 @@ export function activate(ctx: vscode.ExtensionContext) {
   }
 
   /** A message from webview `surface`: the few that are the editor's are done here, the rest go to serve unread. */
-  function fromWebview(m: { type?: unknown; page?: BoardPage; task?: string; id?: unknown; key?: unknown; value?: unknown; title?: unknown }, surface: Surface, from: vscode.Webview) {
+  function fromWebview(m: { type?: unknown; page?: BoardPage; task?: string; id?: unknown; key?: unknown; value?: unknown; title?: unknown; providers?: unknown; provider?: unknown; forget?: unknown }, surface: Surface, from: vscode.Webview) {
     if (m.type === 'restart') return void restart()
     if (m.type === 'log') return out.show()
     if (m.type === 'open-board') return openBoard(m.page ?? 'now', m.task)
     if (m.type === 'editor-setting') return void setEditorSetting(m.key, m.value)
+    if (m.type === 'providers-set') return void setProviders(m.providers)
+    if (m.type === 'api-key') return apiKey(m.provider, m.forget === true)
     if (m.type === 'pick-folder') return void pickFolder(from, m.id, m.title)
     if (m.type === 'choose-symcc') return chooseSymcc()
     if (m.type === 'update-symcc') return void update()
@@ -632,17 +835,30 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.commands.registerCommand('symcc.install', () => install()),
     vscode.commands.registerCommand('symcc.choosePlugin', () => chooseFolder()),
     vscode.commands.registerCommand('symcc.chooseSymcc', () => chooseSymcc()),
+    vscode.commands.registerCommand('symcc.addProvider', () => addProvider()),
+    vscode.commands.registerCommand('symcc.setApiKey', () => setApiKey()),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('symcc')) post(editorInfo())
+      // serve takes the providers live: changing them restarts nothing
+      if (e.affectsConfiguration('symcc.providers')) tellServe()
       if (e.affectsConfiguration('symcc.nodePath')) return void restart()
       if (['symcc.pluginPath', 'symcc.source'].some(k => e.affectsConfiguration(k))) return void (choosing || restart(true, true))
       const again = ['symcc.agents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy', 'symcc.safety'].some(k => e.affectsConfiguration(k))
       if (again && engine.state.state !== 'stopped') void engine.restart()
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => post(editorInfo())),
+    // a key set or forgotten in another window, or by this one
+    ctx.secrets.onDidChange(e => {
+      const id = secretId(e.key)
+      if (id && !keyIdProblem(id)) void readKey(id).then(changed => changed && keysChanged())
+    }),
     { dispose: () => void engine.stop() },
   )
 
+  // only the ids the global state lists and the providers' are read: an owner with neither has no secret read
+  const reading = Promise.all([...new Set([...keptIds(ctx.globalState.get(KEPT)), ...providersFrom(providersSetting()).providers.map(p => p.id)])].map(readKey))
+  keysReading = Promise.race([reading, new Promise(r => setTimeout(r, KEYS_WAIT_MS))]).then(() => void (keysRead = true))
+  void reading.then(() => keysChanged())
   find()
   drawStatus(engine.state)
   if (problem && problem.kind !== 'none') tellProblem()
