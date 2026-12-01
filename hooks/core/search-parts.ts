@@ -5,7 +5,7 @@
 // more letters reads nothing again) and forgotten when the search ends. Nothing is read on a normal redraw.
 import type { SymccTask } from '../../types'
 import { PARTS_KEY, readParts, safePartsFile } from './board-parts'
-import { parseSearch, type SearchMore } from './panel'
+import { parseSearch, type SearchMore } from './search'
 import { isObj } from './text'
 
 /** Reads a parts file by its path inside the data folder ("tasks/T-n.json"); null (or a throw) when it can't. */

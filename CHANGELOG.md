@@ -4,6 +4,8 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.6.10 (2026-12-01)
+
 ### Added
 - Cursor and VS Code extension: **symcc: Choose which symcc to use…** picks the symcc the extension runs: the newest that fits, a copy a harness installed (shown with where it came from and whether it can run), a folder, or a new install. The new `symcc.source` setting keeps the harness you chose, not its folder, since Claude Code and OpenCode put each update in a new folder.
 - Cursor and VS Code extension: **symcc: Update symcc** and **symcc: Install symcc…** run the harness's own update or install commands (or git) in the editor's terminal, then restart symcc from the new copy and say what runs.
@@ -11,6 +13,8 @@ When a set of user-facing changes is ready to release, bump the version in both 
 - The extension is released with one click: **Run workflow** on the release-extension workflow (GitHub's Actions tab) tags the commit `vscode-v<version>`, publishes it to the stores and makes a GitHub release with the VSIX attached, where anyone can download it. With publish off, the run only builds and checks the VSIX and keeps it as the run's artifact. A tag pushed by hand still releases, and now makes the GitHub release too.
 
 ### Changed
+- Task files named like `.symcc-notes.md` are no longer dropped as if they were in the data folder.
+- Cursor and VS Code extension: the pictures moved from `docs/cursor/` to `docs/vscode/`; the Settings page code is split into smaller files (no change in behavior).
 - Cursor and VS Code extension: a symcc too old or too new for the extension, a `symcc.source` with no copy, or none at all now comes with a button for the next step, in the warning, the Set up view and the status bar's tooltip.
 
 ## 0.6.9 (2026-12-01)
