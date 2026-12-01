@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="830" viewBox="0 0 740 830" role="img" aria-label="The states of a symcc task and how it moves between them. A backlog task is moved to todo. A todo task is started by a worker and is doing. While doing it goes through worker, prep, optional checker, merge queue, test and merge, and then it is done. After the tests, in approve merge mode, it goes to review and waits for your approve, which sends it back into the queue, or your reject, which sends it back to todo. A failed try (failing tests, a clash, checker problems, a turn that ran over) sends the task back to todo for an automatic retry, up to two times. When the retries are used up, or the worker fails, the task is failed and you retry or change it. A worker question, a refused file, or two checker send-backs make the task wait for you. A task can also be paused or dropped. An investigation ends in review with an answer you read; an errand ends done when the worker hands back.">
+<title>The states of a symcc task</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#b8bccb"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f5f5f7; font-size: 13px; }
+.s { font-size: 11px; fill: #b8bccb; }
+.m { font-size: 12px; fill: #f2a58a; }
+.n { font-size: 14px; font-weight: 700; }
+.l { fill: none; stroke: #b8bccb; stroke-width: 1.8; }
+.b { fill: #222634; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="828" rx="20" fill="#1b1f2a" stroke="#3a3f4f" stroke-width="2"/>
+
+<!-- doing: the stages inside -->
+<rect x="235" y="100" width="290" height="400" rx="14" fill="none" stroke="#7aa7f0" stroke-width="1.8"/>
+<text x="250" y="120" class="n" style="fill:#7aa7f0">doing</text>
+<rect class="b" x="260" y="135" width="240" height="40" rx="8" stroke="#7aa7f0"/><text x="274" y="160">▶ worker · changes the code</text>
+<rect class="b" x="260" y="195" width="240" height="40" rx="8" stroke="#7aa7f0"/><text x="274" y="220">✎ prep · commit, secrets, scope</text>
+<rect class="b" x="260" y="255" width="240" height="40" rx="8" stroke="#7aa7f0" stroke-dasharray="5 4"/><text x="274" y="280">⌕ checker · optional</text>
+<rect class="b" x="260" y="315" width="240" height="40" rx="8" stroke="#7aa7f0"/><text x="274" y="340">⧗ queue · one merge at a time</text>
+<rect class="b" x="260" y="375" width="240" height="40" rx="8" stroke="#7aa7f0"/><text x="274" y="400">⊛ test · your test commands</text>
+<rect class="b" x="260" y="435" width="240" height="40" rx="8" stroke="#7aa7f0"/><text x="274" y="460">⇢ merge · the branch moves</text>
+<path class="l" d="M380 175 V195 M380 235 V255 M380 295 V315 M380 355 V375 M380 415 V435" marker-end="url(#a)"/>
+
+<!-- todo, backlog, paused -->
+<rect class="b" x="300" y="20" width="160" height="44" rx="10" stroke="#8b90a3"/><text x="380" y="48" text-anchor="middle" class="n">todo</text>
+<rect class="b" x="580" y="20" width="140" height="36" rx="10" stroke="#8b90a3"/><text x="650" y="43" text-anchor="middle" class="n">backlog</text>
+<path class="l" d="M580 38 H460" marker-start="url(#a)" marker-end="url(#a)"/><text x="520" y="32" text-anchor="middle" class="s">to todo · stash</text>
+<rect class="b" x="580" y="76" width="140" height="36" rx="10" stroke="#8b90a3"/><text x="650" y="99" text-anchor="middle" class="n">paused</text>
+<path class="l" d="M580 94 H520 V54 H460" marker-start="url(#a)" marker-end="url(#a)"/><text x="650" y="128" text-anchor="middle" class="s">pause · resume</text>
+<path class="l" d="M380 64 V100" marker-end="url(#a)"/><text x="392" y="86" class="s">worker starts</text>
+
+<!-- done -->
+<path class="l" d="M380 500 V540" marker-end="url(#a)"/><text x="392" y="524" class="s">merged</text>
+<rect class="b" x="300" y="540" width="160" height="40" rx="10" stroke="#7fd18b"/><text x="380" y="565" text-anchor="middle" class="n" style="fill:#7fd18b">done</text>
+
+<!-- automatic retry -->
+<path class="l" d="M235 200 H190 V42 H300" marker-end="url(#a)"/>
+<text x="30" y="100" class="m">auto retry (up to 2):</text>
+<text x="30" y="116" class="m">tests fail, a clash,</text>
+<text x="30" y="132" class="m">checker problems or</text>
+<text x="30" y="148" class="m">the turn ran over.</text>
+<text x="30" y="164" class="m">Back to todo with</text>
+<text x="30" y="180" class="m">the reason.</text>
+
+<!-- waiting -->
+<rect class="b" x="26" y="300" width="124" height="40" rx="10" stroke="#e8c66a"/><text x="88" y="325" text-anchor="middle" class="n" style="fill:#e8c66a">waiting</text>
+<path class="l" d="M235 320 H150" marker-start="url(#a)" marker-end="url(#a)"/><text x="192" y="312" text-anchor="middle" class="s">you answer</text>
+<text x="30" y="358" class="s">Waits for you when:</text>
+<text x="30" y="373" class="s">a worker asks a question,</text>
+<text x="30" y="388" class="s">a file is refused, or the</text>
+<text x="30" y="403" class="s">checker sent it back twice</text>
+<text x="30" y="418" class="s">(Merge as is, Keep fixing,</text>
+<text x="30" y="433" class="s">Drop).</text>
+
+<!-- failed -->
+<rect class="b" x="26" y="470" width="124" height="40" rx="10" stroke="#e5736f"/><text x="88" y="495" text-anchor="middle" class="n" style="fill:#e5736f">failed</text>
+<path class="l" d="M235 490 H150" marker-end="url(#a)"/><text x="192" y="482" text-anchor="middle" class="s">retries used up</text>
+<path class="l" d="M26 490 H12 V42 H190" marker-end="url(#a)"/><text x="30" y="36" class="s">you retry or change it</text>
+<text x="30" y="528" class="s">Also: a worker error, a stop,</text>
+<text x="30" y="543" class="s">or a worker that ran out of time.</text>
+
+<!-- review -->
+<rect class="b" x="580" y="375" width="140" height="40" rx="10" stroke="#e8c66a"/><text x="650" y="400" text-anchor="middle" class="n" style="fill:#e8c66a">review</text>
+<path class="l" d="M500 395 H580" marker-end="url(#a)"/><text x="540" y="387" text-anchor="middle" class="s">review mode</text>
+<path class="l" d="M650 375 V335 H500" marker-end="url(#a)"/><text x="658" y="358" class="s">approve</text>
+<text x="590" y="436" class="s">Reject: back to todo</text>
+<text x="590" y="451" class="s">with your reason.</text>
+
+<!-- dropped -->
+<rect class="b" x="26" y="600" width="124" height="36" rx="10" stroke="#8b90a3" stroke-dasharray="5 4"/><text x="88" y="623" text-anchor="middle" class="n" style="fill:#8b90a3">dropped</text>
+<text x="165" y="614" class="s">You can drop a task from most states.</text>
+<text x="165" y="629" class="s">Retry brings it back to todo.</text>
+
+<!-- other workflows -->
+<text x="26" y="672" class="n">Investigation</text>
+<rect class="b" x="26" y="682" width="100" height="36" rx="10" stroke="#7aa7f0"/><text x="76" y="705" text-anchor="middle">doing</text>
+<path class="l" d="M126 700 H176" marker-end="url(#a)"/><text x="151" y="693" text-anchor="middle" class="s">answer</text>
+<rect class="b" x="176" y="682" width="150" height="36" rx="10" stroke="#e8c66a"/><text x="251" y="705" text-anchor="middle" style="fill:#e8c66a">review: you read it</text>
+<path class="l" d="M326 700 H416" marker-end="url(#a)"/><text x="371" y="693" text-anchor="middle" class="s">Done</text>
+<rect class="b" x="416" y="682" width="100" height="36" rx="10" stroke="#7fd18b"/><text x="466" y="705" text-anchor="middle" style="fill:#7fd18b">done</text>
+<text x="176" y="738" class="s">Keep as a note: done, plus a docs task that writes the answer down.</text>
+<text x="176" y="753" class="s">Ask more: back to todo with your question. Nothing is merged.</text>
+
+<text x="26" y="786" class="n">Errand</text>
+<rect class="b" x="26" y="796" width="100" height="26" rx="8" stroke="#7aa7f0"/><text x="76" y="814" text-anchor="middle">doing</text>
+<path class="l" d="M126 809 H176" marker-end="url(#a)"/>
+<rect class="b" x="176" y="796" width="100" height="26" rx="8" stroke="#7fd18b"/><text x="226" y="814" text-anchor="middle" style="fill:#7fd18b">done</text>
+<text x="290" y="814" class="s">Ends done when the worker hands back. Nothing is merged.</text>
+</svg>
