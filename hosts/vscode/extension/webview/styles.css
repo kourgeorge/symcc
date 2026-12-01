@@ -677,9 +677,7 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
 vscode-collapsible.view {
   --vscode-sideBar-background: transparent;
 }
-vscode-collapsible.view + vscode-collapsible.view,
-vscode-collapsible.view + .sb-lead,
-.sb-lead + vscode-collapsible.view {
+vscode-collapsible.view + vscode-collapsible.view {
   border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--line));
 }
 vscode-collapsible.view > [slot='decorations'] {
@@ -792,17 +790,17 @@ vscode-collapsible.view > [slot='decorations'] {
   color: var(--dim);
 }
 
-.need .row > .codicon:nth-child(2) {
+.need .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down) {
   color: var(--ask);
 }
-.need.is-failed .row > .codicon:nth-child(2) {
+.need.is-failed .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down) {
   color: var(--bad);
 }
-.need.is-review .row > .codicon:nth-child(2) {
+.need.is-review .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down) {
   color: var(--review);
 }
-.need.is-time .row > .codicon:nth-child(2),
-.need.is-files .row > .codicon:nth-child(2) {
+.need.is-time .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down),
+.need.is-files .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down) {
   color: var(--warn);
 }
 .need .row {
@@ -1249,8 +1247,7 @@ vscode-collapsible.view > [slot='decorations'] {
 .composer-box:focus-within {
   border-color: var(--focus);
 }
-.composer-input,
-.sb-compose textarea {
+.composer-input {
   display: block;
   width: 100%;
   min-height: 22px;
@@ -1262,12 +1259,10 @@ vscode-collapsible.view > [slot='decorations'] {
   color: inherit;
   background: transparent;
 }
-.composer-input:focus,
-.sb-compose textarea:focus {
+.composer-input:focus {
   outline: none;
 }
-.composer-input::placeholder,
-.sb-compose textarea::placeholder {
+.composer-input::placeholder {
   color: var(--vscode-input-placeholderForeground, #989898);
 }
 .composer-bar {
@@ -1908,40 +1903,10 @@ vscode-collapsible.view > [slot='decorations'] {
 .sidebar .banner {
   padding: 8px 12px;
 }
+/* the rows' icons line up under the views' titles */
 .sidebar .row {
-  padding-left: 12px;
+  padding-left: 20px;
 }
-.sidebar .need .row,
-.sidebar .task .row {
-  padding-left: 4px;
-}
-.sb-lead-body {
-  padding: 4px 12px 10px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.sb-lead-body .row-sub {
-  padding-left: 0;
-}
-.sb-lead .codicon-loading {
-  font-size: 12px;
-  color: var(--run);
-}
-.sb-said {
-  max-height: 9.5em;
-  overflow: hidden;
-  font-size: 12px;
-}
-.sb-said.cut {
-  mask-image: linear-gradient(to bottom, #000 70%, transparent);
-}
-.sb-said.bad {
-  color: var(--bad);
-}
-.sb-compose {
-  padding: 4px 4px 4px 8px;
-}
-.sb-compose .composer-hint {
-  margin: 0;
+.sidebar .empty {
+  padding-left: 20px;
 }

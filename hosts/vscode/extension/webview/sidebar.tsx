@@ -1,17 +1,14 @@
-// The sidebar in the activity bar: the board at a glance, as folding views like any side bar's. What needs the owner
-// comes first, each decided in place when opened; then the lead (what it does or last said, and a box to tell it
-// more), what runs and what's next. A task, the chat and the worktrees open in the board panel.
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import type { BoardPage, ChatItem, PanelStep, PanelView } from '../../protocol'
-import { LEAD_AGENT } from '../../steps'
-import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, WorkViews, useNotice, useSymcc, type Say } from './App'
-import { ask, tell } from './bridge'
-import { Icon, Markdown, ago, useNow } from './parts'
-import { latestStep, stepIcon, stepWords } from './session'
-import { Collapsible, ToolbarButton } from './ui'
+// The sidebar in the activity bar: a launcher and an inbox for the board panel, which is the board's one full home.
+// The head says which board this is and switches its mode; under it what needs the owner and what runs, a row each,
+// and the panel's pages to go to. Every row opens the panel: a need at the Now page, where it is decided, a running
+// task on the Board.
+import type { BoardPage, PanelView } from '../../protocol'
+import { Banners, EngineScreen, LANE_ICON, ModeMenu, NEED_ICON, NoticeLine, OffScreen, useNotice, useSymcc, type Say } from './App'
+import { tell } from './bridge'
+import { Icon, IdleNote, STATION_WORD, ago, useNow } from './parts'
+import { Badge, Collapsible } from './ui'
 
 const go = (page: BoardPage, task?: string) => tell({ type: 'open-board', page, ...(task ? { task } : {}) })
-const openTask = (id: string) => go('board', id)
 
 export function Sidebar() {
   const s = useSymcc()
@@ -27,7 +24,11 @@ export function Sidebar() {
         <>
           <Head view={v} onSay={say} />
           <Banners view={v} network={s.network} onSay={say} />
-          <WorkViews view={v} steps={s.steps} onSay={say} onTask={openTask} compact lead={<Lead chat={s.chat} busy={s.busy} steps={s.steps[LEAD_AGENT]} ready={s.engine.state === 'ready'} onSay={say} />} />
+          <div className="views">
+            <Needs view={v} />
+            <Running view={v} />
+            <GoTo view={v} busy={s.busy} />
+          </div>
         </>
       ) : (
         <EngineScreen engine={{ state: 'starting' }} />
@@ -58,91 +59,103 @@ function Head({ view, onSay }: { view: PanelView; onSay: Say }) {
   )
 }
 
-/**
- * The lead: what it's doing or last said, and a box to tell it more. Enter sends (into its running turn while it
- * works), Alt+Enter queues it for after, Shift+Enter is a new line, Esc stops it.
- */
-function Lead({ chat, busy, steps, ready, onSay }: { chat: ChatItem[]; busy: boolean; steps?: PanelStep[]; ready: boolean; onSay: Say }) {
+/** What needs the owner, a row each (newest first, as the board has them); a row opens it on the Now page. */
+function Needs({ view }: { view: PanelView }) {
   const now = useNow(30_000)
-  const [text, setText] = useState('')
-  const [sending, setSending] = useState(false)
-  const last = chat.findLast(c => c.who === 'lead' || c.who === 'error')
-  const step = busy ? latestStep(steps) : undefined
-  const send = (queue = false) => {
-    const t = text.trim()
-    if (!t || sending) return
-    setSending(true)
-    ask({ type: 'send', text: t, ...(queue && busy ? { queue: true } : {}) })
-      .then(
-        said => (setText(''), said && onSay(said)),
-        (e: Error) => onSay(e.message, true),
-      )
-      .finally(() => setSending(false))
-  }
-  const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) return
-    if (e.key === 'Escape' && busy) return (e.preventDefault(), tell({ type: 'lead-stop' }))
-    if (e.key !== 'Enter' || e.shiftKey) return
-    e.preventDefault()
-    send(e.altKey)
-  }
   return (
-    <Collapsible heading="Lead" open alwaysShowHeaderActions className="view sb-lead">
-      <ToolbarButton slot="actions" icon="link-external" label="Open the chat" title="Open the chat in the board panel" onClick={() => go('now')} />
-      <span slot="decorations" className="dim">
-        {busy ? (
-          <>
-            <Icon name="loading" /> working
-          </>
-        ) : (
-          last && (ago(last.atMs, now) === 'now' ? 'just now' : `${ago(last.atMs, now)} ago`)
-        )}
-      </span>
-      <div className="sb-lead-body">
-        {step ? (
-          <p className="row-sub" title={stepWords(step)}>
-            <Icon name={stepIcon(step)} /> <span>{stepWords(step)}</span>
-          </p>
-        ) : last ? (
-          <Said item={last} />
-        ) : (
-          <p className="empty">Tell the lead what you want. It plans the tasks, and workers do them, each in its own worktree.</p>
-        )}
-        <form className="sb-compose composer-box" onSubmit={e => (e.preventDefault(), send())}>
-          <label className="sr" htmlFor="sb-text">
-            Message the lead
-          </label>
-          <textarea id="sb-text" rows={2} placeholder={!ready ? 'symcc is starting…' : busy ? 'Add to what the lead is doing…' : 'Tell the lead what you want next'} value={text} disabled={!ready} onChange={e => setText(e.target.value)} onKeyDown={key} />
-          <div className="composer-bar">
-            <span className="composer-hint">{busy ? 'Enter adds to its turn · Esc stops it' : 'Enter sends'}</span>
-            <span className="gap" />
-            {busy && !text.trim() ? (
-              <button type="button" className="send" title="Stop the lead (Esc)" aria-label="Stop the lead" onClick={() => tell({ type: 'lead-stop' })}>
-                <Icon name="debug-stop" />
-              </button>
-            ) : (
-              <button type="submit" className="send" title={busy ? "Send into the lead's running turn (Enter); Alt+Enter queues it" : 'Send (Enter)'} aria-label="Send" disabled={!text.trim() || sending || !ready}>
-                <Icon name={sending ? 'loading' : 'arrow-up'} />
-              </button>
-            )}
-          </div>
-        </form>
-      </div>
+    <Collapsible heading="Needs you" open className="view is-needs">
+      {!!view.needs.length && (
+        <Badge slot="decorations" variant="activity-bar-counter">
+          {view.needs.length}
+        </Badge>
+      )}
+      {view.needs.length ? (
+        <ul className="rows">
+          {view.needs.map(n => {
+            const about = n.meta.replace(`${n.id} · `, '')
+            return (
+              <li key={n.id} className={`need is-${n.kind}`}>
+                <button type="button" className="row" title={`${n.title} · ${about}`} onClick={() => go('now', n.id)}>
+                  <Icon name={NEED_ICON[n.kind]} />
+                  <span className="id">{n.id}</span>
+                  <span className="title">{n.title}</span>
+                  <span className="sr">, {about}</span>
+                  {n.sinceMs !== undefined && <span className="row-end">{ago(n.sinceMs, now)}</span>}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="empty">
+          <Icon name="pass" /> Nothing needs you.
+        </p>
+      )}
     </Collapsible>
   )
 }
 
-/** The lead's last answer, its first lines; a longer one fades out where it's cut, and the chat has the rest. */
-function Said({ item }: { item: ChatItem }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [cut, setCut] = useState(false)
-  useLayoutEffect(() => {
-    const el = box.current
-    if (el) setCut(el.scrollHeight > el.clientHeight + 2)
-  }, [item.text])
+/** What runs, a line each with the stage it is at; a row opens the task on the Board. */
+function Running({ view }: { view: PanelView }) {
+  const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
   return (
-    <div ref={box} className={`sb-said${cut ? ' cut' : ''}${item.who === 'error' ? ' bad' : ''}`}>
-      <Markdown text={item.text} onTask={openTask} />
-    </div>
+    <Collapsible heading="Running" open className="view">
+      {!!running.length && (
+        <Badge slot="decorations" variant="counter">
+          {running.length}
+        </Badge>
+      )}
+      {running.length ? (
+        <ul className="rows">
+          {running.map(l => {
+            const station = l.stations[l.at]!
+            return (
+              <li key={l.id} className="lane">
+                <button type="button" className="row" title={`${l.id} ${l.title} · ${STATION_WORD[station]}`} onClick={() => go('board', l.id)}>
+                  <Icon name={l.agent ? 'loading' : (LANE_ICON[station] ?? 'circle-large-outline')} />
+                  <span className="id">{l.id}</span>
+                  <span className="title">{l.title}</span>
+                  <span className="row-end">{STATION_WORD[station]}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <IdleNote idle={view.idle} onTask={id => go('board', id)} compact />
+      )}
+    </Collapsible>
+  )
+}
+
+/** The board panel's pages, each opened from here; the end of a row says what is there when that helps. */
+const PAGES: { page: BoardPage; icon: string; word: string; end?: (v: PanelView, busy: boolean) => string }[] = [
+  { page: 'now', icon: 'comment-discussion', word: 'Chat', end: (_, busy) => (busy ? 'working' : '') },
+  { page: 'board', icon: 'project', word: 'Board', end: v => `${v.tasks.length}` },
+  { page: 'trees', icon: 'repo-forked', word: 'Worktrees' },
+  { page: 'scouts', icon: 'telescope', word: 'Scouts', end: v => (v.scouts.some(s => s.running) ? `${v.scouts.filter(s => s.running).length} running` : `${v.scouts.length || ''}`) },
+  { page: 'memory', icon: 'book', word: 'Memory', end: v => `${v.orgMem.notes.length} / ${v.orgMem.max}` },
+  { page: 'settings', icon: 'settings-gear', word: 'Settings' },
+  { page: 'guide', icon: 'question', word: 'How symcc works' },
+]
+
+function GoTo({ view, busy }: { view: PanelView; busy: boolean }) {
+  return (
+    <Collapsible heading="Go to" open className="view">
+      <ul className="rows">
+        {PAGES.map(p => {
+          const end = p.end?.(view, busy)
+          return (
+            <li key={p.page}>
+              <button type="button" className="row" onClick={() => go(p.page)}>
+                <Icon name={p.icon} />
+                <span className="title">{p.word}</span>
+                {end && <span className="row-end">{end}</span>}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </Collapsible>
   )
 }

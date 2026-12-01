@@ -460,13 +460,13 @@ const NEXT_SHOWN = 8
 /**
  * The work as folding views, like a side bar's: what needs the owner (each opens to be decided in place, `focus` among
  * them opened and scrolled to), what runs with what its agent does now, and what's next; the merged, the backlog and
- * org-mem folded below. `lead` goes after Needs you (the sidebar's lead). `stacked` (the views above the chat on a
- * narrow page) folds Running and Up next to their headers and counts.
+ * org-mem folded below. `stacked` (the views above the chat on a narrow page) folds Running and Up next to their
+ * headers and counts.
  */
-export function WorkViews({ view, steps, focus = null, onSay, onTask, onMemory, lead, compact = false, stacked = false }: { view: PanelView; steps: Steps; focus?: Focus | null; onSay: Say; onTask: (id: string) => void; onMemory?: () => void; lead?: ReactNode; compact?: boolean; stacked?: boolean }) {
+function WorkViews({ view, steps, focus, onSay, onTask, onMemory, stacked = false }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onMemory: () => void; stacked?: boolean }) {
   const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
   const merged = view.lanes.filter(l => l.doneMs !== undefined)
-  const next = view.next.slice(0, compact ? 4 : NEXT_SHOWN)
+  const next = view.next.slice(0, NEXT_SHOWN)
   const backlog = view.tasks.filter(t => t.status === 'backlog')
   return (
     <div className="views">
@@ -488,7 +488,6 @@ export function WorkViews({ view, steps, focus = null, onSay, onTask, onMemory, 
           </p>
         )}
       </Collapsible>
-      {lead}
       <Collapsible heading="Running" open={!stacked} className="view">
         {!!view.counts.running && (
           <Badge slot="decorations" variant="counter">
@@ -502,7 +501,7 @@ export function WorkViews({ view, steps, focus = null, onSay, onTask, onMemory, 
             ))}
           </ul>
         ) : (
-          <IdleNote idle={view.idle} onTask={onTask} compact={compact} />
+          <IdleNote idle={view.idle} onTask={onTask} />
         )}
       </Collapsible>
       <Collapsible heading="Up next" open={!stacked} className="view">
@@ -534,7 +533,7 @@ export function WorkViews({ view, steps, focus = null, onSay, onTask, onMemory, 
           <p className="empty">Nothing waits to start.</p>
         )}
       </Collapsible>
-      {!compact && !!merged.length && (
+      {!!merged.length && (
         <Collapsible heading="Just merged" className="view">
           <Badge slot="decorations" variant="counter">
             {merged.length}
@@ -546,7 +545,7 @@ export function WorkViews({ view, steps, focus = null, onSay, onTask, onMemory, 
           </ul>
         </Collapsible>
       )}
-      {!compact && !!view.counts.backlog && (
+      {!!view.counts.backlog && (
         <Collapsible heading="Backlog" className="view">
           <Badge slot="decorations" variant="counter">
             {view.counts.backlog}
@@ -567,23 +566,21 @@ export function WorkViews({ view, steps, focus = null, onSay, onTask, onMemory, 
           </ul>
         </Collapsible>
       )}
-      {!compact && onMemory && (
-        <Collapsible heading="Organizational memory" className="view" description={`${view.orgMem.notes.length} / ${view.orgMem.max}`}>
-          <ul className="rows">
-            <li>
-              <button type="button" className="row" onClick={onMemory}>
-                <Icon name="book" />
-                <span className="title">{view.orgMem.notes.length ? 'All notes' : view.orgMem.empty}</span>
-              </button>
-            </li>
-          </ul>
-        </Collapsible>
-      )}
+      <Collapsible heading="Organizational memory" className="view" description={`${view.orgMem.notes.length} / ${view.orgMem.max}`}>
+        <ul className="rows">
+          <li>
+            <button type="button" className="row" onClick={onMemory}>
+              <Icon name="book" />
+              <span className="title">{view.orgMem.notes.length ? 'All notes' : view.orgMem.empty}</span>
+            </button>
+          </li>
+        </ul>
+      </Collapsible>
     </div>
   )
 }
 
-const NEED_ICON: Record<PanelNeed['kind'], string> = { question: 'comment-discussion', asks: 'question', files: 'file-add', time: 'watch', review: 'git-pull-request', answer: 'book', failed: 'error' }
+export const NEED_ICON: Record<PanelNeed['kind'], string> = { question: 'comment-discussion', asks: 'question', files: 'file-add', time: 'watch', review: 'git-pull-request', answer: 'book', failed: 'error' }
 
 /** One thing that needs the owner: a row that opens to decide it in place (the first one opens by itself, and so does the one in `focus`). */
 export function NeedItem({ need, task, first = false, focus, onSay, onTask }: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: Focus | null; onSay: Say; onTask: (id: string) => void }) {
@@ -717,7 +714,7 @@ function NeedBody({ need, task: of, onSay, onTask }: { need: PanelNeed; task?: P
   )
 }
 
-const LANE_ICON: Partial<Record<string, string>> = { queue: 'clock', tests: 'beaker', you: 'bell-dot' }
+export const LANE_ICON: Partial<Record<string, string>> = { queue: 'clock', tests: 'beaker', you: 'bell-dot' }
 
 /**
  * A running or just merged task as one row: where it is and for how long, and under it what its agent does now. A
