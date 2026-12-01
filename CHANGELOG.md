@@ -10,6 +10,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ## 0.6.8 (2026-12-01)
 
 ### Added
+- Website: a new page, "Agents and pipelines" (`pipeline.html`), an animated picture of agents passing tasks along pipes; it is in the top bar and linked under the team picture on the front page.
 - Test sets: the new `test_sets` setting lists sets of test commands, each with a `when` list of files (for example `site/`); a task runs `test_commands` plus the sets that match the files it changed, each command once. A project can have its own sets. It replaces `docs_test_commands` and the special case for prose-only roles.
 
 ### Changed

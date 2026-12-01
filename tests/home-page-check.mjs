@@ -159,7 +159,7 @@ has('opencode plugin add github:kourgeorge/symcc', 'OpenCode install command (no
 const nav = /<header class="site"[\s\S]*?<\/header>/.exec(page)?.[0] ?? ''
 // (T-1143) exactly Overview · Get started · How it works · Blog · GitHub
 const navLinks = [...nav.matchAll(/<nav>[\s\S]*?<\/nav>/g)].join('').match(/href="[^"]+"/g) ?? []
-const wantNav = ['index.html', 'get-started.html', 'how-it-works.html', 'blog/index.html', 'https://github.com/kourgeorge/symcc'].map(h => `href="${h}"`)
+const wantNav = ['index.html', 'get-started.html', 'how-it-works.html', 'pipeline.html', 'blog/index.html', 'https://github.com/kourgeorge/symcc'].map(h => `href="${h}"`)
 if (navLinks.join(' ') !== wantNav.join(' ')) bad(`home page nav: links are ${navLinks.join(' ')}, expected ${wantNav.join(' ')}`)
 has('agent organization', 'the words "agent organization"')
 if (/swarm/i.test(page)) bad('home page calls symcc a swarm')
