@@ -1148,14 +1148,14 @@ var require_util = __commonJS({
         }
         const port = url.port != null ? url.port : url.protocol === "https:" ? 443 : 80;
         let origin = url.origin != null ? url.origin : `${url.protocol || ""}//${url.hostname || ""}:${port}`;
-        let path2 = url.path != null ? url.path : `${url.pathname || ""}${url.search || ""}`;
+        let path3 = url.path != null ? url.path : `${url.pathname || ""}${url.search || ""}`;
         if (origin[origin.length - 1] === "/") {
           origin = origin.slice(0, origin.length - 1);
         }
-        if (path2 && path2[0] !== "/") {
-          path2 = `/${path2}`;
+        if (path3 && path3[0] !== "/") {
+          path3 = `/${path3}`;
         }
-        return new URL(`${origin}${path2}`);
+        return new URL(`${origin}${path3}`);
       }
       if (!isHttpOrHttpsPrefixed(url.origin || url.protocol)) {
         throw new InvalidArgumentError("Invalid URL protocol: the URL must start with `http:` or `https:`.");
@@ -1990,9 +1990,9 @@ var require_diagnostics = __commonJS({
         "undici:client:sendHeaders",
         (evt) => {
           const {
-            request: { method, path: path2, origin }
+            request: { method, path: path3, origin }
           } = evt;
-          debugLog("sending request to %s %s%s", method, origin, path2);
+          debugLog("sending request to %s %s%s", method, origin, path3);
         }
       );
     }
@@ -2010,14 +2010,14 @@ var require_diagnostics = __commonJS({
         "undici:request:headers",
         (evt) => {
           const {
-            request: { method, path: path2, origin },
+            request: { method, path: path3, origin },
             response: { statusCode }
           } = evt;
           debugLog(
             "received response to %s %s%s - HTTP %d",
             method,
             origin,
-            path2,
+            path3,
             statusCode
           );
         }
@@ -2026,23 +2026,23 @@ var require_diagnostics = __commonJS({
         "undici:request:trailers",
         (evt) => {
           const {
-            request: { method, path: path2, origin }
+            request: { method, path: path3, origin }
           } = evt;
-          debugLog("trailers received from %s %s%s", method, origin, path2);
+          debugLog("trailers received from %s %s%s", method, origin, path3);
         }
       );
       diagnosticsChannel.subscribe(
         "undici:request:error",
         (evt) => {
           const {
-            request: { method, path: path2, origin },
+            request: { method, path: path3, origin },
             error
           } = evt;
           debugLog(
             "request to %s %s%s errored - %s",
             method,
             origin,
-            path2,
+            path3,
             error.message
           );
         }
@@ -2157,7 +2157,7 @@ var require_request = __commonJS({
     var kHandler = Symbol("handler");
     var Request2 = class {
       constructor(origin, {
-        path: path2,
+        path: path3,
         method,
         body,
         headers,
@@ -2174,11 +2174,11 @@ var require_request = __commonJS({
         maxRedirections,
         typeOfService
       }, handler) {
-        if (typeof path2 !== "string") {
+        if (typeof path3 !== "string") {
           throw new InvalidArgumentError("path must be a string");
-        } else if (path2[0] !== "/" && !(path2.startsWith("http://") || path2.startsWith("https://")) && method !== "CONNECT") {
+        } else if (path3[0] !== "/" && !(path3.startsWith("http://") || path3.startsWith("https://")) && method !== "CONNECT") {
           throw new InvalidArgumentError("path must be an absolute URL or start with a slash");
-        } else if (invalidPathRegex.test(path2)) {
+        } else if (invalidPathRegex.test(path3)) {
           throw new InvalidArgumentError("invalid request path");
         }
         if (typeof method !== "string") {
@@ -2253,7 +2253,7 @@ var require_request = __commonJS({
         this.completed = false;
         this.aborted = false;
         this.upgrade = upgrade || null;
-        this.path = query ? serializePathWithQuery(path2, query) : path2;
+        this.path = query ? serializePathWithQuery(path3, query) : path3;
         this.origin = origin;
         this.protocol = getProtocolFromUrlString(origin);
         this.idempotent = idempotent == null ? method === "HEAD" || method === "GET" : idempotent;
@@ -7497,7 +7497,7 @@ var require_client_h1 = __commonJS({
       }
     }
     function writeH1(client, request) {
-      const { method, path: path2, host, upgrade, blocking, reset } = request;
+      const { method, path: path3, host, upgrade, blocking, reset } = request;
       let { body, headers, contentLength } = request;
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH" || method === "QUERY" || method === "PROPFIND" || method === "PROPPATCH";
       if (util.isFormDataLike(body)) {
@@ -7573,7 +7573,7 @@ var require_client_h1 = __commonJS({
         socket[kBlocking] = true;
       }
       setTypeOfService(socket, request);
-      let header = `${method} ${path2} HTTP/1.1\r
+      let header = `${method} ${path3} HTTP/1.1\r
 `;
       if (typeof host === "string") {
         header += `host: ${host}\r
@@ -8250,7 +8250,7 @@ var require_client_h2 = __commonJS({
       const headersTimeout = request.headersTimeout ?? client[kHeadersTimeout];
       const bodyTimeout = request.bodyTimeout ?? client[kBodyTimeout];
       const session = client[kHTTP2Session];
-      const { method, path: path2, host, upgrade, expectContinue, signal: signal2, protocol, headers: reqHeaders } = request;
+      const { method, path: path3, host, upgrade, expectContinue, signal: signal2, protocol, headers: reqHeaders } = request;
       let { body } = request;
       if (upgrade != null && upgrade !== "websocket") {
         util.errorRequest(client, request, new InvalidArgumentError(`Custom upgrade "${upgrade}" not supported over HTTP/2`));
@@ -8319,7 +8319,7 @@ var require_client_h2 = __commonJS({
           }
           headers[HTTP2_HEADER_METHOD] = "CONNECT";
           headers[HTTP2_HEADER_PROTOCOL] = "websocket";
-          headers[HTTP2_HEADER_PATH] = path2;
+          headers[HTTP2_HEADER_PATH] = path3;
           if (protocol === "ws:" || protocol === "wss:") {
             headers[HTTP2_HEADER_SCHEME] = protocol === "ws:" ? "http" : "https";
           } else {
@@ -8371,7 +8371,7 @@ var require_client_h2 = __commonJS({
         stream.setTimeout(headersTimeout);
         return true;
       }
-      headers[HTTP2_HEADER_PATH] = path2;
+      headers[HTTP2_HEADER_PATH] = path3;
       headers[HTTP2_HEADER_SCHEME] = protocol === "http:" ? "http" : "https";
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH";
       if (body && typeof body.read === "function") {
@@ -10727,10 +10727,10 @@ var require_proxy_agent = __commonJS({
         };
         const {
           origin,
-          path: path2 = "/",
+          path: path3 = "/",
           headers = {}
         } = opts;
-        opts.path = origin + path2;
+        opts.path = origin + path3;
         if (!("host" in headers) && !("Host" in headers)) {
           const { host } = new URL(origin);
           headers.host = host;
@@ -12890,20 +12890,20 @@ var require_mock_utils = __commonJS({
       }
       return normalizedQp;
     }
-    function safeUrl(path2) {
-      if (typeof path2 !== "string") {
-        return path2;
+    function safeUrl(path3) {
+      if (typeof path3 !== "string") {
+        return path3;
       }
-      const pathSegments = path2.split("?", 3);
+      const pathSegments = path3.split("?", 3);
       if (pathSegments.length !== 2) {
-        return path2;
+        return path3;
       }
       const qp = new URLSearchParams(pathSegments.pop());
       qp.sort();
       return [...pathSegments, qp.toString()].join("?");
     }
-    function matchKey(mockDispatch2, { path: path2, method, body, headers }) {
-      const pathMatch = matchValue(mockDispatch2.path, path2);
+    function matchKey(mockDispatch2, { path: path3, method, body, headers }) {
+      const pathMatch = matchValue(mockDispatch2.path, path3);
       const methodMatch = matchValue(mockDispatch2.method, method);
       const bodyMatch = typeof mockDispatch2.body !== "undefined" ? matchValue(mockDispatch2.body, body) : true;
       const headersMatch = matchHeaders(mockDispatch2, headers);
@@ -12928,8 +12928,8 @@ var require_mock_utils = __commonJS({
       const basePath = key.query ? serializePathWithQuery(key.path, key.query) : key.path;
       const resolvedPath = typeof basePath === "string" ? safeUrl(basePath) : basePath;
       const resolvedPathWithoutTrailingSlash = removeTrailingSlash(resolvedPath);
-      let matchedMockDispatches = mockDispatches.filter(({ consumed }) => !consumed).filter(({ path: path2, ignoreTrailingSlash }) => {
-        return ignoreTrailingSlash ? matchValue(removeTrailingSlash(safeUrl(path2)), resolvedPathWithoutTrailingSlash) : matchValue(safeUrl(path2), resolvedPath);
+      let matchedMockDispatches = mockDispatches.filter(({ consumed }) => !consumed).filter(({ path: path3, ignoreTrailingSlash }) => {
+        return ignoreTrailingSlash ? matchValue(removeTrailingSlash(safeUrl(path3)), resolvedPathWithoutTrailingSlash) : matchValue(safeUrl(path3), resolvedPath);
       });
       if (matchedMockDispatches.length === 0) {
         throw new MockNotMatchedError(`Mock dispatch not matched for path '${resolvedPath}'`);
@@ -12968,19 +12968,19 @@ var require_mock_utils = __commonJS({
         mockDispatches.splice(index, 1);
       }
     }
-    function removeTrailingSlash(path2) {
-      while (path2.endsWith("/")) {
-        path2 = path2.slice(0, -1);
+    function removeTrailingSlash(path3) {
+      while (path3.endsWith("/")) {
+        path3 = path3.slice(0, -1);
       }
-      if (path2.length === 0) {
-        path2 = "/";
+      if (path3.length === 0) {
+        path3 = "/";
       }
-      return path2;
+      return path3;
     }
     function buildKey(opts) {
-      const { path: path2, method, body, headers, query } = opts;
+      const { path: path3, method, body, headers, query } = opts;
       return {
-        path: path2,
+        path: path3,
         method,
         body,
         headers,
@@ -13670,10 +13670,10 @@ var require_pending_interceptors_formatter = __commonJS({
       }
       format(pendingInterceptors) {
         const withPrettyHeaders = pendingInterceptors.map(
-          ({ method, path: path2, data: { statusCode }, persist, times, timesInvoked, origin }) => ({
+          ({ method, path: path3, data: { statusCode }, persist, times, timesInvoked, origin }) => ({
             Method: method,
             Origin: origin,
-            Path: path2,
+            Path: path3,
             "Status code": statusCode,
             Persistent: persist ? PERSISTENT : NOT_PERSISTENT,
             Invocations: timesInvoked,
@@ -13755,9 +13755,9 @@ var require_mock_agent = __commonJS({
         const acceptNonStandardSearchParameters = this[kMockAgentAcceptsNonStandardSearchParameters];
         const dispatchOpts = { ...opts };
         if (acceptNonStandardSearchParameters && dispatchOpts.path) {
-          const [path2, searchParams] = dispatchOpts.path.split("?");
+          const [path3, searchParams] = dispatchOpts.path.split("?");
           const normalizedSearchParams = normalizeSearchParams(searchParams, acceptNonStandardSearchParameters);
-          dispatchOpts.path = `${path2}?${normalizedSearchParams}`;
+          dispatchOpts.path = `${path3}?${normalizedSearchParams}`;
         }
         return this[kAgent].dispatch(dispatchOpts, handler);
       }
@@ -14158,12 +14158,12 @@ var require_snapshot_recorder = __commonJS({
        * @return {Promise<void>} - Resolves when snapshots are loaded
        */
       async loadSnapshots(filePath) {
-        const path2 = filePath || this.#snapshotPath;
-        if (!path2) {
+        const path3 = filePath || this.#snapshotPath;
+        if (!path3) {
           throw new InvalidArgumentError("Snapshot path is required");
         }
         try {
-          const data = await readFile6(resolve6(path2), "utf8");
+          const data = await readFile6(resolve6(path3), "utf8");
           const parsed = JSON.parse(data);
           if (Array.isArray(parsed)) {
             this.#snapshots.clear();
@@ -14177,7 +14177,7 @@ var require_snapshot_recorder = __commonJS({
           if (error.code === "ENOENT") {
             this.#snapshots.clear();
           } else {
-            throw new UndiciError(`Failed to load snapshots from ${path2}`, { cause: error });
+            throw new UndiciError(`Failed to load snapshots from ${path3}`, { cause: error });
           }
         }
       }
@@ -14188,11 +14188,11 @@ var require_snapshot_recorder = __commonJS({
        * @returns {Promise<void>} - Resolves when snapshots are saved
        */
       async saveSnapshots(filePath) {
-        const path2 = filePath || this.#snapshotPath;
-        if (!path2) {
+        const path3 = filePath || this.#snapshotPath;
+        if (!path3) {
           throw new InvalidArgumentError("Snapshot path is required");
         }
-        const resolvedPath = resolve6(path2);
+        const resolvedPath = resolve6(path3);
         await mkdir6(dirname9(resolvedPath), { recursive: true });
         const data = Array.from(this.#snapshots.entries()).map(([hash, snapshot]) => ({
           hash,
@@ -14833,15 +14833,15 @@ var require_redirect_handler = __commonJS({
           receivedAt: Date.now()
         });
         const { origin, pathname, search } = util.parseURL(new URL(this.location, this.opts.origin && new URL(this.opts.path, this.opts.origin)));
-        const path2 = search ? `${pathname}${search}` : pathname;
-        const redirectUrlString = `${origin}${path2}`;
+        const path3 = search ? `${pathname}${search}` : pathname;
+        const redirectUrlString = `${origin}${path3}`;
         for (const historyUrl of this.history) {
           if (historyUrl.toString() === redirectUrlString) {
             throw new InvalidArgumentError(`Redirect loop detected. Cannot redirect to ${origin}. This typically happens when using a Client or Pool with cross-origin redirects. Use an Agent for cross-origin redirects.`);
           }
         }
         this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, this.opts.origin !== origin);
-        this.opts.path = path2;
+        this.opts.path = path3;
         this.opts.origin = origin;
         this.opts.query = null;
       }
@@ -16658,10 +16658,10 @@ var require_cache_handler = __commonJS({
       }
       return locationUrl.pathname + locationUrl.search;
     }
-    function deleteCachedUri(store, cacheKey, path2) {
+    function deleteCachedUri(store, cacheKey, path3) {
       deleteCachedValue(store, {
         ...cacheKey,
-        path: path2
+        path: path3
       });
       for (let i = 0; i < util.safeHTTPMethods.length; i++) {
         const method = util.safeHTTPMethods[i];
@@ -16669,7 +16669,7 @@ var require_cache_handler = __commonJS({
           deleteCachedValue(store, {
             ...cacheKey,
             method,
-            path: path2
+            path: path3
           });
         }
       }
@@ -16680,9 +16680,9 @@ var require_cache_handler = __commonJS({
       }
       const values = Array.isArray(headerValue) ? headerValue : [headerValue];
       for (let i = 0; i < values.length; i++) {
-        const path2 = getSameOriginPath(cacheKey, values[i]);
-        if (path2 !== void 0) {
-          deleteCachedUri(store, cacheKey, path2);
+        const path3 = getSameOriginPath(cacheKey, values[i]);
+        if (path3 !== void 0) {
+          deleteCachedUri(store, cacheKey, path3);
         }
       }
     }
@@ -22170,11 +22170,11 @@ var require_fetch = __commonJS({
       function dispatch({ body }) {
         const url = requestCurrentURL(request);
         const agent = fetchParams.controller.dispatcher;
-        const path2 = url.pathname + url.search;
+        const path3 = url.pathname + url.search;
         const hasTrailingQuestionMark = url.search.length === 0 && url.href[url.href.length - url.hash.length - 1] === "?";
         return new Promise((resolve6, reject) => agent.dispatch(
           {
-            path: hasTrailingQuestionMark ? `${path2}?` : path2,
+            path: hasTrailingQuestionMark ? `${path3}?` : path3,
             origin: url.origin,
             method: request.method,
             body: agent.isMockActive ? request.body && (request.body.source || request.body.stream) : body,
@@ -23121,9 +23121,9 @@ var require_util4 = __commonJS({
         }
       }
     }
-    function validateCookiePath(path2) {
-      for (let i = 0; i < path2.length; ++i) {
-        const code = path2.charCodeAt(i);
+    function validateCookiePath(path3) {
+      for (let i = 0; i < path3.length; ++i) {
+        const code = path3.charCodeAt(i);
         if (code < 32 || // exclude CTLs (0-31)
         code > 126 || // exclude DEL and non-ascii
         code === 59) {
@@ -26559,11 +26559,11 @@ var require_undici = __commonJS({
           if (typeof opts.path !== "string") {
             throw new InvalidArgumentError("invalid opts.path");
           }
-          let path2 = opts.path;
+          let path3 = opts.path;
           if (!opts.path.startsWith("/")) {
-            path2 = `/${path2}`;
+            path3 = `/${path3}`;
           }
-          url = new URL(util.parseOrigin(url).origin + path2);
+          url = new URL(util.parseOrigin(url).origin + path3);
         } else {
           if (!opts) {
             opts = typeof url === "object" ? url : {};
@@ -31215,7 +31215,7 @@ var require_main = __commonJS({
     exports.createMessageConnection = createMessageConnection2;
     var ril_1 = __importDefault(require_ril());
     ril_1.default.install();
-    var path2 = __importStar(__require("path"));
+    var path3 = __importStar(__require("path"));
     var os = __importStar(__require("os"));
     var fs = __importStar(__require("fs"));
     var crypto_1 = __require("crypto");
@@ -31367,7 +31367,7 @@ var require_main = __commonJS({
         throw new Error(`Unable to generate a random pipe name with ${randomLength} characters.`);
       }
       const randomSuffix = (0, crypto_1.randomBytes)(Math.floor(randomLength / 2)).toString("hex");
-      return path2.join(tmpDir, `lsp-${randomSuffix}.sock`);
+      return path3.join(tmpDir, `lsp-${randomSuffix}.sock`);
     }
     function createClientPipeTransport(pipeName, encoding = "utf-8") {
       let connectResolve;
@@ -31519,16 +31519,16 @@ var init_jsonrpcTypes = __esm({
 });
 
 // node_modules/@microsoft/copilot-sdk/dist/jsonValue.js
-function strictJsonValidationError(context, category, message, path2) {
+function strictJsonValidationError(context, category, message, path3) {
   return new import_node3.ResponseError(import_node3.ErrorCodes.InternalError, message, {
     code: context.code,
     category,
-    path: path2
+    path: path3
   });
 }
 function assertStrictJson(value, context) {
   const ancestors = /* @__PURE__ */ new Set();
-  const visit = (current, path2, allowUndefined) => {
+  const visit = (current, path3, allowUndefined) => {
     if (current === void 0) {
       if (allowUndefined) {
         return;
@@ -31536,8 +31536,8 @@ function assertStrictJson(value, context) {
       throw strictJsonValidationError(
         context,
         "nested_undefined",
-        `${context.label} contains nested undefined at ${path2}`,
-        path2
+        `${context.label} contains nested undefined at ${path3}`,
+        path3
       );
     }
     if (current === null || typeof current === "boolean" || typeof current === "string") {
@@ -31548,8 +31548,8 @@ function assertStrictJson(value, context) {
         throw strictJsonValidationError(
           context,
           "integer_out_of_range",
-          `${context.label} contains an integer outside the runtime's exact range at ${path2}`,
-          path2
+          `${context.label} contains an integer outside the runtime's exact range at ${path3}`,
+          path3
         );
       }
       return;
@@ -31559,16 +31559,16 @@ function assertStrictJson(value, context) {
         throw strictJsonValidationError(
           context,
           "non_finite_number",
-          `${context.label} contains a non-finite number at ${path2}`,
-          path2
+          `${context.label} contains a non-finite number at ${path3}`,
+          path3
         );
       }
       if (Object.is(current, -0) && !context.allowNegativeZero) {
         throw strictJsonValidationError(
           context,
           "negative_zero",
-          `${context.label} contains negative zero at ${path2}; normalize it to 0`,
-          path2
+          `${context.label} contains negative zero at ${path3}; normalize it to 0`,
+          path3
         );
       }
       return;
@@ -31577,24 +31577,24 @@ function assertStrictJson(value, context) {
       throw strictJsonValidationError(
         context,
         "unsupported_type",
-        `${context.label} contains a function, symbol, or BigInt at ${path2}`,
-        path2
+        `${context.label} contains a function, symbol, or BigInt at ${path3}`,
+        path3
       );
     }
     if (typeof current !== "object") {
       throw strictJsonValidationError(
         context,
         "unsupported_type",
-        `${context.label} contains a function, symbol, or BigInt at ${path2}`,
-        path2
+        `${context.label} contains a function, symbol, or BigInt at ${path3}`,
+        path3
       );
     }
     if (ancestors.has(current)) {
       throw strictJsonValidationError(
         context,
         "cyclic_value",
-        `${context.label} contains a cyclic reference at ${path2}`,
-        path2
+        `${context.label} contains a cyclic reference at ${path3}`,
+        path3
       );
     }
     ancestors.add(current);
@@ -31607,8 +31607,8 @@ function assertStrictJson(value, context) {
           throw strictJsonValidationError(
             context,
             "unsupported_object",
-            `${context.label} contains a non-JSON array property at ${path2}`,
-            path2
+            `${context.label} contains a non-JSON array property at ${path3}`,
+            path3
           );
         }
         for (let index = 0; index < current.length; index++) {
@@ -31617,11 +31617,11 @@ function assertStrictJson(value, context) {
             throw strictJsonValidationError(
               context,
               "unsupported_object",
-              `${context.label} contains a non-JSON array property at ${path2}[${index}]`,
-              `${path2}[${index}]`
+              `${context.label} contains a non-JSON array property at ${path3}[${index}]`,
+              `${path3}[${index}]`
             );
           }
-          visit(descriptor.value, `${path2}[${index}]`, false);
+          visit(descriptor.value, `${path3}[${index}]`, false);
         }
         return;
       }
@@ -31630,8 +31630,8 @@ function assertStrictJson(value, context) {
         throw strictJsonValidationError(
           context,
           "unsupported_object",
-          `${context.label} contains a non-JSON object at ${path2}`,
-          path2
+          `${context.label} contains a non-JSON object at ${path3}`,
+          path3
         );
       }
       for (const key of Reflect.ownKeys(current)) {
@@ -31639,11 +31639,11 @@ function assertStrictJson(value, context) {
           throw strictJsonValidationError(
             context,
             "unsupported_type",
-            `${context.label} contains a function, symbol, or BigInt at ${path2}`,
-            path2
+            `${context.label} contains a function, symbol, or BigInt at ${path3}`,
+            path3
           );
         }
-        const propertyPath = /^[A-Za-z_$][\w$]*$/.test(key) ? `${path2}.${key}` : `${path2}[${JSON.stringify(key)}]`;
+        const propertyPath = /^[A-Za-z_$][\w$]*$/.test(key) ? `${path3}.${key}` : `${path3}[${JSON.stringify(key)}]`;
         const descriptor = Object.getOwnPropertyDescriptor(current, key);
         if (descriptor === void 0 || !descriptor.enumerable || !("value" in descriptor)) {
           throw strictJsonValidationError(
@@ -39717,7 +39717,7 @@ function normalizeSqliteParams(params) {
 }
 function createSessionFsAdapter(provider) {
   return {
-    readFileRange: async ({ path: path2, offset, length }) => {
+    readFileRange: async ({ path: path3, offset, length }) => {
       try {
         if (!Number.isSafeInteger(offset) || offset < 0 || length !== void 0 && (!Number.isSafeInteger(length) || length < 0)) {
           throw new RangeError(
@@ -39729,7 +39729,7 @@ function createSessionFsAdapter(provider) {
             "Byte-range reads are not supported by this SessionFs provider"
           );
         }
-        const result = await provider.readFileRange(path2, offset, length);
+        const result = await provider.readFileRange(path3, offset, length);
         if (!Number.isSafeInteger(result.byteLength) || result.byteLength < 0) {
           throw new Error("SessionFs byte length must be a non-negative safe integer");
         }
@@ -39745,15 +39745,15 @@ function createSessionFsAdapter(provider) {
         return { content: "", byteLength: 0, error: toSessionFsError(err) };
       }
     },
-    readFile: async ({ path: path2 }) => {
+    readFile: async ({ path: path3 }) => {
       try {
-        const content = await provider.readFile(path2);
+        const content = await provider.readFile(path3);
         return { content };
       } catch (err) {
         return { content: "", error: toSessionFsError(err) };
       }
     },
-    readFileBytes: async ({ path: path2 }) => {
+    readFileBytes: async ({ path: path3 }) => {
       if (!provider.readFileBytes) {
         return {
           content: "",
@@ -39761,7 +39761,7 @@ function createSessionFsAdapter(provider) {
         };
       }
       try {
-        const bytes = await provider.readFileBytes(path2);
+        const bytes = await provider.readFileBytes(path3);
         if (bytes.length > MAX_BINARY_BYTES) {
           return {
             content: "",
@@ -39778,16 +39778,16 @@ function createSessionFsAdapter(provider) {
         return { content: "", error: toSessionFsError(err) };
       }
     },
-    writeFile: async ({ path: path2, content, mode }) => {
+    writeFile: async ({ path: path3, content, mode }) => {
       try {
-        await provider.writeFile(path2, content, mode);
+        await provider.writeFile(path3, content, mode);
         return void 0;
       } catch (err) {
         const error = toSessionFsError(err);
         return err instanceof SessionFsWriteFailure ? { ...error, writeChanged: true } : error;
       }
     },
-    writeFileBytes: async ({ path: path2, content, mode }) => {
+    writeFileBytes: async ({ path: path3, content, mode }) => {
       if (!provider.writeFileBytes) {
         return { code: "UNKNOWN", message: "Binary writes are not supported" };
       }
@@ -39805,30 +39805,30 @@ function createSessionFsAdapter(provider) {
         };
       }
       try {
-        await provider.writeFileBytes(path2, bytes, mode);
+        await provider.writeFileBytes(path3, bytes, mode);
         return void 0;
       } catch (err) {
         return toSessionFsError(err);
       }
     },
-    appendFile: async ({ path: path2, content, mode }) => {
+    appendFile: async ({ path: path3, content, mode }) => {
       try {
-        await provider.appendFile(path2, content, mode);
+        await provider.appendFile(path3, content, mode);
         return void 0;
       } catch (err) {
         return toSessionFsError(err);
       }
     },
-    exists: async ({ path: path2 }) => {
+    exists: async ({ path: path3 }) => {
       try {
-        return { exists: await provider.exists(path2) };
+        return { exists: await provider.exists(path3) };
       } catch {
         return { exists: false };
       }
     },
-    stat: async ({ path: path2 }) => {
+    stat: async ({ path: path3 }) => {
       try {
-        return await provider.stat(path2);
+        return await provider.stat(path3);
       } catch (err) {
         return {
           isFile: false,
@@ -39840,33 +39840,33 @@ function createSessionFsAdapter(provider) {
         };
       }
     },
-    mkdir: async ({ path: path2, recursive, mode }) => {
+    mkdir: async ({ path: path3, recursive, mode }) => {
       try {
-        await provider.mkdir(path2, recursive ?? false, mode);
+        await provider.mkdir(path3, recursive ?? false, mode);
         return void 0;
       } catch (err) {
         return toSessionFsError(err);
       }
     },
-    readdir: async ({ path: path2 }) => {
+    readdir: async ({ path: path3 }) => {
       try {
-        const entries = await provider.readdir(path2);
+        const entries = await provider.readdir(path3);
         return { entries };
       } catch (err) {
         return { entries: [], error: toSessionFsError(err) };
       }
     },
-    readdirWithTypes: async ({ path: path2 }) => {
+    readdirWithTypes: async ({ path: path3 }) => {
       try {
-        const entries = await provider.readdirWithTypes(path2);
+        const entries = await provider.readdirWithTypes(path3);
         return { entries };
       } catch (err) {
         return { entries: [], error: toSessionFsError(err) };
       }
     },
-    rm: async ({ path: path2, recursive, force }) => {
+    rm: async ({ path: path3, recursive, force }) => {
       try {
-        await provider.rm(path2, recursive ?? false, force ?? false);
+        await provider.rm(path3, recursive ?? false, force ?? false);
         return void 0;
       } catch (err) {
         return toSessionFsError(err);
@@ -40969,19 +40969,19 @@ function copyOptions(options) {
   }
   return copy;
 }
-function insertMissing(object, path2, value) {
-  const dot2 = path2.indexOf(".");
+function insertMissing(object, path3, value) {
+  const dot2 = path3.indexOf(".");
   if (dot2 === -1) {
-    if (object[path2] === void 0) object[path2] = value;
+    if (object[path3] === void 0) object[path3] = value;
     return;
   }
-  const head = path2.slice(0, dot2);
+  const head = path3.slice(0, dot2);
   const current = object[head];
   if (current !== void 0 && !isObject(current)) {
     throw new TypeError(`Option group '${head}' must be an object`);
   }
   const group = copyOptions(current ?? {});
-  insertMissing(group, path2.slice(dot2 + 1), value);
+  insertMissing(group, path3.slice(dot2 + 1), value);
   object[head] = group;
 }
 function normalize(options, migrations) {
@@ -45061,12 +45061,12 @@ import { createHash as createHash3 } from "node:crypto";
 import { createRequire } from "node:module";
 import { homedir as homedir6 } from "node:os";
 import { dirname as dirname6, join as join8, relative as relative2, sep as sep2 } from "node:path";
-function validateFile(path2, label) {
-  if (!existsSync(path2)) {
-    throw new Error(`${label} not found at ${path2}.`);
+function validateFile(path3, label) {
+  if (!existsSync(path3)) {
+    throw new Error(`${label} not found at ${path3}.`);
   }
-  if (statSync(path2).size === 0) {
-    throw new Error(`${label} at ${path2} is empty.`);
+  if (statSync(path3).size === 0) {
+    throw new Error(`${label} at ${path3} is empty.`);
   }
 }
 function validateRuntimeBundle(wrapper, runtimeNode) {
@@ -45116,13 +45116,13 @@ function sourceFingerprint(assets) {
   }
   return hash.digest("hex").slice(0, 20);
 }
-function makeExecutable(path2) {
+function makeExecutable(path3) {
   if (process.platform === "win32") {
     return;
   }
-  const mode = statSync(path2).mode;
+  const mode = statSync(path3).mode;
   if ((mode & 73) === 0) {
-    chmodSync(path2, mode | 73);
+    chmodSync(path3, mode | 73);
   }
 }
 function defaultRuntimeCacheRoot(platform = process.platform, home = homedir6(), environment = process.env) {
@@ -46077,9 +46077,9 @@ function groupHostSessionSettings(settings) {
   const root = {};
   const groups = {};
   for (const [name, value] of Object.entries(settings)) {
-    const path2 = Object.hasOwn(paths, name) ? paths[name] : void 0;
-    if (path2) {
-      const [group, field2] = path2;
+    const path3 = Object.hasOwn(paths, name) ? paths[name] : void 0;
+    if (path3) {
+      const [group, field2] = path3;
       (groups[group] ??= {})[field2] = value;
     } else {
       root[name === "configDir" ? "configDirectory" : name] = value;
@@ -46803,10 +46803,10 @@ var init_client = __esm({
           this.validateSessionFsConfig(options.sessionFs);
         }
         if (options.plugins?.builtinDirectories) {
-          for (const path2 of options.plugins?.builtinDirectories) {
-            if (!isAbsolute3(path2)) {
+          for (const path3 of options.plugins?.builtinDirectories) {
+            if (!isAbsolute3(path3)) {
               throw new Error(
-                `builtinPluginDirectories must contain only absolute paths: ${path2}`
+                `builtinPluginDirectories must contain only absolute paths: ${path3}`
               );
             }
           }
@@ -50997,9 +50997,9 @@ function showValue(v) {
   if (typeof v === "object") return Object.entries(v).map(([k, x]) => `${k}: ${inline(x)}`).join("\n");
   return "";
 }
-function taskValue(task, path2) {
+function taskValue(task, path3) {
   let cur = task;
-  for (const seg of path2.split(".")) {
+  for (const seg of path3.split(".")) {
     if (BLOCKED_KEYS.has(seg) || cur === null || typeof cur !== "object" || !Object.hasOwn(cur, seg)) return "";
     cur = cur[seg];
   }
@@ -53577,8 +53577,8 @@ function needsReview(b, t) {
 }
 var TEST_DIRS = /* @__PURE__ */ new Set(["test", "tests", "__tests__", "spec", "e2e", "cypress"]);
 var DOC_NAMES = /* @__PURE__ */ new Set(["readme", "changelog", "license", "licence", "copying", "notice", "authors", "contributing"]);
-function isTestFile(path2) {
-  const orig = String(path2 ?? "").split("/");
+function isTestFile(path3) {
+  const orig = String(path3 ?? "").split("/");
   const parts = orig.map((p) => p.toLowerCase());
   const name = orig.at(-1) ?? "";
   const stem = name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : name;
@@ -53590,8 +53590,8 @@ function isTestFile(path2) {
 }
 var CODE_EXTS = /* @__PURE__ */ new Set(["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "py", "sh", "bash", "zsh", "rb", "go", "rs", "java", "kt", "kts", "scala", "swift", "c", "h", "cc", "cpp", "hpp", "cs", "php", "pl", "lua", "vue", "svelte"]);
 var MEDIA_EXTS = /* @__PURE__ */ new Set(["svg", "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "tif", "tiff", "ico", "icns", "mp4", "mov", "webm", "mkv", "avi", "m4v", "mp3", "wav", "ogg", "flac", "m4a", "aac", "srt", "vtt", "ass", "woff", "woff2", "ttf", "otf", "eot"]);
-function isDocFile(path2) {
-  const parts = String(path2 ?? "").toLowerCase().split("/");
+function isDocFile(path3) {
+  const parts = String(path3 ?? "").toLowerCase().split("/");
   const name = parts.at(-1) ?? "";
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
   if (/\.mdx?$/.test(name) || DOC_NAMES.has(name.split(".")[0] ?? "") && !CODE_EXTS.has(ext) || MEDIA_EXTS.has(ext)) return true;
@@ -54054,7 +54054,7 @@ function testsShort(cmds) {
   if (parts.every(Boolean) && names2.length <= TESTS_SHORT_MAX && !/[\["']/.test(names2)) return names2;
   return `${list2.length} ${list2.length === 1 ? "command" : "commands"}`;
 }
-var projectNoTestText = (name, path2) => `${name}: no test command${path2 ? ` (${path2})` : ""}`;
+var projectNoTestText = (name, path3) => `${name}: no test command${path3 ? ` (${path3})` : ""}`;
 function settingValue(b, name, root = "") {
   const d = emptyBoard();
   switch (name) {
@@ -55391,8 +55391,8 @@ function isAgentFile(parts) {
   if (AGENT_FILES.has(name) || AGENT_SUFFIXES.some((s) => name.endsWith(s)) || dirs.some((d) => AGENT_DIRS.has(d))) return true;
   return AGENT_SUBDIRS.some((sub) => dirs.some((_, i) => sub.every((d, j) => dirs[i + j] === d)));
 }
-function isCheckerDocFile(path2) {
-  const parts = String(path2 ?? "").toLowerCase().split("/").filter(Boolean);
+function isCheckerDocFile(path3) {
+  const parts = String(path3 ?? "").toLowerCase().split("/").filter(Boolean);
   const name = parts.at(-1) ?? "";
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1) : "";
   if (MEDIA_EXTS.has(ext)) return true;
@@ -55819,14 +55819,14 @@ function loops(b) {
   const seen2 = /* @__PURE__ */ new Set();
   const out = [];
   const state = /* @__PURE__ */ new Map();
-  const path2 = [];
+  const path3 = [];
   const walk = (id) => {
     state.set(id, "on");
-    path2.push(id);
+    path3.push(id);
     for (const a of open.get(id).after) {
       if (!open.has(a)) continue;
       if (state.get(a) === "on") {
-        const ring = path2.slice(path2.indexOf(a));
+        const ring = path3.slice(path3.indexOf(a));
         const low = ring.reduce((m, x, i) => num(x) < num(ring[m]) ? i : m, 0);
         const cycle = [...ring.slice(low), ...ring.slice(0, low)];
         const k = cycle.join(">");
@@ -55837,7 +55837,7 @@ function loops(b) {
         }
       } else if (!state.has(a)) walk(a);
     }
-    path2.pop();
+    path3.pop();
     state.set(id, "off");
   };
   for (const id of [...open.keys()].sort((x, y) => num(x) - num(y))) if (!state.has(id)) walk(id);
@@ -58072,14 +58072,14 @@ function chatTaskText(t, report, nowMs, page = 1) {
 }
 
 // ../../hooks/core/banner.ts
-function folderName(path2) {
-  return path2.replace(/\/+$/, "").split("/").pop() ?? "";
+function folderName(path3) {
+  return path3.replace(/\/+$/, "").split("/").pop() ?? "";
 }
-function shortHome(path2, home) {
+function shortHome(path3, home) {
   const h = (home ?? "").replace(/\/+$/, "");
-  if (!h) return path2;
-  if (path2 === h) return "~";
-  return path2.startsWith(h + "/") ? "~" + path2.slice(h.length) : path2;
+  if (!h) return path3;
+  if (path3 === h) return "~";
+  return path3.startsWith(h + "/") ? "~" + path3.slice(h.length) : path3;
 }
 function versionOf(text2) {
   try {
@@ -58282,8 +58282,8 @@ async function gitRepoRoot(run2, cwd) {
 }
 
 // ../../hooks/core/path-guard.ts
-function editTarget(path2) {
-  return typeof path2 === "string" && path2.trim() ? path2.trim() : void 0;
+function editTarget(path3) {
+  return typeof path3 === "string" && path3.trim() ? path3.trim() : void 0;
 }
 function resolvePath(base, p) {
   const out = [];
@@ -58308,7 +58308,7 @@ async function realPathOf(base, p, look) {
   }
   return void 0;
 }
-var brokenLinkText = (path2) => `Refused: ${path2} goes through a symbolic link that leads to nothing yet, so where the edit would land can't be checked. Edit a real file in your own folder instead.`;
+var brokenLinkText = (path3) => `Refused: ${path3} goes through a symbolic link that leads to nothing yet, so where the edit would land can't be checked. Edit a real file in your own folder instead.`;
 function inside(abs, dir, exact) {
   const [a, d] = exact ? [abs, dir] : [abs.toLowerCase(), dir.toLowerCase()];
   if (d === "/") return abs.slice(1);
@@ -58337,8 +58337,8 @@ function insideAny(abs, dirs, exact) {
   }
   return void 0;
 }
-function editOutsideFolder(path2, worktree, root) {
-  const p = editTarget(path2);
+function editOutsideFolder(path3, worktree, root) {
+  const p = editTarget(path3);
   const wts = folderList(worktree);
   const tops = folderList(root);
   if (!p || !wts.length || !tops.length) return void 0;
@@ -58395,15 +58395,15 @@ function bashOutsideFolder(command, worktree, root, home) {
   return void 0;
 }
 var bashOutsideText = (rel, worktree) => rel === BASH_DOTDOT ? `Refused: this command has a ".." path piece. Use full paths inside your own folder ${worktree} instead.` : rel === BASH_ABOVE ? `Refused: this command changes to a folder above the project, from where a relative path reaches the owner's copy. Stay in your own folder ${worktree} and use full paths.` : `Refused: this command names ${rel || "the project folder"} in the owner's copy of the project, outside your own folder. Work only in your own folder ${worktree}: use paths inside it, never the owner's copy, even to read.`;
-function editInProject(path2, root) {
-  const p = editTarget(path2);
+function editInProject(path3, root) {
+  const p = editTarget(path3);
   const tops = folderList(root);
   if (!p || !tops.length) return void 0;
   return insideAny(resolvePath(tops[0], p), tops, false);
 }
 var scoutEditText = (rel) => `Refused: ${rel || "that path"} is in the owner's project, and a scout never changes the project's files. Write throwaway files under /tmp if you need them, and report what you find instead.`;
-function blockedEdit(path2, worktree, files, dataDir2, scratch = true) {
-  const p = editTarget(path2);
+function blockedEdit(path3, worktree, files, dataDir2, scratch = true) {
+  const p = editTarget(path3);
   const wts = folderList(worktree);
   if (!p || !wts.length) return void 0;
   const rel = insideAny(resolvePath(wts[0], p), wts, true);
@@ -58413,7 +58413,7 @@ function blockedEdit(path2, worktree, files, dataDir2, scratch = true) {
 var SCRATCH_DIR = ".scratch";
 var SCRATCH_EXCLUDE = `/${SCRATCH_DIR}/`;
 var inScratch = (rel) => rel.startsWith(`${SCRATCH_DIR}/`);
-var blockedEditText = (path2) => `${path2} is outside this task's files; it's recorded as a request to the owner. Stop and hand back.`;
+var blockedEditText = (path3) => `${path3} is outside this task's files; it's recorded as a request to the owner. Stop and hand back.`;
 var GUARD_REASON_MAX_CHARS = 200;
 function guardReason(kind, message) {
   const head = kind === "timeout" ? "it ran out of time" : "it failed";
@@ -60574,283 +60574,6 @@ async function pickBoardName(taken, random = Math.random) {
   return name;
 }
 
-// ../../hooks/app/worktree.ts
-var PLAIN_MARKER = ".symcc-plain";
-var madeAsPlain = async ($, dir) => !await $.fs.exists(`${dir}/.git`) && await $.fs.exists(`${dir}/${PLAIN_MARKER}`);
-var unmarkedText = (id) => `${id}'s folder has no .git and wasn't made as a plain folder; left as it is`;
-async function removePlain($, id, dir) {
-  if (!await $.fs.exists(dir)) return true;
-  if (await madeAsPlain($, dir)) return (await $.run(["rm", "-rf", dir])).exitCode === 0;
-  if (!keptDirty.has(`plain:${id}`)) tellLead($, `Note: ${unmarkedText(id)}.`);
-  keptDirty.add(`plain:${id}`);
-  return false;
-}
-var worktreeDir = (id) => `${S.root}/${S.N.worktrees}/${id}`;
-var taskBranch = (t) => t.branch ?? S.N.branch(t.id);
-function prepareWorktree($, t, target, catchUp = false) {
-  const dir = worktreeDir(t.id);
-  const before = preparing.get(dir) ?? Promise.resolve();
-  const run2 = before.then(() => prepareNow($, t, target, catchUp));
-  const tail = run2.then(() => void 0, () => void 0);
-  preparing.set(dir, tail);
-  void tail.then(() => {
-    if (preparing.get(dir) === tail) preparing.delete(dir);
-  });
-  return run2;
-}
-var preparing = /* @__PURE__ */ new Map();
-async function addWorktree($, dir, branch, target, repo) {
-  if (await branchExists($, branch, repo)) {
-    await gitOk($, ["worktree", "add", dir, branch], repo);
-    return false;
-  }
-  const r = await git($, ["worktree", "add", "-b", branch, dir, target], repo);
-  if (r.exitCode === 0) return true;
-  if (!await branchExists($, branch, repo)) throw new Error(`git worktree add -b ${branch} ${dir} ${target}: ${(r.stderr || r.stdout).trim().slice(0, 300)}`);
-  if (!await $.fs.exists(`${dir}/.git`)) await gitOk($, ["worktree", "add", dir, branch], repo);
-  return false;
-}
-async function prepareNow($, t, target, catchUp) {
-  const dir = worktreeDir(t.id);
-  const repo = repoOf(t);
-  const branch = plainTask(t) ? taskBranch(t) : await renameIfOld($, t, repo).catch(() => void 0) ?? taskBranch(t);
-  if (plainTask(t)) {
-    if (await $.fs.exists(dir) && !await $.fs.exists(`${dir}/.git`) && !await $.fs.exists(`${dir}/${PLAIN_MARKER}`)) throw new Error(unmarkedText(t.id));
-    if ((await $.run(["mkdir", "-p", dir])).exitCode !== 0) throw new Error(`could not make the folder ${dir}`);
-    if (!await $.fs.exists(`${dir}/${PLAIN_MARKER}`)) await $.fs.write(`${dir}/${PLAIN_MARKER}`, "made by symcc as a plain folder (no git copy); safe to delete with the task\n");
-    const plain2 = { dir, branch, behind: 0 };
-    return plain2;
-  }
-  let made = false;
-  if (!await $.fs.exists(`${dir}/.git`)) {
-    if (await $.fs.exists(dir)) {
-      if (!await madeAsPlain($, dir)) throw new Error(unmarkedText(t.id));
-      await $.run(["rm", "-rf", dir]);
-    }
-    await git($, ["worktree", "prune"], repo);
-    made = await addWorktree($, dir, branch, target, repo);
-  }
-  const kept = catchUp && !made ? await catchUpBranch($, dir, branch, target, t).catch(() => ({ behind: 0 })) : { behind: 0 };
-  await copyTypes($, dir, repo).catch(() => false);
-  await prepareScratch($, dir).catch(() => false);
-  return { dir, branch, ...kept };
-}
-async function catchUpBranch($, dir, branch, target, t) {
-  const count3 = async (range) => {
-    const r = await git($, ["rev-list", "--count", range], dir);
-    const n = r.exitCode === 0 ? Number(r.stdout.trim() || "0") : NaN;
-    return Number.isFinite(n) ? n : null;
-  };
-  const behind = await count3(`refs/heads/${branch}..refs/heads/${target}`);
-  if (!behind) return { behind: 0, ...t ? await earlierCatchUp($, dir, t) : {} };
-  const own = await count3(`refs/heads/${target}..refs/heads/${branch}`);
-  if (own === null) return { behind: 0 };
-  const st = await git($, ["status", "--porcelain"], dir);
-  if (st.exitCode !== 0) return { behind, why: "failed" };
-  if (st.stdout.trim()) return { behind, why: "changes" };
-  if (own === 0) {
-    const r = await git($, ["merge", "--ff-only", "-q", `refs/heads/${target}`], dir);
-    return r.exitCode === 0 ? { behind: 0 } : { behind, why: "failed" };
-  }
-  const subject = `${t?.id ?? branch}: bring up to date with ${target}`;
-  const message = t ? commitMessage(t, { name: S.N.name, subject }) : subject;
-  const m = await git($, [...asSymcc(), "merge", "--no-edit", "--no-verify", "-m", message, `refs/heads/${target}`], dir);
-  if (m.exitCode === 0) {
-    const head = (await git($, ["rev-parse", "HEAD"], dir)).stdout.trim();
-    return { behind: 0, merged: behind, ...isSha(head) ? { commit: head } : {} };
-  }
-  await git($, ["merge", "--abort"], dir);
-  return { behind, why: /^CONFLICT|fix conflicts|unmerged/im.test(`${m.stdout}
-${m.stderr}`) ? "clash" : "failed" };
-}
-async function earlierCatchUp($, dir, t) {
-  if (!(t.attempts > 0)) return {};
-  const r = await git($, ["log", "-1", "--format=%H %P%n%B", "HEAD"], dir);
-  if (r.exitCode !== 0) return {};
-  const [first = "", ...body] = String(r.stdout ?? "").split("\n");
-  const [head = "", ...parents] = first.trim().split(/\s+/);
-  return isSha(head) && parents.length > 1 && isTaskCommit(body.join("\n"), t.id, S.N.name, t.attempts) ? { commit: head } : {};
-}
-async function scratchTracked($, dir) {
-  const r = await git($, ["ls-files", "--", SCRATCH_DIR], dir);
-  return r.exitCode !== 0 || r.stdout.trim() !== "";
-}
-async function scratchOn($, dir) {
-  const known = scratchUse.get(dir);
-  if (known !== void 0) return known;
-  const on = !await scratchTracked($, dir);
-  scratchUse.set(dir, on);
-  return on;
-}
-async function prepareScratch($, dir) {
-  const on = !await scratchTracked($, dir);
-  scratchUse.set(dir, on);
-  if (!on) return false;
-  const r = await git($, ["rev-parse", "--git-path", "info/exclude"], dir);
-  const where = r.exitCode === 0 ? r.stdout.trim() : "";
-  if (!where) return false;
-  const file = where.startsWith("/") ? where : `${dir}/${where}`;
-  const old = await Promise.resolve().then(() => $.fs.read(file)).then((x) => String(x), () => "");
-  if (!old.split("\n").some((l) => l.trim() === SCRATCH_EXCLUDE)) {
-    if ((await $.run(["mkdir", "-p", file.slice(0, file.lastIndexOf("/")) || "/"])).exitCode !== 0) return false;
-    await $.fs.write(file, `${old}${old && !old.endsWith("\n") ? "\n" : ""}${SCRATCH_EXCLUDE}
-`);
-  }
-  return clearScratch($, dir);
-}
-async function clearScratch($, dir) {
-  if (await scratchTracked($, dir)) {
-    scratchUse.set(dir, false);
-    return false;
-  }
-  if ((await git($, ["check-ignore", "-q", "--", `${SCRATCH_DIR}/x`], dir)).exitCode !== 0) return false;
-  const to = `${dir}/${SCRATCH_DIR}`;
-  if ((await $.run(["rm", "-rf", to], { cwd: dir })).exitCode !== 0) return false;
-  return (await $.run(["mkdir", "-p", to], { cwd: dir })).exitCode === 0;
-}
-var TYPES_DIR = ".claude-plugin/types";
-async function copyTypes($, dir, repo = S.root) {
-  const from = `${repo}/${TYPES_DIR}`;
-  const to = `${dir}/${TYPES_DIR}`;
-  if (!await $.fs.exists(from)) return false;
-  if ((await git($, ["check-ignore", "-q", "--", `${TYPES_DIR}/tsconfig.json`], dir)).exitCode !== 0) return false;
-  const run2 = async (argv) => (await $.run(argv, { cwd: dir })).exitCode === 0;
-  if (!await run2(["rm", "-rf", to])) return false;
-  if (!await run2(["mkdir", "-p", `${dir}/.claude-plugin`])) return false;
-  if (!await run2(["cp", "-R", from, to])) {
-    await run2(["rm", "-rf", to]);
-    return false;
-  }
-  return true;
-}
-async function copyReports($, t, dir) {
-  const named = namedReports(t.details, S.N.dir);
-  const wanted = t.origin?.task ? [latestReportPattern(S.N.dir, t.origin.task), ...named] : named;
-  if (!wanted.length) return [];
-  const reports = `${S.N.dir}/reports`;
-  let names2 = null;
-  const files = [];
-  for (const w of wanted) {
-    if (!w.endsWith("-try-*.md")) {
-      files.push(w);
-      continue;
-    }
-    names2 ??= (await Promise.resolve().then(() => $.fs.list(path(reports))).catch(() => [])).filter((e) => e.kind === "file").map((e) => e.name);
-    const latest = latestReportOf(w.slice(reports.length + 1, -"-try-*.md".length), names2);
-    if (latest) files.push(`${reports}/${latest}`);
-  }
-  const copied = [];
-  for (const f of [...new Set(files)]) {
-    const text2 = await Promise.resolve().then(() => $.fs.read(path(f))).then((x) => String(x), () => null);
-    if (text2 === null) continue;
-    if (!copied.length) {
-      const mk = await $.run(["mkdir", "-p", `${dir}/${S.N.dir}/reports`]);
-      if (mk.exitCode !== 0) return [];
-      await $.fs.write(`${dir}/${S.N.dir}/.gitignore`, "*\n");
-    }
-    await $.fs.write(`${dir}/${f}`, text2);
-    copied.push(f);
-  }
-  return copied;
-}
-async function taskWork($, t) {
-  const branch = taskBranch(t);
-  let commits = 0;
-  const repo = repoOf(t);
-  if (await branchExists($, branch, repo)) {
-    const r = await git($, ["rev-list", "--count", `refs/heads/${intoOf(t)}..refs/heads/${branch}`], repo).catch(() => null);
-    const n = r && r.exitCode === 0 ? Number(r.stdout.trim() || "0") : NaN;
-    commits = Number.isFinite(n) ? n : null;
-  }
-  const dir = worktreeDir(t.id);
-  let dirty = false;
-  if (await $.fs.exists(`${dir}/.git`)) {
-    const st = await git($, ["status", "--porcelain"], dir).catch(() => null);
-    dirty = !st || st.exitCode !== 0 || !!st.stdout.trim();
-  }
-  return { commits, dirty };
-}
-async function resetScratch($, id) {
-  const dir = worktreeDir(id);
-  if (!await $.fs.exists(`${dir}/.git`)) return;
-  await gitOk($, ["reset", "-q", "--hard"], dir);
-  await gitOk($, ["clean", "-fdq"], dir);
-}
-async function removeWorktree($, taskId, dir, except, ownCheck = false) {
-  if (!ownCheck && (finishing.has(taskId) || approving.has(taskId))) return false;
-  const agents = await agentsNow($);
-  if (!agents) return false;
-  const t = find(await load($), taskId);
-  if (liveWorkersFor({ id: taskId, runs: t?.runs }, agents.map(agentState), S.N.name).some((a) => a.id !== except)) return false;
-  const repo = repoOf(t);
-  if (plainTask(t) || await $.fs.exists(dir) && !await $.fs.exists(`${dir}/.git`)) return removePlain($, taskId, dir);
-  await git($, ["worktree", "remove", "--force", dir], repo);
-  await git($, ["worktree", "prune"], repo);
-  return true;
-}
-async function deleteMergedBranch($, branch, into, repo = S.root) {
-  const ref = `refs/heads/${branch}`;
-  const tip = await git($, ["rev-parse", "--verify", "-q", ref], repo);
-  const sha = tip.stdout.trim();
-  if (tip.exitCode !== 0 || !/^[0-9a-f]{7,64}$/i.test(sha)) return false;
-  if ((await git($, ["merge-base", "--is-ancestor", sha, `refs/heads/${into}`], repo)).exitCode !== 0) return false;
-  const list2 = await git($, ["worktree", "list", "--porcelain"], repo);
-  if (list2.exitCode !== 0 || list2.stdout.split("\n").some((l) => l.trim() === `branch ${ref}`)) return false;
-  return (await git($, ["update-ref", "-d", ref, sha], repo)).exitCode === 0;
-}
-async function cleanupMerged($, b) {
-  const agents = await agentsNow($);
-  if (!agents) return;
-  const busy = new Set([...workers.values()].map((w) => w.task));
-  const existing = [];
-  for (const t of b.tasks) if (isFinished(t) && await $.fs.exists(`${worktreeDir(t.id)}/.git`)) existing.push(t.id);
-  let dirs = 0;
-  for (const t of b.tasks) {
-    if (!isFinished(t) || busy.has(t.id) || starting.has(t.id) || finishing.has(t.id) || approving.has(t.id)) continue;
-    if (!await $.fs.exists(worktreeDir(t.id)) || await $.fs.exists(`${worktreeDir(t.id)}/.git`)) continue;
-    if (liveWorkersFor({ id: t.id, runs: t.runs }, agents.map(agentState), S.N.name).length) continue;
-    if (!await madeAsPlain($, worktreeDir(t.id))) {
-      await removePlain($, t.id, worktreeDir(t.id));
-      continue;
-    }
-    if ((await $.run(["rm", "-rf", worktreeDir(t.id)])).exitCode === 0) dirs++;
-  }
-  for (const id of worktreesToRemove(b.tasks, existing)) {
-    const t = find(b, id);
-    if (busy.has(id) || starting.has(id) || finishing.has(id) || approving.has(id) || liveWorkersFor({ id, runs: t?.runs }, agents.map(agentState), S.N.name).length) continue;
-    const dir = worktreeDir(id);
-    const st = await git($, ["status", "--porcelain"], dir);
-    if (st.exitCode !== 0) continue;
-    if (st.stdout.trim()) {
-      if (!keptDirty.has(id)) tellLead($, `Note: ${id} is ${t?.status ?? "closed"} but its folder ${S.N.dir}/worktrees/${id} has uncommitted changes, so I left it. Remove it by hand when it is no longer needed.`);
-      keptDirty.add(id);
-      continue;
-    }
-    if (!projectGone(t) && (await git($, ["worktree", "remove", dir], repoOf(t))).exitCode === 0) dirs++;
-  }
-  const known = b.tasks.filter((t) => !projectGone(t));
-  const repoTasks = (repo) => known.filter((t) => repoOf(t) === repo);
-  const rootNeeded = S.gitRoot === "ok";
-  const repos = [...new Set(known.map((t) => repoOf(t)))].filter((r) => r !== S.root || rootNeeded);
-  if (!repos.includes(S.root) && rootNeeded) repos.push(S.root);
-  for (const repo of repos) await git($, ["worktree", "prune"], repo);
-  let branches = 0;
-  for (const repo of repos) {
-    const here = repoTasks(repo);
-    for (const into of [...new Set(here.filter((t) => t.status === "done").map(intoOf))]) {
-      const merged = await git($, ["branch", "--merged", into, "--format=%(refname:short)"], repo);
-      if (merged.exitCode !== 0) continue;
-      const done = here.filter((t) => intoOf(t) === into);
-      for (const br of branchesToDelete(done, merged.stdout.split("\n"), S.N.branch(""))) if (await deleteMergedBranch($, br, into, repo)) branches++;
-    }
-  }
-  const text2 = S.toldCleanup ? "" : cleanupText(branches, dirs);
-  if (text2) {
-    S.toldCleanup = true;
-    tellLead($, text2);
-  }
-}
-
 // ../../hooks/app/def-files.ts
 async function defFiles(host, k, dir, shown, broken) {
   if (!await host.fs.exists(dir).catch(() => false)) return [];
@@ -62229,73 +61952,6 @@ async function haltCheckersOf($, why2, which) {
   }
 }
 
-// ../../hooks/app/kinds.ts
-var workflowArg = (a) => {
-  if (a.workflow === void 0 || a.workflow === "") return void 0;
-  return isWorkflowName(a.workflow) ? a.workflow : `Nothing changed: bad workflow ${JSON.stringify(a.workflow)}; the workflows are: ${WORKFLOW_NAMES.join(", ")}`;
-};
-var KINDS = {
-  noun: "task type",
-  plural: "kinds",
-  skipped: skippedKinds,
-  parse: parseKind,
-  skipReason: kindSkipReason,
-  nameError: kindNameError,
-  fileText: kindFileText,
-  fixHint: "(front matter with a description; a name of letters, digits, - and _); if a built-in task type has that name, it is used meanwhile.",
-  builtIn: builtInKinds,
-  merge: mergeKinds,
-  get: () => S.kinds,
-  set: (all) => void (S.kinds = all),
-  newName: (asked) => asked.toLowerCase(),
-  builtInFile: (name) => `kinds/${name}.ts (in the plugin)`,
-  listText: leadKindsText,
-  brokenLine: leadBrokenKindLine,
-  oneText: leadKindText,
-  counts: "for the next task on",
-  noDescription: "description is missing: say in a few words what this task type is (the lead reads it to choose)",
-  added: (a, description) => {
-    const w = workflowArg(a);
-    return typeof w === "string" && !isWorkflowName(w) ? w : { description, body: typeof a.body === "string" ? a.body : "", workflow: w ?? "code" };
-  },
-  edited: (cur, a, description) => {
-    const w = workflowArg(a);
-    if (typeof w === "string" && !isWorkflowName(w)) return w;
-    return { description, body: typeof a.body === "string" ? a.body : cur.body, workflow: w ?? cur.workflow, ...cur.off ? { off: true } : {} };
-  },
-  turned: (cur, off) => ({ description: cur.description, body: cur.body, workflow: cur.workflow, off }),
-  alwaysOn: (name, off) => off && ALWAYS_ON_KINDS.includes(name) ? `${name} can't be turned off: it is one of the two ways a task runs (${ALWAYS_ON_KINDS.join(" and ")})` : "",
-  offSaid: "the lead won't pick it for a new task and add refuses it; tasks that already have it keep it"
-};
-function loadKinds(host) {
-  return loadDefs(host, KINDS);
-}
-function kindLists(host) {
-  return defLists(host, KINDS);
-}
-async function leadKinds(host, a) {
-  return (await changeKind(host, a)).text;
-}
-async function changeKind(host, a) {
-  const r = await manageDefs(host, KINDS, a);
-  const edited = a.action === "edit" && r.ok && isWorkflowName(a.workflow);
-  return edited ? { ...r, text: `${r.text}; tasks that already have it keep how they run` } : r;
-}
-var kindView = {
-  list: false,
-  open: "",
-  draft: null,
-  confirmRemove: false,
-  naming: null
-};
-function resetKindView() {
-  kindView.list = false;
-  kindView.open = "";
-  kindView.draft = null;
-  kindView.confirmRemove = false;
-  kindView.naming = null;
-}
-
 // ../../hooks/app/voice.ts
 var WIN_TEXT_VAR = "SYMCC_NOTIFY_TEXT";
 var PS = ["powershell", "-NoProfile", "-NonInteractive", "-Command"];
@@ -62332,8 +61988,8 @@ async function systemOf(host) {
 function hasProgram(host, system, name) {
   return system === "windows" ? okRun(host, ["where", name]) : okRun(host, ["sh", "-c", 'command -v "$1" >/dev/null 2>&1', "sh", name]);
 }
-function hasFile(host, path2) {
-  return okRun(host, ["test", "-f", path2]);
+function hasFile(host, path3) {
+  return okRun(host, ["test", "-f", path3]);
 }
 async function setFiles(host, sets, file) {
   const has2 = /* @__PURE__ */ new Map();
@@ -62705,26 +62361,26 @@ var expand = (p) => {
   return x.length > 1 ? x.replace(/\/+$/, "") : x;
 };
 var openOf = (b, name) => b.tasks.filter((t) => !isFinished(t) && t.project === name);
-async function checkRepo($, path2) {
-  if (!path2.startsWith("/")) return { error: `Nothing changed: the path must be a full path (starting with / or ~), got '${path2.slice(0, 200)}'` };
-  if (!await $.fs.exists(path2).catch(() => false)) return { error: `Nothing changed: ${path2} does not exist` };
-  const r = await git($, ["rev-parse", "--show-toplevel", "--show-prefix"], path2, 15e3).catch(() => null);
-  if (!r || r.exitCode !== 0) return { error: `Nothing changed: ${path2} is not a git repo` };
+async function checkRepo($, path3) {
+  if (!path3.startsWith("/")) return { error: `Nothing changed: the path must be a full path (starting with / or ~), got '${path3.slice(0, 200)}'` };
+  if (!await $.fs.exists(path3).catch(() => false)) return { error: `Nothing changed: ${path3} does not exist` };
+  const r = await git($, ["rev-parse", "--show-toplevel", "--show-prefix"], path3, 15e3).catch(() => null);
+  if (!r || r.exitCode !== 0) return { error: `Nothing changed: ${path3} is not a git repo` };
   const [top, prefix] = r.stdout.split("\n");
-  if (!top) return { error: `Nothing changed: ${path2} is not a git repo` };
-  if ((prefix ?? "").trim() !== "") return { error: `Nothing changed: ${path2} is a folder inside the repo ${top}, not the repo's top folder; give ${top}` };
+  if (!top) return { error: `Nothing changed: ${path3} is not a git repo` };
+  if ((prefix ?? "").trim() !== "") return { error: `Nothing changed: ${path3} is a folder inside the repo ${top}, not the repo's top folder; give ${top}` };
   const real3 = top.trim();
-  if (real3.split("/").includes(S.N.dir)) return { error: `Nothing changed: ${path2} is inside a ${S.N.dir} folder` };
+  if (real3.split("/").includes(S.N.dir)) return { error: `Nothing changed: ${path3} is inside a ${S.N.dir} folder` };
   const head = await git($, ["rev-parse", "--verify", "-q", "HEAD"], real3, 15e3).catch(() => null);
   if (!head || head.exitCode !== 0) return { error: `Nothing changed: the repo ${real3} has no commits yet` };
   return { top: real3 };
 }
-async function savePath($, b, name, rawPath, skip, ready2 = async () => null) {
+async function savePath($, b, name, rawPath, skip, ready3 = async () => null) {
   const c = await checkRepo($, expand(rawPath));
   if ("error" in c) return c;
   const same2 = Object.entries(b.projects ?? {}).find(([n, p]) => n !== skip && p.path === c.top);
   if (same2) return { error: `Nothing changed: ${c.top} is already the project '${same2[0]}'` };
-  const no = await ready2();
+  const no = await ready3();
   if (no) return no;
   await change($, (x) => [{ ...x, projects: { ...x.projects ?? {}, [name]: { ...x.projects?.[name] ?? {}, path: c.top } } }, null]);
   return c;
@@ -62788,6 +62444,73 @@ async function removeProject($, name) {
     return [Object.keys(rest).length ? { ...others, projects: rest } : others, null];
   });
   return { text: `project ${name} removed` };
+}
+
+// ../../hooks/app/kinds.ts
+var workflowArg = (a) => {
+  if (a.workflow === void 0 || a.workflow === "") return void 0;
+  return isWorkflowName(a.workflow) ? a.workflow : `Nothing changed: bad workflow ${JSON.stringify(a.workflow)}; the workflows are: ${WORKFLOW_NAMES.join(", ")}`;
+};
+var KINDS = {
+  noun: "task type",
+  plural: "kinds",
+  skipped: skippedKinds,
+  parse: parseKind,
+  skipReason: kindSkipReason,
+  nameError: kindNameError,
+  fileText: kindFileText,
+  fixHint: "(front matter with a description; a name of letters, digits, - and _); if a built-in task type has that name, it is used meanwhile.",
+  builtIn: builtInKinds,
+  merge: mergeKinds,
+  get: () => S.kinds,
+  set: (all) => void (S.kinds = all),
+  newName: (asked) => asked.toLowerCase(),
+  builtInFile: (name) => `kinds/${name}.ts (in the plugin)`,
+  listText: leadKindsText,
+  brokenLine: leadBrokenKindLine,
+  oneText: leadKindText,
+  counts: "for the next task on",
+  noDescription: "description is missing: say in a few words what this task type is (the lead reads it to choose)",
+  added: (a, description) => {
+    const w = workflowArg(a);
+    return typeof w === "string" && !isWorkflowName(w) ? w : { description, body: typeof a.body === "string" ? a.body : "", workflow: w ?? "code" };
+  },
+  edited: (cur, a, description) => {
+    const w = workflowArg(a);
+    if (typeof w === "string" && !isWorkflowName(w)) return w;
+    return { description, body: typeof a.body === "string" ? a.body : cur.body, workflow: w ?? cur.workflow, ...cur.off ? { off: true } : {} };
+  },
+  turned: (cur, off) => ({ description: cur.description, body: cur.body, workflow: cur.workflow, off }),
+  alwaysOn: (name, off) => off && ALWAYS_ON_KINDS.includes(name) ? `${name} can't be turned off: it is one of the two ways a task runs (${ALWAYS_ON_KINDS.join(" and ")})` : "",
+  offSaid: "the lead won't pick it for a new task and add refuses it; tasks that already have it keep it"
+};
+function loadKinds(host) {
+  return loadDefs(host, KINDS);
+}
+function kindLists(host) {
+  return defLists(host, KINDS);
+}
+async function leadKinds(host, a) {
+  return (await changeKind(host, a)).text;
+}
+async function changeKind(host, a) {
+  const r = await manageDefs(host, KINDS, a);
+  const edited = a.action === "edit" && r.ok && isWorkflowName(a.workflow);
+  return edited ? { ...r, text: `${r.text}; tasks that already have it keep how they run` } : r;
+}
+var kindView = {
+  list: false,
+  open: "",
+  draft: null,
+  confirmRemove: false,
+  naming: null
+};
+function resetKindView() {
+  kindView.list = false;
+  kindView.open = "";
+  kindView.draft = null;
+  kindView.confirmRemove = false;
+  kindView.naming = null;
 }
 
 // ../../hooks/core/stats-html.ts
@@ -63028,7 +62751,7 @@ async function mergeRuns(host, b) {
   return null;
 }
 var repoList = () => [S.root, ...Object.values(S.projects)];
-var agentsNow2 = (host) => host.agents.list().then((a) => a.map(agentState), () => null);
+var agentsNow = (host) => host.agents.list().then((a) => a.map(agentState), () => null);
 function inUse(id, t, agents) {
   if (busyHere(id)) return true;
   if (!agents) return true;
@@ -63071,7 +62794,7 @@ async function findAll(host, b, mergingId) {
   const shown = (p) => p.startsWith(`${S.root}/`) ? p.slice(S.root.length + 1) : p;
   const archived = await readArchiveFile(host).then((r) => r.broken ? [] : r.archive.tasks, () => []);
   const taskOf = (id) => b?.tasks.find((t) => t.id === id) ?? archived.find((t) => t.id === id);
-  const agents = await agentsNow2(host);
+  const agents = await agentsNow(host);
   const backups = [];
   const data = [];
   const trees = [];
@@ -63188,7 +62911,7 @@ async function findAll(host, b, mergingId) {
         if (!nb) return "the board can't be read now";
         const nt = nb.tasks.find((x) => x.id === id) ?? taskOf(id);
         if (nt && !isFinished(nt)) return `${id} is ${nt.status} now`;
-        if (inUse(id, nt, await agentsNow2(host))) return "an agent may still use it";
+        if (inUse(id, nt, await agentsNow(host))) return "an agent may still use it";
         if (!(lose && nt?.status === "dropped") && await changedFiles(host, wt) !== 0) return "it has uncommitted changes now";
         if (!await headKept(host, wt, into, repoOf(t))) return "it holds commits on no branch now";
         const r = await git(host, ["worktree", "remove", ...lose ? ["--force"] : [], wt], repoOf(t));
@@ -63286,7 +63009,7 @@ ${dry.stderr}`).length : 0;
           if (!nb) return "the board can't be read now";
           const nt = nb.tasks.find((x) => x.id === id) ?? taskOf(id);
           if (nt?.status !== "dropped") return `${id} is not dropped now`;
-          if (inUse(id, nt, await agentsNow2(host))) return "an agent may still use it";
+          if (inUse(id, nt, await agentsNow(host))) return "an agent may still use it";
           const cur = await git(host, ["rev-parse", "--verify", "-q", `refs/heads/${br}`], repo).catch(() => null);
           if (cur?.exitCode !== 0 || cur.stdout.trim() !== sha) return "it changed since the list";
           const r = await git(host, ["branch", "-D", br], repo);
@@ -63330,6 +63053,120 @@ ${list2}`;
     done.push({ id: f.id, text: f.text, ...f.bytes !== void 0 ? { bytes: f.bytes } : {}, failed: failed2, ...f.done ? { done: f.done } : {} });
   }
   return fixedText(done, S.N.name, gone);
+}
+
+// ../../hooks/app/limits.ts
+async function stoppedBySymcc(host, agentId, end2) {
+  if (end2.reason !== "error" && end2.reason !== "aborted") return false;
+  if (stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId)) return true;
+  return drivenElsewhere(host).catch(() => false);
+}
+function notThisTry(t, agentId) {
+  const last = t.runs?.at(-1);
+  const cur = workerIdOf(t);
+  if (cur && cur !== agentId) return true;
+  return cur !== agentId && (onTask({ runs: t.runs?.slice(0, -1) }, agentId) || restartedAgent(last, agentId));
+}
+var stopAsked = /* @__PURE__ */ new Map();
+var offAsked = /* @__PURE__ */ new Map();
+async function endCheck(host, id) {
+  offAsked.delete(id);
+  movedAway.delete(id);
+  if (!stopAsked.has(id)) return;
+  stopAsked.delete(id);
+  try {
+    if (find(await load(host), id)?.status === "dropped") await removeWorktree(host, id, worktreeDir(id));
+  } catch {
+  }
+}
+var OVER = Symbol("over");
+async function withLimit(host, ms4, run2) {
+  let gaveUp = false;
+  let letGo = () => {
+  };
+  const over = new Promise((r) => letGo = () => r(OVER));
+  const limit = ms4 === null ? void 0 : stepLimit(host, ms4, () => (gaveUp = true, letGo()));
+  const step = run2(() => gaveUp, over, limit);
+  const how = await Promise.race([step, over]);
+  limit?.stop();
+  if (how === OVER) step.catch(() => void 0);
+  return how;
+}
+function stepLimit(host, ms4, over) {
+  let fired = false;
+  let timer = null;
+  const stop = () => void (timer?.cancel(), timer = null);
+  const fire = () => void (fired || (fired = true, over()));
+  return { start: () => void (stop(), fired || (timer = afterMs(host, ms4, fire))), stop };
+}
+function afterMs(host, ms4, f) {
+  try {
+    return host.clock.after(ms4, f) ?? null;
+  } catch {
+    return null;
+  }
+}
+async function finishRanOver(host, id, tryNo2, limitMs) {
+  const min = Math.round(limitMs / 6e4);
+  const still = (t2) => t2?.status === "doing" && t2.attempts === tryNo2;
+  const before = find(await load(host).catch(() => null) ?? emptyBoard(), id);
+  if (!still(before)) return;
+  const sha = mergedThisTry(before) ?? (S.gitState === "ok" ? await alreadyMerged(host, before).catch(() => null) : null);
+  const out = await change(host, (x) => {
+    const cur = find(x, id);
+    if (!still(cur)) return [x, null];
+    const retries2 = x.auto_retries ?? DEFAULT_AUTO_RETRIES;
+    const next2 = sha ? mergedDone(cur, sha, `sent back to todo (its checking and merging ran over ${min} min)`, now()) : ranOverTry(cur, min, retries2);
+    return [putTask(x, next2), { t: cur, next: next2, retries: retries2 }];
+  });
+  if (!out) return;
+  const { t, next, retries } = out;
+  if (sha) tellLead(host, `\u2713 ${id} "${t.title}" is done: its checking and merging ran over ${min} minutes, but its work was already merged (${shortSha(sha)}).`);
+  else tellLead(host, ranOverText(next, min, retries));
+}
+function ranOverTry(t, min, retries) {
+  const { live: _l, test_output: _o, ...rest } = t;
+  const tries = t.test_tries ?? 0;
+  const retry = onTestFail(t, retries) === "retry";
+  const note2 = retry ? `${ranOverNote(min)}; a new try will look at it (${tries + 1} of ${retries})` : `${ranOverNote(min)}; nothing was merged (after ${tries} automatic ${tries === 1 ? "retry" : "retries"})`;
+  return { ...rest, status: retry ? "todo" : "failed", note: note2, ...retry ? { test_tries: tries + 1 } : {}, updated_at: now(), timeline: withTimeline(t.timeline, now(), tryEntry(t, "failed", note2, { reason: "timeout" })), ...t.status === "doing" ? endedBy(t, now(), "stopped", ranOverNote(min)) : {} };
+}
+function ranOverText(t, min, retries) {
+  if (t.status === "failed") return `\u2717 ${t.id} "${t.title}" failed: its checking and merging ran over ${min} minutes and was stopped, and it has no automatic retries left; nothing was merged. Its folder and branch are kept. Look at why the test commands are so slow or hang, then ${S.N.name} retry ${t.id}.`;
+  return `${t.id} "${t.title}": its checking and merging ran over ${min} minutes and was stopped, so it counts as a failed try; retrying on its own (${t.test_tries ?? 1} of ${retries}), its folder and branch kept. Nothing to do unless it keeps running over.`;
+}
+function everyMs(host, ms4, f) {
+  try {
+    return host.clock.every(ms4, f);
+  } catch {
+    return null;
+  }
+}
+function markFinishing(host, id, tryNo2, on = true) {
+  return timed(host, "markFinishing", () => markFinishingNow(host, id, tryNo2, on));
+}
+async function markFinishingNow(host, id, tryNo2, on) {
+  if (!on && !hasMark(find(await load(host), id))) return;
+  await change(host, (x) => {
+    const t = find(x, id);
+    if (t?.status !== "doing" || t.attempts !== tryNo2 || !on && !hasMark(t)) return x;
+    const at3 = now();
+    return patchTask(x, id, { live: { checking: on ? { ...t.live?.checking ?? { step: "prep" }, at: at3 } : void 0 } }, t.updated_at);
+  });
+}
+var hasMark = (t) => !!t?.live?.checking;
+async function markChecking(host, id, status, tryNo2, on = true) {
+  if (!find(await load(host), id)?.live?.checking) return;
+  await change(host, (x) => {
+    const t = find(x, id);
+    if (!t?.live?.checking || t.status !== status || t.attempts !== tryNo2) return x;
+    return patchTask(x, id, { live: { checking: on ? { ...t.live.checking, at: now() } : void 0 } }, t.updated_at);
+  });
+}
+var startNext = { pump: async () => {
+} };
+function sameTry(cur, was, agentId) {
+  return cur.status === "doing" && workerIdOf(cur) === workerIdOf(was) && (agentId === void 0 || (workerIdOf(cur) ?? agentId) === agentId) && (cur.runs?.length ?? 0) === (was.runs?.length ?? 0) && cur.runs?.[cur.runs.length - 1]?.started === was.runs?.[was.runs.length - 1]?.started;
 }
 
 // ../../hooks/app/changes.ts
@@ -65312,197 +65149,7 @@ function boardAnswered(id, answer, tell = () => {
   return true;
 }
 
-// ../../hooks/app/workers.ts
-var WORKER_PROMPT = (t, b, dir, role, guide = "", learned = "", commits = [], since2 = null) => {
-  const kind = workPromptOf(workflowOf(t)) === "investigation" ? "investigation" : "change";
-  const values = { ...kind === "investigation" ? investigationValues(t, dir) : changeValues(t, b, dir), learned };
-  return fillPrompt(kind, { ...values, role: roleSection(role, values, t), org_mem: guide }, t, b, commits, since2);
-};
-async function changedSince2(host, t, dir, nowMs = Date.now()) {
-  if (!mayBeStale(t, nowMs)) return null;
-  let tracked = [];
-  const named = t.files?.length ? [] : pathsNamed(`${t.title ?? ""}
-${t.details ?? ""}`);
-  if (named.length) tracked = await gitLines(host, ["ls-files", "--", ...named], dir);
-  const { paths, scope } = changedSincePaths(t, tracked);
-  const range = ["--no-merges", `--since=${t.created_at}`, `refs/heads/${intoOf(t)}`, ...paths.length ? ["--", ...paths] : []];
-  const count3 = await git(host, ["rev-list", "--count", ...range], dir).catch(() => null);
-  const total = count3 && count3.exitCode === 0 ? Number(count3.stdout.trim()) : NaN;
-  if (!Number.isFinite(total) || total <= 0) return null;
-  let commits = [];
-  if (scope !== "none") commits = await gitLines(host, ["log", "--format=%h %s", "-n", String(CHANGED_SINCE_MAX), ...range], dir);
-  return { created: t.created_at, nowMs, commits, total, scope };
-}
-async function earlierCommits(host, t, dir) {
-  if (!t.runs?.some((r) => r.commits?.length)) return [];
-  return gitLines(host, ["log", "--format=%h %s", "-n", "10", `refs/heads/${intoOf(t)}..HEAD`], dir);
-}
-var reportsNote = (copied, details) => {
-  const extra = copied.filter((f) => !details.includes(f));
-  if (!extra.length) return "";
-  const many = extra.length > 1;
-  return `
-
-Earlier answer${many ? "s" : ""} for this task: ${extra.join(", ")}. ${many ? "They are" : "It is"} copied into your own folder at that path (git-ignored, never committed): read ${many ? "them" : "it"} there before you start, not in the main project folder.`;
-};
-var behindNote = (behind, into, why2 = "commits") => {
-  if (behind <= 0) return "";
-  const n = plural(behind, "commit");
-  if (why2 === "clash") return `
-
-Note: ${into} has ${plural(behind, "new commit")} you don't have yet; merge them in first.`;
-  const head = why2 === "changes" ? `your folder has uncommitted work from an earlier try and is ${n} behind ${into}.` : why2 === "failed" ? `symcc could not move your branch up to ${into}, so it is ${n} behind ${into}.` : `your branch has commits from an earlier try, and ${into} has ${plural(behind, "newer commit")} your branch lacks.`;
-  return `
-
-Note: ${head} Your folder shows the older code; symcc brings your work up to date with ${into} when it merges.`;
-};
-async function pump(host) {
-  if (!S.startupDone) return;
-  if (!S.driving) return;
-  if (inPlan(S.plan)) return;
-  if (S.newerData) return;
-  const b = await load(host);
-  if (modeOf(b) === "paused" || !onHere(b)) return;
-  if (!ready(b).length) return;
-  if (S.gitState === "no-git") return;
-  if (!await gitReady(host, b)) return;
-  const repoOk = /* @__PURE__ */ new Map();
-  const failed2 = (id) => (err) => startFailed(host, id, err);
-  const queued = [];
-  for (const t of ready(b)) {
-    if (agentsBusy() >= b.max_parallel) break;
-    if (busyHere(t.id)) continue;
-    if (projectGone(t)) continue;
-    const repo = repoOf(t);
-    if (!plainTask(t) && (repo === S.root ? S.gitRoot !== "ok" : !(repoOk.get(repo) ?? (repoOk.set(repo, await gitReady(host, b, repo)), repoOk.get(repo))))) continue;
-    const q = await queueWorker(host, t.id).catch(async (err) => (await failed2(t.id)(err), null));
-    if (q) queued.push(q.started.catch(failed2(t.id)));
-  }
-  await Promise.all(queued);
-}
-async function startFailed(host, id, err) {
-  await change(host, (x) => patchTask(x, id, { status: "failed", note: `couldn't start: ${err.message.slice(0, 200)}`, ...endedBy(find(x, id), now(), "stopped", "couldn't start") }, now()));
-  tellLead(host, `${id} couldn't start: ${err.message.slice(0, 300)}`);
-}
-async function startNow2(host, id, line) {
-  const q = await queueWorker(host, id).catch(async (err) => (await startFailed(host, id, err), null));
-  if (!q) return false;
-  await change(host, (x) => {
-    const cur = find(x, id);
-    return cur?.status === "doing" ? patchTask(x, id, { timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "run-now", line)) }, now()) : x;
-  }).catch(() => void 0);
-  void q.started.catch((err) => startFailed(host, id, err));
-  return true;
-}
-async function queueWorker(host, id) {
-  if (busyHere(id)) return null;
-  starting.add(id);
-  onPurpose.delete(id);
-  let queued = false;
-  try {
-    const listed = await agentsNow(host);
-    if (!listed) return null;
-    const agents = [...listed, ...knownWorkers()].filter((a) => !stopped.has(a.id) && !debriefing(a.id));
-    const b = await load(host);
-    const t0 = find(b, id);
-    if (!mayStart(t0, agents.map(agentState), S.N.name)) return null;
-    const plain2 = plainTask(t0);
-    if (projectGone(t0)) return null;
-    if (!plain2 && (repoOf(t0) === S.root ? S.gitRoot !== "ok" : !await taskGitReady(host, b, t0))) return null;
-    if (!plain2 && await mergedBeforeStart(host, t0)) return null;
-    if (!plain2 && await waitIfBranchGone(host, b, t0, "start")) return null;
-    const tryNo2 = t0.attempts > 0 && goOnRun(t0.runs, now()) ? t0.attempts : t0.attempts + 1;
-    const { dir, branch, behind, why: why2, merged, commit } = await prepareWorktree(host, { ...t0, attempts: tryNo2 }, intoOf(t0), true);
-    const reports = await copyReports(host, t0, dir).catch(() => []);
-    const roles = await loadRoles(host);
-    await loadKinds(host).catch(() => void 0);
-    const t = await change(host, (x) => {
-      const cur = find(x, id);
-      if (!mayStart(cur, agents.map(agentState), S.N.name)) return [x, null];
-      const at3 = now();
-      const goOn = cur.attempts > 0 ? goOnRun(cur.runs, at3) : null;
-      const attempts = goOn ? cur.attempts : cur.attempts + 1;
-      const upToDate = merged ? { timeline: withTimeline(cur.timeline, at3, tryEntry({ ...cur, attempts }, "stage", `brought up to date with ${intoOf(cur)} (${plural(merged, "commit")})`)) } : {};
-      const clash = why2 === "clash" && !cur.merge_main ? { merge_main: true } : {};
-      const y = patchTask(x, id, { status: "doing", live: { session: S.me, phase: "claimed", ...goOn ? sameTryTime(cur.timeline, attempts, at3) : {} }, attempts, branch, note: claimNote(host), runs: addCommits(goOn ?? startRun(cur.runs, at3, !!cur.merge_main || why2 === "clash"), commit ? [commit] : []), ...upToDate, ...clash }, at3);
-      return [y, find(y, id)];
-    });
-    if (!t) return null;
-    const before = find(b, id);
-    const role = findRole(roles, roleOf(t));
-    const still = async () => {
-      if (!S.enabledNow) return false;
-      if (!await drivesHere(host)) return false;
-      const cur = find(await load(host), id);
-      return cur?.status === "doing" && cur.live?.session === S.me && cur.attempts === t.attempts;
-    };
-    const plainNote = plain2 ? `
-
-You work in a plain folder (no git, no branch). The board's projects are folders you may read, but never write into: ${Object.entries(S.projects).map(([n, p]) => `${n}: ${p}`).join(", ")}. Read them with your file tools. Nothing you leave here is kept: put what the owner needs in your report.` : "";
-    const errandOut = (x) => workflowOf(x).writesOutside ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [];
-    const spawn3 = startAgent(host, { kind: "worker", prompt: WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince2(host, t, dir, Date.parse(now()))) + plainNote + (errandOut(t).length ? `
-
-You may write here (outside the project): ${errandOut(t).join(", ")}` : "") + reportsNote(reports, t.details) + behindNote(behind, intoOf(t), why2), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...role?.tools ? { tools: role.tools } : {}, ...role?.skills.length ? { skills: role.skills } : {}, ...isProseRole(role) && workflowOf(t).end === "merge" ? { prose: true } : {}, ...errandOut(t).length || workflowOf(t).end === "merge" && t.files?.length ? { files: workflowOf(t).end === "done" ? errandOut(t) : t.files } : {}, cwd: dir, ...role?.model ? { model: role.model } : {} }, still);
-    queued = true;
-    queuedWorkers.set(id, { task: id, worktree: dir, branch, since: Date.now() });
-    return { started: workerStarted(host, id, before, dir, branch, spawn3, t.attempts).finally(() => (starting.delete(id), queuedWorkers.delete(id))) };
-  } finally {
-    if (!queued) starting.delete(id);
-  }
-}
-async function workerStarted(host, id, before, dir, branch, spawn3, claimed) {
-  let agentId;
-  try {
-    const spawned = await spawn3;
-    if (!spawned.agentId) throw new Error("the worker did not start");
-    agentId = spawned.agentId;
-  } catch (err) {
-    if (startCancelled(err)) {
-      if (!onPurpose.has(id))
-        await change(host, (x) => {
-          const cur2 = find(x, id);
-          return cur2?.status === "doing" && cur2.live?.phase === "claimed" && cur2.attempts === claimed && !handedBack(cur2) ? putTask(x, unclaimed(cur2, now())) : x;
-        }).catch(() => void 0);
-      return;
-    }
-    const misses = notReady.get(id) ?? 0;
-    if (!notReadyYet(err) || onNotReady(misses) === "fail") {
-      notReady.delete(id);
-      throw err;
-    }
-    notReady.set(id, misses + 1);
-    await change(
-      host,
-      (x) => find(x, id)?.status === "doing" && find(x, id)?.live?.session === S.me ? patchTask(x, id, { status: "todo", attempts: before.attempts, branch: before.branch, note: before.note, runs: before.runs }, now()) : x
-    );
-    return;
-  }
-  notReady.delete(id);
-  workers.set(agentId, { task: id, worktree: dir, branch, since: Date.now() });
-  await change(host, (x) => {
-    const cur2 = find(x, id);
-    if (cur2?.status !== "doing") return x;
-    const at3 = now();
-    const again = restartsOf(cur2.runs?.at(-1)).at(-1);
-    const entry = again && !workerIdOf(cur2) ? workerRestartedEntry(cur2, again.why) : workerStartedEntry(cur2, !!cur2.runs?.at(-1)?.merge_main, workerName(S.N.name, id));
-    const line = cur2.attempts === claimed ? { timeline: withTimeline(cur2.timeline, at3, entry) } : {};
-    return patchTask(x, id, { runs: withWorkerStart(cur2.runs, agentId, at3), ...cur2.live?.phase === "claimed" ? { note: "worker on it", live: { phase: "worker" } } : {}, ...line }, at3);
-  });
-  const cur = find(await load(host), id);
-  if (cur?.status === "doing" && cur.attempts === claimed && cur.live?.wrap_up) await host.agents.send(agentId, WRAP_UP_TEXT).catch(() => void 0);
-}
-async function mergedBeforeStart(host, t) {
-  if (!(t.attempts > 0)) return false;
-  const sha = mergedThisTry(t) ?? await alreadyMerged(host, t).catch(() => null);
-  if (!sha) return false;
-  const done = await change(host, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.status !== "todo" || cur.attempts !== t.attempts) return [x, false];
-    return [putTask(x, mergedDone(cur, sha, "tried again", now())), true];
-  });
-  if (done) tellLead(host, `\u2713 ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`);
-  return done;
-}
+// ../../hooks/app/finish.ts
 async function waitIfBranchGone(host, b, t, when3) {
   if (projectGone(t)) return false;
   const into = intoOf(t);
@@ -65523,189 +65170,11 @@ async function waitIfBranchGone(host, b, t, when3) {
   }
   return true;
 }
-async function agentsNow(host) {
+async function agentsNow2(host) {
   return host.agents.list().catch(() => null);
 }
-var knownWorkers = () => [...workers].map(([id, w]) => ({ id, kind: "worker", status: "running", description: w.task }));
-var ORPHAN_WAIT_MS = 2e4;
-async function waitEnded(host, ids, ms4) {
-  if (!ids.length) return [];
-  const until = Date.now() + ms4;
-  for (let waited = 0; ; waited += 500) {
-    const agents = await agentsNow(host);
-    const alive = agents ? agents.filter((a) => ids.includes(a.id) && !ENDED_STATUSES.includes(a.status)) : ids.map((id) => ({ id, kind: "worker", status: "running" }));
-    if (!alive.length || waited >= ms4 || Date.now() > until) return alive;
-    aboutToWait();
-    await host.clock.sleep(500);
-  }
-}
-function workerFinished(host, agentId, answer, end2 = { reason: "answer" }, tokens, cost) {
-  return timed(host, "workerFinished", () => workerFinishedNow(host, agentId, answer, end2, tokens, cost));
-}
-async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
-  const w = workers.get(agentId);
-  if (!w) return;
-  workers.delete(agentId);
-  if (finishing.has(w.task)) return;
-  const at3 = now();
-  heard.workers[w.task] = at3;
-  heard.last = { what: `${w.task} worker report`, at: at3 };
-  finishing.add(w.task);
-  let tryNo2;
-  let limitMs = finishLimitMs(0);
-  const ended = now();
-  const bySymcc = await stoppedBySymcc(host, agentId, end2);
-  let restarted = false;
-  const letGo = holdPublish(host);
-  handBackHolds.set(w.task, letGo);
-  try {
-    tryNo2 = await change(host, (x) => {
-      const t = find(x, w.task);
-      if (t?.status !== "doing") return [x, void 0];
-      if (handedBack(t) || notThisTry(t, agentId)) return [x, null];
-      if (bySymcc && !t.live?.wrap_up && !t.live?.ask && !t.live?.refused?.length) {
-        restarted = true;
-        const runs = t.runs?.length ? withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== void 0 ? { cost } : {} }) : t.runs;
-        return [putTask(x, backToTodo({ ...t, ...runs ? { runs } : {} }, SYMCC_STOPPED_NOTE, ended)), null];
-      }
-      limitMs = finishLimitMs(mergeTestCount(x, t), testMinutesOf(x));
-      return [patchTask(x, w.task, { live: { checking: { step: "prep", at: ended }, phase: void 0, time_ask: void 0 }, timeline: withTimeline(t.timeline, ended, workerHandedBackEntry(t, workerName(S.N.name, t.id))), ...t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== void 0 ? { cost } : {} }), ended) } : {} }, ended), t.attempts];
-    });
-  } catch {
-    keptHandBacks.set(agentId, { w, answer, end: end2, tokens, cost });
-    finishing.delete(w.task);
-    handBackHolds.delete(w.task);
-    await letGo();
-    return;
-  }
-  if (tryNo2 === null) {
-    finishing.delete(w.task);
-    handBackHolds.delete(w.task);
-    await letGo();
-    if (restarted) await pump(host);
-    return;
-  }
-  if (tryNo2 !== void 0 && end2.reason === "answer" && !stopped.has(agentId)) startDebrief(host, agentId, w.task, tryNo2, answer);
-  try {
-    await finishUnderLimit(host, w.task, tryNo2, limitMs, (gaveUp, over, limit) => finishWork(host, agentId, w, answer, end2, gaveUp, over, limit));
-  } finally {
-    handBackHolds.delete(w.task);
-    await letGo();
-  }
-}
 var handBackHolds = /* @__PURE__ */ new Map();
-async function finishUnderLimit(host, id, tryNo2, limitMs, step) {
-  let beat = null;
-  try {
-    if (tryNo2 !== void 0) beat = everyMs(host, FINISH_BEAT_MS, () => void markFinishing(host, id, tryNo2).catch(() => void 0));
-    const how = await withLimit(host, tryNo2 === void 0 ? null : limitMs, step);
-    if (how === OVER) {
-      beat?.cancel();
-      beat = null;
-      finishing.delete(id);
-      await finishRanOver(host, id, tryNo2, limitMs);
-    }
-  } finally {
-    beat?.cancel();
-    await endFinishing(host, id, tryNo2);
-  }
-  await checkerAgainNow(host, id);
-  await pump(host);
-}
-async function endFinishing(host, id, tryNo2) {
-  if (tryNo2 !== void 0) await markFinishing(host, id, tryNo2, false).catch(() => void 0);
-  finishing.delete(id);
-  await endCheck(host, id);
-}
-var SYMCC_STOPPED_NOTE = `restarted: its worker was stopped by a reload or a takeover`;
-async function stoppedBySymcc(host, agentId, end2) {
-  if (end2.reason !== "error" && end2.reason !== "aborted") return false;
-  if (stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId)) return true;
-  return drivenElsewhere(host).catch(() => false);
-}
-function notThisTry(t, agentId) {
-  const last = t.runs?.at(-1);
-  const cur = workerIdOf(t);
-  if (cur && cur !== agentId) return true;
-  return cur !== agentId && (onTask({ runs: t.runs?.slice(0, -1) }, agentId) || restartedAgent(last, agentId));
-}
-function workerRestartedEntry(t, why2) {
-  const w = why2.trim();
-  const reason = !w ? "" : /^after\b/.test(w) ? ` ${w}` : `: ${w}`;
-  const role = roleOf(t);
-  return ["stage", `try ${t.attempts}: worker restarted${reason}${role === DEFAULT_ROLE ? "" : ` (role ${role})`}`, { try: Number(t.attempts) || 0 }];
-}
-var keptHandBacks = /* @__PURE__ */ new Map();
-var keptFor = (id) => [...keptHandBacks.values()].some((k) => k.w.task === id);
-function resumeKept(host) {
-  for (const [agentId, k] of [...keptHandBacks]) {
-    keptHandBacks.delete(agentId);
-    workers.set(agentId, k.w);
-    void workerFinished(host, agentId, k.answer, k.end, k.tokens, k.cost).catch(() => void 0);
-  }
-}
 var checkerAgain = /* @__PURE__ */ new Set();
-async function checkerAgainNow(host, id) {
-  if (!checkerAgain.delete(id)) return;
-  const agents = await agentsNow(host);
-  if (agents) await restartCheckers(host, agents).catch(() => void 0);
-}
-var OVER = Symbol("over");
-async function withLimit(host, ms4, run2) {
-  let gaveUp = false;
-  let letGo = () => {
-  };
-  const over = new Promise((r) => letGo = () => r(OVER));
-  const limit = ms4 === null ? void 0 : stepLimit(host, ms4, () => (gaveUp = true, letGo()));
-  const step = run2(() => gaveUp, over, limit);
-  const how = await Promise.race([step, over]);
-  limit?.stop();
-  if (how === OVER) step.catch(() => void 0);
-  return how;
-}
-function stepLimit(host, ms4, over) {
-  let fired = false;
-  let timer = null;
-  const stop = () => void (timer?.cancel(), timer = null);
-  const fire = () => void (fired || (fired = true, over()));
-  return { start: () => void (stop(), fired || (timer = afterMs(host, ms4, fire))), stop };
-}
-function afterMs(host, ms4, f) {
-  try {
-    return host.clock.after(ms4, f) ?? null;
-  } catch {
-    return null;
-  }
-}
-async function finishRanOver(host, id, tryNo2, limitMs) {
-  const min = Math.round(limitMs / 6e4);
-  const still = (t2) => t2?.status === "doing" && t2.attempts === tryNo2;
-  const before = find(await load(host).catch(() => null) ?? emptyBoard(), id);
-  if (!still(before)) return;
-  const sha = mergedThisTry(before) ?? (S.gitState === "ok" ? await alreadyMerged(host, before).catch(() => null) : null);
-  const out = await change(host, (x) => {
-    const cur = find(x, id);
-    if (!still(cur)) return [x, null];
-    const retries2 = x.auto_retries ?? DEFAULT_AUTO_RETRIES;
-    const next2 = sha ? mergedDone(cur, sha, `sent back to todo (its checking and merging ran over ${min} min)`, now()) : ranOverTry(cur, min, retries2);
-    return [putTask(x, next2), { t: cur, next: next2, retries: retries2 }];
-  });
-  if (!out) return;
-  const { t, next, retries } = out;
-  if (sha) tellLead(host, `\u2713 ${id} "${t.title}" is done: its checking and merging ran over ${min} minutes, but its work was already merged (${shortSha(sha)}).`);
-  else tellLead(host, ranOverText(next, min, retries));
-}
-function ranOverTry(t, min, retries) {
-  const { live: _l, test_output: _o, ...rest } = t;
-  const tries = t.test_tries ?? 0;
-  const retry = onTestFail(t, retries) === "retry";
-  const note2 = retry ? `${ranOverNote(min)}; a new try will look at it (${tries + 1} of ${retries})` : `${ranOverNote(min)}; nothing was merged (after ${tries} automatic ${tries === 1 ? "retry" : "retries"})`;
-  return { ...rest, status: retry ? "todo" : "failed", note: note2, ...retry ? { test_tries: tries + 1 } : {}, updated_at: now(), timeline: withTimeline(t.timeline, now(), tryEntry(t, "failed", note2, { reason: "timeout" })), ...t.status === "doing" ? endedBy(t, now(), "stopped", ranOverNote(min)) : {} };
-}
-function ranOverText(t, min, retries) {
-  if (t.status === "failed") return `\u2717 ${t.id} "${t.title}" failed: its checking and merging ran over ${min} minutes and was stopped, and it has no automatic retries left; nothing was merged. Its folder and branch are kept. Look at why the test commands are so slow or hang, then ${S.N.name} retry ${t.id}.`;
-  return `${t.id} "${t.title}": its checking and merging ran over ${min} minutes and was stopped, so it counts as a failed try; retrying on its own (${t.test_tries ?? 1} of ${retries}), its folder and branch kept. Nothing to do unless it keeps running over.`;
-}
 async function landIfMerged(host, t, merged, made, kind, status) {
   const sha = merged ?? (S.gitState === "ok" ? await alreadyMerged(host, t).catch(() => null) : null);
   if (sha) await landedLate(host, t, sha, made, kind, status);
@@ -65728,109 +65197,12 @@ async function landedLate(host, t, sha, made, kind, status) {
   if (r.done) {
     tellLead(host, `\u2713 ${t.id} "${t.title}" is done after all: its checking and merging was given up as stuck, but it ended late and its work was merged into ${into} (${short3}).`);
     if (await removeWorktree(host, t.id, worktreeDir(t.id)).catch(() => false)) await deleteMergedBranch(host, taskBranch(t), into, repoOf(t)).catch(() => false);
-    void pump(host);
+    void startNext.pump(host);
     return;
   }
   if (r.cur?.status === "done" && r.cur.merged) return;
   const now_ = r.cur ? `it is now ${r.cur.status}${r.cur.attempts !== t.attempts ? `, on try ${r.cur.attempts}` : ""}` : "it is no longer on the board";
   tellLead(host, `${t.id} "${t.title}": its checking and merging (${tryLabel(t)}) was given up as stuck, but it ended late and its work was merged into ${into} (${short3}) after all. The task moved on meanwhile (${now_}), so I left it as it is: decide whether it is done (then drop the new try) or still needs work.`);
-}
-function everyMs(host, ms4, f) {
-  try {
-    return host.clock.every(ms4, f);
-  } catch {
-    return null;
-  }
-}
-function markFinishing(host, id, tryNo2, on = true) {
-  return timed(host, "markFinishing", () => markFinishingNow(host, id, tryNo2, on));
-}
-async function markFinishingNow(host, id, tryNo2, on) {
-  if (!on && !hasMark(find(await load(host), id))) return;
-  await change(host, (x) => {
-    const t = find(x, id);
-    if (t?.status !== "doing" || t.attempts !== tryNo2 || !on && !hasMark(t)) return x;
-    const at3 = now();
-    return patchTask(x, id, { live: { checking: on ? { ...t.live?.checking ?? { step: "prep" }, at: at3 } : void 0 } }, t.updated_at);
-  });
-}
-var hasMark = (t) => !!t?.live?.checking;
-async function markChecking(host, id, status, tryNo2, on = true) {
-  if (!find(await load(host), id)?.live?.checking) return;
-  await change(host, (x) => {
-    const t = find(x, id);
-    if (!t?.live?.checking || t.status !== status || t.attempts !== tryNo2) return x;
-    return patchTask(x, id, { live: { checking: on ? { ...t.live.checking, at: now() } : void 0 } }, t.updated_at);
-  });
-}
-async function lateHandBack(host, agentId) {
-  if (isOwnAgent(agentId)) return false;
-  const b = await load(host).catch(() => null);
-  const t = b?.tasks.find((x) => workerIdOf(x) === agentId);
-  if (!t || t.status !== "doing" || t.live?.session !== S.me || finishing.has(t.id) || starting.has(t.id) || handedBack(t)) return false;
-  if (hasWorker(t.id)) return false;
-  workers.set(agentId, { task: t.id, worktree: worktreeDir(t.id), branch: taskBranch(t), since: workerSince(t.runs?.at(-1)) ?? Date.now() });
-  return true;
-}
-async function agentOnBoard(host, agentId) {
-  if (!agentId || !S.root) return void 0;
-  const b = await load(host);
-  const chk = b.tasks.find((x) => x.status === "doing" && checkerIdOf(x) === agentId);
-  const t = b.tasks.find((x) => workerIdOf(x) === agentId);
-  const was = !chk && !t ? b.tasks.find((x) => onTask(x, agentId)) : void 0;
-  const found = chk ? { kind: "checker", task: chk.id, worktree: worktreeDir(chk.id) } : !t ? was ? { kind: "ended", task: was.id } : void 0 : t.status !== "doing" || handedBack(t) || starting.has(t.id) || queuedWorkers.has(t.id) ? { kind: "ended", task: t.id } : { kind: "worker", worker: { task: t.id, worktree: worktreeDir(t.id), branch: taskBranch(t), since: runStart(t) } };
-  if (found) rememberOnBoard(agentId);
-  return found;
-}
-function runStart(t) {
-  return workerSince(t.runs?.at(-1)) ?? Date.now();
-}
-async function workerOf2(host, agentId) {
-  const w = workers.get(agentId);
-  if (w) return w;
-  const on = await agentOnBoard(host, agentId);
-  return on?.kind === "worker" ? on.worker : void 0;
-}
-var stopAsked = /* @__PURE__ */ new Map();
-var offAsked = /* @__PURE__ */ new Map();
-async function stopChecks(host, why2) {
-  const back = [];
-  const review = [];
-  for (const id of [...finishing, ...approving]) {
-    if (stopAsked.has(id) || back.includes(id) || review.includes(id)) continue;
-    const kind = await change(host, (x) => {
-      const cur = find(x, id);
-      if ((cur?.status === "review" || cur?.status === "waiting") && approving.has(id)) return [x, "review"];
-      if (cur?.status !== "doing" || !finishing.has(id)) return [x, null];
-      const y = patchTask(x, id, { status: "todo", note: `stopped: ${why2} while its work was being checked; nothing merged, continues when it is on again`, timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, `${why2} while its work was being checked; nothing merged, its files are kept`)), ...endedBy(cur, now(), "stopped", `${why2} while its work was being checked`) }, now());
-      return [y, "back"];
-    });
-    if (!kind) continue;
-    stopAsked.set(id, `stopped because ${why2}`);
-    offAsked.set(id, why2);
-    (kind === "back" ? back : review).push(id);
-  }
-  return { back, review };
-}
-function stoppedChecksText(s) {
-  const out = [];
-  if (s.back.length) out.push(`${s.back.join(", ")} ${s.back.length === 1 ? "was" : "were"} being tested and merged and went back to todo`);
-  if (s.review.length) out.push(`${s.review.join(", ")} ${s.review.length === 1 ? "was" : "were"} already merging and stayed in review`);
-  return out.length ? `${out.join("; ")} (if a merge had already happened, that task is done)` : "";
-}
-var checkingNow = (id) => finishing.has(id) || approving.has(id);
-var CHECKING_TEXT = (id) => `${id} is being tested and merged`;
-var mergingNow = (id) => approving.has(id);
-var MERGING_TEXT = (id) => `${id} is being merged; wait a moment`;
-async function endCheck(host, id) {
-  offAsked.delete(id);
-  movedAway.delete(id);
-  if (!stopAsked.has(id)) return;
-  stopAsked.delete(id);
-  try {
-    if (find(await load(host), id)?.status === "dropped") await removeWorktree(host, id, worktreeDir(id));
-  } catch {
-  }
 }
 async function stopLeftovers(host, t, end2) {
   const running = end2.background?.length ?? 0;
@@ -66016,95 +65388,6 @@ async function finishTail(host, t, b, r, made, summary, worktree, agentId, gaveU
       if (!r.ok || r.review || !r.merged || !await doneAfterMerge(host, t, r.merged).catch(() => false)) throw e;
     });
 }
-async function restartCheckers(host, agents) {
-  const b = await load(host).catch(() => null);
-  if (!b || !onHere(b)) return;
-  const live = liveDriver(await readLeadText(host), Date.now());
-  const adoptedIds = new Set([...adoptedCheckers.values()].map((v) => v.id));
-  const running = new Set([...checkerRuns].filter(([id]) => !adoptedIds.has(id)).map(([, r]) => r.task));
-  const checkerAlive = (id) => agents.some((a) => a.name === checkerName(S.N.name, id) && !stopped.has(a.id) && !ENDED_STATUSES.includes(a.status));
-  const lost = b.tasks.filter((t) => t.status === "doing" && t.live?.phase === "checker" && handedBack(t) && ownedHere(t, S.me, live) && !busyHere(t.id) && !running.has(t.id) && !onPurpose.has(t.id) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)));
-  for (const t of lost) void checkAgain(host, t).catch(() => void 0);
-}
-async function checkAgain(host, t0, moved = false) {
-  const id = t0.id;
-  const tryNo2 = t0.attempts;
-  if (finishing.has(id)) return;
-  finishing.add(id);
-  let go;
-  try {
-    const b2 = await load(host);
-    const t2 = find(b2, id);
-    if (!t2 || !sameTry(t2, t0) || t2.live?.phase !== "checker") return;
-    const sha = mergedThisTry(t2) ?? (S.gitState === "ok" ? await alreadyMerged(host, t2).catch(() => null) : null);
-    if (sha) {
-      const done = await change(host, (x) => {
-        const cur = find(x, id);
-        return cur && cur.status === "doing" && sameTry(cur, t0) ? [putTask(x, mergedDone(cur, sha, "checked again", now())), true] : [x, false];
-      });
-      if (done) tellLead(host, `\u2713 ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`);
-      return;
-    }
-    const dir2 = worktreeDir(id);
-    const note2 = "restarted: its checker stopped when the plugin reloaded, and its folder couldn't be read to start it again";
-    if (await folderGone(host, t0, note2, `${id} "${t2.title}": its checker stopped when the plugin reloaded and could not be started again (its folder couldn't be read), so it goes back to todo; the next try goes on from the same branch. This is not counted as a retry.`)) return;
-    if (!adoptedCheckers.has(id)) await change(host, (x) => {
-      const cur = find(x, id);
-      const runs = cur && sameTry(cur, t0) ? withLostCheckerEnd(cur.runs, cur.live?.checking?.at) : void 0;
-      return cur && runs && runs !== cur.runs ? patchTask(x, id, { runs }, cur.updated_at) : x;
-    }).catch(() => void 0);
-    await markFinishing(host, id, tryNo2).catch(() => void 0);
-    if (!moved && !checkerNotReady.has(id) && !adoptedCheckers.has(id)) noteForLead(`${id} "${t2.title}": its checker stopped when the plugin reloaded, so I started a new checker on the same work. This is not counted as a retry; nothing to do.`);
-    go = { b: b2, t: t2, dir: dir2 };
-  } finally {
-    if (!go) await endFinishing(host, id, tryNo2);
-  }
-  const { b, t, dir } = go;
-  await finishUnderLimit(host, id, tryNo2, finishLimitMs(mergeTestCount(b, t), testMinutesOf(b)), (gaveUp, over, limit) => checkerStepAgain(host, t, b, dir, true, gaveUp, over, limit, moved));
-}
-async function folderGone(host, t0, note2, tell) {
-  const head = await git(host, ["rev-parse", "-q", "--verify", "HEAD"], worktreeDir(t0.id)).catch(() => null);
-  if (head && head.exitCode === 0 && head.stdout.trim()) return false;
-  const back = await change(host, (x) => {
-    const cur = find(x, t0.id);
-    return cur && sameTry(cur, t0) ? [putTask(x, backToTodo(cur, note2, now())), true] : [x, false];
-  });
-  if (back) noteForLead(tell);
-  return true;
-}
-async function checkerStepAgain(host, t, b, dir, fromChecker, gaveUp, release, limit, moved = false) {
-  const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
-  const made = [];
-  const why2 = fromChecker ? stop() : void 0;
-  if (fromChecker && !moved && !why2 && !adoptedCheckers.has(t.id)) await cleanFolder(host, dir);
-  const adoptedWas = fromChecker && !why2 && adoptedCheckers.has(t.id);
-  const waited = adoptedWas ? await afterChecker(host, t, b, dir, made, stop, true) : void 0;
-  const checker = fromChecker || checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some((h) => h.text === checkerLine(tryLabel(t), { ok: true }));
-  const r = why2 ? taskWasResult(why2) : await checkAndMerge(host, t, dir, b, "finish", made, stop, false, release, limit, adoptedWas ? async () => waited : checker ? checkerFirst(host, t, b, dir, made, stop, true) : void 0).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
-  if (r.again) return;
-  await finishTail(host, t, b, r, made, await reportSummary(host, t), dir, workerIdOf(t), gaveUp);
-}
-async function mergeAgain(host, t0) {
-  const id = t0.id;
-  const tryNo2 = t0.attempts;
-  let go;
-  try {
-    const b2 = await load(host);
-    const t2 = find(b2, id);
-    if (!t2 || !sameTry(t2, t0)) return;
-    const dir2 = worktreeDir(id);
-    const note2 = "restarted: its test and merge stopped before the end (the plugin reloaded), and its folder couldn't be read to test it again";
-    if (await folderGone(host, t0, note2, `${id} "${t2.title}": its test and merge stopped when the plugin reloaded and could not be started again (its folder couldn't be read), so it goes back to todo; the next worker goes on from the same folder and branch.`)) return;
-    await noteAgain(host, t2, RELOAD_AGAIN);
-    await markFinishing(host, id, tryNo2).catch(() => void 0);
-    noteForLead(`${id} "${t2.title}": its test and merge stopped when the plugin reloaded, so I put the same branch back in the merge line to test and merge it again. This is not a new try; nothing to do.`);
-    go = { b: b2, t: t2, dir: dir2 };
-  } finally {
-    if (!go) await endFinishing(host, id, tryNo2);
-  }
-  const { b, t, dir } = go;
-  await finishUnderLimit(host, id, tryNo2, finishLimitMs(mergeTestCount(b, t), testMinutesOf(b)), (gaveUp, over, limit) => checkerStepAgain(host, t, b, dir, false, gaveUp, over, limit));
-}
 async function reportSummary(host, t) {
   const rel = t.runs?.at(-1)?.report;
   const text2 = rel ? await host.fs.read(path(rel)).catch(() => "") : "";
@@ -66160,7 +65443,7 @@ var stoppedAnswer = (answer) => /^[\s*_`"'.]*stopped[\s*_`"'.!]*$/i.test(String(
 async function checkerStopped(host, id, before) {
   const fresh = [...stopped].filter((a) => !before.has(a));
   if (!fresh.length) return false;
-  const agents = await agentsNow(host);
+  const agents = await agentsNow2(host);
   return !!agents?.some((a) => fresh.includes(a.id) && a.name === checkerName(S.N.name, id));
 }
 async function unsayProblems(host, t, report) {
@@ -66342,15 +65625,739 @@ async function endInvestigation(host, t, keepNote, handBackFrom) {
   const kept = keep ? ` Its branch ${branch} was kept: ${what}. Delete it by hand once that work is not needed.` : "";
   if (await removeWorktree(host, t.id, worktreeDir(t.id), handBackFrom, handBackFrom !== void 0).catch(() => false) && !keep && !plainTask(t) && !projectGone(t)) await git(host, ["branch", "-D", branch], repoOf(t));
   if (kept) tellLead(host, `${t.id} "${t.title}" is done.${kept}`);
-  void pump(host);
+  void startNext.pump(host);
   outcomes.set(t.id, "done");
   if (!added) return `${t.id} done: the answer was read; nothing was merged${kept ? `.${kept}` : ""}`;
   return `${t.id} done: the answer was read; nothing was merged. Added ${added.id} "${added.title}": it writes ${added.files[0]} from the answer and merges as usual${kept ? `.${kept}` : ""}`;
 }
-var onPurpose = /* @__PURE__ */ new Map();
-function sameTry(cur, was, agentId) {
-  return cur.status === "doing" && workerIdOf(cur) === workerIdOf(was) && (agentId === void 0 || (workerIdOf(cur) ?? agentId) === agentId) && (cur.runs?.length ?? 0) === (was.runs?.length ?? 0) && cur.runs?.[cur.runs.length - 1]?.started === was.runs?.[was.runs.length - 1]?.started;
+
+// ../../hooks/app/worktree.ts
+var PLAIN_MARKER = ".symcc-plain";
+var madeAsPlain = async ($, dir) => !await $.fs.exists(`${dir}/.git`) && await $.fs.exists(`${dir}/${PLAIN_MARKER}`);
+var unmarkedText = (id) => `${id}'s folder has no .git and wasn't made as a plain folder; left as it is`;
+async function removePlain($, id, dir) {
+  if (!await $.fs.exists(dir)) return true;
+  if (await madeAsPlain($, dir)) return (await $.run(["rm", "-rf", dir])).exitCode === 0;
+  if (!keptDirty.has(`plain:${id}`)) tellLead($, `Note: ${unmarkedText(id)}.`);
+  keptDirty.add(`plain:${id}`);
+  return false;
 }
+var worktreeDir = (id) => `${S.root}/${S.N.worktrees}/${id}`;
+var taskBranch = (t) => t.branch ?? S.N.branch(t.id);
+function prepareWorktree($, t, target, catchUp = false) {
+  const dir = worktreeDir(t.id);
+  const before = preparing.get(dir) ?? Promise.resolve();
+  const run2 = before.then(() => prepareNow($, t, target, catchUp));
+  const tail = run2.then(() => void 0, () => void 0);
+  preparing.set(dir, tail);
+  void tail.then(() => {
+    if (preparing.get(dir) === tail) preparing.delete(dir);
+  });
+  return run2;
+}
+var preparing = /* @__PURE__ */ new Map();
+async function addWorktree($, dir, branch, target, repo) {
+  if (await branchExists($, branch, repo)) {
+    await gitOk($, ["worktree", "add", dir, branch], repo);
+    return false;
+  }
+  const r = await git($, ["worktree", "add", "-b", branch, dir, target], repo);
+  if (r.exitCode === 0) return true;
+  if (!await branchExists($, branch, repo)) throw new Error(`git worktree add -b ${branch} ${dir} ${target}: ${(r.stderr || r.stdout).trim().slice(0, 300)}`);
+  if (!await $.fs.exists(`${dir}/.git`)) await gitOk($, ["worktree", "add", dir, branch], repo);
+  return false;
+}
+async function prepareNow($, t, target, catchUp) {
+  const dir = worktreeDir(t.id);
+  const repo = repoOf(t);
+  const branch = plainTask(t) ? taskBranch(t) : await renameIfOld($, t, repo).catch(() => void 0) ?? taskBranch(t);
+  if (plainTask(t)) {
+    if (await $.fs.exists(dir) && !await $.fs.exists(`${dir}/.git`) && !await $.fs.exists(`${dir}/${PLAIN_MARKER}`)) throw new Error(unmarkedText(t.id));
+    if ((await $.run(["mkdir", "-p", dir])).exitCode !== 0) throw new Error(`could not make the folder ${dir}`);
+    if (!await $.fs.exists(`${dir}/${PLAIN_MARKER}`)) await $.fs.write(`${dir}/${PLAIN_MARKER}`, "made by symcc as a plain folder (no git copy); safe to delete with the task\n");
+    const plain2 = { dir, branch, behind: 0 };
+    return plain2;
+  }
+  let made = false;
+  if (!await $.fs.exists(`${dir}/.git`)) {
+    if (await $.fs.exists(dir)) {
+      if (!await madeAsPlain($, dir)) throw new Error(unmarkedText(t.id));
+      await $.run(["rm", "-rf", dir]);
+    }
+    await git($, ["worktree", "prune"], repo);
+    made = await addWorktree($, dir, branch, target, repo);
+  }
+  const kept = catchUp && !made ? await catchUpBranch($, dir, branch, target, t).catch(() => ({ behind: 0 })) : { behind: 0 };
+  await copyTypes($, dir, repo).catch(() => false);
+  await prepareScratch($, dir).catch(() => false);
+  return { dir, branch, ...kept };
+}
+async function catchUpBranch($, dir, branch, target, t) {
+  const count3 = async (range) => {
+    const r = await git($, ["rev-list", "--count", range], dir);
+    const n = r.exitCode === 0 ? Number(r.stdout.trim() || "0") : NaN;
+    return Number.isFinite(n) ? n : null;
+  };
+  const behind = await count3(`refs/heads/${branch}..refs/heads/${target}`);
+  if (!behind) return { behind: 0, ...t ? await earlierCatchUp($, dir, t) : {} };
+  const own = await count3(`refs/heads/${target}..refs/heads/${branch}`);
+  if (own === null) return { behind: 0 };
+  const st = await git($, ["status", "--porcelain"], dir);
+  if (st.exitCode !== 0) return { behind, why: "failed" };
+  if (st.stdout.trim()) return { behind, why: "changes" };
+  if (own === 0) {
+    const r = await git($, ["merge", "--ff-only", "-q", `refs/heads/${target}`], dir);
+    return r.exitCode === 0 ? { behind: 0 } : { behind, why: "failed" };
+  }
+  const subject = `${t?.id ?? branch}: bring up to date with ${target}`;
+  const message = t ? commitMessage(t, { name: S.N.name, subject }) : subject;
+  const m = await git($, [...asSymcc(), "merge", "--no-edit", "--no-verify", "-m", message, `refs/heads/${target}`], dir);
+  if (m.exitCode === 0) {
+    const head = (await git($, ["rev-parse", "HEAD"], dir)).stdout.trim();
+    return { behind: 0, merged: behind, ...isSha(head) ? { commit: head } : {} };
+  }
+  await git($, ["merge", "--abort"], dir);
+  return { behind, why: /^CONFLICT|fix conflicts|unmerged/im.test(`${m.stdout}
+${m.stderr}`) ? "clash" : "failed" };
+}
+async function earlierCatchUp($, dir, t) {
+  if (!(t.attempts > 0)) return {};
+  const r = await git($, ["log", "-1", "--format=%H %P%n%B", "HEAD"], dir);
+  if (r.exitCode !== 0) return {};
+  const [first = "", ...body] = String(r.stdout ?? "").split("\n");
+  const [head = "", ...parents] = first.trim().split(/\s+/);
+  return isSha(head) && parents.length > 1 && isTaskCommit(body.join("\n"), t.id, S.N.name, t.attempts) ? { commit: head } : {};
+}
+async function scratchTracked($, dir) {
+  const r = await git($, ["ls-files", "--", SCRATCH_DIR], dir);
+  return r.exitCode !== 0 || r.stdout.trim() !== "";
+}
+async function scratchOn($, dir) {
+  const known = scratchUse.get(dir);
+  if (known !== void 0) return known;
+  const on = !await scratchTracked($, dir);
+  scratchUse.set(dir, on);
+  return on;
+}
+async function prepareScratch($, dir) {
+  const on = !await scratchTracked($, dir);
+  scratchUse.set(dir, on);
+  if (!on) return false;
+  const r = await git($, ["rev-parse", "--git-path", "info/exclude"], dir);
+  const where = r.exitCode === 0 ? r.stdout.trim() : "";
+  if (!where) return false;
+  const file = where.startsWith("/") ? where : `${dir}/${where}`;
+  const old = await Promise.resolve().then(() => $.fs.read(file)).then((x) => String(x), () => "");
+  if (!old.split("\n").some((l) => l.trim() === SCRATCH_EXCLUDE)) {
+    if ((await $.run(["mkdir", "-p", file.slice(0, file.lastIndexOf("/")) || "/"])).exitCode !== 0) return false;
+    await $.fs.write(file, `${old}${old && !old.endsWith("\n") ? "\n" : ""}${SCRATCH_EXCLUDE}
+`);
+  }
+  return clearScratch($, dir);
+}
+async function clearScratch($, dir) {
+  if (await scratchTracked($, dir)) {
+    scratchUse.set(dir, false);
+    return false;
+  }
+  if ((await git($, ["check-ignore", "-q", "--", `${SCRATCH_DIR}/x`], dir)).exitCode !== 0) return false;
+  const to = `${dir}/${SCRATCH_DIR}`;
+  if ((await $.run(["rm", "-rf", to], { cwd: dir })).exitCode !== 0) return false;
+  return (await $.run(["mkdir", "-p", to], { cwd: dir })).exitCode === 0;
+}
+var TYPES_DIR = ".claude-plugin/types";
+async function copyTypes($, dir, repo = S.root) {
+  const from = `${repo}/${TYPES_DIR}`;
+  const to = `${dir}/${TYPES_DIR}`;
+  if (!await $.fs.exists(from)) return false;
+  if ((await git($, ["check-ignore", "-q", "--", `${TYPES_DIR}/tsconfig.json`], dir)).exitCode !== 0) return false;
+  const run2 = async (argv) => (await $.run(argv, { cwd: dir })).exitCode === 0;
+  if (!await run2(["rm", "-rf", to])) return false;
+  if (!await run2(["mkdir", "-p", `${dir}/.claude-plugin`])) return false;
+  if (!await run2(["cp", "-R", from, to])) {
+    await run2(["rm", "-rf", to]);
+    return false;
+  }
+  return true;
+}
+async function copyReports($, t, dir) {
+  const named = namedReports(t.details, S.N.dir);
+  const wanted = t.origin?.task ? [latestReportPattern(S.N.dir, t.origin.task), ...named] : named;
+  if (!wanted.length) return [];
+  const reports = `${S.N.dir}/reports`;
+  let names2 = null;
+  const files = [];
+  for (const w of wanted) {
+    if (!w.endsWith("-try-*.md")) {
+      files.push(w);
+      continue;
+    }
+    names2 ??= (await Promise.resolve().then(() => $.fs.list(path(reports))).catch(() => [])).filter((e) => e.kind === "file").map((e) => e.name);
+    const latest = latestReportOf(w.slice(reports.length + 1, -"-try-*.md".length), names2);
+    if (latest) files.push(`${reports}/${latest}`);
+  }
+  const copied = [];
+  for (const f of [...new Set(files)]) {
+    const text2 = await Promise.resolve().then(() => $.fs.read(path(f))).then((x) => String(x), () => null);
+    if (text2 === null) continue;
+    if (!copied.length) {
+      const mk = await $.run(["mkdir", "-p", `${dir}/${S.N.dir}/reports`]);
+      if (mk.exitCode !== 0) return [];
+      await $.fs.write(`${dir}/${S.N.dir}/.gitignore`, "*\n");
+    }
+    await $.fs.write(`${dir}/${f}`, text2);
+    copied.push(f);
+  }
+  return copied;
+}
+async function taskWork($, t) {
+  const branch = taskBranch(t);
+  let commits = 0;
+  const repo = repoOf(t);
+  if (await branchExists($, branch, repo)) {
+    const r = await git($, ["rev-list", "--count", `refs/heads/${intoOf(t)}..refs/heads/${branch}`], repo).catch(() => null);
+    const n = r && r.exitCode === 0 ? Number(r.stdout.trim() || "0") : NaN;
+    commits = Number.isFinite(n) ? n : null;
+  }
+  const dir = worktreeDir(t.id);
+  let dirty = false;
+  if (await $.fs.exists(`${dir}/.git`)) {
+    const st = await git($, ["status", "--porcelain"], dir).catch(() => null);
+    dirty = !st || st.exitCode !== 0 || !!st.stdout.trim();
+  }
+  return { commits, dirty };
+}
+async function resetScratch($, id) {
+  const dir = worktreeDir(id);
+  if (!await $.fs.exists(`${dir}/.git`)) return;
+  await gitOk($, ["reset", "-q", "--hard"], dir);
+  await gitOk($, ["clean", "-fdq"], dir);
+}
+async function removeWorktree($, taskId, dir, except, ownCheck = false) {
+  if (!ownCheck && (finishing.has(taskId) || approving.has(taskId))) return false;
+  const agents = await agentsNow2($);
+  if (!agents) return false;
+  const t = find(await load($), taskId);
+  if (liveWorkersFor({ id: taskId, runs: t?.runs }, agents.map(agentState), S.N.name).some((a) => a.id !== except)) return false;
+  const repo = repoOf(t);
+  if (plainTask(t) || await $.fs.exists(dir) && !await $.fs.exists(`${dir}/.git`)) return removePlain($, taskId, dir);
+  await git($, ["worktree", "remove", "--force", dir], repo);
+  await git($, ["worktree", "prune"], repo);
+  return true;
+}
+async function deleteMergedBranch($, branch, into, repo = S.root) {
+  const ref = `refs/heads/${branch}`;
+  const tip = await git($, ["rev-parse", "--verify", "-q", ref], repo);
+  const sha = tip.stdout.trim();
+  if (tip.exitCode !== 0 || !/^[0-9a-f]{7,64}$/i.test(sha)) return false;
+  if ((await git($, ["merge-base", "--is-ancestor", sha, `refs/heads/${into}`], repo)).exitCode !== 0) return false;
+  const list2 = await git($, ["worktree", "list", "--porcelain"], repo);
+  if (list2.exitCode !== 0 || list2.stdout.split("\n").some((l) => l.trim() === `branch ${ref}`)) return false;
+  return (await git($, ["update-ref", "-d", ref, sha], repo)).exitCode === 0;
+}
+async function cleanupMerged($, b) {
+  const agents = await agentsNow2($);
+  if (!agents) return;
+  const busy = new Set([...workers.values()].map((w) => w.task));
+  const existing = [];
+  for (const t of b.tasks) if (isFinished(t) && await $.fs.exists(`${worktreeDir(t.id)}/.git`)) existing.push(t.id);
+  let dirs = 0;
+  for (const t of b.tasks) {
+    if (!isFinished(t) || busy.has(t.id) || starting.has(t.id) || finishing.has(t.id) || approving.has(t.id)) continue;
+    if (!await $.fs.exists(worktreeDir(t.id)) || await $.fs.exists(`${worktreeDir(t.id)}/.git`)) continue;
+    if (liveWorkersFor({ id: t.id, runs: t.runs }, agents.map(agentState), S.N.name).length) continue;
+    if (!await madeAsPlain($, worktreeDir(t.id))) {
+      await removePlain($, t.id, worktreeDir(t.id));
+      continue;
+    }
+    if ((await $.run(["rm", "-rf", worktreeDir(t.id)])).exitCode === 0) dirs++;
+  }
+  for (const id of worktreesToRemove(b.tasks, existing)) {
+    const t = find(b, id);
+    if (busy.has(id) || starting.has(id) || finishing.has(id) || approving.has(id) || liveWorkersFor({ id, runs: t?.runs }, agents.map(agentState), S.N.name).length) continue;
+    const dir = worktreeDir(id);
+    const st = await git($, ["status", "--porcelain"], dir);
+    if (st.exitCode !== 0) continue;
+    if (st.stdout.trim()) {
+      if (!keptDirty.has(id)) tellLead($, `Note: ${id} is ${t?.status ?? "closed"} but its folder ${S.N.dir}/worktrees/${id} has uncommitted changes, so I left it. Remove it by hand when it is no longer needed.`);
+      keptDirty.add(id);
+      continue;
+    }
+    if (!projectGone(t) && (await git($, ["worktree", "remove", dir], repoOf(t))).exitCode === 0) dirs++;
+  }
+  const known = b.tasks.filter((t) => !projectGone(t));
+  const repoTasks = (repo) => known.filter((t) => repoOf(t) === repo);
+  const rootNeeded = S.gitRoot === "ok";
+  const repos = [...new Set(known.map((t) => repoOf(t)))].filter((r) => r !== S.root || rootNeeded);
+  if (!repos.includes(S.root) && rootNeeded) repos.push(S.root);
+  for (const repo of repos) await git($, ["worktree", "prune"], repo);
+  let branches = 0;
+  for (const repo of repos) {
+    const here = repoTasks(repo);
+    for (const into of [...new Set(here.filter((t) => t.status === "done").map(intoOf))]) {
+      const merged = await git($, ["branch", "--merged", into, "--format=%(refname:short)"], repo);
+      if (merged.exitCode !== 0) continue;
+      const done = here.filter((t) => intoOf(t) === into);
+      for (const br of branchesToDelete(done, merged.stdout.split("\n"), S.N.branch(""))) if (await deleteMergedBranch($, br, into, repo)) branches++;
+    }
+  }
+  const text2 = S.toldCleanup ? "" : cleanupText(branches, dirs);
+  if (text2) {
+    S.toldCleanup = true;
+    tellLead($, text2);
+  }
+}
+
+// ../../hooks/app/workers.ts
+var WORKER_PROMPT = (t, b, dir, role, guide = "", learned = "", commits = [], since2 = null) => {
+  const kind = workPromptOf(workflowOf(t)) === "investigation" ? "investigation" : "change";
+  const values = { ...kind === "investigation" ? investigationValues(t, dir) : changeValues(t, b, dir), learned };
+  return fillPrompt(kind, { ...values, role: roleSection(role, values, t), org_mem: guide }, t, b, commits, since2);
+};
+async function changedSince2(host, t, dir, nowMs = Date.now()) {
+  if (!mayBeStale(t, nowMs)) return null;
+  let tracked = [];
+  const named = t.files?.length ? [] : pathsNamed(`${t.title ?? ""}
+${t.details ?? ""}`);
+  if (named.length) tracked = await gitLines(host, ["ls-files", "--", ...named], dir);
+  const { paths, scope } = changedSincePaths(t, tracked);
+  const range = ["--no-merges", `--since=${t.created_at}`, `refs/heads/${intoOf(t)}`, ...paths.length ? ["--", ...paths] : []];
+  const count3 = await git(host, ["rev-list", "--count", ...range], dir).catch(() => null);
+  const total = count3 && count3.exitCode === 0 ? Number(count3.stdout.trim()) : NaN;
+  if (!Number.isFinite(total) || total <= 0) return null;
+  let commits = [];
+  if (scope !== "none") commits = await gitLines(host, ["log", "--format=%h %s", "-n", String(CHANGED_SINCE_MAX), ...range], dir);
+  return { created: t.created_at, nowMs, commits, total, scope };
+}
+async function earlierCommits(host, t, dir) {
+  if (!t.runs?.some((r) => r.commits?.length)) return [];
+  return gitLines(host, ["log", "--format=%h %s", "-n", "10", `refs/heads/${intoOf(t)}..HEAD`], dir);
+}
+var reportsNote = (copied, details) => {
+  const extra = copied.filter((f) => !details.includes(f));
+  if (!extra.length) return "";
+  const many = extra.length > 1;
+  return `
+
+Earlier answer${many ? "s" : ""} for this task: ${extra.join(", ")}. ${many ? "They are" : "It is"} copied into your own folder at that path (git-ignored, never committed): read ${many ? "them" : "it"} there before you start, not in the main project folder.`;
+};
+var behindNote = (behind, into, why2 = "commits") => {
+  if (behind <= 0) return "";
+  const n = plural(behind, "commit");
+  if (why2 === "clash") return `
+
+Note: ${into} has ${plural(behind, "new commit")} you don't have yet; merge them in first.`;
+  const head = why2 === "changes" ? `your folder has uncommitted work from an earlier try and is ${n} behind ${into}.` : why2 === "failed" ? `symcc could not move your branch up to ${into}, so it is ${n} behind ${into}.` : `your branch has commits from an earlier try, and ${into} has ${plural(behind, "newer commit")} your branch lacks.`;
+  return `
+
+Note: ${head} Your folder shows the older code; symcc brings your work up to date with ${into} when it merges.`;
+};
+async function pump(host) {
+  if (!S.startupDone) return;
+  if (!S.driving) return;
+  if (inPlan(S.plan)) return;
+  if (S.newerData) return;
+  const b = await load(host);
+  if (modeOf(b) === "paused" || !onHere(b)) return;
+  if (!ready(b).length) return;
+  if (S.gitState === "no-git") return;
+  if (!await gitReady(host, b)) return;
+  const repoOk = /* @__PURE__ */ new Map();
+  const failed2 = (id) => (err) => startFailed(host, id, err);
+  const queued = [];
+  for (const t of ready(b)) {
+    if (agentsBusy() >= b.max_parallel) break;
+    if (busyHere(t.id)) continue;
+    if (projectGone(t)) continue;
+    const repo = repoOf(t);
+    if (!plainTask(t) && (repo === S.root ? S.gitRoot !== "ok" : !(repoOk.get(repo) ?? (repoOk.set(repo, await gitReady(host, b, repo)), repoOk.get(repo))))) continue;
+    const q = await queueWorker(host, t.id).catch(async (err) => (await failed2(t.id)(err), null));
+    if (q) queued.push(q.started.catch(failed2(t.id)));
+  }
+  await Promise.all(queued);
+}
+startNext.pump = pump;
+async function startFailed(host, id, err) {
+  await change(host, (x) => patchTask(x, id, { status: "failed", note: `couldn't start: ${err.message.slice(0, 200)}`, ...endedBy(find(x, id), now(), "stopped", "couldn't start") }, now()));
+  tellLead(host, `${id} couldn't start: ${err.message.slice(0, 300)}`);
+}
+async function startNow2(host, id, line) {
+  const q = await queueWorker(host, id).catch(async (err) => (await startFailed(host, id, err), null));
+  if (!q) return false;
+  await change(host, (x) => {
+    const cur = find(x, id);
+    return cur?.status === "doing" ? patchTask(x, id, { timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "run-now", line)) }, now()) : x;
+  }).catch(() => void 0);
+  void q.started.catch((err) => startFailed(host, id, err));
+  return true;
+}
+async function queueWorker(host, id) {
+  if (busyHere(id)) return null;
+  starting.add(id);
+  onPurpose.delete(id);
+  let queued = false;
+  try {
+    const listed = await agentsNow2(host);
+    if (!listed) return null;
+    const agents = [...listed, ...knownWorkers()].filter((a) => !stopped.has(a.id) && !debriefing(a.id));
+    const b = await load(host);
+    const t0 = find(b, id);
+    if (!mayStart(t0, agents.map(agentState), S.N.name)) return null;
+    const plain2 = plainTask(t0);
+    if (projectGone(t0)) return null;
+    if (!plain2 && (repoOf(t0) === S.root ? S.gitRoot !== "ok" : !await taskGitReady(host, b, t0))) return null;
+    if (!plain2 && await mergedBeforeStart(host, t0)) return null;
+    if (!plain2 && await waitIfBranchGone(host, b, t0, "start")) return null;
+    const tryNo2 = t0.attempts > 0 && goOnRun(t0.runs, now()) ? t0.attempts : t0.attempts + 1;
+    const { dir, branch, behind, why: why2, merged, commit } = await prepareWorktree(host, { ...t0, attempts: tryNo2 }, intoOf(t0), true);
+    const reports = await copyReports(host, t0, dir).catch(() => []);
+    const roles = await loadRoles(host);
+    await loadKinds(host).catch(() => void 0);
+    const t = await change(host, (x) => {
+      const cur = find(x, id);
+      if (!mayStart(cur, agents.map(agentState), S.N.name)) return [x, null];
+      const at3 = now();
+      const goOn = cur.attempts > 0 ? goOnRun(cur.runs, at3) : null;
+      const attempts = goOn ? cur.attempts : cur.attempts + 1;
+      const upToDate = merged ? { timeline: withTimeline(cur.timeline, at3, tryEntry({ ...cur, attempts }, "stage", `brought up to date with ${intoOf(cur)} (${plural(merged, "commit")})`)) } : {};
+      const clash = why2 === "clash" && !cur.merge_main ? { merge_main: true } : {};
+      const y = patchTask(x, id, { status: "doing", live: { session: S.me, phase: "claimed", ...goOn ? sameTryTime(cur.timeline, attempts, at3) : {} }, attempts, branch, note: claimNote(host), runs: addCommits(goOn ?? startRun(cur.runs, at3, !!cur.merge_main || why2 === "clash"), commit ? [commit] : []), ...upToDate, ...clash }, at3);
+      return [y, find(y, id)];
+    });
+    if (!t) return null;
+    const before = find(b, id);
+    const role = findRole(roles, roleOf(t));
+    const still = async () => {
+      if (!S.enabledNow) return false;
+      if (!await drivesHere(host)) return false;
+      const cur = find(await load(host), id);
+      return cur?.status === "doing" && cur.live?.session === S.me && cur.attempts === t.attempts;
+    };
+    const plainNote = plain2 ? `
+
+You work in a plain folder (no git, no branch). The board's projects are folders you may read, but never write into: ${Object.entries(S.projects).map(([n, p]) => `${n}: ${p}`).join(", ")}. Read them with your file tools. Nothing you leave here is kept: put what the owner needs in your report.` : "";
+    const errandOut = (x) => workflowOf(x).writesOutside ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [];
+    const spawn3 = startAgent(host, { kind: "worker", prompt: WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince2(host, t, dir, Date.parse(now()))) + plainNote + (errandOut(t).length ? `
+
+You may write here (outside the project): ${errandOut(t).join(", ")}` : "") + reportsNote(reports, t.details) + behindNote(behind, intoOf(t), why2), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...role?.tools ? { tools: role.tools } : {}, ...role?.skills.length ? { skills: role.skills } : {}, ...isProseRole(role) && workflowOf(t).end === "merge" ? { prose: true } : {}, ...errandOut(t).length || workflowOf(t).end === "merge" && t.files?.length ? { files: workflowOf(t).end === "done" ? errandOut(t) : t.files } : {}, cwd: dir, ...role?.model ? { model: role.model } : {} }, still);
+    queued = true;
+    queuedWorkers.set(id, { task: id, worktree: dir, branch, since: Date.now() });
+    return { started: workerStarted(host, id, before, dir, branch, spawn3, t.attempts).finally(() => (starting.delete(id), queuedWorkers.delete(id))) };
+  } finally {
+    if (!queued) starting.delete(id);
+  }
+}
+async function workerStarted(host, id, before, dir, branch, spawn3, claimed) {
+  let agentId;
+  try {
+    const spawned = await spawn3;
+    if (!spawned.agentId) throw new Error("the worker did not start");
+    agentId = spawned.agentId;
+  } catch (err) {
+    if (startCancelled(err)) {
+      if (!onPurpose.has(id))
+        await change(host, (x) => {
+          const cur2 = find(x, id);
+          return cur2?.status === "doing" && cur2.live?.phase === "claimed" && cur2.attempts === claimed && !handedBack(cur2) ? putTask(x, unclaimed(cur2, now())) : x;
+        }).catch(() => void 0);
+      return;
+    }
+    const misses = notReady.get(id) ?? 0;
+    if (!notReadyYet(err) || onNotReady(misses) === "fail") {
+      notReady.delete(id);
+      throw err;
+    }
+    notReady.set(id, misses + 1);
+    await change(
+      host,
+      (x) => find(x, id)?.status === "doing" && find(x, id)?.live?.session === S.me ? patchTask(x, id, { status: "todo", attempts: before.attempts, branch: before.branch, note: before.note, runs: before.runs }, now()) : x
+    );
+    return;
+  }
+  notReady.delete(id);
+  workers.set(agentId, { task: id, worktree: dir, branch, since: Date.now() });
+  await change(host, (x) => {
+    const cur2 = find(x, id);
+    if (cur2?.status !== "doing") return x;
+    const at3 = now();
+    const again = restartsOf(cur2.runs?.at(-1)).at(-1);
+    const entry = again && !workerIdOf(cur2) ? workerRestartedEntry(cur2, again.why) : workerStartedEntry(cur2, !!cur2.runs?.at(-1)?.merge_main, workerName(S.N.name, id));
+    const line = cur2.attempts === claimed ? { timeline: withTimeline(cur2.timeline, at3, entry) } : {};
+    return patchTask(x, id, { runs: withWorkerStart(cur2.runs, agentId, at3), ...cur2.live?.phase === "claimed" ? { note: "worker on it", live: { phase: "worker" } } : {}, ...line }, at3);
+  });
+  const cur = find(await load(host), id);
+  if (cur?.status === "doing" && cur.attempts === claimed && cur.live?.wrap_up) await host.agents.send(agentId, WRAP_UP_TEXT).catch(() => void 0);
+}
+async function mergedBeforeStart(host, t) {
+  if (!(t.attempts > 0)) return false;
+  const sha = mergedThisTry(t) ?? await alreadyMerged(host, t).catch(() => null);
+  if (!sha) return false;
+  const done = await change(host, (x) => {
+    const cur = find(x, t.id);
+    if (!cur || cur.status !== "todo" || cur.attempts !== t.attempts) return [x, false];
+    return [putTask(x, mergedDone(cur, sha, "tried again", now())), true];
+  });
+  if (done) tellLead(host, `\u2713 ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`);
+  return done;
+}
+var knownWorkers = () => [...workers].map(([id, w]) => ({ id, kind: "worker", status: "running", description: w.task }));
+var ORPHAN_WAIT_MS = 2e4;
+async function waitEnded(host, ids, ms4) {
+  if (!ids.length) return [];
+  const until = Date.now() + ms4;
+  for (let waited = 0; ; waited += 500) {
+    const agents = await agentsNow2(host);
+    const alive = agents ? agents.filter((a) => ids.includes(a.id) && !ENDED_STATUSES.includes(a.status)) : ids.map((id) => ({ id, kind: "worker", status: "running" }));
+    if (!alive.length || waited >= ms4 || Date.now() > until) return alive;
+    aboutToWait();
+    await host.clock.sleep(500);
+  }
+}
+function workerFinished(host, agentId, answer, end2 = { reason: "answer" }, tokens, cost) {
+  return timed(host, "workerFinished", () => workerFinishedNow(host, agentId, answer, end2, tokens, cost));
+}
+async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
+  const w = workers.get(agentId);
+  if (!w) return;
+  workers.delete(agentId);
+  if (finishing.has(w.task)) return;
+  const at3 = now();
+  heard.workers[w.task] = at3;
+  heard.last = { what: `${w.task} worker report`, at: at3 };
+  finishing.add(w.task);
+  let tryNo2;
+  let limitMs = finishLimitMs(0);
+  const ended = now();
+  const bySymcc = await stoppedBySymcc(host, agentId, end2);
+  let restarted = false;
+  const letGo = holdPublish(host);
+  handBackHolds.set(w.task, letGo);
+  try {
+    tryNo2 = await change(host, (x) => {
+      const t = find(x, w.task);
+      if (t?.status !== "doing") return [x, void 0];
+      if (handedBack(t) || notThisTry(t, agentId)) return [x, null];
+      if (bySymcc && !t.live?.wrap_up && !t.live?.ask && !t.live?.refused?.length) {
+        restarted = true;
+        const runs = t.runs?.length ? withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== void 0 ? { cost } : {} }) : t.runs;
+        return [putTask(x, backToTodo({ ...t, ...runs ? { runs } : {} }, SYMCC_STOPPED_NOTE, ended)), null];
+      }
+      limitMs = finishLimitMs(mergeTestCount(x, t), testMinutesOf(x));
+      return [patchTask(x, w.task, { live: { checking: { step: "prep", at: ended }, phase: void 0, time_ask: void 0 }, timeline: withTimeline(t.timeline, ended, workerHandedBackEntry(t, workerName(S.N.name, t.id))), ...t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== void 0 ? { cost } : {} }), ended) } : {} }, ended), t.attempts];
+    });
+  } catch {
+    keptHandBacks.set(agentId, { w, answer, end: end2, tokens, cost });
+    finishing.delete(w.task);
+    handBackHolds.delete(w.task);
+    await letGo();
+    return;
+  }
+  if (tryNo2 === null) {
+    finishing.delete(w.task);
+    handBackHolds.delete(w.task);
+    await letGo();
+    if (restarted) await pump(host);
+    return;
+  }
+  if (tryNo2 !== void 0 && end2.reason === "answer" && !stopped.has(agentId)) startDebrief(host, agentId, w.task, tryNo2, answer);
+  try {
+    await finishUnderLimit(host, w.task, tryNo2, limitMs, (gaveUp, over, limit) => finishWork(host, agentId, w, answer, end2, gaveUp, over, limit));
+  } finally {
+    handBackHolds.delete(w.task);
+    await letGo();
+  }
+}
+async function finishUnderLimit(host, id, tryNo2, limitMs, step) {
+  let beat = null;
+  try {
+    if (tryNo2 !== void 0) beat = everyMs(host, FINISH_BEAT_MS, () => void markFinishing(host, id, tryNo2).catch(() => void 0));
+    const how = await withLimit(host, tryNo2 === void 0 ? null : limitMs, step);
+    if (how === OVER) {
+      beat?.cancel();
+      beat = null;
+      finishing.delete(id);
+      await finishRanOver(host, id, tryNo2, limitMs);
+    }
+  } finally {
+    beat?.cancel();
+    await endFinishing(host, id, tryNo2);
+  }
+  await checkerAgainNow(host, id);
+  await pump(host);
+}
+async function endFinishing(host, id, tryNo2) {
+  if (tryNo2 !== void 0) await markFinishing(host, id, tryNo2, false).catch(() => void 0);
+  finishing.delete(id);
+  await endCheck(host, id);
+}
+var SYMCC_STOPPED_NOTE = `restarted: its worker was stopped by a reload or a takeover`;
+function workerRestartedEntry(t, why2) {
+  const w = why2.trim();
+  const reason = !w ? "" : /^after\b/.test(w) ? ` ${w}` : `: ${w}`;
+  const role = roleOf(t);
+  return ["stage", `try ${t.attempts}: worker restarted${reason}${role === DEFAULT_ROLE ? "" : ` (role ${role})`}`, { try: Number(t.attempts) || 0 }];
+}
+var keptHandBacks = /* @__PURE__ */ new Map();
+var keptFor = (id) => [...keptHandBacks.values()].some((k) => k.w.task === id);
+function resumeKept(host) {
+  for (const [agentId, k] of [...keptHandBacks]) {
+    keptHandBacks.delete(agentId);
+    workers.set(agentId, k.w);
+    void workerFinished(host, agentId, k.answer, k.end, k.tokens, k.cost).catch(() => void 0);
+  }
+}
+async function checkerAgainNow(host, id) {
+  if (!checkerAgain.delete(id)) return;
+  const agents = await agentsNow2(host);
+  if (agents) await restartCheckers(host, agents).catch(() => void 0);
+}
+async function lateHandBack(host, agentId) {
+  if (isOwnAgent(agentId)) return false;
+  const b = await load(host).catch(() => null);
+  const t = b?.tasks.find((x) => workerIdOf(x) === agentId);
+  if (!t || t.status !== "doing" || t.live?.session !== S.me || finishing.has(t.id) || starting.has(t.id) || handedBack(t)) return false;
+  if (hasWorker(t.id)) return false;
+  workers.set(agentId, { task: t.id, worktree: worktreeDir(t.id), branch: taskBranch(t), since: workerSince(t.runs?.at(-1)) ?? Date.now() });
+  return true;
+}
+async function agentOnBoard(host, agentId) {
+  if (!agentId || !S.root) return void 0;
+  const b = await load(host);
+  const chk = b.tasks.find((x) => x.status === "doing" && checkerIdOf(x) === agentId);
+  const t = b.tasks.find((x) => workerIdOf(x) === agentId);
+  const was = !chk && !t ? b.tasks.find((x) => onTask(x, agentId)) : void 0;
+  const found = chk ? { kind: "checker", task: chk.id, worktree: worktreeDir(chk.id) } : !t ? was ? { kind: "ended", task: was.id } : void 0 : t.status !== "doing" || handedBack(t) || starting.has(t.id) || queuedWorkers.has(t.id) ? { kind: "ended", task: t.id } : { kind: "worker", worker: { task: t.id, worktree: worktreeDir(t.id), branch: taskBranch(t), since: runStart(t) } };
+  if (found) rememberOnBoard(agentId);
+  return found;
+}
+function runStart(t) {
+  return workerSince(t.runs?.at(-1)) ?? Date.now();
+}
+async function workerOf2(host, agentId) {
+  const w = workers.get(agentId);
+  if (w) return w;
+  const on = await agentOnBoard(host, agentId);
+  return on?.kind === "worker" ? on.worker : void 0;
+}
+async function stopChecks(host, why2) {
+  const back = [];
+  const review = [];
+  for (const id of [...finishing, ...approving]) {
+    if (stopAsked.has(id) || back.includes(id) || review.includes(id)) continue;
+    const kind = await change(host, (x) => {
+      const cur = find(x, id);
+      if ((cur?.status === "review" || cur?.status === "waiting") && approving.has(id)) return [x, "review"];
+      if (cur?.status !== "doing" || !finishing.has(id)) return [x, null];
+      const y = patchTask(x, id, { status: "todo", note: `stopped: ${why2} while its work was being checked; nothing merged, continues when it is on again`, timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, `${why2} while its work was being checked; nothing merged, its files are kept`)), ...endedBy(cur, now(), "stopped", `${why2} while its work was being checked`) }, now());
+      return [y, "back"];
+    });
+    if (!kind) continue;
+    stopAsked.set(id, `stopped because ${why2}`);
+    offAsked.set(id, why2);
+    (kind === "back" ? back : review).push(id);
+  }
+  return { back, review };
+}
+function stoppedChecksText(s) {
+  const out = [];
+  if (s.back.length) out.push(`${s.back.join(", ")} ${s.back.length === 1 ? "was" : "were"} being tested and merged and went back to todo`);
+  if (s.review.length) out.push(`${s.review.join(", ")} ${s.review.length === 1 ? "was" : "were"} already merging and stayed in review`);
+  return out.length ? `${out.join("; ")} (if a merge had already happened, that task is done)` : "";
+}
+var checkingNow = (id) => finishing.has(id) || approving.has(id);
+var CHECKING_TEXT = (id) => `${id} is being tested and merged`;
+var mergingNow = (id) => approving.has(id);
+var MERGING_TEXT = (id) => `${id} is being merged; wait a moment`;
+async function restartCheckers(host, agents) {
+  const b = await load(host).catch(() => null);
+  if (!b || !onHere(b)) return;
+  const live = liveDriver(await readLeadText(host), Date.now());
+  const adoptedIds = new Set([...adoptedCheckers.values()].map((v) => v.id));
+  const running = new Set([...checkerRuns].filter(([id]) => !adoptedIds.has(id)).map(([, r]) => r.task));
+  const checkerAlive = (id) => agents.some((a) => a.name === checkerName(S.N.name, id) && !stopped.has(a.id) && !ENDED_STATUSES.includes(a.status));
+  const lost = b.tasks.filter((t) => t.status === "doing" && t.live?.phase === "checker" && handedBack(t) && ownedHere(t, S.me, live) && !busyHere(t.id) && !running.has(t.id) && !onPurpose.has(t.id) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)));
+  for (const t of lost) void checkAgain(host, t).catch(() => void 0);
+}
+async function checkAgain(host, t0, moved = false) {
+  const id = t0.id;
+  const tryNo2 = t0.attempts;
+  if (finishing.has(id)) return;
+  finishing.add(id);
+  let go;
+  try {
+    const b2 = await load(host);
+    const t2 = find(b2, id);
+    if (!t2 || !sameTry(t2, t0) || t2.live?.phase !== "checker") return;
+    const sha = mergedThisTry(t2) ?? (S.gitState === "ok" ? await alreadyMerged(host, t2).catch(() => null) : null);
+    if (sha) {
+      const done = await change(host, (x) => {
+        const cur = find(x, id);
+        return cur && cur.status === "doing" && sameTry(cur, t0) ? [putTask(x, mergedDone(cur, sha, "checked again", now())), true] : [x, false];
+      });
+      if (done) tellLead(host, `\u2713 ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`);
+      return;
+    }
+    const dir2 = worktreeDir(id);
+    const note2 = "restarted: its checker stopped when the plugin reloaded, and its folder couldn't be read to start it again";
+    if (await folderGone(host, t0, note2, `${id} "${t2.title}": its checker stopped when the plugin reloaded and could not be started again (its folder couldn't be read), so it goes back to todo; the next try goes on from the same branch. This is not counted as a retry.`)) return;
+    if (!adoptedCheckers.has(id)) await change(host, (x) => {
+      const cur = find(x, id);
+      const runs = cur && sameTry(cur, t0) ? withLostCheckerEnd(cur.runs, cur.live?.checking?.at) : void 0;
+      return cur && runs && runs !== cur.runs ? patchTask(x, id, { runs }, cur.updated_at) : x;
+    }).catch(() => void 0);
+    await markFinishing(host, id, tryNo2).catch(() => void 0);
+    if (!moved && !checkerNotReady.has(id) && !adoptedCheckers.has(id)) noteForLead(`${id} "${t2.title}": its checker stopped when the plugin reloaded, so I started a new checker on the same work. This is not counted as a retry; nothing to do.`);
+    go = { b: b2, t: t2, dir: dir2 };
+  } finally {
+    if (!go) await endFinishing(host, id, tryNo2);
+  }
+  const { b, t, dir } = go;
+  await finishUnderLimit(host, id, tryNo2, finishLimitMs(mergeTestCount(b, t), testMinutesOf(b)), (gaveUp, over, limit) => checkerStepAgain(host, t, b, dir, true, gaveUp, over, limit, moved));
+}
+async function folderGone(host, t0, note2, tell) {
+  const head = await git(host, ["rev-parse", "-q", "--verify", "HEAD"], worktreeDir(t0.id)).catch(() => null);
+  if (head && head.exitCode === 0 && head.stdout.trim()) return false;
+  const back = await change(host, (x) => {
+    const cur = find(x, t0.id);
+    return cur && sameTry(cur, t0) ? [putTask(x, backToTodo(cur, note2, now())), true] : [x, false];
+  });
+  if (back) noteForLead(tell);
+  return true;
+}
+async function checkerStepAgain(host, t, b, dir, fromChecker, gaveUp, release, limit, moved = false) {
+  const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
+  const made = [];
+  const why2 = fromChecker ? stop() : void 0;
+  if (fromChecker && !moved && !why2 && !adoptedCheckers.has(t.id)) await cleanFolder(host, dir);
+  const adoptedWas = fromChecker && !why2 && adoptedCheckers.has(t.id);
+  const waited = adoptedWas ? await afterChecker(host, t, b, dir, made, stop, true) : void 0;
+  const checker = fromChecker || checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some((h) => h.text === checkerLine(tryLabel(t), { ok: true }));
+  const r = why2 ? taskWasResult(why2) : await checkAndMerge(host, t, dir, b, "finish", made, stop, false, release, limit, adoptedWas ? async () => waited : checker ? checkerFirst(host, t, b, dir, made, stop, true) : void 0).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
+  if (r.again) return;
+  await finishTail(host, t, b, r, made, await reportSummary(host, t), dir, workerIdOf(t), gaveUp);
+}
+async function mergeAgain(host, t0) {
+  const id = t0.id;
+  const tryNo2 = t0.attempts;
+  let go;
+  try {
+    const b2 = await load(host);
+    const t2 = find(b2, id);
+    if (!t2 || !sameTry(t2, t0)) return;
+    const dir2 = worktreeDir(id);
+    const note2 = "restarted: its test and merge stopped before the end (the plugin reloaded), and its folder couldn't be read to test it again";
+    if (await folderGone(host, t0, note2, `${id} "${t2.title}": its test and merge stopped when the plugin reloaded and could not be started again (its folder couldn't be read), so it goes back to todo; the next worker goes on from the same folder and branch.`)) return;
+    await noteAgain(host, t2, RELOAD_AGAIN);
+    await markFinishing(host, id, tryNo2).catch(() => void 0);
+    noteForLead(`${id} "${t2.title}": its test and merge stopped when the plugin reloaded, so I put the same branch back in the merge line to test and merge it again. This is not a new try; nothing to do.`);
+    go = { b: b2, t: t2, dir: dir2 };
+  } finally {
+    if (!go) await endFinishing(host, id, tryNo2);
+  }
+  const { b, t, dir } = go;
+  await finishUnderLimit(host, id, tryNo2, finishLimitMs(mergeTestCount(b, t), testMinutesOf(b)), (gaveUp, over, limit) => checkerStepAgain(host, t, b, dir, false, gaveUp, over, limit));
+}
+var onPurpose = /* @__PURE__ */ new Map();
 var queuedNeverStarted = (t) => t.status === "doing" && t.live?.phase === "claimed" && !handedBack(t) && !starting.has(t.id) && !queuedWorkers.has(t.id);
 function unclaimed(t, at3) {
   const { live: _l, runs: _r, ...rest } = t;
@@ -66391,9 +66398,9 @@ var projectGone = (t) => {
 var repoOf = (t) => {
   const p = taskProject(t);
   if (p === void 0) return S.root;
-  const path2 = projectPath(p);
-  if (!path2) throw new Error(`'${String(p).slice(0, 80)}' is not in this board's project table`);
-  return path2;
+  const path3 = projectPath(p);
+  if (!path3) throw new Error(`'${String(p).slice(0, 80)}' is not in this board's project table`);
+  return path3;
 };
 async function currentBranch($, cwd = S.root) {
   if (!S.root) return "";
@@ -66562,7 +66569,7 @@ function noProjectText(b) {
 }
 var workspaceText = () => `This folder holds several repos, so ${S.N.name} won't set up one git repo over them. Add each repo as a project (${S.N.name} settings with project and path), or open ${S.W.app} in one repo.`;
 async function holdsRepos($) {
-  const dirs = async (path2) => (await $.fs.list(path2).catch(() => [])).filter((e) => e.kind === "dir" && !e.name.startsWith(".") && e.name !== "node_modules" && e.name !== S.N.dir).map((e) => e.name);
+  const dirs = async (path3) => (await $.fs.list(path3).catch(() => [])).filter((e) => e.kind === "dir" && !e.name.startsWith(".") && e.name !== "node_modules" && e.name !== S.N.dir).map((e) => e.name);
   for (const a of await dirs(S.root)) {
     if (await $.fs.exists(`${S.root}/${a}/.git`)) return true;
     for (const b of await dirs(`${S.root}/${a}`)) if (await $.fs.exists(`${S.root}/${a}/${b}/.git`)) return true;
@@ -68721,9 +68728,9 @@ async function bothNames(look, dir) {
   const real3 = await realPathOf("/", dir, look).catch(() => void 0);
   return real3 && real3 !== dir ? [dir, real3] : [dir];
 }
-async function realEdit($, path2, worktree, roots) {
-  const asIs = { path: path2, worktree: [worktree], root: [...roots] };
-  const p = editTarget(path2);
+async function realEdit($, path3, worktree, roots) {
+  const asIs = { path: path3, worktree: [worktree], root: [...roots] };
+  const p = editTarget(path3);
   const root = roots[0] ?? "";
   if (!p || !worktree.startsWith("/") || !root.startsWith("/")) return asIs;
   const look = diskLook($);
@@ -68785,10 +68792,10 @@ async function judgeEdit($, agentId, touch, who, cwd, kindOf3) {
   const t = find(await load($), w.task);
   if (!t || workflowOf(t).end !== "merge") return void 0;
   who.try = t.attempts;
-  const path2 = blockedEdit(real3.path, real3.worktree, t.files, S.N.dir, await scratchOn($, w.worktree));
-  if (!path2) return void 0;
-  if (!t.live?.refused?.includes(path2)) await recordOnTry($, w, t.attempts, (cur) => cur.live?.refused?.includes(path2) ? null : { refused: [...cur.live?.refused ?? [], path2] }).catch(() => false);
-  return { text: blockedEditText(path2), guard: "files", what: path2 };
+  const path3 = blockedEdit(real3.path, real3.worktree, t.files, S.N.dir, await scratchOn($, w.worktree));
+  if (!path3) return void 0;
+  if (!t.live?.refused?.includes(path3)) await recordOnTry($, w, t.attempts, (cur) => cur.live?.refused?.includes(path3) ? null : { refused: [...cur.live?.refused ?? [], path3] }).catch(() => false);
+  return { text: blockedEditText(path3), guard: "files", what: path3 };
 }
 async function listedKind($, agentId) {
   const list2 = await Promise.resolve().then(() => $.agents.list()).catch(() => void 0);
@@ -69993,9 +70000,9 @@ async function skillsIn(dir, scope) {
   const names2 = await readdir2(dir).catch(() => []);
   const out = await Promise.all(
     names2.map(async (folder) => {
-      const path2 = join2(dir, folder, "SKILL.md");
-      const text2 = await readFile3(path2, "utf8").catch(() => void 0);
-      return text2 === void 0 ? void 0 : { ...skillOf(text2, folder), path: path2, scope };
+      const path3 = join2(dir, folder, "SKILL.md");
+      const text2 = await readFile3(path3, "utf8").catch(() => void 0);
+      return text2 === void 0 ? void 0 : { ...skillOf(text2, folder), path: path3, scope };
     })
   );
   return out.filter((s) => !!s);
@@ -70752,7 +70759,7 @@ function bwrapArgs(p, start, o = {}) {
     start
   ];
 }
-var sbString = (path2) => `"${path2.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
+var sbString = (path3) => `"${path3.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
 function seatbeltProfile(p, temp, o = {}) {
   const git2 = "plain" in p ? void 0 : p;
   const branch = git2 && openBranch(git2);
@@ -70843,10 +70850,10 @@ async function makeNeeded(s) {
   if (s.tool.kind === "bwrap") await appendFile(ownConfig(p), "");
 }
 var runnable = async (file) => (await stat2(file).catch(() => void 0))?.isFile() === true && await access2(file, constants.X_OK).then(() => true, () => false);
-async function findBackend(os = process.platform, path2 = process.env.PATH ?? "") {
+async function findBackend(os = process.platform, path3 = process.env.PATH ?? "") {
   let bwrap;
   if (os === "linux") {
-    for (const dir of path2.split(":")) if (!bwrap && dir.startsWith("/") && await runnable(join4(dir, "bwrap"))) bwrap = join4(dir, "bwrap");
+    for (const dir of path3.split(":")) if (!bwrap && dir.startsWith("/") && await runnable(join4(dir, "bwrap"))) bwrap = join4(dir, "bwrap");
   }
   const sandboxExec = os === "darwin" && await runnable(SANDBOX_EXEC) ? SANDBOX_EXEC : void 0;
   return pickBackend(os, { bwrap, sandboxExec });
@@ -71259,11 +71266,11 @@ function parseWorktreeList(text2) {
   const out = [];
   for (const block of text2.replace(/\r/g, "").split(/\n\n+/)) {
     const lines = block.split("\n").filter(Boolean);
-    const path2 = lines.find((l) => l.startsWith("worktree "))?.slice(9);
-    if (!path2) continue;
+    const path3 = lines.find((l) => l.startsWith("worktree "))?.slice(9);
+    if (!path3) continue;
     const ref = lines.find((l) => l.startsWith("branch "))?.slice(7) ?? "";
     out.push({
-      path: path2,
+      path: path3,
       head: lines.find((l) => l.startsWith("HEAD "))?.slice(5) ?? "",
       branch: ref.replace(/^refs\/heads\//, ""),
       locked: lines.some((l) => l === "locked" || l.startsWith("locked ")),
@@ -71288,10 +71295,10 @@ function parseLog(text2) {
 }
 var real2 = (p) => realpath4(p).catch(() => p);
 var inside3 = (dir, p) => p === dir || p.startsWith(dir.endsWith(sep) ? dir : dir + sep);
-function whereOf(path2, root) {
-  if (inside3(root, path2)) return relative(root, path2) || basename3(root);
+function whereOf(path3, root) {
+  if (inside3(root, path3)) return relative(root, path3) || basename3(root);
   const home = homedir3();
-  return inside3(home, path2) ? `~${path2.slice(home.length)}` : path2;
+  return inside3(home, path3) ? `~${path3.slice(home.length)}` : path3;
 }
 async function factsOf($, e, kind, task, id, where, home) {
   const w = { path: e.path, where, kind, ...id ? { task: id } : {}, branch: e.branch, head: e.head.slice(0, 9), ahead: 0, behind: 0, files: [], dirty: 0, untracked: 0, commits: [], ...e.locked ? { locked: true } : {} };
@@ -71348,12 +71355,12 @@ function projectWorktrees($, root, tasks, home, repos = () => [root]) {
     return { worktrees, forks: new Map(facts.filter((f) => f.fork).map((f) => [f.worktree.path, f.fork])) };
   };
   const latest = () => reading ??= read().finally(() => setTimeout(() => reading = void 0, 500));
-  const known = async (path2) => {
+  const known = async (path3) => {
     const r = await latest();
-    const w = r.worktrees.find((x) => x.path === path2);
-    if (!w) throw new Error(`${path2} is not one of this project's worktrees`);
+    const w = r.worktrees.find((x) => x.path === path3);
+    if (!w) throw new Error(`${path3} is not one of this project's worktrees`);
     if (w.missing) throw new Error(`${w.where} is gone from the disk`);
-    return { w, against: w.kind === "task" && r.forks.get(path2) || "HEAD" };
+    return { w, against: w.kind === "task" && r.forks.get(path3) || "HEAD" };
   };
   const out = async (args, cwd) => {
     const r = await git($, args, cwd, 6e4);
@@ -71362,30 +71369,30 @@ function projectWorktrees($, root, tasks, home, repos = () => [root]) {
   };
   return {
     list: async () => (await latest()).worktrees,
-    async diff(path2) {
-      const { w, against } = await known(path2);
-      const [stat5, patch, fresh] = await Promise.all([out(["diff", "--stat", "-M", against], path2), out(["diff", "-M", against], path2), out(["ls-files", "--others", "--exclude-standard"], path2)]);
+    async diff(path3) {
+      const { w, against } = await known(path3);
+      const [stat5, patch, fresh] = await Promise.all([out(["diff", "--stat", "-M", against], path3), out(["diff", "-M", against], path3), out(["ls-files", "--others", "--exclude-standard"], path3)]);
       const what = against === "HEAD" ? `${w.where}: what isn't committed yet` : `${w.where}: its changes since it left ${w.base ?? "its base"} (committed or not)`;
       const added = fresh.split("\n").filter(Boolean);
       return [`# ${what}`, stat5.replace(/\s+$/, "") || "(no changes to files git tracks)", added.length ? `# new files git doesn't track yet:
 ${added.map((f) => `#   ${f}`).join("\n")}` : "", patch].filter(Boolean).join("\n\n");
     },
-    async base(path2, file) {
-      const { against } = await known(path2);
+    async base(path3, file) {
+      const { against } = await known(path3);
       if (!file || file.startsWith("-") || file.includes("\0")) throw new Error("no such file");
-      const r = await git($, ["show", `${against}:${file}`], path2, 3e4);
+      const r = await git($, ["show", `${against}:${file}`], path3, 3e4);
       return { text: r.exitCode === 0 ? r.stdout : "", ref: against === "HEAD" ? "HEAD" : against.slice(0, 9) };
     },
-    async remove(path2) {
-      const { w } = await known(path2);
+    async remove(path3) {
+      const { w } = await known(path3);
       const id = w.task;
       if (w.kind !== "task" || !id) return `${w.where} isn't a worker's folder, so ${S.N.name} leaves it alone.`;
       const t = tasks().find((x) => x.id === id);
       if (t && !isFinished(t)) return `${id} is still ${t.status}, so its folder stays.`;
       if ([...workers.values()].some((x) => x.task === id) || starting.has(id) || finishing.has(id) || approving.has(id)) return `An agent still works in ${w.where}, so it stays.`;
-      if (!await removeWorktree($, id, path2)) return `${w.where} is still in use, so it stays.`;
+      if (!await removeWorktree($, id, path3)) return `${w.where} is still in use, so it stays.`;
       reading = void 0;
-      if (await stat3(path2).catch(() => null)) return `${w.where} couldn't be removed: it is still there.`;
+      if (await stat3(path3).catch(() => null)) return `${w.where} couldn't be removed: it is still there.`;
       return `Removed ${w.where}.${w.branch ? ` Its branch ${w.branch} is kept.` : ""}`;
     }
   };
@@ -71722,14 +71729,14 @@ async function openCursorSession(o) {
       if (r.ok) await publish(host, await load(host));
       return r;
     },
-    async project({ action, name, path: path2, testCommands }) {
+    async project({ action, name, path: path3, testCommands }) {
       const no = await ownerRefusal();
       if (no) return { ok: false, text: no };
       const project2 = String(name ?? "").trim();
       const tests = testCommands ? [...testCommands] : void 0;
-      if (action === "add" && project2 && projectNames().includes(project2)) return projectChanged(await addProject(host, project2, path2 ?? "", tests));
-      if (action === "add") return projectSaved({ ...project2 ? { project: project2 } : {}, path: path2 ?? "", ...tests ? { test_commands: tests } : {} });
-      if (action === "path") return projectSaved({ project: project2, path: path2 ?? "" });
+      if (action === "add" && project2 && projectNames().includes(project2)) return projectChanged(await addProject(host, project2, path3 ?? "", tests));
+      if (action === "add") return projectSaved({ ...project2 ? { project: project2 } : {}, path: path3 ?? "", ...tests ? { test_commands: tests } : {} });
+      if (action === "path") return projectSaved({ project: project2, path: path3 ?? "" });
       if (action === "remove") return projectSaved({ project: project2, remove: true });
       if (action === "tests") return projectSaved({ project: project2, test_commands: tests ?? [] });
       return { ok: false, text: `unknown action "${String(action)}": use add, path, tests or remove` };
@@ -71923,9 +71930,9 @@ function providerGuards(guard, asked = { shell: 0, edit: 0 }) {
       getWorkspacePath: (...a) => core.getWorkspacePath(...a)
     }),
     writeFileMutationGuard: {
-      async runExclusive(path2, write) {
+      async runExclusive(path3, write) {
         asked.edit++;
-        const v = await ask({ toolName: "edit", toolArgs: { path: path2 } }, "file write");
+        const v = await ask({ toolName: "edit", toolArgs: { path: path3 } }, "file write");
         if (v && "deny" in v) throw new Error(v.deny);
         if (v && "args" in v) throw new Error("Refused: symcc can't change what this file write does, so it doesn't run.");
         return write();
@@ -72235,14 +72242,14 @@ function copilotSdk(o = {}) {
   const env = o.env ?? process.env;
   const started2 = () => client ??= (async () => {
     const m = await (o.load ?? loadCopilot)();
-    const start = async (path2) => {
-      const c2 = new m.CopilotClient({ mode: "coding-agent", runtime: m.RuntimeConnection.forSpawnedStdio(path2 ? { path: path2 } : void 0) });
+    const start = async (path3) => {
+      const c2 = new m.CopilotClient({ mode: "coding-agent", runtime: m.RuntimeConnection.forSpawnedStdio(path3 ? { path: path3 } : void 0) });
       try {
         await c2.start();
         return c2;
       } catch (err) {
         await c2.stop().catch(() => void 0);
-        const words = protocolWords(err.message, path2 ?? env.COPILOT_CLI_PATH ?? "COPILOT_CLI_PATH");
+        const words = protocolWords(err.message, path3 ?? env.COPILOT_CLI_PATH ?? "COPILOT_CLI_PATH");
         throw words ? new Error(words) : err;
       }
     };
@@ -72734,7 +72741,7 @@ async function main() {
   const root = opts.root ?? process.cwd();
   const pluginRoot = opts["plugin-root"] ?? PLUGIN_ROOT2;
   const safety = safetyOf(opts);
-  const ready2 = { event: "ready", version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...asked ? { sandbox: !!sandbox } : {}, safety };
+  const ready3 = { event: "ready", version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...asked ? { sandbox: !!sandbox } : {}, safety };
   const env = process.env;
   let session;
   const board = openBoard({
@@ -72781,7 +72788,7 @@ async function main() {
   const lines = createInterface({ input: process.stdin, terminal: false });
   lines.on("close", () => stop("the editor closed symcc"));
   if (!tty) {
-    out(ready2);
+    out(ready3);
     if (noSandbox) out({ event: "editor", action: { do: "notify", level: "warning", text: noSandbox } });
     void board.start().catch((err) => debug?.(`the board didn't start: ${err.message}`));
     lines.on("line", (line) => {

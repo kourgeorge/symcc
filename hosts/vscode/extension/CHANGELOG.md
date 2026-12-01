@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.8
+## 0.6.9
 
 - First release. The board, the sidebar and the lead's chat for the symcc you installed with Claude Code, Copilot CLI
   or OpenCode, on Cursor's agents or GitHub Copilot's.

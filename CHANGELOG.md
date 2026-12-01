@@ -4,7 +4,20 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.6.9 (2026-12-01)
+
+One version number now covers the plugin, the editor bundle, the Copilot bundle and the Cursor / VS Code extension.
+
+### Added
+- Cursor and VS Code extension: the board panel, the sidebar and the lead's chat inside the editor, with a Settings page for every setting (roles, task types, projects, scouts and the safety switches) and a Guide page that shows how symcc works.
+- Cursor and VS Code extension: three safety switches (`symcc.safety.toolList`, the check before each call, the undo check) and an optional operating-system sandbox for workers' shell commands.
+- The extension is released from GitHub with Trusted Publishing to the VS Code Marketplace, and to Open VSX when a token is set.
+- Website: blog posts on running only the tests a change needs, following one task through the pipeline, and using symcc inside Cursor and VS Code.
+
 ### Changed
+- Cursor's agents get only symcc's short list of tools by default (turn it off with `symcc.safety.toolList`).
+- The Worktrees page also lists the projects' worktrees.
+- New logo: a real treble clef in every icon.
 - Live tab: the Now line shows every running scout (`⌕ deps 49s · ⌕ bugs 12s`), with `+N` when they don't fit, and an empty line now separates it from the stats below.
 
 ## 0.6.8 (2026-12-01)
