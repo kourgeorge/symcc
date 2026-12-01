@@ -23,6 +23,9 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      # job level, so the `if:` of the Open VSX steps can see it (a step's own env is not applied yet there)
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
     permissions:
       contents: read
       id-token: write # Trusted Publishing: vsce asks GitHub for an OIDC token
@@ -69,10 +72,6 @@ jobs:
       - name: Publish to Open VSX
         if: env.OVSX_PAT != ''
         run: npx -y "$OVSX" publish --skip-duplicate "symcc-$VERSION.vsix"
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
       - name: Open VSX skipped
         if: env.OVSX_PAT == ''
         run: echo "::notice::OVSX_PAT is not set, so Open VSX was skipped"
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
