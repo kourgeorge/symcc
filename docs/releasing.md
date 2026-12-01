@@ -45,16 +45,20 @@ to date. `sh scripts/typecheck.sh` prints the first as a note.
 
 ## Releasing the extension
 
-1. Bump `version` in `hosts/vscode/extension/package.json`, run `npm install --package-lock-only` there, and add a
-   `## <version>` section to `hosts/vscode/extension/CHANGELOG.md`.
+The extension's version is always symcc's version (`.claude-plugin/plugin.json`), so the tag is
+`vscode-v<symcc version>`, for example `vscode-v0.6.8`. A test fails when the two differ.
+
+1. In a release, bump `version` in `hosts/vscode/extension/package.json` together with the plugin's, run
+   `npm install --package-lock-only` there, and rename or add the matching `## <version>` section in
+   `hosts/vscode/extension/CHANGELOG.md`.
 2. Try it: `npm run package` in `hosts/vscode/extension` writes `symcc-<version>.vsix`. Install it with
    `code --install-extension symcc-<version>.vsix` (or `cursor --install-extension`).
 3. Merge to `main`.
 4. Tag that commit on `kourgeorge/symcc` and push the tag:
 
    ```bash
-   git tag vscode-v0.1.1
-   git push origin vscode-v0.1.1
+   git tag vscode-v0.6.8
+   git push origin vscode-v0.6.8
    ```
 
 5. `.github/workflows/release-extension.yml` runs. It checks that the tag matches the version and that the CHANGELOG
