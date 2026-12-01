@@ -343,9 +343,10 @@ export function activate(ctx: vscode.ExtensionContext) {
   let restarting = Promise.resolve()
   /**
    * Looks for the copy again and restarts serve from it, after a restart still going; open pages load from the new copy,
-   * and stay as they are while none fits. `changed`: only when symcc.pluginPath or symcc.source changed since the last look.
+   * and stay as they are while none fits. `changed`: only when symcc.pluginPath or symcc.source changed since the last
+   * look. `updated`: the copy's files changed, so open pages load again from the same folder too.
    */
-  function restart(tell = true, changed = false): Promise<void> {
+  function restart(tell = true, changed = false, updated = false): Promise<void> {
     restarting = restarting
       .catch(() => undefined)
       .then(async () => {
@@ -353,7 +354,7 @@ export function activate(ctx: vscode.ExtensionContext) {
         const was = copy?.webview
         await engine.stop()
         find()
-        if (copy && copy.webview !== was) {
+        if (copy && (updated || copy.webview !== was)) {
           if (panel) showPage(panel.webview, 'panel')
           if (side) showPage(side.webview, 'side')
         }
@@ -366,16 +367,18 @@ export function activate(ctx: vscode.ExtensionContext) {
 
   // while the extension writes symcc.source and symcc.pluginPath, their changes restart nothing: it restarts once after
   let choosing = false
-  /** Keeps the owner's choice of copy in symcc.source and symcc.pluginPath ('' clears it), then looks again. */
-  async function keep(choice: { source?: Source | undefined; pluginPath: string }) {
+  /** Keeps the owner's choice of copy in symcc.source and symcc.pluginPath ('' clears it), then looks again (`updated`: as restart). */
+  async function keep(choice: { source?: Source | undefined; pluginPath: string }, updated = false) {
     choosing = true
     try {
       if (choice.source && choice.source !== source()) await conf().update('source', choice.source === 'auto' ? undefined : choice.source, vscode.ConfigurationTarget.Global)
       if (choice.pluginPath !== pluginPath()) await conf().update('pluginPath', choice.pluginPath || undefined, vscode.ConfigurationTarget.Global)
+    } catch (err) {
+      void vscode.window.showWarningMessage(`symcc couldn't keep your choice in the settings: ${(err as Error).message}`)
     } finally {
       choosing = false
     }
-    await restart(false)
+    await restart(false, false, updated)
   }
   /** Says what runs now, after `done` ("Updated", "Installed"), or why nothing does. */
   const tellRunning = (done = '') => (copy && !problem ? void vscode.window.showInformationMessage(done ? `${done}: using ${fromWhere()}.` : `Using ${fromWhere()}.`) : tellProblem())
@@ -413,7 +416,10 @@ export function activate(ctx: vscode.ExtensionContext) {
   let running = ''
   /** Runs `s` in the terminal as task `name` (`doing`: what it does, in the owner's words); says why when it fails. Resolves with whether it worked. */
   async function job(name: string, s: Steps, doing: string): Promise<boolean> {
-    if (running) return void vscode.window.showInformationMessage(`${running} is still running in the terminal: wait for it to end.`), false
+    if (running) {
+      void vscode.window.showInformationMessage(`${running} is still running in the terminal: wait for it to end.`)
+      return false
+    }
     running = doing
     try {
       const code = await inTerminal(name, s)
@@ -444,7 +450,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     // symcc.pluginPath at a folder its harness keeps names the old version's folder now: the harness keeps the choice
     const moved = !then && pluginPath() && harnessKeeps(c, process.env, home) ? sourceOf(c.from) : undefined
     const choice = then ?? (moved ? { source: moved, pluginPath: '' } : undefined)
-    await (choice ? keep(choice) : restart(false))
+    await (choice ? keep(choice, true) : restart(false, false, true))
     if (problem?.kind !== 'old' || !top) return tellRunning('Updated')
     const pick = await vscode.window.showWarningMessage(`Updated, but symcc ${top.version} from ${top.from} is still too old for this extension: ${fit(top, SPEAKS).why}. Install a newer symcc, or choose another one.`, 'Install symcc…', CHOOSE, 'Show the log')
     if (pick === 'Install symcc…') return install()
