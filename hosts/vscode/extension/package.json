@@ -214,7 +214,7 @@
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "markdownDescription": "Give Cursor's agents only symcc's short list of tools: files, search, the shell, to-dos, symcc's own tools, edits for workers, and the web for roles that have it. Off: they get all of the Cursor SDK's tools but a few, as symcc 0.6.7 did, among them its delete tool, which symcc's check before each call doesn't see. Copilot's agents keep their own tools either way. Changing it restarts symcc."
+          "markdownDescription": "Give Cursor's agents only symcc's short list of tools: files, search, the shell, to-dos, symcc's own tools, edits for workers, and the web for roles that have it. Off: they get all of the Cursor SDK's tools but a few, as symcc 0.6.8 and earlier did, among them its delete tool, which symcc's check before each call doesn't see. Copilot's agents keep their own tools either way. Changing it restarts symcc."
         },
         "symcc.safety.checkCalls": {
           "type": "boolean",

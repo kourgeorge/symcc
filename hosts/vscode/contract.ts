@@ -21,7 +21,7 @@
 //                 /tmp, for Cursor's agents on Linux (bubblewrap) and macOS; where there is none, serve says why in a
 //                 notice, and its ready line says which it is ("off" when absent)
 //   --sandbox-writable  more folders those commands may write: full paths joined by ":" (";" on Windows), ~ for home
-//   --tool-list   "off": Cursor's agents get all of the SDK's tools but the few symcc never gives (as symcc 0.6.7 did),
+//   --tool-list   "off": Cursor's agents get all of the SDK's tools but the few symcc never gives (as 0.6.8 and earlier did),
 //                 not symcc's short list ("on" when absent)
 //   --check-calls "off": an agent's shell commands and file writes run without symcc's check before them; the checks
 //                 when a worker hands back and before a merge stay ("on" when absent)

@@ -100,7 +100,7 @@ export type SdkAgentsOptions = {
   onTool: (agentId: string, tool: string, input: Record<string, unknown>) => Promise<string>
   /** symcc's guard for agent `agentId` in folder `dir`, when the SDK can check a call before it runs (Sdk.guard) */
   guard?: (agentId: string, dir: string) => SdkToolGuard
-  /** false: the agents get no allow list (allowedFor), only the deny list, as symcc 0.6.7 did (serve's --tool-list off) */
+  /** false: the agents get no allow list (allowedFor), only the deny list, as symcc 0.6.8 and earlier did (serve's --tool-list off) */
   toolList?: boolean
   /** symcc.safety.sandbox: each worker's shell commands run in its sandbox (./sandboxes.ts), and its first prompt says so; the lead, scouts and checkers are left as they are */
   sandbox?: WorkerSandboxes
