@@ -2264,7 +2264,7 @@ function cleanFiles(files, dir = DATA_DIR, outside = false) {
   const all = files.map((f) => String(f).trim().replace(/\\/g, "/"));
   if (all.some((f) => f === "." || f === "./"))
     return [];
-  return all.map((f) => f.replace(/^\.\//, "")).filter((f) => f && (outside || !f.startsWith("/")) && !f.split("/").includes("..") && !f.startsWith(dir) && !f.startsWith(".git/") && f !== ".git");
+  return all.map((f) => f.replace(/^\.\//, "")).filter((f) => f && (outside || !f.startsWith("/")) && !f.split("/").includes("..") && f !== dir && !f.startsWith(`${dir}/`) && !f.startsWith(".git/") && f !== ".git");
 }
 function errandFolders(files, root, home, projectPaths = []) {
   const norm = (p) => {

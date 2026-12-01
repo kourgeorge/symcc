@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.10
+
 - **symcc: Choose which symcc to use…**: Automatic (the newest that fits), every copy on this machine with where it
   came from and its state (in use, too old and why, or newer than the extension), a folder, or a new install. A
   harness's copy is kept as the new machine setting `symcc.source` (`auto`, `claude-code`, `copilot-cli`, `opencode`),
