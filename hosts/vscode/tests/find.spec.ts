@@ -64,12 +64,12 @@ test("the newest copy whose contract fits wins; else one message says what to up
   expect(choose([], speaks)).toEqual({ copies: [] })
 })
 
-test("symcc.sandbox on, and a symcc from before the sandbox (its ready line says nothing of it): the owner is told the workers are not sandboxed, and how to update; nothing when the setting is off, or serve heard it", () => {
+test("symcc.safety.sandbox on, and a symcc from before the sandbox (its ready line says nothing of it): the owner is told the workers are not sandboxed, and how to update; nothing when the setting is off, or serve heard it", () => {
   const old = { version: '0.6.7' }
   expect(sandboxUnheard(true, old, CLAUDE)).toBe(
-    "symcc.sandbox is on, but symcc 0.6.7 from Claude Code is from before the sandbox: its workers' shell commands run without it. Update symcc: claude plugin marketplace update symcc && claude plugin update symcc@symcc.",
+    "symcc.safety.sandbox is on, but symcc 0.6.7 from Claude Code is from before the sandbox: its workers' shell commands run without it. Update symcc: claude plugin marketplace update symcc && claude plugin update symcc@symcc.",
   )
-  expect(sandboxUnheard(true, old, '')).toBe("symcc.sandbox is on, but symcc 0.6.7 is from before the sandbox: its workers' shell commands run without it. Update symcc: install a newer symcc.")
+  expect(sandboxUnheard(true, old, '')).toBe("symcc.safety.sandbox is on, but symcc 0.6.7 is from before the sandbox: its workers' shell commands run without it. Update symcc: install a newer symcc.")
   expect([sandboxUnheard(false, old, CLAUDE), sandboxUnheard(true, { version: '0.6.8', sandbox: true }, CLAUDE), sandboxUnheard(true, { version: '0.6.8', sandbox: false }, CLAUDE)]).toEqual([undefined, undefined, undefined])
 })
 

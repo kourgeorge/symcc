@@ -1,10 +1,10 @@
 // The sandbox around each shell command of a session's workers (./sandbox.ts), when the owner turns it on
-// (symcc.sandbox, serve's --sandbox on): it wraps symcc's guard of each worker agent. A command the guard lets run runs
-// as the sandbox's line instead, so it can write only in the worker's own folder, /tmp and the folders the owner adds
-// (and, for an errand, the folders outside the project its task names); a command the guard refuses stays refused, as
-// it is. The sandbox is made at the worker's first shell command, once per agent, from what the engine itself holds
-// (hooks/app/state.ts): the folder and branch it records for the worker, and the board's repositories, which the
-// folder must be a worktree of. It has a /tmp of its own that lasts until the agent's turn ends.
+// (symcc.safety.sandbox, serve's --sandbox on): it wraps symcc's guard of each worker agent. A command the guard lets
+// run runs as the sandbox's line instead, so it can write only in the worker's own folder, /tmp and the folders the
+// owner adds (and, for an errand, the folders outside the project its task names); a command the guard refuses stays
+// refused, as it is. The sandbox is made at the worker's first shell command, once per agent, from what the engine
+// itself holds (hooks/app/state.ts): the folder and branch it records for the worker, and the board's repositories,
+// which the folder must be a worktree of. It has a /tmp of its own that lasts until the agent's turn ends.
 // A session is given these only on a machine that can sandbox: serve asks first (noSandboxHere), and tells the owner
 // when it can't. Should the tool stop working later, the commands run as before and the owner is told once; where
 // the worker's folder can't have a sandbox, or symcc has no record of the worker, its commands are refused. It reads
@@ -19,7 +19,7 @@ import { shellFolder } from './guard'
 import type { SdkToolCall, SdkToolGuard, SdkToolVerdict } from './sdk'
 
 export type WorkerSandboxesOptions = {
-  /** more folders the commands may write, such as tool caches (the owner's symcc.sandboxWritable) */
+  /** more folders the commands may write, such as tool caches (the owner's symcc.safety.sandboxWritable) */
   write?: readonly string[]
   /** folders the commands must not read, such as the one where the agent service keeps its login */
   hide?: readonly string[]
@@ -67,9 +67,9 @@ export function sandboxText(os: string, also: readonly string[] = []): string {
   return `Your shell commands run in a sandbox: they can write only ${places}, and the rest of the disk is read-only to them.${own} Each command starts fresh, in your folder unless the call names another one, so ${gone} gone in the next command: chain the steps that belong together with && in one command. If a tool must write somewhere else, don't work around it: say so to the owner.`
 }
 
-/** What the owner is told when symcc.sandbox is on and this machine can't sandbox the workers (`why`). */
+/** What the owner is told when symcc.safety.sandbox is on and this machine can't sandbox the workers (`why`). */
 export const noSandboxHereText = (why: string) =>
-  `symcc.sandbox is on, but this machine can't sandbox the workers: ${sentence(why)} Their shell commands run as before, without the sandbox; symcc's guard still checks each one.`
+  `symcc.safety.sandbox is on, but this machine can't sandbox the workers: ${sentence(why)} Their shell commands run as before, without the sandbox; symcc's guard still checks each one.`
 
 /** What the board says once when the sandbox tool stops working while symcc runs (`why`). */
 export const noSandboxText = (why: string) =>

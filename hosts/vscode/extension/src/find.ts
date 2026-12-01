@@ -143,13 +143,13 @@ export function choose(copies: readonly Copy[], speaks: Speaks): Choice {
 }
 
 /**
- * What the owner is told when symcc.sandbox is on (`wanted`) and the copy that runs, from `from`, is from before the
- * sandbox: such a serve takes no notice of --sandbox on, and its ready line `ready` says nothing of it. Nothing when
+ * What the owner is told when symcc.safety.sandbox is on (`wanted`) and the copy that runs, from `from`, is from before
+ * the sandbox: such a serve takes no notice of --sandbox on, and its ready line `ready` says nothing of it. Nothing when
  * the setting is off, or serve heard it (it then says itself when it can't sandbox).
  */
 export function sandboxUnheard(wanted: boolean, ready: { version: string; sandbox?: boolean }, from: string): string | undefined {
   if (!wanted || typeof ready.sandbox === 'boolean') return undefined
-  return `symcc.sandbox is on, but symcc ${ready.version}${from ? ` from ${from}` : ''} is from before the sandbox: its workers' shell commands run without it. Update symcc: ${UPDATE[from] ?? 'install a newer symcc'}.`
+  return `symcc.safety.sandbox is on, but symcc ${ready.version}${from ? ` from ${from}` : ''} is from before the sandbox: its workers' shell commands run without it. Update symcc: ${UPDATE[from] ?? 'install a newer symcc'}.`
 }
 
 /** The Node serve needs: 22.13 or newer, for node:sqlite (the Cursor SDK's). */

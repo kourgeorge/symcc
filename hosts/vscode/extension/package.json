@@ -210,13 +210,13 @@
           "scope": "machine",
           "description": "The proxy symcc reaches its agents' servers through, e.g. http://proxy.example.com:912 (empty: the editor's http.proxy setting, then HTTPS_PROXY)."
         },
-        "symcc.sandbox": {
+        "symcc.safety.sandbox": {
           "type": "boolean",
           "default": false,
           "scope": "machine",
           "markdownDescription": "Run each worker's shell commands in a sandbox where they can write only in the worker's own folder and `/tmp` (Cursor's agents, on Linux with bubblewrap and on macOS). It limits where the commands write: they still read the disk and reach the network. Where this machine has no sandbox, symcc warns you when it starts and the commands run as before. Changing it restarts symcc."
         },
-        "symcc.sandboxWritable": {
+        "symcc.safety.sandboxWritable": {
           "type": "array",
           "items": {
             "type": "string"

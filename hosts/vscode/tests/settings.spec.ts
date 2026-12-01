@@ -6,7 +6,7 @@
 import { test, expect } from 'bun:test'
 import { readFile } from 'node:fs/promises'
 
-const MACHINE_ONLY = ['symcc.pluginPath', 'symcc.nodePath', 'symcc.proxy', 'symcc.sandbox', 'symcc.sandboxWritable']
+const MACHINE_ONLY = ['symcc.pluginPath', 'symcc.nodePath', 'symcc.proxy', 'symcc.safety.sandbox', 'symcc.safety.sandboxWritable']
 
 test("the settings that pick the symcc copy, the Node, the proxy and the workers' sandbox are machine settings, not per project", async () => {
   const pkg = JSON.parse(await readFile(new URL('../extension/package.json', import.meta.url), 'utf8')) as {

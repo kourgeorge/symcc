@@ -431,8 +431,8 @@ After you update symcc, run **symcc: Restart symcc**.
 - A running task has Pause and Stop on its row. Stop asks first, then drops the task.
 - When the agent service cuts a run off (an HTTP 504, for example), symcc sends it on after 15 seconds, 45 seconds and 2 minutes before the try fails.
 - **symcc: Message the lead** sends the lead a message from anywhere.
-- The settings are `symcc.agents`, `symcc.leadModel`, `symcc.workerModel`, `symcc.pluginPath`, `symcc.nodePath`, `symcc.proxy`, `symcc.notify`, `symcc.sandbox` and `symcc.sandboxWritable`.
-- `symcc.sandbox` (off by default) runs each worker's shell commands in a sandbox where they can write only in the worker's own folder and `/tmp` (Cursor's agents, on Linux with bubblewrap and on macOS). It limits where they write, not what they read or reach on the network; where the machine has no sandbox, symcc warns the owner when it starts and the commands run as before. `symcc.sandboxWritable` lists more folders they may write, such as `~/.npm`.
+- The settings are `symcc.agents`, `symcc.leadModel`, `symcc.workerModel`, `symcc.pluginPath`, `symcc.nodePath`, `symcc.proxy`, `symcc.notify`, `symcc.safety.sandbox` and `symcc.safety.sandboxWritable`.
+- `symcc.safety.sandbox` (off by default) runs each worker's shell commands in a sandbox where they can write only in the worker's own folder and `/tmp` (Cursor's agents, on Linux with bubblewrap and on macOS). It limits where they write, not what they read or reach on the network; where the machine has no sandbox, symcc warns the owner when it starts and the commands run as before. `symcc.safety.sandboxWritable` lists more folders they may write, such as `~/.npm`.
 
 ### Building it
 

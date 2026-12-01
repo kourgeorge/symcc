@@ -1,9 +1,10 @@
-// The sandbox around the workers' shell commands (../sandboxes.ts), as the owner turns it on (symcc.sandbox). With the
-// setting off nothing changes. With it on, a worker's command its guard lets run comes out as its sandbox's line, and
-// one the guard refuses stays refused; the lead, scouts and checkers keep their guards as they are; serve asks first
-// whether the machine can sandbox, and says so in its ready line and to the owner; a tool that fails later is told of
-// once and the commands run as before; a folder that can't have a sandbox refuses them; a plain folder gets one too;
-// each agent's own /tmp is removed when its turn ends; and a worker's first prompt says what the sandbox means for it.
+// The sandbox around the workers' shell commands (../sandboxes.ts), as the owner turns it on (symcc.safety.sandbox).
+// With the setting off nothing changes. With it on, a worker's command its guard lets run comes out as its sandbox's
+// line, and one the guard refuses stays refused; the lead, scouts and checkers keep their guards as they are; serve
+// asks first whether the machine can sandbox, and says so in its ready line and to the owner; a tool that fails later
+// is told of once and the commands run as before; a folder that can't have a sandbox refuses them; a plain folder gets
+// one too; each agent's own /tmp is removed when its turn ends; and a worker's first prompt says what the sandbox
+// means for it.
 // A stand-in for bwrap makes these run on any machine. The last test drives real commands through symcc's guard, the
 // sandbox and the SDK's shell wrapper under a real bwrap, and is skipped, with a note, where bwrap can't run. Run with
 // `npx -y bun test ./tests/` in hosts/vscode/.
@@ -458,7 +459,7 @@ test("whether this machine can sandbox the workers is asked before a session ope
     expect(await noSandboxHere({ os: 'win32' })).toBe('Windows has no sandbox tool symcc can use')
   })
   expect(noSandboxHereText('Windows has no sandbox tool symcc can use')).toBe(
-    "symcc.sandbox is on, but this machine can't sandbox the workers: Windows has no sandbox tool symcc can use. Their shell commands run as before, without the sandbox; symcc's guard still checks each one.",
+    "symcc.safety.sandbox is on, but this machine can't sandbox the workers: Windows has no sandbox tool symcc can use. Their shell commands run as before, without the sandbox; symcc's guard still checks each one.",
   )
 }, 60_000)
 
@@ -478,7 +479,7 @@ test("serve's ready line says what became of --sandbox on, and a notice tells th
     expect(await serve(['--sandbox', 'off'])).toEqual({ ready, notices: [] })
     expect(await serve(['--agents', 'copilot', '--sandbox', 'on'])).toEqual({
       ready: { ...ready, sandbox: false },
-      notices: [{ do: 'notify', level: 'warning', text: "symcc.sandbox is on, but symcc's sandbox is for Cursor's agents only: Copilot's workers run their shell commands without it." }],
+      notices: [{ do: 'notify', level: 'warning', text: "symcc.safety.sandbox is on, but symcc's sandbox is for Cursor's agents only: Copilot's workers run their shell commands without it." }],
     })
     // Linux looks for bwrap on the PATH: a stand-in that works, then one that fails as under AppArmor
     if (process.platform !== 'linux') return

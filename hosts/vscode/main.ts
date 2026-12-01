@@ -149,7 +149,7 @@ async function main() {
   const noSandbox = !asked
     ? undefined
     : !cursor
-      ? `symcc.sandbox is on, but symcc's sandbox is for Cursor's agents only: ${sdk.name}'s workers run their shell commands without it.`
+      ? `symcc.safety.sandbox is on, but symcc's sandbox is for Cursor's agents only: ${sdk.name}'s workers run their shell commands without it.`
       : await noSandboxHere().then(why => (why ? noSandboxHereText(why) : undefined))
   const sandbox = noSandbox ? undefined : asked
   if (noSandbox) debug?.(noSandbox)

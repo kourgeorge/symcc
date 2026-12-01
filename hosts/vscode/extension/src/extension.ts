@@ -45,9 +45,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     const worker = conf().get<string>('workerModel')
     const state = ctx.storageUri?.fsPath
     // machine settings (package.json): a project's own settings can't turn the sandbox off or open folders in it
-    const listed = conf().get<unknown>('sandboxWritable')
+    const listed = conf().get<unknown>('safety.sandboxWritable')
     const writable = Array.isArray(listed) ? listed.filter((f): f is string => typeof f === 'string' && !!f.trim()).map(f => f.trim()) : []
-    const sandbox = conf().get<boolean>('sandbox') === true ? ['--sandbox', 'on', ...(writable.length ? ['--sandbox-writable', writable.join(path.delimiter)] : [])] : []
+    const sandbox = conf().get<boolean>('safety.sandbox') === true ? ['--sandbox', 'on', ...(writable.length ? ['--sandbox-writable', writable.join(path.delimiter)] : [])] : []
     return [...(agents ? ['--agents', agents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : []), ...sandbox]
   }
 
@@ -184,7 +184,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       ready: r => {
         out.appendLine(`symcc ${r.version} is up, speaking protocol ${r.protocol}${r.sandbox === undefined ? '' : `; the workers' sandbox is ${r.sandbox ? 'on' : 'not possible here'}`}`)
         // an older symcc does not know --sandbox on: the owner must not think the workers are sandboxed
-        const unheard = sandboxUnheard(conf().get<boolean>('sandbox') === true, r, copy?.from ?? '')
+        const unheard = sandboxUnheard(conf().get<boolean>('safety.sandbox') === true, r, copy?.from ?? '')
         if (!unheard) return
         out.appendLine(unheard)
         void vscode.window.showWarningMessage(unheard, 'Show the log').then(pick => pick && out.show())
@@ -332,7 +332,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     }),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (['symcc.pluginPath', 'symcc.nodePath'].some(k => e.affectsConfiguration(k))) return void restart()
-      const again = ['symcc.agents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy', 'symcc.sandbox', 'symcc.sandboxWritable'].some(k => e.affectsConfiguration(k))
+      const again = ['symcc.agents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy', 'symcc.safety.sandbox', 'symcc.safety.sandboxWritable'].some(k => e.affectsConfiguration(k))
       if (again && engine.state.state !== 'stopped') void engine.restart()
     }),
     { dispose: () => void engine.stop() },

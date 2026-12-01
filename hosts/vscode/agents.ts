@@ -98,7 +98,7 @@ export type SdkAgentsOptions = {
   onTool: (agentId: string, tool: string, input: Record<string, unknown>) => Promise<string>
   /** symcc's guard for agent `agentId` in folder `dir`, when the SDK can check a call before it runs (Sdk.guard) */
   guard?: (agentId: string, dir: string) => SdkToolGuard
-  /** symcc.sandbox: each worker's shell commands run in its sandbox (./sandboxes.ts), and its first prompt says so; the lead, scouts and checkers are left as they are */
+  /** symcc.safety.sandbox: each worker's shell commands run in its sandbox (./sandboxes.ts), and its first prompt says so; the lead, scouts and checkers are left as they are */
   sandbox?: WorkerSandboxes
   /** each step of agent `agentId`'s turns as it happens */
   onStep?: (agentId: string, s: SdkStep) => void

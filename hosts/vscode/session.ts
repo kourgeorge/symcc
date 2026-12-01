@@ -88,7 +88,7 @@ export type CursorSessionOptions = {
   log?: (line: string) => void
   /** the user's home folder, for the user's skills (the process's when absent) */
   home?: string
-  /** symcc.sandbox: each worker's shell commands run in a sandbox (./sandboxes.ts), with these folders it may also write or must not read and these variables it does not get; absent: no sandbox */
+  /** symcc.safety.sandbox: each worker's shell commands run in a sandbox (./sandboxes.ts), with these folders it may also write or must not read and these variables it does not get; absent: no sandbox */
   sandbox?: Omit<WorkerSandboxesOptions, 'onNoSandbox' | 'log'>
 }
 
