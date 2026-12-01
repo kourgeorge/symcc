@@ -61,7 +61,7 @@ Things the lead should know go into one queue. These include a task merged or fa
 
 - A line is not sent at once. If more lines arrive within about 1.5 seconds, they go together as one prompt that starts with "[symcc] Board update".
 - Lines that need you now (a worker's question, a worker out of time) make the update urgent.
-- An update that only has good news (a task merged, or a worker started) ends with "No reply needed; end the turn without a message." The lead is not asked for a real decision.
+- An update that only has good news (a task merged, or a worker started) asks the lead for one short line per task, not for silence. The lead is not asked for a real decision.
 - Any other update ends by asking the lead to decide what happens next and tell you briefly, one line per task.
 - If the send fails (the lead's session is gone, or the host is busy), the lines go back to the front of the queue. They go out with the next update, or after 2 minutes.
 
