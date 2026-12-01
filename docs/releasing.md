@@ -64,7 +64,7 @@ to date. `sh scripts/typecheck.sh` prints the first as a note.
    [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=kourgeorge.symcc) and
    [Open VSX](https://open-vsx.org/extension/kourgeorge/symcc). Installed copies update on their own.
 
-When one store fails (an expired token, say), fix it and use **Re-run failed jobs**. The version already published is
+When one store fails (a wrong policy or an expired Open VSX token, say), fix it and use **Re-run failed jobs**. The version already published is
 skipped, and the other store gets it.
 
 ## One-time setup
@@ -74,20 +74,26 @@ George owns the publisher and the secrets. Once:
 1. **VS Code Marketplace.**
    - Make sure the publisher `kourgeorge` exists at
      [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage) (create it there if not).
-   - In Azure DevOps ([dev.azure.com](https://dev.azure.com)), make a personal access token: User settings, Personal
-     access tokens, New token. Organization: **All accessible organizations**. Scopes: **Custom defined**, then
-     **Marketplace: Manage**.
-   - Check it: `npx @vscode/vsce@4.1.1 verify-pat kourgeorge`.
+   - Add a Trusted Publishing policy: open the publisher, choose **Trusted Publishing**, expand **Create**. Fill in
+     repository owner `kourgeorge`, repository `symcc`, workflow `release-extension.yml`, and leave Environment empty
+     (the workflow uses none). No token is stored anywhere: the workflow's job has `id-token: write`, and
+     `vsce publish --oidc` swaps GitHub's one-time OIDC token for a Marketplace credential that lasts 15 minutes.
+     It works in vsce 4.1.1, the pinned version (its `publish` has the `--oidc` option).
+   - If the repository is private, the workflow must run within 48 hours of making the policy; the first good run
+     makes it permanent.
+   - First upload: the docs don't say whether the extension must already exist. If the first tagged run fails for
+     that reason, upload `symcc-<version>.vsix` once by hand (the run keeps it as an artifact) at the publisher's page
+     on [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage), then use tags from then on.
+   - Sources: [Publishing Extensions, Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
+     and the [Microsoft announcement](https://developer.microsoft.com/blog/trusted-publishing-visual-studio-marketplace).
+     The docs name no minimum vsce version; that 4.1.1 has `--oidc` was checked in its published package.
 2. **Open VSX.**
    - Sign in at [open-vsx.org](https://open-vsx.org) with GitHub. In your profile, log in with an Eclipse account and
      sign the Open VSX Publisher Agreement.
    - Make an access token (Settings, Access Tokens).
    - Create the namespace: `npx ovsx@1.4.0 create-namespace kourgeorge -p <token>`.
-3. **GitHub.** In `kourgeorge/symcc`, Settings, Secrets and variables, Actions, add two repository secrets:
-   `VSCE_PAT` (the Azure DevOps token) and `OVSX_PAT` (the Open VSX token).
-
-Azure DevOps tokens expire (a year at most). Renew `VSCE_PAT` before then, or the next release fails at its publish
-step.
+3. **GitHub.** In `kourgeorge/symcc`, Settings, Secrets and variables, Actions, add one repository secret:
+   `OVSX_PAT` (the Open VSX token). The Marketplace needs no secret.
 
 ## The protocol number
 

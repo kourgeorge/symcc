@@ -1,6 +1,6 @@
 # Publishes the VS Code and Cursor extension (hosts/vscode/extension, kourgeorge.symcc) to the VS Code Marketplace
 # and Open VSX when a tag vscode-v<version> is pushed. docs/releasing.md has the steps and the one-time setup.
-# Secrets: VSCE_PAT (an Azure DevOps token with the Marketplace Manage scope) and OVSX_PAT (an Open VSX token).
+# The Marketplace login is Trusted Publishing (no secret; vsce publish --oidc). The secret OVSX_PAT is an Open VSX token.
 name: release-extension
 
 on:
@@ -21,6 +21,9 @@ env:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Trusted Publishing: vsce asks GitHub for an OIDC token
     defaults:
       run:
         working-directory: hosts/vscode/extension
@@ -59,9 +62,7 @@ jobs:
           if-no-files-found: error
       # --skip-duplicate: re-running the job after one store failed publishes to the other only
       - name: Publish to the VS Code Marketplace
-        run: npx -y "$VSCE" publish --skip-duplicate --packagePath "symcc-$VERSION.vsix"
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx -y "$VSCE" publish --oidc --skip-duplicate --packagePath "symcc-$VERSION.vsix"
       - name: Publish to Open VSX
         run: npx -y "$OVSX" publish --skip-duplicate "symcc-$VERSION.vsix"
         env:
