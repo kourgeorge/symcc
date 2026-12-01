@@ -303,6 +303,25 @@ test("symcc's agents run on Copilot as on Cursor: a worker's turn ends with its 
   await agents.stopAll(100)
 })
 
+test("with no check before each call (serve's --check-calls off), a Copilot worker has no onPreToolUse and may type into its shell, and its follow-up that only reads is still refused a write", async () => {
+  let inPlan = ''
+  const fake = fakeCopilot(async (p, emit, s) => {
+    if (p.startsWith(PLAN_NOTE)) inPlan = s.config.permissions.onRequest({ kind: 'write', fileName: 'a.ts' }).kind
+    emit('assistant.message', { messageId: 'a', content: 'Done.' })
+    emit('session.idle', {})
+  })
+  const ends: AgentRunEnd[] = []
+  const agents = sdkAgents({ sdk: copilotSdk({ load: fake.load }), model: 'auto', onEnd: (_id, e) => ends.push(e), onTool: async () => '' })
+  const a = await agents.spawn({ kind: 'worker', name: 'T-1', description: 'T-1', prompt: 'Add a README', cwd: '/tmp/w' })
+  await until(() => ends.length === 1, 2000, 'the worker to end')
+  const config = fake.sessions[0]!.config
+  expect([config.hooks.handlers, config.tools.excludedTools.includes('write_bash')]).toEqual([undefined, false])
+  await agents.followUp!(a.agentId!, 'Anything for org-mem?')
+  await until(() => ends.length === 2, 2000, 'the follow-up to end')
+  expect(inPlan).toBe('reject')
+  await agents.stopAll(100)
+})
+
 /** A Copilot SDK whose own runtime is missing (as in editor/serve.mjs); `cli` answers the start of a CLI at a path. */
 function runtimes(cli: (path: string) => string | undefined) {
   const started: (string | undefined)[] = []

@@ -45,10 +45,12 @@ const viewOf = (more: Partial<PanelView> = {}): PanelView =>
     ...more,
   }) as PanelView
 
-type Calls = { said: string[]; configured: Partial<LeadChoice>[]; acts: string[]; removed: string[]; forgot: number[] }
+type Calls = { said: string[]; configured: Partial<LeadChoice>[]; acts: string[]; removed: string[]; forgot: number[]; owner: unknown[] }
 
 function fakeSession(view: () => PanelView, trees: PanelWorktree[] = []): { session: BoardSession; calls: Calls } {
-  const calls: Calls = { said: [], configured: [], acts: [], removed: [], forgot: [] }
+  const calls: Calls = { said: [], configured: [], acts: [], removed: [], forgot: [], owner: [] }
+  // the Settings page's changes: made unless their name says "bad"
+  const owner = (kind: string) => async (m: { name: string }) => (calls.owner.push({ kind, ...m }), m.name.includes('bad') ? { ok: false, text: `${m.name}: not made` } : { ok: true, text: `${m.name}: made` })
   const session = {
     lead: { configure: (c: Partial<LeadChoice>) => void calls.configured.push(c), stop: async () => undefined, summarize: async () => 'summarizing' },
     message: async (text: string, _images?: unknown, queue?: boolean) => (calls.said.push(queue ? `queued: ${text}` : text), text.startsWith('/') ? { said: `${text}: done.` } : { sent: queue ? 'queued' : 'steered' }),
@@ -66,6 +68,10 @@ function fakeSession(view: () => PanelView, trees: PanelWorktree[] = []): { sess
     runScout: async (name: string) => `${name} started.`,
     forget: async (n: number) => (calls.forgot.push(n), `Deleted note ${n}.`),
     command: async (name: string) => `${name}: ok`,
+    setting: owner('setting'),
+    def: owner('def'),
+    project: owner('project'),
+    scoutSet: owner('scout-set'),
     worktrees: {
       list: async () => trees,
       diff: async () => 'diff --git a/y b/y',
@@ -243,6 +249,48 @@ test('deleting a note and Run now on a waiting task ask first', async () => {
   await run
   expect(t.replies().at(-1)).toEqual({ type: 'reply', id: 8, ok: true, text: 'Nothing started; T-5 waits its turn.' })
   expect(t.calls.acts).toEqual(['T-5 run-now'])
+})
+
+test("the Settings page's changes go to the session as the owner, and the reply goes to the surface that asked; one that wasn't made replies not ok, in the engine's words", async () => {
+  const t = board()
+  await t.b.fromWebview({ type: 'setting', id: 1, name: 'max_parallel', value: '5' }, 'panel')
+  await t.b.fromWebview({ type: 'setting', id: 2, name: 'test_commands', value: ['npm test', 'npm run lint'] }, 'panel')
+  await t.b.fromWebview({ type: 'def', id: 3, noun: 'role', name: 'billing', action: 'save', fields: { description: 'money code', web: true } }, 'side')
+  await t.b.fromWebview({ type: 'project', id: 4, action: 'add', name: 'api', path: '/src/api' }, 'panel')
+  await t.b.fromWebview({ type: 'scout-set', id: 5, name: 'bad-scout', field: 'every', value: '30' }, 'panel')
+  expect(t.calls.owner).toEqual([
+    { kind: 'setting', type: 'setting', id: 1, name: 'max_parallel', value: '5' },
+    { kind: 'setting', type: 'setting', id: 2, name: 'test_commands', value: ['npm test', 'npm run lint'] },
+    { kind: 'def', type: 'def', id: 3, noun: 'role', name: 'billing', action: 'save', fields: { description: 'money code', web: true } },
+    { kind: 'project', type: 'project', id: 4, action: 'add', name: 'api', path: '/src/api' },
+    { kind: 'scout-set', type: 'scout-set', id: 5, name: 'bad-scout', field: 'every', value: '30' },
+  ])
+  expect(t.sent.filter(x => x.m.type === 'reply')).toEqual([
+    { m: { type: 'reply', id: 1, ok: true, text: 'max_parallel: made' }, surface: 'panel' },
+    { m: { type: 'reply', id: 2, ok: true, text: 'test_commands: made' }, surface: 'panel' },
+    { m: { type: 'reply', id: 3, ok: true, text: 'billing: made' }, surface: 'side' },
+    { m: { type: 'reply', id: 4, ok: true, text: 'api: made' }, surface: 'panel' },
+    { m: { type: 'reply', id: 5, ok: false, text: 'bad-scout: not made' }, surface: 'panel' },
+  ])
+})
+
+test("picking a folder and the extension's own settings are the extension's: a pick-folder that reached serve (an extension from before) is answered at once, so the page doesn't wait, and the others are left alone", async () => {
+  const t = board()
+  await t.b.fromWebview({ type: 'pick-folder', id: 9, title: 'The project to add' }, 'panel')
+  await t.b.fromWebview({ type: 'editor-setting', key: 'safety.toolList', value: false }, 'panel')
+  await t.b.fromWebview({ type: 'open-settings', key: 'proxy' }, 'side')
+  expect(t.sent).toEqual([{ m: { type: 'reply', id: 9, ok: false, text: 'Update the symcc extension to pick a folder here.' }, surface: 'panel' }])
+  expect([t.editor, t.calls.owner]).toEqual([[], []])
+})
+
+test('symcc opens the board panel at the page it names: /symcc-settings at the Settings page, the others where it is', () => {
+  const t = board()
+  t.b.onOpen('settings')
+  t.b.onOpen()
+  expect(t.editor).toEqual([
+    { do: 'open-board', page: 'settings', quiet: true },
+    { do: 'open-board', quiet: true },
+  ])
 })
 
 test('a new need notifies once, the first view notifies nothing, and the status bar item follows the board', async () => {

@@ -74,6 +74,11 @@ The sidebar shows the board at a glance. Its badge counts what needs you.
 | `symcc.pluginPath` | The symcc folder to run, instead of the newest installed one. |
 | `symcc.nodePath` | A Node.js 22.13 or newer to run symcc with, instead of the editor's own. |
 | `symcc.proxy` | A proxy for the agents' servers (empty: `http.proxy`, then `HTTPS_PROXY`). |
+| `symcc.safety.toolList` | Give Cursor's agents only symcc's short list of tools. Off: they get all of the Cursor SDK's tools but a few, as symcc 0.6.8 and earlier did. On by default. |
+| `symcc.safety.checkCalls` | Check each shell command and file write of symcc's agents before it runs. Off: they run without that check; the checks when a worker hands back and before the merge stay. On by default. |
+| `symcc.safety.undoCheck` | Give a worker a turn to undo its changes outside its task's files before it hands back. Off: the merge refuses such a try. On by default. |
+| `symcc.safety.sandbox` | Run each worker's shell commands in a sandbox where they can write only in its own folder and `/tmp` (Cursor's agents, on Linux with bubblewrap and on macOS). It limits where they write, not what they read or reach on the network. Off by default. |
+| `symcc.safety.sandboxWritable` | More folders those sandboxed commands may write, such as tool caches (`~/.npm`, `~/.bun/install/cache`). |
 | `symcc.notify` | A notification when something new needs you while the board is out of view. |
 
 ## Updating

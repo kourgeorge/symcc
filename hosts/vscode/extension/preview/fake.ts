@@ -1,7 +1,9 @@
 // A stand-in for the extension in a plain browser: demo data (made up, for looking at the panel) and replies that
 // act like the engine's, so every card and button can be tried. Loaded before the webview's bridge.
-import type { ChatItem, FromWebview, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelOrgNote, PanelStep, PanelTask, PanelView, PanelWorktree, SlashItem, ToWebview } from '../../protocol'
+import type { BoardPage } from '../../contract'
+import type { ChatItem, FromWebview, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelOrgNote, PanelSettings, PanelStep, PanelTask, PanelView, PanelWorktree, SlashItem, ToWebview } from '../../protocol'
 import { copilotModels } from '../../copilot-models'
+import { board, editor, kinds, projects, roles, scouts, setKinds, setProjects, setRoles, setScout, settings } from './fake-settings'
 
 const now = Date.now()
 const m = (min: number) => now - min * 60_000
@@ -9,9 +11,61 @@ const theme = new URLSearchParams(location.search).get('theme')
 document.body.classList.add(theme === 'light' ? 'vscode-light' : 'vscode-dark')
 const state = new URLSearchParams(location.search).get('state')
 if (new URLSearchParams(location.search).get('surface') === 'side') document.body.dataset.surface = 'side'
-if (state === 'off') (window as unknown as { __off: boolean }).__off = true
+// ?state=off: no board here yet; ?state=disabled: a board symcc was turned off on
+if (state === 'off' || state === 'disabled') (window as unknown as { __off: boolean }).__off = true
+// ?sandbox=none: this machine can't sandbox; ?sandbox=on: the workers' commands run in it, with one folder more
+const sandbox = new URLSearchParams(location.search).get('sandbox')
 // ?agents=copilot: the lead and the workers on GitHub Copilot's agents
 const copilot = new URLSearchParams(location.search).get('agents') === 'copilot'
+// ?page=settings (or guide, board, …): the panel opens at that page
+const page = new URLSearchParams(location.search).get('page') as BoardPage | null
+// ?editor=none: an extension from before the Settings page, which sends no `editor`
+const oldExtension = new URLSearchParams(location.search).get('editor') === 'none'
+
+/**
+ * For looking at the Settings page: ?q= types a search, ?at=safety picks a section in its table of contents,
+ * ?open=role:general opens a row, ?click=<selector> clicks something on the page and shows it. A headless screenshot is
+ * taken once the page has loaded, so each step runs the moment what it needs is drawn, not after a timer.
+ */
+function settingsShot() {
+  const q = new URLSearchParams(location.search)
+  const find = q.get('q')
+  const at = q.get('at')
+  const open = q.get('open')
+  const click = q.get('click')
+  if (!find && !at && !open && !click) return
+  const when = (look: () => Element | null | undefined, then: (el: Element) => void) => {
+    const here = look()
+    if (here) return then(here)
+    const watch = new MutationObserver(() => {
+      const el = look()
+      if (el) (watch.disconnect(), then(el))
+    })
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true })
+  }
+  // the page's tab panel shows a moment after the page is drawn; until then nothing on it has a place to scroll to
+  when(
+    () => (document.querySelector('.set-list')?.clientHeight ? document.querySelector('.set-search') : null),
+    field => {
+      if (find) ((field as HTMLInputElement).value = find), field.dispatchEvent(new Event('input'))
+      if (at) document.querySelector<HTMLElement>(`[data-toc="${at}"]`)?.click()
+      if (click) {
+        // vscode-elements listen inside their shadow roots (a checkbox on its label)
+        const el = document.querySelector<HTMLElement>(click)
+        ;(el?.shadowRoot?.querySelector<HTMLElement>('label') ?? el)?.click()
+        el?.closest('.set-item')?.scrollIntoView({ block: 'start' })
+      }
+      if (!open) return
+      const row = document.getElementById(`settings-${open.replace(/[^\w-]/g, '-')}`)
+      row?.querySelector<HTMLElement>('.set-row-head')?.click()
+      when(
+        () => row?.querySelector('.set-edit'),
+        () => row?.scrollIntoView({ block: 'start' }),
+      )
+    },
+  )
+}
+settingsShot()
 
 const stations4 = ['work', 'check', 'queue', 'tests', 'done'] as const
 const lane = (id: string, title: string, at: number, sinceMin: number, more: Partial<PanelLane> = {}): PanelLane => ({ id, title, kind: '', stations: [...stations4], at, skipped: [], sinceMs: m(sinceMin), tryNo: 1, tries: 3, agent: at === 0 || at === 1, ...more })
@@ -219,7 +273,7 @@ function busyView(): PanelView {
   const off = (window as unknown as { __off?: boolean }).__off
   return {
     on: !off,
-    ...(off ? { off: 'symcc is not set up in this project yet.' } : {}),
+    ...(off ? { off: state === 'disabled' ? 'symcc is off in this project.' : 'symcc is not set up in this project yet.' } : {}),
     project: 'billing-service',
     branch: 'main',
     mode,
@@ -267,18 +321,19 @@ function busyView(): PanelView {
       task('T-31', 'Sketch CSV ideas', 'done', 'done'),
     ],
     news,
-    scouts: [
-      { name: 'test-gaps', summary: 'Looks for modules with no tests and suggests the ones worth covering.', every: 'every day', running: false, paused: false, lastRunMs: m(190), nextRunMs: now + 21 * 3_600_000 },
-      { name: 'secrets', summary: 'Looks for keys and tokens committed by mistake.', every: 'every 2 days', running: true, paused: false, lastRunMs: m(2900) },
-    ],
+    scouts,
     counts: { needs: needs.length, running: 3, next: next.length, doneToday: 6, backlog: 3 },
     idle: { kind: 'waiting', text: 'Nothing running · 2 waiting: T-46 waits for T-42, T-47 waits for T-46', next: [], more: 0 },
     orgMem: orgMem(),
     ...(state === 'follows' && !drives ? { follows: { parts: [{ text: 'this window follows (driver started Nov 26 09:12, active 2 min ago); ' }, { text: '/symcc-drive', command: true }, { text: ' to drive from here' }], button: 'Drive here', command: 'symcc-drive' } } : {}),
     dir: '.symcc',
     nowMs: Date.now(),
+    settings: withSandbox(settings(copilot ? AGENTS[1]! : AGENTS[0]!)),
   }
 }
+
+const withSandbox = (s: PanelSettings): PanelSettings =>
+  sandbox === 'none' ? { ...s, safety: { ...s.safety, sandbox: 'none', sandboxWhy: 'bwrap is not installed on this machine.' } } : sandbox === 'on' ? { ...s, safety: { ...s.safety, sandbox: 'on', writable: ['~/.npm', '~/.cache/ms-playwright'] } } : s
 
 let notes: Omit<PanelOrgNote, 'key' | 'head' | 'ask'>[] = [
   { n: 7, date: '2026-11-23', topic: 'tests', text: 'Run one test file with npm test -- test/invoices; the whole suite takes four minutes.' },
@@ -344,10 +399,26 @@ window.acquireVsCodeApi = () => ({
       send({ type: 'models', models: copilot ? copilotList : models })
       send({ type: 'slash', items: slash })
       send({ type: 'agents', list: AGENTS, current: copilot ? 'copilot' : 'cursor' })
+      editor.settings.agents = copilot ? 'copilot' : 'cursor'
+      if (!oldExtension) send({ type: 'editor', ...editor })
       if (net) send({ type: 'network', problem: { text: 'the lead could not run: Network request failed', proxy: '', service: copilot ? 'GitHub Copilot' : 'Cursor' } })
+      if (page) send({ type: 'go', page })
       return
     }
-    if (msg.type === 'restart' || msg.type === 'log' || msg.type === 'session' || msg.type === 'open-file' || msg.type === 'open-board') return
+    if (msg.type === 'restart' || msg.type === 'log' || msg.type === 'session' || msg.type === 'open-file' || msg.type === 'open-board' || msg.type === 'open-settings') return
+    // the extension writes symcc.<key>; one serve runs with restarts it, so the board comes again with it
+    if (msg.type === 'editor-setting') {
+      editor.settings = { ...editor.settings, [msg.key]: msg.value }
+      send({ type: 'editor', ...editor })
+      if (msg.key === 'notify') return
+      later(300, () => send({ type: 'engine', engine: { state: 'starting' } }))
+      return void later(1600, () => (send({ type: 'engine', engine: { state: 'ready' } }), send({ type: 'view', view: view() })))
+    }
+    // the folder dialog: a folder that fits what it asks for
+    if (msg.type === 'pick-folder') {
+      const path = /symcc/i.test(msg.title) ? '/home/dana/src/symcc' : /sandbox/i.test(msg.title) ? '/home/dana/.cache/pip' : '/home/dana/src/invoice-pdf'
+      return void later(300, () => send({ type: 'reply', id: msg.id, ok: true, text: path }))
+    }
     // serve restarts with the other agents: here, the page reloads with them
     if (msg.type === 'agents-set') return void location.assign(`?${new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(location.search)), agents: msg.agents })}`)
     if (msg.type === 'worktrees') return void later(250, () => send({ type: 'worktrees', list: worktrees, atMs: Date.now() }))
@@ -414,10 +485,56 @@ window.acquireVsCodeApi = () => ({
       later(450, () => send({ type: 'network', problem: null }))
       return
     }
+    if (msg.type === 'command' && msg.name === 'symcc-enable') {
+      ;(window as unknown as { __off: boolean }).__off = false
+      reply('symcc is on again in this project.')
+      return later(450, () => send({ type: 'view', view: view() }))
+    }
     if (msg.type === 'command' && msg.name === 'symcc-drive') {
       drives = true
       reply('The other session hands the board over on its next heartbeat; this one drives after that.')
       return later(900, () => send({ type: 'view', view: view() }))
+    }
+    if (msg.type === 'setting') {
+      board[msg.name] = msg.value
+      if (msg.name === 'mode' && typeof msg.value === 'string') mode = msg.value as PanelView['mode']
+      reply(`${msg.name} is now ${Array.isArray(msg.value) ? msg.value.join(' · ') || 'none' : msg.value}.`)
+      return later(450, () => send({ type: 'view', view: view() }))
+    }
+    if (msg.type === 'def') {
+      const list = msg.noun === 'role' ? roles : kinds
+      const cur = list.find(x => x.name === msg.name)
+      const noun = msg.noun === 'role' ? 'role' : 'task type'
+      if (msg.action === 'remove') msg.noun === 'role' ? setRoles(roles.filter(x => x.name !== msg.name)) : setKinds(kinds.filter(x => x.name !== msg.name))
+      else if (msg.action === 'add' && !cur) {
+        const fields = { description: msg.fields?.description ?? '', off: false, source: 'project' as const, file: `.symcc/${msg.noun === 'role' ? 'roles' : 'kinds'}/${msg.name}.md`, path: `/home/dana/src/billing-service/.symcc/${msg.noun === 'role' ? 'roles' : 'kinds'}/${msg.name}.md` }
+        if (msg.noun === 'role') setRoles([...roles, { name: msg.name, skills: [], web: false, prose: false, prompt: msg.fields?.prompt ?? '', ...fields }])
+        else setKinds([...kinds, { name: msg.name, body: msg.fields?.body ?? '', ...fields }])
+      } else if (cur) {
+        const off = msg.action === 'off' ? true : msg.action === 'on' ? false : cur.off
+        const own = msg.action === 'reset' ? { source: 'built-in' as const } : cur.source === 'built-in' ? { source: 'replaced' as const, file: `.symcc/${msg.noun === 'role' ? 'roles' : 'kinds'}/${msg.name}.md` } : {}
+        const next = { ...cur, ...(msg.action === 'save' ? msg.fields : {}), off, ...own }
+        msg.noun === 'role' ? setRoles(roles.map(x => (x.name === msg.name ? (next as typeof x) : x))) : setKinds(kinds.map(x => (x.name === msg.name ? (next as typeof x) : x)))
+      }
+      reply(msg.action === 'remove' ? `Removed the ${noun} ${msg.name}.` : msg.action === 'reset' ? `The ${noun} ${msg.name} is symcc's again.` : `Saved the ${noun} ${msg.name}; it counts from the next worker on.`)
+      return later(450, () => send({ type: 'view', view: view() }))
+    }
+    if (msg.type === 'project') {
+      if (msg.action === 'add') setProjects([...projects, { name: msg.name, path: msg.path ?? '', testCommands: [], openTasks: 0 }])
+      else if (msg.action === 'remove') setProjects(projects.filter(p => p.name !== msg.name))
+      else setProjects(projects.map(p => (p.name !== msg.name ? p : msg.action === 'path' ? { ...p, path: msg.path ?? p.path } : { ...p, testCommands: msg.testCommands ?? [] })))
+      reply(msg.action === 'add' ? `Added the project ${msg.name} (${msg.path}).` : msg.action === 'remove' ? `Removed the project ${msg.name}.` : `Saved the project ${msg.name}.`)
+      return later(450, () => send({ type: 'view', view: view() }))
+    }
+    if (msg.type === 'scout-set') {
+      let said: string
+      try {
+        said = setScout(msg.name, msg.field, msg.value)
+      } catch (err) {
+        return later(300, () => send({ type: 'reply', id: msg.id, ok: false, text: (err as Error).message }))
+      }
+      reply(said)
+      return later(450, () => send({ type: 'view', view: view() }))
     }
     reply('done')
   },

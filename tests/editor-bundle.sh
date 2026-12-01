@@ -1,7 +1,8 @@
 #!/bin/sh
 # Checks what symcc ships for VS Code and Cursor: scripts/build-editor.sh builds serve.mjs, the webview and the notices;
 # serve.mjs imports only Node built-ins, and the Cursor SDK only when it runs (it is fetched, not shipped); serve,
-# started with node on a scratch git repo, first says it is ready with symcc's version and the contract's number, then
+# started with node on a scratch git repo, first says it is ready with symcc's version, the contract's number and its
+# safety switches (all on when nothing turns one off), then
 # answers the webview with the agents it can run, on Cursor's agents and on Copilot's; and the contract is as recorded
 # (tests/editor-contract.sh). It does not check that the committed editor/ is up to date (build-editor.sh --check does).
 # Needs node and git on PATH, and npm ci done in hosts/vscode and hosts/vscode/extension. Uses no network.
@@ -63,7 +64,7 @@ for agents in cursor copilot; do
         let m
         try { m = JSON.parse(line) } catch { bad("a line that is not JSON: " + line) }
         if (lines.length === 1) {
-          if (JSON.stringify(m) !== JSON.stringify({ event: "ready", version, protocol: Number(protocol) })) bad("the first line is not the ready line: " + line)
+          if (JSON.stringify(m) !== JSON.stringify({ event: "ready", version, protocol: Number(protocol), safety: { toolList: true, checkCalls: true, undoCheck: true } })) bad("the first line is not the ready line: " + line)
           child.stdin.write(JSON.stringify({ op: "webview", surface: "panel", message: { type: "ready" } }) + "\n")
         } else if (m.event === "webview" && m.message.type === "agents" && m.surface === "panel") {
           if (m.message.current !== agents || !m.message.list.some(a => a.id === "cursor") || !m.message.list.some(a => a.id === "copilot")) bad("the agents answer is wrong: " + line)

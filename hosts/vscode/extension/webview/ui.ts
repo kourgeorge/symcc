@@ -24,3 +24,7 @@ export const focusMe = (el: HTMLElement | null) => {
 }
 
 export const valueOf = (e: { target: EventTarget | null }) => (e.target as HTMLInputElement | null)?.value ?? ''
+
+export { default as Checkbox } from '@vscode-elements/react-elements/dist/components/VscodeCheckbox.js'
+export { default as Option } from '@vscode-elements/react-elements/dist/components/VscodeOption.js'
+export { default as SingleSelect } from '@vscode-elements/react-elements/dist/components/VscodeSingleSelect.js'

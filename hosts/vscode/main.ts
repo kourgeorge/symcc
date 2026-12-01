@@ -9,13 +9,15 @@
 //   {"op":"slash"|"models"|"worktrees"|"lead-set"|"lead-stop"|"summarize"|"worktree-diff"|"worktree-remove",...}
 // In a terminal (stdin is a TTY) it is a small chat instead: a line goes to the lead, "/tool <name> [json]" runs one of
 // the lead's tools, "/<command> [args]" a slash command (e.g. /symcc-init), and "/quit" ends.
-import { basename, dirname, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { openCursorSession, type CursorSession } from './session'
 import { cursorSdk } from './sdk'
 import { copilotSdk } from './copilot'
-import { copilotGuard } from './guard'
+import { copilotGuard, cursorGuard } from './guard'
+import { SDK_KEYS, noSandboxHere, noSandboxHereText, sandboxSetting } from './sandboxes'
 import { MODES, PANEL_ACTIONS, openBoard } from './board'
 import type { LeadChoice, LeadEvent } from './lead'
 import type { Sdk, SdkImage, SdkModel } from './sdk'
@@ -48,9 +50,14 @@ export const AGENT_CHOICES: readonly AgentChoice[] = [
   { id: 'copilot', name: 'GitHub Copilot' },
 ]
 
+/** What --tool-list, --check-calls and --undo-check leave on: each one is on unless it says "off". */
+export function safetyOf(opts: Readonly<Record<string, string>>): { toolList: boolean; checkCalls: boolean; undoCheck: boolean } {
+  return { toolList: opts['tool-list'] !== 'off', checkCalls: opts['check-calls'] !== 'off', undoCheck: opts['undo-check'] !== 'off' }
+}
+
 /** Whose agents run the lead and the workers: Cursor's when nothing says. */
 export function sdkFor(agents: string | undefined): Sdk {
-  if (agents === undefined || agents === 'cursor') return cursorSdk()
+  if (agents === undefined || agents === 'cursor') return cursorSdk({ guard: cursorGuard })
   if (agents === 'copilot') return copilotSdk({ guard: copilotGuard })
   throw new Error(`--agents is one of ${AGENT_CHOICES.map(c => c.id).join(', ')}, not ${agents}`)
 }
@@ -139,9 +146,20 @@ async function main() {
   const say = (line: string) => void process.stdout.write(`${line}\n`)
   const debug = process.env.SYMCC_DEBUG ? (line: string) => void process.stderr.write(`[symcc] ${line}\n`) : undefined
   const sdk = sdkFor(opts.agents)
+  const asked = sandboxSetting(opts.sandbox, opts['sandbox-writable'], homedir())
+  // the workers' sandbox wraps the Cursor SDK's shell calls only (./sandboxes.ts): GitHub Copilot's workers have none
+  const cursor = opts.agents === undefined || opts.agents === 'cursor'
+  // why the workers' commands run without the sandbox the owner asked for (said once, when serve starts): the agents
+  // are not Cursor's, or this machine can't make one
+  const noSandboxWhy = !asked ? undefined : !cursor ? `symcc's sandbox is for Cursor's agents only: ${sdk.name}'s workers run their shell commands without it` : await noSandboxHere()
+  const noSandbox = noSandboxWhy === undefined ? undefined : cursor ? noSandboxHereText(noSandboxWhy) : `symcc.safety.sandbox is on, but ${noSandboxWhy}.`
+  const sandbox = noSandbox ? undefined : asked
+  if (noSandbox) debug?.(noSandbox)
   const root = opts.root ?? process.cwd()
   const pluginRoot = opts['plugin-root'] ?? PLUGIN_ROOT
-  const ready: ReadyEvent = { event: 'ready', version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL }
+  const safety = safetyOf(opts)
+  // the ready line says what became of --sandbox on and the three switches, so an extension that asked knows this symcc heard it
+  const ready: ReadyEvent = { event: 'ready', version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...(asked ? { sandbox: !!sandbox } : {}), safety }
   const env = process.env
   let session: CursorSession | undefined
   const board = openBoard({
@@ -169,9 +187,15 @@ async function main() {
     onToast: text => (tty ? say(`* ${text}`) : board.onToast(text)),
     onStatus: text => (tty ? text && say(`[status] ${text}`) : undefined),
     onView: view => (tty ? undefined : board.onView(view)),
-    onOpen: () => (tty ? undefined : board.onOpen()),
+    onOpen: page => (tty ? undefined : board.onOpen(page)),
     onStep: (agent, step) => (tty ? undefined : board.onStep(agent, step)),
     ...(debug ? { log: debug } : {}),
+    // the Cursor SDK's login is not for the workers' commands: the folder it is kept in shows empty to them, and the
+    // key in the environment is dropped from theirs
+    ...(sandbox ? { sandbox: { ...sandbox, hide: [join(homedir(), '.cursor', 'sdk')], unset: SDK_KEYS } } : {}),
+    ...(asked && noSandboxWhy !== undefined ? { noSandbox: { why: noSandboxWhy, write: asked.write } } : {}),
+    ...safety,
+    agents: AGENT_CHOICES.find(c => c.id === (opts.agents ?? AGENT_CHOICES[0]!.id)) ?? AGENT_CHOICES[0]!,
   }))
   let stopping: Promise<void> | undefined
   const stop = (why?: string) =>
@@ -188,6 +212,7 @@ async function main() {
   lines.on('close', () => stop('the editor closed symcc'))
   if (!tty) {
     out(ready)
+    if (noSandbox) out({ event: 'editor', action: { do: 'notify', level: 'warning', text: noSandbox } })
     void board.start().catch(err => debug?.(`the board didn't start: ${(err as Error).message}`))
     lines.on('line', line => {
       if (!line.trim()) return
@@ -225,6 +250,7 @@ async function main() {
     return
   }
   say(`symcc on ${sdk.name}, project ${opts.root ?? process.cwd()}. Type to the lead; /tool <name> [json], /<command> [args], /quit.`)
+  if (noSandbox) say(`* ${noSandbox}`)
   lines.on('line', line => {
     const t = line.trim()
     if (!t) return

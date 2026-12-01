@@ -8,7 +8,8 @@ import * as path from 'node:path'
 import * as fs from 'node:fs'
 import { homedir } from 'node:os'
 import { Engine } from './engine'
-import { NODE_NEEDED, SETTING, choose, describe, devCopy, editorRipgrep, nodeFits, places, type Copy } from './find'
+import { NODE_NEEDED, SETTING, choose, describe, devCopy, editorRipgrep, nodeFits, places, safetyUnheard, sandboxUnheard, type Copy } from './find'
+import { editorSettingValue, editorSettings, isEditorSettingKey } from './editor-settings'
 import { PROTOCOL, type BoardPage, type EditorAction, type EngineState, type ExtensionToWebview, type Surface } from '../../contract'
 
 /** Text serve shows read-only (a diff, an agent's session): closing it never asks to save. */
@@ -20,6 +21,13 @@ const SPEAKS = { low: 1, high: PROTOCOL }
 
 /** Why serve can't run, for the setup view (package.json viewsWelcome) and the message. */
 type Problem = { kind: 'none' | 'old' | 'new' | 'node' | 'path'; text: string }
+
+/** The safety switches (symcc.safety.<name>, on by default) and the option serve turns each one off with. */
+const SWITCHES = [
+  ['toolList', '--tool-list'],
+  ['checkCalls', '--check-calls'],
+  ['undoCheck', '--undo-check'],
+] as const
 
 export function activate(ctx: vscode.ExtensionContext) {
   const folder = vscode.workspace.workspaceFolders?.[0]
@@ -44,7 +52,18 @@ export function activate(ctx: vscode.ExtensionContext) {
     const lead = conf().get<string>('leadModel')
     const worker = conf().get<string>('workerModel')
     const state = ctx.storageUri?.fsPath
-    return [...(agents ? ['--agents', agents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : [])]
+    // machine settings (package.json): a project's own settings can't turn the sandbox off or open folders in it
+    const listed = conf().get<unknown>('safety.sandboxWritable')
+    const writable = Array.isArray(listed) ? listed.filter((f): f is string => typeof f === 'string' && !!f.trim()).map(f => f.trim()) : []
+    const sandbox = conf().get<boolean>('safety.sandbox') === true ? ['--sandbox', 'on', ...(writable.length ? ['--sandbox-writable', writable.join(path.delimiter)] : [])] : []
+    const off = SWITCHES.filter(([name]) => conf().get<unknown>(`safety.${name}`) === false).flatMap(([, option]) => [option, 'off'])
+    return [...(agents ? ['--agents', agents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : []), ...sandbox, ...off]
+  }
+  /** What the extension tells the board's webview of itself: its version, its settings, and the workspace's folders with the one serve runs for first. */
+  const editorInfo = (): ExtensionToWebview => {
+    const served = folder?.uri.fsPath
+    const folders = (vscode.workspace.workspaceFolders ?? []).map(f => f.uri.fsPath).filter(f => f !== served)
+    return { type: 'editor', version: String(ctx.extension.packageJSON.version ?? ''), settings: editorSettings(key => conf().get<unknown>(key)), folders: served ? [served, ...folders] : folders }
   }
 
   // the symcc copy serve runs from, or why there is none
@@ -82,6 +101,8 @@ export function activate(ctx: vscode.ExtensionContext) {
   // the status bar item and badge serve asked for, shown while it runs
   let served: Extract<EditorAction, { do: 'status' }> | undefined
   let waiting: (() => void)[] = []
+  // the warnings that the symcc running is older than a setting, each shown once in this window (serve restarts often)
+  const told = new Set<string>()
 
   const surfaces = (): [Surface, vscode.Webview | undefined][] => [
     ['panel', panel?.webview],
@@ -161,8 +182,11 @@ export function activate(ctx: vscode.ExtensionContext) {
       return engine.send({ op: 'confirmed', id: a.id, ok: pick === a.button })
     }
     if (a.do === 'setting') {
+      if (typeof a.value !== 'string') return void out.appendLine(`symcc asked to set symcc.${a.key} to ${JSON.stringify(a.value)}, which is no text`)
+      // the owner's settings.json may hold anything there
+      const now = conf().get<unknown>(a.key)
       // a changed setting restarts serve (onDidChangeConfiguration below); the same one restarts it here
-      if (a.value === (conf().get<string>(a.key) ?? '').trim()) return void engine.restart()
+      if (a.value === (typeof now === 'string' ? now.trim() : '')) return void engine.restart()
       return void (await conf().update(a.key, a.value, vscode.ConfigurationTarget.Global))
     }
   }
@@ -177,7 +201,19 @@ export function activate(ctx: vscode.ExtensionContext) {
         post({ type: 'engine', engine: s } satisfies ExtensionToWebview)
         if (s.state === 'ready') for (const w of waiting.splice(0)) w()
       },
-      ready: r => out.appendLine(`symcc ${r.version} is up, speaking protocol ${r.protocol}`),
+      ready: r => {
+        out.appendLine(`symcc ${r.version} is up, speaking protocol ${r.protocol}${r.sandbox === undefined ? '' : `; the workers' sandbox is ${r.sandbox ? 'on' : 'not possible here'}`}`)
+        // an older symcc takes no notice of --sandbox on, and keeps every safety switch on: the owner must not think the
+        // workers are sandboxed, or that a switch is off
+        const off = SWITCHES.filter(([name]) => conf().get<unknown>(`safety.${name}`) === false).map(([name]) => name)
+        for (const unheard of [sandboxUnheard(conf().get<boolean>('safety.sandbox') === true, r, copy?.from ?? ''), safetyUnheard(off, r, copy?.from ?? '')]) {
+          if (!unheard) continue
+          out.appendLine(unheard)
+          if (told.has(unheard)) continue
+          told.add(unheard)
+          void vscode.window.showWarningMessage(unheard, 'Show the log').then(pick => pick && out.show())
+        }
+      },
       webview: (m, surface) => post(m, surface),
       editor: a => void editor(a).catch(err => out.appendLine(`couldn't ${a.do}: ${(err as Error).message}`)),
       log: line => out.appendLine(line),
@@ -198,13 +234,36 @@ export function activate(ctx: vscode.ExtensionContext) {
       start()
     })
 
+  /** Writes symcc.`key` in the owner's own settings, as the board's Settings page asked (a setting serve runs with restarts it). */
+  async function setEditorSetting(key: unknown, value: unknown) {
+    const v = editorSettingValue(key, value)
+    if ('why' in v) return out.appendLine(`the board asked to change a setting: ${v.why}`)
+    await conf().update(v.key, v.value, vscode.ConfigurationTarget.Global).then(undefined, (err: Error) => void vscode.window.showWarningMessage(`symcc couldn't change symcc.${v.key}: ${err.message}`))
+  }
+  /** Asks the owner for a folder for webview `to`, which asked with `id`: the reply's text is its full path, '' when cancelled. */
+  async function pickFolder(to: vscode.Webview, id: unknown, title: unknown) {
+    if (typeof id !== 'number') return
+    // a repository the board adds is most often beside the one it runs for
+    const near = folder ? vscode.Uri.file(path.dirname(folder.uri.fsPath)) : undefined
+    const asked = { canSelectFolders: true, canSelectFiles: false, canSelectMany: false, openLabel: 'Choose', title: typeof title === 'string' && title.trim() ? title : 'Choose a folder', ...(near ? { defaultUri: near } : {}) }
+    const reply = await vscode.window.showOpenDialog(asked).then(
+      (picked): ExtensionToWebview => ({ type: 'reply', id, ok: true, text: picked?.[0]?.fsPath ?? '' }),
+      (err: Error): ExtensionToWebview => ({ type: 'reply', id, ok: false, text: err.message }),
+    )
+    void to.postMessage(reply)
+  }
+
   /** A message from webview `surface`: the few that are the editor's are done here, the rest go to serve unread. */
-  function fromWebview(m: { type?: unknown; page?: BoardPage; task?: string }, surface: Surface, from: vscode.Webview) {
+  function fromWebview(m: { type?: unknown; page?: BoardPage; task?: string; id?: unknown; key?: unknown; value?: unknown; title?: unknown }, surface: Surface, from: vscode.Webview) {
     if (m.type === 'restart') return void restart()
     if (m.type === 'log') return out.show()
     if (m.type === 'open-board') return openBoard(m.page ?? 'now', m.task)
+    if (m.type === 'editor-setting') return void setEditorSetting(m.key, m.value)
+    if (m.type === 'pick-folder') return void pickFolder(from, m.id, m.title)
+    if (m.type === 'open-settings') return void vscode.commands.executeCommand('workbench.action.openSettings', isEditorSettingKey(m.key) ? `symcc.${m.key}` : `@ext:${ctx.extension.id}`)
     if (m.type === 'ready') {
       void from.postMessage({ type: 'engine', engine: engine.state } satisfies ExtensionToWebview)
+      void from.postMessage(editorInfo())
       if (panelGo && surface === 'panel') void from.postMessage(panelGo)
       if (surface === 'panel') panelGo = undefined
     }
@@ -320,10 +379,12 @@ export function activate(ctx: vscode.ExtensionContext) {
       await conf().update('pluginPath', picked.fsPath, vscode.ConfigurationTarget.Global)
     }),
     vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('symcc')) post(editorInfo())
       if (['symcc.pluginPath', 'symcc.nodePath'].some(k => e.affectsConfiguration(k))) return void restart()
-      const again = ['symcc.agents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy'].some(k => e.affectsConfiguration(k))
+      const again = ['symcc.agents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy', 'symcc.safety'].some(k => e.affectsConfiguration(k))
       if (again && engine.state.state !== 'stopped') void engine.restart()
     }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => post(editorInfo())),
     { dispose: () => void engine.stop() },
   )
 

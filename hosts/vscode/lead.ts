@@ -98,14 +98,16 @@ export function leadChat(o: LeadChatOptions): LeadChat {
       if (guide) guided = true
       const body = meanwhile?.text ? `${meanwhile.text}\n\n${text}` : text
       const message = guide ? `${guide}\n\n---\n\n${body}` : body
-      const how: SdkSendOptions = { ...(o.onStep ? { onStep: o.onStep } : {}), ...(choice.model ? { model: choice.model } : {}), ...(choice.mode === 'plan' ? { mode: 'plan' as const } : {}) }
+      // every turn says its mode: the SDK keeps a turn's mode for the next ones, so after a plan turn a turn sent with
+      // none would be a plan turn too, though the owner chose agent again
+      const how: SdkSendOptions = { ...(o.onStep ? { onStep: o.onStep } : {}), ...(choice.model ? { model: choice.model } : {}), mode: choice.mode }
       const delays = o.retryDelaysMs ?? RETRY_DELAYS_MS
       for (let n = 0, say = message; ; n++) {
         let r: SdkRunResult | undefined
         let failed = ''
         try {
           const sent = n ? { ...how, force: true } : images?.length ? { ...how, images } : how
-          run = await (await getAgent()).send(say, Object.keys(sent).length ? sent : undefined)
+          run = await (await getAgent()).send(say, sent)
           started = true
           r = await run.wait()
         } catch (err) {

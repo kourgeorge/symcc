@@ -97,6 +97,13 @@ for (const root of roots) {
   const repo = typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url
   packages.push({ name: pkg.name, version: pkg.version, license: typeof pkg.license === 'string' ? pkg.license : (pkg.license?.type ?? 'see its package'), repo, text: file ? (await readFile(join(root, file), 'utf8')).trim() : undefined })
 }
+// the clef of the webview's mark (extension/webview/parts.tsx) comes from a font, not from a package found above
+packages.push({
+  name: 'Bravura',
+  version: '1.392',
+  license: 'OFL-1.1',
+  text: 'The treble clef of symcc\'s mark is the G clef outline of the Bravura music font.\nCopyright © 2019, Steinberg Media Technologies GmbH (http://www.steinberg.net/), with Reserved Font Name "Bravura".\nThis Font Software is licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org',
+})
 const seen = new Set()
 const notices = packages
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.version < b.version ? -1 : 1))

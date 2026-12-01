@@ -1,8 +1,9 @@
 // The merge refuses a worker's whole try when it changed a file outside its task (hooks/app/review.ts, outOfScope).
-// In Claude Code symcc's guard refuses such an edit before it runs (hooks/app/ask.ts). Cursor's agents have no hook
-// before a call, so the Cursor host looks when a worker's turn ends and, finding any, has it undo them before it hands
-// back (agents.ts handBack). The rule is the merge's own: the task's files, plus the throwaway .scratch/ where the
-// project keeps nothing there in git (its info/exclude line keeps it out of what git lists).
+// symcc's guard refuses such an edit before it runs (hooks/app/ask.ts; in the Cursor host through ./guard.ts), but a
+// file a shell command changes is only seen afterwards. So the Cursor host looks when a worker's turn ends and, finding
+// any, has it undo them before it hands back (agents.ts handBack). The rule is the merge's own: the task's files, plus
+// the throwaway .scratch/ where the project keeps nothing there in git (its info/exclude line keeps it out of what git
+// lists).
 import type { Host } from '../../hooks/host'
 import { find, intoOf, workflowOf, outOfScope } from '../../hooks/board'
 import { S, workers } from '../../hooks/app/state'

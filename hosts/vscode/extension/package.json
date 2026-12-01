@@ -210,6 +210,39 @@
           "scope": "machine",
           "description": "The proxy symcc reaches its agents' servers through, e.g. http://proxy.example.com:912 (empty: the editor's http.proxy setting, then HTTPS_PROXY)."
         },
+        "symcc.safety.toolList": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "markdownDescription": "Give Cursor's agents only symcc's short list of tools: files, search, the shell, to-dos, symcc's own tools, edits for workers, and the web for roles that have it. Off: they get all of the Cursor SDK's tools but a few, as symcc 0.6.8 and earlier did, among them its delete tool, which symcc's check before each call doesn't see. Copilot's agents keep their own tools either way. Changing it restarts symcc."
+        },
+        "symcc.safety.checkCalls": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "markdownDescription": "Check each shell command and each file write of symcc's agents before it runs, and refuse the ones that reach outside the agent's own folder or its task's files. Off: they run without that check. symcc still checks a worker's files when it hands back and before the merge, and the sandbox, when it is on, still applies. Changing it restarts symcc."
+        },
+        "symcc.safety.undoCheck": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "markdownDescription": "When a worker changed files outside its task's files, give it a turn or two to undo them before it hands back. Off: it hands back as it is, and the merge refuses its try. Changing it restarts symcc."
+        },
+        "symcc.safety.sandbox": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "markdownDescription": "Run each worker's shell commands in a sandbox where they can write only in the worker's own folder and `/tmp` (Cursor's agents, on Linux with bubblewrap and on macOS). It limits where the commands write: they still read the disk and reach the network. Where this machine has no sandbox, symcc warns you when it starts and the commands run as before. Changing it restarts symcc."
+        },
+        "symcc.safety.sandboxWritable": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine",
+          "markdownDescription": "More folders the workers' sandboxed shell commands may write, such as tool caches: `~/.npm` for npm, `~/.bun/install/cache` for bun. Full paths; `~` is your home folder. Changing it restarts symcc."
+        },
         "symcc.notify": {
           "type": "boolean",
           "default": true,

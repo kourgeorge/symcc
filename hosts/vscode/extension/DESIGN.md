@@ -47,6 +47,7 @@ colors:
   dropdown-border: "#3c3c3c" # --vscode-dropdown-border
   tool-hover: "rgba(90, 93, 94, 0.31)" # --vscode-toolbar-hoverBackground
   tool-active: "rgba(99, 102, 103, 0.31)" # --vscode-toolbar-activeBackground
+  tool-toggled: "rgba(36, 137, 219, 0.51)" # --vscode-actionBar-toggledBackground, then --vscode-inputOption-activeBackground
   badge: "#616161" # --vscode-badge-background
   badge-fg: "#f8f8f8" # --vscode-badge-foreground
   menu: "#1f1f1f" # --vscode-menu-background
@@ -154,6 +155,8 @@ components:
     backgroundColor: "{colors.tool-hover}"
   icon-button-active:
     backgroundColor: "{colors.tool-active}"
+  icon-button-pressed:
+    backgroundColor: "{colors.tool-toggled}"
   text-field:
     backgroundColor: "{colors.input}"
     textColor: "{colors.input-fg}"
@@ -292,7 +295,7 @@ components:
 
 **Creative North Star: "Part of the Workbench"**
 
-The board is not an app inside the editor; it is more of the editor. The lead's chat holds the main area the way Cursor's own chat does, and the work sits beside it as side-bar views: Needs you, Running, Up next, then folded Just merged, Backlog and Organizational memory. Everything visible is something VS Code already draws: panel tabs, collapsible views with uppercase headers and counter badges, 22px list rows that light up in the list hover colour, menus in the menu colours, blue primary buttons, thin scrollbar sliders, codicons. A user who switches themes sees the board switch with the rest of the window, because the board has no colours of its own to keep.
+The board is not an app inside the editor; it is more of the editor. Its one full home is the board panel, an editor tab: the lead's chat holds the main area the way Cursor's own chat does, and the work sits beside it as side-bar views: Needs you, Running, Up next, then folded Just merged, Backlog and Organizational memory. The activity bar's sidebar is not a second board but a launcher and an inbox: what needs the owner and what runs, a row each, and the panel's pages to go to; every row opens the panel. Everything visible is something VS Code already draws: panel tabs, title-bar actions, collapsible views with uppercase headers and counter badges, 22px list rows that light up in the list hover colour, menus in the menu colours, blue primary buttons, thin scrollbar sliders, codicons. The one drawing of the board's own, the Guide's pictures, is made of the same parts: the theme's colours, the editor's font, codicons. A user who switches themes sees the board switch with the rest of the window, because the board has no colours of its own to keep.
 
 Density is the workbench's: 13px text, 22px rows, 12px and 11px secondary lines, 4 to 8px gaps. Hierarchy comes from position (the chat in the middle, the views on the right), from the uppercase view headers, and from the dim description colour, never from size or brand colour. Routine progress is quiet (a dim line, a spinning codicon); the things that ask for the owner (a question, a review, a failure) carry their colour on the icon and sit first in the first view.
 
@@ -326,13 +329,14 @@ The palette is the host theme's, used through about twenty local aliases on `:ro
 
 ### Neutral
 - **Editor Ground** (editor): drawn by the host behind the board panel; the page itself is transparent.
-- **Side Bar** (side): the right-hand views column on the Now page, and the whole sidebar view.
+- **Side Bar** (side): the right-hand views column on the Now page, the whole sidebar view, and the boxes of the Guide's pictures.
 - **Foreground** (fg) and **Description** (dim): text and secondary text. Dim carries timestamps, counts, row ends, meta lines, fold heads and empty states.
 - **Panel Border** (line, widget-border): every 1px divider: under the tabs, between views, around code blocks, tables and step logs.
 - **List Hover** (hover) and **Inactive Selection** (inactive-selection): row hover, and the open row of an expanded need or task.
 - **Input** (input, input-fg, input-line, placeholder): text fields, the composer, the owner's chat bubble (through `--vscode-chat-requestBackground` when the host sets it).
 - **Dropdown** (dropdown, dropdown-fg, dropdown-border): the board-mode dropdown in the tab bar.
 - **Toolbar Hover / Active** (tool-hover, tool-active): icon buttons, fold heads and composer chips under the pointer.
+- **Toolbar Toggled** (tool-toggled): a title-bar button that is on, as VS Code fills a toggled action: Settings or How symcc works while its page shows.
 - **Badge** (badge, badge-fg): counters on views and tags on task rows.
 - **Menu** (menu, menu-border) and **Editor Widget** (widget): menus and the slash-command pop-up; banners fall back to the widget colour.
 - **Notifications** (notifications, notifications-border): the toast.
@@ -372,17 +376,21 @@ The palette is the host theme's, used through about twenty local aliases on `:ro
 
 ## Layout
 
-**Board panel.** vscode-elements panel tabs (Now, Board, Worktrees, Scouts, Memory) run across the top, with the project name (600), the branch, the counts and the board-mode dropdown on their right. A 1px panel border separates them from the page.
+**Board panel.** vscode-elements panel tabs (Now, Board, Worktrees, Scouts, Memory) run across the top, with the project name (600), the branch, the counts, the board-mode dropdown and, at the far right, two title-bar buttons: Settings (`settings-gear`) and How symcc works (`question`). A 1px panel border separates them from the page. The two buttons open their pages in place of the tab's page, the way a view's title-bar action opens something of its own: no tab is drawn as selected while one shows, and its button stays pressed. Pressed again, a button goes back to the tab it opened over. That tab stays selected inside vscode-tabs, so the Tab key still lands on the tab list and Enter (or a click) on any tab goes back to it.
 
 **Now page.** A two-column grid: the chat in `minmax(0, 1fr)` and the views in `clamp(260px, 26%, 320px)` on the side-bar background behind a 1px side-bar border. The chat stream and the composer share one centred column of at most 860px with 20px gutters; the stream scrolls, the composer stays pinned at the bottom. Under 720px the grid becomes one column: the views move above the chat, cap at 28vh with a scroll shadow under them, and Running and Up next start folded.
 
 **Other pages.** A toolbar with a filter field (at most 420px) and counts, an optional intro paragraph (80ch), then collapsible views inset 12px from the panel edges, each a list of rows. An expanded task or worktree opens beneath its row, indented 30px, at most 900px wide.
 
-**Sidebar.** The same views in the activity bar's side bar, plus a Lead view: the lead's latest reply cut at 9.5em with a fade, and a small composer.
+**Settings page.** Every setting in one place: the board's, its roles', task types', projects' and scouts', symcc's safety layers and the extension's own, in sections (agents, work, checks, roles, kinds, projects, scouts, safety, alerts, advanced). It opens from the gear button, from the sidebar's Go to, from `/symcc-settings` (the extension's `go` message), and at a section from the Guide's Change links (App's `section`, which the page scrolls to).
+
+**Guide page ("How symcc works").** For someone new, the Other pages layout: a toolbar with its title in 600, an intro paragraph, then five views, all open: The flow, What keeps your project safe (its header's description counts the layers on here), Where things are, Several repositories, Words on the board. Each view's body is inset 20px, with 12px between its parts; prose is 13px at 1.55 in at most 76ch, each picture above the words about it. The flow is a picture and one sentence a step. The safety layers are rows: a status codicon, the layer's number (dim) and name (600), its state word and a Change link at the end, and under them, indented 20px, what it catches, whom it is for, and what Off means; the checks before a merge list the board's own values (checker, test commands, code without tests, the mode). Every state comes from serve (`view.settings`), never a guess; "Not available here" says why. Where things are lists symcc's files as the Explorer would, mono names and dim descriptions in two columns, each row opening its file or folder. The words are a two-column definition list, the term in 600.
+
+**Sidebar.** A launcher and an inbox, not a copy of the board: the head (project, branch, the mode dropdown, the counts), the banners, then three views of 22px rows whose icons line up under the views' titles. Needs you: a codicon in the need's colour, the mono id, the title and its age; a row opens the panel at that need on the Now page, where it is answered. Running: the mono id, the title and the stage it is at (work, checker, queue, tests); a row opens the task on the Board, and the idle note stands in when nothing runs. Go to: the panel's pages (Chat, Board, Worktrees, Scouts, Memory, Settings, How symcc works), with a dim count where it helps (tasks, scouts running, org-mem notes) and "working" on Chat while the lead works. There is no chat and no answer box in the sidebar; they live in the panel.
 
 **Rows and rhythm.** List rows are 22px, inset 16px left and 12px right; sub-lines are 18px and indented 36px so they sit under the title, past the icon. Gaps run 2, 4, 6, 8, 10, 12, 16 and 20px; 6px between an icon and its label, 8px between groups.
 
-**Responsive steps.** The tab bar drops its counts under 900px and the project name under 620px; a worktree row drops its facts when its page is narrower than 760px.
+**Responsive steps.** The tab bar drops its counts under 900px, the project name under 620px and the mode dropdown's name (its icon and tooltip stay) under 600px, so the two title-bar buttons always fit; a worktree row drops its facts when its page is narrower than 760px. On a page narrower than 640px each of the Guide's wide pictures gives way to its top-to-bottom drawing, and under 560px its file rows and words stack, the description under the name.
 
 ### Named Rules
 **The 22px Row Rule.** Every list item is a 22px row: chevron or codicon, mono id, title (ellipsis), and a dim 12px end column. A new list is a new view of rows, not a new layout.
@@ -400,7 +408,7 @@ Flat by default. Surfaces are told apart by the theme's own backgrounds (editor 
 
 ## Shapes
 
-VS Code's small radii, chosen by what the element is: 2px for text fields, the mode dropdown and the menu's filter field; 3px for inline code, key labels, the segmented control and file rows; 4px for buttons (vscode-elements), menu items, chips, Send, fold heads, code blocks, step logs, thumbnails and the toast; 5px for icon buttons; 6px for the composer, the owner's bubble and menus; pills for tags (9px) and filter chips and counters (11px). List rows and views have no radius. Borders are 1px; focus is a 1px `--vscode-focusBorder` outline drawn inside the element (offset −1px), as in VS Code's lists.
+VS Code's small radii, chosen by what the element is: 2px for text fields, the mode dropdown and the menu's filter field; 3px for inline code, key labels, the segmented control and file rows; 4px for buttons (vscode-elements), menu items, chips, Send, fold heads, code blocks, step logs, thumbnails and the toast; 5px for icon buttons; 6px for the composer, the owner's bubble, menus and the boxes in the Guide's pictures; pills for tags (9px) and filter chips and counters (11px). List rows and views have no radius. Borders are 1px; focus is a 1px `--vscode-focusBorder` outline drawn inside the element (offset −1px), as in VS Code's lists.
 
 ## Components
 
@@ -409,7 +417,7 @@ VS Code's own, from vscode-elements.
 - **Shape:** gently rounded (4px), padding 1px 13px, the body size.
 - **Primary:** theme blue under white text. One per decision: Answer, Approve, Save; a busy primary shows the spinning `loading` codicon in place of its icon.
 - **Secondary:** the secondary button grey; answer choices, Cancel, Retry, Open in terminal.
-- **Icon buttons:** 22px square, 5px radius, transparent, the icon foreground; the toolbar hover and active fills under the pointer and on press; 0.4 opacity when disabled. Row actions (pause, stop) appear at the row's end.
+- **Icon buttons:** 22px square, 5px radius, transparent, the icon foreground; the toolbar hover and active fills under the pointer and on press; 0.4 opacity when disabled. Row actions (pause, stop) appear at the row's end. A button that toggles a page (Settings, How symcc works) says so with `aria-pressed` and keeps the toolbar's toggled fill while it is on.
 - **Hover / Focus:** hover changes the fill only, with no transition; focus is the 1px focus outline.
 
 ### Chips
@@ -419,7 +427,7 @@ VS Code's own, from vscode-elements.
 - **Counters:** vscode-elements badges in the view headers and the Now tab; grey `counter` everywhere except Needs you, which uses the blue `activity-bar-counter`.
 
 ### Cards / Containers
-There are no cards. Content is grouped into collapsible views and rows, divided by 1px panel borders. The few bordered boxes are functional: code blocks (4px, code-block background, an 11px header with the language and a copy button), step logs (4px, panel border), and the stop or drop confirmation (4px, the input-validation warning border and background).
+There are no cards. Content is grouped into collapsible views and rows, divided by 1px panel borders. The few bordered boxes are functional: code blocks (4px, code-block background, an 11px header with the language and a copy button), step logs (4px, panel border), and the stop or drop confirmation (4px, the input-validation warning border and background). The boxes in the Guide's pictures are parts of a drawing, not containers of the page.
 
 ### Inputs / Fields
 - **Style:** vscode-elements text fields and text areas in the input colours with the input border, 2px radius.
@@ -427,7 +435,8 @@ There are no cards. Content is grouped into collapsible views and rows, divided 
 - **Composer:** see the signature component below.
 
 ### Navigation
-- **Panel tabs:** 11px uppercase; inactive in the description colour, active in the foreground with the theme blue underline that vscode-elements' panel style draws.
+- **Panel tabs:** 11px uppercase; inactive in the description colour, active in the foreground with the theme blue underline that vscode-elements' panel style draws. While Settings or the Guide shows, every tab is drawn inactive.
+- **Title-bar buttons:** Settings and How symcc works, two icon buttons at the right end of the tab bar, after the mode dropdown, 2px apart, each with its name as tooltip and label. Pages that aren't work open from them; the tabs keep the work pages.
 - **Mode dropdown:** 24px tall, 2px radius, dropdown colours, a codicon for the current mode; the border turns blue on hover. It opens a menu.
 - **Menus:** menu colours, 6px radius, 4px padding, at least 240px wide, the widget shadow. Group names are 11px dim; each item is a 4px-radius row with a 14px codicon, a title and a 12px dim description; the highlighted item fills with the menu selection colours; a check marks the current choice. The slash-command pop-up is the same menu above the composer.
 
@@ -439,6 +448,14 @@ Like Cursor's: an input-coloured box, 6px, that takes a 1px focus border while a
 
 ### Views and Rows (signature)
 vscode-elements collapsible views with 22px uppercase 11px headers, a counter badge in the header's decorations, and 1px side-bar section borders between them. Inside, 22px rows: a chevron where the row expands, a status codicon (14px, coloured by the Colour on the Icon Rule), the mono id, the title, a dim end column. A sub-row of 12px dim text shows what a running task is doing. Hover is the list hover; an open need or task keeps the inactive selection.
+
+### Pictures (the Guide)
+Inline SVG, each at most its own size (a viewBox, scaled down with a narrower page), with `role="img"` and an `aria-label` that says in words what it shows. A wide picture has a second, top-to-bottom drawing that replaces it on a page narrower than 640px (a container query), so its text never shrinks much below 12px.
+- **Text:** the body font at 12px, captions at 11px, in the foreground or description colour; names a machine reads (branches, files, repositories) in the editor font.
+- **Boxes:** the side-bar colour with a 1px panel-border stroke and a 6px radius; a place not filled yet (a repository to add) is dashed in the description colour, with no fill.
+- **Lines:** 1px in the description colour with a small filled arrowhead; the panel border is too faint for a line that carries meaning. A safety gate is a short bar across the action's path: solid in the foreground when its layer is on, dashed when off, dotted when it can't be here.
+- **Icons:** codicons, drawn from the icon font itself (14px, 16px in a box's head), so a picture shows the board's own icons.
+- **Colour:** only on the small status marks, as on the board: the running spinner, the needs-you bell, the merge, a commit merged, a layer's state.
 
 ### Banners, Toast and Key Labels
 - **Banner:** full width under the tabs, the banner colours (the editor widget colour by default), a 1px bottom border, a codicon in the banner icon colour (red for errors) and buttons at the end.
@@ -460,12 +477,15 @@ None beyond VS Code's own: the `loading` codicon spins (1.5s, 30 steps), slowed 
 - **Do** build every list from 22px rows inside a collapsible view, with the status colour on the row's codicon.
 - **Do** fold the lead's thinking and tool runs into one dim 12px line that opens to the steps.
 - **Do** keep the composer pinned under the chat in the same 860px column, with Send/Stop in the button colours.
+- **Do** keep the sidebar a launcher: a row there opens the panel at that thing; decisions and the chat happen in the panel.
+- **Do** draw a picture as SVG in the theme's colours, with `role="img"`, an `aria-label` and a narrow drawing for a narrow page.
 
 ### Don't:
 - **Don't** give the board a brand colour: no coral, no accent of symcc's own; the logo mark is drawn in `currentColor`.
 - **Don't** put content in cards or tiles; group it with views, rows and 1px panel borders. Bordered boxes are for code blocks, step logs and confirmations only.
 - **Don't** design scrollbars: no widths, colours or thumbs beyond VS Code's 10px slider, and keep the `scrollbar-color: auto` reset.
-- **Don't** use gradients as fills or decoration; the one gradient is the mask that fades a cut-off lead reply in the sidebar.
+- **Don't** use gradients as fills, masks or decoration.
+- **Don't** add a tab for a page that isn't work (settings, help); it goes in the title bar as an icon button.
 - **Don't** write a colour that is not the fallback of a `--vscode-*` variable.
 - **Don't** use display type: nothing above 15px, and Markdown headings no larger than 1.2em.
 - **Don't** add shadows to anything that does not float over other content.

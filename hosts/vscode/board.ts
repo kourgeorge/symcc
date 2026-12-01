@@ -5,10 +5,10 @@
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
-import type { EditorAction, Surface } from './contract'
+import type { BoardPage, EditorAction, Surface } from './contract'
 import type { LeadChoice, LeadEvent } from './lead'
 import type { AgentChoice, ChatImage, ChatItem, FromWebview, LeadSettings, ModelInfo, NetworkProblem, PanelActionId, PanelMode, PanelStep, PanelView, PanelWorktree, SlashItem, ToWebview, WorktreeAction } from './protocol'
-import type { CursorSession } from './session'
+import type { CursorSession, OwnerAnswer } from './session'
 import { LEAD_AGENT, addStep, readSteps, sessionMarkdown, sessionPath, turnSteps } from './steps'
 
 /** A lead error that means serve could not reach its agents' servers. */
@@ -47,7 +47,10 @@ export function statusOf(v: PanelView): Extract<EditorAction, { do: 'status' }> 
   return { do: 'status', text: r ? `$(pulse) symcc: ${r} running` : 'symcc', tooltip: r ? v.lanes.map(l => `${l.id} ${l.title}`).join('  \n') : 'Nothing needs you. Open the board', needs: 0 }
 }
 
-export type BoardSession = Pick<CursorSession, 'lead' | 'message' | 'slash' | 'models' | 'view' | 'steps' | 'act' | 'answer' | 'mode' | 'runScout' | 'forget' | 'command' | 'worktrees'>
+export type BoardSession = Pick<CursorSession, 'lead' | 'message' | 'slash' | 'models' | 'view' | 'steps' | 'act' | 'answer' | 'mode' | 'runScout' | 'forget' | 'command' | 'worktrees' | 'setting' | 'def' | 'project' | 'scoutSet'>
+
+/** What a webview that asks for a folder is told by serve: only the extension can show the editor's folder picker, and one from before it passes the message on. */
+export const NO_FOLDER_PICKER = 'Update the symcc extension to pick a folder here.'
 
 export type BoardOptions = {
   /** the session, once it is open */
@@ -78,7 +81,8 @@ export type Board = {
   onView: (v: PanelView) => void
   onStep: (agent: string, step: PanelStep) => void
   onToast: (text: string) => void
-  onOpen: () => void
+  /** symcc asks for the board panel, at `page` when it names one */
+  onOpen: (page?: BoardPage) => void
   /** resolves once what was kept is on disk */
   idle: () => Promise<void>
 }
@@ -291,6 +295,15 @@ export function openBoard(o: BoardOptions): Board {
     }
     if (m.type === 'command') return s().command(m.name, m.args ?? '')
     if (m.type === 'worktree') return worktreeAction(m.path, m.action, m.file)
+    // the Settings page's changes, each as the owner; one that wasn't made answers not ok, with the engine's words
+    const made = (a: OwnerAnswer) => {
+      if (!a.ok) throw new Error(a.text)
+      return a.text
+    }
+    if (m.type === 'setting') return made(await s().setting(m))
+    if (m.type === 'def') return made(await s().def(m))
+    if (m.type === 'project') return made(await s().project(m))
+    if (m.type === 'scout-set') return made(await s().scoutSet(m))
     if (m.type === 'act') {
       if (!PANEL_ACTIONS.includes(m.action)) throw new Error(`unknown action: ${String(m.action)}`)
       const act = (words?: string) => s().act(m.task, m.action, words ?? '')
@@ -345,6 +358,9 @@ export function openBoard(o: BoardOptions): Board {
       if (m.type === 'session') return void openSession(m.agent, m.title).catch(err => o.log?.(`couldn't read the session: ${(err as Error).message}`))
       if (m.type === 'open-file') return void openFile(m.path, m.line).catch(err => o.editor({ do: 'notify', level: 'warning', text: (err as Error).message }))
       if (m.type === 'worktrees') return void sendWorktrees()
+      // the extension's own, passed on by an extension from before them
+      if (m.type === 'editor-setting' || m.type === 'open-settings') return
+      if (m.type === 'pick-folder') return post({ type: 'reply', id: m.id, ok: false, text: NO_FOLDER_PICKER }, surface)
       if (!('id' in m)) return
       const reply = (ok: boolean, text: string) => post({ type: 'reply', id: m.id, ok, text }, surface)
       try {
@@ -380,7 +396,7 @@ export function openBoard(o: BoardOptions): Board {
       post({ type: 'step', agent, step })
     },
     onToast: text => o.editor({ do: 'toast', text }),
-    onOpen: () => o.editor({ do: 'open-board', quiet: true }),
+    onOpen: page => o.editor({ do: 'open-board', ...(page ? { page } : {}), quiet: true }),
     idle: () => writing,
   }
 }

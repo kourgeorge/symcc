@@ -3,27 +3,38 @@
 // points in the same order as the Node host's session (hosts/node/session.ts) and holds no logic of its own. Unlike the
 // Node CLI it stays open: agents start any time, and a board update reaches the lead at once (wakeLead 'now'), so an
 // idle lead wakes up for it.
-import type { SymccView } from '../../types'
+import type { SymccScout, SymccView } from '../../types'
 import type { Host, HostFeatures, PanelValues } from '../../hooks/host'
 import { noUi } from '../../hooks/host'
 import { sessionStarting, sessionStart, sessionEnd, toolCall, runCommand, agentFinished, ownerTyped, leadGuideText, meanwhileForPrompt, COMMANDS } from '../../hooks/app/symcc'
-import { S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns, type PaneView } from '../../hooks/app/state'
+import { S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns, scoutState, type PaneView } from '../../hooks/app/state'
 import { stopForQuit } from '../../hooks/app/board-mode'
-import { TOOLS } from '../../hooks/app/tools'
+import { TOOLS, saveSettings } from '../../hooks/app/tools'
 import { ANSWER_COMMAND, answerCommand } from '../../hooks/app/answer'
 import { changedFiles } from '../../hooks/app/changes'
 import { orgMemNow } from '../../hooks/app/org-mem'
-import { type DiffFile, intoOf, isAnswered, type BoardTask } from '../../hooks/board'
+import { changeRole, roleLists } from '../../hooks/app/roles'
+import { changeKind, kindLists } from '../../hooks/app/kinds'
+import { projectNames, workspaceNow } from '../../hooks/app/git'
+import { addProject } from '../../hooks/app/projects'
+import { publish } from '../../hooks/app/lead'
+import { findRoot, load, startingText } from '../../hooks/app/store'
+import { refreshFresh } from '../../hooks/app/session-start'
+import { brief, noteForLead } from '../../hooks/app/tell'
+import { defNamed } from '../../hooks/core/def-files'
+import { type DiffFile, intoOf, isAnswered, type BoardTask, type KindDef, type RoleDef, NEW_KIND_TEMPLATE, NEW_ROLE_TEMPLATE, SCOUT_FILE_NAME, SETTING_NAMES, canPickWorkflow, everyMinutesOf, notSetUpAnswer, parseCommand, parseSettingsCommand, scoutFileNameError, scoutProjectNames, settingInfo } from '../../hooks/board'
 import { nodeHost } from '../node/host'
 import { sdkAgents, type SdkAgents } from './agents'
 import { leadChat, type LeadChat, type LeadChoice, type LeadEvent, type LeadSent } from './lead'
 import { handBackNote } from './scope'
 import type { Sdk, SdkImage, SdkModelInfo, SdkStep, SdkTool } from './sdk'
 import { checkerOf, panelView } from './view'
+import { panelSettings, type DefLists } from './settings'
 import { LEAD_AGENT, addStep, isWords, sessionPath } from './steps'
 import { listSkills, skillMessage } from './skills'
+import { noSandboxText, workerSandboxes, type WorkerSandboxesOptions } from './sandboxes'
 import { projectWorktrees, type Worktrees } from './worktrees'
-import type { PanelActionId, PanelMode, PanelStep, PanelView, SlashItem } from './protocol'
+import type { AgentChoice, BoardPage, DefFields, FromWebview, PanelActionId, PanelMode, PanelSafety, PanelStep, PanelView, SlashItem } from './protocol'
 import { appendFile, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
@@ -79,14 +90,26 @@ export type CursorSessionOptions = {
   onStatus?: (text: string | undefined) => void
   /** the board panel's view, after each publish */
   onView?: (view: PanelView) => void
-  /** symcc asks for the board panel to be shown (a session start with open_on_start, /<name>) */
-  onOpen?: () => void
+  /** symcc asks for the board panel to be shown (a session start with open_on_start, /<name>), at `page` when one is named (/<name>-settings: its Settings page) */
+  onOpen?: (page?: BoardPage) => void
   /** a step of an agent's turn (`agent` is its id, or "lead" for the lead chat) */
   onStep?: (agent: string, step: PanelStep) => void
   /** debug lines */
   log?: (line: string) => void
   /** the user's home folder, for the user's skills (the process's when absent) */
   home?: string
+  /** symcc.safety.sandbox: each worker's shell commands run in a sandbox (./sandboxes.ts), with these folders it may also write or must not read and these variables it does not get; absent: no sandbox */
+  sandbox?: Omit<WorkerSandboxesOptions, 'onNoSandbox' | 'log'>
+  /** false: Cursor's agents get no allow list of the SDK's tools, only the deny list (serve's --tool-list off) */
+  toolList?: boolean
+  /** false: no agent's shell command or file write is checked before it runs (serve's --check-calls off); a worker's commands still run in its sandbox */
+  checkCalls?: boolean
+  /** false: a worker that changed files outside its task's files hands back as it is, with no turn to undo them (serve's --undo-check off) */
+  undoCheck?: boolean
+  /** symcc.safety.sandbox was asked for, but the workers' commands run without it: why, and the folders it would have opened (the Settings page says so) */
+  noSandbox?: { why: string; write: readonly string[] }
+  /** whose agents these are, as the Settings page names them (the Sdk's name when absent) */
+  agents?: AgentChoice
 }
 
 export type CursorSession = {
@@ -122,11 +145,60 @@ export type CursorSession = {
   runScout: (name: string) => Promise<string>
   /** the owner deleted org-mem note `n` (its place in the file), `key` its check word (PanelOrgNote) */
   forget: (n: number, key: string) => Promise<string>
+  /** the owner changed a board setting on the Settings page, as /<name>-settings NAME VALUE does; not ok: the board was asked nothing (no such setting, a value that can't be read) */
+  setting: (m: Omit<SettingMessage, 'type' | 'id'>) => Promise<OwnerAnswer>
+  /** the owner changed a role or a task type on the Settings page, as /<name>-settings role|type NAME ... does; not ok: no file was written or removed */
+  def: (m: Omit<DefMessage, 'type' | 'id'>) => Promise<OwnerAnswer>
+  /** the owner changed a project on the Settings page, as the lead's settings tool does with a project; not ok: nothing changed */
+  project: (m: Omit<ProjectMessage, 'type' | 'id'>) => Promise<OwnerAnswer>
+  /** the owner changed a scout on the Settings page, as /<name>-scout NAME ... does; not ok: the scout doesn't hold what was asked */
+  scoutSet: (m: Omit<ScoutSetMessage, 'type' | 'id'>) => Promise<OwnerAnswer>
   /** the project's git worktrees: the workers' folders, the project itself and the owner's other checkouts */
   worktrees: Worktrees
   /** whether nothing of symcc's runs or waits now (no agent, start, check or merge; the lead's turn done) */
   quiet: () => boolean
   close: (why?: string) => Promise<void>
+}
+
+type SettingMessage = Extract<FromWebview, { type: 'setting' }>
+type DefMessage = Extract<FromWebview, { type: 'def' }>
+type ProjectMessage = Extract<FromWebview, { type: 'project' }>
+type ScoutSetMessage = Extract<FromWebview, { type: 'scout-set' }>
+
+/** What a change the owner made on the Settings page answers: whether it was made, and the engine's words. */
+export type OwnerAnswer = { ok: boolean; text: string }
+
+const DEF_ACTIONS: readonly DefMessage['action'][] = ['add', 'save', 'on', 'off', 'reset', 'remove']
+const SCOUT_FIELDS: readonly ScoutSetMessage['field'][] = ['pause', 'resume', 'every', 'model', 'findings', 'projects']
+
+/**
+ * A role's or task type's fields from the Settings page as the lead's roles and kinds tools take them
+ * (hooks/app/roles.ts LeadRoleInput, kinds.ts LeadKindInput): web is the role's tools, prose its code: false, prompt its
+ * checklist; a task type's workflow only where its name doesn't fix it (as its Edit page saves it). `now`: the tools
+ * the role has now, of which web is the only one the page turns on or off.
+ */
+export function defInput(noun: 'role' | 'kind', name: string, f: DefFields, now: readonly string[] = []): Record<string, unknown> {
+  const given = <K extends keyof DefFields>(k: K, as: string = k) => (f[k] !== undefined ? { [as]: f[k] } : {})
+  if (noun === 'kind') return { ...given('description'), ...given('body'), ...(canPickWorkflow(name) ? given('workflow') : {}) }
+  const others = now.filter(t => t !== 'web')
+  return {
+    ...given('description'),
+    ...given('model'),
+    ...(f.skills !== undefined ? { skills: [...f.skills] } : {}),
+    ...(f.web !== undefined ? { tools: f.web ? [...others, 'web'] : others } : {}),
+    ...(f.prose !== undefined ? { code: !f.prose } : {}),
+    ...given('prompt', 'checklist'),
+  }
+}
+
+/** Whether scout `st` now holds what the owner set: its `field` as `value` (as /<name>-scout reads it). */
+function scoutHolds(st: (SymccScout & { projects?: string[] }) | undefined, field: ScoutSetMessage['field'], value: string): boolean {
+  if (!st) return false
+  if (field === 'pause' || field === 'resume') return !!st.paused === (field === 'pause')
+  if (field === 'every') return st.every_minutes === everyMinutesOf(value)
+  if (field === 'model') return (st.model ?? '') === (value.toLowerCase() === 'none' ? '' : value)
+  if (field === 'findings') return /^(auto|backlog|default|)$/i.test(value) && (st.findings ?? 'default') === (value.toLowerCase() || 'default')
+  return (st.projects ?? []).join(' ') === scoutProjectNames(value).filter(n => n.toLowerCase() !== 'none').join(' ')
 }
 
 /** A tool call's answer as the text a chat or a screen shows. */
@@ -183,16 +255,44 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     sendWords(agent)
     o.onStep?.(agent, step)
   }
-  const guard = o.sdk.guard
+  const guard = o.checkCalls === false ? undefined : o.sdk.guard
+  // why the workers' commands run without the sandbox the owner asked for: this machine had none when serve started,
+  // or its tool stopped working since
+  let noSandboxWhy = o.noSandbox?.why
+  // a machine that can't sandbox the workers is told of once, on the board and in the log
+  const sandbox = o.sandbox
+    ? workerSandboxes({
+        ...o.sandbox,
+        log,
+        onNoSandbox: (agentId, why) => {
+          log(`workers are not sandboxed on this machine: ${why}`)
+          onStep(agentId, { kind: 'status', text: noSandboxText(why) })
+          noSandboxWhy = why
+          ref.host?.ui.refresh()
+        },
+      })
+    : undefined
+  /** What limits the agents in this session, for the Settings page and the Guide. */
+  const safety = (): PanelSafety => ({
+    toolList: o.toolList !== false,
+    checkCalls: o.checkCalls !== false,
+    undoCheck: o.undoCheck !== false,
+    sandbox: noSandboxWhy !== undefined ? 'none' : o.sandbox ? 'on' : 'off',
+    ...(noSandboxWhy !== undefined ? { sandboxWhy: noSandboxWhy } : {}),
+    writable: [...(o.sandbox?.write ?? o.noSandbox?.write ?? [])],
+  })
   const agents = sdkAgents({
     sdk: o.sdk,
     model: o.workerModel ?? o.sdk.defaultModel,
+    ...(o.home ? { home: o.home } : {}),
     onEnd: (agentId, end) => agentFinished(ref.host!, agentId, end),
     onTool: async (agentId, tool, input) => answerText(tool, await toolCall(ref.host!, toolName(tool), agentId, input)),
     onStep,
-    handBack: agentId => handBackNote(ref.host!, agentId),
+    ...(o.undoCheck === false ? {} : { handBack: (agentId: string) => handBackNote(ref.host!, agentId) }),
     log,
     ...(guard ? { guard: (agentId: string, dir: string) => guard({ host: ref.host!, dir, agentId }) } : {}),
+    ...(sandbox ? { sandbox } : {}),
+    ...(o.toolList === false ? { toolList: false } : {}),
   })
   const leadTools = (): Record<string, SdkTool> =>
     Object.fromEntries(
@@ -233,6 +333,18 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
   let shown = panelView(published as PaneView, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now() })
   const changes = new Map<string, { at: string; files: DiffFile[] }>()
   const checkers = new Map<string, string>()
+  // the role and task type files as last read, and the engine's lists (S.roles, S.kinds) they were read with: read
+  // again only once the engine has loaded them again (it does after each change to one)
+  let defs: { roles: DefLists<RoleDef>; kinds: DefLists<KindDef>; of: readonly [RoleDef[], KindDef[]] } | undefined
+  const defLists = async () => {
+    if (defs && defs.of[0] === S.roles && defs.of[1] === S.kinds) return defs
+    const roles = await roleLists(ref.host!)
+    const rolesOf = S.roles
+    const kinds = await kindLists(ref.host!)
+    defs = { roles, kinds, of: [rolesOf, S.kinds] }
+    return defs
+  }
+  const agentsHere: AgentChoice = o.agents ?? { id: o.sdk.name.toLowerCase(), name: o.sdk.name }
   const draw = async () => {
     const v = published as PaneView
     for (const t of v.tasks ?? []) {
@@ -246,17 +358,26 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       if (text !== null) checkers.set(c.file, text)
     }
     const orgMem = await orgMemNow(ref.host!).catch(() => undefined)
-    shown = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers) })
+    const lists = await defLists().catch(err => void log(`couldn't read the roles and task types: ${(err as Error).message}`))
+    const settings = lists ? panelSettings(v, { roles: lists.roles, kinds: lists.kinds, pluginRoot: ref.host!.plugin.root, root: S.root || o.root, workspace: workspaceNow(), safety: safety(), agents: agentsHere }) : undefined
+    shown = { ...panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers) }), ...(settings ? { settings } : {}) }
     o.onView?.(shown)
   }
   let drawing: Promise<void> = Promise.resolve()
   const redraw = () => void (drawing = drawing.then(draw).catch(err => log(`couldn't draw the board panel: ${(err as Error).message}`)))
   const memo = { opened: '', tab: '', scout: '' }
+  // the page the board panel opens at next: the Settings page when the engine has just switched its view to settings
+  // (/<name>-settings), which it does right before it opens the panel
+  let opensAt: BoardPage | undefined
   const panel: PanelValues = {
     readOpened: async () => memo.opened,
     updateOpened: async change => (memo.opened = change(memo.opened)),
     readTab: async () => memo.tab,
-    updateTab: async change => (memo.tab = change(memo.tab)),
+    updateTab: async change => {
+      memo.tab = change(memo.tab)
+      opensAt = memo.tab === 'settings' ? 'settings' : undefined
+      return memo.tab
+    },
     readScoutOpen: async () => memo.scout,
     updateScoutOpen: async change => (memo.scout = change(memo.scout)),
     readView: async () => published,
@@ -275,15 +396,41 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       status: text => o.onStatus?.(text),
       log: text => log(text),
       refresh: redraw,
-      open: async () => (o.onOpen?.(), { isPlaced: true }),
+      open: async () => {
+        const page = opensAt
+        opensAt = undefined
+        o.onOpen?.(page)
+        return { isPlaced: true }
+      },
       panel,
     },
   }
   // what a waiting task shows depends on the time too (a merge that just ended, a lane that has been merged a while)
   const ticks = host.clock.every(30_000, redraw)
   const command = async (name: string, args = '') => (await runCommand(host, name, args))?.text ?? `/${name} is not one of ${S.N.name}'s commands`
+  /** Why the owner can't change the board here now, in the words the engine's slash commands answer then, or nothing. */
+  const ownerRefusal = async (): Promise<string | undefined> => {
+    if (!(await findRoot(host))) return startingText()
+    await refreshFresh(host)
+    if (S.fresh) return notSetUpAnswer(S.N.name)
+    return load(host).then(
+      () => undefined,
+      (err: Error) => `${err.message} Then try again.`,
+    )
+  }
+  /** A change of a project as the owner made it: not ok with the engine's refusal, else its words, which the lead hears as of the owner's other settings (ownerSettings). */
+  const projectChanged = (r: { error: string } | { text: string }): OwnerAnswer => {
+    if ('error' in r) return { ok: false, text: r.error }
+    noteForLead(`The owner changed the settings: ${brief(r.text)}`)
+    return { ok: true, text: r.text }
+  }
+  /** What saveSettings did with a project as the owner, in the lead's settings tool's words. */
+  const projectSaved = async (input: Record<string, unknown>) => {
+    const r = await saveSettings(host, input, 'you')
+    return projectChanged(r.error ? { error: r.error } : { text: r.changes.map(c => c.said + c.cut).join('; ') || 'nothing changed' })
+  }
   const skills = () => listSkills(o.root, o.home ?? homedir())
-  const worktrees = projectWorktrees(host, o.root, () => published.tasks ?? [], () => (published as PaneView).home_branch ?? '')
+  const worktrees = projectWorktrees(host, o.root, () => published.tasks ?? [], () => (published as PaneView).home_branch ?? '', () => Object.values(S.projects))
   let models: Promise<SdkModelInfo[]> | undefined
   ref.host = host
   useName(host)
@@ -340,6 +487,58 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     mode: mode => command(`${S.N.name}-mode`, mode),
     runScout: name => command(`${S.N.name}-scout`, name),
     forget: (n, key) => command(`${S.N.name}-settings`, `orgmem delete ${n} ${key}`),
+    async setting({ name, value }) {
+      const info = settingInfo(name)
+      if (info?.name !== name) return { ok: false, text: `There is no setting called ${name}; settings are: ${SETTING_NAMES.join(', ')}` }
+      // the lines of test commands as the command reads a list of them
+      const lines = Array.isArray(value) ? value.map(l => String(l).trim()).filter(Boolean) : undefined
+      const typed = lines ? (lines.length ? JSON.stringify(lines) : 'none') : String(value ?? '').trim() || (info.kind === 'commands' || info.kind === 'sets' ? 'none' : '')
+      const args = `${name} ${typed}`
+      const asked = parseSettingsCommand(args, S.N.name)
+      if (asked.kind === 'bad') return { ok: false, text: asked.message }
+      const no = await ownerRefusal()
+      if (no) return { ok: false, text: no }
+      return { ok: true, text: await command(`${S.N.name}-settings`, args) }
+    },
+    async def({ noun, name, action, fields = {} }) {
+      if (noun !== 'role' && noun !== 'kind') return { ok: false, text: `there are roles and task types, not ${String(noun)}` }
+      if (!DEF_ACTIONS.includes(action)) return { ok: false, text: `unknown action "${String(action)}": use ${DEF_ACTIONS.join(', ')}` }
+      if (action === 'save' && fields.description !== undefined && !fields.description.trim()) return { ok: false, text: `description is missing: say in a few words what ${noun === 'role' ? 'the role is for' : 'this task type is'}` }
+      const no = await ownerRefusal()
+      if (no) return { ok: false, text: no }
+      const given = defInput(noun, name, fields, noun === 'role' ? defNamed(S.roles, name)?.tools : undefined)
+      // add starts from the template a new one gets on the boards (as /<name>-settings role|type NAME add), save is one edit
+      const input = action === 'add' ? { action, name, ...(noun === 'role' ? NEW_ROLE_TEMPLATE : NEW_KIND_TEMPLATE), ...given } : action === 'save' ? { action: 'edit', name, ...given } : { action, name }
+      const r = noun === 'role' ? await changeRole(host, input) : await changeKind(host, input)
+      if (r.ok) await publish(host, await load(host))
+      return r
+    },
+    async project({ action, name, path, testCommands }) {
+      const no = await ownerRefusal()
+      if (no) return { ok: false, text: no }
+      const project = String(name ?? '').trim()
+      const tests = testCommands ? [...testCommands] : undefined
+      // a taken name is refused, as addProject refuses it; the lead's settings tool would move that project instead
+      if (action === 'add' && project && projectNames().includes(project)) return projectChanged(await addProject(host, project, path ?? '', tests))
+      if (action === 'add') return projectSaved({ ...(project ? { project } : {}), path: path ?? '', ...(tests ? { test_commands: tests } : {}) })
+      if (action === 'path') return projectSaved({ project, path: path ?? '' })
+      if (action === 'remove') return projectSaved({ project, remove: true })
+      if (action === 'tests') return projectSaved({ project, test_commands: tests ?? [] })
+      return { ok: false, text: `unknown action "${String(action)}": use add, path, tests or remove` }
+    },
+    async scoutSet({ name, field, value }) {
+      if (!SCOUT_FIELDS.includes(field)) return { ok: false, text: `a scout's ${String(field)} can't be set: set ${SCOUT_FIELDS.join(', ')}` }
+      if (!SCOUT_FILE_NAME.test(name)) return { ok: false, text: scoutFileNameError(name) }
+      const v = String(value ?? '').trim()
+      const none = field === 'model' || field === 'projects' ? 'none' : field === 'findings' ? 'default' : ''
+      const args = field === 'pause' || field === 'resume' ? `${name} ${field}` : `${name} ${field} ${v || none}`.trim()
+      const asked = parseCommand(`${S.N.name}-scout`, args, undefined, S.N.name)
+      if (asked?.kind === 'bad') return { ok: false, text: asked.message }
+      const no = await ownerRefusal()
+      if (no) return { ok: false, text: no }
+      const text = await command(`${S.N.name}-scout`, args)
+      return { ok: scoutHolds(scoutState.get(name), field, v), text }
+    },
     worktrees,
     quiet: () =>
       (S.startupDone || S.guardOnly) && agents.running() === 0 && !lead.busy() && workers.size === 0 && starting.size === 0 && queuedWorkers.size === 0 && finishing.size === 0 && approving.size === 0 && scoutRuns.size === 0 && checkerRuns.size === 0,

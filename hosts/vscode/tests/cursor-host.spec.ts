@@ -2,22 +2,23 @@
 // its worker as an SDK agent, a running worker takes messages, its question tool reaches the board, and the lead chat
 // wakes at once for an update. Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
 import type { AgentRunEnd } from '../../../hooks/app/symcc'
-import { HAND_BACK_TURNS, agentToolDefs, disallowedFor, runEnd, sdkAgents, withCursorPrompt } from '../agents'
+import { HAND_BACK_TURNS, agentToolDefs, allowedFor, disallowedFor, roleSkillsText, runEnd, sdkAgents, withCursorPrompt } from '../agents'
 import { leadChat, type LeadEvent } from '../lead'
 import { actionCommand, openCursorSession } from '../session'
 import type { PanelSize, PanelStep, PanelView } from '../protocol'
 import { PROTOCOL } from '../contract'
 import { addStep, readSteps, sessionMarkdown } from '../steps'
 import { CHECKER_SHOWN_CHARS, TIMELINE_SHOWN, panelView, taskSessions } from '../view'
-import type { PaneView } from '../../../hooks/app/state'
+import { askedWorkers, workers, type PaneView } from '../../../hooks/app/state'
+import { debriefing } from '../../../hooks/app/debrief'
 import { driveWarning, timelineTime } from '../../../hooks/board'
 import { modelInfos, type SdkRunResult, type SdkStep, type SdkToolVerdict } from '../sdk'
-import { copilotGuard } from '../guard'
+import { copilotGuard, cursorGuard, shellFolder } from '../guard'
 import { skillOf } from '../skills'
 import { parseLog, parseNumstat, parseWorktreeList } from '../worktrees'
 import { fakeSdk, until, type Turn } from './fake-sdk'
@@ -57,9 +58,14 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     return { status: 'finished', result: 'Looks fine.' }
   })
   const lead: LeadEvent[] = []
-  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-t1', onLead: e => void lead.push(e) })
+  const home = await mkdtemp('/tmp/symcc-cursor-home-')
+  await mkdir(`${home}/.cursor/skills/house-style`, { recursive: true })
+  await writeFile(`${home}/.cursor/skills/house-style/SKILL.md`, '---\nname: house-style\ndescription: how we write\n---\n')
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-t1', home, onLead: e => void lead.push(e) })
   try {
     await s.command('symcc-init')
+    await mkdir(`${repo}/.symcc/roles`, { recursive: true })
+    await writeFile(`${repo}/.symcc/roles/general.md`, '---\ndescription: plain work\nskills: house-style\n---\n')
     expect(await s.tool('settings', { test_commands: ['sh check.sh'] })).toContain('sh check.sh')
     expect(await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })).toContain('added T-1')
     await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
@@ -71,6 +77,9 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     expect(w.turns[0]!.text).toContain('ask_owner')
     expect(w.options.disallowedTools).toContain('task')
     expect(w.options.disallowedTools).not.toContain('edit')
+    expect(w.options.allowedTools).toContain('edit')
+    // its role's skill, named in the role file, is found in the user's skills and handed over by its SKILL.md
+    expect(w.turns[0]!.text).toContain(`- house-style: ${home}/.cursor/skills/house-style/SKILL.md`)
     expect((await git(repo, 'show', 'main:hello.txt')).stdout).toBe('hello from the fake worker\n')
 
     // the lead was woken with the news: a turn of its own, from symcc, with the lead guide in front of the first one
@@ -81,6 +90,7 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
+    await rm(home, { recursive: true, force: true })
   }
 }, 120_000)
 
@@ -104,6 +114,75 @@ test("a Cursor worker's ask_owner call reaches the board as a question for the o
     await rm(repo, { recursive: true, force: true })
   }
 }, 120_000)
+
+test("the owner's answer to a worker's question goes on in the same worker, in a turn in which it can write (T-1244): its follow-up after the hand-back only reads, and the turn with the answer is a working one", async () => {
+  const repo = await scratchRepo()
+  const sdk = fakeSdk(async t => {
+    if (isLead(t)) return { status: 'finished', result: 'Noted.' }
+    if (!isWorker(t)) return { status: 'finished', result: 'Looks fine.' }
+    // the follow-up after a hand-back (T-656) only reads
+    if (t.mode === 'plan') return { status: 'finished', result: 'none' }
+    // its first turn asks the owner; the turn with the owner's answer writes the file
+    if (!t.text.includes('The owner answered your question')) {
+      await t.agent.tools.ask_owner!.execute({ question: 'Which greeting should hello.txt hold?' })
+      return { status: 'finished', result: 'I asked the owner which greeting to write.' }
+    }
+    await writeFile(`${t.agent.options.cwd}/hello.txt`, 'hello from the fake worker\n')
+    return { status: 'finished', result: 'Wrote hello.txt with the greeting the owner chose.' }
+  })
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-answer' })
+  try {
+    await s.command('symcc-init')
+    await s.tool('settings', { test_commands: ['sh check.sh'] })
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), 60_000, 'T-1 to wait with the question')
+    // only once its follow-up about organizational memory has ended does the answer go back to the same worker
+    const asked = askedWorkers.get('T-1')!.agentId
+    const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
+    await until(() => worker.turns.length === 2 && !debriefing(asked), 20_000, 'the follow-up after the hand-back to end')
+    expect(await s.tool('change', { task: 'T-1', answer: 'the usual one' })).toContain('the answer went to the same worker')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
+
+    // one worker did it all: it asked, answered the follow-up in a plan turn, and wrote in the turn with the answer
+    expect(sdk.agents.filter(a => 'ask_owner' in a.tools).length).toBe(1)
+    expect(worker.turns.slice(0, 3).map(t => t.mode)).toEqual(['agent', 'plan', 'agent'])
+    expect(worker.turns[2]!.text).toContain('The owner answered your question: the usual one')
+    expect((await git(repo, 'show', 'main:hello.txt')).stdout).toBe('hello from the fake worker\n')
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 120_000)
+
+test('a finished SDK agent gets a follow-up that only reads, but one the engine holds as a running worker again gets a working turn, which says so and ends with the check of its files', async () => {
+  const sdk = fakeSdk(async t => ({ status: 'finished', result: `${t.mode}: ${t.text.slice(0, 40)}` }))
+  const ends: [string, AgentRunEnd][] = []
+  const checked: string[] = []
+  const agents = sdkAgents({ sdk, model: 'm', onEnd: (id, e) => void ends.push([id, e]), onTool: async () => '', handBack: async id => void checked.push(id) })
+  const a = await agents.spawn({ kind: 'worker', prompt: 'do it', name: 'w', description: 'T-1', cwd: '/tmp' })
+  const id = a.agentId!
+  try {
+    await until(() => ends.length === 1)
+    expect(checked).toEqual([id])
+    // it handed back, so the engine holds it no more: the follow-up about organizational memory is a plan turn, and no check of its files follows
+    await agents.followUp!(id, 'Anything for org-mem?')
+    await until(() => ends.length === 2)
+    expect(sdk.agents[0]!.turns[1]!.mode).toBe('plan')
+    expect(ends[1]![1].answer).toBe('plan: Anything for org-mem?')
+    expect(checked).toEqual([id])
+    // the owner answered its question: the engine holds it as its task's worker again, then sends the answer. The turn
+    // says agent: sent with no mode it would be a plan turn, like the one before it
+    workers.set(id, { task: 'T-1', worktree: '/tmp', branch: 'symcc/a-board/T-1', since: Date.now() })
+    await agents.followUp!(id, 'The owner answered your question: hi.')
+    await until(() => ends.length === 3)
+    expect([sdk.agents[0]!.turns[2]!.sentMode, sdk.agents[0]!.turns[2]!.mode]).toEqual(['agent', 'agent'])
+    expect(ends[2]![1].answer).toBe('agent: The owner answered your question: hi.')
+    expect(checked).toEqual([id, id])
+  } finally {
+    workers.delete(id)
+    await agents.stopAll()
+  }
+})
 
 test('a running SDK worker takes a message mid-turn (steer), a stop ends it as aborted, and a finished one gets a read-only follow-up', async () => {
   const sdk = fakeSdk(async t => {
@@ -154,10 +233,63 @@ test("an SDK agent's symcc tools: a worker's ask_owner, a scout's board tools, e
   expect(agentToolDefs('checker').map(d => d.name)).toEqual(['board', 'stats'])
   expect(disallowedFor({ kind: 'worker', tools: ['web'] })).toEqual(['task', 'generateImage'])
   expect(disallowedFor({ kind: 'scout' })).toEqual(['task', 'generateImage', 'webSearch', 'webFetch', 'edit', 'delete', 'applyAgentDiff'])
+  expect(sdk.agents[0]!.options.allowedTools).toEqual(allowedFor({ kind: 'worker' }))
   expect(withCursorPrompt({ kind: 'worker', prompt: '# Task T-1: x' })).toContain('ask_owner')
   expect(withCursorPrompt({ kind: 'worker', prompt: '# Task T-1: x' }).endsWith('\n\n# Task T-1: x')).toBe(true)
   expect(runEnd({ status: 'error', error: 'boom' }, false)).toEqual({ answer: 'the Cursor agent run ended with status error: boom', end: { reason: 'error' }, isAborted: false, tokens: undefined })
-  expect(runEnd({ status: 'finished', result: 'ok', usage: { inputTokens: 3, outputTokens: 4, cacheReadTokens: 5 } }, false).tokens).toEqual({ input: 3, output: 4, cache_read: 5 })
+  // the SDK's inputTokens hold the cache reads and writes too: symcc's input is what is left
+  expect(runEnd({ status: 'finished', result: 'ok', usage: { inputTokens: 7505, outputTokens: 40, cacheReadTokens: 2880, cacheWriteTokens: 100 } }, false).tokens).toEqual({ input: 4525, output: 40, cache_read: 2880, cache_write: 100 })
+})
+
+test("a message that reaches a worker after its turn ended isn't taken as sent: send fails, so the engine restarts the task instead", async () => {
+  const sdk = fakeSdk(async t => (await t.onCancel, { status: 'cancelled' }))
+  const create = sdk.create
+  sdk.create = async options => {
+    const a = await create(options)
+    return { ...a, send: async (text, so) => ({ ...(await a.send(text, so)), steer: async () => 'revert_to_followup' }) }
+  }
+  const agents = sdkAgents({ sdk, model: 'm', onEnd: () => undefined, onTool: async () => '' })
+  const w = await agents.spawn({ kind: 'worker', prompt: 'do it', name: 'w', description: 'T-1', cwd: '/tmp' })
+  await until(() => sdk.agents[0]?.turns.length === 1)
+  expect(await agents.send(w.agentId!, 'Wrap up now').then(() => 'sent', (e: Error) => e.message)).toBe(`${w.agentId}'s turn ended before the message reached it`)
+  await agents.stopAll()
+})
+
+test("an SDK agent's built-in tools are an allow list, and a worker is pointed at its role's skills", async () => {
+  // no delete tool: the SDK doesn't ask symcc's guard before a delete, so a worker deletes with rm in its checked shell
+  expect(allowedFor({ kind: 'worker' })).toEqual(['read', 'grep', 'glob', 'ls', 'semSearch', 'readLints', 'shell', 'await', 'readTodos', 'updateTodos', 'mcp', 'edit'])
+  expect(allowedFor({ kind: 'worker', tools: ['web'] }).slice(-2)).toEqual(['webSearch', 'webFetch'])
+  expect(allowedFor({ kind: 'scout' })).not.toContain('edit')
+  for (const chatOnly of ['task', 'askQuestion', 'generateImage']) expect(allowedFor({ kind: 'worker', tools: ['web'] })).not.toContain(chatOnly)
+
+  const skill = (name: string, path: string) => ({ name, description: '', path, scope: 'user' as const })
+  expect(roleSkillsText(['tdd', 'design', 'nope'], [skill('tdd', '/h/.cursor/skills/tdd/SKILL.md'), skill('Design pages', '/h/.agents/skills/design/SKILL.md')])).toBe(
+    "Your role's skills: read each one's SKILL.md before you start, and follow it.\n- tdd: /h/.cursor/skills/tdd/SKILL.md\n- Design pages: /h/.agents/skills/design/SKILL.md\nYour role's skills not found on this machine: nope.",
+  )
+  expect(roleSkillsText([], [skill('tdd', '/x/SKILL.md')])).toBe('')
+
+  const home = await mkdtemp('/tmp/symcc-skills-home-')
+  const project = await mkdtemp('/tmp/symcc-skills-project-')
+  try {
+    await mkdir(`${home}/.cursor/skills/tdd`, { recursive: true })
+    await writeFile(`${home}/.cursor/skills/tdd/SKILL.md`, '---\nname: tdd\ndescription: test first\n---\nWrite the test first.\n')
+    await mkdir(`${project}/.claude/skills/api`, { recursive: true })
+    await writeFile(`${project}/.claude/skills/api/SKILL.md`, '---\ndescription: the API rules\n---\n')
+    const sdk = fakeSdk(async () => ({ status: 'finished', result: 'done' }))
+    const agents = sdkAgents({ sdk, model: 'm', home, onEnd: () => undefined, onTool: async () => '' })
+    await agents.spawn({ kind: 'worker', prompt: '# Task T-1: x', name: 'w', description: 'T-1', cwd: project, skills: ['tdd', 'api', 'missing'] })
+    await agents.spawn({ kind: 'worker', prompt: '# Task T-2: y', name: 'w2', description: 'T-2', cwd: project })
+    await until(() => sdk.agents.length === 2 && sdk.agents.every(a => a.turns.length === 1))
+    const first = sdk.agents[0]!.turns[0]!.text
+    expect(first).toContain(`- tdd: ${home}/.cursor/skills/tdd/SKILL.md`)
+    expect(first).toContain(`- api: ${project}/.claude/skills/api/SKILL.md`)
+    expect(first.endsWith("Your role's skills not found on this machine: missing.")).toBe(true)
+    expect(sdk.agents[1]!.turns[0]!.text.endsWith('# Task T-2: y')).toBe(true)
+    await agents.stopAll()
+  } finally {
+    await rm(home, { recursive: true, force: true })
+    await rm(project, { recursive: true, force: true })
+  }
 })
 
 test('the lead chat: an idle lead starts at once, messages for a busy lead go together as its next turn, an urgent one goes into the running turn', async () => {
@@ -225,8 +357,16 @@ test("the lead chat on Cursor: it loads the project's and plugins' settings, a t
     await s.message('/tmp/x is full')
     await until(() => leadTurns().some(t => t.text.endsWith('/tmp/x is full')), 20_000, 'the plain message')
 
-    // the lead loads the project's and plugins' settings; a worker loads none, as before
+    // the owner chose plan, so the plain message's turn was a plan turn too; once the owner chooses agent again the
+    // next turn says so, since the SDK keeps a turn's mode for the next ones
+    expect(leadTurns().find(t => t.text.endsWith('/tmp/x is full'))!.mode).toBe('plan')
+    await s.lead.idle()
     s.lead.configure({ model: undefined, mode: 'agent' })
+    await s.message('now change it')
+    await until(() => leadTurns().some(t => t.text.endsWith('now change it')), 20_000, 'the turn after the owner chose agent again')
+    expect(leadTurns().find(t => t.text.endsWith('now change it'))!.mode).toBe('agent')
+
+    // the lead loads the project's and plugins' settings; a worker loads none, as before
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
     await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
     expect(sdk.agents.filter(a => 'add' in a.tools).map(a => a.options.settings)).toEqual([['project', 'plugins']])
@@ -340,6 +480,52 @@ test("before a Cursor worker hands back, files it changed outside its task are i
   await stubborn.stopAll()
 })
 
+test("with the tool list off (serve's --tool-list off) an SDK agent gets no allow list, only the deny list, as symcc 0.6.7 did", async () => {
+  const sdk = fakeSdk(async () => ({ status: 'finished', result: 'done' }))
+  const agents = sdkAgents({ sdk, model: 'm', onEnd: () => undefined, onTool: async () => '', toolList: false })
+  await agents.spawn({ kind: 'worker', prompt: 'do it', name: 'w', description: 'T-1', cwd: '/tmp', tools: ['web'] })
+  await agents.spawn({ kind: 'scout', prompt: 'look', name: 's', description: 'scout', cwd: '/tmp' })
+  await until(() => sdk.agents.length === 2 && sdk.agents.every(a => a.turns.length === 1))
+  expect(sdk.agents.map(a => a.options.allowedTools)).toEqual([undefined, undefined])
+  expect(sdk.agents.map(a => a.options.disallowedTools)).toEqual([disallowedFor({ kind: 'worker', tools: ['web'] }), disallowedFor({ kind: 'scout' })])
+  await agents.stopAll()
+})
+
+test("with the three switches off, a Cursor worker gets no allow list and no check before its calls, and hands back with no turn to undo its file outside the task, so the merge refuses its try; the lead gets no check either", async () => {
+  const repo = await scratchRepo()
+  await mkdir(`${repo}/.scratch`, { recursive: true })
+  await writeFile(`${repo}/.scratch/notes.md`, 'kept in git\n')
+  await git(repo, 'add', '.')
+  await git(repo, 'commit', '-qm', 'scratch notes')
+  const sdk = fakeSdk(async t => {
+    if (!isWorker(t) || t.mode === 'plan') return { status: 'finished', result: 'none' }
+    const dir = t.agent.options.cwd!
+    await writeFile(`${dir}/hello.txt`, 'hello from the fake worker\n')
+    await writeFile(`${dir}/.scratch/try.sh`, 'cat hello.txt\n')
+    return { status: 'finished', result: 'Wrote hello.txt.' }
+  })
+  sdk.guard = cursorGuard
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-switches-off', toolList: false, checkCalls: false, undoCheck: false })
+  try {
+    await s.command('symcc-init')
+    await s.tool('settings', { test_commands: ['sh check.sh'], auto_retries: 0 })
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(async () => (await board(repo)).tasks[0]?.status === 'failed', 60_000, 'T-1 to fail')
+    const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
+    expect([worker.options.allowedTools, worker.options.guard]).toEqual([undefined, undefined])
+    expect(worker.turns.filter(t => t.mode !== 'plan').length).toBe(1)
+    expect((await git(repo, 'ls-tree', '--name-only', 'main')).stdout).not.toContain('hello.txt')
+    expect(await s.tool('board', { task: 'T-1' })).toContain('.scratch/try.sh')
+
+    await s.message('hello')
+    await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
+    expect(sdk.agents.find(a => 'add' in a.tools)!.options.guard).toBe(undefined)
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 120_000)
+
 test("a worker's throwaway script in .scratch/, where the project keeps files in git, is undone before it hands back, and its task merges", async () => {
   const repo = await scratchRepo()
   await mkdir(`${repo}/.scratch`, { recursive: true })
@@ -425,6 +611,40 @@ test("the Worktrees page: a worker's folder against the branch it merges into, t
     await s.close()
     await rm(repo, { recursive: true, force: true })
     await rm(other, { recursive: true, force: true })
+  }
+}, 60_000)
+
+test("the Worktrees page on a board with projects: a worker's folder of a project's task and the project's own checkouts are listed too, also where the board's folder is no repository", async () => {
+  const base = await realpath(await mkdtemp('/tmp/symcc-cursor-trees-'))
+  const [root, api, mine] = [`${base}/board`, `${base}/api`, `${base}/api-mine`]
+  await mkdir(root)
+  await mkdir(api)
+  await git(api, 'init', '-q', '-b', 'main')
+  await writeFile(`${api}/a.txt`, 'one\n')
+  await git(api, 'add', '.')
+  await git(api, 'commit', '-qm', 'init')
+  const s = await openCursorSession({ root, sdk: fakeSdk(async () => ({ status: 'finished', result: 'ok' })), pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-trees-projects' })
+  try {
+    await s.command('symcc-init')
+    await s.mode('paused')
+    expect(await s.project({ action: 'add', name: '', path: api })).toEqual({ ok: true, text: `project api added: ${api}` })
+    const folder = `${root}/.symcc/worktrees/T-3`
+    await git(api, 'worktree', 'add', '-q', '-b', 'symcc/T-3', folder, 'main')
+    await writeFile(`${folder}/b.txt`, 'two\n')
+    await git(api, 'worktree', 'add', '-q', '-b', 'mine', mine, 'main')
+    const list = await s.worktrees.list()
+    expect(list.map(w => [w.kind, w.task ?? w.branch, w.where])).toEqual([
+      ['task', 'T-3', '.symcc/worktrees/T-3'],
+      ['other', 'main', api],
+      ['other', 'mine', mine],
+    ])
+    expect([list[0]!.untracked, list[0]!.files]).toEqual([1, []])
+    expect(await s.worktrees.diff(folder)).toContain('#   b.txt')
+    // a leftover folder of a task no longer on the board: the engine asks the board's own git, which doesn't have it
+    expect(await s.worktrees.remove(folder)).toBe(".symcc/worktrees/T-3 couldn't be removed: it is still there.")
+  } finally {
+    await s.close()
+    await rm(base, { recursive: true, force: true })
   }
 }, 60_000)
 
@@ -743,6 +963,70 @@ test("on Copilot's agents symcc's guard judges each tool call first: a worker's 
   }
 }, 120_000)
 
+test("on Cursor's agents the SDK asks symcc's guard before each shell command and file write: a worker's edit outside its task's files or its folder is refused, its commands are judged from the folder they run in, a stopped agent is refused, the lead's go on", async () => {
+  const repo = await scratchRepo()
+  const sdk = fakeSdk(async t => (isWorker(t) ? await t.onCancel.then(() => ({ status: 'cancelled' as const })) : { status: 'finished' as const, result: 'ok' }))
+  sdk.guard = cursorGuard
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-guard-sdk' })
+  const denied = (v: SdkToolVerdict) => (v && 'deny' in v ? v.deny : '')
+  try {
+    await s.command('symcc-init')
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
+    const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
+    const dir = worker.options.cwd
+    const guard = worker.options.guard!
+    const edit = (path: string) => guard({ toolName: 'edit', toolArgs: { path } })
+    const shell = (command: unknown, workingDirectory?: string) => guard({ toolName: 'shell', toolArgs: { command, ...(workingDirectory ? { workingDirectory } : {}) } })
+
+    expect(await edit(`${dir}/hello.txt`)).toBe(undefined)
+    expect(await edit('hello.txt')).toBe(undefined)
+    expect(denied(await edit(`${dir}/notes.txt`))).toContain("notes.txt is outside this task's files; it's recorded as a request to the owner")
+    expect(((await board(repo)).tasks[0] as { live?: { refused?: string[] } }).live?.refused).toEqual(['notes.txt'])
+    expect(denied(await edit(`${repo}/check.sh`))).toContain("check.sh is in the owner's copy of the project, outside your own folder")
+    expect(denied(await shell(`echo true > ${repo}/check.sh`, dir))).toContain('outside your own folder')
+    expect(await shell('cat hello.txt', dir)).toBe(undefined)
+    // the folder a command runs in is judged with it: the owner's copy (named in full, or from the worker's folder),
+    // a folder above the project; a folder inside the worker's own, and its own by another name, are its own
+    expect(denied(await shell('echo true > check.sh', repo))).toContain('outside your own folder')
+    expect(denied(await shell('echo true > check.sh', '../../..'))).toContain('outside your own folder')
+    expect(denied(await shell('ls', '/'))).toContain('above the project')
+    expect(await shell('cat hello.txt', `${dir}/src`)).toBe(undefined)
+    await symlink(dir, `${repo}/its-folder`)
+    expect(await shell('cat hello.txt', `${repo}/its-folder`)).toBe(undefined)
+    // a worker's git writes run only in its own folder or under /tmp
+    expect(denied(await shell('git commit -qm wip', '/usr'))).toContain('git in another folder')
+    expect(await shell('git commit -qm wip', dir)).toBe(undefined)
+    expect(await shell('git commit -qm wip')).toBe(undefined)
+    expect(denied(await shell(['rm', 'check.sh'], dir))).toContain("can't tell what this shell call would touch")
+    expect(denied(await guard({ toolName: 'delete', toolArgs: { path: `${dir}/hello.txt` } }))).toContain("can't tell what this delete call would touch")
+
+    await s.message('hello')
+    await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
+    const lead = sdk.agents.find(a => 'add' in a.tools)!.options.guard!
+    expect(await lead({ toolName: 'edit', toolArgs: { path: `${repo}/notes.txt` } })).toBe(undefined)
+    expect(await lead({ toolName: 'shell', toolArgs: { command: `echo hi > ${repo}/notes.txt`, workingDirectory: repo } })).toBe(undefined)
+    expect(await lead({ toolName: 'delete', toolArgs: {} })).toBe(undefined)
+
+    await s.act('T-1', 'pause')
+    expect(denied(await edit(`${dir}/hello.txt`))).toContain('stopped this agent')
+    expect(denied(await shell('ls', dir))).toContain('stopped this agent')
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 120_000)
+
+test("the folder a Cursor agent's shell call names is read as the SDK reads it: ~ is the home folder, a file URL is its path, a relative path starts at the agent's folder", () => {
+  expect(shellFolder('/w', '/p/./q/', '/home/me')).toBe('/p/q')
+  expect(shellFolder('/w', 'sub/../a', '/home/me')).toBe('/w/a')
+  expect(shellFolder('/w/x', '../..', '/home/me')).toBe('/')
+  expect(shellFolder('/w', '~', '/home/me')).toBe('/home/me')
+  expect(shellFolder('/w', '~/x', '/home/$&')).toBe('/home/$&/x')
+  expect(shellFolder('/w', '~other', '/home/me')).toBe('/w/~other')
+  expect(shellFolder('/w', 'file:///p/q%20r', '/home/me')).toBe('/p/q r')
+})
+
 test("Run now from the panel: a task that waits asks first and starts once told anyway; the owner's board actions go with their next message to the lead", async () => {
   const repo = await scratchRepo()
   const sdk = fakeSdk(async t => {
@@ -823,16 +1107,20 @@ test("organizational memory on the panel: its notes newest first in the board's 
   }
 }, 60_000)
 
-test("the engine process's first line is ready, with symcc's version and the protocol number", async () => {
+test("the engine process's first line is ready, with symcc's version, the protocol number and what became of the three switches: each on unless it says off", async () => {
   const repo = await scratchRepo()
   try {
     // stdin is empty, so the process ends right after it is ready
-    const r = await runCommand([process.execPath, `${PLUGIN_ROOT}/hosts/vscode/main.ts`, '--root', repo], { cwd: repo, timeoutMs: 30_000 })
-    const first = JSON.parse(r.stdout.split('\n')[0] ?? '') as unknown
+    const first = async (...args: string[]) => {
+      const r = await runCommand([process.execPath, `${PLUGIN_ROOT}/hosts/vscode/main.ts`, '--root', repo, ...args], { cwd: repo, timeoutMs: 30_000 })
+      return JSON.parse(r.stdout.split('\n')[0] ?? '') as unknown
+    }
     const version = (JSON.parse(await readFile(`${PLUGIN_ROOT}/.claude-plugin/plugin.json`, 'utf8')) as { version: string }).version
-    expect(first).toEqual({ event: 'ready', version, protocol: PROTOCOL })
+    expect(await first()).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: true, undoCheck: true } })
     expect(version).toMatch(/^\d+\.\d+\.\d+$/)
+    expect(await first('--tool-list', 'off', '--check-calls', 'off', '--undo-check', 'off')).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: false, checkCalls: false, undoCheck: false } })
+    expect(await first('--check-calls', 'off', '--tool-list', 'no', '--undo-check', 'on')).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: false, undoCheck: true } })
   } finally {
     await rm(repo, { recursive: true, force: true })
   }
-}, 40_000)
+}, 60_000)

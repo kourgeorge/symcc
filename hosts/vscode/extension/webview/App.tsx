@@ -1,23 +1,33 @@
 // The board panel, drawn like the workbench around it: VS Code's panel tabs (Now, Board, Worktrees, Scouts, Memory)
-// with the project, its counts and the mode switch at their right, and the page under them. Now is the lead's chat in
-// the main area and the work beside it as folding views, the way VS Code stacks views in a side bar: what needs the
-// owner (each decided in place when opened), what runs, what's next.
+// with the project, its counts, the mode switch and two title-bar buttons (Settings, How symcc works) at their right,
+// and the page under them. Now is the lead's chat in the main area and the work beside it as folding views, the way
+// VS Code stacks views in a side bar: what needs the owner (each decided in place when opened), what runs, what's next.
+// Settings and the Guide open in place of the tab's page, with no tab shown as selected.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelLane, PanelMode, PanelNeed, PanelOrgMem, PanelScout, PanelSize, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../../protocol'
+import type { EditorSettings } from '../../contract'
 import { LEAD_AGENT, addStep } from '../../steps'
 import { ask, onMessage, tell } from './bridge'
 import { LeadChat, useDismiss } from './chat'
+import { GuidePage } from './guide'
+import { SettingsPage } from './settings'
 import { Icon, IdleNote, Mark, Markdown, STATION_WORD, ago, duration, tokensWord, useNow } from './parts'
 import { TaskSession, latestStep, openSession, stepIcon, stepWords } from './session'
 import { Badge, Button, Collapsible, TabHeader, TabPanel, Tabs, Textarea, Textfield, focusMe, valueOf } from './ui'
 import { Worktrees, type WorktreeList } from './worktrees'
 
 type Page = BoardPage
+/** A page with a tab; Settings and the Guide open from their buttons at the tabs' right. */
+type TabPage = Exclude<Page, 'settings' | 'guide'>
+/** What a page brings into view as it opens: a task or a need, by id. A new one each time, so asking twice works. */
+export type Focus = { id: string }
 type Notice = { text: string; bad: boolean; at: number }
 export type Say = (text: string, bad?: boolean) => void
 export type Steps = Record<string, PanelStep[]>
 /** The lead chat's model and mode, the account's models, the slash commands, and whose agents run. */
-type Lead = { settings: LeadSettings; models: ModelInfo[]; slash: SlashItem[]; agents: { list: AgentChoice[]; current: string } }
+export type Lead = { settings: LeadSettings; models: ModelInfo[]; slash: SlashItem[]; agents: { list: AgentChoice[]; current: string } }
+/** What the extension tells of itself: its version, its settings (symcc.*) and the workspace's folders; null from an extension from before. */
+export type EditorInfo = { version: string; settings: EditorSettings; folders: string[] }
 
 /** The words of the board's empty list (hooks/core/panel.ts ALL_CLEAR). */
 const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what you want next.'] as const
@@ -32,6 +42,7 @@ export function useSymcc(onGo?: (page: Page, task?: string) => void) {
   const [steps, setSteps] = useState<Steps>({})
   const [lead, setLead] = useState<Lead>({ settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } })
   const [trees, setTrees] = useState<WorktreeList | null>(null)
+  const [editor, setEditor] = useState<EditorInfo | null>(null)
   const go = useRef(onGo)
   go.current = onGo
 
@@ -49,11 +60,12 @@ export function useSymcc(onGo?: (page: Page, task?: string) => void) {
       else if (m.type === 'agents') setLead(l => ({ ...l, agents: { list: m.list, current: m.current } }))
       else if (m.type === 'worktrees') setTrees({ list: m.list, atMs: m.atMs, ...(m.error ? { error: m.error } : {}) })
       else if (m.type === 'go') go.current?.(m.page, m.task)
+      else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders })
     })
     tell({ type: 'ready' })
     return off
   }, [])
-  return { view, chat, busy, engine, network, steps, lead, trees }
+  return { view, chat, busy, engine, network, steps, lead, trees, editor }
 }
 
 /** A short line that says how an action went, gone after a few seconds (an error stays longer). */
@@ -82,32 +94,54 @@ export function NoticeLine({ notice }: { notice: Notice | null }) {
   )
 }
 
-const PAGES: { page: Page; word: string }[] = [
+const PAGES: { page: TabPage; word: string }[] = [
   { page: 'now', word: 'Now' },
   { page: 'board', word: 'Board' },
   { page: 'trees', word: 'Worktrees' },
   { page: 'scouts', word: 'Scouts' },
   { page: 'memory', word: 'Memory' },
 ]
+const tabbed = (p: Page): p is TabPage => PAGES.some(x => x.page === p)
+
+/** The pages the title-bar buttons open; a pressed button goes back to the tab it opened over. */
+const ASIDE: { page: Exclude<Page, TabPage>; icon: string; word: string }[] = [
+  { page: 'settings', icon: 'settings-gear', word: 'Settings' },
+  { page: 'guide', icon: 'question', word: 'How symcc works' },
+]
 
 export function App() {
   const [page, setPage] = useState<Page>('now')
-  const [focus, setFocus] = useState<string | null>(null)
-  const { view, chat, busy, engine, network, steps, lead, trees } = useSymcc((p, task) => (setPage(p), task && setFocus(task)))
+  // the tab Settings and the Guide show over: vscode-tabs keeps it selected, so the tab list stays in the Tab order
+  const [tab, setTab] = useState<TabPage>('now')
+  const [focus, setFocus] = useState<Focus | null>(null)
+  const [section, setSection] = useState<string | undefined>()
+  const go = useCallback((p: Page, at: { task?: string; section?: string } = {}) => {
+    setPage(p)
+    if (tabbed(p)) setTab(p)
+    setFocus(at.task ? { id: at.task } : null)
+    setSection(at.section)
+  }, [])
+  const { view, chat, busy, engine, network, steps, lead, trees, editor } = useSymcc((p, task) => go(p, task ? { task } : {}))
   const [notice, say] = useNotice()
-  const openTask = useCallback((id: string) => (setPage('board'), setFocus(id)), [])
+  const openTask = useCallback((id: string) => go('board', { task: id }), [go])
+  const openSettings = useCallback((s?: string) => go('settings', s ? { section: s } : {}), [go])
   const needs = view?.counts.needs ?? 0
-  const at = Math.max(0, PAGES.findIndex(p => p.page === page))
+  const at = Math.max(0, PAGES.findIndex(p => p.page === tab))
+  const aside = ASIDE.find(a => a.page === page)
 
   const body = (p: Page): ReactNode =>
     !view ? null : p === 'now' ? (
-      <Now view={view} chat={chat} busy={busy} steps={steps} lead={lead} ready={engine.state === 'ready'} onSay={say} onTask={openTask} onPage={setPage} />
+      <Now view={view} chat={chat} busy={busy} steps={steps} lead={lead} ready={engine.state === 'ready'} focus={focus} onSay={say} onTask={openTask} onPage={go} />
     ) : p === 'board' ? (
       <Board view={view} steps={steps} focus={focus} onSay={say} onTask={openTask} />
     ) : p === 'trees' ? (
       <Worktrees view={view} steps={steps} trees={trees} onSay={say} onTask={openTask} />
     ) : p === 'scouts' ? (
       <Scouts scouts={view.scouts} onSay={say} />
+    ) : p === 'settings' ? (
+      <SettingsPage view={view} editor={editor} lead={lead} onSay={say} onPage={go} section={section} />
+    ) : p === 'guide' ? (
+      <GuidePage view={view} editor={editor} onSay={say} onPage={go} onSettings={openSettings} />
     ) : (
       <Memory mem={view.orgMem} onSay={say} />
     )
@@ -119,9 +153,9 @@ export function App() {
       ) : view && !view.on ? (
         <OffScreen view={view} onSay={say} />
       ) : view ? (
-        <Tabs panel selectedIndex={at} onVscTabsSelect={e => setPage(PAGES[e.detail.selectedIndex]?.page ?? 'now')} className="pages">
+        <Tabs panel selectedIndex={at} onVscTabsSelect={e => go(PAGES[e.detail.selectedIndex]?.page ?? 'now')} className={`pages${aside ? ' aside' : ''}`}>
           {PAGES.map(p => (
-            <TabHeader key={p.page} slot="header" panel>
+            <TabHeader key={p.page} slot="header" panel aria-selected={p.page === page ? 'true' : 'false'}>
               {p.word}
               {p.page === 'now' && !!needs && (
                 <Badge variant="tab-header-counter" title={`${needs} need${needs === 1 ? 's' : ''} you`}>
@@ -131,7 +165,7 @@ export function App() {
             </TabHeader>
           ))}
           <div slot="addons" className="tab-addons">
-            <Header view={view} onSay={say} />
+            <Header view={view} page={page} onToggle={p => go(p === page ? tab : p)} onSay={say} />
           </div>
           {PAGES.map(p => (
             <TabPanel key={p.page} panel className="page-panel">
@@ -143,6 +177,12 @@ export function App() {
               )}
             </TabPanel>
           ))}
+          {aside && (
+            <section className="page-panel" aria-label={aside.word}>
+              <Banners view={view} network={network} onSay={say} />
+              {body(page)}
+            </section>
+          )}
         </Tabs>
       ) : (
         <EngineScreen engine={{ state: 'starting' }} />
@@ -152,7 +192,7 @@ export function App() {
   )
 }
 
-function Header({ view, onSay }: { view: PanelView; onSay: Say }) {
+function Header({ view, page, onToggle, onSay }: { view: PanelView; page: Page; onToggle: (p: Exclude<Page, TabPage>) => void; onSay: Say }) {
   const c = view.counts
   return (
     <div className="head">
@@ -169,6 +209,13 @@ function Header({ view, onSay }: { view: PanelView; onSay: Say }) {
         {c.running} running · {c.next} up next · {c.doneToday} done today
       </span>
       <ModeMenu view={view} onSay={onSay} />
+      <span className="head-actions">
+        {ASIDE.map(a => (
+          <button key={a.page} type="button" className="icon-btn" title={a.word} aria-label={a.word} aria-pressed={page === a.page} onClick={() => onToggle(a.page)}>
+            <Icon name={a.icon} />
+          </button>
+        ))}
+      </span>
     </div>
   )
 }
@@ -357,21 +404,39 @@ export function EngineScreen({ engine }: { engine: EngineState }) {
   )
 }
 
+/** view.ts's words for a project with no board yet, and for a board turned off; any other `off` is a board turned off too. */
+const NOT_SET_UP = 'symcc is not set up in this project yet.'
+const TURNED_OFF = 'symcc is off in this project.'
+
+/** symcc is not on here: a project with no board is set up (/symcc-init), a board turned off is turned on (/symcc-enable). */
 export function OffScreen({ view, onSay }: { view: PanelView; onSay: Say }) {
   const [busy, setBusy] = useState(false)
-  const setUp = () => {
+  const run = (name: string) => {
     setBusy(true)
-    ask({ type: 'command', name: 'symcc-init' })
+    ask({ type: 'command', name })
       .then(t => onSay(t.split('\n')[0] ?? t), (e: Error) => onSay(e.message, true))
       .finally(() => setBusy(false))
   }
+  if (view.off !== NOT_SET_UP)
+    return (
+      <section className="welcome">
+        <Mark size={40} />
+        <h2>symcc is off in {view.project}</h2>
+        {/* a window turned off with /symcc-disable comes as the bare word 'off' (view.ts passes off_here on) */}
+        {view.off === 'off' ? <p>It was turned off in this window.</p> : view.off && view.off !== TURNED_OFF && <p>{view.off}</p>}
+        <p className="dim">The board and its tasks are kept as they are. Turn symcc on and the lead and the workers carry on.</p>
+        <Button disabled={busy} onClick={() => run('symcc-enable')} icon={busy ? 'loading' : 'play'} iconSpin={busy}>
+          Turn symcc on
+        </Button>
+      </section>
+    )
   return (
     <section className="welcome">
       <Mark size={40} />
       <h2>Set up symcc in {view.project}</h2>
       <p>{view.off}</p>
       <p className="dim">symcc keeps its board in .symcc/ in this project. You tell the lead what you want; it plans tasks, and workers do each one in its own git worktree. You decide what merges.</p>
-      <Button disabled={busy} onClick={setUp} icon={busy ? 'loading' : 'play'} iconSpin={busy}>
+      <Button disabled={busy} onClick={() => run('symcc-init')} icon={busy ? 'loading' : 'play'} iconSpin={busy}>
         Set up symcc here
       </Button>
     </section>
@@ -394,7 +459,7 @@ function useStacked() {
   return on
 }
 
-function Now({ view, chat, busy, steps, lead, ready, onSay, onTask, onPage }: { view: PanelView; chat: ChatItem[]; busy: boolean; steps: Steps; lead: Lead; ready: boolean; onSay: Say; onTask: (id: string) => void; onPage: (p: Page) => void }) {
+function Now({ view, chat, busy, steps, lead, ready, focus, onSay, onTask, onPage }: { view: PanelView; chat: ChatItem[]; busy: boolean; steps: Steps; lead: Lead; ready: boolean; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onPage: (p: Page) => void }) {
   const stacked = useStacked()
   return (
     <div className="now">
@@ -402,7 +467,7 @@ function Now({ view, chat, busy, steps, lead, ready, onSay, onTask, onPage }: { 
         <LeadChat chat={chat} news={view.news} lanes={view.lanes} busy={busy} lead={steps[LEAD_AGENT] ?? []} ready={ready} settings={lead.settings} models={lead.models} slash={lead.slash} agents={lead.agents} onSay={onSay} onTask={onTask} />
       </section>
       <aside className="now-views" aria-label="The work">
-        <WorkViews view={view} steps={steps} onSay={onSay} onTask={onTask} onMemory={() => onPage('memory')} stacked={stacked} />
+        <WorkViews view={view} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onMemory={() => onPage('memory')} stacked={stacked} />
       </aside>
     </div>
   )
@@ -411,15 +476,15 @@ function Now({ view, chat, busy, steps, lead, ready, onSay, onTask, onPage }: { 
 const NEXT_SHOWN = 8
 
 /**
- * The work as folding views, like a side bar's: what needs the owner (each opens to be decided in place), what runs
- * with what its agent does now, and what's next; the merged, the backlog and org-mem folded below. `lead` goes
- * after Needs you (the sidebar's lead). `stacked` (the views above the chat on a narrow page) folds Running and Up next
- * to their headers and counts.
+ * The work as folding views, like a side bar's: what needs the owner (each opens to be decided in place, `focus` among
+ * them opened and scrolled to), what runs with what its agent does now, and what's next; the merged, the backlog and
+ * org-mem folded below. `stacked` (the views above the chat on a narrow page) folds Running and Up next to their
+ * headers and counts.
  */
-export function WorkViews({ view, steps, onSay, onTask, onMemory, lead, compact = false, stacked = false }: { view: PanelView; steps: Steps; onSay: Say; onTask: (id: string) => void; onMemory?: () => void; lead?: ReactNode; compact?: boolean; stacked?: boolean }) {
+function WorkViews({ view, steps, focus, onSay, onTask, onMemory, stacked = false }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onMemory: () => void; stacked?: boolean }) {
   const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
   const merged = view.lanes.filter(l => l.doneMs !== undefined)
-  const next = view.next.slice(0, compact ? 4 : NEXT_SHOWN)
+  const next = view.next.slice(0, NEXT_SHOWN)
   const backlog = view.tasks.filter(t => t.status === 'backlog')
   return (
     <div className="views">
@@ -432,7 +497,7 @@ export function WorkViews({ view, steps, onSay, onTask, onMemory, lead, compact 
         {view.needs.length ? (
           <ul className="rows">
             {view.needs.map((n, i) => (
-              <NeedItem key={n.id} need={n} task={view.tasks.find(t => t.id === n.id)} first={i === 0} onSay={onSay} onTask={onTask} />
+              <NeedItem key={n.id} need={n} task={view.tasks.find(t => t.id === n.id)} first={i === 0} focus={focus} onSay={onSay} onTask={onTask} />
             ))}
           </ul>
         ) : (
@@ -441,7 +506,6 @@ export function WorkViews({ view, steps, onSay, onTask, onMemory, lead, compact 
           </p>
         )}
       </Collapsible>
-      {lead}
       <Collapsible heading="Running" open={!stacked} className="view">
         {!!view.counts.running && (
           <Badge slot="decorations" variant="counter">
@@ -455,7 +519,7 @@ export function WorkViews({ view, steps, onSay, onTask, onMemory, lead, compact 
             ))}
           </ul>
         ) : (
-          <IdleNote idle={view.idle} onTask={onTask} compact={compact} />
+          <IdleNote idle={view.idle} onTask={onTask} />
         )}
       </Collapsible>
       <Collapsible heading="Up next" open={!stacked} className="view">
@@ -487,7 +551,7 @@ export function WorkViews({ view, steps, onSay, onTask, onMemory, lead, compact 
           <p className="empty">Nothing waits to start.</p>
         )}
       </Collapsible>
-      {!compact && !!merged.length && (
+      {!!merged.length && (
         <Collapsible heading="Just merged" className="view">
           <Badge slot="decorations" variant="counter">
             {merged.length}
@@ -499,7 +563,7 @@ export function WorkViews({ view, steps, onSay, onTask, onMemory, lead, compact 
           </ul>
         </Collapsible>
       )}
-      {!compact && !!view.counts.backlog && (
+      {!!view.counts.backlog && (
         <Collapsible heading="Backlog" className="view">
           <Badge slot="decorations" variant="counter">
             {view.counts.backlog}
@@ -520,30 +584,35 @@ export function WorkViews({ view, steps, onSay, onTask, onMemory, lead, compact 
           </ul>
         </Collapsible>
       )}
-      {!compact && onMemory && (
-        <Collapsible heading="Organizational memory" className="view" description={`${view.orgMem.notes.length} / ${view.orgMem.max}`}>
-          <ul className="rows">
-            <li>
-              <button type="button" className="row" onClick={onMemory}>
-                <Icon name="book" />
-                <span className="title">{view.orgMem.notes.length ? 'All notes' : view.orgMem.empty}</span>
-              </button>
-            </li>
-          </ul>
-        </Collapsible>
-      )}
+      <Collapsible heading="Organizational memory" className="view" description={`${view.orgMem.notes.length} / ${view.orgMem.max}`}>
+        <ul className="rows">
+          <li>
+            <button type="button" className="row" onClick={onMemory}>
+              <Icon name="book" />
+              <span className="title">{view.orgMem.notes.length ? 'All notes' : view.orgMem.empty}</span>
+            </button>
+          </li>
+        </ul>
+      </Collapsible>
     </div>
   )
 }
 
-const NEED_ICON: Record<PanelNeed['kind'], string> = { question: 'comment-discussion', asks: 'question', files: 'file-add', time: 'watch', review: 'git-pull-request', answer: 'book', failed: 'error' }
+export const NEED_ICON: Record<PanelNeed['kind'], string> = { question: 'comment-discussion', asks: 'question', files: 'file-add', time: 'watch', review: 'git-pull-request', answer: 'book', failed: 'error' }
 
-/** One thing that needs the owner: a row that opens to decide it in place (the first one opens by itself). */
-export function NeedItem({ need, task, first = false, onSay, onTask }: { need: PanelNeed; task?: PanelTask; first?: boolean; onSay: Say; onTask: (id: string) => void }) {
+/** One thing that needs the owner: a row that opens to decide it in place (the first one opens by itself, and so does the one in `focus`). */
+export function NeedItem({ need, task, first = false, focus, onSay, onTask }: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: Focus | null; onSay: Say; onTask: (id: string) => void }) {
   const now = useNow(30_000)
-  const [open, setOpen] = useState(first)
+  const [open, setOpen] = useState(first || focus?.id === need.id)
+  const li = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (focus?.id !== need.id) return
+    setOpen(true)
+    li.current?.scrollIntoView({ block: 'nearest' })
+    li.current?.querySelector('button')?.focus()
+  }, [focus])
   return (
-    <li className={`need is-${need.kind}${open ? ' open' : ''}`}>
+    <li ref={li} className={`need is-${need.kind}${open ? ' open' : ''}`}>
       <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(o => !o)} title={need.title}>
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />
         <Icon name={NEED_ICON[need.kind]} />
@@ -663,7 +732,7 @@ function NeedBody({ need, task: of, onSay, onTask }: { need: PanelNeed; task?: P
   )
 }
 
-const LANE_ICON: Partial<Record<string, string>> = { queue: 'clock', tests: 'beaker', you: 'bell-dot' }
+export const LANE_ICON: Partial<Record<string, string>> = { queue: 'clock', tests: 'beaker', you: 'bell-dot' }
 
 /**
  * A running or just merged task as one row: where it is and for how long, and under it what its agent does now. A
@@ -767,7 +836,7 @@ const GROUPS: { key: string; title: string; has: (t: PanelTask) => boolean; open
   { key: 'dropped', title: 'Dropped', has: t => !t.needsYou && (t.status === 'dropped' || t.status === 'failed'), open: false },
 ]
 
-function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: Steps; focus: string | null; onSay: Say; onTask: (id: string) => void }) {
+function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void }) {
   const [filter, setFilter] = useState('')
   const f = filter.trim().toLowerCase()
   const tasks = f ? view.tasks.filter(t => `${t.id} ${t.title} ${t.kind} ${t.role}`.toLowerCase().includes(f)) : view.tasks
@@ -783,7 +852,7 @@ function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: 
       {GROUPS.map(g => {
         const xs = tasks.filter(g.has)
         if (!xs.length) return null
-        const open = g.open || !!f || xs.some(t => t.id === focus)
+        const open = g.open || !!f || xs.some(t => t.id === focus?.id)
         return (
           <Collapsible key={`${g.key}-${open}`} heading={g.title} open={open} className={`view is-${g.key}`}>
             <Badge slot="decorations" variant={g.key === 'needs' ? 'activity-bar-counter' : 'counter'}>
@@ -791,7 +860,7 @@ function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: 
             </Badge>
             <ul className="rows">
               {xs.map(t => (
-                <TaskRow key={t.id} task={t} steps={steps} focused={t.id === focus} onSay={onSay} onTask={onTask} />
+                <TaskRow key={t.id} task={t} steps={steps} focus={focus} onSay={onSay} onTask={onTask} />
               ))}
             </ul>
           </Collapsible>
@@ -803,7 +872,8 @@ function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: 
 
 const STATUS_ICON: Record<PanelTask['status'], string> = { backlog: 'archive', todo: 'circle-large-outline', doing: 'loading', paused: 'debug-pause', waiting: 'bell-dot', review: 'git-pull-request', failed: 'error', done: 'pass', dropped: 'circle-slash' }
 
-function TaskRow({ task, steps, focused, onSay, onTask }: { task: PanelTask; steps: Steps; focused: boolean; onSay: Say; onTask: (id: string) => void }) {
+function TaskRow({ task, steps, focus, onSay, onTask }: { task: PanelTask; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void }) {
+  const focused = focus?.id === task.id
   const [open, setOpen] = useState(focused)
   const [box, setBox] = useState<PanelAction | null>(null)
   const [text, setText] = useState('')
@@ -814,7 +884,7 @@ function TaskRow({ task, steps, focused, onSay, onTask }: { task: PanelTask; ste
     setOpen(true)
     li.current?.scrollIntoView({ block: 'center' })
     li.current?.querySelector('button')?.focus()
-  }, [focused])
+  }, [focus])
   const act = (a: PanelAction, words = '') => {
     setSending(a.label)
     ask({ type: 'act', task: task.id, action: a.id, ...(words ? { text: words } : {}) })
