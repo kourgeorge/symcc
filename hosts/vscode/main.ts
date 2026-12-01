@@ -9,13 +9,15 @@
 //   {"op":"slash"|"models"|"worktrees"|"lead-set"|"lead-stop"|"summarize"|"worktree-diff"|"worktree-remove",...}
 // In a terminal (stdin is a TTY) it is a small chat instead: a line goes to the lead, "/tool <name> [json]" runs one of
 // the lead's tools, "/<command> [args]" a slash command (e.g. /symcc-init), and "/quit" ends.
-import { basename, dirname, resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { openCursorSession, type CursorSession } from './session'
 import { cursorSdk } from './sdk'
 import { copilotSdk } from './copilot'
 import { copilotGuard, cursorGuard } from './guard'
+import { noSandboxHere, noSandboxHereText, sandboxSetting } from './sandboxes'
 import { MODES, PANEL_ACTIONS, openBoard } from './board'
 import type { LeadChoice, LeadEvent } from './lead'
 import type { Sdk, SdkImage, SdkModel } from './sdk'
@@ -139,9 +141,22 @@ async function main() {
   const say = (line: string) => void process.stdout.write(`${line}\n`)
   const debug = process.env.SYMCC_DEBUG ? (line: string) => void process.stderr.write(`[symcc] ${line}\n`) : undefined
   const sdk = sdkFor(opts.agents)
+  const asked = sandboxSetting(opts.sandbox, opts['sandbox-writable'], homedir())
+  // the workers' sandbox wraps the Cursor SDK's shell calls only (./sandboxes.ts): GitHub Copilot's workers have none
+  const cursor = opts.agents === undefined || opts.agents === 'cursor'
+  // why the workers' commands run without the sandbox the owner asked for (said once, when serve starts): the agents
+  // are not Cursor's, or this machine can't make one
+  const noSandbox = !asked
+    ? undefined
+    : !cursor
+      ? `symcc.sandbox is on, but symcc's sandbox is for Cursor's agents only: ${sdk.name}'s workers run their shell commands without it.`
+      : await noSandboxHere().then(why => (why ? noSandboxHereText(why) : undefined))
+  const sandbox = noSandbox ? undefined : asked
+  if (noSandbox) debug?.(noSandbox)
   const root = opts.root ?? process.cwd()
   const pluginRoot = opts['plugin-root'] ?? PLUGIN_ROOT
-  const ready: ReadyEvent = { event: 'ready', version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL }
+  // the ready line says what became of --sandbox on, so an extension that asked knows this symcc heard it
+  const ready: ReadyEvent = { event: 'ready', version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...(asked ? { sandbox: !!sandbox } : {}) }
   const env = process.env
   let session: CursorSession | undefined
   const board = openBoard({
@@ -172,6 +187,9 @@ async function main() {
     onOpen: () => (tty ? undefined : board.onOpen()),
     onStep: (agent, step) => (tty ? undefined : board.onStep(agent, step)),
     ...(debug ? { log: debug } : {}),
+    // the Cursor SDK's login is not for the workers' commands: the folder it is kept in shows empty to them, and the
+    // key in the environment is dropped from theirs
+    ...(sandbox ? { sandbox: { ...sandbox, hide: [join(homedir(), '.cursor', 'sdk')], unset: ['CURSOR_API_KEY'] } } : {}),
   }))
   let stopping: Promise<void> | undefined
   const stop = (why?: string) =>
@@ -188,6 +206,7 @@ async function main() {
   lines.on('close', () => stop('the editor closed symcc'))
   if (!tty) {
     out(ready)
+    if (noSandbox) out({ event: 'editor', action: { do: 'notify', level: 'warning', text: noSandbox } })
     void board.start().catch(err => debug?.(`the board didn't start: ${(err as Error).message}`))
     lines.on('line', line => {
       if (!line.trim()) return
@@ -225,6 +244,7 @@ async function main() {
     return
   }
   say(`symcc on ${sdk.name}, project ${opts.root ?? process.cwd()}. Type to the lead; /tool <name> [json], /<command> [args], /quit.`)
+  if (noSandbox) say(`* ${noSandbox}`)
   lines.on('line', line => {
     const t = line.trim()
     if (!t) return

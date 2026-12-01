@@ -13,9 +13,13 @@
 // holding <div id="root">, and acquireVsCodeApi for the messages.
 //
 // Command line: node serve.mjs --root <project> [--agents <name>] [--lead-model <id>] [--worker-model <id>]
-//               [--state-dir <folder>] [--plugin-root <symcc>]
+//               [--state-dir <folder>] [--plugin-root <symcc>] [--sandbox on] [--sandbox-writable <folders>]
 //   --agents      whose agents run the lead and the workers ("cursor" when absent); serve lists the choices (AgentChoice)
 //   --state-dir   where serve keeps the window's chat and the lead's settings (the editor's storage for the workspace)
+//   --sandbox     "on": each worker's shell commands run in a sandbox where they can write only in its own folder and
+//                 /tmp, for Cursor's agents on Linux (bubblewrap) and macOS; where there is none, serve says why in a
+//                 notice, and its ready line says which it is ("off" when absent)
+//   --sandbox-writable  more folders those commands may write: full paths joined by ":" (";" on Windows), ~ for home
 // Environment:  HTTPS_PROXY, HTTP_PROXY, NO_PROXY (and lower case): the proxy serve's network calls go through.
 //               CURSOR_RIPGREP_PATH: the editor's ripgrep, for the Cursor agents' search tool.
 //               COPILOT_CLI_PATH: the GitHub Copilot CLI to run Copilot's agents with (else copilot on the PATH).
@@ -32,8 +36,13 @@ export type Surface = 'panel' | 'side'
 /** A page of the board panel. */
 export type BoardPage = 'now' | 'board' | 'trees' | 'scouts' | 'memory'
 
-/** serve's first line on stdout: which symcc it is and which contract it speaks. */
-export type ReadyEvent = { event: 'ready'; version: string; protocol: number }
+/**
+ * serve's first line on stdout: which symcc it is and which contract it speaks. `sandbox` is there only when serve was
+ * started with --sandbox on: whether the workers' shell commands run in the sandbox (false: they can't here, and a
+ * notice says why). A symcc from before the sandbox takes no notice of --sandbox and sends no `sandbox`: an extension
+ * that asked for it then tells the owner.
+ */
+export type ReadyEvent = { event: 'ready'; version: string; protocol: number; sandbox?: boolean }
 
 /** What serve asks the editor to do. */
 export type EditorAction =

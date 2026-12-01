@@ -74,6 +74,8 @@ The sidebar shows the board at a glance. Its badge counts what needs you.
 | `symcc.pluginPath` | The symcc folder to run, instead of the newest installed one. |
 | `symcc.nodePath` | A Node.js 22.13 or newer to run symcc with, instead of the editor's own. |
 | `symcc.proxy` | A proxy for the agents' servers (empty: `http.proxy`, then `HTTPS_PROXY`). |
+| `symcc.sandbox` | Run each worker's shell commands in a sandbox where they can write only in its own folder and `/tmp` (Cursor's agents, on Linux with bubblewrap and on macOS). It limits where they write, not what they read or reach on the network. Off by default. |
+| `symcc.sandboxWritable` | More folders those sandboxed commands may write, such as tool caches (`~/.npm`, `~/.bun/install/cache`). |
 | `symcc.notify` | A notification when something new needs you while the board is out of view. |
 
 ## Updating

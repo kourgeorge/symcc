@@ -22,6 +22,7 @@ import type { Sdk, SdkImage, SdkModelInfo, SdkStep, SdkTool } from './sdk'
 import { checkerOf, panelView } from './view'
 import { LEAD_AGENT, addStep, isWords, sessionPath } from './steps'
 import { listSkills, skillMessage } from './skills'
+import { noSandboxText, workerSandboxes, type WorkerSandboxesOptions } from './sandboxes'
 import { projectWorktrees, type Worktrees } from './worktrees'
 import type { PanelActionId, PanelMode, PanelStep, PanelView, SlashItem } from './protocol'
 import { appendFile, mkdir } from 'node:fs/promises'
@@ -87,6 +88,8 @@ export type CursorSessionOptions = {
   log?: (line: string) => void
   /** the user's home folder, for the user's skills (the process's when absent) */
   home?: string
+  /** symcc.sandbox: each worker's shell commands run in a sandbox (./sandboxes.ts), with these folders it may also write or must not read and these variables it does not get; absent: no sandbox */
+  sandbox?: Omit<WorkerSandboxesOptions, 'onNoSandbox' | 'log'>
 }
 
 export type CursorSession = {
@@ -184,6 +187,17 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     o.onStep?.(agent, step)
   }
   const guard = o.sdk.guard
+  // a machine that can't sandbox the workers is told of once, on the board and in the log
+  const sandbox = o.sandbox
+    ? workerSandboxes({
+        ...o.sandbox,
+        log,
+        onNoSandbox: (agentId, why) => {
+          log(`workers are not sandboxed on this machine: ${why}`)
+          onStep(agentId, { kind: 'status', text: noSandboxText(why) })
+        },
+      })
+    : undefined
   const agents = sdkAgents({
     sdk: o.sdk,
     model: o.workerModel ?? o.sdk.defaultModel,
@@ -194,6 +208,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     handBack: agentId => handBackNote(ref.host!, agentId),
     log,
     ...(guard ? { guard: (agentId: string, dir: string) => guard({ host: ref.host!, dir, agentId }) } : {}),
+    ...(sandbox ? { sandbox } : {}),
   })
   const leadTools = (): Record<string, SdkTool> =>
     Object.fromEntries(

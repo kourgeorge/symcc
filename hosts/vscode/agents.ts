@@ -16,6 +16,7 @@ import { S, workers } from '../../hooks/app/state'
 import type { Sdk, SdkAgent, SdkRun, SdkRunResult, SdkStep, SdkTool, SdkToolGuard } from './sdk'
 import { RETRY_DELAYS_MS, pause, resumeText, retryingText, serviceError, serviceErrorText } from './retry'
 import { listSkills, type Skill } from './skills'
+import type { WorkerSandboxes } from './sandboxes'
 
 /** How many more turns a worker gets to undo its files outside its task before it hands back. */
 export const HAND_BACK_TURNS = 2
@@ -71,6 +72,9 @@ export function roleSkillsText(names: readonly string[], skills: readonly Skill[
   ].join('\n')
 }
 
+/** The folders outside the project worker `a` may write: an errand's, which its start names as full paths (a change task's files are relative to its folder). */
+export const outsideFolders = (a: Pick<HostAgentStart, 'files'>): string[] => (a.files ?? []).filter(f => f.startsWith('/'))
+
 /** Role models in Claude Code's words mean "symcc's default" here; any other name is a model id of the SDK's. */
 const CLAUDE_MODEL_WORDS = /^(opus|sonnet|haiku|inherit|default)$/i
 
@@ -94,6 +98,8 @@ export type SdkAgentsOptions = {
   onTool: (agentId: string, tool: string, input: Record<string, unknown>) => Promise<string>
   /** symcc's guard for agent `agentId` in folder `dir`, when the SDK can check a call before it runs (Sdk.guard) */
   guard?: (agentId: string, dir: string) => SdkToolGuard
+  /** symcc.sandbox: each worker's shell commands run in its sandbox (./sandboxes.ts), and its first prompt says so; the lead, scouts and checkers are left as they are */
+  sandbox?: WorkerSandboxes
   /** each step of agent `agentId`'s turns as it happens */
   onStep?: (agentId: string, s: SdkStep) => void
   /**
@@ -114,7 +120,7 @@ export type SdkAgentsOptions = {
 export type SdkAgents = Host['agents'] & {
   /** how many runs go on now */
   running: () => number
-  /** ends every run (they end as aborted) and lets go of every agent */
+  /** ends every run (they end as aborted) and lets go of every agent, and of the workers' sandboxes */
   stopAll: (graceMs?: number) => Promise<void>
 }
 
@@ -183,6 +189,8 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
     e.agent = { ...e.agent, status: end.isAborted ? 'killed' : end.end.reason === 'answer' ? 'completed' : 'failed' }
     done()
     log(`${id} ended: ${e.agent.status}`)
+    // a worker's sandbox goes with its turn (its own /tmp is removed); what follows does not wait for that
+    if (e.start.kind === 'worker') void o.sandbox?.release(id)
     try {
       o.onEnd(id, end)
     } catch (err) {
@@ -196,12 +204,15 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       const e: Entry = { agent: { id, kind: a.kind === 'worker' ? 'worker' : 'scout', status: 'pending', name: a.name, description: a.description }, start: a, killed: false, ended: Promise.resolve() }
       const model = a.model && !CLAUDE_MODEL_WORDS.test(a.model) ? a.model : o.model
       const cwd = a.cwd ?? S.root
-      e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), allowedTools: allowedFor(a), ...(o.guard ? { guard: o.guard(id, cwd) } : {}) })
+      const sandbox = a.kind === 'worker' ? o.sandbox : undefined
+      const checked = o.guard?.(id, cwd)
+      const guard = sandbox ? sandbox.guard(checked ?? (async () => undefined), id, cwd, outsideFolders(a)) : checked
+      e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), allowedTools: allowedFor(a), ...(guard ? { guard } : {}) })
       entries.set(id, e)
       log(`${id} started (${a.kind}, ${model}) in ${cwd}`)
       const home = o.home ?? homedir()
       const skills = a.skills?.length ? roleSkillsText(a.skills, [...(await listSkills(cwd, home)), ...(S.root && S.root !== cwd ? await listSkills(S.root, undefined) : [])]) : ''
-      void turn(id, e, withCursorPrompt(a) + (skills ? `\n\n${skills}` : ''))
+      void turn(id, e, withCursorPrompt(a) + (skills ? `\n\n${skills}` : '') + (sandbox ? `\n\n${sandbox.note(outsideFolders(a))}` : ''))
       return { agentId: id }
     },
     list: async () => [...entries.values()].map(e => e.agent),
@@ -240,6 +251,7 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       }
       await Promise.race([Promise.all(live.map(e => e.ended)), new Promise(r => setTimeout(r, graceMs))])
       await Promise.all([...entries.values()].map(e => e.sdk?.close().catch(() => undefined)))
+      await o.sandbox?.close()
     },
   }
 }

@@ -8,7 +8,7 @@ import * as path from 'node:path'
 import * as fs from 'node:fs'
 import { homedir } from 'node:os'
 import { Engine } from './engine'
-import { NODE_NEEDED, SETTING, choose, describe, devCopy, editorRipgrep, nodeFits, places, type Copy } from './find'
+import { NODE_NEEDED, SETTING, choose, describe, devCopy, editorRipgrep, nodeFits, places, sandboxUnheard, type Copy } from './find'
 import { PROTOCOL, type BoardPage, type EditorAction, type EngineState, type ExtensionToWebview, type Surface } from '../../contract'
 
 /** Text serve shows read-only (a diff, an agent's session): closing it never asks to save. */
@@ -44,7 +44,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     const lead = conf().get<string>('leadModel')
     const worker = conf().get<string>('workerModel')
     const state = ctx.storageUri?.fsPath
-    return [...(agents ? ['--agents', agents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : [])]
+    // machine settings (package.json): a project's own settings can't turn the sandbox off or open folders in it
+    const listed = conf().get<unknown>('sandboxWritable')
+    const writable = Array.isArray(listed) ? listed.filter((f): f is string => typeof f === 'string' && !!f.trim()).map(f => f.trim()) : []
+    const sandbox = conf().get<boolean>('sandbox') === true ? ['--sandbox', 'on', ...(writable.length ? ['--sandbox-writable', writable.join(path.delimiter)] : [])] : []
+    return [...(agents ? ['--agents', agents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : []), ...sandbox]
   }
 
   // the symcc copy serve runs from, or why there is none
@@ -177,7 +181,14 @@ export function activate(ctx: vscode.ExtensionContext) {
         post({ type: 'engine', engine: s } satisfies ExtensionToWebview)
         if (s.state === 'ready') for (const w of waiting.splice(0)) w()
       },
-      ready: r => out.appendLine(`symcc ${r.version} is up, speaking protocol ${r.protocol}`),
+      ready: r => {
+        out.appendLine(`symcc ${r.version} is up, speaking protocol ${r.protocol}${r.sandbox === undefined ? '' : `; the workers' sandbox is ${r.sandbox ? 'on' : 'not possible here'}`}`)
+        // an older symcc does not know --sandbox on: the owner must not think the workers are sandboxed
+        const unheard = sandboxUnheard(conf().get<boolean>('sandbox') === true, r, copy?.from ?? '')
+        if (!unheard) return
+        out.appendLine(unheard)
+        void vscode.window.showWarningMessage(unheard, 'Show the log').then(pick => pick && out.show())
+      },
       webview: (m, surface) => post(m, surface),
       editor: a => void editor(a).catch(err => out.appendLine(`couldn't ${a.do}: ${(err as Error).message}`)),
       log: line => out.appendLine(line),
@@ -321,7 +332,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     }),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (['symcc.pluginPath', 'symcc.nodePath'].some(k => e.affectsConfiguration(k))) return void restart()
-      const again = ['symcc.agents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy'].some(k => e.affectsConfiguration(k))
+      const again = ['symcc.agents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy', 'symcc.sandbox', 'symcc.sandboxWritable'].some(k => e.affectsConfiguration(k))
       if (again && engine.state.state !== 'stopped') void engine.restart()
     }),
     { dispose: () => void engine.stop() },

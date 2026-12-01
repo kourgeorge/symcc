@@ -2,7 +2,7 @@
 // holds, the newest copy whose contract fits, and the one message when none does. Run with `npx -y bun test ./tests/`
 // in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { CLAUDE, COPILOT, OPENCODE, choose, compareVersions, describe, devCopy, editorRipgrep, nodeFits, places, type Copy, type FindFs } from '../extension/src/find'
+import { CLAUDE, COPILOT, OPENCODE, choose, compareVersions, describe, devCopy, editorRipgrep, nodeFits, places, sandboxUnheard, type Copy, type FindFs } from '../extension/src/find'
 
 /** Files by path; a folder lists what is under it; `links` maps a link to its target. */
 function memFs(files: Record<string, string>, links: Record<string, string> = {}): FindFs {
@@ -62,6 +62,15 @@ test("the newest copy whose contract fits wins; else one message says what to up
   expect(choose([c('0.5.30', OPENCODE), c('0.7.0', CLAUDE, 2)], speaks).problem).toEqual({ kind: 'new', text: 'symcc 0.7.0 from Claude Code is newer than this extension: it speaks protocol 2, and the extension speaks 1. Update the symcc extension.' })
   expect(choose([c('0.5.41', CLAUDE, 0)], { low: 1, high: 2 }).problem?.text).toBe('symcc 0.5.41 from Claude Code is too old for this extension: it speaks protocol 0, and the extension speaks 1 to 2. Update symcc: claude plugin marketplace update symcc && claude plugin update symcc@symcc.')
   expect(choose([], speaks)).toEqual({ copies: [] })
+})
+
+test("symcc.sandbox on, and a symcc from before the sandbox (its ready line says nothing of it): the owner is told the workers are not sandboxed, and how to update; nothing when the setting is off, or serve heard it", () => {
+  const old = { version: '0.6.7' }
+  expect(sandboxUnheard(true, old, CLAUDE)).toBe(
+    "symcc.sandbox is on, but symcc 0.6.7 from Claude Code is from before the sandbox: its workers' shell commands run without it. Update symcc: claude plugin marketplace update symcc && claude plugin update symcc@symcc.",
+  )
+  expect(sandboxUnheard(true, old, '')).toBe("symcc.sandbox is on, but symcc 0.6.7 is from before the sandbox: its workers' shell commands run without it. Update symcc: install a newer symcc.")
+  expect([sandboxUnheard(false, old, CLAUDE), sandboxUnheard(true, { version: '0.6.8', sandbox: true }, CLAUDE), sandboxUnheard(true, { version: '0.6.8', sandbox: false }, CLAUDE)]).toEqual([undefined, undefined, undefined])
 })
 
 test('versions compare part by part; Node 22.13 or newer runs serve', () => {
