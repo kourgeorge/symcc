@@ -15,7 +15,7 @@ export const board: Board = {
   auto_retries: '2',
   enabled: 'on',
   test_commands: ['npm test', 'npm run lint'],
-  docs_test_commands: [],
+  test_sets: JSON.stringify([{ name: 'docs', when: ['docs/', 'README.md'], commands: ['npm run check-links'] }]),
   test_minutes: '10',
   tests_with_changes: 'ask',
   checker: 'on',
@@ -41,7 +41,7 @@ const INFO: Info[] = [
   { name: 'auto_retries', label: 'Retries on failure', kind: 'number', about: 'How many new tries a task gets on its own after failing tests: 0-10.', default: '2', range: '0-10', min: 0, max: 10 },
   { name: 'enabled', label: 'Symcc on', kind: 'onoff', about: 'Whether symcc works at all in this project.', default: 'on', range: 'on / off', choices: ONOFF('symcc works as normal', 'symcc rests'), ownerOnly: true },
   { name: 'test_commands', label: 'Test commands', kind: 'commands', about: 'Shell commands that must all pass before work is merged: one line, or up to 5 as a list.', default: 'none', range: 'one shell line, or a list of up to 5 lines' },
-  { name: 'docs_test_commands', label: 'Docs test commands', kind: 'commands', about: 'Run instead of the test commands when only prose changed, such as a docs link check.', default: 'none', range: 'one shell line, or a list of up to 5 lines' },
+  { name: 'test_sets', label: 'Test sets', kind: 'sets', about: 'Named sets of test commands, each run only when a change touches the files its "when" lists (no "when": always).', default: 'none', range: 'a JSON list of {name, when, commands}' },
   { name: 'test_minutes', label: 'Time per test', kind: 'number', about: 'How long each test command may run before it fails: 1-120 minutes.', default: '10', range: '1-120', min: 1, max: 120 },
   { name: 'tests_with_changes', label: 'Code without tests', kind: 'untested', about: 'What happens to a change that edits code but no test file.', default: 'ask', range: 'off / ask / review', choices: choices([['off', 'off', 'not checked'], ['ask', 'ask', 'it merges, and the lead is told it had no test'], ['review', 'review', 'it waits for your review instead of merging']]) },
   { name: 'checker', label: 'Checker', kind: 'onoff', about: 'Whether a fresh checker tries to break each change before it joins the merge queue.', default: 'off', range: 'off / on', choices: ONOFF('a checker looks at each change first', 'changes go straight on') },
@@ -53,7 +53,7 @@ const INFO: Info[] = [
 
 const GROUPS: [string, string, string[]][] = [
   ['Work', 'How work runs: the mode, how many workers, how long and how often they retry.', ['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled']],
-  ['Checks before merging', 'The tests and checks a change passes before it is merged.', ['test_commands', 'docs_test_commands', 'test_minutes', 'tests_with_changes', 'checker']],
+  ['Checks before merging', 'The tests and checks a change passes before it is merged.', ['test_commands', 'test_sets', 'test_minutes', 'tests_with_changes', 'checker']],
   ['Scouts', 'What scouts do with what they find.', ['scout_findings']],
   ['Board and alerts', 'The board panel and how symcc tells you something happened.', ['notify', 'open_on_start', 'archive_days']],
 ]
@@ -62,6 +62,10 @@ const UNIT: Record<string, string> = { max_minutes: ' min', test_minutes: ' min'
 function setting(x: Info): PanelSetting {
   const v = board[x.name] ?? ''
   if (Array.isArray(v)) return { ...x, value: v.join('\n'), lines: v, shown: v.length ? v.join(' · ') : 'none', isDefault: !v.length }
+  if (x.kind === 'sets') {
+    const sets: { name: string; when?: string[]; commands: string[] }[] = v ? JSON.parse(v) : []
+    return { ...x, value: v, shown: sets.map(s => `${s.name} [${s.when?.join(', ') ?? 'always'}]: ${s.commands.join(' ; ')}`).join(' · ') || 'none', isDefault: !sets.length }
+  }
   const label = x.choices?.find(c => c.value === v)?.label
   const isDefault = x.kind === 'mode' ? v === 'auto' : x.name === 'notify' ? v === 'sound 2' : v === x.default
   return { ...x, value: v, shown: label ?? `${v}${UNIT[x.name] ?? ''}`, isDefault }

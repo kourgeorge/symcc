@@ -130,14 +130,15 @@ export type PanelScout = {
   file?: string
 }
 
-/** A board setting's kind (hooks/core/settings.ts SettingKind): shell lines, a whole number, on/off, or one of its choices. */
-export type PanelSettingKind = 'commands' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested'
+/** A board setting's kind (hooks/core/settings.ts SettingKind): shell lines, test sets, a whole number, on/off, or one of its choices. */
+export type PanelSettingKind = 'commands' | 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested'
 
 /**
  * One board setting as the Settings page shows it, in the board's words (hooks/core/settings.ts SETTINGS, settingAbout,
  * choiceNote). It is kept in the board's file (.symcc/board.json), so it is the same in every window on the project.
- * `value` is as stored ("3", "on", "review"), and for test commands `lines` holds the lines; `shown` is as the owner
- * reads it ("45 min", "approve merge"); `isDefault`: the board holds its default.
+ * `value` is as stored ("3", "on", "review"); for test commands `lines` holds the lines, and for test sets `value` is
+ * their JSON list ('' for none); `shown` is as the owner reads it ("45 min", "approve merge"); `isDefault`: the board
+ * holds its default.
  */
 export type PanelSetting = {
   name: string
@@ -399,7 +400,7 @@ export type FromWebview =
   | { type: 'open-file'; path: string; line?: number }
   | { type: 'worktrees' }
   | { type: 'worktree'; id: number; path: string; action: WorktreeAction; file?: string }
-  /** a board setting, as the owner changes it (/symcc-settings NAME VALUE): `value` as typed ("5", "on", "review"), or the lines of test commands */
+  /** a board setting, as the owner changes it (/symcc-settings NAME VALUE): `value` as typed ("5", "on", "review", test sets as their JSON list), or the lines of test commands */
   | { type: 'setting'; id: number; name: string; value: string | string[] }
   /** a role's or task type's file, as the owner: add one, save its fields, turn it on or off, put symcc's back (reset), or remove the project's own */
   | { type: 'def'; id: number; noun: 'role' | 'kind'; name: string; action: 'add' | 'save' | 'on' | 'off' | 'reset' | 'remove'; fields?: DefFields }

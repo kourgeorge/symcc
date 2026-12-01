@@ -5,7 +5,7 @@
 // rules are the engine's.
 import { join } from 'node:path'
 import type { PaneView } from '../../hooks/app/state'
-import { SETTING_GROUPS, bestNotify, emptyBoard, groupHint, groupSettings, isFinished, mergeKinds, mergeRoles, settingChoices, settingRowValue, settingShown, settingValue, viewAsBoard, type Board, type BoardTask, type KindDef, type RoleDef, type SettingInfo } from '../../hooks/board'
+import { SETTING_GROUPS, bestNotify, emptyBoard, groupHint, groupSettings, isFinished, mergeKinds, mergeRoles, settingChoices, settingRowValue, settingShown, settingValue, testSetsShort, viewAsBoard, type Board, type BoardTask, type KindDef, type RoleDef, type SettingInfo } from '../../hooks/board'
 import { type BrokenDef, type DefSource, brokenLabel, brokenNamed, defNamed, defSource } from '../../hooks/core/def-files'
 import { choiceNote, settingAbout } from '../../hooks/core/setting-notes'
 import type { AgentChoice, PanelDefSource, PanelKind, PanelProject, PanelRole, PanelSafety, PanelSetting, PanelSettingGroup, PanelSettings } from './protocol'
@@ -36,7 +36,8 @@ const SOURCE: Record<DefSource, PanelDefSource> = { 'built-in': 'built-in', repl
  */
 export function panelSetting(x: SettingInfo, b: Partial<Board>, notifyChoices?: readonly string[]): PanelSetting {
   const now = settingValue(b, x.name)
-  const lines = x.kind === 'commands' ? [...(b[x.name as 'test_commands' | 'docs_test_commands'] ?? [])] : undefined
+  const lines = x.kind === 'commands' ? [...(b[x.name as 'test_commands'] ?? [])] : undefined
+  const sets = x.kind === 'sets' ? (b[x.name as 'test_sets'] ?? []) : undefined
   const picks = x.kind === 'onoff' ? ['on', 'off'] : settingChoices(x.name, notifyChoices)
   const cantPlay = x.kind === 'notify' && !picks.includes(now)
   const choice = (value: string) => ({ value, label: settingShown(x.name, value), ...(choiceNote(x.name, value) ? { note: choiceNote(x.name, value) } : {}) })
@@ -45,9 +46,9 @@ export function panelSetting(x: SettingInfo, b: Partial<Board>, notifyChoices?: 
     name: x.name,
     label: x.label,
     kind: x.kind,
-    value: lines ? lines.join('\n') : now,
+    value: lines ? lines.join('\n') : sets ? (sets.length ? JSON.stringify(sets) : '') : now,
     ...(lines ? { lines } : {}),
-    shown: lines ? lines.join(' · ') || 'none' : settingRowValue(x.name, now),
+    shown: lines ? lines.join(' · ') || 'none' : sets ? testSetsShort(sets) : settingRowValue(x.name, now),
     about: settingAbout(x.name),
     default: x.default,
     range: x.range,

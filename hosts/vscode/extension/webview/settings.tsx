@@ -86,6 +86,8 @@ const WORKFLOW_ICON: Record<string, string> = { code: 'git-merge', investigation
 const ALWAYS_ON: Record<'role' | 'kind', string[]> = { role: ['general'], kind: ['change', 'investigation'] }
 const CHECKER = 'checker'
 const MAX_COMMANDS = 5
+/** How many test sets a board keeps (hooks/core/settings.ts MAX_TEST_SETS). */
+const MAX_SETS = 10
 /** A role's or task type's name (hooks/core/def-files.ts DEF_NAME), and a project's (hooks/core/board-file.ts isProjectName). */
 const DEF_NAME = /^[A-Za-z0-9_-]{1,64}$/
 const PROJECT_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,199}$/
@@ -760,11 +762,98 @@ function ListEdit({ items, max, noun, placeholder, disabled, pick, onSave }: { i
   )
 }
 
+/* ---------- test sets ---------- */
+
+/** One test set (hooks/core/board-file.ts TestSet): a name, the files whose change runs it (none: every change), its commands. */
+type TestSet = { name: string; when?: string[]; commands: string[] }
+/** A test set as the owner edits it: `when` as typed, the patterns joined by commas. */
+type SetDraft = { name: string; when: string; commands: string[] }
+
+/** The test sets in a test_sets value: its JSON list, '' for none. */
+function setsOf(value: string): TestSet[] {
+  try {
+    const a: unknown = value ? JSON.parse(value) : []
+    return Array.isArray(a) ? (a as TestSet[]) : []
+  } catch {
+    return []
+  }
+}
+const draftOf = (s: TestSet): SetDraft => ({ name: s.name, when: (s.when ?? []).join(', '), commands: s.commands })
+function setOf(d: SetDraft): TestSet {
+  const when = d.when.split(',').map(w => w.trim()).filter(Boolean)
+  return { name: d.name.trim(), ...(when.length ? { when } : {}), commands: d.commands }
+}
+
+/** Test sets, edited as a draft and saved all at once as the JSON list the board keeps ('' for none). */
+function SetsEdit({ sets, onSave }: { sets: TestSet[]; onSave: (value: string) => void }) {
+  const [drafts, setDrafts] = useState<SetDraft[] | null>(null)
+  const list = drafts ?? sets.map(draftOf)
+  const put = (i: number, d: SetDraft | null) => setDrafts(list.flatMap((x, j) => (j !== i ? [x] : d ? [d] : [])))
+  const names = list.map(d => d.name.trim())
+  const problem = names.some(n => !n) ? 'Each set needs a name.' : names.some((n, i) => names.indexOf(n) !== i) ? 'Two sets have the same name.' : list.some(d => !d.commands.length) ? 'Each set needs at least one command.' : ''
+  const save = () => (onSave(drafts?.length ? JSON.stringify(drafts.map(setOf)) : ''), setDrafts(null))
+  return (
+    <div className="set-list-edit">
+      {list.length ? (
+        list.map((d, i) => (
+          <div key={i} className="set-edit">
+            <dl className="set-form">
+              <dt>Name</dt>
+              <dd>
+                <Textfield className="set-mono" aria-label={`The name of set ${i + 1}`} value={d.name} onInput={e => put(i, { ...d, name: valueOf(e) })} />
+              </dd>
+              <dt>Runs when</dt>
+              <dd>
+                <Textfield className="set-wide set-mono" aria-label={`The files that run set ${i + 1}`} placeholder="site/, docs/" value={d.when} onInput={e => put(i, { ...d, when: valueOf(e) })} />
+                <span className="set-note">A change touches one of these files or folders, joined by commas; empty: every change.</span>
+              </dd>
+              <dt>Commands</dt>
+              <dd>
+                <ListEdit items={d.commands} max={MAX_COMMANDS} noun="command" placeholder="Add a command, such as sh tests/build-site.sh" onSave={commands => put(i, { ...d, commands })} />
+              </dd>
+            </dl>
+            <div className="set-actions">
+              <Button secondary icon="trash" onClick={() => put(i, null)}>
+                Remove the set
+              </Button>
+            </div>
+          </div>
+        ))
+      ) : (
+        <p className="set-empty">None yet: a merge runs the test commands only.</p>
+      )}
+      <div className="set-actions">
+        {list.length < MAX_SETS && (
+          <Button secondary icon="add" onClick={() => setDrafts([...list, { name: '', when: '', commands: [] }])}>
+            Add a test set
+          </Button>
+        )}
+        {drafts && (
+          <>
+            <Button disabled={!!problem} onClick={save}>
+              Save the test sets
+            </Button>
+            <Button secondary onClick={() => setDrafts(null)}>
+              Cancel
+            </Button>
+          </>
+        )}
+      </div>
+      {drafts && problem && (
+        <p className="set-invalid" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  )
+}
+
 /* ---------- the board's settings ---------- */
 
 /** The value a board setting holds when the owner set none, from its `default` in the owner's words ("auto merge", "45", "none"). */
 function defaultOf(x: PanelSetting): string | string[] | null {
   if (x.kind === 'commands') return []
+  if (x.kind === 'sets') return ''
   const d = x.default.trim()
   const c = x.choices?.find(c => c.value === d || c.label === d) ?? x.choices?.find(c => d.startsWith(`${c.value} `) || d.startsWith(`${c.label} `))
   if (c) return c.value
@@ -835,6 +924,8 @@ function BoardItem({ ctx, x }: { ctx: Ctx; x: PanelSetting }) {
         <NumberField label={x.label} value={typeof value === 'string' ? value : ''} min={x.min} max={x.max} unit={unit} onSave={change} />
       ) : x.kind === 'commands' ? (
         <ListEdit items={Array.isArray(value) ? value : []} max={MAX_COMMANDS} noun="command" placeholder="Add a command, such as npm test" onSave={change} />
+      ) : x.kind === 'sets' ? (
+        <SetsEdit sets={setsOf(typeof value === 'string' ? value : '')} onSave={change} />
       ) : x.kind === 'onoff' ? (
         <Check checked={value === 'on'} onChange={on => change(on ? 'on' : 'off')}>
           {x.about}

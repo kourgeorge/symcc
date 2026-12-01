@@ -492,7 +492,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       if (info?.name !== name) return { ok: false, text: `There is no setting called ${name}; settings are: ${SETTING_NAMES.join(', ')}` }
       // the lines of test commands as the command reads a list of them
       const lines = Array.isArray(value) ? value.map(l => String(l).trim()).filter(Boolean) : undefined
-      const typed = lines ? (lines.length ? JSON.stringify(lines) : 'none') : String(value ?? '').trim() || (info.kind === 'commands' ? 'none' : '')
+      const typed = lines ? (lines.length ? JSON.stringify(lines) : 'none') : String(value ?? '').trim() || (info.kind === 'commands' || info.kind === 'sets' ? 'none' : '')
       const args = `${name} ${typed}`
       const asked = parseSettingsCommand(args, S.N.name)
       if (asked.kind === 'bad') return { ok: false, text: asked.message }

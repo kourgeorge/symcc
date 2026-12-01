@@ -71,7 +71,7 @@ test("the board's settings come in the board's categories with their hints, each
   ])
   expect(groups.map(g => g.settings.map(x => x.name))).toEqual([
     ['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled'],
-    ['test_commands', 'docs_test_commands', 'test_minutes', 'tests_with_changes', 'checker'],
+    ['test_commands', 'test_sets', 'test_minutes', 'tests_with_changes', 'checker'],
     ['scout_findings'],
     ['notify', 'open_on_start', 'archive_days'],
   ])
@@ -95,7 +95,9 @@ test("the board's settings come in the board's categories with their hints, each
   expect(settingOf(v, 'max_parallel')).toMatchObject({ value: '3', shown: '3', isDefault: true })
   expect([settingOf(v, 'archive_days').shown, settingOf(viewOf(), 'archive_days').shown, settingOf(viewOf({ archive_days: 1 }), 'archive_days').shown]).toEqual(['never', '14 days', '1 day'])
   expect(settingOf(v, 'test_commands')).toMatchObject({ value: 'npm test\nnpm run lint', lines: ['npm test', 'npm run lint'], shown: 'npm test · npm run lint', isDefault: false })
-  expect(settingOf(v, 'docs_test_commands')).toMatchObject({ value: '', lines: [], shown: 'none', isDefault: true })
+  expect(settingOf(v, 'test_sets')).toMatchObject({ kind: 'sets', value: '', shown: 'none', isDefault: true })
+  const sets = [{ name: 'site', when: ['site/'], commands: ['sh tests/build-site.sh'] }]
+  expect(settingOf(viewOf({ test_sets: sets }), 'test_sets')).toMatchObject({ value: JSON.stringify(sets), shown: 'site [site/]: sh tests/build-site.sh', isDefault: false })
   expect(settingOf(v, 'checker')).toMatchObject({ value: 'on', isDefault: false, choices: [{ value: 'on', label: 'on', note: choiceNote('checker', 'on') }, { value: 'off', label: 'off', note: choiceNote('checker', 'off') }] })
   // only the owner turns symcc on or off; the lead can't
   expect(groups.flatMap(g => g.settings).filter(x => x.ownerOnly).map(x => [x.name, x.value])).toEqual([['enabled', 'on']])
@@ -241,11 +243,16 @@ test("a setting changed on the page goes as /symcc-settings NAME VALUE does: the
     // one line is one shell command, whatever it holds
     expect(await s.setting({ name: 'test_commands', value: ['[ -f a ] && cd web && npm test'] })).toEqual({ ok: true, text: 'test_commands set to ["[ -f a ] && cd web && npm test"]' })
     expect((await board()).test_commands).toEqual(['[ -f a ] && cd web && npm test'])
-    expect(await s.setting({ name: 'docs_test_commands', value: [] })).toEqual({ ok: true, text: 'docs_test_commands set to none' })
+    const sets = [{ name: 'site', when: ['site/'], commands: ['sh tests/build-site.sh'] }]
+    expect((await s.setting({ name: 'test_sets', value: JSON.stringify(sets) })).ok).toBe(true)
+    expect((await board()).test_sets).toEqual(sets)
+    expect(await s.setting({ name: 'test_sets', value: '[{"name": "site"}]' })).toMatchObject({ ok: false })
+    expect((await s.setting({ name: 'test_sets', value: '' })).ok).toBe(true)
+    expect((await board()).test_sets).toBe(undefined)
     expect((await s.setting({ name: 'mode', value: 'review' })).text).toMatch(/^mode set to approve merge: /)
     expect(await s.setting({ name: 'checker', value: 'on' })).toEqual({ ok: true, text: 'checker set to on' })
     expect(await s.setting({ name: 'max_parallel', value: 'many' })).toEqual({ ok: false, text: 'max_parallel must be a whole number, 1-8' })
-    expect(await s.setting({ name: 'branch', value: 'main' })).toEqual({ ok: false, text: 'There is no setting called branch; settings are: test_commands, docs_test_commands, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled' })
+    expect(await s.setting({ name: 'branch', value: 'main' })).toEqual({ ok: false, text: 'There is no setting called branch; settings are: test_commands, test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled' })
     expect([(await board()).max_parallel, (await board()).mode, (await board()).checker]).toEqual([5, 'review', true])
     const shown = (name: string) => s.view().settings?.groups.flatMap(g => g.settings).find(x => x.name === name)
     await until(() => shown('max_parallel')?.value === '5' && shown('checker')?.value === 'on', 10_000, 'the page to show the new values')
