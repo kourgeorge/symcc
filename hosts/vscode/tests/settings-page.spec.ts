@@ -340,7 +340,10 @@ test("a scout changed on the page goes as /symcc-scout NAME ... does: paused, re
     await s.command('symcc-init')
     const bugs = () => s.view().scouts.find(x => x.name === 'bugs')
     expect(await s.scoutSet({ name: 'bugs', field: 'resume' })).toEqual({ ok: true, text: 'bugs resumed: it runs every hour again' })
-    expect(await s.scoutSet({ name: 'bugs', field: 'pause' })).toEqual({ ok: true, text: "bugs paused: it doesn't run on its timer until you resume it (run now still runs it)" })
+    // a scout run may be going when this runs (the engine can start one at once), and then the text adds that its run finishes first
+    const paused = await s.scoutSet({ name: 'bugs', field: 'pause' })
+    expect(paused.ok).toBe(true)
+    expect(paused.text.replace('; the run going now finishes first', '')).toBe("bugs paused: it doesn't run on its timer until you resume it (run now still runs it)")
     expect(await s.scoutSet({ name: 'bugs', field: 'every', value: '30' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min' })
     expect(await s.scoutSet({ name: 'bugs', field: 'model', value: 'gpt-5.5' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min, model gpt-5.5' })
     expect(await s.scoutSet({ name: 'bugs', field: 'findings', value: 'backlog' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min, model gpt-5.5, findings → backlog' })

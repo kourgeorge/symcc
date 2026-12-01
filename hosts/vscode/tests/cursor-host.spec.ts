@@ -140,7 +140,18 @@ test("the owner's answer to a worker's question goes on in the same worker, in a
     const asked = askedWorkers.get('T-1')!.agentId
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
     await until(() => worker.turns.length === 2 && !debriefing(asked), 20_000, 'the follow-up after the hand-back to end')
-    expect(await s.tool('change', { task: 'T-1', answer: 'the usual one' })).toContain('the answer went to the same worker')
+    // the engine may still be testing and merging the hand-back's check ("try again in a moment"): try again until it is over
+    let sent = ''
+    await until(async () => {
+      try {
+        sent = await s.tool('change', { task: 'T-1', answer: 'the usual one' })
+        return true
+      } catch (e) {
+        if (!String(e).includes('try again in a moment')) throw e
+        return false
+      }
+    }, 20_000, 'the answer to be taken')
+    expect(sent).toContain('the answer went to the same worker')
     await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
 
     // one worker did it all: it asked, answered the follow-up in a plan turn, and wrote in the turn with the answer
