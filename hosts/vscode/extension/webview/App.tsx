@@ -404,21 +404,39 @@ export function EngineScreen({ engine }: { engine: EngineState }) {
   )
 }
 
+/** view.ts's words for a project with no board yet, and for a board turned off; any other `off` is a board turned off too. */
+const NOT_SET_UP = 'symcc is not set up in this project yet.'
+const TURNED_OFF = 'symcc is off in this project.'
+
+/** symcc is not on here: a project with no board is set up (/symcc-init), a board turned off is turned on (/symcc-enable). */
 export function OffScreen({ view, onSay }: { view: PanelView; onSay: Say }) {
   const [busy, setBusy] = useState(false)
-  const setUp = () => {
+  const run = (name: string) => {
     setBusy(true)
-    ask({ type: 'command', name: 'symcc-init' })
+    ask({ type: 'command', name })
       .then(t => onSay(t.split('\n')[0] ?? t), (e: Error) => onSay(e.message, true))
       .finally(() => setBusy(false))
   }
+  if (view.off !== NOT_SET_UP)
+    return (
+      <section className="welcome">
+        <Mark size={40} />
+        <h2>symcc is off in {view.project}</h2>
+        {/* a window turned off with /symcc-disable comes as the bare word 'off' (view.ts passes off_here on) */}
+        {view.off === 'off' ? <p>It was turned off in this window.</p> : view.off && view.off !== TURNED_OFF && <p>{view.off}</p>}
+        <p className="dim">The board and its tasks are kept as they are. Turn symcc on and the lead and the workers carry on.</p>
+        <Button disabled={busy} onClick={() => run('symcc-enable')} icon={busy ? 'loading' : 'play'} iconSpin={busy}>
+          Turn symcc on
+        </Button>
+      </section>
+    )
   return (
     <section className="welcome">
       <Mark size={40} />
       <h2>Set up symcc in {view.project}</h2>
       <p>{view.off}</p>
       <p className="dim">symcc keeps its board in .symcc/ in this project. You tell the lead what you want; it plans tasks, and workers do each one in its own git worktree. You decide what merges.</p>
-      <Button disabled={busy} onClick={setUp} icon={busy ? 'loading' : 'play'} iconSpin={busy}>
+      <Button disabled={busy} onClick={() => run('symcc-init')} icon={busy ? 'loading' : 'play'} iconSpin={busy}>
         Set up symcc here
       </Button>
     </section>

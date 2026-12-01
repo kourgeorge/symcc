@@ -11,7 +11,8 @@ const theme = new URLSearchParams(location.search).get('theme')
 document.body.classList.add(theme === 'light' ? 'vscode-light' : 'vscode-dark')
 const state = new URLSearchParams(location.search).get('state')
 if (new URLSearchParams(location.search).get('surface') === 'side') document.body.dataset.surface = 'side'
-if (state === 'off') (window as unknown as { __off: boolean }).__off = true
+// ?state=off: no board here yet; ?state=disabled: a board symcc was turned off on
+if (state === 'off' || state === 'disabled') (window as unknown as { __off: boolean }).__off = true
 // ?agents=copilot: the lead and the workers on GitHub Copilot's agents
 const copilot = new URLSearchParams(location.search).get('agents') === 'copilot'
 // ?page=settings (or guide, board, …): the panel opens at that page
@@ -270,7 +271,7 @@ function busyView(): PanelView {
   const off = (window as unknown as { __off?: boolean }).__off
   return {
     on: !off,
-    ...(off ? { off: 'symcc is not set up in this project yet.' } : {}),
+    ...(off ? { off: state === 'disabled' ? 'symcc is off in this project.' : 'symcc is not set up in this project yet.' } : {}),
     project: 'billing-service',
     branch: 'main',
     mode,
@@ -478,6 +479,11 @@ window.acquireVsCodeApi = () => ({
       reply('symcc restarted with the new proxy.')
       later(450, () => send({ type: 'network', problem: null }))
       return
+    }
+    if (msg.type === 'command' && msg.name === 'symcc-enable') {
+      ;(window as unknown as { __off: boolean }).__off = false
+      reply('symcc is on again in this project.')
+      return later(450, () => send({ type: 'view', view: view() }))
     }
     if (msg.type === 'command' && msg.name === 'symcc-drive') {
       drives = true
