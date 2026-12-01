@@ -208,7 +208,8 @@ export type WebviewToExtension =
   | { type: 'api-key'; provider: string; forget?: boolean }
 
 /**
- * What the extension sends the webview itself: where serve is, the page to show after the panel opened, the answer to a
+ * What the extension sends the webview itself: where serve is, the page to show after the panel opened (`go`; on the
+ * Settings page, its `task` names the section to open at, such as "models"), the answer to a
  * pick-folder, and `editor`: its version, its settings, the workspace's folders (the first is the board's) and the
  * symcc it runs (its version, where it came from: a harness or symcc.pluginPath, and its folder), after the webview's
  * ready and whenever one changes. An extension from before sends no `editor`: the Settings page then shows no way to

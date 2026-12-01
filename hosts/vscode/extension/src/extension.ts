@@ -384,6 +384,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     await conf()
       .update('providers', v.providers.length ? v.providers : undefined, vscode.ConfigurationTarget.Global)
       .then(undefined, (err: Error) => void vscode.window.showWarningMessage(`symcc couldn't change symcc.providers: ${err.message}`))
+    // the page waits for this answer, and the editor says nothing when the value written is the one it had
+    post(editorInfo())
   }
   /** Sets the key of `id` as the Settings page asked ("cursor": the Cursor API key), or forgets it (`forget`). */
   function apiKey(id: unknown, forget: boolean) {
@@ -440,7 +442,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       return void vscode.window.showWarningMessage(`symcc couldn't add ${p.name} to symcc.providers: ${(err as Error).message}`)
     }
     if (key) await keepKey(p.id, key)
-    if (copy && !problem) openBoard('settings')
+    if (copy && !problem) openBoard('settings', 'models')
     void vscode.window.showInformationMessage(p.models.length ? `Added ${p.name}: the model menus list its models under its name.` : `Added ${p.name}. Fetch its models on the board's Settings page, under Models.`)
   }
 
