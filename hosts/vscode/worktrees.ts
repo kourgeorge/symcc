@@ -1,7 +1,9 @@
 // The project's git worktrees for the board panel's Worktrees page: each worker's folder (<dir>/worktrees/<task>), the
 // project itself and any other checkout of the repo (the owner's own), with where each stands against the branch it
-// is compared with. Everything here only reads git, except removing a finished task's folder (removeLeftover), which
-// goes through the engine's own removeWorktree and its rules.
+// is compared with. A board with projects (other repositories in its table) has their worktrees too: a worker's folder
+// of a project's task is a worker's folder like the others, and the project's own checkouts are other checkouts.
+// Everything here only reads git, except removing a finished task's folder (removeLeftover), which goes through the
+// engine's own removeWorktree and its rules.
 import { realpath, stat } from 'node:fs/promises'
 import { basename, relative, sep } from 'node:path'
 import { homedir } from 'node:os'
@@ -124,18 +126,24 @@ export type Worktrees = {
   remove: (path: string) => Promise<string>
 }
 
-/** The project's worktrees, read with git through `$` (its tasks from `tasks()`, its home branch from `home()`). */
-export function projectWorktrees($: Host, root: string, tasks: () => readonly SymccTask[], home: () => string): Worktrees {
+/**
+ * The project's worktrees, read with git through `$` (its tasks from `tasks()`, its home branch from `home()`): those
+ * of each repository in `repos()`, the board's folder `root` and the projects' (a folder that is no repository, as a
+ * workspace board's, has none).
+ */
+export function projectWorktrees($: Host, root: string, tasks: () => readonly SymccTask[], home: () => string, repos: () => readonly string[] = () => [root]): Worktrees {
   let reading: Promise<{ worktrees: PanelWorktree[]; forks: Map<string, string> }> | undefined
   const read = async () => {
-    const listed = await git($, ['worktree', 'list', '--porcelain'], root, 30_000).catch(() => null)
-    if (!listed || listed.exitCode !== 0) throw new Error(`git couldn't list the worktrees${listed?.stderr ? `: ${listed.stderr.trim().slice(0, 200)}` : ''}`)
+    const lists = await Promise.all([...new Set([root, ...repos()])].map(repo => git($, ['worktree', 'list', '--porcelain'], repo, 30_000).catch(() => null)))
+    const listed = lists.filter(l => l?.exitCode === 0)
+    if (!listed.length) throw new Error(`git couldn't list the worktrees${lists[0]?.stderr ? `: ${lists[0].stderr.trim().slice(0, 200)}` : ''}`)
     const [main, own] = await Promise.all([real(root), real(`${root}/${S.N.worktrees}`)])
     const byId = new Map(tasks().map(t => [t.id, t]))
-    const entries = parseWorktreeList(listed.stdout).filter(e => !e.bare)
+    const found = await Promise.all(listed.flatMap(l => parseWorktreeList(l!.stdout).filter(e => !e.bare)).map(async e => ({ e, at: await real(e.path) })))
+    // a folder two of the repositories list (the same one by another name) is listed once
+    const entries = found.filter((x, i) => found.findIndex(y => y.at === x.at) === i)
     const facts = await Promise.all(
-      entries.map(async e => {
-        const at = await real(e.path)
+      entries.map(async ({ e, at }) => {
         const kind: PanelWorktree['kind'] = at === main ? 'main' : inside(own, at) ? 'task' : 'other'
         const id = kind === 'task' ? relative(own, at).split(sep)[0] : undefined
         const where = kind === 'main' ? basename(root) : kind === 'task' ? `${S.N.worktrees}/${id}` : whereOf(at, main)
@@ -183,6 +191,8 @@ export function projectWorktrees($: Host, root: string, tasks: () => readonly Sy
       if ([...workers.values()].some(x => x.task === id) || starting.has(id) || finishing.has(id) || approving.has(id)) return `An agent still works in ${w.where}, so it stays.`
       if (!(await removeWorktree($, id, path))) return `${w.where} is still in use, so it stays.`
       reading = undefined
+      // removeWorktree asks git in its task's repository, the board's own for a task no longer on the board
+      if (await stat(path).catch(() => null)) return `${w.where} couldn't be removed: it is still there.`
       return `Removed ${w.where}.${w.branch ? ` Its branch ${w.branch} is kept.` : ''}`
     },
   }

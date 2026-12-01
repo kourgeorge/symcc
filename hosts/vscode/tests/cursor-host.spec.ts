@@ -2,7 +2,7 @@
 // its worker as an SDK agent, a running worker takes messages, its question tool reaches the board, and the lead chat
 // wakes at once for an update. Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
@@ -596,6 +596,40 @@ test("the Worktrees page: a worker's folder against the branch it merges into, t
     await s.close()
     await rm(repo, { recursive: true, force: true })
     await rm(other, { recursive: true, force: true })
+  }
+}, 60_000)
+
+test("the Worktrees page on a board with projects: a worker's folder of a project's task and the project's own checkouts are listed too, also where the board's folder is no repository", async () => {
+  const base = await realpath(await mkdtemp('/tmp/symcc-cursor-trees-'))
+  const [root, api, mine] = [`${base}/board`, `${base}/api`, `${base}/api-mine`]
+  await mkdir(root)
+  await mkdir(api)
+  await git(api, 'init', '-q', '-b', 'main')
+  await writeFile(`${api}/a.txt`, 'one\n')
+  await git(api, 'add', '.')
+  await git(api, 'commit', '-qm', 'init')
+  const s = await openCursorSession({ root, sdk: fakeSdk(async () => ({ status: 'finished', result: 'ok' })), pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-trees-projects' })
+  try {
+    await s.command('symcc-init')
+    await s.mode('paused')
+    expect(await s.project({ action: 'add', name: '', path: api })).toEqual({ ok: true, text: `project api added: ${api}` })
+    const folder = `${root}/.symcc/worktrees/T-3`
+    await git(api, 'worktree', 'add', '-q', '-b', 'symcc/T-3', folder, 'main')
+    await writeFile(`${folder}/b.txt`, 'two\n')
+    await git(api, 'worktree', 'add', '-q', '-b', 'mine', mine, 'main')
+    const list = await s.worktrees.list()
+    expect(list.map(w => [w.kind, w.task ?? w.branch, w.where])).toEqual([
+      ['task', 'T-3', '.symcc/worktrees/T-3'],
+      ['other', 'main', api],
+      ['other', 'mine', mine],
+    ])
+    expect([list[0]!.untracked, list[0]!.files]).toEqual([1, []])
+    expect(await s.worktrees.diff(folder)).toContain('#   b.txt')
+    // a leftover folder of a task no longer on the board: the engine asks the board's own git, which doesn't have it
+    expect(await s.worktrees.remove(folder)).toBe(".symcc/worktrees/T-3 couldn't be removed: it is still there.")
+  } finally {
+    await s.close()
+    await rm(base, { recursive: true, force: true })
   }
 }, 60_000)
 

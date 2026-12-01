@@ -430,7 +430,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     return projectChanged(r.error ? { error: r.error } : { text: r.changes.map(c => c.said + c.cut).join('; ') || 'nothing changed' })
   }
   const skills = () => listSkills(o.root, o.home ?? homedir())
-  const worktrees = projectWorktrees(host, o.root, () => published.tasks ?? [], () => (published as PaneView).home_branch ?? '')
+  const worktrees = projectWorktrees(host, o.root, () => published.tasks ?? [], () => (published as PaneView).home_branch ?? '', () => Object.values(S.projects))
   let models: Promise<SdkModelInfo[]> | undefined
   ref.host = host
   useName(host)
