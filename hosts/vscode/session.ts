@@ -13,18 +13,22 @@ import { TOOLS } from '../../hooks/app/tools'
 import { ANSWER_COMMAND, answerCommand } from '../../hooks/app/answer'
 import { changedFiles } from '../../hooks/app/changes'
 import { orgMemNow } from '../../hooks/app/org-mem'
-import { type DiffFile, intoOf, isAnswered, type BoardTask } from '../../hooks/board'
+import { roleLists } from '../../hooks/app/roles'
+import { kindLists } from '../../hooks/app/kinds'
+import { workspaceNow } from '../../hooks/app/git'
+import { type DiffFile, intoOf, isAnswered, type BoardTask, type KindDef, type RoleDef } from '../../hooks/board'
 import { nodeHost } from '../node/host'
 import { sdkAgents, type SdkAgents } from './agents'
 import { leadChat, type LeadChat, type LeadChoice, type LeadEvent, type LeadSent } from './lead'
 import { handBackNote } from './scope'
 import type { Sdk, SdkImage, SdkModelInfo, SdkStep, SdkTool } from './sdk'
 import { checkerOf, panelView } from './view'
+import { panelSettings, type DefLists } from './settings'
 import { LEAD_AGENT, addStep, isWords, sessionPath } from './steps'
 import { listSkills, skillMessage } from './skills'
 import { noSandboxText, workerSandboxes, type WorkerSandboxesOptions } from './sandboxes'
 import { projectWorktrees, type Worktrees } from './worktrees'
-import type { PanelActionId, PanelMode, PanelStep, PanelView, SlashItem } from './protocol'
+import type { AgentChoice, PanelActionId, PanelMode, PanelSafety, PanelStep, PanelView, SlashItem } from './protocol'
 import { appendFile, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { homedir } from 'node:os'
@@ -96,6 +100,10 @@ export type CursorSessionOptions = {
   checkCalls?: boolean
   /** false: a worker that changed files outside its task's files hands back as it is, with no turn to undo them (serve's --undo-check off) */
   undoCheck?: boolean
+  /** symcc.safety.sandbox was asked for, but the workers' commands run without it: why, and the folders it would have opened (the Settings page says so) */
+  noSandbox?: { why: string; write: readonly string[] }
+  /** whose agents these are, as the Settings page names them (the Sdk's name when absent) */
+  agents?: AgentChoice
 }
 
 export type CursorSession = {
@@ -193,6 +201,9 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     o.onStep?.(agent, step)
   }
   const guard = o.checkCalls === false ? undefined : o.sdk.guard
+  // why the workers' commands run without the sandbox the owner asked for: this machine had none when serve started,
+  // or its tool stopped working since
+  let noSandboxWhy = o.noSandbox?.why
   // a machine that can't sandbox the workers is told of once, on the board and in the log
   const sandbox = o.sandbox
     ? workerSandboxes({
@@ -201,9 +212,20 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
         onNoSandbox: (agentId, why) => {
           log(`workers are not sandboxed on this machine: ${why}`)
           onStep(agentId, { kind: 'status', text: noSandboxText(why) })
+          noSandboxWhy = why
+          ref.host?.ui.refresh()
         },
       })
     : undefined
+  /** What limits the agents in this session, for the Settings page and the Guide. */
+  const safety = (): PanelSafety => ({
+    toolList: o.toolList !== false,
+    checkCalls: o.checkCalls !== false,
+    undoCheck: o.undoCheck !== false,
+    sandbox: noSandboxWhy !== undefined ? 'none' : o.sandbox ? 'on' : 'off',
+    ...(noSandboxWhy !== undefined ? { sandboxWhy: noSandboxWhy } : {}),
+    writable: [...(o.sandbox?.write ?? o.noSandbox?.write ?? [])],
+  })
   const agents = sdkAgents({
     sdk: o.sdk,
     model: o.workerModel ?? o.sdk.defaultModel,
@@ -256,6 +278,18 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
   let shown = panelView(published as PaneView, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now() })
   const changes = new Map<string, { at: string; files: DiffFile[] }>()
   const checkers = new Map<string, string>()
+  // the role and task type files as last read, and the engine's lists (S.roles, S.kinds) they were read with: read
+  // again only once the engine has loaded them again (it does after each change to one)
+  let defs: { roles: DefLists<RoleDef>; kinds: DefLists<KindDef>; of: readonly [RoleDef[], KindDef[]] } | undefined
+  const defLists = async () => {
+    if (defs && defs.of[0] === S.roles && defs.of[1] === S.kinds) return defs
+    const roles = await roleLists(ref.host!)
+    const rolesOf = S.roles
+    const kinds = await kindLists(ref.host!)
+    defs = { roles, kinds, of: [rolesOf, S.kinds] }
+    return defs
+  }
+  const agentsHere: AgentChoice = o.agents ?? { id: o.sdk.name.toLowerCase(), name: o.sdk.name }
   const draw = async () => {
     const v = published as PaneView
     for (const t of v.tasks ?? []) {
@@ -269,7 +303,9 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       if (text !== null) checkers.set(c.file, text)
     }
     const orgMem = await orgMemNow(ref.host!).catch(() => undefined)
-    shown = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers) })
+    const lists = await defLists().catch(err => void log(`couldn't read the roles and task types: ${(err as Error).message}`))
+    const settings = lists ? panelSettings(v, { roles: lists.roles, kinds: lists.kinds, pluginRoot: ref.host!.plugin.root, root: S.root || o.root, workspace: workspaceNow(), safety: safety(), agents: agentsHere }) : undefined
+    shown = { ...panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers) }), ...(settings ? { settings } : {}) }
     o.onView?.(shown)
   }
   let drawing: Promise<void> = Promise.resolve()

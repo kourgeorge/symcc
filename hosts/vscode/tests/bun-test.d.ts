@@ -8,6 +8,7 @@ declare module 'bun:test' {
   export function expect(value: unknown): {
     toBe(v: unknown): void
     toEqual(v: unknown): void
+    toMatchObject(v: unknown): void
     toContain(v: unknown): void
     toMatch(v: RegExp | string): void
     toBeGreaterThan(v: number): void

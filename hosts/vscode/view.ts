@@ -1,9 +1,9 @@
 // The board panel's view for the Cursor extension, worked out from the view each publish hands the host
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
-import type { SymccTask } from '../../types'
+import type { SymccScout, SymccTask } from '../../types'
 import type { PaneView } from '../../hooks/app/state'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports } from '../../hooks/board'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports } from '../../hooks/board'
 import { DEFAULT_NAME } from '../../hooks/name'
 import { sizeSegs } from '../../hooks/core/page-header'
 import { checkerReportOf } from '../../hooks/core/task-sections'
@@ -246,7 +246,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const open = tasks.filter(t => !isFinished(t) || (ms(t.updated_at) ?? 0) >= startOfDay(nowMs))
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const scouts = (v.scouts ?? []).map(
-    (s): PanelScout => ({
+    (s: SymccScout & { projects?: string[] }): PanelScout => ({
       name: s.name,
       ...(s.summary ? { summary: s.summary } : {}),
       every: onDemand(s) ? 'on demand' : everyText(s.every_minutes),
@@ -256,6 +256,11 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
       ...(ms(s.next_run) !== undefined ? { nextRunMs: ms(s.next_run)! } : {}),
       ...(s.last_report ? { lastReport: s.last_report } : {}),
       ...(s.warning ? { warning: s.warning } : {}),
+      everyMinutes: onDemand(s) ? 0 : s.every_minutes,
+      ...(s.model ? { model: s.model } : {}),
+      ...(s.findings ? { findings: s.findings } : {}),
+      ...(s.projects?.length ? { projects: [...s.projects] } : {}),
+      file: scoutFile(s.name, o.name ?? DEFAULT_NAME),
     }),
   )
   const off = v.on_here === false ? (v.off_here === 'new' ? 'symcc is not set up in this project yet.' : typeof v.off_here === 'string' ? v.off_here : 'symcc is off in this project.') : undefined

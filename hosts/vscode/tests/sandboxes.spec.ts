@@ -296,6 +296,9 @@ test("in a session, a sandbox tool that went away is told of once, as a step of 
       expect(notes.map(([a, st]) => [a, st.text])).toEqual([[workerIn(repo)![0], noSandboxText('Windows has no sandbox tool symcc can use')]])
       expect(logs.filter(l => l.startsWith('workers are not sandboxed'))).toEqual(['workers are not sandboxed on this machine: Windows has no sandbox tool symcc can use'])
       expect(worker.turns[0]!.text.endsWith(`\n\n${sandboxText('win32')}`)).toBe(true)
+      // the Settings page and the Guide say so too
+      await until(() => s.view().settings?.safety.sandbox === 'none', 10_000, 'the Safety part to say there is no sandbox')
+      expect(s.view().settings!.safety.sandboxWhy).toBe('Windows has no sandbox tool symcc can use')
     } finally {
       await s.close()
     }
