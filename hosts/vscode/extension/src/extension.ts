@@ -8,7 +8,7 @@ import * as path from 'node:path'
 import * as fs from 'node:fs'
 import { homedir } from 'node:os'
 import { Engine } from './engine'
-import { NODE_NEEDED, SETTING, choose, describe, devCopy, editorRipgrep, nodeFits, places, safetyUnheard, sandboxUnheard, type Copy } from './find'
+import { NODE_NEEDED, SETTING, SOURCES, choose, describe, devCopy, editorRipgrep, nodeFits, pick, places, safetyUnheard, sandboxUnheard, type Copy, type Problem, type Source } from './find'
 import { editorSettingValue, editorSettings, isEditorSettingKey } from './editor-settings'
 import { PROTOCOL, type BoardPage, type EditorAction, type EngineState, type ExtensionToWebview, type Surface } from '../../contract'
 
@@ -18,9 +18,6 @@ const TEXT_SCHEME = 'symcc-text'
 const BASE_SCHEME = 'symcc-base'
 /** The contracts this extension speaks. */
 const SPEAKS = { low: 1, high: PROTOCOL }
-
-/** Why serve can't run, for the setup view (package.json viewsWelcome) and the message. */
-type Problem = { kind: 'none' | 'old' | 'new' | 'node' | 'path'; text: string }
 
 /** The safety switches (symcc.safety.<name>, on by default) and the option serve turns each one off with. */
 const SWITCHES = [
@@ -66,20 +63,31 @@ export function activate(ctx: vscode.ExtensionContext) {
     return { type: 'editor', version: String(ctx.extension.packageJSON.version ?? ''), settings: editorSettings(key => conf().get<unknown>(key)), folders: served ? [served, ...folders] : folders }
   }
 
-  // the symcc copy serve runs from, or why there is none
+  const pluginPath = () => conf().get<string>('pluginPath')?.trim() ?? ''
+  const source = (): Source => editorSettings(key => conf().get<unknown>(key)).source ?? 'auto'
+  // the settings the copy was last looked for with: written back the same, they restart nothing
+  let lookedWith = ''
+  const choiceNow = () => `${pluginPath()}\n${source()}`
+
+  // the symcc copy serve runs from, or why there is none; `top` is the copy a problem names, and `machine` every copy
+  // the harnesses installed
   let copy: Copy | undefined
   let problem: Problem | undefined
+  let top: Copy | undefined
+  let machine: Copy[] = []
   const find = () => {
-    const setting = conf().get<string>('pluginPath')?.trim()
+    const setting = pluginPath()
+    const from = source()
+    lookedWith = choiceNow()
     const dev = !setting && ctx.extensionMode === vscode.ExtensionMode.Development ? devCopy(ctx.extensionPath, PROTOCOL) : undefined
-    const copies = setting ? [describe(setting, SETTING)].flatMap(c => c ?? []) : dev ? [dev] : places(process.env, homedir()).flatMap(p => describe(p.root, p.from) ?? [])
-    for (const c of copies) out.appendLine(`found symcc ${c.version} from ${c.from} (${c.protocol === undefined ? 'no editor files' : `protocol ${c.protocol}`}): ${c.root}`)
-    const chosen = choose(copies, SPEAKS)
+    machine = places(process.env, homedir()).flatMap(p => describe(p.root, p.from) ?? [])
+    const chosen = dev ? choose([dev], SPEAKS) : pick(machine, setting, from, SPEAKS)
+    for (const c of dev ? [dev] : [...machine, ...chosen.copies.filter(c => !machine.includes(c))]) out.appendLine(`found symcc ${c.version} from ${c.from} (${c.protocol === undefined ? 'no editor files' : `protocol ${c.protocol}`}): ${c.root}`)
+    if (!dev && !setting && from !== 'auto') out.appendLine(`symcc.source is ${from}: only the copies ${SOURCES[from]} installed count`)
     copy = chosen.copy
     problem = chosen.problem
-    if (setting && !copies.length) problem = { kind: 'path', text: `symcc.pluginPath is ${setting}, which holds no symcc (no .claude-plugin/plugin.json there).` }
-    else if (!copy && !problem) problem = { kind: 'none', text: 'symcc is not installed on this machine yet: install it with Claude Code, Copilot CLI or OpenCode, then look again.' }
-    else if (copy && !conf().get<string>('nodePath') && !nodeFits(process.versions.node))
+    top = chosen.top
+    if (copy && !conf().get<string>('nodePath') && !nodeFits(process.versions.node))
       problem = { kind: 'node', text: `symcc needs Node ${NODE_NEEDED} or newer, and this editor runs Node ${process.versions.node}. Update the editor, or set symcc.nodePath to a newer Node.` }
     out.appendLine(copy && !problem ? `using symcc ${copy.version} from ${copy.from}: ${copy.root}` : `not starting symcc: ${problem?.text}`)
     void vscode.commands.executeCommand('setContext', 'symcc.found', !!copy && !problem)
@@ -310,17 +318,29 @@ export function activate(ctx: vscode.ExtensionContext) {
     openPanel(quiet)
   }
 
-  /** Looks for the copy again and restarts serve from it; open pages load from the new copy. */
-  async function restart(tell = true) {
-    const was = copy?.webview
-    await engine.stop()
-    find()
-    if (copy?.webview !== was) {
-      if (panel) showPage(panel.webview, 'panel')
-      if (side) showPage(side.webview, 'side')
-    }
-    drawStatus(engine.state)
-    start(tell)
+  // one restart at a time: two at once could start serve from a copy the later one no longer chose
+  let restarting = Promise.resolve()
+  /**
+   * Looks for the copy again and restarts serve from it, after a restart still going; open pages load from the new copy,
+   * and stay as they are while none fits. `changed`: only when symcc.pluginPath or symcc.source changed since the last look.
+   */
+  function restart(tell = true, changed = false): Promise<void> {
+    restarting = restarting
+      .catch(() => undefined)
+      .then(async () => {
+        if (changed && choiceNow() === lookedWith) return
+        const was = copy?.webview
+        await engine.stop()
+        find()
+        if (copy && copy.webview !== was) {
+          if (panel) showPage(panel.webview, 'panel')
+          if (side) showPage(side.webview, 'side')
+        }
+        post(editorInfo())
+        drawStatus(engine.state)
+        start(tell)
+      })
+    return restarting
   }
 
   // the sidebar while no copy fits: package.json's viewsWelcome says what to do
@@ -380,7 +400,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     }),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('symcc')) post(editorInfo())
-      if (['symcc.pluginPath', 'symcc.nodePath'].some(k => e.affectsConfiguration(k))) return void restart()
+      if (e.affectsConfiguration('symcc.nodePath')) return void restart()
+      if (['symcc.pluginPath', 'symcc.source'].some(k => e.affectsConfiguration(k))) return void restart(true, true)
       const again = ['symcc.agents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy', 'symcc.safety'].some(k => e.affectsConfiguration(k))
       if (again && engine.state.state !== 'stopped') void engine.restart()
     }),

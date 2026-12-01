@@ -196,7 +196,31 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "markdownDescription": "The symcc folder to run (a clone, or an installed copy). Empty: the newest symcc that Claude Code, Copilot CLI or OpenCode installed."
+          "markdownDescription": "The symcc folder to run: a clone, or any folder that holds symcc. It wins over `#symcc.source#`. Empty: `#symcc.source#` says which symcc runs. **symcc: Choose which symcc to use…** sets it when you choose a folder."
+        },
+        "symcc.source": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "claude-code",
+            "copilot-cli",
+            "opencode"
+          ],
+          "enumItemLabels": [
+            "Automatic",
+            "Claude Code",
+            "Copilot CLI",
+            "OpenCode"
+          ],
+          "markdownEnumDescriptions": [
+            "The newest symcc this extension can run, from any harness.",
+            "The newest symcc Claude Code installed that this extension can run.",
+            "The newest symcc Copilot CLI installed that this extension can run.",
+            "The newest symcc OpenCode installed that this extension can run: the copy `opencode plugin add` keeps, or the clone you linked."
+          ],
+          "default": "auto",
+          "scope": "machine",
+          "markdownDescription": "Where the extension takes symcc from while `#symcc.pluginPath#` is empty: the harness that installed it. A harness keeps symcc in a folder that changes with each update, so the extension keeps the harness, not the folder. **symcc: Choose which symcc to use…** sets it."
         },
         "symcc.nodePath": {
           "type": "string",

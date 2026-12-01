@@ -110,8 +110,9 @@ export type EngineState = { state: 'starting' | 'ready' | 'stopped' | 'failed'; 
 
 /**
  * The extension's own settings (symcc.<key> in the editor's settings), as it tells the webview, whose Settings page
- * shows and changes them. The paths and the safety.* ones are machine settings, so a project's settings can't change
- * them; agents, the models, the proxy, the paths and the safety.* ones restart serve when they change.
+ * shows and changes them. The paths, the source and the safety.* ones are machine settings, so a project's settings
+ * can't change them; agents, the models, the proxy, the paths, the source and the safety.* ones restart serve when
+ * they change.
  */
 export type EditorSettings = {
   agents: string
@@ -119,6 +120,8 @@ export type EditorSettings = {
   workerModel: string
   proxy: string
   pluginPath: string
+  /** the harness whose symcc runs while pluginPath is empty ('auto': the newest that fits from any); an extension from before sends none */
+  source?: 'auto' | 'claude-code' | 'copilot-cli' | 'opencode'
   nodePath: string
   notify: boolean
   'safety.toolList': boolean

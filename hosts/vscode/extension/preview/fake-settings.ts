@@ -130,6 +130,7 @@ export const editor: { version: string; settings: EditorSettings; folders: strin
     workerModel: '',
     proxy: '',
     pluginPath: '',
+    source: 'auto',
     nodePath: '',
     notify: true,
     'safety.toolList': true,

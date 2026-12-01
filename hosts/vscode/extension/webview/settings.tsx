@@ -32,12 +32,13 @@ const TITLES: Record<SettingsSection, string> = {
 const GROUP_AT: Record<string, SettingsSection> = { mode: 'work', max_parallel: 'work', max_minutes: 'work', test_commands: 'checks', tests_with_changes: 'checks', checker: 'checks', scout_findings: 'scouts', notify: 'alerts', archive_days: 'alerts', open_on_start: 'alerts' }
 
 /** The extension's own settings as symcc.* holds them when the owner set none (../package.json). */
-const MACHINE_DEFAULT: EditorSettings = {
+const MACHINE_DEFAULT: Required<EditorSettings> = {
   agents: 'cursor',
   leadModel: '',
   workerModel: '',
   proxy: '',
   pluginPath: '',
+  source: 'auto',
   nodePath: '',
   notify: true,
   'safety.toolList': true,
@@ -48,7 +49,7 @@ const MACHINE_DEFAULT: EditorSettings = {
 }
 
 /** The ones serve runs with: changing one restarts it, and the workers running stop. */
-const RESTARTS: readonly EditorSettingKey[] = ['agents', 'leadModel', 'workerModel', 'proxy', 'pluginPath', 'nodePath', 'safety.toolList', 'safety.checkCalls', 'safety.undoCheck', 'safety.sandbox', 'safety.sandboxWritable']
+const RESTARTS: readonly EditorSettingKey[] = ['agents', 'leadModel', 'workerModel', 'proxy', 'pluginPath', 'source', 'nodePath', 'safety.toolList', 'safety.checkCalls', 'safety.undoCheck', 'safety.sandbox', 'safety.sandboxWritable']
 
 /** Each of the extension's settings in the page's words: its label, what it does, and more words for the search. */
 const MACHINE: Record<EditorSettingKey, { label: string; about: string; more?: string }> = {
@@ -57,6 +58,7 @@ const MACHINE: Record<EditorSettingKey, { label: string; about: string; more?: s
   workerModel: { label: 'Worker model', about: "The model of the workers whose role names none. A role's own model comes first." },
   proxy: { label: 'Proxy', about: "The proxy symcc's network calls go through, such as http://proxy.example.com:912. Empty: the editor's http.proxy setting, then HTTPS_PROXY." },
   pluginPath: { label: 'Plugin path', about: 'The symcc folder to run: a clone, or an installed copy. Empty: the newest symcc that Claude Code, Copilot CLI or OpenCode installed.', more: 'symcc folder' },
+  source: { label: 'Source', about: 'The harness whose symcc runs: the newest one this extension can run that it installed, or from any harness. The plugin path, when set, wins over it.', more: 'harness claude code copilot cli opencode automatic' },
   nodePath: { label: 'Node path', about: "The Node.js to run symcc with, 22.13 or newer. Empty: the editor's own." },
   notify: { label: 'Editor notifications', about: "Show a notification in the editor's corner when something needs you and no board is in view.", more: 'notify' },
   'safety.toolList': { label: 'Tool list', about: "Give Cursor's agents only the tools symcc's work needs.", more: "Off: they get all of the SDK's tools but the few symcc never gives." },
@@ -943,26 +945,28 @@ function BoardItem({ ctx, x }: { ctx: Ctx; x: PanelSetting }) {
 
 /* ---------- the extension's own settings ---------- */
 
-type Machine<K extends EditorSettingKey> = { value: EditorSettings[K]; change: (v: EditorSettings[K]) => void }
+/** What symcc.<key> holds; an extension from before a setting sends none of it, and the page shows its default. */
+type Value<K extends EditorSettingKey> = Required<EditorSettings>[K]
+type Machine<K extends EditorSettingKey> = { value: Value<K>; change: (v: Value<K>) => void }
 
 /**
  * One of the extension's own settings (symcc.<key>): what it holds, and a change the extension writes; one serve runs
  * with restarts it, so while workers run the page asks first, then says when symcc is back.
  */
 function useMachine<K extends EditorSettingKey>(ctx: Ctx, key: K) {
-  const holds = (ctx.editor?.settings[key] ?? MACHINE_DEFAULT[key]) as EditorSettings[K]
-  const [shown, setSent] = useSent<EditorSettings[K]>(holds)
+  const holds = (ctx.editor?.settings[key] ?? MACHINE_DEFAULT[key]) as Value<K>
+  const [shown, setSent] = useSent<Value<K>>(holds)
   const { said, setSaid, wait } = useRestartSaid(ctx, 'Saved; symcc restarted with it.', 'Saved.')
-  const [asking, setAsking] = useState<{ v: EditorSettings[K] } | null>(null)
+  const [asking, setAsking] = useState<{ v: Value<K> } | null>(null)
   const restarts = RESTARTS.includes(key)
-  const send = (v: EditorSettings[K]) => {
+  const send = (v: Value<K>) => {
     setAsking(null)
     setSent(v)
     tell({ type: 'editor-setting', key, value: v })
     if (restarts) wait('Saved; symcc restarts with it…')
     else setSaid({ busy: false, text: 'Saved.' })
   }
-  const change = (v: EditorSettings[K]) => {
+  const change = (v: Value<K>) => {
     if (same(v, holds)) return (setAsking(null), setSent(null))
     if (restarts && ctx.view.counts.running > 0) return setAsking({ v })
     send(v)

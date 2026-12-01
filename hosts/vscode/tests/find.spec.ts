@@ -2,7 +2,7 @@
 // holds, the newest copy whose contract fits, and the one message when none does. Run with `npx -y bun test ./tests/`
 // in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { CLAUDE, COPILOT, OPENCODE, choose, compareVersions, describe, devCopy, editorRipgrep, nodeFits, places, safetyUnheard, sandboxUnheard, type Copy, type FindFs } from '../extension/src/find'
+import { CLAUDE, COPILOT, OPENCODE, SETTING, choose, compareVersions, describe, devCopy, editorRipgrep, fit, nodeFits, pick, places, safetyUnheard, sandboxUnheard, sourceOf, type Copy, type FindFs } from '../extension/src/find'
 
 /** Files by path; a folder lists what is under it; `links` maps a link to its target. */
 function memFs(files: Record<string, string>, links: Record<string, string> = {}): FindFs {
@@ -62,6 +62,46 @@ test("the newest copy whose contract fits wins; else one message says what to up
   expect(choose([c('0.5.30', OPENCODE), c('0.7.0', CLAUDE, 2)], speaks).problem).toEqual({ kind: 'new', text: 'symcc 0.7.0 from Claude Code is newer than this extension: it speaks protocol 2, and the extension speaks 1. Update the symcc extension.' })
   expect(choose([c('0.5.41', CLAUDE, 0)], { low: 1, high: 2 }).problem?.text).toBe('symcc 0.5.41 from Claude Code is too old for this extension: it speaks protocol 0, and the extension speaks 1 to 2. Update symcc: claude plugin marketplace update symcc && claude plugin update symcc@symcc.')
   expect(choose([], speaks)).toEqual({ copies: [] })
+})
+
+test("each copy's state: it fits, or it is too old (no editor files yet, or an older protocol) or too new for the extension, and why; a problem names the copy it is about", () => {
+  const c = (version: string, protocol?: number): Copy => ({ root: `/c/${version}`, from: OPENCODE, version, ...(protocol === undefined ? {} : { protocol }), serve: '', webview: '' })
+  const speaks = { low: 1, high: 2 }
+  expect([fit(c('0.5.30'), speaks), fit(c('0.5.41', 0), speaks), fit(c('0.6.9', 2), speaks), fit(c('0.7.0', 3), { low: 1, high: 1 })]).toEqual([
+    { kind: 'old', why: 'it has no editor files yet' },
+    { kind: 'old', why: 'it speaks protocol 0, and the extension speaks 1 to 2' },
+    { kind: 'fits', why: '' },
+    { kind: 'new', why: 'it speaks protocol 3, and the extension speaks 1' },
+  ])
+  expect(choose([c('0.5.20'), c('0.5.30'), c('0.5.25', 0)], speaks).top).toEqual(c('0.5.30'))
+  expect(choose([c('0.6.9', 1)], speaks).top).toBe(undefined)
+})
+
+test("symcc.source keeps a harness, not a folder: the newest copy that fits from that harness only, or from any for auto; a harness with none says so, and one with only an old copy names it", () => {
+  const c = (version: string, from: string, protocol?: number): Copy => ({ root: `/${from}/${version}`, from, version, ...(protocol === undefined ? {} : { protocol }), serve: '', webview: '' })
+  const speaks = { low: 1, high: 1 }
+  const all = [c('0.6.9', CLAUDE, 1), c('0.6.8', COPILOT, 1), c('0.6.10', COPILOT, 1), c('0.5.30', OPENCODE)]
+  expect(pick(all, '', 'auto', speaks).copy).toEqual(c('0.6.10', COPILOT, 1))
+  expect(pick(all, '', 'claude-code', speaks).copy).toEqual(c('0.6.9', CLAUDE, 1))
+  expect(pick(all, '', 'copilot-cli', speaks).copies.map(x => x.version)).toEqual(['0.6.8', '0.6.10'])
+  const old = pick(all, '', 'opencode', speaks)
+  expect([old.copy, old.problem?.kind, old.top]).toEqual([undefined, 'old', c('0.5.30', OPENCODE)])
+  expect(old.problem?.text).toBe('symcc 0.5.30 from OpenCode is too old for this extension: it has no editor files yet. Update symcc: opencode plugin update (or git pull in the clone you linked).')
+  expect(pick([c('0.6.9', CLAUDE, 1)], '', 'opencode', speaks)).toEqual({ copies: [], problem: { kind: 'source', text: 'symcc.source is OpenCode, but OpenCode has no symcc on this machine.' } })
+  expect(pick([], '', 'auto', speaks).problem).toEqual({ kind: 'none', text: 'symcc is not installed on this machine yet: install it with Claude Code, Copilot CLI or OpenCode, then look again.' })
+  expect([sourceOf(CLAUDE), sourceOf(COPILOT), sourceOf(OPENCODE), sourceOf(SETTING)]).toEqual(['claude-code', 'copilot-cli', 'opencode', undefined])
+})
+
+test("symcc.pluginPath wins over symcc.source; a folder a harness installed is named for that harness (through a link too), any other for the setting, and one with no symcc says so", () => {
+  const H = '/home/d'
+  const claude = `${H}/.claude/plugins/cache/symcc/symcc/0.6.9`
+  const fs = memFs({ ...copyAt(claude, '0.6.9', 1), ...copyAt('/src/symcc', '0.6.10', 1), ...copyAt(`${H}/pinned`, '0.6.9', 1) }, { [`${H}/pinned`]: claude })
+  const all = [describe(claude, CLAUDE, fs)!]
+  const speaks = { low: 1, high: 1 }
+  expect(pick(all, `${claude}/`, 'opencode', speaks, fs).copy).toMatchObject({ root: `${claude}/`, from: CLAUDE, version: '0.6.9' })
+  expect(pick(all, `${H}/pinned`, 'auto', speaks, fs).copy).toMatchObject({ root: `${H}/pinned`, from: CLAUDE })
+  expect(pick(all, '/src/symcc', 'claude-code', speaks, fs).copy).toMatchObject({ root: '/src/symcc', from: SETTING, version: '0.6.10' })
+  expect(pick(all, '/nowhere', 'auto', speaks, fs)).toEqual({ copies: [], problem: { kind: 'path', text: 'symcc.pluginPath is /nowhere, which holds no symcc (no .claude-plugin/plugin.json there).' } })
 })
 
 test("symcc.safety.sandbox on, and a symcc from before the sandbox (its ready line says nothing of it): the owner is told the workers are not sandboxed, and how to update; nothing when the setting is off, or serve heard it", () => {
