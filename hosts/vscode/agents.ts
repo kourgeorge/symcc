@@ -40,10 +40,12 @@ export function disallowedFor(a: Pick<HostAgentStart, 'kind' | 'tools'>): string
 /**
  * The only built-in SDK tools agent `a` gets, so the ones made for Cursor's own chat (SwitchMode, SendToCall, CreateGoal,
  * ConnectScm) and any the service adds later stay away from symcc's agents: files, search, the shell and its todos, MCP
- * (symcc's own tools come through it), edits for a worker, and the web when its role gives it web tools.
+ * (symcc's own tools come through it), edits for a worker, and the web when its role gives it web tools. A worker gets
+ * no delete tool: the SDK asks symcc's guard before each write but not before a delete, so a worker deletes with rm in
+ * its shell, which is checked.
  */
 export function allowedFor(a: Pick<HostAgentStart, 'kind' | 'tools'>): string[] {
-  const edits = a.kind === 'worker' ? ['edit', 'delete'] : []
+  const edits = a.kind === 'worker' ? ['edit'] : []
   const web = a.tools?.includes('web') ? ['webSearch', 'webFetch'] : []
   return ['read', 'grep', 'glob', 'ls', 'semSearch', 'readLints', 'shell', 'await', 'readTodos', 'updateTodos', 'mcp', ...edits, ...web]
 }
@@ -96,8 +98,8 @@ export type SdkAgentsOptions = {
   onStep?: (agentId: string, s: SdkStep) => void
   /**
    * What worker `agentId` is told when its turn ends with an answer and its folder holds changes outside its task's
-   * files (the merge refuses the whole try on them), or nothing. Cursor's agents have no guard before a call runs, so
-   * this is when they hear of it.
+   * files (the merge refuses the whole try on them), or nothing. symcc's guard refuses an edit outside them before it
+   * runs, but a file changed through the shell is only seen here, when the turn ends.
    */
   handBack?: (agentId: string) => Promise<string | undefined>
   /** how long to wait before each new try of a run the agent service cut off */

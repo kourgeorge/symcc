@@ -1,6 +1,8 @@
 // The few parts of the Cursor SDK (@cursor/sdk) the Cursor host uses, behind a small interface so tests can hand in a
 // fake (tests/fake-sdk.ts) and GitHub Copilot's agents can stand in (./copilot.ts). cursorSdk() loads the real SDK on
 // first use. It isn't bundled: its license keeps it out of symcc, so ./sdk-fetch.ts fetches it when Node can't find it.
+// The SDK asks symcc's guard before each shell command and file write of its agents through two options it reads but
+// doesn't publish (providerGuards), so the stream is watched for a command or write it ran without asking.
 import type { Host } from '../../hooks/host'
 import { loadCursorSdk } from './sdk-fetch'
 import { argWords, short } from './steps'
@@ -71,8 +73,8 @@ export type SdkToolGuard = (call: SdkToolCall) => Promise<SdkToolVerdict>
  * `disallowedTools` in the Cursor SDK's tool names (shell, edit, delete, webSearch, task, ...), which another SDK maps to
  * its own; `allowedTools`: the only built-in tools the agent gets, in the same names (disallowedTools still wins; "mcp"
  * keeps `tools`, symcc's own), used by the Cursor SDK only: Copilot's keeps its own set less disallowedTools;
- * `settings`: none when absent; `guard`: symcc's check before each tool call, called only by an SDK that can check a
- * call before it runs (Copilot's can; Cursor's can't).
+ * `settings`: none when absent; `guard`: symcc's check before a call runs: Copilot's SDK asks it before each tool call,
+ * Cursor's before each shell command and each file write (providerGuards).
  */
 export type SdkAgentOptions = { model: string; cwd: string; tools: Record<string, SdkTool>; disallowedTools: readonly string[]; allowedTools?: readonly string[]; settings?: readonly SdkSettingSource[]; guard?: SdkToolGuard }
 
@@ -80,7 +82,7 @@ export type SdkAgentOptions = { model: string; cwd: string; tools: Record<string
  * `name`: whose agents these are, in the owner's words ("Cursor"); `defaultModel`: the model of an agent nothing names
  * one for; `models` lists the models the account can use, where the SDK can; `close` lets go of what the SDK started;
  * `guard`: symcc's guard for this SDK's tool names, bound to one agent and the folder it runs in (no `agentId`: the
- * lead), absent when the SDK can't check a call before it runs.
+ * lead), handed to each agent as its SdkAgentOptions.guard; absent, nothing is checked before a call runs.
  */
 export type Sdk = {
   name: string
@@ -121,13 +123,101 @@ export function modelInfos(list: readonly ModelListItem[]): SdkModelInfo[] {
   }))
 }
 
-/** A run of the SDK as the host's SdkRun, its steps going to `onStep` when the run can stream. */
-function hostRun(run: import('@cursor/sdk').Run, onStep?: (s: SdkStep) => void): SdkRun {
+/** One command for the SDK's shell: its text and the folder it runs in, and more that is passed on as it is. */
+export type ShellArgs = { command: string; workingDirectory: string; [k: string]: unknown }
+
+/** What the SDK's shell yields as a command runs ({ type: 'stdout', data }, { type: 'exit', code, ... }, ...). */
+export type ShellEvent = { type: string; [k: string]: unknown }
+
+/** The SDK's inner shell, as its local tool provider hands it to shellCoreWrapper (its type isn't published). */
+export type ShellCore = {
+  execute: (ctx: unknown, args: ShellArgs) => AsyncIterable<ShellEvent>
+  getCwd: (...a: unknown[]) => unknown
+  getWorkspacePath: (...a: unknown[]) => unknown
+}
+
+type ToolCounts = { shell: number; edit: number }
+
+/**
+ * One agent's shell commands and file writes: how many the SDK asked symcc's guard about, the ones that ran (their
+ * tool call ids: the stream can tell of one call's end twice), and whether the board heard of one it ran without asking.
+ */
+type Tally = { asked: ToolCounts; ran: { shell: Set<string>; edit: Set<string> }; told: boolean }
+
+/**
+ * The two options of the SDK's local tool provider that make it ask symcc's `guard` before each shell command
+ * (shellCoreWrapper) and each file write of its edit tool (writeFileMutationGuard); `asked` counts how often each is
+ * entered. A refused command doesn't run: the agent gets the reason as its error output, with exit code 1. A command
+ * the guard changes (`args`: its command, its workingDirectory) runs changed. A refused write throws, so nothing is
+ * written and the agent reads the reason; the SDK can't change a write, so one the guard wants changed is refused. A
+ * guard that throws refuses the call too: nothing runs unchecked. Two limits: the SDK makes a new file's missing
+ * folders before it asks, so a refused write can leave an empty folder behind, and its delete tool never asks.
+ */
+export function providerGuards(guard: SdkToolGuard, asked: ToolCounts = { shell: 0, edit: 0 }) {
+  const ask = (call: SdkToolCall, what: string): Promise<SdkToolVerdict> =>
+    Promise.resolve()
+      .then(() => guard(call))
+      .catch((err: unknown) => ({ deny: `Refused: symcc couldn't check this ${what} (${short(String((err as Error)?.message ?? err), 200)}).` }))
+  return {
+    // a plain object with the shell's three members, so a member a later SDK adds fails loudly instead of running a command unchecked
+    shellCoreWrapper: (core: ShellCore): ShellCore => ({
+      async *execute(ctx, args) {
+        asked.shell++
+        const v = await ask({ toolName: 'shell', toolArgs: { command: args.command, workingDirectory: args.workingDirectory } }, 'command')
+        if (v && 'deny' in v) {
+          yield { type: 'stderr', data: `${v.deny}\n` }
+          yield { type: 'exit', code: 1, aborted: false, localExecutionTimeMs: 0 }
+          return
+        }
+        const to = v && 'args' in v && v.args && typeof v.args === 'object' ? (v.args as { command?: unknown; workingDirectory?: unknown }) : {}
+        const command = typeof to.command === 'string' ? to.command : args.command
+        const workingDirectory = typeof to.workingDirectory === 'string' ? to.workingDirectory : args.workingDirectory
+        const same = command === args.command && workingDirectory === args.workingDirectory
+        return yield* core.execute(ctx, same ? args : { ...args, command, workingDirectory })
+      },
+      getCwd: (...a) => core.getCwd(...a),
+      getWorkspacePath: (...a) => core.getWorkspacePath(...a),
+    }),
+    writeFileMutationGuard: {
+      async runExclusive<T>(path: string, write: () => Promise<T>): Promise<T> {
+        asked.edit++
+        const v = await ask({ toolName: 'edit', toolArgs: { path } }, 'file write')
+        if (v && 'deny' in v) throw new Error(v.deny)
+        // the SDK only lets a write be refused or let through: one the guard wants changed doesn't run as it is
+        if (v && 'args' in v) throw new Error("Refused: symcc can't change what this file write does, so it doesn't run.")
+        return write()
+      },
+    },
+  }
+}
+
+/**
+ * The board's note when stream message `m` is a shell command that ran, or a file the edit tool wrote, beyond the ones
+ * the SDK asked symcc's guard about (`t`): the options it asks through aren't published, so a later SDK could stop
+ * reading them. Once per agent, and never for a call that didn't run (a refused command still ran, with exit code 1;
+ * a refused write ends as an error).
+ */
+function uncheckedNote(m: SdkMessage, t: Tally): string | undefined {
+  if (m.type !== 'tool_call' || m.status !== 'completed') return undefined
+  const r = m.result as { status?: unknown; value?: { exitCode?: unknown } } | undefined
+  const tool = m.name === 'shell' && typeof r?.value?.exitCode === 'number' ? 'shell' : m.name === 'edit' && r?.status === 'success' ? 'edit' : undefined
+  if (!tool) return undefined
+  t.ran[tool].add(String(m.call_id ?? ''))
+  if (t.told || t.ran[tool].size <= t.asked[tool]) return undefined
+  t.told = true
+  return `symcc's check did not run before this agent's ${tool === 'shell' ? 'shell command' : 'file write'}: the Cursor SDK seems to have changed. A worker's files are still checked when its turn ends and at the merge.`
+}
+
+/** A run of the SDK as the host's SdkRun, its steps going to `onStep` when the run can stream; `tally`: the agent's, when it has symcc's guard (see uncheckedNote). */
+function hostRun(run: import('@cursor/sdk').Run, onStep?: (s: SdkStep) => void, tally?: Tally): SdkRun {
   if (onStep && run.supports('stream'))
     void (async () => {
       for await (const m of run.stream()) {
-        const s = stepOf(m as unknown as SdkMessage)
+        const msg = m as unknown as SdkMessage
+        const s = stepOf(msg)
         if (s) onStep(s)
+        const note = tally && uncheckedNote(msg, tally)
+        if (note) onStep({ kind: 'status', text: note })
       }
     })().catch(() => undefined)
   return {
@@ -140,6 +230,24 @@ function hostRun(run: import('@cursor/sdk').Run, onStep?: (s: SdkStep) => void):
   }
 }
 
+/**
+ * Why tool call `m` failed, in a few words ('' when the SDK gives none); undefined: it didn't fail, or hasn't ended. The
+ * SDK ends some failed calls as completed, and only their result tells: a file write that failed or that symcc's guard
+ * refused (an error with a message), and a shell command that exited with an error (its exit code; a command symcc's
+ * guard refused has the reason as its error output).
+ */
+function failure(m: SdkMessage): string | undefined {
+  const text = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v))
+  if (m.status === 'error') return m.result === undefined ? '' : text(m.result)
+  const r = m.result as { status?: unknown; error?: { message?: unknown }; value?: { exitCode?: unknown; stderr?: unknown } } | undefined
+  if (m.status !== 'completed' || !r || typeof r !== 'object') return undefined
+  if (r.status === 'error') return typeof r.error?.message === 'string' && r.error.message ? r.error.message : text(r)
+  const code = r.value?.exitCode
+  if (m.name !== 'shell' || typeof code !== 'number' || code === 0) return undefined
+  const said = typeof r.value?.stderr === 'string' ? r.value.stderr.split('\n').find(l => l.trim()) : undefined
+  return `exit ${code}${said ? `: ${said.trim()}` : ''}`
+}
+
 /** A stream message of the SDK as a step (none for the ones the board has no use for: usage, requests, summaries). */
 export function stepOf(m: SdkMessage): SdkStep | undefined {
   // what the agent says and thinks comes a few words at a time: kept as they are, spaces and all (steps.ts joins them)
@@ -149,19 +257,24 @@ export function stepOf(m: SdkMessage): SdkStep | undefined {
   }
   if (m.type === 'thinking') return typeof m.text === 'string' && m.text ? { kind: 'thinking', text: m.text } : undefined
   if (m.type === 'tool_call') {
-    const status = m.status === 'error' ? 'error' : m.status === 'completed' ? 'completed' : 'running'
-    const result = status === 'error' && m.result !== undefined ? ` → ${short(typeof m.result === 'string' ? m.result : JSON.stringify(m.result), 300)}` : ''
-    return { kind: 'tool', tool: String(m.name ?? 'tool'), callId: String(m.call_id ?? ''), status, text: short(argWords(m.args), 400) + result }
+    const why = failure(m)
+    const status = why !== undefined ? 'error' : m.status === 'completed' ? 'completed' : 'running'
+    return { kind: 'tool', tool: String(m.name ?? 'tool'), callId: String(m.call_id ?? ''), status, text: short(argWords(m.args), 400) + (why ? ` → ${short(why, 300)}` : '') }
   }
   if (m.type === 'status' && typeof m.status === 'string') return { kind: 'status', text: [m.status.toLowerCase(), typeof m.message === 'string' ? m.message : ''].filter(Boolean).join(': ') }
   return undefined
 }
 
+/** `env`: where the proxy is read from (the process's when absent); `load`: the SDK's module (a test's fake; the real one when absent). */
+export type CursorSdkOptions = { env?: Record<string, string | undefined>; guard?: Sdk['guard']; load?: () => Promise<CursorSdkModule> }
+
 /**
- * The real SDK. Behind a proxy (HTTPS_PROXY), fetch and node:https go through it and the agent streams use HTTP/1.1:
- * before Node 24 neither fetch nor node:https reads HTTPS_PROXY, and node:http2 never can.
+ * Cursor's agents as the host's Sdk. Behind a proxy (HTTPS_PROXY), fetch and node:https go through it and the agent
+ * streams use HTTP/1.1: before Node 24 neither fetch nor node:https reads HTTPS_PROXY, and node:http2 never can. An
+ * agent made with symcc's guard has it asked before each shell command and file write (providerGuards).
  */
-export function cursorSdk(env: Record<string, string | undefined> = process.env): Sdk {
+export function cursorSdk(o: CursorSdkOptions = {}): Sdk {
+  const env = o.env ?? process.env
   let loaded: Promise<CursorSdkModule> | undefined
   const load = () =>
     (loaded ??= (async () => {
@@ -173,29 +286,34 @@ export function cursorSdk(env: Record<string, string | undefined> = process.env)
         const { HttpsProxyAgent } = await import('https-proxy-agent')
         https.globalAgent = new HttpsProxyAgent(proxy) as unknown as typeof https.globalAgent
       }
-      const sdk = await loadCursorSdk(env)
+      const sdk = await (o.load ?? (() => loadCursorSdk(env)))()
       if (proxy) sdk.configureCursorSdk({ local: { useHttp1ForAgent: true } })
       return sdk
     })())
   return {
     name: 'Cursor',
     defaultModel: 'composer-2.5',
-    async create(o) {
+    ...(o.guard ? { guard: o.guard } : {}),
+    async create(a) {
       const { Agent } = await load()
       const customTools = Object.fromEntries(
-        Object.entries(o.tools).map(([name, t]) => [
+        Object.entries(a.tools).map(([name, t]) => [
           name,
           { description: t.description, inputSchema: t.inputSchema as never, execute: (input: Record<string, unknown>) => t.execute(input) },
         ]),
       )
-      const local = { cwd: o.cwd, customTools, ...(o.settings?.length ? { settingSources: [...o.settings] } : {}) }
-      const agent = await Agent.create({ model: { id: o.model }, local, disallowedTools: [...o.disallowedTools], ...(o.allowedTools ? { tools: [...o.allowedTools] } : {}) })
+      const tally: Tally = { asked: { shell: 0, edit: 0 }, ran: { shell: new Set(), edit: new Set() }, told: false }
+      // the SDK's local tool provider reads providerGuards' two options from resourceProviderOptions, but its published
+      // types list only the override*Executor fields there, hence the cast
+      const guarded = a.guard ? { resourceProviderOptions: providerGuards(a.guard, tally.asked) as never } : {}
+      const local = { cwd: a.cwd, customTools, ...(a.settings?.length ? { settingSources: [...a.settings] } : {}), ...guarded }
+      const agent = await Agent.create({ model: { id: a.model }, local, disallowedTools: [...a.disallowedTools], ...(a.allowedTools ? { tools: [...a.allowedTools] } : {}) })
       return {
         id: agent.agentId,
         async send(text, so) {
           const message = so?.images?.length ? { text, images: so.images.map(i => ({ data: i.data, mimeType: i.mimeType })) } : text
           const options = { ...(so?.mode ? { mode: so.mode } : {}), ...(so?.model ? { model: so.model } : {}), ...(so?.force ? { local: { force: true } } : {}) }
-          return hostRun(await agent.send(message, Object.keys(options).length ? options : undefined), so?.onStep)
+          return hostRun(await agent.send(message, Object.keys(options).length ? options : undefined), so?.onStep, a.guard ? tally : undefined)
         },
         summarize: async () => hostRun(await agent.summarize()),
         close: async () => void (await agent[Symbol.asyncDispose]()),

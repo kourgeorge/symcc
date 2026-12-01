@@ -2,7 +2,7 @@
 // its worker as an SDK agent, a running worker takes messages, its question tool reaches the board, and the lead chat
 // wakes at once for an update. Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
@@ -18,7 +18,7 @@ import { askedWorkers, workers, type PaneView } from '../../../hooks/app/state'
 import { debriefing } from '../../../hooks/app/debrief'
 import { driveWarning, timelineTime } from '../../../hooks/board'
 import { modelInfos, type SdkRunResult, type SdkStep, type SdkToolVerdict } from '../sdk'
-import { copilotGuard } from '../guard'
+import { copilotGuard, cursorGuard, shellFolder } from '../guard'
 import { skillOf } from '../skills'
 import { parseLog, parseNumstat, parseWorktreeList } from '../worktrees'
 import { fakeSdk, until, type Turn } from './fake-sdk'
@@ -241,7 +241,8 @@ test("an SDK agent's symcc tools: a worker's ask_owner, a scout's board tools, e
 })
 
 test("an SDK agent's built-in tools are an allow list, and a worker is pointed at its role's skills", async () => {
-  expect(allowedFor({ kind: 'worker' })).toEqual(['read', 'grep', 'glob', 'ls', 'semSearch', 'readLints', 'shell', 'await', 'readTodos', 'updateTodos', 'mcp', 'edit', 'delete'])
+  // no delete tool: the SDK doesn't ask symcc's guard before a delete, so a worker deletes with rm in its checked shell
+  expect(allowedFor({ kind: 'worker' })).toEqual(['read', 'grep', 'glob', 'ls', 'semSearch', 'readLints', 'shell', 'await', 'readTodos', 'updateTodos', 'mcp', 'edit'])
   expect(allowedFor({ kind: 'worker', tools: ['web'] }).slice(-2)).toEqual(['webSearch', 'webFetch'])
   expect(allowedFor({ kind: 'scout' })).not.toContain('edit')
   for (const chatOnly of ['task', 'askQuestion', 'generateImage']) expect(allowedFor({ kind: 'worker', tools: ['web'] })).not.toContain(chatOnly)
@@ -866,6 +867,70 @@ test("on Copilot's agents symcc's guard judges each tool call first: a worker's 
     await rm(repo, { recursive: true, force: true })
   }
 }, 120_000)
+
+test("on Cursor's agents the SDK asks symcc's guard before each shell command and file write: a worker's edit outside its task's files or its folder is refused, its commands are judged from the folder they run in, a stopped agent is refused, the lead's go on", async () => {
+  const repo = await scratchRepo()
+  const sdk = fakeSdk(async t => (isWorker(t) ? await t.onCancel.then(() => ({ status: 'cancelled' as const })) : { status: 'finished' as const, result: 'ok' }))
+  sdk.guard = cursorGuard
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-guard-sdk' })
+  const denied = (v: SdkToolVerdict) => (v && 'deny' in v ? v.deny : '')
+  try {
+    await s.command('symcc-init')
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
+    const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
+    const dir = worker.options.cwd
+    const guard = worker.options.guard!
+    const edit = (path: string) => guard({ toolName: 'edit', toolArgs: { path } })
+    const shell = (command: unknown, workingDirectory?: string) => guard({ toolName: 'shell', toolArgs: { command, ...(workingDirectory ? { workingDirectory } : {}) } })
+
+    expect(await edit(`${dir}/hello.txt`)).toBe(undefined)
+    expect(await edit('hello.txt')).toBe(undefined)
+    expect(denied(await edit(`${dir}/notes.txt`))).toContain("notes.txt is outside this task's files; it's recorded as a request to the owner")
+    expect(((await board(repo)).tasks[0] as { live?: { refused?: string[] } }).live?.refused).toEqual(['notes.txt'])
+    expect(denied(await edit(`${repo}/check.sh`))).toContain("check.sh is in the owner's copy of the project, outside your own folder")
+    expect(denied(await shell(`echo true > ${repo}/check.sh`, dir))).toContain('outside your own folder')
+    expect(await shell('cat hello.txt', dir)).toBe(undefined)
+    // the folder a command runs in is judged with it: the owner's copy (named in full, or from the worker's folder),
+    // a folder above the project; a folder inside the worker's own, and its own by another name, are its own
+    expect(denied(await shell('echo true > check.sh', repo))).toContain('outside your own folder')
+    expect(denied(await shell('echo true > check.sh', '../../..'))).toContain('outside your own folder')
+    expect(denied(await shell('ls', '/'))).toContain('above the project')
+    expect(await shell('cat hello.txt', `${dir}/src`)).toBe(undefined)
+    await symlink(dir, `${repo}/its-folder`)
+    expect(await shell('cat hello.txt', `${repo}/its-folder`)).toBe(undefined)
+    // a worker's git writes run only in its own folder or under /tmp
+    expect(denied(await shell('git commit -qm wip', '/usr'))).toContain('git in another folder')
+    expect(await shell('git commit -qm wip', dir)).toBe(undefined)
+    expect(await shell('git commit -qm wip')).toBe(undefined)
+    expect(denied(await shell(['rm', 'check.sh'], dir))).toContain("can't tell what this shell call would touch")
+    expect(denied(await guard({ toolName: 'delete', toolArgs: { path: `${dir}/hello.txt` } }))).toContain("can't tell what this delete call would touch")
+
+    await s.message('hello')
+    await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
+    const lead = sdk.agents.find(a => 'add' in a.tools)!.options.guard!
+    expect(await lead({ toolName: 'edit', toolArgs: { path: `${repo}/notes.txt` } })).toBe(undefined)
+    expect(await lead({ toolName: 'shell', toolArgs: { command: `echo hi > ${repo}/notes.txt`, workingDirectory: repo } })).toBe(undefined)
+    expect(await lead({ toolName: 'delete', toolArgs: {} })).toBe(undefined)
+
+    await s.act('T-1', 'pause')
+    expect(denied(await edit(`${dir}/hello.txt`))).toContain('stopped this agent')
+    expect(denied(await shell('ls', dir))).toContain('stopped this agent')
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 120_000)
+
+test("the folder a Cursor agent's shell call names is read as the SDK reads it: ~ is the home folder, a file URL is its path, a relative path starts at the agent's folder", () => {
+  expect(shellFolder('/w', '/p/./q/', '/home/me')).toBe('/p/q')
+  expect(shellFolder('/w', 'sub/../a', '/home/me')).toBe('/w/a')
+  expect(shellFolder('/w/x', '../..', '/home/me')).toBe('/')
+  expect(shellFolder('/w', '~', '/home/me')).toBe('/home/me')
+  expect(shellFolder('/w', '~/x', '/home/$&')).toBe('/home/$&/x')
+  expect(shellFolder('/w', '~other', '/home/me')).toBe('/w/~other')
+  expect(shellFolder('/w', 'file:///p/q%20r', '/home/me')).toBe('/p/q r')
+})
 
 test("Run now from the panel: a task that waits asks first and starts once told anyway; the owner's board actions go with their next message to the lead", async () => {
   const repo = await scratchRepo()

@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { openCursorSession, type CursorSession } from './session'
 import { cursorSdk } from './sdk'
 import { copilotSdk } from './copilot'
-import { copilotGuard } from './guard'
+import { copilotGuard, cursorGuard } from './guard'
 import { MODES, PANEL_ACTIONS, openBoard } from './board'
 import type { LeadChoice, LeadEvent } from './lead'
 import type { Sdk, SdkImage, SdkModel } from './sdk'
@@ -50,7 +50,7 @@ export const AGENT_CHOICES: readonly AgentChoice[] = [
 
 /** Whose agents run the lead and the workers: Cursor's when nothing says. */
 export function sdkFor(agents: string | undefined): Sdk {
-  if (agents === undefined || agents === 'cursor') return cursorSdk()
+  if (agents === undefined || agents === 'cursor') return cursorSdk({ guard: cursorGuard })
   if (agents === 'copilot') return copilotSdk({ guard: copilotGuard })
   throw new Error(`--agents is one of ${AGENT_CHOICES.map(c => c.id).join(', ')}, not ${agents}`)
 }
