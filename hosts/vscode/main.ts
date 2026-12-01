@@ -187,7 +187,7 @@ async function main() {
     onToast: text => (tty ? say(`* ${text}`) : board.onToast(text)),
     onStatus: text => (tty ? text && say(`[status] ${text}`) : undefined),
     onView: view => (tty ? undefined : board.onView(view)),
-    onOpen: () => (tty ? undefined : board.onOpen()),
+    onOpen: page => (tty ? undefined : board.onOpen(page)),
     onStep: (agent, step) => (tty ? undefined : board.onStep(agent, step)),
     ...(debug ? { log: debug } : {}),
     // the Cursor SDK's login is not for the workers' commands: the folder it is kept in shows empty to them, and the

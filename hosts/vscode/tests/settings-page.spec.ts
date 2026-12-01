@@ -1,31 +1,58 @@
 // The Settings page's part of serve (../settings.ts, ../session.ts): the board's settings in the board's words, the
-// roles and task types with where each comes from, the projects, the scouts' settings and what limits the agents.
+// roles and task types with where each comes from, the projects, the scouts' settings and what limits the agents; and
+// what the page's changes do, each as the owner, through the engine's own paths (/symcc-settings, /symcc-scout, the
+// lead's settings tool with a project).
 // Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
 import type { PaneView } from '../../../hooks/app/state'
 import { builtInKinds, type KindDef, type RoleDef } from '../../../hooks/board'
 import { choiceNote, settingAbout } from '../../../hooks/core/setting-notes'
-import { openCursorSession, type CursorSessionOptions } from '../session'
+import { defInput, openCursorSession, type CursorSession, type CursorSessionOptions } from '../session'
 import { panelKinds, panelProjects, panelRoles, settingGroups } from '../settings'
-import type { PanelSetting, PanelSettings } from '../protocol'
-import { fakeSdk, until } from './fake-sdk'
+import type { BoardPage, PanelSetting, PanelSettings } from '../protocol'
+import { fakeSdk, until, type Turn } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 
 const git = (repo: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
 
-/** A scratch git repo with one commit, its .symcc/ ignored. */
-async function scratchRepo(): Promise<string> {
-  const repo = await mkdtemp('/tmp/symcc-settings-page-')
+/** A scratch git repo with one commit, its .symcc/ ignored; at `at` when given (its folder is made). */
+async function scratchRepo(at?: string): Promise<string> {
+  const repo = at ?? (await mkdtemp('/tmp/symcc-settings-page-'))
+  await mkdir(repo, { recursive: true })
   await git(repo, 'init', '-q', '-b', 'main')
   await writeFile(`${repo}/.gitignore`, '.symcc/\n')
   await git(repo, 'add', '.')
   await git(repo, 'commit', '-qm', 'init')
-  return repo
+  return realpath(repo)
+}
+
+const isLead = (t: Turn) => 'add' in t.agent.tools
+
+/** A session on a scratch repo with a fake SDK whose agents answer at once; `fn` gets it with its repo, the lead's turns and the pages it opened. */
+async function withSession(fn: (s: CursorSession, repo: string, x: { leadTurns: () => Turn[]; opened: (BoardPage | undefined)[] }) => Promise<void>, o: Partial<CursorSessionOptions> & { at?: string; git?: boolean } = {}) {
+  const repo = o.git === false ? o.at! : await scratchRepo(o.at)
+  const sdk = fakeSdk(async () => ({ status: 'finished', result: 'ok' }))
+  const opened: (BoardPage | undefined)[] = []
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'settings-page', onOpen: page => void opened.push(page), ...o })
+  try {
+    await fn(s, repo, { leadTurns: () => sdk.agents.flatMap(a => a.turns).filter(isLead), opened })
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}
+
+/** What the lead reads in its next turn, after the owner's `text` (the notes waiting for it come along, so a first call clears them). */
+async function leadReads(s: CursorSession, leadTurns: () => Turn[], text: string): Promise<string> {
+  await s.lead.idle()
+  await s.message(text)
+  await until(() => leadTurns().some(t => t.text.endsWith(text)), 20_000, "the owner's message")
+  return leadTurns().find(t => t.text.endsWith(text))!.text
 }
 
 const ALL_PLAYABLE = ['voice', 'sound 1', 'sound 2', 'sound 3', 'off']
@@ -201,4 +228,140 @@ test("the Safety part says what serve runs with: the three switches as serve was
   expect((await settingsWith({ noSandbox: { why: 'Windows has no sandbox tool symcc can use', write: ['/home/u/.npm'] } })).safety).toEqual({ toolList: true, checkCalls: true, undoCheck: true, sandbox: 'none', sandboxWhy: 'Windows has no sandbox tool symcc can use', writable: ['/home/u/.npm'] })
   const on = await settingsWith({ sandbox: { write: ['/home/u/.npm'] }, agents: { id: 'copilot', name: 'GitHub Copilot' } })
   expect([on.safety.sandbox, on.safety.writable, on.agents]).toEqual(['on', ['/home/u/.npm'], { id: 'copilot', name: 'GitHub Copilot' }])
+}, 60_000)
+
+test("a setting changed on the page goes as /symcc-settings NAME VALUE does: the board's file and the page follow, test commands come as lines, the lead hears of a change to the work; an unknown setting or a value it can't read asks nothing of the board", async () => {
+  await withSession(async (s, repo, { leadTurns }) => {
+    const board = async () => JSON.parse(await readFile(`${repo}/.symcc/board.json`, 'utf8')) as Record<string, unknown>
+    await s.command('symcc-init')
+    await leadReads(s, leadTurns, 'hello')
+    expect(await s.setting({ name: 'max_parallel', value: '5' })).toEqual({ ok: true, text: 'max_parallel set to 5' })
+    expect(await s.setting({ name: 'test_commands', value: ['npm test', ' ', 'npm run lint'] })).toEqual({ ok: true, text: 'test_commands set to ["npm test","npm run lint"]' })
+    expect((await board()).test_commands).toEqual(['npm test', 'npm run lint'])
+    // one line is one shell command, whatever it holds
+    expect(await s.setting({ name: 'test_commands', value: ['[ -f a ] && cd web && npm test'] })).toEqual({ ok: true, text: 'test_commands set to ["[ -f a ] && cd web && npm test"]' })
+    expect((await board()).test_commands).toEqual(['[ -f a ] && cd web && npm test'])
+    expect(await s.setting({ name: 'docs_test_commands', value: [] })).toEqual({ ok: true, text: 'docs_test_commands set to none' })
+    expect((await s.setting({ name: 'mode', value: 'review' })).text).toMatch(/^mode set to approve merge: /)
+    expect(await s.setting({ name: 'checker', value: 'on' })).toEqual({ ok: true, text: 'checker set to on' })
+    expect(await s.setting({ name: 'max_parallel', value: 'many' })).toEqual({ ok: false, text: 'max_parallel must be a whole number, 1-8' })
+    expect(await s.setting({ name: 'branch', value: 'main' })).toEqual({ ok: false, text: 'There is no setting called branch; settings are: test_commands, docs_test_commands, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled' })
+    expect([(await board()).max_parallel, (await board()).mode, (await board()).checker]).toEqual([5, 'review', true])
+    const shown = (name: string) => s.view().settings?.groups.flatMap(g => g.settings).find(x => x.name === name)
+    await until(() => shown('max_parallel')?.value === '5' && shown('checker')?.value === 'on', 10_000, 'the page to show the new values')
+    expect(shown('test_commands')).toMatchObject({ lines: ['[ -f a ] && cd web && npm test'], isDefault: false })
+    expect(await leadReads(s, leadTurns, 'anything new?')).toContain('The owner changed the settings: max_parallel set to 5')
+  })
+}, 60_000)
+
+test("a role or task type changed on the page goes as /symcc-settings role|type NAME ... does: add starts from the template with what the page gave, save is one edit of the fields given, on, off, reset and remove; one that can't be made says why and writes nothing, and the page follows", async () => {
+  await withSession(async (s, repo) => {
+    const file = (f: string) => readFile(`${repo}/.symcc/${f}`, 'utf8')
+    await s.command('symcc-init')
+    expect(await s.def({ noun: 'role', name: 'billing', action: 'add', fields: { description: 'money code', model: 'gpt-5.5', skills: ['money-rules'], web: true, prose: false, prompt: '- integer cents' } })).toEqual({ ok: true, text: 'added role billing (.symcc/roles/billing.md); it counts from the next worker on' })
+    expect(await file('roles/billing.md')).toBe('---\ndescription: money code\nmodel: gpt-5.5\nskills: [money-rules]\ntools: web\n---\n- integer cents\n')
+    expect((await s.def({ noun: 'role', name: 'billing', action: 'save', fields: { web: false, prose: true, prompt: '- cents only' } })).ok).toBe(true)
+    expect(await file('roles/billing.md')).toBe('---\ndescription: money code\nmodel: gpt-5.5\nskills: [money-rules]\ncode: false\n---\n- cents only\n')
+    // a new role with no words of its own is the template the boards start one with
+    expect((await s.def({ noun: 'role', name: 'plain', action: 'add' })).ok).toBe(true)
+    expect(await file('roles/plain.md')).toContain('description: what this role is for, in a few words')
+    // symcc's own role is copied to the project first, then it is the project's in place of symcc's
+    expect(await s.def({ noun: 'role', name: 'tester', action: 'save', fields: { model: 'gpt-5.5' } })).toEqual({ ok: true, text: 'saved role tester (.symcc/roles/tester.md) (copied the built-in role to .symcc/roles/tester.md first); it counts from the next worker on' })
+    expect((await s.def({ noun: 'role', name: 'tester', action: 'off' })).text).toMatch(/^turned tester off: /)
+    await until(() => s.view().settings?.roles.find(r => r.name === 'tester')?.off === true, 10_000, 'tester off on the page')
+    expect(s.view().settings!.roles.find(r => r.name === 'tester')).toMatchObject({ source: 'replaced', model: 'gpt-5.5', file: '.symcc/roles/tester.md' })
+    expect(await s.def({ noun: 'role', name: 'tester', action: 'reset' })).toEqual({ ok: true, text: 'tester is the built-in role again (your version .symcc/roles/tester.md is deleted); it counts from the next worker on' })
+    expect(await s.def({ noun: 'role', name: 'plain', action: 'remove' })).toEqual({ ok: true, text: 'removed role plain (your file .symcc/roles/plain.md is deleted); it counts from the next worker on' })
+    // refused, with why, and nothing written
+    expect(await s.def({ noun: 'role', name: 'docs', action: 'add', fields: { description: 'ours' } })).toEqual({ ok: false, text: 'a role named docs already exists; use action "edit" to change it' })
+    expect((await s.def({ noun: 'role', name: 'general', action: 'remove' })).ok).toBe(false)
+    expect(await s.def({ noun: 'role', name: 'general', action: 'save', fields: { description: '  ' } })).toEqual({ ok: false, text: 'description is missing: say in a few words what the role is for' })
+    expect(await s.def({ noun: 'role', name: '../x', action: 'add', fields: { description: 'x' } })).toEqual({ ok: false, text: '"../x" is not a valid role name: use letters, digits, - and _ only (no "/" or "..")' })
+    expect(await s.def({ noun: 'role', name: 'billing', action: 'rename' as never })).toEqual({ ok: false, text: 'unknown action "rename": use add, save, on, off, reset, remove' })
+    expect(await stat(`${repo}/.symcc/roles/docs.md`).then(() => true, () => false)).toBe(false)
+    // a task type: its name is lower case, its workflow is saved unless its name fixes it
+    expect(await s.def({ noun: 'kind', name: 'Chore', action: 'add', fields: { description: 'small upkeep', body: 'Keep it small.', workflow: 'errand' } })).toEqual({ ok: true, text: 'added task type chore (.symcc/kinds/chore.md); it counts for the next task on' })
+    expect(await file('kinds/chore.md')).toBe('---\ndescription: small upkeep\nworkflow: errand\n---\nKeep it small.\n')
+    expect((await s.def({ noun: 'kind', name: 'change', action: 'save', fields: { body: 'Ours.', workflow: 'errand' } })).ok).toBe(true)
+    expect(await file('kinds/change.md')).toBe('---\ndescription: a general coding task (code, tests, config) when no other task type fits (the default)\n---\nOurs.\n')
+    await until(() => {
+      const p = s.view().settings
+      return !!p && p.roles.find(r => r.name === 'tester')?.source === 'built-in' && !p.roles.some(r => r.name === 'plain') && p.kinds.find(k => k.name === 'chore')?.workflow === 'errand' && p.kinds.find(k => k.name === 'change')?.source === 'replaced'
+    }, 10_000, 'the page to show the roles and task types as they are now')
+  })
+}, 60_000)
+
+test("a role's fields from the page are the roles tool's: web is its tools, prose its code: false, prompt its checklist; a task type's workflow only where its name doesn't fix it", () => {
+  expect(defInput('role', 'billing', { description: 'money', model: '', skills: ['a', 'b'], web: true, prose: true, prompt: '- x' })).toEqual({ description: 'money', model: '', skills: ['a', 'b'], tools: ['web'], code: false, checklist: '- x' })
+  expect(defInput('role', 'billing', { web: false, prose: false }, ['web'])).toEqual({ tools: [], code: true })
+  expect(defInput('role', 'billing', {})).toEqual({})
+  expect(defInput('kind', 'chore', { description: 'upkeep', body: 'b', workflow: 'errand', prompt: 'not a kind field' })).toEqual({ description: 'upkeep', body: 'b', workflow: 'errand' })
+  expect(defInput('kind', 'investigation', { workflow: 'code' })).toEqual({})
+})
+
+test("a project changed on the page goes as the lead's settings tool with a project: added under its folder's name, its test commands set, moved, removed, a taken name or a folder that is no repository refused in the engine's words; the page lists it, and the lead hears of each change", async () => {
+  const base = await realpath(await mkdtemp('/tmp/symcc-settings-projects-'))
+  const [api, web] = [await scratchRepo(`${base}/api`), await scratchRepo(`${base}/web`)]
+  await mkdir(`${base}/board`)
+  try {
+    await withSession(
+      async (s, root, { leadTurns }) => {
+        await s.command('symcc-init')
+        await leadReads(s, leadTurns, 'hello')
+        expect(await s.project({ action: 'add', name: '', path: api })).toEqual({ ok: true, text: `project api added: ${api}` })
+        expect(await s.project({ action: 'tests', name: 'api', testCommands: ['npm test'] })).toEqual({ ok: true, text: 'api: tests: npm test' })
+        expect((await s.project({ action: 'add', name: 'api', path: web })).text).toContain("Nothing changed: the project name 'api' is taken")
+        expect(await s.project({ action: 'add', name: 'docs', path: `${base}/nowhere` })).toEqual({ ok: false, text: `Nothing changed: ${base}/nowhere does not exist` })
+        expect(await s.project({ action: 'add', name: 'notes', path: root })).toEqual({ ok: false, text: `Nothing changed: ${root} is not a git repo` })
+        expect(await s.project({ action: 'path', name: 'api', path: web })).toEqual({ ok: true, text: `project api now points at ${web}` })
+        await until(() => s.view().settings?.projects[0]?.path === web && !!s.view().settings?.workspace, 10_000, 'the page to list the project')
+        expect(s.view().settings!.projects).toEqual([{ name: 'api', path: web, testCommands: ['npm test'], openTasks: 0 }])
+        expect(await leadReads(s, leadTurns, 'anything new?')).toContain(`The owner changed the settings: project api added: ${api}`)
+        expect(await s.project({ action: 'tests', name: 'nope', testCommands: [] })).toMatchObject({ ok: false })
+        expect(await s.project({ action: 'remove', name: 'api' })).toEqual({ ok: true, text: 'project api removed' })
+        await until(() => s.view().settings?.projects.length === 0, 10_000, 'the project gone from the page')
+      },
+      { at: `${base}/board`, git: false },
+    )
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+}, 60_000)
+
+test("a scout changed on the page goes as /symcc-scout NAME ... does: paused, resumed, its timer, model, findings and projects; one the scout doesn't take says why and is not ok, and the page follows", async () => {
+  await withSession(async s => {
+    await s.command('symcc-init')
+    const bugs = () => s.view().scouts.find(x => x.name === 'bugs')
+    expect(await s.scoutSet({ name: 'bugs', field: 'resume' })).toEqual({ ok: true, text: 'bugs resumed: it runs every hour again' })
+    expect(await s.scoutSet({ name: 'bugs', field: 'pause' })).toEqual({ ok: true, text: "bugs paused: it doesn't run on its timer until you resume it (run now still runs it)" })
+    expect(await s.scoutSet({ name: 'bugs', field: 'every', value: '30' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min' })
+    expect(await s.scoutSet({ name: 'bugs', field: 'model', value: 'gpt-5.5' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min, model gpt-5.5' })
+    expect(await s.scoutSet({ name: 'bugs', field: 'findings', value: 'backlog' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min, model gpt-5.5, findings → backlog' })
+    await until(() => bugs()?.everyMinutes === 30 && bugs()?.model === 'gpt-5.5' && bugs()?.findings === 'backlog' && bugs()?.paused === true, 10_000, 'the page to show the scout as set')
+    expect((await s.scoutSet({ name: 'bugs', field: 'model' })).ok).toBe(true)
+    expect((await s.scoutSet({ name: 'bugs', field: 'findings', value: '' })).ok).toBe(true)
+    await until(() => !!bugs() && bugs()!.model === undefined && bugs()!.findings === undefined, 10_000, 'the model and findings cleared')
+    expect(await s.scoutSet({ name: 'bugs', field: 'projects', value: 'api' })).toEqual({ ok: false, text: 'projects refused: unknown project "api": the board\'s projects are (none: this board has no projects)' })
+    expect(await s.scoutSet({ name: 'bugs', field: 'every', value: 'often' })).toEqual({ ok: false, text: 'every_minutes must be a whole number: 0 for only on demand, or 1 or more' })
+    expect((await s.scoutSet({ name: 'nope', field: 'pause' })).ok).toBe(false)
+    expect(await s.scoutSet({ name: '../x', field: 'pause' })).toEqual({ ok: false, text: '"../x" is not a scout name: use only letters, digits, ., - and _' })
+    expect((await s.scoutSet({ name: 'bugs', field: 'new' as never, value: 'look around' })).ok).toBe(false)
+    expect(bugs()?.everyMinutes).toBe(30)
+  })
+}, 60_000)
+
+test("in a folder with no board yet the page's changes are refused in the engine's words, and nothing is written there; /symcc-settings opens the board panel at its Settings page", async () => {
+  await withSession(async (s, repo, { opened }) => {
+    const notSetUp = { ok: false, text: 'no symcc board in this folder · /symcc-init to create one here' }
+    expect(await s.setting({ name: 'max_parallel', value: '5' })).toEqual(notSetUp)
+    expect(await s.def({ noun: 'role', name: 'billing', action: 'add', fields: { description: 'money code' } })).toEqual(notSetUp)
+    expect(await s.project({ action: 'add', name: 'api', path: repo })).toEqual(notSetUp)
+    expect(await s.scoutSet({ name: 'bugs', field: 'pause' })).toEqual(notSetUp)
+    expect(await stat(`${repo}/.symcc`).then(() => true, () => false)).toBe(false)
+    await s.command('symcc-init')
+    opened.length = 0
+    await s.message('/symcc-settings')
+    await s.message('/symcc')
+    expect(opened).toEqual(['settings', undefined])
+  })
 }, 60_000)
