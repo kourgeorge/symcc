@@ -2,10 +2,17 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `docs/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
-## 0.6.7 (2026-11-30)
+## 0.6.8 (2026-12-01)
 
 ### Added
 - Test sets: the new `test_sets` setting lists sets of test commands, each with a `when` list of files (for example `site/`); a task runs `test_commands` plus the sets that match the files it changed, each command once. A project can have its own sets. It replaces `docs_test_commands` and the special case for prose-only roles.
+
+### Changed
+- A bad `test_sets` value is now refused with a clear message, and nothing is saved, instead of being dropped silently.
+
+## 0.6.7 (2026-11-30)
+
+### Added
 - The website's front page and the README now show the animated team picture (lead, workers, checker, scouts) first.
 - An errand's worker now works like a Claude Code subagent: it may use git freely in any folder (clone, fetch, pull, tag, `git -C`, push a branch by name) and gh, and it may commit in the folders named in its files. It is still refused pushes to main or master, forced pushes, and writing in the project's own folder or board. Other task types keep the strict rules.
 - The Live tab's Today range choices (today, yesterday, 7 days, all) can now be clicked in the terminal.

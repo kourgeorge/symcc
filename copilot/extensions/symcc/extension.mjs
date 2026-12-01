@@ -4733,6 +4733,14 @@ function settingValue(b, name, root = "") {
       return String(b[name] ?? d[name]);
   }
 }
+function testSetsRefusal(v) {
+  if (isTestSets(v))
+    return "";
+  const bad = Array.isArray(v) ? v.findIndex((x) => !isTestSets([x])) : -1;
+  const name = bad < 0 ? undefined : v[bad]?.name;
+  const which = bad < 0 ? "" : ` (set ${bad + 1}${typeof name === "string" && name ? ` "${name}"` : ""} is wrong)`;
+  return `Nothing changed: test_sets must be a list of {name, when (optional list of file patterns), commands (list)}${which}`;
+}
 function applySettings(b, a) {
   const y = { ...b };
   const changes = [];
@@ -16694,6 +16702,8 @@ async function saveSettings($, a, who) {
     if (refused)
       return { error: refused, changes: [] };
   }
+  if (a.test_sets !== undefined && testSetsRefusal(a.test_sets))
+    return { error: testSetsRefusal(a.test_sets), changes: [] };
   if (a.project !== undefined || a.path !== undefined) {
     const name = a.project === undefined ? null : str(a.project)?.trim() ?? "";
     if (a.remove === true || a.path !== undefined) {
@@ -16725,8 +16735,6 @@ async function saveSettings($, a, who) {
       return { error: `Nothing changed: with a project only test_commands and test_sets can be set (not ${other.join(", ")}); set those without project.`, changes: [] };
     if (!Array.isArray(a.test_commands) && a.test_sets === undefined)
       return { error: "Nothing changed: give test_commands (a list) or test_sets with the project.", changes: [] };
-    if (a.test_sets !== undefined && !isTestSets(a.test_sets))
-      return { error: "Nothing changed: test_sets must be a list of {name, when (optional list of file patterns), commands (list)}", changes: [] };
     let text = "";
     await change($, (b) => {
       const r = applyProjectSettings(b, name ?? "", a);
