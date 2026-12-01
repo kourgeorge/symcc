@@ -648,7 +648,7 @@ export function cleanFiles(files: unknown, dir: string = DATA_DIR, outside = fal
   if (all.some(f => f === '.' || f === './')) return []
   return all
     .map(f => f.replace(/^\.\//, ''))
-    .filter(f => f && (outside || !f.startsWith('/')) && !f.split('/').includes('..') && !f.startsWith(dir) && !f.startsWith('.git/') && f !== '.git')
+    .filter(f => f && (outside || !f.startsWith('/')) && !f.split('/').includes('..') && f !== dir && !f.startsWith(`${dir}/`) && !f.startsWith('.git/') && f !== '.git')
   // T-713: no limit on how many files a task lists. A silent cut here made allowFiles say "allowed"
   // for files it dropped, and the worker was refused the same file again, round after round.
 }

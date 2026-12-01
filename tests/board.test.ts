@@ -78,6 +78,8 @@ test('a task can never be allowed to touch the board, Git internals or files out
   expect(outOfScope(['src/a.js'], ['src'])).toEqual([])
   expect(outOfScope(['.symcc/board.json'], [])).toEqual(['.symcc/board.json'])
   expect(outOfScope(['test/a.test.js'], ['test/**', 'src/a.js'])).toEqual([])
+  expect(cleanFiles(['.symcc-notes.md'])).toEqual(['.symcc-notes.md'])
+  expect(cleanFiles(['.symcc/board.json', '.symcc'])).toEqual([])
   expect(cleanFiles(['.'])).toEqual([])
   expect(cleanFiles(['./'])).toEqual([])
   expect(cleanFiles([' . '])).toEqual([])
