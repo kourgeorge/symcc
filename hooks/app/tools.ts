@@ -462,7 +462,7 @@ Talk like a team lead about the board. News first: the first line says what happ
     ▶ T-745  started             catch up with main before each try
 - Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile" and need no message to the owner.
 - Out of work (last task merged, nothing to do, running or waiting) with a backlog: name 2-3 backlog items to move to todo (bugs and safety first), so the owner can pick.
-- An update that only says an agent is starting ends with "No reply needed; end the turn without a message.": send no message at all.
+- An update that only says an agent is starting (or only has "✓ ... merged" lines) ends with a request for one short line per task and nothing else: no questions, no new tasks unless something in it needs them.
 - New task: "Added T-n  <title in ≤ 10 words>", then one line for what waits on what, if anything.
 - Question for the owner (in chat text): the question in one sentence, then the choices numbered, then "(${answerTail()})".
 - A worker's or checker's report: at most 3 short bullets of what matters to the owner (what changed for them, any limit or risk), not its file list.

@@ -26175,7 +26175,7 @@ var require_eventsource = __commonJS({
     var experimentalWarned = false;
     var defaultReconnectionTime = 3e3;
     var CONNECTING = 0;
-    var OPEN2 = 1;
+    var OPEN3 = 1;
     var CLOSED = 2;
     var ANONYMOUS = "anonymous";
     var USE_CREDENTIALS = "use-credentials";
@@ -26308,7 +26308,7 @@ var require_eventsource = __commonJS({
             this.dispatchEvent(new Event("error"));
             return;
           }
-          this.#readyState = OPEN2;
+          this.#readyState = OPEN3;
           this.dispatchEvent(new Event("open"));
           this.#state.origin = response.urlList[response.urlList.length - 1].origin;
           const eventSourceStream = new EventSourceStream({
@@ -26419,7 +26419,7 @@ var require_eventsource = __commonJS({
         __proto__: null,
         configurable: false,
         enumerable: true,
-        value: OPEN2,
+        value: OPEN3,
         writable: false
       },
       CLOSED: {
@@ -55972,70 +55972,7 @@ var shownNote = (t, nowMs = Date.now()) => {
 };
 var DETAIL_LABEL_WIDTH = "Research: ".length;
 
-// ../../hooks/core/panel.ts
-var SECTION_LABEL = { needsYou: "NEEDS YOU" };
-function nextScoutText(scouts, nowMs) {
-  const running = scouts.find((s) => s.running);
-  if (running) return `running: ${running.name}`;
-  const next = scouts.filter((s) => !s.paused && !(s.every_minutes !== void 0 && onDemand({ every_minutes: s.every_minutes }))).map((s) => ({ name: s.name, at: Date.parse(s.next_run ?? "") })).filter((s) => Number.isFinite(s.at)).sort((a, b) => a.at - b.at || a.name.localeCompare(b.name))[0];
-  if (!next) return "";
-  return next.at <= nowMs ? `next: ${next.name} now` : `next: ${next.name} in ${fmtDuration(next.at - nowMs)}`;
-}
-var MORE_TIME_CELL = "more time?";
-var STEP_WORD = { prep: "prep", testing: "test", checker: "checker", queue: "queue", merging: "merge" };
-var IN_LINE_ICON = "\u29D7";
-var STEP_ICON = { prep: "\u270E", testing: "\u229B", checker: "\u2315", queue: IN_LINE_ICON, merging: "\u21E2" };
-var APPROVED_NOTE = "approved, merging";
-var STEP_LEGEND = `\u25B6 working \xB7 ${IN_LINE_ICON} queue \xB7 ${STEP_ICON.prep} prep \xB7 ${STEP_ICON.testing} test \xB7 ${STEP_ICON.checker} checker \xB7 ${STEP_ICON.merging} merge`;
-function rowMark(t, nowMs) {
-  const step = stageStep(taskPhase(t, nowMs).stage);
-  return step ? STEP_ICON[step] : statusMark(t);
-}
-var STEP_NOTE = {
-  prep: "preparing to merge: committing and checking files",
-  testing: "running the tests",
-  checker: "a checker agent is trying to break it before it merges",
-  merging: "merging"
-};
-var PREP_NOTE = STEP_NOTE.prep;
-function statusCell(t, nowMs, since2) {
-  const p = taskPhase(t, nowMs);
-  const step = stageStep(p.stage);
-  if (step) return STEP_WORD[step];
-  if (asksMoreTime(t)) return MORE_TIME_CELL;
-  if (t.status === "doing") {
-    const last = t.runs?.[t.runs.length - 1];
-    if (last && !last.ended) return fmtDuration(runMs(last, nowMs));
-    const at3 = typeof since2 === "number" ? since2 : Date.parse(since2 ?? "");
-    return Number.isFinite(at3) ? fmtDuration(Math.max(0, nowMs - at3)) : "";
-  }
-  if (t.status === "review" && workflowOf(t).end !== "merge") return ANSWER_CELL;
-  return { review: "review", waiting: "waiting", failed: "failed", paused: "paused" }[t.status] ?? "";
-}
-var rowDuration = (ms4) => fmtDuration(ms4).replace(/h 0?(\d+)m$/, (_, m) => m === "0" ? "h" : `h${m}m`);
-function rowTime(t, nowMs, since2) {
-  if (shownStatus(t, nowMs) !== "doing") return "";
-  const runs = t.runs ?? [];
-  const last = runs[runs.length - 1];
-  const at3 = typeof since2 === "number" ? since2 : Date.parse(since2 ?? "");
-  const open = (!last || last.ended) && Number.isFinite(at3) && !checkStepNow(t, nowMs);
-  if (!runs.length && !open) return "";
-  return rowDuration(sumRuns(runs, nowMs).ms + (open ? Math.max(0, nowMs - at3) : 0));
-}
-function rowCell(t, nowMs, since2, form = "total") {
-  const p = taskPhase(t, nowMs);
-  if (p.shown !== p.state) return form === "none" ? "" : rowTime(t, nowMs, since2);
-  const cell2 = statusCell(t, nowMs, since2);
-  if (p.state !== "doing" || !cell2 && p.stage !== "queue" || cell2 === MORE_TIME_CELL) return cell2;
-  return form === "none" ? "" : rowTime(t, nowMs, since2);
-}
-var ANSWER_CELL = "answer";
-var projectTag = (t) => typeof t.project === "string" && t.project.trim() ? `[${t.project.trim()}]` : "";
-var rowTitle = (t) => [projectTag(t), t.title].filter(Boolean).join(" ");
-function fileWaitText(t) {
-  if (!waitsForFiles(t)) return "";
-  return `${waitFilesNote(intoOf(t), asBlockers(t.live?.merge_wait))}, it merges on its own`;
-}
+// ../../hooks/core/search.ts
 var BOARD_STATUSES = ["todo", "doing", "review", "waiting", "failed", "paused", "done", "dropped", "backlog"];
 var searchId = (v) => {
   const m = /^(?:t-?)?(\d+)$/.exec(v);
@@ -56153,55 +56090,6 @@ function searchTasks(tasks, query, nowMs = Date.now(), archivedDone = [], more) 
   const sorted = q.pick.by === "newest" ? [...hits].sort((x, y) => (changedMs(y) || 0) - (changedMs(x) || 0) || num(y.id) - num(x.id)) : waitOrder(q.status ? hits : hits.filter((t) => t.status === "todo"), byRunOrder);
   return q.pick.n === void 0 ? sorted : sorted.slice(0, q.pick.n);
 }
-var GROUP_ORDER = ["main", "task", "danger", "page"];
-var MARK_MERGED_FROM = ["failed", "waiting", "paused", "dropped"];
-var canPickRole = (t) => ["todo", "paused", "failed", "backlog"].includes(t.status);
-var canMarkMerged = (t) => MARK_MERGED_FROM.includes(t.status) && workflowOf(t).end === "merge" && t.attempts > 0;
-var asksOwner = (t) => asksMoreTime(t) || t.status === "waiting" && !fileWaitText(t);
-function taskAsks(t, maxMinutes) {
-  if (!asksOwner(t)) return null;
-  if (asksMoreTime(t)) return { text: t.ask?.lead?.text || overtimeQuestion(t.id, timeLimitOf(maxMinutes ?? 45, t)), choices: answerChoices(void 0, [...OVERTIME_OPTIONS]), files: [], overtime: true };
-  const files = t.ask?.files ?? [];
-  return { text: askText(t.ask) || t.note || "it waits for your answer", choices: answerChoices(files, files.length ? void 0 : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options), files: [...files], overtime: false };
-}
-function taskActions(t, ctx = {}) {
-  const s = t.status;
-  const open = !isFinished(t);
-  const inReview = s === "review";
-  const fileWait = !!fileWaitText(t);
-  const a = (id, label, word2, key, more = {}) => ({ id, label, word: word2, ...key ? { key } : {}, group: "task", ...more });
-  const out = ctx.merging ? [] : isAnswered(t) ? [a("done", "Done", "done", "a", { main: true }), a("keep-note", "Keep as a note", "keep as a note", "v"), a("ask-more", "Ask more", "ask more", "x")] : [inReview && a("approve", "Approve", "approve", "a", { main: true }), inReview && a("reject", "Reject", "reject", "x", { group: "danger" })];
-  out.push(
-    // the changes stay open to look at while the merge runs
-    (inReview && !isAnswered(t) || hasMergedChanges(t)) && a("show-changes", "Show changes", "show changes", "d"),
-    !!ctx.worker && a("watch", "Watch worker", "watch worker", "w"),
-    // pausing is the next step of a running or waiting-to-run task (T-751)
-    (s === "doing" || s === "todo") && a("pause", "Pause", "pause", "p", { main: true }),
-    s === "paused" && a("resume", "Resume", "resume", "u", { main: true }),
-    fileWait && !ctx.merging && a("merge-now", "Merge now", "merge now", "r", { main: true }),
-    (s === "failed" || s === "dropped") && a("retry", "Retry", "retry", "r", s === "failed" ? { main: true } : {}),
-    s === "backlog" && a("to-todo", "Move to todo", "move to todo", "o", { main: true }),
-    // T-954: start a worker at once (past the slots, a paused board and, once confirmed, its after list)
-    !ctx.merging && canRunNow(t) && a("run-now", RUN_NOW_LABEL, RUN_NOW_WORD, RUN_NOW_KEY),
-    (s === "todo" || s === "paused" || s === "failed") && a("stash", "Stash to backlog", "stash to backlog", "z"),
-    canPickRole(t) && a("role", "Role", "role", "l"),
-    canMarkMerged(t) && a("already-merged", "Already merged", "already merged", "h"),
-    // in review x is Reject (or Ask more), so Drop has no key there
-    open && a("drop", "Drop", "drop", inReview ? void 0 : "x", { group: "danger" }),
-    open && a("needs-review", `${t.needs_review ? "\u2611" : "\u2610"} Needs review`, "needs review", "n", { group: "page" }),
-    a("copy", "Copy", "copy", "y", { group: "page" })
-  );
-  let main2 = !asksOwner(t);
-  const list2 = out.filter((x) => !!x).map((x) => x.main && main2 ? (main2 = false, { ...x, group: "main" }) : (({ main: _, ...rest }) => rest)(x));
-  return GROUP_ORDER.flatMap((g) => list2.filter((x) => x.group === g));
-}
-function answerChoices(files, options) {
-  if (files?.length) return ["Allow", "Don't allow", "Answer\u2026"];
-  if (options?.length) return [...options.slice(0, 8), "Answer\u2026"];
-  return [];
-}
-var finishedMs = changedMs;
-var finishedFirst = (x, y) => (finishedMs(y) || 0) - (finishedMs(x) || 0) || num(y.id) - num(x.id);
 function waitOrder(tasks, tie) {
   const ids = new Set(tasks.map((t) => t.id));
   const waits = new Map(tasks.map((t) => [t.id, new Set((t.after ?? []).filter((a) => a !== t.id && ids.has(a)))]));
@@ -56219,6 +56107,73 @@ function waitOrder(tasks, tie) {
   }
   return [...out, ...left];
 }
+
+// ../../hooks/core/panel.ts
+var SECTION_LABEL = { needsYou: "NEEDS YOU" };
+function nextScoutText(scouts, nowMs) {
+  const running = scouts.find((s) => s.running);
+  if (running) return `running: ${running.name}`;
+  const next = scouts.filter((s) => !s.paused && !(s.every_minutes !== void 0 && onDemand({ every_minutes: s.every_minutes }))).map((s) => ({ name: s.name, at: Date.parse(s.next_run ?? "") })).filter((s) => Number.isFinite(s.at)).sort((a, b) => a.at - b.at || a.name.localeCompare(b.name))[0];
+  if (!next) return "";
+  return next.at <= nowMs ? `next: ${next.name} now` : `next: ${next.name} in ${fmtDuration(next.at - nowMs)}`;
+}
+var MORE_TIME_CELL = "more time?";
+var STEP_WORD = { prep: "prep", testing: "test", checker: "checker", queue: "queue", merging: "merge" };
+var IN_LINE_ICON = "\u29D7";
+var STEP_ICON = { prep: "\u270E", testing: "\u229B", checker: "\u2315", queue: IN_LINE_ICON, merging: "\u21E2" };
+var APPROVED_NOTE = "approved, merging";
+var STEP_LEGEND = `\u25B6 working \xB7 ${IN_LINE_ICON} queue \xB7 ${STEP_ICON.prep} prep \xB7 ${STEP_ICON.testing} test \xB7 ${STEP_ICON.checker} checker \xB7 ${STEP_ICON.merging} merge`;
+function rowMark(t, nowMs) {
+  const step = stageStep(taskPhase(t, nowMs).stage);
+  return step ? STEP_ICON[step] : statusMark(t);
+}
+var STEP_NOTE = {
+  prep: "preparing to merge: committing and checking files",
+  testing: "running the tests",
+  checker: "a checker agent is trying to break it before it merges",
+  merging: "merging"
+};
+var PREP_NOTE = STEP_NOTE.prep;
+function statusCell(t, nowMs, since2) {
+  const p = taskPhase(t, nowMs);
+  const step = stageStep(p.stage);
+  if (step) return STEP_WORD[step];
+  if (asksMoreTime(t)) return MORE_TIME_CELL;
+  if (t.status === "doing") {
+    const last = t.runs?.[t.runs.length - 1];
+    if (last && !last.ended) return fmtDuration(runMs(last, nowMs));
+    const at3 = typeof since2 === "number" ? since2 : Date.parse(since2 ?? "");
+    return Number.isFinite(at3) ? fmtDuration(Math.max(0, nowMs - at3)) : "";
+  }
+  if (t.status === "review" && workflowOf(t).end !== "merge") return ANSWER_CELL;
+  return { review: "review", waiting: "waiting", failed: "failed", paused: "paused" }[t.status] ?? "";
+}
+var rowDuration = (ms4) => fmtDuration(ms4).replace(/h 0?(\d+)m$/, (_, m) => m === "0" ? "h" : `h${m}m`);
+function rowTime(t, nowMs, since2) {
+  if (shownStatus(t, nowMs) !== "doing") return "";
+  const runs = t.runs ?? [];
+  const last = runs[runs.length - 1];
+  const at3 = typeof since2 === "number" ? since2 : Date.parse(since2 ?? "");
+  const open = (!last || last.ended) && Number.isFinite(at3) && !checkStepNow(t, nowMs);
+  if (!runs.length && !open) return "";
+  return rowDuration(sumRuns(runs, nowMs).ms + (open ? Math.max(0, nowMs - at3) : 0));
+}
+function rowCell(t, nowMs, since2, form = "total") {
+  const p = taskPhase(t, nowMs);
+  if (p.shown !== p.state) return form === "none" ? "" : rowTime(t, nowMs, since2);
+  const cell2 = statusCell(t, nowMs, since2);
+  if (p.state !== "doing" || !cell2 && p.stage !== "queue" || cell2 === MORE_TIME_CELL) return cell2;
+  return form === "none" ? "" : rowTime(t, nowMs, since2);
+}
+var ANSWER_CELL = "answer";
+var projectTag = (t) => typeof t.project === "string" && t.project.trim() ? `[${t.project.trim()}]` : "";
+var rowTitle = (t) => [projectTag(t), t.title].filter(Boolean).join(" ");
+function fileWaitText(t) {
+  if (!waitsForFiles(t)) return "";
+  return `${waitFilesNote(intoOf(t), asBlockers(t.live?.merge_wait))}, it merges on its own`;
+}
+var finishedMs = changedMs;
+var finishedFirst = (x, y) => (finishedMs(y) || 0) - (finishedMs(x) || 0) || num(y.id) - num(x.id);
 function panelSections(tasks, nowMs, offsetMin) {
   const s = boardSections(tasks, nowMs, offsetMin);
   const runOrder = byRunOrder;
@@ -57014,6 +56969,55 @@ function teamData(team, span, workers2, merged) {
   const lead = lt ? { ...lt, ...team.leadSessions !== void 0 ? { sessions: team.leadSessions } : {}, ...from ? { from } : {} } : null;
   const sc = scoutTotals(team.scouts ?? {}, span);
   return { lead, ...lead ? {} : { leadProblem: team.leadProblem ?? "no session logs" }, ...team.leadUnread ? { leadUnread: team.leadUnread } : {}, workers: workers2, scouts: sc, total: sumTokens([lead?.tokens, workers2.tokens, sc.tokens]), merged, ...team.sessionUsd !== void 0 ? { sessionUsd: team.sessionUsd } : {} };
+}
+
+// ../../hooks/core/task-actions.ts
+var GROUP_ORDER = ["main", "task", "danger", "page"];
+var MARK_MERGED_FROM = ["failed", "waiting", "paused", "dropped"];
+var canPickRole = (t) => ["todo", "paused", "failed", "backlog"].includes(t.status);
+var canMarkMerged = (t) => MARK_MERGED_FROM.includes(t.status) && workflowOf(t).end === "merge" && t.attempts > 0;
+var asksOwner = (t) => asksMoreTime(t) || t.status === "waiting" && !fileWaitText(t);
+function taskAsks(t, maxMinutes) {
+  if (!asksOwner(t)) return null;
+  if (asksMoreTime(t)) return { text: t.ask?.lead?.text || overtimeQuestion(t.id, timeLimitOf(maxMinutes ?? 45, t)), choices: answerChoices(void 0, [...OVERTIME_OPTIONS]), files: [], overtime: true };
+  const files = t.ask?.files ?? [];
+  return { text: askText(t.ask) || t.note || "it waits for your answer", choices: answerChoices(files, files.length ? void 0 : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options), files: [...files], overtime: false };
+}
+function taskActions(t, ctx = {}) {
+  const s = t.status;
+  const open = !isFinished(t);
+  const inReview = s === "review";
+  const fileWait = !!fileWaitText(t);
+  const a = (id, label, word2, key, more = {}) => ({ id, label, word: word2, ...key ? { key } : {}, group: "task", ...more });
+  const out = ctx.merging ? [] : isAnswered(t) ? [a("done", "Done", "done", "a", { main: true }), a("keep-note", "Keep as a note", "keep as a note", "v"), a("ask-more", "Ask more", "ask more", "x")] : [inReview && a("approve", "Approve", "approve", "a", { main: true }), inReview && a("reject", "Reject", "reject", "x", { group: "danger" })];
+  out.push(
+    // the changes stay open to look at while the merge runs
+    (inReview && !isAnswered(t) || hasMergedChanges(t)) && a("show-changes", "Show changes", "show changes", "d"),
+    !!ctx.worker && a("watch", "Watch worker", "watch worker", "w"),
+    // pausing is the next step of a running or waiting-to-run task (T-751)
+    (s === "doing" || s === "todo") && a("pause", "Pause", "pause", "p", { main: true }),
+    s === "paused" && a("resume", "Resume", "resume", "u", { main: true }),
+    fileWait && !ctx.merging && a("merge-now", "Merge now", "merge now", "r", { main: true }),
+    (s === "failed" || s === "dropped") && a("retry", "Retry", "retry", "r", s === "failed" ? { main: true } : {}),
+    s === "backlog" && a("to-todo", "Move to todo", "move to todo", "o", { main: true }),
+    // T-954: start a worker at once (past the slots, a paused board and, once confirmed, its after list)
+    !ctx.merging && canRunNow(t) && a("run-now", RUN_NOW_LABEL, RUN_NOW_WORD, RUN_NOW_KEY),
+    (s === "todo" || s === "paused" || s === "failed") && a("stash", "Stash to backlog", "stash to backlog", "z"),
+    canPickRole(t) && a("role", "Role", "role", "l"),
+    canMarkMerged(t) && a("already-merged", "Already merged", "already merged", "h"),
+    // in review x is Reject (or Ask more), so Drop has no key there
+    open && a("drop", "Drop", "drop", inReview ? void 0 : "x", { group: "danger" }),
+    open && a("needs-review", `${t.needs_review ? "\u2611" : "\u2610"} Needs review`, "needs review", "n", { group: "page" }),
+    a("copy", "Copy", "copy", "y", { group: "page" })
+  );
+  let main2 = !asksOwner(t);
+  const list2 = out.filter((x) => !!x).map((x) => x.main && main2 ? (main2 = false, { ...x, group: "main" }) : (({ main: _, ...rest }) => rest)(x));
+  return GROUP_ORDER.flatMap((g) => list2.filter((x) => x.group === g));
+}
+function answerChoices(files, options) {
+  if (files?.length) return ["Allow", "Don't allow", "Answer\u2026"];
+  if (options?.length) return [...options.slice(0, 8), "Answer\u2026"];
+  return [];
 }
 
 // ../../hooks/core/live-seg.ts
@@ -59577,7 +59581,7 @@ function takeBoardUpdate() {
   const parts = body.split("\n\n");
   const startOnly = !before && parts.every((l) => l.startsWith("Starting ") && l.endsWith(START_LINE_END));
   const quiet = startOnly || parts.every(isCompletionLine);
-  const ending = quiet ? "No reply needed; end the turn without a message." : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.
+  const ending = quiet ? 'Reply with one short line per task, like "\u2713 T-5 merged   what it means". Nothing else; no questions, no new tasks unless something above needs them.' : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.
 Reply shape: one line per task ("\u2713 T-5  merged   what it means"); a routine update with no news is one short line at most.`;
   const label = !before && body.split("\n\n").every((l) => l.startsWith(`[${S.N.name} health check]`)) ? "" : `[${S.N.name}] Board update:
 
@@ -64399,7 +64403,7 @@ Talk like a team lead about the board. News first: the first line says what happ
     \u25B6 T-745  started             catch up with main before each try
 - Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile" and need no message to the owner.
 - Out of work (last task merged, nothing to do, running or waiting) with a backlog: name 2-3 backlog items to move to todo (bugs and safety first), so the owner can pick.
-- An update that only says an agent is starting ends with "No reply needed; end the turn without a message.": send no message at all.
+- An update that only says an agent is starting (or only has "\u2713 ... merged" lines) ends with a request for one short line per task and nothing else: no questions, no new tasks unless something in it needs them.
 - New task: "Added T-n  <title in \u2264 10 words>", then one line for what waits on what, if anything.
 - Question for the owner (in chat text): the question in one sentence, then the choices numbered, then "(${answerTail()})".
 - A worker's or checker's report: at most 3 short bullets of what matters to the owner (what changed for them, any limit or risk), not its file list.
@@ -68752,14 +68756,14 @@ async function bashOutside($, command, worktree, roots) {
   if (rel === void 0) return void 0;
   return { text: bashOutsideText(rel, worktree), guard: "path", ...rel === BASH_DOTDOT || rel === BASH_ABOVE ? {} : { what: rel } };
 }
-async function checkEdit($, agentId, touch, cwd, kindOf3 = () => listedKind($, agentId)) {
+async function checkEdit($, agentId, touch, cwd, kindOf4 = () => listedKind($, agentId)) {
   if (!agentId || !touch) return void 0;
   const who = { role: "agent" };
-  const r = await judgeEdit($, agentId, touch, who, cwd, kindOf3);
+  const r = await judgeEdit($, agentId, touch, who, cwd, kindOf4);
   if (r) logRefusal($, who, r, touch);
   return r?.text;
 }
-async function judgeEdit($, agentId, touch, who, cwd, kindOf3) {
+async function judgeEdit($, agentId, touch, who, cwd, kindOf4) {
   if (stopped.has(agentId)) return { text: stoppedTextFor(agentId), guard: "stopped" };
   const chk = checkerRuns.get(agentId);
   if (chk) {
@@ -68782,7 +68786,7 @@ async function judgeEdit($, agentId, touch, who, cwd, kindOf3) {
     return checkerCheck($, touch, on.worktree);
   }
   const w = mine ?? (on?.kind === "worker" ? on.worker : void 0);
-  if (!w) return unknownAgentCheck($, agentId, kindOf3);
+  if (!w) return unknownAgentCheck($, agentId, kindOf4);
   Object.assign(who, { role: "worker", task: w.task });
   if ("command" in touch) return await outsideOwnFolder($, touch, w.worktree) ?? workerGitWrite($, w, touch.command, cwd);
   const real3 = await realEdit($, touch.path, w.worktree, guardedRoots());
@@ -68802,8 +68806,8 @@ async function listedKind($, agentId) {
   const a = list2?.find((x) => x.id === agentId);
   return a ? a.kind === "other" ? "other" : "symcc" : void 0;
 }
-async function unknownAgentCheck($, agentId, kindOf3) {
-  if (await kindOf3().catch(() => void 0) !== "symcc") return void 0;
+async function unknownAgentCheck($, agentId, kindOf4) {
+  if (await kindOf4().catch(() => void 0) !== "symcc") return void 0;
   rememberOnBoard(agentId);
   if (await movedAway2($, agentId)) return { text: movedText2(), guard: "stopped" };
   return { text: unknownAgentText(), guard: "unknown-agent" };
@@ -69693,8 +69697,8 @@ async function toolCall(host, tool, agentId, input) {
   }
 }
 var notLeadText = (tool) => `Refused: ${toolName(tool)} is only for the ${S.N.name} lead (the main chat), and you are not it. Change nothing on the board; put anything for it in your final answer, and end.`;
-async function toolCheck(host, agentId, touch, cwd, kindOf3) {
-  return agentId ? await checkEdit(host, agentId, touch, cwd, kindOf3) : void 0;
+async function toolCheck(host, agentId, touch, cwd, kindOf4) {
+  return agentId ? await checkEdit(host, agentId, touch, cwd, kindOf4) : void 0;
 }
 function toolCheckFailed(host, agentId, error) {
   return guardFailed(host, "tool.check", agentId, error);
@@ -69763,7 +69767,7 @@ timed out after ${init.timeoutMs} ms` })), init.timeoutMs) : null;
     child.on("close", (code) => finish({ exitCode: code ?? 1, stdout, stderr }));
   });
 }
-var kindOf2 = (s) => s.isFile() ? "file" : s.isDirectory() ? "dir" : "other";
+var kindOf3 = (s) => s.isFile() ? "file" : s.isDirectory() ? "dir" : "other";
 var nodeFs = {
   read: (p) => readFile2(p, "utf8"),
   async write(p, text2) {
@@ -69779,16 +69783,16 @@ var nodeFs = {
       if (!s) continue;
       const link = s.isSymbolicLink();
       const real3 = link ? await stat(`${p}/${e.name}`).catch(() => null) : s;
-      out.push({ name: e.name, kind: real3 ? kindOf2(real3) : "other", size: s.size, mtimeMs: s.mtimeMs, isLink: link });
+      out.push({ name: e.name, kind: real3 ? kindOf3(real3) : "other", size: s.size, mtimeMs: s.mtimeMs, isLink: link });
     }
     return out;
   },
   async stat(p, options) {
     const s = await lstat(p);
     const link = s.isSymbolicLink();
-    if (!options?.resolve) return { kind: link ? "other" : kindOf2(s), size: s.size, mtimeMs: s.mtimeMs, isLink: link };
+    if (!options?.resolve) return { kind: link ? "other" : kindOf3(s), size: s.size, mtimeMs: s.mtimeMs, isLink: link };
     const real3 = await stat(p);
-    const out = { kind: kindOf2(real3), size: real3.size, mtimeMs: real3.mtimeMs, isLink: link, realPath: await realpath(p) };
+    const out = { kind: kindOf3(real3), size: real3.size, mtimeMs: real3.mtimeMs, isLink: link, realPath: await realpath(p) };
     return out;
   }
 };
@@ -71054,7 +71058,7 @@ function utf16Base64(s) {
 var shellUnreadText = "Refused: symcc couldn't read this shell command; give the command as one text.";
 var patchNoFilesText = "Refused: symcc couldn't find which files this patch changes; give each file a '*** Add File: ', '*** Update File: ' or '*** Delete File: ' line.";
 var deny = (reason) => ({ permissionDecision: "deny", permissionDecisionReason: reason });
-async function preToolUse(host, dir, agentId, input, kindOf3) {
+async function preToolUse(host, dir, agentId, input, kindOf4) {
   try {
     useName(host);
     const tool = typeof input?.toolName === "string" ? input.toolName : "";
@@ -71070,7 +71074,7 @@ async function preToolUse(host, dir, agentId, input, kindOf3) {
     const touches = copilotTouches(dir, tool, input?.toolArgs);
     if (agentId && tool === "apply_patch" && !touches.length) return deny(patchNoFilesText);
     for (const touch of touches) {
-      const why2 = await toolCheck(host, agentId, touch, dir, kindOf3);
+      const why2 = await toolCheck(host, agentId, touch, dir, kindOf4);
       if (why2) return deny(why2);
     }
     if (!shellCall) return void 0;

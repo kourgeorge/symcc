@@ -555,7 +555,7 @@ always says what happened ("T-743 merged", not "Good news: …").
   as "Meanwhile" lines to the next update instead of waking the lead; they need no message to
   you. A merge always wakes the lead, so no completion is missed; an update that holds only
   "✓ T-n ... merged" lines, or only "Starting ..." lines (sent just to let symcc start
-  an agent), says "No reply needed; end the turn without a message." instead. A merge with a flag
+  an agent), asks for one short line per task, nothing else, instead. A merge with a flag
   (for example "changed code but no test") asks the lead to act as before.
 - **How agents get started (Claude Code):** Claude Code only keeps symcc's guards for an agent
   started inside a turn hook. So when work waits and the lead is idle, symcc starts a tiny hidden

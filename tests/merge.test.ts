@@ -3426,7 +3426,7 @@ test('T-1308: a completion wakes the lead and a completion-only update needs no 
   const { $, sent } = leadWorld()
   tellLead($, '✓ T-2 "y" merged into main.')
   expect(sent.length).toBe(1)
-  expect(sent[0]).toContain('No reply needed; end the turn without a message.')
+  expect(sent[0]).toContain('Reply with one short line per task, like "✓ T-5 merged   what it means". Nothing else; no questions, no new tasks unless something above needs them.')
   S.leadTimer = null
   S.leadTimer = { cancel() {} }
   tellLead($, '✓ T-3 "z" merged into main.')

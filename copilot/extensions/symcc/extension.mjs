@@ -6937,82 +6937,7 @@ var shownNote = (t, nowMs = Date.now()) => {
 };
 var DETAIL_LABEL_WIDTH = "Research: ".length;
 
-// hooks/core/panel.ts
-var HEADER_PAGES = new Set(["tasks", "live", "scouts", "settings", "roles", "kinds"]);
-var SECTION_LABEL = { needsYou: "NEEDS YOU" };
-function nextScoutText(scouts, nowMs) {
-  const running = scouts.find((s) => s.running);
-  if (running)
-    return `running: ${running.name}`;
-  const next = scouts.filter((s) => !s.paused && !(s.every_minutes !== undefined && onDemand({ every_minutes: s.every_minutes }))).map((s) => ({ name: s.name, at: Date.parse(s.next_run ?? "") })).filter((s) => Number.isFinite(s.at)).sort((a, b) => a.at - b.at || a.name.localeCompare(b.name))[0];
-  if (!next)
-    return "";
-  return next.at <= nowMs ? `next: ${next.name} now` : `next: ${next.name} in ${fmtDuration(next.at - nowMs)}`;
-}
-var MORE_TIME_CELL = "more time?";
-var STEP_WORD = { prep: "prep", testing: "test", checker: "checker", queue: "queue", merging: "merge" };
-var IN_LINE_ICON = "⧗";
-var STEP_ICON = { prep: "✎", testing: "⊛", checker: "⌕", queue: IN_LINE_ICON, merging: "⇢" };
-var APPROVED_NOTE = "approved, merging";
-var STEP_LEGEND = `▶ working · ${IN_LINE_ICON} queue · ${STEP_ICON.prep} prep · ${STEP_ICON.testing} test · ${STEP_ICON.checker} checker · ${STEP_ICON.merging} merge`;
-function rowMark(t, nowMs) {
-  const step = stageStep(taskPhase(t, nowMs).stage);
-  return step ? STEP_ICON[step] : statusMark(t);
-}
-var STEP_NOTE = {
-  prep: "preparing to merge: committing and checking files",
-  testing: "running the tests",
-  checker: "a checker agent is trying to break it before it merges",
-  merging: "merging"
-};
-var PREP_NOTE = STEP_NOTE.prep;
-function statusCell(t, nowMs, since) {
-  const p = taskPhase(t, nowMs);
-  const step = stageStep(p.stage);
-  if (step)
-    return STEP_WORD[step];
-  if (asksMoreTime(t))
-    return MORE_TIME_CELL;
-  if (t.status === "doing") {
-    const last = t.runs?.[t.runs.length - 1];
-    if (last && !last.ended)
-      return fmtDuration(runMs(last, nowMs));
-    const at = typeof since === "number" ? since : Date.parse(since ?? "");
-    return Number.isFinite(at) ? fmtDuration(Math.max(0, nowMs - at)) : "";
-  }
-  if (t.status === "review" && workflowOf(t).end !== "merge")
-    return ANSWER_CELL;
-  return { review: "review", waiting: "waiting", failed: "failed", paused: "paused" }[t.status] ?? "";
-}
-var rowDuration = (ms) => fmtDuration(ms).replace(/h 0?(\d+)m$/, (_, m) => m === "0" ? "h" : `h${m}m`);
-function rowTime(t, nowMs, since) {
-  if (shownStatus(t, nowMs) !== "doing")
-    return "";
-  const runs = t.runs ?? [];
-  const last = runs[runs.length - 1];
-  const at = typeof since === "number" ? since : Date.parse(since ?? "");
-  const open = (!last || last.ended) && Number.isFinite(at) && !checkStepNow(t, nowMs);
-  if (!runs.length && !open)
-    return "";
-  return rowDuration(sumRuns(runs, nowMs).ms + (open ? Math.max(0, nowMs - at) : 0));
-}
-function rowCell(t, nowMs, since, form = "total") {
-  const p = taskPhase(t, nowMs);
-  if (p.shown !== p.state)
-    return form === "none" ? "" : rowTime(t, nowMs, since);
-  const cell2 = statusCell(t, nowMs, since);
-  if (p.state !== "doing" || !cell2 && p.stage !== "queue" || cell2 === MORE_TIME_CELL)
-    return cell2;
-  return form === "none" ? "" : rowTime(t, nowMs, since);
-}
-var ANSWER_CELL = "answer";
-var projectTag = (t) => typeof t.project === "string" && t.project.trim() ? `[${t.project.trim()}]` : "";
-var rowTitle = (t) => [projectTag(t), t.title].filter(Boolean).join(" ");
-function fileWaitText(t) {
-  if (!waitsForFiles(t))
-    return "";
-  return `${waitFilesNote(intoOf(t), asBlockers(t.live?.merge_wait))}, it merges on its own`;
-}
+// hooks/core/search.ts
 var BOARD_STATUSES = ["todo", "doing", "review", "waiting", "failed", "paused", "done", "dropped", "backlog"];
 var searchId = (v) => {
   const m = /^(?:t-?)?(\d+)$/.exec(v);
@@ -7154,24 +7079,6 @@ function searchTasks(tasks, query, nowMs = Date.now(), archivedDone = [], more) 
   const sorted = q.pick.by === "newest" ? [...hits].sort((x, y) => (changedMs(y) || 0) - (changedMs(x) || 0) || num(y.id) - num(x.id)) : waitOrder(q.status ? hits : hits.filter((t) => t.status === "todo"), byRunOrder);
   return q.pick.n === undefined ? sorted : sorted.slice(0, q.pick.n);
 }
-var asksOwner = (t) => asksMoreTime(t) || t.status === "waiting" && !fileWaitText(t);
-function taskAsks(t, maxMinutes) {
-  if (!asksOwner(t))
-    return null;
-  if (asksMoreTime(t))
-    return { text: t.ask?.lead?.text || overtimeQuestion(t.id, timeLimitOf(maxMinutes ?? 45, t)), choices: answerChoices(undefined, [...OVERTIME_OPTIONS]), files: [], overtime: true };
-  const files = t.ask?.files ?? [];
-  return { text: askText(t.ask) || t.note || "it waits for your answer", choices: answerChoices(files, files.length ? undefined : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options), files: [...files], overtime: false };
-}
-function answerChoices(files, options) {
-  if (files?.length)
-    return ["Allow", "Don't allow", "Answer…"];
-  if (options?.length)
-    return [...options.slice(0, 8), "Answer…"];
-  return [];
-}
-var finishedMs = changedMs;
-var finishedFirst = (x, y) => (finishedMs(y) || 0) - (finishedMs(x) || 0) || num(y.id) - num(x.id);
 function waitOrder(tasks, tie) {
   const ids = new Set(tasks.map((t) => t.id));
   const waits = new Map(tasks.map((t) => [t.id, new Set((t.after ?? []).filter((a) => a !== t.id && ids.has(a)))]));
@@ -7190,6 +7097,85 @@ function waitOrder(tasks, tie) {
   }
   return [...out, ...left];
 }
+
+// hooks/core/panel.ts
+var HEADER_PAGES = new Set(["tasks", "live", "scouts", "settings", "roles", "kinds"]);
+var SECTION_LABEL = { needsYou: "NEEDS YOU" };
+function nextScoutText(scouts, nowMs) {
+  const running = scouts.find((s) => s.running);
+  if (running)
+    return `running: ${running.name}`;
+  const next = scouts.filter((s) => !s.paused && !(s.every_minutes !== undefined && onDemand({ every_minutes: s.every_minutes }))).map((s) => ({ name: s.name, at: Date.parse(s.next_run ?? "") })).filter((s) => Number.isFinite(s.at)).sort((a, b) => a.at - b.at || a.name.localeCompare(b.name))[0];
+  if (!next)
+    return "";
+  return next.at <= nowMs ? `next: ${next.name} now` : `next: ${next.name} in ${fmtDuration(next.at - nowMs)}`;
+}
+var MORE_TIME_CELL = "more time?";
+var STEP_WORD = { prep: "prep", testing: "test", checker: "checker", queue: "queue", merging: "merge" };
+var IN_LINE_ICON = "⧗";
+var STEP_ICON = { prep: "✎", testing: "⊛", checker: "⌕", queue: IN_LINE_ICON, merging: "⇢" };
+var APPROVED_NOTE = "approved, merging";
+var STEP_LEGEND = `▶ working · ${IN_LINE_ICON} queue · ${STEP_ICON.prep} prep · ${STEP_ICON.testing} test · ${STEP_ICON.checker} checker · ${STEP_ICON.merging} merge`;
+function rowMark(t, nowMs) {
+  const step = stageStep(taskPhase(t, nowMs).stage);
+  return step ? STEP_ICON[step] : statusMark(t);
+}
+var STEP_NOTE = {
+  prep: "preparing to merge: committing and checking files",
+  testing: "running the tests",
+  checker: "a checker agent is trying to break it before it merges",
+  merging: "merging"
+};
+var PREP_NOTE = STEP_NOTE.prep;
+function statusCell(t, nowMs, since) {
+  const p = taskPhase(t, nowMs);
+  const step = stageStep(p.stage);
+  if (step)
+    return STEP_WORD[step];
+  if (asksMoreTime(t))
+    return MORE_TIME_CELL;
+  if (t.status === "doing") {
+    const last = t.runs?.[t.runs.length - 1];
+    if (last && !last.ended)
+      return fmtDuration(runMs(last, nowMs));
+    const at = typeof since === "number" ? since : Date.parse(since ?? "");
+    return Number.isFinite(at) ? fmtDuration(Math.max(0, nowMs - at)) : "";
+  }
+  if (t.status === "review" && workflowOf(t).end !== "merge")
+    return ANSWER_CELL;
+  return { review: "review", waiting: "waiting", failed: "failed", paused: "paused" }[t.status] ?? "";
+}
+var rowDuration = (ms) => fmtDuration(ms).replace(/h 0?(\d+)m$/, (_, m) => m === "0" ? "h" : `h${m}m`);
+function rowTime(t, nowMs, since) {
+  if (shownStatus(t, nowMs) !== "doing")
+    return "";
+  const runs = t.runs ?? [];
+  const last = runs[runs.length - 1];
+  const at = typeof since === "number" ? since : Date.parse(since ?? "");
+  const open = (!last || last.ended) && Number.isFinite(at) && !checkStepNow(t, nowMs);
+  if (!runs.length && !open)
+    return "";
+  return rowDuration(sumRuns(runs, nowMs).ms + (open ? Math.max(0, nowMs - at) : 0));
+}
+function rowCell(t, nowMs, since, form = "total") {
+  const p = taskPhase(t, nowMs);
+  if (p.shown !== p.state)
+    return form === "none" ? "" : rowTime(t, nowMs, since);
+  const cell2 = statusCell(t, nowMs, since);
+  if (p.state !== "doing" || !cell2 && p.stage !== "queue" || cell2 === MORE_TIME_CELL)
+    return cell2;
+  return form === "none" ? "" : rowTime(t, nowMs, since);
+}
+var ANSWER_CELL = "answer";
+var projectTag = (t) => typeof t.project === "string" && t.project.trim() ? `[${t.project.trim()}]` : "";
+var rowTitle = (t) => [projectTag(t), t.title].filter(Boolean).join(" ");
+function fileWaitText(t) {
+  if (!waitsForFiles(t))
+    return "";
+  return `${waitFilesNote(intoOf(t), asBlockers(t.live?.merge_wait))}, it merges on its own`;
+}
+var finishedMs = changedMs;
+var finishedFirst = (x, y) => (finishedMs(y) || 0) - (finishedMs(x) || 0) || num(y.id) - num(x.id);
 function panelSections(tasks, nowMs, offsetMin) {
   const s = boardSections(tasks, nowMs, offsetMin);
   const runOrder = byRunOrder;
@@ -7215,6 +7201,23 @@ function panelSections(tasks, nowMs, offsetMin) {
     doneDays,
     dropped: tasks.filter((t) => t.status === "dropped").sort(finishedFirst)
   };
+}
+// hooks/core/task-actions.ts
+var asksOwner = (t) => asksMoreTime(t) || t.status === "waiting" && !fileWaitText(t);
+function taskAsks(t, maxMinutes) {
+  if (!asksOwner(t))
+    return null;
+  if (asksMoreTime(t))
+    return { text: t.ask?.lead?.text || overtimeQuestion(t.id, timeLimitOf(maxMinutes ?? 45, t)), choices: answerChoices(undefined, [...OVERTIME_OPTIONS]), files: [], overtime: true };
+  const files = t.ask?.files ?? [];
+  return { text: askText(t.ask) || t.note || "it waits for your answer", choices: answerChoices(files, files.length ? undefined : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options), files: [...files], overtime: false };
+}
+function answerChoices(files, options) {
+  if (files?.length)
+    return ["Allow", "Don't allow", "Answer…"];
+  if (options?.length)
+    return [...options.slice(0, 8), "Answer…"];
+  return [];
 }
 // hooks/core/driver-notice.ts
 var MONTHS3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -10217,7 +10220,7 @@ function takeBoardUpdate() {
 `);
   const startOnly = !before && parts.every((l) => l.startsWith("Starting ") && l.endsWith(START_LINE_END));
   const quiet = startOnly || parts.every(isCompletionLine);
-  const ending = quiet ? "No reply needed; end the turn without a message." : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.
+  const ending = quiet ? 'Reply with one short line per task, like "✓ T-5 merged   what it means". Nothing else; no questions, no new tasks unless something above needs them.' : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.
 Reply shape: one line per task ("✓ T-5  merged   what it means"); a routine update with no news is one short line at most.`;
   const label = !before && body.split(`
 
@@ -15765,7 +15768,7 @@ Talk like a team lead about the board. News first: the first line says what happ
     ▶ T-745  started             catch up with main before each try
 - Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile" and need no message to the owner.
 - Out of work (last task merged, nothing to do, running or waiting) with a backlog: name 2-3 backlog items to move to todo (bugs and safety first), so the owner can pick.
-- An update that only says an agent is starting ends with "No reply needed; end the turn without a message.": send no message at all.
+- An update that only says an agent is starting (or only has "✓ ... merged" lines) ends with a request for one short line per task and nothing else: no questions, no new tasks unless something in it needs them.
 - New task: "Added T-n  <title in ≤ 10 words>", then one line for what waits on what, if anything.
 - Question for the owner (in chat text): the question in one sentence, then the choices numbered, then "(${answerTail()})".
 - A worker's or checker's report: at most 3 short bullets of what matters to the owner (what changed for them, any limit or risk), not its file list.
@@ -20901,16 +20904,16 @@ async function bashOutside($, command, worktree, roots) {
     return;
   return { text: bashOutsideText(rel, worktree), guard: "path", ...rel === BASH_DOTDOT || rel === BASH_ABOVE ? {} : { what: rel } };
 }
-async function checkEdit($, agentId, touch, cwd, kindOf2 = () => listedKind($, agentId)) {
+async function checkEdit($, agentId, touch, cwd, kindOf3 = () => listedKind($, agentId)) {
   if (!agentId || !touch)
     return;
   const who = { role: "agent" };
-  const r = await judgeEdit($, agentId, touch, who, cwd, kindOf2);
+  const r = await judgeEdit($, agentId, touch, who, cwd, kindOf3);
   if (r)
     logRefusal($, who, r, touch);
   return r?.text;
 }
-async function judgeEdit($, agentId, touch, who, cwd, kindOf2) {
+async function judgeEdit($, agentId, touch, who, cwd, kindOf3) {
   if (stopped.has(agentId))
     return { text: stoppedTextFor(agentId), guard: "stopped" };
   const chk = checkerRuns.get(agentId);
@@ -20935,7 +20938,7 @@ async function judgeEdit($, agentId, touch, who, cwd, kindOf2) {
   }
   const w = mine ?? (on?.kind === "worker" ? on.worker : undefined);
   if (!w)
-    return unknownAgentCheck($, agentId, kindOf2);
+    return unknownAgentCheck($, agentId, kindOf3);
   Object.assign(who, { role: "worker", task: w.task });
   if ("command" in touch)
     return await outsideOwnFolder($, touch, w.worktree) ?? workerGitWrite($, w, touch.command, cwd);
@@ -20963,8 +20966,8 @@ async function listedKind($, agentId) {
   const a = list2?.find((x) => x.id === agentId);
   return a ? a.kind === "other" ? "other" : "symcc" : undefined;
 }
-async function unknownAgentCheck($, agentId, kindOf2) {
-  if (await kindOf2().catch(() => {
+async function unknownAgentCheck($, agentId, kindOf3) {
+  if (await kindOf3().catch(() => {
     return;
   }) !== "symcc")
     return;
@@ -22083,8 +22086,8 @@ function toolCallFailed(host, tool, agentId, error) {
     return { deny };
   return isSymccTool(tool) ? { result: `error: ${S.N.name} couldn't run this tool: ${guardReason(error?.kind, error?.message)}` } : null;
 }
-async function toolCheck(host, agentId, touch, cwd, kindOf2) {
-  return agentId ? await checkEdit(host, agentId, touch, cwd, kindOf2) : undefined;
+async function toolCheck(host, agentId, touch, cwd, kindOf3) {
+  return agentId ? await checkEdit(host, agentId, touch, cwd, kindOf3) : undefined;
 }
 function toolCheckFailed(host, agentId, error) {
   return guardFailed(host, "tool.check", agentId, error);
@@ -22373,7 +22376,7 @@ function utf16Base64(s) {
 var shellUnreadText = "Refused: symcc couldn't read this shell command; give the command as one text.";
 var patchNoFilesText = "Refused: symcc couldn't find which files this patch changes; give each file a '*** Add File: ', '*** Update File: ' or '*** Delete File: ' line.";
 var deny = (reason) => ({ permissionDecision: "deny", permissionDecisionReason: reason });
-async function preToolUse(host, dir, agentId, input, kindOf2) {
+async function preToolUse(host, dir, agentId, input, kindOf3) {
   try {
     useName(host);
     const tool = typeof input?.toolName === "string" ? input.toolName : "";
@@ -22395,7 +22398,7 @@ async function preToolUse(host, dir, agentId, input, kindOf2) {
     if (agentId && tool === "apply_patch" && !touches.length)
       return deny(patchNoFilesText);
     for (const touch of touches) {
-      const why = await toolCheck(host, agentId, touch, dir, kindOf2);
+      const why = await toolCheck(host, agentId, touch, dir, kindOf3);
       if (why)
         return deny(why);
     }
@@ -22794,7 +22797,7 @@ timed out after ${init.timeoutMs} ms` })), init.timeoutMs) : null;
     child.on("close", (code) => finish({ exitCode: code ?? 1, stdout, stderr }));
   });
 }
-var kindOf2 = (s) => s.isFile() ? "file" : s.isDirectory() ? "dir" : "other";
+var kindOf3 = (s) => s.isFile() ? "file" : s.isDirectory() ? "dir" : "other";
 var nodeFs = {
   read: (p) => readFile2(p, "utf8"),
   async write(p, text) {
@@ -22812,7 +22815,7 @@ var nodeFs = {
         continue;
       const link = s.isSymbolicLink();
       const real = link ? await stat(`${p}/${e.name}`).catch(() => null) : s;
-      out.push({ name: e.name, kind: real ? kindOf2(real) : "other", size: s.size, mtimeMs: s.mtimeMs, isLink: link });
+      out.push({ name: e.name, kind: real ? kindOf3(real) : "other", size: s.size, mtimeMs: s.mtimeMs, isLink: link });
     }
     return out;
   },
@@ -22820,9 +22823,9 @@ var nodeFs = {
     const s = await lstat(p);
     const link = s.isSymbolicLink();
     if (!options?.resolve)
-      return { kind: link ? "other" : kindOf2(s), size: s.size, mtimeMs: s.mtimeMs, isLink: link };
+      return { kind: link ? "other" : kindOf3(s), size: s.size, mtimeMs: s.mtimeMs, isLink: link };
     const real = await stat(p);
-    const out = { kind: kindOf2(real), size: real.size, mtimeMs: real.mtimeMs, isLink: link, realPath: await realpath(p) };
+    const out = { kind: kindOf3(real), size: real.size, mtimeMs: real.mtimeMs, isLink: link, realPath: await realpath(p) };
     return out;
   }
 };

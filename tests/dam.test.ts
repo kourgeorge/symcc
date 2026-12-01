@@ -80,7 +80,7 @@ test('T-922: in a DAM Slack session (harness-claude), a board update and a "need
   }
   expect(needs).toContain('Which color?')
   // an update that only says an agent starts asks for no reply, so nothing to post
-  expect(start).toContain('No reply needed')
+  expect(start).toContain('Reply with one short line per task')
   expect(start.includes(DAM_POST_LINE)).toBe(false)
   // the guide keeps it short
   expect(damGuideCore('symcc').length).toBeLessThan(1200)

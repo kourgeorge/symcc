@@ -113,7 +113,7 @@ test('T-825: a start-only update asks for no reply; a start with other news keep
   void startAgent(host, worker('symcc-T-1'))
   const only = takeBoardUpdate() ?? ''
   expect(only).toContain('Starting worker symcc-T-1')
-  expect(only).toContain('No reply needed; end the turn without a message.')
+  expect(only).toContain('Reply with one short line per task, like "✓ T-5 merged   what it means". Nothing else; no questions, no new tasks unless something above needs them.')
   expect(only).not.toContain('decide what happens next')
   expect(only).not.toContain('Reply shape')
   await drainStarts(host)

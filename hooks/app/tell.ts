@@ -95,7 +95,7 @@ export function takeBoardUpdate(): string | undefined {
   const startOnly = !before && parts.every(l => l.startsWith('Starting ') && l.endsWith(START_LINE_END))
   const quiet = startOnly || parts.every(isCompletionLine)
   const ending = quiet
-    ? 'No reply needed; end the turn without a message.'
+    ? 'Reply with one short line per task, like "✓ T-5 merged   what it means". Nothing else; no questions, no new tasks unless something above needs them.'
     : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.\nReply shape: one line per task ("✓ T-5  merged   what it means"); a routine update with no news is one short line at most.`
   // an update with only the health check's text opens with that label, not with "Board update:" (the text carries its own)
   const label = !before && body.split('\n\n').every(l => l.startsWith(`[${S.N.name} health check]`)) ? '' : `[${S.N.name}] Board update:\n\n`
