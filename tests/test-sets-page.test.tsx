@@ -381,6 +381,15 @@ test('T-1372: a new or renamed set with another set\'s name is refused; the same
   expect(editTestSets([SITE, ALL], { op: 'name', index: 1, value: 'other' }).ok).toBe(true)
 })
 
+test('T-1375: Edit as JSON refuses two sets with the same (trimmed) name, naming it; different names are fine', () => {
+  const a = { name: 'site', commands: ['a'] }
+  const text = (second: string) => JSON.stringify([a, { name: second, commands: ['b'] }])
+  expect(replaceTestSets(text('site'))).toEqual({ ok: false, message: 'Two sets have the same name ("site")' })
+  expect(replaceTestSets(text(' site '))).toEqual({ ok: false, message: 'Two sets have the same name ("site")' })
+  expect(replaceTestSets(text('docs')).ok).toBe(true)
+  expect(testSetsRefusal([a, { ...a }])).toBe('Nothing changed: Two sets have the same name ("site")')
+})
+
 test('T-1372: a saved set with no commands that is dropped is said in the result', () => {
   const empty: TestSet = { name: 'A', commands: [] }
   const r = editTestSets([empty, SITE], { op: 'name', index: 1, value: 'site2' })

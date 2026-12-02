@@ -7,7 +7,7 @@
 //   ❯ site   site/, docs/      sh tests/build-site.sh
 //     all    always            claude plugin test .
 import { type TestSet, isTestSets } from './board-file'
-import { MAX_TEST_SETS, MAX_TEST_COMMANDS, cleanTestSets, testSetsRefusal } from './settings'
+import { MAX_TEST_SETS, MAX_TEST_COMMANDS, SAME_NAME_TEXT, cleanTestSets, testSetsRefusal } from './settings'
 import { LIVE_VIEW_KEYS, type KeyHint } from './panel'
 import { CURSOR_MARK, TABLE_GAP, TABLE_INDENT } from './def-table'
 import { textWidth, padWidth, cutTitle } from './width'
@@ -176,8 +176,7 @@ export function testSetFieldRefusal(field: TestSetField, value: string): string 
 /** Why one more set can't be added to `sets`; '' when it can. */
 export const addTestSetRefusal = (sets: readonly TestSet[]): string => (sets.length >= MAX_TEST_SETS ? `up to ${MAX_TEST_SETS} test sets are kept (there are ${sets.length} already): delete one first` : '')
 
-/** The refusal for a new or renamed set whose name another set has. */
-export const SAME_NAME_TEXT = 'Two sets have the same name'
+export { SAME_NAME_TEXT }
 
 /** What a page asks of the sets: add one, change one part of one (its number from 0), or delete one. */
 export type TestSetEdit =
@@ -224,7 +223,7 @@ export function editTestSets(sets: readonly TestSet[], e: TestSetEdit): TestSets
 
 function done(no: (m: string, f?: TestSetField) => TestSetsResult, list: TestSet[], said: string): TestSetsResult {
   const refusal = testSetsRefusal(list)
-  if (refusal) return no(refusal)
+  if (refusal) return no(refusal.replace(/^Nothing changed: /, ''))
   const { sets, cut } = cleanTestSets(list)
   const empty = list.filter(s => !s.commands.some(c => c.trim())).map(s => s.name.trim())
   const dropped = empty.length ? ` (${empty.map(n => `set ${n} had no commands and was removed`).join('; ')})` : ''

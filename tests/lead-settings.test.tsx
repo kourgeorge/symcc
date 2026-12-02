@@ -85,6 +85,15 @@ test('T-1318: a bad test_sets is refused with a clear message and nothing change
   expect(files['/board.json']).toBe(before)
 })
 
+test('T-1375: the settings tool refuses two test sets with the same name (trimmed) and changes nothing', async ($, on) => {
+  const files = setup(on, { tasks: [], test_commands: ['npm test'] })
+  const before = files['/board.json']
+  const out = await call($, { test_sets: [{ name: 'site', commands: ['a'] }, { name: ' site ', commands: ['b'] }] })
+  expect(out).toContain('Nothing changed: Two sets have the same name ("site")')
+  expect(files['/board.json']).toBe(before)
+  expect(await call($, { test_sets: [{ name: 'site', commands: ['a'] }, { name: 'docs', commands: ['b'] }] })).toContain('test sets:')
+})
+
 test('T-1318: applySettings leaves test_sets alone for a bad value; matchesWhen and cleanTestSets limits', () => {
   const set = { name: 'site', when: ['site/'], commands: ['x'] }
   const b = { ...emptyBoard(), test_sets: [set] }

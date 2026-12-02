@@ -572,9 +572,20 @@ export function settingValue(b: Partial<Board>, name: SettingName, root = ''): s
   }
 }
 
+/** The refusal for two test sets with the same (trimmed) name. */
+export const SAME_NAME_TEXT = 'Two sets have the same name'
+
 /** T-1318: '' when `v` is a usable list of test sets, else the refusal text (naming the first bad set). */
 export function testSetsRefusal(v: unknown): string {
-  if (isTestSets(v)) return ''
+  if (isTestSets(v)) {
+    const seen = new Set<string>()
+    for (const s of v) {
+      const n = s.name.trim()
+      if (seen.has(n)) return `Nothing changed: ${SAME_NAME_TEXT} ("${n}")`
+      seen.add(n)
+    }
+    return ''
+  }
   const bad = Array.isArray(v) ? v.findIndex(x => !isTestSets([x])) : -1
   const name = bad < 0 ? undefined : (v as { name?: unknown }[])[bad]?.name
   const which = bad < 0 ? '' : ` (set ${bad + 1}${typeof name === 'string' && name ? ` "${name}"` : ''} is wrong)`

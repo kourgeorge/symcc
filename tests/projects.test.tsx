@@ -110,6 +110,9 @@ test('T-1318: a project call with an invalid test_sets is refused and changes no
   expect(await runTool(w.host, 'settings', { project: 'client', test_sets: [{ name: 'site', when: 'site/', commands: ['x'] }] })).toContain('test_sets must be a list')
   expect(await runTool(w.host, 'settings', { project: 'client', test_sets: [{ commands: ['x'] }] })).toContain('test_sets must be a list')
   expect(files.get('/ws/.symcc/board.json')).toBe(before)
+  const dup = [{ name: 'site', commands: ['a'] }, { name: ' site', commands: ['b'] }]
+  expect(await runTool(w.host, 'settings', { project: 'client', test_sets: dup })).toContain('Nothing changed: Two sets have the same name ("site")')
+  expect(files.get('/ws/.symcc/board.json')).toBe(before)
 })
 
 test('the chat list and chat page show the project tag; a task with none shows none', async () => {
