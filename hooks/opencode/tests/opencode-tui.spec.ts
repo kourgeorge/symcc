@@ -135,7 +135,7 @@ test('T-1358: the task page shows which test sets the latest try ran and skipped
     return panelLines(g, { opened: 'T-5', cursor: 0 }, NOW, 120).lines.map(lineText)
   }
   const want = 'tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)'
-  expect(lines(true).find(l => /^Tests:/.test(l))).toMatch(/^Tests:\s+test_commands ✓ · site ✓ · node \(skipped: no hosts\/ file changed\)$/)
+  expect(lines(true).find(l => /^Tests:/.test(l))).toMatch(/^Tests:\s+try 1: test_commands ✓ · site ✓ · node \(skipped: no hosts\/ file changed\)$/)
   expect(lines(true).some(l => l.trim() === want)).toBe(true)
   expect(lines(false).some(l => /^Tests:|tests: /.test(l.trim()))).toBe(false)
 })

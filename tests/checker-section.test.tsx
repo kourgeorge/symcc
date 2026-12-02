@@ -212,11 +212,12 @@ test('T-1358: the Claude Code panel shows the tests line under the try in Runs a
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const tree = await ui.drawn()
   expect(textOf(section(tree, 'Runs')!)).toContain(TESTS_LINE)
-  expect(textOf(section(tree, 'Details')!).replace(/\s+/g, ' ')).toContain('Tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)')
+  expect(textOf(section(tree, 'Details')!).replace(/\s+/g, ' ')).toContain('Tests: try 2: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)')
   await ui.unmount()
 })
 
 test('T-1358: the Tests row shows only the last try\'s tests, never an older try\'s', async ($, on) => {
+  seed(on, TASK(TIMELINE, [{ ...AGENT_RUNS[0], tests: TESTS }, AGENT_RUNS[1]]))
   const old = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(textOf(section(await old.drawn(), 'Details')!)).not.toContain('Tests:')
   await old.unmount()
