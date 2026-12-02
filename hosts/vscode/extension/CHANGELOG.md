@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.7.0 (2026-12-02)
+## 0.7.0
 
 - Your own models. **symcc: Add a model provider…** adds an OpenAI-compatible server (vLLM, LiteLLM, LM Studio, a
   gateway), OpenAI, Azure OpenAI, Anthropic, Google Gemini or Ollama, with its address, its key and its models, to the
