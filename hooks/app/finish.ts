@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { workflowOf, hasCheckStep } from '../core/workflows'
-import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, ready, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, notUsedEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, checkerSendBacks, CHECKER_SEND_BACKS, checkerAskText, firstProblemOf, CHECKER_MARK } from '../board'
+import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, ready, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, notUsedEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK } from '../board'
 import { repoOf, plainTask, projectGone, branchExists, homeBranch, git } from './git'
 import { removeWorktree, worktreeDir, taskWork, resetScratch, clearScratch, taskBranch, deleteMergedBranch } from './worktree'
 import { publish } from './lead'
@@ -420,8 +420,6 @@ export async function afterChecker(host: Host, t: SymccTask, b: Board, dir: stri
     checkerNotReady.set(t.id, misses + 1)
     return true
   }
-  // the checkers symcc had stopped before this one ran: one it stops meanwhile (a reload's orphan stop, a halt) is told apart below
-  const stoppedBefore = new Set(stopped)
   const c = await runChecker(host, t, b, dir, stop, restarted ? tryLater : undefined)
   const stoppedResult = (why: string): BeforeLine => ({ result: taskWasResult(why) })
   // T-740: symcc stopped this checker (runChecker knows it from symcc's own record of the stop): no verdict, whatever it answered
@@ -433,7 +431,7 @@ export async function afterChecker(host: Host, t: SymccTask, b: Board, dir: stri
   }
   // T-428: a checker that only answered "stopped", or that symcc itself stopped, gives no verdict: it found nothing.
   // Its step starts again as after a reload (T-386, restartCheckers), with no retry counted.
-  if (c.verdict && 'report' in c.verdict && (stoppedAnswer(c.verdict.report) || (await checkerStopped(host, t.id, stoppedBefore)))) {
+  if (c.verdict && 'report' in c.verdict && handBackEnd(c.verdict.report) !== undefined) {
     await unsayProblems(host, t, c.verdict.report)
     const why = stop()
     if (why) return stoppedResult(why)
@@ -450,15 +448,7 @@ export async function afterChecker(host: Host, t: SymccTask, b: Board, dir: stri
 }
 
 /** T-428: whether a checker's answer is only "stopped" (what symcc tells an agent it stops to answer), not a problems report. */
-export const stoppedAnswer = (answer: string) => /^[\s*_`"'.]*stopped[\s*_`"'.!]*$/i.test(String(answer ?? ''))
-
-/** T-428: whether task `id`'s checker was stopped by symcc while it ran (an agent named as its checker, stopped since `before`). */
-async function checkerStopped(host: Host, id: string, before: Set<string>): Promise<boolean> {
-  const fresh = [...stopped].filter(a => !before.has(a))
-  if (!fresh.length) return false
-  const agents = await agentsNow(host)
-  return !!agents?.some(a => fresh.includes(a.id) && a.name === checkerName(S.N.name, id))
-}
+export const stoppedAnswer = (answer: string) => handBackEnd(answer) === 'stopped'
 
 /** T-428: task `t`'s "checker found problems" timeline line for `report` (written by runChecker) becomes a no-verdict line, as the checker was only stopped. */
 async function unsayProblems(host: Host, t: SymccTask, report: string) {

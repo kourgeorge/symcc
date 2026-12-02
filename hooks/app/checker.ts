@@ -2,13 +2,13 @@
 // finishWork (workers.ts) runs a checker here after the prep step and before the task joins the merge line, and waits
 // for its verdict; turn.complete (agentFinished in app/symcc.ts) hands the checker's answer back through checkerFinished.
 import type { SymccTask, SymccTokens } from '../../types'
-import { emptyBoard, type Board, CHECKER_ROLE, type CheckerVerdict, roleSection, checkerIdOf, withAgentStart, agentSafeName, checkerDiff, checkerChangedFiles, checkerTestsText, testCommandsOf, checkerEntry, checkerPrompt, checkerVerdict, checkerReportFile, reportText, cutLine, find, findRole, intoOf, patchTask, tryLabel, withTimeline, withAgentUsed, type TimelineAdd } from '../board'
+import { emptyBoard, type Board, CHECKER_ROLE, type CheckerVerdict, roleSection, checkerIdOf, withAgentStart, agentSafeName, checkerDiff, checkerChangedFiles, checkerTestsText, testCommandsOf, checkerEntry, checkerPrompt, checkerVerdict, handBackEnd, checkerReportFile, reportText, cutLine, find, findRole, intoOf, patchTask, tryLabel, withTimeline, withAgentUsed, type TimelineAdd } from '../board'
 import { git } from './git'
 import { taskBranch } from './worktree'
 import { markStep } from './review'
 import { loadRoles } from './roles'
 import { changeValues } from './prompt-values'
-import { S, type CheckerEnd, checkerRuns, adoptedCheckers, halt, stopped, movedAway } from './state'
+import { S, type CheckerEnd, checkerRuns, adoptedCheckers, halt, stopped, movedAway, haltedAnywhere, movedRefused, startingCheckers } from './state'
 import { type Host, notReadyYet } from '../host'
 import type { TurnEnd } from './limits'
 import { change, load, now, path, safeWrite } from './store'
@@ -75,11 +75,15 @@ export async function runChecker($: Host, t: SymccTask, b: Board, dir: string, s
     // T-1068: kept on the board, so a checker that runs on over a plugin reload is put back there too
     if (saved) await change($, x => { const cur = find(x, t.id); return cur && cur.status === 'doing' && cur.attempts === t.attempts ? patchTask(x, t.id, { live: { tested: saved!.head } }, cur.updated_at) : x }).catch(() => undefined)
     try {
+      // T-1368: the host may list the new checker before symcc has its id; the same-named checkers listed now are the old ones
+      const name = checkerName(S.N.name, t.id)
+      startingCheckers.set(t.id, new Set((await Promise.resolve().then(() => $.agents.list()).catch(() => [])).filter(a => a.name === name).map(a => a.id)))
       // queued: it starts at the next turn's start or end, where Claude Code keeps symcc's hooks (see starts.ts)
-      const spawned = await startAgent($, { kind: 'checker', prompt, name: checkerName(S.N.name, t.id), description: `${S.N.name} checker for ${t.id}`, cwd: dir, ...(role?.model ? { model: role.model } : {}) })
+      const spawned = await startAgent($, { kind: 'checker', prompt, name, description: `${S.N.name} checker for ${t.id}`, cwd: dir, ...(role?.model ? { model: role.model } : {}) })
       if (!spawned.agentId) throw new Error('the checker did not start')
       agentId = spawned.agentId
     } catch (err) {
+      startingCheckers.delete(t.id)
       const why = `the checker couldn't start: ${cutLine((err as Error)?.message ?? String(err), 200)}`
       if (notReadyYet(err) && tryLater?.()) return { verdict: null, why, again: true }
       await record($, t, null, why)
@@ -99,6 +103,7 @@ export async function runChecker($: Host, t: SymccTask, b: Board, dir: string, s
       resolve(e)
     }
     checkerRuns.set(agentId, { task: t.id, worktree: dir, end: done, ...(held ? { held } : {}) })
+    startingCheckers.delete(t.id)
     const min = b.max_minutes
     try {
       timer = $.clock.after(min * 60_000, () => {
@@ -124,7 +129,10 @@ export async function runChecker($: Host, t: SymccTask, b: Board, dir: string, s
   const back = await putBack($, dir, saved)
   // T-740: symcc stopped this checker (a reload's orphan stop, a halt): known from symcc's own record of the stop, not
   // from its answer's text; whatever it answered ("stopped", or "I found nothing before the stop") is no verdict
-  const bySymcc = !overTime && stopped.has(agentId)
+  // T-1368: also a stop another copy of symcc in this process made (haltedAnywhere, movedRefused), and an answer that
+  // only repeats the stop text: such a checker never reached a verdict, so a fresh one starts and no send-back is counted
+  const handBack = end.answer ? handBackEnd(end.answer) : undefined
+  const bySymcc = !overTime && (stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId) || handBack === 'stopped')
   if (bySymcc) {
     // a halt of every checker (the board paused, symcc disabled) ends it with no answer and its own reason (end.why),
     // as on main: that comes first, even when the task's stop was set meanwhile; else read the stop again here
@@ -138,8 +146,9 @@ export async function runChecker($: Host, t: SymccTask, b: Board, dir: string, s
   if (end.answer) await keepSuggestions($, t.id, end.answer)
   // T-656: it handed back: one follow-up turn asks it for org-mem suggestions; nothing waits for that answer
   if (end.answer !== null) startDebrief($, agentId, t.id, t.attempts, end.answer)
-  let verdict = end.answer === null ? null : checkerVerdict(end.answer)
-  let why = end.answer === null ? end.why : verdict ? undefined : 'it handed back nothing'
+  // T-1368: "Problems: none shown, but unfinished" lists no problem: it is no verdict, not a send-back
+  let verdict = end.answer === null || handBack === 'unfinished' ? null : checkerVerdict(end.answer)
+  let why = end.answer === null ? end.why : handBack === 'unfinished' ? 'it handed back unfinished' : verdict ? undefined : 'it handed back nothing'
   if (back === 'failed') {
     // the branch is not where it was: no verdict, so nothing merges on the checker's word
     verdict = null

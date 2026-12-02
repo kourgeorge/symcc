@@ -4,10 +4,10 @@
 import { expect } from 'claude-code/testing'
 import type { SymccTask } from '../types'
 import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, checkerOutput, isCheckerOutput, docsOnly, checkerOn, applySettings, parseSettingValue, settingValue, finishedNote, bashOutsideText, gitWriteText, gitWriteIn, workerGitWriteText, untestedChange, testTail, statusCell, PREP_NOTE, STEP_NOTE, shownNote } from '../hooks/board'
-import { notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../hooks/core/checker'
+import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../hooks/core/checker'
 import { makeAsk } from '../hooks/board'
 import { timelineEvent, timelineLineWords, workerStartedEntry, withTimeline, noteAddedLine } from '../hooks/core/timeline'
-import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers } from '../hooks/app/state'
+import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers } from '../hooks/app/state'
 import { pump, workerFinished, WORKER_PROMPT, checkingNow } from '../hooks/app/workers'
 import { stopAsked } from '../hooks/app/limits'
 import { check, stoppedHandBack } from '../hooks/app/watch'
@@ -2105,4 +2105,86 @@ test('T-1297: run now still starts one over the limit while a checker runs', asy
   const text = await runTool(w.$, 'run', { task: 'T-1' })
   expect(String(text)).toContain('one over the limit')
   checkerRuns.delete('chk-1')
+})
+
+// ---------------- T-1368: a checker that never finished is no send-back; a new checker is not stopped for the old one ----------------
+
+test('T-1368: handBackEnd reads a stop or "none shown, but unfinished" as no verdict, and a real problem list as a verdict', () => {
+  expect(handBackEnd('stopped')).toBe('stopped')
+  expect(handBackEnd(stoppedText())).toBe('stopped')
+  expect(handBackEnd('I read src/a.ts.\n\nProblems: none shown, but unfinished.')).toBe('unfinished')
+  expect(handBackEnd('**Problems:**\n- none shown, but unfinished')).toBe('unfinished')
+  expect(handBackEnd('Problems:\n- No problems found before I was stopped.')).toBe('unfinished')
+  expect(handBackEnd('Problems:\n- src/a.ts:12 throws on empty input')).toBe(undefined)
+  expect(handBackEnd('Problems:\n- src/a.ts:12 the loop is unfinished\n- src/b.ts:3 stopped early')).toBe(undefined)
+  expect(handBackEnd('src/a.ts:3 empty input throws: run doIt("")')).toBe(undefined)
+  expect(handBackEnd('fine\nOK')).toBe(undefined)
+  expect(handBackEnd('')).toBe(undefined)
+})
+
+const SENT_BACK = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
+const sentBacks = (t: SymccTask) => t.timeline.filter(h => h.kind === 'checker-problems').length
+
+test('T-1368: a checker symcc stopped for a reload that hands back "none shown, but unfinished" is no send-back: a fresh checker starts on the same try', async () => {
+  const w = world()
+  S.driving = true
+  await saveBoard(w.$, boardWith(true, { attempts: 2, timeline: [SENT_BACK] }))
+  const t = await finish(w, async id => {
+    stopped.add(id)
+    w.$.agents.list = async () => []
+    checkerFinished(id, 'I read src/a.ts and got partway.\n\nProblems: none shown, but unfinished.')
+  })
+  expect(t.status).toBe('doing')
+  expect(t.attempts).toBe(2)
+  expect(sentBacks(t)).toBe(1)
+  expect(t.status).not.toBe('waiting')
+  await until(() => w.spawns.length === 2 && checkerRuns.size > 0)
+  checkerFinished([...checkerRuns.keys()][0]!, 'OK')
+  await until(() => checkerRuns.size === 0 && !checkingNow('T-1'))
+  const end = find(await load(w.$), 'T-1')!
+  expect(end.status).toBe('done')
+  expect(sentBacks(end)).toBe(1)
+})
+
+test("T-1368: a checker another copy of symcc stopped (not in this copy's stopped list) is replaced by a fresh checker too", async () => {
+  const w = world()
+  S.driving = true
+  await saveBoard(w.$, boardWith(true, { attempts: 2, timeline: [SENT_BACK] }))
+  const t = await finish(w, async id => {
+    haltedAnywhere().add(id)
+    w.$.agents.list = async () => []
+    checkerFinished(id, 'Problems:\n- none shown, but unfinished')
+  })
+  expect(t.status).toBe('doing')
+  expect(sentBacks(t)).toBe(1)
+  await until(() => w.spawns.length === 2 && checkerRuns.size > 0)
+  checkerFinished([...checkerRuns.keys()][0]!, 'OK')
+  await until(() => checkerRuns.size === 0 && !checkingNow('T-1'))
+})
+
+test('T-1368: a checker that hands back "none shown, but unfinished" on its own (not stopped) is no send-back: the task does not wait on the owner for the checker twice', async () => {
+  const w = world()
+  await saveBoard(w.$, boardWith(true, { attempts: 2, timeline: [SENT_BACK] }))
+  const t = await finish(w, async id => checkerFinished(id, 'Problems: none shown, but unfinished.'))
+  expect(sentBacks(t)).toBe(1)
+  expect(t.status).toBe('review')
+  expect(t.ask).toBe(undefined)
+  expect(t.note).toContain('the checker gave no verdict')
+  expect(t.timeline.map(h => h.text)).toContain('try 2: checker gave no verdict (it handed back unfinished)')
+})
+
+test("T-1368: a new checker listed by the host before symcc has its id is not stopped as an orphan for the old checker's stop", async () => {
+  const w = world()
+  S.driving = true
+  await saveBoard(w.$, boardWith(true))
+  startingCheckers.set('T-1', new Set(['old-chk']))
+  w.$.agents.list = async () => [
+    { id: 'old-chk', name: 'symcc-T-1-checker', kind: 'scout', status: 'running' },
+    { id: 'new-chk', name: 'symcc-T-1-checker', kind: 'scout', status: 'running' },
+  ]
+  await stopOrphans(w.$)
+  expect(stopped.has('old-chk')).toBe(true)
+  expect(stopped.has('new-chk')).toBe(false)
+  expect(w.sends.map(m => m.to)).toEqual(['old-chk'])
+  expect(await toolCall(w.$, 'Bash', 'new-chk', {})).toBe(null)
 })

@@ -95,6 +95,33 @@ export function checkerVerdict(answer: string): CheckerVerdict | null {
 }
 
 
+/** Words of what symcc tells an agent it stopped ("symcc stopped this agent. Do nothing more; answer "stopped" and end."). */
+const STOP_TEXT = /stopped this agent|answer\s+["“”']stopped["“”']/i
+
+/** What a hand-back that is no verdict says (T-1368): `stopped` (it was stopped by symcc, or answered only "stopped"), `unfinished` (it says it did not finish, and lists no problem). */
+export type HandBackEnd = 'stopped' | 'unfinished'
+
+/**
+ * T-1368: whether checker answer `answer` is no verdict because the checker did not finish. 'stopped': it answers only
+ * "stopped", or quotes the stop text symcc gives a stopped agent. 'unfinished': its Problems block lists no problem and
+ * says so with "unfinished", "incomplete", "stopped" ("Problems: none shown, but unfinished."). A report with problems
+ * listed, or one that never says it is unfinished, is undefined (checkerVerdict reads it).
+ */
+export function handBackEnd(answer: string): HandBackEnd | undefined {
+  const text = splitLearned(String(answer ?? '')).body.trim()
+  if (!text) return undefined
+  if (/^[\s*_`"'.]*stopped[\s*_`"'.!]*$/i.test(text) || STOP_TEXT.test(text)) return 'stopped'
+  // only the text of the report's own "Problems:" heading counts, so a report about "incomplete" code is no hand-back of this kind
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+  const h = lines.findLastIndex(l => /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:(\*\*|__|\*|_)?(\s|$)/.test(l))
+  if (h < 0) return undefined
+  const inline = lines[h]!.replace(/^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:(\*\*|__|\*|_)?\s*/, '')
+  const body = [inline, ...lines.slice(h + 1)].filter(Boolean).map(l => l.replace(/^[-*+]\s+/, '').replace(/[*_`]/g, ''))
+  const none = /^(none|no problems?|nothing)\b/i
+  const says = /\b(unfinished|not finished|incomplete|stopped|cut off|did not finish|didn'?t finish|ran out of)\b/i
+  return body.length > 0 && body.length <= 3 && none.test(body[0]!) && body.some(l => says.test(l)) ? 'unfinished' : undefined
+}
+
 /**
  * The checker's report as the task keeps it in test_output: its last TEST_OUTPUT_CHARS characters, so it fits in
  * the next prompt. A plain cut, not testTail: a report that quotes "(fail)" lines is not test output, and a
