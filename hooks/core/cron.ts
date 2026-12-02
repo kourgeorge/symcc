@@ -94,12 +94,6 @@ function dayMatches(c: CronSpec, day: Date): boolean {
   return d || w
 }
 
-/** Whether the minute that `ms` falls in is one of the cron's times. */
-export function cronMatches(c: CronSpec, ms: number): boolean {
-  const d = new Date(ms)
-  return dayMatches(c, d) && c.hour.includes(d.getHours()) && c.minute.includes(d.getMinutes())
-}
-
 /** The first cron time at or after `fromMs` (whole minutes, local time), or null when there is none in the next years. */
 export function cronNext(c: CronSpec, fromMs: number): number | null {
   const from = Math.ceil(fromMs / 60_000) * 60_000

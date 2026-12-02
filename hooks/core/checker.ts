@@ -10,7 +10,7 @@ import { DOC_NAMES, MEDIA_EXTS } from './review'
 import { CHECKER_ROLE } from './roles'
 import { DEFAULT_NAME, namesFor } from '../name'
 import { TEST_OUTPUT_CHARS } from './settings'
-import { buildPrompt } from './prompt-sections'
+import { buildPrompt, checkerRetryText } from './prompt-sections'
 import { CHECKER_MARK, isCheckerOutput } from './checker-mark'
 import { splitLearned } from './org-mem'
 
@@ -127,9 +127,7 @@ export const checkerOutput = (report: string): string => {
 }
 
 
-/** {{test_output}} of a change prompt after the checker sent the last try back: its report, to fix. */
-export const checkerRetryText = (output: string): string =>
-  `\nA checker reviewed your last try and found problems; fix them (if one is wrong, say why in your report). Its report:\n\`\`\`\n${output.slice(CHECKER_MARK.length).trim()}\n\`\`\`\n`
+export { checkerRetryText }
 
 /** The diff as a checker's prompt shows it: cut at CHECKER_DIFF_CHARS, with a line saying so. */
 export const checkerDiff = (diff: string): string => {
