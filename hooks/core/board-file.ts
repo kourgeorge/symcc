@@ -207,7 +207,7 @@ const PHASES: readonly Phase[] = ['claimed', 'worker', 'checker']
  * A task as the board file keeps it: `live`: what only one running try holds (see Live). `failed_on`: why a "failed" task failed, when a later step needs to
  * know (only "clash": its branch conflicts with the one it merges into, so its next try merges that in first).
  */
-export type BoardTask = SymccTask & { /** T-1137: the folder below the board folder (a repo of its own) the task belongs to; missing = no project */ project?: string; live?: Live; failed_on?: 'clash'; answer?: string; suggested?: string[]; size?: ChangeSize; done?: string }
+export type BoardTask = SymccTask & { /** T-1137: the folder below the board folder (a repo of its own) the task belongs to; missing = no project */ project?: string; live?: Live; failed_on?: 'clash'; answer?: string; suggested?: string[]; size?: ChangeSize; done?: string; /** T-1351: the word of the worker's `Result:` line; only shown, never used to decide anything */ report_result?: 'done' | 'partial' | 'blocked' }
 
 /** T-1080: how big a task's change is: files changed, lines added and lines removed (git diff --shortstat); saved at each hand-back and at the merge. */
 export type ChangeSize = { files: number; added: number; removed: number }
@@ -529,6 +529,7 @@ function cleanTask(t: unknown, fixed: string[] = []): BoardTask | null {
   if ('answer' in x && typeof x.answer !== 'string') delete x.answer
   // T-632: org-mem suggestions from its reports (see addSuggestions), kept until it is done or dropped
   if ('suggested' in x && !(strings(x.suggested) && (x.suggested as string[]).length)) delete x.suggested
+  if ('report_result' in x && !(x.report_result === 'done' || x.report_result === 'partial' || x.report_result === 'blocked')) delete x.report_result
   if (x.merge_main !== true) delete x.merge_main
   if (x.failed_on !== 'clash' || x.status !== 'failed') delete x.failed_on
   const live = cleanLive(x.live, x.status as SymccStatus)

@@ -111,3 +111,8 @@ for (const surface of ['terminal', 'desktop', 'mobile', 'vscode'] as const)
       if (id === 'T-1064') expect(page).not.toContain(' files')
       await ui.unmount()
     })
+
+test('T-1351: the change worker prompt asks for a Result line', () => {
+  expect(TEXT).toContain('"Result: partial"')
+  expect(TEXT).toContain('"Result: blocked"')
+})

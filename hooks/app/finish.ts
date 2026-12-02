@@ -19,6 +19,7 @@ import { answerTail, optionsVia, popupTied } from './questions'
 import { keepSuggestions } from './org-mem'
 import { plural } from '../core/text'
 import { reportPart } from '../core/scouts'
+import { reportBlock } from '../core/reports'
 import { type TurnEnd, stopAsked, offAsked, startNext } from './limits'
 
 /**
@@ -269,6 +270,10 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
   const doneNow = doneLine(answer)
   const t = doneNow ? { ...t0, done: doneNow } : t0
   if (doneNow) await change(host, x => (find(x, t.id)?.status === 'doing' ? patchTask(x, t.id, { done: doneNow }, now()) : x)).catch(() => undefined)
+  // T-1351: its "Result:" line (done, partial, blocked) is only kept on the task; no status, merge or retry reads it
+  const rb = reportBlock(answer)
+  const rr = rb?.result === 'done' || rb?.result === 'partial' || rb?.result === 'blocked' ? rb.result : undefined
+  if (rr) await change(host, x => (find(x, t.id)?.status === 'doing' ? patchTask(x, t.id, { report_result: rr }, now()) : x)).catch(() => undefined)
   await saveReport(host, t, answer)
   // T-632: its "Learned:" lines are only suggestions for org-mem, kept on the task for the lead (see keepSuggestions)
   await keepSuggestions(host, t.id, answer)

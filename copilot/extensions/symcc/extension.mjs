@@ -632,7 +632,7 @@ Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch
 In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
 In your folder you may change git on your own branch: commit, merge another branch, cherry-pick, revert, restore, checkout -- <file>, reset, rebase of your branch, bisect. Refused: push, fetch, pull or remotes; switching to, making or deleting branches; worktree; config; tags; stash; rebase -x and bisect run; git options before the command (-C, -c); git in any other folder. A git command counts wherever a command starts (also after &&, ;, | or inside sh -c "..."). Only git init of a new folder under /tmp, with no options. Anything you leave uncommitted is committed for you. A throwaway repository under /tmp is fine too (git init /tmp/x, then cd /tmp/x && git add . && git commit -m m), where the host allows it. {{name}} commits, tests and merges your work.
 Don't run long commands in the background. Run test commands with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
-  done: `Start your report with one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). It is kept on the task and shown to the owner.
+  done: `Start your report with a line "Result: done" (the whole job is finished), "Result: partial" (part is left: say what in the Done line) or "Result: blocked" (you could not go on: say why in the Done line). Then one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). The first two lines are kept on the task and shown to the owner.
 When you are done, answer in one or two plain sentences: what you changed.
 {{ask}}
 {{learned}}`
@@ -2142,6 +2142,8 @@ function cleanTask(t, fixed2 = []) {
     delete x.answer;
   if ("suggested" in x && !(strings(x.suggested) && x.suggested.length))
     delete x.suggested;
+  if ("report_result" in x && !(x.report_result === "done" || x.report_result === "partial" || x.report_result === "blocked"))
+    delete x.report_result;
   if (x.merge_main !== true)
     delete x.merge_main;
   if (x.failed_on !== "clash" || x.status !== "failed")
@@ -6495,6 +6497,28 @@ function doneLine(report) {
       return cutLine(m[1].replace(/\*\*|__/g, ""), DONE_MAX_CHARS);
   }
   return "";
+}
+var REPORT_RESULTS = ["done", "partial", "blocked", "answer", "ok", "problems", "nothing", "found"];
+function reportBlock(report) {
+  try {
+    const lines = String(report ?? "").split(`
+`).map((l) => l.trim()).filter(Boolean);
+    for (const l of lines.slice(0, 5)) {
+      const m = /^(?:[>#*_\s-]*)(?:\*\*|__)?result(?:\*\*|__)?\s*:(?:\*\*|__)?\s*([A-Za-z]+)[\s*_.]*$/i.exec(l);
+      if (!m)
+        continue;
+      const word = m[1].toLowerCase();
+      return REPORT_RESULTS.includes(word) ? { result: word, done: doneLine(report) } : null;
+    }
+    if (/^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i.test(lines.at(-1) ?? ""))
+      return { result: "ok", done: doneLine(report) };
+    const h = lines.findLastIndex((l) => /^(\*\*|__|\*|_)?Problems:(\*\*|__|\*|_)?$/.test(l));
+    if (h >= 0 && h < lines.length - 1 && /^[-*]( |$)/.test(lines[h + 1]))
+      return { result: "problems", done: doneLine(report) };
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 // hooks/core/failure.ts
@@ -16815,6 +16839,12 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
   const t = doneNow ? { ...t0, done: doneNow } : t0;
   if (doneNow)
     await change(host, (x) => find(x, t.id)?.status === "doing" ? patchTask(x, t.id, { done: doneNow }, now()) : x).catch(() => {
+      return;
+    });
+  const rb = reportBlock(answer);
+  const rr = rb?.result === "done" || rb?.result === "partial" || rb?.result === "blocked" ? rb.result : undefined;
+  if (rr)
+    await change(host, (x) => find(x, t.id)?.status === "doing" ? patchTask(x, t.id, { report_result: rr }, now()) : x).catch(() => {
       return;
     });
   await saveReport(host, t, answer);

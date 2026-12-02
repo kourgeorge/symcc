@@ -4012,3 +4012,13 @@ test('T-800: the owner reads "auto merge" / "approve merge"; the stored and type
   expect(setMode(emptyBoard(), 'review').mode).toBe('review')
   expect(setMode(emptyBoard(), 'auto').mode).toBe('auto')
 })
+
+test('T-1351: report_result is kept through save and load; an old task without it, or with a bad one, loads clean', () => {
+  let [b, t] = addTask(emptyBoard(), { origin: W, title: 'A' }, T)
+  expect('report_result' in parseBoard(JSON.stringify(b)).tasks[0]!).toBe(false)
+  b = patchTask(b, t.id, { report_result: 'blocked' }, T)
+  expect(parseBoard(JSON.stringify(b)).tasks[0]!.report_result).toBe('blocked')
+  const bad = JSON.parse(JSON.stringify(b))
+  bad.tasks[0].report_result = 'whatever'
+  expect('report_result' in parseBoard(JSON.stringify(bad)).tasks[0]!).toBe(false)
+})

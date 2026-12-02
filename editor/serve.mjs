@@ -51027,7 +51027,7 @@ Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch
 In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
 In your folder you may change git on your own branch: commit, merge another branch, cherry-pick, revert, restore, checkout -- <file>, reset, rebase of your branch, bisect. Refused: push, fetch, pull or remotes; switching to, making or deleting branches; worktree; config; tags; stash; rebase -x and bisect run; git options before the command (-C, -c); git in any other folder. A git command counts wherever a command starts (also after &&, ;, | or inside sh -c "..."). Only git init of a new folder under /tmp, with no options. Anything you leave uncommitted is committed for you. A throwaway repository under /tmp is fine too (git init /tmp/x, then cd /tmp/x && git add . && git commit -m m), where the host allows it. {{name}} commits, tests and merges your work.
 Don't run long commands in the background. Run test commands with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
-  done: `Start your report with one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). It is kept on the task and shown to the owner.
+  done: `Start your report with a line "Result: done" (the whole job is finished), "Result: partial" (part is left: say what in the Done line) or "Result: blocked" (you could not go on: say why in the Done line). Then one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). The first two lines are kept on the task and shown to the owner.
 When you are done, answer in one or two plain sentences: what you changed.
 {{ask}}
 {{learned}}`
@@ -52392,6 +52392,7 @@ function cleanTask(t, fixed2 = []) {
   if ("workflow" in x && !(isWorkflowName(x.workflow) && x.workflow !== "code")) delete x.workflow;
   if ("answer" in x && typeof x.answer !== "string") delete x.answer;
   if ("suggested" in x && !(strings(x.suggested) && x.suggested.length)) delete x.suggested;
+  if ("report_result" in x && !(x.report_result === "done" || x.report_result === "partial" || x.report_result === "blocked")) delete x.report_result;
   if (x.merge_main !== true) delete x.merge_main;
   if (x.failed_on !== "clash" || x.status !== "failed") delete x.failed_on;
   const live = cleanLive(x.live, x.status);
@@ -55574,6 +55575,24 @@ function doneLine(report) {
     if (m) return cutLine(m[1].replace(/\*\*|__/g, ""), DONE_MAX_CHARS);
   }
   return "";
+}
+var REPORT_RESULTS = ["done", "partial", "blocked", "answer", "ok", "problems", "nothing", "found"];
+function reportBlock(report) {
+  try {
+    const lines = String(report ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+    for (const l of lines.slice(0, 5)) {
+      const m = /^(?:[>#*_\s-]*)(?:\*\*|__)?result(?:\*\*|__)?\s*:(?:\*\*|__)?\s*([A-Za-z]+)[\s*_.]*$/i.exec(l);
+      if (!m) continue;
+      const word2 = m[1].toLowerCase();
+      return REPORT_RESULTS.includes(word2) ? { result: word2, done: doneLine(report) } : null;
+    }
+    if (/^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i.test(lines.at(-1) ?? "")) return { result: "ok", done: doneLine(report) };
+    const h = lines.findLastIndex((l) => /^(\*\*|__|\*|_)?Problems:(\*\*|__|\*|_)?$/.test(l));
+    if (h >= 0 && h < lines.length - 1 && /^[-*]( |$)/.test(lines[h + 1])) return { result: "problems", done: doneLine(report) };
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 // ../../hooks/core/failure.ts
@@ -59326,8 +59345,6 @@ var startS = () => ({
   home: "",
   watchdog: null,
   leadTimer: null,
-  /** a line waiting in leadQueue is urgent (tellLead's `urgent`): the next board update is sent as urgent (LeadSend) */
-  leadUrgent: false,
   /** a board update whose send failed waits for this timer (or the next update) to try again (see tellLead) */
   leadRetry: null,
   /** the board health findings already told to the lead (their keys; see newFindings); kept per project, and saved in the data folder so a reload keeps them */
@@ -59500,6 +59517,8 @@ var sizeNotes = /* @__PURE__ */ new Map();
 var scoutState = /* @__PURE__ */ new Map();
 var timers = [];
 var leadQueue = [];
+var urgentLines = /* @__PURE__ */ new Set();
+var lineKinds = /* @__PURE__ */ new Map();
 var meanwhile = [];
 var notReady = /* @__PURE__ */ new Map();
 var adoptedCheckers = /* @__PURE__ */ new Map();
@@ -59538,11 +59557,12 @@ function meanwhileText(lines) {
   if (!lines.length) return "";
   return ["Meanwhile (nothing to answer):", ...lines.map((l) => `- ${l}`)].join("\n");
 }
-var isCompletionLine = (l) => l.startsWith("\u2713 T-") && !l.includes("ask the owner") && !l.includes("looks like a secret");
 function tellLead(host, text2, how) {
   if (!S.enabledNow) return;
   leadQueue.push(text2);
-  if (how?.urgent) S.leadUrgent = true;
+  if (how?.kind) lineKinds.set(text2, how.kind);
+  else lineKinds.delete(text2);
+  if (how?.urgent) urgentLines.add(text2);
   if (host.features.wakeLead !== "now") return;
   S.leadRetry?.cancel();
   S.leadRetry = null;
@@ -59554,33 +59574,40 @@ function tellLead(host, text2, how) {
 }
 var LEAD_RETRY_MS = 2 * 6e4;
 function sendBoardUpdate(host) {
-  const urgent = S.leadUrgent;
-  const lines = leadQueue.slice();
+  const all = leadQueue.splice(0);
+  const urgentOnes = all.filter((l) => urgentLines.has(l));
+  const routineOnes = all.filter((l) => !urgentLines.has(l));
+  urgentLines.clear();
   const before = meanwhile.slice(0, MEANWHILE_SHOWN);
-  const update = takeBoardUpdate();
-  if (!update) return;
-  void (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {
-  }, (err) => {
-    if (!S.enabledNow) return;
-    leadQueue.unshift(...lines);
-    meanwhile.unshift(...before);
-    if (urgent) S.leadUrgent = true;
-    host.ui.log(`${S.N.name}: a board update didn't reach the lead (${err?.message ?? err}); it goes with the next one`, { to: "debug" });
-    if (S.leadTimer || S.leadRetry) return;
-    S.leadRetry = host.clock.after(LEAD_RETRY_MS, () => {
-      S.leadRetry = null;
-      sendBoardUpdate(host);
+  let used = false;
+  const sendOne = (lines, urgent) => {
+    const update = buildUpdate(lines);
+    if (!update) return;
+    const meanwhileBack = used ? [] : before;
+    used = true;
+    void (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {
+    }, (err) => {
+      if (!S.enabledNow) return;
+      leadQueue.unshift(...lines);
+      if (urgent) for (const l of lines) urgentLines.add(l);
+      meanwhile.unshift(...meanwhileBack);
+      host.ui.log(`${S.N.name}: a board update didn't reach the lead (${err?.message ?? err}); it goes with the next one`, { to: "debug" });
+      if (S.leadTimer || S.leadRetry) return;
+      S.leadRetry = host.clock.after(LEAD_RETRY_MS, () => {
+        S.leadRetry = null;
+        sendBoardUpdate(host);
+      });
     });
-  });
+  };
+  sendOne(urgentOnes, true);
+  sendOne(routineOnes, false);
 }
-function takeBoardUpdate() {
-  S.leadUrgent = false;
-  const body = leadQueue.splice(0).join("\n\n");
+function buildUpdate(lines) {
+  const body = lines.join("\n\n");
   if (!body || !S.enabledNow) return void 0;
   const before = meanwhileText(meanwhile.splice(0, MEANWHILE_SHOWN));
-  const parts = body.split("\n\n");
-  const startOnly = !before && parts.every((l) => l.startsWith("Starting ") && l.endsWith(START_LINE_END));
-  const quiet = startOnly || parts.every(isCompletionLine);
+  const kinds2 = lines.map((l) => lineKinds.get(l));
+  const quiet = kinds2.every((k) => k === "done" || k === "start") && (!before || !kinds2.includes("start"));
   const ending = quiet ? 'Reply with one short line per task, like "\u2713 T-5 merged   what it means". Nothing else; no questions, no new tasks unless something above needs them.' : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.
 Reply shape: one line per task ("\u2713 T-5  merged   what it means"); a routine update with no news is one short line at most.`;
   const label = !before && body.split("\n\n").every((l) => l.startsWith(`[${S.N.name} health check]`)) ? "" : `[${S.N.name}] Board update:
@@ -59645,10 +59672,10 @@ var starterIds = /* @__PURE__ */ new Set();
 var isStarter = (agentId) => starterIds.has(agentId);
 function wakeLeadFor(host) {
   const first = waiting[0];
-  if (first && S.enabledNow) tellLead(host, wakeLine(first.input));
+  if (first && S.enabledNow) tellLead(host, wakeLine(first.input), { kind: "start" });
 }
 function wake(host, input) {
-  if (!host.agents.startTrigger) return tellLead(host, wakeLine(input));
+  if (!host.agents.startTrigger) return tellLead(host, wakeLine(input), { kind: "start" });
   if (starter) return;
   const mine = { spawning: Promise.resolve() };
   starter = mine;
@@ -63125,7 +63152,7 @@ async function finishRanOver(host, id, tryNo2, limitMs) {
   });
   if (!out) return;
   const { t, next, retries } = out;
-  if (sha) tellLead(host, `\u2713 ${id} "${t.title}" is done: its checking and merging ran over ${min} minutes, but its work was already merged (${shortSha(sha)}).`);
+  if (sha) tellLead(host, `\u2713 ${id} "${t.title}" is done: its checking and merging ran over ${min} minutes, but its work was already merged (${shortSha(sha)}).`, { kind: "done" });
   else tellLead(host, ranOverText(next, min, retries));
 }
 function ranOverTry(t, min, retries) {
@@ -63524,7 +63551,7 @@ function dropLeadUpdates() {
   meanwhile.splice(0);
   S.leadTimer?.cancel();
   S.leadTimer = null;
-  S.leadUrgent = false;
+  urgentLines.clear();
   sayQueue.splice(0);
 }
 async function setSymcc(host, on) {
@@ -63677,7 +63704,7 @@ async function timedOut(host, id, t, max, minutes) {
     return [next, cur];
   });
   if (!out) return;
-  if (sha) tellLead(host, `\u2713 ${id} "${out.title}" is done: its worker ran over ${max} minutes and was stopped, but its work was already merged (${shortSha(sha)}).`);
+  if (sha) tellLead(host, `\u2713 ${id} "${out.title}" is done: its worker ran over ${max} minutes and was stopped, but its work was already merged (${shortSha(sha)}).`, { kind: "done" });
   else tellLead(host, `${id} "${out.title}": its time (${max} minutes) was up, so I stopped the worker and the task failed. Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${id}); a retry (${S.N.name} retry) continues from there. Or split it, or drop it. The limit can be changed with ${S.N.name} settings max_minutes.`);
 }
 var overtimeLeadText = (id, title, limit) => `${overtimeQuestion(id, limit)} ("${title}": its worker ran past its time limit; it keeps working while the owner decides.) Options: ${OVERTIME_OPTIONS.join(" | ")}. Ask the owner in the chat now, plain and short, offering these ${optionsVia(OVERTIME_OPTIONS.length)}, plus "${answerTail()}"; put their answer into the task with ${S.N.name} change ${id} and answer: their choice (e.g. "+30 min" or "Stop it"). With no answer by ${S.N.name}'s hard cap (the limit plus max_minutes again) the worker is told to wrap up and hand back, then stopped, and the task fails with its work kept. If they answer on the board first (a "Meanwhile" line), don't ask again.${popupTied(id)}`;
@@ -65199,7 +65226,7 @@ async function landedLate(host, t, sha, made, kind, status) {
   });
   if (!r) return;
   if (r.done) {
-    tellLead(host, `\u2713 ${t.id} "${t.title}" is done after all: its checking and merging was given up as stuck, but it ended late and its work was merged into ${into} (${short3}).`);
+    tellLead(host, `\u2713 ${t.id} "${t.title}" is done after all: its checking and merging was given up as stuck, but it ended late and its work was merged into ${into} (${short3}).`, { kind: "done" });
     if (await removeWorktree(host, t.id, worktreeDir(t.id)).catch(() => false)) await deleteMergedBranch(host, taskBranch(t), into, repoOf(t)).catch(() => false);
     void startNext.pump(host);
     return;
@@ -65256,12 +65283,12 @@ async function changedMeanwhile(host, t, b, r, line, worktree, agentId) {
   if (off) {
     sayDone(host, b, t.id);
     if (await removeWorktree(host, t.id, worktree, agentId, true).catch(() => false)) await deleteMergedBranch(host, taskBranch(t), intoOf(t), repoOf(t));
-    tellLead(host, `\u2713 ${t.id} "${t.title}" is merged: ${off} too late, after the merge had already happened, so it is done.`);
+    tellLead(host, `\u2713 ${t.id} "${t.title}" is merged: ${off} too late, after the merge had already happened, so it is done.`, { kind: "done" });
     return;
   }
   sayDone(host, b, t.id);
   if (await removeWorktree(host, t.id, worktree, agentId, true).catch(() => false)) await deleteMergedBranch(host, taskBranch(t), intoOf(t), repoOf(t));
-  tellLead(host, `\u2713 ${t.id} "${t.title}" is merged: it was ${was} too late, after the merge had already happened, so it is done.`);
+  tellLead(host, `\u2713 ${t.id} "${t.title}" is merged: it was ${was} too late, after the merge had already happened, so it is done.`, { kind: "done" });
 }
 function endFailure(end2) {
   if (end2.reason === "error") {
@@ -65317,6 +65344,9 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
   const doneNow = doneLine(answer);
   const t = doneNow ? { ...t0, done: doneNow } : t0;
   if (doneNow) await change(host, (x) => find(x, t.id)?.status === "doing" ? patchTask(x, t.id, { done: doneNow }, now()) : x).catch(() => void 0);
+  const rb = reportBlock(answer);
+  const rr = rb?.result === "done" || rb?.result === "partial" || rb?.result === "blocked" ? rb.result : void 0;
+  if (rr) await change(host, (x) => find(x, t.id)?.status === "doing" ? patchTask(x, t.id, { report_result: rr }, now()) : x).catch(() => void 0);
   await saveReport(host, t, answer);
   await keepSuggestions(host, t.id, answer);
   const summary = cutLine(answer, 600) || "(no summary)";
@@ -65490,7 +65520,7 @@ async function doneAfterMerge(host, t, sha) {
     if (cur.status === "done") return [x, true];
     return [putTask(x, mergedDone({ ...cur, runs: addCommits(cur.runs, [sha]) }, sha, "marked done", now())), true];
   });
-  if (done) tellLead(host, `\u2713 ${t.id} "${t.title}" merged into ${intoOf(t)} (${shortSha(sha)}); it is done.`);
+  if (done) tellLead(host, `\u2713 ${t.id} "${t.title}" merged into ${intoOf(t)} (${shortSha(sha)}); it is done.`, { kind: "done" });
   return done;
 }
 async function holdForFiles(host, t, b, r, line, worktree, agentId, quiet = false) {
@@ -65602,7 +65632,7 @@ The full report is on the task page.`);
   }
   const doneSaid = r.ok ? find(await load(host).catch(() => b), t.id)?.done : void 0;
   const doneNote = doneSaid ? ` Done: ${doneSaid}` : "";
-  if (r.ok && (approved || !r.untested && !r.secrets?.length)) return tellLead(host, `\u2713 ${t.id} "${t.title}" ${r.detail}.${doneNote}`);
+  if (r.ok && (approved || !r.untested && !r.secrets?.length)) return tellLead(host, `\u2713 ${t.id} "${t.title}" ${r.detail}.${doneNote}`, { kind: "done" });
   tellLead(host, r.ok ? `\u2713 ${t.id} "${t.title}" ${r.detail}.${doneNote}${r.untested ? ` ${r.untested}: add a test task, or ask the owner.` : ""}` : `\u2717 ${t.id} "${t.title}" was not merged: ${detail}${gaveUp}`);
 }
 var outcomes = /* @__PURE__ */ new Map();
@@ -66101,7 +66131,7 @@ async function mergedBeforeStart(host, t) {
     if (!cur || cur.status !== "todo" || cur.attempts !== t.attempts) return [x, false];
     return [putTask(x, mergedDone(cur, sha, "tried again", now())), true];
   });
-  if (done) tellLead(host, `\u2713 ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`);
+  if (done) tellLead(host, `\u2713 ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`, { kind: "done" });
   return done;
 }
 var knownWorkers = () => [...workers].map(([id, w]) => ({ id, kind: "worker", status: "running", description: w.task }));
@@ -66298,7 +66328,7 @@ async function checkAgain(host, t0, moved = false) {
         const cur = find(x, id);
         return cur && cur.status === "doing" && sameTry(cur, t0) ? [putTask(x, mergedDone(cur, sha, "checked again", now())), true] : [x, false];
       });
-      if (done) tellLead(host, `\u2713 ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`);
+      if (done) tellLead(host, `\u2713 ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`, { kind: "done" });
       return;
     }
     const dir2 = worktreeDir(id);
@@ -68975,7 +69005,7 @@ async function sendBackIdle(host, agents) {
     finishing.add(t.id);
     void mergeAgain(host, t).catch(() => void 0);
   }
-  for (const id of merged.keys()) tellLead(host, `\u2713 ${id} is done: its work was already merged (${shortSha(merged.get(id))}) when the plugin reloaded.`);
+  for (const id of merged.keys()) tellLead(host, `\u2713 ${id} is done: its work was already merged (${shortSha(merged.get(id))}) when the plugin reloaded.`, { kind: "done" });
   if (back.length) noteForLead(`${back.map((t) => `${t.id} "${t.title}"`).join(", ")}: no worker was working on ${back.length > 1 ? "them" : "it"} any more (${back.length > 1 ? "their workers" : "its worker"} stopped or ended), so ${back.length > 1 ? "they go" : "it goes"} back to todo; the next worker goes on from the same folder and branch.`);
 }
 async function stoppedHandBack(host, agentId, tokens, cost) {

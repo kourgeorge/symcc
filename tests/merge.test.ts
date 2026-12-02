@@ -7889,3 +7889,27 @@ test('the kind-switch guard compares workflows: a change task with earlier work 
   expect(workflowOf(t).end).toBe('merge')
   expect(t.workflow).toBe(undefined)
 })
+
+// ---------------- T-1351: the worker's "Result:" line is kept on the task, and decides nothing ----------------
+test('T-1351: a Result line is saved as report_result next to the Done line; a report with only a Done line saves none', async () => {
+  const a = await finishes('Result: partial\nDone: Half of it is in.\n\nrest', { answer: SHORTSTAT })
+  expect(a.t.report_result).toBe('partial')
+  expect(a.t.done).toBe('Half of it is in.')
+  const b = await finishes('Done: All in.\n\nrest', { answer: SHORTSTAT })
+  expect(b.t.report_result).toBe(undefined)
+  expect(b.t.done).toBe('All in.')
+  const c = await finishes('Result: answer\nDone: x', { answer: SHORTSTAT })
+  expect(c.t.report_result).toBe(undefined)
+})
+
+test('T-1351: Result: done while its tests fail is still failed', async () => {
+  const w = world({}, { 'npm test': { exitCode: 1, stdout: 'FAIL', stderr: '' } })
+  const [b0] = boardWith('auto', ['npm test'], { timeline: hist('created by the lead'), runs: [{ started: ISO }] })
+  await saveBoard(w.$, recorded(b0, {}))
+  w.put(`${WT}/.git`, 'gitdir: x')
+  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
+  await workerFinished(w.$, 'ag1', 'Result: done\nDone: all fine.')
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).not.toBe('done')
+  expect(t.report_result).toBe('done')
+})
