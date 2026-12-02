@@ -1,5 +1,5 @@
 ---
-every_minutes: 90
+every_minutes: 240
 ---
 Review the commits since your last run (`git log --since=... -p`; on the first run, the
 last 5 commits: `git log -p -n 5`) for problems the change brought in:

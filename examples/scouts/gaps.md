@@ -1,5 +1,5 @@
 ---
-every_minutes: 60
+every_minutes: 240
 ---
 Find real gaps between what this project promises and what it does. Look for:
 - things the README, docs, help texts or CLI descriptions say that the code does not
