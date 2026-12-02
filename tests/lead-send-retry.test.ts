@@ -3,8 +3,8 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { fakeHost } from './fake-host'
-import { S, leadQueue } from '../hooks/app/state'
-import { tellLead, noteForLead, LEAD_RETRY_MS } from '../hooks/app/tell'
+import { leadQueue, urgentLines } from '../hooks/app/state'
+import { tellLead, noteForLead, takeBoardUpdate, LEAD_RETRY_MS } from '../hooks/app/tell'
 import type { LeadSend } from '../hooks/host'
 
 /** A host that wakes the lead at once, whose lead.send rejects `fails` times; its timers fire only when the test says. */
@@ -48,7 +48,7 @@ test('a board update whose send fails goes back in the queue, still urgent, and 
   // the send failed: nothing arrived, the line waits again (still urgent), one debug line
   expect(w.sent).toEqual([])
   expect(leadQueue).toEqual(['T-5 needs you.'])
-  expect(S.leadUrgent).toBe(true)
+  expect(urgentLines.has('T-5 needs you.')).toBe(true)
   expect(w.logged.length).toBe(1)
   expect(w.logged[0]).toContain('the lead session is gone')
   // not a tight loop: one retry, two minutes away
@@ -57,16 +57,18 @@ test('a board update whose send fails goes back in the queue, still urgent, and 
   tellLead(w.host, 'T-6 was merged.')
   expect(w.due.filter(t => !t.off).map(t => t.ms)).toEqual([1500])
   await w.tick()
-  expect(w.sent.length).toBe(1)
+  // the urgent line goes first in its own update; the routine one follows apart
+  expect(w.sent.length).toBe(2)
   expect(w.sent[0]!.urgent).toBe(true)
-  expect(w.sent[0]!.text).toContain('Meanwhile (nothing to answer):\n- The owner approved T-1\n\nT-5 needs you.\n\nT-6 was merged.')
-  expect(w.sent[0]!.text.split('T-5 needs you.').length).toBe(2)
-  expect(w.sent[0]!.text.split('Board update:').length).toBe(2)
+  expect(w.sent[0]!.text).toContain('Meanwhile (nothing to answer):\n- The owner approved T-1\n\nT-5 needs you.')
+  expect(w.sent[0]!.text).not.toContain('T-6 was merged.')
+  expect(w.sent[1]!.urgent).toBe(false)
+  expect(w.sent[1]!.text).toContain('T-6 was merged.')
   expect(leadQueue).toEqual([])
-  expect(S.leadUrgent).toBe(false)
+  expect(urgentLines.size).toBe(0)
   // nothing more goes out
   await w.tick()
-  expect(w.sent.length).toBe(1)
+  expect(w.sent.length).toBe(2)
 })
 
 test('with no new update, a failed board update is tried again after the retry wait, and not sent twice', async () => {
@@ -80,4 +82,41 @@ test('with no new update, a failed board update is tried again after the retry w
   expect(w.sent[0]!.text).toContain('T-7 failed its tests.')
   expect(w.due).toEqual([])
   expect(w.logged.length).toBe(1)
+})
+
+test('an urgent line and a routine line queued together go out as two updates, urgent first', async () => {
+  const w = world(0)
+  tellLead(w.host, '✓ T-5 merged.')
+  tellLead(w.host, 'T-6 needs you.', { urgent: true })
+  await w.tick()
+  expect(w.sent.map(x => x.urgent)).toEqual([true, false])
+  expect(w.sent[0]!.text).toContain('T-6 needs you.')
+  expect(w.sent[0]!.text).not.toContain('T-5 merged')
+  expect(w.sent[1]!.text).toContain('✓ T-5 merged.')
+})
+
+test('a failed urgent send does not make the routine update urgent, and both are retried', async () => {
+  const w = world(1)
+  tellLead(w.host, '✓ T-5 merged.')
+  tellLead(w.host, 'T-6 needs you.', { urgent: true })
+  await w.tick()
+  // the urgent send failed; the routine one went out, not urgent
+  expect(w.sent.map(x => x.urgent)).toEqual([false])
+  expect(leadQueue).toEqual(['T-6 needs you.'])
+  expect(urgentLines.has('T-6 needs you.')).toBe(true)
+  await w.tick() // the retry timer
+  expect(w.sent.map(x => x.urgent)).toEqual([false, true])
+  expect(w.sent[1]!.text).toContain('T-6 needs you.')
+})
+
+test('takeBoardUpdate returns one text with every waiting line', () => {
+  const w = world(0)
+  tellLead(w.host, 'a routine line')
+  tellLead(w.host, 'an urgent line', { urgent: true })
+  const text = takeBoardUpdate()!
+  expect(text).toContain('a routine line')
+  expect(text).toContain('an urgent line')
+  expect(text.split('Board update:').length).toBe(2)
+  expect(leadQueue).toEqual([])
+  expect(urgentLines.size).toBe(0)
 })

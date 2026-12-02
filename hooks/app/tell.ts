@@ -1,6 +1,6 @@
 import { cutLine } from '../core/reports'
 import { chatPostLine, damGuideCore } from '../core/dam'
-import { S, leadQueue, meanwhile } from './state'
+import { S, leadQueue, urgentLines, meanwhile } from './state'
 import type { Host } from '../host'
 
 // ---------------- telling the lead ----------------
@@ -42,7 +42,7 @@ export function isOwnUpdate(text: string): boolean {
 export function tellLead(host: Host, text: string, how?: { urgent?: boolean }) {
   if (!S.enabledNow) return // the plugin is disabled: no "[name] Board update" messages
   leadQueue.push(text)
-  if (how?.urgent) S.leadUrgent = true
+  if (how?.urgent) urgentLines.add(text)
   if (host.features.wakeLead !== 'now') return
   // an update that failed to send goes out with this one, in a moment, not after the retry wait
   S.leadRetry?.cancel()
@@ -63,23 +63,33 @@ export const LEAD_RETRY_MS = 2 * 60_000
  * update, or after LEAD_RETRY_MS.
  */
 function sendBoardUpdate(host: Host) {
-  const urgent = S.leadUrgent
-  const lines = leadQueue.slice()
+  const all = leadQueue.splice(0)
+  const urgentOnes = all.filter(l => urgentLines.has(l))
+  const routineOnes = all.filter(l => !urgentLines.has(l))
+  urgentLines.clear()
   const before = meanwhile.slice(0, MEANWHILE_SHOWN)
-  const update = takeBoardUpdate()
-  if (!update) return
-  void (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {}, err => {
-    if (!S.enabledNow) return
-    leadQueue.unshift(...lines)
-    meanwhile.unshift(...before)
-    if (urgent) S.leadUrgent = true
-    host.ui.log(`${S.N.name}: a board update didn't reach the lead (${(err as Error)?.message ?? err}); it goes with the next one`, { to: 'debug' })
-    if (S.leadTimer || S.leadRetry) return
-    S.leadRetry = host.clock.after(LEAD_RETRY_MS, () => {
-      S.leadRetry = null
-      sendBoardUpdate(host)
+  let used = false
+  const sendOne = (lines: string[], urgent: boolean) => {
+    const update = buildUpdate(lines)
+    if (!update) return
+    const meanwhileBack = used ? [] : before
+    used = true
+    void (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {}, err => {
+      if (!S.enabledNow) return
+      // the lines go back to the front; only the urgent ones stay urgent
+      leadQueue.unshift(...lines)
+      if (urgent) for (const l of lines) urgentLines.add(l)
+      meanwhile.unshift(...meanwhileBack)
+      host.ui.log(`${S.N.name}: a board update didn't reach the lead (${(err as Error)?.message ?? err}); it goes with the next one`, { to: 'debug' })
+      if (S.leadTimer || S.leadRetry) return
+      S.leadRetry = host.clock.after(LEAD_RETRY_MS, () => {
+        S.leadRetry = null
+        sendBoardUpdate(host)
+      })
     })
-  })
+  }
+  sendOne(urgentOnes, true)
+  sendOne(routineOnes, false)
 }
 
 /**
@@ -87,8 +97,13 @@ function sendBoardUpdate(host: Host) {
  * undefined when nothing waits (only "Meanwhile" lines don't make one) or the plugin is disabled.
  */
 export function takeBoardUpdate(): string | undefined {
-  S.leadUrgent = false
-  const body = leadQueue.splice(0).join('\n\n')
+  urgentLines.clear()
+  return buildUpdate(leadQueue.splice(0))
+}
+
+/** One update text from `lines` (with the waiting "Meanwhile": lines at its top); undefined when there are none or the plugin is disabled. */
+function buildUpdate(lines: string[]): string | undefined {
+  const body = lines.join('\n\n')
   if (!body || !S.enabledNow) return undefined
   const before = meanwhileText(meanwhile.splice(0, MEANWHILE_SHOWN))
   const parts = body.split('\n\n')

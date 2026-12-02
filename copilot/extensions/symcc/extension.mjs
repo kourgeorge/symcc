@@ -9989,7 +9989,6 @@ var startS = () => ({
   home: "",
   watchdog: null,
   leadTimer: null,
-  leadUrgent: false,
   leadRetry: null,
   healthTold: new Set,
   healthLoad: null,
@@ -10123,6 +10122,7 @@ var sizeNotes = new Map;
 var scoutState = new Map;
 var timers = [];
 var leadQueue = [];
+var urgentLines = new Set;
 var meanwhile = [];
 var notReady = new Map;
 var adoptedCheckers = new Map;
@@ -10171,7 +10171,7 @@ function tellLead(host, text, how) {
     return;
   leadQueue.push(text);
   if (how?.urgent)
-    S.leadUrgent = true;
+    urgentLines.add(text);
   if (host.features.wakeLead !== "now")
     return;
   S.leadRetry?.cancel();
@@ -10185,31 +10185,40 @@ function tellLead(host, text, how) {
 }
 var LEAD_RETRY_MS = 2 * 60000;
 function sendBoardUpdate(host) {
-  const urgent = S.leadUrgent;
-  const lines = leadQueue.slice();
+  const all = leadQueue.splice(0);
+  const urgentOnes = all.filter((l) => urgentLines.has(l));
+  const routineOnes = all.filter((l) => !urgentLines.has(l));
+  urgentLines.clear();
   const before = meanwhile.slice(0, MEANWHILE_SHOWN);
-  const update = takeBoardUpdate();
-  if (!update)
-    return;
-  (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {}, (err) => {
-    if (!S.enabledNow)
+  let used = false;
+  const sendOne = (lines, urgent) => {
+    const update = buildUpdate(lines);
+    if (!update)
       return;
-    leadQueue.unshift(...lines);
-    meanwhile.unshift(...before);
-    if (urgent)
-      S.leadUrgent = true;
-    host.ui.log(`${S.N.name}: a board update didn't reach the lead (${err?.message ?? err}); it goes with the next one`, { to: "debug" });
-    if (S.leadTimer || S.leadRetry)
-      return;
-    S.leadRetry = host.clock.after(LEAD_RETRY_MS, () => {
-      S.leadRetry = null;
-      sendBoardUpdate(host);
+    const meanwhileBack = used ? [] : before;
+    used = true;
+    (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {}, (err) => {
+      if (!S.enabledNow)
+        return;
+      leadQueue.unshift(...lines);
+      if (urgent)
+        for (const l of lines)
+          urgentLines.add(l);
+      meanwhile.unshift(...meanwhileBack);
+      host.ui.log(`${S.N.name}: a board update didn't reach the lead (${err?.message ?? err}); it goes with the next one`, { to: "debug" });
+      if (S.leadTimer || S.leadRetry)
+        return;
+      S.leadRetry = host.clock.after(LEAD_RETRY_MS, () => {
+        S.leadRetry = null;
+        sendBoardUpdate(host);
+      });
     });
-  });
+  };
+  sendOne(urgentOnes, true);
+  sendOne(routineOnes, false);
 }
-function takeBoardUpdate() {
-  S.leadUrgent = false;
-  const body = leadQueue.splice(0).join(`
+function buildUpdate(lines) {
+  const body = lines.join(`
 
 `);
   if (!body || !S.enabledNow)
@@ -14775,7 +14784,7 @@ function dropLeadUpdates() {
   meanwhile.splice(0);
   S.leadTimer?.cancel();
   S.leadTimer = null;
-  S.leadUrgent = false;
+  urgentLines.clear();
   sayQueue.splice(0);
 }
 async function setSymcc(host, on) {

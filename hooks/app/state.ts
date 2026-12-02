@@ -118,8 +118,6 @@ export const startS = () => ({
   home: '',
   watchdog: null as { cancel(): void } | null,
   leadTimer: null as { cancel(): void } | null,
-  /** a line waiting in leadQueue is urgent (tellLead's `urgent`): the next board update is sent as urgent (LeadSend) */
-  leadUrgent: false,
   /** a board update whose send failed waits for this timer (or the next update) to try again (see tellLead) */
   leadRetry: null as { cancel(): void } | null,
   /** the board health findings already told to the lead (their keys; see newFindings); kept per project, and saved in the data folder so a reload keeps them */
@@ -364,6 +362,8 @@ export const sizeNotes = new Map<string, string>()
 export const scoutState = new Map<string, SymccScout>()
 export const timers: { cancel(): void }[] = []
 export const leadQueue: string[] = []
+/** the lines in leadQueue told with tellLead's `urgent`: they are sent in their own update first, as urgent (LeadSend) */
+export const urgentLines = new Set<string>()
 /** the owner's own actions since the last board update: short lines put at the top of the next one (see noteForLead) */
 export const meanwhile: string[] = []
 /** task id → spawns in a row that failed only because the plugin wasn't ready yet (see notReadyYet in host.ts) */

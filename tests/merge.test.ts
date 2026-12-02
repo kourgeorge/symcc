@@ -12,7 +12,7 @@ import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, soundSetFor, 
 import { usedRun, runBy } from './agent-fixture'
 import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/worktree'
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../hooks/core/passed-trees'
-import { S, leadQueue, askedWorkers, workers, sayQueue, meanwhile, scoutRuns, haltedAnywhere } from '../hooks/app/state'
+import { S, leadQueue, urgentLines, askedWorkers, workers, sayQueue, meanwhile, scoutRuns, haltedAnywhere } from '../hooks/app/state'
 import { askCall, checkEdit } from '../hooks/app/ask'
 import { tellLead, noteForLead, meanwhileText, takeBoardUpdate } from '../hooks/app/tell'
 import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
@@ -247,7 +247,7 @@ function world(g: Partial<Git> = {}, tests: Record<string, Res> = {}) {
   S.driving = false
   S.startupDone = false
   S.enabledNow = true
-  S.leadUrgent = false
+  urgentLines.clear()
   leadQueue.splice(0)
   meanwhile.splice(0)
   return { $: host, git, files, calls, toasts, put, sleeps, onSleep: (f: () => void) => void (afterSleep = f), onRun: (f: (cmd: string) => Promise<void>) => void (afterRun = f), failSaves: (f: (p: string) => boolean) => void (saveFails = f) }
@@ -2527,7 +2527,7 @@ test("a worker's ask_owner question makes the task wait for the owner with the q
   expect(t.note).toBe('waiting for you')
   expect(t.timeline.at(-1)?.text).toBe('try 1: worker asked: Should the button be red or blue?')
   // it needs the owner now: the update is urgent (OpenCode steers it into a busy lead, T-464)
-  expect(S.leadUrgent).toBe(true)
+  expect(urgentLines.size).toBe(1)
   expect(leadQueue.join('\n')).toContain('T-1 is waiting for the owner: Should the button be red or blue? Answer it yourself only if the owner already clearly said the answer: then symcc change T-1 with answer: that answer, and tell the owner what you answered. Otherwise ask the owner in the chat now, plain and short, and say they can also answer on the board; put their answer into the task with symcc change T-1 and answer: their words. If they answer on the board first (a "Meanwhile" line), don\'t ask again.')
   expect(movedMain(w)).toBe(false)
   expect(w.calls).not.toContain(`root: git worktree remove --force ${WT}`)
@@ -2569,7 +2569,7 @@ test('a change worker whose edits outside its files were refused waits for those
   expect(t.timeline.at(-1)?.text).toBe('try 1: worker asked for more files: README.md, docs/a.md')
   expect(t.ask?.files).toEqual(['README.md', 'docs/a.md'])
   expect(leadQueue.join('\n')).toContain('The task now waits for the owner, who can allow the files from the board')
-  expect(S.leadUrgent).toBe(true)
+  expect(urgentLines.size).toBe(1)
   expect(sayQueue).toEqual(['?T-1'])
   expect(movedMain(w)).toBe(false)
   expect(w.calls.some(c => / git commit/.test(c))).toBe(false)

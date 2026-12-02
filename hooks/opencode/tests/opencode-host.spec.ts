@@ -1073,23 +1073,25 @@ test('the plugin\'s lead: the owner\'s session (no child, none of symcc\'s agent
     expect(f.prompts[0]!.delivery).toBe('queue')
     expect(f.prompts[0]!.text).toContain('Meanwhile (nothing to answer):\n- approved T-9')
     expect(f.prompts[0]!.text).toContain('T-1 "a change in src" merged')
-    // a worker needs the owner: the update steers, even with a plain line in the same batch
+    // a worker needs the owner: its update steers; a plain line in the same batch goes in its own update, queued
     tellLead(host!, 'T-4 "x": something plain.')
     tellLead(host!, 'T-1 is waiting for the owner: which name?', { urgent: true })
-    await until(() => f.prompts.length === 2)
+    await until(() => f.prompts.length === 3)
     expect(f.prompts[1]!.delivery).toBe('steer')
-    expect(f.prompts[1]!.text).toContain('T-4 "x": something plain.')
     expect(f.prompts[1]!.text).toContain('which name?')
+    expect(f.prompts[1]!.text).not.toContain('something plain.')
+    expect(f.prompts[2]!.delivery).toBe('queue')
+    expect(f.prompts[2]!.text).toContain('T-4 "x": something plain.')
     // the next plain one queues again
     tellLead(host!, 'T-5 is done.')
-    await until(() => f.prompts.length === 3)
-    expect(f.prompts[2]!.delivery).toBe('queue')
+    await until(() => f.prompts.length === 4)
+    expect(f.prompts[3]!.delivery).toBe('queue')
     // only "Meanwhile" lines make no update
     noteForLead('dropped T-6')
     // no send is due (an update would have armed S.leadTimer): the line waits for the next real update
     expect(S.leadTimer).toBe(null)
     expect(meanwhile).toEqual(['dropped T-6'])
-    expect(f.prompts.length).toBe(3)
+    expect(f.prompts.length).toBe(4)
     await endCopy!()
     // the lead is kept for the board owner when the copy goes: a copy loaded again knows it at once
     expect([...leads().values()]).toEqual([owner])

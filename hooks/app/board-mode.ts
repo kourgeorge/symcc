@@ -4,7 +4,7 @@ import type { SymccMode } from '../../types'
 import { settingShown, type Board, modeOf, symccOn, patchTask, find, workerName, setMode, modeText, setEnabled, openOnStart, stoppedEntry, withTimeline, endedBy } from '../board'
 import { haltCheckers } from './checker'
 import { publish } from './lead'
-import { S, workers, queuedWorkers, type Worker, halt, scoutRuns, scoutState, leadQueue, meanwhile, sayQueue } from './state'
+import { S, workers, queuedWorkers, type Worker, halt, scoutRuns, scoutState, leadQueue, urgentLines, meanwhile, sayQueue } from './state'
 import type { Host } from '../host'
 import { openPane } from './open'
 import { cancelStarts } from './starts'
@@ -88,7 +88,7 @@ export function dropLeadUpdates() {
   meanwhile.splice(0)
   S.leadTimer?.cancel()
   S.leadTimer = null
-  S.leadUrgent = false
+  urgentLines.clear()
   sayQueue.splice(0)
 }
 
