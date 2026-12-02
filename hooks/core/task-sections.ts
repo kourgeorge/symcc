@@ -11,6 +11,7 @@ import { isAnswered } from './task'
 import { taskReports } from './reports'
 import { whyFailed, failNext, failAsks } from './failure'
 import { timelineEvent, timelineTime, TIMELINE_COLOR, type TimelineEntry } from './timeline'
+import { testsOf, testsLine } from './run-tests'
 import { agentRows, fmtRun, fmtTotal, runsSummary, sumRuns, shortAgentId } from './runs'
 import { usualTokens } from './live'
 import { type DiffFile, YOUR_EDITS } from './review'
@@ -180,8 +181,11 @@ export function runLines(t: Pick<SymccTask, 'runs' | 'timeline'>, r: SymccRun, i
   const tryPick = rows.length === 0 && files.worker
   const mark = tryPick && on('worker')
   const head = plainLine(`${mark ? '  ● ' : '  '}${fmtRun(r, i, nowMs)}`, r.ended ? 'inactive' : 'success', { key: `run-${i}`, ...(tryPick ? { pick: { try: n, kind: 'worker' as const }, shown: mark } : {}) })
+  // T-1358: which test sets this try ran and which it skipped (only when the board or project has test sets)
+  const tests = testsOf(r)
   return [
     head,
+    ...(tests ? [plainLine(`    ${testsLine(tests)}`, 'inactive', { key: `run-${i}-tests` })] : []),
     ...rows.map((a, k): SectionLine => {
       const pressable = files[a.kind]
       const here = pressable && on(a.kind, a.id)

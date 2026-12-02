@@ -1,6 +1,7 @@
 import type { SymccTask } from '../../types'
 import { workflowOf } from '../core/workflows'
-import { type ChangeSize, parseShortstat, type Blockers, type BoardTask, type TurnStep, type Board, commitMessage, outOfScope, outOfScopeText, testTail, needsReview, find, patchTask, addCommits, moveTarget, researchNotes, intoOf, isTaskCommit, testTimeoutMs, testsWithChangesOf, untestedChange, untestedText, shortSha, secretFiles, secretsLeftText, onlySecretsQuestion, nameList, isPlainRelPath, SCRATCH_DIR, movedText, tryLabel, tryEntry, taskWasResult, type FailReason, withTimeline, findRole, roleOf, isProseRole, notProse, notProseText, testCommandsFor } from '../board'
+import { type ChangeSize, parseShortstat, type Blockers, type BoardTask, type TurnStep, type Board, commitMessage, outOfScope, outOfScopeText, testTail, needsReview, find, patchTask, addCommits, moveTarget, researchNotes, intoOf, isTaskCommit, testTimeoutMs, testsWithChangesOf, untestedChange, untestedText, shortSha, secretFiles, secretsLeftText, onlySecretsQuestion, nameList, isPlainRelPath, SCRATCH_DIR, movedText, tryLabel, tryEntry, taskWasResult, type FailReason, withTimeline, findRole, roleOf, isProseRole, notProse, notProseText, testCommandsFor, testPlan, hasTestSets } from '../board'
+import { type RunTests, testParts } from '../core/run-tests'
 import { loadRoles } from './roles'
 import { gitOk, git, asSymcc, branchExists, repoOf } from './git'
 import { taskBranch, scratchOn } from './worktree'
@@ -26,7 +27,7 @@ import { PASSED_TREES_FILE, parsePassedTrees, treePassed, addPassedTree, passedT
  * `timedOut`: a test command was stopped by its time limit (these minutes); it fails like a failing test, with its
  * output in `testOutput` (T-547), only its note says so (see settle).
  */
-export type CheckResult = { ok: boolean; detail: string; reason?: FailReason; earlier?: boolean; timedOut?: number; command?: string; conflict?: boolean; testOutput?: string; review?: boolean; merged?: string; notes?: string[]; blocked?: Blockers; untested?: string; size?: ChangeSize; checker?: boolean; again?: boolean; noVerdict?: string; secrets?: string[]; ask?: string; gone?: boolean; moved?: boolean }
+export type CheckResult = { ok: boolean; detail: string; reason?: FailReason; earlier?: boolean; timedOut?: number; command?: string; conflict?: boolean; testOutput?: string; tests?: RunTests; review?: boolean; merged?: string; notes?: string[]; blocked?: Blockers; untested?: string; size?: ChangeSize; checker?: boolean; again?: boolean; noVerdict?: string; secrets?: string[]; ask?: string; gone?: boolean; moved?: boolean }
 
 /** T-733: how many times one try's branch goes back into the merge line for each reason (main moved by hand, a reload cut its tests off), so it can't loop. */
 export const AGAIN_MAX = 2
@@ -449,27 +450,31 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
   let testsRun = mode === 'finish' || candidate !== head || retest
   // T-1317: the test commands for the files this task changed: test_commands, plus the test sets whose `when` matches (a project's own replace the board's)
   const cmds = testCommandsFor(b, t, changed)
+  // T-1358: which test sets ran and which were skipped, saved on the try (only when the board or project has test sets)
+  const plan = hasTestSets(b, t) ? testPlan(b, t, changed) : []
+  const testsOn = (failedAt?: number, same?: boolean): { tests?: RunTests } => (plan.length && cmds.length ? { tests: { parts: testParts(plan, cmds, failedAt), ...(same ? { same: true as const } : {}) } } : {})
   // T-527: the code about to be tested (its git tree, the target merged in). When this same tree already passed
   // these same test commands, the run is skipped. Unknown (git could not tell): the tests run as usual.
   const tree = testsRun && cmds.length ? await testedTree($, candidate, dir) : ''
   const skipped = !!tree && treePassed(await readPassedTrees($), tree, cmds)
   if (skipped) testsRun = false
+  const ranNow = testsRun
   if (testsRun && cmds.length) {
     // Only this task's tests run now: it holds the front of the merge line.
     const failed = await (async (): Promise<CheckResult | undefined> => {
       await markStep($, t, 'testing', stopped)
-      for (const cmd of cmds) {
+      for (const [at, cmd] of cmds.entries()) {
         await refresh()
         let thrown: string | undefined
         const r = await timed($, `${t.id} test run`, () => $.run(['/bin/sh', '-c', cmd], { cwd: dir, timeoutMs: testTimeoutMs(b) })).catch((e: Error) => ((thrown = String(e?.message ?? e)), { exitCode: 1, stdout: '', stderr: thrown }))
         // T-547: stopped by its time limit: it fails like a failing test, its output goes to a new try (see settle)
         if (r.exitCode !== 0 && ranOutOfTime(r, thrown)) {
           const min = limitMinutes(testTimeoutMs(b))
-          return stopped() ?? { ok: false, reason: 'timeout', timedOut: min, command: cmd, detail: timedOutDetail(cmd, min), testOutput: testTail(`${timedOutHead(cmd, min)}\n${r.stdout}\n${r.stderr}`) }
+          return stopped() ?? { ok: false, reason: 'timeout', timedOut: min, command: cmd, ...testsOn(at), detail: timedOutDetail(cmd, min), testOutput: testTail(`${timedOutHead(cmd, min)}\n${r.stdout}\n${r.stderr}`) }
         }
         if (r.exitCode !== 0) {
           const tail = `${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-8).join(' | ').slice(0, 700)
-          return stopped() ?? { ok: false, reason: 'tests', command: cmd, detail: `tests failed: \`${cmd}\` (exit ${r.exitCode}). ${tail}`, testOutput: testTail(`$ ${cmd} (exit ${r.exitCode})\n${r.stdout}\n${r.stderr}`) }
+          return stopped() ?? { ok: false, reason: 'tests', command: cmd, ...testsOn(at), detail: `tests failed: \`${cmd}\` (exit ${r.exitCode}). ${tail}`, testOutput: testTail(`$ ${cmd} (exit ${r.exitCode})\n${r.stdout}\n${r.stderr}`) }
         }
         const s = stopped()
         if (s) return s
@@ -487,9 +492,10 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
   const size = await sizeOf($, main, candidate, repo)
   const untested = mode !== 'approve' && flag !== 'off' && workflowOf(t).end === 'merge' && untestedChange(changed) ? untestedText(t.id) : ''
   const flagged = untested ? { untested } : {}
+  const saved = skipped ? testsOn(undefined, true) : ranNow ? testsOn() : {}
   // the checker gave no verdict (it ran before the line): the task waits for the owner's review, nothing merged
-  if (noVerdict) return { ok: true, review: true, noVerdict, ...(size ? { size } : {}), ...flagged, detail: `checks passed, but ${noVerdict}; ready for review, nothing merged yet` }
-  if (mode === 'finish' && (needsReview(b, t) || (untested && flag === 'review'))) return { ok: true, review: true, ...(size ? { size } : {}), ...flagged, detail: `checks passed${cmds.length ? passed : '; no test command set'}; ready for review, nothing merged yet${untested ? ` (${untested})` : ''}` }
+  if (noVerdict) return { ok: true, review: true, noVerdict, ...(size ? { size } : {}), ...flagged, ...saved, detail: `checks passed, but ${noVerdict}; ready for review, nothing merged yet` }
+  if (mode === 'finish' && (needsReview(b, t) || (untested && flag === 'review'))) return { ok: true, review: true, ...(size ? { size } : {}), ...flagged, ...saved, detail: `checks passed${cmds.length ? passed : '; no test command set'}; ready for review, nothing merged yet${untested ? ` (${untested})` : ''}` }
   // Move main forward (compare-and-swap). If the person has main checked out, update their
   // files too, but never over their uncommitted changes, untracked or ignored files in files the merge changes.
   const s = stopped()
@@ -509,7 +515,7 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
     const n = await git($, ['diff', '--name-only', '--no-renames', '-z', '--diff-filter=AM', main, candidate], repo)
     notes = researchNotes(n.exitCode === 0 ? n.stdout.split('\0').filter(Boolean) : changed)
   }
-  return { ok: true, merged: candidate, ...(size ? { size } : {}), ...(notes.length ? { notes } : {}), ...flagged, detail: `merged into ${target} (${shortSha(candidate)})${mode === 'approve' ? '; approved by the owner' : ''}${tests}` }
+  return { ok: true, merged: candidate, ...(size ? { size } : {}), ...(notes.length ? { notes } : {}), ...flagged, ...saved, detail: `merged into ${target} (${shortSha(candidate)})${mode === 'approve' ? '; approved by the owner' : ''}${tests}` }
 }
 
 /** T-1080: the size of the change from commit `from` to commit `to` (a shortstat diff); undefined when there is none or it can't be read. */

@@ -8,6 +8,7 @@ import { findKind, type KindDef, kindMark } from './kinds'
 import { findRole, type RoleDef, roleOf } from './roles'
 import { agentsOf, triesSummary } from './runs'
 import { squash } from './text'
+import { testsOf, testsSegs } from './run-tests'
 import { checkStepNow } from './lead'
 import { IN_LINE_ICON, rowTime, STEP_ICON, STEP_NOTE, STEP_WORD } from './panel'
 import { stageStep, taskPhase } from './phase'
@@ -253,6 +254,9 @@ export function detailRows(t: SymccTask, o: { roles: readonly Pick<RoleDef, 'nam
   const summary = triesSummary(t.runs, o.nowMs)
   if (summary) tries.push({ text: summary, color: 'inactive' })
   R.push({ label: 'Tries', segs: tries })
+  // T-1358: the test sets the latest try's test run used or skipped; no row when the board or project has no test sets
+  const lastTests = testsOf((t.runs ?? []).findLast(r => testsOf(r)))
+  if (lastTests) R.push({ label: 'Tests', segs: testsSegs(lastTests) })
   // the most technical row goes last (T-1044)
   R.push({ label: 'Priority', segs: prioritySegs(t, o.all, o.archivedDone) })
   return R

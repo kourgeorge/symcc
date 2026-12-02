@@ -18,6 +18,10 @@ import { tellLead, noteForLead, meanwhileText, takeBoardUpdate, START_LINE_END }
 import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
 import { check } from '../hooks/app/watch'
 import { workflowOf } from '../hooks/board'
+import { testsLine, testsOf, withRunTests, testParts } from '../hooks/core/run-tests'
+import { testPlan, hasTestSets } from '../hooks/core/board-file'
+import { runLines } from '../hooks/core/task-sections'
+import { taskText } from '../hooks/app/tools'
 import { workerFinished, pump, startWorker, lateHandBack, WORKER_PROMPT, unclaimed, SYMCC_STOPPED_NOTE } from '../hooks/app/workers'
 import { type TurnEnd, notThisTry } from '../hooks/app/limits'
 import { workerQuestionText } from '../hooks/app/finish'
@@ -637,6 +641,61 @@ test('T-1317: a failing command in a matching set fails the try and nothing merg
   expect(r.reason).toBe('tests')
   expect(r.command).toBe('sh tests/build-site.sh')
   expect(w.git.main).toBe(M1)
+})
+
+test('T-1358: the check result saves which test sets ran and which were skipped (and which failed)', async () => {
+  const w = world({ changed: ['site/index.html'] })
+  const [b0, t] = boardWith('auto', ['npm test'], { files: ['site/'] })
+  const b = { ...b0, test_sets: [SITE_SET, COPILOT_SET] }
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.tests).toEqual({ parts: [{ name: 'test_commands', ran: true, ok: true }, { name: 'site', ran: true, ok: true }, { name: 'copilot', ran: false, why: 'no copilot/ file changed' }] })
+  expect(testsLine(r.tests!)).toBe('tests: test_commands ✓ · site ✓ · copilot (skipped: no copilot/ file changed)')
+  const f = world({ changed: ['site/index.html'] }, { 'sh tests/build-site.sh': { exitCode: 1, stdout: 'broken', stderr: '' } })
+  const bad = await checkAndMerge(f.$, t, WT, b, 'finish', [])
+  expect(bad.reason).toBe('tests')
+  expect(testsLine(bad.tests!)).toBe('tests: test_commands ✓ · site ✗ · copilot (skipped: no copilot/ file changed)')
+})
+
+test('T-1358: a board with no test sets saves nothing about test sets', async () => {
+  const w = world({ changed: ['site/index.html'] })
+  const [b, t] = boardWith('auto', ['npm test'], { files: ['site/'] })
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.tests).toBe(undefined)
+})
+
+test('T-1358: a project with its own test sets saves those (the board\'s are not used)', async () => {
+  const [b0, t] = boardWith('auto', ['npm test'], { files: ['site/'], project: 'web' })
+  const b = { ...b0, test_sets: [COPILOT_SET], projects: { web: { test_commands: ['npm run web'], test_sets: [SITE_SET, { name: 'node', when: ['hosts/'], commands: ['sh node.sh'] }] } } }
+  const plan = testPlan(b, t, ['site/a.html'])
+  expect(testParts(plan, ['npm run web', 'sh tests/build-site.sh']).map(p => [p.name, p.ran, p.why])).toEqual([['test_commands', true, undefined], ['site', true, undefined], ['node', false, 'no hosts/ file changed']])
+  expect(testsLine({ parts: testParts(plan, ['npm run web', 'sh tests/build-site.sh']) })).toBe('tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)')
+  expect(hasTestSets(b, t)).toBe(true)
+  expect(hasTestSets({ ...b, projects: { web: { test_commands: ['x'] } } }, t)).toBe(false)
+})
+
+test('T-1358: a run skipped because the same tree already passed says so, with the sets', async () => {
+  const { w, again } = treeWorld()
+  const [b0, t] = boardWith('auto', ['npm test'])
+  const b = { ...b0, test_sets: [{ name: 'src', when: ['src/'], commands: ['sh src.sh'] }, COPILOT_SET] }
+  await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  again()
+  const r = await checkAndMerge(w.$, { ...t, attempts: 2 }, WT, b, 'finish', [])
+  expect(ranTests(w)).toEqual([])
+  expect(r.tests!.same).toBe(true)
+  expect(testsLine(r.tests!)).toBe('tests: test_commands ✓ · src ✓ · copilot (skipped: no copilot/ file changed) · not run again: this exact code already passed')
+})
+
+test('T-1358: the test run is saved on the try, and shown by the task text and the Runs lines', () => {
+  const tests = { parts: [{ name: 'test_commands', ran: true, ok: true }, { name: 'node', ran: false, why: 'no hosts/ file changed' }] }
+  const runs = withRunTests([{ started: ISO, ended: ISO }, { started: ISO }], tests)!
+  expect(testsOf(runs[0])).toBe(undefined)
+  expect(testsOf(runs[1])).toEqual(tests)
+  expect(withRunTests(runs, undefined)).toBe(runs)
+  const [b0, t] = boardWith('auto', ['npm test'], { runs })
+  const text = taskText({ ...t, timeline: [] } as never, false, b0.tasks)
+  expect(text).toContain('    tests: test_commands ✓ · node (skipped: no hosts/ file changed)')
+  expect(runLines(t, runs[1]!, 1, 0, null).map(l => l.segs.map(s => s.text).join(''))).toContain('    tests: test_commands ✓ · node (skipped: no hosts/ file changed)')
+  expect(testsOf({ started: ISO, tests: { parts: 'x' } } as never)).toBe(undefined)
 })
 
 test('checkAndMerge undoes files outside the task on the branch, so the next try passes and keeps the work inside it', async () => {

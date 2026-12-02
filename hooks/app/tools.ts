@@ -1,6 +1,7 @@
 import type { SymccTask } from '../../types'
 import { recordLeadUsage } from './lead-usage-file'
 import { isFinished, priorityError, makeAsk, settingShown, allowFiles, refuseFiles, waitsForFiles, filesRefusedText, filesAllowedText, type BoardTask, STATUS_WORD, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, rolesLeadText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, stashTask, failedOnClash, patchTask, promoteTask, rejectTask, changeLines, stoppedEntry, stoppedLine, leadAskedLine, waitsForOwner, withTimeline, type TimelineAdd, timelineLineText, type SettingsInput, type SettingChange, testMinutesRefusal, isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, testSetsRefusal, intoOf, crossBranchNotes, parseGoneBranch, saysMergeInstead, type Board, settingSetText, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, isScoutFindings, isTestsWithChanges, kindFor, isAnswered, askMoreTask, checkKind, kindsLeadText, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText } from '../board'
+import { testsOf, testsLine } from '../core/run-tests'
 import { scoutMemoryFile, linkTaskToScoutRun, knownScouts, isKnownScout, loadScoutRunHistory, scheduleScouts } from './scouts'
 import { scoutFindingsFor, leadScouts } from './scout-edit'
 import { checkerReportOf } from '../core/task-sections'
@@ -102,7 +103,7 @@ export function taskText(t: SymccTask, running: boolean, all: SymccTask[] = [], 
     for (const n of crossBranchNotes(t, all)) L.push(`  note: ${n}`)
   }
   if (t.timeline.length) L.push('', `Timeline (${t.timeline.length}, newest first):`, ...[...t.timeline].reverse().map(h => `  • ${timelineLineText(h)}`))
-  if (t.runs?.length) L.push('', 'Time and cost:', ...t.runs.map((r, i) => `  ${fmtRun(r, i, Date.now())}`), `  total: ${fmtTotal(sumRuns(t.runs, Date.now()))}`)
+  if (t.runs?.length) L.push('', 'Time and cost:', ...t.runs.flatMap((r, i) => [`  ${fmtRun(r, i, Date.now())}`, ...(testsOf(r) ? [`    ${testsLine(testsOf(r)!)}`] : [])]), `  total: ${fmtTotal(sumRuns(t.runs, Date.now()))}`)
   const commits = taskCommits(t)
   if (commits.length) L.push('', 'Commits (newest first):', ...commits.map(c => `  ${commitText(c)}`))
   if (t.branch) L.push('', `branch: ${t.branch}`)

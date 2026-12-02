@@ -7,6 +7,7 @@ import { publish } from './lead'
 import { type BeforeLine, type CheckResult, checkAndMerge, recordCommits, alreadyMerged } from './review'
 import type { TurnLimit } from './merge-line'
 import { timedOutRetryNote } from '../core/test-timeout'
+import { withRunTests } from '../core/run-tests'
 import { logNeedsFiles } from './evidence'
 import { runChecker, checkerName, STOPPED_AGAIN } from './checker'
 import { S, type Worker, checkerNotReady, finishing, stopped, movedAway, adoptedCheckers, askedWorkers } from './state'
@@ -558,11 +559,14 @@ export async function settle(host: Host, t: SymccTask, b: Board, r: CheckResult,
   // A finished worker's try ends with the check's outcome (an approve is not a try: its task is in review, so nothing is set).
   const write = async (patch: (cur: SymccTask) => Partial<BoardTask>) => {
     // T-721: a try that failed a test command keeps that command and the failing tests' names on its run (for the stats)
-    const ended = (cur: SymccTask) => {
+    const ended = (cur: SymccTask, p: Partial<BoardTask>) => {
       const e = endedBy(cur, now(), 'finished', finishedNote(r))
-      return e.runs && !r.ok && !r.checker && r.command && r.testOutput !== undefined ? { runs: withFailedTests(e.runs, r.command, r.testOutput) } : e
+      const failedRuns = e.runs && !r.ok && !r.checker && r.command && r.testOutput !== undefined ? withFailedTests(e.runs, r.command, r.testOutput) : e.runs
+      // T-1358: the try's test run (which test sets ran or were skipped) is saved on it; an approve's rerun goes on the try it approves
+      const runs = withRunTests(failedRuns ?? p.runs ?? (r.tests ? cur.runs : undefined), r.tests)
+      return runs ? { runs } : {}
     }
-    const moved = await writeIfSame(host, t, cur => ({ ...patch(cur), ...ended(cur) }))
+    const moved = await writeIfSame(host, t, cur => { const p = patch(cur); return { ...p, ...ended(cur, p) } })
     if (moved && moved !== 'gone') await changedMeanwhile(host, t, b, r, line, worktree, agentId)
     return !moved
   }

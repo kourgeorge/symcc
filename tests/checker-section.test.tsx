@@ -200,3 +200,43 @@ test('T-1104: the Claude Code panel with three tries: one ▍Report, six pressab
   expect(textOf(section(tree, 'Runs')!)).toMatch(/● ▸ worker +w20…002/)
   await ui.unmount()
 })
+
+// ---------------- T-1358: which test sets ran for a try, and which were skipped ----------------
+
+const TESTS = { parts: [{ name: 'test_commands', ran: true, ok: true }, { name: 'site', ran: true, ok: true }, { name: 'node', ran: false, why: 'no hosts/ file changed' }] }
+const TESTS_LINE = 'tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)'
+const WITH_TESTS = () => TASK(TIMELINE, AGENT_RUNS.map((r, i) => (i === 1 ? { ...r, tests: TESTS } : r)))
+
+test('T-1358: the Claude Code panel shows the tests line under the try in Runs and a Tests row in Details; none without test sets', async ($, on) => {
+  seed(on, WITH_TESTS())
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const tree = await ui.drawn()
+  expect(textOf(section(tree, 'Runs')!)).toContain(TESTS_LINE)
+  expect(textOf(section(tree, 'Details')!).replace(/\s+/g, ' ')).toContain('Tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)')
+  await ui.unmount()
+})
+
+test('T-1358: with no test sets saved, the Claude Code panel shows no tests line', async ($, on) => {
+  seed(on, TASK())
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const tree = await ui.drawn()
+  expect(textOf(section(tree, 'Runs')!)).not.toContain('tests:')
+  expect(textOf(section(tree, 'Details')!)).not.toContain('Tests:')
+  await ui.unmount()
+})
+
+test('T-1358: the VS Code board shows the tests line in Time and cost and the Tests row', async ($, on) => {
+  seed(on, WITH_TESTS())
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  await ui.press({ key: 'fold-time', link: { href: vsHref('fold', 'fold-time') } })
+  const json = JSON.stringify(await ui.drawn())
+  await ui.unmount()
+  expect(json).toContain(TESTS_LINE)
+  expect(json).toContain('test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)')
+})
+
+test('T-1358: the text task view (Node and OpenCode hosts, the lead\'s board task) shows the tests line', () => {
+  const out = taskText(WITH_TESTS(), false, [WITH_TESTS()])
+  expect(out).toContain(`    ${TESTS_LINE}`)
+  expect(taskText(TASK(), false, [TASK()])).not.toContain('tests:')
+})

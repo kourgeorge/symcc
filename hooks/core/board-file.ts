@@ -56,10 +56,35 @@ export const testSetsOf = (b: { test_sets?: TestSet[]; projects?: Record<string,
  * T-1317: the test commands a merge of task `t` runs for the files it `changed`: test_commands first (the always set),
  * then each test set with no `when` or with a `when` that matches a changed file, in order; each command once.
  */
-export const testCommandsFor = (b: { test_commands: string[]; test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined, changed: readonly string[]): string[] => {
-  const lists = [testCommandsOf(b, t), ...testSetsOf(b, t).filter(s => !s.when?.length || s.when.some(w => changed.some(f => matchesWhen(w, f)))).map(s => s.commands)]
-  return [...new Set(lists.flat().map(c => c.trim()).filter(Boolean))]
+export const testCommandsFor = (b: { test_commands: string[]; test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined, changed: readonly string[]): string[] =>
+  [...new Set(testPlan(b, t, changed).filter(x => x.ran).flatMap(x => x.commands).map(c => c.trim()).filter(Boolean))]
+
+/** T-1358: the name the plain test_commands show under on a task page. */
+export const TEST_COMMANDS_NAME = 'test_commands'
+
+/** T-1358: one part of a test run: test_commands, or a test set; `ran` is false (with `why`) for a set none of whose `when` files changed. */
+export type TestPlanItem = { name: string; commands: string[]; ran: boolean; why?: string }
+
+/** T-1358: why a set with `when` patterns was skipped: "no hosts/ file changed" / "no hosts/ or README.md file changed". */
+export const skippedWhy = (when: readonly string[]): string => `no ${when.map(w => w.trim()).filter(Boolean).join(' or ')} file changed`
+
+/**
+ * T-1358: what a merge of task `t` tests for the files it `changed`, part by part: test_commands (when it has any), then each
+ * test set, in order, ran or skipped. testCommandsFor is the commands of the parts that ran.
+ */
+export const testPlan = (b: { test_commands: string[]; test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined, changed: readonly string[]): TestPlanItem[] => {
+  const base = testCommandsOf(b, t)
+  return [
+    ...(base.length ? [{ name: TEST_COMMANDS_NAME, commands: base, ran: true }] : []),
+    ...testSetsOf(b, t).map((s): TestPlanItem => {
+      const ran = !s.when?.length || s.when.some(w => changed.some(f => matchesWhen(w, f)))
+      return { name: s.name, commands: s.commands, ran, ...(ran ? {} : { why: skippedWhy(s.when!) }) }
+    }),
+  ]
 }
+
+/** T-1358: whether task `t` has test sets to choose from (its project's own, else the board's); a board or project with none shows nothing new. */
+export const hasTestSets = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined): boolean => testSetsOf(b, t).length > 0
 
 /**
  * T-1202: the number of the data shape this symcc writes (board.json's `data_version`). Raise it in any release that

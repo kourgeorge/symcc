@@ -126,6 +126,20 @@ test('T-631: the task page Tries row shows the last try and the sum (one try: ju
   expect(page(3, bare)).toMatch(/^Tries:\s+3 · last: 6m · all: 17m$/)
 })
 
+test('T-1358: the task page shows which test sets the latest try ran and skipped (a Tests row and a line under the try); none without test sets', () => {
+  const f = viewFile()
+  const tests = { parts: [{ name: 'test_commands', ran: true, ok: true }, { name: 'site', ran: true, ok: true }, { name: 'node', ran: false, why: 'no hosts/ file changed' }] }
+  const run = { started: '2026-11-19T10:00:00.000Z', ended: '2026-11-19T10:05:00.000Z' }
+  const lines = (withTests: boolean) => {
+    const g: ViewFile = { ...f, view: { ...f.view, tasks: f.view.tasks.map(t => (t.id === 'T-5' ? { ...t, attempts: 1, runs: [withTests ? { ...run, tests } : run] } : t)) } }
+    return panelLines(g, { opened: 'T-5', cursor: 0 }, NOW, 120).lines.map(lineText)
+  }
+  const want = 'tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)'
+  expect(lines(true).find(l => /^Tests:/.test(l))).toMatch(/^Tests:\s+test_commands ✓ · site ✓ · node \(skipped: no hosts\/ file changed\)$/)
+  expect(lines(true).some(l => l.trim() === want)).toBe(true)
+  expect(lines(false).some(l => /^Tests:|tests: /.test(l.trim()))).toBe(false)
+})
+
 test('T-643: a session that does not drive: a warning line under the banner and a warning mark in the band; doing rows run in the other session', () => {
   const f = viewFile()
   // T-1 was claimed a minute ago ("worker starting") and has no worker here
