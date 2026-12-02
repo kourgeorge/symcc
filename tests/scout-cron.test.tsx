@@ -106,7 +106,7 @@ test('a cron that never happens is a bad cron: only on demand, with a warning', 
     const s = parseScout('s', `---\ncron: ${never}\n---\nLook.\n`)!
     expect(s.cron).toBeUndefined()
     expect(s.bad_cron).toBe(never)
-    expect(s.warning).toBe(`cron "${never}" is not valid: runs only on demand until fixed`)
+    expect(s.warning).toBe(`cron "${never}" never happens (no such date): runs only on demand until fixed`)
     expect(onDemand(s)).toBe(true)
   }
   expect(parseCron('0 0 29 2 *')).not.toBeNull()
@@ -179,6 +179,10 @@ test('the scouts tool adds a scout with a cron, lists it in words, edits it and 
   expect(parseScout('morning', files['/.symcc/scouts/morning.md']!)).toMatchObject({ every_minutes: 120, cron: WEEKDAYS })
   // a bad cron is refused and nothing changes
   expect(await call($, { action: 'edit', name: 'morning', cron: 'every morning' })).toContain('cron must be 5 fields')
+  expect(await call($, { action: 'edit', name: 'morning', cron: 'soon' })).toContain('cron must be 5 fields')
+  const never = await call($, { action: 'edit', name: 'morning', cron: '0 0 31 2 *' })
+  expect(never).toContain('cron 0 0 31 2 * never happens (no such date)')
+  expect(never).not.toContain('5 fields')
   expect(parseScout('morning', files['/.symcc/scouts/morning.md']!)).toMatchObject({ cron: WEEKDAYS })
   // "" removes it
   expect(await call($, { action: 'edit', name: 'morning', cron: '' })).toContain('runs every 2 hours')

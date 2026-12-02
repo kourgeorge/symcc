@@ -57,8 +57,20 @@ function fieldOf(text: string, min: number, max: number, names?: readonly string
   return out.size ? [...out].sort((a, b) => a - b) : null
 }
 
-/** The cron in `text`, or null when it isn't a valid five-field cron. */
+/** The cron in `text`, or null when it isn't a valid five-field cron or never happens. */
 export function parseCron(text: string): CronSpec | null {
+  const spec = parseCronFields(text)
+  // a cron that never happens (0 0 31 2 *) is as bad as one that does not parse
+  return spec && cronNext(spec, Date.now()) !== null ? spec : null
+}
+
+/** True when `text` is a well-formed five-field cron that never happens (0 0 31 2 *: no such date). */
+export function cronNeverHappens(text: string): boolean {
+  const spec = parseCronFields(text)
+  return !!spec && cronNext(spec, Date.now()) === null
+}
+
+function parseCronFields(text: string): CronSpec | null {
   const parts = text.trim().split(/\s+/)
   if (parts.length !== 5) return null
   const [mi, ho, dm, mo, dw] = parts as [string, string, string, string, string]
@@ -69,9 +81,7 @@ export function parseCron(text: string): CronSpec | null {
   const dowRaw = fieldOf(dw, 0, 7, DAYS, 0)
   if (!minute || !hour || !dom || !month || !dowRaw) return null
   const dow = [...new Set(dowRaw.map(n => n % 7))].sort((a, b) => a - b)
-  const spec: CronSpec = { text: parts.join(' '), minute, hour, dom, month, dow, domStar: dm.startsWith('*'), dowStar: dw.startsWith('*') }
-  // a cron that never happens (0 0 31 2 *) is as bad as one that does not parse
-  return cronNext(spec, Date.now()) === null ? null : spec
+  return { text: parts.join(' '), minute, hour, dom, month, dow, domStar: dm.startsWith('*'), dowStar: dw.startsWith('*') }
 }
 
 function dayMatches(c: CronSpec, day: Date): boolean {
