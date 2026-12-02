@@ -4,7 +4,7 @@
 # started with node on a scratch git repo, first says it is ready with symcc's version, the contract's number and its
 # safety switches (all on when nothing turns one off), then
 # answers the webview with the agents it can run, on Cursor's agents and on Copilot's; and the contract is as recorded
-# (tests/editor-contract.sh). It does not check that the committed editor/ is up to date (build-editor.sh --check does).
+# (tests/editor-contract.sh). It also fails when the committed editor/ is out of date (build-editor.sh --check).
 # Needs node and git on PATH, and npm ci done in hosts/vscode and hosts/vscode/extension. Uses no network.
 # Usage: sh tests/editor-bundle.sh [folder]
 set -eu
@@ -22,6 +22,13 @@ for f in serve.mjs serve.json webview/webview.js webview/webview.css webview/cod
   [ -s "$tmp/editor/$f" ] || fail "the build wrote no editor/$f"
 done
 serve="$tmp/editor/serve.mjs"
+
+# 1b. the committed editor/ is what the sources build (an install from GitHub runs it without a build)
+if [ -d hosts/vscode/node_modules ] && [ -d hosts/vscode/extension/node_modules ]; then
+  sh scripts/build-editor.sh --check || fail "the committed editor/ is out of date with hosts/vscode; run sh scripts/build-editor.sh and commit editor/"
+else
+  echo "editor-bundle: skipped the up-to-date check of editor/: npm ci is not done in hosts/vscode and hosts/vscode/extension" >&2
+fi
 
 # 2. its only outside imports are Node built-ins, and the Cursor SDK when it runs; the Copilot SDK is inside
 others=$(grep -oE '^(import|export)[^;]* from "[^"]+"' "$serve" | sed 's/.* from "\([^"]*\)"/\1/' | grep -vE '^node:' || true)
