@@ -2109,23 +2109,31 @@ test('T-1297: run now still starts one over the limit while a checker runs', asy
 
 // ---------------- T-1368: a checker that never finished is no send-back; a new checker is not stopped for the old one ----------------
 
-test('T-1368: handBackEnd reads a stop or "none shown, but unfinished" as no verdict, and a real problem list as a verdict', () => {
+test('T-1368: handBackEnd reads only "stopped" and the exact "Problems: none shown, but unfinished" line as no verdict', () => {
   expect(handBackEnd('stopped')).toBe('stopped')
-  expect(handBackEnd(stoppedText())).toBe('stopped')
+  expect(handBackEnd('"Stopped."')).toBe('stopped')
   expect(handBackEnd('I read src/a.ts.\n\nProblems: none shown, but unfinished.')).toBe('unfinished')
-  expect(handBackEnd('**Problems:**\n- none shown, but unfinished')).toBe('unfinished')
-  expect(handBackEnd('Problems:\n- No problems found before I was stopped.')).toBe('unfinished')
+  expect(handBackEnd('**Problems:** none shown, but unfinished')).toBe('unfinished')
+  expect(handBackEnd('Problems: none shown, but unfinished.\nFollow-ups (not blocking): none.')).toBe('unfinished')
+  expect(handBackEnd('')).toBe(undefined)
+  expect(handBackEnd('fine\nOK')).toBe(undefined)
+  // words alone are no hand-back: these are read as on main (checkerVerdict)
+  expect(handBackEnd('Problems:\n- No problems found before I was stopped.')).toBe(undefined)
   expect(handBackEnd('Problems:\n- src/a.ts:12 throws on empty input')).toBe(undefined)
   expect(handBackEnd('Problems:\n- src/a.ts:12 the loop is unfinished\n- src/b.ts:3 stopped early')).toBe(undefined)
   expect(handBackEnd('src/a.ts:3 empty input throws: run doIt("")')).toBe(undefined)
-  expect(handBackEnd('fine\nOK')).toBe(undefined)
-  expect(handBackEnd('')).toBe(undefined)
+  // the examples of the first two checkers' reports: real problems that use the words
+  expect(handBackEnd('Problems:\n- Nothing handles the incomplete input: src/a.ts:3 throws; run doIt("")')).toBe(undefined)
+  expect(handBackEnd('Problems:\n- None of the callers check for a stopped agent: hooks/a.ts:9 — run X')).toBe(undefined)
+  expect(handBackEnd('Problems:\n- No problem with A, but src/b.ts:4 leaves the list incomplete; run Y')).toBe(undefined)
+  expect(handBackEnd('Problems: none in the code, but the migration at db.ts:5 is incomplete: run Z')).toBe(undefined)
+  expect(handBackEnd('src/a.ts:3 breaks on empty. symcc stopped this agent is shown wrongly')).toBe(undefined)
+  expect(checkerVerdict('src/a.ts:3 breaks on empty. symcc stopped this agent is shown wrongly')).toEqual({ ok: false, report: 'src/a.ts:3 breaks on empty. symcc stopped this agent is shown wrongly' })
   // a finished verdict stays a verdict, even when it quotes the stop text or follow-ups
   expect(handBackEnd('Problems: none.\nFollow-ups (not blocking): the retry loop is incomplete when the list is empty.\nOK')).toBe(undefined)
   expect(handBackEnd('Problems: none found. The worker stopped at 3.\nOK')).toBe(undefined)
   expect(handBackEnd('Problems:\n- hooks/app/x.ts:3 — shows "symcc stopped this agent" wrongly; run X')).toBe(undefined)
   expect(handBackEnd('Checked that the stop text ("symcc stopped this agent...answer \\"stopped\\" and end.") is no longer shown.\nOK')).toBe(undefined)
-  expect(handBackEnd('Problems: none shown, but unfinished.\nFollow-ups (not blocking): none.')).toBe('unfinished')
 })
 
 const SENT_BACK = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }

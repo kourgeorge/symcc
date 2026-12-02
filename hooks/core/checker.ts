@@ -95,38 +95,25 @@ export function checkerVerdict(answer: string): CheckerVerdict | null {
 }
 
 
-/** Words of what symcc tells an agent it stopped ("symcc stopped this agent. Do nothing more; answer "stopped" and end."). */
-const STOP_TEXT = /stopped this agent|answer\s+["“”']stopped["“”']/i
-
-/** What a hand-back that is no verdict says (T-1368): `stopped` (it was stopped by symcc, or answered only "stopped"), `unfinished` (it says it did not finish, and lists no problem). */
+/** What a hand-back that is no verdict says (T-1368): `stopped` (its whole answer is "stopped"), `unfinished` (it has the line "Problems: none shown, but unfinished"). */
 export type HandBackEnd = 'stopped' | 'unfinished'
 
+/** The one line a checker hands back when it did not finish: "Problems: none shown, but unfinished." (with the usual marks around it). */
+const UNFINISHED_LINE = /^[-*_`#\s]*Problems:[*_`\s]*none shown, but unfinished[.*_`\s]*$/i
+
 /**
- * T-1368: whether checker answer `answer` is no verdict because the checker did not finish. 'stopped': it answers only
- * "stopped", or quotes the stop text symcc gives a stopped agent. 'unfinished': its Problems block lists no problem and
- * says so with "unfinished", "incomplete", "stopped" ("Problems: none shown, but unfinished."). A report with problems
- * listed, or one that never says it is unfinished, is undefined (checkerVerdict reads it).
+ * T-1368: whether checker answer `answer` is no verdict because the checker did not finish. 'stopped': its whole answer
+ * is "stopped". 'unfinished': it has the exact line "Problems: none shown, but unfinished". Anything else is undefined:
+ * checkerVerdict reads it (OK means OK, the rest is problems), even when it quotes the stop text or says "incomplete".
+ * That a checker was stopped by symcc is known from symcc's own record of the stop (see runChecker), not from its words.
  */
 export function handBackEnd(answer: string): HandBackEnd | undefined {
   const text = splitLearned(String(answer ?? '')).body.trim()
   if (!text) return undefined
-  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
-  // a checker that finished with OK is a verdict, even when its report quotes the stop text
-  if (OK_LINE.test(lines.at(-1) ?? '')) return undefined
   if (/^[\s*_`"'.]*stopped[\s*_`"'.!]*$/i.test(text)) return 'stopped'
-  // only the text of the report's own "Problems:" heading counts, so a report about "incomplete" code is no hand-back of this kind
-  const heading = /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:(\*\*|__|\*|_)?\s*/
-  const h = lines.findLastIndex(l => heading.test(l))
-  // no Problems block: only the stop text itself is a stop
-  if (h < 0) return STOP_TEXT.test(text) ? 'stopped' : undefined
-  // the block ends at the next heading ("Follow-ups (not blocking): ..."), so what follows it is not read as a problem
-  const rest = lines.slice(h + 1)
-  const next = rest.findIndex(l => /^(#{1,6}\s|(\*\*|__)?[A-Z][\w' -]{0,40}(\([^)]*\))?:(\*\*|__)?(\s|$))/.test(l))
-  const inline = lines[h]!.replace(heading, '')
-  const body = [inline, ...(next < 0 ? rest : rest.slice(0, next))].filter(Boolean).map(l => l.replace(/^[-*+]\s+/, '').replace(/[*_`]/g, ''))
-  const none = /^(none|no problems?|nothing)\b/i
-  const says = /\b(unfinished|not finished|incomplete|stopped|cut off|did not finish|didn'?t finish|ran out of)\b/i
-  return body.length > 0 && body.length <= 3 && none.test(body[0]!) && body.some(l => says.test(l)) ? 'unfinished' : undefined
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+  if (OK_LINE.test(lines.at(-1) ?? '')) return undefined
+  return lines.some(l => UNFINISHED_LINE.test(l)) ? 'unfinished' : undefined
 }
 
 /**
