@@ -16,6 +16,10 @@ import { testOutputHeading } from './test-output-heading'
 import { triesTable } from './tries-table'
 import { changedSinceText, type ChangedSince } from './changed-since'
 
+/** {{test_output}} of a change prompt after the checker sent the last try back: its report, to fix. */
+export const checkerRetryText = (output: string): string =>
+  `\nA checker reviewed your last try and found problems; fix them (if one is wrong, say why in your report). Its report:\n\`\`\`\n${output.slice(CHECKER_MARK.length).trim()}\n\`\`\`\n`
+
 /** The prompts there are: a worker's on a change, a worker's on an investigation, and a checker's. */
 export type SectionPromptKind = 'change' | 'investigation' | 'checker'
 
@@ -171,7 +175,7 @@ export const PROMPT_SECTIONS: readonly PromptSection[] = [
     text: c => {
       const out = c.task?.test_output
       if (!out) return null
-      if (isCheckerOutput(out)) return `A checker reviewed your last try and found problems; fix them (if one is wrong, say why in your report). Its report:\n\`\`\`\n${out.slice(CHECKER_MARK.length).trim()}\n\`\`\``
+      if (isCheckerOutput(out)) return checkerRetryText(out).trim()
       return `Your last try failed these tests; fix it. ${testOutputHeading(out)}\n\`\`\`\n${out}\n\`\`\``
     },
   },
