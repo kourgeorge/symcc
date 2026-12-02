@@ -5,7 +5,7 @@ import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
 import { S } from '../hooks/app/state'
 import { runTool, leadGuide } from '../hooks/app/tools'
-import { workerQuestionText } from '../hooks/app/finish'
+import { workerQuestionText, secretFilesLeadText, reviewLeadText } from '../hooks/app/finish'
 import { overtimeLeadText } from '../hooks/app/cleanup'
 import { form } from '../hooks/app/questions'
 import { change } from '../hooks/app/store'
@@ -64,6 +64,27 @@ test("the lead's notes for a worker's question, more time and a checker send-bac
   expect(t).toContain('with the question tool')
   expect(t).toContain('the header T-5')
   expect(t).not.toContain('numbered plain chat text')
+})
+
+test('the secret-files and ready-for-review notes name the question tool in OpenCode, and stay as they were in Claude Code', () => {
+  const t = { id: 'T-7', title: 'Add search', branch: null, role: 'general', attempts: 1 } as never
+  const ask = 'T-7 only changed files that look like secrets: .env. Keep them?'
+  S.W = CLAUDE_WORDS
+  const claudeSecret = secretFilesLeadText('T-7', ask)
+  const claudeReview = reviewLeadText(t, { ok: true, detail: '', review: true })
+  expect(claudeSecret).toBe(`${ask} The task now waits for the owner. Ask them in the chat, plain and short (they can also answer on the board); put their answer into the task with ${S.N.name} change T-7 with answer: their words, or ${S.N.name} drop T-7.`)
+  expect(claudeReview.includes('question tool')).toBe(false)
+  expect(claudeReview.endsWith('approve then commits those edits with the task and runs the tests again.')).toBe(true)
+
+  S.W = { ...SYMCC_WORDS, ...OPENCODE_WORDS }
+  const opencodeSecret = secretFilesLeadText('T-7', ask)
+  const opencodeReview = reviewLeadText(t, { ok: true, detail: '', review: true })
+  for (const text of [opencodeSecret, opencodeReview]) {
+    expect(text).toContain('Ask it with the question tool: one question per form, the header T-7')
+    expect(text).toContain('If they dismiss the form, put nothing in: the question stays on the board for them.')
+  }
+  expect(opencodeSecret.startsWith(claudeSecret)).toBe(true)
+  expect(opencodeReview.startsWith(claudeReview)).toBe(true)
 })
 
 /** The fake Host with its board in memory, and task T-1 waiting for the owner with `ask`. */
