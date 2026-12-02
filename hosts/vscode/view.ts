@@ -246,10 +246,10 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const open = tasks.filter(t => !isFinished(t) || (ms(t.updated_at) ?? 0) >= startOfDay(nowMs))
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const scouts = (v.scouts ?? []).map(
-    (s: SymccScout & { projects?: string[] }): PanelScout => ({
+    (s: SymccScout & { projects?: string[]; cron?: string }): PanelScout => ({
       name: s.name,
       ...(s.summary ? { summary: s.summary } : {}),
-      every: onDemand(s) ? 'on demand' : everyText(s.every_minutes),
+      every: onDemand(s) ? 'on demand' : everyText(s.every_minutes, s.cron),
       running: !!s.running,
       paused: !!s.paused,
       ...(ms(s.last_run) !== undefined ? { lastRunMs: ms(s.last_run)! } : {}),
@@ -257,6 +257,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
       ...(s.last_report ? { lastReport: s.last_report } : {}),
       ...(s.warning ? { warning: s.warning } : {}),
       everyMinutes: onDemand(s) ? 0 : s.every_minutes,
+      ...(s.cron ? { cron: s.cron } : {}),
       ...(s.model ? { model: s.model } : {}),
       ...(s.findings ? { findings: s.findings } : {}),
       ...(s.projects?.length ? { projects: [...s.projects] } : {}),

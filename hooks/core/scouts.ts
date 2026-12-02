@@ -6,6 +6,7 @@ import { fmtDuration } from './runs'
 import { offAnswer } from './settings'
 import { isFinished, isScoutFindings, type ScoutFindings } from './board-file'
 import { planScoutText } from './plan'
+import { cronWords, parseCron } from './cron'
 import { frontMatterLine, isObj, splitFrontMatter, plural } from './text'
 
 /**
@@ -38,6 +39,12 @@ export function scoutToolRefusal(tool: string, name: string = DEFAULT_NAME, inpu
  *  `warning` saying so and `bad_every` holding the value as written. */
 /** `summary` is the optional one-line subheader shown on the scout's page (front matter `summary:`). */
 export type ScoutDef = { name: string; every_minutes: number; model?: string; summary?: string; findings?: ScoutFindings; prompt: string; warning?: string; bad_every?: string
+  /** T-1356: front matter `cron:` (5 fields, local time) when it is valid: the scout runs at those times; with every_minutes, only when that long has passed since its last run */
+  cron?: string
+  /** T-1356: the `cron:` text as written, when it is not valid (the scout then runs only on demand) */
+  bad_cron?: string
+  /** T-1356: with a bad cron, the every_minutes as the file has it (every_minutes itself is 0 then), so an edit does not lose it */
+  bad_cron_every?: number
   /** T-1200: front matter `projects: api, web`: the board's projects this scout looks at (none named: every project) */
   projects?: string[] }
 
@@ -71,8 +78,11 @@ export const findingsDefaultLine = (board: ScoutFindings = 'auto'): string => `s
 /** The warning for a scout file whose every_minutes can't be used. */
 export const badEveryWarning = (value: string): string => `every_minutes "${value}" is not valid: runs only on demand until fixed`
 
-/** True when a scout runs only on demand ("run now" or /<name>-scout), never on its timer. */
-export const onDemand = (s: { every_minutes: number }): boolean => !(Number.isFinite(s.every_minutes) && s.every_minutes >= 1)
+/** The warning for a scout file whose cron can't be used. */
+export const badCronWarning = (value: string): string => `cron "${value}" is not valid: runs only on demand until fixed`
+
+/** True when a scout runs only on demand ("run now" or /<name>-scout), never on its timer: no interval of 1 minute or more and no cron. */
+export const onDemand = (s: { every_minutes: number; cron?: string }): boolean => !(Number.isFinite(s.every_minutes) && s.every_minutes >= 1) && !s.cron
 
 /** T-1200: the project names of a scout's `projects:` line ("api, web"), in order, each once. */
 export const scoutProjectNames = (v: unknown): string[] => [...new Set((typeof v === 'string' ? v : '').split(/[\s,]+/).filter(Boolean))]
@@ -118,11 +128,17 @@ export function parseScout(name: string, text: string, table?: Readonly<Record<s
   if (projects.length) base.projects = projects
   const badProjects = table ? scoutProjectsError(projects, table) : ''
   if (badProjects) base.warning = badProjects
-  // missing: every hour; a whole number (0 = only on demand); anything else: only on demand, with a warning
-  if (!raw) return { ...base, every_minutes: 60 }
-  const every = everyMinutesOf(raw)
-  if (every !== null) return { ...base, every_minutes: every }
-  return { ...base, every_minutes: 0, warning: [badEveryWarning(raw), base.warning].filter(Boolean).join('; '), bad_every: raw }
+  // T-1356: cron (alone: at those times; with every_minutes: only when that long has passed since the last run)
+  const cronRaw = (meta.cron ?? '').trim()
+  const cron = cronRaw ? parseCron(cronRaw) : null
+  const badCron = cronRaw && !cron ? cronRaw : ''
+  // missing: every hour (no cron) or none (cron only); a whole number (0 = only on demand); anything else: only on demand, with a warning
+  const every = raw ? everyMinutesOf(raw) : cronRaw ? 0 : 60
+  if (every === null || badCron) {
+    const warnings = [every === null ? badEveryWarning(raw) : '', badCron ? badCronWarning(badCron) : '', base.warning].filter(Boolean).join('; ')
+    return { ...base, every_minutes: 0, warning: warnings, ...(every === null ? { bad_every: raw } : {}), ...(badCron ? { bad_cron: badCron } : {}), ...(badCron && every !== null ? { bad_cron_every: every } : {}) }
+  }
+  return { ...base, every_minutes: every, ...(cron ? { cron: cron.text } : {}) }
 }
 
 /**
@@ -131,13 +147,15 @@ export function parseScout(name: string, text: string, table?: Readonly<Record<s
  * as it was, except every_minutes, model and summary (dropped when empty). A `summary` left out of `set`
  * (undefined) keeps the file's summary line as it was.
  */
-export function scoutText(old: string | null, set: { every_minutes: number; model?: string; summary?: string; findings?: ScoutFindings | ''; projects?: string[] }, body: string): string {
+export function scoutText(old: string | null, set: { every_minutes: number; model?: string; summary?: string; findings?: ScoutFindings | ''; projects?: string[]; cron?: string }, body: string): string {
   const lines: string[] = []
   let everyDone = false
   let modelDone = false
   let summaryDone = set.summary === undefined
   let findingsDone = set.findings === undefined
   let projectsDone = set.projects === undefined
+  let cronDone = set.cron === undefined
+  const cron = (set.cron ?? '').trim()
   const projects = (set.projects ?? []).join(', ')
   const model = (set.model ?? '').trim()
   const summary = (set.summary ?? '').replace(/\s+/g, ' ').trim()
@@ -146,6 +164,9 @@ export function scoutText(old: string | null, set: { every_minutes: number; mode
     if (key === 'every_minutes') {
       if (!everyDone) lines.push(`every_minutes: ${set.every_minutes}`)
       everyDone = true
+    } else if (key === 'cron' && set.cron !== undefined) {
+      if (!cronDone && cron) lines.push(`cron: ${cron}`)
+      cronDone = true
     } else if (key === 'model') {
       if (!modelDone && model) lines.push(`model: ${model}`)
       modelDone = true
@@ -161,6 +182,7 @@ export function scoutText(old: string | null, set: { every_minutes: number; mode
     } else lines.push(line)
   }
   if (!everyDone) lines.push(`every_minutes: ${set.every_minutes}`)
+  if (!cronDone && cron) lines.push(`cron: ${cron}`)
   if (!modelDone && model) lines.push(`model: ${model}`)
   if (!summaryDone && summary) lines.push(`summary: ${summary}`)
   if (!findingsDone && set.findings) lines.push(`findings: ${set.findings}`)
@@ -218,9 +240,9 @@ const fromNow = (iso: string | null | undefined, nowMs: number): string => {
 /** A scout for the lead's scouts tool: name, how often, paused, running, next run, last run, and its last report
  *  (the first SCOUT_LIST_REPORT_LINES lines, or all of it with `full`, which also shows its model and prompt).
  *  With `full`, `runs` (newest first, each with the tasks made from it) adds its recent runs, one line each. */
-export function leadScoutText(s: SymccScout & { projects?: string[] }, nowMs: number, full = false, runs: { run: ScoutRunRecord; tasks: string[] }[] = []): string {
-  const parts = [everyText(s.every_minutes), s.paused ? 'paused' : 'not paused', s.running ? 'running now' : 'not running']
-  const next = onDemand(s) ? 'only when run' : s.paused ? 'none while paused' : fromNow(s.next_run, nowMs) || 'not planned'
+export function leadScoutText(s: SymccScout & { projects?: string[]; cron?: string }, nowMs: number, full = false, runs: { run: ScoutRunRecord; tasks: string[] }[] = []): string {
+  const parts = [everyText(s.every_minutes, s.cron), s.paused ? 'paused' : 'not paused', s.running ? 'running now' : 'not running']
+  const next = onDemand({ every_minutes: s.every_minutes, cron: s.cron }) ? 'only when run' : s.paused ? 'none while paused' : fromNow(s.next_run, nowMs) || 'not planned'
   parts.push(`next run: ${next}`, `last run: ${fromNow(s.last_run, nowMs) || 'never'}`)
   if (s.model) parts.push(`model: ${s.model}`)
   parts.push(`findings: ${s.findings ? `${s.findings} (own choice)` : 'default (the board setting)'}`)
@@ -301,8 +323,15 @@ export function lastRunOf(runs: readonly ScoutRunRecord[]): { last_run: string; 
   return r ? { last_run: r.started ?? r.ended, ...(r.report ? { report: r.report } : {}) } : null
 }
 
-/** How often a scout runs: "every 30 min", "every hour", "every 2 hours", "every 90 min", or "on demand" for 0. */
-export function everyText(minutes: number): string {
+/** How often a scout runs: "every 30 min", "every hour", "every 2 hours", "every 90 min", or "on demand" for 0.
+ *  T-1356: with a valid `cron`: "weekdays at 9:00" (or "cron 0 9 * * 1-5"), and with minutes too
+ *  "weekdays at 9:00, at most every 2 hours". */
+export function everyText(minutes: number, cron?: string): string {
+  const spec = cron ? parseCron(cron) : null
+  if (spec) {
+    const words = cronWords(spec)
+    return Number.isFinite(minutes) && minutes >= 1 ? `${words}, at most ${everyText(minutes)}` : words
+  }
   if (onDemand({ every_minutes: minutes })) return 'on demand'
   const m = Math.max(1, Math.round(minutes))
   if (m === 1440) return 'every day'
@@ -315,10 +344,10 @@ export function everyText(minutes: number): string {
 /** What a scout is doing: "running now…", "paused" (its timer is stopped; run now still runs it), "next in 12m", "due now", or '' when no run is planned (as
  *  for a scout that runs only on demand). A scout paused while it runs finishes that run, so it still says
  *  "running now…". */
-export function scoutStateText(s: Pick<SymccScout, 'running' | 'next_run' | 'paused'> & { every_minutes?: number }, nowMs: number): string {
+export function scoutStateText(s: Pick<SymccScout, 'running' | 'next_run' | 'paused'> & { every_minutes?: number; cron?: string }, nowMs: number): string {
   if (s.running) return 'running now…'
   if (s.paused) return 'paused'
-  if (s.every_minutes !== undefined && onDemand({ every_minutes: s.every_minutes })) return ''
+  if (s.every_minutes !== undefined && onDemand({ every_minutes: s.every_minutes, cron: s.cron })) return ''
   const at = Date.parse(s.next_run ?? '')
   if (!Number.isFinite(at)) return ''
   return at <= nowMs ? 'due now' : `next in ${fmtDuration(at - nowMs)}`
@@ -331,8 +360,8 @@ export function scoutRanText(s: Pick<SymccScout, 'last_run'>, nowMs: number): st
 }
 
 /** The pieces of a scout's row in the panel; `model` and `state` are '' when there is none. */
-export function scoutRow(s: SymccScout, nowMs: number): { name: string; every: string; model: string; state: string; ran: string } {
-  return { name: s.name, every: everyText(s.every_minutes), model: s.model ?? '', state: scoutStateText(s, nowMs), ran: scoutRanText(s, nowMs) }
+export function scoutRow(s: SymccScout & { cron?: string }, nowMs: number): { name: string; every: string; model: string; state: string; ran: string } {
+  return { name: s.name, every: everyText(s.every_minutes, s.cron), model: s.model ?? '', state: scoutStateText(s, nowMs), ran: scoutRanText(s, nowMs) }
 }
 
 /** The order of scouts in the panel: running ones first, then the soonest next run (none planned last), paused
@@ -404,19 +433,21 @@ export type ScoutListRow = { icon: string; tone: string; name: string; every: st
 
 /** The short state shown in the Scouts list for a scout whose every_minutes is not valid. */
 export const BAD_EVERY_STATE = 'bad every_minutes'
+/** T-1356: the short state for a scout whose cron is not valid. */
+export const BAD_CRON_STATE = 'bad cron'
 /** The short state for a scout whose projects: names an unknown project (its every_minutes is fine). */
 export const BAD_PROJECT_STATE = 'unknown project'
-const badState = (s: { warning?: string }): string => (s.warning?.startsWith('every_minutes ') ? BAD_EVERY_STATE : BAD_PROJECT_STATE)
+const badState = (s: { warning?: string }): string => (s.warning?.startsWith('every_minutes ') ? BAD_EVERY_STATE : s.warning?.startsWith('cron ') ? BAD_CRON_STATE : BAD_PROJECT_STATE)
 
 /** The cells of the Scouts list at `width` columns (`indent` columns before each row): icon, name, how often, state,
  *  "last:", the findings choice (T-912, findingsMark with the board's scout_findings `board`) and model, two spaces
  *  between columns. When a row would not fit, the model column goes first, then "last:", then the findings choice,
  *  then the state, then how often; the name is never cut. A running scout shows no "last:" (it is
  *  making a new one). */
-export function scoutListRows(scouts: SymccScout[], nowMs: number, width: number, indent = 2, board: ScoutFindings = 'auto'): ScoutListRow[] {
+export function scoutListRows(scouts: (SymccScout & { cron?: string })[], nowMs: number, width: number, indent = 2, board: ScoutFindings = 'auto'): ScoutListRow[] {
   const raw = scouts.map(s => ({
     s,
-    every: everyText(s.every_minutes) + ((s as { projects?: string[] }).projects?.length ? `, projects ${(s as { projects?: string[] }).projects!.join(', ')}` : ''),
+    every: everyText(s.every_minutes, s.cron) + ((s as { projects?: string[] }).projects?.length ? `, projects ${(s as { projects?: string[] }).projects!.join(', ')}` : ''),
     state: s.warning && !s.running && !s.paused ? badState(s) : scoutStateText(s, nowMs),
     last: s.running ? { text: '', tone: 'inactive' } : scoutLastText(s),
     findings: findingsMark(s.findings, board),
@@ -635,6 +666,7 @@ export function scoutHowTo(name: string = DEFAULT_NAME): string[] {
     `Add one as ${namesFor(name).scouts}/<name>.md:`,
     '  ---',
     '  every_minutes: 30   (0 = only on demand)',
+    '  cron: 0 9 * * 1-5   (optional: at these times, local time)',
     '  model: sonnet        (optional)',
     '  ---',
     '  What to do, in plain words.',

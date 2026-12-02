@@ -124,6 +124,8 @@ export type PanelScout = {
   lastReport?: string
   warning?: string
   everyMinutes?: number
+  /** T-1356: the scout's cron (5 fields, local time), when it has a valid one */
+  cron?: string
   model?: string
   findings?: 'auto' | 'backlog'
   projects?: string[]
@@ -407,4 +409,4 @@ export type FromWebview =
   /** a project (another repository) of the board, as the owner: add it, move it to another folder, set its test commands, or remove it */
   | { type: 'project'; id: number; action: 'add' | 'path' | 'tests' | 'remove'; name: string; path?: string; testCommands?: string[] }
   /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), model, findings (auto, backlog) and projects (names joined by ",") */
-  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'model' | 'findings' | 'projects'; value?: string }
+  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'cron' | 'model' | 'findings' | 'projects'; value?: string }
