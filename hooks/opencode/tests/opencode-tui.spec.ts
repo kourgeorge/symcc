@@ -4953,7 +4953,7 @@ test('T-1361: the Test sets row opens its page: a line per set (name, when, comm
   expect(lines.filter(l => l.trim() === '+ New test set').length).toBe(3)
   expect(lines.filter(l => l.trim() === 'Edit as JSON').length).toBe(3)
   expect(lines.some(l => /NAME +WHEN +COMMANDS/.test(l))).toBe(true)
-  expect(lines.join('\n')).toMatch(/Enter edit · n new set · d delete · r as JSON · ↑↓ move/)
+  expect(lines.join('\n')).toMatch(/Enter edit · n new set · x delete · r as JSON · ↑↓ move/)
   // no dialog opened for the row, and b goes back to Settings
   expect(t.asked).toEqual([])
   await t.board.press('back', 's')
@@ -4995,28 +4995,43 @@ test('T-1361: Enter on a set picks name, when, commands or Delete; a refused val
   t.board.stop()
 })
 
-test('T-1361: n adds a set (name, when, commands asked in turn); d deletes the set under the cursor after a yes; a project\'s group edits that project only', async () => {
+test('T-1361: n adds a set (name, when, commands asked in turn); x deletes the set under the cursor after a yes; a project\'s group edits that project only', async () => {
   const t = await testSetsPanel()
   t.answers.prompt.push('lint', 'src/, tests/', 'sh lint.sh\nsh lint2.sh')
   await t.press('n')
   expect(t.asked).toEqual(['New test set: its name', 'lint: when', 'lint: commands'])
   expect(t.setsSent(0).at(-1)).toEqual({ name: 'lint', when: ['src/', 'tests/'], commands: ['sh lint.sh', 'sh lint2.sh'] })
-  // d asks first: Cancel keeps it, Yes sends the list without it
+  // x asks first: Cancel keeps it, Yes sends the list without it
   t.sent.length = 0
   t.answers.select.push('no')
-  await t.press('d')
+  await t.press('x')
   expect(t.asked.at(-1)).toBe('Delete test set site?')
   expect(t.sent).toEqual([])
   t.answers.select.push('yes')
-  await t.press('d')
+  await t.press('x')
   expect(t.setsSent(0).map(s => s.name)).toEqual(['all'])
   // down to the project web's set (all, + New, Edit as JSON, then api's two lines, then web's set): d deletes it for web
   t.sent.length = 0
   for (let i = 0; i < 6; i++) await t.press('down')
   t.answers.select.push('yes')
-  await t.press('d')
+  await t.press('x')
   expect(t.asked.at(-1)).toBe('Delete test set node of project web?')
   expect(t.sent.map(s => s.text.replace(PANEL_MARK, ''))).toEqual(['project web test_sets none'])
+  t.board.stop()
+})
+
+test('T-1361: while another session drives, x still deletes a set (d stays the banner\'s Drive here)', async () => {
+  const f = testSetsViewFile()
+  const t = await tuiOn({ ...f, view: { ...f.view, driving: false } })
+  await t.toSettings()
+  t.clickRow('Test sets')
+  for (let i = 0; i < 6; i++) await new Promise<void>(res => setTimeout(res, 0))
+  t.sent.length = 0
+  t.answers.select.push('yes')
+  await t.board.press('x', 's')
+  for (let i = 0; i < 4; i++) await new Promise<void>(res => setTimeout(res, 0))
+  expect(t.asked.at(-1)).toBe('Delete test set site?')
+  expect(t.sent.map(s => s.name)).toEqual(['symcc-settings'])
   t.board.stop()
 })
 

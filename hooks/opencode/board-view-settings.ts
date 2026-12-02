@@ -471,7 +471,7 @@ export function settingsBody(f: ViewFile, cursor: number, open: readonly string[
 /** The Test sets page (T-1361, as Claude Code's): "▍Test sets  3 test sets", what a set is, then the board's sets and each
  *  project's, one line per set (core's testSetsLayout: NAME, WHEN, COMMANDS lined up; the cursor's line marked ❯), each
  *  group ending with "+ New test set" and "Edit as JSON". Enter on a set changes it (a pick of its name, when, commands, or
- *  Delete, then a box); n adds one, d deletes one (asks first), r edits the group as JSON. */
+ *  Delete, then a box); n adds one, x deletes one (asks first), r edits the group as JSON. */
 export function testSetsBody(f: ViewFile, cursor: number, w: number): Body {
   const b = bodyMaker()
   const groups = testSetGroups(f.view)

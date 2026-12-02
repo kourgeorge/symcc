@@ -71,7 +71,7 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     if (key === 'p' && def === 'role' && !d.broken) return openPage(rolePromptId(d.name, promptsOfRole(d.name)[0]!))
   }
   /** The Test sets page's keys (T-1361): Enter on a set changes it (or deletes it), on "+ New test set" adds one, on "Edit as JSON"
-   *  edits the group's sets as JSON; n adds a set to the cursor's group, d deletes the cursor's set (after a yes), r is the JSON box; b goes back. */
+   *  edits the group's sets as JSON; n adds a set to the cursor's group, x deletes the cursor's set (after a yes; d is the banner's Drive here), r is the JSON box; b goes back. */
   const pressTestSets = async (key: PanelKey, sessionID: string) => {
     const f = file()
     const id = draw().ids[moveCursor(runCursor(), 0, draw().ids.length)] ?? ''
@@ -81,7 +81,7 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     if (key === 'back') return openPage('')
     if (key === 'n') return newTestSet(scope, sessionID)
     if (key === 'r') return rawTestSets(scope, sessionID)
-    if (key === 'd') {
+    if (key === 'x') {
       const set = at && at.index >= 0 ? setsOfScope(f?.view ?? {}, scope)[at.index] : undefined
       if (!set || !(await yes(deleteTestSetAsk(scope, set), 'Yes, delete'))) return
       const sets = setsOfScope(f?.view ?? {}, scope).filter((_, i) => i !== at!.index)

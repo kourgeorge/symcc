@@ -126,7 +126,7 @@ export const testSetIds = (groups: readonly TestSetGroup[]): string[] => groups.
 export const testSetsKeys = (): KeyHint[] => [
   { key: 'Enter', word: 'edit' },
   { key: 'n', word: 'new set' },
-  { key: 'd', word: 'delete' },
+  { key: 'x', word: 'delete' },
   { key: 'r', word: 'as JSON' },
   { key: '↑↓', word: 'move' },
   { key: LIVE_VIEW_KEYS, word: 'views' },

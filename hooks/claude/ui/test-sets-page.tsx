@@ -121,7 +121,7 @@ export function testSetsPage($: $, pane: PaneParts) {
     </Button>,
     <Text key={`testset-gap-${g.scope}`}> </Text>,
   ]
-  // d on the focused line asks to delete that set (its page opens with the question)
+  // x on the focused line (d is the banner's Drive here) asks to delete that set (its page opens with the question)
   const focusedSet = (() => {
     const m = /^testset:([^:]*):(\d+)$/.exec(arrows.focused ?? '')
     const g = m ? groups.find(x => x.scope === m[1]) : undefined
@@ -137,7 +137,7 @@ export function testSetsPage($: $, pane: PaneParts) {
       <Box key="testset-hidden-keys" display="none">
         <Button key="testset-new-key" label="n" hotkey="n" onPress={() => startNewTestSet(host, focusedSet?.g.scope ?? '')} />
         <Button key="testset-raw-key" label="r" hotkey="r" onPress={act(() => startRawTestSets(host, focusedSet?.g.scope ?? ''))} />
-        <Button key="testset-delete-key" label="d" hotkey="d" onPress={() => void (focusedSet && (openTestSet(host, focusedSet.g.scope, focusedSet.g.sets[focusedSet.i]!, focusedSet.i), (v.confirmDelete = true), redraw()))} />
+        <Button key="testset-delete-key" label="x" hotkey="x" onPress={() => void (focusedSet && (openTestSet(host, focusedSet.g.scope, focusedSet.g.sets[focusedSet.i]!, focusedSet.i), (v.confirmDelete = true), redraw()))} />
       </Box>
       {footer(testSetsKeys(), 'testsets-keys')}
     </Box>
