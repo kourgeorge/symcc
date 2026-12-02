@@ -176,6 +176,9 @@ export function testSetFieldRefusal(field: TestSetField, value: string): string 
 /** Why one more set can't be added to `sets`; '' when it can. */
 export const addTestSetRefusal = (sets: readonly TestSet[]): string => (sets.length >= MAX_TEST_SETS ? `up to ${MAX_TEST_SETS} test sets are kept (there are ${sets.length} already): delete one first` : '')
 
+/** The refusal for a new or renamed set whose name another set has. */
+export const SAME_NAME_TEXT = 'Two sets have the same name'
+
 /** What a page asks of the sets: add one, change one part of one (its number from 0), or delete one. */
 export type TestSetEdit =
   | { op: 'add'; name: string; when: string; commands: string }
@@ -200,6 +203,7 @@ export function editTestSets(sets: readonly TestSet[], e: TestSetEdit): TestSets
       const bad = testSetFieldRefusal(f, e[f])
       if (bad) return no(bad, f)
     }
+    if (list.some(s => s.name.trim() === e.name.trim())) return no(SAME_NAME_TEXT, 'name')
     const when = parseWhen(e.when)
     return done(no, [...list, { name: e.name.trim(), ...(when.length ? { when } : {}), commands: parseCommands(e.commands) }], `added test set ${e.name.trim()}`)
   }
@@ -208,6 +212,7 @@ export function editTestSets(sets: readonly TestSet[], e: TestSetEdit): TestSets
   if (e.op === 'delete') return done(no, list.filter((_, i) => i !== e.index), `deleted test set ${at.name}`)
   const bad = testSetFieldRefusal(e.op, e.value)
   if (bad) return no(bad, e.op)
+  if (e.op === 'name' && list.some((s, i) => i !== e.index && s.name.trim() === e.value.trim())) return no(SAME_NAME_TEXT, 'name')
   if (e.op === 'name') at.name = e.value.trim()
   else if (e.op === 'when') {
     const when = parseWhen(e.value)
@@ -221,7 +226,9 @@ function done(no: (m: string, f?: TestSetField) => TestSetsResult, list: TestSet
   const refusal = testSetsRefusal(list)
   if (refusal) return no(refusal)
   const { sets, cut } = cleanTestSets(list)
-  return { ok: true, sets, said: `${said}${cut}` }
+  const empty = list.filter(s => !s.commands.some(c => c.trim())).map(s => s.name.trim())
+  const dropped = empty.length ? ` (${empty.map(n => `set ${n} had no commands and was removed`).join('; ')})` : ''
+  return { ok: true, sets, said: `${said}${dropped}${cut}` }
 }
 
 /** The sets after the "Edit as JSON" box's text `text` replaces all the sets of a scope (tidied as the settings tool tidies

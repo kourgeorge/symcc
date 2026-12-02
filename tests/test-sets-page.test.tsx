@@ -371,3 +371,48 @@ test('T-1361: in VS Code the JSON box saves the sets, and a bad text is refused'
   expect(saved().test_sets).toEqual([{ name: 'one', commands: ['x'] }])
   await ui.unmount()
 })
+
+// ---------------- T-1372: follow-ups ----------------
+
+test('T-1372: a new or renamed set with another set\'s name is refused; the same set keeping its name is fine', () => {
+  expect(editTestSets([SITE, ALL], { op: 'add', name: ' site ', when: '', commands: 'x' })).toEqual({ ok: false, message: 'Two sets have the same name', field: 'name' })
+  expect(editTestSets([SITE, ALL], { op: 'name', index: 1, value: 'site' })).toEqual({ ok: false, message: 'Two sets have the same name', field: 'name' })
+  expect(editTestSets([SITE, ALL], { op: 'name', index: 1, value: 'all' }).ok).toBe(true)
+  expect(editTestSets([SITE, ALL], { op: 'name', index: 1, value: 'other' }).ok).toBe(true)
+})
+
+test('T-1372: a saved set with no commands that is dropped is said in the result', () => {
+  const empty: TestSet = { name: 'A', commands: [] }
+  const r = editTestSets([empty, SITE], { op: 'name', index: 1, value: 'site2' })
+  expect(r.ok && r.sets).toEqual([{ ...SITE, name: 'site2' }])
+  expect(r.ok && r.said).toBe('test set site2: name changed (set A had no commands and was removed)')
+  const raw = replaceTestSets(JSON.stringify([empty, SITE]))
+  expect(raw.ok && raw.said).toBe('test sets changed (set A had no commands and was removed)')
+})
+
+test('T-1372: the terminal page draws ❯ only on the focused set line, none while Edit as JSON has the focus', async ($, on) => {
+  const seen = { focused: undefined as string | undefined }
+  on('ui.focus', { plugin: '*' }, (_, e) => ((seen.focused = e.element), {}))
+  const { ui } = await open($, on, 'terminal')
+  const focus = (element: string) => $.ui.focus({ component: 'Pane', requestId: PANE.requestId, plugin: 'symcc', element, origin: { kind: 'person' } })
+  const marked = async () => (await Promise.all(['testset::0', 'testset::1', 'testset-new:'].map(async k => [k, ((await ui.find({ key: k }))?.text ?? '').startsWith('❯')] as const))).filter(x => x[1]).map(x => x[0])
+  expect(await marked()).toEqual(['testset::0'])
+  await focus('testset::1')
+  expect(await marked()).toEqual(['testset::1'])
+  await focus('testset-raw:')
+  expect(await marked()).toEqual([])
+  await focus('testset::0')
+  expect(await marked()).toEqual(['testset::0'])
+  await focus('testset-raw:')
+  expect(await marked()).toEqual([])
+  await focus('testset-new:')
+  expect(await marked()).toEqual(['testset-new:'])
+  await ui.unmount()
+})
+
+test('T-1372: with no sets the terminal page starts its focus on + New test set', async ($, on) => {
+  const { ui } = await open($, on, 'terminal', { ...BOARD, test_sets: [], projects: {} }, view({ test_sets: [], projects: {} }))
+  const focused = (await ui.findAll({ type: 'Button' })).filter(b => b.props.autoFocus === true).map(b => String(b.key ?? ''))
+  expect(focused).toEqual(['testset-new:'])
+  await ui.unmount()
+})

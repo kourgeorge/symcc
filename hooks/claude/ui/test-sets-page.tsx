@@ -4,7 +4,8 @@
 //   ❯ site   site/, docs/    sh tests/build-site.sh
 //     + New test set
 // the board's sets first, then each project's under its name. Enter opens a set's page: a box each for its name, when and
-// commands, Save, Cancel (x) and Delete (d, asks first); a refused value shows under its box. "Edit as JSON" is the raw box.
+// commands, Save, Cancel (x) and Delete (d, asks first); a refused value shows under its box. On the table x on a set asks
+// to delete it (its page opens with the question). "Edit as JSON" is the raw box.
 import { S } from '../../app/state'
 import { type $ } from '../panel'
 import type { PaneParts } from './parts'
@@ -93,8 +94,10 @@ export function testSetsPage($: $, pane: PaneParts) {
   const all = groups.flatMap(g => g.rows)
   const layout = testSetsLayout(all, pane.width)
   const keys = groups.flatMap(g => [...g.rows.map(r => testSetId(r.scope, r.index)), newTestSetId(g.scope)])
-  const at = keys.indexOf(arrows.focused ?? '')
-  const cursor = at >= 0 ? at : 0
+  // the ❯ follows the focus: on a set line only while it has the focus; on a button of this page that is not a line (Edit as JSON, Back) on none;
+  // before the focus is known (or left over from another page) on the first line, where the page starts it
+  const focused = arrows.focused ?? ''
+  const cursor = keys.includes(focused) ? keys.indexOf(focused) : /^(testset-raw:|testsets-back$)/.test(focused) ? -1 : 0
   let n = 0
   const group = (g: TestSetGroup) => [
     <Text key={`testset-group-${g.scope}`} bold color={C('text')}>{g.title}</Text>,
@@ -112,7 +115,7 @@ export function testSetsPage($: $, pane: PaneParts) {
         </Button>
       )
     }),
-    <Button key={row(newTestSetId(g.scope))} plain label={NEW_TEST_SET_TEXT} onPress={() => startNewTestSet(host, g.scope)}>
+    <Button key={row(newTestSetId(g.scope))} plain label={NEW_TEST_SET_TEXT} autoFocus={n === 0 ? true : undefined} onPress={() => startNewTestSet(host, g.scope)}>
       <Text bold color={C('ide')}>{n++ === cursor ? CURSOR_MARK : ' '.repeat(TABLE_INDENT)}</Text>
       <Text color={C('text')}>{NEW_TEST_SET_TEXT}</Text>
     </Button>,
