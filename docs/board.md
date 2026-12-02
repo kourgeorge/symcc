@@ -178,6 +178,27 @@ The board shows every task, what it is doing now and what it did. This page cove
   `hooks/core/setting-notes.ts`). Enter on an empty box or Cancel (`x`) cancels; Back (`b`) goes to the Tasks list. Saving uses the same checks and limits as
   telling the lead, and a toast says what changed, e.g. `max_parallel set to 5`. A value
   over its limit is cut to it and the toast says so.
+- Under **Checks before merging**, Enter (or a click) on the **Test sets** row opens the
+  **Test sets** page (terminal, VS Code and OpenCode). Its top says how many sets there are
+  (e.g. `2 test sets`, or `no test sets`), then one line per set:
+
+  ```
+    NAME   WHEN              COMMANDS
+  ❯ site   site/, docs/      sh tests/build-site.sh
+    all    always            claude plugin test .
+  ```
+
+  **WHEN** lists the files or folders that make the set run (`always` when it has none);
+  **COMMANDS** lists its commands, split by ` ; `. The board's sets come first, then each
+  project's own sets under the project's name (a project's sets replace the board's for its
+  tasks). Each group ends with **+ New test set** and **Edit as JSON**. The keys: Enter edits
+  the set under the cursor (its name, when or commands), `n` adds a new set, `x` deletes one
+  (it asks "Delete test set site?" first), `r` opens **Edit as JSON** (the whole list as
+  text, for a quick paste), ↑↓ move, `b` goes back. In the edit boxes, **When** takes
+  comma-separated patterns (a folder with a trailing slash like `site/`, or one file like
+  `README.md`; empty means always) and **Commands** takes one command per line, or
+  comma-separated, up to 5. A bad value is refused under its box with the reason, e.g.
+  "a test set needs at least one command", and nothing is saved. Up to 10 sets are kept.
 - Under **Workers**, the **Roles** row says how many worker roles there are (e.g.
   `6 roles · 1 off`). Enter (or a click) on it opens the **Roles** page, a table with one
   line per role:
