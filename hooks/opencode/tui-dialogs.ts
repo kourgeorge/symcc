@@ -48,7 +48,8 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     const field = await ctx.ui.dialog.select<ScoutEditField>({
       title: `Change scout ${sc.name}`,
       options: [
-        { title: `How often: ${everyText(sc.every_minutes)}`, value: 'every' },
+        { title: `How often: ${everyText(sc.every_minutes, (sc as { cron?: string }).cron)}`, value: 'every' },
+        { title: `Cron: ${(sc as { cron?: string }).cron || 'none'}`, value: 'cron' },
         { title: `Model: ${sc.model || "the session's model"}`, value: 'model' },
         { title: `Projects: ${(sc as { projects?: string[] }).projects?.join(', ') || 'every project'}`, value: 'projects' },
         { title: `Findings: ${sc.findings ?? 'default (the board setting)'}`, value: 'findings' },
@@ -64,6 +65,8 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     const ask =
       field === 'every'
         ? { title: `${sc.name}: runs every how many minutes (now ${sc.every_minutes})`, description: '0 = only on demand', placeholder: 'minutes: a whole number, 0 or more' }
+        : field === 'cron'
+          ? { title: `${sc.name}: cron, local time (now ${(sc as { cron?: string }).cron || 'none'})`, description: 'minute hour day-of-month month day-of-week; none removes it', placeholder: 'e.g. 0 9 * * 1-5 (weekdays at 9:00), or none' }
         : field === 'model'
           ? { title: `${sc.name}: model (now ${sc.model || "the session's model"})`, description: "none = the session's model", placeholder: 'a model name, or none' }
           : field === 'projects'
@@ -72,7 +75,7 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     const value = (await ctx.ui.dialog.prompt(ask))?.trim()
     if (!value) return
     if (field === 'every' && everyMinutesOf(value) === null) return say('every must be a whole number of minutes: 0 for only on demand, or 1 or more', 'error')
-    await send(sessionID, { kind: 'scout-edit', scout: sc.name, field, value: field === 'model' && value.toLowerCase() === 'none' ? '' : value })
+    await send(sessionID, { kind: 'scout-edit', scout: sc.name, field, value: (field === 'model' || field === 'cron') && value.toLowerCase() === 'none' ? '' : value })
   }
   /** Opens the edit mode of the open role or task type, with the cursor on its first box (Claude Code's autoFocus). */
   const openEdit = (list: 'roles' | 'kinds', x: Parameters<typeof defDraftOf>[1]) => {

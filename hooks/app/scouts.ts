@@ -10,6 +10,7 @@ import { tellLead } from './tell'
 import { readArchiveFile, renameArchivedScoutOrigins } from './archive'
 import { orgMemText } from './org-mem'
 import { addTokens } from '../core/runs'
+import { cronAfterRun, cronDue, cronNext, parseCron } from '../core/cron'
 
 // ---------------- scouts ----------------
 
@@ -329,7 +330,7 @@ async function scoutStarted(host: Host, s: ScoutDef, st: SymccScout, spawn: Prom
   for (const x of cur && cur !== st ? [st, cur] : [st]) {
     x.last_run = now()
     // the next timed run counts from this one (run by hand too); the timer, when it goes off early, waits the rest
-    if (!onDemand(s)) x.next_run = new Date(Date.parse(x.last_run) + s.every_minutes * 60_000).toISOString()
+    if (!onDemand(s)) x.next_run = new Date(nextAfterRun(s, Date.parse(x.last_run))).toISOString()
   }
   runBefore.set(agentId, lastRun)
   runStarted.set(agentId, Date.now())
@@ -451,7 +452,7 @@ export async function setScoutPaused(host: Host, name: string, paused: boolean):
   st.paused = paused
   await publish(host, await load(host))
   host.ui.refresh()
-  if (!paused) return onDemand(st) ? `${name} resumed: it runs only on demand (run now, or /${S.N.name}-scout ${name})` : `${name} resumed: it runs ${everyText(st.every_minutes)} again`
+  if (!paused) return onDemand({ every_minutes: st.every_minutes, cron: (st as { cron?: string }).cron }) ? `${name} resumed: it runs only on demand (run now, or /${S.N.name}-scout ${name})` : `${name} resumed: it runs ${everyText(st.every_minutes, (st as { cron?: string }).cron)} again`
   return `${name} paused: it doesn't run on its timer until you resume it (run now still runs it)${st.running ? '; the run going now finishes first' : ''}`
 }
 
@@ -572,23 +573,42 @@ export function nextRunFrom(lastRun: string | null, everyMinutes: number, soon: 
   return Number.isFinite(at) && at > Date.now() ? at : soon()
 }
 
+/** T-1356: when scout `s` runs next after a run at `fromMs`: last run + every_minutes; with a cron, the first cron time at least every_minutes after it. */
+export function nextAfterRun(s: Pick<ScoutDef, 'every_minutes' | 'cron'>, fromMs: number): number {
+  const c = s.cron ? parseCron(s.cron) : null
+  if (!c) return fromMs + s.every_minutes * 60_000
+  return cronAfterRun(c, s.every_minutes, fromMs) ?? fromMs + 86_400_000
+}
+
+/** T-1356: when scout `s` runs next, from its last run, as nextRunFrom does for a timer; a cron scout that never ran waits for its next cron time, one that missed its time (not run since) runs `soon` (once). */
+export function nextRunFor(s: Pick<ScoutDef, 'every_minutes' | 'cron'>, lastRun: string | null, soon: () => number, nowMs = Date.now()): number {
+  const c = s.cron ? parseCron(s.cron) : null
+  if (!c) return nextRunFrom(lastRun, s.every_minutes, soon)
+  const due = cronDue(c, s.every_minutes, Date.parse(lastRun ?? ''), nowMs)
+  return !due ? nowMs + 86_400_000 : due.overdue ? soon() : due.at
+}
+
+/** The longest a timer may wait (the host's timers take 32-bit milliseconds); a longer wait is made of several. */
+const MAX_WAIT_MS = 2 ** 31 - 1
+
 /** Sets the timer for scout `st` to its next_run. When next_run moved since (the scout ran by hand, so it counts
  *  from that run) it waits the rest; a paused scout keeps its time and checks again shortly. */
 function armScout(host: Host, s: ScoutDef, st: SymccScout) {
   const armedFor = st.next_run
   const at = Date.parse(armedFor ?? '')
-  const wait = Number.isFinite(at) ? Math.max(0, at - Date.now()) : s.every_minutes * 60_000
+  const left = Number.isFinite(at) ? Math.max(0, at - Date.now()) : s.every_minutes * 60_000 || PAUSED_RECHECK_MS
+  const wait = Math.min(left, MAX_WAIT_MS)
   timers.push(
     host.clock.after(wait, () => {
       if (scoutState.get(s.name) !== st) return
-      if (st.next_run !== armedFor) return armScout(host, s, st)
+      if (st.next_run !== armedFor || wait < left) return armScout(host, s, st)
       void (async () => {
         if (!st.running && (await pausedNow(host, st).catch(() => false))) {
           timers.push(host.clock.after(PAUSED_RECHECK_MS, () => scoutState.get(s.name) === st && armScout(host, s, st)))
           return
         }
         // if it didn't start (another session drives the board, the board is paused, …) try again an interval later
-        st.next_run = new Date(Date.now() + s.every_minutes * 60_000).toISOString()
+        st.next_run = new Date(nextAfterRun(s, Math.max(Date.now(), Number.isFinite(at) ? at : 0))).toISOString()
         await runScout(host, s).catch(() => undefined)
         if (scoutState.get(s.name) === st) armScout(host, s, st)
       })()
@@ -626,11 +646,12 @@ export async function scheduleScouts(host: Host) {
     // after a restart a scout's last run and report come from its newest run (T-808)
     const old: Pick<SymccScout, 'last_run' | 'running' | 'last_report' | 'paused'> | undefined = known ?? { ...(await lastFromRuns(host, s.name)), running: false, ...(saved[s.name]?.paused ? { paused: true } : {}) }
     const timed = !onDemand(s)
-    const st: SymccScout & { projects?: string[] } = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt }
+    const st: SymccScout & { projects?: string[]; cron?: string } = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt }
     if (timed) {
-      const keep = known && known.every_minutes === s.every_minutes && Number.isFinite(Date.parse(known.next_run ?? '')) ? known.next_run : undefined
-      st.next_run = keep ?? new Date(nextRunFrom(st.last_run, s.every_minutes, soon)).toISOString()
+      const keep = known && known.every_minutes === s.every_minutes && (known as { cron?: string }).cron === s.cron && Number.isFinite(Date.parse(known.next_run ?? '')) ? known.next_run : undefined
+      st.next_run = keep ?? new Date(nextRunFor(s, st.last_run, soon)).toISOString()
     }
+    if (s.cron) st.cron = s.cron
     if (s.model) st.model = s.model
     if (s.summary) st.summary = s.summary
     if (s.findings) st.findings = s.findings

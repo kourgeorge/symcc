@@ -202,6 +202,14 @@ const canAnswerNote = (): string => (S.chat ? 'they can reply with their own wor
 export const workerQuestionText = (id: string, question: string, options?: readonly string[]) =>
   `${id} is waiting for the owner: ${question}${/[.?!]$/.test(question) ? '' : '.'}${options?.length ? ` Options: ${options.join(' | ')}.` : ''} Answer it yourself only if the owner already clearly said the answer: then ${S.N.name} change ${id} with answer: that answer, and tell the owner what you answered. Otherwise ask the owner in the chat now, plain and short${options?.length ? `, offering the options ${optionsVia(options.length)}, plus "${answerTail()}"` : `, and say ${canAnswerNote()}`}; put their answer into the task with ${S.N.name} change ${id} and answer: their words. If they answer on the board first (a "Meanwhile" line), don't ask again.${popupTied(id)}${formTail(id)}`
 
+/** T-1363: what the lead is told when the change was only secret-looking files and the task waits for the owner. */
+export const secretFilesLeadText = (id: string, ask: string) =>
+  `${ask} The task now waits for the owner. Ask them in the chat, plain and short (${canAnswerNote()}); put their answer into the task with ${S.N.name} change ${id} with answer: their words, or ${S.N.name} drop ${id}.${formTail(id)}`
+
+/** T-1363: what the lead is told when a task is ready for review. */
+export const reviewLeadText = (t: BoardTask, r: CheckResult) =>
+  `${r.noVerdict ? `${t.id}: ${r.noVerdict}. ` : ''}${r.untested ? `${r.untested}. ` : ''}${r.secrets?.length ? `${t.id}: ${secretsLeftText(r.secrets)}. ` : ''}${t.id} "${t.title}" is ready for review. The change is on branch ${taskBranch(t)} (folder ${S.N.dir}/worktrees/${t.id}). Show the owner what changed; then ${S.N.name} approve ${t.id} merges it, or ${S.N.name} reject ${t.id} with a reason sends it back to a fresh worker. The owner may also edit the files in that folder first; approve then commits those edits with the task and runs the tests again.${formTail(t.id)}`
+
 /** Whether a report that could not be saved was already told (once per session, so it never floods). */
 let reportWarned = false
 
@@ -575,12 +583,12 @@ export async function settle(host: Host, t: SymccTask, b: Board, r: CheckResult,
       return
     }
     sayNeedsYou(host, b, t, ask)
-    tellLead(host, `${ask} The task now waits for the owner. Ask them in the chat, plain and short (${canAnswerNote()}); put their answer into the task with ${S.N.name} change ${t.id} with answer: their words, or ${S.N.name} drop ${t.id}.`, { urgent: true })
+    tellLead(host, secretFilesLeadText(t.id, ask), { urgent: true })
     return
   }
   if (r.review) {
     if (!(await write(cur => ({ status: 'review', note: `ready for review: ${r.noVerdict ? `the tests passed, but ${r.noVerdict}` : 'the checks passed'}, nothing merged yet${r.untested ? ` (${r.untested})` : ''}`, merge_main: undefined, test_output: undefined, timeline: withTimeline(cur.timeline, now(), line) })))) return
-    tellLead(host, `${r.noVerdict ? `${t.id}: ${r.noVerdict}. ` : ''}${r.untested ? `${r.untested}. ` : ''}${r.secrets?.length ? `${t.id}: ${secretsLeftText(r.secrets)}. ` : ''}${t.id} "${t.title}" is ready for review. The change is on branch ${taskBranch(t)} (folder ${S.N.dir}/worktrees/${t.id}). Show the owner what changed; then ${S.N.name} approve ${t.id} merges it, or ${S.N.name} reject ${t.id} with a reason sends it back to a fresh worker. The owner may also edit the files in that folder first; approve then commits those edits with the task and runs the tests again.`)
+    tellLead(host, reviewLeadText(t, r))
     return
   }
   // T-996: the checker sent it back for the 2nd time (or more): no new try on its own; it waits for the owner with one question

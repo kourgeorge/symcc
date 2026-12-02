@@ -22,7 +22,7 @@ export function ScoutsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup 
 export function ScoutItem({ ctx, scout, findings }: { ctx: Ctx; scout: PanelScout; findings: PanelSetting | undefined }) {
   const { said, run } = useSaid()
   const projects = ctx.view.settings?.projects ?? []
-  const set = (field: 'pause' | 'resume' | 'every' | 'model' | 'findings' | 'projects', value?: string) => void run(ask({ type: 'scout-set', name: scout.name, field, ...(value !== undefined ? { value } : {}) }))
+  const set = (field: 'pause' | 'resume' | 'every' | 'cron' | 'model' | 'findings' | 'projects', value?: string) => void run(ask({ type: 'scout-set', name: scout.name, field, ...(value !== undefined ? { value } : {}) }))
   const [model, setModel] = useSent(scout.model ?? '')
   const [goes, setGoes] = useSent<string>(scout.findings ?? '')
   const [looks, setLooks] = useSent<string[]>(scout.projects ?? [])
@@ -59,6 +59,11 @@ export function ScoutItem({ ctx, scout, findings }: { ctx: Ctx; scout: PanelScou
               <span className="set-note">0: only when you run it</span>
             </>
           )}
+        </dd>
+        <dt>Cron</dt>
+        <dd>
+          <TextLine label={`${scout.name}'s cron`} value={scout.cron ?? ''} placeholder="e.g. 0 9 * * 1-5" mono onSave={v => set('cron', v)} />
+          <span className="set-note">Local time; with Every, runs at these times only after that many minutes. Empty: none</span>
         </dd>
         <dt>Model</dt>
         <dd>
