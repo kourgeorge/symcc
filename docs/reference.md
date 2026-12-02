@@ -232,7 +232,9 @@ told once and nothing plays; the setting is kept. Only the session driving the b
 
 A scout is one Markdown file in `.symcc/scouts/`: how often it runs at the top, its
 instructions below. `every_minutes: 0` (or a value that is not a whole number) means it
-runs only on demand. See [scouts](scouts.md#scouts). A task is `todo`, `doing`,
+runs only on demand. An optional `cron:` line (five fields, local time, e.g.
+`0 9 * * 1-5`) runs it at set times, alone or with `every_minutes` as the gap since its last
+run. See [scouts](scouts.md#running-at-set-times-cron). A task is `todo`, `doing`,
 `waiting` (for your answer: you hear "symcc: T-5 needs you"), `review`, `paused`, `failed`,
 `done` (merged, final), `dropped` (never runs on its own; Retry brings it back) or
 `backlog` (parked until you move it to todo). See

@@ -61,11 +61,11 @@ export const SECTION_LABEL = { needsYou: 'NEEDS YOU' } as const
 
 /** What the next scout run is: "secrets in 38m", "secrets now", "running: secrets", or '' when none is planned.
  *  Paused scouts and scouts that run only on demand (every_minutes 0) are skipped. */
-export function nextScoutText(scouts: (Pick<SymccScout, 'name' | 'running' | 'next_run' | 'paused'> & { every_minutes?: number })[], nowMs: number): string {
+export function nextScoutText(scouts: (Pick<SymccScout, 'name' | 'running' | 'next_run' | 'paused'> & { every_minutes?: number; cron?: string })[], nowMs: number): string {
   const running = scouts.find(s => s.running)
   if (running) return `running: ${running.name}`
   const next = scouts
-    .filter(s => !s.paused && !(s.every_minutes !== undefined && onDemand({ every_minutes: s.every_minutes })))
+    .filter(s => !s.paused && !(s.every_minutes !== undefined && onDemand({ every_minutes: s.every_minutes, cron: s.cron })))
     .map(s => ({ name: s.name, at: Date.parse(s.next_run ?? '') }))
     .filter(s => Number.isFinite(s.at))
     .sort((a, b) => a.at - b.at || a.name.localeCompare(b.name))[0]
