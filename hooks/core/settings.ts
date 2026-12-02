@@ -518,6 +518,15 @@ export function testsShort(cmds: readonly string[]): string {
   return `${list.length} ${list.length === 1 ? 'command' : 'commands'}`
 }
 
+/** T-1359: "1 set" / "2 sets": how many test sets, short, for the header's tests line. */
+export const setsCountText = (n: number): string => `${n} ${n === 1 ? 'set' : 'sets'}`
+
+/** T-1359: the tests for a header line with the test sets counted too: "5 commands + 2 sets", "npm test + 1 set", "2 sets" (sets only); with no sets exactly testsShort. */
+export function testsWithSets(cmds: readonly string[], sets: readonly unknown[] = []): string {
+  if (!sets.length) return testsShort(cmds)
+  return cmds.some(c => c.trim()) ? `${testsShort(cmds)} + ${setsCountText(sets.length)}` : setsCountText(sets.length)
+}
+
 /** T-1229: the warning for a project with no test command of its own (it never runs the board's): "api: no test command (/code/api)". */
 export const projectNoTestText = (name: string, path?: string): string => `${name}: no test command${path ? ` (${path})` : ''}`
 
