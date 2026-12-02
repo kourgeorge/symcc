@@ -92,6 +92,26 @@ test('next run, cron + every_minutes: inside the window, outside it, and a run t
   expect(cronAfterRun(cron(hourly), 120, at(2, 9))).toBe(at(2, 11))
 })
 
+test('cron + every_minutes equal to the cron period: a start a few seconds late does not skip a slot', () => {
+  const late = 2_000
+  expect(nextAfterRun({ every_minutes: 60, cron: '0 * * * *' }, at(2, 9) + late)).toBe(at(2, 10))
+  expect(nextAfterRun({ every_minutes: 1440, cron: WEEKDAYS }, at(1, 9) + late)).toBe(at(2, 9))
+  expect(nextAfterRun({ every_minutes: 1440, cron: WEEKDAYS }, at(2, 9) + late)).toBe(at(3, 9))
+  expect(cronAfterRun(cron('0 * * * *'), 60, at(2, 9) + late)).toBe(at(2, 10))
+})
+
+test('a cron that never happens is a bad cron: only on demand, with a warning', () => {
+  for (const never of ['0 0 31 2 *', '0 0 30 2 *']) {
+    expect(parseCron(never), never).toBeNull()
+    const s = parseScout('s', `---\ncron: ${never}\n---\nLook.\n`)!
+    expect(s.cron).toBeUndefined()
+    expect(s.bad_cron).toBe(never)
+    expect(s.warning).toBe(`cron "${never}" never happens (no such date): runs only on demand until fixed`)
+    expect(onDemand(s)).toBe(true)
+  }
+  expect(parseCron('0 0 29 2 *')).not.toBeNull()
+})
+
 test('a restart: a cron time missed runs once, soon; a time still to come waits; a never-run scout waits for its cron time', () => {
   const s = { every_minutes: 0, cron: WEEKDAYS }
   let spread = 0
@@ -159,6 +179,10 @@ test('the scouts tool adds a scout with a cron, lists it in words, edits it and 
   expect(parseScout('morning', files['/.symcc/scouts/morning.md']!)).toMatchObject({ every_minutes: 120, cron: WEEKDAYS })
   // a bad cron is refused and nothing changes
   expect(await call($, { action: 'edit', name: 'morning', cron: 'every morning' })).toContain('cron must be 5 fields')
+  expect(await call($, { action: 'edit', name: 'morning', cron: 'soon' })).toContain('cron must be 5 fields')
+  const never = await call($, { action: 'edit', name: 'morning', cron: '0 0 31 2 *' })
+  expect(never).toContain('cron 0 0 31 2 * never happens (no such date)')
+  expect(never).not.toContain('5 fields')
   expect(parseScout('morning', files['/.symcc/scouts/morning.md']!)).toMatchObject({ cron: WEEKDAYS })
   // "" removes it
   expect(await call($, { action: 'edit', name: 'morning', cron: '' })).toContain('runs every 2 hours')

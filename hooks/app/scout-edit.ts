@@ -1,6 +1,6 @@
 // Editing scout files: the panel's edit mode, the lead's scouts tool and the findings key (moved out of scouts.ts, T-935).
 import type { SymccScout } from '../../types'
-import { parseCron } from '../core/cron'
+import { cronNeverHappens, parseCron } from '../core/cron'
 import { type ScoutDef, type ScoutFindings, scoutFindingsChoice, nextFindings, parseScout, scoutNameError, scoutDraftError, scoutText, scoutProjectNames, scoutProjectsError, everyMinutesOf, leadScoutNameError, leadScoutText, leadScoutsText, safeScoutFile, SCOUT_FILE_NAME_RULE, scoutFileNameError, scoutFile, everyText } from '../board'
 import { publish } from './lead'
 import { S, scoutState, updateScoutOpen } from './state'
@@ -157,6 +157,7 @@ export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string>
   const cronGiven = a.cron !== undefined && a.cron !== null
   const cronText = cronGiven ? String(a.cron).trim().replace(/\s+/g, ' ') : (def?.cron ?? '')
   const cron = /^none$/i.test(cronText) ? '' : cronText
+  if (cronGiven && cron && cronNeverHappens(cron)) return `cron ${cron} never happens (no such date); "" removes it`
   if (cronGiven && cron && !parseCron(cron)) return 'cron must be 5 fields (minute hour day-of-month month day-of-week), e.g. 0 9 * * 1-5 for weekdays at 9:00; "" removes it'
   const everyGiven = a.every_minutes !== undefined && a.every_minutes !== null && a.every_minutes !== ''
   // with a cron and no every_minutes anywhere, the cron alone sets the times (every_minutes 0)

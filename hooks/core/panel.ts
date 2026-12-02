@@ -75,7 +75,7 @@ export function nextScoutText(scouts: (Pick<SymccScout, 'name' | 'running' | 'ne
 
 /** What the workers and scouts part of the line above the prompt needs. Busy workers are the tasks being worked on;
  *  a doing task whose work symcc is checking and merging now (see finishingNow) is counted at its step, not as a worker. */
-export type CrewBoard = { mode?: SymccMode; plan_mode?: boolean; max_parallel?: number; tasks: (Pick<BoardTask, 'status' | 'live'> & Partial<Pick<BoardTask, 'live'>>)[]; scouts: (Pick<SymccScout, 'name' | 'running' | 'next_run' | 'paused'> & { every_minutes?: number })[] }
+export type CrewBoard = { mode?: SymccMode; plan_mode?: boolean; max_parallel?: number; tasks: (Pick<BoardTask, 'status' | 'live'> & Partial<Pick<BoardTask, 'live'>>)[]; scouts: (Pick<SymccScout, 'name' | 'running' | 'next_run' | 'paused'> & { every_minutes?: number; cron?: string })[] }
 
 /** The check steps in the order a task goes through them, and how the line above the prompt counts each: "1 in checker". */
 const CREW_STEPS = ['prep', 'checker', 'queue', 'test', 'merge'] as const

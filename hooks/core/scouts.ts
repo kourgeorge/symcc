@@ -6,7 +6,7 @@ import { fmtDuration } from './runs'
 import { offAnswer } from './settings'
 import { isFinished, isScoutFindings, type ScoutFindings } from './board-file'
 import { planScoutText } from './plan'
-import { cronWords, parseCron } from './cron'
+import { cronNeverHappens, cronWords, parseCron } from './cron'
 import { frontMatterLine, isObj, splitFrontMatter, plural } from './text'
 
 /**
@@ -79,7 +79,8 @@ export const findingsDefaultLine = (board: ScoutFindings = 'auto'): string => `s
 export const badEveryWarning = (value: string): string => `every_minutes "${value}" is not valid: runs only on demand until fixed`
 
 /** The warning for a scout file whose cron can't be used. */
-export const badCronWarning = (value: string): string => `cron "${value}" is not valid: runs only on demand until fixed`
+export const badCronWarning = (value: string): string =>
+  cronNeverHappens(value) ? `cron "${value}" never happens (no such date): runs only on demand until fixed` : `cron "${value}" is not valid: runs only on demand until fixed`
 
 /** True when a scout runs only on demand ("run now" or /<name>-scout), never on its timer: no interval of 1 minute or more and no cron. */
 export const onDemand = (s: { every_minutes: number; cron?: string }): boolean => !(Number.isFinite(s.every_minutes) && s.every_minutes >= 1) && !s.cron

@@ -57,8 +57,20 @@ function fieldOf(text: string, min: number, max: number, names?: readonly string
   return out.size ? [...out].sort((a, b) => a - b) : null
 }
 
-/** The cron in `text`, or null when it isn't a valid five-field cron. */
+/** The cron in `text`, or null when it isn't a valid five-field cron or never happens. */
 export function parseCron(text: string): CronSpec | null {
+  const spec = parseCronFields(text)
+  // a cron that never happens (0 0 31 2 *) is as bad as one that does not parse
+  return spec && cronNext(spec, Date.now()) !== null ? spec : null
+}
+
+/** True when `text` is a well-formed five-field cron that never happens (0 0 31 2 *: no such date). */
+export function cronNeverHappens(text: string): boolean {
+  const spec = parseCronFields(text)
+  return !!spec && cronNext(spec, Date.now()) === null
+}
+
+function parseCronFields(text: string): CronSpec | null {
   const parts = text.trim().split(/\s+/)
   if (parts.length !== 5) return null
   const [mi, ho, dm, mo, dw] = parts as [string, string, string, string, string]
@@ -111,7 +123,8 @@ export function cronNext(c: CronSpec, fromMs: number): number | null {
  * With `everyMinutes` the cron times are a window: the first cron time at least that long after the run.
  */
 export function cronAfterRun(c: CronSpec, everyMinutes: number, lastMs: number): number | null {
-  return cronNext(c, everyMinutes >= 1 ? lastMs + everyMinutes * 60_000 : lastMs + 1)
+  // the scout starts a few seconds after its cron time: count the gap from that minute, or equal gaps skip every other slot
+  return cronNext(c, everyMinutes >= 1 ? Math.floor(lastMs / 60_000) * 60_000 + everyMinutes * 60_000 : lastMs + 1)
 }
 
 /**
