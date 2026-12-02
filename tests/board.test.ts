@@ -784,7 +784,12 @@ test('scout lead message: carries the report (reports are muted); NOTHING gives 
   const m = scoutLeadMessage('deps', `  ${report}  `)!
   expect(m).toContain('Scout "deps" found something')
   expect(m).toContain('line one')
-  expect(m).toContain('Add tasks for anything worth doing')
+  expect(m).toContain("A scout's finding is a rough idea, not a ready task.")
+  expect(m).toContain('a "Done when" line that names the test')
+  expect(m).toContain('put it in the backlog and say it needs a design')
+  expect(m).toContain('Then tell the owner what matters, or ignore it.')
+  const paused = scoutLeadMessage('deps', report, true)!
+  expect(paused.indexOf('or ignore it.')).toBeLessThan(paused.indexOf('The owner has paused "deps"'))
   expect(scoutLeadMessage('deps', '1. bug A\n2. bug B')).toContain('Scout "deps" found 2 things')
   expect(scoutLeadMessage('deps', '1. bug A')).toContain('found 1 thing.')
   expect(scoutLeadMessage('deps', 'NOTHING')).toBeNull()

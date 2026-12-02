@@ -625,7 +625,7 @@ export function scoutLeadMessage(scout: string, answer: string | undefined, paus
   const n = countFindings(answer)
   const found = n ? `found ${n} thing${n > 1 ? 's' : ''}` : 'found something'
   const note = paused ? `\nThe owner has paused "${scout}": it doesn't run on its timer until the owner resumes it (run now still runs it once).` : ''
-  return `Scout "${scout}" ${found}. Its report:\n${reportPart(answer)}\n\nAdd tasks for anything worth doing, tell the owner what matters, or ignore it.${note}`
+  return `Scout "${scout}" ${found}. Its report:\n${reportPart(answer)}\n\nA scout's finding is a rough idea, not a ready task. Before you add a task from it, write it properly: the files it may change, a "Done when" line that names the test, the role and kind; read the code it points at to check the scout is right. If you cannot, put it in the backlog and say it needs a design, or add an investigation. Then tell the owner what matters, or ignore it.${note}`
 }
 
 /** The how-to shown when there are no scouts. */

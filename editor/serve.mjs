@@ -54942,7 +54942,7 @@ The owner has paused "${scout}": it doesn't run on its timer until the owner res
   return `Scout "${scout}" ${found}. Its report:
 ${reportPart(answer)}
 
-Add tasks for anything worth doing, tell the owner what matters, or ignore it.${note2}`;
+A scout's finding is a rough idea, not a ready task. Before you add a task from it, write it properly: the files it may change, a "Done when" line that names the test, the role and kind; read the code it points at to check the scout is right. If you cannot, put it in the backlog and say it needs a design, or add an investigation. Then tell the owner what matters, or ignore it.${note2}`;
 }
 var OUTCOMES = ["found", "nothing", "stopped", "error", "refusal", "not started"];
 var SCOUT_RUNS_KEPT = 50;
