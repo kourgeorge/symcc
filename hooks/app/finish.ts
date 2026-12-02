@@ -15,7 +15,7 @@ import { load, change, now, path, safeWrite } from './store'
 import { timed } from './slow-log'
 import { tellLead, noteForLead } from './tell'
 import { sayDone, sayNeedsYou } from './voice'
-import { answerTail, optionsVia, popupTied } from './questions'
+import { answerTail, optionsVia, popupTied, form, formTail } from './questions'
 import { keepSuggestions } from './org-mem'
 import { plural } from '../core/text'
 import { reportPart } from '../core/scouts'
@@ -200,7 +200,7 @@ export function endFailure(end: TurnEnd): string {
 const canAnswerNote = (): string => (S.chat ? 'they can reply with their own words' : 'they can also answer on the board')
 
 export const workerQuestionText = (id: string, question: string, options?: readonly string[]) =>
-  `${id} is waiting for the owner: ${question}${/[.?!]$/.test(question) ? '' : '.'}${options?.length ? ` Options: ${options.join(' | ')}.` : ''} Answer it yourself only if the owner already clearly said the answer: then ${S.N.name} change ${id} with answer: that answer, and tell the owner what you answered. Otherwise ask the owner in the chat now, plain and short${options?.length ? `, offering the options ${optionsVia(options.length)}, plus "${answerTail()}"` : `, and say ${canAnswerNote()}`}; put their answer into the task with ${S.N.name} change ${id} and answer: their words. If they answer on the board first (a "Meanwhile" line), don't ask again.${popupTied(id)}`
+  `${id} is waiting for the owner: ${question}${/[.?!]$/.test(question) ? '' : '.'}${options?.length ? ` Options: ${options.join(' | ')}.` : ''} Answer it yourself only if the owner already clearly said the answer: then ${S.N.name} change ${id} with answer: that answer, and tell the owner what you answered. Otherwise ask the owner in the chat now, plain and short${options?.length ? `, offering the options ${optionsVia(options.length)}, plus "${answerTail()}"` : `, and say ${canAnswerNote()}`}; put their answer into the task with ${S.N.name} change ${id} and answer: their words. If they answer on the board first (a "Meanwhile" line), don't ask again.${popupTied(id)}${formTail(id)}`
 
 /** Whether a report that could not be saved was already told (once per session, so it never floods). */
 let reportWarned = false
@@ -306,7 +306,7 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
     if (await writeIfSame(host, t, cur => ({ status: 'waiting', ask: makeAsk('symcc', question.slice(0, 1000), now(), { files: need }), note: 'waiting for you', timeline: withTimeline(cur.timeline, now(), tryEntry(t, 'asked', `worker asked for more files: ${need.join(', ')}`, { by: 'worker', agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), 'asked', 'files outside its list') }))) return false
     logNeedsFiles(host, t.id, Number(t.attempts) || 0, need)
     sayNeedsYou(host, b, t, question)
-    tellLead(host, `${question}\nThe task now waits for the owner, who can allow the files from the board (Allow on its page). If they agree here instead, ${S.N.name} change ${t.id} with the wider files (that sends it back to work; what the worker already changed is kept). Otherwise ${S.N.name} drop it, or change it to a narrower plan that fits its files.`, { urgent: true })
+    tellLead(host, `${question}\nThe task now waits for the owner, who can allow the files from the board (Allow on its page). If they agree here instead, ${S.N.name} change ${t.id} with the wider files (that sends it back to work; what the worker already changed is kept). Otherwise ${S.N.name} drop it, or change it to a narrower plan that fits its files.${form() ? ` Ask the owner with the ${form()} tool (one question, the header ${t.id}, the choices Allow | Don't allow; they can type their own words): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" (the files are added and it goes back to work) or "Don't allow" (then drop it or narrow the plan); if they dismiss the form, do nothing: it stays on the board.` : ''}`, { urgent: true })
   } else if (end.reason === 'aborted') {
     if (await writeIfSame(host, t, cur => ({ status: 'failed', note: 'the worker was stopped', timeline: withTimeline(cur.timeline, now(), tryEntry(t, 'stopped', 'stopped before finishing', { reason: 'stopped' })), ...endedBy(cur, now(), 'stopped', `stopped from ${S.W.app}`) }))) return false
     tellLead(host, `${t.id} "${t.title}": the worker was stopped before finishing.`)
@@ -594,7 +594,7 @@ export async function settle(host: Host, t: SymccTask, b: Board, r: CheckResult,
       return
     }
     sayNeedsYou(host, b, t, ask)
-    tellLead(host, `${ask}. The task now waits for the owner. Ask them in the chat, plain and short (${canAnswerNote()}); put their answer into the task with ${S.N.name} change ${t.id} with answer: their words (Merge as is moves it on to the tests with no checker; Keep fixing starts one more try with the checker's report; Drop drops it).`, { urgent: true })
+    tellLead(host, `${ask}. The task now waits for the owner. Ask them in the chat, plain and short (${canAnswerNote()}); put their answer into the task with ${S.N.name} change ${t.id} with answer: their words (Merge as is moves it on to the tests with no checker; Keep fixing starts one more try with the checker's report; Drop drops it).${formTail(t.id)}`, { urgent: true })
     return
   }
   const retries = b.auto_retries ?? DEFAULT_AUTO_RETRIES

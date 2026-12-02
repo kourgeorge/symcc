@@ -9,6 +9,7 @@ import { useName } from '../app/state'
 import { normalPath, isAbsolute } from '../app/store'
 import { realpath } from 'node:fs/promises'
 import type { OcPermissionEvaluation, OcToolBefore } from './ctx'
+import { callerOf } from './tools'
 
 /** `p` with its links followed, as far as it exists (a file about to be made isn't there yet: its folder is followed). */
 export async function realPathOf(p: string): Promise<string> {
@@ -102,10 +103,26 @@ export async function refusal(host: Host, dir: string, sessionID: string, what: 
 /** A session's symcc metadata (see refusal); it rejects when the session can't be read. */
 export type SessionKind = (sessionID: string) => Promise<unknown>
 
-/** The permission.evaluate hook: a refused check becomes "deny" with symcc's reason. A check already denied is left alone. */
-export function onEvaluate(host: Host, dir: string, kind?: SessionKind) {
+/** T-1360: why a symcc agent (worker, scout, checker) is refused OpenCode's question tool: nobody watches its session to answer. */
+export const AGENT_QUESTION_REFUSED = "Refused: a symcc agent can't ask with the question form, as nobody watches its session. A worker asks the owner with its ask_owner tool."
+
+/**
+ * The permission.evaluate hook: a refused check becomes "deny" with symcc's reason. A check already denied is left alone.
+ * T-1360: OpenCode's `question` tool (a form in the chat) is refused to every session made for a symcc agent, and allowed
+ * without asking in the lead's own session (`lead` tells it), where the lead asks the owner's questions with it.
+ */
+export function onEvaluate(host: Host, dir: string, kind?: SessionKind, lead?: () => string | undefined) {
   return async (e: OcPermissionEvaluation) => {
     if (e.effect === 'deny') return
+    if (e.action === 'question') {
+      useName(host)
+      const symccAgent = (await callerOf(host, e.sessionID, () => (kind ? kind(e.sessionID) : Promise.resolve(undefined)))) !== 'other'
+      if (symccAgent) {
+        e.effect = 'deny'
+        e.message = AGENT_QUESTION_REFUSED
+      } else if (e.effect === 'ask' && lead && e.sessionID === lead()) e.effect = 'allow'
+      return
+    }
     const why = await refusal(host, dir, e.sessionID, e.action, () => permissionTouches(dir, e.action, e.resources), kind)
     if (why) {
       e.effect = 'deny'
