@@ -232,6 +232,9 @@ test('plainLabel and shortTests', () => {
   expect(shortTests(['npx tsc --noEmit', 'node --test x', 'sh a.sh', 'sh b.sh', 'claude plugin test .'].map(c => c + ' --with-a-long-flag'))).toBe('tsc, node, a, b, claude')
   expect(shortTests(Array(5).fill('AI_API_KEY=test-not-a-real-key node --test $(ls tests)'))).toBe('5 commands')
   expect(shortTests([])).toBe('')
+  expect(shortTests(Array(5).fill('AI_API_KEY=test-not-a-real-key node --test $(ls tests)'), [{}, {}])).toBe('5 commands + 2 sets')
+  expect(shortTests(['npm test'], [{}])).toBe('npm test + 1 set')
+  expect(shortTests([], [{}])).toBe('1 set')
 })
 
 // T-442: VS Code's header: the logo beside the facts, the mode as a pill, fewer lines, the counts as badges, and a tab strip.

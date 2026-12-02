@@ -533,6 +533,24 @@ through `claude plugin test` (from a temporary copy of the plugin) and exits non
 fails. The repo's `CLAUDE.md` tells workers and checkers about it. In your own project, say how
 to run one test file in its `CLAUDE.md` (or `AGENTS.md`) the same way.
 
+### Which test sets ran
+
+When the board (or the task's project) has `test_sets`, the task page says which tests each
+try ran. Under each try in "Time and cost" there is a `tests:` line, for example:
+
+    tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)
+
+`test_commands` is the board's plain test commands, then each test set follows by name, in
+order. A part that ran shows ✓ when it passed and ✗ when it failed; parts after a failing one
+get no mark. A set that did not run says why, such as "skipped: no hosts/ file changed" (none
+of the files in its `when` list changed). When the run was skipped because this exact code had
+already passed, the line ends with "not run again: this exact code already passed".
+
+The task page's **Tests** row shows the same words for the latest try, labelled with its try,
+for example `try 2: test_commands ✓ · site ✓`. If the latest try has no saved test run yet,
+there is no Tests row, so an older try's result never looks current. A board or project with
+no test sets shows neither the line nor the row.
+
 ### A code change with no test
 
 Before a change task is merged, symcc looks at the files its
