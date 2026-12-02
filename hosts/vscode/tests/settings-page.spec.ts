@@ -339,7 +339,7 @@ test("a scout changed on the page goes as /symcc-scout NAME ... does: paused, re
   await withSession(async s => {
     await s.command('symcc-init')
     const bugs = () => s.view().scouts.find(x => x.name === 'bugs')
-    expect(await s.scoutSet({ name: 'bugs', field: 'resume' })).toEqual({ ok: true, text: 'bugs resumed: it runs every hour again' })
+    expect(await s.scoutSet({ name: 'bugs', field: 'resume' })).toEqual({ ok: true, text: 'bugs resumed: it runs every 4 hours again' })
     // a scout run may be going when this runs (the engine can start one at once), and then the text adds that its run finishes first
     const paused = await s.scoutSet({ name: 'bugs', field: 'pause' })
     expect(paused.ok).toBe(true)
