@@ -10,7 +10,7 @@ import { DOC_NAMES, MEDIA_EXTS } from './review'
 import { CHECKER_ROLE } from './roles'
 import { DEFAULT_NAME, namesFor } from '../name'
 import { TEST_OUTPUT_CHARS } from './settings'
-import { buildPrompt } from './prompt-sections'
+import { buildPrompt, checkerRetryText } from './prompt-sections'
 import { CHECKER_MARK, isCheckerOutput } from './checker-mark'
 import { splitLearned } from './org-mem'
 
@@ -95,6 +95,27 @@ export function checkerVerdict(answer: string): CheckerVerdict | null {
 }
 
 
+/** What a hand-back that is no verdict says (T-1368): `stopped` (its whole answer is "stopped"), `unfinished` (it has the line "Problems: none shown, but unfinished"). */
+export type HandBackEnd = 'stopped' | 'unfinished'
+
+/** The one line a checker hands back when it did not finish: "Problems: none shown, but unfinished." (with the usual marks around it). */
+const UNFINISHED_LINE = /^[-*_`#\s]*Problems:[*_`\s]*none shown, but unfinished[.*_`\s]*$/i
+
+/**
+ * T-1368: whether checker answer `answer` is no verdict because the checker did not finish. 'stopped': its whole answer
+ * is "stopped". 'unfinished': it has the exact line "Problems: none shown, but unfinished". Anything else is undefined:
+ * checkerVerdict reads it (OK means OK, the rest is problems), even when it quotes the stop text or says "incomplete".
+ * That a checker was stopped by symcc is known from symcc's own record of the stop (see runChecker), not from its words.
+ */
+export function handBackEnd(answer: string): HandBackEnd | undefined {
+  const text = splitLearned(String(answer ?? '')).body.trim()
+  if (!text) return undefined
+  if (/^[\s*_`"'.]*stopped[\s*_`"'.!]*$/i.test(text)) return 'stopped'
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+  if (OK_LINE.test(lines.at(-1) ?? '')) return undefined
+  return lines.some(l => UNFINISHED_LINE.test(l)) ? 'unfinished' : undefined
+}
+
 /**
  * The checker's report as the task keeps it in test_output: its last TEST_OUTPUT_CHARS characters, so it fits in
  * the next prompt. A plain cut, not testTail: a report that quotes "(fail)" lines is not test output, and a
@@ -106,9 +127,7 @@ export const checkerOutput = (report: string): string => {
 }
 
 
-/** {{test_output}} of a change prompt after the checker sent the last try back: its report, to fix. */
-export const checkerRetryText = (output: string): string =>
-  `\nA checker reviewed your last try and found problems; fix them (if one is wrong, say why in your report). Its report:\n\`\`\`\n${output.slice(CHECKER_MARK.length).trim()}\n\`\`\`\n`
+export { checkerRetryText }
 
 /** The diff as a checker's prompt shows it: cut at CHECKER_DIFF_CHARS, with a line saying so. */
 export const checkerDiff = (diff: string): string => {

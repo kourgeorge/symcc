@@ -4,7 +4,7 @@
 import { type Board, type BoardTask, orphanMove, liveWorkersFor, putTask, find, patchTask, tryLabel, liveDriver, emptyBoard, ownedHere, leftoverTmpFiles, withTimeline, tryEntry, endedBy, mergedThisTry, mergedDone, handedBack, timeLimitOf, overtimeQuestion, OVERTIME_OPTIONS, OVERTIME_NOTE, WRAP_UP_TEXT, WRAP_UP_GRACE_MS, parseOvertimeAnswer, outOfTimeNote, shortSha, onTask, restartedAgent, workerIdOf, checkerIdOf, withAgentStart, workerSince } from '../board'
 import { worktreeDir, taskBranch } from './worktree'
 import { alreadyMerged } from './review'
-import { S, type CheckerEnd, workers, starting, finishing, stopped, isOwnAgent, halt, tmpWarned, checkerRuns, adoptedCheckers } from './state'
+import { S, type CheckerEnd, workers, starting, finishing, stopped, isOwnAgent, halt, tmpWarned, checkerRuns, adoptedCheckers, startingCheckers } from './state'
 import { checkerName } from './checker'
 import { debriefs } from './debrief'
 import { type Host, type HostAgent, ENDED_STATUSES, agentState } from '../host'
@@ -50,6 +50,8 @@ export async function stopOrphans(host: Host, leadNow?: string | null): Promise<
     }
     // Already tracked, or already told to stop: not taken back, and not messaged again (a message would wake it up).
     if (isOwnAgent(a.id)) continue
+    // T-1368: a checker being started right now (the host lists it before symcc has its id) is no orphan
+    if (a.kind === 'scout' && [...startingCheckers].some(([task, old]) => a.name === checkerName(S.N.name, task) && !old.has(a.id))) continue
     // T-656: an agent answering its debrief (a follow-up after its hand-back) is no orphan; its time limit stops it
     if (debriefs.has(a.id)) continue
     if (ENDED_STATUSES.includes(a.status)) continue

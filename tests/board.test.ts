@@ -8,7 +8,7 @@ import { parseScoutMemory, parseScoutUsage, scoutMemoryText } from '../hooks/boa
 import { type Board, type Playable, DEFAULT_ARCHIVE_DAYS, toArchive, removeArchived, archivedCount, archivedNote, depDone, readArchive, emptyArchive, addToArchive, archiveText, bringBack, parseSettingsCommand } from '../hooks/board'
 import { detailRows, wrapSegs, makeOrigin, fromText, originWho, createdLine, evidenceText, emptyHeard, utcTime } from '../hooks/board'
 import { putTask, tryMark, tryTag, tryTone, bandLeads, settingShown, settingChoices, settingInfo, bandSummary } from '../hooks/board'
-import { testsShort, testName, nextScoutPart, PLAN_NOTE } from '../hooks/board'
+import { testsShort, testsWithSets, projectTestsList, testName, nextScoutPart, PLAN_NOTE } from '../hooks/board'
 import { cleanFiles, taskCopyText, copyToast, realPathOf, brokenLinkText } from '../hooks/board'
 import { sizeWarnText, tooBigText } from '../hooks/core/board-parts'
 import { fakeDisk } from './fake-disk'
@@ -1694,6 +1694,33 @@ test('T-607: the header shows 0, 1 and 5 long test commands short, without brack
   // Settings and the settings tool still give the whole list
   expect(settingValue({ test_commands: five }, 'test_commands')).toBe(JSON.stringify(five))
   expect(applySettings(emptyBoard(), { test_commands: five }).changes[0]!.said).toBe(`tests: ${JSON.stringify(five)}`)
+})
+
+test('T-1359: the header counts test sets next to the test commands', () => {
+  const five = ['npx tsc --noEmit', 'sh scripts/test-opencode-host.sh', 'sh scripts/test-node-host.sh', 'claude plugin test .', 'sh tests/build-site.sh']
+  const sets = [{ name: 'site', commands: ['sh tests/build-site.sh'] }, { name: 'docs', when: ['docs/'], commands: ['x'] }]
+  const lineOf = (b: ReturnType<typeof emptyBoard>, w = 200) => bannerLines({ ...b, home_branch: 'main' }, '/r', '/h', true, w).map(bannerText).join('\n')
+  const base = { ...emptyBoard(), test_commands: five }
+  // no sets: the text is as before
+  expect(lineOf(base)).toContain('tests: 5 commands · ')
+  expect(lineOf(base)).not.toContain('set')
+  expect(testsWithSets(five)).toBe('5 commands')
+  // board sets
+  expect(lineOf({ ...base, test_sets: sets })).toContain('tests: 5 commands + 2 sets · ')
+  expect(lineOf({ ...base, test_sets: sets.slice(0, 1) })).toContain('tests: 5 commands + 1 set · ')
+  expect(lineOf({ ...emptyBoard(), test_sets: sets })).toContain('tests: 2 sets · ')
+  // a project's sets
+  const projects = { client: { test_commands: ['npm test'], test_sets: sets.slice(0, 1) }, api: { test_commands: ['pytest'] }, lib: { test_sets: sets } }
+  const withProjects = lineOf({ ...emptyBoard(), test_commands: ['npm test'], projects })
+  expect(withProjects).toContain('tests: npm test · client: npm test + 1 set · api: pytest · lib: 2 sets')
+  expect(withProjects).not.toContain('lib: no test command')
+  expect(projectTestsList({ projects })).toEqual(['client: npm test + 1 set', 'api: pytest', 'lib: 2 sets'])
+  // the plain text head (the lead's board tool and /symcc-tasks)
+  const [t] = addTask({ ...base, test_sets: sets }, { origin: W, title: 'A' }, T)
+  expect(boardText(t).split('\n')[0]).toContain('tests: 5 commands + 2 sets · up to')
+  expect(boardText(addTask(base, { origin: W, title: 'A' }, T)[0]).split('\n')[0]).toContain('tests: 5 commands · up to')
+  // narrow widths: no line is longer than the width
+  for (const w of [30, 40, 55]) expect(bannerLines({ ...base, test_sets: sets, projects, home_branch: 'main' }, '/Users/me/repositories/symcc', '/Users/me', true, w).every(l => bannerText(l).length <= w)).toBe(true)
 })
 
 test('typed test_commands: outer quotes are stripped only when they wrap the whole value', () => {

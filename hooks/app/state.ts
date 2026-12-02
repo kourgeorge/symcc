@@ -374,6 +374,13 @@ export const notReady = new Map<string, number>()
 export const adoptedCheckers = new Map<string, { id: string; early?: CheckerEnd }>()
 /** task id → checker starts in a row, after a reload (see checkAgain in workers.ts), that failed only because the agent type wasn't loaded yet */
 export const checkerNotReady = new Map<string, number>()
+/**
+ * T-1368: task id → the ids of the same-named checker agents the host listed just before a new checker of that task was
+ * asked to start (see runChecker). Until that start is recorded in checkerRuns, the host may already list the new agent
+ * while symcc doesn't know its id yet; stopOrphans leaves an agent of that name that isn't in the set alone, so a new
+ * checker is never stopped as an orphan before it is known.
+ */
+export const startingCheckers = new Map<string, Set<string>>()
 /** the older days ("YYYY-MM-DD") the owner has opened in the board panel; kept only while the panel is open */
 export const openDays = new Set<string>()
 /** the scout being edited in the board panel (its edit mode), or null; `isNew` for one made with "new scout" */
