@@ -176,6 +176,7 @@ that runs the same engine without a chat window exists as a test of the idea (se
 ## Read more
 
 - [Tasks](tasks.md): the states, stages and merge queue in full, and what happens when a worker finishes.
+- [Messages between agents](tasks.md#messages-between-agents): every message on a task's way, who sends it and what the receiver does.
 - [The board](board.md): the panel, the task page and the Live tab.
 - [Scouts](scouts.md): agents that find work on a timer.
 - [The documentation](docs.md): every page, in one list.

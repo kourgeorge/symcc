@@ -29,11 +29,21 @@
   <path class="l" d="M335,80 L335,150"/>
   <text x="330" y="118" text-anchor="end" class="s">2 adds, steers, pauses</text>
   <path class="l" d="M385,150 L385,80"/>
-  <text x="392" y="118" class="s">4 "Board update"</text>
+  <text x="392" y="112" class="s">4 "Board update"</text>
+  <text x="392" y="128" class="s">(urgent alone, quiet if good news)</text>
+  <rect class="box" x="470" y="30" width="130" height="50" rx="8"/>
+  <text x="535" y="52" text-anchor="middle">Scouts</text>
+  <text x="535" y="68" text-anchor="middle" class="s">report findings</text>
+  <path class="l" d="M470,55 L425,55"/>
+  <rect class="box" x="545" y="250" width="150" height="50" rx="8"/>
+  <text x="620" y="272" text-anchor="middle">Checker</text>
+  <text x="620" y="288" text-anchor="middle" class="s">OK or Problems:</text>
+  <path class="l" d="M440,210 L560,250"/>
+  <text x="490" y="250" text-anchor="middle" class="s">prompt; answer back</text>
   <path class="l" d="M450,170 L545,170"/>
   <text x="498" y="162" text-anchor="middle" class="s">starts</text>
   <path class="l" d="M545,195 L450,195"/>
-  <text x="498" y="210" text-anchor="middle" class="s">3 hands back</text>
+  <text x="498" y="210" text-anchor="middle" class="s">3 Result + Done</text>
   <path class="l" d="M270,180 L150,180"/>
   <path class="d" d="M85,150 L85,80"/>
   <text x="92" y="118" class="s">"needs you", results</text>

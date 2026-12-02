@@ -5,7 +5,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 ## Using symcc
 
 - [The board](board.md): the panel, live status, the task page, tracing a task back, and where to see what a task did.
-- [Tasks](tasks.md): states and the merge queue, what happens when a worker finishes, approval before merge, investigations and errands, task types and worker roles.
+- [Tasks](tasks.md): states and the merge queue, what happens when a worker finishes, approval before merge, investigations and errands, task types and worker roles, and the [messages between agents](tasks.md#messages-between-agents).
 - [Scouts](scouts.md): agents that look for work on a timer; running them on demand and pausing them.
 - [Running on its own](running-on-its-own.md): which branch work goes into, keeping work moving, and stats on time and tokens.
 - [Clients](clients.md): Claude Code, VS Code, OpenCode, Copilot CLI, the VS Code and Cursor extension, and chat apps.

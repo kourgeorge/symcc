@@ -577,6 +577,49 @@ always says what happened ("T-743 merged", not "Good news: …").
 - **When you ask how, why or what it thinks:** the normal style, plain English and short
   sentences, with a table or a sketch when it helps.
 
+### Messages between agents
+
+Every message on the way a task takes, in order. Each row says who sends it, who gets it, its form, and
+what the receiver does. Agents never talk to each other directly: the board and the plugin are always
+in between. The post [Who talks to whom](blog/2026-12-02-who-talks-to-whom.md) tells the same story
+with a picture.
+
+| # | From → to | Form | What the receiver does |
+|---|---|---|---|
+| 1 | Owner → lead | Your chat message. Waiting "Meanwhile" lines (see 10) are attached to it | The lead plans, and answers or adds tasks |
+| 2 | Lead → board | The `symcc` tools: `add`, `change`, `pause`, `question` and so on | The plugin saves the change on the board, and starts workers when tasks are ready |
+| 3 | Board → worker | The task's details (the worker's whole brief, nothing from your chat); later a note (`change` with `add_details`, sent as one message, same try) or a restart (new files, title or rewritten details start a new try); your answer to a question (as one message, or in the new try's details) | The worker works from the brief; a note or answer makes it carry on, not start over |
+| 4 | Worker → plugin: the report | Its last answer. Line 1 is `Result: done`, `partial` or `blocked`; line 2 is `Done:` with 1-2 plain sentences on what the whole task has done so far; then the report; optionally at the very end a `Learned:` section of one-line `- ` notes. An investigation hands back its answer; an errand starts with `Done:` or `Not done:` | The plugin saves the whole report in `reports/`, keeps the `Done:` line and the `Result:` word on the task (`Done:` also goes in the commit message and the merged update), and keeps `Learned:` lines as suggestions for the lead. Nothing reads the `Result:` word to decide a status, a merge or a retry: the code is the truth |
+| 5 | Worker → plugin: a question | A call to the `ask_owner` tool, with the question and 2 to 6 choices if it likes, and then it stops. Text in the report is never read as a question | The task goes to `waiting` (NEEDS YOU), you hear "needs you", and the lead gets an urgent update (see 9) |
+| 6 | Worker → plugin: a file request | An edit outside its file list is refused by the scope check | The task goes to `waiting`; you allow or refuse on the task page, or the lead does |
+| 7 | Plugin → checker | The checker's prompt: the task, the diff, the `checker` role's checklist, and the rule to end with `OK` or a `Problems:` block. It runs only when the `checker` setting is on, after the commit, scope and secret check | The checker reads, probes in throwaway files, and answers |
+| 8 | Checker → plugin | Its last line is `OK`, or a final block: a line `Problems:` and then one `- ` line per problem (optional `Learned:` lines may follow). Any other text is read as problems too. An empty answer, a stop, a time-out or a failed start is "no verdict" | `OK`: the task joins the merge queue. Problems: the report goes to a new worker as the next try (one of the `auto_retries`). No verdict: the task is tested, then waits for your review instead of merging |
+| 9 | Plugin → lead: the board update | One prompt starting `[symcc] Board update:` (details below) | The lead decides what happens next on the board and tells you in one line per task, or, for good news only, just writes the one line |
+| 10 | Plugin → lead: your own board actions | Short "Meanwhile (nothing to answer)" lines at the top of the next update, or attached to your next chat message if that comes first. At most 10 at a time; the rest wait | The lead takes them into account; it has nothing to answer |
+| 11 | Scout → lead | When a scout finds something (it answers `NOTHING` when not, and then nothing is sent): `Scout "<name>" found N things. Its report: …`, as a normal line in the board update. It reminds the lead that a finding is a rough idea: before adding a task, write it properly (files, a "Done when" line naming the test, role and kind), check the code, or put it in the backlog or add an investigation | The lead adds tasks, or tells you what matters, or ignores it |
+| 12 | Lead → owner | A reply in the chat (one line per task, like `✓ T-5  merged   what it means`), the pop-up (AskUserQuestion) or numbered choices for a question, and the board's NEEDS YOU for a worker's question | You read it, answer in the chat or on the board; either answer goes to the same worker |
+
+After the merge queue (catch up with main, your test commands, review or merge) the plugin tells the
+lead the outcome in row 9. Tests and the merge are the plugin's own work, not messages.
+
+**How the board update (row 9) is built.**
+
+- **Batching.** A line waits about 1.5 seconds, so lines that come close together go out as one update.
+  A host that can't wake the lead keeps the update until it takes it on its next hook.
+- **Urgent lines go alone.** A worker's question and a worker out of time are sent in their own update,
+  marked urgent (OpenCode shows it mid-turn); the rest follow in a normal update.
+- **Each line has a type.** A finished task is `done`, an agent start is `start`, anything else has no
+  type and needs a decision. symcc never guesses from the words of the line.
+- **Quiet or normal.** If every line is `done` or `start`, the update is quiet: it asks the lead for
+  one short line per task and nothing else (no questions, no new tasks unless needed). A start line
+  with "Meanwhile" lines above it is not quiet. Any other update asks the lead to decide what happens
+  next on the board and to tell you briefly.
+- **Retry.** If the send fails (the lead's session is gone, the host is busy), the lines go back to
+  the front of the queue (still urgent if they were), with their "Meanwhile" lines, and go out with
+  the next update or after 2 minutes.
+- **No wake.** Your own actions (approve, drop, settings, an answer) never wake the lead. A few the
+  lead may be waiting on (git set up, files allowed or refused) are told at once.
+
 ## A worker's git
 
 A worker (of a change task) may change git in its own folder, on its own
