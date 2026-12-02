@@ -144,9 +144,11 @@ question, in the session that drives the board. The lead is told too.
 The lead answers it itself only when you already clearly said the answer, and then it tells
 you what it answered. Otherwise it asks you in the chat, short and plain, with the worker's
 options (if any). In Claude Code it uses the chat pop-up (AskUserQuestion) with the same
-choices. On a host with no pop-up it writes them as numbered choices in plain text.
+choices. In OpenCode it uses OpenCode's question form (see
+[On OpenCode: the question form](#on-opencode-the-question-form)). On a host with neither it
+writes them as numbered choices in plain text.
 
-You can answer in the pop-up or on the board, whichever comes first. Your answer goes back to the
+You can answer in the chat or on the board, whichever comes first. Your answer goes back to the
 same worker as one message, if that worker can still be reached in this session and the host can
 message a finished worker. It then carries on from where it stopped, in the same try; the timeline
 says "the owner's answer went to the same worker". Otherwise a new worker starts with your answer
@@ -266,9 +268,32 @@ Some edge cases:
   the question stays open on the board.
 - Workers never get the pop-up.
 
-On a host with no pop-up, the lead puts the question on the board itself and writes the choices
-as numbered plain text, plus "or answer on the board". The lead never puts two questions under
-the same numbers.
+### On OpenCode: the question form
+
+OpenCode has no pop-up like Claude Code's, but it has a `question` tool: a small form in the
+chat. The lead uses it for every question it asks you: a worker's question, a file request,
+more time, a task the checker sent back twice, an answered investigation, a review, and its own
+board questions (`Q-3`). Each form holds one question, and the lead asks one at a time:
+
+- a short header (the task id, like `T-5`, or a short title for a board question),
+- the question,
+- the choices as buttons (the same ones as on the board),
+- a box for your own words.
+
+Unlike the pop-up, symcc can't see the form itself. So the lead puts your pick or your words
+into the task (or closes the `Q-` question) for you, the same as a chat answer.
+
+- Close the form without answering and nothing is put in: the question stays on the board.
+- Answer on the board first and the lead doesn't ask again.
+- For a file request you can also just type **Allow** or **Don't allow** in the chat. It works
+  like the board's buttons: Allow adds the files and sends the task back to work; Don't allow
+  keeps it waiting and the lead drops or narrows it.
+
+### Hosts with neither
+
+On a host with no pop-up and no form (or when you write from a chat app), the lead puts the
+question on the board itself and writes the choices as numbered plain text, plus "or answer on
+the board". The lead never puts two questions under the same numbers.
 
 ## What happens when a worker finishes
 
@@ -571,7 +596,8 @@ always says what happened ("T-743 merged", not "Good news: …").
   agents at once and need none of this.
 - **A new task:** "Added T-n  <short title>", then one line for what waits on what, if anything.
 - **A question for you:** the question in one sentence, the choices numbered, then "(or answer on
-  the board)". In Claude Code it is the AskUserQuestion pop-up, as before.
+  the board)". In Claude Code it is the AskUserQuestion pop-up, as before. In OpenCode it is the
+  question form: a short header (the task id), the choices as buttons and a box for your own words.
 - **A worker's or checker's report:** at most 3 short bullets of what matters to you (what
   changed for you, any limit or risk), not the list of files.
 - **When you ask how, why or what it thinks:** the normal style, plain English and short
@@ -597,7 +623,7 @@ with a picture.
 | 9 | Plugin → lead: the board update | One prompt starting `[symcc] Board update:` (details below) | The lead decides what happens next on the board and tells you in one line per task, or, for good news only, just writes the one line |
 | 10 | Plugin → lead: your own board actions | Short "Meanwhile (nothing to answer)" lines at the top of the next update, or attached to your next chat message if that comes first. At most 10 at a time; the rest wait | The lead takes them into account; it has nothing to answer |
 | 11 | Scout → lead | When a scout finds something (it answers `NOTHING` when not, and then nothing is sent): `Scout "<name>" found N things. Its report: …`, as a normal line in the board update. It reminds the lead that a finding is a rough idea: before adding a task, write it properly (files, a "Done when" line naming the test, role and kind), check the code, or put it in the backlog or add an investigation | The lead adds tasks, or tells you what matters, or ignores it |
-| 12 | Lead → owner | A reply in the chat (one line per task, like `✓ T-5  merged   what it means`), the pop-up (AskUserQuestion) or numbered choices for a question, and the board's NEEDS YOU for a worker's question | You read it, answer in the chat or on the board; either answer goes to the same worker |
+| 12 | Lead → owner | A reply in the chat (one line per task, like `✓ T-5  merged   what it means`), the pop-up (AskUserQuestion in Claude Code), the question form (OpenCode) or numbered choices for a question, and the board's NEEDS YOU for a worker's question | You read it, answer in the chat or on the board; either answer goes to the same worker |
 
 After the merge queue (catch up with main, your test commands, review or merge) the plugin tells the
 lead the outcome in row 9. Tests and the merge are the plugin's own work, not messages.
