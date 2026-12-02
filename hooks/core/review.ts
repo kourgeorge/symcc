@@ -154,8 +154,43 @@ export const YOUR_EDITS = '(includes your edits)'
 /** The timeline line of an approve after the owner edited files in the task's folder. */
 export const ownerEditedLine = (files: readonly string[]) => `owner edited files before approving: ${files.join(', ')}`
 
-/** Strips git's quoting of an unusual path ("a b\".txt" → a b".txt). */
-const unquote = (s: string) => (/^".*"$/.test(s) ? s.slice(1, -1).replace(/\\(.)/g, '$1') : s)
+const C_ESCAPES: Record<string, number> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11 }
+
+/** Decodes git's C-style quoting of an unusual path ("a b\".txt" → a b".txt, "h\303\251llo" → héllo). */
+const unquote = (s: string) => {
+  if (!/^".*"$/.test(s)) return s
+  const inner = s.slice(1, -1)
+  let out = ''
+  let run = ''
+  const flush = () => {
+    if (!run) return
+    try {
+      out += decodeURIComponent(run)
+    } catch {
+      out += run.replace(/%([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
+    }
+    run = ''
+  }
+  for (let i = 0; i < inner.length; ) {
+    const octal = inner[i] === '\\' ? /^[0-3][0-7]{2}/.exec(inner.slice(i + 1, i + 4)) : null
+    if (octal) {
+      run += '%' + parseInt(octal[0], 8).toString(16).toUpperCase().padStart(2, '0')
+      i += 4
+      continue
+    }
+    flush()
+    if (inner[i] === '\\' && i + 1 < inner.length) {
+      const c = inner[i + 1]!
+      out += c in C_ESCAPES ? String.fromCharCode(C_ESCAPES[c]!) : c
+      i += 2
+    } else {
+      out += inner[i]
+      i++
+    }
+  }
+  flush()
+  return out
+}
 
 /**
  * The rows of `git diff --stat` output (run with --no-renames): one per file. The +/- counts come
