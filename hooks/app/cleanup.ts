@@ -166,7 +166,7 @@ export async function timedOut(host: Host, id: string, t: BoardTask | undefined,
     return [next, cur] as [Board, BoardTask]
   })
   if (!out) return
-  if (sha) tellLead(host, `✓ ${id} "${out.title}" is done: its worker ran over ${max} minutes and was stopped, but its work was already merged (${shortSha(sha)}).`)
+  if (sha) tellLead(host, `✓ ${id} "${out.title}" is done: its worker ran over ${max} minutes and was stopped, but its work was already merged (${shortSha(sha)}).`, { kind: 'done' })
   else tellLead(host, `${id} "${out.title}": its time (${max} minutes) was up, so I stopped the worker and the task failed. Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${id}); a retry (${S.N.name} retry) continues from there. Or split it, or drop it. The limit can be changed with ${S.N.name} settings max_minutes.`)
 }
 

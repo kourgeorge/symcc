@@ -10123,6 +10123,7 @@ var scoutState = new Map;
 var timers = [];
 var leadQueue = [];
 var urgentLines = new Set;
+var lineKinds = new Map;
 var meanwhile = [];
 var notReady = new Map;
 var adoptedCheckers = new Map;
@@ -10165,11 +10166,14 @@ function meanwhileText(lines) {
   return ["Meanwhile (nothing to answer):", ...lines.map((l) => `- ${l}`)].join(`
 `);
 }
-var isCompletionLine = (l) => l.startsWith("✓ T-") && !l.includes("ask the owner") && !l.includes("looks like a secret");
 function tellLead(host, text, how) {
   if (!S.enabledNow)
     return;
   leadQueue.push(text);
+  if (how?.kind)
+    lineKinds.set(text, how.kind);
+  else
+    lineKinds.delete(text);
   if (how?.urgent)
     urgentLines.add(text);
   if (host.features.wakeLead !== "now")
@@ -10224,11 +10228,8 @@ function buildUpdate(lines) {
   if (!body || !S.enabledNow)
     return;
   const before = meanwhileText(meanwhile.splice(0, MEANWHILE_SHOWN));
-  const parts = body.split(`
-
-`);
-  const startOnly = !before && parts.every((l) => l.startsWith("Starting ") && l.endsWith(START_LINE_END));
-  const quiet = startOnly || parts.every(isCompletionLine);
+  const kinds2 = lines.map((l) => lineKinds.get(l));
+  const quiet = kinds2.every((k) => k === "done" || k === "start") && (!before || !kinds2.includes("start"));
   const ending = quiet ? 'Reply with one short line per task, like "✓ T-5 merged   what it means". Nothing else; no questions, no new tasks unless something above needs them.' : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.
 Reply shape: one line per task ("✓ T-5  merged   what it means"); a routine update with no news is one short line at most.`;
   const label = !before && body.split(`
@@ -10302,11 +10303,11 @@ var isStarter = (agentId) => starterIds.has(agentId);
 function wakeLeadFor(host) {
   const first = waiting[0];
   if (first && S.enabledNow)
-    tellLead(host, wakeLine(first.input));
+    tellLead(host, wakeLine(first.input), { kind: "start" });
 }
 function wake(host, input) {
   if (!host.agents.startTrigger)
-    return tellLead(host, wakeLine(input));
+    return tellLead(host, wakeLine(input), { kind: "start" });
   if (starter)
     return;
   const mine = { spawning: Promise.resolve() };
@@ -14319,7 +14320,7 @@ async function finishRanOver(host, id, tryNo2, limitMs) {
     return;
   const { t, next, retries } = out;
   if (sha)
-    tellLead(host, `✓ ${id} "${t.title}" is done: its checking and merging ran over ${min} minutes, but its work was already merged (${shortSha(sha)}).`);
+    tellLead(host, `✓ ${id} "${t.title}" is done: its checking and merging ran over ${min} minutes, but its work was already merged (${shortSha(sha)}).`, { kind: "done" });
   else
     tellLead(host, ranOverText(next, min, retries));
 }
@@ -14945,7 +14946,7 @@ async function timedOut(host, id, t, max, minutes) {
   if (!out)
     return;
   if (sha)
-    tellLead(host, `✓ ${id} "${out.title}" is done: its worker ran over ${max} minutes and was stopped, but its work was already merged (${shortSha(sha)}).`);
+    tellLead(host, `✓ ${id} "${out.title}" is done: its worker ran over ${max} minutes and was stopped, but its work was already merged (${shortSha(sha)}).`, { kind: "done" });
   else
     tellLead(host, `${id} "${out.title}": its time (${max} minutes) was up, so I stopped the worker and the task failed. Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${id}); a retry (${S.N.name} retry) continues from there. Or split it, or drop it. The limit can be changed with ${S.N.name} settings max_minutes.`);
 }
@@ -16678,7 +16679,7 @@ async function landedLate(host, t, sha, made, kind, status) {
   if (!r)
     return;
   if (r.done) {
-    tellLead(host, `✓ ${t.id} "${t.title}" is done after all: its checking and merging was given up as stuck, but it ended late and its work was merged into ${into} (${short}).`);
+    tellLead(host, `✓ ${t.id} "${t.title}" is done after all: its checking and merging was given up as stuck, but it ended late and its work was merged into ${into} (${short}).`, { kind: "done" });
     if (await removeWorktree(host, t.id, worktreeDir(t.id)).catch(() => false))
       await deleteMergedBranch(host, taskBranch(t), into, repoOf(t)).catch(() => false);
     startNext.pump(host);
@@ -16745,13 +16746,13 @@ async function changedMeanwhile(host, t, b, r, line, worktree, agentId) {
     sayDone(host, b, t.id);
     if (await removeWorktree(host, t.id, worktree, agentId, true).catch(() => false))
       await deleteMergedBranch(host, taskBranch(t), intoOf(t), repoOf(t));
-    tellLead(host, `✓ ${t.id} "${t.title}" is merged: ${off} too late, after the merge had already happened, so it is done.`);
+    tellLead(host, `✓ ${t.id} "${t.title}" is merged: ${off} too late, after the merge had already happened, so it is done.`, { kind: "done" });
     return;
   }
   sayDone(host, b, t.id);
   if (await removeWorktree(host, t.id, worktree, agentId, true).catch(() => false))
     await deleteMergedBranch(host, taskBranch(t), intoOf(t), repoOf(t));
-  tellLead(host, `✓ ${t.id} "${t.title}" is merged: it was ${was} too late, after the merge had already happened, so it is done.`);
+  tellLead(host, `✓ ${t.id} "${t.title}" is merged: it was ${was} too late, after the merge had already happened, so it is done.`, { kind: "done" });
 }
 function endFailure(end2) {
   if (end2.reason === "error") {
@@ -17025,7 +17026,7 @@ async function doneAfterMerge(host, t, sha) {
     return [putTask(x, mergedDone({ ...cur, runs: addCommits(cur.runs, [sha]) }, sha, "marked done", now())), true];
   });
   if (done)
-    tellLead(host, `✓ ${t.id} "${t.title}" merged into ${intoOf(t)} (${shortSha(sha)}); it is done.`);
+    tellLead(host, `✓ ${t.id} "${t.title}" merged into ${intoOf(t)} (${shortSha(sha)}); it is done.`, { kind: "done" });
   return done;
 }
 async function holdForFiles(host, t, b, r, line, worktree, agentId, quiet = false) {
@@ -17155,7 +17156,7 @@ The full report is on the task page.`);
   const doneSaid = r.ok ? find(await load(host).catch(() => b), t.id)?.done : undefined;
   const doneNote = doneSaid ? ` Done: ${doneSaid}` : "";
   if (r.ok && (approved || !r.untested && !r.secrets?.length))
-    return tellLead(host, `✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}`);
+    return tellLead(host, `✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}`, { kind: "done" });
   tellLead(host, r.ok ? `✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}${r.untested ? ` ${r.untested}: add a test task, or ask the owner.` : ""}` : `✗ ${t.id} "${t.title}" was not merged: ${detail}${gaveUp}`);
 }
 var outcomes = new Map;
@@ -17776,7 +17777,7 @@ async function mergedBeforeStart(host, t) {
     return [putTask(x, mergedDone(cur, sha, "tried again", now())), true];
   });
   if (done)
-    tellLead(host, `✓ ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`);
+    tellLead(host, `✓ ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`, { kind: "done" });
   return done;
 }
 var knownWorkers = () => [...workers].map(([id, w]) => ({ id, kind: "worker", status: "running", description: w.task }));
@@ -18012,7 +18013,7 @@ async function checkAgain(host, t0, moved = false) {
         return cur && cur.status === "doing" && sameTry(cur, t0) ? [putTask(x, mergedDone(cur, sha, "checked again", now())), true] : [x, false];
       });
       if (done)
-        tellLead(host, `✓ ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`);
+        tellLead(host, `✓ ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`, { kind: "done" });
       return;
     }
     const dir2 = worktreeDir(id);
@@ -21178,7 +21179,7 @@ async function sendBackIdle(host, agents2) {
     });
   }
   for (const id of merged.keys())
-    tellLead(host, `✓ ${id} is done: its work was already merged (${shortSha(merged.get(id))}) when the plugin reloaded.`);
+    tellLead(host, `✓ ${id} is done: its work was already merged (${shortSha(merged.get(id))}) when the plugin reloaded.`, { kind: "done" });
   if (back.length)
     noteForLead(`${back.map((t) => `${t.id} "${t.title}"`).join(", ")}: no worker was working on ${back.length > 1 ? "them" : "it"} any more (${back.length > 1 ? "their workers" : "its worker"} stopped or ended), so ${back.length > 1 ? "they go" : "it goes"} back to todo; the next worker goes on from the same folder and branch.`);
 }

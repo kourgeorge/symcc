@@ -364,6 +364,8 @@ export const timers: { cancel(): void }[] = []
 export const leadQueue: string[] = []
 /** the lines in leadQueue told with tellLead's `urgent`: they are sent in their own update first, as urgent (LeadSend) */
 export const urgentLines = new Set<string>()
+/** the lines in leadQueue told with tellLead's `kind`: 'done' (a plain finished task) or 'start' (an agent start); any other line needs a decision */
+export const lineKinds = new Map<string, 'done' | 'start'>()
 /** the owner's own actions since the last board update: short lines put at the top of the next one (see noteForLead) */
 export const meanwhile: string[] = []
 /** task id → spawns in a row that failed only because the plugin wasn't ready yet (see notReadyYet in host.ts) */

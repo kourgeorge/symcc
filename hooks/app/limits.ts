@@ -132,7 +132,7 @@ export async function finishRanOver(host: Host, id: string, tryNo: number, limit
   })
   if (!out) return
   const { t, next, retries } = out
-  if (sha) tellLead(host, `✓ ${id} "${t.title}" is done: its checking and merging ran over ${min} minutes, but its work was already merged (${shortSha(sha)}).`)
+  if (sha) tellLead(host, `✓ ${id} "${t.title}" is done: its checking and merging ran over ${min} minutes, but its work was already merged (${shortSha(sha)}).`, { kind: 'done' })
   else tellLead(host, ranOverText(next, min, retries))
 }
 

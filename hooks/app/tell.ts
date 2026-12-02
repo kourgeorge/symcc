@@ -1,6 +1,6 @@
 import { cutLine } from '../core/reports'
 import { chatPostLine, damGuideCore } from '../core/dam'
-import { S, leadQueue, urgentLines, meanwhile } from './state'
+import { S, leadQueue, urgentLines, lineKinds, meanwhile } from './state'
 import type { Host } from '../host'
 
 // ---------------- telling the lead ----------------
@@ -24,9 +24,6 @@ export function meanwhileText(lines: readonly string[]): string {
   return ['Meanwhile (nothing to answer):', ...lines.map(l => `- ${l}`)].join('\n')
 }
 
-/** A line telling a task is completed (merged or done); an update of only such lines asks for no reply. */
-const isCompletionLine = (l: string) => l.startsWith('✓ T-') && !l.includes('ask the owner') && !l.includes('looks like a secret')
-
 /**
  * Tells the lead `text` in the next board update. A host that wakes the lead at once (features.wakeLead 'now') sends
  * it in a moment, so several close together go in one message; on any other the update waits until the host takes
@@ -39,9 +36,12 @@ export function isOwnUpdate(text: string): boolean {
   return t.startsWith(`[${S.N.name}] Board update`) || t.startsWith(`[${S.N.name} health check]`)
 }
 
-export function tellLead(host: Host, text: string, how?: { urgent?: boolean }) {
+export function tellLead(host: Host, text: string, how?: { urgent?: boolean; kind?: 'done' | 'start' }) {
   if (!S.enabledNow) return // the plugin is disabled: no "[name] Board update" messages
   leadQueue.push(text)
+  // `kind`: 'done' (a plain finished task, nothing to act on) or 'start' (an agent start); no kind = needs a decision
+  if (how?.kind) lineKinds.set(text, how.kind)
+  else lineKinds.delete(text)
   if (how?.urgent) urgentLines.add(text)
   if (host.features.wakeLead !== 'now') return
   // an update that failed to send goes out with this one, in a moment, not after the retry wait
@@ -98,7 +98,9 @@ function sendBoardUpdate(host: Host) {
  */
 export function takeBoardUpdate(): string | undefined {
   urgentLines.clear()
-  return buildUpdate(leadQueue.splice(0))
+  const update = buildUpdate(leadQueue.splice(0))
+  lineKinds.clear()
+  return update
 }
 
 /** One update text from `lines` (with the waiting "Meanwhile": lines at its top); undefined when there are none or the plugin is disabled. */
@@ -106,9 +108,9 @@ function buildUpdate(lines: string[]): string | undefined {
   const body = lines.join('\n\n')
   if (!body || !S.enabledNow) return undefined
   const before = meanwhileText(meanwhile.splice(0, MEANWHILE_SHOWN))
-  const parts = body.split('\n\n')
-  const startOnly = !before && parts.every(l => l.startsWith('Starting ') && l.endsWith(START_LINE_END))
-  const quiet = startOnly || parts.every(isCompletionLine)
+  const kinds = lines.map(l => lineKinds.get(l))
+  // only news: every line is a finished task or an agent start (a start line with "Meanwhile" lines above it is not)
+  const quiet = kinds.every(k => k === 'done' || k === 'start') && (!before || !kinds.includes('start'))
   const ending = quiet
     ? 'Reply with one short line per task, like "✓ T-5 merged   what it means". Nothing else; no questions, no new tasks unless something above needs them.'
     : `Lead: decide what happens next on the board (use the ${S.N.name} tools), then tell the owner briefly.\nReply shape: one line per task ("✓ T-5  merged   what it means"); a routine update with no news is one short line at most.`

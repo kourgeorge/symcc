@@ -14,7 +14,7 @@ import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../hooks/core/passed-trees'
 import { S, leadQueue, urgentLines, askedWorkers, workers, sayQueue, meanwhile, scoutRuns, haltedAnywhere } from '../hooks/app/state'
 import { askCall, checkEdit } from '../hooks/app/ask'
-import { tellLead, noteForLead, meanwhileText, takeBoardUpdate } from '../hooks/app/tell'
+import { tellLead, noteForLead, meanwhileText, takeBoardUpdate, START_LINE_END } from '../hooks/app/tell'
 import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
 import { check } from '../hooks/app/watch'
 import { workflowOf } from '../hooks/board'
@@ -3424,12 +3424,12 @@ test('T-1308: 15 Meanwhile lines are all delivered over two updates, none lost',
 
 test('T-1308: a completion wakes the lead and a completion-only update needs no reply; with a question it does', () => {
   const { $, sent } = leadWorld()
-  tellLead($, '✓ T-2 "y" merged into main.')
+  tellLead($, '✓ T-2 "y" merged into main.', { kind: 'done' })
   expect(sent.length).toBe(1)
   expect(sent[0]).toContain('Reply with one short line per task, like "✓ T-5 merged   what it means". Nothing else; no questions, no new tasks unless something above needs them.')
   S.leadTimer = null
   S.leadTimer = { cancel() {} }
-  tellLead($, '✓ T-3 "z" merged into main.')
+  tellLead($, '✓ T-3 "z" merged into main.', { kind: 'done' })
   tellLead($, 'T-9 "q" asks: which one?')
   const update = takeBoardUpdate()!
   expect(update).not.toContain('No reply needed')
@@ -3443,6 +3443,31 @@ test('T-1308: a merge that left out secret-looking files keeps the normal ending
   tellLead($, '✓ T-1 "x" merged into main (abc); left out .env: the name looks like a secret, so it was not committed or merged (still in the folder).')
   const update = takeBoardUpdate()!
   expect(update).not.toContain('No reply needed')
+  S.leadTimer = null
+})
+
+const QUIET_END = 'Nothing else; no questions, no new tasks unless something above needs them.'
+
+test('T-1344: only lines given kind done or start make a quiet update; the text is never read', () => {
+  const { $ } = leadWorld()
+  S.leadTimer = { cancel() {} }
+  // (a) done lines alone, also one whose title says "ask the owner" (c)
+  tellLead($, '✓ T-1 "x" merged into main.', { kind: 'done' })
+  tellLead($, '✓ T-2 "ask the owner" merged into main.', { kind: 'done' })
+  expect(takeBoardUpdate()!).toContain(QUIET_END)
+  // (b) the same text with no kind needs a decision
+  tellLead($, '✓ T-1 "x" merged into main.')
+  expect(takeBoardUpdate()!).not.toContain(QUIET_END)
+  // (d) a warning line with no kind, however it is worded
+  tellLead($, '✓ T-3 "x" merged into main; the file .env was left out (reworded warning).')
+  expect(takeBoardUpdate()!).not.toContain(QUIET_END)
+  // (e) start lines
+  tellLead($, `Starting worker w.${START_LINE_END}`, { kind: 'start' })
+  expect(takeBoardUpdate()!).toContain(QUIET_END)
+  // one line without a kind spoils a quiet update
+  tellLead($, '✓ T-1 "x" merged into main.', { kind: 'done' })
+  tellLead($, 'T-9 asks: which one?')
+  expect(takeBoardUpdate()!).not.toContain(QUIET_END)
   S.leadTimer = null
 })
 

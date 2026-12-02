@@ -71,7 +71,7 @@ export const isStarter = (agentId: string) => starterIds.has(agentId)
 /** Wakes the lead for the queue (a board update), as before the starter. */
 function wakeLeadFor(host: Host) {
   const first = waiting[0]
-  if (first && S.enabledNow) tellLead(host, wakeLine(first.input))
+  if (first && S.enabledNow) tellLead(host, wakeLine(first.input), { kind: 'start' })
 }
 
 /**
@@ -80,7 +80,7 @@ function wakeLeadFor(host: Host) {
  * doesn't come within STARTER_TIMEOUT_MS, the lead is woken (tellLead) as always, so a start is never lost.
  */
 function wake(host: Host, input: HostAgentStart) {
-  if (!host.agents.startTrigger) return tellLead(host, wakeLine(input))
+  if (!host.agents.startTrigger) return tellLead(host, wakeLine(input), { kind: 'start' })
   if (starter) return // the running starter's end drains whatever is queued by then
   const mine: Starter = { spawning: Promise.resolve() }
   starter = mine

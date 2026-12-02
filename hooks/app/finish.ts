@@ -90,7 +90,7 @@ async function landedLate(host: Host, t: SymccTask, sha: string, made: readonly 
   })
   if (!r) return
   if (r.done) {
-    tellLead(host, `✓ ${t.id} "${t.title}" is done after all: its checking and merging was given up as stuck, but it ended late and its work was merged into ${into} (${short}).`)
+    tellLead(host, `✓ ${t.id} "${t.title}" is done after all: its checking and merging was given up as stuck, but it ended late and its work was merged into ${into} (${short}).`, { kind: 'done' })
     if (await removeWorktree(host, t.id, worktreeDir(t.id)).catch(() => false)) await deleteMergedBranch(host, taskBranch(t), into, repoOf(t)).catch(() => false)
     void startNext.pump(host)
     return
@@ -171,12 +171,12 @@ async function changedMeanwhile(host: Host, t: SymccTask, b: Board, r: CheckResu
   if (off) {
     sayDone(host, b, t.id)
     if (await removeWorktree(host, t.id, worktree, agentId, true).catch(() => false)) await deleteMergedBranch(host, taskBranch(t), intoOf(t), repoOf(t))
-    tellLead(host, `✓ ${t.id} "${t.title}" is merged: ${off} too late, after the merge had already happened, so it is done.`)
+    tellLead(host, `✓ ${t.id} "${t.title}" is merged: ${off} too late, after the merge had already happened, so it is done.`, { kind: 'done' })
     return
   }
   sayDone(host, b, t.id)
   if (await removeWorktree(host, t.id, worktree, agentId, true).catch(() => false)) await deleteMergedBranch(host, taskBranch(t), intoOf(t), repoOf(t))
-  tellLead(host, `✓ ${t.id} "${t.title}" is merged: it was ${was} too late, after the merge had already happened, so it is done.`)
+  tellLead(host, `✓ ${t.id} "${t.title}" is merged: it was ${was} too late, after the merge had already happened, so it is done.`, { kind: 'done' })
 }
 
 /**
@@ -497,7 +497,7 @@ async function doneAfterMerge(host: Host, t: SymccTask, sha: string): Promise<bo
     if (cur.status === 'done') return [x, true] as [Board, boolean]
     return [putTask(x, mergedDone({ ...cur, runs: addCommits(cur.runs, [sha]) }, sha, 'marked done', now())), true] as [Board, boolean]
   })
-  if (done) tellLead(host, `✓ ${t.id} "${t.title}" merged into ${intoOf(t)} (${shortSha(sha)}); it is done.`)
+  if (done) tellLead(host, `✓ ${t.id} "${t.title}" merged into ${intoOf(t)} (${shortSha(sha)}); it is done.`, { kind: 'done' })
   return done
 }
 
@@ -637,7 +637,7 @@ export async function settle(host: Host, t: SymccTask, b: Board, r: CheckResult,
   // T-1080: the merged update says what the whole task did (its worker's "Done:" line, kept on the task)
   const doneSaid = r.ok ? (find(await load(host).catch(() => b), t.id) as BoardTask | undefined)?.done : undefined
   const doneNote = doneSaid ? ` Done: ${doneSaid}` : ''
-  if (r.ok && (approved || (!r.untested && !r.secrets?.length))) return tellLead(host,`✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}`)
+  if (r.ok && (approved || (!r.untested && !r.secrets?.length))) return tellLead(host,`✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}`, { kind: 'done' })
   tellLead(host, r.ok ? `✓ ${t.id} "${t.title}" ${r.detail}.${doneNote}${r.untested ? ` ${r.untested}: add a test task, or ask the owner.` : ''}` : `✗ ${t.id} "${t.title}" was not merged: ${detail}${gaveUp}`)
 }
 

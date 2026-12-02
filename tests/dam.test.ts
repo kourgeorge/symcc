@@ -50,7 +50,7 @@ async function updates(env: Record<string, string>, sdkPrompt = false) {
   const merged = w.toLead.shift() ?? takeBoardUpdate() ?? ''
   tellLead(w.host, workerQuestionText('T-6', 'Which color?', ['red', 'blue']), { urgent: true })
   const needs = w.toLead.shift() ?? takeBoardUpdate() ?? ''
-  tellLead(w.host, `Starting T-7.${START_LINE_END}`)
+  tellLead(w.host, `Starting T-7.${START_LINE_END}`, { kind: 'start' })
   const start = w.toLead.shift() ?? takeBoardUpdate() ?? ''
   return { w, merged, needs, start }
 }

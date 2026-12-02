@@ -310,7 +310,7 @@ async function mergedBeforeStart(host: Host, t: BoardTask): Promise<boolean> {
     if (!cur || cur.status !== 'todo' || cur.attempts !== t.attempts) return [x, false] as [Board, boolean]
     return [putTask(x, mergedDone(cur, sha, 'tried again', now())), true] as [Board, boolean]
   })
-  if (done) tellLead(host, `✓ ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`)
+  if (done) tellLead(host, `✓ ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`, { kind: 'done' })
   return done
 }
 
@@ -642,7 +642,7 @@ export async function checkAgain(host: Host, t0: BoardTask, moved = false) {
         const cur = find(x, id)
         return cur && cur.status === 'doing' && sameTry(cur, t0) ? ([putTask(x, mergedDone(cur, sha, 'checked again', now())), true] as [Board, boolean]) : ([x, false] as [Board, boolean])
       })
-      if (done) tellLead(host, `✓ ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`)
+      if (done) tellLead(host, `✓ ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`, { kind: 'done' })
       return
     }
     const dir = worktreeDir(id)
