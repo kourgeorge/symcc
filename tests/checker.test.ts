@@ -2120,6 +2120,12 @@ test('T-1368: handBackEnd reads a stop or "none shown, but unfinished" as no ver
   expect(handBackEnd('src/a.ts:3 empty input throws: run doIt("")')).toBe(undefined)
   expect(handBackEnd('fine\nOK')).toBe(undefined)
   expect(handBackEnd('')).toBe(undefined)
+  // a finished verdict stays a verdict, even when it quotes the stop text or follow-ups
+  expect(handBackEnd('Problems: none.\nFollow-ups (not blocking): the retry loop is incomplete when the list is empty.\nOK')).toBe(undefined)
+  expect(handBackEnd('Problems: none found. The worker stopped at 3.\nOK')).toBe(undefined)
+  expect(handBackEnd('Problems:\n- hooks/app/x.ts:3 — shows "symcc stopped this agent" wrongly; run X')).toBe(undefined)
+  expect(handBackEnd('Checked that the stop text ("symcc stopped this agent...answer \\"stopped\\" and end.") is no longer shown.\nOK')).toBe(undefined)
+  expect(handBackEnd('Problems: none shown, but unfinished.\nFollow-ups (not blocking): none.')).toBe('unfinished')
 })
 
 const SENT_BACK = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
