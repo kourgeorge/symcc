@@ -149,6 +149,8 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 | `/symcc-scout <name>` | Run a scout now |
 | `/symcc-scout <name> pause` / `resume` | Pause a scout's timer (it doesn't run on its timer until you resume it; run now still runs it once and it stays paused), or resume it. `p` on the scout's page in the panel does the same |
 | `/symcc-scout <name> every <minutes>` | Change how often a scout runs on its timer |
+| `/symcc-scout <name> cron <5 fields\|none>` | Run a scout at set times, in local time: `/symcc-scout docs-check cron 0 9 * * 1-5` runs it on weekdays at 9:00; `none` clears it. See [Running at set times (cron)](scouts.md#running-at-set-times-cron) |
+| `/symcc-scout <name> projects <a,b\|none>` | Choose the projects a scout looks at: `/symcc-scout docs-check projects api,web`; `none` means every project |
 | `/symcc-scout <name> model <model\|none>` | Change a scout's model; `none` clears it, so the scout uses the default model |
 | `/symcc-scout <name> findings auto\|backlog\|default` | Choose where the tasks from this scout's findings go: `auto` (the lead decides), `backlog` (every one waits in the backlog for you) or `default` (follow the board's `scout_findings` setting). The scout's own choice wins over that setting |
 | `/symcc-scout <name> prompt <instructions>` | Replace the scout's instructions (one line of text) |

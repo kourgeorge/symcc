@@ -190,6 +190,8 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
   /${S.N.name}-settings role|type NAME save {json}  set several fields at once from JSON
   /${S.N.name}-settings git setup  git init on main if there is no repo, a .gitignore and a first
                        commit (never pushes)
+  /${S.N.name}-settings git check  look at git again
+  /${S.N.name}-settings project NAME test_sets JSON|none  one project's own test sets (none clears them)
   /${S.N.name}-settings orgmem delete N [KEY]  delete org-mem note number N
 ${features.panel ? '' : `  /${S.N.name}-board               show the board panel where the client has one (OpenCode's terminal);
                        elsewhere it says there is none
