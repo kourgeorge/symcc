@@ -4,9 +4,26 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.0 (2026-12-02)
+
 ### Added
+- Scouts can run at set times with a `cron` schedule in local time (for example `0 9 * * 1-5`, weekdays at 9:00), alone or with `every_minutes` as the shortest gap since the last run. `/symcc-scout NAME cron <5 fields|none>` sets or clears it. See [Running at set times (cron)](docs/scouts.md#running-at-set-times-cron).
+- Settings has a Test sets page in every client: one row per set (name, when, commands) instead of a raw JSON box. `/symcc-settings project NAME test_sets <JSON list or none>` sets one project's own sets.
+- The task page shows which test sets ran for each try, and which were skipped and why: `tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)`, with a **Tests** row for the latest try.
+- The header counts the test sets next to the test commands: `tests: 5 commands + 2 sets`.
+- OpenCode: the lead asks the owner's questions with OpenCode's question form (buttons in the lead chat).
 - Cursor and VS Code extension: your own models. Add a model provider (an OpenAI-compatible server such as vLLM, LiteLLM, LM Studio or Ollama, OpenAI, Azure OpenAI, Anthropic or Google Gemini) with **symcc: Add a model provider…** or in the new Models section of the board's Settings page, which also fetches a provider's models and tests the connection. Pick its models for the lead and the agents: the model menus list them under the provider's name. They run on GitHub Copilot's runtime, with Cursor's agents too.
 - Cursor and VS Code extension: **symcc: Set an API key…** keeps each provider's key, and a Cursor API key for another Cursor account than the one signed in, in the editor's secret storage, never in settings. symcc gets them only on its input, never on its command line or in its environment, and takes a new provider or key without a restart. An older symcc that doesn't take them is named, with Update.
+
+### Changed
+- A checker that symcc stopped, or that answers "Problems: none shown, but unfinished", no longer counts as a send-back: a fresh checker starts on the same try.
+- Board updates to the lead put urgent lines in their own update, and routine lines in another, so one urgent line no longer makes the whole batch urgent.
+- Example scouts: the bugs scout has a better checklist that fits any language, and the bugs, gaps and recent-changes scouts run every 240 minutes.
+
+### Fixed
+- Scout cron no longer skips every other run when `every_minutes` equals the cron's period, and a cron that never happens (like `0 0 31 2 *`) is refused as never happening instead of running anyway.
+- File names with accents or CJK characters (Chinese, Japanese, Korean) show correctly in the Changes list (`héllo.ts`, not `h\303\251llo.ts`).
+- Two test sets with the same name are refused everywhere: the Test sets page, Edit as JSON, the settings tool and `/symcc-settings`.
 
 ## 0.6.10 (2026-12-01)
 
