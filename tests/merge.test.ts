@@ -656,6 +656,15 @@ test('T-1358: the check result saves which test sets ran and which were skipped 
   expect(testsLine(bad.tests!)).toBe('tests: test_commands ✓ · site ✗ · copilot (skipped: no copilot/ file changed)')
 })
 
+test('T-1358: with only test sets and none matching, the skipped sets are still saved', async () => {
+  const w = world({ changed: ['src/a.ts'] })
+  const [b0, t] = boardWith('auto', [])
+  const b = { ...b0, test_sets: [SITE_SET, COPILOT_SET] }
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(ranTests(w)).toEqual([])
+  expect(testsLine(r.tests!)).toBe('tests: site (skipped: no site/ or docs/ file changed) · copilot (skipped: no copilot/ file changed)')
+})
+
 test('T-1358: a board with no test sets saves nothing about test sets', async () => {
   const w = world({ changed: ['site/index.html'] })
   const [b, t] = boardWith('auto', ['npm test'], { files: ['site/'] })

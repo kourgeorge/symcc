@@ -255,7 +255,7 @@ export function detailRows(t: SymccTask, o: { roles: readonly Pick<RoleDef, 'nam
   if (summary) tries.push({ text: summary, color: 'inactive' })
   R.push({ label: 'Tries', segs: tries })
   // T-1358: the test sets the latest try's test run used or skipped; no row when the board or project has no test sets
-  const lastTests = testsOf((t.runs ?? []).findLast(r => testsOf(r)))
+  const lastTests = testsOf(t.runs?.at(-1))
   if (lastTests) R.push({ label: 'Tests', segs: testsSegs(lastTests) })
   // the most technical row goes last (T-1044)
   R.push({ label: 'Priority', segs: prioritySegs(t, o.all, o.archivedDone) })

@@ -452,7 +452,7 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
   const cmds = testCommandsFor(b, t, changed)
   // T-1358: which test sets ran and which were skipped, saved on the try (only when the board or project has test sets)
   const plan = hasTestSets(b, t) ? testPlan(b, t, changed) : []
-  const testsOn = (failedAt?: number, same?: boolean): { tests?: RunTests } => (plan.length && cmds.length ? { tests: { parts: testParts(plan, cmds, failedAt), ...(same ? { same: true as const } : {}) } } : {})
+  const testsOn = (failedAt?: number, same?: boolean): { tests?: RunTests } => (plan.length ? { tests: { parts: testParts(plan, cmds, failedAt), ...(same ? { same: true as const } : {}) } } : {})
   // T-527: the code about to be tested (its git tree, the target merged in). When this same tree already passed
   // these same test commands, the run is skipped. Unknown (git could not tell): the tests run as usual.
   const tree = testsRun && cmds.length ? await testedTree($, candidate, dir) : ''

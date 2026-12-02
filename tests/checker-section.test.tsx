@@ -216,7 +216,13 @@ test('T-1358: the Claude Code panel shows the tests line under the try in Runs a
   await ui.unmount()
 })
 
-test('T-1358: with no test sets saved, the Claude Code panel shows no tests line', async ($, on) => {
+test('T-1358: the Tests row shows only the last try\'s tests, never an older try\'s', async ($, on) => {
+  const old = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(textOf(section(await old.drawn(), 'Details')!)).not.toContain('Tests:')
+  await old.unmount()
+})
+
+test('T-1358: with no test sets saved, the Claude Code panel shows no tests line (none saved at all)', async ($, on) => {
   seed(on, TASK())
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const tree = await ui.drawn()
