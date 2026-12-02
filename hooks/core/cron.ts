@@ -69,7 +69,9 @@ export function parseCron(text: string): CronSpec | null {
   const dowRaw = fieldOf(dw, 0, 7, DAYS, 0)
   if (!minute || !hour || !dom || !month || !dowRaw) return null
   const dow = [...new Set(dowRaw.map(n => n % 7))].sort((a, b) => a - b)
-  return { text: parts.join(' '), minute, hour, dom, month, dow, domStar: dm.startsWith('*'), dowStar: dw.startsWith('*') }
+  const spec: CronSpec = { text: parts.join(' '), minute, hour, dom, month, dow, domStar: dm.startsWith('*'), dowStar: dw.startsWith('*') }
+  // a cron that never happens (0 0 31 2 *) is as bad as one that does not parse
+  return cronNext(spec, Date.now()) === null ? null : spec
 }
 
 function dayMatches(c: CronSpec, day: Date): boolean {
@@ -111,7 +113,8 @@ export function cronNext(c: CronSpec, fromMs: number): number | null {
  * With `everyMinutes` the cron times are a window: the first cron time at least that long after the run.
  */
 export function cronAfterRun(c: CronSpec, everyMinutes: number, lastMs: number): number | null {
-  return cronNext(c, everyMinutes >= 1 ? lastMs + everyMinutes * 60_000 : lastMs + 1)
+  // the scout starts a few seconds after its cron time: count the gap from that minute, or equal gaps skip every other slot
+  return cronNext(c, everyMinutes >= 1 ? Math.floor(lastMs / 60_000) * 60_000 + everyMinutes * 60_000 : lastMs + 1)
 }
 
 /**
