@@ -637,7 +637,7 @@ with a picture.
 | 5 | Worker → plugin: a question | A call to the `ask_owner` tool, with the question and 2 to 6 choices if it likes, and then it stops. Text in the report is never read as a question | The task goes to `waiting` (NEEDS YOU), you hear "needs you", and the lead gets an urgent update (see 9) |
 | 6 | Worker → plugin: a file request | An edit outside its file list is refused by the scope check | The task goes to `waiting`; you allow or refuse on the task page, or the lead does |
 | 7 | Plugin → checker | The checker's prompt: the task, the diff, the `checker` role's checklist, and the rule to end with `OK` or a `Problems:` block. It runs only when the `checker` setting is on, after the commit, scope and secret check | The checker reads, probes in throwaway files, and answers |
-| 8 | Checker → plugin | Its last line is `OK`, or a final block: a line `Problems:` and then one `- ` line per problem (optional `Learned:` lines may follow). Any other text is read as problems too. An empty answer, a stop, a time-out or a failed start is "no verdict" | `OK`: the task joins the merge queue. Problems: the report goes to a new worker as the next try (one of the `auto_retries`). No verdict: the task is tested, then waits for your review instead of merging |
+| 8 | Checker → plugin | Its last line is `OK`, or a final block: a line `Problems:` and then one `- ` line per problem (optional `Learned:` lines may follow). Any other text is read as problems too, except two cases. A checker symcc stopped, or whose whole answer is just `stopped`, is replaced. An empty answer, the exact line `Problems: none shown, but unfinished`, a time-out or a failed start is "no verdict" | `OK`: the task joins the merge queue. Problems: the report goes to a new worker as the next try (one of the `auto_retries`). Replaced: a fresh checker starts on the same try, with no send-back counted. No verdict: the task is tested, then waits for your review instead of merging |
 | 9 | Plugin → lead: the board update | One prompt starting `[symcc] Board update:` (details below) | The lead decides what happens next on the board and tells you in one line per task, or, for good news only, just writes the one line |
 | 10 | Plugin → lead: your own board actions | Short "Meanwhile (nothing to answer)" lines at the top of the next update, or attached to your next chat message if that comes first. At most 10 at a time; the rest wait | The lead takes them into account; it has nothing to answer |
 | 11 | Scout → lead | When a scout finds something (it answers `NOTHING` when not, and then nothing is sent): `Scout "<name>" found N things. Its report: …`, as a normal line in the board update. It reminds the lead that a finding is a rough idea: before adding a task, write it properly (files, a "Done when" line naming the test, role and kind), check the code, or put it in the backlog or add an investigation | The lead adds tasks, or tells you what matters, or ignores it |
@@ -728,10 +728,13 @@ recorded time). A process that took over a reused number is never stopped.
   as one of the `auto_retries`. The task never joins the merge queue, so no tests run for that try.
   After 2 send-backs there is no new try on its own: the task waits for you with Merge as is (on
   to the tests, no checker), Keep fixing (one more try with the checker's report) or Drop.
-- **No answer** (the checker was stopped, ran longer than `max_minutes`, or could not start): the
-  task joins the merge queue for its tests, and then waits for your review instead of merging.
-- After a reload while a checker ran, the task gets a new checker on the same work (no retry
-  counted), and then joins the queue as above.
+- **Stopped:** symcc stopped the checker (in this copy of symcc or another one, for example after a
+  reload), or its whole answer is just `stopped`. The task gets a fresh checker on the same try. No
+  send-back is counted. (When you stopped or dropped the task itself, it simply stops.)
+- **No verdict** (an empty answer, an answer with the exact line `Problems: none shown, but
+  unfinished`, a checker that ran longer than `max_minutes`, or one that could not start): the task
+  joins the merge queue for its tests, and then waits for your review instead of merging.
+- Any other answer is read as before: a last line of `OK` is OK, and anything else is problems.
 - **Skipped** for investigations and for changes that touch only prose or media. Only these count:
   `README`, `CHANGELOG`, `LICENSE`-style names (no extension, `.txt` or `.rst`), `.md` files that are not
   instructions for agents, and images, video, audio, subtitles and fonts. A `.md` file is instructions
