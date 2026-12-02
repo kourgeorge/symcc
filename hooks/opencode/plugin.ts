@@ -216,7 +216,7 @@ export function symccServer(o: ServerOptions = {}): OcServerPlugin {
       const kindOf = (sessionID: string) => ctx.session.get({ sessionID }).then(i => i.metadata?.symcc)
       // the guard first, so a session's edits are judged from the start (an unknown project refuses nothing); a
       // session made for one of symcc's agents that symcc has no record of now is refused edits and shell (T-555)
-      regs.push(await ctx.permission.hook('evaluate', onEvaluate(host, dir, kindOf)))
+      regs.push(await ctx.permission.hook('evaluate', onEvaluate(host, dir, kindOf, lead)))
       regs.push(await ctx.tool.hook('execute.before', onToolBefore(host, dir, kindOf)))
       // symcc's tools and slash commands (tools.ts), before the engine starts, as Claude Code registers them first;
       // a guard-only copy answers its lead tools and commands that the board runs from the main folder
@@ -233,6 +233,8 @@ export function symccServer(o: ServerOptions = {}): OcServerPlugin {
           const isLead = e.sessionID === lead()
           const caller = isLead ? 'lead' : await callerOf(host, e.sessionID, () => kindOf(e.sessionID))
           for (const name of hiddenTools(caller)) delete e.tools[name]
+          // T-1360: only the lead asks the owner with OpenCode's question form; a symcc agent isn't even offered it
+          if (caller === 'worker' || caller === 'scout' || caller === 'checker') delete e.tools.question
           if (!isLead || !running) return
           const guide = await leadGuideText(host).catch(() => undefined)
           if (guide) e.system.push({ type: 'text', text: guide, metadata: { symcc: 'lead-guide' } })

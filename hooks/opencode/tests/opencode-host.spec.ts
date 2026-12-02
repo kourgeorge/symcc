@@ -1287,6 +1287,51 @@ test('each session is offered only the symcc tools it may call, and the lead get
   }
 }, TEST_MS)
 
+test("T-1360: OpenCode's question tool is allowed in the lead's session and refused (and not offered) in a worker's, scout's and checker's", async () => {
+  reset()
+  const p = await project()
+  try {
+    const f = fakeSessions()
+    const plugin = symccServer({ engine: SYMCC_ENGINE, hostOptions: { say: () => undefined, sessionId: 'opencode-question' } })
+    const c = fakeCtx(p.main, f.api)
+    const end = await plugin.setup(c.ctx)
+    await until(() => S.startupDone === true)
+    const lead = f.lead(p.main)
+    await c.hooks.prompt!({ sessionID: lead })
+    const asks = async (sessionID: string) => {
+      const e: OcPermissionEvaluation = { sessionID, action: 'question', resources: ['*'], effect: 'ask' }
+      await c.hooks.evaluate!(e)
+      return e
+    }
+    expect((await asks(lead)).effect).toBe('allow')
+    // a session that is none of symcc's agents (the owner's other chat) is left to OpenCode
+    expect((await asks('ses_owner')).effect).toBe('ask')
+    workers.set('ses_w2', { task: 'T-1', worktree: p.wt, branch: 'symcc/T-1', since: Date.now() })
+    scoutRuns.set('ses_scout', 'tests')
+    f.sessions.set('ses_meta', { info: { id: 'ses_meta', metadata: { symcc: 'checker' }, location: { directory: p.main } }, looksLeft: 0, messages: [] })
+    for (const id of ['ses_w2', 'ses_scout', 'ses_meta']) {
+      const e = await asks(id)
+      expect(e.effect).toBe('deny')
+      expect(String(e.message)).toContain('ask_owner')
+      const offered: OcSessionContext = { sessionID: id, agent: 'build', system: [], tools: { question: { description: 'q', input: {} }, edit: { description: 'e', input: {} } } }
+      await c.hooks.context!(offered)
+      expect(Object.keys(offered.tools)).toEqual(['edit'])
+    }
+    // the lead keeps it in its tools, and the agents' own session rule (AGENT_PERMISSIONS) still denies it
+    const toLead: OcSessionContext = { sessionID: lead, agent: 'build', system: [], tools: { question: { description: 'q', input: {} } } }
+    await c.hooks.context!(toLead)
+    expect(Object.keys(toLead.tools)).toEqual(['question'])
+    expect(AGENT_PERMISSIONS).toEqual([{ action: 'question', resource: '*', effect: 'deny' }])
+    // the lead's guide in OpenCode says to ask the owner with the question tool
+    expect(toLead.system.map(x => x.text).join('\n')).toContain('with the question tool')
+    await settle()
+    await end!()
+    await settle()
+  } finally {
+    await finish(p)
+  }
+}, TEST_MS)
+
 test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI or web page, T-888) answers for the owner in a normal chat message the web page shows, a board panel press (PANEL_MARK) in a synthetic note that wakes nobody, /symcc is the text board, and the help has no Claude-panel lines', async () => {
   reset()
   const p = await project()

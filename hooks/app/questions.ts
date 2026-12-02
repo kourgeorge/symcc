@@ -20,15 +20,38 @@ const restOnBoard = (a: string) => a.split(',').some(p => squash(p).toLowerCase(
 /** T-1098: the host's pop-up question tool, or '' when the owner writes from a chat app (the pop-up is invisible there: numbered plain text instead). */
 export const popup = (): string => (S.chat ? '' : S.W.askPopup)
 
+/** T-1360: OpenCode's built-in question tool: a form with a header, the question, choice buttons and always a free-text box. */
+export const FORM_TOOL = 'question'
+
+/**
+ * T-1360: the host's question form the lead asks the owner with (OpenCode's `question` tool), or '' when the host has
+ * none, or a pop-up tool (popup()) does the job, or the owner writes from a chat app. Unlike the pop-up, symcc doesn't
+ * see the form: the lead puts the owner's pick into the task or board question itself, as it does a chat answer.
+ */
+export const form = (): string => (!S.chat && !S.W.askPopup && S.W.updateWith === 'opencode' ? FORM_TOOL : '')
+
 /** What ends a chat question: how to answer in a chat app, else that the owner can also answer on the board. */
 export const answerTail = (): string => (S.chat ? 'reply with the number or your own words' : 'or answer on the board')
 
 /** How the lead offers n options in the chat: with the host's pop-up question tool (it takes at most 4, so with
- *  more the first 3 plus "the rest on the board"), or as numbered plain chat text when the host has none (T-570). */
+ *  more the first 3 plus "the rest on the board"), with the host's question form (T-1360), or as numbered plain chat
+ *  text when the host has none (T-570). */
 export const optionsVia = (n: number): string =>
   popup()
     ? `with ${popup()}${n > 4 ? ` (it takes at most 4 options: show the first 3 plus "${REST_ON_BOARD}", or the owner types one under Other)` : ''}`
-    : 'as numbered plain chat text'
+    : form()
+      ? `with the ${form()} tool (one question in the form, the options as its choices)`
+      : 'as numbered plain chat text'
+
+/**
+ * T-1360: what a lead note adds when the question is asked with the question form: one question per form with the task
+ * id as its header, a dismissed form changes nothing (the question stays on the board), and the owner's pick or typed
+ * answer goes into the task as a chat answer (the note says how). '' when there is no form.
+ */
+export const formTail = (id: string): string =>
+  form()
+    ? ` Ask it with the ${form()} tool: one question per form, the header ${id}, the options as its choices (the owner can always type their own words). Their pick or typed answer counts as a chat answer. If they dismiss the form, put nothing in: the question stays on the board for them.`
+    : ''
 
 /** After "If they answer on the board first …": with a pop-up, one whose header is task `id` is tied to its board question (T-579); '' with none. */
 export const popupTied = (id: string): string =>
