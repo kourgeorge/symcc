@@ -67,7 +67,7 @@ export function ScoutItem({ ctx, scout, findings }: { ctx: Ctx; scout: PanelScou
         </dd>
         <dt>Model</dt>
         <dd>
-          <Select combobox label={`${scout.name}'s model`} value={model} options={modelOptions(ctx.lead.models, model)} onChange={v => (setModel(v), set('model', v))} />
+          <Select combobox label={`${scout.name}'s model`} value={model} options={modelOptions(ctx, model)} onChange={v => (setModel(v), set('model', v))} />
         </dd>
         <dt>Findings</dt>
         <dd>

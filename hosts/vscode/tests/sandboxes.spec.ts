@@ -510,7 +510,7 @@ test("serve's ready line says what became of --sandbox on, and a notice tells th
       const lines = r.stdout.split('\n').filter(Boolean).map(l => JSON.parse(l) as Line)
       return { ready: lines[0], notices: lines.filter(l => l.event === 'editor' && l.action?.do === 'notify').map(l => l.action) }
     }
-    const ready = { event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: true, undoCheck: true } }
+    const ready = { event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: true, undoCheck: true }, models: true }
     expect(await serve([])).toEqual({ ready, notices: [] })
     expect(await serve(['--sandbox', 'off'])).toEqual({ ready, notices: [] })
     expect(await serve(['--agents', 'copilot', '--sandbox', 'on'])).toEqual({

@@ -4,7 +4,7 @@
 // an input-coloured box, the lead's answers as plain text, and its work folded run by run above each answer
 // ("Thought for 12s", "Ran 3 commands") that opens to the steps. While the lead works, Enter puts a message into its
 // running turn, Alt+Enter queues it for after, and Esc stops it.
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
 import {
   ActionBarPrimitive,
   AssistantRuntimeProvider,
@@ -24,6 +24,7 @@ import {
 import type { AgentChoice, ChatImage, ChatItem, LeadSettings, ModelInfo, PanelLane, PanelNews, PanelStep, SlashItem } from '../../protocol'
 import { LEAD_AGENT, turnSteps } from '../../steps'
 import { ask, tell } from './bridge'
+import { modelGroups } from './models'
 import { Icon, Linked, Mark, Markdown, clock, dayWord, duration, tokensWord, useNow } from './parts'
 import { stepGroups, stepIcon, toolsWords, type StepGroup } from './session'
 
@@ -510,7 +511,11 @@ function ModelPicker({ settings, models, agents }: { settings: LeadSettings; mod
   const chosen = models.find(m => m.id === settings.model?.id)
   const params = paramsOf(settings)
   const q = find.trim().toLowerCase()
-  const shown = q ? models.filter(m => m.label.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)) : models
+  const shown = q ? models.filter(m => m.label.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || !!m.provider?.toLowerCase().includes(q)) : models
+  // the owner's own models come after the account's, each provider's under its name
+  const groups = modelGroups(shown)
+  const named = groups.some(g => g.provider)
+  const account = agents.list.find(a => a.id === agents.current)?.name ?? 'This account'
   const pick = (m: ModelInfo | undefined) => tell({ type: 'lead-set', settings: settingsFor(m, m ? (defaultVariant(m)?.params ?? {}) : {}, settings.mode) })
   const options = chosen?.options.filter(o => o.values.length > 1) ?? []
   const variant = chosen?.variants.find(v => sameParams(v.params, params))
@@ -529,16 +534,25 @@ function ModelPicker({ settings, models, agents }: { settings: LeadSettings; mod
             </button>
           </li>
         )}
-        {shown.map(m => (
-          <li key={m.id}>
-            <button type="button" className="menu-item" aria-current={m.id === chosen?.id || undefined} onClick={() => pick(m)} title={m.description ?? m.id}>
-              <span>
-                <b>{m.label}</b>
-                {defaultVariant(m)?.maxMode && <em>Max</em>}
-              </span>
-              {m.id === chosen?.id && <Icon name="check" />}
-            </button>
-          </li>
+        {groups.map(g => (
+          <Fragment key={g.provider ?? ''}>
+            {named && (
+              <li className="menu-group" role="presentation">
+                {g.provider ?? account}
+              </li>
+            )}
+            {g.models.map(m => (
+              <li key={m.id}>
+                <button type="button" className="menu-item" aria-current={m.id === chosen?.id || undefined} onClick={() => pick(m)} title={m.description ?? m.id}>
+                  <span>
+                    <b>{m.label}</b>
+                    {defaultVariant(m)?.maxMode && <em>Max</em>}
+                  </span>
+                  {m.id === chosen?.id && <Icon name="check" />}
+                </button>
+              </li>
+            ))}
+          </Fragment>
         ))}
         {!shown.length && <li className="menu-none">{models.length ? 'No model by that name.' : 'The models show once symcc has listed them.'}</li>}
       </ul>

@@ -2,11 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { EditorSettingKey, EditorSettings, EngineState } from '../../contract'
-import type { AgentChoice, BoardPage, ModelInfo, PanelSetting, PanelSettingGroup, PanelView } from '../../protocol'
+import type { AgentChoice, BoardPage, PanelSetting, PanelSettingGroup, PanelView } from '../../protocol'
 import type { EditorInfo, Lead, Say } from './App'
 import { ask, onMessage, tell } from './bridge'
 import { Icon } from './parts'
 import { Button, Checkbox, Option, SingleSelect, Textfield, focusMe, valueOf } from './ui'
+import { modelOf } from '../../providers'
+import { modelGroups } from './models'
 
 /** The extension's own settings as symcc.* holds them when the owner set none (../package.json). */
 export const MACHINE_DEFAULT: Required<EditorSettings> = {
@@ -80,7 +82,7 @@ export const baseName = (p: string) => trimPath(p).split(/[\\/]/).pop() || p
 export const domId = (key: string) => `settings-${key.replace(/[^\w-]/g, '-')}`
 
 export type Engine = { state: EngineState['state']; restarts: number }
-export type Scope = 'board' | 'machine'
+export type Scope = 'board' | 'machine' | 'secret'
 
 /** What every part of the page reads. */
 export type Ctx = {
@@ -122,9 +124,9 @@ export function useEngine(): Engine {
 
 export type Said = { busy: boolean; text: string; bad?: boolean }
 
-/** How the latest change of one control went: on its way, then serve's answer (gone after a while), or what went wrong. */
-export function useSaid() {
-  const [said, setSaid] = useState<Said | null>(null)
+/** How the latest change of one control went: on its way, then serve's answer (gone after a while), or what went wrong; `first`: a line to start with. */
+export function useSaid(first: Said | null = null) {
+  const [said, setSaid] = useState<Said | null>(first)
   useEffect(() => {
     if (!said || said.busy || said.bad) return
     const t = setTimeout(() => setSaid(s => (s === said ? null : s)), SAID_MS)
@@ -212,6 +214,7 @@ export const restartWords = (running: number) => `Changing this restarts symcc: 
 export const SCOPE: Record<Scope, { word: string; title: (dir: string) => string }> = {
   board: { word: 'Board', title: dir => `Kept in the board's file, ${dir}/board.json: the same in every window on this project` },
   machine: { word: 'This machine', title: () => "Kept in this editor's own settings (symcc.*), not in the project" },
+  secret: { word: 'This machine', title: () => "Kept in this editor's secret storage, never in a settings file or the project" },
 }
 
 /**
@@ -665,8 +668,17 @@ export function MachineItem<K extends EditorSettingKey>({ ctx, k, about = true, 
   )
 }
 
-/** "Default", the account's models, and the value in use when the list lacks it. */
-export function modelOptions(models: ModelInfo[], value: string): Opt[] {
-  const list: Opt[] = [{ value: '', label: 'Default', description: "The agents' own default: Composer 2.5 on Cursor's, Auto on GitHub Copilot's" }, ...models.map(m => ({ value: m.id, label: m.label, description: m.description ?? m.id }))]
-  return value && !list.some(o => o.value === value) ? [...list, { value, label: value, description: "Not in this account's list of models" }] : list
+/**
+ * "Default", the account's models, the owner's own after them with their provider's name (two can name a model the
+ * same), and the value in use when the list lacks it: one of the owner's (its provider switched off, or a symcc that
+ * doesn't list them yet) by its name.
+ */
+export function modelOptions(ctx: Ctx, value: string): Opt[] {
+  const list: Opt[] = [
+    { value: '', label: 'Default', description: "The agents' own default: Composer 2.5 on Cursor's, Auto on GitHub Copilot's" },
+    ...modelGroups(ctx.lead.models).flatMap(g => g.models.map(m => (g.provider ? { value: m.id, label: `${m.label} · ${g.provider}`, description: m.id } : { value: m.id, label: m.label, description: m.description ?? m.id }))),
+  ]
+  if (!value || list.some(o => o.value === value)) return list
+  const own = modelOf(value, ctx.editor?.models?.providers ?? [])
+  return [...list, own ? { value, label: `${own.model.name || own.model.id} · ${own.provider.name}`, description: own.provider.off ? `${own.provider.name} is switched off under Models` : value } : { value, label: value, description: "Not in this account's list of models" }]
 }

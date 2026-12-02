@@ -1,9 +1,11 @@
 // A stand-in for the extension in a plain browser: demo data (made up, for looking at the panel) and replies that
 // act like the engine's, so every card and button can be tried. Loaded before the webview's bridge.
-import type { BoardPage } from '../../contract'
+import type { BoardPage, Provider, ProviderModel } from '../../contract'
 import type { ChatItem, FromWebview, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelOrgNote, PanelSettings, PanelStep, PanelTask, PanelView, PanelWorktree, SlashItem, ToWebview } from '../../protocol'
 import { copilotModels } from '../../copilot-models'
-import { board, copies, editor, kinds, projects, roles, scouts, setKinds, setProjects, setRoles, setScout, settings } from './fake-settings'
+import { providerModelInfos, providersFrom, type ProviderCheckStep } from '../../providers'
+import { keyWords } from '../webview/models'
+import { board, copies, editor, kinds, projects, roles, scouts, secrets, setKinds, setProjects, setRoles, setScout, settings, withKeys } from './fake-settings'
 
 const now = Date.now()
 const m = (min: number) => now - min * 60_000
@@ -25,9 +27,11 @@ const oldExtension = new URLSearchParams(location.search).get('editor') === 'non
 /**
  * For looking at a page: ?click=<selector> clicks something on it (a task's row on the Board, the model chip on Now).
  * On the Settings page it also scrolls to what it clicked, ?q= types a search, ?at=safety picks a section in its table
- * of contents and ?open=role:general opens a row. A headless screenshot is taken once the page has loaded, so each step
- * runs the moment what it needs is drawn, not after a timer.
+ * of contents, ?open=role:general opens a row and ?press=<a button's words> presses that button in the opened row
+ * (Fetch models). A headless screenshot is taken once the page has loaded, so each step runs the moment what it needs
+ * is drawn, not after a timer.
  */
+const press = new URLSearchParams(location.search).get('press')
 function shot() {
   const q = new URLSearchParams(location.search)
   const find = q.get('q')
@@ -62,7 +66,10 @@ function shot() {
       row?.querySelector<HTMLElement>('.set-row-head')?.click()
       when(
         () => row?.querySelector('.set-edit'),
-        () => row?.scrollIntoView({ block: 'start' }),
+        () => {
+          row?.scrollIntoView({ block: 'start' })
+          if (press) [...(row?.querySelectorAll<HTMLElement>('vscode-button, button') ?? [])].find(b => b.textContent?.trim().startsWith(press))?.click()
+        },
       )
     },
   )
@@ -384,6 +391,53 @@ const AGENTS = [
   { id: 'cursor', name: 'Cursor' },
   { id: 'copilot', name: 'GitHub Copilot' },
 ]
+
+/** The account's models, then the owner's own of the providers that are on, as serve lists them. */
+const modelList = (): ModelInfo[] => [...(copilot ? copilotList : models), ...providerModelInfos(editor.models?.providers ?? [])]
+
+const listed = (...ids: string[]): ProviderModel[] => ids.map(id => ({ id }))
+/** What each demo endpoint lists for Fetch models: a big server's many models on the lab one (and on a new one), a few elsewhere. */
+const LISTED: Record<string, ProviderModel[]> = {
+  lab: [
+    { id: 'Qwen/Qwen3-Coder-30B-A3B-Instruct', contextTokens: 262144 },
+    { id: 'Qwen/Qwen3-Coder-480B-A35B-Instruct', contextTokens: 262144 },
+    { id: 'Qwen/Qwen3-235B-A22B-Instruct-2507', contextTokens: 262144 },
+    { id: 'Qwen/Qwen3-32B', contextTokens: 131072 },
+    { id: 'openai/gpt-oss-120b', contextTokens: 131072 },
+    { id: 'openai/gpt-oss-20b', contextTokens: 131072 },
+    { id: 'deepseek-ai/DeepSeek-V3.1', contextTokens: 163840 },
+    { id: 'deepseek-ai/DeepSeek-R1-Distill-Llama-70B', contextTokens: 131072 },
+    { id: 'meta-llama/Llama-3.3-70B-Instruct', contextTokens: 131072 },
+    { id: 'meta-llama/Llama-4-Scout-17B-16E-Instruct', contextTokens: 327680, vision: true },
+    { id: 'mistralai/Devstral-Small-2507', contextTokens: 131072 },
+    { id: 'mistralai/Mistral-Small-3.2-24B-Instruct-2506', contextTokens: 131072, vision: true },
+    { id: 'google/gemma-3-27b-it', contextTokens: 131072, vision: true },
+    { id: 'zai-org/GLM-4.5-Air', contextTokens: 131072 },
+    ...listed('ibm-granite/granite-4.0-h-small', 'microsoft/phi-4', 'nvidia/Llama-3.3-Nemotron-Super-49B-v1.5', 'moonshotai/Kimi-K2-Instruct', 'BAAI/bge-m3', 'intfloat/e5-mistral-7b-instruct'),
+  ],
+  azure: [{ id: 'gpt-5-mini', contextTokens: 400000, vision: true }, { id: 'gpt-5', contextTokens: 400000, vision: true }, { id: 'gpt-4.1', contextTokens: 1047576, vision: true }],
+  openai: listed('gpt-5.1', 'gpt-5', 'gpt-5-mini', 'gpt-4.1'),
+  ollama: listed('llama3.3:70b', 'qwen3:32b', 'gemma3:27b', 'deepseek-r1:32b'),
+}
+
+/** Provider `p` checked as serve does it: its address, its key (one that needs a key and has none stops there), then its models or one answer. */
+function checked(p: Provider, what: 'models' | 'test', model?: string): { steps: ProviderCheckStep[]; models?: ProviderModel[]; text: string } {
+  const host = /^\w+:\/\/([^/]+)/.exec(p.baseUrl)?.[1] ?? p.baseUrl
+  const has = secrets.has(p.id)
+  const steps: ProviderCheckStep[] = [{ step: 'Address', ok: true, text: `${host} answered`, ms: 38 }]
+  if (!has && keyWords(p, false).warn) {
+    steps.push({ step: 'Key', ok: false, text: `${p.name} asks for a key, and none is set: set its key, then check again.`, ms: 112 })
+    return { steps, text: 'The check stopped at the key.' }
+  }
+  steps.push({ step: 'Key', ok: true, text: has ? 'the key was taken' : 'the server asked for none', ms: 9 })
+  if (what === 'models') {
+    const list = LISTED[p.id] ?? LISTED.lab!
+    steps.push({ step: 'Models', ok: true, text: `the server lists ${list.length}`, ms: 164 })
+    return { steps, models: list, text: `Found ${list.length} models.` }
+  }
+  steps.push({ step: 'Answer', ok: true, text: `${model} said “Ready.” through the agents' runtime`, ms: 1730 })
+  return { steps, text: `${model} answered.` }
+}
 const send = (msg: ToWebview) => window.dispatchEvent(new MessageEvent('message', { data: msg }))
 const later = (ms: number, fn: () => void) => setTimeout(fn, ms)
 let busy = state === 'busy'
@@ -399,7 +453,7 @@ window.acquireVsCodeApi = () => ({
       send({ type: 'view', view: view() })
       send({ type: 'steps', all: busy ? { ...steps, lead: [...steps.lead!, ...leadTurn()] } : steps })
       send({ type: 'lead', settings: lead })
-      send({ type: 'models', models: copilot ? copilotList : models })
+      send({ type: 'models', models: modelList() })
       send({ type: 'slash', items: slash })
       send({ type: 'agents', list: AGENTS, current: copilot ? 'copilot' : 'cursor' })
       editor.settings.agents = copilot ? 'copilot' : 'cursor'
@@ -409,6 +463,27 @@ window.acquireVsCodeApi = () => ({
       return
     }
     if (msg.type === 'restart' || msg.type === 'log' || msg.type === 'session' || msg.type === 'open-file' || msg.type === 'open-board' || msg.type === 'open-settings') return
+    // the extension keeps what is well formed in symcc.providers and tells the page again; serve lists its models again
+    if (msg.type === 'providers-set') {
+      if (!editor.models) return
+      editor.models = { ...editor.models, ...providersFrom(msg.providers) }
+      withKeys()
+      return void later(250, () => (send({ type: 'editor', ...editor }), send({ type: 'models', models: modelList() })))
+    }
+    // the editor's masked input, where the owner types the key (here at once), or the key deleted
+    if (msg.type === 'api-key') {
+      if (!editor.models) return
+      editor.models = { ...editor.models, ...(msg.provider === 'cursor' ? { cursorKey: !msg.forget } : {}) }
+      if (msg.provider !== 'cursor') void (msg.forget ? secrets.delete(msg.provider) : secrets.add(msg.provider))
+      withKeys()
+      return void later(msg.forget ? 150 : 900, () => send({ type: 'editor', ...editor }))
+    }
+    // serve sends the steps first, then answers; at once for a screenshot (?press=), which can't wait for a timer
+    if (msg.type === 'provider-check') {
+      const r = checked(msg.provider, msg.what, msg.model)
+      const answer = () => (send({ type: 'provider-checked', id: msg.id, provider: msg.provider.id, steps: r.steps, ...(r.models ? { models: r.models } : {}) }), send({ type: 'reply', id: msg.id, ok: true, text: r.text }))
+      return press ? answer() : void later(msg.what === 'test' ? 1400 : 700, answer)
+    }
     // the extension writes symcc.<key>; one serve runs with restarts it, so the board comes again with it
     if (msg.type === 'editor-setting') {
       editor.settings = { ...editor.settings, [msg.key]: msg.value }

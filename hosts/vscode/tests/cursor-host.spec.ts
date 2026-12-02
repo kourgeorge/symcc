@@ -1118,7 +1118,7 @@ test("organizational memory on the panel: its notes newest first in the board's 
   }
 }, 60_000)
 
-test("the engine process's first line is ready, with symcc's version, the protocol number and what became of the three switches: each on unless it says off", async () => {
+test("the engine process's first line is ready, with symcc's version, the protocol number, what became of the three switches (each on unless it says off) and that it takes models lines", async () => {
   const repo = await scratchRepo()
   try {
     // stdin is empty, so the process ends right after it is ready
@@ -1127,10 +1127,11 @@ test("the engine process's first line is ready, with symcc's version, the protoc
       return JSON.parse(r.stdout.split('\n')[0] ?? '') as unknown
     }
     const version = (JSON.parse(await readFile(`${PLUGIN_ROOT}/.claude-plugin/plugin.json`, 'utf8')) as { version: string }).version
-    expect(await first()).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: true, undoCheck: true } })
+    expect(await first()).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: true, undoCheck: true }, models: true })
     expect(version).toMatch(/^\d+\.\d+\.\d+$/)
-    expect(await first('--tool-list', 'off', '--check-calls', 'off', '--undo-check', 'off')).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: false, checkCalls: false, undoCheck: false } })
-    expect(await first('--check-calls', 'off', '--tool-list', 'no', '--undo-check', 'on')).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: false, undoCheck: true } })
+    expect(await first('--tool-list', 'off', '--check-calls', 'off', '--undo-check', 'off')).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: false, checkCalls: false, undoCheck: false }, models: true })
+    expect(await first('--check-calls', 'off', '--tool-list', 'no', '--undo-check', 'on')).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: false, undoCheck: true }, models: true })
+    expect(await first('--models', 'stdin')).toEqual({ event: 'ready', version, protocol: PROTOCOL, safety: { toolList: true, checkCalls: true, undoCheck: true }, models: true })
   } finally {
     await rm(repo, { recursive: true, force: true })
   }

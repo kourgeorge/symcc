@@ -136,7 +136,27 @@ The extension's own settings are in the editor's Settings too:
 | `symcc.safety.undoCheck` | Give a worker a turn to undo its changes outside its task's files before it hands back. Off: the merge refuses such a try. On by default. |
 | `symcc.safety.sandbox` | Run each worker's shell commands in a sandbox where they can write only in its own folder and `/tmp` (Cursor's agents, on Linux with bubblewrap and on macOS). It limits where they write, not what they read or reach on the network. Off by default. |
 | `symcc.safety.sandboxWritable` | More folders those sandboxed commands may write, such as tool caches (`~/.npm`, `~/.bun/install/cache`). |
+| `symcc.providers` | Your own model providers: each one's address and models. Their keys are not here, but in the editor's secret storage (**symcc: Set an API key…**). |
 | `symcc.notify` | A notification when something new needs you while the board is out of view. |
+
+## Your own models
+
+Bring models of your own: an OpenAI-compatible server (vLLM, LiteLLM, LM Studio, a gateway), OpenAI, Azure OpenAI,
+Anthropic, Google Gemini or Ollama. Run **symcc: Add a model provider…**, or add one in the **Models** section of the
+board's Settings page. A provider has an address, a key when it takes one, and its models. On the Settings page,
+**Fetch models** asks the server for its list, and **Test connection** has a model answer one line.
+
+The board's model menus list your models under the provider's name: pick them for the lead and for the agents. A
+setting names one as `<provider id>/<model id>`, such as `lab/qwen3`. They run on GitHub Copilot's runtime, with
+Cursor's agents too, so they need the Copilot CLI (`npm install -g @github/copilot`).
+
+Keys are never in your settings. **symcc: Set an API key…** asks for one in the editor's masked input and keeps it in
+the editor's secret storage. symcc gets it on its input, never on a command line, in its environment, in a log or in a
+file. The same command keeps a **Cursor API key**, to run Cursor's agents on another account than the one you signed
+in with.
+
+Changing a provider or a key restarts nothing: the agents that start after it use it. A symcc too old to take your
+models is named in a message, with a button to update it.
 
 ## Updating
 

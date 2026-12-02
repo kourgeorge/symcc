@@ -3,8 +3,9 @@
 // once (wakeLead 'now'); messages for a busy lead wait and go together as its next turn, except an urgent one, which
 // is put into the running turn (steer): the owner's messages are, unless they ask to queue. The lead guide comes in
 // front of the chat's first message while symcc is on. The owner picks the model and mode of the lead's turns from the
-// chat (configure), and can stop or summarize it. A turn the agent service cut off is sent on (./retry.ts).
-import type { Sdk, SdkAgent, SdkImage, SdkModel, SdkRun, SdkRunResult, SdkSendOptions, SdkSettingSource, SdkStep, SdkTool, SdkToolGuard } from './sdk'
+// chat (configure), and can stop or summarize it. A turn the agent service cut off is sent on (./retry.ts). A model
+// its agent can't switch to (another runtime runs it) gets a new agent, and the chat a new conversation.
+import { NewAgentNeeded, type Sdk, type SdkAgent, type SdkImage, type SdkModel, type SdkRun, type SdkRunResult, type SdkSendOptions, type SdkSettingSource, type SdkStep, type SdkTool, type SdkToolGuard } from './sdk'
 import { RETRY_DELAYS_MS, pause, resumeText, serviceError, serviceErrorText } from './retry'
 
 /** Who a lead message is from: the owner typed it, or symcc sent it (a board update). */
@@ -18,6 +19,8 @@ export type LeadEvent =
   | { type: 'stopped' }
   | { type: 'summarized'; text: string }
   | { type: 'retry'; text: string }
+  /** the lead's conversation so far stays behind: its turns go on in a new one on `model`, `why` in a few words */
+  | { type: 'new-conversation'; model: string; why: string }
 
 /** Where a message to the lead went: it started a turn, went into the running one, or waits for the next. */
 export type LeadSent = 'started' | 'steered' | 'queued'
@@ -76,8 +79,23 @@ export function leadChat(o: LeadChatOptions): LeadChat {
   const waiting: { text: string; from: LeadFrom; images?: readonly SdkImage[] }[] = []
   let idleWaiters: (() => void)[] = []
   let choice: LeadChoice = { mode: 'agent' }
+  // the model the agent is made with, and whether it has had a turn (a conversation the owner would lose)
+  let agentModel = o.model
+  let talked = false
+  const runtime = (model: string) => o.sdk.runtimeOf?.(model).id ?? ''
 
-  const getAgent = () => (agent ??= o.sdk.create({ model: o.model, cwd: o.cwd, tools: o.tools(), disallowedTools: ['task'], ...(o.settings ? { settings: o.settings } : {}), ...(o.guard ? { guard: o.guard } : {}) }))
+  const getAgent = () => (agent ??= o.sdk.create({ model: agentModel, cwd: o.cwd, tools: o.tools(), disallowedTools: ['task'], ...(o.settings ? { settings: o.settings } : {}), ...(o.guard ? { guard: o.guard } : {}) }))
+
+  /** Lets go of the agent, so the next turn makes a new one on `model`; the chat hears of it when there was a conversation. */
+  async function newAgent(model: string, why: string) {
+    const old = agent
+    agent = undefined
+    agentModel = model
+    guided = false
+    if (talked) o.onEvent({ type: 'new-conversation', model, why })
+    talked = false
+    await (await old?.catch(() => undefined))?.close().catch(() => undefined)
+  }
 
   function settled() {
     if (running || waiting.length) return
@@ -94,21 +112,39 @@ export function leadChat(o: LeadChatOptions): LeadChat {
     stopped = false
     let started = false
     try {
-      const guide = guided ? undefined : await o.guide()
-      if (guide) guided = true
+      // the chat's own model, once its agent was made on another one, is named like any other
+      const model = choice.model ?? (agentModel === o.model ? undefined : { id: o.model })
+      const wanted = model?.id ?? o.model
+      if (runtime(wanted) !== runtime(agentModel)) {
+        if (agent) await newAgent(wanted, 'it runs on another runtime')
+        else agentModel = wanted
+      }
       const body = meanwhile?.text ? `${meanwhile.text}\n\n${text}` : text
-      const message = guide ? `${guide}\n\n---\n\n${body}` : body
+      const compose = async () => {
+        const guide = guided ? undefined : await o.guide()
+        if (guide) guided = true
+        return guide ? `${guide}\n\n---\n\n${body}` : body
+      }
+      const message = await compose()
       // every turn says its mode: the SDK keeps a turn's mode for the next ones, so after a plan turn a turn sent with
       // none would be a plan turn too, though the owner chose agent again
-      const how: SdkSendOptions = { ...(o.onStep ? { onStep: o.onStep } : {}), ...(choice.model ? { model: choice.model } : {}), mode: choice.mode }
+      const how: SdkSendOptions = { ...(o.onStep ? { onStep: o.onStep } : {}), ...(model ? { model } : {}), mode: choice.mode }
       const delays = o.retryDelaysMs ?? RETRY_DELAYS_MS
       for (let n = 0, say = message; ; n++) {
         let r: SdkRunResult | undefined
         let failed = ''
         try {
           const sent = n ? { ...how, force: true } : images?.length ? { ...how, images } : how
-          run = await (await getAgent()).send(say, sent)
+          run = await (await getAgent())
+            .send(say, sent)
+            .catch(async (err: unknown) => {
+              if (!(err instanceof NewAgentNeeded)) throw err
+              await newAgent(wanted, err.why)
+              if (!n) say = await compose()
+              return (await getAgent()).send(say, sent)
+            })
           started = true
+          talked = true
           r = await run.wait()
         } catch (err) {
           failed = (err as Error).message

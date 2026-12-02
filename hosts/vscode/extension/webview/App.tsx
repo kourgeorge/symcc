@@ -5,7 +5,7 @@
 // Settings and the Guide open in place of the tab's page, with no tab shown as selected.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelLane, PanelMode, PanelNeed, PanelOrgMem, PanelScout, PanelSize, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../../protocol'
-import type { EditorSettings } from '../../contract'
+import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep } from '../../steps'
 import { ask, onMessage, tell } from './bridge'
 import { LeadChat, useDismiss } from './chat'
@@ -26,8 +26,11 @@ export type Say = (text: string, bad?: boolean) => void
 export type Steps = Record<string, PanelStep[]>
 /** The lead chat's model and mode, the account's models, the slash commands, and whose agents run. */
 export type Lead = { settings: LeadSettings; models: ModelInfo[]; slash: SlashItem[]; agents: { list: AgentChoice[]; current: string } }
-/** What the extension tells of itself: its version, its settings (symcc.*), the workspace's folders and the symcc it runs; null from an extension from before. */
-export type EditorInfo = { version: string; settings: EditorSettings; folders: string[]; symcc?: { version: string; from: string; root: string } }
+/**
+ * What the extension tells of itself: its version, its settings (symcc.*), the workspace's folders, the symcc it runs
+ * and the owner's own model providers with which have a key; null from an extension from before.
+ */
+export type EditorInfo = Omit<Extract<ExtensionToWebview, { type: 'editor' }>, 'type'>
 
 /** The words of the board's empty list (hooks/core/panel.ts ALL_CLEAR). */
 const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what you want next.'] as const
@@ -60,7 +63,7 @@ export function useSymcc(onGo?: (page: Page, task?: string) => void) {
       else if (m.type === 'agents') setLead(l => ({ ...l, agents: { list: m.list, current: m.current } }))
       else if (m.type === 'worktrees') setTrees({ list: m.list, atMs: m.atMs, ...(m.error ? { error: m.error } : {}) })
       else if (m.type === 'go') go.current?.(m.page, m.task)
-      else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders, ...(m.symcc ? { symcc: m.symcc } : {}) })
+      else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders, ...(m.symcc ? { symcc: m.symcc } : {}), ...(m.models ? { models: m.models } : {}) })
     })
     tell({ type: 'ready' })
     return off
@@ -121,7 +124,8 @@ export function App() {
     setFocus(at.task ? { id: at.task } : null)
     setSection(at.section)
   }, [])
-  const { view, chat, busy, engine, network, steps, lead, trees, editor } = useSymcc((p, task) => go(p, task ? { task } : {}))
+  // the extension opens Settings at a section by naming it as the go message's task
+  const { view, chat, busy, engine, network, steps, lead, trees, editor } = useSymcc((p, task) => go(p, !task ? {} : p === 'settings' ? { section: task } : { task }))
   const [notice, say] = useNotice()
   const openTask = useCallback((id: string) => go('board', { task: id }), [go])
   const openSettings = useCallback((s?: string) => go('settings', s ? { section: s } : {}), [go])

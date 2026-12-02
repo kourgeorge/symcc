@@ -1,7 +1,8 @@
 // The Settings page's part of serve (../settings.ts, ../session.ts): the board's settings in the board's words, the
 // roles and task types with where each comes from, the projects, the scouts' settings and what limits the agents; and
 // what the page's changes do, each as the owner, through the engine's own paths (/symcc-settings, /symcc-scout, the
-// lead's settings tool with a project).
+// lead's settings tool with a project). Then the page's own plain parts (../extension/webview/models.ts): the Models
+// section's form of a provider, the models a server lists merged into it, and the model menus' groups.
 // Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
@@ -14,6 +15,8 @@ import { choiceNote, settingAbout } from '../../../hooks/core/setting-notes'
 import { defInput, openCursorSession, type CursorSession, type CursorSessionOptions } from '../session'
 import { panelKinds, panelProjects, panelRoles, settingGroups } from '../settings'
 import type { BoardPage, PanelSetting, PanelSettings } from '../protocol'
+import { PROVIDER_TEMPLATES, providerModelInfos, providersFrom, type Provider } from '../providers'
+import { OLD_SERVE, checkAnswer, draftProblems, draftProvider, keyWords, mergeModels, modelDraft, modelGroups, modelsToAdd, providerDraft, templateDraft, type ModelDraft } from '../extension/webview/models'
 import { fakeSdk, until, type Turn } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -375,3 +378,102 @@ test("in a folder with no board yet the page's changes are refused in the engine
     expect(opened).toEqual(['settings', undefined])
   })
 }, 60_000)
+
+const lab: Provider = {
+  id: 'lab',
+  name: 'Lab vLLM',
+  type: 'openai',
+  baseUrl: 'http://localhost:8000/v1',
+  headers: { 'X-Team': 'infra' },
+  models: [{ id: 'Qwen/Qwen3-32B', name: 'Qwen3 32B', contextTokens: 131072, efforts: ['low', 'medium', 'high'] }, { id: 'gpt-oss', vision: true }],
+}
+
+test("the Models section's form holds a provider as symcc.providers keeps it and saves it back the same; a new one starts from its template, with an id no other provider has", () => {
+  expect(draftProvider(providerDraft(lab))).toEqual(lab)
+  expect(draftProvider(providerDraft({ ...lab, off: true }), true)).toEqual({ ...lab, off: true })
+  // what the page sends is what the extension keeps: providersFrom changes nothing of it
+  expect(providersFrom([draftProvider(providerDraft(lab))])).toEqual({ providers: [lab], problems: [] })
+  const d = providerDraft(lab)
+  const edited = draftProvider({ ...d, name: ' ', baseUrl: 'http://localhost:8000/v1/', wireApi: 'responses', azureApiVersion: '2025-04-01-preview', headers: [...d.headers, { name: ' ', value: '' }], models: [{ ...d.models[0]!, name: 'Qwen/Qwen3-32B', contextTokens: ' 4096 ', outputTokens: '0' }] })
+  expect(edited).toEqual({ id: 'lab', name: 'lab', type: 'openai', baseUrl: 'http://localhost:8000/v1', wireApi: 'responses', headers: { 'X-Team': 'infra' }, models: [{ id: 'Qwen/Qwen3-32B', contextTokens: 4096, efforts: ['low', 'medium', 'high'] }] })
+  // only Azure keeps an API version; Anthropic and Google take no wire API
+  expect(draftProvider({ ...d, type: 'azure', azureApiVersion: '2025-04-01-preview' }).azureApiVersion).toBe('2025-04-01-preview')
+  expect(draftProvider({ ...d, type: 'anthropic', wireApi: 'responses' }).wireApi).toBe(undefined)
+  const template = (id: string) => PROVIDER_TEMPLATES.find(t => t.id === id)!
+  expect(templateDraft(template('openai'), ['lab'])).toEqual({ id: 'openai', name: 'OpenAI', type: 'openai', baseUrl: 'https://api.openai.com/v1', wireApi: 'responses', azureApiVersion: '', headers: [], models: [] })
+  expect(templateDraft(template('ollama'), ['ollama', 'ollama-2']).id).toBe('ollama-3')
+  // a server of the owner's own is theirs to name
+  expect([templateDraft(template('compatible'), []).id, templateDraft(template('compatible'), []).name]).toEqual(['', ''])
+})
+
+test("the form says what stops a save, field by field: an id taken, reserved or malformed (only while the provider is new), an address left as the template's or no http address, a header that carries a key, a model with no id, listed twice or with tokens that are no number", () => {
+  const d = providerDraft(lab)
+  expect(draftProblems(d, ['azure'], false)).toEqual({})
+  // a saved provider's id can't change, so it isn't checked again
+  expect(draftProblems(d, ['lab'], false)).toEqual({})
+  expect(draftProblems({ ...d, id: '' }, [], true).id).toBe('Give it an id: 1 to 40 lower-case letters, digits and -.')
+  expect(draftProblems(d, ['lab'], true).id).toBe('A provider is named "lab" already.')
+  expect(draftProblems({ ...d, id: 'cursor' }, [], true).id).toBe('"cursor" names something else in symcc: choose another name.')
+  expect(draftProblems({ ...d, id: 'Lab' }, [], true).id).toMatch(/^"Lab" can't name a provider: /)
+  const at = (baseUrl: string) => draftProblems({ ...d, baseUrl }, [], false).baseUrl
+  expect([at('https://<host>/v1'), at('ftp://llm.example.com'), at('llm.example.com'), at('https://me:pw@llm.example.com/v1'), at(' ')]).toEqual([
+    'Put the real address in place of <host>.',
+    'Use an http or https address, such as https://llm.example.com/v1.',
+    'Use an http or https address, such as https://llm.example.com/v1.',
+    "The address holds a user name or password: keep the key in the provider's key instead.",
+    'Give the address of its API.',
+  ])
+  const headers = (...h: [string, string][]) => draftProblems({ ...d, headers: h.map(([name, value]) => ({ name, value })) }, [], false).headers
+  expect(headers(['authorization', 'Bearer x'])).toBe("Header authorization is left out: a key goes in the provider's key, kept in the editor's secret storage.")
+  expect([headers(['', 'x']), headers(['X-Team', 'a'], ['x-team', 'b']), headers(['X-Team', 'a'])]).toEqual(['Each header needs a name.', 'Two headers have the same name.', undefined])
+  const models = (...m: Partial<ModelDraft>[]) => draftProblems({ ...d, models: m.map(x => ({ ...modelDraft({ id: 'm' }), ...x })) }, [], false).models
+  expect([models({ id: ' ' }), models({ id: 'a' }, { id: 'a' }), models({ id: 'a', contextTokens: 'lots' }), models({ id: 'a', outputTokens: '128k' }), models({ id: 'a', contextTokens: '8192' })]).toEqual([
+    'Each model needs its id, as the server knows it.',
+    'Model a is listed twice.',
+    "Give a's tokens as a whole number, or leave them empty.",
+    "Give a's tokens as a whole number, or leave them empty.",
+    undefined,
+  ])
+})
+
+test("the models a server lists merge into the form: the ticked ones come after the owner's, which keep the owner's words and take the server's only where left empty; the chooser lists only what the form lacks, found by id or name", () => {
+  const have = [modelDraft({ id: 'qwen3', name: 'Mine' }), modelDraft({ id: 'llama' })]
+  const listed = [{ id: 'qwen3', name: 'Qwen 3', contextTokens: 131072 }, { id: 'llama', name: 'Llama', contextTokens: 8192, outputTokens: 2048 }, { id: 'gemma', name: 'Gemma 3', vision: true }, { id: 'phi' }]
+  expect(mergeModels(have, listed, ['gemma', 'qwen3'])).toEqual([
+    { id: 'qwen3', name: 'Mine', contextTokens: '131072', outputTokens: '', vision: false, efforts: [] },
+    { id: 'llama', name: 'Llama', contextTokens: '8192', outputTokens: '2048', vision: false, efforts: [] },
+    { id: 'gemma', name: 'Gemma 3', contextTokens: '', outputTokens: '', vision: true, efforts: [] },
+  ])
+  expect(mergeModels([], listed, [])).toEqual([])
+  expect(modelsToAdd(have, listed).map(m => m.id)).toEqual(['gemma', 'phi'])
+  expect(modelsToAdd(have, listed, 'GEMMA 3').map(m => m.id)).toEqual(['gemma'])
+  expect(modelsToAdd(have, listed, 'qwen')).toEqual([])
+})
+
+test("a provider's key in words, a check's answer (a serve from before checks sends no steps first), and the model menus' groups: the account's models, then each provider's that is on, under its name", () => {
+  expect([
+    keyWords({ type: 'openai', baseUrl: 'http://localhost:11434/v1' }, false),
+    keyWords({ type: 'openai', baseUrl: 'http://127.0.0.1:8000/v1' }, false),
+    keyWords({ type: 'openai', baseUrl: 'https://llm.example.com/v1' }, false),
+    keyWords({ type: 'openai', baseUrl: 'https://api.openai.com/v1' }, false),
+    keyWords({ type: 'azure', baseUrl: 'https://name.openai.azure.com' }, false),
+    keyWords({ type: 'anthropic', baseUrl: 'https://api.anthropic.com' }, true),
+  ]).toEqual([{ text: 'No key needed' }, { text: 'No key needed' }, { text: 'No key' }, { text: 'No key', warn: true }, { text: 'No key', warn: true }, { text: 'Key set' }])
+  const step = (ok: boolean) => ({ step: 'Key', ok, text: '' })
+  expect(checkAnswer({ ok: true, text: 'Found 3 models.' }, [step(true)])).toEqual({ text: 'Found 3 models.', bad: false })
+  expect(checkAnswer({ ok: true, text: 'The check stopped at the key.' }, [step(true), step(false)])).toEqual({ text: 'The check stopped at the key.', bad: true })
+  expect(checkAnswer({ ok: false, text: 'symcc restarted; try again.' }, null)).toEqual({ text: 'symcc restarted; try again.', bad: true })
+  expect([checkAnswer({ ok: true, text: '' }, null), checkAnswer({ ok: false, text: 'unknown message: provider-check' }, null)]).toEqual([
+    { text: OLD_SERVE, bad: true },
+    { text: OLD_SERVE, bad: true },
+  ])
+  const own = providerModelInfos([lab, { ...lab, id: 'azure', name: 'Azure', models: [{ id: 'gpt-5-mini' }] }, { ...lab, id: 'off', name: 'Off', off: true }])
+  const account = [{ id: 'auto', label: 'Auto', options: [], variants: [] }]
+  expect(modelGroups([own[0]!, ...account, ...own.slice(1)]).map(g => [g.provider ?? '', g.models.map(m => m.id)])).toEqual([
+    ['', ['auto']],
+    ['Lab vLLM', ['lab/Qwen/Qwen3-32B', 'lab/gpt-oss']],
+    ['Azure', ['azure/gpt-5-mini']],
+  ])
+  expect(modelGroups(account)).toEqual([{ models: account }])
+  expect(modelGroups([])).toEqual([])
+})

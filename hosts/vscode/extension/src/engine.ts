@@ -14,10 +14,11 @@ export type EngineEvents = {
 
 /**
  * `serve`: the file to run, `node` the Node to run it with (the editor's own when none). `args`: what its command line
- * adds (--agents, --lead-model, ...) and `env` what its environment adds. All are read at each start: the copy, the
- * settings and the proxy can change in between.
+ * adds (--agents, --lead-model, ...) and `env` what its environment adds; `first`: the line it gets first on stdin,
+ * ahead of any sent while it starts (the models line, which holds keys: it is never logged). All are read at each
+ * start: the copy, the settings and the proxy can change in between.
  */
-export type EngineOptions = { root: string; serve: () => string; node?: () => string | undefined; args?: () => string[]; env?: () => Record<string, string> }
+export type EngineOptions = { root: string; serve: () => string; node?: () => string | undefined; args?: () => string[]; env?: () => Record<string, string>; first?: () => ExtensionLine }
 
 type Pending = { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void }
 /** A line serve answers, without the id this file gives it. */
@@ -56,6 +57,9 @@ export class Engine {
     createInterface({ input: child.stdout! }).on('line', line => this.line(line))
     createInterface({ input: child.stderr! }).on('line', line => this.on.log(line))
     child.on('error', err => this.on.log(`couldn't start symcc: ${err.message}`))
+    child.stdin?.on('error', err => this.on.log(`couldn't write to symcc: ${err.message}`))
+    const first = this.o.first?.()
+    if (first) child.stdin?.write(`${JSON.stringify(first)}\n`)
     child.on('exit', (code, signal) => {
       this.child = undefined
       for (const p of this.pending.values()) p.reject(new Error('symcc stopped'))

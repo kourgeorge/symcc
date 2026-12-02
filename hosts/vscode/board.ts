@@ -5,10 +5,12 @@
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join } from 'node:path'
-import type { BoardPage, EditorAction, Surface } from './contract'
+import type { BoardPage, EditorAction, Provider, Surface } from './contract'
 import type { LeadChoice, LeadEvent } from './lead'
 import type { AgentChoice, ChatImage, ChatItem, FromWebview, LeadSettings, ModelInfo, NetworkProblem, PanelActionId, PanelMode, PanelStep, PanelView, PanelWorktree, SlashItem, ToWebview, WorktreeAction } from './protocol'
 import type { CursorSession, OwnerAnswer } from './session'
+import type { ProviderCheck } from './provider-check'
+import { providersFrom } from './providers'
 import { LEAD_AGENT, addStep, readSteps, sessionMarkdown, sessionPath, turnSteps } from './steps'
 
 /** A lead error that means serve could not reach its agents' servers. */
@@ -67,6 +69,10 @@ export type BoardOptions = {
   toWebview: (m: ToWebview, surface?: Surface) => void
   editor: (a: EditorAction) => void
   log?: (line: string) => void
+  /** whether the owner's own models are known (serve takes no models line, or the first came): a saved lead model is dropped as gone only then */
+  modelsKnown?: () => boolean
+  /** checks provider `p` for the Settings page: lists its models, or has `model` answer; throws only when it can't check at all */
+  checkProvider?: (p: Provider, what: 'models' | 'test', model?: string) => Promise<ProviderCheck>
 }
 
 export type Board = {
@@ -83,6 +89,8 @@ export type Board = {
   onToast: (text: string) => void
   /** symcc asks for the board panel, at `page` when it names one */
   onOpen: (page?: BoardPage) => void
+  /** the models changed (the owner's own providers did): lists them again for the menus */
+  modelsChanged: () => Promise<void>
   /** resolves once what was kept is on disk */
   idle: () => Promise<void>
 }
@@ -247,6 +255,39 @@ export function openBoard(o: BoardOptions): Board {
     return ''
   }
 
+  /**
+   * Lists the models for the menus. A saved lead model that isn't listed (the account no longer has it, or the owner's
+   * provider is gone) goes back to the default, though not while the owner's own models weren't known when the list began.
+   */
+  const listModels = () => {
+    const known = o.modelsKnown?.() ?? true
+    return s()
+      .models()
+      .then(
+        list => {
+          models = list
+          post({ type: 'models', models })
+          if (known && lead.model && models.length && !models.some(m => m.id === lead.model!.id)) setLead({ mode: lead.mode })
+        },
+        err => o.log?.(`couldn't list the models: ${(err as Error).message}`),
+      )
+  }
+
+  /** Checks a provider for the Settings page: its steps go to the page that asked, the reply says how it ended in a line. */
+  const providerCheck = async (m: Extract<FromWebview, { type: 'provider-check' }>, surface: Surface): Promise<string> => {
+    if (!o.checkProvider) throw new Error("This symcc can't check a provider.")
+    if (m.what !== 'models' && m.what !== 'test') throw new Error(`unknown check: ${String(m.what)}`)
+    const { providers, problems } = providersFrom([m.provider])
+    const p = providers[0]
+    if (!p) throw new Error(problems[0] ?? "symcc can't check that provider.")
+    const model = m.what === 'test' ? (m.model?.trim() || p.models[0]?.id) : undefined
+    if (m.what === 'test' && !model) throw new Error(`${p.name} has no model to test: add one first.`)
+    const r = await o.checkProvider(p, m.what, model)
+    post({ type: 'provider-checked', id: m.id, provider: p.id, steps: r.steps, ...(r.models ? { models: r.models } : {}) }, surface)
+    const failed = r.steps.find(x => !x.ok)
+    return failed ? `${failed.step}: ${failed.text}` : (r.steps.at(-1)?.text ?? '')
+  }
+
   /** Opens a file the lead named: in the project, else in the one worker's folder that has it; at its line. */
   const openFile = async (name: string, line?: number) => {
     const full = name.startsWith('~/') ? join(homedir(), name.slice(2)) : isAbsolute(name) ? name : join(o.root, name)
@@ -269,7 +310,8 @@ export function openBoard(o: BoardOptions): Board {
     o.editor({ do: 'show-text', name: `${agent}.md`, language: 'markdown', content: sessionMarkdown(title, saved.length ? saved : (steps[agent] ?? [])) })
   }
 
-  const answerOf = async (m: Extract<FromWebview, { id: number }>): Promise<string> => {
+  const answerOf = async (m: Extract<FromWebview, { id: number }>, surface: Surface): Promise<string> => {
+    if (m.type === 'provider-check') return providerCheck(m, surface)
     if (m.type === 'proxy') {
       const p = m.proxy.trim()
       setNetwork(null)
@@ -332,17 +374,7 @@ export function openBoard(o: BoardOptions): Board {
       } catch (err) {
         o.log?.(`couldn't set the lead's model: ${(err as Error).message}`)
       }
-      void s()
-        .models()
-        .then(
-          list => {
-            models = list
-            post({ type: 'models', models })
-            // a model the account no longer has: the lead goes back to its default
-            if (lead.model && models.length && !models.some(m => m.id === lead.model!.id)) setLead({ mode: lead.mode })
-          },
-          err => o.log?.(`couldn't list the models: ${(err as Error).message}`),
-        )
+      void listModels()
       void s()
         .slash()
         .then(
@@ -364,7 +396,7 @@ export function openBoard(o: BoardOptions): Board {
       if (!('id' in m)) return
       const reply = (ok: boolean, text: string) => post({ type: 'reply', id: m.id, ok, text }, surface)
       try {
-        reply(true, await answerOf(m))
+        reply(true, await answerOf(m, surface))
       } catch (err) {
         reply(false, (err as Error).message)
       }
@@ -385,6 +417,10 @@ export function openBoard(o: BoardOptions): Board {
       if (e.type === 'stopped') return addChat('note', 'You stopped the lead.', leadTurn())
       if (e.type === 'summarized') return void addChat('note', 'The lead summarized the chat so far to free its memory. The summary is in its session.')
       if (e.type === 'retry') return void addChat('note', e.text)
+      if (e.type === 'new-conversation') {
+        const m = models.find(x => x.id === e.model)
+        return void addChat('note', `The lead starts a new conversation on ${m ? `${m.label}${m.provider ? ` (${m.provider})` : ''}` : e.model}: ${e.why}.`)
+      }
       if (e.type === 'error' && NETWORK_ERROR.test(e.text)) setNetwork({ text: e.text, proxy: o.proxy, service })
       if (e.type === 'answer' && network) setNetwork(null)
       if (e.type === 'answer') return addChat('lead', e.text, leadTurn())
@@ -397,6 +433,7 @@ export function openBoard(o: BoardOptions): Board {
     },
     onToast: text => o.editor({ do: 'toast', text }),
     onOpen: page => o.editor({ do: 'open-board', ...(page ? { page } : {}), quiet: true }),
+    modelsChanged: listModels,
     idle: () => writing,
   }
 }

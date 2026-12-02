@@ -252,6 +252,18 @@ export function safetyUnheard(off: readonly string[], ready: { version: string; 
   return `${named} ${names.length === 1 ? 'is' : 'are'} off, but symcc ${ready.version}${from ? ` from ${from}` : ''} is from before ${names.length === 1 ? 'that switch and keeps it' : 'those switches and keeps them'} on. Update symcc: ${UPDATE[from] ?? 'install a newer symcc'}.`
 }
 
+/**
+ * What the owner is told when they set model providers of their own (`set.providers`) or a Cursor API key
+ * (`set.cursorKey`) and the copy that runs, from `from`, is from before them: such a serve takes no notice of the
+ * models line, and its ready line `ready` has no models. Nothing when neither is set, or serve takes them.
+ */
+export function modelsUnheard(set: { providers: boolean; cursorKey: boolean }, ready: { version: string; models?: boolean }, from: string): string | undefined {
+  if ((!set.providers && !set.cursorKey) || ready.models === true) return undefined
+  const what = [set.providers ? 'model providers of your own (symcc.providers)' : '', set.cursorKey ? 'a Cursor API key' : ''].filter(Boolean).join(' and ')
+  const runs = set.providers ? 'its agents run only on their own models' : 'its Cursor agents use CURSOR_API_KEY or your saved Cursor login instead'
+  return `You set ${what}, but symcc ${ready.version}${from ? ` from ${from}` : ''} doesn't take ${set.providers ? 'model providers' : 'that key'} yet: ${runs}. Update symcc: ${UPDATE[from] ?? 'install a newer symcc'}.`
+}
+
 /** The Node serve needs: 22.13 or newer, for node:sqlite (the Cursor SDK's). */
 export const NODE_NEEDED = '22.13'
 export const nodeFits = (version: string): boolean => compareVersions(version, NODE_NEEDED) >= 0

@@ -192,6 +192,16 @@
         "command": "symcc.install",
         "title": "Install symcc…",
         "category": "symcc"
+      },
+      {
+        "command": "symcc.addProvider",
+        "title": "Add a model provider…",
+        "category": "symcc"
+      },
+      {
+        "command": "symcc.setApiKey",
+        "title": "Set an API key…",
+        "category": "symcc"
       }
     ],
     "configuration": {
@@ -286,6 +296,126 @@
           "default": [],
           "scope": "machine",
           "markdownDescription": "More folders the workers' sandboxed shell commands may write, such as tool caches: `~/.npm` for npm, `~/.bun/install/cache` for bun. Full paths; `~` is your home folder. Changing it restarts symcc."
+        },
+        "symcc.providers": {
+          "type": "array",
+          "default": [],
+          "scope": "machine",
+          "markdownDescription": "Model providers of your own, each with its address and its models: an OpenAI-compatible server (vLLM, LiteLLM, LM Studio, Ollama, a gateway), OpenAI, Azure OpenAI, Anthropic or Google Gemini. The board's model menus list their models under the provider's name, and settings name one as `<id>/<model id>`. Keys are not kept here: **symcc: Set an API key…** keeps each in the editor's secret storage. **symcc: Add a model provider…** and the board's Settings page add one. Changing it restarts nothing: agents that start after it use it.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "baseUrl"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                "patternErrorMessage": "1 to 40 lower-case letters, digits and -, starting with a letter or digit.",
+                "markdownDescription": "A short name that never changes: its models are named `<id>/<model id>`."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name the model menus list its models under (its id when empty)."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "openai",
+                  "azure",
+                  "anthropic",
+                  "google"
+                ],
+                "enumDescriptions": [
+                  "OpenAI, or any OpenAI-compatible server (vLLM, LiteLLM, LM Studio, Ollama, a gateway).",
+                  "Azure OpenAI: each model is a deployment.",
+                  "Anthropic.",
+                  "Google Gemini."
+                ],
+                "default": "openai",
+                "description": "The API it speaks."
+              },
+              "baseUrl": {
+                "type": "string",
+                "pattern": "^https?://",
+                "patternErrorMessage": "An http or https address.",
+                "markdownDescription": "Its address, up to the API's version, such as `https://llm.example.com/v1`; on Azure the resource, `https://<resource>.openai.azure.com`. No key in it."
+              },
+              "wireApi": {
+                "type": "string",
+                "enum": [
+                  "completions",
+                  "responses"
+                ],
+                "enumDescriptions": [
+                  "Chat completions: what most servers speak (the default).",
+                  "Responses: OpenAI's newest models."
+                ],
+                "description": "The OpenAI API it speaks."
+              },
+              "azureApiVersion": {
+                "type": "string",
+                "markdownDescription": "On Azure, the `api-version` of the deployment route, such as `2024-10-21` (empty: Azure's v1 route)."
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "markdownDescription": "More HTTP headers on each request, as the endpoint needs. Never a key: `Authorization`, `api-key`, `x-api-key` and `Proxy-Authorization` are left out."
+              },
+              "models": {
+                "type": "array",
+                "default": [],
+                "description": "Its models.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "The name the endpoint knows it by (on Azure, its deployment's)."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The name the menus show (its id when empty)."
+                    },
+                    "contextTokens": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Its context window in tokens, for a model the runtime doesn't know."
+                    },
+                    "outputTokens": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "The most tokens of one answer, for a model the runtime doesn't know."
+                    },
+                    "vision": {
+                      "type": "boolean",
+                      "description": "Whether it takes pictures."
+                    },
+                    "efforts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "markdownDescription": "The reasoning efforts it takes, such as `low`, `medium` and `high` (none: it has no such choice)."
+                    }
+                  }
+                }
+              },
+              "off": {
+                "type": "boolean",
+                "default": false,
+                "description": "Keep it, but list none of its models and run no agent on them."
+              }
+            }
+          }
         },
         "symcc.notify": {
           "type": "boolean",

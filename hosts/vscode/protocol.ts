@@ -3,7 +3,8 @@
 // and the webview ship together, so these change freely; what the extension relies on is ./contract.ts. Plain data
 // only: the webview bundle imports this file too, so nothing here may pull in the engine.
 import type { SdkImage, SdkModel, SdkModelInfo } from './sdk'
-import type { BoardPage, EngineState, ExtensionToWebview, WebviewToExtension } from './contract'
+import type { BoardPage, EngineState, ExtensionToWebview, Provider, ProviderModel, WebviewToExtension } from './contract'
+import type { ProviderCheckStep } from './providers'
 
 export type { BoardPage, EngineState } from './contract'
 export type ChatImage = SdkImage
@@ -382,6 +383,8 @@ export type ToWebview =
   | { type: 'lead'; settings: LeadSettings }
   | { type: 'worktrees'; list: PanelWorktree[]; atMs: number; error?: string }
   | { type: 'agents'; list: AgentChoice[]; current: string }
+  /** the answer to a provider-check: each step and how it went; for "models", the models the endpoint lists */
+  | { type: 'provider-checked'; id: number; provider: string; steps: ProviderCheckStep[]; models?: ProviderModel[] }
 
 /** From the webview: to serve, and the few the extension handles; `id` comes back on the reply, to the webview that asked. */
 export type FromWebview =
@@ -408,5 +411,11 @@ export type FromWebview =
   | { type: 'def'; id: number; noun: 'role' | 'kind'; name: string; action: 'add' | 'save' | 'on' | 'off' | 'reset' | 'remove'; fields?: DefFields }
   /** a project (another repository) of the board, as the owner: add it, move it to another folder, set its test commands, or remove it */
   | { type: 'project'; id: number; action: 'add' | 'path' | 'tests' | 'remove'; name: string; path?: string; testCommands?: string[] }
+  /**
+   * check provider `provider` as the page has it (saved or not), with the key serve was given for its id: "models" asks
+   * the endpoint for its models; "test" also has `model` (one of its ids) answer one short line through the agents' own
+   * runtime, as an agent would
+   */
+  | { type: 'provider-check'; id: number; provider: Provider; what: 'models' | 'test'; model?: string }
   /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), model, findings (auto, backlog) and projects (names joined by ",") */
   | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'cron' | 'model' | 'findings' | 'projects'; value?: string }

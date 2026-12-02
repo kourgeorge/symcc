@@ -205,6 +205,28 @@ test("the board hears once when the SDK ran an agent's shell command or wrote a 
   expect(await notes(async () => [done('shell', 'c1', ran()), done('edit', 'e1', wrote)], false)).toEqual([])
 })
 
+test("the Cursor API key the owner keeps in the editor goes to each agent and to the model list as the SDK's apiKey; with none, the SDK signs in as before", async () => {
+  const made: { apiKey?: string }[] = []
+  const listed: unknown[] = []
+  const Agent = {
+    async create(options: { apiKey?: string }) {
+      made.push(options)
+      return { agentId: `agent-${made.length}`, [Symbol.asyncDispose]: async () => undefined }
+    },
+  }
+  const Cursor = { models: { list: async (...a: unknown[]) => (listed.push(a), [{ id: 'composer-2.5', displayName: 'Composer 2.5' }]) } }
+  let key: string | undefined = 'crsr_0123456789abcdef'
+  const sdk = cursorSdk({ env: {}, load: async () => ({ Agent, Cursor }) as never, key: () => key })
+  await sdk.create({ model: 'composer-2.5', cwd: '/w', tools: {}, disallowedTools: [] })
+  expect((await sdk.models!()).map(m => m.id)).toEqual(['composer-2.5'])
+  key = undefined
+  await sdk.create({ model: 'composer-2.5', cwd: '/w', tools: {}, disallowedTools: [] })
+  await sdk.models!()
+  expect(made.map(m => m.apiKey)).toEqual(['crsr_0123456789abcdef', undefined])
+  expect('apiKey' in made[1]!).toBe(false)
+  expect(listed).toEqual([[{ apiKey: 'crsr_0123456789abcdef' }], []])
+})
+
 test('a tool call that failed shows as failed with the reason, though the SDK ends it as completed: a refused or failed file write, a command that exited with an error', async () => {
   const call = (name: string, id: string, status: string, args: unknown, result?: unknown): Message => ({ type: 'tool_call', name, call_id: id, status, args, ...(result === undefined ? {} : { result }) })
   const exit = (exitCode: number, stderr = '') => ({ status: 'success', value: { exitCode, signal: '', stdout: '', stderr, executionTime: 5 } })

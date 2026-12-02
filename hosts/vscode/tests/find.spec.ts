@@ -3,7 +3,7 @@
 // symcc (../extension/src/update.ts). Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
 import { readFile } from 'node:fs/promises'
-import { CLAUDE, COPILOT, OPENCODE, SETTING, choiceFor, choose, compareVersions, describe, devCopy, editorRipgrep, fit, nodeFits, pick, places, safetyUnheard, sandboxUnheard, sourceOf, stateOf, tilde, type Copy, type FindFs } from '../extension/src/find'
+import { CLAUDE, COPILOT, OPENCODE, SETTING, choiceFor, choose, compareVersions, describe, devCopy, editorRipgrep, fit, modelsUnheard, nodeFits, pick, places, safetyUnheard, sandboxUnheard, sourceOf, stateOf, tilde, type Copy, type FindFs } from '../extension/src/find'
 import { cloneSteps, installSteps, notFound, onPath, shellLine, updateSteps } from '../extension/src/update'
 
 /** Files by path; a folder lists what is under it; `links` maps a link to its target. */
@@ -230,6 +230,18 @@ test("a safety switch turned off, and a symcc from before the switches (its read
   )
   const heard = { version: '0.6.8', safety: { toolList: false, checkCalls: true, undoCheck: true } }
   expect([safetyUnheard([], old, CLAUDE), safetyUnheard(['toolList'], heard, CLAUDE)]).toEqual([undefined, undefined])
+})
+
+test("model providers of the owner's own or a Cursor API key, and a symcc from before them (its ready line has no models): the owner is told their models don't run, and how to update; nothing when neither is set, or serve takes them", () => {
+  const old = { version: '0.6.9' }
+  expect(modelsUnheard({ providers: true, cursorKey: false }, old, CLAUDE)).toBe(
+    "You set model providers of your own (symcc.providers), but symcc 0.6.9 from Claude Code doesn't take model providers yet: its agents run only on their own models. Update symcc: claude plugin marketplace update symcc && claude plugin update symcc@symcc.",
+  )
+  expect(modelsUnheard({ providers: false, cursorKey: true }, old, '')).toBe(
+    "You set a Cursor API key, but symcc 0.6.9 doesn't take that key yet: its Cursor agents use CURSOR_API_KEY or your saved Cursor login instead. Update symcc: install a newer symcc.",
+  )
+  expect(modelsUnheard({ providers: true, cursorKey: true }, old, OPENCODE)).toContain('You set model providers of your own (symcc.providers) and a Cursor API key, but symcc 0.6.9 from OpenCode')
+  expect([modelsUnheard({ providers: false, cursorKey: false }, old, CLAUDE), modelsUnheard({ providers: true, cursorKey: true }, { version: '0.7.0', models: true }, CLAUDE)]).toEqual([undefined, undefined])
 })
 
 test('versions compare part by part; Node 22.13 or newer runs serve', () => {

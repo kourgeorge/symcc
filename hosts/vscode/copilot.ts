@@ -5,11 +5,16 @@
 // (COPILOT_CLI_PATH's, else the SDK's own, else the owner's copilot CLI), signed in as the copilot CLI is (`copilot
 // login`, or GH_TOKEN). The SDK isn't typed here, and dist/engine.mjs loads it by name: its own runtime is some 200 MB,
 // so it is an optional dependency. editor/serve.mjs bundles the SDK without that runtime and runs the owner's CLI.
+// The owner's own providers (./providers.ts) go to each session as its inference providers, with their keys; with
+// them, the runtime runs without a GitHub sign-in too, on the owner's models only. The SDK marks that experimental.
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { copilotModels, type CopilotModel } from './copilot-models'
-import type { Sdk, SdkAgent, SdkAgentOptions, SdkModel, SdkModelInfo, SdkRun, SdkRunResult, SdkSendOptions, SdkStep, SdkToolGuard, SdkUsage } from './sdk'
+import { copilotInference, modelKey, modelOf, providerModelInfos, providersOn, type CopilotProvider, type CopilotProviderModel } from './providers'
+import type { ModelsConfig, Provider } from './contract'
+import { scrubbed } from './models-config'
+import { NewAgentNeeded, type Sdk, type SdkAgent, type SdkAgentOptions, type SdkModel, type SdkModelInfo, type SdkRun, type SdkRunResult, type SdkSendOptions, type SdkStep, type SdkToolGuard, type SdkUsage } from './sdk'
 import { argWords, short } from './steps'
 
 export { copilotModels, type CopilotModel }
@@ -31,15 +36,21 @@ export type CopilotPermissionResult = { kind: 'approve-once' } | { kind: 'reject
 /** A tool served from this process: its parameters as JSON schema; it answers text. `defer: never` keeps it loaded. */
 export type CopilotTool = { name: string; description: string; parameters: Record<string, unknown>; skipPermission: boolean; defer: 'auto' | 'never'; handler: (args: unknown) => Promise<string> }
 
+/**
+ * `tools.availableTools`: the only built-in tools (none for []); `inference`: the owner's own providers and models, a
+ * model of theirs picked as "<provider>/<id>"; `github.capi.enabled` false: none of GitHub Copilot's own models.
+ */
 export type CopilotSessionConfig = {
   clientName: string
   model: string
   workingDirectory: string
-  tools: { definitions: CopilotTool[]; excludedTools: string[] }
+  tools: { definitions: CopilotTool[]; excludedTools: string[]; availableTools?: string[] }
   permissions: { onRequest: (r: CopilotPermissionRequest) => CopilotPermissionResult }
   events: { streaming: boolean }
   instructions: { skipCustomInstructions: boolean }
   hooks: { enableRepositoryHooks: boolean; handlers?: { onPreToolUse: (input: { toolName: string; toolArgs: unknown }) => Promise<CopilotPreToolUseOutput | undefined> } }
+  inference?: { providers: CopilotProvider[]; models: CopilotProviderModel[] }
+  github?: { capi: { enabled: boolean } }
 }
 
 /** onPreToolUse's answer: refuse the call with a reason, or run it with changed arguments. */
@@ -61,6 +72,7 @@ export type CopilotClient = {
   getAuthStatus: () => Promise<{ isAuthenticated: boolean; statusMessage?: string }>
   listModels: () => Promise<CopilotModel[]>
   createSession: (o: CopilotSessionConfig) => Promise<CopilotSession>
+  deleteSession?: (sessionId: string) => Promise<void>
 }
 
 /** The parts of the SDK's module copilotSdk() uses. */
@@ -169,13 +181,30 @@ export function readOnlyRefusal(r: CopilotPermissionRequest): string | undefined
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
 const count = (v: unknown) => (typeof v === 'number' ? v : 0)
 
-/** One Copilot session as the host's agent. */
-function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: boolean }): SdkAgent {
+/**
+ * How a session takes the owner's own models: `own` tells one of theirs, `refusal` why the session can't switch to a
+ * model (undefined: it can try), `scrub` takes their keys out of the runtime's error text.
+ */
+type OwnModels = { own: (id: string) => boolean; refusal: (id: string) => string | undefined; scrub: (text: string) => string }
+
+/**
+ * One Copilot session as the host's agent. A turn on another model switches the session to it; a switch to or from one
+ * of the owner's own models that the session can't make throws NewAgentNeeded, so a new session takes over.
+ */
+function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: boolean }, mine?: OwnModels): SdkAgent {
   let now: { id: string; effort?: string } = { id: model }
   const useModel = async (m: SdkModel | undefined) => {
     const want = { id: m?.id ?? model, effort: m?.params?.find(p => p.id === 'reasoning')?.value }
     if (want.id === now.id && want.effort === now.effort) return
-    await session.setModel(want.id, want.effort ? { reasoningEffort: want.effort } : undefined)
+    const owners = !!mine && (mine.own(want.id) || mine.own(now.id))
+    const no = owners ? mine!.refusal(want.id) : undefined
+    if (no) throw new NewAgentNeeded(no)
+    try {
+      await session.setModel(want.id, want.effort ? { reasoningEffort: want.effort } : undefined)
+    } catch (err) {
+      if (owners) throw new NewAgentNeeded(`GitHub Copilot didn't switch this conversation to it (${short(mine!.scrub((err as Error).message), 200)})`)
+      throw err
+    }
     now = want
   }
   return {
@@ -224,7 +253,8 @@ function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: 
           const why = failed ? text((d.error as { message?: unknown } | undefined)?.message) : ''
           step({ kind: 'tool', tool: call.tool, callId: text(d.toolCallId), status: failed ? 'error' : 'completed', text: call.args + (why ? ` → ${short(why, 300)}` : '') })
         } else if (e.type === 'session.error') {
-          error = text(d.message) || 'Copilot failed'
+          const said = text(d.message) || 'Copilot failed'
+          error = mine ? mine.scrub(said) : said
           step({ kind: 'status', text: `error: ${error}` })
         } else if (e.type === 'session.compaction_start') {
           step({ kind: 'status', text: 'summarizing the conversation so far' })
@@ -266,14 +296,39 @@ function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: 
   }
 }
 
-/** `load`: the SDK's module (a test's fake; the real one when absent). `cli`: finds the owner's copilot CLI. */
-export type CopilotSdkOptions = { load?: () => Promise<CopilotModule>; defaultModel?: string; guard?: Sdk['guard']; cli?: () => string | undefined; env?: Record<string, string | undefined> }
+/**
+ * `load`: the SDK's module (a test's fake; the real one when absent). `cli`: finds the owner's copilot CLI. `models`:
+ * the owner's own providers and keys now (none when absent). `capi` false: only the owner's models, never GitHub
+ * Copilot's, so no sign-in is asked for (Cursor's agents run the owner's models this way). `noCli`: what to say when no
+ * copilot CLI is found.
+ */
+export type CopilotSdkOptions = {
+  load?: () => Promise<CopilotModule>
+  defaultModel?: string
+  guard?: Sdk['guard']
+  cli?: () => string | undefined
+  env?: Record<string, string | undefined>
+  models?: () => ModelsConfig
+  capi?: boolean
+  noCli?: string
+}
+
+/** One question to one model of a provider (saved or not), with its key, in a session of its own. */
+export type CopilotAsk = { provider: Provider; key?: string; model: string; prompt: string; timeoutMs: number }
+
+/** GitHub Copilot's agents as the host's Sdk; `start` starts the runtime (no sign-in needed), `ask` puts a CopilotAsk. */
+export type CopilotSdk = Sdk & { start: () => Promise<void>; ask: (q: CopilotAsk) => Promise<string> }
 
 /** GitHub Copilot's agents as the host's Sdk. One runtime serves every agent; it starts on first use. */
-export function copilotSdk(o: CopilotSdkOptions = {}): Sdk {
+export function copilotSdk(o: CopilotSdkOptions = {}): CopilotSdk {
   let client: Promise<CopilotClient> | undefined
+  // whether GitHub Copilot's own models run: the runtime is signed in (asked again for each agent while it isn't)
+  let signedIn = false
+  // whether the runtime has run a session: one that has is never stopped for want of a sign-in
+  let used = false
   const env = o.env ?? process.env
-  const started = () =>
+  const config = (): ModelsConfig => o.models?.() ?? { providers: [], keys: {} }
+  const runtime = () =>
     (client ??= (async () => {
       const m = await (o.load ?? loadCopilot)()
       const start = async (path?: string) => {
@@ -294,31 +349,60 @@ export function copilotSdk(o: CopilotSdkOptions = {}): Sdk {
           // no runtime of the SDK's own (editor/serve.mjs has none): the owner's CLI
           if (/protocol/.test(own.message)) throw own
           const cli = (o.cli ?? (() => copilotCli(env)))()
-          if (!cli) throw new Error(NO_CLI)
+          if (!cli) throw new Error(o.noCli ?? NO_CLI)
           return start(cli)
         })
-      const auth = await c.getAuthStatus()
-      if (!auth.isAuthenticated) {
-        await c.stop().catch(() => undefined)
-        throw new Error(`GitHub Copilot isn't signed in${auth.statusMessage ? ` (${auth.statusMessage})` : ''}: run \`copilot login\` in a terminal, or set GH_TOKEN, then restart symcc`)
-      }
       return c
     })().catch(err => {
-      // the next agent tries again: the owner may have signed in since
       client = undefined
       throw err
     }))
+  /** The runtime, signed in to GitHub Copilot or with models of the owner's own to run instead. */
+  const started = async () => {
+    const p = runtime()
+    const c = await p
+    if (o.capi === false || signedIn) return c
+    const auth = await c.getAuthStatus()
+    signedIn = auth.isAuthenticated
+    if (signedIn || providersOn(config().providers).length) return c
+    // the next agent tries again: the owner may have signed in since
+    if (!used) {
+      if (client === p) client = undefined
+      await c.stop().catch(() => undefined)
+    }
+    throw new Error(`GitHub Copilot isn't signed in${auth.statusMessage ? ` (${auth.statusMessage})` : ''}: run \`copilot login\` in a terminal, or set GH_TOKEN, then restart symcc`)
+  }
+  const defaultModel = o.defaultModel ?? 'auto'
+  /** The model a session runs `asked` on when GitHub Copilot's own models are off: one of the owner's (the first for the default). */
+  const ownModel = (asked: string, on: readonly Provider[]): string => {
+    if (modelOf(asked, on)) return asked
+    if (asked === defaultModel && on[0]?.models[0]) return modelKey(on[0], on[0].models[0])
+    if (o.capi === false) throw new Error(`${asked} is not one of your own models`)
+    throw new Error(`GitHub Copilot isn't signed in, so ${asked} can't run: pick one of your own models for it, or run \`copilot login\` in a terminal (or set GH_TOKEN), then restart symcc`)
+  }
   return {
     name: 'Copilot',
-    defaultModel: o.defaultModel ?? 'auto',
+    defaultModel,
     ...(o.guard ? { guard: o.guard } : {}),
     async create(a: SdkAgentOptions) {
       const c = await started()
+      const { providers, keys } = config()
+      const on = providersOn(providers)
+      const capi = o.capi !== false && signedIn
+      const model = capi ? a.model : ownModel(a.model, on)
+      const theirs = new Set(on.flatMap(p => p.models.map(m => modelKey(p, m))))
+      const mine: OwnModels = {
+        own: id => theirs.has(id) || !!modelOf(id, config().providers),
+        refusal: id =>
+          theirs.has(id) ? undefined : modelOf(id, config().providers) ? 'it was added after this conversation started' : capi ? undefined : "GitHub Copilot isn't signed in, so only your own models run",
+        scrub: t => scrubbed(t, Object.values(keys)),
+      }
       const turn = { readOnly: false }
       const project = a.settings?.includes('project') === true
+      used = true
       const session = await c.createSession({
         clientName: 'symcc',
-        model: a.model,
+        model,
         workingDirectory: a.cwd,
         tools: {
           // symcc's prompts name its tools, so they are always there rather than found through Copilot's tool search
@@ -343,13 +427,66 @@ export function copilotSdk(o: CopilotSdkOptions = {}): Sdk {
         // the project's instructions (AGENTS.md, .github/copilot-instructions.md) and hooks only where the project's settings load
         instructions: { skipCustomInstructions: !project },
         hooks: { enableRepositoryHooks: project, ...(a.guard ? { handlers: { onPreToolUse: guarded(a.guard) } } : {}) },
+        ...(on.length ? { inference: copilotInference(on, keys) } : {}),
+        ...(capi ? {} : { github: { capi: { enabled: false } } }),
       })
-      return copilotAgent(session, a.model, turn)
+      return copilotAgent(session, model, turn, o.models ? mine : undefined)
     },
-    models: async () => copilotModels(await (await started()).listModels()),
+    // the account's models first, then the owner's own
+    async models() {
+      const c = await started()
+      const account = o.capi !== false && signedIn ? copilotModels(await c.listModels()) : []
+      return [...account, ...providerModelInfos(config().providers).filter(m => !account.some(x => x.id === m.id))]
+    },
     async close() {
       const c = await client?.catch(() => undefined)
       await c?.stop()
+    },
+    start: async () => void (await runtime()),
+    // no tool, no GitHub Copilot model, no project instructions: only the provider and the one model; always let go of
+    async ask(q) {
+      const c = await runtime()
+      const provider: Provider = { ...q.provider, off: false, models: q.provider.models.some(m => m.id === q.model) ? q.provider.models : [...q.provider.models, { id: q.model }] }
+      const scrub = (t: string) => scrubbed(t, q.key ? [q.key] : [])
+      let session: CopilotSession | undefined
+      let over = false
+      const letGo = async (s: CopilotSession) => {
+        await s.abort().catch(() => undefined)
+        await s.disconnect().catch(() => undefined)
+        await c.deleteSession?.(s.sessionId).catch(() => undefined)
+      }
+      used = true
+      const answer = (async () => {
+        const s = await c.createSession({
+          clientName: 'symcc',
+          model: modelKey(provider, { id: q.model }),
+          workingDirectory: tmpdir(),
+          tools: { definitions: [], excludedTools: [], availableTools: [] },
+          permissions: { onRequest: () => ({ kind: 'reject', feedback: 'Answer in words only.' }) },
+          events: { streaming: false },
+          instructions: { skipCustomInstructions: true },
+          hooks: { enableRepositoryHooks: false },
+          inference: copilotInference([provider], q.key ? { [provider.id]: q.key } : {}),
+          github: { capi: { enabled: false } },
+        })
+        if (over) return void (await letGo(s))
+        session = s
+        const r = await (await copilotAgent(s, modelKey(provider, { id: q.model }), { readOnly: false }, { own: () => true, refusal: () => undefined, scrub }).send(q.prompt)).wait()
+        if (r.status !== 'finished' || !r.result?.trim()) throw new Error(typeof r.error === 'string' && r.error ? r.error : 'the model gave no answer')
+        return r.result.trim()
+      })()
+      answer.catch(() => undefined)
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`no answer within ${Math.round(q.timeoutMs / 1000)} s`)), q.timeoutMs)))
+      try {
+        return (await Promise.race([answer, late])) ?? ''
+      } catch (err) {
+        throw new Error(scrub((err as Error).message))
+      } finally {
+        over = true
+        clearTimeout(timer)
+        if (session) await letGo(session)
+      }
     },
   }
 }

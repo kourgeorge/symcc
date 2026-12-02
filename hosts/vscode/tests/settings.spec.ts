@@ -1,20 +1,23 @@
 // The editor extension's settings that choose what runs or where the agents' traffic goes (the symcc copy, the Node,
-// the proxy) or how far the agents reach (the safety switches, the sandbox and the folders it opens) can't come from a
-// project's .vscode/settings.json: they are "machine" settings, set only in the user's own settings. Otherwise opening
-// a repository could run its own code as serve, send the agents' API keys through its proxy, or turn the workers'
-// checks or sandbox off. And the extension's settings as the board's Settings page reads and changes them
-// (../extension/src/editor-settings.ts).
+// the proxy, the owner's own model providers) or how far the agents reach (the safety switches, the sandbox and the
+// folders it opens) can't come from a project's .vscode/settings.json: they are "machine" settings, set only in the
+// user's own settings. Otherwise opening a repository could run its own code as serve, send the agents' API keys
+// through its proxy or to its own endpoint, or turn the workers' checks or sandbox off. And the extension's settings as
+// the board's Settings page reads and changes them (../extension/src/editor-settings.ts), and its commands.
 import { test, expect } from 'bun:test'
 import { readFile } from 'node:fs/promises'
 import { EDITOR_CHOICES, EDITOR_DEFAULTS, editorSettingValue, editorSettings } from '../extension/src/editor-settings'
+import { PROVIDER_TYPES, providerIdProblem } from '../providers'
 
-const MACHINE_ONLY = ['symcc.pluginPath', 'symcc.nodePath', 'symcc.proxy', 'symcc.safety.toolList', 'symcc.safety.checkCalls', 'symcc.safety.undoCheck', 'symcc.safety.sandbox', 'symcc.safety.sandboxWritable']
+const MACHINE_ONLY = ['symcc.pluginPath', 'symcc.nodePath', 'symcc.proxy', 'symcc.safety.toolList', 'symcc.safety.checkCalls', 'symcc.safety.undoCheck', 'symcc.safety.sandbox', 'symcc.safety.sandboxWritable', 'symcc.providers']
 
-type Property = { type?: string; default?: unknown; scope?: string; markdownDescription?: string; description?: string; enum?: string[]; markdownEnumDescriptions?: string[] }
-const properties = async () =>
-  (JSON.parse(await readFile(new URL('../extension/package.json', import.meta.url), 'utf8')) as { contributes: { configuration: { properties: Record<string, Property> } } }).contributes.configuration.properties
+type Schema = { type?: string; default?: unknown; enum?: string[]; pattern?: string; required?: string[]; additionalProperties?: unknown; properties?: Record<string, Schema>; items?: Schema }
+type Property = Schema & { scope?: string; markdownDescription?: string; description?: string; markdownEnumDescriptions?: string[] }
+type Pkg = { contributes: { commands: { command: string; title: string; category?: string }[]; configuration: { properties: Record<string, Property> } } }
+const pkg = async () => JSON.parse(await readFile(new URL('../extension/package.json', import.meta.url), 'utf8')) as Pkg
+const properties = async () => (await pkg()).contributes.configuration.properties
 
-test("the settings that pick the symcc copy, the Node, the proxy, the safety switches and the workers' sandbox are machine settings, not per project", async () => {
+test("the settings that pick the symcc copy, the Node, the proxy, the safety switches, the workers' sandbox and the owner's model providers are machine settings, not per project", async () => {
   const props = await properties()
   expect(MACHINE_ONLY.map(k => `${k}=${props[k]?.scope ?? 'window'}`)).toEqual(MACHINE_ONLY.map(k => `${k}=machine`))
 })
@@ -54,4 +57,27 @@ test("the extension's settings read as the page shows them, a value of the wrong
   expect(editorSettingValue('agents', null)).toEqual({ why: 'symcc.agents is a text, not null' })
   expect(editorSettingValue('constructor', 'x')).toEqual({ why: 'symcc has no setting constructor' })
   expect(editorSettingValue('http.proxy', 'x')).toEqual({ why: 'symcc has no setting http.proxy' })
+})
+
+test("symcc.providers is described as symcc keeps a provider (../providers.ts): an id the menus can name, one of the APIs, no key anywhere in it", async () => {
+  const p = (await properties())['symcc.providers']
+  expect([p?.type, p?.default, p?.items?.type, p?.items?.required, p?.items?.additionalProperties]).toEqual(['array', [], 'object', ['id', 'baseUrl'], false])
+  const f = p?.items?.properties ?? {}
+  expect(Object.keys(f)).toEqual(['id', 'name', 'type', 'baseUrl', 'wireApi', 'azureApiVersion', 'headers', 'models', 'off'])
+  const id = new RegExp(f.id?.pattern ?? '')
+  for (const v of ['lab', 'my-lab-2', 'a', 'x'.repeat(40), 'Lab', 'my lab', '-lab', 'x'.repeat(41), '']) expect(`${v}=${id.test(v)}`).toBe(`${v}=${!providerIdProblem(v)}`)
+  expect([f.type?.enum, f.type?.default, f.wireApi?.enum]).toEqual([[...PROVIDER_TYPES], 'openai', ['completions', 'responses']])
+  expect(Object.keys(f.models?.items?.properties ?? {})).toEqual(['id', 'name', 'contextTokens', 'outputTokens', 'vision', 'efforts'])
+  expect([f.models?.items?.required, f.models?.items?.additionalProperties]).toEqual([['id'], false])
+  expect(p?.markdownDescription).toContain('Keys are not kept here: **symcc: Set an API key…**')
+  expect(JSON.stringify(p)).not.toMatch(/"(apiKey|key|token)"/)
+})
+
+test('every command package.json lists is one the extension registers, and back, each in the symcc category; the two for model providers ask more, so their titles end in …', async () => {
+  const { commands } = (await pkg()).contributes
+  const source = await readFile(new URL('../extension/src/extension.ts', import.meta.url), 'utf8')
+  const registered = [...source.matchAll(/registerCommand\('([\w.]+)'/g)].map(m => m[1]!)
+  expect(commands.map(c => c.command).sort()).toEqual([...registered].sort())
+  expect(commands.filter(c => c.category !== 'symcc').map(c => c.command)).toEqual([])
+  expect(commands.filter(c => c.command === 'symcc.addProvider' || c.command === 'symcc.setApiKey').map(c => c.title)).toEqual(['Add a model provider…', 'Set an API key…'])
 })

@@ -617,6 +617,186 @@ vscode-textfield.set-num {
   font-size: 12px;
 }
 
+/* ---------- models of the owner's own: provider rows, their form, a check's steps ---------- */
+
+.set-note-line.set-in-sec {
+  padding-top: 2px;
+}
+.set-problems {
+  padding: 4px 14px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* a provider's row: the head that opens its form, and its on/off switch beside it */
+.set-row-line {
+  display: flex;
+  align-items: center;
+}
+.set-row-line > .set-row-head {
+  flex: 1;
+  min-width: 0;
+}
+.set-row-line:hover {
+  color: var(--hover-fg);
+  background: var(--hover);
+}
+.set-row-line > .set-row-head:hover {
+  background: none;
+}
+.set-row.open > .set-row-line {
+  background: var(--vscode-list-inactiveSelectionBackground, #37373d);
+}
+vscode-checkbox.set-switch {
+  flex: none;
+  margin-right: 10px;
+}
+.set-own-name {
+  flex: none;
+}
+.set-row.off .set-own-name,
+.set-row.off .set-row-head .codicon-server {
+  color: var(--dim);
+}
+.set-templates {
+  max-width: 760px;
+}
+.set-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.set-key .codicon {
+  font-size: 14px;
+}
+.set-key.warn .codicon {
+  color: var(--warn);
+}
+.set-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.set-pair vscode-textfield {
+  flex: 1;
+  min-width: 100px;
+  max-width: 280px;
+}
+/* the models as rows of fields: the id and the name, then the limits, pictures and reasoning under them */
+.set-form > dd > .set-ro-line {
+  align-self: stretch;
+}
+.set-models {
+  width: 100%;
+  max-width: 720px;
+}
+.set-models-head,
+.set-model {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 22px;
+  align-items: center;
+  gap: 4px 8px;
+}
+.set-models-head {
+  font-size: 11px;
+  color: var(--dim);
+}
+.set-model {
+  padding: 4px 0 6px;
+}
+.set-model + .set-model {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.set-model vscode-textfield {
+  width: 100%;
+  min-width: 0;
+}
+.set-model-more {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 18px;
+}
+.set-model-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.set-model-field vscode-textfield {
+  width: 84px;
+}
+.set-check-result {
+  width: 100%;
+  max-width: 640px;
+}
+/* a step log, as the board draws a worker's: the step, what came back and how long it took */
+.set-steps {
+  margin-top: 2px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.set-steps li {
+  min-height: 20px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+}
+.set-steps .codicon {
+  flex: none;
+  align-self: center;
+  font-size: 13px;
+}
+.set-steps .ok .codicon {
+  color: var(--good);
+}
+.set-steps .bad .codicon {
+  color: var(--bad);
+}
+.set-step-name {
+  flex: none;
+}
+.set-step-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.set-step-ms {
+  flex: none;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.set-chooser {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.set-choices {
+  max-height: 232px;
+  overflow-y: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.set-choices li {
+  min-height: var(--row);
+  display: flex;
+  align-items: center;
+}
+.set-choice-fact {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
 /* ---------- narrow panels: the sections stack without the table of contents ---------- */
 
 @container set (max-width: 640px) {
