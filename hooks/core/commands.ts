@@ -4,7 +4,7 @@ import { DEFAULT_NAME } from '../name'
 import { type BoardTask, isMode, modeOf, normId, STATUS_WORD } from './board-file'
 import { taskPhase } from './phase'
 import { type DiffFile, statCount, YOUR_EDITS } from './review'
-import { parseSettingsCommand, type SettingName, type SettingsInput } from './settings'
+import { parseSettingsCommand, parseSettingValue, type SettingName, type SettingsInput } from './settings'
 import { isObj } from './text'
 
 // ---------------- the slash commands ----------------
@@ -224,6 +224,15 @@ export function parseCommand(command: string, args: string, current: SymccMode =
           return { kind: 'def-edit', def, name: words[1]!, field, value: CLEARED_BY_NONE.includes(field) && value.toLowerCase() === 'none' ? '' : value }
         }
         return use(defUsage(def, name))
+      }
+      // T-1361: /<name>-settings project <name> test_sets <JSON|none>: one project's own test sets (the Test sets page's save)
+      if (defWord === 'project') {
+        const rest = s.replace(/^\S+\s+\S+\s+\S+\s*/, '').trim()
+        if (words.length >= 4 && words[2]!.toLowerCase() === 'test_sets') {
+          const r = parseSettingValue('test_sets', rest)
+          return r.ok ? { kind: 'set', setting: 'test_sets', input: { project: words[1]!, ...r.input } } : { kind: 'bad', message: r.message }
+        }
+        return use(`/${name}-settings project <name> test_sets <JSON list or none>`)
       }
       if (defWord === 'git') return words.length === 2 && words[1]!.toLowerCase() === 'check' ? { kind: 'check-git' } : words.length === 2 && words[1]!.toLowerCase() === 'setup' ? { kind: 'setup-git' } : use(`/${name}-settings git setup (git init on main if there is no repo, a .gitignore and a first commit; never pushes), or /${name}-settings git check (look at git again)`)
       if (defWord === 'orgmem') {

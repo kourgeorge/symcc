@@ -20,6 +20,8 @@ import { type DefRow, type DefCol, type CodePick, ROLE_COLS, KIND_COLS, CURSOR_M
 import { type CodeDraft, roleRows, kindRows, saveRoleEdit } from './role-table'
 import { plural } from '../../core/text'
 import { pickBoxParts, settingAbout, wrapWords } from '../../core/setting-notes'
+import { testSetsView } from '../../app/test-sets'
+import { testSetsPage } from './test-sets-page'
 
 /** A role's file as the panel names it: .<name>/roles/<role>.md. */
 const roleFileOf = (name: string) => `${S.N.dir}/roles/${name}.md`
@@ -527,6 +529,7 @@ export async function settingsPage($: $, pane: PaneParts) {
   if (openedKind && kindView.draft && !openedBrokenKind) return kindEditPage($, pane, defSource(openedKind.name, kl.builtIn, kl.project))
   if (openedKind || openedBrokenKind) return kindPage($, pane, openedBrokenKind ? undefined : openedKind, openedKind ? defSource(openedKind.name, kl.builtIn, kl.project) : undefined, openedBrokenKind, kl.builtIn)
   if (kindView.list) return kindsPage($, pane, kinds, kl.builtIn, kl.project, kl.broken)
+  if (testSetsView.list) return testSetsPage($, pane)
   const offCount = roles.filter(r => r.off && !isCheckerRole(r.name)).length
   const rolesCount = `${plural(roles.length, 'role')}${offCount ? ` · ${offCount} off` : ''}`
   const kindsOff = kinds.filter(k => k.off).length
@@ -540,6 +543,7 @@ export async function settingsPage($: $, pane: PaneParts) {
     $.ui.toast(S.N.toast(r))
     $.ui.invalidate('ui.render')
   })
+  const openTestSets = () => ((S.settingEdit = null), (S.settingPick = null), (testSetsView.list = true), $.ui.invalidate('ui.render'))
   /** Enter on a row: on/off flips, mode, notify, scout_findings and tests_with_changes open a pick list, the rest an edit box. */
   const pressRow = (name: SettingName) => act(async () => {
     const info = settingInfo(name)!
@@ -547,9 +551,11 @@ export async function settingsPage($: $, pane: PaneParts) {
     if (info.kind === 'onoff') return saveIt({ [name]: now !== 'on' })()
     S.settingEdit = null
     S.settingPick = null
+    // T-1361: the Test sets row opens its own page (a table; the raw JSON box is one choice there)
+    if (info.kind === 'sets') return openTestSets()
     const options = settingChoices(name, v.notify_choices)
     if (options.length) S.settingPick = { name, options }
-    else S.settingEdit = { name, value: now === 'none' && (info.kind === 'commands' || info.kind === 'sets') ? '' : now, error: '' }
+    else S.settingEdit = { name, value: now === 'none' && info.kind === 'commands' ? '' : now, error: '' }
     $.ui.invalidate('ui.render')
   })
   /** The setting's description in dim text, one Text per wrapped line, then an empty line (T-1105). */
@@ -568,7 +574,7 @@ export async function settingsPage($: $, pane: PaneParts) {
           key="setting-edit"
           label={name}
           value={ed.value}
-          placeholder={info.kind === 'commands' ? 'e.g. cd web && npm test, or none' : info.kind === 'sets' ? 'e.g. [{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}], or none' : `a whole number, ${info.range}`}
+          placeholder={info.kind === 'commands' ? 'e.g. cd web && npm test, or none' : `a whole number, ${info.range}`}
           autoFocus
           onInput={value => void (ed.value = value)}
           onSubmit={value => {
@@ -640,7 +646,7 @@ export async function settingsPage($: $, pane: PaneParts) {
   const openRoles = () => ((S.settingEdit = null), (S.settingPick = null), (roleView.list = true), $.ui.invalidate('ui.render'))
   const openKinds = () => ((S.settingEdit = null), (S.settingPick = null), (kindView.list = true), $.ui.invalidate('ui.render'))
   // VS Code's side panel: groups as headings, a Select or a box per setting, no key hints (see vscode-settings.tsx)
-  if (pane.vscode) return settingsPageVs($, pane, { rolesCount, kindsCount, save: saveIt, openRoles, openKinds })
+  if (pane.vscode) return settingsPageVs($, pane, { rolesCount, kindsCount, save: saveIt, openRoles, openKinds, openTestSets })
   const pageRow = (page: SettingPage) => {
     const isRoles = page === 'roles'
     const label = isRoles ? 'Roles' : 'Task types'

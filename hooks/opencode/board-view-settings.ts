@@ -5,6 +5,7 @@ import {
   SETTING_GROUPS, isSettingPage, settingInfo, settingDots, settingsRuleWidth, settingRowValue, settingWithProjects, settingsHelpOf, viewAsBoard, cantPlayNotify, groupSummaryParts, wrapSegs,
   type KeyHint, type SettingPage, type RoleDef, type DefEditField, roleEditKeys, defEditFields, roleTools, roleFileText, roleSkipReason, kindFileText, kindSkipReason,
   isCheckerRole, checkerOn, canPickWorkflow, roleNameError, kindNameError, leadScoutNameError, ROLE_PROMPTS, ROLE_SLOT, promptsOfRole, type RolePromptKind,
+  TEST_SETS_ABOUT, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT, testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId, testSetIds,
 } from '../board'
 import { type DefSource, sourceLabel, defNamed } from '../core/def-files'
 import { ROLE_PLACEHOLDERS } from '../core/prompts'
@@ -18,6 +19,15 @@ import { type ViewFile, type ViewDef, type PanelChoice, type PanelHit, type Pane
 
 /** The Settings pages that list roles or task types. */
 type DefList = SettingPage
+
+/** The page id of the Test sets page (T-1361), opened from Settings' Test sets row. */
+export const TEST_SETS_PAGE = 'testsets'
+
+/** A Test sets group's "Edit as JSON" line as a cursor id: "testset-raw:web" (the board's: "testset-raw:"). */
+export const rawTestSetsId = (scope: string) => `testset-raw:${scope}`
+
+/** Every line the cursor goes over on the Test sets page: each set, each group's "+ New test set", then its "Edit as JSON". */
+export const testSetsRows = (f: ViewFile | null): string[] => testSetGroups(f?.view ?? {}).flatMap(g => [...g.rows.map(r => testSetId(r.scope, r.index)), newTestSetId(g.scope), rawTestSetsId(g.scope)])
 
 /** A role's or kind's edit mode (T-706, as Claude Code's Edit page): the page it is for ("role:tester"), each box's
  *  value as changed so far (core's ROLE_EDIT_FIELDS, KIND_EDIT_FIELDS), and what Save found wrong. */
@@ -456,4 +466,37 @@ export function settingsBody(f: ViewFile, cursor: number, open: readonly string[
   b.blank()
   backButton(b, w)
   return { ...b, ids, selected }
+}
+
+/** The Test sets page (T-1361, as Claude Code's): "▍Test sets  3 test sets", what a set is, then the board's sets and each
+ *  project's, one line per set (core's testSetsLayout: NAME, WHEN, COMMANDS lined up; the cursor's line marked ❯), each
+ *  group ending with "+ New test set" and "Edit as JSON". Enter on a set changes it (a pick of its name, when, commands, or
+ *  Delete, then a box); n adds one, d deletes one (asks first), r edits the group as JSON. */
+export function testSetsBody(f: ViewFile, cursor: number, w: number): Body {
+  const b = bodyMaker()
+  const groups = testSetGroups(f.view)
+  const ids = testSetsRows(f)
+  const selected = ids.length ? ids[Math.min(Math.max(0, cursor), ids.length - 1)]! : ''
+  const nav = navRow('settings', '', w)
+  b.add([...nav.left, { text: ' '.repeat(nav.pad) }].map(p => ({ text: p.text, color: 'go' in p && p.go ? PILL_COLOR : 'inactive', ...('go' in p && p.go ? { hit: { key: 'back' } as PanelHit } : {}) })))
+  b.add([{ text: `▍${TEST_SETS_TITLE}`, color: 'suggestion', bold: true }, { text: `  ${testSetsCountText(groups)}`, color: 'inactive' }])
+  for (const l of wrapSegs([{ text: TEST_SETS_ABOUT, color: 'inactive' }], w)) b.add(l)
+  const head = b.lines.length
+  const layout = testSetsLayout(groups.flatMap(g => g.rows), w)
+  const mark = (id: string) => ({ text: id === selected ? CURSOR_MARK : ' '.repeat(TABLE_INDENT), color: 'ide', bold: true })
+  for (const g of groups) {
+    b.blank()
+    b.add([{ text: g.title, color: 'text', bold: true }])
+    if (!g.rows.length) b.add([{ text: `  ${NO_TEST_SETS_TEXT}`, color: 'inactive' }])
+    else b.add([{ text: ' '.repeat(TABLE_INDENT), color: 'inactive' }, ...testSetCells(layout, 'head').map(c => ({ text: c.text, color: 'inactive' }))])
+    for (const r of g.rows) {
+      const id = testSetId(r.scope, r.index)
+      b.add([mark(id), ...testSetCells(layout, r).map(c => { const tone = testSetCellTone(r, c.col); return { text: c.text, color: tone.color, ...(tone.bold ? { bold: true } : {}) } })], { testSet: id })
+    }
+    const nid = newTestSetId(g.scope)
+    b.add([mark(nid), { text: NEW_TEST_SET_TEXT, color: 'text' }], { testSet: nid })
+    const rid = rawTestSetsId(g.scope)
+    b.add([mark(rid), { text: RAW_TEST_SETS_TEXT, color: 'inactive' }], { testSet: rid })
+  }
+  return { ...b, ids, selected, head }
 }

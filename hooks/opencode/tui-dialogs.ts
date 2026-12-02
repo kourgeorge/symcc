@@ -2,9 +2,9 @@
 // panel asks (the search, a setting's value, a scout's edit, a new role, kind or scout, an edit page's box, Set up
 // git), and what each sends once answered. They read and set the panel through `s` (tui.ts's TuiState).
 import { dataDir } from '../name'
-import { settingsPlace, defPageId, defDraftOf, draftChanges, draftError, boardPageOf, DEF_EDIT_BOXES, SETUP_GIT_ASK, newNameError, EDIT_FIRST_BOX } from './board-view'
+import { settingsPlace, TEST_SETS_PAGE, defPageId, defDraftOf, draftChanges, draftError, boardPageOf, DEF_EDIT_BOXES, SETUP_GIT_ASK, newNameError, EDIT_FIRST_BOX } from './board-view'
 import { WORKFLOW_NAMES, type WorkflowName } from '../core/workflows'
-import { parseSettingValue, settingChoices, settingInfo, settingShown, settingValue, viewAsBoard, everyText, everyMinutesOf, SEARCH_WORDS, NEW_SCOUT_EVERY, showsHeader, type SettingName, type ScoutEditField, type DefEditField } from '../board'
+import { type TestSetField, type TestSetEdit, TEST_SET_FIELD_LABEL, TEST_SET_FIELD_HELP, fieldEditText, testSetFieldRefusal, editTestSets, replaceTestSets, setsOfScope, testSetsRawText, deleteTestSetAsk, parseSettingValue, settingChoices, settingInfo, settingShown, settingValue, viewAsBoard, everyText, everyMinutesOf, SEARCH_WORDS, NEW_SCOUT_EVERY, showsHeader, type SettingName, type ScoutEditField, type DefEditField } from '../board'
 import { choiceNote, settingAbout } from '../core/setting-notes'
 import type { SymccScout } from '../../types'
 import type { TuiContext, TuiState } from './tui-draw'
@@ -25,6 +25,8 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     const info = settingInfo(setting)
     const f = file()
     if (!info || !f) return
+    // T-1361: the Test sets row opens its own page (a table; Edit as JSON is one choice there)
+    if (info.kind === 'sets') return s.openPage(TEST_SETS_PAGE)
     const now = settingValue(viewAsBoard(f.view), setting)
     const choices = settingChoices(setting, f.view.notify_choices)
     let value: string | undefined
@@ -32,7 +34,7 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     else {
       s.asking = setting
       if (choices.length) value = await ctx.ui.dialog.select({ title: `${setting} (now ${settingShown(setting, now)}): ${settingAbout(setting)}`, options: choices.map(c => ({ title: c === now ? `${settingShown(setting, c)} (now)` : settingShown(setting, c), description: choiceNote(setting, c), value: c })) })
-      else value = (await ctx.ui.dialog.prompt({ title: `${setting} (now ${now})`, description: settingAbout(setting), placeholder: info.kind === 'commands' ? 'e.g. npm test, or none' : info.kind === 'sets' ? 'e.g. [{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}], or none' : info.range }))?.trim()
+      else value = (await ctx.ui.dialog.prompt({ title: `${setting} (now ${now})`, description: settingAbout(setting), placeholder: info.kind === 'commands' ? 'e.g. npm test, or none' : info.range }))?.trim()
       // its group was closed meanwhile: the pick or box was cancelled
       if (s.asking !== setting) return
       s.asking = ''
@@ -146,6 +148,73 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     if (changed.length && !(await sendOk(sessionID, { kind: 'def-save', def, name: place.def.name, fields: Object.fromEntries(changed.map(f => [f, e.values[f] ?? ''])) }))) return
     if (edit()?.page === e.page) setEdit(undefined)
   }
+  // ---------------- the Test sets page (T-1361): the same checks and words as Claude Code's page (core's test-sets-page.ts) ----------------
+  /** Asks the value of one part of a test set; a value the page would refuse (testSetFieldRefusal) asks again with the reason
+   *  (as Claude Code shows it under the box). Esc: undefined; Enter on an empty box: undefined for a name and commands, '' for when (always). */
+  const askTestSetField = async (title: string, field: TestSetField, now: string, optional = false): Promise<string | undefined> => {
+    let error = ''
+    for (;;) {
+      const value = await ctx.ui.dialog.prompt({ title: now ? `${title} (now: ${now})` : title, description: error || TEST_SET_FIELD_HELP[field], placeholder: TEST_SET_FIELD_HELP[field] })
+      if (value === undefined) return undefined
+      if (!value.trim()) return field === 'when' || optional ? '' : undefined
+      error = testSetFieldRefusal(field, value)
+      if (!error) return value
+    }
+  }
+  /** Saves `edit` of the sets of `scope` (the board's, or a project's) as one /<name>-settings command, or says why it is refused. */
+  const applyTestSets = async (scope: string, edit: TestSetEdit, sessionID: string): Promise<boolean> => {
+    const f = file()
+    if (!f) return false
+    const r = editTestSets(setsOfScope(f.view, scope), edit)
+    if (!r.ok) return say(r.message, 'error'), false
+    return sendOk(sessionID, { kind: 'test-sets', scope, sets: r.sets })
+  }
+  /** Enter on a set: pick what to change (name, when, commands) or Delete, then type the new value; a refused value asks again. */
+  const editTestSet = async (scope: string, index: number, sessionID: string) => {
+    const set = setsOfScope(file()?.view ?? {}, scope)[index]
+    if (!set) return
+    const pick = await ctx.ui.dialog.select<TestSetField | 'delete'>({
+      title: `Test set ${set.name}${scope ? ` of project ${scope}` : ''}`,
+      options: [
+        { title: `Name: ${set.name}`, value: 'name' },
+        { title: `When: ${fieldEditText(set, 'when') || 'always'}`, value: 'when' },
+        { title: `Commands: ${fieldEditText(set, 'commands')}`, value: 'commands' },
+        { title: 'Delete this test set', value: 'delete' },
+      ],
+    })
+    if (!pick) return
+    if (pick === 'delete') return void ((await yes(deleteTestSetAsk(scope, set), 'Yes, delete')) && (await applyTestSets(scope, { op: 'delete', index }, sessionID)))
+    const value = await askTestSetField(`${set.name}: ${TEST_SET_FIELD_LABEL[pick].toLowerCase()}`, pick, fieldEditText(set, pick))
+    if (value === undefined) return
+    await applyTestSets(scope, { op: pick, index, value }, sessionID)
+  }
+  /** n: a new set for `scope`: its name, when and commands asked in turn, then added (a full list is refused first). */
+  const newTestSet = async (scope: string, sessionID: string) => {
+    const f = file()
+    const full = editTestSets(setsOfScope(f?.view ?? {}, scope), { op: 'add', name: 'x', when: '', commands: 'x' })
+    if (!full.ok && !full.field) return void say(full.message, 'error')
+    const name = await askTestSetField('New test set: its name', 'name', '')
+    if (name === undefined) return
+    const when = await askTestSetField(`${name.trim()}: when`, 'when', '')
+    if (when === undefined) return
+    const commands = await askTestSetField(`${name.trim()}: commands`, 'commands', '')
+    if (commands === undefined) return
+    await applyTestSets(scope, { op: 'add', name, when, commands }, sessionID)
+  }
+  /** r: all the sets of `scope` as JSON in one box (Enter on empty: leave it; none: no sets); a refused text asks again with the reason. */
+  const rawTestSets = async (scope: string, sessionID: string) => {
+    const f = file()
+    if (!f) return
+    const now = testSetsRawText(setsOfScope(f.view, scope))
+    let error = ''
+    for (;;) {
+      const text = await ctx.ui.dialog.prompt({ title: `Test sets as JSON${scope ? ` (project ${scope})` : ''}`, description: error || (now ? `now: ${now}` : 'now: none'), placeholder: '[{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}], or none' })
+      if (!text?.trim()) return
+      const r = replaceTestSets(text)
+      if (r.ok) return void (await sendOk(sessionID, { kind: 'test-sets', scope, sets: r.sets }))
+      error = r.message
+    }
+  }
   /** Set up git (g, or the banner's button), where the banner shows it: asks a yes, then /<name>-settings git setup. */
   const setUpGit = async (sessionID: string) => {
     const f = file()
@@ -154,7 +223,7 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     if (gs === 'no-git') return void (await send(sessionID, { kind: 'check-git' }))
     if (await yes(SETUP_GIT_ASK, 'Yes, set up git')) await send(sessionID, { kind: 'setup-git' })
   }
-  return { askSearch, changeSetting, editScout, openEdit, yes, newDef, askNewName, newScout, editBox, saveEdit, setUpGit }
+  return { askSearch, changeSetting, editScout, openEdit, yes, newDef, askNewName, newScout, editBox, saveEdit, setUpGit, editTestSet, newTestSet, rawTestSets }
 }
 
 /** What makeDialogs gives the keys and tui.ts. */

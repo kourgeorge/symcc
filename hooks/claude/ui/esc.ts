@@ -11,6 +11,7 @@ import { resetPane } from '../../app/open'
 import { takeKeysBack } from './open'
 import { claudeHost } from '../host'
 import { orgMemView, resetOrgMemView } from '../../app/org-mem'
+import { resetTestSetsView } from '../../app/test-sets'
 
 /** What Esc does on the board panel; null: nothing left to go back from, the panel closes. */
 export type EscStep =
@@ -88,6 +89,7 @@ export async function forgetPane($: $) {
   S.taskFolds = null
   S.settingEdit = null
   S.settingPick = null
+  resetTestSetsView()
   resetOrgMemView()
   changesCache.clear()
   await panelValues($).updateTab(() => 'live').catch(() => undefined)

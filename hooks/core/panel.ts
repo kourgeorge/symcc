@@ -23,14 +23,14 @@ import { type PhaseStage, type PhaseTask, stageStep, taskPhase } from './phase'
 export * from './failure'
 
 /** The pages of the board panel (every board: the terminal panel, VS Code's side panel, OpenCode's panel): the four
- *  tabs' lists, the lists under Settings (Roles, Kinds), the Organizational memory page (opened from the Live tab),
+ *  tabs' lists, the lists under Settings (Roles, Kinds, Test sets), the Organizational memory page (opened from the Live tab),
  *  and the pages of one thing. */
 export type BoardPage =
-  | 'tasks' | 'live' | 'scouts' | 'settings' | 'roles' | 'kinds' | 'orgmem'
+  | 'tasks' | 'live' | 'scouts' | 'settings' | 'roles' | 'kinds' | 'testsets' | 'orgmem'
   | 'task' | 'question' | 'scout' | 'scout-run' | 'scout-edit' | 'role' | 'role-edit' | 'role-prompt' | 'kind' | 'kind-edit'
 
 /** The pages that list things, and so show the board header. */
-const HEADER_PAGES: ReadonlySet<BoardPage> = new Set(['tasks', 'live', 'scouts', 'settings', 'roles', 'kinds'])
+const HEADER_PAGES: ReadonlySet<BoardPage> = new Set(['tasks', 'live', 'scouts', 'settings', 'roles', 'kinds', 'testsets'])
 
 /** Whether page `p` shows the board header (the banner with its tests/limits line and drive warning, then the tabs
  *  row), on every board (the terminal panel, VS Code, OpenCode): only the lists show it (Live, Tasks, Scouts, Settings,

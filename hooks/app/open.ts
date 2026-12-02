@@ -5,6 +5,7 @@ import { recheckGit, allGitReady } from './git'
 import { S, updateOpened, updateScoutOpen, updateTab } from './state'
 import { resetRoleView } from './roles'
 import { resetKindView } from './kinds'
+import { resetTestSetsView } from './test-sets'
 import { resetOrgMemView } from './org-mem'
 import type { Host } from '../host'
 
@@ -20,6 +21,7 @@ export async function resetPane($: Host, which?: PaneTab, task = '') {
   if (!which) return
   resetRoleView()
   resetKindView()
+  resetTestSetsView()
   resetOrgMemView()
   await updateScoutOpen($, () => '')
   await updateTab($, () => which)

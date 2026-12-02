@@ -331,9 +331,8 @@ test('in VS Code a pick in a Select saves the setting, and a number box saves on
   expect(board().max_parallel).toBe(5)
   await ui.input({ key: 'setting:test_commands', text: 'npm test' })
   expect(board().test_commands).toEqual(['npm test'])
-  // T-1317: test_sets is a box under Checks before merging too
-  await ui.input({ key: 'setting:test_sets', text: '[{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}]' })
-  expect(board().test_sets).toEqual([{ name: 'site', when: ['site/'], commands: ['sh tests/build-site.sh'] }])
+  // T-1361: test_sets is a link row that opens its own page (tests/test-sets-page.test.tsx), no box here
+  expect(await ui.find({ key: 'setting:test_sets' })).toMatchObject({ type: 'Markdown' })
   expect(board().test_commands).toEqual(['npm test'])
   await ui.unmount()
 })

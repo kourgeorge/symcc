@@ -4912,3 +4912,130 @@ test('T-1281: the Live tab\'s ▍Today range: the heading names it, r and a clic
   await settle()
   expect([board.state().range, heading()]).toEqual(['week', '─── ❯ LAST 7 DAYS'])
 })
+
+// ---------------- T-1361: the Test sets page ----------------
+
+/** The Settings tab with Test sets: the board's two sets and a project with one (and a project with none). */
+function testSetsViewFile(sets: { name: string; when?: string[]; commands: string[] }[] = [{ name: 'site', when: ['site/', 'docs/'], commands: ['sh tests/build-site.sh'] }, { name: 'all', commands: ['claude plugin test .', 'sh scripts/typecheck.sh'] }]): ViewFile {
+  const f = viewFile()
+  return { ...f, view: { ...f.view, test_sets: sets, projects: { web: { path: '/p/web', test_sets: [{ name: 'node', when: ['hosts/'], commands: ['sh tests/node.sh'] }] }, api: { path: '/p/api', test_commands: ['npm test'] } } } as never }
+}
+
+/** Opens the Test sets page on a fake panel; `press` presses a key and lets the dialogs settle. */
+async function testSetsPanel(sets?: Parameters<typeof testSetsViewFile>[0]) {
+  const t = await tuiOn(testSetsViewFile(sets))
+  await t.toSettings()
+  t.clickRow('Test sets')
+  await new Promise<void>(res => setTimeout(res, 0))
+  const press = async (key: Parameters<typeof t.board.press>[0]) => {
+    await t.board.press(key, 's')
+    for (let i = 0; i < 4; i++) await new Promise<void>(res => setTimeout(res, 0))
+  }
+  /** The sets in the command sent at `i`. */
+  const setsSent = (i: number) => JSON.parse(t.sent[i]!.text.replace(PANEL_MARK, '').replace(/^test_sets /, '')) as { name: string; when?: string[]; commands: string[] }[]
+  return { ...t, press, setsSent }
+}
+
+test('T-1361: the Test sets row opens its page: a line per set (name, when, commands), each project under its name, + New test set and Edit as JSON per group, then keys', async () => {
+  const t = await tuiOn(testSetsViewFile())
+  await t.toSettings()
+  t.clickRow('Test sets')
+  for (let i = 0; i < 6; i++) await new Promise<void>(res => setTimeout(res, 0))
+  expect(t.board.state().opened).toBe('testsets')
+  const lines = t.lines().map(l => l.trimEnd())
+  expect(lines).toContain('▍Test sets  3 test sets')
+  expect(lines).toContain('Board')
+  expect(lines).toContain('Project api')
+  expect(lines).toContain('Project web')
+  expect(lines.find(l => l.startsWith('❯ site'))).toMatch(/^❯ site +site\/, docs\/ +sh tests\/build-site\.sh$/)
+  expect(lines.find(l => /^ +all /.test(l))).toMatch(/^ +all +always +claude plugin test \. ; sh scripts\/typecheck\.sh$/)
+  expect(lines.find(l => /^ +node /.test(l))).toMatch(/^ +node +hosts\/ +sh tests\/node\.sh$/)
+  expect(lines.filter(l => l.trim() === '+ New test set').length).toBe(3)
+  expect(lines.filter(l => l.trim() === 'Edit as JSON').length).toBe(3)
+  expect(lines.some(l => /NAME +WHEN +COMMANDS/.test(l))).toBe(true)
+  expect(lines.join('\n')).toMatch(/Enter edit · n new set · d delete · r as JSON · ↑↓ move/)
+  // no dialog opened for the row, and b goes back to Settings
+  expect(t.asked).toEqual([])
+  await t.board.press('back', 's')
+  expect(t.board.state().opened).toBe('')
+  t.board.stop()
+})
+
+test('T-1361: Enter on a set picks name, when, commands or Delete; a refused value asks again with the reason; a good one is sent as /symcc-settings test_sets JSON', async () => {
+  const t = await testSetsPanel()
+  t.answers.select.push('name')
+  t.answers.prompt.push('website')
+  await t.press('open')
+  expect(t.asked).toEqual(['Test set site', 'site: name (now: site)'])
+  expect(t.sent[0]!.name).toBe('symcc-settings')
+  expect(t.setsSent(0)[0]).toEqual({ name: 'website', when: ['site/', 'docs/'], commands: ['sh tests/build-site.sh'] })
+  t.answers.select.push('when')
+  t.answers.prompt.push('src/')
+  await t.press('open')
+  expect(t.setsSent(1)[0]!.when).toEqual(['src/'])
+  t.answers.select.push('commands')
+  t.answers.prompt.push('a\nb')
+  await t.press('open')
+  expect(t.setsSent(2)[0]!.commands).toEqual(['a', 'b'])
+  // more commands than a set holds: asked again with the reason, and Esc then sends nothing
+  t.asked.length = 0
+  t.descs.length = 0
+  t.sent.length = 0
+  t.answers.select.push('commands')
+  t.answers.prompt.push('c1, c2, c3, c4, c5, c6', undefined)
+  await t.press('open')
+  expect(t.asked).toEqual(['Test set site', 'site: commands (now: sh tests/build-site.sh)', 'site: commands (now: sh tests/build-site.sh)'])
+  expect(t.descs[1]).toContain('a test set holds up to 5 commands (got 6)')
+  expect(t.sent).toEqual([])
+  // an empty name is not taken: Enter on an empty box leaves it
+  t.answers.select.push('name')
+  t.answers.prompt.push('')
+  await t.press('open')
+  expect(t.sent).toEqual([])
+  t.board.stop()
+})
+
+test('T-1361: n adds a set (name, when, commands asked in turn); d deletes the set under the cursor after a yes; a project\'s group edits that project only', async () => {
+  const t = await testSetsPanel()
+  t.answers.prompt.push('lint', 'src/, tests/', 'sh lint.sh\nsh lint2.sh')
+  await t.press('n')
+  expect(t.asked).toEqual(['New test set: its name', 'lint: when', 'lint: commands'])
+  expect(t.setsSent(0).at(-1)).toEqual({ name: 'lint', when: ['src/', 'tests/'], commands: ['sh lint.sh', 'sh lint2.sh'] })
+  // d asks first: Cancel keeps it, Yes sends the list without it
+  t.sent.length = 0
+  t.answers.select.push('no')
+  await t.press('d')
+  expect(t.asked.at(-1)).toBe('Delete test set site?')
+  expect(t.sent).toEqual([])
+  t.answers.select.push('yes')
+  await t.press('d')
+  expect(t.setsSent(0).map(s => s.name)).toEqual(['all'])
+  // down to the project web's set (all, + New, Edit as JSON, then api's two lines, then web's set): d deletes it for web
+  t.sent.length = 0
+  for (let i = 0; i < 6; i++) await t.press('down')
+  t.answers.select.push('yes')
+  await t.press('d')
+  expect(t.asked.at(-1)).toBe('Delete test set node of project web?')
+  expect(t.sent.map(s => s.text.replace(PANEL_MARK, ''))).toEqual(['project web test_sets none'])
+  t.board.stop()
+})
+
+test('T-1361: a name or commands left empty is not added; a full list of sets refuses a new one first; r edits a group as JSON (a bad text asks again, none clears)', async () => {
+  const full = Array.from({ length: 10 }, (_, i) => ({ name: `s${i}`, commands: ['x'] }))
+  const t = await testSetsPanel(full)
+  await t.press('n')
+  expect(t.asked).toEqual([])
+  expect(t.sent).toEqual([])
+  t.answers.prompt.push('[{"commands": ["x"]}]', 'none')
+  await t.press('r')
+  expect(t.asked).toEqual(['Test sets as JSON', 'Test sets as JSON'])
+  expect(t.descs[0]).toBe(`now: ${JSON.stringify(full)}`)
+  expect(t.descs[1]).toContain('test_sets must be a list of {name')
+  expect(t.sent.map(s => s.text.replace(PANEL_MARK, ''))).toEqual(['test_sets none'])
+  t.board.stop()
+  const t2 = await testSetsPanel()
+  t2.answers.prompt.push('lint', '', '')
+  await t2.press('n')
+  expect(t2.sent).toEqual([])
+  t2.board.stop()
+})
