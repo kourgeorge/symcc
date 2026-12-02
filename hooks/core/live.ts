@@ -462,13 +462,13 @@ export function scoutsRunning(scouts: readonly { name: string; running?: boolean
 }
 /** T-847: the scout whose timer fires soonest: its name and when (ms). */
 export type LiveScoutNext = { name: string; at: number }
-type ScoutLike = { name: string; running?: boolean; started?: boolean; last_run?: string | null; next_run?: string; paused?: boolean; every_minutes?: number }
+type ScoutLike = { name: string; running?: boolean; started?: boolean; last_run?: string | null; next_run?: string; paused?: boolean; every_minutes?: number; cron?: string }
 /** T-847: the next scout due: not paused, not on demand, not running, with a next run time; the soonest one. null when none. */
 export function scoutNext(scouts: readonly ScoutLike[] | undefined): LiveScoutNext | null {
   let best: LiveScoutNext | null = null
   for (const s of Array.isArray(scouts) ? scouts : []) {
     if (!s || s.paused || s.running) continue
-    if (s.every_minutes !== undefined && !(Number.isFinite(s.every_minutes) && s.every_minutes >= 1)) continue
+    if (s.every_minutes !== undefined && !(Number.isFinite(s.every_minutes) && s.every_minutes >= 1) && !s.cron) continue
     const at = Date.parse(s.next_run ?? '')
     if (Number.isFinite(at) && (!best || at < best.at)) best = { name: s.name, at }
   }

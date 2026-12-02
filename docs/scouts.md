@@ -139,13 +139,35 @@ Or just ask the lead. It has a `scouts` tool that can:
   or running, its next and last run, and the first lines of its last report;
 - **show** one in full: its instructions, its whole last report and its last few runs;
 - **add or change** one: a name of lowercase letters, digits and dashes, `every_minutes` (0 for
-  only on demand), an optional model, an optional `findings` choice (`auto`, `backlog` or
+  only on demand), an optional `cron` (set times, see below), an optional model, an optional `findings` choice (`auto`, `backlog` or
   `default`: where the tasks from its findings go), and the instructions;
 - **remove** one (it checks with you first);
 - **run** one now, like "run now". A paused scout runs once and stays paused. The run is refused,
   with the reason, when the scout is already running or the project has no git yet.
 
 Every change shows on the board at once. Only you pause or resume scouts; the lead can't.
+
+### Running at set times (cron)
+
+A scout file can have a `cron:` line: five fields (minute, hour, day of month, month, day of
+week) in the machine's local time zone, for example `cron: 0 9 * * 1-5` for weekdays at 9:00.
+Lists (`1,3`), ranges (`1-5`), steps (`*/15`) and names (`mon`, `jan`) work.
+
+- **`cron` alone:** the scout runs at each of those times. It shows as "weekdays at 9:00", or
+  as `cron 0 9 1 * *` when the times can't be put in plain words.
+- **`cron` with `every_minutes`:** the cron times are a window. The scout runs at a cron time
+  only when at least `every_minutes` minutes have passed since its last run (a run by hand
+  counts too). So it counts from the last run like before, but only in the hours the cron
+  allows. It shows as "weekdays at 9:00, at most every 2 hours".
+- **`every_minutes` alone:** as before.
+- **A cron that is not valid:** the scout runs only on demand, with a warning such as
+  `cron "soon" is not valid: runs only on demand until fixed` (its row says `bad cron`).
+- **After a restart:** a scout that missed a cron time runs once, a little while after the
+  start (spread out like other overdue scouts), not once per missed time.
+
+The next run shows on the Scouts list, the scout's page and the status line, as for any timer.
+In the lead's `scouts` tool, `add` and `edit` take `cron` (an empty text removes it), and
+`/symcc-scout <name> cron <cron|none>` changes it.
 
 ### Scouts that run only on demand
 

@@ -169,7 +169,7 @@ type ScoutSetMessage = Extract<FromWebview, { type: 'scout-set' }>
 export type OwnerAnswer = { ok: boolean; text: string }
 
 const DEF_ACTIONS: readonly DefMessage['action'][] = ['add', 'save', 'on', 'off', 'reset', 'remove']
-const SCOUT_FIELDS: readonly ScoutSetMessage['field'][] = ['pause', 'resume', 'every', 'model', 'findings', 'projects']
+const SCOUT_FIELDS: readonly ScoutSetMessage['field'][] = ['pause', 'resume', 'every', 'cron', 'model', 'findings', 'projects']
 
 /**
  * A role's or task type's fields from the Settings page as the lead's roles and kinds tools take them
@@ -192,10 +192,11 @@ export function defInput(noun: 'role' | 'kind', name: string, f: DefFields, now:
 }
 
 /** Whether scout `st` now holds what the owner set: its `field` as `value` (as /<name>-scout reads it). */
-function scoutHolds(st: (SymccScout & { projects?: string[] }) | undefined, field: ScoutSetMessage['field'], value: string): boolean {
+function scoutHolds(st: (SymccScout & { projects?: string[]; cron?: string }) | undefined, field: ScoutSetMessage['field'], value: string): boolean {
   if (!st) return false
   if (field === 'pause' || field === 'resume') return !!st.paused === (field === 'pause')
   if (field === 'every') return st.every_minutes === everyMinutesOf(value)
+  if (field === 'cron') return ((st as { cron?: string }).cron ?? '') === (value.toLowerCase() === 'none' ? '' : value.trim().replace(/\s+/g, ' '))
   if (field === 'model') return (st.model ?? '') === (value.toLowerCase() === 'none' ? '' : value)
   if (field === 'findings') return /^(auto|backlog|default|)$/i.test(value) && (st.findings ?? 'default') === (value.toLowerCase() || 'default')
   return (st.projects ?? []).join(' ') === scoutProjectNames(value).filter(n => n.toLowerCase() !== 'none').join(' ')
@@ -530,7 +531,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       if (!SCOUT_FIELDS.includes(field)) return { ok: false, text: `a scout's ${String(field)} can't be set: set ${SCOUT_FIELDS.join(', ')}` }
       if (!SCOUT_FILE_NAME.test(name)) return { ok: false, text: scoutFileNameError(name) }
       const v = String(value ?? '').trim()
-      const none = field === 'model' || field === 'projects' ? 'none' : field === 'findings' ? 'default' : ''
+      const none = field === 'model' || field === 'projects' || field === 'cron' ? 'none' : field === 'findings' ? 'default' : ''
       const args = field === 'pause' || field === 'resume' ? `${name} ${field}` : `${name} ${field} ${v || none}`.trim()
       const asked = parseCommand(`${S.N.name}-scout`, args, undefined, S.N.name)
       if (asked?.kind === 'bad') return { ok: false, text: asked.message }
