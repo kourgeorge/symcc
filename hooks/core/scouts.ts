@@ -43,6 +43,8 @@ export type ScoutDef = { name: string; every_minutes: number; model?: string; su
   cron?: string
   /** T-1356: the `cron:` text as written, when it is not valid (the scout then runs only on demand) */
   bad_cron?: string
+  /** T-1356: with a bad cron, the every_minutes as the file has it (every_minutes itself is 0 then), so an edit does not lose it */
+  bad_cron_every?: number
   /** T-1200: front matter `projects: api, web`: the board's projects this scout looks at (none named: every project) */
   projects?: string[] }
 
@@ -134,7 +136,7 @@ export function parseScout(name: string, text: string, table?: Readonly<Record<s
   const every = raw ? everyMinutesOf(raw) : cronRaw ? 0 : 60
   if (every === null || badCron) {
     const warnings = [every === null ? badEveryWarning(raw) : '', badCron ? badCronWarning(badCron) : '', base.warning].filter(Boolean).join('; ')
-    return { ...base, every_minutes: 0, warning: warnings, ...(every === null ? { bad_every: raw } : {}), ...(badCron ? { bad_cron: badCron } : {}) }
+    return { ...base, every_minutes: 0, warning: warnings, ...(every === null ? { bad_every: raw } : {}), ...(badCron ? { bad_cron: badCron } : {}), ...(badCron && every !== null ? { bad_cron_every: every } : {}) }
   }
   return { ...base, every_minutes: every, ...(cron ? { cron: cron.text } : {}) }
 }

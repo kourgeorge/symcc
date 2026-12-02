@@ -58,6 +58,9 @@ test('a bad cron: only on demand, with a warning', () => {
   expect(s.bad_cron).toBe('every morning')
   expect(s.warning).toBe('cron "every morning" is not valid: runs only on demand until fixed')
   expect(onDemand(s)).toBe(true)
+  expect(s.bad_cron_every).toBe(30)
+  // editing the scout does not lose the written every_minutes
+  expect(scoutText(null, { every_minutes: s.bad_cron_every!, cron: WEEKDAYS }, 'Look.')).toContain('every_minutes: 30')
 })
 
 test('scout text keeps, sets and removes the cron line', () => {
@@ -174,6 +177,16 @@ test('a bad cron in a file: the scout runs on demand with a warning on the board
   const s = views[views.length - 1]!.scouts!.find(x => x.name === 'bad')!
   expect(s.warning).toContain('cron "soon" is not valid')
   expect(s.next_run).toBeUndefined()
+})
+
+test('a bad cron in a file: fixing the cron keeps the file\'s every_minutes', async ($, on) => {
+  const files = { ...base(), '/.symcc/scouts/typo.md': '---\ncron: soon\nevery_minutes: 30\n---\nLook.\n' }
+  setup(on, files)
+  expect(await call($, { action: 'edit', name: 'typo', cron: WEEKDAYS })).toContain('weekdays at 9:00, at most every 30 min')
+  expect(parseScout('typo', files['/.symcc/scouts/typo.md']!)).toMatchObject({ every_minutes: 30, cron: WEEKDAYS })
+  files['/.symcc/scouts/typo.md'] = '---\ncron: soon\nevery_minutes: 30\n---\nLook.\n'
+  await call($, { action: 'edit', name: 'typo', prompt: 'Look again.' })
+  expect(files['/.symcc/scouts/typo.md']).toContain('every_minutes: 30')
 })
 
 test('after a restart a cron scout that missed its time runs once, soon', async ($, on) => {

@@ -20,7 +20,7 @@ export async function readScoutFile(host: Host, scout: string): Promise<string |
 export async function editScout(host: Host, sc: SymccScout) {
   const text = await readScoutFile(host, sc.name)
   const def = text === null ? null : parseScout(sc.name, text)
-  S.draft = { scout: sc.name, isNew: false, every: def?.bad_every ?? String(def?.every_minutes ?? sc.every_minutes), model: def?.model ?? sc.model ?? '', summary: def?.summary ?? sc.summary ?? '', findings: def?.findings ?? sc.findings ?? '', projects: (def?.projects ?? (sc as { projects?: string[] }).projects ?? []).join(', '), body: def?.prompt ?? sc.prompt ?? '', error: '' }
+  S.draft = { scout: sc.name, isNew: false, every: def?.bad_every ?? String(def?.bad_cron_every ?? def?.every_minutes ?? sc.every_minutes), model: def?.model ?? sc.model ?? '', summary: def?.summary ?? sc.summary ?? '', findings: def?.findings ?? sc.findings ?? '', projects: (def?.projects ?? (sc as { projects?: string[] }).projects ?? []).join(', '), body: def?.prompt ?? sc.prompt ?? '', error: '' }
   host.ui.refresh()
 }
 
@@ -160,7 +160,7 @@ export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string>
   if (cronGiven && cron && !parseCron(cron)) return 'cron must be 5 fields (minute hour day-of-month month day-of-week), e.g. 0 9 * * 1-5 for weekdays at 9:00; "" removes it'
   const everyGiven = a.every_minutes !== undefined && a.every_minutes !== null && a.every_minutes !== ''
   // with a cron and no every_minutes anywhere, the cron alone sets the times (every_minutes 0)
-  const every = everyGiven ? leadEvery(a.every_minutes) : (def && !def.bad_every ? def.every_minutes : cron ? 0 : null)
+  const every = everyGiven ? leadEvery(a.every_minutes) : (def && !def.bad_every ? (def.bad_cron_every ?? def.every_minutes) : cron ? 0 : null)
   if (every === null) return everyGiven || action === 'add' ? 'every_minutes must be a whole number: 0 for only on demand, or 1 or more' : `${name}'s every_minutes in its file is not valid; give every_minutes`
   const prompt = typeof a.prompt === 'string' && a.prompt.trim() ? a.prompt : (def?.prompt ?? '')
   if (!prompt.trim()) return 'prompt is missing: say in plain words what the scout looks for'
