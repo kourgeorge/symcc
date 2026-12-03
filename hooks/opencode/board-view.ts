@@ -32,7 +32,7 @@ import {
   searchTasks, showsHeader, type BoardPage, groupLabel,
   LIVE_TABS, tabRow, LIVE_VIEW_KEYS, liveKeys, searchLine, modeButton, hintLines, roleKeys, rolePromptKeys,
 } from '../board'
-import { notSetUpAnswer } from '../core/settings'
+import { notSetUpAnswer } from '../core/on-off'
 import { type DefSource, type BrokenDef, defSource, brokenNamed, brokenLabel, defNamed } from '../core/def-files'
 import { restFrame } from '../core/logo'
 import { taskSections, runLines, type ReportPick, type TaskSection } from '../core/task-sections'
