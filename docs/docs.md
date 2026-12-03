@@ -19,6 +19,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Parallel agents don't clash if you plan the files](blog/2026-12-02-parallel-agents-dont-clash.md): blog post on how symcc avoids merge conflicts between parallel agents, and where it does not help.
 - [Can a subagent ask you a question?](blog/2026-12-03-how-a-worker-asks-you-a-question.md): blog post on why Claude Code subagents can't ask you questions, and how a symcc worker asks with `ask_owner`.
 - [Scouts: agents that look for work on a schedule](blog/2026-12-03-scouts-work-found-while-you-are-away.md): blog post on scouts, their timers and cron times, why they can't change your code, and how they compare with Cursor Automations and Claude Code scheduled tasks.
+- [Is symcc an agentic software factory?](blog/2026-12-03-symcc-as-an-agentic-software-factory.md): blog post on how symcc fits the "agentic software factory" idea, how it differs by keeping work off GitHub, and what its own quality numbers say.
 - [What's new](../CHANGELOG.md): every release, newest first, as a timeline.
 
 ## For contributors
