@@ -18,6 +18,8 @@ import { claudeHost } from '../host'
 /** The board panel: the list (each task a button), or one task with its actions; or the Scouts or Settings view. */
 export async function renderPane($: $, e: PaneEvent, next: Parameters<PaneHook>[2]) {
   if (e.requestId !== S.N.pane) return next(e)
+  // T-1400: a panel placed later (the terminal got wider) is drawn without openPane seeing isPlaced; the band drops its "board closed" hint now
+  if (!S.paneOpen) (S.paneOpen = true), $.ui.invalidate('ui.render')
   arrows.move = false // the page's footer sets it when its key line says "↑↓ move"
   arrows.rows = new Set() // the page marks its list rows with row()
   const pane = await paneParts($, e)
