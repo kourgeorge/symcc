@@ -6967,6 +6967,7 @@ test('Keep as a note never overwrites an existing research note: it picks <topic
   await runTool(w.$, 'approve', { task: 'T-1', keep_note: true })
   const n = find(await load(w.$), 'T-2')!
   expect(n.files).toEqual(['docs/research/esc-in-panels-2.md', 'docs/research/index.md'])
+  expect(n.details).toContain('Write docs/research/esc-in-panels-2.md')
 })
 
 test('T-1389: Keep as a note looks for existing notes in the task\'s project repo, not the board folder', async () => {
