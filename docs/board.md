@@ -38,8 +38,8 @@ The board shows every task, what it is doing now and what it did. This page cove
   of the slots, how many tasks wait to start, how many tasks were completed today, and `⌕ 1 scout` while
   scouts run), the **open board** button and the fold button `[-]`. No task is on this line.
   While the board panel is closed, the first line also says how to open it, dim, just before the button:
-  `board closed · /symcc or [ open board ]`. It takes room from the summary's later parts, and is dropped
-  (before the mode is) when the line is short. With the panel open there is no hint. A board with no tasks and no
+  `board closed · /symcc or [ open board ]`. It is dropped first: it shows only when the whole summary
+  still fits beside it, so it never takes room from the summary's parts. With the panel open there is no hint. A board with no tasks and no
   questions shows just this line while the panel is closed, so the way back is always in view; with the panel
   open it shows nothing. A window where symcc is turned off shows no band.
   Folding the band (`[-]`, or ctrl+x ctrl+a) keeps only this first line. Under it, indented one space: one line per running task (its

@@ -3,7 +3,7 @@
 // and the tasks that need you (in the warning color). The status line under the prompt has the rest of the board's facts.
 import { drawNow } from './now'
 import type { MatchedHook } from 'claude-code'
-import { bandBrand, bandWhere, bandItems, bandFronts, bandNote, bandSummary, bandClosedHint, modeLabel, modeOf, BAND_INDENT, type BandSummaryView, planBandText, askedForYou, driveWarning, liveIdleLine, type BandItem, type LiveView, type BoardTask } from '../../board'
+import { bandBrand, bandWhere, bandItems, bandFronts, bandNote, bandSummary, bandClosedHint, BAND_INDENT, type BandSummaryView, planBandText, askedForYou, driveWarning, liveIdleLine, type BandItem, type LiveView, type BoardTask } from '../../board'
 import { cutTitle, padWidth, textWidth } from '../../core/width'
 import { type PaneView, S } from '../../app/state'
 import { type $, panelValues } from '../panel'
@@ -53,14 +53,14 @@ export async function renderAbovePrompt($: $, e: Parameters<AbovePromptHook>[1],
   const rows = Math.max(1, Math.min(6, e.props.maxRows ?? 8) - 1)
   const title = bandTitle()
   const summaryRoom = Math.max(1, columns - textWidth(title) - 2 - BAND_BUTTON)
-  // the hint ends in "or", so it reads on into the [ open board ] button. It takes room from the summary's later parts
-  // but is dropped before the mode is (the status line has the other facts)
+  // the hint ends in "or", so it reads on into the [ open board ] button. It is dropped first: it shows only when the
+  // whole summary still fits beside it, so it never takes room from the summary's parts
   const hint = closed ? `${bandClosedHint([`/${S.N.name}`])} or` : ''
   const hintCost = textWidth(hint) + 2
-  const modeRoom = empty ? 0 : textWidth(modeLabel(modeOf(v as unknown as BandSummaryView)))
-  const showHint = !!hint && summaryRoom - hintCost >= modeRoom
-  const summaryOnly = empty ? '' : bandSummary(v as unknown as BandSummaryView, nowMs, showHint ? summaryRoom - hintCost : summaryRoom)
-  const summary = showHint ? `${padWidth(summaryOnly, summaryRoom - hintCost)}  ${hint}` : summaryOnly
+  const summaryOnly = empty ? '' : bandSummary(v as unknown as BandSummaryView, nowMs, summaryRoom)
+  const fullSummary = empty ? '' : bandSummary(v as unknown as BandSummaryView, nowMs)
+  const showHint = !!hint && textWidth(fullSummary) + hintCost <= summaryRoom
+  const summary = showHint ? `${padWidth(fullSummary, summaryRoom - hintCost)}  ${hint}` : summaryOnly
   // T-643: another session drives: the warning stays in the band, in the warning color
   const driving = v?.driving ?? S.driving
   const drive = driveWarning(driving, tasks, nowMs, S.N.name, Math.max(1, columns - 1), v?.driver)
