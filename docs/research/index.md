@@ -24,6 +24,7 @@ Answers from symcc investigation tasks, kept as notes. Some are about ideas that
 - [Research: a short notice channel on the board](research-a-short-notice-channel-on-the-board-where-workers-p.md): whether workers should post short notes on the board for other workers to read.
 - [Organizational learning for symcc](investigate-organizational-learning-for-symcc-learning-from.md): learning from the owner, from how the system behaves, and from workers' and scouts' work.
 - [Research: how does rossoctl/moca compare with symcc?](research-how-does-rossoctl-moca-compare-with-symcc-positioni.md): positioning, goals and design side by side.
+- [Research: compare symcc with "agentic software factory" tools](compare-symcc-with-agentic-software-factory-tools.md): the guide's factory idea, multiclaude, Gas Town, AO, Escouade, Liza and others side by side; GitHub issues/PRs vs symcc's local board, and ideas with their cost.
 - [Research: can symcc work inside an IDE like VS Code, and how?](research-can-symcc-work-inside-an-ide-like-vs-code-and-how.md): the ways symcc could run in VS Code.
 - [Probe: does a lead wake-up turn reach symcc's turn-end hook?](probe-does-a-lead-wake-up-turn-reach-symcc-s-turn-end-hook-a.md): whether a turn started by a timer gets symcc's hooks, and whether workers started there do.
 - [OpenCode spike: can a small symcc plugin refuse edits, start a worker, wake the lead and show a panel?](opencode-spike-can-a-small-symcc-plugin-refuse-edits-start-a.md): the first test of symcc in OpenCode.
