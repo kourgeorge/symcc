@@ -6,6 +6,7 @@ import { checkEdit } from '../hooks/app/ask'
 import { gitWriteIn, gitPlaceOk, gitDeniedRules, gitAliases,gitWriteText, workerGitWriteText, scoutGitWriteText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, shellCwd } from '../hooks/board'
 import { S, scoutRuns, workers, checkerRuns } from '../hooks/app/state'
 import { fakeHost } from './fake-host'
+import { bestPairMsOf } from './timing'
 import { ALLOWED, newGuardMisses, oldGitWriteIn, randomCommands } from './git-guard-compare'
 
 const ROOT = '/Users/o/repo'
@@ -32,18 +33,24 @@ function nodeRefuses(rules: string[], command: string): boolean {
   })
 }
 
+/** A fixed piece of plain text work, unrelated to the guard: the yardstick the guard's speed is measured against. */
+const YARDSTICK = 'env -i A=1 sudo -u root nice -n 5 git push origin main; echo "a b" | grep x\n'.repeat(50)
+function yardstick(): number {
+  let n = 0
+  for (let i = 0; i < 40; i++) n += YARDSTICK.split(/\s+/).filter(w => w.startsWith('-')).length + YARDSTICK.replace(/[;|&"]/g, ' ').length
+  return n
+}
+
 /**
- * Whether `run` once takes under `limit` ms, trying up to 3 times (T-1405). On a busy machine one pause can make a
- * single run slow, but not every run; a guard that is really slow (backtracking, blowing up) fails all 3. The limits
- * are about 5-10 times a quiet run, so a check stays far from them unless the guard itself got slow.
+ * 'ok' when `run` takes under `limit` times the yardstick, else how many times it took (T-1405). The two are timed in
+ * turns and the fastest of 5 each is kept (bestPairMsOf), so a busy machine slows both alike and the ratio holds; fixed
+ * millisecond limits failed under load. Each limit is about 3-5 times the ratio of a quiet run, and a guard made 50
+ * times slower (a loop of 50 calls) goes 3-10 times past it, so a real slowdown still fails.
  */
-function fastEnough(limit: number, run: () => unknown): boolean {
-  for (let i = 0; i < 3; i++) {
-    const start = Date.now()
-    run()
-    if (Date.now() - start < limit) return true
-  }
-  return false
+function guardSpeed(limit: number, run: () => unknown, repeat = 1): 'ok' | number {
+  const { small, big } = bestPairMsOf(yardstick, () => { for (let i = 0; i < repeat; i++) run() }, 5)
+  const times = big / small
+  return times < limit ? 'ok' : Math.round(times * 10) / 10
 }
 
 /** Refused for a worker by both the hook guard and the Node rules. */
@@ -301,7 +308,7 @@ test('T-1062: many option words after a wrapper still find the git call, fast', 
     ('- ' + 'noglob -x ').repeat(30) + push,
   ]) {
     expect([c, gitWriteIn(c, 'worker'), gitWriteIn(c, 'reader')]).toEqual([c, 'git push', 'git push'])
-    expect([c, fastEnough(2500, () => [gitWriteIn(c, 'worker'), gitWriteIn(c, 'reader')])]).toEqual([c, true])
+    expect([c, guardSpeed(4, () => [gitWriteIn(c, 'worker'), gitWriteIn(c, 'reader')], 20)]).toEqual([c, 'ok'])
   }
 })
 
@@ -329,19 +336,19 @@ test('T-1092: many `--` and `-0` words after a wrapper still find the git call, 
   ]) {
     const want = c.endsWith(' x') ? undefined : 'git push'
     expect([c, gitWriteIn(c, 'worker'), gitWriteIn(c, 'reader')]).toEqual([c, want, want])
-    expect([c, fastEnough(2500, () => [gitWriteIn(c, 'worker'), gitWriteIn(c, 'reader')])]).toEqual([c, true])
+    expect([c, guardSpeed(4, () => [gitWriteIn(c, 'worker'), gitWriteIn(c, 'reader')], 20)]).toEqual([c, 'ok'])
   }
 })
 
 test('T-1099: a wrapper word after a short option is never its value: repeated wrappers check fast', () => {
   for (const c of [('xargs -0 ').repeat(40) + 'x', ('xargs -n ').repeat(40) + 'x', ('sudo -u ').repeat(40) + 'x', ('env -- ').repeat(40) + 'x']) {
     expect([c, gitWriteIn(c, 'worker'), gitWriteIn(c, 'reader')]).toEqual([c, undefined, undefined])
-    expect([c, fastEnough(500, () => [gitWriteIn(c, 'worker'), gitWriteIn(c, 'reader')])]).toEqual([c, true])
+    expect([c, guardSpeed(4, () => [gitWriteIn(c, 'worker'), gitWriteIn(c, 'reader')], 20)]).toEqual([c, 'ok'])
   }
   const push = 'gi' + 't push'
   for (const c of [('xargs -n ').repeat(40) + push, ('xargs -0 ').repeat(40) + push, `xargs -n xargs -0 ${push}`, `sudo -u xargs ${push}`]) {
     expect([c, gitWriteIn(c, 'reader')]).toEqual([c, 'git push'])
-    expect([c, fastEnough(500, () => gitWriteIn(c, 'reader'))]).toEqual([c, true])
+    expect([c, guardSpeed(4, () => gitWriteIn(c, 'reader'), 20)]).toEqual([c, 'ok'])
   }
 })
 
@@ -360,7 +367,7 @@ test('T-1099: grep after a no-value short option of xargs is a command, so a quo
   expect(gitWriteIn('sudo -R . git commit -m x', 'reader')).toBe('git commit')
   for (const c of [('sudo -R ').repeat(40) + 'x', ('sudo -r ').repeat(40) + 'x']) {
     expect([c, gitWriteIn(c, 'reader')]).toEqual([c, undefined])
-    expect([c, fastEnough(500, () => gitWriteIn(c, 'reader'))]).toEqual([c, true])
+    expect([c, guardSpeed(4, () => gitWriteIn(c, 'reader'), 20)]).toEqual([c, 'ok'])
   }
 })
 
@@ -392,7 +399,7 @@ test('T-1116: a word that runs a command is never a wrapper option\'s value; env
   // many env -S words can't make a check slow
   const c = "env -S '-i' ".repeat(3000) + 'gi' + 't push'
   expect(typeof gitWriteIn(c, 'reader')).toBe('string')
-  expect(fastEnough(2000, () => gitWriteIn(c, 'reader'))).toBe(true)
+  expect(guardSpeed(40, () => gitWriteIn(c, 'reader'))).toBe('ok')
 })
 
 test('T-1116: a shell word without -c is read both as an option value and as the command (`env -u sh git push`)', () => {
@@ -405,14 +412,14 @@ test('T-1116: a shell word without -c is read both as an option value and as the
   for (const c of ['bash script.sh push', "sh -c 'echo git push'", 'xargs -0 grep "git push"', 'sh git status'])
     expect([c, gitWriteIn(c, 'reader')]).toEqual([c, undefined])
   // many shell words can't make a check slow
-  for (const r of ['sh ', 'env -u sh ', 'bash -l ']) {
+  for (const [r, limit] of [['sh ', 40], ['env -u sh ', 6], ['bash -l ', 60]] as const) {
     const c = r.repeat(40) + 'gi' + 't push'
     expect([c, gitWriteIn(c, 'reader')]).toEqual([c, 'git push'])
-    expect([r, fastEnough(1000, () => gitWriteIn(c, 'reader'))]).toEqual([r, true])
+    expect([r, guardSpeed(limit, () => gitWriteIn(c, 'reader'), 20)]).toEqual([r, 'ok'])
   }
   const many = 'sh '.repeat(5000) + 'gi' + 't push'
   expect(typeof gitWriteIn(many, 'reader')).toBe('string')
-  expect(fastEnough(6000, () => gitWriteIn(many, 'reader'))).toBe(true)
+  expect(guardSpeed(400, () => gitWriteIn(many, 'reader'))).toBe('ok')
 })
 
 test('T-1116: a wrapper option\'s value never starts with "-"; such a word is the next option (`sudo -i -u root git push`)', () => {
@@ -430,7 +437,7 @@ test('T-1116: repeated wrappers, redirects and a long random command check fast'
   for (const r of ['xargs -0 ', 'env -i A=1 ', 'nice >x - ', '<x - ', '- 5 >x ', 'env -i >x - ', 'sudo -u a -s ', 'timeout -s >x KILL 5 ']) {
     const c = r.repeat(40) + push
     expect([c, gitWriteIn(c, 'reader'), gitWriteIn(c, 'worker')]).toEqual([c, 'git push', 'git push'])
-    expect([r, fastEnough(500, () => [gitWriteIn(c, 'reader'), gitWriteIn(c, 'worker')])]).toEqual([r, true])
+    expect([r, guardSpeed(8, () => [gitWriteIn(c, 'reader'), gitWriteIn(c, 'worker')], 20)]).toEqual([r, 'ok'])
   }
   // a random 20,000-character command (a fixed seed, so every run is the same)
   const parts = ['git', ' ', 'push', '-u', '>', '<', '2>', '&', '|', ';', '"', "'", '\\', '$(', ')', '`', 'env', 'sudo', 'x', '=', '-', '\n', '{', '}', '#', 'eval', 'sh -c ', '<<', 'EOF']
@@ -440,11 +447,11 @@ test('T-1116: repeated wrappers, redirects and a long random command check fast'
     seed = (seed * 1103515245 + 12345) % 2147483648
     big += parts[seed % parts.length]
   }
-  expect(fastEnough(500, () => [gitWriteIn(big, 'reader'), gitWriteIn(big, 'worker')])).toBe(true)
+  expect(guardSpeed(12, () => [gitWriteIn(big, 'reader'), gitWriteIn(big, 'worker')])).toBe('ok')
   // eval inside eval can't make a check slow: past a limit the command is refused
   const evals = 'nice eval '.repeat(2000) + 'true'
   expect(gitWriteIn(evals, 'reader')).toBe('a command too complex to read')
-  expect(fastEnough(4000, () => gitWriteIn(evals, 'reader'))).toBe(true)
+  expect(guardSpeed(100, () => gitWriteIn(evals, 'reader'))).toBe('ok')
   expect(gitWriteIn('$('.repeat(20_000), 'reader')).toBe('a command too complex to read')
 })
 
