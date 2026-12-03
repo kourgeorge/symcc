@@ -1,6 +1,6 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { leadGuide } from '../hooks/app/tools'
+import { leadGuide } from '../hooks/app/manual'
 import { S } from '../hooks/app/state'
 import { ALL_FEATURES, SYMCC_WORDS, type HostWords } from '../hooks/host'
 import { CLAUDE_WORDS } from '../hooks/claude/host'

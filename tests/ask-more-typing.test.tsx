@@ -8,7 +8,7 @@ import { ICON } from '../hooks/name'
 import { inProject } from './project'
 import { ran, readText, entry, pause } from './fakes'
 import { hist } from './timeline-fixture'
-import { manual } from '../hooks/app/tools'
+import { manual } from '../hooks/app/manual'
 
 const PANE = {
   plugin: 'symcc',
