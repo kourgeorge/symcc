@@ -4,7 +4,8 @@ import { fakeHost } from './fake-host'
 import { entry } from './fakes'
 import { roleChoices, rolesLeadText, checkRole, parseRole } from '../hooks/board'
 import { S, leadQueue, skippedRoles } from '../hooks/app/state'
-import { leadGuide, manual, runTool } from '../hooks/app/tools'
+import { runTool } from '../hooks/app/tools'
+import { leadGuide, manual } from '../hooks/app/manual'
 
 
 const ROOT = '/proj'

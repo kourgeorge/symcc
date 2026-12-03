@@ -1,6 +1,6 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { leadGuide } from '../hooks/app/tools'
+import { leadGuide } from '../hooks/app/manual'
 import { workerQuestionText } from '../hooks/app/finish'
 import { overtimeLeadText } from '../hooks/app/cleanup'
 import { S } from '../hooks/app/state'

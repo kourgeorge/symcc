@@ -5,7 +5,7 @@ import { parseKind, kindSkipReason, mergeKinds, checkKind, kindNames, kindsLeadT
 import { taskStateGroups } from '../hooks/core/page-header'
 import { S, skippedKinds } from '../hooks/app/state'
 import { loadKinds } from '../hooks/app/kinds'
-import { leadGuide } from '../hooks/app/tools'
+import { leadGuide } from '../hooks/app/manual'
 import { BUILT_IN_KIND_TEXTS } from '../kinds'
 import { ALL_FEATURES } from '../hooks/host'
 

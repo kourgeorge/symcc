@@ -9,7 +9,7 @@ import { SYMCC_WORDS, wordsOf, ALL_FEATURES } from '../hooks/host'
 import { CLAUDE_WORDS } from '../hooks/claude/host'
 import { S, useName, loadVersion } from '../hooks/app/state'
 import { COMMANDS } from '../hooks/app/symcc'
-import { manual } from '../hooks/app/tools'
+import { manual } from '../hooks/app/manual'
 
 const offCommand = () => COMMANDS().find(c => c.name === `${S.N.name}-disable`)!.description
 
