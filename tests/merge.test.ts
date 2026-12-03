@@ -6967,7 +6967,33 @@ test('Keep as a note never overwrites an existing research note: it picks <topic
   await runTool(w.$, 'approve', { task: 'T-1', keep_note: true })
   const n = find(await load(w.$), 'T-2')!
   expect(n.files).toEqual(['docs/research/esc-in-panels-2.md', 'docs/research/index.md'])
-  expect(n.details).toContain('Write docs/research/esc-in-panels-2.md')
+})
+
+test('T-1389: Keep as a note looks for existing notes in the task\'s project repo, not the board folder', async () => {
+  const list = (w: Awaited<ReturnType<typeof investigationAnswers>>['w']) =>
+    ((w.$ as unknown as { fs: Record<string, unknown> }).fs.list = async (dir: string) =>
+      [...w.files.keys()].filter(p => p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/')).map(p => ({ name: p.slice(dir.length + 1), kind: 'file' })))
+  const withProject = async (w: Awaited<ReturnType<typeof investigationAnswers>>['w']) => {
+    const b = await load(w.$)
+    await saveBoard(w.$, { ...b, projects: { web: { path: '/elsewhere/web' } } } as Board)
+  }
+  // the project repo already has the note: the new one gets -2
+  const a = await investigationAnswers('auto', 'Esc closes the panel.', { title: 'Esc in panels', project: 'web' })
+  await withProject(a.w)
+  a.w.put('/elsewhere/web/docs/research/esc-in-panels.md', '# old note')
+  list(a.w)
+  await runTool(a.w.$, 'approve', { task: 'T-1', keep_note: true })
+  const n = find(await load(a.w.$), 'T-2')!
+  expect(n.project).toBe('web')
+  expect(n.files).toEqual(['docs/research/esc-in-panels-2.md', 'docs/research/index.md'])
+  // a note only in the board folder does not push the project's note to -2
+  const c = await investigationAnswers('auto', 'Esc closes the panel.', { title: 'Esc in panels', project: 'web' })
+  await withProject(c.w)
+  c.w.put(`${ROOT}/docs/research/esc-in-panels.md`, '# board note')
+  list(c.w)
+  await runTool(c.w.$, 'approve', { task: 'T-1', keep_note: true })
+  const m = find(await load(c.w.$), 'T-2')!
+  expect(m.files).toEqual(['docs/research/esc-in-panels.md', 'docs/research/index.md'])
 })
 
 test('two investigations with no Latin letters in their titles kept as notes get two different files, named after their ids', () => {

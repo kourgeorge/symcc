@@ -1,7 +1,7 @@
 import type { SymccTask } from '../../types'
 import { workflowOf, hasCheckStep } from '../core/workflows'
 import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, noteIndexTasks, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, ready, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, notUsedEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK } from '../board'
-import { repoOf, plainTask, projectGone, branchExists, homeBranch, git } from './git'
+import { repoOf, plainTask, projectGone, taskProject, branchExists, homeBranch, git } from './git'
 import { removeWorktree, worktreeDir, taskWork, resetScratch, clearScratch, taskBranch, deleteMergedBranch } from './worktree'
 import { publish } from './lead'
 import { type BeforeLine, type CheckResult, checkAndMerge, recordCommits, alreadyMerged } from './review'
@@ -673,7 +673,8 @@ export async function endInvestigation(host: Host, t: BoardTask, keepNote: boole
   // T-1196: a project that left the table has no repo to look in: its branch is left alone
   const merge_into = keepNote && !plainTask(t) && !projectGone(t) ? await homeBranch(host, repoOf(t)) : undefined
   // notes already written: a new note never overwrites one (it gets -2, -3… instead)
-  const notes = keepNote ? (await Promise.resolve().then(() => host.fs.list(path('docs/research'))).catch(() => [])).map(f => `docs/research/${f.name}`) : []
+  // (looked up where the note task is worked on: the task's project repo, else the board folder)
+  const notes = keepNote ? (await Promise.resolve().then(() => host.fs.list(taskProject(t) !== undefined && !projectGone(t) ? `${repoOf(t)}/docs/research` : path('docs/research'))).catch(() => [])).map(f => `docs/research/${f.name}`) : []
   const added = await change(host, x => {
     if (!keepNote) return [investigationDone(x, t.id, now()), undefined] as [Board, BoardTask | undefined]
     const [y, n] = addTask(x, { ...keepNoteTask(find(x, t.id) ?? t, full.text, everyReport(find(x, t.id) ?? t, full.file), [...notes, ...noteFilesInUse(x)]), after: noteIndexTasks(x), merge_into, ...(t.project ? { project: t.project } : {}) }, now(), S.N.dir)
