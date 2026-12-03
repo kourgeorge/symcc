@@ -260,7 +260,21 @@ test("a setting changed on the page goes as /symcc-settings NAME VALUE does: the
     const shown = (name: string) => s.view().settings?.groups.flatMap(g => g.settings).find(x => x.name === name)
     await until(() => shown('max_parallel')?.value === '5' && shown('checker')?.value === 'on', 10_000, 'the page to show the new values')
     expect(shown('test_commands')).toMatchObject({ lines: ['[ -f a ] && cd web && npm test'], isDefault: false })
-    expect(await leadReads(s, leadTurns, 'anything new?')).toContain('The owner changed the settings: max_parallel set to 5')
+    // the lines can come in more than one turn: /symcc-init's board update goes out on its own timer and takes the lines
+    // waiting then; the rest come with the next prompt. Each change reaches the lead once, none is lost.
+    await leadReads(s, leadTurns, 'anything new?')
+    const turns = leadTurns()
+    const heard = turns.slice(turns.findIndex(t => t.text.endsWith('hello')) + 1).map(t => t.text).join('\n')
+    const told = [
+      'max_parallel set to 5',
+      'test_commands set to ["npm test","npm run lint"]',
+      'test_commands set to ["[ -f a ] && cd web && npm test"]',
+      'test_sets set to [{"name":"site","when":["site/"],"commands":["sh tests/build-site.sh"]}]',
+      'test_sets set to none',
+      'mode set to approve merge: ',
+      'checker set to on',
+    ]
+    expect(told.map(l => heard.split(`- The owner changed the settings: ${l}`).length - 1)).toEqual(told.map(() => 1))
   })
 }, 60_000)
 
