@@ -10,7 +10,7 @@ import { ran, readText } from './fakes'
 import type { On } from 'claude-code'
 import {
   MAX_TEST_COMMANDS, testCommandGroups, editTestCommands, testCommandsLayout, testCommandLineText, testCommandsInput, replaceTestCommands, parseCommand, parseTestCommandId, testCommandId, newTestCommandId,
-  EMPTY_TEST_COMMAND_TEXT, tooManyTestCommandsText, testCommandsRowFull,
+  EMPTY_TEST_COMMAND_TEXT, ONE_LINE_TEST_COMMAND_TEXT, tooManyTestCommandsText, testCommandsRowFull,
 } from '../hooks/board'
 import { mdLink, vsHref } from '../hooks/claude/ui/vscode'
 
@@ -124,6 +124,8 @@ test('T-1391: Edit as list: a JSON list, one line or none; a broken list or more
   expect(replaceTestCommands('none')).toMatchObject({ ok: true, commands: [] })
   expect(replaceTestCommands('')).toMatchObject({ ok: true, commands: [] })
   expect(replaceTestCommands("['npm test', 'x']").ok).toBe(false)
+  expect(replaceTestCommands('["npm test\\nnpm run lint"]')).toEqual({ ok: false, message: `test command 1: ${ONE_LINE_TEST_COMMAND_TEXT}` })
+  expect(replaceTestCommands('["npm test", "a\\r\\nb"]')).toEqual({ ok: false, message: `test command 2: ${ONE_LINE_TEST_COMMAND_TEXT}` })
   const six = JSON.stringify(Array.from({ length: MAX_TEST_COMMANDS + 1 }, (_, i) => `c${i}`))
   expect(replaceTestCommands(six)).toEqual({ ok: false, message: tooManyTestCommandsText(MAX_TEST_COMMANDS + 1) })
   expect(testCommandsInput('', ['a'])).toEqual({ test_commands: ['a'] })
@@ -258,6 +260,10 @@ test('T-1391: Edit as list has the commands as JSON, a bad text is refused, a go
   await ui.input({ key: 'testcmd-raw', text: "['npm test']", kind: 'change' })
   await ui.press({ key: 'testcmd-raw-save' })
   expect(await pageText(ui)).toContain('looks like a list but')
+  expect(saved().test_commands).toEqual(THREE)
+  await ui.input({ key: 'testcmd-raw', text: '["npm test\\nnpm run lint"]', kind: 'change' })
+  await ui.press({ key: 'testcmd-raw-save' })
+  expect(await pageText(ui)).toContain(ONE_LINE_TEST_COMMAND_TEXT)
   expect(saved().test_commands).toEqual(THREE)
   await ui.input({ key: 'testcmd-raw', text: '["npm test", "npm run lint"]', kind: 'change' })
   await ui.press({ key: 'testcmd-raw-save' })

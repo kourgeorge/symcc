@@ -156,6 +156,10 @@ export function replaceTestCommands(text: string): TestCommandsResult {
   const r = parseSettingValue('test_commands', text)
   if (!r.ok) return { ok: false, message: r.message }
   const commands = (r.input.test_commands as string[]).map(c => c.trim()).filter(Boolean)
+  for (const [i, c] of commands.entries()) {
+    const bad = testCommandRefusal(c)
+    if (bad) return { ok: false, message: `test command ${i + 1}: ${bad}` }
+  }
   if (commands.length > MAX_TEST_COMMANDS) return { ok: false, message: tooManyTestCommandsText(commands.length) }
   return { ok: true, commands, said: 'test commands changed' }
 }
