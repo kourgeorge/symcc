@@ -1,5 +1,5 @@
 // The board panel's Settings view.
-import { SETTING_GROUPS, groupSummaryParts, isSettingPage, settingChoices, settingShown, settingWithProjects, settingRowValue, settingsHelpOf, settingInfo, settingDots, settingsRuleWidth, groupHint, cantPlayNotify, type SettingsInput, type SettingName, type SettingPage, settingValue, viewAsBoard, parseSettingValue, settingsKeys, boxHint, pickHint, type RoleDef, mergeRoles, roleKeys, roleEditKeys, rolesKeys, rolePromptKeys, ROLE_PLACEHOLDERS, ROLE_SLOT, ROLE_PROMPTS, promptsOfRole, type RolePromptKind, type KindDef, mergeKinds, kindsKeys, findKind, isCheckerRole, checkerOn, canPickWorkflow } from '../../board'
+import { SETTING_GROUPS, groupSummaryParts, isSettingPage, settingChoices, settingShown, settingRowText, settingRowRoom, settingsHelpOf, settingInfo, settingDots, settingsRuleWidth, groupHint, cantPlayNotify, type SettingsInput, type SettingName, type SettingPage, settingValue, viewAsBoard, parseSettingValue, settingsKeys, boxHint, pickHint, type RoleDef, mergeRoles, roleKeys, roleEditKeys, rolesKeys, rolePromptKeys, ROLE_PLACEHOLDERS, ROLE_SLOT, ROLE_PROMPTS, promptsOfRole, type RolePromptKind, type KindDef, mergeKinds, kindsKeys, findKind, isCheckerRole, checkerOn, canPickWorkflow } from '../../board'
 import { WORKFLOW_NAMES } from '../../core/workflows'
 import { type DefSource, type BrokenDef, defSource, sourceLabel, brokenNamed, brokenLabel } from '../../core/def-files'
 import { S } from '../../app/state'
@@ -633,11 +633,12 @@ export async function settingsPage($: $, pane: PaneParts) {
   const settingRow = (name: SettingName) => {
     const x = settingInfo(name)!
     const key = row(`setting:${x.name}`)
+    const shown = settingRowText(viewAsBoard(v), x.name, settingRowRoom(x.label, pane.width))
     return [
-      <Button key={key} plain label={`${x.label}: ${settingRowValue(x.name, settingWithProjects(viewAsBoard(v), x.name))}`} onPress={pressRow(x.name)}>
+      <Button key={key} plain label={`${x.label}: ${shown}`} onPress={pressRow(x.name)}>
         <Text color={C('text')}>{`${mark(key)}${x.label}`}</Text>
         <Text color={C('inactive')}>{settingDots(x.label)}</Text>
-        <Text bold color={C('claude')}>{settingRowValue(x.name, settingWithProjects(viewAsBoard(v), x.name))}</Text>
+        <Text bold color={C('claude')}>{shown}</Text>
         {x.name === 'notify' && cantPlayNotify(v) ? <Text color={C('warning')}> (can't play here: nothing plays)</Text> : null}
       </Button>,
       ...[editBox(x.name), pickBox(x.name)].filter(Boolean),
@@ -671,7 +672,7 @@ export async function settingsPage($: $, pane: PaneParts) {
     return helpFor(k && (k.startsWith('setting:') || k.startsWith('group:') || k.startsWith('settings-r') || k.startsWith('settings-k')) ? k : first)
   }
   const helpFor = (k: string): { lines: string[]; name: string } => {
-    if (k.startsWith('setting:')) return settingsHelpOf({ setting: k.slice(8) })
+    if (k.startsWith('setting:')) return settingsHelpOf({ setting: k.slice(8) }, viewAsBoard(v), pane.width - 4)
     if (k === 'settings-roles') return settingsHelpOf({ page: 'roles' })
     if (k === 'settings-kinds') return settingsHelpOf({ page: 'kinds' })
     return settingsHelpOf({ group: SETTING_GROUPS.find(x => `group:${x.title}` === k)?.title ?? '' })

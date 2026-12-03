@@ -5374,12 +5374,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -5710,12 +5710,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -6054,12 +6054,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -6448,12 +6448,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -6834,12 +6834,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -7228,12 +7228,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -7572,12 +7572,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -7984,12 +7984,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -8404,12 +8404,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -8840,12 +8840,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -9192,12 +9192,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -9552,12 +9552,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -9896,12 +9896,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -10259,12 +10259,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["2 commands: claude plu…"]}
         ]
       },
       {
@@ -10630,12 +10630,12 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       },
       {
         "type": "Button",
-        "props": {"key":"setting:test_commands","label":"Test commands: [\"claude plugin test .\",\"sh scripts/typecheck.sh\"]","plain":true},
+        "props": {"key":"setting:test_commands","label":"Test commands: 2 commands: claude plu…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Test commands"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ....... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["[\"claude plugin test .\",\"sh scripts/typecheck.sh\"]"]}
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["2 commands: claude plu…"]}
         ]
       },
       {

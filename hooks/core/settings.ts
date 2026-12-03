@@ -342,11 +342,68 @@ export function settingRowValue(name: string, value: string): string {
   return value
 }
 
-/** The help area under the Settings list for the focused row (T-1042): a setting's label, what it does, then "name · default X · range"; a page row's or a heading's hint. Both the Claude Code and OpenCode boards draw it. */
-export function settingsHelpOf(f: { setting: string } | { group: string } | { page: SettingPage }): { name: string; lines: string[] } {
+const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
+
+/** The test commands for a Settings row (never JSON): "none"; one command, cut to `room`; several as "3 commands: <first, cut>…". */
+export function testCommandsRowText(cmds: readonly string[], room: number): string {
+  const list = cmds.map(oneLine).filter(Boolean)
+  if (!list.length) return 'none'
+  if (list.length === 1) return ellipsis(list[0]!, room)
+  const head = `${list.length} commands: `
+  const first = ellipsis(list[0]!, Math.max(4, room - head.length - 1))
+  return `${head}${first}${first.endsWith('…') ? '' : '…'}`
+}
+
+/** The test sets for a Settings row (never JSON): "none", else "2 sets: code, site" (their names), cut to `room`. */
+export function testSetsRowText(sets: readonly TestSet[], room: number): string {
+  if (!sets.length) return 'none'
+  return ellipsis(`${sets.length} ${sets.length === 1 ? 'set' : 'sets'}: ${sets.map(s => oneLine(s.name) || 'unnamed').join(', ')}`, room)
+}
+
+/**
+ * A setting's value as its Settings row shows it, short (the same text on every board): units and the mode as
+ * settingRowValue; test commands and test sets as a one-line summary of at most `room` characters, with each
+ * project's own after it. The edit box still takes and shows the full value (settingValue).
+ */
+export function settingRowText(b: Partial<Board>, name: SettingName, room = 60, root = ''): string {
+  if (name === 'test_commands') {
+    const projects = Object.entries(b.projects ?? {})
+      .filter(([, x]) => x?.test_commands?.length || x?.path)
+      .map(([p, x]) => `${p}: ${x.test_commands?.length ? testCommandsRowText(x.test_commands, 24) : 'no test command'}`)
+    const mine = b.test_commands ?? []
+    if (!projects.length) return testCommandsRowText(mine, room)
+    return ellipsis([mine.length ? testCommandsRowText(mine, 30) : 'none', ...projects].join(' · '), room)
+  }
+  if (name === 'test_sets') return testSetsRowText(b.test_sets ?? [], room)
+  return settingRowValue(name, settingWithProjects(b, name, root))
+}
+
+/** How many characters a Settings row's value may take on a page `w` columns wide, after the marker, label and dots. */
+export const settingRowRoom = (label: string, w: number): number => Math.max(12, w - 2 - label.length - settingDots(label).length - 2)
+
+/**
+ * The lines listing a setting's full value under the Settings list (no JSON): every test command on its own
+ * numbered line, then each project's; every test set on its own line. Each is cut to `width`. [] for other settings.
+ */
+export function settingListLines(b: Partial<Board>, name: string, width = 80): string[] {
+  const cut = (s: string) => ellipsis(oneLine(s), Math.max(10, width))
+  const projects = Object.entries(b.projects ?? {})
+  if (name === 'test_commands') {
+    const mine = (b.test_commands ?? []).map(oneLine).filter(Boolean)
+    return [
+      ...mine.map((c, i) => cut(`${i + 1}. ${c}`)),
+      ...projects.flatMap(([p, x]) => (x?.test_commands?.length ? x.test_commands.map(oneLine).filter(Boolean).map((c, i) => cut(`${p} ${i + 1}. ${c}`)) : x?.path ? [cut(projectNoTestText(p, x.path))] : [])),
+    ]
+  }
+  if (name === 'test_sets') return [...(b.test_sets ?? []).map(s => cut(testSetLine(s))), ...projects.flatMap(([p, x]) => (x?.test_sets ?? []).map(s => cut(`${p}: ${testSetLine(s)}`)))]
+  return []
+}
+
+/** The help area under the Settings list for the focused row (T-1042): a setting's label, what it does, then "name · default X · range"; a page row's or a heading's hint. For test commands and test sets (given the board `b`) it then lists every command or set on its own line, cut to `width`. Both the Claude Code and OpenCode boards draw it. */
+export function settingsHelpOf(f: { setting: string } | { group: string } | { page: SettingPage }, b?: Partial<Board>, width?: number): { name: string; lines: string[] } {
   if ('setting' in f) {
     const x = settingInfo(f.setting)
-    return x ? { name: x.label, lines: [settingWords(x.name), `${x.name} · default ${x.default} · ${x.range}`] } : { name: '', lines: [] }
+    return x ? { name: x.label, lines: [settingWords(x.name), `${x.name} · default ${x.default} · ${x.range}`, ...(b ? settingListLines(b, x.name, width) : [])] } : { name: '', lines: [] }
   }
   if ('page' in f) return f.page === 'roles' ? { name: 'Roles', lines: ['The worker roles: open, edit, turn off or add one.'] } : { name: 'Task types', lines: ['The kinds of task: open, edit, turn off or add one.'] }
   const g = SETTING_GROUPS.find(x => x.title === f.group)

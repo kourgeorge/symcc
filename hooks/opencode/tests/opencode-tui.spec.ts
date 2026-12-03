@@ -1610,6 +1610,27 @@ test('T-559: the Scouts tab lists the scouts from view.json, a scout\'s page sho
   expect(actionCommand({ kind: 'setting', setting: 'max_parallel', value: ' 5 ' })).toEqual({ name: 'symcc-settings', text: 'max_parallel 5' })
 })
 
+test('T-1390: the Settings Test commands row is a short summary and its help lists each command on its own numbered line', () => {
+  const f = viewFile()
+  const long = (n: number) => `PYTHONPATH=core python -m pytest core/tests/test_${n}*.py -q -n auto --basetemp "$(mktemp -d)" -k "not test_one and not test_two"`
+  const many = { ...f, view: { ...f.view, test_commands: [long(1), long(2), long(3)] } }
+  const page = panelLines(many, { tab: 'settings', opened: '', cursor: 1, settingsOpen: ALL_GROUPS }, NOW, 70)
+  const s = page.lines.map(lineText)
+  const row = s.find(l => l.includes('Test commands .'))!
+  expect(row).toContain('3 commands: PYTHONPATH=core')
+  expect(row).not.toContain('["')
+  expect(row).not.toContain('\\"')
+  expect(row.length).toBeLessThan(71)
+  const at = page.ids.indexOf('test_commands')
+  const focused = panelLines(many, { tab: 'settings', opened: '', cursor: at, settingsOpen: ALL_GROUPS }, NOW, 70).lines.map(lineText)
+  const rule = focused.findIndex(l => /^─+$/.test(l))
+  const help = focused.slice(rule + 1)
+  expect(help.some(l => l.startsWith('1. PYTHONPATH=core'))).toBe(true)
+  expect(help.some(l => l.startsWith('2. PYTHONPATH=core'))).toBe(true)
+  expect(help.some(l => l.startsWith('3. PYTHONPATH=core'))).toBe(true)
+  expect(help.some(l => l.includes('\\"') || l.includes('["'))).toBe(false)
+})
+
 test('T-559: startTui: t, s and c switch tabs (a click on a tab too); on a scout r runs it now and p resumes it, a run opens its report; Enter on a setting changes it with /symcc-settings', async () => {
   const f = scoutsViewFile()
   const files = new Map([
