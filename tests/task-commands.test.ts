@@ -8,7 +8,7 @@ import { S, leadQueue, meanwhile } from '../hooks/app/state'
 import { saveBoard, load } from '../hooks/app/store'
 import { COMMANDS, runCommand, taskDoTool } from '../hooks/app/symcc'
 import { SCOUT_EDIT_FIELDS } from '../hooks/core/commands'
-import { manual } from '../hooks/app/tools'
+import { manual } from '../hooks/app/manual'
 import { test } from './reset'
 import { fakeHost, memoryFs } from './fake-host'
 

@@ -2,7 +2,10 @@ import { expect, test } from 'claude-code/testing'
 import { SETTINGS, errandFolders, patchTask, addTask, emptyBoard, find } from '../hooks/board'
 import { claudePermissions } from '../hooks/process/claude-runner'
 import { settingWords } from '../hooks/core/setting-notes'
-import { TOOLS, manual, MANUAL, leadGuide } from '../hooks/app/tools'
+import { TOOLS } from '../hooks/app/tools'
+import * as toolsFile from '../hooks/app/tools'
+import * as manualFile from '../hooks/app/manual'
+import { manual, MANUAL, leadGuide } from '../hooks/app/manual'
 import { ALL_FEATURES } from '../hooks/host'
 import { SCOUT_EDIT_FIELDS } from '../hooks/core/commands'
 
@@ -165,4 +168,11 @@ test('T-885: the manual says a worker that symcc itself stopped goes on with the
 
 test('T-1212: errandFolders also drops folders inside a project repo', () => {
   expect(errandFolders(['/code/api/', '/code/api/src/', '/code/apix/', '/elsewhere/'], '/proj', '/Users/me', ['/code/api'])).toEqual(['/code/apix/', '/elsewhere/'])
+})
+
+test('T-812: the help and lead-guide wording lives in hooks/app/manual.ts, not in tools.ts', () => {
+  for (const n of ['MANUAL', 'manual', 'leadGuide', 'REVIEW_ADD_REMINDER']) {
+    expect(n in manualFile).toBe(true)
+    expect(n in toolsFile).toBe(false)
+  }
 })

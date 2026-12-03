@@ -149,7 +149,11 @@ The board shows every task, what it is doing now and what it did. This page cove
   (`Workers at once`), dot leaders, then the value, all values in one column (`45 min`,
   `auto merge`). The row has no default or range. A help area under a thin rule shows
   the focused row only: what it means, then its name (the one `/symcc-settings NAME VALUE`
-  takes), default and range; on a group heading it shows a one-line hint. The rows are
+  takes), default and range; on a group heading it shows a one-line hint. The Test commands and Test sets
+  rows show a short summary, never the JSON list: `none`, the one command cut to fit with `…`, or
+  `3 commands: <first command>…`; `2 sets: code, site` (the set names). Focus one of them and the help area lists
+  every command on its own numbered line (`1. npm test`) or every set on its own line
+  (`site [site/]: sh tests/build-site.sh`), each cut to the panel width; the edit box still takes and shows the JSON list. The rows are
   grouped under short headings (names below are the setting names):
   - **Work**: `mode`, `max_parallel`, `max_minutes`, `auto_retries`, `enabled`
   - **Checks before merging**: `test_commands`, `test_sets` (named sets of test commands, each run only when a change touches the files its `when` lists; none by default), `test_minutes` (how many minutes each test

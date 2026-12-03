@@ -2,7 +2,7 @@
 // the Roles and Task types lists, a role's or kind's page and its edit page (the edit mode, DefDraft), and the
 // built-in prompt pages of a role.
 import {
-  SETTING_GROUPS, isSettingPage, settingInfo, settingDots, settingsRuleWidth, settingRowValue, settingWithProjects, settingsHelpOf, viewAsBoard, cantPlayNotify, groupSummaryParts, wrapSegs,
+  SETTING_GROUPS, isSettingPage, settingInfo, settingDots, settingsRuleWidth, settingRowText, settingRowRoom, settingsHelpOf, viewAsBoard, cantPlayNotify, groupSummaryParts, wrapSegs,
   type KeyHint, type SettingPage, type RoleDef, type DefEditField, roleEditKeys, defEditFields, roleTools, roleFileText, roleSkipReason, kindFileText, kindSkipReason,
   isCheckerRole, checkerOn, canPickWorkflow, roleNameError, kindNameError, leadScoutNameError, ROLE_PROMPTS, ROLE_SLOT, promptsOfRole, type RolePromptKind,
   TEST_SETS_ABOUT, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT, testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId, testSetIds,
@@ -448,7 +448,7 @@ export function settingsBody(f: ViewFile, cursor: number, open: readonly string[
           { text: x.name === selected ? '› ' : '  ', color: 'ide', bold: true },
           { text: x.label, color: 'text' },
           { text: settingDots(x.label), color: 'inactive' },
-          { text: settingRowValue(x.name, settingWithProjects(viewAsBoard(v), x.name)), color: 'claude', bold: true },
+          { text: settingRowText(viewAsBoard(v), x.name, settingRowRoom(x.label, w)), color: 'claude', bold: true },
           ...(unplayable ? [{ text: " (can't play here: nothing plays)", color: 'warning' }] : []),
         ],
         { setting: x.name },
@@ -456,7 +456,7 @@ export function settingsBody(f: ViewFile, cursor: number, open: readonly string[
     }
   }
   const sel = isSettingPage(selected) ? { page: selected } : settingInfo(selected) ? { setting: selected } : { group: SETTING_GROUPS.find(g => settingGroupId(g.title) === selected)?.title ?? SETTING_GROUPS[0]!.title }
-  const help = settingsHelpOf(sel)
+  const help = settingsHelpOf(sel, viewAsBoard(v), w - 4)
   b.blank()
   b.add([{ text: '─'.repeat(settingsRuleWidth(w)), color: 'inactive' }])
   if (help.name) b.add([{ text: help.name, color: 'text', bold: true }])
