@@ -384,12 +384,15 @@ export function noteTopic(title: string, id = ''): string {
 }
 
 /** The docs/research files an open task on board `b` (not done or dropped) is to write, so a new note doesn't pick them too. */
-export const noteFilesInUse = (b: Board): string[] => b.tasks.filter(t => !isFinished(t)).flatMap(t => t.files.filter(f => f.startsWith('docs/research/')))
+export const noteFilesInUse = (b: Board): string[] => b.tasks.filter(t => !isFinished(t)).flatMap(t => t.files.filter(f => f.startsWith('docs/research/') && f !== NOTE_INDEX))
 
-/** docs/research/<topic>.md for task `t`, with -2, -3… added when `taken` (files that exist or open tasks write) has it. */
+/** The list of research notes; a keep-note task adds its line there, and no note is ever written to it. */
+const NOTE_INDEX = 'docs/research/index.md'
+
+/** docs/research/<topic>.md for task `t`, with -2, -3… added when `taken` (files that exist or open tasks write) has it. Never docs/research/index.md. */
 export function noteFile(t: Pick<BoardTask, 'id' | 'title'>, taken: readonly string[] = []): string {
   const topic = noteTopic(t.title, t.id)
-  const used = new Set(taken.map(f => f.replace(/^\.\//, '').toLowerCase()))
+  const used = new Set([NOTE_INDEX, ...taken.map(f => f.replace(/^\.\//, '').toLowerCase())])
   let file = `docs/research/${topic}.md`
   for (let n = 2; used.has(file); n++) file = `docs/research/${topic}-${n}.md`
   return file
@@ -408,7 +411,7 @@ export function keepNoteTask(t: BoardTask, answer: string, reports: string | rea
   const file = noteFile(t, taken)
   const files = [...new Set(typeof reports === 'string' ? [reports] : reports)].sort((a, b) => tryOf(a) - tryOf(b))
   const many = files.length > 1
-  const head = `Write ${file}: a research note that keeps the answer of ${t.id} ("${t.title}"), so later tasks can read it. Use the answer${many ? 's' : ''} below as ${many ? 'they are' : 'it is'}: tidy it into a short note with a title, the question, the answer and how it was found. Don't look into the question again.`
+  const head = `Write ${file}: a research note that keeps the answer of ${t.id} ("${t.title}"), so later tasks can read it. Use the answer${many ? 's' : ''} below as ${many ? 'they are' : 'it is'}: tidy it into a short note with a title, the question, the answer and how it was found. Don't look into the question again. Also add one line for the note to ${NOTE_INDEX}, in the same style as the other lines there (a link with the note's title, then a colon and a one-line summary).`
   const where = many
     ? `\n\nThis investigation had ${files.length} tries (the owner asked more), and each try's answer is in its report, oldest first: ${files.join(', ')}. A later try's answer may give only changes to an earlier one ("everything else is the same"). Read them all and combine them: write the final, complete answer, applying each later try's changes to the earlier answers, not only the last answer.`
     : files.length ? `\n\nThe full answer is in ${files[0]}.` : ''
@@ -420,7 +423,7 @@ export function keepNoteTask(t: BoardTask, answer: string, reports: string | rea
   return {
     title: `Keep ${t.id}'s answer as a note: ${t.title}`.slice(0, 200),
     details: `${head}${where}${copied}\n\n${label}:\n${text}`,
-    files: [file],
+    files: [file, NOTE_INDEX],
     role: 'docs',
     kind: 'change',
     origin: { by: 'owner', task: t.id, how: 'follow-up', why: `the owner kept the answer of ${t.id} as a research note` },

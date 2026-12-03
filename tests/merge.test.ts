@@ -8,7 +8,7 @@ import { YOUR_EDITS } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
 import { joinedText } from '../hooks/core/board-parts'
 import { mergeLineText, parseMergeLine, inLineNote, MERGE_LINE_STALE_MS, mergeLineStaleMs, type LineEntry, testMinutesOf, testTimeoutMs, lineEntryStale, readBoard, DEFAULT_TEST_MINUTES, failedTestNames, FAILED_TESTS_KEPT, FAILED_TEST_CHARS } from '../hooks/board'
-import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, soundSetFor, type BoardTask, workerGitWriteText, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, readArchive, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, taskKeys, keepNoteTask, noteFilesInUse, untestedChange, isTestFile, isPlainRelPath, parseSettingValue, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf } from '../hooks/board'
+import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, soundSetFor, type BoardTask, workerGitWriteText, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, readArchive, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, taskKeys, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, parseSettingValue, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf } from '../hooks/board'
 import { usedRun, runBy } from './agent-fixture'
 import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/worktree'
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../hooks/core/passed-trees'
@@ -6180,9 +6180,10 @@ test('Keep as a note (approve with keep_note) ends it like Done and adds a docs 
   expect(n.status).toBe('todo')
   expect(n.role).toBe('docs')
   expect(kindOf(n)).toBe('change')
-  expect(n.files).toEqual(['docs/research/do-it.md'])
+  expect(n.files).toEqual(['docs/research/do-it.md', 'docs/research/index.md'])
   expect(n.origin).toMatchObject({ by: 'owner', task: 'T-1', how: 'follow-up' })
   expect(n.details).toContain('Write docs/research/do-it.md')
+  expect(n.details).toContain('add one line for the note to docs/research/index.md')
   expect(n.details).toContain('The cache is never cleared.\nI read src/cache.ts.')
   expect(n.details).toContain('.symcc/reports/T-1-try-1.md')
 })
@@ -6193,7 +6194,7 @@ test('T-584: /symcc-task T-1 note is Keep as a note: the task ends done and the 
   expect(out?.text).toContain('T-1 done: the answer was read; nothing was merged. Added T-2')
   const b = await load(w.$)
   expect(find(b, 'T-1')!.note).toBe('answered; kept as a note by T-2')
-  expect(find(b, 'T-2')!.files).toEqual(['docs/research/do-it.md'])
+  expect(find(b, 'T-2')!.files).toEqual(['docs/research/do-it.md', 'docs/research/index.md'])
   // a change task is no answered investigation: the tool's refusal comes back, nothing changes
   expect((await runCommand(w.$, 'symcc-task', 'T-2 note'))?.text).toMatch(/^error: /)
   expect(find(await load(w.$), 'T-2')!.status).toBe('todo')
@@ -6316,7 +6317,7 @@ test('a keep-note task after two tries reads both answers inside its own folder,
   const r = await checkAndMerge(w.$, t2, wt, b2)
   expect(r.ok).toBe(true)
   expect(w.calls).toContain(`${wt}: git add -A -- .`)
-  expect(t2.files).toEqual(['docs/research/do-it.md'])
+  expect(t2.files).toEqual(['docs/research/do-it.md', 'docs/research/index.md'])
 })
 
 test('T-927: namedReports takes "<id>-try-*.md" and "T-920\'s answer" as that task\'s latest report', () => {
@@ -6947,7 +6948,7 @@ test('Keep as a note never overwrites an existing research note: it picks <topic
     [...w.files.keys()].filter(p => p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/')).map(p => ({ name: p.slice(dir.length + 1), kind: 'file' }))
   await runTool(w.$, 'approve', { task: 'T-1', keep_note: true })
   const n = find(await load(w.$), 'T-2')!
-  expect(n.files).toEqual(['docs/research/esc-in-panels-2.md'])
+  expect(n.files).toEqual(['docs/research/esc-in-panels-2.md', 'docs/research/index.md'])
   expect(n.details).toContain('Write docs/research/esc-in-panels-2.md')
 })
 
@@ -6958,10 +6959,24 @@ test('two investigations with no Latin letters in their titles kept as notes get
   const n1 = keepNoteTask(find(b, 'T-1')!, 'slow because a', undefined, noteFilesInUse(b))
   ;[b] = addTask(b, n1, ISO)
   const n2 = keepNoteTask(find(b, 'T-2')!, 'slow because b', undefined, noteFilesInUse(b))
-  expect(n1.files).toEqual(['docs/research/t-1.md'])
-  expect(n2.files).toEqual(['docs/research/t-2.md'])
+  expect(n1.files).toEqual(['docs/research/t-1.md', 'docs/research/index.md'])
+  expect(n2.files).toEqual(['docs/research/t-2.md', 'docs/research/index.md'])
   // the same file name taken by an open task gets -2
-  expect(keepNoteTask({ ...find(b, 'T-1')!, title: 'Do it' }, 'a', undefined, ['docs/research/do-it.md']).files).toEqual(['docs/research/do-it-2.md'])
+  expect(keepNoteTask({ ...find(b, 'T-1')!, title: 'Do it' }, 'a', undefined, ['docs/research/do-it.md']).files).toEqual(['docs/research/do-it-2.md', 'docs/research/index.md'])
+})
+
+test('Keep as a note: index.md in an open task\'s files does not make a note pick -2, and a title "Index" never maps to docs/research/index.md', () => {
+  let b: Board = emptyBoard()
+  for (const title of ['Why slow', 'Index', 'index.md']) [b] = addTask(b, { origin: { why: 'a test' }, title, kind: 'investigation' }, ISO)
+  b = ['T-1', 'T-2', 'T-3'].reduce((x, id) => patchTask(x, id, { status: 'review', attempts: 1 }, ISO), b)
+  const n1 = keepNoteTask(find(b, 'T-1')!, 'a', undefined, noteFilesInUse(b))
+  ;[b] = addTask(b, n1, ISO)
+  expect(n1.details).toContain('add one line for the note to docs/research/index.md')
+  expect(noteFilesInUse(b)).toEqual(['docs/research/why-slow.md'])
+  const n2 = keepNoteTask(find(b, 'T-2')!, 'b', undefined, noteFilesInUse(b))
+  expect(n2.files).toEqual(['docs/research/index-2.md', 'docs/research/index.md'])
+  expect(noteFile({ id: 'T-3', title: 'index.md' }, [])).toBe('docs/research/index-md.md')
+  expect(noteFile({ id: 'T-2', title: 'Index' }, ['docs/research/index-2.md'])).toBe('docs/research/index-3.md')
 })
 
 test('the board list shows an answered investigation as "answer" with [investigation]; a change task in review is unchanged', () => {

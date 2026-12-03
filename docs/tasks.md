@@ -889,7 +889,8 @@ The life of an investigation:
      "answered". Nothing is merged; its folder is removed, and its branch too, unless it
      has commits from earlier tries: then the branch is kept (the reply says so).
    - **Keep as a note** (a button with no key on the Claude Code board, `v` in OpenCode; tool `symcc approve` with `keep_note: true`): Done, plus a
-     new small docs task that writes the answer to `docs/research/<topic>.md`. That task is
+     new small docs task that writes the answer to `docs/research/<topic>.md` and adds one line for it to
+     `docs/research/index.md` (so both files are the task's files). That task is
      a normal change: tested and merged as usual.
    - **Ask more** (`x`, tool `symcc reject` with your follow-up question; in the lead's
      pop-up, only an answer written `Ask more: <your question>` sends it back, any other
