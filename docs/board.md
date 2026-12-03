@@ -37,6 +37,11 @@ The board shows every task, what it is doing now and what it did. This page cove
   The first line has `𝄞 symcc`, a short dim summary of the board (the mode, the agents busy
   of the slots, how many tasks wait to start, how many tasks were completed today, and `⌕ 1 scout` while
   scouts run), the **open board** button and the fold button `[-]`. No task is on this line.
+  While the board panel is closed, the first line also says how to open it, dim, just before the button:
+  `board closed · /symcc or [ open board ]`. It takes room from the summary's later parts, and is dropped
+  (before the mode is) when the line is short. With the panel open there is no hint. A board with no tasks and no
+  questions shows just this line while the panel is closed, so the way back is always in view; with the panel
+  open it shows nothing. A window where symcc is turned off shows no band.
   Folding the band (`[-]`, or ctrl+x ctrl+a) keeps only this first line. Under it, indented one space: one line per running task (its
   stage's icon in color, the id in the accent (orange) color, the stage's name and the time in that stage and the try from
   try 2 on in green, then the title in the normal text color), the next task to start (`○ next up`), then the questions for you

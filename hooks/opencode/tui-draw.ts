@@ -261,6 +261,8 @@ export type TuiState = {
   readonly toggleDay: (day: string) => void
   readonly toggleSettingGroup: (title: string) => void
   readonly keepPage: (f: ViewFile | null) => void
+  /** T-1393: tells the band above the prompt that the board panel opened or closed */
+  readonly syncPanel: () => void
   readonly pickReport: (p: ReportPick) => void
   readonly say: (message: string, variant?: 'info' | 'error') => void
   readonly sendOk: (sessionID: string, a: PanelAction) => Promise<boolean>

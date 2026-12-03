@@ -44,7 +44,10 @@ export async function openPane($: Host, o: { tab?: PaneTab; task?: string; focus
     // the notice is fresh when the panel opens; not while git is missing (T-887: the Mac's git stand-in opens Apple's install pop-up)
     if (!S.fresh && !allGitReady() && S.gitState !== 'no-git') await recheckGit($).catch(() => undefined)
     await resetPane($, o.tab, o.task)
-    return $.ui.open(paneArgs(o.focus !== false))
+    const opened = await $.ui.open(paneArgs(o.focus !== false))
+    // T-1393: the band above the prompt says how to open the board while it is closed
+    if (opened?.isPlaced && !S.paneOpen) (S.paneOpen = true), $.ui.refresh()
+    return opened
   }
   return o.quiet ? go().catch(() => undefined) : go()
 }

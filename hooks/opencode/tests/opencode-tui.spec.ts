@@ -13,7 +13,7 @@ import { ROLE_PLACEHOLDERS, LIVE_TABS, tabRow as coreTabRow, roleKeys, rolesKeys
 import type { PaneView } from '../../app/state'
 import type { SymccMode, SymccTask } from '../../../types'
 import { ICON } from '../../name'
-import { PANEL_MARK, hasPage, bandLines, bandDraw, BAND_CLICK_HINT, panelLines, panelKeys, parseViewFile, viewFileText, lineText, actionCommand, answerOptions, OWN_ANSWER, viewDefs, panelTaskActions, TASK_ACTION_COMMANDS, SETTINGS_OPEN, approveSent, APPROVE_SENT_MS, drawnLines, gitRowLines, boardPageOf, defDraftOf, defEditKeys, noDescriptionText, draftError, SETUP_GIT_ASK, EDIT_FIRST_BOX, newNameError, type ViewFile, type PanelChoice } from '../board-view'
+import { PANEL_MARK, hasPage, bandLines, bandDraw, bandClosedText, panelLines, panelKeys, parseViewFile, viewFileText, lineText, actionCommand, answerOptions, OWN_ANSWER, viewDefs, panelTaskActions, TASK_ACTION_COMMANDS, SETTINGS_OPEN, approveSent, APPROVE_SENT_MS, drawnLines, gitRowLines, boardPageOf, defDraftOf, defEditKeys, noDescriptionText, draftError, SETUP_GIT_ASK, EDIT_FIRST_BOX, newNameError, type ViewFile, type PanelChoice } from '../board-view'
 import { readFile } from 'node:fs/promises'
 import { rowEndBoard, ROW_END, ROW_END_NOW } from '../../../tests/row-end-cases'
 import { BRANCH_LINES_100, BRANCH_STATE_ROWS_100, branchFactsAt, branchStateFactsAt, branchStateTasks, branchTasks, taskBranchDoing, taskBranchLong, taskBranchMerged, taskBranchTasks } from '../../../tests/branches-fixture'
@@ -211,10 +211,11 @@ test('the band: the header, then the tasks that need you or run with the list\'s
   const lines = bandLines(f, NOW, 120).map(lineText)
   // T-576: "𝄞 symcc · proj ⏵ auto merge · …": no "board", no version; the project shown as it isn't called symcc
   expect(lines[0]!.startsWith(`${ICON} symcc · proj ⏵ auto merge`)).toBe(true)
-  // the header's own text, checked wide enough that the " (click: board)" hint is there, and without that hint
+  // the header's own text, checked wide enough that the closed-board hint is there, and without that hint
   const wideHead = lineText(bandDraw(f, NOW, 400).lines[0]!)
-  expect(wideHead.endsWith(BAND_CLICK_HINT)).toBe(true)
-  const headText = wideHead.slice(0, -BAND_CLICK_HINT.length)
+  expect(wideHead.endsWith(bandClosedText('symcc'))).toBe(true)
+  const headText = lineText(bandDraw(f, NOW, 400, 6, true).lines[0]!)
+  expect(wideHead.startsWith(headText)).toBe(true)
   expect(headText).not.toContain('board')
   expect(headText).not.toContain('0.9.0')
   expect(lines[0]).not.toContain('0.9.0')
@@ -234,9 +235,10 @@ test('the band: the header, then the tasks that need you or run with the list\'s
   expect(lines.find(l => l.startsWith('T-3'))).toContain('— Which database?')
   expect(lines.find(l => l.startsWith('T-2'))).toContain(`${STATUS_MARK.review} review`)
   expect(lines.some(l => l.startsWith('T-4') || l.startsWith('T-5'))).toBe(false)
-  // nothing on the board, or symcc off: no band
-  expect(bandLines({ ...f, view: { ...f.view, tasks: [] } }, NOW, 120)).toEqual([])
+  // nothing on the board, or symcc off: no band while the panel is open (T-1393: closed, the brand line with the hint stays)
+  expect(bandLines({ ...f, view: { ...f.view, tasks: [] } }, NOW, 120, 6, true)).toEqual([])
   expect(bandLines({ ...f, view: { ...f.view, on_here: false } }, NOW, 120)).toEqual([])
+  expect(bandLines({ ...f, view: { ...f.view, on_here: false } }, NOW, 120, 6, true)).toEqual([])
   // T-860: no view file (no board in this folder): the one quiet hint
   expect(bandLines(null, NOW, 120).map(lineText)).toEqual(['no board here · /symcc-init'])
 })
@@ -1190,34 +1192,37 @@ function rowEls(node: unknown): { text: string; el: El; segs: El[] }[] {
   return rows(node)
 }
 
-test('T-567: a click on the band above the prompt: the header opens the board panel (and closes it when open), a task\'s row opens its page; the header shows "(click: board)" when there is room', async () => {
+test('T-567: a click on the band above the prompt: the header opens the board panel (and closes it when open), a task\'s row opens its page; the header shows the closed-board hint when there is room', async () => {
   const f = viewFile()
   // the hint: at the header's end when there is room, dropped first when narrow
-  const wide = bandDraw(f, NOW, 160)
-  expect(lineText(wide.lines[0]!).endsWith(BAND_CLICK_HINT)).toBe(true)
+  const HINT = bandClosedText('symcc')
+  const wide = bandDraw(f, NOW, 220)
+  expect(lineText(wide.lines[0]!).endsWith(HINT)).toBe(true)
   expect(wide.hits[0]).toEqual({ board: true })
   expect(wide.hits.length).toBe(wide.lines.length)
-  const headLen = lineText(wide.lines[0]!).length - BAND_CLICK_HINT.length
-  expect(lineText(bandDraw(f, NOW, headLen + BAND_CLICK_HINT.length - 1).lines[0]!)).not.toContain('(click: board)')
-  expect(lineText(bandDraw(f, NOW, 40).lines[0]!)).not.toContain('(click: board)')
+  const headLen = lineText(wide.lines[0]!).length - HINT.length
+  expect(lineText(bandDraw(f, NOW, headLen + HINT.length - 1).lines[0]!)).not.toContain('board closed')
+  expect(lineText(bandDraw(f, NOW, 40).lines[0]!)).not.toContain('board closed')
   const files = new Map([['/work/proj/.symcc/view.json', viewFileText({ ...f, view: { ...f.view, open_on_start: false } })]])  // T-756: the board doesn't open by itself here
   const fc = fakeCtx({})
-  const board = startTui({ ...fc.ctx, renderer: { width: 164, height: 200 } }, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
+  const board = startTui({ ...fc.ctx, renderer: { width: 224, height: 200 } }, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
   await board.refresh()
   const band = fc.slots.find(s => s.append === 'session.composer.top')!.render({ sessionID: 's' } as never)
   const rows = () => rowEls(band)
   const click = (has: (t: string) => boolean, button = 0) => (rows().find(r => has(r.text))!.el.props.onMouseUp as (e: unknown) => void)({ type: 'up', button, stopPropagation: () => undefined })
   expect(rows()[0]!.text).toContain('symcc · proj')
-  expect(rows()[0]!.text.endsWith(BAND_CLICK_HINT)).toBe(true)
+  expect(rows()[0]!.text.endsWith(HINT)).toBe(true)
   expect(typeof rows()[0]!.el.props.onMouseUp).toBe('function')
   // a right click does nothing
   click(t => t.includes('symcc · proj'), 2)
   expect(fc.current()).toBe(undefined)
-  // the header opens the board panel, and closes it when it is open (as /symcc-board does)
+  // the header opens the board panel (the hint goes), and closes it when it is open (as /symcc-board does; the hint is back)
   click(t => t.includes('symcc · proj'))
   expect(fc.current()?.name).toBe(BOARD_PANEL)
+  expect(rows()[0]!.text).not.toContain('board closed')
   click(t => t.includes('symcc · proj'))
   expect(fc.current()).toBe(undefined)
+  expect(rows()[0]!.text.endsWith(HINT)).toBe(true)
   // a task's row opens the panel on that task's page, and keeps it open when it is
   click(t => t.startsWith('T-2'))
   expect(fc.current()?.name).toBe(BOARD_PANEL)
@@ -1238,6 +1243,46 @@ test('T-567: a click on the band above the prompt: the header opens the board pa
   await board.press('back', 's')
   expect(board.state().cursor).toBe(listIds.indexOf('T-1'))
   expect(fc.toasts).toEqual([])
+  board.stop()
+})
+
+test('T-1393: OpenCode\'s strip says how to open the board while the panel is closed: the hint is on the first line, gone when it is open, kept for a board with nothing on it, and dropped before the mode when narrow', async () => {
+  const f = viewFile()
+  const HINT = bandClosedText('symcc')
+  expect(HINT).toBe('  board closed · /symcc-board, ctrl+p or click here')
+  const head = (file: ViewFile | null, width: number, open: boolean) => lineText(bandDraw(file, NOW, width, 6, open).lines[0]!)
+  // (a) closed: the hint is in the first line; (b) open: it is not
+  expect(head(f, 200, false)).toContain('board closed · /symcc-board, ctrl+p or click here')
+  expect(head(f, 200, true)).not.toContain('board closed')
+  expect(head(f, 200, true)).not.toContain('click: board')
+  // (c) a board with no tasks and no questions: closed, just the brand line with the hint; open, nothing
+  const empty = { ...f, view: { ...f.view, tasks: [], questions: [] } }
+  const lines = bandLines(empty, NOW, 200).map(lineText)
+  expect(lines).toEqual([`${ICON} symcc · proj${HINT}`])
+  expect(bandDraw(empty, NOW, 200).hits).toEqual([{ board: true }])
+  expect(bandLines(empty, NOW, 200, 6, true)).toEqual([])
+  // symcc off here, or no board here: no hint added
+  expect(bandLines({ ...f, view: { ...f.view, on_here: false } }, NOW, 200)).toEqual([])
+  expect(bandLines(null, NOW, 200).map(lineText)).toEqual(['no board here · /symcc-init'])
+  // (e) narrow: the hint goes first, the mode stays
+  const room = head(f, 200, true).length
+  expect(head(f, room + HINT.length, false)).toContain('board closed')
+  expect(head(f, room + HINT.length - 1, false)).not.toContain('board closed')
+  expect(head(f, room + HINT.length - 1, false)).toContain('auto merge')
+  // (d) the panel opening and closing, as the TUI draws the strip
+  const files = new Map([['/work/proj/.symcc/view.json', viewFileText({ ...f, view: { ...f.view, open_on_start: false } })]])
+  const fc = fakeCtx({})
+  const board = startTui({ ...fc.ctx, renderer: { width: 200, height: 200 } }, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
+  await board.refresh()
+  const band = fc.slots.find(s => s.append === 'session.composer.top')!.render({ sessionID: 's' } as never)
+  const first = () => rowEls(band)[0]!.text
+  expect(first()).toContain('board closed · /symcc-board, ctrl+p or click here')
+  await fc.layers.find(l => l.mode === 'global')!.commands![0]!.run()
+  expect(fc.current()?.name).toBe(BOARD_PANEL)
+  expect(first()).not.toContain('board closed')
+  await board.press('close', 's')
+  expect(fc.current()).toBe(undefined)
+  expect(first()).toContain('board closed · /symcc-board, ctrl+p or click here')
   board.stop()
 })
 

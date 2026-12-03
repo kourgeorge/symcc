@@ -104,6 +104,8 @@ export const startS = () => ({
   enabledNow: true,
   /** T-795: a new project: the folder had no board when the session started and the owner has not run /<name>-enable; symcc is off and writes nothing */
   fresh: false,
+  /** T-1393: the board panel is open now, as Claude Code's band above the prompt tells (openPane sets it, paneClosing clears it); in memory only */
+  paneOpen: false,
   /** T-793: this window only is turned off (/<name>-disable here); never saved, gone when the session ends */
   offHere: false,
   /** T-952: what lead.json said of the driving window at this window's last look, while another window drives (see seeDriver) */

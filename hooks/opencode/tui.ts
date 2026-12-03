@@ -109,6 +109,11 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   const dir = ctx.location?.directory ?? process.cwd()
   const [file, setFile] = r.createSignal<ViewFile | null>(null)
   const [now, setNow] = r.createSignal(d.now())
+  // T-1393: whether the board panel is open, for the band above the prompt (it says how to open the board while it is closed);
+  // the signal makes the band draw again, panelOpen() reads the real state
+  const panelOpen = () => ctx.ui.panel.current()?.name === BOARD_PANEL
+  const [panelSeen, setPanelSeen] = r.createSignal(false)
+  const syncPanel = () => setPanelSeen(panelOpen())
   const [opened, setOpened] = r.createSignal('')
   const [cursor, setCursor] = r.createSignal(0)
   const [groups, setGroups] = r.createSignal<Record<PanelGroup, boolean>>({ ...GROUPS_OPEN })
@@ -199,6 +204,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
     readTaskParts()
     loadSearch()
     setNow(d.now())
+    syncPanel()
     // a page that got shorter keeps its scroll within its new length
     setScroll(draw().scroll)
     // once the board shows the approve's step (or the task left review, or it is too old), the board carries it
@@ -219,7 +225,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   const openOnStart = (f: ViewFile | null) => {
     if (startDone || !f) return
     if (f.view.open_on_start === false || f.view.on_here === false) startDone = true
-    else if (ctx.ui.panel.current()?.name === BOARD_PANEL || ctx.ui.panel.open(BOARD_PANEL)) startDone = true
+    else if (panelOpen() || ctx.ui.panel.open(BOARD_PANEL)) (startDone = true), syncPanel()
   }
   /** T-841: /symcc-enable writes a one-time "open now" mark with its session's id into the view file.
    *  Only the TUI window showing that session opens the board for it (unless open_on_start is off or it is open
@@ -233,8 +239,9 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
     if (!f || !m || m.at <= openNowDone || m.at < startedAt || !shownSession || m.session !== shownSession) return
     openNowDone = m.at
     if (f.view.open_on_start === false || f.view.on_here === false) return
-    if (ctx.ui.panel.current()?.name !== BOARD_PANEL) {
+    if (!panelOpen()) {
       ctx.ui.panel.open(BOARD_PANEL)
+      syncPanel()
       showTab('live')
     }
   }
@@ -347,7 +354,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
     setScroll(0)
     loadSearch()
   }
-  const s: TuiState = { d, name, file, now, opened, tab, run, draw, cursor, setCursor, runCursor, setRunCursor, scroll, setScroll, edit, setEdit, search, searchFor, searchChoice, approving, setApproving, setSent, setBacklogAll, range, setRange, fromLive, setFromLive, openPage, showTab, openRun, toggle, toggleDay, toggleSettingGroup, keepPage, listIds, say, send, sendOk, pickReport, asking: '', pendingOpen: undefined, backTo: undefined }
+  const s: TuiState = { d, name, file, now, opened, tab, run, draw, cursor, setCursor, runCursor, setRunCursor, scroll, setScroll, edit, setEdit, search, searchFor, searchChoice, approving, setApproving, setSent, setBacklogAll, range, setRange, fromLive, setFromLive, openPage, showTab, openRun, toggle, toggleDay, toggleSettingGroup, keepPage, syncPanel, listIds, say, send, sendOk, pickReport, asking: '', pendingOpen: undefined, backTo: undefined }
   // the dialogs (tui-dialogs.ts) and the keys and mouse (tui-keys.ts) work on the panel through `s`
   const dialogs = makeDialogs(ctx, s)
   const { openEdit } = dialogs
@@ -429,7 +436,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
         // a click on the header (or the "+N more" line) opens the board panel, or closes it when it is open, as
         // /<name>-board does; a click on a task's or question's row opens its page (T-567). The slot is a plain box in
         // OpenCode 2.3's session view (next to its own "Jump to latest" button, which uses onMouseUp too).
-        r.insert(col, () => drawn<BandHit>('band above the prompt', () => bandDraw(file(), now(), Math.max(20, (ctx.renderer.width ?? 80) - 4)), clickBand))
+        r.insert(col, () => drawn<BandHit>('band above the prompt', () => (panelSeen(), bandDraw(file(), now(), Math.max(20, (ctx.renderer.width ?? 80) - 4), 6, panelOpen())), clickBand))
         return col
       },
     }),
@@ -442,15 +449,17 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
     commands: [{ id: 'symcc.board.open', title: `${name} board`, description: `Open the ${name} board panel`, group: name, palette: true, slash: { name: `${name}-board` }, run: () => openBoard() }],
   }))
   const openBoard = () => {
-    if (ctx.ui.panel.current()?.name === BOARD_PANEL) return ctx.ui.panel.close()
+    if (panelOpen()) return void (ctx.ui.panel.close(), syncPanel())
     if (!ctx.ui.panel.open(BOARD_PANEL)) return say(`Open or start a session first: the ${name} board opens next to a session (then /${name}-board, or "${name} board" in the command palette, ctrl+p).`)
+    syncPanel()
     showTab('live')
     // T-887: no git check is sent here (it would post a message into the chat each time); the regular check looks
     // at no-repo / no-commits again, and Check again (g) at a missing git
   }
   const clickBand = (hit: BandHit) => {
     if ('board' in hit) return openBoard()
-    if (ctx.ui.panel.current()?.name !== BOARD_PANEL && !ctx.ui.panel.open(BOARD_PANEL)) return say(`Open or start a session first: the ${name} board opens next to a session.`)
+    if (!panelOpen() && !ctx.ui.panel.open(BOARD_PANEL)) return say(`Open or start a session first: the ${name} board opens next to a session.`)
+    syncPanel()
     openOnList(hit.open)
   }
   const reread = () => void refresh().catch(e => failed('board', e))

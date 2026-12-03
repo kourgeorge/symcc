@@ -94,6 +94,9 @@ export async function forgetPane($: $) {
   resetTestCommandsView()
   resetOrgMemView()
   changesCache.clear()
+  // T-1393: the band above the prompt now says how to open the board again
+  S.paneOpen = false
+  $.ui.invalidate('ui.render')
   await panelValues($).updateTab(() => 'live').catch(() => undefined)
   await panelValues($).updateScoutOpen(() => '').catch(() => undefined)
 }

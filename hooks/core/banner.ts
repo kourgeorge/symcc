@@ -71,6 +71,13 @@ export const boardTitle = (root: string, name: string = DEFAULT_NAME, v: string 
  *  "𝄞 symcc" in the symcc project, "𝄞 symcc · wats" in another one. */
 export const bandBrand = (name: string = DEFAULT_NAME) => `${ICON} ${namesFor(name).name}`
 export const bandWhere = (root: string, name: string = DEFAULT_NAME) => (folderName(root) === namesFor(name).name ? '' : boardWhere(root))
+/** The dim hint on the band's first line while the board panel is closed (T-1393), with the host's own ways to open
+ *  it: ["/symcc"] gives "board closed · /symcc", ["/symcc-board", "ctrl+p", "click here"] gives
+ *  "board closed · /symcc-board, ctrl+p or click here". */
+export const bandClosedHint = (ways: readonly string[]): string => {
+  const list = ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}` : (ways[0] ?? '')
+  return `board closed${list ? ` · ${list}` : ''}`
+}
 /** The status line label, without the mark (Claude Code adds its own): "<name> board · <folder>". */
 export const boardLabel = (root: string, name: string = DEFAULT_NAME) => `${namesFor(name).boardName}${boardWhere(root)}`
 

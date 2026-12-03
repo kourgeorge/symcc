@@ -3,7 +3,7 @@
 // and the tasks that need you (in the warning color). The status line under the prompt has the rest of the board's facts.
 import { drawNow } from './now'
 import type { MatchedHook } from 'claude-code'
-import { bandBrand, bandWhere, bandItems, bandFronts, bandNote, bandSummary, BAND_INDENT, type BandSummaryView, planBandText, askedForYou, driveWarning, liveIdleLine, type BandItem, type LiveView, type BoardTask } from '../../board'
+import { bandBrand, bandWhere, bandItems, bandFronts, bandNote, bandSummary, bandClosedHint, modeLabel, modeOf, BAND_INDENT, type BandSummaryView, planBandText, askedForYou, driveWarning, liveIdleLine, type BandItem, type LiveView, type BoardTask } from '../../board'
 import { cutTitle, padWidth, textWidth } from '../../core/width'
 import { type PaneView, S } from '../../app/state'
 import { type $, panelValues } from '../panel'
@@ -41,7 +41,11 @@ export async function renderAbovePrompt($: $, e: Parameters<AbovePromptHook>[1],
   const tasks = v?.tasks ?? []
   // the lead's open questions for the owner (see core/questions.ts)
   const questions = v?.questions ?? []
-  if ((!tasks.length && !questions.length) || v?.on_here === false) return next(e)
+  if (v?.on_here === false) return next(e)
+  // T-1393: with the board panel closed the band says how to open it, even for a board with nothing on it
+  const closed = !S.paneOpen
+  const empty = !tasks.length && !questions.length
+  if (empty && (!v || !closed)) return next(e)
   const { Box, Text, Button } = $.ui.resolve(e)
   const nowMs = await drawNow($)
   const columns = e.props.bodyColumns ?? 80
@@ -49,7 +53,14 @@ export async function renderAbovePrompt($: $, e: Parameters<AbovePromptHook>[1],
   const rows = Math.max(1, Math.min(6, e.props.maxRows ?? 8) - 1)
   const title = bandTitle()
   const summaryRoom = Math.max(1, columns - textWidth(title) - 2 - BAND_BUTTON)
-  const summary = bandSummary(v as unknown as BandSummaryView, nowMs, summaryRoom)
+  // the hint ends in "or", so it reads on into the [ open board ] button. It takes room from the summary's later parts
+  // but is dropped before the mode is (the status line has the other facts)
+  const hint = closed ? `${bandClosedHint([`/${S.N.name}`])} or` : ''
+  const hintCost = textWidth(hint) + 2
+  const modeRoom = empty ? 0 : textWidth(modeLabel(modeOf(v as unknown as BandSummaryView)))
+  const showHint = !!hint && summaryRoom - hintCost >= modeRoom
+  const summaryOnly = empty ? '' : bandSummary(v as unknown as BandSummaryView, nowMs, showHint ? summaryRoom - hintCost : summaryRoom)
+  const summary = showHint ? `${padWidth(summaryOnly, summaryRoom - hintCost)}  ${hint}` : summaryOnly
   // T-643: another session drives: the warning stays in the band, in the warning color
   const driving = v?.driving ?? S.driving
   const drive = driveWarning(driving, tasks, nowMs, S.N.name, Math.max(1, columns - 1), v?.driver)
@@ -57,7 +68,7 @@ export async function renderAbovePrompt($: $, e: Parameters<AbovePromptHook>[1],
   const plan = v?.plan_mode ? planBandText(tasks.filter(t => t.status === 'doing').length) : ''
   const since = (id: string) => v?.working?.find(w => w.task === id)?.since
   // a note the row's state already says ("worker on it" beside "▶ work 12m") is left out (see bandNote)
-  const items = bandItems(v as unknown as LiveView, nowMs, since, (t: BoardTask) => bandNote(t, nowMs, since(t.id), driving))
+  const items = empty ? [] : bandItems(v as unknown as LiveView, nowMs, since, (t: BoardTask) => bandNote(t, nowMs, since(t.id), driving))
   // what needs you is never pushed out by the work: questions and NEEDS YOU tasks first, then the running rows, then next up
   const warn = [drive, plan].filter(Boolean).length
   const you = items.filter(x => x.kind === 'you')
@@ -105,7 +116,7 @@ export async function renderAbovePrompt($: $, e: Parameters<AbovePromptHook>[1],
     ...(hidden > 0 ? [<Text wrap="truncate" color={'inactive' as never}>{line(`+${hidden} more · /${S.N.name}`)}</Text>] : []),
   ]
   // T-903: nothing runs, nothing is next and nothing needs you: the first of the Live tab's idle lines (why, what to do next)
-  if (!lines.length) lines.push(<Text wrap="truncate" color={'inactive' as never}>{line(liveIdleLine(v as unknown as LiveView, nowMs, Math.max(1, columns - 1)))}</Text>)
+  if (!lines.length && !empty) lines.push(<Text wrap="truncate" color={'inactive' as never}>{line(liveIdleLine(v as unknown as LiveView, nowMs, Math.max(1, columns - 1)))}</Text>)
   return (
     <Box flexDirection="column">
       <Box key="band-head" flexDirection="row">

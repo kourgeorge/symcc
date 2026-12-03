@@ -214,7 +214,7 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
   }
   const press = async (key: PanelKey, sessionID: string) => {
     // Esc closes the panel (OpenCode 2.3 leaves closing to the panel's own keys)
-    if (key === 'close') return ctx.ui.panel.close()
+    if (key === 'close') return void (ctx.ui.panel.close(), s.syncPanel())
     const f = file()
     const to = TAB_OF[key]
     // on a task's page its own action keys come first (l is Role there, as on the terminal's task page)
