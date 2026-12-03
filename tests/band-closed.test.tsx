@@ -38,11 +38,11 @@ const task = (id: string, status: string, title: string) => ({ id, title, detail
 
 const HINT = 'board closed · /symcc or'
 
-function seed(on: On, tasks: unknown[], extra: Record<string, unknown> = {}) {
+function seed(on: On, tasks: unknown[], extra: Record<string, unknown> = {}, isPlaced = true) {
   inProject(on)
   on('state.get', (_, e, next) => (e.key === 'view' ? { value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', max_parallel: 3, test_commands: [], driving: true, ...extra } }, version: 1 } } : next(e)))
   on('ui.toast', () => ({ value: undefined }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', () => ({ value: isPlaced ? { isPlaced: true as const } : { isPlaced: false as const, reason: 'terminal too narrow' } }))
 }
 
 /** The owner opens the board with /symcc; the panel is placed. */
@@ -125,6 +125,25 @@ test('T-1394: at 80 columns with the panel closed the summary keeps "2 tasks wai
   expect(first).not.toContain('board closed')
   expect(first).toMatch(/\[ open board \]$/)
   await ui.unmount()
+})
+
+test('T-1400: a panel opened at the start but not placed shows the hint; once the pane is drawn the hint goes; a close clears the flag again', async ($, on) => {
+  seed(on, [task('T-3', 'doing', 'Search command')], {}, false)
+  on('clock.every', () => ({ value: undefined }) as never)
+  // (the test can't raise ui.close, and this file's S is not the mounted plugin's: the close side is the paneClosing test below)
+  const firstLine = async () => {
+    const band = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 140 }, surface: 'terminal' })
+    const line = (await drawnLines(band))[0]!
+    await band.unmount()
+    return line
+  }
+  // the panel was asked for but is not placed: the band still says the board is closed
+  await openBoard($)
+  expect(await firstLine()).toContain(HINT)
+  // Claude Code places it later and draws it
+  const pane = await $.ui.mount({ plugin: 'symcc', component: 'Pane', requestId: 'symcc-board', props: { title: 'symcc board', isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} }, surface: 'terminal' })
+  await pane.unmount()
+  expect(await firstLine()).not.toContain('board closed')
 })
 
 test('T-1393: paneClosing (the panel closes, origin not "person" or an Esc with nothing to go back from) leaves no panel open; an Esc that went one step back does not close it', async () => {
