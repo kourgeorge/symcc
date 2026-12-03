@@ -65,6 +65,23 @@ worker ──ask_owner──▶ board (NEEDS YOU)
 - **Only the tool counts.** symcc never reads a question out of a worker's report text. If the worker wrote "Should I do A or B?" in its hand-back, that is just its report.
 - **File requests are different.** If a worker tries to edit a file outside its task's list, the edit is refused, and symcc itself records that as a file request. The worker doesn't use `ask_owner` for that. You get **Allow**, **Don't allow** or **Answer…** on the board.
 
+## Does the rest of the team stop while you think?
+
+No. A question holds up only the task that asked it, and the tasks that wait on it.
+
+| What | What happens |
+|---|---|
+| The task that asked | Goes to `waiting`. Its worker stops; its work so far is kept in its folder and branch |
+| Other running tasks | Carry on: they run, get tested and merge |
+| Tasks still to do | Start as usual when a slot is free |
+| Tasks that list the asking task in `after` | Don't start until it is done, so they wait for your answer too |
+
+A waiting task doesn't take up an agent slot. symcc counts only agents that are really running: workers, checkers and agents still starting (`agentsBusy` in `hooks/app/state.ts`). The asking worker has stopped, so another task can start in its place. With `max_parallel` at 3, one task waiting on you still leaves three agents working.
+
+Only two things stop work: the board's `paused` mode, which stops every worker and scout ([board modes](../tasks.md#approval-before-merge)), and pausing one task, which stops just that one. A question alone never does.
+
+If you take a long time, the board's health check (`hooks/core/health.ts`) tells the lead when a task has waited on you for over an hour. The lead then reminds you, or answers itself if it can.
+
 ## Where it does not work
 
 | Where | What happens |
@@ -78,6 +95,7 @@ worker ──ask_owner──▶ board (NEEDS YOU)
 |---|---|---|
 | Can it ask in its own words? | No (`AskUserQuestion` is removed) | Yes |
 | Does the work pause? | No | Yes, the task goes to `waiting` |
+| Do other tasks stop? | No | No, only tasks that wait on it in `after` |
 | Do you get told? | Only for permission prompts | NEEDS YOU on the board, a sound with `notify`, and the lead asks you in the chat |
 | Choices as buttons? | No | Yes, 2 to 6 |
 | Is the question kept? | Only in the agent's text | On the task, until you answer |
