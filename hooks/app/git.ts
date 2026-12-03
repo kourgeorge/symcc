@@ -228,6 +228,9 @@ export async function recheckGit($: Host): Promise<string> {
 export async function gitReady($: Host, b?: Board, repo = S.root): Promise<boolean> {
   if (repo !== S.root) {
     const s = await probeGit($, repo)
+    // T-1403: a probe from an older board (a pump started while the task was still open) doesn't bring back a repo
+    // whose tasks have all left (backlog, done, dropped) meanwhile: forgetClosedRepos forgot it, so it stays forgotten.
+    if (!openProjects(await load($)).some(p => projectPath(p) === repo)) return s === 'ok'
     if (s !== (S.repoGit.get(repo) ?? 'ok')) {
       S.repoGit.set(repo, s)
       await publish($, b ?? (await load($)))

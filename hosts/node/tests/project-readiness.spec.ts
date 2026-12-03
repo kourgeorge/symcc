@@ -183,15 +183,17 @@ test('T-1168: a backlog task keeps no project repo checked', async () => {
 
       await change(s.host, b => patchTask(b, 'T-2', { status: 'backlog' }, now()))
       await gitReady(s.host)
-      await new Promise<void>(r => setTimeout(() => r(), 1500)) // let the panel refresh the change started finish
+      // T-1403: recheckGit gets its own host copy that records its commands; background work (a panel refresh, a timer)
+      // goes through s.host and is not recorded, so only what recheckGit (and what it starts) runs counts.
       const calls: string[] = []
-      const host = s.host as { run: (cmd: string[], o?: { cwd?: string }) => Promise<unknown> }
-      const run = host.run.bind(s.host)
-      host.run = (cmd, o) => { calls.push(`${o?.cwd ?? ''} ${cmd.join(' ')}`); return run(cmd, o) }
-      expect(await recheckGit(s.host)).toContain('git is ready')
-      expect(allGitReady()).toBe(true)
+      let recording = true
+      const recorder: Host = { ...s.host, run: (cmd, o) => { if (recording) calls.push(`${o?.cwd ?? ''} ${cmd.join(' ')}`); return s.host.run(cmd, o) } }
+      const answer = await recheckGit(recorder)
+      recording = false
       expect(calls.filter(c => c.includes('/empty'))).toEqual([])
-      host.run = run
+      expect(calls.some(c => c.includes('/client'))).toBe(true) // it did look at the open task's repo
+      expect(answer).toContain('git is ready')
+      expect(allGitReady()).toBe(true)
     } finally {
       await closeSession(s).catch(() => undefined)
     }
