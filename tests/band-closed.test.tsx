@@ -52,15 +52,16 @@ async function openBoard($: Engine) {
 
 test('T-1393: with the board panel closed the first line of the band says how to open it, next to the [ open board ] button; open, it does not', async ($, on) => {
   seed(on, [task('T-3', 'doing', 'Search command'), task('T-4', 'todo', 'Docs')])
-  const closed = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const closed = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 140 }, surface: 'terminal' })
   const first = (await drawnLines(closed))[0]!
   expect(first).toContain(HINT)
   expect(first).toMatch(/board closed · \/symcc or +\[ open board \]$/)
   expect(first).toContain('⏵ auto merge')
-  expect(textWidth(first)).toBe(120)
+  expect(first).toContain('0 completed today')
+  expect(textWidth(first)).toBe(140)
   await closed.unmount()
   await openBoard($)
-  const open = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  const open = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 140 }, surface: 'terminal' })
   const line = (await drawnLines(open))[0]!
   expect(line).not.toContain('board closed')
   expect(line).toMatch(/\[ open board \]$/)
@@ -114,6 +115,16 @@ test('T-1393: a narrow band drops the hint before the mode, and never goes past 
   expect(first).not.toContain('board closed')
   expect(first).toContain('⏵ auto merge')
   await tight.unmount()
+})
+
+test('T-1394: at 80 columns with the panel closed the summary keeps "2 tasks waiting" and the hint is left out', async ($, on) => {
+  seed(on, [task('T-3', 'doing', 'Search command'), task('T-4', 'todo', 'Docs'), task('T-5', 'todo', 'Later')])
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 80 }, surface: 'terminal' })
+  const first = (await drawnLines(ui))[0]!
+  expect(first).toContain('2 tasks waiting')
+  expect(first).not.toContain('board closed')
+  expect(first).toMatch(/\[ open board \]$/)
+  await ui.unmount()
 })
 
 test('T-1393: paneClosing (the panel closes, origin not "person" or an Esc with nothing to go back from) leaves no panel open; an Esc that went one step back does not close it', async () => {

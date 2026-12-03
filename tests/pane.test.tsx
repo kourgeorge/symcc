@@ -166,7 +166,7 @@ test('T-776: the band\'s first line has the brand, the board summary and the but
     const ui = await $.ui.mount({ ...BAND, surface })
     const lines = await bandLines(ui)
     // line 1: the brand, the summary (mode, agents busy of the slots, waiting, today's merged) and the button; no task
-    expect(lines[0]).toMatch(new RegExp(`^${esc(ICON)} symcc  ⏵ auto merge · 1/3 agents busy +board closed · /symcc or \\[ open board \\]$`, 'u'))
+    expect(lines[0]).toMatch(new RegExp(`^${esc(ICON)} symcc  ⏵ auto merge · 1/3 agents busy · 2 tasks waiting +\\[ open board \\]$`, 'u'))
     expect(textWidth(lines[0]!)).toBe(80)
     expect(lines[0]).not.toMatch(/T-\d/)
     expect(await ui.find({ key: 'open-board' })).toBeDefined()
