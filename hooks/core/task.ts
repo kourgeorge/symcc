@@ -389,6 +389,9 @@ export const noteFilesInUse = (b: Board): string[] => b.tasks.filter(t => !isFin
 /** The list of research notes; a keep-note task adds its line there, and no note is ever written to it. */
 const NOTE_INDEX = 'docs/research/index.md'
 
+/** The ids of the open tasks (not done or dropped) on board `b` whose files include docs/research/index.md: a new keep-note task waits for them, so two never edit that file at once. */
+export const noteIndexTasks = (b: Board): string[] => b.tasks.filter(t => !isFinished(t) && t.files.includes(NOTE_INDEX)).map(t => t.id)
+
 /** docs/research/<topic>.md for task `t`, with -2, -3… added when `taken` (files that exist or open tasks write) has it. Never docs/research/index.md. */
 export function noteFile(t: Pick<BoardTask, 'id' | 'title'>, taken: readonly string[] = []): string {
   const topic = noteTopic(t.title, t.id)

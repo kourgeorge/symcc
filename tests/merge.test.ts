@@ -8,7 +8,7 @@ import { YOUR_EDITS } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
 import { joinedText } from '../hooks/core/board-parts'
 import { mergeLineText, parseMergeLine, inLineNote, MERGE_LINE_STALE_MS, mergeLineStaleMs, type LineEntry, testMinutesOf, testTimeoutMs, lineEntryStale, readBoard, DEFAULT_TEST_MINUTES, failedTestNames, FAILED_TESTS_KEPT, FAILED_TEST_CHARS } from '../hooks/board'
-import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, soundSetFor, type BoardTask, workerGitWriteText, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, readArchive, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, taskKeys, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, parseSettingValue, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf } from '../hooks/board'
+import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, soundSetFor, type BoardTask, workerGitWriteText, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, readArchive, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, taskKeys, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, parseSettingValue, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf, ready } from '../hooks/board'
 import { usedRun, runBy } from './agent-fixture'
 import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/worktree'
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../hooks/core/passed-trees'
@@ -6186,6 +6186,24 @@ test('Keep as a note (approve with keep_note) ends it like Done and adds a docs 
   expect(n.details).toContain('add one line for the note to docs/research/index.md')
   expect(n.details).toContain('The cache is never cleared.\nI read src/cache.ts.')
   expect(n.details).toContain('.symcc/reports/T-1-try-1.md')
+  expect(n.after).toEqual([])
+})
+
+test('T-1388: a second Keep as a note waits for the open note task, since both edit docs/research/index.md', async () => {
+  const { w } = await investigationAnswers('auto', 'The cache is never cleared.', { runs: startRun([], ISO) })
+  let b = await load(w.$)
+  ;[b] = addTask(b, { origin: { why: 'a test' }, title: 'Why slow', kind: 'investigation' }, ISO)
+  await saveBoard(w.$, patchTask(b, 'T-2', { status: 'review', attempts: 1, answer: 'It is slow because of b.' }, ISO))
+  await runTool(w.$, 'approve', { task: 'T-1', keep_note: true })
+  expect(find(await load(w.$), 'T-3')!.after).toEqual([])
+  await runTool(w.$, 'approve', { task: 'T-2', keep_note: true })
+  b = await load(w.$)
+  const n4 = find(b, 'T-4')!
+  expect(n4.files).toContain('docs/research/index.md')
+  expect(n4.after).toEqual(['T-3'])
+  expect(ready(b).map(t => t.id)).not.toContain('T-4')
+  expect(ready(b).map(t => t.id)).toContain('T-3')
+  expect(ready(patchTask(b, 'T-3', { status: 'done' }, ISO)).map(t => t.id)).toContain('T-4')
 })
 
 test('T-584: /symcc-task T-1 note is Keep as a note: the task ends done and the docs task is added, as approve with keep_note', async () => {

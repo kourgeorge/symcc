@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { workflowOf, hasCheckStep } from '../core/workflows'
-import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, ready, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, notUsedEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK } from '../board'
+import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, noteIndexTasks, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, ready, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, notUsedEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK } from '../board'
 import { repoOf, plainTask, projectGone, branchExists, homeBranch, git } from './git'
 import { removeWorktree, worktreeDir, taskWork, resetScratch, clearScratch, taskBranch, deleteMergedBranch } from './worktree'
 import { publish } from './lead'
@@ -676,7 +676,7 @@ export async function endInvestigation(host: Host, t: BoardTask, keepNote: boole
   const notes = keepNote ? (await Promise.resolve().then(() => host.fs.list(path('docs/research'))).catch(() => [])).map(f => `docs/research/${f.name}`) : []
   const added = await change(host, x => {
     if (!keepNote) return [investigationDone(x, t.id, now()), undefined] as [Board, BoardTask | undefined]
-    const [y, n] = addTask(x, { ...keepNoteTask(find(x, t.id) ?? t, full.text, everyReport(find(x, t.id) ?? t, full.file), [...notes, ...noteFilesInUse(x)]), merge_into, ...(t.project ? { project: t.project } : {}) }, now(), S.N.dir)
+    const [y, n] = addTask(x, { ...keepNoteTask(find(x, t.id) ?? t, full.text, everyReport(find(x, t.id) ?? t, full.file), [...notes, ...noteFilesInUse(x)]), after: noteIndexTasks(x), merge_into, ...(t.project ? { project: t.project } : {}) }, now(), S.N.dir)
     return [investigationDone(y, t.id, now(), n.id), n] as [Board, BoardTask | undefined]
   })
   const branch = taskBranch(t)
