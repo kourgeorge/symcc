@@ -350,6 +350,7 @@ export function testCommandsRowText(cmds: readonly string[], room: number): stri
   if (!list.length) return 'none'
   if (list.length === 1) return ellipsis(list[0]!, room)
   const head = `${list.length} commands: `
+  if (room < head.length + 5) return ellipsis(`${list.length} commands`, room)
   const first = ellipsis(list[0]!, Math.max(4, room - head.length - 1))
   return `${head}${first}${first.endsWith('…') ? '' : '…'}`
 }
@@ -380,6 +381,21 @@ export function settingRowText(b: Partial<Board>, name: SettingName, room = 60, 
 
 /** How many characters a Settings row's value may take on a page `w` columns wide, after the marker, label and dots. */
 export const settingRowRoom = (label: string, w: number): number => Math.max(12, w - 2 - label.length - settingDots(label).length - 2)
+
+/**
+ * For the text outputs (/<name>-settings and the lead's settings tool): a setting that holds a list (several test
+ * commands, any test sets) shows "3 commands:" / "2 sets:" on its line and each entry on its own line under it, never
+ * as one JSON line with escapes. `value` is what to print on the setting's line; `lines` come after it. Other values
+ * and a single test command stay as `plain`.
+ */
+export function settingTextParts(b: Partial<Board>, name: string, plain: string, indent = '    '): { value: string; lines: string[] } {
+  if (name === 'test_commands') {
+    const list = (b.test_commands ?? []).map(oneLine).filter(Boolean)
+    if (list.length > 1) return { value: `${list.length} commands, one per line below`, lines: list.map((c, i) => `${indent}${i + 1}. ${c}`) }
+  }
+  if (name === 'test_sets' && b.test_sets?.length) return { value: `${setsCountText(b.test_sets.length)}, one per line below`, lines: b.test_sets.map(s => `${indent}${testSetLine(s)}`) }
+  return { value: plain, lines: [] }
+}
 
 /**
  * The lines listing a setting's full value under the Settings list (no JSON): every test command on its own
@@ -843,7 +859,10 @@ export function settingsText(b: Partial<Board>, name: string = DEFAULT_NAME, roo
     ...SETTING_GROUPS.flatMap(g => {
       const rows = groupSettings(g)
       const pages = g.items.some(isSettingPage) ? ['  roles and task types: open them from the Settings view, or tell the lead', `  org-mem (organizational memory): its notes are in .${name}/org-mem.md; the Organizational memory section at the bottom of the board's Live tab shows the newest notes and topics and opens the page that lists and deletes them (/${name}-settings orgmem delete N)`] : []
-      return [`${g.title}:`, ...rows.map(s => `  ${s.name.padEnd(w)}  ${settingShown(s.name, settingValue(b, s.name, root))}  (default ${s.default} · ${s.range}) ${settingWords(s.name)}`), ...pages]
+      return [`${g.title}:`, ...rows.flatMap(s => {
+        const part = settingTextParts(b, s.name, settingShown(s.name, settingValue(b, s.name, root)))
+        return [`  ${s.name.padEnd(w)}  ${part.value}  (default ${s.default} · ${s.range}) ${settingWords(s.name)}`, ...part.lines]
+      }), ...pages]
     }),
     `Change one: /${name}-settings NAME VALUE, e.g. /${name}-settings max_parallel 5`,
   ].join('\n')
@@ -858,11 +877,12 @@ export function leadSettingsText(b: Partial<Board>, can: Pick<Playable, 'sound' 
     'Settings now, by category (name: value, default, what it does):',
     ...SETTING_GROUPS.flatMap(g => [
       `## ${g.title}`,
-      ...groupSettings(g).map(s => {
+      ...groupSettings(g).flatMap(s => {
         const value = s.name === 'notify' ? notifyOf(b, can) : s.name === 'test_sets' ? testSetsShort(b.test_sets ?? []) : settingValue(b, s.name, root)
+        const part = s.name === 'test_commands' ? settingTextParts(b, s.name, value) : { value, lines: [] as string[] }
         const extra = s.name === 'notify' ? `; this machine can play: ${notifyChoices(can).join(', ')}` : s.name === 'enabled' ? '; only the owner can change it' : ''
         const stored = s.name === 'mode' ? { default: 'auto', range: 'paused / review / auto', words: settingWords(s.name, true) + ' (the owner reads review as "approve merge" and auto as "auto merge")' } : s
-        return `${s.name}: ${value} (default ${stored.default}, can be ${stored.range}) ${'words' in stored ? stored.words : settingWords(s.name, true)}${extra}`
+        return [`${s.name}: ${part.value} (default ${stored.default}, can be ${stored.range}) ${'words' in stored ? stored.words : settingWords(s.name, true)}${extra}`, ...part.lines]
       }),
       ...(g.items.some(isSettingPage) ? ['roles and task types: use the roles and kinds tools (the owner sees roles and task types as pages in the Settings view)', 'org-mem (organizational memory): change it with the orgmem tool (the owner sees its notes on the Organizational memory page, opened from the Organizational memory section (newest notes and topics) at the bottom of the board\'s Live tab, and may delete them there)'] : []),
     ]),

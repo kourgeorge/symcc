@@ -103,3 +103,21 @@ test('T-1390: test sets show their names on the row and one line per set in the 
   expect(settingValue(b, 'test_sets')).toBe(JSON.stringify(sets))
   expect(settingValue({ ...emptyBoard(), test_commands: LONG }, 'test_commands')).toBe(JSON.stringify(LONG))
 })
+
+test('T-1390: a narrow row never overflows its room', () => {
+  for (const room of [12, 14, 20]) expect(settingRowText({ ...emptyBoard(), test_commands: LONG }, 'test_commands', room).length).toBeLessThanOrEqual(room)
+})
+
+test('T-1390: /settings text and the lead\'s settings list several test commands one per line, no JSON', () => {
+  const sets = [{ name: 'code', commands: ['sh a.sh'] }, { name: 'site', when: ['site/'], commands: ['sh b.sh'] }]
+  const b = { ...emptyBoard(), test_commands: ['a "x" b', 'npm run lint'], test_sets: sets }
+  for (const text of [settingsText(b), leadSettingsText(b, { sound: true, voice: false })]) {
+    expect(text).not.toContain('["')
+    expect(text).not.toContain('\\"')
+    expect(text).toContain('    1. a "x" b\n    2. npm run lint')
+  }
+  const owner = settingsText(b)
+  expect(owner).toContain('    code [always]: sh a.sh\n    site [site/]: sh b.sh')
+  expect(owner).not.toContain('"commands"')
+  expect(settingsText({ ...emptyBoard(), test_commands: ['npm test'] })).toMatch(/test_commands {2,}npm test {2}\(default/)
+})
