@@ -5075,3 +5075,138 @@ test('T-1361: a name or commands left empty is not added; a full list of sets re
   expect(t2.sent).toEqual([])
   t2.board.stop()
 })
+
+// ---------------- T-1391: the Test commands page ----------------
+
+const THREE_COMMANDS = ['claude plugin test .', 'sh scripts/typecheck.sh', 'PYTHONPATH=core python -m pytest core/tests -q --basetemp "$(mktemp -d)"']
+
+/** The Settings tab with Test commands: the board's commands, a project with its own and a project with none. */
+function testCommandsViewFile(commands: string[] = THREE_COMMANDS): ViewFile {
+  const f = viewFile()
+  return { ...f, view: { ...f.view, test_commands: commands, projects: { web: { path: '/p/web', test_commands: ['npm run web'] }, api: { path: '/p/api' } } } as never }
+}
+
+/** Opens the Test commands page on a fake panel; `press` presses a key and lets the dialogs settle. */
+async function testCommandsPanel(commands?: string[]) {
+  const t = await tuiOn(testCommandsViewFile(commands))
+  await t.toSettings()
+  t.clickRow('Test commands')
+  await new Promise<void>(res => setTimeout(res, 0))
+  const press = async (key: Parameters<typeof t.board.press>[0]) => {
+    await t.board.press(key, 's')
+    for (let i = 0; i < 4; i++) await new Promise<void>(res => setTimeout(res, 0))
+  }
+  /** The commands in the command sent at `i`. */
+  const commandsSent = (i: number) => JSON.parse(t.sent[i]!.text.replace(PANEL_MARK, '').replace(/^(project \w+ )?test_commands /, '')) as string[]
+  return { ...t, press, commandsSent }
+}
+
+test('T-1391: the Test commands row opens its page: a numbered plain line per command (no JSON), each project under its name, + New command and Edit as list per group, then keys', async () => {
+  const t = await tuiOn(testCommandsViewFile())
+  await t.toSettings()
+  t.clickRow('Test commands')
+  for (let i = 0; i < 6; i++) await new Promise<void>(res => setTimeout(res, 0))
+  expect(t.board.state().opened).toBe('testcmds')
+  const lines = t.lines().map(l => l.trimEnd())
+  expect(lines).toContain('▍Test commands  4 test commands')
+  expect(lines).toContain('Board')
+  expect(lines).toContain('Project api')
+  expect(lines).toContain('Project web')
+  expect(lines).toContain('❯ 1.  claude plugin test .')
+  expect(lines).toContain('  2.  sh scripts/typecheck.sh')
+  expect(lines.some(l => /^ {2}3\. {2}PYTHONPATH=core python/.test(l))).toBe(true)
+  expect(lines).toContain('  1.  npm run web')
+  expect(lines.filter(l => l.trim() === '+ New command').length).toBe(3)
+  expect(lines.filter(l => l.trim() === 'Edit as list').length).toBe(3)
+  expect(lines.some(l => /^ +# +COMMAND$/.test(l))).toBe(true)
+  expect(lines.join('\n')).toMatch(/Enter edit · n new command · x delete · r as list · ↑↓ move/)
+  expect(lines.join('\n')).toContain('Every command must pass before a change merges')
+  expect(lines.some(l => l.includes('["') || l.includes('\\"'))).toBe(false)
+  // no dialog opened for the row, and b goes back to Settings
+  expect(t.asked).toEqual([])
+  await t.board.press('back', 's')
+  expect(t.board.state().opened).toBe('')
+  t.board.stop()
+})
+
+test('T-1391: the page lists one command as one plain numbered line', async () => {
+  const t = await tuiOn(testCommandsViewFile(['npm test']))
+  await t.toSettings()
+  t.clickRow('Test commands')
+  for (let i = 0; i < 6; i++) await new Promise<void>(res => setTimeout(res, 0))
+  const lines = t.lines().map(l => l.trimEnd())
+  expect(lines).toContain('❯ 1.  npm test')
+  expect(lines.some(l => /^ {2}2\./.test(l))).toBe(false)
+  expect(lines.join('\n')).not.toContain('["')
+  t.board.stop()
+})
+
+test('T-1391: Enter on a command picks Change or Delete; a refused value asks again with the reason; a good one is sent as /symcc-settings test_commands LIST', async () => {
+  const t = await testCommandsPanel()
+  t.answers.select.push('change')
+  t.answers.prompt.push('sh a.sh')
+  await t.press('open')
+  expect(t.asked[1]).toBe('Test command 1 (now: claude plugin test .)')
+  expect(t.sent[0]!.name).toBe('symcc-settings')
+  expect(t.commandsSent(0)).toEqual(['sh a.sh', THREE_COMMANDS[1], THREE_COMMANDS[2]])
+  // a command over several lines is asked again with the reason, Esc then sends nothing
+  t.asked.length = 0
+  t.descs.length = 0
+  t.sent.length = 0
+  t.answers.select.push('change')
+  t.answers.prompt.push('a\nb', undefined)
+  await t.press('open')
+  expect(t.descs[1]).toContain('a test command is one line')
+  expect(t.sent).toEqual([])
+  // an empty box leaves it
+  t.answers.select.push('change')
+  t.answers.prompt.push('')
+  await t.press('open')
+  expect(t.sent).toEqual([])
+  t.board.stop()
+})
+
+test('T-1391: n adds a command; x deletes the command under the cursor after a yes; a project\'s group edits that project only', async () => {
+  const t = await testCommandsPanel()
+  t.answers.prompt.push('npm run lint')
+  await t.press('n')
+  expect(t.asked).toEqual(['New test command'])
+  expect(t.commandsSent(0)).toEqual([...THREE_COMMANDS, 'npm run lint'])
+  // x asks first: No keeps it, Yes sends the list without it
+  t.sent.length = 0
+  t.answers.select.push('no')
+  await t.press('x')
+  expect(t.asked.at(-1)).toBe('Delete test command 1: claude plugin test .?')
+  expect(t.sent).toEqual([])
+  t.answers.select.push('yes')
+  await t.press('x')
+  expect(t.commandsSent(0)).toEqual([THREE_COMMANDS[1], THREE_COMMANDS[2]])
+  // down past the board's three commands, + New command and Edit as list, then api's two lines, to web's command
+  t.sent.length = 0
+  for (let i = 0; i < 7; i++) await t.press('down')
+  t.answers.select.push('yes')
+  await t.press('x')
+  expect(t.asked.at(-1)).toBe('Delete test command 1 of project web: npm run web?')
+  expect(t.sent.map(s => s.text.replace(PANEL_MARK, ''))).toEqual(['project web test_commands none'])
+  t.board.stop()
+})
+
+test('T-1391: an empty command is not added and a 6th one is refused first; r edits a group as a list (a bad text asks again, none clears)', async () => {
+  const five = ['a', 'b', 'c', 'd', 'e']
+  const t = await testCommandsPanel(five)
+  await t.press('n')
+  expect(t.asked).toEqual([])
+  expect(t.sent).toEqual([])
+  t.answers.prompt.push("['x']", 'none')
+  await t.press('r')
+  expect(t.asked).toEqual(['Test commands as a list', 'Test commands as a list'])
+  expect(t.descs[0]).toBe(`now: ${JSON.stringify(five)}`)
+  expect(t.descs[1]).toContain('looks like a list')
+  expect(t.sent.map(s => s.text.replace(PANEL_MARK, ''))).toEqual(['test_commands none'])
+  t.board.stop()
+  const t2 = await testCommandsPanel()
+  t2.answers.prompt.push('')
+  await t2.press('n')
+  expect(t2.sent).toEqual([])
+  t2.board.stop()
+})

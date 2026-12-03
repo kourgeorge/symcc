@@ -44,7 +44,7 @@ function texts(tree: unknown): string[] {
 const KEY_HINTS = [/\[[a-z]\]:/, /Enter open/, /Enter on a heading/, /Enter changes/, /Enter saves/, /Enter picks/, /Enter goes on/, /open\/close/, /→ \/ ←/, /↑↓/, /l t s c views/, /Esc back/, /\s\([a-z]\)(\s|$)/]
 const STATUS_COLORS = new Set(['warning', 'error', 'ide', 'permission', 'success', 'suggestion'])
 const CHOICES = ['mode', 'notify', 'checker', 'scout_findings', 'tests_with_changes', 'open_on_start', 'enabled']
-const BOXES = ['max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'test_commands']
+const BOXES = ['max_parallel', 'max_minutes', 'auto_retries', 'archive_days']
 
 /** The drawn tree without the scout page's Results section (T-622 added it after these trees were saved, T-686 moved
  *  it to its own section before File; scout-runs.test.tsx checks it). */
@@ -329,11 +329,9 @@ test('in VS Code a pick in a Select saves the setting, and a number box saves on
   await ui.input({ key: 'setting:max_parallel', text: '5' })
   expect((await ui.find({ key: 'vs-setting-max_parallel' }))?.text).not.toMatch(/must be/)
   expect(board().max_parallel).toBe(5)
-  await ui.input({ key: 'setting:test_commands', text: 'npm test' })
-  expect(board().test_commands).toEqual(['npm test'])
-  // T-1361: test_sets is a link row that opens its own page (tests/test-sets-page.test.tsx), no box here
+  // T-1361, T-1391: test_sets and test_commands are link rows that open their own pages (tests/test-sets-page.test.tsx, tests/test-commands-page.test.tsx), no box here
   expect(await ui.find({ key: 'setting:test_sets' })).toMatchObject({ type: 'Markdown' })
-  expect(board().test_commands).toEqual(['npm test'])
+  expect(await ui.find({ key: 'setting:test_commands' })).toMatchObject({ type: 'Markdown' })
   await ui.unmount()
 })
 

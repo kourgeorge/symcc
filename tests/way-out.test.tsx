@@ -201,7 +201,7 @@ test('"Your answer" on a plain question: Enter on empty goes back to the board l
   await ui.unmount()
 })
 
-test("a setting's edit box: Enter on empty cancels (test_commands too: nothing saved), and Cancel (x) does", async ($, on) => {
+test("a setting's edit box: Enter on empty cancels (nothing saved), and Cancel (x) does", async ($, on) => {
   stateOf(on, { tab: 'settings', view: view([task('T-1', 'todo', 'Build it')], { test_commands: ['npm test'], max_parallel: 3 }) })
   const toasts: string[] = []
   on('ui.toast', (_, e) => (toasts.push(JSON.stringify(e)), { value: undefined }))
@@ -211,10 +211,6 @@ test("a setting's edit box: Enter on empty cancels (test_commands too: nothing s
   await ui.press({ key: 'setting:max_parallel' })
   expect(await ui.find({ type: 'Text', text: /^Enter saves · Enter on empty cancels$/ })).toBeDefined()
   await ui.input({ key: 'setting-edit', text: '' })
-  expect(await ui.find({ key: 'setting-edit' })).toBeUndefined()
-  await ui.press({ key: 'setting:test_commands' })
-  expect(await ui.find({ type: 'Text', text: /none clears them/ })).toBeDefined()
-  await ui.input({ key: 'setting-edit', text: '  ' })
   expect(await ui.find({ key: 'setting-edit' })).toBeUndefined()
   expect(toasts.length).toBe(0)
   await ui.press({ key: 'setting:max_minutes' })

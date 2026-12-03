@@ -2,8 +2,8 @@
 // and page, the task page's actions, a click on the panel and the mouse wheel. They read and set the panel through `s`
 // (tui.ts's TuiState) and ask through the dialogs (tui-dialogs.ts).
 import { dataDir } from '../name'
-import { reportPickId, reportPickOf, pagePlace, panelKeys, panelTaskActions, approveInProgress, panelRoleChoices, TASK_ACTION_COMMANDS, hasPage, answerOptions, moveCursor, OWN_ANSWER, groupOf, groupId, BACKLOG_MORE_ID, dayOfId, dayId, settingsPlace, TEST_SETS_PAGE, rawTestSetsId, orgMemNoteOf, ORG_MEM_PAGE, orgMemPageId, orgMemPageTopic, LIVE_OM_ALL_ID, liveNoteId, liveTopicId, branchIdTask, orgMemIn, defPageId, rolePromptId, settingGroupOf, settingGroupId, PANEL_TABS, CHOICE_KEYS, editOf, editBoxId, boardPageOf, removeAsk, resetAsk, EDIT_SAVE_ID, EDIT_CANCEL_ID, type ChoiceKey, type PanelHit, type PanelKey, type PanelTab } from './board-view'
-import { taskReports, taskActions, type TaskAction, type TaskActionId, isSettingPage, nextFindings, nextMode, modeOf, promptsOfRole, showsHeader, showsDriveButton, defEditFields, parseTestSetId, deleteTestSetAsk, setsOfScope, type SettingName } from '../board'
+import { reportPickId, reportPickOf, pagePlace, panelKeys, panelTaskActions, approveInProgress, panelRoleChoices, TASK_ACTION_COMMANDS, hasPage, answerOptions, moveCursor, OWN_ANSWER, groupOf, groupId, BACKLOG_MORE_ID, dayOfId, dayId, settingsPlace, TEST_SETS_PAGE, TEST_COMMANDS_PAGE, rawTestSetsId, orgMemNoteOf, ORG_MEM_PAGE, orgMemPageId, orgMemPageTopic, LIVE_OM_ALL_ID, liveNoteId, liveTopicId, branchIdTask, orgMemIn, defPageId, rolePromptId, settingGroupOf, settingGroupId, PANEL_TABS, CHOICE_KEYS, editOf, editBoxId, boardPageOf, removeAsk, resetAsk, EDIT_SAVE_ID, EDIT_CANCEL_ID, type ChoiceKey, type PanelHit, type PanelKey, type PanelTab } from './board-view'
+import { taskReports, taskActions, type TaskAction, type TaskActionId, isSettingPage, nextFindings, nextMode, modeOf, promptsOfRole, showsHeader, showsDriveButton, defEditFields, parseTestSetId, deleteTestSetAsk, setsOfScope, parseTestCommandId, deleteTestCommandAsk, commandsOfScope, type SettingName } from '../board'
 import { nextRange } from '../core/live-today'
 import { orgMemDeleteAsk, orgMemFile, orgMemNoteKey, orgMemTopicCounts } from '../core/org-mem'
 import { runNowQuestion, runNowWaits, RUN_NOW_NO, RUN_NOW_YES } from '../core/run-now'
@@ -16,7 +16,7 @@ const TAB_OF: Partial<Record<PanelKey, PanelTab>> = Object.fromEntries(PANEL_TAB
 /** The panel's keys and mouse handlers, over the panel state `s` and its dialogs. */
 export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
   const { d, name, file, now, opened, tab, run, draw, cursor, setCursor, runCursor, setRunCursor, scroll, setScroll, edit, setEdit, search, searchFor, searchChoice, approving, setApproving, setSent, setBacklogAll, range, setRange, fromLive, setFromLive, openPage, showTab, openRun, toggle, toggleDay, toggleSettingGroup, keepPage, listIds, send, sendOk, pickReport } = s
-  const { askSearch, changeSetting, editScout, openEdit, yes, newDef, newScout, editBox, saveEdit, setUpGit, editTestSet, newTestSet, rawTestSets } = dialogs
+  const { askSearch, changeSetting, editScout, openEdit, yes, newDef, newScout, editBox, saveEdit, setUpGit, editTestSet, newTestSet, rawTestSets, editTestCommand, newTestCommand, rawTestCommands } = dialogs
   /** The Settings tab's keys: the list moves, changes a setting or opens the Roles or Kinds page; that page moves and
    *  opens a role or task type (n makes a new one); its page turns it off or on (o), resets it (r), edits it (e) or
    *  removes it (d, after a yes); b goes back one page. On the edit page ↑↓ move over Save, Cancel and the boxes,
@@ -28,6 +28,7 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     const [cur, setCur] = open ? [runCursor, setRunCursor] : [cursor, setCursor]
     if (key === 'up' || key === 'down') return void setCur(moveCursor(cur(), key === 'up' ? -1 : 1, ids.length))
     if (open === TEST_SETS_PAGE) return pressTestSets(key, sessionID)
+    if (open === TEST_COMMANDS_PAGE) return pressTestCommands(key, sessionID)
     const place = open ? settingsPlace(f, open) : null
     if (editOf(f, { tab: tab(), opened: open, ...(edit() ? { edit: edit()! } : {}) })) {
       if (key === 'x' || key === 'back') return void setEdit(undefined)
@@ -91,6 +92,28 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     if (raw !== null) return rawTestSets(raw, sessionID)
     if (!at) return
     return at.index < 0 ? newTestSet(scope, sessionID) : editTestSet(scope, at.index, sessionID)
+  }
+  /** The Test commands page's keys (T-1391): Enter on a command changes it (or deletes it), on "+ New command" adds one, on "Edit as list"
+   *  edits the group's commands as a list; n adds a command to the cursor's group, x deletes the cursor's command (after a yes), r is the list box; b goes back. */
+  const pressTestCommands = async (key: PanelKey, sessionID: string) => {
+    const f = file()
+    const id = draw().ids[moveCursor(runCursor(), 0, draw().ids.length)] ?? ''
+    const raw = id.startsWith('testcmd-raw:') ? id.slice(12) : null
+    const at = parseTestCommandId(id)
+    const scope = raw ?? at?.scope ?? ''
+    if (key === 'back') return openPage('')
+    if (key === 'n') return newTestCommand(scope, sessionID)
+    if (key === 'r') return rawTestCommands(scope, sessionID)
+    if (key === 'x') {
+      const list = commandsOfScope(f?.view ?? {}, scope)
+      const command = at && at.index >= 0 ? list[at.index] : undefined
+      if (command === undefined || !(await yes(deleteTestCommandAsk(scope, at!.index, command), 'Yes, delete'))) return
+      return send(sessionID, { kind: 'test-commands', scope, commands: list.filter((_, i) => i !== at!.index) })
+    }
+    if (key !== 'open') return
+    if (raw !== null) return rawTestCommands(raw, sessionID)
+    if (!at) return
+    return at.index < 0 ? newTestCommand(scope, sessionID) : editTestCommand(scope, at.index, sessionID)
   }
   /** The Scouts tab's keys: the list moves and opens; a scout's page moves over its runs, opens one, runs the scout
    *  now (r), pauses or resumes it (p) and edits it (e); a run's page goes back. */
@@ -324,6 +347,11 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     if ('choice' in hit) return pick(hit.choice, sessionID)
     if ('action' in hit) return pressAction(hit.action, sessionID)
     if ('save' in hit) return saveEdit(sessionID)
+    if ('testCmd' in hit) {
+      const at = draw().ids.indexOf(hit.testCmd)
+      if (at >= 0) setRunCursor(at)
+      return pressTestCommands('open', sessionID)
+    }
     if ('testSet' in hit) {
       const at = draw().ids.indexOf(hit.testSet)
       if (at >= 0) setRunCursor(at)

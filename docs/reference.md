@@ -162,6 +162,7 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 | `/symcc-settings role <name> add` / `edit <field> <value>` / `save {...}` / `remove` | Make a role, change one part of it (`description`, `model`, `skills`, `tools`, `checklist`), change several parts at once with JSON, or delete one you added. `type` works the same (its parts are `description` and `body`) |
 | `/symcc-scout <name> new <instructions>` | Make a new scout (it runs every 60 minutes at first) |
 | `/symcc-settings project <name> test_sets <JSON list or none>` | Set one project's own test sets, which replace the board's for its tasks: `/symcc-settings project client test_sets [{"name": "web", "when": ["web/"], "commands": ["npm test"]}]`; `none` clears them. The Test sets page saves a project's sets this way |
+| `/symcc-settings project <name> test_commands <command, JSON list or none>` | Set one project's own test commands, which replace the board's for its tasks: `/symcc-settings project client test_commands ["npm test", "npm run lint"]`; one line is one command; `none` clears them. The Test commands page saves a project's commands this way |
 | `/symcc-settings git check` | Look at git again (the **Check again** button while git is not installed). symcc also looks again by itself every 2 minutes and when the panel opens, so installing git or running `git init` by hand clears the notice |
 | `/symcc-settings git setup` | Set up git when the folder has no repo or no commit: `git init` on main, a `.gitignore` and a first commit; never pushes |
 | `/symcc-settings orgmem delete N` | Delete note N from the organizational memory (its number on the Organizational memory page) |
@@ -184,8 +185,10 @@ The lead's `kinds` tool manages task types (`list`, `add`, `edit`, `reset`, `rem
 
 Settings are the board's rules (how many workers, which tests, when to ask you). Change with `/symcc-settings` or by telling the lead (e.g. "give workers 90 minutes").
 The Settings tab (`c` in the panel) has one row per setting; Enter flips an on/off
-setting, opens a pick list for `mode`, `notify`, `scout_findings` and `tests_with_changes`, or an edit box for numbers,
-`test_commands`; `test_sets` opens the Test sets page, one line per set (name · when ·
+setting, opens a pick list for `mode`, `notify`, `scout_findings` and `tests_with_changes`, or an edit box for numbers;
+`test_commands` opens the Test commands page, one numbered line per command: the board's first, then each
+project's under its name; `n` adds a command, Enter edits one, `x` deletes one (it asks first) and `r` opens
+"Edit as list" (the JSON list); an empty command and a 6th one are refused. `test_sets` opens the Test sets page, one line per set (name · when ·
 commands), the board's sets first and then each project's under its name. There `n` adds a set, Enter
 edits its name, when or commands, `x` deletes one (it asks first) and `r` opens "Edit as JSON"; a bad value is
 refused under its box (see [Test sets](board.md)). A value over its limit is cut to it, and the answer says so.

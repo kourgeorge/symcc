@@ -173,9 +173,10 @@ The board shows every task, what it is doing now and what it did. This page cove
   `settings` tool and `/symcc-settings` text always list every setting under the same
   headings. Enter on a row changes it: `open_on_start`,
   `checker` and `enabled` flip on/off; `mode`, `notify`, `scout_findings` and `tests_with_changes` open a pick list (paused / approve merge
-  / auto merge; only the notify choices this computer can play; off / ask / review); numbers and `test_commands` open an edit box (the typed line is one
+  / auto merge; only the notify choices this computer can play; off / ask / review); numbers open an edit box (the typed line is one
   command, run as one shell line, so `cd web && npm test` works as in a shell; several commands go in a list,
-  `["npm test", "npm run lint"]`, up to 5; `none` clears them). Every box starts with one dim sentence on what the
+  `["npm test", "npm run lint"]`, up to 5; `none` clears them). **Test commands** is not an edit box: it
+  opens its own page (see below). Every box starts with one dim sentence on what the
   setting does (a number's range is in it), then an empty line; in a pick list each choice has a short dim note
   after it, or under it when the line is too narrow, e.g. `paused`: "nothing starts; running work stops". VS Code
   shows the sentence above the choices and the notes under them; OpenCode shows them in its dialog (the words are in
@@ -203,6 +204,29 @@ The board shows every task, what it is doing now and what it did. This page cove
   `README.md`; empty means always) and **Commands** takes one command per line, or
   comma-separated, up to 5. A bad value is refused under its box with the reason, e.g.
   "a test set needs at least one command", and nothing is saved. Up to 10 sets are kept.
+- Under **Checks before merging**, Enter (or a click) on the **Test commands** row opens the
+  **Test commands** page (terminal, VS Code and OpenCode), a clear page instead of one JSON line. Its top says what
+  they are (every command must pass before a change merges, run in order; test sets add more for matching
+  files) and how many there are (e.g. `4 test commands`, or `no test commands`), then one numbered line per command, as
+  plain text (no JSON quotes or escapes):
+
+  ```
+    #   COMMAND
+  ❯ 1.  npm test
+    2.  npm run lint
+  ```
+
+  The board's commands come first, then each project's own commands under the project's name (a project's
+  commands replace the board's for its tasks). A command too long for the panel is cut with `…` on the
+  terminal and in OpenCode, and the focused one is shown whole under the table; VS Code wraps it. Each group ends with
+  **+ New command** and **Edit as list**. The keys: Enter edits the command under the cursor (a box with the
+  command as plain text, then Save; OpenCode asks Change or Delete first), `n` adds a command, `x` deletes one
+  (it asks "Delete test command 2: npm run lint?" first), `r` opens **Edit as list** (the commands as a JSON list,
+  `["npm test", "npm run lint"]`, for a quick paste; `none` clears them), ↑↓ move, `b` goes back. An empty
+  command is refused ("a test command can't be empty"), and so is a 6th one ("up to 5 test commands are kept
+  (there are 5 already): delete one first"); nothing is saved then. A save goes the same way as
+  `/symcc-settings test_commands ...` (and `/symcc-settings project NAME test_commands ...` for a project), so
+  the stored list and the lead's settings tool don't change.
 - Under **Workers**, the **Roles** row says how many worker roles there are (e.g.
   `6 roles · 1 off`). Enter (or a click) on it opens the **Roles** page, a table with one
   line per role:

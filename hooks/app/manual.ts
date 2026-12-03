@@ -80,6 +80,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        commit (never pushes)
   /${S.N.name}-settings git check  look at git again
   /${S.N.name}-settings project NAME test_sets JSON|none  one project's own test sets (none clears them)
+  /${S.N.name}-settings project NAME test_commands LIST|none  one project's own test commands (a line, a JSON list, or none)
   /${S.N.name}-settings orgmem delete N [KEY]  delete org-mem note number N
 ${features.panel ? '' : `  /${S.N.name}-board               show the board panel where the client has one (OpenCode's terminal);
                        elsewhere it says there is none

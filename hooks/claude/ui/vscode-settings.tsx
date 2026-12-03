@@ -4,9 +4,10 @@
 //   Work                                      (the group's heading)
 //   mode           [auto ▾]                   (VS Code's Select: a pick saves it)
 //                  paused: nothing runs; …    (what it means, dim, wrapped; no default or range)
-//   max_parallel   [2      ] Save             (an Input for numbers and the test commands: Save saves it)
+//   max_parallel   [2      ] Save             (an Input for numbers: Save saves it)
 //   Roles          7 roles · 1 off            (a link row that opens the Roles page; Task types the same)
 // Only real actions are Buttons (an Input's Save). No pills, borders, help sentence or key hints.
+import { testCommandsRowFull } from '../../core/test-commands-page'
 import { SETTINGS, SETTING_GROUPS, settingInfo, isSettingPage, settingChoices, settingShown, settingValue, settingRowText, viewAsBoard, parseSettingValue, type SettingName, type SettingPage, type SettingsInput } from '../../board'
 import { S } from '../../app/state'
 import { choiceNote, settingAbout } from '../../core/setting-notes'
@@ -26,6 +27,8 @@ export type VsSettingsCtx = {
   openKinds: () => void
   /** T-1361: the Test sets row opens its own page */
   openTestSets: () => void
+  /** T-1391: so does the Test commands row */
+  openTestCommands: () => void
 }
 
 /** The Settings page in VS Code. */
@@ -58,12 +61,14 @@ export function settingsPageVs($: $, pane: PaneParts, ctx: VsSettingsCtx) {
     // and one dim line with the name to type: /symcc-settings max_parallel
     const about = [line(`${key}-about`, null, plain('about', settingAbout(name))), line(`${key}-name`, null, plain('name', `/${S.N.name}-settings ${name}`))]
     // T-1361: Test sets is a link row that opens its page (a table of the sets), as Roles and Task types
-    if (x.kind === 'sets') {
-      const href = vsHref('page', 'test_sets')
+    // T-1391: and so is Test commands (one numbered line per command)
+    if (x.kind === 'sets' || x.kind === 'commands') {
+      const sets = x.kind === 'sets'
+      const href = vsHref('page', sets ? 'test_sets' : 'test_commands')
       return (
         <Box key={key} flexDirection="column">
           {about}
-          {line(`${key}-row`, vsLink(vs, `setting:${name}`, `**${mdLink(x.label, href)}**`, [[href, ctx.openTestSets]]), plain('test-sets-count', settingRowText(viewAsBoard(v), name, Math.max(12, pane.width - SETTINGS_LABEL_W - 2))))}
+          {line(`${key}-row`, vsLink(vs, `setting:${name}`, `**${mdLink(x.label, href)}**`, [[href, sets ? ctx.openTestSets : ctx.openTestCommands]]), plain(sets ? 'test-sets-count' : 'test-commands-count', sets ? settingRowText(viewAsBoard(v), name, Math.max(12, pane.width - SETTINGS_LABEL_W - 2)) : testCommandsRowFull(v)))}
         </Box>
       )
     }
@@ -85,10 +90,8 @@ export function settingsPageVs($: $, pane: PaneParts, ctx: VsSettingsCtx) {
     }
     // a box: what was typed stays while the page redraws (S.settingEdit), the saved value otherwise
     const ed = S.settingEdit?.name === name ? S.settingEdit : null
-    const listy = x.kind === 'commands'
-    const shown = now === 'none' && listy ? '' : now
     const submit = (value: string) => {
-      const typed = value.trim() ? value : listy ? 'none' : ''
+      const typed = value.trim() ? value : ''
       if (!typed) return void ((S.settingEdit = { name, value, error: `${x.label} must be a whole number, ${x.range}` }), redraw())
       const r = parseSettingValue(name, typed)
       if (r.ok === false) return void ((S.settingEdit = { name, value, error: r.message.replace(name, x.label) }), redraw())
@@ -101,8 +104,8 @@ export function settingsPageVs($: $, pane: PaneParts, ctx: VsSettingsCtx) {
         {line(`${key}-row`, name$('name', x.label), (
           <Input
             key={`setting:${name}`}
-            value={ed ? ed.value : shown}
-            placeholder={x.kind === 'commands' ? 'e.g. cd web && npm test, or empty for none' : `a whole number, ${x.range}`}
+            value={ed ? ed.value : now}
+            placeholder={`a whole number, ${x.range}`}
             submitLabel="Save"
             onInput={value => void (S.settingEdit = { name, value, error: '' })}
             onSubmit={submit}

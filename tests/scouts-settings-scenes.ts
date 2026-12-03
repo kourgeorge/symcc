@@ -22,7 +22,6 @@ export const SCENES: Scene[] = [
   { name: 'settings pick mode', seed: on => seedScouts(on, 'settings'), go: async ui => (await openGroups(ui), void (await ui.press({ key: 'setting:mode' }))) },
   { name: 'settings pick notify', seed: on => seedScouts(on, 'settings'), go: async ui => (await openGroups(ui), void (await ui.press({ key: 'setting:notify' }))) },
   { name: 'settings edit max_parallel', seed: on => seedScouts(on, 'settings'), go: async ui => (await openGroups(ui), void (await ui.press({ key: 'setting:max_parallel' }))) },
-  { name: 'settings edit test_commands', seed: on => seedScouts(on, 'settings'), go: async ui => (await openGroups(ui), void (await ui.press({ key: 'setting:test_commands' }))) },
 ]
 
 /** The surfaces that must draw exactly as before. */
