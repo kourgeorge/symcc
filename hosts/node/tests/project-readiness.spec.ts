@@ -15,6 +15,7 @@ import { readTaskBranch } from '../../../hooks/app/branches'
 import { change, load, now } from '../../../hooks/app/store'
 import { pump } from '../../../hooks/app/workers'
 import { runNowTool } from '../../../hooks/app/tools'
+import { markMerged } from '../../../hooks/app/merged'
 import { S } from '../../../hooks/app/state'
 import { find, intoOf, patchTask, addTask } from '../../../hooks/board'
 import type { Host } from '../../../hooks/host'
@@ -194,6 +195,11 @@ test('T-1168: a backlog task keeps no project repo checked', async () => {
       expect(calls.some(c => c.includes('/client'))).toBe(true) // it did look at the open task's repo
       expect(answer).toContain('git is ready')
       expect(allGitReady()).toBe(true)
+
+      // T-1403: a repo with no open task is not checked by recheckGit, but a refusal that asks about it still says why
+      await change(s.host, b => patchTask(b, 'T-2', { status: 'dropped' }, now()))
+      await recheckGit(s.host)
+      expect(await msg(markMerged(s.host, 'T-2', 'the owner'))).toBe('ERR T-2 was not marked as merged: no commits yet; set up git (g)')
     } finally {
       await closeSession(s).catch(() => undefined)
     }

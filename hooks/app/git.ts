@@ -227,10 +227,13 @@ export async function recheckGit($: Host): Promise<string> {
  */
 export async function gitReady($: Host, b?: Board, repo = S.root): Promise<boolean> {
   if (repo !== S.root) {
+    const opens = (x: Board) => openProjects(x).some(p => projectPath(p) === repo)
+    const wasOpen = opens(b ?? (await load($)))
     const s = await probeGit($, repo)
-    // T-1403: a probe from an older board (a pump started while the task was still open) doesn't bring back a repo
-    // whose tasks have all left (backlog, done, dropped) meanwhile: forgetClosedRepos forgot it, so it stays forgotten.
-    if (!openProjects(await load($)).some(p => projectPath(p) === repo)) return s === 'ok'
+    // T-1403: a probe started while the repo had an open task, whose tasks all left (backlog, done, dropped) meanwhile,
+    // doesn't bring the repo back: forgetClosedRepos forgot it. A probe of a repo that was closed already (e.g.
+    // markMerged on a dropped task) still keeps what it found, so its refusal can say why.
+    if (wasOpen && !opens(await load($))) return s === 'ok'
     if (s !== (S.repoGit.get(repo) ?? 'ok')) {
       S.repoGit.set(repo, s)
       await publish($, b ?? (await load($)))
