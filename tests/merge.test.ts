@@ -6206,6 +6206,23 @@ test('T-1388: a second Keep as a note waits for the open note task, since both e
   expect(ready(patchTask(b, 'T-3', { status: 'done' }, ISO)).map(t => t.id)).toContain('T-4')
 })
 
+test('T-1392: Keep as a note does not wait for a backlog task that lists docs/research/index.md, but still waits for an open todo one', async () => {
+  const { w } = await investigationAnswers('auto', 'The cache is never cleared.', { runs: startRun([], ISO) })
+  let b = await load(w.$)
+  ;[b] = addTask(b, { origin: { why: 'a test' }, title: 'Later index edit', files: ['docs/research/index.md'], backlog: true }, ISO)
+  await saveBoard(w.$, b)
+  await runTool(w.$, 'approve', { task: 'T-1', keep_note: true })
+  b = await load(w.$)
+  const n3 = find(b, 'T-3')!
+  expect(n3.files).toContain('docs/research/index.md')
+  expect(n3.after).toEqual([])
+  expect(ready(b).map(t => t.id)).toContain('T-3')
+  ;[b] = addTask(b, { origin: { why: 'a test' }, title: 'Why slow', kind: 'investigation' }, ISO)
+  await saveBoard(w.$, patchTask(b, 'T-4', { status: 'review', attempts: 1, answer: 'It is slow because of b.' }, ISO))
+  await runTool(w.$, 'approve', { task: 'T-4', keep_note: true })
+  expect(find(await load(w.$), 'T-5')!.after).toEqual(['T-3'])
+})
+
 test('T-584: /symcc-task T-1 note is Keep as a note: the task ends done and the docs task is added, as approve with keep_note', async () => {
   const { w } = await investigationAnswers('auto', 'The cache is never cleared.', { runs: startRun([], ISO) })
   const out = await runCommand(w.$, 'symcc-task', 'T-1 note')
