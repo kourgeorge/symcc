@@ -1,20 +1,18 @@
 import type { SymccTask } from '../../types'
 import { recordLeadUsage } from './lead-usage-file'
-import { isFinished, priorityError, makeAsk, settingShown, allowFiles, refuseFiles, waitsForFiles, filesRefusedText, filesAllowedText, type BoardTask, STATUS_WORD, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, rolesLeadText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, stashTask, failedOnClash, patchTask, promoteTask, rejectTask, changeLines, stoppedEntry, stoppedLine, leadAskedLine, waitsForOwner, withTimeline, type TimelineAdd, timelineLineText, type SettingsInput, type SettingChange, testMinutesRefusal, isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, testSetsRefusal, intoOf, crossBranchNotes, parseGoneBranch, saysMergeInstead, type Board, settingSetText, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, isScoutFindings, isTestsWithChanges, kindFor, isAnswered, askMoreTask, checkKind, kindsLeadText, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText } from '../board'
+import { isFinished, makeAsk, settingShown, waitsForFiles, type BoardTask, STATUS_WORD, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, rolesLeadText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, failedOnClash, patchTask, rejectTask, stoppedEntry, stoppedLine, leadAskedLine, waitsForOwner, withTimeline, type TimelineAdd, timelineLineText, type SettingsInput, type SettingChange, testMinutesRefusal, isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, testSetsRefusal, intoOf, crossBranchNotes, type Board, settingSetText, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, endedBy, detailsTooLong, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, isScoutFindings, isTestsWithChanges, kindFor, isAnswered, askMoreTask, kindsLeadText, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText } from '../board'
 import { testsOf, testsLine } from '../core/run-tests'
 import { scoutMemoryFile, linkTaskToScoutRun, knownScouts, isKnownScout, loadScoutRunHistory, scheduleScouts } from './scouts'
 import { scoutFindingsFor, leadScouts } from './scout-edit'
 import { checkerReportOf } from '../core/task-sections'
 import { sizeSegs } from '../core/page-header'
 import { archivedText, bringBackArchived, findArchived, readArchiveFile } from './archive'
-import { workspaceNow, plainTask, changeNeedsProject, noProjectText, repoOf, taskGitReady, setupGit, branchExists, branchList, homeBranch, projectNames, projectGone, projectRefusal } from './git'
-import { taskBranch, removeWorktree, worktreeDir, taskWork, resetScratch } from './worktree'
+import { workspaceNow, plainTask, changeNeedsProject, noProjectText, repoOf, taskGitReady, setupGit, homeBranch, projectNames, projectGone, projectRefusal } from './git'
 import { addProject, changeProjectPath, removeProject } from './projects'
 import { loadRoles, leadRoles } from './roles'
 import { workflowOf, workflowOfKind, WORKFLOW_NAMES, WORKFLOWS } from '../core/workflows'
-import { loadKinds, leadKinds } from './kinds'
-import { S, agentsBusy, onHere, heard, workers, starting, toolName, hasWorker, askedWorkers, stopped } from './state'
-import { debriefing } from './debrief'
+import { leadKinds } from './kinds'
+import { S, agentsBusy, heard, workers, starting, toolName, hasWorker, stopped } from './state'
 import { type Host, type HostFeatures, ALL_FEATURES } from '../host'
 import { load, change, now, path } from './store'
 import { statsHtml, openCommands } from '../core/stats-html'
@@ -27,23 +25,21 @@ import { stopAsked } from './limits'
 import { fullAnswer } from './finish'
 import { approve, mergeWaiting } from './approve'
 import { stopWorker, setBoardMode, setSymcc } from './board-mode'
-import { answerOvertime, sameTryTime } from './cleanup'
 import { haltChecker } from './checker'
-import { moveStage } from './move'
 import { isProjectName } from '../board'
-import { isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS } from '../board'
-import { questionTool, boardAnswered, popup, answerTail, form, formTail } from './questions'
+import { questionTool, popup, answerTail, form } from './questions'
 import { markMerged } from './merged'
 import { publish, enableHere, statusView } from './lead'
 import { orgMemTool, orgMemNow } from './org-mem'
 import { tasksListText } from '../core/task-list'
 import { clean } from '../core/text'
-import { withOwnerAnswer } from '../core/lead-notes'
 import { folderName } from '../core/banner'
 import { liveStatusText } from '../core/live-text'
 import { chatTasksText, chatStatusText, chatTaskText } from '../core/chat-text'
 import { ORG_MEM_MAX_LINES, TOPIC_MAX_CHARS } from '../core/org-mem'
-import { backlogMovedText, canRunNow, runNowLine, runNowPlanText, runNowQuestion, runNowRefusal, runNowShares, runNowWaits } from '../core/run-now'
+import { canRunNow, runNowLine, runNowPlanText, runNowQuestion, runNowRefusal, runNowShares, runNowWaits } from '../core/run-now'
+import { type In, str, list, taskOrThrow } from './tool-args'
+import { leadLine, priorityIn, kindIn, projectIn, changeTool, dropTool } from './change-tool'
 
 /** T-717: how the lead keeps org-mem's topics tidy (in the orgmem tool's description and the lead's guide). */
 const TOPIC_RULES = 'reuse an existing topic when it fits (a new one only when nothing fits); keep about 6-10 topics; split a topic past ~15 notes, and merge one with only 1-2 notes into a close one; a topic disappears when its last note goes.'
@@ -51,9 +47,6 @@ const TOPIC_RULES = 'reuse an existing topic when it fits (a new one only when n
 // ---------------- the lead's tools ----------------
 
 /** T-1024: an add with the title and details of a task added within this long answers that task instead of adding another. */
-/** T-1079: a timeline line the lead's change or question wrote is the lead's ("lead: ..."); the owner's answer stays the owner's. */
-const leadLine = (l: TimelineAdd): TimelineAdd => (l[0] === 'answer' ? l : [l[0], l[1], { ...l[2], by: 'lead' }])
-const leadLines = (ls: TimelineAdd[]): TimelineAdd[] => ls.map(leadLine)
 const sameJson =(x: unknown, y: unknown): boolean => JSON.stringify(x) === JSON.stringify(y)
 const ADD_AGAIN_MS = 5 * 60_000
 
@@ -609,90 +602,8 @@ export async function openInBrowser($: Host, file: string): Promise<boolean> {
   return false
 }
 
-export type In = Record<string, unknown>
-export const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
-export const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefined)
-
-/** Task `id` from the board; throws "<id> is not on the board" if there is none. */
-export async function taskOrThrow($: Host, id: string) {
-  const t = find(await load($), id)
-  if (!t) throw new Error(`${id} is not on the board`)
-  return t
-}
-
-/**
- * The owner pressed Allow on a waiting task's file request: its files grow and it goes back to work, in one change.
- * From the board (`onBoard`), the lead hears of it now (T-968: it may be waiting on it): as the answer of its open
- * pop-up for this task if there is one (boardAnswered; the board update only if that pop-up ends without a result),
- * else as a board update. From the lead's own pop-up, its tool result already says so, so nothing more is sent.
- */
-export async function allowAskedFiles($: Host, id: string, onBoard: boolean): Promise<string> {
-  const files = await change($, x => [allowFiles(x, id, now(), S.N.dir), (find(x, id) as BoardTask | undefined)?.ask?.files ?? []] as [Board, string[]])
-  void pump($)
-  if (onBoard) tellOnce(id, 'Allow', () => tellLead($, filesAllowedText(id, files)))
-  return `${id}: files allowed (${files.join(', ')}); back to work`
-}
-
-/**
- * The owner pressed Don't allow on a waiting task's file request: it keeps waiting, and the lead is told now (drop it
- * or narrow the plan). From the board (`onBoard`), an open pop-up of the lead's for this task takes the answer instead.
- */
-export async function refuseAskedFiles($: Host, id: string, onBoard = false): Promise<string> {
-  const files = await change($, x => [refuseFiles(x, id, now()), (find(x, id) as BoardTask | undefined)?.ask?.files ?? []] as [Board, string[]])
-  const tell = () => tellLead($, filesRefusedText(id, files))
-  if (onBoard) tellOnce(id, "Don't allow", tell)
-  else tell()
-  return `${id}: files not allowed; the lead will drop it or narrow the plan`
-}
-
-/** A board answer `answer` for task `id`: the lead's open pop-up for it takes it (and runs `tell` only if it ends
- *  without a result), else `tell` runs now. So the lead hears it once. */
-function tellOnce(id: string, answer: string, tell: () => void) {
-  if (!boardAnswered(id, answer, tell)) tell()
-}
-
-/** Every field the change tool takes besides task and stage (the order is the one alreadyAnsweredText names them in). */
-const CHANGE_FIELDS = ['title', 'details', 'add_details', 'answer', 'files', 'after', 'priority', 'needs_review', 'backlog', 'role', 'kind', 'merge_into', 'project']
-
-/** True when the change call `a` gives no change field outside `allowed`. */
-const givenOnly = (a: In, allowed: string[]) => CHANGE_FIELDS.every(k => allowed.includes(k) || a[k] === undefined)
-
-/** The change tool's reply when `answer` comes for a task that is not waiting (any) more: nothing is changed. */
-function alreadyAnsweredText(t: SymccTask, a: In): string {
-  const earlier = [...t.timeline].reverse().find(l => l.text.startsWith('the owner answered: '))?.text
-  const quoted = earlier ? `, ${earlier}` : ''
-  const others = CHANGE_FIELDS.filter(k => k !== 'answer' && a[k] !== undefined)
-  const also = others.length ? ` The other changes (${others.join(', ')}) were not made either; send them again without answer.` : ''
-  return `${t.id} was already answered (it is ${STATUS_WORD[t.status]} now${quoted}); nothing changed. To add something, use add_details.${also}`
-}
-
-/** The priority a tool call gives (undefined when not given); anything but a whole number from -20 to 19 is refused. */
-function priorityIn(a: In): number | undefined {
-  // The old order field is gone (T-967); refuse it so a running task is not restarted with nothing changed.
-  if (a.order !== undefined) throw new Error('Nothing changed: order is gone; use priority (-20 to 19, lower runs first)')
-  if (a.priority === undefined) return undefined
-  const bad = priorityError(a.priority)
-  if (bad) throw new Error(`Nothing changed: ${bad}`)
-  return a.priority as number
-}
-
-/** The checked kind a tool call gives (undefined when not given), read from the kind files again; an unknown one is refused, naming the known kinds. */
-async function kindIn($: Host, a: In): Promise<string | undefined> {
-  if (a.kind === undefined) return undefined
-  return checkKind(await loadKinds($).catch(() => S.kinds), a.kind)
-}
-
-/** T-1137: the project a tool call gives, checked against the project folders (undefined when not given; '' clears it on a change). A name that is not such a folder is refused, listing the folders that are. */
-async function projectIn($: Host, a: In): Promise<string | undefined> {
-  if (a.project === undefined || a.project === null) return undefined
-  // T-1154: a number or list would turn into '' below and clear the project: refused, as settings does
-  if (typeof a.project !== 'string') throw new Error('Nothing changed: project must be a project folder name (text)')
-  const name = str(a.project)?.trim() ?? ''
-  if (!name) return ''
-  const refusal = projectRefusal(name, projectNames())
-  if (refusal) throw new Error(`Nothing changed: ${refusal}`)
-  return name
-}
+export { type In, str, list, taskOrThrow } from './tool-args'
+export { allowAskedFiles, refuseAskedFiles } from './change-tool'
 
 /** The lead's tools that act on one task. */
 const TASK_TOOLS = ['change', 'approve', 'reject', 'retry', 'ask', 'drop', 'merged', 'pause', 'resume', 'run']
@@ -813,239 +724,8 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       if (forced && t.status === 'backlog') return `${own === 'backlog' ? `${scout}'s findings go to the backlog` : 'scout_findings is backlog'}: added to the backlog: ${t.id} ${t.title} (it starts only when the owner moves it to todo; still tell the owner what the scout found)${notes}`
       return `added ${t.id} ${t.title}${t.status === 'backlog' ? ' (in the backlog; it starts only when moved to todo)' : ''}${notes}`
     }
-    case 'change': {
-      const t = await taskOrThrow($, id)
-      priorityIn(a)
-      if (t.status === 'done') throw new Error(`${t.id} is done; add a new task instead`)
-      if (a.stage !== undefined) {
-        const extra = Object.keys(a).filter(k => CHANGE_FIELDS.includes(k) && a[k] !== undefined && a[k] !== null)
-        if (extra.length) throw new Error(`stage moves a task on its own; nothing was saved. Send ${extra.join(', ')} in a separate change call`)
-        return moveStage($, t.id, String(a.stage))
-      }
-      if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
-      // Refused, not saved for later: the lead sees the result of the check first, then changes it.
-      if (checkingNow(t.id)) throw new Error(`${CHECKING_TEXT(t.id)}; try again in a moment`)
-      // An answer to a running worker's "give it more time?" question: only that, nothing else changes.
-      const overtime = str(a.answer)?.trim() && (t as BoardTask).live?.time_ask ? await answerOvertime($, t.id, str(a.answer)!) : undefined
-      if (overtime) return overtime
-      // T-996: the owner's answer to "sent back twice by the checker": Merge as is goes on to the tests (no checker), Drop drops it,
-      // Keep fixing falls through to the usual answer (one more try; test_output still holds the checker's report)
-      if (str(a.answer)?.trim() && t.status === 'waiting' && isCheckerAsk(t.ask?.text)) {
-        const pick = parseCheckerAnswer(str(a.answer)!)
-        if (!pick) throw new Error(`Nothing changed: ${t.id} waits for one of ${CHECKER_ASK_OPTIONS.join(', ')}`)
-        if (pick === 'merge') return moveStage($, t.id, 'tests')
-        if (pick === 'drop') return runTool($, 'drop', { task: t.id, reason: 'dropped by the owner after two checker send-backs' })
-      }
-      // T-1360: the owner's pick on a file request, given as a chat answer (the question form's Allow / Don't allow): as the board's buttons
-      const filesPick = str(a.answer)?.trim().replace(/[.!]$/, '').replace(/’/g, "'").toLowerCase()
-      if (t.status === 'waiting' && t.ask?.files?.length && (filesPick === 'allow' || filesPick === "don't allow")) return filesPick === 'allow' ? allowAskedFiles($, t.id, false) : refuseAskedFiles($, t.id)
-      // An answer to a task that no longer waits (the owner answered on the board first): change nothing at all.
-      if (str(a.answer)?.trim() && t.status !== 'waiting') return alreadyAnsweredText(t, a)
-      const role = str(a.role)?.trim() ? checkRole(await loadRoles($), str(a.role)!) : undefined
-      const project = await projectIn($, a)
-      // T-1154: a task that already has a copy or a branch stays in the repo they are in; with none yet, a new project means a new repo and its current branch
-      const projectMoves = project !== undefined && project !== (t.project ?? '')
-      if (projectMoves && ((await $.fs.exists(`${worktreeDir(t.id)}/.git`)) || (!projectGone(t) && (await branchExists($, taskBranch(t), repoOf(t)))))) {
-        throw new Error(`Nothing changed: ${t.id} already has a copy in ${t.project || 'the board folder'}; drop and re-add it, or finish it first`)
-      }
-      // A task given the researcher role becomes an investigation, unless kind is given too.
-      const kind = (await kindIn($, a)) ?? (role && role !== t.role && workflowOf({ kind: kindFor(undefined, role) }).end !== 'merge' ? kindFor(undefined, role) : undefined)
-      // T-1182: a change that would leave a change task with no project on a board over several repos is refused (an old task is left alone unless project or kind changes)
-      const kindFlow = kind !== undefined ? workflowOfKind(S.kinds, kind) : undefined
-      if ((project !== undefined || kind !== undefined) && !(project ?? t.project) && (kindFlow ?? workflowOf(t)).needsProject) {
-        const needs = changeNeedsProject(projectNames())
-        if (needs) throw new Error(`Nothing changed: ${needs}`)
-      }
-      // Another branch to merge into: given, or the owner said yes to "branch x is gone: merge into main instead?".
-      let into = str(a.merge_into)?.trim()
-      if (a.merge_into !== undefined && !(into && (await branchExists($, into, repoOf({ project: project ?? t.project }))))) {
-        const some = (await branchList($, repoOf({ project: project ?? t.project }))).slice(0, 8)
-        throw new Error(`Nothing changed: '${into ?? String(a.merge_into)}' is not a branch in this project. merge_into must be an existing branch${some.length ? `, e.g. ${some.join(', ')}` : ''}.`)
-      }
-      const both = detailsBothRefusal(a)
-      if (both) throw new Error(both)
-      if (list(a.after)) {
-        const badDeps = badAfter(await load($), list(a.after) ?? [], t.id)
-        if (badDeps.length) throw new Error(badAfterText(badDeps, 'changed'))
-      }
-      // Switching kind never deletes or sneaks in work. To an investigation: refused while its branch or folder
-      // holds work from earlier tries (Done would delete it). To a change: an investigation's scratch edits are
-      // thrown away (below, once every refusal check has passed and its worker is stopped), so they are never committed.
-      // A refused call must leave the folder alone.
-      // Only a switch between an investigation and any other kind changes how the task runs.
-      const switching = kindFlow !== undefined && (kindFlow.end === 'merge') !== (workflowOf(t).end === 'merge')
-      if (switching && kindFlow.end !== 'merge') {
-        const work = await taskWork($, t)
-        if (work.commits !== 0 || work.dirty) throw new Error(`Nothing changed: ${t.id} has work from earlier tries on its branch${work.dirty ? ' or in its folder' : ''}; drop it or make a new task for the investigation`)
-      }
-      const scratchGone = switching && kindFlow?.end === 'merge' ? () => resetScratch($, t.id) : async () => undefined
-      // A note from the lead added to the details; the old text stays.
-      const note = str(a.add_details)?.trim()
-      const noted = note ? addDetailsText(t.details, note, dayOf(Date.now(), localOffset())) : undefined
-      // The owner's answer is appended to the details too, so it counts toward the limit.
-      const answerIn = str(a.answer)?.trim()
-      const answered = answerIn ? withOwnerAnswer(noted ?? (str(a.details) || t.details), answerIn, t.ask?.text) : undefined
-      const tooLong = detailsTooLong(clean(answered ?? noted ?? str(a.details) ?? '', Infinity).length)
-      if (tooLong) throw new Error(tooLong)
-      // T-1182/T-1194: a plain folder (no project) holds only scratch; a task given a project starts clean in a git copy.
-      // Only after every refusal above; removeWorktree deletes it only when symcc made it as a plain folder (marker).
-      if (projectMoves && project && plainTask(t) && (await $.fs.exists(worktreeDir(t.id)))) await removeWorktree($, t.id, worktreeDir(t.id))
-      const noteTimeline = (x: Board): Partial<SymccTask> => (note ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), ['note', noteAddedLine(note)]) } : {})
-      const gone = parseGoneBranch(t.status === 'waiting' ? (t.ask?.text ?? null) : null)
-      if (projectMoves && a.merge_into === undefined && workflowOf(t).end === 'merge') into = await homeBranch($, repoOf(project ? { project } : undefined))
-      if (!into && gone && saysMergeInstead(str(a.answer) ?? '', gone.instead)) into = gone.instead
-      const fields = (): Partial<BoardTask> => {
-        const p: Partial<BoardTask> = {}
-        if (str(a.title)) p.title = str(a.title)
-        if (str(a.details)) p.details = str(a.details)
-        if (noted) p.details = noted
-        if (list(a.files)) p.files = list(a.files)
-        if (list(a.after)) p.after = list(a.after)
-        if (a.priority !== undefined) p.priority = priorityIn(a)
-        if (typeof a.needs_review === 'boolean') p.needs_review = a.needs_review
-        if (role) p.role = role
-        if (kind) {
-          p.kind = kind
-          p.workflow = kindFlow?.name
-        }
-        if (into) p.merge_into = into
-        if (project !== undefined) p.project = project
-        return p
-      }
-      if (a.backlog === true) {
-        const wasRunning = t.status === 'doing'
-        if (t.status !== 'backlog' && !['todo', 'doing', 'paused', 'failed'].includes(t.status)) throw new Error(`${t.id} is ${STATUS_WORD[t.status]}; only a task that is to do, paused or failed can go to the backlog`)
-        if (wasRunning) await stopWorker($, t.id, 'moved to the backlog')
-        await scratchGone()
-        await change($, x => stashTask(patchTask(x, t.id, { ...fields(), ...noteTimeline(x), ...endedBy(find(x, t.id), now(), 'stopped', 'moved to the backlog') }, now(), S.N.dir), t.id, now()))
-        void pump($)
-        return `${t.id} is in the backlog${wasRunning ? ' (its worker was stopped)' : ''}; it starts only when moved to todo`
-      }
-      if (a.backlog === false) {
-        if (t.status !== 'backlog') throw new Error(`${t.id} is not in the backlog (it is ${STATUS_WORD[t.status]})`)
-        await scratchGone()
-        await change($, x => promoteTask(patchTask(x, t.id, { ...fields(), ...noteTimeline(x) }, now(), S.N.dir), t.id, now()))
-        void pump($)
-        const nb = (await load($)).tasks
-        return backlogMovedText(nb, nb.find(x => x.id === t.id) ?? t)
-      }
-      if (t.status === 'backlog') {
-        await scratchGone()
-        await change($, x => patchTask(x, t.id, { ...fields(), ...noteTimeline(x) }, now(), S.N.dir))
-        return `${t.id} ${note ? 'note added' : 'updated'} (still in the backlog)`
-      }
-      // A change that sets only the project keeps the status (the task has no copy or branch yet, see above, so no worker either).
-      // Saves the change with no restart line, but a changed after-list still gets its "waits on changed" line (the health check counts them).
-      const saveKeepingWorker = (p: Partial<BoardTask>) => change($, x => {
-        const lines = leadLines(changeLines(t, p, false))
-        return patchTask(x, t.id, { ...p, ...(lines.length ? { timeline: withTimeline(find(x, t.id)?.timeline ?? t.timeline, now(), ...lines) } : {}) }, now(), S.N.dir)
-      })
-      if (project !== undefined && givenOnly(a, ['project', 'backlog'])) {
-        await saveKeepingWorker(fields())
-        return `${t.id} updated (its worker keeps running if it has one; its status stays ${t.status})`
-      }
-      const flagOnly = typeof a.needs_review === 'boolean' && givenOnly(a, ['needs_review', 'backlog'])
-      if (flagOnly) {
-        await change($, x => patchTask(x, t.id, { needs_review: a.needs_review as boolean }, now(), S.N.dir))
-        return `${t.id} ${a.needs_review ? 'will wait for review before merging' : 'no longer needs its own review'}`
-      }
-      // A running task whose change touches only its priority, after-list or needs_review keeps its worker:
-      // the new values are saved and count from its next try.
-      const queueOnly = t.status === 'doing' && ['priority', 'after', 'needs_review'].some(k => a[k] !== undefined) && givenOnly(a, ['priority', 'after', 'needs_review', 'backlog'])
-      if (queueOnly) {
-        await saveKeepingWorker(fields())
-        return `${t.id} updated (its worker keeps running; this counts from its next try)`
-      }
-      // T-1239: a note alone (with an answer, priority, after or needs_review) goes to the running worker as a message:
-      // the same try goes on. If nothing can be sent (no worker, or the host can't), the task restarts as before.
-      let steerFailed = ''
-      const runningAgents = t.status === 'doing' && note && !handedBack(t) && t.live?.phase !== 'checker' && !mergingNow(t.id) ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : []
-      if (runningAgents.length && givenOnly(a, ['add_details', 'answer', 'priority', 'after', 'needs_review', 'backlog'])) {
-        try {
-          for (const agentId of runningAgents) await $.agents.send(agentId, STEER_TEXT(note!))
-          const answer = str(a.answer)?.trim()
-          const answered = answer ? withOwnerAnswer(noted ?? t.details, answer, t.ask?.text) : undefined
-          await change($, x => {
-            const cur = find(x, t.id) ?? t
-            const p = { ...fields(), ...(answered ? { details: answered } : {}) }
-            const lines = [...leadLines(changeLines(t, p, false, answer)), ...leadLines([['note', noteSteeredLine(note!)] as TimelineAdd])]
-            return patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, now(), ...lines) }, now(), S.N.dir)
-          })
-          return `${t.id} note added; sent to its running worker (no restart)`
-        } catch (err) {
-          steerFailed = `; the note could not be sent to the running worker (${(err as Error)?.message ?? err}), so it restarts`
-        }
-      }
-      // T-1244: the owner's answer to a question a worker asked goes back to that same worker when it can still be reached
-      // (its agent is known from this session, the host can message a finished agent): the same try goes on. A send that
-      // fails, or one the host says was not delivered, starts a new worker as before.
-      const askedBy = askedWorkers.get(t.id)
-      const answerOnly = str(a.answer)?.trim()
-      const boardNow = answerOnly && askedBy ? await load($) : null
-      // A paused board, or symcc turned off here, starts no work: the answer then takes the old path (task back to todo).
-      if (boardNow && modeOf(boardNow) !== 'paused' && onHere(boardNow) && answerOnly && askedBy && $.agents.followUp && t.status === 'waiting' && t.ask?.by === 'worker' && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ['answer'])) {
-        askedWorkers.delete(t.id)
-        // T-1253: the board change is written first, then the answer is sent; if the send fails the change is undone,
-        // so there is never more than one worker on the task.
-        let before: BoardTask | null = null
-        let resumed = false
-        try {
-          const at = now()
-          resumed = await change($, x => {
-            const cur = find(x, t.id)
-            const runs = cur?.status === 'waiting' ? reopenAsked(cur.runs, askedBy.agentId, at) : null
-            if (!cur || !runs) return [x, false] as [Board, boolean]
-            before = cur
-            // the owner's added minutes and an open "more time?" question stay (liveFor drops them on a status change)
-            const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker', ...sameTryTime(cur.timeline, cur.attempts, at) }, runs, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text) }
-            const lines = [...leadLines(changeLines(t, {}, false, answerOnly)), tryEntry(cur, 'stage', ANSWER_SAME_WORKER_LINE)]
-            return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at, ...lines) }, at, S.N.dir), true] as [Board, boolean]
-          })
-        } catch {
-          resumed = false // nothing was sent: the old path below
-        }
-        if (resumed) {
-          workers.set(askedBy.agentId, { task: t.id, worktree: askedBy.worktree, branch: askedBy.branch, since: Date.now() })
-          try {
-            const sent = await $.agents.followUp(askedBy.agentId, ANSWER_TEXT(answerOnly))
-            if ((sent as { isDelivered?: unknown } | null | undefined)?.isDelivered === false) throw new Error('the host did not deliver it')
-            return `${t.id} answered; the answer went to the same worker, which carries on (no new worker)`
-          } catch {
-            // undo: the worker is not running this task, the board goes back to how it was, the old path starts a new worker
-            workers.delete(askedBy.agentId)
-            const prev = before as BoardTask | null
-            if (prev) {
-              try {
-                await change($, x => patchTask(x, t.id, { status: prev.status, note: prev.note, live: prev.live, runs: prev.runs, details: prev.details, timeline: prev.timeline }, now(), S.N.dir))
-              } catch {
-                // the old path below still rewrites the task
-              }
-            }
-          }
-        }
-      }
-      const wasDoing = t.status === 'doing'
-      // T-678: a try that only just started (e.g. the retry after a checker send-back) starts again on the same try
-      // number with the change, with no "restarted" line and no ended run.
-      const fresh = wasDoing && freshTry(t, Date.now())
-      if (wasDoing) await stopWorker($, t.id, 'the task changed')
-      await scratchGone()
-      // A paused task stays paused (only resume or retry starts it again); a dropped one stays dropped.
-      const keep = t.status === 'dropped' || t.status === 'paused'
-      const patch: Partial<BoardTask> = { status: keep ? t.status : 'todo', note: t.status === 'paused' ? t.note : wasDoing ? 'changed; restarting' : 'changed', ...(failedOnClash(t) ? { merge_main: true } : {}), ...fields() }
-      // The owner's answer to a waiting task goes into its details (for the next worker) and its timeline.
-      const answer = str(a.answer)?.trim()
-      if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text)
-      await change($, x => {
-        const cur = find(x, t.id) ?? t
-        const lines = leadLines(changeLines(t, patch, wasDoing && !fresh, answer, note))
-        const end = fresh ? { attempts: Math.max(0, cur.attempts - 1), runs: withoutOpenRun(cur.runs) } : wasDoing ? endedBy(cur, now(), ...stopEnd(changeRestartWhy(changedFields(t, patch)))) : {}
-        return patchTask(x, t.id, { ...patch, ...end, ...(lines.length ? { timeline: withTimeline(cur.timeline, now(), ...lines) } : {}) }, now(), S.N.dir)
-      })
-      void pump($)
-      const how = fresh ? ` (its try had just started: it starts again${note ? ' with the note' : ''} on the same try number)` : wasDoing ? ` (restarting${note ? ' with the note' : ''})` : ''
-      return `${t.id} ${note ? 'note added' : 'updated'}${how}${t.status === 'paused' ? ` (still paused; ${S.N.name} resume ${t.id} continues it)` : ''}${into ? `; it now merges into ${into}` : ''}${steerFailed}`
-    }
+    case 'change':
+      return changeTool($, id, a)
     case 'retry': {
       const t = await taskOrThrow($, id)
       if (t.status === 'doing') return `${t.id} is already running`
@@ -1081,20 +761,8 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       await haltChecker($, t.id, 'the task was sent to the owner')
       return `${t.id} now waits for the owner`
     }
-    case 'drop': {
-      const t = await taskOrThrow($, id)
-      if (t.status === 'done') throw new Error(`${t.id} is already done`)
-      if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
-      // While its work is checked, the check stops before the merge and removes the folder when it ends.
-      const checking = checkingNow(t.id)
-      if (checking) stopAsked.set(t.id, 'dropped')
-      else if (t.status === 'doing') await stopWorker($, t.id, 'dropped')
-      await change($, x => patchTask(x, t.id, { status: 'dropped', note: str(a.reason) ?? 'dropped', ...(failedOnClash(t) ? { merge_main: true } : {}), ...endedBy(find(x, t.id), now(), 'stopped', 'dropped') }, now()))
-      if (checking) await haltChecker($, t.id, 'the task was dropped')
-      if (!checking) await removeWorktree($, t.id, worktreeDir(t.id)).catch(() => undefined)
-      void pump($)
-      return checking ? `${t.id} dropped; ${CHECKING_TEXT(t.id)}, so that stops before the merge (if the merge already happened, it stays done)` : `${t.id} dropped`
-    }
+    case 'drop':
+      return dropTool($, id, a)
     case 'merged':
       // the board's button says it is the owner; the lead's tool call is the lead
       return markMerged($, id, a.by === 'the owner' ? 'the owner' : 'the lead')
