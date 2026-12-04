@@ -27,9 +27,11 @@ const emptyView = (): SymccView => ({ tasks: [], working: [], scouts: [], mode: 
 /**
  * The board panel's values for OpenCode's server part: each one in memory, and every new view also written to the
  * view file (in order, one write at a time; a failed write is only logged). Nothing is written before the project's
- * folder is known, nor by a copy that only guards (S.guardOnly: the engine copy owns the file).
+ * folder is known, nor by a copy that only guards (S.guardOnly: the engine copy owns the file), nor by a copy that
+ * was stopped (`live()` false): a reload leaves the old copy finishing its work, and its view (driving: false, as its
+ * cleanup left it) must not replace the one the new copy writes under the same session id (T-1417).
  */
-export function viewFilePanel(host: Pick<Host, 'fs' | 'run' | 'ui' | 'plugin'>): PanelValues {
+export function viewFilePanel(host: Pick<Host, 'fs' | 'run' | 'ui' | 'plugin'>, live: () => boolean = () => true): PanelValues {
   let opened = ''
   let tab = ''
   let scout = ''
@@ -38,7 +40,7 @@ export function viewFilePanel(host: Pick<Host, 'fs' | 'run' | 'ui' | 'plugin'>):
   /** T-841: the session that ran /enable last (the TUI window showing it opens the board once) */
   let openNow: { session: string; at: number } | undefined
   const write = (v: SymccView) => {
-    if (!S.root || S.guardOnly || S.fresh) return writing
+    if (!S.root || S.guardOnly || S.fresh || !live()) return writing
     const root = S.root
     const file = `${root}/${S.N.dir}/${VIEW_FILE}`
     const at = Date.now()

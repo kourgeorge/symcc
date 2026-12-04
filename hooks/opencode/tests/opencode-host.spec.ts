@@ -1785,3 +1785,41 @@ test('T-900: on OpenCode the built-in writer role loads with web and code: false
     await finish(p)
   }
 }, TEST_MS)
+
+test('T-1417: a copy the plugin stopped (a reload) writes no view.json any more: the new copy under the same session id keeps its "driving: true"', async () => {
+  reset()
+  const p = await project()
+  try {
+    const hosts: Host[] = []
+    const copy = () => symccServer({ engine: SYMCC_ENGINE, host: o => { const h = opencodeHost(o); hosts.push(h); return h }, hostOptions: { say: () => undefined, sessionId: 'opencode-reload' } })
+    const view = async () => parseViewFile(await readFile(`${p.main}/.symcc/view.json`, 'utf8').catch(() => null))?.view
+    const endOld = await copy().setup(fakeCtx(p.main).ctx)
+    await until(async () => (await view())?.driving === true)
+    // the reload: the old copy's cleanup runs, the new copy loads and drives under the same id
+    await endOld!()
+    const endNew = await copy().setup(fakeCtx(p.main).ctx)
+    await until(async () => S.driving === true && (await view())?.driving === true)
+    await settle()
+    // each copy's writes of the view file (the file goes in through a temp name, then mv)
+    const writes = [0, 0]
+    hosts.forEach((h, i) => {
+      const write = h.fs.write
+      h.fs.write = async (file, text) => (file.includes('view.json') && writes[i]!++, write(file, text))
+    })
+    // the old copy is still finishing a task: its publish says driving false (as its cleanup left it); nothing is written
+    await hosts[0]!.ui.panel!.updateView(v => ({ ...v, driving: false, tasks: [] }))
+    await settle()
+    expect(writes[0]).toBe(0)
+    expect((await view())?.driving).toBe(true)
+    expect((await view())?.tasks.length).toBe(2)
+    // the live copy still writes
+    await hosts[1]!.ui.panel!.updateView(v => ({ ...v, mode: 'paused' }))
+    await until(async () => (await view())?.mode === 'paused')
+    expect(writes[1]).toBe(1)
+    await endNew!()
+    await settle()
+  } finally {
+    reset()
+    await p.done()
+  }
+}, LONG_TEST_MS)

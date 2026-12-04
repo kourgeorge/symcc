@@ -130,6 +130,8 @@ export const startS = () => ({
   /** this session's id, and whether it drives the board (only the driver starts work; see .<name>/lead.json) */
   me: '',
   driving: false,
+  /** T-1417: this window's lead claim (claimLead at start) is still under way and no other live window drives: the view doesn't say another session drives yet */
+  claiming: false,
   /** T-1098: the owner writes from a chat app: '' = no; 'dam' = DAM's Slack (board updates carry the guide's core and a post line, see app/dam.ts);
    *  else the channel server's name (e.g. "telegram"). Questions go as numbered text and replies are posted to the chat. */
   chat: '',
@@ -363,6 +365,8 @@ export const reminded = new Map<string, string>()
 export const sizeNotes = new Map<string, string>()
 export const scoutState = new Map<string, SymccScout>()
 export const timers: { cancel(): void }[] = []
+/** T-1417: the merge and check heartbeats running now (see everyMs); sessionEnd cancels them, a scouts reload doesn't touch them */
+export const beats = new Set<{ cancel(): void }>()
 export const leadQueue: string[] = []
 /** the lines in leadQueue told with tellLead's `urgent`: they are sent in their own update first, as urgent (LeadSend) */
 export const urgentLines = new Set<string>()
