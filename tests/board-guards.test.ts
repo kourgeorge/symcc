@@ -97,8 +97,8 @@ test('a checker id is kept on the board only while its task is "doing" on that t
 test('an agent whose task no longer runs it (another status, or its try handed back) is refused every tool, from the board', async () => {
   for (const extra of [{ status: 'todo' as const }, { status: 'done' as const }, { runs: [{ started: ISO, ended: ISO }] }, { live: { checking: { step: 'prep' as const, at: ISO } }, }]) {
     const { host } = await world(extra)
-    expect(await toolCall(host, 'Bash', 'w9', {})).toEqual({ deny: stoppedText() })
-    expect(await checkEdit(host, 'w9', { path: `${WT}/src/a.ts` })).toBe(stoppedText())
+    expect(await toolCall(host, 'Bash', 'w9', {})).toEqual({ deny: stoppedText('T-1') })
+    expect(await checkEdit(host, 'w9', { path: `${WT}/src/a.ts` })).toBe(stoppedText('T-1'))
     expect(await askCall(host, 'w9', { question: 'x' })).toMatch(/^Refused/)
   }
 })
@@ -110,8 +110,8 @@ test("an earlier try's agent, while this copy has the new try waiting to start, 
     else queuedWorkers.set('T-1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: Date.now() })
     expect((await agentOnBoard(host, 'w-old'))?.kind).toBe('ended')
     expect(await askCall(host, 'w-old', { question: 'Q from old?' })).toMatch(/^Refused/)
-    expect(await checkEdit(host, 'w-old', { path: `${WT}/src/a.ts` })).toBe(stoppedText())
-    expect(await checkEdit(host, 'w-old', { path: `${WT}/README.md` })).toBe(stoppedText())
+    expect(await checkEdit(host, 'w-old', { path: `${WT}/src/a.ts` })).toBe(stoppedText('T-1'))
+    expect(await checkEdit(host, 'w-old', { path: `${WT}/README.md` })).toBe(stoppedText('T-1'))
     const t = find(await load(host), 'T-1')!
     expect(t.live?.ask).toBeUndefined()
     expect(t.live?.refused).toBeUndefined()
@@ -228,9 +228,9 @@ test("T-479: a checker named on a try, once the task was dropped, is refused eve
   expect(agentsOf(find(b, 'T-1')!.runs!.at(-1)).filter(a => a.kind === 'checker').map(a => [a.id, !!a.ended])).toEqual([['c9', true]])
   files.set(`${ROOT}/${S.N.boardFile}`, JSON.stringify(b))
   expect((await agentOnBoard(host, 'c9'))?.kind).toBe('ended')
-  expect(await toolCall(host, 'Bash', 'c9', {})).toEqual({ deny: stoppedText() })
-  expect(await checkEdit(host, 'c9', { command: 'git commit -am x' })).toBe(stoppedText())
-  expect(await checkEdit(host, 'c9', { path: `${ROOT}/README.md` })).toBe(stoppedText())
+  expect(await toolCall(host, 'Bash', 'c9', {})).toEqual({ deny: stoppedText('T-1') })
+  expect(await checkEdit(host, 'c9', { command: 'git commit -am x' })).toBe(stoppedText('T-1'))
+  expect(await checkEdit(host, 'c9', { path: `${ROOT}/README.md` })).toBe(stoppedText('T-1'))
 })
 
 test("T-479: an earlier try's worker is refused after a new try is claimed (its id is kept on its own try)", async () => {
@@ -241,8 +241,8 @@ test("T-479: an earlier try's worker is refused after a new try is claimed (its 
   expect(find(b1, 'T-1')!.runs!.map(r => agentsOf(r).map(a => a.id))).toEqual([['w9'], []])
   files.set(`${ROOT}/${S.N.boardFile}`, JSON.stringify(b1))
   expect((await agentOnBoard(host, 'w9'))?.kind).toBe('ended')
-  expect(await toolCall(host, 'Bash', 'w9', {})).toEqual({ deny: stoppedText() })
-  expect(await checkEdit(host, 'w9', { path: `${WT}/src/a.ts` })).toBe(stoppedText())
+  expect(await toolCall(host, 'Bash', 'w9', {})).toEqual({ deny: stoppedText('T-1') })
+  expect(await checkEdit(host, 'w9', { path: `${WT}/src/a.ts` })).toBe(stoppedText('T-1'))
   expect(await askCall(host, 'w9', { question: 'x' })).toMatch(/^Refused/)
   expect(find(await load(host), 'T-1')!.live?.ask).toBeUndefined()
   // the new try's worker, once recorded, runs as usual

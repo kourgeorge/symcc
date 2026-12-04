@@ -327,7 +327,7 @@ export function haltedAnywhere(): Set<string> {
   if (!(g[HALTED_KEY] instanceof Set)) g[HALTED_KEY] = new Set<string>()
   return g[HALTED_KEY] as Set<string>
 }
-function rememberHalted(agentId: string) {
+export function rememberHalted(agentId: string) {
   const s = haltedAnywhere()
   if (s.has(agentId)) return
   if (s.size >= HALTED_MAX) s.delete(s.values().next().value!)

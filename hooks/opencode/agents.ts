@@ -291,7 +291,12 @@ export function opencodeAgents(api: OcSessionApi, o: OpencodeAgentsOptions): Ope
     },
     async stop(agentId) {
       const r = runs.get(agentId)
-      if (!r || (r.status !== 'running' && r.status !== 'pending')) return
+      // T-1432: a session another copy of the plugin started is not in this copy's runs: it is still ended through the host
+      if (!r) {
+        await api.interrupt({ sessionID: agentId }).catch(() => undefined)
+        return
+      }
+      if (r.status !== 'running' && r.status !== 'pending') return
       if (r.status === 'pending') runs.set(agentId, { ...r, status: 'stopping' })
       await api.interrupt({ sessionID: agentId }).catch(() => undefined)
       if (r.status === 'pending') await finish(agentId, { answer: '', end: { reason: 'aborted' }, isAborted: true, tokens: undefined })

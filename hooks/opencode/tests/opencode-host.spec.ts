@@ -384,7 +384,7 @@ test('a worktree\'s copy refuses a worker\'s edit outside its files through perm
     // a stopped agent is refused anything, a read too
     const old = await evaluate(w, 'ses_old', 'read', ['src/a.ts'])
     expect(old.effect).toBe('deny')
-    expect(old.message).toBe(stoppedText())
+    expect(old.message).toBe(stoppedText('T-2'))
     // the tool backstop refuses the same edit by throwing
     let thrown = ''
     await Promise.resolve(w.hooks.before!({ tool: 'write', sessionID: 'ses_worker', agent: 'build', messageID: 'm1', id: 'c1', input: { filePath: 'README.md', content: 'x' } })).catch((e: Error) => (thrown = e.message))
@@ -726,6 +726,9 @@ test('an OpenCode session agent: create (child of the lead) -> move into its fol
     expect(f.calls.slice(4)).toEqual([`prompt ses_3 in ${main} (queue)`, 'prompt ses_3 in ' + main + ' (steer)', 'interrupt ses_3'])
     expect(ends[1]).toEqual({ id: 'ses_3', end: { answer: '', end: { reason: 'aborted' }, isAborted: true, tokens: { input: 5, output: 7 } } })
     expect((await agents.list()).map(a => a.status)).toEqual(['completed', 'killed'])
+    // T-1432: a session another copy of the plugin started (not in this copy's runs) is still interrupted by stop
+    await agents.stop('ses_other', 'stop')
+    expect(f.calls.at(-1)).toBe('interrupt ses_other')
     // a move that never lands: the start fails and the session is taken away, so no worker runs in the lead's folder
     const stuck = fakeSessions(1_000_000)
     const a2 = opencodeAgents(stuck.api, { dir: main, lead: () => stuck.lead(main), onEnd: () => undefined, pollMs: 5, waitMs: 100 })
@@ -1212,7 +1215,7 @@ test('every lead tool and ask_owner is added as a normal tool (codemode false) w
     const asked = await call('symcc_ask_owner', 'ses_w2', { question: 'Which one?' })
     expect('ok' in asked && !String(asked.ok).startsWith('Refused')).toBe(true)
     // a stopped agent is refused anything, as in Claude Code
-    expect(await call('symcc_board', 'ses_old')).toEqual({ refused: stoppedText() })
+    expect(await call('symcc_board', 'ses_old')).toEqual({ refused: stoppedText('T-2') })
     // T-525: a session that is none of the above (an agent of an old try the board no longer names, OpenCode's own
     // subagent, the owner's other chat) is refused every lead tool, never taken for the lead
     f.sessions.set('ses_gone', { info: { id: 'ses_gone', location: { directory: p.main } }, looksLeft: 0, messages: [] })

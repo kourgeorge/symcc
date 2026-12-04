@@ -124,6 +124,10 @@ export async function runChecker($: Host, t: SymccTask, b: Board, dir: string, s
   })
   await markChecker($, t, agentId, true)
   const end = await ended
+  // T-1432: the board names another checker for this try now: this one was replaced, so its answer is no verdict
+  const now1 = await load($).then(b => find(b, t.id), () => undefined)
+  const replacedId = now1 && now1.status === 'doing' && now1.attempts === t.attempts ? checkerIdOf(now1) : undefined
+  const replaced = replacedId !== undefined && replacedId !== agentId
   await markChecker($, t, agentId, false)
   await cleanFolder($, dir)
   const back = await putBack($, dir, saved)
@@ -132,7 +136,7 @@ export async function runChecker($: Host, t: SymccTask, b: Board, dir: string, s
   // T-1368: also a stop another copy of symcc in this process made (haltedAnywhere, movedRefused), and an answer that
   // only repeats the stop text: such a checker never reached a verdict, so a fresh one starts and no send-back is counted
   const handBack = end.answer ? handBackEnd(end.answer) : undefined
-  const bySymcc = !overTime && (stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId) || handBack === 'stopped')
+  const bySymcc = !overTime && (replaced || stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId) || handBack === 'stopped')
   if (bySymcc) {
     // a halt of every checker (the board paused, symcc disabled) ends it with no answer and its own reason (end.why),
     // as on main: that comes first, even when the task's stop was set meanwhile; else read the stop again here
