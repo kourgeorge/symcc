@@ -11,6 +11,10 @@ import { statsUsage } from '../hooks/core/stats'
 import { ran, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
 import { DAM_POST_LINE, chatPostLine } from '../hooks/core/dam'
+import { register } from '../hooks/register'
+import { S } from '../hooks/app/state'
+import { workerName, scoutAgentName } from '../hooks/core/agents'
+import { checkerName } from '../hooks/app/checker'
 
 const T0 = 1_800_000_000_000
 const ISO = '2026-11-13T00:00:00.000Z'
@@ -362,6 +366,33 @@ test('T-1173: with symcc off, an agent report is not muted', async ($, on) => {
   await $.session.start({ cwd: '/repo' } as never)
   const r = (await $.prompt.submit({ text: '<agent-message from="symcc-T-5">\n[Subagent hand-back] done\n</agent-message>', isMeta: true, origin: { kind: 'peer' } } as never)) as { drop?: string }
   expect(r.drop).toBeUndefined()
+})
+
+/** The registered prompt.submit hook with the plugin named `name` (as plugin.json would): what it answers to a peer's message `text`. */
+async function submitAs(name: string, text: string): Promise<{ drop?: string }> {
+  const hooks = new Map<string, (...a: unknown[]) => unknown>()
+  register(((event: string, ...rest: unknown[]) => (hooks.set(event, rest[rest.length - 1] as never), { catch: () => {} })) as never, {} as never)
+  S.enabledNow = true
+  const $ = { plugin: { name, root: '/plugin' } }
+  return (await hooks.get('prompt.submit')!($, { text, isMeta: true, origin: { kind: 'peer' } }, (e: { text: string }) => ({ text: e.text }))) as { drop?: string }
+}
+
+const reportFrom = (from: string) => `<agent-message from="${from}">\n[Subagent hand-back] done\n</agent-message>`
+
+test('T-1408: with a "." in the plugin name, agent reports named as agentSafeName makes them are muted', async () => {
+  for (const from of ['my-plugin-T-5', 'my-plugin-T-5-checker', 'my-plugin-scout-bugs', 'my-plugin-T-5-2']) expect((await submitAs('my.plugin', reportFrom(from))).drop).toBe('▸ agent report')
+  expect((await submitAs('my.plugin', `Another Claude session sent a message:\n${reportFrom('my-plugin-T-5')}`)).drop).toBe('▸ agent report')
+  expect((await submitAs('my.plugin', reportFrom('my-plugin-starter'))).drop).toBe('▸ agent started')
+})
+
+test('T-1408: with a "." in the plugin name, other senders are not muted', async () => {
+  for (const from of ['my.plugin-T-5x', 'my.plugin-T-5', 'my-plugin-T-5x', 'my-plugin-T-', 'my-plugin-scout-', 'other-T-5']) expect((await submitAs('my.plugin', reportFrom(from))).drop).toBeUndefined()
+})
+
+test('T-1408: a plugin name of 60 characters, so the name is cut at 64, is still muted', async () => {
+  const name = 'p'.repeat(60)
+  for (const from of [workerName(name, 'T-1234'), checkerName(name, 'T-1234'), scoutAgentName(name, 'bugs')]) expect((await submitAs(name, reportFrom(from))).drop).toBe('▸ agent report')
+  expect((await submitAs(name, reportFrom('other-T-1234'))).drop).toBeUndefined()
 })
 
 /** The lead adds a task from the owner's request; returns the evidence the plugin put next to it. */
