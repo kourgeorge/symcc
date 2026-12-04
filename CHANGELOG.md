@@ -4,8 +4,17 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Added
+- Double-click the symcc logo to play this board's notify sound once and animate the logo (OpenCode, Claude Code in VS Code, and the VS Code / Cursor extension), so you can tell boards apart by sound. `/symcc-settings sound` plays it too.
+
 ### Changed
 - Only test sets are left: the `test_commands` setting and the Test commands page are gone, in every client. What runs before a merge is the same: a set with no `when` runs before every merge, the sets that match the changed files run in their order, and a command in two sets runs once. An old board's `test_commands` (the board's or a project's) becomes a first set named `always`, with no `when`, when the board is read; the settings tool's `project` + `test_commands` is now `project` + `test_sets`. The header says `tests: 2 sets`.
+- A "stopped" refusal is a real stop: every plugin copy shares the stop record, the host ends the agent's session (OpenCode `interrupt`, Claude Code `TaskStop`), and the refusal text names the task and role.
+
+### Fixed
+- After a reload, an old plugin copy's merge keeps its heartbeat until the merge ends, so the new copy no longer starts a second merge of the same branch.
+- On the Test sets page, delete and change check that the set you opened is still at that number; if not, they are refused with "test set N changed meanwhile" and nothing is saved.
+- On OpenCode, plugin copies no longer start a second checker for the same try.
 
 ## 0.7.1 (2026-12-04)
 

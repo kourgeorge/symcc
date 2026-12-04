@@ -75,6 +75,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        turn a role or task type on or off, put a built-in one back, remove or add one
   /${S.N.name}-settings role|type NAME edit FIELD VALUE  change one field of it
   /${S.N.name}-settings role|type NAME save {json}  set several fields at once from JSON
+  /${S.N.name}-settings sound  play this board's notify sound once
   /${S.N.name}-settings git setup  git init on main if there is no repo, a .gitignore and a first
                        commit (never pushes)
   /${S.N.name}-settings git check  look at git again

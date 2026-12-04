@@ -539,8 +539,8 @@ to run one test file in its `CLAUDE.md` (or `AGENTS.md`) the same way.
 
 ### Which test sets ran
 
-When the board (or the task's project) has `test_sets`, the task page says which tests each
-try ran. Under each try in "Time and cost" there is a `tests:` line, for example:
+When the board (or the task's project) has more than one test set, or a set with a `when`, the
+task page says which tests each try ran. Under each try in "Time and cost" there is a `tests:` line, for example:
 
     tests: always ✓ · site ✓ · node (skipped: no hosts/ file changed)
 
@@ -552,7 +552,8 @@ already passed, the line ends with "not run again: this exact code already passe
 The task page's **Tests** row shows the same words for the latest try, labelled with its try,
 for example `try 2: always ✓ · site ✓`. If the latest try has no saved test run yet,
 there is no Tests row, so an older try's result never looks current. A board or project with
-no test sets shows neither the line nor the row.
+no test sets, or with just one set that has no `when` (like the `always` set old test commands
+become), shows neither the line nor the row: that one set runs whole for every change.
 
 ### A code change with no test
 
