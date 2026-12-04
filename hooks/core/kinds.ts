@@ -7,7 +7,7 @@ import { DEFAULT_NAME } from '../name'
 import { BUILT_IN_KIND_TEXTS } from '../../kinds'
 import { DEFAULT_KIND, INVESTIGATION, ERRAND, KIND_NAME, kindOf } from './board-file'
 import { WORKFLOW_NAMES, WORKFLOWS, isWorkflowName, workflowOfKind, type WorkflowName } from './workflows'
-import { frontMatterLine, splitFrontMatter } from './text'
+import { frontMatterLine, joinWords, splitFrontMatter } from './text'
 import { type DefSource, type BrokenDef, brokenNamed, defSource, defNameError, leadBrokenDefLine, sourceLabel } from './def-files'
 
 /** A task type, read from its file. Its name is always its file name (lowercase). */
@@ -38,7 +38,7 @@ export function readKind(name: string, text: string): KindDef | string {
     if (kv?.key === 'off') off = /^(true|yes)$/i.test(value)
   }
   if (!description) return 'no description'
-  if (badWorkflow !== null) return `bad workflow "${badWorkflow}" (use ${WORKFLOW_NAMES.slice(0, -1).join(', ')} or ${WORKFLOW_NAMES[WORKFLOW_NAMES.length - 1]})`
+  if (badWorkflow !== null) return `bad workflow "${badWorkflow}" (use ${joinWords(WORKFLOW_NAMES, 'or')})`
   if ((n === INVESTIGATION || n === ERRAND) && workflow !== n) return `${n} always uses workflow ${n}`
   if (n === DEFAULT_KIND && workflow !== 'code') return `${n} always uses workflow code`
   return { name: n, workflow, description: description.slice(0, 200), body: fm.body.trim(), ...(off && !ALWAYS_ON_KINDS.includes(n) ? { off: true } : {}) }

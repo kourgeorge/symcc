@@ -20,6 +20,9 @@ export const shownPath = (p: string) => p.replace(/[\u0000-\u001f\u007f-\u009f]/
 
 export const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
 
+/** A list as words: "a", "a and b", "a, b and c"; `last` is the word before the last item ("or"). '' for none. */
+export const joinWords = (xs: readonly string[], last = 'and') => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} ${last} ${xs[xs.length - 1]}` : (xs[0] ?? ''))
+
 /** `s` cut to `n` characters, ending with "…" when cut. */
 export const ellipsis = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`)
 
