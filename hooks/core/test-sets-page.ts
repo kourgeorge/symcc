@@ -119,6 +119,11 @@ export function parseTestSetId(id: string): { scope: string; index: number } | n
   if (!m) return null
   return m[1] ? { scope: m[2]!, index: -1 } : m[3] !== undefined ? { scope: m[2]!, index: Number(m[3]) } : null
 }
+/** The scope of the group a line belongs to: a set line, "+ New test set" or "Edit as JSON" ("testset-raw:web"); null for any other id (the board's lines give ''). */
+export function testSetCursorScope(id: string): string | null {
+  const m = /^testset(?:-new|-raw)?:([^:]*)/.exec(id)
+  return m ? m[1]! : null
+}
 /** Every line the cursor goes over, group by group: each set, then the group's "+ New test set". */
 export const testSetIds = (groups: readonly TestSetGroup[]): string[] => groups.flatMap(g => [...g.rows.map(r => testSetId(r.scope, r.index)), newTestSetId(g.scope)])
 
