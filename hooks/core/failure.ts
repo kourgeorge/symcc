@@ -4,7 +4,7 @@ import type { SymccTask } from '../../types'
 import { CHECKER_MARK, isCheckerOutput } from './checker'
 import { splitLearned } from './org-mem'
 import { cutLine } from './reports'
-import { failBlocks, moreFailingLine } from './settings'
+import { failBlocks, moreFailingLine } from './test-output'
 
 /** Every way a task can end as failed (see workers.ts, review.ts and checker.ts in hooks/app). */
 export type FailedHow = 'tests' | 'checker' | 'scope' | 'no change' | 'no result' | 'timed out' | 'api error' | 'refused' | 'no start' | 'clash' | 'stopped' | 'hung' | 'ended early' | 'other'

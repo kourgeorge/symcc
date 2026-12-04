@@ -1,11 +1,11 @@
 // The task page's sections (T-580), as plain data: what the Claude Code terminal's task page shows under its title and
-// buttons, in its order and with its headings: ▍Done (T-1080, what the whole task has done so far), ▍Why it failed, ▍Answer, ▍Details, ▍Branch (T-761), ▍Changes, ▍What to do, ▍Timeline,
+// buttons, in its order and with its headings: ▍Done (T-1080, what the whole task has done so far; ▍Work so far until the task is done, T-1413), ▍Why it failed, ▍Answer, ▍Details, ▍Branch (T-761), ▍Changes, ▍What to do, ▍Timeline,
 // ▍Runs (time and cost, with a one-line sum) and ▍Report (T-1104: the report of the agent picked in ▍Runs, worker or checker). Each section is lines of colored pieces (Seg), some with what a press or click on
 // them does (a changed file opens its diff). The terminal (hooks/claude/ui/task-page.tsx) and OpenCode's panel
 // (hooks/opencode/board-view.ts) draw them; VS Code's card (vscode-task.tsx) takes their contents but keeps its own
 // layout. Nothing here reads a file: the report texts and the changed files come in as facts.
 import type { SymccTask, SymccRun } from '../../types'
-import { type Seg, detailRows, detailRowLines, wrapSegs, showsAnswer, answerText } from './details'
+import { type Seg, detailRows, detailRowLines, wrapSegs, showsAnswer, answerText, doneHeading } from './details'
 import { type BoardTask, hasMergedChanges } from './board-file'
 import { isAnswered } from './task'
 import { taskReports } from './reports'
@@ -203,7 +203,7 @@ export function taskSections(t: SymccTask, f: TaskSectionFacts): TaskSection[] {
   const latest = reports[reports.length - 1]
   // T-1080: what the whole task has done so far, from its worker's latest "Done:" line; none on a task that has none (an old one)
   const doneText = bt.done?.trim()
-  if (doneText) out.push({ id: 'done', title: 'Done', lines: indented(doneText, 'text', width, 'done') })
+  if (doneText) out.push({ id: 'done', title: doneHeading(t.status), lines: indented(doneText, 'text', width, 'done') })
   // A failed task: why (the same sentence as its board row), what the failed try's report asks for, and what to do
   // next. Only the report of the try that failed counts.
   if (t.status === 'failed') {

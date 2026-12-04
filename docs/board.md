@@ -396,7 +396,10 @@ only; the Organizational memory page has the same header shape, see below):
 At the top of the page, above ▍What to do (and the other sections), comes **▍Done** (T-1080): one or two
 plain sentences on what the whole task has done so far. The worker writes them as the first line of
 every report, `Done: …`; symcc keeps the latest one on the task, puts it in the commit message and in
-the lead's `✓ merged` update. An old task, or one whose report has no `Done:` line, shows no ▍Done.
+the lead's `✓ merged` update. Until the task is done (doing, failed, waiting, review) the heading reads
+**▍Work so far** instead, with the same text, so a failed task never starts with "Done". The task's text
+view (`Done:` line) follows the same rule: `Work so far:` unless the task is done. An old task, or one
+whose report has no `Done:` line, shows neither.
 
 When the task waits for your answer (a question, a checker's Merge as is / Keep fixing / Drop, a file
 request, more time), its question box is the first thing under the header, above ▍Done and every other
