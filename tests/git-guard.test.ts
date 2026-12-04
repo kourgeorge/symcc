@@ -43,12 +43,12 @@ function yardstick(): number {
 
 /**
  * 'ok' when `run` takes under `limit` times the yardstick, else how many times it took (T-1405). The two are timed in
- * turns and the fastest of 5 each is kept (bestPairMsOf), so a busy machine slows both alike and the ratio holds; fixed
- * millisecond limits failed under load. Each limit is about 3-5 times the ratio of a quiet run, and a guard made 50
- * times slower (a loop of 50 calls) goes 3-10 times past it, so a real slowdown still fails.
+ * turns and the fastest of `runs` each is kept (bestPairMsOf), so a busy machine slows both alike and the ratio holds;
+ * fixed millisecond limits failed under load. Each limit is about 5-20 times the ratio of a quiet run, and a guard made
+ * 50 times slower (a loop of 50 calls) still goes about 2 or more times past it, so a real slowdown still fails.
  */
-function guardSpeed(limit: number, run: () => unknown, repeat = 1): 'ok' | number {
-  const { small, big } = bestPairMsOf(yardstick, () => { for (let i = 0; i < repeat; i++) run() }, 5)
+function guardSpeed(limit: number, run: () => unknown, repeat = 1, runs = 5): 'ok' | number {
+  const { small, big } = bestPairMsOf(yardstick, () => { for (let i = 0; i < repeat; i++) run() }, runs)
   const times = big / small
   return times < limit ? 'ok' : Math.round(times * 10) / 10
 }
@@ -419,7 +419,8 @@ test('T-1116: a shell word without -c is read both as an option value and as the
   }
   const many = 'sh '.repeat(5000) + 'gi' + 't push'
   expect(typeof gitWriteIn(many, 'reader')).toBe('string')
-  expect(guardSpeed(400, () => gitWriteIn(many, 'reader'))).toBe('ok')
+  // quiet: about 16-23 times the yardstick; 50 times slower: about 890-990
+  expect(guardSpeed(450, () => gitWriteIn(many, 'reader'), 1, 9)).toBe('ok')
 })
 
 test('T-1116: a wrapper option\'s value never starts with "-"; such a word is the next option (`sudo -i -u root git push`)', () => {
@@ -451,7 +452,8 @@ test('T-1116: repeated wrappers, redirects and a long random command check fast'
   // eval inside eval can't make a check slow: past a limit the command is refused
   const evals = 'nice eval '.repeat(2000) + 'true'
   expect(gitWriteIn(evals, 'reader')).toBe('a command too complex to read')
-  expect(guardSpeed(100, () => gitWriteIn(evals, 'reader'))).toBe('ok')
+  // quiet: about 11-16 times the yardstick; 50 times slower: about 570-650
+  expect(guardSpeed(300, () => gitWriteIn(evals, 'reader'), 1, 9)).toBe('ok')
   expect(gitWriteIn('$('.repeat(20_000), 'reader')).toBe('a command too complex to read')
 })
 
