@@ -281,5 +281,34 @@ if (existsSync(join(out, 'style.css'))) {
   if (!/\.blog-list \.post:hover/.test(css)) bad('style.css: no hover style for the blog cards')
 }
 
+// (T-1407) a post reads like an article: its own marker, a meta line, a dek, and prev/next cards; docs pages stay as they were
+{
+  const blog = readFileSync(join(out, 'blog/index.html'), 'utf8')
+  const slugs = [...blog.matchAll(/<li><a class="post" href="([^"]+)\.html">/g)].map(m => m[1])
+  if (slugs.length < 2) bad('blog list has fewer than 2 posts to check')
+  slugs.forEach((s, i) => {
+    const t = readFileSync(join(out, `blog/${s}.html`), 'utf8')
+    if (!/<main class="doc post">/.test(t)) bad(`blog/${s}.html has no post marker on <main>`)
+    if (!/<p class="post-date"><time datetime="\d{4}-\d{2}-\d{2}">[^<]+<\/time> · \d+ min read<\/p>/.test(t)) bad(`blog/${s}.html has no meta line with the date and "min read"`)
+    if (/post-date[^\n]*<\/p>\n<p><em>/.test(t)) bad(`blog/${s}.html: the italic summary line is not marked as the dek`)
+    const pn = /<nav class="prev-next post-nav"[\s\S]*?<\/nav>/.exec(t)?.[0] ?? ''
+    if (!pn) bad(`blog/${s}.html has no previous / next cards`)
+    // the list is newest first: the card to the right of a post in the list is its older neighbour (Previous)
+    if (pn.includes('class="prev"') !== (i < slugs.length - 1)) bad(`blog/${s}.html: Previous card wrong`)
+    if (pn.includes('class="next"') !== (i > 0)) bad(`blog/${s}.html: Next card wrong`)
+    if (i < slugs.length - 1 && !pn.includes(`href="${slugs[i + 1]}.html"`)) bad(`blog/${s}.html: Previous card does not link ${slugs[i + 1]}`)
+    if (i > 0 && !pn.includes(`href="${slugs[i - 1]}.html"`)) bad(`blog/${s}.html: Next card does not link ${slugs[i - 1]}`)
+    if (!/<a href="index\.html">All posts<\/a>/.test(t)) bad(`blog/${s}.html has no "All posts" link`)
+  })
+  for (const p of ['tasks.html', 'architecture.html', 'whats-new.html', 'blog/index.html']) {
+    const t = readFileSync(join(out, p), 'utf8')
+    if (/<main class="[^"]*\bpost\b/.test(t) || t.includes('post-wrap') || t.includes('class="post-date"')) bad(`${p} carries the post marker`)
+  }
+  const css = readFileSync(join(out, 'style.css'), 'utf8')
+  if (!/main\.post \{[^}]*max-width: 4\dre?m/.test(css)) bad('style.css: no narrow reading column for posts')
+  if (!/main\.post h2 \{[^}]*border-bottom: 0/.test(css)) bad('style.css: post h2 still has the docs rule')
+  if (!/main\.post \.dek/.test(css)) bad('style.css: no dek style for posts')
+}
+
 for (const f of fails) console.log(`FAIL: ${f}`)
 process.exit(fails.length ? 1 : 0)
