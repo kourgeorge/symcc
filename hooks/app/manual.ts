@@ -181,9 +181,9 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   after failing tests, 2 by default), archive_days (done and dropped tasks older than this
   many days move to the archive, 14 by default, 0 = never), ${features.panel ? `open_on_start (open the board panel when a
   session starts, on by default), ` : `open_on_start (OpenCode only: the board panel opens by itself once a
-  session is shown, on by default), `}notify (voice, sound 1, sound 2, sound 3 or off: when a task is merged or a worker
+  session is shown, on by default), `}notify (voice, sound 1 to sound 7 or off: when a task is merged or a worker
   asks you something, say "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project's name first), or play a chime
-  from sound set 1, 2 or 3, so you can tell projects apart (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk);
+  from sound set 1 to 7, so you can tell projects apart (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso);
   only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; picking a sound plays its chime; a choice this machine can't play
   is refused), scout_findings (the default for scouts without their own findings choice; auto, the default:
   the lead decides and a scout finding it adds goes to todo and runs; backlog: every task

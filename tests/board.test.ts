@@ -406,9 +406,9 @@ test("a notify choice this machine can't play is refused with the reason, and a 
   const other: Playable = { system: 'other', sound: false, voice: false }
   const mac: Playable = { system: 'mac', sound: true, voice: true }
   const windows: Playable = { system: 'windows', sound: false, voice: false }
-  expect(notifyChoices(linux)).toEqual(['sound 1', 'sound 2', 'sound 3', 'off'])
+  expect(notifyChoices(linux)).toEqual(['sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off'])
   expect(notifyChoices(other)).toEqual(['off'])
-  expect(notifyChoices(mac)).toEqual(['voice', 'sound 1', 'sound 2', 'sound 3', 'off'])
+  expect(notifyChoices(mac)).toEqual(['voice', 'sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off'])
   expect(notifyRefusal('voice', linux)).toBe("voice isn't available here: no speech program found (install espeak or speech-dispatcher)")
   expect(notifyRefusal('sound 2', linux)).toBe('')
   expect(notifyRefusal('off', other)).toBe('')
@@ -1609,7 +1609,7 @@ test('/symcc-settings: no words opens the view; NAME VALUE sets one setting; bad
   expect(bad('x 1')).toBe('There is no setting called x; settings are: test_commands, test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled')
   expect(bad('max_parallel lots')).toBe('max_parallel must be a whole number, 1-8')
   expect(bad('max_parallel')).toContain('/symcc-settings max_parallel <1-8>')
-  expect(bad('notify loud')).toBe('notify must be voice, sound 1, sound 2, sound 3 or off')
+  expect(bad('notify loud')).toBe('notify must be voice, sound 1, sound 2, sound 3, sound 4, sound 5, sound 6, sound 7 or off')
   expect(bad('open_on_start maybe')).toBe('open_on_start must be on or off')
   expect(bad('mode later')).toBe('mode must be paused, review or auto')
   expect(parseSettingValue('max_minutes', '90')).toEqual({ ok: true, input: { max_minutes: 90 } })

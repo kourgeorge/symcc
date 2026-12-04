@@ -3701,8 +3701,8 @@ test("notify can't be set to a choice this machine can't play: the owner and the
   expect(await ownerSettings(m.$, { notify: 'voice' }, 'with /symcc-settings')).toBe(why)
   expect(await runTool(m.$, 'settings', { notify: 'voice' })).toBe(why)
   expect((await load(m.$)).notify).toBe('off')
-  expect(await ownerSettings(m.$, { notify: 'loud' }, 'from the board')).toContain('notify must be "voice", "sound 1", "sound 2", "sound 3" or "off"')
-  expect(await ownerSettings(m.$, { notify: 'sound' }, 'from the board')).toContain('notify must be "voice", "sound 1", "sound 2", "sound 3" or "off"')
+  expect(await ownerSettings(m.$, { notify: 'loud' }, 'from the board')).toContain('notify must be "voice", "sound 1", "sound 2", "sound 3", "sound 4", "sound 5", "sound 6", "sound 7" or "off"')
+  expect(await ownerSettings(m.$, { notify: 'sound' }, 'from the board')).toContain('notify must be "voice", "sound 1", "sound 2", "sound 3", "sound 4", "sound 5", "sound 6", "sound 7" or "off"')
   expect(await ownerSettings(m.$, { notify: 'sound 2' }, 'from the board')).toBe('notify set to sound 2')
   expect((await load(m.$)).notify).toBe('sound 2')
 })
@@ -3719,7 +3719,7 @@ test('T-695: the owner and the lead pick notify "sound N"; the owner hears the p
   // the lead only changes it: nothing more is played
   expect(m.ran.filter(r => r.argv[0] === 'afplay').length).toBe(1)
   // the old sound_set gets a short hint, alone or with other settings, and changes nothing
-  const hint = 'there is no sound_set setting any more: use notify "sound 1", "sound 2" or "sound 3"'
+  const hint = 'there is no sound_set setting any more: use notify "sound 1" to "sound 7"'
   expect(await runTool(m.$, 'settings', { sound_set: 1 })).toBe(hint)
   expect(await runTool(m.$, 'settings', { sound_set: 1, max_parallel: 4 })).toBe(hint)
   expect(await ownerSettings(m.$, { sound_set: '1' }, 'from the board')).toBe(hint)
@@ -3733,10 +3733,10 @@ test('T-695: the owner and the lead pick notify "sound N"; the owner hears the p
 test('T-695: the settings tool schema takes notify voice / sound 1 / sound 2 / sound 3 / off and has no sound_set', () => {
   const def = TOOLS().find(t => t.name === 'settings')!
   const props = (def.inputSchema as unknown as { properties: Record<string, { enum?: string[] }> }).properties
-  expect(props.notify!.enum).toEqual(['voice', 'sound 1', 'sound 2', 'sound 3', 'off'])
+  expect(props.notify!.enum).toEqual(['voice', 'sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off'])
   expect('sound_set' in props).toBe(false)
   expect(def.description).not.toContain('sound_set (')
-  expect(def.description).toContain('"sound 1", "sound 2", "sound 3"')
+  expect(def.description).toContain('"sound 1", "sound 2", "sound 3", "sound 4"')
 })
 
 // ---------------- how each try ended ----------------

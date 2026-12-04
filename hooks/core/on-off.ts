@@ -6,7 +6,7 @@ import { type Board, type Notify, notifyKind, NOTIFY_CHOICES, isNotify } from '.
 /** Should the board panel open by itself when a session starts? Yes unless the board turned it off. */
 export const openOnStart = (b: Partial<Pick<Board, 'open_on_start'>>) => b.open_on_start !== false
 
-// ---------------- notify: voice, sound 1 / 2 / 3 or off ----------------
+// ---------------- notify: voice, sound 1 to 7 or off ----------------
 
 /** The system a session runs on, as far as notify cares. */
 export type NotifySystem = 'mac' | 'linux' | 'windows' | 'other'
@@ -30,17 +30,17 @@ export const notifyOf = (b: Partial<Pick<Board, 'notify'>>, can?: Pick<Playable,
  * The old bare "sound" is not a choice any more (it needs a set number).
  */
 export const readNotify = (x: unknown): Notify | null => {
-  const w = typeof x === 'string' ? x.trim().toLowerCase().replace(/^sound\s*([123])$/, 'sound $1') : x
+  const w = typeof x === 'string' ? x.trim().toLowerCase().replace(/^sound\s*([1-7])$/, 'sound $1') : x
   return isNotify(w) ? w : null
 }
 
 /** What a bad notify value is told. */
-export const NOTIFY_MUST = 'notify must be voice, sound 1, sound 2, sound 3 or off'
+export const NOTIFY_MUST = 'notify must be voice, sound 1, sound 2, sound 3, sound 4, sound 5, sound 6, sound 7 or off'
 
 /** Does this machine play `n`? off always "plays" (nothing); every sound set needs the sound player. */
 export const canPlay = (n: Notify, can: Pick<Playable, 'sound' | 'voice'>) => n === 'off' || !!can[notifyKind(n) === 'voice' ? 'voice' : 'sound']
 
-/** The notify choices this machine can play, in order: voice and the 3 sounds when found, off always. */
+/** The notify choices this machine can play, in order: voice and the 7 sounds when found, off always. */
 export const notifyChoices = (can: Pick<Playable, 'sound' | 'voice'>): Notify[] => NOTIFY_CHOICES.filter(n => canPlay(n, can))
 
 /** What is missing for `n` here, with what to install: "no speech program found (install espeak or speech-dispatcher)". */

@@ -152,14 +152,16 @@ export type Board = {
   next_question?: number
 }
 
-/** The 3 sound sets a "sound N" notify can play, so the owner can tell which project chimed. */
-export type SoundSet = 1 | 2 | 3
-export const SOUND_SETS: SoundSet[] = [1, 2, 3]
+/** The 7 sound sets a "sound N" notify can play, so the owner can tell which project chimed. */
+export type SoundSet = 1 | 2 | 3 | 4 | 5 | 6 | 7
+export const SOUND_SETS: SoundSet[] = [1, 2, 3, 4, 5, 6, 7]
+/** The sets a project with no choice can get by default: only 1-3, so adding sets never moves an existing project (T-1406). */
+export const DEFAULT_SOUND_SETS: SoundSet[] = [1, 2, 3]
 export const isSoundSet = (x: unknown): x is SoundSet => SOUND_SETS.includes(x as SoundSet)
 
 /** What plays when a task is merged or waits for the owner: the voice, a chime of sound set N, or nothing. */
 export type Notify = 'voice' | `sound ${SoundSet}` | 'off'
-export const NOTIFY_CHOICES: Notify[] = ['voice', 'sound 1', 'sound 2', 'sound 3', 'off']
+export const NOTIFY_CHOICES: Notify[] = ['voice', 'sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off']
 export const isNotify = (x: unknown): x is Notify => NOTIFY_CHOICES.includes(x as Notify)
 /** The notify choice that chimes sound set `set` ("sound 2"). */
 export const soundNotify = (set: SoundSet): Notify => `sound ${set}`
@@ -172,14 +174,14 @@ export const notifyKind = (n: Notify): 'off' | 'sound' | 'voice' => (n === 'off'
 export const projectFolder = (root: string): string => String(root ?? '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
 
 /**
- * The sound set a project gets when none is chosen: a stable hash (FNV-1a) of its folder name, as 1, 2 or 3,
+ * The sound set a project gets when none is chosen: a stable hash (FNV-1a) of its folder name, as 1, 2 or 3 (never a later set),
  * so two projects usually chime differently with no setup. The same name always gives the same set.
  */
 export function soundSetFor(root: string): SoundSet {
   const name = projectFolder(root).toLowerCase()
   let h = 0x811c9dc5
   for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193) >>> 0
-  return SOUND_SETS[h % SOUND_SETS.length]!
+  return DEFAULT_SOUND_SETS[h % DEFAULT_SOUND_SETS.length]!
 }
 
 /** Where tasks added from a scout finding go: auto (the lead decides) or backlog (always the backlog). */

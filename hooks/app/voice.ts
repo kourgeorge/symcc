@@ -1,4 +1,4 @@
-// Notify: a chime (sound 1, 2 or 3: one of the sound sets) or "symcc: T-3 done" said out loud (voice) when a task is merged or a question waits.
+// Notify: a chime (sound 1 to 7: one of the sound sets) or "symcc: T-3 done" said out loud (voice) when a task is merged or a question waits.
 import type { SymccTask } from '../../types'
 import { type Board, type Notify, type NotifySystem, type Playable, type SoundSet, SOUND_SETS, notifyOf, notifyKind, notifySet, canPlay, unplayableNote, symccOn, spokenLine, soundSetFor, projectFolder, NEEDS_YOU_MARK } from '../board'
 import { S, onHere, sayQueue } from './state'
@@ -25,10 +25,20 @@ const MAC_SOUNDS = '/System/Library/Sounds'
 const FD_SOUNDS = '/usr/share/sounds/freedesktop/stereo'
 
 /** The sound sets as [done, needs you] sounds, per system. Set 1 is the one every project used before (T-650). */
-export const MAC_SETS: Record<SoundSet, [string, string]> = { 1: ['Glass', 'Ping'], 2: ['Hero', 'Pop'], 3: ['Submarine', 'Funk'] }
-export const FD_SETS: Record<SoundSet, [string, string]> = { 1: ['complete', 'bell'], 2: ['message-new-instant', 'dialog-warning'], 3: ['service-login', 'window-attention'] }
-/** Windows: set 1 is the system sounds; sets 2 and 3 are media files, each falling back to set 1's sound when missing. */
-export const WIN_SETS: Record<SoundSet, [string, string]> = { 1: ['Asterisk', 'Exclamation'], 2: ['tada.wav', 'chord.wav'], 3: ['chimes.wav', 'notify.wav'] }
+export const MAC_SETS: Record<SoundSet, [string, string]> = {
+  1: ['Glass', 'Ping'], 2: ['Hero', 'Pop'], 3: ['Submarine', 'Funk'],
+  4: ['Bottle', 'Tink'], 5: ['Purr', 'Sosumi'], 6: ['Blow', 'Morse'], 7: ['Frog', 'Basso'],
+}
+export const FD_SETS: Record<SoundSet, [string, string]> = {
+  1: ['complete', 'bell'], 2: ['message-new-instant', 'dialog-warning'], 3: ['service-login', 'window-attention'],
+  4: ['dialog-information', 'dialog-error'], 5: ['device-added', 'window-question'], 6: ['message', 'alarm-clock-elapsed'], 7: ['network-connectivity-established', 'phone-outgoing-busy'],
+}
+/** Windows: set 1 is the system sounds; sets 2 to 7 are media files, each falling back to set 1's sound when missing. */
+export const WIN_SETS: Record<SoundSet, [string, string]> = {
+  1: ['Asterisk', 'Exclamation'], 2: ['tada.wav', 'chord.wav'], 3: ['chimes.wav', 'notify.wav'],
+  4: ['Windows Ding.wav', 'Windows Balloon.wav'], 5: ['Windows Notify Email.wav', 'Windows Critical Stop.wav'],
+  6: ['Windows Information Bar.wav', 'Windows User Account Control.wav'], 7: ['Windows Hardware Insert.wav', 'Windows Hardware Fail.wav'],
+}
 
 /** A sound file for each set and each of done / needs you: [done, needs]. */
 type SetFiles = Record<SoundSet, [string, string]>
@@ -111,7 +121,7 @@ export async function findPlayers(host: Host): Promise<Players> {
     if (oga && paplay) sound.push((_, needs, set) => ({ argv: ['paplay', `${FD_SOUNDS}/${pick(oga, set, needs)}.oga`] }))
     if (canberra) {
       // canberra finds the sound by its name in the theme; with no files to look at, set 1's names (always in the theme)
-      const names = oga ?? { 1: FD_SETS[1], 2: FD_SETS[1], 3: FD_SETS[1] }
+      const names = oga ?? Object.fromEntries(SOUND_SETS.map(s => [s, FD_SETS[1]])) as SetFiles
       sound.push((_, needs, set) => ({ argv: ['canberra-gtk-play', '-i', pick(names, set, needs)] }))
     }
     const wav = (await hasProgram(host, system, 'aplay')) ? await setFiles(host, FD_SETS, n => `${FD_SOUNDS}/${n}.wav`) : null

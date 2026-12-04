@@ -32,7 +32,7 @@ export function settingAbout(name: string): string {
 
 const NOTES: Partial<Record<SettingName, Record<string, string>>> = {
   mode: { paused: 'nothing starts; running work stops', review: 'finished work waits for you to approve', auto: 'finished work that passes merges on its own' },
-  notify: { voice: 'says what happened out loud', 'sound 1': 'a short chime, sound set 1', 'sound 2': 'a short chime, sound set 2', 'sound 3': 'a short chime, sound set 3', off: 'nothing plays' },
+  notify: { voice: 'says what happened out loud', 'sound 1': 'a short chime, sound set 1', 'sound 2': 'a short chime, sound set 2', 'sound 3': 'a short chime, sound set 3', 'sound 4': 'a short chime, sound set 4', 'sound 5': 'a short chime, sound set 5', 'sound 6': 'a short chime, sound set 6', 'sound 7': 'a short chime, sound set 7', off: 'nothing plays' },
   scout_findings: { auto: 'the lead decides; a new task goes to todo and runs', backlog: 'a new task waits in the backlog for you' },
   tests_with_changes: { off: 'not checked', ask: 'it merges, and the lead is told it had no test', review: 'it waits for your review instead of merging' },
   checker: { on: 'a checker looks at each change first', off: 'changes go straight on' },

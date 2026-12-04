@@ -316,7 +316,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   or value says why, e.g. `max_parallel must be a whole number, 1-8`.
 - `notify` is `voice` ("symcc: T-3 done", "my app: T-5 needs you" out loud: the project folder's name comes
   first, with dashes, underscores and dots said as spaces, and only its first three words when it is long),
-  `sound 1`, `sound 2` or `sound 3` (a short chime from that sound set), or `off`. A new board uses `sound 2` where
+  `sound 1` to `sound 7` (a short chime from that sound set), or `off`. A new board uses `sound 2` where
   this computer can play sounds, else `voice` where it can only speak, else `off`.
   Once per session symcc checks which programs exist (without playing anything): on macOS
   `say` for voice and `afplay` with the built-in sounds for sound; on Linux `spd-say`,
@@ -327,10 +327,11 @@ The board shows every task, what it is doing now and what it did. This page cove
   `/symcc-settings` and from the lead. If the saved choice can't play on this computer (the
   board was set on another one), you are told once and nothing plays; the setting is kept.
   Task text is always passed to these programs as a plain argument, never as shell code.
-- The three sounds let you tell which project chimed: each set has its own "done" and "needs you" chime
-  (macOS: `sound 1` Glass / Ping, `sound 2` Hero / Pop, `sound 3` Submarine / Funk; Linux and Windows use other
+- The seven sounds let you tell which project chimed: each set has its own "done" and "needs you" chime
+  (macOS: `sound 1` Glass / Ping, `sound 2` Hero / Pop, `sound 3` Submarine / Funk, `sound 4` Bottle / Tink,
+  `sound 5` Purr / Sosumi, `sound 6` Blow / Morse, `sound 7` Frog / Basso; Linux and Windows use other
   system sounds, and a sound missing on this computer falls back to set 1's). The default set comes from the project
-  folder's name, so two projects usually differ with no setup; picking a sound on the Settings page plays its chime.
+  folder's name (always one of sets 1 to 3, so a project keeps its sound; sets 4 to 7 are only used when you pick them), so two projects usually differ with no setup; picking a sound on the Settings page plays its chime.
   (There used to be a separate `sound_set` setting; an old board with `notify` `sound` is read as `sound N` once.)
 - Panel keys: `a` approve, `x` reject or drop, `d` changes, `p` pause, `u` resume,
   `r` retry, `m` switch approve merge / auto merge, `f` search the tasks, `n` needs review, `1`-`9` a try's worker report on the task
