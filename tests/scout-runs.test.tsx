@@ -166,7 +166,7 @@ const PANE = {
 
 /** The panel on scout bugs's page, with its runs file and report files as given; answers the values the panel saved. */
 function page(on: On, files: Record<string, string>, tasks: unknown[] = []) {
-  const seed: Record<string, unknown> = { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks, working: [], scouts: [{ name: 'bugs', every_minutes: 30, last_run: LAST_RUN, running: false, prompt: 'Look for crashes.', last_report: '1. Old crash.' }], mode: 'auto', test_commands: [] } } }
+  const seed: Record<string, unknown> = { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks, working: [], scouts: [{ name: 'bugs', every_minutes: 30, last_run: LAST_RUN, running: false, prompt: 'Look for crashes.', last_report: '1. Old crash.' }], mode: 'auto' } } }
   const written = new Set<string>()
   const saved: Record<string, unknown> = {}
   on('state.set', (_, e, next) => (written.add(e.key), (saved[e.key] = (e as { value?: unknown }).value), next(e)))

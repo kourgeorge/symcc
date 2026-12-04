@@ -52,7 +52,7 @@ const task = (id: string, status: string, title: string, extra: Record<string, u
 test('the panel shows the board, newest task first, with their question', async ($, on) => {
   on('state.get', () => ({
     value: {
-      value: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Parser'), task('T-2', 'waiting', 'Search mode', { question: 'Case-sensitive?' }), task('T-3', 'doing', 'Search command', { note: 'worker on it' })], working: [], scouts: [{ name: 'tests', every_minutes: 30, last_run: null, running: true }], mode: 'auto', test_commands: ['npm test'] } },
+      value: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Parser'), task('T-2', 'waiting', 'Search mode', { question: 'Case-sensitive?' }), task('T-3', 'doing', 'Search command', { note: 'worker on it' })], working: [], scouts: [{ name: 'tests', every_minutes: 30, last_run: null, running: true }], mode: 'auto', test_sets: [{ name: 'always', commands: ['npm test'] }] } },
       version: 1,
     },
   }))
@@ -70,7 +70,7 @@ test('the panel shows the board, newest task first, with their question', async 
     const art = await Promise.all(ICON_ART.map(async l => (await ui.findAll({ type: 'Text', text: new RegExp(`^ ${esc(l)}  $`) })).find(t => t.props.color === 'ide')))
     expect(art.every(t => t !== undefined)).toBe(true)
     expect(new Set(art.map(t => t!.text.length)).size).toBe(1)
-    expect((await ui.find({ type: 'Text', text: /^tests: npm test$/ }))).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: /^tests: 1 set$/ }))).toBeDefined()
     expect((await ui.find({ type: 'Text', text: /1 doing · 1 waiting for you · 1 done/ }))).toBeDefined()
     expect((await ui.find({ type: 'Text', text: /^━{50}$/ }))).toBeDefined()
     await ui.unmount()
@@ -80,7 +80,7 @@ test('the panel shows the board, newest task first, with their question', async 
 // T-643: the terminal panel of a session that doesn't drive: a warning line under the banner with how to take over
 test('T-643: the terminal panel shows the yellow "another session drives" line when not driving, and none when driving', async ($, on) => {
   let driving = false
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks: [task('T-3', 'doing', 'Search command', { note: 'worker on it' })], working: [], scouts: [], mode: 'auto', test_commands: ['npm test'], driving } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks: [task('T-3', 'doing', 'Search command', { note: 'worker on it' })], working: [], scouts: [], mode: 'auto', test_sets: [{ name: 'always', commands: ['npm test'] }], driving } }, version: 1 } }))
   const warn = async () => {
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 140 }, surface: 'terminal' })
     // the line's colored part (the outer Text of the line matches too, with no color of its own)
@@ -158,7 +158,7 @@ const bandLines = async (ui: { drawn(): Promise<unknown> }) => bandLinesOf(await
 test('T-776: the band\'s first line has the brand, the board summary and the button; the work and what needs you are on the lines under it', async ($, on) => {
   on('state.get', () => ({
     value: {
-      value: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Parser'), task('T-2', 'waiting', 'Search mode', { question: 'Case-sensitive?' }), task('T-3', 'doing', 'Search command', { note: 'worker on it' }), task('T-4', 'todo', 'Docs'), task('T-5', 'todo', 'Later')], working: [], scouts: [scout('bugs')], mode: 'auto', max_parallel: 3, test_commands: [], driving: true } },
+      value: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Parser'), task('T-2', 'waiting', 'Search mode', { question: 'Case-sensitive?' }), task('T-3', 'doing', 'Search command', { note: 'worker on it' }), task('T-4', 'todo', 'Docs'), task('T-5', 'todo', 'Later')], working: [], scouts: [scout('bugs')], mode: 'auto', max_parallel: 3, driving: true } },
       version: 1,
     },
   }))
@@ -182,7 +182,7 @@ test('T-776: running scouts show on the band\'s first line, and a narrow band dr
   const long = 'A rather long task title that cannot fit in a narrow band at all'
   on('state.get', () => ({
     value: {
-      value: { shape: 'view-1', value: { tasks: [task('T-3', 'doing', long, { note: 'worker on it' }), task('T-4', 'todo', 'Docs'), task('T-6', 'review', 'Ready one')], working: [], scouts: [scout('bugs', { running: true })], questions: [{ id: 'Q-71', text: 'Raise the version of the plugin before the next release?', options: [], asked_at: new Date().toISOString() }], mode: 'auto', max_parallel: 3, test_commands: [], driving: false } },
+      value: { shape: 'view-1', value: { tasks: [task('T-3', 'doing', long, { note: 'worker on it' }), task('T-4', 'todo', 'Docs'), task('T-6', 'review', 'Ready one')], working: [], scouts: [scout('bugs', { running: true })], questions: [{ id: 'Q-71', text: 'Raise the version of the plugin before the next release?', options: [], asked_at: new Date().toISOString() }], mode: 'auto', max_parallel: 3, driving: false } },
       version: 1,
     },
   }))
@@ -214,7 +214,7 @@ test('T-748: the band lists the questions for you and the NEEDS YOU tasks in the
   const questions = [{ id: 'Q-71', text: 'Raise the version?', options: ['Yes', 'No'], asked_at: new Date().toISOString() }]
   let tasks = [task('T-6', 'review', 'Ready one'), task('T-7', 'failed', 'Broke', { note: 'tests failed' }), task('T-1', 'done', 'Parser')]
   let mode = 'auto'
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode, test_commands: [], questions, driving: true } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode, questions, driving: true } }, version: 1 } }))
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   const q = await ui.find({ type: 'Text', text: /^ ⚠ 1 question for you: Q-71 Raise the version\?$/ })
   expect(q?.props.color).toBe('warning')
@@ -247,7 +247,7 @@ test('T-643, T-952: the band of a session that does not drive has a yellow "this
   const T0 = Date.parse('2026-03-02T10:00:00Z')
   mock.clock(on, { now: T0 })
   const iso = (ms: number) => new Date(ms).toISOString()
-  const view = (driving: boolean, ago: number) => ({ tasks: [task('T-3', 'doing', 'Search command', { note: 'starting at the next turn', updated_at: iso(T0 - ago) }), task('T-4', 'todo', 'Docs')], working: [], scouts: [], mode: 'auto', test_commands: [], driving })
+  const view = (driving: boolean, ago: number) => ({ tasks: [task('T-3', 'doing', 'Search command', { note: 'starting at the next turn', updated_at: iso(T0 - ago) }), task('T-4', 'todo', 'Docs')], working: [], scouts: [], mode: 'auto', driving })
   let v = view(false, 60_000)
   on('state.get', () => ({ value: { value: { shape: 'view-1', value: v }, version: 1 } }))
   const band = async (columns = 80) => {
@@ -293,7 +293,7 @@ test("T-748: a running row shows its stage's icon (no stage name, T-893), the ti
     task('T-43', 'doing', 'Being merged', { attempts: 1, runs: [{ started: iso(T0 - 20 * 60_000), ended: fresh }], live: { checking: { step: 'merging', at: fresh } }, }),
     task('T-44', 'doing', 'Third try', { note: 'worker on it', attempts: 3, runs: [{ started: iso(T0 - 5 * 60_000) }] }),
   ]
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [], driving: true } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', driving: true } }, version: 1 } }))
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 140 }, surface: 'terminal' })
   // "⌕" + "checker 8m · try 2": the checker started when the try handed back, 8 minutes ago
   // one line each, the one that started first at the top
@@ -333,7 +333,7 @@ test("T-542: the band shows symcc's own pre-merge step as its icon with its plai
     task('T-50', 'doing', 'Prep one', { note: PREP_NOTE, attempts: 1, runs: [{ started: iso(T0 - 20 * 60_000), ended: fresh }], live: { checking: { step: 'prep', at: fresh } }, }),
     task('T-51', 'doing', 'Checked one', { note: CHECKER_NOTE, attempts: 1, runs: [{ started: iso(T0 - 20 * 60_000), ended: fresh }], live: { checking: { step: 'checker', at: fresh } }, }),
   ]
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [] } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto' } }, version: 1 } }))
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 160 }, surface: 'terminal' })
   // the step's icon, no stage name (T-893); the note still says the step
   expect(await ui.find({ type: 'Text', text: new RegExp(`^ ✎ T-50 10s +Prep one — ${esc(PREP_NOTE)}`, 'u') })).toBeDefined()
@@ -351,7 +351,7 @@ test('T-648: a task in the queue shows ⧗ and one in the test step ⊛, on the 
     task('T-71', 'doing', 'Queued one', { note: 'queue (2)', attempts: 1, runs: ran, live: { checking: { step: 'queue', place: 2, at: fresh } }, }),
     task('T-72', 'doing', 'Tested one', { note: 'running the tests', attempts: 1, runs: ran, live: { checking: { step: 'testing', at: fresh } }, }),
   ]
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [] } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto' } }, version: 1 } }))
   // the list's row is keyed by its id, with the total work time; the band's is one Text line, with the stage's time (no stage name, T-893); one space before the title
   const want = { pane: [/^T-71 ⧗ 20m Queued one/, /^T-72 ⊛ 20m Tested one/], band: [/^ ⧗ T-71 10s Queued one/, /^ ⊛ T-72 10s Tested one/] }
   for (const [name, where] of [['pane', { ...PANE, props: { ...PANE.props, bodyColumns: 160 } }], ['band', { ...BAND, props: { ...BAND.props, bodyColumns: 160 } }]] as const) {
@@ -368,7 +368,7 @@ test('T-787: a running band row has its id in the accent color, its stage part i
   const T0 = Date.parse('2026-03-02T10:00:00Z')
   mock.clock(on, { now: T0 })
   const tasks = [task('T-73', 'doing', 'Run title', { note: 'worker on it', attempts: 4, runs: [{ started: new Date(T0 - 7 * 60_000).toISOString() }] })]
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [], driving: true } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', driving: true } }, version: 1 } }))
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 140 }, surface: 'terminal' })
   const colorOf = async (text: RegExp) => (await ui.find({ type: 'Text', text }))?.props?.color
   expect(await colorOf(/^T-73$/)).toBe('claude')
@@ -384,7 +384,7 @@ test('T-939: a band row shows a later try as "↺3" right after its time, nothin
     task('T-80', 'doing', 'First try', { note: 'worker on it', attempts: 1, runs: [{ started: new Date(T0 - 12 * 60_000).toISOString() }] }),
     task('T-81', 'doing', 'Third try', { note: 'worker on it', attempts: 3, runs: [{ started: new Date(T0 - 3 * 60_000).toISOString() }] }),
   ]
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [], driving: true } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', driving: true } }, version: 1 } }))
   for (const surface of ['terminal', 'vscode'] as const) {
     const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 140 }, surface })
     const rows = (await bandLines(ui)).slice(1)
@@ -406,7 +406,7 @@ test("every band row lines up in one title column: running rows, then the rows t
     task('T-61', 'review', 'Rev one', { note: 'ready for review' }),
     task('T-59', 'failed', 'Fail one', { note: 'tests failed' }),
   ]
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [], driving: true } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', driving: true } }, version: 1 } }))
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 140 }, surface: 'terminal' })
   const leads = [['T-62', '12m'], ['T-63', '3m ↺2'], ['T-60', 'waiting'], ['T-61', 'review'], ['T-59', 'failed']].map(([id, state]) => `${id} ${state!.padEnd(7)} `)
   for (const lead of leads) expect(await ui.find({ type: 'Text', text: new RegExp(`^${esc(lead)}$`, 'u') }), lead).toBeDefined()
@@ -431,7 +431,7 @@ test("the band hides only the notes a doing row's state says; other notes stay a
     // T-470's claim note on a host with no start queue (OpenCode): the time says it, so no stray note (T-466)
     task('T-53', 'doing', 'Starting', { note: 'worker starting', attempts: 1, runs: [{ started: iso(T0 - 60_000) }] }),
   ]
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [] } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto' } }, version: 1 } }))
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 140 }, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^ — time is up: the worker was told to hand back$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^T-50 1h2m *$/ })).toBeDefined()
@@ -449,7 +449,7 @@ test('with an empty board the band shows nothing of its own', async ($, on) => {
 })
 
 test('the board panel is interactive: open a task, see its details, go back', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'failed', 'Explore the market', { details: 'Research what is new.', note: 'the worker was stopped', timeline: hist('try 1: stopped') }), task('T-2', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'failed', 'Explore the market', { details: 'Research what is new.', note: 'the worker was stopped', timeline: hist('try 1: stopped') }), task('T-2', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto' } } })
   on('ui.toast', () => ({ value: undefined }))
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
@@ -465,7 +465,7 @@ test('the board panel is interactive: open a task, see its details, go back', as
 })
 
 test('backlog tasks are a section folded by default under a short header; Enter opens it; one can move to todo or be dropped', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up'), task('T-2', 'backlog', 'Dark mode', { details: 'Maybe later: a dark theme.' }), task('T-3', 'backlog', 'Export')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up'), task('T-2', 'backlog', 'Dark mode', { details: 'Maybe later: a dark theme.' }), task('T-3', 'backlog', 'Export')], working: [], scouts: [], mode: 'auto' } } })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const header = await ui.find({ type: 'Text', text: /^▸ Backlog  2$/ })
@@ -526,7 +526,6 @@ test('the list goes: NEEDS YOU, then doing and to do as one untitled list, then 
         working: [],
         scouts: [],
         mode: 'auto',
-        test_commands: [],
       },
     },
   })
@@ -589,7 +588,6 @@ test('the Done row shows just the count, at any width', async ($, on) => {
         working: [],
         scouts: [],
         mode: 'auto',
-        test_commands: [],
       },
     },
   })
@@ -602,7 +600,7 @@ test('the Done row shows just the count, at any width', async ($, on) => {
 })
 
 test('with nothing to do, need or run, two dimmer (inactive) "All clear" lines sit above the folded groups', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Parser', { updated_at: new Date().toISOString() }), task('T-2', 'backlog', 'Dark mode')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Parser', { updated_at: new Date().toISOString() }), task('T-2', 'backlog', 'Dark mode')], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text)
   const line = texts.findIndex(t => t === 'All clear. Nothing running or waiting.')
@@ -618,7 +616,7 @@ test('with nothing to do, need or run, two dimmer (inactive) "All clear" lines s
 })
 
 test('a board with only active work has no folded rows, no All clear lines and no rules', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ key: 'T-1' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^NEEDS YOU$|^DOING$|^TO DO$/ })).toBeUndefined()
@@ -630,7 +628,7 @@ test('a board with only active work has no folded rows, no All clear lines and n
 
 test('over 5 backlog items the opened Backlog shows 5 and "… N more"', async ($, on) => {
   const ideas = [2, 3, 4, 5, 6, 7, 8].map(n => task(`T-${n}`, 'backlog', `Idea ${n}`))
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Parser'), ...ideas], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Parser'), ...ideas], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const buttons = (await ui.findAll({ type: 'Button' })).map(b => b.key)
   const first = buttons.findIndex(k => k === 'day:backlog' || k === 'day:done' || /^T-\d$/.test(String(k)))
@@ -648,7 +646,7 @@ test('over 5 backlog items the opened Backlog shows 5 and "… N more"', async (
 })
 
 test('an empty backlog shows no Backlog section', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up'), task('T-2', 'done', 'Parser')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up'), task('T-2', 'done', 'Parser')], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ key: 'day:backlog' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /Backlog/ })).toBeUndefined()
@@ -659,7 +657,7 @@ test('an empty backlog shows no Backlog section', async ($, on) => {
 })
 
 test('an open task to do has a "Stash to backlog" button', async ($, on) => {
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ key: 'stash' }))).toBeDefined()
   expect(await ui.find({ key: 'to-todo' })).toBeUndefined()
@@ -667,7 +665,7 @@ test('an open task to do has a "Stash to backlog" button', async ($, on) => {
 })
 
 test('a waiting task opens with a box to answer it', async ($, on) => {
-  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { tasks: [task('T-2', 'waiting', 'Search mode', { question: 'Case-sensitive?' })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { tasks: [task('T-2', 'waiting', 'Search mode', { question: 'Case-sensitive?' })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /asks: Case-sensitive/ }))).toBeDefined()
   expect((await ui.find({ key: 'answer' }))).toBeDefined()
@@ -678,7 +676,7 @@ test('a waiting task opens with a box to answer it', async ($, on) => {
 test("a task waiting only for the owner's files shows them and a Merge now button, with no answer box and no \"needs you\" sound", async ($, on) => {
   sayQueue.splice(0)
   const t = task('T-2', 'waiting', 'Search mode', { live: { merge_wait: { dirty: ['src/a.ts', 'README.md'], untracked: [], ignored: [] } }, note: 'waiting for your files on main: src/a.ts, README.md; commit or stash them' })
-  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto', notify: 'voice', test_commands: [] } } })
+  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto', notify: 'voice' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^waiting for your files on main: src\/a\.ts, README\.md; commit or stash them, it merges on its own$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /asks:/ })).toBeUndefined()
@@ -693,7 +691,7 @@ test("a task waiting only for the owner's files shows them and a Merge now butto
 
 test("a task waiting for the owner's git-ignored file says move or rename it on its page, not commit or stash", async ($, on) => {
   const t = task('T-2', 'waiting', 'Search mode', { live: { merge_wait: { dirty: [], untracked: [], ignored: ['.env'] } }, note: 'waiting for your files on main: .env; move or rename them' })
-  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto', notify: 'voice', test_commands: [] } } })
+  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto', notify: 'voice' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^waiting for your files on main: \.env; move or rename them, it merges on its own$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /commit or stash/ })).toBeUndefined()
@@ -703,7 +701,7 @@ test("a task waiting for the owner's git-ignored file says move or rename it on 
 
 test('a file request (NEED FILES) shows Allow, Don\'t allow and Answer… on keys 1-3; Allow widens the files and sends it back', async ($, on) => {
   const board = { tasks: [task('T-2', 'waiting', 'Search mode', { files: ['src/'], question: 'T-2 needs to change files outside its list: README.md. Allow them?', asked_files: ['README.md'] })] }
-  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto' } } })
   const written = fakeFiles(on, { '/board.json': JSON.stringify(board), '/board.lock': null })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -729,7 +727,7 @@ test('a file request (NEED FILES) shows Allow, Don\'t allow and Answer… on key
 
 test('a question with options shows one button per option plus Answer…; picking one is the answer', async ($, on) => {
   const board = { tasks: [task('T-2', 'waiting', 'Search mode', { question: 'Which colour?', options: ['red', 'blue'] })] }
-  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto' } } })
   const written = fakeFiles(on, { '/board.json': JSON.stringify(board), '/board.lock': null })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -751,7 +749,7 @@ test('a question with options shows one button per option plus Answer…; pickin
 test('the answer keys are told once on the task page: the dim line under the buttons, not the bottom key list (terminal, desktop, mobile)', async ($, on) => {
   const options = ['Keep as is', 'Once a day', 'Every 2 days', 'Only on demand']
   const board = { tasks: [task('T-2', 'waiting', 'Checks', { question: 'How often?', options })] }
-  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto' } } })
   fakeFiles(on, { '/board.json': JSON.stringify(board), '/board.lock': null })
   for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
@@ -766,7 +764,7 @@ test('the answer keys are told once on the task page: the dim line under the but
 test('the answer buttons show only the choice (no number key inside); keys 1-5 still pick, told in a dim line under them', async ($, on) => {
   const options = ['Keep as is', 'Once a day', 'Every 2 days', 'Only on demand']
   const board = { tasks: [task('T-2', 'waiting', 'Checks', { question: 'How often?', options })] }
-  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto' } } })
   const written = fakeFiles(on, { '/board.json': JSON.stringify(board), '/board.lock': null })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -786,7 +784,7 @@ test('the answer buttons show only the choice (no number key inside); keys 1-5 s
 test('T-651: the choices are numbered lines like the question pop-up; a long one wraps inside the box, and a click on any of its lines or its number key answers', async ($, on) => {
   const options = ["Invalid: doctor and run reject it (scout's suggestion)", 'Unlimited: run until another cap stops it']
   const board = { tasks: [task('T-2', 'waiting', 'Caps', { question: 'What should a cap of 0 mean?', options })] }
-  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto' } } })
   const written = fakeFiles(on, { '/board.json': JSON.stringify(board), '/board.lock': null })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 44 }, surface: 'terminal' })
@@ -817,7 +815,7 @@ test('T-651: the choices are numbered lines like the question pop-up; a long one
 test('T-651: on a task page the number key answers too (its hidden Button sends the same answer)', async ($, on) => {
   const options = ["Invalid: doctor and run reject it (scout's suggestion)", 'Unlimited: run until another cap stops it']
   const board = { tasks: [task('T-2', 'waiting', 'Caps', { question: 'What should a cap of 0 mean?', options })] }
-  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto' } } })
   const written = fakeFiles(on, { '/board.json': JSON.stringify(board), '/board.lock': null })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -829,7 +827,7 @@ test('T-651: on a task page the number key answers too (its hidden Button sends 
 
 test('an opened task shows its details in full, in clear sections', async ($, on) => {
   const long = 'First line of the plan.\n\nSecond paragraph that is long. '.repeat(20)
-  stateOf(on, { opened: 'T-3', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Base work'), task('T-3', 'todo', 'Build on it', { details: long + 'THE END', files: ['src/a.ts', 'test/'], after: ['T-1'], timeline: hist('try 1: old', 'try 2: new') })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-3', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Base work'), task('T-3', 'todo', 'Build on it', { details: long + 'THE END', files: ['src/a.ts', 'test/'], after: ['T-1'], timeline: hist('try 1: old', 'try 2: new') })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /What to do/ })).toBeDefined()
   // long "What to do" text and the Details rows are both shown in full
@@ -842,7 +840,7 @@ test('an opened task shows its details in full, in clear sections', async ($, on
 })
 
 test('a task that is not running can be paused from the board', async ($, on) => {
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Build it')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Build it')], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ key: 'pause' })).toBeDefined()
   expect(await ui.find({ key: 'resume' })).toBeUndefined()
@@ -850,7 +848,7 @@ test('a task that is not running can be paused from the board', async ($, on) =>
 })
 
 test('a paused task shows as paused and can be resumed from the board', async ($, on) => {
-  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { tasks: [task('T-2', 'paused', 'Later')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { tasks: [task('T-2', 'paused', 'Later')], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /paused/ })).toBeDefined()
   expect(await ui.find({ key: 'resume' })).toBeDefined()
@@ -864,7 +862,7 @@ const RUNS = [
 ]
 
 test('an opened task shows the time of each try and the total', async ($, on) => {
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Timed', { runs: RUNS })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Timed', { runs: RUNS })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   // T-774: the ▍Runs heading sums this task's own tries
   expect(await ui.find({ type: 'Text', text: /Runs\s+2 tries · 1h 12m · 40k tokens/ })).toBeDefined()
@@ -877,7 +875,7 @@ test('an opened task shows the time of each try and the total', async ($, on) =>
 })
 
 test('the banner shows the counts but no all-time total of the tries (T-630: /symcc-stats has it)', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Timed', { runs: RUNS }), task('T-2', 'todo', 'Other')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Timed', { runs: RUNS }), task('T-2', 'todo', 'Other')], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 50 }, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^1 to do · 1 done$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /tokens|total:|1h 12m/ })).toBeUndefined()
@@ -901,7 +899,6 @@ test('inside the opened Done, older days fold into one row per day, which opens 
         working: [],
         scouts: [],
         mode: 'auto',
-        test_commands: [],
       },
     },
   })
@@ -942,7 +939,6 @@ test('"s" and the Scouts tab switch the panel to the scouts, and Enter opens one
         working: [],
         scouts: [scout('bugs', { model: 'sonnet', next_run: soon, last_run: ran, prompt: 'Look for crashes.', last_report: '- crash in parser | src/p.ts:3 | src/p.ts' }), scout('tests', { running: true })],
         mode: 'auto',
-        test_commands: [],
       },
     },
   })
@@ -1022,7 +1018,7 @@ test('"s" and the Scouts tab switch the panel to the scouts, and Enter opens one
 })
 
 test('a scout\'s page shows its summary as the subheader', async ($, on) => {
-  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { summary: 'Crash hunter', prompt: 'Look for crashes.\nAnd leaks.' }), scout('docs', { prompt: 'Read the docs.\nFix typos.' })], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { summary: 'Crash hunter', prompt: 'Look for crashes.\nAnd leaks.' }), scout('docs', { prompt: 'Read the docs.\nFix typos.' })], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const sub = await ui.find({ type: 'Text', text: /^Crash hunter$/ })
   expect(sub?.props.color).toBe('text')
@@ -1036,7 +1032,7 @@ test('a scout\'s page shows its summary as the subheader', async ($, on) => {
 })
 
 test('with no summary, a scout\'s page has no subheader: the first line of its instructions shows only under Instructions (T-686)', async ($, on) => {
-  stateOf(on, { tab: 'scouts', scout: 'docs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('docs', { prompt: 'Read the docs.\nFix typos.' })], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { tab: 'scouts', scout: 'docs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('docs', { prompt: 'Read the docs.\nFix typos.' })], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.findAll({ type: 'Text', text: /^Read the docs\.$/ })).find(x => x.props.color === 'inactive')).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /Read the docs/ })).toBeDefined()
@@ -1044,7 +1040,7 @@ test('with no summary, a scout\'s page has no subheader: the first line of its i
 })
 
 test('a scout with no runs kept says so under Runs, and shows no report text', async ($, on) => {
-  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { last_run: new Date().toISOString(), last_report: 'NOTHING' })], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { last_run: new Date().toISOString(), last_report: 'NOTHING' })], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^  \(no runs yet\)$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /nothing found|NOTHING/ })).toBeUndefined()
@@ -1052,7 +1048,7 @@ test('a scout with no runs kept says so under Runs, and shows no report text', a
 })
 
 test('with no scouts the Scouts view shows how to add one', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'tab-scouts' })
   expect(await ui.find({ type: 'Text', text: /No scouts yet/ })).toBeDefined()
@@ -1064,7 +1060,7 @@ test('with no scouts the Scouts view shows how to add one', async ($, on) => {
 })
 
 test('"Edit" on a scout\'s page opens its edit mode, and "Cancel" goes back', async ($, on) => {
-  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { model: 'sonnet', prompt: 'Look for crashes.\nAnd leaks.' })], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { model: 'sonnet', prompt: 'Look for crashes.\nAnd leaks.' })], mode: 'auto' } } })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'scout-edit' })
@@ -1101,7 +1097,7 @@ test('"Edit" on a scout\'s page opens its edit mode, and "Cancel" goes back', as
 
 for (const board of ['auto', 'backlog'] as const)
   test(`T-912: the Scouts list says the board default (${board}) on top and each row shows its scout's findings choice`, async ($, on) => {
-    stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { findings: 'backlog', prompt: 'Look.' }), scout('docs', { prompt: 'Docs.' }), scout('lint', { findings: 'auto', prompt: 'Lint.' })], mode: 'auto', test_commands: [], scout_findings: board } } })
+    stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { findings: 'backlog', prompt: 'Look.' }), scout('docs', { prompt: 'Docs.' }), scout('lint', { findings: 'auto', prompt: 'Lint.' })], mode: 'auto', scout_findings: board } } })
     const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns: 100 } })
     expect(await ui.find({ type: 'Text', text: `  scout findings by default: ${board}` })).toBeDefined()
     expect((await ui.find({ key: 'scout:bugs' }))?.text).toContain('→ backlog')
@@ -1119,7 +1115,7 @@ for (const board of ['auto', 'backlog'] as const)
   ]
   for (const [more, board, re] of cases)
   test(`T-912: a scout's page has a Findings line (${JSON.stringify(more)}, board ${board})`, async ($, on) => {
-    stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { ...more, prompt: 'Look.' })], mode: 'auto', test_commands: [], scout_findings: board } } })
+    stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { ...more, prompt: 'Look.' })], mode: 'auto', scout_findings: board } } })
     on('ui.toast', () => ({ value: undefined }))
     const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns: 120 } })
     const line = await ui.find({ key: 'scout-findings' })
@@ -1130,7 +1126,7 @@ for (const board of ['auto', 'backlog'] as const)
 }
 
 test('T-912: the scout edit page offers the three findings choices as a pick list, and the pick is saved', async ($, on) => {
-  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { findings: 'backlog', prompt: 'Look.' })], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { findings: 'backlog', prompt: 'Look.' })], mode: 'auto' } } })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'scout-edit' })
@@ -1144,7 +1140,7 @@ test('T-912: the scout edit page offers the three findings choices as a pick lis
 })
 
 test('"New scout" asks for a name, refuses a bad or taken one, then opens the edit mode', async ($, on) => {
-  stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs')], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs')], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'scout-new' })
   // the terminal draws "label: text", so the label itself has no separator: one colon on screen
@@ -1164,7 +1160,7 @@ test('"New scout" asks for a name, refuses a bad or taken one, then opens the ed
 })
 
 test('a task in review is listed near the top as "review" with its keys, and the banner shows the board mode', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'doing', 'Busy'), task('T-2', 'todo', 'Later'), task('T-5', 'review', 'Blue button')], working: [], scouts: [], mode: 'review', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'doing', 'Busy'), task('T-2', 'todo', 'Later'), task('T-5', 'review', 'Blue button')], working: [], scouts: [], mode: 'review' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /^ ◆ review\s*$/ }))?.props.color).toBe('warning')
   expect((await ui.find({ type: 'Text', text: /^\s*Enter to review$/ }))?.props.color).toBe('inactive')
@@ -1184,7 +1180,7 @@ const MODE_CASES = [
 ] as const
 for (const [mode, text, label] of MODE_CASES)
   test(`the banner shows mode "${mode}" with its label, and m switches only between review and auto`, async ($, on) => {
-    stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Later')], working: [], scouts: [], mode, test_commands: [] } } })
+    stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Later')], working: [], scouts: [], mode } } })
     const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
     expect(await ui.find({ type: 'Text', text })).toBeDefined()
     expect((await ui.find({ key: 'mode' }))!.props.label).toBe(label)
@@ -1192,7 +1188,7 @@ for (const [mode, text, label] of MODE_CASES)
   })
 
 test('a task in review opens with Approve, Reject and Show changes; Reject asks for a reason', async ($, on) => {
-  stateOf(on, { opened: 'T-5', view: { shape: 'view-1', value: { tasks: [task('T-5', 'review', 'Blue button', { branch: 'symcc/T-5' })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-5', view: { shape: 'view-1', value: { tasks: [task('T-5', 'review', 'Blue button', { branch: 'symcc/T-5' })], working: [], scouts: [], mode: 'auto' } } })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /ready for review/ })).toBeDefined()
@@ -1217,7 +1213,7 @@ test('a task in review opens with Approve, Reject and Show changes; Reject asks 
 })
 
 test('a task not in review has a needs_review toggle but no review buttons', async ($, on) => {
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Build it', { needs_review: true })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Build it', { needs_review: true })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ key: 'needs-review' })).toBeDefined()
   expect((await ui.find({ key: 'needs-review' }))!.props.label).toBe('☑ Needs review')
@@ -1227,7 +1223,7 @@ test('a task not in review has a needs_review toggle but no review buttons', asy
 })
 
 test('the Tasks / Scouts tabs sit in the header, above the line, in both views', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [scout('bugs')], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [scout('bugs')], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   for (const view of ['tasks', 'scouts'] as const) {
     if (view === 'scouts') await ui.press({ key: 'tab-scouts' })
@@ -1250,7 +1246,7 @@ test('the Tasks / Scouts tabs sit in the header, above the line, in both views',
 
 test('"c" and the Settings tab show one row per setting: label, dot leaders, value; the focused one has its help below', async ($, on) => {
   const focusKeys = arrowKeys($, on)
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Build it')], working: [], scouts: [], mode: 'review', test_commands: ['npm test'], branch: 'main', max_parallel: 5, max_minutes: 45, auto_retries: 2, open_on_start: true, notify: 'off', notify_choices: ['sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off'] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Build it')], working: [], scouts: [], mode: 'review', test_sets: [{ name: 'always', commands: ['npm test'] }], branch: 'main', max_parallel: 5, max_minutes: 45, auto_retries: 2, open_on_start: true, notify: 'off', notify_choices: ['sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off'] } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const settingsTab = await ui.find({ key: 'tab-settings' })
   expect(settingsTab?.props.hotkey).toBeUndefined()
@@ -1267,10 +1263,10 @@ test('"c" and the Settings tab show one row per setting: label, dot leaders, val
   expect(tasksTab?.props.color).toBe('inactive')
   for (const g of SETTING_GROUPS) await ui.press({ key: `group:${g.title}` })
   const keys = (await ui.findAll({ type: 'Button' })).map(r => String(r.props.key)).filter(k => k.startsWith('setting:'))
-  expect(keys).toEqual(['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled', 'test_commands', 'test_sets', 'test_minutes', 'tests_with_changes', 'checker', 'scout_findings', 'notify', 'open_on_start', 'archive_days'].map(n => `setting:${n}`))
+  expect(keys).toEqual(['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled', 'test_sets', 'test_minutes', 'tests_with_changes', 'checker', 'scout_findings', 'notify', 'open_on_start', 'archive_days'].map(n => `setting:${n}`))
   // T-1042: "label ... value", values in one column, no default/range on the row
   expect(SETTINGS.every(x => x.label.length > 0 && x.label !== x.name)).toBe(true)
-  expect(await ui.find({ type: 'Text', text: /^npm test$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^1 set: always$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^5$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^45 min$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^approve merge$/ })).toBeDefined()
@@ -1322,7 +1318,7 @@ test('"c" and the Settings tab show one row per setting: label, dot leaders, val
 })
 
 test('Settings closed group lines fit a narrow panel (30 columns)', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [], notify: 'off', notify_choices: ['off'] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', notify: 'off', notify_choices: ['off'] } } })
   fakeFiles(on, ROLE_FILES)
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 30 }, surface: 'terminal' })
   await ui.press({ key: 'tab-settings' })
@@ -1335,7 +1331,7 @@ test('Settings closed group lines fit a narrow panel (30 columns)', async ($, on
 })
 
 test('Settings groups its rows under 5 headings, in order; with every group open ↑↓ go heading, its rows, next heading', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [], notify: 'off', notify_choices: ['off'] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', notify: 'off', notify_choices: ['off'] } } })
   fakeFiles(on, ROLE_FILES)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'tab-settings' })
@@ -1349,7 +1345,7 @@ test('Settings groups its rows under 5 headings, in order; with every group open
   // each row's name sits under its own heading, before the next one
   const under: Record<string, string[]> = {
     Work: ['Mode', 'Workers at once', 'Time per worker', 'Retries on failure', 'Symcc on'],
-    'Checks before merging': ['Test commands', 'Test sets', 'Time per test', 'Code without tests', 'Checker'],
+    'Checks before merging': ['Test sets', 'Time per test', 'Code without tests', 'Checker'],
     Workers: ['Roles', 'Task types'],
     Scouts: ['Scout findings'],
     'Board and alerts': ['Alert', 'Open on start', 'Archive after'],
@@ -1369,13 +1365,13 @@ test('Settings groups its rows under 5 headings, in order; with every group open
   const stops = (await ui.findAll({ type: 'Button' })).map(b => String(b.key ?? '')).filter(isStop)
   expect(stops).toEqual(rows)
   expect(arrowTarget(stops, 'setting:enabled', 1)).toBe('group:Checks before merging')
-  expect(arrowTarget(stops, 'group:Checks before merging', 1)).toBe('setting:test_commands')
+  expect(arrowTarget(stops, 'group:Checks before merging', 1)).toBe('setting:test_sets')
   expect(arrowTarget(stops, 'settings-kinds', 1)).toBe('group:Scouts')
   await ui.unmount()
 })
 
 test('Settings groups start closed with the first heading focused; Enter opens and closes one; a closed one shows its summary and ↑↓ skip its rows; it stays open after leaving the page', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One')], working: [], scouts: [], mode: 'auto', test_commands: [], max_parallel: 3, max_minutes: 45, auto_retries: 2, notify: 'off', notify_choices: ['off'] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One')], working: [], scouts: [], mode: 'auto', max_parallel: 3, max_minutes: 45, auto_retries: 2, notify: 'off', notify_choices: ['off'] } } })
   fakeFiles(on, ROLE_FILES)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'tab-settings' })
@@ -1426,19 +1422,18 @@ test('a closed group summary is cut to fit', () => {
   expect(groupSummary(board, { archive_days: 1 }, 100)).toContain('archive after 1 day')
   // a long title is kept whole even when narrow; the values that don't fit are left out
   const checks = SETTING_GROUPS.find(g => g.title === 'Checks before merging')!
-  expect(groupSummary(checks, { test_commands: ['npm test'] }, 20)).toBe('Checks before merging')
-  expect(groupSummary(checks, { test_commands: ['npm test'] }, 21)).toBe('Checks before merging')
-  // test commands in plain words: no brackets or quotes
-  const two = groupSummary(checks, { test_commands: ['claude plugin test .', 'sh scripts/typecheck.sh'] }, 90)
-  expect(two).toBe('Checks before merging · 2 test commands · tests 10 min · untested: ask · checker off')
+  expect(groupSummary(checks, { test_sets: [{ name: 'always', commands: ['npm test'] }] }, 20)).toBe('Checks before merging')
+  expect(groupSummary(checks, { test_sets: [{ name: 'always', commands: ['npm test'] }] }, 21)).toBe('Checks before merging')
+  // test sets counted in plain words: no brackets or quotes
+  const two = groupSummary(checks, { test_sets: [{ name: 'always', commands: ['claude plugin test .', 'sh scripts/typecheck.sh'] }, { name: 'site', when: ['site/'], commands: ['sh tests/build-site.sh'] }] }, 90)
+  expect(two).toBe('Checks before merging · 2 test sets · tests 10 min · untested: ask · checker off')
   expect(two).not.toMatch(/[[\]"]/)
-  expect(groupSummary(checks, { test_commands: ['claude plugin test .'] }, 80)).toMatch(/^Checks before merging · claude plugin test \. · /)
-  expect(groupSummary(checks, { test_commands: ['cd web && npm run test:all -- --coverage'] }, 80)).toContain(' · cd web && npm run test:… · ')
-  expect(groupSummary(checks, { test_commands: [] }, 80)).toContain(' · no tests · ')
+  expect(groupSummary(checks, { test_sets: [{ name: 'always', commands: ['claude plugin test .'] }] }, 80)).toMatch(/^Checks before merging · 1 test set · /)
+  expect(groupSummary(checks, { }, 80)).toContain(' · no tests · ')
 })
 
 test('a closed group heading draws its title bold in the text colour and its values dim; an open one is bold', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', max_parallel: 3, test_commands: ['claude plugin test .', 'sh scripts/typecheck.sh'] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', max_parallel: 3, test_sets: [{ name: 'always', commands: ['claude plugin test .', 'sh scripts/typecheck.sh'] }] } } })
   fakeFiles(on, ROLE_FILES)
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -1450,7 +1445,7 @@ test('a closed group heading draws its title bold in the text colour and its val
   expect(values?.props.color).toBe('inactive')
   expect(values?.props.bold).toBeFalsy()
   const checks = await ui.find({ key: 'group:Checks before merging' })
-  expect(checks?.text).toMatch(/^▸ Checks before merging {3}2 test commands/)
+  expect(checks?.text).toMatch(/^▸ Checks before merging {3}1 test set/)
   expect(checks?.text).not.toMatch(/[[\]"]/)
   await ui.press({ key: 'group:Work' })
   const open = await ui.find({ type: 'Text', text: /^▾ Work$/ })
@@ -1459,7 +1454,7 @@ test('a closed group heading draws its title bold in the text colour and its val
 })
 
 test('the Settings key line says "Enter open/close" on a group heading and "Enter change" on a setting row', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto' } } })
   fakeFiles(on, ROLE_FILES)
   const keys = arrowKeys($, on)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -1518,7 +1513,7 @@ const ROLE_FILES = {
 
 test('a running task shows its kind (never its role, T-722) at the right end in the inactive color; the list shows no try "↺n" (T-628), the band keeps it; a plain change shows no tag', async ($, on) => {
   const tasks = [task('T-1', 'doing', 'Plain work', { role: 'general', attempts: 2 }), task('T-12', 'doing', 'Cover the parser errors', { role: 'tester', attempts: 1 }), task('T-13', 'doing', 'Fix the parser', { kind: 'bug', role: 'tester', attempts: 3 }), task('T-14', 'todo', 'Write the guide', { kind: 'docs', role: 'docs' })]
-  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 60 }, surface: 'terminal' })
   const mark = await ui.find({ type: 'Text', text: /^ +\[bug\]$/ })
   expect(mark).toBeDefined()
@@ -1547,7 +1542,7 @@ test('a running task shows its kind (never its role, T-722) at the right end in 
 
 test('an open task shows its role and model; "Role" (l) opens a pick list of the roles, and picking one sets it', async ($, on) => {
   const board = { tasks: [task('T-1', 'todo', 'Write it up', { role: 'tester' })] }
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto' } } })
   const written = fakeFiles(on, { ...ROLE_FILES, '/board.json': JSON.stringify(board), '/board.lock': null })
   const toasts: string[] = []
   on('ui.toast', (_, e) => (toasts.push(JSON.stringify(e)), { value: undefined }))
@@ -1569,7 +1564,7 @@ test('an open task shows its role and model; "Role" (l) opens a pick list of the
 })
 
 test('a running task shows its role but has no Role button', async ($, on) => {
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'doing', 'Busy')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'doing', 'Busy')], working: [], scouts: [], mode: 'auto' } } })
   fakeFiles(on, ROLE_FILES)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^Role:\s+general — a plain worker$/ })).toBeDefined()
@@ -1578,7 +1573,7 @@ test('a running task shows its role but has no Role button', async ($, on) => {
 })
 
 test('a role file that is skipped is said once in a toast, with the reason', async ($, on) => {
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto' } } })
   fakeFiles(on, { ...ROLE_FILES, '/roles/x.md': '---\nmodel: haiku\n---\nno description here' })
   const toasts: string[] = []
   on('ui.toast', (_, e) => (toasts.push(String(e.text ?? JSON.stringify(e))), { value: undefined }))
@@ -1603,7 +1598,7 @@ const lines = async (ui: { findAll: (q: { type: string }) => Promise<{ text: str
 test('the task page shows one labelled row per fact, From and Why on their own rows, and the full request', async ($, on) => {
   const request = 'improve the scouts so that they will find real issues and be less noisy about small doc nits that nobody cares about'
   const origin = { by: 'owner', request, why: 'Scouts mostly find small doc nits and repeat known items', evidence: 'last owner prompt at 2026-11-12 09:00 UTC', at: '' }
-  stateOf(on, { opened: 'T-3', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Base work'), task('T-3', 'review', 'Better scouts', { origin, files: ['hooks/a.ts'], after: ['T-1'], branch: 'symcc/T-3', attempts: 2 })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-3', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Base work'), task('T-3', 'review', 'Better scouts', { origin, files: ['hooks/a.ts'], after: ['T-1'], branch: 'symcc/T-3', attempts: 2 })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   // the header (T-751): id and title in bold; the state line under them says the status, in its own color; no Status row
@@ -1655,7 +1650,7 @@ test('the task page shows one labelled row per fact, From and Why on their own r
 })
 
 test('From shows a scout or a split task in its own color', async ($, on) => {
-  stateOf(on, { opened: 'T-4', view: { shape: 'view-1', value: { tasks: [task('T-4', 'doing', 'Fix it', { origin: { by: 'scout', scout: 'bugs', why: 'it breaks', at: '' } }), task('T-5', 'todo', 'Part', { origin: { by: 'lead', task: 'T-4', how: 'split', why: 'too big', at: '' } })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-4', view: { shape: 'view-1', value: { tasks: [task('T-4', 'doing', 'Fix it', { origin: { by: 'scout', scout: 'bugs', why: 'it breaks', at: '' } }), task('T-5', 'todo', 'Part', { origin: { by: 'lead', task: 'T-4', how: 'split', why: 'too big', at: '' } })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /^scout bugs$/ }))?.props.color).toBe('suggestion')
   expect((await ui.findAll({ type: 'Text', text: /^▶ doing$/ })).find(t => t.props.color)?.props.color).toBe('ide')
@@ -1669,7 +1664,7 @@ test('T-587: the terminal task page Status row names the state (T-647), and its 
   const iso = (ms: number) => new Date(ms).toISOString()
   const fresh = iso(T0 - 10_000)
   const tasks = [task('T-4', 'doing', 'Fix it', { note: 'a checker agent is trying to break it before it merges', attempts: 1, runs: [{ started: iso(T0 - 9 * 60_000), ended: fresh }], live: { checking: { step: 'checker', at: fresh } }, })]
-  stateOf(on, { opened: 'T-4', view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', checker: true, test_commands: [] } } })
+  stateOf(on, { opened: 'T-4', view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', checker: true } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   expect(L).not.toContain('[⌕ checker · 9m]')
@@ -1686,7 +1681,7 @@ test('T-587: with the checker setting off the Stage row leaves "checker" out; a 
   const iso = (ms: number) => new Date(ms).toISOString()
   const fresh = iso(T0 - 10_000)
   const tasks = [task('T-4', 'doing', 'Fix it', { note: 'running the tests', attempts: 1, runs: [{ started: iso(T0 - 9 * 60_000), ended: fresh }], live: { checking: { step: 'testing', at: fresh } }, })]
-  stateOf(on, { opened: 'T-4', view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-4', view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   expect(L).not.toContain('[⊛ test · 9m]')
@@ -1707,7 +1702,7 @@ test('T-587: with the checker setting off the Stage row leaves "checker" out; a 
     [{ by: 'worker', task: 'T-1', how: 'follow-up', why: 'w', at: '' }, '↳ T-1 (follow-up)'],
   ]
   for (const [origin, want] of kinds) test(`the task page's From row shows "${want}"`, async ($, on) => {
-    stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Base'), task('T-2', 'todo', 'Next', { origin })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+    stateOf(on, { opened: 'T-2', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Base'), task('T-2', 'todo', 'Next', { origin })], working: [], scouts: [], mode: 'auto' } } })
     const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
     const row = (await lines(ui)).find(l => l.startsWith('From:'))
     expect(row).toBe(`${'From:'.padEnd(10)}${want}`)
@@ -1716,7 +1711,7 @@ test('T-587: with the checker setting off the Stage row leaves "checker" out; a 
 }
 
 test('an old task without an origin still opens, with From: unknown and no Why row', async ($, on) => {
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Old one', { origin: undefined })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Old one', { origin: undefined })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   expect(L.some(l => /^From:\s+unknown/.test(l))).toBe(true)
@@ -1728,7 +1723,7 @@ test('an old task without an origin still opens, with From: unknown and no Why r
 
 test('the task page shows the Details rows in full with no fold and no e key', async ($, on) => {
   const origin = { by: 'owner', request: 'make it so', why: 'asked for it', at: '' }
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'review', 'Open one', { origin, attempts: 1, branch: 'symcc/T-1' })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'review', 'Open one', { origin, attempts: 1, branch: 'symcc/T-1' })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   // shown without pressing anything, under a plain heading
   expect(await ui.find({ type: 'Text', text: /^▍Details$/ })).toBeDefined()
@@ -1744,7 +1739,7 @@ test('the task page shows the Details rows in full with no fold and no e key', a
 
 test('long "What to do" text is shown in full, with no fold hint', async ($, on) => {
   const details = Array.from({ length: 15 }, (_, i) => `step number ${i + 1}`).join('\n')
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Long one', { details })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Long one', { details })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   for (let n = 1; n <= 15; n++) expect(await ui.find({ type: 'Text', text: new RegExp(`^step number ${n}$`) })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /more lines|show all/ })).toBeUndefined()
@@ -1754,7 +1749,7 @@ test('long "What to do" text is shown in full, with no fold hint', async ($, on)
 test('the task page shows a Commits row: short ids, newest first, the merged one marked', async ($, on) => {
   const a = '1'.repeat(40)
   const b = '2'.repeat(40)
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Merged one', { attempts: 1, runs: [{ started: '', ended: '', commits: [a, b] }], merged: b })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Merged one', { attempts: 1, runs: [{ started: '', ended: '', commits: [a, b] }], merged: b })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   expect(L.some(l => /^Commits:\s+22222222 \(merged\), 11111111 \(try 1\)$/.test(l))).toBe(true)
@@ -1798,7 +1793,7 @@ test('the Tasks view: no workers/scouts strip in the banner, NEEDS YOU then one 
     ...Array.from({ length: 12 }, (_, k) => task(`T-${k + 10}`, 'done', `Work ${k}`, { updated_at: iso(-5 - k) })),
   ]
   const scouts = [scout('secrets', { next_run: iso(38.2) }), scout('bugs', { next_run: iso(90) })]
-  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts, mode: 'review', max_parallel: 3, test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts, mode: 'review', max_parallel: 3 } } })
   for (const w of [40, 60, 100]) {
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: w }, surface: 'terminal' })
     const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text)
@@ -1851,7 +1846,7 @@ test('T-696: a long-title row in the terminal list keeps "waits for T-1" / "[fea
     task('T-2', 'todo', long, { after: ['T-1'] }),
     task('T-3', 'todo', long, { kind: 'feature' }),
   ]
-  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'review', max_parallel: 3, test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'review', max_parallel: 3 } } })
   for (const w of [60, 100]) {
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: w }, surface: 'terminal' })
     const t2 = (await ui.find({ key: 'T-2' }))!.text
@@ -1878,7 +1873,7 @@ const OFF_CASES = [
 ] as const
 for (const [when, extra, want] of OFF_CASES)
   test(`the banner's first line warns when ${when}`, async ($, on) => {
-    stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [scout('bugs')], mode: 'auto', test_commands: [], ...extra } } })
+    stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [scout('bugs')], mode: 'auto', ...extra } } })
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
     const t = await ui.find({ type: 'Text', text: want })
     expect(t).toBeDefined()
@@ -1889,7 +1884,7 @@ for (const [when, extra, want] of OFF_CASES)
 
 for (const surface of ['terminal', 'vscode'] as const)
   test(`symcc disabled (${surface}): the header says "symcc is disabled · /symcc-enable to turn it back on", the command in the accent color`, async ($, on) => {
-    stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto', test_commands: [], on_here: false } } })
+    stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto', on_here: false } } })
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100 }, surface })
     const all = (await ui.findAll({ type: 'Text' })).map(t => t.text)
     expect(all.some(t => /symcc is disabled · \/symcc-enable to turn it back on/.test(t))).toBe(true)
@@ -1901,7 +1896,7 @@ for (const surface of ['terminal', 'vscode'] as const)
   })
 
 test('a task in review on a narrow or wide panel shows every key and every button in full, keys first by importance', async ($, on) => {
-  stateOf(on, { opened: 'T-5', view: { shape: 'view-1', value: { tasks: [task('T-5', 'review', 'Blue button', { branch: 'symcc/T-5' })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-5', view: { shape: 'view-1', value: { tasks: [task('T-5', 'review', 'Blue button', { branch: 'symcc/T-5' })], working: [], scouts: [], mode: 'auto' } } })
   for (const w of [30, 50, 80]) {
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: w }, surface: 'terminal' })
     const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text)
@@ -1940,7 +1935,7 @@ function listScouts() {
 
 for (const width of [50, 90]) {
   test(`the Scouts list at ${width} columns: icons, aligned columns, one hint line`, async ($, on) => {
-    stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: listScouts(), mode: 'auto', test_commands: [] } } })
+    stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: listScouts(), mode: 'auto' } } })
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: width }, surface: 'terminal' })
     const names = ['recent-changes', 'gaps-bot', 'secrets', 'test-gaps', 'simplify']
     const rows: string[] = []
@@ -2006,7 +2001,7 @@ function scoutFiles(on: On, memory: string | null, more: Record<string, string> 
 }
 
 test('"p" on a scout\'s page pauses it (saved in scouts.json, its file untouched), and again resumes it', async ($, on) => {
-  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { prompt: 'Look for crashes.' })], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { prompt: 'Look for crashes.' })], mode: 'auto' } } })
   const files = scoutFiles(on, JSON.stringify({ scouts: {} }))
   const toasts: string[] = []
   on('ui.toast', (_, e) => (toasts.push(JSON.stringify(e)), { value: undefined }))
@@ -2038,7 +2033,7 @@ test('"p" on a scout\'s page pauses it (saved in scouts.json, its file untouched
 })
 
 test('a running scout\'s page has no Run now button', async ($, on) => {
-  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { prompt: 'Look for crashes.', running: true })], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { prompt: 'Look for crashes.', running: true })], mode: 'auto' } } })
   scoutFiles(on, null)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^◉ running now$/ })).toBeDefined()
@@ -2088,7 +2083,7 @@ test('every_minutes 0 or a bad value: no timer, "on demand" in /symcc-scout with
 test('an on-demand scout\'s page says "on demand" with no "next in", and a bad value shows its warning', async ($, on) => {
   const soon = new Date(Date.now() + 12 * 60_000).toISOString()
   const warning = 'every_minutes "-5" is not valid: runs only on demand until fixed'
-  stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('secrets', { every_minutes: 0, prompt: 'Look for keys.' }), scout('bad', { every_minutes: 0, warning, prompt: 'Look around.' }), scout('bugs', { next_run: soon })], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('secrets', { every_minutes: 0, prompt: 'Look for keys.' }), scout('bad', { every_minutes: 0, warning, prompt: 'Look around.' }), scout('bugs', { next_run: soon })], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 90 }, surface: 'terminal' })
   expect(String((await ui.find({ key: 'scout:secrets' }))?.text).trimEnd()).toMatch(/^  ◎ secrets\s+on demand\s+never ran  board: auto$/)
   expect(String((await ui.find({ key: 'scout:bad' }))?.text).trimEnd()).toMatch(/^  ◎ bad\s+on demand\s+bad every_minutes\s+never ran  board: auto$/)
@@ -2106,7 +2101,7 @@ test('an on-demand scout\'s page says "on demand" with no "next in", and a bad v
 
 test('a broken board.json is never saved over: a change is refused, a copy is kept, and the owner is told', async ($, on) => {
   const text = JSON.stringify({ version: 1, next_id: 2, mode: 'review', tasks: [task('T-1', 'todo', 'Write it up')] }).replace(/]}$/, ',]}')
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'review', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'review' } } })
   const written = fakeFiles(on, { ...ROLE_FILES, '/board.json': text, '/board.lock': null })
   const toasts: string[] = []
   on('ui.toast', (_, e) => (toasts.push(JSON.stringify(e)), { value: undefined }))
@@ -2127,7 +2122,7 @@ test('a broken board.json is never saved over: a change is refused, a copy is ke
 test('archived tasks are only counted on the Done row, and /symcc-task still finds one in archive.json', async ($, on) => {
   const archived = { done: 96, dropped: 3, tries: 0, ms: 0 }
   const board = { version: 1, next_id: 13, tasks: [task('T-11', 'done', 'Still here'), task('T-12', 'todo', 'Waits on an old one', { after: ['T-5'] })], archived, archived_done: ['T-5'] }
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: board.tasks, working: [], scouts: [], mode: 'auto', test_commands: [], archived, archived_done: ['T-5'] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: board.tasks, working: [], scouts: [], mode: 'auto', archived, archived_done: ['T-5'] } } })
   fakeFiles(on, { ...ROLE_FILES, '/board.json': JSON.stringify(board), '/board.lock': null, '/archive.json': JSON.stringify({ version: 1, tasks: [task('T-5', 'done', 'An old one')] }), '/archive-2.json': null })
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^▸ Done +1 \(\+96 archived\)$/ })).toBeDefined()
@@ -2151,7 +2146,7 @@ const reportedTask = (extra: Record<string, unknown> = {}) =>
 
 test('the task page shows the latest try\'s full report, and a try\'s number key shows that try\'s report', async ($, on) => {
   fakeFiles(on, { '/reports/T-1-try-1.md': 'First try report: the tests failed.\n', '/reports/T-1-try-2.md': `Second try report.\n\n${'A long line of words that must wrap. '.repeat(6)}\nLast line.\n` })
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [reportedTask()], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [reportedTask()], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   let L = await lines(ui)
   expect(L.some(l => /^▍Report · try 2 · worker$/.test(l))).toBe(true)
@@ -2181,7 +2176,7 @@ test('the task page shows the latest try\'s full report, and a try\'s number key
 
 test('T-1104: on mobile the "try N" lines of Runs are Buttons too and pick that try\'s report', async ($, on) => {
   fakeFiles(on, { '/reports/T-1-try-1.md': 'First try report: the tests failed.\n', '/reports/T-1-try-2.md': 'Second try report.\n' })
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [reportedTask()], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [reportedTask()], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'mobile' })
   const b = await ui.find({ key: 'run-0' })
   expect(b?.type).toBe('Button')
@@ -2197,7 +2192,7 @@ const answeredTask = (extra: Record<string, unknown> = {}) =>
 
 test('an answered investigation opens with its full answer and Done, Keep as a note and Ask more instead of Approve and Reject', async ($, on) => {
   fakeFiles(on, { '/reports/T-1-try-1.md': `The cache is never cleared.\n\n${'It grows with every request and is never trimmed. '.repeat(4)}\nChecked in src/cache.ts.\n` })
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [answeredTask()], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [answeredTask()], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   expect(L.some(l => /^▍Answer \(try 1\)$/.test(l))).toBe(true)
@@ -2230,7 +2225,7 @@ test('an answered investigation opens with its full answer and Done, Keep as a n
 })
 
 test('an answered investigation without a readable report shows the answer saved on the task', async ($, on) => {
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [answeredTask({ runs: [] })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [answeredTask({ runs: [] })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   expect(L.some(l => /^▍Answer$/.test(l))).toBe(true)
@@ -2239,7 +2234,7 @@ test('an answered investigation without a readable report shows the answer saved
 })
 
 test('the board list shows an answered investigation with ◆ "answer" and [investigation]; a change task in review still says review', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [answeredTask({ title: 'Cache slow?' }), task('T-2', 'review', 'Blue button')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [answeredTask({ title: 'Cache slow?' }), task('T-2', 'review', 'Blue button')], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ key: 'T-1' }))!.text).toMatch(/^T-1\s+◆ answer\s+Cache slow\?\s+\[investigation\]$/)
   expect((await ui.find({ key: 'T-2' }))!.text).toMatch(/^T-2\s+◆ review\s+Blue button\s+Enter to review$/)
@@ -2248,7 +2243,7 @@ test('the board list shows an answered investigation with ◆ "answer" and [inve
 
 test('the board list and the task page show ● for a to do task worked on before, ○ for a fresh one (T-528)', async ($, on) => {
   const tasks = [task('T-1', 'todo', 'Fresh one'), task('T-2', 'todo', 'Tried one', { attempts: 1 }), task('T-3', 'review', 'Blue button', { attempts: 1 })]
-  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await ui.find({ key: 'T-1' }))!.text).toMatch(/^T-1\s+○ /)
   expect((await ui.find({ key: 'T-2' }))!.text).toMatch(/^T-2\s+● /)
@@ -2259,7 +2254,7 @@ test('the board list and the task page show ● for a to do task worked on befor
 })
 
 test('an old task without saved reports still opens and says "no saved report"', async ($, on) => {
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Old one', { attempts: 1, runs: [{ started: '', ended: '' }], timeline: hist('try 1: did it → merged into main') })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'done', 'Old one', { attempts: 1, runs: [{ started: '', ended: '' }], timeline: hist('try 1: did it → merged into main') })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   expect(L.some(l => /^▍Report$/.test(l))).toBe(true)
@@ -2270,7 +2265,7 @@ test('an old task without saved reports still opens and says "no saved report"',
 
 test('a research task shows its note as a row in Details', async ($, on) => {
   fakeFiles(on, { '/reports/T-1-try-2.md': 'Wrote it.\n', '/reports/T-1-try-1.md': 'Tried.\n' })
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [reportedTask({ research_notes: ['docs/research/market.md'] })], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [reportedTask({ research_notes: ['docs/research/market.md'] })], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await lines(ui)).some(l => /^Research:\s+docs\/research\/market\.md$/.test(l))).toBe(true)
   await ui.unmount()
@@ -2285,7 +2280,7 @@ const ENDED_RUNS = [
 
 test('the Runs rows say how each try ended; a run with no reason shows none', async ($, on) => {
   const t = task('T-1', 'done', 'Ended', { attempts: 4, runs: ENDED_RUNS })
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /try 1: 24s · restarted: the task was changed \(after, details\)/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /try 2: 17m · 5\.6M tokens in all · finished: clash with main/ })).toBeDefined()
@@ -2296,7 +2291,7 @@ test('the Runs rows say how each try ended; a run with no reason shows none', as
 
 test('/symcc-task says how each try ended next to its time and tokens', async ($, on) => {
   const t = task('T-1', 'done', 'Ended', { attempts: 4, runs: ENDED_RUNS })
-  const board = { version: 1, next_id: 2, mode: 'auto', test_commands: [], tasks: [t] }
+  const board = { version: 1, next_id: 2, mode: 'auto', tasks: [t] }
   fakeFiles(on, { '/board.json': JSON.stringify(board), '/board.lock': null })
   stateOf(on, {})
   on('ui.toast', () => ({ value: undefined }))
@@ -2309,7 +2304,7 @@ test('/symcc-task says how each try ended next to its time and tokens', async ($
 
 test('/symcc-task shows the latest report, or its first 40 lines and where the full one is', async ($, on) => {
   const many = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join('\n')
-  const board = { version: 1, next_id: 2, mode: 'auto', test_commands: [], tasks: [reportedTask({ research_notes: ['docs/research/market.md'] })] }
+  const board = { version: 1, next_id: 2, mode: 'auto', tasks: [reportedTask({ research_notes: ['docs/research/market.md'] })] }
   fakeFiles(on, { '/board.json': JSON.stringify(board), '/board.lock': null, '/reports/T-1-try-1.md': 'Old.\n', '/reports/T-1-try-2.md': many })
   stateOf(on, {})
   on('ui.toast', () => ({ value: undefined }))
@@ -2387,7 +2382,7 @@ async function footerOf(ui: Mounted, hints: KeyHint[], width = 50): Promise<stri
 }
 
 test('the Tasks page ends with a footer: the light rule, the mode line with [m], then its key hints; the header has no mode line', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-5', 'review', 'Blue button')], working: [], scouts: [], mode: 'review', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-5', 'review', 'Blue button')], working: [], scouts: [], mode: 'review' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const foot = await footerOf(ui, listKeys())
   expect(foot).toBe('⏸ approve merge [m] auto merge  [f] search' + 'Enter open · ↑↓ move · l t s c views')
@@ -2409,7 +2404,7 @@ const NO_MODE_PAGES: [string, Record<string, unknown>, string | null, KeyHint[]]
 ]
 for (const [name, seed, press, hints] of NO_MODE_PAGES)
   test(`the ${name} ends with a footer of its own key hints and has no mode line`, async ($, on) => {
-    stateOf(on, { ...seed, view: { shape: 'view-1', value: { tasks: [task('T-5', 'review', 'Blue button', { branch: 'symcc/T-5' })], working: [], scouts: [scout('bugs', { prompt: 'Look for crashes.' })], mode: 'review', test_commands: [] } } })
+    stateOf(on, { ...seed, view: { shape: 'view-1', value: { tasks: [task('T-5', 'review', 'Blue button', { branch: 'symcc/T-5' })], working: [], scouts: [scout('bugs', { prompt: 'Look for crashes.' })], mode: 'review' } } })
     on('ui.toast', () => ({ value: undefined }))
     const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
     if (press) await ui.press({ key: press })
@@ -2421,7 +2416,7 @@ for (const [name, seed, press, hints] of NO_MODE_PAGES)
 
 test('the banner text is in the unselected tabs\' color, not bold; warnings keep the warning color', async ($, on) => {
   const tasks = [task('T-1', 'doing', 'One'), task('T-2', 'todo', 'Two')]
-  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'review', max_parallel: 3, test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'review', max_parallel: 3 } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   for (const re of [/^this session drives$|^driven by another session$/, /^3 at once$/, /^1 doing$/]) {
     const t = await ui.find({ type: 'Text', text: re })
@@ -2436,7 +2431,7 @@ test('the banner text is in the unselected tabs\' color, not bold; warnings keep
 
 test('Copy (y) on a task page puts the task on the clipboard as plain text and says so; a no says why', async ($, on) => {
   const board = { tasks: [task('T-12', 'failed', 'Copy a task', { details: 'Add a Copy button.', files: ['docs/guide.md'], attempts: 1, origin: undefined, runs: [{ started: '', ended: '', report: '.symcc/reports/T-12-try-1.md' }] })] }
-  stateOf(on, { opened: 'T-12', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-12', view: { shape: 'view-1', value: { ...board, working: [], scouts: [], mode: 'auto' } } })
   fakeFiles(on, { ...ROLE_FILES, '/board.json': JSON.stringify(board), '/reports/T-12-try-1.md': 'Did the button.\n' })
   const toasts: string[] = []
   on('ui.toast', (_, e) => (toasts.push(JSON.stringify(e)), { value: undefined }))
@@ -2485,7 +2480,7 @@ test('the focus stops of a drawn page are its Buttons and Inputs in order, witho
 })
 
 test('every list page says "↑↓ move" in its key line; a task page says "↑↓ scroll"', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One')], working: [], scouts: [scout('a')], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One')], working: [], scouts: [scout('a')], mode: 'auto' } } })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^Enter open · ↑↓ move · l t s c views$/ })).toBeDefined()
@@ -2555,7 +2550,7 @@ async function scrollsPastTheEnds(keys: ReturnType<typeof arrowKeys>, rows: stri
 }
 
 test('↑↓ on the Tasks list stop at the first and last task and scroll there: they never reach a tab, [m] mode or [f] search', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One'), task('T-2', 'todo', 'Two'), task('T-3', 'done', 'Three')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One'), task('T-2', 'todo', 'Two'), task('T-3', 'done', 'Three')], working: [], scouts: [], mode: 'auto' } } })
   const keys = arrowKeys($, on)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ key: 'mode' })).toBeDefined()
@@ -2567,7 +2562,7 @@ test('↑↓ on the Tasks list stop at the first and last task and scroll there:
 })
 
 test('↑↓ on the Scouts, Settings and Roles lists stop at their first and last row: never onto a tab or Back', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One')], working: [], scouts: [scout('a'), scout('b')], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One')], working: [], scouts: [scout('a'), scout('b')], mode: 'auto' } } })
   fakeFiles(on, ROLE_FILES)
   const keys = arrowKeys($, on)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -2585,7 +2580,7 @@ test('↑↓ on the Scouts, Settings and Roles lists stop at their first and las
 })
 
 test('the Scouts, Settings and Roles rows are plain Buttons like the task rows: no "[ ]" around them, and Enter still opens a scout', async ($, on) => {
-  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One')], working: [], scouts: listScouts(), mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One')], working: [], scouts: listScouts(), mode: 'auto' } } })
   fakeFiles(on, ROLE_FILES)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const plainRows = async (isRow: (k: string) => boolean) => {
@@ -2618,7 +2613,7 @@ test('the Scouts, Settings and Roles rows are plain Buttons like the task rows: 
 test('a failed task page starts with "Why it failed": the reason, what the report asks and what to do next, before Details', async ($, on) => {
   fakeFiles(on, { '/reports/T-1-try-1.md': 'Found the cause: the cache key ignores the user.\nNo code change needed.\nNEED FILES: src/cache.ts\n' })
   const t = task('T-1', 'failed', 'Fix the cache', { attempts: 1, note: 'the worker made no change', runs: [{ started: '', ended: '', report: R1 }], timeline: hist('try 1: Found the cause: the cache key ignores the user. No code change needed. NEED FILES: src/cache.ts → the worker made no change') })
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   const head = L.findIndex(l => l === '▍Why it failed')
@@ -2635,7 +2630,7 @@ test('a failed task page starts with "Why it failed": the reason, what the repor
 test('the "Why it failed" block does not show an earlier try\'s file request when the failed try left no report', async ($, on) => {
   fakeFiles(on, { '/reports/T-1-try-1.md': 'I need one more file.\nNEED FILES: src/cache.ts\n' })
   const t = task('T-1', 'failed', 'Fix the cache', { attempts: 2, note: 'the worker ended without a result', runs: [{ started: '', ended: '', report: R1 }, { started: '', ended: '' }], timeline: hist('try 1: worker asked for more files: src/cache.ts', 'try 2: the worker ended without a result') })
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   const head = L.findIndex(l => l === '▍Why it failed')
@@ -2647,7 +2642,7 @@ test('the "Why it failed" block does not show an earlier try\'s file request whe
 })
 
 test('a task that did not fail has no "Why it failed" block', async ($, on) => {
-  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { opened: 'T-1', view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'Write it up')], working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect((await lines(ui)).some(l => l === '▍Why it failed')).toBe(false)
   await ui.unmount()
@@ -2658,7 +2653,7 @@ test('T-615: the band ends each row with the same text as OpenCode\'s band and t
   const tasks = rowEndBoard().tasks
   // the band shows six rows at most, so one task at a time
   let shown = tasks
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks: shown, working: [], scouts: [], mode: 'auto', test_commands: [] } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks: shown, working: [], scouts: [], mode: 'auto' } }, version: 1 } }))
   for (const t of tasks) {
     shown = [t]
     const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 200 }, surface: 'terminal' })

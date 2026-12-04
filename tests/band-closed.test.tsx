@@ -40,7 +40,7 @@ const HINT = 'board closed · /symcc or'
 
 function seed(on: On, tasks: unknown[], extra: Record<string, unknown> = {}, isPlaced = true) {
   inProject(on)
-  on('state.get', (_, e, next) => (e.key === 'view' ? { value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', max_parallel: 3, test_commands: [], driving: true, ...extra } }, version: 1 } } : next(e)))
+  on('state.get', (_, e, next) => (e.key === 'view' ? { value: { value: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', max_parallel: 3, driving: true, ...extra } }, version: 1 } } : next(e)))
   on('ui.toast', () => ({ value: undefined }))
   on('ui.open', () => ({ value: isPlaced ? { isPlaced: true as const } : { isPlaced: false as const, reason: 'terminal too narrow' } }))
 }

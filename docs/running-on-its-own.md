@@ -14,7 +14,7 @@ Which branch work goes into, how symcc keeps work moving while you are away, and
 ### Projects: repos anywhere on disk
 
 A **project** is a repo at any path on disk (`~/repositories/client`, `~/code/server`), listed in the board's project
-table as a name and a path. The Settings page shows each one as `name → path` with its test commands. You add one by
+table as a name and a path. The Settings page shows each one as `name → path` with its test sets. You add one by
 asking the lead (the lead only does it after your yes): `settings` with `project` (a plain name) and `path` (the repo's top
 folder, `~` allowed). symcc refuses, with a plain reason, a path that does not exist, is not a repo's top folder, has no
 commits, is inside a `.symcc/` folder, and a name that is taken. The path is stored
@@ -27,7 +27,7 @@ shows and `add` works as before.
 Each task works in its own project's repo. Its worker copy is a worktree of that repo (the copy itself sits under the
 board folder, in `.symcc/worktrees/T-n`), the checks and the merge run in that repo, and the change lands on that repo's
 branch. The task's files are relative to the repo (`README.md`, not `client/README.md`). A project has its own test
-commands (settings tool: `project` plus `test_commands`); a project without its own uses the board's. Git readiness is
+sets (settings tool: `project` plus `test_sets`); a project without its own runs no tests, never the board's. Git readiness is
 checked per project, so a repo that is not ready holds back only its own tasks. A change that touches two repos is two
 tasks, linked with `after`. The prompts of workers and checkers name the task's project, and scouts are told the list of
 projects, because the board folder is not a repo. An investigation (an answer to read) or an errand may have no project: it runs in a plain folder

@@ -15,7 +15,7 @@ const QUESTION = { id: 'Q-88', text: "Which figures should go on the Today secti
 const RUNNING = task('T-760', 'A running one', { runs: [{ started: iso(4) }] })
 const REVIEW = task('T-749', 'Website home page: a live, played-out demo of the board with a long title that has to be cut', { status: 'review', updated_at: iso(3), runs: [{ started: iso(20), ended: iso(3) }] })
 const ASKS = task('T-751', 'A button key', { status: 'waiting', question: 'Claude Code only lets a button key be one letter, which one?', updated_at: iso(2), runs: [{ started: iso(20), ended: iso(2) }] })
-const liveView = (tasks: unknown[], questions: unknown[] = []) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: ['npm test'], driving: true, checker: true, max_parallel: 3, ...(questions.length ? { questions } : {}) } })
+const liveView = (tasks: unknown[], questions: unknown[] = []) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['npm test'] }], driving: true, checker: true, max_parallel: 3, ...(questions.length ? { questions } : {}) } })
 const ALL = [RUNNING, REVIEW, ASKS]
 
 type Node = { type?: string; props?: Record<string, unknown>; children?: unknown[] }

@@ -102,7 +102,7 @@ test('T-1080: a finished Live row ends with +A −D after the tokens, and drops 
   expect(found).toContain('⏱')
 })
 
-const SEEDED = { shape: 'view-1', value: { tasks: [merged, inReview, errand], working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: [], driving: true, checker: true, max_parallel: 3 } }
+const SEEDED = { shape: 'view-1', value: { tasks: [merged, inReview, errand], working: [], scouts: [], mode: 'auto', home_branch: 'main', driving: true, checker: true, max_parallel: 3 } }
 
 for (const surface of ['terminal', 'desktop', 'mobile', 'vscode'] as const)
   for (const id of ['T-1062', 'T-1063', 'T-1064'])

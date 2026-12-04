@@ -134,7 +134,7 @@ export type PanelScout = {
 }
 
 /** A board setting's kind (hooks/core/settings.ts SettingKind): shell lines, test sets, a whole number, on/off, or one of its choices. */
-export type PanelSettingKind = 'commands' | 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested'
+export type PanelSettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested'
 
 /**
  * One board setting as the Settings page shows it, in the board's words (hooks/core/settings.ts SETTINGS, settingAbout,
@@ -148,7 +148,6 @@ export type PanelSetting = {
   label: string
   kind: PanelSettingKind
   value: string
-  lines?: string[]
   shown: string
   about: string
   default: string
@@ -195,7 +194,9 @@ export type PanelKind = { name: string; description: string; body: string; off: 
 export type DefFields = { description?: string; model?: string; skills?: string[]; web?: boolean; prose?: boolean; prompt?: string; body?: string; workflow?: string }
 
 /** Another repository on the board (its project table): its name, folder, own test commands, and how many open tasks name it. */
-export type PanelProject = { name: string; path: string; testCommands: string[]; openTasks: number }
+/** One test set of a project (the same shape as the board's; no `when`: it always runs). */
+export type PanelTestSet = { name: string; when?: string[]; commands: string[] }
+export type PanelProject = { name: string; path: string; testSets: PanelTestSet[]; openTasks: number }
 
 /**
  * What limits the agents in this window now, as serve runs (the Guide's diagram and the Settings page's Safety part).
@@ -410,7 +411,7 @@ export type FromWebview =
   /** a role's or task type's file, as the owner: add one, save its fields, turn it on or off, put symcc's back (reset), or remove the project's own */
   | { type: 'def'; id: number; noun: 'role' | 'kind'; name: string; action: 'add' | 'save' | 'on' | 'off' | 'reset' | 'remove'; fields?: DefFields }
   /** a project (another repository) of the board, as the owner: add it, move it to another folder, set its test commands, or remove it */
-  | { type: 'project'; id: number; action: 'add' | 'path' | 'tests' | 'remove'; name: string; path?: string; testCommands?: string[] }
+  | { type: 'project'; id: number; action: 'add' | 'path' | 'tests' | 'remove'; name: string; path?: string; testSets?: PanelTestSet[] }
   /**
    * check provider `provider` as the page has it (saved or not), with the key serve was given for its id: "models" asks
    * the endpoint for its models; "test" also has `model` (one of its ids) answer one short line through the agents' own

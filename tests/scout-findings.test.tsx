@@ -123,7 +123,7 @@ const PANE = {
 test('the Settings view shows scout_findings from the board and Enter opens auto / backlog', async ($, on) => {
   const files = setup(on, { tasks: [], scout_findings: 'backlog' })
   const written = new Set<string>()
-  const seed: Record<string, unknown> = { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [], branch: 'main', max_parallel: 3, max_minutes: 45, auto_retries: 2, open_on_start: true, notify: 'off', notify_choices: ['off'], scout_findings: 'backlog' } } }
+  const seed: Record<string, unknown> = { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', branch: 'main', max_parallel: 3, max_minutes: 45, auto_retries: 2, open_on_start: true, notify: 'off', notify_choices: ['off'], scout_findings: 'backlog' } } }
   on('state.set', (_, e, next) => (written.add(e.key), next(e)))
   on('state.get', (_, e, next) => (written.has(e.key) ? next(e) : e.key in seed ? { value: { value: seed[e.key], version: 1 } } : e.key === 'tab' ? { value: { value: 'tasks', version: 1 } } : next(e)))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })

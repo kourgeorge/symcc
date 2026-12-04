@@ -1,5 +1,5 @@
 // T-1137: projects. A task names its repo (a folder below the board folder that holds its own .git); the lead's add and
-// change take `project` (a wrong name is refused with the folders that are projects); per-project test_commands are
+// change take `project` (a wrong name is refused with the folders that are projects); per-project test_sets are
 // stored in board.json; rows and task pages show a small "[client]" tag; a board inside one repo has no projects.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
@@ -88,24 +88,27 @@ test('a board inside one repo has no projects: add without project works, and a 
   expect(await runTool(w.host, 'add', { ...WISH, title: 'Other', project: 'server' }).catch((e: Error) => e.message)).toContain("no projects in its project table")
 })
 
-test('per-project test_commands round-trip through board.json, only for a project folder', async () => {
+test('per-project test_sets round-trip through board.json, only for a project folder', async () => {
   const { w, files } = await world(['server', 'client'])
-  expect(await runTool(w.host, 'settings', { project: 'client', test_commands: ['npm test', 'npm run lint'] })).toContain('npm test')
-  expect(boardOf(files).projects?.client).toEqual({ path: '/ws/client', test_commands: ['npm test', 'npm run lint'] })
+  expect(await runTool(w.host, 'settings', { project: 'client', test_sets: [{ name: 'always', commands: ['npm test', 'npm run lint'] }] })).toContain('npm test')
+  expect(boardOf(files).projects?.client).toEqual({ path: '/ws/client', test_sets: [{ name: 'always', commands: ['npm test', 'npm run lint'] }] })
   const read = readBoard(files.get('/ws/.symcc/board.json')!)
-  expect(read.board.projects?.client).toEqual({ path: '/ws/client', test_commands: ['npm test', 'npm run lint'] })
-  expect((await load(w.host)).projects?.client?.test_commands).toEqual(['npm test', 'npm run lint'])
-  // the board's own test_commands are not touched
-  expect((await load(w.host)).test_commands).toEqual([])
-  expect(await runTool(w.host, 'settings', { project: 'nope', test_commands: ['x'] })).toContain('server')
-  expect(await runTool(w.host, 'settings', { project: 'client', max_parallel: 2 })).toContain('only test_commands')
-  await runTool(w.host, 'settings', { project: 'client', test_commands: [] })
+  expect(read.board.projects?.client).toEqual({ path: '/ws/client', test_sets: [{ name: 'always', commands: ['npm test', 'npm run lint'] }] })
+  expect((await load(w.host)).projects?.client?.test_sets).toEqual([{ name: 'always', commands: ['npm test', 'npm run lint'] }])
+  // the board's own test sets are not touched
+  expect((await load(w.host)).test_sets).toBe(undefined)
+  // test_commands is no setting any more, with or without a project
+  expect(await runTool(w.host, 'settings', { project: 'client', test_commands: ['x'] })).toContain('test_commands is not a setting')
+  expect(await runTool(w.host, 'settings', { test_commands: ['x'] })).toContain('test_commands is not a setting')
+  expect(await runTool(w.host, 'settings', { project: 'nope', test_sets: [{ name: 'always', commands: ['x'] }] })).toContain('server')
+  expect(await runTool(w.host, 'settings', { project: 'client', max_parallel: 2 })).toContain('only test_sets')
+  await runTool(w.host, 'settings', { project: 'client', test_sets: [] })
   expect(boardOf(files).projects?.client).toEqual({ path: '/ws/client' })
 })
 
 test('T-1318: a project call with an invalid test_sets is refused and changes nothing', async () => {
   const { w, files } = await world(['client'])
-  await runTool(w.host, 'settings', { project: 'client', test_commands: ['npm test'] })
+  await runTool(w.host, 'settings', { project: 'client', test_sets: [{ name: 'always', commands: ['npm test'] }] })
   const before = files.get('/ws/.symcc/board.json')
   expect(await runTool(w.host, 'settings', { project: 'client', test_sets: [{ name: 'site', when: 'site/', commands: ['x'] }] })).toContain('test_sets must be a list')
   expect(await runTool(w.host, 'settings', { project: 'client', test_sets: [{ commands: ['x'] }] })).toContain('test_sets must be a list')
@@ -157,10 +160,10 @@ test('T-1146: a change that sets only the project keeps a running or finished ta
   expect(boardOf(files).tasks[1]!.project).toBe('server')
 })
 
-test('T-1146: settings with no input lists the per-project test_commands; a project that is not text is refused', async () => {
+test('T-1146: settings with no input lists the per-project test sets; a project that is not text is refused', async () => {
   const { w } = await world(['server', 'client'])
-  await runTool(w.host, 'settings', { project: 'server', test_commands: ['make test'] })
-  expect(await runTool(w.host, 'settings', {})).toContain('project server → /ws/server: test_commands')
+  await runTool(w.host, 'settings', { project: 'server', test_sets: [{ name: 'always', commands: ['make test'] }] })
+  expect(await runTool(w.host, 'settings', {})).toContain('project server → /ws/server: test set always [always]: make test')
   expect(await runTool(w.host, 'settings', { project: 5 })).toContain('Nothing changed')
 })
 
@@ -175,7 +178,7 @@ test('T-1146: a running task in VS Code Live shows its tag', async ($, on) => {
 test('T-1153: a project that is not one plain folder name is dropped on load, and repoOf refuses it', async () => {
   const task = (id: string, project: unknown) => ({ id, title: id, status: 'todo', priority: 0, attempts: 0, branch: null, files: [], depends_on: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', project })
   const names = ['../evil', '/etc', 'a/b', '..', '.hidden', 'a\\b', ' client', 'client']
-  const b = parseBoard(JSON.stringify({ version: 1, next_id: 9, mode: 'auto', test_commands: [], max_parallel: 1, max_minutes: 1, auto_retries: 0, open_on_start: true, tasks: names.map((p, i) => task(`T-${i + 1}`, p)) }))
+  const b = parseBoard(JSON.stringify({ version: 1, next_id: 9, mode: 'auto', max_parallel: 1, max_minutes: 1, auto_retries: 0, open_on_start: true, tasks: names.map((p, i) => task(`T-${i + 1}`, p)) }))
   expect(b.tasks.map(t => (t as { project?: string }).project ?? null)).toEqual([null, null, null, null, null, null, null, 'client'])
   for (const p of ['client', 'my-app.v2', 'x_1']) expect(isProjectName(p)).toBe(true)
   for (const p of names.slice(0, 7)) expect(isProjectName(p)).toBe(false)
@@ -192,40 +195,43 @@ test('T-1153: a project that is not one plain folder name is dropped on load, an
   expect(err).toContain('project table')
 })
 
-test("T-1229: a task of a project runs only that project's test commands; the board's are for a task with no project", async () => {
-  const b = { test_commands: ['npm test'], test_sets: [{ name: 'docs', when: ['docs/'], commands: ['lint docs'] }], projects: { client: { test_commands: ['test -f ok'] }, api: {} } }
+test("T-1229: a task of a project runs only that project's test sets; the board's are for a task with no project", async () => {
+  const b = { test_sets: [{ name: 'always', commands: ['npm test'] }, { name: 'docs', when: ['docs/'], commands: ['lint docs'] }], projects: { client: { test_sets: [{ name: 'always', commands: ['test -f ok'] }] }, api: {} } }
   expect(testCommandsOf(b, { project: 'client' })).toEqual(['test -f ok'])
   expect(testCommandsOf(b, { project: 'api' })).toEqual([])
   expect(testCommandsOf(b, { project: 'server' })).toEqual([])
-  expect(testCommandsOf(b, {})).toEqual(['npm test'])
-  expect(testSetsOf(b, { project: 'client' })).toEqual([])
+  // the commands a prompt lists: every command of the sets that may apply, each once
+  expect(testCommandsOf(b, {})).toEqual(['npm test', 'lint docs'])
+  expect(testSetsOf(b, { project: 'client' })).toEqual([{ name: 'always', commands: ['test -f ok'] }])
   expect(testCommandsFor(b, { project: 'client' }, ['docs/a.md'])).toEqual(['test -f ok'])
   expect(testCommandsFor(b, {}, ['docs/a.md'])).toEqual(['npm test', 'lint docs'])
   expect(testCommandsFor(b, {}, ['src/a.ts'])).toEqual(['npm test'])
   // T-1317: a project's own test_sets replace the board's
-  const own = { ...b, test_sets: [{ name: 'site', when: ['site/'], commands: ['board-site'] }], projects: { client: { test_commands: ['x'], test_sets: [{ name: 'own', when: ['site/'], commands: ['own.sh'] }] } } }
+  const own = { ...b, test_sets: [{ name: 'always', commands: ['npm test'] }, { name: 'site', when: ['site/'], commands: ['board-site'] }], projects: { client: { test_sets: [{ name: 'always', commands: ['x'] }, { name: 'own', when: ['site/'], commands: ['own.sh'] }] } } }
   expect(testCommandsFor(own, { project: 'client' }, ['site/a.html'])).toEqual(['x', 'own.sh'])
   expect(testCommandsFor(own, {}, ['site/a.html'])).toEqual(['npm test', 'board-site'])
-  expect(mergeTestCount({ ...b, test_commands: ['a', 'b', 'c'] }, { project: 'client' })).toBe(1)
+  expect(mergeTestCount({ ...b, test_sets: [{ name: 'always', commands: ['a', 'b', 'c'] }] }, { project: 'client' })).toBe(1)
+  // a command repeated in two matching sets runs once
+  expect(testCommandsFor({ test_sets: [{ name: 'a', commands: ['x', 'y'] }, { name: 'b', commands: ['y', 'z'] }] }, {}, [])).toEqual(['x', 'y', 'z'])
   expect(mergeTestCount(b, { project: 'api' })).toBe(0)
   expect(workerTestText('symcc', testCommandsOf(b, { project: 'api' }))).toContain('There is no test command')
 })
 
 test('T-1229: the banner and Settings warn "api: no test command" for a project with no commands', () => {
-  const b = { ...emptyBoard(), test_commands: ['npm test'], projects: { api: { path: '/code/api' }, client: { test_commands: ['pytest'] } }, tasks: [] }
+  const b = { ...emptyBoard(), test_sets: [{ name: 'always', commands: ['npm test'] }], projects: { api: { path: '/code/api' }, client: { test_sets: [{ name: 'always', commands: ['pytest'] }] } }, tasks: [] }
   const lines = bannerLines(b, '/ws', '/home', true, 160)
   expect(lines.map(l => l.parts.map(p => p.text).join('')).join('\n')).toContain('api: no test command')
   expect(lines.flatMap(l => l.parts).find(p => p.text === 'api: no test command')?.tone).toBe('warning')
-  expect(settingWithProjects(b, 'test_commands')).toContain('api: no test command')
+  expect(settingWithProjects(b, 'test_sets')).toContain('api: no test command')
 })
 
 test('T-1154: the band\'s "yours" rows carry the project tag, and the banner shows a project\'s own test commands next to the board\'s', () => {
   const t = { ...BOARD_TASKS.find(x => x.status === 'review') ?? BOARD_TASKS[0]!, id: 'T-9', status: 'review' as const, title: 'Fix login', project: 'client' }
   const items = bandItems({ tasks: [t], checker: false, mode: 'auto' as const, max_parallel: 3 } as never, Date.now())
   expect(items.find(i => i.id === 'T-9')?.title).toBe('[client] Fix login')
-  const b = { ...emptyBoard(), test_commands: ['npm test'], projects: { client: { test_commands: ['pytest'] } }, tasks: [] }
+  const b = { ...emptyBoard(), test_sets: [{ name: 'always', commands: ['npm test'] }], projects: { client: { test_sets: [{ name: 'always', commands: ['pytest'] }] } }, tasks: [] }
   const text = bannerLines(b, '/ws', '/home', true, 120).map(l => l.parts.map(p => p.text).join('')).join('\n')
-  expect(text).toContain('tests: npm test · client: pytest')
-  expect(settingWithProjects(b, 'test_commands')).toBe('npm test · client: pytest')
-  expect(settingWithProjects({ ...b, projects: {} }, 'test_commands')).toBe('npm test')
+  expect(text).toContain('tests: 1 set · client: 1 set')
+  expect(settingWithProjects(b, 'test_sets')).toBe('always [always]: npm test · client: always [always]: pytest')
+  expect(settingWithProjects({ ...b, projects: {} }, 'test_sets')).toBe('always [always]: npm test')
 })

@@ -26,7 +26,7 @@ const PANE = {
 
 const task = (id: string, status: string, title: string, extra: Record<string, unknown> = {}) => ({ id, title, details: '', files: [], status, note: '', priority: 0, after: [], attempts: 0, timeline: [], branch: null, created_at: '', updated_at: '', ...askShape(extra) })
 const scout = (name: string, extra: Record<string, unknown> = {}) => ({ name, every_minutes: 30, last_run: null, running: false, ...extra })
-const view = (tasks: unknown[], more: Record<string, unknown> = {}) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [scout('bugs', { prompt: 'Look for crashes.' })], mode: 'auto', test_commands: [], ...more } })
+const view = (tasks: unknown[], more: Record<string, unknown> = {}) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [scout('bugs', { prompt: 'Look for crashes.' })], mode: 'auto', ...more } })
 
 test('the hints say the real way out, within 50 columns, and never Esc', () => {
   const lines = [
@@ -202,7 +202,7 @@ test('"Your answer" on a plain question: Enter on empty goes back to the board l
 })
 
 test("a setting's edit box: Enter on empty cancels (nothing saved), and Cancel (x) does", async ($, on) => {
-  stateOf(on, { tab: 'settings', view: view([task('T-1', 'todo', 'Build it')], { test_commands: ['npm test'], max_parallel: 3 }) })
+  stateOf(on, { tab: 'settings', view: view([task('T-1', 'todo', 'Build it')], { test_sets: [{ name: 'always', commands: ['npm test'] }], max_parallel: 3 }) })
   const toasts: string[] = []
   on('ui.toast', (_, e) => (toasts.push(JSON.stringify(e)), { value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })

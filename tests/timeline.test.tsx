@@ -97,7 +97,7 @@ const TASK = {
   attempts: 2, timeline: hist(...TIMELINE), branch: null, created_at: iso(T0 - 86_400_000), updated_at: iso(T0 - 60_000), role: 'worker',
 }
 const seed = (on: Parameters<typeof seedBoard>[0]) => {
-  seedBoard(on, { opened: 'T-504', view: { shape: 'view-1', value: { tasks: [TASK], working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: [] } } })
+  seedBoard(on, { opened: 'T-504', view: { shape: 'view-1', value: { tasks: [TASK], working: [], scouts: [], mode: 'auto', home_branch: 'main' } } })
   on('fs.exists', () => ({ value: false }))
   on('ui.toast', () => ({ value: undefined }))
   on('ui.status', () => ({ value: undefined }))
@@ -159,7 +159,7 @@ test('both task pages show when each entry happened, beside its mark; an entry w
   const today = new Date(T0 - 30 * 60_000).toISOString()
   const older = new Date(T0 - 2 * 86_400_000).toISOString()
   const timeline = [timelineEntry('created', 'created by the owner because x', older), timelineEntry('checker-ok', 'try 1: checker: OK', today), { kind: 'note', text: 'the lead added a note: “old”' }]
-  seedBoard(on, { opened: 'T-504', view: { shape: 'view-1', value: { tasks: [{ ...TASK, timeline }], working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: [] } } })
+  seedBoard(on, { opened: 'T-504', view: { shape: 'view-1', value: { tasks: [{ ...TASK, timeline }], working: [], scouts: [], mode: 'auto', home_branch: 'main' } } })
   on('fs.exists', () => ({ value: false }))
   on('ui.toast', () => ({ value: undefined }))
   on('ui.status', () => ({ value: undefined }))

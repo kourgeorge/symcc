@@ -294,10 +294,10 @@ test('T-1118: OpenCode\'s updateView does not wait for the view file; the last w
   const file = `/proj/${S.N.dir}/${VIEW_FILE}`
   const mk = (n: number) => Array.from({ length: n }, (_, i) => task({ id: `T-${i + 1}`, merged, updated_at: `2026-11-26T11:${String(i).padStart(2, '0')}:00.000Z` })) as unknown as SymccTask[]
   const panel = viewFilePanel(host)
-  await panel.updateView(() => ({ tasks: mk(2), working: [], scouts: [], mode: 'auto', test_commands: [] }) as never)
+  await panel.updateView(() => ({ tasks: mk(2), working: [], scouts: [], mode: 'auto' }) as never)
   // it resolved while git was still waiting
   expect(files.has(file)).toBe(false)
-  await panel.updateView(() => ({ tasks: mk(3), working: [], scouts: [], mode: 'auto', test_commands: [] }) as never)
+  await panel.updateView(() => ({ tasks: mk(3), working: [], scouts: [], mode: 'auto' }) as never)
   release()
   for (let i = 0; i < 200 && parseViewFile(files.get(file) ?? null)?.view.tasks.length !== 3; i++) await host.run(['true'])
   expect(parseViewFile(files.get(file) ?? null)?.view.tasks.length).toBe(3)

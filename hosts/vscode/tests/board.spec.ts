@@ -254,20 +254,20 @@ test('deleting a note and Run now on a waiting task ask first', async () => {
 test("the Settings page's changes go to the session as the owner, and the reply goes to the surface that asked; one that wasn't made replies not ok, in the engine's words", async () => {
   const t = board()
   await t.b.fromWebview({ type: 'setting', id: 1, name: 'max_parallel', value: '5' }, 'panel')
-  await t.b.fromWebview({ type: 'setting', id: 2, name: 'test_commands', value: ['npm test', 'npm run lint'] }, 'panel')
+  await t.b.fromWebview({ type: 'setting', id: 2, name: 'max_parallel', value: '5' }, 'panel')
   await t.b.fromWebview({ type: 'def', id: 3, noun: 'role', name: 'billing', action: 'save', fields: { description: 'money code', web: true } }, 'side')
   await t.b.fromWebview({ type: 'project', id: 4, action: 'add', name: 'api', path: '/src/api' }, 'panel')
   await t.b.fromWebview({ type: 'scout-set', id: 5, name: 'bad-scout', field: 'every', value: '30' }, 'panel')
   expect(t.calls.owner).toEqual([
     { kind: 'setting', type: 'setting', id: 1, name: 'max_parallel', value: '5' },
-    { kind: 'setting', type: 'setting', id: 2, name: 'test_commands', value: ['npm test', 'npm run lint'] },
+    { kind: 'setting', type: 'setting', id: 2, name: 'max_parallel', value: '5' },
     { kind: 'def', type: 'def', id: 3, noun: 'role', name: 'billing', action: 'save', fields: { description: 'money code', web: true } },
     { kind: 'project', type: 'project', id: 4, action: 'add', name: 'api', path: '/src/api' },
     { kind: 'scout-set', type: 'scout-set', id: 5, name: 'bad-scout', field: 'every', value: '30' },
   ])
   expect(t.sent.filter(x => x.m.type === 'reply')).toEqual([
     { m: { type: 'reply', id: 1, ok: true, text: 'max_parallel: made' }, surface: 'panel' },
-    { m: { type: 'reply', id: 2, ok: true, text: 'test_commands: made' }, surface: 'panel' },
+    { m: { type: 'reply', id: 2, ok: true, text: 'max_parallel: made' }, surface: 'panel' },
     { m: { type: 'reply', id: 3, ok: true, text: 'billing: made' }, surface: 'side' },
     { m: { type: 'reply', id: 4, ok: true, text: 'api: made' }, surface: 'panel' },
     { m: { type: 'reply', id: 5, ok: false, text: 'bad-scout: not made' }, surface: 'panel' },

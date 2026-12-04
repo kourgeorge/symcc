@@ -281,8 +281,8 @@ test('Settings in VS Code at width 50: groups as headings, a Select for each cho
 
 /** A fake board.json with the fixture's settings: a save (a temp file, then mv over it) is kept, so the next read sees it. */
 function boardFile(on: On) {
-  const { tasks, mode, test_commands, scout_findings, max_parallel, notify } = SCOUTS_VIEW.value
-  const files: Record<string, string | null> = { '/board.json': JSON.stringify({ tasks, mode, test_commands, scout_findings, max_parallel, notify }), '/board.lock': null }
+  const { tasks, mode, test_sets, scout_findings, max_parallel, notify } = SCOUTS_VIEW.value
+  const files: Record<string, string | null> = { '/board.json': JSON.stringify({ tasks, mode, test_sets, scout_findings, max_parallel, notify }), '/board.lock': null }
   // a parts file (.symcc/tasks/T-n.json) is kept as soon as it is written (an exists check that fails would make the
   // board broken, T-681)
   const fileOf = (p: string) => {
@@ -329,9 +329,9 @@ test('in VS Code a pick in a Select saves the setting, and a number box saves on
   await ui.input({ key: 'setting:max_parallel', text: '5' })
   expect((await ui.find({ key: 'vs-setting-max_parallel' }))?.text).not.toMatch(/must be/)
   expect(board().max_parallel).toBe(5)
-  // T-1361, T-1391: test_sets and test_commands are link rows that open their own pages (tests/test-sets-page.test.tsx, tests/test-commands-page.test.tsx), no box here
+  // T-1361: test_sets is a link row that opens its own page (tests/test-sets-page.test.tsx), no box here; there is no test_commands row any more
   expect(await ui.find({ key: 'setting:test_sets' })).toMatchObject({ type: 'Markdown' })
-  expect(await ui.find({ key: 'setting:test_commands' })).toMatchObject({ type: 'Markdown' })
+  expect(await ui.find({ key: 'setting:test_commands' })).toBeUndefined()
   await ui.unmount()
 })
 

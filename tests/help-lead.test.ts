@@ -21,7 +21,7 @@ test('T-765: the OpenCode lead help lists open_on_start, as its board opens by i
   const opencode = { ...ALL_FEATURES, panel: false, band: false, planMode: false, startQueue: false }
   const text = manual('lead', opencode)
   expect(text).toContain('open_on_start (OpenCode only: the board panel opens by itself once a')
-  const settings = text.slice(text.indexOf('settings: test_commands'))
+  const settings = text.slice(text.indexOf('settings: test_sets'))
   expect(settings.indexOf('open_on_start')).toBeGreaterThan(settings.indexOf('archive_days'))
   expect(settings.indexOf('open_on_start')).toBeLessThan(settings.indexOf('notify'))
 })
@@ -50,11 +50,12 @@ test('the lead has no prompts tool: the worker prompts are built-in only', () =>
   expect(manual('lead')).not.toContain('prompts/change.md')
 })
 
-test('/symcc-help says a typed test command is one whole line and several go in a list, not joined with &&', () => {
+test('/symcc-help names only test_sets, and says a set with no when always runs', () => {
   const text = manual('lead') + manual('')
   expect(text).not.toContain('join them with " && "')
-  expect(text).toContain('a typed line is one whole shell command; several go in a list like ["npm test", "npm run lint"]')
-  expect(text).not.toContain('one per line')
+  expect(text).toContain('test_sets takes a JSON list of {name, when, commands}')
+  expect(text).not.toContain('test_commands')
+  expect(manual('lead')).toContain('a set with no "when" always runs')
 })
 
 test('the lead help says secret-looking files are left out of a worker\'s commit and merge', () => {

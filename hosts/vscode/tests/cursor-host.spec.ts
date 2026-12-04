@@ -66,7 +66,7 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     await s.command('symcc-init')
     await mkdir(`${repo}/.symcc/roles`, { recursive: true })
     await writeFile(`${repo}/.symcc/roles/general.md`, '---\ndescription: plain work\nskills: house-style\n---\n')
-    expect(await s.tool('settings', { test_commands: ['sh check.sh'] })).toContain('sh check.sh')
+    expect(await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })).toContain('sh check.sh')
     expect(await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })).toContain('added T-1')
     await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
 
@@ -133,7 +133,7 @@ test("the owner's answer to a worker's question goes on in the same worker, in a
   const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-answer' })
   try {
     await s.command('symcc-init')
-    await s.tool('settings', { test_commands: ['sh check.sh'] })
+    await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
     await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), 60_000, 'T-1 to wait with the question')
     // only once its follow-up about organizational memory has ended does the answer go back to the same worker
@@ -519,7 +519,7 @@ test("with the three switches off, a Cursor worker gets no allow list and no che
   const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-switches-off', toolList: false, checkCalls: false, undoCheck: false })
   try {
     await s.command('symcc-init')
-    await s.tool('settings', { test_commands: ['sh check.sh'], auto_retries: 0 })
+    await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }], auto_retries: 0 })
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
     await until(async () => (await board(repo)).tasks[0]?.status === 'failed', 60_000, 'T-1 to fail')
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
@@ -557,7 +557,7 @@ test("a worker's throwaway script in .scratch/, where the project keeps files in
   const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-scope' })
   try {
     await s.command('symcc-init')
-    await s.tool('settings', { test_commands: ['sh check.sh'] })
+    await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
     await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
     const turns = sdk.agents.flatMap(a => a.turns).filter(t => isWorker(t) && t.mode !== 'plan')
@@ -707,7 +707,7 @@ test("the board panel: a task in review is a card with Approve first, Approve on
   const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-t6', onView: v => void views.push(v) })
   try {
     await s.command('symcc-init')
-    await s.tool('settings', { test_commands: ['sh check.sh'] })
+    await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })
     expect(await s.mode('review')).toContain('approve merge')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
     await until(() => s.view().needs.some(n => n.id === 'T-1' && n.kind === 'review' && !!n.files?.length), 60_000, 'T-1 to wait for review')

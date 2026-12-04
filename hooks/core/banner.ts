@@ -16,7 +16,7 @@ import { checkStepNow, shownStatus } from './lead'
 import { type PhaseStage, type TaskPhase, taskPhase } from './phase'
 import { whyFailed } from './failure'
 import { CLAIM_NOTES, sessionNote, shownNote, STATUS_MARK } from './details'
-import { newestFirst, testsWithSets } from './settings'
+import { newestFirst, setsCountText, testsHeader } from './settings'
 import { offStatusParts, type OffHere } from './on-off'
 import { type DriverFacts, type NoticePart, fitForm, followForms, noticeText } from './driver-notice'
 import { type OwnerQuestion, askText, openQuestions, questionLine, questionsLabel } from './questions'
@@ -363,15 +363,15 @@ export type BannerLine = { art: string; parts: BannerPart[] }
 /** What the banner needs from the board. */
 /** `branch`: the branch checked out in the project now (new tasks merge into it); `branch_note`: a warning (e.g. no git), shown in place of it.
  *  `enabled` false (symcc disabled) or `mode` 'paused' puts a warning on the first line, after the name. */
-/** T-1154: each project's own test commands, short ("client: pytest"), for the banner's tests fact. */
-export const projectTestsList = (b: { projects?: Record<string, { test_commands?: string[]; test_sets?: unknown[] }> }): string[] =>
-  Object.entries(b.projects ?? {}).filter(([, x]) => x?.test_commands?.length || x?.test_sets?.length).map(([p, x]) => `${p}: ${testsWithSets(x.test_commands ?? [], x.test_sets ?? [])}`)
+/** T-1154: each project's own test sets, short ("client: 2 sets"), for the banner's tests fact. */
+export const projectTestsList = (b: { projects?: Record<string, { path?: string; test_sets?: unknown[] }> }): string[] =>
+  Object.entries(b.projects ?? {}).filter(([, x]) => x?.test_sets?.length).map(([p, x]) => `${p}: ${setsCountText(x.test_sets!.length)}`)
 
 /** T-1229: the projects with no test command of their own (a project never runs the board's), for a warning each. */
-export const projectsWithoutTests = (b: { projects?: Record<string, { test_commands?: string[]; test_sets?: unknown[] }> }): string[] =>
-  Object.entries(b.projects ?? {}).filter(([, x]) => !x?.test_commands?.length && !x?.test_sets?.length).map(([p]) => p)
+export const projectsWithoutTests = (b: { projects?: Record<string, { path?: string; test_sets?: unknown[] }> }): string[] =>
+  Object.entries(b.projects ?? {}).filter(([, x]) => !x?.test_sets?.length).map(([p]) => p)
 
-export type BannerBoard = Pick<Board, 'test_commands' | 'max_parallel' | 'max_minutes' | 'auto_retries'> & Partial<Pick<Board, 'archived' | 'projects' | 'test_sets'>> & { tasks: (Pick<SymccTask, 'status' | 'runs'> & Partial<Pick<SymccTask, 'note' | 'updated_at'>> & Pick<BoardTask, 'live'>)[]; home_branch?: string; /** T-1218: the board's friendly name, shown after the version */ board_name?: string; /** T-1284: a newer symcc version is out */ newer_version?: string; branch_line?: string; branch_note?: string; mode?: SymccMode; on_here?: boolean; off_here?: OffHere; /** T-952: the driving window (from lead.json) when this one doesn't drive */ driver?: DriverFacts }
+export type BannerBoard = Pick<Board, 'max_parallel' | 'max_minutes' | 'auto_retries'> & Partial<Pick<Board, 'archived' | 'projects' | 'test_sets'>> & { tasks: (Pick<SymccTask, 'status' | 'runs'> & Partial<Pick<SymccTask, 'note' | 'updated_at'>> & Pick<BoardTask, 'live'>)[]; home_branch?: string; /** T-1218: the board's friendly name, shown after the version */ board_name?: string; /** T-1284: a newer symcc version is out */ newer_version?: string; branch_line?: string; branch_note?: string; mode?: SymccMode; on_here?: boolean; off_here?: OffHere; /** T-952: the driving window (from lead.json) when this one doesn't drive */ driver?: DriverFacts }
 
 /** "2 doing", "1 to do", ... for each status in `order` that has tasks, in that order. */
 export function statusCounts(tasks: (Pick<SymccTask, 'status'> & Pick<BoardTask, 'live'>)[], order: SymccStatus[], nowMs: number = Date.now()): string[] {
@@ -456,7 +456,7 @@ export function bannerLines(b: BannerBoard, root: string, home: string, driving:
     fact(driving ? 'this session drives' : 'driven by another session'),
   ])
   const l3 = join([
-    ...(b.test_commands.length || b.test_sets?.length || projectTestsList(b).length ? [fact(`tests: ${[b.test_commands.length || b.test_sets?.length ? testsWithSets(b.test_commands, b.test_sets) : '', ...projectTestsList(b)].filter(Boolean).join(' · ')}`)] : projectsWithoutTests(b).length ? [] : [[{ text: 'no test command', tone: 'warning' as const }]]),
+    ...(b.test_sets?.length || projectTestsList(b).length ? [fact(`tests: ${[b.test_sets?.length ? setsCountText(b.test_sets.length) : '', ...projectTestsList(b)].filter(Boolean).join(' · ')}`)] : projectsWithoutTests(b).length ? [] : [[{ text: 'no test command', tone: 'warning' as const }]]),
     ...projectsWithoutTests(b).map(p => [{ text: `${p}: no test command`, tone: 'warning' as const }]),
     fact(`${b.max_parallel} at once`),
     fact(`${b.max_minutes} min`),
@@ -566,7 +566,7 @@ export function boardText(b: Board, nowMs?: number, where?: string, name: string
   const s: BoardSections = boardSections(b.tasks, nowMs ?? NaN, offsetMin)
   const closed = [...s.today, ...s.days.flatMap(g => g.tasks)]
   const all = [...s.open, ...s.backlog, ...closed]
-  const head = `${modeText(modeOf(b))} · tests: ${testsWithSets(b.test_commands, b.test_sets)} · up to ${b.max_parallel} at once · a worker may run ${b.max_minutes} min · ${b.auto_retries} auto retries on failing tests`
+  const head = `${modeText(modeOf(b))} · tests: ${testsHeader(b.test_sets)} · up to ${b.max_parallel} at once · a worker may run ${b.max_minutes} min · ${b.auto_retries} auto retries on failing tests`
   const search = filter.search?.trim() ?? ''
   let body: string[]
   if (filter.status?.length || search || filter.limit !== undefined || filter.sort) {

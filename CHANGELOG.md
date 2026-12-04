@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Changed
+- Only test sets are left: the `test_commands` setting and the Test commands page are gone, in every client. What runs before a merge is the same: a set with no `when` runs before every merge, the sets that match the changed files run in their order, and a command in two sets runs once. An old board's `test_commands` (the board's or a project's) becomes a first set named `always`, with no `when`, when the board is read; the settings tool's `project` + `test_commands` is now `project` + `test_sets`. The header says `tests: 2 sets`.
+
 ## 0.7.1 (2026-12-04)
 
 ### Added

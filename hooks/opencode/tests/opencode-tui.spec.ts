@@ -52,7 +52,7 @@ function viewFile(): ViewFile {
   b = patchTask(b, 'T-2', { status: 'review' }, AT)
   b = patchTask(b, 'T-3', { status: 'waiting', ask: { by: 'worker', text: 'Which database?', options: ['mysql', 'postgres'], asked_at: AT } }, AT)
   b = patchTask(b, 'T-5', { status: 'done' }, AT)
-  const view: PaneView = { tasks: b.tasks, working: [{ task: 'T-1', since: NOW - 3 * 60_000 }], scouts: [], mode: 'auto', test_commands: ['bun test'], max_parallel: 2, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '' }
+  const view: PaneView = { tasks: b.tasks, working: [{ task: 'T-1', since: NOW - 3 * 60_000 }], scouts: [], mode: 'auto', test_sets: [{ name: 'always', commands: ['bun test'] }], max_parallel: 2, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '' }
   return { root: '/work/proj', home: '/work', name: 'symcc', version: '0.9.0', written_at: NOW, view }
 }
 
@@ -128,14 +128,14 @@ test('T-631: the task page Tries row shows the last try and the sum (one try: ju
 
 test('T-1358: the task page shows which test sets the latest try ran and skipped (a Tests row and a line under the try); none without test sets', () => {
   const f = viewFile()
-  const tests = { parts: [{ name: 'test_commands', ran: true, ok: true }, { name: 'site', ran: true, ok: true }, { name: 'node', ran: false, why: 'no hosts/ file changed' }] }
+  const tests = { parts: [{ name: 'always', ran: true, ok: true }, { name: 'site', ran: true, ok: true }, { name: 'node', ran: false, why: 'no hosts/ file changed' }] }
   const run = { started: '2026-11-19T10:00:00.000Z', ended: '2026-11-19T10:05:00.000Z' }
   const lines = (withTests: boolean) => {
     const g: ViewFile = { ...f, view: { ...f.view, tasks: f.view.tasks.map(t => (t.id === 'T-5' ? { ...t, attempts: 1, runs: [withTests ? { ...run, tests } : run] } : t)) } }
     return panelLines(g, { opened: 'T-5', cursor: 0 }, NOW, 120).lines.map(lineText)
   }
-  const want = 'tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)'
-  expect(lines(true).find(l => /^Tests:/.test(l))).toMatch(/^Tests:\s+try 1: test_commands ✓ · site ✓ · node \(skipped: no hosts\/ file changed\)$/)
+  const want = 'tests: always ✓ · site ✓ · node (skipped: no hosts/ file changed)'
+  expect(lines(true).find(l => /^Tests:/.test(l))).toMatch(/^Tests:\s+try 1: always ✓ · site ✓ · node \(skipped: no hosts\/ file changed\)$/)
   expect(lines(true).some(l => l.trim() === want)).toBe(true)
   expect(lines(false).some(l => /^Tests:|tests: /.test(l.trim()))).toBe(false)
 })
@@ -342,7 +342,7 @@ test('the panel: the banner, then the list grouped by state (NEEDS YOU, what run
   const list = panelLines(f, { opened: '', cursor: 0 }, NOW, 100)
   const text = list.lines.map(lineText)
   expect(text[0]).toContain('symcc')
-  expect(text.some(l => l.includes('tests: bun test'))).toBe(true)
+  expect(text.some(l => l.includes('tests: 1 set'))).toBe(true)
   const needs = text.indexOf('NEEDS YOU')
   expect(needs).toBeGreaterThan(0)
   expect(list.ids.slice(0, 2).sort()).toEqual(['T-2', 'T-3'])
@@ -623,7 +623,7 @@ test('T-584: a task page offers every one of core\'s taskActions with a key (but
   b = patchTask(b, 'T-2', { status: 'review', kind: 'investigation' }, AT)
   b = patchTask(b, 'T-3', { status: 'failed', attempts: 1, needs_review: true }, AT)
   b = patchTask(b, 'T-4', { status: 'backlog' }, AT)
-  const view: PaneView = { tasks: b.tasks, working: [{ task: 'T-1', since: NOW - 60_000 }], scouts: [], mode: 'auto', test_commands: [], max_parallel: 2, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '' }
+  const view: PaneView = { tasks: b.tasks, working: [{ task: 'T-1', since: NOW - 60_000 }], scouts: [], mode: 'auto', max_parallel: 2, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '' }
   const f: ViewFile = { root: '/work/proj', home: '/work', name: 'symcc', version: '0.9.0', written_at: NOW, view }
   const task = (id: string) => f.view.tasks.find(t => t.id === id)!
   // the same actions as taskActions, in its order, with its keys and words; only Copy (no clipboard here) is left out
@@ -742,7 +742,7 @@ test('T-954: Run now (e) on a task that waits on an unfinished task asks "Start 
   for (const title of ['first', 'second']) b = addTask(b, { origin: { why: 'a test' }, title, files: ['src/'] }, AT)[0]
   b = patchTask(b, 'T-1', { status: 'doing' }, AT)
   b = patchTask(b, 'T-2', { after: ['T-1'] }, AT)
-  const view: PaneView = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', test_commands: [], max_parallel: 1, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '' }
+  const view: PaneView = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', max_parallel: 1, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '' }
   const f: ViewFile = { root: '/work/proj', home: '/work', name: 'symcc', version: '0.9.0', written_at: NOW, view }
   const files = new Map([['/work/proj/.symcc/view.json', viewFileText(f)]])
   const sent: { sessionID: string; name: string; text: string }[] = []
@@ -783,7 +783,7 @@ test('T-914: the task id in the page header title is always the board orange (cl
   const statuses = ['todo', 'doing', 'failed', 'done', 'dropped'] as const
   for (const title of statuses) b = addTask(b, { origin: { why: 'a test' }, title, files: ['src/'] }, AT)[0]
   statuses.forEach((status, i) => (b = patchTask(b, `T-${i + 1}`, { status, attempts: 1 }, AT)))
-  const view: PaneView = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', test_commands: [], max_parallel: 2, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '' }
+  const view: PaneView = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', max_parallel: 2, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '' }
   const f: ViewFile = { root: '/work/proj', home: '/work', name: 'symcc', version: '0.9.0', written_at: NOW, view }
   statuses.forEach((status, i) => {
     const id = `T-${i + 1}`
@@ -802,7 +802,7 @@ test('T-680, T-751: a task page header has the buttons in groups, words only (th
     { name: 'deps', every_minutes: 30, last_run: null, running: true, prompt: 'Check the dependencies.' },
     { name: 'docs', every_minutes: 60, last_run: null, running: false, paused: true, prompt: 'Look for stale docs.' },
   ]
-  const view: PaneView = { tasks: b.tasks, working: [{ task: 'T-1', since: NOW - 60_000 }], scouts, mode: 'auto', test_commands: [], max_parallel: 2, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '', questions: [{ id: 'Q-1', by: 'lead' as const, text: 'How often?', options: ['daily'], asked_at: AT }] }
+  const view: PaneView = { tasks: b.tasks, working: [{ task: 'T-1', since: NOW - 60_000 }], scouts, mode: 'auto', max_parallel: 2, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '', questions: [{ id: 'Q-1', by: 'lead' as const, text: 'How often?', options: ['daily'], asked_at: AT }] }
   const f: ViewFile = { root: '/work/proj', home: '/work', name: 'symcc', version: '0.9.0', written_at: NOW, view }
   const task = (id: string) => f.view.tasks.find(t => t.id === id)!
   // the header's button line: the line right above its heavy rule
@@ -1631,9 +1631,9 @@ test('T-559: the Scouts tab lists the scouts from view.json, a scout\'s page sho
   expect(s.find(l => l.includes(mp.label))).toMatch(new RegExp(`${mp.label} \\.+ 2$`))
   const ruleAt = s.findIndex(l => /^─+$/.test(l))
   expect(s.slice(0, ruleAt).some(l => l.includes('· default') || l.includes('max_parallel'))).toBe(false)
-  expect(s.find(l => l.includes('Test commands .'))).toContain('bun test')
-  // T-1317: test_sets sits right after test_commands under Checks before merging, none by default
-  expect(settings.ids[settings.ids.indexOf('test_commands') + 1]).toBe('test_sets')
+  expect(s.find(l => l.includes('Test sets .'))).toContain('1 set: always')
+  // T-1317: test_sets is the first row under Checks before merging (T-1431: the only list of tests), then the time per test
+  expect(settings.ids[settings.ids.indexOf('test_sets') + 1]).toBe('test_minutes')
   expect(s.find(l => /^› /.test(l))).toContain(SETTINGS.find(x => x.name === 'mode')!.label)
   expect(settings.ids.slice(0, 2)).toEqual(['settings-group:Work', 'mode'])
   // T-1047: under a rule, the selected row's help: its label, its meaning, then "name · default X · range"
@@ -1662,24 +1662,22 @@ test('T-559: the Scouts tab lists the scouts from view.json, a scout\'s page sho
   expect(actionCommand({ kind: 'setting', setting: 'max_parallel', value: ' 5 ' })).toEqual({ name: 'symcc-settings', text: 'max_parallel 5' })
 })
 
-test('T-1390: the Settings Test commands row is a short summary and its help lists each command on its own numbered line', () => {
+test('T-1390: the Settings Test sets row is a short summary and its help lists each set on its own line; no set reads as always', () => {
   const f = viewFile()
   const long = (n: number) => `PYTHONPATH=core python -m pytest core/tests/test_${n}*.py -q -n auto --basetemp "$(mktemp -d)" -k "not test_one and not test_two"`
-  const many = { ...f, view: { ...f.view, test_commands: [long(1), long(2), long(3)] } }
+  const many = { ...f, view: { ...f.view, test_sets: [{ name: 'always', commands: [long(1), long(2)] }, { name: 'site', when: ['site/'], commands: ['sh tests/build-site.sh'] }] } }
   const page = panelLines(many, { tab: 'settings', opened: '', cursor: 1, settingsOpen: ALL_GROUPS }, NOW, 70)
   const s = page.lines.map(lineText)
-  const row = s.find(l => l.includes('Test commands .'))!
-  expect(row).toContain('3 commands: PYTHONPATH=core')
+  const row = s.find(l => l.includes('Test sets .'))!
+  expect(row).toContain('2 sets: always, site')
   expect(row).not.toContain('["')
-  expect(row).not.toContain('\\"')
   expect(row.length).toBeLessThan(71)
-  const at = page.ids.indexOf('test_commands')
+  const at = page.ids.indexOf('test_sets')
   const focused = panelLines(many, { tab: 'settings', opened: '', cursor: at, settingsOpen: ALL_GROUPS }, NOW, 70).lines.map(lineText)
   const rule = focused.findIndex(l => /^─+$/.test(l))
   const help = focused.slice(rule + 1)
-  expect(help.some(l => l.startsWith('1. PYTHONPATH=core'))).toBe(true)
-  expect(help.some(l => l.startsWith('2. PYTHONPATH=core'))).toBe(true)
-  expect(help.some(l => l.startsWith('3. PYTHONPATH=core'))).toBe(true)
+  expect(help.some(l => l.startsWith('always [always]: PYTHONPATH=core'))).toBe(true)
+  expect(help.some(l => l.startsWith('site [site/]: sh tests/build-site.sh'))).toBe(true)
   expect(help.some(l => l.includes('\\"') || l.includes('["'))).toBe(false)
 })
 
@@ -2377,7 +2375,7 @@ test('T-614: right after the panel sends an approve, the page badge and the Stag
 
 test('T-615: the band ends each row with the same text as Claude Code\'s band and the lead\'s board (rowEndText)', () => {
   const b = rowEndBoard()
-  const view: PaneView = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', test_commands: [] }
+  const view: PaneView = { tasks: b.tasks, working: [], scouts: [], mode: 'auto' }
   const lines = bandLines({ root: '/work/proj', home: '/work', name: 'symcc', version: '', written_at: ROW_END_NOW, view }, ROW_END_NOW, 400, 10).map(lineText)
   for (const [id, end] of Object.entries(ROW_END)) expect([id, lines.find(l => l.startsWith(`${id} `))!.endsWith(` — ${end}`)]).toEqual([id, true])
 })
@@ -3718,7 +3716,7 @@ test('T-700: the board header (banner, tests/limits line, drive warning, tabs) s
   const W = 140
   const texts = (c: Partial<PanelChoice>) => panelLines(f, { opened: '', cursor: 0, ...c }, NOW, W).lines.map(lineText)
   const header = (t: string[]) => ({
-    tests: t.some(l => l.includes('tests: bun test')),
+    tests: t.some(l => l.includes('tests: 1 set')),
     drive: t.some(l => /⚠ .*\/symcc-drive/.test(l)),
     tabs: t.some(l => l.startsWith('[l]: Live')),
     // the board header's rule, under the tabs (a task's or scout's page has its own heavy rule under its header, T-751)
@@ -4875,7 +4873,7 @@ test('T-1104: OpenCode\'s task page: one ▍Report, six pressable Runs lines (cl
 })
 
 test('T-1105: a setting\'s pick dialog says what the setting does and gives each choice its note; a number box describes it with its range', async () => {
-  const view: PaneView = { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [], max_parallel: 3, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '' }
+  const view: PaneView = { tasks: [], working: [], scouts: [], mode: 'auto', max_parallel: 3, max_minutes: 30, auto_retries: 1, driving: true, home_branch: 'main', branch_note: '' }
   const f: ViewFile = { root: '/work/proj', home: '/work', name: 'symcc', version: '0.9.0', written_at: NOW, view }
   const files = new Map([['/work/proj/.symcc/view.json', viewFileText(f)]])
   const selects: { title: string; options: { title: string; description?: string }[] }[] = []
@@ -4991,7 +4989,7 @@ test('T-1281: the Live tab\'s ▍Today range: the heading names it, r and a clic
 /** The Settings tab with Test sets: the board's two sets and a project with one (and a project with none). */
 function testSetsViewFile(sets: { name: string; when?: string[]; commands: string[] }[] = [{ name: 'site', when: ['site/', 'docs/'], commands: ['sh tests/build-site.sh'] }, { name: 'all', commands: ['claude plugin test .', 'sh scripts/typecheck.sh'] }]): ViewFile {
   const f = viewFile()
-  return { ...f, view: { ...f.view, test_sets: sets, projects: { web: { path: '/p/web', test_sets: [{ name: 'node', when: ['hosts/'], commands: ['sh tests/node.sh'] }] }, api: { path: '/p/api', test_commands: ['npm test'] } } } as never }
+  return { ...f, view: { ...f.view, test_sets: sets, projects: { web: { path: '/p/web', test_sets: [{ name: 'node', when: ['hosts/'], commands: ['sh tests/node.sh'] }] }, api: { path: '/p/api' } } } as never }
 }
 
 /** Opens the Test sets page on a fake panel; `press` presses a key and lets the dialogs settle. */
@@ -5123,141 +5121,6 @@ test('T-1361: a name or commands left empty is not added; a full list of sets re
   t.board.stop()
   const t2 = await testSetsPanel()
   t2.answers.prompt.push('lint', '', '')
-  await t2.press('n')
-  expect(t2.sent).toEqual([])
-  t2.board.stop()
-})
-
-// ---------------- T-1391: the Test commands page ----------------
-
-const THREE_COMMANDS = ['claude plugin test .', 'sh scripts/typecheck.sh', 'PYTHONPATH=core python -m pytest core/tests -q --basetemp "$(mktemp -d)"']
-
-/** The Settings tab with Test commands: the board's commands, a project with its own and a project with none. */
-function testCommandsViewFile(commands: string[] = THREE_COMMANDS): ViewFile {
-  const f = viewFile()
-  return { ...f, view: { ...f.view, test_commands: commands, projects: { web: { path: '/p/web', test_commands: ['npm run web'] }, api: { path: '/p/api' } } } as never }
-}
-
-/** Opens the Test commands page on a fake panel; `press` presses a key and lets the dialogs settle. */
-async function testCommandsPanel(commands?: string[]) {
-  const t = await tuiOn(testCommandsViewFile(commands))
-  await t.toSettings()
-  t.clickRow('Test commands')
-  await new Promise<void>(res => setTimeout(res, 0))
-  const press = async (key: Parameters<typeof t.board.press>[0]) => {
-    await t.board.press(key, 's')
-    for (let i = 0; i < 4; i++) await new Promise<void>(res => setTimeout(res, 0))
-  }
-  /** The commands in the command sent at `i`. */
-  const commandsSent = (i: number) => JSON.parse(t.sent[i]!.text.replace(PANEL_MARK, '').replace(/^(project \w+ )?test_commands /, '')) as string[]
-  return { ...t, press, commandsSent }
-}
-
-test('T-1391: the Test commands row opens its page: a numbered plain line per command (no JSON), each project under its name, + New command and Edit as list per group, then keys', async () => {
-  const t = await tuiOn(testCommandsViewFile())
-  await t.toSettings()
-  t.clickRow('Test commands')
-  for (let i = 0; i < 6; i++) await new Promise<void>(res => setTimeout(res, 0))
-  expect(t.board.state().opened).toBe('testcmds')
-  const lines = t.lines().map(l => l.trimEnd())
-  expect(lines).toContain('▍Test commands  4 test commands')
-  expect(lines).toContain('Board')
-  expect(lines).toContain('Project api')
-  expect(lines).toContain('Project web')
-  expect(lines).toContain('❯ 1.  claude plugin test .')
-  expect(lines).toContain('  2.  sh scripts/typecheck.sh')
-  expect(lines.some(l => /^ {2}3\. {2}PYTHONPATH=core python/.test(l))).toBe(true)
-  expect(lines).toContain('  1.  npm run web')
-  expect(lines.filter(l => l.trim() === '+ New command').length).toBe(3)
-  expect(lines.filter(l => l.trim() === 'Edit as list').length).toBe(3)
-  expect(lines.some(l => /^ +# +COMMAND$/.test(l))).toBe(true)
-  expect(lines.join('\n')).toMatch(/Enter edit · n new command · x delete · r as list · ↑↓ move/)
-  expect(lines.join('\n')).toContain('Every command must pass before a change merges')
-  expect(lines.some(l => l.includes('["') || l.includes('\\"'))).toBe(false)
-  // no dialog opened for the row, and b goes back to Settings
-  expect(t.asked).toEqual([])
-  await t.board.press('back', 's')
-  expect(t.board.state().opened).toBe('')
-  t.board.stop()
-})
-
-test('T-1391: the page lists one command as one plain numbered line', async () => {
-  const t = await tuiOn(testCommandsViewFile(['npm test']))
-  await t.toSettings()
-  t.clickRow('Test commands')
-  for (let i = 0; i < 6; i++) await new Promise<void>(res => setTimeout(res, 0))
-  const lines = t.lines().map(l => l.trimEnd())
-  expect(lines).toContain('❯ 1.  npm test')
-  expect(lines.some(l => /^ {2}2\./.test(l))).toBe(false)
-  expect(lines.join('\n')).not.toContain('["')
-  t.board.stop()
-})
-
-test('T-1391: Enter on a command picks Change or Delete; a refused value asks again with the reason; a good one is sent as /symcc-settings test_commands LIST', async () => {
-  const t = await testCommandsPanel()
-  t.answers.select.push('change')
-  t.answers.prompt.push('sh a.sh')
-  await t.press('open')
-  expect(t.asked[1]).toBe('Test command 1 (now: claude plugin test .)')
-  expect(t.sent[0]!.name).toBe('symcc-settings')
-  expect(t.commandsSent(0)).toEqual(['sh a.sh', THREE_COMMANDS[1], THREE_COMMANDS[2]])
-  // a command over several lines is asked again with the reason, Esc then sends nothing
-  t.asked.length = 0
-  t.descs.length = 0
-  t.sent.length = 0
-  t.answers.select.push('change')
-  t.answers.prompt.push('a\nb', undefined)
-  await t.press('open')
-  expect(t.descs[1]).toContain('a test command is one line')
-  expect(t.sent).toEqual([])
-  // an empty box leaves it
-  t.answers.select.push('change')
-  t.answers.prompt.push('')
-  await t.press('open')
-  expect(t.sent).toEqual([])
-  t.board.stop()
-})
-
-test('T-1391: n adds a command; x deletes the command under the cursor after a yes; a project\'s group edits that project only', async () => {
-  const t = await testCommandsPanel()
-  t.answers.prompt.push('npm run lint')
-  await t.press('n')
-  expect(t.asked).toEqual(['New test command'])
-  expect(t.commandsSent(0)).toEqual([...THREE_COMMANDS, 'npm run lint'])
-  // x asks first: No keeps it, Yes sends the list without it
-  t.sent.length = 0
-  t.answers.select.push('no')
-  await t.press('x')
-  expect(t.asked.at(-1)).toBe('Delete test command 1: claude plugin test .?')
-  expect(t.sent).toEqual([])
-  t.answers.select.push('yes')
-  await t.press('x')
-  expect(t.commandsSent(0)).toEqual([THREE_COMMANDS[1], THREE_COMMANDS[2]])
-  // down past the board's three commands, + New command and Edit as list, then api's two lines, to web's command
-  t.sent.length = 0
-  for (let i = 0; i < 7; i++) await t.press('down')
-  t.answers.select.push('yes')
-  await t.press('x')
-  expect(t.asked.at(-1)).toBe('Delete test command 1 of project web: npm run web?')
-  expect(t.sent.map(s => s.text.replace(PANEL_MARK, ''))).toEqual(['project web test_commands none'])
-  t.board.stop()
-})
-
-test('T-1391: an empty command is not added and a 6th one is refused first; r edits a group as a list (a bad text asks again, none clears)', async () => {
-  const five = ['a', 'b', 'c', 'd', 'e']
-  const t = await testCommandsPanel(five)
-  await t.press('n')
-  expect(t.asked).toEqual([])
-  expect(t.sent).toEqual([])
-  t.answers.prompt.push("['x']", 'none')
-  await t.press('r')
-  expect(t.asked).toEqual(['Test commands as a list', 'Test commands as a list'])
-  expect(t.descs[0]).toBe(`now: ${JSON.stringify(five)}`)
-  expect(t.descs[1]).toContain('looks like a list')
-  expect(t.sent.map(s => s.text.replace(PANEL_MARK, ''))).toEqual(['test_commands none'])
-  t.board.stop()
-  const t2 = await testCommandsPanel()
-  t2.answers.prompt.push('')
   await t2.press('n')
   expect(t2.sent).toEqual([])
   t2.board.stop()

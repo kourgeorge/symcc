@@ -91,7 +91,7 @@ function scoutPageState(on: On, findings?: string) {
   const seed: Record<string, unknown> = {
     tab: 'scouts',
     scout: 'bugs',
-    view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [{ name: 'bugs', every_minutes: 30, last_run: null, running: false, prompt: 'Look for crashes.', ...(findings ? { findings } : {}) }], mode: 'auto', test_commands: [] } },
+    view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [{ name: 'bugs', every_minutes: 30, last_run: null, running: false, prompt: 'Look for crashes.', ...(findings ? { findings } : {}) }], mode: 'auto' } },
   }
   // the page stays on scout bugs (its file is what the tests check)
   on('state.get', (_, e, next) => (e.key in seed ? { value: { value: seed[e.key], version: 1 } } : next(e)))
@@ -311,7 +311,7 @@ function projectsState(on: On, withProjects: boolean, named?: string[]) {
   const seed: Record<string, unknown> = {
     tab: 'scouts',
     scout: 'bugs',
-    view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [{ name: 'bugs', every_minutes: 30, last_run: null, running: false, prompt: 'Look for crashes.', ...(named ? { projects: named } : {}) }], mode: 'auto', test_commands: [], ...(withProjects ? { projects: { api: {}, web: {} } } : {}) } },
+    view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [{ name: 'bugs', every_minutes: 30, last_run: null, running: false, prompt: 'Look for crashes.', ...(named ? { projects: named } : {}) }], mode: 'auto', ...(withProjects ? { projects: { api: {}, web: {} } } : {}) } },
   }
   on('state.get', (_, e, next) => (e.key in seed ? { value: { value: seed[e.key], version: 1 } } : next(e)))
   on('ui.toast', () => ({ value: undefined }))

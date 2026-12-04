@@ -228,8 +228,8 @@ unchanged.
   and alerts) with its settings under it, each on its own row. The setting names share one label
   column, and the value sits beside it. A setting with a fixed set of choices (mode, notify, checker,
   scout_findings, tests_with_changes, open_on_start, enabled) is a drop-down: pick a value and it is
-  saved at once. Numbers and the test commands are boxes: type and press `Save` (a wrong value says
-  why and saves nothing; an empty test commands box clears them). Under each row, one dim line says
+  saved at once. Numbers are boxes: type and press `Save` (a wrong value says
+  why and saves nothing). Test sets is a link row that opens the Test sets page. Under each row, one dim line says
   what the setting does (no default or range). Roles and Task types are link rows with their count
   beside them; they open their pages. No help sentence under the list, no key hints.
 - **Roles and Task types**: the page title is plain bold text (not blue), then the table. Where a

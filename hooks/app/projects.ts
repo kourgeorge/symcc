@@ -1,5 +1,5 @@
 // T-1199: the lead (or the owner) adds, changes and removes projects: a name -> repo path table in board.json.
-import { isFinished, isProjectName, type Board } from '../board'
+import { isFinished, isProjectName, type Board, type TestSet } from '../board'
 import type { Host } from '../host'
 import { S } from './state'
 import { loadScouts } from './scouts'
@@ -62,15 +62,15 @@ async function clashWarning($: Host, name: string): Promise<string> {
   return `; warning: ${hit.length} org-mem note${hit.length === 1 ? ' has' : 's have'} topic ${hit[0]!.topic}…; they now go only to agents on ${name}. Rename those topics (orgmem topic) or remove the project and add it under another name.`
 }
 
-/** T-1226: adds a repo in one call. `name` null = the folder's name (cleaned); `tests` are its test commands.
+/** T-1226: adds a repo in one call. `name` null = the folder's name (cleaned); `tests` are its test sets.
  *  A path that is already a project answers with its name (no error); a taken name is refused with `<parent>-<name>`. */
-export async function addProject($: Host, name: string | null, rawPath: string, tests?: unknown[]): Promise<{ error: string } | { text: string }> {
+export async function addProject($: Host, name: string | null, rawPath: string, tests?: TestSet[]): Promise<{ error: string } | { text: string }> {
   if (name !== null && !isProjectName(name)) return { error: `Nothing changed: '${String(name).slice(0, 80)}' is not a project name (letters, digits, . _ - only)` }
   const c = await checkRepo($, expand(rawPath))
   if ('error' in c) return c
   const b = await load($)
   const same = Object.entries(b.projects ?? {}).find(([, p]) => p.path === c.top)
-  const withTests = (n: string) => (x: Board): [Board, null] => [tests ? applyProjectSettings(x, n, { test_commands: tests }).board : x, null]
+  const withTests = (n: string) => (x: Board): [Board, null] => [tests ? applyProjectSettings(x, n, { test_sets: tests }).board : x, null]
   if (same) {
     if (tests) await change($, withTests(same[0]))
     return { text: `${c.top} is already the project ${same[0]}${tests ? '; test commands saved' : ''}` }
@@ -86,8 +86,8 @@ export async function addProject($: Host, name: string | null, rawPath: string, 
   const saved = await savePath($, b, chosen, c.top, null)
   if ('error' in saved) return saved
   if (tests) await change($, withTests(chosen))
-  const kept = tests ? (await load($)).projects?.[chosen]?.test_commands ?? [] : []
-  return { text: `project ${chosen} added: ${c.top}${kept.length ? `; tests: ${kept.join(', ')}` : ''}${await clashWarning($, chosen)}` }
+  const kept = tests ? (await load($)).projects?.[chosen]?.test_sets ?? [] : []
+  return { text: `project ${chosen} added: ${c.top}${kept.length ? `; tests: ${kept.map(s => s.name).join(', ')}` : ''}${await clashWarning($, chosen)}` }
 }
 
 /** Points project `name` at another repo path, only while no open task of it has a copy or a branch. */

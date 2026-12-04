@@ -54,7 +54,7 @@ test('repoOf gives the table path (anywhere on disk); an unknown name is refused
   expect(projectGone({ project: 'api' })).toBe('')
   expect(await taskGitReady(w.host, emptyBoard(), { project: 'web' })).toBe(false)
   // a load reads the table from board.json (an entry with no path is no project)
-  await change(w.host, b => ({ ...b, projects: { api: { path: '/elsewhere/api' }, old: { test_commands: ['x'] } } }))
+  await change(w.host, b => ({ ...b, projects: { api: { path: '/elsewhere/api' }, old: { test_sets: [{ name: 'always', commands: ['x'] }] } } }))
   S.projects = {}
   await load(w.host)
   expect(S.projects).toEqual({ api: '/elsewhere/api' })
@@ -62,12 +62,12 @@ test('repoOf gives the table path (anywhere on disk); an unknown name is refused
 })
 
 test('the one-time move writes <root>/<name> for repo folders below the board, and nothing for a board that is its own repo', () => {
-  const raw = { version: 1, projects: { client: { test_commands: ['npm test'] }, server: { path: '/elsewhere/server' } } }
+  const raw = { version: 1, projects: { client: { test_sets: [{ name: 'always', commands: ['npm test'] }] }, server: { path: '/elsewhere/server' } } }
   const up = upgradeBoard(raw, '/ws/', ['client', 'server', 'web']) as { projects?: Record<string, unknown> }
   expect(up.projects).toEqual(raw.projects)
-  const raw2 = { version: 1, projects: { client: { test_commands: ['npm test'] } } }
+  const raw2 = { version: 1, projects: { client: { test_sets: [{ name: 'always', commands: ['npm test'] }] } } }
   const up2 = upgradeBoard(raw2, '/ws/', ['client', 'web']) as { projects: Record<string, unknown> }
-  expect(up2.projects).toEqual({ client: { test_commands: ['npm test'], path: '/ws/client' }, web: { path: '/ws/web' } })
+  expect(up2.projects).toEqual({ client: { test_sets: [{ name: 'always', commands: ['npm test'] }], path: '/ws/client' }, web: { path: '/ws/web' } })
   // once only: a table that has a path already is not touched (a repo cloned later is no "old data")
   expect(withProjectPaths(raw.projects, '/ws', ['web'])).toBe(null)
   const input = (repoFolders: string[], board: object) => ({ board, archive: [], scouts: null, withRuns: new Set<string>(), fieldGuide: false, orgMem: false, repoFolders, root: '/ws' })

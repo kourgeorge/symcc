@@ -469,7 +469,7 @@ export function SetsEdit({ sets, onSave }: { sets: TestSet[]; onSave: (value: st
               <dt>Runs when</dt>
               <dd>
                 <Textfield className="set-wide set-mono" aria-label={`The files that run set ${i + 1}`} placeholder="site/, docs/" value={d.when} onInput={e => put(i, { ...d, when: valueOf(e) })} />
-                <span className="set-note">A change touches one of these files or folders, joined by commas; empty: every change.</span>
+                <span className="set-note">A change touches one of these files or folders, joined by commas; empty: always (every change).</span>
               </dd>
               <dt>Commands</dt>
               <dd>
@@ -516,7 +516,6 @@ export function SetsEdit({ sets, onSave }: { sets: TestSet[]; onSave: (value: st
 
 /** The value a board setting holds when the owner set none, from its `default` in the owner's words ("auto merge", "45", "none"). */
 export function defaultOf(x: PanelSetting): string | string[] | null {
-  if (x.kind === 'commands') return []
   if (x.kind === 'sets') return ''
   const d = x.default.trim()
   const c = x.choices?.find(c => c.value === d || c.label === d) ?? x.choices?.find(c => d.startsWith(`${c.value} `) || d.startsWith(`${c.label} `))
@@ -548,7 +547,7 @@ export function boardAsks(view: PanelView, x: PanelSetting, value: string | stri
 
 /** One of the board's settings, with the control its kind needs; a change goes to serve, which keeps it in the board's file. */
 export function BoardItem({ ctx, x }: { ctx: Ctx; x: PanelSetting }) {
-  const holds: string | string[] = x.kind === 'commands' ? (x.lines ?? (x.value ? x.value.split('\n') : [])) : x.value
+  const holds: string | string[] = x.value
   const [shown, setSent] = useSent<string | string[]>(holds)
   const { said, run } = useSaid()
   const [asking, setAsking] = useState<{ value: string | string[]; text: string; yes: string } | null>(null)

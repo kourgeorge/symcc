@@ -441,7 +441,7 @@ test('T-690: the tab row has a Live tab with key l, and the views hint says "l t
   expect(listKeys().map(h => h.key)).toContain('l t s c')
 })
 
-const liveView = (tasks: unknown[], checker = true) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: ['npm test'], driving: true, checker, max_parallel: 3 } })
+const liveView = (tasks: unknown[], checker = true) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['npm test'] }], driving: true, checker, max_parallel: 3 } })
 
 /** T-786: the tasks that wait for nobody (▍Needs you has its own tests, tests/live-needs.test.tsx). */
 const calm = (tasks: { status: string }[]) => tasks.filter(t => !['review', 'waiting', 'failed'].includes(t.status))

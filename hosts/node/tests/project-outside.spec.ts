@@ -29,7 +29,7 @@ test('T-1196: a project repo outside the board folder: worktree in <board>/.symc
     // the table: the project's name and its path (adding one by a tool comes in a later step)
     const file = `${board}/.symcc/board.json`
     const raw = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
-    await writeFile(file, JSON.stringify({ ...raw, projects: { api: { path: outside, test_commands: ['test -f ok'] } } }, null, 2))
+    await writeFile(file, JSON.stringify({ ...raw, projects: { api: { path: outside, test_sets: [{ name: 'always', commands: ['test -f ok'] }] } } }, null, 2))
     const s = await openSession({ root: board, runner: claudeRunner(nodeProcessSystem, { bin: FAKE }), say: () => undefined, sessionId: 'node-t1196' })
     try {
       // a project name that is not in the table is refused

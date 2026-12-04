@@ -8,7 +8,7 @@ import { parseScoutMemory, parseScoutUsage, scoutMemoryText } from '../hooks/boa
 import { type Board, type Playable, DEFAULT_ARCHIVE_DAYS, toArchive, removeArchived, archivedCount, archivedNote, depDone, readArchive, emptyArchive, addToArchive, archiveText, bringBack, parseSettingsCommand } from '../hooks/board'
 import { detailRows, wrapSegs, makeOrigin, fromText, originWho, createdLine, evidenceText, emptyHeard, utcTime } from '../hooks/board'
 import { putTask, tryMark, tryTag, tryTone, bandLeads, settingShown, settingChoices, settingInfo, bandSummary } from '../hooks/board'
-import { testsShort, testsWithSets, projectTestsList, testName, nextScoutPart, PLAN_NOTE } from '../hooks/board'
+import { projectTestsList, nextScoutPart, PLAN_NOTE } from '../hooks/board'
 import { cleanFiles, taskCopyText, copyToast, realPathOf, brokenLinkText } from '../hooks/board'
 import { sizeWarnText, tooBigText } from '../hooks/core/board-parts'
 import { fakeDisk } from './fake-disk'
@@ -453,14 +453,14 @@ test('the icon: one treble clef character for one-line spots, a small clef drawi
 })
 
 test('the banner: the clef drawing beside the name, where, who drives and the settings', () => {
-  const b = { ...emptyBoard(), home_branch: 'main', test_commands: ['claude plugin test .'] }
+  const b = { ...emptyBoard(), home_branch: 'main', test_sets: [{ name: 'always', commands: ['claude plugin test .'] }] }
   const lines = bannerLines(b, '/Users/me/repositories/symcc', '/Users/me', true, 80)
   const [a0, a1, a2, a3] = ICON_ART.map(l => ` ${l}  `)
   expect(lines.map(l => l.art)).toEqual(ICON_ART.map(l => ` ${l}  `))
   expect(lines.map(bannerText)).toEqual([
     `${a0}symcc board`,
     `${a1}~/repositories/symcc · main · this session drives`,
-    `${a2}tests: claude plugin test . · 3 at once · 45 min · 2 retries`,
+    `${a2}tests: 1 set · 3 at once · 45 min · 2 retries`,
     `${a3}`,
   ])
   expect(lines[0]!.parts[0]).toEqual({ text: 'symcc board', tone: 'accent', bold: true })
@@ -507,7 +507,7 @@ test('the banner: the clef drawing beside the name, where, who drives and the se
 })
 
 test('a narrow banner drops the drawing and cuts lines to fit', () => {
-  const b = { ...emptyBoard(), home_branch: 'main', test_commands: ['claude plugin test .'] }
+  const b = { ...emptyBoard(), home_branch: 'main', test_sets: [{ name: 'always', commands: ['claude plugin test .'] }] }
   const lines = bannerLines(b, '/Users/me/repositories/symcc', '/Users/me', true, 30)
   const text = lines.map(bannerText)
   expect(text[0]).toBe('symcc board')
@@ -522,7 +522,7 @@ test('a narrow banner drops the drawing and cuts lines to fit', () => {
 test('another plugin name changes every path, branch, agent type and text made from it', () => {
   const n = { ...namesFor('crew'), ...claudeNames('crew') }
   const root = '/Users/me/repositories/app'
-  const b = { ...emptyBoard(), test_commands: ['npm test'] }
+  const b = { ...emptyBoard(), test_sets: [{ name: 'always', commands: ['npm test'] }] }
   const [b1, t] = addTask(b, { origin: W, title: 'x', files: ['src/', '.crew/board.json', '.symcc/old.json'] }, T, n.dir)
   const made = [
     n.dir, n.boardFile, n.lockFile, n.leadFile, n.worktrees, n.scouts,
@@ -630,7 +630,7 @@ test("a task waiting only for the owner's files: its row and keys say to commit 
 
 test('an old board: each task without its own branch gets the old target_branch, and target_branch is dropped', () => {
   const task = (id: string, extra: object = {}) => ({ id, title: id, details: '', files: [], status: 'todo', note: '', priority: 0, after: [], attempts: 0, timeline: [], branch: null, created_at: T, updated_at: T, origin: { by: 'lead', why: 'x', at: T }, ...extra })
-  const old = { version: 1, next_id: 3, mode: 'auto', test_commands: [], target_branch: 'main', max_parallel: 3, tasks: [task('T-1'), task('T-2', { merge_into: 'feature-x' })] }
+  const old = { version: 1, next_id: 3, mode: 'auto', target_branch: 'main', max_parallel: 3, tasks: [task('T-1'), task('T-2', { merge_into: 'feature-x' })] }
   const r = readOld(JSON.stringify(old))
   expect(r.board.tasks.map(t => t.merge_into)).toEqual(['main', 'feature-x'])
   expect('target_branch' in r.board).toBe(false)
@@ -1599,14 +1599,12 @@ test('/symcc-settings: no words opens the view; NAME VALUE sets one setting; bad
   expect(parseCommand('symcc-settings', 'open_on_start on')).toEqual({ kind: 'set', setting: 'open_on_start', input: { open_on_start: true } })
   expect(parseCommand('symcc-settings', 'mode review')).toEqual({ kind: 'set', setting: 'mode', input: { mode: 'review' } })
   expect(parseCommand('symcc-settings', 'target_branch dev')).toEqual({ kind: 'bad', message: expect.stringContaining('There is no setting called target_branch') })
-  expect(parseCommand('symcc-settings', 'test_commands "npm test"')).toEqual({ kind: 'set', setting: 'test_commands', input: { test_commands: ['npm test'] } })
-  expect(parseCommand('symcc-settings', 'test_commands npm test && npm run lint')).toEqual({ kind: 'set', setting: 'test_commands', input: { test_commands: ['npm test && npm run lint'] } })
-  expect(parseCommand('symcc-settings', 'test_commands none')).toEqual({ kind: 'set', setting: 'test_commands', input: { test_commands: [] } })
+  expect(parseCommand('symcc-settings', 'test_sets none')).toEqual({ kind: 'set', setting: 'test_sets', input: { test_sets: [] } })
   const bad = (args: string) => {
     const c = parseCommand('symcc-settings', args)
     return c?.kind === 'bad' ? c.message : ''
   }
-  expect(bad('x 1')).toBe('There is no setting called x; settings are: test_commands, test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled')
+  expect(bad('x 1')).toBe('There is no setting called x; settings are: test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled')
   expect(bad('max_parallel lots')).toBe('max_parallel must be a whole number, 1-8')
   expect(bad('max_parallel')).toContain('/symcc-settings max_parallel <1-8>')
   expect(bad('notify loud')).toBe('notify must be voice, sound 1, sound 2, sound 3, sound 4, sound 5, sound 6, sound 7 or off')
@@ -1617,148 +1615,73 @@ test('/symcc-settings: no words opens the view; NAME VALUE sets one setting; bad
   expect(parseSettingValue('tests_with_changes', 'Review')).toEqual({ ok: true, input: { tests_with_changes: 'review' } })
 })
 
-test('a typed test_commands line is one whole command; several go in a list or one per line', () => {
-  const cmds = (v: string) => commandsOf(parseSettingValue('test_commands', v))
-  expect(cmds('cd web && npm test')).toEqual(['cd web && npm test'])
-  expect(cmds('source .venv/bin/activate && pytest')).toEqual(['source .venv/bin/activate && pytest'])
-  // more than 5 pieces of one line are kept whole, not cut
-  const long = 'a && b && c && d && e && f && g'
-  const { board, changes } = applySettings(emptyBoard(), { test_commands: cmds(long) })
-  expect(board.test_commands).toEqual([long])
-  expect(changes[0]!.cut).toBe('')
-  expect(settingValue(board, 'test_commands')).toBe(long)
-  // several: a list in brackets, or one per line
-  expect(cmds('["npm test", "cd web && npm run lint"]')).toEqual(['npm test', 'cd web && npm run lint'])
-  expect(cmds('npm test\nnpm run lint')).toEqual(['npm test', 'npm run lint'])
-  expect(cmds('none')).toEqual([])
-  // a line that only looks like a list stays one command
-  expect(cmds('[ -f a ] && npm test')).toEqual(['[ -f a ] && npm test'])
-  expect(cmds('[[ -f a ]] && npm test')).toEqual(['[[ -f a ]] && npm test'])
-  expect(cmds('[[ -d node_modules ]] || npm ci; npm test')).toEqual(['[[ -d node_modules ]] || npm ci; npm test'])
-  // a list that isn't exact JSON is refused, not saved as one broken command
-  for (const broken of [`['npm test', 'npm run lint']`, `["npm test", 'npm run lint']`, `["npm test", "npm run lint"`]) {
-    expect(parseSettingValue('test_commands', broken)).toEqual({ ok: false, message: `that looks like a list but isn't valid JSON: use double quotes, like ["npm test", "npm run lint"]` })
-    expect(parseSettingsCommand(`test_commands ${broken}`).kind).toBe('bad')
-  }
-  // shown back so one command and several look different, and read back the same
-  const two = applySettings(emptyBoard(), { test_commands: ['npm test', 'npm run lint'] }).board
-  expect(settingValue(two, 'test_commands')).toBe('["npm test","npm run lint"]')
-  expect(cmds(settingValue(two, 'test_commands'))).toEqual(['npm test', 'npm run lint'])
-  const odd = applySettings(emptyBoard(), { test_commands: ['[ -f a ] && npm test'] }).board
-  expect(cmds(settingValue(odd, 'test_commands'))).toEqual(['[ -f a ] && npm test'])
-  // the lead's array form still gives several commands
-  expect(applySettings(emptyBoard(), { test_commands: ['a', 'b', 'c', 'd', 'e', 'f'] }).board.test_commands).toEqual(['a', 'b', 'c', 'd', 'e'])
+test('test_commands is not a setting any more: the command refuses it and names the settings', () => {
+  const c = parseSettingsCommand('test_commands "npm test"')
+  expect(c.kind).toBe('bad')
+  expect(c.kind === 'bad' && c.message).toContain('There is no setting called test_commands')
+  // test_sets takes a JSON list; a set with no "when" always runs
+  expect(parseSettingsCommand('test_sets [{"name":"always","commands":["npm test"]}]')).toEqual({ kind: 'set', setting: 'test_sets', input: { test_sets: [{ name: 'always', commands: ['npm test'] }] } })
 })
 
-test('the board shows several test commands short, not joined with && (T-607: no JSON list in the header)', () => {
-  const b = { ...emptyBoard(), home_branch: 'main', test_commands: ['cd web && npm test', 'npm run lint'] }
-  const banner = bannerLines(b, '/Users/me/repositories/symcc', '/Users/me', true, 120).map(bannerText).join('\n')
-  expect(banner).toContain('tests: npm, npm ·')
-  expect(banner).not.toContain('npm test && npm run lint')
-  const [withTask] = addTask(b, { origin: W, title: 'A' }, T)
-  const text = boardText(withTask)
-  expect(text).toContain('tests: npm, npm ·')
-  expect(text).not.toContain('npm test && npm run lint')
-  expect(boardText({ ...withTask, test_commands: ['npm test'] })).toContain('tests: npm test ·')
-  // Settings still shows the full list
-  expect(settingValue(b, 'test_commands')).toBe('["cd web && npm test","npm run lint"]')
+test('T-1431: an old board with test_commands loads as a first set "always" (no when), then its own sets, with no test_commands left', () => {
+  const site = { name: 'site', when: ['site/'], commands: ['b'] }
+  const { board } = readBoard(JSON.stringify({ test_commands: ['a'], test_sets: [site], projects: { api: { path: '/code/api', test_commands: ['pytest'] }, web: { path: '/code/web', test_commands: [], test_sets: [site] } }, tasks: [] }))
+  expect(board.test_sets).toEqual([{ name: 'always', commands: ['a'] }, site])
+  expect('test_commands' in board).toBe(false)
+  expect(board.projects).toEqual({ api: { path: '/code/api', test_sets: [{ name: 'always', commands: ['pytest'] }] }, web: { path: '/code/web', test_sets: [site] } })
+  // no commands: no empty set; a board that was saved this way again is unchanged
+  expect(readBoard(JSON.stringify({ test_commands: [], tasks: [] })).board.test_sets).toBe(undefined)
+  expect(readBoard(JSON.stringify({ test_sets: board.test_sets, tasks: [] })).board.test_sets).toEqual(board.test_sets)
 })
 
-test('T-607: the header shows 0, 1 and 5 long test commands short, without brackets or quotes', () => {
-  const long = 'AI_API_KEY=test-not-a-real-key node --test $(ls tests/*.test.js) --reporter spec'
-  const five = ['npx tsc --noEmit', long, 'sh scripts/test-opencode-host.sh', 'sh scripts/test-node-host.sh', 'claude plugin test .']
-  const part = (cmds: string[]) => {
-    const [t] = addTask({ ...emptyBoard(), test_commands: cmds }, { origin: W, title: 'A' }, T)
-    return / · tests: (.*?) · up to /.exec(boardText(t).split('\n')[0]!)![1]!
-  }
-  expect(part([])).toBe('none set')
-  expect(part([long])).toBe('node')
-  expect(part(five)).toBe('5 commands')
-  expect(part(['claude plugin test .', 'sh scripts/typecheck.sh'])).toBe('claude, typecheck')
-  for (const cmds of [[], [long], five]) {
-    const p = part(cmds)
-    expect(p.length).toBeLessThan(30)
-    expect(p).not.toMatch(/[\["']/)
-    const banner = bannerLines({ ...emptyBoard(), home_branch: 'main', test_commands: cmds }, '/r', '/h', true, 200).map(bannerText).join('\n')
-    expect(banner).not.toMatch(/tests: .*[\["]/)
-  }
-  expect(testsShort([long])).toBe('node')
-  expect(testsShort(['x'.repeat(40)])).toBe('1 command')
-  // no stray comma when a command is only VAR=value words, and no quotes from a single short command
-  expect(testsShort(['FOO=1', 'npm test'])).toBe('2 commands')
-  expect(testsShort(['A=1 B=2', 'C=3'])).toBe('2 commands')
-  expect(testsShort(["echo 'hi'"])).toBe('echo')
-  expect(testsShort(["sh -c 'x'"])).toBe('sh')
-  expect(testName('npx tsc --noEmit')).toBe('tsc')
-  expect(testName('sh scripts/typecheck.sh')).toBe('typecheck')
-  // Settings and the settings tool still give the whole list
-  expect(settingValue({ test_commands: five }, 'test_commands')).toBe(JSON.stringify(five))
-  expect(applySettings(emptyBoard(), { test_commands: five }).changes[0]!.said).toBe(`tests: ${JSON.stringify(five)}`)
-})
-
-test('T-1359: the header counts test sets next to the test commands', () => {
-  const five = ['npx tsc --noEmit', 'sh scripts/test-opencode-host.sh', 'sh scripts/test-node-host.sh', 'claude plugin test .', 'sh tests/build-site.sh']
-  const sets = [{ name: 'site', commands: ['sh tests/build-site.sh'] }, { name: 'docs', when: ['docs/'], commands: ['x'] }]
+test('the header counts the test sets short, not the commands (T-1431: only test sets)', () => {
+  const sets = [{ name: 'always', commands: ['npm test', 'cd web && npm run lint'] }, { name: 'docs', when: ['docs/'], commands: ['x'] }]
   const lineOf = (b: ReturnType<typeof emptyBoard>, w = 200) => bannerLines({ ...b, home_branch: 'main' }, '/r', '/h', true, w).map(bannerText).join('\n')
-  const base = { ...emptyBoard(), test_commands: five }
-  // no sets: the text is as before
-  expect(lineOf(base)).toContain('tests: 5 commands · ')
-  expect(lineOf(base)).not.toContain('set')
-  expect(testsWithSets(five)).toBe('5 commands')
-  // board sets
-  expect(lineOf({ ...base, test_sets: sets })).toContain('tests: 5 commands + 2 sets · ')
-  expect(lineOf({ ...base, test_sets: sets.slice(0, 1) })).toContain('tests: 5 commands + 1 set · ')
+  const part = (b: ReturnType<typeof emptyBoard>) => / · tests: (.*?) · up to /.exec(boardText(addTask(b, { origin: W, title: 'A' }, T)[0]).split('\n')[0]!)![1]!
+  expect(part(emptyBoard())).toBe('none set')
+  expect(part({ ...emptyBoard(), test_sets: sets.slice(0, 1) })).toBe('1 set')
+  expect(part({ ...emptyBoard(), test_sets: sets })).toBe('2 sets')
   expect(lineOf({ ...emptyBoard(), test_sets: sets })).toContain('tests: 2 sets · ')
+  expect(lineOf({ ...emptyBoard(), test_sets: sets })).not.toContain('npm test && npm run lint')
+  expect(lineOf(emptyBoard())).toContain('no test command')
   // a project's sets
-  const projects = { client: { test_commands: ['npm test'], test_sets: sets.slice(0, 1) }, api: { test_commands: ['pytest'] }, lib: { test_sets: sets } }
-  const withProjects = lineOf({ ...emptyBoard(), test_commands: ['npm test'], projects })
-  expect(withProjects).toContain('tests: npm test · client: npm test + 1 set · api: pytest · lib: 2 sets')
+  const projects = { client: { test_sets: sets.slice(0, 1) }, api: { path: '/r/api' }, lib: { test_sets: sets } }
+  const withProjects = lineOf({ ...emptyBoard(), test_sets: sets.slice(0, 1), projects })
+  expect(withProjects).toContain('tests: 1 set · client: 1 set · lib: 2 sets')
   expect(withProjects).not.toContain('lib: no test command')
-  expect(projectTestsList({ projects })).toEqual(['client: npm test + 1 set', 'api: pytest', 'lib: 2 sets'])
-  // the plain text head (the lead's board tool and /symcc-tasks)
-  const [t] = addTask({ ...base, test_sets: sets }, { origin: W, title: 'A' }, T)
-  expect(boardText(t).split('\n')[0]).toContain('tests: 5 commands + 2 sets · up to')
-  expect(boardText(addTask(base, { origin: W, title: 'A' }, T)[0]).split('\n')[0]).toContain('tests: 5 commands · up to')
+  expect(projectTestsList({ projects })).toEqual(['client: 1 set', 'lib: 2 sets'])
   // narrow widths: no line is longer than the width
-  for (const w of [30, 40, 55]) expect(bannerLines({ ...base, test_sets: sets, projects, home_branch: 'main' }, '/Users/me/repositories/symcc', '/Users/me', true, w).every(l => bannerText(l).length <= w)).toBe(true)
-})
-
-test('typed test_commands: outer quotes are stripped only when they wrap the whole value', () => {
-  const cmds = (v: string) => commandsOf(parseSettingValue('test_commands', v))
-  expect(cmds('"./run tests" --fast "x y"')).toEqual(['"./run tests" --fast "x y"'])
-  expect(cmds("'a b' 'c'")).toEqual(["'a b' 'c'"])
-  expect(cmds('"npm test"')).toEqual(['npm test'])
-  expect(cmds("'npm test'")).toEqual(['npm test'])
+  for (const w of [30, 40, 55]) expect(bannerLines({ ...emptyBoard(), test_sets: sets, projects, home_branch: 'main' }, '/Users/me/repositories/symcc', '/Users/me', true, w).every(l => bannerText(l).length <= w)).toBe(true)
 })
 
 test('settings keep their limits, and a value cut to its limit says so', () => {
   const b = emptyBoard()
-  const r = applySettings(b, { max_parallel: 12, max_minutes: 2, auto_retries: 4, notify: 'off', test_commands: [' npm test ', ''] })
+  const r = applySettings(b, { max_parallel: 12, max_minutes: 2, auto_retries: 4, notify: 'off', test_sets: [{ name: 'always', commands: [' npm test ', ''] }] })
   expect(r.board.max_parallel).toBe(8)
   expect(r.board.max_minutes).toBe(5)
   expect(r.board.auto_retries).toBe(4)
   expect(r.board.notify).toBe('off')
-  expect(r.board.test_commands).toEqual(['npm test'])
+  expect(r.board.test_sets).toEqual([{ name: 'always', commands: ['npm test'] }])
   expect(b.max_parallel).toBe(3)
   const by = Object.fromEntries(r.changes.map(c => [c.name, c]))
   expect(settingSetText(by.max_parallel!)).toBe('max_parallel set to 8 (cut from 12 to the limit: max_parallel must be 1-8)')
   expect(settingSetText(by.max_minutes!)).toBe('max_minutes set to 5 (cut from 2 to the limit: max_minutes must be 5-600)')
   expect(settingSetText(by.auto_retries!)).toBe('auto_retries set to 4')
   expect(settingSetText(by.notify!)).toBe('notify set to off')
-  expect(settingSetText(by.test_commands!)).toBe('test_commands set to npm test')
+  expect(settingSetText(by.test_sets!)).toBe('test_sets set to [{"name":"always","commands":["npm test"]}]')
   // the lead's wording keeps its text and gets the same note
   expect(by.max_parallel!.said + by.max_parallel!.cut).toBe('up to 8 at once (cut from 12 to the limit: max_parallel must be 1-8)')
   expect(applySettings(b, { auto_retries: -3 }).changes[0]!.cut).toContain('auto_retries must be 0-10')
   expect(applySettings(b, { max_parallel: 5 }).changes[0]!.cut).toBe('')
-  expect(applySettings(b, { test_commands: ['a', 'b', 'c', 'd', 'e', 'f'] }).changes[0]!.cut).toContain('only the first 5 kept')
+  expect(applySettings(b, { test_sets: [{ name: 'always', commands: ['a', 'b', 'c', 'd', 'e', 'f'] }] }).changes[0]!.cut).toContain('only the first 5 commands of a set are kept')
   // wrong types are left alone
   expect(applySettings(b, { max_parallel: 'x', notify: 'no' }).changes).toEqual([])
 })
 
 test('every setting has a row: value, default, range and meaning', () => {
-  expect(SETTINGS.map(s => s.name)).toEqual(['test_commands', 'test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'mode', 'enabled'])
-  const b = { ...emptyBoard(), test_commands: ['npm test', 'npm run lint'], notify: 'off' as const }
-  expect(settingValue(b, 'test_commands')).toBe('["npm test","npm run lint"]')
+  expect(SETTINGS.map(s => s.name)).toEqual(['test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'mode', 'enabled'])
+  const b = { ...emptyBoard(), test_sets: [{ name: 'always', commands: ['npm test', 'npm run lint'] }], notify: 'off' as const }
+  expect(settingValue(b, 'test_sets')).toBe('[{"name":"always","commands":["npm test","npm run lint"]}]')
   expect(settingValue(b, 'notify')).toBe('off')
   expect(settingValue(b, 'open_on_start')).toBe('on')
   expect(settingValue(b, 'mode')).toBe('auto')
@@ -2235,7 +2158,7 @@ test('T-348: a task with the removed stage engine\'s stage, stages and backs loa
   const origin = { by: 'lead', why: 'w', at: T }
   const base = { title: 'A', details: 'A', files: [], note: '', priority: 1, after: [], attempts: 1, timeline: [], branch: null, created_at: T, updated_at: T, merge_into: 'main', origin }
   const staged = { stage: 'code', stages: [{ name: 'code', result: 'passed', at: T, try: 1 }], backs: { tests: 1 }, runs: [{ started: T, ended: T, stage: 'code' }] }
-  const board = { version: 1, next_id: 3, mode: 'auto', test_commands: [], max_parallel: 3, max_minutes: 45, auto_retries: 2, tasks: [
+  const board = { version: 1, next_id: 3, mode: 'auto', max_parallel: 3, max_minutes: 45, auto_retries: 2, tasks: [
     { ...base, id: 'T-1', status: 'todo', ...staged },
     { ...base, id: 'T-2', status: 'todo', runs: [{ started: T, ended: T }] },
   ] }
@@ -2255,7 +2178,7 @@ test('T-348: a task with the removed stage engine\'s stage, stages and backs loa
 })
 
 test('a board whose tasks have no origin is migrated once: the lead made them before origins were kept', () => {
-  const old = { version: 1, next_id: 2, mode: 'auto', test_commands: [], target_branch: 'main', max_parallel: 3, max_minutes: 45, auto_retries: 2, tasks: [
+  const old = { version: 1, next_id: 2, mode: 'auto', target_branch: 'main', max_parallel: 3, max_minutes: 45, auto_retries: 2, tasks: [
     { id: 'T-1', title: 'A', details: 'A', files: [], status: 'todo', note: '', priority: 1, after: [], attempts: 0, timeline: [], branch: null, created_at: T, updated_at: T },
   ] }
   const r = readOld(JSON.stringify(old))

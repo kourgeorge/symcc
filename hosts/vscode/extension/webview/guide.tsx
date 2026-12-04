@@ -526,14 +526,14 @@ const check = (on: boolean, name: string, what: ReactNode): Check => ({ icon: on
 /** The checks before a merge as this board sets them: the scope check, the checker, the tests, code without tests, your approval. */
 function MergeChecks({ view, onSettings }: { view: PanelView; onSettings: (section?: string) => void }) {
   const checker = setting(view, 'checker')
-  const tests = setting(view, 'test_commands')
+  const tests = setting(view, 'test_sets')
   const untested = setting(view, 'tests_with_changes')
-  const lines = tests?.lines ?? []
+  const sets = tests?.value ? tests.shown : ''
   const mode = view.modes.find(m => m.mode === view.mode)
   const rows: Check[] = [
     check(true, "Only its task's files", 'always: a try that changed other files does not merge'),
     ...(checker ? [check(checker.value === 'on', 'Checker', said(checker))] : []),
-    ...(tests ? [lines.length ? check(true, 'Tests', <code>{lines.join(' · ')}</code>) : { icon: 'warning' as const, tone: 'warn' as const, name: 'Tests', what: 'none set: changes merge without a test run' }] : []),
+    ...(tests ? [sets ? check(true, 'Tests', <code>{sets}</code>) : { icon: 'warning' as const, tone: 'warn' as const, name: 'Tests', what: 'none set: changes merge without a test run' }] : []),
     ...(untested ? [check(untested.value !== 'off', 'Code without tests', said(untested))] : []),
     { ...check(view.mode === 'review', 'Your approval', mode ? `${mode.name}: ${mode.meaning}` : view.mode), section: 'work' },
   ]

@@ -13,7 +13,7 @@ const viewFile = (view: Partial<PaneView>): ViewFile => ({
   name: 'symcc',
   version: '0.4.1',
   written_at: NOW,
-  view: { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [], ...view } as PaneView,
+  view: { tasks: [], working: [], scouts: [], mode: 'auto', ...view } as PaneView,
 })
 
 test('OpenCode panel, symcc disabled: the header reads "symcc is disabled · /symcc-enable to turn it back on", the command in its own color', () => {

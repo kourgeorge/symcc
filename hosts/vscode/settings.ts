@@ -36,7 +36,6 @@ const SOURCE: Record<DefSource, PanelDefSource> = { 'built-in': 'built-in', repl
  */
 export function panelSetting(x: SettingInfo, b: Partial<Board>, notifyChoices?: readonly string[]): PanelSetting {
   const now = settingValue(b, x.name)
-  const lines = x.kind === 'commands' ? [...(b[x.name as 'test_commands'] ?? [])] : undefined
   const sets = x.kind === 'sets' ? (b[x.name as 'test_sets'] ?? []) : undefined
   const picks = x.kind === 'onoff' ? ['on', 'off'] : settingChoices(x.name, notifyChoices)
   const cantPlay = x.kind === 'notify' && !picks.includes(now)
@@ -46,9 +45,8 @@ export function panelSetting(x: SettingInfo, b: Partial<Board>, notifyChoices?: 
     name: x.name,
     label: x.label,
     kind: x.kind,
-    value: lines ? lines.join('\n') : sets ? (sets.length ? JSON.stringify(sets) : '') : now,
-    ...(lines ? { lines } : {}),
-    shown: lines ? lines.join(' · ') || 'none' : sets ? testSetsShort(sets) : settingRowValue(x.name, now),
+    value: sets ? (sets.length ? JSON.stringify(sets) : '') : now,
+    shown: sets ? testSetsShort(sets) : settingRowValue(x.name, now),
     about: settingAbout(x.name),
     default: x.default,
     range: x.range,
@@ -129,7 +127,7 @@ export function panelKinds(l: DefLists<KindDef>, o: Pick<SettingsFacts, 'pluginR
 /** The board's project table, each project with its own test commands and how many open tasks name it. */
 export function panelProjects(v: PaneView): PanelProject[] {
   const open = ((v.tasks ?? []) as BoardTask[]).filter(t => !isFinished(t))
-  return Object.entries(v.projects ?? {}).map(([name, p]) => ({ name, path: p.path ?? '', testCommands: [...(p.test_commands ?? [])], openTasks: open.filter(t => t.project === name).length }))
+  return Object.entries(v.projects ?? {}).map(([name, p]) => ({ name, path: p.path ?? '', testSets: (p.test_sets ?? []).map(s => ({ name: s.name, ...(s.when?.length ? { when: [...s.when] } : {}), commands: [...s.commands] })), openTasks: open.filter(t => t.project === name).length }))
 }
 
 /** The Settings page's part of the panel view of published view `v`. */

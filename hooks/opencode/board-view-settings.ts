@@ -6,7 +6,6 @@ import {
   type KeyHint, type SettingPage, type RoleDef, type DefEditField, roleEditKeys, defEditFields, roleTools, roleFileText, roleSkipReason, kindFileText, kindSkipReason,
   isCheckerRole, checkerOn, canPickWorkflow, roleNameError, kindNameError, leadScoutNameError, ROLE_PROMPTS, ROLE_SLOT, promptsOfRole, type RolePromptKind,
   TEST_SETS_ABOUT, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT, testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId, testSetIds,
-  TEST_COMMANDS_ABOUT, TEST_COMMANDS_TITLE, NEW_TEST_COMMAND_TEXT, RAW_TEST_COMMANDS_TEXT, NO_TEST_COMMANDS_TEXT, testCommandGroups, testCommandsCountText, testCommandsLayout, testCommandCells, testCommandCellTone, testCommandId, newTestCommandId, testCommandFullText,
 } from '../board'
 import { type DefSource, sourceLabel, defNamed } from '../core/def-files'
 import { ROLE_PLACEHOLDERS } from '../core/prompts'
@@ -29,15 +28,6 @@ export const rawTestSetsId = (scope: string) => `testset-raw:${scope}`
 
 /** Every line the cursor goes over on the Test sets page: each set, each group's "+ New test set", then its "Edit as JSON". */
 export const testSetsRows = (f: ViewFile | null): string[] => testSetGroups(f?.view ?? {}).flatMap(g => [...g.rows.map(r => testSetId(r.scope, r.index)), newTestSetId(g.scope), rawTestSetsId(g.scope)])
-
-/** The page id of the Test commands page (T-1391), opened from Settings' Test commands row. */
-export const TEST_COMMANDS_PAGE = 'testcmds'
-
-/** A Test commands group's "Edit as list" line as a cursor id: "testcmd-raw:web" (the board's: "testcmd-raw:"). */
-export const rawTestCommandsId = (scope: string) => `testcmd-raw:${scope}`
-
-/** Every line the cursor goes over on the Test commands page: each command, each group's "+ New command", then its "Edit as list". */
-export const testCommandsRows = (f: ViewFile | null): string[] => testCommandGroups(f?.view ?? {}).flatMap(g => [...g.rows.map(r => testCommandId(r.scope, r.index)), newTestCommandId(g.scope), rawTestCommandsId(g.scope)])
 
 /** A role's or kind's edit mode (T-706, as Claude Code's Edit page): the page it is for ("role:tester"), each box's
  *  value as changed so far (core's ROLE_EDIT_FIELDS, KIND_EDIT_FIELDS), and what Save found wrong. */
@@ -507,44 +497,6 @@ export function testSetsBody(f: ViewFile, cursor: number, w: number): Body {
     b.add([mark(nid), { text: NEW_TEST_SET_TEXT, color: 'text' }], { testSet: nid })
     const rid = rawTestSetsId(g.scope)
     b.add([mark(rid), { text: RAW_TEST_SETS_TEXT, color: 'inactive' }], { testSet: rid })
-  }
-  return { ...b, ids, selected, head }
-}
-
-/** The Test commands page (T-1391, as Claude Code's): "▍Test commands  3 test commands", what they are, then the board's commands and
- *  each project's, one numbered line per command (core's testCommandsLayout; the cursor's line marked ❯, a long command cut with …),
- *  each group ending with "+ New command" and "Edit as list". The command under the cursor is shown in full under the table. Enter
- *  on a command changes it (a box, or Delete); n adds one, x deletes one (asks first), r edits the group as a list. */
-export function testCommandsBody(f: ViewFile, cursor: number, w: number): Body {
-  const b = bodyMaker()
-  const groups = testCommandGroups(f.view)
-  const ids = testCommandsRows(f)
-  const selected = ids.length ? ids[Math.min(Math.max(0, cursor), ids.length - 1)]! : ''
-  const nav = navRow('settings', '', w)
-  b.add([...nav.left, { text: ' '.repeat(nav.pad) }].map(p => ({ text: p.text, color: 'go' in p && p.go ? PILL_COLOR : 'inactive', ...('go' in p && p.go ? { hit: { key: 'back' } as PanelHit } : {}) })))
-  b.add([{ text: `▍${TEST_COMMANDS_TITLE}`, color: 'suggestion', bold: true }, { text: `  ${testCommandsCountText(groups)}`, color: 'inactive' }])
-  for (const l of wrapSegs([{ text: TEST_COMMANDS_ABOUT, color: 'inactive' }], w)) b.add(l)
-  const head = b.lines.length
-  const layout = testCommandsLayout(groups.flatMap(g => g.rows), w)
-  const mark = (id: string) => ({ text: id === selected ? CURSOR_MARK : ' '.repeat(TABLE_INDENT), color: 'ide', bold: true })
-  for (const g of groups) {
-    b.blank()
-    b.add([{ text: g.title, color: 'text', bold: true }])
-    if (!g.rows.length) b.add([{ text: `  ${NO_TEST_COMMANDS_TEXT}`, color: 'inactive' }])
-    else b.add([{ text: ' '.repeat(TABLE_INDENT), color: 'inactive' }, ...testCommandCells(layout, 'head').map(c => ({ text: c.text, color: 'inactive' }))])
-    for (const r of g.rows) {
-      const id = testCommandId(r.scope, r.index)
-      b.add([mark(id), ...testCommandCells(layout, r).map(c => ({ text: c.text, color: testCommandCellTone(c.col).color }))], { testCmd: id })
-    }
-    const nid = newTestCommandId(g.scope)
-    b.add([mark(nid), { text: NEW_TEST_COMMAND_TEXT, color: 'text' }], { testCmd: nid })
-    const rid = rawTestCommandsId(g.scope)
-    b.add([mark(rid), { text: RAW_TEST_COMMANDS_TEXT, color: 'inactive' }], { testCmd: rid })
-  }
-  const at = groups.flatMap(g => g.rows).find(r => testCommandId(r.scope, r.index) === selected)
-  if (at) {
-    b.blank()
-    for (const l of wrapSegs([{ text: testCommandFullText(at), color: 'text' }], w)) b.add(l)
   }
   return { ...b, ids, selected, head }
 }

@@ -36,7 +36,7 @@ const TITLES: Record<SettingsSection, string> = {
 }
 
 /** The section each of the board's setting groups goes in, found by a setting it holds; a group none of these names gets a section of its own. */
-const GROUP_AT: Record<string, SettingsSection> = { mode: 'work', max_parallel: 'work', max_minutes: 'work', test_commands: 'checks', tests_with_changes: 'checks', checker: 'checks', scout_findings: 'scouts', notify: 'alerts', archive_days: 'alerts', open_on_start: 'alerts' }
+const GROUP_AT: Record<string, SettingsSection> = { mode: 'work', max_parallel: 'work', max_minutes: 'work', test_sets: 'checks', tests_with_changes: 'checks', checker: 'checks', scout_findings: 'scouts', notify: 'alerts', archive_days: 'alerts', open_on_start: 'alerts' }
 
 /** The sections the page has, each with what the search looks through: one entry per setting, role, task type, project or scout. */
 function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[] {
@@ -52,11 +52,11 @@ function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[]
   const value = (v: unknown) => (Array.isArray(v) ? v.join(' ') : typeof v === 'string' ? v : '')
   const machine = (k: EditorSettingKey, ...more: string[]): Entry => ({ key: `machine-${k}`, words: words(MACHINE[k].label, MACHINE[k].about, MACHINE[k].more, `symcc.${k}`, 'this machine', value(editor?.settings[k]), ...more) })
   const board = (g?: PanelSettingGroup): Entry[] =>
-    (g?.settings ?? []).map(x => ({ key: `board-${x.name}`, words: words(x.label, x.about, x.name, x.value, x.shown, 'board', ...(x.lines ?? []), ...(x.choices ?? []).flatMap(c => [c.label, c.note])) }))
+    (g?.settings ?? []).map(x => ({ key: `board-${x.name}`, words: words(x.label, x.about, x.name, x.value, x.shown, 'board', ...(x.choices ?? []).flatMap(c => [c.label, c.note])) }))
   const modelName = (id: string | undefined) => lead.models.find(m => m.id === id)?.label
   const roles = (s?.roles ?? []).map(r => ({ key: `role-${r.name}`, words: words('role', r.name, r.description, r.model, ...r.skills, r.file, r.source, r.off && 'off', r.web && 'web', r.prose && 'prose') }))
   const kinds = (s?.kinds ?? []).map(k => ({ key: `kind-${k.name}`, words: words('task type kind', k.name, k.description, k.workflow, k.file, k.source, k.off && 'off') }))
-  const projects = (s?.projects ?? []).map(p => ({ key: `project-${p.name}`, words: words('project repository', p.name, p.path, ...p.testCommands) }))
+  const projects = (s?.projects ?? []).map(p => ({ key: `project-${p.name}`, words: words('project repository', p.name, p.path, ...p.testSets.map(s => s.name)) }))
   const folders = (editor?.folders ?? []).slice(1).filter(f => !(s?.projects ?? []).some(p => samePath(p.path, f)) && !(s && samePath(f, s.root)))
   const scouts = view.scouts.map(x => ({ key: `scout-${x.name}`, words: words('scout', x.name, x.summary, x.every, x.model, x.findings, ...(x.projects ?? []), x.paused && 'paused') }))
   const own = editor?.models

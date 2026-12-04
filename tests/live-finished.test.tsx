@@ -23,7 +23,7 @@ const TASKS = [
   task('T-743', 'An answered question', { status: 'done', kind: 'investigation', runs: [{ started: iso(9), ended: iso(6) }], timeline: [] }),
 ]
 const view = (tasks: unknown[]) => ({ tasks: tasks as never[], checker: true, mode: 'auto' as const, max_parallel: 3 })
-const liveView = (tasks: unknown[]) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: ['npm test'], driving: true, checker: true, max_parallel: 3 } })
+const liveView = (tasks: unknown[]) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['npm test'] }], driving: true, checker: true, max_parallel: 3 } })
 
 test('T-771: a task merged 3m ago keeps a finished lane under the running ones; one merged 11m ago, failed or dropped ones get none', () => {
   const lanes = liveTaskLanes(view(TASKS), T0)

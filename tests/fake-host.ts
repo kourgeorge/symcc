@@ -59,7 +59,7 @@ export function memoryPanel(): PanelValues & { view: () => SymccView } {
   let opened = ''
   let tab = ''
   let scout = ''
-  let view = { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [] } as SymccView
+  let view = { tasks: [], working: [], scouts: [], mode: 'auto' } as SymccView
   return {
     readOpened: async () => opened,
     updateOpened: async f => void (opened = f(opened)),

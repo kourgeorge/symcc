@@ -26,7 +26,7 @@ may have moved.
    need not be a git repo. One board and one lead per workspace.
 2. **Repos stay where they are.** symcc copies nothing. The board keeps a table of projects,
    each a name and the path of a repo anywhere on disk (this replaces "folders below the
-   workspace"). The lead adds one only on your yes, in one call (path, name from the folder, test commands). A task names its project (for example `rubrica`). The worker
+   workspace"). The lead adds one only on your yes, in one call (path, name from the folder, test sets). A task names its project (for example `rubrica`). The worker
    copy is a git worktree of that repo, on a `symcc/<board-name>/T-n` branch, merged into that repo's own
    branch. symcc also stores optional per-project settings, such as a test command when it
    can't be guessed. The Live tab's Branches section has one block per repo with open tasks.
@@ -89,7 +89,7 @@ not part of this build.
 | Change | Where | Meaning |
 |---|---|---|
 | `project` | each task | The folder name below the workspace, for example `rubrica`. Missing: the task needs no repo (research or a note). |
-| Per-project settings | board | Only what can't be guessed, for example `test_commands` and `test_sets` for one repo. |
+| Per-project settings | board | Only what can't be guessed, for example `test_sets` for one repo. |
 
 The exact shape (a `projects` list or a settings map by folder name) is left to the data task.
 Decision 2 says symcc keeps no repo list, so only projects with settings would be stored.

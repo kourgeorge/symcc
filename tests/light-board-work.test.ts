@@ -164,7 +164,7 @@ test('T-1038: two hand-backs at once draw the view at most twice, both tasks wai
 test('T-1038: the view is drawn before a long check starts, and a lead change during the check draws at once', async () => {
   resetStore()
   const w = world()
-  const b = { ...board(false), test_commands: ['npm test'] }
+  const b = { ...board(false), test_sets: [{ name: 'always', commands: ['npm test'] }] }
   expect(find(b, 'T-2')!.live?.ask).toBeUndefined()
   await saveBoard(w.host, b)
   w.files.set(`${ROOT}/.symcc/worktrees/T-2/.git`, 'gitdir: x')

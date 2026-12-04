@@ -75,11 +75,11 @@ async function settingLinesHeard(leadTurns: () => Turn[], after: string, lines: 
 
 const ALL_PLAYABLE = ['voice', 'sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off']
 const viewOf = (more: Partial<PaneView> = {}) =>
-  ({ tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [], max_parallel: 3, max_minutes: 45, auto_retries: 2, archive_days: 14, open_on_start: true, notify_now: 'sound 2', notify_choices: ALL_PLAYABLE, on_here: true, ...more }) as PaneView
+  ({ tasks: [], working: [], scouts: [], mode: 'auto', max_parallel: 3, max_minutes: 45, auto_retries: 2, archive_days: 14, open_on_start: true, notify_now: 'sound 2', notify_choices: ALL_PLAYABLE, on_here: true, ...more }) as PaneView
 const settingOf = (v: PaneView, name: string): PanelSetting => settingGroups(v).flatMap(g => g.settings).find(x => x.name === name)!
 
 test("the board's settings come in the board's categories with their hints, each in the board's words: label, what it does, default, range, its choices with what each means, and its value as stored and as the owner reads it", () => {
-  const v = viewOf({ mode: 'review', test_commands: ['npm test', 'npm run lint'], max_minutes: 90, archive_days: 0, checker: true })
+  const v = viewOf({ mode: 'review', max_minutes: 90, archive_days: 0, checker: true })
   const groups = settingGroups(v)
   expect(groups.map(g => [g.title, g.hint])).toEqual([
     ['Work', 'How work runs: the mode, how many workers, how long and how often they retry.'],
@@ -89,7 +89,7 @@ test("the board's settings come in the board's categories with their hints, each
   ])
   expect(groups.map(g => g.settings.map(x => x.name))).toEqual([
     ['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled'],
-    ['test_commands', 'test_sets', 'test_minutes', 'tests_with_changes', 'checker'],
+    ['test_sets', 'test_minutes', 'tests_with_changes', 'checker'],
     ['scout_findings'],
     ['notify', 'open_on_start', 'archive_days'],
   ])
@@ -112,7 +112,6 @@ test("the board's settings come in the board's categories with their hints, each
   expect(settingOf(v, 'max_minutes')).toEqual({ name: 'max_minutes', label: 'Time per worker', kind: 'number', value: '90', shown: '90 min', about: settingAbout('max_minutes'), default: '45', range: '5-600', min: 5, max: 600, isDefault: false })
   expect(settingOf(v, 'max_parallel')).toMatchObject({ value: '3', shown: '3', isDefault: true })
   expect([settingOf(v, 'archive_days').shown, settingOf(viewOf(), 'archive_days').shown, settingOf(viewOf({ archive_days: 1 }), 'archive_days').shown]).toEqual(['never', '14 days', '1 day'])
-  expect(settingOf(v, 'test_commands')).toMatchObject({ value: 'npm test\nnpm run lint', lines: ['npm test', 'npm run lint'], shown: 'npm test · npm run lint', isDefault: false })
   expect(settingOf(v, 'test_sets')).toMatchObject({ kind: 'sets', value: '', shown: 'none', isDefault: true })
   const sets = [{ name: 'site', when: ['site/'], commands: ['sh tests/build-site.sh'] }]
   expect(settingOf(viewOf({ test_sets: sets }), 'test_sets')).toMatchObject({ value: JSON.stringify(sets), shown: 'site [site/]: sh tests/build-site.sh', isDefault: false })
@@ -181,15 +180,15 @@ test("the task types say where each comes from as the roles do; symcc's own are 
   expect([kinds[1]!.description, kinds[1]!.body, kinds.at(-1)!.warning]).toEqual(['our bugs', 'Fix it.', "your file can't be read: no description"])
 })
 
-test("the projects are the board's table, each with its own test commands and how many open tasks name it", () => {
+test("the projects are the board's table, each with its own test sets and how many open tasks name it", () => {
   const task = (id: string, status: string, project?: string) => ({ id, title: id, status, details: '', attempts: 0, created_at: '', updated_at: '', ...(project ? { project } : {}) })
   const v = viewOf({
-    projects: { api: { path: '/src/api', test_commands: ['npm test'] }, web: { path: '/src/web' } },
+    projects: { api: { path: '/src/api', test_sets: [{ name: 'always', commands: ['npm test'] }] }, web: { path: '/src/web' } },
     tasks: [task('T-1', 'doing', 'api'), task('T-2', 'todo', 'api'), task('T-3', 'done', 'api'), task('T-4', 'backlog', 'web'), task('T-5', 'todo')] as never,
   })
   expect(panelProjects(v)).toEqual([
-    { name: 'api', path: '/src/api', testCommands: ['npm test'], openTasks: 2 },
-    { name: 'web', path: '/src/web', testCommands: [], openTasks: 1 },
+    { name: 'api', path: '/src/api', testSets: [{ name: 'always', commands: ['npm test'] }], openTasks: 2 },
+    { name: 'web', path: '/src/web', testSets: [], openTasks: 1 },
   ])
   expect(panelProjects(viewOf())).toEqual([])
 })
@@ -250,17 +249,12 @@ test("the Safety part says what serve runs with: the three switches as serve was
   expect([on.safety.sandbox, on.safety.writable, on.agents]).toEqual(['on', ['/home/u/.npm'], { id: 'copilot', name: 'GitHub Copilot' }])
 }, 60_000)
 
-test("a setting changed on the page goes as /symcc-settings NAME VALUE does: the board's file and the page follow, test commands come as lines, the lead hears of a change to the work; an unknown setting or a value it can't read asks nothing of the board", async () => {
+test("a setting changed on the page goes as /symcc-settings NAME VALUE does: the board's file and the page follow, the lead hears of a change to the work; an unknown setting or a value it can't read asks nothing of the board", async () => {
   await withSession(async (s, repo, { leadTurns }) => {
     const board = async () => JSON.parse(await readFile(`${repo}/.symcc/board.json`, 'utf8')) as Record<string, unknown>
     await s.command('symcc-init')
     await leadReads(s, leadTurns, 'hello')
     expect(await s.setting({ name: 'max_parallel', value: '5' })).toEqual({ ok: true, text: 'max_parallel set to 5' })
-    expect(await s.setting({ name: 'test_commands', value: ['npm test', ' ', 'npm run lint'] })).toEqual({ ok: true, text: 'test_commands set to ["npm test","npm run lint"]' })
-    expect((await board()).test_commands).toEqual(['npm test', 'npm run lint'])
-    // one line is one shell command, whatever it holds
-    expect(await s.setting({ name: 'test_commands', value: ['[ -f a ] && cd web && npm test'] })).toEqual({ ok: true, text: 'test_commands set to ["[ -f a ] && cd web && npm test"]' })
-    expect((await board()).test_commands).toEqual(['[ -f a ] && cd web && npm test'])
     const sets = [{ name: 'site', when: ['site/'], commands: ['sh tests/build-site.sh'] }]
     expect((await s.setting({ name: 'test_sets', value: JSON.stringify(sets) })).ok).toBe(true)
     expect((await board()).test_sets).toEqual(sets)
@@ -270,17 +264,14 @@ test("a setting changed on the page goes as /symcc-settings NAME VALUE does: the
     expect((await s.setting({ name: 'mode', value: 'review' })).text).toMatch(/^mode set to approve merge: /)
     expect(await s.setting({ name: 'checker', value: 'on' })).toEqual({ ok: true, text: 'checker set to on' })
     expect(await s.setting({ name: 'max_parallel', value: 'many' })).toEqual({ ok: false, text: 'max_parallel must be a whole number, 1-8' })
-    expect(await s.setting({ name: 'branch', value: 'main' })).toEqual({ ok: false, text: 'There is no setting called branch; settings are: test_commands, test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled' })
+    expect(await s.setting({ name: 'branch', value: 'main' })).toEqual({ ok: false, text: 'There is no setting called branch; settings are: test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled' })
     expect([(await board()).max_parallel, (await board()).mode, (await board()).checker]).toEqual([5, 'review', true])
     const shown = (name: string) => s.view().settings?.groups.flatMap(g => g.settings).find(x => x.name === name)
     await until(() => shown('max_parallel')?.value === '5' && shown('checker')?.value === 'on', 10_000, 'the page to show the new values')
-    expect(shown('test_commands')).toMatchObject({ lines: ['[ -f a ] && cd web && npm test'], isDefault: false })
     // each change reaches the lead once, none is lost
     await leadReads(s, leadTurns, 'anything new?')
     const told = [
       'max_parallel set to 5',
-      'test_commands set to ["npm test","npm run lint"]',
-      'test_commands set to ["[ -f a ] && cd web && npm test"]',
       'test_sets set to [{"name":"site","when":["site/"],"commands":["sh tests/build-site.sh"]}]',
       'test_sets set to none',
       'mode set to approve merge: ',
@@ -335,7 +326,7 @@ test("a role's fields from the page are the roles tool's: web is its tools, pros
   expect(defInput('kind', 'investigation', { workflow: 'code' })).toEqual({})
 })
 
-test("a project changed on the page goes as the lead's settings tool with a project: added under its folder's name, its test commands set, moved, removed, a taken name or a folder that is no repository refused in the engine's words; the page lists it, and the lead hears of each change", async () => {
+test("a project changed on the page goes as the lead's settings tool with a project: added under its folder's name, its test sets set, moved, removed, a taken name or a folder that is no repository refused in the engine's words; the page lists it, and the lead hears of each change", async () => {
   const base = await realpath(await mkdtemp('/tmp/symcc-settings-projects-'))
   const [api, web] = [await scratchRepo(`${base}/api`), await scratchRepo(`${base}/web`)]
   await mkdir(`${base}/board`)
@@ -345,17 +336,17 @@ test("a project changed on the page goes as the lead's settings tool with a proj
         await s.command('symcc-init')
         await leadReads(s, leadTurns, 'hello')
         expect(await s.project({ action: 'add', name: '', path: api })).toEqual({ ok: true, text: `project api added: ${api}` })
-        expect(await s.project({ action: 'tests', name: 'api', testCommands: ['npm test'] })).toEqual({ ok: true, text: 'api: tests: npm test' })
+        expect(await s.project({ action: 'tests', name: 'api', testSets: [{ name: 'always', commands: ['npm test'] }] })).toEqual({ ok: true, text: 'api: test sets: always [always]: npm test' })
         expect((await s.project({ action: 'add', name: 'api', path: web })).text).toContain("Nothing changed: the project name 'api' is taken")
         expect(await s.project({ action: 'add', name: 'docs', path: `${base}/nowhere` })).toEqual({ ok: false, text: `Nothing changed: ${base}/nowhere does not exist` })
         expect(await s.project({ action: 'add', name: 'notes', path: root })).toEqual({ ok: false, text: `Nothing changed: ${root} is not a git repo` })
         expect(await s.project({ action: 'path', name: 'api', path: web })).toEqual({ ok: true, text: `project api now points at ${web}` })
         await until(() => s.view().settings?.projects[0]?.path === web && !!s.view().settings?.workspace, 10_000, 'the page to list the project')
-        expect(s.view().settings!.projects).toEqual([{ name: 'api', path: web, testCommands: ['npm test'], openTasks: 0 }])
+        expect(s.view().settings!.projects).toEqual([{ name: 'api', path: web, testSets: [{ name: 'always', commands: ['npm test'] }], openTasks: 0 }])
         await leadReads(s, leadTurns, 'anything new?')
-        const told = [`project api added: ${api}`, 'api: tests: npm test', `project api now points at ${web}`]
+        const told = [`project api added: ${api}`, 'api: test sets: always [always]: npm test', `project api now points at ${web}`]
         expect(await settingLinesHeard(leadTurns, 'hello', told)).toEqual(told.map(() => 1))
-        expect(await s.project({ action: 'tests', name: 'nope', testCommands: [] })).toMatchObject({ ok: false })
+        expect(await s.project({ action: 'tests', name: 'nope', testSets: [] })).toMatchObject({ ok: false })
         expect(await s.project({ action: 'remove', name: 'api' })).toEqual({ ok: true, text: 'project api removed' })
         await until(() => s.view().settings?.projects.length === 0, 10_000, 'the project gone from the page')
       },

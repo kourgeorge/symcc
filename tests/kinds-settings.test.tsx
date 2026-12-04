@@ -23,7 +23,7 @@ const PANE = {
   props: { title: `${ICON} symcc board · symcc`, isFocused: false, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
 } as const
 
-const VIEW = { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'review', test_commands: [] } }, tab: 'settings' }
+const VIEW = { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'review' } }, tab: 'settings' }
 
 /**
  * A fake kinds folder: `mine` is the project's .symcc/kinds (file name -> text); the built-in task types are the real ones (kinds/index.ts).

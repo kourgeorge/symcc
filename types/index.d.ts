@@ -36,7 +36,7 @@ export type SymccRun = {
   ended_by?: SymccRunEnd
   /** a short note on how it ended, worded like the task's timeline lines, e.g. "merged" or "the task was changed (details)" */
   ended_note?: string
-  /** T-721: when this try failed its tests, the test command that failed (one of the board's test_commands) */
+  /** T-721: when this try failed its tests, the test command that failed (one of the board's test set commands) */
   failed_command?: string
   /** T-721: and the failing tests' names read from its output (at most FAILED_TESTS_KEPT, long names cut); missing when none could be read */
   failed_tests?: string[]
@@ -245,5 +245,4 @@ export type SymccView = {
   working: { task: string; since: number }[]
   scouts: SymccScout[]
   mode: SymccMode
-  test_commands: string[]
 }

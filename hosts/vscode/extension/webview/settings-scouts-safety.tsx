@@ -231,13 +231,13 @@ export function Writable({ ctx }: { ctx: Ctx }) {
 export function MergeChecks({ ctx }: { ctx: Ctx }) {
   const all = ctx.view.settings?.groups.flatMap(g => g.settings) ?? []
   const get = (name: string) => all.find(x => x.name === name)
-  const tests = get('test_commands')
+  const tests = get('test_sets')
   const checker = get('checker')
   const untested = get('tests_with_changes')
   const mode = get('mode')
-  const testsOn = !!tests && (tests.lines?.length ?? (tests.value ? 1 : 0)) > 0
+  const testsOn = !!tests && !!tests.value
   const rows: { on: boolean; label: string; text: string; key: string; link: string }[] = [
-    { on: testsOn, label: 'Tests', text: testsOn ? (tests?.lines?.join(' · ') ?? tests?.value ?? '') : 'none: changes merge untested', key: 'board-test_commands', link: 'Test commands' },
+    { on: testsOn, label: 'Tests', text: testsOn ? (tests?.shown ?? '') : 'none: changes merge untested', key: 'board-test_sets', link: 'Test sets' },
     { on: checker?.value === 'on', label: 'Checker', text: checker?.choices?.find(c => c.value === checker.value)?.note ?? checker?.shown ?? '', key: 'board-checker', link: 'Checker' },
     { on: !!untested && untested.value !== 'off', label: 'Code without tests', text: untested?.choices?.find(c => c.value === untested.value)?.note ?? untested?.shown ?? '', key: 'board-tests_with_changes', link: 'Code without tests' },
     { on: ctx.view.mode === 'review', label: 'Your approval', text: ctx.view.mode === 'review' ? 'finished work waits for you to approve it' : `none asked in ${mode?.shown ?? ctx.view.mode} mode`, key: 'board-mode', link: 'Mode' },

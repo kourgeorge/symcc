@@ -47,7 +47,7 @@ export function focusStops(node: unknown): string[] {
 export const headingFocused = (focused: string | undefined) => focused?.startsWith('group:') ?? false
 
 /** A line of the Roles or Kinds table (T-918), whose ❯ follows the focus. */
-const tableRow = (key: string | undefined) => !!key && /^(roleRow|kindRow|testset|testset-new|testcmd|testcmd-new):/.test(key)
+const tableRow = (key: string | undefined) => !!key && /^(roleRow|kindRow|testset|testset-new):/.test(key)
 
 /** Notes that the focus moved to `to`; on the Settings page (its rows include group headings) a move between a
  *  heading and any other element redraws the page, so its key line follows the focus. */

@@ -23,7 +23,7 @@ function task(id: string, status: string, msAgo: number) {
 }
 
 function viewOf(tasks: unknown[]): SymccView {
-  return { tasks, working: [], scouts: [], mode: 'auto', test_commands: [] } as unknown as SymccView
+  return { tasks, working: [], scouts: [], mode: 'auto' } as unknown as SymccView
 }
 
 test('T-891: every finished task is slimmed, old or just finished; open ones stay whole', () => {

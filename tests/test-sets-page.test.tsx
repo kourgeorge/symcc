@@ -20,7 +20,7 @@ const NODE: TestSet = { name: 'node', when: ['hosts/'], commands: ['sh tests/nod
 /** The board view with test sets, and a project with its own. */
 const view = (extra: Record<string, unknown> = {}) => ({
   shape: 'view-1',
-  value: { ...BOARD_VIEW.value, test_sets: [SITE, ALL], projects: { web: { path: '/p/web', test_sets: [NODE] }, api: { path: '/p/api', test_commands: ['npm test'] } }, ...extra },
+  value: { ...BOARD_VIEW.value, test_sets: [SITE, ALL], projects: { web: { path: '/p/web', test_sets: [NODE] }, api: { path: '/p/api' } }, ...extra },
 })
 
 /** A fake board.json: a save (a temp file, then mv over it) is kept, so the next read sees it. */
@@ -44,10 +44,10 @@ function boardFile(on: On, board: Record<string, unknown>) {
     if (argv[0] === 'mv' && src! in temp && fileOf(dest!)) files[fileOf(dest!)!] = temp[src!]!
     return { value: ran() }
   })
-  return () => JSON.parse(files['/board.json']!) as Record<string, unknown> & { test_sets?: TestSet[]; projects?: Record<string, { test_sets?: TestSet[]; test_commands?: string[]; path?: string }> }
+  return () => JSON.parse(files['/board.json']!) as Record<string, unknown> & { test_sets?: TestSet[]; projects?: Record<string, { test_sets?: TestSet[]; path?: string }> }
 }
 
-const BOARD = { tasks: [], mode: 'auto', test_commands: ['npm test'], test_sets: [SITE, ALL], projects: { web: { path: '/p/web', test_sets: [NODE] }, api: { path: '/p/api', test_commands: ['npm test'] } } }
+const BOARD = { tasks: [], mode: 'auto', test_sets: [SITE, ALL], projects: { web: { path: '/p/web', test_sets: [NODE] }, api: { path: '/p/api' } } }
 
 /** The panel on Settings (every group open) with its Test sets page opened; the board's file is kept in memory. */
 async function open($: Engine, on: On, surface: 'terminal' | 'vscode', board: Record<string, unknown> = BOARD, v = view()) {
@@ -196,7 +196,6 @@ test('T-1361: a new set is added from its boxes; a bad value stays under its box
   await ui.input({ key: 'testset-commands', text: 'sh lint.sh\nsh lint2.sh', kind: 'change' })
   await ui.press({ key: 'testset-save' })
   expect(saved().test_sets).toEqual([SITE, ALL, { name: 'lint', when: ['src/', 'tests/'], commands: ['sh lint.sh', 'sh lint2.sh'] }])
-  expect(saved().test_commands).toEqual(['npm test'])
   // the page is back at the table
   expect(await ui.find({ key: 'testset-save' })).toBeUndefined()
   await ui.unmount()
@@ -267,7 +266,7 @@ test('T-1361: a project\'s sets are on the same page under its name, and are add
   await ui.input({ key: 'testset-name', text: 'api-tests', kind: 'change' })
   await ui.input({ key: 'testset-commands', text: 'npm run api', kind: 'change' })
   await ui.press({ key: 'testset-save' })
-  expect(saved().projects!.api).toEqual({ path: '/p/api', test_commands: ['npm test'], test_sets: [{ name: 'api-tests', commands: ['npm run api'] }] })
+  expect(saved().projects!.api).toEqual({ path: '/p/api', test_sets: [{ name: 'api-tests', commands: ['npm run api'] }] })
   expect(saved().test_sets).toEqual([SITE, ALL])
   // change web's set
   await ui.press({ key: 'testset:web:0' })

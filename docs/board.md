@@ -155,14 +155,12 @@ The board shows every task, what it is doing now and what it did. This page cove
   (`Workers at once`), dot leaders, then the value, all values in one column (`45 min`,
   `auto merge`). The row has no default or range. A help area under a thin rule shows
   the focused row only: what it means, then its name (the one `/symcc-settings NAME VALUE`
-  takes), default and range; on a group heading it shows a one-line hint. The Test commands and Test sets
-  rows show a short summary, never the JSON list: `none`, the one command cut to fit with `…`, or
-  `3 commands: <first command>…`; `2 sets: code, site` (the set names). Focus one of them and the help area lists
-  every command on its own numbered line (`1. npm test`) or every set on its own line
-  (`site [site/]: sh tests/build-site.sh`), each cut to the panel width; the edit box still takes and shows the JSON list. The rows are
+  takes), default and range; on a group heading it shows a one-line hint. The Test sets
+  row shows a short summary, never the JSON list: `none`, or `2 sets: code, site` (the set names). Focus it and the help area lists
+  every set on its own line (`site [site/]: sh tests/build-site.sh`; a set with no `when` reads `[always]`), each cut to the panel width. The rows are
   grouped under short headings (names below are the setting names):
   - **Work**: `mode`, `max_parallel`, `max_minutes`, `auto_retries`, `enabled`
-  - **Checks before merging**: `test_commands`, `test_sets` (named sets of test commands, each run only when a change touches the files its `when` lists; none by default), `test_minutes` (how many minutes each test
+  - **Checks before merging**: `test_sets` (named sets of the commands that must pass before a merge, each run only when a change touches the files its `when` lists; a set with no `when` always runs, before every merge; none by default), `test_minutes` (how many minutes each test
     command may run before merging, a whole number from 1 to 120, 10 by default; any other value
     is refused), `tests_with_changes`, `checker`
   - **Workers**: the **Roles** and **Task types** rows (org-mem is on the Live tab, see
@@ -179,9 +177,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   `settings` tool and `/symcc-settings` text always list every setting under the same
   headings. Enter on a row changes it: `open_on_start`,
   `checker` and `enabled` flip on/off; `mode`, `notify`, `scout_findings` and `tests_with_changes` open a pick list (paused / approve merge
-  / auto merge; only the notify choices this computer can play; off / ask / review); numbers open an edit box (the typed line is one
-  command, run as one shell line, so `cd web && npm test` works as in a shell; several commands go in a list,
-  `["npm test", "npm run lint"]`, up to 5; `none` clears them). **Test commands** is not an edit box: it
+  / auto merge; only the notify choices this computer can play; off / ask / review); numbers open an edit box. **Test sets** is not an edit box: it
   opens its own page (see below). Every box starts with one dim sentence on what the
   setting does (a number's range is in it), then an empty line; in a pick list each choice has a short dim note
   after it, or under it when the line is too narrow, e.g. `paused`: "nothing starts; running work stops". VS Code
@@ -199,7 +195,7 @@ The board shows every task, what it is doing now and what it did. This page cove
     all    always            claude plugin test .
   ```
 
-  **WHEN** lists the files or folders that make the set run (`always` when it has none);
+  **WHEN** lists the files or folders that make the set run (`always` when it has none: it runs before every merge);
   **COMMANDS** lists its commands, split by ` ; `. The board's sets come first, then each
   project's own sets under the project's name (a project's sets replace the board's for its
   tasks). Each group ends with **+ New test set** and **Edit as JSON**. The keys: Enter edits
@@ -210,29 +206,6 @@ The board shows every task, what it is doing now and what it did. This page cove
   `README.md`; empty means always) and **Commands** takes one command per line, or
   comma-separated, up to 5. A bad value is refused under its box with the reason, e.g.
   "a test set needs at least one command", and nothing is saved. Up to 10 sets are kept.
-- Under **Checks before merging**, Enter (or a click) on the **Test commands** row opens the
-  **Test commands** page (terminal, VS Code and OpenCode), a clear page instead of one JSON line. Its top says what
-  they are (every command must pass before a change merges, run in order; test sets add more for matching
-  files) and how many there are (e.g. `4 test commands`, or `no test commands`), then one numbered line per command, as
-  plain text (no JSON quotes or escapes):
-
-  ```
-    #   COMMAND
-  ❯ 1.  npm test
-    2.  npm run lint
-  ```
-
-  The board's commands come first, then each project's own commands under the project's name (a project's
-  commands replace the board's for its tasks). A command too long for the panel is cut with `…` on the
-  terminal and in OpenCode, and the focused one is shown whole under the table; VS Code wraps it. Each group ends with
-  **+ New command** and **Edit as list**. The keys: Enter edits the command under the cursor (a box with the
-  command as plain text, then Save; OpenCode asks Change or Delete first), `n` adds a command, `x` deletes one
-  (it asks "Delete test command 2: npm run lint?" first), `r` opens **Edit as list** (the commands as a JSON list,
-  `["npm test", "npm run lint"]`, for a quick paste; `none` clears them), ↑↓ move, `b` goes back. An empty
-  command is refused ("a test command can't be empty"), and so is a 6th one ("up to 5 test commands are kept
-  (there are 5 already): delete one first"); nothing is saved then. A save goes the same way as
-  `/symcc-settings test_commands ...` (and `/symcc-settings project NAME test_commands ...` for a project), so
-  the stored list and the lead's settings tool don't change.
 - Under **Workers**, the **Roles** row says how many worker roles there are (e.g.
   `6 roles · 1 off`). Enter (or a click) on it opens the **Roles** page, a table with one
   line per role:
@@ -313,7 +286,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   pick: their name fixes it. On OpenCode, Enter on the Workflow box switches to the next one
   (sent with the save as `workflow`).
 - Typed form: `/symcc-settings max_parallel 5`, `/symcc-settings notify sound 2`,
-  `/symcc-settings mode review`, `/symcc-settings test_commands "npm test"`. A wrong name
+  `/symcc-settings mode review`, `/symcc-settings test_minutes 20`. A wrong name
   or value says why, e.g. `max_parallel must be a whole number, 1-8`.
 - `notify` is `voice` ("symcc: T-3 done", "my app: T-5 needs you" out loud: the project folder's name comes
   first, with dashes, underscores and dots said as spaces, and only its first three words when it is long),
@@ -569,7 +542,7 @@ words as bold headings with the same spacing):
   type at the right end; the `⏱` time is left out, since line 2 shows the time, and the type goes when the row is too narrow). One header row above all the lanes names the stations in full words (`work check queue tests
   done`, with `you` when a task waits for you), so every train lines up under it. VS Code has no legend line and no
   folding sections: the headings are plain bold words. Status is split into Mode (with a `change` link), Scouts, Branch
-  and Tests rows (Tests lists the board's commands, then each project's, with a warning like `api: no test command` for each
+  and Tests rows (Tests counts the board's test sets (`2 sets`), then each project's, with a warning like `api: no test command` for each
   project with none, as the banner does); Organizational memory is one line with an `All notes` link. When nothing runs: `All done`, `Up next
   from the backlog`, and one primary `Tell the lead` button. On a narrow panel the train and header shrink together.
 - The second row has no bar, only numbers about this task:

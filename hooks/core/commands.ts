@@ -226,15 +226,14 @@ export function parseCommand(command: string, args: string, current: SymccMode =
         return use(defUsage(def, name))
       }
       // T-1361: /<name>-settings project <name> test_sets <JSON|none>: one project's own test sets (the Test sets page's save);
-      // T-1391: the same with test_commands <JSON list, one line or none> (the Test commands page's save)
       if (defWord === 'project') {
         const rest = s.replace(/^\S+\s+\S+\s+\S+\s*/, '').trim()
         const which = (words[2] ?? '').toLowerCase()
-        if (words.length >= 4 && (which === 'test_sets' || which === 'test_commands')) {
+        if (words.length >= 4 && which === 'test_sets') {
           const r = parseSettingValue(which, rest)
           return r.ok ? { kind: 'set', setting: which, input: { project: words[1]!, ...r.input } } : { kind: 'bad', message: r.message }
         }
-        return use(`/${name}-settings project <name> test_sets <JSON list or none> or project <name> test_commands <command, JSON list or none>`)
+        return use(`/${name}-settings project <name> test_sets <JSON list or none>`)
       }
       if (defWord === 'git') return words.length === 2 && words[1]!.toLowerCase() === 'check' ? { kind: 'check-git' } : words.length === 2 && words[1]!.toLowerCase() === 'setup' ? { kind: 'setup-git' } : use(`/${name}-settings git setup (git init on main if there is no repo, a .gitignore and a first commit; never pushes), or /${name}-settings git check (look at git again)`)
       if (defWord === 'orgmem') {

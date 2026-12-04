@@ -448,7 +448,7 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
     made.push(candidate)
   }
   let testsRun = mode === 'finish' || candidate !== head || retest
-  // T-1317: the test commands for the files this task changed: test_commands, plus the test sets whose `when` matches (a project's own replace the board's)
+  // T-1317: the test commands for the files this task changed: the test sets with no `when` and those whose `when` matches (a project's own replace the board's)
   const cmds = testCommandsFor(b, t, changed)
   // T-1358: which test sets ran and which were skipped, saved on the try (only when the board or project has test sets)
   const plan = hasTestSets(b, t) ? testPlan(b, t, changed) : []

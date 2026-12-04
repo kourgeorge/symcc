@@ -35,7 +35,7 @@ const TASK = (timeline = TIMELINE, runs: unknown[] = AGENT_RUNS) =>
   }) as unknown as SymccTask
 
 const seed = (on: Parameters<typeof seedBoard>[0], t: SymccTask) => {
-  seedBoard(on, { opened: t.id, view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: [] } } })
+  seedBoard(on, { opened: t.id, view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'auto', home_branch: 'main' } } })
   on('fs.read', (_, e, next) => (e.path.endsWith(CHECKER_FILE) ? readText(CHECKER_FULL) : e.path.endsWith(REPORT_FILE) ? readText(WORKER_REPORT) : next(e)))
   on('fs.exists', () => ({ value: false }))
   on('ui.toast', () => ({ value: undefined }))
@@ -171,7 +171,7 @@ const THREE = () =>
   }) as unknown as SymccTask
 
 test('T-1104: the Claude Code panel with three tries: one ▍Report, six pressable agent lines, press a checker line to read it, key 2 for try 2', async ($, on) => {
-  seedBoard(on, { opened: 'T-505', view: { shape: 'view-1', value: { tasks: [THREE()], working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: [] } } })
+  seedBoard(on, { opened: 'T-505', view: { shape: 'view-1', value: { tasks: [THREE()], working: [], scouts: [], mode: 'auto', home_branch: 'main' } } })
   on('fs.read', (_, e, next) => {
     const m = /T-505-try-(\d)(-checker)?\.md$/.exec(e.path)
     return m ? readText(`${m[2] ? 'CHECKER' : 'WORKER'} text of try ${m[1]}`) : next(e)

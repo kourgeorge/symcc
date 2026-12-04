@@ -472,7 +472,7 @@ happened to it meanwhile), or the lead is told it landed.
 | Limit | Value |
 |---|---|
 | One test command | `test_minutes` (10 by default; raise it for a slow suite, e.g. "set test_minutes to 20") |
-| The whole turn (catch up, tests, merge) | `test_minutes` for each test command (at least one; counted from all the commands of `test_commands` and `test_sets`, each once) plus 5 minutes for git and the board: 15 minutes with one command by default, 35 with three |
+| The whole turn (catch up, tests, merge) | `test_minutes` for each test command (at least one; counted from all the commands of all the `test_sets`, each once) plus 5 minutes for git and the board: 15 minutes with one command by default, 35 with three |
 | Waiting in the queue | Does not count: the limit starts at the task's own turn, so each task has its own limit and the queue keeps moving |
 | A stale queue entry (left by a session that died) | Older than twice `test_minutes`: cleared by itself |
 
@@ -542,16 +542,15 @@ to run one test file in its `CLAUDE.md` (or `AGENTS.md`) the same way.
 When the board (or the task's project) has `test_sets`, the task page says which tests each
 try ran. Under each try in "Time and cost" there is a `tests:` line, for example:
 
-    tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)
+    tests: always ✓ · site ✓ · node (skipped: no hosts/ file changed)
 
-`test_commands` is the board's plain test commands, then each test set follows by name, in
-order. A part that ran shows ✓ when it passed and ✗ when it failed; parts after a failing one
+The sets follow by name, in their order (a set with no `when`, like one named `always`, runs for every change). A part that ran shows ✓ when it passed and ✗ when it failed; parts after a failing one
 get no mark. A set that did not run says why, such as "skipped: no hosts/ file changed" (none
 of the files in its `when` list changed). When the run was skipped because this exact code had
 already passed, the line ends with "not run again: this exact code already passed".
 
 The task page's **Tests** row shows the same words for the latest try, labelled with its try,
-for example `try 2: test_commands ✓ · site ✓`. If the latest try has no saved test run yet,
+for example `try 2: always ✓ · site ✓`. If the latest try has no saved test run yet,
 there is no Tests row, so an older try's result never looks current. A board or project with
 no test sets shows neither the line nor the row.
 
@@ -1016,7 +1015,7 @@ skills: [code-review]
     for agents: `CLAUDE.md`, `AGENTS.md`, `roles/*.md`, scout files, an app's prompt files
     (anything under a `prompts/`, `prompt/`, `instructions/` or `system-prompts/` folder) and
     other prompt files count as code. So a prose-only role can never merge code.
-  - **Tests:** the same as for any role: `test_commands` plus the `test_sets` whose `when`
+  - **Tests:** the same as for any role: the `test_sets` with no `when` plus those whose `when`
     matches the changed files (so a docs-only change runs only the sets that list docs). (The
     checker already skips a change that is only prose, for every role.)
   - **Prompt:** its worker is told to check its facts and links instead of running tests (in

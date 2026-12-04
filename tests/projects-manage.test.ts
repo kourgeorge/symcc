@@ -167,9 +167,9 @@ test('adding the missing project clears the scout warning; another project does 
   expect(scoutState.get('docs')?.warning ?? '').not.toContain('unknown project')
 })
 
-test('the Settings value lists each project as name -> path with its test commands', () => {
-  const b = { ...emptyBoard(), test_commands: ['npm test'], projects: { api: { path: '/code/api', test_commands: ['pytest'] }, web: { path: '/code/web' } } }
-  expect(settingWithProjects(b, 'test_commands')).toBe('npm test · api → /code/api: pytest · web: no test command (/code/web)')
+test('the Settings value lists each project as name -> path with its test sets', () => {
+  const b = { ...emptyBoard(), test_sets: [{ name: 'always', commands: ['npm test'] }], projects: { api: { path: '/code/api', test_sets: [{ name: 'always', commands: ['pytest'] }] }, web: { path: '/code/web' } } }
+  expect(settingWithProjects(b, 'test_sets')).toBe('always [always]: npm test · api → /code/api: always [always]: pytest · web: no test command (/code/web)')
 })
 
 test('the Branches section draws one block per repo, each task hanging off its own repo line; one repo is as before', () => {
@@ -214,10 +214,10 @@ test('readBranches: a repo block reads its open tasks branch, not an old done ta
 
 test('T-1212: a project with test commands but no path can be given a path', async () => {
   const { w } = await world({ '/code/api': { top: '/real/api' }, '/real/api': { top: '/real/api' } })
-  await change(w.host, b => ({ ...b, projects: { api: { test_commands: ['pytest'] } } }) as never)
+  await change(w.host, b => ({ ...b, projects: { api: { test_sets: [{ name: 'always', commands: ['pytest'] }] } } }) as never)
   const r = await set(w, { project: 'api', path: '/code/api' })
   expect(r.error).toBe(undefined)
-  expect((await load(w.host)).projects).toEqual({ api: { test_commands: ['pytest'], path: '/real/api' } })
+  expect((await load(w.host)).projects).toEqual({ api: { test_sets: [{ name: 'always', commands: ['pytest'] }], path: '/real/api' } })
   expect(S.projects.api).toBe('/real/api')
 })
 
@@ -275,9 +275,9 @@ test('a path alone adds the project named after its folder; clash, tests and rep
   const clash = await set(w, { path: '/work/api' })
   expect(clash.error ?? '').toContain("use the name 'work-api'")
   expect((await load(w.host)).projects).toEqual({ api: { path: '/code/api' } })
-  // project + path + test_commands are saved together
-  expect((await set(w, { project: 'work-api', path: '/work/api', test_commands: ['npm test'] })).error).toBe(undefined)
-  expect((await load(w.host)).projects?.['work-api']).toEqual({ path: '/work/api', test_commands: ['npm test'] })
+  // project + path + test_sets are saved together
+  expect((await set(w, { project: 'work-api', path: '/work/api', test_sets: [{ name: 'always', commands: ['npm test'] }] })).error).toBe(undefined)
+  expect((await load(w.host)).projects?.['work-api']).toEqual({ path: '/work/api', test_sets: [{ name: 'always', commands: ['npm test'] }] })
   // a bad folder name is cleaned
   expect((await set(w, { path: '/code/My App' })).error).toBe(undefined)
   expect(S.projects['my-app']).toBe('/code/My App')
@@ -287,14 +287,14 @@ test('a path alone adds the project named after its folder; clash, tests and rep
   expect(JSON.stringify(again.changes)).toContain('/code/api is already the project api')
 })
 
-test('T-1236: the add answer names only the test commands that were saved', async () => {
+test('T-1236: the add answer names the test sets that were saved, with the commands cut to 5', async () => {
   const { w } = await world({ '/code/api': { top: '/code/api' } })
-  const r = await set(w, { path: '/code/api', test_commands: ['  npm test  ', '', '   ', 'a1', 'a2', 'a3', 'a4', 'a5'] })
+  const r = await set(w, { path: '/code/api', test_sets: [{ name: 'always', commands: ['  npm test  ', '', '   ', 'a1', 'a2', 'a3', 'a4', 'a5'] }] })
   expect(r.error).toBe(undefined)
   const text = JSON.stringify(r.changes)
-  expect(text).toContain('tests: npm test, a1, a2, a3, a4')
+  expect(text).toContain('tests: always')
   expect(text).not.toContain('a5')
-  expect((await load(w.host)).projects?.api?.test_commands).toEqual(['npm test', 'a1', 'a2', 'a3', 'a4'])
+  expect((await load(w.host)).projects?.api?.test_sets).toEqual([{ name: 'always', commands: ['npm test', 'a1', 'a2', 'a3', 'a4'] }])
 })
 
 test('T-1235: adding a project warns when org-mem topics start with its name', async () => {

@@ -2,7 +2,7 @@
 import type { SymccRun } from '../../types'
 import type { TestPlanItem } from './board-file'
 
-/** One part of a test run: test_commands or a test set, whether it ran, why it was skipped, and (when it ran) whether it passed. */
+/** One part of a test run: a test set, whether it ran, why it was skipped, and (when it ran) whether it passed. */
 export type RunTestPart = { name: string; ran: boolean; why?: string; ok?: boolean }
 
 /** A try's test run: its parts in order, and `same` when the run was skipped because this exact code already passed (T-527). */
@@ -50,7 +50,7 @@ export function testsSegs(t: RunTests): { text: string; color: string }[] {
   return [...parts, ...(t.same ? [{ text: ' · not run again: this exact code already passed', color: 'inactive' }] : [])]
 }
 
-/** The short line a task page shows: "tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)". */
+/** The short line a task page shows: "tests: always ✓ · site ✓ · node (skipped: no hosts/ file changed)". */
 export const testsLine = (t: RunTests): string => `tests: ${testsSegs(t).map(s => s.text).join('')}`
 
 /** The runs with the last try's test run set to `tests` (no tests or no try: the runs as they are). */

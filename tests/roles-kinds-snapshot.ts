@@ -33,11 +33,13 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["2 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -284,11 +286,13 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["2 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -542,11 +546,13 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["2 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -5097,11 +5103,13 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["2 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -5376,11 +5384,13 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["2 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -5662,11 +5672,13 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["2 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -6217,7 +6229,11 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
               {"type":"Text","props":{"color":"inactive"},"children":[" · ","built-in"]}
             ]
           },
-          {"type":"Text","props":{"bold":true,"color":"text"},"children":["a general coding task (code, tests, config) when no other task type fits (the default)"]}
+          {
+            "type": "Text",
+            "props": {"bold":true,"color":"text"},
+            "children": ["a general coding task (code, tests, config) when no other task type fits (the default)"]
+          }
         ]
       },
       {
@@ -6239,7 +6255,10 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
         "props": {"flexDirection":"column"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"suggestion"},"children":["▍","Body"]},
-          {"type":"Text","children":[{"type":"Text","props":{"color":"text"},"children":["The worker changes project files, which are committed, tested and merged."]}]}
+          {
+            "type": "Text",
+            "children": [{"type":"Text","props":{"color":"text"},"children":["The worker changes project files, which are committed, tested and merged."]}]
+          }
         ]
       },
       {
@@ -6292,7 +6311,11 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
               {"type":"Text","props":{"color":"inactive"},"children":[" · ","built-in"]}
             ]
           },
-          {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["a general coding task (code, tests, config) when no other task type fits (the default)"]}
+          {
+            "type": "Text",
+            "props": {"bold":true,"color":"text","weight":"semibold"},
+            "children": ["a general coding task (code, tests, config) when no other task type fits (the default)"]
+          }
         ]
       },
       {
@@ -6314,7 +6337,10 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
         "props": {"flexDirection":"column"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"suggestion","weight":"semibold"},"children":["▍","Body"]},
-          {"type":"Text","children":[{"type":"Text","props":{"color":"text"},"children":["The worker changes project files, which are committed, tested and merged."]}]}
+          {
+            "type": "Text",
+            "children": [{"type":"Text","props":{"color":"text"},"children":["The worker changes project files, which are committed, tested and merged."]}]
+          }
         ]
       },
       {
@@ -6375,7 +6401,11 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
               {"type":"Text","props":{"color":"inactive"},"children":[" · ","built-in"]}
             ]
           },
-          {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["a general coding task (code, tests, config) when no other task type fits (the default)"]}
+          {
+            "type": "Text",
+            "props": {"bold":true,"color":"text","weight":"semibold"},
+            "children": ["a general coding task (code, tests, config) when no other task type fits (the default)"]
+          }
         ]
       },
       {
@@ -6397,7 +6427,10 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
         "props": {"flexDirection":"column"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"suggestion","weight":"semibold"},"children":["▍","Body"]},
-          {"type":"Text","children":[{"type":"Text","props":{"color":"text"},"children":["The worker changes project files, which are committed, tested and merged."]}]}
+          {
+            "type": "Text",
+            "children": [{"type":"Text","props":{"color":"text"},"children":["The worker changes project files, which are committed, tested and merged."]}]
+          }
         ]
       },
       {

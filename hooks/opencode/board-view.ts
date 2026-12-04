@@ -27,7 +27,7 @@ import {
   rowStates, rowTitle, rowMark, TITLE_ROOM, fitRow, rowExtra, questionsLabel, archivedOf, archivedNote, wrapSegs, hintLineText,
   type KeyHint, type Seg, type BoardTask, intoOf, taskActions, taskAsks, fileWaitText, actionButtonLabel, packRows, type TaskAction, type TaskActionId,
   ownersTurn, shownStatus,
-  type SettingName, type SettingPage, type ScoutRunRecord, type RoleDef, type KindDef, type ScoutEditField, type DefAction, type DefEditField, type TaskVerb, settingsKeys, rolesKeys, kindsKeys, testSetsKeys, testCommandsKeys, type TestSet,
+  type SettingName, type SettingPage, type ScoutRunRecord, type RoleDef, type KindDef, type ScoutEditField, type DefAction, type DefEditField, type TaskVerb, settingsKeys, rolesKeys, kindsKeys, testSetsKeys, type TestSet,
   DEFAULT_ROLE, isCheckerRole, checkStepNow, taskPhase, choiceLines, DRIVE_HERE_LABEL, showsDriveButton,
   searchTasks, showsHeader, type BoardPage, groupLabel,
   LIVE_TABS, tabRow, LIVE_VIEW_KEYS, liveKeys, searchLine, modeButton, hintLines, roleKeys, rolePromptKeys,
@@ -50,7 +50,7 @@ import { orgMemKeys, orgMemOfTopic, type OrgMemNote } from '../core/org-mem'
 // T-798: the band, the Scouts tab and the Settings tab live in their own files (T-1251: the Live tab and the
 // Organizational memory page too); their names are re-exported here, so every client still imports the board's view
 // from this one file
-import { type DefDraft, defsIn, settingsPlace, editOf, defEditPage, rolePromptPage, defPage, defsList, settingsBody, testSetsBody, testCommandsBody, TEST_SETS_PAGE, TEST_COMMANDS_PAGE, SETTINGS_OPEN, defEditKeys, settingGroupOf, roleListIds } from './board-view-settings'
+import { type DefDraft, defsIn, settingsPlace, editOf, defEditPage, rolePromptPage, defPage, defsList, settingsBody, testSetsBody, TEST_SETS_PAGE, SETTINGS_OPEN, defEditKeys, settingGroupOf, roleListIds } from './board-view-settings'
 import { scoutsBody } from './board-view-scouts'
 import { orgMemPageTopic, orgMemIn, liveBody, orgMemBody } from './board-view-live'
 import type { TodayRange } from '../core/live-today'
@@ -202,7 +202,7 @@ export function parseViewFile(text: string | null | undefined): ViewFile | null 
       const ok = (x: Partial<TaskBranchFacts> | null) => !!x && typeof x === 'object' && typeof x.branch === 'string' && typeof x.into === 'string' && !!x.tip && typeof x.tip.sha === 'string' && Array.isArray(x.main) && Array.isArray(x.commits)
       rest.task_branches = Object.fromEntries(Object.entries(rest.task_branches).filter(([, x]) => ok(x as Partial<TaskBranchFacts> | null)))
     } else delete rest.task_branches
-    const view ={ ...rest, ...runs, working: Array.isArray(f.view.working) ? f.view.working : [], scouts: Array.isArray(f.view.scouts) ? f.view.scouts : [], test_commands: Array.isArray(f.view.test_commands) ? f.view.test_commands : [] }
+    const view ={ ...rest, ...runs, working: Array.isArray(f.view.working) ? f.view.working : [], scouts: Array.isArray(f.view.scouts) ? f.view.scouts : [] }
     const om = f.open_now
     const open_now = om && typeof om === 'object' && typeof om.session === 'string' && Number.isFinite(om.at) ? { open_now: { session: om.session, at: om.at } } : {}
     return { root: s(f.root), home: s(f.home), name: s(f.name) || DEFAULT_NAME, version: s(f.version), written_at: Number(f.written_at) || 0, ...open_now, view }
@@ -238,7 +238,7 @@ export type PanelGroup = 'backlog' | 'done' | 'dropped'
  *  and (T-680) press a task page's button that has no key (Drop in review): `action`, its id in core's taskActions;
  *  and (T-706) on a role's or kind's edit page, change one of its boxes (`editField`) or press Save (`save`);
  *  and (T-946) open or fold an older day's row in the open Done group (`day`, "2026-11-22"). */
-export type PanelHit = { open: string } | { group: PanelGroup } | { more: 'backlog' } | { day: string } | { key: PanelKey } | { tab: PanelTab } | { scout: string } | { run: string } | { setting: SettingName } | { page: string } | { choice: number } | { settingGroup: string } | { action: TaskActionId } | { editField: DefEditField } | { testSet: string } | { testCmd: string } | { save: true } | { report: ReportPick } | { range: TodayRange }
+export type PanelHit = { open: string } | { group: PanelGroup } | { more: 'backlog' } | { day: string } | { key: PanelKey } | { tab: PanelTab } | { scout: string } | { run: string } | { setting: SettingName } | { page: string } | { choice: number } | { settingGroup: string } | { action: TaskActionId } | { editField: DefEditField } | { testSet: string } | { save: true } | { report: ReportPick } | { range: TodayRange }
 
 /** One colored piece of a line, with what a click on it does (only the footer's key hints have one). */
 export type DrawSeg = Seg & { hit?: PanelHit }
@@ -364,7 +364,7 @@ export function hasPage(f: ViewFile | null, id: string, tab: PanelTab = 'tasks')
   // the Live tab's one page: the Organizational memory page (T-687)
   if (tab === 'live') return orgMemPageTopic(id) !== null
   if (tab === 'scouts') return (f.view.scouts ?? []).some(x => x.name === id)
-  if (tab === 'settings') return id === TEST_SETS_PAGE || id === TEST_COMMANDS_PAGE || !!settingsPlace(f, id)
+  if (tab === 'settings') return id === TEST_SETS_PAGE || !!settingsPlace(f, id)
   return f.view.tasks.some(x => x.id === id) || (f.view.questions ?? []).some(x => x.id === id)
 }
 
@@ -430,7 +430,6 @@ function tabKeys(f: ViewFile | null, opened: string, tab: PanelTab, run: string,
   const back = { key: 'b', word: 'back' }
   if (tab === 'settings') {
     if (opened === TEST_SETS_PAGE) return testSetsKeys()
-    if (opened === TEST_COMMANDS_PAGE) return testCommandsKeys()
     const place = settingsPlace(f, opened)
     // the settings list: core's keys, as Claude Code's (Enter open/close on a group heading, else change)
     if (!place) return settingsKeys(heading)
@@ -506,9 +505,8 @@ export function panelLines(f: ViewFile | null, choice: PanelChoice, nowMs: numbe
   } else if (tab === 'settings') {
     const place = settingsPlace(f, choice.opened)
     const editing = editOf(f, choice)
-    const testCmds = choice.opened === TEST_COMMANDS_PAGE
-    const testSets = choice.opened === TEST_SETS_PAGE || testCmds
-    body = testCmds ? testCommandsBody(f, choice.cursor, w) : testSets ? testSetsBody(f, choice.cursor, w) : editing && place?.def ? defEditPage(f, place.list as DefList, place.def, editing, choice.cursor, w) : place?.prompt && place.def ? rolePromptPage(place.def, place.prompt, w) : place?.def ? defPage(f, place.list as DefList, place.def, w) : place ? defsList(f, place.list as DefList, choice.cursor, w) : settingsBody(f, choice.cursor, choice.settingsOpen ?? SETTINGS_OPEN, w)
+    const testSets = choice.opened === TEST_SETS_PAGE
+    body = testSets ? testSetsBody(f, choice.cursor, w) : editing && place?.def ? defEditPage(f, place.list as DefList, place.def, editing, choice.cursor, w) : place?.prompt && place.def ? rolePromptPage(place.def, place.prompt, w) : place?.def ? defPage(f, place.list as DefList, place.def, w) : place ? defsList(f, place.list as DefList, choice.cursor, w) : settingsBody(f, choice.cursor, choice.settingsOpen ?? SETTINGS_OPEN, w)
     keys = editing ? defEditKeys() : panelKeys(f, place || testSets ? choice.opened : '', 'settings', '', !place && !testSets && !!settingGroupOf(body.selected))
   } else {
     const t = choice.opened ? f.view.tasks.find(x => x.id === choice.opened) : undefined
@@ -587,7 +585,6 @@ export function boardPageOf(f: ViewFile | null, choice: Pick<PanelChoice, 'tab' 
   }
   if (tab === 'settings') {
     if (choice.opened === TEST_SETS_PAGE) return 'testsets'
-    if (choice.opened === TEST_COMMANDS_PAGE) return 'testcmds'
     const place = settingsPlace(f, choice.opened)
     if (!place) return 'settings'
     if (place.prompt && place.def) return 'role-prompt'
@@ -1023,8 +1020,6 @@ export type PanelAction =
   | { kind: 'setting'; setting: SettingName; value: string }
   /** (T-1361) the Test sets page's save: all the sets of the board ('' scope) or of project `scope`, as one change */
   | { kind: 'test-sets'; scope: string; sets: TestSet[] }
-  /** (T-1391) the Test commands page's save: all the commands of the board ('' scope) or of project `scope`, as one change */
-  | { kind: 'test-commands'; scope: string; commands: string[] }
   /** change one part of a scout's file: how often it runs, its model ('' = the session's), its instructions */
   | { kind: 'scout-edit'; scout: string; field: ScoutEditField; value: string }
   /** turn a role or task type off or on, or reset it to the built-in one */
@@ -1063,7 +1058,6 @@ export function actionCommand(a: PanelAction, name: string = DEFAULT_NAME): { na
   if (a.kind === 'diff') return { name: `${name}-diff`, text: a.id }
   if (a.kind === 'task') return { name: `${name}-task`, text: `${a.id} ${a.verb} ${a.arg?.trim() ?? ''}`.trim() }
   if (a.kind === 'scout') return { name: `${name}-scout`, text: a.paused === undefined ? a.scout : `${a.scout} ${a.paused ? 'pause' : 'resume'}` }
-  if (a.kind === 'test-commands') return { name: `${name}-settings`, text: `${a.scope ? `project ${a.scope} ` : ''}test_commands ${a.commands.length ? JSON.stringify(a.commands) : 'none'}` }
   if (a.kind === 'test-sets') return { name: `${name}-settings`, text: `${a.scope ? `project ${a.scope} ` : ''}test_sets ${a.sets.length ? JSON.stringify(a.sets) : 'none'}` }
   if (a.kind === 'setting') return { name: `${name}-settings`, text: `${a.setting} ${a.value.trim()}` }
   if (a.kind === 'scout-edit') return { name: `${name}-scout`, text: `${a.scout} ${a.field} ${a.value.trim() || (a.field === 'model' || a.field === 'cron' ? 'none' : '')}`.trim() }

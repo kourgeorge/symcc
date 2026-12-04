@@ -33,7 +33,7 @@ const PANE = {
 
 /** The board panel on the slim view, with the parts files there to read; `reads` lists each parts file read. */
 function seed(on: On) {
-  const view = slimView({ tasks: WHOLE, working: [], scouts: [], mode: 'auto', test_commands: [] } as unknown as SymccView)
+  const view = slimView({ tasks: WHOLE, working: [], scouts: [], mode: 'auto' } as unknown as SymccView)
   const seeded: Record<string, unknown> = { tab: 'tasks', view: { shape: 'view-1', value: view } }
   const written = new Set<string>()
   on('state.set', (_, e, next) => (written.add(e.key), next(e)))

@@ -38,8 +38,8 @@ test('T-1153: a client task is tested with client\'s command and merged into cli
     const s = await openSession({ root: board, runner: claudeRunner(nodeProcessSystem, { bin: FAKE }), say: () => undefined, sessionId: 'node-t1153' })
     try {
       // the board's own test command would fail: only client's own one may run for a client task
-      await leadTool(s, 'settings', { test_commands: ['false'] })
-      await leadTool(s, 'settings', { project: 'client', test_commands: ['test -f ok'] })
+      await leadTool(s, 'settings', { test_sets: [{ name: 'always', commands: ['false'] }] })
+      await leadTool(s, 'settings', { project: 'client', test_sets: [{ name: 'always', commands: ['test -f ok'] }] })
       expect(await leadTool(s, 'add', { title: 'Client work', details: 'Do it', files: ['client.txt', 'ok'], project: 'client', why: 'test', origin_by: 'owner', request: 'test' })).toContain('T-1')
       const t = find(await load(s.host), 'T-1')!
       const made = await prepareWorktree(s.host, t, intoOf(t))

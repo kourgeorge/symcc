@@ -78,7 +78,7 @@ export function seedRich(on: On, opened: string, run: (argv: string[]) => Proces
   const clock = seedBoard(on, {
     ...more,
     ...(opened ? { opened } : {}),
-    view: { shape: 'view-1', value: { tasks: RICH_TASKS, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: ['claude plugin test .'] } },
+    view: { shape: 'view-1', value: { tasks: RICH_TASKS, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['claude plugin test .'] }] } },
   })
   on('fs.read', (_, e, next) => (/reports\/T-5\d\d-try-1\.md$/.test(e.path) ? readText('First try: the tests failed.\n') : /reports\/T-5\d\d-try-2\.md$/.test(e.path) ? readText(REPORT) : next(e)))
   on('process.run', (_, e) => ({ value: run((e as { argv?: string[] }).argv ?? []) }))

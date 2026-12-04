@@ -15,7 +15,7 @@ export { workflowOf }
 export type TestSet = { name: string; when?: string[]; commands: string[] }
 
 /** T-1137: the optional settings of one project. */
-export type ProjectSettings = { /** T-1196: the repo's real absolute path (~ expanded); repoOf reads it */ path?: string; test_commands?: string[]; /** T-1317: the project's own test sets (they replace the board's) */ test_sets?: TestSet[] }
+export type ProjectSettings = { /** T-1196: the repo's real absolute path (~ expanded); repoOf reads it */ path?: string; /** T-1317: the project's own test sets (they replace the board's) */ test_sets?: TestSet[] }
 
 /** T-1317: whether `v` is a usable list of test sets. */
 export const isTestSets = (v: unknown): v is TestSet[] =>
@@ -40,51 +40,47 @@ const projectOf = (b: { projects?: Record<string, ProjectSettings> }, t?: object
   return isProjectName(p) && b.projects && Object.prototype.hasOwnProperty.call(b.projects, p) ? b.projects[p] : undefined
 }
 
-/** T-1229: the test commands task `t`'s merge runs: its project's own (none when it has none); the board's only for a task with no project. */
-export const testCommandsOf = (b: { test_commands: string[]; projects?: Record<string, ProjectSettings> }, t?: object | null): string[] => {
-  const p = (t as { project?: unknown } | null | undefined)?.project
-  return p === undefined || p === null || p === '' ? b.test_commands : (projectOf(b, t)?.test_commands ?? [])
-}
-
 /** T-1317: the test sets task `t`'s merge may run: its project's own (none when it has none) for a task of a project, else the board's. */
 export const testSetsOf = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t?: object | null): TestSet[] => {
   const p = (t as { project?: unknown } | null | undefined)?.project
   return p === undefined || p === null || p === '' ? (b.test_sets ?? []) : (projectOf(b, t)?.test_sets ?? [])
 }
 
+/** T-1431: every command of the test sets task `t`'s merge may run (each once, before the changed files are known): what a prompt lists. */
+export const testCommandsOf = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t?: object | null): string[] =>
+  [...new Set(testSetsOf(b, t).flatMap(s => s.commands).map(c => c.trim()).filter(Boolean))]
+
 /**
- * T-1317: the test commands a merge of task `t` runs for the files it `changed`: test_commands first (the always set),
- * then each test set with no `when` or with a `when` that matches a changed file, in order; each command once.
+ * T-1317: the test commands a merge of task `t` runs for the files it `changed`: each test set with no `when` or with a `when` that matches a changed file, in order; each command once.
  */
-export const testCommandsFor = (b: { test_commands: string[]; test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined, changed: readonly string[]): string[] =>
+export const testCommandsFor = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined, changed: readonly string[]): string[] =>
   [...new Set(testPlan(b, t, changed).filter(x => x.ran).flatMap(x => x.commands).map(c => c.trim()).filter(Boolean))]
 
-/** T-1358: the name the plain test_commands show under on a task page. */
-export const TEST_COMMANDS_NAME = 'test_commands'
-
-/** T-1358: one part of a test run: test_commands, or a test set; `ran` is false (with `why`) for a set none of whose `when` files changed. */
+/** T-1358: one part of a test run: a test set; `ran` is false (with `why`) for a set none of whose `when` files changed. */
 export type TestPlanItem = { name: string; commands: string[]; ran: boolean; why?: string }
 
 /** T-1358: why a set with `when` patterns was skipped: "no hosts/ file changed" / "no hosts/ or README.md file changed". */
 export const skippedWhy = (when: readonly string[]): string => `no ${when.map(w => w.trim()).filter(Boolean).join(' or ')} file changed`
 
 /**
- * T-1358: what a merge of task `t` tests for the files it `changed`, part by part: test_commands (when it has any), then each
+ * T-1358: what a merge of task `t` tests for the files it `changed`, part by part: each
  * test set, in order, ran or skipped. testCommandsFor is the commands of the parts that ran.
  */
-export const testPlan = (b: { test_commands: string[]; test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined, changed: readonly string[]): TestPlanItem[] => {
-  const base = testCommandsOf(b, t)
-  return [
-    ...(base.length ? [{ name: TEST_COMMANDS_NAME, commands: base, ran: true }] : []),
-    ...testSetsOf(b, t).map((s): TestPlanItem => {
-      const ran = !s.when?.length || s.when.some(w => changed.some(f => matchesWhen(w, f)))
-      return { name: s.name, commands: s.commands, ran, ...(ran ? {} : { why: skippedWhy(s.when!) }) }
-    }),
-  ]
+export const testPlan = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined, changed: readonly string[]): TestPlanItem[] => {
+  return testSetsOf(b, t).map((s): TestPlanItem => {
+    const ran = !s.when?.length || s.when.some(w => changed.some(f => matchesWhen(w, f)))
+    return { name: s.name, commands: s.commands, ran, ...(ran ? {} : { why: skippedWhy(s.when!) }) }
+  })
 }
 
-/** T-1358: whether task `t` has test sets to choose from (its project's own, else the board's); a board or project with none shows nothing new. */
-export const hasTestSets = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined): boolean => testSetsOf(b, t).length > 0
+/**
+ * T-1358: whether task `t` has test sets to choose from (its project's own, else the board's): more than one set, or a set with a `when`.
+ * T-1431: one set with no `when` (the old plain test commands) always runs whole, so it shows nothing new.
+ */
+export const hasTestSets = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined): boolean => {
+  const sets = testSetsOf(b, t)
+  return sets.length > 1 || sets.some(s => !!s.when?.length)
+}
 
 /**
  * T-1202: the number of the data shape this symcc writes (board.json's `data_version`). Raise it in any release that
@@ -102,9 +98,7 @@ export type Board = {
   next_id: number
   /** paused: nothing runs; review: work runs and finished work waits for the owner; auto (the default): finished work that passes merges on its own */
   mode: SymccMode
-  /** shell commands that must pass before a task's work is merged */
-  test_commands: string[]
-  /** T-1317: named sets of test commands; a set runs when a changed file matches its `when` (none: always), on top of test_commands */
+  /** T-1317: named sets of shell commands that must pass before a task's work is merged; a set runs when a changed file matches its `when` (none: before every merge) */
   test_sets?: TestSet[]
   max_parallel: number
   /** a worker running longer than this (plus its task's extra_minutes) makes symcc ask the owner for more time (see overtimeQuestion) */
@@ -139,7 +133,7 @@ export type Board = {
    * joins the merge line where its tests run (see core/checker.ts); absent or false: off, the default
    */
   checker?: boolean
-  /** T-1137: the settings of a project (a repo folder below the board folder), by folder name; only test_commands for now (T-1153: used by that project's merges) */
+  /** T-1137: the settings of a project (a repo folder below the board folder), by folder name; only test_sets for now (T-1153: used by that project's merges) */
   projects?: Record<string, ProjectSettings>
   tasks: BoardTask[]
   /** what was moved to archive.json: counts and the tries' totals, so views don't read the archive */
@@ -370,8 +364,8 @@ export const testMinutesOf = (b: { test_minutes?: unknown }): number => (typeof 
  * How many test commands a merge turn on board `b` may run, for its time limit (finishLimitMs): the limit is set before
  * the changed files are known, so it counts every command the task's sets could run (each once).
  */
-export const mergeTestCount = (b: { test_commands: string[]; test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t?: object | null): number =>
-  new Set([...testCommandsOf(b, t), ...testSetsOf(b, t).flatMap(s => s.commands)].map(c => c.trim()).filter(Boolean)).size
+export const mergeTestCount = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t?: object | null): number =>
+  new Set(testSetsOf(b, t).flatMap(s => s.commands).map(c => c.trim()).filter(Boolean)).size
 
 /**
  * The merge line, one merge at a time per repo (<data folder>/merge-line.json, T-546): every way into a merge (a hand-back, an approve, a
@@ -445,7 +439,7 @@ export const DEFAULT_ARCHIVE_DAYS = 14
 
 /** A new board. There is no board-wide branch: each task merges into the branch it was made on (see intoOf). */
 export function emptyBoard(): Board {
-  return { data_version: DATA_VERSION, next_id: 1, mode: 'auto', test_commands: [], max_parallel: 3, max_minutes: 45, auto_retries: DEFAULT_AUTO_RETRIES, open_on_start: true, enabled: true, archive_days: DEFAULT_ARCHIVE_DAYS, tasks: [] }
+  return { data_version: DATA_VERSION, next_id: 1, mode: 'auto', max_parallel: 3, max_minutes: 45, auto_retries: DEFAULT_AUTO_RETRIES, open_on_start: true, enabled: true, archive_days: DEFAULT_ARCHIVE_DAYS, tasks: [] }
 }
 
 /** What reading board.json found: the board, and what was wrong with the file (if anything). */
@@ -466,7 +460,6 @@ const STATUSES: SymccStatus[] = ['backlog', 'todo', 'doing', 'paused', 'waiting'
 const SETTING_OK: { [K in Exclude<keyof Board, 'data_version' | 'tasks' | 'next_id' | 'archived' | 'archived_done' | 'questions' | 'next_question'>]: (v: unknown) => boolean } = {
   name: v => typeof v === 'string' && /^[a-z]+-[a-z]+$/.test(v),
   mode: v => isMode(v),
-  test_commands: v => Array.isArray(v) && v.every(c => typeof c === 'string'),
   test_sets: v => isTestSets(v),
   max_parallel: v => isNum(v) && v >= 0,
   max_minutes: v => isNum(v) && v >= 0,
@@ -479,7 +472,7 @@ const SETTING_OK: { [K in Exclude<keyof Board, 'data_version' | 'tasks' | 'next_
   scout_findings: v => isScoutFindings(v),
   tests_with_changes: v => isTestsWithChanges(v),
   checker: v => typeof v === 'boolean',
-  projects: v => isObj(v) && Object.values(v).every(p => isObj(p) && (p.path === undefined || (typeof p.path === 'string' && p.path.startsWith('/'))) && [p.test_commands].every(l => l === undefined || (Array.isArray(l) && l.every(c => typeof c === 'string'))) && (p.test_sets === undefined || isTestSets(p.test_sets))),
+  projects: v => isObj(v) && Object.values(v).every(p => isObj(p) && (p.path === undefined || (typeof p.path === 'string' && p.path.startsWith('/'))) && (p.test_sets === undefined || isTestSets(p.test_sets))),
 }
 
 /**
@@ -607,7 +600,19 @@ export function readBoard(text: string | null): BoardRead {
 }
 
 /** readBoard for board.json's content already parsed (e.g. joined with its finished tasks' parts, see core/board-parts.ts). */
-export function readBoardValue(raw: unknown): BoardRead {
+/**
+ * T-1431: the board (or one project's settings) `o` read from a file: an old `test_commands` list becomes a first test set
+ * named "always" with no `when`, put before its test_sets, and `test_commands` is gone (the next save writes it so). `o` itself is not changed.
+ */
+function withTestSetsOnly(o: Record<string, unknown>): Record<string, unknown> {
+  if (!('test_commands' in o)) return o
+  const { test_commands, ...rest } = o
+  const commands = (Array.isArray(test_commands) ? test_commands : []).filter((c): c is string => typeof c === 'string' && c.trim() !== '')
+  return commands.length ? { ...rest, test_sets: [{ name: 'always', commands }, ...(Array.isArray(rest.test_sets) ? rest.test_sets : [])] } : rest
+}
+
+export function readBoardValue(file: unknown): BoardRead {
+  const raw = isObj(file) ? withTestSetsOnly({ ...file, ...(isObj(file.projects) ? { projects: Object.fromEntries(Object.entries(file.projects).map(([k, p]) => [k, isObj(p) ? withTestSetsOnly(p) : p])) } : {}) }) : file
   if (!isObj(raw)) return { board: emptyBoard(), broken: 'it is not a board (the file holds no JSON object)', skipped: 0, fixed: [] }
   if ('tasks' in raw && !Array.isArray(raw.tasks)) return { board: emptyBoard(), broken: '"tasks" is not a list', skipped: 0, fixed: [] }
   const board = emptyBoard()

@@ -101,7 +101,7 @@ test('T-1281: the heading names the range and shows the choices with the chosen 
   expect(segs.map(s => [s.range, s.tone])).toEqual([['today', 'dim'], ['yesterday', 'now'], ['week', 'dim'], ['all', 'dim']])
 })
 
-const liveView = (tasks: unknown[], team: unknown, archived: unknown) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: ['npm test'], driving: true, checker: true, max_parallel: 3, today_team: team, archived } })
+const liveView = (tasks: unknown[], team: unknown, archived: unknown) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['npm test'] }], driving: true, checker: true, max_parallel: 3, today_team: team, archived } })
 type Node = { type?: string; props?: Record<string, unknown>; children?: unknown[] }
 const textOf = (n: unknown): string => (typeof n === 'string' ? n : !n || typeof n !== 'object' ? '' : ((n as Node).children ?? []).map(textOf).join(''))
 const pageLines = (n: unknown): string[] => {

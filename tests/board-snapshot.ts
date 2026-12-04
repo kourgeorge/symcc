@@ -39,11 +39,13 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -324,7 +326,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
@@ -625,11 +627,13 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -922,7 +926,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
@@ -1579,11 +1583,13 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -1734,11 +1740,13 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -1812,11 +1820,11 @@ export const BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"group:Checks before merging","label":"▸ Checks before merging · 2 test commands · tes…","plain":true},
+        "props": {"key":"group:Checks before merging","label":"▸ Checks before merging · 1 test set · tests 10…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"text"},"children":["▸ Checks before merging   "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["2 test commands · tes…"]}
+          {"type":"Text","props":{"color":"inactive"},"children":["1 test set · tests 10…"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -2263,11 +2271,13 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -2430,11 +2440,13 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -2508,11 +2520,11 @@ export const BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"group:Checks before merging","label":"▸ Checks before merging · 2 test commands · tes…","plain":true},
+        "props": {"key":"group:Checks before merging","label":"▸ Checks before merging · 1 test set · tests 10…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▸ Checks before merging   "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["2 test commands · tes…"]}
+          {"type":"Text","props":{"color":"inactive"},"children":["1 test set · tests 10…"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -2628,11 +2640,13 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -2925,7 +2939,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
@@ -3577,11 +3591,13 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -3744,11 +3760,13 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -3822,11 +3840,11 @@ export const BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"group:Checks before merging","label":"▸ Checks before merging · 2 test commands · tes…","plain":true},
+        "props": {"key":"group:Checks before merging","label":"▸ Checks before merging · 1 test set · tests 10…","plain":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▸ Checks before merging   "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["2 test commands · tes…"]}
+          {"type":"Text","props":{"color":"inactive"},"children":["1 test set · tests 10…"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -3947,11 +3965,13 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -4082,7 +4102,7 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
@@ -4226,11 +4246,13 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -4373,7 +4395,7 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
@@ -4529,11 +4551,13 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["45"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["45 min"]},
+          {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
+          {"type":"Text","props":{"color":"inactive"},"children":["2 ret"]},
           {"type":"Text","props":{"color":"inactive"},"children":["…"]}
         ]
       },
@@ -4676,7 +4700,7 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":[" ┗━╋━┛  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["tests: claude, typecheck"]},
+          {"type":"Text","props":{"color":"inactive"},"children":["tests: 1 set"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},
           {"type":"Text","props":{"color":"inactive"},"children":["3 at once"]},
           {"type":"Text","props":{"color":"subtle"},"children":[" · "]},

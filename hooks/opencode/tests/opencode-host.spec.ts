@@ -1874,7 +1874,7 @@ test('T-900: on OpenCode the built-in writer role loads with web and code: false
     expect(sessionPrompt({ kind: 'worker', prompt: 'Task T-1' }, 'symcc')).toContain('run the tests you were given')
     // a test command that fails if it ever runs
     const boardOf = async (role: string, files: string[], cmds = ['exit 7']) => {
-      const b = { ...JSON.parse(await readFile(`${p.main}/.symcc/board.json`, 'utf8')), test_commands: cmds }
+      const b = { ...JSON.parse(await readFile(`${p.main}/.symcc/board.json`, 'utf8')), test_sets: [{ name: 'always', commands: cmds }] }
       const b2 = patchTask(b, 'T-1', { role, files, attempts: 1 }, '2026-11-18T00:00:00.000Z')
       await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify(b2))
       return [b2, find(b2, 'T-1')!] as const

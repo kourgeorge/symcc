@@ -23,7 +23,7 @@ const PANE = {
   props: { title: `${ICON} symcc board · symcc`, isFocused: false, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
 } as const
 
-const VIEW = { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'review', test_commands: [] } }, tab: 'settings' }
+const VIEW = { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'review' } }, tab: 'settings' }
 
 /**
  * Fake roles folders: `builtIn` is the plugin's roles/ folder, `mine` the project's .symcc/roles (file name -> text).

@@ -18,7 +18,7 @@ const opened = atom({ plugin: 'symcc', key: 'opened' } as const, '')
 const tab = atom({ plugin: 'symcc', key: 'tab' } as const, 'live')
 /** which scout the Scouts view has open; '' = the list */
 const scoutOpen = atom({ plugin: 'symcc', key: 'scout' } as const, '')
-const view = atom({ plugin: 'symcc', key: 'view' } as const, { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [] } as SymccView, { shape: 'view-1' })
+const view = atom({ plugin: 'symcc', key: 'view' } as const, { tasks: [], working: [], scouts: [], mode: 'auto' } as SymccView, { shape: 'view-1' })
 
 /** The board panel's values through Claude Code's `$` (for claude/host.ts, and the panel's own render code in claude/ui/). */
 export function panelValues($: $): PanelValues {

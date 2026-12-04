@@ -158,7 +158,7 @@ const PANE = {
   props: { title: 'symcc board', isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 
-const view = () => ({ view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+const view = () => ({ view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto' } } })
 
 test('terminal panel: last:2 status:done shows only those two, and the box hint names the filter words', async ($, on) => {
   stateOf(on, view())

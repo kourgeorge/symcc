@@ -255,7 +255,7 @@ test('change() runs on a Host with no screen at all (noUi): the board is saved, 
 })
 
 test("change() publishes the board to a hand-written host's panel and status line, settings included", async () => {
-  let view = { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [] } as PaneView
+  let view = { tasks: [], working: [], scouts: [], mode: 'auto' } as PaneView
   const status: (string | undefined)[] = []
   const keep = () => {
     let value = ''

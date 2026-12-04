@@ -22,7 +22,7 @@ import { viewTask } from '../core/board-parts'
 import { VIEW_FILE, VIEW_RUNS_KEPT, viewFileText, viewDefs, type ScoutRuns, type ViewDef, type ViewChanges } from './board-view'
 
 /** The empty view, as a panel starts with. */
-const emptyView = (): SymccView => ({ tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [] })
+const emptyView = (): SymccView => ({ tasks: [], working: [], scouts: [], mode: 'auto' })
 
 /**
  * The board panel's values for OpenCode's server part: each one in memory, and every new view also written to the

@@ -69,7 +69,7 @@ test('T-846: a task that needs review has a "you" station, and its lane stays at
   expect(segText(laneLines(lane('T-801'), layout, { nowMs: T0, frame: 0 })[0]!)).toMatch(/◉─+─ *─+.*○$/)
 })
 
-const liveView = (tasks: unknown[]) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: ['npm test'], driving: true, checker: true, max_parallel: 3 } })
+const liveView = (tasks: unknown[]) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['npm test'] }], driving: true, checker: true, max_parallel: 3 } })
 
 test('T-846: the terminal Live tab draws the investigation, docs-only and needs-review lanes', async ($, on) => {
   seedBoard(on, { view: liveView(ALL) })

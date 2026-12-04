@@ -34,7 +34,7 @@ async function scratchRepo(name: string, sideFile: string, check: string) {
   await git('checkout', '-q', 'main')
   await runCommand(['bun', MAIN, '--root', repo, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: repo, timeoutMs: 120_000 })
   const cli = (env: Record<string, string>, ...args: string[]) => runCommand(['bun', MAIN, '--root', repo, '--claude', FAKE, ...args], { cwd: repo, env, timeoutMs: 240_000 })
-  expect((await cli({}, 'tool', 'settings', JSON.stringify({ test_commands: ['sh check.sh'] }))).stdout).toContain('sh check.sh')
+  expect((await cli({}, 'tool', 'settings', JSON.stringify({ test_sets: [{ name: 'always', commands: ['sh check.sh'] }] }))).stdout).toContain('sh check.sh')
   const sha = async (ref: string) => (await git('rev-parse', '-q', '--verify', ref)).stdout.trim()
   /** Task `id` as the board has it, its parts file (done tasks) joined back. */
   const task = async (id: string) => {

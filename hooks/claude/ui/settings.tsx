@@ -22,8 +22,6 @@ import { plural } from '../../core/text'
 import { pickBoxParts, settingAbout, wrapWords } from '../../core/setting-notes'
 import { testSetsView } from '../../app/test-sets'
 import { testSetsPage } from './test-sets-page'
-import { testCommandsView } from '../../app/test-commands'
-import { testCommandsPage } from './test-commands-page'
 
 /** A role's file as the panel names it: .<name>/roles/<role>.md. */
 const roleFileOf = (name: string) => `${S.N.dir}/roles/${name}.md`
@@ -532,7 +530,6 @@ export async function settingsPage($: $, pane: PaneParts) {
   if (openedKind || openedBrokenKind) return kindPage($, pane, openedBrokenKind ? undefined : openedKind, openedKind ? defSource(openedKind.name, kl.builtIn, kl.project) : undefined, openedBrokenKind, kl.builtIn)
   if (kindView.list) return kindsPage($, pane, kinds, kl.builtIn, kl.project, kl.broken)
   if (testSetsView.list) return testSetsPage($, pane)
-  if (testCommandsView.list) return testCommandsPage($, pane)
   const offCount = roles.filter(r => r.off && !isCheckerRole(r.name)).length
   const rolesCount = `${plural(roles.length, 'role')}${offCount ? ` · ${offCount} off` : ''}`
   const kindsOff = kinds.filter(k => k.off).length
@@ -547,7 +544,6 @@ export async function settingsPage($: $, pane: PaneParts) {
     $.ui.invalidate('ui.render')
   })
   const openTestSets = () => ((S.settingEdit = null), (S.settingPick = null), (testSetsView.list = true), $.ui.invalidate('ui.render'))
-  const openTestCommands = () => ((S.settingEdit = null), (S.settingPick = null), (testCommandsView.list = true), $.ui.invalidate('ui.render'))
   /** Enter on a row: on/off flips, mode, notify, scout_findings and tests_with_changes open a pick list, the rest an edit box. */
   const pressRow = (name: SettingName) => act(async () => {
     const info = settingInfo(name)!
@@ -557,8 +553,6 @@ export async function settingsPage($: $, pane: PaneParts) {
     S.settingPick = null
     // T-1361: the Test sets row opens its own page (a table; the raw JSON box is one choice there)
     if (info.kind === 'sets') return openTestSets()
-    // T-1391: so does the Test commands row (one numbered line per command; Edit as list is the JSON way)
-    if (info.kind === 'commands') return openTestCommands()
     const options = settingChoices(name, v.notify_choices)
     if (options.length) S.settingPick = { name, options }
     else S.settingEdit = { name, value: now, error: '' }
@@ -652,7 +646,7 @@ export async function settingsPage($: $, pane: PaneParts) {
   const openRoles = () => ((S.settingEdit = null), (S.settingPick = null), (roleView.list = true), $.ui.invalidate('ui.render'))
   const openKinds = () => ((S.settingEdit = null), (S.settingPick = null), (kindView.list = true), $.ui.invalidate('ui.render'))
   // VS Code's side panel: groups as headings, a Select or a box per setting, no key hints (see vscode-settings.tsx)
-  if (pane.vscode) return settingsPageVs($, pane, { rolesCount, kindsCount, save: saveIt, openRoles, openKinds, openTestSets, openTestCommands })
+  if (pane.vscode) return settingsPageVs($, pane, { rolesCount, kindsCount, save: saveIt, openRoles, openKinds, openTestSets })
   const pageRow = (page: SettingPage) => {
     const isRoles = page === 'roles'
     const label = isRoles ? 'Roles' : 'Task types'

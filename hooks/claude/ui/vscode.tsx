@@ -7,7 +7,7 @@
 // actions on a page are Buttons, the one main action `primary`, the rest `secondary`.
 import type { SymccMode } from '../../../types'
 import type { BoxProps, ButtonProps, ElementConstructor, InputProps, MarkdownProps, RenderChildren, RenderSurface, SelectProps, SvgProps, TextProps } from 'claude-code'
-import { emptyBoard, updateNoticeParts, bannerCounts, folderName, versionMark, modeLabel, offStatusParts, testsWithSets, projectTestsList, projectsWithoutTests, driveNoticeParts, DRIVE_HERE_LABEL, showsDriveButton } from '../../board'
+import { emptyBoard, updateNoticeParts, bannerCounts, folderName, versionMark, modeLabel, offStatusParts, setsCountText, projectTestsList, projectsWithoutTests, driveNoticeParts, DRIVE_HERE_LABEL, showsDriveButton } from '../../board'
 import { ICON, namesFor } from '../../name'
 import { type PaneView, S } from '../../app/state'
 import type { PaneTab } from '../../app/open'
@@ -30,8 +30,8 @@ export type VsKit = {
   surface: RenderSurface
 }
 
-/** The tests line, short: the shared testsShort ("claude, typecheck", "5 commands"); '' when none is set. */
-export const shortTests = (cmds: readonly string[], sets: readonly unknown[] = []): string => (cmds.some(c => c.trim()) || sets.length ? testsWithSets(cmds, sets) : '')
+/** The tests line, short ("2 sets"); '' when none is set. */
+export const shortTests = (sets: readonly unknown[] = []): string => (sets.length ? setsCountText(sets.length) : '')
 
 /** The color a mode's word is drawn in (the same as the terminal footer's). */
 export const modeColor = (m: SymccMode) => (m === 'paused' ? 'warning' : m === 'review' ? 'suggestion' : 'text')
@@ -90,13 +90,13 @@ export function vsLink(k: VsKit, key: string, text: string, links: [href: string
   return <Markdown key={key} text={text} dimColor={dim || undefined} pressableLinks={[...on.keys()]} onLinkPress={l => on.get(l.href)?.()} />
 }
 
-/** T-973: the tests line of the Live tab's Status section: "claude, typecheck · 45 min · 2 retries" (the tests, the
+/** T-973: the tests line of the Live tab's Status section: "2 sets · 45 min · 2 retries" (the tests, the
  *  time limit, the retries; how many run at once is in the Mode row's "agents 0/3 busy"). */
-export function testsValue(v: Pick<PaneView, 'test_commands' | 'max_minutes' | 'auto_retries' | 'projects'> & Partial<Pick<PaneView, 'test_sets'>>): { tests: string; warnings: string[]; limits: string } {
+export function testsValue(v: Pick<PaneView, 'max_minutes' | 'auto_retries' | 'projects'> & Partial<Pick<PaneView, 'test_sets'>>): { tests: string; warnings: string[]; limits: string } {
   const d = emptyBoard()
   const retries = v.auto_retries ?? d.auto_retries
   const none = projectsWithoutTests(v)
-  const tests = [shortTests(v.test_commands ?? [], v.test_sets ?? []), ...projectTestsList(v)].filter(Boolean).join(' · ')
+  const tests = [shortTests(v.test_sets ?? []), ...projectTestsList(v)].filter(Boolean).join(' · ')
   // T-1234: like the banner: a warning per project with none; the board-wide one only when nothing has tests
   const warnings = [...(tests || none.length ? [] : ['no test command']), ...none.map(p => `${p}: no test command`)]
   return { tests, warnings, limits: `${v.max_minutes ?? d.max_minutes} min · ${retries} ${retries === 1 ? 'retry' : 'retries'}` }

@@ -51,7 +51,7 @@ const BUG = {
 const TODO = { id: 'T-692', title: 'A plain change', details: '', files: [], status: 'todo', note: '', priority: 0, after: [], attempts: 0, timeline: [], branch: null, created_at: iso(T0 - 60_000), updated_at: iso(T0 - 60_000), origin: { by: 'lead', why: 'tidy up' } }
 
 const seed = (on: Parameters<typeof seedBoard>[0], opened: string, tasks: unknown[]) => {
-  seedBoard(on, { opened, view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', checker: true, home_branch: 'main', test_commands: ['claude plugin test .'] } } })
+  seedBoard(on, { opened, view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', checker: true, home_branch: 'main', test_sets: [{ name: 'always', commands: ['claude plugin test .'] }] } } })
   on('fs.exists', () => ({ value: false }))
   on('ui.toast', () => ({ value: undefined }))
   on('ui.status', () => ({ value: undefined }))

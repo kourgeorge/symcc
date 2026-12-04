@@ -15,21 +15,20 @@ export const clampRetries = (n: number) => Math.max(0, Math.min(10, Math.round(N
 // ---------------- settings ----------------
 // One list of settings, used by the lead's settings tool, /<name>-settings and the panel's Settings view.
 
-export const SETTING_NAMES = ['test_commands', 'test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'mode', 'enabled'] as const
+export const SETTING_NAMES = ['test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'mode', 'enabled'] as const
 export type SettingName = (typeof SETTING_NAMES)[number]
-/** commands: test_commands; number: a whole number within min-max; onoff: true/false; mode: paused/review/auto; notify: voice/sound 1 to sound 7/off; findings: auto/backlog; untested: off/ask/review */
-export type SettingKind = 'commands' | 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested'
+/** sets: test_sets; number: a whole number within min-max; onoff: true/false; mode: paused/review/auto; notify: voice/sound 1 to sound 7/off; findings: auto/backlog; untested: off/ask/review */
+export type SettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested'
 export type SettingInfo = { name: SettingName; label: string; kind: SettingKind; min?: number; max?: number; default: string; range: string }
 
 /** Why test_minutes value `v` is refused ('' when it is a whole number of minutes from 1 to MAX_TEST_MINUTES). */
 export const testMinutesRefusal = (v: unknown): string =>
   typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_TEST_MINUTES ? '' : `test_minutes must be a whole number of minutes from 1 to ${MAX_TEST_MINUTES} (got ${JSON.stringify(v)})`
 
-/** How many test commands a board keeps. */
+/** How many commands a test set keeps. */
 export const MAX_TEST_COMMANDS = 5
 
 export const SETTINGS: SettingInfo[] = [
-  { name: 'test_commands', label: 'Test commands', kind: 'commands', default: 'none', range: 'one shell line, or a list of up to 5 lines' },
   { name: 'test_sets', label: 'Test sets', kind: 'sets', default: 'none', range: 'a JSON list of {name, when, commands}' },
   { name: 'test_minutes', label: 'Time per test', kind: 'number', min: 1, max: MAX_TEST_MINUTES, default: String(DEFAULT_TEST_MINUTES), range: `1-${MAX_TEST_MINUTES}` },
   { name: 'max_parallel', label: 'Workers at once', kind: 'number', min: 1, max: 8, default: '3', range: '1-8' },
@@ -56,7 +55,7 @@ export type SettingGroup = { title: string; items: readonly (SettingName | Setti
  */
 export const SETTING_GROUPS: readonly SettingGroup[] = [
   { title: 'Work', items: ['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled'] },
-  { title: 'Checks before merging', items: ['test_commands', 'test_sets', 'test_minutes', 'tests_with_changes', 'checker'] },
+  { title: 'Checks before merging', items: ['test_sets', 'test_minutes', 'tests_with_changes', 'checker'] },
   { title: 'Workers', items: ['roles', 'kinds'] },
   { title: 'Scouts', items: ['scout_findings'] },
   { title: 'Board and alerts', items: ['notify', 'open_on_start', 'archive_days'] },
@@ -80,17 +79,6 @@ export function settingRowValue(name: string, value: string): string {
 }
 
 
-/** The test commands for a Settings row (never JSON): "none"; one command, cut to `room`; several as "3 commands: <first, cut>…". */
-export function testCommandsRowText(cmds: readonly string[], room: number): string {
-  const list = cmds.map(squash).filter(Boolean)
-  if (!list.length) return 'none'
-  if (list.length === 1) return ellipsis(list[0]!, room)
-  const head = `${list.length} commands: `
-  if (room < head.length + 5) return ellipsis(`${list.length} commands`, room)
-  const first = ellipsis(list[0]!, Math.max(4, room - head.length - 1))
-  return `${head}${first}${first.endsWith('…') ? '' : '…'}`
-}
-
 /** The test sets for a Settings row (never JSON): "none", else "2 sets: code, site" (their names), cut to `room`. */
 export function testSetsRowText(sets: readonly TestSet[], room: number): string {
   if (!sets.length) return 'none'
@@ -99,19 +87,18 @@ export function testSetsRowText(sets: readonly TestSet[], room: number): string 
 
 /**
  * A setting's value as its Settings row shows it, short (the same text on every board): units and the mode as
- * settingRowValue; test commands and test sets as a one-line summary of at most `room` characters, with each
+ * settingRowValue; test sets as a one-line summary of at most `room` characters, with each
  * project's own after it. The edit box still takes and shows the full value (settingValue).
  */
 export function settingRowText(b: Partial<Board>, name: SettingName, room = 60, root = ''): string {
-  if (name === 'test_commands') {
+  if (name === 'test_sets') {
     const projects = Object.entries(b.projects ?? {})
-      .filter(([, x]) => x?.test_commands?.length || x?.path)
-      .map(([p, x]) => `${p}: ${x.test_commands?.length ? testCommandsRowText(x.test_commands, 24) : 'no test command'}`)
-    const mine = b.test_commands ?? []
-    if (!projects.length) return testCommandsRowText(mine, room)
-    return ellipsis([mine.length ? testCommandsRowText(mine, 30) : 'none', ...projects].join(' · '), room)
+      .filter(([, x]) => x?.test_sets?.length || x?.path)
+      .map(([p, x]) => `${p}: ${x.test_sets?.length ? testSetsRowText(x.test_sets, 24) : 'no test command'}`)
+    const mine = b.test_sets ?? []
+    if (!projects.length) return testSetsRowText(mine, room)
+    return ellipsis([mine.length ? testSetsRowText(mine, 30) : 'none', ...projects].join(' · '), room)
   }
-  if (name === 'test_sets') return testSetsRowText(b.test_sets ?? [], room)
   return settingRowValue(name, settingWithProjects(b, name, root))
 }
 
@@ -119,39 +106,27 @@ export function settingRowText(b: Partial<Board>, name: SettingName, room = 60, 
 export const settingRowRoom = (label: string, w: number): number => Math.max(12, w - 2 - label.length - settingDots(label).length - 2)
 
 /**
- * For the text outputs (/<name>-settings and the lead's settings tool): a setting that holds a list (several test
- * commands, any test sets) shows "3 commands:" / "2 sets:" on its line and each entry on its own line under it, never
+ * For the text outputs (/<name>-settings and the lead's settings tool): a setting that holds a list (the test
+ * sets) shows "2 sets:" on its line and each entry on its own line under it, never
  * as one JSON line with escapes. `value` is what to print on the setting's line; `lines` come after it. Other values
- * and a single test command stay as `plain`.
+ * stay as `plain`.
  */
 export function settingTextParts(b: Partial<Board>, name: string, plain: string, indent = '    '): { value: string; lines: string[] } {
-  if (name === 'test_commands') {
-    const list = (b.test_commands ?? []).map(squash).filter(Boolean)
-    if (list.length > 1) return { value: `${list.length} commands, one per line below`, lines: list.map((c, i) => `${indent}${i + 1}. ${c}`) }
-  }
   if (name === 'test_sets' && b.test_sets?.length) return { value: `${setsCountText(b.test_sets.length)}, one per line below`, lines: b.test_sets.map(s => `${indent}${testSetLine(s)}`) }
   return { value: plain, lines: [] }
 }
 
 /**
- * The lines listing a setting's full value under the Settings list (no JSON): every test command on its own
- * numbered line, then each project's; every test set on its own line. Each is cut to `width`. [] for other settings.
+ * The lines listing a setting's full value under the Settings list (no JSON): every test set on its own line, then each project's. Each is cut to `width`. [] for other settings.
  */
 export function settingListLines(b: Partial<Board>, name: string, width = 80): string[] {
   const cut = (s: string) => ellipsis(squash(s), Math.max(10, width))
   const projects = Object.entries(b.projects ?? {})
-  if (name === 'test_commands') {
-    const mine = (b.test_commands ?? []).map(squash).filter(Boolean)
-    return [
-      ...mine.map((c, i) => cut(`${i + 1}. ${c}`)),
-      ...projects.flatMap(([p, x]) => (x?.test_commands?.length ? x.test_commands.map(squash).filter(Boolean).map((c, i) => cut(`${p} ${i + 1}. ${c}`)) : x?.path ? [cut(projectNoTestText(p, x.path))] : [])),
-    ]
-  }
-  if (name === 'test_sets') return [...(b.test_sets ?? []).map(s => cut(testSetLine(s))), ...projects.flatMap(([p, x]) => (x?.test_sets ?? []).map(s => cut(`${p}: ${testSetLine(s)}`)))]
+  if (name === 'test_sets') return [...(b.test_sets ?? []).map(s => cut(testSetLine(s))), ...projects.flatMap(([p, x]) => (x?.test_sets?.length ? x.test_sets.map(s => cut(`${p}: ${testSetLine(s)}`)) : x?.path ? [cut(projectNoTestText(p, x.path))] : []))]
   return []
 }
 
-/** The help area under the Settings list for the focused row (T-1042): a setting's label, what it does, then "name · default X · range"; a page row's or a heading's hint. For test commands and test sets (given the board `b`) it then lists every command or set on its own line, cut to `width`. Both the Claude Code and OpenCode boards draw it. */
+/** The help area under the Settings list for the focused row (T-1042): a setting's label, what it does, then "name · default X · range"; a page row's or a heading's hint. For test sets (given the board `b`) it then lists every set on its own line, cut to `width`. Both the Claude Code and OpenCode boards draw it. */
 export function settingsHelpOf(f: { setting: string } | { group: string } | { page: SettingPage }, b?: Partial<Board>, width?: number): { name: string; lines: string[] } {
   if ('setting' in f) {
     const x = settingInfo(f.setting)
@@ -210,13 +185,9 @@ function shortValue(b: Partial<Board>, name: SettingName): string {
       return `${v} ${v === '1' ? 'retry' : 'retries'}`
     case 'enabled':
       return v === 'on' ? '' : 'disabled'
-    case 'test_commands': {
-      const cmds = b.test_commands ?? []
-      return !cmds.length ? 'no tests' : cmds.length === 1 ? ellipsis(cmds[0]!, 24) : `${cmds.length} test commands`
-    }
     case 'test_sets': {
       const n = b.test_sets?.length ?? 0
-      return !n ? '' : `${n} test set${n === 1 ? '' : 's'}`
+      return !n ? 'no tests' : `${n} test set${n === 1 ? '' : 's'}`
     }
     case 'tests_with_changes':
       return `untested: ${v}`
@@ -256,13 +227,6 @@ export function groupSummary(g: SettingGroup, b: Partial<Board>, width: number, 
   return p.title + p.values
 }
 
-/**
- * Test commands as text: one command as it is ("cd web && npm test" is one shell line),
- * several as a list in brackets (["npm test", "npm run lint"]), none as "none".
- * parseSettingValue reads the same text back.
- */
-export const testCommandsText = (cmds: readonly string[]): string => (!cmds.length ? 'none' : cmds.length === 1 && !cmds[0]!.trim().startsWith('[') ? cmds[0]! : JSON.stringify(cmds))
-
 /** How many test sets a board or a project keeps. */
 export const MAX_TEST_SETS = 10
 
@@ -290,74 +254,31 @@ export function cleanTestSets(list: readonly TestSet[]): { sets: TestSet[]; cut:
   return { sets: all.slice(0, MAX_TEST_SETS), cut }
 }
 
-/** The longest the short tests text in a header may be (T-607); longer, it says how many commands there are. */
-export const TESTS_SHORT_MAX = 24
-
-/** Words that only run another program ("sh scripts/typecheck.sh", "npx tsc"): the short name is the next word. */
-const RUNNERS = new Set(['sh', 'bash', 'zsh', 'npx', 'bunx', 'pnpx', 'node', 'deno', 'python', 'python3', 'env', 'exec'])
-
-/**
- * A test command's short name: its program, without "VAR=value" in front, "cd dir &&", or a runner like sh or npx;
- * a script path gives its file name without the ending. "sh scripts/typecheck.sh" → "typecheck",
- * "claude plugin test ." → "claude", "npx tsc --noEmit" → "tsc".
- */
-export function testName(cmd: string): string {
-  let words = cmd.trim().split(/\s+/)
-  if (words[0] === 'cd' && words.includes('&&')) words = words.slice(words.indexOf('&&') + 1)
-  words = words.filter((w, i) => !(/^[A-Za-z_]\w*=/.test(w) && words.slice(0, i).every(x => /^[A-Za-z_]\w*=/.test(x))))
-  const first = words[0] ?? ''
-  const name = (w: string) => w.replace(/\/+$/, '').split('/').pop()!.replace(/\.[A-Za-z]+$/, '')
-  const next = words[1]
-  if (RUNNERS.has(first) && next && /^[\w@.\/:-]+$/.test(next) && !next.startsWith('-')) return name(next) || first
-  return name(first) || first
-}
-
-/**
- * The test commands for a header line, short (T-607): "none set"; one short command whole ("npm test");
- * else their short names ("claude, typecheck") when they fit in TESTS_SHORT_MAX; else "5 commands".
- * Never the JSON list: the Settings page and the settings tool show that (testCommandsText).
- */
-export function testsShort(cmds: readonly string[]): string {
-  const list = cmds.map(c => c.trim()).filter(Boolean)
-  if (!list.length) return 'none set'
-  if (list.length === 1 && list[0]!.length <= TESTS_SHORT_MAX && !/[\["']/.test(list[0]!)) return list[0]!
-  const parts = list.map(testName)
-  const names = parts.join(', ')
-  if (parts.every(Boolean) && names.length <= TESTS_SHORT_MAX && !/[\["']/.test(names)) return names
-  return `${list.length} ${list.length === 1 ? 'command' : 'commands'}`
-}
-
 /** T-1359: "1 set" / "2 sets": how many test sets, short, for the header's tests line. */
 export const setsCountText = (n: number): string => `${n} ${n === 1 ? 'set' : 'sets'}`
 
-/** T-1359: the tests for a header line with the test sets counted too: "5 commands + 2 sets", "npm test + 1 set", "2 sets" (sets only); with no sets exactly testsShort. */
-export function testsWithSets(cmds: readonly string[], sets: readonly unknown[] = []): string {
-  if (!sets.length) return testsShort(cmds)
-  return cmds.some(c => c.trim()) ? `${testsShort(cmds)} + ${setsCountText(sets.length)}` : setsCountText(sets.length)
-}
+/** T-1431: the tests for a header line: "2 sets", or "none set" when there are no sets. */
+export const testsHeader = (sets: readonly unknown[] = []): string => (sets.length ? setsCountText(sets.length) : 'none set')
 
 /** T-1229: the warning for a project with no test command of its own (it never runs the board's): "api: no test command (/code/api)". */
 export const projectNoTestText = (name: string, path?: string): string => `${name}: no test command${path ? ` (${path})` : ''}`
 
-/** T-1154: a setting's value as the Settings rows show it: the board's test commands, then each project's own ("npm test · client: pytest"). Not for edit boxes (settingValue). */
+/** T-1154: a setting's value as the Settings rows show it: the board's test sets, then each project's own ("2 sets: a, b · client: 1 set: x"). Not for edit boxes (settingValue). */
 export function settingWithProjects(b: Partial<Board>, name: SettingName, root = ''): string {
   const v = settingValue(b, name, root)
-  // T-1317: test sets in one short line per set
-  if (name === 'test_sets') return testSetsShort(b.test_sets ?? [])
-  if (name !== 'test_commands') return v
-  // T-1199: each project as "name → path" (its repo) with its own test commands when it has some
+  if (name !== 'test_sets') return v
+  const own = testSetsShort(b.test_sets ?? [])
+  // T-1199: each project as "name → path" (its repo) with its own test sets when it has some
   const ps = Object.entries(b.projects ?? {})
-    .filter(([, x]) => x?.test_commands?.length || x?.path)
-    .map(([p, x]) => (x.test_commands?.length ? `${p}${x.path ? ` → ${x.path}` : ''}: ${testCommandsText(x.test_commands)}` : projectNoTestText(p, x.path)))
-  return ps.length ? [v, ...ps].join(' · ') : v
+    .filter(([, x]) => x?.test_sets?.length || x?.path)
+    .map(([p, x]) => (x.test_sets?.length ? `${p}${x.path ? ` → ${x.path}` : ''}: ${testSetsShort(x.test_sets)}` : projectNoTestText(p, x.path)))
+  return ps.length ? [own, ...ps].join(' · ') : own
 }
 
-/** A setting's current value as text: "npm test", '["npm test", "npm run lint"]', "on", "5", "none". */
+/** A setting's current value as text: the test sets as a JSON list, "on", "5", "none". */
 export function settingValue(b: Partial<Board>, name: SettingName, root = ''): string {
   const d = emptyBoard()
   switch (name) {
-    case 'test_commands':
-      return testCommandsText(b.test_commands ?? [])
     case 'test_sets':
       return testSetsText(b.test_sets ?? [])
     case 'open_on_start':
@@ -409,7 +330,7 @@ export type SettingChange = { name: SettingName; value: string; said: string; cu
 
 /**
  * Applies the settings in `a` to the board, with the same limits for the lead and the owner:
- * max_parallel 1-8, max_minutes 5-600, auto_retries 0-10, test_minutes 1-120, up to 5 test commands. A value
+ * max_parallel 1-8, max_minutes 5-600, auto_retries 0-10, test_minutes 1-120, up to 10 test sets of 5 commands. A value
  * outside its limit is cut to it, and the change says so. There is no branch setting: each task
  * merges into the branch it was made on. Mode and enabled are not set here (see setBoardMode and setEnabled).
  */
@@ -417,11 +338,6 @@ export function applySettings(b: Board, a: SettingsInput): { board: Board; chang
   const y = { ...b }
   const changes: SettingChange[] = []
   const add = (name: SettingName, said: string, cut = '') => changes.push({ name, value: settingValue(y, name), said, cut })
-  if (Array.isArray(a.test_commands)) {
-    const all = a.test_commands.map(x => String(x).trim()).filter(Boolean)
-    y.test_commands = all.slice(0, MAX_TEST_COMMANDS)
-    add('test_commands', `tests: ${testCommandsText(y.test_commands)}`, all.length > MAX_TEST_COMMANDS ? ` (only the first ${MAX_TEST_COMMANDS} kept: test_commands holds up to ${MAX_TEST_COMMANDS})` : '')
-  }
   if (isTestSets(a.test_sets)) {
     const { sets, cut } = cleanTestSets(a.test_sets)
     if (sets.length) y.test_sets = sets
@@ -454,24 +370,16 @@ export function applySettings(b: Board, a: SettingsInput): { board: Board; chang
 }
 
 /**
- * T-1137: the settings of one project (a repo folder below the board folder). Only test_commands for now: stored in
- * board.projects[project]; T-1153: a task of that project merges with them. [] clears it. Same limit as the board's test_commands.
+ * T-1137: the settings of one project (a repo folder below the board folder). Only test_sets for now: stored in
+ * board.projects[project]; T-1153: a task of that project merges with them. [] clears it. Same limits as the board's test_sets.
  */
 export function applyProjectSettings(b: Board, project: string, a: SettingsInput): { board: Board; text: string } {
-  const hasCmds = Array.isArray(a.test_commands)
   const hasSets = isTestSets(a.test_sets)
-  if (!hasCmds && !hasSets) return { board: b, text: '' }
+  if (!hasSets) return { board: b, text: '' }
   const projects = { ...(b.projects ?? {}) }
-  // T-1196: the entry also holds the project's path: clearing the commands keeps it
+  // T-1196: the entry also holds the project's path: clearing the sets keeps it
   let entry = { ...(projects[project] ?? {}) }
   const texts: string[] = []
-  if (hasCmds) {
-    const all = (a.test_commands as unknown[]).map(x => String(x).trim()).filter(Boolean)
-    const cmds = all.slice(0, MAX_TEST_COMMANDS)
-    const { test_commands: _gone, ...others } = entry
-    entry = cmds.length ? { ...others, test_commands: cmds } : others
-    texts.push(`${project}: tests: ${testCommandsText(cmds)}${all.length > MAX_TEST_COMMANDS ? ` (only the first ${MAX_TEST_COMMANDS} kept)` : ''}`)
-  }
   if (hasSets) {
     const { sets, cut } = cleanTestSets(a.test_sets as TestSet[])
     const { test_sets: _gone, ...others } = entry
@@ -498,34 +406,10 @@ const unquoteValue = (s: string) => {
   return t.length >= 2 && (q === '"' || q === "'") && t[t.length - 1] === q && !t.slice(1, -1).includes(q) ? t.slice(1, -1).trim() : t
 }
 
-export const BAD_LIST_MESSAGE = `that looks like a list but isn't valid JSON: use double quotes, like ["npm test", "npm run lint"]`
-
-/**
- * A value meant as a list rather than a shell line: it starts with "[" and either has no space
- * after it (a shell "[" test always does), or has a comma between quoted parts, or is quoted
- * parts inside brackets. "[ -f a ] && npm test" and "[[ -f a ]] && npm test" (a bash test) are not.
- */
-const looksLikeList = (v: string) =>
-  v.startsWith('[') && !/^\[\[\s/.test(v) && (/^\[\S/.test(v) || /["']\s*,\s*["']/.test(v) || /^\[\s*["'][\s\S]*["']\s*\]$/.test(v))
-
-/** Typed test commands: a JSON list of strings is several commands, else each line is one whole command; null for a broken list. */
-function commandList(v: string): string[] | null {
-  if (v.startsWith('[')) {
-    try {
-      const a: unknown = JSON.parse(v)
-      if (Array.isArray(a) && a.every(x => typeof x === 'string')) return a.map(x => x.trim()).filter(Boolean)
-    } catch {}
-    if (looksLikeList(v)) return null
-  }
-  return v.split(/\r?\n/).map(x => x.trim()).filter(Boolean)
-}
-
 /**
  * Reads a typed value for one setting into settings tool input: numbers as whole numbers
  * (outside the limit they are cut later, by applySettings), on/off, a mode,
- * or test commands: a typed line is one command, run as one shell line (so "cd web && npm test"
- * works as in a shell); several are a list in brackets (["npm test", "npm run lint"]) or one per
- * line; "none" or "" for none.
+ * or test sets: a JSON list of {name, when, commands}; "none" or "" for none.
  */
 export function parseSettingValue(name: SettingName, raw: string): { ok: true; input: SettingsInput } | { ok: false; message: string } {
   const s = settingInfo(name)!
@@ -557,10 +441,6 @@ export function parseSettingValue(name: SettingName, raw: string): { ok: true; i
       const stored = w === MODE_NAME.review ? 'review' : w === MODE_NAME.auto ? 'auto' : w
       return isMode(stored) ? { ok: true, input: { mode: stored } } : bad('mode must be paused, review or auto')
     }
-    case 'commands': {
-      const list = v.toLowerCase() === 'none' ? [] : commandList(v)
-      return list ? { ok: true, input: { [name]: list } } : bad(BAD_LIST_MESSAGE)
-    }
     case 'sets': {
       if (v === '' || v.toLowerCase() === 'none') return { ok: true, input: { [name]: [] } }
       try {
@@ -574,7 +454,7 @@ export function parseSettingValue(name: SettingName, raw: string): { ok: true; i
 
 /**
  * /<name>-settings: no words opens the Settings view; "NAME VALUE" sets one setting
- * (e.g. "max_parallel 5", "notify sound 2", 'test_commands "npm test"').
+ * (e.g. "max_parallel 5", "notify sound 2", 'test_minutes 20').
  */
 export function parseSettingsCommand(args: string, name: string = DEFAULT_NAME): { kind: 'settings' } | { kind: 'set'; setting: SettingName; input: SettingsInput } | { kind: 'bad'; message: string } {
   const s = String(args ?? '').trim()
@@ -615,14 +495,14 @@ export function leadSettingsText(b: Partial<Board>, can: Pick<Playable, 'sound' 
       `## ${g.title}`,
       ...groupSettings(g).flatMap(s => {
         const value = s.name === 'notify' ? notifyOf(b, can) : s.name === 'test_sets' ? testSetsShort(b.test_sets ?? []) : settingValue(b, s.name, root)
-        const part = s.name === 'test_commands' ? settingTextParts(b, s.name, value) : { value, lines: [] as string[] }
+        const part = { value, lines: [] as string[] }
         const extra = s.name === 'notify' ? `; this machine can play: ${notifyChoices(can).join(', ')}` : s.name === 'enabled' ? '; only the owner can change it' : ''
         const stored = s.name === 'mode' ? { default: 'auto', range: 'paused / review / auto', words: settingWords(s.name, true) + ' (the owner reads review as "approve merge" and auto as "auto merge")' } : s
         return [`${s.name}: ${part.value} (default ${stored.default}, can be ${stored.range}) ${'words' in stored ? stored.words : settingWords(s.name, true)}${extra}`, ...part.lines]
       }),
       ...(g.items.some(isSettingPage) ? ['roles and task types: use the roles and kinds tools (the owner sees roles and task types as pages in the Settings view)', 'org-mem (organizational memory): change it with the orgmem tool (the owner sees its notes on the Organizational memory page, opened from the Organizational memory section (newest notes and topics) at the bottom of the board\'s Live tab, and may delete them there)'] : []),
     ]),
-    ...Object.entries(b.projects ?? {}).filter(([, v]) => v?.test_commands?.length || v?.test_sets?.length || v?.path).map(([name, v]) => (v.test_commands?.length || v.test_sets?.length ? `project ${name}${v.path ? ` → ${v.path}` : ''}: ${[v.test_commands?.length ? `test_commands: ${testCommandsText(v.test_commands)}` : '', ...(v.test_sets ?? []).map(s => `test set ${testSetLine(s)}`)].filter(Boolean).join(' · ')}` : `project ${projectNoTestText(name, v.path)}`)),
+    ...Object.entries(b.projects ?? {}).filter(([, v]) => v?.test_sets?.length || v?.path).map(([name, v]) => (v.test_sets?.length ? `project ${name}${v.path ? ` → ${v.path}` : ''}: ${v.test_sets.map(s => `test set ${testSetLine(s)}`).join(' · ')}` : `project ${projectNoTestText(name, v.path)}`)),
   ].join('\n')
 }
 

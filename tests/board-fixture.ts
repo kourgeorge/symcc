@@ -43,7 +43,7 @@ export const BOARD_VIEW = {
     scouts: [{ name: 'tests', every_minutes: 30, last_run: null, running: false }],
     mode: 'auto',
     home_branch: 'main',
-    test_commands: ['claude plugin test .', 'sh scripts/typecheck.sh'],
+    test_sets: [{ name: 'always', commands: ['claude plugin test .', 'sh scripts/typecheck.sh'] }],
     // this session drives, so the saved pictures have no "another session drives" warning line (T-643)
     driving: true,
   },

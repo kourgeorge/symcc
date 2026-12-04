@@ -132,7 +132,7 @@ test('T-891: publish never reads a parts file (only a typed search does)', async
 })
 
 test('T-891: ▍Today, yesterday and last 7 days show the same numbers from the slim view as from the whole tasks', () => {
-  const view = (tasks: unknown[]) => ({ tasks, working: [], scouts: [], mode: 'auto', test_commands: [] }) as unknown as SymccView
+  const view = (tasks: unknown[]) => ({ tasks, working: [], scouts: [], mode: 'auto' }) as unknown as SymccView
   const lines = (tasks: unknown[], at: number) => liveTodayLines({ tasks: tasks as never[], today_team: undefined }, at, 140, 0).map(segText)
   // tasks finished today (all within 200 minutes before noon, so never on yesterday after midnight): before T-891
   // they were kept whole
@@ -150,7 +150,7 @@ test('T-891: ▍Today, yesterday and last 7 days show the same numbers from the 
 })
 
 test('T-891: slimming an already slim view again (a non-publish panel update) keeps the timeline marks', () => {
-  const view = (tasks: unknown[]) => ({ tasks, working: [], scouts: [], mode: 'auto', test_commands: [] }) as unknown as SymccView
+  const view = (tasks: unknown[]) => ({ tasks, working: [], scouts: [], mode: 'auto' }) as unknown as SymccView
   const lines = (tasks: unknown[], at: number) => liveTodayLines({ tasks: tasks as never[], today_team: undefined }, at, 140, 0).map(segText)
   const t0 = Date.now()
   const today = todayTasks(t0)

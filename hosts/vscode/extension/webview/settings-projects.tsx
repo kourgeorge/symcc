@@ -5,7 +5,7 @@ import type { PanelProject } from '../../protocol'
 import { ask } from './bridge'
 import { Icon } from './parts'
 import { Button, Textfield, focusMe, valueOf } from './ui'
-import { MAX_COMMANDS, plural, samePath, baseName, domId, Ctx, useSaid, SaidLine, Confirm, TextLine, ListEdit } from './settings-controls'
+import { plural, samePath, baseName, domId, Ctx, useSaid, SaidLine, Confirm, TextLine, SetsEdit, setsOf } from './settings-controls'
 
 export const PROJECT_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,199}$/
 
@@ -129,7 +129,7 @@ export function ProjectRow({ ctx, p }: { ctx: Ctx; p: PanelProject }) {
   const [open, setOpen] = useState(false)
   const [removing, setRemoving] = useState(false)
   const { said, run } = useSaid()
-  const facts = [p.testCommands.length ? plural(p.testCommands.length, 'test command') : 'no test command', p.openTasks ? plural(p.openTasks, 'open task') : ''].filter(Boolean).join(' · ')
+  const facts = [p.testSets.length ? plural(p.testSets.length, 'test set') : 'no test set', p.openTasks ? plural(p.openTasks, 'open task') : ''].filter(Boolean).join(' · ')
   const move = (path: string) => void run(ask({ type: 'project', action: 'path', name: p.name, path }))
   const pick = () => void ask({ type: 'pick-folder', title: `The folder of ${p.name}` }).then(path => path && !samePath(path, p.path) && move(path), (e: Error) => ctx.onSay(e.message, true))
   const remove = () => {
@@ -144,7 +144,7 @@ export function ProjectRow({ ctx, p }: { ctx: Ctx; p: PanelProject }) {
     <li className={`set-row${open ? ' open' : ''}`} id={domId(`project-${p.name}`)}>
       <button type="button" className="set-row-head" aria-expanded={open} title={`${p.name}: ${p.path}`} onClick={() => setOpen(o => !o)}>
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />
-        <Icon name={p.testCommands.length ? 'repo' : 'warning'} />
+        <Icon name={p.testSets.length ? 'repo' : 'warning'} />
         <span className="set-name">{p.name}</span>
         <span className="set-desc set-mono-end">{p.path}</span>
         <span className="set-end">{facts}</span>
@@ -165,10 +165,10 @@ export function ProjectRow({ ctx, p }: { ctx: Ctx; p: PanelProject }) {
                 <TextLine label="Folder" mono value={p.path} onSave={move} />
               )}
             </dd>
-            <dt>Test commands</dt>
+            <dt>Test sets</dt>
             <dd>
-              <ListEdit items={p.testCommands} max={MAX_COMMANDS} noun="command" placeholder="Add a command, such as npm test" disabled={!!said?.busy} onSave={cmds => void run(ask({ type: 'project', action: 'tests', name: p.name, testCommands: cmds }))} />
-              <span className="set-note">{p.testCommands.length ? 'They run in its folder before its tasks merge.' : 'None yet: its tasks merge without tests.'} A project never runs the board's test commands.</span>
+              <SetsEdit sets={p.testSets} onSave={v => void run(ask({ type: 'project', action: 'tests', name: p.name, testSets: setsOf(v) }))} />
+              <span className="set-note">{p.testSets.length ? 'They run in its folder before its tasks merge; a set with no files listed always runs.' : 'None yet: its tasks merge without tests.'} A project never runs the board's test sets.</span>
             </dd>
           </dl>
           <div className="set-actions">

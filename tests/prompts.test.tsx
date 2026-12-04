@@ -24,8 +24,8 @@ const ASK = 'To ask the owner something, call the ask_owner tool. If an edit is 
 const TEST_RULE = 'Add or update a test that checks your change, unless the change only touches docs (README, docs/, *.md, comments). Say in your report which test covers it.'
 
 /** A board with T-1 doing (files src/), and the test commands given. */
-function boardWith(test_commands: string[] = [], extra: Partial<SymccTask> = {}): Board {
-  const [b, t] = addTask({ ...emptyBoard(), test_commands }, { origin: { why: 'a test' }, title: 'Do it', details: 'Make it work.', files: ['src/'] }, ISO)
+function boardWith(commands: string[] = [], extra: Partial<SymccTask> = {}): Board {
+  const [b, t] = addTask({ ...emptyBoard(), ...(commands.length ? { test_sets: [{ name: 'always', commands }] } : {}) }, { origin: { why: 'a test' }, title: 'Do it', details: 'Make it work.', files: ['src/'] }, ISO)
   return patchTask(b, t.id, { status: 'doing', attempts: 1, ...extra }, ISO)
 }
 
@@ -171,7 +171,7 @@ const PANE = {
   props: { title: `${ICON} symcc board · symcc`, isFocused: false, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
 } as const
 
-const VIEW = { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'review', test_commands: [] } }, tab: 'settings' }
+const VIEW = { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'review' } }, tab: 'settings' }
 
 /** Seeds the plugin's state values; once the plugin writes one, the kit's own store answers it. */
 function stateOf(on: On, seed: Record<string, unknown>) {

@@ -145,7 +145,7 @@ let current: Host | null = null
 
 /** A board with task T-1 (files src/) "doing" on try 1, with the checker setting `checker`. */
 function boardWith(checker: boolean, extra: Partial<SymccTask> = {}, over: Partial<Board> = {}): Board {
-  const [b, t] = addTask({ ...emptyBoard(), mode: 'auto', test_commands: ['npm test'], checker, ...over }, { origin: { why: 'a test' }, title: 'Do it', details: 'Make a do it.\nDone when: a test shows it.', files: ['src/'] }, ISO)
+  const [b, t] = addTask({ ...emptyBoard(), mode: 'auto', test_sets: [{ name: 'always', commands: ['npm test'] }], checker, ...over }, { origin: { why: 'a test' }, title: 'Do it', details: 'Make a do it.\nDone when: a test shows it.', files: ['src/'] }, ISO)
   return patchTask(b, t.id, { status: 'doing', attempts: 1, runs: [{ started: ISO }], ...extra }, ISO)
 }
 
@@ -352,7 +352,7 @@ const testRuns = (w: ReturnType<typeof world>) => w.calls.filter(c => c.startsWi
 
 test('T-551: with the checker on, the checker runs before the task joins the merge line, the tests run once after its OK, and then it merges', async () => {
   const w = world()
-  await saveBoard(w.$, boardWith(true, {}, { test_commands: ['npm test', 'npm run lint'] }))
+  await saveBoard(w.$, boardWith(true, {}, { test_sets: [{ name: 'always', commands: ['npm test', 'npm run lint'] }] }))
   let during: string[] = []
   let line = ''
   const t = await finish(w, async id => {
@@ -507,7 +507,7 @@ test("T-565: a task's checker runs while another task holds the merge line; afte
 
 test('T-551: the checker prompt names no test command to run and says the tests run in the merge line after it', async () => {
   const w = world(['src/a.ts', 'src/a.test.ts'])
-  await saveBoard(w.$, boardWith(true, {}, { test_commands: ['npm test', 'npm run lint'] }))
+  await saveBoard(w.$, boardWith(true, {}, { test_sets: [{ name: 'always', commands: ['npm test', 'npm run lint'] }] }))
   await finish(w, async id => checkerFinished(id, 'OK'))
   const p = w.spawns[0]!.prompt
   expect(p).toContain(NO_PROJECT_TESTS)
@@ -523,7 +523,7 @@ test('T-551: the checker prompt names no test command to run and says the tests 
 
 test('T-551: with no test commands set, the checker is still told not to look for the project\'s tests', async () => {
   const w = world()
-  await saveBoard(w.$, boardWith(true, {}, { test_commands: [] }))
+  await saveBoard(w.$, boardWith(true, {}, { test_sets: [] }))
   await finish(w, async id => checkerFinished(id, 'OK'))
   const q = w.spawns[0]!.prompt
   expect(q).toContain("## Tests\n\nDon't run the project's own tests (its test files or test commands): no test commands are set for this project, so nothing runs its tests in the merge queue after you; still, don't look for them.")

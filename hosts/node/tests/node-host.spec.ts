@@ -250,7 +250,7 @@ test('one task end to end on the Node host: add, a fake claude -p worker edits i
     await enableHere(repo)
     const cli = (...args: string[]) => runCommand(['bun', MAIN, '--root', repo, '--claude', FAKE, ...args], { cwd: repo, env: { FAKE_LOG: log, FAKE_SCRATCH: '1', FAKE_DEBRIEF: 'Suggested for org-mem:\n- Run one test file with sh check.sh.' }, timeoutMs: 120_000 })
 
-    expect((await cli('tool', 'settings', JSON.stringify({ test_commands: ['sh check.sh'] }))).stdout).toContain('sh check.sh')
+    expect((await cli('tool', 'settings', JSON.stringify({ test_sets: [{ name: 'always', commands: ['sh check.sh'] }] }))).stdout).toContain('sh check.sh')
     const added = await cli('add', 'Say hello', 'Write hello.txt with a greeting', '--files', 'hello.txt')
     expect(added.stdout).toContain('added T-1')
     // add doesn't start the worker: only a tick does

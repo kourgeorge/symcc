@@ -27,7 +27,7 @@ const PANE = {
   props: { title: `${ICON} symcc board · symcc`, isFocused: false, bodyColumns: 120, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
 } as const
 
-const VIEW = { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'review', test_commands: [] } }, tab: 'live' }
+const VIEW = { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'review' } }, tab: 'live' }
 const SETTINGS_VIEW = { ...VIEW, tab: 'settings' }
 
 const FILE = '/proj/.symcc/org-mem.md'

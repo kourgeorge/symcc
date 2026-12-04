@@ -608,9 +608,9 @@ window.acquireVsCodeApi = () => ({
       return later(450, () => send({ type: 'view', view: view() }))
     }
     if (msg.type === 'project') {
-      if (msg.action === 'add') setProjects([...projects, { name: msg.name, path: msg.path ?? '', testCommands: [], openTasks: 0 }])
+      if (msg.action === 'add') setProjects([...projects, { name: msg.name, path: msg.path ?? '', testSets: [], openTasks: 0 }])
       else if (msg.action === 'remove') setProjects(projects.filter(p => p.name !== msg.name))
-      else setProjects(projects.map(p => (p.name !== msg.name ? p : msg.action === 'path' ? { ...p, path: msg.path ?? p.path } : { ...p, testCommands: msg.testCommands ?? [] })))
+      else setProjects(projects.map(p => (p.name !== msg.name ? p : msg.action === 'path' ? { ...p, path: msg.path ?? p.path } : { ...p, testSets: msg.testSets ?? [] })))
       reply(msg.action === 'add' ? `Added the project ${msg.name} (${msg.path}).` : msg.action === 'remove' ? `Removed the project ${msg.name}.` : `Saved the project ${msg.name}.`)
       return later(450, () => send({ type: 'view', view: view() }))
     }

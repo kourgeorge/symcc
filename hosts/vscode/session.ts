@@ -71,7 +71,7 @@ export function actionCommand(name: string, task: string, action: PanelActionId,
 }
 
 /** The empty view, as a panel starts with. */
-const emptyView = (): SymccView => ({ tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [] })
+const emptyView = (): SymccView => ({ tasks: [], working: [], scouts: [], mode: 'auto' })
 
 export type CursorSessionOptions = {
   /** the project folder */
@@ -496,9 +496,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     async setting({ name, value }) {
       const info = settingInfo(name)
       if (info?.name !== name) return { ok: false, text: `There is no setting called ${name}; settings are: ${SETTING_NAMES.join(', ')}` }
-      // the lines of test commands as the command reads a list of them
-      const lines = Array.isArray(value) ? value.map(l => String(l).trim()).filter(Boolean) : undefined
-      const typed = lines ? (lines.length ? JSON.stringify(lines) : 'none') : String(value ?? '').trim() || (info.kind === 'commands' || info.kind === 'sets' ? 'none' : '')
+      const typed = String(Array.isArray(value) ? value.join('\n') : value ?? '').trim() || (info.kind === 'sets' ? 'none' : '')
       const args = `${name} ${typed}`
       const asked = parseSettingsCommand(args, S.N.name)
       if (asked.kind === 'bad') return { ok: false, text: asked.message }
@@ -519,17 +517,17 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       if (r.ok) await publish(host, await load(host))
       return r
     },
-    async project({ action, name, path, testCommands }) {
+    async project({ action, name, path, testSets }) {
       const no = await ownerRefusal()
       if (no) return { ok: false, text: no }
       const project = String(name ?? '').trim()
-      const tests = testCommands ? [...testCommands] : undefined
+      const tests = testSets ? testSets.map(s => ({ name: s.name, ...(s.when?.length ? { when: [...s.when] } : {}), commands: [...s.commands] })) : undefined
       // a taken name is refused, as addProject refuses it; the lead's settings tool would move that project instead
       if (action === 'add' && project && projectNames().includes(project)) return projectChanged(await addProject(host, project, path ?? '', tests))
-      if (action === 'add') return projectSaved({ ...(project ? { project } : {}), path: path ?? '', ...(tests ? { test_commands: tests } : {}) })
+      if (action === 'add') return projectSaved({ ...(project ? { project } : {}), path: path ?? '', ...(tests ? { test_sets: tests } : {}) })
       if (action === 'path') return projectSaved({ project, path: path ?? '' })
       if (action === 'remove') return projectSaved({ project, remove: true })
-      if (action === 'tests') return projectSaved({ project, test_commands: tests ?? [] })
+      if (action === 'tests') return projectSaved({ project, test_sets: tests ?? [] })
       return { ok: false, text: `unknown action "${String(action)}": use add, path, tests or remove` }
     },
     async scoutSet({ name, field, value }) {

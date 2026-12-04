@@ -212,7 +212,7 @@ function fakeFiles(on: On, files: Record<string, string | null>) {
 
 test('the panel lists the open questions above the tasks; a button answers one and it leaves the list', async ($, on) => {
   const [b] = addQuestion({ ...emptyBoard(), tasks: [task('T-1', 'todo', 'Docs')] as never }, 'Raise the version?', ['Yes', 'No'], ISO)
-  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', test_commands: [], questions: b.questions }
+  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', questions: b.questions }
   stateOf(on, { view: { shape: 'view-1', value: view } })
   const written = fakeFiles(on, { '/board.json': JSON.stringify(b), '/board.lock': null })
   const toasts: string[] = []
@@ -261,7 +261,7 @@ test('the panel lists the open questions above the tasks; a button answers one a
 test("T-651: a question's page with long options shows them as numbered lines inside the box; a click on any line answers", async ($, on) => {
   const options = ["Invalid: doctor and run reject it (scout's suggestion)", 'Unlimited: run until another cap stops it']
   const [b] = addQuestion({ ...emptyBoard(), tasks: [] as never }, 'What should a cap of 0 mean?', options, ISO)
-  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', test_commands: [], questions: b.questions }
+  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', questions: b.questions }
   stateOf(on, { opened: b.questions![0]!.id, view: { shape: 'view-1', value: view } })
   const written = fakeFiles(on, { '/board.json': JSON.stringify(b), '/board.lock': null })
   on('ui.toast', () => ({ value: undefined }))
@@ -282,7 +282,7 @@ test("T-651: a question's page with long options shows them as numbered lines in
 test("T-651: on desktop and mobile each long option is one native Button labelled \"1. …\" (it wraps by itself); a press answers", async ($, on) => {
   const options = ["Invalid: doctor and run reject it (scout's suggestion)", 'Unlimited: run until another cap stops it']
   const [b] = addQuestion({ ...emptyBoard(), tasks: [] as never }, 'What should a cap of 0 mean?', options, ISO)
-  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', test_commands: [], questions: b.questions }
+  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', questions: b.questions }
   stateOf(on, { opened: b.questions![0]!.id, view: { shape: 'view-1', value: view } })
   const written = fakeFiles(on, { '/board.json': JSON.stringify(b), '/board.lock': null })
   on('ui.toast', () => ({ value: undefined }))
@@ -309,7 +309,7 @@ test("T-651: on desktop and mobile each long option is one native Button labelle
 test("T-651: in VS Code a question's options are numbered link lines, one under the other; a click on one answers", async ($, on) => {
   const options = ["Invalid: doctor and run reject it (scout's suggestion)", 'Unlimited: run until another cap stops it']
   const [b] = addQuestion({ ...emptyBoard(), tasks: [] as never }, 'What should a cap of 0 mean?', options, ISO)
-  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', test_commands: [], questions: b.questions }
+  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', questions: b.questions }
   stateOf(on, { opened: b.questions![0]!.id, view: { shape: 'view-1', value: view } })
   const written = fakeFiles(on, { '/board.json': JSON.stringify(b), '/board.lock': null })
   on('ui.toast', () => ({ value: undefined }))
@@ -332,7 +332,7 @@ test("T-651: in VS Code a question's options are numbered link lines, one under 
 test('the band says "2 questions for you" and lists them in the warning color, also with no task on the board', async ($, on) => {
   const [b1] = addQuestion(emptyBoard(), 'Raise the version?', ['Yes', 'No'], ISO)
   const [b2] = addQuestion(b1, 'Add a scout?', ['Yes', 'No'], ISO)
-  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [], questions: b2.questions } }, version: 1 } }))
+  on('state.get', () => ({ value: { value: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', questions: b2.questions } }, version: 1 } }))
   on('ui.render', ($, e) => $.ui.resolve(e).Text({ children: 'engine' }))
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /^ ⚠ 2 questions for you: Q-1 Raise the version\?$/ }))?.props.color).toBe('warning')
@@ -354,7 +354,7 @@ test('the act-on-it block adds a full stop only when the answer has no end mark 
 
 test("a question's page tells the answer keys once: the dim line under the buttons, not the bottom key list (terminal, desktop, mobile)", async ($, on) => {
   const [b] = addQuestion({ ...emptyBoard(), tasks: [] as never }, 'Raise the version?', ['Yes', 'No'], ISO)
-  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', test_commands: [], questions: b.questions }
+  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', questions: b.questions }
   stateOf(on, { opened: b.questions![0]!.id, view: { shape: 'view-1', value: view } })
   fakeFiles(on, { '/board.json': JSON.stringify(b), '/board.lock': null })
   for (const surface of ['terminal', 'desktop', 'mobile'] as const) {

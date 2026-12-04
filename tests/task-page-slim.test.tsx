@@ -20,8 +20,8 @@ async function open(on: On, $: Engine, id: string, slim: boolean | 'view', surfa
   const given = RICH_TASKS.find(t => t.id === id)!
   const whole = fresh ? { ...given, updated_at: JUST } : given
   // 'view': the task as the published view keeps it (slimView), finished just now
-  const shown = slim === 'view' ? slimView({ tasks: [whole], working: [], scouts: [], mode: 'auto', test_commands: [] } as unknown as SymccView).tasks[0]! : slim ? viewStubFilled(viewTask(whole as never)) : whole
-  const view = { shape: 'view-1', value: { tasks: [shown], working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: [] } }
+  const shown = slim === 'view' ? slimView({ tasks: [whole], working: [], scouts: [], mode: 'auto' } as unknown as SymccView).tasks[0]! : slim ? viewStubFilled(viewTask(whole as never)) : whole
+  const view = { shape: 'view-1', value: { tasks: [shown], working: [], scouts: [], mode: 'auto', home_branch: 'main' } }
   const stored: string[] = []
   // every value the panel saves into its stored state is recorded on its way through seedBoard's own handler
   const recording = ((name: string, fn: (...a: never[]) => unknown) =>

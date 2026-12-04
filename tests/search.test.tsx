@@ -80,7 +80,7 @@ test('f opens the search; typing shows only matching tasks in every group, with 
     task('T-4', 'done', 'Sound notify', { updated_at: '2020-01-02T10:00:00.000Z' }),
     task('T-5', 'dropped', 'Old idea'),
   ]
-  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [], archived: { done: 50, dropped: 0 } } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', archived: { done: 50, dropped: 0 } } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   // the footer offers the search; no search line yet
   expect((await ui.find({ key: 'search-open' }))?.props.hotkey).toBe('f')
@@ -127,7 +127,7 @@ test('f opens the search; typing shows only matching tasks in every group, with 
 
 test('with a filter on, [x] clear search sits next to [f] change search and takes the filter off; Enter on an empty box clears it too', async ($, on) => {
   const tasks = [task('T-1', 'todo', 'Voice notify'), task('T-2', 'todo', 'Parser')]
-  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', test_commands: [] } } })
+  stateOf(on, { view: { shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   // no filter: only [f] search, in the footer
   expect((await ui.find({ key: 'search-open' }))?.props.label).toBe('[f] search')

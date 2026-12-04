@@ -37,11 +37,12 @@ const call = async ($: { tool: { call(a: never): Promise<unknown> } }, args: Rec
 }
 
 test('settings with no params lists every setting with its value and default, incl. notify', async ($, on) => {
-  setup(on, { tasks: [], max_parallel: 5, notify: 'sound 1', test_commands: ['npm test'] })
+  setup(on, { tasks: [], max_parallel: 5, notify: 'sound 1', test_sets: [{ name: 'always', commands: ['npm test'] }] })
   const out = await call($, {})
-  for (const name of ['mode', 'test_commands', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'enabled']) expect(out).toMatch(new RegExp(`^${name}: `, 'm'))
+  for (const name of ['mode', 'test_sets', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'enabled']) expect(out).toMatch(new RegExp(`^${name}: `, 'm'))
   expect(out).toContain('max_parallel: 5 (default 3')
-  expect(out).toContain('test_commands: npm test (default none')
+  expect(out).toContain('test_sets: always [always]: npm test (default none')
+  expect(out).not.toContain('test_commands')
   expect(out).toMatch(/^notify: sound 1 \(default .*this machine can play: /m)
   expect(out).not.toContain('nothing changed')
 })
@@ -53,8 +54,8 @@ test('settings still changes a setting, and the list shows the new value', async
   expect(await call($, {})).toContain('max_parallel: 4 (default 3')
 })
 
-test('T-1317: test_sets is listed under "Checks before merging" (default none), set by the tool and by /symcc-settings; docs_test_commands is gone', async ($, on) => {
-  const files = setup(on, { tasks: [], test_commands: ['npm test'] })
+test('T-1317: test_sets is listed under "Checks before merging" (default none), set by the tool and by /symcc-settings; test_commands is refused', async ($, on) => {
+  const files = setup(on, { tasks: [] })
   let out = await call($, {})
   expect(out).toMatch(/^test_sets: none \(default none/m)
   expect(out).not.toContain('docs_test_commands')
@@ -64,7 +65,8 @@ test('T-1317: test_sets is listed under "Checks before merging" (default none), 
   expect(await call($, { test_sets: [set] })).toContain('test sets: site [site/]: sh tests/build-site.sh')
   const saved = JSON.parse(files['/board.json']!)
   expect(saved.test_sets).toEqual([set])
-  expect(saved.test_commands).toEqual(['npm test'])
+  expect(saved.test_commands).toBe(undefined)
+  expect(await call($, { test_commands: ['npm test'] })).toContain("test_commands is not a setting")
   out = await call($, {})
   expect(out).toMatch(/^test_sets: site \[site\/\]: sh tests\/build-site.sh \(default none/m)
   expect(parseSettingsCommand(`test_sets ${JSON.stringify([set])}`)).toEqual({ kind: 'set', setting: 'test_sets', input: { test_sets: [set] } })
@@ -73,7 +75,7 @@ test('T-1317: test_sets is listed under "Checks before merging" (default none), 
 })
 
 test('T-1318: a bad test_sets is refused with a clear message and nothing changes', async ($, on) => {
-  const files = setup(on, { tasks: [], test_commands: ['npm test'] })
+  const files = setup(on, { tasks: [], test_sets: [{ name: 'always', commands: ['npm test'] }] })
   const before = files['/board.json']
   const out1 = await call($, { test_sets: [{ name: 'site', when: 'site/', commands: ['x'] }] })
   expect(out1).toContain('test_sets must be a list')
@@ -81,12 +83,12 @@ test('T-1318: a bad test_sets is refused with a clear message and nothing change
   expect(files['/board.json']).toBe(before)
   expect(await call($, { test_sets: [{ commands: ['x'] }] })).toContain('test_sets must be a list')
   expect(await call($, { test_sets: 'oops' })).toContain('test_sets must be a list')
-  expect(await call($, { test_commands: ['a'], test_sets: [{ commands: ['x'] }] })).toContain('test_sets must be a list')
+  expect(await call($, { max_parallel: 2, test_sets: [{ commands: ['x'] }] })).toContain('test_sets must be a list')
   expect(files['/board.json']).toBe(before)
 })
 
 test('T-1375: the settings tool refuses two test sets with the same name (trimmed) and changes nothing', async ($, on) => {
-  const files = setup(on, { tasks: [], test_commands: ['npm test'] })
+  const files = setup(on, { tasks: [], test_sets: [{ name: 'always', commands: ['npm test'] }] })
   const before = files['/board.json']
   const out = await call($, { test_sets: [{ name: 'site', commands: ['a'] }, { name: ' site ', commands: ['b'] }] })
   expect(out).toContain('Nothing changed: Two sets have the same name ("site")')

@@ -40,7 +40,7 @@ const CASES: { name: string; mode: 'auto' | 'paused'; tasks: unknown[]; lines: s
   { name: 'empty', mode: 'auto', tasks: [], lines: ['No tasks yet. Tell the lead what you want built.'] },
 ]
 
-const viewOf = (c: (typeof CASES)[number]) => ({ shape: 'view-1', value: { tasks: c.tasks, working: [], scouts: [], mode: c.mode, home_branch: 'main', test_commands: ['npm test'], driving: true, checker: true, max_parallel: 3 } })
+const viewOf = (c: (typeof CASES)[number]) => ({ shape: 'view-1', value: { tasks: c.tasks, working: [], scouts: [], mode: c.mode, home_branch: 'main', test_sets: [{ name: 'always', commands: ['npm test'] }], driving: true, checker: true, max_parallel: 3 } })
 
 test('T-903: liveIdle picks the line by why nothing runs, and keeps to the width', () => {
   for (const c of CASES) expect([c.name, liveIdle({ tasks: c.tasks as never[], mode: c.mode }, T0, 100)]).toEqual([c.name, c.lines])

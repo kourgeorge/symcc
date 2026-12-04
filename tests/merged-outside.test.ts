@@ -73,7 +73,7 @@ function world(g: Partial<Git> = {}) {
 
 /** A board with T-1 (in `status`, two tries, its first commit recorded) and T-2 waiting on it. */
 async function seed(w: ReturnType<typeof world>, status: string, extra: Record<string, unknown> = {}): Promise<Board> {
-  const [b1] = addTask({ ...emptyBoard(), test_commands: ['npm test'] }, { origin: { why: 'a test' }, title: 'Do it', files: ['src/'], merge_into: 'main' }, ISO)
+  const [b1] = addTask({ ...emptyBoard(), test_sets: [{ name: 'always', commands: ['npm test'] }] }, { origin: { why: 'a test' }, title: 'Do it', files: ['src/'], merge_into: 'main' }, ISO)
   const [b2] = addTask(b1, { origin: { why: 'a test' }, title: 'Then this', files: ['src/'], after: ['T-1'], merge_into: 'main' }, ISO)
   const runs = [{ started: ISO, ended: ISO, end: 'failed', commits: [C1] }, { started: ISO, ended: ISO, end: 'failed' }]
   const b = patchTask(b2, 'T-1', { status: status as never, attempts: 2, runs, timeline: hist('try 2 → failed: the tests ran out of time'), ...extra }, ISO)

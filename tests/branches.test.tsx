@@ -153,7 +153,7 @@ const pageLines = (n: unknown): string[] => {
   return [textOf(x)]
 }
 
-const liveView = () => ({ shape: 'view-1', value: { tasks: branchTasks(T0), working: [], scouts: [], mode: 'auto', home_branch: 'main', test_commands: ['npm test'], driving: true, checker: true, max_parallel: 3, branches: branchFactsAt(T0) } })
+const liveView = () => ({ shape: 'view-1', value: { tasks: branchTasks(T0), working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['npm test'] }], driving: true, checker: true, max_parallel: 3, branches: branchFactsAt(T0) } })
 
 for (const bodyColumns of [100, 40])
   test(`T-727: the terminal Live tab draws the Branches section at ${bodyColumns} columns, and Enter on a row opens its task`, async ($, on) => {
@@ -406,18 +406,18 @@ test('T-1212: the figures are read again when a project path moves', async () =>
   expect(branchFacts(g.host, board, 'main', T0 + 2000).done).toBeDefined()
 })
 
-// T-1234: the VS Code Live tab's Tests row uses the banner's facts: the board's commands, then each project's, a warning per
+// T-1234: the VS Code Live tab's Tests row uses the banner's facts: the board's test sets, then each project's, a warning per
 // project with none; the board-wide warning only when the board and every project have none.
 const TESTS_CASES: [string, Record<string, unknown>, (t: string) => void][] = [
-  ['two projects with tests: no warning', { api: { test_commands: ['go test'] }, web: { test_commands: ['pytest'] } }, t => { expect(t).toContain('api: go test'); expect(t).not.toContain('no test command') }],
-  ['a project without tests: its own warning', { api: {}, web: { test_commands: ['pytest'] } }, t => { expect(t).toContain('api: no test command'); expect(t).toContain('web: pytest') }],
+  ['two projects with tests: no warning', { api: { test_sets: [{ name: 'always', commands: ['go test'] }] }, web: { test_sets: [{ name: 'always', commands: ['pytest'] }] } }, t => { expect(t).toContain('api: 1 set'); expect(t).not.toContain('no test command') }],
+  ['a project without tests: its own warning', { api: {}, web: { test_sets: [{ name: 'always', commands: ['pytest'] }] } }, t => { expect(t).toContain('api: no test command'); expect(t).toContain('web: 1 set') }],
   ['no projects: the board-wide warning', {}, t => { expect(t).toContain('no test command'); expect(t).not.toContain(': no test command') }],
 ]
 for (const cols of [40, 64, 100])
   for (const [name, projects, check] of TESTS_CASES)
     test(`T-1234: the VS Code Tests row, ${name}, at ${cols} columns`, async ($, on) => {
       const view = liveView()
-      Object.assign(view.value as Record<string, unknown>, { test_commands: [], projects })
+      Object.assign(view.value as Record<string, unknown>, { test_sets: [], projects })
       seedBoard(on, { view })
       const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: cols }, surface: 'vscode' })
       await ui.press({ key: 'tab-live' })

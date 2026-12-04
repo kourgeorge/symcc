@@ -33,7 +33,7 @@ const noPanel: PanelValues = {
   updateTab: async () => undefined,
   readScoutOpen: async () => '',
   updateScoutOpen: async () => undefined,
-  readView: async () => ({ tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [] }) as SymccView,
+  readView: async () => ({ tasks: [], working: [], scouts: [], mode: 'auto' }) as SymccView,
   updateView: async () => undefined,
 }
 
@@ -146,7 +146,7 @@ export const startS = () => ({
   /** board.json's mtime (ms) when this session last loaded or saved it; publish copies it to boardMtime (T-431) */
   readMtime: null as number | null,
   beat: null as { cancel(): void } | null,
-  /** the Settings view's edit box (numbers, test_commands): which setting, what is typed, the last error */
+  /** the Settings view's edit box (numbers): which setting, what is typed, the last error */
   settingEdit: null as { name: SettingName; value: string; error: string } | null,
   /** the Settings view's pick list (mode, notify): which setting and its choices */
   settingPick: null as { name: SettingName; options: string[] } | null,
