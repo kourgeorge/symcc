@@ -139,6 +139,16 @@ test('placeholders are filled in one pass: "{{files}}" in the task\'s details st
   expect(PROMPT_PLACEHOLDERS.change).toHaveProperty('test_command')
 })
 
+test('T-1439: the worker prompt lists an always set as always running and a set with a when with its patterns', () => {
+  setup()
+  const b0 = boardWith(['npm test'])
+  const b = { ...b0, test_sets: [{ name: 'always', commands: ['npm test'] }, { name: 'site', when: ['site/', 'docs/'], commands: ['sh site.sh'] }] }
+  const p = WORKER_PROMPT(b.tasks[0]!, b, WT)
+  expect(p).toContain('Set "always" (always runs):\n    npm test')
+  expect(p).toContain('Set "site" (runs only if the change touches site/ or docs/):\n    sh site.sh')
+  expect(p).not.toContain('{{')
+})
+
 test("a role's checklist may use the prompt's placeholders: {{files}} and {{test_command}} come out filled in in the worker's prompt", () => {
   setup()
   const role: RoleDef = { name: 'tester', description: 'writes tests', skills: [], prompt: '- only touch {{files}}\n- run: {{test_command}}\n- {{task_id}} on {{branch}} in {{folder}}\n- left: {{nope}} {{role}} {{ask}}' }

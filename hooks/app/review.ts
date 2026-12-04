@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { workflowOf } from '../core/workflows'
-import { type ChangeSize, parseShortstat, type Blockers, type BoardTask, type TurnStep, type Board, commitMessage, outOfScope, outOfScopeText, testTail, needsReview, find, patchTask, addCommits, moveTarget, researchNotes, intoOf, isTaskCommit, testTimeoutMs, testsWithChangesOf, untestedChange, untestedText, shortSha, secretFiles, secretsLeftText, onlySecretsQuestion, nameList, isPlainRelPath, SCRATCH_DIR, movedText, tryLabel, tryEntry, taskWasResult, type FailReason, withTimeline, findRole, roleOf, isProseRole, notProse, notProseText, testCommandsFor, testPlan, hasTestSets } from '../board'
+import { type ChangeSize, parseShortstat, type Blockers, type BoardTask, type TurnStep, type Board, commitMessage, outOfScope, outOfScopeText, testTail, needsReview, find, patchTask, addCommits, moveTarget, researchNotes, intoOf, isTaskCommit, testTimeoutMs, testsWithChangesOf, untestedChange, untestedText, shortSha, secretFiles, secretsLeftText, onlySecretsQuestion, nameList, isPlainRelPath, SCRATCH_DIR, movedText, tryLabel, tryEntry, taskWasResult, type FailReason, withTimeline, findRole, roleOf, isProseRole, notProse, notProseText, testCommandsFor, testPlan, hasTestSets, testSetsOf } from '../board'
 import { type RunTests, testParts } from '../core/run-tests'
 import { loadRoles } from './roles'
 import { gitOk, git, asSymcc, branchExists, repoOf } from './git'
@@ -485,6 +485,8 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
     })()
     if (failed) return failed
   }
+  // T-1439: a board with sets but none matching says so; no sets at all keeps the old words
+  const noTests = testSetsOf(b, t).length ? '; no test set matched this change' : '; no test command set'
   const passed = skipped ? `; ${testsSkippedText(tree)}` : '; tests passed'
   // tests_with_changes: a change task's work that edits code but no test file is flagged (not on the owner's approve).
   const flag = testsWithChangesOf(b)
@@ -495,7 +497,7 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
   const saved = skipped ? testsOn(undefined, true) : ranNow ? testsOn() : {}
   // the checker gave no verdict (it ran before the line): the task waits for the owner's review, nothing merged
   if (noVerdict) return { ok: true, review: true, noVerdict, ...(size ? { size } : {}), ...flagged, ...saved, detail: `checks passed, but ${noVerdict}; ready for review, nothing merged yet` }
-  if (mode === 'finish' && (needsReview(b, t) || (untested && flag === 'review'))) return { ok: true, review: true, ...(size ? { size } : {}), ...flagged, ...saved, detail: `checks passed${cmds.length ? passed : '; no test command set'}; ready for review, nothing merged yet${untested ? ` (${untested})` : ''}` }
+  if (mode === 'finish' && (needsReview(b, t) || (untested && flag === 'review'))) return { ok: true, review: true, ...(size ? { size } : {}), ...flagged, ...saved, detail: `checks passed${cmds.length ? passed : noTests}; ready for review, nothing merged yet${untested ? ` (${untested})` : ''}` }
   // Move main forward (compare-and-swap). If the person has main checked out, update their
   // files too, but never over their uncommitted changes, untracked or ignored files in files the merge changes.
   const s = stopped()
@@ -508,7 +510,7 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
   const moved = await timed($, `${t.id} merge`, () => moveTarget(args => git($, args, repo), { target, id: t.id, from: main, to: candidate, checkedOut: current === target, note: `${S.N.name} ${t.id}`, skipDir: S.N.dir, action: mode === 'approve' ? 'approve' : 'retry' }))
   if (!moved.ok && !(await branchExists($, target, repo))) return goneResult(target)
   if (!moved.ok) return { ok: false, detail: moved.detail, ...(moved.reason ? { reason: moved.reason } : {}), ...(moved.blocked ? { blocked: moved.blocked } : {}), ...(moved.detail === movedText(target) ? { moved: true } : {}) }
-  const tests = !cmds.length ? '; no test command set' : skipped || testsRun ? passed : ''
+  const tests = !cmds.length ? noTests : skipped || testsRun ? passed : ''
   // Research notes the merge added or changed (not deleted): asked of git only when the work touched docs/research/.
   let notes: string[] = []
   if (researchNotes(changed).length) {

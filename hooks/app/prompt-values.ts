@@ -2,7 +2,7 @@
 import { workflowOf } from '../core/workflows'
 // checklist is filled in from the same values (see roleSection), for a worker and for a checker alike.
 import type { SymccTask } from '../../types'
-import { type Board, type BoardTask, kindOf, kindSection, ASK_TOOL, ASK_LINE, askedMore, roleOf, testCommandsOf } from '../board'
+import { type Board, type BoardTask, kindOf, kindSection, ASK_TOOL, ASK_LINE, askedMore, roleOf, testSetsOf, type TestSet } from '../board'
 import { filesBody } from '../core/prompt-sections'
 import { taskBranch } from './worktree'
 import { S, toolName } from './state'
@@ -51,10 +51,15 @@ export const investigationValues = (t: BoardTask, dir: string): Record<string, s
  * (hooks/app/review.ts); the worker runs only the tests for what it changed (plus a cheap type check), not the full
  * commands at the end. With no test commands set: keep the change small and correct.
  */
-export function workerTestText(name: string, commands: readonly string[]): string {
+export function workerTestText(name: string, sets: readonly TestSet[]): string {
+  const commands = [...new Set(sets.flatMap(s => s.commands).map(c => c.trim()).filter(Boolean))]
   if (!commands.length) return 'There is no test command; keep the change small and correct.'
-  const list = commands.map(c => `  ${c}`).join('\n')
-  return `These test commands must pass. ${name} runs them all, each one on its own from your folder, before merging, and sends you the output if any fail:
+  // T-1439: the changed files aren't known yet, so a set with a `when` is named with its patterns
+  const conditional = sets.some(s => s.when?.length)
+  const list = conditional
+    ? sets.filter(s => s.commands.some(c => c.trim())).map(s => `  Set "${s.name}" (${s.when?.length ? `runs only if the change touches ${s.when.map(w => w.trim()).filter(Boolean).join(' or ')}` : 'always runs'}):\n${s.commands.filter(c => c.trim()).map(c => `    ${c.trim()}`).join('\n')}`).join('\n')
+    : commands.map(c => `  ${c}`).join('\n')
+  return `${conditional ? 'These test sets must pass when they run' : 'These test commands must pass'}. ${name} runs ${conditional ? 'the ones that apply to your change' : 'them all'}, each one on its own from your folder, before merging, and sends you the output if any fail:
 ${list}
 While you work, run only what checks your change: the tests for the files you changed (find the narrowest way the project offers, e.g. one test file), plus the type check if the project has a cheap one. Don't run the full commands at the end "to be sure"; ${name} does that.`
 }
@@ -65,6 +70,6 @@ export const changeValues = (t: SymccTask, b: Board, dir: string): Record<string
   // the host's words for its file tools (see HostWords), so the prompt names no host's tools itself
   file_tools: S.W.fileTools,
   files: `Files you may change: ${filesBody(t.files)}`,
-  test_command: workerTestText(S.N.name, testCommandsOf(b, t)),
+  test_command: workerTestText(S.N.name, testSetsOf(b, t)),
 })
 

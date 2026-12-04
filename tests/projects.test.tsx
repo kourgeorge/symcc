@@ -214,7 +214,7 @@ test("T-1229: a task of a project runs only that project's test sets; the board'
   // a command repeated in two matching sets runs once
   expect(testCommandsFor({ test_sets: [{ name: 'a', commands: ['x', 'y'] }, { name: 'b', commands: ['y', 'z'] }] }, {}, [])).toEqual(['x', 'y', 'z'])
   expect(mergeTestCount(b, { project: 'api' })).toBe(0)
-  expect(workerTestText('symcc', testCommandsOf(b, { project: 'api' }))).toContain('There is no test command')
+  expect(workerTestText('symcc', testSetsOf(b, { project: 'api' }))).toContain('There is no test command')
 })
 
 test('T-1229: the banner and Settings warn "api: no test command" for a project with no commands', () => {

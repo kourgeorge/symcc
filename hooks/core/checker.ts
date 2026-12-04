@@ -153,9 +153,11 @@ export const checkerChangedFiles = (changed: readonly string[]): string => {
  * own tests (its test files and test commands) run once, in that line, after it: so it never runs them, and no
  * command is named for it to run. It checks the change with its own throwaway probes instead.
  */
-export function checkerTestsText(name: string, commands: readonly string[]): string {
+export function checkerTestsText(name: string, commands: readonly string[], hasSets = false): string {
   const where = commands.length
     ? `${name} runs the project's test commands once, in the merge queue, after you`
+    : hasSets
+    ? `no test set matches this change, so no tests run after you in the merge queue; check the tests yourself by reading them, and don't run them`
     : `no test commands are set for this project, so nothing runs its tests in the merge queue after you; still, don't look for them`
   return `Don't run the project's own tests (its test files or test commands): ${where}. Check the change with your own throwaway probe tests and scripts (in .scratch/ or /tmp) instead, and say a new test would pass without the change only where your own probe shows it.`
 }

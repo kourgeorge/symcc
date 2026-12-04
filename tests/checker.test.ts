@@ -507,6 +507,29 @@ test("T-565: a task's checker runs while another task holds the merge line; afte
   expect(t.timeline.map(h => h.text)).toContain('try 1: checker: OK')
 })
 
+test('T-1439: the checker prompt names only the sets that match the change, and says so when none does', async () => {
+  const sets = [{ name: 'site', when: ['site/'], commands: ['sh site.sh'] }, { name: 'node', when: ['hosts/'], commands: ['sh node.sh'] }]
+  const w = world(['src/a.ts'])
+  await saveBoard(w.$, boardWith(true, { files: ['src/', 'site/'] }, { test_sets: sets }))
+  await finish(w, async id => checkerFinished(id, 'OK'))
+  const p = w.spawns[0]!.prompt
+  expect(p).toContain('no test set matches this change')
+  expect(p).not.toContain('sh site.sh')
+  expect(p).not.toContain('sh node.sh')
+  expect(p).not.toContain('runs the project\'s test commands')
+})
+
+test('T-1439: a change to site/ names only the site set to the checker', async () => {
+  const sets = [{ name: 'site', when: ['site/'], commands: ['sh site.sh'] }, { name: 'node', when: ['hosts/'], commands: ['sh node.sh'] }]
+  const w2 = world(['site/a.html'])
+  await saveBoard(w2.$, boardWith(true, { files: ['src/', 'site/'] }, { test_sets: sets }))
+  await finish(w2, async id => checkerFinished(id, 'OK'))
+  const p2 = w2.spawns[0]!.prompt
+  expect(p2).toContain('runs the project\'s test commands once')
+  expect(p2).not.toContain('no test set matches')
+  expect(p2).not.toContain('sh node.sh')
+})
+
 test('T-551: the checker prompt names no test command to run and says the tests run in the merge line after it', async () => {
   const w = world(['src/a.ts', 'src/a.test.ts'])
   await saveBoard(w.$, boardWith(true, {}, { test_sets: [{ name: 'always', commands: ['npm test', 'npm run lint'] }] }))

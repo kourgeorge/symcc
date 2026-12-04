@@ -625,6 +625,19 @@ test('T-1317: a change touching nothing a set lists runs only the always tests',
   expect(ranTests(w)).toEqual(['/bin/sh -c npm test'])
 })
 
+test('T-1439: a merge where sets exist but none matched says "no test set matched this change"; a board with no sets keeps "no test command set"', async () => {
+  const w = world({ changed: ['README.md'] })
+  const [b0, t] = boardWith('auto', [], { files: ['README.md'] })
+  const b = { ...b0, test_sets: [{ name: 'site', when: ['site/'], commands: ['sh site.sh'] }, { name: 'node', when: ['hosts/'], commands: ['sh node.sh'] }] }
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.detail).toBe(`merged into main (${H1.slice(0, 8)}); no test set matched this change`)
+  expect(ranTests(w)).toEqual([])
+  const w2 = world({ changed: ['README.md'] })
+  const [b2, t2] = boardWith('auto', [], { files: ['README.md'] })
+  const r2 = await checkAndMerge(w2.$, t2, WT, b2, 'finish', [])
+  expect(r2.detail).toBe(`merged into main (${H1.slice(0, 8)}); no test command set`)
+})
+
 test('T-1317: a command listed in two matching sets runs once; a set with no when always runs', async () => {
   const w = world({ changed: ['docs/a.md'] })
   const [b0, t] = boardWith('auto', ['npm test'], { files: ['docs/'] })
