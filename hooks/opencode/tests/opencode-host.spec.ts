@@ -384,7 +384,7 @@ test('a worktree\'s copy refuses a worker\'s edit outside its files through perm
     // a stopped agent is refused anything, a read too
     const old = await evaluate(w, 'ses_old', 'read', ['src/a.ts'])
     expect(old.effect).toBe('deny')
-    expect(old.message).toBe(stoppedText('T-2'))
+    expect(old.message).toBe(stoppedText('T-2', 'worker'))
     // the tool backstop refuses the same edit by throwing
     let thrown = ''
     await Promise.resolve(w.hooks.before!({ tool: 'write', sessionID: 'ses_worker', agent: 'build', messageID: 'm1', id: 'c1', input: { filePath: 'README.md', content: 'x' } })).catch((e: Error) => (thrown = e.message))
@@ -1215,7 +1215,7 @@ test('every lead tool and ask_owner is added as a normal tool (codemode false) w
     const asked = await call('symcc_ask_owner', 'ses_w2', { question: 'Which one?' })
     expect('ok' in asked && !String(asked.ok).startsWith('Refused')).toBe(true)
     // a stopped agent is refused anything, as in Claude Code
-    expect(await call('symcc_board', 'ses_old')).toEqual({ refused: stoppedText('T-2') })
+    expect(await call('symcc_board', 'ses_old')).toEqual({ refused: stoppedText('T-2', 'worker') })
     // T-525: a session that is none of the above (an agent of an old try the board no longer names, OpenCode's own
     // subagent, the owner's other chat) is refused every lead tool, never taken for the lead
     f.sessions.set('ses_gone', { info: { id: 'ses_gone', location: { directory: p.main } }, looksLeft: 0, messages: [] })

@@ -779,9 +779,9 @@ test("T-479: a checker that timed out stays on its try, so a copy that doesn't h
   // as another session's copy sees it: neither in its checkerRuns nor in its stopped list
   checkerRuns.delete(cid)
   stopped.delete(cid)
-  expect(await checkEdit(w.$, cid, { command: 'git commit -am x' })).toBe(stoppedText('T-1'))
-  expect(await checkEdit(w.$, cid, { path: `${ROOT}/README.md` })).toBe(stoppedText('T-1'))
-  expect(await toolCall(w.$, 'Bash', cid, {})).toEqual({ deny: stoppedText('T-1') })
+  expect(await checkEdit(w.$, cid, { command: 'git commit -am x' })).toBe(stoppedText('T-1', 'checker'))
+  expect(await checkEdit(w.$, cid, { path: `${ROOT}/README.md` })).toBe(stoppedText('T-1', 'checker'))
+  expect(await toolCall(w.$, 'Bash', cid, {})).toEqual({ deny: stoppedText('T-1', 'checker') })
 })
 
 test("T-479: a checker stopped by a drop (haltChecker) is refused every tool by a copy that doesn't hold it", async () => {
@@ -797,8 +797,8 @@ test("T-479: a checker stopped by a drop (haltChecker) is refused every tool by 
   expect(checkerIdOf(t)).toBeUndefined()
   checkerRuns.delete(cid)
   stopped.delete(cid)
-  expect(await toolCall(w.$, 'Bash', cid, {})).toEqual({ deny: stoppedText('T-1') })
-  expect(await checkEdit(w.$, cid, { command: 'git commit -am x' })).toBe(stoppedText('T-1'))
+  expect(await toolCall(w.$, 'Bash', cid, {})).toEqual({ deny: stoppedText('T-1', 'checker') })
+  expect(await checkEdit(w.$, cid, { command: 'git commit -am x' })).toBe(stoppedText('T-1', 'checker'))
 })
 
 test('a drop that comes before the checker is spawned starts no checker at all', async () => {
@@ -2223,8 +2223,8 @@ test('T-1432: a checker the board replaced is refused as ended by another copy; 
     expect(haltedAnywhere().has(id)).toBe(true)
     checkerFinished(id, 'I reviewed it and found nothing wrong.\n\nProblems: none.\nOK')
   })
-  expect(refusal).toBe(stoppedText('T-1'))
-  expect(refusal).toContain('T-1')
+  expect(refusal).toBe(stoppedText('T-1', 'checker'))
+  expect(refusal).toContain('the checker of T-1')
   expect(sentBacks(t)).toBe(1)
   expect(t.status).toBe('doing')
   expect(w.sends.some(m => m.to === id1 && m.text.startsWith('Stop now'))).toBe(true)
