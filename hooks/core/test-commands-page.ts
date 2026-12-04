@@ -126,8 +126,9 @@ export function testCommandRefusal(value: string): string {
   return /\r?\n/.test(t) ? ONE_LINE_TEST_COMMAND_TEXT : ''
 }
 
-/** What a page asks of the commands: add one, change one (its number from 0), or delete one. */
-export type TestCommandEdit = { op: 'add'; command: string } | { op: 'change'; index: number; command: string } | { op: 'delete'; index: number }
+/** What a page asks of the commands: add one, change one (its number from 0), or delete one. `was` is the command the owner opened:
+ *  when the command at that number is a different one now, the edit is refused. */
+export type TestCommandEdit = { op: 'add'; command: string } | { op: 'change'; index: number; command: string; was?: string } | { op: 'delete'; index: number; was?: string }
 
 /** The commands after an edit, with what it did in words; or why the edit is refused (the commands stay as they were). */
 export type TestCommandsResult = { ok: true; commands: string[]; said: string } | { ok: false; message: string }
@@ -144,6 +145,7 @@ export function editTestCommands(commands: readonly string[], e: TestCommandEdit
     return { ok: true, commands: [...list, e.command.trim()], said: `added test command ${list.length + 1}` }
   }
   if (list[e.index] === undefined) return no(`there is no test command ${e.index + 1}`)
+  if (e.was !== undefined && list[e.index] !== e.was) return no(`test command ${e.index + 1} changed meanwhile`)
   if (e.op === 'delete') return { ok: true, commands: list.filter((_, i) => i !== e.index), said: `deleted test command ${e.index + 1}` }
   const bad = testCommandRefusal(e.command)
   if (bad) return no(bad)
