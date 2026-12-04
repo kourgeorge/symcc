@@ -112,7 +112,12 @@ export async function sessionStart(host: Host) {
     const waits = new Promise<void>(r => (startWait.mark = r))
     leadDone = false
     lead = claimLead(host, true)
-      .catch(() => (S.driving = false))
+      .catch(async () => {
+        S.driving = false
+        S.claiming = false
+        // T-1428: the view published while the claim was pending said "driving"; a failed claim must not leave it so
+        if (await host.fs.exists(path(S.N.boardFile)).catch(() => false)) await load(host).then(b => publish(host, b)).catch(() => undefined)
+      })
       .finally(() => {
         leadDone = true
         S.claiming = false
