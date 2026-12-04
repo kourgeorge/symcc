@@ -422,7 +422,7 @@ export const updateNoticeParts = (version: string, name: string = DEFAULT_NAME):
 }
 
 /**
- * The banner lines for the board panel: the name and folder (and a warning when nothing starts), where and who drives, the
+ * The banner lines for the board panel: the name and board name (and a warning when nothing starts), where and who drives, the
  * settings, and (when there are tasks) the counts. With `width` of at least
  * BANNER_NARROW the drawing sits on the left; narrower, only the text, cut to fit.
  * The separator under it is `bannerRule(width)`. `logo`: the drawing's frame now (see core/logo.ts; the logo at rest when not given),
@@ -435,7 +435,6 @@ export function bannerLines(b: BannerBoard, root: string, home: string, driving:
   const sep: BannerPart = { text: ' · ', tone: 'dim' }
   const join = (groups: BannerPart[][]) => groups.flatMap((g, i) => (i ? [sep, ...g] : g))
   const fact = (text: string): BannerPart[] => [{ text, tone: 'plain' }]
-  const folder = folderName(root)
   // nothing starts while symcc is disabled or the board is paused: say so on the first line, in the warning color
   // disabled: "symcc is disabled · /symcc-enable to turn it back on", the command in the accent color (bold) so it stands out
   const off: BannerPart[] =
@@ -449,7 +448,6 @@ export function bannerLines(b: BannerBoard, root: string, home: string, driving:
       ? [{ text: namesFor(name).name, tone: 'accent' as const, bold: true }, { text: versionMark(v), tone: 'plain' as const }]
       : [{ text: namesFor(name).boardName, tone: 'accent' as const, bold: true }]),
     ...(b.board_name ? [{ text: ` · ${b.board_name}`, tone: 'plain' as const }] : []),
-    ...(folder ? [{ text: ` · ${folder}`, tone: 'plain' as const }] : []),
     ...(off.length ? [sep, ...off] : []),
   ]
   const l2 = join([

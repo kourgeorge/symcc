@@ -458,7 +458,7 @@ test('the banner: the clef drawing beside the name, where, who drives and the se
   const [a0, a1, a2, a3] = ICON_ART.map(l => ` ${l}  `)
   expect(lines.map(l => l.art)).toEqual(ICON_ART.map(l => ` ${l}  `))
   expect(lines.map(bannerText)).toEqual([
-    `${a0}symcc board · symcc`,
+    `${a0}symcc board`,
     `${a1}~/repositories/symcc · main · this session drives`,
     `${a2}tests: claude plugin test . · 3 at once · 45 min · 2 retries`,
     `${a3}`,
@@ -481,7 +481,7 @@ test('the banner: the clef drawing beside the name, where, who drives and the se
   const more = bannerLines({ ...emptyBoard(), home_branch: 'main', mode: 'paused', auto_retries: 1, tasks }, '/Users/me/repositories/symcc', '/Users/me', false, 80)
   // mode paused: a warning on the first line, as nothing starts (the workers/scouts strip is gone from the banner)
   expect(more.map(bannerText)).toEqual([
-    `${a0}symcc board · symcc · ⏸ paused: nothing starts`,
+    `${a0}symcc board · ⏸ paused: nothing starts`,
     `${a1}~/repositories/symcc · main · driven by another session`,
     `${a2}no test command · 3 at once · 45 min · 1 retry`,
     `${a3}⚠ this window follows; /symcc-drive to drive from here`,
@@ -510,7 +510,7 @@ test('a narrow banner drops the drawing and cuts lines to fit', () => {
   const b = { ...emptyBoard(), home_branch: 'main', test_commands: ['claude plugin test .'] }
   const lines = bannerLines(b, '/Users/me/repositories/symcc', '/Users/me', true, 30)
   const text = lines.map(bannerText)
-  expect(text[0]).toBe('symcc board · symcc')
+  expect(text[0]).toBe('symcc board')
   expect(text.every(l => l.length <= 30 && !l.includes(ICON_ART[0]!.trim()) && !l.includes('\n'))).toBe(true)
   expect(text[1]).toBe('~/repositories/symcc · main ·…')
   expect(text[2]!.endsWith('…')).toBe(true)

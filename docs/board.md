@@ -5,8 +5,8 @@ The board shows every task, what it is doing now and what it did. This page cove
 ## Live status: seeing the board
 
 - **The board's name.** Every board gets a friendly random name, two words like `power-falcon`, picked
-  once and kept in `board.json` (`name`). The banner's first line shows it next to the folder
-  (`𝄞 symcc v0.6.0 · power-falcon · ~/repositories/symcc`), in the terminal, VS Code and OpenCode. Its task
+  once and kept in `board.json` (`name`). The banner's first line shows it next to the version
+  (`𝄞 symcc v0.7.0 · power-falcon`; the folder is on the second line), in the terminal, VS Code and OpenCode. Its task
   branches are `symcc/power-falcon/T-n`, so two boards that share one repo never touch each other's branches. There is
   no setting to rename it. A board from before names gets one the first time it loads, and its open
   `symcc/T-n` branches are renamed then (one that git refuses is renamed when its task starts a try).
