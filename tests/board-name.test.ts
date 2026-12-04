@@ -1,7 +1,7 @@
 // T-1218: a board's friendly name (power-falcon): picked once, never clashing with another board's branches in a repo;
 // task branches are symcc/<name>/T-n; the one-time migration renames this board's open symcc/T-n branches only.
 import { expect } from 'claude-code/testing'
-import { emptyBoard, bannerLines, bannerText } from '../hooks/board'
+import { emptyBoard, bannerLines } from '../hooks/board'
 import { pickBoardName, isBoardName } from '../hooks/core/board-name'
 import { load, change } from '../hooks/app/store'
 import { doctor } from '../hooks/app/doctor'
@@ -141,12 +141,13 @@ test('T-1218: the doctor leaves another board\'s branches alone', async () => {
 test('T-1218: the board header shows just the version and the board name, the folder is on the second line', () => {
   const b = { ...emptyBoard(), board_name: 'power-falcon' }
   const lines = bannerLines(b, '/home/me/repositories/app', '/home/me', true, 100, Date.now(), 'symcc', undefined, '0.6.0')
-  expect(bannerText(lines[0]!)).toBe('symcc v0.6.0 · power-falcon')
-  expect(bannerText(lines[1]!).startsWith('~/repositories/app')).toBe(true)
+  const own = (l: { parts: { text: string }[] }) => l.parts.map(p => p.text).join('')
+  expect(own(lines[0]!)).toBe('symcc v0.6.0 · power-falcon')
+  expect(own(lines[1]!).startsWith('~/repositories/app')).toBe(true)
   const paused = bannerLines({ ...b, mode: 'paused' }, '/home/me/repositories/app', '/home/me', true, 100, Date.now(), 'symcc', undefined, '0.6.0')
-  expect(bannerText(paused[0]!)).toBe('symcc v0.6.0 · power-falcon · ⏸ paused: nothing starts')
+  expect(own(paused[0]!)).toBe('symcc v0.6.0 · power-falcon · ⏸ paused: nothing starts')
   const off = bannerLines({ ...b, on_here: false }, '/home/me/repositories/app', '/home/me', true, 100, Date.now(), 'symcc', undefined, '0.6.0')
-  expect(bannerText(off[0]!)).toContain('symcc v0.6.0 · power-falcon · symcc is disabled')
+  expect(own(off[0]!)).toContain('symcc v0.6.0 · power-falcon · symcc is disabled')
 })
 
 test('T-1218: two boards (different names) on one repo each get their own T-5 branch and do not touch the other\'s', () => {
