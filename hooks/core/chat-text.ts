@@ -17,6 +17,7 @@ import { timelineLineText } from './timeline'
 import { liveToday, todayMore, type TodayTeam } from './live-today'
 import { fmtDuration, fmtTokens } from './runs'
 import type { OrgMemNote } from './org-mem'
+import { ellipsis } from './text'
 
 /** The most characters one chat text has. */
 export const CHAT_MAX = 3500
@@ -37,13 +38,13 @@ export function plain(s: string): string {
 /** `s` as one plain line, cut with … when longer than `n`. */
 export const cut = (s: string, n: number): string => {
   const p = plain(s)
-  return p.length > n ? `${p.slice(0, n - 1).trimEnd()}…` : p
+  return ellipsis(p, n)
 }
 
 /** Page `page` of `lines`: each page fits CHAT_MAX characters (cut at a line end), then "+N more: <more>" when lines are left for later pages. */
 export function fitChat(lines: readonly string[], more: string, page = 1): string {
   const room = CHAT_MAX - 60
-  const all = lines.map(l => l.trimStart()).map(l => (l.length > room ? `${l.slice(0, room - 1).trimEnd()}…` : l))
+  const all = lines.map(l => l.trimStart()).map(l => ellipsis(l, room))
   if (all.join('\n').length <= CHAT_MAX) return page <= 1 ? all.join('\n') : 'Nothing more.'
   const pages: string[][] = [[]]
   let used = 0

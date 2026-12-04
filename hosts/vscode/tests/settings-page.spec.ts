@@ -73,7 +73,7 @@ async function settingLinesHeard(leadTurns: () => Turn[], after: string, lines: 
   return times()
 }
 
-const ALL_PLAYABLE = ['voice', 'sound 1', 'sound 2', 'sound 3', 'off']
+const ALL_PLAYABLE = ['voice', 'sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off']
 const viewOf = (more: Partial<PaneView> = {}) =>
   ({ tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [], max_parallel: 3, max_minutes: 45, auto_retries: 2, archive_days: 14, open_on_start: true, notify_now: 'sound 2', notify_choices: ALL_PLAYABLE, on_here: true, ...more }) as PaneView
 const settingOf = (v: PaneView, name: string): PanelSetting => settingGroups(v).flatMap(g => g.settings).find(x => x.name === name)!
