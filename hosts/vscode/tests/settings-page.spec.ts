@@ -58,6 +58,21 @@ async function leadReads(s: CursorSession, leadTurns: () => Turn[], text: string
   return leadTurns().find(t => t.text.endsWith(text))!.text
 }
 
+/**
+ * How many times the lead heard each of `lines` ("The owner changed the settings: ..." lines) in its turns after the
+ * owner's `after` message, once each has come. The lines can come in more than one turn: a board update goes out on its
+ * own timer and takes the lines waiting then; the rest come with the owner's next prompt (which may reach the lead first).
+ */
+async function settingLinesHeard(leadTurns: () => Turn[], after: string, lines: readonly string[]): Promise<number[]> {
+  const times = () => {
+    const turns = leadTurns()
+    const heard = turns.slice(turns.findIndex(t => t.text.endsWith(after)) + 1).map(t => t.text).join('\n')
+    return lines.map(l => heard.split(`- The owner changed the settings: ${l}`).length - 1)
+  }
+  await until(() => times().every(n => n > 0), 20_000, 'the lead to hear of every change').catch(() => undefined)
+  return times()
+}
+
 const ALL_PLAYABLE = ['voice', 'sound 1', 'sound 2', 'sound 3', 'off']
 const viewOf = (more: Partial<PaneView> = {}) =>
   ({ tasks: [], working: [], scouts: [], mode: 'auto', test_commands: [], max_parallel: 3, max_minutes: 45, auto_retries: 2, archive_days: 14, open_on_start: true, notify_now: 'sound 2', notify_choices: ALL_PLAYABLE, on_here: true, ...more }) as PaneView
@@ -260,9 +275,20 @@ test("a setting changed on the page goes as /symcc-settings NAME VALUE does: the
     const shown = (name: string) => s.view().settings?.groups.flatMap(g => g.settings).find(x => x.name === name)
     await until(() => shown('max_parallel')?.value === '5' && shown('checker')?.value === 'on', 10_000, 'the page to show the new values')
     expect(shown('test_commands')).toMatchObject({ lines: ['[ -f a ] && cd web && npm test'], isDefault: false })
-    expect(await leadReads(s, leadTurns, 'anything new?')).toContain('The owner changed the settings: max_parallel set to 5')
+    // each change reaches the lead once, none is lost
+    await leadReads(s, leadTurns, 'anything new?')
+    const told = [
+      'max_parallel set to 5',
+      'test_commands set to ["npm test","npm run lint"]',
+      'test_commands set to ["[ -f a ] && cd web && npm test"]',
+      'test_sets set to [{"name":"site","when":["site/"],"commands":["sh tests/build-site.sh"]}]',
+      'test_sets set to none',
+      'mode set to approve merge: ',
+      'checker set to on',
+    ]
+    expect(await settingLinesHeard(leadTurns, 'hello', told)).toEqual(told.map(() => 1))
   })
-}, 60_000)
+}, 120_000)
 
 test("a role or task type changed on the page goes as /symcc-settings role|type NAME ... does: add starts from the template with what the page gave, save is one edit of the fields given, on, off, reset and remove; one that can't be made says why and writes nothing, and the page follows", async () => {
   await withSession(async (s, repo) => {
@@ -326,7 +352,9 @@ test("a project changed on the page goes as the lead's settings tool with a proj
         expect(await s.project({ action: 'path', name: 'api', path: web })).toEqual({ ok: true, text: `project api now points at ${web}` })
         await until(() => s.view().settings?.projects[0]?.path === web && !!s.view().settings?.workspace, 10_000, 'the page to list the project')
         expect(s.view().settings!.projects).toEqual([{ name: 'api', path: web, testCommands: ['npm test'], openTasks: 0 }])
-        expect(await leadReads(s, leadTurns, 'anything new?')).toContain(`The owner changed the settings: project api added: ${api}`)
+        await leadReads(s, leadTurns, 'anything new?')
+        const told = [`project api added: ${api}`, 'api: tests: npm test', `project api now points at ${web}`]
+        expect(await settingLinesHeard(leadTurns, 'hello', told)).toEqual(told.map(() => 1))
         expect(await s.project({ action: 'tests', name: 'nope', testCommands: [] })).toMatchObject({ ok: false })
         expect(await s.project({ action: 'remove', name: 'api' })).toEqual({ ok: true, text: 'project api removed' })
         await until(() => s.view().settings?.projects.length === 0, 10_000, 'the project gone from the page')
@@ -336,7 +364,7 @@ test("a project changed on the page goes as the lead's settings tool with a proj
   } finally {
     await rm(base, { recursive: true, force: true })
   }
-}, 60_000)
+}, 120_000)
 
 test("a scout changed on the page goes as /symcc-scout NAME ... does: paused, resumed, its timer, model, findings and projects; one the scout doesn't take says why and is not ok, and the page follows", async () => {
   await withSession(async s => {

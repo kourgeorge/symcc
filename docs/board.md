@@ -767,7 +767,10 @@ task, and the ID on a commit takes you back to the task and your request.
 ## Where to see what a task did
 
 - **The git commit.** Each try's commit starts with the task ID (`T-3: ...`) and ends with
-  trailers: `Symcc-Task`, `Symcc-From` (who asked), `Symcc-Why` and `Symcc-Try`. Find them
+  trailers: `Symcc-Task`, `Symcc-From` (who asked), `Symcc-Why` and `Symcc-Try`. Above the
+  trailers every commit symcc makes (also the first "Initial commit" and the catch-up merges)
+  has the line `♪ Created with [symcc](https://github.com/kourgeorge/symcc)` (the plugin's
+  name). Find them
   with `git log --grep "T-3"`.
 - **The task page** (`/symcc-task T-3`, or open it on the board): **Timeline** has one short
   line per event, each with when it happened ("10:42" today, "Nov 18 22:49" before), and a

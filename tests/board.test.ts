@@ -2434,13 +2434,17 @@ const SHA1 = 'a'.repeat(40)
 const SHA2 = 'b'.repeat(40)
 const SHA3 = 'c'.repeat(40)
 
-test('a commit message keeps "T-x: title" first, then a blank line and the Symcc trailers', () => {
+test('a commit message keeps "T-x: title" first, then the "Created with" line, then a blank line and the Symcc trailers', () => {
   const [, t] = addTask(emptyBoard(), { title: 'Add search', origin: { by: 'owner', why: 'people cannot find things', request: 'add search' } }, T)
   const msg = commitMessage({ ...t, attempts: 2 })
-  expect(msg).toBe('T-1: Add search\n\nSymcc-Task: T-1\nSymcc-From: owner\nSymcc-Why: people cannot find things\nSymcc-Try: 2\n')
+  expect(msg).toBe('T-1: Add search\n\n♪ Created with [symcc](https://github.com/kourgeorge/symcc)\n\nSymcc-Task: T-1\nSymcc-From: owner\nSymcc-Why: people cannot find things\nSymcc-Try: 2\n')
   const merge = commitMessage({ ...t, attempts: 2 }, { subject: 'T-1: bring up to date with main' })
   expect(merge.split('\n')[0]).toBe('T-1: bring up to date with main')
   expect(merge).toContain('Symcc-Try: 2')
+  expect(merge.trimEnd().split('\n').pop()).toBe('Symcc-Try: 2')
+  expect(commitMessage({ ...t, attempts: 2 }, { name: 'my-team' })).toContain('\n\n♪ Created with [my-team](https://github.com/kourgeorge/symcc)\n\nMy-team-Task')
+  expect(commitMessage({ ...t, attempts: 2 }, { name: '!!' })).toContain('♪ Created with [symcc](')
+  expect(commitMessage({ ...t, attempts: 2 }, { done: 'All done.' })).toContain('\n\nAll done.\n\n♪ Created with [symcc](https://github.com/kourgeorge/symcc)\n\nSymcc-Task')
 })
 
 test('commit message trailers survive odd characters: line breaks, control characters, long why', () => {
@@ -2449,9 +2453,11 @@ test('commit message trailers survive odd characters: line breaks, control chara
   const lines = msg.trimEnd().split('\n')
   expect(lines[0]).toBe('T-7: Fix the thing now')
   expect(lines[1]).toBe('')
-  // exactly four trailer lines, each "Key: value", none injected from the why
-  expect(lines.slice(2).length).toBe(4)
-  for (const l of lines.slice(2)) expect(l).toMatch(/^Symcc-(Task|From|Why|Try): \S/)
+  expect(lines[2]).toBe('♪ Created with [symcc](https://github.com/kourgeorge/symcc)')
+  expect(lines[3]).toBe('')
+  // exactly four trailer lines after it, each "Key: value", none injected from the why
+  expect(lines.slice(4).length).toBe(4)
+  for (const l of lines.slice(4)) expect(l).toMatch(/^Symcc-(Task|From|Why|Try): \S/)
   const why = lines.find(l => l.startsWith('Symcc-Why: '))!.slice('Symcc-Why: '.length)
   expect(why.length).toBeLessThanOrEqual(WHY_TRAILER_CHARS)
   expect(why.startsWith('line one Symcc-Task: T-999 xxx')).toBe(true)

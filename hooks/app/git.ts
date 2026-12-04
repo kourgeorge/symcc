@@ -1,4 +1,4 @@
-import { isFinished, startBranch, type Board, type GitState, gitStateOf, noGitText, setupAskText, gitInstallStep, gitNotice, type InstallFacts, gitignoreWith, gitignoreBase, riskyFiles, parseLsTree, ignoreLineFor, setupDoneText, isProjectName } from '../board'
+import { isFinished, startBranch, type Board, type GitState, gitStateOf, noGitText, setupAskText, gitInstallStep, gitNotice, type InstallFacts, gitignoreWith, gitignoreBase, riskyFiles, parseLsTree, ignoreLineFor, setupDoneText, isProjectName, initialCommitMessage } from '../board'
 import { workflowOf } from '../core/workflows'
 import { publish } from './lead'
 import { S } from './state'
@@ -349,7 +349,7 @@ export async function setupGit($: Host, who: string): Promise<string> {
       await gitOk($, ['add', '--', '.gitignore'], top)
     }
     const files = (await gitOk($, ['ls-files', '--cached'], top)).split('\n').filter(Boolean).length
-    await gitOk($, [...asSymcc(), 'commit', '-q', '--no-verify', '--allow-empty', '-m', `Initial commit (by ${S.N.name})`], top)
+    await gitOk($, [...asSymcc(), 'commit', '-q', '--no-verify', '--allow-empty', '-m', initialCommitMessage(S.N.name)], top)
     // There was no branch before, so every open task's branch was a guess: it merges into this one.
     await change($, b => ({ ...b, tasks: b.tasks.map(t => (isFinished(t) ? t : { ...t, merge_into: branch })) }))
     S.toldGit = 'ok'
@@ -410,5 +410,5 @@ async function initGitSteps($: Host, dir: string): Promise<void> {
     for (let i = 0; i < left.length; i += 100) await gitOk($, ['rm', '-q', '--cached', '--ignore-unmatch', '--', ...left.slice(i, i + 100).map(x => x.file)], dir)
     await gitOk($, ['add', '--', '.gitignore'], dir)
   }
-  await gitOk($, [...asSymcc(), 'commit', '-q', '--no-verify', '--allow-empty', '-m', `Initial commit (by ${S.N.name})`], dir)
+  await gitOk($, [...asSymcc(), 'commit', '-q', '--no-verify', '--allow-empty', '-m', initialCommitMessage(S.N.name)], dir)
 }

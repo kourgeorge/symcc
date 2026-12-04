@@ -49,8 +49,8 @@ test('T-1080: the "Done:" line at the top of a report is kept; a report without 
 
 test('T-1080: the commit message carries the Done sentence above its trailers, only when given', () => {
   const t = { id: 'T-1', title: 'Do it', attempts: 1 }
-  expect(commitMessage(t, { done: 'It is all done.' })).toContain('T-1: Do it\n\nIt is all done.\n\nSymcc-Task: T-1')
-  expect(commitMessage(t)).toBe('T-1: Do it\n\nSymcc-Task: T-1\nSymcc-From: unknown\nSymcc-Try: 1\n')
+  expect(commitMessage(t, { done: 'It is all done.' })).toContain('T-1: Do it\n\nIt is all done.\n\n♪ Created with [symcc](https://github.com/kourgeorge/symcc)\n\nSymcc-Task: T-1')
+  expect(commitMessage(t)).toBe('T-1: Do it\n\n♪ Created with [symcc](https://github.com/kourgeorge/symcc)\n\nSymcc-Task: T-1\nSymcc-From: unknown\nSymcc-Try: 1\n')
 })
 
 test('T-1080: the change worker prompt asks for the Done line', () => {
