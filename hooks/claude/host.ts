@@ -94,7 +94,16 @@ export function claudeAgents($: EngineInterface): Host['agents'] {
     // Every worker type (worker, worker-web, ...) is listed as a 'worker', the scout type as a 'scout' (see HostAgent).
     list: async () => (await $.agent.list()).filter(a => a.type !== claudeNames(S.N.name).starter).map(a => hostAgent(a, S.N.name)),
     send: (agentId, text) => $.session.send({ to: { agentId }, text }),
-    stop: (agentId, text) => $.session.send({ to: { agentId }, text }),
+    // T-1432: the message tells it to stop; TaskStop ends it, so it can't take the message for a prompt injection and go on
+    stop: async (agentId, text) => {
+      try {
+        await $.session.send({ to: { agentId }, text })
+      } finally {
+        try {
+          await $.tool.call({ tool: 'TaskStop', task_id: agentId })
+        } catch {}
+      }
+    },
     // T-656: a message to a subagent that has handed back resumes it with its whole context; its answer comes as another turn.complete
     followUp: (agentId, text) => $.session.send({ to: { agentId }, text }),
   }

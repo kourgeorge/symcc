@@ -30,6 +30,7 @@
 // the other two as one TuiState object), the two slots, the timer, startTui and loadTuiRuntime.
 import { DEFAULT_NAME, dataDir } from '../name'
 import type { TodayRange } from '../core/live-today'
+import { type LogoFrame, LOGO_FRAME_MS, isDoubleClick, singFrames } from '../core/logo'
 import { bandDraw, panelLines, LETTER_KEYS, type LetterKey, hasPage, actionCommand, PANEL_MARK, GROUPS_OPEN, scoutRunsIn, settingsPlace, SETTINGS_OPEN, CHOICE_KEYS, approveSent, NEW_OPEN_MS, type DefDraft, type ApproveSent, type ChoiceKey, type ViewFile, type Line, type PanelAction, type PanelHit, type PanelKey, type PanelGroup, type PanelTab, type BandHit } from './board-view'
 import { hasMergedChanges } from '../core/board-file'
 import { SETTING_GROUPS, isScoutRunReport, type SettingName } from '../board'
@@ -109,6 +110,10 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   const dir = ctx.location?.directory ?? process.cwd()
   const [file, setFile] = r.createSignal<ViewFile | null>(null)
   const [now, setNow] = r.createSignal(d.now())
+  // a double click on the logo plays the board's sound and the logo sings (core/logo.ts's singFrames) for a moment
+  const [logoFrame, setLogoFrame] = r.createSignal<LogoFrame | undefined>(undefined)
+  let lastLogoClick: number | null = null
+  let logoStop: (() => void) | null = null
   // T-1393: whether the board panel is open, for the band above the prompt (it says how to open the board while it is closed);
   // the signal makes the band draw again, panelOpen() reads the real state
   const panelOpen = () => ctx.ui.panel.current()?.name === BOARD_PANEL
@@ -339,10 +344,31 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
     )
   }
   const send = async (sessionID: string, a: PanelAction): Promise<void> => void (await sendOk(sessionID, a))
+  /** A click on the logo: the second one soon after the first asks the engine to play the board's sound, and the logo sings. */
+  const logoClick = (sessionID: string) => {
+    const t = d.now()
+    if (!isDoubleClick(lastLogoClick, t)) return void (lastLogoClick = t)
+    lastLogoClick = null
+    void send(sessionID, { kind: 'sound' })
+    logoStop?.()
+    const frames = singFrames()
+    let at = 0
+    setLogoFrame(frames[0])
+    const stop = d.every(LOGO_FRAME_MS, () => {
+      at += 1
+      if (at < frames.length) return setLogoFrame(frames[at])
+      logoStop?.()
+    })
+    logoStop = () => {
+      stop()
+      logoStop = null
+      setLogoFrame(undefined)
+    }
+  }
   /** Whether the cursor is on a page's own rows (a scout's runs, the Roles or Kinds list), not the tab's list. */
   const onPage = () => tab() !== 'tasks' && !!opened()
   const draw = () => {
-    return panelLines(file(), { tab: tab(), opened: opened(), run: run(), report: report(), cursor: onPage() ? runCursor() : cursor(), groups: groups(), backlogAll: backlogAll(), range: range(),openDays: openDays(), settingsOpen: settingsOpen(), scroll: scroll(), ...(rows() ? { rows: rows()! } : {}), ...(sent() ? { sent: sent()! } : {}), ...(taskReport() ? { taskReport: taskReport()! } : {}), ...(taskPick() ? { taskPick: taskPick()! } : {}), pageCursor: runCursor(), ...(approving() ? { approving: approving()! } : {}), ...searchChoice(), ...(edit() ? { edit: edit()! } : {}), ...(fromLive() ? { from: 'live' as const } : {}) }, now(), width)
+    return panelLines(file(), { tab: tab(), opened: opened(), run: run(), report: report(), cursor: onPage() ? runCursor() : cursor(), groups: groups(), backlogAll: backlogAll(), range: range(),openDays: openDays(), settingsOpen: settingsOpen(), scroll: scroll(), ...(rows() ? { rows: rows()! } : {}), ...(sent() ? { sent: sent()! } : {}), ...(taskReport() ? { taskReport: taskReport()! } : {}), ...(taskPick() ? { taskPick: taskPick()! } : {}), pageCursor: runCursor(), ...(approving() ? { approving: approving()! } : {}), ...searchChoice(), ...(edit() ? { edit: edit()! } : {}), ...(fromLive() ? { from: 'live' as const } : {}) }, now(), width, logoFrame())
   }
   /** The rows of the Tasks tab's list, even while a task's page is open (whose draw has no rows), so "open this id"
    *  can put the list cursor on that task and b comes back to it (T-568). */
@@ -400,6 +426,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
         // a click also gives the panel the keyboard, so the keys go on from the clicked row
         const onHit = (hit: PanelHit) => {
           if (input.name !== BOARD_PANEL) return
+          if ('logo' in hit) return logoClick(session())
           input.focus?.()
           void click(hit, session())
         }

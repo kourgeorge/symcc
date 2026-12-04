@@ -164,8 +164,11 @@ export const workerCheckText = (prose = false): string => (prose ? 'check your f
  * `symccTools` false: the worker has no ask_owner tool, so it writes its question in its report (NO_TOOLS_ASK).
  * `prose`: a worker whose role says code: false is told to check its facts and links instead of running tests (workerCheckText).
  */
+/** T-1432: what an agent does when a tool call is refused because symcc stopped it */
+const stopLine = (name: string) => `If a tool call is refused with "${name} stopped this agent", that is ${name} itself: answer "stopped" and end.`
+
 export const WORKER_BASE = (name: string, tool: (t: string) => string, web = false, symccTools = true, prose = false): string =>
-  `You are a ${name} worker. You get exactly one task and the folder (your own copy of the project) to do it in. Do it there, keep the change small and inside the task's files, ${workerCheckText(prose)}, and finish with a one or two sentence summary. ${symccTools ? `To ask the owner something, call the ${tool(ASK_TOOL)} tool` : NO_TOOLS_ASK}; if an edit is refused as outside your files, stop and hand back.${web ? ` ${WEB_SAFETY_LINE}` : ''}`
+  `You are a ${name} worker. You get exactly one task and the folder (your own copy of the project) to do it in. Do it there, keep the change small and inside the task's files, ${workerCheckText(prose)}, and finish with a one or two sentence summary. ${stopLine(name)} ${symccTools ? `To ask the owner something, call the ${tool(ASK_TOOL)} tool` : NO_TOOLS_ASK}; if an edit is refused as outside your files, stop and hand back.${web ? ` ${WEB_SAFETY_LINE}` : ''}`
 
 /**
  * The base prompt every scout and checker gets, before its own prompt; see WORKER_BASE.
@@ -175,9 +178,9 @@ export const WORKER_BASE = (name: string, tool: (t: string) => string, web = fal
  */
 export const SCOUT_BASE = (name: string, tool: (t: string) => string, o: BaseOptions = {}, kind?: 'scout' | 'checker'): string => {
   if (o.symccTools === false)
-    return `You are a ${name} scout. You do the job your scout file gives you, using the project and the shell${o.web ? ' and the web' : ''}, and end with a short plain report (or exactly NOTHING). You never change, create or delete files in the project.`
+    return `You are a ${name} scout. You do the job your scout file gives you, using the project and the shell${o.web ? ' and the web' : ''}, and end with a short plain report (or exactly NOTHING). You never change, create or delete files in the project. ${stopLine(name)}`
   const list = kind === 'scout' ? ` To see the other scouts, use the ${tool('scouts')} tool with action list (it only reads too).` : ''
-  return `You are a ${name} scout. You do the job your scout file gives you, using the project, the shell and the web, and end with a short plain report (or exactly NOTHING). You never change, create or delete files in the project. To look at the board, use the ${tool('board')} and ${tool('stats')} tools (they only read), not the board file.${list}`
+  return `You are a ${name} scout. You do the job your scout file gives you, using the project, the shell and the web, and end with a short plain report (or exactly NOTHING). You never change, create or delete files in the project. To look at the board, use the ${tool('board')} and ${tool('stats')} tools (they only read), not the board file.${list} ${stopLine(name)}`
 }
 
 /**

@@ -15,7 +15,10 @@ import { type PaneTab, resetPane } from '../../app/open'
 import { claudeHost } from '../host'
 import { isVscode, vscodeButton } from './surface'
 import { LIVE_TABS, tabRow } from '../../core/live'
-import { type VsKit, logoWidthFor, vsBanner, vsFooter, vsTabs } from './vscode'
+import { type VsKit, logoPress, LOGO_PULSE_STEPS, logoWidthFor, vsBanner, vsFooter, vsTabs } from './vscode'
+import { isDoubleClick } from '../../core/logo'
+import { playBoardSound } from '../../app/voice'
+import { everyMs } from '../../app/limits'
 
 export type PaneHook = MatchedHook<'ui.render', { component: 'Pane' }>
 export type PaneEvent = Parameters<PaneHook>[1]
@@ -79,10 +82,30 @@ export async function paneParts($: $, e: PaneEvent) {
   })
   /** What the VS Code pieces (vscode.tsx) draw with. */
   const vs: VsKit = { Box: Box as never, Text: Text as never, Button: Button as never, Input: Input as never, Markdown: els.Markdown as never, Select: (els as { Select?: unknown }).Select as never, Svg: (els as { Svg?: unknown }).Svg as never, C, width, nowMs, surface: e.surface }
+  /** A click on the logo: the second one soon after the first plays this board's sound once and the logo changes color for a second. */
+  const logoClick = async () => {
+    const at = await drawNow($)
+    if (!isDoubleClick(logoPress.last, at)) return void (logoPress.last = at)
+    logoPress.last = null
+    const host = claudeHost($)
+    logoPress.step = 0
+    const timer = everyMs(host, 250, () => {
+      logoPress.step += 1
+      if (logoPress.step >= LOGO_PULSE_STEPS) {
+        logoPress.step = -1
+        timer?.cancel()
+      }
+      host.ui.refresh()
+    })
+    if (!timer) logoPress.step = -1
+    host.ui.refresh()
+    const r = await playBoardSound(host, v.notify_now)
+    if (r.line) $.ui.toast(S.N.toast(r.line))
+  }
   /** The banner at the top: the drawing and the board's facts (the board mode is in the Tasks page's footer). */
   const banner = () => {
     // T-973: the notice row's /<name>-drive does what the command does
-    if (vscode) return vsBanner(vs, v, mode, gitRow(), act(async () => $.ui.toast(S.N.toast(await driveHere(claudeHost($))))))
+    if (vscode) return vsBanner(vs, v, mode, gitRow(), act(async () => $.ui.toast(S.N.toast(await driveHere(claudeHost($))))), act(logoClick))
     const d = emptyBoard()
     const drivingNow = v.driving ?? S.driving
     const facts = { ...v, max_parallel: v.max_parallel ?? d.max_parallel, max_minutes: v.max_minutes ?? d.max_minutes, auto_retries: v.auto_retries ?? d.auto_retries }

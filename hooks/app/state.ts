@@ -327,7 +327,27 @@ export function haltedAnywhere(): Set<string> {
   if (!(g[HALTED_KEY] instanceof Set)) g[HALTED_KEY] = new Set<string>()
   return g[HALTED_KEY] as Set<string>
 }
-function rememberHalted(agentId: string) {
+const CHECKING_KEY = '__symccCheckingTries'
+/**
+ * T-1433: the tries (task id and try number) a checker runs on right now in any copy of symcc in this process, kept on
+ * globalThis. OpenCode loads one copy per folder, and a copy's agents list holds only its own sessions, so another copy
+ * can't see this checker; this tells it not to start a second one. Each entry has the time it stops counting (the
+ * checker's time limit plus a minute) and a question the owner copy answers: does it still hold that run? (After a
+ * reload the old copy's memory is empty, or its checker was stopped, and the entry no longer counts.)
+ */
+export type CheckingTry = { until: number; held: () => boolean }
+export function checkingTries(): Map<string, CheckingTry> {
+  const g = globalThis as unknown as Record<string, unknown>
+  if (!(g[CHECKING_KEY] instanceof Map)) g[CHECKING_KEY] = new Map<string, CheckingTry>()
+  return g[CHECKING_KEY] as Map<string, CheckingTry>
+}
+export const checkingKey = (id: string, attempts: number | string) => `${id}#${attempts}`
+/** Whether some copy of symcc in this process has a checker on task `id`'s try `attempts` right now. */
+export const checkedAnywhere = (id: string, attempts: number | string, at: number): boolean => {
+  const e = checkingTries().get(checkingKey(id, attempts))
+  return !!e && e.until > at && e.held()
+}
+export function rememberHalted(agentId: string) {
   const s = haltedAnywhere()
   if (s.has(agentId)) return
   if (s.size >= HALTED_MAX) s.delete(s.values().next().value!)

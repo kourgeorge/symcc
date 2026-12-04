@@ -92,6 +92,8 @@ test('T-706: the new command forms parse: role|type <name> add, <name> remove, <
   expect(p('symcc-settings', 'role docs edit SKILLS tdd, docs')).toEqual({ kind: 'def-edit', def: 'role', name: 'docs', field: 'skills', value: 'tdd, docs' })
   expect(p('symcc-settings', 'type chore edit body Do it.')).toEqual({ kind: 'def-edit', def: 'kind', name: 'chore', field: 'body', value: 'Do it.' })
   expect(p('symcc-settings', 'git setup')).toEqual({ kind: 'setup-git' })
+  // T-1434: a double click on the logo plays the board's sound
+  expect(p('symcc-settings', 'sound')).toEqual({ kind: 'set', setting: 'notify', input: { play_sound: true } })
   expect(p('symcc-scout', 'lint new Look for  lint.')).toEqual({ kind: 'scout-new', name: 'lint', prompt: 'Look for  lint.' })
   // the name comes first: a new scout may be named like a scout word, and a scout named "new" keeps its own words
   for (const w of ['pause', 'resume', 'every', 'model', 'prompt', 'new']) expect(p('symcc-scout', `${w} new look`)).toEqual({ kind: 'scout-new', name: w, prompt: 'look' })

@@ -19,13 +19,13 @@
 import { offAnswer, offHereAnswer, notSetUpAnswer, ASK_TOOL, guardReason, scoutToolRefusal } from '../board'
 import type { FileTouch, Host } from '../host'
 import type { SymccTokens } from '../../types'
-import { askCall, checkEdit, guardFailed, stoppedText, stoppedTextFor, movedAway, movedText, listedKind, type AgentKindOf } from './ask'
+import { noteEnded, askCall, checkEdit, guardFailed, stoppedText, stoppedTextFor, movedAway, movedText, listedKind, type AgentKindOf } from './ask'
 import { publish } from './lead'
 import { loadRoles } from './roles'
 import { loadKinds } from './kinds'
 import { checkerFinished } from './checker'
 import { fileToolHits, scheduleScouts, scoutFinished, scoutTurnEnded } from './scouts'
-import { S, toolName, heard, stopped, workers, scoutRuns, checkerRuns, isOwnAgent } from './state'
+import { S, halt, toolName, heard, stopped, workers, scoutRuns, checkerRuns, isOwnAgent } from './state'
 import { load, isOn, now, findRoot, startingText } from './store'
 import { takeBoardUpdate } from './tell'
 // T-968: the host attaches this to the owner's prompt (see meanwhileForPrompt)
@@ -112,7 +112,11 @@ export async function toolCall(host: Host, tool: string, agentId: string | undef
   }
   if (agentId && stopped.has(agentId)) return refuse(stoppedTextFor(agentId), 'stopped', { role: 'agent' })
   const on = agentId && !isOwnAgent(agentId) && (await findRoot(host)) ? await agentOnBoard(host, agentId) : undefined
-  if (on?.kind === 'ended') return refuse(stoppedText(), 'stopped', { role: 'agent', task: on.task })
+  if (on?.kind === 'ended') {
+    const role = await noteEnded(host, agentId!, on.task)
+    void halt(host, agentId!, 'it was ended on the board')
+    return refuse(stoppedText(on.task, role), 'stopped', { role: 'agent', task: on.task })
+  }
   // a scout or checker only reads the board: board and stats run (and, for a scout, scouts with action list), every other symcc tool (ask_owner too) is refused
   if (agentId && (scoutRuns.has(agentId) || checkerRuns.has(agentId) || on?.kind === 'checker')) {
     const short = tool === toolName(ASK_TOOL) ? ASK_TOOL : toolNames().find(t => tool === toolName(t))

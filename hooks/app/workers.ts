@@ -11,7 +11,7 @@ import { mayBeStale, changedSincePaths, pathsNamed, CHANGED_SINCE_MAX, type Chan
 import { loadRoles } from './roles'
 import { checkerName, cleanFolder } from './checker'
 import { loadKinds } from './kinds'
-import { checkerRuns, S, agentsBusy, onHere, workers, starting, queuedWorkers, type Worker, notReady, checkerNotReady, heard, finishing, approving, stopped, isOwnAgent, rememberOnBoard, adoptedCheckers, hasWorker, busyHere } from './state'
+import { checkerRuns, S, agentsBusy, onHere, workers, starting, queuedWorkers, type Worker, notReady, checkerNotReady, heard, finishing, approving, stopped, isOwnAgent, rememberOnBoard, adoptedCheckers, hasWorker, busyHere, checkedAnywhere } from './state'
 import { type Host, type HostAgent, type HostAgentStarted, ENDED_STATUSES, agentState, notReadyYet } from '../host'
 import { startAgent, startCancelled, claimNote } from './starts'
 import { load, change, now, path, aboutToWait, holdPublish } from './store'
@@ -614,7 +614,7 @@ export async function restartCheckers(host: Host, agents: HostAgent[]) {
   const adoptedIds = new Set([...adoptedCheckers.values()].map(v => v.id))
   const running = new Set([...checkerRuns].filter(([id]) => !adoptedIds.has(id)).map(([, r]) => r.task))
   const checkerAlive = (id: string) => agents.some(a => a.name === checkerName(S.N.name, id) && !stopped.has(a.id) && !ENDED_STATUSES.includes(a.status))
-  const lost = b.tasks.filter(t => t.status === 'doing' && t.live?.phase === 'checker' && handedBack(t) && ownedHere(t, S.me, live) && !busyHere(t.id) && !running.has(t.id) && !onPurpose.has(t.id) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)))
+  const lost = b.tasks.filter(t => t.status === 'doing' && t.live?.phase === 'checker' && handedBack(t) && ownedHere(t, S.me, live) && !busyHere(t.id) && !running.has(t.id) && !onPurpose.has(t.id) && (adoptedCheckers.has(t.id) || !checkedAnywhere(t.id, t.attempts, Date.now())) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)))
   for (const t of lost) void checkAgain(host, t).catch(() => undefined)
 }
 

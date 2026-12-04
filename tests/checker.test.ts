@@ -7,8 +7,8 @@ import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, check
 import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../hooks/core/checker'
 import { makeAsk } from '../hooks/board'
 import { timelineEvent, timelineLineWords, workerStartedEntry, withTimeline, noteAddedLine } from '../hooks/core/timeline'
-import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers } from '../hooks/app/state'
-import { pump, workerFinished, WORKER_PROMPT, checkingNow } from '../hooks/app/workers'
+import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers, checkingTries, checkingKey } from '../hooks/app/state'
+import { pump, workerFinished, WORKER_PROMPT, checkingNow, restartCheckers } from '../hooks/app/workers'
 import { stopAsked } from '../hooks/app/limits'
 import { check, stoppedHandBack } from '../hooks/app/watch'
 import { setBoardMode, setSymcc } from '../hooks/app/board-mode'
@@ -16,7 +16,9 @@ import { stopOrphans } from '../hooks/app/cleanup'
 import { checkerFinished } from '../hooks/app/checker'
 import { agentTypeFor } from '../hooks/claude/host'
 import { checkEdit, stoppedText } from '../hooks/app/ask'
-import { load, saveBoard } from '../hooks/app/store'
+import { load, saveBoard, change } from '../hooks/app/store'
+import { WORKER_BASE, SCOUT_BASE } from '../hooks/core/prompts'
+import { withAgentStart } from '../hooks/board'
 import { runTool, TOOLS } from '../hooks/app/tools'
 import { leadGuide } from '../hooks/app/manual'
 import { test, resetPlugin } from './reset'
@@ -777,9 +779,9 @@ test("T-479: a checker that timed out stays on its try, so a copy that doesn't h
   // as another session's copy sees it: neither in its checkerRuns nor in its stopped list
   checkerRuns.delete(cid)
   stopped.delete(cid)
-  expect(await checkEdit(w.$, cid, { command: 'git commit -am x' })).toBe(stoppedText())
-  expect(await checkEdit(w.$, cid, { path: `${ROOT}/README.md` })).toBe(stoppedText())
-  expect(await toolCall(w.$, 'Bash', cid, {})).toEqual({ deny: stoppedText() })
+  expect(await checkEdit(w.$, cid, { command: 'git commit -am x' })).toBe(stoppedText('T-1', 'checker'))
+  expect(await checkEdit(w.$, cid, { path: `${ROOT}/README.md` })).toBe(stoppedText('T-1', 'checker'))
+  expect(await toolCall(w.$, 'Bash', cid, {})).toEqual({ deny: stoppedText('T-1', 'checker') })
 })
 
 test("T-479: a checker stopped by a drop (haltChecker) is refused every tool by a copy that doesn't hold it", async () => {
@@ -795,8 +797,8 @@ test("T-479: a checker stopped by a drop (haltChecker) is refused every tool by 
   expect(checkerIdOf(t)).toBeUndefined()
   checkerRuns.delete(cid)
   stopped.delete(cid)
-  expect(await toolCall(w.$, 'Bash', cid, {})).toEqual({ deny: stoppedText() })
-  expect(await checkEdit(w.$, cid, { command: 'git commit -am x' })).toBe(stoppedText())
+  expect(await toolCall(w.$, 'Bash', cid, {})).toEqual({ deny: stoppedText('T-1', 'checker') })
+  expect(await checkEdit(w.$, cid, { command: 'git commit -am x' })).toBe(stoppedText('T-1', 'checker'))
 })
 
 test('a drop that comes before the checker is spawned starts no checker at all', async () => {
@@ -2202,4 +2204,55 @@ test("T-1368: a new checker listed by the host before symcc has its id is not st
   expect(stopped.has('new-chk')).toBe(false)
   expect(w.sends.map(m => m.to)).toEqual(['old-chk'])
   expect(await toolCall(w.$, 'Bash', 'new-chk', {})).toBe(null)
+})
+
+test('T-1432: a checker the board replaced is refused as ended by another copy; its late OK is no verdict, no debrief, and every copy holds it as stopped', async () => {
+  const w = world()
+  S.driving = true
+  await saveBoard(w.$, boardWith(true, { attempts: 2, timeline: [SENT_BACK] }))
+  let refusal: string | undefined
+  let id1 = ''
+  const t = await finish(w, async id => {
+    id1 = id
+    await change(w.$, b => patchTask(b, 'T-1', { runs: withAgentStart(find(b, 'T-1')!.runs, 'checker', 'other-chk', new Date().toISOString()) }, find(b, 'T-1')!.updated_at))
+    // another copy of the plugin (it does not hold this checker) refuses its tool call as ended
+    const run = checkerRuns.get(id)!
+    checkerRuns.delete(id)
+    refusal = await checkEdit(w.$, id, { command: 'git commit -am x' })
+    checkerRuns.set(id, run)
+    expect(haltedAnywhere().has(id)).toBe(true)
+    checkerFinished(id, 'I reviewed it and found nothing wrong.\n\nProblems: none.\nOK')
+  })
+  expect(refusal).toBe(stoppedText('T-1', 'checker'))
+  expect(refusal).toContain('the checker of T-1')
+  expect(sentBacks(t)).toBe(1)
+  expect(t.status).toBe('doing')
+  expect(w.sends.some(m => m.to === id1 && m.text.startsWith('Stop now'))).toBe(true)
+  expect(w.sends.some(m => m.to === id1 && m.text.includes('Learned'))).toBe(false)
+})
+
+test('T-1432: the worker and checker prompts tell the agent that a "stopped this agent" refusal is symcc itself', () => {
+  const tool = (t: string) => t
+  const line = 'If a tool call is refused with "symcc stopped this agent", that is symcc itself: answer "stopped" and end.'
+  for (const text of [WORKER_BASE('symcc', tool), SCOUT_BASE('symcc', tool, {}, 'checker'), SCOUT_BASE('symcc', tool, { symccTools: false })]) expect(text).toContain(line)
+})
+
+test('T-1433: a checker another copy of the plugin holds (checkingTries) is left alone; when that copy lets go, exactly one new checker starts', async () => {
+  const w = world()
+  await reloadDuringChecker(w, 'completed')
+  // this copy's own list shows no live checker, but a sibling copy in this process runs one on try 1
+  let held = true
+  checkingTries().set(checkingKey('T-1', 1), { until: Date.now() + 600_000, held: () => held })
+  await check(w.$)
+  await restartCheckers(w.$, [])
+  for (let i = 0; i < 50; i++) await turn()
+  expect(w.spawns.length).toBe(1)
+  // the sibling's checker ended with no verdict: one new checker starts, not two
+  held = false
+  await Promise.all([restartCheckers(w.$, []), restartCheckers(w.$, [])])
+  await until(() => checkerRuns.size > 0)
+  await check(w.$)
+  expect(w.spawns.length).toBe(2)
+  checkerFinished([...checkerRuns.keys()][0]!, 'OK')
+  await until(() => checkerRuns.size === 0 && !checkingNow('T-1'))
 })

@@ -307,6 +307,10 @@ The board shows every task, what it is doing now and what it did. This page cove
   system sounds, and a sound missing on this computer falls back to set 1's). The default set comes from the project
   folder's name (always one of sets 1 to 3, so a project keeps its sound; sets 4 to 7 are only used when you pick them), so two projects usually differ with no setup; picking a sound on the Settings page plays its chime.
   (There used to be a separate `sound_set` setting; an old board with `notify` `sound` is read as `sound N` once.)
+  To hear which sound a board uses, double-click the symcc logo at the top of the board: it plays this board's
+  notify sound once ("symcc: <project>" out loud for `voice`) and the logo moves for a second; with `notify` `off` it only says "sound is off".
+  (OpenCode, Claude Code in VS Code and the symcc VS Code / Cursor extension; Claude Code in a terminal has no mouse clicks on the logo.)
+  `/symcc-settings sound` does the same.
 - Panel keys: `a` approve, `x` reject or drop, `d` changes, `p` pause, `u` resume,
   `r` retry, `m` switch approve merge / auto merge, `f` search the tasks, `n` needs review, `1`-`9` a try's worker report on the task
   page (Enter on a line of ▍Runs: that agent's report), `k` / `j` the previous / next task or scout on its page, `t` / `l` / `s` / `c` switch views, `b` back.

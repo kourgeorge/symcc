@@ -319,6 +319,8 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
   /** A click on the panel (T-558): a row opens its task or question, a group's row opens or closes it, a key hint
    *  does what its key does. The cursor goes to the clicked row, so the keys go on from there. */
   const click = (hit: PanelHit, sessionID: string) => {
+    // the logo's double click is handled where the click arrives (tui.ts)
+    if ('logo' in hit) return
     if ('key' in hit) return press(hit.key, sessionID)
     if ('tab' in hit) return showTab(hit.tab)
     if ('choice' in hit) return pick(hit.choice, sessionID)

@@ -312,12 +312,13 @@ function claudeAgentsWorld(
   const sends: { to: { agentId: string }; text: string }[] = []
   let listed: { id: string; type: string; status: string; description: string }[] = []
   const envNow = { teams }
+  const toolCalls: Record<string, unknown>[] = []
   const envSets: (string | undefined)[] = []
   const teamsDuringSpawn: (string | undefined)[] = []
   const claude = {
     agent: { spawn: async (input: Record<string, unknown>) => (spawns.push(input), teamsDuringSpawn.push(envNow.teams), answer(input)), list: async () => listed },
     session: { send: async (m: { to: { agentId: string }; text: string }) => void sends.push(m) },
-    tool: { call: async () => ({}) },
+    tool: { call: async (c: Record<string, unknown>) => (toolCalls.push(c), {}) },
     env: {
       get: async () => envNow.teams,
       set: async (_name: string, value: string | undefined) => {
@@ -327,7 +328,7 @@ function claudeAgentsWorld(
       },
     },
   }
-  return { host: claudeHost(claude as unknown as EngineInterface), spawns, sends, envNow, envSets, teamsDuringSpawn, list: (l: typeof listed) => void (listed = l) }
+  return { host: claudeHost(claude as unknown as EngineInterface), spawns, sends, toolCalls, envNow, envSets, teamsDuringSpawn, list: (l: typeof listed) => void (listed = l) }
 }
 
 const aWorker = { kind: 'worker' as const, prompt: 'p', name: 'symcc-T-1', description: 'Do it' }
@@ -419,6 +420,8 @@ test("host.agents lists every worker type as a 'worker' and the scout type as a 
     { to: { agentId: 'a1' }, text: 'wrap up' },
     { to: { agentId: 'a1' }, text: 'Stop now' },
   ])
+  // T-1432: a stop also ends the agent through TaskStop, so it can't take the message for a prompt injection and go on
+  expect(w.toolCalls).toEqual([{ tool: 'TaskStop', task_id: 'a1' }])
 })
 
 test("Claude Code's adapter maps symcc's words to its `$`: run is $.process.run, env is $.env.get, and tools are mcp__<name>__<tool>", async () => {

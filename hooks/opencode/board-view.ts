@@ -34,7 +34,7 @@ import {
 } from '../board'
 import { notSetUpAnswer } from '../core/on-off'
 import { type DefSource, type BrokenDef, defSource, brokenNamed, brokenLabel, defNamed } from '../core/def-files'
-import { restFrame } from '../core/logo'
+import { restFrame, type LogoFrame } from '../core/logo'
 import { taskSections, runLines, type ReportPick, type TaskSection } from '../core/task-sections'
 import { taskReports } from '../core/reports'
 import type { TaskBranchFacts } from '../core/task-branch'
@@ -238,7 +238,7 @@ export type PanelGroup = 'backlog' | 'done' | 'dropped'
  *  and (T-680) press a task page's button that has no key (Drop in review): `action`, its id in core's taskActions;
  *  and (T-706) on a role's or kind's edit page, change one of its boxes (`editField`) or press Save (`save`);
  *  and (T-946) open or fold an older day's row in the open Done group (`day`, "2026-11-22"). */
-export type PanelHit = { open: string } | { group: PanelGroup } | { more: 'backlog' } | { day: string } | { key: PanelKey } | { tab: PanelTab } | { scout: string } | { run: string } | { setting: SettingName } | { page: string } | { choice: number } | { settingGroup: string } | { action: TaskActionId } | { editField: DefEditField } | { testSet: string } | { save: true } | { report: ReportPick } | { range: TodayRange }
+export type PanelHit = { logo: true } | { open: string } | { group: PanelGroup } | { more: 'backlog' } | { day: string } | { key: PanelKey } | { tab: PanelTab } | { scout: string } | { run: string } | { setting: SettingName } | { page: string } | { choice: number } | { settingGroup: string } | { action: TaskActionId } | { editField: DefEditField } | { testSet: string } | { save: true } | { report: ReportPick } | { range: TodayRange }
 
 /** One colored piece of a line, with what a click on it does (only the footer's key hints have one). */
 export type DrawSeg = Seg & { hit?: PanelHit }
@@ -473,7 +473,7 @@ export function approveInProgress(f: ViewFile | null, t: BoardTask, approving: A
 }
 
 /** The panel's lines: the banner and rule, then the list or the open task's (or question's) page, then the keys. */
-export function panelLines(f: ViewFile | null, choice: PanelChoice, nowMs: number, width: number): PanelDraw {
+export function panelLines(f: ViewFile | null, choice: PanelChoice, nowMs: number, width: number, logo: LogoFrame = restFrame()): PanelDraw {
   const w = Math.max(20, Math.floor(width))
   if (!f) {
     const lines: Line[] = [[{ text: `${boardBrand(DEFAULT_NAME)}`, color: 'ide', bold: true }], [{ text: notSetUpAnswer(), color: 'inactive' }]]
@@ -481,8 +481,9 @@ export function panelLines(f: ViewFile | null, choice: PanelChoice, nowMs: numbe
   }
   // the shared note says "set up git (g)": this panel has the g key and the Set up git button too (T-706)
   const v = f.view
-  const banner: Line[] = bannerLines({ ...v, max_parallel: v.max_parallel ?? 0, max_minutes: v.max_minutes ?? 0, auto_retries: v.auto_retries ?? 0, mode: v.mode }, f.root, f.home, v.driving ?? false, w, nowMs, f.name, restFrame(), f.version).map(l => [
-    ...(l.art ? [{ text: l.art, color: 'ide' }] : []),
+  const banner: Line[] = bannerLines({ ...v, max_parallel: v.max_parallel ?? 0, max_minutes: v.max_minutes ?? 0, auto_retries: v.auto_retries ?? 0, mode: v.mode }, f.root, f.home, v.driving ?? false, w, nowMs, f.name, logo, f.version).map(l => [
+    // a double click on the logo plays the board's sound (tui.ts)
+    ...(l.art ? [{ text: l.art, color: 'ide', hit: { logo: true } as PanelHit }] : []),
     ...l.parts.map(p => ({ text: p.text, color: TONE[p.tone], ...(p.bold ? { bold: true } : {}) })),
   ])
   if (showsDriveButton(v, v.driving ?? false)) banner.push([{ text: buttonText(DRIVE_HERE_BUTTON), color: 'ide', hit: DRIVE_HERE_BUTTON.hit }])
@@ -1038,6 +1039,8 @@ export type PanelAction =
   | { kind: 'check-git' }
   /** (T-1052) the banner's Drive here button: /<name>-drive */
   | { kind: 'drive' }
+  /** a double click on the logo: /<name>-settings sound plays this board's notify sound once */
+  | { kind: 'sound' }
 
 /**
  * T-888: the hidden mark the board panel puts at the end of the text of every slash command it sends (an invisible
@@ -1069,6 +1072,7 @@ export function actionCommand(a: PanelAction, name: string = DEFAULT_NAME): { na
   if (a.kind === 'scout-new') return { name: `${name}-scout`, text: `${a.scout} new ${a.prompt.trim()}` }
   if (a.kind === 'setup-git') return { name: `${name}-settings`, text: 'git setup' }
   if (a.kind === 'drive') return { name: `${name}-drive`, text: '' }
+  if (a.kind === 'sound') return { name: `${name}-settings`, text: 'sound' }
   if (a.kind === 'check-git') return { name: `${name}-settings`, text: 'git check' }
   return { name: `${name}-answer`, text: `${a.id} ${a.answer.trim()}` }
 }

@@ -266,7 +266,7 @@ test('in VS Code the header shows the logo, a short banner and a tab strip with 
     expect(await tabBar(ui), at).toEqual(wantTabs('tasks', { tasks: 20, scouts: 1 }))
     expect(await ui.find({ key: 'tabs' }), at).toBeUndefined()
     expect(texts(await ui.find({ key: 'tabs-row' })).filter(s => s.includes('·')), at).toEqual([])
-    expect(elements(await ui.find({ key: 'vs-header' })).filter(n => n.type === 'Button' && !String(n.props?.key).startsWith('tab-')).map(n => n.props?.key), at).toEqual([])
+    expect(elements(await ui.find({ key: 'vs-header' })).filter(n => n.type === 'Button' && !String(n.props?.key).startsWith('tab-') && n.props?.key !== 'vs-logo-press').map(n => n.props?.key), at).toEqual([])
     // nothing cut, no key hints anywhere in the header
     const head = texts(await ui.find({ key: 'vs-header' }))
     expect(head.filter(s => s.includes('…')), at).toEqual([])
@@ -375,7 +375,7 @@ test('in VS Code the Tasks list at widths 42 and 80: headings with counts, rows 
     for (const k of ['Doing', 'To do']) expect(await ui.find({ key: `vs-head-${k}` }), `${at} ${k}`).toBeUndefined()
     // no Button on the busy Tasks page but the tab bar's (T-973): rows, folds and the mode switch are links; nothing is
     // cut to one line but the rules and a row's state part (already fitted to the width), so nothing runs off the right edge
-    expect(elements(tree).filter(n => n.type === 'Button' && !String(n.props?.key).startsWith('tab-')).map(n => n.props?.key), at).toEqual([])
+    expect(elements(tree).filter(n => n.type === 'Button' && !String(n.props?.key).startsWith('tab-') && n.props?.key !== 'vs-logo-press').map(n => n.props?.key), at).toEqual([])
     expect(elements(tree).filter(n => n.type === 'Text' && n.props?.wrap === 'truncate' && !/^[─━]+$/.test(texts(n).join('')) && !texts(n).join('').startsWith(' · ')), at).toEqual([])
     // a line of space between the folded sections too (the open ones sit in the page's column, gap 1)
     expect((await ui.find({ key: 'vs-folded' }))?.props.gap, at).toBe(1)
@@ -966,5 +966,37 @@ test('T-698: in VS Code a long title row fills more of the line (2.1 times the c
   expect(q).toContain('…')
   expect(q.length).toBeLessThanOrEqual(vsRowRoom(bodyColumns))
   expect(q.length).toBeGreaterThan(Math.floor(bodyColumns * 1.8))
+  await ui.unmount()
+})
+
+// T-1434: a double click on the logo plays this board's sound once and the logo changes color for a moment; one click does nothing
+test('T-1434: in VS Code two clicks on the logo soon after each other play the board sound once; one click or two slow ones do not', async ($, on) => {
+  const clock = seedBoard(on, { view: { ...BOARD_VIEW, value: { ...BOARD_VIEW.value, notify_now: 'sound 3' } } })
+  on('ui.toast', () => ({ value: undefined }))
+  const ran: string[][] = []
+  on('process.run', (_, e) => {
+    const argv = (e as unknown as { argv: string[] }).argv
+    ran.push(argv)
+    return { value: { exitCode: argv[0] === 'uname' ? 0 : 0, stdout: argv[0] === 'uname' ? 'Darwin\n' : '', stderr: '' } } as never
+  })
+  const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100 }, surface: 'vscode' })
+  const chimes = () => ran.filter(a => a[0] === 'afplay')
+  const color = async () => elements(await ui.find({ key: 'vs-logo' })).find(n => n.type === 'Text')?.props?.color
+  expect(await color()).toBe('ide')
+  // one click
+  await ui.press({ key: 'vs-logo-press' })
+  expect(chimes()).toEqual([])
+  // a second click a second later is a first click again
+  await clock.set(T0 + 1000)
+  await ui.press({ key: 'vs-logo-press' })
+  expect(chimes()).toEqual([])
+  // a second click soon after: the sound plays once, and the logo changes color
+  await clock.set(T0 + 1200)
+  await ui.press({ key: 'vs-logo-press' })
+  expect(chimes()).toEqual([['afplay', '/System/Library/Sounds/Submarine.aiff']])
+  expect(await color()).toBe('claude')
+  // the next click right after is the first of a new pair
+  await ui.press({ key: 'vs-logo-press' })
+  expect(chimes().length).toBe(1)
   await ui.unmount()
 })

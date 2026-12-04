@@ -235,6 +235,8 @@ export function parseCommand(command: string, args: string, current: SymccMode =
         }
         return use(`/${name}-settings project <name> test_sets <JSON list or none>`)
       }
+      // /<name>-settings sound: plays this board's notify sound once (a double click on the logo of a board that can't play it itself)
+      if (defWord === 'sound' && words.length === 1) return { kind: 'set', setting: 'notify', input: { play_sound: true } }
       if (defWord === 'git') return words.length === 2 && words[1]!.toLowerCase() === 'check' ? { kind: 'check-git' } : words.length === 2 && words[1]!.toLowerCase() === 'setup' ? { kind: 'setup-git' } : use(`/${name}-settings git setup (git init on main if there is no repo, a .gitignore and a first commit; never pushes), or /${name}-settings git check (look at git again)`)
       if (defWord === 'orgmem') {
         const n = Number(words[2])

@@ -6,8 +6,8 @@ import { workflowOf } from '../core/workflows'
 //   host.ts; for Claude Code, its Edit, Write and NotebookEdit, and Bash: claude/tools.ts), so no tool name is read here.
 // Both are written to the task's current try on the board at once (live.ask, live.refused), so a plugin reload
 // before the hand-back doesn't lose them; finishWork (workers.ts) decides from the board.
-import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaceOk, gitWriteText, workerGitWriteText, scoutGitWriteText, editInProject, scoutEditText, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
-import { S, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
+import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaceOk, gitWriteText, workerGitWriteText, scoutGitWriteText, editInProject, scoutEditText, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
+import { S, halt, rememberHalted, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { drivenElsewhere } from './lead'
 import type { FileTouch, Host } from '../host'
 import { load, change, now } from './store'
@@ -196,7 +196,10 @@ async function judgeEdit($: Host, agentId: string, touch: FileTouch, who: Who, c
   const on = mine ? undefined : await agentOnBoard($, agentId)
   if (on?.kind === 'ended') {
     who.task = on.task
-    return { text: stoppedText(), guard: 'stopped' }
+    // T-1432: remembered for every copy, so the copy that owns this agent counts its answer as stopped, and the host ends it
+    const role = await noteEnded($, agentId, on.task)
+    void halt($, agentId, 'it was ended on the board')
+    return { text: stoppedText(on.task, role), guard: 'stopped' }
   }
   if (on?.kind === 'checker') {
     Object.assign(who, { role: 'checker', task: on.task })
@@ -251,6 +254,9 @@ async function unknownAgentCheck($: Host, agentId: string, kindOf: AgentKindOf):
   // T-759: driving the board moved to another session: this run of symcc's is stopped with that plain note (and
   // recorded as stopped, so its end is no finding), not refused as an agent symcc knows nothing of
   if (await movedAway($, agentId)) return { text: movedText(), guard: 'stopped' }
+  // T-1432: every copy knows it was stopped (so the copy that owns it counts its answer as stopped) and the host ends it
+  rememberHalted(agentId)
+  void $.agents.stop(agentId, `Stop now: ${S.N.name} has no record of you. Don't change anything else; answer "stopped" and end.`).catch(() => undefined)
   return { text: unknownAgentText(), guard: 'unknown-agent' }
 }
 
@@ -268,18 +274,30 @@ export async function movedAway($: Host, agentId: string): Promise<boolean> {
 }
 
 /** T-759: what a run of symcc's is told once driving the board moved to another session (it was stopped for that). */
-export const movedText = () =>
-  `${DRIVING_MOVED[0]!.toUpperCase()}${DRIVING_MOVED.slice(1)}: ${S.N.name} runs scouts and workers only in the session that drives the board, and that is another session now, so this run ends here. Do nothing more; answer "${DRIVING_MOVED}" and end.`
+export const movedText = (task?: string, role?: string) =>
+  `${DRIVING_MOVED[0]!.toUpperCase()}${DRIVING_MOVED.slice(1)}${task ? ` (${role ? `the ${role}` : 'an agent'} of ${task})` : ''}: ${S.N.name} runs scouts and workers only in the session that drives the board, and that is another session now, so this run ends here. Do nothing more; answer "${DRIVING_MOVED}" and end.`
 
 /** What a stopped agent is told: the "driving moved" note when it was stopped for that (movedAgents), else stoppedText. */
-export const stoppedTextFor = (agentId: string) => (movedAgents.has(agentId) ? movedText() : stoppedText())
+export const stoppedTextFor = (agentId: string) => (movedAgents.has(agentId) ? movedText(endedTask.get(agentId), endedRole.get(agentId)) : stoppedText(endedTask.get(agentId), endedRole.get(agentId)))
+/** T-1432: the task and role of an agent this copy refused as ended (so a later refusal names them too) */
+export const endedTask = new Map<string, string>()
+export const endedRole = new Map<string, string>()
+
+/** T-1432: remembers the task and role (worker or checker, from the board's try entries) of an agent refused as ended; returns the role. */
+export async function noteEnded($: Host, agentId: string, task: string): Promise<string> {
+  const t = find(await load($).catch(() => ({ tasks: [] }) as unknown as Board), task)
+  const role = agentsOnTask(t).find(a => a.id === agentId)?.kind ?? 'agent'
+  endedTask.set(agentId, task)
+  endedRole.set(agentId, role)
+  return role
+}
 
 /** What an agent of symcc's that symcc has no record of any more is told when it tries to edit a file or run a shell command (see unknownAgentCheck). */
-export const unknownAgentText = () =>
-  `Refused: ${S.N.name} has no record of this agent (it is not the lead, nor a worker, scout or checker the board names now), so it may not edit files or run shell commands. Do nothing more; answer "stopped" and end.`
+export const unknownAgentText = (task?: string, role?: string) =>
+  `Refused: ${S.N.name} has no record of this agent${task ? ` (${role ? `the ${role}` : 'an agent'} of ${task})` : ''} (it is not the lead, nor a worker, scout or checker the board names now), so it may not edit files or run shell commands. Do nothing more; answer "stopped" and end.`
 
 /** What an agent symcc stopped (or whose task no longer runs it) is told when it tries a tool. */
-export const stoppedText = () => `${S.N.name} stopped this agent. Do nothing more; answer "stopped" and end.`
+export const stoppedText = (task?: string, role?: string) => `${S.N.name} stopped this agent${task ? ` (${role ? `the ${role}` : 'an agent'} of ${task})` : ''}. Do nothing more; answer "stopped" and end.`
 
 /**
  * Why a checker's call in the task's folder `worktree` is refused: a checker only reads with git (its branch names

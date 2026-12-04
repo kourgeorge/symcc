@@ -26,7 +26,6 @@ export type VsSettingsCtx = {
   openKinds: () => void
   /** T-1361: the Test sets row opens its own page */
   openTestSets: () => void
-  /** T-1391: so does the Test commands row */
 }
 
 /** The Settings page in VS Code. */
