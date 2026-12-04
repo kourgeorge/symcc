@@ -127,7 +127,7 @@ test('a scout the plugin stopped is refused a Write with the "stopped this agent
   expect(w.sent).toEqual(['a1'])
   const r = (await $.tool.call({ tool: 'Write', file_path: '/repo/src/x.ts', content: 'x', agentId: 'a1' } as never)) as { deny?: string }
   expect(r.deny).toBe('symcc stopped this agent. Do nothing more; answer "stopped" and end.')
-  expect(w.tools).toEqual([])
+  expect(w.tools).toEqual(['TaskStop']) // only the host stop; the Write never ran
 })
 
 test("a stopped agent is refused every tool, the plugin's own board tool too", async ($, on) => {
@@ -138,7 +138,7 @@ test("a stopped agent is refused every tool, the plugin's own board tool too", a
   const board = (await $.tool.call({ tool: 'mcp__symcc__board', agentId: 'a1' } as never)) as { deny?: string }
   expect(bash.deny).toContain('symcc stopped this agent')
   expect(board.deny).toContain('symcc stopped this agent')
-  expect(w.tools).toEqual([])
+  expect(w.tools).toEqual(['TaskStop'])
 })
 
 test('an agent that was not stopped, and the lead (no agentId), still get their tool calls through', async ($, on) => {
