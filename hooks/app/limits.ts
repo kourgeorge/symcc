@@ -156,7 +156,7 @@ export function ranOverText(t: BoardTask, min: number, retries: number): string 
 }
 
 /** A repeating timer, if this Claude Code has one (host.clock.every); null when it has none. */
-export function everyMs(host: Host, ms: number, f: () => void): { cancel(): void } | null {
+export function everyMs(host: Host, ms: number, f: () => void, survivesEnd = false): { cancel(): void } | null {
   try {
     const t = host.clock.every(ms, f)
     const beat = {
@@ -165,7 +165,9 @@ export function everyMs(host: Host, ms: number, f: () => void): { cancel(): void
         t.cancel()
       },
     }
-    beats.add(beat)
+    // T-1422: a merge's heartbeat (survivesEnd) goes on after sessionEnd until its merge ends, so a new copy after a
+    // reload doesn't take the still-running merge for a lost one and merge the same branch a second time
+    if (!survivesEnd) beats.add(beat)
     return beat
   } catch {
     return null

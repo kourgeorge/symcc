@@ -112,3 +112,13 @@ test('T-1417: sessionEnd cancels a merge heartbeat that is still running', async
   await sessionEnd(w.host)
   expect(cancelled).toBe(1)
 })
+
+test('T-1422: sessionEnd leaves a running merge\'s heartbeat alone, so a new copy does not merge the same branch again', async () => {
+  let cancelled = 0
+  const w = fakeHost({ clock: { every: () => ({ cancel: () => cancelled++ }) } })
+  const beat = everyMs(w.host, 30_000, () => undefined, true)
+  await sessionEnd(w.host)
+  expect(cancelled).toBe(0)
+  beat?.cancel()
+  expect(cancelled).toBe(1)
+})

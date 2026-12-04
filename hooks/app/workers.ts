@@ -422,7 +422,7 @@ async function workerFinishedNow(host: Host, agentId: string, answer: string, en
 async function finishUnderLimit(host: Host, id: string, tryNo: number | undefined, limitMs: number, step: (gaveUp: () => boolean, over: Promise<unknown>, limit?: TurnLimit) => Promise<unknown>) {
   let beat: { cancel(): void } | null = null
   try {
-    if (tryNo !== undefined) beat = everyMs(host, FINISH_BEAT_MS, () => void markFinishing(host, id, tryNo).catch(() => undefined))
+    if (tryNo !== undefined) beat = everyMs(host, FINISH_BEAT_MS, () => void markFinishing(host, id, tryNo).catch(() => undefined), true)
     const how = await withLimit(host, tryNo === undefined ? null : limitMs, step)
     if (how === OVER) {
       beat?.cancel()
