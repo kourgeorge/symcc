@@ -218,7 +218,7 @@ test('the first commit skips hooks (--no-verify) and is by symcc', async () => {
   const args = w.repo.commits[0]!.args
   expect(args).toContain('--no-verify')
   expect(args).toContain(`user.name=${S.N.author.name}`)
-  expect(args).toContain(`Initial commit (by ${S.N.name})`)
+  expect(args).toContain(`Initial commit (by ${S.N.name})\n\n♪ Created with [${S.N.name}](https://github.com/kourgeorge/symcc)\n`)
 })
 
 test('a folder with no repo: the answer says a repo was made, a .gitignore written and 3 files committed on main', async () => {
