@@ -7,8 +7,8 @@ import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, check
 import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../hooks/core/checker'
 import { makeAsk } from '../hooks/board'
 import { timelineEvent, timelineLineWords, workerStartedEntry, withTimeline, noteAddedLine } from '../hooks/core/timeline'
-import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers } from '../hooks/app/state'
-import { pump, workerFinished, WORKER_PROMPT, checkingNow } from '../hooks/app/workers'
+import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers, checkingTries, checkingKey } from '../hooks/app/state'
+import { pump, workerFinished, WORKER_PROMPT, checkingNow, restartCheckers } from '../hooks/app/workers'
 import { stopAsked } from '../hooks/app/limits'
 import { check, stoppedHandBack } from '../hooks/app/watch'
 import { setBoardMode, setSymcc } from '../hooks/app/board-mode'
@@ -2235,4 +2235,24 @@ test('T-1432: the worker and checker prompts tell the agent that a "stopped this
   const tool = (t: string) => t
   const line = 'If a tool call is refused with "symcc stopped this agent", that is symcc itself: answer "stopped" and end.'
   for (const text of [WORKER_BASE('symcc', tool), SCOUT_BASE('symcc', tool, {}, 'checker'), SCOUT_BASE('symcc', tool, { symccTools: false })]) expect(text).toContain(line)
+})
+
+test('T-1433: a checker another copy of the plugin holds (checkingTries) is left alone; when that copy lets go, exactly one new checker starts', async () => {
+  const w = world()
+  await reloadDuringChecker(w, 'completed')
+  // this copy's own list shows no live checker, but a sibling copy in this process runs one on try 1
+  let held = true
+  checkingTries().set(checkingKey('T-1', 1), { until: Date.now() + 600_000, held: () => held })
+  await check(w.$)
+  await restartCheckers(w.$, [])
+  for (let i = 0; i < 50; i++) await turn()
+  expect(w.spawns.length).toBe(1)
+  // the sibling's checker ended with no verdict: one new checker starts, not two
+  held = false
+  await Promise.all([restartCheckers(w.$, []), restartCheckers(w.$, [])])
+  await until(() => checkerRuns.size > 0)
+  await check(w.$)
+  expect(w.spawns.length).toBe(2)
+  checkerFinished([...checkerRuns.keys()][0]!, 'OK')
+  await until(() => checkerRuns.size === 0 && !checkingNow('T-1'))
 })

@@ -8,7 +8,7 @@ import { taskBranch } from './worktree'
 import { markStep } from './review'
 import { loadRoles } from './roles'
 import { changeValues } from './prompt-values'
-import { S, type CheckerEnd, checkerRuns, adoptedCheckers, halt, stopped, movedAway, haltedAnywhere, movedRefused, startingCheckers } from './state'
+import { S, busyHere, checkingTries, checkingKey, type CheckerEnd, checkerRuns, adoptedCheckers, halt, stopped, movedAway, haltedAnywhere, movedRefused, startingCheckers } from './state'
 import { type Host, notReadyYet } from '../host'
 import type { TurnEnd } from './limits'
 import { change, load, now, path, safeWrite } from './store'
@@ -41,6 +41,18 @@ export const checkerName = (name: string, id: string) => agentSafeName(`${name}-
  * reload); when it says yes, nothing is written and the outcome is `again` (the caller tries again at the next check).
  */
 export async function runChecker($: Host, t: SymccTask, b: Board, dir: string, stop: () => string | undefined = () => undefined, tryLater?: () => boolean): Promise<CheckerOutcome> {
+  // T-1433: every copy of symcc in this process sees that this try has a checker (see checkingTries)
+  const key = checkingKey(t.id, t.attempts)
+  const mark = { until: Date.now() + (b.max_minutes + 1) * 60_000, held: () => busyHere(t.id) || [...checkerRuns.values()].some(r => r.task === t.id) }
+  checkingTries().set(key, mark)
+  try {
+    return await runCheckerOn($, t, b, dir, stop, tryLater)
+  } finally {
+    if (checkingTries().get(key) === mark) checkingTries().delete(key)
+  }
+}
+
+async function runCheckerOn($: Host, t: SymccTask, b: Board, dir: string, stop: () => string | undefined, tryLater?: () => boolean): Promise<CheckerOutcome> {
   // T-1068: a checker that kept running over a plugin reload is only waited for: its prep and prompt were done before the reload
   const adopted = adoptedCheckers.get(t.id)
   adoptedCheckers.delete(t.id)
