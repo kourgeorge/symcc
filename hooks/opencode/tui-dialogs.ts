@@ -185,10 +185,10 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
       ],
     })
     if (!pick) return
-    if (pick === 'delete') return void ((await yes(deleteTestSetAsk(scope, set), 'Yes, delete')) && (await applyTestSets(scope, { op: 'delete', index }, sessionID)))
+    if (pick === 'delete') return void ((await yes(deleteTestSetAsk(scope, set), 'Yes, delete')) && (await applyTestSets(scope, { op: 'delete', index, was: set.name }, sessionID)))
     const value = await askTestSetField(`${set.name}: ${TEST_SET_FIELD_LABEL[pick].toLowerCase()}`, pick, fieldEditText(set, pick))
     if (value === undefined) return
-    await applyTestSets(scope, { op: pick, index, value }, sessionID)
+    await applyTestSets(scope, { op: pick, index, value, was: set.name }, sessionID)
   }
   /** n: a new set for `scope`: its name, when and commands asked in turn, then added (a full list is refused first). */
   const newTestSet = async (scope: string, sessionID: string) => {
@@ -245,10 +245,10 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
       options: [{ title: 'Change this command', value: 'change' }, { title: 'Delete this command', value: 'delete' }],
     })
     if (!pick) return
-    if (pick === 'delete') return void ((await yes(deleteTestCommandAsk(scope, index, command), 'Yes, delete')) && (await applyTestCommands(scope, { op: 'delete', index }, sessionID)))
+    if (pick === 'delete') return void ((await yes(deleteTestCommandAsk(scope, index, command), 'Yes, delete')) && (await applyTestCommands(scope, { op: 'delete', index, was: command }, sessionID)))
     const value = await askTestCommand(`Test command ${index + 1}`, command)
     if (value === undefined) return
-    await applyTestCommands(scope, { op: 'change', index, command: value }, sessionID)
+    await applyTestCommands(scope, { op: 'change', index, command: value, was: command }, sessionID)
   }
   /** n: a new command for `scope` (a full list is refused first). */
   const newTestCommand = async (scope: string, sessionID: string) => {

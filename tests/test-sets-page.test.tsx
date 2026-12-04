@@ -117,6 +117,10 @@ test('T-1361: add, change each field and delete (the sets after each edit, as th
   expect(commands.ok && commands.sets[0]).toEqual({ ...SITE, commands: ['a', 'b'] })
   const gone = editTestSets([SITE, ALL], { op: 'delete', index: 0 })
   expect(gone.ok && gone.sets).toEqual([ALL])
+  // T-1399: a set that is not the one opened (its name) is refused, for a delete and for a change
+  expect(editTestSets([ALL], { op: 'delete', index: 0, was: SITE.name })).toEqual({ ok: false, message: 'test set 1 changed meanwhile' })
+  expect(editTestSets([ALL], { op: 'commands', index: 0, value: 'x', was: SITE.name })).toEqual({ ok: false, message: 'test set 1 changed meanwhile' })
+  expect(editTestSets([SITE, ALL], { op: 'delete', index: 0, was: SITE.name }).ok).toBe(true)
   // the list it was given is not changed
   expect(SITE.commands).toEqual(['sh tests/build-site.sh'])
 })

@@ -183,11 +183,12 @@ export const addTestSetRefusal = (sets: readonly TestSet[]): string => (sets.len
 
 export { SAME_NAME_TEXT }
 
-/** What a page asks of the sets: add one, change one part of one (its number from 0), or delete one. */
+/** What a page asks of the sets: add one, change one part of one (its number from 0), or delete one. `was` is the name of the set the
+ *  owner opened: when the set at that number has another name now, the edit is refused. */
 export type TestSetEdit =
   | { op: 'add'; name: string; when: string; commands: string }
-  | { op: 'name' | 'when' | 'commands'; index: number; value: string }
-  | { op: 'delete'; index: number }
+  | { op: 'name' | 'when' | 'commands'; index: number; value: string; was?: string }
+  | { op: 'delete'; index: number; was?: string }
 
 /** The sets after an edit, with what it did in words; or why the edit is refused (the sets stay as they were). */
 export type TestSetsResult = { ok: true; sets: TestSet[]; said: string } | { ok: false; message: string; field?: TestSetField }
@@ -213,6 +214,7 @@ export function editTestSets(sets: readonly TestSet[], e: TestSetEdit): TestSets
   }
   const at = list[e.index]
   if (!at) return no(`there is no test set ${e.index + 1}`)
+  if (e.was !== undefined && at.name !== e.was) return no(`test set ${e.index + 1} changed meanwhile`)
   if (e.op === 'delete') return done(no, list.filter((_, i) => i !== e.index), `deleted test set ${at.name}`)
   const bad = testSetFieldRefusal(e.op, e.value)
   if (bad) return no(bad, e.op)
