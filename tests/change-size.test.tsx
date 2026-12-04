@@ -68,6 +68,19 @@ test('T-1080: the task page has a Done section only when the task has a Done sen
   expect(text).toContain('Done: Git is checked against a short allowed list')
 })
 
+test('T-1413: the summary is headed "Work so far" until the task is done, then "Done"; the text view follows', () => {
+  const facts = { width: 80, nowMs: T0, detail: { roles: [], kinds: [], all: [], when: (s: string) => s, board: view([]) as never, merging: false, driving: false } }
+  const title = (t: object) => taskSections(t as never, facts as never).find(s => s.id === 'done')?.title
+  for (const status of ['doing', 'failed', 'waiting', 'review'] as const) {
+    const t = { ...merged, status }
+    expect(title(t)).toBe('Work so far')
+    expect(taskText(t as never, false)).toContain('Work so far: Git is checked against a short allowed list')
+    expect(taskText(t as never, false)).not.toContain('\nDone:')
+  }
+  expect(title(merged)).toBe('Done')
+  expect(taskText(merged as never, false)).toContain('\nDone: Git is checked')
+})
+
 test('T-1080: a finished Live row ends with +A −D after the tokens, and drops it first when narrow', () => {
   const lane = liveFinishedLanes(view([merged]), T0)[0]!
   expect(lane.size).toEqual(SIZE)
