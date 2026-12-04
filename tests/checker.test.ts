@@ -7,7 +7,7 @@ import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, check
 import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../hooks/core/checker'
 import { makeAsk } from '../hooks/board'
 import { timelineEvent, timelineLineWords, workerStartedEntry, withTimeline, noteAddedLine } from '../hooks/core/timeline'
-import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers, checkingTries, checkingKey } from '../hooks/app/state'
+import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers, checkingTries, checkingKey, checkedAnywhere, finishing } from '../hooks/app/state'
 import { pump, workerFinished, WORKER_PROMPT, checkingNow, restartCheckers } from '../hooks/app/workers'
 import { stopAsked } from '../hooks/app/limits'
 import { check, stoppedHandBack } from '../hooks/app/watch'
@@ -2255,4 +2255,36 @@ test('T-1433: a checker another copy of the plugin holds (checkingTries) is left
   expect(w.spawns.length).toBe(2)
   checkerFinished([...checkerRuns.keys()][0]!, 'OK')
   await until(() => checkerRuns.size === 0 && !checkingNow('T-1'))
+})
+
+test('T-1435: restartCheckers claims the try at once; a second restart before runChecker starts no checker, exactly one is spawned', async () => {
+  const w = world()
+  await reloadDuringChecker(w, 'completed')
+  checkingTries().delete(checkingKey('T-1', 1))
+  await restartCheckers(w.$, [])
+  expect(checkedAnywhere('T-1', 1, Date.now())).toBe(true)
+  await turn()
+  await restartCheckers(w.$, [])
+  await restartCheckers(w.$, [])
+  await until(() => checkerRuns.size > 0)
+  expect(w.spawns.length).toBe(2)
+  checkerFinished([...checkerRuns.keys()][0]!, 'OK')
+  await until(() => checkerRuns.size === 0 && !checkingNow('T-1'))
+  expect(w.spawns.length).toBe(2)
+})
+
+test('T-1435: when checkAgain stops early (task already merged), the claim is released', async () => {
+  const w = world()
+  await reloadDuringChecker(w, 'completed')
+  checkingTries().delete(checkingKey('T-1', 1))
+  const b = await load(w.$)
+  w.git.head = H1
+  w.git.main = H1
+  const run = w.$.run
+  w.$.run = async (argv, o) => (argv[0] === 'git' && argv.includes('log') && argv.includes('--format=%B') ? ok('T-1: Do it\n\nSymcc-Task: T-1\nSymcc-Try: 1\n') : run(argv, o))
+  S.gitState = 'ok'
+  expect(b.tasks.length > 0).toBe(true)
+  await restartCheckers(w.$, [])
+  await until(() => !finishing.has('T-1'))
+  expect(checkedAnywhere('T-1', 1, Date.now())).toBe(false)
 })
