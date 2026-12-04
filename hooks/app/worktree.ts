@@ -1,6 +1,6 @@
 import { renameIfOld } from './board-name'
 import type { SymccTask } from '../../types'
-import { isFinished, liveWorkersFor, type Board, intoOf, find, worktreesToRemove, branchesToDelete, cleanupText, namedReports, latestReportPattern, latestReportOf, SCRATCH_DIR, SCRATCH_EXCLUDE, commitMessage, isSha, isTaskCommit } from '../board'
+import { isFinished, liveWorkersFor, type Board, intoOf, find, worktreesToRemove, branchesToDelete, cleanupText, namedReports, latestReportPattern, latestReportOf, SCRATCH_DIR, SCRATCH_EXCLUDE, commitMessage, createdWithLine, isSha, isTaskCommit } from '../board'
 import { S, workers, starting, finishing, approving, keptDirty, scratchUse } from './state'
 import { type Host, agentState } from '../host'
 import { load, path } from './store'
@@ -125,7 +125,7 @@ export async function catchUpBranch($: Host, dir: string, branch: string, target
   }
   // T-745: a retry's branch has its own commits: main is merged in now, not only at merge time
   const subject = `${t?.id ?? branch}: bring up to date with ${target}`
-  const message = t ? commitMessage(t, { name: S.N.name, subject }) : subject
+  const message = t ? commitMessage(t, { name: S.N.name, subject }) : `${subject}\n\n${createdWithLine(S.N.name)}\n`
   const m = await git($, [...asSymcc(), 'merge', '--no-edit', '--no-verify', '-m', message, `refs/heads/${target}`], dir)
   if (m.exitCode === 0) {
     // T-764: the merge commit, so the new try's run saves it (as the merge-line catch-up does)
