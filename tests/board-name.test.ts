@@ -138,11 +138,16 @@ test('T-1218: the doctor leaves another board\'s branches alone', async () => {
   expect(text).not.toContain('quiet-river')
 })
 
-test('T-1218: the board header shows the name between the version and the folder', () => {
+test('T-1218: the board header shows just the version and the board name, the folder is on the second line', () => {
   const b = { ...emptyBoard(), board_name: 'power-falcon' }
-  const lines = bannerLines(b, '/home/me/repositories/symcc', '/home/me', true, 100, Date.now(), 'symcc', undefined, '0.6.0')
-  const first = JSON.stringify(lines[0])
-  expect(first).toContain(' · power-falcon')
+  const lines = bannerLines(b, '/home/me/repositories/app', '/home/me', true, 100, Date.now(), 'symcc', undefined, '0.6.0')
+  const own = (l: { parts: { text: string }[] }) => l.parts.map(p => p.text).join('')
+  expect(own(lines[0]!)).toBe('symcc v0.6.0 · power-falcon')
+  expect(own(lines[1]!).startsWith('~/repositories/app')).toBe(true)
+  const paused = bannerLines({ ...b, mode: 'paused' }, '/home/me/repositories/app', '/home/me', true, 100, Date.now(), 'symcc', undefined, '0.6.0')
+  expect(own(paused[0]!)).toBe('symcc v0.6.0 · power-falcon · ⏸ paused: nothing starts')
+  const off = bannerLines({ ...b, on_here: false }, '/home/me/repositories/app', '/home/me', true, 100, Date.now(), 'symcc', undefined, '0.6.0')
+  expect(own(off[0]!)).toContain('symcc v0.6.0 · power-falcon · symcc is disabled')
 })
 
 test('T-1218: two boards (different names) on one repo each get their own T-5 branch and do not touch the other\'s', () => {

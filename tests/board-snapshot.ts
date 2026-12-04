@@ -19,8 +19,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]}
         ]
       },
       {
@@ -305,8 +304,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]}
         ]
       },
       {
@@ -607,8 +605,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -905,8 +902,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -1563,8 +1559,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]}
         ]
       },
       {
@@ -1719,8 +1714,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]}
         ]
       },
       {
@@ -2249,8 +2243,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -2417,8 +2410,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -2616,8 +2608,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -2914,8 +2905,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -3567,8 +3557,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -3735,8 +3724,7 @@ export const BEFORE: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -3939,8 +3927,7 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]}
         ]
       },
       {
@@ -4075,8 +4062,7 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide"},"children":["symcc board"]}
         ]
       },
       {
@@ -4220,8 +4206,7 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -4368,8 +4353,7 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -4525,8 +4509,7 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
@@ -4673,8 +4656,7 @@ export const BEFORE_DROPPED: Record<string, unknown> = {
         "props": {"wrap":"truncate"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["   ┏┓   "]},
-          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" · proj"]}
+          {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["symcc board"]}
         ]
       },
       {
