@@ -112,11 +112,7 @@ export async function sessionStart(host: Host) {
     const waits = new Promise<void>(r => (startWait.mark = r))
     leadDone = false
     lead = claimLead(host, true)
-      .catch(async () => {
-        S.driving = false
-        S.claiming = false
-        await publish(host, await load(host)).catch(() => undefined)
-      })
+      .catch(() => (S.driving = false))
       .finally(() => {
         leadDone = true
         S.claiming = false
