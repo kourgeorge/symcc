@@ -21,6 +21,9 @@ import type { WorkerSandboxes } from './sandboxes'
 /** How many more turns a worker gets to undo its files outside its task before it hands back. */
 export const HAND_BACK_TURNS = 2
 
+/** How many times a single SDK turn may compact its conversation and continue after a model context-limit error. */
+export const MAX_CONTEXT_RECOVERIES = 2
+
 /** A tool's definition as symcc lists it (TOOLS, ASK_TOOL_DEF). */
 export type ToolDef = { name: string; description: string; inputSchema: unknown }
 
@@ -78,16 +81,164 @@ export const outsideFolders = (a: Pick<HostAgentStart, 'files'>): string[] => (a
 /** Role models in Claude Code's words mean "symcc's default" here; any other name is a model id of the SDK's. */
 const CLAUDE_MODEL_WORDS = /^(opus|sonnet|haiku|inherit|default)$/i
 
+/** Single-line error text clipped to `max` characters. */
+const clipLine = (s: string, max: number): string => {
+  const flat = s.replace(/\s+/g, ' ').trim()
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`
+}
+
+/** Pulls a readable message out of an SDK or provider error (string, Error, JSON payload, or structured object). */
+export function errorText(err: unknown): string {
+  if (err === undefined || err === null) return ''
+  if (err instanceof Error) return err.message.trim()
+  if (typeof err === 'string') {
+    const trimmed = err.trim()
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = errorText(JSON.parse(trimmed))
+        if (parsed) return parsed
+      } catch {
+        // leave non-JSON strings as-is
+      }
+    }
+    return trimmed
+  }
+  if (typeof err === 'object') {
+    const o = err as Record<string, unknown>
+    const nested = o.error && typeof o.error === 'object' ? (o.error as Record<string, unknown>) : undefined
+    const msg =
+      (typeof nested?.message === 'string' && nested.message.trim()) ||
+      (typeof o.message === 'string' && o.message.trim()) ||
+      (typeof o.error === 'string' && o.error.trim()) ||
+      ''
+    const code =
+      (typeof nested?.code === 'string' && nested.code.trim()) ||
+      (typeof o.code === 'string' && o.code.trim()) ||
+      (typeof nested?.type === 'string' && nested.type.trim()) ||
+      (typeof o.type === 'string' && o.type.trim()) ||
+      ''
+    if (msg) return code && !msg.toLowerCase().includes(code.toLowerCase()) ? `${code}: ${msg}` : msg
+    if (code) return code
+    try {
+      return JSON.stringify(err)
+    } catch {
+      return String(err)
+    }
+  }
+  return String(err).trim()
+}
+
+/** Transient service, rate-limit, auth, and billing/usage failures that must never be mistaken for a model context limit. */
+const NOT_CONTEXT_LIMIT =
+  /(?:^|\b(?:http(?:\/\d(?:\.\d)?)?|status(?:[\s_-]?code)?|code|error)[:\s/-]*)(?:401|403|429|500|502|503|504)\b|\b(rate[_\s-]?limit(?:ed|s|_exceeded)?|tokens?\s+per\s+(?:min(?:ute)?|sec(?:ond)?)|requests?\s+per\s+(?:min(?:ute)?|sec(?:ond)?)|tpm|rpm|too many requests|service unavailable|overloaded|bad gateway|gateway timeout|timed?\s*out|deadline exceeded|econnreset|econnrefused|socket hang up|stream closed|connection reset|network error|unauthorized|forbidden|invalid api key|authentication|insufficient[_\s-]?quota|billing|payment required|credits?\s+(?:exhausted|depleted)|(?:free |monthly |spending )?usage limit|out of (?:extra )?usage)\b/i
+
+/** Provider and SDK error patterns that indicate the request hit the model's context window or input token limit. */
+const CONTEXT_LIMIT_PATTERNS: readonly RegExp[] = [
+  /\b(?:model[_\s-]?)?context[_\s-]?(?:length|window|size|limit)[_\s-]?exceeded(?:[_\s-]?error)?\b/i,
+  /\b(?:prompt|input|messages?|conversation)[_\s-]?too[_\s-]?long(?:[_\s-]?error)?\b/i,
+  /\b(?:model[_\s-]?)?max[_\s-]?prompt[_\s-]?tokens(?:[_\s-]?exceeded)?\b/i,
+  /\bmaximum context (?:length|window|size|tokens?)\b/i,
+  /\bcontext (?:length|window|size|limit) (?:exceeded|reached|overflow|full|is full|limit|error)\b/i,
+  /\b(?:exceed(?:s|ed)?|reached|over|hit|ran out of|out of)\b[^.\n]{0,60}\b(?:model(?:'s)? )?context (?:length|window|size|limit)\b/i,
+  /\b(?:prompt|input|conversation|message|messages|request) (?:is |are )?too long\b/i,
+  /\btoo many (?:input |prompt )?tokens\b/i,
+  /\b(?:input|prompt) token count\b[^.\n]{0,60}\b(?:exceed(?:s|ed)?|limit|maximum)\b/i,
+  /\b(?:input|prompt) tokens?\b[^.\n]{0,60}\b(?:exceed(?:s|ed)?|greater than|more than)\b[^.\n]{0,40}\b(?:max(?:imum)?|limit|window|context)\b/i,
+  /\b(?:context|prompt|input) token limit(?: exceeded| reached)?\b/i,
+  /\btoken limit (?:exceeded|reached)\b/i,
+  /\breduce the length of the (?:messages|prompt|conversation|input)\b/i,
+  /\bexceeds? the (?:maximum )?(?:allowed )?(?:number of )?(?:input |prompt )?tokens\b/i,
+]
+
+/**
+ * Returns the provider error text when `err` describes a terminal model context-window / input-token limit (and NOT a
+ * transient service error, rate limit, auth failure, or account usage limit); otherwise undefined.
+ */
+export function contextLimitErrorText(err: unknown): string | undefined {
+  const text = errorText(err)
+  const raw = typeof err === 'string' ? err : err instanceof Error ? err.message : text
+  const probe = text === raw ? text : `${text} ${raw}`
+  if (!probe.trim() || NOT_CONTEXT_LIMIT.test(probe)) return undefined
+  return CONTEXT_LIMIT_PATTERNS.some(p => p.test(probe)) ? text || raw.trim() : undefined
+}
+
+/** Returns the context-limit error text when a finished SDK run failed on a model context limit, else undefined. */
+export function contextLimitError(r: Pick<SdkRunResult, 'status' | 'error'>): string | undefined {
+  if (r.status === 'finished' || r.status === 'cancelled') return undefined
+  const fromError = contextLimitErrorText(r.error)
+  if (fromError) return fromError
+  if (/^context[_\s-]?(?:limit|length|window)/i.test(r.status)) return errorText(r.error) || r.status
+  return undefined
+}
+
+/** Status line shown while symcc compacts the worker conversation after a context-limit failure. */
+export const compactingText = (why: string, n: number, of: number): string =>
+  `context limit reached (${clipLine(why, 120)}); compacting conversation to continue (${n} of ${of})`
+
+/** Continuation prompt sent right after automatic compaction succeeds. */
+export function contextContinueText(why: string, kind: HostAgentStart['kind'] = 'worker'): string {
+  const brief = clipLine(why, 180)
+  if (kind === 'worker') {
+    return `The conversation was compacted after hitting the model's context limit (${brief}). Your earlier edits and files in this worktree are still intact. Check git status or your changes if needed, continue from where you stopped without redoing finished work, run the task's tests, and finish with your Result:/Done: report.`
+  }
+  return `The conversation was compacted after hitting the model's context limit (${brief}). Continue from where you stopped without redoing finished work, and give your final answer.`
+}
+
+type ContextFailureKind =
+  | { kind: 'unavailable' }
+  | { kind: 'failed'; reason: string }
+  | { kind: 'exhausted'; attempts: number }
+
+/** Builds an explicit, actionable error end when context-limit compaction cannot recover the run. */
+function contextLimitFailure(who: string, kind: HostAgentStart['kind'], providerError: string, outcome: ContextFailureKind, tokens: AgentRunEnd['tokens']): AgentRunEnd {
+  const shortProvider = clipLine(providerError, 100)
+  const nextStep = kind === 'worker' ? 'retry to continue with a fresh worker' : `retry with a fresh ${kind}`
+  let shortError: string
+  let detail: string
+  if (outcome.kind === 'unavailable') {
+    shortError = `context limit (${who} has no compaction): ${shortProvider} — ${nextStep}`
+    detail = `Automatic compaction is unavailable in the ${who} runtime.`
+  } else if (outcome.kind === 'failed') {
+    const shortReason = clipLine(outcome.reason, 70)
+    shortError = `context limit (compaction failed: ${shortReason}; provider: ${clipLine(providerError, 70)}) — ${nextStep}`
+    detail = `Automatic compaction failed: ${outcome.reason}`
+  } else if (outcome.attempts <= 0) {
+    shortError = `context limit (automatic compaction disabled): ${shortProvider} — ${nextStep}`
+    detail = 'Automatic compaction is disabled for this host.'
+  } else {
+    const label = outcome.attempts === 1 ? '1 compaction' : `${outcome.attempts} compactions`
+    shortError = `context limit after ${label}: ${shortProvider} — ${nextStep}`
+    detail = `Reached the automatic compaction cap (${outcome.attempts} ${outcome.attempts === 1 ? 'attempt' : 'attempts'}) and hit the context limit again.`
+  }
+  const guidance =
+    kind === 'worker'
+      ? 'Work so far is kept in the task worktree/branch. Retry the task to continue safely with a fresh worker (or split the task into smaller pieces). If this is a custom provider model, set contextTokens in symcc.providers (Settings -> Models) so the runtime can compact before hitting the provider limit.'
+      : `Retry to start a fresh ${kind} session. If this is a custom provider model, set contextTokens in symcc.providers (Settings -> Models) so the runtime can compact before hitting the provider limit.`
+  const answer = [
+    `The ${who} ${kind} stopped after hitting a model context limit.`,
+    detail,
+    `Provider error: ${providerError}`,
+    guidance,
+  ].join('\n\n')
+  return { answer, end: { reason: 'error', error: shortError }, isAborted: false, tokens }
+}
+
+/** Converts SDK token usage into symcc's token counts (cache reads and writes live inside inputTokens on the SDKs). */
+function tokensOf(u: SdkRunResult['usage']): AgentRunEnd['tokens'] {
+  if (!u) return undefined
+  const input = u.inputTokens === undefined ? undefined : Math.max(0, u.inputTokens - (u.cacheReadTokens ?? 0) - (u.cacheWriteTokens ?? 0))
+  return cleanTokens({ input, output: u.outputTokens, cache_read: u.cacheReadTokens, cache_write: u.cacheWriteTokens })
+}
+
 /** How a run of `who`'s agent ended, in symcc's words. */
 export function runEnd(r: SdkRunResult, killed: boolean, who = 'Cursor'): AgentRunEnd {
-  const u = r.usage
-  // the SDKs count the cache reads and writes inside inputTokens; symcc's input is the rest, as Claude Code's is
-  const input = u?.inputTokens === undefined ? undefined : Math.max(0, u.inputTokens - (u.cacheReadTokens ?? 0) - (u.cacheWriteTokens ?? 0))
-  const tokens = u ? cleanTokens({ input, output: u.outputTokens, cache_read: u.cacheReadTokens, cache_write: u.cacheWriteTokens }) : undefined
+  const tokens = tokensOf(r.usage)
   if (killed || r.status === 'cancelled') return { answer: r.result ?? '', end: { reason: 'aborted' }, isAborted: true, tokens }
   if (r.status === 'finished') return { answer: r.result ?? '', end: { reason: 'answer' }, isAborted: false, tokens }
-  const why = r.error === undefined ? '' : `: ${typeof r.error === 'string' ? r.error : JSON.stringify(r.error)}`.slice(0, 500)
-  return { answer: r.result || `the ${who} agent run ended with status ${r.status}${why}`, end: { reason: 'error' }, isAborted: false, tokens }
+  const err = errorText(r.error)
+  const why = err ? `: ${err}`.slice(0, 500) : ''
+  const endError = err ? clipLine(err, 300) : `the ${who} agent run ended with status ${r.status}`
+  return { answer: r.result || `the ${who} agent run ended with status ${r.status}${why}`, end: { reason: 'error', error: endError }, isAborted: false, tokens }
 }
 
 export type SdkAgentsOptions = {
@@ -114,6 +265,8 @@ export type SdkAgentsOptions = {
   handBack?: (agentId: string) => Promise<string | undefined>
   /** how long to wait before each new try of a run the agent service cut off */
   retryDelaysMs?: readonly number[]
+  /** max automatic conversation compactions per turn when the model hits its context limit (default: MAX_CONTEXT_RECOVERIES) */
+  maxContextRecoveries?: number
   /** the user's home, whose skill folders a role's skills are also looked for in (default: the system's) */
   home?: string
   /** a line for the debug log */
@@ -129,7 +282,7 @@ export type SdkAgents = Host['agents'] & {
 }
 
 export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
-  type Entry = { agent: HostAgent; start: HostAgentStart; sdk?: SdkAgent; run?: SdkRun; killed: boolean; ended: Promise<void>; wake?: () => void }
+  type Entry = { agent: HostAgent; start: HostAgentStart; who: string; sdk?: SdkAgent; run?: SdkRun; killed: boolean; ended: Promise<void>; wake?: () => void }
   const entries = new Map<string, Entry>()
   const log = o.log ?? (() => undefined)
   let n = 0
@@ -142,35 +295,88 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       ]),
     )
 
-  /** One run of `e` with `text`, sent on from where it stopped when the agent service cut it off. */
+  /** One run of `e` with `text`, recovering from transient service drops (with backoff) and model context limits (via compaction). */
   async function run(id: string, e: Entry, text: string, mode?: 'agent' | 'plan'): Promise<AgentRunEnd> {
     const delays = o.retryDelaysMs ?? RETRY_DELAYS_MS
+    const maxCompactions = Math.max(0, o.maxContextRecoveries ?? MAX_CONTEXT_RECOVERIES)
     let spent: AgentRunEnd['tokens']
-    for (let n = 0, message = text; ; n++) {
+    let serviceTries = 0
+    let contextTries = 0
+    for (let attempt = 0, message = text; ; attempt++) {
       let end: AgentRunEnd
-      let why: string | undefined
+      let contextWhy: string | undefined
+      let serviceWhy: string | undefined
       try {
-        e.run = await e.sdk!.send(message, { ...(mode ? { mode } : {}), ...(n ? { force: true } : {}), ...(o.onStep ? { onStep: (s: SdkStep) => o.onStep!(id, s) } : {}) })
+        e.run = await e.sdk!.send(message, { ...(mode ? { mode } : {}), ...(attempt ? { force: true } : {}), ...(o.onStep ? { onStep: (s: SdkStep) => o.onStep!(id, s) } : {}) })
         if (e.killed) await e.run.cancel().catch(() => undefined)
         const r = await e.run.wait()
-        end = runEnd(r, e.killed, o.sdk.name)
-        why = e.killed ? undefined : serviceError(r)
+        end = runEnd(r, e.killed, e.who)
+        if (!e.killed) {
+          contextWhy = contextLimitError(r)
+          serviceWhy = contextWhy ? undefined : serviceError(r)
+        }
       } catch (err) {
-        end = e.killed ? runEnd({ status: 'cancelled' }, true) : { answer: `the ${o.sdk.name} agent could not run: ${(err as Error).message}`.slice(0, 800), end: { reason: 'error' }, isAborted: false, tokens: undefined }
-        why = e.killed ? undefined : serviceErrorText((err as Error).message)
+        const msg = errorText(err) || 'unknown error'
+        end = e.killed
+          ? runEnd({ status: 'cancelled' }, true)
+          : { answer: `the ${e.who} agent could not run: ${msg}`.slice(0, 800), end: { reason: 'error', error: clipLine(msg, 300) }, isAborted: false, tokens: undefined }
+        if (!e.killed) {
+          contextWhy = contextLimitErrorText(err)
+          serviceWhy = contextWhy ? undefined : serviceErrorText(msg)
+        }
       }
       e.run = undefined
       spent = end.tokens ? addTokens(spent, end.tokens) : spent
-      if (!why || n >= delays.length) return { ...end, tokens: spent }
-      const ms = delays[n]!
-      log(`${id}: the service cut its run off (${why}); trying again in ${ms} ms`)
-      o.onStep?.(id, { kind: 'status', text: retryingText(why, ms, n + 1, delays.length) })
+
+      if (contextWhy) {
+        if (contextTries >= maxCompactions) {
+          log(`${id}: hit context limit again after ${contextTries} compaction(s): ${contextWhy}`)
+          o.onStep?.(id, { kind: 'status', text: maxCompactions > 0 ? `context limit reached again after ${contextTries} compaction attempts; stopping` : 'context limit reached; automatic compaction is disabled' })
+          return contextLimitFailure(e.who, e.start.kind, contextWhy, { kind: 'exhausted', attempts: contextTries }, spent)
+        }
+        if (!e.sdk?.summarize) {
+          log(`${id}: hit context limit (${contextWhy}); automatic compaction is unavailable`)
+          o.onStep?.(id, { kind: 'status', text: `context limit reached; ${e.who} has no automatic compaction` })
+          return contextLimitFailure(e.who, e.start.kind, contextWhy, { kind: 'unavailable' }, spent)
+        }
+        contextTries++
+        log(`${id}: hit context limit (${contextWhy}); compacting conversation (${contextTries} of ${maxCompactions})`)
+        o.onStep?.(id, { kind: 'status', text: compactingText(contextWhy, contextTries, maxCompactions) })
+        let compactRes: SdkRunResult
+        try {
+          e.run = await e.sdk.summarize()
+          if (e.killed) await e.run.cancel().catch(() => undefined)
+          compactRes = await e.run.wait()
+        } catch (err) {
+          compactRes = e.killed ? { status: 'cancelled' } : { status: 'error', error: errorText(err) || 'compaction threw an error' }
+        }
+        e.run = undefined
+        const compactTokens = tokensOf(compactRes.usage)
+        spent = compactTokens ? addTokens(spent, compactTokens) : spent
+        if (e.killed || compactRes.status === 'cancelled') return { ...runEnd({ status: 'cancelled' }, true), tokens: spent }
+        if (compactRes.status !== 'finished') {
+          const compactWhy = errorText(compactRes.error) || `compaction ended with status ${compactRes.status}`
+          log(`${id}: compaction failed (${compactWhy})`)
+          o.onStep?.(id, { kind: 'status', text: `compaction failed: ${clipLine(compactWhy, 160)}` })
+          return contextLimitFailure(e.who, e.start.kind, contextWhy, { kind: 'failed', reason: compactWhy }, spent)
+        }
+        log(`${id}: conversation compacted (${contextTries} of ${maxCompactions}); continuing task`)
+        o.onStep?.(id, { kind: 'status', text: `conversation compacted; continuing (${contextTries} of ${maxCompactions})` })
+        message = contextContinueText(contextWhy, e.start.kind)
+        continue
+      }
+
+      if (!serviceWhy || serviceTries >= delays.length) return { ...end, tokens: spent }
+      const ms = delays[serviceTries]!
+      serviceTries++
+      log(`${id}: the service cut its run off (${serviceWhy}); trying again in ${ms} ms`)
+      o.onStep?.(id, { kind: 'status', text: retryingText(serviceWhy, ms, serviceTries, delays.length) })
       const wait = pause(ms)
       e.wake = wait.wake
       await wait.done
       e.wake = undefined
       if (e.killed) return { ...runEnd({ status: 'cancelled' }, true), tokens: spent }
-      message = resumeText(why)
+      message = resumeText(serviceWhy)
     }
   }
 
@@ -205,10 +411,10 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
   return {
     async spawn(a) {
       const id = `${o.sdk.name.toLowerCase()}-${++n}-${Date.now().toString(36)}`
-      const e: Entry = { agent: { id, kind: a.kind === 'worker' ? 'worker' : 'scout', status: 'pending', name: a.name, description: a.description }, start: a, killed: false, ended: Promise.resolve() }
       const model = a.model && !CLAUDE_MODEL_WORDS.test(a.model) ? a.model : o.model
       const cwd = a.cwd ?? S.root
       const runtime = o.sdk.runtimeOf?.(model)
+      const e: Entry = { agent: { id, kind: a.kind === 'worker' ? 'worker' : 'scout', status: 'pending', name: a.name, description: a.description }, start: a, who: runtime?.name ?? o.sdk.name, killed: false, ended: Promise.resolve() }
       const unboxed = a.kind === 'worker' && !!o.sandbox && runtime?.sandboxed === false
       const sandbox = a.kind === 'worker' && !unboxed ? o.sandbox : undefined
       const checked = o.guard?.(id, cwd)

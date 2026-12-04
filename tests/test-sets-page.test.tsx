@@ -305,7 +305,7 @@ test('T-1361: Edit as JSON is one extra choice: its box has the sets as JSON, a 
 // ---------------- VS Code's page ----------------
 
 test('T-1409: n and r use the cursor\'s project: on its + New or Edit as JSON line they open that project\'s page, on a board line the board\'s', async ($, on) => {
-  on('ui.focus', { plugin: '*' }, () => ({}))
+  on('ui.focus', { plugin: 'symcc' }, () => ({}))
   const { ui, saved } = await open($, on, 'terminal')
   const focus = (element: string) => $.ui.focus({ component: 'Pane', requestId: PANE.requestId, plugin: 'symcc', element, origin: { kind: 'person' } })
   // n on api's + New line: a new set for api, saved to api

@@ -302,3 +302,29 @@ test('a tool call that failed shows as failed with the reason, though the SDK en
     'read r2 error: /w/gone.txt',
   ])
 })
+
+test('a Cursor SDK error run without wait().error falls back to the streamed error message, and summarize is omitted when the SDK agent has none', async () => {
+  const Agent = {
+    async create() {
+      return {
+        agentId: 'agent-err',
+        async send() {
+          return {
+            supports: (what: string) => what === 'stream',
+            async *stream() {
+              yield { type: 'status', status: 'error', message: 'context_length_exceeded: 135000 > 128000' }
+            },
+            cancel: async () => undefined,
+            wait: async () => ({ status: 'error' }),
+          }
+        },
+        [Symbol.asyncDispose]: async () => undefined,
+      }
+    },
+  }
+  const sdk = cursorSdk({ env: {}, load: async () => ({ Agent }) as never })
+  const agent = await sdk.create({ model: 'composer-2.5', cwd: '/w', tools: {}, disallowedTools: [] })
+  expect(agent.summarize).toBe(undefined)
+  const r = await (await agent.send('go', { onStep: () => undefined })).wait()
+  expect(r).toEqual({ status: 'error', result: undefined, usage: undefined, error: 'context_length_exceeded: 135000 > 128000' })
+})

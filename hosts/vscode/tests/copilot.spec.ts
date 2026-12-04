@@ -27,7 +27,15 @@ type FakeSession = CopilotSession & {
   abortedNow: Promise<void>
 }
 
-function fakeCopilot(script: Script, o: { signedIn?: () => boolean; models?: Parameters<typeof copilotModels>[0]; setModel?: (model: string) => void } = {}) {
+function fakeCopilot(
+  script: Script,
+  o: {
+    signedIn?: () => boolean
+    models?: Parameters<typeof copilotModels>[0]
+    setModel?: (model: string) => void
+    compact?: null | ((emit: Emit, s: FakeSession) => Promise<{ success: boolean; summaryContent?: string; error?: unknown }>)
+  } = {},
+) {
   const sessions: FakeSession[] = []
   const deleted: string[] = []
   let starts = 0
@@ -62,7 +70,15 @@ function fakeCopilot(script: Script, o: { signedIn?: () => boolean; models?: Par
         abort: async () => ((s.aborted = true), aborted()),
         setModel: async (model, mo) => (o.setModel?.(model), void s.models.push({ model, ...(mo?.reasoningEffort ? { effort: mo.reasoningEffort } : {}) })),
         disconnect: async () => void (s.closed = true),
-        rpc: { timeline: { compact: async () => ({ success: true, summaryContent: 'We added a README.' }) } },
+        ...(o.compact === null
+          ? {}
+          : {
+              rpc: {
+                timeline: {
+                  compact: async () => (o.compact ? o.compact(emit, s) : { success: true, summaryContent: 'We added a README.' }),
+                },
+              },
+            }),
       }
       sessions.push(s)
       return s
@@ -706,3 +722,80 @@ test("a provider's test is a session of its own with only that provider (on, the
   expect(why).toBe('no answer within 1 s')
   expect([slow.sessions[0]!.aborted, slow.sessions[0]!.closed, slow.deleted]).toEqual([true, true, ['copilot-1']])
 })
+
+test('a mid-turn session.error after earlier assistant output still ends as an error, and a custom-provider worker recovers via timeline.compact() with scrubbed errors and summed tokens', async () => {
+  // 1. Mid-turn context limit after earlier commentary + tool call -> worker compacts via rpc.timeline.compact() and finishes
+  let turn = 0
+  let compacts = 0
+  const fake = fakeCopilot(
+    async (_p, emit) => {
+      turn++
+      if (turn === 1) {
+        emit('assistant.message', { messageId: 'm1', content: 'Inspecting files first...' })
+        emit('assistant.usage', { inputTokens: 1000, outputTokens: 100 })
+        emit('session.error', { errorType: 'context_length_exceeded', message: `400 This model's maximum context length is 32768 tokens (key ${KEY})` })
+        emit('session.idle', {})
+        return
+      }
+      emit('assistant.usage', { inputTokens: 400, outputTokens: 60 })
+      emit('assistant.message', { messageId: 'm2', content: 'Result: done\nDone: Finished after compacting.' })
+      emit('session.idle', {})
+    },
+    {
+      signedIn: () => false,
+      compact: async emit => {
+        compacts++
+        emit('assistant.usage', { inputTokens: 200, outputTokens: 30 })
+        return { success: true, summaryContent: 'Compacted timeline.' }
+      },
+    },
+  )
+  const sdk = copilotSdk({ load: fake.load, models: () => OWN, capi: false })
+  const ends: AgentRunEnd[] = []
+  const agents = sdkAgents({ sdk, model: 'lab/qwen3', onEnd: (_id, e) => ends.push(e), onTool: async () => '' })
+  await agents.spawn({ kind: 'worker', name: 'T-1', description: 'T-1', prompt: 'Do work', cwd: '/tmp/w' })
+  await until(() => ends.length === 1, 2000, 'the custom-provider worker to recover')
+  expect(compacts).toBe(1)
+  expect(fake.sessions[0]!.sent.length).toBe(2)
+  expect(fake.sessions[0]!.sent[1]!.prompt).not.toContain(KEY)
+  expect(ends[0]).toEqual({
+    answer: 'Result: done\nDone: Finished after compacting.',
+    end: { reason: 'answer' },
+    isAborted: false,
+    tokens: { input: 1600, output: 190 },
+  })
+  await agents.stopAll(100)
+
+  // 2. If a session emits a new assistant message after a session.error, the turn still finishes normally
+  const recovered = fakeCopilot(async (_p, emit) => {
+    emit('session.error', { message: 'transient hiccup' })
+    emit('assistant.message', { messageId: 'ok', content: 'Recovered internally.' })
+    emit('session.idle', {})
+  })
+  const recAgent = await copilotSdk({ load: recovered.load }).create({ model: 'auto', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+  const recRes = await (await recAgent.send('go')).wait()
+  expect([recRes.status, recRes.result]).toEqual(['finished', 'Recovered internally.'])
+
+  // 3. Compaction error (string or structured object) scrubs the owner's API key; missing rpc.timeline.compact omits agent.summarize
+  const badCompact = fakeCopilot(answers('ok'), {
+    signedIn: () => false,
+    compact: async () => ({ success: false, error: { message: `400 compact failed with key ${KEY}` } }),
+  })
+  const badAgent = await copilotSdk({ load: badCompact.load, models: () => OWN, capi: false }).create({ model: 'lab/qwen3', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+  const badRes = await (await badAgent.summarize!()).wait()
+  expect(badRes).toEqual({ status: 'error', error: '400 compact failed with key [key]' })
+
+  // 4. Structured nested error.code on session.error is preserved for context-limit classification
+  const codedErr = fakeCopilot(async (_p, emit) => {
+    emit('session.error', { error: { code: 'context_length_exceeded', message: 'Request rejected by upstream' } })
+    emit('session.idle', {})
+  })
+  const codedAgent = await copilotSdk({ load: codedErr.load }).create({ model: 'auto', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+  const codedRes = await (await codedAgent.send('go')).wait()
+  expect(codedRes).toEqual({ status: 'error', result: '', usage: {}, error: 'context_length_exceeded: Request rejected by upstream' })
+
+  const noCompact = fakeCopilot(answers('ok'), { signedIn: () => false, compact: null })
+  const noCompactAgent = await copilotSdk({ load: noCompact.load, models: () => OWN, capi: false }).create({ model: 'lab/qwen3', cwd: '/tmp/w', tools: {}, disallowedTools: [] })
+  expect(noCompactAgent.summarize).toBe(undefined)
+})
+
