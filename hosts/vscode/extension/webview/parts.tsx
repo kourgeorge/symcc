@@ -3,7 +3,7 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { PanelIdle, PanelLane, PanelStation } from '../../protocol'
+import type { PanelIdle, PanelLane, PanelSize, PanelStation } from '../../protocol'
 import { tell } from './bridge'
 
 /** The G clef outline from Bravura, SIL Open Font License 1.1: a filled shape, its box from 0,0 and 100 units tall. */
@@ -62,6 +62,19 @@ export function dayWord(atMs: number, now: number): string {
 }
 
 export const tokensWord = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`)
+
+/** A change's size in the board's words, its added lines green and its removed lines red. */
+export function Size({ size }: { size: PanelSize }) {
+  return (
+    <span className="size">
+      {size.map((p, i) => (
+        <span key={i} className={p.tone === 'added' ? 'add' : p.tone === 'removed' ? 'del' : undefined}>
+          {p.text}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 /** Why nothing runs, in the board's words; when all is done, what to do next and the first backlog items (`compact`: the line only). */
 export function IdleNote({ idle, onTask, compact = false }: { idle: PanelIdle; onTask: (id: string) => void; compact?: boolean }) {

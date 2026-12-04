@@ -12,7 +12,7 @@ import { leadChat, type LeadEvent } from '../lead'
 import { actionCommand, openCursorSession } from '../session'
 import type { PanelSize, PanelStep, PanelView } from '../protocol'
 import { PROTOCOL } from '../contract'
-import { addStep, readSteps, sessionMarkdown } from '../steps'
+import { addStep, readSteps, sessionMarkdown, turnSteps } from '../steps'
 import { CHECKER_SHOWN_CHARS, TIMELINE_SHOWN, panelView, taskSessions } from '../view'
 import { askedWorkers, workers, type PaneView } from '../../../hooks/app/state'
 import { debriefing } from '../../../hooks/app/debrief'
@@ -510,6 +510,75 @@ test("the lead's turn the agent service cut off is sent on, and the chat hears o
   expect(ev2.some(e => e.type === 'stopped')).toBe(true)
   await slow.close()
 })
+
+test("T-4: the lead starts each turn itself, before it is busy: once a turn though the engine starts each try (a turn sent on keeps its first try's steps), a summarize too, and a step that comes after its turn ended isn't passed on", async () => {
+  let late: ((s: SdkStep) => void) | undefined
+  const sdk = fakeSdk(async t => {
+    // as the Cursor SDK does, each run starts with its RUNNING status
+    t.step({ kind: 'status', text: 'running' })
+    if (t.agent.turns.length === 1) {
+      t.step({ kind: 'tool', tool: 'shell', callId: 'c1', status: 'completed', text: 'npm test' })
+      return { status: 'error', error: '[unavailable] HTTP 503' }
+    }
+    t.step({ kind: 'text', text: `Answer ${t.agent.turns.length}.` })
+    late = t.step
+    return { status: 'finished', result: `Answer ${t.agent.turns.length}.` }
+  })
+  const seen: string[] = []
+  let all: PanelStep[] = []
+  const lead = leadChat({
+    sdk,
+    cwd: '/tmp',
+    model: 'm',
+    tools: () => ({}),
+    guide: async () => undefined,
+    retryDelaysMs: [1],
+    onEvent: e => void (e.type === 'busy' && seen.push(`busy ${e.busy}`)),
+    onStep: s => void (seen.push(`${s.kind}:${s.text}`), (all = addStep(all, { ...s, atMs: 7 }))),
+  })
+  const turn = () => turnSteps(all, 7).map(s => `${s.kind}:${s.text}`)
+
+  await lead.send('add a task', 'owner')
+  await lead.idle()
+  expect(seen).toEqual(['status:running', 'busy true', 'tool:npm test', 'text:Answer 2.', 'busy false'])
+  expect(turn()).toEqual(['tool:npm test', 'text:Answer 2.'])
+  late!({ kind: 'text', text: ' A straggler.' })
+  expect(seen.length).toBe(5)
+
+  await lead.send('and the docs', 'owner')
+  await lead.idle()
+  expect(turn()).toEqual(['text:Answer 3.'])
+  expect(await lead.summarize()).toBe(undefined)
+  expect(seen.slice(5)).toEqual(['status:running', 'busy true', 'text:Answer 3.', 'busy false', 'status:running', 'busy true', 'busy false'])
+  expect(turn()).toEqual([])
+  await lead.close()
+})
+
+test("T-4: the lead's words reach the board before its answer, though words go out joined a few times a second: an answer with no text of its own has all the lead said", async () => {
+  const repo = await scratchRepo()
+  const sdk = fakeSdk(async t => {
+    t.step({ kind: 'text', text: 'All ' })
+    t.step({ kind: 'text', text: 'done.' })
+    return { status: 'finished', result: '' }
+  })
+  const order: string[] = []
+  const s = await openCursorSession({
+    root: repo,
+    sdk,
+    pluginRoot: PLUGIN_ROOT,
+    sessionId: 'cursor-t4',
+    onStep: (agent, step) => void (agent === 'lead' && order.push(`${step.kind}:${step.text}`)),
+    onLead: e => void order.push(e.type === 'busy' ? `busy ${e.busy}` : e.type),
+  })
+  try {
+    await s.message('hi')
+    await s.lead.idle()
+    expect(order).toEqual(['status:running', 'busy true', 'message', 'text:All done.', 'answer', 'busy false'])
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 60_000)
 
 test("before a Cursor worker hands back, files it changed outside its task are its to undo: it gets a turn or two, and its report stays the answer", async () => {
   const sdk = fakeSdk(async t => ({ status: 'finished', result: t.text.startsWith('Before you hand back') ? 'Undid them.' : 'Wrote hello.txt.' }))

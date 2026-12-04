@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Fixed
+- Cursor and VS Code extension: the lead chat no longer shows the turns before while the lead works, on Copilot (where no turn had a start) and after a summarize; a turn's first words no longer join the answer before; a turn sent on after the agent service cut it off keeps its first try's steps; and an answer keeps the last words the lead said.
+
 ## 0.7.6 (2026-12-08)
 
 ### Added

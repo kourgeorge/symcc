@@ -1,0 +1,85 @@
+// Persistent webview UI state (unsubmitted composer draft, selected task timeline) backed by VS Code's
+// acquireVsCodeApi().getState/setState with an in-memory mirror so state survives both tab switches and
+// webview disposal/recreation.
+
+export type WebviewState = {
+  /** Unsubmitted composer draft text in the Lead (Now) chat. */
+  draft?: string
+  /** Task id currently inspected in the Now inline task timeline panel. */
+  selectedTask?: string | null
+}
+
+export type StateApi = {
+  getState?: () => unknown
+  setState?: (state: unknown) => void
+}
+
+export type WebviewStateStore = {
+  get: () => WebviewState
+  patch: (next: Partial<WebviewState>) => WebviewState
+  getDraft: () => string
+  setDraft: (text: string) => void
+  getSelectedTask: () => string | null
+  setSelectedTask: (id: string | null) => void
+}
+
+export function normalizeWebviewState(raw: unknown): WebviewState {
+  if (!raw || typeof raw !== 'object') return {}
+  const record = raw as Record<string, unknown>
+  const out: WebviewState = {}
+  if (typeof record.draft === 'string') out.draft = record.draft
+  if (typeof record.selectedTask === 'string') {
+    const trimmed = record.selectedTask.trim()
+    out.selectedTask = trimmed ? trimmed : null
+  } else if (record.selectedTask === null) {
+    out.selectedTask = null
+  }
+  return out
+}
+
+function readApiState(api?: StateApi): WebviewState {
+  if (!api?.getState) return {}
+  try {
+    return normalizeWebviewState(api.getState())
+  } catch {
+    return {}
+  }
+}
+
+function writeApiState(api: StateApi | undefined, state: WebviewState): void {
+  if (!api?.setState) return
+  try {
+    api.setState(state)
+  } catch {
+    // ignore storage errors in restricted hosts
+  }
+}
+
+export function createWebviewStateStore(api?: StateApi): WebviewStateStore {
+  let current: WebviewState = readApiState(api)
+
+  const get = (): WebviewState => ({ ...current })
+
+  const patch = (next: Partial<WebviewState>): WebviewState => {
+    const merged: WebviewState = { ...current }
+    if ('draft' in next) merged.draft = typeof next.draft === 'string' ? next.draft : ''
+    if ('selectedTask' in next) merged.selectedTask = typeof next.selectedTask === 'string' ? next.selectedTask : null
+    if (merged.draft === current.draft && merged.selectedTask === current.selectedTask) return { ...current }
+    current = merged
+    writeApiState(api, current)
+    return { ...current }
+  }
+
+  return {
+    get,
+    patch,
+    getDraft: () => current.draft ?? '',
+    setDraft: (text: string) => {
+      patch({ draft: text })
+    },
+    getSelectedTask: () => current.selectedTask ?? null,
+    setSelectedTask: (id: string | null) => {
+      patch({ selectedTask: id })
+    },
+  }
+}

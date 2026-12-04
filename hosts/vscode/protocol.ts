@@ -13,6 +13,9 @@ export type ModelInfo = SdkModelInfo
 
 export type PanelMode = 'paused' | 'review' | 'auto'
 
+/** The worker's self-reported outcome on a try (purely informational; never drives status or actions). */
+export type PanelReportResult = 'done' | 'partial' | 'blocked'
+
 /** A task's stations, as the Live tab draws them (hooks/core/live.ts LiveStation). */
 export type PanelStation = 'work' | 'check' | 'queue' | 'tests' | 'you' | 'done'
 
@@ -42,6 +45,8 @@ export type PanelNeed = {
   choices: string[]
   actions: PanelAction[]
   files?: PanelFile[]
+  /** the worker's informational self-reported outcome, when set on the task */
+  reportResult?: PanelReportResult
 }
 
 export type PanelLane = {
@@ -64,6 +69,8 @@ export type PanelLane = {
   doneMs?: number
   /** a merged lane's change size: the lines added and removed ("+539 −3,722") */
   size?: PanelSize
+  /** the worker's informational self-reported outcome, when set on the task */
+  reportResult?: PanelReportResult
 }
 
 export type PanelTask = {
@@ -80,6 +87,8 @@ export type PanelTask = {
   details?: string
   /** what the whole task has done so far, from its worker's latest "Done:" line */
   done?: string
+  /** the worker's informational self-reported outcome (`done` / `partial` / `blocked`) */
+  reportResult?: PanelReportResult
   /** its change's size: where the change is, its files, the lines added and removed */
   size?: PanelSize
   /** its timeline, newest first: the latest lines, out of `timelineCount` */
@@ -108,7 +117,7 @@ export type PanelChecker = { title: string; ok: boolean; file: string; text: str
 export type PanelSession = { label: string; agent: string; running: boolean }
 
 /** A board event for the stream: a merge, a failure, the checker's problems, a new task. */
-export type PanelNews = { key: string; task: string; title: string; tone: 'good' | 'bad' | 'other'; kind: string; text: string; atMs: number; why?: string }
+export type PanelNews = { key: string; task: string; title: string; tone: 'good' | 'bad' | 'other'; kind: string; text: string; atMs: number; why?: string; reportResult?: PanelReportResult }
 
 /**
  * A scout, with what its settings need: `everyMinutes` between runs (0: only when asked), its `model`, where its

@@ -4,18 +4,22 @@
 // VS Code stacks views in a side bar: what needs the owner (each decided in place when opened), what runs, what's next.
 // Settings and the Guide open in place of the tab's page, with no tab shown as selected.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelLane, PanelMode, PanelNeed, PanelOrgMem, PanelScout, PanelSize, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../../protocol'
-import type { ExtensionToWebview } from '../../contract'
+import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelLane, PanelMode, PanelNeed, PanelNews, PanelOrgMem, PanelScout, PanelSize, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../../protocol'
+import type { EditorSettings, ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep } from '../../steps'
-import { ask, onMessage, tell } from './bridge'
-import { LeadChat, useDismiss } from './chat'
+import { ask, getDraft, getSelectedTask, onMessage, setDraft, setSelectedTask, tell } from './bridge'
+import { LeadChat, ReportResultBadge, useDismiss } from './chat'
+export { ReportResultBadge }
 import { GuidePage } from './guide'
 import { LOGO_PLAY_MS, logoClicks } from './logo'
 import { SettingsPage } from './settings'
-import { Icon, IdleNote, Mark, Markdown, STATION_WORD, ago, duration, tokensWord, useNow } from './parts'
+import { Icon, IdleNote, Mark, Markdown, STATION_WORD, Size, ago, duration, tokensWord, useNow } from './parts'
 import { TaskSession, latestStep, openSession, stepIcon, stepWords } from './session'
+import { TaskStageStepper, TaskStatusStrip, TaskTimelineList, TaskTimelinePanel } from './timeline'
 import { Badge, Button, Collapsible, TabHeader, TabPanel, Tabs, Textarea, Textfield, focusMe, valueOf } from './ui'
 import { Worktrees, type WorktreeList } from './worktrees'
+
+export { Size }
 
 type Page = BoardPage
 /** A page with a tab; Settings and the Guide open from their buttons at the tabs' right. */
@@ -119,10 +123,24 @@ export function App() {
   const [tab, setTab] = useState<TabPage>('now')
   const [focus, setFocus] = useState<Focus | null>(null)
   const [section, setSection] = useState<string | undefined>()
+  const [draft, setDraftState] = useState<string>(() => getDraft())
+  const [selectedTask, setSelectedTaskState] = useState<string | null>(() => getSelectedTask())
+  const onDraftChange = useCallback((text: string) => {
+    setDraftState(text)
+    setDraft(text)
+  }, [])
+  const onSelectTask = useCallback((id: string) => {
+    setSelectedTaskState(id)
+    setSelectedTask(id)
+  }, [])
   const go = useCallback((p: Page, at: { task?: string; section?: string } = {}) => {
     setPage(p)
     if (tabbed(p)) setTab(p)
     setFocus(at.task ? { id: at.task } : null)
+    if (at.task) {
+      setSelectedTaskState(at.task)
+      setSelectedTask(at.task)
+    }
     setSection(at.section)
   }, [])
   // the extension opens Settings at a section by naming it as the go message's task
@@ -136,7 +154,22 @@ export function App() {
 
   const body = (p: Page): ReactNode =>
     !view ? null : p === 'now' ? (
-      <Now view={view} chat={chat} busy={busy} steps={steps} lead={lead} ready={engine.state === 'ready'} focus={focus} onSay={say} onTask={openTask} onPage={go} />
+      <Now
+        view={view}
+        chat={chat}
+        busy={busy}
+        steps={steps}
+        lead={lead}
+        ready={engine.state === 'ready'}
+        focus={focus}
+        draft={draft}
+        onDraftChange={onDraftChange}
+        selectedTask={selectedTask}
+        onSelectTask={onSelectTask}
+        onSay={say}
+        onTask={openTask}
+        onPage={go}
+      />
     ) : p === 'board' ? (
       <Board view={view} steps={steps} focus={focus} onSay={say} onTask={openTask} />
     ) : p === 'trees' ? (
@@ -476,15 +509,84 @@ function useStacked() {
   return on
 }
 
-function Now({ view, chat, busy, steps, lead, ready, focus, onSay, onTask, onPage }: { view: PanelView; chat: ChatItem[]; busy: boolean; steps: Steps; lead: Lead; ready: boolean; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onPage: (p: Page) => void }) {
+function Now({
+  view,
+  chat,
+  busy,
+  steps,
+  lead,
+  ready,
+  focus,
+  draft,
+  onDraftChange,
+  selectedTask,
+  onSelectTask,
+  onSay,
+  onTask,
+  onPage,
+}: {
+  view: PanelView
+  chat: ChatItem[]
+  busy: boolean
+  steps: Steps
+  lead: Lead
+  ready: boolean
+  focus: Focus | null
+  draft: string
+  onDraftChange: (text: string) => void
+  selectedTask: string | null
+  onSelectTask: (id: string) => void
+  onSay: Say
+  onTask: (id: string) => void
+  onPage: (p: Page) => void
+}) {
   const stacked = useStacked()
+  const chatRef = useRef<HTMLElement>(null)
+  const jumpChat = useCallback((chatKey: string) => {
+    const root = chatRef.current
+    if (!root) return
+    const target = Array.from(root.querySelectorAll<HTMLElement>('[data-chat-key]')).find(el => el.dataset.chatKey === chatKey)
+    if (!target) return
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    target.classList.remove('flash')
+    void target.offsetWidth
+    target.classList.add('flash')
+  }, [])
   return (
     <div className="now">
-      <section className="now-chat" aria-label="The lead">
-        <LeadChat chat={chat} news={view.news} lanes={view.lanes} busy={busy} lead={steps[LEAD_AGENT] ?? []} ready={ready} settings={lead.settings} models={lead.models} slash={lead.slash} agents={lead.agents} onSay={onSay} onTask={onTask} />
+      <section className="now-chat" aria-label="The lead" ref={chatRef}>
+        <TaskStatusStrip view={view} selectedTaskId={selectedTask} onSelectTask={onSelectTask} />
+        <LeadChat
+          chat={chat}
+          news={view.news}
+          lanes={view.lanes}
+          busy={busy}
+          lead={steps[LEAD_AGENT] ?? []}
+          ready={ready}
+          settings={lead.settings}
+          models={lead.models}
+          slash={lead.slash}
+          agents={lead.agents}
+          draft={draft}
+          onDraftChange={onDraftChange}
+          onSay={onSay}
+          onTask={onSelectTask}
+        />
       </section>
       <aside className="now-views" aria-label="The work">
-        <WorkViews view={view} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onMemory={() => onPage('memory')} stacked={stacked} />
+        <WorkViews
+          view={view}
+          chat={chat}
+          steps={steps}
+          focus={focus}
+          selectedTask={selectedTask}
+          onSelectTask={onSelectTask}
+          onJumpChat={jumpChat}
+          onSay={onSay}
+          onTask={onTask}
+          onMemory={() => onPage('memory')}
+          stacked={stacked}
+        />
       </aside>
     </div>
   )
@@ -494,11 +596,35 @@ const NEXT_SHOWN = 8
 
 /**
  * The work as folding views, like a side bar's: what needs the owner (each opens to be decided in place, `focus` among
- * them opened and scrolled to), what runs with what its agent does now, and what's next; the merged, the backlog and
- * org-mem folded below. `stacked` (the views above the chat on a narrow page) folds Running and Up next to their
- * headers and counts.
+ * them opened and scrolled to), an inline task timeline for the selected/active task, what runs with what its agent
+ * does now, and what's next; the merged, the backlog and org-mem folded below. `stacked` (the views above the chat on
+ * a narrow page) folds Running and Up next to their headers and counts.
  */
-function WorkViews({ view, steps, focus, onSay, onTask, onMemory, stacked = false }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onMemory: () => void; stacked?: boolean }) {
+function WorkViews({
+  view,
+  chat,
+  steps,
+  focus,
+  selectedTask,
+  onSelectTask,
+  onJumpChat,
+  onSay,
+  onTask,
+  onMemory,
+  stacked = false,
+}: {
+  view: PanelView
+  chat: ChatItem[]
+  steps: Steps
+  focus: Focus | null
+  selectedTask: string | null
+  onSelectTask: (id: string) => void
+  onJumpChat: (chatKey: string) => void
+  onSay: Say
+  onTask: (id: string) => void
+  onMemory: () => void
+  stacked?: boolean
+}) {
   const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
   const merged = view.lanes.filter(l => l.doneMs !== undefined)
   const next = view.next.slice(0, NEXT_SHOWN)
@@ -514,7 +640,7 @@ function WorkViews({ view, steps, focus, onSay, onTask, onMemory, stacked = fals
         {view.needs.length ? (
           <ul className="rows">
             {view.needs.map((n, i) => (
-              <NeedItem key={n.id} need={n} task={view.tasks.find(t => t.id === n.id)} first={i === 0} focus={focus} onSay={onSay} onTask={onTask} />
+              <NeedItem key={n.id} need={n} task={view.tasks.find(t => t.id === n.id)} first={i === 0} focus={focus} onSay={onSay} onTask={onSelectTask} />
             ))}
           </ul>
         ) : (
@@ -523,6 +649,16 @@ function WorkViews({ view, steps, focus, onSay, onTask, onMemory, stacked = fals
           </p>
         )}
       </Collapsible>
+      <TaskTimelinePanel
+        view={view}
+        chat={chat}
+        steps={steps}
+        selectedTaskId={selectedTask}
+        onSelectTask={onSelectTask}
+        onOpenBoard={onTask}
+        onJumpChat={onJumpChat}
+        stacked={stacked}
+      />
       <Collapsible heading="Running" open={!stacked} className="view">
         {!!view.counts.running && (
           <Badge slot="decorations" variant="counter">
@@ -532,11 +668,11 @@ function WorkViews({ view, steps, focus, onSay, onTask, onMemory, stacked = fals
         {running.length ? (
           <ul className="rows">
             {running.map(l => (
-              <LaneRow key={l.id} lane={l} step={l.agentId ? latestStep(steps[l.agentId]) : undefined} task={view.tasks.find(t => t.id === l.id)} onSay={onSay} onTask={onTask} />
+              <LaneRow key={l.id} lane={l} step={l.agentId ? latestStep(steps[l.agentId]) : undefined} task={view.tasks.find(t => t.id === l.id)} selected={selectedTask === l.id} onSay={onSay} onTask={onSelectTask} />
             ))}
           </ul>
         ) : (
-          <IdleNote idle={view.idle} onTask={onTask} />
+          <IdleNote idle={view.idle} onTask={onSelectTask} />
         )}
       </Collapsible>
       <Collapsible heading="Up next" open={!stacked} className="view">
@@ -549,7 +685,7 @@ function WorkViews({ view, steps, focus, onSay, onTask, onMemory, stacked = fals
           <ul className="rows">
             {next.map(t => (
               <li key={t.id}>
-                <button type="button" className="row" onClick={() => onTask(t.id)} title={`${t.id} ${t.title}`}>
+                <button type="button" className={`row${selectedTask === t.id ? ' selected' : ''}`} onClick={() => onSelectTask(t.id)} title={`${t.id} ${t.title}`}>
                   <Icon name="circle-large-outline" />
                   <span className="id">{t.id}</span>
                   <span className="title">{t.title}</span>
@@ -575,7 +711,7 @@ function WorkViews({ view, steps, focus, onSay, onTask, onMemory, stacked = fals
           </Badge>
           <ul className="rows">
             {merged.map(l => (
-              <LaneRow key={l.id} lane={l} onSay={onSay} onTask={onTask} />
+              <LaneRow key={l.id} lane={l} task={view.tasks.find(t => t.id === l.id)} selected={selectedTask === l.id} onSay={onSay} onTask={onSelectTask} />
             ))}
           </ul>
         </Collapsible>
@@ -588,7 +724,7 @@ function WorkViews({ view, steps, focus, onSay, onTask, onMemory, stacked = fals
           <ul className="rows">
             {backlog.slice(0, NEXT_SHOWN).map(t => (
               <li key={t.id}>
-                <button type="button" className="row" onClick={() => onTask(t.id)} title={`${t.id} ${t.title}`}>
+                <button type="button" className={`row${selectedTask === t.id ? ' selected' : ''}`} onClick={() => onSelectTask(t.id)} title={`${t.id} ${t.title}`}>
                   <Icon name="archive" />
                   <span className="id">{t.id}</span>
                   <span className="title">{t.title}</span>
@@ -630,10 +766,11 @@ export function NeedItem({ need, task, first = false, focus, onSay, onTask }: { 
   }, [focus])
   return (
     <li ref={li} className={`need is-${need.kind}${open ? ' open' : ''}`}>
-      <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(o => !o)} title={need.title}>
+      <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(o => !o)} title={need.reportResult ? `${need.title} (Worker reported: ${need.reportResult})` : need.title}>
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />
         <Icon name={NEED_ICON[need.kind]} />
         <span className="title">{need.title}</span>
+        <ReportResultBadge result={need.reportResult} compact />
         <span className="row-end">
           {need.id}
           {need.sinceMs !== undefined && ` · ${ago(need.sinceMs, now)}`}
@@ -644,7 +781,7 @@ export function NeedItem({ need, task, first = false, focus, onSay, onTask }: { 
   )
 }
 
-function NeedBody({ need, task: of, onSay, onTask }: { need: PanelNeed; task?: PanelTask; onSay: Say; onTask: (id: string) => void }) {
+export function NeedBody({ need, task: of, onSay, onTask }: { need: PanelNeed; task?: PanelTask; onSay: Say; onTask: (id: string) => void }) {
   const [box, setBox] = useState<{ action?: PanelAction; hint: string } | null>(null)
   const [text, setText] = useState('')
   const [sending, setSending] = useState<string | null>(null)
@@ -682,6 +819,7 @@ function NeedBody({ need, task: of, onSay, onTask }: { need: PanelNeed; task?: P
           <span className="id">{need.id}</span>
         )}
         <span>{need.meta.replace(`${need.id} · `, '')}</span>
+        <ReportResultBadge result={need.reportResult} />
         {of?.sessions[0] && (
           <button type="button" className="link" onClick={() => openSession(of, of.sessions[0]!)}>
             What the agent did
@@ -755,7 +893,7 @@ export const LANE_ICON: Partial<Record<string, string>> = { queue: 'clock', test
  * A running or just merged task as one row: where it is and for how long, and under it what its agent does now. A
  * running one always shows the board's own Pause and Drop (the engine stops its worker either way); Drop asks first.
  */
-export function LaneRow({ lane, step, task, onSay, onTask }: { lane: PanelLane; step?: PanelStep; task?: PanelTask; onSay: Say; onTask: (id: string) => void }) {
+export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: { lane: PanelLane; step?: PanelStep; task?: PanelTask; selected?: boolean; onSay: Say; onTask: (id: string) => void }) {
   const now = useNow(1000)
   const [confirm, setConfirm] = useState(false)
   const [why, setWhy] = useState('')
@@ -773,12 +911,13 @@ export function LaneRow({ lane, step, task, onSay, onTask }: { lane: PanelLane; 
       .finally(() => setSending(null))
   }
   return (
-    <li className={`lane${done ? ' merged' : ''}`}>
+    <li className={`lane${done ? ' merged' : ''}${selected ? ' selected' : ''}`}>
       <div className="row-line">
-        <button type="button" className="row" onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${facts ? ` · ${facts}` : ''}`}>
+        <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${facts ? ` · ${facts}` : ''}${lane.reportResult ? ` · Worker reported: ${lane.reportResult}` : ''}`}>
           <Icon name={done ? 'git-merge' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
           <span className="id">{lane.id}</span>
           <span className="title">{lane.title}</span>
+          <ReportResultBadge result={lane.reportResult} compact />
           <span className="row-end">{what}</span>
         </button>
         {(pause || drop) && (
@@ -796,6 +935,11 @@ export function LaneRow({ lane, step, task, onSay, onTask }: { lane: PanelLane; 
           </span>
         )}
       </div>
+      {!done && task && (
+        <div className="lane-stepper">
+          <TaskStageStepper task={task} lane={lane} compact />
+        </div>
+      )}
       {step && !done && (
         <p className="row-sub" title={stepWords(step)}>
           <Icon name={stepIcon(step)} />
@@ -828,19 +972,6 @@ export function LaneRow({ lane, step, task, onSay, onTask }: { lane: PanelLane; 
   )
 }
 
-/** A change's size in the board's words, its added lines green and its removed lines red. */
-export function Size({ size }: { size: PanelSize }) {
-  return (
-    <span className="size">
-      {size.map((p, i) => (
-        <span key={i} className={p.tone === 'added' ? 'add' : p.tone === 'removed' ? 'del' : undefined}>
-          {p.text}
-        </span>
-      ))}
-    </span>
-  )
-}
-
 /* ---------- Board: every task, grouped ---------- */
 
 const GROUPS: { key: string; title: string; has: (t: PanelTask) => boolean; open: boolean }[] = [
@@ -853,14 +984,20 @@ const GROUPS: { key: string; title: string; has: (t: PanelTask) => boolean; open
   { key: 'dropped', title: 'Dropped', has: t => !t.needsYou && (t.status === 'dropped' || t.status === 'failed'), open: false },
 ]
 
-function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void }) {
+export const matchesTaskFilter = (t: PanelTask, filter: string): boolean => {
+  const f = filter.trim().toLowerCase()
+  if (!f) return true
+  return `${t.id} ${t.title} ${t.kind} ${t.role} ${t.reportResult ?? ''}`.toLowerCase().includes(f)
+}
+
+export function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void }) {
   const [filter, setFilter] = useState('')
   const f = filter.trim().toLowerCase()
-  const tasks = f ? view.tasks.filter(t => `${t.id} ${t.title} ${t.kind} ${t.role}`.toLowerCase().includes(f)) : view.tasks
+  const tasks = f ? view.tasks.filter(t => matchesTaskFilter(t, f)) : view.tasks
   return (
     <div className="page board">
       <div className="toolbar">
-        <Textfield type="search" aria-label="Filter tasks" placeholder="Filter by id, title, task type or role" value={filter} onInput={e => setFilter(valueOf(e))}>
+        <Textfield type="search" aria-label="Filter tasks" placeholder="Filter by id, title, task type, role or result" value={filter} onInput={e => setFilter(valueOf(e))}>
           <span slot="content-before" className="codicon codicon-search" aria-hidden />
         </Textfield>
         <span className="dim">{f ? `${tasks.length} of ${view.tasks.length}` : tasks.length === 1 ? '1 task' : `${tasks.length} tasks`}</span>
@@ -877,7 +1014,7 @@ function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: 
             </Badge>
             <ul className="rows">
               {xs.map(t => (
-                <TaskRow key={t.id} task={t} steps={steps} focus={focus} onSay={onSay} onTask={onTask} />
+                <TaskRow key={t.id} task={t} lane={view.lanes.find(l => l.id === t.id)} news={view.news} steps={steps} focus={focus} onSay={onSay} onTask={onTask} />
               ))}
             </ul>
           </Collapsible>
@@ -889,7 +1026,7 @@ function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: 
 
 const STATUS_ICON: Record<PanelTask['status'], string> = { backlog: 'archive', todo: 'circle-large-outline', doing: 'loading', paused: 'debug-pause', waiting: 'bell-dot', review: 'git-pull-request', failed: 'error', done: 'pass', dropped: 'circle-slash' }
 
-function TaskRow({ task, steps, focus, onSay, onTask }: { task: PanelTask; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void }) {
+export function TaskRow({ task, lane, news, steps, focus, onSay, onTask }: { task: PanelTask; lane?: PanelLane; news?: readonly PanelNews[]; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void }) {
   const focused = focus?.id === task.id
   const [open, setOpen] = useState(focused)
   const [box, setBox] = useState<PanelAction | null>(null)
@@ -915,19 +1052,25 @@ function TaskRow({ task, steps, focus, onSay, onTask }: { task: PanelTask; steps
         <Icon name={STATUS_ICON[task.status]} />
         <span className="id">{task.id}</span>
         <span className="title">{task.title}</span>
+        <ReportResultBadge result={task.reportResult} compact />
         {task.kind && <span className="tag">{task.kind}</span>}
         <span className="row-end">{task.word}</span>
       </button>
       {open && (
         <div className="task-body">
+          <TaskStageStepper task={task} lane={lane} />
           <p className="facts">
             <span>role {task.role}</span>
             {task.attempts > 0 && <span>{task.attempts === 1 ? '1 try' : `${task.attempts} tries`}</span>}
+            <ReportResultBadge result={task.reportResult} />
             {task.size && <Size size={task.size} />}
           </p>
           {task.done && (
             <div className="part">
-              <h4>Done</h4>
+              <h4 className="part-head">
+                Done
+                <ReportResultBadge result={task.reportResult} compact />
+              </h4>
               <Markdown text={task.done} onTask={onTask} />
             </div>
           )}
@@ -937,7 +1080,7 @@ function TaskRow({ task, steps, focus, onSay, onTask }: { task: PanelTask; steps
               <Markdown text={task.details} onTask={onTask} />
             </div>
           )}
-          {!!task.timeline?.length && <TaskTimeline task={task} />}
+          <TaskTimelineList task={task} news={news} />
           {task.checker && <CheckerReport checker={task.checker} onTask={onTask} />}
           <TaskSession task={task} steps={steps} />
           {box ? (
@@ -966,38 +1109,6 @@ function TaskRow({ task, steps, focus, onSay, onTask }: { task: PanelTask; steps
         </div>
       )}
     </li>
-  )
-}
-
-const TIMELINE_ICON: Record<PanelTimeline['tone'], string> = { good: 'check', bad: 'close', step: 'circle-small-filled', other: 'circle-small' }
-
-/** A task's timeline, newest first: each line's mark in its tone, when, who wrote it, its try, what was said and the try's result. */
-function TaskTimeline({ task }: { task: PanelTask }) {
-  const lines = task.timeline ?? []
-  const older = (task.timelineCount ?? lines.length) - lines.length
-  return (
-    <details className="fold-box">
-      <summary>
-        <Icon name="chevron-right" /> Timeline <span className="dim">{task.timelineCount ?? lines.length}</span>
-      </summary>
-      <ol className="timeline">
-        {lines.map((h, i) => (
-          <li key={i} className={`is-${h.tone}`}>
-            <span className="timeline-mark">
-              <Icon name={TIMELINE_ICON[h.tone]} />
-            </span>
-            <span>
-              {h.at && <span className="dim">{h.at} </span>}
-              {h.by && <span className="dim">{h.by}: </span>}
-              {h.label && <b>{h.label}: </b>}
-              <span className={h.tone === 'bad' && !h.result ? 'bad' : 'dim'}>{h.said}</span>
-              {h.result && <span> → {h.result}</span>}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {older > 0 && <p className="empty">and {older} older</p>}
-    </details>
   )
 }
 

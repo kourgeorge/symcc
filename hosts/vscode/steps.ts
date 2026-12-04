@@ -37,9 +37,15 @@ function pushStep(list: PanelStep[], s: PanelStep) {
     list[list.length - 1] = { ...last, text: text.length > WORDS_KEPT ? `…${text.slice(-WORDS_KEPT)}` : text }
     return
   }
+  if (s.kind === 'status' && s.text === 'running' && last?.kind === 'status' && last.text === 'running') {
+    list[list.length - 1] = s
+    return
+  }
   if (s.kind === 'tool' && s.callId)
-    for (let i = list.length - 1; i >= 0; i--)
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i]!.kind === 'status' && list[i]!.text === 'running') break
       if (list[i]!.kind === 'tool' && list[i]!.callId === s.callId) return void (list[i] = { ...s, atMs: list[i]!.atMs })
+    }
   list.push(s)
 }
 
@@ -81,9 +87,15 @@ export function sessionMarkdown(title: string, steps: readonly PanelStep[]): str
   return lines.join('\n')
 }
 
-/** The steps since the newest turn started (its "running" status), none from before `sinceMs` when given. */
+/** The step a turn starts with: the lead chat gives one to each of its turns whatever the engine (./lead.ts). */
+export const TURN_START = { kind: 'status', text: 'running' } as const
+
+/** Whether `s` is a turn's start (TURN_START). */
+export const isTurnStart = (s: Pick<PanelStep, 'kind' | 'text'>) => s.kind === TURN_START.kind && s.text === TURN_START.text
+
+/** The steps since the newest turn started (its TURN_START), none from before `sinceMs` when given. */
 export function turnSteps(steps: readonly PanelStep[], sinceMs = 0): PanelStep[] {
   let at = steps.length - 1
-  while (at >= 0 && !(steps[at]!.kind === 'status' && steps[at]!.text === 'running') && steps[at]!.atMs >= sinceMs) at--
+  while (at >= 0 && !isTurnStart(steps[at]!) && steps[at]!.atMs >= sinceMs) at--
   return steps.slice(at + 1)
 }

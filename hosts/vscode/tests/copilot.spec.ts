@@ -5,9 +5,11 @@ import { test, expect } from 'bun:test'
 import { PLAN_NOTE, copilotCli, copilotModels, copilotSdk, excludedTools, protocolWords, readOnlyRefusal, type CliFs, type CopilotClient, type CopilotEvent, type CopilotModule, type CopilotPermissionRequest, type CopilotSession, type CopilotSessionConfig } from '../copilot'
 import { disallowedFor, sdkAgents } from '../agents'
 import type { AgentRunEnd } from '../../../hooks/app/symcc'
-import { NewAgentNeeded, type SdkStep, type SdkToolCall } from '../sdk'
-import { providersFrom } from '../providers'
 import { leadChat, type LeadEvent } from '../lead'
+import type { PanelStep } from '../protocol'
+import { NewAgentNeeded, type SdkStep, type SdkToolCall } from '../sdk'
+import { addStep, isTurnStart, turnSteps } from '../steps'
+import { providersFrom } from '../providers'
 import { OWN_NO_CLI } from '../sdk-router'
 import type { ModelsConfig } from '../contract'
 import { until } from './fake-sdk'
@@ -134,7 +136,7 @@ test("symcc's guard is Copilot's onPreToolUse: a refusal is a deny with symcc's 
   expect(sdk.guard).toBe(undefined)
 })
 
-test("a turn's events are its steps (a sub-agent's aside), and its end has the last answer and every model call's tokens", async () => {
+test("a turn's events are its steps after its start (a sub-agent's aside), and its end has the last answer and every model call's tokens", async () => {
   const fake = fakeCopilot(async (_p, emit) => {
     emit('assistant.reasoning_delta', { reasoningId: 'r', deltaContent: 'Looking at the board' })
     emit('assistant.reasoning', { reasoningId: 'r', content: 'Looking at the board' })
@@ -159,6 +161,7 @@ test("a turn's events are its steps (a sub-agent's aside), and its end has the l
   expect(r.result).toBe('All done.')
   expect(r.usage).toEqual({ inputTokens: 120, outputTokens: 15, cacheReadTokens: 50, cacheWriteTokens: 7 })
   expect(steps).toEqual([
+    { kind: 'status', text: 'running' },
     { kind: 'thinking', text: 'Looking at the board' },
     { kind: 'tool', tool: 'bash', callId: 'c1', status: 'running', text: 'npm test' },
     { kind: 'tool', tool: 'bash', callId: 'c1', status: 'error', text: 'npm test → exit 1' },
@@ -169,6 +172,47 @@ test("a turn's events are its steps (a sub-agent's aside), and its end has the l
     { kind: 'text', text: 'done.' },
   ])
   expect(fake.sessions[0]!.sent).toEqual([{ prompt: 'go' }])
+})
+
+test("T-4: the lead on Copilot: each turn's steps are its own, though every step has the same time: the second turn has none of the first, its words aren't joined to the first's answer, and a stopped turn has only its own", async () => {
+  const fake = fakeCopilot(async (prompt, emit, s) => {
+    if (prompt === 'one') {
+      emit('tool.execution_start', { toolCallId: 'c1', toolName: 'view', arguments: { path: 'a.ts' } })
+      emit('tool.execution_complete', { toolCallId: 'c1', success: true })
+      emit('assistant.message_delta', { messageId: 'a1', deltaContent: 'Turn one answer.' })
+      emit('assistant.message', { messageId: 'a1', content: 'Turn one answer.' })
+    } else if (prompt === 'two') {
+      emit('assistant.message_delta', { messageId: 'a2', deltaContent: 'Turn two answer.' })
+      emit('assistant.message', { messageId: 'a2', content: 'Turn two answer.' })
+    } else {
+      emit('tool.execution_start', { toolCallId: 'c3', toolName: 'bash', arguments: { command: 'sleep 40' } })
+      await s.abortedNow
+      emit('session.idle', { aborted: true })
+      return
+    }
+    emit('session.idle', {})
+  })
+  const ev: LeadEvent[] = []
+  let all: PanelStep[] = []
+  const lead = leadChat({ sdk: copilotSdk({ load: fake.load }), cwd: '/tmp/p', model: 'auto', tools: () => ({}), guide: async () => undefined, onEvent: e => void ev.push(e), onStep: s => void (all = addStep(all, { ...s, atMs: 7 })) })
+  const turn = () => turnSteps(all, 7).map(s => `${s.kind}:${s.text}`)
+
+  await lead.send('one', 'owner')
+  await lead.idle()
+  expect(turn()).toEqual(['tool:a.ts', 'text:Turn one answer.'])
+  await lead.send('two', 'owner')
+  await lead.idle()
+  expect(turn()).toEqual(['text:Turn two answer.'])
+  await lead.send('three', 'owner')
+  await until(() => turn().length === 1, 2000, 'the third turn to start its command')
+  await lead.stop()
+  await lead.idle()
+  expect(turn()).toEqual(['tool:sleep 40'])
+
+  // one start a turn: the lead's own, not Copilot's too
+  expect(all.filter(isTurnStart).length).toBe(3)
+  expect(ev.flatMap(e => (e.type === 'answer' ? [e.text] : e.type === 'stopped' ? ['stopped'] : []))).toEqual(['Turn one answer.', 'Turn two answer.', 'stopped'])
+  await lead.close()
 })
 
 test('a plan turn is told it only reads, and Copilot is refused a write or a command that may change things', async () => {
@@ -236,7 +280,10 @@ test('an error with no answer ends the turn as an error; its message says why', 
   const r = await (await agent.send('go', { onStep: s => steps.push(s) })).wait()
   expect(r.status).toBe('error')
   expect(r.error).toBe('The model claude-x is not available')
-  expect(steps).toEqual([{ kind: 'status', text: 'error: The model claude-x is not available' }])
+  expect(steps).toEqual([
+    { kind: 'status', text: 'running' },
+    { kind: 'status', text: 'error: The model claude-x is not available' },
+  ])
 })
 
 test("a turn's model and reasoning are set when they change, back to the agent's own when none is named; pictures go along", async () => {
@@ -405,6 +452,70 @@ test("the owner's copilot CLI is found on the PATH, else where its installers pu
   const local = 'C:\\Users\\d\\AppData\\Local'
   expect(copilotCli({ LOCALAPPDATA: local, USERPROFILE: 'C:\\Users\\d' }, 'win32', fs({ [`${local}\\Microsoft\\WinGet\\Links\\copilot.exe`]: '' }))).toBe(`${local}\\Microsoft\\WinGet\\Links\\copilot.exe`)
   expect(copilotCli({ PATH: '/usr/bin', HOME: '/home/d' }, 'linux', fs({}))).toBe(undefined)
+})
+
+test('multi-turn Copilot + leadChat isolates each turn with a running boundary and deduplicates deltas with missing or differing ids', async () => {
+  let turnNo = 0
+  const fake = fakeCopilot(async (_p, emit) => {
+    turnNo++
+    if (turnNo === 1) {
+      // Turn 1: reasoning delta with no id + non-streamed message with no id + streamed message with differing final id
+      emit('assistant.reasoning_delta', { deltaContent: 'Check ' })
+      emit('assistant.reasoning_delta', { deltaContent: 'turn 1.' })
+      emit('assistant.reasoning', { content: 'Check turn 1.' })
+      emit('assistant.message_delta', { messageId: 'delta-1', deltaContent: 'Turn 1 ' })
+      emit('assistant.message_delta', { messageId: 'delta-1', deltaContent: 'answer.' })
+      emit('assistant.message', { messageId: 'final-1', content: 'Turn 1 answer.' })
+      emit('session.idle', {})
+      return
+    }
+    // Turn 2: starts with text immediately after Turn 1 ended with text, runs a tool, then replies
+    emit('assistant.message_delta', { deltaContent: 'Checking ' })
+    emit('assistant.message_delta', { deltaContent: 'now.' })
+    emit('assistant.message', { content: 'Checking now.' })
+    emit('tool.execution_start', { toolCallId: 'c1', toolName: 'view', arguments: { path: 'src/b.ts' } })
+    emit('tool.execution_complete', { toolCallId: 'c1', success: true })
+    emit('assistant.message', { content: 'Turn 2 answer.' })
+    emit('session.idle', {})
+  })
+
+  let allSteps: PanelStep[] = []
+  const events: LeadEvent[] = []
+  let now = 1000
+  const lead = leadChat({
+    sdk: copilotSdk({ load: fake.load }),
+    model: 'auto',
+    cwd: '/tmp/w',
+    tools: () => ({}),
+    guide: async () => '',
+    onEvent: e => events.push(e),
+    onStep: s => {
+      allSteps = addStep(allSteps, { ...s, atMs: now++ })
+    },
+  })
+
+  await lead.send('First prompt', 'owner')
+  await lead.idle()
+  expect(turnSteps(allSteps).map(s => [s.kind, s.text])).toEqual([
+    ['thinking', 'Check turn 1.'],
+    ['text', 'Turn 1 answer.'],
+  ])
+
+  await lead.send('Second prompt', 'owner')
+  await lead.idle()
+  // Turn 2's steps contain ONLY Turn 2's work & reply, never Turn 1's text or thinking
+  expect(turnSteps(allSteps).map(s => [s.kind, s.text])).toEqual([
+    ['text', 'Checking now.'],
+    ['tool', 'src/b.ts'],
+    ['text', 'Turn 2 answer.'],
+  ])
+  // Consecutive running markers from leadChat + copilotAgent coalesce into one per turn
+  expect(allSteps.filter(s => s.kind === 'status' && s.text === 'running').length).toBe(2)
+  expect(events.filter(e => e.type === 'answer')).toEqual([
+    { type: 'answer', text: 'Turn 1 answer.' },
+    { type: 'answer', text: 'Turn 2 answer.' },
+  ])
+  await lead.close()
 })
 
 const KEY = 'sk-lab-0123456789abcdef'

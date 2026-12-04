@@ -12,6 +12,8 @@ const m = (min: number) => now - min * 60_000
 const theme = new URLSearchParams(location.search).get('theme')
 document.body.classList.add(theme === 'light' ? 'vscode-light' : 'vscode-dark')
 const state = new URLSearchParams(location.search).get('state')
+// ?busy=1 (or ?state=busy): start with the lead mid-turn so busy composer controls (Queue, Steer, Stop) can be previewed directly
+const busyParam = new URLSearchParams(location.search).get('busy')
 if (new URLSearchParams(location.search).get('surface') === 'side') document.body.dataset.surface = 'side'
 // ?state=off: no board here yet; ?state=disabled: a board symcc was turned off on
 if (state === 'off' || state === 'disabled') (window as unknown as { __off: boolean }).__off = true
@@ -89,6 +91,7 @@ let needs: PanelNeed[] = [
     title: 'Rate-limit login attempts',
     meta: 'T-39 · ready for review',
     text: '+84 −12 in 3 files · tests passed',
+    reportResult: 'partial',
     files: [
       { file: 'src/auth/limit.ts', added: 61, removed: 0 },
       { file: 'src/auth/login.ts', added: 9, removed: 12 },
@@ -98,14 +101,14 @@ let needs: PanelNeed[] = [
     actions: [{ id: 'approve', label: 'Approve', primary: true }, { id: 'show-changes', label: 'Show changes' }, { id: 'reject', label: 'Reject…', ask: 'What is wrong, for the next worker' }],
     sinceMs: m(9),
   },
-  { id: 'T-40', kind: 'failed', title: 'Upgrade undici to 7', meta: 'T-40 · failed · try 2', text: 'tests failed: `npm test` (exit 1): 2 proxy tests time out after 5000 ms', choices: [], actions: [{ id: 'retry', label: 'Retry', primary: true }, { id: 'drop', label: 'Drop', ask: 'Why (optional)' }], sinceMs: m(17) },
+  { id: 'T-40', kind: 'failed', title: 'Upgrade undici to 7', meta: 'T-40 · failed · try 2', text: 'tests failed: `npm test` (exit 1): 2 proxy tests time out after 5000 ms', reportResult: 'blocked', choices: [], actions: [{ id: 'retry', label: 'Retry', primary: true }, { id: 'drop', label: 'Drop', ask: 'Why (optional)' }], sinceMs: m(17) },
 ]
 
 const lanes: PanelLane[] = [
   lane('T-42', 'CSV export for invoices', 0, 4.2, { agentId: 'cursor-1-a' }),
   lane('T-43', 'Fix the flaky date test', 3, 0.6, { agent: false, tokens: 48_200 }),
-  lane('T-45', 'Webhook retry backoff', 0, 1.1, { tokens: 31_900, agentId: 'cursor-2-b', tryNo: 2 }),
-  { ...lane('T-38', 'Dark mode toggle', 4, 0), doneMs: m(3), agent: false, tokens: 72_400, size: [{ text: '+212', tone: 'added' }, { text: ' ' }, { text: '−38', tone: 'removed' }] },
+  lane('T-45', 'Webhook retry backoff', 0, 1.1, { tokens: 31_900, agentId: 'cursor-2-b', tryNo: 2, reportResult: 'partial' }),
+  { ...lane('T-38', 'Dark mode toggle', 4, 0), doneMs: m(3), agent: false, tokens: 72_400, reportResult: 'done', size: [{ text: '+212', tone: 'added' }, { text: ' ' }, { text: '−38', tone: 'removed' }] },
 ]
 
 const next = [task('T-46', 'Paginate the customer list', 'todo', 'up next'), task('T-47', 'Docs for the export API', 'todo', 'up next', { kind: 'docs' }), task('T-48', 'Remove the old v1 routes', 'todo', 'up next'), task('T-49', 'Cache tax rates per region', 'todo', 'up next')]
@@ -114,8 +117,8 @@ const news: PanelNews[] = [
   { key: 'n1', task: 'T-42', title: 'CSV export for invoices', tone: 'other', kind: 'created', text: 'created by the owner', atMs: m(31) },
   { key: 'n2', task: 'T-39', title: 'Rate-limit login attempts', tone: 'other', kind: 'created', text: 'created by the owner', atMs: m(31) },
   { key: 'n5', task: 'T-43', title: 'Fix the flaky date test', tone: 'other', kind: 'created', text: 'created by the lead', atMs: m(19) },
-  { key: 'n3', task: 'T-40', title: 'Upgrade undici to 7', tone: 'bad', kind: 'failed', text: 'tests failed', why: 'tests failed: `…` (exit 1): 2 proxy tests time out after 5000 ms', atMs: m(17) },
-  { key: 'n4', task: 'T-38', title: 'Dark mode toggle', tone: 'good', kind: 'merged', text: 'merged', atMs: m(3) },
+  { key: 'n3', task: 'T-40', title: 'Upgrade undici to 7', tone: 'bad', kind: 'failed', text: 'tests failed', why: 'tests failed: `…` (exit 1): 2 proxy tests time out after 5000 ms', reportResult: 'blocked', atMs: m(17) },
+  { key: 'n4', task: 'T-38', title: 'Dark mode toggle', tone: 'good', kind: 'merged', text: 'merged', reportResult: 'done', atMs: m(3) },
 ]
 
 let chat: ChatItem[] = [
@@ -177,7 +180,9 @@ let chat: ChatItem[] = [
     ].join('\n'),
     atMs: m(20),
   },
-  { key: 'c3', who: 'lead', text: 'T-39 is ready for your review. T-40 failed its tests twice: the proxy tests time out on undici 7. Retry it with a longer timeout, or drop it?', atMs: m(8) },
+  { key: 'c2e', who: 'error', text: 'Could not reach the test runner for T-40; retrying once the worker reconnects.', atMs: m(16) },
+  { key: 'c3', who: 'lead', text: 'T-39 is ready for your review. T-40 failed its tests twice: the proxy tests time out on undici 7. Retry it with a longer timeout, or drop it?', atMs: m(8), model: 'Composer 2.5' },
+  { key: 'c4', who: 'owner', text: 'Retry T-40 with a 15s proxy test timeout, and hold T-39 until I check the diff.', sent: 'steered', atMs: m(5) },
 ]
 
 const SESSIONS: Record<string, PanelTask['sessions']> = {
@@ -295,11 +300,55 @@ function busyView(): PanelView {
     lanes,
     next,
     tasks: [
-      ...needs.filter(n => n.id.startsWith('T-')).map(n => task(n.id, n.id === 'T-44' ? 'CSV export for invoices' : n.title, n.kind === 'failed' ? 'failed' : n.kind === 'review' ? 'review' : 'waiting', n.kind === 'failed' ? 'failed' : n.kind === 'review' ? 'ready for review' : 'waits for you', { needsYou: true, actions: n.actions, sessions: SESSIONS[n.id] ?? [], attempts: SESSIONS[n.id]?.length ?? 1 })),
-      task('T-42', 'CSV export for invoices', 'doing', 'running'),
+      ...needs.filter(n => n.id.startsWith('T-')).map(n =>
+        task(
+          n.id,
+          n.id === 'T-44' ? 'CSV export for invoices' : n.title,
+          n.kind === 'failed' ? 'failed' : n.kind === 'review' ? 'review' : 'waiting',
+          n.kind === 'failed' ? 'failed' : n.kind === 'review' ? 'ready for review' : 'waits for you',
+          {
+            needsYou: true,
+            actions: n.actions,
+            sessions: SESSIONS[n.id] ?? [],
+            attempts: SESSIONS[n.id]?.length ?? 1,
+            ...(n.reportResult ? { reportResult: n.reportResult } : {}),
+            ...(n.id === 'T-39'
+              ? {
+                  done: 'Added per-account rate limiting (5 tries/min) and unit tests; distributed Redis store still pending.',
+                  timelineCount: 4,
+                  timeline: [
+                    { mark: '✓', tone: 'good', at: hm(m(9)), by: 'tests', label: 'try 1', said: 'tests passed', result: 'ready for review' },
+                    { mark: '✓', tone: 'good', at: hm(m(11)), by: 'checker symcc-T-39-checker', said: 'no problems found' },
+                    { mark: '●', tone: 'step', at: hm(m(24)), by: 'worker symcc-T-39', label: 'try 1', said: 'worker started' },
+                    { mark: '○', tone: 'other', at: hm(m(31)), said: 'created by the owner' },
+                  ],
+                }
+              : n.id === 'T-40'
+                ? {
+                    timelineCount: 4,
+                    timeline: [
+                      { mark: '✗', tone: 'bad', at: hm(m(17)), by: 'tests', label: 'try 2', said: 'tests failed', result: '2 proxy tests timed out after 5000 ms' },
+                      { mark: '●', tone: 'step', at: hm(m(20)), by: 'worker symcc-T-40', label: 'try 2', said: 'worker started' },
+                      { mark: '✗', tone: 'bad', at: hm(m(29)), by: 'tests', label: 'try 1', said: 'tests failed', result: '2 proxy tests timed out' },
+                      { mark: '○', tone: 'other', at: hm(m(45)), said: 'created by the owner' },
+                    ],
+                  }
+                : {}),
+          },
+        ),
+      ),
+      task('T-42', 'CSV export for invoices', 'doing', 'running', {
+        timelineCount: 3,
+        timeline: [
+          { mark: '●', tone: 'step', at: hm(m(3.7)), by: 'worker symcc-T-42', label: 'try 1', said: 'asked owner for issued_at date format' },
+          { mark: '●', tone: 'step', at: hm(m(4.2)), by: 'worker symcc-T-42', label: 'try 1', said: 'worker started' },
+          { mark: '○', tone: 'other', at: hm(m(31)), said: 'created by the owner' },
+        ],
+      }),
       task('T-43', 'Fix the flaky date test', 'doing', 'running', { kind: 'bug', details: 'The date test fails around midnight UTC because it builds “today” from the local clock.' }),
       task('T-45', 'Webhook retry backoff', 'doing', 'running', {
         attempts: 2,
+        reportResult: 'partial',
         sessions: SESSIONS['T-45']!,
         actions: [{ id: 'pause', label: 'Pause', primary: true }, { id: 'drop', label: 'Drop', ask: 'Why (optional)' }],
         timelineCount: 6,
@@ -320,8 +369,15 @@ function busyView(): PanelView {
       }),
       ...next,
       task('T-38', 'Dark mode toggle', 'done', 'done', {
+        reportResult: 'done',
         done: 'Added a dark mode toggle to the settings page. The choice is kept per user and follows the system theme until set.',
         size: [{ text: 'merged 7c1e2f9a' }, { text: ' · ' }, { text: '6 files' }, { text: ' · ' }, { text: '+212', tone: 'added' }, { text: ' ' }, { text: '−38', tone: 'removed' }],
+        timelineCount: 3,
+        timeline: [
+          { mark: '✓', tone: 'good', at: hm(m(3)), by: 'you', label: 'try 1', said: 'approved and merged 7c1e2f9a' },
+          { mark: '✓', tone: 'good', at: hm(m(6)), by: 'tests', label: 'try 1', said: 'tests passed' },
+          { mark: '●', tone: 'step', at: hm(m(18)), by: 'worker symcc-T-38', label: 'try 1', said: 'worker started' },
+        ],
       }),
       task('T-50', 'Try a faster CSV writer', 'backlog', 'backlog', { kind: 'investigation' }),
       task('T-52', 'Export invoices as PDF too', 'backlog', 'backlog'),
@@ -438,12 +494,30 @@ function checked(p: Provider, what: 'models' | 'test', model?: string): { steps:
 }
 const send = (msg: ToWebview) => window.dispatchEvent(new MessageEvent('message', { data: msg }))
 const later = (ms: number, fn: () => void) => setTimeout(fn, ms)
-let busy = state === 'busy'
+let busy = state === 'busy' || busyParam === '1' || busyParam === 'true'
 let mode: PanelView['mode'] = 'review'
 let drives = false
 const net = new URLSearchParams(location.search).get('state') === 'net'
 
+const PREVIEW_STATE_KEY = 'symcc.preview.webviewState'
+
 window.acquireVsCodeApi = () => ({
+  getState<T>(): T | undefined {
+    try {
+      const raw = sessionStorage.getItem(PREVIEW_STATE_KEY)
+      return raw ? (JSON.parse(raw) as T) : undefined
+    } catch {
+      return undefined
+    }
+  },
+  setState<T>(next: T): T {
+    try {
+      sessionStorage.setItem(PREVIEW_STATE_KEY, JSON.stringify(next))
+    } catch {
+      // ignore storage quota / private mode failures
+    }
+    return next
+  },
   postMessage(msg: FromWebview) {
     if (msg.type === 'ready') {
       send({ type: 'engine', engine: { state: 'ready' } })
@@ -527,11 +601,26 @@ window.acquireVsCodeApi = () => ({
       return later(900, () => ((chat = [...chat, { key: `z${Date.now()}`, who: 'note', text: 'The lead summarized the chat so far to free its memory.', atMs: Date.now() }]), send({ type: 'chat', items: chat, busy })))
     }
     if (msg.type === 'send') {
-      chat = [...chat, { key: `o${Date.now()}`, who: 'owner', text: msg.text, atMs: Date.now(), ...(msg.images?.length ? { images: msg.images.map(i => `data:${i.mimeType};base64,${i.data}`) } : {}) }]
+      const wasBusy = busy
+      chat = [
+        ...chat,
+        {
+          key: `o${Date.now()}`,
+          who: 'owner',
+          text: msg.text,
+          atMs: Date.now(),
+          ...(wasBusy ? { sent: msg.queue ? 'queued' : 'steered' } : {}),
+          ...(msg.images?.length ? { images: msg.images.map(i => `data:${i.mimeType};base64,${i.data}`) } : {}),
+        },
+      ]
       if (msg.text.startsWith('/symcc')) {
         chat = [...chat, { key: `n${Date.now()}`, who: 'note', text: `${msg.text.split(' ')[0]}: the board has 4 tasks open.`, atMs: Date.now() }]
         send({ type: 'chat', items: chat, busy })
         return reply('')
+      }
+      if (wasBusy) {
+        send({ type: 'chat', items: chat, busy })
+        return reply(msg.queue ? 'queued' : 'steered')
       }
       busy = true
       send({ type: 'chat', items: chat, busy })

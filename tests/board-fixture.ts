@@ -5,6 +5,8 @@ import type { On } from 'claude-code'
 import { inProject } from './project'
 import { hist } from './timeline-fixture'
 import { askShape } from './ask-shape'
+import { when } from '../hooks/core/days'
+import { DETAIL_LABEL_WIDTH, detailRowLines } from '../hooks/core/details'
 
 /** The clock the board is seen at. */
 export const T0 = Date.UTC(2026, 10, 18, 12, 0, 0)
@@ -82,4 +84,54 @@ export function changedTree(tree: unknown, swaps: [string, string][]): unknown {
     s = s.split(from).join(to)
   }
   return JSON.parse(s)
+}
+
+type TreeNode = { type?: string; props?: Record<string, unknown>; children?: unknown[] }
+
+/** Replaces the `Added:` row in a saved task-page snapshot with the same dates formatted for the current host
+ *  timezone and locale (`when()` + `detailRowLines()`), preserving the snapshot's label props. Throws when no
+ *  `Added:` row is present. */
+export function localAdded(
+  tree: unknown,
+  dates: { created_at: string; updated_at: string },
+  width: number = PANE.props.bodyColumns,
+): unknown {
+  const lines = detailRowLines(
+    { label: 'Added', segs: [{ text: when(dates.created_at), color: 'text' }, { text: ` · changed ${when(dates.updated_at)}`, color: 'inactive' }] },
+    width,
+  )
+  const labelText = (n: unknown): string | null => {
+    const c = (n as TreeNode)?.children?.[0] as TreeNode | undefined
+    return (n as TreeNode)?.type === 'Text' && c?.type === 'Text' && typeof c.children?.[0] === 'string' ? c.children[0] : null
+  }
+  const pad = ' '.repeat(DETAIL_LABEL_WIDTH)
+  const addedLabel = 'Added:'.padEnd(DETAIL_LABEL_WIDTH)
+  let replaced = 0
+  const clone = (n: unknown): unknown => {
+    if (Array.isArray(n)) return n.map(clone)
+    if (!n || typeof n !== 'object') return n
+    const node = n as TreeNode
+    if (!Array.isArray(node.children)) return { ...node }
+    const idx = node.children.findIndex(c => labelText(c) === addedLabel)
+    if (idx < 0) return { ...node, children: node.children.map(clone) }
+    let end = idx + 1
+    while (end < node.children.length && labelText(node.children[end]) === pad) end++
+    const labelProps = ((node.children[idx] as TreeNode).children![0] as TreeNode).props
+    const built = lines.map(segs => ({
+      type: 'Text',
+      children: segs.map((g, i) => ({
+        type: 'Text',
+        props: i === 0 ? { ...labelProps } : { color: g.color },
+        children: [g.text],
+      })),
+    }))
+    replaced++
+    return {
+      ...node,
+      children: [...node.children.slice(0, idx).map(clone), ...built, ...node.children.slice(end).map(clone)],
+    }
+  }
+  const out = clone(tree)
+  if (!replaced) throw new Error('localAdded: "Added:" row is not in the tree')
+  return out
 }

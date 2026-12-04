@@ -1,8 +1,9 @@
 // The webview's line to serve, through the extension: its messages in, and requests out that resolve with serve's
 // reply. The browser preview (../preview/) puts a stand-in for acquireVsCodeApi on window before this file runs.
 import type { FromWebview, ToWebview } from '../../protocol'
+import { createWebviewStateStore, type StateApi, type WebviewState } from './state'
 
-type Api = { postMessage: (m: FromWebview) => void }
+type Api = StateApi & { postMessage: (m: FromWebview) => void }
 declare global {
   interface Window {
     acquireVsCodeApi?: () => Api
@@ -10,6 +11,7 @@ declare global {
 }
 
 const api: Api = window.acquireVsCodeApi?.() ?? { postMessage: () => undefined }
+const stateStore = createWebviewStateStore(api)
 let next = 1
 const waiting = new Map<number, (r: { ok: boolean; text: string }) => void>()
 const listeners = new Set<(m: ToWebview) => void>()
@@ -46,6 +48,13 @@ export function ask(m: Ask): Promise<string> {
 }
 
 export const tell = (m: Extract<FromWebview, { type: 'ready' | 'restart' | 'log' | 'session' | 'lead-set' | 'lead-stop' | 'agents-set' | 'open-file' | 'worktrees' | 'open-board' | 'editor-setting' | 'open-settings' | 'choose-symcc' | 'update-symcc' | 'providers-set' | 'api-key' }>) => api.postMessage(m)
+
+export const getWebviewState = (): WebviewState => stateStore.get()
+export const patchWebviewState = (next: Partial<WebviewState>): WebviewState => stateStore.patch(next)
+export const getDraft = (): string => stateStore.getDraft()
+export const setDraft = (text: string): void => stateStore.setDraft(text)
+export const getSelectedTask = (): string | null => stateStore.getSelectedTask()
+export const setSelectedTask = (id: string | null): void => stateStore.setSelectedTask(id)
 
 /** Which view this webview is: the board panel, or the sidebar in the activity bar (the extension's page says). */
 export const surface: 'panel' | 'side' = document.body.dataset.surface === 'side' ? 'side' : 'panel'

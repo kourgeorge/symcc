@@ -224,23 +224,34 @@ function uncheckedNote(m: SdkMessage, t: Tally): string | undefined {
   return `symcc's check did not run before this agent's ${tool === 'shell' ? 'shell command' : 'file write'}: the Cursor SDK seems to have changed. A worker's files are still checked when its turn ends and at the merge.`
 }
 
+/** How long a run's end waits for the rest of its stream (the SDK ends the run a moment before its stream). */
+export const STREAM_END_MS = 1000
+
 /** A run of the SDK as the host's SdkRun, its steps going to `onStep` when the run can stream; `tally`: the agent's, when it has symcc's guard (see uncheckedNote). */
 function hostRun(run: import('@cursor/sdk').Run, onStep?: (s: SdkStep) => void, tally?: Tally): SdkRun {
-  if (onStep && run.supports('stream'))
-    void (async () => {
-      for await (const m of run.stream()) {
-        const msg = m as unknown as SdkMessage
-        const s = stepOf(msg)
-        if (s) onStep(s)
-        const note = tally && uncheckedNote(msg, tally)
-        if (note) onStep({ kind: 'status', text: note })
-      }
-    })().catch(() => undefined)
+  const streamed =
+    onStep && run.supports('stream')
+      ? (async () => {
+          for await (const m of run.stream()) {
+            const msg = m as unknown as SdkMessage
+            const s = stepOf(msg)
+            if (s) onStep(s)
+            const note = tally && uncheckedNote(msg, tally)
+            if (note) onStep({ kind: 'status', text: note })
+          }
+        })().catch(() => undefined)
+      : undefined
   return {
     ...(run.steer ? { steer: (t: string) => run.steer!(t) } : {}),
     cancel: () => run.cancel(),
     async wait() {
       const r = await run.wait()
+      // the run's last steps go before its end, so the turn's answer has them and the next turn none of them
+      if (streamed) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([streamed, new Promise<void>(done => (timer = setTimeout(done, STREAM_END_MS)))])
+        clearTimeout(timer)
+      }
       return { status: r.status, result: r.result, usage: r.usage, error: r.error }
     },
   }

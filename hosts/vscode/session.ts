@@ -321,7 +321,8 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     tools: leadTools,
     guide: () => leadGuideText(ref.host!),
     meanwhile: meanwhileForPrompt,
-    onEvent: e => o.onLead?.(e),
+    // the lead's words still waiting go first, so its answer has all it said
+    onEvent: e => (sendWords(LEAD_AGENT), o.onLead?.(e)),
     onStep: s => onStep(LEAD_AGENT, s),
     settings: ['project', 'plugins'],
     ...(guard ? { guard: call => guard({ host: ref.host!, dir: o.root })(call) } : {}),

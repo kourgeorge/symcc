@@ -41,6 +41,9 @@ colors:
   input: "#313131" # --vscode-input-background
   input-fg: "#cccccc" # --vscode-input-foreground
   input-line: "#3c3c3c" # --vscode-input-border
+  chat-owner-bg: "#2e3945" # --vscode-chat-requestBubbleBackground, then 28% selection mixed into input
+  chat-avatar-bg: "#181818" # --vscode-chat-avatarBackground, then side
+  chat-avatar-fg: "#cccccc" # --vscode-chat-avatarForeground, then fg
   placeholder: "#989898" # --vscode-input-placeholderForeground
   dropdown: "#313131" # --vscode-dropdown-background
   dropdown-fg: "#cccccc" # --vscode-dropdown-foreground
@@ -203,6 +206,11 @@ components:
     typography: "{typography.label}"
     rounded: "{rounded.tag}"
     padding: "0 5px"
+  result-pill:
+    textColor: "{colors.fg}"
+    typography: "{typography.label}"
+    rounded: "{rounded.tag}"
+    padding: "0 6px"
   filter-chip:
     textColor: "{colors.fg}"
     typography: "{typography.secondary}"
@@ -225,11 +233,33 @@ components:
     backgroundColor: "{colors.menu-selection}"
     textColor: "{colors.menu-selection-fg}"
   owner-bubble:
-    backgroundColor: "{colors.input}"
-    textColor: "{colors.input-fg}"
+    backgroundColor: "{colors.chat-owner-bg}"
+    textColor: "{colors.fg}"
     typography: "{typography.body}"
     rounded: "{rounded.surface}"
-    padding: "8px 10px"
+    padding: "9px 12px 10px"
+  owner-avatar:
+    backgroundColor: "{colors.button}"
+    textColor: "{colors.button-fg}"
+    rounded: "50%"
+    size: "20px"
+  lead-avatar:
+    backgroundColor: "{colors.chat-avatar-bg}"
+    textColor: "{colors.chat-avatar-fg}"
+    rounded: "50%"
+    size: "20px"
+  board-note:
+    backgroundColor: "{colors.side}"
+    textColor: "{colors.dim}"
+    typography: "{typography.secondary}"
+    rounded: "{rounded.item}"
+    padding: "7px 10px"
+  board-news:
+    backgroundColor: "{colors.side}"
+    textColor: "{colors.dim}"
+    typography: "{typography.secondary}"
+    rounded: "{rounded.item}"
+    padding: "2px 10px"
   fold-head:
     textColor: "{colors.dim}"
     typography: "{typography.secondary}"
@@ -261,6 +291,20 @@ components:
     size: "24px"
   send-button-hover:
     backgroundColor: "{colors.button-hover}"
+  composer-action-primary:
+    backgroundColor: "{colors.button}"
+    textColor: "{colors.button-fg}"
+    typography: "{typography.secondary}"
+    rounded: "{rounded.item}"
+    height: "24px"
+    padding: "0 8px"
+  composer-action-secondary:
+    backgroundColor: "{colors.button-secondary}"
+    textColor: "{colors.button-secondary-fg}"
+    typography: "{typography.secondary}"
+    rounded: "{rounded.item}"
+    height: "24px"
+    padding: "0 8px"
   key-label:
     backgroundColor: "{colors.key-label}"
     textColor: "{colors.key-label-fg}"
@@ -305,7 +349,9 @@ This system replaces an earlier, rejected direction that gave the board a coral 
 - Every colour is a `--vscode-*` theme variable; Dark Modern's value is only the fallback.
 - The editor's UI font at the editor's size; monospace only for ids, paths, code and tool arguments.
 - vscode-elements for tabs, views, buttons, fields, text areas, badges and toolbar buttons; codicons for every icon.
-- A Cursor-like chat: the owner's messages in a bubble, the lead's replies plain, its thinking and tool runs folded to one dim line.
+- A VS Code-like chat: the owner's messages in a tinted, focus-accented bubble under a "You" avatar header, the lead's replies plain under a "Lead" header with thinking and tool runs folded to one dim line, and board notes and events in quieter side-surface rails.
+- Persistent composer drafts & prior-message navigation: unsubmitted composer text is mirrored to VS Code webview state (`getState`/`setState`) so it survives switching between Now, Board, and other tabs as well as webview recreation, while `ArrowUp`/`ArrowDown` recalls prior owner messages without clobbering an in-progress draft.
+- Integrated task progress & timeline: a compact active-task progress strip above the chat stream and an inline **Task timeline** view in Now's right column show CLI-style stage progression (`work › check › queue › tests › done`), live worker activity, vertical event history (newest/oldest toggle), checker status, and clickable conversation references — all using `--vscode-*` theme tokens and keeping the Board as the durable source of truth via "Open on Board".
 - Flat surfaces divided by 1px panel borders; shadows only under things that float.
 
 ## Colors
@@ -313,10 +359,10 @@ This system replaces an earlier, rejected direction that gave the board a coral 
 The palette is the host theme's, used through about twenty local aliases on `:root` (`--fg`, `--dim`, `--line`, `--side`, `--hover`, `--focus`, `--link`, `--input`, `--run`, `--good`, `--bad`, `--warn`, `--ask`, `--review`, `--add`, `--del` and a few more); each is written as `var(--vscode-<role>, <Dark Modern value>)`. The values below are Dark Modern's, the theme the fallbacks are written against. Light Modern, high contrast and every other theme supply their own values through the same variables; this file holds no light palette.
 
 ### Primary
-- **Theme Blue** (focus, button, menu selection, activity badge, progress): VS Code's primary action colour, not symcc's. Primary buttons and the Send/Stop button fill with it, a focused field or the composer takes it as a 1px border, the highlighted menu or slash-command item fills with it under white text, the Needs you counter wears it (vscode-elements' activity-bar counter), and the running spinner is drawn in the progress-bar colour.
-- **Theme Blue Hover** (button-hover): the hover fill of primary buttons and Send.
+- **Theme Blue** (focus, button, menu selection, activity badge, progress): VS Code's primary action colour, not symcc's. Primary buttons, Send, solo Stop, and Steer fill with it, a focused field or the composer takes it as a 1px border, the highlighted menu or slash-command item fills with it under white text, the Needs you counter wears it (vscode-elements' activity-bar counter), and the running spinner is drawn in the progress-bar colour.
+- **Theme Blue Hover** (button-hover): the hover fill of primary buttons, Send, and Steer.
 - **Link Blue** (link, link-hover): task references (`T-42`), file links in the lead's Markdown, and text actions; underlined on hover only.
-- **Secondary Button Grey** (button-secondary and its hover and foreground): answer choices, Cancel, Open in terminal and every non-primary action, drawn by vscode-elements.
+- **Secondary Button Grey** (button-secondary and its hover and foreground): answer choices, Cancel, Open in terminal, the composer's Queue and non-solo Stop actions while the lead runs, and every non-primary action.
 
 ### Tertiary (status)
 - **Passed Green** (good): merged lanes, passed stages, the "nothing waiting" check.
@@ -333,7 +379,8 @@ The palette is the host theme's, used through about twenty local aliases on `:ro
 - **Foreground** (fg) and **Description** (dim): text and secondary text. Dim carries timestamps, counts, row ends, meta lines, fold heads and empty states.
 - **Panel Border** (line, widget-border): every 1px divider: under the tabs, between views, around code blocks, tables and step logs.
 - **List Hover** (hover) and **Inactive Selection** (inactive-selection): row hover, and the open row of an expanded need or task.
-- **Input** (input, input-fg, input-line, placeholder): text fields, the composer, the owner's chat bubble (through `--vscode-chat-requestBackground` when the host sets it).
+- **Input** (input, input-fg, input-line, placeholder): text fields and the composer.
+- **Chat Surfaces** (chat-owner-bg, chat-avatar-bg, chat-avatar-fg): the owner's request bubble (`--vscode-chat-requestBubbleBackground`, falling back to 28% `--vscode-editor-selectionBackground` mixed into input so it stays distinct on both dark and light themes) with a focus-mixed border (`--vscode-contrastBorder` in high contrast) and 3px `--focus` left accent; and the lead's circular avatar (`--vscode-chat-avatarBackground` / `--vscode-chat-avatarForeground`, falling back to side and foreground).
 - **Dropdown** (dropdown, dropdown-fg, dropdown-border): the board-mode dropdown in the tab bar.
 - **Toolbar Hover / Active** (tool-hover, tool-active): icon buttons, fold heads and composer chips under the pointer.
 - **Toolbar Toggled** (tool-toggled): a title-bar button that is on, as VS Code fills a toggled action: Settings or How symcc works while its page shows.
@@ -423,6 +470,7 @@ VS Code's own, from vscode-elements.
 ### Chips
 - **Composer chips** (Agent, model, picture): transparent, dim, 22px tall, 4px radius, 12px text with a 13px codicon; the toolbar hover fill and the foreground colour on hover or while their menu is open.
 - **Tags** (bug, docs): badge colours, a 9px pill, 11px text, at a row's end.
+- **Worker result pills** (`done`, `partial`, `blocked`): compact 9px informational badges showing a worker's `report_result` (codicon + label in normal foreground text so it stays legible across dark, light and high-contrast themes; `--good` with `pass` for `done`, `--warn` with `warning` for `partial`, `--bad` with `error` for `blocked`, using subtle theme-mixed tint/border and `--vscode-contrastBorder` in high contrast, with bolder emphasis on `partial` and `blocked`). Surfaced on Board task rows (collapsed and expanded facts / `Done` heading, and included in Board search), Now (`Needs you` rows and expanded `NeedBody`, running and `Just merged` lanes), Sidebar (`Needs you` and `Running` rows with tooltip/screen-reader text), and outcome lines in Chat board news. Purely informational: never changes task status, actions or merge/retry decisions.
 - **Filter chips** (Scouts, Memory): an 11px pill outlined in the input border, 12px text; pressed, they fill with the button colours.
 - **Counters:** vscode-elements badges in the view headers and the Now tab; grey `counter` everywhere except Needs you, which uses the blue `activity-bar-counter`.
 
@@ -441,10 +489,17 @@ There are no cards. Content is grouped into collapsible views and rows, divided 
 - **Menus:** menu colours, 6px radius, 4px padding, at least 240px wide, the widget shadow. Group names are 11px dim; each item is a 4px-radius row with a 14px codicon, a title and a 12px dim description; the highlighted item fills with the menu selection colours; a check marks the current choice. The slash-command pop-up is the same menu above the composer.
 
 ### The Chat (signature)
-The owner's messages sit in a bubble in the chat-request colours (the input colours by default), 6px, 8px 10px padding. The lead's replies are plain Markdown on the ground, with a 12px dim footer (time, model) and a Copy icon button that appears on hover. Each run of the lead's work folds to one dim 12px line, closed by default: "Thought for 3s" opens to the thought on the quote background; "Ran 3 commands" or "Used 3 board tools, read 1 file" opens to a step list, one 20px line per step with a 13px codicon, the tool name in bold and its argument in dim mono. Board events between turns ("T-42 CSV export for invoices added") are 12px dim news lines with a status codicon and the time at the right. A centred 11px dim day label separates days.
+The chat stream separates three voices at a glance in native VS Code Chat style:
+- **Owner (`You`)**: sits inside a distinctly tinted 6px request bubble (`--chat-owner-bg`, 9px 12px 10px padding) framed by a focus-mixed 1px border (`--vscode-contrastBorder` in high contrast) and a 3px `--focus` left bar. A 20px speaker header sits at the top of the bubble: a circular theme-blue avatar (`account` codicon), bold `You`, and a right-aligned 11px dim timestamp; the prompt body aligns 26px under `You`, with steered/queued delivery notes in a 12px dim footer below the bubble.
+- **Lead (`Lead`)**: sits directly on the open editor ground with clear turn spacing. Its 20px speaker header carries a circular bordered avatar (`--chat-avatar-bg` / `--chat-avatar-fg`) holding the monochrome 14px symcc mark, bold `Lead`, the model name (or `working` during a live turn) in 12px dim, and a right-aligned timestamp. Indented 26px under `Lead`, each run of work folds to one dim 12px line, closed by default: "Thought for 3s" opens to the thought on the quote background; "Ran 3 commands" or "Used 3 board tools, read 1 file" opens to a step list, one 20px line per step with a 13px codicon, the tool name in bold and its argument in dim mono. The Markdown reply follows, with a hover-revealed Copy icon button underneath.
+- **Board notes, errors and events**: quieter 12px side-bar (`--side`) strips with a 2px left rail so they never blend with either speaker. Board notes (`info` + uppercase `Board`) and errors (`error` + uppercase `Error`, with `--bad` on the icon, label and left rail — never a status fill) sit in a 4px bordered block with their body indented 20px; board events between turns ("T-42 CSV export for invoices added") sit in a compact 24px single-line `--side` strip with a status codicon and the time at the right. A centred 11px dim day label separates days.
 
 ### The Composer (signature)
-Like Cursor's: an input-coloured box, 6px, that takes a 1px focus border while anything inside it has focus. A borderless text area grows from one line; under it a bar of composer chips and, at the right end, the 24px Send button in the button colours (an arrow, or a square that stops the lead while it works; 0.4 opacity when empty). Under the box an 11px dim hint with key labels: `Enter` sends · `Shift+Enter` new line · `/` commands and skills. Attached pictures show as 52px thumbnails above the text.
+Like VS Code Chat: an input-coloured box, 6px, that takes a 1px focus border while anything inside it has focus. A borderless text area grows from one line; `ArrowUp` and `ArrowDown` recall previous and next submitted owner messages while preserving an in-progress draft and keeping normal multiline cursor movement intact when the caret is not on the relevant first/last line. Under it sits a bar of composer chips and, at the right end, the compact 24px action controls (4px radius):
+- **Idle:** a 24px Send button (`arrow-up`) in the primary button colours (0.4 opacity when empty or not ready).
+- **Lead running, empty input:** a 24px Stop button (`debug-stop`) in the primary button colours so the bar stays uncluttered.
+- **Lead running, draft typed:** three explicit VS Code-styled controls — **Queue** (`history` codicon, secondary button colours with a 1px `--vscode-button-border`/`--vscode-contrastBorder`/`--input-line` border so it stays distinct on the input surface in dark, light and high-contrast themes), **Steer** (`debug-step-into` codicon, primary button colours), and **Stop** (`debug-stop` codicon, 24px secondary button anchored at the far right so stopping never discards the draft).
+Under the box sits an 11px dim hint with key labels: `Enter` sends · `Shift+Enter` new line · `/` commands and skills while idle, and `Enter` steers · `Alt+Enter` queues · `Esc` stops the lead while the lead works. Attached pictures show as 52px thumbnails above the text.
 
 ### Views and Rows (signature)
 vscode-elements collapsible views with 22px uppercase 11px headers, a counter badge in the header's decorations, and 1px side-bar section borders between them. Inside, 22px rows: a chevron where the row expands, a status codicon (14px, coloured by the Colour on the Icon Rule), the mono id, the title, a dim end column. A sub-row of 12px dim text shows what a running task is doing. Hover is the list hover; an open need or task keeps the inactive selection.

@@ -101,8 +101,8 @@ export function openBoard(o: BoardOptions): Board {
   const leadFile = `lead-${o.agents.replace(/[^a-z0-9-]/gi, '_')}.json`
   let chat: ChatItem[] = []
   let busy = false
-  // when the lead's newest turn started, so its answer keeps only that turn's steps
-  let turnAtMs = 0
+  // steps of the lead's current turn only, cleared between turns so prior turns never leak into an answer
+  let turnLog: PanelStep[] = []
   let lead: LeadSettings = { mode: 'agent' }
   let models: ModelInfo[] = []
   let slash: SlashItem[] = []
@@ -156,9 +156,10 @@ export function openBoard(o: BoardOptions): Board {
     post({ type: 'chat', items: chat, busy })
   }
   const leadTurn = (): Partial<ChatItem> => {
-    const turn = turnSteps(steps[LEAD_AGENT] ?? [], turnAtMs)
+    const turn = turnSteps(turnLog)
       .slice(-TURN_STEPS_KEPT)
       .map(x => (x.text.length > STEP_TEXT_KEPT ? { ...x, text: `…${x.text.slice(-STEP_TEXT_KEPT)}` } : x))
+    turnLog = []
     return { ...(turn.length ? { steps: turn } : {}), ...(lead.modelLabel ? { model: lead.modelLabel } : {}) }
   }
   const setNetwork = (n: NetworkProblem | null) => ((network = n), post({ type: 'network', problem: n }))
@@ -408,19 +409,22 @@ export function openBoard(o: BoardOptions): Board {
     say: text => sendLead(text),
     onLead(e) {
       if (e.type === 'busy') {
-        if (e.busy && !busy) turnAtMs = Date.now()
+        if ((e.busy && !busy) || !e.busy) turnLog = []
         busy = e.busy
         return post({ type: 'chat', items: chat, busy })
       }
       // the owner's messages are in the chat from when they were sent; symcc's updates aren't shown
       if (e.type === 'message') return
-      if (e.type === 'stopped') return addChat('note', 'You stopped the lead.', leadTurn())
-      if (e.type === 'summarized') return void addChat('note', 'The lead summarized the chat so far to free its memory. The summary is in its session.')
       if (e.type === 'retry') return void addChat('note', e.text)
       if (e.type === 'new-conversation') {
         const m = models.find(x => x.id === e.model)
         return void addChat('note', `The lead starts a new conversation on ${m ? `${m.label}${m.provider ? ` (${m.provider})` : ''}` : e.model}: ${e.why}.`)
       }
+      // the rest end the turn, and the chat that has the end says the lead isn't busy: the page shows a turn as running
+      // only while busy, so never together with its end
+      busy = false
+      if (e.type === 'stopped') return addChat('note', 'You stopped the lead.', leadTurn())
+      if (e.type === 'summarized') return void addChat('note', 'The lead summarized the chat so far to free its memory. The summary is in its session.')
       if (e.type === 'error' && NETWORK_ERROR.test(e.text)) setNetwork({ text: e.text, proxy: o.proxy, service })
       if (e.type === 'answer' && network) setNetwork(null)
       if (e.type === 'answer') return addChat('lead', e.text, leadTurn())
@@ -429,6 +433,7 @@ export function openBoard(o: BoardOptions): Board {
     onView,
     onStep(agent, step) {
       steps = { ...steps, [agent]: addStep(steps[agent] ?? [], step) }
+      if (agent === LEAD_AGENT) turnLog = addStep(turnLog, step)
       post({ type: 'step', agent, step })
     },
     onToast: text => o.editor({ do: 'toast', text }),

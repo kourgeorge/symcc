@@ -12,7 +12,7 @@ import { viewMarks } from '../../hooks/core/board-parts'
 import { byRunOrder } from '../../hooks/core/board-file'
 import { liveIdle, liveIdleFacts } from '../../hooks/core/live'
 import { ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote } from '../../hooks/core/org-mem'
-import type { PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelScout, PanelSession, PanelSize, PanelTask, PanelView } from './protocol'
+import type { PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSession, PanelSize, PanelTask, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
@@ -46,8 +46,12 @@ const kindWord = (t: { kind?: unknown }) => (kindOf(t) === 'change' ? '' : kindO
 const tryWord = (t: { attempts?: number }) => (Number(t.attempts) > 1 ? `try ${t.attempts}` : '')
 const meta = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ')
 
+const reportResultOf = (t: BoardTask | undefined): PanelReportResult | undefined =>
+  t?.report_result === 'done' || t?.report_result === 'partial' || t?.report_result === 'blocked' ? t.report_result : undefined
+
 function taskNeed(t: BoardTask, v: PaneView, changes: Record<string, DiffFile[]>): PanelNeed {
-  const base = { id: t.id, choices: [] as string[], actions: [] as PanelAction[] }
+  const reportResult = reportResultOf(t)
+  const base = { id: t.id, choices: [] as string[], actions: [] as PanelAction[], ...(reportResult ? { reportResult } : {}) }
   if (t.status === 'review') {
     const answer = isAnswered(t)
     const files = (changes[t.id] ?? []).map(f => ({ file: f.file, added: f.added, removed: f.removed }))
@@ -128,6 +132,7 @@ function panelChecker(t: BoardTask, texts: Record<string, string>): PanelChecker
 function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string> = {}): PanelTask {
   const size = sizeSegs(t)
   const checker = panelChecker(t, checkers)
+  const reportResult = reportResultOf(t)
   return {
     id: t.id,
     title: t.title,
@@ -140,6 +145,7 @@ function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string>
     ...(t.note?.trim() ? { note: t.note.trim() } : {}),
     ...(t.details?.trim() ? { details: t.details.trim() } : {}),
     ...(t.done?.trim() ? { done: t.done.trim() } : {}),
+    ...(reportResult ? { reportResult } : {}),
     ...(size ? { size: sizePieces(size) } : {}),
     ...(t.timeline?.length ? { timeline: panelTimeline(t, nowMs), timelineCount: t.timeline.length } : {}),
     ...(checker ? { checker } : {}),
@@ -151,6 +157,8 @@ function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string>
 
 /** The kinds of timeline entry that are news for the owner. */
 const NEWS_KINDS: ReadonlySet<string> = new Set(['created', 'merged', 'done', 'failed', 'checker-problems', 'rejected', 'approve-failed', 'stopped'])
+/** Outcome news kinds that surface the worker's informational report_result when set on the task. */
+const OUTCOME_NEWS_KINDS: ReadonlySet<string> = new Set(['merged', 'done', 'failed', 'rejected', 'approve-failed'])
 /** How far back the stream's board news goes. */
 export const NEWS_DAYS = 3
 const NEWS_MAX = 80
@@ -159,6 +167,7 @@ function newsOf(tasks: readonly BoardTask[], nowMs: number): PanelNews[] {
   const from = nowMs - NEWS_DAYS * 86_400_000
   const out: PanelNews[] = []
   for (const t of tasks) {
+    const reportResult = reportResultOf(t)
     // a finished task's timeline is kept in its own part file; the board keeps only its marks (merged, failed)
     const lines = t.timeline?.length ? t.timeline : (viewMarks(t) ?? []).map(m => ({ kind: m.kind, at: m.at, text: m.reason ?? '' }))
     lines.forEach((h, i) => {
@@ -167,7 +176,17 @@ function newsOf(tasks: readonly BoardTask[], nowMs: number): PanelNews[] {
       const tone = isTimelineKind(h.kind) ? TIMELINE_KINDS[h.kind] : 'other'
       // a long command in it (the test command that failed) is the board's own setting, not news
       const why = typeof (h as { result?: unknown }).result === 'string' ? (h as { result: string }).result.replace(/`[^`]{60,}`/g, '`…`') : undefined
-      out.push({ key: `${t.id}:${i}:${h.kind}`, task: t.id, title: t.title, tone: tone === 'good' ? 'good' : tone === 'bad' ? 'bad' : 'other', kind: h.kind, text: h.text, atMs: at, ...(why ? { why } : {}) })
+      out.push({
+        key: `${t.id}:${i}:${h.kind}`,
+        task: t.id,
+        title: t.title,
+        tone: tone === 'good' ? 'good' : tone === 'bad' ? 'bad' : 'other',
+        kind: h.kind,
+        text: h.text,
+        atMs: at,
+        ...(why ? { why } : {}),
+        ...(reportResult && OUTCOME_NEWS_KINDS.has(h.kind) ? { reportResult } : {}),
+      })
     })
   }
   return out.sort((a, b) => a.atMs - b.atMs).slice(-NEWS_MAX)
@@ -175,6 +194,7 @@ function newsOf(tasks: readonly BoardTask[], nowMs: number): PanelNews[] {
 
 function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undefined): PanelLane {
   const now = t ? taskSessions(t).find(x => x.running) : undefined
+  const reportResult = reportResultOf(t)
   return {
     id: l.id,
     title: l.title,
@@ -190,6 +210,7 @@ function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undef
     ...(now ? { agentId: now.agent } : {}),
     ...(l.done ? { doneMs: l.done.atMs } : {}),
     ...(l.done && l.size ? { size: laneSize(l.size) } : {}),
+    ...(reportResult ? { reportResult } : {}),
   }
 }
 

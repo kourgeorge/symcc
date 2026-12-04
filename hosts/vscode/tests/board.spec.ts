@@ -6,9 +6,10 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openBoard, type BoardOptions, type BoardSession } from '../board'
 import type { EditorAction, Provider, Surface } from '../contract'
-import type { LeadChoice } from '../lead'
-import type { ModelInfo, PanelNeed, PanelOrgNote, PanelView, PanelWorktree, ToWebview } from '../protocol'
-import { until } from './fake-sdk'
+import { leadChat, type LeadChoice } from '../lead'
+import type { ChatItem, ModelInfo, PanelNeed, PanelOrgNote, PanelStep, PanelView, PanelWorktree, ToWebview } from '../protocol'
+import { LEAD_AGENT, addStep, turnSteps } from '../steps'
+import { fakeSdk, until } from './fake-sdk'
 import { panelView } from '../view'
 import { addTask } from '../../../hooks/core/task'
 import { emptyBoard } from '../../../hooks/core/board-file'
@@ -36,6 +37,136 @@ test('T-1487: a waiting task with a git request gets the request card with the c
   expect(v.needs[0]?.kind).toBe('files')
   expect(v.needs[0]?.text).toBe('git push')
   expect(v.needs[0]?.choices).toEqual(['Allow', "Don't allow", 'Answer…'])
+})
+
+test('T-3: panelView maps report_result onto tasks, needs, lanes, and outcome news without altering status or actions', () => {
+  const nowMs = Date.parse('2026-12-03T12:00:00Z')
+  const iso = new Date(nowMs - 60_000).toISOString()
+  const mergedIso = new Date(nowMs - 30_000).toISOString()
+  const mkBoard = (withResults: boolean) => {
+    let b = emptyBoard()
+    for (const title of ['Merged done', 'Review partial', 'Failed blocked', 'Running partial', 'Asks blocked', 'Plain review']) {
+      b = addTask(b, { origin: { why: 'report_result test' }, title, files: ['src/'] }, iso)[0]
+    }
+    const run = { started: iso, agents: [{ id: 'a', role: 'worker', started: iso }] }
+    const tasks = b.tasks.map(t => {
+      if (t.id === 'T-1')
+        return {
+          ...t,
+          status: 'done',
+          merged: true,
+          finished: mergedIso,
+          done: 'Finished cleanly',
+          ...(withResults ? { report_result: 'done' as const } : {}),
+          timeline: [
+            { at: iso, kind: 'created', text: 'created' },
+            { at: mergedIso, kind: 'merged', text: 'merged' },
+          ],
+        }
+      if (t.id === 'T-2')
+        return {
+          ...t,
+          status: 'review',
+          done: 'Handled part A; part B left',
+          ...(withResults ? { report_result: 'partial' as const } : {}),
+          timeline: [
+            { at: iso, kind: 'created', text: 'created' },
+            { at: mergedIso, kind: 'done', text: 'ready for review' },
+          ],
+        }
+      if (t.id === 'T-3')
+        return {
+          ...t,
+          status: 'failed',
+          failed_reason: 'Tests failed',
+          ...(withResults ? { report_result: 'blocked' as const } : {}),
+          timeline: [
+            { at: iso, kind: 'created', text: 'created' },
+            { at: mergedIso, kind: 'failed', text: 'tests failed' },
+          ],
+        }
+      if (t.id === 'T-4')
+        return {
+          ...t,
+          status: 'doing',
+          runs: [run],
+          ...(withResults ? { report_result: 'partial' as const } : {}),
+          timeline: [
+            { at: iso, kind: 'created', text: 'created' },
+            { at: mergedIso, kind: 'rejected', text: 'sent back' },
+          ],
+        }
+      if (t.id === 'T-5')
+        return {
+          ...t,
+          status: 'doing',
+          runs: [run],
+          live: { time_ask: mergedIso },
+          ...(withResults ? { report_result: 'blocked' as const } : {}),
+          timeline: [
+            { at: iso, kind: 'created', text: 'created' },
+            { at: mergedIso, kind: 'stopped', text: 'stopped' },
+          ],
+        }
+      return {
+        ...t,
+        status: 'review',
+        done: 'No report_result field set',
+        timeline: [{ at: mergedIso, kind: 'done', text: 'ready for review' }],
+      }
+    })
+    return panelView({ ...b, tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  }
+
+  const withRes = mkBoard(true)
+  const withoutRes = mkBoard(false)
+
+  // Tasks carry reportResult for all three values and omit it when absent
+  const taskById = (v: PanelView, id: string) => v.tasks.find(t => t.id === id)
+  expect(taskById(withRes, 'T-1')?.reportResult).toBe('done')
+  expect(taskById(withRes, 'T-2')?.reportResult).toBe('partial')
+  expect(taskById(withRes, 'T-3')?.reportResult).toBe('blocked')
+  expect(taskById(withRes, 'T-4')?.reportResult).toBe('partial')
+  expect(taskById(withRes, 'T-5')?.reportResult).toBe('blocked')
+  expect(taskById(withRes, 'T-6')?.reportResult).toBeUndefined()
+  expect('reportResult' in taskById(withRes, 'T-6')!).toBe(false)
+
+  // Needs carry reportResult across review, failed, and time kinds, and omit when absent
+  const needById = (v: PanelView, id: string) => v.needs.find(n => n.id === id)
+  expect(needById(withRes, 'T-2')).toMatchObject({ kind: 'review', reportResult: 'partial' })
+  expect(needById(withRes, 'T-3')).toMatchObject({ kind: 'failed', reportResult: 'blocked' })
+  expect(needById(withRes, 'T-5')).toMatchObject({ kind: 'time', reportResult: 'blocked' })
+  expect(needById(withRes, 'T-6')?.reportResult).toBeUndefined()
+  expect('reportResult' in needById(withRes, 'T-6')!).toBe(false)
+
+  // Lanes carry reportResult on both running lanes and Just merged lanes
+  const laneById = (v: PanelView, id: string) => v.lanes.find(l => l.id === id)
+  expect(laneById(withRes, 'T-1')?.doneMs).toBeDefined()
+  expect(laneById(withRes, 'T-1')?.reportResult).toBe('done')
+  expect(laneById(withRes, 'T-4')?.doneMs).toBeUndefined()
+  expect(laneById(withRes, 'T-4')?.reportResult).toBe('partial')
+  expect(laneById(withRes, 'T-5')?.doneMs).toBeUndefined()
+  expect(laneById(withRes, 'T-5')?.reportResult).toBe('blocked')
+  expect(laneById(withoutRes, 'T-1')?.reportResult).toBeUndefined()
+  expect(laneById(withoutRes, 'T-4')?.reportResult).toBeUndefined()
+
+  // News attaches reportResult only to outcome kinds (merged, done, failed, rejected), never created/stopped or absent
+  const newsFor = (id: string, kind: string) => withRes.news.find(n => n.task === id && n.kind === kind)
+  expect(newsFor('T-1', 'merged')?.reportResult).toBe('done')
+  expect(newsFor('T-2', 'done')?.reportResult).toBe('partial')
+  expect(newsFor('T-3', 'failed')?.reportResult).toBe('blocked')
+  expect(newsFor('T-4', 'rejected')?.reportResult).toBe('partial')
+  expect(newsFor('T-1', 'created')?.reportResult).toBeUndefined()
+  expect(newsFor('T-5', 'stopped')?.reportResult).toBeUndefined()
+  expect(newsFor('T-6', 'done')?.reportResult).toBeUndefined()
+
+  // Purely informational: status, word, needsYou, counts, and actions are identical with or without report_result
+  expect(withRes.counts).toEqual(withoutRes.counts)
+  const stripResult = <T extends { reportResult?: unknown }>(xs: T[]) => xs.map(({ reportResult: _, ...rest }) => rest)
+  expect(stripResult(withRes.tasks)).toEqual(stripResult(withoutRes.tasks))
+  expect(stripResult(withRes.needs)).toEqual(stripResult(withoutRes.needs))
+  expect(stripResult(withRes.lanes)).toEqual(stripResult(withoutRes.lanes))
+  expect(stripResult(withRes.news)).toEqual(stripResult(withoutRes.news))
 })
 
 const CHOICES = [
@@ -153,6 +284,47 @@ test('a message to the working lead goes into its turn, or waits with queue, and
     ['note', '', 'The agent service '],
   ])
   expect(t.calls.said).toEqual(['Use the CSV module', 'queued: Then add docs'])
+})
+
+test("T-4: each lead answer keeps only its own turn's steps, though every step has the same time; the chat with a turn's end (an answer, a stop, an error) says the lead isn't busy, a retry note in the turn doesn't", async () => {
+  const t = board()
+  await t.b.start()
+  // later than the turns' starts, so only each turn's start step tells the turns apart
+  const atMs = Date.now() + 60_000
+  const step = (s: Omit<PanelStep, 'atMs'>) => t.b.onStep('lead', { ...s, atMs } as PanelStep)
+  const lastChat = () => t.sent.filter(x => x.m.type === 'chat').at(-1)!.m as Extract<ToWebview, { type: 'chat' }>
+  const starts = () => (step({ kind: 'status', text: 'running' }), t.b.onLead({ type: 'busy', busy: true }))
+  const ends: boolean[] = []
+  const end = (e: Parameters<typeof t.b.onLead>[0]) => (t.b.onLead(e), ends.push(lastChat().busy), t.b.onLead({ type: 'busy', busy: false }))
+
+  starts()
+  step({ kind: 'tool', tool: 'read', callId: 'r1', status: 'completed', text: 'a.ts' })
+  step({ kind: 'text', text: 'Turn one.' })
+  end({ type: 'answer', text: 'Turn one.' })
+
+  starts()
+  step({ kind: 'text', text: 'Turn two.' })
+  t.b.onLead({ type: 'retry', text: "The agent service cut the lead's turn off (HTTP 504)." })
+  expect(lastChat().busy).toBe(true)
+  step({ kind: 'tool', tool: 'shell', callId: 's1', status: 'completed', text: 'npm test' })
+  step({ kind: 'text', text: ' Done.' })
+  end({ type: 'answer', text: 'Turn two. Done.' })
+
+  starts()
+  step({ kind: 'tool', tool: 'shell', callId: 's2', status: 'running', text: 'sleep 40' })
+  end({ type: 'stopped' })
+
+  starts()
+  end({ type: 'error', text: 'the lead could not run: bad api key' })
+
+  expect(ends).toEqual([false, false, false, false])
+  expect(lastChat().items.map(c => [c.who, c.text, (c.steps ?? []).map(s => `${s.kind}:${s.text}`)])).toEqual([
+    ['lead', 'Turn one.', ['tool:a.ts', 'text:Turn one.']],
+    ['note', "The agent service cut the lead's turn off (HTTP 504).", []],
+    ['lead', 'Turn two. Done.', ['text:Turn two.', 'tool:npm test', 'text: Done.']],
+    ['note', 'You stopped the lead.', ['tool:sleep 40']],
+    ['error', 'the lead could not run: bad api key', []],
+  ])
 })
 
 test("a lead model the account doesn't have any more goes back to the default", async () => {
@@ -315,6 +487,114 @@ test('a new need notifies once, the first view notifies nothing, and the status 
   expect(t.editor.filter(a => a.do === 'status').length).toBe(2)
   t.b.onView(viewOf({ on: false, off: 'symcc is off here' }))
   expect(t.editor.at(-1)).toEqual({ do: 'status', text: 'symcc: off', tooltip: 'symcc is off here', needs: 0 })
+})
+
+test('multi-turn lead chat isolates each turn in board.leadTurn() even within the same millisecond or after stop/error', async () => {
+  const t = board()
+  const sameMs = Date.now()
+  const lastChat = (): ChatItem[] => {
+    const msg = [...t.sent].reverse().find(x => x.m.type === 'chat')
+    return msg && msg.m.type === 'chat' ? msg.m.items : []
+  }
+
+  // Turn 1 ends with text (no status:running emitted by caller)
+  t.b.onLead({ type: 'busy', busy: true })
+  t.b.onStep(LEAD_AGENT, { kind: 'thinking', text: 'Turn 1 thought', atMs: sameMs })
+  t.b.onStep(LEAD_AGENT, { kind: 'text', text: 'Turn 1 reply', atMs: sameMs })
+  t.b.onLead({ type: 'answer', text: 'Turn 1 reply' })
+  t.b.onLead({ type: 'busy', busy: false })
+
+  // A delayed word flush arrives while idle between turns
+  t.b.onStep(LEAD_AGENT, { kind: 'text', text: ' late flush', atMs: sameMs })
+
+  // Turn 2 runs in the exact same millisecond with a tool and text
+  t.b.onLead({ type: 'busy', busy: true })
+  t.b.onStep(LEAD_AGENT, { kind: 'tool', tool: 'read', callId: 'c1', status: 'completed', text: 'a.ts', atMs: sameMs })
+  t.b.onStep(LEAD_AGENT, { kind: 'text', text: 'Turn 2 reply', atMs: sameMs })
+  t.b.onLead({ type: 'answer', text: 'Turn 2 reply' })
+  t.b.onLead({ type: 'busy', busy: false })
+
+  // Turn 3 is stopped with one tool step, then Turn 4 errors immediately with no steps
+  t.b.onLead({ type: 'busy', busy: true })
+  t.b.onStep(LEAD_AGENT, { kind: 'tool', tool: 'bash', callId: 'c2', status: 'running', text: 'sleep 10', atMs: sameMs })
+  t.b.onLead({ type: 'stopped' })
+  t.b.onLead({ type: 'busy', busy: false })
+
+  t.b.onLead({ type: 'busy', busy: true })
+  t.b.onLead({ type: 'error', text: 'offline' })
+  t.b.onLead({ type: 'busy', busy: false })
+
+  const items = lastChat()
+  expect(items.map(x => [x.who, x.text])).toEqual([
+    ['lead', 'Turn 1 reply'],
+    ['lead', 'Turn 2 reply'],
+    ['note', 'You stopped the lead.'],
+    ['error', 'offline'],
+  ])
+  expect(items[0]!.steps?.map(s => [s.kind, s.text])).toEqual([
+    ['thinking', 'Turn 1 thought'],
+    ['text', 'Turn 1 reply'],
+  ])
+  expect(items[1]!.steps?.map(s => [s.kind, s.text])).toEqual([
+    ['tool', 'a.ts'],
+    ['text', 'Turn 2 reply'],
+  ])
+  expect(items[2]!.steps?.map(s => [s.kind, s.text])).toEqual([['tool', 'sleep 10']])
+  expect(items[3]!.steps).toBe(undefined)
+})
+
+test('leadChat + openBoard isolates Turn 2 steps and live turn even when the SDK itself never emits status:running', async () => {
+  let n = 0
+  const sdk = fakeSdk(async turn => {
+    n++
+    if (n === 1) {
+      turn.step({ kind: 'text', text: 'First answer.' })
+      return { status: 'finished', result: 'First answer.' }
+    }
+    turn.step({ kind: 'text', text: 'Looking into it.' })
+    turn.step({ kind: 'tool', tool: 'read', callId: 'r1', status: 'completed', text: 'chat.tsx' })
+    turn.step({ kind: 'text', text: 'Second answer.' })
+    return { status: 'finished', result: 'Second answer.' }
+  })
+  const t = board()
+  let webviewLeadSteps: PanelStep[] = []
+  const origOnStep = t.b.onStep
+  const lead = leadChat({
+    sdk,
+    model: 'm',
+    cwd: '/tmp/w',
+    tools: () => ({}),
+    guide: async () => '',
+    onEvent: e => t.b.onLead(e),
+    onStep: s => {
+      const step: PanelStep = { ...s, atMs: Date.now() }
+      webviewLeadSteps = addStep(webviewLeadSteps, step)
+      origOnStep(LEAD_AGENT, step)
+    },
+  })
+
+  await lead.send('Prompt 1', 'owner')
+  await lead.idle()
+  await lead.send('Prompt 2', 'owner')
+  await lead.idle()
+
+  const chats = [...t.sent].reverse().find(x => x.m.type === 'chat')
+  const items = chats && chats.m.type === 'chat' ? chats.m.items : []
+  expect(items.length).toBe(2)
+  expect(items[0]!.text).toBe('First answer.')
+  expect(items[0]!.steps?.map(s => [s.kind, s.text])).toEqual([['text', 'First answer.']])
+  expect(items[1]!.text).toBe('Second answer.')
+  expect(items[1]!.steps?.map(s => [s.kind, s.text])).toEqual([
+    ['text', 'Looking into it.'],
+    ['tool', 'chat.tsx'],
+    ['text', 'Second answer.'],
+  ])
+  expect(turnSteps(webviewLeadSteps).map(s => [s.kind, s.text])).toEqual([
+    ['text', 'Looking into it.'],
+    ['tool', 'chat.tsx'],
+    ['text', 'Second answer.'],
+  ])
+  await lead.close()
 })
 
 const QWEN = { id: 'lab/qwen3', label: 'Qwen 3', provider: 'Lab vLLM', options: [], variants: [] } as unknown as ModelInfo

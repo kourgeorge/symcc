@@ -15,7 +15,7 @@ import { copilotInference, modelKey, modelOf, providerModelInfos, providersOn, t
 import type { ModelsConfig, Provider } from './contract'
 import { scrubbed } from './models-config'
 import { NewAgentNeeded, type Sdk, type SdkAgent, type SdkAgentOptions, type SdkModel, type SdkModelInfo, type SdkRun, type SdkRunResult, type SdkSendOptions, type SdkStep, type SdkToolGuard, type SdkUsage } from './sdk'
-import { argWords, short } from './steps'
+import { TURN_START, argWords, short } from './steps'
 
 export { copilotModels, type CopilotModel }
 
@@ -215,13 +215,17 @@ function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: 
       const step = (s: SdkStep) => so?.onStep?.(s)
       const usage: SdkUsage = {}
       const tools = new Map<string, { tool: string; args: string }>()
-      const streamed = new Set<string>()
+      const streamedMessages = new Set<string>()
+      const streamedReasonings = new Set<string>()
+      let pendingMessage = ''
+      let pendingReasoning = ''
       let answer = ''
       let error: string | undefined
       let live = true
       let finish!: (r: SdkRunResult) => void
       const ended = new Promise<SdkRunResult>(r => (finish = r))
       const off = session.on(e => {
+        if (!live) return
         const d = e.data ?? {}
         if (e.type === 'assistant.usage') {
           usage.inputTokens = (usage.inputTokens ?? 0) + count(d.inputTokens)
@@ -232,17 +236,35 @@ function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: 
         }
         if (e.agentId) return
         // what the agent says and thinks streams a few words at a time; a message that didn't stream comes whole
-        if (e.type === 'assistant.message_delta' || e.type === 'assistant.reasoning_delta') {
-          streamed.add(text(d.messageId) || text(d.reasoningId))
+        if (e.type === 'assistant.message_delta') {
+          const id = text(d.messageId)
           const t = text(d.deltaContent)
-          if (t) step({ kind: e.type === 'assistant.message_delta' ? 'text' : 'thinking', text: t })
+          if (t) {
+            if (id) streamedMessages.add(id)
+            pendingMessage += t
+            step({ kind: 'text', text: t })
+          }
+        } else if (e.type === 'assistant.reasoning_delta') {
+          const id = text(d.reasoningId)
+          const t = text(d.deltaContent)
+          if (t) {
+            if (id) streamedReasonings.add(id)
+            pendingReasoning += t
+            step({ kind: 'thinking', text: t })
+          }
         } else if (e.type === 'assistant.message') {
+          const id = text(d.messageId)
           const t = text(d.content)
           if (t.trim()) answer = t
-          if (t && !streamed.has(text(d.messageId))) step({ kind: 'text', text: t })
+          const already = (!!id && streamedMessages.has(id)) || (!!pendingMessage && pendingMessage.trim() === t.trim())
+          if (t && !already) step({ kind: 'text', text: t })
+          if (t || (id && streamedMessages.has(id))) pendingMessage = ''
         } else if (e.type === 'assistant.reasoning') {
+          const id = text(d.reasoningId)
           const t = text(d.content)
-          if (t && !streamed.has(text(d.reasoningId))) step({ kind: 'thinking', text: t })
+          const already = (!!id && streamedReasonings.has(id)) || (!!pendingReasoning && pendingReasoning.trim() === t.trim())
+          if (t && !already) step({ kind: 'thinking', text: t })
+          if (t || (id && streamedReasonings.has(id))) pendingReasoning = ''
         } else if (e.type === 'tool.execution_start') {
           const call = { tool: text(d.toolName) || 'tool', args: short(argWords(d.arguments), 400) }
           tools.set(text(d.toolCallId), call)
@@ -262,14 +284,18 @@ function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: 
           live = false
           off()
           turn.readOnly = false
+          if (!answer && pendingMessage.trim()) answer = pendingMessage
           const status = d.aborted === true ? 'cancelled' : error && !answer ? 'error' : 'finished'
           finish({ status, result: answer, usage, ...(error ? { error } : {}) })
         }
       })
+      // a turn starts with its start, as each run of the Cursor SDK does (its RUNNING status)
+      step({ ...TURN_START })
       try {
         const images = so?.images?.length ? { attachments: so.images.map(i => ({ type: 'blob' as const, data: i.data, mimeType: i.mimeType })) } : {}
         await session.send({ prompt: turn.readOnly ? `${PLAN_NOTE}\n\n${prompt}` : prompt, ...images })
       } catch (err) {
+        live = false
         off()
         turn.readOnly = false
         throw err

@@ -7,6 +7,7 @@
 // its agent can't switch to (another runtime runs it) gets a new agent, and the chat a new conversation.
 import { NewAgentNeeded, type Sdk, type SdkAgent, type SdkImage, type SdkModel, type SdkRun, type SdkRunResult, type SdkSendOptions, type SdkSettingSource, type SdkStep, type SdkTool, type SdkToolGuard } from './sdk'
 import { RETRY_DELAYS_MS, pause, resumeText, serviceError, serviceErrorText } from './retry'
+import { TURN_START, isTurnStart } from './steps'
 
 /** Who a lead message is from: the owner typed it, or symcc sent it (a board update). */
 export type LeadFrom = 'owner' | 'symcc'
@@ -40,7 +41,8 @@ export type LeadChatOptions = {
    *  with the owner's message; `back` queues them again when that turn never starts */
   meanwhile?: () => { text: string; back: () => void }
   onEvent: (e: LeadEvent) => void
-  /** each step of the lead's turns as it happens */
+  /** each step of the lead's turns as it happens; each turn (and each summarize) starts with TURN_START, whatever the
+   *  engine, and goes busy after it */
   onStep?: (s: SdkStep) => void
   /** which of Cursor's settings the lead loads (none when absent) */
   settings?: readonly SdkSettingSource[]
@@ -106,6 +108,8 @@ export function leadChat(o: LeadChatOptions): LeadChat {
 
   async function start(text: string, from: LeadFrom, images?: readonly SdkImage[]) {
     running = true
+    // mark the turn boundary before busy so any buffered words from the prior turn flush before it
+    o.onStep?.({ ...TURN_START })
     o.onEvent({ type: 'busy', busy: true })
     o.onEvent({ type: 'message', from, text })
     const meanwhile = from === 'owner' ? o.meanwhile?.() : undefined
@@ -126,9 +130,13 @@ export function leadChat(o: LeadChatOptions): LeadChat {
         return guide ? `${guide}\n\n---\n\n${body}` : body
       }
       const message = await compose()
+      // the engine's own start of each try isn't passed on (a try sent again stays in this turn), nor a step that comes
+      // after the turn ended: it would show as the next turn's
+      const turn = { on: true }
+      const onStep = o.onStep && ((s: SdkStep) => void (turn.on && !isTurnStart(s) && o.onStep!(s)))
       // every turn says its mode: the SDK keeps a turn's mode for the next ones, so after a plan turn a turn sent with
       // none would be a plan turn too, though the owner chose agent again
-      const how: SdkSendOptions = { ...(o.onStep ? { onStep: o.onStep } : {}), ...(model ? { model } : {}), mode: choice.mode }
+      const how: SdkSendOptions = { ...(onStep ? { onStep } : {}), ...(model ? { model } : {}), mode: choice.mode }
       const delays = o.retryDelaysMs ?? RETRY_DELAYS_MS
       for (let n = 0, say = message; ; n++) {
         let r: SdkRunResult | undefined
@@ -163,6 +171,7 @@ export function leadChat(o: LeadChatOptions): LeadChat {
           }
           r = { status: 'cancelled' }
         }
+        turn.on = false
         if (!r) {
           if (!started) meanwhile?.back()
           o.onEvent({ type: 'error', text: `the lead could not run: ${failed}` })
@@ -225,6 +234,7 @@ export function leadChat(o: LeadChatOptions): LeadChat {
       const a = await agent.catch(() => undefined)
       if (!a?.summarize) return "the lead's chat can't be summarized here"
       running = true
+      o.onStep?.({ ...TURN_START })
       o.onEvent({ type: 'busy', busy: true })
       let why: string | undefined
       try {
