@@ -10,6 +10,7 @@
 // `lead`, a board update goes nowhere.
 import { type Host, type HostFeatures, type HostWords, gitRepoRoot, noUi, withWindowsTools } from '../host'
 import { viewFilePanel } from './view'
+import { processShared, isString } from '../core/process-shared'
 import { writeSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,10 +38,7 @@ export const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../
 
 /** One id for this OpenCode server process (kept on globalThis, which every copy of the plugin shares). */
 export function serverId(): string {
-  const g = globalThis as unknown as Record<string, unknown>
-  const key = '__symccOpencodeServerId'
-  if (typeof g[key] !== 'string') g[key] = Math.random().toString(36).slice(2, 10)
-  return g[key] as string
+  return processShared('__symccOpencodeServerId', isString, () => Math.random().toString(36).slice(2, 10))
 }
 
 /**

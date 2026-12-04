@@ -2,7 +2,7 @@
 import type { SymccTask } from '../../types'
 import { DEFAULT_NAME } from '../name'
 import { type Board, DEFAULT_ARCHIVE_DAYS, DEFAULT_AUTO_RETRIES, DEFAULT_TEST_MINUTES, testMinutesOf, MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, emptyBoard, isMode, isNotify, isScoutFindings, isTestsWithChanges, modeOf, scoutFindingsOf, testsWithChangesOf, type TestSet, isTestSets } from './board-file'
-import { ellipsis, num, squash } from './text'
+import { ellipsis, joinWords, num, squash } from './text'
 import { MODE_NAME } from './review'
 import { settingWords } from './setting-notes'
 import { MAX_TEST_MINUTES } from './test-timeout'
@@ -430,16 +430,16 @@ export function parseSettingValue(name: SettingName, raw: string): { ok: true; i
     }
     case 'findings': {
       const w = v.toLowerCase()
-      return isScoutFindings(w) ? { ok: true, input: { scout_findings: w } } : bad('scout_findings must be auto or backlog')
+      return isScoutFindings(w) ? { ok: true, input: { scout_findings: w } } : bad(`scout_findings must be ${joinWords(SCOUT_FINDINGS_CHOICES, 'or')}`)
     }
     case 'untested': {
       const w = v.toLowerCase()
-      return isTestsWithChanges(w) ? { ok: true, input: { tests_with_changes: w } } : bad('tests_with_changes must be off, ask or review')
+      return isTestsWithChanges(w) ? { ok: true, input: { tests_with_changes: w } } : bad(`tests_with_changes must be ${joinWords(TESTS_WITH_CHANGES_CHOICES, 'or')}`)
     }
     case 'mode': {
       const w = v.toLowerCase()
       const stored = w === MODE_NAME.review ? 'review' : w === MODE_NAME.auto ? 'auto' : w
-      return isMode(stored) ? { ok: true, input: { mode: stored } } : bad('mode must be paused, review or auto')
+      return isMode(stored) ? { ok: true, input: { mode: stored } } : bad(`mode must be ${joinWords(MODES, 'or')}`)
     }
     case 'sets': {
       if (v === '' || v.toLowerCase() === 'none') return { ok: true, input: { [name]: [] } }

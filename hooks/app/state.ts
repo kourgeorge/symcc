@@ -5,6 +5,7 @@ import type { SymccView, SymccScout, SymccTokens } from '../../types'
 import { type RoleDef, type KindDef, type SettingName, type GitState, type Board, type OwnerQuestion, type Heard, type Notify, emptyHeard, type PlanState, emptyPlan, type OffHere } from '../board'
 import { namesFor, DEFAULT_NAME, cleanName } from '../name'
 import type { DriverFacts } from '../core/driver-notice'
+import { processShared, isSet, isMap } from '../core/process-shared'
 import type { Players } from './voice'
 import type { TodayTeam } from '../core/live-today'
 import type { BranchFacts } from '../core/live-branches'
@@ -311,9 +312,7 @@ const MOVED_REFUSED_KEY = '__symccMovedRefused'
  * the one that refused it, and counts its run as stopped by this, whatever it answered.
  */
 export function movedRefused(): Set<string> {
-  const g = globalThis as unknown as Record<string, unknown>
-  if (!(g[MOVED_REFUSED_KEY] instanceof Set)) g[MOVED_REFUSED_KEY] = new Set<string>()
-  return g[MOVED_REFUSED_KEY] as Set<string>
+  return processShared(MOVED_REFUSED_KEY, isSet, () => new Set<string>())
 }
 const HALTED_KEY = '__symccHalted'
 const HALTED_MAX = 500
@@ -323,9 +322,7 @@ const HALTED_MAX = 500
  * its session then ends on an error that is no real API error (see stoppedBySymcc in workers.ts). Kept small.
  */
 export function haltedAnywhere(): Set<string> {
-  const g = globalThis as unknown as Record<string, unknown>
-  if (!(g[HALTED_KEY] instanceof Set)) g[HALTED_KEY] = new Set<string>()
-  return g[HALTED_KEY] as Set<string>
+  return processShared(HALTED_KEY, isSet, () => new Set<string>())
 }
 const CHECKING_KEY = '__symccCheckingTries'
 /**
@@ -337,9 +334,7 @@ const CHECKING_KEY = '__symccCheckingTries'
  */
 export type CheckingTry = { until: number; held: () => boolean }
 export function checkingTries(): Map<string, CheckingTry> {
-  const g = globalThis as unknown as Record<string, unknown>
-  if (!(g[CHECKING_KEY] instanceof Map)) g[CHECKING_KEY] = new Map<string, CheckingTry>()
-  return g[CHECKING_KEY] as Map<string, CheckingTry>
+  return processShared(CHECKING_KEY, isMap, () => new Map<string, CheckingTry>())
 }
 export const checkingKey = (id: string, attempts: number | string) => `${id}#${attempts}`
 /** Whether some copy of symcc in this process has a checker on task `id`'s try `attempts` right now. */

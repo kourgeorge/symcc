@@ -35,7 +35,7 @@ export const readNotify = (x: unknown): Notify | null => {
 }
 
 /** What a bad notify value is told. */
-export const NOTIFY_MUST = 'notify must be voice, sound 1, sound 2, sound 3, sound 4, sound 5, sound 6, sound 7 or off'
+export const NOTIFY_MUST = `notify must be ${joinWords(NOTIFY_CHOICES, 'or')}`
 
 /** Does this machine play `n`? off always "plays" (nothing); every sound set needs the sound player. */
 export const canPlay = (n: Notify, can: Pick<Playable, 'sound' | 'voice'>) => n === 'off' || !!can[notifyKind(n) === 'voice' ? 'voice' : 'sound']

@@ -32,7 +32,8 @@ import { markMerged } from './merged'
 import { publish, enableHere, statusView } from './lead'
 import { orgMemTool, orgMemNow } from './org-mem'
 import { tasksListText } from '../core/task-list'
-import { clean } from '../core/text'
+import { clean, joinWords, quoted } from '../core/text'
+import { MODES, NOTIFY_CHOICES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES } from '../core/board-file'
 import { folderName } from '../core/banner'
 import { liveStatusText } from '../core/live-text'
 import { chatTasksText, chatStatusText, chatTaskText } from '../core/chat-text'
@@ -545,9 +546,9 @@ export function unknownSetting(a: SettingsInput): string {
  * mode or notify is wrong; `mode` is setBoardMode's answer when the mode was set.
  */
 export async function saveSettings($: Host, a: SettingsInput, who: string): Promise<{ error?: string; changes: SettingChange[]; mode?: string }> {
-  if (a.mode !== undefined && !isMode(a.mode)) return { error: `mode must be "paused", "review" or "auto" (got ${JSON.stringify(a.mode)})`, changes: [] }
-  if (a.scout_findings !== undefined && !isScoutFindings(a.scout_findings)) return { error: `scout_findings must be "auto" or "backlog" (got ${JSON.stringify(a.scout_findings)})`, changes: [] }
-  if (a.tests_with_changes !== undefined && !isTestsWithChanges(a.tests_with_changes)) return { error: `tests_with_changes must be "off", "ask" or "review" (got ${JSON.stringify(a.tests_with_changes)})`, changes: [] }
+  if (a.mode !== undefined && !isMode(a.mode)) return { error: `mode must be ${joinWords(quoted(MODES), 'or')} (got ${JSON.stringify(a.mode)})`, changes: [] }
+  if (a.scout_findings !== undefined && !isScoutFindings(a.scout_findings)) return { error: `scout_findings must be ${joinWords(quoted(SCOUT_FINDINGS_CHOICES), 'or')} (got ${JSON.stringify(a.scout_findings)})`, changes: [] }
+  if (a.tests_with_changes !== undefined && !isTestsWithChanges(a.tests_with_changes)) return { error: `tests_with_changes must be ${joinWords(quoted(TESTS_WITH_CHANGES_CHOICES), 'or')} (got ${JSON.stringify(a.tests_with_changes)})`, changes: [] }
   if (a.checker !== undefined && typeof a.checker !== 'boolean' && a.checker !== 'on' && a.checker !== 'off') return { error: `checker must be "off" or "on" (got ${JSON.stringify(a.checker)})`, changes: [] }
   if (a.sound_set !== undefined) return { error: SOUND_SET_GONE, changes: [] }
   const unknown = unknownSetting(a)
@@ -555,7 +556,7 @@ export async function saveSettings($: Host, a: SettingsInput, who: string): Prom
   if (a.test_minutes !== undefined && testMinutesRefusal(a.test_minutes)) return { error: testMinutesRefusal(a.test_minutes), changes: [] }
   if (a.notify !== undefined) {
     const n = readNotify(a.notify)
-    if (!n) return { error: `notify must be "voice", "sound 1", "sound 2", "sound 3", "sound 4", "sound 5", "sound 6", "sound 7" or "off" (got ${JSON.stringify(a.notify)})`, changes: [] }
+    if (!n) return { error: `notify must be ${joinWords(quoted(NOTIFY_CHOICES), 'or')} (got ${JSON.stringify(a.notify)})`, changes: [] }
     const refused = notifyRefusal(n, await playable($))
     if (refused) return { error: refused, changes: [] }
   }

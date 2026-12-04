@@ -26,6 +26,7 @@ import { useName, scoutRuns } from '../app/state'
 import { projectRoot, isWorkerFolder } from '../app/store'
 import { agentOnBoard } from '../app/workers'
 import type { OcContext, OcRegistration, OcServerPlugin } from './ctx'
+import { processShared, isMap } from '../core/process-shared'
 import { opencodeHost, type OpencodeHostOptions } from './host'
 import { onEvaluate, onToolBefore, realPathOf } from './guard'
 import { opencodeAgents, type OpencodeAgentsOptions } from './agents'
@@ -83,9 +84,7 @@ const OWNERS_KEY = '__symccOpencodeOwners'
 
 /** The engine owners, by real main folder, shared by every copy of the plugin in this server process. */
 export function owners(): Map<string, Slot> {
-  const g = globalThis as unknown as Record<string, unknown>
-  if (!(g[OWNERS_KEY] instanceof Map)) g[OWNERS_KEY] = new Map<string, Slot>()
-  return g[OWNERS_KEY] as Map<string, Slot>
+  return processShared(OWNERS_KEY, isMap, () => new Map<string, Slot>())
 }
 
 const LEADS_KEY = '__symccOpencodeLeads'
@@ -95,9 +94,7 @@ const LEADS_KEY = '__symccOpencodeLeads'
  * server process and kept when the copies are unloaded, so a copy that takes over (or a reloaded one) still knows it.
  */
 export function leads(): Map<string, string> {
-  const g = globalThis as unknown as Record<string, unknown>
-  if (!(g[LEADS_KEY] instanceof Map)) g[LEADS_KEY] = new Map<string, string>()
-  return g[LEADS_KEY] as Map<string, string>
+  return processShared(LEADS_KEY, isMap, () => new Map<string, string>())
 }
 
 /** How a copy's role was decided (for its log line and the tests). */
