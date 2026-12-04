@@ -10,6 +10,12 @@ export type LogoFrame = string[]
 
 /** How long one frame shows: about 4 a second. */
 export const LOGO_FRAME_MS = 250
+/** The window, in milliseconds, in which two clicks on the logo count as a double click (which plays the board's sound). */
+export const DOUBLE_CLICK_MS = 400
+
+/** Is a click at `nowMs` the second of a double click, after one at `lastMs` (null: no click before)? */
+export const isDoubleClick = (lastMs: number | null, nowMs: number) => lastMs !== null && nowMs >= lastMs && nowMs - lastMs <= DOUBLE_CLICK_MS
+
 /** The idle sway plays about this often while the panel is open and nothing else plays. */
 export const SWAY_EVERY_MS = 5 * 60_000
 /** The art area's width: the 5-column logo with one free column on each side (room for the sway, and the notes). */

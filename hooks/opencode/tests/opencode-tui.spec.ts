@@ -12,7 +12,7 @@ import { choiceNote, settingAbout } from '../../core/setting-notes'
 import { ROLE_PLACEHOLDERS, LIVE_TABS, tabRow as coreTabRow, roleKeys, rolesKeys, kindsKeys, scoutHowTo, LIVE_IDLE, liveLegend, liveLanes, liveLayout, liveStations, liveHeader, liveNowSegs, liveLabelLine, laneLines, segText, liveTrains, trainRows, liveToday, todayLines, modeLabel, modeButton, promptsOfRole, ROLE_SLOT, SETTING_GROUPS, SETTINGS, groupSummaryParts, taskActions, actionButtonLabel, settingsKeys, mergeRoles, mergeKinds, when, addTask, emptyBoard, patchTask, bandNote, gitNote, statusCell, STATUS_MARK, showsHeader, roleTools, roleNameError, leadScoutNameError, type BoardPage, type Board } from '../../board'
 import type { PaneView } from '../../app/state'
 import type { SymccMode, SymccTask } from '../../../types'
-import { ICON } from '../../name'
+import { ICON, ICON_ART } from '../../name'
 import { PANEL_MARK, hasPage, bandLines, bandDraw, bandClosedText, panelLines, panelKeys, parseViewFile, viewFileText, lineText, actionCommand, answerOptions, OWN_ANSWER, viewDefs, panelTaskActions, TASK_ACTION_COMMANDS, SETTINGS_OPEN, approveSent, APPROVE_SENT_MS, drawnLines, gitRowLines, boardPageOf, defDraftOf, defEditKeys, noDescriptionText, draftError, SETUP_GIT_ASK, EDIT_FIRST_BOX, newNameError, type ViewFile, type PanelChoice } from '../board-view'
 import { readFile } from 'node:fs/promises'
 import { rowEndBoard, ROW_END, ROW_END_NOW } from '../../../tests/row-end-cases'
@@ -5261,4 +5261,56 @@ test('T-1391: an empty command is not added and a 6th one is refused first; r ed
   await t2.press('n')
   expect(t2.sent).toEqual([])
   t2.board.stop()
+})
+
+test('T-1434: a double click on the logo asks for the board\'s sound once and the logo sings for a moment; one click or two slow ones do nothing', async () => {
+  const files = new Map([['/work/proj/.symcc/view.json', viewFileText(viewFile())]])
+  const sent: { sessionID: string; name: string; text: string }[] = []
+  const slots: { append: string; render: (input: never) => unknown }[] = []
+  let clock = NOW
+  const ticks: (() => void)[] = []
+  const ctx: TuiContext = {
+    location: { directory: '/work/proj' },
+    theme: {},
+    renderer: { width: 140, height: 200 },
+    client: { session: { command: async input => void sent.push(unmarked(input)) } },
+    keymap: { layer: () => undefined },
+    ui: {
+      toast: { show: () => undefined },
+      dialog: { prompt: async () => undefined, select: async () => undefined },
+      panel: { open: () => true, close: () => undefined, current: () => undefined },
+      slot: claim => (slots.push(claim as never), () => undefined),
+    },
+  }
+  const board = startTui(ctx, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: (_, fn) => (ticks.push(fn), () => void ticks.splice(ticks.indexOf(fn), 1)), now: () => clock })
+  await board.refresh()
+  const panel = slots.find(s => s.append === 'session.panel')!.render({ name: BOARD_PANEL, sessionID: 'ses_1', width: 142, focused: true, close: () => undefined } as never) as El
+  const art = () => rowEls(panel).find(r => r.text.includes(ICON_ART[0]!.trim()))!
+  const logoSeg = () => art().segs[0]!
+  const click = () => (logoSeg().props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0, stopPropagation: () => undefined })
+  const rest = art().text
+  expect(typeof logoSeg().props.onMouseUp).toBe('function')
+  // one click: nothing
+  click()
+  expect(sent).toEqual([])
+  // a second click after a slow pause is a first click again
+  clock += 1000
+  click()
+  expect(sent).toEqual([])
+  expect(art().text).toBe(rest)
+  // a second click soon after: the sound is asked once (/symcc-settings sound), and the logo changes then rests again
+  clock += 150
+  const timers = ticks.length
+  click()
+  expect(sent).toEqual([{ sessionID: 'ses_1', name: 'symcc-settings', text: 'sound' }])
+  expect(rowEls(panel).some(r => /[♪♫]/.test(r.text))).toBe(true)
+  expect(ticks.length).toBe(timers + 1)
+  for (let i = 0; i < 6 && ticks.length > timers; i++) ticks[ticks.length - 1]!()
+  expect(ticks.length).toBe(timers)
+  expect(art().text).toBe(rest)
+  // the third click right after does not play again (it counts as the first of a new pair)
+  clock += 100
+  click()
+  expect(sent.length).toBe(1)
+  board.stop()
 })

@@ -12,6 +12,11 @@ import { ICON, namesFor } from '../../name'
 import { type PaneView, S } from '../../app/state'
 import type { PaneTab } from '../../app/open'
 
+/** The logo's double click in VS Code: when the last click was (ms; null: none), and the animation's step (-1: at rest, else 0 to LOGO_PULSE_STEPS - 1). */
+export const logoPress = { last: null as number | null, step: -1 }
+/** How many steps the logo's color changes (steps 0 and 2 are orange, 1 and 3 the usual accent color): 4 steps of 250 ms, about a second. */
+export const LOGO_PULSE_STEPS = 4
+
 /** What the VS Code pieces draw with: the surface's elements, the color cast and the panel's width. */
 export type VsKit = {
   Box: ElementConstructor<BoxProps>
@@ -112,7 +117,7 @@ export function testsValue(v: Pick<PaneView, 'test_commands' | 'max_minutes' | '
  *  - the counts ("● 2 doing · 6 to do · 1 waiting for you"), and the "no git" row (`gitRow`).
  * A warning line when symcc is disabled sits under the name.
  */
-export function vsBanner(k: VsKit, v: PaneView, mode: SymccMode, gitRow: RenderChildren[], onDrive: () => void = () => {}): RenderChildren[] {
+export function vsBanner(k: VsKit, v: PaneView, mode: SymccMode, gitRow: RenderChildren[], onDrive: () => void = () => {}, onLogo: () => void = () => {}): RenderChildren[] {
   const { Box, Text, C } = k
   const d = emptyBoard()
   const name = namesFor(S.N.name)
@@ -124,7 +129,10 @@ export function vsBanner(k: VsKit, v: PaneView, mode: SymccMode, gitRow: RenderC
   return [
     <Box key="vs-top" flexDirection="row" gap={1} alignItems="center">
       <Box key="vs-logo" flexDirection="column" flexShrink={0}>
-        <Text key="vs-logo-glyph" bold size="title" color={C('ide')}>{ICON}</Text>
+        {/* a double click on the logo plays this board's sound (parts.tsx); the glyph changes color a few times while it plays */}
+        <k.Button key="vs-logo-press" plain label="logo" onPress={onLogo}>
+          <Text key="vs-logo-glyph" bold size="title" color={C(logoPress.step >= 0 && logoPress.step % 2 === 0 ? 'claude' : 'ide')}>{ICON}</Text>
+        </k.Button>
       </Box>
       <Box key="vs-facts" flexDirection="column" flexGrow={1} flexShrink={1}>
         <Box key="vs-title-row" flexDirection="row" flexWrap="wrap" columnGap={1} alignItems="center">
