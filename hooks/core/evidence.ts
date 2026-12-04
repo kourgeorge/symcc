@@ -3,6 +3,7 @@
 // a checker's verdict and a merge-queue outcome. Pure: the app side (app/evidence.ts) appends them to its file after the
 // decision, in the background. Nothing in them is a full command, file contents or anything secret-looking.
 import { hideSecrets } from './org-mem'
+import { ellipsis } from './text'
 
 /** Who made the refused call. */
 export type EvidenceRole = 'worker' | 'checker' | 'scout' | 'agent'
@@ -42,7 +43,7 @@ export function cleanBit(s: unknown, max: number): string {
     .replace(SECRET_NAME, '$1[hidden]')
     // a password inside a URL (https://user:pass@host)
     .replace(/(:\/\/)[^\s/@]+@/g, '$1[hidden]@')
-  return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one
+  return ellipsis(one, max)
 }
 
 /** A refusal's text cut to a short reason: its "Refused: " front off, its first sentence only, cleaned (cleanBit). */

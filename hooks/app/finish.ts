@@ -447,9 +447,6 @@ export async function afterChecker(host: Host, t: SymccTask, b: Board, dir: stri
   return { noVerdict: `the checker gave no verdict (${c.why ?? 'no answer'})` }
 }
 
-/** T-428: whether a checker's answer is only "stopped" (what symcc tells an agent it stops to answer), not a problems report. */
-export const stoppedAnswer = (answer: string) => handBackEnd(answer) === 'stopped'
-
 /** T-428: task `t`'s "checker found problems" timeline line for `report` (written by runChecker) becomes a no-verdict line, as the checker was only stopped. */
 async function unsayProblems(host: Host, t: SymccTask, report: string) {
   await change(host, x => {
