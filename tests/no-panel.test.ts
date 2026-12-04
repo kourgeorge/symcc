@@ -255,7 +255,7 @@ test('no panel: /symcc-help says /symcc shows the board, not that it opens the p
   const lead = manual('lead', BARE)
   expect(lead).toContain('question puts a question for you')
   expect(lead).toContain('answer it in the chat (the lead closes it then)')
-  expect(lead).toContain('notify (voice, sound 1, sound 2, sound 3 or off')
+  expect(lead).toContain('notify (voice, sound 1 to sound 7 or off')
   expect(lead).toContain('open_on_start (OpenCode only:')
   expect(lead).not.toContain('sound_set')
   expect(bare).toContain(`/${S.N.name} shows the board as text`)

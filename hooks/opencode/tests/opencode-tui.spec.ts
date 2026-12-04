@@ -1558,7 +1558,7 @@ function scoutsViewFile(): ViewFile {
       { run: { started: '2026-11-19T10:45:00.000Z', ended: '2026-11-19T10:50:00.000Z', outcome: 'nothing' as const, findings: 0 }, tasks: [] },
     ],
   }
-  return { ...f, view: { ...f.view, scouts, scout_runs, notify_choices: ['voice', 'sound 1', 'sound 2', 'sound 3', 'off'], notify_now: 'sound 2' } }
+  return { ...f, view: { ...f.view, scouts, scout_runs, notify_choices: ['voice', 'sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off'], notify_now: 'sound 2' } }
 }
 
 test('T-559: the Scouts tab lists the scouts from view.json, a scout\'s page shows its prompt and runs, a run its report; the Settings tab shows every setting in its group with its value and default', () => {
@@ -1760,7 +1760,7 @@ test('T-559: startTui: t, s and c switch tabs (a click on a tab too); on a scout
   const notifyRow = rowEls(panel).find(r => /Alert \.+ sound 2/.test(r.text))!
   ;(notifyRow.el.props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0 })
   await new Promise<void>(res => setTimeout(res, 0))
-  expect(picks.at(-1)).toEqual(['voice', 'sound 1', 'sound 2', 'sound 3', 'off'])
+  expect(picks.at(-1)).toEqual(['voice', 'sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off'])
   expect(sent.at(-1)).toEqual({ sessionID: 'ses_1', name: 'symcc-settings', text: 'notify sound 3' })
   // a click on the Tasks tab goes back to the task list; t does too
   const tabSeg = rowEls(panel).find(r => r.text.includes('[c]: Settings'))!.segs.find(s => s.kids.join('').includes('Tasks'))!

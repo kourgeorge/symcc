@@ -17,7 +17,7 @@ export const clampRetries = (n: number) => Math.max(0, Math.min(10, Math.round(N
 
 export const SETTING_NAMES = ['test_commands', 'test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'mode', 'enabled'] as const
 export type SettingName = (typeof SETTING_NAMES)[number]
-/** commands: test_commands; number: a whole number within min-max; onoff: true/false; mode: paused/review/auto; notify: voice/sound 1/sound 2/sound 3/off; findings: auto/backlog; untested: off/ask/review */
+/** commands: test_commands; number: a whole number within min-max; onoff: true/false; mode: paused/review/auto; notify: voice/sound 1 to sound 7/off; findings: auto/backlog; untested: off/ask/review */
 export type SettingKind = 'commands' | 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested'
 export type SettingInfo = { name: SettingName; label: string; kind: SettingKind; min?: number; max?: number; default: string; range: string }
 
@@ -37,7 +37,7 @@ export const SETTINGS: SettingInfo[] = [
   { name: 'auto_retries', label: 'Retries on failure', kind: 'number', min: 0, max: 10, default: String(DEFAULT_AUTO_RETRIES), range: '0-10' },
   { name: 'archive_days', label: 'Archive after', kind: 'number', min: 0, max: 3650, default: String(DEFAULT_ARCHIVE_DAYS), range: '0-3650 (0 = never)' },
   { name: 'open_on_start', label: 'Open on start', kind: 'onoff', default: 'on', range: 'on / off' },
-  { name: 'notify', label: 'Alert', kind: 'notify', default: 'sound 2 (else voice if this computer can only speak, else off)', range: 'voice / sound 1 / sound 2 / sound 3 / off' },
+  { name: 'notify', label: 'Alert', kind: 'notify', default: 'sound 2 (else voice if this computer can only speak, else off)', range: 'voice / sound 1 / sound 2 / sound 3 / sound 4 / sound 5 / sound 6 / sound 7 / off' },
   { name: 'scout_findings', label: 'Scout findings', kind: 'findings', default: 'auto', range: 'auto / backlog' },
   { name: 'tests_with_changes', label: 'Code without tests', kind: 'untested', default: 'ask', range: 'off / ask / review' },
   { name: 'checker', label: 'Checker', kind: 'onoff', default: 'off', range: 'off / on' },

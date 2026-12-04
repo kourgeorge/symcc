@@ -73,14 +73,14 @@ test('the words come from the one shared list: every setting has a description, 
   expect(settingAbout('test_minutes')).toContain('1-120 minutes')
   for (const x of SETTINGS) expect(settingAbout(x.name), x.name).not.toBe('')
   for (const name of ['mode', 'notify', 'scout_findings', 'tests_with_changes'])
-    for (const c of settingChoices(name, ['voice', 'sound 1', 'sound 2', 'sound 3', 'off'])) expect(choiceNote(name, c), `${name} ${c}`).not.toBe('')
+    for (const c of settingChoices(name, ['voice', 'sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off'])) expect(choiceNote(name, c), `${name} ${c}`).not.toBe('')
   expect(settingShown('mode', 'review')).toBe('approve merge')
 })
 
 test('the pick box fits 80 columns: the note shares the line when it fits, else wraps under the choice', () => {
   for (const inner of [76, 40, 24]) {
     for (const name of ['mode', 'notify', 'scout_findings', 'tests_with_changes']) {
-      const { about, rows } = pickBoxParts(name, settingChoices(name, ['voice', 'sound 1', 'sound 2', 'sound 3', 'off']), inner)
+      const { about, rows } = pickBoxParts(name, settingChoices(name, ['voice', 'sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off']), inner)
       for (const l of about) expect(textWidth(l), `${name} about`).toBeLessThanOrEqual(inner)
       for (const r of rows) {
         const lines = r.inline ? [`[ ○ ${r.label} ]${r.pad}${r.note[0] ?? ''}`, ...r.note.slice(1).map(t => `  ${t}`)] : r.note.map(t => `  ${t}`)

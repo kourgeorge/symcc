@@ -1,16 +1,17 @@
-// T-650: notify has 3 sound sets, so the owner can tell which project chimed; T-695: they are the notify choices
-// "sound 1", "sound 2" and "sound 3" (there is no sound_set setting any more).
+// T-650: notify has sound sets, so the owner can tell which project chimed; T-695: they are the notify choices
+// "sound 1" to "sound 7" (there is no sound_set setting any more; T-1406 added sets 4 to 7).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { fakeHost } from './fake-host'
 import { S, type PaneView } from '../hooks/app/state'
 import { publish } from '../hooks/app/lead'
-import { type Players, findPlayers, playsFor, playSample, sayDone, sayNext, MAC_SETS, FD_SETS } from '../hooks/app/voice'
+import { type Players, findPlayers, playsFor, playSample, sayDone, sayNext, MAC_SETS, FD_SETS, WIN_SETS } from '../hooks/app/voice'
 import { readOld } from './old-data-fixture'
 import { type SoundSet, SOUND_SETS, SETTING_GROUPS, SETTING_NAMES, applySettings, emptyBoard, groupSummary, leadSettingsText, notifyChoices, notifyOf, parseBoard, readBoard, parseSettingValue, settingChoices, settingValue, settingsText, soundNotify, soundSetFor } from '../hooks/board'
 
 const MAC = '/System/Library/Sounds'
 const FD = '/usr/share/sounds/freedesktop/stereo'
+const ALL_NOTIFY = ['voice', 'sound 1', 'sound 2', 'sound 3', 'sound 4', 'sound 5', 'sound 6', 'sound 7', 'off']
 const ALL_MAC = Object.values(MAC_SETS).flat().map(n => `${MAC}/${n}.aiff`)
 const ALL_FD = Object.values(FD_SETS).flat().map(n => `${FD}/${n}.oga`)
 
@@ -47,7 +48,7 @@ test('on macOS each sound set plays its own done and needs-you sounds, all diffe
     expect(needs).toEqual([['afplay', `${MAC}/${MAC_SETS[set][1]}.aiff`]])
     seen.push(done[0]![1]!, needs[0]![1]!)
   }
-  expect(new Set(seen).size).toBe(6)
+  expect(new Set(seen).size).toBe(SOUND_SETS.length * 2)
   // set 1 is the chime every project played before
   expect(MAC_SETS[1]).toEqual(['Glass', 'Ping'])
   // a missing file falls back to set 1's sound for the same moment
@@ -69,7 +70,7 @@ test('on Linux each sound set plays its own freedesktop sounds, and a missing on
     expect(await chime($, set, true)).toEqual([['paplay', `${FD}/${needs}.oga`], ['canberra-gtk-play', '-i', needs]])
     seen.push(done, needs)
   }
-  expect(new Set(seen).size).toBe(6)
+  expect(new Set(seen).size).toBe(SOUND_SETS.length * 2)
   // only set 1's files: sets 2 and 3 play them too
   const few = machine('Linux', ['paplay'], [`${FD}/complete.oga`, `${FD}/bell.oga`])
   expect(await chime(few.$, 3, false)).toEqual([['paplay', `${FD}/complete.oga`]])
@@ -95,9 +96,12 @@ test('the default sound set comes from the project folder name and stays the sam
   for (let i = 0; i < 5; i++) expect(soundSetFor('/work/my-app')).toBe(soundSetFor('/work/my-app'))
   // fixed values, so a change to the hash (which would move every project's chime) shows up here
   expect(['repo', 'symcc', 'web', 'api', 'site'].map(n => soundSetFor(`/x/${n}`))).toEqual([1, 3, 2, 3, 1])
-  // many names spread over all 3 sets
+  // many names spread over sets 1-3 only: sets 4-7 are never a default
   const sets = new Set(['a', 'b', 'c', 'web', 'api', 'site', 'alpha', 'beta'].map(n => soundSetFor(`/x/${n}`)))
   expect(sets.size).toBe(3)
+  for (const n of ['a', 'b', 'c', 'web', 'api', 'site', 'alpha', 'beta', 'repo', 'symcc', 'my-app', 'docs', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6', 'x7', 'x8', 'x9']) expect([1, 2, 3]).toContain(soundSetFor(`/x/${n}`))
+  // names keep the set they had before sets 4-7 existed (hash over sets 1-3 only)
+  expect(['web', 'api', 'site', 'alpha', 'beta', 'a', 'b', 'c', 'repo', 'symcc', 'my-app', 'docs'].map(n => soundSetFor(`/x/${n}`))).toEqual([2, 3, 1, 3, 3, 2, 2, 3, 1, 3, 1, 1])
   // with no notify saved on a machine that can only chime, the default is sound 2
   expect(notifyOf({}, { voice: false, sound: true })).toBe('sound 2')
   expect(notifyOf({}, { voice: true, sound: true })).toBe('sound 2')
@@ -110,13 +114,13 @@ test('the default sound set comes from the project folder name and stays the sam
   expect((await playsFor($, null, ['T-1'])).map(p => p.argv)).toEqual([['afplay', `${MAC}/${MAC_SETS[2][0]}.aiff`]])
 })
 
-test('T-695: notify takes voice, sound 1, sound 2, sound 3 or off, and nothing else; there is no sound_set', async () => {
-  for (const v of ['voice', 'sound 1', 'sound 2', 'sound 3', 'off']) expect(parseSettingValue('notify', v)).toEqual({ ok: true, input: { notify: v } })
+test('T-695: notify takes voice, sound 1 to sound 7 or off, and nothing else; there is no sound_set', async () => {
+  for (const v of ALL_NOTIFY) expect(parseSettingValue('notify', v)).toEqual({ ok: true, input: { notify: v } })
   // typed loosely: case and spaces do not matter
   expect(parseSettingValue('notify', 'Sound2')).toEqual({ ok: true, input: { notify: 'sound 2' } })
-  for (const v of ['sound', 'sound 4', 'loud', '2']) expect(parseSettingValue('notify', v)).toEqual({ ok: false, message: 'notify must be voice, sound 1, sound 2, sound 3 or off' })
-  expect(settingChoices('notify', notifyChoices({ sound: true, voice: true }))).toEqual(['voice', 'sound 1', 'sound 2', 'sound 3', 'off'])
-  expect(notifyChoices({ sound: true, voice: false })).toEqual(['sound 1', 'sound 2', 'sound 3', 'off'])
+  for (const v of ['sound', 'sound 8', 'sound 0', 'loud', '2']) expect(parseSettingValue('notify', v)).toEqual({ ok: false, message: 'notify must be voice, sound 1, sound 2, sound 3, sound 4, sound 5, sound 6, sound 7 or off' })
+  expect(settingChoices('notify', notifyChoices({ sound: true, voice: true }))).toEqual(ALL_NOTIFY)
+  expect(notifyChoices({ sound: true, voice: false })).toEqual(ALL_NOTIFY.slice(1))
   expect((SETTING_NAMES as readonly string[]).includes('sound_set')).toBe(false)
   expect(SETTING_GROUPS.find(g => g.title === 'Board and alerts')!.items).toEqual(['notify', 'open_on_start', 'archive_days'])
   const b = emptyBoard()
@@ -124,19 +128,19 @@ test('T-695: notify takes voice, sound 1, sound 2, sound 3 or off, and nothing e
   expect(r.board.notify).toBe('sound 3')
   expect(r.changes.map(c => [c.name, c.value])).toEqual([['notify', 'sound 3']])
   expect(applySettings(b, { notify: 'sound' }).changes).toEqual([])
-  expect(applySettings(b, { notify: 'sound 7' }).changes).toEqual([])
+  expect(applySettings(b, { notify: 'sound 8' }).changes).toEqual([])
   // kept in the board file; a bad value is dropped
   expect(parseBoard(JSON.stringify({ ...b, notify: 'sound 2' })).notify).toBe('sound 2')
   expect(parseBoard(JSON.stringify({ ...b, notify: 'sound 9' })).notify).toBe(undefined)
   // shown in the settings lists
   expect(settingValue({ notify: 'sound 1' }, 'notify', '/x/web')).toBe('sound 1')
   const text = settingsText({ notify: 'sound 2' }, 'symcc', '/x/web')
-  expect(text).toMatch(/notify\s+sound 2\s+\(default sound 2 \(else voice if this computer can only speak, else off\) · voice \/ sound 1 \/ sound 2 \/ sound 3 \/ off\)/)
+  expect(text).toMatch(/notify\s+sound 2\s+\(default sound 2 \(else voice if this computer can only speak, else off\) · voice \/ sound 1 \/ sound 2 \/ sound 3 \/ sound 4 \/ sound 5 \/ sound 6 \/ sound 7 \/ off\)/)
   expect(text).toContain('sound 1: a short chime, sound set 1')
   expect(text).not.toContain('sound_set')
   const lead = leadSettingsText({}, { sound: true, voice: false }, '/x/web')
   expect(lead).toContain('notify: sound 2 (default sound 2')
-  expect(lead).toContain('this machine can play: sound 1, sound 2, sound 3, off')
+  expect(lead).toContain('this machine can play: sound 1, sound 2, sound 3, sound 4, sound 5, sound 6, sound 7, off')
   expect(lead).not.toContain('sound_set')
   expect(groupSummary(SETTING_GROUPS.find(g => g.title === 'Board and alerts')!, { notify: 'sound 2' }, 200)).toContain('notify sound 2')
   // the choice changes the files played
@@ -195,4 +199,44 @@ test('the board view the Settings pages read has notify (with its set) and the f
   const v = f.panel.view() as PaneView
   expect(v.notify_now).toBe('sound 3')
   expect('sound_set' in v).toBe(false)
+})
+
+test('T-1406: sound 4 to sound 7 are valid notify values; sound 8 is refused', () => {
+  for (const n of [4, 5, 6, 7]) {
+    expect(parseSettingValue('notify', `sound ${n}`)).toEqual({ ok: true, input: { notify: `sound ${n}` } })
+    expect(applySettings(emptyBoard(), { notify: `sound ${n}` as never }).board.notify).toBe(`sound ${n}`)
+    expect(parseBoard(JSON.stringify({ ...emptyBoard(), notify: `sound ${n}` })).notify).toBe(`sound ${n}`)
+  }
+  expect(parseSettingValue('notify', 'Sound7')).toEqual({ ok: true, input: { notify: 'sound 7' } })
+  expect(parseSettingValue('notify', 'sound 8').ok).toBe(false)
+  expect(SOUND_SETS).toEqual([1, 2, 3, 4, 5, 6, 7])
+})
+
+test('T-1406: sets 4 to 7 use these macOS sounds, each pair different, none used by another set', () => {
+  const FIXED = ['Basso', 'Blow', 'Bottle', 'Frog', 'Funk', 'Glass', 'Hero', 'Morse', 'Ping', 'Pop', 'Purr', 'Sosumi', 'Submarine', 'Tink']
+  expect([4, 5, 6, 7].map(n => MAC_SETS[n as SoundSet])).toEqual([['Bottle', 'Tink'], ['Purr', 'Sosumi'], ['Blow', 'Morse'], ['Frog', 'Basso']])
+  const all = Object.values(MAC_SETS).flat()
+  for (const n of all) expect(FIXED).toContain(n)
+  expect(new Set(all).size).toBe(all.length)
+  for (const set of SOUND_SETS) {
+    expect(MAC_SETS[set][0]).not.toBe(MAC_SETS[set][1])
+    expect(FD_SETS[set][0]).not.toBe(FD_SETS[set][1])
+    expect(WIN_SETS[set][0]).not.toBe(WIN_SETS[set][1])
+  }
+  expect(new Set(Object.values(FD_SETS).flat()).size).toBe(14)
+  expect(new Set(Object.values(WIN_SETS).flat()).size).toBe(14)
+})
+
+test('T-1406: on Windows sets 4 to 7 play their own media files and fall back to set 1 system sounds', async () => {
+  const { $ } = machine('', ['powershell'], [])
+  const seen = new Set<string>()
+  for (const set of [4, 5, 6, 7] as SoundSet[]) {
+    for (const needs of [false, true]) {
+      const script = (await chime($, set, needs))[0]![4]!
+      expect(script).toContain(WIN_SETS[set][needs ? 1 : 0])
+      expect(script).toContain(needs ? '[System.Media.SystemSounds]::Exclamation.Play()' : '[System.Media.SystemSounds]::Asterisk.Play()')
+      seen.add(script)
+    }
+  }
+  expect(seen.size).toBe(8)
 })
