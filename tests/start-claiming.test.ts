@@ -5,6 +5,7 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { emptyBoard, leadText } from '../hooks/board'
 import { S } from '../hooks/app/state'
+import { claimLead } from '../hooks/app/lead'
 import { saveBoard, aboutToWait } from '../hooks/app/store'
 import { sessionStart, sessionEnd } from '../hooks/app/symcc'
 import { everyMs } from '../hooks/app/limits'
@@ -66,6 +67,40 @@ test('T-1417: a window that starts while another live window drives shows the wa
   await sessionStart(w.host)
   const v = w.panel.view() as { driving?: boolean; driver?: unknown }
   expect(S.driving).toBe(false)
+  expect(v.driving).toBe(false)
+  expect(v.driver === undefined).toBe(false)
+})
+
+test('T-1428: a failed claim at start leaves the view saying this window does not drive', async () => {
+  let release!: () => void
+  const gate = new Promise<void>(r => (release = r))
+  const w = world({
+    name: async () => {
+      aboutToWait()
+      await gate
+      return undefined
+    },
+  })
+  const write = w.host.fs.write
+  const leadName = S.N.leadFile
+  w.host.fs.write = async (p, text) => {
+    if (p.includes(leadName)) throw new Error('disk full')
+    return write(p, text)
+  }
+  await saveBoard(w.host, emptyBoard())
+  await sessionStart(w.host)
+  expect((w.panel.view() as { driving?: boolean }).driving).toBe(true)
+  release()
+  for (let i = 0; i < 300 && S.claiming; i++) await Promise.resolve()
+  for (let i = 0; i < 300; i++) await Promise.resolve()
+  expect(S.claiming).toBe(false)
+  expect(S.driving).toBe(false)
+  expect((w.panel.view() as { driving?: boolean }).driving).toBe(false)
+
+  // later, lead.json names a live other session: the heartbeat's view says so
+  w.files.set(`${ROOT}/${S.N.leadFile}`, leadText('other', Date.now()))
+  await claimLead(w.host)
+  const v = w.panel.view() as { driving?: boolean; driver?: unknown }
   expect(v.driving).toBe(false)
   expect(v.driver === undefined).toBe(false)
 })

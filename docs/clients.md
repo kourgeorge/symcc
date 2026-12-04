@@ -503,3 +503,105 @@ the same mode):
   `view: "html"` and sends the file with the chat's reply tool (Telegram's reply takes files). On the
   computer, `/symcc-board html` writes the same page and opens it.
 - **Back at the terminal.** When you next type at the terminal, chat mode goes off.
+
+## From your phone
+
+You can check on symcc, answer its questions and steer the work from your phone today, with no
+new code. symcc keeps running on your computer; the phone is only a window into it, so the
+computer must stay on and the session must keep running. The ways below are ranked best first.
+Nobody has tried them with symcc on a phone yet: what follows comes from the tools' docs and
+symcc's code. The research behind it: [Talk to symcc from Slack](research/investigate-talk-to-symcc-from-slack-one-bot-and-a-channel-p.md).
+
+### 1. Claude Code Remote Control with push (recommended)
+
+Remote Control shows your running Claude Code session in the Claude app on your phone (or at
+claude.ai/code). To set it up:
+
+1. In the session that runs symcc, run `/remote-control`. Or, to connect every session, open
+   `/config` and turn on **Enable Remote Control for all sessions**.
+2. In `/config`, turn on **Push when actions required**, so questions and permission prompts
+   send a push to your phone.
+3. On the phone, open the Claude app, tap **Code** and pick the session (a green dot means it's
+   online).
+
+What works:
+
+- The whole chat with the lead.
+- symcc's questions arrive as real questions. They stay open until you answer and send a push.
+- Re-prioritizing and steering in plain words, like "make T-103 urgent" or "tell the worker on
+  T-5 to look at caching".
+- Probably the board panel too: symcc draws a mobile version of it, but nobody has seen it on a
+  phone yet (unverified).
+
+Limits:
+
+- It needs a claude.ai login (Pro, Max, Team or Enterprise). It doesn't work with an API key,
+  Bedrock, or an `ANTHROPIC_BASE_URL` gateway or proxy.
+- One remote session per running `claude`.
+- Whether plugin slash commands such as `/symcc-tasks` work from the phone is unconfirmed. The
+  plain words in option 2 ("status", "show T-5") work either way.
+
+Source: [Remote Control](https://code.claude.com/docs/en/remote-control).
+
+### 2. Claude Code Channels with Telegram or iMessage
+
+A channel brings chat messages into your running session, and the lead answers back in the same
+chat. Telegram and iMessage are official channel plugins, so they need no "dangerously" flag
+(iMessage needs no bot either, only a Mac). Install the plugin, then start Claude Code with it,
+for example:
+
+    claude --channels plugin:telegram@claude-plugins-official
+
+At your first chat message symcc switches to [chat mode](#from-a-chat-app), which gives you:
+
+- board news posted to the chat
+- numbered questions you answer with a number or your own words
+- short views
+- plain words: "status", "tasks", "show T-5", "more"
+- the board as a picture
+
+Limits: a bot reaches one running session, and there is no board panel. Channels are a research
+preview; Team and Enterprise orgs must turn them on first.
+
+Source: [Channels](https://code.claude.com/docs/en/channels).
+
+### 3. Slack through a community channel plugin
+
+There is no official Slack channel. Community projects exist, none of them checked by us:
+[jeremylongshore/claude-code-slack-channel](https://github.com/jeremylongshore/claude-code-slack-channel),
+[Reef-Digital/claude-code-slack](https://github.com/Reef-Digital/claude-code-slack),
+[eric108lucas/claude-code-slack-channel](https://github.com/eric108lucas/claude-code-slack-channel)
+and [pleaseai/claude-channels](https://github.com/pleaseai/claude-channels). Running one needs
+`--dangerously-load-development-channels`, and you are trusting third-party code with your
+session. Chat mode works the same as in option 2.
+
+### 4. OpenCode: the web UI or the app
+
+OpenCode has a built-in web UI and a phone app. Run `opencode pair --remote` and open the link
+(or scan the QR code with the OpenCode app) to reach your session from anywhere. Chat with the
+lead works. Source: [OpenCode web](https://opencode.ai/docs/web/).
+
+### 5. Copilot CLI: GitHub Mobile
+
+Start Copilot CLI with `copilot --remote` (or run `/remote on` in a session), then follow it
+from GitHub Mobile or github.com. Chat with the lead works. Source:
+[GitHub discussion](https://github.com/orgs/community/discussions/192947).
+
+### 6. Fallback: SSH and tmux
+
+Run symcc inside `tmux` on the computer, then connect from a phone terminal app (such as Blink or
+Termius) with SSH and `tmux attach`. Everything works, the panel and slash commands too, but it's
+hard to use on a small screen.
+
+### What's not there yet
+
+- One bot with a channel per project.
+- A Connected or Offline status for each project.
+- Projects on several computers behind one bot.
+
+### Who may command the session
+
+Only you. Anyone who can write to the session can steer the lead, and with a permission relay
+can approve tool calls. So keep any sender allowlist to your own user id (Telegram's
+`/telegram:access policy allowlist` after pairing; iMessage lets only your own messages through
+by default).
