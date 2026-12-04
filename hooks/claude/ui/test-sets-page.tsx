@@ -15,7 +15,7 @@ import { simplePageHeader } from './page-header'
 import { CURSOR_MARK, TABLE_INDENT } from '../../core/def-table'
 import {
   type TestSetField, TEST_SET_FIELDS, TEST_SET_FIELD_LABEL, TEST_SET_FIELD_HELP, TEST_SETS_ABOUT, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT,
-  testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId, testSetsKeys, deleteTestSetAsk, type TestSetGroup,
+  testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId, testSetCursorScope, testSetsKeys, deleteTestSetAsk, type TestSetGroup,
 } from '../../core/test-sets-page'
 import { testSetsView, openTestSet, startNewTestSet, startRawTestSets, closeTestSetPage, saveTestSetPage, deleteOpenTestSet, saveRawTestSets, resetTestSetsView } from '../../app/test-sets'
 import { testSetsPageVs } from './vscode-test-sets'
@@ -130,6 +130,7 @@ export function testSetsPage($: $, pane: PaneParts) {
     const g = m ? groups.find(x => x.scope === m[1]) : undefined
     return m && g?.sets[Number(m[2])] ? { g, i: Number(m[2]) } : undefined
   })()
+  const cursorScope = groups.find(g => g.scope === testSetCursorScope(arrows.focused ?? ''))?.scope ?? ''
   return (
     <Box flexDirection="column">
       {header('testsets')}
@@ -138,8 +139,8 @@ export function testSetsPage($: $, pane: PaneParts) {
       <Text key="testset-cols" wrap="truncate" color={C('inactive')}>{' '.repeat(TABLE_INDENT) + testSetCells(layout, 'head').map(c => c.text).join('')}</Text>
       {groups.flatMap(group)}
       <Box key="testset-hidden-keys" display="none">
-        <Button key="testset-new-key" label="n" hotkey="n" onPress={() => startNewTestSet(host, focusedSet?.g.scope ?? '')} />
-        <Button key="testset-raw-key" label="r" hotkey="r" onPress={act(() => startRawTestSets(host, focusedSet?.g.scope ?? ''))} />
+        <Button key="testset-new-key" label="n" hotkey="n" onPress={() => startNewTestSet(host, cursorScope)} />
+        <Button key="testset-raw-key" label="r" hotkey="r" onPress={act(() => startRawTestSets(host, cursorScope))} />
         <Button key="testset-delete-key" label="x" hotkey="x" onPress={() => void (focusedSet && (openTestSet(host, focusedSet.g.scope, focusedSet.g.sets[focusedSet.i]!, focusedSet.i), (v.confirmDelete = true), redraw()))} />
       </Box>
       {footer(testSetsKeys(), 'testsets-keys')}
