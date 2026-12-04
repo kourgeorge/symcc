@@ -11,7 +11,7 @@ import { mayBeStale, changedSincePaths, pathsNamed, CHANGED_SINCE_MAX, type Chan
 import { loadRoles } from './roles'
 import { checkerName, cleanFolder } from './checker'
 import { loadKinds } from './kinds'
-import { checkerRuns, S, agentsBusy, onHere, workers, starting, queuedWorkers, type Worker, notReady, checkerNotReady, heard, finishing, approving, stopped, isOwnAgent, rememberOnBoard, adoptedCheckers, hasWorker, busyHere, checkedAnywhere } from './state'
+import { checkerRuns, S, agentsBusy, onHere, workers, starting, queuedWorkers, type Worker, notReady, checkerNotReady, heard, finishing, approving, stopped, isOwnAgent, rememberOnBoard, adoptedCheckers, hasWorker, busyHere, checkedAnywhere, checkingTries, checkingKey } from './state'
 import { type Host, type HostAgent, type HostAgentStarted, ENDED_STATUSES, agentState, notReadyYet } from '../host'
 import { startAgent, startCancelled, claimNote } from './starts'
 import { load, change, now, path, aboutToWait, holdPublish } from './store'
@@ -615,7 +615,12 @@ export async function restartCheckers(host: Host, agents: HostAgent[]) {
   const running = new Set([...checkerRuns].filter(([id]) => !adoptedIds.has(id)).map(([, r]) => r.task))
   const checkerAlive = (id: string) => agents.some(a => a.name === checkerName(S.N.name, id) && !stopped.has(a.id) && !ENDED_STATUSES.includes(a.status))
   const lost = b.tasks.filter(t => t.status === 'doing' && t.live?.phase === 'checker' && handedBack(t) && ownedHere(t, S.me, live) && !busyHere(t.id) && !running.has(t.id) && !onPurpose.has(t.id) && (adoptedCheckers.has(t.id) || !checkedAnywhere(t.id, t.attempts, Date.now())) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)))
-  for (const t of lost) void checkAgain(host, t).catch(() => undefined)
+  for (const t of lost) {
+    // T-1435: claim the try now, before checkAgain's long way to runChecker, so a sibling copy doesn't start a second checker
+    // meanwhile. The claim counts while this copy is finishing the task (so it ends by itself when checkAgain stops early).
+    checkingTries().set(checkingKey(t.id, t.attempts), { until: Date.now() + (b.max_minutes + 1) * 60_000, held: () => finishing.has(t.id) || busyHere(t.id) })
+    void checkAgain(host, t).catch(() => undefined)
+  }
 }
 
 /**
