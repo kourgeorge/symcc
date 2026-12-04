@@ -10,7 +10,7 @@ import { MAX_TEST_COMMANDS, parseSettingValue } from './settings'
 import { LIVE_VIEW_KEYS, type KeyHint } from './panel'
 import { CURSOR_MARK, TABLE_GAP, TABLE_INDENT } from './def-table'
 import { textWidth, padWidth, cutTitle } from './width'
-import { plural } from './text'
+import { plural, squash } from './text'
 
 /** What the page reads: the board's commands and each project's (the published view has both). */
 export type TestCommandsSource = { test_commands?: readonly string[]; projects?: Record<string, { test_commands?: readonly string[] } | undefined> }
@@ -21,7 +21,6 @@ export type TestCommandRow = { scope: string; index: number; number: string; com
 /** The board's commands, or one project's, with their lines. */
 export type TestCommandGroup = { scope: string; title: string; commands: string[]; rows: TestCommandRow[] }
 
-const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
 
 /** The commands of the board (scope ''), or of the project `scope`, in `v`. */
 export const commandsOfScope = (v: TestCommandsSource, scope: string): string[] => [...((scope ? v.projects?.[scope]?.test_commands : v.test_commands) ?? [])]
@@ -30,7 +29,7 @@ export const commandsOfScope = (v: TestCommandsSource, scope: string): string[] 
 export function testCommandGroups(v: TestCommandsSource): TestCommandGroup[] {
   const make = (scope: string, title: string): TestCommandGroup => {
     const commands = commandsOfScope(v, scope)
-    return { scope, title, commands, rows: commands.map((c, index) => ({ scope, index, number: `${index + 1}.`, command: oneLine(c) })) }
+    return { scope, title, commands, rows: commands.map((c, index) => ({ scope, index, number: `${index + 1}.`, command: squash(c) })) }
   }
   return [make('', 'Board'), ...Object.keys(v.projects ?? {}).sort().map(p => make(p, `Project ${p}`))]
 }
@@ -173,12 +172,12 @@ export function replaceTestCommands(text: string): TestCommandsResult {
 export const testCommandsInput = (scope: string, commands: readonly string[]): { test_commands: string[]; project?: string } => (scope ? { project: scope, test_commands: [...commands] } : { test_commands: [...commands] })
 
 /** What a delete asks first. */
-export const deleteTestCommandAsk = (scope: string, index: number, command: string): string => `Delete test command ${index + 1}${scope ? ` of project ${scope}` : ''}: ${cutTitle(oneLine(command), 40)}?`
+export const deleteTestCommandAsk = (scope: string, index: number, command: string): string => `Delete test command ${index + 1}${scope ? ` of project ${scope}` : ''}: ${cutTitle(squash(command), 40)}?`
 
 /** The Test commands row in VS Code (where nothing is cut with "…"): "none", the one command whole, or "3 commands"; each project's own after it ("client: pytest"). */
 export function testCommandsRowFull(v: TestCommandsSource): string {
   const one = (list: readonly string[]): string => {
-    const cmds = list.map(oneLine).filter(Boolean)
+    const cmds = list.map(squash).filter(Boolean)
     return !cmds.length ? 'none' : cmds.length === 1 ? cmds[0]! : `${cmds.length} commands`
   }
   const projects = Object.entries(v.projects ?? {}).filter(([, x]) => x?.test_commands?.length).map(([p, x]) => `${p}: ${one(x!.test_commands!)}`)

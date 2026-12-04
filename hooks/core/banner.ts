@@ -27,7 +27,7 @@ import { shortSizeWarns } from './board-parts'
 import { type LiveView, liveLanes, liveTrains } from './live'
 import { liveToday, todayCost } from './live-today'
 import { type LogoFrame, LOGO_MIN_WIDTH, restFrame } from './logo'
-import { plural } from './text'
+import { joinWords, plural } from './text'
 import { chatRowsText, chatTasksText } from './chat-text'
 
 /** The project's folder name, the last part of a path: "/Users/me/repositories/app" → "app". */
@@ -76,7 +76,7 @@ export const bandWhere = (root: string, name: string = DEFAULT_NAME) => (folderN
  *  it: ["/symcc"] gives "board closed · /symcc", ["/symcc-board", "ctrl+p", "click here"] gives
  *  "board closed · /symcc-board, ctrl+p or click here". */
 export const bandClosedHint = (ways: readonly string[]): string => {
-  const list = ways.length > 1 ? `${ways.slice(0, -1).join(', ')} or ${ways[ways.length - 1]}` : (ways[0] ?? '')
+  const list = joinWords(ways, 'or')
   return `board closed${list ? ` · ${list}` : ''}`
 }
 /** The status line label, without the mark (Claude Code adds its own): "<name> board · <folder>". */

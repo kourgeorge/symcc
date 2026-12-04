@@ -2,7 +2,7 @@
 import type { SymccTask } from '../../types'
 import { DEFAULT_NAME } from '../name'
 import { type Board, DEFAULT_ARCHIVE_DAYS, DEFAULT_AUTO_RETRIES, DEFAULT_TEST_MINUTES, testMinutesOf, MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, emptyBoard, isMode, isNotify, isScoutFindings, isTestsWithChanges, modeOf, scoutFindingsOf, testsWithChangesOf, type TestSet, isTestSets } from './board-file'
-import { ellipsis, num } from './text'
+import { ellipsis, num, squash } from './text'
 import { MODE_NAME } from './review'
 import { settingWords } from './setting-notes'
 import { MAX_TEST_MINUTES } from './test-timeout'
@@ -79,11 +79,10 @@ export function settingRowValue(name: string, value: string): string {
   return value
 }
 
-const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
 
 /** The test commands for a Settings row (never JSON): "none"; one command, cut to `room`; several as "3 commands: <first, cut>…". */
 export function testCommandsRowText(cmds: readonly string[], room: number): string {
-  const list = cmds.map(oneLine).filter(Boolean)
+  const list = cmds.map(squash).filter(Boolean)
   if (!list.length) return 'none'
   if (list.length === 1) return ellipsis(list[0]!, room)
   const head = `${list.length} commands: `
@@ -95,7 +94,7 @@ export function testCommandsRowText(cmds: readonly string[], room: number): stri
 /** The test sets for a Settings row (never JSON): "none", else "2 sets: code, site" (their names), cut to `room`. */
 export function testSetsRowText(sets: readonly TestSet[], room: number): string {
   if (!sets.length) return 'none'
-  return ellipsis(`${sets.length} ${sets.length === 1 ? 'set' : 'sets'}: ${sets.map(s => oneLine(s.name) || 'unnamed').join(', ')}`, room)
+  return ellipsis(`${sets.length} ${sets.length === 1 ? 'set' : 'sets'}: ${sets.map(s => squash(s.name) || 'unnamed').join(', ')}`, room)
 }
 
 /**
@@ -127,7 +126,7 @@ export const settingRowRoom = (label: string, w: number): number => Math.max(12,
  */
 export function settingTextParts(b: Partial<Board>, name: string, plain: string, indent = '    '): { value: string; lines: string[] } {
   if (name === 'test_commands') {
-    const list = (b.test_commands ?? []).map(oneLine).filter(Boolean)
+    const list = (b.test_commands ?? []).map(squash).filter(Boolean)
     if (list.length > 1) return { value: `${list.length} commands, one per line below`, lines: list.map((c, i) => `${indent}${i + 1}. ${c}`) }
   }
   if (name === 'test_sets' && b.test_sets?.length) return { value: `${setsCountText(b.test_sets.length)}, one per line below`, lines: b.test_sets.map(s => `${indent}${testSetLine(s)}`) }
@@ -139,13 +138,13 @@ export function settingTextParts(b: Partial<Board>, name: string, plain: string,
  * numbered line, then each project's; every test set on its own line. Each is cut to `width`. [] for other settings.
  */
 export function settingListLines(b: Partial<Board>, name: string, width = 80): string[] {
-  const cut = (s: string) => ellipsis(oneLine(s), Math.max(10, width))
+  const cut = (s: string) => ellipsis(squash(s), Math.max(10, width))
   const projects = Object.entries(b.projects ?? {})
   if (name === 'test_commands') {
-    const mine = (b.test_commands ?? []).map(oneLine).filter(Boolean)
+    const mine = (b.test_commands ?? []).map(squash).filter(Boolean)
     return [
       ...mine.map((c, i) => cut(`${i + 1}. ${c}`)),
-      ...projects.flatMap(([p, x]) => (x?.test_commands?.length ? x.test_commands.map(oneLine).filter(Boolean).map((c, i) => cut(`${p} ${i + 1}. ${c}`)) : x?.path ? [cut(projectNoTestText(p, x.path))] : [])),
+      ...projects.flatMap(([p, x]) => (x?.test_commands?.length ? x.test_commands.map(squash).filter(Boolean).map((c, i) => cut(`${p} ${i + 1}. ${c}`)) : x?.path ? [cut(projectNoTestText(p, x.path))] : [])),
     ]
   }
   if (name === 'test_sets') return [...(b.test_sets ?? []).map(s => cut(testSetLine(s))), ...projects.flatMap(([p, x]) => (x?.test_sets ?? []).map(s => cut(`${p}: ${testSetLine(s)}`)))]

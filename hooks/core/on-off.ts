@@ -1,5 +1,6 @@
 // Turning things on and off: opening on start, notify (voice, sounds or off), enabled/disabled, and the spoken lines.
 import { DEFAULT_NAME } from '../name'
+import { joinWords } from './text'
 import { type Board, type Notify, notifyKind, NOTIFY_CHOICES, isNotify } from './board-file'
 
 /** Should the board panel open by itself when a session starts? Yes unless the board turned it off. */
@@ -111,7 +112,7 @@ export const offStatusLine = (name: string = DEFAULT_NAME, withName = true, here
 export function spokenDone(ids: string[]): string {
   const xs = [...new Set(ids.map(x => String(x ?? '').trim()).filter(Boolean))]
   if (!xs.length) return ''
-  const list = xs.length === 1 ? xs[0]! : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
+  const list = joinWords(xs)
   return `${list} done`
 }
 
@@ -122,7 +123,7 @@ export const NEEDS_YOU_MARK = '?'
 export function spokenNeedsYou(ids: string[]): string {
   const xs = [...new Set(ids.map(x => String(x ?? '').trim()).filter(Boolean))]
   if (!xs.length) return ''
-  const list = xs.length === 1 ? xs[0]! : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`
+  const list = joinWords(xs)
   return `${list} ${xs.length === 1 ? 'needs' : 'need'} you`
 }
 
