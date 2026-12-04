@@ -64,8 +64,8 @@ export type Command =
   | { kind: 'set'; setting: SettingName; input: SettingsInput }
   | { kind: 'bad'; message: string }
 
-/** The parts of a scout's file /<name>-scout <name> <part> <value> changes: how often it runs, its model, its instructions. */
-export const SCOUT_EDIT_FIELDS = ['every', 'cron', 'model', 'prompt', 'findings', 'projects'] as const
+/** The parts of a scout's file /<name>-scout <name> <part> <value> changes: how often it runs, its agents SDK, its model, its instructions. */
+export const SCOUT_EDIT_FIELDS = ['every', 'cron', 'agents', 'model', 'prompt', 'findings', 'projects'] as const
 export type ScoutEditField = (typeof SCOUT_EDIT_FIELDS)[number]
 
 /** How often a scout made with /<name>-scout <name> new runs, in minutes (the panel's new scout starts with it too). */
@@ -77,11 +77,11 @@ export type DefAction = (typeof DEF_ACTIONS)[number]
 
 /** The parts of a role's or kind's file /<name>-settings role|type <name> edit <field> <value> changes (the lead's
  *  roles and task types tools' fields, in the order the edit pages show them). */
-export const ROLE_EDIT_FIELDS = ['description', 'model', 'skills', 'tools', 'code', 'checklist'] as const
+export const ROLE_EDIT_FIELDS = ['description', 'agents', 'model', 'skills', 'tools', 'code', 'checklist'] as const
 export const KIND_EDIT_FIELDS = ['description', 'workflow', 'body'] as const
 export type DefEditField = (typeof ROLE_EDIT_FIELDS)[number] | (typeof KIND_EDIT_FIELDS)[number]
-/** The fields whose value "none" clears them (a list or the model). */
-export const CLEARED_BY_NONE: readonly DefEditField[] = ['model', 'skills', 'tools']
+/** The fields whose value "none" clears them (a list, the agents SDK or the model). */
+export const CLEARED_BY_NONE: readonly DefEditField[] = ['agents', 'model', 'skills', 'tools']
 /** The fields of a role or a kind. */
 export const defEditFields = (def: 'role' | 'kind'): readonly DefEditField[] => (def === 'role' ? ROLE_EDIT_FIELDS : KIND_EDIT_FIELDS)
 
@@ -184,9 +184,9 @@ export function parseCommand(command: string, args: string, name: string = DEFAU
       if (words.length >= 3 && SCOUT_EDIT_FIELDS.includes(field)) {
         // the value is the rest of the text as typed (the instructions keep their spacing)
         const value = s.replace(/^\S+\s+\S+\s*/, '').trim()
-        return { kind: 'scout-edit', name: id!, field, value: (field === 'model' || field === 'cron') && value.toLowerCase() === 'none' ? '' : value }
+        return { kind: 'scout-edit', name: id!, field, value: (field === 'model' || field === 'cron' || field === 'agents') && value.toLowerCase() === 'none' ? '' : value }
       }
-      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, model <model|none>, findings <auto|backlog|default>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`)
+      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, findings <auto|backlog|default>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`)
     }
     case 'settings': {
       const defWord = (id ?? '').toLowerCase()

@@ -21,6 +21,7 @@ export type RolePageFacts = { names: string[]; changes: RoleChange[] | null; at:
 export const CHANGED_HEADING = 'Changed from built-in'
 
 const NONE = '(none)'
+const DEFAULT_AGENTS = '(default)'
 const SESSION_MODEL = "(session's model)"
 
 /** A text's lines, without Windows line ends ("\r\n" says the same as "\n") or blank lines at its ends. */
@@ -55,6 +56,7 @@ const list = (xs: readonly string[] | undefined) => (xs && xs.length ? xs.join('
 export function roleChanges(builtIn: RoleDef, mine: RoleDef): RoleChange[] {
   const out: RoleChange[] = []
   if (builtIn.description !== mine.description) out.push({ field: 'description', before: builtIn.description, after: mine.description })
+  if ((builtIn.agents ?? '') !== (mine.agents ?? '')) out.push({ field: 'agents', before: builtIn.agents || DEFAULT_AGENTS, after: mine.agents || DEFAULT_AGENTS })
   if ((builtIn.model ?? '') !== (mine.model ?? '')) out.push({ field: 'model', before: builtIn.model || SESSION_MODEL, after: mine.model || SESSION_MODEL })
   if (list(builtIn.skills) !== list(mine.skills)) out.push({ field: 'skills', before: list(builtIn.skills), after: list(mine.skills) })
   if (list(builtIn.tools) !== list(mine.tools)) out.push({ field: 'tools', before: list(builtIn.tools), after: list(mine.tools) })
