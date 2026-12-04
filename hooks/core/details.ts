@@ -174,6 +174,11 @@ export function ordinal(n: number): string {
   return `${n}${end}`
 }
 
+/** T-1413: the heading of a task's "what it has done" text: "Done" only once the task is done, else "Work so far". */
+export function doneHeading(status: SymccStatus): string {
+  return status === 'done' ? 'Done' : 'Work so far'
+}
+
 /**
  * The task page's Priority row (T-966): the task's priority (like Unix nice, lower runs first), and for a task to do
  * its place in line: "next to start" / "2nd in line" among the ready tasks (the same sort as ready(): lower priority
@@ -337,7 +342,7 @@ export function taskCopyText(t: SymccTask, o: { roles?: RoleDef[]; report?: stri
   const kind = kindMark(t)
   const L = [`${t.id}  ${t.title}`, `${STATUS_WORD[t.status]} · ${kind ? `${kind} · ` : ''}${role} · from: ${from}`]
   if ((t as BoardTask).size) L.push(`size: ${sizeText((t as BoardTask).size!)}`)
-  if ((t as BoardTask).done) L.push(`Done: ${(t as BoardTask).done}`)
+  if ((t as BoardTask).done) L.push(`${doneHeading(t.status)}: ${(t as BoardTask).done}`)
   if (og?.why) L.push(`why: ${squash(og.why)}`)
   if (shownNote(t)) L.push(`${stateLabelLower()}: ${shownNote(t)}`)
   L.push('What to do:', t.details.trim() ? t.details.trimEnd() : '(no details)')
