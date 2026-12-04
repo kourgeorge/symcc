@@ -373,7 +373,7 @@ for (const bodyColumns of [40, 80]) {
     await follow(ui, 'settings-roles', vsHref('page', 'roles'))
     const list = await ui.drawn()
     tidy(list, at('roles'))
-    expect(elements(list).filter(n => n.type === 'Button').map(n => n.props?.key).filter(k => !String(k).startsWith('tab-')), at('roles')).toEqual(['role-new'])
+    expect(elements(list).filter(n => n.type === 'Button').map(n => n.props?.key).filter(k => !String(k).startsWith('tab-') && k !== 'vs-logo-press'), at('roles')).toEqual(['role-new'])
     for (const name of ROLE_KIND_PAGES.roles) {
       const link = await ui.find({ key: `roleRow:${name}` })
       expect([link?.type, link?.props.pressableLinks], name).toEqual(['Markdown', [vsHref('role', name)]])
@@ -474,7 +474,7 @@ for (const bodyColumns of [40, 80]) {
     await follow(ui, 'settings-kinds', vsHref('page', 'kinds'))
     const list = await ui.drawn()
     tidy(list, at('kinds'))
-    expect(elements(list).filter(n => n.type === 'Button').map(n => n.props?.key).filter(k => !String(k).startsWith('tab-')), at('kinds')).toEqual(['kind-new'])
+    expect(elements(list).filter(n => n.type === 'Button').map(n => n.props?.key).filter(k => !String(k).startsWith('tab-') && k !== 'vs-logo-press'), at('kinds')).toEqual(['kind-new'])
     for (const name of ROLE_KIND_PAGES.kinds) expect((await ui.find({ key: `kindRow:${name}` }))?.props.pressableLinks, name).toEqual([vsHref('kind', name)])
     // T-918: the same table as the Roles page: NAME, FROM, WORKFLOW, WHAT IT'S FOR
     const cells = async (key: string) => (await ui.find({ key }))?.children?.map(c => texts(c).join('').replace(/\*\*|\[|\]\([^)]*\)/g, ''))

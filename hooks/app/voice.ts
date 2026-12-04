@@ -254,6 +254,32 @@ export async function sayNext(host: Host) {
 }
 
 /**
+ * The owner double-clicked the logo: plays this board's notify sound once (`notify` is the choice in use, the view's notify_now),
+ * so they hear which sound the board has. Plays even when this session doesn't drive the board; never when SYMCC_MUTE is set.
+ * Returns the line to show ('' when it played) and what it ran. Never throws.
+ */
+export async function playBoardSound(host: Host, notify: Notify | undefined): Promise<{ line: string; play: Play | null }> {
+  try {
+    if (await muted(host)) return { line: 'sound is muted', play: null }
+    const can = await playable(host)
+    const n = notifyOf({ notify }, can)
+    if (n === 'off') return { line: 'sound is off', play: null }
+    if (!canPlay(n, can)) return { line: unplayableNote(n, can), play: null }
+    const set = notifySet(n) ?? soundSetFor(S.root)
+    const project = spokenProject(S.root)
+    const text = project ? `${S.N.name}: ${project}` : S.N.name
+    for (const make of (await players(host))[notifyKind(n) as 'sound' | 'voice']) {
+      const c = make(text, false, set)
+      const r = await host.run(c.argv, { timeoutMs: 10_000, ...(c.env ? { env: c.env } : {}) }).catch(() => null)
+      if (r && r.exitCode === 0) return { line: '', play: c }
+    }
+    return { line: `could not play ${n} here`, play: null }
+  } catch {
+    return { line: 'could not play the sound here', play: null }
+  }
+}
+
+/**
  * Plays sound set `set`'s "done" chime once, so the owner hears the set just picked (Settings, notify "sound N").
  * Nothing when this machine has no sound player; never waits, never shows an error.
  */

@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { recordLeadUsage } from './lead-usage-file'
-import { isFinished, makeAsk, settingShown, waitsForFiles, type BoardTask, STATUS_WORD, doneHeading, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, failedOnClash, patchTask, rejectTask, stoppedEntry, stoppedLine, leadAskedLine, waitsForOwner, withTimeline, type TimelineAdd, timelineLineText, type SettingsInput, type SettingChange, testMinutesRefusal, isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, testSetsRefusal, intoOf, crossBranchNotes, type Board, settingSetText, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, endedBy, detailsTooLong, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, isScoutFindings, isTestsWithChanges, kindFor, isAnswered, askMoreTask, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText } from '../board'
+import { isFinished, makeAsk, settingShown, waitsForFiles, type BoardTask, STATUS_WORD, doneHeading, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, failedOnClash, patchTask, rejectTask, stoppedEntry, stoppedLine, leadAskedLine, waitsForOwner, withTimeline, type TimelineAdd, timelineLineText, type SettingsInput, type SettingChange, testMinutesRefusal, isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, testSetsRefusal, intoOf, crossBranchNotes, type Board, settingSetText, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, endedBy, detailsTooLong, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, isScoutFindings, isTestsWithChanges, kindFor, isAnswered, askMoreTask, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText, notifyOf } from '../board'
 import { testsOf, testsLine } from '../core/run-tests'
 import { scoutMemoryFile, linkTaskToScoutRun, knownScouts, isKnownScout, loadScoutRunHistory, scheduleScouts } from './scouts'
 import { scoutFindingsFor, leadScouts } from './scout-edit'
@@ -19,7 +19,7 @@ import { statsHtml, openCommands } from '../core/stats-html'
 import { boardHtml } from '../core/board-html'
 import { doctor } from './doctor'
 import { noteForLead, brief, tellLead } from './tell'
-import { playable, playSample } from './voice'
+import { playable, playSample, playBoardSound } from './voice'
 import { pump, startNow, checkingNow, CHECKING_TEXT, mergingNow, MERGING_TEXT } from './workers'
 import { stopAsked } from './limits'
 import { fullAnswer } from './finish'
@@ -593,6 +593,13 @@ export async function saveSettings($: Host, a: SettingsInput, who: string): Prom
 /** T-970: the settings whose change the lead is told of (ownerSettings): the ones that change the work. */
 const WORK_SETTINGS = new Set(['mode', 'max_parallel', 'test_commands', 'test_sets', 'test_minutes', 'checker', 'scout_findings', 'max_minutes', 'auto_retries', 'tests_with_changes'])
 
+/** The owner double-clicked the logo: plays this board's notify sound once; `line` says what happened ("sound is off", or what played). */
+export async function playOwnerSound($: Host) {
+  const b = await load($)
+  const r = await playBoardSound($, b.notify)
+  return { ...r, line: r.line || `played ${notifyOf(b, await playable($))}` }
+}
+
 /** The owner changes settings (/<name>-settings or the Settings view): the answer to show, e.g. "max_parallel set to 5"; the lead is told too. */
 export async function ownerSettings($: Host, a: SettingsInput, where: string): Promise<string> {
   // the on/off switch is the owner's alone and works like /<name>-disable and /<name>-enable
@@ -602,6 +609,8 @@ export async function ownerSettings($: Host, a: SettingsInput, where: string): P
     const said = enabled ? await enableHere($, t => tellLead($, t)) : await setSymcc($, false)
     return Object.keys(rest).length ? `${said}; ${await ownerSettings($, rest, where)}` : said
   }
+  // a double click on the logo (/<name>-settings sound): plays this board's notify sound once, nothing is saved
+  if (a.play_sound === true) return (await playOwnerSound($)).line
   const r = await saveSettings($, a, 'you')
   if (r.error) return r.error
   // the owner just picked a sound: play its set's chime once so they hear it

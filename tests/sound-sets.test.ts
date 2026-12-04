@@ -5,7 +5,7 @@ import { test } from './reset'
 import { fakeHost } from './fake-host'
 import { S, type PaneView } from '../hooks/app/state'
 import { publish } from '../hooks/app/lead'
-import { type Players, findPlayers, playsFor, playSample, sayDone, sayNext, MAC_SETS, FD_SETS, WIN_SETS } from '../hooks/app/voice'
+import { type Players, findPlayers, playsFor, playSample, playBoardSound, sayDone, sayNext, MAC_SETS, FD_SETS, WIN_SETS } from '../hooks/app/voice'
 import { readOld } from './old-data-fixture'
 import { type SoundSet, SOUND_SETS, SETTING_GROUPS, SETTING_NAMES, applySettings, emptyBoard, groupSummary, leadSettingsText, notifyChoices, notifyOf, parseBoard, readBoard, parseSettingValue, settingChoices, settingValue, settingsText, soundNotify, soundSetFor } from '../hooks/board'
 
@@ -176,6 +176,32 @@ test("playing a sample plays the set's done chime once, and nothing where there 
   expect(ran.filter(a => a[0] === 'afplay')).toEqual([['afplay', `${MAC}/${MAC_SETS[3][0]}.aiff`]])
   const none = machine('Darwin', [], [])
   expect(await playSample(none.$, 2)).toBe(null)
+})
+
+test("a double click on the logo plays this board's sound now (T-1434)", async () => {
+  S.root = '/x/web-app'
+  S.driving = false
+  // sound 3 on macOS: the set's done chime, even in a session that doesn't drive
+  const { $, ran } = machine('Darwin', ['afplay', 'say'], ALL_MAC)
+  const r = await playBoardSound($, 'sound 3')
+  expect(r).toEqual({ line: '', play: { argv: ['afplay', `${MAC}/${MAC_SETS[3][0]}.aiff`] } })
+  expect(ran.filter(a => a[0] === 'afplay')).toEqual([['afplay', `${MAC}/${MAC_SETS[3][0]}.aiff`]])
+  // voice: says the name and the project
+  const said = await playBoardSound($, 'voice')
+  expect(said.play).toEqual({ argv: ['say', '-r', '200', 'symcc: web app'] })
+  // off: nothing runs, the line says so
+  const before = ran.length
+  expect(await playBoardSound($, 'off')).toEqual({ line: 'sound is off', play: null })
+  expect(ran.length).toBe(before)
+  // muted (SYMCC_MUTE): nothing plays
+  const quiet = machine('Darwin', ['afplay'], ALL_MAC)
+  const mutedHost = { ...quiet.$, env: async (n: string) => (n === 'SYMCC_MUTE' ? '1' : undefined) } as typeof quiet.$
+  expect((await playBoardSound(mutedHost, 'sound 3')).play).toBe(null)
+  expect(quiet.ran.filter(a => a[0] === 'afplay')).toEqual([])
+  // a machine with no player says why
+  const none = machine('Darwin', [], [])
+  const nope = await playBoardSound(none.$, 'sound 2')
+  expect([nope.play, nope.line.length > 0]).toEqual([null, true])
 })
 
 test('a queued chime plays the set its notify names', async () => {

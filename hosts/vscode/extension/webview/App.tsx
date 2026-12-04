@@ -10,6 +10,7 @@ import { LEAD_AGENT, addStep } from '../../steps'
 import { ask, onMessage, tell } from './bridge'
 import { LeadChat, useDismiss } from './chat'
 import { GuidePage } from './guide'
+import { LOGO_PLAY_MS, logoClicks } from './logo'
 import { SettingsPage } from './settings'
 import { Icon, IdleNote, Mark, Markdown, STATION_WORD, ago, duration, tokensWord, useNow } from './parts'
 import { TaskSession, latestStep, openSession, stepIcon, stepWords } from './session'
@@ -198,8 +199,20 @@ export function App() {
 
 function Header({ view, page, onToggle, onSay }: { view: PanelView; page: Page; onToggle: (p: Exclude<Page, TabPage>) => void; onSay: Say }) {
   const c = view.counts
+  const [playing, setPlaying] = useState(false)
+  // a double click on the logo: the engine plays this board's sound (/symcc-settings sound), the logo bounces for a second
+  const click = useRef(
+    logoClicks(() => {
+      setPlaying(true)
+      setTimeout(() => setPlaying(false), LOGO_PLAY_MS)
+      ask({ type: 'command', name: 'symcc-settings', args: 'sound' }).then(t => t && onSay(t.split('\n')[0] ?? t), (e: Error) => onSay(e.message, true))
+    }),
+  )
   return (
     <div className="head">
+      <button type="button" className={`head-logo${playing ? ' playing' : ''}`} title="Double-click to hear this board's sound" aria-label="symcc" onClick={() => click.current()}>
+        {'\u{1D11E}'}
+      </button>
       <span className="head-project" title={view.branch ? `New tasks merge into ${view.branch}` : undefined}>
         <b>{view.project}</b>
         {view.branch && (
