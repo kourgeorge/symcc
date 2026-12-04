@@ -522,7 +522,7 @@ function prevNext(page: Page): string {
   return `<nav class="prev-next" aria-label="Previous and next page">${box(NAV[k - 1], 'prev', 'Previous')}${box(NAV[k + 1], 'next', 'Next')}</nav>`
 }
 
-function render(page: Page, body: string, f: { header: string; footer: string }, head = ''): string {
+function render(page: Page, body: string, f: { header: string; footer: string }, head = '', isPost = false): string {
   const depth = page.out.split('/').length - 1
   const up = '../'.repeat(depth)
   // the page's own header link is marked
@@ -531,10 +531,10 @@ function render(page: Page, body: string, f: { header: string; footer: string },
   const toc = tocHtml(tocItems(body))
   const docs = isDoc(page.out) ? docsNav(page) : { fold: '', side: '' }
   const pn = prevNext(page)
-  const main = `<main class="doc">
+  const main = `<main class="${isPost ? 'doc post' : 'doc'}">
 ${docs.fold}${toc.fold}${body}${pn ? `\n${pn}` : ''}
 </main>`
-  const cls = ['doc-wrap', docs.side && 'with-docs', toc.side && 'with-toc'].filter(Boolean).join(' ')
+  const cls = ['doc-wrap', isPost && 'post-wrap', docs.side && 'with-docs', toc.side && 'with-toc'].filter(Boolean).join(' ')
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -667,16 +667,20 @@ export function build(root: string, out: string): string[] {
     if (page === WHATS_NEW) { const t = timeline(releases(md), ctx); body = t.body; md = t.md } else body = blocks(md.split('\n'), ctx)
     if (md.includes('{{stats:')) body = fillStats(body, needStats(page.src), 'html', true)
     let head = ''
+    let isPost = false
     if (post >= 0) {
       const p = posts[post]!
       const newer = posts[post - 1]
       const older = posts[post + 1]
-      const link = (q: Post, label: string) => `<a href="${escapeHtml(q.slug)}.html">${label}: ${escapeHtml(q.title)}</a>`
-      body = body.replace(/<\/h1>/, `</h1>\n<p class="post-date">${longDate(p.date)}</p>`)
-      body += `\n<p class="post-nav">${[older && link(older, 'Previous'), newer && link(newer, 'Next')].filter(Boolean).join(' · ')}</p>`
+      const card = (q: Post | undefined, cls: string, label: string) =>
+        q ? `<a class="${cls}" href="${escapeHtml(q.slug)}.html"><span class="label">${label}</span><span class="title">${escapeHtml(q.title)}</span></a>` : ''
+      // the date and reading time sit under the title; the italic summary line right after is the dek
+      body = body.replace(/<\/h1>\n(<p><em>)?/, (_, em: string | undefined) => `</h1>\n<p class="post-date"><time datetime="${p.date}">${longDate(p.date)}</time> · ${p.minutes} min read</p>\n${em ? '<p class="dek"><em>' : ''}`)
+      body += `\n<nav class="prev-next post-nav" aria-label="Previous and next post">${card(older, 'prev', '← Previous')}${card(newer, 'next', 'Next →')}</nav>\n<p class="all-posts"><a href="index.html">All posts</a></p>`
       head = `${RSS_LINK}\n`
+      isPost = true
     }
-    writeFileSync(file, render(page, body, f, head))
+    writeFileSync(file, render(page, body, f, head, isPost))
     written.push(page.out)
     writeFileSync(join(out, mdOut(page)), mdCopy(md.includes('{{stats:') ? fillStats(md, needStats(page.src), 'md') : md, { ...ctx, md: true }))
   }

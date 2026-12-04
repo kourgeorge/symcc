@@ -128,12 +128,15 @@ else
   grep -q '26 Nov 2026' "$b/index.html" || bad "blog index: no date"
   grep -q 'The first summary &amp; more.' "$b/index.html" || bad "blog index: no summary"
   grep -q 'rel="alternate" type="application/rss+xml"' "$b/index.html" "$b/new-one.html" || bad "blog: no RSS link in head"
-  grep -q '5 Jan 2026' "$b/old-one.html" || bad "post page: no date"
-  grep -q 'Next: Middle' "$b/old-one.html" || bad "oldest post: no next link"
-  grep -q 'Previous' "$b/old-one.html" && bad "oldest post has a previous link"
-  grep -q 'Previous: Old one' "$b/middle.html" && grep -q 'Next: New one' "$b/middle.html" || bad "middle post: prev/next links wrong"
-  grep -q 'Previous: Middle' "$b/new-one.html" || bad "newest post: no previous link"
-  grep -q 'Next' "$b/new-one.html" && bad "newest post has a next link"
+  grep -q 'class="post-date"><time datetime="2026-01-05">5 Jan 2026</time> · 1 min read' "$b/old-one.html" || bad "post page: no meta line with date and min read"
+  grep -q '<main class="doc post">' "$b/old-one.html" || bad "post page: no post marker"
+  grep -q '<main class="doc post">' "$tmp/blog/tasks.html" && bad "docs page has the post marker"
+  grep -q '<a class="next" href="middle.html"><span class="label">Next →</span><span class="title">Middle</span>' "$b/old-one.html" || bad "oldest post: no next card"
+  grep -q 'class="prev"' "$b/old-one.html" && bad "oldest post has a previous card"
+  grep -q '<a class="prev" href="old-one.html"><span class="label">← Previous</span><span class="title">Old one</span>' "$b/middle.html" && grep -q '<a class="next" href="new-one.html">' "$b/middle.html" || bad "middle post: prev/next cards wrong"
+  grep -q '<a class="prev" href="middle.html">' "$b/new-one.html" || bad "newest post: no previous card"
+  grep -q 'class="next"' "$b/new-one.html" && bad "newest post has a next card"
+  grep -q '<a href="index.html">All posts</a>' "$b/new-one.html" || bad "post page: no All posts link"
   bun -e '
     const x = require("fs").readFileSync(process.argv[1], "utf8")
     const items = x.match(/<item>[\s\S]*?<\/item>/g) ?? []
