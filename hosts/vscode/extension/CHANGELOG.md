@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.1
+
+- Carries symcc 0.7.1: a Test commands page in Settings, sound sets 4 to 7, and fixes (see symcc's CHANGELOG).
+
 ## 0.7.0
 
 - Your own models. **symcc: Add a model provider…** adds an OpenAI-compatible server (vLLM, LiteLLM, LM Studio, a

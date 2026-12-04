@@ -2,7 +2,7 @@
   "name": "symcc",
   "displayName": "symcc",
   "description": "Lead a team of coding agents from one chat: the symcc board and its lead, in VS Code and Cursor. Runs the symcc you install with Claude Code, Copilot CLI or OpenCode.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "publisher": "kourgeorge",
   "license": "MIT",
   "icon": "media/icon.png",

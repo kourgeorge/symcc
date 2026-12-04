@@ -4,6 +4,30 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.1 (2026-12-04)
+
+### Added
+- Settings has a Test commands page on every board (terminal, VS Code and OpenCode), like Test sets: one numbered command per line, the board's first and then each project's, with add, edit, delete and **Edit as list**.
+- Four more alert sound sets: `notify` now takes `sound 4` to `sound 7`, each with its own "done" and "needs you" chime. A project with no choice still gets one of sets 1 to 3, so no project changes sound.
+- Every commit symcc makes ends with the line `♪ Created with [symcc](https://github.com/kourgeorge/symcc)` (with the plugin's own name if you renamed it).
+- When the board panel is closed, the band above the prompt says how to open it: `board closed · /symcc or [ open board ]` in Claude Code, `board closed · /symcc-board, ctrl+p or click here` in OpenCode. The hint gives way to the summary, and goes once the panel is drawn.
+- Docs: a "From your phone" section in [docs/clients.md](docs/clients.md) lists the ways to use the computer's running symcc from a phone today.
+
+### Changed
+- The Settings rows for test commands and test sets show a short summary (`none`, `3 commands: <first>…`, `2 sets: code, site`), and the help under them lists one numbered line each, not raw JSON.
+- On the terminal and OpenCode, the banner's first line is just `symcc v<version> · <board name>`, without the folder.
+- A task's summary on its page is headed "Work so far" until the task is done, and "Done" after.
+- Website: blog posts and the post list are easier to read, like articles.
+
+### Fixed
+- **Edit as list** on the Test commands page refuses a command with a line break: a test command is one line.
+- On the Test commands and Test sets pages, `n` and `r` use the project of the line under the cursor, including its "+ New" and "Edit as list/JSON" lines.
+- Agent reports stay muted when the plugin is renamed (a name with a `.`, or a long name that gets cut).
+- Keep as a note: the new docs task also adds the note to `docs/research/index.md`, waits for other open tasks that edit that index (but not for backlog tasks), and looks for existing notes in the task's own project repo.
+- The board no longer says "driven by another session" by mistake while this window is still claiming the lead, or after a reload (seen on OpenCode), and after a failed claim at start it no longer says this window drives.
+- On OpenCode, answering a question on the board closes the question form in the chat.
+- Some host and speed tests that sometimes failed on a busy machine are now stable.
+
 ## 0.7.0 (2026-12-02)
 
 ### Added
