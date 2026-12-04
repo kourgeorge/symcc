@@ -277,6 +277,41 @@ test('T-1391: Edit as list has the commands as JSON, a bad text is refused, a go
 
 // ---------------- VS Code's page ----------------
 
+test('T-1409: n and r use the cursor\'s project: on its + New or Edit as list line they open that project\'s page, on a board line the board\'s', async ($, on) => {
+  on('ui.focus', { plugin: '*' }, () => ({}))
+  const { ui, saved } = await open($, on, 'terminal')
+  const focus = (element: string) => $.ui.focus({ component: 'Pane', requestId: PANE.requestId, plugin: 'symcc', element, origin: { kind: 'person' } })
+  // n on api's + New line: a new command for api, saved to api
+  await focus('testcmd-new:api')
+  await ui.press({ key: 'testcmd-new-key' })
+  expect(await pageText(ui)).toContain('Project api')
+  await ui.input({ key: 'testcmd-command', text: 'pytest', kind: 'change' })
+  await ui.press({ key: 'testcmd-save' })
+  expect(saved().projects!.api).toEqual({ path: '/p/api', test_commands: ['pytest'] })
+  expect(saved().test_commands).toEqual(THREE)
+  // r on api's Edit as list line: api's list
+  await focus('testcmd-raw:api')
+  await ui.press({ key: 'testcmd-raw-key' })
+  expect(await pageText(ui)).toContain('Project api')
+  expect((await ui.find({ key: 'testcmd-raw' }))?.props.value).toBe(JSON.stringify(['pytest']))
+  await ui.input({ key: 'testcmd-raw', text: '["pytest", "ruff check"]', kind: 'change' })
+  await ui.press({ key: 'testcmd-raw-save' })
+  expect(saved().projects!.api!.test_commands).toEqual(['pytest', 'ruff check'])
+  expect(saved().test_commands).toEqual(THREE)
+  // on a board line, and on the board's own + New and Edit as list lines, they go to the board
+  await focus('testcmd::1')
+  await ui.press({ key: 'testcmd-new-key' })
+  expect(await pageText(ui)).toContain('Board')
+  expect(await pageText(ui)).not.toContain('Project api')
+  await ui.press({ key: 'testcmd-cancel' })
+  await focus('testcmd-raw:')
+  await ui.press({ key: 'testcmd-raw-key' })
+  expect((await ui.find({ key: 'testcmd-raw' }))?.props.value).toBe(JSON.stringify(THREE))
+  await ui.unmount()
+})
+
+// ---------------- VS Code's page ----------------
+
 test('T-1391: in VS Code the Test commands row is a link; the page lists a numbered plain line per command, each project\'s group, nothing cut', async ($, on) => {
   const { ui } = await open($, on, 'vscode')
   const text = await pageText(ui)

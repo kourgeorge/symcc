@@ -26,6 +26,27 @@ export function workerName(name: string, id: string): string {
   return agentSafeName(`${name}-${id}`)
 }
 
+/**
+ * Whether `from` (the sender in an agent-message frame) is the name of one of the plugin's own workers, checkers or
+ * scouts, exactly as agentSafeName makes them: a "." in the plugin's name becomes "-", and a long name (or the id
+ * after it) is cut at 64 characters. A number the host added at the end ("symcc-T-3-2") is allowed.
+ */
+export function isOwnAgentName(name: string, from: string): boolean {
+  const head = String(name ?? '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[-_]+/, '')
+  const parsed = from.startsWith(`${head}-T-`) ? from.slice(head.length + 3).match(/^\d*/)![0] : ''
+  // a long id stands in when the cut at 64 characters hides the whole id
+  const own = (n: string) => [parsed, '0'.repeat(20)].some(id => !!id && (n === agentSafeName(`${name}-T-${id}`) || n === agentSafeName(`${name}-T-${id}-checker`)))
+  if (own(from) || own(from.replace(/-\d+$/, ''))) return true
+  const scout = `${head}-scout-`
+  if (from.startsWith(scout)) return from.length > scout.length && from === agentSafeName(from)
+  return from === agentSafeName(`${name}-scout-x`)
+}
+
+/** Whether `from` is the name of the plugin's hidden starter agent, as it is named or as agentSafeName makes it. */
+export function isStarterName(name: string, from: string): boolean {
+  return from === `${name}-starter` || from === agentSafeName(`${name}-starter`)
+}
+
 /** A worker's agent description: the task title only (the name has the id), cut to fit. */
 export function workerDescription(title: string): string {
   return String(title ?? '').replace(/\s+/g, ' ').trim().slice(0, AGENT_DESCRIPTION_CHARS)

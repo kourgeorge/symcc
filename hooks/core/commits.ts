@@ -1,6 +1,6 @@
 // The commits of a task and the commit message.
 import type { SymccRun, SymccTask } from '../../types'
-import { DEFAULT_NAME } from '../name'
+import { DEFAULT_NAME, cleanName } from '../name'
 import { type ChangeSize, isSha } from './board-file'
 import { originOf } from './origin'
 import { ellipsis } from './text'
@@ -61,9 +61,16 @@ export function trailerPrefix(name: string = DEFAULT_NAME): string {
   return n[0]!.toUpperCase() + n.slice(1)
 }
 
+/** The line in the body of every commit symcc makes (like Claude Code's): "♪ Created with [symcc](https://github.com/kourgeorge/symcc)", with the plugin's cleaned name. */
+export const createdWithLine = (name: string = DEFAULT_NAME): string => `♪ Created with [${cleanName(name)}](https://github.com/kourgeorge/symcc)`
+
+/** The message of the first commit symcc makes in a repo. */
+export const initialCommitMessage = (name: string = DEFAULT_NAME): string => `Initial commit (by ${cleanName(name)})\n\n${createdWithLine(name)}\n`
+
 /**
  * The message of a commit symcc makes for task `t`: the first line (`subject`, by default
- * "T-x: title"), a blank line, then git trailers that `git log --format=%(trailers)` reads:
+ * "T-x: title"), a blank line, the worker's "Done:" text (when there is one), the "Created with"
+ * line (createdWithLine), a blank line, then git trailers that `git log --format=%(trailers)` reads:
  *   Symcc-Task: T-73
  *   Symcc-From: owner | scout <name> | T-12 (split) | lead | unknown
  *   Symcc-Why: <the task's why on one line, cut to ~200 characters>
@@ -82,7 +89,7 @@ export function commitMessage(t: Pick<SymccTask, 'id' | 'title' | 'attempts'> & 
   const trailers = [`${k}-Task: ${id}`, `${k}-From: ${originTag(t)}`, ...(why ? [`${k}-Why: ${why}`] : []), ...(tryNo ? [`${k}-Try: ${tryNo}`] : [])]
   // T-1080: what the whole task has done so far (the worker's "Done:" line), in the body above the trailers
   const done = oneLine(o.done, 300)
-  return `${subject}\n\n${done ? `${done}\n\n` : ''}${trailers.join('\n')}\n`
+  return `${subject}\n\n${done ? `${done}\n\n` : ''}${createdWithLine(o.name)}\n\n${trailers.join('\n')}\n`
 }
 
 /** T-1080: git's `--shortstat` text ("25 files changed, 539 insertions(+), 3722 deletions(-)") as a size; undefined when it has no change. */

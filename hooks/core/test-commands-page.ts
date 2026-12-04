@@ -92,6 +92,11 @@ export function parseTestCommandId(id: string): { scope: string; index: number }
   if (!m) return null
   return m[1] ? { scope: m[2]!, index: -1 } : m[3] !== undefined ? { scope: m[2]!, index: Number(m[3]) } : null
 }
+/** The scope of the group a line belongs to: a command line, "+ New command" or "Edit as list" ("testcmd-raw:web"); null for any other id (the board's lines give ''). */
+export function testCommandCursorScope(id: string): string | null {
+  const m = /^testcmd(?:-new|-raw)?:([^:]*)/.exec(id)
+  return m ? m[1]! : null
+}
 
 /** The keys at the bottom of the page. */
 export const testCommandsKeys = (): KeyHint[] => [

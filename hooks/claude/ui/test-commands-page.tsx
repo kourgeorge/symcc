@@ -17,7 +17,7 @@ import { simplePageHeader } from './page-header'
 import { CURSOR_MARK, TABLE_INDENT } from '../../core/def-table'
 import {
   TEST_COMMANDS_ABOUT, TEST_COMMANDS_TITLE, TEST_COMMAND_LABEL, TEST_COMMAND_HELP, RAW_TEST_COMMANDS_TEXT, RAW_TEST_COMMANDS_HELP, NEW_TEST_COMMAND_TEXT, NO_TEST_COMMANDS_TEXT,
-  testCommandGroups, testCommandsCountText, testCommandsLayout, testCommandCells, testCommandCellTone, testCommandId, newTestCommandId, testCommandsKeys, deleteTestCommandAsk, testCommandFullText, type TestCommandGroup,
+  testCommandGroups, testCommandsCountText, testCommandsLayout, testCommandCells, testCommandCellTone, testCommandId, newTestCommandId, testCommandsKeys, deleteTestCommandAsk, testCommandFullText, testCommandCursorScope, type TestCommandGroup,
 } from '../../core/test-commands-page'
 import { testCommandsView, openTestCommand, startNewTestCommand, startRawTestCommands, closeTestCommandPage, saveTestCommandPage, deleteOpenTestCommand, saveRawTestCommands, resetTestCommandsView } from '../../app/test-commands'
 import { testCommandsPageVs } from './vscode-test-commands'
@@ -125,6 +125,7 @@ export function testCommandsPage($: $, pane: PaneParts) {
     const i = m ? Number(m[2]) : -1
     return g?.commands[i] !== undefined ? { g, i } : undefined
   })()
+  const cursorScope = groups.find(g => g.scope === testCommandCursorScope(arrows.focused ?? ''))?.scope ?? ''
   // the focused command in full, under the table (a long one is cut in its line)
   const full = focusedCommand ? testCommandFullText(groups.find(g => g === focusedCommand.g)!.rows[focusedCommand.i]!) : ''
   return (
@@ -136,8 +137,8 @@ export function testCommandsPage($: $, pane: PaneParts) {
       {groups.flatMap(group)}
       {full ? <Text key="testcmd-full" wrap="wrap" color={C('text')}>{full}</Text> : null}
       <Box key="testcmd-hidden-keys" display="none">
-        <Button key="testcmd-new-key" label="n" hotkey="n" onPress={() => startNewTestCommand(host, focusedCommand?.g.scope ?? '')} />
-        <Button key="testcmd-raw-key" label="r" hotkey="r" onPress={act(() => startRawTestCommands(host, focusedCommand?.g.scope ?? ''))} />
+        <Button key="testcmd-new-key" label="n" hotkey="n" onPress={() => startNewTestCommand(host, cursorScope)} />
+        <Button key="testcmd-raw-key" label="r" hotkey="r" onPress={act(() => startRawTestCommands(host, cursorScope))} />
         <Button key="testcmd-delete-key" label="x" hotkey="x" onPress={() => void (focusedCommand && (openTestCommand(host, focusedCommand.g.scope, focusedCommand.g.commands[focusedCommand.i]!, focusedCommand.i), (v.confirmDelete = true), redraw()))} />
       </Box>
       {footer(testCommandsKeys(), 'testcmds-keys')}

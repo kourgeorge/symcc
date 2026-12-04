@@ -299,6 +299,42 @@ test('T-1361: Edit as JSON is one extra choice: its box has the sets as JSON, a 
 
 // ---------------- VS Code's page ----------------
 
+test('T-1409: n and r use the cursor\'s project: on its + New or Edit as JSON line they open that project\'s page, on a board line the board\'s', async ($, on) => {
+  on('ui.focus', { plugin: '*' }, () => ({}))
+  const { ui, saved } = await open($, on, 'terminal')
+  const focus = (element: string) => $.ui.focus({ component: 'Pane', requestId: PANE.requestId, plugin: 'symcc', element, origin: { kind: 'person' } })
+  // n on api's + New line: a new set for api, saved to api
+  await focus('testset-new:api')
+  await ui.press({ key: 'testset-new-key' })
+  expect(await pageText(ui)).toContain('Project api')
+  await ui.input({ key: 'testset-name', text: 'api-tests', kind: 'change' })
+  await ui.input({ key: 'testset-commands', text: 'npm run api', kind: 'change' })
+  await ui.press({ key: 'testset-save' })
+  expect(saved().projects!.api!.test_sets).toEqual([{ name: 'api-tests', commands: ['npm run api'] }])
+  expect(saved().test_sets).toEqual([SITE, ALL])
+  // r on api's Edit as JSON line: api's list
+  await focus('testset-raw:api')
+  await ui.press({ key: 'testset-raw-key' })
+  expect(await pageText(ui)).toContain('Project api')
+  expect((await ui.find({ key: 'testset-raw' }))?.props.value).toBe(JSON.stringify([{ name: 'api-tests', commands: ['npm run api'] }]))
+  await ui.input({ key: 'testset-raw', text: '[{"name": "one", "commands": ["x"]}]', kind: 'change' })
+  await ui.press({ key: 'testset-raw-save' })
+  expect(saved().projects!.api!.test_sets).toEqual([{ name: 'one', commands: ['x'] }])
+  expect(saved().test_sets).toEqual([SITE, ALL])
+  // on a board line, and on the board's own Edit as JSON line, they go to the board
+  await focus('testset::1')
+  await ui.press({ key: 'testset-new-key' })
+  expect(await pageText(ui)).toContain('Board')
+  expect(await pageText(ui)).not.toContain('Project api')
+  await ui.press({ key: 'testset-cancel' })
+  await focus('testset-raw:')
+  await ui.press({ key: 'testset-raw-key' })
+  expect((await ui.find({ key: 'testset-raw' }))?.props.value).toBe(JSON.stringify([SITE, ALL]))
+  await ui.unmount()
+})
+
+// ---------------- VS Code's page ----------------
+
 test('T-1361: in VS Code the Test sets row is a link; the page lists a line per set, each project\'s group, and keeps no key hints', async ($, on) => {
   const { ui } = await open($, on, 'vscode')
   const text = await pageText(ui)

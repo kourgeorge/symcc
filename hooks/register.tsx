@@ -22,6 +22,7 @@ import { popupCall } from './app/questions'
 import { spawnFailedText, shellCwd } from './core/path-guard'
 import { DEFAULT_NAME, cleanName } from './name'
 import { drainStarts, leadTurn, starterEnded } from './app/starts'
+import { isOwnAgentName, isStarterName } from './core/agents'
 import { findRoot } from './app/store'
 import { renderAbovePrompt } from './claude/ui/above-prompt'
 import { arrowMove, noteFocus } from './claude/ui/arrows'
@@ -116,12 +117,12 @@ export const register: Register = on => {
   })
 
   // Only the message's own opening frame counts (a report that quotes the starter's frame must still arrive).
-  const starterFrame = (text: string) => text.replace(/^\s*Another Claude session sent a message:\s*/, '').trimStart().startsWith(`<agent-message from="${S.N.name}-starter"`)
+  const starterFrame = (text: string) => isStarterName(S.N.name, fromOf(text))
 
-  const agentReportFrame = (text: string) => {
-    const name = S.N.name.replace(/[^\w-]/g, '\\$&')
-    return new RegExp(`^\\s*(?:Another Claude session sent a message:\\s*)?<agent-message from="${name}-(?:T-\\d+(?:-checker)?(?:-\\d+)?|scout-[\\w-]+)"`).test(text)
-  }
+  // The sender named in the message's own opening frame ('' when it does not open with one).
+  const fromOf = (text: string) => text.replace(/^\s*Another Claude session sent a message:\s*/, '').trimStart().match(/^<agent-message from="([^"]*)"/)?.[1] ?? ''
+
+  const agentReportFrame = (text: string) => isOwnAgentName(S.N.name, fromOf(text))
 
   // The owner's typed prompt (terminal or phone/web bridge); slash commands, hidden prompts and symcc's own board updates are left out.
   on('prompt.submit', async ($, e, next) => {
