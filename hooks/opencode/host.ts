@@ -80,6 +80,26 @@ export type OpencodeHostOptions = {
   agents?: Host['agents']
   /** the lead (default: a stub; a board update goes nowhere) */
   lead?: Host['lead']
+  /** T-1417: whether this copy still runs the engine; a stopped copy writes no view file (default: always) */
+  live?: () => boolean
+}
+
+/**
+ * T-1417: nodeClock for a copy that can be stopped by a reload (`live()` false): a repeating timer that goes off after the
+ * stop cancels itself and does nothing. The copy's cleanup (sessionEnd) can't reach every beat (e.g. the merge
+ * heartbeat of a task being finished), and one left running would keep rewriting the board for the new copy.
+ */
+function stoppedStopsBeats(live: () => boolean): Host['clock'] {
+  return {
+    ...nodeClock,
+    every(ms, fn) {
+      const t: { cancel(): void } = nodeClock.every(ms, () => {
+        if (live()) fn()
+        else t.cancel()
+      })
+      return t
+    },
+  }
 }
 
 /** The Host for one copy of the OpenCode plugin, for folder `o.dir`. */
@@ -108,7 +128,7 @@ export function opencodeHost(o: OpencodeHostOptions): Host {
     fs: nodeFs,
     processes: nodeProcesses,
     run: withWindowsTools(runCommand),
-    clock: nodeClock,
+    clock: o.live ? stoppedStopsBeats(o.live) : nodeClock,
     ui: {
       ...noUi,
       toast: text => say(text),
@@ -116,6 +136,6 @@ export function opencodeHost(o: OpencodeHostOptions): Host {
     },
   }
   // the board view for the TUI part, which runs apart from the engine: every publish also writes .<name>/view.json (view.ts)
-  host.ui.panel = viewFilePanel(host)
+  host.ui.panel = viewFilePanel(host, o.live)
   return host
 }

@@ -76,6 +76,7 @@ async function claimLeadNow(host: Host, fresh: boolean): Promise<boolean> {
   await refreshMe(host)
   // T-793: a window turned off here never drives (nor takes driving back)
   if (S.offHere || S.fresh) {
+    S.claiming = false
     S.driving = false
     return false
   }
@@ -87,6 +88,7 @@ async function claimLeadNow(host: Host, fresh: boolean): Promise<boolean> {
     if (drivesAfter(m)) await writeLead(host, beatText(text, S.me, Date.now(), S.activeAt, await host.session.name?.().catch(() => undefined)))
     return [m, text] as const
   })
+  S.claiming = false
   // the owner asked another session to drive (/<name>-drive): stop the workers here, then hand lead.json over
   if (move === 'handover') {
     await stepDown(host, leadBefore)
@@ -354,6 +356,7 @@ export async function releaseLead(host: Host) {
   if (S.fresh) return // T-795: a new project has no lead.json and gets none
   const was = S.driving
   S.driving = false
+  S.claiming = false
   await locked(host, async () => {
     const text = await readLeadText(host)
     const l = parseLead(text)
@@ -536,7 +539,7 @@ async function publishView(host: Host, b: Board) {
   const team = todayTeam(host, [...scoutState.keys()]).team
   // T-761: each task page's Branch section, read the same way (OpenCode's panel draws only what the view holds)
   const task_branches = taskBranchesView(host, b).facts
-  const v: PaneView = { tasks: b.tasks, working, scouts: [...scoutState.values()].map(s => (s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s)), mode: modeOf(b), test_commands: b.test_commands, ...(b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}), ...(b.test_sets?.length ? { test_sets: b.test_sets } : {}), home_branch: own, ...(S.newerVersion ? { newer_version: S.newerVersion } : {}), ...(b.name ? { board_name: b.name } : {}),...(branch !== own ? { branch_line: branch } : {}), max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...(b.archived ? { archived: b.archived } : {}), ...(b.archived_done?.length ? { archived_done: b.archived_done } : {}), open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, notify_choices: notifyChoices(can), on_here: onHere(b), ...(!S.driving && S.driver ? { driver: S.driver } : {}), ...(S.offHere ? { off_here: 'off' as const } : S.fresh ? { off_here: 'new' as const } : {}), driving: S.driving, branch_note, ...(size_note ? { size_note } : {}), git_state: S.gitState, ...(S.gitInstall ? { git_install: S.gitInstall } : {}), plan_mode: inPlan(S.plan), ...(branches ? { branches } : {}), ...(team ? { today_team: team } : {}), ...(Object.keys(task_branches).length ? { task_branches } : {}), ...(openQuestions(b).length ? { questions: openQuestions(b) } : {}) }
+  const v: PaneView = { tasks: b.tasks, working, scouts: [...scoutState.values()].map(s => (s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s)), mode: modeOf(b), test_commands: b.test_commands, ...(b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}), ...(b.test_sets?.length ? { test_sets: b.test_sets } : {}), home_branch: own, ...(S.newerVersion ? { newer_version: S.newerVersion } : {}), ...(b.name ? { board_name: b.name } : {}),...(branch !== own ? { branch_line: branch } : {}), max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...(b.archived ? { archived: b.archived } : {}), ...(b.archived_done?.length ? { archived_done: b.archived_done } : {}), open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, notify_choices: notifyChoices(can), on_here: onHere(b), ...(!S.driving && S.driver ? { driver: S.driver } : {}), ...(S.offHere ? { off_here: 'off' as const } : S.fresh ? { off_here: 'new' as const } : {}), driving: S.driving || S.claiming, branch_note, ...(size_note ? { size_note } : {}), git_state: S.gitState, ...(S.gitInstall ? { git_install: S.gitInstall } : {}), plan_mode: inPlan(S.plan), ...(branches ? { branches } : {}), ...(team ? { today_team: team } : {}), ...(Object.keys(task_branches).length ? { task_branches } : {}), ...(openQuestions(b).length ? { questions: openQuestions(b) } : {}) }
   // T-891: the view as it is stored (trimmed by slimView), worked out once here and written as it is: the owner is
   // told when trimming had to leave tasks out of the panel
   const fit = fitView(host, v)
@@ -560,7 +563,7 @@ async function publishView(host: Host, b: Board) {
   // Disabled: "disabled · /symcc-enable to turn it back on" without the name, as Claude Code puts "symcc: " in front; its status line
   // takes plain text only (no colors), so the command can't stand out there.
   const facts = { tasks: b.tasks, questions: b.questions, scouts: v.scouts, home_branch: branch, branch_note, mode: modeOf(b) }
-  showStatus(host, () => (onHere(b) ? statusLine(facts, S.driving, { plan: inPlan(S.plan), nowMs: Date.now(), width: statusRoom(S.N.name), ...(!S.driving && S.driver ? { driver: S.driver } : {}) }) : offStatusLine(S.N.name, false, S.offHere ? 'off' : S.fresh ? 'new' : false)))
+  showStatus(host, () => (onHere(b) ? statusLine(facts, S.driving || S.claiming, { plan: inPlan(S.plan), nowMs: Date.now(), width: statusRoom(S.N.name), ...(!S.driving && S.driver ? { driver: S.driver } : {}) }) : offStatusLine(S.N.name, false, S.offHere ? 'off' : S.fresh ? 'new' : false)))
 }
 
 /** T-902: what /<name>-status draws for board `b`: the Live tab's fields of the view publish() writes, from the same

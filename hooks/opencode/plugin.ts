@@ -173,7 +173,7 @@ export function symccServer(o: ServerOptions = {}): OcServerPlugin {
         const title = id ? (await ctx.session.get({ sessionID: id })).title?.trim() : undefined
         return title && !/^(new session|child session) - /i.test(title) ? title : undefined
       }
-      const host = (o.host ?? opencodeHost)({ name, ...o.hostOptions,...(agents ? { agents } : {}), ...(leadApi ? { lead: leadApi } : {}), dir })
+      const host = (o.host ?? opencodeHost)({ name, live: () => running, ...o.hostOptions,...(agents ? { agents } : {}), ...(leadApi ? { lead: leadApi } : {}), dir })
       ref.host = host
       const say = (text: string) => host.ui.toast(text)
       useName(host)

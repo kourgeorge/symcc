@@ -10,7 +10,7 @@ import { claimLead, carryDriver, publish, handOver, releaseLead, startHere, offH
 import { loadRoles } from './roles'
 import { loadKinds } from './kinds'
 import { scoutOriginsFixed, scheduleScouts, seedExampleScouts } from './scouts'
-import { S, onHere, loadVersion, timers } from './state'
+import { S, onHere, loadVersion, timers, beats } from './state'
 import { startLagTimer } from './slow-log'
 import { path, load, saveMigrated, startWait, projectRoot, sessionFolder, isWorkerFolder } from './store'
 import { openPane } from './open'
@@ -105,13 +105,22 @@ export async function sessionStart(host: Host) {
     // T-1041: with another live window driving, this one starts on and follows it (startHere), before it can claim the lead
     if (wasDriving && oldMe !== S.me) await carryDriver(host, oldMe).catch(() => undefined)
     await startHere(host).catch(() => undefined)
+    // T-1417: until the claim settles (it may wait), a window that sees no other live driver doesn't say "another session drives"
+    S.claiming = !S.driver
     // Become the driver if nobody drives the board. As the driver, old workers still running
     // from before a reload are stopped first and their tasks go back to "todo".
     const waits = new Promise<void>(r => (startWait.mark = r))
     leadDone = false
     lead = claimLead(host, true)
-      .catch(() => (S.driving = false))
-      .finally(() => (leadDone = true))
+      .catch(async () => {
+        S.driving = false
+        S.claiming = false
+        await publish(host, await load(host)).catch(() => undefined)
+      })
+      .finally(() => {
+        leadDone = true
+        S.claiming = false
+      })
     await Promise.race([lead, waits])
     startWait.mark = null
     if (!(await host.fs.exists(path(S.N.boardFile)))) await publish(host, await load(host))
@@ -267,6 +276,8 @@ export async function sessionCleared(host: Host) {
 /** The session ends: the timers stop and the lead is let go. */
 export async function sessionEnd(host: Host) {
   for (const t of timers.splice(0)) t.cancel()
+  // T-1417: the merge and check heartbeats stop too, or they keep rewriting the board after a reload
+  for (const t of [...beats]) t.cancel()
   S.watchdog?.cancel()
   S.watchdog = null
   S.beat?.cancel()

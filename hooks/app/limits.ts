@@ -4,7 +4,7 @@ import { removeWorktree, worktreeDir } from './worktree'
 import { drivenElsewhere } from './lead'
 import { alreadyMerged } from './review'
 import type { TurnLimit } from './merge-line'
-import { S, stopped, movedAway, haltedAnywhere, movedRefused } from './state'
+import { S, stopped, movedAway, haltedAnywhere, movedRefused, beats } from './state'
 import { type Host } from '../host'
 import { load, change, now } from './store'
 import { timed } from './slow-log'
@@ -158,7 +158,15 @@ export function ranOverText(t: BoardTask, min: number, retries: number): string 
 /** A repeating timer, if this Claude Code has one (host.clock.every); null when it has none. */
 export function everyMs(host: Host, ms: number, f: () => void): { cancel(): void } | null {
   try {
-    return host.clock.every(ms, f)
+    const t = host.clock.every(ms, f)
+    const beat = {
+      cancel() {
+        beats.delete(beat)
+        t.cancel()
+      },
+    }
+    beats.add(beat)
+    return beat
   } catch {
     return null
   }
