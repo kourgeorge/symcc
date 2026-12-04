@@ -15,6 +15,7 @@ import { S, scoutState, hasWorker, loadVersion } from './state'
 import { updateText } from './update-check'
 import { load, findRoot, startingText } from './store'
 import { noteForLead, tellLead, brief } from './tell'
+import { boardAnswered } from './questions'
 import { playable } from './voice'
 import { chatTaskText } from '../core/chat-text'
 import { runTool, viewText, boardHtmlText, type In, ownerSettings, taskText, chatArchivedTaskText, latestReport, statsText } from './tools'
@@ -272,7 +273,11 @@ export async function runCommand(host: Host, command: string, args: string): Pro
       const t = find(b, cmd.id)
       if (!t) return say((await findArchived(host, cmd.id)) ? `${cmd.id} is archived.` : `${cmd.id} is not on the board.`)
       const r = await runTool(host, ...taskDoTool(t.id, cmd)).catch((err: Error) => `error: ${err.message}`)
-      noteForLead(`${taskDoLine(t.id, cmd)}: ${brief(r)}`)
+      const line = `${taskDoLine(t.id, cmd)}: ${brief(r)}`
+      // T-1423: a drop or Keep as a note answers a question of the lead's open form for this task
+      if ((cmd.verb === 'drop' || cmd.verb === 'note') && !r.startsWith('error')) {
+        if (!boardAnswered(t.id, cmd.verb === 'note' ? 'Keep as a note' : `Drop${cmd.reason ? `: ${cmd.reason}` : ''}`, () => noteForLead(line))) noteForLead(line)
+      } else noteForLead(line)
       return say(r)
     }
     case 'approve':
@@ -281,7 +286,10 @@ export async function runCommand(host: Host, command: string, args: string): Pro
       if (!t) return say((await findArchived(host, cmd.id)) ? `${cmd.id} is archived.` : `${cmd.id} is not on the board.`)
       if (t.status !== 'review') return say(`${t.id} is not ready for review (it is ${STATUS_WORD[t.status]}).`)
       const r = await runTool(host, cmd.kind, cmd.kind === 'reject' ? { task: t.id, reason: cmd.reason } : { task: t.id }).catch((err: Error) => `error: ${err.message}`)
-      noteForLead(cmd.kind === 'approve' ? `The owner approved ${t.id}: ${brief(r)}` : `The owner rejected ${t.id} ("${brief(cmd.reason)}"): ${brief(r)}`)
+      const line = cmd.kind === 'approve' ? `The owner approved ${t.id}: ${brief(r)}` : `The owner rejected ${t.id} ("${brief(cmd.reason)}"): ${brief(r)}`
+      // T-1423: approve / reject answers a review question of the lead's open form for this task
+      if (r.startsWith('error')) noteForLead(line)
+      else if (!boardAnswered(t.id, cmd.kind === 'approve' ? 'Approve' : `Reject: ${cmd.reason}`, () => noteForLead(line))) noteForLead(line)
       return say(r)
     }
     case 'diff': {

@@ -4,7 +4,7 @@ import type { Host } from '../host'
 import { toolCall, type CommandAnswer } from './symcc'
 import { S, toolName } from './state'
 import { allowAskedFiles, refuseAskedFiles } from './tools'
-import { answerOnBoard } from './questions'
+import { answerOnBoard, boardAnswered } from './questions'
 import { noteForLead, brief } from './tell'
 import { findRoot, load } from './store'
 import { normId } from '../core/board-file'
@@ -45,6 +45,10 @@ export async function answerCommand(host: Host, _command: string, args: string):
   // question) and isn't any more; the change tool's plain "already answered … nothing changed" texts change nothing
   const after = (await load(host)).tasks.find(x => x.id === id) as typeof t | undefined
   const answered = (t.status === 'waiting' && after?.status !== 'waiting') || (!!t.live?.time_ask && !after?.live?.time_ask)
-  if (answered && !r.result.startsWith('error')) noteForLead(t.live?.time_ask ? `The owner answered ${id}'s "more time?" question: "${brief(text)}".` : answeredLeadLine(t, text, brief))
+  if (answered && !r.result.startsWith('error')) {
+    const line = t.live?.time_ask ? `The owner answered ${id}'s "more time?" question: "${brief(text)}".` : answeredLeadLine(t, text, brief)
+    // T-1423: the lead's open question form for this task takes the answer (and closes); else the lead gets the note
+    if (!boardAnswered(id, text, () => noteForLead(line))) noteForLead(line)
+  }
   return say(r.result)
 }

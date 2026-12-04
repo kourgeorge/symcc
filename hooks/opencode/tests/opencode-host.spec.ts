@@ -19,6 +19,7 @@ import { mkdtemp, mkdir, readFile, lstat, readdir, realpath, rm, writeFile } fro
 import { addTask, emptyBoard, patchTask, find, withAgentStart, workerIdOf, tryTokens, blockedEditText, parseLead, whoDrives, leadText as symccLeadText, LEAD_STALE_MS } from '../../board'
 import { claimLead, enableHere } from '../../app/lead'
 import { answerOnBoard } from '../../app/questions'
+import { answerCommand } from '../../app/answer'
 import { S, startS, timers, workers, stopped, boardAgents, starting, queuedWorkers, scoutRuns, checkerRuns, meanwhile, leadQueue } from '../../app/state'
 import { resetStore, change } from '../../app/store'
 import { stoppedText, unknownAgentText } from '../../app/ask'
@@ -1399,6 +1400,58 @@ test("T-1423: the lead's question form is tied to the board: an answer on the bo
     expect(other.content).toBe('plain')
     expect(plain).toBe(1)
     expect((await load(host!)).questions!.some(q => q.text === 'Not the lead?')).toBe(false)
+    await settle()
+    await end!()
+    await settle()
+  } finally {
+    await finish(p)
+  }
+}, TEST_MS)
+
+test("T-1423: a board answer for a TASK's question (answer, approve) closes the lead's open form for it, and the form's result has the answer", async () => {
+  reset()
+  const p = await project()
+  try {
+    const at = '2026-11-18T00:00:00.000Z'
+    const [b1] = addTask(JSON.parse(await readFile(`${p.main}/.symcc/board.json`, 'utf8')), { origin: { why: 'a test' }, title: 'a worker question', files: ['src/'] }, at)
+    const [b2] = addTask(b1, { origin: { why: 'a test' }, title: 'an investigation', kind: 'investigation' }, at)
+    const b3 = patchTask(patchTask(b2, 'T-1', { status: 'waiting', ask: { by: 'worker', text: 'Which color?', options: ['Red', 'Blue'], asked_at: at } }, at), 'T-2', { status: 'review' }, at)
+    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify(b3))
+    const f = fakeSessions()
+    let host: Host | undefined
+    const plugin = symccServer({ engine: SYMCC_ENGINE, host: o => (host = opencodeHost(o)), hostOptions: { say: () => undefined, sessionId: 'opencode-form-task' } })
+    const c = fakeCtx(p.main, f.api)
+    const forms: { open: boolean }[] = []
+    c.builtins.set('question', {
+      execute: (_input, ctx) =>
+        new Promise<OcToolResult>((_res, rej) => {
+          const form = { open: true }
+          forms.push(form)
+          ctx.signal?.addEventListener('abort', () => form.open && ((form.open = false), rej(new Error('The user dismissed this question'))))
+        }),
+    } as OcEditableTool)
+    const end = await plugin.setup(c.ctx)
+    await until(() => S.startupDone === true)
+    const lead = f.lead(p.main)
+    await c.hooks.prompt!({ sessionID: lead })
+    const wrapped = c.builtins.get('question')!
+    const ask = (header: string) => wrapped.execute({ questions: [{ header, question: `About ${header}?`, options: [{ label: 'Red' }, { label: 'Blue' }] }] }, { sessionID: lead, agent: 'build', messageID: 'msg_1', id: `call_${header}` })
+
+    const first = ask('T-1')
+    await until(() => forms.length >= 1)
+    expect(forms[0]!.open).toBe(true)
+    await answerCommand(host!, '', 'T-1 Blue')
+    const r1 = await first
+    expect(forms[0]!.open).toBe(false)
+    expect(r1.content).toContain('Blue')
+
+    const second = ask('T-2')
+    await until(() => forms.length >= 2)
+    expect(forms[1]!.open).toBe(true)
+    await symccCommand(host!, 'symcc-approve', 'T-2')
+    const r2 = await second
+    expect(forms[1]!.open).toBe(false)
+    expect(r2.content).toContain('Approve')
     await settle()
     await end!()
     await settle()
