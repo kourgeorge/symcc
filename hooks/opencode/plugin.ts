@@ -31,6 +31,7 @@ import { onEvaluate, onToolBefore, realPathOf } from './guard'
 import { opencodeAgents, type OpencodeAgentsOptions } from './agents'
 import { opencodeLead } from './lead'
 import { opencodeTools, opencodeCommands, callerOf, hiddenTools } from './tools'
+import { questionWrap } from './question'
 
 /** What a copy does with symcc's engine: run it (the main folder's copy), only guard (any other), or end it. */
 export type Engine = {
@@ -221,7 +222,13 @@ export function symccServer(o: ServerOptions = {}): OcServerPlugin {
       // symcc's tools and slash commands (tools.ts), before the engine starts, as Claude Code registers them first;
       // a guard-only copy answers its lead tools and commands that the board runs from the main folder
       const tools = opencodeTools(host, lead, kindOf)
-      regs.push(await ctx.tool.transform(t => tools.forEach(x => t.add(x))))
+      regs.push(
+        await ctx.tool.transform(t => {
+          tools.forEach(x => t.add(x))
+          // T-1423: the lead's question form is tied to the board (question.ts)
+          t.update('question', questionWrap(host, lead))
+        }),
+      )
       const commands = opencodeCommands(host, ctx.session)
       regs.push(await ctx.command.transform(c => commands.forEach(x => c.add(x))))
       // each model request: a session is offered only the symcc tools it may call (callerOf), and the lead (in the

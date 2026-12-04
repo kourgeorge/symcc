@@ -110,10 +110,20 @@ export type OcSessionContext = {
 export type OcSessionHooks = { prompt: OcSessionPrompt; context: OcSessionContext }
 
 /** What a plugin tool's execute is given besides its input: who calls it. */
-export type OcToolContext = { readonly sessionID: string; readonly agent: string; readonly messageID: string; readonly id: string }
+export type OcToolContext = {
+  readonly sessionID: string
+  readonly agent: string
+  readonly messageID: string
+  readonly id: string
+  /** aborted when the call is interrupted or stopped; a call run with another signal ends (and OpenCode's question form closes) when that one aborts */
+  readonly signal?: AbortSignal
+}
 
-/** What a plugin tool's execute answers: the text the model sees (`content`). */
-export type OcToolResult = { readonly content?: string; readonly metadata?: Readonly<Record<string, unknown>> }
+/** What a plugin tool's execute answers: the text the model sees (`content`); a tool with a declared output also gives it (`output`). */
+export type OcToolResult = { readonly content?: string; readonly output?: unknown; readonly metadata?: Readonly<Record<string, unknown>> }
+
+/** A built-in tool as the editor's update hands it over: its execute can be replaced by one that wraps it. */
+export type OcEditableTool = { execute: (input: unknown, context: OcToolContext) => Promise<OcToolResult> }
 
 /**
  * A plugin tool, as ctx.tool.transform's editor adds it. `input` is a JSON schema; `options.codemode: false` makes it
@@ -140,8 +150,8 @@ export type OcContext = {
   readonly permission: { readonly hook: (name: 'evaluate', fn: (e: OcPermissionEvaluation) => Promise<void> | void) => Promise<OcRegistration> }
   readonly tool: {
     readonly hook: (name: 'execute.before', fn: (e: OcToolBefore) => Promise<void> | void) => Promise<OcRegistration>
-    /** changes the tools this copy offers (the editor's add puts one in) */
-    readonly transform: (fn: (editor: { add: (tool: OcToolInfo) => void }) => void) => Promise<OcRegistration>
+    /** changes the tools this copy offers (the editor's add puts one in; update changes an existing one, e.g. OpenCode's `question`, and ignores an id that is missing) */
+    readonly transform: (fn: (editor: { add: (tool: OcToolInfo) => void; update: (id: string, fn: (tool: OcEditableTool) => void) => void }) => void) => Promise<OcRegistration>
   }
   /** changes the slash commands this copy offers */
   readonly command: { readonly transform: (fn: (editor: { add: (command: OcCommandDefinition) => void }) => void) => Promise<OcRegistration> }

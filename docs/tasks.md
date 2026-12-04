@@ -280,11 +280,15 @@ board questions (`Q-3`). Each form holds one question, and the lead asks one at 
 - the choices as buttons (the same ones as on the board),
 - a box for your own words.
 
-Unlike the pop-up, symcc can't see the form itself. So the lead puts your pick or your words
-into the task (or closes the `Q-` question) for you, the same as a chat answer.
+symcc ties the form to the board question, the way it ties the pop-up in Claude Code. Whichever
+you answer first closes the other:
 
+- Answer on the board while the form is open and symcc closes the form in the chat. The lead's
+  turn goes on at once with your answer ("The owner answered on the board (T-5): …"), and it
+  doesn't ask again.
+- Answer in the form first and symcc closes the board question (or puts your pick into the task,
+  the same as a chat answer). The lead's note says what was done.
 - Close the form without answering and nothing is put in: the question stays on the board.
-- Answer on the board first and the lead doesn't ask again.
 - For a file request you can also just type **Allow** or **Don't allow** in the chat. It works
   like the board's buttons: Allow adds the files and sends the task back to work; Don't allow
   keeps it waiting and the lead drops or narrows it.

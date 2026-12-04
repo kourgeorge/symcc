@@ -18,11 +18,12 @@ import { test, expect } from 'bun:test'
 import { mkdtemp, mkdir, readFile, lstat, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { addTask, emptyBoard, patchTask, find, withAgentStart, workerIdOf, tryTokens, blockedEditText, parseLead, whoDrives, leadText as symccLeadText, LEAD_STALE_MS } from '../../board'
 import { claimLead, enableHere } from '../../app/lead'
+import { answerOnBoard } from '../../app/questions'
 import { S, startS, timers, workers, stopped, boardAgents, starting, queuedWorkers, scoutRuns, checkerRuns, meanwhile, leadQueue } from '../../app/state'
 import { resetStore, change } from '../../app/store'
 import { stoppedText, unknownAgentText } from '../../app/ask'
 import { runCommand, nodeClock } from '../../../hosts/node/host'
-import type { OcContext, OcPermissionEvaluation, OcToolBefore, OcSessionApi, OcSessionInfo, OcSessionMessage, OcSessionPrompt, OcSessionContext, OcToolInfo, OcCommandDefinition } from '../ctx'
+import type { OcContext, OcEditableTool, OcToolResult, OcPermissionEvaluation, OcToolBefore, OcSessionApi, OcSessionInfo, OcSessionMessage, OcSessionPrompt, OcSessionContext, OcToolInfo, OcCommandDefinition } from '../ctx'
 import { opencodeAgents, opencodeModel, leadModel, sessionEnd, DEFAULT_MODELS, AGENT_PERMISSIONS } from '../agents'
 import { toolTouches } from '../guard'
 import { pump } from '../../app/workers'
@@ -184,6 +185,8 @@ function fakeCtx(dir: string, session: OcSessionApi = fakeSessions().api) {
     context?: (e: OcSessionContext) => Promise<void> | void
   } = {}
   const tools = new Map<string, OcToolInfo>()
+  /** OpenCode's own tools (e.g. `question`) that the editor's update can change; a test puts one in */
+  const builtins = new Map<string, OcEditableTool>()
   const commands = new Map<string, OcCommandDefinition>()
   let disposed = 0
   const reg = { dispose: async () => void disposed++ }
@@ -192,12 +195,12 @@ function fakeCtx(dir: string, session: OcSessionApi = fakeSessions().api) {
     permission: { hook: async (_name, fn) => ((hooks.evaluate = fn), reg) },
     tool: {
       hook: async (_name, fn) => ((hooks.before = fn), reg),
-      transform: async fn => (fn({ add: t => void tools.set(t.name, t) }), reg),
+      transform: async fn => (fn({ add: t => void tools.set(t.name, t), update: (id, f) => void (builtins.has(id) && f(builtins.get(id)!)) }), reg),
     },
     command: { transform: async fn => (fn({ add: c => void commands.set(c.name, c) }), reg) },
     session: { ...session, hook: async (name, fn) => ((hooks[name] = fn as never), reg) },
   }
-  return { ctx, hooks, tools, commands, disposed: () => disposed }
+  return { ctx, hooks, tools, builtins, commands, disposed: () => disposed }
 }
 
 /** Waits until `check` is true (looking every 20 ms, for at most `ms`; a busy machine can take seconds for a copy's start). */
@@ -1325,6 +1328,77 @@ test("T-1360: OpenCode's question tool is allowed in the lead's session and refu
     expect(AGENT_PERMISSIONS).toEqual([{ action: 'question', resource: '*', effect: 'deny' }])
     // the lead's guide in OpenCode says to ask the owner with the question tool
     expect(toLead.system.map(x => x.text).join('\n')).toContain('with the question tool')
+    await settle()
+    await end!()
+    await settle()
+  } finally {
+    await finish(p)
+  }
+}, TEST_MS)
+
+test("T-1423: the lead's question form is tied to the board: an answer on the board cancels the open form and is the tool's result; an answer in the form closes the board question; other sessions' calls run as OpenCode made them", async () => {
+  reset()
+  const p = await project()
+  try {
+    const f = fakeSessions()
+    let host: Host | undefined
+    const plugin = symccServer({ engine: SYMCC_ENGINE, host: o => (host = opencodeHost(o)), hostOptions: { say: () => undefined, sessionId: 'opencode-form' } })
+    const c = fakeCtx(p.main, f.api)
+    // OpenCode's own `question` tool, as a fake form: open until the owner answers it (reply) or its signal aborts (cancelled, no message)
+    const forms: { open: boolean; reply: (a: string[][]) => void }[] = []
+    let plain = 0
+    c.builtins.set('question', {
+      execute: (input, ctx) => {
+        if (ctx.sessionID !== lead) return (plain++, Promise.resolve({ content: 'plain' }))
+        return new Promise<OcToolResult>((res, rej) => {
+          const form = { open: true, reply: (answers: string[][]) => ((form.open = false), res({ output: { answers }, content: `User has answered your questions: ${answers.join(';')}`, metadata: { answers } })) }
+          forms.push(form)
+          ctx.signal?.addEventListener('abort', () => form.open && ((form.open = false), rej(new Error('The user dismissed this question'))))
+        })
+      },
+    } as OcEditableTool)
+    const end = await plugin.setup(c.ctx)
+    await until(() => S.startupDone === true)
+    const lead = f.lead(p.main)
+    await c.hooks.prompt!({ sessionID: lead })
+    const wrapped = c.builtins.get('question')!
+    const ask = (question: string, sessionID = lead) => wrapped.execute({ questions: [{ header: 'Color', question, options: [{ label: 'Red' }, { label: 'Blue' }] }] }, { sessionID, agent: 'build', messageID: 'msg_1', id: 'call_1' })
+    const open = async (n: number) => {
+      await until(async () => forms.length >= n && (await load(host!)).questions?.some(q => q.text === (n === 1 ? 'Red or blue?' : 'Green or yellow?')) === true)
+      return (await load(host!)).questions!.find(q => !q.answered_at && !q.dropped)!
+    }
+
+    // 1) the owner answers on the board while the form is open: the form is cancelled, the lead's result has the answer
+    const first = ask('Red or blue?')
+    const q1 = await open(1)
+    expect(forms[0]!.open).toBe(true)
+    const said = await answerOnBoard(host!, q1.id, 'Blue')
+    expect(said).toContain("the lead's pop-up got it")
+    const r1 = await first
+    expect(forms[0]!.open).toBe(false)
+    expect(r1.content).toContain('"Red or blue?"="Blue"')
+    expect(r1.content).toContain(`${q1.id}`)
+    expect(r1.output).toEqual({ answers: [['Blue']] })
+    expect(r1.metadata).toEqual({ answers: [['Blue']] })
+    // no extra board update went to the lead: it reads the answer in the tool result
+    expect(f.prompts.length).toBe(0)
+
+    // 2) the owner answers in the form first: the board question closes, and the result is OpenCode's own with a note
+    const second = ask('Green or yellow?')
+    const q2 = await open(2)
+    forms[1]!.reply([['Green']])
+    const r2 = await second
+    expect(r2.content).toContain('User has answered your questions: Green')
+    expect(r2.content).toContain(`closed ${q2.id} on the board with the owner's answer "Green"`)
+    const after = (await load(host!)).questions!.find(q => q.id === q2.id)!
+    expect(after.answer).toBe('Green')
+    expect(after.answered_by).toBe('chat')
+
+    // 3) a call from any other session runs as OpenCode made it (no board question, no wrapping)
+    const other = await ask('Not the lead?', 'ses_other')
+    expect(other.content).toBe('plain')
+    expect(plain).toBe(1)
+    expect((await load(host!)).questions!.some(q => q.text === 'Not the lead?')).toBe(false)
     await settle()
     await end!()
     await settle()

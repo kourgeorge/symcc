@@ -25,10 +25,14 @@ export const FORM_TOOL = 'question'
 
 /**
  * T-1360: the host's question form the lead asks the owner with (OpenCode's `question` tool), or '' when the host has
- * none, or a pop-up tool (popup()) does the job, or the owner writes from a chat app. Unlike the pop-up, symcc doesn't
- * see the form: the lead puts the owner's pick into the task or board question itself, as it does a chat answer.
+ * none, or a pop-up tool (popup()) does the job, or the owner writes from a chat app. T-1423: symcc wraps the form's
+ * tool (hooks/opencode/question.ts, through popupCall), so it ties the form to the board question: an answer on the
+ * board closes the form and goes back as the tool's result, and an answer in the form closes the board question.
  */
 export const form = (): string => (!S.chat && !S.W.askPopup && S.W.updateWith === 'opencode' ? FORM_TOOL : '')
+
+/** T-1423: the host tool whose calls go through popupCall: the pop-up tool, or OpenCode's question form. */
+const askTool = (): string => S.W.askPopup || (S.W.updateWith === 'opencode' ? FORM_TOOL : '')
 
 /** What ends a chat question: how to answer in a chat app, else that the owner can also answer on the board. */
 export const answerTail = (): string => (S.chat ? 'reply with the number or your own words' : 'or answer on the board')
@@ -50,7 +54,7 @@ export const optionsVia = (n: number): string =>
  */
 export const formTail = (id: string): string =>
   form()
-    ? ` Ask it with the ${form()} tool: one question per form, the header ${id}, the options as its choices (the owner can always type their own words). Their pick or typed answer counts as a chat answer. If they dismiss the form, put nothing in: the question stays on the board for them.`
+    ? ` Ask it with the ${form()} tool: one question per form, the header ${id}, the options as its choices (the owner can always type their own words). ${S.N.name} ties the form to ${id}'s board question: a board answer closes the form and comes back as its result; a pick or typed answer in the form is put into ${id} for you (the tool result says what was done, and what is left for you; don't do it again). If they dismiss the form, put nothing in: the question stays on the board for them.`
     : ''
 
 /** After "If they answer on the board first …": with a pop-up, one whose header is task `id` is tied to its board question (T-579); '' with none. */
@@ -330,7 +334,7 @@ export type PopupBoardResult = { result: { questions: unknown; answers: Record<s
  * agent's, or with symcc not on here) is only `open()`.
  */
 export async function popupCall<R>(host: Host, agentId: string | undefined, input: Record<string, unknown>, open: () => Promise<R>, notice: (text: string | undefined) => void): Promise<R | PopupBoardResult> {
-  if (agentId || !S.W.askPopup) return open()
+  if (agentId || !askTool()) return open()
   const qs = popupQuestions(input)
   if (!qs.length || !(await findRoot(host)) || S.guardOnly || !(await isOn(host))) return open()
   const links = await linkQuestions(host, qs)
@@ -396,7 +400,7 @@ export async function popupCall<R>(host: Host, agentId: string | undefined, inpu
     for (const [id, take] of takers) if (popupWaits.get(id) === take) popupWaits.delete(id)
   }
   if ('board' in won)
-    return { result: { questions: input.questions, answers: fromBoard }, context: [`The owner answered on the ${name} board (${ids.join(', ')}), which closed the pop-up; the board question is closed. Act on the answer and don't ask again.`] }
+    return { result: { questions: input.questions, answers: fromBoard }, context: [`The owner answered on the ${name} board (${ids.join(', ')}), which closed the ${S.W.askPopup ? 'pop-up' : 'form'}; the board question is closed. Act on the answer and don't ask again.`] }
   const r = won.dialog
   // T-753: the owner turned the pop-up down (or it was refused): its Q-ns come off the board, and the lead is told;
   // a task's own question is left as it is (the task keeps waiting for the owner)
