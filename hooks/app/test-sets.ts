@@ -13,7 +13,7 @@ import type { Host } from '../host'
  *  '' = under the page's buttons). */
 export const testSetsView = {
   list: false,
-  open: null as { scope: string; index: number } | null,
+  open: null as { scope: string; index: number; was: string } | null,
   draft: { name: '', when: '', commands: '' } as Record<TestSetField, string>,
   adding: null as { scope: string } | null,
   raw: null as { scope: string; value: string } | null,
@@ -83,7 +83,7 @@ function refuse(host: Host, message: string, field?: TestSetField): '' {
 /** Opens set number `index` of `scope` (its three boxes filled from it). */
 export function openTestSet(host: Host, scope: string, set: TestSet, index: number) {
   clearTestSetsBoxes()
-  testSetsView.open = { scope, index }
+  testSetsView.open = { scope, index, was: set.name }
   testSetsView.draft = Object.fromEntries(TEST_SET_FIELDS.map(f => [f, fieldEditText(set, f)])) as Record<TestSetField, string>
   host.ui.refresh()
 }
@@ -122,6 +122,7 @@ export async function saveTestSetPage(host: Host): Promise<string> {
   else {
     const at = now.sets[v.open!.index]
     if (!at) return refuse(host, `there is no test set ${v.open!.index + 1}`)
+    if (at.name !== v.open!.was) return refuse(host, `test set ${v.open!.index + 1} changed meanwhile`)
     let sets = now.sets
     result = { ok: true, sets, said: `test set ${at.name}: nothing changed` }
     for (const f of TEST_SET_FIELDS) {
@@ -142,7 +143,7 @@ export async function saveTestSetPage(host: Host): Promise<string> {
 export async function deleteOpenTestSet(host: Host): Promise<string> {
   const o = testSetsView.open
   if (!o) return ''
-  const saved = await saveTestSetsEdit(host, o.scope, { op: 'delete', index: o.index })
+  const saved = await saveTestSetsEdit(host, o.scope, { op: 'delete', index: o.index, was: o.was })
   if (!saved.ok) return refuse(host, saved.message)
   clearTestSetsBoxes()
   host.ui.refresh()

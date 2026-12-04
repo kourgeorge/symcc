@@ -43,7 +43,10 @@ function boardFile(on: On, board: Record<string, unknown>) {
     if (argv[0] === 'mv' && src! in temp && fileOf(dest!)) files[fileOf(dest!)!] = temp[src!]!
     return { value: ran() }
   })
-  return () => JSON.parse(files['/board.json']!) as Record<string, unknown> & { test_commands?: string[]; projects?: Record<string, { test_commands?: string[]; path?: string }> }
+  const read = () => JSON.parse(files['/board.json']!) as Record<string, unknown> & { test_commands?: string[]; projects?: Record<string, { test_commands?: string[]; path?: string }> }
+  /** Another edit of the board's commands, made while a page is open (the settings tool, another window). */
+  read.setCommands = (commands: string[]) => void (files['/board.json'] = JSON.stringify({ ...read(), test_commands: commands }))
+  return read
 }
 
 const BOARD = { tasks: [], mode: 'auto', test_commands: THREE, projects: { web: { path: '/p/web', test_commands: ['npm run web'] }, api: { path: '/p/api' } } }
@@ -201,6 +204,22 @@ test('T-1391: Enter on a command opens its box with the command as plain text; i
   await ui.input({ key: 'testcmd-command', text: 'cd web && npm test', kind: 'change' })
   await ui.press({ key: 'testcmd-save' })
   expect(saved().test_commands).toEqual([THREE[0], THREE[1], 'cd web && npm test'])
+  await ui.unmount()
+})
+
+test('T-1399: Delete and change refuse when the opened command is not at its number any more; the list stays as the other edit left it', async ($, on) => {
+  const abc = ['a', 'b', 'c']
+  const { ui, saved } = await open($, on, 'terminal', { ...BOARD, test_commands: abc }, view({ test_commands: abc }))
+  await ui.press({ key: 'testcmd::1' })
+  saved.setCommands(['b', 'c'])
+  await ui.press({ key: 'testcmd-delete' })
+  await ui.press({ key: 'testcmd-delete-yes' })
+  expect(await pageText(ui)).toContain('test command 2 changed meanwhile')
+  expect(saved().test_commands).toEqual(['b', 'c'])
+  await ui.input({ key: 'testcmd-command', text: 'new b', kind: 'change' })
+  await ui.press({ key: 'testcmd-save' })
+  expect(await pageText(ui)).toContain('test command 2 changed meanwhile')
+  expect(saved().test_commands).toEqual(['b', 'c'])
   await ui.unmount()
 })
 

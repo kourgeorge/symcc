@@ -12,7 +12,7 @@ import type { Host } from '../host'
  *  (`adding`: its scope; its box is `draft` too), the "Edit as list" box, and the refusal under a box. */
 export const testCommandsView = {
   list: false,
-  open: null as { scope: string; index: number } | null,
+  open: null as { scope: string; index: number; was: string } | null,
   draft: '',
   adding: null as { scope: string } | null,
   raw: null as { scope: string; value: string } | null,
@@ -79,7 +79,7 @@ function refuse(host: Host, message: string): '' {
 /** Opens command number `index` of `scope` (its box filled with it). */
 export function openTestCommand(host: Host, scope: string, command: string, index: number) {
   clearTestCommandsBoxes()
-  testCommandsView.open = { scope, index }
+  testCommandsView.open = { scope, index, was: command }
   testCommandsView.draft = command
   host.ui.refresh()
 }
@@ -111,7 +111,7 @@ export async function saveTestCommandPage(host: Host): Promise<string> {
   const v = testCommandsView
   const scope = v.adding?.scope ?? v.open?.scope
   if (scope === undefined) return ''
-  const edit: TestCommandEdit = v.adding ? { op: 'add', command: v.draft } : { op: 'change', index: v.open!.index, command: v.draft }
+  const edit: TestCommandEdit = v.adding ? { op: 'add', command: v.draft } : { op: 'change', index: v.open!.index, command: v.draft, was: v.open!.was }
   const saved = await saveTestCommandsEdit(host, scope, edit)
   if (!saved.ok) return refuse(host, saved.message)
   clearTestCommandsBoxes()
@@ -123,7 +123,7 @@ export async function saveTestCommandPage(host: Host): Promise<string> {
 export async function deleteOpenTestCommand(host: Host): Promise<string> {
   const o = testCommandsView.open
   if (!o) return ''
-  const saved = await saveTestCommandsEdit(host, o.scope, { op: 'delete', index: o.index })
+  const saved = await saveTestCommandsEdit(host, o.scope, { op: 'delete', index: o.index, was: o.was })
   if (!saved.ok) return refuse(host, saved.message)
   clearTestCommandsBoxes()
   host.ui.refresh()
