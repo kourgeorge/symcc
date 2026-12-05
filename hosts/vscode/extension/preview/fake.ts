@@ -111,7 +111,28 @@ const lanes: PanelLane[] = [
   { ...lane('T-38', 'Dark mode toggle', 4, 0), doneMs: m(3), agent: false, tokens: 72_400, reportResult: 'done', size: [{ text: '+212', tone: 'added' }, { text: ' ' }, { text: '−38', tone: 'removed' }] },
 ]
 
-const next = [task('T-46', 'Paginate the customer list', 'todo', 'up next'), task('T-47', 'Docs for the export API', 'todo', 'up next', { kind: 'docs' }), task('T-48', 'Remove the old v1 routes', 'todo', 'up next'), task('T-49', 'Cache tax rates per region', 'todo', 'up next')]
+let pausedTask = true
+
+const next = [
+  task('T-46', 'Paginate the customer list', 'todo', 'up next', {
+    after: ['T-42'],
+    blocks: ['T-47'],
+    afterInfo: { 'T-42': { status: 'doing', title: 'CSV export for invoices' } },
+  }),
+  task('T-47', 'Docs for the export API', 'todo', 'up next', {
+    kind: 'docs',
+    after: ['T-42', 'T-46'],
+    afterInfo: {
+      'T-42': { status: 'doing', title: 'CSV export for invoices' },
+      'T-46': { status: 'todo', title: 'Paginate the customer list' },
+    },
+  }),
+  task('T-48', 'Remove the old v1 routes', 'todo', 'up next', {
+    after: ['T-41'],
+    afterInfo: { 'T-41': { status: 'paused', title: 'Migrate billing webhooks to v2' } },
+  }),
+  task('T-49', 'Cache tax rates per region', 'todo', 'up next'),
+]
 
 const news: PanelNews[] = [
   { key: 'n1', task: 'T-42', title: 'CSV export for invoices', tone: 'other', kind: 'created', text: 'created by the owner', atMs: m(31) },
@@ -338,6 +359,9 @@ function busyView(): PanelView {
         ),
       ),
       task('T-42', 'CSV export for invoices', 'doing', 'running', {
+        after: ['T-31'],
+        blocks: ['T-46', 'T-47'],
+        afterInfo: { 'T-31': { status: 'done', title: 'Sketch CSV ideas' } },
         timelineCount: 3,
         timeline: [
           { mark: '●', tone: 'step', at: hm(m(3.7)), by: 'worker symcc-T-42', label: 'try 1', said: 'asked owner for issued_at date format' },
@@ -345,6 +369,19 @@ function busyView(): PanelView {
           { mark: '○', tone: 'other', at: hm(m(31)), said: 'created by the owner' },
         ],
       }),
+      ...(pausedTask
+        ? [
+            task('T-41', 'Migrate billing webhooks to v2', 'paused', 'paused', {
+              blocks: ['T-48'],
+              actions: [{ id: 'resume', label: 'Resume', primary: true }, { id: 'drop', label: 'Drop', ask: 'Why (optional)' }],
+              timelineCount: 2,
+              timeline: [
+                { mark: '○', tone: 'other', at: hm(m(14)), by: 'you', said: 'paused while checking v2 payload schema' },
+                { mark: '●', tone: 'step', at: hm(m(26)), by: 'worker symcc-T-41', label: 'try 1', said: 'worker started' },
+              ],
+            }),
+          ]
+        : [task('T-41', 'Migrate billing webhooks to v2', 'todo', 'up next', { blocks: ['T-48'] })]),
       task('T-43', 'Fix the flaky date test', 'doing', 'running', { kind: 'bug', details: 'The date test fails around midnight UTC because it builds “today” from the local clock.' }),
       task('T-45', 'Webhook retry backoff', 'doing', 'running', {
         attempts: 2,
@@ -382,7 +419,7 @@ function busyView(): PanelView {
       task('T-50', 'Try a faster CSV writer', 'backlog', 'backlog', { kind: 'investigation' }),
       task('T-52', 'Export invoices as PDF too', 'backlog', 'backlog'),
       task('T-53', 'Remember the last CSV filter per user', 'backlog', 'backlog'),
-      task('T-31', 'Sketch CSV ideas', 'done', 'done'),
+      task('T-31', 'Sketch CSV ideas', 'done', 'done', { blocks: ['T-42'] }),
     ],
     news,
     scouts,
@@ -639,6 +676,12 @@ window.acquireVsCodeApi = () => ({
     if (msg.type === 'answer' || msg.type === 'act') {
       const id = msg.type === 'answer' ? msg.need : msg.task
       if (msg.type === 'act' && msg.action === 'show-changes') return reply('')
+      if (msg.type === 'act' && msg.action === 'resume' && id === 'T-41') {
+        pausedTask = false
+        reply(`${id}: resumed`)
+        later(450, () => send({ type: 'view', view: view() }))
+        return
+      }
       reply(msg.type === 'answer' ? `${id} got your answer; it went back to work.` : `${id}: ${msg.action === 'approve' ? 'approved; merging now' : msg.action}`)
       later(700, () => ((needs = needs.filter(n => n.id !== id)), send({ type: 'view', view: view() })))
       return

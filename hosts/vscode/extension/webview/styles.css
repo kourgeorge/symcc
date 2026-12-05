@@ -1691,6 +1691,9 @@ vscode-collapsible.view > [slot='decorations'] {
 .task.is-review .row > .codicon:nth-child(2) {
   color: var(--review);
 }
+.task.is-paused .row > .codicon:nth-child(2) {
+  color: var(--warn);
+}
 .task.is-failed .row > .codicon:nth-child(2) {
   color: var(--bad);
 }
@@ -2723,3 +2726,429 @@ vscode-collapsible.view > [slot='decorations'] {
 .sidebar .empty {
   padding-left: 20px;
 }
+
+/* ---------- Paused section in Now right sidebar ---------- */
+
+.is-paused .paused-item .row > .codicon {
+  color: var(--warn);
+}
+.is-paused .paused-item.selected .row {
+  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
+}
+.timeline-title-row.is-paused .codicon,
+.timeline-status.is-paused {
+  color: var(--warn);
+}
+
+/* ---------- Task dependency DAG in Now right sidebar ---------- */
+
+.dep-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 12px 12px 14px;
+}
+.dep-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.dep-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.dep-toggle .codicon {
+  font-size: 12px;
+}
+.dep-toggle:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.dep-toggle[aria-pressed='true'] {
+  color: var(--fg);
+  border-color: var(--vscode-contrastActiveBorder, var(--focus));
+  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
+}
+.dep-alert {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: var(--vscode-editor-background, var(--input));
+}
+.dep-alert .codicon {
+  font-size: 12px;
+}
+.dep-alert.is-stuck {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.dep-alert.is-cycle {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+.dep-viewport {
+  position: relative;
+  max-height: 270px;
+  overflow: auto;
+  border-radius: 6px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: var(--vscode-editor-background, var(--side));
+}
+.dep-canvas {
+  position: relative;
+  min-width: 100%;
+}
+.dep-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.dep-marker {
+  fill: var(--dim);
+}
+.dep-marker.is-hi {
+  fill: var(--focus);
+}
+.dep-marker.is-stuck {
+  fill: var(--warn);
+}
+.dep-marker.is-cycle {
+  fill: var(--bad);
+}
+.dep-edge {
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.72;
+  transition: opacity 0.12s ease, stroke-width 0.12s ease;
+}
+.dep-edge.is-stuck {
+  stroke: var(--warn);
+  stroke-dasharray: 4 3;
+}
+.dep-edge.is-cycle {
+  stroke: var(--bad);
+  stroke-dasharray: 4 2;
+}
+.dep-edge.is-hi {
+  stroke: var(--focus);
+  stroke-width: 2.1;
+  opacity: 1;
+}
+.dep-edge.is-hi.is-stuck {
+  stroke: var(--warn);
+}
+.dep-edge.is-hi.is-cycle {
+  stroke: var(--bad);
+}
+.dep-edge.is-dim {
+  opacity: 0.18;
+}
+
+.dep-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  border-left-width: 3px;
+  background: var(--side);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: opacity 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+.dep-node:hover {
+  background: var(--hover);
+  color: var(--hover-fg);
+}
+.dep-node:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
+}
+.dep-node.is-external {
+  cursor: default;
+  border-style: dashed;
+}
+.dep-node-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.2;
+}
+.dep-node-top .codicon {
+  flex: none;
+  font-size: 12px;
+  color: var(--dim);
+}
+.dep-node-top .id {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.dep-node-title {
+  display: block;
+  font-size: 11px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dep-cue {
+  margin-left: auto;
+  flex: none;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-transform: lowercase;
+  color: var(--dim);
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+}
+.dep-cue.is-ready,
+.dep-cue.is-done {
+  color: var(--good);
+  border-color: var(--good);
+}
+.dep-cue.is-waiting {
+  color: var(--ask);
+  border-color: var(--ask);
+}
+.dep-cue.is-active {
+  color: var(--run);
+  border-color: var(--run);
+}
+.dep-cue.is-stuck,
+.dep-cue.is-paused {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.dep-cue.is-cycle,
+.dep-cue.is-failed,
+.dep-cue.is-missing {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+/* Status & cue border/icon accents on DAG nodes */
+.dep-node.is-cue-ready {
+  border-left-color: var(--good);
+}
+.dep-node.is-cue-waiting {
+  border-left-color: var(--ask);
+}
+.dep-node.is-status-doing {
+  border-left-color: var(--run);
+}
+.dep-node.is-status-doing .dep-node-top .codicon {
+  color: var(--run);
+}
+.dep-node.is-status-waiting .dep-node-top .codicon {
+  color: var(--ask);
+}
+.dep-node.is-status-review {
+  border-left-color: var(--review);
+}
+.dep-node.is-status-review .dep-node-top .codicon {
+  color: var(--review);
+}
+.dep-node.is-status-done {
+  border-left-color: var(--good);
+}
+.dep-node.is-status-done .dep-node-top .codicon {
+  color: var(--good);
+}
+.dep-node.is-cue-stuck,
+.dep-node.is-status-paused {
+  border-left-color: var(--warn);
+}
+.dep-node.is-status-paused .dep-node-top .codicon {
+  color: var(--warn);
+}
+.dep-node.is-cue-cycle,
+.dep-node.is-status-failed,
+.dep-node.is-status-missing {
+  border-left-color: var(--bad);
+}
+.dep-node.is-status-failed .dep-node-top .codicon,
+.dep-node.is-status-missing .dep-node-top .codicon {
+  color: var(--bad);
+}
+.dep-node.is-status-dropped {
+  border-left-color: var(--dim);
+}
+.dep-node.is-status-dropped .dep-node-title {
+  text-decoration: line-through;
+}
+
+/* Hover & selection path highlight */
+.dep-node.selected,
+.dep-node.is-active {
+  border-color: var(--vscode-contrastActiveBorder, var(--focus));
+  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
+}
+.dep-node.is-upstream,
+.dep-node.is-downstream {
+  border-color: var(--focus);
+}
+.dep-node.is-dim {
+  opacity: 0.32;
+}
+
+.dep-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: var(--vscode-editor-background, var(--side));
+  font-size: 11px;
+}
+.dep-footer-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.dep-footer-info .id {
+  flex: none;
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--fg);
+}
+.dep-footer-info .dim {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dep-board-link {
+  flex: none;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* ---------- Board TaskRow dependency chips ---------- */
+
+.task-deps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.task-dep-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 12px;
+}
+.task-dep-label {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.task-dep-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.dep-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: var(--side);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+.dep-chip:hover:not(.is-static) {
+  background: var(--hover);
+  border-color: var(--focus);
+}
+.dep-chip.is-static {
+  cursor: default;
+  border-style: dashed;
+  color: var(--dim);
+}
+.dep-chip .codicon {
+  font-size: 11px;
+  color: var(--dim);
+}
+.dep-chip-state {
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  font-size: 10px;
+  color: var(--dim);
+}
+.dep-chip.is-status-done .codicon {
+  color: var(--good);
+}
+.dep-chip.is-status-doing .codicon {
+  color: var(--run);
+}
+.dep-chip.is-status-waiting .codicon {
+  color: var(--ask);
+}
+.dep-chip.is-status-review .codicon {
+  color: var(--review);
+}
+.dep-chip.is-status-paused {
+  border-color: var(--warn);
+}
+.dep-chip.is-status-paused .codicon,
+.dep-chip.is-status-paused .dep-chip-state {
+  color: var(--warn);
+}
+.dep-chip.is-status-failed,
+.dep-chip.is-status-missing {
+  border-color: var(--bad);
+}
+.dep-chip.is-status-failed .codicon,
+.dep-chip.is-status-missing .codicon,
+.dep-chip.is-status-failed .dep-chip-state,
+.dep-chip.is-status-missing .dep-chip-state {
+  color: var(--bad);
+}
+.dep-chip.is-status-dropped {
+  text-decoration: line-through;
+  color: var(--dim);
+}
+

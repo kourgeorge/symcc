@@ -735,3 +735,69 @@ test('T-6: models-for fetches, caches, replays, and refreshes per-SDK model list
     { type: 'agent-models', agents: 'copilot', models: [COPILOT_MODEL, QWEN] },
   ])
 })
+
+test('T-10: panelView populates after, blocks, and afterInfo across active, done, archived_done, paused, failed, dropped, and missing prerequisites', () => {
+  const nowMs = Date.parse('2026-12-03T12:00:00Z')
+  const iso = new Date(nowMs - 60_000).toISOString()
+  let b = emptyBoard()
+  for (const title of [
+    'Done base',
+    'Running worker',
+    'Paused task',
+    'Failed task',
+    'Dropped task',
+    'Blocked downstream',
+    'Standalone task',
+  ]) {
+    b = addTask(b, { origin: { why: 'deps test' }, title, files: ['src/'] }, iso)[0]
+  }
+  const run = { started: iso, agents: [{ id: 'a', role: 'worker', started: iso }] }
+  const tasks = b.tasks.map(t => {
+    if (t.id === 'T-1') return { ...t, status: 'done', merged: true, finished: iso }
+    if (t.id === 'T-2') return { ...t, status: 'doing', runs: [run], after: ['t-1', 'T-90'] }
+    if (t.id === 'T-3') return { ...t, status: 'paused' }
+    if (t.id === 'T-4') return { ...t, status: 'failed', failed_reason: 'boom' }
+    if (t.id === 'T-5') return { ...t, status: 'dropped' }
+    if (t.id === 'T-6') return { ...t, status: 'todo', after: ['T-2', 'T-3', 'T-4', 'T-5', 'T-999'] }
+    return t
+  })
+  const v = panelView({ ...b, tasks, archived_done: ['T-90'] } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  const byId = (id: string) => v.tasks.find(t => t.id === id)
+
+  // Normalized after & afterInfo (including archived_done resolved as done)
+  expect(byId('T-2')?.after).toEqual(['T-1', 'T-90'])
+  expect(byId('T-2')?.blocks).toEqual(['T-6'])
+  expect(byId('T-2')?.afterInfo).toEqual({
+    'T-1': { status: 'done', title: 'Done base' },
+    'T-90': { status: 'done' },
+  })
+
+  // Downstream task carries statuses for doing, paused, failed, dropped, and missing prerequisites
+  expect(byId('T-6')?.after).toEqual(['T-2', 'T-3', 'T-4', 'T-5', 'T-999'])
+  expect(byId('T-6')?.afterInfo).toEqual({
+    'T-2': { status: 'doing', title: 'Running worker' },
+    'T-3': { status: 'paused', title: 'Paused task' },
+    'T-4': { status: 'failed', title: 'Failed task' },
+    'T-5': { status: 'dropped', title: 'Dropped task' },
+    'T-999': { status: 'missing' },
+  })
+
+  // Reverse blocks links populated on upstream tasks (including done/paused/failed)
+  expect(byId('T-1')?.blocks).toEqual(['T-2'])
+  expect(byId('T-3')?.blocks).toEqual(['T-6'])
+  expect(byId('T-4')?.blocks).toEqual(['T-6'])
+  expect(byId('T-5')?.blocks).toEqual(['T-6'])
+
+  // Paused task exposes resume action
+  expect(byId('T-3')?.actions.some(a => a.id === 'resume')).toBe(true)
+
+  // Standalone task omits after/blocks/afterInfo
+  expect(byId('T-7')?.after).toBeUndefined()
+  expect(byId('T-7')?.blocks).toBeUndefined()
+  expect(byId('T-7')?.afterInfo).toBeUndefined()
+  expect('after' in byId('T-7')!).toBe(false)
+
+  // v.next also carries dependency links
+  const nextT6 = v.next.find(t => t.id === 'T-6')
+  expect(nextT6?.after).toEqual(['T-2', 'T-3', 'T-4', 'T-5', 'T-999'])
+})

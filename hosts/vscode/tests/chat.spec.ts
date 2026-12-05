@@ -1763,3 +1763,286 @@ describe('T-6: Settings UI controls for workerAgents and per-role/scout SDK & mo
   })
 })
 
+describe('T-10: task dependency graph, Paused section in WorkViews, and Board dependency chips', () => {
+  const mkTask = (id: string, status: PanelTask['status'], extra: Partial<PanelTask> = {}): PanelTask => ({
+    id,
+    title: `Task ${id}`,
+    status,
+    word: status,
+    kind: 'feature',
+    role: 'general',
+    attempts: status === 'todo' || status === 'backlog' ? 0 : 1,
+    needsYou: false,
+    actions: [],
+    sessions: [],
+    ...extra,
+  })
+
+  const mkView = (tasks: PanelTask[]): PanelView =>
+    ({
+      on: true,
+      project: 'demo',
+      branch: 'main',
+      dir: '.symcc',
+      mode: 'review',
+      modes: [],
+      maxParallel: 3,
+      nowMs: Date.now(),
+      counts: {
+        needs: 0,
+        running: tasks.filter(t => t.status === 'doing').length,
+        next: tasks.filter(t => t.status === 'todo').length,
+        doneToday: tasks.filter(t => t.status === 'done').length,
+        backlog: tasks.filter(t => t.status === 'backlog').length,
+      },
+      idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      needs: [],
+      lanes: [],
+      next: tasks.filter(t => t.status === 'todo'),
+      tasks,
+      news: [],
+      scouts: [],
+      orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
+    }) as PanelView
+
+  test('buildDepGraph lays out linear chains, diamonds, stuck prerequisites, cycles, and standalone toggles', async () => {
+    await loadChat()
+    const { buildDepGraph, depHighlight } = await import('../extension/webview/deps')
+
+    // 1. Linear chain: T-1 (done) -> T-2 (todo, ready) -> T-3 (todo, waiting) + standalone T-4
+    const chain = [
+      mkTask('T-1', 'done', { blocks: ['T-2'] }),
+      mkTask('T-2', 'todo', { after: ['T-1'], blocks: ['T-3'], afterInfo: { 'T-1': { status: 'done', title: 'Task T-1' } } }),
+      mkTask('T-3', 'todo', { after: ['T-2'], afterInfo: { 'T-2': { status: 'todo', title: 'Task T-2' } } }),
+      mkTask('T-4', 'todo'),
+    ]
+    const gChain = buildDepGraph(chain)
+    expect(gChain.totalEdges).toBe(2)
+    expect(gChain.hasCycles).toBe(false)
+    expect(gChain.nodes.map(n => [n.id, n.col, n.cue])).toEqual([
+      ['T-1', 0, 'done'],
+      ['T-2', 1, 'ready'],
+      ['T-3', 2, 'waiting'],
+    ])
+    expect(gChain.edges.map(e => `${e.from}->${e.to}`)).toEqual(['T-1->T-2', 'T-2->T-3'])
+    expect(gChain.standaloneCount).toBe(1)
+
+    // Standalone toggle includes unlinked tasks; showDone: false hides done nodes
+    const gWithStandalone = buildDepGraph(chain, { showStandalone: true, showDone: false })
+    expect(gWithStandalone.nodes.map(n => n.id)).toEqual(['T-2', 'T-4', 'T-3'])
+    expect(gWithStandalone.doneCount).toBe(1)
+
+    // 2. Diamond: T-1 -> T-2, T-3 -> T-4 + upstream/downstream path highlighting
+    const diamond = [
+      mkTask('T-1', 'doing', { blocks: ['T-2', 'T-3'] }),
+      mkTask('T-2', 'todo', { after: ['T-1'], blocks: ['T-4'], afterInfo: { 'T-1': { status: 'doing' } } }),
+      mkTask('T-3', 'todo', { after: ['T-1'], blocks: ['T-4'], afterInfo: { 'T-1': { status: 'doing' } } }),
+      mkTask('T-4', 'todo', { after: ['T-2', 'T-3'], afterInfo: { 'T-2': { status: 'todo' }, 'T-3': { status: 'todo' } } }),
+    ]
+    const gDiamond = buildDepGraph(diamond)
+    const byId = new Map(gDiamond.nodes.map(n => [n.id, n]))
+    expect(byId.get('T-1')?.col).toBe(0)
+    expect(byId.get('T-2')?.col).toBe(1)
+    expect(byId.get('T-3')?.col).toBe(1)
+    expect(byId.get('T-2')?.row).not.toBe(byId.get('T-3')?.row)
+    expect(byId.get('T-4')?.col).toBe(2)
+
+    const hi = depHighlight(gDiamond, 'T-2')
+    expect([...hi.upstream]).toEqual(['T-1'])
+    expect([...hi.downstream]).toEqual(['T-4'])
+    expect(hi.nodes.has('T-3')).toBe(false)
+    expect(hi.edges.has('T-1->T-2')).toBe(true)
+    expect(hi.edges.has('T-2->T-4')).toBe(true)
+    expect(hi.edges.has('T-1->T-3')).toBe(false)
+
+    // 3. Stuck prerequisites: paused, failed, dropped, missing propagate stuck downstream
+    const stuck = [
+      mkTask('T-10', 'paused', { blocks: ['T-11'] }),
+      mkTask('T-11', 'todo', { after: ['T-10'], blocks: ['T-12'], afterInfo: { 'T-10': { status: 'paused' } } }),
+      mkTask('T-12', 'todo', { after: ['T-11'], afterInfo: { 'T-11': { status: 'todo' } } }),
+      mkTask('T-13', 'todo', { after: ['T-99'], afterInfo: { 'T-99': { status: 'missing' } } }),
+    ]
+    const gStuck = buildDepGraph(stuck)
+    const stuckById = new Map(gStuck.nodes.map(n => [n.id, n]))
+    expect(stuckById.get('T-11')?.cue).toBe('stuck')
+    expect(stuckById.get('T-12')?.cue).toBe('stuck')
+    expect(stuckById.get('T-99')?.status).toBe('missing')
+    expect(stuckById.get('T-99')?.external).toBe(true)
+    expect(stuckById.get('T-13')?.cue).toBe('stuck')
+    expect(gStuck.stuckCount).toBe(3)
+
+    // 4. Cycles: T-20 <-> T-21 detected with back-edge and cycle cue
+    const cyclic = [
+      mkTask('T-20', 'todo', { after: ['T-21'], blocks: ['T-21'], afterInfo: { 'T-21': { status: 'todo' } } }),
+      mkTask('T-21', 'todo', { after: ['T-20'], blocks: ['T-20'], afterInfo: { 'T-20': { status: 'todo' } } }),
+    ]
+    const gCycle = buildDepGraph(cyclic)
+    expect(gCycle.hasCycles).toBe(true)
+    expect(gCycle.cycleCount).toBe(1)
+    expect(gCycle.nodes.every(n => n.inCycle && n.cue === 'cycle')).toBe(true)
+    expect(gCycle.edges.some(e => e.isBackEdge && e.inCycle)).toBe(true)
+  })
+
+  test('WorkViews renders Dependencies and Paused sections (with inline Resume) and removes Organizational memory', async () => {
+    await loadChat()
+    const appMod = await import('../extension/webview/App')
+    const { WorkViews } = appMod
+
+    const tasks = [
+      mkTask('T-1', 'done', { title: 'Schema migration', blocks: ['T-2'] }),
+      mkTask('T-2', 'paused', {
+        title: 'Webhook v2 worker',
+        after: ['T-1'],
+        blocks: ['T-3'],
+        afterInfo: { 'T-1': { status: 'done', title: 'Schema migration' } },
+        actions: [{ id: 'resume', label: 'Resume', primary: true }],
+      }),
+      mkTask('T-3', 'todo', {
+        title: 'Cleanup legacy routes',
+        after: ['T-2'],
+        afterInfo: { 'T-2': { status: 'paused', title: 'Webhook v2 worker' } },
+      }),
+    ]
+    const selected: string[] = []
+    const opened: string[] = []
+    askCalls.length = 0
+
+    const tree = WorkViews({
+      view: mkView(tasks),
+      chat: [],
+      steps: {},
+      focus: null,
+      selectedTask: 'T-2',
+      onSelectTask: id => selected.push(id),
+      onJumpChat: () => undefined,
+      onSay: () => undefined,
+      onTask: id => opened.push(id),
+    })
+    const html = renderToHtml(tree)
+
+    // Organizational memory removed from WorkViews
+    expect(html).not.toContain('Organizational memory')
+
+    // Paused collapsible is present, open, with count badge, debug-pause icon, task id/title, and Resume button
+    expect(html).toContain('heading="Paused"')
+    expect(html).toContain('codicon-debug-pause')
+    expect(html).toContain('Webhook v2 worker')
+    expect(html).toContain('aria-label="Resume T-2"')
+    expect(html).toContain('codicon-debug-continue')
+
+    // Clicking paused task selects it; clicking Resume sends act: resume
+    const pausedBtn = findVNode(tree, v => v.type === 'button' && v.props.title === 'T-2 Webhook v2 worker')
+    expect(pausedBtn).toBeDefined()
+    ;(pausedBtn!.props.onClick as () => void)()
+    expect(selected).toEqual(['T-2'])
+
+    const resumeBtn = findVNode(tree, v => v.type === 'button' && v.props['aria-label'] === 'Resume T-2')
+    expect(resumeBtn).toBeDefined()
+    ;(resumeBtn!.props.onClick as () => void)()
+    expect(askCalls.at(-1)).toEqual({ type: 'act', task: 'T-2', action: 'resume' })
+
+    // Dependencies collapsible renders SVG DAG, edges, nodes, stuck cue, and Open on Board button
+    expect(html).toContain('heading="Dependencies"')
+    expect(html).toContain('<svg')
+    expect(html).toContain('dep-edge')
+    expect(html).toContain('data-dep-node="T-3"')
+    expect(html).toContain('data-dep-cue="stuck"')
+    expect(html).toContain('Open on Board')
+
+    const depNode = findVNode(tree, v => v.type === 'button' && v.props['data-dep-node'] === 'T-3')
+    expect(depNode).toBeDefined()
+    ;(depNode!.props.onClick as () => void)()
+    expect(selected.at(-1)).toBe('T-3')
+
+    const openBoardBtn = findVNode(tree, v => v.type === 'button' && String(v.props.className ?? '').includes('dep-board-link'))
+    expect(openBoardBtn).toBeDefined()
+    ;(openBoardBtn!.props.onClick as () => void)()
+    expect(opened).toEqual(['T-2'])
+
+    // Empty paused and empty dependencies render clean empty states
+    const emptyTree = WorkViews({
+      view: mkView([mkTask('T-9', 'todo')]),
+      chat: [],
+      steps: {},
+      focus: null,
+      selectedTask: null,
+      onSelectTask: () => undefined,
+      onJumpChat: () => undefined,
+      onSay: () => undefined,
+      onTask: () => undefined,
+    })
+    const emptyHtml = renderToHtml(emptyTree)
+    expect(emptyHtml).toContain('No paused tasks.')
+    expect(emptyHtml).toContain('No task dependencies yet')
+    expect(emptyHtml).not.toContain('Organizational memory')
+  })
+
+  test('TaskRow renders clickable Waits on / Blocks dependency chips and matchesTaskFilter matches dependency IDs', async () => {
+    await loadChat()
+    const { TaskRow, matchesTaskFilter } = await import('../extension/webview/App')
+
+    const t1 = mkTask('T-1', 'done', { title: 'Base API', blocks: ['T-2'] })
+    const t2 = mkTask('T-2', 'todo', {
+      title: 'Consumer UI',
+      after: ['T-1', 'T-99'],
+      blocks: ['T-3'],
+      afterInfo: {
+        'T-1': { status: 'done', title: 'Base API' },
+        'T-99': { status: 'missing' },
+      },
+    })
+    const t3 = mkTask('T-3', 'todo', { title: 'Docs', after: ['T-2'], afterInfo: { 'T-2': { status: 'todo', title: 'Consumer UI' } } })
+
+    expect(matchesTaskFilter(t2, 'T-1')).toBe(true)
+    expect(matchesTaskFilter(t2, 't-3')).toBe(true)
+    expect(matchesTaskFilter(t2, 'T-99')).toBe(true)
+    expect(matchesTaskFilter(t2, 'T-404')).toBe(false)
+
+    const clicked: string[] = []
+    const rowTree = TaskRow({
+      task: t2,
+      tasks: [t1, t2, t3],
+      steps: {},
+      focus: { id: 'T-2', seq: 1 },
+      onSay: () => undefined,
+      onTask: id => clicked.push(id),
+    })
+    const html = renderToHtml(rowTree)
+    expect(html).toContain('Waits on')
+    expect(html).toContain('Blocks')
+    expect(html).toContain('T-1')
+    expect(html).toContain('T-99')
+    expect(html).toContain('T-3')
+
+    // Linked task chip is a clickable button calling onTask; missing prereq is a static span
+    const chipT1 = findVNode(rowTree, v => v.type === 'button' && String(v.props.title ?? '').startsWith('T-1'))
+    const chipT3 = findVNode(rowTree, v => v.type === 'button' && String(v.props.title ?? '').startsWith('T-3'))
+    const chipMissing = findVNode(rowTree, v => v.type === 'span' && String(v.props.title ?? '').startsWith('T-99'))
+    expect(chipT1).toBeDefined()
+    expect(chipT3).toBeDefined()
+    expect(chipMissing).toBeDefined()
+    ;(chipT1!.props.onClick as () => void)()
+    ;(chipT3!.props.onClick as () => void)()
+    expect(clicked).toEqual(['T-1', 'T-3'])
+  })
+
+  test('dependency/paused CSS uses --vscode-* tokens only, preview/fake.ts demos them, and editor bundle is in sync', async () => {
+    const [css, fake, design, builtCss, builtJs] = await Promise.all([
+      readFile(resolve(root, 'hosts/vscode/extension/webview/styles.css'), 'utf8'),
+      readFile(resolve(root, 'hosts/vscode/extension/preview/fake.ts'), 'utf8'),
+      readFile(resolve(root, 'hosts/vscode/extension/DESIGN.md'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.js'), 'utf8'),
+    ])
+    expect(unThemedColourLiterals(css)).toEqual([])
+    expect(fake).toContain("after: ['T-42']")
+    expect(fake).toContain("'paused'")
+    expect(design).toContain('Dependencies')
+    expect(design).toContain('Paused')
+    expect(builtCss).toContain('.dep-node')
+    expect(builtCss).toContain('.task-deps')
+    expect(builtJs).toContain('No task dependencies yet')
+    expect(builtJs).toContain('No paused tasks.')
+  })
+})
+

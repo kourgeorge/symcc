@@ -73,6 +73,15 @@ export type PanelLane = {
   reportResult?: PanelReportResult
 }
 
+/** Status of a referenced prerequisite task (including archived done or missing tasks not in PanelView.tasks). */
+export type PanelDepStatus = PanelTask['status'] | 'missing'
+
+/** Minimal metadata for a referenced prerequisite in `PanelTask.after`, so finished/archived/missing prerequisites stay distinguishable. */
+export type PanelDepRef = {
+  status: PanelDepStatus
+  title?: string
+}
+
 export type PanelTask = {
   id: string
   title: string
@@ -89,6 +98,12 @@ export type PanelTask = {
   done?: string
   /** the worker's informational self-reported outcome (`done` / `partial` / `blocked`) */
   reportResult?: PanelReportResult
+  /** task IDs this task waits on */
+  after?: string[]
+  /** task IDs waiting on this task */
+  blocks?: string[]
+  /** status (and title when known) for each prerequisite in `after`, including finished/archived or missing tasks */
+  afterInfo?: Record<string, PanelDepRef>
   /** its change's size: where the change is, its files, the lines added and removed */
   size?: PanelSize
   /** its timeline, newest first: the latest lines, out of `timelineCount` */
