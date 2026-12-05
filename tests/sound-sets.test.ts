@@ -26,11 +26,11 @@ function machine(os: 'Darwin' | 'Linux' | '', programs: string[], files: string[
       const [cmd, ...rest] = argv
       if (cmd === 'uname') return os ? ok(os + '\n') : no()
       if (cmd === 'cmd') return os ? no() : ok('Microsoft Windows [Version 10]')
-      if (cmd === 'sh') return programs.includes(rest[3]!) ? ok() : no()
+      if (cmd === 'sh') return ok(rest.slice(3).filter(p => programs.includes(p)).join('\n'))
       if (cmd === 'where') return programs.includes(rest[0]!) ? ok() : no()
-      if (cmd === 'test') return files.includes(rest[1]!) ? ok() : no()
       return ok()
     },
+    fs: { exists: async (p: string) => files.includes(p) },
   }).host
   S.players = findPlayers($) as Promise<Players>
   return { $, ran }
