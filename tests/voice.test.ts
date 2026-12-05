@@ -15,11 +15,11 @@ function machineFor(system: 'mac' | 'linux' | 'windows') {
       const [cmd, ...rest] = argv
       if (cmd === 'uname') return uname[system] ? ok(uname[system] + '\n') : no()
       if (cmd === 'cmd') return system === 'windows' ? ok('Microsoft Windows [Version 10]') : no()
-      if (cmd === 'sh') return programs[system]!.includes(rest[3]!) ? ok() : no()
+      if (cmd === 'sh') return ok(rest.slice(3).filter(p => programs[system]!.includes(p)).join('\n'))
       if (cmd === 'where') return programs[system]!.includes(rest[0]!) ? ok() : no()
-      if (cmd === 'test') return ok()
       return ok()
     },
+    fs: { exists: async () => true },
   }).host
 }
 

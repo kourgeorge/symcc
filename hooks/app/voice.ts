@@ -71,12 +71,11 @@ export async function systemOf(host: Host): Promise<NotifySystem> {
   return w && w.exitCode === 0 && /windows/i.test(String(w.stdout ?? '')) ? 'windows' : 'other'
 }
 
-/** Is the program `name` installed? Looked up only (command -v, or where on Windows), never run. */
-function hasProgram(host: Host, system: NotifySystem, name: string) {
-  return system === 'windows' ? okRun(host, ['where', name]) : okRun(host, ['sh', '-c', 'command -v "$1" >/dev/null 2>&1', 'sh', name])
-}
-function hasFile(host: Host, path: string) {
-  return okRun(host, ['test', '-f', path])
+const UNIX_PROGRAMS = ['say', 'afplay', 'spd-say', 'espeak-ng', 'espeak', 'paplay', 'canberra-gtk-play', 'aplay']
+/** Which of `names` are installed, found with one `sh` (command -v only looks them up, never runs them). Empty where there is no sh. */
+async function unixPrograms(host: Host, names: string[]): Promise<Set<string>> {
+  const r = await run(host, ['sh', '-c', 'for p in "$@"; do command -v "$p" >/dev/null 2>&1 && echo "$p"; done; exit 0', 'sh', ...names])
+  return new Set(r && r.exitCode === 0 ? String(r.stdout ?? '').split('\n').map(l => l.trim()).filter(Boolean) : [])
 }
 
 /**
@@ -85,18 +84,17 @@ function hasFile(host: Host, path: string) {
  * (and set 1's "needs you" to its "done").
  */
 async function setFiles(host: Host, sets: Record<SoundSet, [string, string]>, file: (name: string) => string): Promise<SetFiles | null> {
-  const has = new Map<string, boolean>()
-  const ok = async (name: string) => {
-    if (!has.has(name)) has.set(name, await hasFile(host, file(name)))
-    return has.get(name)!
-  }
+  const names = [...new Set(Object.values(sets).flat())]
+  const found = await Promise.all(names.map(n => host.fs.exists(file(n)).catch(() => false)))
+  const has = new Map(names.map((n, i) => [n, found[i]!]))
+  const ok = (name: string) => has.get(name)!
   const [done1, needs1] = sets[1]
-  if (!(await ok(done1))) return null
-  const base: [string, string] = [done1, (await ok(needs1)) ? needs1 : done1]
+  if (!ok(done1)) return null
+  const base: [string, string] = [done1, ok(needs1) ? needs1 : done1]
   const out = {} as SetFiles
   for (const set of SOUND_SETS) {
     const [done, needs] = sets[set]
-    out[set] = [(await ok(done)) ? done : base[0], (await ok(needs)) ? needs : base[1]]
+    out[set] = [ok(done) ? done : base[0], ok(needs) ? needs : base[1]]
   }
   return out
 }
@@ -104,19 +102,21 @@ const pick = (files: SetFiles, set: SoundSet, needs: boolean) => (files[set] ?? 
 
 /** Finds this machine's speech and sound commands by looking for the programs (and sound files), playing nothing. */
 export async function findPlayers(host: Host): Promise<Players> {
-  const system = await systemOf(host)
+  // uname and the program lookup run at the same time (Windows ignores the lookup and uses `where`)
+  const [system, found] = await Promise.all([systemOf(host), unixPrograms(host, UNIX_PROGRAMS)])
+  const hasProgram = async (name: string) => (system === 'windows' ? okRun(host, ['where', name]) : found.has(name))
   const voice: Player[] = []
   const sound: Player[] = []
   if (system === 'mac') {
-    if (await hasProgram(host, system, 'say')) voice.push(text => ({ argv: ['say', '-r', '200', text] }))
-    const mac = (await hasProgram(host, system, 'afplay')) ? await setFiles(host, MAC_SETS, n => `${MAC_SOUNDS}/${n}.aiff`) : null
+    if (await hasProgram('say')) voice.push(text => ({ argv: ['say', '-r', '200', text] }))
+    const mac = (await hasProgram('afplay')) ? await setFiles(host, MAC_SETS, n => `${MAC_SOUNDS}/${n}.aiff`) : null
     if (mac) sound.push((_, needs, set) => ({ argv: ['afplay', `${MAC_SOUNDS}/${pick(mac, set, needs)}.aiff`] }))
   } else if (system === 'linux') {
-    if (await hasProgram(host, system, 'spd-say')) voice.push(text => ({ argv: ['spd-say', '-w', text] }))
-    if (await hasProgram(host, system, 'espeak-ng')) voice.push(text => ({ argv: ['espeak-ng', text] }))
-    if (await hasProgram(host, system, 'espeak')) voice.push(text => ({ argv: ['espeak', text] }))
-    const paplay = await hasProgram(host, system, 'paplay')
-    const canberra = await hasProgram(host, system, 'canberra-gtk-play')
+    if (await hasProgram('spd-say')) voice.push(text => ({ argv: ['spd-say', '-w', text] }))
+    if (await hasProgram('espeak-ng')) voice.push(text => ({ argv: ['espeak-ng', text] }))
+    if (await hasProgram('espeak')) voice.push(text => ({ argv: ['espeak', text] }))
+    const paplay = await hasProgram('paplay')
+    const canberra = await hasProgram('canberra-gtk-play')
     const oga = paplay || canberra ? await setFiles(host, FD_SETS, n => `${FD_SOUNDS}/${n}.oga`) : null
     if (oga && paplay) sound.push((_, needs, set) => ({ argv: ['paplay', `${FD_SOUNDS}/${pick(oga, set, needs)}.oga`] }))
     if (canberra) {
@@ -124,10 +124,10 @@ export async function findPlayers(host: Host): Promise<Players> {
       const names = oga ?? Object.fromEntries(SOUND_SETS.map(s => [s, FD_SETS[1]])) as SetFiles
       sound.push((_, needs, set) => ({ argv: ['canberra-gtk-play', '-i', pick(names, set, needs)] }))
     }
-    const wav = (await hasProgram(host, system, 'aplay')) ? await setFiles(host, FD_SETS, n => `${FD_SOUNDS}/${n}.wav`) : null
+    const wav = (await hasProgram('aplay')) ? await setFiles(host, FD_SETS, n => `${FD_SOUNDS}/${n}.wav`) : null
     if (wav) sound.push((_, needs, set) => ({ argv: ['aplay', '-q', `${FD_SOUNDS}/${pick(wav, set, needs)}.wav`] }))
   } else if (system === 'windows') {
-    if (await hasProgram(host, system, 'powershell')) {
+    if (await hasProgram('powershell')) {
       voice.push(text => ({ argv: [...PS, WIN_SPEAK], env: { [WIN_TEXT_VAR]: text } }))
       sound.push((_, needs, set) => {
         const i = needs ? 1 : 0
