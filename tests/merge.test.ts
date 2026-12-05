@@ -3622,17 +3622,18 @@ function machine(os: string, programs: string[], files: string[] = []) {
   const ran: { argv: string[]; env?: Record<string, string> }[] = []
   const $ = w.$
   const real = $.run
+  const real$exists = $.fs.exists
   $.run = async (argv, o = {}) => {
     if (['git', 'mv', 'ln', 'rm'].includes(argv[0]!)) return real(argv, o)
     ran.push({ argv: [...argv], ...(o.env ? { env: o.env } : {}) })
     const [cmd, ...rest] = argv
     if (cmd === 'uname') return os ? ok(os + '\n') : fail('not found', 127)
     if (cmd === 'cmd') return !os ? ok('\r\nMicrosoft Windows [Version 10.0.22631]\r\n') : fail('not found', 127)
-    if (cmd === 'sh' && rest[0] === '-c' && rest[1]!.startsWith('command -v')) return programs.includes(rest[3]!) ? ok() : fail()
+    if (cmd === 'sh' && rest[0] === '-c' && rest[1]!.includes('command -v')) return ok(rest.slice(3).filter(p => programs.includes(p)).join('\n'))
     if (cmd === 'where') return programs.includes(rest[0]!) ? ok(`C:\\Windows\\${rest[0]}.exe`) : fail()
-    if (cmd === 'test') return files.includes(rest[1]!) ? ok() : fail()
     return ok()
   }
+  $.fs = { ...$.fs, exists: async (p: string) => files.includes(p) || (await real$exists(p)) }
   S.players = null
   S.toldUnplayable = false
   S.notifyWanted = null
@@ -3642,13 +3643,15 @@ function machine(os: string, programs: string[], files: string[] = []) {
 const MAC_FILES = ['/System/Library/Sounds/Glass.aiff', '/System/Library/Sounds/Ping.aiff']
 const FD = '/usr/share/sounds/freedesktop/stereo'
 /** The programs looked up or run, in order (lookups as "?name"). */
-const lookedUp = (ran: { argv: string[] }[]) => ran.map(r => (r.argv[0] === 'sh' ? `?${r.argv[4]}` : r.argv[0] === 'where' ? `?${r.argv[1]}` : r.argv[0] === 'test' ? `?${r.argv[2]}` : r.argv.join(' ')))
+const lookedUp = (ran: { argv: string[] }[]) => ran.map(r => (r.argv[0] === 'sh' ? '?programs' : r.argv[0] === 'where' ? `?${r.argv[1]}` : r.argv.join(' ')))
 
 test('notify finds what the machine can play by looking for programs, once per session, playing nothing', async () => {
   const mac = machine('Darwin', ['say', 'afplay'], MAC_FILES)
   expect(await playable(mac.$)).toEqual({ system: 'mac', sound: true, voice: true })
   // only lookups: no say, afplay or other player was run
   expect(lookedUp(mac.ran).filter(x => !x.startsWith('?'))).toEqual(['uname -s'])
+  // macOS: uname and one program lookup, no `test -f` per sound file (T-1445)
+  expect(mac.ran.length).toBe(2)
   const n = mac.ran.length
   await playable(mac.$)
   expect(mac.ran.length).toBe(n)
@@ -3664,7 +3667,7 @@ test('notify finds what the machine can play by looking for programs, once per s
   // Windows: no uname; cmd /c ver says Windows, and PowerShell is looked up with where
   const win = machine('', ['powershell'])
   expect(await playable(win.$)).toEqual({ system: 'windows', sound: true, voice: true })
-  expect(lookedUp(win.ran)).toEqual(['uname -s', 'cmd /c ver', '?powershell'])
+  expect(lookedUp(win.ran)).toEqual(['uname -s', '?programs', 'cmd /c ver', '?powershell'])
   // Git Bash on Windows answers uname with MINGW
   expect((await playable(machine('MINGW64_NT-10.0', ['powershell']).$)).system).toBe('windows')
   expect(await playable(machine('', []).$)).toEqual({ system: 'windows', sound: false, voice: false })
