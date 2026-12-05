@@ -246,7 +246,8 @@ export function cleanTestSets(list: readonly TestSet[]): { sets: TestSet[]; cut:
     .map(s => {
       const commands = s.commands.map(c => c.trim()).filter(Boolean)
       if (commands.length > MAX_TEST_COMMANDS) cut = ` (only the first ${MAX_TEST_COMMANDS} commands of a set are kept)`
-      const when = (s.when ?? []).map(w => w.trim()).filter(Boolean)
+      let when = (s.when ?? []).map(w => w.trim()).filter(Boolean)
+      if (when.some(w => w === '.' || w === './')) when = [] // the whole project: always runs
       return { name: s.name.trim(), ...(when.length ? { when } : {}), commands: commands.slice(0, MAX_TEST_COMMANDS) }
     })
     .filter(s => s.commands.length)

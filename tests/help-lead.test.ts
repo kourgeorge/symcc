@@ -108,6 +108,13 @@ test('T-1129: changing an errand to another kind drops its absolute files', () =
   expect(find(c, t.id)!.files).toEqual(['a.md'])
 })
 
+test('T-1442: the settings tool says a test set\'s when takes globs', () => {
+  const tool = TOOLS().find(t => t.name === 'settings')!
+  const sets = (tool.inputSchema as unknown as { properties: { test_sets: { items: { properties: { when: { description: string } } } } } }).properties.test_sets
+  expect(sets.items.properties.when.description).toContain('glob')
+  expect(tool.description).toContain('glob')
+})
+
 test('the checker texts say it runs before the merge queue, not after the tests pass; a test time-out is a normal failed try', () => {
   const view = settingWords('checker')
   const tool = TOOLS().find(t => t.name === 'settings')!

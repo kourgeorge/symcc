@@ -202,8 +202,8 @@ The board shows every task, what it is doing now and what it did. This page cove
   the set under the cursor (its name, when or commands), `n` adds a new set, `x` deletes one
   (it asks "Delete test set site?" first), `r` opens **Edit as JSON** (the whole list as
   text, for a quick paste), ↑↓ move, `b` goes back. In the edit boxes, **When** takes
-  comma-separated patterns (a folder with a trailing slash like `site/`, or one file like
-  `README.md`; empty means always) and **Commands** takes one command per line, or
+  comma-separated patterns, the same as a task's files (a folder like `site/`, one file like
+  `README.md`, or a glob like `src/**/*.ts`; empty means always) and **Commands** takes one command per line, or
   comma-separated, up to 5. A bad value is refused under its box with the reason, e.g.
   "a test set needs at least one command", and nothing is saved. Up to 10 sets are kept.
 - Under **Workers**, the **Roles** row says how many worker roles there are (e.g.

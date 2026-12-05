@@ -117,6 +117,10 @@ test('T-1318: applySettings leaves test_sets alone for a bad value; matchesWhen 
   expect(plan(['src/**', '*.ts'], 'docs/x.md')).toBe(false)
   expect(plan(['', '  '], 'docs/x.md')).toBe(true)
   expect(cleanTestSets([{ name: 'x', when: ['', '  '], commands: ['c'] }]).sets).toEqual([{ name: 'x', commands: ['c'] }])
+  // T-1442: "." and "./" mean the whole project
+  expect(plan(['.'], 'src/a.ts')).toBe(true)
+  expect(plan(['./'], 'docs/x.md')).toBe(true)
+  expect(cleanTestSets([{ name: 'x', when: ['.', 'site/'], commands: ['c'] }]).sets).toEqual([{ name: 'x', commands: ['c'] }])
   // more than 10 sets: only the first 10 are kept, and the note says so
   const many = Array.from({ length: 12 }, (_, i) => ({ name: `s${i}`, commands: ['x'] }))
   const m = cleanTestSets(many)

@@ -41,6 +41,7 @@ export function matchesPath(pattern: string, file: string): boolean {
     }
     return new RegExp(`^${out}$`)
   }
+  if (['.', './'].includes(pattern.trim())) return true // the whole project
   const n = pattern.trim().replace(/^\.\//, '')
   return re(n).test(file) || (!/[*?]/.test(n) && file.startsWith(n.replace(/\/$/, '') + '/'))
 }
