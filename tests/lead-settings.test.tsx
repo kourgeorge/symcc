@@ -87,6 +87,20 @@ test('T-1318: a bad test_sets is refused with a clear message and nothing change
   expect(files['/board.json']).toBe(before)
 })
 
+test('T-1447: a test set with no commands (or blank ones) is refused, naming it; [] still clears', async ($, on) => {
+  const files = setup(on, { tasks: [], test_sets: [{ name: 'always', commands: ['npm test'] }] })
+  const before = files['/board.json']
+  for (const commands of [[], ['  ']]) {
+    const out = await call($, { test_sets: [{ name: 'all', commands }] })
+    expect(out).toContain('test set 1 "all" has no commands')
+    const p = await call($, { project: 'client', test_sets: [{ name: 'all', commands }] })
+    expect(p).toContain('test set 1 "all" has no commands')
+    expect(files['/board.json']).toBe(before)
+  }
+  expect(await call($, { test_sets: [] })).toContain('test sets: none')
+  expect(JSON.parse(files['/board.json']!).test_sets).toBe(undefined)
+})
+
 test('T-1375: the settings tool refuses two test sets with the same name (trimmed) and changes nothing', async ($, on) => {
   const files = setup(on, { tasks: [], test_sets: [{ name: 'always', commands: ['npm test'] }] })
   const before = files['/board.json']

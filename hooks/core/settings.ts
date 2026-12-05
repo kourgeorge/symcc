@@ -307,11 +307,12 @@ export function settingValue(b: Partial<Board>, name: SettingName, root = ''): s
 export const SAME_NAME_TEXT = 'Two sets have the same name'
 
 /** T-1318: '' when `v` is a usable list of test sets, else the refusal text (naming the first bad set). */
-export function testSetsRefusal(v: unknown): string {
+export function testSetsRefusal(v: unknown, noEmpty = false): string {
   if (isTestSets(v)) {
     const seen = new Set<string>()
-    for (const s of v) {
+    for (const [i, s] of v.entries()) {
       const n = s.name.trim()
+      if (noEmpty && !s.commands.some(c => c.trim())) return `Nothing changed: test set ${i + 1} "${n}" has no commands`
       if (seen.has(n)) return `Nothing changed: ${SAME_NAME_TEXT} ("${n}")`
       seen.add(n)
     }

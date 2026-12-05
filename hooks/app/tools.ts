@@ -561,7 +561,7 @@ export async function saveSettings($: Host, a: SettingsInput, who: string): Prom
     if (refused) return { error: refused, changes: [] }
   }
   // T-1318: a bad test_sets refuses the whole call, at board level and for a project
-  if (a.test_sets !== undefined && testSetsRefusal(a.test_sets)) return { error: testSetsRefusal(a.test_sets), changes: [] }
+  if (a.test_sets !== undefined && testSetsRefusal(a.test_sets, true)) return { error: testSetsRefusal(a.test_sets, true), changes: [] }
   // T-1137: with a project name, test_sets is that project's own (its merges run them); nothing else is set per project
   if (a.project !== undefined || a.path !== undefined) {
     const name = a.project === undefined ? null : (str(a.project)?.trim() ?? '')
