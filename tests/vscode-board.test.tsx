@@ -977,8 +977,9 @@ test('T-1434: in VS Code two clicks on the logo soon after each other play the b
   on('process.run', (_, e) => {
     const argv = (e as unknown as { argv: string[] }).argv
     ran.push(argv)
-    return { value: { exitCode: argv[0] === 'uname' ? 0 : 0, stdout: argv[0] === 'uname' ? 'Darwin\n' : '', stderr: '' } } as never
+    return { value: { exitCode: 0, stdout: argv[0] === 'uname' ? 'Darwin\n' : argv[0] === 'sh' ? 'say\nafplay\n' : '', stderr: '' } } as never
   })
+  on('fs.exists', (_, e, next) => (/\/System\/Library\/Sounds\//.test(e.path) ? { value: true } : next(e)))
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 100 }, surface: 'vscode' })
   const chimes = () => ran.filter(a => a[0] === 'afplay')
   const color = async () => elements(await ui.find({ key: 'vs-logo' })).find(n => n.type === 'Text')?.props?.color
