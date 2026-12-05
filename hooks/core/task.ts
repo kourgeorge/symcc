@@ -302,7 +302,7 @@ export function parseOvertimeAnswer(answer: string): { add: number } | { stop: t
     .replace(/\b(?:an|another|one)\s+(?:(?:more|extra|additional)\s+)?hour\b/g, '60 min')
   // a stop word with anything else is unclear: refuse it rather than stop or go on
   if (/\b(stop|end\s+it|fail\s+it)\b/.test(a)) return undefined
-  a = a.replace(/[.,!?]+$/, '')
+  a = a.replace(/(\d),(\d)/g, '$1.$2').replace(/[.,!?]+$/, '')
   // the amount may follow a leading clause: "no problem, +30 min", "ending soon? give it 20 min"
   const starts = [0, ...[...a.matchAll(/[,;:!?+]|\.\s/g)].map(m => (m[0] === '+' ? m.index : m.index + m[0].length))]
   for (const at of starts) {
