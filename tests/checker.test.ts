@@ -55,7 +55,7 @@ function world(changed: string[] = ['src/a.ts', 'src/a.test.ts']) {
   // tree: what `rev-parse <commit>^{tree}` gives (T-526); empty: git can't tell, so no passed tree is recorded
   // moves: each commit main was moved to, in order
   // slowStatus: `git status` waits this many promise turns before it answers, as a real git takes a moment (T-740)
-  const git = { main: M1, head: H0, dirty: true, detached: false, checkoutFails: false, gone: false, tree: '', moves: [] as string[], slowStatus: 0, edits: false }
+  const git = { main: M1, head: H0, dirty: true, detached: false, checkoutFails: false, gone: false, tree: '', moves: [] as string[], slowStatus: 0, edits: false, nameOnly: 'ok' as 'ok' | 'fail' | 'throw' }
   // the project's test commands (T-565): fails makes each one exit 1 with output; hold: a run in folder `cwd` waits for `until`
   const tests = { fails: false, output: '(fail) src/a.test.ts > doIt handles empty input\n 0 pass\n 1 fail', hold: null as { cwd: string; until: Promise<void> } | null }
   const files = new Map<string, string>()
@@ -85,7 +85,11 @@ function world(changed: string[] = ['src/a.ts', 'src/a.test.ts']) {
     }
     if (a[0] === 'merge-base' && a[1] === '--is-ancestor') return ok()
     if (a[0] === 'merge-base') return ok(git.main)
-    if (a[0] === 'diff' && a.includes('--name-only')) return ok(changed.join('\0'))
+    if (a[0] === 'diff' && a.includes('--name-only')) {
+      // only the checker's own call (main...HEAD) fails; the prep and merge steps still read the files
+      if (git.nameOnly === 'throw' && a.at(-1)!.endsWith('...HEAD')) throw new Error('timed out')
+      return git.nameOnly === 'fail' && a.at(-1)!.endsWith('...HEAD') ? fail('fatal: bad revision') : ok(changed.join('\0'))
+    }
     if (a[0] === 'diff') return ok(`diff --git a/${changed[0]} b/${changed[0]}\n+the new line`)
     if (s === 'symbolic-ref --short -q HEAD') return ok('other')
     if (a[0] === 'update-ref') {
@@ -518,6 +522,18 @@ test('T-1439: the checker prompt names only the sets that match the change, and 
   expect(p).not.toContain('sh node.sh')
   expect(p).not.toContain('runs the project\'s test commands')
 })
+
+for (const mode of ['fail', 'throw'] as const) {
+  test(`T-1440: with the changed files unreadable (${mode}), the checker prompt names the sets, not "no test set matches"`, async () => {
+    const w = world(['site/a.html'])
+    w.git.nameOnly = mode
+    await saveBoard(w.$, boardWith(true, { files: ['src/', 'site/'] }, { test_sets: [{ name: 'site', when: ['site/'], commands: ['sh site.sh'] }] }))
+    await finish(w, async id => checkerFinished(id, 'OK'))
+    const p = w.spawns[0]!.prompt
+    expect(p).not.toContain('no test set matches')
+    expect(p).toContain('"site" only if the change touches site/')
+  })
+}
 
 test('T-1439: a change to site/ names only the site set to the checker', async () => {
   const sets = [{ name: 'site', when: ['site/'], commands: ['sh site.sh'] }, { name: 'node', when: ['hosts/'], commands: ['sh node.sh'] }]

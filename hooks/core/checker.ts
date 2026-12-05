@@ -4,7 +4,7 @@
 // catch up, tests, merge or review) or a list of problems (the task goes back to its worker with that report, like a
 // failed test run). Investigations and docs-only changes skip it. Everything here is pure.
 import type { SymccTask } from '../../types'
-import type { Board } from './board-file'
+import type { Board, TestSet } from './board-file'
 import type { TimelineAdd } from './timeline'
 import { DOC_NAMES, MEDIA_EXTS } from './review'
 import { CHECKER_ROLE } from './roles'
@@ -153,8 +153,12 @@ export const checkerChangedFiles = (changed: readonly string[]): string => {
  * own tests (its test files and test commands) run once, in that line, after it: so it never runs them, and no
  * command is named for it to run. It checks the change with its own throwaway probes instead.
  */
-export function checkerTestsText(name: string, commands: readonly string[], hasSets = false): string {
-  const where = commands.length
+export function checkerTestsText(name: string, commands: readonly string[], hasSets = false, unknownSets?: readonly TestSet[]): string {
+  // T-1440: the changed files couldn't be read here, so the sets are named with their patterns, as a worker's are
+  const named = (unknownSets ?? []).filter(s => s.commands.some(c => c.trim()))
+  const where = named.length
+    ? `${name} runs the project's test sets in the merge queue after you (${named.map(s => `"${s.name}" ${s.when?.length ? `only if the change touches ${s.when.map(w => w.trim()).filter(Boolean).join(' or ')}` : 'always'}`).join('; ')})`
+    : commands.length
     ? `${name} runs the project's test commands once, in the merge queue, after you`
     : hasSets
     ? `no test set matches this change, so no tests run after you in the merge queue; check the tests yourself by reading them, and don't run them`

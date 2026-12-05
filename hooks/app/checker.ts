@@ -70,9 +70,11 @@ async function runCheckerOn($: Host, t: SymccTask, b: Board, dir: string, stop: 
     const role = findRole(roles, CHECKER_ROLE)
     const d = await git($, ['diff', '--no-color', '--no-ext-diff', '--no-renames', `refs/heads/${into}...HEAD`], dir).catch(() => null)
     const n = await git($, ['diff', '--name-only', '--no-renames', '-z', `refs/heads/${into}...HEAD`], dir).catch(() => null)
-    const changed = n && n.exitCode === 0 ? n.stdout.split('\0').filter(Boolean) : []
+    const known = !!n && n.exitCode === 0
+    const changed = known ? n.stdout.split('\0').filter(Boolean) : []
     // T-551: the project's tests run once, in the merge line, after the checker: it is told not to run them
-    const tests = checkerTestsText(S.N.name, testCommandsFor(b, t, changed), testSetsOf(b, t).length > 0)
+    // T-1440: with the changed files unreadable, every set is named with its patterns, never "no test set matches"
+    const tests = checkerTestsText(S.N.name, testCommandsFor(b, t, changed), testSetsOf(b, t).length > 0, known ? undefined : testSetsOf(b, t))
     // the checker role's checklist gets the same placeholders a change worker's role does (the task's files, kind, ...); its {{test_command}} is the checker's own tests line
     const facts = { ...changeValues(t, b, dir), test_command: tests }
     const prompt = checkerPrompt({ name: S.N.name, task_id: t.id, title: t.title, branch: taskBranch(t), folder: dir, details: t.details, into, role: roleSection(role, facts, t), kind_name: t.kind ?? 'change', diff: checkerDiff(d && d.exitCode === 0 ? d.stdout : ''), changed_files: checkerChangedFiles(changed), tests, org_mem: await orgMemText($, find(b, t.id)?.project), learned: learnedAsk($) }, t)
