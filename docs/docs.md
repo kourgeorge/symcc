@@ -21,6 +21,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Scouts: agents that look for work on a schedule](blog/2026-12-03-scouts-work-found-while-you-are-away.md): blog post on scouts, their timers and cron times, why they can't change your code, and how they compare with Cursor Automations and Claude Code scheduled tasks.
 - [Is symcc an agentic software factory?](blog/2026-12-03-symcc-as-an-agentic-software-factory.md): blog post on how symcc fits the "agentic software factory" idea, how it differs by keeping work off GitHub, and what its own quality numbers say.
 - [Choose a model for each job](blog/2026-12-04-a-model-for-each-job.md): blog post on picking a model per role, scout and checker, what each host does with the `model:` line, your own models in VS Code and Cursor, and the catches.
+- ["Stop" has to mean stop](blog/2026-12-05-stop-has-to-mean-stop.md): blog post on a checker that took symcc's stop message for a prompt injection, why it was right to doubt it, and why the host now ends a stopped agent itself.
 - [What's new](../CHANGELOG.md): every release, newest first, as a timeline.
 
 ## For contributors
