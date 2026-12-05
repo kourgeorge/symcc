@@ -174,7 +174,7 @@ export const tmpFor = (file: string) => tmpName(file, S.me || 'unknown', `${++tm
  * mid-write never leaves half a file and two saves at once never break each other. A failed rename throws
  * "couldn't save <what>: ..."; a failed write throws its own error. Either way the temp file is removed.
  */
-export async function safeWrite(host: Host, file: string, text: string, what: string): Promise<void> {
+export async function safeWrite(host: Host, file: string, text: string, what: string, defer?: Deferred): Promise<void> {
   const tmp = tmpFor(file)
   const bytes = text.length * 3 > SIZE_WARN_BYTES ? utf8Bytes(text) : text.length
   noteSize(host, file, bytes)
@@ -183,6 +183,11 @@ export async function safeWrite(host: Host, file: string, text: string, what: st
     await host.fs.write(tmp, text).catch((e: Error) => {
       throw bytes > READ_LIMIT_BYTES ? new Error(`couldn't save ${what}: ${tooBigText(fileName(file), bytes, 'write')}`) : e
     })
+    // T-1446: the caller holds the board lock and renames it together with letting the lock go (see `locked`)
+    if (defer) {
+      defer.final = { tmp, file, what, done: false }
+      return
+    }
     // host.fs has no rename; mv within one folder is an atomic rename
     r = await host.run(['mv', '-f', tmp, file])
   } catch (e) {
@@ -193,6 +198,9 @@ export async function safeWrite(host: Host, file: string, text: string, what: st
   await host.run(['rm', '-f', tmp]).catch(() => undefined)
   throw new Error(`couldn't save ${what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`)
 }
+
+/** T-1446: a saved temp file whose rename over `file` waits for the end of `locked` (one process with the lock release). */
+export type Deferred = { final?: { tmp: string; file: string; what: string; done: boolean } }
 
 /** File `file` as the owner knows it: inside the project from its top (".symcc/board.json"), else the full path. */
 export const fileName = (file: string) => (S.root && file.startsWith(`${S.root}/`) ? file.slice(S.root.length + 1) : file)
@@ -608,7 +616,7 @@ async function safeWriteIn(host: Host, file: string, text: string, what: string)
  * file on disk needs, so a crash between the writes never loses a task's parts; once board.json is saved, the
  * entries no task needs any more are taken out (a file left with none is removed).
  */
-export async function saveBoard(host: Host, b: Board) {
+export async function saveBoard(host: Host, b: Board, defer?: Deferred) {
   // T-1202: data in a newer shape than this symcc knows is never written over
   const newer = await newerDataText(host)
   if (newer) throw new Error(newer)
@@ -635,19 +643,24 @@ export async function saveBoard(host: Host, b: Board) {
     if (text !== seen?.text) await safeWriteIn(host, file, text, `the board's ${fileName(file)}`)
     first.set(file, text)
   }
-  await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + '\n', 'the board')
+  const partsDir = path(`${S.N.dir}/${PARTS_DIR}/`)
+  // the rename waits for the lock release only when nothing has to be written or removed after board.json
+  const lastOne = !!defer && [...want].every(([file, tasks]) => partsText(tasks) === first.get(file))
+    && ![...partsSeen.keys()].some(file => !want.has(file) && file.startsWith(partsDir))
+  await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + '\n', 'the board', lastOne ? defer : undefined)
   S.projects = projectPaths(b)
   for (const [file, tasks] of want) {
     const text = partsText(tasks)
     if (text !== first.get(file)) await safeWriteIn(host, file, text, `the board's ${fileName(file)}`)
     partsSeen.set(file, { text, tasks, stamp: await stampOf(host, file) })
   }
-  const dir = path(`${S.N.dir}/${PARTS_DIR}/`)
   for (const file of [...partsSeen.keys()]) {
-    if (want.has(file) || !file.startsWith(dir)) continue
+    if (want.has(file) || !file.startsWith(partsDir)) continue
     partsSeen.delete(file)
     await host.run(['rm', '-f', file]).catch(() => undefined)
   }
+  // a deferred rename notes the board's mtime and stamp once it is done (commitFinal)
+  if (defer?.final) return
   await noteMtime(host, true)
   currentStamp = await boardStamp(host)
 }
@@ -659,11 +672,11 @@ export async function saveBoard(host: Host, b: Board) {
  * the events to the listeners (emitTaskEvents) only after it lets go of the lock, so a listener may write the board.
  * Every board write goes through here (change, the archive).
  */
-export async function writeBoard(host: Host, before: Board, after: Board): Promise<{ board: Board; events: TaskEvent[] }> {
+export async function writeBoard(host: Host, before: Board, after: Board, defer?: Deferred): Promise<{ board: Board; events: TaskEvent[] }> {
   const nowMs = Date.now()
   const events = boardEvents(before, after, nowMs)
   const saved = withStageTimeline(after, events)
-  await saveBoard(host, saved)
+  await saveBoard(host, saved, defer)
   await logTaskEvents(host, events)
   return { board: saved, events }
 }
@@ -700,13 +713,14 @@ export function change<T>(host: Host, fn: (b: Board) => [Board, T] | Board): Pro
 
 async function changeBoard<T>(host: Host, fn: (b: Board) => [Board, T] | Board): Promise<T> {
   await migratedBoard(host)
+  const defer: Deferred = {}
   return locked(host, async () => {
     const before = await load(host)
     const out = fn(before)
     const [next, value] = Array.isArray(out) ? out : [out, undefined as T]
-    const { board: after, events } = await writeBoard(host, before, next)
+    const { board: after, events } = await writeBoard(host, before, next, defer)
     return [after, value, events] as const
-  }).then(async ([after, value, events]) => {
+  }, defer).then(async ([after, value, events]) => {
     // after the lock is let go (S.writing no longer waits on this write), so a listener may change the board itself
     await emitTaskEvents(host, events)
     // a guard-only copy (guardStart, in a worker's folder) saves the board but never shows it: no panel, no status line
@@ -745,12 +759,42 @@ export function holdPublish(host: Host): () => Promise<void> {
   }
 }
 
-/** Runs fn while holding the board lock, one at a time within this session too. */
-export function locked<T>(host: Host, fn: () => Promise<T>): Promise<T> {
+/**
+ * T-1446: renames the saved board over board.json and lets the lock go in one process (`mv && rm`), when the lock is
+ * still ours; the rename comes first, and when it fails the lock stays for the normal release. A lock that is no longer
+ * ours is left alone (only the rename runs).
+ */
+async function commitFinal(host: Host, mine: string, fin: NonNullable<Deferred['final']>) {
+  fin.done = true
+  const lock = path(S.N.lockFile)
+  const ours = (await host.fs.read(lock).catch(() => null)) === mine
+  const cmd = ours ? ['sh', '-c', 'mv -f "$1" "$2" && rm -f "$3"', 'sh', fin.tmp, fin.file, lock] : ['mv', '-f', fin.tmp, fin.file]
+  let r: { exitCode: number; stdout: string; stderr: string }
+  try {
+    r = await host.run(cmd)
+  } catch (e) {
+    await host.run(['rm', '-f', fin.tmp]).catch(() => undefined)
+    throw e
+  }
+  if (r.exitCode !== 0) {
+    await host.run(['rm', '-f', fin.tmp]).catch(() => undefined)
+    throw new Error(`couldn't save ${fin.what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`)
+  }
+  await noteMtime(host, true)
+  currentStamp = await boardStamp(host)
+}
+
+/** Runs fn while holding the board lock, one at a time within this session too. `defer`: see Deferred, T-1446. */
+export function locked<T>(host: Host, fn: () => Promise<T>, defer?: Deferred): Promise<T> {
   const run = S.writing.then(async () => {
     const mine = await takeLock(host)
     try {
-      return await fn()
+      const v = await fn()
+      if (defer?.final) await commitFinal(host, mine, defer.final)
+      return v
+    } catch (e) {
+      if (defer?.final && !defer.final.done) await host.run(['rm', '-f', defer.final.tmp]).catch(() => undefined)
+      throw e
     } finally {
       await dropLock(host, mine)
     }

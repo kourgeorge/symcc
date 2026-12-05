@@ -48,7 +48,7 @@ function world(on: On, o: { agents?: { id: string; type: string }[] } = {}) {
       files.set(key(rest[1]!), files.get(key(rest[0]!)) ?? '')
     }
     if (cmd === 'mv') {
-      const [, from, to] = rest
+      const [, from, to, lock] = rest; if (lock) files.delete(key(lock))
       files.set(key(to!), files.get(key(from!)) ?? '')
       files.delete(key(from!))
     }

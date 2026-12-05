@@ -50,6 +50,13 @@ export function withLinkRun(run: Host['run']): Host['run'] {
         return r
       })
     }
+    // T-1446: the board's rename and the lock release: `sh -c 'mv -f "$1" "$2" && rm -f "$3"' sh TMP FILE LOCK`
+    if (argv[0] === 'sh' && argv[1] === '-c' && argv[2]?.startsWith('mv -f "$1"')) {
+      return run(['mv', '-f', argv[4]!, argv[5]!], o).then(async r => {
+        if (r.exitCode === 0) await run(['rm', '-f', argv[6]!], o)
+        return r
+      })
+    }
     return run(argv, o)
   }
 }

@@ -2,7 +2,8 @@
 // and the branch is read from .git/HEAD (git only when that file does not say).
 import { expect } from 'claude-code/testing'
 import { S } from '../hooks/app/state'
-import { takeLock, dropLock } from '../hooks/app/store'
+import { takeLock, dropLock, change } from '../hooks/app/store'
+import { addTask, emptyBoard } from '../hooks/board'
 import { currentBranch, homeBranch } from '../hooks/app/git'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
@@ -85,4 +86,68 @@ test('T-1247: a detached HEAD, a missing file and a .git file ask git', async ()
     expect(gitCalls.length).toBe(1)
     expect(gitCalls[0]!.includes('symbolic-ref')).toBe(true)
   }
+})
+
+// T-1446: the board's rename and the lock release are one process
+function changeWorld(mvFails = false) {
+  const files = new Map<string, string>()
+  const calls: string[][] = []
+  const lock = `${ROOT}/${S.N.lockFile}`
+  const board = `${ROOT}/${S.N.boardFile}`
+  files.set(board, JSON.stringify(emptyBoard()))
+  const { host } = fakeHost({ fs: memoryFs(files), session: { id: async () => 'a', repo: async () => ({ root: ROOT }), root: async () => ROOT } })
+  host.run = async argv => {
+    calls.push([...argv])
+    if (argv[0] === 'sh' && argv[2]!.startsWith('mv -f')) {
+      if (mvFails) return done({ exitCode: 1, stderr: 'disk full' })
+      files.set(argv[5]!, files.get(argv[4]!)!)
+      files.delete(argv[4]!)
+      files.delete(argv[6]!)
+      return done()
+    }
+    if (argv[0] === 'sh') {
+      files.set(argv[5]!, files.get(argv[4]!)!)
+      files.delete(argv[4]!)
+      return done()
+    }
+    if (argv[0] === 'mv') {
+      files.set(argv[3]!, files.get(argv[2]!)!)
+      files.delete(argv[2]!)
+    }
+    if (argv[0] === 'rm') for (const a of argv.slice(2)) files.delete(a)
+    return done()
+  }
+  return { host, files, calls, lock, board }
+}
+
+test('T-1446: one change runs two processes (take the lock; rename and release)', async () => {
+  S.root = ROOT
+  const { host, files, calls, lock, board } = changeWorld()
+  await change(host, b => b)
+  expect(calls.filter(c => c[0] === 'sh' || c[0] === 'mv' || c[0] === 'rm').length).toBe(2)
+  expect(files.has(lock)).toBe(false)
+  expect(files.has(board)).toBe(true)
+})
+
+test('T-1446: a failed rename leaves the board, reports the error and the normal release drops the lock', async () => {
+  S.root = ROOT
+  const { host, files, calls, lock, board } = changeWorld(true)
+  const before = files.get(board)
+  await expect(change(host, b => addTask(b, { title: 'x', origin: { why: 'w' } }, new Date().toISOString())[0])).rejects.toThrow(/couldn't save the board: disk full/)
+  expect(files.get(board)).toBe(before)
+  expect(files.has(lock)).toBe(false)
+  expect([...files.keys()].some(k => k.includes('.tmp'))).toBe(false)
+  expect(calls.some(c => c[0] === 'rm' && c.includes(lock))).toBe(true)
+})
+
+test('T-1446: a lock another holder took meanwhile is left alone', async () => {
+  S.root = ROOT
+  const { host, files, calls, lock } = changeWorld()
+  await change(host, b => {
+    files.set(lock, 'someone else')
+    return addTask(b, { title: 'x', origin: { why: 'w' } }, new Date().toISOString())[0]
+  })
+  expect(files.get(lock)).toBe('someone else')
+  expect(calls.some(c => c[0] === 'rm' && c.includes(lock))).toBe(false)
+  expect(calls.some(c => c[0] === 'sh' && c[2]!.startsWith('mv -f'))).toBe(false)
 })

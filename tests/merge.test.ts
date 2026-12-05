@@ -4954,7 +4954,9 @@ test('T-237: a merge whose done could not be written (settle failed) is still ma
     const run = save.run
     let failed = false
     save.run = async (argv, o) => {
-      if (!failed && argv[0] === 'mv' && argv.at(-1) === BOARD && find(JSON.parse(w.files.get(argv.at(-2)!) ?? '{"tasks":[]}') as Board, 'T-1')?.status === 'done') {
+      // the board's save is `sh -c 'mv -f TMP FILE && rm -f LOCK'` (T-1446) or a plain mv
+      const [tmp, file] = argv[0] === 'sh' && argv[2]?.startsWith('mv -f') ? [argv[4], argv[5]] : argv[0] === 'mv' ? [argv.at(-2), argv.at(-1)] : []
+      if (!failed && file === BOARD && find(JSON.parse(w.files.get(tmp!) ?? '{"tasks":[]}') as Board, 'T-1')?.status === 'done') {
         failed = true
         return fail('disk full')
       }

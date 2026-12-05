@@ -62,6 +62,7 @@ function memoryHost(root: string, ui: Host['ui'] = noUi, later = false) {
         if (!files.has(from)) return done({ exitCode: 1, stderr: 'No such file' })
         if (cmd === 'ln' && files.has(to)) return done({ exitCode: 1, stderr: 'File exists' })
         files.set(to, files.get(from)!)
+        if (cmd === 'mv' && argv[0] === 'sh') files.delete(rest[rest.length - 1]!) // sh: the save's mv && rm of the lock
         if (cmd === 'mv' || argv[0] === 'sh') files.delete(from) // sh: the lock's ln && rm
         return done()
       }
