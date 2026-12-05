@@ -3,6 +3,7 @@ import { workflowOf } from '../core/workflows'
 // checklist is filled in from the same values (see roleSection), for a worker and for a checker alike.
 import type { SymccTask } from '../../types'
 import { type Board, type BoardTask, kindOf, kindSection, ASK_TOOL, ASK_LINE, askedMore, roleOf, testSetsOf, type TestSet } from '../board'
+import { whenOf, whenWords } from '../core/board-file'
 import { filesBody } from '../core/prompt-sections'
 import { taskBranch } from './worktree'
 import { S, toolName } from './state'
@@ -55,9 +56,9 @@ export function workerTestText(name: string, sets: readonly TestSet[]): string {
   const commands = [...new Set(sets.flatMap(s => s.commands).map(c => c.trim()).filter(Boolean))]
   if (!commands.length) return 'There is no test command; keep the change small and correct.'
   // T-1439: the changed files aren't known yet, so a set with a `when` is named with its patterns
-  const conditional = sets.some(s => s.when?.length)
+  const conditional = sets.some(s => whenOf(s).length)
   const list = conditional
-    ? sets.filter(s => s.commands.some(c => c.trim())).map(s => `  Set "${s.name}" (${s.when?.length ? `runs only if the change touches ${s.when.map(w => w.trim()).filter(Boolean).join(' or ')}` : 'always runs'}):\n${s.commands.filter(c => c.trim()).map(c => `    ${c.trim()}`).join('\n')}`).join('\n')
+    ? sets.filter(s => s.commands.some(c => c.trim())).map(s => `  Set "${s.name}" (${whenOf(s).length ? `runs only if the change touches ${whenWords(s)}` : 'always runs'}):\n${s.commands.filter(c => c.trim()).map(c => `    ${c.trim()}`).join('\n')}`).join('\n')
     : commands.map(c => `  ${c}`).join('\n')
   return `${conditional ? 'These test sets must pass when they run' : 'These test commands must pass'}. ${name} runs ${conditional ? 'the ones that apply to your change' : 'them all'}, each one on its own from your folder, before merging, and sends you the output if any fail:
 ${list}

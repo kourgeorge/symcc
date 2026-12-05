@@ -4,7 +4,7 @@
 // catch up, tests, merge or review) or a list of problems (the task goes back to its worker with that report, like a
 // failed test run). Investigations and docs-only changes skip it. Everything here is pure.
 import type { SymccTask } from '../../types'
-import type { Board, TestSet } from './board-file'
+import { whenOf, whenWords, type Board, type TestSet } from './board-file'
 import type { TimelineAdd } from './timeline'
 import { DOC_NAMES, MEDIA_EXTS } from './review'
 import { CHECKER_ROLE } from './roles'
@@ -157,7 +157,7 @@ export function checkerTestsText(name: string, commands: readonly string[], hasS
   // T-1440: the changed files couldn't be read here, so the sets are named with their patterns, as a worker's are
   const named = (unknownSets ?? []).filter(s => s.commands.some(c => c.trim()))
   const where = named.length
-    ? `${name} runs the project's test sets in the merge queue after you (${named.map(s => `"${s.name}" ${s.when?.length ? `only if the change touches ${s.when.map(w => w.trim()).filter(Boolean).join(' or ')}` : 'always'}`).join('; ')})`
+    ? `${name} runs the project's test sets in the merge queue after you (${named.map(s => `"${s.name}" ${whenOf(s).length ? `only if the change touches ${whenWords(s)}` : 'always'}`).join('; ')})`
     : commands.length
     ? `${name} runs the project's test commands once, in the merge queue, after you`
     : hasSets

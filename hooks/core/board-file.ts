@@ -81,6 +81,10 @@ export const testCommandsFor = (b: { test_sets?: TestSet[]; projects?: Record<st
 export type TestPlanItem = { name: string; commands: string[]; ran: boolean; why?: string }
 
 /** T-1358: why a set with `when` patterns was skipped: "no hosts/ file changed" / "no hosts/ or README.md file changed". */
+/** One test set's `when` patterns, trimmed, blanks dropped; empty means the set always runs. */
+export const whenOf = (s: { when?: string[] }): string[] => (s.when ?? []).map(w => w.trim()).filter(Boolean)
+/** `whenOf` as words: "hosts/ or README.md". */
+export const whenWords = (s: { when?: string[] }): string => whenOf(s).join(' or ')
 export const skippedWhy = (when: readonly string[]): string => `no ${when.map(w => w.trim()).filter(Boolean).join(' or ')} file changed`
 
 /**
@@ -89,7 +93,7 @@ export const skippedWhy = (when: readonly string[]): string => `no ${when.map(w 
  */
 export const testPlan = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined, changed: readonly string[]): TestPlanItem[] => {
   return testSetsOf(b, t).map((s): TestPlanItem => {
-    const when = (s.when ?? []).filter(w => w.trim() !== '')
+    const when = whenOf(s)
     const ran = !when.length || when.some(w => changed.some(f => matchesWhen(w, f)))
     return { name: s.name, commands: s.commands, ran, ...(ran ? {} : { why: skippedWhy(when) }) }
   })
@@ -101,7 +105,7 @@ export const testPlan = (b: { test_sets?: TestSet[]; projects?: Record<string, P
  */
 export const hasTestSets = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined): boolean => {
   const sets = testSetsOf(b, t)
-  return sets.length > 1 || sets.some(s => !!s.when?.some(w => w.trim() !== ''))
+  return sets.length > 1 || sets.some(s => whenOf(s).length > 0)
 }
 
 /**

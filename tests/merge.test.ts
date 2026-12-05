@@ -20,6 +20,8 @@ import { check } from '../hooks/app/watch'
 import { workflowOf } from '../hooks/board'
 import { testsLine, testsOf, withRunTests, testParts } from '../hooks/core/run-tests'
 import { testPlan, hasTestSets } from '../hooks/core/board-file'
+import { checkerTestsText } from '../hooks/core/checker'
+import { workerTestText } from '../hooks/app/prompt-values'
 import { runLines } from '../hooks/core/task-sections'
 import { taskText } from '../hooks/app/tools'
 import { workerFinished, pump, startWorker, lateHandBack, WORKER_PROMPT, unclaimed, SYMCC_STOPPED_NOTE } from '../hooks/app/workers'
@@ -707,6 +709,15 @@ test('T-1358: a project with its own test sets saves those (the board\'s are not
   expect(testsLine({ parts: testParts(plan, ['npm run web', 'sh tests/build-site.sh']) })).toBe('tests: always ✓ · site ✓ · node (skipped: no hosts/ file changed)')
   expect(hasTestSets(b, t)).toBe(true)
   expect(hasTestSets({ ...b, projects: { web: { test_sets: [{ name: 'always', commands: ['x'] }] } } }, t)).toBe(false)
+})
+
+test('T-1443: a set whose when is only blanks always runs, in the merge and in both prompts', async () => {
+  const sets = [{ name: 'a', when: ['', ' '], commands: ['npm test'] }]
+  const b = { test_sets: sets }
+  expect(testPlan(b, null, ['x.ts']).map(p => p.ran)).toEqual([true])
+  expect(hasTestSets(b, null)).toBe(false)
+  expect(checkerTestsText('symcc', ['npm test'], false, sets)).not.toContain('only if the change touches')
+  expect(workerTestText('symcc', sets)).not.toContain('only if the change touches')
 })
 
 test('T-1358: a run skipped because the same tree already passed says so, with the sets', async () => {
