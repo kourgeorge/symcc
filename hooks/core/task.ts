@@ -1,7 +1,7 @@
 // Adding and changing tasks, which ones may start, and the backlog.
 import type { SymccTask } from '../../types'
 import { workflowOf, isWorkflowName, type WorkflowName } from './workflows'
-import { BACKLOG_FROM, byRunOrder, isPriority, type Board, type BoardTask, cleanFiles, cleanLive, type Live, DEFAULT_KIND, INVESTIGATION, isKind, kindOf, type TaskKind, DATA_DIR, find, intoOf, isFinished, normId, STATUS_WORD, waitsForFiles } from './board-file'
+import { BACKLOG_FROM, byRunOrder, isPriority, type Board, type BoardTask, cleanFiles, cleanLive, type Live, DEFAULT_KIND, INVESTIGATION, isKind, kindOf, type TaskKind, DATA_DIR, matchesPath, find, intoOf, isFinished, normId, STATUS_WORD, waitsForFiles } from './board-file'
 import { depDone } from './archive'
 import { timelineEntry, withTimeline } from './timeline'
 import { createdLine, makeOrigin, type OriginInput } from './origin'
@@ -197,31 +197,9 @@ export function promoteTask(b: Board, id: string, now: string): Board {
 
 /** Changed files outside the task's files (or touching the board / Git). Empty `allowed` = anywhere. */
 export function outOfScope(changed: string[], allowed: string[], dir: string = DATA_DIR): string[] {
-  const re = (g: string) => {
-    let s = g.trim().replace(/^\.\//, '')
-    if (s.endsWith('/')) s += '**'
-    let out = ''
-    for (let i = 0; i < s.length; i++) {
-      const c = s[i]!
-      if (c === '*') {
-        if (s[i + 1] === '*') {
-          const slash = s[i + 2] === '/'
-          out += slash ? '(?:.*/)?' : '.*'
-          i += slash ? 2 : 1
-        } else out += '[^/]*'
-      } else if (c === '?') out += '[^/]'
-      else if ('\\^$+.()|{}[]'.includes(c)) out += '\\' + c
-      else out += c
-    }
-    return new RegExp(`^${out}$`)
-  }
   // "." or "./" is the whole project, like an empty list.
   if (allowed.some(g => ['.', './', ''].includes(g.trim()))) allowed = []
-  const inside = (f: string) =>
-    allowed.some(g => {
-      const n = g.trim().replace(/^\.\//, '')
-      return re(n).test(f) || (!/[*?]/.test(n) && f.startsWith(n.replace(/\/$/, '') + '/'))
-    })
+  const inside = (f: string) => allowed.some(g => matchesPath(g, f))
   return changed.filter(f => f.startsWith(dir + '/') || f.startsWith('.git/') || (allowed.length > 0 && !inside(f)))
 }
 

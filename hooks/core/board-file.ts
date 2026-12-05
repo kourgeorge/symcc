@@ -9,8 +9,8 @@ import { workflowOf, isWorkflowName } from './workflows'
 export { workflowOf }
 
 /**
- * T-1317: a named set of test commands. `when` lists file patterns (a folder with a trailing slash like "site/", or one
- * file like "README.md"): the set runs when the task changed at least one matching file; empty or missing: it always runs.
+ * T-1317: a named set of test commands. `when` lists file patterns, the same as a task's files (a folder like "site/",
+ * one file like "README.md", or a glob like "src/**\/*.ts"): the set runs when the task changed at least one matching file; empty or missing: it always runs.
  */
 export type TestSet = { name: string; when?: string[]; commands: string[] }
 
@@ -21,12 +21,32 @@ export type ProjectSettings = { /** T-1196: the repo's real absolute path (~ exp
 export const isTestSets = (v: unknown): v is TestSet[] =>
   Array.isArray(v) && v.every(x => x && typeof x === 'object' && typeof x.name === 'string' && x.name.trim() !== '' && Array.isArray(x.commands) && x.commands.every((c: unknown) => typeof c === 'string') && (x.when === undefined || (Array.isArray(x.when) && x.when.every((c: unknown) => typeof c === 'string'))))
 
-/** T-1317: whether changed file `file` matches `pattern`: the same file, or a file inside the folder it names ("site/" or "site"). */
-export const matchesWhen = (pattern: string, file: string): boolean => {
-  const p = pattern.trim().replace(/^\.\//, '')
-  if (!p) return false
-  return p.endsWith('/') ? file.startsWith(p) : file === p || file.startsWith(`${p}/`)
+/** Whether `file` matches `pattern`: a file, a folder ("site/" or "site": everything inside), or a glob (`*`, `**`, `?`). Task files and test set `when` use it. */
+export function matchesPath(pattern: string, file: string): boolean {
+  const re = (g: string) => {
+    let s = g.trim().replace(/^\.\//, '')
+    if (s.endsWith('/')) s += '**'
+    let out = ''
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i]!
+      if (c === '*') {
+        if (s[i + 1] === '*') {
+          const slash = s[i + 2] === '/'
+          out += slash ? '(?:.*/)?' : '.*'
+          i += slash ? 2 : 1
+        } else out += '[^/]*'
+      } else if (c === '?') out += '[^/]'
+      else if ('\\^$+.()|{}[]'.includes(c)) out += '\\' + c
+      else out += c
+    }
+    return new RegExp(`^${out}$`)
+  }
+  const n = pattern.trim().replace(/^\.\//, '')
+  return re(n).test(file) || (!/[*?]/.test(n) && file.startsWith(n.replace(/\/$/, '') + '/'))
 }
+
+/** T-1317: whether changed file `file` matches test set pattern `pattern` (same patterns as a task's files). */
+export const matchesWhen = (pattern: string, file: string): boolean => pattern.trim() !== '' && matchesPath(pattern, file)
 
 /**
  * T-1153: whether `p` can be a project name: one plain name (letters, digits, . _ -), never "." or "..", a hidden
@@ -68,8 +88,9 @@ export const skippedWhy = (when: readonly string[]): string => `no ${when.map(w 
  */
 export const testPlan = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined, changed: readonly string[]): TestPlanItem[] => {
   return testSetsOf(b, t).map((s): TestPlanItem => {
-    const ran = !s.when?.length || s.when.some(w => changed.some(f => matchesWhen(w, f)))
-    return { name: s.name, commands: s.commands, ran, ...(ran ? {} : { why: skippedWhy(s.when!) }) }
+    const when = (s.when ?? []).filter(w => w.trim() !== '')
+    const ran = !when.length || when.some(w => changed.some(f => matchesWhen(w, f)))
+    return { name: s.name, commands: s.commands, ran, ...(ran ? {} : { why: skippedWhy(when) }) }
   })
 }
 
@@ -79,7 +100,7 @@ export const testPlan = (b: { test_sets?: TestSet[]; projects?: Record<string, P
  */
 export const hasTestSets = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t: object | null | undefined): boolean => {
   const sets = testSetsOf(b, t)
-  return sets.length > 1 || sets.some(s => !!s.when?.length)
+  return sets.length > 1 || sets.some(s => !!s.when?.some(w => w.trim() !== ''))
 }
 
 /**

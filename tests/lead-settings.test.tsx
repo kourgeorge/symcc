@@ -3,7 +3,7 @@ import { test } from './reset'
 import type { On } from 'claude-code'
 import { inProject } from './project'
 import { ran, readText } from './fakes'
-import { parseSettingsCommand, applySettings, emptyBoard, matchesWhen, cleanTestSets } from '../hooks/board'
+import { parseSettingsCommand, applySettings, emptyBoard, matchesWhen, cleanTestSets, testPlan } from '../hooks/board'
 
 /** A fake board.json: a save (write to a temp file, then mv over it) is kept, so the next read sees it. */
 function setup(on: On, board: Record<string, unknown>) {
@@ -105,6 +105,18 @@ test('T-1318: applySettings leaves test_sets alone for a bad value; matchesWhen 
   expect(matchesWhen('site', 'site/a.js')).toBe(true)
   expect(matchesWhen('site', 'sitemap.xml')).toBe(false)
   expect(matchesWhen('', 'site/a.js')).toBe(false)
+  expect(matchesWhen('README.md', 'README.md')).toBe(true)
+  // T-1441: globs work like a task's files
+  expect(matchesWhen('src/**', 'src/a.ts')).toBe(true)
+  expect(matchesWhen('src/**', 'docs/x.md')).toBe(false)
+  expect(matchesWhen('*.ts', 'b.ts')).toBe(true)
+  expect(matchesWhen('*.ts', 'docs/x.md')).toBe(false)
+  const plan = (when: string[], f: string) => testPlan({ test_sets: [{ name: 'x', when, commands: ['c'] }] }, null, [f])[0]!.ran
+  expect(plan(['src/**'], 'src/a.ts')).toBe(true)
+  expect(plan(['*.ts'], 'b.ts')).toBe(true)
+  expect(plan(['src/**', '*.ts'], 'docs/x.md')).toBe(false)
+  expect(plan(['', '  '], 'docs/x.md')).toBe(true)
+  expect(cleanTestSets([{ name: 'x', when: ['', '  '], commands: ['c'] }]).sets).toEqual([{ name: 'x', commands: ['c'] }])
   // more than 10 sets: only the first 10 are kept, and the note says so
   const many = Array.from({ length: 12 }, (_, i) => ({ name: `s${i}`, commands: ['x'] }))
   const m = cleanTestSets(many)

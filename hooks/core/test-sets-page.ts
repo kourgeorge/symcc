@@ -58,7 +58,7 @@ export const TEST_SET_FIELDS: readonly TestSetField[] = ['name', 'when', 'comman
 export const TEST_SET_FIELD_LABEL: Record<TestSetField, string> = { name: 'Name', when: 'When', commands: 'Commands' }
 export const TEST_SET_FIELD_HELP: Record<TestSetField, string> = {
   name: 'a short name for the set',
-  when: 'file patterns, comma-separated: a folder with a trailing slash ("site/") or one file ("README.md"); empty: always',
+  when: 'file patterns like a task\'s files, comma-separated: a folder ("site/"), a file ("README.md") or a glob ("src/**/*.ts"); empty: always',
   commands: `shell commands, one per line or comma-separated, up to ${MAX_TEST_COMMANDS}`,
 }
 
