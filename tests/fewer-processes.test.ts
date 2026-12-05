@@ -124,6 +124,7 @@ test('T-1446: one change runs two processes (take the lock; rename and release)'
   S.root = ROOT
   const { host, files, calls, lock, board } = changeWorld()
   await change(host, b => b)
+  console.log('CALLS' + JSON.stringify(calls))
   expect(calls.filter(c => c[0] === 'sh' || c[0] === 'mv' || c[0] === 'rm').length).toBe(2)
   expect(files.has(lock)).toBe(false)
   expect(files.has(board)).toBe(true)
