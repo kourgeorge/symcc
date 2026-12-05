@@ -105,6 +105,8 @@ export function openBoard(o: BoardOptions): Board {
   let turnLog: PanelStep[] = []
   let lead: LeadSettings = { mode: 'agent' }
   let models: ModelInfo[] = []
+  const modelsByAgent = new Map<string, ModelInfo[]>()
+  const requestedAgents = new Set<string>()
   let slash: SlashItem[] = []
   let network: NetworkProblem | null = null
   // each agent's newest steps (the lead's under "lead"); the whole sessions are on disk
@@ -192,6 +194,7 @@ export function openBoard(o: BoardOptions): Board {
     post({ type: 'lead', settings: lead }, surface)
     post({ type: 'agents', list: [...o.choices], current: o.agents }, surface)
     if (models.length) post({ type: 'models', models }, surface)
+    for (const [id, list] of modelsByAgent) post({ type: 'agent-models', agents: id, models: list }, surface)
     if (slash.length) post({ type: 'slash', items: slash }, surface)
     if (view) post({ type: 'view', view }, surface)
   }
@@ -271,6 +274,30 @@ export function openBoard(o: BoardOptions): Board {
           if (known && lead.model && models.length && !models.some(m => m.id === lead.model!.id)) setLead({ mode: lead.mode })
         },
         err => o.log?.(`couldn't list the models: ${(err as Error).message}`),
+      )
+  }
+
+  /** Lists the models for another agent SDK (`cursor` | `copilot`) on demand, caching them for Settings pickers. */
+  const listAgentModels = (agentId: string, refresh = false) => {
+    const clean = agentId.trim().toLowerCase()
+    if (!o.choices.some(c => c.id === clean)) return Promise.resolve()
+    if (clean === o.agents) {
+      if (models.length) post({ type: 'agent-models', agents: clean, models })
+      return Promise.resolve()
+    }
+    requestedAgents.add(clean)
+    if (!refresh && modelsByAgent.has(clean)) {
+      post({ type: 'agent-models', agents: clean, models: modelsByAgent.get(clean)! })
+      return Promise.resolve()
+    }
+    return s()
+      .models(clean)
+      .then(
+        list => {
+          modelsByAgent.set(clean, list)
+          post({ type: 'agent-models', agents: clean, models: list })
+        },
+        err => o.log?.(`couldn't list the models for ${clean}: ${(err as Error).message}`),
       )
   }
 
@@ -388,6 +415,7 @@ export function openBoard(o: BoardOptions): Board {
       if (m.type === 'lead-set') return setLead(m.settings)
       if (m.type === 'lead-stop') return void s().lead.stop().catch(() => undefined)
       if (m.type === 'agents-set') return void (m.agents !== o.agents && o.choices.some(c => c.id === m.agents) && o.editor({ do: 'setting', key: 'agents', value: m.agents }))
+      if (m.type === 'models-for') return listAgentModels(m.agents)
       if (m.type === 'session') return void openSession(m.agent, m.title).catch(err => o.log?.(`couldn't read the session: ${(err as Error).message}`))
       if (m.type === 'open-file') return void openFile(m.path, m.line).catch(err => o.editor({ do: 'notify', level: 'warning', text: (err as Error).message }))
       if (m.type === 'worktrees') return void sendWorktrees()
@@ -438,7 +466,9 @@ export function openBoard(o: BoardOptions): Board {
     },
     onToast: text => o.editor({ do: 'toast', text }),
     onOpen: page => o.editor({ do: 'open-board', ...(page ? { page } : {}), quiet: true }),
-    modelsChanged: listModels,
+    modelsChanged: async () => {
+      await Promise.all([listModels(), ...[...requestedAgents].map(id => listAgentModels(id, true))])
+    },
     idle: () => writing,
   }
 }

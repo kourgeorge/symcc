@@ -1538,3 +1538,228 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
   })
 })
 
+describe('T-6: Settings UI controls for workerAgents and per-role/scout SDK & model', () => {
+  test('AgentsPart renders Lead SDK, Lead model, Worker SDK (workerAgents), and Worker model with per-SDK model lists and custom BYOK models', async () => {
+    await loadChat()
+    const [settingsMod, controlsMod] = await Promise.all([
+      import('../extension/webview/settings'),
+      import('../extension/webview/settings-controls'),
+    ])
+    const { AgentsPart } = settingsMod
+    const { effectiveWorkerAgents, modelOptions } = controlsMod
+
+    const cursorModels: ModelInfo[] = [{ id: 'composer-2.5', label: 'Composer 2.5', options: [], variants: [] }]
+    const copilotModels: ModelInfo[] = [
+      { id: 'gpt-5-mini', label: 'GPT-5 mini', options: [], variants: [] },
+      { id: 'lab/qwen3', label: 'Qwen 3', provider: 'Lab vLLM', options: [], variants: [] },
+    ]
+    const ctx = {
+      view: {
+        on: true,
+        needs: [],
+        lanes: [],
+        tasks: [],
+        scouts: [],
+        counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 },
+        news: [],
+        settings: {
+          root: '/repo',
+          workspace: false,
+          groups: [],
+          roles: [],
+          kinds: [],
+          projects: [],
+          agents: { id: 'cursor', name: 'Cursor' },
+          workerAgents: { id: 'copilot', name: 'GitHub Copilot' },
+          safety: { toolList: true, checkCalls: true, undoCheck: true, sandbox: 'off', writable: [] },
+        },
+      },
+      lead: {
+        settings: { mode: 'agent', model: { id: 'composer-2.5' } },
+        models: cursorModels,
+        modelsByAgent: { cursor: cursorModels, copilot: copilotModels },
+        slash: [],
+        agents: {
+          current: 'cursor',
+          list: [
+            { id: 'cursor', name: 'Cursor' },
+            { id: 'copilot', name: 'GitHub Copilot' },
+          ],
+        },
+      },
+      editor: {
+        settings: {
+          agents: 'cursor',
+          workerAgents: 'copilot',
+          workerModel: 'gpt-5-mini',
+          proxy: '',
+          notify: true,
+          pluginPath: '',
+          nodePath: '',
+          source: 'auto',
+          'safety.toolList': true,
+          'safety.checkCalls': true,
+          'safety.undoCheck': true,
+          'safety.sandbox': false,
+          'safety.sandboxWritable': [],
+        },
+        providers: [],
+        providerKeys: {},
+        symcc: { where: '/plugin', source: 'auto', found: [] },
+      },
+      engine: { state: 'ready', restarts: 0 },
+      restarting: false,
+      restarted: () => undefined,
+      onSay: () => undefined,
+      onPage: () => undefined,
+      goTo: () => undefined,
+      show: () => true,
+    } as never
+
+    // effectiveWorkerAgents resolves workerAgents when set, falling back to lead SDK
+    expect(effectiveWorkerAgents(ctx)).toBe('copilot')
+    expect(modelOptions(ctx, 'gpt-5-mini', 'copilot').map(o => o.value)).toEqual(['', 'gpt-5-mini', 'lab/qwen3'])
+    // Custom/BYOK model IDs remain selectable
+    expect(modelOptions(ctx, 'custom/gemini-neon', 'copilot').map(o => o.value)).toEqual(['', 'gpt-5-mini', 'lab/qwen3', 'custom/gemini-neon'])
+    expect(modelOptions(ctx, '', 'cursor').map(o => o.value)).toEqual(['', 'composer-2.5'])
+
+    const html = renderToHtml(AgentsPart({ ctx }))
+    expect(html).toContain('Lead agents')
+    expect(html).toContain('Lead model')
+    expect(html).toContain('Worker agents')
+    expect(html).toContain('Worker model')
+    expect(html).toContain('Same as lead (Cursor)')
+    expect(html).toContain('GPT-5 mini')
+    expect(html).toContain('Qwen 3')
+    expect(html).toContain('Composer 2.5')
+  })
+
+  test('RoleRow and ScoutItem expose SDK/Provider (agents) and Model controls and persist edits via def / scout-set', async () => {
+    await loadChat()
+    const [defsMod, scoutsMod] = await Promise.all([
+      import('../extension/webview/settings-defs'),
+      import('../extension/webview/settings-scouts-safety'),
+    ])
+    const { RoleRow, roleDraft, roleChanges } = defsMod
+    const { ScoutItem } = scoutsMod
+
+    const role = {
+      name: 'checker',
+      description: 'reviews every task',
+      source: 'replaced' as const,
+      file: '.symcc/roles/checker.md',
+      path: '/repo/.symcc/roles/checker.md',
+      agents: 'copilot',
+      model: 'gpt-5-mini',
+      skills: [],
+      web: false,
+      prose: false,
+      off: false,
+      prompt: '',
+    }
+    const draft = roleDraft(role)
+    expect(draft.agents).toBe('copilot')
+    expect(roleChanges(role, { ...draft, agents: 'cursor', model: 'composer-2.5' })).toEqual({ agents: 'cursor', model: 'composer-2.5' })
+    expect(roleChanges(role, { ...draft, agents: '' })).toEqual({ agents: '' })
+
+    const copilotModels: ModelInfo[] = [{ id: 'gpt-5-mini', label: 'GPT-5 mini', options: [], variants: [] }]
+    const cursorModels: ModelInfo[] = [{ id: 'composer-2.5', label: 'Composer 2.5', options: [], variants: [] }]
+    const ctx = {
+      view: {
+        on: true,
+        needs: [],
+        lanes: [],
+        tasks: [],
+        scouts: [],
+        counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 },
+        news: [],
+        settings: {
+          root: '/repo',
+          workspace: false,
+          groups: [],
+          roles: [role],
+          kinds: [],
+          projects: [],
+          agents: { id: 'cursor', name: 'Cursor' },
+          safety: { toolList: true, checkCalls: true, undoCheck: true, sandbox: 'off', writable: [] },
+        },
+      },
+      lead: {
+        settings: { mode: 'agent' },
+        models: cursorModels,
+        modelsByAgent: { cursor: cursorModels, copilot: copilotModels },
+        slash: [],
+        agents: {
+          current: 'cursor',
+          list: [
+            { id: 'cursor', name: 'Cursor' },
+            { id: 'copilot', name: 'GitHub Copilot' },
+          ],
+        },
+      },
+      editor: {
+        settings: {
+          agents: 'cursor',
+          workerAgents: '',
+          workerModel: '',
+          proxy: '',
+          notify: true,
+          pluginPath: '',
+          nodePath: '',
+          source: 'auto',
+          'safety.toolList': true,
+          'safety.checkCalls': true,
+          'safety.undoCheck': true,
+          'safety.sandbox': false,
+          'safety.sandboxWritable': [],
+        },
+        providers: [],
+        providerKeys: {},
+        symcc: { where: '/plugin', source: 'auto', found: [] },
+      },
+      engine: { state: 'ready', restarts: 0 },
+      restarting: false,
+      restarted: () => undefined,
+      onSay: () => undefined,
+      onPage: () => undefined,
+      goTo: () => undefined,
+      show: () => true,
+    } as never
+
+    // Closed RoleRow shows both SDK name and model in facts; open (made === 'checker') renders Agents + Model fields
+    const closedHtml = renderToHtml(RoleRow({ ctx, role, made: null }))
+    expect(closedHtml).toContain('GitHub Copilot')
+    expect(closedHtml).toContain('gpt-5-mini')
+
+    const openHtml = renderToHtml(RoleRow({ ctx, role, made: 'checker' }))
+    expect(openHtml).toContain('Agents')
+    expect(openHtml).toContain('Model')
+    expect(openHtml).toContain('GPT-5 mini')
+
+    // ScoutItem renders Agents + Model fields and fires scout-set with field: 'agents' on change
+    askCalls.length = 0
+    const scout = {
+      name: 'bugs',
+      description: 'finds bugs',
+      everyMinutes: 60,
+      agents: 'copilot',
+      model: 'gpt-5-mini',
+      file: '.symcc/scouts/bugs.md',
+      path: '/repo/.symcc/scouts/bugs.md',
+      paused: false,
+      running: false,
+      findingsCount: 0,
+    }
+    const scoutTree = ScoutItem({ ctx, scout: scout as never, findings: undefined })
+    const scoutHtml = renderToHtml(scoutTree)
+    expect(scoutHtml).toContain('Agents')
+    expect(scoutHtml).toContain('Model')
+    expect(scoutHtml).toContain('GPT-5 mini')
+
+    const agentsSelect = findVNode(scoutTree, v => v.props.label === "bugs's agents" && typeof v.props.onChange === 'function')
+    expect(agentsSelect).toBeDefined()
+    ;(agentsSelect!.props.onChange as (v: string) => void)('cursor')
+    expect(askCalls.at(-1)).toEqual({ type: 'scout-set', name: 'bugs', field: 'agents', value: 'cursor' })
+  })
+})
+

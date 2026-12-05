@@ -241,16 +241,31 @@ export function runEnd(r: SdkRunResult, killed: boolean, who = 'Cursor'): AgentR
   return { answer: r.result || `the ${who} agent run ended with status ${r.status}${why}`, end: { reason: 'error', error: endError }, isAborted: false, tokens }
 }
 
+/** Normalizes an optional per-agent SDK id, returning undefined when absent or set to inherit/default/none. */
+function cleanAgentId(value: string | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const s = value.replace(/\s+/g, ' ').trim().toLowerCase()
+  return !s || s === 'inherit' || s === 'default' || s === 'none' ? undefined : s
+}
+
 export type SdkAgentsOptions = {
   sdk: Sdk
-  /** the model for an agent whose role names none (or names a Claude Code model word) */
-  model: string
+  /** the model for an agent whose role names none (or names a Claude Code model word); used when `workerModel` is absent and the agent runs on `sdk` */
+  model?: string
+  /** default SDK id for workers, checkers and scouts whose role/scout names none (empty inherits `sdk`) */
+  workerAgents?: string
+  /** explicit model override for workers, checkers and scouts whose role/scout names none (empty uses the chosen SDK's `defaultModel`) */
+  workerModel?: string
+  /** resolves an SDK by id (`cursor` | `copilot`) lazily for per-worker, per-role, and per-scout dispatch */
+  sdkFor?: (id: string) => Sdk | undefined
   /** a run of agent `agentId` ended (once per run: its first run, and each follow-up) */
   onEnd: (agentId: string, end: AgentRunEnd) => void
   /** agent `agentId` called symcc's tool `tool`; answers the text it gets back */
   onTool: (agentId: string, tool: string, input: Record<string, unknown>) => Promise<string>
   /** symcc's guard for agent `agentId` in folder `dir`, when the SDK can check a call before it runs (Sdk.guard) */
   guard?: (agentId: string, dir: string) => SdkToolGuard
+  /** symcc's guard bound to the resolved SDK for agent `agentId` in folder `dir` */
+  guardFor?: (sdk: Sdk, agentId: string, dir: string) => SdkToolGuard | undefined
   /** false: the agents get no allow list (allowedFor), only the deny list, as symcc 0.6.8 and earlier did (serve's --tool-list off) */
   toolList?: boolean
   /** symcc.safety.sandbox: each worker's shell commands run in its sandbox (./sandboxes.ts), and its first prompt says so; the lead, scouts and checkers are left as they are */
@@ -410,19 +425,27 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
 
   return {
     async spawn(a) {
-      const id = `${o.sdk.name.toLowerCase()}-${++n}-${Date.now().toString(36)}`
-      const model = a.model && !CLAUDE_MODEL_WORDS.test(a.model) ? a.model : o.model
+      const requestedAgents = cleanAgentId(a.agents) ?? cleanAgentId(o.workerAgents)
+      const chosenSdk = (requestedAgents ? o.sdkFor?.(requestedAgents) : undefined) ?? o.sdk
+      const slug = chosenSdk.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'agent'
+      const id = `${slug}-${++n}-${Date.now().toString(36)}`
+      const model =
+        a.model && !CLAUDE_MODEL_WORDS.test(a.model)
+          ? a.model
+          : o.workerModel || (chosenSdk === o.sdk && o.model ? o.model : chosenSdk.defaultModel)
       const cwd = a.cwd ?? S.root
-      const runtime = o.sdk.runtimeOf?.(model)
-      const e: Entry = { agent: { id, kind: a.kind === 'worker' ? 'worker' : 'scout', status: 'pending', name: a.name, description: a.description }, start: a, who: runtime?.name ?? o.sdk.name, killed: false, ended: Promise.resolve() }
-      const unboxed = a.kind === 'worker' && !!o.sandbox && runtime?.sandboxed === false
+      const runtime = chosenSdk.runtimeOf?.(model)
+      const who = runtime?.name ?? chosenSdk.name
+      const e: Entry = { agent: { id, kind: a.kind === 'worker' ? 'worker' : 'scout', status: 'pending', name: a.name, description: a.description }, start: a, who, killed: false, ended: Promise.resolve() }
+      const supportsSandbox = runtime ? runtime.sandboxed : chosenSdk.name.toLowerCase() === 'cursor'
+      const unboxed = a.kind === 'worker' && !!o.sandbox && !supportsSandbox
       const sandbox = a.kind === 'worker' && !unboxed ? o.sandbox : undefined
-      const checked = o.guard?.(id, cwd)
+      const checked = o.guardFor ? o.guardFor(chosenSdk, id, cwd) : o.guard?.(id, cwd)
       const guard = sandbox ? sandbox.guard(checked ?? (async () => undefined), id, cwd, outsideFolders(a)) : checked
-      e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), ...(o.toolList === false ? {} : { allowedTools: allowedFor(a) }), ...(guard ? { guard } : {}) })
+      e.sdk = await chosenSdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), ...(o.toolList === false ? {} : { allowedTools: allowedFor(a) }), ...(guard ? { guard } : {}) })
       entries.set(id, e)
-      log(`${id} started (${a.kind}, ${model}) in ${cwd}`)
-      if (unboxed) o.onStep?.(id, { kind: 'status', text: `not sandboxed: this worker runs on ${model} through the ${runtime!.name} runtime, where symcc's sandbox can't wrap its shell commands. They run without it; symcc's guard still checks each one.` })
+      log(`${id} started (${a.kind}, ${who}, ${model}) in ${cwd}`)
+      if (unboxed) o.onStep?.(id, { kind: 'status', text: `not sandboxed: this worker runs on ${model} through the ${who} runtime, where symcc's sandbox can't wrap its shell commands. They run without it; symcc's guard still checks each one.` })
       const home = o.home ?? homedir()
       const skills = a.skills?.length ? roleSkillsText(a.skills, [...(await listSkills(cwd, home)), ...(S.root && S.root !== cwd ? await listSkills(S.root, undefined) : [])]) : ''
       void turn(id, e, withCursorPrompt(a) + (skills ? `\n\n${skills}` : '') + (sandbox ? `\n\n${sandbox.note(outsideFolders(a))}` : ''))

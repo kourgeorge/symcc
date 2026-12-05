@@ -580,6 +580,7 @@ window.acquireVsCodeApi = () => ({
     }
     // serve restarts with the other agents: here, the page reloads with them
     if (msg.type === 'agents-set') return void location.assign(`?${new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(location.search)), agents: msg.agents })}`)
+    if (msg.type === 'models-for') return send({ type: 'agent-models', agents: msg.agents, models: [...(msg.agents === 'copilot' ? copilotList : models), ...providerModelInfos(editor.models?.providers ?? [])] })
     // at once: a headless screenshot is taken as the page loads, before any timer fires
     if (msg.type === 'worktrees') return send({ type: 'worktrees', list: worktrees, atMs: Date.now() })
     if (msg.type === 'worktree') {

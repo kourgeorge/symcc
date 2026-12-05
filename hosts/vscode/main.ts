@@ -173,8 +173,23 @@ async function main() {
   const out = (o: ServeLine | Record<string, unknown>) => void process.stdout.write(`${models.scrub(JSON.stringify(o))}\n`)
   const say = (line: string) => void process.stdout.write(`${models.scrub(line)}\n`)
   const debug = process.env.SYMCC_DEBUG ? (line: string) => void process.stderr.write(`[symcc] ${models.scrub(line)}\n`) : undefined
-  const engine = sdkFor(opts.agents, models.now, debug)
+  const leadAgentsId = opts.agents ?? AGENT_CHOICES[0]!.id
+  const workerAgentsId = opts['worker-agents']?.trim() || undefined
+  if (workerAgentsId && !AGENT_CHOICES.some(c => c.id === workerAgentsId)) {
+    throw new Error(`--worker-agents is one of ${AGENT_CHOICES.map(c => c.id).join(', ')}, not ${workerAgentsId}`)
+  }
+  const engine = sdkFor(leadAgentsId, models.now, debug)
   const sdk = afterModels(engine.sdk, models.ready)
+  const sdks = new Map<string, Sdk>([[leadAgentsId, sdk]])
+  const resolveSdk = (id: string): Sdk | undefined => {
+    const clean = id.trim().toLowerCase()
+    if (!AGENT_CHOICES.some(c => c.id === clean)) return undefined
+    const cached = sdks.get(clean)
+    if (cached) return cached
+    const created = afterModels(sdkFor(clean, models.now, debug).sdk, models.ready)
+    sdks.set(clean, created)
+    return created
+  }
   // stdin is read from the start: a models line is taken at once, while the session opens; any other waits for it
   const lines = createInterface({ input: process.stdin, terminal: false })
   const early: string[] = []
@@ -194,11 +209,13 @@ async function main() {
   lines.on('close', () => ((ended = true), models.giveUp()))
   const asked = sandboxSetting(opts.sandbox, opts['sandbox-writable'], homedir())
   // the workers' sandbox wraps the Cursor SDK's shell calls only (./sandboxes.ts): GitHub Copilot's workers have none
-  const cursor = opts.agents === undefined || opts.agents === 'cursor'
-  // why the workers' commands run without the sandbox the owner asked for (said once, when serve starts): the agents
-  // are not Cursor's, or this machine can't make one
-  const noSandboxWhy = !asked ? undefined : !cursor ? `symcc's sandbox is for Cursor's agents only: ${sdk.name}'s workers run their shell commands without it` : await noSandboxHere()
-  const noSandbox = noSandboxWhy === undefined ? undefined : cursor ? noSandboxHereText(noSandboxWhy) : `symcc.safety.sandbox is on, but ${noSandboxWhy}.`
+  const effectiveWorkerAgents = workerAgentsId ?? leadAgentsId
+  const workerCursor = effectiveWorkerAgents === 'cursor'
+  const workerSdkName = workerAgentsId ? (AGENT_CHOICES.find(c => c.id === workerAgentsId)?.name ?? workerAgentsId) : sdk.name
+  // why the workers' commands run without the sandbox the owner asked for (said once, when serve starts): the default
+  // worker agents are not Cursor's, or this machine can't make one
+  const noSandboxWhy = !asked ? undefined : !workerCursor ? `symcc's sandbox is for Cursor's agents only: ${workerSdkName}'s workers run their shell commands without it` : await noSandboxHere()
+  const noSandbox = noSandboxWhy === undefined ? undefined : workerCursor ? noSandboxHereText(noSandboxWhy) : `symcc.safety.sandbox is on, but ${noSandboxWhy}.`
   const sandbox = noSandbox ? undefined : asked
   if (noSandbox) debug?.(noSandbox)
   const root = opts.root ?? process.cwd()
@@ -232,6 +249,8 @@ async function main() {
   const s = (session = await openCursorSession({
     root,
     sdk,
+    ...(workerAgentsId ? { workerAgents: workerAgentsId } : {}),
+    sdkFor: resolveSdk,
     pluginRoot,
     ...(opts['worker-model'] ? { workerModel: opts['worker-model'] } : {}),
     ...(opts['lead-model'] ? { leadModel: opts['lead-model'] } : {}),
@@ -248,7 +267,8 @@ async function main() {
     ...(sandbox ? { sandbox: { ...sandbox, hide: [join(homedir(), '.cursor', 'sdk')], unset: SDK_KEYS } } : {}),
     ...(asked && noSandboxWhy !== undefined ? { noSandbox: { why: noSandboxWhy, write: asked.write } } : {}),
     ...safety,
-    agents: AGENT_CHOICES.find(c => c.id === (opts.agents ?? AGENT_CHOICES[0]!.id)) ?? AGENT_CHOICES[0]!,
+    agents: AGENT_CHOICES.find(c => c.id === leadAgentsId) ?? AGENT_CHOICES[0]!,
+    ...(workerAgentsId ? { workerAgentChoice: AGENT_CHOICES.find(c => c.id === workerAgentsId) } : {}),
   }))
   let stopping: Promise<void> | undefined
   const stop = (why?: string) =>

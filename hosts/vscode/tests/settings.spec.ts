@@ -81,3 +81,18 @@ test('every command package.json lists is one the extension registers, and back,
   expect(commands.filter(c => c.category !== 'symcc').map(c => c.command)).toEqual([])
   expect(commands.filter(c => c.command === 'symcc.addProvider' || c.command === 'symcc.setApiKey').map(c => c.title)).toEqual(['Add a model provider…', 'Set an API key…'])
 })
+
+test('T-6: symcc.workerAgents is exposed in package.json, editor-settings, and extension.ts (--worker-agents + restart)', async () => {
+  const props = await properties()
+  const wa = props['symcc.workerAgents']
+  expect([wa?.type, wa?.default]).toEqual(['string', ''])
+  expect(wa?.markdownDescription).toContain('symcc.agents')
+  expect(EDITOR_DEFAULTS.workerAgents).toBe('')
+  expect(editorSettings(k => (k === 'workerAgents' ? 'copilot' : undefined)).workerAgents).toBe('copilot')
+  expect(editorSettingValue('workerAgents', ' copilot ')).toEqual({ key: 'workerAgents', value: 'copilot' })
+  expect(editorSettingValue('workerAgents', '')).toEqual({ key: 'workerAgents', value: '' })
+  expect(editorSettingValue('workerAgents', 123)).toEqual({ why: 'symcc.workerAgents is a text, not 123' })
+  const extSource = await readFile(new URL('../extension/src/extension.ts', import.meta.url), 'utf8')
+  expect(extSource).toContain("'--worker-agents'")
+  expect(extSource).toContain("'symcc.workerAgents'")
+})

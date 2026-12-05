@@ -12,10 +12,11 @@
 // .claude-plugin/plugin.json's. The extension writes the page: those three linked in, a <body data-surface="panel|side">
 // holding <div id="root">, and acquireVsCodeApi for the messages.
 //
-// Command line: node serve.mjs --root <project> [--agents <name>] [--lead-model <id>] [--worker-model <id>]
+// Command line: node serve.mjs --root <project> [--agents <name>] [--worker-agents <name>] [--lead-model <id>] [--worker-model <id>]
 //               [--state-dir <folder>] [--plugin-root <symcc>] [--sandbox on] [--sandbox-writable <folders>]
 //               [--tool-list off] [--check-calls off] [--undo-check off] [--models stdin]
-//   --agents      whose agents run the lead and the workers ("cursor" when absent); serve lists the choices (AgentChoice)
+//   --agents         whose agents run the lead (and workers when --worker-agents is absent; "cursor" when absent); serve lists the choices (AgentChoice)
+//   --worker-agents  whose agents run workers, checkers and scouts whose role or scout file names none (same as --agents when absent)
 //   --state-dir   where serve keeps the window's chat and the lead's settings (the editor's storage for the workspace)
 //   --sandbox     "on": each worker's shell commands run in a sandbox where they can write only in its own folder and
 //                 /tmp, for Cursor's agents on Linux (bubblewrap) and macOS; where there is none, serve says why in a
@@ -167,6 +168,8 @@ export type EngineState = { state: 'starting' | 'ready' | 'stopped' | 'failed'; 
  */
 export type EditorSettings = {
   agents: string
+  /** whose agents run workers, checkers and scouts whose role or scout file names none ('' inherits `agents`); an extension from before sends none */
+  workerAgents?: string
   leadModel: string
   workerModel: string
   proxy: string

@@ -29,8 +29,8 @@ export type Focus = { id: string }
 type Notice = { text: string; bad: boolean; at: number }
 export type Say = (text: string, bad?: boolean) => void
 export type Steps = Record<string, PanelStep[]>
-/** The lead chat's model and mode, the account's models, the slash commands, and whose agents run. */
-export type Lead = { settings: LeadSettings; models: ModelInfo[]; slash: SlashItem[]; agents: { list: AgentChoice[]; current: string } }
+/** The lead chat's model and mode, the account's models (and cached lists per SDK), the slash commands, and whose agents run. */
+export type Lead = { settings: LeadSettings; models: ModelInfo[]; modelsByAgent?: Record<string, ModelInfo[]>; slash: SlashItem[]; agents: { list: AgentChoice[]; current: string } }
 /**
  * What the extension tells of itself: its version, its settings (symcc.*), the workspace's folders, the symcc it runs
  * and the owner's own model providers with which have a key; null from an extension from before.
@@ -48,7 +48,7 @@ export function useSymcc(onGo?: (page: Page, task?: string) => void) {
   const [engine, setEngine] = useState<EngineState>({ state: 'starting' })
   const [network, setNetwork] = useState<NetworkProblem | null>(null)
   const [steps, setSteps] = useState<Steps>({})
-  const [lead, setLead] = useState<Lead>({ settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } })
+  const [lead, setLead] = useState<Lead>({ settings: { mode: 'agent' }, models: [], modelsByAgent: {}, slash: [], agents: { list: [], current: '' } })
   const [trees, setTrees] = useState<WorktreeList | null>(null)
   const [editor, setEditor] = useState<EditorInfo | null>(null)
   const go = useRef(onGo)
@@ -63,9 +63,10 @@ export function useSymcc(onGo?: (page: Page, task?: string) => void) {
       else if (m.type === 'steps') setSteps(m.all)
       else if (m.type === 'step') setSteps(s => ({ ...s, [m.agent]: addStep(s[m.agent] ?? [], m.step) }))
       else if (m.type === 'lead') setLead(l => ({ ...l, settings: m.settings }))
-      else if (m.type === 'models') setLead(l => ({ ...l, models: m.models }))
+      else if (m.type === 'models') setLead(l => ({ ...l, models: m.models, modelsByAgent: l.agents.current ? { ...l.modelsByAgent, [l.agents.current]: m.models } : l.modelsByAgent }))
+      else if (m.type === 'agent-models') setLead(l => ({ ...l, modelsByAgent: { ...l.modelsByAgent, [m.agents]: m.models } }))
       else if (m.type === 'slash') setLead(l => ({ ...l, slash: m.items }))
-      else if (m.type === 'agents') setLead(l => ({ ...l, agents: { list: m.list, current: m.current } }))
+      else if (m.type === 'agents') setLead(l => ({ ...l, agents: { list: m.list, current: m.current }, modelsByAgent: m.current && l.models.length ? { ...l.modelsByAgent, [m.current]: l.models } : l.modelsByAgent }))
       else if (m.type === 'worktrees') setTrees({ list: m.list, atMs: m.atMs, ...(m.error ? { error: m.error } : {}) })
       else if (m.type === 'go') go.current?.(m.page, m.task)
       else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders, ...(m.symcc ? { symcc: m.symcc } : {}), ...(m.models ? { models: m.models } : {}) })

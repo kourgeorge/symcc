@@ -685,3 +685,53 @@ test("a provider's check: its steps go to the page that asked, then the reply sa
   await old.b.fromWebview({ type: 'provider-check', id: 8, provider: LAB, what: 'models' }, 'panel')
   expect(old.replies()).toEqual([{ type: 'reply', id: 8, ok: false, text: "This symcc can't check a provider." }])
 })
+
+test('T-6: models-for fetches, caches, replays, and refreshes per-SDK model lists as agent-models', async () => {
+  const COPILOT_MODEL = { id: 'gpt-5-mini', label: 'GPT-5 mini', options: [], variants: [] } as unknown as ModelInfo
+  let copilotList = [COPILOT_MODEL]
+  let copilotCalls = 0
+  const { session } = fakeSession(() => viewOf())
+  const t = board({
+    session: () =>
+      ({
+        ...session,
+        models: async (agentId?: string) => {
+          if (agentId === 'copilot') {
+            copilotCalls++
+            return [...copilotList]
+          }
+          return [MODEL]
+        },
+      }) as BoardSession,
+  })
+  await t.b.start()
+  // Unknown agent id is ignored without calling session.models
+  await t.b.fromWebview({ type: 'models-for', agents: 'unknown' }, 'panel')
+  expect(copilotCalls).toBe(0)
+
+  // Requesting copilot models fetches once and caches subsequent requests
+  await t.b.fromWebview({ type: 'models-for', agents: 'copilot' }, 'panel')
+  await t.b.fromWebview({ type: 'models-for', agents: 'copilot' }, 'panel')
+  expect(copilotCalls).toBe(1)
+  expect(t.sent.filter(x => x.m.type === 'agent-models').at(-1)?.m).toEqual({
+    type: 'agent-models',
+    agents: 'copilot',
+    models: [COPILOT_MODEL],
+  })
+
+  // A newly opened webview gets cached agent-models replayed on ready
+  t.sent.length = 0
+  await t.b.fromWebview({ type: 'ready' }, 'side')
+  expect(t.sent.filter(x => x.m.type === 'agent-models')).toEqual([
+    { m: { type: 'agent-models', agents: 'copilot', models: [COPILOT_MODEL] }, surface: 'side' },
+  ])
+
+  // modelsChanged refreshes previously requested secondary SDKs
+  copilotList = [COPILOT_MODEL, QWEN]
+  t.sent.length = 0
+  await t.b.modelsChanged()
+  expect(copilotCalls).toBe(2)
+  expect(t.sent.filter(x => x.m.type === 'agent-models').map(x => x.m)).toEqual([
+    { type: 'agent-models', agents: 'copilot', models: [COPILOT_MODEL, QWEN] },
+  ])
+})

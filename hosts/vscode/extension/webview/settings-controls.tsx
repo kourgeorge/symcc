@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { EditorSettingKey, EditorSettings, EngineState } from '../../contract'
-import type { AgentChoice, BoardPage, PanelSetting, PanelSettingGroup, PanelView } from '../../protocol'
+import type { AgentChoice, BoardPage, ModelInfo, PanelSetting, PanelSettingGroup, PanelView } from '../../protocol'
 import type { EditorInfo, Lead, Say } from './App'
 import { ask, onMessage, tell } from './bridge'
 import { Icon } from './parts'
@@ -13,6 +13,7 @@ import { modelGroups } from './models'
 /** The extension's own settings as symcc.* holds them when the owner set none (../package.json). */
 export const MACHINE_DEFAULT: Required<EditorSettings> = {
   agents: 'cursor',
+  workerAgents: '',
   leadModel: '',
   workerModel: '',
   proxy: '',
@@ -28,11 +29,12 @@ export const MACHINE_DEFAULT: Required<EditorSettings> = {
 }
 
 /** The ones serve runs with: changing one restarts it, and the workers running stop. */
-export const RESTARTS: readonly EditorSettingKey[] = ['agents', 'leadModel', 'workerModel', 'proxy', 'pluginPath', 'source', 'nodePath', 'safety.toolList', 'safety.checkCalls', 'safety.undoCheck', 'safety.sandbox', 'safety.sandboxWritable']
+export const RESTARTS: readonly EditorSettingKey[] = ['agents', 'workerAgents', 'leadModel', 'workerModel', 'proxy', 'pluginPath', 'source', 'nodePath', 'safety.toolList', 'safety.checkCalls', 'safety.undoCheck', 'safety.sandbox', 'safety.sandboxWritable']
 
 /** Each of the extension's settings in the page's words: its label, what it does, and more words for the search. */
 export const MACHINE: Record<EditorSettingKey, { label: string; about: string; more?: string }> = {
-  agents: { label: 'Agents', about: 'Whose agents run the lead chat and the workers.' },
+  agents: { label: 'Lead agents', about: "Whose agents run the lead chat, and workers when Worker agents isn't set.", more: 'sdk provider agents' },
+  workerAgents: { label: 'Worker agents', about: 'Whose agents run workers, checkers and scouts whose role or scout names none. Empty: same as Lead agents.', more: 'sdk provider agents' },
   leadModel: { label: 'Lead model', about: "The model the lead chat starts on. The chat's own model menu switches it for this window." },
   workerModel: { label: 'Worker model', about: "The model of the workers whose role names none. A role's own model comes first." },
   proxy: { label: 'Proxy', about: "The proxy symcc's network calls go through, such as http://proxy.example.com:912. Empty: the editor's http.proxy setting, then HTTPS_PROXY." },
@@ -680,15 +682,67 @@ export function MachineItem<K extends EditorSettingKey>({ ctx, k, about = true, 
   )
 }
 
+/** The SDKs this symcc knows, falling back to what the board's settings reported. */
+export function agentChoices(ctx: Ctx): AgentChoice[] {
+  if (ctx.lead.agents.list.length) return ctx.lead.agents.list
+  const out: AgentChoice[] = []
+  for (const a of [ctx.view.settings?.agents, ctx.view.settings?.workerAgents]) if (a && !out.some(x => x.id === a.id)) out.push(a)
+  return out
+}
+
+export const agentName = (ctx: Ctx, id: string): string => agentChoices(ctx).find(a => a.id === id)?.name ?? id
+
+/** Choices for an SDK/provider dropdown; when `defaultLabel` is given, prepends an empty ("Default") choice. */
+export function agentOptions(ctx: Ctx, value: string, defaultLabel?: string, defaultDesc?: string): Opt[] {
+  const list = agentChoices(ctx)
+  const opts: Opt[] = [
+    ...(defaultLabel ? [{ value: '', label: defaultLabel, ...(defaultDesc ? { description: defaultDesc } : {}) }] : []),
+    ...list.map(a => ({ value: a.id, label: a.name })),
+  ]
+  if (value && !opts.some(o => o.value === value)) opts.push({ value, label: value })
+  return opts
+}
+
+/** Effective SDK id for a worker, role, or scout: its own override -> symcc.workerAgents -> symcc.agents. */
+export function effectiveWorkerAgents(ctx: Ctx, override?: string): string {
+  return override?.trim() || ctx.editor?.settings.workerAgents?.trim() || ctx.view.settings?.workerAgents?.id || ctx.editor?.settings.agents?.trim() || ctx.view.settings?.agents?.id || ctx.lead.agents.current || ''
+}
+
+const requestedAgentModels = new Set<string>()
+
+/** Asks serve for `agentId`'s model list once per restart when it isn't cached yet. */
+export function useAgentModels(ctx: Ctx, agentId: string | undefined) {
+  const id = agentId?.trim() || ''
+  const cached = !!(id && (id === ctx.lead.agents.current || ctx.lead.modelsByAgent?.[id]))
+  const restarts = ctx.engine.restarts
+  useEffect(() => {
+    if (!id || cached) return
+    const key = `${restarts}:${id}`
+    if (requestedAgentModels.has(key)) return
+    requestedAgentModels.add(key)
+    tell({ type: 'models-for', agents: id })
+  }, [id, cached, restarts])
+}
+
+/** The cached models for `agentId`, or the lead's list when `agentId` is the lead's SDK (falling back to custom providers while loading). */
+export function modelsForAgent(ctx: Ctx, agentId?: string): ModelInfo[] {
+  const id = agentId?.trim()
+  if (id && ctx.lead.modelsByAgent?.[id]) return ctx.lead.modelsByAgent[id]
+  if (!id || id === ctx.lead.agents.current) return ctx.lead.models
+  return ctx.lead.models.filter(m => !!m.provider)
+}
+
 /**
- * "Default", the account's models, the owner's own after them with their provider's name (two can name a model the
- * same), and the value in use when the list lacks it: one of the owner's (its provider switched off, or a symcc that
- * doesn't list them yet) by its name.
+ * "Default", the account's models for `agentId` (or the lead's SDK), the owner's own after them with their provider's
+ * name (two can name a model the same), and the value in use when the list lacks it: one of the owner's (its provider
+ * switched off, or a symcc that doesn't list them yet) by its name.
  */
-export function modelOptions(ctx: Ctx, value: string): Opt[] {
+export function modelOptions(ctx: Ctx, value: string, agentId?: string): Opt[] {
+  const id = agentId?.trim()
+  const defDesc = id === 'cursor' ? "Cursor's own default: Composer 2.5" : id === 'copilot' ? "GitHub Copilot's own default: Auto" : "The agents' own default: Composer 2.5 on Cursor's, Auto on GitHub Copilot's"
   const list: Opt[] = [
-    { value: '', label: 'Default', description: "The agents' own default: Composer 2.5 on Cursor's, Auto on GitHub Copilot's" },
-    ...modelGroups(ctx.lead.models).flatMap(g => g.models.map(m => (g.provider ? { value: m.id, label: `${m.label} · ${g.provider}`, description: m.id } : { value: m.id, label: m.label, description: m.description ?? m.id }))),
+    { value: '', label: 'Default', description: defDesc },
+    ...modelGroups(modelsForAgent(ctx, id)).flatMap(g => g.models.map(m => (g.provider ? { value: m.id, label: `${m.label} · ${g.provider}`, description: m.id } : { value: m.id, label: m.label, description: m.description ?? m.id }))),
   ]
   if (!value || list.some(o => o.value === value)) return list
   const own = modelOf(value, ctx.editor?.models?.providers ?? [])

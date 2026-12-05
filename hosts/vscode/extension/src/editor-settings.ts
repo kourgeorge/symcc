@@ -7,6 +7,7 @@ import { SOURCES } from './find'
 /** Each setting with its value when it isn't set, as package.json's contributes.configuration has it. */
 export const EDITOR_DEFAULTS: Readonly<EditorSettings> = {
   agents: 'cursor',
+  workerAgents: '',
   leadModel: '',
   workerModel: '',
   proxy: '',

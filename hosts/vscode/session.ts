@@ -76,6 +76,10 @@ export type CursorSessionOptions = {
   /** the project folder */
   root: string
   sdk: Sdk
+  /** default SDK id for workers, checkers and scouts whose role or scout file names none (empty inherits lead's SDK) */
+  workerAgents?: string
+  /** resolves an SDK by id (`cursor` | `copilot`) lazily for per-worker, per-role, per-scout, and model-listing dispatch */
+  sdkFor?: (id: string) => Sdk | undefined
   workerModel?: string
   leadModel?: string
   /** symcc's own folder (roles/, kinds/, examples/, .claude-plugin/plugin.json) */
@@ -109,6 +113,8 @@ export type CursorSessionOptions = {
   noSandbox?: { why: string; write: readonly string[] }
   /** whose agents these are, as the Settings page names them (the Sdk's name when absent) */
   agents?: AgentChoice
+  /** whose agents run default workers, checkers and scouts when different from `agents` */
+  workerAgentChoice?: AgentChoice
 }
 
 export type CursorSession = {
@@ -128,8 +134,8 @@ export type CursorSession = {
   message: (text: string, images?: readonly SdkImage[], queue?: boolean) => Promise<{ said?: string; sent?: LeadSent }>
   /** the slash commands the lead chat offers: symcc's and the skills */
   slash: () => Promise<SlashItem[]>
-  /** the models the account can use (none where the SDK can't list them), and the owner's own */
-  models: () => Promise<SdkModelInfo[]>
+  /** the models the account can use (none where the SDK can't list them), and the owner's own; optional `agentId` lists another SDK's models */
+  models: (agentId?: string) => Promise<SdkModelInfo[]>
   /** the models are listed again next time: the owner's own providers changed */
   forgetModels: () => void
   /** the board panel's view now */
@@ -170,7 +176,7 @@ type ScoutSetMessage = Extract<FromWebview, { type: 'scout-set' }>
 export type OwnerAnswer = { ok: boolean; text: string }
 
 const DEF_ACTIONS: readonly DefMessage['action'][] = ['add', 'save', 'on', 'off', 'reset', 'remove']
-const SCOUT_FIELDS: readonly ScoutSetMessage['field'][] = ['pause', 'resume', 'every', 'cron', 'model', 'findings', 'projects']
+const SCOUT_FIELDS: readonly ScoutSetMessage['field'][] = ['pause', 'resume', 'every', 'cron', 'agents', 'model', 'findings', 'projects']
 
 /**
  * A role's or task type's fields from the Settings page as the lead's roles and kinds tools take them
@@ -184,6 +190,7 @@ export function defInput(noun: 'role' | 'kind', name: string, f: DefFields, now:
   const others = now.filter(t => t !== 'web')
   return {
     ...given('description'),
+    ...given('agents'),
     ...given('model'),
     ...(f.skills !== undefined ? { skills: [...f.skills] } : {}),
     ...(f.web !== undefined ? { tools: f.web ? [...others, 'web'] : others } : {}),
@@ -193,11 +200,16 @@ export function defInput(noun: 'role' | 'kind', name: string, f: DefFields, now:
 }
 
 /** Whether scout `st` now holds what the owner set: its `field` as `value` (as /<name>-scout reads it). */
-function scoutHolds(st: (SymccScout & { projects?: string[]; cron?: string }) | undefined, field: ScoutSetMessage['field'], value: string): boolean {
+function scoutHolds(st: (SymccScout & { projects?: string[]; cron?: string; agents?: string }) | undefined, field: ScoutSetMessage['field'], value: string): boolean {
   if (!st) return false
   if (field === 'pause' || field === 'resume') return !!st.paused === (field === 'pause')
   if (field === 'every') return st.every_minutes === everyMinutesOf(value)
   if (field === 'cron') return ((st as { cron?: string }).cron ?? '') === (value.toLowerCase() === 'none' ? '' : value.trim().replace(/\s+/g, ' '))
+  if (field === 'agents') {
+    const clean = value.trim().toLowerCase()
+    const want = !clean || clean === 'none' || clean === 'default' || clean === 'inherit' ? '' : clean
+    return (st.agents ?? '') === want
+  }
   if (field === 'model') return (st.model ?? '') === (value.toLowerCase() === 'none' ? '' : value)
   if (field === 'findings') return /^(auto|backlog|default|)$/i.test(value) && (st.findings ?? 'default') === (value.toLowerCase() || 'default')
   return (st.projects ?? []).join(' ') === scoutProjectNames(value).filter(n => n.toLowerCase() !== 'none').join(' ')
@@ -283,16 +295,27 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     ...(noSandboxWhy !== undefined ? { sandboxWhy: noSandboxWhy } : {}),
     writable: [...(o.sandbox?.write ?? o.noSandbox?.write ?? [])],
   })
+  const initializedSdks = new Set<Sdk>([o.sdk])
+  const leadAgentId = (o.agents?.id ?? o.sdk.name).toLowerCase()
+  const sdkForId = (id?: string): Sdk | undefined => {
+    const clean = id?.trim().toLowerCase()
+    if (!clean || clean === leadAgentId || clean === o.sdk.name.toLowerCase()) return o.sdk
+    const resolved = o.sdkFor?.(clean)
+    if (resolved) initializedSdks.add(resolved)
+    return resolved
+  }
   const agents = sdkAgents({
     sdk: o.sdk,
-    model: o.workerModel ?? o.sdk.defaultModel,
+    ...(o.workerAgents ? { workerAgents: o.workerAgents } : {}),
+    ...(o.workerModel ? { workerModel: o.workerModel } : {}),
+    sdkFor: sdkForId,
     ...(o.home ? { home: o.home } : {}),
     onEnd: (agentId, end) => agentFinished(ref.host!, agentId, end),
     onTool: async (agentId, tool, input) => answerText(tool, await toolCall(ref.host!, toolName(tool), agentId, input)),
     onStep,
     ...(o.undoCheck === false ? {} : { handBack: (agentId: string) => handBackNote(ref.host!, agentId) }),
     log,
-    ...(guard ? { guard: (agentId: string, dir: string) => guard({ host: ref.host!, dir, agentId }) } : {}),
+    ...(o.checkCalls === false ? {} : { guardFor: (chosenSdk, agentId, dir) => chosenSdk.guard?.({ host: ref.host!, dir, agentId }) }),
     ...(sandbox ? { sandbox } : {}),
     ...(o.toolList === false ? { toolList: false } : {}),
   })
@@ -362,8 +385,25 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     }
     const orgMem = await orgMemNow(ref.host!).catch(() => undefined)
     const lists = await defLists().catch(err => void log(`couldn't read the roles and task types: ${(err as Error).message}`))
-    const settings = lists ? panelSettings(v, { roles: lists.roles, kinds: lists.kinds, pluginRoot: ref.host!.plugin.root, root: S.root || o.root, workspace: workspaceNow(), safety: safety(), agents: agentsHere }) : undefined
-    shown = { ...panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers) }), ...(settings ? { settings } : {}) }
+    const settings = lists
+      ? panelSettings(v, {
+          roles: lists.roles,
+          kinds: lists.kinds,
+          pluginRoot: ref.host!.plugin.root,
+          root: S.root || o.root,
+          workspace: workspaceNow(),
+          safety: safety(),
+          agents: agentsHere,
+          ...(o.workerAgentChoice ? { workerAgents: o.workerAgentChoice } : {}),
+        })
+      : undefined
+    const rawScouts = new Map(((v.scouts ?? []) as (SymccScout & { agents?: string })[]).map(s => [s.name, s]))
+    const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers) })
+    const scouts = baseView.scouts.map(s => {
+      const raw = rawScouts.get(s.name)
+      return raw?.agents ? { ...s, agents: raw.agents } : s
+    })
+    shown = { ...baseView, scouts, ...(settings ? { settings } : {}) }
     o.onView?.(shown)
   }
   let drawing: Promise<void> = Promise.resolve()
@@ -434,7 +474,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
   }
   const skills = () => listSkills(o.root, o.home ?? homedir())
   const worktrees = projectWorktrees(host, o.root, () => published.tasks ?? [], () => (published as PaneView).home_branch ?? '', () => Object.values(S.projects))
-  let models: Promise<SdkModelInfo[]> | undefined
+  const modelsByAgent = new Map<string, Promise<SdkModelInfo[]>>()
   ref.host = host
   useName(host)
   sessionStarting()
@@ -470,14 +510,20 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       const mine = (await skills()).filter(k => !taken.has(k.name)).map((k): SlashItem => ({ name: k.name, description: k.description, kind: 'skill', scope: k.scope, ...(k.argumentHint ? { hint: k.argumentHint } : {}) }))
       return [...own, ...mine]
     },
-    models: () => {
-      const listed = (models ??= (o.sdk.models?.() ?? Promise.resolve([])).catch(err => {
-        if (models === listed) models = undefined
+    models: (agentId?: string) => {
+      const clean = agentId?.trim().toLowerCase() ?? ''
+      const key = !clean || clean === leadAgentId || clean === o.sdk.name.toLowerCase() ? '' : clean
+      const cached = modelsByAgent.get(key)
+      if (cached) return cached
+      const target = key ? sdkForId(key) : o.sdk
+      const listed = (target?.models?.() ?? Promise.resolve([])).catch(err => {
+        if (modelsByAgent.get(key) === listed) modelsByAgent.delete(key)
         throw err
-      }))
+      })
+      modelsByAgent.set(key, listed)
       return listed
     },
-    forgetModels: () => void (models = undefined),
+    forgetModels: () => void modelsByAgent.clear(),
     view: () => shown,
     steps: () => Object.fromEntries(steps),
     act: async (task, action, text) => {
@@ -534,7 +580,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       if (!SCOUT_FIELDS.includes(field)) return { ok: false, text: `a scout's ${String(field)} can't be set: set ${SCOUT_FIELDS.join(', ')}` }
       if (!SCOUT_FILE_NAME.test(name)) return { ok: false, text: scoutFileNameError(name) }
       const v = String(value ?? '').trim()
-      const none = field === 'model' || field === 'projects' || field === 'cron' ? 'none' : field === 'findings' ? 'default' : ''
+      const none = field === 'agents' || field === 'model' || field === 'projects' || field === 'cron' ? 'none' : field === 'findings' ? 'default' : ''
       const args = field === 'pause' || field === 'resume' ? `${name} ${field}` : `${name} ${field} ${v || none}`.trim()
       const asked = parseCommand(`${S.N.name}-scout`, args, S.N.name)
       if (asked?.kind === 'bad') return { ok: false, text: asked.message }
@@ -554,7 +600,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
         await stopForQuit(host, why ?? `the ${o.sdk.name} session ended`).catch(() => [] as string[])
         await agents.stopAll()
         await lead.close()
-        await o.sdk.close?.().catch(err => log(`couldn't stop ${o.sdk.name}'s agents: ${(err as Error).message}`))
+        await Promise.all([...initializedSdks].map(s => s.close?.().catch(err => log(`couldn't stop ${s.name}'s agents: ${(err as Error).message}`))))
         sendWords()
         if (writeTimer) clearTimeout(writeTimer)
         writeSteps()

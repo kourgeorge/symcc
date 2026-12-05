@@ -136,6 +136,8 @@ export type PanelScout = {
   everyMinutes?: number
   /** T-1356: the scout's cron (5 fields, local time), when it has a valid one */
   cron?: string
+  /** whose agents run this scout (e.g. "cursor" or "copilot"); absent inherits worker default */
+  agents?: string
   model?: string
   findings?: 'auto' | 'backlog'
   projects?: string[]
@@ -184,6 +186,8 @@ export type PanelDefSource = 'built-in' | 'project' | 'replaced'
 export type PanelRole = {
   name: string
   description: string
+  /** whose agents run this role (e.g. "cursor" or "copilot"); absent inherits worker default */
+  agents?: string
   model?: string
   skills: string[]
   web: boolean
@@ -200,7 +204,7 @@ export type PanelRole = {
 export type PanelKind = { name: string; description: string; body: string; off: boolean; workflow?: string; source: PanelDefSource; file: string; path: string; warning?: string }
 
 /** The fields of a role or a task type the owner saves from the Settings page (each one given replaces the file's). */
-export type DefFields = { description?: string; model?: string; skills?: string[]; web?: boolean; prose?: boolean; prompt?: string; body?: string; workflow?: string }
+export type DefFields = { description?: string; agents?: string; model?: string; skills?: string[]; web?: boolean; prose?: boolean; prompt?: string; body?: string; workflow?: string }
 
 /** Another repository on the board (its project table): its name, folder, own test commands, and how many open tasks name it. */
 /** One test set of a project (the same shape as the board's; no `when`: it always runs). */
@@ -229,6 +233,8 @@ export type PanelSettings = {
   safety: PanelSafety
   /** whose agents run here */
   agents: AgentChoice
+  /** whose agents run default workers, checkers and scouts when different from `agents` */
+  workerAgents?: AgentChoice
 }
 
 /**
@@ -389,6 +395,8 @@ export type ToWebview =
   | { type: 'step'; agent: string; step: PanelStep }
   | { type: 'scouts'; text: string }
   | { type: 'models'; models: ModelInfo[] }
+  /** models available for a specific agent SDK (`cursor` | `copilot`), fetched on demand for worker/role/scout pickers */
+  | { type: 'agent-models'; agents: string; models: ModelInfo[] }
   | { type: 'slash'; items: SlashItem[] }
   | { type: 'lead'; settings: LeadSettings }
   | { type: 'worktrees'; list: PanelWorktree[]; atMs: number; error?: string }
@@ -427,5 +435,7 @@ export type FromWebview =
    * runtime, as an agent would
    */
   | { type: 'provider-check'; id: number; provider: Provider; what: 'models' | 'test'; model?: string }
-  /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), model, findings (auto, backlog) and projects (names joined by ",") */
-  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'cron' | 'model' | 'findings' | 'projects'; value?: string }
+  /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), cron, agents, model, findings (auto, backlog) and projects (names joined by ",") */
+  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'findings' | 'projects'; value?: string }
+  /** request the model list for another agent SDK (`cursor` | `copilot`) so Settings pickers offer its models */
+  | { type: 'models-for'; agents: string }

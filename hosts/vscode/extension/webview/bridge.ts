@@ -47,7 +47,7 @@ export function ask(m: Ask): Promise<string> {
   })
 }
 
-export const tell = (m: Extract<FromWebview, { type: 'ready' | 'restart' | 'log' | 'session' | 'lead-set' | 'lead-stop' | 'agents-set' | 'open-file' | 'worktrees' | 'open-board' | 'editor-setting' | 'open-settings' | 'choose-symcc' | 'update-symcc' | 'providers-set' | 'api-key' }>) => api.postMessage(m)
+export const tell = (m: Extract<FromWebview, { type: 'ready' | 'restart' | 'log' | 'session' | 'lead-set' | 'lead-stop' | 'agents-set' | 'models-for' | 'open-file' | 'worktrees' | 'open-board' | 'editor-setting' | 'open-settings' | 'choose-symcc' | 'update-symcc' | 'providers-set' | 'api-key' }>) => api.postMessage(m)
 
 export const getWebviewState = (): WebviewState => stateStore.get()
 export const patchWebviewState = (next: Partial<WebviewState>): WebviewState => stateStore.patch(next)
