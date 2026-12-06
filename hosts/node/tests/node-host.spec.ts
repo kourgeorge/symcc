@@ -12,7 +12,7 @@ import { claudePermissions, claudeResult, editRule, claudeRunner } from '../../.
 import { withBasePrompt, processAgents, type AgentRunner } from '../../../hooks/process/agents'
 import { PROCESSES_FILE, entriesText, parseEntries } from '../../../hooks/process/record'
 import { nodeProcessSystem, runsProgram, elapsedSeconds } from '../system'
-import { nodeFs, nodeProcesses, nodeProcessesWith } from '../host'
+import { nodeFs, nodeProcesses, nodeProcessesWith, nodeHost } from '../host'
 import { lockText, LOCK_STALE_MS } from '../../../hooks/core/board-file'
 import { openSession, leadTool, closeSession, settle, slashCommand } from '../session'
 import { toolCall, notLeadText } from '../../../hooks/app/symcc'
@@ -33,6 +33,24 @@ import { SYMCC_WORDS } from '../../../hooks/host'
 import { scoutPrompt } from '../../../hooks/core/scouts'
 import { tryCost, tryTokens } from '../../../hooks/core/runs'
 import { DEBRIEF_TEXT } from '../../../hooks/core/org-mem'
+
+test('T-1455: the Node host runs commands through withWindowsTools: mv goes to Git usr\\bin on win32, unchanged elsewhere', async () => {
+  const GIT = 'C:\\Program Files\\Git'
+  const fake = () => {
+    const calls: string[][] = []
+    const runner = async (argv: readonly string[]) => {
+      calls.push([...argv])
+      return { exitCode: 0, stdout: argv[0] === 'git' ? `${GIT}\\ucrt64\\libexec\\git-core\n` : '', stderr: '' }
+    }
+    return { calls, runner }
+  }
+  const win = fake()
+  await nodeHost({ root: '/x', agents: {} as never, runner: win.runner, platform: 'win32' }).run(['mv', 'a', 'b'])
+  expect(win.calls[win.calls.length - 1]).toEqual([`${GIT}\\usr\\bin\\mv.exe`, 'a', 'b'])
+  const mac = fake()
+  await nodeHost({ root: '/x', agents: {} as never, runner: mac.runner, platform: 'darwin' }).run(['mv', 'a', 'b'])
+  expect(mac.calls).toEqual([['mv', 'a', 'b']])
+})
 
 /** T-795: a new project is off until the owner runs /symcc-init; a real one does that first. */
 const enableHere = (repo: string) => runCommand(['bun', MAIN, '--root', repo, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: repo, timeoutMs: 120_000 })

@@ -8,7 +8,7 @@ import { readFile, writeFile, mkdir, readdir, lstat, stat, realpath, access } fr
 import { spawn, spawnSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type Host, type HostFeatures, type HostFileEntry, type HostFileStat, type HostProcess, type HostProcesses, type HostRunResult, SYMCC_WORDS, etimeArgv, gitRepoRoot, holderFromPs, manifestVersion, noUi, startFromEtime } from '../../hooks/host'
+import { type Host, type HostFeatures, type HostFileEntry, type HostFileStat, type HostProcess, type HostProcesses, type HostRunResult, SYMCC_WORDS, etimeArgv, gitRepoRoot, holderFromPs, manifestVersion, noUi, startFromEtime, withWindowsTools } from '../../hooks/host'
 
 /** What this host can do: no screen, and the lead is told when the CLI asks (it prints the update). */
 export const NODE_FEATURES: HostFeatures = { panel: false, band: false, wakeLead: 'next-turn', planMode: false, leadUsage: false, startQueue: false }
@@ -29,6 +29,10 @@ export type NodeHostOptions = {
   say?: (line: string) => void
   /** what this session has cost so far (the runner adds up its processes' costs) */
   cost?: () => number | undefined
+  /** runs commands (default: runCommand); tests pass a fake one */
+  runner?: Host['run']
+  /** the system's name (default: this one); on 'win32' commands go through withWindowsTools, as in the OpenCode host */
+  platform?: string
 }
 
 /** Runs `argv` (no shell) and answers its exit code and output; a timeout kills it (exit code 124). */
@@ -183,7 +187,7 @@ export function nodeHost(o: NodeHostOptions): Host {
     env: async name => process.env[name],
     fs: nodeFs,
     processes: nodeProcesses,
-    run: runCommand,
+    run: withWindowsTools(o.runner ?? runCommand, ...(o.platform === undefined ? [] : [o.platform])),
     clock: nodeClock,
     ui: {
       ...noUi,

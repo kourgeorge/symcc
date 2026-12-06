@@ -8,7 +8,10 @@ on:
     branches: [main]
     paths:
       - hooks/host.ts
+      - hooks/app/store.ts
+      - hosts/node/**
       - scripts/windows-check.ts
+      - scripts/windows-board-check.ts
       - .github/workflows/windows.yml
 
 permissions:
@@ -33,8 +36,15 @@ jobs:
           git --version
           git --exec-path
       - uses: oven-sh/setup-bun@v2
-      - name: Check the Unix tools
+      - name: Keep only Git\cmd on PATH (as a default Git for Windows install has it)
         shell: pwsh
         run: |
-          $env:PATH = "C:\Program Files\Git\cmd;$env:PATH"
-          bun scripts/windows-check.ts
+          $keep = ($env:PATH -split ';') | Where-Object { $_ -and $_ -notmatch '(?i)\\Git\\(usr\\bin|bin|mingw64\\bin|ucrt64\\bin)\\?$' }
+          $new = (@('C:\Program Files\Git\cmd') + $keep) -join ';'
+          "PATH=$new" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Check the Unix tools
+        shell: pwsh
+        run: bun scripts/windows-check.ts
+      - name: Check real board work through the Node host
+        shell: pwsh
+        run: bun scripts/windows-board-check.ts
