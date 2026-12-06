@@ -398,7 +398,7 @@ const NEEDS_GIT_TOOLS = "symcc on Windows needs Git for Windows' tools (mkdir, r
 async function gitUsrBin(run: Host['run']): Promise<string | null> {
   const r = await run(['git', '--exec-path'], { timeoutMs: 15_000 }).catch(() => null)
   const m = r && r.exitCode === 0 ? /^(.*?)[\\/]+[^\\/]+[\\/]+libexec[\\/]+git-core[\\/]*$/i.exec(r.stdout.trim()) : null
-  return m ? `${m[1].replace(/\//g, '\\')}\\usr\\bin` : null
+  return m?.[1] !== undefined ? `${m[1].replace(/\//g, '\\')}\\usr\\bin` : null
 }
 
 /**
