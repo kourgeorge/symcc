@@ -841,16 +841,23 @@ export const workerGitWriteText = (what: string) =>
 /** T-1479: whether `what` (from gitWriteIn) says the guard could not read the command; such a command can't be allowed by the owner. */
 export const gitUnreadable = (what: string): boolean => what === TOO_COMPLEX || what === BUILT
 
+/**
+ * T-1490: whether command text `command` has a `$` or a backquote (a variable, $(...) or `...`): the same text may run
+ * another command later (`git push origin $(cat b)` once b says main), so the owner can't allow it.
+ */
+export const gitTextExpands = (command: string): boolean => /[$`]/.test(command)
+
 /** T-1479: what a worker reads when its git command was refused and sent to the owner to allow. */
 export const gitAskedText = (what: string): string =>
   `${workerGitWriteText(what)} The owner can allow this exact command: it was sent to them as a request. Stop now and hand back (say in your report that you wait for it); a new try can run it once they allow it. Don't run another command to get around it.`
 
 /**
  * T-1479: what a worker reads when its git command was refused and can't be sent to the owner: the guard can't read it,
- * or (T-1490) can't tell which folder it runs git in, and an allowed command is bound to its folder.
+ * or (T-1490) can't tell which folder it runs git in (an allowed command is bound to its folder), or the text has a `$`
+ * or a backquote (gitTextExpands).
  */
 export const gitUnreadableText = (what: string): string =>
-  `Refused: ${what}. The guard can't read this command or tell which folder it runs git in, so the owner can't allow it. Write the git command plainly (one command, no $(...), variables, cd ~, cd - or very long scripts, run from a folder the guard can tell) and try again.`
+  `Refused: ${what}. The guard can't read this command or tell which folder it runs git in, so the owner can't allow it. Write the git command plainly (one command, no $, backquotes, cd ~, cd - or very long scripts, run from a folder the guard can tell) and try again.`
 
 /** T-1490: what a worker's ask_owner call is answered while the try's git request (gitAskedText) waits for the owner: nothing is sent. */
 export const GIT_PENDING_TEXT =

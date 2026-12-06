@@ -6,7 +6,7 @@ import { workflowOf } from '../core/workflows'
 //   host.ts; for Claude Code, its Edit, Write and NotebookEdit, and Bash: claude/tools.ts), so no tool name is read here.
 // Both are written to the task's current try on the board at once (live.ask, live.refused), so a plugin reload
 // before the hand-back doesn't lose them; finishWork (workers.ts) decides from the board.
-import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaces, gitWriteText, workerGitWriteText, scoutGitWriteText, gitUnreadable, gitAskedText, gitUnreadableText, gitRequestQuestion, gitPlacesText, gitAllowedFor, GIT_PENDING_TEXT, editInProject, scoutEditText, isFullPath, winPath, winText, joinLines, folderList, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
+import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaces, gitWriteText, workerGitWriteText, scoutGitWriteText, gitUnreadable, gitTextExpands, gitAskedText, gitUnreadableText, gitRequestQuestion, gitPlacesText, gitAllowedFor, GIT_PENDING_TEXT, editInProject, scoutEditText, isFullPath, winPath, winText, joinLines, folderList, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
 import { S, halt, rememberHalted, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { drivenElsewhere } from './lead'
 import type { FileTouch, Host } from '../host'
@@ -422,8 +422,9 @@ async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string)
   // a change or errand worker's refusal is a request to the owner (an investigation only reads)
   const flow = workflowOf(t)
   if (!(flow.end === 'merge' || flow.writesOutside) || !isFullPath(w.worktree)) return r
-  // a command the guard can't read, or whose folders can't be told (`cd "$D" && ...`), can't be allowed: no request
-  if (gitUnreadable(r.what) || !places) return { ...r, text: gitUnreadableText(r.what) }
+  // a command the guard can't read, whose folders can't be told (`cd "$D" && ...`), or whose text the shell may expand
+  // differently later (`git push origin $(cat b)`) can't be allowed: no request
+  if (gitUnreadable(r.what) || !places || gitTextExpands(command)) return { ...r, text: gitUnreadableText(r.what) }
   const asked = command.trim()
   const question = gitRequestQuestion(w.task, asked, r.what, gitPlacesText(places, w.worktree))
   await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk('symcc', question, now(), { git: { command: asked, reason: r.what!, places } }) })).catch(() => false)

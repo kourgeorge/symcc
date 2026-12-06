@@ -8331,6 +8331,20 @@ test("T-1490: a git command whose folder can't be told makes no request, and the
   }
 })
 
+test('T-1490: a refused git command with a $ or a backquote makes no request: the same text could push somewhere else later', async () => {
+  for (const command of ['git push origin $(cat b)', 'git push origin HEAD:`cat b`', 'git push origin "$B"', "git stash push -m 'costs $5'"]) {
+    const { f, refusal } = await gitRequested(command, WT)
+    expect([command, refusal]).toEqual([command, gitUnreadableText(command.includes('stash') ? 'git stash' : 'git push')])
+    const t = find(await load(f.$), 'T-1') as BoardTask
+    expect([command, t.status === 'waiting', t.ask]).toEqual([command, false, undefined])
+  }
+  // the same command written plainly is a request
+  const { f, refusal } = await gitRequested('git push origin feat', WT)
+  expect(refusal).toBe(gitAskedText('git push'))
+  expect((find(await load(f.$), 'T-1') as BoardTask).status).toBe('waiting')
+  workers.clear()
+})
+
 test('T-1490: git commit from the owner\'s folder is a request with the folder reason; after Allow it passes from that folder only', async () => {
   const { f, refusal } = await gitRequested('git commit -am x', ROOT)
   expect(refusal).toBe(gitAskedText('git in the project folder outside its own'))
