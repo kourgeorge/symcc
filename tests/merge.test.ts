@@ -19,7 +19,7 @@ import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TE
 import { check } from '../hooks/app/watch'
 import { workflowOf } from '../hooks/board'
 import { testsLine, testsOf, withRunTests, testParts } from '../hooks/core/run-tests'
-import { testPlan, hasTestSets } from '../hooks/core/board-file'
+import { testPlan, hasTestSets } from '../hooks/core/test-sets'
 import { checkerTestsText } from '../hooks/core/checker'
 import { workerTestText } from '../hooks/app/prompt-values'
 import { runLines } from '../hooks/core/task-sections'

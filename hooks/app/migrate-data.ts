@@ -3,7 +3,8 @@
 // backup of the data files and saves every file once in today's shape. migrateIfOld does the same on its own (at session
 // start, before every board save and in the hourly archive step) when it finds old data, with at most one backup an hour;
 // old data that comes back soon after a migration means an older symcc copy writes to the board, and the owner is told (T-886).
-import { DATA_VERSION, isProjectName, readBoardValue } from '../core/board-file'
+import { DATA_VERSION, readBoardValue } from '../core/board-file'
+import { isProjectName } from '../core/test-sets'
 import { archiveChunkFile, PARTS_DIR } from '../core/board-parts'
 import { orgMemFile } from '../core/org-mem'
 import { reportText } from '../core/reports'

@@ -1,6 +1,6 @@
 // T-1358: which test sets a try's test run used (ran) and which it skipped, kept on the try (its `tests` field) and shown on the task page.
 import type { SymccRun } from '../../types'
-import type { TestPlanItem } from './board-file'
+import type { TestPlanItem } from './test-sets'
 
 /** One part of a test run: a test set, whether it ran, why it was skipped, and (when it ran) whether it passed. */
 export type RunTestPart = { name: string; ran: boolean; why?: string; ok?: boolean }
