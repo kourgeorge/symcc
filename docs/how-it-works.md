@@ -102,8 +102,11 @@ Each part is there for a reason. Knowing it makes the rest of the documentation 
    │              background command still ran ──▶ failed (with a report,
    │              symcc stops the command and checks as usual)
    │
-   ├── review   (only in approve merge mode) checks passed; waits for YOUR approve
-   │            (merge) or reject with a reason (back to todo, fresh worker)
+   ├── review   checks passed; waits for YOUR approve (merge) or reject with a
+   │            reason (back to todo, fresh worker). In approve merge mode every
+   │            task stops here; in auto only one marked "needs review", an
+   │            answered investigation, a change with no test (tests_with_changes
+   │            review) or one the checker gave no verdict on
    ├── waiting  the lead or a worker asked YOU something; your answer sends it
    │            back to work
    ├── paused   stopped on purpose; "resume" sends it back

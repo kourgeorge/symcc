@@ -299,7 +299,7 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
     const cmd = q.git.command
     if (await writeIfSame(host, t, cur => ({ status: 'waiting', ask: { ...q, text: question, asked_at: now() }, note: 'waiting for you', timeline: withTimeline(cur.timeline, now(), tryEntry(t, 'asked', gitAskedLine(cmd), { by: 'worker', agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), 'asked', 'a git command to allow') }))) return false
     sayNeedsYou(host, b, t, question)
-    tellLead(host, `${question}\nThe task now waits for the owner, who can allow it from the board (Allow on its page). Allow saves that exact command for this task and sends it back to work; Don't allow leaves it refused (then drop it or change the plan).${form() ? ` Ask the owner with the ${form()} tool (one question, the header ${t.id}, the choices Allow | Don't allow; they can type their own words): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss the form, do nothing: it stays on the board.` : ''}`, { urgent: true })
+    tellLead(host, `${question}\nThe task now waits for the owner: Allow saves that exact command and sends it back to work; Don't allow leaves it refused (then drop it or change the plan). A typed "yes" in chat does not change the guard.${form() ? ` Ask with the ${form()} tool (header ${t.id}, choices Allow | Don't allow): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss it, do nothing.` : ` They choose Allow | Don't allow on the board.`}`, { urgent: true })
   } else if (q) {
     // Straight to the owner: the task waits with the question; their answer sends it back to work.
     const question = q.text
