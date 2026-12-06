@@ -429,6 +429,35 @@ test('T-844: /symcc-init is parsed: plain, and a usage line for other words', ()
   expect(parseCommand('symcc-init', 'now')!.kind).toBe('bad')
 })
 
+test('T-1458: the /symcc-init menu entry has no argument hint and no git option', () => {
+  const init = COMMANDS().find(c => c.name === `${S.N.name}-init`)!
+  expect(init.argumentHint).toBe(undefined as never)
+  expect(init.description.includes('"git"')).toBe(false)
+  expect(init.description.includes('[git]')).toBe(false)
+})
+
+test('T-1458: every literal word in a command argumentHint parses to something other than bad', () => {
+  // words after the command's own fixed lead-in (a task id, a scout name, a setting name)
+  const lead: Record<string, string> = { task: 'T-5 ', scout: 'x ' }
+  for (const c of COMMANDS()) {
+    if (!c.argumentHint) continue
+    const short = c.name.slice(S.N.name.length + 1)
+    const prefix = lead[short] ?? ''
+    const plain = c.argumentHint.replace(/<[^>]*>/g, ' ').replace(/\{[^}]*\}/g, ' ')
+    const placeholders = ['name', 'value', 'topic', 'file', 'reason', 'id', 'ids']
+    for (const word of (plain.match(/(?<![\w-])[a-z][a-z-]+(?![\w-])/g) ?? []).filter(w => !placeholders.includes(w))) {
+      const cmd = parseCommand(c.name, prefix + word, S.N.name)
+      // null: not parseCommand's (stats and doctor read their own words in runCommand)
+      if (cmd && cmd.kind === 'bad') {
+        // a hint word that is only valid deeper in (e.g. "off" after "review") is tried with its neighbour
+        const tries = [word + ' off', 'review ' + word, 'x ' + word, 'run ' + word, 'git ' + word, 'findings ' + word, 'fix ' + word, word + ' tester on', word + ' setup','role tester ' + word,'role tester add ' + word, 'role tester ' + word + ' model x', 'role tester ' + word + ' {"description":"x"}']
+        const ok = tries.some(t => { const a = parseCommand(c.name, prefix + t, S.N.name); return !a || a.kind !== 'bad' })
+        expect(`${c.name} ${word} ${ok}`).toBe(`${c.name} ${word} true`)
+      }
+    }
+  }
+})
+
 test('T-861: the /symcc-init description and help say plain init makes the board and shows the no-git notice (it no longer asks first)', () => {
   const init = COMMANDS().find(c => c.name === `${S.N.name}-init`)!.description
   expect(init.includes('asks first')).toBe(false)
