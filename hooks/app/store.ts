@@ -557,14 +557,15 @@ export async function takeLock(host: Host): Promise<string> {
     const until = Date.now() + 5_000
     let noLock = 0
     for (;;) {
-      // T-1247: one process links the lock into place and, when that worked, drops the temp file
-      const ln = await host.run(['sh', '-c', 'ln "$1" "$2" && rm -f "$1"', 'sh', tmp, lock]).catch(e => {
+      // T-1463: plain ln, then rm of the temp file (no `sh -c`: it is slower than two plain processes)
+      const ln = await host.run(['ln', tmp, lock]).catch(e => {
         cantRun(host, e)
         throw e
       })
       if (ln.exitCode === 0) {
         saveProblem.reason = ''
         linked = true
+        await host.run(['rm', '-f', tmp]).catch(() => undefined)
         return mine
       }
       const held = await host.fs.read(lock).catch(() => null)
@@ -803,7 +804,7 @@ async function commitFinal(host: Host, mine: string, fin: NonNullable<Deferred['
   fin.done = true
   const lock = path(S.N.lockFile)
   const ours = (await host.fs.read(lock).catch(() => null)) === mine
-  const cmd = ours ? ['sh', '-c', 'mv -f "$1" "$2" && rm -f "$3"', 'sh', fin.tmp, fin.file, lock] : ['mv', '-f', fin.tmp, fin.file]
+  const cmd = ['mv', '-f', fin.tmp, fin.file]
   let r: { exitCode: number; stdout: string; stderr: string }
   try {
     r = await host.run(cmd)
@@ -815,6 +816,8 @@ async function commitFinal(host: Host, mine: string, fin: NonNullable<Deferred['
     await host.run(['rm', '-f', fin.tmp]).catch(() => undefined)
     throw new Error(`couldn't save ${fin.what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`)
   }
+  // T-1463: the rename is done; now let the lock go (only when it is still ours)
+  if (ours && (await host.fs.read(lock).catch(() => null)) === mine) await host.run(['rm', '-f', lock]).catch(() => undefined)
   await noteMtime(host, true)
   currentStamp = await boardStamp(host)
 }

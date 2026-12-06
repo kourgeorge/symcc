@@ -20,12 +20,14 @@ test('windows: Unix tools run from Git usr\\bin with the same args', async () =>
   await run(['mkdir', '-p', 'C:\\a b\\c'])
   await run(['rm', '-rf', 'x'])
   await run(['mv', 'a', 'b'])
+  await run(['ln', 'a', 'b'])
   await run(['sh', '-c', 'true'])
   await run(['git', 'status'])
   expect(f.calls.filter(c => c[0] !== 'git' || c[1] !== '--exec-path')).toEqual([
     [`${GIT}\\usr\\bin\\mkdir.exe`, '-p', 'C:\\a b\\c'],
     [`${GIT}\\usr\\bin\\rm.exe`, '-rf', 'x'],
     [`${GIT}\\usr\\bin\\mv.exe`, 'a', 'b'],
+    [`${GIT}\\usr\\bin\\ln.exe`, 'a', 'b'],
     [`${GIT}\\usr\\bin\\sh.exe`, '-c', 'true'],
     ['git', 'status'],
   ])
