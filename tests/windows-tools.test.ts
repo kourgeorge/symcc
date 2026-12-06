@@ -32,6 +32,21 @@ test('windows: Unix tools run from Git usr\\bin with the same args', async () =>
   expect(f.calls.filter(c => c[1] === '--exec-path').length).toBe(1)
 })
 
+test('windows: ucrt64 exec path with forward slashes resolves to usr\\bin', async () => {
+  const f = fake('C:/Program Files/Git/ucrt64/libexec/git-core')
+  const run = withWindowsTools(f.run, 'win32')
+  await run(['mkdir', 'x'])
+  expect(f.calls.filter(c => c[1] !== '--exec-path')).toEqual([[`${GIT}\\usr\\bin\\mkdir.exe`, 'x']])
+})
+
+test('windows: exec path without libexec/git-core gives the plain message', async () => {
+  const f = fake('C:/Program Files/Git/ucrt64/bin')
+  const run = withWindowsTools(f.run, 'win32')
+  let msg = ''
+  await run(['mkdir', 'x']).catch(e => { msg = e.message })
+  expect(msg).toBe("symcc on Windows needs Git for Windows' tools (mkdir, rm, mv, sh); install Git for Windows")
+})
+
 test('windows: no Git usr\\bin gives the plain message', async () => {
   const f = fake('')
   const run = withWindowsTools(f.run, 'win32')

@@ -397,8 +397,8 @@ const NEEDS_GIT_TOOLS = "symcc on Windows needs Git for Windows' tools (mkdir, r
 /** Git for Windows' usr\bin folder, from `git --exec-path` (<Git>\mingw64\libexec\git-core), or null. */
 async function gitUsrBin(run: Host['run']): Promise<string | null> {
   const r = await run(['git', '--exec-path'], { timeoutMs: 15_000 }).catch(() => null)
-  const m = r && r.exitCode === 0 ? /^(.*?)[\\/]+(?:mingw64|mingw32|clangarm64)[\\/]+libexec[\\/]+git-core[\\/]*$/i.exec(r.stdout.trim()) : null
-  return m ? `${m[1]}\\usr\\bin` : null
+  const m = r && r.exitCode === 0 ? /^(.*?)[\\/]+[^\\/]+[\\/]+libexec[\\/]+git-core[\\/]*$/i.exec(r.stdout.trim()) : null
+  return m ? `${m[1].replace(/\//g, '\\')}\\usr\\bin` : null
 }
 
 /**
