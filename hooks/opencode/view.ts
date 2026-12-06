@@ -9,7 +9,7 @@
 // open) stay in the TUI; the server side keeps them in memory only, as their start values for symcc's logic.
 import type { SymccView } from '../../types'
 import type { Host, PanelValues } from '../host'
-import { type PaneView, S } from '../app/state'
+import { type PaneView, S, saveProblem } from '../app/state'
 import { safeWrite } from '../app/store'
 import { loadScoutResults } from '../app/scouts'
 import { parseScoutRuns, safeScoutFile, scoutRunsFile, scoutRunTasks, mergeRoles, mergeKinds, intoOf, isAnswered, type BoardTask } from '../board'
@@ -19,7 +19,7 @@ import { roleLists, roleFileDay } from '../app/roles'
 import { kindLists } from '../app/kinds'
 import { orgMemNow } from '../app/org-mem'
 import { viewTask } from '../core/board-parts'
-import { VIEW_FILE, VIEW_RUNS_KEPT, viewFileText, viewDefs, type ScoutRuns, type ViewDef, type ViewChanges } from './board-view'
+import { VIEW_FILE, VIEW_RUNS_KEPT, viewFileText, viewDefs, type ViewFile, type ScoutRuns, type ViewDef, type ViewChanges } from './board-view'
 
 /** The empty view, as a panel starts with. */
 const emptyView = (): SymccView => ({ tasks: [], working: [], scouts: [], mode: 'auto' })
@@ -53,8 +53,13 @@ export function viewFilePanel(host: Pick<Host, 'fs' | 'run' | 'ui' | 'plugin'>, 
         const defs = await defsOf(host as Host).catch(() => ({}))
         const changes = await changesOf(host as Host, v, opened)
         const org_mem = await orgMemNow(host as Host).then(r => r.notes).catch(() => [])
-        const text = viewFileText({ root, home: S.home, name: S.N.name, version: S.version, written_at: at, ...(openNow ? { open_now: openNow } : {}), view: { ...(v as PaneView), tasks: (v.tasks ?? []).map(viewTask), ...(Object.keys(scout_runs).length ? { scout_runs } : {}), ...(Object.keys(scout_results).length ? { scout_results } : {}), ...defs, ...(Object.keys(changes).length ? { changes } : {}), org_mem } })
-        await safeWrite(host as Host, file, text, 'the board view')
+        const out: ViewFile = { root, home: S.home, name: S.N.name, version: S.version, written_at: at, ...(openNow ? { open_now: openNow } : {}), view: { ...(v as PaneView), tasks: (v.tasks ?? []).map(viewTask), ...(Object.keys(scout_runs).length ? { scout_runs } : {}), ...(Object.keys(scout_results).length ? { scout_results } : {}), ...defs, ...(Object.keys(changes).length ? { changes } : {}), org_mem } }
+        await safeWrite(host as Host, file, viewFileText(out), 'the board view').catch(async (err: Error) => {
+          // T-1454: saving is broken: the view file says so, written straight (the TUI reads it every second)
+          host.ui.log(`couldn't write ${file}: ${err?.message ?? err}`)
+          const save_error = saveProblem.reason || String(err?.message ?? err).slice(0, 200)
+          await host.fs.write(file, viewFileText({ ...out, view: { ...out.view, save_error } }))
+        })
       })
       .catch((err: Error) => host.ui.log(`couldn't write ${file}: ${err?.message ?? err}`))
     return writing

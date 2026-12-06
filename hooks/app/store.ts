@@ -4,7 +4,7 @@ import { checkHealth } from './health'
 import { publish } from './lead'
 import { tellLead } from './tell'
 import { migrateIfOld, newerDataText } from './migrate-data'
-import { S, onHere, sizeNotes } from './state'
+import { S, onHere, sizeNotes, saveProblem } from './state'
 import { timed } from './slow-log'
 import { newFriendlyName, useFriendly } from './board-name'
 import { boardEvents, withStageTimeline } from '../core/events'
@@ -163,6 +163,18 @@ export async function projectRoot(host: Host, dir: string): Promise<string> {
   return own
 }
 
+/** T-1454: a tool symcc runs to save can't start (the run threw): remember why, and tell the lead once per session. Never throws. */
+export function cantRun(host: Host, e: unknown) {
+  saveProblem.reason = String((e as Error)?.message ?? e).slice(0, 200)
+  if (saveProblem.told || S.guardOnly) return
+  saveProblem.told = true
+  try {
+    tellLead(host, `symcc can't save anything in this project: ${saveProblem.reason}. Tell the owner; nothing new can be saved until it's fixed.`)
+  } catch {
+    // the view file still says it
+  }
+}
+
 /** Counts this copy of the plugin's temp files, so each save gets its own (see tmpName). */
 let tmpCount = 0
 
@@ -189,12 +201,18 @@ export async function safeWrite(host: Host, file: string, text: string, what: st
       return
     }
     // host.fs has no rename; mv within one folder is an atomic rename
-    r = await host.run(['mv', '-f', tmp, file])
+    r = await host.run(['mv', '-f', tmp, file]).catch(e => {
+      cantRun(host, e)
+      throw e
+    })
   } catch (e) {
     await host.run(['rm', '-f', tmp]).catch(() => undefined)
     throw e
   }
-  if (r.exitCode === 0) return
+  if (r.exitCode === 0) {
+    saveProblem.reason = ''
+    return
+  }
   await host.run(['rm', '-f', tmp]).catch(() => undefined)
   throw new Error(`couldn't save ${what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`)
 }
@@ -288,6 +306,8 @@ export function resetStore() {
   toldMissing.clear()
   sizeNotes.clear()
   toldTooBig.clear()
+  saveProblem.reason = ''
+  saveProblem.told = false
 }
 
 /**
@@ -537,7 +557,12 @@ export async function takeLock(host: Host): Promise<string> {
     const until = Date.now() + 5_000
     for (;;) {
       // T-1247: one process links the lock into place and, when that worked, drops the temp file
-      if ((await host.run(['sh', '-c', 'ln "$1" "$2" && rm -f "$1"', 'sh', tmp, lock])).exitCode === 0) {
+      const ln = await host.run(['sh', '-c', 'ln "$1" "$2" && rm -f "$1"', 'sh', tmp, lock]).catch(e => {
+        cantRun(host, e)
+        throw e
+      })
+      if (ln.exitCode === 0) {
+        saveProblem.reason = ''
         linked = true
         return mine
       }

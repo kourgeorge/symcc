@@ -25,6 +25,12 @@ export function bandLines(f: ViewFile | null, nowMs: number, width: number, rows
   return bandDraw(f, nowMs, width, rows, open).lines
 }
 
+/** T-1454: what the strip says when there is a board.json but no view file (symcc couldn't write it). */
+export const NO_VIEW_HINT = "symcc couldn't write its board view · see OpenCode's log (/plugins)"
+
+/** T-1454: what the strip says while symcc can't save (its view file carries the reason). */
+export const saveErrorText = (reason: string) => `symcc can't save the board: ${reason}`
+
 /**
  * The band above the prompt, like Claude Code's (T-455/T-461), with what a click on each line does (the header and
  * the "+N more" line open the board panel, a question's or task's row opens its page): the header line (brand,
@@ -35,12 +41,13 @@ export function bandLines(f: ViewFile | null, nowMs: number, width: number, rows
  * it (bandNote), and "+N more" when they don't all fit. A board with nothing on it shows just the header with the
  * hint while the panel is closed (T-1393), else no lines; none either with symcc disabled here. `rows`: at most this many rows under the header.
  */
-export function bandDraw(f: ViewFile | null, nowMs: number, width: number, rows = 6, open = false): { lines: Line[]; hits: (BandHit | null)[] } {
+export function bandDraw(f: ViewFile | null, nowMs: number, width: number, rows = 6, open = false, boardHere = false): { lines: Line[]; hits: (BandHit | null)[] } {
   const v = f?.view
   const tasks = v?.tasks ?? []
   const questions = v?.questions ?? []
-  // T-860: no view file means no board in this folder: the one quiet hint
-  if (!f) return { lines: [[{ text: NO_BOARD_HINT, color: 'inactive' }]], hits: [null] }
+  // T-860: no view file means no board in this folder: the one quiet hint (T-1454: unless a board.json is there)
+  if (!f) return { lines: [[boardHere ? { text: NO_VIEW_HINT, color: 'warning' } : { text: NO_BOARD_HINT, color: 'inactive' }]], hits: [null] }
+  if (v?.save_error) return { lines: [[{ text: saveErrorText(v.save_error), color: 'warning' }]], hits: [{ board: true }] }
   if (!v || v.on_here === false) return { lines: [], hits: [] }
   const closedHint = open ? '' : bandClosedText(f.name || 'symcc')
   if (!tasks.length && !questions.length) {

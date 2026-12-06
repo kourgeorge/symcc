@@ -75,7 +75,7 @@ export type ViewFile = {
   written_at: number
   /** T-841: /enable ran in this session: its TUI window opens the board once (at: when, ms) */
   open_now?: { session: string; at: number }
-  view: PaneView & { scout_runs?: ScoutRuns; scout_results?: Record<string, string>; roles?: ViewDef[]; kinds?: ViewDef[]; changes?: ViewChanges; org_mem?: OrgMemNote[] }
+  view: PaneView & { scout_runs?: ScoutRuns; scout_results?: Record<string, string>; roles?: ViewDef[]; kinds?: ViewDef[]; changes?: ViewChanges; org_mem?: OrgMemNote[]; save_error?: string }
 }
 
 /** The files each task in review changed (not an answered investigation's), or why they can't be read (view.ts puts

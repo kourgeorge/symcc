@@ -37,7 +37,7 @@ import { SETTING_GROUPS, isScoutRunReport, type SettingName } from '../board'
 import { resolveReport, type ReportPick } from '../core/task-sections'
 import { PARTS_KEY, safePartsFile, viewStubFilled, withViewParts } from '../core/board-parts'
 import { searchParts } from '../core/search-parts'
-import { panelRows, drawLines, drawPanel, readViewFile, type TuiBoard, type TuiContext, type TuiDeps, type TuiMouseEvent, type TuiRuntime, type TuiRuntimeLoaders, type TuiState } from './tui-draw'
+import { panelRows, drawLines, drawPanel, readViewFile, boardHere as boardFileHere, type TuiBoard, type TuiContext, type TuiDeps, type TuiMouseEvent, type TuiRuntime, type TuiRuntimeLoaders, type TuiState } from './tui-draw'
 import { makeDialogs } from './tui-dialogs'
 import { makeKeys } from './tui-keys'
 
@@ -109,7 +109,9 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   const name = d.name ?? DEFAULT_NAME
   const dir = ctx.location?.directory ?? process.cwd()
   const [file, setFile] = r.createSignal<ViewFile | null>(null)
-  const [now, setNow] = r.createSignal(d.now())
+  /** T-1454: no view file, but a board.json is here */
+  const [boardHere, setBoardHere] = r.createSignal(false)
+  const [now, setNow] =r.createSignal(d.now())
   // a double click on the logo plays the board's sound and the logo sings (core/logo.ts's singFrames) for a moment
   const [logoFrame, setLogoFrame] = r.createSignal<LogoFrame | undefined>(undefined)
   let lastLogoClick: number | null = null
@@ -205,6 +207,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   const refresh = async () => {
     const f = await readViewFile(dir, d.readText, name)
     rawFile = f
+    setBoardHere(f ? false : await boardFileHere(dir, d.readText, name))
     setFile(withParts(f))
     readTaskParts()
     loadSearch()
@@ -463,7 +466,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
         // a click on the header (or the "+N more" line) opens the board panel, or closes it when it is open, as
         // the palette's "<name> board" does; a click on a task's or question's row opens its page (T-567). The slot is a plain box in
         // OpenCode 2.3's session view (next to its own "Jump to latest" button, which uses onMouseUp too).
-        r.insert(col, () => drawn<BandHit>('band above the prompt', () => (panelSeen(), bandDraw(file(), now(), Math.max(20, (ctx.renderer.width ?? 80) - 4), 6, panelOpen())), clickBand))
+        r.insert(col, () => drawn<BandHit>('band above the prompt', () => (panelSeen(), bandDraw(file(), now(), Math.max(20, (ctx.renderer.width ?? 80) - 4), 6, panelOpen(), boardHere())), clickBand))
         return col
       },
     }),

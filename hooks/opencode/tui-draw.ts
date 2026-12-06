@@ -206,6 +206,12 @@ export async function readViewFile(dir: string, readText: TuiDeps['readText'], n
   return null
 }
 
+/** T-1454: is there a board.json in `dir` (read, not parsed)? */
+export async function boardHere(dir: string, readText: TuiDeps['readText'], name?: string): Promise<boolean> {
+  const d = dir.replace(/\/+$/, '') || '/'
+  return (await readText(`${d === '/' ? '' : d}/${dataDir(name)}/board.json`).catch(() => null)) !== null
+}
+
 /** What a started TUI part holds, for its cleanup and the tests. */
 export type TuiBoard = {
   /** reads the view file again now */

@@ -378,6 +378,8 @@ export async function halt(host: Host, agentId: string, why: string) {
 export const reminded = new Map<string, string>()
 /** T-675: the data files close to the 4 MB read limit (their name as the owner knows it → the warning), shown on the board */
 export const sizeNotes = new Map<string, string>()
+/** T-1454: why saving fails now (a tool symcc runs can't start), '' when saves work; `told`: the lead has been told this session */
+export const saveProblem = { reason: '', told: false }
 export const scoutState = new Map<string, SymccScout>()
 export const timers: { cancel(): void }[] = []
 /** T-1417: the merge and check heartbeats running now (see everyMs); sessionEnd cancels them, a scouts reload doesn't touch them */
