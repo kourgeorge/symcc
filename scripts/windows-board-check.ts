@@ -41,7 +41,7 @@ const { nodeProcessSystem } = await import('../hosts/node/system')
     ['a: what sh receives', ['sh', '-c', 'echo "[$1]" "[$2]"', 'sh', `${pdir}\\a b.txt`, `${pdir}/c`]],
     ['b: ln with positional args', ['sh', '-c', 'ln "$1" "$2"', 'sh', file, join(pdir, 'b-link.txt')]],
     ['c: ln with literal names', ['sh', '-c', `ln ${slashes(file)} ${slashes(join(pdir, 'c-link.txt'))}`]],
-    ['d: the takeLock command', ['sh', '-c', 'ln "$1" "$2" && rm -f "$1"', 'sh', lockTmp, `${pdir}/.symcc/board.lock`]],
+    ['d: the takeLock command (plain ln)', ['ln', lockTmp, `${pdir}/.symcc/board.lock`]],
   ]
   for (const [name, argv] of probes) {
     try {

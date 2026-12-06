@@ -390,7 +390,7 @@ export async function gitRepoRoot(run: Host['run'], cwd: string): Promise<{ root
 }
 
 /** The Unix tools symcc runs as programs; Windows has none of them on PATH (T-1282). */
-const UNIX_TOOLS = new Set(['mkdir', 'rm', 'mv', 'cp', 'sh', 'grep', 'du', 'dd', 'uname', 'diff'])
+const UNIX_TOOLS = new Set(['mkdir', 'rm', 'mv', 'ln', 'cp', 'sh', 'grep', 'du', 'dd', 'uname', 'diff'])
 
 const NEEDS_GIT_TOOLS = "symcc on Windows needs Git for Windows' tools (mkdir, rm, mv, sh); install Git for Windows"
 

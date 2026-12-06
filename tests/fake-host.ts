@@ -38,27 +38,11 @@ export function appendLineRun(files: Map<string, string>, argv: readonly string[
 }
 
 /**
- * T-1247: the lock is taken with one `sh -c 'ln "$1" "$2" && rm -f "$1"' sh TMP LOCK`; a fake `run` that only knows
- * `ln` and `rm` gets the two commands one after the other.
+ * T-1463: the lock and the board save use plain `ln`, `mv` and `rm`; this returns `run` as it is.
  */
 export function withLinkRun(run: Host['run']): Host['run'] {
-  // not an async function: another promise tick for every command would change the order the tests' background work ends in
-  return (argv, o) => {
-    if (argv[0] === 'sh' && argv[1] === '-c' && argv[2]?.startsWith('ln "$1"')) {
-      return run(['ln', argv[4]!, argv[5]!], o).then(async r => {
-        if (r.exitCode === 0) await run(['rm', '-f', argv[4]!], o)
-        return r
-      })
-    }
-    // T-1446: the board's rename and the lock release: `sh -c 'mv -f "$1" "$2" && rm -f "$3"' sh TMP FILE LOCK`
-    if (argv[0] === 'sh' && argv[1] === '-c' && argv[2]?.startsWith('mv -f "$1"')) {
-      return run(['mv', '-f', argv[4]!, argv[5]!], o).then(async r => {
-        if (r.exitCode === 0) await run(['rm', '-f', argv[6]!], o)
-        return r
-      })
-    }
-    return run(argv, o)
-  }
+  // T-1463: the lock and the save use plain ln, mv and rm now; nothing to translate
+  return run
 }
 
 /** The board panel's values kept in memory, as a host with a panel keeps them (each starts as the panel's start value). */
