@@ -6,7 +6,7 @@
 // `ui.refresh` is $.ui.invalidate('ui.render'), `ui.panel` carries the board panel's values, which only Claude Code's
 // `$` holds (claude/panel.ts), `words` gives symcc's tools their "mcp__<name>__<tool>" names, and `features` are all on.
 import type { EngineInterface } from 'claude-code'
-import { type Host, type HostAgentStart, type HostProcess, type HostProcesses, type HostWords, ALL_FEATURES, etimeArgv, holderFromPs, manifestVersion, startFromEtime, withWindowsTools } from '../host'
+import { type Host, type HostAgentStart, type HostProcess, type HostProcesses, type HostWords, ALL_FEATURES, etimeArgv, holderFromPs, manifestVersion, startFromEtime, windowsToolError, windowsToolMapper, withWindowsTools } from '../host'
 import { S } from '../app/state'
 import { claudeNames, workerTypeFor } from './agent-types'
 import { hostAgent, isNotReady, scoutNotReady } from './agents'
@@ -202,6 +202,8 @@ function envGet($: EngineInterface, name: string): Promise<string | undefined> {
   if (name === 'TMPDIR') return $.env.get('TMPDIR')
   // app/tools.ts: tells Windows apart when uname says nothing
   if (name === 'OS') return $.env.get('OS')
+  // the PATH Git's usr\bin goes in front of on Windows (withWindowsTools)
+  if (name === 'PATH') return $.env.get('PATH')
   return Promise.resolve(undefined)
 }
 
@@ -222,12 +224,16 @@ const PID_MARK = '__symcc_pid__'
  * stream, like run) and the child killed (the loop left) when `init.timeoutMs` passes. Past it, it throws "still
  * running after <ms>ms", the same words run uses, so the test-timeout check knows it.
  */
-export async function runLong($: EngineInterface, argv: readonly string[], init: { cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+export async function runLong($: EngineInterface, argv: readonly string[], init: { cwd?: string; env?: Record<string, string>; timeoutMs?: number }, map?: ReturnType<typeof windowsToolMapper>): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   const limit = init.timeoutMs ?? 0
   // The child tells its pid first (a marker line on stderr, then exec), so a command that hangs and prints nothing can
   // still be killed at the deadline: return() waits behind the pending next() and would never run.
-  const wrapped = ['/bin/sh', '-c', `echo "${PID_MARK}$$" >&2; exec "$@"`, 'sh', ...argv]
-  const it = $.process.spawn({ argv: wrapped, ...(init.cwd ? { cwd: init.cwd } : {}), ...(init.env ? { env: init.env } : {}) })
+  const sh = async (args: readonly string[], env: Record<string, string> | undefined) => {
+    const m = map ? await map(args, env ? { env } : undefined) : undefined // on Windows: Git's sh.exe, Git's usr\bin on PATH
+    return { argv: m?.argv ?? args, env: (m?.init?.env as Record<string, string> | undefined) ?? env }
+  }
+  const start = await sh(['/bin/sh', '-c', `echo "${PID_MARK}$$" >&2; exec "$@"`, 'sh', ...argv], init.env)
+  const it = $.process.spawn({ argv: [...start.argv], ...(init.cwd ? { cwd: init.cwd } : {}), ...(start.env ? { env: start.env } : {}) })
   let stdout = ''
   let stderr = ''
   let pid: string | undefined
@@ -238,7 +244,10 @@ export async function runLong($: EngineInterface, argv: readonly string[], init:
     for (;;) {
       const next = await Promise.race([it.next(), late])
       if (next === 'late') {
-        if (pid) void $.process.run(['/bin/sh', '-c', `pkill -KILL -P ${pid}; kill -KILL ${pid}`], { timeoutMs: 30_000 }).catch(() => undefined)
+        if (pid) {
+          const kill = await sh(['/bin/sh', '-c', `pkill -KILL -P ${pid}; kill -KILL ${pid}`], undefined).catch(() => undefined)
+          if (kill) void $.process.run([...kill.argv], { timeoutMs: 30_000, ...(kill.env ? { env: kill.env } : {}) }).catch(() => undefined)
+        }
         void Promise.resolve(it.return(undefined as never)).catch(() => undefined) // not awaited: it waits behind the pending next()
         throw new Error(`$.process.spawn(${argv[0]}) aborted: still running after ${limit}ms`)
       }
@@ -289,10 +298,18 @@ export function claudeHost($: EngineInterface): ClaudeHost {
     },
     // T-778: with no cwd, Claude Code starts the command in the session's working folder, which the lead's shell `cd`
     // moves (into a task's worktree that is later removed: then every command fails to start); the project root stays
-    run: withWindowsTools(async (argv, init) => {
-      const at = init?.cwd ? init : { ...init, cwd: await $.session.root() }
-      return (at.timeoutMs ?? 0) > PROCESS_RUN_MAX_MS ? runLong($, argv, at) : $.process.run(argv, at)
-    }),
+    // T-1475: Claude Code has no `process`, so Windows and PATH are read through $.env (OS is Windows_NT there)
+    run: ((): Host['run'] => {
+      const platform = async () => ((await $.env.get('OS').catch(() => undefined)) === 'Windows_NT' ? 'win32' : '')
+      const parentPath = () => $.env.get('PATH')
+      const raw: Host['run'] = async (argv, init) => {
+        const at = init?.cwd ? init : { ...init, cwd: await $.session.root() }
+        return (at.timeoutMs ?? 0) > PROCESS_RUN_MAX_MS ? runLong($, argv, at, longMap) : $.process.run(argv, at)
+      }
+      // runLong's own /bin/sh goes through the same mapping; the git lookup there is a plain $.process.run
+      const longMap = windowsToolMapper((argv, init) => $.process.run(argv, init ?? {}), platform, undefined, parentPath)
+      return withWindowsTools(raw, platform, undefined, parentPath)
+    })(),
     processes: claudeProcesses($),
     httpFetch: url => $.http.fetch(url),
     clock: { after: (ms, fn) => $.clock.after(ms, fn), every: (ms, fn) => $.clock.every(ms, fn), sleep: ms => $.clock.sleep(ms) },
