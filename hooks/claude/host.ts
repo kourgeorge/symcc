@@ -6,7 +6,7 @@
 // `ui.refresh` is $.ui.invalidate('ui.render'), `ui.panel` carries the board panel's values, which only Claude Code's
 // `$` holds (claude/panel.ts), `words` gives symcc's tools their "mcp__<name>__<tool>" names, and `features` are all on.
 import type { EngineInterface } from 'claude-code'
-import { type Host, type HostAgentStart, type HostProcess, type HostProcesses, type HostWords, ALL_FEATURES, etimeArgv, holderFromPs, manifestVersion, startFromEtime, windowsToolError, windowsToolMapper, withWindowsTools } from '../host'
+import { type Host, type HostAgentStart, type HostProcess, type HostProcesses, type HostWords, ALL_FEATURES, etimeArgv, holderFromPs, manifestVersion, startFromEtime, windowsToolMapper, withWindowsTools } from '../host'
 import { S } from '../app/state'
 import { claudeNames, workerTypeFor } from './agent-types'
 import { hostAgent, isNotReady, scoutNotReady } from './agents'

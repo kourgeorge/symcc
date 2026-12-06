@@ -9,10 +9,6 @@ import { settingWords } from './setting-notes'
 import { MAX_TEST_MINUTES } from './test-timeout'
 import { type Playable, openOnStart, notifyOf, readNotify, NOTIFY_MUST, notifyChoices, symccOn } from './on-off'
 
-
-/** A settings value for auto_retries: a whole number from 0 to 10. */
-export const clampRetries = (n: number) => Math.max(0, Math.min(10, Math.round(Number.isFinite(n) ? n : DEFAULT_AUTO_RETRIES)))
-
 // ---------------- settings ----------------
 // One list of settings, used by the lead's settings tool, /<name>-settings and the panel's Settings view.
 
@@ -220,12 +216,6 @@ export function groupSummaryParts(g: SettingGroup, b: Partial<Board>, width: num
   // too little room for even a word of the values: leave them out rather than show only " ·…"
   const values = !parts.length || room < 5 ? '' : ellipsis(` · ${parts.join(' · ')}`, room)
   return { title: g.title, values }
-}
-
-/** A closed group's line as one text: its title and its values in short ("Work · auto · 3 at once · 45 min"); see groupSummaryParts. */
-export function groupSummary(g: SettingGroup, b: Partial<Board>, width: number, pages: Partial<Record<SettingPage, string>> = {}): string {
-  const p = groupSummaryParts(g, b, width, pages)
-  return p.title + p.values
 }
 
 /** How many test sets a board or a project keeps. */

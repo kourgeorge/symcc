@@ -665,19 +665,6 @@ export function sumRuns(runs: SymccRun[] | undefined, nowMs?: number): RunTotal 
   }
 }
 
-/** What boardTotal needs: the tasks, and the totals of the tasks moved to the archive (if any). */
-type Totalled = { tasks: Pick<SymccTask, 'runs'>[]; archived?: { tries: number; ms: number; tokens?: SymccTokens; cost?: number } }
-
-/** Adds up every try of every task on the board, and of the archived tasks. */
-export function boardTotal(b: Totalled, nowMs?: number): RunTotal {
-  const t = sumRuns(b.tasks.flatMap(t => t.runs ?? []), nowMs)
-  const a = b.archived
-  if (!a || !a.tries) return t
-  const tokens = t.tokens === undefined && a.tokens === undefined ? undefined : addTokens(t.tokens, a.tokens)
-  const cost = t.cost === undefined && a.cost === undefined ? undefined : (t.cost ?? 0) + (a.cost ?? 0)
-  return { ms: t.ms + a.ms, tries: t.tries + a.tries, ...(tokens !== undefined ? { tokens } : {}), ...(cost !== undefined ? { cost } : {}) }
-}
-
 /** A length of time: "45s", "12m", "1h 05m". */
 export function fmtDuration(ms: number): string {
   const s = Math.max(0, Math.round((Number.isFinite(ms) ? ms : 0) / 1000))

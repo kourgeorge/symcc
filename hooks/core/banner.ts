@@ -79,8 +79,6 @@ export const bandClosedHint = (ways: readonly string[]): string => {
   const list = joinWords(ways, 'or')
   return `board closed${list ? ` · ${list}` : ''}`
 }
-/** The status line label, without the mark (Claude Code adds its own): "<name> board · <folder>". */
-export const boardLabel = (root: string, name: string = DEFAULT_NAME) => `${namesFor(name).boardName}${boardWhere(root)}`
 
 /**
  * The front of each task row in the band above the prompt, lined up like the board list's rows (fixed-width ID and
@@ -489,9 +487,6 @@ export function bannerLines(b: BannerBoard, root: string, home: string, driving:
 
 /** The strong separator under the banner and tabs, as wide as the panel's body (drawn in the accent color). */
 export const bannerRule = (width: number) => '━'.repeat(Math.max(1, Math.floor(width)))
-
-/** The light dotted break inside the list, under the Backlog section (drawn in the subtle color). */
-export const listRule = (width: number) => '┄'.repeat(Math.max(1, Math.floor(width)))
 
 /** The light line over the footer at the bottom of every page of the panel (drawn in the subtle color). */
 export const footerRule = (width: number) => '─'.repeat(Math.max(1, Math.floor(width)))

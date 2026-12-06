@@ -273,11 +273,6 @@ export const ownersTurn = (t: Pick<SymccTask, 'status'> & Pick<BoardTask, 'live'
 export const needsYou = (t: Pick<SymccTask, 'status'> & { time_ask?: string } & Pick<BoardTask, 'live'>, nowMs: number = Date.now()): boolean =>
   ownersTurn(t, nowMs) || asksMoreTime(t)
 
-/** Whether a task waits for the owner's answer ("waiting"), and no merge of it runs at `nowMs` (approveRunning).
- *  Every view uses this for "waiting for you". */
-export const waitsForYou = (t: { status?: unknown } & Pick<BoardTask, 'live'>, nowMs: number = Date.now()): boolean =>
-  t.status === 'waiting' && !taskPhase(t as Pick<BoardTask, 'status' | 'live'>, nowMs).stage
-
 /** The lead's line after the owner answered task `t`'s question with `answer` on a board panel. */
 export const answeredLeadLine = (t: { id: string }, answer: string, brief: (s: string) => string = s => s): string => `The owner answered ${t.id} ("${brief(answer)}"); it went back to work.`
 

@@ -4,7 +4,7 @@ import { readOld, stillOld } from './old-data-fixture'
 import { usedRun } from './agent-fixture'
 import { tryTokens } from '../hooks/board'
 import { oldFailReason as failReason, upgradeArchiveTask, upgradeScoutUsage } from '../hooks/core/old-data'
-import { addScoutRun, bar, cutTitle, textWidth, parseStatsArgs, wrapLine, billedTokens, billedText, readArchive, archiveText, tokenCount, fmtTokenKinds, inRange, keepScoutUsage, leadTotals, mean, median, mergedHow, originKey, parseScoutMemory, parseScoutUsage, parseStatsRange, rangeSpan, scoutMemoryText, scoutTotals, statsReport, statsData, scoutResultsLine, taskFigures, readBoard, boardTotal } from '../hooks/board'
+import { addScoutRun, bar, cutTitle, textWidth, parseStatsArgs, wrapLine, billedTokens, billedText, readArchive, archiveText, tokenCount, fmtTokenKinds, inRange, keepScoutUsage, leadTotals, mean, median, mergedHow, originKey, parseScoutMemory, parseScoutUsage, parseStatsRange, rangeSpan, scoutMemoryText, scoutTotals, statsReport, statsData, scoutResultsLine, taskFigures, readBoard } from '../hooks/board'
 import { statsHtml } from '../hooks/core/stats-html'
 import { FAILED_TESTS_SHORT, FAILED_TRIES_SHORT, durOr, failedShown, tokOr } from '../hooks/core/stats'
 import { plural } from '../hooks/core/text'
@@ -123,14 +123,13 @@ test('stats: outcomes, origins and days are read from what the board keeps', () 
   expect(statsReport({ tasks, nowMs: NOW, full: true })).toContain('Stages: read from each done task')
 })
 
-test('stats: a try left with no end time by an older board is closed once when the board is read, so the board total and stats agree', () => {
+test('stats: a try left with no end time by an older board is closed once when the board is read, so the task time and stats agree', () => {
   const t = task('T-1', { updated_at: iso(50), runs: [{ started: iso(60) }, { started: iso(58), ended: iso(55), agents: [{ kind: 'worker' as const, started: iso(58), ended: iso(55), tokens: { unsplit: 10 } }] }, { started: iso(54) }] })
   const read = (x: typeof t) => readOld(JSON.stringify({ version: 1, tasks: [x] }))
   const r = read(t)
   // 2m (to the next try) + 3m + 4m (to the last change), not 54 minutes up to now
   expect(r.board.tasks[0]!.runs!.map(x => x.ended)).toEqual([iso(58), iso(55), iso(50)])
   expect(taskFigures(r.board.tasks[0]!, NOW).ms).toBe(9 * 60_000)
-  expect(boardTotal(r.board, NOW).ms).toBe(9 * 60_000)
   expect(statsReport({ tasks: r.board.tasks, nowMs: NOW })).not.toContain('no end time')
   // a running task's last try is left open and counts up to now
   const doing = read({ ...t, status: 'doing' }).board.tasks[0]!

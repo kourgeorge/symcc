@@ -4,7 +4,7 @@
 // approve running in each step, a files-merge waiting in the queue, leftovers, more time asked, an answered investigation.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { taskPhase, type TaskPhase, type PhaseTask, type CheckStep, rowMark, rowCell, shownStatus, approveRunning, needsYou, ownersTurn, waitsForYou, statusBadge, stepNowWord, taskStage, stageText, STATUS_BADGE } from '../hooks/board'
+import { taskPhase, type TaskPhase, type PhaseTask, type CheckStep, rowMark, rowCell, shownStatus, approveRunning, needsYou, ownersTurn, statusBadge, stepNowWord, taskStage, stageText, STATUS_BADGE } from '../hooks/board'
 import { askShape } from './ask-shape'
 
 const NOW = Date.parse('2026-11-20T12:00:00.000Z')
@@ -99,7 +99,6 @@ test("T-611: T-608's disagreement 1, a files-merge waiting in the queue, is in t
   expect(rowMark(t, NOW)).toBe('⧗')
   expect(shownStatus(t, NOW)).toBe('doing')
   expect(needsYou(t, NOW)).toBe(false)
-  expect(waitsForYou(t, NOW)).toBe(false)
   expect(rowCell(t, NOW)).toBe('19m')
   expect(statusBadge(t, NOW)).toEqual({ text: '⧗ queue (3)', color: STATUS_BADGE.doing })
   expect(stepNowWord(t, NOW)).toBe('⧗ queue')
