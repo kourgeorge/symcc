@@ -121,11 +121,15 @@ function longToken(w: string): boolean {
 /** Whether `s` looks like it holds a secret (see SECRET and longToken). */
 export const looksSecret = (s: string): boolean => SECRET.some(r => r.test(s)) || s.split(/\s+/).some(longToken)
 
-/** `s` with every secret-looking part (see looksSecret) put as "[hidden]": a key=value's value, a known token, a long random word. */
-export function hideSecrets(s: string): string {
+/**
+ * `s` with every secret-looking part (see looksSecret) put as "[hidden]": a key=value's value, a known token, a long random word.
+ * With `longTokens: false` long random words (longToken) stay, for text that rightly holds 40-character commit ids (commit messages).
+ */
+export function hideSecrets(s: string, o: { longTokens?: boolean } = {}): string {
   let out = s.replace(/-----BEGIN [A-Z ]*KEY-----[\s\S]*/g, '[hidden]')
   out = out.replace(/\b((?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)\b\s*[:=]\s*)\S+/gi, '$1[hidden]')
   out = out.replace(new RegExp(SECRET[1]!.source, 'g'), '[hidden]')
+  if (o.longTokens === false) return out
   return out
     .split(/(\s+)/)
     .map(w => (longToken(w) ? '[hidden]' : w))

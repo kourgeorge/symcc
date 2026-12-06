@@ -2,6 +2,7 @@
 import type { SymccRun, SymccTask } from '../../types'
 import { DEFAULT_NAME, cleanName } from '../name'
 import { type ChangeSize, isSha } from './board-file'
+import { hideSecrets } from './org-mem'
 import { originOf } from './origin'
 import { ellipsis } from './text'
 
@@ -41,6 +42,13 @@ export function oneLine(s: unknown, n: number): string {
   return ellipsis(t, n)
 }
 
+/**
+ * T-1471: agent-written text (a title, a Done line, a why) for a commit message: one line (oneLine), secret-looking parts
+ * put as "[hidden]" (hideSecrets, as org-mem does, but long words stay so commit ids do), then cut to `n`. Hidden before
+ * the cut, so a cut can't leave a piece of a token too short to be seen as one.
+ */
+export const safeLine = (s: unknown, n: number): string => oneLine(hideSecrets(oneLine(s, Infinity), { longTokens: false }), n)
+
 /** How long the Symcc-Why trailer may be. */
 export const WHY_TRAILER_CHARS = 200
 
@@ -76,19 +84,20 @@ export const initialCommitMessage = (name: string = DEFAULT_NAME): string => `In
  *   Symcc-Why: <the task's why on one line, cut to ~200 characters>
  *   Symcc-Try: <try number>
  * Line breaks and control characters in the title and why are made into spaces, so they
- * can never break the trailer block. Trailers with nothing to say (no why) are left out.
+ * can never break the trailer block, and secret-looking text in the subject, Done text and why
+ * is put as "[hidden]" (safeLine). Trailers with nothing to say (no why) are left out.
  */
 export function commitMessage(t: Pick<SymccTask, 'id' | 'title' | 'attempts'> & { origin?: unknown }, o: { subject?: string; name?: string; tryNo?: number; done?: string } = {}): string {
   const id = oneLine(t.id, 40) || '?'
-  const subject = oneLine(o.subject ?? `${id}: ${t.title}`, 200) || id
+  const subject = safeLine(o.subject ?? `${id}: ${t.title}`, 200) || id
   const k = trailerPrefix(o.name)
   const og = originOf(t)
-  const why = oneLine(og?.why, WHY_TRAILER_CHARS)
+  const why = safeLine(og?.why, WHY_TRAILER_CHARS)
   const n = Number(o.tryNo ?? t.attempts)
   const tryNo = Number.isFinite(n) && n > 0 ? String(Math.floor(n)) : ''
   const trailers = [`${k}-Task: ${id}`, `${k}-From: ${originTag(t)}`, ...(why ? [`${k}-Why: ${why}`] : []), ...(tryNo ? [`${k}-Try: ${tryNo}`] : [])]
   // T-1080: what the whole task has done so far (the worker's "Done:" line), in the body above the trailers
-  const done = oneLine(o.done, 300)
+  const done = safeLine(o.done, 300)
   return `${subject}\n\n${done ? `${done}\n\n` : ''}${createdWithLine(o.name)}\n\n${trailers.join('\n')}\n`
 }
 
