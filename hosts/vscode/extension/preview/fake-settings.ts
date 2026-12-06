@@ -60,7 +60,7 @@ const GROUPS: [string, string, string[]][] = [
 const UNIT: Record<string, string> = { max_minutes: ' min', test_minutes: ' min', archive_days: ' days' }
 function setting(x: Info): PanelSetting {
   const v = board[x.name] ?? ''
-  if (Array.isArray(v)) return { ...x, value: v.join('\n'), lines: v, shown: v.length ? v.join(' · ') : 'none', isDefault: !v.length }
+  if (Array.isArray(v)) return { ...x, value: v.join('\n'), shown: v.length ? v.join(' · ') : 'none', isDefault: !v.length }
   if (x.kind === 'sets') {
     const sets: { name: string; when?: string[]; commands: string[] }[] = v ? JSON.parse(v) : []
     return { ...x, value: v, shown: sets.map(s => `${s.name} [${s.when?.join(', ') ?? 'always'}]: ${s.commands.join(' ; ')}`).join(' · ') || 'none', isDefault: !sets.length }

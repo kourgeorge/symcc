@@ -585,8 +585,6 @@ export function BoardItem({ ctx, x }: { ctx: Ctx; x: PanelSetting }) {
     >
       {x.kind === 'number' ? (
         <NumberField label={x.label} value={typeof value === 'string' ? value : ''} min={x.min} max={x.max} unit={unit} onSave={change} />
-      ) : x.kind === 'commands' ? (
-        <ListEdit items={Array.isArray(value) ? value : []} max={MAX_COMMANDS} noun="command" placeholder="Add a command, such as npm test" onSave={change} />
       ) : x.kind === 'sets' ? (
         <SetsEdit sets={setsOf(typeof value === 'string' ? value : '')} onSave={change} />
       ) : x.kind === 'onoff' ? (
