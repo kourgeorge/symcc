@@ -10,14 +10,16 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
+# Normalize native Windows TMPDIR paths for shell comparisons and redirections.
+tmp="$(cd "$tmp" && pwd)"
 trap 'rm -rf "$tmp"' EXIT
 fails=0
 bad() { echo "FAIL: $1"; fails=$((fails + 1)); }
 
 proj="$tmp/proj"
 mkdir "$proj"
-(cd "$here" && tar -cf "$tmp/project.tar" --exclude='./.git' --exclude='./.symcc' --exclude='./.scratch' --exclude='node_modules' .)
-(cd "$proj" && tar -xf "$tmp/project.tar")
+# Keep the archive name relative: GNU tar treats Windows drive letters as remote hosts.
+(cd "$tmp" && tar -C "$here" -cf project.tar --exclude='./.git' --exclude='./.symcc' --exclude='./.scratch' --exclude='node_modules' . && tar -C "$proj" -xf project.tar) || exit 1
 # Fail if the runner tries to use rsync, including on machines that have it installed.
 mkdir "$tmp/bin"
 printf '#!/bin/sh\nexit 99\n' > "$tmp/bin/rsync"
