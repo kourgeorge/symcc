@@ -4,7 +4,7 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { done, fakeHost, memoryPanel } from './fake-host'
 import { S } from '../hooks/app/state'
-import { resetBranches, taskBranchesView, BRANCH_CACHE_MS } from '../hooks/app/branches'
+import { resetBranches, taskBranchesView, holdBranchReads, BRANCH_CACHE_MS } from '../hooks/app/branches'
 import { sha } from './branches-fixture'
 
 test('T-1117: a refresh of 13 tasks updates the view once; finished tasks are read again only when main moves', async () => {
@@ -100,4 +100,27 @@ test('T-1126: a done task whose git log failed is read again after BRANCH_CACHE_
   logs.length = 0
   await Promise.all(taskBranchesView(host, b, later + 10 * BRANCH_CACHE_MS).done)
   expect(logs.length).toBe(0)
+})
+
+test('T-1465: while a session starts, taskBranchesView starts no git reads; after the hold ends it reads and updates the view', async () => {
+  const calls: string[][] = []
+  const { host } = fakeHost({
+    run: async cmd => {
+      calls.push(cmd.slice(1))
+      return done({ exitCode: 1 })
+    },
+  })
+  S.root = '/proj'
+  S.gitState = 'ok'
+  resetBranches()
+  const iso = new Date(Date.UTC(2026, 10, 20)).toISOString()
+  const b = { tasks: [{ id: 'T-1', title: 'T-1', details: '', files: [], status: 'doing', note: '', priority: 0, after: [], attempts: 1, timeline: [], branch: 'symcc/T-1', created_at: iso, updated_at: iso }] } as never
+  holdBranchReads(true)
+  const held = taskBranchesView(host, b)
+  expect(calls.length).toBe(0)
+  expect(held.done.length).toBe(0)
+  expect(Object.keys(held.facts).length).toBe(0)
+  holdBranchReads(false)
+  await Promise.all(taskBranchesView(host, b).done)
+  expect(calls.length).toBeGreaterThan(0)
 })

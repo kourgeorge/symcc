@@ -3,6 +3,7 @@
 // /clear and session end. symcc.ts re-exports the entry points; this file imports neither symcc.ts nor slash-commands.ts.
 import { type Board, settingShown, LEAD_BEAT_MS, openOnStart, modeText, modeOf, emptyBoard } from '../board'
 import type { Host } from '../host'
+import { holdBranchReads, taskBranchesView } from './branches'
 import { moveOldOrgMem } from './org-mem'
 import { migrateIfOld, nameIfMissing } from './migrate-data'
 import { gitReady, checkProjects, allGitReady, recheckGit } from './git'
@@ -31,6 +32,7 @@ let starts = 0
  */
 export function sessionStarting() {
   S.startupDone = false
+  holdBranchReads(true)
 }
 
 /** The watchdog's timer went off (every 2 minutes): look for stuck workers and tasks. */
@@ -129,6 +131,7 @@ export async function sessionStart(host: Host) {
     // The board panel opens by itself every session, driver or not.
     await startSteps(host, { cleanTmp: true, unreadable: 'skip', openIf: b => openOnStart(b) && onHere(b) })
   } finally {
+    holdBranchReads(false)
     startWait.mark = null
     const done = () => {
       if (run !== starts) return
@@ -163,6 +166,9 @@ async function startSteps(host: Host, o: { cleanTmp: boolean; unreadable: 'skip'
   await checkProjects(host, b).catch(() => undefined)
   await publish(host, b)
   if (await o.openIf(b)) await openPane(host, { tab: 'live', focus: false, quiet: true })
+  // T-1465: the task pages' Branch facts are read now, after the panel is open (they update the view when they end)
+  holdBranchReads(false)
+  taskBranchesView(host, b)
   return b
 }
 
@@ -229,6 +235,7 @@ export async function initProject(host: Host, tell: (text: string) => void): Pro
     tell(`The owner ran /${S.N.name}-init in this folder. You are the lead now; the board is in mode ${modeOf(b)}.${S.driving ? '' : ' Another window drives the board.'}${noRepo}`)
     return `${S.N.name} is on in this project, in mode ${settingShown('mode', modeOf(b))}: ${modeText(modeOf(b))}.`
   } finally {
+    holdBranchReads(false)
     S.startupDone = true
     void pump(host).catch(() => undefined)
   }
