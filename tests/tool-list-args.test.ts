@@ -5,6 +5,7 @@ import { change, load } from '../hooks/app/store'
 import { toolCall } from '../hooks/app/symcc'
 import { S, toolName } from '../hooks/app/state'
 import { patchTask } from '../hooks/board'
+import { fixArgs } from '../hooks/app/tool-args'
 import { fakeHost, memoryFs, done } from './fake-host'
 
 async function world() {
@@ -58,4 +59,20 @@ test('change with after as plain text is refused on a running task; a JSON list 
   expect((await load(w.host)).tasks.find(x => x.id === 'T-2')!.after).toEqual([])
   expect(await call('change', { task: 'T-2', after: '["T-1"]' })).toContain('T-2 updated')
   expect((await load(w.host)).tasks.find(x => x.id === 'T-2')!.after).toEqual(['T-1'])
+})
+
+// T-1472: the ask tool gets the same list fix; a field really named `error` is no refusal.
+test("a worker's ask_owner with options as a JSON string asks with those options", async () => {
+  const { w, wish } = await world()
+  const ISO = '2026-01-01T00:00:00.000Z'
+  await toolCall(w.host, toolName('add'), undefined, { ...wish, title: 'One' })
+  await change(w.host, b => patchTask(b, 'T-1', { status: 'doing', attempts: 1, branch: 'symcc/T-1', live: { session: 'other' }, runs: [{ started: ISO, agents: [{ id: 'w9', kind: 'worker', started: ISO }] }] }, ISO))
+  const r = await toolCall(w.host, toolName('ask_owner'), 'w9', { question: 'Which?', options: '["A","B"]' })
+  expect(r).toEqual({ result: 'Sent to the owner. Stop now and hand back.' })
+  expect((await load(w.host)).tasks.find(x => x.id === 'T-1')!.live?.ask?.options).toEqual(['A', 'B'])
+})
+
+test('fixArgs: an input with a real error field is kept, a bad list is the error', () => {
+  expect(fixArgs({ properties: {} }, { error: 'x' })).toEqual({ args: { error: 'x' } })
+  expect('error' in fixArgs({ properties: { a: { type: 'array' } } }, { a: 'T-1' })).toBe(true)
 })

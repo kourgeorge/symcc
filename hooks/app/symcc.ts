@@ -16,7 +16,7 @@
 // render hooks) stays in register.tsx and hooks/claude/.
 //
 // Before calling an entry point, the host calls useName (app/state.ts) with its plugin name, so S.N is right.
-import { offAnswer, offHereAnswer, notSetUpAnswer, ASK_TOOL, guardReason, scoutToolRefusal } from '../board'
+import { offAnswer, offHereAnswer, notSetUpAnswer, ASK_TOOL, ASK_SCHEMA, guardReason, scoutToolRefusal } from '../board'
 import type { FileTouch, Host } from '../host'
 import type { SymccTokens } from '../../types'
 import { noteEnded, askCall, checkEdit, guardFailed, stoppedText, stoppedTextFor, movedAway, movedText, listedKind, type AgentKindOf } from './ask'
@@ -135,21 +135,23 @@ export async function toolCall(host: Host, tool: string, agentId: string | undef
     if (lead && !w && !isOwnAgent(agentId) && (await listedKind(host, agentId)) === 'symcc' && (await movedAway(host, agentId))) return refuse(movedText(), 'stopped', { role: 'agent' })
     if (lead) return refuse(notLeadText(lead), 'tools', w ? { role: 'worker', task: w.task } : { role: 'agent' })
   }
-  if (tool === toolName(ASK_TOOL)) {
+  const asking = tool === toolName(ASK_TOOL)
+  const name = asking ? undefined : toolNames().find(t => tool === toolName(t))
+  if (!asking && !name) return null
+  // T-1459: a list sent as a JSON string is read as the list, for the ask tool too
+  const fixed = fixArgs(asking ? ASK_SCHEMA : TOOLS().find(t => t.name === name)?.inputSchema, input)
+  if ('error' in fixed) return { result: `error: ${fixed.error}` }
+  if (asking) {
     if (!(await findRoot(host))) return { result: startingText() }
-    return { result: await askCall(host, agentId, input).catch((err: Error) => `error: ${err.message}`) }
+    return { result: await askCall(host, agentId, fixed.args).catch((err: Error) => `error: ${err.message}`) }
   }
-  const name = toolNames().find(t => tool === toolName(t))
-  if (!name) return null
   // Before session start set the project folder (e.g. right after a plugin reload), learn it from the
   // session; if it still isn't known, answer and write nothing (never a board or lock path from "/").
   if (!(await findRoot(host))) return { result: startingText() }
   if (S.guardOnly) return { result: guardOnlyText() }
   if (!(await isOn(host))) return { result: S.fresh ? notSetUpAnswer(S.N.name) : S.offHere ? offHereAnswer(S.N.name) : offAnswer(S.N.name) }
-  const fixed = fixArgs(TOOLS().find(t => t.name === name)?.inputSchema, input)
-  if ('error' in fixed && typeof fixed.error === 'string' && Object.keys(fixed).length === 1) return { result: `error: ${fixed.error}` }
   try {
-    return { result: await runTool(host, name, fixed as In) }
+    return { result: await runTool(host, name!, fixed.args) }
   } catch (err) {
     return { result: `error: ${(err as Error).message}` }
   }
