@@ -57,7 +57,7 @@ export type Command =
   | { kind: 'mode'; mode: SymccMode }
   | { kind: 'disable'; here?: boolean }
   | { kind: 'enable' }
-  | { kind: 'init'; git?: boolean }
+  | { kind: 'init' }
   | { kind: 'drive' }
   | { kind: 'help'; topic: string }
   | { kind: 'settings' }
@@ -254,8 +254,7 @@ export function parseCommand(command: string, args: string, current: SymccMode =
     case 'enable':
       return s ? use(`/${name}-enable (turn ${name} on in this window)`) : { kind: 'enable' }
     case 'init':
-      if (s.toLowerCase() === 'git') return { kind: 'init', git: true }
-      return s ? use(`/${name}-init [git] (set up ${name} in this folder, like the git command that starts a repo; "git" also sets up git here when this folder has no repo of its own)`) : { kind: 'init' }
+      return s ? use(`/${name}-init (set up ${name} in this folder; set up git afterwards with the board's Set up git button, /${name}-settings git setup, or ask the lead)`) : { kind: 'init' }
     case 'drive':
       return s ? use(`/${name}-drive (make this session drive the board)`) : { kind: 'drive' }
   }

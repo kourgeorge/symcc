@@ -96,9 +96,9 @@ ${features.panel ? '' : `  /${S.N.name}-board               show the board panel
   /${S.N.name}-enable              the one on switch: ${S.N.name} on, in this window: turns the project back on
                        if it was disabled and this window on if it was off here, in the mode the
                        board had (it never makes a board)
-  /${S.N.name}-init [git]          set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; in a folder
+  /${S.N.name}-init                set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; in a folder
                        that is not a repo the board is a control center: it works with projects;
-                       /${S.N.name}-init git makes the folder a repo first, if you want that (never a parent folder's repo)
+                       set up git afterwards: the board's Set up git button (g), /${S.N.name}-settings git setup, or tell the lead yes
   /${S.N.name}-drive               make this session drive the board (start workers, merge, run scouts);
                        a session that drives now hands over within 30 s, its running workers
                        restart here without using up a try

@@ -55,7 +55,7 @@ gets its own git worktree. It checks this when a session starts and before a wor
   notice moves on to the next case.
 - In the two cases below, git is there, so symcc looks again by itself every 2 minutes and
   when the board panel opens: a `git init` and a first commit made by hand clear the notice.
-- **A folder that is not a repo** is a control center: it works with projects (see "Projects" above), and `/symcc-init git` or the settings git setup makes it a repo if you want that. To work on repos that are elsewhere, add them as projects.
+- **A folder that is not a repo** is a control center: it works with projects (see "Projects" above), and to make it a repo, set up git with the board's Set up git button (g) or `/symcc-settings git setup`, or tell the lead "yes" when it asks. To work on repos that are elsewhere, add them as projects.
 - **A repo with no commits yet**: the board still works, and shows "No commits yet: symcc
   needs a first commit for task branches. No worker starts until it is set up." with a **Set up git** button.
   The lead asks you too; say yes, or press **g** in the board panel.

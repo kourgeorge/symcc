@@ -141,7 +141,7 @@ export async function runCommand(host: Host, command: string, args: string): Pro
   const early = parseCommand(command, args, undefined, S.N.name)
   // T-844: a window that started with no board looks again: another window may have made the board since
   if (early && early.kind !== 'bad' && early.kind !== 'help') await refreshFresh(host)
-  if (early?.kind === 'init') return { text: await initProject(host, t => tellLead(host, t), !!early.git), isTextDisplayOnly: true }
+  if (early?.kind === 'init') return { text: await initProject(host, t => tellLead(host, t)), isTextDisplayOnly: true }
   const loaded = await load(host).then(
     board => ({ board, broken: '' }),
     (err: Error) => ({ board: null, broken: err.message }),

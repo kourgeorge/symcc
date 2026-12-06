@@ -274,21 +274,30 @@ test('T-887: with a task ready to start and git missing, the lead heartbeat and 
   expect((await load(w.host)).tasks.filter(t => t.status === 'todo').length).toBe(1)
 })
 
-test('T-844, T-861: /symcc-init git sets up git in that folder first, even with a parent repo, then the board', async () => {
+test('T-1451: plain /symcc-init in a folder with no .git makes the board, runs no git init, and tells the lead once that there is no repo and to ask the owner', async () => {
   const w = world('a', '/home/me/proj', '/home/me')
   w.files.set('/home/me/.git', '')
   await sessionStart(w.host)
-  expect(S.fresh).toBe(true)
-  expect([...w.files.keys()].filter(k => k.endsWith('board.json'))).toEqual([])
-  expect(w.ran.filter(r => r.args.startsWith('init')).length).toBe(0)
-  const r = await runCommand(w.host, 'symcc-init', 'git')
+  const r = await runCommand(w.host, 'symcc-init', '')
   expect(r?.text).toContain('is on in this project')
-  const inits = w.ran.filter(r => r.args.startsWith('init'))
-  expect(inits.length).toBe(1)
-  expect(inits[0]!.cwd).toBe('/home/me/proj')
-  expect(w.ran.some(r => r.args.includes('commit'))).toBe(true)
+  expect(w.ran.filter(x => x.args.startsWith('init')).length).toBe(0)
   expect(w.files.has('/home/me/proj/.symcc/board.json')).toBe(true)
-  expect([...w.files.keys()].some(k => k.startsWith('/home/me/.symcc'))).toBe(false)
+  expect(w.files.has('/home/me/proj/.gitignore')).toBe(false)
+  const told = w.toLead.join('\n') + (takeBoardUpdate() ?? '')
+  expect(told.split('has no git repo of its own').length - 1).toBe(1)
+  expect(told).toContain('Ask the owner')
+})
+
+test('T-1451: /symcc-init git gives the usage line and creates nothing', async () => {
+  const w = world('a', '/home/me/proj', '/home/me')
+  w.files.set('/home/me/.git', '')
+  await sessionStart(w.host)
+  const r = await runCommand(w.host, 'symcc-init', 'git')
+  expect(r?.text).toContain('/symcc-init (set up')
+  expect(r?.text.includes('init git')).toBe(false)
+  expect(w.ran.filter(x => x.args.startsWith('init')).length).toBe(0)
+  expect([...w.files.keys()].filter(k => k.includes('.symcc'))).toEqual([])
+  expect(S.fresh).toBe(true)
 })
 
 test('T-860: a session started in a subfolder of a project gets only the hint: no board, band, panel, lead guide or writes; one in the folder with .symcc runs as usual', async () => {
@@ -400,62 +409,6 @@ test('T-844: /symcc-init opens the panel once, not when it is open already', asy
   }
 })
 
-// T-844: a world whose first `git init` waits (slow) or fails
-function slowGit(id: string, root: string, repoRoot: string, mode: { fail?: boolean; gate?: Promise<void> }) {
-  const w = world(id, root, repoRoot)
-  const run = w.host.run
-  const host = {
-    ...w.host,
-    run: async (argv: string[], init?: { cwd?: string }) => {
-      if (argv[0] === 'git' && argv[1] === 'init') {
-        await mode.gate
-        if (mode.fail) return done({ exitCode: 1, stderr: 'disk full' })
-      }
-      return (run as (a: string[], i?: unknown) => ReturnType<typeof run>)(argv, init)
-    },
-  } as typeof w.host
-  return { ...w, host }
-}
-
-test('T-844: a failing git init creates nothing; /symcc-init git again retries', async () => {
-  const mode = { fail: true } as { fail?: boolean }
-  const w = slowGit('a', '/home/me/proj', '/home/me', mode)
-  await sessionStart(w.host)
-  const r = await runCommand(w.host, 'symcc-init', 'git')
-  expect(r?.text).toContain('disk full')
-  expect([...w.files.keys()].filter(k => k.includes('.symcc'))).toEqual([])
-  expect(S.fresh).toBe(true)
-  mode.fail = false
-  const again = await runCommand(w.host, 'symcc-init', 'git')
-  expect(again?.text).toContain('is on in this project')
-  expect(w.files.has('/home/me/proj/.symcc/board.json')).toBe(true)
-})
-
-test('T-844: a git step that fails after git init leaves no .git or .gitignore; the retry runs git again', async () => {
-  const w = world('a', '/home/me/proj', '/home/me')
-  const run = w.host.run
-  let failAdd = true
-  const host = {
-    ...w.host,
-    run: async (argv: string[], init?: { cwd?: string }) => {
-      if (argv[0] === 'git' && argv[1] === 'init') w.files.set('/home/me/proj/.git', '')
-      if (argv[0] === 'rm' && argv.includes('/home/me/proj/.git')) w.files.delete('/home/me/proj/.git')
-      if (argv[0] === 'git' && argv[1] === 'add' && failAdd) return done({ exitCode: 1, stderr: 'Permission denied' })
-      return (run as (a: string[], i?: unknown) => ReturnType<typeof run>)(argv, init)
-    },
-  } as typeof w.host
-  await sessionStart(host)
-  const r = await runCommand(host, 'symcc-init', 'git')
-  expect(r?.text).toContain('Permission denied')
-  expect(w.files.has('/home/me/proj/.git')).toBe(false)
-  expect(w.files.has('/home/me/proj/.gitignore')).toBe(false)
-  expect([...w.files.keys()].filter(k => k.includes('.symcc'))).toEqual([])
-  failAdd = false
-  const again = await runCommand(host, 'symcc-init', 'git')
-  expect(again?.text).toContain('is on in this project')
-  expect(w.ran.filter(x => x.args.startsWith('init')).length).toBe(2)
-})
-
 // T-841: /symcc-enable on a project with a board that is off opens the panel; not with open_on_start off, nor twice
 test('T-841: /symcc-enable turning symcc back on opens the panel, unless open_on_start is off or it is open already', async () => {
   const cases: [Record<string, unknown>, boolean, number][] = [[{}, false, 1], [{ open_on_start: false }, false, 0], [{}, true, 0]]
@@ -470,9 +423,9 @@ test('T-841: /symcc-enable turning symcc back on opens the panel, unless open_on
   }
 })
 
-test('T-844: /symcc-init is parsed: plain, with git, and a usage line for other words', () => {
+test('T-844: /symcc-init is parsed: plain, and a usage line for other words', () => {
   expect(parseCommand('symcc-init', '')).toEqual({ kind: 'init' })
-  expect(parseCommand('symcc-init', ' git ')).toEqual({ kind: 'init', git: true })
+  expect(parseCommand('symcc-init', ' git ')!.kind).toBe('bad')
   expect(parseCommand('symcc-init', 'now')!.kind).toBe('bad')
 })
 

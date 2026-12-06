@@ -5,7 +5,7 @@ import { type Board, settingShown, LEAD_BEAT_MS, openOnStart, modeText, modeOf, 
 import type { Host } from '../host'
 import { moveOldOrgMem } from './org-mem'
 import { migrateIfOld, nameIfMissing } from './migrate-data'
-import { gitReady, checkProjects, allGitReady, initGitIn, recheckGit } from './git'
+import { gitReady, checkProjects, allGitReady, recheckGit } from './git'
 import { claimLead, carryDriver, publish, handOver, releaseLead, startHere, offHereBeat } from './lead'
 import { loadRoles } from './roles'
 import { loadKinds } from './kinds'
@@ -179,14 +179,9 @@ function startTimers(host: Host) {
 /**
  * T-844: makes the board in `dir`, a folder the session may not even run in. It names `dir` everywhere and never reads or sets
  * the session's state (S.root, S.guardOnly, S.fresh, S.gitState, S.toldGit), so a running session's board is untouched
- * while it works. Git first: with no .git of its own, git init and a first commit run here first; if that fails nothing
- * is created and the error comes back, so running it again retries. Only then is board.json written. Returns the error, '' when done.
+ * while it works. It sets up no git. Returns the error, '' when done.
  */
-async function createBoardIn(host: Host, dir: string, setUpGit: boolean): Promise<string> {
-  if (setUpGit) {
-    const failed = await initGitIn(host, dir).then(() => '', (err: Error) => err.message)
-    if (failed) return failed
-  }
+async function createBoardIn(host: Host, dir: string): Promise<string> {
   try {
     await host.run(['mkdir', '-p', `${dir}/${S.N.dir}`], { cwd: dir })
     await host.fs.write(`${dir}/${S.N.boardFile}`, JSON.stringify(emptyBoard(), null, 2) + '\n')
@@ -209,17 +204,16 @@ export async function refreshFresh(host: Host) {
  * turns symcc on, and starts what a normal start does (the lead claim, example scouts, timers, git check, the panel); the
  * lead is told it is the lead now. Where a board is found (here or above) it changes nothing. A folder with no .git of its
  * own still gets its board (T-861): the board shows a "no git" notice with a Set up git button (never a parent folder's
- * repo), and no worker starts until git is set up. /<name>-init git sets git up here first, then makes the board.
+ * repo), and no worker starts until git is set up. Init never sets git up itself; the lead is told and asks the owner.
  * If another window already runs symcc here, this one follows it (see startHere).
  */
-export async function initProject(host: Host, tell: (text: string) => void, withGit: boolean): Promise<string> {
+export async function initProject(host: Host, tell: (text: string) => void): Promise<string> {
   const own = (await sessionFolder(host)).replace(/[\\/]+$/, '') || '/'
   // like git init: only a board in this exact folder stops it; one in a folder above does not
   if (await host.fs.exists(`${own}/${S.N.boardFile}`).catch(() => false)) return S.offHere ? `${S.N.name} is already set up here, but it is off in this window. /${S.N.name}-enable turns it back on.` : `${S.N.name} is already set up here.`
-  const hasGit = await host.fs.exists(`${own}/.git`).catch(() => false)
-  // T-861: plain init always makes the board; with no git the board shows a notice and its Set up git button does the git part
-  const failed = await createBoardIn(host, own, !hasGit && withGit)
-  if (failed) return `${S.N.name} was not set up here: ${failed}${hasGit || !withGit ? '' : ` (nothing was created; /${S.N.name}-init git tries again)`}`
+  // T-861: init always makes the board and never sets up git; with no git the board shows a notice and its Set up git button does the git part
+  const failed = await createBoardIn(host, own)
+  if (failed) return `${S.N.name} was not set up here: ${failed}`
   // the session's own folder with no board: it switches itself on, like a new start
   S.root = own
   S.fresh = false
@@ -231,7 +225,9 @@ export async function initProject(host: Host, tell: (text: string) => void, with
     await claimLead(host, true).catch(() => (S.driving = false))
     // no leftover temp files to clean in a board just made (the regular check cleans them anyway); the panel opens unless it is shown already
     const b = (await startSteps(host, { cleanTmp: false, unreadable: 'throw', openIf: async b => openOnStart(b) && !(await host.ui.panes().then(ps => ps.some(p => p.id === S.N.pane && p.isShown), () => false)) }))!
-    tell(`The owner ran /${S.N.name}-init in this folder. You are the lead now; the board is in mode ${modeOf(b)}.${S.driving ? '' : ' Another window drives the board.'}`)
+    // T-1451: no .git here at all: the git check calls that fine (a workspace over repos), so say it here; with no commits or no git the check told the lead already
+    const noRepo = S.driving && S.gitRoot === 'no-repo' ? ` This folder has no git repo of its own. Ask the owner whether to set one up here (a .gitignore and a first commit); only on their yes run ${S.N.name} setup_git. If this is a control center over several repos, they can say no and add the repos as projects.` : ''
+    tell(`The owner ran /${S.N.name}-init in this folder. You are the lead now; the board is in mode ${modeOf(b)}.${S.driving ? '' : ' Another window drives the board.'}${noRepo}`)
     return `${S.N.name} is on in this project, in mode ${settingShown('mode', modeOf(b))}: ${modeText(modeOf(b))}.`
   } finally {
     S.startupDone = true

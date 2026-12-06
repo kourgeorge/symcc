@@ -23,7 +23,7 @@ Using another program? Each has its own steps in [Clients](clients.md#install):
 
 ## The first board
 
-1. Start Claude Code in your project. In a new project symcc stays off (the line under the prompt says so) until you type `/symcc-init` in the folder you want it in; that creates the board there and opens the panel (run `/symcc` to open it again). A folder that is not a repo is a control center that works with projects; `/symcc-init git` (or the settings git setup) makes it a repo if you want that. With a repo that has no commit yet, the board says so and offers to set up git (a `.gitignore` and a first commit; it never pushes). If git is not installed, the board shows the install step.
+1. Start Claude Code in your project. In a new project symcc stays off (the line under the prompt says so) until you type `/symcc-init` in the folder you want it in; that creates the board there and opens the panel (run `/symcc` to open it again). A folder that is not a repo is a control center that works with projects; to make it a repo, set up git with the board's Set up git button (g) or `/symcc-settings git setup`, or tell the lead "yes" when it asks. With a repo that has no commit yet, the board says so and offers to set up git (a `.gitignore` and a first commit; it never pushes). If git is not installed, the board shows the install step.
 2. **Keep the board local:** `echo ".symcc/" >> .gitignore`
 3. **Set your tests:** tell the lead "set the test command to `npm test`". Without one, changes merge without tests.
 4. **Optional, a scout:** a new project starts with example scouts, all paused. Try one with `/symcc-scout <name>`. See [Scouts](scouts.md).
