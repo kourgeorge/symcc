@@ -217,6 +217,10 @@ export const PROCESS_RUN_MAX_MS = 600_000
 const OUTPUT_MAX = 4_194_304
 const PID_MARK = '__symcc_pid__'
 
+/** The shell script that stops a command and everything it started: its group when it leads one, then every level of children, then itself. */
+export const killTreeScript = (pid: string): string =>
+  `kill -KILL -- -${pid} 2>/dev/null; k() { for c in $(pgrep -P "$1" 2>/dev/null); do k "$c"; done; kill -KILL "$1" 2>/dev/null; }; k ${pid}`
+
 /**
  * Runs a command for longer than $.process.run allows: $.process.spawn, its output collected (the first 4 MiB of each
  * stream, like run) and the child killed (the loop left) when `init.timeoutMs` passes. Past it, it throws "still
@@ -238,7 +242,7 @@ export async function runLong($: EngineInterface, argv: readonly string[], init:
     for (;;) {
       const next = await Promise.race([it.next(), late])
       if (next === 'late') {
-        if (pid) void $.process.run(['/bin/sh', '-c', `pkill -KILL -P ${pid}; kill -KILL ${pid}`], { timeoutMs: 30_000 }).catch(() => undefined)
+        if (pid) void $.process.run(['/bin/sh', '-c', killTreeScript(pid)], { timeoutMs: 30_000 }).catch(() => undefined)
         void Promise.resolve(it.return(undefined as never)).catch(() => undefined) // not awaited: it waits behind the pending next()
         throw new Error(`$.process.spawn(${argv[0]}) aborted: still running after ${limit}ms`)
       }

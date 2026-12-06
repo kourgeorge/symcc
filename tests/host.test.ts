@@ -490,5 +490,9 @@ test("T-1303: a test limit over $.process.run's ten minutes goes through $.proce
   for (let i = 0; i < 20; i++) await Promise.resolve()
   timers[timers.length - 1]!()
   expect(await p).toMatch(/still running after 1800000ms/)
-  expect(JSON.stringify(runs[runs.length - 1])).toContain('kill -KILL 4242')
+  // T-1476: the whole group (kill -- -pid) and every level of children go, not just one level
+  const killed = JSON.stringify(runs[runs.length - 1])
+  expect(killed).toContain('kill -KILL -- -4242')
+  expect(killed).toContain('pgrep -P')
+  expect(killed).toContain('k 4242')
 })
