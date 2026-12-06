@@ -6,7 +6,7 @@ import { workflowOf } from '../core/workflows'
 //   host.ts; for Claude Code, its Edit, Write and NotebookEdit, and Bash: claude/tools.ts), so no tool name is read here.
 // Both are written to the task's current try on the board at once (live.ask, live.refused), so a plugin reload
 // before the hand-back doesn't lose them; finishWork (workers.ts) decides from the board.
-import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaceOk, gitWriteText, workerGitWriteText, scoutGitWriteText, editInProject, scoutEditText, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
+import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaceOk, gitWriteText, workerGitWriteText, scoutGitWriteText, editInProject, scoutEditText, isFullPath, winPath, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
 import { S, halt, rememberHalted, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { drivenElsewhere } from './lead'
 import type { FileTouch, Host } from '../host'
@@ -102,6 +102,7 @@ const diskLook = ($: Host): PathLookup => ({
 /** Folder `dir` by both its names: as written, and where its symbolic links lead (when that can be looked up). */
 async function bothNames(look: PathLookup, dir: string): Promise<string[]> {
   if (!dir.startsWith('/')) return [dir]
+  // (a Windows path `C:\a` stays as written; the guards read it through winPath)
   const real = await realPathOf('/', dir, look).catch(() => undefined)
   return real && real !== dir ? [dir, real] : [dir]
 }
@@ -133,7 +134,7 @@ async function realEdit($: Host, path: string, worktree: string, roots: readonly
  */
 export const guardedRoots = (): string[] => {
   const out = [S.root]
-  for (const p of Object.values(S.projects ?? {})) if (typeof p === 'string' && p.startsWith('/') && p.replace(/\/+$/, '') !== '' && !out.includes(p)) out.push(p)
+  for (const p of Object.values(S.projects ?? {})) if (typeof p === 'string' && isFullPath(p) && p.replace(/\/+$/, '') !== '' && !out.includes(p)) out.push(p)
   return out
 }
 
@@ -314,7 +315,11 @@ async function checkerCheck($: Host, touch: FileTouch, worktree: string): Promis
 async function inProjectOutside($: Host, cwd: string | undefined, worktree: string): Promise<boolean> {
   if (!cwd) return false
   const look = diskLook($)
-  const under = (p: string, d: string) => p === d.replace(/\/+$/, '') || p.startsWith(`${d.replace(/\/+$/, '')}/`)
+  const under = (p0: string, d0: string) => {
+    const p = winPath(p0)
+    const d = winPath(d0).replace(/\/+$/, '')
+    return p === d || p.startsWith(`${d}/`)
+  }
   const [cwds, wts, tops] = await Promise.all([bothNames(look, cwd), bothNames(look, worktree), Promise.all(guardedRoots().map(r => bothNames(look, r))).then(x => x.flat())])
   return cwds.some(c => tops.some(r => under(c, r)) && !wts.some(d => under(c, d)))
 }
@@ -332,11 +337,11 @@ async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string)
   // an unreadable board throws on, so the hook's .catch refuses the command (see guardFailed)
   const t = find(await load($), w.task)
   const flow = t ? workflowOf(t) : undefined
-  const reader = !t || (flow!.end !== 'merge' && !flow!.writesOutside) || !w.worktree.startsWith('/')
+  const reader = !t || (flow!.end !== 'merge' && !flow!.writesOutside) || !isFullPath(w.worktree)
   if (!reader && flow?.writesOutside) {
     // T-1312: an errand uses git like a subagent, in any folder; only the default branch, force pushes and the project's own folders are off limits
     // the folders git runs in: the shell's, and each `git -C <dir>` (a relative one is taken from the shell's folder)
-    const dirs = [cwd, ...[...command.matchAll(/\s-C[\s=]*["']?([^\s"';&|)]+)/g)].map(m => (m[1]!.startsWith('/') ? m[1]! : cwd ? `${cwd}/${m[1]!}` : undefined))]
+    const dirs = [cwd, ...[...command.matchAll(/\s-C[\s=]*["']?([^\s"';&|)]+)/g)].map(m => (isFullPath(m[1]!) ? m[1]! : cwd ? `${cwd}/${m[1]!}` : undefined))]
     const inProject = (await Promise.all(dirs.map(d => inProjectOutside($, d, w.worktree)))).some(Boolean)
     const git = gitWrite($, command, 'errand') ?? (inProject ? 'git in the project folder outside its own' : undefined)
     return git ? { text: workerGitWriteText(git), guard: 'git', what: git } : undefined

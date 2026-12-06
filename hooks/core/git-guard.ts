@@ -3,7 +3,7 @@
 // guard (gitWriteIn, gitPlaceOk) and by the Node host's Claude Code rules (gitDeniedRules). It stops honest
 // mistakes; a script that builds its git command at run time still gets through (the merge-time scope check over
 // every commit of a try is the backstop for files, T-1053).
-import { folderList, insideAny, joinLines, resolvePath, type Folders } from './path-guard'
+import { folderList, inWinTemp, insideAny, isFullPath, joinLines, resolvePath, winPath, winText, type Folders } from './path-guard'
 
 /** Every git command (`git --list-cmds=main` of git 2.55, and lfs), so none is missed (`send-pack` is a push by another name). */
 const GIT_ALL = `add am annotate apply archimport archive backfill bisect blame branch bugreport bundle cat-file check-attr
@@ -82,7 +82,10 @@ function errandBad(sub: string, args: string[]): string | undefined {
  * The one `git init` a worker may run: a new scratch repository at a plain full path under /tmp (`git init /tmp/x`).
  * No options (`--separate-git-dir` would move the owner's .git, `--template` adds hooks) and no init of the folder it is in.
  */
-const scratchInit = (args: string[]) => args.length === 1 && /^\/(?:private\/)?tmp\/[\w.@+,-]+(?:\/[\w.@+,-]+)*\/?$/.test(args[0]!) && !args[0]!.split('/').includes('..')
+const scratchInit = (args: string[]) => {
+  const a = args.length === 1 ? winPath(args[0]!) : ''
+  return (/^\/(?:private\/)?tmp\/[\w.@+,-]+(?:\/[\w.@+,-]+)*\/?$/.test(a) || /^\/[a-z]\/(?:[\w.@+,-]+\/)+[\w.@+,-]+\/?$/i.test(a) && inWinTemp(a)) && !a.split('/').includes('..')
+}
 
 /** Whether option word `a` is `--<name>` or a start of it (git takes `--upd` for `--update-refs`). */
 const longStart = (a: string, name: string) => {
@@ -564,7 +567,7 @@ function gitCall(words: string[], i: number, who: GitWho): string | undefined {
 export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | undefined {
   if (typeof text !== 'string') return undefined
   // the shell joins a backslash at a line's end with the next line (`git \` + newline + `push` runs `git push`)
-  const joined = joinLines(text)
+  const joined = winText(joinLines(text), true)
   const flat = joined.replace(/["'\\]/g, '')
   if (who !== 'errand' && /(?<![\w])GIT_\w*=/.test(flat)) return 'a GIT_ setting'
   if (/core\.hookspath/i.test(flat)) return 'core.hooksPath'
@@ -586,13 +589,17 @@ export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | unde
  */
 export function gitPlaceOk(command: string, cwd: string | undefined, places: Folders): boolean {
   const list = folderList(places)
-  const ok = (p: string) => p.startsWith('/') && insideAny(resolvePath('/', p), list, false) !== undefined
-  const flat = joinLines(command).replace(/["'\\]/g, '')
+  const ok = (p: string) => {
+    if (!isFullPath(p)) return false
+    const abs = resolvePath('/', p)
+    return insideAny(abs, list, false) !== undefined || inWinTemp(abs)
+  }
+  const flat = winText(joinLines(command), true).replace(/["'\\]/g, '')
   for (const m of flat.matchAll(/(?<![\w.-])(?:cd|chdir|pushd|popd)(?=$|[\s;&|)])[^\S\n]*([^\s;&|()]*)/g)) {
     const to = m[1]!
     if (!(to.startsWith('/') ? ok(to) : /^(?!-)[\w@%+,.-][\w./@%+,-]*$/.test(to) && !to.split('/').includes('..'))) return false
   }
-  const first = /^\s*(?:cd|chdir|pushd)\s+(\/\S*)/.exec(flat)?.[1]
+  const first = /^\s*(?:cd|chdir|pushd)\s+(\/\S*|[A-Za-z]:\S*)/.exec(flat)?.[1]
   return (cwd !== undefined && ok(cwd)) || (first !== undefined && ok(first))
 }
 
