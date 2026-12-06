@@ -7,7 +7,8 @@
 - Carries symcc 0.7.2 (see symcc's CHANGELOG). In the board: double-click the symcc logo to play this board's sound
   and animate the logo; the Test commands page is gone from Settings (only Test sets are left); and the Approve,
   Done, Reject, Ask more and Show changes buttons and the mode switch send the new command forms
-  (`/symcc-task T-5 approve|reject|diff`, `/symcc-settings mode`).
+  (`/symcc-task T-5 approve|reject|diff`, `/symcc-settings mode`). The lead chat's `/` menu no longer offers
+  `/symcc-init [git]`.
 
 ## 0.7.1
 

@@ -18,6 +18,11 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ### Fixed
 - Windows: symcc works with Git for Windows 2.56 and later, whose `git --exec-path` is under `ucrt64`. Before, symcc couldn't find Git's Unix tools there, so `/symcc-init` and every board save failed.
+- Windows: test commands start through Git's `sh`. Before, every merge's test command failed to start, because Windows has no `/bin/sh`. Git's Unix tools folder also comes first on `PATH` for the Unix tools symcc starts, so `ln` and `mv` inside `sh -c` are found.
+- Windows: if symcc can't find Git's Unix tools once (for example, when `git --exec-path` is slow), it asks Git again on a later save (after 10 seconds) instead of failing every save until a restart.
+- Windows: when symcc can't make the board's lock file, it says why (`symcc couldn't create .symcc/board.lock: exit <code> <Git's message>`) instead of a false "the board is busy". The Windows job also prints what Git's `sh` and `ln` do, to help find the cause.
+- When a list (like a task's `after` or `files`) reaches a symcc tool as a JSON string (`'["T-1"]'`), symcc reads it as that list. Any other value that isn't a list is refused (`files must be a list (got "hooks/a.ts"). Nothing was changed.`). Before, it was dropped quietly: a follow-up could start at once, or a task got no file list.
+- The `/symcc-init` entry in the command menu no longer offers `[git]`. It says to set git up afterwards.
 - When symcc can't save the board (for example, when it can't find Git for Windows' tools), the lead is told once, plainly: "symcc can't save anything in this project: <reason>". OpenCode's band says "symcc can't save the board: <reason>" instead of "no board here".
 - A stopped agent really stops: every plugin copy shares the stop record, the host ends the agent's session (OpenCode `interrupt`, Claude Code `TaskStop`), and the refusal text names the task and role.
 - Two plugin copies (as OpenCode runs, one per folder) no longer start a second checker for the same try.

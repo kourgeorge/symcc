@@ -10204,23 +10204,39 @@ async function gitRepoRoot(run, cwd) {
 }
 var UNIX_TOOLS = new Set(["mkdir", "rm", "mv", "cp", "sh", "grep", "du", "dd", "uname", "diff"]);
 var NEEDS_GIT_TOOLS = "symcc on Windows needs Git for Windows' tools (mkdir, rm, mv, sh); install Git for Windows";
+var RETRY_GIT_MS = 1e4;
 async function gitUsrBin(run) {
   const r = await run(["git", "--exec-path"], { timeoutMs: 15000 }).catch(() => null);
   const m = r && r.exitCode === 0 ? /^(.*?)[\\/]+[^\\/]+[\\/]+libexec[\\/]+git-core[\\/]*$/i.exec(r.stdout.trim()) : null;
   return m?.[1] !== undefined ? `${m[1].replace(/\//g, "\\")}\\usr\\bin` : null;
 }
-function withWindowsTools(run, platform = globalThis.process?.platform ?? "") {
+function withWindowsTools(run, platform = globalThis.process?.platform ?? "", now = () => Date.now()) {
   if (platform !== "win32")
     return run;
   let usrBin;
+  let failedAt = 0;
   return async (argv, init) => {
-    const tool = argv[0]?.toLowerCase();
+    const first = argv[0] ?? "";
+    const tool = (/^\//.test(first) ? first.slice(first.lastIndexOf("/") + 1) : first).toLowerCase();
     if (!tool || !UNIX_TOOLS.has(tool))
       return run(argv, init);
-    const dir = await (usrBin ??= gitUsrBin(run));
-    if (!dir)
-      throw new Error(NEEDS_GIT_TOOLS);
-    return run([`${dir}\\${tool}.exe`, ...argv.slice(1)], init).catch((err) => {
+    if (!usrBin) {
+      if (failedAt && now() - failedAt < RETRY_GIT_MS)
+        throw new Error(NEEDS_GIT_TOOLS);
+      const found = await gitUsrBin(run);
+      if (!found) {
+        failedAt = now();
+        throw new Error(NEEDS_GIT_TOOLS);
+      }
+      usrBin = found;
+    }
+    const dir = usrBin;
+    const proc = globalThis.process;
+    const base = proc?.env ?? {};
+    const key = init?.env && "PATH" in init.env ? "PATH" : Object.keys(base).find((k) => k.toLowerCase() === "path") ?? "PATH";
+    const old = init?.env?.[key] ?? base[key];
+    const env = { ...init?.env, [key]: old ? `${dir};${old}` : dir };
+    return run([`${dir}\\${tool}.exe`, ...argv.slice(1)], { ...init, env }).catch((err) => {
       throw /ENOENT|not found/i.test(String(err?.message ?? err)) ? new Error(NEEDS_GIT_TOOLS) : err;
     });
   };
@@ -15513,6 +15529,33 @@ function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width2 = 80, of
 // hooks/app/tool-args.ts
 var str = (v) => typeof v === "string" ? v : undefined;
 var list = (v) => Array.isArray(v) ? v.map(String) : undefined;
+function fixArgs(schema, input) {
+  const props = schema?.properties ?? {};
+  const out = { ...input };
+  for (const [k, p] of Object.entries(props)) {
+    const v = input[k];
+    if (v === undefined || v === null || p.type !== "array" && p.type !== "object")
+      continue;
+    const ok = (x) => p.type === "array" ? Array.isArray(x) : typeof x === "object" && x !== null && !Array.isArray(x);
+    if (ok(v))
+      continue;
+    let parsed;
+    if (typeof v === "string") {
+      try {
+        parsed = JSON.parse(v);
+      } catch {
+        parsed = undefined;
+      }
+    }
+    if (ok(parsed)) {
+      out[k] = parsed;
+      continue;
+    }
+    const got = typeof v === "string" ? JSON.stringify(v) : JSON.stringify(v) ?? String(v);
+    return { error: `${k} must be ${p.type === "array" ? "a list" : "an object"} (got ${got.length > 80 ? got.slice(0, 80) + "…" : got}). Nothing was changed.` };
+  }
+  return out;
+}
 async function taskOrThrow($, id) {
   const t = find(await load($), id);
   if (!t)
@@ -19756,6 +19799,7 @@ async function takeLock(host) {
   let linked = false;
   try {
     const until = Date.now() + 5000;
+    let noLock = 0;
     for (;; ) {
       const ln = await host.run(["sh", "-c", 'ln "$1" "$2" && rm -f "$1"', "sh", tmp, lock]).catch((e) => {
         cantRun(host, e);
@@ -19767,6 +19811,14 @@ async function takeLock(host) {
         return mine;
       }
       const held = await host.fs.read(lock).catch(() => null);
+      if (held === null) {
+        if (noLock++ >= 1) {
+          const why = (ln.stderr || ln.stdout).trim().slice(0, 300);
+          throw new Error(`symcc couldn't create ${S.N.lockFile}: exit ${ln.exitCode}${why ? ` ${why}` : ""}`);
+        }
+        await host.clock.sleep(50);
+        continue;
+      }
       const st = await host.fs.stat(lock).catch(() => null);
       if (held !== null && isLockStale(held, Date.now(), st?.mtimeMs, undefined, await holderAlive(host, held))) {
         await dropIfSame(host, lock, held);
@@ -22311,7 +22363,7 @@ function COMMANDS(features = ALL_FEATURES) {
     { name: `${S.N.name}-doctor`, description: `Check ${S.N.dir}/ and git: old migration backups, task branches already merged, leftover task folders, files near the 4 MB limit, a stuck board; lists them with sizes and cleans up only with /${S.N.name}-doctor fix (all) or fix b-T-5 m-1101-1000 (the items with those ids); for a dropped task, fix also deletes its folder with unsaved changes and its unmerged branch (they can't be got back); for other tasks such work is only listed`, argumentHint: "[fix [all|id ...]]" },
     { name: `${S.N.name}-disable`, description: `Disable ${S.N.name} for this project: ${S.W.assistant} works as normal, nothing runs; the board is kept; "here" turns it off in this window only`, argumentHint: "[here]" },
     { name: `${S.N.name}-enable`, description: `Turn ${S.N.name} on in this window: the project too if it was disabled, in the mode the board had` },
-    { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects, and "git" makes it a repo first if you want that; where a board exists it changes nothing`, argumentHint: "[git]" },
+    { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects; set up git afterwards (the board's Set up git button, /${S.N.name}-settings git setup, or a yes to the lead); where a board exists it changes nothing` },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
     { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: "[topic]" }
@@ -22646,8 +22698,11 @@ async function toolCall(host, tool, agentId, input) {
     return { result: guardOnlyText() };
   if (!await isOn(host))
     return { result: S.fresh ? notSetUpAnswer(S.N.name) : S.offHere ? offHereAnswer(S.N.name) : offAnswer(S.N.name) };
+  const fixed2 = fixArgs(TOOLS().find((t) => t.name === name)?.inputSchema, input);
+  if ("error" in fixed2 && typeof fixed2.error === "string" && Object.keys(fixed2).length === 1)
+    return { result: `error: ${fixed2.error}` };
   try {
-    return { result: await runTool(host, name, input) };
+    return { result: await runTool(host, name, fixed2) };
   } catch (err) {
     return { result: `error: ${err.message}` };
   }
