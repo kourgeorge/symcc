@@ -76,11 +76,6 @@ export function endedEarlyLine(answer: string | null | undefined): string {
   return sentences.find(s => !/^\s*if\b/i.test(s) && STILL.test(s) && GOES_ON.test(s))?.trim() ?? ''
 }
 
-/** Whether the answer reads as ended before its work finished (see endedEarlyLine). */
-export function endedEarly(answer: string | null | undefined): boolean {
-  return endedEarlyLine(answer) !== ''
-}
-
 /** The warning note for task `id` whose answer reads as ended early on `sentence` (see endedEarlyLine). */
 export function endedEarlyNote(id: string, sentence: string): string {
   return `${id}'s answer may have ended before its work finished: "${cutLine(sentence, 200)}" (only a warning: its try goes on to the tests and merge as usual)`

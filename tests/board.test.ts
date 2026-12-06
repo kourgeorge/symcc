@@ -7,7 +7,7 @@ import { turnNow, withStarts } from './starts'
 import { parseScoutMemory, parseScoutUsage, scoutMemoryText } from '../hooks/board'
 import { type Board, type Playable, DEFAULT_ARCHIVE_DAYS, toArchive, removeArchived, archivedCount, archivedNote, depDone, readArchive, emptyArchive, addToArchive, archiveText, bringBack, parseSettingsCommand } from '../hooks/board'
 import { detailRows, wrapSegs, makeOrigin, fromText, originWho, createdLine, evidenceText, emptyHeard, utcTime } from '../hooks/board'
-import { putTask, tryMark, tryTag, tryTone, bandLeads, settingShown, settingChoices, settingInfo, bandSummary } from '../hooks/board'
+import { putTask, tryMark, tryTag, bandLeads, settingShown, settingChoices, settingInfo, bandSummary } from '../hooks/board'
 import { projectTestsList, nextScoutPart, PLAN_NOTE } from '../hooks/board'
 import { cleanFiles, taskCopyText, copyToast, realPathOf, brokenLinkText } from '../hooks/board'
 import { sizeWarnText, tooBigText } from '../hooks/core/board-parts'
@@ -18,7 +18,7 @@ import { readOld, stillOld } from './old-data-fixture'
 import { upgradeArchiveTask } from '../hooks/core/old-data'
 import { rowEndBoard, ROW_END, LEAD_BEFORE, ROW_END_NOW } from './row-end-cases'
 import { DEFAULT_NAME, ICON, ICON_ART, cleanName, namesFor } from '../hooks/name'
-import { lastRunOf, addScoutRunRecord, parseScoutRuns, scoutRunsText, SCOUT_RUNS_KEPT, STEP_WORD, asChecking, shownNote, STEP_NOTE, inLineNote, PREP_NOTE, everyText, scoutStateText, scoutRanText, scoutRow, scoutOrder, sortScouts, scoutFile, scoutReport, scoutHowTo, scoutPrompt, recentClosed, SCOUT_CLOSED_SHOWN, scoutLeadMessage, SCOUT_REPORT_CHARS, boardSections, dayLabel, groupLabel, taskDay, bannerLines, bannerRule, listRule, bannerText, startBranch, goneBranchQuestion, goneBranchOptions, parseGoneBranch, saysMergeInstead, crossBranchNotes, intoOf, branchesToDelete, worktreesToRemove, cleanupText, gitStateOf, gitNote, noGitText, setupAskText, gitignoreBase, gitignoreWith, isSecretName, parseLsTree, riskyFiles, ignoreLineFor, setupDoneText, BIG_FILE_BYTES, folderName, shortHome, boardTitle, boardLabel, statusLine, openOnStart, spokenDone, notifyOf, notifyChoices, notifyRefusal, unplayableNote, bestNotify, startRun, endRun, sumRuns, boardTotal, fmtDuration, fmtCost, fmtTokens, fmtTotal, fmtRun, workerName, workerDescription, scoutAgentName, scoutDescription, AGENT_DESCRIPTION_CHARS, DEFAULT_AUTO_RETRIES, TEST_OUTPUT_CHARS, clampRetries, onTestFail, testTail, MAX_NOT_READY, onNotReady, liveDriver, ownedHere, resetDoing, relabelSession, isFresh, backToTodo, statusCounts, STATUS_WORD, LEAD_STALE_MS, LOCK_STALE_MS, addTask, leadText, parseLead, whoDrives, boardText, emptyBoard, isLockStale, lockText, outOfScope, outOfScopeText, needFilesQuestion, parseAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, pathAliases, resolvePath, parseLock, parseBoard, parseScout, scoutText, scoutNameError, everyMinutesOf, scoutDraftError, patchTask, ready, needsReview, rejectTask, reviewTask, setMode, modeOf, modeLabel, MODE_LABEL, MODE_NAME, modeButton, nextMode, parseDiffStat, parseNumstat, statCount, statText, cutDiff, diffKinds, DIFF_COLOR, parseCommand, commandNames, modeText, needsYouFirst, stashTask, promoteTask, backlogLabel, backlogHeader, backlogMoreLabel, BACKLOG_SHOWN, panelSections, sectionHeader, foldedRow, crewParts, withCrew, statusRoom, STATUS_WIDTH, nextScoutText, statusCell, rowExtra, fileWaitText, fitRow, hintLines, hintLineText, hintText, packRows, listKeys, taskKeys, diffKeys, scoutKeys, scoutListKeys, scoutIcon, scoutTone, scoutLastText, countFindings, scoutListRows, scoutListText, scoutPausedText, scoutMayRun, scoutWhyNot, OPEN, SETTINGS, applySettings, parseSettingValue, settingSetText, settingValue, settingsText, skippedRoleNote, roleMark, roleLine, roleChoices, mergeRoles, findRole, checkRole, roleOf, tryLabel, rolesLeadText, BUILT_IN_ROLES, WEB_SAFETY_LINE, leftoverTmpFiles, tmpName, normId, dayOf, runMs, isNothing, agentSafeName, onDemand, readBoard } from '../hooks/board'
+import { lastRunOf, addScoutRunRecord, parseScoutRuns, scoutRunsText, SCOUT_RUNS_KEPT, STEP_WORD, asChecking, shownNote, STEP_NOTE, inLineNote, PREP_NOTE, everyText, scoutStateText, scoutRanText, scoutRow, scoutOrder, sortScouts, scoutFile, scoutReport, scoutHowTo, scoutPrompt, recentClosed, SCOUT_CLOSED_SHOWN, scoutLeadMessage, SCOUT_REPORT_CHARS, boardSections, dayLabel, groupLabel, taskDay, bannerLines, bannerRule, bannerText, startBranch, goneBranchQuestion, goneBranchOptions, parseGoneBranch, saysMergeInstead, crossBranchNotes, intoOf, branchesToDelete, worktreesToRemove, cleanupText, gitStateOf, gitNote, noGitText, setupAskText, gitignoreBase, gitignoreWith, isSecretName, parseLsTree, riskyFiles, ignoreLineFor, setupDoneText, BIG_FILE_BYTES, folderName, shortHome, boardTitle, statusLine, openOnStart, spokenDone, notifyOf, notifyChoices, notifyRefusal, unplayableNote, bestNotify, startRun, endRun, sumRuns, fmtDuration, fmtCost, fmtTokens, fmtTotal, fmtRun, workerName, workerDescription, scoutAgentName, scoutDescription, AGENT_DESCRIPTION_CHARS, DEFAULT_AUTO_RETRIES, TEST_OUTPUT_CHARS, onTestFail, testTail, MAX_NOT_READY, onNotReady, liveDriver, ownedHere, resetDoing, relabelSession, isFresh, backToTodo, statusCounts, STATUS_WORD, LEAD_STALE_MS, LOCK_STALE_MS, addTask, leadText, parseLead, whoDrives, boardText, emptyBoard, isLockStale, lockText, outOfScope, outOfScopeText, needFilesQuestion, parseAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, pathAliases, resolvePath, parseLock, parseBoard, parseScout, scoutText, scoutNameError, everyMinutesOf, scoutDraftError, patchTask, ready, needsReview, rejectTask, reviewTask, setMode, modeOf, modeLabel, MODE_LABEL, MODE_NAME, modeButton, nextMode, parseDiffStat, parseNumstat, statCount, statText, cutDiff, diffKinds, DIFF_COLOR, parseCommand, commandNames, modeText, needsYouFirst, stashTask, promoteTask, backlogLabel, backlogMoreLabel, BACKLOG_SHOWN, panelSections, sectionHeader, foldedRow, crewParts, withCrew, statusRoom, STATUS_WIDTH, nextScoutText, statusCell, rowExtra, fileWaitText, fitRow, hintLines, hintLineText, hintText, packRows, listKeys, taskKeys, diffKeys, scoutKeys, scoutListKeys, scoutIcon, scoutTone, scoutLastText, countFindings, scoutListRows, scoutListText, scoutPausedText, scoutWhyNot, OPEN, SETTINGS, applySettings, parseSettingValue, settingSetText, settingValue, settingsText, skippedRoleNote, roleMark, roleChoices, mergeRoles, findRole, checkRole, roleOf, tryLabel, rolesLeadText, BUILT_IN_ROLES, WEB_SAFETY_LINE, leftoverTmpFiles, tmpName, normId, dayOf, runMs, isNothing, agentSafeName, onDemand, readBoard } from '../hooks/board'
 import { usageTokens } from '../hooks/claude/usage'
 import { EXTRA_TOOLS, ROLE_TOOL_MAP, claudeRoleTools, BASE_WORKER_TOOLS, workerTypeFor, workerTypeSuffix, workerAgentTypes, isWorkerType, asBaseWorkers, claudeNames } from '../hooks/claude/agent-types'
 import { type AgentInfo, hostAgent, isNotReady } from '../hooks/claude/agents'
@@ -117,7 +117,7 @@ test('a scout file with every_minutes 0 runs only on demand; a bad value too, wi
   expect(parseScout('s', '---\nevery_minutes: 30\n---\nLook.\n')?.warning).toBeUndefined()
   expect(onDemand({ every_minutes: 30 })).toBe(false)
   // run now still works: being on demand doesn't stop a run
-  expect(scoutMayRun({ running: false }, { driving: true, gitOk: true, mode: 'auto', on: true })).toBe(true)
+  expect(scoutWhyNot({ name: 's', running: false }, { driving: true, gitOk: true, mode: 'auto', on: true })).toBe('')
   // shown as "on demand", with no "next in …", and skipped as the next scout
   const at = Date.parse('2026-11-12T10:00:00.000Z')
   const soon = new Date(at + 5 * 60_000).toISOString()
@@ -261,10 +261,6 @@ test('failing tests get a new try on their own until auto_retries, then the task
   expect(tail.length).toBe(TEST_OUTPUT_CHARS + 1)
   expect(tail.endsWith('THE END')).toBe(true)
   expect(testTail('  short  ')).toBe('short')
-  // the setting is kept to a sensible whole number
-  expect(clampRetries(3.4)).toBe(3)
-  expect(clampRetries(-1)).toBe(0)
-  expect(clampRetries(99)).toBe(10)
 })
 
 test('a worker starts on a task only if it is "todo" and no live worker is on it', () => {
@@ -344,7 +340,6 @@ test('time and cost: tries add up, and a running try counts up to now', async ()
   let [b] = addTask(emptyBoard(), { origin: W, title: 'a' }, T)
   expect(boardText(b)).not.toContain('total:')
   b = { ...b, tasks: b.tasks.map(t => ({ ...t, runs: runs.slice(0, 2) })) }
-  expect(boardTotal(b).tries).toBe(2)
   // the board shows no all-time total (T-630): /symcc-stats has it
   expect(boardText(b)).not.toMatch(/total:|tokens in all over/)
 })
@@ -424,8 +419,6 @@ test('the project folder name is the last part of its path', () => {
   expect(folderName('')).toBe('')
   expect(boardTitle('/Users/me/repositories/symcc')).toBe(`${ICON} symcc board · symcc`)
   expect(boardTitle('')).toBe(`${ICON} symcc board`)
-  expect(boardLabel('/Users/me/repositories/symcc')).toBe('symcc board · symcc')
-  expect(boardLabel('')).toBe('symcc board')
 })
 
 test('the home folder is shortened to "~"', () => {
@@ -445,7 +438,6 @@ test('the icon: one treble clef character for one-line spots, a small clef drawi
   expect(ICON).toBe('\u{1D11E}')
   expect([...ICON]).toHaveLength(1)
   expect(boardTitle('/x/app').startsWith(`${ICON} `)).toBe(true)
-  expect(boardLabel('/x/app')).not.toContain(ICON) // the status line keeps no icon
   expect(ICON_ART.length >= 3 && ICON_ART.length <= 4).toBe(true)
   const w = ICON_ART[0]!.length
   expect(w <= 7).toBe(true)
@@ -474,7 +466,6 @@ test('the banner: the clef drawing beside the name, where, who drives and the se
   ])
   expect(lines[2]!.parts.filter(p => p.text !== ' · ').every(p => p.tone === 'plain')).toBe(true)
   expect(bannerRule(12)).toBe('━'.repeat(12))
-  expect(listRule(12)).toBe('┄'.repeat(12))
   // driven elsewhere, no test command, and a counts line under the drawing, at full width
   const run = { started: '2026-01-01T00:00:00.000Z', ended: '2026-01-01T00:08:00.000Z', agents: [{ kind: 'worker' as const, started: '2026-01-01T00:00:00.000Z', ended: '2026-01-01T00:08:00.000Z', tokens: { cache_read: 600_000, input: 43_700 } }] }
   const tasks = [{ status: 'doing', runs: [run] }, { status: 'doing' }, { status: 'todo' }, { status: 'done' }] as never[]
@@ -527,7 +518,7 @@ test('another plugin name changes every path, branch, agent type and text made f
   const made = [
     n.dir, n.boardFile, n.lockFile, n.leadFile, n.worktrees, n.scouts,
     n.branch('T-1'), n.author.name, n.author.email, n.worker, n.scout, n.tool('board'), n.pane, n.boardName, n.help, n.toast('stopped 1 old worker'),
-    boardTitle(root, 'crew'), boardLabel(root, 'crew'), boardText(b1, 0, '~/repositories/app', 'crew'),
+    boardTitle(root, 'crew'), boardText(b1, 0, '~/repositories/app', 'crew'),
     ...bannerLines(b1, root, '/Users/me', true, 80, 0, 'crew').map(bannerText),
   ]
   expect(made.filter(s => s.includes('symcc'))).toEqual([])
@@ -1506,8 +1497,8 @@ test('the board text lists open tasks first, then the backlog (done ones only as
 })
 
 test('the backlog header and "… N more" line, and the banner says "N in backlog"', () => {
-  expect(backlogHeader(2)).toBe('▸ Backlog (2)')
-  expect(backlogHeader(2, true)).toBe('▾ Backlog (2)')
+  expect(backlogLabel(2)).toBe('▸ Backlog (2)')
+  expect(backlogLabel(2, true)).toBe('▾ Backlog (2)')
   expect(backlogMoreLabel(3)).toBe('… 3 more (Enter to show all)')
   expect(BACKLOG_SHOWN).toBe(5)
   const b = { ...emptyBoard(), tasks: [{ status: 'backlog' }, { status: 'backlog' }, { status: 'todo' }] } as never
@@ -1738,14 +1729,11 @@ test('a skipped role file says why, in a note for the owner and the lead', async
   expect(skippedRoleNote('.crew/roles/x.md', 'no description', 'crew')).toBe('crew: skipped .crew/roles/x.md: no description')
 })
 
-test('the role mark: the role name, nothing for general; the open task\'s role line has the description and model', async () => {
+test('the role mark: the role name, nothing for general; the role choices put general first', async () => {
   expect(roleMark({})).toBe('')
   expect(roleMark({ role: 'general' })).toBe('')
   expect(roleMark({ role: 'tests' })).toBe('tests')
   const all = mergeRoles([parseRole('general', '---\ndescription: plain\n---\n')!, parseRole('tests', '---\ndescription: writes tests\nmodel: sonnet\n---\n')!], [])
-  expect(roleLine({ role: 'tests' }, all)).toBe('Role: tests — writes tests · model sonnet')
-  expect(roleLine({}, all)).toBe('Role: general — plain')
-  expect(roleLine({ role: 'gone' }, all)).toBe('Role: gone')
   expect(roleChoices(all)).toEqual(['general', 'tests'])
   expect(roleChoices([])).toEqual(['general'])
   // the text board keeps the short mark
@@ -1854,7 +1842,6 @@ test('T-900: a role\'s code: false makes it prose only: read from its file, writ
   expect(parseRole('writer', core.roleFileText(w))).toEqual(w)
   expect(rolesLeadText([w])).toContain('writer (plain-English writing - guides, plans, articles and notes; prose only, never code; code: false)')
   expect(rolesLeadText([w])).toContain(`A role marked code: false is ${core.PROSE_ROLE_TEXT}`)
-  expect(roleLine({ role: 'writer' }, [w])).toContain(' · code: false')
   expect(core.roleCodeText(w)).toBe(`false: ${core.PROSE_ROLE_TEXT}`)
   expect(core.roleCodeText(parseRole('r', '---\ndescription: d\n---\n')!)).toBe('')
   // Claude Code: the prose worker types, whose base prompt checks facts and links instead of running tests
@@ -2852,26 +2839,16 @@ test('a paused scout is saved in scouts.json and read back; old files without it
 
 test('a pause does not stop run now (only the timer checks it)', () => {
   const ok: { driving: boolean; gitOk: boolean; mode: SymccMode; on: boolean } = { driving: true, gitOk: true, mode: 'auto', on: true }
-  expect(scoutMayRun({ running: false }, ok)).toBe(true)
-  expect(scoutMayRun({ running: false, paused: false }, ok)).toBe(true)
-  expect(scoutMayRun({ running: false, paused: true }, ok)).toBe(true)
-  expect(scoutMayRun({ running: true }, ok)).toBe(false)
-  expect(scoutMayRun({ running: false }, { ...ok, driving: false })).toBe(false)
-  expect(scoutMayRun({ running: false }, { ...ok, gitOk: false })).toBe(false)
-  expect(scoutMayRun({ running: false }, { ...ok, mode: 'paused' })).toBe(false)
-  expect(scoutMayRun({ running: false }, { ...ok, on: false })).toBe(false)
   // run now says why it can't start, one message for each check; '' (so "started") only when it may run
   const why = (s: { running: boolean; paused?: boolean }, o = ok) => scoutWhyNot({ name: 'gaps-bot', ...s }, o)
   expect(why({ running: false })).toBe('')
+  expect(why({ running: false, paused: false })).toBe('')
   expect(why({ running: true })).toBe('gaps-bot is already running')
   expect(why({ running: false, paused: true })).toBe('')
   expect(why({ running: false }, { ...ok, driving: false })).toBe('scouts run in the session that drives the board; run /symcc-scout gaps-bot there')
   expect(why({ running: false }, { ...ok, gitOk: false })).toBe("git isn't set up in this folder yet (no repo or no commit); nothing runs until it is")
   expect(why({ running: false }, { ...ok, on: false })).toBe('symcc is disabled. The owner can turn it back on with /symcc-enable.')
   expect(why({ running: false }, { ...ok, mode: 'paused' })).toBe('the board is paused, so no scout runs; start work again with /symcc-settings mode review or /symcc-settings mode auto')
-  for (const s of [{ running: false }, { running: true }, { running: false, paused: true }])
-    for (const o of [ok, { ...ok, driving: false }, { ...ok, gitOk: false }, { ...ok, on: false }, { ...ok, mode: 'paused' as const }])
-      expect(why(s, o) === '').toBe(scoutMayRun(s, o))
   // the status strip's next scout skips a paused one
   const at = Date.parse('2026-11-12T10:00:00.000Z')
   const iso = (m: number) => new Date(at + m * 60_000).toISOString()
@@ -3388,11 +3365,9 @@ test('archive: taking tasks off keeps next_id, counts them, and keeps the done i
   expect(parseBoard(JSON.stringify({ ...y, next_id: 1, tasks: [] })).next_id).toBe(2)
 })
 
-test('archive: the totals and the Done count include archived tasks', () => {
+test('archive: the Done count includes archived tasks', () => {
   const b = oldBoard()
-  const before = boardTotal(b, A_NOW)
   const y = removeArchived(b, toArchive(b, A_NOW))
-  expect(boardTotal(y, A_NOW)).toEqual(before)
   expect(boardText(y, A_NOW)).not.toMatch(/total:|tokens in all over/)
   expect(boardText(y, A_NOW)).toContain('archived: 1 done, 1 dropped (in .symcc/archive.json')
   expect(boardText(y, A_NOW)).not.toMatch(/old done|old dropped/)
@@ -3601,8 +3576,6 @@ test('a doing task on its 2nd or later try says "try N" in the status line, the 
   expect(tryMark({ status: 'doing', attempts: 2 })).toBe('try 2')
   expect(tryMark({ status: 'doing', attempts: 2, test_tries: 1 }, 2)).toBe('try 2/3')
   expect(tryMark({ status: 'doing', attempts: 2, test_tries: 0 }, 2)).toBe('try 2')
-  expect(tryTone({ attempts: 2 })).toBe('inactive')
-  expect(tryTone({ attempts: 3 })).toBe('warning')
   // the status line has no task ids and no tries (T-748): the band above the prompt shows them
   expect(statusLine({ tasks: [{ id: 'T-369', status: 'doing', runs: [{ started: at }, { started: at }] }] }, true)).not.toMatch(/T-369|try/)
   // the band above the prompt
@@ -3674,8 +3647,8 @@ test('a doing row shows one time, the total work time of all tries without the g
   expect(state(8)).toEqual({ front: '1h40m ', tag: '↺3', back: '' })
   expect(state(7)).toEqual({ front: '', tag: '↺3', back: '' })
   expect(state(1)).toEqual({ front: '', tag: '', back: '' })
-  // the lists' plain cells the same way
-  const cells = (room: number) => core.fittedCells([first, third], now, () => undefined, room).get('T-2')
+  // the lists' plain cells (no try tags, T-628) the same way
+  const cells = (room: number) => core.stateText(core.rowStates([first, third], now, () => undefined, w => w <= room, false).states.get('T-2'))
   expect(cells(5)).toBe('1h40m')
   expect(cells(4)).toBe('')
   // not doing: no time
@@ -3737,11 +3710,10 @@ test('T-581: a row in a check step or the merge line shows one icon in place of 
   expect(core.rowMark(worker, now)).toBe('▶')
   // a stale step: back to ▶
   expect(core.rowMark({ ...inStep('T-7', 'checker'), live: { checking: { step: 'checker' as const, at: at(0) } }, }, now)).toBe('▶')
-  // the step's word stays on the task page, with the legend
+  // the step's word stays on the task page
   expect(core.stepNowWord(inStep('T-3', 'checker'), now)).toBe('⌕ checker')
   expect(core.stepNowWord(inStep('T-5', 'queue', 'queue (2)'), now)).toBe('⧗ queue')
   expect(core.stepNowWord(worker, now)).toBe('')
-  expect(core.STEP_LEGEND).toBe('▶ working · ⧗ queue · ✎ prep · ⊛ test · ⌕ checker · ⇢ merge')
   const [b0] = addTask(emptyBoard(), { origin: W, title: 'Fix it' }, fresh)
   const b = { ...b0, tasks: [{ ...b0.tasks[0]!, status: 'doing' as const, note: 'running the tests', runs: ran, live: { checking: { step: 'testing' as const, at: fresh } }, }] }
   const page = core.detailRows(b.tasks[0]!, { roles: [], all: b.tasks, when: () => '', nowMs: now })
@@ -3943,8 +3915,6 @@ test("T-606: ownersTurn is review, waiting or failed with no approve running; ne
   for (const [name, t, turn, needs] of cases) {
     expect([name, core.ownersTurn(t, now)]).toEqual([name, turn])
     expect([name, core.needsYou(t, now)]).toEqual([name, needs])
-    // the hand-written check T-596 used in the lists (bold titles, VS Code's waited time)
-    expect([name, core.waitsForYou(t, now) || t.status === 'failed' || (t.status === 'review' && !core.approveRunning(t, now))]).toEqual([name, turn])
   }
 })
 

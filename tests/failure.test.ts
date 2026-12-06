@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { SymccTask } from '../types'
-import { whyFailed, failedHow, failingLines, failCount, testTail, failBlocks, failedTestsHead, TEST_OUTPUT_CHARS, FAIL_BLOCK_CHARS, FAIL_ERROR_LINES, errorLines, firstProblem, failNext, failAsks, rowExtra, boardText, emptyBoard, fitRow, outOfScopeText, outOfTimeNote, checkerOutput, FAIL_LINES_SHOWN, FAIL_LINES_CHARS, moreFailingLine, testOutputHeading, gaveUpTestsText, endedEarly, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, type BoardTask } from '../hooks/board'
+import { whyFailed, failedHow, failingLines, failCount, testTail, failBlocks, failedTestsHead, TEST_OUTPUT_CHARS, FAIL_BLOCK_CHARS, FAIL_ERROR_LINES, errorLines, firstProblem, failNext, failAsks, rowExtra, boardText, emptyBoard, fitRow, outOfScopeText, outOfTimeNote, checkerOutput, FAIL_LINES_SHOWN, FAIL_LINES_CHARS, moreFailingLine, testOutputHeading, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, type BoardTask } from '../hooks/board'
 import { hist } from './timeline-fixture'
 
 const T = '2026-11-18T10:00:00.000Z'
@@ -358,7 +358,7 @@ test('endedEarlyLine gives the sentence that counted; endedEarlyNote is the warn
   expect(endedEarlyNote('T-5', s)).toBe(`T-5's answer may have ended before its work finished: "${s}" (only a warning: its try goes on to the tests and merge as usual)`)
 })
 
-test('endedEarly: still running + the writer going on when it finishes counts; normal reports, offers and quotes do not', () => {
+test('endedEarlyLine: still running + the writer going on when it finishes counts; normal reports, offers and quotes do not', () => {
   const later = [
     "The background runs are still going; I'll continue when they finish.",
     // T-399's try 1, its real last paragraph: must flag
@@ -366,7 +366,7 @@ test('endedEarly: still running + the writer going on when it finishes counts; n
     'Changed hooks/a.ts and added a test.\n\nThe full test run is still running in the background; I will report back once it ends.',
     "The tests are still running and I'm waiting for them.",
   ]
-  for (const a of later) expect([a, endedEarly(a)]).toEqual([a, true])
+  for (const a of later) expect([a, endedEarlyLine(a) !== '']).toEqual([a, true])
   const normal = [
     'Added the line to prompts/change.ts and a test in tests/prompts.test.tsx; `claude plugin test .` and typecheck pass.',
     '',
@@ -402,5 +402,5 @@ test('endedEarly: still running + the writer going on when it finishes counts; n
     // a hypothetical about the rule itself
     "If a command is still running, I'll now wait for it before I answer, as the prompt says.",
   ]
-  for (const a of normal) expect([a, endedEarly(a)]).toEqual([a, false])
+  for (const a of normal) expect([a, endedEarlyLine(a) !== '']).toEqual([a, false])
 })

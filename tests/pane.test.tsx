@@ -3,7 +3,7 @@ import { test } from './reset'
 import type { On } from 'claude-code'
 import { ICON, ICON_ART } from '../hooks/name'
 import { textWidth } from '../hooks/core/width'
-import { SETTINGS, SETTING_GROUPS, settingsHelpOf, groupSummary, hintLines, hintLineText, listKeys, scoutKeys, scoutListKeys, settingsKeys, rolesKeys, statusCell, STATUS_MARK, PREP_NOTE, bandLeads, type KeyHint } from '../hooks/board'
+import { SETTINGS, SETTING_GROUPS, settingsHelpOf, groupSummaryParts, hintLines, hintLineText, listKeys, scoutKeys, scoutListKeys, settingsKeys, rolesKeys, statusCell, STATUS_MARK, PREP_NOTE, bandLeads, type KeyHint } from '../hooks/board'
 import { keysFor } from './task-keys'
 import { STEP_NOTE } from '../hooks/board'
 import { settingWords } from '../hooks/core/setting-notes'
@@ -1413,23 +1413,23 @@ test('Settings groups start closed with the first heading focused; Enter opens a
 
 test('a closed group summary is cut to fit', () => {
   const work = SETTING_GROUPS[0]!
-  expect(groupSummary(work, { mode: 'auto', max_parallel: 3, max_minutes: 45, auto_retries: 2 }, 80)).toBe('Work · auto merge · 3 at once · 45 min · 2 retries')
-  expect(groupSummary(work, { mode: 'auto', max_parallel: 3, max_minutes: 45, auto_retries: 2 }, 20)).toBe('Work · auto merge ·…')
-  expect(groupSummary(work, { mode: 'auto', enabled: false }, 80)).toContain('disabled')
+  expect(groupSummaryParts(work, { mode: 'auto', max_parallel: 3, max_minutes: 45, auto_retries: 2 }, 80)).toEqual({ title: 'Work', values: ' · auto merge · 3 at once · 45 min · 2 retries' })
+  expect(groupSummaryParts(work, { mode: 'auto', max_parallel: 3, max_minutes: 45, auto_retries: 2 }, 20)).toEqual({ title: 'Work', values: ' · auto merge ·…' })
+  expect(groupSummaryParts(work, { mode: 'auto', enabled: false }, 80).values).toContain('disabled')
   const board = SETTING_GROUPS.find(g => g.title === 'Board and alerts')!
-  expect(groupSummary(board, { archive_days: 0 }, 80)).toContain('never archive')
-  expect(groupSummary(board, { archive_days: 0 }, 80)).not.toContain('archive after')
-  expect(groupSummary(board, { archive_days: 1 }, 100)).toContain('archive after 1 day')
+  expect(groupSummaryParts(board, { archive_days: 0 }, 80).values).toContain('never archive')
+  expect(groupSummaryParts(board, { archive_days: 0 }, 80).values).not.toContain('archive after')
+  expect(groupSummaryParts(board, { archive_days: 1 }, 100).values).toContain('archive after 1 day')
   // a long title is kept whole even when narrow; the values that don't fit are left out
   const checks = SETTING_GROUPS.find(g => g.title === 'Checks before merging')!
-  expect(groupSummary(checks, { test_sets: [{ name: 'always', commands: ['npm test'] }] }, 20)).toBe('Checks before merging')
-  expect(groupSummary(checks, { test_sets: [{ name: 'always', commands: ['npm test'] }] }, 21)).toBe('Checks before merging')
+  expect(groupSummaryParts(checks, { test_sets: [{ name: 'always', commands: ['npm test'] }] }, 20)).toEqual({ title: 'Checks before merging', values: '' })
+  expect(groupSummaryParts(checks, { test_sets: [{ name: 'always', commands: ['npm test'] }] }, 21)).toEqual({ title: 'Checks before merging', values: '' })
   // test sets counted in plain words: no brackets or quotes
-  const two = groupSummary(checks, { test_sets: [{ name: 'always', commands: ['claude plugin test .', 'sh scripts/typecheck.sh'] }, { name: 'site', when: ['site/'], commands: ['sh tests/build-site.sh'] }] }, 90)
-  expect(two).toBe('Checks before merging · 2 test sets · tests 10 min · untested: ask · checker off')
-  expect(two).not.toMatch(/[[\]"]/)
-  expect(groupSummary(checks, { test_sets: [{ name: 'always', commands: ['claude plugin test .'] }] }, 80)).toMatch(/^Checks before merging · 1 test set · /)
-  expect(groupSummary(checks, { }, 80)).toContain(' · no tests · ')
+  const two = groupSummaryParts(checks, { test_sets: [{ name: 'always', commands: ['claude plugin test .', 'sh scripts/typecheck.sh'] }, { name: 'site', when: ['site/'], commands: ['sh tests/build-site.sh'] }] }, 90)
+  expect(two).toEqual({ title: 'Checks before merging', values: ' · 2 test sets · tests 10 min · untested: ask · checker off' })
+  expect(two.values).not.toMatch(/[[\]"]/)
+  expect(groupSummaryParts(checks, { test_sets: [{ name: 'always', commands: ['claude plugin test .'] }] }, 80).values).toMatch(/^ · 1 test set · /)
+  expect(groupSummaryParts(checks, { }, 80).values).toContain(' · no tests · ')
 })
 
 test('a closed group heading draws its title bold in the text colour and its values dim; an open one is bold', async ($, on) => {

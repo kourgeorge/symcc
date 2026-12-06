@@ -8,7 +8,7 @@ import { notProseText } from '../hooks/core/checker'
 import { YOUR_EDITS } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
 import { joinedText } from '../hooks/core/board-parts'
-import { mergeLineText, parseMergeLine, inLineNote, MERGE_LINE_STALE_MS, mergeLineStaleMs, type LineEntry, testMinutesOf, testTimeoutMs, lineEntryStale, readBoard, DEFAULT_TEST_MINUTES, failedTestNames, FAILED_TESTS_KEPT, FAILED_TEST_CHARS } from '../hooks/board'
+import { mergeLineText, parseMergeLine, inLineNote, mergeLineStaleMs, type LineEntry, testMinutesOf, testTimeoutMs, lineEntryStale, readBoard, DEFAULT_TEST_MINUTES, failedTestNames, FAILED_TESTS_KEPT, FAILED_TEST_CHARS } from '../hooks/board'
 import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, soundSetFor, type BoardTask, workerGitWriteText, gitAskedText, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, readArchive, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, taskKeys, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, parseSettingValue, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf, ready } from '../hooks/board'
 import { usedRun, runBy } from './agent-fixture'
 import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/worktree'
@@ -33,7 +33,7 @@ import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentLin
 import { statsData } from '../hooks/core/stats'
 import { setSymcc, setBoardMode } from '../hooks/app/board-mode'
 import { taskStage, stageText } from '../hooks/core/details'
-import { taskPhase, taskAsks, FINISH_STALE_MS, needsYou, waitsForYou, answeredLeadLine, approveRunning, panelSections, statusBadge, statusCounts, STEP_ICON, STEP_WORD } from '../hooks/board'
+import { taskPhase, taskAsks, FINISH_STALE_MS, needsYou, answeredLeadLine, approveRunning, panelSections, statusBadge, statusCounts, STEP_ICON, STEP_WORD } from '../hooks/board'
 import { keysFor } from './task-keys'
 import { ranOutOfTime } from'../hooks/core/test-timeout'
 import { claimLead } from '../hooks/app/lead'
@@ -7768,7 +7768,7 @@ test('the merge line entry is dated again before each test command, so a long ru
   const [b, t] = boardWith('auto', ['npm test', 'npm run e2e', 'npm run lint'])
   await saveBoard(w.$, b)
   // each command may take up to TEST_TIMEOUT_MS; three in a row are more than the 20 minutes after which an entry is stale
-  expect(3 * TEST_TIMEOUT_MS).toBeGreaterThan(MERGE_LINE_STALE_MS)
+  expect(3 * TEST_TIMEOUT_MS).toBeGreaterThan(mergeLineStaleMs(DEFAULT_TEST_MINUTES))
   const steps: string[] = []
   w.onRun(async cmd => {
     if (cmd.startsWith('mv -f ') && cmd.endsWith(` ${LINE}`)) steps.push(`line saved (${lineTasks(w).join(' ')})`)
@@ -7991,7 +7991,6 @@ test('T-547: a timed-out test run starts a new try with the time-out in its outp
   expect(meanwhile.join('\n')).toContain('ran out of time in its tests (10 min); retrying on its own (1 of 2)')
   // nothing waits for the owner, and nothing runs again on its own
   expect(needsYou(t)).toBe(false)
-  expect(waitsForYou(t)).toBe(false)
 })
 
 test('T-547: with no auto retries left, a timed-out test run fails the task, saying so', async () => {
@@ -8025,7 +8024,7 @@ test('T-510: with no test_minutes each test command may run 10 min; the check, i
   expect(testTimeoutMs(emptyBoard())).toBe(10 * MIN)
   expect(TEST_TIMEOUT_MS).toBe(10 * MIN)
   expect(finishLimitMs(1)).toBe(15 * MIN)
-  expect(MERGE_LINE_STALE_MS).toBe(20 * MIN)
+  expect(mergeLineStaleMs(DEFAULT_TEST_MINUTES)).toBe(20 * MIN)
   const w = world()
   const limits = testLimits(w)
   const [b, t] = boardWith('auto', ['npm test'])

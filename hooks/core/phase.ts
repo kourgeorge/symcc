@@ -1,7 +1,7 @@
 // Where a task is now, worked out in one place (T-610, step 1 of 6 from investigation T-608): its saved status, the
 // status the boards show it under, the step it is in on its way to the merge, and what (if anything) it waits for
 // from the owner. For now it reads today's fields (status, checking, time_ask, merge_wait, ask.files); the merge
-// queue is a check step of its own (checking { step: 'queue', place }, T-612), the "queue (n)" note is only for people. The helpers that decide a task's stage or wait (approveRunning, shownStatus, ownersTurn, waitsForYou,
+// queue is a check step of its own (checking { step: 'queue', place }, T-612), the "queue (n)" note is only for people. The helpers that decide a task's stage or wait (approveRunning, shownStatus, ownersTurn,
 // rowMark, statusCell, rowCell, stepNowWord, statusBadge, taskStage) are thin wrappers over it (T-611).
 import type { SymccStatus } from '../../types'
 import { type BoardTask, type CheckStep, waitsForFiles } from './board-file'

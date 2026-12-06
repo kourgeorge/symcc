@@ -295,12 +295,11 @@ export const testMinutesOf = (b: { test_minutes?: unknown }): number => (typeof 
  * the task at its front has its turn: catch up with the target branch, run the tests, move the branch (see inMergeLine
  * in app/merge-line.ts). Entries are kept oldest first: the task, a key for that one go, its session, when it joined,
  * and `at`, the last time its copy of the plugin said it is still alive. An entry dated more than mergeLineStaleMs
- * ago (twice one test command's time limit, the board's test_minutes) is stale. MERGE_LINE_STALE_MS is that with the
- * default 10 minutes. The file survives a reload; a task that was in line then simply joins again.
+ * ago (twice one test command's time limit, the board's test_minutes) is stale. The file survives a reload; a task
+ * that was in line then simply joins again.
  */
 export const MERGE_LINE_FILE = 'merge-line.json'
 export const mergeLineStaleMs = (testMinutes: number) => 2 * testMinutes * 60_000
-export const MERGE_LINE_STALE_MS = mergeLineStaleMs(DEFAULT_TEST_MINUTES)
 /** `repo` is the task's repo (T-1181): each repo has its own line inside the file; none is the line of a board that is its own repo. */
 export type LineEntry = { task: string; key: string; session: string; joined: string; at: number; repo?: string }
 export const mergeLineText = (line: readonly LineEntry[]) => JSON.stringify({ line }, null, 2) + '\n'

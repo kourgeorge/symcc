@@ -7,7 +7,7 @@ import { S, type PaneView } from '../hooks/app/state'
 import { publish } from '../hooks/app/lead'
 import { type Players, findPlayers, playsFor, playSample, playBoardSound, sayDone, sayNext, MAC_SETS, FD_SETS, WIN_SETS } from '../hooks/app/voice'
 import { readOld } from './old-data-fixture'
-import { type SoundSet, SOUND_SETS, SETTING_GROUPS, SETTING_NAMES, applySettings, emptyBoard, groupSummary, leadSettingsText, notifyChoices, notifyOf, parseBoard, readBoard, parseSettingValue, settingChoices, settingValue, settingsText, soundNotify, soundSetFor } from '../hooks/board'
+import { type SoundSet, SOUND_SETS, SETTING_GROUPS, SETTING_NAMES, applySettings, emptyBoard, groupSummaryParts, leadSettingsText, notifyChoices, notifyOf, parseBoard, readBoard, parseSettingValue, settingChoices, settingValue, settingsText, soundNotify, soundSetFor } from '../hooks/board'
 
 const MAC = '/System/Library/Sounds'
 const FD = '/usr/share/sounds/freedesktop/stereo'
@@ -142,7 +142,7 @@ test('T-695: notify takes voice, sound 1 to sound 7 or off, and nothing else; th
   expect(lead).toContain('notify: sound 2 (default sound 2')
   expect(lead).toContain('this machine can play: sound 1, sound 2, sound 3, sound 4, sound 5, sound 6, sound 7, off')
   expect(lead).not.toContain('sound_set')
-  expect(groupSummary(SETTING_GROUPS.find(g => g.title === 'Board and alerts')!, { notify: 'sound 2' }, 200)).toContain('notify sound 2')
+  expect(groupSummaryParts(SETTING_GROUPS.find(g => g.title === 'Board and alerts')!, { notify: 'sound 2' }, 200).values).toContain('notify sound 2')
   // the choice changes the files played
   const { $ } = machine('Darwin', ['afplay'], ALL_MAC)
   S.root = '/x/web'

@@ -173,13 +173,6 @@ export function roleMark(t: Pick<SymccTask, 'role'>): string {
   return role.toLowerCase() === DEFAULT_ROLE ? '' : role
 }
 
-/** The open task's role line: "Role: tester — writes tests · model sonnet" (just "Role: tester" when the role is not known; "· tools <the role's tools>" for extra tools). */
-export function roleLine(t: Pick<SymccTask, 'role'>, roles: RoleDef[]): string {
-  const name = roleOf(t)
-  const r = findRole(roles, name)
-  return `Role: ${r?.name ?? name}${r ? ` — ${r.description}` : ''}${r?.model ? ` · model ${r.model}` : ''}${r?.tools?.length ? ` · tools ${r.tools.join(', ')}` : ''}${isProseRole(r) ? ' · code: false' : ''}`
-}
-
 /** The roles to pick from in the board panel: the known ones, general first (general alone when none are loaded). */
 export function roleChoices(roles: RoleDef[]): string[] {
   const names = onRoles(roles).map(r => r.name)
@@ -214,9 +207,6 @@ export function tryTag(t: Pick<SymccTask, 'status' | 'attempts'>): string {
   const n = Number(t.attempts)
   return t.status === 'doing' && n > 1 ? `↺${n}` : ''
 }
-
-/** How loud a try mark is drawn: dim on try 2, the warning colour from try 3 on (see tryMark). */
-export const tryTone = (t: Pick<SymccTask, 'attempts'>): 'inactive' | 'warning' => (Number(t.attempts) >= 3 ? 'warning' : 'inactive')
 
 /**
  * The worker prompt's role section: "Your role: <name>", the role's checklist, the skills to use and,

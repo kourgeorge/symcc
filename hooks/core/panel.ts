@@ -48,8 +48,6 @@ export const backlogLabel = (n: number, opened = false): string => sectionHeader
 
 /** How many backlog items the board panel lists before a "… N more" line. */
 export const BACKLOG_SHOWN = 5
-/** The backlog section's header in the board panel, folded by default: "▸ Backlog (3)", "▾ Backlog (3)" when opened. */
-export const backlogHeader = (n: number, opened = false): string => backlogLabel(n, opened)
 /** The line under the first BACKLOG_SHOWN backlog items when there are more. */
 export const backlogMoreLabel = (more: number): string => `… ${more} more (Enter to show all)`
 
@@ -125,14 +123,11 @@ export const IN_LINE_ICON = '⧗'
 
 /** The one-column icon every row view (band, terminal list, VS Code list, OpenCode band and panel, the lead's text
  *  board) shows in place of the mark ▶ and the step word while a task is in a check step: "⌕ 5m", not "▶ checker 5m".
- *  The word (STEP_WORD) stays on the task page and in the notes; STEP_LEGEND explains the icons. */
+ *  The word (STEP_WORD) stays on the task page and in the notes. */
 export const STEP_ICON: Record<CheckStep, string> = { prep: '✎', testing: '⊛', checker: '⌕', queue: IN_LINE_ICON, merging: '⇢' }
 
 /** What the row of an approved task in review says while its approve runs (approveRunning), in place of "Enter to review". */
 export const APPROVED_NOTE = 'approved, merging'
-
-/** The one-line legend of the row icons (task page and guide). */
-export const STEP_LEGEND = `▶ working · ${IN_LINE_ICON} queue · ${STEP_ICON.prep} prep · ${STEP_ICON.testing} test · ${STEP_ICON.checker} checker · ${STEP_ICON.merging} merge`
 
 /** The mark at the front of a task's row: ⧗ while it waits in the merge line, its step's icon (STEP_ICON) during a
  *  check step, else its own mark (statusMark: ▶ while its worker works). */
@@ -185,8 +180,6 @@ export function statusCell(t: Pick<SymccTask, 'status' | 'runs'> & Pick<BoardTas
 
 /** Whether a doing row shows its time (the total work time of all tries, see rowTime) or leaves it out (narrow rows). */
 export type TotalForm = 'total' | 'none'
-/** The forms in the order a too narrow row tries them: with the time, then without it. */
-export const TOTAL_FORMS: readonly TotalForm[] = ['total', 'none']
 
 /** A time for a row, short and without inner spaces: "45s", "9m", "1h40m", "2h5m", "3h". */
 export const rowDuration = (ms: number): string => fmtDuration(ms).replace(/h 0?(\d+)m$/, (_, m: string) => (m === '0' ? 'h' : `h${m}m`))
@@ -221,19 +214,8 @@ export function rowCell(t: Parameters<typeof statusCell>[0] & { note?: string },
   return form === 'none' ? '' : rowTime(t, nowMs, since)
 }
 
-/** The status cells of a list's rows (rowCell), with the time when the widest cell still fits in `room`
- *  characters, else without it. */
-export function fittedCells<T extends Parameters<typeof statusCell>[0] & { id: string }>(tasks: T[], nowMs: number, since: (id: string) => number | string | undefined, room: number): Map<string, string> {
-  let cells = new Map<string, string>()
-  for (const form of TOTAL_FORMS) {
-    cells = new Map(tasks.map(x => [x.id, rowCell(x, nowMs, since(x.id), form)]))
-    if (Math.max(0, ...[...cells.values()].map(c => c.length)) <= room) break
-  }
-  return cells
-}
-
 /** One row's state column (see rowStates): `front` (its status cell, and the space before a try tag), `tag` (its
- *  try tag, "↺3", or ''), `back` (the padding), so a view can draw the tag in its own colour (tryTone). */
+ *  try tag, "↺3", or ''), `back` (the padding), so a view can draw the tag in its own colour. */
 export type RowState = { front: string; tag: string; back: string }
 
 /** The forms a too narrow row's state tries, in order: the time and the try, then the try alone, then neither. */
@@ -278,7 +260,7 @@ export function rowStates<T extends Parameters<typeof statusCell>[0] & Pick<Symc
 /** A row's whole state text (see rowStates). */
 export const stateText = (s: RowState | undefined): string => (s ? s.front + s.tag + s.back : '')
 
-/** Room for a list row's title that a status cell must leave (see fittedCells). */
+/** Room for a list row's title that a status cell must leave (see rowStates). */
 export const TITLE_ROOM = 20
 
 /** The status column of an answered investigation in review (see statusCell). */

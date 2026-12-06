@@ -379,14 +379,10 @@ export function scoutOrder(a: Pick<SymccScout, 'name' | 'running' | 'next_run' |
   return a.name.localeCompare(b.name)
 }
 
-/** True when scout `s` may start a run now: not running already, in the session that drives the board, with a
- *  usable git repo, the board on and not paused. A pause doesn't matter here: it only stops the timer (the
- *  timer checks it itself), so "run now" still runs a paused scout. */
-export function scoutMayRun(s: Pick<SymccScout, 'running' | 'paused'>, o: { driving: boolean; gitOk: boolean; mode: SymccMode; on: boolean }): boolean {
-  return scoutWhyNot({ name: '', ...s }, o) === ''
-}
-
-/** Why scout `s` can't start a run now ('' when it can): one clear message for each thing scoutMayRun checks. */
+/** Why scout `s` can't start a run now ('' when it can): one clear message for each thing that stops it. It may run
+ *  when it is not running already, in the session that drives the board, with a usable git repo, the board on and
+ *  not paused. A scout's own pause doesn't matter here: it only stops the timer (the timer checks it itself), so
+ *  "run now" still runs a paused scout. */
 export function scoutWhyNot(s: Pick<SymccScout, 'name' | 'running' | 'paused'>, o: { driving: boolean; gitOk: boolean; mode: SymccMode; on: boolean; plan?: boolean; newerData?: number }, name: string = DEFAULT_NAME): string {
   if (o.newerData) return `this board's data is newer than this symcc (shape ${o.newerData}); no scout runs. Update symcc (claude plugin update symcc@symcc) and reload.`
   if (s.running) return `${s.name} is already running`
