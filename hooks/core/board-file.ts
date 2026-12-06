@@ -14,9 +14,10 @@ export { workflowOf }
  * changes the data shape (a new or renamed field, anything an older copy would drop or misread when it saves), together
  * with a step in core/old-data.ts that moves old data. The move writes it; a normal save keeps the number it read; a
  * symcc that finds a higher number in the file does not write (it is older than the data). Shape 1 is the board's old
- * `version: 1`; 2 is the shape after the history -> timeline move (T-1192); 3 adds the board's `name` (T-1218).
+ * `version: 1`; 2 is the shape after the history -> timeline move (T-1192); 3 adds the board's `name` (T-1218); 4 adds
+ * a task's git request (`ask.git`) and allowed git commands (`git_allowed`, T-1479), which an older copy drops from the ask.
  */
-export const DATA_VERSION = 3
+export const DATA_VERSION = 4
 
 export type Board = {
   data_version: number

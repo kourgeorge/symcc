@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.7.3
+
+- Carries symcc 0.7.3 (see symcc's CHANGELOG). In the board: a task whose worker's git command the guard refused
+  waits for you with **Allow** and **Don't allow**; Allow lets that exact command through for that task.
+
 ## 0.7.2
 
 - Carries symcc 0.7.2 (see symcc's CHANGELOG). In the board: double-click the symcc logo to play this board's sound

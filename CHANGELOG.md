@@ -4,6 +4,28 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.3 (2026-12-06)
+
+### Added
+- When the git guard refuses a git command of a change or errand worker, the worker stops and the task waits for you: "T-5 wants to run `<command>`, which the guard refuses (<reason>). Allow it?", with **Allow** and **Don't allow**. It shows on the board (terminal, VS Code and OpenCode), in the VS Code / Cursor extension and in the lead's pop-up, and you can also type Allow or Don't allow as your answer. Allow saves that exact command on the task, so it passes the guard in this task's later tries too, and sends the task back to work. A command the guard can't read (one built with `$(...)`, say) can't be allowed; the worker is told to write it plainly.
+
+### Changed
+- Workers use git freely in their own task folder: commit, merge, rebase of their own branch, cherry-pick, reset, revert, restore, fetch and more. Only a short list stays refused there: push and pull, config, stash, worktree, remote, submodule, making, moving, switching to or deleting a branch, tag or other ref, cleaning the shared object store (gc, prune, repack), git options before the command (like `-C`), and `GIT_*` settings. Outside every project (a scratch repository under /tmp, say) a worker follows the errand rules: any git but a push to main or master, a forced push, your own git settings (`config --global`) and saved passwords. The `/symcc-help` text says the same.
+- The lead's rules: to bring a task up to date with main, the lead starts a new try of it (it never tells a worker to run `git merge`), and a refused git command goes through Allow on the board; a typed "yes" in a plain answer doesn't change what the guard lets through.
+- The board's data shape is now 4, because an older symcc drops a task's git request when it saves. The first start of 0.7.3 moves the board to shape 4 (after a backup of the data files) and tells you; a window still on an older symcc then says the board's data is newer and saves nothing until you update it.
+
+### Fixed
+- Windows: workers can commit and merge in their task folder, and `git init` a scratch repository in the Windows temp folder. The git guard now reads `C:\`, `C:/` and Git Bash `/c/` paths as full paths. Before, it refused every git write there.
+- Windows, in Claude Code: symcc now finds out that it runs on Windows, and reads `PATH`, through Claude Code's own environment, so its Windows handling (finding Git's Unix tools) works there too. Before, `/symcc-init` failed with "Command 'mkdir' not found". Long runs (like test commands) start, and are stopped, through Git's `sh` instead of `/bin/sh`.
+- symcc's scripts that need Bun (`sh scripts/typecheck.sh`, the host test scripts, the Copilot build) find it in `$BUN_INSTALL/bin` or `~/.bun/bin` when it isn't on `PATH`. If it's in neither, they name both folders and https://bun.sh.
+- A test command that runs out of time stops its whole process group, with all its children, not just the shell, so nothing is left running into the next try.
+- The git guard: `git commit -C <commit>` and `git diff -C` are no longer read as naming a folder (before, they were refused as "git in an unknown folder"). A `cd` that may fail (followed by `;`, a new line or `||`) no longer makes the next git command count as run in that new folder, so it can't get the looser rules of a scratch repository.
+- A checker waiting to start no longer waits for good when the hidden helper that starts it gets stuck: at the next check symcc drops the stuck helper and wakes the lead instead. While the checker waits, the board says "checker starting at the next turn", not as if it ran.
+- The checker names the host's real error when it stops (a usage limit, say), as workers do. `ask_owner` reads a list sent as a JSON string, like the other symcc tools.
+- Commit messages hide secret-looking text (like API keys) in the title, the Done line and `Symcc-Why`, as org-mem does.
+- A task made from a scout finding goes on the scout's latest run that found something, never on a run that found nothing.
+- A faster session start: an old data fix that ran at every start (about 130 ms and a board lock) is gone, and the git reads for the tasks' branch facts wait until the board panel is open.
+
 ## 0.7.2 (2026-12-06)
 
 ### Added
