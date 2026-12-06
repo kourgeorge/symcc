@@ -10,9 +10,9 @@ export const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefine
 /**
  * Claude Code sometimes sends a list (or object) argument as a JSON string. For each argument the schema types
  * `array` or `object`: the right kind is kept, a JSON string of it is replaced by the parsed value, anything else
- * is an error text ("after must be a list (got "T-1")"). Returns the fixed input, or `{ error }`.
+ * is an error text ("after must be a list (got "T-1")"). Returns `{ args }` (the fixed input) or `{ error }`.
  */
-export function fixArgs(schema: unknown, input: In): In | { error: string } {
+export function fixArgs(schema: unknown, input: In): { args: In } | { error: string } {
   const props = ((schema as { properties?: Record<string, { type?: string }> } | undefined)?.properties) ?? {}
   const out: In = { ...input }
   for (const [k, p] of Object.entries(props)) {
@@ -28,7 +28,7 @@ export function fixArgs(schema: unknown, input: In): In | { error: string } {
     const got = typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v) ?? String(v)
     return { error: `${k} must be ${p.type === 'array' ? 'a list' : 'an object'} (got ${got.length > 80 ? got.slice(0, 80) + '…' : got}). Nothing was changed.` }
   }
-  return out
+  return { args: out }
 }
 
 /** Task `id` from the board; throws "<id> is not on the board" if there is none. */

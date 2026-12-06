@@ -44,8 +44,20 @@ export function runCommand(argv: readonly string[], init: { cwd?: string; env?: 
     let stderr = ''
     let done = false
     const finish = (r: HostRunResult) => void (done || ((done = true), timer && clearTimeout(timer), resolve(r)))
-    const child = spawn(cmd, args, { cwd: init.cwd, env: { ...process.env, ...init.env }, stdio: ['ignore', 'pipe', 'pipe'] })
-    const timer = init.timeoutMs ? setTimeout(() => (child.kill('SIGKILL'), finish({ exitCode: 124, stdout, stderr: `${stderr}\ntimed out after ${init.timeoutMs} ms` })), init.timeoutMs) : null
+    // On POSIX the command leads its own process group, so a timeout stops everything it started (npm, node, workers).
+    // On Windows groups work differently: the tree is stopped with taskkill.
+    const posix = process.env.OS !== 'Windows_NT'
+    const child = spawn(cmd, args, { cwd: init.cwd, env: { ...process.env, ...init.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: posix })
+    const killAll = () => {
+      try {
+        if (posix && child.pid) process.kill(-child.pid, 'SIGKILL')
+        else if (child.pid) spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { encoding: 'utf8' })
+        else child.kill('SIGKILL')
+      } catch {
+        child.kill('SIGKILL')
+      }
+    }
+    const timer = init.timeoutMs ? setTimeout(() => (killAll(), finish({ exitCode: 124, stdout, stderr: `${stderr}\ntimed out after ${init.timeoutMs} ms` })), init.timeoutMs) : null
     child.stdout.on('data', c => void (stdout += c.toString()))
     child.stderr.on('data', c => void (stderr += c.toString()))
     // 127 only when the command does not exist (ENOENT); another start failure is 126, so a caller can tell "not found" from "could not run"

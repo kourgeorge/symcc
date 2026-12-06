@@ -335,3 +335,21 @@ Also noticed: the text for prose-only roles says their tests are skipped (`hooks
 ## How it was found
 
 By reading symcc's code (the guards, prompts, agent types and host code named above) in the T-1462 worker's own copy, and the public docs: [Claude Code tools reference](https://code.claude.com/docs/en/tools-reference), [Claude Code environment variables](https://code.claude.com/docs/en/env-vars), [Claude Code sub-agents](https://code.claude.com/docs/en/sub-agents), [Claude Code permission modes](https://code.claude.com/docs/en/permission-modes), [OpenCode permissions](https://opencode.ai/docs/permissions/) and [claude-code issue #26660](https://github.com/anthropics/claude-code/issues/26660). The OpenCode v2.4.3 source (`packages/core/src/tool/plugin/shell.ts`) was read with `gh api`. The history of each limit comes from `git log -S`, `git log --grep` and each commit's `Symcc-Why` line. Small throwaway probes called `gitWriteIn`, `bashOutsideFolder` and `editOutsideFolder` directly to see which commands and paths pass. Nothing in the project was changed.
+
+## The owner's choices (not started)
+
+On 2026-12-06 the owner picked three of the recommendations above. They are kept here as input for later work. The owner asked not to start building them yet.
+
+1. **Safe removals** (limits C, H and J above):
+   - web tools for every role;
+   - Grep, Glob and TodoWrite back in the workers' tool list;
+   - a read-only board and stats tool for workers;
+   - no more read-only git for investigations;
+   - drop `code: false` (prose-only roles).
+2. **One git rule and one safety line** (limit C and "The one general safety line" above):
+   - Every worker gets the errand's git rule: pushing is allowed; a push to the default branch and a force-push are still refused; git config, the stash and git hooks stay protected.
+   - Every worker also gets this line: "anything that leaves this machine or can't be undone happens only when the task says so; otherwise ask the owner first".
+   - symcc can enforce that line only for `git push`. For `gh`, `curl` and scripts, it rests on the agent and on the host's permission checks.
+3. **Wait to be woken** (limit D above): workers may start a long command in the background and wait for the host's wake-up, as scouts do (T-919). This drops the "leave no background runs" rule.
+
+Not chosen yet: checking the task's file list once at hand-back, instead of stopping at each edit outside it (limit A above).

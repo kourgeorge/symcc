@@ -428,7 +428,7 @@ export function ListEdit({ items, max, noun, placeholder, disabled, pick, onSave
 
 /* ---------- test sets ---------- */
 
-/** One test set (hooks/core/board-file.ts TestSet): a name, the files whose change runs it (none: every change), its commands. */
+/** One test set (hooks/core/test-sets.ts TestSet): a name, the files whose change runs it (none: every change), its commands. */
 export type TestSet = { name: string; when?: string[]; commands: string[] }
 /** A test set as the owner edits it: `when` as typed, the patterns joined by commas. */
 export type SetDraft = { name: string; when: string; commands: string[] }

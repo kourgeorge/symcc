@@ -437,8 +437,8 @@ test("Claude Code's adapter maps symcc's words to its `$`: run is $.process.run,
   expect(runs).toEqual([[['git', 'status'], { cwd: '/p' }]])
   expect(await host.env('HOME')).toBe('/h')
   // a name symcc doesn't read is never asked for
-  expect(await host.env('PATH')).toBe(undefined)
-  expect(envs).toEqual(['HOME'])
+  expect(await host.env('SHELL')).toBe(undefined)
+  expect(envs).toEqual(['OS', 'HOME']) // OS: run asks whether this is Windows
   expect(host.words.tool('symcc', 'board')).toBe('mcp__symcc__board')
 })
 
@@ -446,7 +446,7 @@ test("T-926: Claude Code's adapter passes every name symcc reads to $.env.get (D
   const envs: string[] = []
   const claude = { env: { get: async (name: string) => (envs.push(name), `v-${name}`) } }
   const host = claudeHost(claude as unknown as EngineInterface)
-  const names = ['HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'PLATFORM_HARNESS', 'TMPDIR', 'OS']
+  const names = ['HOME', 'USERPROFILE', 'CLAUDE_CONFIG_DIR', 'PLATFORM_HARNESS', 'TMPDIR', 'OS', 'PATH']
   for (const n of names) expect(await host.env(n)).toBe(`v-${n}`)
   expect(envs).toEqual(names)
 })
@@ -490,5 +490,55 @@ test("T-1303: a test limit over $.process.run's ten minutes goes through $.proce
   for (let i = 0; i < 20; i++) await Promise.resolve()
   timers[timers.length - 1]!()
   expect(await p).toMatch(/still running after 1800000ms/)
-  expect(JSON.stringify(runs[runs.length - 1])).toContain('kill -KILL 4242')
+  // T-1476: the whole group (kill -- -pid) and every level of children go, not just one level
+  const killed = JSON.stringify(runs[runs.length - 1])
+  expect(killed).toContain('kill -KILL -- -4242')
+  expect(killed).toContain('pgrep -P')
+  expect(killed).toContain('k 4242')
+})
+
+/** T-1475: Claude Code has no `process`, so Windows and PATH come from $.env (OS = Windows_NT). */
+const winClaude = (os: string | undefined) => {
+  const runs: Array<[readonly string[], { env?: Record<string, string> } | undefined]> = []
+  const spawned: Array<{ argv: string[]; env?: Record<string, string> }> = []
+  const GIT = 'C:\\Program Files\\Git'
+  const claude = {
+    env: { get: async (n: string) => (n === 'OS' ? os : n === 'PATH' ? 'C:\\Windows;C:\\Program Files\\Git\\cmd' : undefined) },
+    session: { root: async () => 'C:\\p' },
+    process: {
+      run: async (argv: readonly string[], init?: { env?: Record<string, string> }) => {
+        runs.push([argv, init])
+        return { exitCode: 0, stdout: argv[0] === 'git' ? `${GIT}\\mingw64\\libexec\\git-core\n` : '', stderr: '' }
+      },
+      spawn: (r: { argv: string[]; env?: Record<string, string> }) => (spawned.push(r), (async function* () { return { code: 0, signal: null } })()),
+    },
+    clock: { after: () => ({ cancel: () => {} }) },
+  }
+  return { host: claudeHost(claude as unknown as EngineInterface), runs, spawned, GIT }
+}
+
+test('T-1475: Claude Code on Windows runs Unix tools from Git usr\\bin, with Git first on the PATH from $.env', async () => {
+  const w = winClaude('Windows_NT')
+  await w.host.run(['mkdir', '-p', 'x'])
+  await w.host.run(['/bin/sh', '-c', 'npm test'])
+  const tools = w.runs.filter(r => r[0][0] !== 'git')
+  expect(tools[0]![0]).toEqual([`${w.GIT}\\usr\\bin\\mkdir.exe`, '-p', 'x'])
+  expect(tools[1]![0]).toEqual([`${w.GIT}\\usr\\bin\\sh.exe`, '-c', 'npm test'])
+  expect(tools[1]![1]!.env).toEqual({ PATH: `${w.GIT}\\usr\\bin;C:\\Windows;C:\\Program Files\\Git\\cmd` })
+  expect(w.runs.filter(r => r[0][1] === '--exec-path').length).toBe(1)
+})
+
+test('T-1475: Claude Code with OS unset changes nothing', async () => {
+  const w = winClaude(undefined)
+  await w.host.run(['mkdir', 'x'])
+  await w.host.run(['/bin/sh', '-c', 'true'])
+  expect(w.runs.map(r => r[0])).toEqual([['mkdir', 'x'], ['/bin/sh', '-c', 'true']])
+})
+
+test("T-1475: runLong on Windows starts Git's sh.exe, not /bin/sh", async () => {
+  const w = winClaude('Windows_NT')
+  await w.host.run(['npm', 'test'], { cwd: 'C:\\p', timeoutMs: 1_800_000 })
+  expect(w.spawned.length).toBe(1)
+  expect(w.spawned[0]!.argv[0]).toBe(`${w.GIT}\\usr\\bin\\sh.exe`)
+  expect(w.spawned[0]!.env!.PATH).toBe(`${w.GIT}\\usr\\bin;C:\\Windows;C:\\Program Files\\Git\\cmd`)
 })

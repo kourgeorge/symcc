@@ -3,6 +3,7 @@ import type { SymccTask } from '../types'
 import { checkAndMerge, alreadyMerged } from '../hooks/app/review'
 import { changedFiles, changesText, ownerEdits } from '../hooks/app/changes'
 import { isTaskCommit } from '../hooks/core/commits'
+import { hideSecrets } from '../hooks/core/org-mem'
 import { notProseText } from '../hooks/core/checker'
 import { YOUR_EDITS } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
@@ -19,7 +20,7 @@ import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TE
 import { check } from '../hooks/app/watch'
 import { workflowOf } from '../hooks/board'
 import { testsLine, testsOf, withRunTests, testParts } from '../hooks/core/run-tests'
-import { testPlan, hasTestSets } from '../hooks/core/board-file'
+import { testPlan, hasTestSets } from '../hooks/core/test-sets'
 import { checkerTestsText } from '../hooks/core/checker'
 import { workerTestText } from '../hooks/app/prompt-values'
 import { runLines } from '../hooks/core/task-sections'
@@ -40,7 +41,8 @@ import { finishing as finishingSet } from '../hooks/app/state'
 import { CLAUDE_WORDS } from '../hooks/claude/host'
 import { SYMCC_WORDS } from '../hooks/host'
 import { change, load, saveBoard, saveMigrated, takeLock, dropLock } from '../hooks/app/store'
-import { TOOLS, runTool, ownerSettings, allowAskedFiles, refuseAskedFiles } from '../hooks/app/tools'
+import { TOOLS, runTool, allowAskedFiles, refuseAskedFiles } from '../hooks/app/tools'
+import { ownerSettings } from '../hooks/app/settings-save'
 import { leadGuide } from '../hooks/app/manual'
 import { archiveOld } from '../hooks/app/archive'
 import { TEST_RERUN_GONE_NOTE, oldTimelineFacts, upgradeArchiveTask } from '../hooks/core/old-data'
@@ -4656,6 +4658,33 @@ test('approve shows "merge" while it moves main, and the step is gone once it is
   const t = find(await load(w.$), 'T-1')!
   expect(t.status).toBe('done')
   expect(t.live?.checking).toBeUndefined()
+})
+
+// ---------------- secret-looking text in a commit message (T-1471) ----------------
+
+test('a commit message hides a token in the Done line, the why and the title, and keeps a 40-character commit id', () => {
+  // built here, not written out, so no token-shaped text sits in this file
+  const gh = `ghp_${'a1B2'.repeat(9)}`
+  const sk = `sk-${'Z9y8'.repeat(10)}`
+  const sha = '0123456789abcdef'.repeat(3).slice(0, 40)
+  const msg = commitMessage({ id: 'T-1', title: `Revert ${sha}`, attempts: 1, origin: { by: 'lead', why: `the key ${sk} was in a log`, at: ISO } }, { done: `Set GITHUB_TOKEN=${gh} in the test run.` })
+  for (const bad of [gh, sk, 'ghp_', 'sk-']) expect(msg).not.toContain(bad)
+  expect(msg).toContain('\n\nSet GITHUB_TOKEN=[hidden] in the test run.\n\n')
+  expect(msg).toContain('\nSymcc-Why: the key [hidden] was in a log\n')
+  expect(msg.split('\n')[0]).toBe(`T-1: Revert ${sha}`)
+  // org-mem's own hiding still hides that long word; commit messages leave it
+  expect(hideSecrets(sha)).toBe('[hidden]')
+  expect(hideSecrets(sha, { longTokens: false })).toBe(sha)
+  // a key=value or a token in the title, a private key in the Done line
+  const t2 = commitMessage({ id: 'T-2', title: `Use password: hunter2 and ${gh}`, attempts: 1 }, { done: 'Added -----BEGIN RSA PRIVATE KEY----- MIIE abc' })
+  expect(t2.split('\n')[0]).toBe('T-2: Use password: [hidden] and [hidden]')
+  expect(t2).not.toContain('hunter2')
+  expect(t2).not.toContain('MIIE')
+  expect(t2).toContain('\n\nAdded [hidden]\n\n')
+  // a token where the why is cut is hidden before the cut, so no piece of it is left
+  const cut = commitMessage({ id: 'T-3', title: 'x', attempts: 1, origin: { by: 'lead', why: `${'w '.repeat(95)}${sk}`, at: ISO } })
+  expect(cut).not.toContain('sk-')
+  expect(cut).not.toContain('Z9y8')
 })
 
 // ---------------- a plugin reload while a task's work is tested and merged (T-169) ----------------

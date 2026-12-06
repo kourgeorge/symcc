@@ -18,6 +18,7 @@ import * as m_app_questions from '../hooks/app/questions'
 import * as m_app_roles from '../hooks/app/roles'
 import * as m_app_scouts from '../hooks/app/scouts'
 import * as m_app_scout_edit from '../hooks/app/scout-edit'
+import * as m_app_settings_save from '../hooks/app/settings-save'
 import * as m_app_starts from '../hooks/app/starts'
 import * as m_app_state from '../hooks/app/state'
 import * as m_app_store from '../hooks/app/store'
@@ -63,6 +64,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./app/roles', m_app_roles],
   ['./app/scouts', m_app_scouts],
   ['./app/scout-edit', m_app_scout_edit],
+  ['./app/settings-save', m_app_settings_save],
   ['./app/starts', m_app_starts],
   ['./app/state', m_app_state],
   ['./app/store', m_app_store],

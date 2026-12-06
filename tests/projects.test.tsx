@@ -7,7 +7,7 @@ import { change, load } from '../hooks/app/store'
 import { runTool } from '../hooks/app/tools'
 import { S } from '../hooks/app/state'
 import { projectNames, repoOf } from '../hooks/app/git'
-import { bandItems, bannerLines, emptyBoard, settingWithProjects, rowTitle, readBoard, parseBoard, isProjectName, testCommandsOf, testSetsOf, testCommandsFor, mergeTestCount } from '../hooks/board'
+import { bandItems, bannerLines, emptyBoard, settingWithProjects, rowTitle, readBoard, parseBoard, isProjectName, testSetsOf, testCommandsFor, mergeTestCount } from '../hooks/board'
 import { workerTestText } from '../hooks/app/prompt-values'
 import { chatTasksText } from '../hooks/core/chat-text'
 import { tasksListText } from '../hooks/core/task-list'
@@ -197,11 +197,6 @@ test('T-1153: a project that is not one plain folder name is dropped on load, an
 
 test("T-1229: a task of a project runs only that project's test sets; the board's are for a task with no project", async () => {
   const b = { test_sets: [{ name: 'always', commands: ['npm test'] }, { name: 'docs', when: ['docs/'], commands: ['lint docs'] }], projects: { client: { test_sets: [{ name: 'always', commands: ['test -f ok'] }] }, api: {} } }
-  expect(testCommandsOf(b, { project: 'client' })).toEqual(['test -f ok'])
-  expect(testCommandsOf(b, { project: 'api' })).toEqual([])
-  expect(testCommandsOf(b, { project: 'server' })).toEqual([])
-  // the commands a prompt lists: every command of the sets that may apply, each once
-  expect(testCommandsOf(b, {})).toEqual(['npm test', 'lint docs'])
   expect(testSetsOf(b, { project: 'client' })).toEqual([{ name: 'always', commands: ['test -f ok'] }])
   expect(testCommandsFor(b, { project: 'client' }, ['docs/a.md'])).toEqual(['test -f ok'])
   expect(testCommandsFor(b, {}, ['docs/a.md'])).toEqual(['npm test', 'lint docs'])

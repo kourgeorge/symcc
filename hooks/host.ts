@@ -404,19 +404,33 @@ async function gitUsrBin(run: Host['run']): Promise<string | null> {
   return m?.[1] !== undefined ? `${m[1].replace(/\//g, '\\')}\\usr\\bin` : null
 }
 
+/** How a host tells the system's name ('win32' on Windows): a value, or a read (Claude Code has no `process`, so it asks `$.env`). */
+export type PlatformSource = string | (() => string | Promise<string>)
+
+const nodePlatform = (): string => (globalThis as { process?: { platform?: string } }).process?.platform ?? ''
+
 /**
- * `run` that, on Windows only, starts a Unix tool (mkdir, rm, mv, sh and so on) from Git for Windows' usr\bin folder
- * (found once through `git --exec-path`), and says so plainly when that isn't there. Other systems, and git itself: `run` unchanged.
+ * The mapping behind withWindowsTools: on Windows, a Unix tool's argv and init come back pointing at Git for Windows'
+ * usr\bin (with that folder first on PATH), `mapped` true; anything else comes back unchanged, `mapped` false.
+ * `parentPath` reads the PATH to put the folder in front of (default: this process's).
  */
-export function withWindowsTools(run: Host['run'], platform: string = (globalThis as { process?: { platform?: string } }).process?.platform ?? '', now: () => number = () => Date.now()): Host['run'] {
-  if (platform !== 'win32') return run
+export function windowsToolMapper(
+  run: Host['run'],
+  platform: PlatformSource = nodePlatform(),
+  now: () => number = () => Date.now(),
+  parentPath?: () => Promise<string | undefined>,
+): (argv: readonly string[], init?: Parameters<Host['run']>[1]) => Promise<{ argv: readonly string[]; init: Parameters<Host['run']>[1]; mapped: boolean }> {
   let usrBin: string | undefined // only a found folder is kept
   let failedAt = 0
+  let isWin: Promise<boolean> | undefined
   return async (argv, init) => {
+    const same = { argv, init, mapped: false }
+    isWin ??= Promise.resolve(typeof platform === 'string' ? platform : platform()).then(p => p === 'win32', () => false)
+    if (!(await isWin)) return same
     const first = argv[0] ?? ''
     // a POSIX path to a Unix tool (/bin/sh, /usr/bin/rm) is the same as its bare name
     const tool = (/^\//.test(first) ? first.slice(first.lastIndexOf('/') + 1) : first).toLowerCase()
-    if (!tool || !UNIX_TOOLS.has(tool)) return run(argv, init)
+    if (!tool || !UNIX_TOOLS.has(tool)) return same
     if (!usrBin) {
       if (failedAt && now() - failedAt < RETRY_GIT_MS) throw new Error(NEEDS_GIT_TOOLS)
       const found = await gitUsrBin(run)
@@ -425,13 +439,29 @@ export function withWindowsTools(run: Host['run'], platform: string = (globalThi
     }
     const dir = usrBin
     // Git's usr\bin first on PATH, so `ln`, `mv`, `wc` inside sh -c are found
-    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
-    const base = proc?.env ?? {}
+    const base = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}
     const key = init?.env && 'PATH' in init.env ? 'PATH' : Object.keys(base).find(k => k.toLowerCase() === 'path') ?? 'PATH'
-    const old = init?.env?.[key] ?? base[key]
+    const old = init?.env?.[key] ?? base[key] ?? (parentPath ? await parentPath().catch(() => undefined) : undefined)
     const env = { ...init?.env, [key]: old ? `${dir};${old}` : dir }
-    return run([`${dir}\\${tool}.exe`, ...argv.slice(1)], { ...init, env }).catch(err => {
-      throw /ENOENT|not found/i.test(String(err?.message ?? err)) ? new Error(NEEDS_GIT_TOOLS) : err
-    })
+    return { argv: [`${dir}\\${tool}.exe`, ...argv.slice(1)], init: { ...init, env }, mapped: true }
+  }
+}
+
+/** The plain words for a failed start of a mapped tool. */
+export function windowsToolError(err: unknown): unknown {
+  return /ENOENT|not found/i.test(String((err as { message?: unknown })?.message ?? err)) ? new Error(NEEDS_GIT_TOOLS) : err
+}
+
+/**
+ * `run` that, on Windows only, starts a Unix tool (mkdir, rm, mv, sh and so on) from Git for Windows' usr\bin folder
+ * (found once through `git --exec-path`), and says so plainly when that isn't there. Other systems, and git itself: `run` unchanged.
+ */
+export function withWindowsTools(run: Host['run'], platform: PlatformSource = nodePlatform(), now: () => number = () => Date.now(), parentPath?: () => Promise<string | undefined>): Host['run'] {
+  if (typeof platform === 'string' && platform !== 'win32') return run
+  const map = windowsToolMapper(run, platform, now, parentPath)
+  return async (argv, init) => {
+    const m = await map(argv, init)
+    if (!m.mapped) return run(argv, init)
+    return run(m.argv, m.init).catch(err => { throw windowsToolError(err) })
   }
 }
