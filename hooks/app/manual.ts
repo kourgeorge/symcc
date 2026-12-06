@@ -207,8 +207,10 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   • A worker gets only its task, its folder, its allowed files and the test sets' commands.
     It can't see the board or this chat. In its own folder it may use any git that only
     changes its own branch, index and files (commit, merge, rebase, reset, fetch...); push,
-    pull, other branches, worktree, config, remotes, tags, stash and gc are refused. In a
-    scratch repository under /tmp any git is fine but a push to main or master or a forced one.
+    pull, other branches, worktree, config, remotes, tags, stash and gc are refused. Outside
+    every project (like a scratch repository under /tmp) any git is fine but a push to main or
+    master, a forced push, your global git settings (config --global/--system/--file) and saved
+    passwords (git credential).
   • A resumed or retried task starts over with a fresh worker.
   • A worker's edit of a file outside its list is refused and recorded as a request;
     the worker then stops. The task waits for you: ${features.panel ? `on its page press Allow (the files
