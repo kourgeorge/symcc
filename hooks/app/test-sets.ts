@@ -2,7 +2,7 @@
 // is saved. The rows, the checks and the refusal words are in core/test-sets-page.ts; a save goes through ownerSettings,
 // so the board's sets and a project's sets are limited and tidied as the settings tool does it.
 import { type TestSetEdit, type TestSetField, TEST_SET_FIELDS, editTestSets, fieldEditText, replaceTestSets, setsOfScope, testSetsInput, testSetsRawText, type TestSetsSource, type TestSetsResult } from '../core/test-sets-page'
-import type { TestSet } from '../core/board-file'
+import type { TestSet } from '../core/test-sets'
 import { load } from './store'
 import { ownerSettings } from './tools'
 import type { Host } from '../host'

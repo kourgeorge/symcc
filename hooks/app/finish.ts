@@ -9,7 +9,7 @@ import type { TurnLimit } from './merge-line'
 import { timedOutRetryNote } from '../core/test-timeout'
 import { withRunTests } from '../core/run-tests'
 import { logNeedsFiles } from './evidence'
-import { runChecker, checkerName, STOPPED_AGAIN } from './checker'
+import { runChecker, checkerName, STOPPED_AGAIN, turnEndWhy } from './checker'
 import { S, type Worker, checkerNotReady, finishing, stopped, movedAway, adoptedCheckers, askedWorkers } from './state'
 import { type Host, type HostAgent } from '../host'
 import { load, change, now, path, safeWrite } from './store'
@@ -185,16 +185,7 @@ async function changedMeanwhile(host: Host, t: SymccTask, b: Board, r: CheckResu
  * Why a try whose turn ended on an API error or a refusal failed: "the worker's turn ended on an error", or "the model refused: <its explanation>".
  * T-928: when the host knows the session's error (`end.error`), it is said ("… ended on an error: <it>"), and a usage or provider limit is named so.
  */
-export function endFailure(end: TurnEnd): string {
-  if (end.reason === 'error') {
-    // its last full stop goes, as the note is followed by "; nothing was checked …" or ", so …"
-    const said = cutLine(String(end.error ?? '').replace(/\s+/g, ' ').trim(), 300).replace(/\.+$/, '')
-    if (!said) return "the worker's turn ended on an error (retries used up or the context limit)"
-    return `the worker's turn ended on an error${isUsageLimit(said) ? ' (usage limit)' : ''}: ${said}`
-  }
-  const said = [end.refusal?.category, end.refusal?.explanation].filter(Boolean).join(': ')
-  return `the model refused to go on${said ? ` (${cutLine(said, 300)})` : ''}`
-}
+export const endFailure = (end: TurnEnd): string => turnEndWhy(end, "the worker's turn")
 
 /** What the lead is told when a worker asked a question (ask_owner) and its task now waits for the owner. */
 /** Where a plain question says the owner may answer too: on the board, or by writing in the chat app (S.chat). */
