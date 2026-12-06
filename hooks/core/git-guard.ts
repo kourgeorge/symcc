@@ -683,14 +683,20 @@ export function gitPlaces(command: string, cwd: string | undefined): string[] | 
   const cs: string[] = []
   try {
     const commands: string[][] = []
-    splitCommands(joined, commands, { left: 20 * joined.length + 100_000 })
+    // one budget for all reads (T-1486), so many evals can't make it slow
+    const budget = { left: 20 * joined.length + 100_000 }
+    splitCommands(joined, commands, budget)
     for (let n = 0; n < commands.length; n++) {
       const words = commands[n]!
       // the text after `sh -c` or `eval` is commands again
       for (let k = 0; k < words.length; k++) {
         const w = nameOf(words[k]!)
-        if (SHELLS.has(w) && words[k + 1] === '-c' && words[k + 2] !== undefined) splitCommands(words[k + 2]!, commands, { left: 20 * joined.length + 100_000 })
-        else if (w === 'eval') splitCommands(words.slice(k + 1).join(' '), commands, { left: 20 * joined.length + 100_000 })
+        if (SHELLS.has(w) && words[k + 1] === '-c' && words[k + 2] !== undefined) splitCommands(words[k + 2]!, commands, budget)
+        else if (w === 'eval') {
+          // the words after it are read in the new command, not again here
+          splitCommands(words.slice(k + 1).join(' '), commands, budget)
+          break
+        }
       }
       const k = words.findIndex(w => nameOf(w) === 'git')
       if (k < 0) continue
