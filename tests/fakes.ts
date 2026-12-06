@@ -28,14 +28,8 @@ const host = globalThis as unknown as { setTimeout(fn: () => void, ms: number): 
 /** Waits `ms` of real time, for work the plugin does in the background (a few ms at a time). */
 export const pause = (ms: number) => new Promise<void>(r => host.setTimeout(r, ms))
 
-/** T-1247: the lock's `sh -c 'ln "$1" "$2" && rm -f "$1"' sh TMP LOCK` as the plain `ln TMP LOCK` a fake machine knows; any other command as it is. */
-export const linkArgv = (argv: readonly string[]): string[] =>
-  argv[0] === 'sh' && argv[1] === '-c' && argv[2]?.startsWith('ln "$1"')
-    ? ['ln', argv[4]!, argv[5]!]
-    // T-1446: the board save's `sh -c 'mv -f "$1" "$2" && rm -f "$3"' sh TMP FILE LOCK` as `mv -f TMP FILE LOCK` (the fake also drops LOCK)
-    : argv[0] === 'sh' && argv[1] === '-c' && argv[2]?.startsWith('mv -f "$1"')
-      ? ['mv', '-f', argv[4]!, argv[5]!, argv[6]!]
-      : [...argv]
+/** T-1463: the lock and the board save use plain `ln`, `mv` and `rm` now, so a command is a copy of itself. */
+export const linkArgv = (argv: readonly string[]): string[] => [...argv]
 
 /** Prints to the test's output. */
 export const print = (...a: unknown[]) => host.console.log(...a)

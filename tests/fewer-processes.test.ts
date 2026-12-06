@@ -17,11 +17,10 @@ function lockWorld(failures: number) {
   const { host } = fakeHost({ fs: memoryFs(files), session: { id: async () => 'a', repo: async () => ({ root: ROOT }), root: async () => ROOT } })
   host.run = async argv => {
     calls.push([...argv])
-    if (argv[0] === 'sh') {
-      const [tmp, lock] = [argv[4]!, argv[5]!]
+    if (argv[0] === 'ln') {
+      const [tmp, lock] = [argv[1]!, argv[2]!]
       if (left-- > 0) return done({ exitCode: 1, stderr: 'File exists' })
       files.set(lock, files.get(tmp)!)
-      files.delete(tmp)
       return done()
     }
     if (argv[0] === 'rm') for (const a of argv.slice(1)) files.delete(a)
@@ -30,12 +29,11 @@ function lockWorld(failures: number) {
   return { host, files, calls }
 }
 
-test('T-1247: taking the lock runs one process and leaves no temp file', async () => {
+test('T-1463: taking the lock runs ln then rm and leaves no temp file', async () => {
   S.root = ROOT
   const { host, files, calls } = lockWorld(0)
   const mine = await takeLock(host)
-  expect(calls.length).toBe(1)
-  expect(calls[0]![0]).toBe('sh')
+  expect(calls.map(c => c[0])).toEqual(['ln', 'rm'])
   expect([...files.keys()]).toEqual([`${ROOT}/${S.N.lockFile}`])
   await dropLock(host, mine)
 })
@@ -46,14 +44,14 @@ test('T-1247: a failed ln leaves the temp file for the retry', async () => {
   const tmpSeen: boolean[] = []
   const run = host.run
   host.run = async argv => {
-    if (argv[0] === 'sh') tmpSeen.push(files.has(argv[4]!))
+    if (argv[0] === 'ln') tmpSeen.push(files.has(argv[1]!))
     return run(argv)
   }
   await takeLock(host)
-  // both tries found the temp file; the first failed, so nothing removed it; the second one took the lock and its sh removed it
+  // both tries found the temp file; the first failed, so nothing removed it; after the second took the lock, one rm removed it
   expect(tmpSeen).toEqual([true, true])
-  expect(calls.filter(c => c[0] === 'sh').length).toBe(2)
-  expect(calls.filter(c => c[0] === 'rm').length).toBe(0)
+  expect(calls.filter(c => c[0] === 'ln').length).toBe(2)
+  expect(calls.filter(c => c[0] === 'rm').length).toBe(1)
   expect([...files.keys()]).toEqual([`${ROOT}/${S.N.lockFile}`])
 })
 
@@ -98,19 +96,9 @@ function changeWorld(mvFails = false) {
   const { host } = fakeHost({ fs: memoryFs(files), session: { id: async () => 'a', repo: async () => ({ root: ROOT }), root: async () => ROOT } })
   host.run = async argv => {
     calls.push([...argv])
-    if (argv[0] === 'sh' && argv[2]!.startsWith('mv -f')) {
-      if (mvFails) return done({ exitCode: 1, stderr: 'disk full' })
-      files.set(argv[5]!, files.get(argv[4]!)!)
-      files.delete(argv[4]!)
-      files.delete(argv[6]!)
-      return done()
-    }
-    if (argv[0] === 'sh') {
-      files.set(argv[5]!, files.get(argv[4]!)!)
-      files.delete(argv[4]!)
-      return done()
-    }
+    if (argv[0] === 'ln') files.set(argv[2]!, files.get(argv[1]!)!)
     if (argv[0] === 'mv') {
+      if (mvFails) return done({ exitCode: 1, stderr: 'disk full' })
       files.set(argv[3]!, files.get(argv[2]!)!)
       files.delete(argv[2]!)
     }
@@ -120,12 +108,17 @@ function changeWorld(mvFails = false) {
   return { host, files, calls, lock, board }
 }
 
-test('T-1446: one change runs two processes (take the lock; rename and release)', async () => {
+test('T-1463: one change runs no sh: ln, rm (temp), mv, rm (lock)', async () => {
   S.root = ROOT
   const { host, files, calls, lock, board } = changeWorld()
+  await change(host, b => b) // the first one also runs a one-time start-up probe
   calls.length = 0
   await change(host, b => b)
-  expect(calls.filter(c => c.some(a => a.includes('/.symcc/'))).length).toBe(2)
+  expect(calls.some(c => c[0] === 'sh')).toBe(false)
+  expect(calls.filter(c => c[0] !== 'git').map(c => c[0])).toEqual(['ln', 'rm', 'mv', 'rm'])
+  expect(calls[1]![2]!.includes('.tmp')).toBe(true)
+  expect(calls[3]![2]).toBe(lock)
+  expect([...files.keys()].some(k => k.includes('.tmp'))).toBe(false)
   expect(files.has(lock)).toBe(false)
   expect(files.has(board)).toBe(true)
 })
@@ -150,14 +143,13 @@ test('T-1446: a lock another holder took meanwhile is left alone', async () => {
   })
   expect(files.get(lock)).toBe('someone else')
   expect(calls.some(c => c[0] === 'rm' && c.includes(lock))).toBe(false)
-  expect(calls.some(c => c[0] === 'sh' && c[2]!.startsWith('mv -f'))).toBe(false)
 })
 
 test('T-1457: a link that fails with no lock present says why, not "busy"', async () => {
   S.root = ROOT
   const { host } = lockWorld(1000)
   const run = host.run
-  host.run = async argv => (argv[0] === 'sh' ? done({ exitCode: 1, stderr: "ln: failed to create hard link 'x': Invalid argument" }) : run(argv))
+  host.run = async argv => (argv[0] === 'ln' ? done({ exitCode: 1, stderr: "ln: failed to create hard link 'x': Invalid argument" }) : run(argv))
   const t0 = Date.now()
   const msg = await takeLock(host).catch((e: Error) => e.message)
   expect(msg).toContain("ln: failed to create hard link 'x': Invalid argument")
