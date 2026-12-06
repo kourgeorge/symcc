@@ -26,7 +26,8 @@ while [ $# -gt 0 ]; do
     *) echo "build-copilot: unknown option $1 (see --help)" >&2; exit 2 ;;
   esac
 done
-command -v bun >/dev/null 2>&1 || { echo "build-copilot: bun is not on PATH." >&2; exit 2; }
+. "$(dirname "$0")/find-bun.sh"
+need_bun build-copilot
 
 if [ "$check" = 1 ]; then
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/symcc-copilot-check.XXXXXX")
