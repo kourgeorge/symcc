@@ -42,8 +42,12 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/symcc-test-files.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
 # A real copy, not symlinks: `claude plugin test` refuses hooks that point outside the folder.
-rsync -a --exclude=/.git --exclude=/.symcc --exclude=/.scratch --exclude=node_modules \
-  --exclude='/tests/*.test.ts' --exclude='/tests/*.test.tsx' "$root/" "$tmp/plugin/"
+mkdir "$tmp/plugin"
+# Git for Windows includes tar, but does not include rsync.
+(cd "$tmp" && tar -cf plugin.tar --exclude='./.git' --exclude='./.symcc' \
+  --exclude='./.scratch' --exclude='node_modules' --exclude='./tests/*.test.ts' \
+  --exclude='./tests/*.test.tsx' -C "$root" .)
+(cd "$tmp" && tar -xf plugin.tar -C plugin)
 for f in $files; do
   cp "$root/$f" "$tmp/plugin/$f"
 done

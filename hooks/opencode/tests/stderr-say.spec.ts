@@ -5,6 +5,8 @@
 // (stderrSay, host.ts) must leave no uncaught error or unhandled rejection. The old stream write is run the same way
 // first, to show the setup does make the error. Run with bun test (scripts/test-opencode-host.sh), as it needs processes.
 import { test, expect } from 'bun:test'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { mkdtemp, readFile, rm, writeFile, realpath } from 'node:fs/promises'
 import { runCommand } from '../../../hosts/node/host'
 import { PLUGIN_ROOT } from '../host'
@@ -22,7 +24,7 @@ setTimeout(() => appendFileSync(out, 'done\\n'), 900)
 
 /** Runs the child with a stderr pipe nobody reads any more; what it noted about errors. */
 async function run(how: 'symcc' | 'stream'): Promise<string> {
-  const base = await realpath(await mkdtemp('/tmp/symcc-stderr-say-'))
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-stderr-say-')))
   try {
     await writeFile(`${base}/child.ts`, CHILD(how))
     await writeFile(`${base}/out.txt`, '')

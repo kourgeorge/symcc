@@ -15,6 +15,8 @@
 // scripts/install-opencode.sh links opencode/ into OpenCode's plugins folder. Also: hooks/opencode/ never imports Claude Code or hooks/claude/.
 import { partsText, splitBoard } from '../../core/board-parts'
 import { test, expect } from 'bun:test'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { mkdtemp, mkdir, readFile, lstat, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { addTask, emptyBoard, patchTask, find, withAgentStart, workerIdOf, tryTokens, blockedEditText, parseLead, whoDrives, leadText as symccLeadText, LEAD_STALE_MS } from '../../board'
 import { claimLead, enableHere } from '../../app/lead'
@@ -258,7 +260,7 @@ async function git(cwd: string, ...args: string[]) {
  * scratch folder is under /private/tmp (macOS), else the same path.
  */
 async function project() {
-  const base = await realpath(await mkdtemp('/tmp/symcc-oc-spec-'))
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-spec-')))
   const main = `${base}/proj`
   await mkdir(`${main}/src`, { recursive: true })
   await writeFile(`${main}/README.md`, 'hi\n')
@@ -529,7 +531,7 @@ test('T-860: a copy started in a subfolder of the main project is a folder with 
 }, TEST_MS)
 
 test('the scratch project ignores the owner\'s global git config: a global core.hooksPath pre-commit hook that fails never runs, and project() still commits', async () => {
-  const fake = await realpath(await mkdtemp('/tmp/symcc-oc-gitcfg-'))
+  const fake = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-gitcfg-')))
   const marker = `${fake}/hook-ran`
   await mkdir(`${fake}/hooks`, { recursive: true })
   await writeFile(`${fake}/hooks/pre-commit`, `#!/bin/sh\ntouch '${marker}'\nexit 1\n`)
@@ -606,7 +608,7 @@ test("no model (none, inherit, default) runs on the lead's current model for a w
     expect(opencodeModel('opencode/big-pickle', kind, gpt)).toEqual({ providerID: 'opencode', id: 'big-pickle' })
   }
   const f = fakeSessions(0)
-  const base = await realpath(await mkdtemp('/tmp/symcc-oc-leadmodel-'))
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-leadmodel-')))
   const main = `${base}/proj`
   const wt = `${main}/.symcc/worktrees/T-1`
   await mkdir(wt, { recursive: true })
@@ -657,7 +659,7 @@ test("no model (none, inherit, default) runs on the lead's current model for a w
 
 test('T-656: an OpenCode agent that handed back gets one follow-up prompt in its own session (the debrief); its end reaches onEnd again with only that turn\'s tokens and cost', async () => {
   const f = fakeSessions(0)
-  const base = await realpath(await mkdtemp('/tmp/symcc-oc-follow-'))
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-follow-')))
   try {
     const ends: { id: string; end: unknown }[] = []
     const agents = opencodeAgents(f.api, { dir: base, onEnd: (id, end) => void ends.push({ id, end }), pollMs: 5, waitMs: WAIT_MS })
@@ -683,7 +685,7 @@ test('T-656: an OpenCode agent that handed back gets one follow-up prompt in its
 
 test('an OpenCode session agent: create (child of the lead) -> move into its folder, waited for -> prompt once symcc recorded it -> its end reaches onEnd with tokens and the final text; an interrupt ends one as aborted', async () => {
   const f = fakeSessions(2)
-  const base = await realpath(await mkdtemp('/tmp/symcc-oc-agents-'))
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-agents-')))
   const main = `${base}/proj`
   const wt = `${main}/.symcc/worktrees/T-1`
   await mkdir(wt, { recursive: true })
@@ -757,7 +759,7 @@ test('stopped while its first prompt is still landing: it ends once as aborted, 
       return f.api.prompt(input)
     },
   }
-  const main = await realpath(await mkdtemp('/tmp/symcc-oc-stop-'))
+  const main = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-stop-')))
   try {
     const ends: string[] = []
     const agents = opencodeAgents(api, { dir: main, lead: () => f.lead(main), onEnd: (_id, end) => void ends.push(end.end.reason), pollMs: 5, waitMs: WAIT_MS })
@@ -1688,7 +1690,7 @@ test('/symcc-disable then /symcc-enable through OpenCode\'s commands in the lead
 
 test('T-844: /symcc-init through OpenCode\'s commands: a folder with no board stays off and points to /symcc-init; init makes .symcc there (a parent repo is not used), writes the open-now mark for this session once, and a second init changes nothing', async () => {
   reset()
-  const base = await realpath(await mkdtemp('/tmp/symcc-oc-init-'))
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-init-')))
   try {
     // the parent folder is a git repo; the project folder under it has its own .git
     await git(base, 'init', '-q', '-b', 'main')
@@ -1790,7 +1792,7 @@ test('the TUI\'s view file (T-466, R6): each publish writes .symcc/view.json; /s
 }, LONG_TEST_MS)
 
 test('scripts/install-opencode.sh (T-467) links opencode/ into OpenCode\'s plugins folder: for the user (XDG_CONFIG_HOME) or one project (--project), never over a real folder, and --remove takes it away', async () => {
-  const base = await realpath(await mkdtemp('/tmp/symcc-oc-install-'))
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-install-')))
   try {
     const script = `${PLUGIN_ROOT}/scripts/install-opencode.sh`
     const env = { XDG_CONFIG_HOME: `${base}/config`, HOME: `${base}/home`, PATH: '/usr/bin:/bin' }
@@ -1820,7 +1822,7 @@ test('scripts/install-opencode.sh (T-467) links opencode/ into OpenCode\'s plugi
 }, TEST_MS)
 
 test('scripts/install-opencode.sh warns when the opencode on PATH is older than 2.3 (1.x and 2.0-2.2), not for 2.3 or newer, and still links', async () => {
-  const base = await realpath(await mkdtemp('/tmp/symcc-oc-install-version-'))
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-install-version-')))
   try {
     const script = `${PLUGIN_ROOT}/scripts/install-opencode.sh`
     await mkdir(`${base}/bin`, { recursive: true })

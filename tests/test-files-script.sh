@@ -10,12 +10,36 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
+# Normalize native Windows TMPDIR paths for shell comparisons and redirections.
+tmp="$(cd "$tmp" && pwd)"
 trap 'rm -rf "$tmp"' EXIT
 fails=0
 bad() { echo "FAIL: $1"; fails=$((fails + 1)); }
 
 proj="$tmp/proj"
-rsync -a --exclude=/.git --exclude=/.symcc --exclude=/.scratch --exclude=node_modules "$here/" "$proj/"
+mkdir "$proj"
+# Keep the archive name relative: GNU tar treats Windows drive letters as remote hosts.
+(cd "$tmp" && tar -C "$here" -cf project.tar --exclude='./.git' --exclude='./.symcc' --exclude='./.scratch' --exclude='node_modules' . && tar -C "$proj" -xf project.tar) || exit 1
+# Fail if the runner tries to use rsync, including on machines that have it installed.
+mkdir "$tmp/bin"
+printf '#!/bin/sh\nexit 99\n' > "$tmp/bin/rsync"
+chmod +x "$tmp/bin/rsync"
+# Inspect the archive itself, before extraction or deletion, to catch unselected tests
+# consuming temporary disk space. A large fixture makes that regression meaningful.
+dd if=/dev/zero of="$proj/tests/zz-unselected.test.tsx" bs=1048576 count=32 2>/dev/null
+real_tar="$(command -v tar)"; export real_tar
+tar_check="$tmp/tar-check"; export tar_check
+cat > "$tmp/bin/tar" <<'EOF'
+#!/bin/sh
+"$real_tar" "$@" || exit $?
+case "$1:$2" in
+  -cf:plugin.tar)
+    "$real_tar" -tf "$2" > "$tar_check"
+    ;;
+esac
+EOF
+chmod +x "$tmp/bin/tar"
+PATH="$tmp/bin:$PATH"; export PATH
 cat > "$proj/tests/zz-pass.test.ts" <<'EOF'
 import { expect, test } from 'claude-code/testing'
 test('zz the passing probe', () => { expect(1 + 1).toBe(2) })
@@ -29,8 +53,20 @@ runs="$tmp/runs"; mkdir "$runs"
 
 out="$(TMPDIR="$runs" sh "$script" tests/zz-pass.test.ts 2>&1)"; code=$?
 [ "$code" -eq 0 ] || bad "one passing file: expected exit 0, got $code: $out"
+[ -f "$tar_check" ] || bad "the plugin archive was not inspected"
+if [ -f "$tar_check" ] && grep -Eq 'zz-(unselected\.test\.tsx|pass\.test\.ts)' "$tar_check"; then
+  bad "test file was included in the plugin archive instead of copied separately"
+fi
 echo "$out" | grep -q "zz the passing probe" || bad "one passing file: its test was not shown: $out"
 echo "$out" | grep -q "Ran 1 test across 1 file" || bad "one passing file: more than that file ran: $out"
+
+# GNU tar treats drive-letter archive names as remote hosts; exercise a native TMPDIR on Windows.
+if command -v cygpath >/dev/null 2>&1; then
+  native_runs="$(cygpath -m "$runs")"
+  out="$(TMPDIR="$native_runs" sh "$script" zz-pass.test.ts 2>&1)"; code=$?
+  [ "$code" -eq 0 ] || bad "native Windows TMPDIR: expected exit 0, got $code: $out"
+  echo "$out" | grep -q "Ran 1 test across 1 file" || bad "native Windows TMPDIR: selected test did not run: $out"
+fi
 
 out="$(TMPDIR="$runs" sh "$script" zz-fail.test.ts 2>&1)"; code=$?
 [ "$code" -ne 0 ] || bad "one failing file: expected a non-zero exit: $out"
