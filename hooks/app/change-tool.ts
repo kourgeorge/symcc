@@ -19,6 +19,7 @@ import { haltChecker } from './checker'
 import { moveStage } from './move'
 import { boardAnswered } from './questions'
 import { clean } from '../core/text'
+import { asksAllow } from '../core/questions'
 import { withOwnerAnswer } from '../core/lead-notes'
 import { backlogMovedText } from '../core/run-now'
 import { type In, str, list, taskOrThrow } from './tool-args'
@@ -140,7 +141,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   }
   // T-1360: the owner's pick on a file request, given as a chat answer (the question form's Allow / Don't allow): as the board's buttons
   const filesPick = str(a.answer)?.trim().replace(/[.!]$/, '').replace(/’/g, "'").toLowerCase()
-  if (t.status === 'waiting' && (t.ask?.files?.length || t.ask?.git) && (filesPick === 'allow' || filesPick === "don't allow")) return filesPick === 'allow' ? allowAskedFiles($, t.id, false) : refuseAskedFiles($, t.id)
+  if (t.status === 'waiting' && asksAllow(t.ask) && (filesPick === 'allow' || filesPick === "don't allow")) return filesPick === 'allow' ? allowAskedFiles($, t.id, false) : refuseAskedFiles($, t.id)
   // An answer to a task that no longer waits (the owner answered on the board first): change nothing at all.
   if (str(a.answer)?.trim() && t.status !== 'waiting') return alreadyAnsweredText(t, a)
   const role = str(a.role)?.trim() ? checkRole(await loadRoles($), str(a.role)!) : undefined

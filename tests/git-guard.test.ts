@@ -301,6 +301,14 @@ test("T-1062, T-1478: the folders a worker's git runs in: the shell's, each cd's
   expect(gitPlaces('cd /tmp/x && git a; git b', WT)).toEqual([WT, '/tmp/x'])
   expect(gitPlaces('cd /tmp/x && git init && git commit', WT)).toEqual(['/tmp/x'])
   expect(gitPlaces('cd /tmp/x; git commit', undefined)).toBe(undefined)
+  // T-1489: a pipe, a quoted new line, a here-document or a $(...) after the cd is no separator
+  expect(gitPlaces(`cd ${WT} && git diff --stat | tail -3 && git commit -q -m x`, ROOT)).toEqual([WT])
+  expect(gitPlaces(`cd ${WT} && git commit -q -m "a\n\nb"`, ROOT)).toEqual([WT])
+  expect(gitPlaces(`cd ${WT} && git commit -q -F - <<'EOF'\na; b\n\nc\nEOF`, ROOT)).toEqual([WT])
+  expect(gitPlaces(`cd ${WT} && git commit -q -m "$(echo a; echo b)"`, ROOT)).toEqual([WT])
+  expect(gitPlaces(`cd ${WT} && git diff | tail -3; git log`, ROOT)).toEqual([ROOT, WT])
+  expect(gitPlaces(`cd ${WT} && git commit -F - <<EOF\nx\nEOF\ngit status`, ROOT)).toEqual([ROOT, WT])
+  expect(gitPlaces(`cd ${WT} && git log &`, ROOT)).toEqual([ROOT, WT])
   // git's own -C <commit> and a quoted -C are no folder
   expect(gitPlaces('git commit -C HEAD~1', WT)).toEqual([WT])
   expect(gitPlaces('git diff -C HEAD~1 && git commit -am x', WT)).toEqual([WT])
@@ -317,6 +325,11 @@ test("T-1062, T-1478: the folders a worker's git runs in: the shell's, each cd's
   expect(gitPlaces('cd src && git commit -m x', undefined)).toBe(undefined)
   for (const c of ['cd \\\n/x && git commit', 'cd && git commit', 'cd - && git commit', 'cd ~ && git commit', 'cd $X && git commit', 'popd; git commit', 'cd -P /x && git commit', 'git -C $D commit', 'cd a/../b && git commit'])
     expect([c, gitPlaces(c, WT)]).toEqual([c, c.startsWith('cd \\') ? ['/x'] : undefined])
+  // T-1486: many evals share one read budget, so they are fast and too many give undefined
+  const t0 = Date.now()
+  expect(gitPlaces('eval '.repeat(22) + 'git commit -m x', WT)).toEqual([WT])
+  expect(gitPlaces('eval '.repeat(2000) + 'git commit -m x', WT)).toBe(undefined)
+  expect(Date.now() - t0).toBeLessThan(100)
   expect(shellCwd('/x')).toBe('/x')
   expect(shellCwd('x')).toBe(undefined)
   expect(shellCwd(undefined)).toBe(undefined)
