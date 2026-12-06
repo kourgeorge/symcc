@@ -7,6 +7,8 @@ export type WebviewState = {
   draft?: string
   /** Task id currently inspected in the Now inline task timeline panel. */
   selectedTask?: string | null
+  /** Explicit user open/collapsed state for the Now Task timeline panel (`null`/undefined = default). */
+  timelineOpen?: boolean | null
 }
 
 export type StateApi = {
@@ -21,6 +23,8 @@ export type WebviewStateStore = {
   setDraft: (text: string) => void
   getSelectedTask: () => string | null
   setSelectedTask: (id: string | null) => void
+  getTimelineOpen: () => boolean | null
+  setTimelineOpen: (open: boolean | null) => void
 }
 
 export function normalizeWebviewState(raw: unknown): WebviewState {
@@ -33,6 +37,9 @@ export function normalizeWebviewState(raw: unknown): WebviewState {
     out.selectedTask = trimmed ? trimmed : null
   } else if (record.selectedTask === null) {
     out.selectedTask = null
+  }
+  if (typeof record.timelineOpen === 'boolean' || record.timelineOpen === null) {
+    out.timelineOpen = record.timelineOpen
   }
   return out
 }
@@ -64,7 +71,8 @@ export function createWebviewStateStore(api?: StateApi): WebviewStateStore {
     const merged: WebviewState = { ...current }
     if ('draft' in next) merged.draft = typeof next.draft === 'string' ? next.draft : ''
     if ('selectedTask' in next) merged.selectedTask = typeof next.selectedTask === 'string' ? next.selectedTask : null
-    if (merged.draft === current.draft && merged.selectedTask === current.selectedTask) return { ...current }
+    if ('timelineOpen' in next) merged.timelineOpen = typeof next.timelineOpen === 'boolean' ? next.timelineOpen : null
+    if (merged.draft === current.draft && merged.selectedTask === current.selectedTask && merged.timelineOpen === current.timelineOpen) return { ...current }
     current = merged
     writeApiState(api, current)
     return { ...current }
@@ -80,6 +88,10 @@ export function createWebviewStateStore(api?: StateApi): WebviewStateStore {
     getSelectedTask: () => current.selectedTask ?? null,
     setSelectedTask: (id: string | null) => {
       patch({ selectedTask: id })
+    },
+    getTimelineOpen: () => (typeof current.timelineOpen === 'boolean' ? current.timelineOpen : null),
+    setTimelineOpen: (open: boolean | null) => {
+      patch({ timelineOpen: open })
     },
   }
 }

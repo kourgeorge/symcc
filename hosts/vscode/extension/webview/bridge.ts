@@ -55,6 +55,8 @@ export const getDraft = (): string => stateStore.getDraft()
 export const setDraft = (text: string): void => stateStore.setDraft(text)
 export const getSelectedTask = (): string | null => stateStore.getSelectedTask()
 export const setSelectedTask = (id: string | null): void => stateStore.setSelectedTask(id)
+export const getTimelineOpen = (): boolean | null => stateStore.getTimelineOpen()
+export const setTimelineOpen = (open: boolean | null): void => stateStore.setTimelineOpen(open)
 
 /** Which view this webview is: the board panel, or the sidebar in the activity bar (the extension's page says). */
 export const surface: 'panel' | 'side' = document.body.dataset.surface === 'side' ? 'side' : 'panel'

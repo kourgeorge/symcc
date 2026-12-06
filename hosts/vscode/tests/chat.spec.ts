@@ -115,11 +115,15 @@ type TimelineExports = {
     onOpenBoard: (id: string) => void
     onJumpChat?: (chatKey: string) => void
     stacked?: boolean
+    timelineOpen?: boolean | null
+    onTimelineOpenChange?: (open: boolean) => void
   }) => Renderable
 }
 
 let composerText = ''
 let runEffects = false
+let hookSlots: unknown[] | null = null
+let hookIndex = 0
 const setTextCalls: string[] = []
 const sendCalls: string[] = []
 const askCalls: Record<string, unknown>[] = []
@@ -138,7 +142,16 @@ function loadChat(): Promise<ChatExports> {
         makeElement(type, { ...(props ?? {}), children: children.length <= 1 ? children[0] : children }),
       createContext: <T,>(value: T) => ({ _currentValue: value, Provider: ({ children }: { children?: Renderable }) => children ?? null }),
       useContext: <T,>(ctx: { _currentValue: T }) => ctx._currentValue,
-      useState: <T,>(init: T | (() => T)) => [typeof init === 'function' ? (init as () => T)() : init, () => undefined] as const,
+      useState: <T,>(init: T | (() => T)) => {
+        if (!hookSlots) return [typeof init === 'function' ? (init as () => T)() : init, () => undefined] as const
+        const idx = hookIndex++
+        if (!(idx in hookSlots)) hookSlots[idx] = typeof init === 'function' ? (init as () => T)() : init
+        const slots = hookSlots
+        const set = (next: T | ((prev: T) => T)) => {
+          slots[idx] = typeof next === 'function' ? (next as (prev: T) => T)(slots[idx] as T) : next
+        }
+        return [slots[idx] as T, set] as const
+      },
       useEffect: (fn: () => void) => {
         if (runEffects) fn()
       },
@@ -208,6 +221,8 @@ function loadChat(): Promise<ChatExports> {
       setDraft: () => undefined,
       getSelectedTask: () => null,
       setSelectedTask: () => undefined,
+      getTimelineOpen: () => null,
+      setTimelineOpen: () => undefined,
       surface: 'panel' as const,
     }
     const uiMock = {
@@ -678,27 +693,32 @@ describe('extension chat draft persistence across tab switches and webview recre
       },
     }
 
-    // First webview instance: type a draft and select a task before switching to Board
+    // First webview instance: type a draft, select a task, and collapse Task timeline before switching to Board
     const store1 = createWebviewStateStore(hostApi)
     expect(store1.getDraft()).toBe('')
     expect(store1.getSelectedTask()).toBeNull()
+    expect(store1.getTimelineOpen()).toBeNull()
     store1.setDraft('Keep this draft while checking Board')
     store1.setSelectedTask('T-45')
-    expect(store1.get()).toEqual({ draft: 'Keep this draft while checking Board', selectedTask: 'T-45' })
+    store1.setTimelineOpen(false)
+    expect(store1.get()).toEqual({ draft: 'Keep this draft while checking Board', selectedTask: 'T-45', timelineOpen: false })
 
     // Second webview instance (webview disposed and recreated by VS Code): hydrates prior state
     const store2 = createWebviewStateStore(hostApi)
     expect(store2.getDraft()).toBe('Keep this draft while checking Board')
     expect(store2.getSelectedTask()).toBe('T-45')
+    expect(store2.getTimelineOpen()).toBe(false)
 
-    // Clearing draft on submit keeps selectedTask intact
+    // Clearing draft on submit keeps selectedTask and timelineOpen intact
     store2.setDraft('')
-    expect(store2.get()).toEqual({ draft: '', selectedTask: 'T-45' })
+    expect(store2.get()).toEqual({ draft: '', selectedTask: 'T-45', timelineOpen: false })
 
     // Malformed persisted payload normalizes safely
     expect(normalizeWebviewState(null)).toEqual({})
-    expect(normalizeWebviewState({ draft: 123, selectedTask: '   ' })).toEqual({ selectedTask: null })
-    expect(normalizeWebviewState({ draft: 'ok', selectedTask: 'T-7' })).toEqual({ draft: 'ok', selectedTask: 'T-7' })
+    expect(normalizeWebviewState({ draft: 123, selectedTask: '   ', timelineOpen: 'yes' })).toEqual({ selectedTask: null })
+    expect(normalizeWebviewState({ draft: 'ok', selectedTask: 'T-7', timelineOpen: false })).toEqual({ draft: 'ok', selectedTask: 'T-7', timelineOpen: false })
+    expect(normalizeWebviewState({ timelineOpen: true })).toEqual({ timelineOpen: true })
+    expect(normalizeWebviewState({ timelineOpen: null })).toEqual({ timelineOpen: null })
 
     // Throwing host getState/setState never crashes and falls back to in-memory mirror
     const brokenStore = createWebviewStateStore({
@@ -966,6 +986,197 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(refBtn).toBeDefined()
     ;(refBtn!.props.onClick as () => void)()
     expect(jumpedToChat).toEqual(['c-45'])
+  })
+
+  test('Task timeline stays collapsed across live updates and preserves default open behavior', async () => {
+    const { TaskTimelinePanel } = await loadTimeline()
+    const { WorkViews } = await import('../extension/webview/App')
+
+    const makeLiveView = (opts: { stage: 'work' | 'tests'; extraEvent?: string; extraTask?: boolean }): PanelView => {
+      const task: PanelTask = {
+        id: 'T-45',
+        title: 'Webhook retry backoff',
+        status: 'doing',
+        kind: 'bug',
+        role: 'general',
+        try: 1,
+        max: 3,
+        timeline: [
+          { atMs: 1_700_000_000_000, kind: 'start', text: 'started' },
+          ...(opts.extraEvent ? [{ atMs: 1_700_000_005_000, kind: 'tool', text: opts.extraEvent }] : []),
+        ],
+        sessions: [{ id: 'cursor-1', label: 'worker · try 1', running: true }],
+        actions: [],
+      }
+      const extra: PanelTask[] = opts.extraTask
+        ? [{ id: 'T-46', title: 'Follow-up cleanup', status: 'todo', kind: 'feature', role: 'general', try: 0, max: 3, timeline: [], sessions: [], actions: [] }]
+        : []
+      const lane: PanelLane = {
+        id: 'T-45',
+        title: task.title,
+        kind: 'bug',
+        role: 'general',
+        try: 1,
+        max: 3,
+        stations: ['work', 'check', 'queue', 'tests', 'done'],
+        skipped: [],
+        at: opts.stage === 'tests' ? 3 : 0,
+        sinceMs: 1_700_000_000_000,
+        agentId: 'cursor-1',
+      }
+      return {
+        goal: 'Ship retries',
+        counts: { todo: extra.length, doing: 1, done: 0, needs: 0, running: 1 },
+        needs: [],
+        lanes: [lane],
+        next: extra.map(t => ({ id: t.id, title: t.title, kind: t.kind, role: t.role, ready: true })),
+        tasks: [task, ...extra],
+        news: [],
+        memory: [],
+        idle: { kind: 'running', text: '1 running' },
+      }
+    }
+
+    const findTimelineCollapsible = (tree: Renderable) =>
+      findVNode(tree, v => v.props.heading === 'Task timeline' && String(v.props.className ?? '').includes('is-timeline'))
+
+    // Default behavior preserved: open in wide layout, closed in narrow stacked layout unless a task is selected
+    const wideDefault = findTimelineCollapsible(
+      TaskTimelinePanel({
+        view: makeLiveView({ stage: 'work' }),
+        chat: [],
+        steps: {},
+        selectedTaskId: null,
+        onSelectTask: () => undefined,
+        onOpenBoard: () => undefined,
+      }),
+    )
+    expect(wideDefault?.props.open).toBe(true)
+
+    const stackedDefault = findTimelineCollapsible(
+      TaskTimelinePanel({
+        view: makeLiveView({ stage: 'work' }),
+        chat: [],
+        steps: {},
+        selectedTaskId: null,
+        onSelectTask: () => undefined,
+        onOpenBoard: () => undefined,
+        stacked: true,
+      }),
+    )
+    expect(stackedDefault?.props.open).toBe(false)
+
+    const stackedSelected = findTimelineCollapsible(
+      TaskTimelinePanel({
+        view: makeLiveView({ stage: 'work' }),
+        chat: [],
+        steps: {},
+        selectedTaskId: 'T-45',
+        onSelectTask: () => undefined,
+        onOpenBoard: () => undefined,
+        stacked: true,
+      }),
+    )
+    expect(stackedSelected?.props.open).toBe(true)
+
+    // Uncontrolled stateful renders: collapsing via vsc-collapsible-toggle stays collapsed across live updates
+    const renderStateful = (slots: unknown[], props: Parameters<TimelineExports['TaskTimelinePanel']>[0]) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return TaskTimelinePanel(props)
+      } finally {
+        hookSlots = null
+      }
+    }
+
+    const slots: unknown[] = []
+    const initialTree = renderStateful(slots, {
+      view: makeLiveView({ stage: 'work' }),
+      chat: [],
+      steps: { 'cursor-1': [{ atMs: 1_700_000_001_000, kind: 'tool', tool: 'read', status: 'running', text: 'retry.ts' }] },
+      selectedTaskId: 'T-45',
+      onSelectTask: () => undefined,
+      onOpenBoard: () => undefined,
+    })
+    const initialCollapsible = findTimelineCollapsible(initialTree)
+    expect(initialCollapsible?.props.open).toBe(true)
+    expect(initialCollapsible?.props.description).toBe('T-45 · work 1/5')
+
+    // User collapses "Task timeline"
+    const onToggle = initialCollapsible!.props.onVscCollapsibleToggle as (e: { detail: { open: boolean } }) => void
+    expect(typeof onToggle).toBe('function')
+    onToggle({ detail: { open: false } })
+
+    // Live updates arrive: stage advances, new timeline event, new worker step, new chat item, new task
+    const afterUpdateTree = renderStateful(slots, {
+      view: makeLiveView({ stage: 'tests', extraEvent: 'running test suite', extraTask: true }),
+      chat: [{ key: 'c-new', who: 'lead', atMs: 1_700_000_006_000, text: 'T-45 moved to tests.' }],
+      steps: { 'cursor-1': [{ atMs: 1_700_000_006_000, kind: 'tool', tool: 'shell', status: 'running', text: 'bun test' }] },
+      selectedTaskId: 'T-45',
+      onSelectTask: () => undefined,
+      onOpenBoard: () => undefined,
+    })
+    const afterUpdateCollapsible = findTimelineCollapsible(afterUpdateTree)
+    expect(afterUpdateCollapsible?.props.open).toBe(false)
+    expect(afterUpdateCollapsible?.props.description).toBe('T-45 · tests 4/5')
+
+    // User explicitly re-expands "Task timeline", and it stays open across another live update
+    ;(afterUpdateCollapsible!.props.onVscCollapsibleToggle as (e: { detail: { open: boolean } }) => void)({ detail: { open: true } })
+    const reExpandedTree = renderStateful(slots, {
+      view: makeLiveView({ stage: 'tests', extraEvent: 'all checks passed', extraTask: true }),
+      chat: [],
+      steps: {},
+      selectedTaskId: 'T-45',
+      onSelectTask: () => undefined,
+      onOpenBoard: () => undefined,
+    })
+    expect(findTimelineCollapsible(reExpandedTree)?.props.open).toBe(true)
+
+    // Controlled WorkViews + WebviewStateStore: collapse state survives live updates and view/tab remounts
+    let persisted: unknown = undefined
+    const hostApi = {
+      getState: () => persisted,
+      setState: <T,>(next: T) => {
+        persisted = next
+        return next
+      },
+    }
+    const store1 = createWebviewStateStore(hostApi)
+    const viewsBefore = WorkViews({
+      view: makeLiveView({ stage: 'work' }),
+      chat: [],
+      steps: {},
+      focus: null,
+      selectedTask: 'T-45',
+      onSelectTask: () => undefined,
+      timelineOpen: store1.getTimelineOpen(),
+      onTimelineOpenChange: open => store1.setTimelineOpen(open),
+      onJumpChat: () => undefined,
+      onSay: () => undefined,
+      onTask: () => undefined,
+    })
+    const viewsCollapsible = findTimelineCollapsible(viewsBefore)
+    expect(viewsCollapsible?.props.open).toBe(true)
+    ;(viewsCollapsible!.props.onVscCollapsibleToggle as (e: { detail: { open: boolean } }) => void)({ detail: { open: false } })
+    expect(store1.getTimelineOpen()).toBe(false)
+
+    // Simulated live update + remount (e.g., switching tabs or webview recreation)
+    const store2 = createWebviewStateStore(hostApi)
+    const viewsAfter = WorkViews({
+      view: makeLiveView({ stage: 'tests', extraEvent: 'live refresh', extraTask: true }),
+      chat: [{ key: 'c-2', who: 'lead', atMs: 1_700_000_010_000, text: 'T-45 running tests.' }],
+      steps: { 'cursor-1': [{ atMs: 1_700_000_010_000, kind: 'status', text: 'running' }] },
+      focus: null,
+      selectedTask: 'T-45',
+      onSelectTask: () => undefined,
+      timelineOpen: store2.getTimelineOpen(),
+      onTimelineOpenChange: open => store2.setTimelineOpen(open),
+      onJumpChat: () => undefined,
+      onSay: () => undefined,
+      onTask: () => undefined,
+    })
+    expect(findTimelineCollapsible(viewsAfter)?.props.open).toBe(false)
   })
 
   test('timeline styles follow DESIGN.md theme tokens and high-contrast border conventions', async () => {

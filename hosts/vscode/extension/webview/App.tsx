@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelLane, PanelMode, PanelNeed, PanelNews, PanelOrgMem, PanelScout, PanelSize, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../../protocol'
 import type { EditorSettings, ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep } from '../../steps'
-import { ask, getDraft, getSelectedTask, onMessage, setDraft, setSelectedTask, tell } from './bridge'
+import { ask, getDraft, getSelectedTask, getTimelineOpen, onMessage, setDraft, setSelectedTask, setTimelineOpen, tell } from './bridge'
 import { LeadChat, ReportResultBadge, useDismiss } from './chat'
 export { ReportResultBadge }
 import { GuidePage } from './guide'
@@ -127,6 +127,7 @@ export function App() {
   const [section, setSection] = useState<string | undefined>()
   const [draft, setDraftState] = useState<string>(() => getDraft())
   const [selectedTask, setSelectedTaskState] = useState<string | null>(() => getSelectedTask())
+  const [timelineOpen, setTimelineOpenState] = useState<boolean | null>(() => getTimelineOpen())
   const onDraftChange = useCallback((text: string) => {
     setDraftState(text)
     setDraft(text)
@@ -134,6 +135,10 @@ export function App() {
   const onSelectTask = useCallback((id: string) => {
     setSelectedTaskState(id)
     setSelectedTask(id)
+  }, [])
+  const onTimelineOpenChange = useCallback((open: boolean) => {
+    setTimelineOpenState(open)
+    setTimelineOpen(open)
   }, [])
   const go = useCallback((p: Page, at: { task?: string; section?: string } = {}) => {
     setPage(p)
@@ -168,6 +173,8 @@ export function App() {
         onDraftChange={onDraftChange}
         selectedTask={selectedTask}
         onSelectTask={onSelectTask}
+        timelineOpen={timelineOpen}
+        onTimelineOpenChange={onTimelineOpenChange}
         onSay={say}
         onTask={openTask}
       />
@@ -522,6 +529,8 @@ function Now({
   onDraftChange,
   selectedTask,
   onSelectTask,
+  timelineOpen,
+  onTimelineOpenChange,
   onSay,
   onTask,
 }: {
@@ -536,6 +545,8 @@ function Now({
   onDraftChange: (text: string) => void
   selectedTask: string | null
   onSelectTask: (id: string) => void
+  timelineOpen: boolean | null
+  onTimelineOpenChange: (open: boolean) => void
   onSay: Say
   onTask: (id: string) => void
 }) {
@@ -580,6 +591,8 @@ function Now({
           focus={focus}
           selectedTask={selectedTask}
           onSelectTask={onSelectTask}
+          timelineOpen={timelineOpen}
+          onTimelineOpenChange={onTimelineOpenChange}
           onJumpChat={jumpChat}
           onSay={onSay}
           onTask={onTask}
@@ -606,6 +619,8 @@ export function WorkViews({
   focus,
   selectedTask,
   onSelectTask,
+  timelineOpen,
+  onTimelineOpenChange,
   onJumpChat,
   onSay,
   onTask,
@@ -617,6 +632,8 @@ export function WorkViews({
   focus: Focus | null
   selectedTask: string | null
   onSelectTask: (id: string) => void
+  timelineOpen?: boolean | null
+  onTimelineOpenChange?: (open: boolean) => void
   onJumpChat: (chatKey: string) => void
   onSay: Say
   onTask: (id: string) => void
@@ -656,6 +673,8 @@ export function WorkViews({
         onOpenBoard={onTask}
         onJumpChat={onJumpChat}
         stacked={stacked}
+        timelineOpen={timelineOpen}
+        onTimelineOpenChange={onTimelineOpenChange}
       />
       <Collapsible heading="Running" open={!stacked} className="view">
         {!!view.counts.running && (

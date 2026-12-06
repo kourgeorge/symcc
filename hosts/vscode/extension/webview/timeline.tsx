@@ -404,6 +404,8 @@ export function TaskTimelinePanel({
   onOpenBoard,
   onJumpChat,
   stacked = false,
+  timelineOpen,
+  onTimelineOpenChange,
 }: {
   view: PanelView
   chat: readonly ChatItem[]
@@ -413,8 +415,11 @@ export function TaskTimelinePanel({
   onOpenBoard: (id: string) => void
   onJumpChat?: (chatKey: string) => void
   stacked?: boolean
+  timelineOpen?: boolean | null
+  onTimelineOpenChange?: (open: boolean) => void
 }) {
   const now = useNow(1000)
+  const [localOpen, setLocalOpen] = useState<boolean | null>(null)
   const ordered = prioritizedTasks(view)
   if (!ordered.length) return null
   const task = (selectedTaskId ? view.tasks.find(t => t.id === selectedTaskId) : undefined) ?? ordered[0]!
@@ -424,11 +429,18 @@ export function TaskTimelinePanel({
   const runningSession = task.sessions.find(s => s.running) ?? task.sessions[0]
   const refs = taskConversationRefs(task.id, chat)
   const stageBadge = stageShortLabel(task, lane)
+  const userOpen = timelineOpen !== undefined ? timelineOpen : localOpen
+  const isOpen = userOpen ?? (!stacked || Boolean(selectedTaskId))
 
   return (
     <Collapsible
       heading="Task timeline"
-      open={!stacked || Boolean(selectedTaskId)}
+      open={isOpen}
+      onVscCollapsibleToggle={e => {
+        const next = Boolean(e.detail?.open)
+        setLocalOpen(next)
+        onTimelineOpenChange?.(next)
+      }}
       description={`${task.id} · ${stageBadge}`}
       className="view is-timeline"
     >
