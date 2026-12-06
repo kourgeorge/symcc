@@ -4580,6 +4580,52 @@ test("T-1053, T-1062: a worker may change git in its own folder on its own branc
   workers.clear()
 })
 
+test("T-1482: git's own -C <commit> or a quoted -C is no folder; a cd that can fail keeps the shell's folder", async () => {
+  S.me = 'me'
+  const f = world()
+  const [b] = boardWith('auto', ['npm test'], { agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
+  await saveBoard(f.$, b)
+  const wt5 = `${ROOT}/.symcc/worktrees/T-5`
+  workers.set('ag1', { task: 'T-1', worktree: wt5, branch: 'symcc/T-1', since: T0 })
+  const bash = (command: string, cwd: string | undefined = wt5) => checkEdit(f.$, 'ag1', { command }, cwd)
+  for (const c of ['git commit --amend -C HEAD^', 'git commit -C HEAD~1', 'git commit -m "docs: tar -C ~/out works now"', 'git diff -C HEAD~1 && git commit -am x'])
+    expect([c, await bash(c)]).toEqual([c, undefined])
+  // a failed cd does not stop the next command after ;, a new line or ||: it runs in the worker's own folder
+  for (const [c, what] of [
+    ['cd /tmp/scratch; git stash', 'git stash'], ['cd /tmp/scratch\ngit checkout -b test', 'git checkout <branch>'], ['cd /tmp/scratch; git push origin HEAD:feature', 'git push'],
+  ] as const) expect([c, await bash(c)]).toEqual([c, gitAskedText(what)])
+  expect(await bash('cd /tmp/scratch && git init && git checkout -b test')).toBeUndefined()
+  workers.clear()
+})
+
+test('T-1482: the git folder rules with Windows paths', async () => {
+  S.me = 'me'
+  const f = world()
+  S.root = 'C:\\Users\\me\\repo'
+  const [b] = boardWith('auto', ['npm test'], { agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
+  await saveBoard(f.$, b)
+  const wt = 'C:\\Users\\me\\repo\\.symcc\\worktrees\\T-1'
+  workers.set('ag1', { task: 'T-1', worktree: wt, branch: 'symcc/T-1', since: T0 })
+  const bash = (command: string, cwd: string) => checkEdit(f.$, 'ag1', { command }, cwd)
+  for (const cwd of [wt, 'C:/Users/me/repo/.symcc/worktrees/T-1/src', '/c/Users/me/repo/.symcc/worktrees/T-1'])
+    expect([cwd, await bash('git commit -am x', cwd)]).toEqual([cwd, undefined])
+  expect(await bash('git stash', wt)).toBe(gitAskedText('git stash'))
+  expect(await bash('git commit -am x', 'C:\\Users\\me\\repo')).toBe(gitAskedText('git in the project folder outside its own'))
+  expect(await bash('git checkout -b x', 'C:\\Users\\me\\AppData\\Local\\Temp\\s')).toBeUndefined()
+  const stat = f.$.fs.stat
+  f.$.fs.stat = async (p, o) => (/^(\/c|C:)\/Users\/me\/AppData\/Local\/Temp\/c\/\.git$/i.test(p) ? { kind: 'dir', size: 0, mtimeMs: 0, isLink: false } : stat(p, o))
+  const clone = 'C:\\Users\\me\\AppData\\Local\\Temp\\c'
+  f.put('/c/Users/me/AppData/Local/Temp/c/.git/config', `[remote "origin"]\n\turl = ${wt}\n`)
+  f.put('C:/Users/me/AppData/Local/Temp/c/.git/config', `[remote "origin"]\n\turl = ${wt}\n`)
+  expect(await bash('git push origin feat', clone)).toBe(gitAskedText('git push'))
+  f.put('/c/Users/me/AppData/Local/Temp/c/.git/config', '[remote "origin"]\n\turl = https://x.test/r.git\n')
+  f.put('C:/Users/me/AppData/Local/Temp/c/.git/config', '[remote "origin"]\n\turl = https://x.test/r.git\n')
+  expect(await bash('git push origin feat', clone)).toBeUndefined()
+  f.$.fs.stat = stat
+  S.root = ROOT
+  workers.clear()
+})
+
 test('T-1312: an errand uses git like a subagent anywhere; never main, forced pushes, or the project folder; the others stay strict', async () => {
   S.me = 'me'
   const f = world()
