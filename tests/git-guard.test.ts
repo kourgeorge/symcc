@@ -307,6 +307,7 @@ test("T-1062, T-1478: the folders a worker's git runs in: the shell's, each cd's
   expect(gitPlaces(`cd ${WT} && git commit -q -F - <<'EOF'\na; b\n\nc\nEOF`, ROOT)).toEqual([WT])
   expect(gitPlaces(`cd ${WT} && git commit -q -m "$(echo a; echo b)"`, ROOT)).toEqual([WT])
   expect(gitPlaces(`cd ${WT} && git diff | tail -3; git log`, ROOT)).toEqual([ROOT, WT])
+  expect(gitPlaces(`cd ${WT} && git commit -F - <<EOF\nx\nEOF\ngit status`, ROOT)).toEqual([ROOT, WT])
   expect(gitPlaces(`cd ${WT} && git log &`, ROOT)).toEqual([ROOT, WT])
   // git's own -C <commit> and a quoted -C are no folder
   expect(gitPlaces('git commit -C HEAD~1', WT)).toEqual([WT])

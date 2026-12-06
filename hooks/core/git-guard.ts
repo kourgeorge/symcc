@@ -691,7 +691,11 @@ function hasTopSeparator(t: string): boolean {
             const stop = e < 0 ? s.length : e
             const line = s.slice(q, stop).replace(/^\t+/, '')
             q = stop + 1
-            if (line === end) break
+            // a new line after the end word (the text is trimmed, so more text follows) is a separator
+            if (line === end) {
+              if (e >= 0) return true
+              break
+            }
           }
           p = q - 1
         }
