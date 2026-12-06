@@ -64,6 +64,8 @@ For the editor entry:
   number wasn't reconsidered (see [The contract and its number](#the-contract-and-its-number)).
 - `tests/editor-bundle.sh` builds `editor/` into a scratch folder and checks it: serve imports only Node, starts with
   the ready line, and answers the webview on both kinds of agents.
+- `sh scripts/typecheck-extension.sh` installs the extension's packages and type-checks `hosts/vscode/` and
+  `hosts/vscode/extension/`, as the extension release does (`scripts/typecheck.sh` doesn't cover them).
 - `sh scripts/build-editor.sh --check` says whether the committed `editor/` is up to date. `sh scripts/typecheck.sh`
   prints it as a note and never fails on it, so an engine change doesn't force a rebuild in every task.
 
