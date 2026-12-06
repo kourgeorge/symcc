@@ -1,5 +1,5 @@
 import type { SymccScout, SymccTask, SymccTokens } from '../../types'
-import { type ScoutDef, parseScout, modeOf, symccOn, OPEN, scoutPrompt, recentClosed, scoutAgentName, scoutDescription, parseScoutMemory, lastRunOf, scoutMemoryText, scoutPausedText, everyText, SCOUT_REPORT_CHARS, scoutLeadMessage, scoutWhyNot, scoutFile, scoutProjectsError, scoutProjectTable, onDemand, onNotReady, SCOUT_RETRY_MS, inPlan, addScoutRun, keepScoutUsage, safeScoutFile, SCOUT_FILE_NAME, scoutFileNameError, type ScoutRunRecord, parseScoutRuns, scoutRunsText, addScoutRunRecord, scoutRunsFile, scoutRunReportFile, isScoutRunReport, scoutRunOutcome, scoutRunTasks, linkScoutRunTask, countFindings, reportText, parseScoutUsage, scoutResultsLine, renameScoutOrigins, linkScoutRunTaskAt, type Board } from '../board'
+import { type ScoutDef, parseScout, modeOf, symccOn, OPEN, scoutPrompt, recentClosed, scoutAgentName, scoutDescription, parseScoutMemory, lastRunOf, scoutMemoryText, scoutPausedText, everyText, SCOUT_REPORT_CHARS, scoutLeadMessage, scoutWhyNot, scoutFile, scoutProjectsError, scoutProjectTable, onDemand, onNotReady, SCOUT_RETRY_MS, inPlan, addScoutRun, keepScoutUsage, safeScoutFile, SCOUT_FILE_NAME, scoutFileNameError, type ScoutRunRecord, parseScoutRuns, scoutRunsText, addScoutRunRecord, scoutRunsFile, scoutRunReportFile, isScoutRunReport, scoutRunOutcome, scoutRunTasks, linkScoutRunTask, countFindings, reportText, parseScoutUsage, scoutResultsLine, linkScoutRunTaskAt, type Board } from '../board'
 import { publish, refreshStatus, drivesHere } from './lead'
 import { S, onHere, scoutState, scoutRuns, heard, timers, stopped, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { type FileTouch, type Host, type HostAgentStarted, notReadyYet } from '../host'
@@ -7,7 +7,7 @@ import { startAgent, startCancelled } from './starts'
 import type { TurnEnd } from './limits'
 import { path, load, change, now, oneAtATime, safeWrite } from './store'
 import { tellLead } from './tell'
-import { readArchiveFile, renameArchivedScoutOrigins } from './archive'
+import { readArchiveFile } from './archive'
 import { orgMemText } from './org-mem'
 import { addTokens } from '../core/runs'
 import { cronAfterRun, cronDue, cronNext, parseCron } from '../core/cron'
@@ -346,39 +346,6 @@ export const scoutMemoryFile = () => path(`${S.N.dir}/scouts.json`)
 export async function loadScoutMemory(host: Host) {
   const text = await host.fs.read(scoutMemoryFile()).catch(() => null)
   return parseScoutMemory(text)
-}
-
-/** Runs the one-time scout origin fix (T-712, see migrateScoutOrigins) at session start; nothing when already current. */
-export async function scoutOriginsFixed(host: Host) {
-  await migrateScoutOrigins(host)
-}
-
-/**
- * The one-time fix of tasks added with a scout's agent name ("symcc-scout-bugs") as their scout (before T-712): the
- * board (board.json and its <dir>/tasks/ parts files) and the archive get the scout's own name ("bugs"), and each such task is saved
- * in the run whose report it came from (the latest run of that scout that ended before the task was made). A board
- * already current changes nothing. Returns the ids renamed.
- */
-export async function migrateScoutOrigins(host: Host): Promise<string[]> {
-  const b = await load(host)
-  const known = await knownScouts(host)
-  const archived = await renameArchivedScoutOrigins(host, known).catch(() => [])
-  const renamed = !renameScoutOrigins(b.tasks, S.N.name, known).renamed.length ? [] : await change(host, y => {
-    const r = renameScoutOrigins(y.tasks, S.N.name, known)
-    return [{ ...y, tasks: r.tasks }, r.renamed] as [Board, typeof r.renamed]
-  })
-  renamed.push(...archived)
-  if (!renamed.length) return []
-  for (const scout of new Set(renamed.map(r => r.scout))) {
-    if (safeScoutFile(scout, S.N.name) === null) continue
-    const mine = renamed.filter(r => r.scout === scout)
-    await changeScoutRuns(host, scout, runs => {
-      let next = runs
-      for (const r of mine) next = linkScoutRunTaskAt(next, r.id, r.at) ?? next
-      return next === runs ? null : { runs: next, dropped: [] }
-    }).catch(() => undefined)
-  }
-  return renamed.map(r => r.id)
 }
 
 /**
