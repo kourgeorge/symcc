@@ -1,0 +1,40 @@
+# Checks symcc's Windows tool lookup (withWindowsTools in hooks/host.ts) on real Windows with Git for Windows 2.56.1 x64,
+# whose `git --exec-path` names the ucrt64 folder (T-1449). scripts/windows-check.ts runs mkdir, mv, sh and rm through it.
+name: windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - hooks/host.ts
+      - scripts/windows-check.ts
+      - .github/workflows/windows.yml
+
+permissions:
+  contents: read
+
+jobs:
+  windows-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Git for Windows 2.56.1 (x64)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v2.56.1.windows.1 --repo git-for-windows/git --pattern 'Git-2.56.1-64-bit.exe' --dir "$env:RUNNER_TEMP"
+          Start-Process -FilePath "$env:RUNNER_TEMP\Git-2.56.1-64-bit.exe" -ArgumentList '/VERYSILENT', '/NORESTART' -Wait
+      - name: Show the Git version
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\Program Files\Git\cmd;$env:PATH"
+          git --version
+          git --exec-path
+      - uses: oven-sh/setup-bun@v2
+      - name: Check the Unix tools
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\Program Files\Git\cmd;$env:PATH"
+          bun scripts/windows-check.ts

@@ -51,6 +51,7 @@ For people who change symcc's code. symcc is split into two sides: the **engine*
 
 ### The checks
 
+- `.github/workflows/windows.yml` (GitHub Actions, real Windows with Git for Windows 2.56.1 x64) runs `scripts/windows-check.ts`: symcc must find and run Git's mkdir, mv, sh and rm through `git --exec-path` when it names `ucrt64`.
 - `tests/host-free.sh` (run by `sh scripts/typecheck.sh`) fails when the engine imports a host. This is the check that fails.
 - `tests/engine-names.mjs` (run by `tests/host-free.sh`) compares the list with the names the hosts import. A difference is reported as a note and never fails the tests.
 - `tests/engine.test.ts` checks that each name in `hooks/engine.ts` is the same value as in its source file.
