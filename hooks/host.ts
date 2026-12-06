@@ -394,6 +394,9 @@ const UNIX_TOOLS = new Set(['mkdir', 'rm', 'mv', 'cp', 'sh', 'grep', 'du', 'dd',
 
 const NEEDS_GIT_TOOLS = "symcc on Windows needs Git for Windows' tools (mkdir, rm, mv, sh); install Git for Windows"
 
+/** After a failed Git lookup, wait this long before asking Git again. */
+const RETRY_GIT_MS = 10_000
+
 /** Git for Windows' usr\bin folder, from `git --exec-path` (<Git>\mingw64\libexec\git-core), or null. */
 async function gitUsrBin(run: Host['run']): Promise<string | null> {
   const r = await run(['git', '--exec-path'], { timeoutMs: 15_000 }).catch(() => null)
@@ -405,15 +408,29 @@ async function gitUsrBin(run: Host['run']): Promise<string | null> {
  * `run` that, on Windows only, starts a Unix tool (mkdir, rm, mv, sh and so on) from Git for Windows' usr\bin folder
  * (found once through `git --exec-path`), and says so plainly when that isn't there. Other systems, and git itself: `run` unchanged.
  */
-export function withWindowsTools(run: Host['run'], platform: string = (globalThis as { process?: { platform?: string } }).process?.platform ?? ''): Host['run'] {
+export function withWindowsTools(run: Host['run'], platform: string = (globalThis as { process?: { platform?: string } }).process?.platform ?? '', now: () => number = () => Date.now()): Host['run'] {
   if (platform !== 'win32') return run
-  let usrBin: Promise<string | null> | undefined
+  let usrBin: string | undefined // only a found folder is kept
+  let failedAt = 0
   return async (argv, init) => {
-    const tool = argv[0]?.toLowerCase()
+    const first = argv[0] ?? ''
+    // a POSIX path to a Unix tool (/bin/sh, /usr/bin/rm) is the same as its bare name
+    const tool = (/^\//.test(first) ? first.slice(first.lastIndexOf('/') + 1) : first).toLowerCase()
     if (!tool || !UNIX_TOOLS.has(tool)) return run(argv, init)
-    const dir = await (usrBin ??= gitUsrBin(run))
-    if (!dir) throw new Error(NEEDS_GIT_TOOLS)
-    return run([`${dir}\\${tool}.exe`, ...argv.slice(1)], init).catch(err => {
+    if (!usrBin) {
+      if (failedAt && now() - failedAt < RETRY_GIT_MS) throw new Error(NEEDS_GIT_TOOLS)
+      const found = await gitUsrBin(run)
+      if (!found) { failedAt = now(); throw new Error(NEEDS_GIT_TOOLS) }
+      usrBin = found
+    }
+    const dir = usrBin
+    // Git's usr\bin first on PATH, so `ln`, `mv`, `wc` inside sh -c are found
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+    const base = proc?.env ?? {}
+    const key = init?.env && 'PATH' in init.env ? 'PATH' : Object.keys(base).find(k => k.toLowerCase() === 'path') ?? 'PATH'
+    const old = init?.env?.[key] ?? base[key]
+    const env = { ...init?.env, [key]: old ? `${dir};${old}` : dir }
+    return run([`${dir}\\${tool}.exe`, ...argv.slice(1)], { ...init, env }).catch(err => {
       throw /ENOENT|not found/i.test(String(err?.message ?? err)) ? new Error(NEEDS_GIT_TOOLS) : err
     })
   }

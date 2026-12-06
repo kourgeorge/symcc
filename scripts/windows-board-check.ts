@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, exist
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const proc = (globalThis as unknown as { process: { platform: string; exit(code: number): never; stderr: { write(s: string): unknown } } }).process
+const proc = (globalThis as unknown as { process: { platform: string; env: Record<string, string | undefined>; exit(code: number): never; stderr: { write(s: string): unknown } } }).process
 
 if (proc.platform !== 'win32') {
   console.log('not Windows: skipped')
@@ -97,6 +97,25 @@ try {
 if (existsSync(join(dir, 'board.lock'))) problems.push('board.lock is still there')
 const tmps = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.tmp')) : []
 if (tmps.length > 0) problems.push(`left over .tmp files: ${tmps.join(', ')}`)
+
+// T-1461: one test-set command, started the way the merge starts it (/bin/sh -c in the board's folder)
+try {
+  const { withWindowsTools } = await import('../hooks/host')
+  const plain = (argv: readonly string[], init?: { cwd?: string; env?: Record<string, string> }) =>
+    new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
+      const [cmd = '', ...args] = argv
+      execFile(cmd, args, { cwd: init?.cwd, env: { ...proc.env, ...init?.env }, timeout: 60_000, encoding: 'utf8' }, (err, stdout, stderr) => {
+        const code = (err as { code?: unknown } | null)?.code
+        if (err && typeof code !== 'number') return reject(err)
+        resolve({ exitCode: err ? (code as number) : 0, stdout, stderr })
+      })
+    })
+  const r = await withWindowsTools(plain, 'win32')(['/bin/sh', '-c', 'echo test-ok'], { cwd: root })
+  if (r.exitCode !== 0 || !r.stdout.includes('test-ok')) problems.push(`test command: exit ${r.exitCode}, stdout "${r.stdout.trim()}", stderr "${r.stderr.trim()}"`)
+  else console.log('ok   test command: test-ok')
+} catch (err) {
+  problems.push(`test command threw: ${(err as Error).message}`)
+}
 
 if (problems.length > 0) {
   console.error(`FAIL:\n${problems.join('\n---\n')}\n\nanswers:\n${answers.join('\n---\n')}\n\nstderr:\n${stderr.join('\n')}\n\nfiles in .symcc/: ${files()}`)
