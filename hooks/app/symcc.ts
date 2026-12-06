@@ -31,6 +31,7 @@ import { takeBoardUpdate } from './tell'
 // T-968: the host attaches this to the owner's prompt (see meanwhileForPrompt)
 export { meanwhileForPrompt } from './tell'
 import { TOOLS, runTool, type In } from './tools'
+import { fixArgs } from './tool-args'
 import { leadGuide } from './manual'
 import { debriefFinished } from './debrief'
 import { pump, workerFinished, lateHandBack, agentOnBoard } from './workers'
@@ -145,8 +146,10 @@ export async function toolCall(host: Host, tool: string, agentId: string | undef
   if (!(await findRoot(host))) return { result: startingText() }
   if (S.guardOnly) return { result: guardOnlyText() }
   if (!(await isOn(host))) return { result: S.fresh ? notSetUpAnswer(S.N.name) : S.offHere ? offHereAnswer(S.N.name) : offAnswer(S.N.name) }
+  const fixed = fixArgs(TOOLS().find(t => t.name === name)?.inputSchema, input)
+  if ('error' in fixed && typeof fixed.error === 'string' && Object.keys(fixed).length === 1) return { result: `error: ${fixed.error}` }
   try {
-    return { result: await runTool(host, name, input as In) }
+    return { result: await runTool(host, name, fixed as In) }
   } catch (err) {
     return { result: `error: ${(err as Error).message}` }
   }
