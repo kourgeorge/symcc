@@ -6,7 +6,7 @@ import { workflowOf } from '../core/workflows'
 //   host.ts; for Claude Code, its Edit, Write and NotebookEdit, and Bash: claude/tools.ts), so no tool name is read here.
 // Both are written to the task's current try on the board at once (live.ask, live.refused), so a plugin reload
 // before the hand-back doesn't lose them; finishWork (workers.ts) decides from the board.
-import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaceOk, gitWriteText, workerGitWriteText, scoutGitWriteText, editInProject, scoutEditText, isFullPath, winPath, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
+import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaces, gitWriteText, workerGitWriteText, scoutGitWriteText, editInProject, scoutEditText, isFullPath, winPath, winText, joinLines, folderList, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
 import { S, halt, rememberHalted, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { drivenElsewhere } from './lead'
 import type { FileTouch, Host } from '../host'
@@ -311,26 +311,100 @@ async function checkerCheck($: Host, touch: FileTouch, worktree: string): Promis
   return outsideOwnFolder($, touch, worktree)
 }
 
+/** Whether path `p0` is folder `d0` or inside it (both full paths, Windows ones read as winPath does); letter case is ignored when `anyCase`. */
+const under = (p0: string, d0: string, anyCase = false) => {
+  const [p, d] = [winPath(p0), winPath(d0).replace(/\/+$/, '')].map(x => (anyCase ? x.toLowerCase() : x)) as [string, string]
+  return p === d || p.startsWith(`${d}/`)
+}
+
 /** Whether shell folder `cwd` is inside a protected project folder (guardedRoots) but not inside `worktree`: the project's own checkout, its board or another worker's folder. */
 async function inProjectOutside($: Host, cwd: string | undefined, worktree: string): Promise<boolean> {
   if (!cwd) return false
   const look = diskLook($)
-  const under = (p0: string, d0: string) => {
-    const p = winPath(p0)
-    const d = winPath(d0).replace(/\/+$/, '')
-    return p === d || p.startsWith(`${d}/`)
-  }
   const [cwds, wts, tops] = await Promise.all([bothNames(look, cwd), bothNames(look, worktree), Promise.all(guardedRoots().map(r => bothNames(look, r))).then(x => x.flat())])
   return cwds.some(c => tops.some(r => under(c, r)) && !wts.some(d => under(c, d)))
 }
 
+/** What a change worker's git refusal says when the command runs git in a project folder outside its own (or one above it). */
+const IN_PROJECT = 'git in the project folder outside its own'
+
 /**
- * Why worker `w`'s shell `command` is refused for git (T-1062): a command of the worker deny list (gitWriteIn: push,
- * tag, config, update-ref, a branch, stash, `git -C`...; `git update-ref refs/heads/main` from its folder would really
- * move main), or a git write run anywhere but its own folder or /tmp (gitPlaceOk, with the shell's folder `cwd`). An
- * investigation's changes are never kept, so its worker only reads with git; an errand (writesOutside) may use git anywhere, like a subagent,
- * except pushes to the default branch, forced pushes and the project's own folders (T-1312). symcc still checks every commit of the
- * try at merge time. Undefined: allowed.
+ * The nearest `.git` at or above folder `dir` (T-1478): whether it is a file (a linked worktree's or a submodule's, as
+ * the worker's own folder has: a copy of that folder shares the project's branches), where it really is, and (a
+ * folder) its git settings' text, '' when they can't be read. Undefined when there is none, or nothing can be looked
+ * up. A Windows path is looked up by its drive name too (`/c/x` as `c:/x`).
+ */
+async function nearestGit($: Host, dir: string): Promise<{ file: boolean; real: string; config: string } | undefined> {
+  const parts = dir.split('/').filter(Boolean)
+  const drive = /^\/[a-z](?:\/|$)/i.test(dir)
+  for (let n = parts.length; n >= 0; n--) {
+    const forms = [`/${[...parts.slice(0, n), '.git'].join('/')}`]
+    if (drive && n > 0) forms.push(`${parts[0]}:/${[...parts.slice(1, n), '.git'].join('/')}`)
+    for (const p of forms) {
+      const st = await Promise.resolve().then(() => $.fs.stat(p, { resolve: true })).catch(() => undefined)
+      if (!st) continue
+      const real = st.realPath ?? p
+      const config = st.kind === 'file' ? '' : await Promise.resolve().then(() => $.fs.read(`${real}/config`)).catch(() => '')
+      return { file: st.kind === 'file', real, config: typeof config === 'string' ? config : '' }
+    }
+  }
+  return undefined
+}
+
+/** Whether text `s` names one of folders `dirs` or a path inside it (clean full paths; Windows paths and letter case read alike). */
+const namesFolder = (s: string, dirs: readonly string[]) => {
+  const t = winText(joinLines(s)).replace(/["'\\]/g, '').toLowerCase()
+  return dirs.some(d0 => {
+    const d = d0.toLowerCase()
+    // `/repo` names /repo and /repo/x, not /repo2
+    for (let i = t.indexOf(d); i >= 0; i = t.indexOf(d, i + 1)) if (!/[\w.@%+,-]/.test(t[i + d.length] ?? '')) return true
+    return false
+  })
+}
+
+/**
+ * Which git rules a change worker's shell `command` follows (T-1478), from every folder it runs git in (gitPlaces,
+ * with the shell's folder `cwd`), each by both its names: 'worker' (its own folder's deny list) when one is inside its
+ * folder `worktree` or under a `.git` file (a copy of its folder), or is a repository whose git settings name a
+ * project folder (a clone of its own folder: a push there would make branches the owner's folder shares), or when
+ * a git part of the command names one (`git push <its folder> HEAD:x`); 'scratch' (the errand rules) when
+ * all are outside every project repo; else the refusal: a folder inside or above a project repo (from above, a
+ * relative path reaches it) but not its own, a `.git` that leads into one, or a folder that can't be told.
+ */
+async function gitRules($: Host, command: string, cwd: string | undefined, worktree: string): Promise<'worker' | 'scratch' | string> {
+  const at = gitPlaces(command, cwd)
+  if (!at) return 'git in an unknown folder'
+  const look = diskLook($)
+  // each folder by its names as written and where its links lead, with macOS's /private names too (folderList)
+  const [own, tops] = await Promise.all([bothNames(look, worktree).then(folderList), Promise.all(guardedRoots().map(r => bothNames(look, r))).then(x => folderList(x.flat()))])
+  const guarded = [...own, ...tops]
+  let rules: 'worker' | 'scratch' = 'scratch'
+  for (const p of at) {
+    const both = await bothNames(look, p)
+    const names = folderList(both)
+    if (names.some(n => own.some(d => under(n, d, true)))) {
+      rules = 'worker'
+      continue
+    }
+    if (names.some(n => guarded.some(d => under(n, d, true) || under(d, n, true)))) return IN_PROJECT
+    const git = await nearestGit($, both[both.length - 1]!)
+    if (git && folderList([git.real]).some(g => guarded.some(d => under(g, d, true)))) return IN_PROJECT
+    if (git && (git.file || namesFolder(git.config, guarded))) rules = 'worker'
+  }
+  // a part of the command (between &&, ||, ;, | and line ends) that runs git and names a project folder: `git push
+  // <its folder> HEAD:x` makes a branch there (`cp -R <its folder>/src . && git init` names it in a part without git)
+  const parts = joinLines(command).split(/&&|\|\||[;|\n]/).filter(p => /(?<![\w.-])git(?![\w.])/i.test(p))
+  return rules === 'scratch' && parts.some(p => namesFolder(p, guarded)) ? 'worker' : rules
+}
+
+/**
+ * Why worker `w`'s shell `command` is refused for git (T-1062, T-1478): a change worker follows its own folder's deny
+ * list there (gitWriteIn 'worker': push, config, stash, a branch or tag, update-ref, `git -C`...; `git update-ref
+ * refs/heads/main` from its folder would really move main) and the errand rules outside every project repo (a scratch
+ * repository under /tmp), as gitRules decides from the shell's folder `cwd`. An investigation's changes are never kept,
+ * so its worker only reads with git; an errand (writesOutside) may use git anywhere, like a subagent, except pushes to
+ * the default branch, forced pushes and the project's own folders (T-1312). symcc still checks every commit of the try
+ * at merge time. Undefined: allowed.
  */
 async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string): Promise<Refusal | undefined> {
   if (!gitWrite($, command)) return undefined
@@ -338,17 +412,18 @@ async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string)
   const t = find(await load($), w.task)
   const flow = t ? workflowOf(t) : undefined
   const reader = !t || (flow!.end !== 'merge' && !flow!.writesOutside) || !isFullPath(w.worktree)
-  if (!reader && flow?.writesOutside) {
+  const refused = (git: string | undefined): Refusal | undefined => (git ? { text: workerGitWriteText(git), guard: 'git', what: git } : undefined)
+  if (reader) return refused(gitWrite($, command, 'reader'))
+  if (flow?.writesOutside) {
     // T-1312: an errand uses git like a subagent, in any folder; only the default branch, force pushes and the project's own folders are off limits
     // the folders git runs in: the shell's, and each `git -C <dir>` (a relative one is taken from the shell's folder)
     const dirs = [cwd, ...[...command.matchAll(/\s-C[\s=]*["']?([^\s"';&|)]+)/g)].map(m => (isFullPath(m[1]!) ? m[1]! : cwd ? `${cwd}/${m[1]!}` : undefined))]
     const inProject = (await Promise.all(dirs.map(d => inProjectOutside($, d, w.worktree)))).some(Boolean)
-    const git = gitWrite($, command, 'errand') ?? (inProject ? 'git in the project folder outside its own' : undefined)
-    return git ? { text: workerGitWriteText(git), guard: 'git', what: git } : undefined
+    return refused(gitWrite($, command, 'errand') ?? (inProject ? IN_PROJECT : undefined))
   }
-  const places = [...(await bothNames(diskLook($), w.worktree)), '/tmp']
-  const git = gitWrite($, command, reader ? 'reader' : 'worker') ?? (gitPlaceOk(command, cwd, places) ? undefined : 'git in another folder')
-  return git ? { text: workerGitWriteText(git), guard: 'git', what: git } : undefined
+  const rules = await gitRules($, command, cwd, w.worktree)
+  // a refused place names what its own folder's deny list refuses first, as that is refused anywhere it could run
+  return refused(rules === 'scratch' ? gitWrite($, command, 'scratch') : (gitWrite($, command, 'worker') ?? (rules === 'worker' ? undefined : rules)))
 }
 
 /**

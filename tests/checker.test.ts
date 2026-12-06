@@ -990,7 +990,7 @@ test("a checker's git commands that change anything are refused, read-only ones 
   })
   // a worker's git writes are refused with the worker's own reason (with no shell folder known, even a commit), its reads are not
   workers.set('ag2', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
-  for (const [command, what] of [['git commit -am x', 'git in another folder'], ['git stash', 'git stash'], ['git reset --hard', 'git in another folder'], ['git checkout -b x', 'git checkout <branch>']] as const)
+  for (const [command, what] of [['git commit -am x', 'git in an unknown folder'], ['git stash', 'git stash'], ['git reset --hard', 'git in an unknown folder'], ['git checkout -b x', 'git checkout <branch>']] as const)
     expect(await checkEdit(w.$, 'ag2', { command })).toBe(workerGitWriteText(what))
   for (const command of ['git diff', 'git log -3', 'git status'])
     expect(await checkEdit(w.$, 'ag2', { command })).toBeUndefined()
