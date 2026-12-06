@@ -192,7 +192,7 @@ export type CheckStep = 'prep' | 'testing' | 'checker' | 'queue' | 'merging'
 /** The check steps a merge turn marks with markStep (the queue is marked by the merge line itself). */
 export type TurnStep = Exclude<CheckStep, 'queue'>
 /** A task's check step and when it was last marked fresh; `place` only in the queue (1 = its turn is next). */
-export type Checking = { step: CheckStep; at: string; place?: number }
+export type Checking = { step: CheckStep; at: string; place?: number; queued?: true }
 export const CHECK_STEPS: readonly CheckStep[] = ['prep', 'testing', 'checker', 'queue', 'merging']
 /** The statuses a task may be checked in: a finished try ("doing"), an approve ("review"), a merge waiting for the owner's files ("waiting"). */
 export const CHECKED_STATUSES: readonly SymccStatus[] = ['doing', 'review', 'waiting']
@@ -216,8 +216,9 @@ export const isFinished = (t: { status?: unknown } | null | undefined): boolean 
 /** `c` when it is a proper checking step, else undefined. */
 export function asChecking(c: unknown): Checking | undefined {
   if (!c || typeof c !== 'object') return undefined
-  const { step, at, place } = c as Checking
+  const { step, at, place, queued } = c as Checking
   if (!CHECK_STEPS.includes(step) || typeof at !== 'string' || !at) return undefined
+  if (step === 'checker' && queued === true) return { step, at, queued }
   return step === 'queue' && Number.isInteger(place) && place! > 0 ? { step, at, place } : { step, at }
 }
 
