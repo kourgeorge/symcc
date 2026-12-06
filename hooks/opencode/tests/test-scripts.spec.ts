@@ -56,3 +56,50 @@ for (const [script, dir] of [['test-opencode-host.sh', 'hooks/opencode'], ['test
     expect(r.lines.join('\n')).not.toContain('failed tests')
   }, RUN_MS + 10_000)
 }
+
+// T-1481: the scripts that need bun find it in $BUN_INSTALL/bin or ~/.bun/bin when it is not on PATH (scripts/find-bun.sh).
+const BARE_PATH = '/usr/bin:/bin'
+async function fakeBun(dir: string) {
+  await mkdir(`${dir}/bin`, { recursive: true })
+  await writeFile(`${dir}/bin/bun`, '#!/bin/sh\necho fake\n')
+  await runCommand(['chmod', '755', `${dir}/bin/bun`])
+}
+const findBun = (env: Record<string, string>) =>
+  runCommand(['sh', '-c', `. "${PLUGIN_ROOT}/scripts/find-bun.sh"; find_bun && command -v bun`], { env: { PATH: BARE_PATH, ...env }, timeoutMs: 20_000 })
+
+test('find-bun.sh: finds bun in $HOME/.bun/bin when PATH has none', async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'symcc-find-bun-')))
+  try {
+    await fakeBun(`${home}/.bun`)
+    const r = await findBun({ HOME: home, BUN_INSTALL: '' })
+    expect(r.exitCode).toBe(0)
+    expect(r.stdout.trim()).toBe(`${home}/.bun/bin/bun`)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+test('find-bun.sh: BUN_INSTALL/bin is used before $HOME/.bun/bin', async () => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-find-bun-')))
+  try {
+    await fakeBun(`${base}/home/.bun`)
+    await fakeBun(`${base}/other`)
+    const r = await findBun({ HOME: `${base}/home`, BUN_INSTALL: `${base}/other` })
+    expect(r.stdout.trim()).toBe(`${base}/other/bin/bun`)
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
+test('find-bun.sh: with no bun anywhere a script names both places and exits 2', async () => {
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-find-bun-')))
+  try {
+    const r = await runCommand(['sh', `${PLUGIN_ROOT}/scripts/test-node-host.sh`, base], { env: { PATH: BARE_PATH, HOME: `${base}/home`, BUN_INSTALL: `${base}/other` }, timeoutMs: 20_000 })
+    expect(r.exitCode).toBe(2)
+    expect(r.stderr.includes(`${base}/other/bin`)).toBe(true)
+    expect(r.stderr.includes(`${base}/home/.bun/bin`)).toBe(true)
+    expect(r.stderr.includes('https://bun.sh')).toBe(true)
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})

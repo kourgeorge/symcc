@@ -8,15 +8,13 @@
 # that timed out shows bun's "this test timed out after Nms" line.
 # Usage: sh scripts/test-node-host.sh [folder]
 set -eu
+. "$(dirname "$0")/find-bun.sh"
 root=${1:-"$(cd "$(dirname "$0")/.." && pwd)"}
 cd "$root"
 # tests never play a sound or voice (T-1186)
 SYMCC_MUTE=1
 export SYMCC_MUTE
-if ! command -v bun >/dev/null 2>&1; then
-  echo "test-node-host: bun is not on PATH." >&2
-  exit 2
-fi
+need_bun test-node-host
 out=$(mktemp "${TMPDIR:-/tmp}/symcc-test-out.XXXXXX")
 code=$(mktemp "${TMPDIR:-/tmp}/symcc-test-code.XXXXXX")
 trap 'rm -f "$out" "$code"' EXIT
