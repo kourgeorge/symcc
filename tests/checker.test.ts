@@ -706,6 +706,15 @@ test('T-402: through agentFinished (turn.complete), a checker whose turn ended o
   }
 })
 
+test('T-1472: a checker stopped by a usage limit names the host\'s error in its no-verdict reason', async () => {
+  const w = world()
+  await saveBoard(w.$, boardWith(true))
+  const end = { reason: 'error', error: 'usage limit reached' } as const
+  const t = await finish(w, async id => agentFinished(w.$, id, { answer: 'Let me look.', end, isAborted: false, tokens: undefined }))
+  expect(t.status).toBe('review')
+  expect(t.note).toContain('its turn ended on an error (usage limit): usage limit reached')
+})
+
 test('a docs-only change skips the checker and merges as before', async () => {
   const w = world(['README.md', 'docs/guide.md'])
   await saveBoard(w.$, boardWith(true, { files: [] }))

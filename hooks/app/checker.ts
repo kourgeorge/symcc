@@ -2,7 +2,7 @@
 // finishWork (workers.ts) runs a checker here after the prep step and before the task joins the merge line, and waits
 // for its verdict; turn.complete (agentFinished in app/symcc.ts) hands the checker's answer back through checkerFinished.
 import type { SymccTask, SymccTokens } from '../../types'
-import { emptyBoard, type Board, CHECKER_ROLE, type CheckerVerdict, roleSection, checkerIdOf, withAgentStart, agentSafeName, checkerDiff, checkerChangedFiles, checkerTestsText, testCommandsFor, testSetsOf, checkerEntry, checkerPrompt, checkerVerdict, handBackEnd, checkerReportFile, reportText, cutLine, find, findRole, intoOf, patchTask, tryLabel, withTimeline, withAgentUsed, type TimelineAdd } from '../board'
+import { emptyBoard, type Board, CHECKER_ROLE, type CheckerVerdict, roleSection, checkerIdOf, withAgentStart, agentSafeName, checkerDiff, checkerChangedFiles, checkerTestsText, testCommandsFor, testSetsOf, checkerEntry, checkerPrompt, checkerVerdict, handBackEnd, checkerReportFile, reportText, cutLine, find, findRole, intoOf, patchTask, tryLabel, withTimeline, withAgentUsed, type TimelineAdd, isUsageLimit } from '../board'
 import { git } from './git'
 import { taskBranch } from './worktree'
 import { markStep } from './review'
@@ -297,12 +297,23 @@ export function checkerTimeUp(agentId: string, min: number): CheckerEnd {
 /** Why a checker's turn that ended this way gives no verdict, or undefined when it answered. */
 function checkerNoVerdict(end: TurnEnd): string | undefined {
   if (end.reason === 'aborted') return 'it was stopped'
-  if (end.reason === 'error') return 'its turn ended on an error (retries used up or the context limit)'
-  if (end.reason === 'refusal') {
-    const said = [end.refusal?.category, end.refusal?.explanation].filter(Boolean).join(': ')
-    return `the model refused to go on${said ? ` (${cutLine(said, 300)})` : ''}`
-  }
+  if (end.reason === 'error' || end.reason === 'refusal') return turnEndWhy(end, 'its turn')
   return undefined
+}
+
+/**
+ * Why a turn (`who`, e.g. "the worker's turn") that ended on an error or a refusal gave no result; shared by workers and checkers.
+ * T-928: when the host knows the session's error (`end.error`), it is said, and a usage or provider limit is named so.
+ */
+export function turnEndWhy(end: TurnEnd, who: string): string {
+  if (end.reason === 'error') {
+    // its last full stop goes, as the note is followed by "; nothing was checked …" or ", so …"
+    const said = cutLine(String(end.error ?? '').replace(/\s+/g, ' ').trim(), 300).replace(/\.+$/, '')
+    if (!said) return `${who} ended on an error (retries used up or the context limit)`
+    return `${who} ended on an error${isUsageLimit(said) ? ' (usage limit)' : ''}: ${said}`
+  }
+  const said = [end.refusal?.category, end.refusal?.explanation].filter(Boolean).join(': ')
+  return `the model refused to go on${said ? ` (${cutLine(said, 300)})` : ''}`
 }
 
 /** Stops every running checker (`why`, e.g. the board was paused): each one's step goes on with no verdict. */

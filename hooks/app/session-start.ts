@@ -9,7 +9,7 @@ import { gitReady, checkProjects, allGitReady, recheckGit } from './git'
 import { claimLead, carryDriver, publish, handOver, releaseLead, startHere, offHereBeat } from './lead'
 import { loadRoles } from './roles'
 import { loadKinds } from './kinds'
-import { scoutOriginsFixed, scheduleScouts, seedExampleScouts } from './scouts'
+import { scheduleScouts, seedExampleScouts } from './scouts'
 import { S, onHere, loadVersion, timers, beats } from './state'
 import { startLagTimer } from './slow-log'
 import { path, load, saveMigrated, startWait, projectRoot, sessionFolder, isWorkerFolder } from './store'
@@ -98,7 +98,6 @@ export async function sessionStart(host: Host) {
     if (!(await migrateIfOld(host))) {
       // Finished tasks kept whole in board.json move to their parts files once (T-675).
       await saveMigrated(host).catch(() => undefined)
-      await scoutOriginsFixed(host).catch(() => undefined)
       await moveOldOrgMem(host).catch(() => undefined)
       await nameIfMissing(host)
     }
