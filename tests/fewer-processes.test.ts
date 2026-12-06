@@ -2,8 +2,8 @@
 // and the branch is read from .git/HEAD (git only when that file does not say).
 import { expect } from 'claude-code/testing'
 import { S } from '../hooks/app/state'
-import { takeLock, dropLock, change } from '../hooks/app/store'
-import { addTask, emptyBoard } from '../hooks/board'
+import { takeLock, dropLock, change, safeWrite } from '../hooks/app/store'
+import { addTask, emptyBoard, lockText } from '../hooks/board'
 import { currentBranch, homeBranch } from '../hooks/app/git'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
@@ -151,4 +151,37 @@ test('T-1446: a lock another holder took meanwhile is left alone', async () => {
   expect(files.get(lock)).toBe('someone else')
   expect(calls.some(c => c[0] === 'rm' && c.includes(lock))).toBe(false)
   expect(calls.some(c => c[0] === 'sh' && c[2]!.startsWith('mv -f'))).toBe(false)
+})
+
+test('T-1457: a link that fails with no lock present says why, not "busy"', async () => {
+  S.root = ROOT
+  const { host } = lockWorld(1000)
+  const run = host.run
+  host.run = async argv => (argv[0] === 'sh' ? done({ exitCode: 1, stderr: "ln: failed to create hard link 'x': Invalid argument" }) : run(argv))
+  const t0 = Date.now()
+  const msg = await takeLock(host).catch((e: Error) => e.message)
+  expect(msg).toContain("ln: failed to create hard link 'x': Invalid argument")
+  expect(msg.includes('busy')).toBe(false)
+  expect(Date.now() - t0 < 1000).toBe(true)
+})
+
+test('T-1457: a lock that exists and is held still says busy', async () => {
+  S.root = ROOT
+  const { host, files } = lockWorld(1000)
+  const lock = `${ROOT}/${S.N.lockFile}`
+  files.set(lock, lockText('other:2', Date.now(), undefined))
+  host.clock.sleep = async () => {
+    throw new Error('waited')
+  }
+  // a real lock is waited for (never reported as a failed link)
+  expect(await takeLock(host).catch((e: Error) => e.message)).toBe('waited')
+})
+
+test('T-1457: a failed mv in safeWrite reports its stderr', async () => {
+  S.root = ROOT
+  const { host } = lockWorld(0)
+  const run = host.run
+  host.run = async argv => (argv[0] === 'mv' ? done({ exitCode: 1, stderr: 'mv: cannot move: Permission denied' }) : run(argv))
+  const msg = await safeWrite(host, `${ROOT}/.symcc/x.json`, '{}', 'x').catch((e: Error) => e.message)
+  expect(msg).toContain('Permission denied')
 })
