@@ -1,4 +1,4 @@
-// /<name>-tasks (T-901): the open tasks as a short list for the chat, the same in every client. Grouped like the board:
+// /<name> tasks (T-901): the open tasks as a short list for the chat, the same in every client. Grouped like the board:
 // Questions for you and NEEDS YOU first, then what runs, what is in review, what failed and what is to do (in run order),
 // then one line of counts and a hint. One line per task: mark, id, short state, title (cut to fit).
 import { DEFAULT_NAME } from '../name'
@@ -10,11 +10,11 @@ import { panelSections, rowMark, rowCell, rowTitle, MORE_TIME_CELL, SECTION_LABE
 import { asksMoreTime } from './commands'
 import { openQuestions, questionLine, questionsLabel } from './questions'
 
-/** The line /<name>-tasks prints when no task is open. */
+/** The line /<name> tasks prints when no task is open. */
 export const NO_OPEN_TASKS = 'No open tasks.'
 
-/** The last line of /<name>-tasks: where to go next. */
-export const tasksHint = (name: string = DEFAULT_NAME) => `/${name}-board opens the board · /${name}-task T-n opens one task`
+/** The last line of /<name> tasks: where to go next. */
+export const tasksHint = (name: string = DEFAULT_NAME) => `/${name} opens the board · /${name}-task T-n opens one task`
 
 /** The line of counts under the list: "backlog 3 · done today 2 · dropped today 0". */
 export function tasksCounts(b: Pick<Board, 'tasks'>, nowMs: number, offsetMin: number = localOffset(nowMs)): string {

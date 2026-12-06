@@ -31,7 +31,7 @@ function stateOf(on: On, seed: Record<string, unknown>) {
 const PANE = {
   plugin: 'symcc',
   component: 'Pane',
-  requestId: 'symcc-board',
+  requestId: 'symcc-panel',
   props: { title: `${ICON} symcc board · symcc`, isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 
@@ -235,7 +235,7 @@ test('T-748: the band lists the questions for you and the NEEDS YOU tasks in the
   // paused: the band says so, and how to change it
   mode = 'paused'
   const paused = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await bandLines(paused)).slice(1)).toEqual([' Paused: nothing starts. /symcc-mode auto starts work again.'])
+  expect((await bandLines(paused)).slice(1)).toEqual([' Paused: nothing starts. /symcc-settings mode auto starts work again.'])
   // T-910: the band has no keys, so no bare "m" hint
   expect((await bandLines(paused)).slice(1).some(l => /(^|\s)m(\s|$)/.test(l))).toBe(false)
   await paused.unmount()
@@ -2133,7 +2133,7 @@ test('archived tasks are only counted on the Done row, and /symcc-task still fin
   const shown = String((await $.command.run(slash('symcc-task', 'T-5'))).text)
   expect(shown).toMatch(/^T-5 is archived \(in \.symcc\/archive\.json; read-only\)/)
   expect(shown).toMatch(/An old one/)
-  expect(String((await $.command.run(slash('symcc-approve', 'T-5'))).text)).toBe('T-5 is archived.')
+  expect(String((await $.command.run(slash('symcc-task', 'T-5 approve'))).text)).toBe('T-5 is archived.')
   expect(String((await $.command.run(slash('symcc-task', 'T-6'))).text)).toBe('T-6 is not on the board.')
 })
 

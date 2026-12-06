@@ -18,7 +18,7 @@ import { readOld, stillOld } from './old-data-fixture'
 import { upgradeArchiveTask } from '../hooks/core/old-data'
 import { rowEndBoard, ROW_END, LEAD_BEFORE, ROW_END_NOW } from './row-end-cases'
 import { DEFAULT_NAME, ICON, ICON_ART, cleanName, namesFor } from '../hooks/name'
-import { lastRunOf, addScoutRunRecord, parseScoutRuns, scoutRunsText, SCOUT_RUNS_KEPT, STEP_WORD, asChecking, shownNote, STEP_NOTE, inLineNote, PREP_NOTE, everyText, scoutStateText, scoutRanText, scoutRow, scoutOrder, sortScouts, scoutFile, scoutReport, scoutHowTo, scoutPrompt, recentClosed, SCOUT_CLOSED_SHOWN, scoutLeadMessage, SCOUT_REPORT_CHARS, boardSections, dayLabel, groupLabel, taskDay, bannerLines, bannerRule, listRule, bannerText, startBranch, goneBranchQuestion, goneBranchOptions, parseGoneBranch, saysMergeInstead, crossBranchNotes, intoOf, branchesToDelete, worktreesToRemove, cleanupText, gitStateOf, gitNote, noGitText, setupAskText, gitignoreBase, gitignoreWith, isSecretName, parseLsTree, riskyFiles, ignoreLineFor, setupDoneText, BIG_FILE_BYTES, folderName, shortHome, boardTitle, boardLabel, statusLine, openOnStart, spokenDone, notifyOf, notifyChoices, notifyRefusal, unplayableNote, bestNotify, startRun, endRun, sumRuns, boardTotal, fmtDuration, fmtCost, fmtTokens, fmtTotal, fmtRun, workerName, workerDescription, scoutAgentName, scoutDescription, AGENT_DESCRIPTION_CHARS, DEFAULT_AUTO_RETRIES, TEST_OUTPUT_CHARS, clampRetries, onTestFail, testTail, MAX_NOT_READY, onNotReady, liveDriver, ownedHere, resetDoing, relabelSession, isFresh, backToTodo, statusCounts, STATUS_WORD, LEAD_STALE_MS, LOCK_STALE_MS, addTask, leadText, parseLead, whoDrives, boardText, emptyBoard, isLockStale, lockText, outOfScope, outOfScopeText, needFilesQuestion, parseAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, pathAliases, resolvePath, parseLock, parseBoard, parseScout, scoutText, scoutNameError, everyMinutesOf, scoutDraftError, patchTask, ready, needsReview, rejectTask, reviewTask, setMode, modeOf, modeLabel, MODE_LABEL, MODE_NAME, modeButton, nextMode, parseDiffStat, parseNumstat, statCount, statText, cutDiff, diffKinds, DIFF_COLOR, parseCommand, parseModeCommand, commandNames, modeText, needsYouFirst, stashTask, promoteTask, backlogLabel, backlogHeader, backlogMoreLabel, BACKLOG_SHOWN, panelSections, sectionHeader, foldedRow, crewParts, withCrew, statusRoom, STATUS_WIDTH, nextScoutText, statusCell, rowExtra, fileWaitText, fitRow, hintLines, hintLineText, hintText, packRows, listKeys, taskKeys, diffKeys, scoutKeys, scoutListKeys, scoutIcon, scoutTone, scoutLastText, countFindings, scoutListRows, scoutListText, scoutPausedText, scoutMayRun, scoutWhyNot, OPEN, SETTINGS, applySettings, parseSettingValue, settingSetText, settingValue, settingsText, skippedRoleNote, roleMark, roleLine, roleChoices, mergeRoles, findRole, checkRole, roleOf, tryLabel, rolesLeadText, BUILT_IN_ROLES, WEB_SAFETY_LINE, leftoverTmpFiles, tmpName, normId, dayOf, runMs, isNothing, agentSafeName, onDemand, readBoard } from '../hooks/board'
+import { lastRunOf, addScoutRunRecord, parseScoutRuns, scoutRunsText, SCOUT_RUNS_KEPT, STEP_WORD, asChecking, shownNote, STEP_NOTE, inLineNote, PREP_NOTE, everyText, scoutStateText, scoutRanText, scoutRow, scoutOrder, sortScouts, scoutFile, scoutReport, scoutHowTo, scoutPrompt, recentClosed, SCOUT_CLOSED_SHOWN, scoutLeadMessage, SCOUT_REPORT_CHARS, boardSections, dayLabel, groupLabel, taskDay, bannerLines, bannerRule, listRule, bannerText, startBranch, goneBranchQuestion, goneBranchOptions, parseGoneBranch, saysMergeInstead, crossBranchNotes, intoOf, branchesToDelete, worktreesToRemove, cleanupText, gitStateOf, gitNote, noGitText, setupAskText, gitignoreBase, gitignoreWith, isSecretName, parseLsTree, riskyFiles, ignoreLineFor, setupDoneText, BIG_FILE_BYTES, folderName, shortHome, boardTitle, boardLabel, statusLine, openOnStart, spokenDone, notifyOf, notifyChoices, notifyRefusal, unplayableNote, bestNotify, startRun, endRun, sumRuns, boardTotal, fmtDuration, fmtCost, fmtTokens, fmtTotal, fmtRun, workerName, workerDescription, scoutAgentName, scoutDescription, AGENT_DESCRIPTION_CHARS, DEFAULT_AUTO_RETRIES, TEST_OUTPUT_CHARS, clampRetries, onTestFail, testTail, MAX_NOT_READY, onNotReady, liveDriver, ownedHere, resetDoing, relabelSession, isFresh, backToTodo, statusCounts, STATUS_WORD, LEAD_STALE_MS, LOCK_STALE_MS, addTask, leadText, parseLead, whoDrives, boardText, emptyBoard, isLockStale, lockText, outOfScope, outOfScopeText, needFilesQuestion, parseAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, pathAliases, resolvePath, parseLock, parseBoard, parseScout, scoutText, scoutNameError, everyMinutesOf, scoutDraftError, patchTask, ready, needsReview, rejectTask, reviewTask, setMode, modeOf, modeLabel, MODE_LABEL, MODE_NAME, modeButton, nextMode, parseDiffStat, parseNumstat, statCount, statText, cutDiff, diffKinds, DIFF_COLOR, parseCommand, commandNames, modeText, needsYouFirst, stashTask, promoteTask, backlogLabel, backlogHeader, backlogMoreLabel, BACKLOG_SHOWN, panelSections, sectionHeader, foldedRow, crewParts, withCrew, statusRoom, STATUS_WIDTH, nextScoutText, statusCell, rowExtra, fileWaitText, fitRow, hintLines, hintLineText, hintText, packRows, listKeys, taskKeys, diffKeys, scoutKeys, scoutListKeys, scoutIcon, scoutTone, scoutLastText, countFindings, scoutListRows, scoutListText, scoutPausedText, scoutMayRun, scoutWhyNot, OPEN, SETTINGS, applySettings, parseSettingValue, settingSetText, settingValue, settingsText, skippedRoleNote, roleMark, roleLine, roleChoices, mergeRoles, findRole, checkRole, roleOf, tryLabel, rolesLeadText, BUILT_IN_ROLES, WEB_SAFETY_LINE, leftoverTmpFiles, tmpName, normId, dayOf, runMs, isNothing, agentSafeName, onDemand, readBoard } from '../hooks/board'
 import { usageTokens } from '../hooks/claude/usage'
 import { EXTRA_TOOLS, ROLE_TOOL_MAP, claudeRoleTools, BASE_WORKER_TOOLS, workerTypeFor, workerTypeSuffix, workerAgentTypes, isWorkerType, asBaseWorkers, claudeNames } from '../hooks/claude/agent-types'
 import { type AgentInfo, hostAgent, isNotReady } from '../hooks/claude/agents'
@@ -1177,8 +1177,8 @@ test('git diff --stat output becomes one row per file with +/- counts', () => {
   const text = statText('T-5', parseDiffStat(out).slice(0, 2))
   expect(text.split('\n')[0]).toBe('T-5 changes 2 files (+9 -7):')
   expect(text).toContain('hooks/board.ts  +9 -3')
-  expect(text).toContain('/symcc-diff T-5 <file>')
-  expect(statText('T-5', parseDiffStat(out).slice(0, 2), 'crew')).toContain('/crew-diff T-5 <file>')
+  expect(text).toContain('/symcc-task T-5 diff <file>')
+  expect(statText('T-5', parseDiffStat(out).slice(0, 2), 'crew')).toContain('/crew-task T-5 diff <file>')
   expect(statText('T-5', [])).toContain('no changes')
 })
 
@@ -1198,37 +1198,44 @@ test('a long diff is cut with a note on how many lines are left and where to see
   const cut = cutDiff(diff, 'T-5', 110)
   expect(cut.length).toBe(111)
   expect(cut[109]).toBe('+line 109')
-  expect(cut[110]).toBe('… 340 more lines (see /symcc-diff T-5)')
-  expect(cutDiff(diff, 'T-5', 449, 'a.ts').at(-1)).toBe('… 1 more line (see /symcc-diff T-5 a.ts)')
-  expect(cutDiff(diff, 'T-5', 449, 'a.ts', 'crew').at(-1)).toBe('… 1 more line (see /crew-diff T-5 a.ts)')
+  expect(cut[110]).toBe('… 340 more lines (see /symcc-task T-5 diff)')
+  expect(cutDiff(diff, 'T-5', 449, 'a.ts').at(-1)).toBe('… 1 more line (see /symcc-task T-5 diff a.ts)')
+  expect(cutDiff(diff, 'T-5', 449, 'a.ts', 'crew').at(-1)).toBe('… 1 more line (see /crew-task T-5 diff a.ts)')
   expect(cutDiff('+a\n-b\n', 'T-5', 10)).toEqual(['+a', '-b'])
   expect(cutDiff('', 'T-5')).toEqual([])
 })
 
 test('diff lines are colored: added in success, removed in error, headers and hunks apart', () => {
-  const lines = ['diff --git a/x.ts b/x.ts', 'index 1..2 100644', '--- a/x.ts', '+++ b/x.ts', '@@ -1,3 +1,3 @@', ' same', '-old', '+new', '--- a line that starts with dashes', '\\ No newline at end of file', '… 3 more lines (see /symcc-diff T-5)']
+  const lines = ['diff --git a/x.ts b/x.ts', 'index 1..2 100644', '--- a/x.ts', '+++ b/x.ts', '@@ -1,3 +1,3 @@', ' same', '-old', '+new', '--- a line that starts with dashes', '\\ No newline at end of file', '… 3 more lines (see /symcc-task T-5 diff)']
   const kinds = diffKinds(lines)
   expect(kinds).toEqual(['header', 'header', 'header', 'header', 'hunk', 'context', 'remove', 'add', 'remove', 'context', 'note'])
   expect(kinds.map(k => DIFF_COLOR[k])).toEqual(['inactive', 'inactive', 'inactive', 'inactive', 'ide', 'text', 'error', 'success', 'error', 'text', 'warning'])
 })
 
-test('slash commands all start with the plugin name: open, views, one task, approve, reject, diff, scout, help', () => {
-  expect(commandNames()).toEqual(['symcc', 'symcc-tasks', 'symcc-board', 'symcc-status', 'symcc-task', 'symcc-approve', 'symcc-reject', 'symcc-diff', 'symcc-scout', 'symcc-mode', 'symcc-settings', 'symcc-help', 'symcc-disable', 'symcc-enable', 'symcc-init', 'symcc-drive'])
+test('slash commands all start with the plugin name: open, one task, scout, settings, help', () => {
+  expect(commandNames()).toEqual(['symcc', 'symcc-task', 'symcc-scout', 'symcc-settings', 'symcc-help', 'symcc-disable', 'symcc-enable', 'symcc-init', 'symcc-drive'])
   expect(commandNames('crew')[0]).toBe('crew')
   expect(commandNames('crew')).toContain('crew-help')
   expect(parseCommand('symcc', '')).toEqual({ kind: 'open' })
   expect(parseCommand('symcc', 'T-3')!.kind).toBe('bad')
-  expect(parseCommand('symcc-tasks', '')).toEqual({ kind: 'tasks' })
-  expect(parseCommand('symcc-board', '')).toEqual({ kind: 'board' })
+  expect(parseCommand('symcc', 'tasks')).toEqual({ kind: 'tasks' })
+  expect(parseCommand('symcc', 'status')).toEqual({ kind: 'status' })
+  expect(parseCommand('symcc', 'html')).toEqual({ kind: 'board', html: true })
+  const usage = (parseCommand('symcc', 'banana') as { message: string }).message
+  for (const w of ['html', 'tasks', 'status']) expect(usage).toContain(`/symcc ${w}`)
+  // the removed names are not commands any more
+  for (const w of ['board', 'mode', 'approve', 'reject', 'diff', 'tasks', 'status']) expect(parseCommand(`symcc-${w}`, 'T-5')).toBeNull()
   // T-934: /symcc-scout with no name is the scouts view (/symcc-scouts is gone)
   expect(parseCommand('symcc-scout', ' ')).toEqual({ kind: 'scouts' })
   expect(parseCommand('symcc-scouts', '')).toBeNull()
   expect(parseCommand('symcc-task', ' t-3 ')).toEqual({ kind: 'show', id: 'T-3' })
-  expect(parseCommand('symcc-approve', 'T-5')).toEqual({ kind: 'approve', id: 'T-5' })
-  expect(parseCommand('symcc-approve', 't5')).toEqual({ kind: 'approve', id: 'T-5' })
-  expect(parseCommand('symcc-reject', 'T-5 the button  should be blue')).toEqual({ kind: 'reject', id: 'T-5', reason: 'the button  should be blue' })
-  expect(parseCommand('symcc-diff', 'T-5')).toEqual({ kind: 'diff', id: 'T-5' })
-  expect(parseCommand('symcc-diff', 'T-5 hooks/board.ts')).toEqual({ kind: 'diff', id: 'T-5', file: 'hooks/board.ts' })
+  expect(parseCommand('symcc-task', 'T-5 approve')).toEqual({ kind: 'approve', id: 'T-5' })
+  expect(parseCommand('symcc-task', 't5 approve')).toEqual({ kind: 'approve', id: 'T-5' })
+  expect(parseCommand('symcc-task', 'T-5 reject the button  should be blue')).toEqual({ kind: 'reject', id: 'T-5', reason: 'the button  should be blue' })
+  expect(parseCommand('symcc-task', 'T-5 reject too slow')).toEqual({ kind: 'reject', id: 'T-5', reason: 'too slow' })
+  expect(parseCommand('symcc-task', 'T-5 diff')).toEqual({ kind: 'diff', id: 'T-5' })
+  expect(parseCommand('symcc-task', 'T-5 diff hooks/board.ts')).toEqual({ kind: 'diff', id: 'T-5', file: 'hooks/board.ts' })
+  expect(parseCommand('symcc-task', 'T-5 diff a.ts')).toEqual({ kind: 'diff', id: 'T-5', file: 'a.ts' })
   expect(parseCommand('symcc-scout', 'bugs')).toEqual({ kind: 'scout', name: 'bugs' })
   // T-562: a scout's parts, and turning a role or task type off, on or back to the built-in one
   expect(parseCommand('symcc-scout', 'bugs every 30')).toEqual({ kind: 'scout-edit', name: 'bugs', field: 'every', value: '30' })
@@ -1240,18 +1247,18 @@ test('slash commands all start with the plugin name: open, views, one task, appr
   expect(parseCommand('symcc-scout', 'bugs every')!.kind).toBe('bad')
   expect(parseCommand('symcc-help', '')).toEqual({ kind: 'help', topic: '' })
   expect(parseCommand('symcc-help', ' scouts ')).toEqual({ kind: 'help', topic: 'scouts' })
-  expect(parseCommand('symcc-mode', 'paused')).toEqual({ kind: 'mode', mode: 'paused' })
-  const bads: [string, string][] = [['symcc-tasks', 'x'], ['symcc-board', 'x'], ['symcc-task', ''], ['symcc-task', 'banana'], ['symcc-task', 'T-3 T-4'], ['symcc-approve', ''], ['symcc-approve', 'banana'], ['symcc-approve', 'T-5 now'], ['symcc-reject', 'T-5'], ['symcc-reject', ''], ['symcc-diff', ''], ['symcc-diff', 'x.ts'], ['symcc-scout', 'a b'], ['symcc-mode', 'later']]
+  expect(parseCommand('symcc-settings', 'mode review')).toEqual({ kind: 'set', setting: 'mode', input: { mode: 'review' } })
+  const bads: [string, string][] = [['symcc', 'x'], ['symcc', 'tasks now'], ['symcc-task', ''], ['symcc-task', 'banana'], ['symcc-task', 'T-3 T-4'], ['symcc-task', 'T-5 approve now'], ['symcc-task', 'T-5 reject'], ['symcc-scout', 'a b']]
   for (const [c, a] of bads) expect(parseCommand(c, a)!.kind).toBe('bad')
-  expect((parseCommand('symcc-reject', 'T-5') as { message: string }).message).toContain('/symcc-reject T-5 <reason>')
-  expect((parseCommand('symcc-approve', '') as { message: string }).message).toBe('Use: /symcc-approve T-5')
+  expect((parseCommand('symcc-task', 'T-5 reject') as { message: string }).message).toBe('Say why, so the next worker knows what to fix: /symcc-task T-5 reject <reason>')
+  expect((parseCommand('symcc-task', 'T-5 approve now') as { message: string }).message).toBe('Use: /symcc-task T-5 approve')
   // not ours: old names and other plugins' commands
   for (const c of ['board', 'scouts', 'symccx', 'other-mode', 'symcc-boards', 'symcc-'])
     expect(parseCommand(c, '')).toBeNull()
   // a renamed plugin gets its own prefix
-  expect(parseCommand('crew-approve', 'T-5', 'auto', 'crew')).toEqual({ kind: 'approve', id: 'T-5' })
-  expect(parseCommand('symcc-approve', 'T-5', 'auto', 'crew')).toBeNull()
-  expect((parseCommand('crew-task', '', 'auto', 'crew') as { message: string }).message).toBe('Use: /crew-task T-3 (open it), or /crew-task T-3 pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]')
+  expect(parseCommand('crew-task', 'T-5 approve', 'crew')).toEqual({ kind: 'approve', id: 'T-5' })
+  expect(parseCommand('symcc-task', 'T-5 approve', 'crew')).toBeNull()
+  expect((parseCommand('crew-task', '', 'crew') as { message: string }).message).toBe('Use: /crew-task T-3 (open it), or /crew-task T-3 approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]')
 })
 
 test('in the panel, tasks in review, waiting and failed come first, the rest keep their order', () => {
@@ -1259,24 +1266,7 @@ test('in the panel, tasks in review, waiting and failed come first, the rest kee
   expect(needsYouFirst(ts).map(t => t.id)).toEqual(['T-4', 'T-6', 'T-5', 'T-2', 'T-0', 'T-1', 'T-3'])
 })
 
-test('/symcc-mode: no word switches review and auto (paused goes to review), a word sets it, junk gives usage', () => {
-  expect(parseModeCommand('', 'auto')).toEqual({ kind: 'mode', mode: 'review' })
-  expect(parseModeCommand('', 'review')).toEqual({ kind: 'mode', mode: 'auto' })
-  expect(parseModeCommand('  ', 'paused')).toEqual({ kind: 'mode', mode: 'review' })
-  for (const now of ['paused', 'review', 'auto'] as const) {
-    expect(parseModeCommand('paused', now)).toEqual({ kind: 'mode', mode: 'paused' })
-    expect(parseModeCommand(' Review ', now)).toEqual({ kind: 'mode', mode: 'review' })
-    expect(parseModeCommand('AUTO', now)).toEqual({ kind: 'mode', mode: 'auto' })
-  }
-  for (const junk of ['on', 'off', 'auto review', 'maybe']) {
-    const r = parseModeCommand(junk, 'auto')
-    expect(r.kind).toBe('bad')
-    expect((r as { message: string }).message).toContain('/symcc-mode')
-  }
-  expect((parseModeCommand('x', 'auto', 'crew') as { message: string }).message).toContain('/crew-mode paused|review|auto')
-  // the same through parseCommand, with the board's mode
-  expect(parseCommand('symcc-mode', '', 'review')).toEqual({ kind: 'mode', mode: 'auto' })
-  expect(parseCommand('symcc-mode', '', 'paused')).toEqual({ kind: 'mode', mode: 'review' })
+test('modeText says each mode', () => {
   expect(modeText('paused')).toBe('⏸ paused: no work runs; tasks in review can still be approved or rejected')
   expect(modeText('review')).toBe('⏸ approve merge: work runs; finished tasks wait for your approve or reject')
   expect(modeText('auto')).toBe('⏵ auto merge: work runs; finished tasks that pass merge on their own')
@@ -2878,7 +2868,7 @@ test('a pause does not stop run now (only the timer checks it)', () => {
   expect(why({ running: false }, { ...ok, driving: false })).toBe('scouts run in the session that drives the board; run /symcc-scout gaps-bot there')
   expect(why({ running: false }, { ...ok, gitOk: false })).toBe("git isn't set up in this folder yet (no repo or no commit); nothing runs until it is")
   expect(why({ running: false }, { ...ok, on: false })).toBe('symcc is disabled. The owner can turn it back on with /symcc-enable.')
-  expect(why({ running: false }, { ...ok, mode: 'paused' })).toBe('the board is paused, so no scout runs; start work again with /symcc-mode review or /symcc-mode auto')
+  expect(why({ running: false }, { ...ok, mode: 'paused' })).toBe('the board is paused, so no scout runs; start work again with /symcc-settings mode review or /symcc-settings mode auto')
   for (const s of [{ running: false }, { running: true }, { running: false, paused: true }])
     for (const o of [ok, { ...ok, driving: false }, { ...ok, gitOk: false }, { ...ok, on: false }, { ...ok, mode: 'paused' as const }])
       expect(why(s, o) === '').toBe(scoutMayRun(s, o))

@@ -70,7 +70,7 @@ test('a session in a folder with no board: no lead prompt, no board update, tool
   // another command, /symcc-enable too, points to /symcc-init
   expect((await runCommand(w.host, 'symcc-enable', ''))?.text).toBe(notSetUpAnswer(S.N.name))
   expect((await runCommand(w.host, 'symcc-disable', ''))?.text).toBe(notSetUpAnswer(S.N.name))
-  expect((await runCommand(w.host, 'symcc-mode', 'review'))?.text).toBe(notSetUpAnswer(S.N.name))
+  expect((await runCommand(w.host, 'symcc-settings', 'mode review'))?.text).toBe(notSetUpAnswer(S.N.name))
   await sessionEnd(w.host)
   expect([...w.files.keys()]).toEqual([])
 })
@@ -313,8 +313,8 @@ test('T-860: a session started in a subfolder of a project gets only the hint: n
   expect(w.panel.view()).toMatchObject({ on_here: false, off_here: 'new' })
   expect(JSON.stringify([...w.files.entries()])).toBe(before)
   // every command but /symcc-init and help points to /symcc-init
-  expect((await runCommand(w.host, 'symcc-tasks', ''))?.text).toBe('no symcc board in this folder · /symcc-init to create one here')
-  expect((await runCommand(w.host, 'symcc-mode', 'review'))?.text).toBe(notSetUpAnswer(S.N.name))
+  expect((await runCommand(w.host, 'symcc', 'tasks'))?.text).toBe('no symcc board in this folder · /symcc-init to create one here')
+  expect((await runCommand(w.host, 'symcc-settings', 'mode review'))?.text).toBe(notSetUpAnswer(S.N.name))
   expect(JSON.stringify([...w.files.entries()])).toBe(before)
   // the folder with the .symcc runs as usual
   const v = world('a', '/repo', '/repo')
@@ -330,7 +330,7 @@ test('T-844: a folder with no .symcc above it, under a git repo, stays off and w
   w.files.set('/home/me/.git', '')
   await sessionStart(w.host)
   expect(S.fresh).toBe(true)
-  expect((await runCommand(w.host, 'symcc-tasks', ''))?.text).toBe(notSetUpAnswer(S.N.name))
+  expect((await runCommand(w.host, 'symcc', 'tasks'))?.text).toBe(notSetUpAnswer(S.N.name))
   expect([...w.files.keys()].filter(k => k.includes('.symcc'))).toEqual([])
 })
 

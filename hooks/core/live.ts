@@ -44,7 +44,7 @@ export function liveLegend(width: number): string[] {
 }
 /** T-903: what the Live tab's TASKS section says, dim, when no task runs: why nothing runs and what to do next. */
 export const LIVE_IDLE = {
-  paused: 'Paused: nothing starts. /symcc-mode auto starts work again.',
+  paused: 'Paused: nothing starts. /symcc-settings mode auto starts work again.',
   fresh: 'No tasks yet. Tell the lead what you want built.',
   done: 'All done',
   next: "Tell the lead what's next",
@@ -70,7 +70,7 @@ function idleReason(t: BoardTask, view: LiveView, nowMs: number): string {
   return STUCK_WORD[t.status] ?? t.status
 }
 /**
- * T-903: the dim line or two the Live tab's TASKS section shows (and the band's first line, and /<name>-status) when no
+ * T-903: the dim line or two the Live tab's TASKS section shows (and the band's first line, and /<name> status) when no
  * task runs, in `width` columns, by why nothing runs: a new board (no tasks ever), the paused mode, open tasks that wait
  * ("Nothing running · 3 waiting: T-5 needs you, T-7 waits for T-6", the first reasons that fit), or no open task at all
  * ("All done · last merged T-891, 12m ago", then what to do next, with the backlog's count when it has items).

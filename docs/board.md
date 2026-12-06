@@ -59,17 +59,17 @@ The board shows every task, what it is doing now and what it did. This page cove
   Shift+Tab reach those. On a task's or a scout's page ↑↓ scroll. An
   open task shows everything about it, with buttons to pause, resume, retry, run now,
   drop, watch its worker live, and buttons or a box to answer it when it waits for you.
-  `/symcc-board` opens the board too (on Live), `/symcc-task T-3` opens one task directly and
+  `/symcc` opens the board (on Live), `/symcc-task T-3` opens one task directly and
   `/symcc-scout` (with no name) opens the Scouts view.
-- **`/symcc-tasks`** opens nothing: it prints a short list of the open tasks in the chat, the
+- **`/symcc tasks`** opens nothing: it prints a short list of the open tasks in the chat, the
   same in every client (Claude Code's terminal and VS Code, OpenCode, the Node host). It is
   grouped like the board: Questions for you and NEEDS YOU first, then Running (with the step's
   icon, the time and "↺2" from a second try), In review, Failed, and To do in run order
   ("after T-5" when a task waits for another one). Each task is one line: its mark, id, short
   state and title (cut to fit). Then one line of counts (`backlog 2 · done today 1 · dropped
-  today 0`) and a hint: `/symcc-board opens the board · /symcc-task T-n opens one task`. With
+  today 0`) and a hint: `/symcc opens the board · /symcc-task T-n opens one task`. With
   no open task it says `No open tasks.` above the counts.
-- **`/symcc-status`** opens nothing either: it prints the Live tab's picture as plain text in
+- **`/symcc status`** opens nothing either: it prints the Live tab's picture as plain text in
   the chat, the same in every client and made by the Live tab's own code, so its numbers always
   match the panel. The same sections in the same order: NEEDS YOU
   (only when a question, a waiting task or a task in review waits for you), TASKS (one line per
@@ -78,7 +78,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   `└─◇ T-4 … waits`), BRANCHES (once git's figures were read), TODAY (merged, sent back, failed,
   tokens, the averages and first-try share, then the yesterday and last 7 days lines) and
   ORGANIZATIONAL MEMORY (the count and the 3 newest notes), then the line
-  `/symcc-board opens the board · /symcc-tasks lists the tasks`. The
+  `/symcc opens the board · /symcc tasks lists the tasks`. The
   `✧ = an agent works here (needs an agent slot) · ⌀ = tokens` legend always comes last (with or without tasks), after that
   line, never under the task rows (as on the board, where it is the page's last line).
 - **Nothing in the panel needs Esc.** Esc in a text box or a pick list usually just gives
@@ -680,8 +680,8 @@ words as bold headings with the same spacing):
   when the sparkline itself is too wide, neighbouring hours are merged (2, 3 or 4 to a bar) so the whole day still fits. After one blank line, the two dim lines compare with earlier days, counted the same way: `yesterday` is the calendar day before today, `last 7 days` the seven days before today added up (today left out). Each says the tasks merged, the whole team's tokens (`⌀`: the tries plus the lead and the scouts, as the stats count them, the lead's from `.symcc/lead-usage.json`, which symcc fills per day from the host's logs, each call once; a host that can't read the lead's tokens adds the scouts' only) and the worker time (`⏱`, closed-app time left out); a part that is 0 is left out, and so is a line with nothing. On a narrow panel `⏱` goes first, then `⌀`. Nothing goes past the panel's width. The task that starts next shows in the band above the
   prompt (`○ next up`), and the tasks that wait hang under their lanes. With nothing running,
   TASKS says in one or two dim lines why, and what to do next (the band above the prompt and
-  `/symcc-status` show the same):
-  - the mode is paused: `Paused: nothing starts. /symcc-mode auto starts work again.`
+  `/symcc status` show the same):
+  - the mode is paused: `Paused: nothing starts. /symcc-settings mode auto starts work again.`
   - open tasks wait on something: `Nothing running · 3 waiting: T-5 needs you, T-7 waits for T-6`
     (the first reasons that fit: `needs you`, `waits for T-6`, `paused`, `ready` ...; a task
     that waits on several open tasks names the first and counts the rest: `waits for T-2 +3`)

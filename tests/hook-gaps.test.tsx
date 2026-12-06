@@ -1,5 +1,5 @@
 // Hooks of register.tsx that no other test reaches (T-168): a stopped worker or scout is refused every tool,
-// the /symcc-diff, /symcc-approve and /symcc-reject commands, and which prompts count as the owner's request.
+// the /symcc-task diff, approve and reject commands, and which prompts count as the owner's request.
 // The plugin runs as loaded by the test kit; what lies beneath it (files, git, agents) is the fake world below.
 // The plugin is loaded fresh for every test, so its state (stopped agents, the owner's last prompt) starts empty.
 import { expect, mock, type Engine } from 'claude-code/testing'
@@ -153,75 +153,75 @@ test('an agent that was not stopped, and the lead (no agentId), still get their 
   expect(w.tools).toEqual(['Write', 'Write'])
 })
 
-// ---------------- /symcc-diff, /symcc-approve, /symcc-reject ----------------
+// ---------------- /symcc-task diff, approve, reject ----------------
 
-test('/symcc-diff T-1 ./src/b.md shows the diff of that file (the leading ./ is dropped)', async ($, on) => {
+test('/symcc-task T-1 diff ./src/b.md shows the diff of that file (the leading ./ is dropped)', async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
   // the session start gives the plugin its project folder, where git runs
   await $.session.start({ cwd: '/repo' } as never)
-  const r = await run($, 'symcc-diff', 'T-1 ./src/b.md')
+  const r = await run($, 'symcc-task', 'T-1 diff ./src/b.md')
   expect(r.text).toBe(DIFF)
 })
 
-test('/symcc-diff T-1 other.ts names the file it did not change and lists the ones it did', async ($, on) => {
+test('/symcc-task T-1 diff other.ts names the file it did not change and lists the ones it did', async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
   await $.session.start({ cwd: '/repo' } as never)
-  const r = await run($, 'symcc-diff', 'T-1 other.ts')
+  const r = await run($, 'symcc-task', 'T-1 diff other.ts')
   expect(r.text).toBe('T-1 did not change other.ts. Changed: src/b.md')
 })
 
-test("/symcc-diff when git diff fails says it could not read the changes, with git's error", async ($, on) => {
+test("/symcc-task diff when git diff fails says it could not read the changes, with git's error", async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
   await $.session.start({ cwd: '/repo' } as never)
   w.state.gitFails = true
-  const r = await run($, 'symcc-diff', 'T-1 src/b.md')
+  const r = await run($, 'symcc-task', 'T-1 diff src/b.md')
   expect(r.text?.startsWith('Could not read the changes of T-1:')).toBe(true)
   expect(r.text).toContain('fatal: bad object symcc/T-1')
 })
 
-test('/symcc-diff of a task that is not in review is refused', async ($, on) => {
+test('/symcc-task diff of a task that is not in review is refused', async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
-  const r = await run($, 'symcc-diff', 'T-2')
-  expect(r.text).toBe('T-2 is not ready for review (it is to do); /symcc-diff shows the changes of a task in review.')
+  const r = await run($, 'symcc-task', 'T-2 diff')
+  expect(r.text).toBe('T-2 is not ready for review (it is to do); /symcc-task T-2 diff shows the changes of a task in review.')
 })
 
-test('/symcc-approve T-2 with T-2 to do is refused and the board is not changed', async ($, on) => {
+test('/symcc-task T-2 approve with T-2 to do is refused and the board is not changed', async ($, on) => {
   const w = world(on)
   const before = JSON.stringify(reviewBoard())
   w.files.set(BOARD, before)
-  const r = await run($, 'symcc-approve', 'T-2')
+  const r = await run($, 'symcc-task', 'T-2 approve')
   expect(r.text).toBe('T-2 is not ready for review (it is to do).')
   expect(w.files.get(BOARD)).toBe(before)
 })
 
-test('/symcc-approve of a task that is not on the board says so', async ($, on) => {
+test('/symcc-task approve of a task that is not on the board says so', async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
-  const r = await run($, 'symcc-approve', 'T-9')
+  const r = await run($, 'symcc-task', 'T-9 approve')
   expect(r.text).toBe('T-9 is not on the board.')
 })
 
-test('/symcc-reject T-1 too big sends T-1 back to "todo" with the reason', async ($, on) => {
+test('/symcc-task T-1 reject too big sends T-1 back to "todo" with the reason', async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
-  const r = await run($, 'symcc-reject', 'T-1 too big')
+  const r = await run($, 'symcc-task', 'T-1 reject too big')
   expect(r.text).toBe('T-1 rejected: back to "todo"; a fresh worker picks it up with the reason')
   const t = w.board().tasks.find(x => x.id === 'T-1')!
   expect(t.status).toBe('todo')
   expect(t.note).toBe('rejected: too big')
 })
 
-test('/symcc-reject puts "The owner rejected T-1" in the lead\'s notes, sent with the next board update', async ($, on) => {
+test('/symcc-task reject puts "The owner rejected T-1" in the lead\'s notes, sent with the next board update', async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
-  await run($, 'symcc-reject', 'T-1 too big')
+  await run($, 'symcc-task', 'T-1 reject too big')
   // the owner's own action waits for the next update sent for a real reason: a broken board.json is one
   w.files.set(BOARD, '{ not json')
-  const r = await run($, 'symcc-diff', 'T-1')
+  const r = await run($, 'symcc-task', 'T-1 diff')
   expect(r.text).toContain("board.json can't be read")
   await w.clock.advance(2000)
   const update = w.prompts.find(p => p.startsWith('[symcc] Board update:')) ?? ''
@@ -231,7 +231,7 @@ test('/symcc-reject puts "The owner rejected T-1" in the lead\'s notes, sent wit
 test("T-968: the owner's next prompt carries the Meanwhile line as its context, once; a later board update doesn't repeat it", async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
-  await run($, 'symcc-reject', 'T-1 too big')
+  await run($, 'symcc-task', 'T-1 reject too big')
   await $.prompt.submit({ text: 'what now?', origin: { kind: 'composer' } } as never)
   const i = w.prompts.indexOf('what now?')
   expect(i >= 0).toBe(true)
@@ -241,7 +241,7 @@ test("T-968: the owner's next prompt carries the Meanwhile line as its context, 
   expect((w.contexts[w.prompts.indexOf('and then?')] ?? []).join('\n')).not.toContain('The owner rejected T-1')
   // a board update sent for a real reason (a broken board.json) doesn't carry it again
   w.files.set(BOARD, '{ not json')
-  await run($, 'symcc-diff', 'T-1')
+  await run($, 'symcc-task', 'T-1 diff')
   await w.clock.advance(2000)
   expect(w.prompts.some(p => p.startsWith('[symcc] Board update:'))).toBe(true)
   expect(w.prompts.filter(p => p.includes('The owner rejected T-1')).length).toBe(0)
@@ -250,7 +250,7 @@ test("T-968: the owner's next prompt carries the Meanwhile line as its context, 
 test("T-968: an owner's prompt that is dropped before the chat puts its Meanwhile lines back for the next board update", async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
-  await run($, 'symcc-reject', 'T-1 too big')
+  await run($, 'symcc-task', 'T-1 reject too big')
   w.state.dropPrompts = true
   const r = (await $.prompt.submit({ text: 'what now?', origin: { kind: 'composer' } } as never)) as { drop?: string }
   expect(r.drop).toBe('blocked by a settings hook')
@@ -272,7 +272,7 @@ const rejectedLines = (w: ReturnType<typeof world>) => w.contexts.filter(c => (c
 test("T-1049: a prompt a lower hook throws on doesn't reach the chat, and the next prompt carries its Meanwhile line exactly once", async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
-  await run($, 'symcc-reject', 'T-1 too big')
+  await run($, 'symcc-task', 'T-1 reject too big')
   w.state.throwOnce = true
   await expect($.prompt.submit({ text: 'what now?', origin: { kind: 'composer' } } as never)).rejects.toThrow('prompt.submit')
   expect(w.prompts).toEqual([])
@@ -286,7 +286,7 @@ test("T-1049: a prompt a lower hook throws on doesn't reach the chat, and the ne
 test('T-1049: after a lower hook throws on a prompt, only the first of two later prompts carries the Meanwhile line (not put back twice, not lost)', async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
-  await run($, 'symcc-reject', 'T-1 too big')
+  await run($, 'symcc-task', 'T-1 reject too big')
   w.state.throwOnce = true
   await expect($.prompt.submit({ text: 'what now?', origin: { kind: 'composer' } } as never)).rejects.toThrow('prompt.submit')
   await $.prompt.submit({ text: 'and now?', origin: { kind: 'composer' } } as never)
@@ -308,12 +308,12 @@ test('/symcc-help still shows the manual when board.json is broken', async ($, o
   expect(w.files.get(BOARD)).toBe('{ not json')
 })
 
-test('/symcc-disable and /symcc-approve T-1 answer that board.json can\'t be read, and leave it as it was', async ($, on) => {
+test('/symcc-disable and /symcc-task T-1 approve answer that board.json can\'t be read, and leave it as it was', async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, '{ not json')
   const off = await run($, 'symcc-disable', '')
   expect(off.text).toContain("board.json can't be read")
-  const ok = await run($, 'symcc-approve', 'T-1')
+  const ok = await run($, 'symcc-task', 'T-1 approve')
   expect(ok.text).toContain("board.json can't be read")
   expect(w.files.get(BOARD)).toBe('{ not json')
 })
@@ -583,7 +583,7 @@ test("session.start with a board.json that isn't JSON finishes quietly, tells th
   expect(w.spawned[0]).toContain('T-1')
 })
 
-// ---------------- /symcc-mode back on after off (T-213) ----------------
+// ---------------- /symcc-settings mode back on after off (T-213) ----------------
 
 /** A board in auto mode with T-1 "doing" for this session, worked on by the live worker a1. */
 function doingBoard(): Board {
@@ -591,16 +591,16 @@ function doingBoard(): Board {
   return patchTask(b, 'T-1', { status: 'doing', attempts: 1, live: { session: 'me' }, branch: 'symcc/T-1', runs: [runBy('a1', ISO)] }, ISO)
 }
 
-test('/symcc-mode paused then review: work starts again, T-1 gets a worker, and the lead hears the owner set review', async ($, on) => {
+test('/symcc-settings mode paused then review: work starts again, T-1 gets a worker, and the lead hears the owner set review', async ($, on) => {
   const w = world(on, { agents: [{ id: 'a1', type: 'symcc:worker' }] })
   w.files.set(BOARD, JSON.stringify(doingBoard()))
   await $.session.start({ cwd: '/repo' } as never)
-  const off = await run($, 'symcc-mode', 'paused')
+  const off = await run($, 'symcc-settings', 'mode paused')
   expect(off.text).not.toContain('work starts again')
   expect(w.sent).toContain('a1')
   expect(w.board().tasks[0]!.status).toBe('todo')
   const before = w.spawned.length
-  const review = await run($, 'symcc-mode', 'review')
+  const review = await run($, 'symcc-settings', 'mode review')
   expect(review.text).toContain('work starts again')
   await w.clock.advance(2000)
   // queued (T-391): it starts at the lead's next turn
@@ -608,14 +608,14 @@ test('/symcc-mode paused then review: work starts again, T-1 gets a worker, and 
   await w.clock.settle()
   expect(w.spawned.slice(before).some(n => n.includes('T-1'))).toBe(true)
   const update = w.prompts.find(p => p.startsWith('[symcc] Board update:')) ?? ''
-  expect(update).toContain('The owner set the board mode to review')
+  expect(update).toContain('The owner changed the settings: mode set to approve merge')
 })
 
-test('/symcc-mode auto with a task in review says it still waits for approve or reject, and it stays in review', async ($, on) => {
+test('/symcc-settings mode auto with a task in review says it still waits for approve or reject, and it stays in review', async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(reviewBoard()))
   await $.session.start({ cwd: '/repo' } as never)
-  const r = await run($, 'symcc-mode', 'auto')
+  const r = await run($, 'symcc-settings', 'mode auto')
   expect(r.text).toContain('1 already in review still waits for approve or reject')
   expect(r.text).not.toContain('work starts again')
   await w.clock.advance(2000)

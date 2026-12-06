@@ -1,4 +1,4 @@
-// T-1102: the lead's board tool takes view "tasks" / "status": the same text as /symcc-tasks and /symcc-status (chat shape
+// T-1102: the lead's board tool takes view "tasks" / "status": the same text as /symcc tasks and /symcc status (chat shape
 // while S.chat is set). With no view the board text is unchanged, also in chat mode; the guide line is chat mode only.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
@@ -26,8 +26,8 @@ test('T-1102: board view tasks / status gives the slash commands text, in chat s
   for (const chat of ['', 'telegram']) {
     S.chat = chat
     try {
-      const tasks = (await runCommand(host, `${S.N.name}-tasks`, ''))?.text
-      const status = (await runCommand(host, `${S.N.name}-status`, ''))?.text
+      const tasks = (await runCommand(host, S.N.name, 'tasks'))?.text
+      const status = (await runCommand(host, S.N.name, 'status'))?.text
       expect(await runTool(host, 'board', { view: 'tasks' })).toBe(tasks)
       expect(await runTool(host, 'board', { view: 'status' })).toBe(status)
       expect(tasks!.includes('Say: ')).toBe(!!chat)

@@ -32,11 +32,11 @@ test('a host with no such words gets symcc\'s own, which name no host', () => {
   }
 })
 
-test("T-517: /symcc's description says what it does on each host: Claude Code's panel, or the text board and /symcc-board", () => {
+test("T-517: /symcc's description says what it does on each host: Claude Code's panel, or the text board and the palette", () => {
   useName(fakeHost({ words: CLAUDE_WORDS }).host)
   const main = (features?: Parameters<typeof COMMANDS>[0]) => COMMANDS(features).find(c => c.name === S.N.name)!.description
-  expect(main()).toBe(`Open the ${S.N.name} board panel: tasks and scouts`)
-  expect(main({ ...ALL_FEATURES, panel: false })).toBe(`Show the ${S.N.name} board as text (the panel: /${S.N.name}-board)`)
+  expect(main()).toBe(`Open the ${S.N.name} board panel: tasks and scouts; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`)
+  expect(main({ ...ALL_FEATURES, panel: false })).toBe(`Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board"); tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`)
 })
 
 test('wordsOf fills in only the words a host leaves out', () => {

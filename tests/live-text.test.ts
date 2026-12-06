@@ -1,4 +1,4 @@
-// T-902: /symcc-status prints the Live tab's picture as text in the chat (the same sections and order, made by the Live
+// T-902: /symcc status prints the Live tab's picture as text in the chat (the same sections and order, made by the Live
 // tab's own helpers, so the numbers match the panel) and never opens the panel, with a panel or without.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
@@ -93,7 +93,7 @@ function statusTextHasLiveSections(now: number) {
   expect(statusTail(text, statusHint())).toEqual(statusTailWant(statusHint()))
   const narrow = liveStatusText(b as never, notes as never, now, 'symcc', 30)
   expect(statusTail(narrow, statusHint())).toEqual(statusTailWant(statusHint(), 30))
-  expect(statusHint()).toBe('/symcc-board opens the board · /symcc-tasks lists the tasks')
+  expect(statusHint()).toBe('/symcc opens the board · /symcc tasks lists the tasks')
   expect(text.split('\n').every(l => textWidth(l) <= 80)).toBe(true)
 }
 
@@ -207,40 +207,40 @@ test('T-902: NEEDS YOU is left out when nothing waits; BRANCHES comes between th
   for (const x of ['T-5 ✗ failed', 'T-6 ? waiting', 'T-7 ◆ in review', 'T-8 ⊛ test', 'T-47 ‖ paused']) expect(rows.some(l => l.includes(`${x} · +1 commit · 155 behind`)), x).toBe(true)
 })
 
-test('T-902: /symcc-status answers with the Live text and opens no panel, with a panel and without', async () => {
+test('T-902: /symcc status answers with the Live text and opens no panel, with a panel and without', async () => {
   for (const features of [ALL_FEATURES, BARE]) {
     // the command reads the real clock (hooks/app/slash-commands.ts); statusSection keeps TODAY's past lines, so this
     // holds at any time of day (the fixed times are checked on liveStatusText above)
     const now = Date.now()
     const b = statusBoard(now)
     const w = world(features, b)
-    const r = await runCommand(w.host, `${S.N.name}-status`, '')
+    const r = await runCommand(w.host, S.N.name, 'status')
     expect(r?.isTextDisplayOnly).toBe(true)
     expect(statusHeadings(r!.text)).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'ORGANIZATIONAL MEMORY'])
     expect(statusSection(r!.text, 'TODAY')).toEqual(statusTodayLines(b, now))
     expect(statusTail(r!.text, statusHint(S.N.name))).toEqual(statusTailWant(statusHint(S.N.name)))
     expect(w.opened).toEqual([])
     const q = world(features, statusBoard(now, true))
-    expect(statusHeadings((await runCommand(q.host, `${S.N.name}-status`, ''))!.text)).toEqual(['TASKS', 'TODAY', 'ORGANIZATIONAL MEMORY'])
+    expect(statusHeadings((await runCommand(q.host, S.N.name, 'status'))!.text)).toEqual(['TASKS', 'TODAY', 'ORGANIZATIONAL MEMORY'])
     expect(q.opened).toEqual([])
   }
 })
 
-test('T-902: the manual lists /symcc-status, and the entries around it start their text in the same column', () => {
+test('T-902: the manual lists /symcc status, and the entries around it start their text in the same column', () => {
   for (const f of [ALL_FEATURES, BARE]) {
     const lines = manual('commands', f).split('\n')
     const col = (start: string) => lines.find(l => l.startsWith(`  /${S.N.name}${start}`))!.search(/(?<=\S {2,})\S/)
-    expect(lines.some(l => l.startsWith(`  /${S.N.name}-status              the Live tab as text in the chat`))).toBe(true)
-    expect([col('-scout '), col('-status '), col('-task T-3 '), col('-task T-3 WORD'), col('-approve ')]).toEqual([29, 29, 29, 29, 29])
+    expect(lines.some(l => l.startsWith(`  /${S.N.name} status              the Live tab as text in the chat`))).toBe(true)
+    expect([col('-scout '), col(' status '), col('-task T-3 '), col('-task T-3 WORD'), col('-task T-5 approve')]).toEqual([29, 29, 29, 29, 29])
   }
 })
 
-test('T-902: the command list has /symcc-status in every client', () => {
-  for (const f of [ALL_FEATURES, BARE]) expect(COMMANDS(f).find(c => c.name === `${S.N.name}-status`)?.description).toBe(`Show the ${S.N.name} Live tab as text in the chat: what needs you, the running tasks and what waits for them, the branches, today's numbers and the newest notes`)
+test('T-902: the command list has /symcc with status in every client', () => {
+  for (const f of [ALL_FEATURES, BARE]) expect(COMMANDS(f).find(c => c.name === S.N.name)?.description).toContain('status shows the Live tab as text')
 })
 
 // T-915: every Live heading is "─── ❯ NAME ───…" to the right edge; when narrow "─ ❯ NAME", the name cut
-test('T-915: liveHeading at 80 columns and narrow, and the /symcc-status headings at 80 and 30 columns', () => {
+test('T-915: liveHeading at 80 columns and narrow, and the /symcc status headings at 80 and 30 columns', () => {
   const t = (name: string, w: number) => segText(liveHeading(name, w))
   expect(t('Tasks', 80)).toBe(`─── ❯ TASKS ${'─'.repeat(68)}`)
   expect(t('Branches', 80)).toBe(`─── ❯ BRANCHES ${'─'.repeat(65)}`)

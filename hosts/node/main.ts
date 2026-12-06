@@ -4,7 +4,7 @@
 //     tick                                                   start what is ready, wait for its workers, tests and merges
 //     board                                                  the text board
 //     tool <name> ['<json input>']                           any of the lead's tools, e.g. tool settings '{"test_sets":[{"name":"always","commands":["sh test.sh"]}]}'
-//     cmd <name> [args]                                      a slash command, e.g. cmd symcc-mode review
+//     cmd <name> [args]                                      a slash command, e.g. cmd symcc-settings mode review
 // What symcc would tell the lead is printed after the answer, under "[lead]".
 import { claudeRunner } from '../../hooks/process/claude-runner'
 import { nodeProcessSystem } from './system'

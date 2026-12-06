@@ -52,7 +52,7 @@ export const BOARD_VIEW = {
 export const PANE = {
   plugin: 'symcc',
   component: 'Pane',
-  requestId: 'symcc-board',
+  requestId: 'symcc-panel',
   props: { title: 'symcc board · symcc', isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
 } as const
 

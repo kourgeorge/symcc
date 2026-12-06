@@ -68,7 +68,7 @@ function stateOf(on: On, seed: Record<string, unknown>) {
 const PANE = {
   plugin: 'symcc',
   component: 'Pane',
-  requestId: 'symcc-board',
+  requestId: 'symcc-panel',
   props: { title: 'symcc board', isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 

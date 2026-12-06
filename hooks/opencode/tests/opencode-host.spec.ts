@@ -1451,7 +1451,7 @@ test("T-1423: a board answer for a TASK's question (answer, approve) closes the 
     const second = ask('T-2')
     await until(() => forms.length >= 2)
     expect(forms[1]!.open).toBe(true)
-    await symccCommand(host!, 'symcc-approve', 'T-2')
+    await symccCommand(host!, 'symcc-task', 'T-2 approve')
     const r2 = await second
     expect(forms[1]!.open).toBe(false)
     expect(r2.content).toContain('Approve')
@@ -1474,11 +1474,10 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
     const end = await plugin.setup(c.ctx)
     await until(() => S.startupDone === true)
     expect([...c.commands.keys()]).toEqual([...COMMANDS(OPENCODE_FEATURES).map(x => x.name), 'symcc-answer'])
-    // T-901: /symcc-board is the TUI part's own command (opencode/tui.ts), not the engine's; /symcc-tasks lists the tasks
-    expect(c.commands.has('symcc-board')).toBe(false)
-    expect(c.commands.get('symcc-tasks')!.description).toBe(COMMANDS().find(x => x.name === 'symcc-tasks')!.description)
-    // T-517: here /symcc prints the text board; the panel is /symcc-board
-    expect(c.commands.get('symcc')!.description).toBe('Show the symcc board as text (the panel: /symcc-board)')
+    // T-901: the board panel is the TUI part's own palette command (opencode/tui.ts), not the engine's; /symcc tasks lists the tasks
+    for (const gone of ['board', 'tasks', 'status', 'mode', 'approve', 'reject', 'diff']) expect(c.commands.has(`symcc-${gone}`)).toBe(false)
+    // T-517: here /symcc prints the text board; the panel is in the palette
+    expect(c.commands.get('symcc')!.description).toBe('Show the symcc board as text (the panel: ctrl+p, "symcc board"); tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it')
     const lead = f.lead(p.main)
     // (T-515) only the lead's chat counts: the engine starts T-2's worker on its own (at its start, or again after
     // /symcc-enable), and on a busy machine that worker's first prompt (into its own session) landed while a command ran
@@ -1529,16 +1528,16 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
     expect(scouts.synthetic.length).toBe(synthBefore)
     expect(scouts.prompts.at(-1)!.delivery).toBe('steer')
     expect(scouts.prompts.at(-1)!.text).not.toContain('no reply needed')
-    // T-901: /symcc-tasks prints the grouped list (the board paused, so nothing starts meanwhile); an empty board lists none
+    // T-901: /symcc tasks prints the grouped list (the board paused, so nothing starts meanwhile); an empty board lists none
     await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify({ ...taskListBoard(Date.now()), mode: 'paused' }))
-    expect((await run('symcc-tasks')).prompts.at(-1)!.text).toBe(ownerAnswerText('symcc-tasks', TASK_LIST_TEXT))
+    expect((await run('symcc', 'tasks')).prompts.at(-1)!.text).toBe(ownerAnswerText('symcc', TASK_LIST_TEXT))
     await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify({ ...emptyBoard(), mode: 'paused' }))
-    expect((await run('symcc-tasks')).prompts.at(-1)!.text).toBe(ownerAnswerText('symcc-tasks', EMPTY_TASK_LIST_TEXT))
-    // T-902: /symcc-status prints the Live tab's sections; NEEDS YOU only while something waits
+    expect((await run('symcc', 'tasks')).prompts.at(-1)!.text).toBe(ownerAnswerText('symcc', EMPTY_TASK_LIST_TEXT))
+    // T-902: /symcc status prints the Live tab's sections; NEEDS YOU only while something waits
     const t902 = Date.now()
     await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify({ ...statusBoard(t902), mode: 'paused' }))
-    const status = (await run('symcc-status')).prompts.at(-1)!.text
-    expect(status.endsWith(ownerAnswerText('symcc-status', '').trimStart())).toBe(true)
+    const status = (await run('symcc', 'status')).prompts.at(-1)!.text
+    expect(status.endsWith(ownerAnswerText('symcc', '').trimStart())).toBe(true)
     expect(statusHeadings(status).filter(h => h !== 'BRANCHES')).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'ORGANIZATIONAL MEMORY'])
     expect(statusSection(status, 'TASKS').some(l => l.startsWith(' ▶ T-2') && l.endsWith('↺2'))).toBe(true)
     expect(statusSection(status, 'TASKS').some(l => /^   └─◇ T-4 Write the export  waits$/.test(l))).toBe(true)
@@ -1546,8 +1545,7 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
     expect(statusSection(status, 'TODAY')[0]).toBe(' Now: ⏸ paused · agents 0/3 busy')
     expect(statusSection(status, 'TODAY')[1]!.split('Σ')[0]).toBe(statusTodayLines(statusBoard(t902), t902)[1]!.split('Σ')[0])
     await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify({ ...statusBoard(t902, true), mode: 'paused' }))
-    expect(statusHeadings((await run('symcc-status')).prompts.at(-1)!.text).includes('NEEDS YOU')).toBe(false)
-    expect(c.commands.has('symcc-status')).toBe(true)
+    expect(statusHeadings((await run('symcc', 'status')).prompts.at(-1)!.text).includes('NEEDS YOU')).toBe(false)
     await settle()
     await end!()
     await settle()
@@ -1674,10 +1672,10 @@ test('/symcc-disable then /symcc-enable through OpenCode\'s commands in the lead
     expect((await run('symcc-enable')).startsWith('symcc is on in this window, in mode ')).toBe(true)
     expect(S.offHere).toBe(false)
     // the owner's case: the strip says "⏸ paused" because the board is paused (not symcc disabled)
-    expect(await run('symcc-mode', 'paused')).toContain('⏸ paused')
+    expect(await run('symcc-settings', 'mode paused')).toContain('⏸ paused')
     const paused = await run('symcc-enable')
     expect(paused.startsWith('symcc is already enabled, in mode paused: ')).toBe(true)
-    expect(paused).toContain('the board is paused, so no work starts; start work with /symcc-mode review or /symcc-mode auto')
+    expect(paused).toContain('the board is paused, so no work starts; start work with /symcc-settings mode review or /symcc-settings mode auto')
     const b = JSON.parse(await readFile(`${p.main}/.symcc/board.json`, 'utf8'))
     expect([b.enabled !== false, b.mode]).toEqual([true, 'paused'])
     await settle()

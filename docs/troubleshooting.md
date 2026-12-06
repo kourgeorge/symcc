@@ -56,7 +56,7 @@ window only. Turning on has one rule: `/symcc-enable` means "symcc on, in this w
 project on if it was disabled and this window on if it was off here, tells the lead, opens the panel as
 on start, and the window may drive again by the normal rules. Its answer says what it did and names the
 mode, for example "symcc is on in this window, in mode paused: ..." with a hint to start work with
-`/symcc-mode auto`; it says "already enabled" only when both were on already. Setting `enabled` to on in
+`/symcc-settings mode auto`; it says "already enabled" only when both were on already. Setting `enabled` to on in
 the Settings view does the same (on every board).
 
 ## Where everything lives

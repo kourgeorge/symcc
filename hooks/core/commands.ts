@@ -1,7 +1,7 @@
 // The slash commands.
-import type { SymccMode, SymccStatus, SymccTask } from '../../types'
+import type { SymccStatus, SymccTask } from '../../types'
 import { DEFAULT_NAME } from '../name'
-import { type BoardTask, isMode, modeOf, normId, STATUS_WORD } from './board-file'
+import { type BoardTask, normId, STATUS_WORD } from './board-file'
 import { taskPhase } from './phase'
 import { type DiffFile, statCount, YOUR_EDITS } from './review'
 import { parseSettingsCommand, parseSettingValue, type SettingName, type SettingsInput } from './settings'
@@ -15,10 +15,11 @@ import { isObj } from './text'
  */
 export type Command =
   | { kind: 'open' }
+  /** /<name> tasks: the open tasks as text in the chat; never opens the panel */
   | { kind: 'tasks' }
-  /** /<name>-board: opens the board panel (on Live), as /<name> does where there is a panel */
-  | { kind: 'board'; html?: true }
-  /** /<name>-status (T-902): the Live tab's picture as text in the chat; never opens the panel */
+  /** /<name> html: writes the board as a web page and opens it */
+  | { kind: 'board'; html: true }
+  /** /<name> status (T-902): the Live tab's picture as text in the chat; never opens the panel */
   | { kind: 'status' }
   /** /<name>-scout with no name: opens the panel on the Scouts view and reloads the scout files (a text list with no panel) */
   | { kind: 'scouts' }
@@ -54,7 +55,6 @@ export type Command =
   /** /<name>-settings orgmem delete <n> [key]: deletes note n (its place in the file) from organizational memory
    *  (T-619); `key`: the note's check word (orgMemNoteKey), so a number that moved deletes nothing */
   | { kind: 'orgmem-delete'; n: number; key?: string }
-  | { kind: 'mode'; mode: SymccMode }
   | { kind: 'disable'; here?: boolean }
   | { kind: 'enable' }
   | { kind: 'init' }
@@ -116,10 +116,10 @@ export const TASK_VERBS = ['pause', 'resume', 'retry', 'drop', 'merged', 'review
 export type TaskVerb = (typeof TASK_VERBS)[number]
 
 /** The usage line of /<name>-task. */
-export const taskUsage = (name: string = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]`
+export const taskUsage = (name: string = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]`
 
-/** The words after the plugin's name, one per command: /<name>-tasks, /<name>-approve, ... */
-export const COMMAND_WORDS = ['tasks', 'board', 'status', 'task', 'approve', 'reject', 'diff', 'scout', 'mode', 'settings', 'help', 'disable', 'enable', 'init', 'drive'] as const
+/** The words after the plugin's name, one per command: /<name>-task, /<name>-scout, ... */
+export const COMMAND_WORDS = ['task', 'scout', 'settings', 'help', 'disable', 'enable', 'init', 'drive'] as const
 
 /** Every slash command's name (without the slash): "<name>" and "<name>-<word>". */
 export const commandNames = (name: string = DEFAULT_NAME): string[] => [name, ...COMMAND_WORDS.map(w => `${name}-${w}`)]
@@ -127,42 +127,40 @@ export const commandNames = (name: string = DEFAULT_NAME): string[] => [name, ..
 const isId = (s: string | undefined) => !!s && /^t-?\d+$/i.test(s)
 
 /**
- * The new mode for /<name>-mode: with no word, review and auto switch (paused goes to review, never
- * to paused); "paused", "review" or "auto" set it; anything else gives a usage line.
- */
-export function parseModeCommand(args: string, current: SymccMode, name: string = DEFAULT_NAME): { kind: 'mode'; mode: SymccMode } | { kind: 'bad'; message: string } {
-  const s = String(args ?? '').trim().toLowerCase()
-  if (!s) return { kind: 'mode', mode: modeOf({ mode: current }) === 'review' ? 'auto' : 'review' }
-  if (isMode(s)) return { kind: 'mode', mode: s }
-  return { kind: 'bad', message: `Use: /${name}-mode (switch review and auto), or /${name}-mode paused|review|auto` }
-}
-
-/**
- * Reads a slash command: `command` is its name without the slash ("symcc-approve"), `args` the
- * words after it, `current` the board's mode (for /<name>-mode with no word). null when the
+ * Reads a slash command: `command` is its name without the slash ("symcc-task"), `args` the
+ * words after it. null when the
  * command is not one of this plugin's. Wrong use gives `bad` with a short usage line.
  */
-export function parseCommand(command: string, args: string, current: SymccMode = 'auto', name: string = DEFAULT_NAME): Command | null {
+export function parseCommand(command: string, args: string, name: string = DEFAULT_NAME): Command | null {
   const s = String(args ?? '').trim()
   const words = s ? s.split(/\s+/) : []
   const id = words[0]
   const use = (text: string): Command => ({ kind: 'bad', message: `Use: ${text}` })
   const c = String(command ?? '').trim().replace(/^\//, '')
-  if (c === name) return s ? use(`/${name} (open the board), or /${name}-help for every command`) : { kind: 'open' }
+  if (c === name) {
+    if (!s) return { kind: 'open' }
+    if (s === 'html') return { kind: 'board', html: true }
+    if (s === 'tasks') return { kind: 'tasks' }
+    if (s === 'status') return { kind: 'status' }
+    return use(`/${name} (open the board), /${name} html, /${name} tasks or /${name} status, or /${name}-help for every command`)
+  }
   if (!c.startsWith(`${name}-`)) return null
   switch (c.slice(name.length + 1)) {
-    case 'tasks':
-      return s ? use(`/${name}-tasks`) : { kind: 'tasks' }
-    case 'board':
-      return s === 'html' ? { kind: 'board', html: true } : s ? use(`/${name}-board [html]`) : { kind: 'board' }
-    case 'status':
-      return s ? use(`/${name}-status`) : { kind: 'status' }
     case 'task': {
       if (!isId(id)) return use(taskUsage(name))
       if (words.length === 1) return { kind: 'show', id: normId(id!) }
       const w1 = words[1]!.toLowerCase()
       if (w1 === 'more' && words.length === 2) return { kind: 'show', id: normId(id!), page: 2 }
       if (w1 === 'page' && words.length === 3 && /^\d+$/.test(words[2]!) && Number(words[2]) >= 1) return { kind: 'show', id: normId(id!), page: Number(words[2]) }
+      if (w1 === 'approve') return words.length === 2 ? { kind: 'approve', id: normId(id!) } : use(`/${name}-task ${normId(id!)} approve`)
+      if (w1 === 'reject') {
+        const reason = s.replace(/^\S+\s+\S+\s*/, '').trim()
+        return reason ? { kind: 'reject', id: normId(id!), reason } : { kind: 'bad', message: `Say why, so the next worker knows what to fix: /${name}-task ${normId(id!)} reject <reason>` }
+      }
+      if (w1 === 'diff') {
+        const file = s.replace(/^\S+\s+\S+\s*/, '').trim()
+        return file ? { kind: 'diff', id: normId(id!), file } : { kind: 'diff', id: normId(id!) }
+      }
       const verb = w1 as TaskVerb
       if (!TASK_VERBS.includes(verb)) return use(taskUsage(name))
       const rest = s.replace(/^\S+\s+\S+\s*/, '').trim()
@@ -175,19 +173,6 @@ export function parseCommand(command: string, args: string, current: SymccMode =
         return words.length === 3 && (on === 'on' || on === 'off') ? { ...at, on: on === 'on' } : use(`/${name}-task ${at.id} review on|off`)
       }
       return words.length === 2 ? at : use(taskUsage(name))
-    }
-    case 'approve':
-      return isId(id) && words.length === 1 ? { kind: 'approve', id: normId(id!) } : use(`/${name}-approve T-5`)
-    case 'reject': {
-      if (!isId(id)) return use(`/${name}-reject T-5 <reason>`)
-      const reason = s.replace(/^\S+\s*/, '').trim()
-      if (!reason) return { kind: 'bad', message: `Say why, so the next worker knows what to fix: /${name}-reject ${normId(id!)} <reason>` }
-      return { kind: 'reject', id: normId(id!), reason }
-    }
-    case 'diff': {
-      if (!isId(id)) return use(`/${name}-diff T-5, or /${name}-diff T-5 <file>`)
-      const file = s.replace(/^\S+\s*/, '').trim()
-      return file ? { kind: 'diff', id: normId(id!), file } : { kind: 'diff', id: normId(id!) }
     }
     case 'scout': {
       if (!words.length) return { kind: 'scouts' }
@@ -203,8 +188,6 @@ export function parseCommand(command: string, args: string, current: SymccMode =
       }
       return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, model <model|none>, findings <auto|backlog|default>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`)
     }
-    case 'mode':
-      return parseModeCommand(s, current, name)
     case 'settings': {
       const defWord = (id ?? '').toLowerCase()
       if (defWord === 'role' || defWord === 'type') {
@@ -261,13 +244,13 @@ export function parseCommand(command: string, args: string, current: SymccMode =
   return null
 }
 
-/** The changed files as text lines for /<name>-diff: "hooks/board.ts  +12 -3", then a total. */
+/** The changed files as text lines for /<name>-task T-5 diff: "hooks/board.ts  +12 -3", then a total. */
 export function statText(id: string, files: DiffFile[], name: string = DEFAULT_NAME): string {
   if (!files.length) return `${id} has no changes against the target branch.`
   const w = Math.max(...files.map(f => f.file.length))
   const add = files.reduce((n, f) => n + f.added, 0)
   const del = files.reduce((n, f) => n + f.removed, 0)
-  return [`${id} changes ${files.length} ${files.length === 1 ? 'file' : 'files'} (+${add} -${del})${files.some(f => f.edited) ? ` ${YOUR_EDITS}` : ''}:`, ...files.map(f => `  ${f.file.padEnd(w)}  ${statCount(f)}`), `One file in full: /${name}-diff ${id} <file>`].join('\n')
+  return [`${id} changes ${files.length} ${files.length === 1 ? 'file' : 'files'} (+${add} -${del})${files.some(f => f.edited) ? ` ${YOUR_EDITS}` : ''}:`, ...files.map(f => `  ${f.file.padEnd(w)}  ${statCount(f)}`), `One file in full: /${name}-task ${id} diff <file>`].join('\n')
 }
 
 /** Where the review/waiting/failed tasks go in the panel's list: those first (in this order), the rest after. */

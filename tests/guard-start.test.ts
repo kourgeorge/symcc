@@ -71,7 +71,7 @@ test('guardStart from a worktree: the main project, no file, no timer, no lead, 
   w.writes.length = 0
   // symcc's own tools and commands do nothing here
   expect(await toolCall(w.host, 'board', undefined, {})).toEqual({ result: expect.stringContaining('only guards') })
-  expect(await runCommand(w.host, 'symcc-mode', 'auto')).toEqual({ text: expect.stringContaining('only guards'), isTextDisplayOnly: true })
+  expect(await runCommand(w.host, 'symcc-settings', 'mode auto')).toEqual({ text: expect.stringContaining('only guards'), isTextDisplayOnly: true })
   await sessionEnd(w.host)
   expect(w.writes).toEqual([])
 })

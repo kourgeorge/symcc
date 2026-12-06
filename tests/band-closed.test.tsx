@@ -141,7 +141,7 @@ test('T-1400: a panel opened at the start but not placed shows the hint; once th
   await openBoard($)
   expect(await firstLine()).toContain(HINT)
   // Claude Code places it later and draws it
-  const pane = await $.ui.mount({ plugin: 'symcc', component: 'Pane', requestId: 'symcc-board', props: { title: 'symcc board', isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} }, surface: 'terminal' })
+  const pane = await $.ui.mount({ plugin: 'symcc', component: 'Pane', requestId: 'symcc-panel', props: { title: 'symcc board', isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} }, surface: 'terminal' })
   await pane.unmount()
   expect(await firstLine()).not.toContain('board closed')
 })
@@ -158,6 +158,6 @@ test('T-1393: paneClosing (the panel closes, origin not "person" or an Esc with 
 
 test('bandClosedHint says the ways to open the board in the host\'s own words', () => {
   expect(bandClosedHint(['/symcc'])).toBe('board closed · /symcc')
-  expect(bandClosedHint(['/symcc-board', 'ctrl+p', 'click here'])).toBe('board closed · /symcc-board, ctrl+p or click here')
+  expect(bandClosedHint(['ctrl+p', 'click here'])).toBe('board closed · ctrl+p or click here')
   expect(bandClosedHint([])).toBe('board closed')
 })

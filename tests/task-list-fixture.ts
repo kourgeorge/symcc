@@ -19,7 +19,7 @@ export function taskListBoard(nowMs: number): Board {
   return b
 }
 
-/** What /symcc-tasks prints for taskListBoard (within a minute of making it: the running try shows "4m"). */
+/** What /symcc tasks prints for taskListBoard (within a minute of making it: the running try shows "4m"). */
 export const TASK_LIST_TEXT = [
   'NEEDS YOU (1)',
   '  ? T-1  waiting    Pick the database',
@@ -38,8 +38,8 @@ export const TASK_LIST_TEXT = [
   '  ○ T-6  after T-5  Test the export',
   '',
   'backlog 2 · done today 1 · dropped today 0',
-  '/symcc-board opens the board · /symcc-task T-n opens one task',
+  '/symcc opens the board · /symcc-task T-n opens one task',
 ].join('\n')
 
-/** What /symcc-tasks prints for a board with no task. */
-export const EMPTY_TASK_LIST_TEXT = ['No open tasks.', '', 'backlog 0 · done today 0 · dropped today 0', '/symcc-board opens the board · /symcc-task T-n opens one task'].join('\n')
+/** What /symcc tasks prints for a board with no task. */
+export const EMPTY_TASK_LIST_TEXT = ['No open tasks.', '', 'backlog 0 · done today 0 · dropped today 0', '/symcc opens the board · /symcc-task T-n opens one task'].join('\n')

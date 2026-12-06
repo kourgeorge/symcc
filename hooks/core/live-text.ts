@@ -1,4 +1,4 @@
-// /<name>-status (T-902): the board's Live tab as plain text for the chat, the same in every client. Every line is made by
+// /<name> status (T-902): the board's Live tab as plain text for the chat, the same in every client. Every line is made by
 // the Live tab's own helpers (core/live.ts), so the numbers always match the panel; this file only puts them in order:
 // NEEDS YOU (only while something waits), TASKS (one line per lane: its id, title, stations and time, with
 // "↺n" from a second try; the waiting trains hung under it), BRANCHES (when git's figures were read), TODAY (T-938: its first row "Now:" the mode line, then the figures, with the
@@ -13,11 +13,11 @@ import { liveBranchBlocks } from './live-branches'
 import type { OrgMemNote } from './org-mem'
 import { localOffset } from './days'
 
-/** What /<name>-status reads: the Live tab's view, with the open questions and the scouts (for the mode line's scout mark). */
+/** What /<name> status reads: the Live tab's view, with the open questions and the scouts (for the mode line's scout mark). */
 export type StatusView = LiveView & Parameters<typeof liveNeeds>[0] & Parameters<typeof liveHeaderSegs>[0] & { max_minutes?: number }
 
-/** The last line of /<name>-status: where to go next. */
-export const statusHint = (name: string = DEFAULT_NAME) => `/${name}-board opens the board · /${name}-tasks lists the tasks`
+/** The last line of /<name> status: where to go next. */
+export const statusHint = (name: string = DEFAULT_NAME) => `/${name} opens the board · /${name} tasks lists the tasks`
 
 /** The " ↺n" after a lane's line from its second try on (↺ then the try number, T-939). */
 const tryText = (n: number) => (n > 1 ? ` ↺${n}` : '')

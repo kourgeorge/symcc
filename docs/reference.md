@@ -94,7 +94,7 @@ a wide enough terminal; if not, run `/symcc`. The status line starts with the mo
 
 ## Modes
 
-The mode decides whether finished work merges by itself. Change the mode with `/symcc-mode`, the `m` key in the panel, or by telling the lead.
+The mode decides whether finished work merges by itself. Change the mode with `/symcc-settings mode paused|review|auto`, the `m` key in the panel, or by telling the lead.
 
 | Mode | Shown as | What happens |
 |---|---|---|
@@ -125,12 +125,12 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 
 | Command | What it does |
 |---|---|
-| `/symcc` | Open the board panel (tasks, scouts and settings) |
-| `/symcc-board [html]` | Open the board panel on the Live view (Claude Code and OpenCode; in OpenCode it closes the panel when it is open and takes no `html`). Where there is no panel, it says so. In Claude Code, `html` writes the board as one self-contained web page (`.symcc/board.html`) and opens it; the lead's board tool does the same with `view: "html"` (also in OpenCode; scouts and checkers are refused) |
+| `/symcc` | Open the board panel (tasks, scouts and settings), on the Live view; where there is no panel, print the board as text |
+| `/symcc html` | Write the board as one self-contained web page (`.symcc/board.html`) and open it; the lead's board tool does the same with `view: "html"` (also in OpenCode; scouts and checkers are refused) |
 | `/symcc-answer T-5 <answer>` | OpenCode only: answer a waiting task, or a question with `Q-3 <answer>`. The board panel sends this for you |
-| `/symcc-tasks` | Print a clear list of the open tasks in the chat, grouped like the board (every client; it never opens the panel). In chat mode: short plain lines, at most 3,500 characters |
-| `/symcc-status` | Print what the board's Live tab shows, as text in the chat (every client; it never opens the panel): NEEDS YOU (only when something waits for you), TASKS (each running task's steps, time and try, and what waits for it), BRANCHES, TODAY (with yesterday and the last 7 days) and ORGANIZATIONAL MEMORY (the count and the 3 newest notes) |
-| (lead tool) `board` with `view` | Not a command: the lead's `board` tool takes `view: "tasks"` or `view: "status"` and returns exactly the text of `/symcc-tasks` or `/symcc-status` (the short chat shape in chat mode), so "status" typed in plain words from a chat app works. In chat mode `task` returns the same text as `/symcc-task T-3` (page 1), and `page: 2` (or 3, ...), with `view` or with `task`, returns the next part of a text that ended with "+N more"; that is how "more" works. Without `view` the tool is as before (the long board text in full, a filtered list with `status` / `search`), also in chat mode |
+| `/symcc tasks` | Print a clear list of the open tasks in the chat, grouped like the board (every client; it never opens the panel). In chat mode: short plain lines, at most 3,500 characters |
+| `/symcc status` | Print what the board's Live tab shows, as text in the chat (every client; it never opens the panel): NEEDS YOU (only when something waits for you), TASKS (each running task's steps, time and try, and what waits for it), BRANCHES, TODAY (with yesterday and the last 7 days) and ORGANIZATIONAL MEMORY (the count and the 3 newest notes) |
+| (lead tool) `board` with `view` | Not a command: the lead's `board` tool takes `view: "tasks"` or `view: "status"` and returns exactly the text of `/symcc tasks` or `/symcc status` (the short chat shape in chat mode), so "status" typed in plain words from a chat app works. In chat mode `task` returns the same text as `/symcc-task T-3` (page 1), and `page: 2` (or 3, ...), with `view` or with `task`, returns the next part of a text that ended with "+N more"; that is how "more" works. Without `view` the tool is as before (the long board text in full, a filtered list with `status` / `search`), also in chat mode |
 | `/symcc-task T-3` | Open one task. In chat mode: short plain text, cut into parts of at most 3,500 characters; `/symcc-task T-3 more` (or `T-3 page 3`) gives the next part, the same as the `board` tool with `task` and `page` |
 | `/symcc-task T-3 pause` / `resume` / `retry` | Pause a task (its worker stops), resume a paused one, or put a failed or dropped one back to `todo` (on a task whose finished work waited for your files: merge it now) |
 | `/symcc-task T-3 run` / `run anyway` | Run a task now: a worker starts on it at once, even when every agent slot is busy (it runs one over, and nothing else starts until the count is back under) or the board is paused (only this task starts). Only for a task that is to do (retry it or move it to `todo` first). When it waits on tasks that aren't done, `run` only asks ("T-5 waits on T-3 (running). Start anyway?"); `run anyway` starts it without waiting. The `e` key and the Run now button on the task's page do the same. See [Run a task now](tasks.md#run-a-task-now) |
@@ -142,9 +142,9 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 | `/symcc-task T-3 note` | An answered investigation: Keep as a note (Done, plus a docs task that writes the answer to `docs/research/`, and adds its line to the index there) |
 | (lead tool) `change` with `stage` | Not a command: the lead moves a task, with its branch as it is, to a stage of its run: `work` (a new worker try), `check` (a fresh checker now, then the merge queue), `tests` (the merge queue now, no checker: it merges if its tests pass) or `review` (ready for you; approve then runs the tests). A running checker is stopped first; while a worker is still running (this session's or another's) only `work` is allowed (the move never touches its half-done edits). In board mode review, `tests` runs the tests and then waits for your approve. It works from todo, doing, failed, waiting and review, uses no automatic retry, and writes "moved to <stage> by the lead" in the task's timeline |
 | (lead tool) `question` with `action: "notice"` | Not a command: the lead posts an important message (`text`) as a question with one **Got it** button. It stays in Questions for you and NEEDS YOU until you press Got it (the lead gets "The owner read notice Q-n") or tell the lead in the chat you read it (it closes with `answer` "read"). Rare, only for what you must know |
-| `/symcc-approve T-5` | Merge a task that is ready for review (an answered investigation: Done) |
-| `/symcc-reject T-5 <reason>` | Send a task in review back to `todo` with the reason (an answered investigation: Ask more, the reason is your follow-up question) |
-| `/symcc-diff T-5 [file]` | The files a task in review changed (+/- lines), or one file's full diff |
+| `/symcc-task T-5 approve` | Merge a task that is ready for review (an answered investigation: Done) |
+| `/symcc-task T-5 reject <reason>` | Send a task in review back to `todo` with the reason (an answered investigation: Ask more, the reason is your follow-up question) |
+| `/symcc-task T-5 diff [file]` | The files a task in review changed (+/- lines), or one file's full diff |
 | `/symcc-scout` | With no name: open the panel on the scouts view and reload the scout files (a text list if the panel can't be shown) |
 | `/symcc-scout <name>` | Run a scout now |
 | `/symcc-scout <name> pause` / `resume` | Pause a scout's timer (it doesn't run on its timer until you resume it; run now still runs it once and it stays paused), or resume it. `p` on the scout's page in the panel does the same |
@@ -154,8 +154,7 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 | `/symcc-scout <name> model <model\|none>` | Change a scout's model; `none` clears it, so the scout uses the default model |
 | `/symcc-scout <name> findings auto\|backlog\|default` | Choose where the tasks from this scout's findings go: `auto` (the lead decides), `backlog` (every one waits in the backlog for you) or `default` (follow the board's `scout_findings` setting). The scout's own choice wins over that setting |
 | `/symcc-scout <name> prompt <instructions>` | Replace the scout's instructions (one line of text) |
-| `/symcc-mode [paused\|review\|auto]` | Set the board mode; no word switches `review` and `auto` (from `paused`: `review`) |
-| `/symcc-settings [name value]` | Open the Settings view, or set one setting: `/symcc-settings max_parallel 5`, `/symcc-settings notify sound 2`, `/symcc-settings test_minutes 20` |
+| `/symcc-settings [name value]` | Open the Settings view, or set one setting: `/symcc-settings mode review` (`paused`, `review` or `auto`), `/symcc-settings max_parallel 5`, `/symcc-settings notify sound 2`, `/symcc-settings test_minutes 20` |
 | `/symcc-settings role <name> on\|off\|reset` | Turn a role on or off, or reset it back to the built-in one |
 | `/symcc-settings sound` | Play this board's notify sound once, so you can hear which one it uses (double-clicking the symcc logo does the same where the board can't play it itself) |
 | `/symcc-settings type <name> on\|off\|reset` | Turn a task type on or off, or reset it back to the built-in one |

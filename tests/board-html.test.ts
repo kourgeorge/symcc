@@ -1,4 +1,4 @@
-// T-1103: the board as one self-contained page (.symcc/board.html), the board tool's view html, /symcc-board html
+// T-1103: the board as one self-contained page (.symcc/board.html), the board tool's view html, /symcc html
 // and the chat-mode guide line.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
@@ -36,8 +36,8 @@ test('T-1103: the page has each needs-you task with its question, each running t
   expect(html.indexOf('To do')).toBeLessThan(html.indexOf('Done today'))
 })
 
-test('T-1103: /symcc-board html is read as the page command', () => {
-  expect(parseCommand('symcc-board', 'html')).toEqual({ kind: 'board', html: true })
+test('T-1103: /symcc html is read as the page command', () => {
+  expect(parseCommand('symcc', 'html')).toEqual({ kind: 'board', html: true })
 })
 
 test('T-1103: the board tool view html writes the file and answers its path; the guide line is only in chat mode', async () => {
@@ -63,6 +63,6 @@ test('T-1103: the board tool view html writes the file and answers its path; the
 test('T-1110: board view html is refused for scouts and checkers, and the page wraps a long h1', () => {
   for (const who of ['scout', 'checker'] as const) expect(scoutToolRefusal('board', 'symcc', { view: 'html' }, who)).toContain('only for the lead')
   expect(scoutToolRefusal('board', 'symcc', { view: 'tasks' }, 'scout')).toBe(null)
-  expect(COMMANDS().find(c => c.name.endsWith('-board'))?.argumentHint).toBe('[html]')
+  expect(COMMANDS().find(c => c.name === 'symcc')?.argumentHint).toBe('[tasks|status|html]')
   expect(boardHtml(taskListBoard(now), 'p', now)).toContain('h1{font-size:1.3rem;margin:.2em 0;overflow-wrap:anywhere}')
 })

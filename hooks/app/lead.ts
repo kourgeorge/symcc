@@ -309,7 +309,7 @@ export async function disableHere(host: Host): Promise<string> {
 /** T-875: the answer of /<name>-enable once it turned something on: what it did, the mode, and how to start work when paused. */
 const onHereText = (b: Board) => {
   const m = modeOf(b)
-  const paused = m === 'paused' ? ` No work starts while the board is paused; /${S.N.name}-mode auto (or review) starts it.` : ''
+  const paused = m === 'paused' ? ` No work starts while the board is paused; /${S.N.name}-settings mode auto (or review) starts it.` : ''
   return `${S.N.name} is on in this window, in mode ${settingShown('mode', m)}: ${modeText(m)}.${paused}`
 }
 
@@ -566,7 +566,7 @@ async function publishView(host: Host, b: Board) {
   showStatus(host, () => (onHere(b) ? statusLine(facts, S.driving || S.claiming, { plan: inPlan(S.plan), nowMs: Date.now(), width: statusRoom(S.N.name), ...(!S.driving && S.driver ? { driver: S.driver } : {}) }) : offStatusLine(S.N.name, false, S.offHere ? 'off' : S.fresh ? 'new' : false)))
 }
 
-/** T-902: what /<name>-status draws for board `b`: the Live tab's fields of the view publish() writes, from the same
+/** T-902: what /<name> status draws for board `b`: the Live tab's fields of the view publish() writes, from the same
  *  sources (the branch and ▍Today team figures as last read; a stale read starts in the background, never waited for). */
 export async function statusView(host: Host, b: Board): Promise<StatusView> {
   const own = S.gitState === 'ok' && S.gitRoot === 'ok' ? await homeBranch(host) : ''

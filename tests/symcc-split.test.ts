@@ -21,6 +21,5 @@ test('symcc.ts re-exports the slash commands from slash-commands.ts', () => {
   expect(symcc.COMMANDS).toBe(commands.COMMANDS)
   expect(symcc.taskDoTool).toBe(commands.taskDoTool)
   expect(symcc.boardOpened).toBe(commands.boardOpened)
-  expect(symcc.noPanelText).toBe(commands.noPanelText)
   expect(symcc.BOARD_OPENED).toBe(commands.BOARD_OPENED)
 })

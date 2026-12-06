@@ -44,7 +44,7 @@ import { guardOnlyText } from './session-start'
 // The session's start and end live in session-start.ts, the slash commands in slash-commands.ts (T-877); a host
 // still imports every entry point from here.
 export { sessionStarting, watchdogTick, leadBeat, sessionStart, guardStart, sessionCleared, sessionEnd } from './session-start'
-export { BOARD_OPENED, boardOpened, noPanelText, COMMANDS, taskDoTool, runCommand, type CommandAnswer } from './slash-commands'
+export { BOARD_OPENED, boardOpened, COMMANDS, taskDoTool, runCommand, type CommandAnswer } from './slash-commands'
 
 // ---------------- the lead's prompt ----------------
 

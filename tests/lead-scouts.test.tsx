@@ -97,7 +97,7 @@ function scoutPageState(on: On, findings?: string) {
   on('state.get', (_, e, next) => (e.key in seed ? { value: { value: seed[e.key], version: 1 } } : next(e)))
   on('ui.toast', () => ({ value: undefined }))
 }
-const PANE = { plugin: 'symcc', component: 'Pane', requestId: 'symcc-board', surface: 'terminal', props: { title: 'symcc board', isFocused: false, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } } as const
+const PANE = { plugin: 'symcc', component: 'Pane', requestId: 'symcc-panel', surface: 'terminal', props: { title: 'symcc board', isFocused: false, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} } } as const
 
 test('T-912: f on a scout\'s page moves its findings choice on and saves it in its file: default → auto → backlog → default', async ($, on) => {
   const files = base()

@@ -79,20 +79,14 @@ export function copilotAgentTools(host: Host, kind: HostAgentKind, agentId: () =
 }
 
 /**
- * The commands Copilot registers: COMMANDS for the host's features, plus /<name>-board, which runs /<name> (the board
- * as text) where there is no panel. Without a panel COMMANDS leaves /<name>-board out (OpenCode's terminal part adds its
- * own), but symcc's texts point at it (the /<name>-tasks and /<name>-status answers), so Copilot has it too; and
- * /<name>'s description doesn't send the owner to a panel Copilot doesn't have. `runs`: the command runCommand runs.
+ * The commands Copilot registers: COMMANDS for the host's features; /<name>'s description doesn't send the owner to a
+ * panel Copilot doesn't have.
  */
-export function copilotCommandList(host: Host): { name: string; description: string; runs: string }[] {
-  const list = COMMANDS(host.features).map(c => ({ name: c.name, description: c.description, runs: c.name }))
+export function copilotCommandList(host: Host): { name: string; description: string }[] {
+  const list = COMMANDS(host.features).map(c => ({ name: c.name, description: c.description }))
   if (host.features.panel) return list
-  const board = `${S.N.name}-board`
   const main = list.find(c => c.name === S.N.name)
-  if (main) main.description = `Show the ${S.N.name} board as text in the chat: tasks and scouts`
-  // in COMMANDS' place for it: after /<name>-status
-  const at = list.findIndex(c => c.name === `${S.N.name}-status`)
-  if (!list.some(c => c.name === board)) list.splice(at < 0 ? list.length : at + 1, 0, { name: board, description: `Show the ${S.N.name} board as text in the chat (as /${S.N.name}; there is no board panel here)`, runs: S.N.name })
+  if (main) main.description = `Show the ${S.N.name} board as text in the chat: tasks and scouts; tasks lists the open tasks, status shows the Live tab as text, html writes the board as a web page and opens it`
   return list
 }
 
@@ -108,7 +102,7 @@ export function copilotCommands(host: Host, session: () => CpSession | undefined
       useName(host)
       const s = session()
       if (!s) return
-      const answer: CommandAnswer | null = await runCommand(host, c.runs, (ctx.args ?? '').trim()).catch((err: Error) => ({ text: `${S.N.name}: /${c.name} failed: ${err?.message ?? err}`, isTextDisplayOnly: true as const }))
+      const answer: CommandAnswer | null = await runCommand(host, c.name,(ctx.args ?? '').trim()).catch((err: Error) => ({ text: `${S.N.name}: /${c.name} failed: ${err?.message ?? err}`, isTextDisplayOnly: true as const }))
       if (!answer) return
       if (answer.isTextDisplayOnly) return void (await s.log(answer.text).catch(() => undefined))
       await host.lead.send(answer.text)

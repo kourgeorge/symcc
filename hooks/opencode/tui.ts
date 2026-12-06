@@ -3,8 +3,8 @@
 // (.<name>/view.json, see view.ts), read again every second, and sends the owner's actions back as symcc's slash
 // commands in the TUI's session (approve, reject, diff, answer: board-view.ts's actionCommand). It claims two places of
 // OpenCode's screen (docs/research/opencode-spike-can-a-small-symcc-plugin-refuse-edits-start-a.md, point 4):
-//   - session.panel: the board (opened with ui.panel.open(BOARD_PANEL), from the "/symcc-board" keymap command or the
-//     command palette's "symcc board"; plain "/symcc" stays the server's text board, T-505; and by itself once a
+//   - session.panel: the board (opened with ui.panel.open(BOARD_PANEL), from the
+//     command palette's "symcc board"; "/symcc" stays the server's text board, T-505; and by itself once a
 //     session is shown, when open_on_start is on, T-756): the task
 //     list grouped by state, with the terminal list's marks, short states and times, and a task's (or question's)
 //     page when one is opened; and, like the Claude Code board, the Live, Scouts and Settings tabs (keys l, t, s and c,
@@ -461,23 +461,23 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
         const col = r.createElement('box')
         r.setProp(col, 'flexDirection', 'column')
         // a click on the header (or the "+N more" line) opens the board panel, or closes it when it is open, as
-        // /<name>-board does; a click on a task's or question's row opens its page (T-567). The slot is a plain box in
+        // the palette's "<name> board" does; a click on a task's or question's row opens its page (T-567). The slot is a plain box in
         // OpenCode 2.3's session view (next to its own "Jump to latest" button, which uses onMouseUp too).
         r.insert(col, () => drawn<BandHit>('band above the prompt', () => (panelSeen(), bandDraw(file(), now(), Math.max(20, (ctx.renderer.width ?? 80) - 4), 6, panelOpen())), clickBand))
         return col
       },
     }),
   )
-  // "/symcc-board" and the command palette's "symcc board" open the board panel, or close it when it is open. The
+  // The command palette's "symcc board" opens the board panel, or closes it when it is open. The
   // layer is "global": a layer in OpenCode's default "base" mode is in neither the palette nor the slash list. The
   // panel goes next to a session, so with none open (OpenCode's home page) a toast says to open one first.
   ctx.keymap.layer(() => ({
     mode: 'global',
-    commands: [{ id: 'symcc.board.open', title: `${name} board`, description: `Open the ${name} board panel`, group: name, palette: true, slash: { name: `${name}-board` }, run: () => openBoard() }],
+    commands: [{ id: 'symcc.board.open', title: `${name} board`, description: `Open the ${name} board panel`, group: name, palette: true, run: () => openBoard() }],
   }))
   const openBoard = () => {
     if (panelOpen()) return void (ctx.ui.panel.close(), syncPanel())
-    if (!ctx.ui.panel.open(BOARD_PANEL)) return say(`Open or start a session first: the ${name} board opens next to a session (then /${name}-board, or "${name} board" in the command palette, ctrl+p).`)
+    if (!ctx.ui.panel.open(BOARD_PANEL)) return say(`Open or start a session first: the ${name} board opens next to a session (then "${name} board" in the command palette, ctrl+p).`)
     syncPanel()
     showTab('live')
     // T-887: no git check is sent here (it would post a message into the chat each time); the regular check looks

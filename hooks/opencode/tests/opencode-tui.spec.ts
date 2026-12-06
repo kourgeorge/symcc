@@ -410,9 +410,9 @@ test('the panel: the banner, then the list grouped by state (NEEDS YOU, what run
   expect(answerOptions(files, 'T-3')).toEqual([])
   expect(panelLines(files, { opened: 'T-3', cursor: 0 }, NOW, 100).lines.map(lineText).some(l => l.includes('asks:'))).toBe(false)
   // the actions are symcc's slash commands
-  expect(actionCommand({ kind: 'approve', id: 'T-2' })).toEqual({ name: 'symcc-approve', text: 'T-2' })
-  expect(actionCommand({ kind: 'reject', id: 'T-2', reason: ' too big ' })).toEqual({ name: 'symcc-reject', text: 'T-2 too big' })
-  expect(actionCommand({ kind: 'diff', id: 'T-2' })).toEqual({ name: 'symcc-diff', text: 'T-2' })
+  expect(actionCommand({ kind: 'approve', id: 'T-2' })).toEqual({ name: 'symcc-task', text: 'T-2 approve' })
+  expect(actionCommand({ kind: 'reject', id: 'T-2', reason: ' too big ' })).toEqual({ name: 'symcc-task', text: 'T-2 reject too big' })
+  expect(actionCommand({ kind: 'diff', id: 'T-2' })).toEqual({ name: 'symcc-task', text: 'T-2 diff' })
   expect(actionCommand({ kind: 'answer', id: 'Q-1', answer: 'yes' })).toEqual({ name: 'symcc-answer', text: 'Q-1 yes' })
   // T-858: no view file means no board here: says what every other place says
   expect(panelLines(null, { opened: '', cursor: 0 }, NOW, 100).lines.map(lineText).join('\n')).toContain('no symcc board in this folder · /symcc-init to create one here')
@@ -480,7 +480,7 @@ test('T-773: a freshly opened OpenCode board is on the Live tab; the tab row is 
   board.stop()
 })
 
-test('startTui on a fake OpenCode TUI: reads the view file in its folder, draws the panel and the band, opens from /symcc-board, and sends approve, reject and answer as slash commands', async () => {
+test('startTui on a fake OpenCode TUI: reads the view file in its folder, draws the panel and the band, opens from the palette, and sends approve, reject and answer as slash commands', async () => {
   const f = viewFile()
   const files = new Map([['/work/proj/.symcc/view.json', viewFileText({ ...f, view: { ...f.view, open_on_start: false } })]])  // T-756: the board doesn't open by itself here
   const sent: { sessionID: string; name: string; text: string }[] = []
@@ -505,13 +505,13 @@ test('startTui on a fake OpenCode TUI: reads the view file in its folder, draws 
   let stopped = false
   const board = startTui(ctx, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => void (stopped = true), now: () => NOW })
   await board.refresh()
-  // "/symcc-board" and the palette's "symcc board" open the board panel. The layer is "global": OpenCode 2.3 lists a
+  // the palette's "symcc board" opens the board panel. The layer is "global": OpenCode 2.3 lists a
   // layer of its default "base" mode in neither the palette nor the slash list (T-505). Plain "/symcc" is left to
   // the server's command (the text board), so the slash list has no two "/symcc" rows.
   const openLayer = layers.find(l => l.commands?.some(c => c.id === 'symcc.board.open'))!
   expect(openLayer.mode).toBe('global')
   const open = openLayer.commands!.find(c => c.id === 'symcc.board.open')!
-  expect(open.slash?.name).toBe('symcc-board')
+  expect(open.slash).toBe(undefined)
   expect(open.palette).toBe(true)
   expect(open.title).toBe('symcc board')
   await open.run()
@@ -572,9 +572,9 @@ test('startTui on a fake OpenCode TUI: reads the view file in its folder, draws 
   // a key a page doesn't offer does nothing (a waiting task has no show changes)
   await board.press('d', 'ses_1')
   expect(sent).toEqual([
-    { sessionID: 'ses_1', name: 'symcc-reject', text: 'T-2 too big' },
-    { sessionID: 'ses_1', name: 'symcc-approve', text: 'T-2' },
-    { sessionID: 'ses_1', name: 'symcc-diff', text: 'T-2' },
+    { sessionID: 'ses_1', name: 'symcc-task', text: 'T-2 reject too big' },
+    { sessionID: 'ses_1', name: 'symcc-task', text: 'T-2 approve' },
+    { sessionID: 'ses_1', name: 'symcc-task', text: 'T-2 diff' },
     { sessionID: 'ses_1', name: 'symcc-answer', text: 'T-3 postgres' },
     { sessionID: 'ses_1', name: 'symcc-answer', text: 'T-3 sqlite, it is small' },
   ])
@@ -677,9 +677,9 @@ test('T-584: a task page offers every one of core\'s taskActions with a key (but
     'already-merged': id => ({ name: 'symcc-task', text: `${id} merged` }),
     drop: id => ({ name: 'symcc-task', text: `${id} drop not needed` }),
     'needs-review': id => ({ name: 'symcc-task', text: `${id} review ${task(id).needs_review ? 'off' : 'on'}` }),
-    done: id => ({ name: 'symcc-approve', text: id }),
+    done: id => ({ name: 'symcc-task', text: `${id} approve` }),
     'keep-note': id => ({ name: 'symcc-task', text: `${id} note` }),
-    'ask-more': id => ({ name: 'symcc-reject', text: `${id} not needed` }),
+    'ask-more': id => ({ name: 'symcc-task', text: `${id} reject not needed` }),
   }
   for (const id of ['T-1', 'T-2', 'T-3', 'T-4']) {
     // Done (an approve) is pressed at the end: while it runs, the page takes none of its other keys
@@ -923,7 +923,7 @@ test('T-680, T-751: a task page header has the buttons in groups, words only (th
   await open('T-2')
   sent.length = 0
   await clickButton('[Approve]')
-  expect(sent).toEqual([{ sessionID: 's', name: 'symcc-approve', text: 'T-2' }])
+  expect(sent).toEqual([{ sessionID: 's', name: 'symcc-task', text: 'T-2 approve' }])
   expect(buttons().map(s => s.kids.join(''))).toEqual(['[Show changes]', '[Drop]', '[☐ Needs review]'])
   board.stop()
 })
@@ -1140,14 +1140,14 @@ test('drawLines: a line too long for its place is cut, not wrapped piece by piec
   }
 })
 
-test("/symcc-board with no session open (OpenCode's home page, where ui.panel.open says no): a toast says to open a session first", async () => {
+test("the palette's board with no session open (OpenCode's home page, where ui.panel.open says no): a toast says to open a session first", async () => {
   const f = fakeCtx({}, false)
   const board = startTui(f.ctx, { runtime: fakeRuntime(), readText: async () => viewFileText(viewFile()), every: () => () => undefined, now: () => NOW })
   await f.layers.find(l => l.mode === 'global')!.commands![0]!.run()
   expect(f.current()).toBe(undefined)
   expect(f.toasts.length).toBe(1)
   expect(f.toasts[0]!.message).toContain('Open or start a session first')
-  expect(f.toasts[0]!.message).toContain('/symcc-board')
+  expect(f.toasts[0]!.message).toContain('command palette')
   board.stop()
 })
 
@@ -1223,7 +1223,7 @@ test('T-567: a click on the band above the prompt: the header opens the board pa
   // a right click does nothing
   click(t => t.includes('symcc · proj'), 2)
   expect(fc.current()).toBe(undefined)
-  // the header opens the board panel (the hint goes), and closes it when it is open (as /symcc-board does; the hint is back)
+  // the header opens the board panel (the hint goes), and closes it when it is open (as the palette's "symcc board" does; the hint is back)
   click(t => t.includes('symcc · proj'))
   expect(fc.current()?.name).toBe(BOARD_PANEL)
   expect(rows()[0]!.text).not.toContain('board closed')
@@ -1256,10 +1256,10 @@ test('T-567: a click on the band above the prompt: the header opens the board pa
 test('T-1393: OpenCode\'s strip says how to open the board while the panel is closed: the hint is on the first line, gone when it is open, kept for a board with nothing on it, and dropped before the mode when narrow', async () => {
   const f = viewFile()
   const HINT = bandClosedText('symcc')
-  expect(HINT).toBe('  board closed · /symcc-board, ctrl+p or click here')
+  expect(HINT).toBe('  board closed · ctrl+p or click here')
   const head = (file: ViewFile | null, width: number, open: boolean) => lineText(bandDraw(file, NOW, width, 6, open).lines[0]!)
   // (a) closed: the hint is in the first line; (b) open: it is not
-  expect(head(f, 200, false)).toContain('board closed · /symcc-board, ctrl+p or click here')
+  expect(head(f, 200, false)).toContain('board closed · ctrl+p or click here')
   expect(head(f, 200, true)).not.toContain('board closed')
   expect(head(f, 200, true)).not.toContain('click: board')
   // (c) a board with no tasks and no questions: closed, just the brand line with the hint; open, nothing
@@ -1283,13 +1283,13 @@ test('T-1393: OpenCode\'s strip says how to open the board while the panel is cl
   await board.refresh()
   const band = fc.slots.find(s => s.append === 'session.composer.top')!.render({ sessionID: 's' } as never)
   const first = () => rowEls(band)[0]!.text
-  expect(first()).toContain('board closed · /symcc-board, ctrl+p or click here')
+  expect(first()).toContain('board closed · ctrl+p or click here')
   await fc.layers.find(l => l.mode === 'global')!.commands![0]!.run()
   expect(fc.current()?.name).toBe(BOARD_PANEL)
   expect(first()).not.toContain('board closed')
   await board.press('close', 's')
   expect(fc.current()).toBe(undefined)
-  expect(first()).toContain('board closed · /symcc-board, ctrl+p or click here')
+  expect(first()).toContain('board closed · ctrl+p or click here')
   board.stop()
 })
 
@@ -1347,8 +1347,8 @@ test('T-558: the mouse works like the keys: a click on a row opens its task, on 
   await clickHint('x reject')
   await clickHint('a approve')
   expect(sent).toEqual([
-    { sessionID: 'ses_1', name: 'symcc-reject', text: 'T-2 too big' },
-    { sessionID: 'ses_1', name: 'symcc-approve', text: 'T-2' },
+    { sessionID: 'ses_1', name: 'symcc-task', text: 'T-2 reject too big' },
+    { sessionID: 'ses_1', name: 'symcc-task', text: 'T-2 approve' },
   ])
   // T-615: while the approve runs, the page offers no approve or reject any more (as the terminal's)
   expect(rowEls(panel).at(-1)!.text).not.toContain('approve')
@@ -3069,7 +3069,7 @@ test('T-685: every board screen has Claude Code\'s buttons: the tab row, the lis
   // a role that isn't there, or a prompt it doesn't go in, has no page
   expect(texts({ tab: 'settings', opened: 'prompt:tester:checker' }).some(l => l.includes('built-in, view only'))).toBe(false)
   expect(promptsOfRole('tester')).toEqual(['change', 'investigation'])
-  expect(actionCommand({ kind: 'mode', mode: 'review' })).toEqual({ name: 'symcc-mode', text: 'review' })
+  expect(actionCommand({ kind: 'mode', mode: 'review' })).toEqual({ name: 'symcc-settings', text: 'mode review' })
 })
 
 test('T-685: in the TUI a click on each of those buttons does exactly what its key does (tabs, [m], [f] search, [x] clear search, Back (b), Delete (x), a role\'s and a kind\'s page, the prompt page)', async () => {
@@ -3149,9 +3149,9 @@ test('T-685: in the TUI a click on each of those buttons does exactly what its k
     expect((await same(go, '[s]: Scouts (2)', 's')).state.tab).toBe('scouts')
     expect((await same(go, '[c]: Settings', 'c')).state.tab).toBe('settings')
   }
-  // the list: [m] sends /symcc-mode with the mode it switches to; [f] search asks and filters; [f] change search with
+  // the list: [m] sends /symcc-settings mode with the mode it switches to; [f] search asks and filters; [f] change search with
   // an empty answer clears it; [x] clear search clears it
-  expect((await same(() => toList(), '[ [m] approve merge ]', 'm')).sent).toEqual([{ sessionID: 's', name: 'symcc-mode', text: 'review' }])
+  expect((await same(() => toList(), '[ [m] approve merge ]', 'm')).sent).toEqual([{ sessionID: 's', name: 'symcc-settings', text: 'mode review' }])
   expect((await same(() => toList(), '[ [f] search ]', 'f', { prompt: ['reviewed'] })).lines).toContain('search: reviewed · 1 of 5 tasks')
   // Esc on the box keeps the list as it was
   expect((await same(() => toList(), '[ [f] search ]', 'f', { prompt: [undefined] })).lines.some(l => l.startsWith('search:'))).toBe(false)
@@ -4161,7 +4161,7 @@ test('T-706: startTui: Set up git (g, or the banner\'s button) asks a yes first,
   ok.board.stop()
 })
 
-test('T-861/T-887: opening the board (/symcc-board) sends no /symcc-settings git check, with git ok or not', async () => {
+test('T-861/T-887: opening the board (the palette) sends no /symcc-settings git check, with git ok or not', async () => {
   for (const [state, want] of [['no-commits', 0], [undefined, 0]] as const) {
     const f = fakeCtx({})
     const sent: { name: string; text: string }[] = []
@@ -4736,7 +4736,7 @@ test('T-903: with no task running, the OpenCode Live tab says why (paused, waiti
   const ago = (min: number) => new Date(NOW - min * 60_000).toISOString()
   const task = (id: string, status: string, x: Record<string, unknown> = {}) => ({ id, title: `Task ${id}`, details: '', files: [], status, note: '', priority: 0, after: [], attempts: 1, timeline: [], branch: null, created_at: ago(300), updated_at: ago(1), ...x }) as unknown as SymccTask
   const cases: [SymccMode, SymccTask[], string[]][] = [
-    ['paused', [task('T-1', 'todo')], ['Paused: nothing starts. /symcc-mode auto starts work again.']],
+    ['paused', [task('T-1', 'todo')], ['Paused: nothing starts. /symcc-settings mode auto starts work again.']],
     ['auto', [task('T-6', 'paused'), task('T-7', 'todo', { after: ['T-6'] })], ['Nothing running · 2 waiting: T-6 paused, T-7 waits for T-6']], // T-1228: a task asking the owner has a lane, so the idle line leaves it out,
     ['auto', [task('T-891', 'done', { timeline: [{ kind: 'merged', at: ago(12), text: 'try 1 → merged into main' }] }), task('T-893', 'backlog'), task('T-894', 'backlog')], ['All done · last merged T-891, 12m ago', "Tell the lead what's next, or move one of 2 backlog items to todo.", '  ◇ T-893  Task T-893', '  ◇ T-894  Task T-894']],
     // T-924: the next 3 backlog items (lowest priority first, then oldest), then how many more

@@ -134,7 +134,7 @@ let chat: ChatItem[] = [
       { atMs: m(31.7), kind: 'tool', tool: 'symcc_add_task', callId: 'a2', status: 'completed', text: 'Rate-limit login attempts' },
     ],
   },
-  { key: 'c2b', who: 'owner', text: '/symcc-tasks', atMs: m(30) },
+  { key: 'c2b', who: 'owner', text: '/symcc tasks', atMs: m(30) },
   { key: 'c2c', who: 'note', text: '**Needs you** (1)\n- T-44 CSV export for invoices: a question\n\n**Running** (2)\n- T-42 CSV export for invoices\n- T-39 Rate-limit login attempts', atMs: m(30) },
   {
     key: 'c2d',
@@ -228,9 +228,7 @@ const models: ModelInfo[] = [
 ]
 const slash: SlashItem[] = [
   { name: 'symcc', description: 'Open the symcc board panel: tasks and scouts', kind: 'symcc' },
-  { name: 'symcc-tasks', description: 'List the open symcc tasks in the chat, grouped as on the board', kind: 'symcc' },
-  { name: 'symcc-status', description: 'Show the symcc Live tab as text in the chat', kind: 'symcc' },
-  { name: 'symcc-approve', description: 'Approve a symcc task that is ready for review (merge it)', kind: 'symcc', hint: '<T-id>' },
+  { name: 'symcc-task', description: 'Open one symcc task, or approve, reject or diff it, or do one of its other actions', kind: 'symcc', hint: '<T-id> [approve|reject <reason>|diff [file]]' },
   { name: 'symcc-stats', description: 'Show symcc time and token stats: the whole team, totals, averages per task and per try', kind: 'symcc', hint: '[full|html] [7d]' },
   { name: 'tdd', description: 'Test-driven development. Use when the user wants to build features or fix bugs test-first', kind: 'skill', scope: 'user' },
   { name: 'grill-me', description: 'A relentless interview to sharpen a plan or design.', kind: 'skill', scope: 'user' },

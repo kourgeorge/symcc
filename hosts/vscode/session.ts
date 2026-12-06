@@ -43,31 +43,29 @@ import { homedir } from 'node:os'
  *  board panel (the engine hands it every published view). */
 export const CURSOR_FEATURES: HostFeatures = { panel: true, band: false, wakeLead: 'now', planMode: false, leadUsage: false, startQueue: false }
 
-/** How each panel action is sent: as the owner's own slash command (/<name>-approve, -reject, -diff, or a verb of
- *  /<name>-task), the same ones OpenCode's panel sends (hooks/opencode/board-view.ts TASK_ACTION_COMMANDS). */
-const ACTION_COMMANDS: Record<PanelActionId, { word: 'approve' | 'reject' | 'diff' | 'task'; verb?: string }> = {
-  approve: { word: 'approve' },
-  done: { word: 'approve' },
-  reject: { word: 'reject' },
-  'ask-more': { word: 'reject' },
-  'show-changes': { word: 'diff' },
-  'keep-note': { word: 'task', verb: 'note' },
-  pause: { word: 'task', verb: 'pause' },
-  resume: { word: 'task', verb: 'resume' },
-  retry: { word: 'task', verb: 'retry' },
-  'merge-now': { word: 'task', verb: 'retry' },
-  'run-now': { word: 'task', verb: 'run' },
-  'to-todo': { word: 'task', verb: 'todo' },
-  drop: { word: 'task', verb: 'drop' },
+/** How each panel action is sent: as the owner's own slash command (a verb of
+ *  /<name>-task T-5: approve, reject, diff, ...), the same ones OpenCode's panel sends (hooks/opencode/board-view.ts TASK_ACTION_COMMANDS). */
+const ACTION_COMMANDS: Record<PanelActionId, string> = {
+  approve: 'approve',
+  done: 'approve',
+  reject: 'reject',
+  'ask-more': 'reject',
+  'show-changes': 'diff',
+  'keep-note': 'note',
+  pause: 'pause',
+  resume: 'resume',
+  retry: 'retry',
+  'merge-now': 'retry',
+  'run-now': 'run',
+  'to-todo': 'todo',
+  drop: 'drop',
 }
 
 /** The command name and words that send panel action `action` on task `task` (`text`: the reason or question; for
  *  run-now, "anyway" starts it without waiting for the tasks it waits on). */
 export function actionCommand(name: string, task: string, action: PanelActionId, text = ''): { command: string; args: string } {
-  const c = ACTION_COMMANDS[action]
-  const extra = (action === 'drop' && text.trim()) || (action === 'run-now' && text.trim() === 'anyway' ? 'anyway' : '')
-  const words = c.word === 'task' ? [task, c.verb!, ...(extra ? [extra] : [])] : [task, ...(c.word === 'reject' ? [text.trim()] : [])]
-  return { command: `${name}-${c.word}`, args: words.join(' ') }
+  const extra = (action === 'drop' && text.trim()) || (action === 'run-now' && text.trim() === 'anyway' ? 'anyway' : '') || (ACTION_COMMANDS[action] === 'reject' ? text.trim() : '')
+  return { command: `${name}-task`, args: [task, ACTION_COMMANDS[action], ...(extra ? [extra] : [])].join(' ') }
 }
 
 /** The empty view, as a panel starts with. */
@@ -486,11 +484,11 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       if (action !== 'show-changes') return said
       // the summary, then each changed file's own diff, as one text the extension opens beside the board
       const files = changes.get(task)?.files ?? []
-      const each = await Promise.all(files.map(f => command(c.command, `${task} ${f.file}`)))
+      const each = await Promise.all(files.map(f => command(c.command, `${task} diff ${f.file}`)))
       return [said, ...each].join('\n\n')
     },
     answer: async (id, text) => (await answerCommand(host, `${S.N.name}-answer`, `${id} ${text}`)).text,
-    mode: mode => command(`${S.N.name}-mode`, mode),
+    mode: mode => command(`${S.N.name}-settings`, `mode ${mode}`),
     runScout: name => command(`${S.N.name}-scout`, name),
     forget: (n, key) => command(`${S.N.name}-settings`, `orgmem delete ${n} ${key}`),
     async setting({ name, value }) {
@@ -536,7 +534,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       const v = String(value ?? '').trim()
       const none = field === 'model' || field === 'projects' || field === 'cron' ? 'none' : field === 'findings' ? 'default' : ''
       const args = field === 'pause' || field === 'resume' ? `${name} ${field}` : `${name} ${field} ${v || none}`.trim()
-      const asked = parseCommand(`${S.N.name}-scout`, args, undefined, S.N.name)
+      const asked = parseCommand(`${S.N.name}-scout`, args, S.N.name)
       if (asked?.kind === 'bad') return { ok: false, text: asked.message }
       const no = await ownerRefusal()
       if (no) return { ok: false, text: no }

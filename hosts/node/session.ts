@@ -49,7 +49,7 @@ export async function leadTool(s: NodeSession, tool: string, input: Record<strin
   return 'deny' in r ? `refused: ${r.deny}` : r.result
 }
 
-/** Runs one of symcc's slash commands (`command` without the slash, e.g. "symcc-mode") and answers its text. */
+/** Runs one of symcc's slash commands (`command` without the slash, e.g. "symcc-settings") and answers its text. */
 export async function slashCommand(s: NodeSession, command: string, args: string): Promise<string> {
   return (await runCommand(s.host, command, args))?.text ?? `/${command} is not one of ${S.N.name}'s commands`
 }

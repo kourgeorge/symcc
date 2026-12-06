@@ -54,7 +54,7 @@ function fakeSession(view: () => PanelView, trees: PanelWorktree[] = []): { sess
   const session = {
     lead: { configure: (c: Partial<LeadChoice>) => void calls.configured.push(c), stop: async () => undefined, summarize: async () => 'summarizing' },
     message: async (text: string, _images?: unknown, queue?: boolean) => (calls.said.push(queue ? `queued: ${text}` : text), text.startsWith('/') ? { said: `${text}: done.` } : { sent: queue ? 'queued' : 'steered' }),
-    slash: async () => [{ name: 'symcc-status', description: 'The board in a few lines', kind: 'symcc' }],
+    slash: async () => [{ name: 'symcc-task', description: 'The board in a few lines', kind: 'symcc' }],
     models: async () => [MODEL],
     view,
     steps: () => ({}),

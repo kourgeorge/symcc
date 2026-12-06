@@ -51,11 +51,11 @@ test('command parsing: disable here; T-934: enable here is gone (plain enable do
   expect(parseCommand('symcc-enable', '')).toEqual({ kind: 'enable' })
   expect(parseCommand('symcc-disable', 'now')?.kind).toBe('bad')
   // T-875: the "turn it back on" hint names plain /symcc-enable, never "[here]"
-  const bad = parseCommand('symcc-disable', 'foo', undefined, 'symcc') as { message?: string } | null
+  const bad = parseCommand('symcc-disable', 'foo', 'symcc') as { message?: string } | null
   expect(JSON.stringify(bad).includes('/symcc-enable turns it back on')).toBe(true)
   expect(JSON.stringify(bad).includes('/symcc-enable [here]')).toBe(false)
   expect(parseCommand('symcc-enable', 'there')?.kind).toBe('bad')
-  expect(JSON.stringify(parseCommand('symcc-enable', 'there', undefined, 'symcc')).includes('[here]')).toBe(false)
+  expect(JSON.stringify(parseCommand('symcc-enable', 'there', 'symcc')).includes('[here]')).toBe(false)
   expect(COMMANDS().find(c => c.name === 'symcc-disable')?.description).toContain('here')
   expect(COMMANDS().find(c => c.name === 'symcc-disable')?.argumentHint).toBe('[here]')
   expect(COMMANDS().find(c => c.name === 'symcc-enable')?.argumentHint).toBe(undefined)
@@ -208,7 +208,7 @@ test('T-875: /symcc-enable with the whole project disabled turns the project on 
   const w = world('a')
   await saveBoard(w.host, { ...emptyBoard(), enabled: false, mode: 'paused' })
   const r = await runCommand(w.host, 'symcc-enable', '')
-  expect(r?.text).toBe('symcc is on in this window, in mode paused: ⏸ paused: no work runs; tasks in review can still be approved or rejected. No work starts while the board is paused; /symcc-mode auto (or review) starts it.')
+  expect(r?.text).toBe('symcc is on in this window, in mode paused: ⏸ paused: no work runs; tasks in review can still be approved or rejected. No work starts while the board is paused; /symcc-settings mode auto (or review) starts it.')
   expect(boardOf(w).enabled).toBe(true)
   expect(S.enabledNow).toBe(true)
   expect(await toolCall(w.host, toolName('board'), undefined, {})).not.toEqual({ result: offHereAnswer(S.N.name) })

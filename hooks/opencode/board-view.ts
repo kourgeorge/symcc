@@ -924,8 +924,8 @@ export function answerOptions(f: ViewFile | null, id: string): string[] {
   return asks.choices.length ? asks.choices : [OWN_ANSWER]
 }
 
-/** What sends each of core's task actions: /<name>-approve, -reject (it asks the reason) or -diff, else a word of
- *  /<name>-task T-5 (TaskVerb: merge now is retry, as on the terminal's page). Copy and Watch worker have none: this
+/** What sends each of core's task actions: a word of /<name>-task T-5: approve, reject (it asks the reason), diff, or a
+ *  TaskVerb (merge now is retry, as on the terminal's page). Copy and Watch worker have none: this
  *  panel can't copy or show a worker, so it leaves them out. */
 export const TASK_ACTION_COMMANDS: Partial<Record<TaskActionId, 'approve' | 'reject' | 'diff' | TaskVerb>> = {
   approve: 'approve', done: 'approve', reject: 'reject', 'ask-more': 'reject', 'show-changes': 'diff', 'keep-note': 'note',
@@ -1028,7 +1028,7 @@ export type PanelAction =
   /** delete note `n` (its place in the file) from organizational memory (T-619); `key`: its check word
    *  (orgMemNoteKey), so a note that moved meanwhile is not the one deleted */
   | { kind: 'orgmem-delete'; n: number; key?: string }
-  /** set the board mode (the list's [m] button, T-685): /<name>-mode review|auto */
+  /** set the board mode (the list's [m] button, T-685): /<name>-settings mode review|auto */
   | { kind: 'mode'; mode: SymccMode }
   /** (T-706) a new role or task type from the template, one part of a role's or kind's file, a new scout, and setting up git */
   | { kind: 'def-add'; def: 'role' | 'kind'; name: string }
@@ -1055,17 +1055,17 @@ const defCommandWord = (def: 'role' | 'kind') => (def === 'kind' ? 'type' : def)
 
 /** The slash command (its name, without the slash, and its text) that does `a` for plugin `name`. */
 export function actionCommand(a: PanelAction, name: string = DEFAULT_NAME): { name: string; text: string } {
-  if (a.kind === 'approve') return { name: `${name}-approve`, text: a.id }
-  if (a.kind === 'reject') return { name: `${name}-reject`, text: `${a.id} ${a.reason.trim()}` }
+  if (a.kind === 'approve') return { name: `${name}-task`, text: `${a.id} approve` }
+  if (a.kind === 'reject') return { name: `${name}-task`, text: `${a.id} reject ${a.reason.trim()}` }
   if (a.kind === 'show') return { name: `${name}-task`, text: a.id }
-  if (a.kind === 'diff') return { name: `${name}-diff`, text: a.id }
+  if (a.kind === 'diff') return { name: `${name}-task`, text: `${a.id} diff` }
   if (a.kind === 'task') return { name: `${name}-task`, text: `${a.id} ${a.verb} ${a.arg?.trim() ?? ''}`.trim() }
   if (a.kind === 'scout') return { name: `${name}-scout`, text: a.paused === undefined ? a.scout : `${a.scout} ${a.paused ? 'pause' : 'resume'}` }
   if (a.kind === 'test-sets') return { name: `${name}-settings`, text: `${a.scope ? `project ${a.scope} ` : ''}test_sets ${a.sets.length ? JSON.stringify(a.sets) : 'none'}` }
   if (a.kind === 'setting') return { name: `${name}-settings`, text: `${a.setting} ${a.value.trim()}` }
   if (a.kind === 'scout-edit') return { name: `${name}-scout`, text: `${a.scout} ${a.field} ${a.value.trim() || (a.field === 'model' || a.field === 'cron' ? 'none' : '')}`.trim() }
   if (a.kind === 'def') return { name: `${name}-settings`, text: `${defCommandWord(a.def)} ${a.name} ${a.action}` }
-  if (a.kind === 'mode') return { name: `${name}-mode`, text: a.mode }
+  if (a.kind === 'mode') return { name: `${name}-settings`, text: `mode ${a.mode}` }
   if (a.kind === 'orgmem-delete') return { name: `${name}-settings`, text: `orgmem delete ${a.n}${a.key ? ` ${a.key}` : ''}` }
   if (a.kind === 'def-add') return { name: `${name}-settings`, text: `${defCommandWord(a.def)} ${a.name} add` }
   if (a.kind === 'def-save') return { name: `${name}-settings`, text: `${defCommandWord(a.def)} ${a.name} save ${JSON.stringify(a.fields)}` }

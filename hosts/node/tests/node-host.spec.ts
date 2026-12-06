@@ -15,7 +15,7 @@ import { nodeProcessSystem, runsProgram, elapsedSeconds } from '../system'
 import { nodeFs, nodeProcesses, nodeProcessesWith } from '../host'
 import { lockText, LOCK_STALE_MS } from '../../../hooks/core/board-file'
 import { openSession, leadTool, closeSession, settle, slashCommand } from '../session'
-import { toolCall, notLeadText, noPanelText } from '../../../hooks/app/symcc'
+import { toolCall, notLeadText } from '../../../hooks/app/symcc'
 import { emptyBoard } from '../../../hooks/core/board-file'
 import { taskListBoard, TASK_LIST_TEXT, EMPTY_TASK_LIST_TEXT } from '../../../tests/task-list-fixture'
 import { statusBoard, statusHeadings, statusSection, statusTail, statusTailWant, statusTodayLines } from '../../../tests/status-fixture'
@@ -360,7 +360,7 @@ test('a tick that stops waiting stops its claude -p worker: the task goes back t
   }
 }, 600_000)
 
-test('T-901: /symcc-tasks prints the open tasks grouped as on the board, an empty board only the counts; /symcc-board says there is no panel', async () => {
+test('T-901: /symcc tasks prints the open tasks grouped as on the board, an empty board only the counts', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-tasks-')
   try {
     const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
@@ -373,10 +373,9 @@ test('T-901: /symcc-tasks prints the open tasks grouped as on the board, an empt
     try {
       // the board is written once the session has started (paused, so nothing starts meanwhile)
       await writeFile(`${repo}/.symcc/board.json`, JSON.stringify({ ...taskListBoard(Date.now()), mode: 'paused' }))
-      expect(await slashCommand(s, 'symcc-tasks', '')).toBe(TASK_LIST_TEXT)
-      expect(await slashCommand(s, 'symcc-board', '')).toBe(noPanelText())
+      expect(await slashCommand(s, 'symcc', 'tasks')).toBe(TASK_LIST_TEXT)
       await writeFile(`${repo}/.symcc/board.json`, JSON.stringify({ ...emptyBoard(), mode: 'paused' }))
-      expect(await slashCommand(s, 'symcc-tasks', '')).toBe(EMPTY_TASK_LIST_TEXT)
+      expect(await slashCommand(s, 'symcc', 'tasks')).toBe(EMPTY_TASK_LIST_TEXT)
     } finally {
       await closeSession(s).catch(() => undefined)
     }
@@ -385,7 +384,7 @@ test('T-901: /symcc-tasks prints the open tasks grouped as on the board, an empt
   }
 }, 180_000)
 
-test('T-902: /symcc-status prints the Live tab as text (needs you, the lanes and trains, today, the notes); NEEDS YOU only while something waits', async () => {
+test('T-902: /symcc status prints the Live tab as text (needs you, the lanes and trains, today, the notes); NEEDS YOU only while something waits', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-status-')
   try {
     const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
@@ -398,7 +397,7 @@ test('T-902: /symcc-status prints the Live tab as text (needs you, the lanes and
     try {
       const now = Date.now()
       await writeFile(`${repo}/.symcc/board.json`, JSON.stringify({ ...statusBoard(now), mode: 'paused' }))
-      const text = await slashCommand(s, 'symcc-status', '')
+      const text = await slashCommand(s, 'symcc', 'status')
       expect(statusHeadings(text).filter(h => h !== 'BRANCHES')).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'ORGANIZATIONAL MEMORY'])
       expect(statusSection(text, 'TASKS').some(l => l.startsWith(' ▶ T-2') && l.endsWith('↺2'))).toBe(true)
       expect(statusSection(text, 'TASKS').includes('   └─◇ T-4 Write the export  waits')).toBe(true)
@@ -410,7 +409,7 @@ test('T-902: /symcc-status prints the Live tab as text (needs you, the lanes and
       expect(statusTail(text, statusHint())).toEqual(statusTailWant(statusHint()))
       expect(statusSection(text, 'TASKS').some(l => l.includes('✧ ='))).toBe(false)
       await writeFile(`${repo}/.symcc/board.json`, JSON.stringify({ ...statusBoard(now, true), mode: 'paused' }))
-      expect(statusHeadings(await slashCommand(s, 'symcc-status', '')).includes('NEEDS YOU')).toBe(false)
+      expect(statusHeadings(await slashCommand(s, 'symcc', 'status')).includes('NEEDS YOU')).toBe(false)
     } finally {
       await closeSession(s).catch(() => undefined)
     }

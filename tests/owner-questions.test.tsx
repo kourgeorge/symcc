@@ -175,7 +175,7 @@ test('the lead guide says every question for the owner that is not about one tas
 const PANE = {
   plugin: 'symcc',
   component: 'Pane',
-  requestId: 'symcc-board',
+  requestId: 'symcc-panel',
   props: { title: 'symcc board · symcc', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
 } as const
 

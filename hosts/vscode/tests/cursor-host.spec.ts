@@ -345,12 +345,12 @@ test("the lead chat on Cursor: it loads the project's and plugins' settings, a t
   const leadTurns = () => sdk.agents.flatMap(a => a.turns).filter(isLead)
   try {
     await s.command('symcc-init')
-    const tasks = await s.message('/symcc-tasks')
+    const tasks = await s.message('/symcc tasks')
     expect(!!tasks.said).toBe(true)
-    expect(leadTurns().some(t => t.text.includes('symcc-tasks'))).toBe(false)
+    expect(leadTurns().some(t => t.text.includes('symcc tasks'))).toBe(false)
 
     const slash = await s.slash()
-    expect(slash.find(c => c.name === 'symcc-tasks')?.kind).toBe('symcc')
+    expect(slash.find(c => c.name === 'symcc')?.kind).toBe('symcc')
     expect(slash.some(c => c.name === 'symcc-answer')).toBe(true)
     expect(slash.find(c => c.name === 'tidy')).toEqual({ name: 'tidy', description: 'Tidy the code before a review.', kind: 'skill', scope: 'project' })
     expect(slash.find(c => c.name === 'grill-me')).toEqual({ name: 'grill-me', description: 'A relentless interview.', kind: 'skill', scope: 'user', hint: 'the plan' })
@@ -934,8 +934,8 @@ test("a checker's saved report is read from its file and reaches the panel with 
 }, 60_000)
 
 test('panel actions are sent as the owner’s own commands', () => {
-  expect(actionCommand('symcc', 'T-5', 'approve')).toEqual({ command: 'symcc-approve', args: 'T-5' })
-  expect(actionCommand('symcc', 'T-5', 'ask-more', ' why so? ')).toEqual({ command: 'symcc-reject', args: 'T-5 why so?' })
+  expect(actionCommand('symcc', 'T-5', 'approve')).toEqual({ command: 'symcc-task', args: 'T-5 approve' })
+  expect(actionCommand('symcc', 'T-5', 'ask-more', ' why so? ')).toEqual({ command: 'symcc-task', args: 'T-5 reject why so?' })
   expect(actionCommand('symcc', 'T-5', 'merge-now')).toEqual({ command: 'symcc-task', args: 'T-5 retry' })
   expect(actionCommand('symcc', 'T-5', 'drop', 'not needed')).toEqual({ command: 'symcc-task', args: 'T-5 drop not needed' })
   expect(actionCommand('symcc', 'T-5', 'keep-note')).toEqual({ command: 'symcc-task', args: 'T-5 note' })

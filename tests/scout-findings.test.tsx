@@ -116,7 +116,7 @@ test('the settings tool reads and changes scout_findings', async ($, on) => {
 const PANE = {
   plugin: 'symcc',
   component: 'Pane',
-  requestId: 'symcc-board',
+  requestId: 'symcc-panel',
   props: { title: `${ICON} symcc board · symcc`, isFocused: false, bodyColumns: 50, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 

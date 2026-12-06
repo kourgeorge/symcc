@@ -10,9 +10,9 @@ const BAND_COLOR: Record<string, string> = { review: 'cyan', waiting: 'yellow', 
  *  page in it. */
 export type BandHit = { board: true } | { open: string }
 
-/** The ways to open the board panel, as the hint says them when it is closed (T-1393): the command, the command
- *  palette (ctrl+p) and a click on the strip's header. */
-export const BAND_OPEN_WAYS = (name: string) => [`/${name}-board`, 'ctrl+p', 'click here']
+/** The ways to open the board panel, as the hint says them when it is closed (T-1393): the command palette (ctrl+p)
+ *  and a click on the strip's header. */
+export const BAND_OPEN_WAYS = (_name: string) => ['ctrl+p', 'click here']
 
 /** The dim hint at the header's end while the board panel is closed (bandClosedHint); dropped first when the line has no room for it. */
 export const bandClosedText = (name: string) => `  ${bandClosedHint(BAND_OPEN_WAYS(name))}`
@@ -29,7 +29,7 @@ export function bandLines(f: ViewFile | null, nowMs: number, width: number, rows
  * The band above the prompt, like Claude Code's (T-455/T-461), with what a click on each line does (the header and
  * the "+N more" line open the board panel, a question's or task's row opens its page): the header line (brand,
  * folder, mode, questions for you, workers, counts, scouts, then, while the board panel is closed (`open` false), the
- * dim "board closed · /symcc-board, ctrl+p or click here" hint, dropped first when short of room), the owner's open
+ * dim "board closed · ctrl+p or click here" hint, dropped first when short of room), the owner's open
  * questions, then the tasks that need the owner or run, newest first, each with its
  * lined-up front ("T-434 ✎ 2m ↺2", "T-440 ▶ 12m", see bandLeads) and its note when the state doesn't already say
  * it (bandNote), and "+N more" when they don't all fit. A board with nothing on it shows just the header with the

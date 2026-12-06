@@ -165,7 +165,7 @@ test('/symcc-help commands names the newer command forms and the l (Live) key', 
     '-settings role|type NAME on|off|reset|remove|add', '-settings role|type NAME edit FIELD VALUE', '-settings role|type NAME save {json}',
     '-settings sound  play', '-settings git setup', '-settings git check', '-settings project NAME test_sets JSON|none', '-settings orgmem delete N [KEY]', 'On the board: t tasks · l live',
   ]) expect(text).toContain(form)
-  expect(manual('commands', { ...ALL_FEATURES, panel: false })).toContain('-board ')
+  for (const f of [ALL_FEATURES, { ...ALL_FEATURES, panel: false }]) for (const form of ['/symcc html', '/symcc tasks', '/symcc status', '-task T-5 approve', '-task T-5 reject REASON', '-task T-5 diff [FILE]', '-settings mode paused|review|auto']) expect(manual('commands', f)).toContain(form)
 })
 
 test('T-885: the manual says a worker that symcc itself stopped goes on with the same try instead of failing (T-883)', () => {

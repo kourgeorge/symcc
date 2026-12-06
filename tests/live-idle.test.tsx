@@ -1,4 +1,4 @@
-// T-903: when no task runs, the Live tab's TASKS section (terminal, VS Code), the band and /symcc-status say why nothing
+// T-903: when no task runs, the Live tab's TASKS section (terminal, VS Code), the band and /symcc status say why nothing
 // runs and what to do next (liveIdle in core/live.ts): paused, open tasks that wait, all done, or a brand-new board.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
@@ -17,7 +17,7 @@ const merged = (id: string, minAgo: number) => task(id, 'done', { timeline: [{ k
 
 /** The four boards, and the lines each one shows. */
 const CASES: { name: string; mode: 'auto' | 'paused'; tasks: unknown[]; lines: string[] }[] = [
-  { name: 'paused', mode: 'paused', tasks: [task('T-1', 'todo')], lines: ['Paused: nothing starts. /symcc-mode auto starts work again.'] },
+  { name: 'paused', mode: 'paused', tasks: [task('T-1', 'todo')], lines: ['Paused: nothing starts. /symcc-settings mode auto starts work again.'] },
   {
     name: 'waiting',
     mode: 'auto',
@@ -46,7 +46,7 @@ test('T-903: liveIdle picks the line by why nothing runs, and keeps to the width
   for (const c of CASES) expect([c.name, liveIdle({ tasks: c.tasks as never[], mode: c.mode }, T0, 100)]).toEqual([c.name, c.lines])
   // T-910: the paused line names a way out that works everywhere it shows (band, chat, Live tab), not a bare "m" key
   const pausedLine = liveIdle({ tasks: [task('T-1', 'todo')] as never[], mode: 'paused' }, T0, 100).join(' ')
-  expect(pausedLine).toContain('/symcc-mode auto')
+  expect(pausedLine).toContain('/symcc-settings mode auto')
   expect(/(^|\s)m(\s|$)/.test(pausedLine)).toBe(false)
   // no backlog: no backlog part; nothing merged yet: no "last merged" part
   expect(liveIdle({ tasks: [task('T-1', 'done')] as never[], mode: 'auto' }, T0)).toEqual(['All done', "Tell the lead what's next."])
@@ -137,7 +137,7 @@ test('T-903: the band line (liveIdleLine) is the first idle line, cut with "…"
   expect(liveIdleLine({ tasks: CASES[1]!.tasks as never[], mode: 'auto' }, T0, 44)).toBe('Nothing running · 3 waiting: T-6 paused')
 })
 
-test('T-903: /symcc-status shows the idle lines under TASKS', () => {
+test('T-903: /symcc status shows the idle lines under TASKS', () => {
   for (const c of CASES) {
     const lines = liveStatusText({ tasks: c.tasks, mode: c.mode } as never, [], T0).split('\n')
     const at = lines.findIndex(l => l.startsWith('─── ❯ TASKS'))

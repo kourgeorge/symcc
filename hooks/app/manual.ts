@@ -22,22 +22,21 @@ export const MANUAL = (features: HostFeatures = ALL_FEATURES): Record<string, st
     web) and reports to the lead, which decides what goes on the board.
   Topics: /${S.N.help} commands · tasks · lead · workers · scouts · safety`,
   commands: `Commands
-${features.panel ? `  /${S.N.name} opens everything; /${S.N.name}-WORD does one thing: a plural noun opens a view
-  (tasks), a singular noun acts on one named item (task, scout; with no name, scout opens the scouts), a verb acts
-  (approve, reject, diff), and mode and settings change how the board works. The "board" is
-  the whole panel: tasks, scouts and settings.` : `  /${S.N.name} shows the board as text; /${S.N.name}-WORD does one thing: a plural noun shows a list
-  (tasks), a singular noun acts on one named item (task, scout; with no name, scout lists the scouts), a verb acts
-  (approve, reject, diff), and mode and settings change how the board works.`}
+${features.panel ? `  /${S.N.name} opens everything; /${S.N.name}-WORD does one thing: a singular noun acts on one named item
+  (task, scout; with no name, scout opens the scouts), and settings changes how the board works (the mode is
+  a setting too). The "board" is the whole panel: tasks, scouts and settings.` : `  /${S.N.name} shows the board as text; /${S.N.name}-WORD does one thing: a singular noun acts on one named item
+  (task, scout; with no name, scout lists the scouts), and settings changes how the board works (the mode is
+  a setting too).`}
 ${features.panel ? `  /${S.N.name}                     open the board panel (↑↓ move, Enter opens, f searches the tasks, t / l / s / c switch views)
-  /${S.N.name}-board               open the board panel (on Live), as /${S.N.name} does
-  /${S.N.name}-board html          write the board as one web page (${S.N.dir}/board.html) and open it
-  /${S.N.name}-tasks               list the open tasks in the chat (what needs you, running, in review,
+  /${S.N.name} html                write the board as one web page (${S.N.dir}/board.html) and open it
+  /${S.N.name} tasks               list the open tasks in the chat (what needs you, running, in review,
                        failed, to do), then the backlog and today's done and dropped counts
   /${S.N.name}-scout               open the panel on the scouts view and reload the scout files` : `  /${S.N.name}                     show the board
-  /${S.N.name}-tasks               list the open tasks (what needs you, running, in review, failed,
+  /${S.N.name} html                write the board as one web page (${S.N.dir}/board.html) and open it
+  /${S.N.name} tasks               list the open tasks (what needs you, running, in review, failed,
                        to do), then the backlog and today's done and dropped counts
   /${S.N.name}-scout               show the scouts and reload the scout files`}
-  /${S.N.name}-status              the Live tab as text in the chat: what needs you, the running
+  /${S.N.name} status              the Live tab as text in the chat: what needs you, the running
                        tasks (step, time, try) and what waits for them, the branches,
                        today's numbers and the newest org-mem notes
   /${S.N.name}-task T-3            ${features.panel ? 'open' : 'show'} one task
@@ -47,9 +46,9 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        note (an answered investigation: keep it as a note),
                        run (start it now, even over the agent limit or on a paused
                        board; run anyway when it waits on unfinished tasks)
-  /${S.N.name}-approve T-5         merge a task that is ready for review
-  /${S.N.name}-reject T-5 REASON   send it back to "todo" with the reason
-  /${S.N.name}-diff T-5 [FILE]     the files it changed (+/- lines), or one file's diff
+  /${S.N.name}-task T-5 approve    merge a task that is ready for review
+  /${S.N.name}-task T-5 reject REASON  send it back to "todo" with the reason
+  /${S.N.name}-task T-5 diff [FILE]  the files it changed (+/- lines), or one file's diff
   /${S.N.name}-scout NAME          run a scout now
   /${S.N.name}-scout NAME pause    pause a scout's timer (run now still runs it)
   /${S.N.name}-scout NAME resume   resume a paused scout${features.panel ? ' (p on its page does both)' : ''}
@@ -61,8 +60,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        backlog (they wait for you), default (the scout_findings setting)
   /${S.N.name}-scout NAME projects a,b  the projects it looks at (none: every project)
   /${S.N.name}-scout NAME new TEXT make a new scout that does TEXT
-  /${S.N.name}-mode [paused|review|auto]  set the board mode; no word switches review and auto
-                       (from paused, no word goes to review)
+  /${S.N.name}-settings mode paused|review|auto  set the board mode
                        paused: stop every worker and scout now, start nothing new
                        review (shown as approve merge): work runs; finished tasks wait for your approve or reject
                        auto (shown as auto merge): work runs; finished tasks that pass merge on their own
@@ -81,9 +79,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
   /${S.N.name}-settings git check  look at git again
   /${S.N.name}-settings project NAME test_sets JSON|none  one project's own test sets (none clears them)
   /${S.N.name}-settings orgmem delete N [KEY]  delete org-mem note number N
-${features.panel ? '' : `  /${S.N.name}-board               show the board panel where the client has one (OpenCode's terminal);
-                       elsewhere it says there is none
-`}  /${S.N.name}-stats [full|html] [7d|T-1..T-9] [inside]  time and token stats, with bar charts:
+  /${S.N.name}-stats [full|html] [7d|T-1..T-9] [inside]  time and token stats, with bar charts:
                        tasks, worker time, tokens, the whole team (lead, workers, scouts),
                        per task and per try (averages and totals), time per stage, the
                        biggest tasks, how tasks ended, by role, origin and day (all tasks,
@@ -251,7 +247,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   Examples: examples/scouts/ in the plugin.`,
   safety: `Safety
   • Changes outside a task's files, or that fail the tests, are never merged.
-  • Review step (optional): in mode review (/${S.N.name}-mode review) or for a task with needs_review,
+  • Review step (optional): in mode review (/${S.N.name}-settings mode review) or for a task with needs_review,
     finished work that passes waits as "ready for review" (its branch and folder are kept).
     approve runs the same checked merge (brought up to date, scope checked, tests again if it
     had to merge); reject with a reason sends it back to "todo" for a fresh worker.

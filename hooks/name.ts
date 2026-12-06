@@ -60,7 +60,7 @@ export function namesFor(raw: string = DEFAULT_NAME, friendly: string = '') {
     /** who the plugin's own commits and merges are by */
     author: { name, email: `${name}@localhost` },
     /** the board panel's id */
-    pane: `${name}-board`,
+    pane: `${name}-panel`,
     /** the board's name in titles: "<name> board" */
     boardName: `${name} board`,
     /** the manual command, without its slash: "<name>-help" */

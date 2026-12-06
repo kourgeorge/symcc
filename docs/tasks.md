@@ -760,7 +760,7 @@ The checker's verdict is written in the task's timeline.
 
 ## Approval before merge
 
-The board has one mode, set with `/symcc-mode`, `/symcc-settings mode …` or by telling the lead (the setting `mode`):
+The board has one mode, set with `/symcc-settings mode paused|review|auto` or by telling the lead (the setting `mode`):
 
 - **`paused`**: every running worker and scout stops at once and nothing new starts. Tasks
   already in review can still be approved or rejected.
@@ -799,7 +799,7 @@ So there are three ways to change a task in review before it is merged:
    again when you edited something. If they fail, nothing is merged: the task stays in
    review with the test output, so you can fix the files and approve again.
 
-The diff (`d` on the task page, `/symcc-diff T-5`) shows the folder as it is now, your
+The diff (`d` on the task page, `/symcc-task T-5 diff`) shows the folder as it is now, your
 edits included, against your branch; it says `(includes your edits)` when there are some.
 
 Approve, reject and the diff only work on a task in `review`. Switching back to `auto` does not
@@ -812,10 +812,10 @@ You can also do it yourself:
   approve). Press `d` (Show changes) for the whole
   diff, or pick a file for just that file's diff, with added lines in green and removed
   lines in red. `a` approves, `x` rejects (it asks for a short reason first), `b` goes back.
-  A very long diff is cut, with a note like `… 340 more lines (see /symcc-diff T-5)`.
+  A very long diff is cut, with a note like `… 340 more lines (see /symcc-task T-5 diff)`.
   Once a change task is done, its page keeps the files under **Changes (N files, merged <short id>)**:
   the same rows, but no folder line and no edit hint (the work is in main now). Pick a file, or press `d`
-  (`/symcc-diff T-5` in OpenCode), for its diff. Nothing extra is saved: the list and the diffs are read from
+  (`/symcc-task T-5 diff` in OpenCode), for its diff. Nothing extra is saved: the list and the diffs are read from
   the repository (`git diff --numstat <main before the merge> <merged commit>`) from the commits the task recorded,
   and kept in memory while symcc runs. If those commits are gone, the section is left out, and a diff says
   "diff not available". An investigation or errand has no Changes (nothing merged). An archived task still shows
@@ -824,10 +824,9 @@ You can also do it yourself:
   `⏸ approve merge` (finished tasks wait for your approve or reject) or `⏸ paused` (no work runs).
   Press `m` to switch between `approve merge` and `auto merge` (`m` never pauses the board).
 - In any open task, `n` turns that task's own "needs review" on or off.
-- **Slash commands:** `/symcc-approve T-5`, `/symcc-reject T-5 <reason>`,
-  `/symcc-diff T-5` (the changed files with `+`/`-` counts) or `/symcc-diff T-5 <file>`
-  (that file's full diff), and `/symcc-mode [paused|review|auto]` (with no word it switches
-  between `review` and `auto`; from `paused` it goes to `review`).
+- **Slash commands:** `/symcc-task T-5 approve`, `/symcc-task T-5 reject <reason>`,
+  `/symcc-task T-5 diff` (the changed files with `+`/`-` counts) or `/symcc-task T-5 diff <file>`
+  (that file's full diff), and `/symcc-settings mode paused|review|auto`.
 - The status line (the `symcc` line under the prompt) has the board's facts, as plain text:
   the mode (`⏸ paused`, `⏸ approve merge` or `⏵ auto merge`), who drives (`drives here`, or
   in a window that follows `follows (driver active 3 min ago) · /symcc-drive`), the branch, the next scout and when, today's merged tasks

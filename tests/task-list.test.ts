@@ -1,12 +1,12 @@
-// T-901: /symcc-tasks prints the open tasks as a short grouped list in the chat and never opens the panel (with a
-// panel or without); /symcc-board opens the panel on Live where there is one, and says plainly where there is none.
+// T-901: /symcc tasks prints the open tasks as a short grouped list in the chat and never opens the panel (with a
+// panel or without); /symcc opens the panel on Live where there is one.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { fakeHost, memoryFs } from './fake-host'
 import { type HostFeatures, ALL_FEATURES } from '../hooks/host'
 import { emptyBoard, addQuestion, type Board } from '../hooks/board'
 import { S } from '../hooks/app/state'
-import { BOARD_OPENED, COMMANDS, noPanelText, runCommand } from '../hooks/app/symcc'
+import { BOARD_OPENED, COMMANDS, runCommand } from '../hooks/app/symcc'
 import { tasksListText } from '../hooks/core/task-list'
 import { taskListBoard, TASK_LIST_TEXT, EMPTY_TASK_LIST_TEXT } from './task-list-fixture'
 
@@ -39,33 +39,30 @@ test('T-901: the tasks list groups the open tasks as the board does, then the co
   expect(text).toContain('  ○ T-5  to do      xxx')
 })
 
-test('T-901: /symcc-tasks answers with the list and opens no panel, with a panel and without', async () => {
+test('T-901: /symcc tasks answers with the list and opens no panel, with a panel and without', async () => {
   for (const features of [ALL_FEATURES, BARE]) {
     const w = world(features, taskListBoard(Date.now()))
-    const r = await runCommand(w.host, `${S.N.name}-tasks`, '')
+    const r = await runCommand(w.host, S.N.name, 'tasks')
     expect(r?.text).toBe(TASK_LIST_TEXT)
     expect(r?.isTextDisplayOnly).toBe(true)
     expect(w.opened).toEqual([])
     const e = world(features, emptyBoard())
-    expect((await runCommand(e.host, `${S.N.name}-tasks`, ''))?.text).toBe(EMPTY_TASK_LIST_TEXT)
+    expect((await runCommand(e.host, S.N.name, 'tasks'))?.text).toBe(EMPTY_TASK_LIST_TEXT)
     expect(e.opened).toEqual([])
   }
 })
 
-test('T-901: /symcc-board opens the panel where there is one, and says so plainly where there is none', async () => {
+test('T-901: /symcc opens the panel where there is one; the removed board, tasks and status commands are not registered', async () => {
   const c = world(ALL_FEATURES, taskListBoard(Date.now()))
-  expect((await runCommand(c.host, `${S.N.name}-board`, ''))?.text).toBe(BOARD_OPENED)
+  expect((await runCommand(c.host, S.N.name, ''))?.text).toBe(BOARD_OPENED)
   expect(c.opened).toEqual([{ id: S.N.pane }])
-  const n = world(BARE, taskListBoard(Date.now()))
-  expect((await runCommand(n.host, `${S.N.name}-board`, ''))?.text).toBe(noPanelText())
-  expect(n.opened).toEqual([])
+  for (const word of ['board', 'tasks', 'status']) expect(await runCommand(c.host, `${S.N.name}-${word}`, '')).toBeNull()
 })
 
-test('T-901: the command list has /symcc-tasks (a list in the chat) and, with a panel, /symcc-board', () => {
-  const panel = COMMANDS(ALL_FEATURES)
-  expect(panel.find(c => c.name === `${S.N.name}-tasks`)?.description).toBe(`List the open ${S.N.name} tasks in the chat, grouped as on the board (what needs you, running, in review, failed, to do), with the backlog and today's counts`)
-  expect(panel.find(c => c.name === `${S.N.name}-board`)?.description).toBe(`Open the ${S.N.name} board panel (on Live); html writes the board as a web page and opens it`)
-  // OpenCode's TUI part registers its own /symcc-board, so a host with no panel doesn't list it
-  expect(COMMANDS(BARE).some(c => c.name === `${S.N.name}-board`)).toBe(false)
-  expect(COMMANDS(BARE).some(c => c.name === `${S.N.name}-tasks`)).toBe(true)
+test('T-901: the command list has /symcc with tasks, status and html, and no board, tasks or status commands', () => {
+  for (const features of [ALL_FEATURES, BARE]) {
+    const list = COMMANDS(features)
+    expect(list.find(c => c.name === S.N.name)?.argumentHint).toBe('[tasks|status|html]')
+    for (const word of ['board', 'tasks', 'status', 'mode', 'approve', 'reject', 'diff']) expect(list.some(c => c.name === `${S.N.name}-${word}`)).toBe(false)
+  }
 })

@@ -240,14 +240,14 @@ export const DIFF_LINES = 400
 
 /**
  * A diff cut to its first `max` lines; when longer, a last line says how many more there are
- * and where to see them: "… 340 more lines (see /symcc-diff T-5)". `file` goes into that hint.
+ * and where to see them: "… 340 more lines (see /symcc-task T-5 diff)". `file` goes into that hint.
  */
 export function cutDiff(text: string, id: string, max = DIFF_LINES, file = '', name: string = DEFAULT_NAME): string[] {
   const lines = String(text ?? '').replace(/\n+$/, '').split('\n')
   if (lines.length === 1 && !lines[0]) return []
   if (lines.length <= max) return lines
   const more = lines.length - max
-  return [...lines.slice(0, max), `… ${more} more ${more === 1 ? 'line' : 'lines'} (see /${name}-diff ${id}${file ? ` ${file}` : ''})`]
+  return [...lines.slice(0, max), `… ${more} more ${more === 1 ? 'line' : 'lines'} (see /${name}-task ${id} diff${file ? ` ${file}` : ''})`]
 }
 
 /** What a diff line is: an added or removed line, a hunk start (@@), a file header, a cut note, or context. */

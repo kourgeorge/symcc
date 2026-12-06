@@ -136,9 +136,9 @@ export async function setSymcc(host: Host, on: boolean): Promise<string> {
     if (!open) await openPane(host, { tab: 'live', focus: false, quiet: true })
   }
   if (!before) tellLead(host, `The owner enabled ${S.N.name} again with /${S.N.name}-enable. You are the lead again; the board is in mode ${modeOf(b)}.`)
-  // (T-571) a paused board (/<name>-mode paused) is not the same as a disabled symcc: the strip shows "⏸ paused"
+  // (T-571) a paused board (/<name>-settings mode paused) is not the same as a disabled symcc: the strip shows "⏸ paused"
   // for it, and /<name>-enable (which only enables symcc itself) keeps the mode, so say plainly why nothing starts yet
-  const paused = modeOf(b) === 'paused' ? ` ${S.N.name} itself is enabled, but the board is paused, so no work starts; start work with /${S.N.name}-mode review or /${S.N.name}-mode auto.` : ''
+  const paused = modeOf(b) === 'paused' ? ` ${S.N.name} itself is enabled, but the board is paused, so no work starts; start work with /${S.N.name}-settings mode review or /${S.N.name}-settings mode auto.` : ''
   return `${S.N.name} is ${before ? 'already ' : ''}enabled, in mode ${settingShown('mode', modeOf(b))}: ${modeText(modeOf(b))}.${paused}`
 }
 

@@ -73,8 +73,8 @@ export const boardTitle = (root: string, name: string = DEFAULT_NAME, v: string 
 export const bandBrand = (name: string = DEFAULT_NAME) => `${ICON} ${namesFor(name).name}`
 export const bandWhere = (root: string, name: string = DEFAULT_NAME) => (folderName(root) === namesFor(name).name ? '' : boardWhere(root))
 /** The dim hint on the band's first line while the board panel is closed (T-1393), with the host's own ways to open
- *  it: ["/symcc"] gives "board closed · /symcc", ["/symcc-board", "ctrl+p", "click here"] gives
- *  "board closed · /symcc-board, ctrl+p or click here". */
+ *  it: ["/symcc"] gives "board closed · /symcc", ["ctrl+p", "click here"] gives
+ *  "board closed · ctrl+p or click here". */
 export const bandClosedHint = (ways: readonly string[]): string => {
   const list = joinWords(ways, 'or')
   return `board closed${list ? ` · ${list}` : ''}`

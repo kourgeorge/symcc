@@ -95,7 +95,7 @@ test('the reset test() gives every test RESET_TEST_TIMEOUT_MS unless it sets its
 function logo$() {
   const ticks: (() => void)[] = []
   return {
-    ui: { panes: async () => [{ id: 'symcc-board', title: '', isShown: true, isFocused: false, isPlaced: true }], refresh: () => undefined },
+    ui: { panes: async () => [{ id: 'symcc-panel', title: '', isShown: true, isFocused: false, isPlaced: true }], refresh: () => undefined },
     clock: { every: (_ms: number, f: () => void) => (ticks.push(f), { cancel: () => void ticks.splice(ticks.indexOf(f), 1) }) },
     ticks,
   }

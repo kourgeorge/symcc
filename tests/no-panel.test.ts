@@ -51,7 +51,7 @@ const putBoard = (w: ReturnType<typeof world>, b: Board) => void w.files.set(`${
 
 const oneTask = () => addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Add search', details: 'Done when: a test shows it.', files: ['src/'] }, ISO)[0]
 
-test('no panel: /symcc answers with the text board and opens nothing; with a panel it opens it (/symcc-tasks: tests/task-list.test.ts)', async () => {
+test('no panel: /symcc answers with the text board and opens nothing; with a panel it opens it (/symcc tasks: tests/task-list.test.ts)', async () => {
   const w = world()
   const b = oneTask()
   putBoard(w, b)

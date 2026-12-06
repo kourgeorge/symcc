@@ -1,6 +1,6 @@
 // symcc's slash commands, split out of symcc.ts (T-877): the list a host registers (COMMANDS) and what each one does
 // (runCommand). symcc.ts re-exports them; this file imports session-start.ts, never symcc.ts.
-import { type Command, hasMergedChanges, boardText, shortHome, notSetUpAnswer, commandNames, parseCommand, modeOf, settingsText, notifyOf, find, STATUS_WORD, statText, cutDiff, everyText, intoOf, NEW_ROLE_TEMPLATE, NEW_KIND_TEMPLATE, NEW_SCOUT_EVERY } from '../board'
+import { type Command, hasMergedChanges, boardText, shortHome, notSetUpAnswer, commandNames, parseCommand, settingsText, notifyOf, find, STATUS_WORD, statText, cutDiff, everyText, intoOf, NEW_ROLE_TEMPLATE, NEW_KIND_TEMPLATE, NEW_SCOUT_EVERY } from '../board'
 import { type Host, type HostFeatures, ALL_FEATURES } from '../host'
 import { findArchived } from './archive'
 import { deleteOrgMem, orgMemNow } from './org-mem'
@@ -21,34 +21,23 @@ import { chatTaskText } from '../core/chat-text'
 import { runTool, viewText, boardHtmlText, type In, ownerSettings, taskText, chatArchivedTaskText, latestReport, statsText } from './tools'
 import { manual } from './manual'
 import { openPane } from './open'
-import { setSymcc, setBoardMode } from './board-mode'
+import { setSymcc } from './board-mode'
 import { doctor } from './doctor'
 import { guardOnlyText, refreshFresh, initProject } from './session-start'
 
-/** What /symcc and /symcc-board answer after opening the board. No Esc hint: Esc doesn't reach the panel (T-158). */
+/** What /symcc answers after opening the board. No Esc hint: Esc doesn't reach the panel (T-158). */
 export const BOARD_OPENED = 'Board opened: ↑↓ to move, Enter to open, f to search, t tasks, s scouts, c settings.'
 /** BOARD_OPENED with the host's keys that go back to the board panel (HostWords.backToBoard), when it has them. */
 export const boardOpened = (): string => (S.W.backToBoard ? `${BOARD_OPENED} (${S.W.backToBoard} goes back to it.)` : BOARD_OPENED)
 
-/** What /<name>-board answers where the client has no board panel. */
-export const noPanelText = (): string => `There is no board panel here. /${S.N.name}-tasks lists the tasks; /${S.N.name} shows the whole board as text.`
-
 /** symcc's slash commands, for the host to register: name, description and the hint for its arguments. `features`: the
- * host's (every one on unless given); without a panel, /symcc shows the board as text (OpenCode's panel is /symcc-board). */
+ * host's (every one on unless given); without a panel, /symcc shows the board as text (OpenCode's panel is in its command palette). */
 export function COMMANDS(features: HostFeatures = ALL_FEATURES): { name: string; description: string; argumentHint?: string }[] {
   return [
-    { name: S.N.name, description: features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: /${S.N.name}-board)` },
-    { name: `${S.N.name}-tasks`, description: `List the open ${S.N.name} tasks in the chat, grouped as on the board (what needs you, running, in review, failed, to do), with the backlog and today's counts` },
-    { name: `${S.N.name}-status`, description: `Show the ${S.N.name} Live tab as text in the chat: what needs you, the running tasks and what waits for them, the branches, today's numbers and the newest notes` },
-    // OpenCode's TUI part has its own /<name>-board (opencode/tui.ts), so a host with no panel doesn't list it here
-    ...(features.panel ? [{ name: `${S.N.name}-board`, description: `Open the ${S.N.name} board panel (on Live); html writes the board as a web page and opens it`, argumentHint: '[html]' }] : []),
-    { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, note (an answered investigation: keep it as a note), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: '<T-id> [pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]]' },
-    { name: `${S.N.name}-approve`, description: `Approve a ${S.N.name} task that is ready for review (merge it): /${S.N.name}-approve T-5`, argumentHint: '<T-id>' },
-    { name: `${S.N.name}-reject`, description: `Reject a ${S.N.name} task in review, with the reason: /${S.N.name}-reject T-5 <reason>`, argumentHint: '<T-id> <reason>' },
-    { name: `${S.N.name}-diff`, description: `Show what a ${S.N.name} task in review changed, or one file's diff: /${S.N.name}-diff T-5 [file]`, argumentHint: '<T-id> [file]' },
+    { name: S.N.name, description: (features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board")`) + `; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`, argumentHint: '[tasks|status|html]' },
+    { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, note (an answered investigation: keep it as a note), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: '<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]]' },
     { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, model <model|none>, findings auto|backlog|default, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: '[<name> [pause|resume|every N|cron CRON|model M|findings auto|backlog|default|projects NAMES|prompt TEXT|new TEXT]]' },
-    { name: `${S.N.name}-mode`, description: `Set the ${S.N.name} board mode: paused (nothing runs), review = approve merge (finished work waits for you) or auto = auto merge (it merges on its own); no word switches review and auto`, argumentHint: '[paused|review|auto]' },
-    { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: '[name value | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | git setup]' },
+    { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: '[name value | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | git setup]' },
     { name: `${S.N.name}-stats`, description: `Show ${S.N.name} time and token stats: the whole team (lead, workers, scouts), totals, averages per task and per try, time per stage, outcomes, by role, origin and day, with bar charts; inside (with a day range) counts only the work inside it; html writes them as a web page with charts and opens it: /${S.N.name}-stats [full|html] [7d [inside]|T-100..T-130]`, argumentHint: '[full|html] [7d [inside]|T-1..T-9]' },
     { name: `${S.N.name}-doctor`, description: `Check ${S.N.dir}/ and git: old migration backups, task branches already merged, leftover task folders, files near the 4 MB limit, a stuck board; lists them with sizes and cleans up only with /${S.N.name}-doctor fix (all) or fix b-T-5 m-1101-1000 (the items with those ids); for a dropped task, fix also deletes its folder with unsaved changes and its unmerged branch (they can't be got back); for other tasks such work is only listed`, argumentHint: '[fix [all|id ...]]' },
     { name: `${S.N.name}-disable`, description: `Disable ${S.N.name} for this project: ${S.W.assistant} works as normal, nothing runs; the board is kept; "here" turns it off in this window only`, argumentHint: '[here]' },
@@ -138,7 +127,7 @@ export async function runCommand(host: Host, command: string, args: string): Pro
   // A broken board.json makes load throw (it is never written over): the commands that don't need the
   // board (help, opening the panel, a usage line) still work; the others answer with the reason.
   // T-844: /<name>-init comes before anything reads the session's board: a broken board above never blocks it
-  const early = parseCommand(command, args, undefined, S.N.name)
+  const early = parseCommand(command, args, S.N.name)
   // T-844: a window that started with no board looks again: another window may have made the board since
   if (early && early.kind !== 'bad' && early.kind !== 'help') await refreshFresh(host)
   if (early?.kind === 'init') return { text: await initProject(host, t => tellLead(host, t)), isTextDisplayOnly: true }
@@ -146,7 +135,7 @@ export async function runCommand(host: Host, command: string, args: string): Pro
     board => ({ board, broken: '' }),
     (err: Error) => ({ board: null, broken: err.message }),
   )
-  const cmd = parseCommand(command, args, loaded.board ? modeOf(loaded.board) : undefined, S.N.name)
+  const cmd = parseCommand(command, args, S.N.name)
   if (!cmd) return null
   const say = (text: string) => ({ text, isTextDisplayOnly: true as const })
   if (!loaded.board && !['bad', 'help', 'open', 'board'].includes(cmd.kind)) return say(`${loaded.broken} Then try again.`)
@@ -165,10 +154,7 @@ export async function runCommand(host: Host, command: string, args: string): Pro
       // T-902: the Live tab's picture as text in the chat, in every client; no panel opens
       return say(await viewText(host, b, 'status'))
     case 'board':
-      if (cmd.html) return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, true).catch((err: Error) => `Could not build the board page: ${err.message}`))
-      if (!host.features.panel) return say(noPanelText())
-      await openPane(host, { tab: 'live' })
-      return say(boardOpened())
+      return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, true).catch((err: Error) => `Could not build the board page: ${err.message}`))
     case 'open':
       // a host with no panel: the text board, as the board tool answers it (or why the board can't be read)
       if (!host.features.panel) return say(loaded.board ? boardText(b, Date.now(), shortHome(S.root, S.home), S.N.name, undefined, { driving: S.driving, chat: !!S.chat }, S.version) : `${loaded.broken} Then try again.`)
@@ -251,11 +237,6 @@ export async function runCommand(host: Host, command: string, args: string): Pro
       if (S.offHere) return say(`${S.N.name} is off in this window because you ran /${S.N.name}-disable here, so /${S.N.name}-drive leaves it off. /${S.N.name}-enable turns it on here; then /${S.N.name}-drive can make this window drive.`)
       return say(await driveHere(host))
     }
-    case 'mode': {
-      const r = await setBoardMode(host, cmd.mode, 'you')
-      noteForLead(`The owner set the board mode to ${cmd.mode}: ${brief(r)}`)
-      return say(r)
-    }
     case 'show': {
       const t = find(b, cmd.id)
       if (!t) {
@@ -305,7 +286,7 @@ export async function runCommand(host: Host, command: string, args: string): Pro
         const text = await mergedDiff(host, t, f)
         return say(text === DIFF_GONE ? text : cutDiff(text, t.id, 5000, f, S.N.name).join('\n') || `${f}: no text changes (binary?)`)
       }
-      if (t.status !== 'review') return say(`${t.id} is not ready for review (it is ${STATUS_WORD[t.status]}); /${S.N.name}-diff shows the changes of a task in review.`)
+      if (t.status !== 'review') return say(`${t.id} is not ready for review (it is ${STATUS_WORD[t.status]}); /${S.N.name}-task ${t.id} diff shows the changes of a task in review.`)
       try {
         const files = await changedFiles(host, intoOf(t), t)
         if (!cmd.file) return say(statText(t.id, files, S.N.name))
