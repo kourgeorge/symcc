@@ -154,6 +154,18 @@ async function filesUnder(dir: string): Promise<string[]> {
   return out
 }
 
+test('T-1476: a timed-out command takes what it started down with it', async () => {
+  const dir = await mkdtemp('/tmp/symcc-t1476-')
+  const file = `${dir}/pid`
+  const r = await runCommand(['/bin/sh', '-c', `sleep 30 & echo $! > '${file}'; wait`], { cwd: '/', timeoutMs: 1000 })
+  expect(r.exitCode).toBe(124)
+  const pid = Number((await readFile(file, 'utf8')).trim())
+  const alive = () => { try { process.kill(pid, 0); return true } catch { return false } }
+  for (let i = 0; i < 20 && alive(); i++) await new Promise(res => setTimeout(() => res(undefined), 100))
+  expect(alive()).toBe(false)
+  await rm(dir, { recursive: true, force: true })
+})
+
 test('T-870: runCommand gives 127 only for a command that does not exist, and 124 for a timeout', async () => {
   expect((await runCommand(['symcc-no-such-command-t870'], { cwd: '/' })).exitCode).toBe(127)
   expect((await runCommand(['sleep', '5'], { cwd: '/', timeoutMs: 100 })).exitCode).toBe(124)
