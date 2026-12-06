@@ -340,9 +340,16 @@ export function viewBranchTasks<T extends Pick<SymccTask, 'id' | 'status' | 'bra
   return [...open, ...latest('done'), ...latest('dropped')]
 }
 
+/** T-1465: while a session starts, taskBranchesView starts no git reads (they would slow the git check the panel waits for). */
+let readsHeld = false
+export function holdBranchReads(on: boolean) {
+  readsHeld = on
+}
+
 /** The branch facts for the view (`task_branches`, by task id): the last ones read for viewBranchTasks; a read that
  *  ends puts its facts in the view. */
 export function taskBranchesView(host: Host, b: Pick<Board, 'tasks'>, nowMs = Date.now()): { facts: Record<string, TaskBranchFacts>; done: Promise<void>[] } {
+  if (readsHeld) return { facts: {}, done: [] }
   const facts: Record<string, TaskBranchFacts> = {}
   const list = viewBranchTasks(b.tasks)
   // T-1117: the reads of one refresh are collected; the view is updated once, when all of them have ended
