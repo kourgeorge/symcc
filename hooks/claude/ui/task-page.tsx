@@ -312,7 +312,7 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
     })
   const choicePress = (i: number) => {
     if (i === choices.length - 1) return () => ((S.answering = t.id), $.ui.invalidate('ui.render'))
-    if (asks?.files.length)
+    if (asks?.allow)
       return act(async () => {
         // an open pop-up of the lead's for this task gets the answer; the lead is told only once (T-968)
         const said = i === 0 ? await allowAskedFiles(claudeHost($), t.id, true) : await refuseAskedFiles(claudeHost($), t.id, true)

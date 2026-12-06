@@ -6,7 +6,7 @@ import { workflowOf } from '../core/workflows'
 //   host.ts; for Claude Code, its Edit, Write and NotebookEdit, and Bash: claude/tools.ts), so no tool name is read here.
 // Both are written to the task's current try on the board at once (live.ask, live.refused), so a plugin reload
 // before the hand-back doesn't lose them; finishWork (workers.ts) decides from the board.
-import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaces, gitWriteText, workerGitWriteText, scoutGitWriteText, editInProject, scoutEditText, isFullPath, winPath, winText, joinLines, folderList, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
+import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaces, gitWriteText, workerGitWriteText, scoutGitWriteText, gitUnreadable, gitAskedText, gitUnreadableText, gitRequestQuestion, editInProject, scoutEditText, isFullPath, winPath, winText, joinLines, folderList, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
 import { S, halt, rememberHalted, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { drivenElsewhere } from './lead'
 import type { FileTouch, Host } from '../host'
@@ -410,6 +410,22 @@ async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string)
   if (!gitWrite($, command)) return undefined
   // an unreadable board throws on, so the hook's .catch refuses the command (see guardFailed)
   const t = find(await load($), w.task)
+  // T-1479: a command the owner allowed for this task (the exact text) goes through, in any try
+  if (t?.git_allowed?.includes(command.trim())) return undefined
+  const r = await workerGitRefusal($, w, command, cwd, t)
+  if (!r?.what || !t) return r
+  // a change or errand worker's refusal is a request to the owner (an investigation only reads, a command the guard can't read can't be allowed)
+  const flow = workflowOf(t)
+  if (!(flow.end === 'merge' || flow.writesOutside) || !isFullPath(w.worktree)) return r
+  if (gitUnreadable(r.what)) return { ...r, text: gitUnreadableText(r.what) }
+  const asked = command.trim()
+  const question = gitRequestQuestion(w.task, asked, r.what)
+  await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk('symcc', question, now(), { git: { command: asked, reason: r.what! } }) })).catch(() => false)
+  return { ...r, text: gitAskedText(r.what) }
+}
+
+/** The refusal of worker `w`'s git command by the deny lists (see workerGitWrite), or undefined. */
+async function workerGitRefusal($: Host, w: Worker, command: string, cwd: string | undefined, t: BoardTask | undefined): Promise<Refusal | undefined> {
   const flow = t ? workflowOf(t) : undefined
   const reader = !t || (flow!.end !== 'merge' && !flow!.writesOutside) || !isFullPath(w.worktree)
   const refused = (git: string | undefined): Refusal | undefined => (git ? { text: workerGitWriteText(git), guard: 'git', what: git } : undefined)

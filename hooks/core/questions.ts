@@ -26,16 +26,29 @@ export type OwnerQuestion = SymccAsk & {
 
 const strs = (v: unknown): string[] | undefined => (Array.isArray(v) && v.every(x => typeof x === 'string') ? (v as string[]) : undefined)
 
+/**
+ * T-1479: a git command the guard refused a worker, which the owner may allow: the exact command text and why it was
+ * refused. An Ask record holds it in `git` (shown as Allow / Don't allow, like a file request's `files`).
+ */
+export type GitRequest = { command: string; reason: string }
+
+/** An Ask record as the board keeps it: SymccAsk, and `git` for a git request (see GitRequest). */
+export type Ask = SymccAsk & { git?: GitRequest }
+
 /** `v` as one Ask record (see SymccAsk), with only the fields it may hold; undefined when it is not one. */
-export function cleanAsk(v: unknown): SymccAsk | undefined {
+export function cleanAsk(v: unknown): Ask | undefined {
   if (!isObj(v)) return undefined
   const r = v as Record<string, unknown>
   if (typeof r.text !== 'string' || !(r.by === 'worker' || r.by === 'lead' || r.by === 'symcc')) return undefined
-  const a: SymccAsk = { by: r.by, text: r.text, asked_at: typeof r.asked_at === 'string' ? r.asked_at : '' }
+  const a: Ask = { by: r.by, text: r.text, asked_at: typeof r.asked_at === 'string' ? r.asked_at : '' }
   const options = strs(r.options)
   if (options?.length) a.options = options
   const files = strs(r.files)
   if (files?.length) a.files = files
+  const git = r.git
+  if (isObj(git) && typeof (git as { command?: unknown }).command === 'string' && (git as { command: string }).command.trim()) {
+    a.git = { command: (git as { command: string }).command, reason: typeof (git as { reason?: unknown }).reason === 'string' ? (git as { reason: string }).reason : '' }
+  }
   if (typeof r.answer === 'string') a.answer = r.answer
   if (typeof r.answered_at === 'string' && r.answered_at) a.answered_at = r.answered_at
   const lead = r.lead
@@ -47,8 +60,8 @@ export function cleanAsk(v: unknown): SymccAsk | undefined {
 }
 
 /** An Ask record (see SymccAsk) made by `by` at `at`; empty options and files are left out. */
-export function makeAsk(by: SymccAsk['by'], text: string, at: string, extra: { options?: readonly string[]; files?: readonly string[] } = {}): SymccAsk {
-  return { by, text, asked_at: at, ...(extra.options?.length ? { options: [...extra.options] } : {}), ...(extra.files?.length ? { files: [...extra.files] } : {}) }
+export function makeAsk(by: SymccAsk['by'], text: string, at: string, extra: { options?: readonly string[]; files?: readonly string[]; git?: GitRequest } = {}): Ask {
+  return { by, text, asked_at: at, ...(extra.options?.length ? { options: [...extra.options] } : {}), ...(extra.files?.length ? { files: [...extra.files] } : {}), ...(extra.git ? { git: { ...extra.git } } : {}) }
 }
 
 /** What the owner is shown of an ask: the lead's own wording (T-801) when it has one, else the asker's text. */

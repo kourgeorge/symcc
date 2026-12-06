@@ -9,7 +9,7 @@ import { YOUR_EDITS } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
 import { joinedText } from '../hooks/core/board-parts'
 import { mergeLineText, parseMergeLine, inLineNote, MERGE_LINE_STALE_MS, mergeLineStaleMs, type LineEntry, testMinutesOf, testTimeoutMs, lineEntryStale, readBoard, DEFAULT_TEST_MINUTES, failedTestNames, FAILED_TESTS_KEPT, FAILED_TEST_CHARS } from '../hooks/board'
-import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, soundSetFor, type BoardTask, workerGitWriteText, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, readArchive, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, taskKeys, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, parseSettingValue, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf, ready } from '../hooks/board'
+import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, soundSetFor, type BoardTask, workerGitWriteText, gitAskedText, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, readArchive, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, taskKeys, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, parseSettingValue, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf, ready } from '../hooks/board'
 import { usedRun, runBy } from './agent-fixture'
 import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/worktree'
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../hooks/core/passed-trees'
@@ -4457,25 +4457,25 @@ test("T-1053, T-1062: a worker may change git in its own folder on its own branc
   expect(await bash('git commit -am x', '/Users/me/other')).toBeUndefined()
   for (const [command, what] of [
     ['git push origin main', 'git push to the default branch'], ['git push --force origin feat', 'git push with that option'], ['GIT_DIR=/x/.git git branch new', 'a GIT_ setting'], ['git co other', 'git co'],
-  ] as const) expect([command, await bash(command, '/tmp/scratch')]).toEqual([command, workerGitWriteText(what)])
+  ] as const) expect([command, await bash(command, '/tmp/scratch')]).toEqual([command, gitAskedText(what)])
   // a command that runs git in its own folder and in a scratch one follows its own folder's rules
-  expect(await bash('git commit -am x && cd /tmp/scratch && git branch new')).toBe(workerGitWriteText('git branch'))
-  expect(await bash(`git -C ${wt5} branch new`, '/tmp/scratch')).toBe(workerGitWriteText('git -C'))
+  expect(await bash('git commit -am x && cd /tmp/scratch && git branch new')).toBe(gitAskedText('git branch'))
+  expect(await bash(`git -C ${wt5} branch new`, '/tmp/scratch')).toBe(gitAskedText('git -C'))
   // a copy of its own folder under /tmp has a .git file that leads to the project's branches: its own folder's rules
   f.put('/tmp/copy/.git', 'gitdir: /repo/.git/worktrees/T-5')
   for (const [command, what] of [['git stash', 'git stash'], ['git branch new', 'git branch'], ['git config user.name x', 'git config']] as const)
-    expect([command, await bash(command, '/tmp/copy/src')]).toEqual([command, workerGitWriteText(what)])
+    expect([command, await bash(command, '/tmp/copy/src')]).toEqual([command, gitAskedText(what)])
   expect(await bash('git commit -am x', '/tmp/copy')).toBeUndefined()
   // a .git that really is the project's (a link) counts as the project folder
   const stat = f.$.fs.stat
   f.$.fs.stat = async (p, o) => (p === '/tmp/link/.git' ? { kind: 'dir', size: 0, mtimeMs: 0, isLink: true, realPath: `${ROOT}/.git` } : stat(p, o))
-  expect(await bash('git commit -am x', '/tmp/link')).toBe(workerGitWriteText('git in the project folder outside its own'))
+  expect(await bash('git commit -am x', '/tmp/link')).toBe(gitAskedText('git in the project folder outside its own'))
   // a clone of its own folder (its git settings name the folder) has its own folder's rules too: a push from there
   // would make a branch in the project's shared branches
   f.$.fs.stat = async (p, o) => (p === '/tmp/clone/.git' ? { kind: 'dir', size: 0, mtimeMs: 0, isLink: false } : stat(p, o))
   f.put('/tmp/clone/.git/config', `[core]\n\tbare = false\n[remote "origin"]\n\turl = ${wt5}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`)
   for (const [command, what] of [['git push origin feat', 'git push'], ['git branch new', 'git branch'], ['git remote add o x', 'git remote']] as const)
-    expect([command, await bash(command, '/tmp/clone/src')]).toEqual([command, workerGitWriteText(what)])
+    expect([command, await bash(command, '/tmp/clone/src')]).toEqual([command, gitAskedText(what)])
   expect(await bash('git commit -am x', '/tmp/clone')).toBeUndefined()
   // a clone of another repository is a scratch one
   f.put('/tmp/clone/.git/config', '[remote "origin"]\n\turl = https://x.test/r.git\n')
@@ -4485,18 +4485,18 @@ test("T-1053, T-1062: a worker may change git in its own folder on its own branc
   for (const [command, what] of [
     [`git push ${wt5} HEAD:refs/heads/x`, 'git push'], [`git remote add o ${wt5} && git push o feat`, 'git remote'], [`git clone ${wt5} c && cd c && git push origin feat`, 'git push'],
     [`git fetch ${wt5}/src && git branch new FETCH_HEAD`, 'git branch'], [`sh -c "git push ${wt5} HEAD:x"`, 'git push'],
-  ] as const) expect([command, await bash(command, '/tmp/scratch')]).toEqual([command, workerGitWriteText(what)])
+  ] as const) expect([command, await bash(command, '/tmp/scratch')]).toEqual([command, gitAskedText(what)])
   expect(await bash(`git clone ${wt5} /tmp/scratch/c && cd /tmp/scratch/c && git commit -am x`, '/tmp/scratch')).toBeUndefined()
   // a copy of its files, in a part of the command without git, keeps the scratch rules
   expect(await bash(`cp -R ${wt5}/src /tmp/scratch/p && cd /tmp/scratch/p && git init && git add . && git commit -m m && git branch b`, '/tmp/scratch')).toBeUndefined()
   // the owner's copy, another task's folder, or a folder above the project (from where a relative path reaches it)
   for (const cwd of [ROOT, `${ROOT}/src`, `${ROOT}/.symcc/worktrees/T-7`, '/'])
-    expect([cwd, await bash('git commit -am x', cwd)]).toEqual([cwd, workerGitWriteText('git in the project folder outside its own')])
+    expect([cwd, await bash('git commit -am x', cwd)]).toEqual([cwd, gitAskedText('git in the project folder outside its own')])
   // there the deny list's own reason comes first
-  expect(await bash('git stash', ROOT)).toBe(workerGitWriteText('git stash'))
+  expect(await bash('git stash', ROOT)).toBe(gitAskedText('git stash'))
   // a folder under /tmp is its own also by macOS's /private/tmp name, with no link looked up (its own rules, not a scratch one's)
   workers.set('ag1', { task: 'T-1', worktree: '/tmp/r/.symcc/worktrees/T-5', branch: 'symcc/T-1', since: T0 })
-  expect(await bash('git stash', '/private/tmp/r/.symcc/worktrees/T-5/src')).toBe(workerGitWriteText('git stash'))
+  expect(await bash('git stash', '/private/tmp/r/.symcc/worktrees/T-5/src')).toBe(gitAskedText('git stash'))
   expect(await bash('git commit -am x', '/private/tmp/r/.symcc/worktrees/T-5')).toBeUndefined()
   workers.set('ag1', { task: 'T-1', worktree: wt5, branch: 'symcc/T-1', since: T0 })
   for (const [command, what] of [
@@ -4551,9 +4551,9 @@ test("T-1053, T-1062: a worker may change git in its own folder on its own branc
     // a git write in a folder that can't be told (lead's note, T-1053's checker)
     ['cd $D && git commit -m x', 'git in an unknown folder'],
     ['cd && git commit -m x', 'git in an unknown folder'],
-  ] as const) expect([command, await bash(command)]).toEqual([command, workerGitWriteText(what)])
+  ] as const) expect([command, await bash(command)]).toEqual([command, gitAskedText(what)])
   // the shell's folder unknown
-  expect(await checkEdit(f.$, 'ag1', { command: 'git commit -am x' })).toBe(workerGitWriteText('git in an unknown folder'))
+  expect(await checkEdit(f.$, 'ag1', { command: 'git commit -am x' })).toBe(gitAskedText('git in an unknown folder'))
   for (const command of ['git status', 'git diff', 'git log --oneline -5', 'git show HEAD', 'git diff main...HEAD && git blame src/a.ts', 'git branch --list', 'bun test', 'echo "use git diff"', 'cd "$(git rev-parse --show-toplevel)"', 'tee -a "$LOG"'])
     expect([command, await checkEdit(f.$, 'ag1', { command })]).toEqual([command, undefined])
   // a path in the owner's copy, or another task's folder, is refused for that first
@@ -4596,13 +4596,13 @@ test('T-1312: an errand uses git like a subagent anywhere; never main, forced pu
     ['git push origin HEAD:master', 'git push to the default branch'],
     ['git push --force origin feat', 'git push with that option'],
     ['git push origin +feat', 'git push --force'],
-  ] as const) expect([c, await bash(c, '/some/other')]).toEqual([c, workerGitWriteText(what)])
+  ] as const) expect([c, await bash(c, '/some/other')]).toEqual([c, gitAskedText(what)])
   // the project's own folder: a git command run there (its shell folder) is refused
-  expect(await bash('git commit -m x', ROOT)).toBe(workerGitWriteText('git in the project folder outside its own'))
+  expect(await bash('git commit -m x', ROOT)).toBe(gitAskedText('git in the project folder outside its own'))
   // `git -C` into the project's folder is refused too, from any shell folder
   for (const c of [`git -C ${ROOT} reset --hard`, `git -C ${ROOT} checkout main`, 'git -C ../../.. reset --hard'])
     expect([c, String(await bash(c)).startsWith('Refused:')]).toEqual([c, true])
-  expect(await bash('git -C /some/other push origin main', '/some/other')).toBe(workerGitWriteText('git push to the default branch'))
+  expect(await bash('git -C /some/other push origin main', '/some/other')).toBe(gitAskedText('git push to the default branch'))
   // writing the project's board folder is refused
   expect(await checkEdit(f.$, 'ag1', { path: `${ROOT}/.symcc/board.json` })).toMatch(/outside|Refused/)
   // an investigation stays a reader
@@ -4611,7 +4611,7 @@ test('T-1312: an errand uses git like a subagent anywhere; never main, forced pu
   for (const c of ['push origin feat', 'fetch origin', 'pull origin feat']) expect(await bash(`git ${c}`)).toBe(workerGitWriteText(`git ${c.split(' ')[0]}`))
   // a change task stays a plain worker (T-1478: which may fetch in its own folder)
   await saveBoard(f.$, patchTask(b, 'T-1', { kind: 'change' } as Partial<BoardTask>, ISO))
-  for (const c of ['push origin feat', 'pull origin feat', 'tag v1']) expect(await bash(`git ${c}`, wt5)).toBe(workerGitWriteText(`git ${c.split(' ')[0]}`))
+  for (const c of ['push origin feat', 'pull origin feat', 'tag v1']) expect(await bash(`git ${c}`, wt5)).toBe(gitAskedText(`git ${c.split(' ')[0]}`))
   expect(await bash('git fetch origin', wt5)).toBeUndefined()
   workers.clear()
 })
@@ -8186,4 +8186,65 @@ test('T-1351: Result: done while its tests fail is still failed', async () => {
   const t = find(await load(w.$), 'T-1')!
   expect(t.status).not.toBe('done')
   expect(t.report_result).toBe('done')
+})
+
+// T-1479: a refused git command is a request the owner can allow
+async function gitRequested(command = 'git push origin some-branch') {
+  S.me = 'me'
+  const f = world()
+  const [b] = boardWith('auto', ['npm test'], { agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
+  await saveBoard(f.$, b)
+  f.put(`${WT}/.git`, 'gitdir: x')
+  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
+  const refusal = await checkEdit(f.$, 'ag1', { command }, WT)
+  workers.clear()
+  expect(await lateHandBack(f.$, 'ag1')).toBe(true)
+  await workerFinished(f.$, 'ag1', 'The command was refused.')
+  return { f, refusal }
+}
+
+test("T-1479: a change worker's refused git push is saved as a request: the worker is told, and the task waits with Allow / Don't allow", async () => {
+  const { f, refusal } = await gitRequested()
+  expect(refusal).toBe(gitAskedText('git push'))
+  const t = find(await load(f.$), 'T-1') as BoardTask
+  expect(t.status).toBe('waiting')
+  expect(t.ask?.git).toEqual({ command: 'git push origin some-branch', reason: 'git push' })
+  expect(t.ask?.text).toBe('T-1 wants to run `git push origin some-branch`, which the guard refuses (git push). Allow it?')
+  expect(taskAsks(t)?.choices).toEqual(['Allow', "Don't allow", 'Answer…'])
+  expect(t.timeline.at(-1)?.text).toBe('try 1: worker asked to run a git command: git push origin some-branch')
+  expect(leadQueue.join('\n')).toContain('T-1 wants to run `git push origin some-branch`')
+  workers.clear()
+})
+
+test('T-1479: Allow saves the exact command: the next identical command passes, a different one is still refused', async () => {
+  const { f } = await gitRequested()
+  await allowAskedFiles(f.$, 'T-1', true)
+  const t = find(await load(f.$), 'T-1') as BoardTask
+  expect(t.status).toBe('todo')
+  expect(t.git_allowed).toEqual(['git push origin some-branch'])
+  expect(t.timeline.at(-1)?.text).toBe('the owner allowed the git command: git push origin some-branch')
+  expect(leadQueue.join('\n')).toContain('The owner allowed the git command `git push origin some-branch` for T-1')
+  // a later try's worker
+  await saveBoard(f.$, patchTask(await load(f.$), 'T-1', { status: 'doing', attempts: 2 }, ISO))
+  workers.set('ag2', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
+  expect(await checkEdit(f.$, 'ag2', { command: ' git push origin some-branch ' }, WT)).toBeUndefined()
+  expect(await checkEdit(f.$, 'ag2', { command: 'git push origin other-branch' }, WT)).toBe(gitAskedText('git push'))
+  workers.clear()
+})
+
+test("T-1479: Don't allow leaves the command refused and tells the lead", async () => {
+  const { f } = await gitRequested()
+  leadQueue.length = 0
+  await refuseAskedFiles(f.$, 'T-1', true)
+  const t = find(await load(f.$), 'T-1') as BoardTask
+  expect(t.status).toBe('waiting')
+  expect(t.git_allowed).toBeUndefined()
+  expect(t.timeline.at(-1)?.text).toBe("the owner didn't allow the git command: git push origin some-branch")
+  expect(leadQueue.join('\n')).toContain("The owner didn't allow the git command `git push origin some-branch` for T-1")
+})
+
+test('T-1479: a command the guard cannot read is refused with no request', async () => {
+  const { f, refusal } = await gitRequested('git $(echo push) origin x')
+  expect(refusal).toMatch(/can't read this command/)
+  expect((find(await load(f.$), 'T-1') as BoardTask).ask).toBeUndefined()
 })

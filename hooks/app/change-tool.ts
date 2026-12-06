@@ -1,6 +1,6 @@
 // The lead's change and drop tools (runTool in tools.ts dispatches to them) and the helpers they share with add and ask.
 import type { SymccTask } from '../../types'
-import { priorityError, allowFiles, refuseFiles, filesRefusedText, filesAllowedText, type BoardTask, STATUS_WORD, find, checkRole, badAfter, badAfterText, stashTask, failedOnClash, patchTask, promoteTask, changeLines, withTimeline, type TimelineAdd, parseGoneBranch, saysMergeInstead, type Board, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, kindFor, checkKind, modeOf, isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS } from '../board'
+import { priorityError, allowFiles, refuseFiles, filesRefusedText, filesAllowedText, gitAllowedText, gitRefusedText, askedGit, type BoardTask, STATUS_WORD, find, checkRole, badAfter, badAfterText, stashTask, failedOnClash, patchTask, promoteTask, changeLines, withTimeline, type TimelineAdd, parseGoneBranch, saysMergeInstead, type Board, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, kindFor, checkKind, modeOf, isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS } from '../board'
 import { plainTask, changeNeedsProject, repoOf, branchExists, branchList, homeBranch, projectNames, projectGone, projectRefusal } from './git'
 import { taskBranch, removeWorktree, worktreeDir, taskWork, resetScratch } from './worktree'
 import { loadRoles } from './roles'
@@ -34,8 +34,13 @@ const leadLines = (ls: TimelineAdd[]): TimelineAdd[] => ls.map(leadLine)
  * else as a board update. From the lead's own pop-up, its tool result already says so, so nothing more is sent.
  */
 export async function allowAskedFiles($: Host, id: string, onBoard: boolean): Promise<string> {
+  const git = askedGit(find(await load($), id))
   const files = await change($, x => [allowFiles(x, id, now(), S.N.dir), (find(x, id) as BoardTask | undefined)?.ask?.files ?? []] as [Board, string[]])
   void pump($)
+  if (git) {
+    if (onBoard) tellOnce(id, 'Allow', () => tellLead($, gitAllowedText(id, git.trim())))
+    return `${id}: git command allowed (${git.trim()}); back to work`
+  }
   if (onBoard) tellOnce(id, 'Allow', () => tellLead($, filesAllowedText(id, files)))
   return `${id}: files allowed (${files.join(', ')}); back to work`
 }
@@ -45,6 +50,14 @@ export async function allowAskedFiles($: Host, id: string, onBoard: boolean): Pr
  * or narrow the plan). From the board (`onBoard`), an open pop-up of the lead's for this task takes the answer instead.
  */
 export async function refuseAskedFiles($: Host, id: string, onBoard = false): Promise<string> {
+  const git = askedGit(find(await load($), id))
+  if (git) {
+    await change($, x => refuseFiles(x, id, now()))
+    const say = () => tellLead($, gitRefusedText(id, git.trim()))
+    if (onBoard) tellOnce(id, "Don't allow", say)
+    else say()
+    return `${id}: git command not allowed; the lead will drop it or change the plan`
+  }
   const files = await change($, x => [refuseFiles(x, id, now()), (find(x, id) as BoardTask | undefined)?.ask?.files ?? []] as [Board, string[]])
   const tell = () => tellLead($, filesRefusedText(id, files))
   if (onBoard) tellOnce(id, "Don't allow", tell)
@@ -127,7 +140,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   }
   // T-1360: the owner's pick on a file request, given as a chat answer (the question form's Allow / Don't allow): as the board's buttons
   const filesPick = str(a.answer)?.trim().replace(/[.!]$/, '').replace(/’/g, "'").toLowerCase()
-  if (t.status === 'waiting' && t.ask?.files?.length && (filesPick === 'allow' || filesPick === "don't allow")) return filesPick === 'allow' ? allowAskedFiles($, t.id, false) : refuseAskedFiles($, t.id)
+  if (t.status === 'waiting' && (t.ask?.files?.length || t.ask?.git) && (filesPick === 'allow' || filesPick === "don't allow")) return filesPick === 'allow' ? allowAskedFiles($, t.id, false) : refuseAskedFiles($, t.id)
   // An answer to a task that no longer waits (the owner answered on the board first): change nothing at all.
   if (str(a.answer)?.trim() && t.status !== 'waiting') return alreadyAnsweredText(t, a)
   const role = str(a.role)?.trim() ? checkRole(await loadRoles($), str(a.role)!) : undefined

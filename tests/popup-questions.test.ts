@@ -59,8 +59,8 @@ const ask = (question: string, labels: string[], more: Record<string, unknown> =
 
 /** A task waiting for the owner with `extra` (a question, a file request), put on the board. */
 async function waitingTask(host: never, extra: Record<string, unknown>) {
-  const { question, options, asked_files, ...rest } = extra as { question?: string; options?: string[]; asked_files?: string[] }
-  const ask = question !== undefined || asked_files ? { by: asked_files ? 'symcc' : 'worker', text: question ?? 'files?', asked_at: ISO, ...(options ? { options } : {}), ...(asked_files ? { files: asked_files } : {}) } : undefined
+  const { question, options, asked_files, git, ...rest } = extra as { question?: string; options?: string[]; asked_files?: string[]; git?: { command: string; reason: string } }
+  const ask = git ? { by: "symcc", text: question ?? "git?", asked_at: ISO, git } : question !== undefined || asked_files ? { by: asked_files ? 'symcc' : 'worker', text: question ?? 'files?', asked_at: ISO, ...(options ? { options } : {}), ...(asked_files ? { files: asked_files } : {}) } : undefined
   const t = { id: 'T-1', title: 'Pick the color', details: '', files: ['a.ts'], status: 'waiting', note: '', priority: 1, after: [], attempts: 1, timeline: [], branch: null, created_at: ISO, updated_at: ISO, ...rest, ...(ask ? { ask } : {}) }
   await change(host, x => ({ ...x, tasks: [...x.tasks, t as never], next_id: 2 }))
 }
@@ -622,4 +622,18 @@ test('T-899: Ask more with a question typed after it in the pop-up sends the tas
   const t = w.board().tasks[0]!
   expect(t.status).toBe('todo')
   expect(t.details).toContain('a test question with a')
+})
+
+test("T-1479: a git request answered Allow in the pop-up saves the command and sends the task back to work, as the board's button does", async () => {
+  const w = world()
+  await waitingTask(w.host as never, { question: 'T-1 wants to run `git push origin feat`, which the guard refuses (git push). Allow it?', git: { command: 'git push origin feat', reason: 'git push' } })
+  const d = dialog()
+  const q = 'T-1 wants to push. Allow?'
+  const r = popupCall(w.host, undefined, { questions: [ask(q, ['Allow', "Don't allow"], { header: 'T-1' })] }, d.open, w.notice)
+  await pause(0)
+  d.answer({ [q]: 'Allow' })
+  expect(((await r) as { context: string[] }).context[0]).toContain('git command allowed (git push origin feat)')
+  const t = w.board().tasks[0]! as { status: string; git_allowed?: string[] }
+  expect(t.status).toBe('todo')
+  expect(t.git_allowed).toEqual(['git push origin feat'])
 })

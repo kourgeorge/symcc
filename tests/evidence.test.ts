@@ -4,7 +4,7 @@
 // never changes the guard's answer or holds it up. symcc never reads the file back; a full one is renamed to an archive.
 // The checker verdict and the queue outcome of a real run are checked in checker.test.ts (the T-616 flow test).
 import { expect } from 'claude-code/testing'
-import { addTask, emptyBoard, patchTask, workerGitWriteText, blockedEditText, ASK_SENT } from '../hooks/board'
+import { addTask, emptyBoard, patchTask, workerGitWriteText, gitAskedText, blockedEditText, ASK_SENT } from '../hooks/board'
 import { runBy } from './agent-fixture'
 import { checkEdit, askCall } from '../hooks/app/ask'
 import { toolCall } from '../hooks/app/symcc'
@@ -75,7 +75,7 @@ test('a refused git command adds one "refused" event: who, the guard, a short cl
   const w = world()
   await withWorker(w)
   const command = `git push origin main -o "token=${SECRET} and more words that should never be logged"`
-  expect(await checkEdit(w.host, 'w1', { command }, WT)).toBe(workerGitWriteText('git push'))
+  expect(await checkEdit(w.host, 'w1', { command }, WT)).toBe(gitAskedText('git push'))
   const got = await evidence(w)
   expect(got.length).toBe(1)
   const e = got[0] as Extract<EvidenceEvent, { kind: 'refused' }>
@@ -116,7 +116,7 @@ test('logging never changes the guard answer or holds it up: a log write that fa
     await withWorker(w)
     const command = 'git push origin main'
     const answer = await Promise.race([checkEdit(w.host, 'w1', { command }, WT), pause(2000).then(() => 'held up')])
-    expect([opts, answer]).toEqual([opts, workerGitWriteText('git push')])
+    expect([opts, answer]).toEqual([opts, gitAskedText('git push')])
     // a hung write still lets the board be read
     if (opts.failLog) expect((await evidence(w)).length).toBe(0)
   }

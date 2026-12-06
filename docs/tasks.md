@@ -161,6 +161,12 @@ in the task's details. Either way, what the worker already changed is kept.
   says "the owner allowed files: + a, + b"; the lead hears of it later, it is not woken up).
   **2 Don't allow** keeps the task waiting with the note "files not allowed" and tells the
   lead at once, so it drops the task or narrows the plan. **3 Answer…** opens a text box.
+- **A git request** (a change or errand worker ran a git command the guard refuses) looks the same:
+  "T-5 wants to run `git push origin my-branch`, which the guard refuses (git push). Allow it?".
+  **Allow** saves that exact command on the task and sends it back to work; from then on its workers
+  may run exactly that command, in any try (timeline: "the owner allowed the git command: ..."). **Don't allow**
+  leaves it refused and tells the lead. A command the guard can't read (too complex, or built by the shell) can't
+  be allowed: the worker is told to write it plainly. Checkers, scouts and investigations get no such request.
 - **A question with choices.** A worker may give 2 to 6 choices with its question.
   Each choice is a button with its number key, plus **Answer…**
   for your own words. Picking one is your answer (timeline: the owner answered: “b”) and
@@ -640,6 +646,7 @@ with a picture.
 | 4 | Worker → plugin: the report | Its last answer. Line 1 is `Result: done`, `partial` or `blocked`; line 2 is `Done:` with 1-2 plain sentences on what the whole task has done so far; then the report; optionally at the very end a `Learned:` section of one-line `- ` notes. An investigation hands back its answer; an errand starts with `Done:` or `Not done:` | The plugin saves the whole report in `reports/`, keeps the `Done:` line and the `Result:` word on the task (`Done:` also goes in the commit message and the merged update), and keeps `Learned:` lines as suggestions for the lead. Nothing reads the `Result:` word to decide a status, a merge or a retry: the code is the truth |
 | 5 | Worker → plugin: a question | A call to the `ask_owner` tool, with the question and 2 to 6 choices if it likes, and then it stops. Text in the report is never read as a question | The task goes to `waiting` (NEEDS YOU), you hear "needs you", and the lead gets an urgent update (see 9) |
 | 6 | Worker → plugin: a file request | An edit outside its file list is refused by the scope check | The task goes to `waiting`; you allow or refuse on the task page, or the lead does |
+| 6b | Worker → plugin: a git request | A git command of the guard's deny list, run by a change or errand worker (the refusal is saved with the exact command) | The task goes to `waiting`; Allow saves that exact command on the task and sends it back to work; Don't allow leaves it refused |
 | 7 | Plugin → checker | The checker's prompt: the task, the diff, the `checker` role's checklist, and the rule to end with `OK` or a `Problems:` block. It runs only when the `checker` setting is on, after the commit, scope and secret check | The checker reads, probes in throwaway files, and answers |
 | 8 | Checker → plugin | Its last line is `OK`, or a final block: a line `Problems:` and then one `- ` line per problem (optional `Learned:` lines may follow). Any other text is read as problems too, except two cases. A checker symcc stopped, or whose whole answer is just `stopped`, is replaced. An empty answer, the exact line `Problems: none shown, but unfinished`, a time-out or a failed start is "no verdict" | `OK`: the task joins the merge queue. Problems: the report goes to a new worker as the next try (one of the `auto_retries`). Replaced: a fresh checker starts on the same try, with no send-back counted. No verdict: the task is tested, then waits for your review instead of merging |
 | 9 | Plugin → lead: the board update | One prompt starting `[symcc] Board update:` (details below) | The lead decides what happens next on the board and tells you in one line per task, or, for good news only, just writes the one line |

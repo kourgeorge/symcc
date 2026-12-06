@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { workflowOf, hasCheckStep } from '../core/workflows'
-import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, noteIndexTasks, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, ready, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, notUsedEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK } from '../board'
+import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, noteIndexTasks, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, ready, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, gitAskedLine, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, notUsedEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK } from '../board'
 import { repoOf, plainTask, projectGone, taskProject, branchExists, homeBranch, git } from './git'
 import { removeWorktree, worktreeDir, taskWork, resetScratch, clearScratch, taskBranch, deleteMergedBranch } from './worktree'
 import { publish } from './lead'
@@ -293,7 +293,14 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
   }
   const q = t.live?.ask
   const need = workflowOf(t).end !== 'merge' ? [] : (t.live?.refused ?? [])
-  if (q) {
+  if (q?.git) {
+    // T-1479: a git command the guard refused: the task waits for the owner to allow that exact command
+    const question = q.text.slice(0, 1000)
+    const cmd = q.git.command
+    if (await writeIfSame(host, t, cur => ({ status: 'waiting', ask: { ...q, text: question, asked_at: now() }, note: 'waiting for you', timeline: withTimeline(cur.timeline, now(), tryEntry(t, 'asked', gitAskedLine(cmd), { by: 'worker', agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), 'asked', 'a git command to allow') }))) return false
+    sayNeedsYou(host, b, t, question)
+    tellLead(host, `${question}\nThe task now waits for the owner, who can allow it from the board (Allow on its page). Allow saves that exact command for this task and sends it back to work; Don't allow leaves it refused (then drop it or change the plan).${form() ? ` Ask the owner with the ${form()} tool (one question, the header ${t.id}, the choices Allow | Don't allow; they can type their own words): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss the form, do nothing: it stays on the board.` : ''}`, { urgent: true })
+  } else if (q) {
     // Straight to the owner: the task waits with the question; their answer sends it back to work.
     const question = q.text
     const options = q.options

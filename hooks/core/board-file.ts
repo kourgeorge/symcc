@@ -4,7 +4,7 @@ import { dataDir } from '../name'
 import { cleanTokens, keepAgentIds } from './runs'
 import { isNum, isObj, parseStamp } from './text'
 import { timelineEntryOk } from './timeline'
-import { type OwnerQuestion, cleanAsk, cleanQuestions } from './questions'
+import { type OwnerQuestion, type Ask, cleanAsk, cleanQuestions } from './questions'
 import { workflowOf, isWorkflowName } from './workflows'
 import { type ProjectSettings, type TestSet, isProjectName, isTestSets } from './test-sets'
 export { workflowOf }
@@ -146,7 +146,7 @@ export type ArchivedTotals = { done: number; dropped: number; tries: number; ms:
  * (the last one wins); `refused`: the paths of its edits refused as outside the task's files.
  * `tested` (T-1068): the commit the checker was started on (the tested HEAD), so a checker kept over a plugin reload is put back there too.
  */
-export type Live = { session?: string; phase?: Phase; checking?: Checking; merge_wait?: Blockers; extra_minutes?: number; time_ask?: string; wrap_up?: string; ask?: SymccAsk; refused?: string[]; tested?: string }
+export type Live = { session?: string; phase?: Phase; checking?: Checking; merge_wait?: Blockers; extra_minutes?: number; time_ask?: string; wrap_up?: string; ask?: Ask; refused?: string[]; tested?: string }
 /** How far a "doing" try got before its worker handed back (see Live). */
 export type Phase = 'claimed' | 'worker' | 'checker'
 const PHASES: readonly Phase[] = ['claimed', 'worker', 'checker']
@@ -155,7 +155,7 @@ const PHASES: readonly Phase[] = ['claimed', 'worker', 'checker']
  * A task as the board file keeps it: `live`: what only one running try holds (see Live). `failed_on`: why a "failed" task failed, when a later step needs to
  * know (only "clash": its branch conflicts with the one it merges into, so its next try merges that in first).
  */
-export type BoardTask = SymccTask & { /** T-1137: the folder below the board folder (a repo of its own) the task belongs to; missing = no project */ project?: string; live?: Live; failed_on?: 'clash'; answer?: string; suggested?: string[]; size?: ChangeSize; done?: string; /** T-1351: the word of the worker's `Result:` line; only shown, never used to decide anything */ report_result?: 'done' | 'partial' | 'blocked' }
+export type BoardTask = SymccTask & { /** T-1479: its question may carry a git request (see Ask) */ ask?: Ask; /** T-1479: git commands the owner allowed for this task's workers: the exact command texts, trimmed, kept for every try */ git_allowed?: string[]; /** T-1137: the folder below the board folder (a repo of its own) the task belongs to; missing = no project */ project?: string; live?: Live; failed_on?: 'clash'; answer?: string; suggested?: string[]; size?: ChangeSize; done?: string; /** T-1351: the word of the worker's `Result:` line; only shown, never used to decide anything */ report_result?: 'done' | 'partial' | 'blocked' }
 
 /** T-1080: how big a task's change is: files changed, lines added and lines removed (git diff --shortstat); saved at each hand-back and at the merge. */
 export type ChangeSize = { files: number; added: number; removed: number }
@@ -457,6 +457,7 @@ function cleanTask(t: unknown, fixed: string[] = []): BoardTask | null {
     if (ask) x.ask = ask
     else delete x.ask
   }
+  if ('git_allowed' in x && !(strings(x.git_allowed) && (x.git_allowed as string[]).length)) delete x.git_allowed
   // T-1153: a project must be a plain folder name ("../x", "/abs", "a/b" are dropped): its git work runs in that folder
   if ('project' in x && !isProjectName(x.project)) delete x.project
   if ('merge_into' in x && !(typeof x.merge_into === 'string' && x.merge_into.trim())) delete x.merge_into

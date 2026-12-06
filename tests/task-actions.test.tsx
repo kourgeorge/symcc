@@ -100,8 +100,8 @@ test('taskActions keys: none is j or k (they always move), none clashes on one p
 })
 
 test('taskAsks: what a task asks and its choices, for each status', () => {
-  expect(taskAsks(tk('waiting', { question: 'Which db?', options: ['mysql', 'postgres'] }))).toEqual({ text: 'Which db?', choices: ['mysql', 'postgres', 'Answer…'], files: [], overtime: false })
-  expect(taskAsks(tk('waiting', { question: 'May it change b.ts?', asked_files: ['b.ts'] }))).toEqual({ text: 'May it change b.ts?', choices: ['Allow', "Don't allow", 'Answer…'], files: ['b.ts'], overtime: false })
+  expect(taskAsks(tk('waiting', { question: 'Which db?', options: ['mysql', 'postgres'] }))).toEqual({ text: 'Which db?', choices: ['mysql', 'postgres', 'Answer…'], files: [], allow: false, overtime: false })
+  expect(taskAsks(tk('waiting', { question: 'May it change b.ts?', asked_files: ['b.ts'] }))).toEqual({ text: 'May it change b.ts?', choices: ['Allow', "Don't allow", 'Answer…'], files: ['b.ts'], allow: true, overtime: false })
   // a plain question: no choices, only the text box
   expect(taskAsks(tk('waiting', { question: 'Why?' }))?.choices).toEqual([])
   // no question text: its note, else "it waits for your answer" (never "(no question)")
@@ -109,7 +109,7 @@ test('taskAsks: what a task asks and its choices, for each status', () => {
   expect(taskAsks(tk('waiting'))?.text).toBe('it waits for your answer')
   // finished work waiting only for the owner's files asks nothing (it merges on its own)
   expect(taskAsks(tk('waiting', { ...FILE_WAIT, question: 'x' }))).toBeNull()
-  expect(taskAsks(tk('doing', { live: { time_ask: T, extra_minutes: 30 } }), 45)).toEqual({ text: 'T-1 has run 75 min. Give it more time?', choices: ['+30 min', '+60 min', 'Stop it', 'Answer…'], files: [], overtime: true })
+  expect(taskAsks(tk('doing', { live: { time_ask: T, extra_minutes: 30 } }), 45)).toEqual({ text: 'T-1 has run 75 min. Give it more time?', choices: ['+30 min', '+60 min', 'Stop it', 'Answer…'], files: [], allow: false, overtime: true })
   for (const s of ['todo', 'doing', 'paused', 'review', 'failed', 'dropped', 'backlog', 'done']) expect(taskAsks(tk(s))).toBeNull()
 })
 
