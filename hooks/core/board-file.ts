@@ -4,7 +4,7 @@ import { dataDir } from '../name'
 import { cleanTokens, keepAgentIds } from './runs'
 import { isNum, isObj, parseStamp } from './text'
 import { timelineEntryOk } from './timeline'
-import { type OwnerQuestion, type Ask, cleanAsk, cleanQuestions } from './questions'
+import { type OwnerQuestion, type Ask, cleanAsk, cleanQuestions, gitPlacesOf } from './questions'
 import { workflowOf, isWorkflowName } from './workflows'
 import { type ProjectSettings, type TestSet, isProjectName, isTestSets } from './test-sets'
 export { workflowOf }
@@ -16,6 +16,9 @@ export { workflowOf }
  * symcc that finds a higher number in the file does not write (it is older than the data). Shape 1 is the board's old
  * `version: 1`; 2 is the shape after the history -> timeline move (T-1192); 3 adds the board's `name` (T-1218); 4 adds
  * a task's git request (`ask.git`) and allowed git commands (`git_allowed`, T-1479), which an older copy drops from the ask.
+ * T-1490 keeps 4: the allowed commands moved to a new task field (`git_allows`, each with its folders), which an older
+ * copy of shape 4 keeps when it saves (it keeps a task's unknown fields). Such a copy drops a waiting git request's
+ * folders (`ask.git.places`); Allow then refuses to allow it (allowFiles), so nothing passes in a folder nobody saw.
  */
 export const DATA_VERSION = 4
 
@@ -144,7 +147,7 @@ export type ArchivedTotals = { done: number; dropped: number; tries: number; ms:
  * and to hand back (it is stopped WRAP_UP_GRACE_MS later).
  * What the running try recorded for its hand-back, kept here (not only in the plugin's memory) so a plugin
  * reload mid-try doesn't lose it; only while "doing" on one try: `ask`: its worker's ask_owner call (an Ask record by 'worker')
- * (the last one wins); `refused`: the paths of its edits refused as outside the task's files.
+ * (the last one wins), or a git request (by 'symcc', T-1479), which a later ask_owner call never replaces (T-1490); `refused`: the paths of its edits refused as outside the task's files.
  * `tested` (T-1068): the commit the checker was started on (the tested HEAD), so a checker kept over a plugin reload is put back there too.
  */
 export type Live = { session?: string; phase?: Phase; checking?: Checking; merge_wait?: Blockers; extra_minutes?: number; time_ask?: string; wrap_up?: string; ask?: Ask; refused?: string[]; tested?: string }
@@ -156,7 +159,13 @@ const PHASES: readonly Phase[] = ['claimed', 'worker', 'checker']
  * A task as the board file keeps it: `live`: what only one running try holds (see Live). `failed_on`: why a "failed" task failed, when a later step needs to
  * know (only "clash": its branch conflicts with the one it merges into, so its next try merges that in first).
  */
-export type BoardTask = SymccTask & { /** T-1479: its question may carry a git request (see Ask) */ ask?: Ask; /** T-1479: git commands the owner allowed for this task's workers: the exact command texts, trimmed, kept for every try */ git_allowed?: string[]; /** T-1137: the folder below the board folder (a repo of its own) the task belongs to; missing = no project */ project?: string; live?: Live; failed_on?: 'clash'; answer?: string; suggested?: string[]; size?: ChangeSize; done?: string; /** T-1351: the word of the worker's `Result:` line; only shown, never used to decide anything */ report_result?: 'done' | 'partial' | 'blocked' }
+export type BoardTask = SymccTask & { /** T-1479: its question may carry a git request (see Ask) */ ask?: Ask; /** T-1490: git commands the owner allowed for this task's workers, each bound to its folders (see GitAllow), kept for every try */ git_allows?: GitAllow[]; /** T-1137: the folder below the board folder (a repo of its own) the task belongs to; missing = no project */ project?: string; live?: Live; failed_on?: 'clash'; answer?: string; suggested?: string[]; size?: ChangeSize; done?: string; /** T-1351: the word of the worker's `Result:` line; only shown, never used to decide anything */ report_result?: 'done' | 'partial' | 'blocked' }
+
+/**
+ * T-1490: a git command the owner allowed for a task: the exact command text (trimmed) and the folders git runs in
+ * (gitPlaces, as when it was asked). It passes the guard only with the same text and the same folders.
+ */
+export type GitAllow = { command: string; places: string[] }
 
 /** T-1080: how big a task's change is: files changed, lines added and lines removed (git diff --shortstat); saved at each hand-back and at the merge. */
 export type ChangeSize = { files: number; added: number; removed: number }
@@ -417,6 +426,13 @@ const LIST_OK: Record<'files' | 'after' | 'timeline', (v: unknown) => boolean> =
   timeline: timelineEntryOk,
 }
 
+/** `v` as GitAllow entries: those with a command and at least one folder (full paths, gitPlacesOf), the rest dropped. */
+const cleanGitAllows = (v: unknown): GitAllow[] =>
+  (Array.isArray(v) ? v : []).flatMap(a => {
+    const places = isObj(a) && typeof a.command === 'string' && a.command.trim() ? gitPlacesOf(a.places) : undefined
+    return places ? [{ command: (a as { command: string }).command, places }] : []
+  })
+
 /**
  * A task entry from the file made usable, or null when it is not a task (it is then skipped).
  * What it had to drop from inside the task (bad list entries, bad tries) is added to `fixed`.
@@ -459,7 +475,13 @@ function cleanTask(t: unknown, fixed: string[] = []): BoardTask | null {
     if (ask) x.ask = ask
     else delete x.ask
   }
-  if ('git_allowed' in x && !(strings(x.git_allowed) && (x.git_allowed as string[]).length)) delete x.git_allowed
+  if ('git_allows' in x) {
+    const allows = cleanGitAllows(x.git_allows)
+    if (allows.length) x.git_allows = allows
+    else delete x.git_allows
+  }
+  // T-1490: T-1479's allowed commands had no folders, so none can be bound to the folder it was asked in: dropped
+  delete x.git_allowed
   // T-1153: a project must be a plain folder name ("../x", "/abs", "a/b" are dropped): its git work runs in that folder
   if ('project' in x && !isProjectName(x.project)) delete x.project
   if ('merge_into' in x && !(typeof x.merge_into === 'string' && x.merge_into.trim())) delete x.merge_into

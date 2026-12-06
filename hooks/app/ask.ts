@@ -6,7 +6,7 @@ import { workflowOf } from '../core/workflows'
 //   host.ts; for Claude Code, its Edit, Write and NotebookEdit, and Bash: claude/tools.ts), so no tool name is read here.
 // Both are written to the task's current try on the board at once (live.ask, live.refused), so a plugin reload
 // before the hand-back doesn't lose them; finishWork (workers.ts) decides from the board.
-import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaces, gitWriteText, workerGitWriteText, scoutGitWriteText, gitUnreadable, gitAskedText, gitUnreadableText, gitRequestQuestion, editInProject, scoutEditText, isFullPath, winPath, winText, joinLines, folderList, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
+import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitPlaces, gitWriteText, workerGitWriteText, scoutGitWriteText, gitUnreadable, gitAskedText, gitUnreadableText, gitRequestQuestion, gitPlacesText, gitAllowedFor, GIT_PENDING_TEXT, editInProject, scoutEditText, isFullPath, winPath, winText, joinLines, folderList, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
 import { S, halt, rememberHalted, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { drivenElsewhere } from './lead'
 import type { FileTouch, Host } from '../host'
@@ -56,7 +56,7 @@ export const ASK_TOOL_DEF = () => ({
  * An ask_owner call from agent `agentId` with input `a`: the reply the caller sees. Taken only from a running
  * worker whose task is still "doing" (one this copy doesn't hold, started by another session's copy or lost in a
  * reload, is found from the board, see workerOf); the question is written to its try on the board (a later call
- * replaces it). Everyone else is refused.
+ * replaces it; T-1490: a git request of the try is never replaced, the worker is told to hand back). Everyone else is refused.
  */
 export async function askCall($: Host, agentId: string | undefined, a: Record<string, unknown>): Promise<string> {
   const who: Who = { role: 'agent' }
@@ -89,7 +89,11 @@ async function askAnswer($: Host, agentId: string | undefined, a: Record<string,
   who.try = t.attempts
   const q = parseAsk(a)
   if (typeof q === 'string') return `Refused: ${q}. Nothing was sent; call ${tool} again with a valid question.`
-  if (!(await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk('worker', q.question, now(), { options: q.options }) })))) return `Refused: your task ${w.task} is not running any more. Stop and hand back.`
+  // T-1490: a git request of this try (workerGitWrite) is never replaced, so the owner's Allow still allows it
+  let git = !!t.live?.ask?.git
+  const sent = !git && (await recordOnTry($, w, t.attempts, cur => ((git = !!cur.live?.ask?.git) ? null : { ask: makeAsk('worker', q.question, now(), { options: q.options }) })))
+  if (git) return GIT_PENDING_TEXT
+  if (!sent) return `Refused: your task ${w.task} is not running any more. Stop and hand back.`
   return ASK_SENT
 }
 
@@ -363,16 +367,15 @@ const namesFolder = (s: string, dirs: readonly string[]) => {
 }
 
 /**
- * Which git rules a change worker's shell `command` follows (T-1478), from every folder it runs git in (gitPlaces,
- * with the shell's folder `cwd`), each by both its names: 'worker' (its own folder's deny list) when one is inside its
+ * Which git rules a change worker's shell `command` follows (T-1478), from every folder it runs git in (`at`: gitPlaces,
+ * with the shell's folder), each by both its names: 'worker' (its own folder's deny list) when one is inside its
  * folder `worktree` or under a `.git` file (a copy of its folder), or is a repository whose git settings name a
  * project folder (a clone of its own folder: a push there would make branches the owner's folder shares), or when
  * a git part of the command names one (`git push <its folder> HEAD:x`); 'scratch' (the errand rules) when
  * all are outside every project repo; else the refusal: a folder inside or above a project repo (from above, a
  * relative path reaches it) but not its own, a `.git` that leads into one, or a folder that can't be told.
  */
-async function gitRules($: Host, command: string, cwd: string | undefined, worktree: string): Promise<'worker' | 'scratch' | string> {
-  const at = gitPlaces(command, cwd)
+async function gitRules($: Host, command: string, at: readonly string[] | undefined, worktree: string): Promise<'worker' | 'scratch' | string> {
   if (!at) return 'git in an unknown folder'
   const look = diskLook($)
   // each folder by its names as written and where its links lead, with macOS's /private names too (folderList)
@@ -410,22 +413,25 @@ async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string)
   if (!gitWrite($, command)) return undefined
   // an unreadable board throws on, so the hook's .catch refuses the command (see guardFailed)
   const t = find(await load($), w.task)
-  // T-1479: a command the owner allowed for this task (the exact text) goes through, in any try
-  if (t?.git_allowed?.includes(command.trim())) return undefined
-  const r = await workerGitRefusal($, w, command, cwd, t)
+  // the folders git runs in (undefined: they can't be told)
+  const places = gitPlaces(command, cwd)
+  // T-1479, T-1490: a command the owner allowed for this task goes through in any try, only as the same text with git in the same folders
+  if (gitAllowedFor(t, command, places)) return undefined
+  const r = await workerGitRefusal($, w, command, cwd, t, places)
   if (!r?.what || !t) return r
-  // a change or errand worker's refusal is a request to the owner (an investigation only reads, a command the guard can't read can't be allowed)
+  // a change or errand worker's refusal is a request to the owner (an investigation only reads)
   const flow = workflowOf(t)
   if (!(flow.end === 'merge' || flow.writesOutside) || !isFullPath(w.worktree)) return r
-  if (gitUnreadable(r.what)) return { ...r, text: gitUnreadableText(r.what) }
+  // a command the guard can't read, or whose folders can't be told (`cd "$D" && ...`), can't be allowed: no request
+  if (gitUnreadable(r.what) || !places) return { ...r, text: gitUnreadableText(r.what) }
   const asked = command.trim()
-  const question = gitRequestQuestion(w.task, asked, r.what)
-  await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk('symcc', question, now(), { git: { command: asked, reason: r.what! } }) })).catch(() => false)
+  const question = gitRequestQuestion(w.task, asked, r.what, gitPlacesText(places, w.worktree))
+  await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk('symcc', question, now(), { git: { command: asked, reason: r.what!, places } }) })).catch(() => false)
   return { ...r, text: gitAskedText(r.what) }
 }
 
-/** The refusal of worker `w`'s git command by the deny lists (see workerGitWrite), or undefined. */
-async function workerGitRefusal($: Host, w: Worker, command: string, cwd: string | undefined, t: BoardTask | undefined): Promise<Refusal | undefined> {
+/** The refusal of worker `w`'s git command by the deny lists (see workerGitWrite), or undefined; `places`: the folders git runs in (gitPlaces). */
+async function workerGitRefusal($: Host, w: Worker, command: string, cwd: string | undefined, t: BoardTask | undefined, places: string[] | undefined): Promise<Refusal | undefined> {
   const flow = t ? workflowOf(t) : undefined
   const reader = !t || (flow!.end !== 'merge' && !flow!.writesOutside) || !isFullPath(w.worktree)
   const refused = (git: string | undefined): Refusal | undefined => (git ? { text: workerGitWriteText(git), guard: 'git', what: git } : undefined)
@@ -437,7 +443,7 @@ async function workerGitRefusal($: Host, w: Worker, command: string, cwd: string
     const inProject = (await Promise.all(dirs.map(d => inProjectOutside($, d, w.worktree)))).some(Boolean)
     return refused(gitWrite($, command, 'errand') ?? (inProject ? IN_PROJECT : undefined))
   }
-  const rules = await gitRules($, command, cwd, w.worktree)
+  const rules = await gitRules($, command, places, w.worktree)
   // a refused place names what its own folder's deny list refuses first, as that is refused anywhere it could run
   return refused(rules === 'scratch' ? gitWrite($, command, 'scratch') : (gitWrite($, command, 'worker') ?? (rules === 'worker' ? undefined : rules)))
 }
