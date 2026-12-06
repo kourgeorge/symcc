@@ -1,8 +1,8 @@
 // Real board work on Windows through the Node host (T-1455): init, add, settings, board. Run with bun:
 //   bun scripts/windows-board-check.ts
 // Not Windows: prints "not Windows: skipped" and exits 0. No workers start and no tick runs.
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs'
+import { execFile, execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -16,6 +16,43 @@ if (proc.platform !== 'win32') {
 const { openSession, leadTool, slashCommand, closeSession, settle } = await import('../hosts/node/session')
 const { claudeRunner } = await import('../hooks/process/claude-runner')
 const { nodeProcessSystem } = await import('../hosts/node/system')
+
+// T-1457: probes that only print (never fail): what Git's sh receives and whether `ln` works, through the same wrapped run
+{
+  const { withWindowsTools } = await import('../hooks/host')
+  const plain = (argv: readonly string[]) =>
+    new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
+      const [cmd = '', ...args] = argv
+      execFile(cmd, args, { timeout: 60_000, encoding: 'utf8' }, (err, stdout, stderr) => {
+        const code = (err as { code?: unknown } | null)?.code
+        if (err && typeof code !== 'number') return reject(err)
+        resolve({ exitCode: err ? (code as number) : 0, stdout, stderr })
+      })
+    })
+  const probeRun = withWindowsTools(plain, 'win32')
+  const pdir = mkdtempSync(join(tmpdir(), 'symcc-winprobe-'))
+  const file = join(pdir, 'f.txt')
+  writeFileSync(file, 'x')
+  mkdirSync(join(pdir, '.symcc'))
+  const lockTmp = `${pdir}/.symcc/board.lock.probe.tmp`
+  writeFileSync(lockTmp, 'lock text')
+  const slashes = (p: string) => p.split('\\').join('/')
+  const probes: [string, string[]][] = [
+    ['a: what sh receives', ['sh', '-c', 'echo "[$1]" "[$2]"', 'sh', `${pdir}\\a b.txt`, `${pdir}/c`]],
+    ['b: ln with positional args', ['sh', '-c', 'ln "$1" "$2"', 'sh', file, join(pdir, 'b-link.txt')]],
+    ['c: ln with literal names', ['sh', '-c', `ln ${slashes(file)} ${slashes(join(pdir, 'c-link.txt'))}`]],
+    ['d: the takeLock command', ['sh', '-c', 'ln "$1" "$2" && rm -f "$1"', 'sh', lockTmp, `${pdir}/.symcc/board.lock`]],
+  ]
+  for (const [name, argv] of probes) {
+    try {
+      const r = await probeRun(argv)
+      console.log(`probe ${name}: exit ${r.exitCode}\n  stdout: ${r.stdout.trim()}\n  stderr: ${r.stderr.trim()}`)
+    } catch (err) {
+      console.log(`probe ${name}: could not run: ${(err as Error).message}`)
+    }
+  }
+  rmSync(pdir, { recursive: true, force: true })
+}
 
 const root = mkdtempSync(join(tmpdir(), 'symcc-winboard-'))
 const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root, encoding: 'utf8' })
