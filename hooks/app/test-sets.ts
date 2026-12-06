@@ -4,7 +4,7 @@
 import { type TestSetEdit, type TestSetField, TEST_SET_FIELDS, editTestSets, fieldEditText, replaceTestSets, setsOfScope, testSetsInput, testSetsRawText, type TestSetsSource, type TestSetsResult } from '../core/test-sets-page'
 import type { TestSet } from '../core/test-sets'
 import { load } from './store'
-import { ownerSettings } from './tools'
+import { ownerSettings } from './settings-save'
 import type { Host } from '../host'
 
 /** What the Test sets page shows: whether it is open at all (`list`), the set whose page is open (`open`: its scope, '' = the

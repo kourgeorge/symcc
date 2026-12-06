@@ -7,7 +7,7 @@ import { claimLead, disableHere, enableHere, offHereBeat, handOver, startHere, d
 import { S, sayQueue, toolName, workers } from '../hooks/app/state'
 import { leadBeat, leadGuideText, sessionStart, toolCall, runCommand, COMMANDS } from '../hooks/app/symcc'
 import { saveBoard } from '../hooks/app/store'
-import { ownerSettings } from '../hooks/app/tools'
+import { ownerSettings } from '../hooks/app/settings-save'
 import { tellLead, takeBoardUpdate } from '../hooks/app/tell'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'

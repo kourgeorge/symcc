@@ -5,7 +5,7 @@ import { type DefSource, type BrokenDef, defSource, sourceLabel, brokenNamed, br
 import { S } from '../../app/state'
 import { type $ } from '../panel'
 import { resetPane } from '../../app/open'
-import { ownerSettings } from '../../app/tools'
+import { ownerSettings } from '../../app/settings-save'
 import { roleLists, roleView, roleDraftOf, newRoleFile, changeRole, roleFileDay } from '../../app/roles'
 import { type RolePageFacts, CHANGED_HEADING, changeLines, changesOfRole, roleStateGroups } from '../../core/role-changes'
 import { NAV_KEYS, defActions, placeIn, roleButtons } from '../../core/page-header'

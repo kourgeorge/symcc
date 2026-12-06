@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { change, load } from '../hooks/app/store'
-import { saveSettings } from '../hooks/app/tools'
+import { saveSettings } from '../hooks/app/settings-save'
 import { addProject } from '../hooks/app/projects'
 import { readBranches } from '../hooks/app/branches'
 import { useFriendly } from '../hooks/app/board-name'
