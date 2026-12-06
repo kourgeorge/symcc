@@ -15,7 +15,14 @@ fails=0
 bad() { echo "FAIL: $1"; fails=$((fails + 1)); }
 
 proj="$tmp/proj"
-rsync -a --exclude=/.git --exclude=/.symcc --exclude=/.scratch --exclude=node_modules "$here/" "$proj/"
+mkdir "$proj"
+(cd "$here" && tar -cf "$tmp/project.tar" --exclude='./.git' --exclude='./.symcc' --exclude='./.scratch' --exclude='node_modules' .)
+(cd "$proj" && tar -xf "$tmp/project.tar")
+# Fail if the runner tries to use rsync, including on machines that have it installed.
+mkdir "$tmp/bin"
+printf '#!/bin/sh\nexit 99\n' > "$tmp/bin/rsync"
+chmod +x "$tmp/bin/rsync"
+PATH="$tmp/bin:$PATH"; export PATH
 cat > "$proj/tests/zz-pass.test.ts" <<'EOF'
 import { expect, test } from 'claude-code/testing'
 test('zz the passing probe', () => { expect(1 + 1).toBe(2) })

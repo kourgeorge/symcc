@@ -5,6 +5,8 @@
 // would push the failure out of the tail). Run with bun test (scripts/test-opencode-host.sh), as it needs processes.
 import { test, expect } from 'bun:test'
 import { mkdtemp, mkdir, rm, writeFile, realpath } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { runCommand } from '../../../hosts/node/host'
 import { PLUGIN_ROOT } from '../host'
 
@@ -21,7 +23,7 @@ test('a later test that prints a lot', () => { for (let i = 0; i < 200; i++) con
 
 /** Runs `script` on a scratch folder whose `dir` holds the spec (failing or not); its exit code and output lines. */
 async function runScript(script: string, dir: string, fail: boolean) {
-  const base = await realpath(await mkdtemp('/tmp/symcc-script-spec-'))
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-script-spec-')))
   try {
     await mkdir(`${base}/${dir}`, { recursive: true })
     await writeFile(`${base}/${dir}/x.spec.ts`, SPEC(fail))
