@@ -801,3 +801,64 @@ test('T-10: panelView populates after, blocks, and afterInfo across active, done
   const nextT6 = v.next.find(t => t.id === 'T-6')
   expect(nextT6?.after).toEqual(['T-2', 'T-3', 'T-4', 'T-5', 'T-999'])
 })
+
+test('T-13: session-read returns full structured steps from saved JSONL or memory, and session keeps optional raw Markdown', async () => {
+  const dir = await mkdtemp('/tmp/symcc-session-read-')
+  const sessionsDir = join(dir, '.symcc', 'sessions')
+  await mkdir(sessionsDir, { recursive: true })
+  const baseMs = Date.parse('2026-12-06T10:00:00Z')
+  const savedSteps: PanelStep[] = [
+    { kind: 'status', text: 'running', atMs: baseMs },
+    { kind: 'thinking', text: 'Inspect T-13 first.', atMs: baseMs + 100 },
+    { kind: 'tool', tool: 'read', callId: 'c1', status: 'running', text: 'src/app.ts', atMs: baseMs + 200 },
+    { kind: 'tool', tool: 'read', callId: 'c1', status: 'completed', text: 'src/app.ts', atMs: baseMs + 300 },
+    { kind: 'text', text: 'Fixed T-13 and verified.', atMs: baseMs + 400 },
+    { kind: 'status', text: 'finished', atMs: baseMs + 500 },
+  ]
+  await writeFile(join(sessionsDir, 'worker-1.jsonl'), savedSteps.map(s => JSON.stringify(s)).join('\n') + '\n')
+
+  const t = board({ root: dir })
+  t.b.onStep(LEAD_AGENT, { kind: 'status', text: 'running', atMs: baseMs })
+  t.b.onStep(LEAD_AGENT, { kind: 'text', text: 'Lead reply referencing T-13.', atMs: baseMs + 50 })
+
+  // 1. Saved JSONL file returns full merged steps with source: 'file' to requesting surface only
+  t.sent.length = 0
+  await t.b.fromWebview({ type: 'session-read', id: 11, agent: 'worker-1' }, 'panel')
+  expect(t.sent.map(x => [x.m.type, x.surface])).toEqual([
+    ['session-data', 'panel'],
+    ['reply', 'panel'],
+  ])
+  const fileData = t.sent[0]!.m as Extract<ToWebview, { type: 'session-data' }>
+  expect(fileData.id).toBe(11)
+  expect(fileData.agent).toBe('worker-1')
+  expect(fileData.source).toBe('file')
+  expect(fileData.steps.map(s => [s.kind, s.status ?? '', s.text])).toEqual([
+    ['status', '', 'running'],
+    ['thinking', '', 'Inspect T-13 first.'],
+    ['tool', 'completed', 'src/app.ts'],
+    ['text', '', 'Fixed T-13 and verified.'],
+    ['status', '', 'finished'],
+  ])
+  expect(t.replies().at(-1)).toEqual({ type: 'reply', id: 11, ok: true, text: '' })
+
+  // 2. In-memory fallback when no saved JSONL file exists (e.g. live lead session)
+  t.sent.length = 0
+  await t.b.fromWebview({ type: 'session-read', id: 12, agent: LEAD_AGENT }, 'side')
+  const memData = t.sent[0]!.m as Extract<ToWebview, { type: 'session-data' }>
+  expect(t.sent[0]!.surface).toBe('side')
+  expect(memData.source).toBe('memory')
+  expect(memData.steps.map(s => s.text)).toEqual(['running', 'Lead reply referencing T-13.'])
+
+  // 3. Unknown / empty agent returns empty steps cleanly
+  t.sent.length = 0
+  await t.b.fromWebview({ type: 'session-read', id: 13, agent: 'missing-agent' }, 'panel')
+  const emptyData = t.sent[0]!.m as Extract<ToWebview, { type: 'session-data' }>
+  expect(emptyData).toEqual({ type: 'session-data', id: 13, agent: 'missing-agent', steps: [], source: 'empty' })
+
+  // 4. Optional raw Markdown editor view still works via { type: 'session' }
+  await t.b.fromWebview({ type: 'session', agent: 'worker-1', title: 'T-13: Try 1' }, 'panel')
+  await until(() => t.editor.some(a => a.do === 'show-text'), 5000, 'raw markdown session')
+  const shown = t.editor.find(a => a.do === 'show-text') as Extract<EditorAction, { do: 'show-text' }>
+  expect(shown.language).toBe('markdown')
+  expect(shown.content).toContain('Fixed T-13 and verified.')
+})

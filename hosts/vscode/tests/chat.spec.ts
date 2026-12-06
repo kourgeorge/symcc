@@ -2278,3 +2278,429 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
   })
 })
 
+describe('T-13: Task reference navigation and structured session viewer', () => {
+  const findVNodes = (node: Renderable, match: (v: VNode) => boolean, out: VNode[] = []): VNode[] => {
+    if (node == null || typeof node !== 'object') return out
+    if (Array.isArray(node)) {
+      for (const child of node) findVNodes(child, match, out)
+      return out
+    }
+    if (!('type' in node)) return out
+    if (match(node)) out.push(node)
+    if (typeof node.type === 'function') return findVNodes((node.type as (p: Record<string, unknown>) => Renderable)(node.props), match, out)
+    return findVNodes(node.props.children as Renderable, match, out)
+  }
+
+  const mkTask = (id: string, status: PanelTask['status'], extra: Partial<PanelTask> = {}): PanelTask => ({
+    id,
+    title: `Task ${id}`,
+    status,
+    word: status,
+    kind: 'feature',
+    role: 'general',
+    attempts: 1,
+    needsYou: status === 'waiting' || status === 'review' || status === 'failed',
+    actions: [],
+    sessions: [{ label: 'Try 1', agent: `worker-${id}`, running: status === 'doing' }],
+    ...extra,
+  })
+
+  const mkView = (tasks: PanelTask[], extra: Partial<PanelView> = {}): PanelView =>
+    ({
+      on: true,
+      project: 'demo',
+      branch: 'main',
+      dir: '.symcc',
+      mode: 'review',
+      modes: [],
+      maxParallel: 3,
+      nowMs: Date.now(),
+      counts: {
+        needs: tasks.filter(t => t.needsYou).length,
+        running: tasks.filter(t => t.status === 'doing').length,
+        next: tasks.filter(t => t.status === 'todo').length,
+        doneToday: tasks.filter(t => t.status === 'done').length,
+        backlog: tasks.filter(t => t.status === 'backlog').length,
+      },
+      idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      needs: [],
+      lanes: [],
+      next: tasks.filter(t => t.status === 'todo'),
+      tasks,
+      news: [],
+      scouts: [],
+      orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
+      ...extra,
+    }) as PanelView
+
+  test('blue T-n task references navigate across Markdown (plain and inline code), Chat, Needs, Timeline, Worktrees, Scouts, Memory, and Board', async () => {
+    await loadChat()
+    const [partsMod, appMod, timelineMod, worktreesMod] = await Promise.all([
+      import('../extension/webview/parts'),
+      import('../extension/webview/App'),
+      import('../extension/webview/timeline'),
+      import('../extension/webview/worktrees'),
+    ])
+    const { Markdown } = partsMod
+    const { Board, NeedBody, WorkViews } = appMod
+    const { TaskTimelinePanel } = timelineMod
+    const { Worktrees } = worktreesMod
+
+    // 1. Markdown's link and inline-code renderers turn both #task:T-12 and inline code `T-13` into clickable .task-ref buttons
+    const mdClicked: string[] = []
+    const mdTree = Markdown({ text: 'Fixed T-12 and linked `T-13` cleanly.', onTask: id => mdClicked.push(id) }) as unknown as VNode
+    const mdChild = mdTree.props.children as VNode
+    const mdComponents = mdChild.props.components as {
+      a: (p: { href?: string; children?: unknown }) => VNode
+      code: (p: { children?: unknown }) => VNode
+    }
+    const taskLinkBtn = mdComponents.a({ href: '#task:T-12', children: 'T-12' })
+    const taskCodeBtn = mdComponents.code({ children: 'T-13' })
+    expect(taskLinkBtn.type).toBe('button')
+    expect(taskLinkBtn.props.className).toBe('task-ref')
+    expect(taskCodeBtn.type).toBe('button')
+    expect(taskCodeBtn.props.className).toBe('task-ref')
+    ;(taskLinkBtn.props.onClick as () => void)()
+    ;(taskCodeBtn.props.onClick as () => void)()
+    expect(mdClicked).toEqual(['T-12', 'T-13'])
+
+    // 2. NeedBody header T-n and body text T-n invoke onTask
+    const needClicked: string[] = []
+    const t12 = mkTask('T-12', 'review', {
+      title: 'Fix auth',
+      done: 'Depends on T-13.',
+      checker: { title: 'Checker', ok: true, file: '.symcc/reports/c.md', text: 'Matches T-13 spec.' },
+      timeline: [{ mark: '●', tone: 'step', at: '10:00', said: 'Unblocked T-13' }],
+    })
+    const needTree = NeedBody({
+      need: {
+        id: 'T-12',
+        kind: 'review',
+        title: 'Fix auth',
+        meta: 'T-12 · ready for review',
+        text: 'Follow-up for T-13.',
+        choices: [],
+        actions: [],
+      },
+      task: t12,
+      onSay: () => undefined,
+      onTask: id => needClicked.push(id),
+    })
+    const needRefs = findVNodes(needTree, v => v.type === 'button' && v.props.className === 'task-ref')
+    expect(needRefs.length).toBe(2)
+    for (const btn of needRefs) (btn.props.onClick as () => void)()
+    expect(needClicked).toEqual(['T-12', 'T-13'])
+
+    // 3. TaskTimelinePanel routes T-n links in checker/timeline to onOpenBoard (not just sidebar selection)
+    const boardNav: string[] = []
+    const tlTree = TaskTimelinePanel({
+      view: mkView([t12, mkTask('T-13', 'todo')]),
+      chat: [],
+      steps: {},
+      selectedTaskId: 'T-12',
+      onSelectTask: () => undefined,
+      onOpenBoard: id => boardNav.push(id),
+      onJumpChat: () => undefined,
+    })
+    const tlRefs = findVNodes(tlTree, v => v.type === 'button' && v.props.className === 'task-ref')
+    expect(tlRefs.length).toBeGreaterThanOrEqual(1)
+    for (const btn of tlRefs) (btn.props.onClick as () => void)()
+    expect(boardNav).toContain('T-13')
+
+    // 4. WorkViews passes onTask (not onSelectTask) to NeedItem so clicking T-n inside a need navigates to Board
+    const navCalls: string[] = []
+    const selectCalls: string[] = []
+    const wvTree = WorkViews({
+      view: mkView([t12], {
+        needs: [{ id: 'T-12', kind: 'review', title: 'Fix auth', meta: 'T-12 · ready for review', choices: [], actions: [] }],
+      }),
+      chat: [],
+      steps: {},
+      focus: { id: 'T-12', seq: 1 },
+      selectedTask: null,
+      onSelectTask: id => selectCalls.push(id),
+      onJumpChat: () => undefined,
+      onSay: () => undefined,
+      onTask: id => navCalls.push(id),
+    })
+    const wvRef = findVNode(wvTree, v => v.type === 'button' && v.props.className === 'task-ref')
+    expect(wvRef).toBeDefined()
+    ;(wvRef!.props.onClick as () => void)()
+    expect(navCalls).toEqual(['T-12'])
+    expect(selectCalls).toEqual([])
+
+    // 5. Worktrees T-n button calls onTask
+    const wtNav: string[] = []
+    const wtTree = Worktrees({
+      view: mkView([t12]),
+      steps: {},
+      trees: {
+        list: [
+          {
+            path: '/repo/.symcc/worktrees/T-12',
+            where: '.symcc/worktrees/T-12',
+            kind: 'task',
+            task: 'T-12',
+            branch: 'symcc/x/T-12',
+            head: 'abc',
+            base: 'main',
+            ahead: 1,
+            behind: 0,
+            files: [],
+            dirty: 0,
+            untracked: 0,
+            commits: [],
+          },
+        ],
+        atMs: Date.now(),
+      },
+      onSay: () => undefined,
+      onTask: id => wtNav.push(id),
+    })
+    const treeRowNode = findVNode(wtTree, v => typeof v.type === 'function' && (v.type as { name?: string }).name === 'TreeRow')
+    expect(treeRowNode).toBeDefined()
+    ;(treeRowNode!.props.onTask as (id: string) => void)('T-12')
+    expect(wtNav).toEqual(['T-12'])
+
+    // 6. Board opens a collapsed group (Backlog / Done) when focus targets a task in it
+    const backlogTask = mkTask('T-50', 'backlog', { title: 'Archived idea' })
+    const boardHtml = renderToHtml(
+      Board({
+        view: mkView([mkTask('T-1', 'doing'), backlogTask]),
+        steps: {},
+        focus: { id: 'T-50', seq: 1 },
+        onSay: () => undefined,
+        onTask: () => undefined,
+      }),
+    )
+    expect(boardHtml).toContain('is-backlog')
+    expect(boardHtml).toContain('T-50')
+    expect(boardHtml).toContain('focused')
+  })
+
+  test('Lead session is always reachable when idle or busy, and task/lead triggers open structured sessions', async () => {
+    const { Composer, LeadChat, LiveTurn } = await loadChat()
+    const [sessionMod, timelineMod] = await Promise.all([
+      import('../extension/webview/session'),
+      import('../extension/webview/timeline'),
+    ])
+    const { TaskSession } = sessionMod
+    const { TaskTimelinePanel } = timelineMod
+
+    // 1. Composer shows "Lead session" button both when idle and when busy
+    for (const busy of [false, true]) {
+      const opened: Array<{ agent: string; title: string; running?: boolean }> = []
+      const tree = Composer({
+        busy,
+        ready: true,
+        settings: { mode: 'agent' },
+        models: [],
+        slash: [],
+        agents: { list: [], current: 'cursor' },
+        history: [],
+        queueNext: { current: false },
+        resetHistory: { current: null },
+        onSay: () => undefined,
+        onOpenSession: req => opened.push({ agent: req.agent, title: req.title, running: req.running }),
+      })
+      const btn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'lead-session')
+      expect(btn).toBeDefined()
+      ;(btn!.props.onClick as () => void)()
+      expect(opened).toEqual([{ agent: 'lead', title: 'Lead session', running: busy ? true : undefined }])
+    }
+
+    // 2. LeadChat supplies onOpenSession via context and LiveTurn renders "Open its session"
+    const liveOpened: Array<{ agent: string; title: string; running?: boolean }> = []
+    const leadChatTree = LeadChat({
+      chat: [],
+      news: [],
+      lanes: [],
+      busy: true,
+      lead: [{ kind: 'status', text: 'running', atMs: 1000 }],
+      ready: true,
+      settings: { mode: 'agent' },
+      models: [],
+      slash: [],
+      agents: { list: [], current: 'cursor' },
+      onSay: () => undefined,
+      onTask: () => undefined,
+      onOpenSession: req => liveOpened.push({ agent: req.agent, title: req.title, running: req.running }),
+    })
+    const ctxProvider = findVNode(leadChatTree, v => Boolean(v.props.value && typeof (v.props.value as { onOpenSession?: unknown }).onOpenSession === 'function'))
+    expect(ctxProvider).toBeDefined()
+    ;(ctxProvider!.props.value as { onOpenSession: (r: { agent: string; title: string; running?: boolean }) => void }).onOpenSession({ agent: 'lead', title: 'Lead session', running: true })
+    expect(liveOpened).toEqual([{ agent: 'lead', title: 'Lead session', running: true }])
+
+    const liveTree = LiveTurn({
+      steps: [{ kind: 'status', text: 'running', atMs: 1000 }, { kind: 'tool', tool: 'read', callId: 'r1', status: 'running', text: 'a.ts', atMs: 1100 }],
+    })
+    const liveBtn = findVNode(liveTree, v => v.type === 'button' && v.props.className === 'link' && v.props.children === 'Open its session')
+    expect(liveBtn).toBeDefined()
+
+    // 3. TaskSession and TaskTimelinePanel invoke onOpenSession with structured task SessionRequest
+    const task = mkTask('T-13', 'doing', {
+      title: 'Link task refs',
+      sessions: [
+        { label: 'Try 2', agent: 'worker-t13-2', running: true },
+        { label: 'Try 1', agent: 'worker-t13-1', running: false },
+      ],
+    })
+    const taskOpened: Array<{ agent: string; taskId?: string; label?: string }> = []
+    const tsTree = TaskSession({
+      task,
+      steps: {},
+      onOpenSession: req => taskOpened.push({ agent: req.agent, taskId: req.taskId, label: req.label }),
+    })
+    const openFull = findVNode(tsTree, v => v.type === 'button' && v.props.className === 'link')
+    expect(openFull).toBeDefined()
+    ;(openFull!.props.onClick as () => void)()
+    expect(taskOpened).toEqual([{ agent: 'worker-t13-2', taskId: 'T-13', label: 'Try 2' }])
+
+    const tlOpened: string[] = []
+    const tlTree = TaskTimelinePanel({
+      view: mkView([task]),
+      chat: [],
+      steps: {},
+      selectedTaskId: 'T-13',
+      onSelectTask: () => undefined,
+      onOpenBoard: () => undefined,
+      onOpenSession: req => tlOpened.push(req.agent),
+      onJumpChat: () => undefined,
+    })
+    const tlSessionBtn = findVNode(tlTree, v => v.type === 'button' && String(v.props.className ?? '').includes('timeline-session-link'))
+    expect(tlSessionBtn).toBeDefined()
+    ;(tlSessionBtn!.props.onClick as () => void)()
+    expect(tlOpened).toEqual(['worker-t13-2'])
+  })
+
+  test('buildSessionTurns, summarizeSession, and SessionViewer render structured turns for task and lead sessions with optional raw Markdown', async () => {
+    await loadChat()
+    const { SessionViewer, buildSessionTurns, leadSessionRequest, summarizeSession, taskSessionRequest } = await import('../extension/webview/session')
+
+    const t0 = Date.parse('2026-12-06T12:00:00Z')
+    const taskSteps: PanelStep[] = [
+      { kind: 'status', text: 'running', atMs: t0 },
+      { kind: 'thinking', text: 'Inspect T-12 before editing.', atMs: t0 + 500 },
+      { kind: 'tool', tool: 'read', callId: 'c1', status: 'completed', text: 'src/app.ts', atMs: t0 + 1000 },
+      { kind: 'tool', tool: 'shell', callId: 'c2', status: 'error', text: 'bun test', atMs: t0 + 2000 },
+      { kind: 'text', text: 'Implemented the fix for T-12.', atMs: t0 + 3000 },
+      { kind: 'status', text: 'finished', atMs: t0 + 4000 },
+    ]
+    const taskTurns = buildSessionTurns(taskSteps, { isLead: false })
+    expect(taskTurns.length).toBe(1)
+    expect(taskTurns[0]!.blocks.map(b => b.kind)).toEqual(['thinking', 'tools', 'text', 'status'])
+    const summary = summarizeSession(taskTurns, taskSteps)
+    expect(summary.turns).toBe(1)
+    expect(summary.tools).toBe(2)
+    expect(summary.failedTools).toBe(1)
+    expect(summary.thoughts).toBe(1)
+    expect(summary.durationMs).toBe(4000)
+
+    // Render task SessionViewer with sibling tries, clickable header T-13, Back, and optional Raw Markdown toggle
+    const task = mkTask('T-13', 'doing', {
+      title: 'Render sessions',
+      sessions: [
+        { label: 'Try 2', agent: 'worker-2', running: true },
+        { label: 'Try 1', agent: 'worker-1', running: false },
+      ],
+    })
+    const clickedTasks: string[] = []
+    let closed = false
+    const switched: string[] = []
+    const taskViewerTree = SessionViewer({
+      session: taskSessionRequest(task, task.sessions[0]!),
+      steps: taskSteps,
+      source: 'file',
+      loading: false,
+      onSelectSession: req => switched.push(req.agent),
+      onTask: id => clickedTasks.push(id),
+      onClose: () => (closed = true),
+    })
+    const taskHtml = renderToHtml(taskViewerTree)
+    expect(taskHtml).toContain('data-session-agent="worker-2"')
+    expect(taskHtml).toContain('Worker')
+    expect(taskHtml).toContain('Thought')
+    expect(taskHtml).toContain('src/app.ts')
+    expect(taskHtml).toContain('Implemented the fix for')
+    expect(taskHtml).toContain('data-action="session-raw-toggle"')
+    expect(taskHtml).toContain('Raw Markdown')
+    expect(taskHtml).toContain('Try 1')
+    expect(taskHtml).toContain('Try 2')
+
+    const headerTaskRef = findVNode(taskViewerTree, v => v.type === 'button' && v.props.className === 'task-ref')
+    expect(headerTaskRef).toBeDefined()
+    ;(headerTaskRef!.props.onClick as () => void)()
+    expect(clickedTasks).toEqual(['T-13'])
+
+    const backBtn = findVNode(taskViewerTree, v => v.type === 'button' && v.props['data-action'] === 'session-back')
+    expect(backBtn).toBeDefined()
+    ;(backBtn!.props.onClick as () => void)()
+    expect(closed).toBe(true)
+
+    const try1Btn = findVNode(taskViewerTree, v => v.type === 'button' && v.props.className === 'filter-chip' && v.props['aria-pressed'] === false)
+    expect(try1Btn).toBeDefined()
+    ;(try1Btn!.props.onClick as () => void)()
+    expect(switched).toEqual(['worker-1'])
+
+    // Lead session: pairs owner prompts from chat with lead turns and falls back to chat when raw steps are empty
+    const chatItems: ChatItem[] = [
+      { key: 'o1', who: 'owner', text: 'Check T-13 status', atMs: t0 - 1000 },
+      { key: 'l1', who: 'lead', text: 'T-13 is in progress.', atMs: t0 + 2500, model: 'Composer 2.5' },
+    ]
+    const leadSteps: PanelStep[] = [
+      { kind: 'status', text: 'running', atMs: t0 },
+      { kind: 'tool', tool: 'symcc_board', callId: 'b1', status: 'completed', text: 'status', atMs: t0 + 500 },
+      { kind: 'text', text: 'T-13 is in progress.', atMs: t0 + 2000 },
+      { kind: 'status', text: 'finished', atMs: t0 + 2500 },
+    ]
+    const leadTurns = buildSessionTurns(leadSteps, { isLead: true, chat: chatItems })
+    expect(leadTurns.length).toBe(1)
+    expect(leadTurns[0]!.ownerPrompt?.text).toBe('Check T-13 status')
+    expect(leadTurns[0]!.model).toBe('Composer 2.5')
+
+    const leadHtml = renderToHtml(
+      SessionViewer({
+        session: leadSessionRequest(false),
+        steps: leadSteps,
+        source: 'memory',
+        loading: false,
+        chat: chatItems,
+        onSelectSession: () => undefined,
+        onTask: () => undefined,
+        onClose: () => undefined,
+      }),
+    )
+    expect(leadHtml).toContain('data-session-agent="lead"')
+    expect(leadHtml).toContain('You')
+    expect(leadHtml).toContain('Check ')
+    expect(leadHtml).toContain('Lead')
+    expect(leadHtml).toContain('Composer 2.5')
+    expect(leadHtml).toContain('symcc_board')
+
+    // Fallback when lead has chat history but no raw steps recorded yet
+    const fallbackTurns = buildSessionTurns([], { isLead: true, chat: chatItems })
+    expect(fallbackTurns.length).toBe(1)
+    expect(fallbackTurns[0]!.ownerPrompt?.text).toBe('Check T-13 status')
+    expect(fallbackTurns[0]!.blocks[0]?.kind).toBe('text')
+  })
+
+  test('session viewer CSS uses --vscode-* tokens only, preview handles session-read, and editor bundle is in sync', async () => {
+    const [css, fake, builtCss, builtJs] = await Promise.all([
+      readFile(resolve(root, 'hosts/vscode/extension/webview/styles.css'), 'utf8'),
+      readFile(resolve(root, 'hosts/vscode/extension/preview/fake.ts'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.js'), 'utf8'),
+    ])
+    expect(unThemedColourLiterals(css)).toEqual([])
+    expect(css).toContain('.session-view')
+    expect(css).toContain('.session-turn')
+    expect(css).toContain('.session-fold')
+    expect(fake).toContain("msg.type === 'session-read'")
+    expect(builtCss).toContain('.session-view')
+    expect(builtCss).toContain('.session-turn')
+    expect(builtJs).toContain('data-session-agent')
+    expect(builtJs).toContain('header-lead-session')
+    expect(builtJs).toContain('session-raw-toggle')
+  })
+})
+

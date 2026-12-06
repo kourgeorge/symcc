@@ -331,15 +331,31 @@ export function openBoard(o: BoardOptions): Board {
     o.editor({ do: 'open-file', path: found, ...(line ? { line } : {}) })
   }
 
-  /** Shows agent `agent`'s whole session (what serve saved, else what it has in memory). */
-  const openSession = async (agent: string, title: string) => {
+  /** Reads agent `agent`'s saved steps from disk, falling back to what serve has in memory. */
+  const loadSessionSteps = async (agent: string): Promise<{ steps: PanelStep[]; source: 'file' | 'memory' | 'empty' }> => {
     const file = join(o.root, sessionPath(view?.dir ?? '.symcc', agent))
     const saved = await readFile(file, 'utf8').then(readSteps, () => [] as PanelStep[])
-    o.editor({ do: 'show-text', name: `${agent}.md`, language: 'markdown', content: sessionMarkdown(title, saved.length ? saved : (steps[agent] ?? [])) })
+    if (saved.length) return { steps: saved, source: 'file' }
+    const mem = steps[agent] ?? []
+    return mem.length ? { steps: mem, source: 'memory' } : { steps: [], source: 'empty' }
+  }
+
+  /** Shows agent `agent`'s whole session as raw Markdown in an editor tab. */
+  const openSession = async (agent: string, title: string) => {
+    const loaded = await loadSessionSteps(agent)
+    o.editor({ do: 'show-text', name: `${agent}.md`, language: 'markdown', content: sessionMarkdown(title, loaded.steps) })
+  }
+
+  /** Sends agent `agent`'s full session steps back to the webview for the structured session viewer. */
+  const readSession = async (m: Extract<FromWebview, { type: 'session-read' }>, surface: Surface): Promise<string> => {
+    const loaded = await loadSessionSteps(m.agent)
+    post({ type: 'session-data', id: m.id, agent: m.agent, steps: loaded.steps, source: loaded.source }, surface)
+    return ''
   }
 
   const answerOf = async (m: Extract<FromWebview, { id: number }>, surface: Surface): Promise<string> => {
     if (m.type === 'provider-check') return providerCheck(m, surface)
+    if (m.type === 'session-read') return readSession(m, surface)
     if (m.type === 'proxy') {
       const p = m.proxy.trim()
       setNetwork(null)

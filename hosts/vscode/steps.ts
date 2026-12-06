@@ -49,10 +49,16 @@ function pushStep(list: PanelStep[], s: PanelStep) {
   list.push(s)
 }
 
-/** `list` with step `s` added (see pushStep), the newest STEPS_KEPT kept. */
-export function addStep(list: readonly PanelStep[], s: PanelStep): PanelStep[] {
+/** `list` with step `s` added (see pushStep), keeping every step (for live-tailing a full opened session). */
+export function appendStep(list: readonly PanelStep[], s: PanelStep): PanelStep[] {
   const out = [...list]
   pushStep(out, s)
+  return out
+}
+
+/** `list` with step `s` added (see pushStep), the newest STEPS_KEPT kept. */
+export function addStep(list: readonly PanelStep[], s: PanelStep): PanelStep[] {
+  const out = appendStep(list, s)
   return out.length > STEPS_KEPT ? out.slice(-STEPS_KEPT) : out
 }
 

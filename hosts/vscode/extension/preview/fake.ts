@@ -572,6 +572,11 @@ window.acquireVsCodeApi = () => ({
       return
     }
     if (msg.type === 'restart' || msg.type === 'log' || msg.type === 'session' || msg.type === 'open-file' || msg.type === 'open-board' || msg.type === 'open-settings') return
+    if (msg.type === 'session-read') {
+      const list = msg.agent === 'lead' && busy ? [...(steps.lead ?? []), ...leadTurn()] : (steps[msg.agent] ?? [])
+      send({ type: 'session-data', id: msg.id, agent: msg.agent, steps: list, source: list.length ? 'memory' : 'empty' })
+      return void send({ type: 'reply', id: msg.id, ok: true, text: '' })
+    }
     // the extension keeps what is well formed in symcc.providers and tells the page again; serve lists its models again
     if (msg.type === 'providers-set') {
       if (!editor.models) return

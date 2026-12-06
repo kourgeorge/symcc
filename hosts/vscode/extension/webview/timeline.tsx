@@ -4,8 +4,8 @@
 import { useState } from 'react'
 import type { ChatItem, PanelLane, PanelNews, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView } from '../../protocol'
 import { tell } from './bridge'
-import { Icon, Markdown, STATION_WORD, Size, ago, clock, duration, tokensWord, useNow } from './parts'
-import { latestStep, openSession, stepIcon, stepWords } from './session'
+import { Icon, Linked, Markdown, STATION_WORD, Size, ago, clock, duration, tokensWord, useNow } from './parts'
+import { latestStep, openSession, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { Badge, Collapsible } from './ui'
 
 export type StageState = 'passed' | 'active' | 'waiting' | 'failed' | 'paused' | 'pending' | 'skipped'
@@ -291,7 +291,7 @@ export function TaskStageStepper({ task, lane, compact = false }: { task: PanelT
 }
 
 /** Structured vertical event timeline with connected rail, status icons, and newest/oldest order toggle. */
-export function TaskTimelineList({ task, news = [], defaultChronological = false }: { task: PanelTask; news?: readonly PanelNews[]; defaultChronological?: boolean }) {
+export function TaskTimelineList({ task, news = [], defaultChronological = false, onTask }: { task: PanelTask; news?: readonly PanelNews[]; defaultChronological?: boolean; onTask?: (id: string) => void }) {
   const [chronological, setChronological] = useState(defaultChronological)
   const raw = timelineEventsOf(task, news)
   const lines = chronological ? [...raw].reverse() : raw
@@ -329,8 +329,8 @@ export function TaskTimelineList({ task, news = [], defaultChronological = false
                 {h.by && <span className="vtimeline-by">{h.by}</span>}
               </div>
               <p className="vtimeline-text">
-                <span className={h.tone === 'bad' && !h.result ? 'bad' : undefined}>{h.said}</span>
-                {h.result && <span className="vtimeline-result"> → {h.result}</span>}
+                <span className={h.tone === 'bad' && !h.result ? 'bad' : undefined}>{onTask ? <Linked text={h.said} onTask={onTask} /> : h.said}</span>
+                {h.result && <span className="vtimeline-result"> → {onTask ? <Linked text={h.result} onTask={onTask} /> : h.result}</span>}
               </p>
             </div>
           </li>
@@ -402,6 +402,7 @@ export function TaskTimelinePanel({
   selectedTaskId,
   onSelectTask,
   onOpenBoard,
+  onOpenSession,
   onJumpChat,
   stacked = false,
   timelineOpen,
@@ -413,6 +414,7 @@ export function TaskTimelinePanel({
   selectedTaskId: string | null
   onSelectTask: (id: string) => void
   onOpenBoard: (id: string) => void
+  onOpenSession?: (req: SessionRequest) => void
   onJumpChat?: (chatKey: string) => void
   stacked?: boolean
   timelineOpen?: boolean | null
@@ -427,6 +429,11 @@ export function TaskTimelinePanel({
   const model = deriveTaskStages(task, lane)
   const liveStep = lane?.agentId ? latestStep(steps[lane.agentId]) : undefined
   const runningSession = task.sessions.find(s => s.running) ?? task.sessions[0]
+  const openTaskSession = () => {
+    if (!runningSession) return
+    if (onOpenSession) onOpenSession(taskSessionRequest(task, runningSession))
+    else openSession(task, runningSession)
+  }
   const refs = taskConversationRefs(task.id, chat)
   const stageBadge = stageShortLabel(task, lane)
   const userOpen = timelineOpen !== undefined ? timelineOpen : localOpen
@@ -477,6 +484,16 @@ export function TaskTimelinePanel({
             <span className="dim">·</span>
             <span className="dim">{model.summary.replace(`${task.id} `, '')}</span>
             <span className="gap" />
+            {runningSession && (
+              <button
+                type="button"
+                className="link timeline-session-link"
+                onClick={openTaskSession}
+                title={`Open ${task.id}'s session`}
+              >
+                Session
+              </button>
+            )}
             <button
               type="button"
               className="link timeline-board-link"
@@ -512,7 +529,7 @@ export function TaskTimelinePanel({
               {stepWords(liveStep)}
             </span>
             {runningSession && (
-              <button type="button" className="link" onClick={() => openSession(task, runningSession)}>
+              <button type="button" className="link" onClick={openTaskSession}>
                 Session
               </button>
             )}
@@ -521,12 +538,16 @@ export function TaskTimelinePanel({
 
         {task.done && (
           <div className="timeline-summary">
-            <Markdown text={task.done} onTask={onSelectTask} />
+            <Markdown text={task.done} onTask={onOpenBoard} />
           </div>
         )}
-        {!task.done && task.note && <p className="task-note">{task.note}</p>}
+        {!task.done && task.note && (
+          <p className="task-note">
+            <Linked text={task.note} onTask={onOpenBoard} />
+          </p>
+        )}
 
-        <TaskTimelineList task={task} news={view.news} />
+        <TaskTimelineList task={task} news={view.news} onTask={onOpenBoard} />
 
         {task.checker && (
           <div className={`timeline-checker${task.checker.ok ? ' is-good' : ' is-bad'}`}>

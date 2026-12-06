@@ -6,15 +6,15 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelLane, PanelMode, PanelNeed, PanelNews, PanelOrgMem, PanelScout, PanelSize, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../../protocol'
 import type { EditorSettings, ExtensionToWebview } from '../../contract'
-import { LEAD_AGENT, addStep } from '../../steps'
+import { LEAD_AGENT, addStep, appendStep } from '../../steps'
 import { ask, getDraft, getSelectedTask, getTimelineOpen, onMessage, setDraft, setSelectedTask, setTimelineOpen, tell } from './bridge'
 import { LeadChat, ReportResultBadge, useDismiss } from './chat'
 export { ReportResultBadge }
 import { GuidePage } from './guide'
 import { LOGO_PLAY_MS, logoClicks } from './logo'
 import { SettingsPage } from './settings'
-import { Icon, IdleNote, Mark, Markdown, STATION_WORD, Size, ago, duration, tokensWord, useNow } from './parts'
-import { TaskSession, latestStep, openSession, stepIcon, stepWords } from './session'
+import { Icon, IdleNote, Linked, Mark, Markdown, STATION_WORD, Size, ago, duration, tokensWord, useNow } from './parts'
+import { SessionViewer, TaskSession, latestStep, leadSessionRequest, openSession, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { DependenciesPanel, TaskDepChips } from './deps'
 import { TaskStageStepper, TaskStatusStrip, TaskTimelineList, TaskTimelinePanel } from './timeline'
 import { Badge, Button, Collapsible, TabHeader, TabPanel, Tabs, Textarea, Textfield, focusMe, valueOf } from './ui'
@@ -26,7 +26,7 @@ type Page = BoardPage
 /** A page with a tab; Settings and the Guide open from their buttons at the tabs' right. */
 type TabPage = Exclude<Page, 'settings' | 'guide'>
 /** What a page brings into view as it opens: a task or a need, by id. A new one each time, so asking twice works. */
-export type Focus = { id: string }
+export type Focus = { id: string; seq?: number }
 type Notice = { text: string; bad: boolean; at: number }
 export type Say = (text: string, bad?: boolean) => void
 export type Steps = Record<string, PanelStep[]>
@@ -41,8 +41,15 @@ export type EditorInfo = Omit<Extract<ExtensionToWebview, { type: 'editor' }>, '
 /** The words of the board's empty list (hooks/core/panel.ts ALL_CLEAR). */
 const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what you want next.'] as const
 
+type SessionDataMsg = { id: number; agent: string; steps: PanelStep[]; source: 'file' | 'memory' | 'empty' }
+type SymccHooks = {
+  onGo?: (page: Page, task?: string) => void
+  onSessionData?: (data: SessionDataMsg) => void
+  onStep?: (agent: string, step: PanelStep) => void
+}
+
 /** What serve and the extension send, kept as it comes: the board, the lead's chat, serve's state, every agent's steps. */
-export function useSymcc(onGo?: (page: Page, task?: string) => void) {
+export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHooks) {
   const [view, setView] = useState<PanelView | null>(null)
   const [chat, setChat] = useState<ChatItem[]>([])
   const [busy, setBusy] = useState(false)
@@ -52,8 +59,8 @@ export function useSymcc(onGo?: (page: Page, task?: string) => void) {
   const [lead, setLead] = useState<Lead>({ settings: { mode: 'agent' }, models: [], modelsByAgent: {}, slash: [], agents: { list: [], current: '' } })
   const [trees, setTrees] = useState<WorktreeList | null>(null)
   const [editor, setEditor] = useState<EditorInfo | null>(null)
-  const go = useRef(onGo)
-  go.current = onGo
+  const h = useRef<SymccHooks>({})
+  h.current = typeof hooks === 'function' ? { onGo: hooks } : (hooks ?? {})
 
   useEffect(() => {
     const off = onMessage(m => {
@@ -62,14 +69,15 @@ export function useSymcc(onGo?: (page: Page, task?: string) => void) {
       else if (m.type === 'engine') setEngine(m.engine)
       else if (m.type === 'network') setNetwork(m.problem)
       else if (m.type === 'steps') setSteps(m.all)
-      else if (m.type === 'step') setSteps(s => ({ ...s, [m.agent]: addStep(s[m.agent] ?? [], m.step) }))
+      else if (m.type === 'step') (setSteps(s => ({ ...s, [m.agent]: addStep(s[m.agent] ?? [], m.step) })), h.current.onStep?.(m.agent, m.step))
+      else if (m.type === 'session-data') h.current.onSessionData?.(m)
       else if (m.type === 'lead') setLead(l => ({ ...l, settings: m.settings }))
       else if (m.type === 'models') setLead(l => ({ ...l, models: m.models, modelsByAgent: l.agents.current ? { ...l.modelsByAgent, [l.agents.current]: m.models } : l.modelsByAgent }))
       else if (m.type === 'agent-models') setLead(l => ({ ...l, modelsByAgent: { ...l.modelsByAgent, [m.agents]: m.models } }))
       else if (m.type === 'slash') setLead(l => ({ ...l, slash: m.items }))
       else if (m.type === 'agents') setLead(l => ({ ...l, agents: { list: m.list, current: m.current }, modelsByAgent: m.current && l.models.length ? { ...l.modelsByAgent, [m.current]: l.models } : l.modelsByAgent }))
       else if (m.type === 'worktrees') setTrees({ list: m.list, atMs: m.atMs, ...(m.error ? { error: m.error } : {}) })
-      else if (m.type === 'go') go.current?.(m.page, m.task)
+      else if (m.type === 'go') h.current.onGo?.(m.page, m.task)
       else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders, ...(m.symcc ? { symcc: m.symcc } : {}), ...(m.models ? { models: m.models } : {}) })
     })
     tell({ type: 'ready' })
@@ -119,6 +127,14 @@ const ASIDE: { page: Exclude<Page, TabPage>; icon: string; word: string }[] = [
   { page: 'guide', icon: 'question', word: 'How symcc works' },
 ]
 
+type LoadedSession = {
+  agent: string
+  steps: PanelStep[]
+  source: 'file' | 'memory' | 'empty'
+  loading: boolean
+  error?: string
+}
+
 export function App() {
   const [page, setPage] = useState<Page>('now')
   // the tab Settings and the Guide show over: vscode-tabs keeps it selected, so the tab list stays in the Tab order
@@ -128,6 +144,13 @@ export function App() {
   const [draft, setDraftState] = useState<string>(() => getDraft())
   const [selectedTask, setSelectedTaskState] = useState<string | null>(() => getSelectedTask())
   const [timelineOpen, setTimelineOpenState] = useState<boolean | null>(() => getTimelineOpen())
+  const [activeSession, setActiveSession] = useState<SessionRequest | null>(null)
+  const [loadedSession, setLoadedSession] = useState<LoadedSession | null>(null)
+  const focusSeq = useRef(0)
+  const sessionSeq = useRef(0)
+  const activeAgentRef = useRef<string | null>(null)
+  activeAgentRef.current = activeSession?.agent ?? null
+
   const onDraftChange = useCallback((text: string) => {
     setDraftState(text)
     setDraft(text)
@@ -141,26 +164,102 @@ export function App() {
     setTimelineOpen(open)
   }, [])
   const go = useCallback((p: Page, at: { task?: string; section?: string } = {}) => {
+    setActiveSession(null)
     setPage(p)
     if (tabbed(p)) setTab(p)
-    setFocus(at.task ? { id: at.task } : null)
+    setFocus(at.task ? { id: at.task, seq: ++focusSeq.current } : null)
     if (at.task) {
       setSelectedTaskState(at.task)
       setSelectedTask(at.task)
     }
     setSection(at.section)
   }, [])
+
+  const onSessionData = useCallback((data: SessionDataMsg) => {
+    if (activeAgentRef.current !== data.agent) return
+    setLoadedSession({ agent: data.agent, steps: data.steps, source: data.source, loading: false })
+  }, [])
+
+  const onStep = useCallback((agent: string, step: PanelStep) => {
+    if (activeAgentRef.current !== agent) return
+    setLoadedSession(cur => (cur && cur.agent === agent ? { ...cur, steps: appendStep(cur.steps, step), source: cur.source === 'empty' ? 'memory' : cur.source } : cur))
+  }, [])
+
   // the extension opens Settings at a section by naming it as the go message's task
-  const { view, chat, busy, engine, network, steps, lead, trees, editor } = useSymcc((p, task) => go(p, !task ? {} : p === 'settings' ? { section: task } : { task }))
+  const { view, chat, busy, engine, network, steps, lead, trees, editor } = useSymcc({
+    onGo: (p, task) => go(p, !task ? {} : p === 'settings' ? { section: task } : { task }),
+    onSessionData,
+    onStep,
+  })
   const [notice, say] = useNotice()
-  const openTask = useCallback((id: string) => go('board', { task: id }), [go])
+  const stepsRef = useRef(steps)
+  stepsRef.current = steps
+  const viewRef = useRef(view)
+  viewRef.current = view
+
+  const openSessionView = useCallback((req: SessionRequest) => {
+    const seq = ++sessionSeq.current
+    const initial = stepsRef.current[req.agent] ?? []
+    setActiveSession(req)
+    setLoadedSession({
+      agent: req.agent,
+      steps: initial,
+      source: initial.length ? 'memory' : 'empty',
+      loading: true,
+    })
+    void ask({ type: 'session-read', agent: req.agent }).then(
+      () => {
+        if (sessionSeq.current !== seq) return
+        setLoadedSession(cur => (cur && cur.agent === req.agent ? { ...cur, loading: false } : cur))
+      },
+      (err: Error) => {
+        if (sessionSeq.current !== seq) return
+        setLoadedSession(cur => (cur && cur.agent === req.agent ? { ...cur, loading: false, error: err.message } : cur))
+      },
+    )
+  }, [])
+
+  const closeSessionView = useCallback(() => setActiveSession(null), [])
+
+  const openTask = useCallback(
+    (id: string) => {
+      const current = viewRef.current
+      if (current && !current.tasks.some(t => t.id === id)) {
+        say(`${id} is not on the board.`)
+        return
+      }
+      go('board', { task: id })
+    },
+    [go, say],
+  )
+
   const openSettings = useCallback((s?: string) => go('settings', s ? { section: s } : {}), [go])
+  const toggleLeadSession = useCallback(() => {
+    if (activeAgentRef.current === LEAD_AGENT) closeSessionView()
+    else openSessionView(leadSessionRequest(busy))
+  }, [busy, closeSessionView, openSessionView])
   const needs = view?.counts.needs ?? 0
   const at = Math.max(0, PAGES.findIndex(p => p.page === tab))
   const aside = ASIDE.find(a => a.page === page)
 
+  const sessionView = activeSession ? (
+    <SessionViewer
+      session={activeSession.agent === LEAD_AGENT ? { ...activeSession, running: busy } : activeSession}
+      steps={loadedSession?.agent === activeSession.agent ? loadedSession.steps : (steps[activeSession.agent] ?? [])}
+      source={loadedSession?.agent === activeSession.agent ? loadedSession.source : (steps[activeSession.agent]?.length ? 'memory' : 'empty')}
+      loading={loadedSession?.agent === activeSession.agent ? loadedSession.loading : false}
+      error={loadedSession?.agent === activeSession.agent ? loadedSession.error : undefined}
+      chat={activeSession.agent === LEAD_AGENT ? chat : undefined}
+      onClose={closeSessionView}
+      onSelectSession={openSessionView}
+      onTask={openTask}
+    />
+  ) : null
+
   const body = (p: Page): ReactNode =>
-    !view ? null : p === 'now' ? (
+    !view ? null : sessionView ? (
+      sessionView
+    ) : p === 'now' ? (
       <Now
         view={view}
         chat={chat}
@@ -177,19 +276,20 @@ export function App() {
         onTimelineOpenChange={onTimelineOpenChange}
         onSay={say}
         onTask={openTask}
+        onOpenSession={openSessionView}
       />
     ) : p === 'board' ? (
-      <Board view={view} steps={steps} focus={focus} onSay={say} onTask={openTask} />
+      <Board view={view} steps={steps} focus={focus} onSay={say} onTask={openTask} onOpenSession={openSessionView} />
     ) : p === 'trees' ? (
-      <Worktrees view={view} steps={steps} trees={trees} onSay={say} onTask={openTask} />
+      <Worktrees view={view} steps={steps} trees={trees} onSay={say} onTask={openTask} onOpenSession={openSessionView} />
     ) : p === 'scouts' ? (
-      <Scouts scouts={view.scouts} onSay={say} />
+      <Scouts scouts={view.scouts} onSay={say} onTask={openTask} />
     ) : p === 'settings' ? (
       <SettingsPage view={view} editor={editor} lead={lead} onSay={say} onPage={go} section={section} />
     ) : p === 'guide' ? (
       <GuidePage view={view} editor={editor} onSay={say} onPage={go} onSettings={openSettings} />
     ) : (
-      <Memory mem={view.orgMem} onSay={say} />
+      <Memory mem={view.orgMem} onSay={say} onTask={openTask} />
     )
 
   return (
@@ -211,7 +311,7 @@ export function App() {
             </TabHeader>
           ))}
           <div slot="addons" className="tab-addons">
-            <Header view={view} page={page} onToggle={p => go(p === page ? tab : p)} onSay={say} />
+            <Header view={view} page={page} sessionOpen={activeSession?.agent === LEAD_AGENT} onOpenLeadSession={toggleLeadSession} onToggle={p => go(p === page ? tab : p)} onSay={say} />
           </div>
           {PAGES.map(p => (
             <TabPanel key={p.page} panel className="page-panel">
@@ -238,7 +338,21 @@ export function App() {
   )
 }
 
-function Header({ view, page, onToggle, onSay }: { view: PanelView; page: Page; onToggle: (p: Exclude<Page, TabPage>) => void; onSay: Say }) {
+function Header({
+  view,
+  page,
+  sessionOpen,
+  onOpenLeadSession,
+  onToggle,
+  onSay,
+}: {
+  view: PanelView
+  page: Page
+  sessionOpen: boolean
+  onOpenLeadSession: () => void
+  onToggle: (p: Exclude<Page, TabPage>) => void
+  onSay: Say
+}) {
   const c = view.counts
   const [playing, setPlaying] = useState(false)
   // a double click on the logo: the engine plays this board's sound (/symcc-settings sound), the logo bounces for a second
@@ -268,6 +382,10 @@ function Header({ view, page, onToggle, onSay }: { view: PanelView; page: Page; 
       </span>
       <ModeMenu view={view} onSay={onSay} />
       <span className="head-actions">
+        <button type="button" className={`chip head-session${sessionOpen ? ' is-active' : ''}`} data-action="header-lead-session" title="Open the lead's session" aria-label="Lead session" aria-pressed={sessionOpen} onClick={onOpenLeadSession}>
+          <Icon name="comment-discussion" />
+          <span>Lead session</span>
+        </button>
         {ASIDE.map(a => (
           <button key={a.page} type="button" className="icon-btn" title={a.word} aria-label={a.word} aria-pressed={page === a.page} onClick={() => onToggle(a.page)}>
             <Icon name={a.icon} />
@@ -533,6 +651,7 @@ function Now({
   onTimelineOpenChange,
   onSay,
   onTask,
+  onOpenSession,
 }: {
   view: PanelView
   chat: ChatItem[]
@@ -549,6 +668,7 @@ function Now({
   onTimelineOpenChange: (open: boolean) => void
   onSay: Say
   onTask: (id: string) => void
+  onOpenSession?: (req: SessionRequest) => void
 }) {
   const stacked = useStacked()
   const chatRef = useRef<HTMLElement>(null)
@@ -580,7 +700,8 @@ function Now({
           draft={draft}
           onDraftChange={onDraftChange}
           onSay={onSay}
-          onTask={onSelectTask}
+          onTask={onTask}
+          onOpenSession={onOpenSession}
         />
       </section>
       <aside className="now-views" aria-label="The work">
@@ -596,6 +717,7 @@ function Now({
           onJumpChat={jumpChat}
           onSay={onSay}
           onTask={onTask}
+          onOpenSession={onOpenSession}
           stacked={stacked}
         />
       </aside>
@@ -624,6 +746,7 @@ export function WorkViews({
   onJumpChat,
   onSay,
   onTask,
+  onOpenSession,
   stacked = false,
 }: {
   view: PanelView
@@ -637,6 +760,7 @@ export function WorkViews({
   onJumpChat: (chatKey: string) => void
   onSay: Say
   onTask: (id: string) => void
+  onOpenSession?: (req: SessionRequest) => void
   stacked?: boolean
 }) {
   const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
@@ -655,7 +779,7 @@ export function WorkViews({
         {view.needs.length ? (
           <ul className="rows">
             {view.needs.map((n, i) => (
-              <NeedItem key={n.id} need={n} task={view.tasks.find(t => t.id === n.id)} first={i === 0} focus={focus} onSay={onSay} onTask={onSelectTask} />
+              <NeedItem key={n.id} need={n} task={view.tasks.find(t => t.id === n.id)} first={i === 0} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
             ))}
           </ul>
         ) : (
@@ -671,6 +795,7 @@ export function WorkViews({
         selectedTaskId={selectedTask}
         onSelectTask={onSelectTask}
         onOpenBoard={onTask}
+        onOpenSession={onOpenSession}
         onJumpChat={onJumpChat}
         stacked={stacked}
         timelineOpen={timelineOpen}
@@ -809,7 +934,7 @@ export function PausedRow({ task, selected = false, onSay, onTask }: { task: Pan
 export const NEED_ICON: Record<PanelNeed['kind'], string> = { question: 'comment-discussion', asks: 'question', files: 'file-add', time: 'watch', review: 'git-pull-request', answer: 'book', failed: 'error' }
 
 /** One thing that needs the owner: a row that opens to decide it in place (the first one opens by itself, and so does the one in `focus`). */
-export function NeedItem({ need, task, first = false, focus, onSay, onTask }: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: Focus | null; onSay: Say; onTask: (id: string) => void }) {
+export function NeedItem({ need, task, first = false, focus, onSay, onTask, onOpenSession }: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: Focus | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const now = useNow(30_000)
   const [open, setOpen] = useState(first || focus?.id === need.id)
   const li = useRef<HTMLLIElement>(null)
@@ -831,12 +956,12 @@ export function NeedItem({ need, task, first = false, focus, onSay, onTask }: { 
           {need.sinceMs !== undefined && ` · ${ago(need.sinceMs, now)}`}
         </span>
       </button>
-      {open && <NeedBody need={need} task={task} onSay={onSay} onTask={onTask} />}
+      {open && <NeedBody need={need} task={task} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />}
     </li>
   )
 }
 
-export function NeedBody({ need, task: of, onSay, onTask }: { need: PanelNeed; task?: PanelTask; onSay: Say; onTask: (id: string) => void }) {
+export function NeedBody({ need, task: of, onSay, onTask, onOpenSession }: { need: PanelNeed; task?: PanelTask; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const [box, setBox] = useState<{ action?: PanelAction; hint: string } | null>(null)
   const [text, setText] = useState('')
   const [sending, setSending] = useState<string | null>(null)
@@ -876,12 +1001,20 @@ export function NeedBody({ need, task: of, onSay, onTask }: { need: PanelNeed; t
         <span>{need.meta.replace(`${need.id} · `, '')}</span>
         <ReportResultBadge result={need.reportResult} />
         {of?.sessions[0] && (
-          <button type="button" className="link" onClick={() => openSession(of, of.sessions[0]!)}>
+          <button
+            type="button"
+            className="link"
+            onClick={() => (onOpenSession ? onOpenSession(taskSessionRequest(of, of.sessions[0]!)) : openSession(of, of.sessions[0]!))}
+          >
             What the agent did
           </button>
         )}
       </p>
-      {need.text && <p className={`need-text${need.kind === 'failed' ? ' bad' : ''}`}>{need.text}</p>}
+      {need.text && (
+        <p className={`need-text${need.kind === 'failed' ? ' bad' : ''}`}>
+          <Linked text={need.text} onTask={onTask} />
+        </p>
+      )}
       {need.files && need.files.length > 1 && (
         <ul className="files">
           {need.files.slice(0, 3).map(f => (
@@ -1045,8 +1178,11 @@ export const matchesTaskFilter = (t: PanelTask, filter: string): boolean => {
   return `${t.id} ${t.title} ${t.kind} ${t.role} ${t.reportResult ?? ''} ${(t.after ?? []).join(' ')} ${(t.blocks ?? []).join(' ')}`.toLowerCase().includes(f)
 }
 
-export function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void }) {
+export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const [filter, setFilter] = useState('')
+  useEffect(() => {
+    if (focus) setFilter('')
+  }, [focus])
   const f = filter.trim().toLowerCase()
   const tasks = f ? view.tasks.filter(t => matchesTaskFilter(t, f)) : view.tasks
   return (
@@ -1061,15 +1197,16 @@ export function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; 
       {GROUPS.map(g => {
         const xs = tasks.filter(g.has)
         if (!xs.length) return null
-        const open = g.open || !!f || xs.some(t => t.id === focus?.id)
+        const hasFocus = xs.some(t => t.id === focus?.id)
+        const open = g.open || !!f || hasFocus
         return (
-          <Collapsible key={`${g.key}-${open}`} heading={g.title} open={open} className={`view is-${g.key}`}>
+          <Collapsible key={hasFocus ? `${g.key}-focus-${focus?.seq ?? 0}` : `${g.key}-${open}`} heading={g.title} open={open} className={`view is-${g.key}`}>
             <Badge slot="decorations" variant={g.key === 'needs' ? 'activity-bar-counter' : 'counter'}>
               {xs.length}
             </Badge>
             <ul className="rows">
               {xs.map(t => (
-                <TaskRow key={t.id} task={t} tasks={view.tasks} lane={view.lanes.find(l => l.id === t.id)} news={view.news} steps={steps} focus={focus} onSay={onSay} onTask={onTask} />
+                <TaskRow key={t.id} task={t} tasks={view.tasks} lane={view.lanes.find(l => l.id === t.id)} news={view.news} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
               ))}
             </ul>
           </Collapsible>
@@ -1081,7 +1218,7 @@ export function Board({ view, steps, focus, onSay, onTask }: { view: PanelView; 
 
 const STATUS_ICON: Record<PanelTask['status'], string> = { backlog: 'archive', todo: 'circle-large-outline', doing: 'loading', paused: 'debug-pause', waiting: 'bell-dot', review: 'git-pull-request', failed: 'error', done: 'pass', dropped: 'circle-slash' }
 
-export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask }: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void }) {
+export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, onOpenSession }: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const focused = focus?.id === task.id
   const [open, setOpen] = useState(focused)
   const [box, setBox] = useState<PanelAction | null>(null)
@@ -1130,15 +1267,19 @@ export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask }
               <Markdown text={task.done} onTask={onTask} />
             </div>
           )}
-          {task.note && <p className="task-note">{task.note}</p>}
+          {task.note && (
+            <p className="task-note">
+              <Linked text={task.note} onTask={onTask} />
+            </p>
+          )}
           {task.details && (
             <div className="part details">
               <Markdown text={task.details} onTask={onTask} />
             </div>
           )}
-          <TaskTimelineList task={task} news={news} />
+          <TaskTimelineList task={task} news={news} onTask={onTask} />
           {task.checker && <CheckerReport checker={task.checker} onTask={onTask} />}
-          <TaskSession task={task} steps={steps} />
+          <TaskSession task={task} steps={steps} onOpenSession={onOpenSession} />
           {box ? (
             <div className="need-box">
               <Textarea aria-label={box.ask} rows={2} placeholder={box.ask} value={text} ref={focusMe} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Escape' && setBox(null)} />
@@ -1189,7 +1330,7 @@ function CheckerReport({ checker, onTask }: { checker: PanelChecker; onTask: (id
 
 /* ---------- Scouts ---------- */
 
-function Scouts({ scouts, onSay }: { scouts: PanelScout[]; onSay: Say }) {
+function Scouts({ scouts, onSay, onTask }: { scouts: PanelScout[]; onSay: Say; onTask: (id: string) => void }) {
   const now = useNow(30_000)
   const [running, setRunning] = useState<string | null>(null)
   const run = (name: string) => {
@@ -1214,7 +1355,11 @@ function Scouts({ scouts, onSay }: { scouts: PanelScout[]; onSay: Say }) {
                 Run now
               </Button>
             </div>
-            {s.summary && <p>{s.summary}</p>}
+            {s.summary && (
+              <p>
+                <Linked text={s.summary} onTask={onTask} />
+              </p>
+            )}
             <p className="facts">
               <span>{s.lastRunMs ? `last run ${ago(s.lastRunMs, now)} ago`.replace('now ago', 'just now') : 'not run yet'}</span>
               {s.nextRunMs && !s.paused && <span>{s.nextRunMs > now ? `next in ${duration(s.nextRunMs - now).replace(/ \d+s$/, '')}` : 'next: now'}</span>}
@@ -1229,7 +1374,7 @@ function Scouts({ scouts, onSay }: { scouts: PanelScout[]; onSay: Say }) {
                 <summary>
                   <Icon name="chevron-right" /> Last report
                 </summary>
-                <Markdown text={s.lastReport} />
+                <Markdown text={s.lastReport} onTask={onTask} />
               </details>
             )}
           </li>
@@ -1242,7 +1387,7 @@ function Scouts({ scouts, onSay }: { scouts: PanelScout[]; onSay: Say }) {
 /* ---------- Organizational memory ---------- */
 
 /** Org-mem's notes, newest first, a topic at a time or all; each one deleted after the extension asks. */
-function Memory({ mem, onSay }: { mem: PanelOrgMem; onSay: Say }) {
+function Memory({ mem, onSay, onTask }: { mem: PanelOrgMem; onSay: Say; onTask: (id: string) => void }) {
   const [pick, setPick] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<number | null>(null)
   const topic = pick && mem.topics.some(t => t.topic === pick) ? pick : null
@@ -1288,7 +1433,9 @@ function Memory({ mem, onSay }: { mem: PanelOrgMem; onSay: Say }) {
                   <Icon name={deleting === x.n ? 'loading' : 'trash'} />
                 </button>
               </div>
-              <p>{x.text}</p>
+              <p>
+                <Linked text={x.text} onTask={onTask} />
+              </p>
             </li>
           ))}
         </ul>

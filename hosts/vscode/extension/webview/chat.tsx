@@ -28,7 +28,7 @@ import { LEAD_AGENT, turnSteps } from '../../steps'
 import { ask, tell } from './bridge'
 import { modelGroups } from './models'
 import { Icon, Linked, Mark, Markdown, clock, dayWord, duration, tokensWord, useNow } from './parts'
-import { stepGroups, stepIcon, toolsWords, type StepGroup } from './session'
+import { leadSessionRequest, stepGroups, stepIcon, toolsWords, type SessionRequest, type StepGroup } from './session'
 
 type Say = (text: string, bad?: boolean) => void
 
@@ -84,7 +84,7 @@ export function liveTurnSteps(chat: readonly ChatItem[], lead: readonly PanelSte
 
 /* ---------- the chat ---------- */
 
-type Ctx = { onTask: (id: string) => void }
+type Ctx = { onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }
 const ChatCtx = createContext<Ctx>({ onTask: () => undefined })
 
 export type LeadChatProps = {
@@ -104,6 +104,7 @@ export type LeadChatProps = {
   onDraftChange?: (text: string) => void
   onSay: Say
   onTask: (id: string) => void
+  onOpenSession?: (req: SessionRequest) => void
 }
 
 /** The stream as assistant-ui messages in time order, each with its row (and its day, on the first of a day); the lead's
@@ -129,7 +130,7 @@ export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNe
 }
 
 /** The stream and the composer, as one assistant-ui thread. */
-export function LeadChat({ chat, news, lanes, busy, lead, ready, settings, models, slash, agents, draft = '', onDraftChange, onSay, onTask }: LeadChatProps) {
+export function LeadChat({ chat, news, lanes, busy, lead, ready, settings, models, slash, agents, draft = '', onDraftChange, onSay, onTask, onOpenSession }: LeadChatProps) {
   const now = useNow(60_000)
   const turn = useMemo(() => liveTurnSteps(chat, lead), [chat, lead])
   const history = useMemo(() => ownerHistory(chat), [chat])
@@ -160,7 +161,7 @@ export function LeadChat({ chat, news, lanes, busy, lead, ready, settings, model
     onNew,
     adapters: { attachments: pictures },
   })
-  const ctx = useMemo(() => ({ onTask }), [onTask])
+  const ctx = useMemo(() => ({ onTask, onOpenSession }), [onTask, onOpenSession])
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatCtx.Provider value={ctx}>
@@ -177,7 +178,7 @@ export function LeadChat({ chat, news, lanes, busy, lead, ready, settings, model
               <ThreadPrimitive.Messages>{renderMessage}</ThreadPrimitive.Messages>
             </div>
           </ThreadPrimitive.Viewport>
-          <Composer ready={ready} busy={busy} settings={settings} models={models} slash={slash} agents={agents} history={history} draft={draft} onDraftChange={onDraftChange} queueNext={queueNext} resetHistory={resetHistory} onSay={onSay} />
+          <Composer ready={ready} busy={busy} settings={settings} models={models} slash={slash} agents={agents} history={history} draft={draft} onDraftChange={onDraftChange} queueNext={queueNext} resetHistory={resetHistory} onSay={onSay} onOpenSession={onOpenSession} />
         </ThreadPrimitive.Root>
       </ChatCtx.Provider>
     </AssistantRuntimeProvider>
@@ -355,6 +356,7 @@ function Fold({ group, live, untilMs }: { group: StepGroup; live: boolean; until
 
 /** The lead's running turn: its work as it comes, folded run by run, and what it says as it says it. */
 export function LiveTurn({ steps }: { steps: PanelStep[] }) {
+  const { onOpenSession } = useContext(ChatCtx)
   const now = useNow(1000)
   const current = turnSteps(steps)
   const work = current.filter(s => s.kind !== 'status')
@@ -374,7 +376,7 @@ export function LiveTurn({ steps }: { steps: PanelStep[] }) {
           {!work.length && <Icon name="loading" />}
           <span>{since !== undefined && now - since >= 1000 ? `Working for ${duration(now - since)}` : 'Working'}</span>
           <span className="dim">Esc stops it</span>
-          <button type="button" className="link" onClick={openLeadSession}>
+          <button type="button" className="link" onClick={() => (onOpenSession ? onOpenSession(leadSessionRequest(true)) : openLeadSession())}>
             Open its session
           </button>
         </p>
@@ -852,6 +854,7 @@ export function Composer({
   queueNext,
   resetHistory,
   onSay,
+  onOpenSession,
 }: {
   ready: boolean
   busy: boolean
@@ -865,6 +868,7 @@ export function Composer({
   queueNext: MutableRefObject<boolean>
   resetHistory: MutableRefObject<(() => void) | null>
   onSay: Say
+  onOpenSession?: (req: SessionRequest) => void
 }) {
   const aui = useAui()
   const historyState = useRef<InputHistoryState>(INITIAL_INPUT_HISTORY)
@@ -978,6 +982,16 @@ export function Composer({
             <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Add a picture" title="Add a picture (or paste one)">
               <Icon name="file-media" />
             </ComposerPrimitive.AddAttachment>
+            <button
+              type="button"
+              className="chip"
+              data-action="lead-session"
+              onClick={() => (onOpenSession ? onOpenSession(leadSessionRequest(busy)) : openLeadSession())}
+              title="Open the lead's full conversation and tool session"
+            >
+              <Icon name="comment-discussion" />
+              <span>Lead session</span>
+            </button>
             <span className="gap" />
             <div className="composer-actions">
               {busy ? (

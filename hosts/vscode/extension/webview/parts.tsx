@@ -231,14 +231,25 @@ export const Markdown = memo(function Markdown({ text, onTask }: { text: string;
       return <CodeBlock lang={lang} text={textOf(code)} />
     },
     code: ({ children }) => {
-      const file = typeof children === 'string' ? pathOf(children) : null
-      return file ? (
-        <FileLink file={file}>
-          <code>{children}</code>
-        </FileLink>
-      ) : (
-        <code>{children}</code>
-      )
+      if (typeof children === 'string') {
+        const taskId = /^T-\d+$/.exec(children.trim())?.[0]
+        if (taskId && onTask) {
+          return (
+            <button type="button" className="task-ref" onClick={() => onTask(taskId)}>
+              <code>{children}</code>
+            </button>
+          )
+        }
+        const file = pathOf(children)
+        if (file) {
+          return (
+            <FileLink file={file}>
+              <code>{children}</code>
+            </FileLink>
+          )
+        }
+      }
+      return <code>{children}</code>
     },
     table: ({ children }) => (
       <div className="md-table">
@@ -258,7 +269,7 @@ export const Markdown = memo(function Markdown({ text, onTask }: { text: string;
 })
 
 /** A file path the owner can open in the editor (relative to the project). */
-function FileLink({ file, children }: { file: { path: string; line?: number }; children: ReactNode }) {
+export function FileLink({ file, children }: { file: { path: string; line?: number }; children: ReactNode }) {
   return (
     <button type="button" className="md-file" title={`Open ${file.path}${file.line ? ` at line ${file.line}` : ''}`} onClick={() => tell({ type: 'open-file', path: file.path, ...(file.line ? { line: file.line } : {}) })}>
       {children}

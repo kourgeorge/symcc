@@ -418,6 +418,8 @@ export type ToWebview =
   | { type: 'agents'; list: AgentChoice[]; current: string }
   /** the answer to a provider-check: each step and how it went; for "models", the models the endpoint lists */
   | { type: 'provider-checked'; id: number; provider: string; steps: ProviderCheckStep[]; models?: ProviderModel[] }
+  /** full steps of an agent's session, answered to a `session-read` request for the structured session viewer */
+  | { type: 'session-data'; id: number; agent: string; steps: PanelStep[]; source: 'file' | 'memory' | 'empty' }
 
 /** From the webview: to serve, and the few the extension handles; `id` comes back on the reply, to the webview that asked. */
 export type FromWebview =
@@ -435,6 +437,7 @@ export type FromWebview =
   | { type: 'proxy'; id: number; proxy: string }
   | { type: 'agents-set'; agents: string }
   | { type: 'session'; agent: string; title: string }
+  | { type: 'session-read'; id: number; agent: string }
   | { type: 'open-file'; path: string; line?: number }
   | { type: 'worktrees' }
   | { type: 'worktree'; id: number; path: string; action: WorktreeAction; file?: string }
