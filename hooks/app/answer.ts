@@ -9,7 +9,7 @@ import { noteForLead, brief } from './tell'
 import { findRoot, load } from './store'
 import { normId } from '../core/board-file'
 import { normQid } from '../core/questions'
-import { answerChoices } from '../core/task-actions'
+import { asksAllow } from '../core/questions'
 import { answeredLeadLine } from '../core/commands'
 
 /**
@@ -37,8 +37,7 @@ export async function answerCommand(host: Host, _command: string, args: string):
   const id = normId(rawId)
   const t = (await load(host)).tasks.find(x => x.id === id)
   if (!t) return say(`there is no ${id} on the board`)
-  const [allow, refuse] = answerChoices(t.ask?.files, undefined, !!t.ask?.git)
-  if (t.status === 'waiting' && (t.ask?.files?.length || t.ask?.git) && (text === allow || text === refuse)) return say(await (text === allow ? allowAskedFiles(host, id, true) : refuseAskedFiles(host, id, true)).catch((err: Error) => err.message))
+  if (t.status === 'waiting' && asksAllow(t.ask) && (text === 'Allow' || text === "Don't allow")) return say(await (text === 'Allow' ? allowAskedFiles(host, id, true) : refuseAskedFiles(host, id, true)).catch((err: Error) => err.message))
   const r = await toolCall(host, toolName('change'), undefined, { task: id, answer: text })
   if (!r || 'deny' in r) return say(r ? r.deny : `couldn't answer ${id}`)
   // the lead hears of it only when the call really answered something: the task was waiting (or had a "more time?"

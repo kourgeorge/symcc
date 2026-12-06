@@ -2,6 +2,7 @@
 // owner's answer from the board panel's question page.
 import { type Board, type BoardTask, type OwnerQuestion, makeAsk, type QuestionClose, addQuestion, addNotice, askedForYou, NOTICE_CHOICE, NOTICE_READ, answerQuestion, dropQuestion, normQid, questionsText, closedText, boardAnswerLine, openQuestions, questionsForYou, QUESTION_MAX, QUESTION_OPTIONS, OPTION_MAX, taskAsks, asksOwner, isAnswered, find, patchTask, putTask } from '../board'
 import { clean, squash } from '../core/text'
+import { asksAllow } from '../core/questions'
 import { S } from './state'
 import type { Host } from '../host'
 import { change, load, now, findRoot, isOn } from './store'
@@ -225,7 +226,7 @@ async function leadWording(host: Host, tied: { q: PopupQuestion; link: PopupLink
       if (!t || !asksOwner(t)) continue
       const text = clean(squash(q.question), 1000)
       const opts = labels(q)
-      const plain = t.status === 'waiting' && !t.ask?.files?.length && !t.ask?.git
+      const plain = t.status === 'waiting' && !asksAllow(t.ask)
       // more time: the task has no question of its own, so its ask holds only the lead's wording
       const base = t.ask ?? makeAsk('symcc', 'more time?', t.live?.time_ask ?? now())
       const ask = { ...base, lead: { text, ...(plain && opts.length ? { options: opts } : {}) } }

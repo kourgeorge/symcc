@@ -26,6 +26,18 @@ test('T-1228: a doing task asking for more time keeps its lane and counts as run
   expect(v.counts.running).toBe(2)
 })
 
+test('T-1487: a waiting task with a git request gets the request card with the command', () => {
+  const nowMs = Date.now()
+  const iso = new Date(nowMs).toISOString()
+  const [b] = addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Git', files: ['src/'] }, iso)
+  const ask = { by: 'worker', text: 'May I run git push?', asked_at: iso, git: { command: 'git push', reason: 'to share' } }
+  const v = panelView({ ...b, tasks: b.tasks.map(t => ({ ...t, status: 'waiting', ask })) } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  expect(v.needs.length).toBe(1)
+  expect(v.needs[0]?.kind).toBe('files')
+  expect(v.needs[0]?.text).toBe('git push')
+  expect(v.needs[0]?.choices).toEqual(['Allow', "Don't allow", 'Answer…'])
+})
+
 const CHOICES = [
   { id: 'cursor', name: 'Cursor' },
   { id: 'copilot', name: 'GitHub Copilot' },

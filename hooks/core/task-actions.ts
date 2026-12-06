@@ -1,7 +1,7 @@
 import type { SymccStatus, SymccTask } from '../../types'
 import { type BoardTask, hasMergedChanges, isFinished, workflowOf } from './board-file'
 import { asksMoreTime } from './commands'
-import { askText } from './questions'
+import { askText, asksAllow } from './questions'
 import { canRunNow, RUN_NOW_KEY, RUN_NOW_LABEL, RUN_NOW_WORD } from './run-now'
 import { isAnswered, OVERTIME_OPTIONS, overtimeQuestion, timeLimitOf } from './task'
 import { fileWaitText, type KeyHint } from './panel'
@@ -43,11 +43,11 @@ export const asksOwner = (t: BoardTask): boolean => asksMoreTime(t) || (t.status
  *  `files`: the files it asks to change (Allow / Don't allow), `overtime`: the "more time?" question. */
 export function taskAsks(t: BoardTask, maxMinutes?: number): { text: string; choices: string[]; files: string[]; allow: boolean; overtime: boolean } | null {
   if (!asksOwner(t)) return null
-  if (asksMoreTime(t)) return { text: t.ask?.lead?.text || overtimeQuestion(t.id, timeLimitOf(maxMinutes ?? 45, t)), choices: answerChoices(undefined, [...OVERTIME_OPTIONS]), files: [], allow: false, overtime: true }
+  if (asksMoreTime(t)) return { text: t.ask?.lead?.text || overtimeQuestion(t.id, timeLimitOf(maxMinutes ?? 45, t)), choices: answerChoices(false, [...OVERTIME_OPTIONS]), files: [], allow: false, overtime: true }
   const files = t.ask?.files ?? []
-  const git = !!t.ask?.git
+  const allow = asksAllow(t.ask)
   // T-801: the lead's own wording replaces the text; its options are the buttons of a worker's question (not a file request's)
-  return { text: askText(t.ask) || t.note || 'it waits for your answer', choices: answerChoices(files, files.length || git ? undefined : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options, git), files: [...files], allow: files.length > 0 || git, overtime: false }
+  return { text: askText(t.ask) || t.note || 'it waits for your answer', choices: answerChoices(allow, allow ? undefined : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options), files: [...files], allow, overtime: false }
 }
 
 /** The actions a task's page offers now, in the order its buttons show (the terminal's, VS Code's and OpenCode's,
@@ -110,9 +110,9 @@ export function taskKeys(actions: readonly TaskAction[], reports: readonly numbe
 }
 
 /** The answer buttons of a waiting task, keyed 1, 2, 3...: Allow / Don't allow / Answer… for a file
- *  request (`files`), else the worker's `options` and Answer…; none (the text box) for a plain question. */
-export function answerChoices(files: readonly string[] | undefined, options: readonly string[] | undefined, git = false): string[] {
-  if (files?.length || git) return ['Allow', "Don't allow", 'Answer…']
+ *  or git request (`allow`), else the worker's `options` and Answer…; none (the text box) for a plain question. */
+export function answerChoices(allow: boolean, options: readonly string[] | undefined): string[] {
+  if (allow) return ['Allow', "Don't allow", 'Answer…']
   if (options?.length) return [...options.slice(0, 8), 'Answer…']
   return []
 }

@@ -8,6 +8,15 @@ import { test } from './reset'
 import { taskActions, taskAsks, taskKeys, actionButtonLabel, type BoardTask, type TaskAction } from '../hooks/board'
 import { vsActions } from '../hooks/claude/ui/vscode-task'
 import { askShape } from './ask-shape'
+import { asksAllow } from '../hooks/core/questions'
+
+test('T-1487: asksAllow is true for a file request and a git request, false for a plain question', () => {
+  expect(asksAllow({ files: ['a.ts'] })).toBe(true)
+  expect(asksAllow({ git: { command: 'git push', reason: '' } })).toBe(true)
+  expect(asksAllow({})).toBe(false)
+  expect(asksAllow({ files: [] })).toBe(false)
+  expect(asksAllow(undefined)).toBe(false)
+})
 
 const T = '2026-11-09T00:00:00.000Z'
 const tk = (status: string, extra: Record<string, unknown> = {}) =>
