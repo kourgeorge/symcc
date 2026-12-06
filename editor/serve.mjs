@@ -50511,7 +50511,7 @@ function namesFor(raw = DEFAULT_NAME, friendly = "") {
     /** who the plugin's own commits and merges are by */
     author: { name, email: `${name}@localhost` },
     /** the board panel's id */
-    pane: `${name}-board`,
+    pane: `${name}-panel`,
     /** the board's name in titles: "<name> board" */
     boardName: `${name} board`,
     /** the manual command, without its slash: "<name>-help" */
@@ -50536,6 +50536,7 @@ var clean = (s, n) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f\u007f
 var shownPath = (p) => p.replace(/[\u0000-\u001f\u007f-\u009f]/g, "?");
 var squash = (s) => s.replace(/\s+/g, " ").trim();
 var joinWords = (xs, last = "and") => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} ${last} ${xs[xs.length - 1]}` : xs[0] ?? "";
+var quoted = (xs) => xs.map((x) => `"${x}"`);
 var ellipsis = (s, n) => s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}\u2026`;
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 var num = (id) => Number(id.replace(/\D/g, "")) || 0;
@@ -51556,12 +51557,13 @@ var promptSectionLines = (kind) => PROMPT_ORDER[kind].flatMap((n) => {
 });
 var NO_TOOLS_ASK = "To ask the owner something, write the question in your report and stop (you have no tool for it)";
 var workerCheckText = (prose = false) => prose ? "check your facts and links" : "run the tests you were given";
-var WORKER_BASE = (name, tool, web = false, symccTools = true, prose = false) => `You are a ${name} worker. You get exactly one task and the folder (your own copy of the project) to do it in. Do it there, keep the change small and inside the task's files, ${workerCheckText(prose)}, and finish with a one or two sentence summary. ${symccTools ? `To ask the owner something, call the ${tool(ASK_TOOL)} tool` : NO_TOOLS_ASK}; if an edit is refused as outside your files, stop and hand back.${web ? ` ${WEB_SAFETY_LINE}` : ""}`;
+var stopLine = (name) => `If a tool call is refused with "${name} stopped this agent", that is ${name} itself: answer "stopped" and end.`;
+var WORKER_BASE = (name, tool, web = false, symccTools = true, prose = false) => `You are a ${name} worker. You get exactly one task and the folder (your own copy of the project) to do it in. Do it there, keep the change small and inside the task's files, ${workerCheckText(prose)}, and finish with a one or two sentence summary. ${stopLine(name)} ${symccTools ? `To ask the owner something, call the ${tool(ASK_TOOL)} tool` : NO_TOOLS_ASK}; if an edit is refused as outside your files, stop and hand back.${web ? ` ${WEB_SAFETY_LINE}` : ""}`;
 var SCOUT_BASE = (name, tool, o = {}, kind) => {
   if (o.symccTools === false)
-    return `You are a ${name} scout. You do the job your scout file gives you, using the project and the shell${o.web ? " and the web" : ""}, and end with a short plain report (or exactly NOTHING). You never change, create or delete files in the project.`;
+    return `You are a ${name} scout. You do the job your scout file gives you, using the project and the shell${o.web ? " and the web" : ""}, and end with a short plain report (or exactly NOTHING). You never change, create or delete files in the project. ${stopLine(name)}`;
   const list3 = kind === "scout" ? ` To see the other scouts, use the ${tool("scouts")} tool with action list (it only reads too).` : "";
-  return `You are a ${name} scout. You do the job your scout file gives you, using the project, the shell and the web, and end with a short plain report (or exactly NOTHING). You never change, create or delete files in the project. To look at the board, use the ${tool("board")} and ${tool("stats")} tools (they only read), not the board file.${list3}`;
+  return `You are a ${name} scout. You do the job your scout file gives you, using the project, the shell and the web, and end with a short plain report (or exactly NOTHING). You never change, create or delete files in the project. To look at the board, use the ${tool("board")} and ${tool("stats")} tools (they only read), not the board file.${list3} ${stopLine(name)}`;
 };
 var basePromptFor = (kind, name, tool, o = {}) => kind === "worker" ? WORKER_BASE(name, tool, o.web === true, o.symccTools !== false, o.prose === true) : SCOUT_BASE(name, tool, o, kind);
 
@@ -52177,38 +52179,54 @@ function workflowOfKind(kinds2, kindName) {
 
 // ../../hooks/core/board-file.ts
 var isTestSets = (v) => Array.isArray(v) && v.every((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim() !== "" && Array.isArray(x.commands) && x.commands.every((c) => typeof c === "string") && (x.when === void 0 || Array.isArray(x.when) && x.when.every((c) => typeof c === "string")));
-var matchesWhen = (pattern, file) => {
-  const p = pattern.trim().replace(/^\.\//, "");
-  if (!p) return false;
-  return p.endsWith("/") ? file.startsWith(p) : file === p || file.startsWith(`${p}/`);
-};
+function matchesPath(pattern, file) {
+  const re = (g) => {
+    let s = g.trim().replace(/^\.\//, "");
+    if (s.endsWith("/")) s += "**";
+    let out = "";
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === "*") {
+        if (s[i + 1] === "*") {
+          const slash = s[i + 2] === "/";
+          out += slash ? "(?:.*/)?" : ".*";
+          i += slash ? 2 : 1;
+        } else out += "[^/]*";
+      } else if (c === "?") out += "[^/]";
+      else if ("\\^$+.()|{}[]".includes(c)) out += "\\" + c;
+      else out += c;
+    }
+    return new RegExp(`^${out}$`);
+  };
+  if ([".", "./"].includes(pattern.trim())) return true;
+  const n = pattern.trim().replace(/^\.\//, "");
+  return re(n).test(file) || !/[*?]/.test(n) && file.startsWith(n.replace(/\/$/, "") + "/");
+}
+var matchesWhen = (pattern, file) => pattern.trim() !== "" && matchesPath(pattern, file);
 var isProjectName = (p) => typeof p === "string" && /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(p) && p !== ".." && p.length <= 200;
 var projectOf = (b, t) => {
   const p = t?.project;
   return isProjectName(p) && b.projects && Object.prototype.hasOwnProperty.call(b.projects, p) ? b.projects[p] : void 0;
-};
-var testCommandsOf = (b, t) => {
-  const p = t?.project;
-  return p === void 0 || p === null || p === "" ? b.test_commands : projectOf(b, t)?.test_commands ?? [];
 };
 var testSetsOf = (b, t) => {
   const p = t?.project;
   return p === void 0 || p === null || p === "" ? b.test_sets ?? [] : projectOf(b, t)?.test_sets ?? [];
 };
 var testCommandsFor = (b, t, changed) => [...new Set(testPlan(b, t, changed).filter((x) => x.ran).flatMap((x) => x.commands).map((c) => c.trim()).filter(Boolean))];
-var TEST_COMMANDS_NAME = "test_commands";
+var whenOf = (s) => (s.when ?? []).map((w) => w.trim()).filter(Boolean);
+var whenWords = (s) => whenOf(s).join(" or ");
 var skippedWhy = (when3) => `no ${when3.map((w) => w.trim()).filter(Boolean).join(" or ")} file changed`;
 var testPlan = (b, t, changed) => {
-  const base = testCommandsOf(b, t);
-  return [
-    ...base.length ? [{ name: TEST_COMMANDS_NAME, commands: base, ran: true }] : [],
-    ...testSetsOf(b, t).map((s) => {
-      const ran = !s.when?.length || s.when.some((w) => changed.some((f) => matchesWhen(w, f)));
-      return { name: s.name, commands: s.commands, ran, ...ran ? {} : { why: skippedWhy(s.when) } };
-    })
-  ];
+  return testSetsOf(b, t).map((s) => {
+    const when3 = whenOf(s);
+    const ran = !when3.length || when3.some((w) => changed.some((f) => matchesWhen(w, f)));
+    return { name: s.name, commands: s.commands, ran, ...ran ? {} : { why: skippedWhy(when3) } };
+  });
 };
-var hasTestSets = (b, t) => testSetsOf(b, t).length > 0;
+var hasTestSets = (b, t) => {
+  const sets = testSetsOf(b, t);
+  return sets.length > 1 || sets.some((s) => whenOf(s).length > 0);
+};
 var DATA_VERSION = 3;
 var SOUND_SETS = [1, 2, 3, 4, 5, 6, 7];
 var DEFAULT_SOUND_SETS = [1, 2, 3];
@@ -52294,7 +52312,7 @@ function isLockStale(text3, nowMs, fileMs, maxAgeMs = LOCK_STALE_MS, holderAlive
 }
 var DEFAULT_TEST_MINUTES = 10;
 var testMinutesOf = (b) => typeof b?.test_minutes === "number" && Number.isFinite(b.test_minutes) && b.test_minutes >= 1 ? Math.round(b.test_minutes) : DEFAULT_TEST_MINUTES;
-var mergeTestCount = (b, t) => new Set([...testCommandsOf(b, t), ...testSetsOf(b, t).flatMap((s) => s.commands)].map((c) => c.trim()).filter(Boolean)).size;
+var mergeTestCount = (b, t) => new Set(testSetsOf(b, t).flatMap((s) => s.commands).map((c) => c.trim()).filter(Boolean)).size;
 var MERGE_LINE_FILE = "merge-line.json";
 var mergeLineStaleMs = (testMinutes) => 2 * testMinutes * 6e4;
 var MERGE_LINE_STALE_MS = mergeLineStaleMs(DEFAULT_TEST_MINUTES);
@@ -52326,13 +52344,12 @@ var BACKLOG_FROM = ["todo", "doing", "paused", "failed"];
 var DEFAULT_AUTO_RETRIES = 2;
 var DEFAULT_ARCHIVE_DAYS = 14;
 function emptyBoard() {
-  return { data_version: DATA_VERSION, next_id: 1, mode: "auto", test_commands: [], max_parallel: 3, max_minutes: 45, auto_retries: DEFAULT_AUTO_RETRIES, open_on_start: true, enabled: true, archive_days: DEFAULT_ARCHIVE_DAYS, tasks: [] };
+  return { data_version: DATA_VERSION, next_id: 1, mode: "auto", max_parallel: 3, max_minutes: 45, auto_retries: DEFAULT_AUTO_RETRIES, open_on_start: true, enabled: true, archive_days: DEFAULT_ARCHIVE_DAYS, tasks: [] };
 }
 var STATUSES = ["backlog", "todo", "doing", "paused", "waiting", "review", "failed", "done", "dropped"];
 var SETTING_OK = {
   name: (v) => typeof v === "string" && /^[a-z]+-[a-z]+$/.test(v),
   mode: (v) => isMode(v),
-  test_commands: (v) => Array.isArray(v) && v.every((c) => typeof c === "string"),
   test_sets: (v) => isTestSets(v),
   max_parallel: (v) => isNum(v) && v >= 0,
   max_minutes: (v) => isNum(v) && v >= 0,
@@ -52345,7 +52362,7 @@ var SETTING_OK = {
   scout_findings: (v) => isScoutFindings(v),
   tests_with_changes: (v) => isTestsWithChanges(v),
   checker: (v) => typeof v === "boolean",
-  projects: (v) => isObj(v) && Object.values(v).every((p) => isObj(p) && (p.path === void 0 || typeof p.path === "string" && p.path.startsWith("/")) && [p.test_commands].every((l) => l === void 0 || Array.isArray(l) && l.every((c) => typeof c === "string")) && (p.test_sets === void 0 || isTestSets(p.test_sets)))
+  projects: (v) => isObj(v) && Object.values(v).every((p) => isObj(p) && (p.path === void 0 || typeof p.path === "string" && p.path.startsWith("/")) && (p.test_sets === void 0 || isTestSets(p.test_sets)))
 };
 function cleanArchived(v) {
   if (!isObj(v)) return void 0;
@@ -52445,7 +52462,14 @@ function readBoard(text3) {
   }
   return readBoardValue(raw);
 }
-function readBoardValue(raw) {
+function withTestSetsOnly(o) {
+  if (!("test_commands" in o)) return o;
+  const { test_commands, ...rest } = o;
+  const commands = (Array.isArray(test_commands) ? test_commands : []).filter((c) => typeof c === "string" && c.trim() !== "");
+  return commands.length ? { ...rest, test_sets: [{ name: "always", commands }, ...Array.isArray(rest.test_sets) ? rest.test_sets : []] } : rest;
+}
+function readBoardValue(file) {
+  const raw = isObj(file) ? withTestSetsOnly({ ...file, ...isObj(file.projects) ? { projects: Object.fromEntries(Object.entries(file.projects).map(([k, p]) => [k, isObj(p) ? withTestSetsOnly(p) : p])) } : {} }) : file;
   if (!isObj(raw)) return { board: emptyBoard(), broken: "it is not a board (the file holds no JSON object)", skipped: 0, fixed: [] };
   if ("tasks" in raw && !Array.isArray(raw.tasks)) return { board: emptyBoard(), broken: '"tasks" is not a list', skipped: 0, fixed: [] };
   const board = emptyBoard();
@@ -53382,29 +53406,8 @@ function promoteTask(b, id, now3) {
   return patchTask(b, t.id, { status: "todo", note: "moved from the backlog", timeline: withTimeline(t.timeline, now3, ["moved-backlog", "moved from the backlog to todo"]) }, now3);
 }
 function outOfScope(changed, allowed, dir = DATA_DIR) {
-  const re = (g) => {
-    let s = g.trim().replace(/^\.\//, "");
-    if (s.endsWith("/")) s += "**";
-    let out = "";
-    for (let i = 0; i < s.length; i++) {
-      const c = s[i];
-      if (c === "*") {
-        if (s[i + 1] === "*") {
-          const slash = s[i + 2] === "/";
-          out += slash ? "(?:.*/)?" : ".*";
-          i += slash ? 2 : 1;
-        } else out += "[^/]*";
-      } else if (c === "?") out += "[^/]";
-      else if ("\\^$+.()|{}[]".includes(c)) out += "\\" + c;
-      else out += c;
-    }
-    return new RegExp(`^${out}$`);
-  };
   if (allowed.some((g) => [".", "./", ""].includes(g.trim()))) allowed = [];
-  const inside4 = (f) => allowed.some((g) => {
-    const n = g.trim().replace(/^\.\//, "");
-    return re(n).test(f) || !/[*?]/.test(n) && f.startsWith(n.replace(/\/$/, "") + "/");
-  });
+  const inside4 = (f) => allowed.some((g) => matchesPath(g, f));
   return changed.filter((f) => f.startsWith(dir + "/") || f.startsWith(".git/") || allowed.length > 0 && !inside4(f));
 }
 function needFilesQuestion(id, files) {
@@ -53453,7 +53456,7 @@ function parseOvertimeAnswer(answer) {
   if (STOP_ANSWERS.has(a.replace(/[^a-z]+/g, " ").trim())) return { stop: true };
   a = a.replace(/\bhalf\s+an?\s+hour\b/g, "30 min").replace(/\b(?:an|another|one)\s+(?:(?:more|extra|additional)\s+)?hour\b/g, "60 min");
   if (/\b(stop|end\s+it|fail\s+it)\b/.test(a)) return void 0;
-  a = a.replace(/[.,!?]+$/, "");
+  a = a.replace(/(\d),(\d)/g, "$1.$2").replace(/[.,!?]+$/, "");
   const starts2 = [0, ...[...a.matchAll(/[,;:!?+]|\.\s/g)].map((m) => m[0] === "+" ? m.index : m.index + m[0].length)];
   for (const at3 of starts2) {
     const add = amountOf(a.slice(at3).trim());
@@ -53729,7 +53732,7 @@ function cutDiff(text3, id, max = DIFF_LINES, file = "", name = DEFAULT_NAME) {
   if (lines.length === 1 && !lines[0]) return [];
   if (lines.length <= max) return lines;
   const more = lines.length - max;
-  return [...lines.slice(0, max), `\u2026 ${more} more ${more === 1 ? "line" : "lines"} (see /${name}-diff ${id}${file ? ` ${file}` : ""})`];
+  return [...lines.slice(0, max), `\u2026 ${more} more ${more === 1 ? "line" : "lines"} (see /${name}-task ${id} diff${file ? ` ${file}` : ""})`];
 }
 function parseStatusZ(text3) {
   const parts = String(text3 ?? "").split("\0");
@@ -53824,10 +53827,8 @@ function settingAbout(name) {
   const range = `${x.range.replace(/ \(.*\)$/, "")}${UNIT[x.name] ?? ""}`;
   const zero = x.name === "archive_days" ? " (0 = never)" : "";
   switch (x.name) {
-    case "test_commands":
-      return "Shell commands that must all pass before work is merged: one line, or up to 5 as a list.";
     case "test_sets":
-      return 'Named sets of test commands, each run only when a change touches the files its "when" lists (no "when": always).';
+      return 'Named sets of shell commands that must all pass before work is merged: a set runs when a change touches the files its "when" lists; with no "when" it always runs.';
     case "test_minutes":
       return `How long each test command may run before it fails: ${range}.`;
     case "max_parallel":
@@ -53889,7 +53890,7 @@ var readNotify = (x) => {
   const w = typeof x === "string" ? x.trim().toLowerCase().replace(/^sound\s*([1-7])$/, "sound $1") : x;
   return isNotify(w) ? w : null;
 };
-var NOTIFY_MUST = "notify must be voice, sound 1, sound 2, sound 3, sound 4, sound 5, sound 6, sound 7 or off";
+var NOTIFY_MUST = `notify must be ${joinWords(NOTIFY_CHOICES, "or")}`;
 var canPlay = (n, can) => n === "off" || !!can[notifyKind(n) === "voice" ? "voice" : "sound"];
 var notifyChoices = (can) => NOTIFY_CHOICES.filter((n) => canPlay(n, can));
 function missingText(n, system) {
@@ -53944,11 +53945,10 @@ function spokenLine(items) {
 }
 
 // ../../hooks/core/settings.ts
-var SETTING_NAMES = ["test_commands", "test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "mode", "enabled"];
+var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "mode", "enabled"];
 var testMinutesRefusal = (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_TEST_MINUTES ? "" : `test_minutes must be a whole number of minutes from 1 to ${MAX_TEST_MINUTES} (got ${JSON.stringify(v)})`;
 var MAX_TEST_COMMANDS = 5;
 var SETTINGS = [
-  { name: "test_commands", label: "Test commands", kind: "commands", default: "none", range: "one shell line, or a list of up to 5 lines" },
   { name: "test_sets", label: "Test sets", kind: "sets", default: "none", range: "a JSON list of {name, when, commands}" },
   { name: "test_minutes", label: "Time per test", kind: "number", min: 1, max: MAX_TEST_MINUTES, default: String(DEFAULT_TEST_MINUTES), range: `1-${MAX_TEST_MINUTES}` },
   { name: "max_parallel", label: "Workers at once", kind: "number", min: 1, max: 8, default: "3", range: "1-8" },
@@ -53966,7 +53966,7 @@ var SETTINGS = [
 var SETTING_PAGES = ["roles", "kinds"];
 var SETTING_GROUPS = [
   { title: "Work", items: ["mode", "max_parallel", "max_minutes", "auto_retries", "enabled"] },
-  { title: "Checks before merging", items: ["test_commands", "test_sets", "test_minutes", "tests_with_changes", "checker"] },
+  { title: "Checks before merging", items: ["test_sets", "test_minutes", "tests_with_changes", "checker"] },
   { title: "Workers", items: ["roles", "kinds"] },
   { title: "Scouts", items: ["scout_findings"] },
   { title: "Board and alerts", items: ["notify", "open_on_start", "archive_days"] }
@@ -53981,10 +53981,6 @@ function settingRowValue(name, value) {
   return value;
 }
 function settingTextParts(b, name, plain2, indent = "    ") {
-  if (name === "test_commands") {
-    const list3 = (b.test_commands ?? []).map(squash).filter(Boolean);
-    if (list3.length > 1) return { value: `${list3.length} commands, one per line below`, lines: list3.map((c, i) => `${indent}${i + 1}. ${c}`) };
-  }
   if (name === "test_sets" && b.test_sets?.length) return { value: `${setsCountText(b.test_sets.length)}, one per line below`, lines: b.test_sets.map((s) => `${indent}${testSetLine(s)}`) };
   return { value: plain2, lines: [] };
 }
@@ -54000,7 +53996,6 @@ function settingChoices(name, notifyChoices2) {
   return [];
 }
 var viewAsBoard = (v) => ({ ...v, ...v.on_here !== void 0 ? { enabled: v.on_here } : {}, ...v.notify_now !== void 0 ? { notify: v.notify_now } : {} });
-var testCommandsText = (cmds) => !cmds.length ? "none" : cmds.length === 1 && !cmds[0].trim().startsWith("[") ? cmds[0] : JSON.stringify(cmds);
 var MAX_TEST_SETS = 10;
 var testSetsText = (sets) => !sets.length ? "none" : JSON.stringify(sets);
 var testSetLine = (s) => `${s.name} [${s.when?.length ? s.when.join(", ") : "always"}]: ${s.commands.join(" ; ") || "no commands"}`;
@@ -54010,44 +54005,19 @@ function cleanTestSets(list3) {
   const all = list3.map((s) => {
     const commands = s.commands.map((c) => c.trim()).filter(Boolean);
     if (commands.length > MAX_TEST_COMMANDS) cut2 = ` (only the first ${MAX_TEST_COMMANDS} commands of a set are kept)`;
-    const when3 = (s.when ?? []).map((w) => w.trim()).filter(Boolean);
+    let when3 = (s.when ?? []).map((w) => w.trim()).filter(Boolean);
+    if (when3.some((w) => w === "." || w === "./")) when3 = [];
     return { name: s.name.trim(), ...when3.length ? { when: when3 } : {}, commands: commands.slice(0, MAX_TEST_COMMANDS) };
   }).filter((s) => s.commands.length);
   if (all.length > MAX_TEST_SETS) cut2 = ` (only the first ${MAX_TEST_SETS} sets are kept)`;
   return { sets: all.slice(0, MAX_TEST_SETS), cut: cut2 };
 }
-var TESTS_SHORT_MAX = 24;
-var RUNNERS = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "npx", "bunx", "pnpx", "node", "deno", "python", "python3", "env", "exec"]);
-function testName(cmd) {
-  let words = cmd.trim().split(/\s+/);
-  if (words[0] === "cd" && words.includes("&&")) words = words.slice(words.indexOf("&&") + 1);
-  words = words.filter((w, i) => !(/^[A-Za-z_]\w*=/.test(w) && words.slice(0, i).every((x) => /^[A-Za-z_]\w*=/.test(x))));
-  const first = words[0] ?? "";
-  const name = (w) => w.replace(/\/+$/, "").split("/").pop().replace(/\.[A-Za-z]+$/, "");
-  const next = words[1];
-  if (RUNNERS.has(first) && next && /^[\w@.\/:-]+$/.test(next) && !next.startsWith("-")) return name(next) || first;
-  return name(first) || first;
-}
-function testsShort(cmds) {
-  const list3 = cmds.map((c) => c.trim()).filter(Boolean);
-  if (!list3.length) return "none set";
-  if (list3.length === 1 && list3[0].length <= TESTS_SHORT_MAX && !/[\["']/.test(list3[0])) return list3[0];
-  const parts = list3.map(testName);
-  const names2 = parts.join(", ");
-  if (parts.every(Boolean) && names2.length <= TESTS_SHORT_MAX && !/[\["']/.test(names2)) return names2;
-  return `${list3.length} ${list3.length === 1 ? "command" : "commands"}`;
-}
 var setsCountText = (n) => `${n} ${n === 1 ? "set" : "sets"}`;
-function testsWithSets(cmds, sets = []) {
-  if (!sets.length) return testsShort(cmds);
-  return cmds.some((c) => c.trim()) ? `${testsShort(cmds)} + ${setsCountText(sets.length)}` : setsCountText(sets.length);
-}
+var testsHeader = (sets = []) => sets.length ? setsCountText(sets.length) : "none set";
 var projectNoTestText = (name, path3) => `${name}: no test command${path3 ? ` (${path3})` : ""}`;
 function settingValue(b, name, root = "") {
   const d = emptyBoard();
   switch (name) {
-    case "test_commands":
-      return testCommandsText(b.test_commands ?? []);
     case "test_sets":
       return testSetsText(b.test_sets ?? []);
     case "open_on_start":
@@ -54071,11 +54041,12 @@ function settingValue(b, name, root = "") {
   }
 }
 var SAME_NAME_TEXT = "Two sets have the same name";
-function testSetsRefusal(v) {
+function testSetsRefusal(v, noEmpty = false) {
   if (isTestSets(v)) {
     const seen2 = /* @__PURE__ */ new Set();
-    for (const s of v) {
+    for (const [i, s] of v.entries()) {
       const n = s.name.trim();
+      if (noEmpty && !s.commands.some((c) => c.trim())) return `Nothing changed: test set ${i + 1} "${n}" has no commands`;
       if (seen2.has(n)) return `Nothing changed: ${SAME_NAME_TEXT} ("${n}")`;
       seen2.add(n);
     }
@@ -54090,11 +54061,6 @@ function applySettings(b, a) {
   const y = { ...b };
   const changes = [];
   const add = (name, said, cut2 = "") => changes.push({ name, value: settingValue(y, name), said, cut: cut2 });
-  if (Array.isArray(a.test_commands)) {
-    const all = a.test_commands.map((x) => String(x).trim()).filter(Boolean);
-    y.test_commands = all.slice(0, MAX_TEST_COMMANDS);
-    add("test_commands", `tests: ${testCommandsText(y.test_commands)}`, all.length > MAX_TEST_COMMANDS ? ` (only the first ${MAX_TEST_COMMANDS} kept: test_commands holds up to ${MAX_TEST_COMMANDS})` : "");
-  }
   if (isTestSets(a.test_sets)) {
     const { sets, cut: cut2 } = cleanTestSets(a.test_sets);
     if (sets.length) y.test_sets = sets;
@@ -54121,19 +54087,11 @@ function applySettings(b, a) {
   return { board: y, changes };
 }
 function applyProjectSettings(b, project, a) {
-  const hasCmds = Array.isArray(a.test_commands);
   const hasSets = isTestSets(a.test_sets);
-  if (!hasCmds && !hasSets) return { board: b, text: "" };
+  if (!hasSets) return { board: b, text: "" };
   const projects = { ...b.projects ?? {} };
   let entry = { ...projects[project] ?? {} };
   const texts = [];
-  if (hasCmds) {
-    const all = a.test_commands.map((x) => String(x).trim()).filter(Boolean);
-    const cmds = all.slice(0, MAX_TEST_COMMANDS);
-    const { test_commands: _gone, ...others } = entry;
-    entry = cmds.length ? { ...others, test_commands: cmds } : others;
-    texts.push(`${project}: tests: ${testCommandsText(cmds)}${all.length > MAX_TEST_COMMANDS ? ` (only the first ${MAX_TEST_COMMANDS} kept)` : ""}`);
-  }
   if (hasSets) {
     const { sets, cut: cut2 } = cleanTestSets(a.test_sets);
     const { test_sets: _gone, ...others } = entry;
@@ -54153,19 +54111,6 @@ var unquoteValue = (s) => {
   const q = t[0];
   return t.length >= 2 && (q === '"' || q === "'") && t[t.length - 1] === q && !t.slice(1, -1).includes(q) ? t.slice(1, -1).trim() : t;
 };
-var BAD_LIST_MESSAGE = `that looks like a list but isn't valid JSON: use double quotes, like ["npm test", "npm run lint"]`;
-var looksLikeList = (v) => v.startsWith("[") && !/^\[\[\s/.test(v) && (/^\[\S/.test(v) || /["']\s*,\s*["']/.test(v) || /^\[\s*["'][\s\S]*["']\s*\]$/.test(v));
-function commandList(v) {
-  if (v.startsWith("[")) {
-    try {
-      const a = JSON.parse(v);
-      if (Array.isArray(a) && a.every((x) => typeof x === "string")) return a.map((x) => x.trim()).filter(Boolean);
-    } catch {
-    }
-    if (looksLikeList(v)) return null;
-  }
-  return v.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-}
 function parseSettingValue(name, raw) {
   const s = settingInfo(name);
   const v = unquoteValue(String(raw ?? ""));
@@ -54185,20 +54130,16 @@ function parseSettingValue(name, raw) {
     }
     case "findings": {
       const w = v.toLowerCase();
-      return isScoutFindings(w) ? { ok: true, input: { scout_findings: w } } : bad("scout_findings must be auto or backlog");
+      return isScoutFindings(w) ? { ok: true, input: { scout_findings: w } } : bad(`scout_findings must be ${joinWords(SCOUT_FINDINGS_CHOICES, "or")}`);
     }
     case "untested": {
       const w = v.toLowerCase();
-      return isTestsWithChanges(w) ? { ok: true, input: { tests_with_changes: w } } : bad("tests_with_changes must be off, ask or review");
+      return isTestsWithChanges(w) ? { ok: true, input: { tests_with_changes: w } } : bad(`tests_with_changes must be ${joinWords(TESTS_WITH_CHANGES_CHOICES, "or")}`);
     }
     case "mode": {
       const w = v.toLowerCase();
       const stored = w === MODE_NAME.review ? "review" : w === MODE_NAME.auto ? "auto" : w;
-      return isMode(stored) ? { ok: true, input: { mode: stored } } : bad("mode must be paused, review or auto");
-    }
-    case "commands": {
-      const list3 = v.toLowerCase() === "none" ? [] : commandList(v);
-      return list3 ? { ok: true, input: { [name]: list3 } } : bad(BAD_LIST_MESSAGE);
+      return isMode(stored) ? { ok: true, input: { mode: stored } } : bad(`mode must be ${joinWords(MODES, "or")}`);
     }
     case "sets": {
       if (v === "" || v.toLowerCase() === "none") return { ok: true, input: { [name]: [] } };
@@ -54243,14 +54184,14 @@ function leadSettingsText(b, can, root = "") {
       `## ${g.title}`,
       ...groupSettings(g).flatMap((s) => {
         const value = s.name === "notify" ? notifyOf(b, can) : s.name === "test_sets" ? testSetsShort(b.test_sets ?? []) : settingValue(b, s.name, root);
-        const part = s.name === "test_commands" ? settingTextParts(b, s.name, value) : { value, lines: [] };
+        const part = { value, lines: [] };
         const extra = s.name === "notify" ? `; this machine can play: ${notifyChoices(can).join(", ")}` : s.name === "enabled" ? "; only the owner can change it" : "";
         const stored = s.name === "mode" ? { default: "auto", range: "paused / review / auto", words: settingWords(s.name, true) + ' (the owner reads review as "approve merge" and auto as "auto merge")' } : s;
         return [`${s.name}: ${part.value} (default ${stored.default}, can be ${stored.range}) ${"words" in stored ? stored.words : settingWords(s.name, true)}${extra}`, ...part.lines];
       }),
       ...g.items.some(isSettingPage) ? ["roles and task types: use the roles and kinds tools (the owner sees roles and task types as pages in the Settings view)", "org-mem (organizational memory): change it with the orgmem tool (the owner sees its notes on the Organizational memory page, opened from the Organizational memory section (newest notes and topics) at the bottom of the board's Live tab, and may delete them there)"] : []
     ]),
-    ...Object.entries(b.projects ?? {}).filter(([, v]) => v?.test_commands?.length || v?.test_sets?.length || v?.path).map(([name, v]) => v.test_commands?.length || v.test_sets?.length ? `project ${name}${v.path ? ` \u2192 ${v.path}` : ""}: ${[v.test_commands?.length ? `test_commands: ${testCommandsText(v.test_commands)}` : "", ...(v.test_sets ?? []).map((s) => `test set ${testSetLine(s)}`)].filter(Boolean).join(" \xB7 ")}` : `project ${projectNoTestText(name, v.path)}`)
+    ...Object.entries(b.projects ?? {}).filter(([, v]) => v?.test_sets?.length || v?.path).map(([name, v]) => v.test_sets?.length ? `project ${name}${v.path ? ` \u2192 ${v.path}` : ""}: ${v.test_sets.map((s) => `test set ${testSetLine(s)}`).join(" \xB7 ")}` : `project ${projectNoTestText(name, v.path)}`)
   ].join("\n");
 }
 function newestFirst(x, y) {
@@ -54517,37 +54458,40 @@ function defSaveFields(def, text3) {
   return out;
 }
 var TASK_VERBS = ["pause", "resume", "retry", "drop", "merged", "review", "stash", "todo", "role", "note", "run"];
-var taskUsage = (name = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]`;
-var COMMAND_WORDS = ["tasks", "board", "status", "task", "approve", "reject", "diff", "scout", "mode", "settings", "help", "disable", "enable", "init", "drive"];
+var taskUsage = (name = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]`;
+var COMMAND_WORDS = ["task", "scout", "settings", "help", "disable", "enable", "init", "drive"];
 var commandNames = (name = DEFAULT_NAME) => [name, ...COMMAND_WORDS.map((w) => `${name}-${w}`)];
 var isId = (s) => !!s && /^t-?\d+$/i.test(s);
-function parseModeCommand(args, current, name = DEFAULT_NAME) {
-  const s = String(args ?? "").trim().toLowerCase();
-  if (!s) return { kind: "mode", mode: modeOf({ mode: current }) === "review" ? "auto" : "review" };
-  if (isMode(s)) return { kind: "mode", mode: s };
-  return { kind: "bad", message: `Use: /${name}-mode (switch review and auto), or /${name}-mode paused|review|auto` };
-}
-function parseCommand(command, args, current = "auto", name = DEFAULT_NAME) {
+function parseCommand(command, args, name = DEFAULT_NAME) {
   const s = String(args ?? "").trim();
   const words = s ? s.split(/\s+/) : [];
   const id = words[0];
   const use = (text3) => ({ kind: "bad", message: `Use: ${text3}` });
   const c = String(command ?? "").trim().replace(/^\//, "");
-  if (c === name) return s ? use(`/${name} (open the board), or /${name}-help for every command`) : { kind: "open" };
+  if (c === name) {
+    if (!s) return { kind: "open" };
+    if (s === "html") return { kind: "board", html: true };
+    if (s === "tasks") return { kind: "tasks" };
+    if (s === "status") return { kind: "status" };
+    return use(`/${name} (open the board), /${name} html, /${name} tasks or /${name} status, or /${name}-help for every command`);
+  }
   if (!c.startsWith(`${name}-`)) return null;
   switch (c.slice(name.length + 1)) {
-    case "tasks":
-      return s ? use(`/${name}-tasks`) : { kind: "tasks" };
-    case "board":
-      return s === "html" ? { kind: "board", html: true } : s ? use(`/${name}-board [html]`) : { kind: "board" };
-    case "status":
-      return s ? use(`/${name}-status`) : { kind: "status" };
     case "task": {
       if (!isId(id)) return use(taskUsage(name));
       if (words.length === 1) return { kind: "show", id: normId(id) };
       const w1 = words[1].toLowerCase();
       if (w1 === "more" && words.length === 2) return { kind: "show", id: normId(id), page: 2 };
       if (w1 === "page" && words.length === 3 && /^\d+$/.test(words[2]) && Number(words[2]) >= 1) return { kind: "show", id: normId(id), page: Number(words[2]) };
+      if (w1 === "approve") return words.length === 2 ? { kind: "approve", id: normId(id) } : use(`/${name}-task ${normId(id)} approve`);
+      if (w1 === "reject") {
+        const reason = s.replace(/^\S+\s+\S+\s*/, "").trim();
+        return reason ? { kind: "reject", id: normId(id), reason } : { kind: "bad", message: `Say why, so the next worker knows what to fix: /${name}-task ${normId(id)} reject <reason>` };
+      }
+      if (w1 === "diff") {
+        const file = s.replace(/^\S+\s+\S+\s*/, "").trim();
+        return file ? { kind: "diff", id: normId(id), file } : { kind: "diff", id: normId(id) };
+      }
       const verb = w1;
       if (!TASK_VERBS.includes(verb)) return use(taskUsage(name));
       const rest = s.replace(/^\S+\s+\S+\s*/, "").trim();
@@ -54561,19 +54505,6 @@ function parseCommand(command, args, current = "auto", name = DEFAULT_NAME) {
       }
       return words.length === 2 ? at3 : use(taskUsage(name));
     }
-    case "approve":
-      return isId(id) && words.length === 1 ? { kind: "approve", id: normId(id) } : use(`/${name}-approve T-5`);
-    case "reject": {
-      if (!isId(id)) return use(`/${name}-reject T-5 <reason>`);
-      const reason = s.replace(/^\S+\s*/, "").trim();
-      if (!reason) return { kind: "bad", message: `Say why, so the next worker knows what to fix: /${name}-reject ${normId(id)} <reason>` };
-      return { kind: "reject", id: normId(id), reason };
-    }
-    case "diff": {
-      if (!isId(id)) return use(`/${name}-diff T-5, or /${name}-diff T-5 <file>`);
-      const file = s.replace(/^\S+\s*/, "").trim();
-      return file ? { kind: "diff", id: normId(id), file } : { kind: "diff", id: normId(id) };
-    }
     case "scout": {
       if (!words.length) return { kind: "scouts" };
       if (words.length === 1) return { kind: "scout", name: id };
@@ -54586,8 +54517,6 @@ function parseCommand(command, args, current = "auto", name = DEFAULT_NAME) {
       }
       return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, model <model|none>, findings <auto|backlog|default>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`);
     }
-    case "mode":
-      return parseModeCommand(s, current, name);
     case "settings": {
       const defWord = (id ?? "").toLowerCase();
       if (defWord === "role" || defWord === "type") {
@@ -54610,12 +54539,13 @@ function parseCommand(command, args, current = "auto", name = DEFAULT_NAME) {
       if (defWord === "project") {
         const rest = s.replace(/^\S+\s+\S+\s+\S+\s*/, "").trim();
         const which = (words[2] ?? "").toLowerCase();
-        if (words.length >= 4 && (which === "test_sets" || which === "test_commands")) {
+        if (words.length >= 4 && which === "test_sets") {
           const r = parseSettingValue(which, rest);
           return r.ok ? { kind: "set", setting: which, input: { project: words[1], ...r.input } } : { kind: "bad", message: r.message };
         }
-        return use(`/${name}-settings project <name> test_sets <JSON list or none> or project <name> test_commands <command, JSON list or none>`);
+        return use(`/${name}-settings project <name> test_sets <JSON list or none>`);
       }
+      if (defWord === "sound" && words.length === 1) return { kind: "set", setting: "notify", input: { play_sound: true } };
       if (defWord === "git") return words.length === 2 && words[1].toLowerCase() === "check" ? { kind: "check-git" } : words.length === 2 && words[1].toLowerCase() === "setup" ? { kind: "setup-git" } : use(`/${name}-settings git setup (git init on main if there is no repo, a .gitignore and a first commit; never pushes), or /${name}-settings git check (look at git again)`);
       if (defWord === "orgmem") {
         const n = Number(words[2]);
@@ -54633,8 +54563,7 @@ function parseCommand(command, args, current = "auto", name = DEFAULT_NAME) {
     case "enable":
       return s ? use(`/${name}-enable (turn ${name} on in this window)`) : { kind: "enable" };
     case "init":
-      if (s.toLowerCase() === "git") return { kind: "init", git: true };
-      return s ? use(`/${name}-init [git] (set up ${name} in this folder, like the git command that starts a repo; "git" also sets up git here when this folder has no repo of its own)`) : { kind: "init" };
+      return s ? use(`/${name}-init (set up ${name} in this folder; set up git afterwards with the board's Set up git button, /${name}-settings git setup, or ask the lead)`) : { kind: "init" };
     case "drive":
       return s ? use(`/${name}-drive (make this session drive the board)`) : { kind: "drive" };
   }
@@ -54645,7 +54574,7 @@ function statText(id, files, name = DEFAULT_NAME) {
   const w = Math.max(...files.map((f) => f.file.length));
   const add = files.reduce((n, f) => n + f.added, 0);
   const del = files.reduce((n, f) => n + f.removed, 0);
-  return [`${id} changes ${files.length} ${files.length === 1 ? "file" : "files"} (+${add} -${del})${files.some((f) => f.edited) ? ` ${YOUR_EDITS}` : ""}:`, ...files.map((f) => `  ${f.file.padEnd(w)}  ${statCount(f)}`), `One file in full: /${name}-diff ${id} <file>`].join("\n");
+  return [`${id} changes ${files.length} ${files.length === 1 ? "file" : "files"} (+${add} -${del})${files.some((f) => f.edited) ? ` ${YOUR_EDITS}` : ""}:`, ...files.map((f) => `  ${f.file.padEnd(w)}  ${statCount(f)}`), `One file in full: /${name}-task ${id} diff <file>`].join("\n");
 }
 var NEEDS_YOU = ["review", "waiting", "failed"];
 var asksMoreTime = (t) => t.status === "doing" && !!t.live?.time_ask;
@@ -54976,7 +54905,7 @@ function scoutWhyNot(s, o, name = DEFAULT_NAME) {
   if (!o.driving) return `scouts run in the session that drives the board; run /${name}-scout ${s.name} there`;
   if (!o.gitOk) return "git isn't set up in this folder yet (no repo or no commit); nothing runs until it is";
   if (!o.on) return offAnswer(name);
-  if (o.mode === "paused") return `the board is paused, so no scout runs; start work again with /${name}-mode review or /${name}-mode auto`;
+  if (o.mode === "paused") return `the board is paused, so no scout runs; start work again with /${name}-settings mode review or /${name}-settings mode auto`;
   if (o.plan) return planScoutText(s.name);
   return "";
 }
@@ -55668,8 +55597,9 @@ var checkerChangedFiles = (changed) => {
   const shown = changed.slice(0, CHECKER_FILES_MAX).map((f) => `  ${f}`);
   return [...shown, ...changed.length > CHECKER_FILES_MAX ? [`  \u2026 and ${changed.length - CHECKER_FILES_MAX} more (run git diff --name-only for all)`] : []].join("\n");
 };
-function checkerTestsText(name, commands) {
-  const where = commands.length ? `${name} runs the project's test commands once, in the merge queue, after you` : `no test commands are set for this project, so nothing runs its tests in the merge queue after you; still, don't look for them`;
+function checkerTestsText(name, commands, hasSets = false, unknownSets) {
+  const named = (unknownSets ?? []).filter((s) => s.commands.some((c) => c.trim()));
+  const where = named.length ? `${name} runs the project's test sets in the merge queue after you (${named.map((s) => `"${s.name}" ${whenOf(s).length ? `only if the change touches ${whenWords(s)}` : "always"}`).join("; ")})` : commands.length ? `${name} runs the project's test commands once, in the merge queue, after you` : hasSets ? `no test set matches this change, so no tests run after you in the merge queue; check the tests yourself by reading them, and don't run them` : `no test commands are set for this project, so nothing runs its tests in the merge queue after you; still, don't look for them`;
   return `Don't run the project's own tests (its test files or test commands): ${where}. Check the change with your own throwaway probe tests and scripts (in .scratch/ or /tmp) instead, and say a new test would pass without the change only where your own probe shows it.`;
 }
 var checkerPrompt = (v, task) => {
@@ -57369,7 +57299,7 @@ function liveLegend(width) {
   return wrapLine(LIVE_LEGEND, Math.max(1, Math.floor(width)));
 }
 var LIVE_IDLE = {
-  paused: "Paused: nothing starts. /symcc-mode auto starts work again.",
+  paused: "Paused: nothing starts. /symcc-settings mode auto starts work again.",
   fresh: "No tasks yet. Tell the lead what you want built.",
   done: "All done",
   next: "Tell the lead what's next"
@@ -58497,7 +58427,7 @@ function boardText(b, nowMs, where, name = DEFAULT_NAME, offsetMin = localOffset
   const s = boardSections(b.tasks, nowMs ?? NaN, offsetMin);
   const closed = [...s.today, ...s.days.flatMap((g) => g.tasks)];
   const all = [...s.open, ...s.backlog, ...closed];
-  const head = `${modeText(modeOf(b))} \xB7 tests: ${testsWithSets(b.test_commands, b.test_sets)} \xB7 up to ${b.max_parallel} at once \xB7 a worker may run ${b.max_minutes} min \xB7 ${b.auto_retries} auto retries on failing tests`;
+  const head = `${modeText(modeOf(b))} \xB7 tests: ${testsHeader(b.test_sets)} \xB7 up to ${b.max_parallel} at once \xB7 a worker may run ${b.max_minutes} min \xB7 ${b.auto_retries} auto retries on failing tests`;
   const search = filter.search?.trim() ?? "";
   let body;
   if (filter.status?.length || search || filter.limit !== void 0 || filter.sort) {
@@ -58577,6 +58507,26 @@ async function manifestVersion(fs, root) {
 async function gitRepoRoot(run2, cwd) {
   const r = await run2(["git", "rev-parse", "--show-toplevel"], { cwd, timeoutMs: 15e3 });
   return r.exitCode === 0 && r.stdout.trim() ? { root: r.stdout.trim() } : null;
+}
+var UNIX_TOOLS = /* @__PURE__ */ new Set(["mkdir", "rm", "mv", "cp", "sh", "grep", "du", "dd", "uname", "diff"]);
+var NEEDS_GIT_TOOLS = "symcc on Windows needs Git for Windows' tools (mkdir, rm, mv, sh); install Git for Windows";
+async function gitUsrBin(run2) {
+  const r = await run2(["git", "--exec-path"], { timeoutMs: 15e3 }).catch(() => null);
+  const m = r && r.exitCode === 0 ? /^(.*?)[\\/]+[^\\/]+[\\/]+libexec[\\/]+git-core[\\/]*$/i.exec(r.stdout.trim()) : null;
+  return m?.[1] !== void 0 ? `${m[1].replace(/\//g, "\\")}\\usr\\bin` : null;
+}
+function withWindowsTools(run2, platform = globalThis.process?.platform ?? "") {
+  if (platform !== "win32") return run2;
+  let usrBin;
+  return async (argv, init) => {
+    const tool = argv[0]?.toLowerCase();
+    if (!tool || !UNIX_TOOLS.has(tool)) return run2(argv, init);
+    const dir = await (usrBin ??= gitUsrBin(run2));
+    if (!dir) throw new Error(NEEDS_GIT_TOOLS);
+    return run2([`${dir}\\${tool}.exe`, ...argv.slice(1)], init).catch((err) => {
+      throw /ENOENT|not found/i.test(String(err?.message ?? err)) ? new Error(NEEDS_GIT_TOOLS) : err;
+    });
+  };
 }
 
 // ../../hooks/core/path-guard.ts
@@ -59554,12 +59504,18 @@ function branchBlock(view, facts, nowMs, width, project) {
 // ../../hooks/core/test-sets-page.ts
 var TEST_SET_FIELD_HELP = {
   name: "a short name for the set",
-  when: 'file patterns, comma-separated: a folder with a trailing slash ("site/") or one file ("README.md"); empty: always',
+  when: `file patterns like a task's files, comma-separated: a folder ("site/"), a file ("README.md") or a glob ("src/**/*.ts"); empty: always`,
   commands: `shell commands, one per line or comma-separated, up to ${MAX_TEST_COMMANDS}`
 };
 
-// ../../hooks/core/test-commands-page.ts
-var RAW_TEST_COMMANDS_HELP = `the whole list as JSON, like ["npm test", "npm run lint"] (up to ${MAX_TEST_COMMANDS}); one line is one command; none or empty clears them`;
+// ../../hooks/core/process-shared.ts
+function processShared(key, isIt, make) {
+  const g = globalThis;
+  if (!isIt(g[key])) g[key] = make();
+  return g[key];
+}
+var isSet = (x) => x instanceof Set;
+var isMap = (x) => x instanceof Map;
 
 // ../../hooks/app/state.ts
 var noPanel = {
@@ -59569,7 +59525,7 @@ var noPanel = {
   updateTab: async () => void 0,
   readScoutOpen: async () => "",
   updateScoutOpen: async () => void 0,
-  readView: async () => ({ tasks: [], working: [], scouts: [], mode: "auto", test_commands: [] }),
+  readView: async () => ({ tasks: [], working: [], scouts: [], mode: "auto" }),
   updateView: async () => void 0
 };
 function panelOf(host) {
@@ -59658,7 +59614,7 @@ var startS = () => ({
   /** board.json's mtime (ms) when this session last loaded or saved it; publish copies it to boardMtime (T-431) */
   readMtime: null,
   beat: null,
-  /** the Settings view's edit box (numbers, test_commands): which setting, what is typed, the last error */
+  /** the Settings view's edit box (numbers): which setting, what is typed, the last error */
   settingEdit: null,
   /** the Settings view's pick list (mode, notify): which setting and its choices */
   settingPick: null,
@@ -59770,17 +59726,22 @@ var DRIVING_MOVED = "stopped: driving moved to another session";
 var movedAgents = /* @__PURE__ */ new Set();
 var MOVED_REFUSED_KEY = "__symccMovedRefused";
 function movedRefused() {
-  const g = globalThis;
-  if (!(g[MOVED_REFUSED_KEY] instanceof Set)) g[MOVED_REFUSED_KEY] = /* @__PURE__ */ new Set();
-  return g[MOVED_REFUSED_KEY];
+  return processShared(MOVED_REFUSED_KEY, isSet, () => /* @__PURE__ */ new Set());
 }
 var HALTED_KEY = "__symccHalted";
 var HALTED_MAX = 500;
 function haltedAnywhere() {
-  const g = globalThis;
-  if (!(g[HALTED_KEY] instanceof Set)) g[HALTED_KEY] = /* @__PURE__ */ new Set();
-  return g[HALTED_KEY];
+  return processShared(HALTED_KEY, isSet, () => /* @__PURE__ */ new Set());
 }
+var CHECKING_KEY = "__symccCheckingTries";
+function checkingTries() {
+  return processShared(CHECKING_KEY, isMap, () => /* @__PURE__ */ new Map());
+}
+var checkingKey = (id, attempts) => `${id}#${attempts}`;
+var checkedAnywhere = (id, attempts, at3) => {
+  const e = checkingTries().get(checkingKey(id, attempts));
+  return !!e && e.until > at3 && e.held();
+};
 function rememberHalted(agentId) {
   const s = haltedAnywhere();
   if (s.has(agentId)) return;
@@ -59803,6 +59764,7 @@ async function halt(host, agentId, why2) {
 }
 var reminded = /* @__PURE__ */ new Map();
 var sizeNotes = /* @__PURE__ */ new Map();
+var saveProblem = { reason: "", told: false };
 var scoutState = /* @__PURE__ */ new Map();
 var timers = [];
 var beats = /* @__PURE__ */ new Set();
@@ -60972,7 +60934,7 @@ async function manageText(host, k, a) {
   const p = defNamed(project, asked);
   const name = b?.name ?? p?.name ?? k.newName(asked);
   const file = `${dir}/${name}.md`;
-  const hasFile2 = await host.fs.exists(path(file)).catch(() => false);
+  const hasFile = await host.fs.exists(path(file)).catch(() => false);
   const source = defSource(name, builtIn, project);
   const cur = p ?? b;
   if (action === "list") return cur && source ? k.oneText(cur, source, source === "built-in" ? k.builtInFile(name) : file) : `no ${noun} named ${asked} (${have()})`;
@@ -60995,26 +60957,26 @@ async function manageText(host, k, a) {
     return { ok: true, text: `${said}; it counts ${k.counts}` };
   };
   if (action === "reset") {
-    if (!b) return p || hasFile2 ? `${name} is your own ${noun}, not a built-in one: use action "remove" to delete it (ask the owner first)` : `no ${noun} named ${asked} (${have()})`;
-    if (!hasFile2) return `${name} is already the built-in ${noun}`;
+    if (!b) return p || hasFile ? `${name} is your own ${noun}, not a built-in one: use action "remove" to delete it (ask the owner first)` : `no ${noun} named ${asked} (${have()})`;
+    if (!hasFile) return `${name} is already the built-in ${noun}`;
     const err2 = await rm3();
     return err2 || await done(`${name} is the built-in ${noun} again (your version ${file} is deleted)`);
   }
   if (action === "remove") {
     if (b) return `${name} is a built-in ${noun} and can't be removed: use action "reset" to undo your changes, or "off" to turn it off`;
-    if (!hasFile2) return `no ${noun} named ${asked} (${have()})`;
+    if (!hasFile) return `no ${noun} named ${asked} (${have()})`;
     const err2 = await rm3();
     return err2 || await done(`removed ${noun} ${name} (your file ${file} is deleted)`);
   }
   if (action === "add") {
     if (broke) return `${broke.file} is already there but can't be read: ${broke.reason}. Fix the file, or use ${b ? "reset to go back to the built-in" : "remove to delete it"} first.`;
-    if (cur || hasFile2) return `a ${noun} named ${name} already exists; use action "edit" to change it`;
+    if (cur || hasFile) return `a ${noun} named ${name} already exists; use action "edit" to change it`;
     const description2 = typeof a.description === "string" ? a.description.trim() : "";
     if (!description2) return k.noDescription;
     const err2 = await save(k.added(a, description2));
     return err2 || await done(`added ${noun} ${name} (${file})`);
   }
-  if (hasFile2 && !p) {
+  if (hasFile && !p) {
     const text3 = await host.fs.read(path(file)).catch(() => "");
     const why2 = k.skipReason(name, typeof text3 === "string" ? text3 : "") ?? "it can not be used";
     return `${file} can't be read as a ${noun}: ${why2}. Fix the file, or use ${b ? "reset to go back to the built-in" : "remove to delete it"}.`;
@@ -61715,6 +61677,7 @@ ${r.stderr}`) };
     })();
     if (failed2) return failed2;
   }
+  const noTests = testSetsOf(b, t).length ? "; no test set matched this change" : "; no test command set";
   const passed = skipped ? `; ${testsSkippedText(tree)}` : "; tests passed";
   const flag = testsWithChangesOf(b);
   const size = await sizeOf($, main2, candidate, repo);
@@ -61722,7 +61685,7 @@ ${r.stderr}`) };
   const flagged = untested ? { untested } : {};
   const saved = skipped ? testsOn(void 0, true) : ranNow2 ? testsOn() : {};
   if (noVerdict) return { ok: true, review: true, noVerdict, ...size ? { size } : {}, ...flagged, ...saved, detail: `checks passed, but ${noVerdict}; ready for review, nothing merged yet` };
-  if (mode === "finish" && (needsReview(b, t) || untested && flag === "review")) return { ok: true, review: true, ...size ? { size } : {}, ...flagged, ...saved, detail: `checks passed${cmds.length ? passed : "; no test command set"}; ready for review, nothing merged yet${untested ? ` (${untested})` : ""}` };
+  if (mode === "finish" && (needsReview(b, t) || untested && flag === "review")) return { ok: true, review: true, ...size ? { size } : {}, ...flagged, ...saved, detail: `checks passed${cmds.length ? passed : noTests}; ready for review, nothing merged yet${untested ? ` (${untested})` : ""}` };
   const s = stopped4();
   if (s) return s;
   if (!await branchExists($, target, repo)) return goneResult(target);
@@ -61731,7 +61694,7 @@ ${r.stderr}`) };
   const moved = await timed($, `${t.id} merge`, () => moveTarget((args) => git($, args, repo), { target, id: t.id, from: main2, to: candidate, checkedOut: current === target, note: `${S.N.name} ${t.id}`, skipDir: S.N.dir, action: mode === "approve" ? "approve" : "retry" }));
   if (!moved.ok && !await branchExists($, target, repo)) return goneResult(target);
   if (!moved.ok) return { ok: false, detail: moved.detail, ...moved.reason ? { reason: moved.reason } : {}, ...moved.blocked ? { blocked: moved.blocked } : {}, ...moved.detail === movedText(target) ? { moved: true } : {} };
-  const tests = !cmds.length ? "; no test command set" : skipped || testsRun ? passed : "";
+  const tests = !cmds.length ? noTests : skipped || testsRun ? passed : "";
   let notes = [];
   if (researchNotes(changed).length) {
     const n = await git($, ["diff", "--name-only", "--no-renames", "-z", "--diff-filter=AM", main2, candidate], repo);
@@ -61814,10 +61777,13 @@ var investigationValues = (t, dir) => ({
   },
   ask_more: askedMore(t) ? " The owner asked more on an earlier answer (above): hand back your complete answer, the whole updated text with the earlier answer and your new findings put together, not only what changed. It must read on its own, without the earlier answer." : ""
 });
-function workerTestText(name, commands) {
+function workerTestText(name, sets) {
+  const commands = [...new Set(sets.flatMap((s) => s.commands).map((c) => c.trim()).filter(Boolean))];
   if (!commands.length) return "There is no test command; keep the change small and correct.";
-  const list3 = commands.map((c) => `  ${c}`).join("\n");
-  return `These test commands must pass. ${name} runs them all, each one on its own from your folder, before merging, and sends you the output if any fail:
+  const conditional = sets.some((s) => whenOf(s).length);
+  const list3 = conditional ? sets.filter((s) => s.commands.some((c) => c.trim())).map((s) => `  Set "${s.name}" (${whenOf(s).length ? `runs only if the change touches ${whenWords(s)}` : "always runs"}):
+${s.commands.filter((c) => c.trim()).map((c) => `    ${c.trim()}`).join("\n")}`).join("\n") : commands.map((c) => `  ${c}`).join("\n");
+  return `${conditional ? "These test sets must pass when they run" : "These test commands must pass"}. ${name} runs ${conditional ? "the ones that apply to your change" : "them all"}, each one on its own from your folder, before merging, and sends you the output if any fail:
 ${list3}
 While you work, run only what checks your change: the tests for the files you changed (find the narrowest way the project offers, e.g. one test file), plus the type check if the project has a cheap one. Don't run the full commands at the end "to be sure"; ${name} does that.`;
 }
@@ -61826,7 +61792,7 @@ var changeValues = (t, b, dir) => ({
   // the host's words for its file tools (see HostWords), so the prompt names no host's tools itself
   file_tools: S.W.fileTools,
   files: `Files you may change: ${filesBody(t.files)}`,
-  test_command: workerTestText(S.N.name, testCommandsOf(b, t))
+  test_command: workerTestText(S.N.name, testSetsOf(b, t))
 });
 
 // ../../hooks/app/events.ts
@@ -62087,6 +62053,16 @@ async function applyDebrief(host, agentId, d, run2) {
 var STOPPED_AGAIN = "it was stopped; a new checker starts";
 var checkerName = (name, id) => agentSafeName(`${name}-${id}-checker`);
 async function runChecker($, t, b, dir, stop = () => void 0, tryLater) {
+  const key = checkingKey(t.id, t.attempts);
+  const mark = { until: Date.now() + (b.max_minutes + 1) * 6e4, held: () => busyHere(t.id) || [...checkerRuns.values()].some((r) => r.task === t.id) };
+  checkingTries().set(key, mark);
+  try {
+    return await runCheckerOn($, t, b, dir, stop, tryLater);
+  } finally {
+    if (checkingTries().get(key) === mark) checkingTries().delete(key);
+  }
+}
+async function runCheckerOn($, t, b, dir, stop, tryLater) {
   const adopted = adoptedCheckers.get(t.id);
   adoptedCheckers.delete(t.id);
   const held = adopted ? checkerRuns.get(adopted.id)?.held : void 0;
@@ -62102,8 +62078,9 @@ async function runChecker($, t, b, dir, stop = () => void 0, tryLater) {
     const role = findRole(roles, CHECKER_ROLE);
     const d = await git($, ["diff", "--no-color", "--no-ext-diff", "--no-renames", `refs/heads/${into}...HEAD`], dir).catch(() => null);
     const n = await git($, ["diff", "--name-only", "--no-renames", "-z", `refs/heads/${into}...HEAD`], dir).catch(() => null);
-    const changed = n && n.exitCode === 0 ? n.stdout.split("\0").filter(Boolean) : [];
-    const tests = checkerTestsText(S.N.name, testCommandsOf(b, t));
+    const known = !!n && n.exitCode === 0;
+    const changed = known ? n.stdout.split("\0").filter(Boolean) : [];
+    const tests = checkerTestsText(S.N.name, testCommandsFor(b, t, changed), testSetsOf(b, t).length > 0, known ? void 0 : testSetsOf(b, t));
     const facts = { ...changeValues(t, b, dir), test_command: tests };
     const prompt = checkerPrompt({ name: S.N.name, task_id: t.id, title: t.title, branch: taskBranch(t), folder: dir, details: t.details, into, role: roleSection(role, facts, t), kind_name: t.kind ?? "change", diff: checkerDiff(d && d.exitCode === 0 ? d.stdout : ""), changed_files: checkerChangedFiles(changed), tests, org_mem: await orgMemText($, find(b, t.id)?.project), learned: learnedAsk($) }, t);
     const early = stop();
@@ -62161,11 +62138,14 @@ async function runChecker($, t, b, dir, stop = () => void 0, tryLater) {
   });
   await markChecker($, t, agentId, true);
   const end2 = await ended;
+  const now1 = await load($).then((b2) => find(b2, t.id), () => void 0);
+  const replacedId = now1 && now1.status === "doing" && now1.attempts === t.attempts ? checkerIdOf(now1) : void 0;
+  const replaced = replacedId !== void 0 && replacedId !== agentId;
   await markChecker($, t, agentId, false);
   await cleanFolder($, dir);
   const back = await putBack($, dir, saved);
   const handBack = end2.answer ? handBackEnd(end2.answer) : void 0;
-  const bySymcc = !overTime && (stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId) || handBack === "stopped");
+  const bySymcc = !overTime && (replaced || stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId) || handBack === "stopped");
   if (bySymcc) {
     const own = end2.answer === null && end2.why ? end2.why : void 0;
     const late = own ? void 0 : stop();
@@ -62340,53 +62320,52 @@ async function systemOf(host) {
   const w = await run(host, ["cmd", "/c", "ver"]);
   return w && w.exitCode === 0 && /windows/i.test(String(w.stdout ?? "")) ? "windows" : "other";
 }
-function hasProgram(host, system, name) {
-  return system === "windows" ? okRun(host, ["where", name]) : okRun(host, ["sh", "-c", 'command -v "$1" >/dev/null 2>&1', "sh", name]);
-}
-function hasFile(host, path3) {
-  return okRun(host, ["test", "-f", path3]);
+var UNIX_PROGRAMS = ["say", "afplay", "spd-say", "espeak-ng", "espeak", "paplay", "canberra-gtk-play", "aplay"];
+async function unixPrograms(host, names2) {
+  const r = await run(host, ["sh", "-c", 'for p in "$@"; do command -v "$p" >/dev/null 2>&1 && echo "$p"; done; exit 0', "sh", ...names2]);
+  return new Set(r && r.exitCode === 0 ? String(r.stdout ?? "").split("\n").map((l) => l.trim()).filter(Boolean) : []);
 }
 async function setFiles(host, sets, file) {
-  const has2 = /* @__PURE__ */ new Map();
-  const ok = async (name) => {
-    if (!has2.has(name)) has2.set(name, await hasFile(host, file(name)));
-    return has2.get(name);
-  };
+  const names2 = [...new Set(Object.values(sets).flat())];
+  const found = await Promise.all(names2.map((n) => host.fs.exists(file(n)).catch(() => false)));
+  const has2 = new Map(names2.map((n, i) => [n, found[i]]));
+  const ok = (name) => has2.get(name);
   const [done1, needs1] = sets[1];
-  if (!await ok(done1)) return null;
-  const base = [done1, await ok(needs1) ? needs1 : done1];
+  if (!ok(done1)) return null;
+  const base = [done1, ok(needs1) ? needs1 : done1];
   const out = {};
   for (const set of SOUND_SETS) {
     const [done, needs] = sets[set];
-    out[set] = [await ok(done) ? done : base[0], await ok(needs) ? needs : base[1]];
+    out[set] = [ok(done) ? done : base[0], ok(needs) ? needs : base[1]];
   }
   return out;
 }
 var pick = (files, set, needs) => (files[set] ?? files[1])[needs ? 1 : 0];
 async function findPlayers(host) {
-  const system = await systemOf(host);
+  const [system, found] = await Promise.all([systemOf(host), unixPrograms(host, UNIX_PROGRAMS)]);
+  const hasProgram = async (name) => system === "windows" ? okRun(host, ["where", name]) : found.has(name);
   const voice = [];
   const sound = [];
   if (system === "mac") {
-    if (await hasProgram(host, system, "say")) voice.push((text3) => ({ argv: ["say", "-r", "200", text3] }));
-    const mac = await hasProgram(host, system, "afplay") ? await setFiles(host, MAC_SETS, (n) => `${MAC_SOUNDS}/${n}.aiff`) : null;
+    if (await hasProgram("say")) voice.push((text3) => ({ argv: ["say", "-r", "200", text3] }));
+    const mac = await hasProgram("afplay") ? await setFiles(host, MAC_SETS, (n) => `${MAC_SOUNDS}/${n}.aiff`) : null;
     if (mac) sound.push((_, needs, set) => ({ argv: ["afplay", `${MAC_SOUNDS}/${pick(mac, set, needs)}.aiff`] }));
   } else if (system === "linux") {
-    if (await hasProgram(host, system, "spd-say")) voice.push((text3) => ({ argv: ["spd-say", "-w", text3] }));
-    if (await hasProgram(host, system, "espeak-ng")) voice.push((text3) => ({ argv: ["espeak-ng", text3] }));
-    if (await hasProgram(host, system, "espeak")) voice.push((text3) => ({ argv: ["espeak", text3] }));
-    const paplay = await hasProgram(host, system, "paplay");
-    const canberra = await hasProgram(host, system, "canberra-gtk-play");
+    if (await hasProgram("spd-say")) voice.push((text3) => ({ argv: ["spd-say", "-w", text3] }));
+    if (await hasProgram("espeak-ng")) voice.push((text3) => ({ argv: ["espeak-ng", text3] }));
+    if (await hasProgram("espeak")) voice.push((text3) => ({ argv: ["espeak", text3] }));
+    const paplay = await hasProgram("paplay");
+    const canberra = await hasProgram("canberra-gtk-play");
     const oga = paplay || canberra ? await setFiles(host, FD_SETS, (n) => `${FD_SOUNDS}/${n}.oga`) : null;
     if (oga && paplay) sound.push((_, needs, set) => ({ argv: ["paplay", `${FD_SOUNDS}/${pick(oga, set, needs)}.oga`] }));
     if (canberra) {
       const names2 = oga ?? Object.fromEntries(SOUND_SETS.map((s) => [s, FD_SETS[1]]));
       sound.push((_, needs, set) => ({ argv: ["canberra-gtk-play", "-i", pick(names2, set, needs)] }));
     }
-    const wav = await hasProgram(host, system, "aplay") ? await setFiles(host, FD_SETS, (n) => `${FD_SOUNDS}/${n}.wav`) : null;
+    const wav = await hasProgram("aplay") ? await setFiles(host, FD_SETS, (n) => `${FD_SOUNDS}/${n}.wav`) : null;
     if (wav) sound.push((_, needs, set) => ({ argv: ["aplay", "-q", `${FD_SOUNDS}/${pick(wav, set, needs)}.wav`] }));
   } else if (system === "windows") {
-    if (await hasProgram(host, system, "powershell")) {
+    if (await hasProgram("powershell")) {
       voice.push((text3) => ({ argv: [...PS, WIN_SPEAK], env: { [WIN_TEXT_VAR]: text3 } }));
       sound.push((_, needs, set) => {
         const i = needs ? 1 : 0;
@@ -62474,6 +62453,26 @@ async function sayNext(host) {
     S.saying = false;
   }
   if (sayQueue.length) void sayNext(host);
+}
+async function playBoardSound(host, notify) {
+  try {
+    if (await muted(host)) return { line: "sound is muted", play: null };
+    const can = await playable(host);
+    const n = notifyOf({ notify }, can);
+    if (n === "off") return { line: "sound is off", play: null };
+    if (!canPlay(n, can)) return { line: unplayableNote(n, can), play: null };
+    const set = notifySet(n) ?? soundSetFor(S.root);
+    const project = spokenProject(S.root);
+    const text3 = project ? `${S.N.name}: ${project}` : S.N.name;
+    for (const make of (await players(host))[notifyKind(n)]) {
+      const c = make(text3, false, set);
+      const r = await host.run(c.argv, { timeoutMs: 1e4, ...c.env ? { env: c.env } : {} }).catch(() => null);
+      if (r && r.exitCode === 0) return { line: "", play: c };
+    }
+    return { line: `could not play ${n} here`, play: null };
+  } catch {
+    return { line: "could not play the sound here", play: null };
+  }
 }
 async function playSample(host, set) {
   if (!SOUND_SETS.includes(set) || await muted(host)) return null;
@@ -62759,7 +62758,7 @@ async function addProject($, name, rawPath, tests) {
   if ("error" in c) return c;
   const b = await load($);
   const same2 = Object.entries(b.projects ?? {}).find(([, p]) => p.path === c.top);
-  const withTests = (n) => (x) => [tests ? applyProjectSettings(x, n, { test_commands: tests }).board : x, null];
+  const withTests = (n) => (x) => [tests ? applyProjectSettings(x, n, { test_sets: tests }).board : x, null];
   if (same2) {
     if (tests) await change($, withTests(same2[0]));
     return { text: `${c.top} is already the project ${same2[0]}${tests ? "; test commands saved" : ""}` };
@@ -62775,8 +62774,8 @@ async function addProject($, name, rawPath, tests) {
   const saved = await savePath($, b, chosen, c.top, null);
   if ("error" in saved) return saved;
   if (tests) await change($, withTests(chosen));
-  const kept = tests ? (await load($)).projects?.[chosen]?.test_commands ?? [] : [];
-  return { text: `project ${chosen} added: ${c.top}${kept.length ? `; tests: ${kept.join(", ")}` : ""}${await clashWarning($, chosen)}` };
+  const kept = tests ? (await load($)).projects?.[chosen]?.test_sets ?? [] : [];
+  return { text: `project ${chosen} added: ${c.top}${kept.length ? `; tests: ${kept.map((s) => s.name).join(", ")}` : ""}${await clashWarning($, chosen)}` };
 }
 async function changeProjectPath($, name, rawPath) {
   const b = await load($);
@@ -63495,7 +63494,7 @@ function ranOverText(t, min, retries) {
   if (t.status === "failed") return `\u2717 ${t.id} "${t.title}" failed: its checking and merging ran over ${min} minutes and was stopped, and it has no automatic retries left; nothing was merged. Its folder and branch are kept. Look at why the test commands are so slow or hang, then ${S.N.name} retry ${t.id}.`;
   return `${t.id} "${t.title}": its checking and merging ran over ${min} minutes and was stopped, so it counts as a failed try; retrying on its own (${t.test_tries ?? 1} of ${retries}), its folder and branch kept. Nothing to do unless it keeps running over.`;
 }
-function everyMs(host, ms4, f) {
+function everyMs(host, ms4, f, survivesEnd = false) {
   try {
     const t = host.clock.every(ms4, f);
     const beat = {
@@ -63504,7 +63503,7 @@ function everyMs(host, ms4, f) {
         t.cancel();
       }
     };
-    beats.add(beat);
+    if (!survivesEnd) beats.add(beat);
     return beat;
   } catch {
     return null;
@@ -63827,29 +63826,6 @@ function resetTestSetsView() {
   clearTestSetsBoxes();
 }
 
-// ../../hooks/app/test-commands.ts
-var testCommandsView = {
-  list: false,
-  open: null,
-  draft: "",
-  adding: null,
-  raw: null,
-  confirmDelete: false,
-  error: ""
-};
-function clearTestCommandsBoxes() {
-  testCommandsView.open = null;
-  testCommandsView.draft = "";
-  testCommandsView.adding = null;
-  testCommandsView.raw = null;
-  testCommandsView.confirmDelete = false;
-  testCommandsView.error = "";
-}
-function resetTestCommandsView() {
-  testCommandsView.list = false;
-  clearTestCommandsBoxes();
-}
-
 // ../../hooks/app/open.ts
 async function resetPane($, which, task = "") {
   await updateOpened($, () => task);
@@ -63857,7 +63833,6 @@ async function resetPane($, which, task = "") {
   resetRoleView();
   resetKindView();
   resetTestSetsView();
-  resetTestCommandsView();
   resetOrgMemView();
   await updateScoutOpen($, () => "");
   await updateTab($, () => which);
@@ -63977,7 +63952,7 @@ async function setSymcc(host, on) {
     if (!open) await openPane(host, { tab: "live", focus: false, quiet: true });
   }
   if (!before) tellLead(host, `The owner enabled ${S.N.name} again with /${S.N.name}-enable. You are the lead again; the board is in mode ${modeOf(b)}.`);
-  const paused = modeOf(b) === "paused" ? ` ${S.N.name} itself is enabled, but the board is paused, so no work starts; start work with /${S.N.name}-mode review or /${S.N.name}-mode auto.` : "";
+  const paused = modeOf(b) === "paused" ? ` ${S.N.name} itself is enabled, but the board is paused, so no work starts; start work with /${S.N.name}-settings mode review or /${S.N.name}-settings mode auto.` : "";
   return `${S.N.name} is ${before ? "already " : ""}enabled, in mode ${settingShown("mode", modeOf(b))}: ${modeText(modeOf(b))}.${paused}`;
 }
 async function stopForQuit(host, why2) {
@@ -64085,7 +64060,7 @@ async function markMerged($, id, by) {
 
 // ../../hooks/core/task-list.ts
 var NO_OPEN_TASKS = "No open tasks.";
-var tasksHint = (name = DEFAULT_NAME) => `/${name}-board opens the board \xB7 /${name}-task T-n opens one task`;
+var tasksHint = (name = DEFAULT_NAME) => `/${name} opens the board \xB7 /${name}-task T-n opens one task`;
 function tasksCounts(b, nowMs, offsetMin = localOffset(nowMs)) {
   const s = boardSections(b.tasks, nowMs, offsetMin);
   const done = s.today.filter((t) => t.status === "done").length;
@@ -64142,7 +64117,7 @@ function tasksListText(b, nowMs, name = DEFAULT_NAME, width = 80, offsetMin = lo
 }
 
 // ../../hooks/core/live-text.ts
-var statusHint = (name = DEFAULT_NAME) => `/${name}-board opens the board \xB7 /${name}-tasks lists the tasks`;
+var statusHint = (name = DEFAULT_NAME) => `/${name} opens the board \xB7 /${name} tasks lists the tasks`;
 var tryText = (n) => n > 1 ? ` \u21BA${n}` : "";
 function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width = 80, offsetMin = localOffset(nowMs)) {
   const w = Math.max(20, Math.floor(width));
@@ -64462,10 +64437,10 @@ var CHANGE_FIELDS2 = ["title", "details", "add_details", "answer", "files", "aft
 var givenOnly = (a, allowed) => CHANGE_FIELDS2.every((k) => allowed.includes(k) || a[k] === void 0);
 function alreadyAnsweredText(t, a) {
   const earlier = [...t.timeline].reverse().find((l) => l.text.startsWith("the owner answered: "))?.text;
-  const quoted2 = earlier ? `, ${earlier}` : "";
+  const quoted3 = earlier ? `, ${earlier}` : "";
   const others = CHANGE_FIELDS2.filter((k) => k !== "answer" && a[k] !== void 0);
   const also = others.length ? ` The other changes (${others.join(", ")}) were not made either; send them again without answer.` : "";
-  return `${t.id} was already answered (it is ${STATUS_WORD[t.status]} now${quoted2}); nothing changed. To add something, use add_details.${also}`;
+  return `${t.id} was already answered (it is ${STATUS_WORD[t.status]} now${quoted3}); nothing changed. To add something, use add_details.${also}`;
 }
 function priorityIn(a) {
   if (a.order !== void 0) throw new Error("Nothing changed: order is gone; use priority (-20 to 19, lower runs first)");
@@ -64713,22 +64688,21 @@ var MANUAL = (features = ALL_FEATURES) => ({
     web) and reports to the lead, which decides what goes on the board.
   Topics: /${S.N.help} commands \xB7 tasks \xB7 lead \xB7 workers \xB7 scouts \xB7 safety`,
   commands: `Commands
-${features.panel ? `  /${S.N.name} opens everything; /${S.N.name}-WORD does one thing: a plural noun opens a view
-  (tasks), a singular noun acts on one named item (task, scout; with no name, scout opens the scouts), a verb acts
-  (approve, reject, diff), and mode and settings change how the board works. The "board" is
-  the whole panel: tasks, scouts and settings.` : `  /${S.N.name} shows the board as text; /${S.N.name}-WORD does one thing: a plural noun shows a list
-  (tasks), a singular noun acts on one named item (task, scout; with no name, scout lists the scouts), a verb acts
-  (approve, reject, diff), and mode and settings change how the board works.`}
+${features.panel ? `  /${S.N.name} opens everything; /${S.N.name}-WORD does one thing: a singular noun acts on one named item
+  (task, scout; with no name, scout opens the scouts), and settings changes how the board works (the mode is
+  a setting too). The "board" is the whole panel: tasks, scouts and settings.` : `  /${S.N.name} shows the board as text; /${S.N.name}-WORD does one thing: a singular noun acts on one named item
+  (task, scout; with no name, scout lists the scouts), and settings changes how the board works (the mode is
+  a setting too).`}
 ${features.panel ? `  /${S.N.name}                     open the board panel (\u2191\u2193 move, Enter opens, f searches the tasks, t / l / s / c switch views)
-  /${S.N.name}-board               open the board panel (on Live), as /${S.N.name} does
-  /${S.N.name}-board html          write the board as one web page (${S.N.dir}/board.html) and open it
-  /${S.N.name}-tasks               list the open tasks in the chat (what needs you, running, in review,
+  /${S.N.name} html                write the board as one web page (${S.N.dir}/board.html) and open it
+  /${S.N.name} tasks               list the open tasks in the chat (what needs you, running, in review,
                        failed, to do), then the backlog and today's done and dropped counts
   /${S.N.name}-scout               open the panel on the scouts view and reload the scout files` : `  /${S.N.name}                     show the board
-  /${S.N.name}-tasks               list the open tasks (what needs you, running, in review, failed,
+  /${S.N.name} html                write the board as one web page (${S.N.dir}/board.html) and open it
+  /${S.N.name} tasks               list the open tasks (what needs you, running, in review, failed,
                        to do), then the backlog and today's done and dropped counts
   /${S.N.name}-scout               show the scouts and reload the scout files`}
-  /${S.N.name}-status              the Live tab as text in the chat: what needs you, the running
+  /${S.N.name} status              the Live tab as text in the chat: what needs you, the running
                        tasks (step, time, try) and what waits for them, the branches,
                        today's numbers and the newest org-mem notes
   /${S.N.name}-task T-3            ${features.panel ? "open" : "show"} one task
@@ -64738,9 +64712,9 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
                        note (an answered investigation: keep it as a note),
                        run (start it now, even over the agent limit or on a paused
                        board; run anyway when it waits on unfinished tasks)
-  /${S.N.name}-approve T-5         merge a task that is ready for review
-  /${S.N.name}-reject T-5 REASON   send it back to "todo" with the reason
-  /${S.N.name}-diff T-5 [FILE]     the files it changed (+/- lines), or one file's diff
+  /${S.N.name}-task T-5 approve    merge a task that is ready for review
+  /${S.N.name}-task T-5 reject REASON  send it back to "todo" with the reason
+  /${S.N.name}-task T-5 diff [FILE]  the files it changed (+/- lines), or one file's diff
   /${S.N.name}-scout NAME          run a scout now
   /${S.N.name}-scout NAME pause    pause a scout's timer (run now still runs it)
   /${S.N.name}-scout NAME resume   resume a paused scout${features.panel ? " (p on its page does both)" : ""}
@@ -64752,30 +64726,26 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
                        backlog (they wait for you), default (the scout_findings setting)
   /${S.N.name}-scout NAME projects a,b  the projects it looks at (none: every project)
   /${S.N.name}-scout NAME new TEXT make a new scout that does TEXT
-  /${S.N.name}-mode [paused|review|auto]  set the board mode; no word switches review and auto
-                       (from paused, no word goes to review)
+  /${S.N.name}-settings mode paused|review|auto  set the board mode
                        paused: stop every worker and scout now, start nothing new
                        review (shown as approve merge): work runs; finished tasks wait for your approve or reject
                        auto (shown as auto merge): work runs; finished tasks that pass merge on their own
   /${S.N.name}-settings [NAME VALUE]  ${features.panel ? "open the settings view" : "show the settings"}, or set one setting, e.g.
                        /${S.N.name}-settings max_parallel 5 \xB7 /${S.N.name}-settings notify sound 2
-                       /${S.N.name}-settings mode review \xB7 /${S.N.name}-settings test_commands "npm test"
-                       (a typed line is one whole shell command; several go in a list like ["npm test", "npm run lint"];
-                       "none" clears them)
+                       /${S.N.name}-settings mode review \xB7 /${S.N.name}-settings test_minutes 20
+                       (test_sets takes a JSON list of {name, when, commands}; "none" clears them)
                        a value over its limit is cut to it, and the answer says so
   /${S.N.name}-settings role|type NAME on|off|reset|remove|add
                        turn a role or task type on or off, put a built-in one back, remove or add one
   /${S.N.name}-settings role|type NAME edit FIELD VALUE  change one field of it
   /${S.N.name}-settings role|type NAME save {json}  set several fields at once from JSON
+  /${S.N.name}-settings sound  play this board's notify sound once
   /${S.N.name}-settings git setup  git init on main if there is no repo, a .gitignore and a first
                        commit (never pushes)
   /${S.N.name}-settings git check  look at git again
   /${S.N.name}-settings project NAME test_sets JSON|none  one project's own test sets (none clears them)
-  /${S.N.name}-settings project NAME test_commands LIST|none  one project's own test commands (a line, a JSON list, or none)
   /${S.N.name}-settings orgmem delete N [KEY]  delete org-mem note number N
-${features.panel ? "" : `  /${S.N.name}-board               show the board panel where the client has one (OpenCode's terminal);
-                       elsewhere it says there is none
-`}  /${S.N.name}-stats [full|html] [7d|T-1..T-9] [inside]  time and token stats, with bar charts:
+  /${S.N.name}-stats [full|html] [7d|T-1..T-9] [inside]  time and token stats, with bar charts:
                        tasks, worker time, tokens, the whole team (lead, workers, scouts),
                        per task and per try (averages and totals), time per stage, the
                        biggest tasks, how tasks ended, by role, origin and day (all tasks,
@@ -64788,9 +64758,9 @@ ${features.panel ? "" : `  /${S.N.name}-board               show the board panel
   /${S.N.name}-enable              the one on switch: ${S.N.name} on, in this window: turns the project back on
                        if it was disabled and this window on if it was off here, in the mode the
                        board had (it never makes a board)
-  /${S.N.name}-init [git]          set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; in a folder
+  /${S.N.name}-init                set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; in a folder
                        that is not a repo the board is a control center: it works with projects;
-                       /${S.N.name}-init git makes the folder a repo first, if you want that (never a parent folder's repo)
+                       set up git afterwards: the board's Set up git button (g), /${S.N.name}-settings git setup, or tell the lead yes
   /${S.N.name}-drive               make this session drive the board (start workers, merge, run scouts);
                        a session that drives now hands over within 30 s, its running workers
                        restart here without using up a try
@@ -64805,7 +64775,7 @@ ${features.panel ? "" : `  /${S.N.name}-board               show the board panel
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 c settings \xB7 m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify, scout_findings and
-  tests_with_changes open a pick list (notify shows only what this machine can play), numbers and test_commands an edit box
+  tests_with_changes open a pick list (notify shows only what this machine can play), numbers and test_sets an edit box
   \xB7 Cancel (x) or Enter on an empty box leaves it \xB7 b back to the tasks.
 In the panel nothing needs Esc: Enter on an empty text box cancels it (on the search it clears the
   search), and pick lists and pages have a Cancel or Back button. On the board list x clears a search.
@@ -64822,7 +64792,7 @@ In an answered investigation: Done and Keep as a note (adds a docs task) are but
 On the board list: m switches the mode between approve merge and auto merge (never to paused).` : `There is no board panel here: the commands above answer as text, and the lead
   can show the board too ("show the board", "show T-3").`}
 Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
-"set the test command to npm test", "give workers 90 minutes".`,
+"add a test set that runs npm test", "give workers 90 minutes".`,
   tasks: `Tasks
   Fields: title, details (what to do and how we know it works), files (what the worker
   may change; empty = anywhere), after (tasks that must be done first), priority (like
@@ -64865,8 +64835,8 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   and search to narrow the list, and task to see one task with its latest report.
   Each task merges into the branch you were on when it was made (there is no branch
   setting); change merge_into moves one task to another existing branch.
-  settings: test_commands (must pass before a merge), test_sets (more commands that run
-  only when the task changed a matching file, none by default), test_minutes (how many minutes each test
+  settings: test_sets (the commands that must pass before a merge; a set runs when the task
+  changed a file its "when" lists, a set with no "when" always runs; none by default), test_minutes (how many minutes each test
   command may run before merging, 1-120, 10 by default), max_parallel (agents at once, workers and checkers, 1-8),
   max_minutes (a worker running longer makes symcc ask you for more time), auto_retries (new tries on their own
   after failing tests, 2 by default), archive_days (done and dropped tasks older than this
@@ -64900,7 +64870,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   \u2022 Run now (on a task's page, or /${S.N.name}-task T-5 run) starts one at once: even when
     every slot is busy (one over; nothing else starts until back under) or the board is
     paused (only that one starts). One that waits on unfinished tasks asks first.
-  \u2022 A worker gets only its task, its folder, its allowed files and the test commands.
+  \u2022 A worker gets only its task, its folder, its allowed files and the test sets' commands.
     It can't see the board or this chat. It may change git only in its own folder, on its
     own branch (commit, merge, cherry-pick, restore...); push, fetch, pull, other branches,
     worktree, config, tags and stash are refused.
@@ -64943,7 +64913,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   Examples: examples/scouts/ in the plugin.`,
   safety: `Safety
   \u2022 Changes outside a task's files, or that fail the tests, are never merged.
-  \u2022 Review step (optional): in mode review (/${S.N.name}-mode review) or for a task with needs_review,
+  \u2022 Review step (optional): in mode review (/${S.N.name}-settings mode review) or for a task with needs_review,
     finished work that passes waits as "ready for review" (its branch and folder are kept).
     approve runs the same checked merge (brought up to date, scope checked, tests again if it
     had to merge); reject with a reason sends it back to "todo" for a fresh worker.
@@ -64988,7 +64958,7 @@ The project has a shared task board (${S.N.dir}/board.json) that you and the own
 - Pick the task type by the result wanted: project files to merge \u2192 change (or bug, feature, refactor, docs); an answer to read \u2192 investigation; anything else, including work outside the project or "don't merge" / "just make it on my Desktop" \u2192 errand. Never use a plain background agent for work the board can do as an errand.
 - Turn what the owner wants into tasks with ${S.N.name} add (title, details = what to build and how we know it works, files = the narrowest files/folders the worker may change incl. tests, after = tasks that must be done first). Keep tasks small; split big wishes. Every change task's details say how the change will be tested, e.g. "Done when: tests show \u2026" (the test that will check it). A change task whose commit edits code but no test file is flagged before merging (setting tests_with_changes: ask, the default, merges it and tells you "T-5 changed code but no test", so follow up with a test task or ask the owner; review makes it wait for the owner's review; off does nothing). Test files: in a test/, tests/, __tests__/, spec/, e2e/ or cypress/ folder (or a folder ending .Test/.Tests), or with test/spec/e2e/cy as a name part split by . _ or - (a.test.ts, a-test.ts, a.cy.ts), or a name ending in Test/Tests (FooTest.java); latest.ts and run-tests.sh are not tests. Docs: .md/.mdx, README/CHANGELOG/LICENSE names, images/video/audio/fonts, non-code files under docs/ (not docs/build.ts or Notice.tsx). A docs-only change is never flagged.
 - Every ${S.N.name} add must say where the task came from, so it can be traced back: why (one line, required), origin_by, and: for an owner request, request = the owner's words quoted exactly (when those words are a short reply like "yes", quote \u201C<the owner's earlier ask, trimmed>\u201D \u2192 lead: \u201C<your question, short>\u201D \u2192 \u201C<the reply>\u201D); for a scout finding, scout = the scout's name as on the board (e.g. "bugs", not its agent name "${S.N.name}-scout-bugs"); for a split or follow-up, from_task = that task's id (and how: split or follow-up); for something a worker reported, origin_by worker with from_task; for your own idea, origin_by lead. ${S.N.name} also notes what it saw itself (the last owner prompt, the last scout or worker report).
-- Projects are repos anywhere on disk, listed by name and path in the board's project table. Add one only when the owner says yes (like doctor fix): ${S.N.name} settings with path (the repo's top folder; it needs commits and must not be inside a ${S.N.dir} folder) and optionally project (a plain name; without it the folder's name is used, cleaned) and test_commands, all in one call. When a task names a repo that is not on the board, ask the owner one question, e.g. "T-? works in ~/code/api, new to this board. Add it as project api, tests \`npm test\`?" with the choices Yes / Yes, no tests / No; on yes make that one settings call, then add the task. Propose test commands by looking at the repo: package.json scripts.test (\`npm test\`), pytest.ini or pyproject (\`pytest\`), a Makefile test: target (\`make test\`), go.mod (\`go test ./...\`), Cargo.toml (\`cargo test\`), .claude-plugin/ (\`claude plugin test .\`). If the name is taken by another repo the answer suggests <parent folder>-<name> (e.g. work-api): use that. A path already added answers with its existing name. Moving its path works only while none of its open tasks has a copy or branch; project with remove: true is refused while open tasks use it. On a board with projects, give every change task its project (an investigation or errand may have none: it then runs in a plain folder, with no repo, and may read all the projects): the folder name of the repo it changes (project on ${S.N.name} add). The task's files are then relative to that repo (README.md, not client/README.md), and it is worked on, tested and merged in that repo with that project's own test commands. A change across two repos is two tasks, linked with after. A change task with no project is refused on a workspace board; an investigation or errand with none works in a plain folder, reads any project and writes into none (an errand may name outside folders).
+- Projects are repos anywhere on disk, listed by name and path in the board's project table. Add one only when the owner says yes (like doctor fix): ${S.N.name} settings with path (the repo's top folder; it needs commits and must not be inside a ${S.N.dir} folder) and optionally project (a plain name; without it the folder's name is used, cleaned) and test_sets (e.g. [{name: "always", commands: ["npm test"]}]; a set with no when always runs), all in one call. When a task names a repo that is not on the board, ask the owner one question, e.g. "T-? works in ~/code/api, new to this board. Add it as project api, tests \`npm test\`?" with the choices Yes / Yes, no tests / No; on yes make that one settings call, then add the task. Propose test commands by looking at the repo: package.json scripts.test (\`npm test\`), pytest.ini or pyproject (\`pytest\`), a Makefile test: target (\`make test\`), go.mod (\`go test ./...\`), Cargo.toml (\`cargo test\`), .claude-plugin/ (\`claude plugin test .\`). If the name is taken by another repo the answer suggests <parent folder>-<name> (e.g. work-api): use that. A path already added answers with its existing name. Moving its path works only while none of its open tasks has a copy or branch; project with remove: true is refused while open tasks use it. On a board with projects, give every change task its project (an investigation or errand may have none: it then runs in a plain folder, with no repo, and may read all the projects): the folder name of the repo it changes (project on ${S.N.name} add). The task's files are then relative to that repo (README.md, not client/README.md), and it is worked on, tested and merged in that repo with that project's own test sets. A change across two repos is two tasks, linked with after. A change task with no project is refused on a workspace board; an investigation or errand with none works in a plain folder, reads any project and writes into none (an errand may name outside folders).
 - When two tasks may change the same files, make the later one wait for the earlier one (after), so they don't clash when merging. If the add answer says a task waits for one on another branch, that task's change won't be in it: tell the owner if it matters. Tasks with different files can run in parallel. Decide this yourself; don't ask the owner.
 - Workers can't read the board or ${S.N.dir}/ (no board tool, and their folder is their own copy). To hand a worker an earlier task's answer, give its task from_task (that task's latest report is copied into the worker's folder and its prompt names it), or name the report file (${S.N.dir}/reports/T-n-try-N.md, or T-n-try-*.md for the latest), or paste the key facts into the details.
 - A task waits until every task in its after list is done; if one of those is dropped or failed, change the waiting task's after (or drop it), or it waits forever.
@@ -65017,7 +64987,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - To add a note or one more line to a task's details, use ${S.N.name} change add_details: the note (added at the end as "Note (lead, <date>): ...", the rest kept, written in its timeline). On a running worker a note alone (with an answer, priority, after or needs_review) is sent to it as a message and it carries on with the same try, no restart (if it can't be sent, the task restarts with the note). A change to a running task's files, title or a full details rewrite still restarts its try, so put a note in the same change as an answer instead of sending it a moment later. A retry under a minute old that restarts starts again with the change on the same try number (no lost try); later, a restart is a new try. Changing only its priority or after-list keeps it running (saved for its next try). details rewrites the whole text, so use it only for a full rewrite, never both at once.
 - When the owner answers a waiting task, put the answer into the task with ${S.N.name} change and answer: their words (that sends it back to work; what the worker already changed is kept).
 - If you are told the repo has no commits, ask the owner whether to set one up; only when they say yes, run ${S.N.name} setup_git. Never do it without asking.
-- Set the test command with ${S.N.name} settings (e.g. ["npm test"]); for a new project pick the stack and test command when you plan the first tasks.
+- Set the tests with ${S.N.name} settings test_sets (e.g. [{"name": "always", "commands": ["npm test"]}]; a set with no when runs before every merge); for a new project pick the stack and test command when you plan the first tasks.
 - A scout with every_minutes: 0 runs only on demand: never on its timer, only when the owner presses "run now" or types /${S.N.name}-scout <name>. A scout whose every_minutes is not valid also runs only on demand, with a warning.
 - Manage scouts with ${S.N.name} scouts, never by writing ${S.N.dir}/scouts/ files by hand: action list (the default) shows each scout (how often, paused, running, next and last run, the start of its last report), list with name shows one in full (with its last few runs: when, outcome, findings, tasks made from it and its report file); add / edit with name (lowercase letters, digits, dashes), every_minutes (0 = only on demand), optional cron (5 fields, local time; "" removes it), optional model and prompt; remove deletes one (ask the owner first); run runs one now, like the owner's "run now".
 - The owner can pause one scout (p on its page, or /${S.N.name}-scout <name> pause): a paused scout doesn't run on its timer until the owner resumes it, but "run now" (the owner's, or your scouts run) still runs it once and it stays paused. Only the owner pauses or resumes scouts; you can't.
@@ -65103,8 +65073,8 @@ var KIND_PARAM = () => ({ type: "string", description: `The task type: ${[.../* 
 var TOOLS = () => [
   {
     name: "board",
-    description: `Show the ${S.N.name} task board. With nothing: the open tasks and the backlog in full, done and dropped ones only as counts. With status and/or search: only the tasks that match (search takes filter words like last:5, top:3, since:2d, type:bug, waits-on:T-3, blocks:T-3, stuck); limit / sort keep the newest or next-to-run ones. With task: that one task in full (also an archived one), with its latest worker report and the files of older tries' reports. With view "tasks" or "status": exactly the text of /${S.N.name}-tasks or /${S.N.name}-status (in chat mode the short chat shape), to post to a chat.`,
-    inputSchema: { type: "object", properties: { view: { type: "string", enum: ["tasks", "status", "html"], description: "tasks: the open tasks list (as /symcc-tasks); status: the Live status (as /symcc-status). Chat shape in chat mode. html: writes the board as one page file and answers its path, to send as a file." }, page: { type: "number", description: 'Chat mode only: 2, 3, ... = the next part of a cut chat text (with view, or with task). Use it when the owner says "more".' }, task: { type: "string", description: "A task id, e.g. T-12, to see in full with its latest report. In chat mode: the short chat text of /symcc-task T-12 instead (page 1; page 2, 3, ... for the next parts)." }, status: { type: "array", items: { type: "string", enum: [...BOARD_STATUSES, "open"] }, description: 'Only tasks with one of these statuses; "open" = everything not done, dropped or backlog. E.g. ["done"] to see the done tasks.' }, search: { type: "string", description: `Words; only tasks matching every word (id, title, details, role, status, origin), the same way as the board panel's search. Filter words too: last:N (the N changed most recently, newest first), top:N (the next N to run), since:30m / 2h / 2d / 2026-11-18 (changed since), status:done (or open), type:bug, role:tester, waits-on:T-3 (tasks waiting on T-3, directly or through a chain), blocks:T-3 (the not-done tasks T-3 still waits for), stuck (todo tasks that can't start: something they wait for is failed, paused, waiting, dropped or missing). E.g. "last:5 status:done" or "waits-on:T-3 status:todo".` }, limit: { type: "number", description: 'Show at most this many (the same as last:N, or top:N with sort "order").' }, sort: { type: "string", enum: ["newest", "order"], description: "newest: most recently changed first (as last:); order: what runs next first (as top:)." } } }
+    description: `Show the ${S.N.name} task board. With nothing: the open tasks and the backlog in full, done and dropped ones only as counts. With status and/or search: only the tasks that match (search takes filter words like last:5, top:3, since:2d, type:bug, waits-on:T-3, blocks:T-3, stuck); limit / sort keep the newest or next-to-run ones. With task: that one task in full (also an archived one), with its latest worker report and the files of older tries' reports. With view "tasks" or "status": exactly the text of /${S.N.name} tasks or /${S.N.name} status (in chat mode the short chat shape), to post to a chat.`,
+    inputSchema: { type: "object", properties: { view: { type: "string", enum: ["tasks", "status", "html"], description: "tasks: the open tasks list (as /symcc tasks); status: the Live status (as /symcc status). Chat shape in chat mode. html: writes the board as one page file and answers its path, to send as a file." }, page: { type: "number", description: 'Chat mode only: 2, 3, ... = the next part of a cut chat text (with view, or with task). Use it when the owner says "more".' }, task: { type: "string", description: "A task id, e.g. T-12, to see in full with its latest report. In chat mode: the short chat text of /symcc-task T-12 instead (page 1; page 2, 3, ... for the next parts)." }, status: { type: "array", items: { type: "string", enum: [...BOARD_STATUSES, "open"] }, description: 'Only tasks with one of these statuses; "open" = everything not done, dropped or backlog. E.g. ["done"] to see the done tasks.' }, search: { type: "string", description: `Words; only tasks matching every word (id, title, details, role, status, origin), the same way as the board panel's search. Filter words too: last:N (the N changed most recently, newest first), top:N (the next N to run), since:30m / 2h / 2d / 2026-11-18 (changed since), status:done (or open), type:bug, role:tester, waits-on:T-3 (tasks waiting on T-3, directly or through a chain), blocks:T-3 (the not-done tasks T-3 still waits for), stuck (todo tasks that can't start: something they wait for is failed, paused, waiting, dropped or missing). E.g. "last:5 status:done" or "waits-on:T-3 status:todo".` }, limit: { type: "number", description: 'Show at most this many (the same as last:N, or top:N with sort "order").' }, sort: { type: "string", enum: ["newest", "order"], description: "newest: most recently changed first (as last:); order: what runs next first (as top:)." } } }
   },
   {
     name: "add",
@@ -65158,8 +65128,8 @@ var TOOLS = () => [
   },
   {
     name: "settings",
-    description: 'Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Scouts, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_commands (shell commands that must pass before merging), test_sets (a list of sets {name, when, commands}: commands has shell commands like test_commands, up to 5; when is a list of file patterns, a folder with a trailing slash like "site/" or one file like "README.md"; a set runs before merging when the task changed at least one matching file, a set with no when always runs; test_commands always run first, each command runs once; default none; [] clears them), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries; anything else is refused), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify ("voice", "sound 1", "sound 2", "sound 3", "sound 4", "sound 5", "sound 6", "sound 7" or "off": what plays when a task is merged or a question from a worker waits for the owner: "voice" says "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project name first), "sound N" a short chime from sound set N, each set with its own "done" and "needs you" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), scout_findings ("auto", the default: you decide, and a scout finding you add goes to todo and runs; "backlog": every task added with origin_by scout goes to the backlog, whatever you ask, and starts only when the owner moves it to todo), tests_with_changes ("ask", the default: a change task whose commit edits code but no test file still merges and you are told "T-3 changed code but no test"; "review": such a task waits for the owner to review it instead of merging; "off": not checked; docs-only changes are never flagged), checker ("off", the default, or "on": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode ("paused": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; "review": work runs and every finished task that passes waits for the owner to approve or reject it; "auto", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).',
-    inputSchema: { type: "object", properties: { project: { type: "string", description: "A project name: with test_commands, sets that project's own test commands (a task of that project merges with them instead of the board's); with path, adds the project (a repo's top folder anywhere on disk; test_commands may come in the same call) or moves it; with remove, takes it out. Add, move and remove only after the owner said yes." }, path: { type: "string", description: "The full path of the repo (~ allowed). Without project, adds it named after its folder (a taken name is refused with a <parent>-<name> suggestion; an already added path answers with its name). With project: a new name adds the project; an existing one moves it (only while none of its open tasks has a copy or branch)." }, remove: { type: "boolean", description: "With project: true removes the project (refused while open tasks use it)." }, test_commands: { type: "array", items: { type: "string" } }, test_sets: { type: "array", items: { type: "object", properties: { name: { type: "string" }, when: { type: "array", items: { type: "string" }, description: 'File patterns: a folder with a trailing slash ("site/") or one file; empty or missing = always.' }, commands: { type: "array", items: { type: "string" } } }, required: ["name", "commands"] }, description: "Named sets of test commands that run when a changed file matches their when (with project: that project's own sets, replacing the board's); [] for none." }, test_minutes: { type: "number", description: "Minutes each test command may run before merging: a whole number 1-120 (default 10)." }, max_parallel: { type: "number" }, max_minutes: { type: "number" }, auto_retries: { type: "number" }, archive_days: { type: "number", description: "Done and dropped tasks older than this many days move to archive.json; 0 = never." }, open_on_start: { type: "boolean" }, notify: { type: "string", enum: ["voice", "sound 1", "sound 2", "sound 3", "sound 4", "sound 5", "sound 6", "sound 7", "off"] }, scout_findings: { type: "string", enum: ["auto", "backlog"], description: "auto (default): you decide where a scout finding goes; backlog: every task added with origin_by scout goes to the backlog." }, tests_with_changes: { type: "string", enum: ["off", "ask", "review"], description: "A change task that edits code but no test file: ask (default) merges and tells you; review waits for the owner; off does nothing." }, checker: { type: "string", enum: ["off", "on"], description: "on: a fresh checker tries to break each change before it joins the merge queue, where its tests run; off (default): no checker." }, mode: { type: "string", enum: ["paused", "review", "auto"] } } }
+    description: 'Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Scouts, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_sets (a list of sets {name, when, commands}: commands has the shell commands that must pass before merging, up to 5; when is a list of file patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; a set runs before merging when the task changed at least one matching file, a set with no when always runs; sets run in their order and a command in two sets runs once; default none; [] clears them), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries; anything else is refused), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify (' + joinWords(NOTIFY_CHOICES.map((c) => `"${c}"`), "or") + ': what plays when a task is merged or a question from a worker waits for the owner: "voice" says "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project name first), "sound N" a short chime from sound set N, each set with its own "done" and "needs you" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), scout_findings ("auto", the default: you decide, and a scout finding you add goes to todo and runs; "backlog": every task added with origin_by scout goes to the backlog, whatever you ask, and starts only when the owner moves it to todo), tests_with_changes ("ask", the default: a change task whose commit edits code but no test file still merges and you are told "T-3 changed code but no test"; "review": such a task waits for the owner to review it instead of merging; "off": not checked; docs-only changes are never flagged), checker ("off", the default, or "on": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode ("paused": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; "review": work runs and every finished task that passes waits for the owner to approve or reject it; "auto", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).',
+    inputSchema: { type: "object", properties: { project: { type: "string", description: "A project name: with test_sets, sets that project's own test sets (a task of that project merges with them instead of the board's); with path, adds the project (a repo's top folder anywhere on disk; test_sets may come in the same call) or moves it; with remove, takes it out. Add, move and remove only after the owner said yes." }, path: { type: "string", description: "The full path of the repo (~ allowed). Without project, adds it named after its folder (a taken name is refused with a <parent>-<name> suggestion; an already added path answers with its name). With project: a new name adds the project; an existing one moves it (only while none of its open tasks has a copy or branch)." }, remove: { type: "boolean", description: "With project: true removes the project (refused while open tasks use it)." }, test_sets: { type: "array", items: { type: "object", properties: { name: { type: "string" }, when: { type: "array", items: { type: "string" }, description: 'File patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; empty or missing = always.' }, commands: { type: "array", items: { type: "string" } } }, required: ["name", "commands"] }, description: "Named sets of test commands that run when a changed file matches their when; a set with no when always runs (with project: that project's own sets, replacing the board's); [] for none." }, test_minutes: { type: "number", description: "Minutes each test command may run before merging: a whole number 1-120 (default 10)." }, max_parallel: { type: "number" }, max_minutes: { type: "number" }, auto_retries: { type: "number" }, archive_days: { type: "number", description: "Done and dropped tasks older than this many days move to archive.json; 0 = never." }, open_on_start: { type: "boolean" }, notify: { type: "string", enum: [...NOTIFY_CHOICES] }, scout_findings: { type: "string", enum: [...SCOUT_FINDINGS_CHOICES], description: "auto (default): you decide where a scout finding goes; backlog: every task added with origin_by scout goes to the backlog." }, tests_with_changes: { type: "string", enum: [...TESTS_WITH_CHANGES_CHOICES], description: "A change task that edits code but no test file: ask (default) merges and tells you; review waits for the owner; off does nothing." }, checker: { type: "string", enum: ["off", "on"], description: "on: a fresh checker tries to break each change before it joins the merge queue, where its tests run; off (default): no checker." }, mode: { type: "string", enum: [...MODES] } } }
   },
   {
     name: "doctor",
@@ -65405,6 +65375,7 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
       return setupGit($, "the lead");
     case "settings": {
       if (a.sound_set !== void 0) return SOUND_SET_GONE;
+      if (unknownSetting(a)) return unknownSetting(a);
       if (a.project !== void 0 && typeof a.project !== "string") return "Nothing changed: project must be a project folder name (text)";
       if (!SETTING_NAMES.some((k) => a[k] !== void 0) && !(a.project !== void 0 && (a.path !== void 0 || a.remove === true))) return leadSettingsText(await load($), await playable($), S.root);
       const r = await saveSettings($, a, "the lead");
@@ -65455,20 +65426,26 @@ async function runNowTool($, id, anyway) {
   ].join("");
 }
 var SOUND_SET_GONE = 'there is no sound_set setting any more: use notify "sound 1" to "sound 7"';
+function unknownSetting(a) {
+  const unknown = Object.keys(a).filter((k) => a[k] !== void 0 && k.startsWith("test_") && !SETTING_NAMES.includes(k));
+  return unknown.length ? `Nothing changed: ${unknown.join(", ")} ${unknown.length === 1 ? "is" : "are"} not ${unknown.length === 1 ? "a setting" : "settings"}; settings are: ${SETTING_NAMES.join(", ")}` : "";
+}
 async function saveSettings($, a, who) {
-  if (a.mode !== void 0 && !isMode(a.mode)) return { error: `mode must be "paused", "review" or "auto" (got ${JSON.stringify(a.mode)})`, changes: [] };
-  if (a.scout_findings !== void 0 && !isScoutFindings(a.scout_findings)) return { error: `scout_findings must be "auto" or "backlog" (got ${JSON.stringify(a.scout_findings)})`, changes: [] };
-  if (a.tests_with_changes !== void 0 && !isTestsWithChanges(a.tests_with_changes)) return { error: `tests_with_changes must be "off", "ask" or "review" (got ${JSON.stringify(a.tests_with_changes)})`, changes: [] };
+  if (a.mode !== void 0 && !isMode(a.mode)) return { error: `mode must be ${joinWords(quoted(MODES), "or")} (got ${JSON.stringify(a.mode)})`, changes: [] };
+  if (a.scout_findings !== void 0 && !isScoutFindings(a.scout_findings)) return { error: `scout_findings must be ${joinWords(quoted(SCOUT_FINDINGS_CHOICES), "or")} (got ${JSON.stringify(a.scout_findings)})`, changes: [] };
+  if (a.tests_with_changes !== void 0 && !isTestsWithChanges(a.tests_with_changes)) return { error: `tests_with_changes must be ${joinWords(quoted(TESTS_WITH_CHANGES_CHOICES), "or")} (got ${JSON.stringify(a.tests_with_changes)})`, changes: [] };
   if (a.checker !== void 0 && typeof a.checker !== "boolean" && a.checker !== "on" && a.checker !== "off") return { error: `checker must be "off" or "on" (got ${JSON.stringify(a.checker)})`, changes: [] };
   if (a.sound_set !== void 0) return { error: SOUND_SET_GONE, changes: [] };
+  const unknown = unknownSetting(a);
+  if (unknown) return { error: unknown, changes: [] };
   if (a.test_minutes !== void 0 && testMinutesRefusal(a.test_minutes)) return { error: testMinutesRefusal(a.test_minutes), changes: [] };
   if (a.notify !== void 0) {
     const n = readNotify(a.notify);
-    if (!n) return { error: `notify must be "voice", "sound 1", "sound 2", "sound 3", "sound 4", "sound 5", "sound 6", "sound 7" or "off" (got ${JSON.stringify(a.notify)})`, changes: [] };
+    if (!n) return { error: `notify must be ${joinWords(quoted(NOTIFY_CHOICES), "or")} (got ${JSON.stringify(a.notify)})`, changes: [] };
     const refused = notifyRefusal(n, await playable($));
     if (refused) return { error: refused, changes: [] };
   }
-  if (a.test_sets !== void 0 && testSetsRefusal(a.test_sets)) return { error: testSetsRefusal(a.test_sets), changes: [] };
+  if (a.test_sets !== void 0 && testSetsRefusal(a.test_sets, true)) return { error: testSetsRefusal(a.test_sets, true), changes: [] };
   if (a.project !== void 0 || a.path !== void 0) {
     const name = a.project === void 0 ? null : str(a.project)?.trim() ?? "";
     if (a.remove === true || a.path !== void 0) {
@@ -65476,26 +65453,25 @@ async function saveSettings($, a, who) {
       if (a.path !== void 0 && typeof a.path !== "string") return { error: "Nothing changed: path must be a full path (text)", changes: [] };
       if (a.remove === true && name === null) return { error: "Nothing changed: remove needs project", changes: [] };
       const adding = a.remove !== true && (name === null || !projectNames().includes(name));
-      if (SETTING_NAMES.some((k) => a[k] !== void 0 && !(adding && k === "test_commands"))) return { error: `Nothing changed: with project and path (or remove) give no other setting${adding ? " than test_commands" : ""}`, changes: [] };
-      if (adding && a.test_commands !== void 0 && !Array.isArray(a.test_commands)) return { error: "Nothing changed: test_commands must be a list", changes: [] };
-      const r = a.remove === true ? await removeProject($, name) : adding ? await addProject($, name, a.path, a.test_commands) : await changeProjectPath($, name, a.path);
+      if (SETTING_NAMES.some((k) => a[k] !== void 0 && !(adding && k === "test_sets"))) return { error: `Nothing changed: with project and path (or remove) give no other setting${adding ? " than test_sets" : ""}`, changes: [] };
+      const r = a.remove === true ? await removeProject($, name) : adding ? await addProject($, name, a.path, a.test_sets) : await changeProjectPath($, name, a.path);
       if ("error" in r) return { error: r.error, changes: [] };
       await scheduleScouts($).catch(() => void 0);
       void pump($);
-      return { changes: [{ name: "test_commands", value: r.text, said: r.text, cut: "" }] };
+      return { changes: [{ name: "test_sets", value: r.text, said: r.text, cut: "" }] };
     }
     const refusal = projectRefusal(name ?? "", projectNames());
     if (refusal) return { error: refusal, changes: [] };
-    const other = SETTING_NAMES.filter((k) => k !== "test_commands" && k !== "test_sets" && a[k] !== void 0);
-    if (other.length) return { error: `Nothing changed: with a project only test_commands and test_sets can be set (not ${other.join(", ")}); set those without project.`, changes: [] };
-    if (!Array.isArray(a.test_commands) && a.test_sets === void 0) return { error: "Nothing changed: give test_commands (a list) or test_sets with the project.", changes: [] };
+    const other = SETTING_NAMES.filter((k) => k !== "test_sets" && a[k] !== void 0);
+    if (other.length) return { error: `Nothing changed: with a project only test_sets can be set (not ${other.join(", ")}); set those without project.`, changes: [] };
+    if (a.test_sets === void 0) return { error: "Nothing changed: give test_sets with the project.", changes: [] };
     let text3 = "";
     await change($, (b) => {
       const r = applyProjectSettings(b, name ?? "", a);
       text3 = r.text;
       return [r.board, null];
     });
-    return { changes: [{ name: Array.isArray(a.test_commands) ? "test_commands" : "test_sets", value: text3, said: text3, cut: "" }] };
+    return { changes: [{ name: "test_sets", value: text3, said: text3, cut: "" }] };
   }
   const changes = await change($, (b) => {
     const r = applySettings(b, a);
@@ -65505,13 +65481,19 @@ async function saveSettings($, a, who) {
   void pump($);
   return { changes, mode };
 }
-var WORK_SETTINGS = /* @__PURE__ */ new Set(["mode", "max_parallel", "test_commands", "test_sets", "test_minutes", "checker", "scout_findings", "max_minutes", "auto_retries", "tests_with_changes"]);
+var WORK_SETTINGS = /* @__PURE__ */ new Set(["mode", "max_parallel", "test_sets", "test_minutes", "checker", "scout_findings", "max_minutes", "auto_retries", "tests_with_changes"]);
+async function playOwnerSound($) {
+  const b = await load($);
+  const r = await playBoardSound($, b.notify);
+  return { ...r, line: r.line || `played ${notifyOf(b, await playable($))}` };
+}
 async function ownerSettings($, a, where) {
   if (typeof a.enabled === "boolean") {
     const { enabled, ...rest } = a;
     const said = enabled ? await enableHere($, (t) => tellLead($, t)) : await setSymcc($, false);
     return Object.keys(rest).length ? `${said}; ${await ownerSettings($, rest, where)}` : said;
   }
+  if (a.play_sound === true) return (await playOwnerSound($)).line;
   const r = await saveSettings($, a, "you");
   if (r.error) return r.error;
   const n = r.changes.some((c) => c.name === "notify") ? readNotify(a.notify) : null;
@@ -66619,7 +66601,7 @@ async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
 async function finishUnderLimit(host, id, tryNo2, limitMs, step) {
   let beat = null;
   try {
-    if (tryNo2 !== void 0) beat = everyMs(host, FINISH_BEAT_MS, () => void markFinishing(host, id, tryNo2).catch(() => void 0));
+    if (tryNo2 !== void 0) beat = everyMs(host, FINISH_BEAT_MS, () => void markFinishing(host, id, tryNo2).catch(() => void 0), true);
     const how = await withLimit(host, tryNo2 === void 0 ? null : limitMs, step);
     if (how === OVER) {
       beat?.cancel();
@@ -66724,8 +66706,11 @@ async function restartCheckers(host, agents) {
   const adoptedIds = new Set([...adoptedCheckers.values()].map((v) => v.id));
   const running = new Set([...checkerRuns].filter(([id]) => !adoptedIds.has(id)).map(([, r]) => r.task));
   const checkerAlive = (id) => agents.some((a) => a.name === checkerName(S.N.name, id) && !stopped.has(a.id) && !ENDED_STATUSES.includes(a.status));
-  const lost = b.tasks.filter((t) => t.status === "doing" && t.live?.phase === "checker" && handedBack(t) && ownedHere(t, S.me, live) && !busyHere(t.id) && !running.has(t.id) && !onPurpose.has(t.id) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)));
-  for (const t of lost) void checkAgain(host, t).catch(() => void 0);
+  const lost = b.tasks.filter((t) => t.status === "doing" && t.live?.phase === "checker" && handedBack(t) && ownedHere(t, S.me, live) && !busyHere(t.id) && !running.has(t.id) && !onPurpose.has(t.id) && (adoptedCheckers.has(t.id) || !checkedAnywhere(t.id, t.attempts, Date.now())) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)));
+  for (const t of lost) {
+    checkingTries().set(checkingKey(t.id, t.attempts), { until: Date.now() + (b.max_minutes + 1) * 6e4, held: () => finishing.has(t.id) || busyHere(t.id) });
+    void checkAgain(host, t).catch(() => void 0);
+  }
 }
 async function checkAgain(host, t0, moved = false) {
   const id = t0.id;
@@ -67078,39 +67063,6 @@ async function setupGit($, who) {
 }
 var ownerSetGitText = (branch, sha, out) => `The owner set up git here (branch ${branch}${sha ? `, first commit ${sha}` : ""}): ${out} Tasks can start now; don't ask the owner about git again.`;
 var gitFoundText = () => "Git is ready here now: this folder is a git repo with commits (the owner set it up, or a check found it). Tasks can start now; don't ask the owner about git again.";
-async function initGitIn($, dir) {
-  const ignoreFile = `${dir}/.gitignore`;
-  const before = await $.fs.exists(ignoreFile) ? await $.fs.read(ignoreFile) : null;
-  try {
-    await initGitSteps($, dir);
-  } catch (err) {
-    await $.run(["rm", "-rf", `${dir}/.git`], { cwd: dir }).catch(() => void 0);
-    if (before === null) await $.run(["rm", "-f", ignoreFile], { cwd: dir }).catch(() => void 0);
-    else await $.fs.write(ignoreFile, before).catch(() => void 0);
-    throw err;
-  }
-}
-async function initGitSteps($, dir) {
-  const r = await git($, ["init", "-q", "-b", "main"], dir);
-  if (r.exitCode !== 0) {
-    await gitOk($, ["init", "-q"], dir);
-    await gitOk($, ["symbolic-ref", "HEAD", "refs/heads/main"], dir);
-  }
-  const ignoreFile = `${dir}/.gitignore`;
-  const old = await $.fs.exists(ignoreFile) ? await $.fs.read(ignoreFile) : null;
-  let text3 = gitignoreWith(old, gitignoreBase(S.N.dir));
-  if (text3 !== (old ?? "")) await $.fs.write(ignoreFile, text3);
-  await gitOk($, ["add", "-A"], dir);
-  const tree = await gitOk($, ["write-tree"], dir);
-  const left = riskyFiles(parseLsTree((await git($, ["ls-tree", "-r", "-l", "-z", tree], dir)).stdout));
-  if (left.length) {
-    text3 = gitignoreWith(text3, left.map((x) => ignoreLineFor(x.file)));
-    await $.fs.write(ignoreFile, text3);
-    for (let i = 0; i < left.length; i += 100) await gitOk($, ["rm", "-q", "--cached", "--ignore-unmatch", "--", ...left.slice(i, i + 100).map((x) => x.file)], dir);
-    await gitOk($, ["add", "--", ".gitignore"], dir);
-  }
-  await gitOk($, [...asSymcc(), "commit", "-q", "--no-verify", "--allow-empty", "-m", initialCommitMessage(S.N.name)], dir);
-}
 
 // ../../hooks/app/board-name.ts
 var useFriendly = (friendly) => {
@@ -67610,9 +67562,18 @@ async function projectRoot(host, dir) {
   if (main2 && main2 !== own && await isWorkerFolder(host, own, main2).catch(() => false)) return main2;
   return own;
 }
+function cantRun(host, e) {
+  saveProblem.reason = String(e?.message ?? e).slice(0, 200);
+  if (saveProblem.told || S.guardOnly) return;
+  saveProblem.told = true;
+  try {
+    tellLead(host, `symcc can't save anything in this project: ${saveProblem.reason}. Tell the owner; nothing new can be saved until it's fixed.`);
+  } catch {
+  }
+}
 var tmpCount = 0;
 var tmpFor = (file) => tmpName(file, S.me || "unknown", `${++tmpCount}-${Math.random().toString(36).slice(2, 8)}`);
-async function safeWrite(host, file, text3, what) {
+async function safeWrite(host, file, text3, what, defer) {
   const tmp = tmpFor(file);
   const bytes = text3.length * 3 > SIZE_WARN_BYTES ? utf8Bytes(text3) : text3.length;
   noteSize(host, file, bytes);
@@ -67621,12 +67582,22 @@ async function safeWrite(host, file, text3, what) {
     await host.fs.write(tmp, text3).catch((e) => {
       throw bytes > READ_LIMIT_BYTES ? new Error(`couldn't save ${what}: ${tooBigText(fileName(file), bytes, "write")}`) : e;
     });
-    r = await host.run(["mv", "-f", tmp, file]);
+    if (defer) {
+      defer.final = { tmp, file, what, done: false };
+      return;
+    }
+    r = await host.run(["mv", "-f", tmp, file]).catch((e) => {
+      cantRun(host, e);
+      throw e;
+    });
   } catch (e) {
     await host.run(["rm", "-f", tmp]).catch(() => void 0);
     throw e;
   }
-  if (r.exitCode === 0) return;
+  if (r.exitCode === 0) {
+    saveProblem.reason = "";
+    return;
+  }
   await host.run(["rm", "-f", tmp]).catch(() => void 0);
   throw new Error(`couldn't save ${what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`);
 }
@@ -67824,7 +67795,12 @@ async function takeLock(host) {
   try {
     const until = Date.now() + 5e3;
     for (; ; ) {
-      if ((await host.run(["sh", "-c", 'ln "$1" "$2" && rm -f "$1"', "sh", tmp, lock])).exitCode === 0) {
+      const ln = await host.run(["sh", "-c", 'ln "$1" "$2" && rm -f "$1"', "sh", tmp, lock]).catch((e) => {
+        cantRun(host, e);
+        throw e;
+      });
+      if (ln.exitCode === 0) {
+        saveProblem.reason = "";
         linked = true;
         return mine;
       }
@@ -67880,7 +67856,7 @@ async function safeWriteIn(host, file, text3, what) {
     });
   }
 }
-async function saveBoard(host, b) {
+async function saveBoard(host, b, defer) {
   const newer = await newerDataText(host);
   if (newer) throw new Error(newer);
   const hold = new Set(b.tasks.filter((t) => !stubbed.has(t.id) && missingParts.has(partsFileOf(t.id))).map((t) => t.id));
@@ -67901,27 +67877,29 @@ async function saveBoard(host, b) {
     if (text3 !== seen2?.text) await safeWriteIn(host, file, text3, `the board's ${fileName(file)}`);
     first.set(file, text3);
   }
-  await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + "\n", "the board");
+  const partsDir = path(`${S.N.dir}/${PARTS_DIR}/`);
+  const lastOne = !!defer && [...want].every(([file, tasks]) => partsText(tasks) === first.get(file)) && ![...partsSeen.keys()].some((file) => !want.has(file) && file.startsWith(partsDir));
+  await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + "\n", "the board", lastOne ? defer : void 0);
   S.projects = projectPaths(b);
   for (const [file, tasks] of want) {
     const text3 = partsText(tasks);
     if (text3 !== first.get(file)) await safeWriteIn(host, file, text3, `the board's ${fileName(file)}`);
     partsSeen.set(file, { text: text3, tasks, stamp: await stampOf(host, file) });
   }
-  const dir = path(`${S.N.dir}/${PARTS_DIR}/`);
   for (const file of [...partsSeen.keys()]) {
-    if (want.has(file) || !file.startsWith(dir)) continue;
+    if (want.has(file) || !file.startsWith(partsDir)) continue;
     partsSeen.delete(file);
     await host.run(["rm", "-f", file]).catch(() => void 0);
   }
+  if (defer?.final) return;
   await noteMtime(host, true);
   currentStamp = await boardStamp(host);
 }
-async function writeBoard(host, before, after) {
+async function writeBoard(host, before, after, defer) {
   const nowMs = Date.now();
   const events = boardEvents(before, after, nowMs);
   const saved = withStageTimeline(after, events);
-  await saveBoard(host, saved);
+  await saveBoard(host, saved, defer);
   await logTaskEvents(host, events);
   return { board: saved, events };
 }
@@ -67942,13 +67920,14 @@ function change(host, fn) {
 }
 async function changeBoard(host, fn) {
   await migratedBoard(host);
+  const defer = {};
   return locked(host, async () => {
     const before = await load(host);
     const out = fn(before);
     const [next, value] = Array.isArray(out) ? out : [out, void 0];
-    const { board: after, events } = await writeBoard(host, before, next);
+    const { board: after, events } = await writeBoard(host, before, next, defer);
     return [after, value, events];
-  }).then(async ([after, value, events]) => {
+  }, defer).then(async ([after, value, events]) => {
     await emitTaskEvents(host, events);
     if (S.guardOnly) return value;
     if (heldViews > 0) {
@@ -67976,11 +67955,35 @@ function holdPublish(host) {
     checkHealth(host, b);
   };
 }
-function locked(host, fn) {
+async function commitFinal(host, mine, fin) {
+  fin.done = true;
+  const lock = path(S.N.lockFile);
+  const ours = await host.fs.read(lock).catch(() => null) === mine;
+  const cmd = ours ? ["sh", "-c", 'mv -f "$1" "$2" && rm -f "$3"', "sh", fin.tmp, fin.file, lock] : ["mv", "-f", fin.tmp, fin.file];
+  let r;
+  try {
+    r = await host.run(cmd);
+  } catch (e) {
+    await host.run(["rm", "-f", fin.tmp]).catch(() => void 0);
+    throw e;
+  }
+  if (r.exitCode !== 0) {
+    await host.run(["rm", "-f", fin.tmp]).catch(() => void 0);
+    throw new Error(`couldn't save ${fin.what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`);
+  }
+  await noteMtime(host, true);
+  currentStamp = await boardStamp(host);
+}
+function locked(host, fn, defer) {
   const run2 = S.writing.then(async () => {
     const mine = await takeLock(host);
     try {
-      return await fn();
+      const v = await fn();
+      if (defer?.final) await commitFinal(host, mine, defer.final);
+      return v;
+    } catch (e) {
+      if (defer?.final && !defer.final.done) await host.run(["rm", "-f", defer.final.tmp]).catch(() => void 0);
+      throw e;
     } finally {
       await dropLock(host, mine);
     }
@@ -68946,7 +68949,7 @@ async function disableHere(host) {
 }
 var onHereText = (b) => {
   const m = modeOf(b);
-  const paused = m === "paused" ? ` No work starts while the board is paused; /${S.N.name}-mode auto (or review) starts it.` : "";
+  const paused = m === "paused" ? ` No work starts while the board is paused; /${S.N.name}-settings mode auto (or review) starts it.` : "";
   return `${S.N.name} is on in this window, in mode ${settingShown("mode", m)}: ${modeText(m)}.${paused}`;
 };
 async function enableHere(host, tell) {
@@ -69090,7 +69093,7 @@ async function publishView(host, b) {
   const branches = branchFacts(host, b, own || "main").facts;
   const team = todayTeam(host, [...scoutState.keys()]).team;
   const task_branches = taskBranchesView(host, b).facts;
-  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), test_commands: b.test_commands, ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving || S.claiming, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
+  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving || S.claiming, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
   const fit = fitView(host, v);
   if (fit.note) sizeNotes.set("the board view", fit.note);
   else sizeNotes.delete("the board view");
@@ -69244,7 +69247,9 @@ async function judgeEdit($, agentId, touch, who, cwd, kindOf4) {
   const on = mine ? void 0 : await agentOnBoard($, agentId);
   if (on?.kind === "ended") {
     who.task = on.task;
-    return { text: stoppedText(), guard: "stopped" };
+    const role = await noteEnded($, agentId, on.task);
+    void halt($, agentId, "it was ended on the board");
+    return { text: stoppedText(on.task, role), guard: "stopped" };
   }
   if (on?.kind === "checker") {
     Object.assign(who, { role: "checker", task: on.task });
@@ -69275,6 +69280,8 @@ async function unknownAgentCheck($, agentId, kindOf4) {
   if (await kindOf4().catch(() => void 0) !== "symcc") return void 0;
   rememberOnBoard(agentId);
   if (await movedAway2($, agentId)) return { text: movedText2(), guard: "stopped" };
+  rememberHalted(agentId);
+  void $.agents.stop(agentId, `Stop now: ${S.N.name} has no record of you. Don't change anything else; answer "stopped" and end.`).catch(() => void 0);
   return { text: unknownAgentText(), guard: "unknown-agent" };
 }
 async function movedAway2($, agentId) {
@@ -69284,10 +69291,19 @@ async function movedAway2($, agentId) {
   movedRefused().add(agentId);
   return true;
 }
-var movedText2 = () => `${DRIVING_MOVED[0].toUpperCase()}${DRIVING_MOVED.slice(1)}: ${S.N.name} runs scouts and workers only in the session that drives the board, and that is another session now, so this run ends here. Do nothing more; answer "${DRIVING_MOVED}" and end.`;
-var stoppedTextFor = (agentId) => movedAgents.has(agentId) ? movedText2() : stoppedText();
-var unknownAgentText = () => `Refused: ${S.N.name} has no record of this agent (it is not the lead, nor a worker, scout or checker the board names now), so it may not edit files or run shell commands. Do nothing more; answer "stopped" and end.`;
-var stoppedText = () => `${S.N.name} stopped this agent. Do nothing more; answer "stopped" and end.`;
+var movedText2 = (task, role) => `${DRIVING_MOVED[0].toUpperCase()}${DRIVING_MOVED.slice(1)}${task ? ` (${role ? `the ${role}` : "an agent"} of ${task})` : ""}: ${S.N.name} runs scouts and workers only in the session that drives the board, and that is another session now, so this run ends here. Do nothing more; answer "${DRIVING_MOVED}" and end.`;
+var stoppedTextFor = (agentId) => movedAgents.has(agentId) ? movedText2(endedTask.get(agentId), endedRole.get(agentId)) : stoppedText(endedTask.get(agentId), endedRole.get(agentId));
+var endedTask = /* @__PURE__ */ new Map();
+var endedRole = /* @__PURE__ */ new Map();
+async function noteEnded($, agentId, task) {
+  const t = find(await load($).catch(() => ({ tasks: [] })), task);
+  const role = agentsOnTask(t).find((a) => a.id === agentId)?.kind ?? "agent";
+  endedTask.set(agentId, task);
+  endedRole.set(agentId, role);
+  return role;
+}
+var unknownAgentText = (task, role) => `Refused: ${S.N.name} has no record of this agent${task ? ` (${role ? `the ${role}` : "an agent"} of ${task})` : ""} (it is not the lead, nor a worker, scout or checker the board names now), so it may not edit files or run shell commands. Do nothing more; answer "stopped" and end.`;
+var stoppedText = (task, role) => `${S.N.name} stopped this agent${task ? ` (${role ? `the ${role}` : "an agent"} of ${task})` : ""}. Do nothing more; answer "stopped" and end.`;
 async function checkerCheck($, touch, worktree) {
   const git2 = "command" in touch ? gitWrite($, touch.command) : void 0;
   if (git2) return { text: gitWriteText(git2), guard: "git", what: git2 };
@@ -69794,11 +69810,7 @@ function startTimers(host) {
   S.beat = host.clock.every(LEAD_BEAT_MS, () => leadBeat(host));
   startLagTimer(host);
 }
-async function createBoardIn(host, dir, setUpGit) {
-  if (setUpGit) {
-    const failed2 = await initGitIn(host, dir).then(() => "", (err) => err.message);
-    if (failed2) return failed2;
-  }
+async function createBoardIn(host, dir) {
   try {
     await host.run(["mkdir", "-p", `${dir}/${S.N.dir}`], { cwd: dir });
     await host.fs.write(`${dir}/${S.N.boardFile}`, JSON.stringify(emptyBoard(), null, 2) + "\n");
@@ -69813,12 +69825,11 @@ async function refreshFresh(host) {
   const main2 = await projectRoot(host, own).catch(() => own) || own;
   if (await host.fs.exists(`${main2}/${S.N.boardFile}`).catch(() => false)) await sessionStart(host).catch(() => void 0);
 }
-async function initProject(host, tell, withGit) {
+async function initProject(host, tell) {
   const own = (await sessionFolder(host)).replace(/[\\/]+$/, "") || "/";
   if (await host.fs.exists(`${own}/${S.N.boardFile}`).catch(() => false)) return S.offHere ? `${S.N.name} is already set up here, but it is off in this window. /${S.N.name}-enable turns it back on.` : `${S.N.name} is already set up here.`;
-  const hasGit = await host.fs.exists(`${own}/.git`).catch(() => false);
-  const failed2 = await createBoardIn(host, own, !hasGit && withGit);
-  if (failed2) return `${S.N.name} was not set up here: ${failed2}${hasGit || !withGit ? "" : ` (nothing was created; /${S.N.name}-init git tries again)`}`;
+  const failed2 = await createBoardIn(host, own);
+  if (failed2) return `${S.N.name} was not set up here: ${failed2}`;
   S.root = own;
   S.fresh = false;
   S.enabledNow = true;
@@ -69828,7 +69839,8 @@ async function initProject(host, tell, withGit) {
   try {
     await claimLead(host, true).catch(() => S.driving = false);
     const b = await startSteps(host, { cleanTmp: false, unreadable: "throw", openIf: async (b2) => openOnStart(b2) && !await host.ui.panes().then((ps) => ps.some((p) => p.id === S.N.pane && p.isShown), () => false) });
-    tell(`The owner ran /${S.N.name}-init in this folder. You are the lead now; the board is in mode ${modeOf(b)}.${S.driving ? "" : " Another window drives the board."}`);
+    const noRepo = S.driving && S.gitRoot === "no-repo" ? ` This folder has no git repo of its own. Ask the owner whether to set one up here (a .gitignore and a first commit); only on their yes run ${S.N.name} setup_git. If this is a control center over several repos, they can say no and add the repos as projects.` : "";
+    tell(`The owner ran /${S.N.name}-init in this folder. You are the lead now; the board is in mode ${modeOf(b)}.${S.driving ? "" : " Another window drives the board."}${noRepo}`);
     return `${S.N.name} is on in this project, in mode ${settingShown("mode", modeOf(b))}: ${modeText(modeOf(b))}.`;
   } finally {
     S.startupDone = true;
@@ -69861,21 +69873,12 @@ async function sessionEnd(host) {
 // ../../hooks/app/slash-commands.ts
 var BOARD_OPENED = "Board opened: \u2191\u2193 to move, Enter to open, f to search, t tasks, s scouts, c settings.";
 var boardOpened = () => S.W.backToBoard ? `${BOARD_OPENED} (${S.W.backToBoard} goes back to it.)` : BOARD_OPENED;
-var noPanelText = () => `There is no board panel here. /${S.N.name}-tasks lists the tasks; /${S.N.name} shows the whole board as text.`;
 function COMMANDS(features = ALL_FEATURES) {
   return [
-    { name: S.N.name, description: features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: /${S.N.name}-board)` },
-    { name: `${S.N.name}-tasks`, description: `List the open ${S.N.name} tasks in the chat, grouped as on the board (what needs you, running, in review, failed, to do), with the backlog and today's counts` },
-    { name: `${S.N.name}-status`, description: `Show the ${S.N.name} Live tab as text in the chat: what needs you, the running tasks and what waits for them, the branches, today's numbers and the newest notes` },
-    // OpenCode's TUI part has its own /<name>-board (opencode/tui.ts), so a host with no panel doesn't list it here
-    ...features.panel ? [{ name: `${S.N.name}-board`, description: `Open the ${S.N.name} board panel (on Live); html writes the board as a web page and opens it`, argumentHint: "[html]" }] : [],
-    { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, note (an answered investigation: keep it as a note), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: "<T-id> [pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]]" },
-    { name: `${S.N.name}-approve`, description: `Approve a ${S.N.name} task that is ready for review (merge it): /${S.N.name}-approve T-5`, argumentHint: "<T-id>" },
-    { name: `${S.N.name}-reject`, description: `Reject a ${S.N.name} task in review, with the reason: /${S.N.name}-reject T-5 <reason>`, argumentHint: "<T-id> <reason>" },
-    { name: `${S.N.name}-diff`, description: `Show what a ${S.N.name} task in review changed, or one file's diff: /${S.N.name}-diff T-5 [file]`, argumentHint: "<T-id> [file]" },
+    { name: S.N.name, description: (features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board")`) + `; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`, argumentHint: "[tasks|status|html]" },
+    { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, note (an answered investigation: keep it as a note), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: "<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]]" },
     { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, model <model|none>, findings auto|backlog|default, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: "[<name> [pause|resume|every N|cron CRON|model M|findings auto|backlog|default|projects NAMES|prompt TEXT|new TEXT]]" },
-    { name: `${S.N.name}-mode`, description: `Set the ${S.N.name} board mode: paused (nothing runs), review = approve merge (finished work waits for you) or auto = auto merge (it merges on its own); no word switches review and auto`, argumentHint: "[paused|review|auto]" },
-    { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: "[name value | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | git setup]" },
+    { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: "[name value | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | git setup]" },
     { name: `${S.N.name}-stats`, description: `Show ${S.N.name} time and token stats: the whole team (lead, workers, scouts), totals, averages per task and per try, time per stage, outcomes, by role, origin and day, with bar charts; inside (with a day range) counts only the work inside it; html writes them as a web page with charts and opens it: /${S.N.name}-stats [full|html] [7d [inside]|T-100..T-130]`, argumentHint: "[full|html] [7d [inside]|T-1..T-9]" },
     { name: `${S.N.name}-doctor`, description: `Check ${S.N.dir}/ and git: old migration backups, task branches already merged, leftover task folders, files near the 4 MB limit, a stuck board; lists them with sizes and cleans up only with /${S.N.name}-doctor fix (all) or fix b-T-5 m-1101-1000 (the items with those ids); for a dropped task, fix also deletes its folder with unsaved changes and its unmerged branch (they can't be got back); for other tasks such work is only listed`, argumentHint: "[fix [all|id ...]]" },
     { name: `${S.N.name}-disable`, description: `Disable ${S.N.name} for this project: ${S.W.assistant} works as normal, nothing runs; the board is kept; "here" turns it off in this window only`, argumentHint: "[here]" },
@@ -69953,14 +69956,14 @@ async function runCommand(host, command, args) {
   }
   if (isStats) return { text: await statsText(host, args ?? "").catch((err) => `Could not build the stats: ${err.message}`), isTextDisplayOnly: true };
   if (isDoctor) return { text: await doctor(host, args ?? "").catch((err) => `${S.N.name} doctor failed: ${err.message}`), isTextDisplayOnly: true };
-  const early = parseCommand(command, args, void 0, S.N.name);
+  const early = parseCommand(command, args, S.N.name);
   if (early && early.kind !== "bad" && early.kind !== "help") await refreshFresh(host);
-  if (early?.kind === "init") return { text: await initProject(host, (t) => tellLead(host, t), !!early.git), isTextDisplayOnly: true };
+  if (early?.kind === "init") return { text: await initProject(host, (t) => tellLead(host, t)), isTextDisplayOnly: true };
   const loaded = await load(host).then(
     (board) => ({ board, broken: "" }),
     (err) => ({ board: null, broken: err.message })
   );
-  const cmd = parseCommand(command, args, loaded.board ? modeOf(loaded.board) : void 0, S.N.name);
+  const cmd = parseCommand(command, args, S.N.name);
   if (!cmd) return null;
   const say = (text3) => ({ text: text3, isTextDisplayOnly: true });
   if (!loaded.board && !["bad", "help", "open", "board"].includes(cmd.kind)) return say(`${loaded.broken} Then try again.`);
@@ -69976,10 +69979,7 @@ async function runCommand(host, command, args) {
     case "status":
       return say(await viewText(host, b, "status"));
     case "board":
-      if (cmd.html) return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, true).catch((err) => `Could not build the board page: ${err.message}`));
-      if (!host.features.panel) return say(noPanelText());
-      await openPane(host, { tab: "live" });
-      return say(boardOpened());
+      return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, true).catch((err) => `Could not build the board page: ${err.message}`));
     case "open":
       if (!host.features.panel) return say(loaded.board ? boardText(b, Date.now(), shortHome(S.root, S.home), S.N.name, void 0, { driving: S.driving, chat: !!S.chat }, S.version) : `${loaded.broken} Then try again.`);
       await openPane(host, { tab: "live" });
@@ -70051,11 +70051,6 @@ ${skipped}` : "") };
       if (S.offHere) return say(`${S.N.name} is off in this window because you ran /${S.N.name}-disable here, so /${S.N.name}-drive leaves it off. /${S.N.name}-enable turns it on here; then /${S.N.name}-drive can make this window drive.`);
       return say(await driveHere(host));
     }
-    case "mode": {
-      const r = await setBoardMode(host, cmd.mode, "you");
-      noteForLead(`The owner set the board mode to ${cmd.mode}: ${brief(r)}`);
-      return say(r);
-    }
     case "show": {
       const t = find(b, cmd.id);
       if (!t) {
@@ -70102,7 +70097,7 @@ ${taskText(old, false, b.tasks, void 0, b.archived_done)}`);
         const text3 = await mergedDiff(host, t, f);
         return say(text3 === DIFF_GONE ? text3 : cutDiff(text3, t.id, 5e3, f, S.N.name).join("\n") || `${f}: no text changes (binary?)`);
       }
-      if (t.status !== "review") return say(`${t.id} is not ready for review (it is ${STATUS_WORD[t.status]}); /${S.N.name}-diff shows the changes of a task in review.`);
+      if (t.status !== "review") return say(`${t.id} is not ready for review (it is ${STATUS_WORD[t.status]}); /${S.N.name}-task ${t.id} diff shows the changes of a task in review.`);
       try {
         const files = await changedFiles2(host, intoOf(t), t);
         if (!cmd.file) return say(statText(t.id, files, S.N.name));
@@ -70147,7 +70142,11 @@ async function toolCall(host, tool, agentId, input) {
   };
   if (agentId && stopped.has(agentId)) return refuse(stoppedTextFor(agentId), "stopped", { role: "agent" });
   const on = agentId && !isOwnAgent(agentId) && await findRoot(host) ? await agentOnBoard(host, agentId) : void 0;
-  if (on?.kind === "ended") return refuse(stoppedText(), "stopped", { role: "agent", task: on.task });
+  if (on?.kind === "ended") {
+    const role = await noteEnded(host, agentId, on.task);
+    void halt(host, agentId, "it was ended on the board");
+    return refuse(stoppedText(on.task, role), "stopped", { role: "agent", task: on.task });
+  }
   if (agentId && (scoutRuns.has(agentId) || checkerRuns.has(agentId) || on?.kind === "checker")) {
     const short3 = tool === toolName(ASK_TOOL) ? ASK_TOOL : toolNames().find((t) => tool === toolName(t));
     const scout = scoutRuns.get(agentId);
@@ -70351,7 +70350,7 @@ function nodeHost(o) {
     env: async (name) => process.env[name],
     fs: nodeFs,
     processes: nodeProcesses,
-    run: runCommand2,
+    run: withWindowsTools(o.runner ?? runCommand2, ...o.platform === void 0 ? [] : [o.platform]),
     clock: nodeClock,
     ui: {
       ...noUi,
@@ -71416,7 +71415,6 @@ import { join as join4 } from "node:path";
 var SOURCE = { "built-in": "built-in", replaced: "replaced", added: "project" };
 function panelSetting(x, b, notifyChoices2) {
   const now3 = settingValue(b, x.name);
-  const lines = x.kind === "commands" ? [...b[x.name] ?? []] : void 0;
   const sets = x.kind === "sets" ? b[x.name] ?? [] : void 0;
   const picks = x.kind === "onoff" ? ["on", "off"] : settingChoices(x.name, notifyChoices2);
   const cantPlay = x.kind === "notify" && !picks.includes(now3);
@@ -71426,9 +71424,8 @@ function panelSetting(x, b, notifyChoices2) {
     name: x.name,
     label: x.label,
     kind: x.kind,
-    value: lines ? lines.join("\n") : sets ? sets.length ? JSON.stringify(sets) : "" : now3,
-    ...lines ? { lines } : {},
-    shown: lines ? lines.join(" \xB7 ") || "none" : sets ? testSetsShort(sets) : settingRowValue(x.name, now3),
+    value: sets ? sets.length ? JSON.stringify(sets) : "" : now3,
+    shown: sets ? testSetsShort(sets) : settingRowValue(x.name, now3),
     about: settingAbout(x.name),
     default: x.default,
     range: x.range,
@@ -71495,7 +71492,7 @@ function panelKinds(l, o) {
 }
 function panelProjects(v) {
   const open = (v.tasks ?? []).filter((t) => !isFinished(t));
-  return Object.entries(v.projects ?? {}).map(([name, p]) => ({ name, path: p.path ?? "", testCommands: [...p.test_commands ?? []], openTasks: open.filter((t) => t.project === name).length }));
+  return Object.entries(v.projects ?? {}).map(([name, p]) => ({ name, path: p.path ?? "", testSets: (p.test_sets ?? []).map((s) => ({ name: s.name, ...s.when?.length ? { when: [...s.when] } : {}, commands: [...s.commands] })), openTasks: open.filter((t) => t.project === name).length }));
 }
 function panelSettings(v, o) {
   return { groups: settingGroups(v), roles: panelRoles(o.roles, o), kinds: panelKinds(o.kinds, o), projects: panelProjects(v), workspace: o.workspace, root: o.root, safety: o.safety, agents: o.agents };
@@ -71780,10 +71777,10 @@ function patchOddHeader(text3) {
 }
 var patchOddText = "Refused: symcc can't read this patch's file names safely; remove control characters (like \\r) and odd line breaks from its '***' lines.";
 var str2 = (v) => typeof v === "string" ? v : "";
-var quoted = (parts) => parts.map((s) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`).join(" ");
+var quoted2 = (parts) => parts.map((s) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`).join(" ");
 function commandOf(v) {
   if (typeof v === "string") return v;
-  if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string")) return quoted(v);
+  if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string")) return quoted2(v);
   return "";
 }
 function argsObject(args) {
@@ -72202,27 +72199,25 @@ import { dirname as dirname5, join as join7 } from "node:path";
 import { homedir as homedir5 } from "node:os";
 var CURSOR_FEATURES = { panel: true, band: false, wakeLead: "now", planMode: false, leadUsage: false, startQueue: false };
 var ACTION_COMMANDS = {
-  approve: { word: "approve" },
-  done: { word: "approve" },
-  reject: { word: "reject" },
-  "ask-more": { word: "reject" },
-  "show-changes": { word: "diff" },
-  "keep-note": { word: "task", verb: "note" },
-  pause: { word: "task", verb: "pause" },
-  resume: { word: "task", verb: "resume" },
-  retry: { word: "task", verb: "retry" },
-  "merge-now": { word: "task", verb: "retry" },
-  "run-now": { word: "task", verb: "run" },
-  "to-todo": { word: "task", verb: "todo" },
-  drop: { word: "task", verb: "drop" }
+  approve: "approve",
+  done: "approve",
+  reject: "reject",
+  "ask-more": "reject",
+  "show-changes": "diff",
+  "keep-note": "note",
+  pause: "pause",
+  resume: "resume",
+  retry: "retry",
+  "merge-now": "retry",
+  "run-now": "run",
+  "to-todo": "todo",
+  drop: "drop"
 };
 function actionCommand(name, task, action, text3 = "") {
-  const c = ACTION_COMMANDS[action];
-  const extra = action === "drop" && text3.trim() || (action === "run-now" && text3.trim() === "anyway" ? "anyway" : "");
-  const words = c.word === "task" ? [task, c.verb, ...extra ? [extra] : []] : [task, ...c.word === "reject" ? [text3.trim()] : []];
-  return { command: `${name}-${c.word}`, args: words.join(" ") };
+  const extra = action === "drop" && text3.trim() || (action === "run-now" && text3.trim() === "anyway" ? "anyway" : "") || (ACTION_COMMANDS[action] === "reject" ? text3.trim() : "");
+  return { command: `${name}-task`, args: [task, ACTION_COMMANDS[action], ...extra ? [extra] : []].join(" ") };
 }
-var emptyView = () => ({ tasks: [], working: [], scouts: [], mode: "auto", test_commands: [] });
+var emptyView = () => ({ tasks: [], working: [], scouts: [], mode: "auto" });
 var DEF_ACTIONS2 = ["add", "save", "on", "off", "reset", "remove"];
 var SCOUT_FIELDS = ["pause", "resume", "every", "cron", "model", "findings", "projects"];
 function defInput(noun, name, f, now3 = []) {
@@ -72501,18 +72496,17 @@ async function openCursorSession(o) {
       const said = await command(c.command, c.args);
       if (action !== "show-changes") return said;
       const files = changes.get(task)?.files ?? [];
-      const each = await Promise.all(files.map((f) => command(c.command, `${task} ${f.file}`)));
+      const each = await Promise.all(files.map((f) => command(c.command, `${task} diff ${f.file}`)));
       return [said, ...each].join("\n\n");
     },
     answer: async (id, text3) => (await answerCommand(host, `${S.N.name}-answer`, `${id} ${text3}`)).text,
-    mode: (mode) => command(`${S.N.name}-mode`, mode),
+    mode: (mode) => command(`${S.N.name}-settings`, `mode ${mode}`),
     runScout: (name) => command(`${S.N.name}-scout`, name),
     forget: (n, key) => command(`${S.N.name}-settings`, `orgmem delete ${n} ${key}`),
     async setting({ name, value }) {
       const info = settingInfo(name);
       if (info?.name !== name) return { ok: false, text: `There is no setting called ${name}; settings are: ${SETTING_NAMES.join(", ")}` };
-      const lines = Array.isArray(value) ? value.map((l) => String(l).trim()).filter(Boolean) : void 0;
-      const typed = lines ? lines.length ? JSON.stringify(lines) : "none" : String(value ?? "").trim() || (info.kind === "commands" || info.kind === "sets" ? "none" : "");
+      const typed = String(Array.isArray(value) ? value.join("\n") : value ?? "").trim() || (info.kind === "sets" ? "none" : "");
       const args = `${name} ${typed}`;
       const asked = parseSettingsCommand(args, S.N.name);
       if (asked.kind === "bad") return { ok: false, text: asked.message };
@@ -72532,16 +72526,16 @@ async function openCursorSession(o) {
       if (r.ok) await publish(host, await load(host));
       return r;
     },
-    async project({ action, name, path: path3, testCommands }) {
+    async project({ action, name, path: path3, testSets }) {
       const no = await ownerRefusal();
       if (no) return { ok: false, text: no };
       const project2 = String(name ?? "").trim();
-      const tests = testCommands ? [...testCommands] : void 0;
+      const tests = testSets ? testSets.map((s) => ({ name: s.name, ...s.when?.length ? { when: [...s.when] } : {}, commands: [...s.commands] })) : void 0;
       if (action === "add" && project2 && projectNames().includes(project2)) return projectChanged(await addProject(host, project2, path3 ?? "", tests));
-      if (action === "add") return projectSaved({ ...project2 ? { project: project2 } : {}, path: path3 ?? "", ...tests ? { test_commands: tests } : {} });
+      if (action === "add") return projectSaved({ ...project2 ? { project: project2 } : {}, path: path3 ?? "", ...tests ? { test_sets: tests } : {} });
       if (action === "path") return projectSaved({ project: project2, path: path3 ?? "" });
       if (action === "remove") return projectSaved({ project: project2, remove: true });
-      if (action === "tests") return projectSaved({ project: project2, test_commands: tests ?? [] });
+      if (action === "tests") return projectSaved({ project: project2, test_sets: tests ?? [] });
       return { ok: false, text: `unknown action "${String(action)}": use add, path, tests or remove` };
     },
     async scoutSet({ name, field: field2, value }) {
@@ -72550,7 +72544,7 @@ async function openCursorSession(o) {
       const v = String(value ?? "").trim();
       const none = field2 === "model" || field2 === "projects" || field2 === "cron" ? "none" : field2 === "findings" ? "default" : "";
       const args = field2 === "pause" || field2 === "resume" ? `${name} ${field2}` : `${name} ${field2} ${v || none}`.trim();
-      const asked = parseCommand(`${S.N.name}-scout`, args, void 0, S.N.name);
+      const asked = parseCommand(`${S.N.name}-scout`, args, S.N.name);
       if (asked?.kind === "bad") return { ok: false, text: asked.message };
       const no = await ownerRefusal();
       if (no) return { ok: false, text: no };
