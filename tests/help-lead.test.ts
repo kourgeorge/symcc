@@ -184,3 +184,10 @@ test('T-812: the help and lead-guide wording lives in hooks/app/manual.ts, not i
     expect(n in toolsFile).toBe(false)
   }
 })
+
+test('T-1480: the lead is told to update a task with main by a new try (stage: work), and a typed yes does not change the guard', () => {
+  const text = leadGuide()
+  expect(text).toContain('with stage: work')
+  expect(text).toContain('never tell a worker to run git merge')
+  expect(text).toContain('does not change the guard')
+})
