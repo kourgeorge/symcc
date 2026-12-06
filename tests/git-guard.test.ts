@@ -226,6 +226,31 @@ test("T-1062: a worker's git writes run only in its own folder or /tmp", () => {
   expect(shellCwd(undefined)).toBe(undefined)
 })
 
+test('T-1477: Windows paths (C:\\a, C:/a, /c/a) are full paths for the git place rule and the scratch init', () => {
+  const back = 'C:\\Users\\me\\repo\\.symcc\\worktrees\\T-2'
+  const fwd = 'C:/Users/me/repo/.symcc/worktrees/T-2'
+  const bash = '/c/Users/me/repo/.symcc/worktrees/T-2'
+  for (const wt of [back, fwd]) {
+    const places = [wt, '/tmp']
+    for (const cwd of [back, fwd, bash, `${fwd}/src`, 'c:\\Users\\me\\repo\\.symcc\\worktrees\\T-2']) {
+      for (const c of ['git commit -m x', 'git merge --no-edit main']) expect([wt, cwd, c, gitPlaceOk(c, cwd, places)]).toEqual([wt, cwd, c, true])
+    }
+    expect(gitPlaceOk(`cd ${back} && git commit -m x`, undefined, places)).toBe(true)
+    expect(gitPlaceOk('cd D:\\other && git commit -m x', back, places)).toBe(false)
+    expect(gitPlaceOk('git commit -m x', 'C:\\Users\\me\\other', places)).toBe(false)
+    expect(gitPlaceOk('git commit -m x', 'C:\\Users\\me\\repo', places)).toBe(false)
+    expect(gitPlaceOk('git commit -m x', undefined, places)).toBe(false)
+  }
+  expect(shellCwd(back)).toBe(back)
+  for (const c of ['git commit -m x', 'git merge --no-edit main', 'git init /tmp/x', 'git init C:/Users/me/AppData/Local/Temp/x', 'git init C:\\Users\\me\\AppData\\Local\\Temp\\x', 'git init /c/Users/me/AppData/Local/Temp/x']) expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
+  for (const c of ['git push', 'git branch -f main', 'git init C:/Users/me/repo/x', 'git init C:/Users/me/AppData/Local/Temp/../x', 'git init --bare C:/Users/me/AppData/Local/Temp/x']) expect([c, typeof gitWriteIn(c, 'worker')]).toEqual([c, 'string'])
+  // a checker or reader only reads
+  expect(typeof gitWriteIn('git commit -m x', 'reader')).toBe('string')
+  // the shell path rule sees a Windows project folder in a command, in any form
+  expect(bashOutsideFolder('cat C:\\Users\\me\\repo\\README.md', [back], ['C:/Users/me/repo'])).toBe('README.md')
+  expect(bashOutsideFolder(`cat ${back}\\a.ts`, [fwd], ['C:\\Users\\me\\repo'])).toBe(undefined)
+})
+
 test("T-1062: the shell path rule refuses the owner's folder in the text (any name) and '..', and lets the worker's own folder through", () => {
   const no = (c: string) => bashOutsideFolder(c, WT, ROOT, '/Users/o')
   expect(no(`cat ${ROOT}/README.md`)).toBe('README.md')
