@@ -155,6 +155,8 @@ This is the list in `hooks/engine.ts`, by the file each name comes from (paths a
 
 **`hooks/app/scout-edit`**: `cancelScoutEdit`, `editScout`, `newScout`, `saveScout`
 
+**`hooks/app/settings-save`**: `ownerSettings`
+
 **`hooks/app/starts`**: `drainStarts`, `leadTurn`, `StartCancelled`
 
 **`hooks/app/state`**: `approving`, `changesCache`, `checkerRuns`, `finishing`, `openDays`, `type PaneView`, `queuedWorkers`, `S`, `scoutRuns`, `starting`, `toolName`, `useName`, `workers`
@@ -165,7 +167,7 @@ This is the list in `hooks/engine.ts`, by the file each name comes from (paths a
 
 **`hooks/app/tell`**: `brief`, `noteForLead`, `tellLead`
 
-**`hooks/app/tools`**: `allowAskedFiles`, `ownerSettings`, `refuseAskedFiles`, `runTool`, `TOOLS`
+**`hooks/app/tools`**: `allowAskedFiles`, `refuseAskedFiles`, `runTool`, `TOOLS`
 
 **`hooks/app/workers`**: `agentOnBoard`, `mergingNow`, `pump`, `type TurnEnd`
 

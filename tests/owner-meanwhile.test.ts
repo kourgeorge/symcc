@@ -7,7 +7,7 @@ import { S, leadQueue, meanwhile } from '../hooks/app/state'
 import { saveBoard } from '../hooks/app/store'
 import { runCommand } from '../hooks/app/symcc'
 import { deleteOrgMem, orgMemTool } from '../hooks/app/org-mem'
-import { ownerSettings } from '../hooks/app/tools'
+import { ownerSettings } from '../hooks/app/settings-save'
 import { test } from './reset'
 import { fakeHost, memoryFs } from './fake-host'
 
