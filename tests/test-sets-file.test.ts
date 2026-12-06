@@ -6,7 +6,7 @@ import * as testSets from '../hooks/core/test-sets'
 import * as boardFile from '../hooks/core/board-file'
 import * as board from '../hooks/board'
 
-const MOVED = ['hasTestSets', 'isProjectName', 'isTestSets', 'matchesPath', 'matchesWhen', 'mergeTestCount', 'skippedWhy', 'testCommandsFor', 'testCommandsOf', 'testPlan', 'testSetsOf', 'whenOf', 'whenWords']
+const MOVED = ['hasTestSets', 'isProjectName', 'isTestSets', 'matchesPath', 'matchesWhen', 'mergeTestCount', 'skippedWhy', 'testCommandsFor', 'testPlan', 'testSetsOf', 'whenOf', 'whenWords']
 
 test('T-1469: core/test-sets.ts exports the test-set names, and only those (projectOf stays private)', () => {
   expect(Object.keys(testSets).sort()).toEqual(MOVED)

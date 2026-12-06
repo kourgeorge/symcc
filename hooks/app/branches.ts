@@ -78,11 +78,7 @@ async function readRepo(host: Host, cwd: string, into: string, b: Pick<Board, 't
   const run = (args: string[]) => git(host, args, cwd, GIT_MS).catch(() => null)
   const log = await run(['log', `-${BRANCH_COMMITS}`, '--format=%H %ct', into, '--'])
   if (!log || log.exitCode !== 0) return null
-  const commits = log.stdout
-    .split('\n')
-    .map(l => l.trim().split(/\s+/))
-    .filter(p => /^[0-9a-f]{7,64}$/.test(p[0] ?? '') && /^\d+$/.test(p[1] ?? ''))
-    .map(p => ({ sha: p[0]!, at: Number(p[1]) * 1000 }))
+  const commits = shaTimes(log.stdout)
   if (!commits.length) return null
   const tasks: Record<string, BranchFigures> = {}
   await Promise.all(

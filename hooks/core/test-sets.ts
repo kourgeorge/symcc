@@ -59,10 +59,6 @@ export const testSetsOf = (b: { test_sets?: TestSet[]; projects?: Record<string,
   return p === undefined || p === null || p === '' ? (b.test_sets ?? []) : (projectOf(b, t)?.test_sets ?? [])
 }
 
-/** T-1431: every command of the test sets task `t`'s merge may run (each once, before the changed files are known): what a prompt lists. */
-export const testCommandsOf = (b: { test_sets?: TestSet[]; projects?: Record<string, ProjectSettings> }, t?: object | null): string[] =>
-  [...new Set(testSetsOf(b, t).flatMap(s => s.commands).map(c => c.trim()).filter(Boolean))]
-
 /**
  * T-1317: the test commands a merge of task `t` runs for the files it `changed`: each test set with no `when` or with a `when` that matches a changed file, in order; each command once.
  */
