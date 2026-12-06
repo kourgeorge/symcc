@@ -45,9 +45,9 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 mkdir "$tmp/plugin"
 # Git for Windows includes tar, but does not include rsync.
 (cd "$root" && tar -cf "$tmp/plugin.tar" --exclude='./.git' --exclude='./.symcc' \
-  --exclude='./.scratch' --exclude='node_modules' .)
+  --exclude='./.scratch' --exclude='node_modules' --exclude='./tests/*.test.ts' \
+  --exclude='./tests/*.test.tsx' .)
 (cd "$tmp/plugin" && tar -xf "$tmp/plugin.tar")
-rm -f "$tmp/plugin"/tests/*.test.ts "$tmp/plugin"/tests/*.test.tsx
 for f in $files; do
   cp "$root/$f" "$tmp/plugin/$f"
 done

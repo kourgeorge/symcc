@@ -22,6 +22,21 @@ mkdir "$proj"
 mkdir "$tmp/bin"
 printf '#!/bin/sh\nexit 99\n' > "$tmp/bin/rsync"
 chmod +x "$tmp/bin/rsync"
+# Inspect the archive itself, before extraction or deletion, to catch unselected tests
+# consuming temporary disk space. A large fixture makes that regression meaningful.
+dd if=/dev/zero of="$proj/tests/zz-unselected.test.tsx" bs=1048576 count=32 2>/dev/null
+real_tar="$(command -v tar)"; export real_tar
+tar_check="$tmp/tar-check"; export tar_check
+cat > "$tmp/bin/tar" <<'EOF'
+#!/bin/sh
+"$real_tar" "$@" || exit $?
+case "$1:$2" in
+  -cf:*/plugin.tar)
+    "$real_tar" -tf "$2" > "$tar_check"
+    ;;
+esac
+EOF
+chmod +x "$tmp/bin/tar"
 PATH="$tmp/bin:$PATH"; export PATH
 cat > "$proj/tests/zz-pass.test.ts" <<'EOF'
 import { expect, test } from 'claude-code/testing'
@@ -36,6 +51,10 @@ runs="$tmp/runs"; mkdir "$runs"
 
 out="$(TMPDIR="$runs" sh "$script" tests/zz-pass.test.ts 2>&1)"; code=$?
 [ "$code" -eq 0 ] || bad "one passing file: expected exit 0, got $code: $out"
+[ -f "$tar_check" ] || bad "the plugin archive was not inspected"
+if [ -f "$tar_check" ] && grep -Eq 'zz-(unselected\.test\.tsx|pass\.test\.ts)' "$tar_check"; then
+  bad "test file was included in the plugin archive instead of copied separately"
+fi
 echo "$out" | grep -q "zz the passing probe" || bad "one passing file: its test was not shown: $out"
 echo "$out" | grep -q "Ran 1 test across 1 file" || bad "one passing file: more than that file ran: $out"
 
