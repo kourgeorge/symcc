@@ -65,7 +65,10 @@ export function makeAsk(by: SymccAsk['by'], text: string, at: string, extra: { o
 }
 
 /** What the owner is shown of an ask: the lead's own wording (T-801) when it has one, else the asker's text. */
-export const askText = (a: Pick<SymccAsk, 'text' | 'lead'> | null | undefined): string => a?.lead?.text || a?.text || ''
+/** True when a waiting ask is a request the owner allows or refuses: a file request or a git request. */
+export const asksAllow = (a?: Pick<Ask, 'files' | 'git'> | null): boolean => !!a?.files?.length || !!a?.git
+
+export const askText =(a: Pick<SymccAsk, 'text' | 'lead'> | null | undefined): string => a?.lead?.text || a?.text || ''
 
 /** The fewest and most choices a question may have. */
 export const QUESTION_OPTIONS = { min: 2, max: 6 } as const

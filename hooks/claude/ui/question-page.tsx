@@ -17,7 +17,7 @@ export const questionKeys = (): KeyHint[] => [{ key: 'b', word: 'back' }]
 /** One question for the owner opened: what the lead asks, with a button per option and Answer…. */
 export function questionPage($: $, pane: PaneParts, q: OwnerQuestion) {
   const { Box, Text, Button, act, C, footer, buttonRows } = pane
-  const choices = q.notice ? [...q.options] : answerChoices(undefined, q.options)
+  const choices = q.notice ? [...q.options] : answerChoices(false, q.options)
   if (S.answering !== null && S.answering !== q.id) S.answering = null
   const typing = !choices.length || (!q.notice && S.answering === q.id)
   const back = act(async () => ((S.answering = null), await panelValues($).updateOpened(() => '')))

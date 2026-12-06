@@ -69,10 +69,10 @@ function taskNeed(t: BoardTask, v: PaneView, changes: Record<string, DiffFile[]>
   const a = taskAsks(t, v.max_minutes)
   return {
     ...base,
-    kind: a?.overtime ? 'time' : a?.files.length ? 'files' : 'asks',
+    kind: a?.overtime ? 'time' : a?.allow ? 'files' : 'asks',
     title: a?.text ?? t.title,
-    meta: meta(t.id, t.title, a?.overtime ? 'more time?' : a?.files.length ? 'asks for files' : 'question from the worker'),
-    ...(a?.files.length ? { text: a.files.join(', ') } : {}),
+    meta: meta(t.id, t.title, a?.overtime ? 'more time?' : a?.files.length ? 'asks for files' : a?.allow ? 'asks to run a git command' : 'question from the worker'),
+    ...(a?.files.length ? { text: a.files.join(', ') } : a?.allow && t.ask?.git ? { text: t.ask.git.command } : {}),
     choices: a?.choices ?? [],
     sinceMs: ms(t.ask?.asked_at) ?? ms(t.updated_at),
   }
