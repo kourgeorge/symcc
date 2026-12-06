@@ -4,7 +4,8 @@
 // catch up, tests, merge or review) or a list of problems (the task goes back to its worker with that report, like a
 // failed test run). Investigations and docs-only changes skip it. Everything here is pure.
 import type { SymccTask } from '../../types'
-import { whenOf, whenWords, type Board, type TestSet } from './board-file'
+import type { Board } from './board-file'
+import { whenOf, whenWords, type TestSet } from './test-sets'
 import type { TimelineAdd } from './timeline'
 import { DOC_NAMES, MEDIA_EXTS } from './review'
 import { CHECKER_ROLE } from './roles'

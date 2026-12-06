@@ -4,6 +4,7 @@
 // small shared helpers and is not re-exported).
 
 export * from './core/board-file'
+export * from './core/test-sets'
 export * from './core/origin'
 export * from './core/task'
 export * from './core/ask'

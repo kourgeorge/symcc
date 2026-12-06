@@ -6,7 +6,7 @@
 //     NAME   WHEN              COMMANDS
 //   ❯ site   site/, docs/      sh tests/build-site.sh
 //     all    always            claude plugin test .
-import { type TestSet, isTestSets } from './board-file'
+import { type TestSet, isTestSets } from './test-sets'
 import { MAX_TEST_SETS, MAX_TEST_COMMANDS, SAME_NAME_TEXT, cleanTestSets, testSetsRefusal } from './settings'
 import { LIVE_VIEW_KEYS, type KeyHint } from './panel'
 import { CURSOR_MARK, TABLE_GAP, TABLE_INDENT } from './def-table'

@@ -18,7 +18,7 @@ export const WORKFLOW_ICON: Record<string, string> = { code: 'git-merge', invest
 
 /** The roles and task types that are always on (hooks/core/roles.ts, kinds.ts), and the role only the Checker setting uses. */
 export const ALWAYS_ON: Record<'role' | 'kind', string[]> = { role: ['general'], kind: ['change', 'investigation'] }
-/** A role's or task type's name (hooks/core/def-files.ts DEF_NAME), and a project's (hooks/core/board-file.ts isProjectName). */
+/** A role's or task type's name (hooks/core/def-files.ts DEF_NAME), and a project's (hooks/core/test-sets.ts isProjectName). */
 export const DEF_NAME = /^[A-Za-z0-9_-]{1,64}$/
 export type Def = PanelRole | PanelKind
 export type RoleDraft = { description: string; model: string; skills: string; web: boolean; prose: boolean; prompt: string }

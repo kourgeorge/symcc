@@ -3,7 +3,7 @@ import { workflowOf } from '../core/workflows'
 // checklist is filled in from the same values (see roleSection), for a worker and for a checker alike.
 import type { SymccTask } from '../../types'
 import { type Board, type BoardTask, kindOf, kindSection, ASK_TOOL, ASK_LINE, askedMore, roleOf, testSetsOf, type TestSet } from '../board'
-import { whenOf, whenWords } from '../core/board-file'
+import { whenOf, whenWords } from '../core/test-sets'
 import { filesBody } from '../core/prompt-sections'
 import { taskBranch } from './worktree'
 import { S, toolName } from './state'
