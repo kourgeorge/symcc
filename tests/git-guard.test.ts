@@ -294,7 +294,19 @@ test("T-1062, T-1478: the folders a worker's git runs in: the shell's, each cd's
   expect(gitPlaces(`cd ${WT} && git commit -m x`, undefined)).toEqual([WT])
   expect(gitPlaces('git commit -m x && cd /tmp/x && cd sub && git branch new', WT)).toEqual([WT, '/tmp/x', '/tmp/x/sub'])
   expect(gitPlaces('cd /Users/o/other && git commit -m x', WT)).toEqual(['/Users/o/other'])
-  expect(gitPlaces('pushd /x; git commit', WT)).toEqual(['/x'])
+  // T-1482: a cd that can fail (after ;, a new line, ||, &) leaves the shell's folder in; only `&&` all the way drops it
+  expect(gitPlaces('pushd /x; git commit', WT)).toEqual([WT, '/x'])
+  expect(gitPlaces('cd /tmp/x\ngit commit', WT)).toEqual([WT, '/tmp/x'])
+  expect(gitPlaces('cd /tmp/x || git commit', WT)).toEqual([WT, '/tmp/x'])
+  expect(gitPlaces('cd /tmp/x && git a; git b', WT)).toEqual([WT, '/tmp/x'])
+  expect(gitPlaces('cd /tmp/x && git init && git commit', WT)).toEqual(['/tmp/x'])
+  expect(gitPlaces('cd /tmp/x; git commit', undefined)).toBe(undefined)
+  // git's own -C <commit> and a quoted -C are no folder
+  expect(gitPlaces('git commit -C HEAD~1', WT)).toEqual([WT])
+  expect(gitPlaces('git diff -C HEAD~1 && git commit -am x', WT)).toEqual([WT])
+  expect(gitPlaces('git commit -C HEAD@{1}', WT)).toEqual([WT])
+  expect(gitPlaces('git commit -m "tar -C ~/out works"', WT)).toEqual([WT])
+  expect(gitPlaces('git --no-pager -C sub log', '/tmp/x')).toEqual(['/tmp/x', '/tmp/x/sub'])
   expect(gitPlaces('true | chdir /x; git commit', WT)).toEqual([WT, '/x'])
   // each -C folder counts too (a relative one from the folder before it); another program's bare -C is no folder
   expect(gitPlaces('cd /tmp/x && git -C /own/wt branch y', WT)).toEqual(['/tmp/x', '/own/wt'])

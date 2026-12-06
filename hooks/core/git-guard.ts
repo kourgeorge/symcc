@@ -662,20 +662,58 @@ const PLAIN_RELATIVE = /^(?!-)[\w@%+,.-][\w./@%+,-]*$/
  * no cd to a full path first. ask.ts decides from these which rules the command follows (own folder, scratch, refused).
  */
 export function gitPlaces(command: string, cwd: string | undefined): string[] | undefined {
-  const flat = winText(joinLines(command), true).replace(/["'\\]/g, '')
-  const first = /^\s*(?:cd|chdir|pushd)\s+(\/\S*|[A-Za-z]:\S*)/.exec(flat)?.[1]
-  let cur = first === undefined && cwd !== undefined && isFullPath(cwd) ? resolvePath('/', cwd) : undefined
+  const joined = winText(joinLines(command), true)
+  const flat = joined.replace(/["'\\]/g, '')
+  // T-1482: the shell's folder is dropped only when the first cd is joined to everything after it by `&&` (a failed cd
+  // then stops it all); after `;`, a new line, `||`, `|` or `&` the next command runs in the old folder
+  const start = /^\s*(?:cd|chdir|pushd)\s+((?:\/|[A-Za-z]:)[^\s;&|()]*)/.exec(flat)
+  const joinedAll = start !== undefined && start !== null && !/[;\n|]|(?<!&)&(?!&)/.test(flat.slice(start.index + start[0].length).trimEnd())
+  let cur = !joinedAll && cwd !== undefined && isFullPath(cwd) ? resolvePath('/', cwd) : undefined
+  if (start && !joinedAll && cur === undefined) return undefined
   const out = cur === undefined ? [] : [cur]
-  for (const m of flat.matchAll(/(?<![\w.-])(?:cd|chdir|pushd|popd)(?=$|[\s;&|)])[^\S\n]*([^\s;&|()]*)|(?<=\s)-C[^\S\n]*([^\s;&|()]*)/g)) {
-    const cd = m[1] !== undefined
-    const to = m[1] ?? m[2]!
-    // a -C with no folder after it is another program's option (`ls -C`)
-    if (!cd && (to === '' || to.startsWith('-'))) continue
+  for (const m of flat.matchAll(/(?<![\w.-])(?:cd|chdir|pushd|popd)(?=$|[\s;&|)])[^\S\n]*([^\s;&|()]*)/g)) {
+    const to = m[1]!
     const full = isFullPath(to)
     if (!full && (!PLAIN_RELATIVE.test(to) || to.split('/').includes('..') || cur === undefined)) return undefined
     const at = resolvePath(full ? '/' : cur!, to)
     out.push(at)
-    if (cd) cur = at
+    cur = at
+  }
+  // each `-C <folder>` that is one of git's own options before its command name (quoted text never counts)
+  const cs: string[] = []
+  try {
+    const commands: string[][] = []
+    splitCommands(joined, commands, { left: 20 * joined.length + 100_000 })
+    for (let n = 0; n < commands.length; n++) {
+      const words = commands[n]!
+      // the text after `sh -c` or `eval` is commands again
+      for (let k = 0; k < words.length; k++) {
+        const w = nameOf(words[k]!)
+        if (SHELLS.has(w) && words[k + 1] === '-c' && words[k + 2] !== undefined) splitCommands(words[k + 2]!, commands, { left: 20 * joined.length + 100_000 })
+        else if (w === 'eval') splitCommands(words.slice(k + 1).join(' '), commands, { left: 20 * joined.length + 100_000 })
+      }
+      const k = words.findIndex(w => nameOf(w) === 'git')
+      if (k < 0) continue
+      for (let j = k + 1; words[j]?.startsWith('-'); j++) {
+        if (words[j] === '-c') j++
+        else if (words[j] === '-C') {
+          const to = words[j + 1]
+          if (to === undefined) break
+          cs.push(to)
+          j++
+        }
+      }
+    }
+  } catch {
+    return undefined
+  }
+  const known = [...out]
+  for (const to of cs) {
+    if (isFullPath(to)) out.push(resolvePath('/', to))
+    else {
+      if (!PLAIN_RELATIVE.test(to) || to.split('/').includes('..') || !known.length) return undefined
+      for (const base of known) out.push(resolvePath(base, to))
+    }
   }
   return out.length ? out : undefined
 }
