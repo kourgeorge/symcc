@@ -31,7 +31,7 @@ cat > "$tmp/bin/tar" <<'EOF'
 #!/bin/sh
 "$real_tar" "$@" || exit $?
 case "$1:$2" in
-  -cf:*/plugin.tar)
+  -cf:plugin.tar)
     "$real_tar" -tf "$2" > "$tar_check"
     ;;
 esac
@@ -57,6 +57,14 @@ if [ -f "$tar_check" ] && grep -Eq 'zz-(unselected\.test\.tsx|pass\.test\.ts)' "
 fi
 echo "$out" | grep -q "zz the passing probe" || bad "one passing file: its test was not shown: $out"
 echo "$out" | grep -q "Ran 1 test across 1 file" || bad "one passing file: more than that file ran: $out"
+
+# GNU tar treats drive-letter archive names as remote hosts; exercise a native TMPDIR on Windows.
+if command -v cygpath >/dev/null 2>&1; then
+  native_runs="$(cygpath -m "$runs")"
+  out="$(TMPDIR="$native_runs" sh "$script" zz-pass.test.ts 2>&1)"; code=$?
+  [ "$code" -eq 0 ] || bad "native Windows TMPDIR: expected exit 0, got $code: $out"
+  echo "$out" | grep -q "Ran 1 test across 1 file" || bad "native Windows TMPDIR: selected test did not run: $out"
+fi
 
 out="$(TMPDIR="$runs" sh "$script" zz-fail.test.ts 2>&1)"; code=$?
 [ "$code" -ne 0 ] || bad "one failing file: expected a non-zero exit: $out"
