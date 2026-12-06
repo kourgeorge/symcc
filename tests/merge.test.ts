@@ -4595,6 +4595,9 @@ test("T-1482: git's own -C <commit> or a quoted -C is no folder; a cd that can f
     ['cd /tmp/scratch; git stash', 'git stash'], ['cd /tmp/scratch\ngit checkout -b test', 'git checkout <branch>'], ['cd /tmp/scratch; git push origin HEAD:feature', 'git push'],
   ] as const) expect([c, await bash(c)]).toEqual([c, gitAskedText(what)])
   expect(await bash('cd /tmp/scratch && git init && git checkout -b test')).toBeUndefined()
+  // T-1489: from the project folder, a pipe or a multi-line message after `cd <own folder> &&` is allowed
+  expect(await bash(`cd ${wt5} && git diff --stat | tail -3 && git commit -q -m x`, ROOT)).toBeUndefined()
+  expect(await bash(`cd ${wt5} && git commit -q -m "a\n\nb"`, ROOT)).toBeUndefined()
   workers.clear()
 })
 

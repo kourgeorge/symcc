@@ -651,6 +651,64 @@ export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | unde
   }
 }
 
+/**
+ * Whether shell text `t` has, at its top level, a `;`, `||`, a single `&` or an unquoted new line (after trailing
+ * space). Quotes, $(...), `...`, ( ) groups and here-document lines are skipped; `|` and `&&` are not counted.
+ */
+function hasTopSeparator(t: string): boolean {
+  const s = t.trimEnd()
+  let depth = 0
+  const docs: string[] = []
+  for (let p = 0; p < s.length; p++) {
+    const c = s[p]!
+    if (c === '\\') p++
+    else if (c === "'") {
+      const e = s.indexOf("'", p + 1)
+      if (e < 0) return false
+      p = e
+    } else if (c === '"') {
+      for (p++; p < s.length && s[p] !== '"'; p++) if (s[p] === '\\') p++
+    } else if (c === '`') {
+      const e = s.indexOf('`', p + 1)
+      if (e < 0) return false
+      p = e
+    } else if (c === '(') depth++
+    else if (c === ')') depth = Math.max(0, depth - 1)
+    else if (c === '<' && s[p + 1] === '<' && s[p + 2] !== '<' && depth === 0) {
+      const m = /^<<-?\s*(["']?)([^\s"';&|()<>]+)\1/.exec(s.slice(p))
+      if (m) {
+        docs.push(m[2]!)
+        p += m[0].length - 1
+      }
+    } else if (depth === 0) {
+      if (c === '\n') {
+        if (docs.length === 0) return true
+        // skip the here-document's lines up to its end word; the command goes on after it
+        for (const end of docs) {
+          let q = p + 1
+          while (q < s.length) {
+            const e = s.indexOf('\n', q)
+            const stop = e < 0 ? s.length : e
+            const line = s.slice(q, stop).replace(/^\t+/, '')
+            q = stop + 1
+            if (line === end) break
+          }
+          p = q - 1
+        }
+        docs.length = 0
+      } else if (c === ';') return true
+      else if (c === '|' && s[p + 1] === '|') return true
+      else if (c === '|') {
+        // a plain pipe
+      } else if (c === '&') {
+        if (s[p + 1] === '&') p++
+        else if (s[p - 1] !== '>' && s[p - 1] !== '<' && s[p + 1] !== '>') return true
+      }
+    }
+  }
+  return false
+}
+
 /** A plain relative folder: no option, no `..`, nothing the shell builds. */
 const PLAIN_RELATIVE = /^(?!-)[\w@%+,.-][\w./@%+,-]*$/
 
@@ -667,7 +725,10 @@ export function gitPlaces(command: string, cwd: string | undefined): string[] | 
   // T-1482: the shell's folder is dropped only when the first cd is joined to everything after it by `&&` (a failed cd
   // then stops it all); after `;`, a new line, `||`, `|` or `&` the next command runs in the old folder
   const start = /^\s*(?:cd|chdir|pushd)\s+((?:\/|[A-Za-z]:)[^\s;&|()]*)/.exec(flat)
-  const joinedAll = start !== undefined && start !== null && !/[;\n|]|(?<!&)&(?!&)/.test(flat.slice(start.index + start[0].length).trimEnd())
+  // T-1489: decided on the text with quotes kept, so a pipe (binds tighter than &&), a quoted new line, a here-document
+  // or a $(...) is no separator
+  const startJoined = /^\s*(?:cd|chdir|pushd)\s+["']?(?:\/|[A-Za-z]:)[^\s;&|()"'`$]*["']?/.exec(joined)
+  const joinedAll = start !== undefined && start !== null && startJoined !== null && !hasTopSeparator(joined.slice(startJoined[0].length))
   let cur = !joinedAll && cwd !== undefined && isFullPath(cwd) ? resolvePath('/', cwd) : undefined
   if (start && !joinedAll && cur === undefined) return undefined
   const out = cur === undefined ? [] : [cur]

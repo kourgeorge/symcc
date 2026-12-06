@@ -301,6 +301,13 @@ test("T-1062, T-1478: the folders a worker's git runs in: the shell's, each cd's
   expect(gitPlaces('cd /tmp/x && git a; git b', WT)).toEqual([WT, '/tmp/x'])
   expect(gitPlaces('cd /tmp/x && git init && git commit', WT)).toEqual(['/tmp/x'])
   expect(gitPlaces('cd /tmp/x; git commit', undefined)).toBe(undefined)
+  // T-1489: a pipe, a quoted new line, a here-document or a $(...) after the cd is no separator
+  expect(gitPlaces(`cd ${WT} && git diff --stat | tail -3 && git commit -q -m x`, ROOT)).toEqual([WT])
+  expect(gitPlaces(`cd ${WT} && git commit -q -m "a\n\nb"`, ROOT)).toEqual([WT])
+  expect(gitPlaces(`cd ${WT} && git commit -q -F - <<'EOF'\na; b\n\nc\nEOF`, ROOT)).toEqual([WT])
+  expect(gitPlaces(`cd ${WT} && git commit -q -m "$(echo a; echo b)"`, ROOT)).toEqual([WT])
+  expect(gitPlaces(`cd ${WT} && git diff | tail -3; git log`, ROOT)).toEqual([ROOT, WT])
+  expect(gitPlaces(`cd ${WT} && git log &`, ROOT)).toEqual([ROOT, WT])
   // git's own -C <commit> and a quoted -C are no folder
   expect(gitPlaces('git commit -C HEAD~1', WT)).toEqual([WT])
   expect(gitPlaces('git diff -C HEAD~1 && git commit -am x', WT)).toEqual([WT])
