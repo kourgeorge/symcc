@@ -555,6 +555,7 @@ export async function takeLock(host: Host): Promise<string> {
   let linked = false
   try {
     const until = Date.now() + 5_000
+    let noLock = 0
     for (;;) {
       // T-1247: one process links the lock into place and, when that worked, drops the temp file
       const ln = await host.run(['sh', '-c', 'ln "$1" "$2" && rm -f "$1"', 'sh', tmp, lock]).catch(e => {
@@ -567,6 +568,15 @@ export async function takeLock(host: Host): Promise<string> {
         return mine
       }
       const held = await host.fs.read(lock).catch(() => null)
+      if (held === null) {
+        // nothing holds the lock, so the link itself failed: one quick retry, then say why
+        if (noLock++ >= 1) {
+          const why = (ln.stderr || ln.stdout).trim().slice(0, 300)
+          throw new Error(`symcc couldn't create ${S.N.lockFile}: exit ${ln.exitCode}${why ? ` ${why}` : ''}`)
+        }
+        await host.clock.sleep(50)
+        continue
+      }
       const st = await host.fs.stat(lock).catch(() => null)
       if (held !== null && isLockStale(held, Date.now(), st?.mtimeMs, undefined, await holderAlive(host, held))) {
         // remove it only if it is still the same stale lock we just read
