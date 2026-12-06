@@ -4,19 +4,30 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.2 (2026-12-06)
+
 ### Added
 - Double-click the symcc logo to play this board's notify sound once and animate the logo (OpenCode, Claude Code in VS Code, and the VS Code / Cursor extension), so you can tell boards apart by sound. `/symcc-settings sound` plays it too.
+- A GitHub Actions job on real Windows (`.github/workflows/windows.yml`): it installs Git for Windows 2.56.1, keeps only `Git\cmd` on `PATH`, checks that symcc finds and runs Git's Unix tools (mkdir, mv, sh, rm), and does real board work through the Node host (init, add a task, change a setting, show the board), checking that the lock is let go and no `.tmp` file is left. The Node host now finds Git's Unix tools on Windows the same way the other hosts do.
 
 ### Changed
+- Only test sets are left: the `test_commands` setting and the Test commands page are gone, in every client. What runs before a merge is the same: a set with no `when` runs before every merge, the sets that match the changed files run in their order, and a command in two sets runs once. An old board's `test_commands` (the board's or a project's) becomes a first set named `always`, with no `when`, when the board is read. In the settings tool, use `project` + `test_sets` where you used `project` + `test_commands`. The header says `tests: 2 sets`.
+- A test set's `when` takes the same patterns as a task's files: a folder (`site/`), a file (`README.md`), a glob (`src/**/*.ts`), or `.` for the whole project (that set runs for every change).
 - Seven commands are folded into others, with no old names kept: `/symcc-board` → `/symcc`, `/symcc-board html` → `/symcc html`, `/symcc-tasks` → `/symcc tasks`, `/symcc-status` → `/symcc status`, `/symcc-mode <paused|review|auto>` → `/symcc-settings mode <paused|review|auto>` (the no-word toggle is gone; the board's mode switch stays), `/symcc-approve T-5` → `/symcc-task T-5 approve`, `/symcc-reject T-5 <reason>` → `/symcc-task T-5 reject <reason>`, `/symcc-diff T-5 [file]` → `/symcc-task T-5 diff [file]`. In OpenCode the board panel opens from the command palette (ctrl+p, "symcc board") or a click on the strip.
 - `/symcc-init git` is gone: `/symcc-init` is the one init command and never sets up git. Set git up afterwards with the board's Set up git button, `/symcc-settings git setup`, or tell the lead yes (it asks right after init when the folder has no repo).
-- Only test sets are left: the `test_commands` setting and the Test commands page are gone, in every client. What runs before a merge is the same: a set with no `when` runs before every merge, the sets that match the changed files run in their order, and a command in two sets runs once. An old board's `test_commands` (the board's or a project's) becomes a first set named `always`, with no `when`, when the board is read; the settings tool's `project` + `test_commands` is now `project` + `test_sets`. The header says `tests: 2 sets`.
-- A "stopped" refusal is a real stop: every plugin copy shares the stop record, the host ends the agent's session (OpenCode `interrupt`, Claude Code `TaskStop`), and the refusal text names the task and role.
 
 ### Fixed
+- Windows: symcc works with Git for Windows 2.56 and later, whose `git --exec-path` is under `ucrt64`. Before, symcc couldn't find Git's Unix tools there, so `/symcc-init` and every board save failed.
+- When symcc can't save the board (for example, when it can't find Git for Windows' tools), the lead is told once, plainly: "symcc can't save anything in this project: <reason>". OpenCode's band says "symcc can't save the board: <reason>" instead of "no board here".
+- A stopped agent really stops: every plugin copy shares the stop record, the host ends the agent's session (OpenCode `interrupt`, Claude Code `TaskStop`), and the refusal text names the task and role.
+- Two plugin copies (as OpenCode runs, one per folder) no longer start a second checker for the same try.
 - After a reload, an old plugin copy's merge keeps its heartbeat until the merge ends, so the new copy no longer starts a second merge of the same branch.
+- The checker and the worker are told only the test sets that run for the change. When none matches, the checker hears so, and the merge says "no test set matched this change". When the changed files can't be read, the checker gets every set with its patterns.
+- A test set whose `when` holds only blank entries runs before every merge, and the worker's and checker's texts say it always runs.
+- The settings tool refuses a test set with no commands (`test set 1 "all" has no commands`) and saves nothing, instead of dropping the set quietly.
 - On the Test sets page, delete and change check that the set you opened is still at that number; if not, they are refused with "test set N changed meanwhile" and nothing is saved.
-- On OpenCode, plugin copies no longer start a second checker for the same try.
+- A "more time?" answer of "1,5 h" means 1.5 hours (90 minutes), not 5 hours.
+- A faster session start (on macOS, finding the sound players takes 2 processes, not 17) and a faster board save (one process fewer per change).
 
 ## 0.7.1 (2026-12-04)
 

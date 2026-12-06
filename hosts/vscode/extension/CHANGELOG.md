@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.7.2
+
+- Carries symcc 0.7.2 (see symcc's CHANGELOG). In the board: double-click the symcc logo to play this board's sound
+  and animate the logo; the Test commands page is gone from Settings (only Test sets are left); and the Approve,
+  Done, Reject, Ask more and Show changes buttons and the mode switch send the new command forms
+  (`/symcc-task T-5 approve|reject|diff`, `/symcc-settings mode`).
+
 ## 0.7.1
 
 - Carries symcc 0.7.1: a Test commands page in Settings, sound sets 4 to 7, and fixes (see symcc's CHANGELOG).
