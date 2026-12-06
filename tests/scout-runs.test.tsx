@@ -350,6 +350,17 @@ test('a run recorded before tasks were saved gets its tasks from the board; link
   expect(linkScoutRunTask([{ started: null, ended: old[0]!.ended, outcome: 'error', findings: 0 }], 'T-3', 'bugs', [])).toBeNull()
 })
 
+test('a task from a finding goes on the latest found run, never on a nothing run', () => {
+  const from = { by: 'scout' as const, scout: 'bugs', why: 'x', at: '' }
+  const found: ScoutRunRecord = { started: null, ended: '2026-11-10T10:00:00.000Z', outcome: 'found', findings: 2, tasks: ['T-1'] }
+  const nothing: ScoutRunRecord = { started: null, ended: '2026-11-10T11:00:00.000Z', outcome: 'nothing', findings: 0, tasks: [] }
+  const next = linkScoutRunTask([found, nothing], 'T-2', 'bugs', [])!
+  expect(next.map(r => r.tasks)).toEqual([['T-1', 'T-2'], []])
+  const f2: ScoutRunRecord = { started: null, ended: found.ended, outcome: 'found', findings: 2 }
+  const n2: ScoutRunRecord = { started: null, ended: nothing.ended, outcome: 'nothing', findings: 0 }
+  expect(scoutRunTasks([f2, n2], [{ id: 'T-9', created_at: '2026-11-10T11:30:00.000Z', origin: from }], 'bugs')).toEqual([['T-9'], []])
+})
+
 // ---------------- the scout's page in VS Code ----------------
 
 test("the scout's page in VS Code lists its runs as links (no Buttons), opens one's full report and goes back", async ($, on) => {

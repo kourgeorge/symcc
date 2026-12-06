@@ -763,7 +763,8 @@ export function trimScoutRuns(all: ScoutRunRecord[], keep = SCOUT_RUNS_KEPT): { 
 /** `runs` with `run` added at the end, trimmed as trimScoutRuns does; `dropped` are the ones that fell out (their report files go too). */
 export const addScoutRunRecord = (runs: ScoutRunRecord[], run: ScoutRunRecord, keep = SCOUT_RUNS_KEPT) => trimScoutRuns([...runs, run], keep)
 
-const reported = (r: ScoutRunRecord) => r.outcome === 'found' || r.outcome === 'nothing'
+/** Only a run that found something can be the source of a task. */
+const foundRun = (r: ScoutRunRecord) => r.outcome === 'found'
 const byNumber = (ids: string[]) => {
   const num = (id: string) => Number(/\d+/.exec(id)?.[0] ?? 0)
   return [...new Set(ids)].sort((a, b) => num(a) - num(b))
@@ -773,11 +774,11 @@ const byNumber = (ids: string[]) => {
  * The ids of the tasks made from each run of scout `scout` (same order as `runs`). A run's saved `tasks` when it has
  * them (they stay even once the tasks are archived). Only a run recorded before those were saved (no `tasks`) gets
  * them worked out from the board: the tasks whose origin names this scout, each linked to the last run that
- * reported (found or nothing) and ended before the task was made.
+ * found something and ended before the task was made.
  */
 export function scoutRunTasks(runs: ScoutRunRecord[], tasks: Pick<SymccTask, 'id' | 'created_at' | 'origin'>[], scout: string): string[][] {
   const out = runs.map(r => [...(r.tasks ?? [])])
-  const ends = runs.map(r => (reported(r) ? Date.parse(r.ended) : NaN))
+  const ends = runs.map(r => (foundRun(r) ? Date.parse(r.ended) : NaN))
   for (const t of tasks) {
     const o = originOf(t)
     if (o?.by !== 'scout' || o.scout !== scout) continue
@@ -791,35 +792,17 @@ export function scoutRunTasks(runs: ScoutRunRecord[], tasks: Pick<SymccTask, 'id
 }
 
 /**
- * `runs` with task `id` saved in the scout's latest run that reported something (found or nothing): the report the
+ * `runs` with task `id` saved in the scout's latest run that found something: the report the
  * lead made it from. A run recorded before tasks were saved first takes the ones worked out from the board
  * (`boardTasks`), so none are lost. Null when no run reported anything, or it is already there.
  */
 export function linkScoutRunTask(runs: ScoutRunRecord[], id: string, scout: string, boardTasks: Pick<SymccTask, 'id' | 'created_at' | 'origin'>[]): ScoutRunRecord[] | null {
   let i = runs.length - 1
-  while (i >= 0 && !reported(runs[i]!)) i--
+  while (i >= 0 && !foundRun(runs[i]!)) i--
   if (i < 0) return null
   const had = runs[i]!.tasks ?? scoutRunTasks(runs, boardTasks.filter(t => t.id !== id), scout)[i]!
   if (had.includes(id)) return runs[i]!.tasks ? null : runs.map((r, j) => (j === i ? { ...r, tasks: had } : r))
   return runs.map((r, j) => (j === i ? { ...r, tasks: byNumber([...had, id]) } : r))
-}
-
-/**
- * `runs` with task `id` (made at `made`, an ISO time) saved in the run whose report it came from: the latest run that
- * reported and ended before it was made. null when there is no such run, that run already lists it, or the run keeps
- * no task list (its tasks are worked out from the board, see scoutRunTasks).
- */
-export function linkScoutRunTaskAt(runs: ScoutRunRecord[], id: string, made: string): ScoutRunRecord[] | null {
-  const at = Date.parse(made)
-  if (!Number.isFinite(at)) return null
-  let best = -1
-  for (let i = 0; i < runs.length; i++) {
-    const end = Date.parse(runs[i]!.ended)
-    if (reported(runs[i]!) && Number.isFinite(end) && end <= at && (best < 0 || end >= Date.parse(runs[best]!.ended))) best = i
-  }
-  const tasks = best < 0 ? undefined : runs[best]!.tasks
-  if (!tasks || tasks.includes(id)) return null
-  return runs.map((r, j) => (j === best ? { ...r, tasks: byNumber([...tasks, id]) } : r))
 }
 
 /** A run's outcome in words: "found", "nothing", "stopped", "API error", "refusal", "couldn't start". */
