@@ -66,23 +66,6 @@ export function unknownScoutText(name: string, known: string[]): string {
   return `there is no scout "${name}": give the scout's name (as on the board, not its agent name)${list.length ? `; the scouts are: ${list.join(', ')}` : '; there are no scouts'}`
 }
 
-/**
- * Tasks whose origin names a scout by its agent name ("symcc-scout-bugs", from before T-712), with the scout's own
- * name instead ("bugs", matched through the `known` scouts, see scoutNameOf); `renamed` lists each changed task (its id, the scout and when it was made). Others are kept as they are.
- */
-export function renameScoutOrigins<T extends { id: string; created_at?: string; origin?: unknown }>(tasks: T[], plugin: string, known: readonly string[] = []): { tasks: T[]; renamed: { id: string; scout: string; at: string }[] } {
-  const renamed: { id: string; scout: string; at: string }[] = []
-  const out = tasks.map(t => {
-    const o = t.origin as Record<string, unknown> | null | undefined
-    if (!o || typeof o !== 'object' || o.by !== 'scout' || typeof o.scout !== 'string') return t
-    const scout = scoutNameOf(o.scout, plugin, known)
-    if (scout === o.scout) return t
-    renamed.push({ id: t.id, scout, at: String(t.created_at || o.at || '') })
-    return { ...t, origin: { ...o, scout } }
-  })
-  return { tasks: out, renamed }
-}
-
 /** A task's origin if it has a usable one (a hand-edited one may be broken or missing). */
 export const originOf = (t: { origin?: unknown }): SymccOrigin | undefined => {
   const o = t.origin as Record<string, unknown> | null | undefined
