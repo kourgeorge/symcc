@@ -713,7 +713,7 @@ describe('extension chat draft persistence across tab switches and webview recre
     expect(brokenStore.getDraft()).toBe('safe in memory')
   })
 
-  test('Composer hydrates a persisted draft on mount without clobbering it, syncs history navigation, clears on submit, and shows keyboard hint', async () => {
+  test('Composer hydrates a persisted draft on mount without clobbering it, syncs history navigation, clears on submit, and omits the keyboard hint footer', async () => {
     const { Composer, ChatLine } = await loadChat()
     const draftUpdates: string[] = []
     composerText = ''
@@ -747,11 +747,12 @@ describe('extension chat draft persistence across tab switches and webview recre
     expect(setTextCalls).toEqual(['Unsent draft text'])
     expect(draftUpdates).toEqual([])
 
-    // Keyboard hint advertises prior-message navigation when history exists
+    // No keyboard instruction footer under the composer
     const composerHtml = renderToHtml(tree)
-    expect(composerHtml).toContain('prior messages')
-    expect(composerHtml).toContain('↑')
-    expect(composerHtml).toContain('↓')
+    expect(composerHtml).not.toContain('composer-hint')
+    expect(composerHtml).not.toContain('Enter sends')
+    expect(composerHtml).not.toContain('Shift+Enter')
+    expect(composerHtml).not.toContain('prior messages')
 
     // ArrowUp recalls prior message and persists it; ArrowDown restores the unsent draft
     const inputNode = findVNode(tree, v => v.type === 'textarea' && v.props.id === 'composer')
@@ -1106,8 +1107,8 @@ describe('extension chat busy-state composer controls', () => {
     expect(html).toContain('codicon-history')
     expect(html).toContain('codicon-debug-stop')
     expect(html).toContain('Stop the lead (Esc)')
-    expect(html).toContain('steers')
-    expect(html).toContain('queues')
+    expect(html).not.toContain('composer-hint')
+    expect(html).not.toContain('Shift+Enter')
 
     const stopBtn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'stop')
     const queueBtn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'queue')
@@ -1172,9 +1173,10 @@ describe('extension chat busy-state composer controls', () => {
     expect(composerText).toBe('Draft while reconnecting')
   })
 
-  test('busy with empty input shows only Stop; idle shows normal Send', async () => {
+  test('busy with empty input shows disabled Steer and Queue alongside active Stop; idle shows normal Send and no hint footer', async () => {
     const { Composer } = await loadChat()
     tellCalls.length = 0
+    sendCalls.length = 0
     lastOnNew = undefined
 
     composerText = ''
@@ -1193,15 +1195,28 @@ describe('extension chat busy-state composer controls', () => {
     const busyEmptyHtml = renderToHtml(busyEmptyTree)
     expect(busyEmptyHtml).toContain('data-action="stop"')
     expect(busyEmptyHtml).toContain('codicon-debug-stop')
-    expect(busyEmptyHtml).not.toContain('data-action="steer"')
-    expect(busyEmptyHtml).not.toContain('data-action="queue"')
+    expect(busyEmptyHtml).toContain('data-action="steer"')
+    expect(busyEmptyHtml).toContain('data-action="queue"')
+    expect(busyEmptyHtml).toContain('Steer')
+    expect(busyEmptyHtml).toContain('Queue')
     expect(busyEmptyHtml).not.toContain('data-action="send"')
+    expect(busyEmptyHtml).not.toContain('composer-hint')
 
+    const steerEmpty = findVNode(busyEmptyTree, v => v.type === 'button' && v.props['data-action'] === 'steer')
+    const queueEmpty = findVNode(busyEmptyTree, v => v.type === 'button' && v.props['data-action'] === 'queue')
     const stopBtn = findVNode(busyEmptyTree, v => v.type === 'button' && v.props['data-action'] === 'stop')
+    expect(steerEmpty?.props.disabled).toBe(true)
+    expect(queueEmpty?.props.disabled).toBe(true)
+    expect(stopBtn?.props.disabled).toBeUndefined()
+
+    ;(steerEmpty!.props.onClick as () => void)()
+    ;(queueEmpty!.props.onClick as () => void)()
+    expect(sendCalls).toEqual([])
+
     ;(stopBtn!.props.onClick as () => void)()
     expect(tellCalls).toEqual([{ type: 'lead-stop' }])
 
-    // Idle state shows normal Send button (disabled when empty, enabled with draft)
+    // Idle state shows normal Send button (disabled when empty, enabled with draft) and no composer-hint footer
     const idleEmptyTree = Composer({
       ready: true,
       busy: false,
@@ -1220,6 +1235,8 @@ describe('extension chat busy-state composer controls', () => {
     expect(idleEmptyHtml).not.toContain('data-action="steer"')
     expect(idleEmptyHtml).not.toContain('data-action="queue"')
     expect(idleEmptyHtml).not.toContain('data-action="stop"')
+    expect(idleEmptyHtml).not.toContain('composer-hint')
+    expect(idleEmptyHtml).not.toContain('Shift+Enter')
     const sendEmpty = findVNode(idleEmptyTree, v => v.type === 'button' && v.props['data-action'] === 'send')
     expect(sendEmpty?.props.disabled).toBe(true)
 
@@ -1316,11 +1333,15 @@ describe('extension chat busy-state composer controls', () => {
     expect(css).toMatch(/\.composer-btn\.secondary:hover:not\(:disabled\)\s*\{[^}]*--vscode-button-secondaryHoverBackground/s)
 
     expect(fake).toContain("get('busy')")
+    expect(css).not.toContain('.composer-hint')
     expect(builtCss).toContain('.composer-btn')
     expect(builtCss).toContain('.composer-stop')
+    expect(builtCss).not.toContain('.composer-hint')
     expect(builtJs).toContain('data-action')
     expect(builtJs).toContain('Steer')
     expect(builtJs).toContain('Queue')
+    expect(builtJs).not.toContain('composer-hint')
+    expect(builtJs).not.toContain('Shift+Enter')
   })
 })
 

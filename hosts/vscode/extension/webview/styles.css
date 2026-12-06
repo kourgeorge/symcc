@@ -1561,11 +1561,6 @@ vscode-collapsible.view > [slot='decorations'] {
 .composer-btn.composer-stop .codicon {
   font-size: 14px;
 }
-.composer-hint {
-  margin-top: 5px;
-  font-size: 11px;
-  color: var(--dim);
-}
 .composer-pictures {
   display: flex;
   flex-wrap: wrap;

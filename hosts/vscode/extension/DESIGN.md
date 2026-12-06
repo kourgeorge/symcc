@@ -360,10 +360,10 @@ This system replaces an earlier, rejected direction that gave the board a coral 
 The palette is the host theme's, used through about twenty local aliases on `:root` (`--fg`, `--dim`, `--line`, `--side`, `--hover`, `--focus`, `--link`, `--input`, `--run`, `--good`, `--bad`, `--warn`, `--ask`, `--review`, `--add`, `--del` and a few more); each is written as `var(--vscode-<role>, <Dark Modern value>)`. The values below are Dark Modern's, the theme the fallbacks are written against. Light Modern, high contrast and every other theme supply their own values through the same variables; this file holds no light palette.
 
 ### Primary
-- **Theme Blue** (focus, button, menu selection, activity badge, progress): VS Code's primary action colour, not symcc's. Primary buttons, Send, solo Stop, and Steer fill with it, a focused field or the composer takes it as a 1px border, the highlighted menu or slash-command item fills with it under white text, the Needs you counter wears it (vscode-elements' activity-bar counter), and the running spinner is drawn in the progress-bar colour.
+- **Theme Blue** (focus, button, menu selection, activity badge, progress): VS Code's primary action colour, not symcc's. Primary buttons, Send, and Steer fill with it, a focused field or the composer takes it as a 1px border, the highlighted menu or slash-command item fills with it under white text, the Needs you counter wears it (vscode-elements' activity-bar counter), and the running spinner is drawn in the progress-bar colour.
 - **Theme Blue Hover** (button-hover): the hover fill of primary buttons, Send, and Steer.
 - **Link Blue** (link, link-hover): task references (`T-42`), file links in the lead's Markdown, and text actions; underlined on hover only.
-- **Secondary Button Grey** (button-secondary and its hover and foreground): answer choices, Cancel, Open in terminal, the composer's Queue and non-solo Stop actions while the lead runs, and every non-primary action.
+- **Secondary Button Grey** (button-secondary and its hover and foreground): answer choices, Cancel, Open in terminal, the composer's Queue and Stop actions while the lead runs, and every non-primary action.
 
 ### Tertiary (status)
 - **Passed Green** (good): merged lanes, passed stages, the "nothing waiting" check.
@@ -391,7 +391,7 @@ The palette is the host theme's, used through about twenty local aliases on `:ro
 - **Shadows** (widget-shadow, scroll-shadow): see Elevation & Depth.
 - **Scrollbar Slider** (slider, slider-hover, slider-active): the 10px thumb.
 - **Text Blocks** (preformat, preformat-fg, code-block, quote, quote-border, selection): inline code, fenced code, blockquotes and the thought block, text selection.
-- **Key Label** (key-label and its foreground and borders): `Enter`, `Shift+Enter`, `/` in the composer hint.
+- **Key Label** (key-label and its foreground and borders): keyboard shortcut labels (`<kbd>`).
 
 ### Named Rules
 **The Borrowed Palette Rule.** Every colour is `var(--vscode-<role>, <Dark Modern value>)`. A literal colour outside such a fallback is drift. Before adding an alias, check whether one of the existing ones already names the role.
@@ -412,7 +412,7 @@ The palette is the host theme's, used through about twenty local aliases on `:ro
 - **Body** (400, 13px, 1.4): rows, chat messages, buttons, fields. Takes `--vscode-font-size` when the host sets it.
 - **Prose** (400, 13px, 1.55): the lead's Markdown. Its headings stay at 1.2em, 1.1em and 1em, 600.
 - **Secondary** (400, 12px): row ends, sub-rows, meta and facts lines, fold heads ("Thought for 3s", "Ran 3 commands"), tool steps, board news, message footers, menu descriptions.
-- **Label** (400, 11px): the composer hint, the day separator, menu group names, key labels, tags and counters. Panel tabs use it in uppercase.
+- **Label** (400, 11px): the day separator, menu group names, key labels, tags and counters. Panel tabs use it in uppercase.
 - **View Header** (700, 11px, uppercase, 22px line): collapsible view headers, as vscode-elements draws them. Headings inside an expanded task (Session, Timeline, Files) use the same 11px uppercase in 600 and the description colour.
 - **Code** (400, 12px, 1.45, tabular numbers): task ids, branch and file names, tool arguments, code blocks (at `--vscode-editor-font-size`), inline code at 0.92em.
 - **Icons** (codicon, 16px default; 14px in rows, menus, links and buttons; 13px in tool steps, chips and message footers; 12px in sub-rows and stage lines): codicons are a font, so their size is set by `font-size`.
@@ -498,9 +498,8 @@ The chat stream separates three voices at a glance in native VS Code Chat style:
 ### The Composer (signature)
 Like VS Code Chat: an input-coloured box, 6px, that takes a 1px focus border while anything inside it has focus. A borderless text area grows from one line; `ArrowUp` and `ArrowDown` recall previous and next submitted owner messages while preserving an in-progress draft and keeping normal multiline cursor movement intact when the caret is not on the relevant first/last line. Under it sits a bar of composer chips and, at the right end, the compact 24px action controls (4px radius):
 - **Idle:** a 24px Send button (`arrow-up`) in the primary button colours (0.4 opacity when empty or not ready).
-- **Lead running, empty input:** a 24px Stop button (`debug-stop`) in the primary button colours so the bar stays uncluttered.
-- **Lead running, draft typed:** three explicit VS Code-styled controls — **Queue** (`history` codicon, secondary button colours with a 1px `--vscode-button-border`/`--vscode-contrastBorder`/`--input-line` border so it stays distinct on the input surface in dark, light and high-contrast themes), **Steer** (`debug-step-into` codicon, primary button colours), and **Stop** (`debug-stop` codicon, 24px secondary button anchored at the far right so stopping never discards the draft).
-Under the box sits an 11px dim hint with key labels: `Enter` sends · `Shift+Enter` new line · `/` commands and skills while idle, and `Enter` steers · `Alt+Enter` queues · `Esc` stops the lead while the lead works. Attached pictures show as 52px thumbnails above the text.
+- **Lead running:** three explicit VS Code-styled controls — **Queue** (`history` codicon, secondary button colours with a 1px `--vscode-button-border`/`--vscode-contrastBorder`/`--input-line` border so it stays distinct on the input surface in dark, light and high-contrast themes), **Steer** (`debug-step-into` codicon, primary button colours), and **Stop** (`debug-stop` codicon, 24px secondary button anchored at the far right so stopping never discards the draft). Queue and Steer stay visible and disabled (0.4 opacity) while the input is empty or the engine is not ready, while Stop remains active.
+Attached pictures show as 52px thumbnails above the text.
 
 ### Views and Rows (signature)
 vscode-elements collapsible views with 22px uppercase 11px headers, a counter badge in the header's decorations, and 1px side-bar section borders between them. Inside, 22px rows: a chevron where the row expands, a status codicon (14px, coloured by the Colour on the Icon Rule), the mono id, the title, a dim end column. A sub-row of 12px dim text shows what a running task is doing. Hover is the list hover; an open need or task keeps the inactive selection.

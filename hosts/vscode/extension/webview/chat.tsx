@@ -762,8 +762,6 @@ function SlashList({ items }: { items: readonly TriggerItem[] }) {
   )
 }
 
-const Keys = ({ k }: { k: string }) => <kbd>{k}</kbd>
-
 export type InputHistoryState = {
   /** Index into `history` (0 = oldest, length - 1 = newest), or null when not browsing history. */
   index: number | null
@@ -984,37 +982,33 @@ export function Composer({
             <div className="composer-actions">
               {busy ? (
                 <>
-                  {!empty && (
-                    <>
-                      <button
-                        type="button"
-                        className="composer-btn secondary"
-                        data-action="queue"
-                        disabled={!ready}
-                        onClick={() => sendWith(true)}
-                        title="Queue: send after the lead's turn ends (Alt+Enter)"
-                        aria-label="Queue message"
-                      >
-                        <Icon name="history" />
-                        <span>Queue</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="composer-btn primary"
-                        data-action="steer"
-                        disabled={!ready}
-                        onClick={() => sendWith(false)}
-                        title="Steer: send into the lead's running turn (Enter)"
-                        aria-label="Steer the lead"
-                      >
-                        <Icon name="debug-step-into" />
-                        <span>Steer</span>
-                      </button>
-                    </>
-                  )}
                   <button
                     type="button"
-                    className={empty ? 'send composer-stop' : 'composer-btn secondary composer-stop'}
+                    className="composer-btn secondary"
+                    data-action="queue"
+                    disabled={!ready || empty}
+                    onClick={() => sendWith(true)}
+                    title="Queue: send after the lead's turn ends (Alt+Enter)"
+                    aria-label="Queue message"
+                  >
+                    <Icon name="history" />
+                    <span>Queue</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="composer-btn primary"
+                    data-action="steer"
+                    disabled={!ready || empty}
+                    onClick={() => sendWith(false)}
+                    title="Steer: send into the lead's running turn (Enter)"
+                    aria-label="Steer the lead"
+                  >
+                    <Icon name="debug-step-into" />
+                    <span>Steer</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="composer-btn secondary composer-stop"
                     data-action="stop"
                     onClick={() => tell({ type: 'lead-stop' })}
                     title="Stop the lead (Esc)"
@@ -1032,23 +1026,6 @@ export function Composer({
           </div>
         </div>
       </ComposerPrimitive.TriggerPopoverRoot>
-      <p className="composer-hint">
-        {busy ? (
-          <>
-            <Keys k="Enter" /> steers · <Keys k="Alt+Enter" /> queues · <Keys k="Esc" /> stops the lead
-          </>
-        ) : (
-          <>
-            <Keys k="Enter" /> sends · <Keys k="Shift+Enter" /> new line · <Keys k="/" /> commands and skills
-            {history.length > 0 && (
-              <>
-                {' · '}
-                <Keys k="↑" />/<Keys k="↓" /> prior messages
-              </>
-            )}
-          </>
-        )}
-      </p>
     </ComposerPrimitive.Root>
   )
 }
