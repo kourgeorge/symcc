@@ -325,11 +325,13 @@ test("T-1062, T-1478: the folders a worker's git runs in: the shell's, each cd's
   expect(gitPlaces('cd src && git commit -m x', undefined)).toBe(undefined)
   for (const c of ['cd \\\n/x && git commit', 'cd && git commit', 'cd - && git commit', 'cd ~ && git commit', 'cd $X && git commit', 'popd; git commit', 'cd -P /x && git commit', 'git -C $D commit', 'cd a/../b && git commit'])
     expect([c, gitPlaces(c, WT)]).toEqual([c, c.startsWith('cd \\') ? ['/x'] : undefined])
-  // T-1486: many evals share one read budget, so they are fast and too many give undefined
-  const t0 = Date.now()
-  expect(gitPlaces('eval '.repeat(22) + 'git commit -m x', WT)).toEqual([WT])
-  expect(gitPlaces('eval '.repeat(2000) + 'git commit -m x', WT)).toBe(undefined)
-  expect(Date.now() - t0).toBeLessThan(100)
+  // T-1486: many evals share one read budget, so they are fast and too many give undefined (timed against the
+  // yardstick, as a fixed 100 ms limit failed on a busy machine)
+  const evals = (n: number) => 'eval '.repeat(n) + 'git commit -m x'
+  expect(gitPlaces(evals(22), WT)).toEqual([WT])
+  expect(gitPlaces(evals(2000), WT)).toBe(undefined)
+  expect(guardSpeed(5.5, () => gitPlaces(evals(22), WT), 20)).toBe('ok')
+  expect(guardSpeed(37, () => gitPlaces(evals(2000), WT))).toBe('ok')
   expect(shellCwd('/x')).toBe('/x')
   expect(shellCwd('x')).toBe(undefined)
   expect(shellCwd(undefined)).toBe(undefined)

@@ -7,7 +7,7 @@ import type { SymccTask } from '../../types'
 import { TEXT as CHANGE } from '../../prompts/change'
 import { TEXT as INVESTIGATION } from '../../prompts/investigation'
 import { TEXT as CHECKER } from '../../prompts/checker'
-import type { Board } from './board-file'
+import type { Board, GitAllow } from './board-file'
 import { intoOf } from './board-file'
 import { CHECKER_MARK, isCheckerOutput } from './checker-mark'
 import { fillPlaceholders } from './prompt-fill'
@@ -167,6 +167,14 @@ export const PROMPT_SECTIONS: readonly PromptSection[] = [
     },
   },
   {
+    name: 'git_allowed',
+    kinds: WORKERS,
+    heading: 'Git commands the owner allowed',
+    about: 'only after the owner allowed a refused git command: each one word for word with the folders git runs in, and that it passes only exactly so',
+    template: () => '{{git_allowed}}',
+    text: c => gitAllowedBody((c.task as { git_allows?: readonly GitAllow[] } | undefined)?.git_allows ?? []),
+  },
+  {
     name: 'test_output',
     kinds: ['change'],
     heading: 'Last failure in full',
@@ -196,8 +204,8 @@ export const PROMPT_SECTIONS: readonly PromptSection[] = [
 
 /** Which sections each prompt has and in what order: the task first, the rules last. */
 export const PROMPT_ORDER: Record<SectionPromptKind, readonly string[]> = {
-  change: ['title', 'why', 'what', 'lead_notes', 'changed_since', 'role', 'files', 'where', 'earlier_tries', 'test_output', 'tests', 'rules', 'org_mem', 'done'],
-  investigation: ['title', 'why', 'what', 'lead_notes', 'changed_since', 'role', 'where', 'earlier_tries', 'rules', 'org_mem', 'done'],
+  change: ['title', 'why', 'what', 'lead_notes', 'changed_since', 'role', 'files', 'where', 'earlier_tries', 'git_allowed', 'test_output', 'tests', 'rules', 'org_mem', 'done'],
+  investigation: ['title', 'why', 'what', 'lead_notes', 'changed_since', 'role', 'where', 'earlier_tries', 'git_allowed', 'rules', 'org_mem', 'done'],
   checker: ['title', 'why', 'what', 'lead_notes', 'role', 'look_for', 'where', 'changed', 'tests', 'diff', 'rules', 'org_mem', 'done'],
 }
 
@@ -206,6 +214,16 @@ export function filesBody(files: readonly string[]): string {
   return files.length
     ? `${files.join(', ')}. This is the full list; if you change files anywhere else, those changes are undone and the try fails.\nAn edit outside this list is refused and asks the owner for that file; then stop and hand back (what you already changed in your folder is kept for the next try).`
     : 'whatever the task needs.'
+}
+
+/**
+ * T-1490: the "Git commands the owner allowed" text: each allowed command word for word, with the folders git runs in,
+ * and that only that text from that folder passes the guard; null when the owner allowed none.
+ */
+export function gitAllowedBody(allows: readonly GitAllow[]): string | null {
+  if (!allows.length) return null
+  const each = allows.map(a => `With git running in ${a.places.join(', ')}:\n\`\`\`\n${a.command}\n\`\`\``)
+  return [`The owner allowed these git commands for this task, though the guard refuses them otherwise. Each one passes only exactly as written here (the same text, word for word) and with git running in the same folder (for a plain command, your shell's folder); any other text or folder is refused again.`, ...each].join('\n\n')
 }
 
 const clean = (s: string) => s.replace(/^\n+/, '').replace(/\s+$/, '')

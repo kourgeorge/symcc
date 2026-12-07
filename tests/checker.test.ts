@@ -3,7 +3,7 @@
 // Like merge.test.ts, these run the real finish, merge and board code against a small scripted git and in-memory files.
 import { expect } from 'claude-code/testing'
 import type { SymccTask } from '../types'
-import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, checkerOutput, isCheckerOutput, docsOnly, checkerOn, applySettings, parseSettingValue, settingValue, finishedNote, gitAskedText, bashOutsideText, gitWriteText, gitWriteIn, workerGitWriteText, untestedChange, testTail, statusCell, PREP_NOTE, STEP_NOTE, shownNote } from '../hooks/board'
+import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, checkerOutput, isCheckerOutput, docsOnly, checkerOn, applySettings, parseSettingValue, settingValue, finishedNote, gitAskedText, gitUnreadableText, bashOutsideText, gitWriteText, gitWriteIn, workerGitWriteText, untestedChange, testTail, statusCell, PREP_NOTE, STEP_NOTE, shownNote } from '../hooks/board'
 import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../hooks/core/checker'
 import { makeAsk } from '../hooks/board'
 import { timelineEvent, timelineLineWords, workerStartedEntry, withTimeline, noteAddedLine } from '../hooks/core/timeline'
@@ -1013,10 +1013,12 @@ test("a checker's git commands that change anything are refused, read-only ones 
       expect([command, await bash(command)]).toEqual([command, undefined])
     checkerFinished(id, 'OK')
   })
-  // a worker's git writes are refused with the worker's own reason (with no shell folder known, even a commit), its reads are not
+  // a worker's git writes are refused with the worker's own reason (with no shell folder known, even a commit), its reads are not;
+  // T-1490: with no shell folder known, none can be allowed by the owner either
   workers.set('ag2', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
   for (const [command, what] of [['git commit -am x', 'git in an unknown folder'], ['git stash', 'git stash'], ['git reset --hard', 'git in an unknown folder'], ['git checkout -b x', 'git checkout <branch>']] as const)
-    expect(await checkEdit(w.$, 'ag2', { command })).toBe(gitAskedText(what))
+    expect(await checkEdit(w.$, 'ag2', { command })).toBe(gitUnreadableText(what))
+  expect(await checkEdit(w.$, 'ag2', { command: 'git stash' }, WT)).toBe(gitAskedText('git stash'))
   for (const command of ['git diff', 'git log -3', 'git status'])
     expect(await checkEdit(w.$, 'ag2', { command })).toBeUndefined()
 })
