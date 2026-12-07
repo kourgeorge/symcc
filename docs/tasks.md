@@ -1099,6 +1099,10 @@ skills: [code-review]
   Editing a built-in role through the lead first copies it there, then changes the copy.
 - Every change to your roles (add, edit, off, on, reset, remove) is kept in git in that folder, in its own small repo
   (see them with `git -C .symcc/roles log`). Task types do the same in `.symcc/kinds`.
+- A checklist changes over time like this: when a worker finds a line of its role's checklist wrong, missing or a waste of
+  time, it may suggest one edit (add, replace or remove one line) in its report. The lead shows each worthwhile one to
+  you with Apply / Skip, and only on Apply edits the role, with the task and reason in the git message. Git keeps the
+  history, so any edit can be undone.
 - **Reset** removes your `.symcc/roles/<name>.md` for a built-in name, so the built-in role
   comes back. A role you added has no built-in to go back to: the lead removes it instead
   (after asking you).

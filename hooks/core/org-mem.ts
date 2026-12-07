@@ -32,7 +32,7 @@ export const LEARNED_LINE_CHARS = 100
  * still holds its whole task in mind), so its main prompt is only about the task. Its answer's "Suggested for
  * org-mem:" lines are kept as suggestions, like "Learned:" lines (addSuggestions).
  */
-export const DEBRIEF_TEXT = `Before you finish: is there a fact from this task that would help other agents on other tasks in this project? For example: how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time and what works instead, or a rule in the notes above that turned out wrong. Suggest 0-${LEARNED_MAX}, under "Suggested for org-mem:", each one short plain sentence (at most ~20 words) that is true beyond this task, not already in the org-mem notes above (not even in other words), with no task ids, file contents or secrets. The lead decides what goes in. Most tasks have nothing to add: then answer "none". Answer only; change no files and run nothing.`
+export const DEBRIEF_TEXT = `Before you finish: is there a fact from this task that would help other agents on other tasks in this project? For example: how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time and what works instead, or a rule in the notes above that turned out wrong. Suggest 0-${LEARNED_MAX}, under "Suggested for org-mem:", each one short plain sentence (at most ~20 words) that is true beyond this task, not already in the org-mem notes above (not even in other words), with no task ids, file contents or secrets. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may also suggest one edit to it in the same list (it counts in the same limit), one line at a time, as: playbook <role>: add "<line>" | playbook <role>: replace "<old line>" with "<new line>" | playbook <role>: remove "<line>". The lead decides what goes in. Most tasks have nothing to add: then answer "none". Answer only; change no files and run nothing.`
 
 /** T-656: how long symcc waits for a debrief answer; none by then: nothing is kept. */
 export const DEBRIEF_MS = 3 * 60_000
@@ -41,7 +41,7 @@ export const DEBRIEF_MS = 3 * 60_000
  * What the prompts ask for at the end of a report, only on a host that can't send an agent a follow-up message (no
  * debrief there, T-656); elsewhere the debrief asks instead and the prompts leave it out.
  */
-export const LEARNED_ASK = `As the very last part of your report (after everything else) you may add a "Learned:" section: 0 to ${LEARNED_MAX} suggested notes for org-mem, each one line starting with "- ". Nothing goes into org-mem on its own: the lead reads your suggestions when the task ends and decides. Suggest a note only when it is all of these: useful to agents working on other tasks in this project (how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time), true beyond this task, one short plain sentence (at most ~20 words), and not already in the org-mem notes shown above (not even in other words). No file contents, nothing secret, no task ids. Leaving the section out is the normal case.`
+export const LEARNED_ASK = `As the very last part of your report (after everything else) you may add a "Learned:" section: 0 to ${LEARNED_MAX} suggested notes for org-mem, each one line starting with "- ". Nothing goes into org-mem on its own: the lead reads your suggestions when the task ends and decides. Suggest a note only when it is all of these: useful to agents working on other tasks in this project (how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time), true beyond this task, one short plain sentence (at most ~20 words), and not already in the org-mem notes shown above (not even in other words). No file contents, nothing secret, no task ids. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may suggest one edit to it as one more line of the same list (it counts in the same limit), one line at a time, as: playbook <role>: add "<line>" | playbook <role>: replace "<old line>" with "<new line>" | playbook <role>: remove "<line>". Leaving the section out is the normal case.`
 
 /** The words of a heading: "Learned", or the debrief's "Suggested for org-mem" (T-656). */
 const HEAD_WORDS = '(?:learned|suggested\\s+for\\s+org-?mem(?:ory)?)'
@@ -146,6 +146,12 @@ const CONTENTS = /```|^(?:diff --git|@@ |\+\+\+ |--- )/
  */
 const NOTHING = /^[\s("'*_]*(?:(?:no|none|nothing|n\/a)\b|(?:na|-+)[\s.)]*$)/i
 
+/** T-1499: a suggested edit to a role's checklist ("playbook general: add ..."); it may be longer than a note. */
+const PLAYBOOK = /^playbook\s+[A-Za-z0-9_-]+\s*:\s*(?:add|replace|remove)\b/i
+
+/** T-1499: the longest a playbook suggestion may be. */
+export const PLAYBOOK_LINE_CHARS = 300
+
 /**
  * Raw "Learned:" lines cleaned: the list mark taken off, made one line (spaces squeezed), cut at LEARNED_LINE_CHARS;
  * empty, "none", secret-looking and file-content lines are left out; at most LEARNED_MAX are kept.
@@ -156,7 +162,8 @@ export function cleanLearned(lines: readonly string[]): string[] {
     if (CONTENTS.test(raw.trim())) continue
     const s = raw.replace(/\s+/g, ' ').trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, '').trim()
     if (!s || NOTHING.test(s) || looksSecret(s)) continue
-    out.push(s.length > LEARNED_LINE_CHARS ? `${s.slice(0, LEARNED_LINE_CHARS - 1).trimEnd()}…` : s)
+    const max = PLAYBOOK.test(s) ? PLAYBOOK_LINE_CHARS : LEARNED_LINE_CHARS
+    out.push(s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s)
     if (out.length >= LEARNED_MAX) break
   }
   return out

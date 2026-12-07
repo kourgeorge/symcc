@@ -138,3 +138,11 @@ test('a secret in the name is hidden in the commit message', () => {
   expect(defCommitMessage('role', 'general', 'edit')).toBe('role general: edit')
   expect(defCommitMessage('role', 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789', 'edit')).toContain('[hidden]')
 })
+
+test('T-1499: a roles edit with a reason commits it in the message; without one the message is as before', async () => {
+  const { $, committed } = setup('roles', { 'tester.md': '---\ndescription: mine\n---\n' })
+  await call($, 'roles', { action: 'edit', name: 'tester', description: 'a', reason: 'from T-123: workers forgot the OpenCode side' })
+  await call($, 'roles', { action: 'edit', name: 'tester', description: 'b' })
+  expect(committed.map(c => c.message)).toEqual(['role tester: edit (from T-123: workers forgot the OpenCode side)', 'role tester: edit'])
+  expect(defCommitMessage('role', 'general', 'edit', 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789')).toContain('[hidden]')
+})

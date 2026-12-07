@@ -13,7 +13,7 @@ let defGitWarned = false
 export const resetDefGitWarned = () => { defGitWarned = false }
 
 /** What the tool gets: the action and name; the rest is the role's or kind's own fields. */
-export type DefInput = { action?: unknown; name?: unknown; description?: unknown }
+export type DefInput = { action?: unknown; name?: unknown; description?: unknown; reason?: unknown }
 
 /** The parts where roles and task types differ. */
 export type DefKind<D extends Def, A extends DefInput> = {
@@ -172,7 +172,7 @@ async function manageText<D extends Def, A extends DefInput>(host: Host, k: DefK
   }
   const done = async (said: string, what: string) => {
     // T-1496: the change goes into the folder's own git history; a git failure never undoes it (the owner is told once)
-    const why = await commitFolder(host, path(dir), defCommitMessage(k.plural.replace(/s$/, ''), name, what))
+    const why = await commitFolder(host, path(dir), defCommitMessage(k.plural.replace(/s$/, ''), name, what, a.reason))
     if (why && !defGitWarned) {
       defGitWarned = true
       host.ui.toast(S.N.toast(`${noun} ${name}: could not save this change in ${dir}'s git history (${why}); later failures are not told again`))

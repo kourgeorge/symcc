@@ -102,7 +102,10 @@ export function commitMessage(t: Pick<SymccTask, 'id' | 'title' | 'attempts'> & 
 }
 
 /** T-1496: the one-line message of a commit in the roles or kinds folder's own history: "role general: edit" (secret-looking text hidden, as in commitMessage). */
-export const defCommitMessage = (noun: string, name: string, what: string): string => `${safeLine(noun, 20) || 'role'} ${safeLine(name, 64) || '?'}: ${safeLine(what, 60)}`
+export const defCommitMessage = (noun: string, name: string, what: string, reason?: unknown): string => {
+  const why = safeLine(reason, 120)
+  return `${safeLine(noun, 20) || 'role'} ${safeLine(name, 64) || '?'}: ${safeLine(what, 60)}${why ? ` (${why})` : ''}`
+}
 
 /** T-1080: git's `--shortstat` text ("25 files changed, 539 insertions(+), 3722 deletions(-)") as a size; undefined when it has no change. */
 export function parseShortstat(text: string): ChangeSize | undefined {
