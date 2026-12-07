@@ -63,6 +63,73 @@ export function containerCommand(c: ContainerCommand): string[] {
   return [c.prog, 'run', '--rm', '-i', '--init', '--name', c.name, '--label', `${CONTAINER_LABEL}=${c.root}`, ...(c.session ? ['--label', `${SESSION_LABEL}=${c.session}`] : []), ...tmpfs, ...mounts, ...(c.cwd ? ['-w', c.cwd] : []), ...(c.set ?? []).flatMap(e => ['-e', e]), ...(c.env ?? CONTAINER_ENV).flatMap(e => ['-e', e]), ...CONTAINER_LIMITS, c.image, ...c.run]
 }
 
+/**
+ * T-1526: the fixed script sent on stdin to `<prog> run --rm -i <image> sh -s`. One `bad <what>` line per failed check; nothing
+ * is built into it. claude's help goes to a file first (piped Node output can be cut) and is read from there.
+ */
+export const IMAGE_CHECK_SCRIPT = `f=/tmp/symcc-help-$$
+if claude --version >/dev/null 2>&1; then
+  claude --help >"$f" 2>&1
+  for o in --output-format --verbose --permission-mode --allowedTools --model; do grep -q -e "$o" "$f" || echo "bad option $o"; done
+  rm -f "$f"
+else
+  echo "bad claude"
+fi
+git --version >/dev/null 2>&1 || echo "bad git"
+[ "$(id -u)" != 0 ] || echo "bad root"
+[ -n "$HOME" ] && [ -d "$HOME" ] && [ -w "$HOME" ] || echo "bad home"
+echo done
+`
+
+/** The owner's words for what the check found, or undefined when the image can be used. `out` is the script's output. */
+export function imageProblem(image: string, out: string): string | undefined {
+  const lines = out.split('\n').map(l => l.trim())
+  if (!lines.includes('done')) return `the container image ${image} can't be checked: the check did not run`
+  const words = lines.flatMap(l => {
+    if (l === 'bad claude') return ['claude is missing']
+    if (l.startsWith('bad option ')) return [`claude --help lacks ${l.slice('bad option '.length)}`]
+    if (l === 'bad git') return ['git is missing']
+    if (l === 'bad root') return ['it runs as root']
+    if (l === 'bad home') return ['its home folder is not writable']
+    return []
+  })
+  return words.length ? `the container image ${image} can't be used: ${words.join('; ')}` : undefined
+}
+
+/**
+ * T-1526: one check of an image before the first container starts. The answer (undefined: fine, else the message) is kept for the
+ * image it was for, so it runs once for many starts and again when the image changes. A check that did not run is not kept.
+ */
+export function imageChecker(sys: Pick<ProcessSystem, 'run' | 'spawn'>): (image: string) => Promise<string | undefined> {
+  let kept: { image: string; answer: Promise<string | undefined> } | undefined
+  const run = (image: string): Promise<string | undefined> =>
+    new Promise(resolve => {
+      const prog = containerProgram(sys)
+      let out = ''
+      let done = false
+      const end = () => {
+        if (done) return
+        done = true
+        const answer = imageProblem(image, out)
+        if (answer?.includes('did not run') && kept?.image === image) kept = undefined
+        resolve(answer)
+      }
+      try {
+        const child = sys.spawn(prog, ['run', '--rm', '-i', image, 'sh', '-s'], { stdin: true })
+        child.stdout.on('data', c => void (out += c.toString()))
+        child.on('close', end)
+        child.on('error', end)
+        child.stdin?.end(IMAGE_CHECK_SCRIPT)
+      } catch {
+        end()
+      }
+    })
+  return image => {
+    if (kept?.image !== image) kept = { image, answer: run(image) }
+    return kept.answer
+  }
+}
+
 export type ContainerRunnerOptions = {
   /** the image every agent runs in */
   image: string
@@ -75,6 +142,8 @@ export type ContainerRunnerOptions = {
   model?: string
   /** a short unique word for a container's name (default: the time and a count) */
   unique?: () => string
+  /** T-1526: the image check (from imageChecker, which keeps its answer); processAgents runs it before each start */
+  check?: (image: string) => Promise<string | undefined>
 }
 
 /** Which container program runs the containers: podman only when `podman info` works (it can be installed and still unable to run containers), else docker. */
@@ -152,6 +221,7 @@ export function containerRunner(sys: Pick<ProcessSystem, 'run' | 'env'>, o: Cont
       }
     },
     result: inner.result,
+    ...(o.check ? { check: () => o.check!(o.image) } : {}),
     /**
      * Removes containers (a killed `run` leaves its container running): this session's own, or with `all` every container of the
      * board (when this session takes over driving). It needs only a container program, not the `container` setting.

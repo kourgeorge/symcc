@@ -3,7 +3,7 @@
 import { test, expect } from 'bun:test'
 import { readFile, mkdtemp, mkdir, rm, readdir, writeFile, chmod } from 'node:fs/promises'
 import { runCommand, PLUGIN_ROOT } from '../host'
-import { containerRunner, containerCommand, containerProgram, outsideMounts, CONTAINER_ENV } from '../../../hooks/process/container-runner'
+import { containerRunner, imageChecker, containerCommand, containerProgram, outsideMounts, CONTAINER_ENV } from '../../../hooks/process/container-runner'
 import { claudeRunner } from '../../../hooks/process/claude-runner'
 import { processAgents } from '../../../hooks/process/agents'
 import type { ProcessSystem } from '../../../hooks/process/system'
@@ -261,6 +261,73 @@ test('T-1532: a run whose container program fails gives that error as the end\'s
     for (const end = Date.now() + 10_000; !got && Date.now() < end; await new Promise<void>(r => void setTimeout(r, 50)));
     expect(got?.end.reason).toBe('error')
     expect(got?.end.error).toContain('no space left')
+  } finally {
+    await f.done()
+  }
+}, 60_000)
+
+/** T-1526: a fake image's tools ($state/imgbin is its whole PATH): grep, id and rm, and claude and git unless left out */
+async function fakeImage(state: string, o: { claude?: boolean; git?: boolean; uid?: string; options?: string }) {
+  const bin = `${state}/imgbin`
+  await mkdir(bin, { recursive: true })
+  await runCommand(['ln', '-s', '/usr/bin/grep', `${bin}/grep`])
+  await runCommand(['ln', '-s', '/bin/rm', `${bin}/rm`])
+  const script = async (n: string, text: string) => {
+    await writeFile(`${bin}/${n}`, `#!/bin/sh\n${text}\n`)
+    await chmod(`${bin}/${n}`, 0o755)
+  }
+  await script('id', `echo ${o.uid ?? '1000'}`)
+  if (o.claude !== false) await script('claude', `if [ "$1" = --version ]; then echo 1.0; else echo '${o.options ?? '--output-format --verbose --permission-mode --allowedTools --model'}'; fi`)
+  if (o.git !== false) await script('git', 'echo git version 2')
+}
+
+/** the message of a start through a fake podman whose image is as `o` says, and whether a container started */
+async function startWith(o: Parameters<typeof fakeImage>[1]) {
+  const f = await withFakePodman()
+  try {
+    await fakeImage(f.state, o)
+    const work = `${f.dir}/work`
+    await mkdir(work, { recursive: true })
+    await runCommand(['git', 'init', '-q', work])
+    const ends: string[] = []
+    const check = imageChecker(nodeProcessSystem)
+    const agents = processAgents(containerRunner(nodeProcessSystem, { image: 'fake-image', root: work, session: 's', check }), (_id, end) => void ends.push(end.answer), { system: nodeProcessSystem })
+    let message = ''
+    await agents.spawn({ ...base, kind: 'worker', name: 'symcc-worker-T-1', cwd: work }).catch((e: Error) => void (message = e.message))
+    if (!message) for (const end = Date.now() + 10_000; !ends.length && Date.now() < end; await new Promise<void>(r => void setTimeout(r, 50)));
+    const started = await readFile(`${f.state}/run.args`, 'utf8').then(() => true, () => false)
+    return { message, started }
+  } finally {
+    await f.done()
+  }
+}
+
+test('T-1526: an image with everything starts the agent as before, and shows nothing', async () => {
+  expect(await startWith({})).toEqual({ message: '', started: true })
+}, 60_000)
+
+test('T-1526: an image without claude, an option, git, or running as root starts nothing and names that check', async () => {
+  const no = await startWith({ claude: false })
+  expect(no.started).toBe(false)
+  expect(no.message).toBe("the container image fake-image can't be used: claude is missing")
+  expect((await startWith({ options: '--output-format --verbose --model --allowedTools' })).message).toBe("the container image fake-image can't be used: claude --help lacks --permission-mode")
+  expect((await startWith({ git: false })).message).toBe("the container image fake-image can't be used: git is missing")
+  const root = await startWith({ uid: '0', git: false })
+  expect(root.started).toBe(false)
+  expect(root.message).toBe("the container image fake-image can't be used: git is missing; it runs as root")
+}, 60_000)
+
+test('T-1526: the check runs once for several starts and again after the image changes', async () => {
+  const f = await withFakePodman()
+  try {
+    await fakeImage(f.state, {})
+    const check = imageChecker(nodeProcessSystem)
+    const count = async () => (await readFile(`${f.state}/check.count`, 'utf8').catch(() => '')).split('\n').filter(Boolean).length
+    expect(await Promise.all([check('fake-image'), check('fake-image')])).toEqual([undefined, undefined])
+    expect(await check('fake-image')).toBe(undefined)
+    expect(await count()).toBe(1)
+    expect(await check('other-image')).toBe(undefined)
+    expect(await count()).toBe(2)
   } finally {
     await f.done()
   }

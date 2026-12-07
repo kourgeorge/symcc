@@ -9,7 +9,7 @@
 // What symcc would tell the lead is printed after the answer, under "[lead]".
 import { claudeRunner } from '../../hooks/process/claude-runner'
 import type { AgentRunner } from '../../hooks/process/agents'
-import { containerRunner } from '../../hooks/process/container-runner'
+import { containerRunner, imageChecker } from '../../hooks/process/container-runner'
 import { nodeProcessSystem } from './system'
 import { S } from '../../hooks/app/state'
 import { containerOf } from '../../hooks/board'
@@ -132,8 +132,14 @@ async function main() {
   // the setting is read at each agent start, so a change (through the settings tool, say) applies to the next agent
   // T-1532: this session's id, a label on its containers: a stop removes only these; every container of the board goes only when this session takes over driving
   const sessionId = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  // T-1526: the image is checked once before the first container starts, and again when the setting changes
+  const checkImage = imageChecker(nodeProcessSystem)
   const runner: AgentRunner = {
     ...plain,
+    check: async () => {
+      const img = image()
+      return img ? checkImage(img) : undefined
+    },
     command: a => {
       const img = image()
       return img ? containerRunner(nodeProcessSystem, { image: img, root, session: sessionId, ...model }).command(a) : plain.command(a)

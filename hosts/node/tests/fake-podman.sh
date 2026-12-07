@@ -33,6 +33,18 @@ case "$1" in
     shift
     # run.fail: the program itself errors, as podman does when it can't start a container
     if [ -e "$state/run.fail" ]; then echo "Error: podman could not start the container: no space left" >&2; exit 125; fi
+    # T-1526: the image check (`run --rm -i <image> sh -s`): the script runs with only the tools in $state/imgbin (the fake image's
+    # PATH) and HOME=$state/home; it is counted in check.count
+    case "$*" in
+      *" sh -s")
+        echo x >> "$state/check.count"
+        cat > "$state/check.script"
+        # no imgbin: a good image (the other tests don't care about the check)
+        if [ ! -d "$state/imgbin" ]; then echo done; exit 0; fi
+        mkdir -p "$state/home"
+        exec env -i PATH="$state/imgbin" HOME="$state/home" /bin/sh "$state/check.script"
+        ;;
+    esac
     for a in "$@"; do printf '%s\n' "$a"; done > "$state/run.args"
     name=
     prev=

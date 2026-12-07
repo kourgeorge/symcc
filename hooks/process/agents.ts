@@ -51,6 +51,8 @@ export interface AgentRunner {
   followUp?(session: string, text: string, a: HostAgentStart): { argv: string[]; stdin?: string; env?: Record<string, string> }
   /** T-1515: removes what a stopped or killed process leaves behind (containerRunner: its containers); called after stopAll (this session's own) and, with `all`, when this session takes over driving (every container of the board) */
   cleanup?(all?: boolean): void
+  /** T-1526: before a start: a message when nothing may start (containerRunner: the image can't be used), else undefined */
+  check?(): Promise<string | undefined>
 }
 
 /** The agents processAgents keeps: Host['agents'], plus what a host waits on. */
@@ -103,6 +105,8 @@ export function processAgents(runner: AgentRunner, onEnd: (agentId: string, end:
   }
   return {
     async spawn(a) {
+      const problem = await runner.check?.()
+      if (problem) throw new Error(problem)
       const { argv, stdin, env } = runner.command({ ...a, prompt: withBasePrompt(a) })
       const id = `${runner.name}-${++n}-${Date.now().toString(36)}`
       launch(id, a, argv, stdin, env)
