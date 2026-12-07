@@ -287,6 +287,20 @@ The board setting `container` (an image name; `off` or empty, the default, turns
 
 I could not try this with a real token here; the tests use a fake `podman`.
 
+## Run symcc on a server
+
+To keep work going while your Claude Code session is off, run symcc's engine on an always-on machine with the Node host's `serve` command, inside tmux so it outlives your ssh login:
+
+    tmux new -s symcc
+    bun hosts/node/main.ts --root <project> serve
+
+`serve` drives the board and starts workers, checks, merges and scouts at any time, with symcc's own timers (the 2-minute check, the 30 s heartbeat, time limits); a new task is picked up within about 2 minutes. If another session already drives the board, it says so and ends; it never takes driving away. On SIGTERM or Ctrl-C it stops cleanly: it ends its agents (and its containers, when `container` is set), puts their tasks back to "todo" and gives up driving.
+
+- **Looking in**: connect with ssh and open Claude Code on the server in the project; it follows the board (shows it, and adds, changes and approves tasks) and starts nothing. Or use Remote Control to reach that session. To drive from Claude Code instead, stop `serve` first, or use `/symcc-drive`.
+- **Containers**: set the `container` setting (see above) to keep every agent in a container of your image, so the server runs no agent code directly.
+- **Login**: `claude -p` gets its token from the environment of the `serve` process (for example `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`), so set it before you start `serve`.
+- **MicroVMs**: for VM-level isolation, set podman's or docker's default runtime on the server to [Kata Containers](https://github.com/kata-containers/kata-containers/tree/main/docs/install) (it can use Firecracker or Cloud Hypervisor) or [gVisor](https://gvisor.dev/docs/user_guide/install/) (`runsc`). Every container symcc starts then runs in a microVM or a sandbox kernel, with no symcc setting or code. Kata needs Linux with KVM (gVisor does not), and file sharing into a microVM is slower.
+
 ## Stats: time and tokens
 
 `/symcc-stats` prints a plain text report built only from what the board already keeps (each

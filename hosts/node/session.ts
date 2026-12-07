@@ -16,9 +16,9 @@ import { nodeHost, nodeFs } from './host'
 import { nodeProcessSystem } from './system'
 
 /** `working`: a tick runs now, so agents may start (see settle). */
-export type NodeSession = { host: Host; agents: ProcessAgents; say: (line: string) => void; closing: boolean; working: boolean }
+export type NodeSession = { host: Host; agents: ProcessAgents; say: (line: string) => void; closing: boolean; working: boolean; serving: boolean }
 
-export type SessionOptions = { root: string; runner: AgentRunner; say?: (line: string) => void; sessionId?: string; pluginRoot?: string }
+export type SessionOptions = { root: string; runner: AgentRunner; say?: (line: string) => void; sessionId?: string; pluginRoot?: string; serve?: boolean }
 
 /** Starts a session on project `o.root` with agents from `o.runner`, as Claude Code's session.start hook does. */
 export async function openSession(o: SessionOptions): Promise<NodeSession> {
@@ -32,14 +32,16 @@ export async function openSession(o: SessionOptions): Promise<NodeSession> {
     // the record sits next to board.json, in the project's top folder that sessionStart set as S.root (T-588), not in
     // o.root, which may be a subfolder; read only when used, so after sessionStart
   }, { system: nodeProcessSystem, record: { fs: nodeFs, file: () => `${S.root || o.root}/${S.N.dir}/${PROCESSES_FILE}` } })
-  // Agents start only while a tick runs and the session isn't closing; any other start is taken back.
-  const gated: ProcessAgents = { ...agents, spawn: a => (ref.s?.working && !ref.s.closing ? agents.spawn(a) : Promise.reject(new StartCancelled('started only by a tick'))) }
+  // Agents start only while a tick runs (or always, in serve) and the session isn't closing; any other start is taken back.
+  const gated: ProcessAgents = { ...agents, spawn: a => ((ref.s?.working || ref.s?.serving) && !ref.s.closing ? agents.spawn(a) : Promise.reject(new StartCancelled('started only by a tick or serve'))) }
   const host = nodeHost({ root: o.root, agents: gated, say, cost: agents.cost, ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.pluginRoot ? { pluginRoot: o.pluginRoot } : {}) })
   ref.host = host
+  // set before the start, so a serve session's first pump (inside sessionStart) may already start agents
+  const session: NodeSession = (ref.s = { host, agents, say, closing: false, working: false, serving: o.serve === true })
   useName(host)
   sessionStarting()
   await sessionStart(host)
-  return (ref.s = { host, agents, say, closing: false, working: false })
+  return session
 }
 
 /** Runs one of the lead's tools (`tool` in symcc's plain words, e.g. "add") as the lead, and answers its text. */
