@@ -1,4 +1,4 @@
-import { type RoleDef, type RolePromptKind, parseRole, roleSkipReason, roleTools, migrateRoleText, ROLE_TOOL_WORDS, NEW_ROLE_TEMPLATE, mergeRoles, DEFAULT_ROLE, CHECKER_ROLE_TEXT, isCheckerRole, roleNameError, roleFileText, leadRolesText, leadRoleText, leadBrokenLine } from '../board'
+import { type RoleDef, type RolePromptKind, parseRole, roleSkipReason, roleTools, migrateRoleText, ROLE_TOOL_WORDS, NEW_ROLE_TEMPLATE, mergeRoles, DEFAULT_ROLE, CHECKER_ROLE_TEXT, isCheckerRole, roleNameError, roleFileText, checklistLengthError,leadRolesText, leadRoleText, leadBrokenLine } from '../board'
 import type { BrokenDef } from '../core/def-files'
 import { skippedRoles, S } from './state'
 import type { Host } from '../host'
@@ -47,6 +47,8 @@ const ROLES: DefKind<RoleDef, LeadRoleInput> = {
     const tools = roleTools(listOf(a.tools) ?? [])
     if (typeof tools === 'string') return tools
     const model = typeof a.model === 'string' ? a.model.trim() : ''
+    const tooLong = typeof a.checklist === 'string' ? checklistLengthError(a.checklist) : ''
+    if (tooLong) return tooLong
     return { description, ...(model ? { model } : {}), skills: listOf(a.skills) ?? [], ...(tools.length ? { tools } : {}), ...(codeOf(a.code) === false ? { code: false as const } : {}), prompt: typeof a.checklist === 'string' ? a.checklist : '' }
   },
   edited(cur, a, description) {
@@ -55,6 +57,8 @@ const ROLES: DefKind<RoleDef, LeadRoleInput> = {
     const model = typeof a.model === 'string' ? a.model.trim() : cur.model ?? ''
     const skills = a.skills === undefined ? cur.skills : listOf(a.skills) ?? cur.skills
     const prompt = typeof a.checklist === 'string' ? a.checklist : cur.prompt
+    const tooLong = prompt.trim() !== cur.prompt.trim() ? checklistLengthError(prompt) : ''
+    if (tooLong) return tooLong
     const prose = codeOf(a.code) ?? cur.code ?? true
     return { description, ...(model ? { model } : {}), skills, ...(tools.length ? { tools } : {}), ...(cur.off ? { off: true } : {}), ...(prose === false ? { code: false as const } : {}), prompt }
   },
