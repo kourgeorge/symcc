@@ -201,6 +201,23 @@ test('T-561: the filled checker prompt has no "where it was tested" and no instr
   }
 })
 
+test('T-1520: the container setting is off by default; the settings tool sets an image and clears it with off or empty, and the board file keeps it', async () => {
+  expect(settingValue(emptyBoard(), 'container')).toBe('off')
+  expect(parseSettingValue('container', 'my-image:1')).toEqual({ ok: true, input: { container: 'my-image:1' } })
+  expect(parseSettingValue('container', 'a b').ok).toBe(false)
+  expect(parseSettingValue('container', '--rm').ok).toBe(false)
+  const w = world()
+  await saveBoard(w.$, boardWith(false))
+  expect(await runTool(w.$, 'settings', { container: 'my-image:1' })).toBe('agents and merge tests run in a container of image my-image:1')
+  expect((await load(w.$)).container).toBe('my-image:1')
+  expect(settingValue(await load(w.$), 'container')).toBe('my-image:1')
+  expect(await runTool(w.$, 'settings', { container: '' })).toBe('agents and merge tests run on this machine (no container)')
+  expect((await load(w.$)).container).toBe(undefined)
+  await runTool(w.$, 'settings', { container: 'x' })
+  await runTool(w.$, 'settings', { container: 'off' })
+  expect('container' in (await load(w.$))).toBe(false)
+})
+
 test('the checker setting is off by default; on/off (or true/false) set it, and anything else is refused', async () => {
   expect(checkerOn(emptyBoard())).toBe(false)
   expect(settingValue(emptyBoard(), 'checker')).toBe('off')

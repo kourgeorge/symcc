@@ -304,6 +304,19 @@ export function numberProblem(text: string, min?: number, max?: number): string 
 }
 
 /** A number field, saved on Enter or when the focus leaves it; a number out of range says so under it and isn't sent. */
+/** T-1520: a one-line text setting (the container image): saved on Enter or leaving the field; "off" for none. */
+export function TextField({ label, value, onSave }: { label: string; value: string; onSave: (v: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  useEffect(() => setDraft(null), [value])
+  const commit = () => {
+    if (draft === null) return
+    const v = draft.trim() || 'off'
+    if (v === value) return setDraft(null)
+    onSave(v)
+  }
+  return <Textfield className="set-text" aria-label={label} value={draft ?? value} onInput={e => setDraft(valueOf(e))} onChange={commit} onKeyDown={e => (e.key === 'Enter' ? commit() : e.key === 'Escape' && setDraft(null))} />
+}
+
 export function NumberField({ label, value, min, max, unit, disabled, onSave }: { label: string; value: string; min?: number | undefined; max?: number | undefined; unit?: string; disabled?: boolean; onSave: (v: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const sent = useRef<string | null>(null)
@@ -585,6 +598,8 @@ export function BoardItem({ ctx, x }: { ctx: Ctx; x: PanelSetting }) {
     >
       {x.kind === 'number' ? (
         <NumberField label={x.label} value={typeof value === 'string' ? value : ''} min={x.min} max={x.max} unit={unit} onSave={change} />
+      ) : x.kind === 'text' ? (
+        <TextField label={x.label} value={typeof value === 'string' ? value : ''} onSave={change} />
       ) : x.kind === 'sets' ? (
         <SetsEdit sets={setsOf(typeof value === 'string' ? value : '')} onSave={change} />
       ) : x.kind === 'onoff' ? (

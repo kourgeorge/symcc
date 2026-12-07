@@ -5422,6 +5422,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["off"]}
         ]
       },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["off"]}
+        ]
+      },
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
@@ -5746,6 +5756,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Checker"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ............. "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
         ]
       },
@@ -6081,6 +6101,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Checker"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ............. "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
         ]
       },
@@ -6469,6 +6499,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["off"]}
         ]
       },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["off"]}
+        ]
+      },
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
@@ -6843,6 +6883,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Checker"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ............. "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
         ]
       },
@@ -7231,6 +7281,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
         ]
       },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
+        ]
+      },
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
@@ -7563,6 +7623,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Checker"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ............. "]},
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["off"]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["off"]}
         ]
       },
@@ -7966,6 +8036,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Checker"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ............. "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
         ]
       },
@@ -8377,6 +8457,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Checker"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ............. "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
         ]
       },
@@ -8807,6 +8897,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["off"]}
         ]
       },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["off"]}
+        ]
+      },
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
@@ -9147,6 +9247,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Checker"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ............. "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
         ]
       },
@@ -9498,6 +9608,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  Checker"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" ............. "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"setting:container","label":"Container: off","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  Container"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[" ........... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["off"]}
         ]
       },

@@ -134,7 +134,7 @@ export type PanelScout = {
 }
 
 /** A board setting's kind (hooks/core/settings.ts SettingKind): shell lines, test sets, a whole number, on/off, or one of its choices. */
-export type PanelSettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested'
+export type PanelSettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested' | 'text'
 
 /**
  * One board setting as the Settings page shows it, in the board's words (hooks/core/settings.ts SETTINGS, settingAbout,
