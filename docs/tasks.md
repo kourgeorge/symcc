@@ -1087,6 +1087,8 @@ skills: [code-review]
 - Your own roles go in `.symcc/roles/<name>.md` in your project. A file with the same name as
   a built-in role replaces it; a new name adds a role. Names use letters, digits, `-` and `_`.
   Editing a built-in role through the lead first copies it there, then changes the copy.
+- Every change to your roles (add, edit, off, on, reset, remove) is kept in git in that folder, in its own small repo
+  (see them with `git -C .symcc/roles log`). Task types do the same in `.symcc/kinds`.
 - **Reset** removes your `.symcc/roles/<name>.md` for a built-in name, so the built-in role
   comes back. A role you added has no built-in to go back to: the lead removes it instead
   (after asking you).

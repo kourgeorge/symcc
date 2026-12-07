@@ -21,6 +21,25 @@ export async function gitOk($: Host, args: string[], cwd = S.root, timeoutMs = 1
   if (r.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${(r.stderr || r.stdout).trim().slice(0, 300)}`)
   return r.stdout.trim()
 }
+/**
+ * T-1496: keeps a folder's own small git history (the owner's .symcc/roles or .symcc/kinds, git-ignored by the project):
+ * git init (branch main) when it has no .git yet, stage everything (so a hand edit is included), and commit as symcc
+ * only when something is staged. Runs with cwd = `dir`, never in the project's repo. Returns '' or why it failed.
+ */
+export async function commitFolder($: Host, dir: string, message: string): Promise<string> {
+  try {
+    if (!(await $.fs.exists(`${dir}/.git`).catch(() => false))) await gitOk($, ['init', '-q', '-b', 'main'], dir)
+    await gitOk($, ['add', '-A'], dir)
+    // exit 0: nothing staged; exit 1: something is
+    const d = await git($, ['diff', '--cached', '--quiet'], dir)
+    if (d.exitCode === 0) return ''
+    await gitOk($, [...asSymcc(), 'commit', '-q', '--no-verify', '-m', message], dir)
+    return ''
+  } catch (e) {
+    return String((e as Error)?.message ?? e).slice(0, 200)
+  }
+}
+
 /** T-948: git's output lines, trimmed, without blank ones; [] when git fails or can't run. */
 export async function gitLines($: Host, args: string[], cwd = S.root): Promise<string[]> {
   const r = await git($, args, cwd).catch(() => null)
