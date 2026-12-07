@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.7.5
+
+- Carries symcc 0.7.5 (see symcc's CHANGELOG). In the board: your answer to a task's question reaches the lead at
+  once, as a board update (before, the lead saw it only as a "Meanwhile" line in its next message). A git request's
+  card no longer names a folder ("T-5 wants to run `<command>`, which the guard refuses (<reason>). Allow it?"), and
+  Allow lets that exact text through for the task wherever it runs. Workers have one git rule list wherever their git
+  runs (branches, tags, `checkout` and `fetch` are allowed now), so fewer of their git commands need your Allow.
+
 ## 0.7.4
 
 - Carries symcc 0.7.4 (see symcc's CHANGELOG). In the board: a git request shows as an Allow / Don't allow card,
