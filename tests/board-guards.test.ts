@@ -198,10 +198,10 @@ test("T-555: an agent of symcc's type the board no longer names is refused every
   host.agents.list = async () => Promise.reject(new Error('no list'))
   expect(await checkEdit(host, 'w-0', { path: `${ROOT}/README.md` })).toBeUndefined()
   // a kind the caller passes in (OpenCode's session metadata) decides over the list
-  expect(await checkEdit(host, 'w-0', { path: `${ROOT}/README.md` }, undefined, async () => 'symcc')).toBe(unknownAgentText())
+  expect(await checkEdit(host, 'w-0', { path: `${ROOT}/README.md` }, async () => 'symcc')).toBe(unknownAgentText())
   // the lead (no agent id) and the current worker are judged as before
   expect(await checkEdit(host, undefined, { path: `${ROOT}/README.md` })).toBeUndefined()
-  expect(await checkEdit(host, 'w9', { path: `${WT}/src/a.ts` }, undefined, async () => 'symcc')).toBeUndefined()
+  expect(await checkEdit(host, 'w9', { path: `${WT}/src/a.ts` }, async () => 'symcc')).toBeUndefined()
   expect(await checkEdit(host, 'w9', { path: `${ROOT}/README.md` })).toMatch(/^Refused: README\.md is in the owner's copy/)
 })
 

@@ -119,8 +119,8 @@ test('bash: a write outside the folder is denied, one inside passes',async () =>
   // one inside passes, wrapped to run from the folder (see the wrap test below)
   expect(await preToolUse(host, WT, 'ag1', { toolName: 'bash', toolArgs: { command: `echo x > ${WT}/src/a.ts` } })).toEqual({ modifiedArgs: { command: shellWrap(WT, 'bash', `echo x > ${WT}/src/a.ts`) } })
   expect((await preToolUse(host, WT, 'ag1', { toolName: 'powershell', toolArgs: { command: 'echo x > /repo/README.md' } }))?.permissionDecision).toBe('deny')
-  // an argument list (local_shell's) is quoted into one line, so the same words are judged
-  expect(copilotTouches(WT, 'local_shell', { command: ['sh', '-c', 'echo x > /repo/README.md'] })).toEqual([{ command: "sh -c 'echo x > /repo/README.md'" }])
+  // an argument list (local_shell's) is quoted into one line (shellQuote: a part starting with = is quoted too), so the same words are judged
+  expect(copilotTouches(WT, 'local_shell', { command: ['env', 'a=b', '=ls', 'sh', '-c', 'echo x > /repo/README.md'] })).toEqual([{ command: "env a=b '=ls' sh -c 'echo x > /repo/README.md'" }])
   workers.clear()
 })
 

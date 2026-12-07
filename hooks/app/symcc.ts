@@ -197,12 +197,11 @@ export function toolCallFailed(host: Host, tool: string, agentId: string | undef
  * null: none of those, as the host tells it from its own tool names, e.g. claude/tools.ts editTouch): answers why it
  * is refused, or undefined to decide as usual. A worker's edit outside its change task's files is refused, and the
  * path is recorded as a request to the owner; an edit or shell command reaching the owner's copy outside the worker's
- * folder is refused (see checkEdit). `cwd` is the calling agent's own folder, when the host knows it. `kindOf` tells
- * whether an agent symcc has no record of was started as one of symcc's (default: the host's agent list). An error is not
- * swallowed: the host then calls toolCheckFailed.
+ * folder is refused (see checkEdit). `kindOf` tells whether an agent symcc has no record of was started as one of
+ * symcc's (default: the host's agent list). An error is not swallowed: the host then calls toolCheckFailed.
  */
-export async function toolCheck(host: Host, agentId: string | undefined, touch: FileTouch | null, cwd?: string, kindOf?: AgentKindOf): Promise<string | undefined> {
-  return agentId ? await checkEdit(host, agentId, touch, cwd, kindOf) : undefined
+export async function toolCheck(host: Host, agentId: string | undefined, touch: FileTouch | null, kindOf?: AgentKindOf): Promise<string | undefined> {
+  return agentId ? await checkEdit(host, agentId, touch, kindOf) : undefined
 }
 
 /** toolCheck threw or ran out of time: a worker's, checker's or scout's call is refused (the reason), the lead's goes on (undefined). */

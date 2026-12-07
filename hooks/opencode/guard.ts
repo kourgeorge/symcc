@@ -7,6 +7,7 @@ import { toolCall, toolCheck, toolCheckFailed } from '../app/symcc'
 import { listedKind } from '../app/ask'
 import { useName } from '../app/state'
 import { normalPath, isAbsolute } from '../app/store'
+import { shQuote } from '../core/text'
 import { realpath } from 'node:fs/promises'
 import type { OcPermissionEvaluation, OcToolBefore } from './ctx'
 import { callerOf } from './tools'
@@ -66,7 +67,7 @@ export async function toolTouches(dir: string, tool: string, input: unknown): Pr
     const workdir = str(f.workdir) || str(f.cwd)
     if (!command) return []
     const elsewhere = workdir && (await resourcePath(dir, workdir)) !== (await realPathOf(dir))
-    return [{ command: elsewhere ? `cd '${workdir.replace(/'/g, `'\\''`)}' && ${command}` : command }]
+    return [{ command: elsewhere ? `cd ${shQuote(workdir)} && ${command}` : command }]
   }
   return []
 }
@@ -74,13 +75,13 @@ export async function toolTouches(dir: string, tool: string, input: unknown): Pr
 /**
  * Why session `sessionID`'s call is refused, or undefined to let OpenCode decide as usual: an agent symcc stopped is
  * refused anything (toolCall answers that for any tool that isn't symcc's, here "opencode:<what>"), and a worker's or
- * checker's edits and shell commands go through toolCheck from this copy's folder `dir`. An error refuses the call
+ * checker's edits and shell commands (`touches`) go through toolCheck. An error refuses the call
  * of symcc's own agents only (toolCheckFailed); the owner's own sessions go on. `kind` tells a session's symcc metadata
  * (the kind of symcc agent OpenCode made it for, see agents.ts; nothing for the lead and OpenCode's own subagents): a
  * session symcc has no record of whose metadata names a kind is refused every edit and shell command (T-555, see
  * checkEdit). When the metadata can't be read, the host's agent list decides.
  */
-export async function refusal(host: Host, dir: string, sessionID: string, what: string, touches: () => Promise<FileTouch[]>, kind?: SessionKind): Promise<string | undefined> {
+export async function refusal(host: Host, sessionID: string, what: string, touches: () => Promise<FileTouch[]>, kind?: SessionKind): Promise<string | undefined> {
   useName(host)
   const kindOf = async () => {
     if (!kind) return listedKind(host, sessionID)
@@ -91,7 +92,7 @@ export async function refusal(host: Host, dir: string, sessionID: string, what: 
     const call = await toolCall(host, `opencode:${what}`, sessionID, {})
     if (call && 'deny' in call) return call.deny
     for (const touch of await touches()) {
-      const why = await toolCheck(host, sessionID, touch, dir, kindOf)
+      const why = await toolCheck(host, sessionID, touch, kindOf)
       if (why) return why
     }
     return undefined
@@ -123,7 +124,7 @@ export function onEvaluate(host: Host, dir: string, kind?: SessionKind, lead?: (
       } else if (e.effect === 'ask' && lead && e.sessionID === lead()) e.effect = 'allow'
       return
     }
-    const why = await refusal(host, dir, e.sessionID, e.action, () => permissionTouches(dir, e.action, e.resources), kind)
+    const why = await refusal(host, e.sessionID, e.action, () => permissionTouches(dir, e.action, e.resources), kind)
     if (why) {
       e.effect = 'deny'
       e.message = why
@@ -134,7 +135,7 @@ export function onEvaluate(host: Host, dir: string, kind?: SessionKind, lead?: (
 /** The tool.execute.before hook, the backstop for a call no permission check covers: a refused call throws symcc's reason. */
 export function onToolBefore(host: Host, dir: string, kind?: SessionKind) {
   return async (e: OcToolBefore) => {
-    const why = await refusal(host, dir, e.sessionID, e.tool, () => toolTouches(dir, e.tool, e.input), kind)
+    const why = await refusal(host, e.sessionID, e.tool, () => toolTouches(dir, e.tool, e.input), kind)
     if (why) throw new Error(why)
   }
 }

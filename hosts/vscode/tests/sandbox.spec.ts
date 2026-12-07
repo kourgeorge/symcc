@@ -10,8 +10,9 @@ import { execFile, spawn } from 'node:child_process'
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { bwrapArgs, checkSandbox, checkTool, findBackend, findPlaces, gitFolderOf, makeNeeded, pickBackend, sandboxedCommand, sandboxFor, seatbeltProfile, shellQuote, workingTool, type Places, type PlainPlaces, type Sandbox, type SandboxOptions } from '../sandbox'
+import { bwrapArgs, checkSandbox, checkTool, findBackend, findPlaces, gitFolderOf, makeNeeded, pickBackend, sandboxedCommand, sandboxFor, seatbeltProfile, workingTool, type Places, type PlainPlaces, type Sandbox, type SandboxOptions } from '../sandbox'
 import { PLAIN_MARKER } from '../../../hooks/app/worktree'
+import { shellQuote } from '../../../hooks/core/text'
 
 type Ran = { code: number | null; stdout: string; stderr: string }
 
@@ -240,15 +241,7 @@ test('the tool: sandbox-exec on macOS, bwrap on Linux; why there is none on a Ma
   expect(pickBackend('freebsd', found)).toEqual({ why: 'symcc has no sandbox tool for freebsd' })
 })
 
-test("quoting: a plain word stays as it is; any other goes in single quotes, with a ' in it closed, escaped and opened again", () => {
-  expect(['/usr/bin/bwrap', '--ro-bind', 'TMPDIR', 'a=b', 'x,y:z@1%+_'].map(shellQuote)).toEqual(['/usr/bin/bwrap', '--ro-bind', 'TMPDIR', 'a=b', 'x,y:z@1%+_'])
-  expect(shellQuote("it's")).toBe("'it'\\''s'")
-  expect(shellQuote('say "hi" $(id) `id` \\n')).toBe("'say \"hi\" $(id) `id` \\n'")
-  expect(shellQuote('two\nlines')).toBe("'two\nlines'")
-  expect(['', '=ls', '~/x', 'a b', '*'].map(shellQuote)).toEqual(["''", "'=ls'", "'~/x'", "'a b'", "'*'"])
-})
-
-/** Words a shell would read otherwise if they were not quoted right. */
+/** Words a shell would read otherwise if they were not quoted right (shellQuote's own cases are in tests/shell-quote.test.ts). */
 const WORDS = ["it's", 'say "hi"', '$(echo no)', '`echo no`', 'back\\slash \\n \\', 'two\nlines', '', ' spaced ', "''", '*', '~', '-n', '=ls', '!x', '#c', '{a,b}', '$HOME', 'a;b|c&d', '>x']
 
 test('quoting: each word comes out of sh, bash and zsh exactly as it went in', async () => {

@@ -24,6 +24,7 @@ import { access, appendFile, mkdir, readFile, realpath, stat } from 'node:fs/pro
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { PLAIN_MARKER } from '../../hooks/app/worktree'
+import { shellQuote, shQuote } from '../../hooks/core/text'
 
 /** Where a worker's folder and its git data are, all as real paths (no link on the way): bwrap can't open a path through a link, and macOS matches real paths. */
 export type Places = {
@@ -213,12 +214,6 @@ export function seatbeltProfile(p: Places | PlainPlaces, temp: string, o: { tmp?
   ].join('\n')
 }
 
-/** `word` in single quotes, where a POSIX shell takes every character as it is; a ' in it is closed, escaped and opened again. */
-const sq = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`
-
-/** `word` as one word for a POSIX shell (sh, bash, zsh): as it is when it holds only plain characters (and starts with no =, which zsh reads as a program's path), else in single quotes. */
-export const shellQuote = (word: string): string => (/^[\w./:@%+,-][\w./:@%+,=-]*$/.test(word) ? word : sq(word))
-
 /**
  * The sandbox tool for operating system `os` (as process.platform names it), given the tools `found` on the machine:
  * sandbox-exec on macOS, bwrap on Linux and WSL2. Answers why there is none on Windows, and on a Linux without bwrap.
@@ -258,7 +253,7 @@ export function sandboxedCommand(s: Sandbox, command: string, cwd?: string): { l
   const bwrap = s.tool.kind === 'bwrap'
   // sandbox-exec has no option that drops a variable: env does it, inside the sandbox
   const words = bwrap ? [s.tool.path, ...bwrapArgs(s.places, start, s), '--'] : [s.tool.path, '-p', seatbeltProfile(s.places, s.tmpdir, s), ...(s.unset.length ? ['/usr/bin/env', ...s.unset.flatMap(name => ['-u', name])] : [])]
-  return { line: `${[...words, s.shell, '-c'].map(shellQuote).join(' ')} ${sq(command)}`, cwd: bwrap ? s.places.worktree : start }
+  return { line: `${[...words, s.shell, '-c'].map(shellQuote).join(' ')} ${shQuote(command)}`, cwd: bwrap ? s.places.worktree : start }
 }
 
 /** A hint for the owner, from what bwrap or sandbox-exec printed when it failed. */
