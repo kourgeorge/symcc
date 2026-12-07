@@ -10,6 +10,8 @@ export type ProcessChild = {
   stderr: { on(event: 'data', fn: (chunk: { toString(): string }) => void): void }
   stdin: { end(text?: string): void } | null
   kill(signal?: string): boolean
+  /** T-1521: only a child whose pid is learned later (a process started through host.run, see ./host-system.ts): calls `fn` once the pid is known */
+  onPid?(fn: (pid: number) => void): void
   on(event: 'close', fn: (code: number | null) => void): void
   on(event: 'error', fn: (err: Error) => void): void
 }

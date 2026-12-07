@@ -268,7 +268,7 @@ board. The worker keeps working while you decide.
 
 ## Run agents in containers
 
-The board setting `container` (an image name; `off` or empty, the default, turns it off) puts the work in containers: on the Node host (`hosts/node/main.ts`) every worker, checker and scout runs in its own container of that image, with the same `claude -p` command, and on every host each merge test command does too. Set it with the settings tool, `/symcc-settings container <image>` or the board's Settings page; the Node host reads it at each agent start, so a change applies to the next agent. With it off nothing changes. symcc uses `podman` when `podman info` works (podman can be installed and still unable to run containers), else `docker`; there is no option for it.
+The board setting `container` (an image name; `off` or empty, the default, turns it off) puts the work in containers: on every host every worker, checker and scout runs in its own container of that image, as a `claude -p` process, and each merge test command does too. On the Node host that is `hosts/node/main.ts`. On Claude Code, OpenCode, Copilot and Cursor one engine rule (`hooks/app/container-agents.ts`, put on `host.agents` by `useName`) starts the agents through `processAgents` instead of the host's own subagents, with the host's `run` (`hooks/process/host-system.ts`); stopping, the list, tokens and results go through it too (`.symcc/processes.json`, stream-json output). The host's own agent panel does not show them; the board does. Before the first start symcc checks that podman or docker runs and that `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` is set in its environment (run `claude setup-token`); if not it starts nothing and tells you once, and never falls back to agents on your machine. A container agent has no symcc tools: it cannot call `ask_owner`, so its question is its report. The host's hook guard does not see these agents (they are not host subagents); the check of changed files at merge time stays. Set it with the settings tool, `/symcc-settings container <image>` or the board's Settings page; the Node host reads it at each agent start, so a change applies to the next agent. With it off nothing changes. symcc uses `podman` when `podman info` works (podman can be installed and still unable to run containers), else `docker`; there is no option for it.
 
 - **The image** needs `claude`, `git` and a non-root user (Claude Code refuses to skip permissions as root). This Containerfile is one example (build it with `podman build -t symcc-container .`); add what your project needs to build and test:
 
@@ -286,6 +286,20 @@ The board setting `container` (an image name; `off` or empty, the default, turns
 - **Stopping**: every container carries two labels, the project (`symcc.root`) and the session that started it (`symcc.session`). A killed `podman run` leaves its container running, so they are removed with `rm -f`: when a session stops agents, only its own containers; when a session takes over driving the board, every container of the project (what an earlier run left). A command that doesn't drive (`board`, `add`, `tool`) removes nothing of other sessions. This cleanup runs whenever a container program is there, even if the `container` setting was cleared meanwhile.
 
 I could not try this with a real token here; the tests use a fake `podman`.
+
+## Run symcc on a server
+
+To keep work going while your Claude Code session is off, run symcc's engine on an always-on machine with the Node host's `serve` command, inside tmux so it outlives your ssh login:
+
+    tmux new -s symcc
+    bun hosts/node/main.ts --root <project> serve
+
+`serve` drives the board and starts workers, checks, merges and scouts at any time, with symcc's own timers (the 2-minute check, the 30 s heartbeat, time limits); a new task is picked up within about 2 minutes. If another session already drives the board, it says so and ends; it never takes driving away. On SIGTERM or Ctrl-C it stops cleanly: it ends its agents (and its containers, when `container` is set), puts their tasks back to "todo" and gives up driving.
+
+- **Looking in**: connect with ssh and open Claude Code on the server in the project; it follows the board (shows it, and adds, changes and approves tasks) and starts nothing. Or use Remote Control to reach that session. To drive from Claude Code instead, stop `serve` first, or use `/symcc-drive`.
+- **Containers**: set the `container` setting (see above) to keep every agent in a container of your image, so the server runs no agent code directly.
+- **Login**: `claude -p` gets its token from the environment of the `serve` process (for example `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`), so set it before you start `serve`.
+- **MicroVMs**: for VM-level isolation, set podman's or docker's default runtime on the server to [Kata Containers](https://github.com/kata-containers/kata-containers/tree/main/docs/install) (it can use Firecracker or Cloud Hypervisor) or [gVisor](https://gvisor.dev/docs/user_guide/install/) (`runsc`). Every container symcc starts then runs in a microVM or a sandbox kernel, with no symcc setting or code. Kata needs Linux with KVM (gVisor does not), and file sharing into a microVM is slower.
 
 ## Stats: time and tokens
 

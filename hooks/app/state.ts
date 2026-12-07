@@ -10,7 +10,7 @@ import type { Players } from './voice'
 import type { TodayTeam } from '../core/live-today'
 import type { BranchFacts } from '../core/live-branches'
 import type { TaskBranchFacts } from '../core/task-branch'
-import { type Host, type HostWords, type PanelValues, SYMCC_WORDS, manifestVersion, wordsOf } from '../host'
+import { type Host, type HostWords,type PanelValues, SYMCC_WORDS, manifestVersion, wordsOf } from '../host'
 
 // ---------------- the plugin's name and the host's words ----------------
 // Everything made from the name (data folder, branches, text) comes from S.N, and the names that differ from host to
@@ -161,6 +161,8 @@ export const startS = () => ({
   repoGit: new Map<string, GitState>(),
   /** T-1196: the project table (name -> repo path) as of the last board load; repoOf reads it (no folder scan) */
   projects: {} as Record<string, string>,
+  /** T-1521: the board's container image as of the last board load or save ('' = off); an agent start reads it (app/container-agents.ts), so a start reads no file */
+  container: '',
   /** the install step for this machine while git is missing (see installStepOf) */
   gitInstall: '',
   /** T-1136: the workspace text while the folder (no repo, or no commit yet) holds repos of its own; '' otherwise */
@@ -232,7 +234,10 @@ export const S = startS()
 export const onHere = (b: { enabled?: boolean }): boolean => b.enabled !== false && !S.offHere && !S.fresh
 
 /** Takes the plugin's name from plugin.json (via host.plugin.name; DEFAULT_NAME if it has none) and the host's words, once. */
-export function useName(host: Pick<Host, 'plugin' | 'words'>) {
+export const nameHooks: { adopt?: (host: Host) => void } = {}
+export function useName(host: Pick<Host, 'plugin' | 'words'> & Partial<Pick<Host, 'agents'>>) {
+  // T-1521: every host calls this at each entry; with the container setting its agents start in containers (app/container-agents.ts sets `adopt`)
+  if (host.agents) nameHooks.adopt?.(host as Host)
   if (S.named) return
   S.named = true
   S.W = wordsOf(host.words)

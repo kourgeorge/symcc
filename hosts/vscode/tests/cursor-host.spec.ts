@@ -2,7 +2,7 @@
 // its worker as an SDK agent, a running worker takes messages, its question tool reaches the board, and the lead chat
 // wakes at once for an update. Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
@@ -91,6 +91,46 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     await s.close()
     await rm(repo, { recursive: true, force: true })
     await rm(home, { recursive: true, force: true })
+  }
+}, 120_000)
+
+test('T-1521: with the container setting on, a Cursor task runs its worker as a claude -p process in a container (fake podman), not as an SDK agent, and merges', async () => {
+  const repo = await scratchRepo()
+  const dir = await mkdtemp('/tmp/symcc-cursor-container-')
+  const state = `${dir}/state`
+  await mkdir(`${state}/containers`, { recursive: true })
+  await mkdir(`${dir}/bin`, { recursive: true })
+  await writeFile(`${dir}/bin/podman`, `#!/bin/sh\nexec sh '${PLUGIN_ROOT}/hosts/node/tests/fake-podman.sh' "$@"\n`)
+  await chmod(`${dir}/bin/podman`, 0o755)
+  const old = { PATH: process.env.PATH, token: process.env.CLAUDE_CODE_OAUTH_TOKEN }
+  process.env.PATH = `${dir}/bin:${old.PATH}`
+  process.env.FAKE_PODMAN = state
+  process.env.FAKE_EDIT = 'hello.txt'
+  process.env.CLAUDE_CODE_OAUTH_TOKEN = 'fake-token'
+  const sdk = fakeSdk(async t => (isLead(t) ? { status: 'finished', result: 'Noted.' } : { status: 'finished', result: 'none' }))
+  const home = await mkdtemp('/tmp/symcc-cursor-home-')
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-c1', home, onLead: () => undefined })
+  try {
+    await s.command('symcc-init')
+    expect(await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }], container: 'fake-image' })).toContain('fake-image')
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
+    // no SDK worker: the fake podman ran the worker's command
+    expect(sdk.agents.find(a => 'ask_owner' in a.tools)).toBe(undefined)
+    expect(await readFile(`${state}/run.args`, 'utf8')).toContain('fake-image')
+    expect((await git(repo, 'show', 'main:hello.txt')).stdout).toBe('hello from the fake worker\n')
+    // the record of running processes is kept, and left empty when they end
+    expect(JSON.parse(await readFile(`${repo}/.symcc/processes.json`, 'utf8').catch(() => '{"processes":[]}')).processes).toEqual([])
+  } finally {
+    await s.close()
+    process.env.PATH = old.PATH
+    delete process.env.FAKE_PODMAN
+    delete process.env.FAKE_EDIT
+    if (old.token === undefined) delete process.env.CLAUDE_CODE_OAUTH_TOKEN
+    else process.env.CLAUDE_CODE_OAUTH_TOKEN = old.token
+    await rm(repo, { recursive: true, force: true })
+    await rm(home, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true })
   }
 }, 120_000)
 
