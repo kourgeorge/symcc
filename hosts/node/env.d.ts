@@ -30,8 +30,8 @@ declare module 'node:child_process' {
     on(event: 'close', fn: (code: number | null, signal: string | null) => void): void
     on(event: 'error', fn: (err: Error) => void): void
   }
-  export function spawn(cmd: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined>; detached?: boolean; stdio?: readonly ('pipe' | 'ignore' | 'inherit')[] }): ChildProcess
-  export function spawnSync(cmd: string, args: readonly string[], options: { cwd?: string; encoding: 'utf8' }): { status: number | null; stdout: string; stderr: string }
+  export function spawn(cmd: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined>; detached?: boolean; windowsHide?: boolean; stdio?: readonly ('pipe' | 'ignore' | 'inherit')[] }): ChildProcess
+  export function spawnSync(cmd: string, args: readonly string[], options: { cwd?: string; encoding: 'utf8'; windowsHide?: boolean }): { status: number | null; stdout: string; stderr: string }
 }
 
 declare module 'node:path' {
@@ -46,6 +46,10 @@ declare module 'node:url' {
 
 declare module 'bun:test' {
   export function test(name: string, fn: () => unknown | Promise<unknown>, timeoutMs?: number): void
+  export function spyOn<T, K extends keyof T>(object: T, key: K): {
+    mock: { calls: (T[K] extends (...args: infer Args) => unknown ? Args : never)[] }
+    mockRestore(): void
+  }
   export function expect(value: unknown): {
     toBe(v: unknown): void
     toEqual(v: unknown): void
@@ -61,6 +65,7 @@ type NodeTimer = { unref?: () => unknown }
 
 declare var process: {
   pid: number
+  execPath: string
   uptime(): number
   argv: string[]
   env: Record<string, string | undefined>
