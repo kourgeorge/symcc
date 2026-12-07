@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.7.4
+
+- Carries symcc 0.7.4 (see symcc's CHANGELOG). In the board: a git request shows as an Allow / Don't allow card,
+  "asks to run a git command", with the whole command (before, it showed as a plain question from the worker). Its
+  question names the folder git runs in, and a long command is shortened in the middle there, so the reason and
+  "Allow it?" always show. Allow lets that exact command through for that task only with git in that same folder.
+
 ## 0.7.3
 
 - Carries symcc 0.7.3 (see symcc's CHANGELOG). In the board: a task whose worker's git command the guard refused

@@ -106,6 +106,20 @@ test('roles add writes a valid role file; a taken name, a bad tool or no descrip
   expect(Object.keys(mine)).toEqual(['web_check.md'])
 })
 
+const lines = (n: number) => Array.from({ length: n }, (_, i) => `- rule ${i + 1}`).join('\n')
+
+test('a checklist of more than 15 non-blank lines is refused on add and edit; blank lines do not count; an unchanged long one is fine', async () => {
+  const { $, mine, touched } = setup({ 'long.md': `---\ndescription: long one\n---\n${lines(20)}\n` })
+  expect(await call($, { action: 'add', name: 'big', description: 'x', checklist: lines(16) })).toContain('the checklist has 16 lines (at most 15)')
+  expect(await call($, { action: 'edit', name: 'docs', checklist: lines(16) })).toContain('the checklist has 16 lines (at most 15)')
+  expect(touched).toEqual([])
+  expect(Object.keys(mine)).toEqual(['long.md'])
+  expect(await call($, { action: 'add', name: 'ok', description: 'x', checklist: `${lines(15)}\n\n\n` })).toContain('added role ok')
+  expect(await call($, { action: 'edit', name: 'long', model: 'haiku' })).toContain('saved role long')
+  expect(parseRole('long', mine['long.md']!)).toMatchObject({ model: 'haiku' })
+  expect(S.roles.find(r => r.name === 'long')?.prompt.split('\n').length).toBe(20)
+})
+
 test("an owner's role file with the old Claude Code tool names is moved to tools: web once, on load, and then works", async () => {
   const { $, mine, touched } = setup({ 'links.md': '---\ndescription: checks links\ntools: WebSearch, WebFetch\n---\n- check every link\n' })
   const list = await call($, {})

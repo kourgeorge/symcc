@@ -170,6 +170,23 @@ test('(c) only the exact stop answers count as stopped; a real short finding tha
   expect(runs.at(-1)?.outcome).toBe('found')
 })
 
+test('T-1494: a long scout report reaches the lead cut, naming the file the run history really saved', async () => {
+  const w = world()
+  await scheduleScouts(w.host)
+  scoutRuns.set('s3', 'gaps')
+  scoutState.get('gaps')!.running = true
+  const long = `1. bug at hooks/a.ts:1 ${'x'.repeat(4000)}`
+  await scoutFinished(w.host, 's3', long)
+  const queued = [...leadQueue]
+  for (const f of w.later.splice(0)) f()
+  await pause(0)
+  const file = (await loadScoutRunHistory(w.host, 'gaps')).at(-1)!.report!
+  expect(file).toContain('reports/scouts/gaps-')
+  expect(w.files.get(`${ROOT}/${file}`)?.trim()).toBe(long)
+  const msg = [...queued, ...w.toLead].find(l => l.includes('Scout "gaps"'))!
+  expect(msg).toContain(`the full report is in ${file}`)
+})
+
 test('(c) a scout another copy of symcc refused with the "driving moved" note ends as stopped, whatever it answers', async () => {
   const w = world()
   await scheduleScouts(w.host)

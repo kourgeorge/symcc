@@ -624,7 +624,8 @@ ${since}
 ${o.guide ? o.guide : ''}
 What makes a good finding:
 - Check before you report. Read the code around it. Reproduce it if you can: run the tests, run a command that only looks, or try the input. Check that it isn't already handled somewhere else or already on the board.
-- For each finding give: where (file:line); the proof (the command and its output, or the exact lines); what goes wrong for a user, and when; how sure you are (sure or likely); and a suggested task (a title and the files to change).
+- For each finding give: where (file:line); the proof (the command and its output, or the exact lines); what goes wrong for a user, and when; how sure you are (sure or likely); and a suggested task written in full, ready for the board.
+- A suggested task has: a title; what to change, in a few plain sentences (the approach, not just the problem); the files it may change, including the tests; a "Done when" line that names the test that will show it works; and anything still open (a choice the owner must make, a risk). Fewer findings, each specified in full, are better than many thin ones.
 - Report at most 3 findings, the most important first. Real bugs, broken promises (the docs say one thing, the code does another), missing error handling and missing tests for risky code matter more than style, naming or typos.
 - Leave out anything you can't show proof for.
 - If nothing passes this bar, answer exactly: NOTHING. That is a good result, not a failure.
@@ -648,12 +649,16 @@ export const reportPart = (text: string | undefined): string => {
  * What the lead is told when a scout finishes, or null for a NOTHING report. The scout's report is muted
  * (it never reaches the lead as a message), so it is carried here.
  */
-export function scoutLeadMessage(scout: string, answer: string | undefined, paused = false): string | null {
+export function scoutLeadMessage(scout: string, answer: string | undefined, paused = false, reportFile?: string): string | null {
   if (isNothing(answer)) return null
   const n = countFindings(answer)
   const found = n ? `found ${n} thing${n > 1 ? 's' : ''}` : 'found something'
   const note = paused ? `\nThe owner has paused "${scout}": it doesn't run on its timer until the owner resumes it (run now still runs it once).` : ''
-  return `Scout "${scout}" ${found}. Its report:\n${reportPart(answer)}\n\nA scout's finding is a rough idea, not a ready task. Before you add a task from it, write it properly: the files it may change, a "Done when" line that names the test, the role and kind; read the code it points at to check the scout is right. If you cannot, put it in the backlog and say it needs a design, or add an investigation. Then tell the owner what matters, or ignore it.${note}`
+  const cut = (answer ?? '').trim().length > LEAD_REPORT_CHARS
+  const head = cut
+    ? reportFile ? `Its report (cut; the full report is in ${reportFile}: read it before you add a task from it)` : 'Its report (cut)'
+    : reportFile ? `Its report (full report: ${reportFile})` : 'Its report'
+  return `Scout "${scout}" ${found}. ${head}:\n${reportPart(answer)}\n\nA scout's finding is a rough idea, not a ready task. Before you add a task from it, write it properly: the files it may change, a "Done when" line that names the test, the role and kind; read the code it points at to check the scout is right. If you cannot, put it in the backlog and say it needs a design, or add an investigation. Then tell the owner what matters, or ignore it.${note}`
 }
 
 /** The how-to shown when there are no scouts. */
