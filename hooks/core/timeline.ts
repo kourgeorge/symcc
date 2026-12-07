@@ -209,6 +209,10 @@ export const TIMELINE_KINDS = {
   'files-widened': 'other',
   /** the owner didn't allow the files a worker asked for */
   'files-refused': 'other',
+  /** the owner allowed a git command the guard refused a worker */
+  'git-allowed': 'other',
+  /** the owner didn't allow it */
+  'git-refused': 'other',
   /** moved to or from the backlog */
   'moved-backlog': 'other',
   /** brought back (from the archive, from dropped) */

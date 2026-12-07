@@ -41,12 +41,13 @@ export const asksOwner = (t: BoardTask): boolean => asksMoreTime(t) || (t.status
  *  is shown); null when it asks nothing. A running worker over its time limit asks for more time (the board's
  *  `maxMinutes`, 45 when unknown); a waiting task asks its question, else its note, else "it waits for your answer".
  *  `files`: the files it asks to change (Allow / Don't allow), `overtime`: the "more time?" question. */
-export function taskAsks(t: BoardTask, maxMinutes?: number): { text: string; choices: string[]; files: string[]; overtime: boolean } | null {
+export function taskAsks(t: BoardTask, maxMinutes?: number): { text: string; choices: string[]; files: string[]; allow: boolean; overtime: boolean } | null {
   if (!asksOwner(t)) return null
-  if (asksMoreTime(t)) return { text: t.ask?.lead?.text || overtimeQuestion(t.id, timeLimitOf(maxMinutes ?? 45, t)), choices: answerChoices(undefined, [...OVERTIME_OPTIONS]), files: [], overtime: true }
+  if (asksMoreTime(t)) return { text: t.ask?.lead?.text || overtimeQuestion(t.id, timeLimitOf(maxMinutes ?? 45, t)), choices: answerChoices(undefined, [...OVERTIME_OPTIONS]), files: [], allow: false, overtime: true }
   const files = t.ask?.files ?? []
+  const git = !!t.ask?.git
   // T-801: the lead's own wording replaces the text; its options are the buttons of a worker's question (not a file request's)
-  return { text: askText(t.ask) || t.note || 'it waits for your answer', choices: answerChoices(files, files.length ? undefined : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options), files: [...files], overtime: false }
+  return { text: askText(t.ask) || t.note || 'it waits for your answer', choices: answerChoices(files, files.length || git ? undefined : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options, git), files: [...files], allow: files.length > 0 || git, overtime: false }
 }
 
 /** The actions a task's page offers now, in the order its buttons show (the terminal's, VS Code's and OpenCode's,
@@ -110,8 +111,8 @@ export function taskKeys(actions: readonly TaskAction[], reports: readonly numbe
 
 /** The answer buttons of a waiting task, keyed 1, 2, 3...: Allow / Don't allow / Answer… for a file
  *  request (`files`), else the worker's `options` and Answer…; none (the text box) for a plain question. */
-export function answerChoices(files: readonly string[] | undefined, options: readonly string[] | undefined): string[] {
-  if (files?.length) return ['Allow', "Don't allow", 'Answer…']
+export function answerChoices(files: readonly string[] | undefined, options: readonly string[] | undefined, git = false): string[] {
+  if (files?.length || git) return ['Allow', "Don't allow", 'Answer…']
   if (options?.length) return [...options.slice(0, 8), 'Answer…']
   return []
 }

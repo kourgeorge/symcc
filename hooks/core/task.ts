@@ -227,8 +227,34 @@ function askedFilesOf(b: Board, id: string): [BoardTask, string[]] {
   return [t, files]
 }
 
+/** T-1479: the question a task waits with after its worker's git command `command` was refused for `reason`. */
+export const gitRequestQuestion = (id: string, command: string, reason: string): string => `${id} wants to run \`${command}\`, which the guard refuses (${reason}). Allow it?`
+
+/** The timeline line when a worker's git command was refused and sent to the owner. */
+export const gitAskedLine = (command: string): string => `worker asked to run a git command: ${command}`
+
+/** The timeline line when the owner allows a git request. */
+export const gitAllowedLine = (command: string): string => `the owner allowed the git command: ${command}`
+
+/** What the lead is told when the owner allows a task's git request. */
+export const gitAllowedText = (id: string, command: string) => `The owner allowed the git command \`${command}\` for ${id} on the board; it went back to work. Don't ask the owner about it again.`
+
+/** What the lead is told when the owner does not allow a task's git request. */
+export const gitRefusedText = (id: string, command: string) => `The owner didn't allow the git command \`${command}\` for ${id}: drop it or change the plan so it needs no such command.`
+
+/** The command a waiting task's git request asks for (undefined when it holds none). */
+export const askedGit = (t: Pick<BoardTask, 'status' | 'ask'> | undefined): string | undefined => (t?.status === 'waiting' ? t.ask?.git?.command : undefined)
+
+/** The owner allows a waiting task's git request: the exact command is saved on the task and it goes back to work. */
+function allowGit(b: Board, id: string, now: string, dir: string): Board {
+  const t = find(b, id)!
+  const command = t.ask!.git!.command.trim()
+  return patchTask(b, t.id, { status: 'todo', note: 'git command allowed; queued', git_allowed: [...new Set([...(t.git_allowed ?? []), command])], timeline: withTimeline(t.timeline, now, ['git-allowed', gitAllowedLine(command)]) }, now, dir)
+}
+
 /** The owner allows a waiting task's file request: its files grow by them and it goes back to work, in one change. */
 export function allowFiles(b: Board, id: string, now: string, dir: string = DATA_DIR): Board {
+  if (askedGit(find(b, id))) return allowGit(b, id, now, dir)
   const [t, asked] = askedFilesOf(b, id)
   // T-713: a path a task's files can't hold (outside the project, under .git or the data folder) is never
   // added, so Allow refuses instead of saying "allowed" and sending the worker back to be refused again.
@@ -246,6 +272,8 @@ export function cantAllowText(id: string, bad: readonly string[], dir: string = 
 
 /** The owner does not allow a waiting task's file request: it keeps waiting (for the lead to drop or narrow it). */
 export function refuseFiles(b: Board, id: string, now: string): Board {
+  const g = find(b, id)
+  if (g && askedGit(g)) return patchTask(b, g.id, { note: 'git command not allowed', timeline: withTimeline(g.timeline, now, ['git-refused', `the owner didn't allow the git command: ${g.ask!.git!.command}`]) }, now)
   const [t, asked] = askedFilesOf(b, id)
   return patchTask(b, t.id, { note: 'files not allowed', timeline: withTimeline(t.timeline, now, ['files-refused', `the owner didn't allow files: ${asked.join(', ')}`]) }, now)
 }

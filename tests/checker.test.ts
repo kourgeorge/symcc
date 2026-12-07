@@ -3,7 +3,7 @@
 // Like merge.test.ts, these run the real finish, merge and board code against a small scripted git and in-memory files.
 import { expect } from 'claude-code/testing'
 import type { SymccTask } from '../types'
-import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, checkerOutput, isCheckerOutput, docsOnly, checkerOn, applySettings, parseSettingValue, settingValue, finishedNote, bashOutsideText, gitWriteText, gitWriteIn, workerGitWriteText, untestedChange, testTail, statusCell, PREP_NOTE, STEP_NOTE, shownNote } from '../hooks/board'
+import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, checkerOutput, isCheckerOutput, docsOnly, checkerOn, applySettings, parseSettingValue, settingValue, finishedNote, gitAskedText, bashOutsideText, gitWriteText, gitWriteIn, workerGitWriteText, untestedChange, testTail, statusCell, PREP_NOTE, STEP_NOTE, shownNote } from '../hooks/board'
 import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../hooks/core/checker'
 import { makeAsk } from '../hooks/board'
 import { timelineEvent, timelineLineWords, workerStartedEntry, withTimeline, noteAddedLine } from '../hooks/core/timeline'
@@ -167,6 +167,11 @@ async function turn() {
   await Promise.resolve()
 }
 
+/** T-1483: waits until the board no longer says T-1's checker is only queued (the mark is cleared a moment after the checker starts). */
+async function notQueued(w: ReturnType<typeof world>) {
+  for (let i = 0; i < 200 && find(await load(w.$), 'T-1')?.live?.checking?.queued; i++) await turn()
+}
+
 /** `n` rounds of pending work (see turn). */
 async function turns(n: number) {
   for (let i = 0; i < n; i++) await turn()
@@ -321,6 +326,25 @@ test('T-440: the target branch deleted while the checker runs: after its OK the 
   expect(leadQueue.join('\n')).not.toMatch(/checking failed/)
 })
 
+test('T-1483: while the checker is only queued the task says it starts at the next turn; once it runs the note is the checker step', async () => {
+  const w = world()
+  await saveBoard(w.$, boardWith(true))
+  const spawn = w.$.agents.spawn.bind(w.$.agents)
+  let atSpawn = ''
+  w.$.agents.spawn = (async (a: Parameters<typeof spawn>[0]) => {
+    if (a.kind === 'checker') atSpawn = shownNote(find(await load(w.$), 'T-1')!)
+    return spawn(a)
+  }) as typeof w.$.agents.spawn
+  let after = ''
+  await finish(w, async id => {
+    await notQueued(w)
+    after = shownNote(find(await load(w.$), 'T-1')!)
+    checkerFinished(id, 'OK')
+  })
+  expect(atSpawn).toBe('checker starting at the next turn')
+  expect(after).toBe(CHECKER_NOTE)
+})
+
 test('T-542: after the checker says OK, the prep and merge steps no longer say a checker is running', async () => {
   const w = world()
   await saveBoard(w.$, boardWith(true))
@@ -336,8 +360,9 @@ test('T-542: after the checker says OK, the prep and merge steps no longer say a
   }) as typeof w.$.run
   let during = ''
   const t = await finish(w, async id => {
+    await notQueued(w)
     const c = find(await load(w.$), 'T-1')!
-    during = `${statusCell(c, Date.now())} | ${shownNote(c)}`
+    during =`${statusCell(c, Date.now())} | ${shownNote(c)}`
     checkerFinished(id, 'OK')
   })
   expect(t.status).toBe('done')
@@ -990,8 +1015,8 @@ test("a checker's git commands that change anything are refused, read-only ones 
   })
   // a worker's git writes are refused with the worker's own reason (with no shell folder known, even a commit), its reads are not
   workers.set('ag2', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
-  for (const [command, what] of [['git commit -am x', 'git in another folder'], ['git stash', 'git stash'], ['git reset --hard', 'git in another folder'], ['git checkout -b x', 'git checkout <branch>']] as const)
-    expect(await checkEdit(w.$, 'ag2', { command })).toBe(workerGitWriteText(what))
+  for (const [command, what] of [['git commit -am x', 'git in an unknown folder'], ['git stash', 'git stash'], ['git reset --hard', 'git in an unknown folder'], ['git checkout -b x', 'git checkout <branch>']] as const)
+    expect(await checkEdit(w.$, 'ag2', { command })).toBe(gitAskedText(what))
   for (const command of ['git diff', 'git log -3', 'git status'])
     expect(await checkEdit(w.$, 'ag2', { command })).toBeUndefined()
 })
@@ -1008,6 +1033,7 @@ async function reloadDuringChecker(w: ReturnType<typeof world>, status: string) 
   workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
   void workerFinished(w.$, 'ag1', 'made the change')
   await until(() => checkerRuns.size > 0)
+  await notQueued(w)
   expect(shownNote(find(await load(w.$), 'T-1')!)).toBe(CHECKER_NOTE)
   // the board records the checker's id a little later than the run starts
   for (let i = 0; i < 200 && checkerIdOf(find(await load(w.$), 'T-1')) !== 'chk1'; i++) await turn()

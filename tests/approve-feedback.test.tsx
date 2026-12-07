@@ -9,6 +9,7 @@ import { ICON } from '../hooks/name'
 import { inProject } from './project'
 import { ran, readText, entry, pause } from './fakes'
 import { MERGING_LINE } from '../hooks/claude/ui/task-page'
+import { DATA_VERSION } from '../hooks/core/board-file'
 
 const PANE = {
   plugin: 'symcc',
@@ -29,7 +30,7 @@ function seed(on: On, t: ReturnType<typeof task>, gate: Gate) {
   inProject(on)
   const seeded: Record<string, unknown> = { opened: t.id, view: { shape: 'view-1', value: { tasks: [t], working: [], scouts: [], mode: 'review', test_sets: [{ name: 'always', commands: ['true'] }] } } }
   on('state.get', (_, e, next) => (written.has(e.key) ? next(e) : e.key in seeded ? { value: { value: seeded[e.key], version: 1 } } : e.key === 'tab' ? { value: { value: 'tasks', version: 1 } } : next(e)))
-  const board = JSON.stringify({ data_version: 3, next_id: 10, tasks: [t], mode: 'review', test_sets: [{ name: 'always', commands: ['true'] }] })
+  const board = JSON.stringify({ data_version: DATA_VERSION, next_id: 10, tasks: [t], mode: 'review', test_sets: [{ name: 'always', commands: ['true'] }] })
   on('fs.exists', (_, e, next) => (/\/board\.json$/.test(e.path) ? { value: true } : /\/board\.lock$/.test(e.path) ? { value: false } : next(e)))
   on('fs.list', (_, e, next) => (/\.symcc$/.test(e.path) ? { value: [entry('board.json')] } : next(e)))
   on('fs.read', async (_, e, next) => {

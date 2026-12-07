@@ -155,6 +155,9 @@ export const STEP_NOTE: Record<TurnStep, string> = {
   merging: 'merging',
 }
 
+/** The note of a task whose checker is queued, not started yet (see app/starts.ts: it starts at the next turn). */
+export const CHECKER_QUEUED_NOTE = 'checker starting at the next turn'
+
 /** The note of a finished task in symcc's own pre-merge step (step "prep"); set at the hand-back and on approve. */
 export const PREP_NOTE = STEP_NOTE.prep
 

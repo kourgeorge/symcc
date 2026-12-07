@@ -10,7 +10,7 @@ import { agentsOf, triesSummary } from './runs'
 import { squash } from './text'
 import { testsOf, testsSegs } from './run-tests'
 import { checkStepNow } from './lead'
-import { IN_LINE_ICON, rowTime, STEP_ICON, STEP_NOTE, STEP_WORD } from './panel'
+import { CHECKER_QUEUED_NOTE, IN_LINE_ICON, rowTime, STEP_ICON, STEP_NOTE, STEP_WORD } from './panel'
 import { stageStep, taskPhase } from './phase'
 import { ranNowThisTry } from './timeline'
 import { depDone, openAfter } from './archive'
@@ -68,6 +68,7 @@ export const sessionNote = (t: Pick<SymccTask, 'status'> & { note?: string } & P
  *  ("queue (2)", "running the tests", ...), else its note. Code never reads these words back; they are for the owner. */
 export const shownNote = (t: Pick<SymccTask, 'status'> & { note?: string } & Partial<Pick<BoardTask, 'live'>>, nowMs = Date.now()): string => {
   const step = checkStepNow(t as Pick<BoardTask, 'status' | 'live'>, nowMs)
+  if (step === 'checker' && t.live?.checking?.queued) return CHECKER_QUEUED_NOTE
   return step ? (step === 'queue' ? inLineNote(t.live?.checking?.place ?? 0) : STEP_NOTE[step]) : t.note ?? ''
 }
 

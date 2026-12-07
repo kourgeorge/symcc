@@ -10,6 +10,7 @@ set -eu
 
 TS_VERSION=5.9.3
 
+. "$(dirname "$0")/find-bun.sh"
 root=${1:-"$(cd "$(dirname "$0")/.." && pwd)"}
 cd "$root"
 
@@ -46,10 +47,7 @@ install_ts() {
 }
 
 if ! cached_ok; then
-  if ! command -v bun >/dev/null 2>&1; then
-    echo "typecheck: bun is not on PATH, so TypeScript $TS_VERSION can't be installed into $cache." >&2
-    exit 2
-  fi
+  need_bun typecheck
   echo "typecheck: installing TypeScript $TS_VERSION into $cache" >&2
   if ! install_ts; then
     echo "typecheck: install failed, retrying once" >&2
@@ -65,7 +63,7 @@ if ! cached_ok; then
 fi
 
 if command -v node >/dev/null 2>&1; then run=node
-elif command -v bun >/dev/null 2>&1; then run=bun
+elif find_bun; then run=bun
 else
   echo "typecheck: neither node nor bun is on PATH, so tsc can't run." >&2
   exit 2

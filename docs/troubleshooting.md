@@ -156,8 +156,10 @@ test, a trap, where something is).
   45 minutes. symcc then asks you for more time (see "A worker over its time limit"); to stop
   being asked, raise `max_minutes` or split the task.
 - **Finished workers in Claude Code's agent list.** After a task is done, its worker stays in the list below the prompt for a while, showing its last step (for example "◯ symcc-T-94 Splitting status strip test…"). It isn't running or using tokens; Claude Code clears it by itself later, and plugins can't remove or relabel it. The board shows the real state of each task.
-- **What workers and scouts can use.** Workers may change git only in their own folder and on their own branch
-  (see [A worker's git](tasks.md#a-workers-git)): never push, other branches, worktree, config, tags or the stash. They use
+- **What workers and scouts can use.** In their own folder workers may use any git that only changes their own branch,
+  index and files, and `git fetch` (see [A worker's git](tasks.md#a-workers-git)): never push, pull, other branches,
+  worktree, config, remotes, tags or the stash. In a scratch repository under `/tmp` any git is fine but a push to main
+  or master, a forced push, or a change to your global git settings. They use
   Read, Edit, Write and Bash, with edits accepted automatically, inside your
   normal Claude Code permission settings. Scouts can't edit or write files: they use Read,
   Bash, WebSearch and WebFetch, and their shell commands follow the same rules.

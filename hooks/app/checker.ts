@@ -64,7 +64,8 @@ async function runCheckerOn($: Host, t: SymccTask, b: Board, dir: string, stop: 
     const tested = find(await load($).catch(() => emptyBoard()), t.id)?.live?.tested
     if (tested) saved = { head: tested, on: `refs/heads/${taskBranch(t)}`, tip: tested, branch: taskBranch(t) }
   } else {
-    await markStep($, t, 'checker', () => undefined)
+    // T-1483: on a host with a start queue the checker only starts at the next turn: until then the board says so (not "checker" as if one ran)
+    await markStep($, t, 'checker', () => undefined, $.features.startQueue)
     const into = intoOf(t)
     const roles = await loadRoles($).catch(() => S.roles)
     const role = findRole(roles, CHECKER_ROLE)
@@ -187,10 +188,13 @@ async function markChecker($: Host, t: SymccTask, agentId: string, on: boolean) 
   await change($, x => {
     const cur = find(x, t.id)
     if (!cur || cur.status !== 'doing' || cur.attempts !== t.attempts) return x
-    if (on ? checkerIdOf(cur) === agentId : checkerIdOf(cur) !== agentId) return x
+    // T-1483: it started, so it is no longer "starting at the next turn" (checkerRuns is set before this, so no start is missed meanwhile)
+    const c = cur.live?.checking
+    const started = on && c?.queued ? { live: { checking: { step: c.step, at: c.at } } } : {}
+    if (on ? checkerIdOf(cur) === agentId : checkerIdOf(cur) !== agentId) return started.live ? patchTask(x, t.id, started, cur.updated_at) : x
     // T-805: the checker is the try's last open checker entry: started here, ended when it is taken off
     const runs = on ? withAgentStart(cur.runs, 'checker', agentId, now()) : withAgentUsed(cur.runs, 'checker', agentId, now())
-    return runs === cur.runs ? x : patchTask(x, t.id, { runs }, cur.updated_at)
+    return runs === cur.runs && !started.live ? x : patchTask(x, t.id, { runs, ...started }, cur.updated_at)
   }).catch(() => undefined)
 }
 

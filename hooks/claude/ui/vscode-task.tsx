@@ -280,12 +280,13 @@ export function taskPageVs(pane: PaneParts, t: SymccTask, x: VsTaskCtx) {
 
   // a question that waits: shown plainly, its answers as numbered lines you click (vsChoices) and a box for your own answer
   const answers = x.choices.slice(0, -1) // the last one is "Answer…": the box below is always there
-  const askedFiles = !x.overtime ? (t.ask?.files ?? []) : []
+  const gitAsk = (t as BoardTask).ask?.git
+  const askedFiles = !x.overtime ? (t.ask?.files?.length ? t.ask.files : gitAsk ? [gitAsk.command] : []) : []
   const question = x.answerable
     ? note('vs-sec-question', '?', x.overtime ? 'Time is up' : 'Question for you', 'warning', [
         plain('vs-question', x.askedQuestion ?? '', 'text', { bold: true }),
         ...askedFiles.map(f => plain(`vs-asked-${f}`, `  ${f}`, 'autoAccept')),
-        answers.length ? vsChoices(vs, answers.map((c, i) => (askedFiles.length && i === 0 ? 'Allow files' : c)), pickChoice) : null,
+        answers.length ? vsChoices(vs, answers.map((c, i) => (askedFiles.length && i === 0 ? (gitAsk ? 'Allow' : 'Allow files') : c)), pickChoice) : null,
         // the field keeps what was typed (draftFor) and grows with it, so a redraw (a resize) shows the same text (T-917)
         <Input key="answer" label="Your answer" submitLabel="Send" placeholder={answers.length ? 'or type your own answer' : 'type your answer'} value={draft} rows={fieldRows(draft, pane.width)} autoFocus={answers.length ? undefined : true} onInput={keepDraft} onSubmit={value => (dropDraft(t.id), on.sendAnswer(value)())} />,
       ].filter(Boolean) as never[])

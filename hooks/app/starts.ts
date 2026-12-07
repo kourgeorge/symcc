@@ -60,7 +60,7 @@ export function startAgent(host: Host, input: HostAgentStart, still?: () => bool
 export const STARTER_TIMEOUT_MS = 60_000
 
 /** The running starter: its id once known, the start that answers it, and its timeout timer. Only one at a time. */
-type Starter = { id?: string; spawning: Promise<unknown>; timer?: { cancel(): void } }
+type Starter = { id?: string; spawning: Promise<unknown>; timer?: { cancel(): void }; checks: number }
 let starter = null as Starter | null
 /** Every starter's id this copy started (a late one must still be told apart from a worker). */
 const starterIds = new Set<string>()
@@ -72,6 +72,12 @@ export const isStarter = (agentId: string) => starterIds.has(agentId)
 function wakeLeadFor(host: Host) {
   const first = waiting[0]
   if (first && S.enabledNow) tellLead(host, wakeLine(first.input), { kind: 'start' })
+  else startLog(host, first ? 'no lead wake-up: symcc is off' : 'no lead wake-up: nothing waits')
+}
+
+/** T-1483: one debug line for a step of the start backups that gave up (which step, why), so a start that waited long can be traced. */
+function startLog(host: Host, text: string) {
+  host.ui.log(`${S.N.name}: start queue (${waiting.length} waiting): ${text}`, { to: 'debug' })
 }
 
 /**
@@ -82,23 +88,24 @@ function wakeLeadFor(host: Host) {
 function wake(host: Host, input: HostAgentStart) {
   if (!host.agents.startTrigger) return tellLead(host, wakeLine(input), { kind: 'start' })
   if (starter) return // the running starter's end drains whatever is queued by then
-  const mine: Starter = { spawning: Promise.resolve() }
+  const mine: Starter = { spawning: Promise.resolve(), checks: 0 }
   starter = mine
   let release = () => {}
   const released = new Promise<void>(r => (release = r))
-  const giveUp = () => {
+  const giveUp = (why: string) => {
     release() // lets turn ends that wait for a start that never answers go on
     if (starter !== mine) return
     mine.timer?.cancel()
     starter = null
+    startLog(host, `hidden starter gave up (${why}); waking the lead instead`)
     if (waiting.length) wakeLeadFor(host)
   }
-  mine.timer = host.clock.after(STARTER_TIMEOUT_MS, giveUp)
+  mine.timer = host.clock.after(STARTER_TIMEOUT_MS, () => giveUp(`its end didn't come within ${STARTER_TIMEOUT_MS / 1000} s`))
   const started = host.agents.startTrigger().then(r => {
-    if (!r.agentId) return giveUp()
+    if (!r.agentId) return giveUp('it started without an id')
     starterIds.add(r.agentId)
     mine.id = r.agentId
-  }, giveUp)
+  }, err => giveUp(`it couldn't start: ${(err as Error)?.message ?? err}`))
   mine.spawning = Promise.race([started, released])
 }
 
@@ -131,7 +138,15 @@ export function rewakeStarts(host: Host): boolean {
   const first = waiting[0]
   if (!first || !host.features.startQueue) return ((lastSeen = undefined), false)
   if (first !== lastSeen) return ((lastSeen = first), false)
-  if (starter || !S.enabledNow) return false
+  if (!S.enabledNow) return (startLog(host, 'not woken again: symcc is off'), false)
+  // T-1483: a starter whose own timeout never fired (a timer that was lost) must not block the queue for good
+  // (its own timeout is 60 s, so one still set at a second check is stuck)
+  if (starter && ++starter.checks > 1) {
+    startLog(host, 'hidden starter still set after two checks (its timeout never fired); dropped')
+    starter.timer?.cancel()
+    starter = null
+  }
+  if (starter) return (startLog(host, 'not woken again: the hidden starter is still running'), false)
   // the next wake-up comes at the earliest two checks later
   lastSeen = undefined
   leadBusy = false

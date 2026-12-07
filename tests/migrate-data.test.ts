@@ -729,6 +729,29 @@ test('T-1202: a board with a higher data_version is not written, the message sho
   for (const [f, text] of before) expect(w.files.get(f)).toBe(text)
 })
 
+// T-1484: shape 4 adds a task's git request (ask.git) and allowed git commands (git_allowed, T-1479); a 0.7.2 copy
+// drops ask.git when it saves, so a shape 3 board moves to 4 once (and that copy then refuses to write over it)
+test('T-1484: a shape 3 board moves to shape 4 once, keeping its name and a task\'s git request', async () => {
+  expect(DATA_VERSION).toBe(4)
+  const w = shapeWorld({ data_version: 3, name: 'power-falcon' })
+  const raw = JSON.parse(w.files.get(`${D}/board.json`)!)
+  const git = { command: 'git branch -D old', reason: 'deleting a branch' }
+  raw.tasks[0] = { ...raw.tasks[0], status: 'waiting', note: 'waiting for you', ask: { by: 'symcc', text: 'T-1 wants to run `git branch -D old`. Allow it?', asked_at: T, git }, git_allowed: ['git tag v1'] }
+  w.files.set(`${D}/board.json`, JSON.stringify(raw))
+  expect((await oldDataFound(w.host)).rows.some(r => r.fix && r.text.includes('old data shape number'))).toBe(true)
+  expect(await migrateIfOld(w.host)).toBe('')
+  const saved = JSON.parse(w.files.get(`${D}/board.json`)!)
+  expect(saved.data_version).toBe(4)
+  expect(saved.name).toBe('power-falcon')
+  const t = (await load(w.host)).tasks.find(x => x.id === 'T-1')!
+  expect(t.ask?.git).toEqual(git)
+  expect(t.git_allowed).toEqual(['git tag v1'])
+  expect(backups(w).size).toBe(1)
+  // moved once: the next run finds nothing old
+  expect(await migrateIfOld(w.host)).toBe('')
+  expect(backups(w).size).toBe(1)
+})
+
 test('T-1202: a board with an equal data_version saves normally', async () => {
   const w = shapeWorld({ data_version: DATA_VERSION })
   expect(await migrateIfOld(w.host)).toBe('')

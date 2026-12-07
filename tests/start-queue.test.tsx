@@ -17,6 +17,9 @@ import { agentFinished } from '../hooks/app/symcc'
 import { claudeAgents } from '../hooks/claude/host'
 import { starterEnded, isStarter, resetStarts, STARTER_TIMEOUT_MS, startAgent, drainStarts, leadTurn, queuedStarts, cancelStarts, startCancelled, QUEUED_NOTE, STARTING_NOTE, rewakeStarts } from '../hooks/app/starts'
 import { ran } from './fakes'
+import { shownNote } from '../hooks/core/details'
+import { STEP_NOTE } from '../hooks/core/panel'
+import { asChecking } from '../hooks/core/board-file'
 import { fakeHost as sharedFakeHost } from './fake-host'
 
 // ---------------- the queue itself ----------------
@@ -567,4 +570,43 @@ test('T-831: the Claude host never lists the starter as an agent, and offers no 
   S.enabledNow = true
   const list = await claudeAgents($ as never).list()
   expect(list.map(a => a.id)).toEqual(['b'])
+})
+
+// ---------------- T-1483: a queued start never waits for good ----------------
+
+test('T-1483: a hidden starter whose timeout never fired no longer blocks the next check: the lead is woken, and the drop is logged', async () => {
+  const { host, spawned } = starterHost()
+  const logs: string[] = []
+  ;(host as unknown as { ui: unknown }).ui = { ...noUi, log: (t: string) => void logs.push(t) }
+  void startAgent(host, worker('symcc-T-1'))
+  await Promise.resolve()
+  // its end never comes and its 60 s timer is lost (the test never fires it)
+  expect(rewakeStarts(host)).toBe(false) // the queue has only just been seen
+  expect(rewakeStarts(host)).toBe(false) // starter still running, young
+  expect(logs.some(l => l.includes('hidden starter is still running'))).toBe(true)
+  expect(rewakeStarts(host)).toBe(true) // third check: the starter is dropped, a new one starts
+  expect(logs.some(l => l.includes('its timeout never fired'))).toBe(true)
+  await Promise.resolve()
+  await drainStarts(host)
+  expect(spawned).toEqual(['symcc-T-1'])
+})
+
+test('T-1483: a starter that gives up (timeout) logs one line saying why', async () => {
+  const { host, timers } = starterHost()
+  const logs: string[] = []
+  ;(host as unknown as { ui: unknown }).ui = { ...noUi, log: (t: string) => void logs.push(t) }
+  void startAgent(host, worker('symcc-T-1'))
+  await Promise.resolve()
+  timers.find(t => t.ms === STARTER_TIMEOUT_MS)!.f()
+  expect(logs.filter(l => l.includes('hidden starter gave up')).length).toBe(1)
+  expect(logs.join('\n')).toContain("its end didn't come within 60 s")
+})
+
+test('T-1483: a task whose checker is only queued says so (board, band and page share shownNote); once it runs the note is the checker step again', () => {
+  const at = new Date().toISOString()
+  const t = { status: 'doing' as const, note: '', live: { checking: { step: 'checker' as const, at, queued: true as const } } }
+  expect(shownNote(t)).toBe('checker starting at the next turn')
+  expect(shownNote({ ...t, live: { checking: { step: 'checker' as const, at } } })).toBe(STEP_NOTE.checker)
+  expect(asChecking({ step: 'checker', at, queued: true })).toEqual({ step: 'checker', at, queued: true })
+  expect(asChecking({ step: 'prep', at, queued: true })).toEqual({ step: 'prep', at })
 })

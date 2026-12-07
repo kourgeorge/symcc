@@ -17,6 +17,7 @@
 set -u
 root=${1:-"$(cd "$(dirname "$0")/.." && pwd)"}
 cd "$root"
+[ -f "$root/scripts/find-bun.sh" ] && { . "$root/scripts/find-bun.sh"; find_bun || true; }
 fails=0
 bad() { echo "host-free: $1" >&2; fails=$((fails + 1)); }
 # tsc: scripts/typecheck.sh passes its cached copy in SYMCC_TSC (run with SYMCC_TSC_RUN, T-480); run alone, use bunx

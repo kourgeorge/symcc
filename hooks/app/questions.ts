@@ -225,7 +225,7 @@ async function leadWording(host: Host, tied: { q: PopupQuestion; link: PopupLink
       if (!t || !asksOwner(t)) continue
       const text = clean(squash(q.question), 1000)
       const opts = labels(q)
-      const plain = t.status === 'waiting' && !t.ask?.files?.length
+      const plain = t.status === 'waiting' && !t.ask?.files?.length && !t.ask?.git
       // more time: the task has no question of its own, so its ask holds only the lead's wording
       const base = t.ask ?? makeAsk('symcc', 'more time?', t.live?.time_ask ?? now())
       const ask = { ...base, lead: { text, ...(plain && opts.length ? { options: opts } : {}) } }
@@ -258,8 +258,8 @@ export async function popupToTask(host: Host, id: string, answer: string): Promi
   const asks = taskAsks(t, b.max_minutes)
   try {
     if (asks) {
-      if (asks.files.length && picks(answer, "Don't allow")) return `${n} put the owner's answer into ${id}: ${await refuseAskedFiles(host, id)}.`
-      if (asks.files.length && picks(answer, 'Allow')) return `${n} put the owner's answer into ${id}: ${await allowAskedFiles(host, id, false)}.`
+      if (asks.allow && picks(answer, "Don't allow")) return `${n} put the owner's answer into ${id}: ${await refuseAskedFiles(host, id)}.`
+      if (asks.allow && picks(answer, 'Allow')) return `${n} put the owner's answer into ${id}: ${await allowAskedFiles(host, id, false)}.`
       return `${n} put the owner's answer into ${id}: ${await runTool(host, 'change', { task: id, answer: answer.trim() })} Don't send it again with ${n} change.`
     }
     // in review: the merge runs for minutes, so it is started and not waited for (as the board's Approve does)

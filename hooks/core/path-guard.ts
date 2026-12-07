@@ -7,9 +7,26 @@ export function editTarget(path: string | undefined): string | undefined {
   return typeof path === 'string' && path.trim() ? path.trim() : undefined
 }
 
+/** A Windows path (`C:\a\b`, `C:/a/b`) as Git Bash names it (`/c/a/b`); any other text is returned as it is. */
+export const winPath = (p: string): string => {
+  const m = /^([A-Za-z]):(?:[\\/](.*))?$/.exec(p)
+  return m ? `/${m[1]!.toLowerCase()}/${(m[2] ?? '').replace(/\\/g, '/')}` : p
+}
+
+/** Text `s` with each Windows path in it written as winPath does (so its backslashes survive the quote stripping). */
+export const winText = (s: string, backslashOnly = false): string => s.replace(backslashOnly ? /(?<![\w])[A-Za-z]:\\[^\s;&|<>"'`]*/g : /(?<![\w])[A-Za-z]:[\\/][^\s;&|<>"'`]*/g, winPath)
+
+/** Whether `p` is a full path: starts with `/`, or is a Windows path with a drive letter. */
+export const isFullPath = (p: string): boolean => winPath(p).startsWith('/')
+
+/** Whether clean absolute path `abs` (Git Bash form) is inside the Windows temp folder (AppData/Local/Temp, Windows/Temp). */
+export const inWinTemp = (abs: string): boolean => /^\/[a-z]\/(?:users\/[^/]+\/appdata\/local|windows)\/temp(?:\/|$)/i.test(abs)
+
 /** `p` as a clean absolute path: relative paths are taken from `base`, and ".", ".." and repeated slashes are worked out. */
 export function resolvePath(base: string, p: string): string {
   const out: string[] = []
+  p = winPath(p)
+  base = winPath(base)
   for (const part of (p.startsWith('/') ? p : `${base}/${p}`).split('/')) {
     if (!part || part === '.') continue
     if (part === '..') out.pop()
@@ -80,7 +97,7 @@ export type Folders = string | readonly string[]
 
 /** Folders `f` as clean absolute paths, each with its macOS other name (pathAliases), the main one first; relative ones are left out. */
 export function folderList(f: Folders): string[] {
-  const list = (typeof f === 'string' ? [f] : f).filter(x => typeof x === 'string' && x.startsWith('/')).map(x => resolvePath('/', x))
+  const list = (typeof f === 'string' ? [f] : f).filter(x => typeof x === 'string' && isFullPath(x)).map(x => resolvePath('/', x))
   return [...new Set(list.flatMap(pathAliases))]
 }
 
@@ -127,7 +144,7 @@ export const outsideFolderText = (rel: string, worktree: string, dataDir = '.sym
 }
 
 /** The shell's folder as the host read it, when it is an absolute path; undefined when it couldn't be read. */
-export const shellCwd = (got: unknown): string | undefined => (typeof got === 'string' && got.startsWith('/') ? got : undefined)
+export const shellCwd = (got: unknown): string | undefined => (typeof got === 'string' && isFullPath(got) ? got : undefined)
 
 /** What bashOutsideFolder answers, in place of a project path, for a command with a `..` path piece. No real path has a NUL character. */
 export const BASH_DOTDOT = '\u0000..'
@@ -158,12 +175,12 @@ export function bashOutsideFolder(command: unknown, worktree: Folders, root: Fol
   const tops = folderList(root).filter(t => t !== '/')
   if (typeof command !== 'string' || !wts.length || !tops.length) return undefined
   // quotes and backslashes only group words: `.''.`, `\..` and `.\./` are `..` to the shell
-  const plain = joinLines(command).replace(/["'\\]/g, '')
+  const plain = winText(joinLines(command)).replace(/["'\\]/g, '')
   if (/(?:^|[\s/=:(<>&|;,{])\.\.(?=$|[\s/`;&|)<>,}])/.test(plain)) return BASH_DOTDOT
   // the previous folder (`~-`, $OLDPWD) and zsh's folder stack (`~1`, `~-2`, `cd +1`) are unknown here: the owner's
   // copy may be one of them (`rm ~-/README.md`, like `cd -`)
   if (/(?<![^\s;&|<>(){}=:,`])~(?:-\d*|\+?\d+)(?=$|[\/\s;&|<>(){}:,`])|\$\{?OLDPWD\b|(?<![\w.-])(?:cd|chdir|pushd|popd)[^\S\n]+[+-]\d/.test(plain)) return BASH_ABOVE
-  const h = home?.startsWith('/') ? resolvePath('/', home) : undefined
+  const h = home && isFullPath(home) ? resolvePath('/', home) : undefined
   // home written as `~`, `~<user>`, `$HOME` or `${HOME}` is home's full path
   const user = h ? reEscape(h.split('/').pop() ?? '') : ''
   const homed = h ? plain.replace(new RegExp(`(?<![^${PATH_END}])(?:~(?:${user})?|\\$HOME|\\$\\{HOME\\})(?=$|[/${PATH_END}])`, 'gi'), h) : plain

@@ -4,7 +4,7 @@ import { dataDir } from '../name'
 import { cleanTokens, keepAgentIds } from './runs'
 import { isNum, isObj, parseStamp } from './text'
 import { timelineEntryOk } from './timeline'
-import { type OwnerQuestion, cleanAsk, cleanQuestions } from './questions'
+import { type OwnerQuestion, type Ask, cleanAsk, cleanQuestions } from './questions'
 import { workflowOf, isWorkflowName } from './workflows'
 import { type ProjectSettings, type TestSet, isProjectName, isTestSets } from './test-sets'
 export { workflowOf }
@@ -14,9 +14,10 @@ export { workflowOf }
  * changes the data shape (a new or renamed field, anything an older copy would drop or misread when it saves), together
  * with a step in core/old-data.ts that moves old data. The move writes it; a normal save keeps the number it read; a
  * symcc that finds a higher number in the file does not write (it is older than the data). Shape 1 is the board's old
- * `version: 1`; 2 is the shape after the history -> timeline move (T-1192); 3 adds the board's `name` (T-1218).
+ * `version: 1`; 2 is the shape after the history -> timeline move (T-1192); 3 adds the board's `name` (T-1218); 4 adds
+ * a task's git request (`ask.git`) and allowed git commands (`git_allowed`, T-1479), which an older copy drops from the ask.
  */
-export const DATA_VERSION = 3
+export const DATA_VERSION = 4
 
 export type Board = {
   data_version: number
@@ -146,7 +147,7 @@ export type ArchivedTotals = { done: number; dropped: number; tries: number; ms:
  * (the last one wins); `refused`: the paths of its edits refused as outside the task's files.
  * `tested` (T-1068): the commit the checker was started on (the tested HEAD), so a checker kept over a plugin reload is put back there too.
  */
-export type Live = { session?: string; phase?: Phase; checking?: Checking; merge_wait?: Blockers; extra_minutes?: number; time_ask?: string; wrap_up?: string; ask?: SymccAsk; refused?: string[]; tested?: string }
+export type Live = { session?: string; phase?: Phase; checking?: Checking; merge_wait?: Blockers; extra_minutes?: number; time_ask?: string; wrap_up?: string; ask?: Ask; refused?: string[]; tested?: string }
 /** How far a "doing" try got before its worker handed back (see Live). */
 export type Phase = 'claimed' | 'worker' | 'checker'
 const PHASES: readonly Phase[] = ['claimed', 'worker', 'checker']
@@ -155,7 +156,7 @@ const PHASES: readonly Phase[] = ['claimed', 'worker', 'checker']
  * A task as the board file keeps it: `live`: what only one running try holds (see Live). `failed_on`: why a "failed" task failed, when a later step needs to
  * know (only "clash": its branch conflicts with the one it merges into, so its next try merges that in first).
  */
-export type BoardTask = SymccTask & { /** T-1137: the folder below the board folder (a repo of its own) the task belongs to; missing = no project */ project?: string; live?: Live; failed_on?: 'clash'; answer?: string; suggested?: string[]; size?: ChangeSize; done?: string; /** T-1351: the word of the worker's `Result:` line; only shown, never used to decide anything */ report_result?: 'done' | 'partial' | 'blocked' }
+export type BoardTask = SymccTask & { /** T-1479: its question may carry a git request (see Ask) */ ask?: Ask; /** T-1479: git commands the owner allowed for this task's workers: the exact command texts, trimmed, kept for every try */ git_allowed?: string[]; /** T-1137: the folder below the board folder (a repo of its own) the task belongs to; missing = no project */ project?: string; live?: Live; failed_on?: 'clash'; answer?: string; suggested?: string[]; size?: ChangeSize; done?: string; /** T-1351: the word of the worker's `Result:` line; only shown, never used to decide anything */ report_result?: 'done' | 'partial' | 'blocked' }
 
 /** T-1080: how big a task's change is: files changed, lines added and lines removed (git diff --shortstat); saved at each hand-back and at the merge. */
 export type ChangeSize = { files: number; added: number; removed: number }
@@ -192,7 +193,7 @@ export type CheckStep = 'prep' | 'testing' | 'checker' | 'queue' | 'merging'
 /** The check steps a merge turn marks with markStep (the queue is marked by the merge line itself). */
 export type TurnStep = Exclude<CheckStep, 'queue'>
 /** A task's check step and when it was last marked fresh; `place` only in the queue (1 = its turn is next). */
-export type Checking = { step: CheckStep; at: string; place?: number }
+export type Checking = { step: CheckStep; at: string; place?: number; queued?: true }
 export const CHECK_STEPS: readonly CheckStep[] = ['prep', 'testing', 'checker', 'queue', 'merging']
 /** The statuses a task may be checked in: a finished try ("doing"), an approve ("review"), a merge waiting for the owner's files ("waiting"). */
 export const CHECKED_STATUSES: readonly SymccStatus[] = ['doing', 'review', 'waiting']
@@ -216,8 +217,9 @@ export const isFinished = (t: { status?: unknown } | null | undefined): boolean 
 /** `c` when it is a proper checking step, else undefined. */
 export function asChecking(c: unknown): Checking | undefined {
   if (!c || typeof c !== 'object') return undefined
-  const { step, at, place } = c as Checking
+  const { step, at, place, queued } = c as Checking
   if (!CHECK_STEPS.includes(step) || typeof at !== 'string' || !at) return undefined
+  if (step === 'checker' && queued === true) return { step, at, queued }
   return step === 'queue' && Number.isInteger(place) && place! > 0 ? { step, at, place } : { step, at }
 }
 
@@ -457,6 +459,7 @@ function cleanTask(t: unknown, fixed: string[] = []): BoardTask | null {
     if (ask) x.ask = ask
     else delete x.ask
   }
+  if ('git_allowed' in x && !(strings(x.git_allowed) && (x.git_allowed as string[]).length)) delete x.git_allowed
   // T-1153: a project must be a plain folder name ("../x", "/abs", "a/b" are dropped): its git work runs in that folder
   if ('project' in x && !isProjectName(x.project)) delete x.project
   if ('merge_into' in x && !(typeof x.merge_into === 'string' && x.merge_into.trim())) delete x.merge_into
