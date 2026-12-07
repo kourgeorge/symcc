@@ -277,7 +277,7 @@ async function fakeImage(state: string, o: { claude?: boolean; git?: boolean; ui
     await chmod(`${bin}/${n}`, 0o755)
   }
   await script('id', `echo ${o.uid ?? '1000'}`)
-  if (o.claude !== false) await script('claude', `if [ "$1" = --version ]; then echo 1.0; else echo '${o.options ?? '--output-format --verbose --permission-mode --allowedTools --model'}'; fi`)
+  if (o.claude !== false) await script('claude', `if [ "$1" = --version ]; then echo 1.0; else echo '${o.options ?? '--output-format --verbose --permission-mode --allowedTools --disallowedTools --resume --model'}'; fi`)
   if (o.git !== false) await script('git', 'echo git version 2')
 }
 
@@ -310,7 +310,8 @@ test('T-1526: an image without claude, an option, git, or running as root starts
   const no = await startWith({ claude: false })
   expect(no.started).toBe(false)
   expect(no.message).toBe("the container image fake-image can't be used: claude is missing")
-  expect((await startWith({ options: '--output-format --verbose --model --allowedTools' })).message).toBe("the container image fake-image can't be used: claude --help lacks --permission-mode")
+  expect((await startWith({ options: '--output-format --verbose --model --allowedTools --disallowedTools --resume' })).message).toBe("the container image fake-image can't be used: claude --help lacks --permission-mode")
+  expect((await startWith({ options: '--output-format --verbose --permission-mode --allowedTools --model' })).message).toBe("the container image fake-image can't be used: claude --help lacks --disallowedTools; claude --help lacks --resume")
   expect((await startWith({ git: false })).message).toBe("the container image fake-image can't be used: git is missing")
   const root = await startWith({ uid: '0', git: false })
   expect(root.started).toBe(false)

@@ -280,7 +280,7 @@ The board setting `container` (an image name; `off` or empty, the default, turns
   USER node
   ```
 - **The image check**: before the first container of a session starts (and again when the `container` setting changes), symcc runs one short check in the image (`<podman|docker> run --rm -i <image> sh -s`, with a fixed script). The image must have:
-  - `claude`, with `claude --help` naming `--output-format`, `--verbose`, `--permission-mode`, `--allowedTools` and `--model`;
+  - `claude`, with `claude --help` naming `--output-format`, `--verbose`, `--permission-mode`, `--allowedTools`, `--disallowedTools`, `--resume` and `--model`;
   - `git`;
   - a non-root user (not uid 0) with a writable home folder.
 

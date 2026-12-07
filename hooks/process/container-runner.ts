@@ -70,7 +70,7 @@ export function containerCommand(c: ContainerCommand): string[] {
 export const IMAGE_CHECK_SCRIPT = `f=/tmp/symcc-help-$$
 if claude --version >/dev/null 2>&1; then
   claude --help >"$f" 2>&1
-  for o in --output-format --verbose --permission-mode --allowedTools --model; do grep -q -e "$o" "$f" || echo "bad option $o"; done
+  for o in --output-format --verbose --permission-mode --allowedTools --disallowedTools --resume --model; do grep -q -e "$o" "$f" || echo "bad option $o"; done
   rm -f "$f"
 else
   echo "bad claude"
