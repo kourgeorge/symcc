@@ -19,9 +19,6 @@ export const winText = (s: string, backslashOnly = false): string => s.replace(b
 /** Whether `p` is a full path: starts with `/`, or is a Windows path with a drive letter. */
 export const isFullPath = (p: string): boolean => winPath(p).startsWith('/')
 
-/** Whether clean absolute path `abs` (Git Bash form) is inside the Windows temp folder (AppData/Local/Temp, Windows/Temp). */
-export const inWinTemp = (abs: string): boolean => /^\/[a-z]\/(?:users\/[^/]+\/appdata\/local|windows)\/temp(?:\/|$)/i.test(abs)
-
 /** `p` as a clean absolute path: relative paths are taken from `base`, and ".", ".." and repeated slashes are worked out. */
 export function resolvePath(base: string, p: string): string {
   const out: string[] = []

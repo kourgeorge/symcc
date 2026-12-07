@@ -37,13 +37,6 @@ const HEADER_PAGES: ReadonlySet<BoardPage> = new Set(['tasks', 'live', 'scouts',
  *  own title instead; its footer and buttons stay. */
 export const showsHeader = (p: BoardPage): boolean => HEADER_PAGES.has(p)
 
-/** A section's header in the board panel: "▸ Done (42)" folded, "▾ Done (42)" open; with `opened` left out (a section
- *  that is always open, like "Doing") there is no arrow: "Doing (1)". */
-export const sectionHeader = (label: string, n: number, opened?: boolean): string => `${opened === undefined ? '' : opened ? '▾ ' : '▸ '}${label} (${n})`
-
-/** The backlog group's row in the board panel: "▸ Backlog (3)", "▾ Backlog (3)" when opened. */
-export const backlogLabel = (n: number, opened = false): string => sectionHeader('Backlog', n, opened)
-
 /** How many backlog items the board panel lists before a "… N more" line. */
 export const BACKLOG_SHOWN = 5
 /** The line under the first BACKLOG_SHOWN backlog items when there are more. */

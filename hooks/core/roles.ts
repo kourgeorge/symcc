@@ -27,9 +27,6 @@ export const isProseRole = (r: Pick<RoleDef, 'code'> | undefined): boolean => r?
 /** What a prose-only role (code: false) means, in a few words, for the lead and the pages. */
 export const PROSE_ROLE_TEXT = 'prose only: its change tasks may only change prose files (.md, not agent instructions), and their tests are skipped'
 
-/** A role page's Code section ("false: prose only ..."), or '' for a normal role, whose pages show no Code section. */
-export const roleCodeText = (r: Pick<RoleDef, 'code'> | undefined): string => (isProseRole(r) ? `false: ${PROSE_ROLE_TEXT}` : '')
-
 /** The warning for a role file whose name: line differs from its file name: "name: qa is ignored; the role's name is its file name, tester". */
 export const ignoredNameWarning = (said: string, name: string): string => `name: ${said} is ignored; the role's name is its file name, ${name}`
 
