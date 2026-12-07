@@ -101,7 +101,12 @@ test('the built-in prompts are filled in for the task: no placeholder is left, a
   expect(c).not.toContain('{{')
   // T-626: the checker may have no Write tool at all (Claude Code runs it read-only; on the Node host only with
   // .scratch/, T-474), so it is told to probe with bun -e / node -e by absolute path, and no tool is named
-  expect(c).toContain(`/tmp also works.\nProbe with bun -e "…" (or node -e "…") run from /tmp, importing the code by its absolute path in your folder (for example: cd /tmp && bun -e "const m = await import('${WT}/hooks/board.ts'); console.log(m)"); if you need a file, a here-document is fine only when its text has no git command and no path into the main project folder (build such words from pieces, like 'gi'+'t'). In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.\n`)
+  expect(c).not.toContain('bun -e')
+  expect(c).not.toContain('What to look for')
+  expect(c).toContain('A problem sends the work back only if the change made things worse than main')
+  expect(c).toContain('under "Follow-ups (not blocking)" before your last line')
+  expect(c).not.toContain('no style wishes')
+  expect(c).toContain(`/tmp also works.\nIf you need a file, a here-document is fine only when its text has no git command and no path into the main project folder (build such words from pieces, like 'gi'+'t'). In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.\n`)
   expect(c).not.toContain('file-writing tool')
   expect(c).not.toContain('Write tool')
   // every placeholder written in a built-in prompt is one symcc knows
