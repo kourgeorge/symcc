@@ -632,9 +632,10 @@ Add or update a test that checks your change, unless the change only touches doc
   rules: `Make code changes with the Edit tool; put any throwaway script or note under .scratch/ in your folder (never commit it); /tmp also works.
 Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.
 In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
-Your folder is a git worktree: it shares branches, tags, the stash, the config and the remotes with the owner's folder. In it you may run any git that only changes your own branch, index and files (commit, merge another branch, rebase of your branch, cherry-pick, reset, revert, restore, checkout -- <file>, clean, bisect) and git fetch (no --tags or --prune). Refused there: push, pull, config, stash, worktree, remote; making, moving, switching to or deleting a branch or tag; gc, prune, repack and reflog expire; rebase -x and bisect run; git options before the command (-C, -c), GIT_* settings and aliases; git init, except of a new folder under /tmp with no options. Outside every project folder (a throwaway repository under /tmp, where the host allows it) any git is fine, init, clone, branches and commits too, except pushing to main or master, forcing a push, and your global git settings (config --global): cd there with a full path first (git init /tmp/x, then cd /tmp/x && git add . && git commit -m m). A clone or copy of your folder, and a git command that names your folder, keep your folder's rules. A git command counts wherever a command starts (also after &&, ;, | or inside sh -c "..."). Anything you leave uncommitted is committed for you. {{name}} commits, tests and merges your work.
+Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master, and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
+Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.
 Don't run long commands in the background. Run test commands with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
-  done: `Start your report with a line "Result: done" (the whole job is finished), "Result: partial" (part is left: say what in the Done line) or "Result: blocked" (you could not go on: say why in the Done line). Then one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). The first two lines are kept on the task and shown to the owner.
+  done: `Before you hand back, go through the task's "Done when" one item at a time and run each check it names (a test, a grep, a "check whether" line); say in your report how each one was met, or which one wasn't and why. Start your report with a line "Result: done" (the whole job is finished), "Result: partial" (part is left: say what in the Done line) or "Result: blocked" (you could not go on: say why in the Done line). Then one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). The first two lines are kept on the task and shown to the owner.
 When you are done, answer in one or two plain sentences: what you changed.
 {{ask}}
 {{learned}}`
@@ -669,10 +670,6 @@ var TEXT3 = {
   where: `The change is in this folder, on branch {{branch}} (everything is committed):
   {{folder}}
 Everything you need is in that folder or below: the task, its changed files and the diff. Work only in that folder; there is no need to look at the board or the main project folder.`,
-  look_for: `- cases the change now handles wrongly (edge cases, error paths, inputs it did not think of);
-- old behavior it lost or broke;
-- a new test that would pass even without the change (so it doesn't really check it), where your own probe shows it;
-- anything the task asks for ("what to do" and "done when") that the change does not do.`,
   changed: `{{changed_files}}`,
   tests: `{{tests}}`,
   diff: `The change (from where it left {{into}}; run \`git diff {{into}}...HEAD\` in the folder for all of it):
@@ -681,7 +678,7 @@ Everything you need is in that folder or below: the task, its changed files and 
 \`\`\``,
   rules: `You may read anything there and run commands. Do NOT edit, create or delete files in that folder (outside .scratch/) or anywhere in the project; anything you change there is thrown away.
 Put any throwaway script or note under .scratch/ in that folder (never commit it); /tmp also works.
-Probe with bun -e "…" (or node -e "…") run from /tmp, importing the code by its absolute path in your folder (for example: cd /tmp && bun -e "const m = await import('{{folder}}/hooks/board.ts'); console.log(m)"); if you need a file, a here-document is fine only when its text has no git command and no path into the main project folder (build such words from pieces, like 'gi'+'t'). In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
+If you need a file, a here-document is fine only when its text has no git command and no path into the main project folder (build such words from pieces, like 'gi'+'t'). In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
 Do NOT run git commands that change anything (commit, reset, checkout, switch, stash, rebase, merge, branch, tag, push...), not even in a throwaway repository: the branch must stay where the worker left it, and if you move it, it is put back. Read-only ones like git diff, git log, git show and git status are fine. A git command counts wherever a command starts (also after &&, ;, | or inside sh -c "...").
 Don't run long commands in the background. Run your own probes with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
   done: `End your answer with exactly one of these (only optional "Learned:" lines, when asked for below, may come after it):
@@ -689,7 +686,9 @@ Don't run long commands in the background. Run your own probes with the Bash too
 - or one final block, exactly in this shape: a line that is only "Problems:", then one problem per line, each starting with "- ", nothing after the block:
 Problems:
 - <file:line> — <the problem>; <how to show it (a command, an input, or a test that fails)>
-Only list real problems you checked; no style wishes.
+A problem sends the work back only if the change made things worse than main: a new hole, a broken behavior, or a missing piece of the task's "done when". To tell, try the same probe on main (read-only, e.g. git show main:<file>).
+A gap main already has is not a problem. List it under "Follow-ups (not blocking)" before your last line, and still end with OK on its own last line. The lead turns follow-ups into new tasks or skips them.
+Don't keep finding old gaps: if nothing is worse than main, the answer is OK.
 {{learned}}`
 };
 var checker_default = Object.values(TEXT3).join(`
@@ -1056,14 +1055,6 @@ ${c.commits.map((l) => `- ${l}`).join(`
     }
   },
   {
-    name: "look_for",
-    kinds: ["checker"],
-    heading: "What to look for",
-    about: "what a checker looks for",
-    template: ownText("look_for"),
-    text: (c) => fixed(c, "look_for")
-  },
-  {
     name: "earlier_tries",
     kinds: WORKERS,
     heading: "Earlier tries",
@@ -1119,7 +1110,7 @@ ${out}
 var PROMPT_ORDER = {
   change: ["title", "why", "what", "lead_notes", "changed_since", "role", "files", "where", "earlier_tries", "git_allowed", "test_output", "tests", "rules", "org_mem", "done"],
   investigation: ["title", "why", "what", "lead_notes", "changed_since", "role", "where", "earlier_tries", "git_allowed", "rules", "org_mem", "done"],
-  checker: ["title", "why", "what", "lead_notes", "role", "look_for", "where", "changed", "tests", "diff", "rules", "org_mem", "done"]
+  checker: ["title", "why", "what", "lead_notes", "role", "where", "changed", "tests", "diff", "rules", "org_mem", "done"]
 };
 function filesBody(files) {
   return files.length ? `${files.join(", ")}. This is the full list; if you change files anywhere else, those changes are undone and the try fails.
@@ -1128,11 +1119,10 @@ An edit outside this list is refused and asks the owner for that file; then stop
 function gitAllowedBody(allows) {
   if (!allows.length)
     return null;
-  const each = allows.map((a) => `With git running in ${a.places.join(", ")}:
-\`\`\`
+  const each = allows.map((a) => `\`\`\`
 ${a.command}
 \`\`\``);
-  return [`The owner allowed these git commands for this task, though the guard refuses them otherwise. Each one passes only exactly as written here (the same text, word for word) and with git running in the same folder (for a plain command, your shell's folder); any other text or folder is refused again.`, ...each].join(`
+  return [`The owner allowed these git commands for this task, though the guard refuses them otherwise. Each one passes only exactly as written here (the same text, word for word); any other text is refused again.`, ...each].join(`
 
 `);
 }
@@ -1311,6 +1301,12 @@ ${lines.join(`
 `)}
 ---
 ${fm.body}` : null;
+}
+var MAX_CHECKLIST_LINES = 15;
+function checklistLengthError(text) {
+  const n = text.split(`
+`).filter((l) => l.trim()).length;
+  return n > MAX_CHECKLIST_LINES ? `the checklist has ${n} lines (at most ${MAX_CHECKLIST_LINES}): replace or merge lines instead of adding` : "";
 }
 var DEFAULT_ROLE = "general";
 var CHECKER_ROLE = "checker";
@@ -1510,6 +1506,8 @@ function notUsedEntry(line, why) {
   const dropped = reason === "notmerged" && (result ?? "").startsWith("not merged");
   return [line[0], line[1] + note, { ...rest, ...result !== undefined ? { result: result + note } : {}, ...reason && !dropped ? { reason } : {} }];
 }
+var OWNER_ANSWER_KINDS = ["answer", "git-allowed", "git-refused", "files-widened", "files-refused"];
+var markFromBoard = (timeline, before) => (timeline ?? []).map((e, i) => i >= before && OWNER_ANSWER_KINDS.includes(e.kind) ? { ...e, from: "board" } : e);
 var tryEntry = (t, kind, body, facts = {}) => [kind, `${tryLabel(t)}: ${body}`, { try: Number(t.attempts) || 0, ...facts }];
 var resultEntry = (t, kind, said, result, facts = {}) => tryEntry(t, kind, `${said} → ${result}`, { result, ...facts });
 function stopEnd(why) {
@@ -2154,10 +2152,7 @@ var LIST_OK = {
   after: (v) => typeof v === "string" && /^T-\d+$/.test(normId(v)),
   timeline: timelineEntryOk
 };
-var cleanGitAllows = (v) => (Array.isArray(v) ? v : []).flatMap((a) => {
-  const places = isObj(a) && typeof a.command === "string" && a.command.trim() ? gitPlacesOf(a.places) : undefined;
-  return places ? [{ command: a.command, places }] : [];
-});
+var cleanGitAllows = (v) => (Array.isArray(v) ? v : []).flatMap((a) => isObj(a) && typeof a.command === "string" && a.command.trim() ? [{ command: a.command }] : []);
 function cleanTask(t, fixed2 = []) {
   if (!isObj(t) || typeof t.id !== "string" || !t.id.trim() || !STATUSES.includes(t.status))
     return null;
@@ -2417,9 +2412,9 @@ var orgMemFile = (dir) => `${dir}/${ORG_MEM_FILE_NAME}`;
 var ORG_MEM_MAX_LINES = 60;
 var LEARNED_MAX = 3;
 var LEARNED_LINE_CHARS = 100;
-var DEBRIEF_TEXT = `Before you finish: is there a fact from this task that would help other agents on other tasks in this project? For example: how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time and what works instead, or a rule in the notes above that turned out wrong. Suggest 0-${LEARNED_MAX}, under "Suggested for org-mem:", each one short plain sentence (at most ~20 words) that is true beyond this task, not already in the org-mem notes above (not even in other words), with no task ids, file contents or secrets. The lead decides what goes in. Most tasks have nothing to add: then answer "none". Answer only; change no files and run nothing.`;
+var DEBRIEF_TEXT = `Before you finish: is there a fact from this task that would help other agents on other tasks in this project? For example: how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time and what works instead, or a rule in the notes above that turned out wrong. Suggest 0-${LEARNED_MAX}, under "Suggested for org-mem:", each one short plain sentence (at most ~20 words) that is true beyond this task, not already in the org-mem notes above (not even in other words), with no task ids, file contents or secrets. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may also suggest one edit to it in the same list (it counts in the same limit), one line at a time, as: checklist <role>: add "<line>" | checklist <role>: replace "<old line>" with "<new line>" | checklist <role>: remove "<line>". The lead decides what goes in. Most tasks have nothing to add: then answer "none". Answer only; change no files and run nothing.`;
 var DEBRIEF_MS = 3 * 60000;
-var LEARNED_ASK = `As the very last part of your report (after everything else) you may add a "Learned:" section: 0 to ${LEARNED_MAX} suggested notes for org-mem, each one line starting with "- ". Nothing goes into org-mem on its own: the lead reads your suggestions when the task ends and decides. Suggest a note only when it is all of these: useful to agents working on other tasks in this project (how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time), true beyond this task, one short plain sentence (at most ~20 words), and not already in the org-mem notes shown above (not even in other words). No file contents, nothing secret, no task ids. Leaving the section out is the normal case.`;
+var LEARNED_ASK = `As the very last part of your report (after everything else) you may add a "Learned:" section: 0 to ${LEARNED_MAX} suggested notes for org-mem, each one line starting with "- ". Nothing goes into org-mem on its own: the lead reads your suggestions when the task ends and decides. Suggest a note only when it is all of these: useful to agents working on other tasks in this project (how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time), true beyond this task, one short plain sentence (at most ~20 words), and not already in the org-mem notes shown above (not even in other words). No file contents, nothing secret, no task ids. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may suggest one edit to it as one more line of the same list (it counts in the same limit), one line at a time, as: checklist <role>: add "<line>" | checklist <role>: replace "<old line>" with "<new line>" | checklist <role>: remove "<line>". Leaving the section out is the normal case.`;
 var HEAD_WORDS = "(?:learned|suggested\\s+for\\s+org-?mem(?:ory)?)";
 var HEADING = new RegExp(`^\\s*(?:#{1,6}\\s*)?(?:\\*\\*|__)?\\s*${HEAD_WORDS}\\s*(?:\\*\\*|__)?\\s*:?\\s*(?:\\*\\*|__)?\\s*(.*)$`, "i");
 var HEADING_MARK = new RegExp(`^\\s*(?:#{1,6}\\s*(?:\\*\\*|__)?\\s*${HEAD_WORDS}\\b|(?:\\*\\*|__)?\\s*${HEAD_WORDS}\\s*(?:\\*\\*|__)?\\s*:)`, "i");
@@ -2494,6 +2489,8 @@ function hideSecrets(s, o = {}) {
 }
 var CONTENTS = /```|^(?:diff --git|@@ |\+\+\+ |--- )/;
 var NOTHING = /^[\s("'*_]*(?:(?:no|none|nothing|n\/a)\b|(?:na|-+)[\s.)]*$)/i;
+var CHECKLIST_EDIT = /^checklist\s+[A-Za-z0-9_-]+\s*:\s*(?:add|replace|remove)\b/i;
+var CHECKLIST_LINE_CHARS = 300;
 function cleanLearned(lines) {
   const out = [];
   for (const raw of lines) {
@@ -2502,7 +2499,8 @@ function cleanLearned(lines) {
     const s = raw.replace(/\s+/g, " ").trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, "").trim();
     if (!s || NOTHING.test(s) || looksSecret(s))
       continue;
-    out.push(s.length > LEARNED_LINE_CHARS ? `${s.slice(0, LEARNED_LINE_CHARS - 1).trimEnd()}…` : s);
+    const max = CHECKLIST_EDIT.test(s) ? CHECKLIST_LINE_CHARS : LEARNED_LINE_CHARS;
+    out.push(s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
     if (out.length >= LEARNED_MAX)
       break;
   }
@@ -2849,6 +2847,10 @@ ${trailers.join(`
 `)}
 `;
 }
+var defCommitMessage = (noun, name, what, reason) => {
+  const why = safeLine(reason, 120);
+  return `${safeLine(noun, 20) || "role"} ${safeLine(name, 64) || "?"}: ${safeLine(what, 60)}${why ? ` (${why})` : ""}`;
+};
 function parseShortstat(text) {
   const n = (re) => Number(re.exec(text)?.[1] ?? 0);
   const files = n(/(\d+) files? changed/);
@@ -3556,19 +3558,13 @@ var middleCut = (s, max) => {
   const head = Math.ceil(keep / 2);
   return `${s.slice(0, head)}…${s.slice(s.length - (keep - head))}`;
 };
-var gitPlacesText = (places, own) => {
-  const o = own.replace(/\/+$/, "");
-  return [...new Set(places.map((p) => o && (p === o || p.startsWith(`${o}/`)) ? "its own folder" : p))].join(", ");
-};
-var gitRequestQuestion = (id, command, reason, where) => {
-  const say = (c) => `${id} wants to run \`${c}\` in ${middleCut(where, 300)}, which the guard refuses (${middleCut(reason, 200)}). Allow it?`;
+var gitRequestQuestion = (id, command, reason) => {
+  const say = (c) => `${id} wants to run \`${c}\`, which the guard refuses (${middleCut(reason, 200)}). Allow it?`;
   return say(middleCut(command, Math.max(100, QUESTION_MAX_CHARS - say("").length)));
 };
 var gitAskedLine = (command) => `worker asked to run a git command: ${command}`;
-var gitAllowedLine = (command, places) => `the owner allowed the git command: ${command} (in ${places.join(", ")})`;
-var samePlaces = (a, b) => a.length === b.length && a.every((p, i) => p === b[i]);
-var gitAllowedFor = (t, command, places) => !!places?.length && (t?.git_allows ?? []).some((a) => a.command === command.trim() && samePlaces(a.places, places));
-var cantAllowGitText = (id) => `Can't allow the git command for ${id}: its request doesn't say which folder it runs in (an older version saved it), so nothing was allowed and ${id} keeps waiting. Press Don't allow; a new try that needs the command asks again.`;
+var gitAllowedLine = (command) => `the owner allowed the git command: ${command}`;
+var gitAllowedFor = (t, command) => (t?.git_allows ?? []).some((a) => a.command === command.trim());
 var gitAllowedText = (id, command) => `The owner allowed the git command \`${command}\` for ${id} on the board; it went back to work. Don't ask the owner about it again.`;
 var gitRefusedText = (id, command) => `The owner didn't allow the git command \`${command}\` for ${id}: drop it or change the plan so it needs no such command.`;
 var askedGit = (t) => t?.status === "waiting" ? t.ask?.git?.command : undefined;
@@ -3576,12 +3572,9 @@ function allowGit(b, id, now, dir) {
   const t = find(b, id);
   const git = t.ask.git;
   const command = git.command.trim();
-  const places = git.places ?? [];
-  if (!places.length)
-    throw new Error(cantAllowGitText(t.id));
-  const allow = { command, places: [...places] };
-  const allows = [...(t.git_allows ?? []).filter((a) => !(a.command === command && samePlaces(a.places, places))), allow];
-  return patchTask(b, t.id, { status: "todo", note: "git command allowed; queued", git_allows: allows, timeline: withTimeline(t.timeline, now, ["git-allowed", gitAllowedLine(command, places)]) }, now, dir);
+  const allow = { command };
+  const allows = [...(t.git_allows ?? []).filter((a) => a.command !== command), allow];
+  return patchTask(b, t.id, { status: "todo", note: "git command allowed; queued", git_allows: allows, timeline: withTimeline(t.timeline, now, ["git-allowed", gitAllowedLine(command)]) }, now, dir);
 }
 function allowFiles(b, id, now, dir = DATA_DIR) {
   if (askedGit(find(b, id)))
@@ -3783,7 +3776,6 @@ var winPath = (p) => {
 };
 var winText = (s, backslashOnly = false) => s.replace(backslashOnly ? /(?<![\w])[A-Za-z]:\\[^\s;&|<>"'`]*/g : /(?<![\w])[A-Za-z]:[\\/][^\s;&|<>"'`]*/g, winPath);
 var isFullPath = (p) => winPath(p).startsWith("/");
-var inWinTemp = (abs) => /^\/[a-z]\/(?:users\/[^/]+\/appdata\/local|windows)\/temp(?:\/|$)/i.test(abs);
 function resolvePath(base, p) {
   const out = [];
   p = winPath(p);
@@ -3973,14 +3965,6 @@ count-objects describe diff diff-files diff-index diff-pairs diff-tree fmt-merge
 help last-modified log ls-files ls-tree merge-base name-rev patch-id range-diff rev-list rev-parse shortlog show
 show-branch show-index show-ref status stripspace var verify-commit verify-pack verify-tag version whatchanged`.split(/\s+/));
 var GIT_WRITES = new Set(GIT_ALL.filter((c) => !GIT_READS.has(c)));
-var WORKER_DENY = new Set(`push send-pack http-push receive-pack pull remote remote-ext remote-fd remote-ftp remote-ftps
-remote-http remote-https send-email imap-send p4 cvsexportcommit cvsimport cvsserver archimport daemon http-backend
-http-fetch instaweb shell
-config stash worktree submodule submodule--helper sparse-checkout credential credential-cache credential-cache--daemon
-credential-netrc credential-osxkeychain credential-store
-branch tag switch update-ref symbolic-ref replace notes refs fast-import filter-branch replay history subtree pack-refs init-db
-gc prune prune-packed repack maintenance multi-pack-index
-difftool difftool--helper mergetool for-each-repo lfs`.split(/\s+/));
 var DEFAULT_BRANCHES = new Set(["main", "master"]);
 var branchName = (r) => r.replace(/^(refs\/)?heads\//i, "").toLowerCase();
 var PUSH_BAD_OPTION = ["force", "force-with-lease", "force-if-includes", "delete", "mirror", "all", "prune", "receive-pack", "exec"];
@@ -4007,73 +3991,59 @@ function errandBad(sub, args) {
     }
     return;
   }
+  if (sub === "fetch" || sub === "pull") {
+    for (const w of words) {
+      const dst = w.includes(":") ? w.slice(w.indexOf(":") + 1).replace(/^\+/, "") : undefined;
+      if (dst !== undefined && DEFAULT_BRANCHES.has(branchName(dst)))
+        return `git ${sub} into the default branch`;
+    }
+  }
+  if (sub === "checkout" || sub === "switch") {
+    const end = args.indexOf("--");
+    const before = end < 0 ? args : args.slice(0, end);
+    const pos = [];
+    let detach = false, ignore = false, created = false;
+    for (let i = 0;i < before.length; i++) {
+      const a = before[i];
+      if (a === "--detach" || a === "-d")
+        detach = true;
+      else if (a.startsWith("--") && longStart(a, "ignore-other-worktrees"))
+        ignore = true;
+      else if (a.startsWith("--") && (longStart(a, "force-create") || longStart(a, "create") || a.startsWith("--orphan"))) {
+        created = true;
+        const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : before[++i];
+        if (v !== undefined && DEFAULT_BRANCHES.has(branchName(v)))
+          return `git ${sub} onto the default branch`;
+      } else if (/^-[bBcC]/.test(a)) {
+        created = true;
+        const v = a.length > 2 ? a.slice(2) : before[++i];
+        if (v !== undefined && DEFAULT_BRANCHES.has(branchName(v)))
+          return `git ${sub} onto the default branch`;
+      } else if (!a.startsWith("-"))
+        pos.push(a);
+    }
+    if (ignore && pos.some((w) => DEFAULT_BRANCHES.has(branchName(w))))
+      return `git ${sub} --ignore-other-worktrees on the default branch`;
+    if (!detach && !created && end < 0 && pos[0] !== undefined && DEFAULT_BRANCHES.has(branchName(pos[0])))
+      return `git ${sub} onto the default branch`;
+  }
   if (sub === "config" && args.some((a) => /alias\./i.test(a)))
     return "git config alias (it can hide a push)";
   if (["branch", "update-ref", "symbolic-ref"].includes(sub) && words.some((w) => DEFAULT_BRANCHES.has(branchName(w))))
     return `git ${sub} on the default branch`;
   return;
 }
-function scratchBad(sub, args) {
-  if (sub.startsWith("credential"))
+var CONFIG_READ = new Set(["--get", "--get-all", "--get-regexp", "--list", "-l", "get", "list"]);
+function workerBad(sub, args) {
+  if (["stash", "worktree", "send-pack", "http-push", "receive-pack"].includes(sub))
     return `git ${sub}`;
-  const own = sub === "config" ? args.find((a) => ["global", "system", "file"].some((n) => longStart(a, n)) || /^-f/.test(a)) : undefined;
-  return own ? `git config ${own.split("=")[0]}` : errandBad(sub, args);
+  if (sub === "config" && !(args.some((a) => a.startsWith("-") && CONFIG_READ.has(a)) || args[0] === "get" || args[0] === "list"))
+    return "git config";
+  return errandBad(sub, args) && `git ${sub}`;
 }
-var scratchInit = (args) => {
-  const a = args.length === 1 ? winPath(args[0]) : "";
-  return (/^\/(?:private\/)?tmp\/[\w.@+,-]+(?:\/[\w.@+,-]+)*\/?$/.test(a) || /^\/[a-z]\/(?:[\w.@+,-]+\/)+[\w.@+,-]+\/?$/i.test(a) && inWinTemp(a)) && !a.split("/").includes("..");
-};
 var longStart = (a, name) => {
   const long = /^--([^=]+)/.exec(a)?.[1];
   return !!long && long.length > 1 && name.startsWith(long);
-};
-var FETCH_OK = new Set(["--all", "--multiple", "--no-tags", "-n", "--quiet", "-q", "--verbose", "-v", "--progress", "--no-progress", "--dry-run", "--jobs", "-j", "--atomic"]);
-var WORKER_LIMITS = {
-  fetch: {
-    bad: (w) => {
-      const opt = w.find((a) => a.startsWith("-") && !FETCH_OK.has(/^-j\d+$/.test(a) ? "-j" : a.split("=")[0]));
-      if (opt)
-        return `git fetch ${opt.split("=")[0]}`;
-      return w.filter((a) => !a.startsWith("-")).slice(1).some((r) => /:(?!\/\/)/.test(r) || r === "tag") ? "git fetch into a branch or tag" : undefined;
-    },
-    node: ["fetch -*", "fetch * *"]
-  },
-  init: { bad: (w) => scratchInit(w) ? undefined : "git init", node: ["init:*"] },
-  clone: {
-    bad: (w) => {
-      const a = w.find((a2) => /^--[uc]/.test(a2) || /^-[lsqvn]*[uc]/.test(a2));
-      return a ? `git clone ${a.split("=")[0]}` : undefined;
-    },
-    node: ["clone -u*", "clone * -u*", "clone *--u*", "clone -c*", "clone * -c*", "clone *--c*"]
-  },
-  "ls-remote": { bad: (w) => w.some((a) => a.startsWith("--u")) ? "git ls-remote --upload-pack" : undefined, node: ["ls-remote *--u*"] },
-  archive: { bad: (w) => w.some((a) => a.startsWith("--e")) ? "git archive --exec" : undefined, node: ["archive *--e*"] },
-  reflog: { bad: (w) => ["expire", "delete", "drop"].includes(w[0] ?? "") ? `git reflog ${w[0]}` : undefined, node: ["reflog expire:*", "reflog delete:*", "reflog drop:*"] },
-  checkout: {
-    bad: (w) => {
-      const d = w.indexOf("--");
-      return d >= 0 && d < w.length - 1 && !w.slice(0, d).some((a) => /^-[a-zA-Z]*[bB]/.test(a) || longStart(a, "orphan") || longStart(a, "detach")) ? undefined : "git checkout <branch>";
-    },
-    node: ["checkout:*"]
-  },
-  rebase: {
-    bad: (w) => {
-      let names = 0;
-      for (let i = 0;i < w.length; i++) {
-        const a = w[i];
-        if (/^-[a-zA-Z]*x/.test(a) || ["exec", "update-refs", "autostash", "quit"].some((n) => longStart(a, n)))
-          return `git rebase ${a.split("=")[0]}`;
-        if (["--onto", "-s", "--strategy", "-X", "--strategy-option"].includes(a))
-          i++;
-        else if (!a.startsWith("-"))
-          names++;
-      }
-      return names > (w.some((a) => longStart(a, "root")) ? 0 : 1) ? "git rebase <other branch>" : undefined;
-    },
-    node: ["rebase * *", "rebase -*x*", "rebase --e*", "rebase --u*", "rebase --au*", "rebase --q*"]
-  },
-  bisect: { bad: (w) => w[0] === "run" ? "git bisect run" : w[0] === "reset" && w.length > 1 ? "git bisect reset <commit>" : undefined, node: ["bisect run:*", "bisect reset *"] },
-  merge: { bad: (w) => w.some((a) => longStart(a, "autostash")) ? "git merge --autostash" : undefined, node: ["merge *--au*"] }
 };
 var BRANCH_LIST = new Set(["--list", "-l", "-a", "--all", "-r", "--remotes", "-v", "-vv", "--verbose", "--show-current", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort", "--format", "--color", "--no-color", "-i", "--ignore-case", "--column", "--no-column", "--omit-empty", "--abbrev", "--no-abbrev"]);
 var BRANCH_LIST_MODE = new Set(["--list", "-l", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at"]);
@@ -4432,7 +4402,7 @@ function gitCall(words, i, who) {
     for (;words[j]?.startsWith("-"); j++) {
       if (at?.has(j))
         return BUILT;
-      const valued = (who === "errand" || who === "scratch") && (words[j] === "-C" || words[j] === "-c");
+      const valued = who !== "reader" && (words[j] === "-C" || words[j] === "-c");
       if (who !== "errand" && !valued && !GIT_OPTION_OK.has(words[j]))
         return `git ${words[j].split("=")[0]}`;
       if (valued) {
@@ -4461,11 +4431,7 @@ function gitCall(words, i, who) {
     return errandBad(sub, args);
   if (who === "reader" || !GIT_ALL.includes(sub))
     return `git ${sub}`;
-  if (who === "scratch")
-    return scratchBad(sub, args);
-  if (WORKER_DENY.has(sub))
-    return `git ${sub}`;
-  return WORKER_LIMITS[sub]?.bad(args);
+  return workerBad(sub, args);
 }
 function gitWriteIn(text, who = "reader") {
   if (typeof text !== "string")
@@ -4484,148 +4450,32 @@ function gitWriteIn(text, who = "reader") {
     return TOO_COMPLEX;
   }
 }
-function hasTopSeparator(t) {
-  const s = t.trimEnd();
-  let depth = 0;
-  const docs = [];
-  for (let p = 0;p < s.length; p++) {
-    const c = s[p];
-    if (c === "\\")
-      p++;
-    else if (c === "'") {
-      const e = s.indexOf("'", p + 1);
-      if (e < 0)
-        return false;
-      p = e;
-    } else if (c === '"') {
-      for (p++;p < s.length && s[p] !== '"'; p++)
-        if (s[p] === "\\")
-          p++;
-    } else if (c === "`") {
-      const e = s.indexOf("`", p + 1);
-      if (e < 0)
-        return false;
-      p = e;
-    } else if (c === "(")
-      depth++;
-    else if (c === ")")
-      depth = Math.max(0, depth - 1);
-    else if (c === "<" && s[p + 1] === "<" && s[p + 2] !== "<" && depth === 0) {
-      const m = /^<<-?\s*(["']?)([^\s"';&|()<>]+)\1/.exec(s.slice(p));
-      if (m) {
-        docs.push(m[2]);
-        p += m[0].length - 1;
-      }
-    } else if (depth === 0) {
-      if (c === `
-`) {
-        if (docs.length === 0)
-          return true;
-        for (const end of docs) {
-          let q = p + 1;
-          while (q < s.length) {
-            const e = s.indexOf(`
-`, q);
-            const stop = e < 0 ? s.length : e;
-            const line = s.slice(q, stop).replace(/^\t+/, "");
-            q = stop + 1;
-            if (line === end) {
-              if (e >= 0)
-                return true;
-              break;
-            }
-          }
-          p = q - 1;
-        }
-        docs.length = 0;
-      } else if (c === ";")
-        return true;
-      else if (c === "|" && s[p + 1] === "|")
-        return true;
-      else if (c === "|") {} else if (c === "&") {
-        if (s[p + 1] === "&")
-          p++;
-        else if (s[p - 1] !== ">" && s[p - 1] !== "<" && s[p + 1] !== ">")
-          return true;
-      }
-    }
-  }
-  return false;
-}
-var PLAIN_RELATIVE = /^(?!-)[\w@%+,.-][\w./@%+,-]*$/;
-function gitPlaces(command, cwd) {
-  const joined = winText(joinLines2(command), true);
-  const flat = joined.replace(/["'\\]/g, "");
-  const start = /^\s*(?:cd|chdir|pushd)\s+((?:\/|[A-Za-z]:)[^\s;&|()]*)/.exec(flat);
-  const startJoined = /^\s*(?:cd|chdir|pushd)\s+["']?(?:\/|[A-Za-z]:)[^\s;&|()"'`$]*["']?/.exec(joined);
-  const joinedAll = start !== undefined && start !== null && startJoined !== null && !hasTopSeparator(joined.slice(startJoined[0].length));
-  let cur = !joinedAll && cwd !== undefined && isFullPath(cwd) ? resolvePath("/", cwd) : undefined;
-  if (start && !joinedAll && cur === undefined)
-    return;
-  const out = cur === undefined ? [] : [cur];
-  for (const m of flat.matchAll(/(?<![\w.-])(?:cd|chdir|pushd|popd)(?=$|[\s;&|)])[^\S\n]*([^\s;&|()]*)/g)) {
-    const to = m[1];
-    const full = isFullPath(to);
-    if (!full && (!PLAIN_RELATIVE.test(to) || to.split("/").includes("..") || cur === undefined))
-      return;
-    const at = resolvePath(full ? "/" : cur, to);
-    out.push(at);
-    cur = at;
-  }
-  const cs = [];
-  try {
-    const commands = [];
-    const budget = { left: 20 * joined.length + 1e5 };
-    splitCommands(joined, commands, budget);
-    for (let n = 0;n < commands.length; n++) {
-      const words = commands[n];
-      for (let k2 = 0;k2 < words.length; k2++) {
-        const w = nameOf(words[k2]);
-        if (SHELLS.has(w) && words[k2 + 1] === "-c" && words[k2 + 2] !== undefined)
-          splitCommands(words[k2 + 2], commands, budget);
-        else if (w === "eval") {
-          splitCommands(words.slice(k2 + 1).join(" "), commands, budget);
-          break;
-        }
-      }
-      const k = words.findIndex((w) => nameOf(w) === "git");
-      if (k < 0)
-        continue;
-      for (let j = k + 1;words[j]?.startsWith("-"); j++) {
-        if (words[j] === "-c")
-          j++;
-        else if (words[j] === "-C") {
-          const to = words[j + 1];
-          if (to === undefined)
-            break;
-          cs.push(to);
-          j++;
-        }
-      }
-    }
-  } catch {
-    return;
-  }
-  const known = [...out];
-  for (const to of cs) {
-    if (isFullPath(to))
-      out.push(resolvePath("/", to));
-    else {
-      if (!PLAIN_RELATIVE.test(to) || to.split("/").includes("..") || !known.length)
-        return;
-      for (const base of known)
-        out.push(resolvePath(base, to));
-    }
-  }
-  return out.length ? out : undefined;
-}
+var WORKER_NODE = [
+  "stash:*",
+  "worktree:*",
+  "send-pack:*",
+  "http-push:*",
+  "receive-pack:*",
+  "config:*",
+  ...["main", "master"].flatMap((n) => [
+    `push *${n}`,
+    `push *${n} *`,
+    ...["fetch", "pull"].flatMap((c) => [`${c} *:${n}`, `${c} *:${n} *`, `${c} *:refs/heads/${n}`, `${c} *:refs/heads/${n} *`]),
+    `branch *${n}*`,
+    `update-ref *${n}*`,
+    `symbolic-ref *${n}*`,
+    ...["checkout", "switch"].flatMap((c) => [`${c} ${n}`, ...["-b", "-B", "-c", "-C", "--force-create"].flatMap((o) => [`${c} ${o} ${n}`, `${c} ${o} ${n} *`])])
+  ]),
+  ...["checkout", "switch"].flatMap((c) => [`${c} --ignore-other-worktrees*`, `${c} * --ignore-other-worktrees*`]),
+  ...["-f*", "--force*", "+*", "--delete*", "-d*", "--mirror*", "--all*", "--prune*"].flatMap((o) => [`push ${o}`, `push * ${o}`])
+];
 var PLAIN_TEXT = 'Every git call where a command starts counts (also after &&, ;, |, $( and in sh -c "...").';
 var gitWriteText = (what) => `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
-var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, tags, the stash, the config, the remotes and the object store with the owner's folder. In it, any git that only changes your own branch, index and files is fine (commit, merge, rebase of your branch, cherry-pick, reset, revert, restore, checkout -- <file>, add, rm, clean, clone, git fetch without --tags or --prune, reads). Refused there: push, pull, config, stash, worktree, remote, submodule; making, moving, switching to or deleting a branch, tag or ref (branch <name>, branch -f/-d/-m, tag v1, switch, checkout <branch>, update-ref, symbolic-ref, rebase of another branch, rebase --update-refs, fetch into a branch); cleaning the shared object store (gc, prune, repack, maintenance, reflog expire); what runs a program (rebase -x, bisect run, clone -u/-c, --upload-pack, archive --exec) and --autostash; git options before the command (-C, -c, --git-dir...), GIT_* settings and aliases. Outside every project folder (a scratch repository under /tmp, or any folder that is not inside a project) any git is fine, init, clone and branches too, except pushing to main or master, forcing a push, the owner's own settings and saved passwords (config --global/--system, credential), GIT_* settings and aliases. A command that runs git in your folder too or whose git names your folder, and a repository whose settings name it (a clone of your folder), follow your folder's rules; git in the owner's copy, another task's folder or a folder above them is refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push, never moves main or master, and never changes the project's own folder. ${PLAIN_TEXT}`;
+var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master, and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
 var gitUnreadable = (what) => what === TOO_COMPLEX || what === BUILT;
 var gitTextExpands = (command) => /[$`]/.test(command);
 var gitAskedText = (what) => `${workerGitWriteText(what)} The owner can allow this exact command: it was sent to them as a request. Stop now and hand back (say in your report that you wait for it); a new try can run it once they allow it. Don't run another command to get around it.`;
-var gitUnreadableText = (what) => `Refused: ${what}. The guard can't read this command or tell which folder it runs git in, so the owner can't allow it. Write the git command plainly (one command, no $, backquotes, cd ~, cd - or very long scripts, run from a folder the guard can tell) and try again.`;
+var gitUnreadableText = (what) => `Refused: ${what}. The guard can't read this command, or its text may change when it runs, so the owner can't allow it. Write the git command plainly (one command, no $, backquotes or very long scripts) and try again.`;
 var GIT_PENDING_TEXT = "Refused: this question was not sent, because your refused git command is already with the owner as a request, and the task waits on that first. Stop now and hand back: say in your report that you wait for the git request, and put this question there too; a new try can ask it once the owner answers.";
 var scoutGitWriteText = (what) => `Refused: ${what} may change the repository, and a scout may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list). You run in the owner's own folder: don't commit, push, merge, reset, switch branches, stash or move any branch or tag. Report what you find instead. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
 // hooks/core/git-setup.ts
@@ -4720,7 +4570,7 @@ function noGitText(name = DEFAULT_NAME, step = "") {
   const how = step ? `The install step for this machine is \`${step}\`.` : "On macOS run `xcode-select --install` (or `brew install git`); on Linux use the package manager (e.g. `sudo apt install git`); on Windows `winget install --id Git.Git`; or get it from https://git-scm.com.";
   return `No work can start: git is not installed. ${name} needs git to give each worker its own copy of the project (git worktrees), so it can't work without it. Ask the owner whether to install it. ${how} Only on their yes run it yourself, and only if it needs no sudo and no installer window; otherwise tell them to run it. ${name} does not look for git again by itself while it is missing (on a Mac each look can open Apple's install pop-up), so once git is installed tell the owner to press Check again (g) in the board panel or run /symcc-settings git check; then ${name} sees git and asks about setting up the repo.`;
 }
-function setupAskText(s, name = DEFAULT_NAME, setup = `${name} setup_git`) {
+function setupAskText(name = DEFAULT_NAME, setup = `${name} setup_git`) {
   const what = "This folder has a git repo but no commits yet";
   const steps = "a .gitignore, a first commit of the current files";
   return `${what}. ${name} needs one to give each worker its own copy. Set it up? (${steps}.) Nothing starts until it's done. Ask the owner; only if they say yes, run ${setup} (or they press g in the board panel). It never pushes and adds no remote.`;
@@ -4799,6 +4649,9 @@ var secretFiles = (files) => files.filter(isSecretName);
 var nameList = (files) => `${files.slice(0, 10).map(shownPath).join(", ")}${files.length > 10 ? `, and ${files.length - 10} more` : ""}`;
 var secretsLeftText = (files, where = "still in the task's folder") => `left out ${nameList(files)}: the name looks like a secret, so it was not committed or merged (${shownPath(where)})`;
 var isPlainRelPath = (file) => !!file && !file.startsWith("/") && !file.includes("\x00") && !file.includes("\\") && file.split("/").every((p) => p !== "" && p !== "." && p !== "..");
+var hfsIgnored = (c) => c >= 8204 && c <= 8207 || c >= 8234 && c <= 8238 || c >= 8298 && c <= 8303 || c === 65279;
+var isGitName = (name) => [...name].filter((ch) => !hfsIgnored(ch.codePointAt(0))).join("").toLowerCase() === ".git";
+var nestedRepoText = (paths) => `the folder holds ${paths.length === 1 ? "a nested git repo" : "nested git repos"} at ${nameList(paths)}: remove ${paths.length === 1 ? "it" : "them"} (a test fixture belongs in /tmp)`;
 var onlySecretsQuestion = (id, files) => `${id} changed only files whose names look like secrets (${nameList(files)}), so nothing was committed or merged; they are still in its folder. Should it try again without them (say what it should do instead), or be dropped?`;
 function needsReview(b, t) {
   return modeOf(b) !== "auto" || t.needs_review === true;
@@ -5304,7 +5157,7 @@ function cleanTestSets(list) {
 var setsCountText = (n) => `${n} ${n === 1 ? "set" : "sets"}`;
 var testsHeader = (sets = []) => sets.length ? setsCountText(sets.length) : "none set";
 var projectNoTestText = (name, path) => `${name}: no test command${path ? ` (${path})` : ""}`;
-function settingValue(b, name, root = "") {
+function settingValue(b, name) {
   const d = emptyBoard();
   switch (name) {
     case "test_sets":
@@ -5471,14 +5324,14 @@ function parseSettingsCommand(args, name = DEFAULT_NAME) {
   const r = parseSettingValue(info.name, rest);
   return r.ok ? { kind: "set", setting: info.name, input: r.input } : { kind: "bad", message: r.message };
 }
-function settingsText(b, name = DEFAULT_NAME, root = "") {
+function settingsText(b, name = DEFAULT_NAME) {
   const w = Math.max(...SETTING_NAMES.map((n) => n.length));
   return [
     ...SETTING_GROUPS.flatMap((g) => {
       const rows = groupSettings(g);
       const pages = g.items.some(isSettingPage) ? ["  roles and task types: open them from the Settings view, or tell the lead", `  org-mem (organizational memory): its notes are in .${name}/org-mem.md; the Organizational memory section at the bottom of the board's Live tab shows the newest notes and topics and opens the page that lists and deletes them (/${name}-settings orgmem delete N)`] : [];
       return [`${g.title}:`, ...rows.flatMap((s) => {
-        const part = settingTextParts(b, s.name, settingShown(s.name, settingValue(b, s.name, root)));
+        const part = settingTextParts(b, s.name, settingShown(s.name, settingValue(b, s.name)));
         return [`  ${s.name.padEnd(w)}  ${part.value}  (default ${s.default} · ${s.range}) ${settingWords(s.name)}`, ...part.lines];
       }), ...pages];
     }),
@@ -5486,13 +5339,13 @@ function settingsText(b, name = DEFAULT_NAME, root = "") {
   ].join(`
 `);
 }
-function leadSettingsText(b, can, root = "") {
+function leadSettingsText(b, can) {
   return [
     "Settings now, by category (name: value, default, what it does):",
     ...SETTING_GROUPS.flatMap((g) => [
       `## ${g.title}`,
       ...groupSettings(g).flatMap((s) => {
-        const value = s.name === "notify" ? notifyOf(b, can) : s.name === "test_sets" ? testSetsShort(b.test_sets ?? []) : settingValue(b, s.name, root);
+        const value = s.name === "notify" ? notifyOf(b, can) : s.name === "test_sets" ? testSetsShort(b.test_sets ?? []) : settingValue(b, s.name);
         const part = { value, lines: [] };
         const extra = s.name === "notify" ? `; this machine can play: ${notifyChoices(can).join(", ")}` : s.name === "enabled" ? "; only the owner can change it" : "";
         const stored = s.name === "mode" ? { default: "auto", range: "paused / review / auto", words: settingWords(s.name, true) + ' (the owner reads review as "approve merge" and auto as "auto merge")' } : s;
@@ -6535,7 +6388,8 @@ ${since}
 ${o.guide ? o.guide : ""}
 What makes a good finding:
 - Check before you report. Read the code around it. Reproduce it if you can: run the tests, run a command that only looks, or try the input. Check that it isn't already handled somewhere else or already on the board.
-- For each finding give: where (file:line); the proof (the command and its output, or the exact lines); what goes wrong for a user, and when; how sure you are (sure or likely); and a suggested task (a title and the files to change).
+- For each finding give: where (file:line); the proof (the command and its output, or the exact lines); what goes wrong for a user, and when; how sure you are (sure or likely); and a suggested task written in full, ready for the board.
+- A suggested task has: a title; what to change, in a few plain sentences (the approach, not just the problem); the files it may change, including the tests; a "Done when" line that names the test that will show it works; and anything still open (a choice the owner must make, a risk). Fewer findings, each specified in full, are better than many thin ones.
 - Report at most 3 findings, the most important first. Real bugs, broken promises (the docs say one thing, the code does another), missing error handling and missing tests for risky code matter more than style, naming or typos.
 - Leave out anything you can't show proof for.
 - If nothing passes this bar, answer exactly: NOTHING. That is a good result, not a failure.
@@ -6552,14 +6406,16 @@ var reportPart = (text) => {
   const t = (text ?? "").trim();
   return t.length > LEAD_REPORT_CHARS ? `${t.slice(0, LEAD_REPORT_CHARS - 1)}… (cut)` : t;
 };
-function scoutLeadMessage(scout, answer, paused = false) {
+function scoutLeadMessage(scout, answer, paused = false, reportFile) {
   if (isNothing(answer))
     return null;
   const n = countFindings(answer);
   const found = n ? `found ${n} thing${n > 1 ? "s" : ""}` : "found something";
   const note = paused ? `
 The owner has paused "${scout}": it doesn't run on its timer until the owner resumes it (run now still runs it once).` : "";
-  return `Scout "${scout}" ${found}. Its report:
+  const cut = (answer ?? "").trim().length > LEAD_REPORT_CHARS;
+  const head = cut ? reportFile ? `Its report (cut; the full report is in ${reportFile}: read it before you add a task from it)` : "Its report (cut)" : reportFile ? `Its report (full report: ${reportFile})` : "Its report";
+  return `Scout "${scout}" ${found}. ${head}:
 ${reportPart(answer)}
 
 A scout's finding is a rough idea, not a ready task. Before you add a task from it, write it properly: the files it may change, a "Done when" line that names the test, the role and kind; read the code it points at to check the scout is right. If you cannot, put it in the backlog and say it needs a design, or add an investigation. Then tell the owner what matters, or ignore it.${note}`;
@@ -6634,8 +6490,8 @@ function trimScoutRuns(all, keep = SCOUT_RUNS_KEPT) {
 var addScoutRunRecord = (runs, run, keep = SCOUT_RUNS_KEPT) => trimScoutRuns([...runs, run], keep);
 var foundRun = (r) => r.outcome === "found";
 var byNumber = (ids) => {
-  const num3 = (id) => Number(/\d+/.exec(id)?.[0] ?? 0);
-  return [...new Set(ids)].sort((a, b) => num3(a) - num3(b));
+  const num2 = (id) => Number(/\d+/.exec(id)?.[0] ?? 0);
+  return [...new Set(ids)].sort((a, b) => num2(a) - num2(b));
 };
 function scoutRunTasks(runs, tasks, scout) {
   const out = runs.map((r) => [...r.tasks ?? []]);
@@ -7769,13 +7625,13 @@ function agoShort(ms) {
   const h = Math.floor(m / 60);
   return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} d ago`;
 }
-var num3 = (v) => typeof v === "number" && Number.isFinite(v) ? v : undefined;
+var num2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : undefined;
 function driverFacts(l) {
-  const heartbeat = num3(l?.heartbeat);
+  const heartbeat = num2(l?.heartbeat);
   if (heartbeat === undefined)
     return;
-  const since = num3(l?.since);
-  const active = num3(l?.active);
+  const since = num2(l?.since);
+  const active = num2(l?.active);
   const name = typeof l?.name === "string" && l.name ? l.name : undefined;
   return { heartbeat, ...since !== undefined ? { since } : {}, ...active !== undefined ? { active } : {}, ...name ? { name } : {} };
 }
@@ -8014,12 +7870,12 @@ function leadDayTotals(days, s) {
 }
 
 // hooks/core/scout-usage.ts
-var num4 = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0;
+var num3 = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0;
 var figs = (v) => {
   if (!isObj(v))
     return null;
   const o = v;
-  return { runs: num4(o.runs), tokens: cleanTokens(typeof o.tokens === "number" ? { unsplit: o.tokens } : o.tokens) ?? {}, ms: num4(o.ms) };
+  return { runs: num3(o.runs), tokens: cleanTokens(typeof o.tokens === "number" ? { unsplit: o.tokens } : o.tokens) ?? {}, ms: num3(o.ms) };
 };
 function parseScoutUsage(text) {
   const u = jsonObj(text)?.usage;
@@ -8045,7 +7901,7 @@ function parseScoutUsage(text) {
 function addScoutRun(text, name, run) {
   const raw = jsonObj(text) ?? { scouts: {} };
   const usage = parseScoutUsage(text);
-  const ms = num4(run.ms);
+  const ms = num3(run.ms);
   const add = (f) => ({ runs: (f?.runs ?? 0) + 1, tokens: addTokens(f?.tokens, run.tokens), ms: (f?.ms ?? 0) + ms });
   const cur = usage[name];
   const day = dayOf(run.endMs, 0);
@@ -9062,7 +8918,7 @@ function laneLines(lane, l, o) {
   const line = (level, withSize = false, short = false) => {
     const lead = { text: `  ${doneNote(short)}try ${lane.tryNo}/${lane.tries}`, tone: "dim" };
     const parts = [level >= 1 ? time : [], level >= 2 ? tokens(level >= 3) : [], level >= 4 ? split : [], back ? [back] : [], withSize ? size : []].filter((x) => x.length);
-    return segs(lead, ...parts.flatMap((x, i) => [{ text: " · ", tone: "dim" }, ...x]));
+    return segs(lead, ...parts.flatMap((x) => [{ text: " · ", tone: "dim" }, ...x]));
   };
   const withKind = (xs) => [...xs, { text: `  ${lane.kind}`, tone: "dim" }];
   const tries = [...size.length ? [o.noKind ? line(4, true) : withKind(line(4, true))] : [], ...[4, 3, 2, 1, 0].flatMap((n) => o.noKind ? [line(n)] : [withKind(line(n)), line(n)])];
@@ -10219,8 +10075,8 @@ var BRANCH_COMMITS = 7;
 var BRANCH_ROWS_MAX = 8;
 var BRANCH_NEW_MAX = 3;
 var BRANCH_BEHIND_WARN = 5;
-function agoText(ms3) {
-  const m = Math.floor(Math.max(0, ms3) / 60000);
+function agoText(ms2) {
+  const m = Math.floor(Math.max(0, ms2) / 60000);
   if (m < 1)
     return "just now";
   if (m < 60)
@@ -12022,6 +11878,7 @@ async function pickBoardName(taken, random = Math.random) {
 }
 
 // hooks/app/def-files.ts
+var defGitWarned = false;
 async function defFiles(host, k, dir, shown, broken) {
   if (!await host.fs.exists(dir).catch(() => false))
     return [];
@@ -12124,7 +11981,12 @@ async function manageText(host, k, a) {
     await host.fs.write(path(file), text);
     return "";
   };
-  const done = async (said) => {
+  const done = async (said, what) => {
+    const why = await commitFolder(host, path(dir), defCommitMessage(k.plural.replace(/s$/, ""), name, what, a.reason));
+    if (why && !defGitWarned) {
+      defGitWarned = true;
+      host.ui.toast(S.N.toast(`${noun} ${name}: could not save this change in ${dir}'s git history (${why}); later failures are not told again`));
+    }
     await loadDefs(host, k);
     host.ui.refresh();
     return { ok: true, text: `${said}; it counts ${k.counts}` };
@@ -12135,7 +11997,7 @@ async function manageText(host, k, a) {
     if (!hasFile)
       return `${name} is already the built-in ${noun}`;
     const err2 = await rm();
-    return err2 || await done(`${name} is the built-in ${noun} again (your version ${file} is deleted)`);
+    return err2 || await done(`${name} is the built-in ${noun} again (your version ${file} is deleted)`, "reset to built-in");
   }
   if (action === "remove") {
     if (b)
@@ -12143,7 +12005,7 @@ async function manageText(host, k, a) {
     if (!hasFile)
       return `no ${noun} named ${asked} (${have()})`;
     const err2 = await rm();
-    return err2 || await done(`removed ${noun} ${name} (your file ${file} is deleted)`);
+    return err2 || await done(`removed ${noun} ${name} (your file ${file} is deleted)`, "remove");
   }
   if (action === "add") {
     if (broke)
@@ -12154,7 +12016,7 @@ async function manageText(host, k, a) {
     if (!description2)
       return k.noDescription;
     const err2 = await save(k.added(a, description2));
-    return err2 || await done(`added ${noun} ${name} (${file})`);
+    return err2 || await done(`added ${noun} ${name} (${file})`, "add");
   }
   if (hasFile && !p) {
     const text = await host.fs.read(path(file)).catch(() => "");
@@ -12172,11 +12034,11 @@ async function manageText(host, k, a) {
     if (!!cur.off === off)
       return `${name} is already ${action}`;
     const err2 = await save(k.turned(cur, off));
-    return err2 || await done(off ? `turned ${name} off${copied}: ${k.offSaid}` : `turned ${name} on again`);
+    return err2 || await done(off ? `turned ${name} off${copied}: ${k.offSaid}` : `turned ${name} on again`, action);
   }
   const description = typeof a.description === "string" && a.description.trim() ? a.description.trim() : cur.description;
   const err = await save(k.edited(cur, a, description));
-  return err || await done(`saved ${noun} ${name} (${file})${copied}`);
+  return err || await done(`saved ${noun} ${name} (${file})${copied}`, "edit");
 }
 
 // hooks/app/roles.ts
@@ -12210,6 +12072,9 @@ var ROLES = {
     if (typeof tools === "string")
       return tools;
     const model = typeof a.model === "string" ? a.model.trim() : "";
+    const tooLong = typeof a.checklist === "string" ? checklistLengthError(a.checklist) : "";
+    if (tooLong)
+      return tooLong;
     return { description, ...model ? { model } : {}, skills: listOf(a.skills) ?? [], ...tools.length ? { tools } : {}, ...codeOf(a.code) === false ? { code: false } : {}, prompt: typeof a.checklist === "string" ? a.checklist : "" };
   },
   edited(cur, a, description) {
@@ -12219,6 +12084,9 @@ var ROLES = {
     const model = typeof a.model === "string" ? a.model.trim() : cur.model ?? "";
     const skills = a.skills === undefined ? cur.skills : listOf(a.skills) ?? cur.skills;
     const prompt = typeof a.checklist === "string" ? a.checklist : cur.prompt;
+    const tooLong = prompt.trim() !== cur.prompt.trim() ? checklistLengthError(prompt) : "";
+    if (tooLong)
+      return tooLong;
     const prose = codeOf(a.code) ?? cur.code ?? true;
     return { description, ...model ? { model } : {}, skills, ...tools.length ? { tools } : {}, ...cur.off ? { off: true } : {}, ...prose === false ? { code: false } : {}, prompt };
   },
@@ -12283,9 +12151,9 @@ function addLine(host, line) {
   return queue;
 }
 function note(host, step, started2) {
-  const ms3 = slowClock.now() - started2;
-  if (ms3 > SLOW_MS)
-    addLine(host, `${new Date(slowClock.now()).toISOString()} ${step} ${ms3} ms`);
+  const ms2 = slowClock.now() - started2;
+  if (ms2 > SLOW_MS)
+    addLine(host, `${new Date(slowClock.now()).toISOString()} ${step} ${ms2} ms`);
 }
 async function timed(host, step, fn) {
   const started2 = slowClock.now();
@@ -12629,6 +12497,11 @@ async function checkAndMerge($, t, dir, b, mode = "finish", made = [], stop = ()
   const target = intoOf(t);
   const repo = repoOf(t);
   await markStep($, t, "prep", stopped2);
+  const nested = await nestedRepos($, dir);
+  if ("error" in nested)
+    return { ok: false, reason: "other", detail: `symcc could not look through the folder for nested git repos (${nested.error})` };
+  if (nested.found.length)
+    return { ok: false, reason: "other", detail: nestedRepoText(nested.found) };
   const onBranch = await backOnBranch($, dir, taskBranch(t));
   if (onBranch)
     return { ok: false, reason: "other", detail: onBranch };
@@ -12735,6 +12608,32 @@ async function checkAndMerge($, t, dir, b, mode = "finish", made = [], stop = ()
   logQueue($, t.id, Number(t.attempts) || 0, r);
   return withSecrets(r);
 }
+async function nestedRepos($, dir) {
+  const ls = await git($, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], dir).catch(() => null);
+  const ignored = ls?.exitCode === 0 ? new Set(ls.stdout.split("\x00").filter((p) => p.endsWith("/")).map((p) => p.normalize("NFC"))) : null;
+  const found = [];
+  const todo = [""];
+  while (todo.length) {
+    const rel = todo.pop();
+    const entries = await Promise.resolve().then(() => $.fs.list(rel ? `${dir}/${rel.slice(0, -1)}` : dir)).catch((e) => new Error(e instanceof Error ? e.message : String(e)));
+    if (entries instanceof Error)
+      return { error: `${nameList([rel || "./"])}: ${entries.message.slice(0, 200)}` };
+    for (const e of entries) {
+      const path2 = `${rel}${e.name}`;
+      if (isGitName(e.name)) {
+        if (rel)
+          found.push(path2);
+        continue;
+      }
+      if (e.kind !== "dir" || e.isLink)
+        continue;
+      if (ignored ? ignored.has(`${path2}/`.normalize("NFC")) : e.name === "node_modules")
+        continue;
+      todo.push(`${path2}/`);
+    }
+  }
+  return { found: found.sort() };
+}
 async function keepLeftOut($, id, dir, files) {
   const rel = `${S.N.dir}/left-out/${id}`;
   const gone = "not kept: the task's folder is removed after the merge";
@@ -12826,6 +12725,13 @@ async function backOnBranch($, dir, branch) {
   await git($, ["bisect", "reset"], dir);
   if (await off())
     await git($, ["rebase", "--abort"], dir);
+  if (!await off())
+    return "";
+  const ahead = await git($, ["merge-base", "--is-ancestor", ref, "HEAD"], dir);
+  if (ahead.exitCode === 0)
+    await git($, ["checkout", "-q", "-B", branch], dir);
+  else
+    await git($, ["checkout", "-q", branch], dir);
   return await off() ? `the worker left its folder off the task's branch ${branch} (HEAD is elsewhere), so symcc could not commit the work there` : "";
 }
 async function endUnfinished($, dir) {
@@ -13584,8 +13490,8 @@ async function gitPlace($, dir, branch) {
 async function putBack($, dir, saved) {
   if (!saved)
     return "same";
-  const now3 = await gitPlace($, dir, saved.branch);
-  if (now3 && now3.head === saved.head && now3.on === saved.on && now3.tip === saved.tip)
+  const now2 = await gitPlace($, dir, saved.branch);
+  if (now2 && now2.head === saved.head && now2.on === saved.on && now2.tip === saved.tip)
     return "same";
   const r = await git($, ["checkout", "-q", "-f", "-B", saved.branch, saved.head], dir).catch(() => null);
   await git($, ["clean", "-fdq"], dir).catch(() => {
@@ -14083,8 +13989,8 @@ async function saveArchive(host, a) {
   const chunks = archiveChunks(a.tasks);
   for (let i = 0;i < chunks.length; i++) {
     const file = archiveChunkFile(base, i);
-    const now3 = await host.fs.exists(file).catch(() => false) ? await readWhole(host, file).catch(() => null) : null;
-    if (now3 !== chunks[i])
+    const now2 = await host.fs.exists(file).catch(() => false) ? await readWhole(host, file).catch(() => null) : null;
+    if (now2 !== chunks[i])
       await safeWrite(host, file, chunks[i], i ? `the archive (${fileName(file)})` : "the archive");
   }
   for (let i = chunks.length;i < MOST_ARCHIVE_FILES; i++) {
@@ -14375,7 +14281,7 @@ function statsHtml(d, project) {
   const f = d.stages;
   const shown = f.stages.filter((x) => x.ms > 0 || x.stage !== "backlog" && x.stage !== "blocked");
   const maxStage = Math.max(0, ...shown.map((x) => x.ms));
-  const stageRow = (label, ms3, avg, colour) => barRow2(label, ms3, maxStage, `${fmtDuration(ms3)} · avg ${fmtDuration(avg)} · ${pctText(ms3, f.lifetime)}`, colour);
+  const stageRow = (label, ms2, avg, colour) => barRow2(label, ms2, maxStage, `${fmtDuration(ms2)} · avg ${fmtDuration(avg)} · ${pctText(ms2, f.lifetime)}`, colour);
   const stages = section(`Time per stage (${plural(f.n, "done task")}${f.lacking ? `; ${f.lacking} without timed timeline, left out` : ""})`, f.n ? shown.map((x, i) => stageRow(x.label, x.ms, x.avgMs, CYCLE[i % CYCLE.length])).join("") + kv([["active", `${fmtDuration(f.active)} · avg ${fmtDuration(f.active / f.n)} · ${pctText(f.active, f.lifetime)}`], ["waiting", `${fmtDuration(f.waiting)} · avg ${fmtDuration(f.waiting / f.n)} · ${pctText(f.waiting, f.lifetime)}`], ["lifetime", `${fmtDuration(f.lifetime)} · avg ${fmtDuration(f.avgLifetime)}`]]) : '<p class="muted">No done tasks with timed timeline.</p>', true);
   const v = d.inv;
   const inv = section(`Investigations (${d.invCount}, ${d.answered} answered)`, d.invCount ? kv([
@@ -14842,11 +14748,11 @@ async function endCheck(host, id) {
   } catch {}
 }
 var OVER = Symbol("over");
-async function withLimit(host, ms3, run2) {
+async function withLimit(host, ms2, run2) {
   let gaveUp = false;
   let letGo = () => {};
   const over = new Promise((r) => letGo = () => r(OVER));
-  const limit = ms3 === null ? undefined : stepLimit(host, ms3, () => (gaveUp = true, letGo()));
+  const limit = ms2 === null ? undefined : stepLimit(host, ms2, () => (gaveUp = true, letGo()));
   const step = run2(() => gaveUp, over, limit);
   const how = await Promise.race([step, over]);
   limit?.stop();
@@ -14856,16 +14762,16 @@ async function withLimit(host, ms3, run2) {
     });
   return how;
 }
-function stepLimit(host, ms3, over) {
+function stepLimit(host, ms2, over) {
   let fired = false;
   let timer = null;
   const stop = () => void (timer?.cancel(), timer = null);
   const fire = () => void (fired || (fired = true, over()));
-  return { start: () => void (stop(), fired || (timer = afterMs(host, ms3, fire))), stop };
+  return { start: () => void (stop(), fired || (timer = afterMs(host, ms2, fire))), stop };
 }
-function afterMs(host, ms3, f) {
+function afterMs(host, ms2, f) {
   try {
-    return host.clock.after(ms3, f) ?? null;
+    return host.clock.after(ms2, f) ?? null;
   } catch {
     return null;
   }
@@ -14905,9 +14811,9 @@ function ranOverText(t, min, retries) {
     return `✗ ${t.id} "${t.title}" failed: its checking and merging ran over ${min} minutes and was stopped, and it has no automatic retries left; nothing was merged. Its folder and branch are kept. Look at why the test commands are so slow or hang, then ${S.N.name} retry ${t.id}.`;
   return `${t.id} "${t.title}": its checking and merging ran over ${min} minutes and was stopped, so it counts as a failed try; retrying on its own (${t.test_tries ?? 1} of ${retries}), its folder and branch kept. Nothing to do unless it keeps running over.`;
 }
-function everyMs(host, ms3, f, survivesEnd = false) {
+function everyMs(host, ms2, f, survivesEnd = false) {
   try {
-    const t = host.clock.every(ms3, f);
+    const t = host.clock.every(ms2, f);
     const beat = {
       cancel() {
         beats.delete(beat);
@@ -16232,11 +16138,18 @@ async function moveStage($, id, word) {
 }
 
 // hooks/app/change-tool.ts
-var leadLine = (l) => l[0] === "answer" ? l : [l[0], l[1], { ...l[2], by: "lead" }];
-var leadLines = (ls) => ls.map(leadLine);
+var leadLine = (l, board = false) => l[0] === "answer" ? board ? [l[0], l[1], { ...l[2], from: "board" }] : l : [l[0], l[1], { ...l[2], by: "lead" }];
+var boardAnswering = new Set;
+var leadLines = (ls, id) => ls.map((l) => leadLine(l, boardAnswering.has(id)));
+function fromBoard(next, prev, id, onBoard) {
+  const cur = find(next, id);
+  if (!onBoard || !cur)
+    return next;
+  return patchTask(next, id, { timeline: markFromBoard(cur.timeline, (find(prev, id)?.timeline ?? []).length) }, now(), S.N.dir);
+}
 async function allowAskedFiles($, id, onBoard) {
   const git2 = askedGit(find(await load($), id));
-  const files = await change($, (x) => [allowFiles(x, id, now(), S.N.dir), find(x, id)?.ask?.files ?? []]);
+  const files = await change($, (x) => [fromBoard(allowFiles(x, id, now(), S.N.dir), x, id, onBoard), find(x, id)?.ask?.files ?? []]);
   pump($);
   if (git2) {
     if (onBoard)
@@ -16250,7 +16163,7 @@ async function allowAskedFiles($, id, onBoard) {
 async function refuseAskedFiles($, id, onBoard = false) {
   const git2 = askedGit(find(await load($), id));
   if (git2) {
-    await change($, (x) => refuseFiles(x, id, now()));
+    await change($, (x) => fromBoard(refuseFiles(x, id, now()), x, id, onBoard));
     const say = () => tellLead($, gitRefusedText(id, git2.trim()));
     if (onBoard)
       tellOnce(id, "Don't allow", say);
@@ -16258,7 +16171,7 @@ async function refuseAskedFiles($, id, onBoard = false) {
       say();
     return `${id}: git command not allowed; the lead will drop it or change the plan`;
   }
-  const files = await change($, (x) => [refuseFiles(x, id, now()), find(x, id)?.ask?.files ?? []]);
+  const files = await change($, (x) => [fromBoard(refuseFiles(x, id, now()), x, id, onBoard), find(x, id)?.ask?.files ?? []]);
   const tell = () => tellLead($, filesRefusedText(id, files));
   if (onBoard)
     tellOnce(id, "Don't allow", tell);
@@ -16294,7 +16207,7 @@ async function kindIn($, a) {
     return;
   return checkKind(await loadKinds($).catch(() => S.kinds), a.kind);
 }
-async function projectIn($, a) {
+async function projectIn(a) {
   if (a.project === undefined || a.project === null)
     return;
   if (typeof a.project !== "string")
@@ -16340,7 +16253,7 @@ async function changeTool($, id, a) {
   if (str(a.answer)?.trim() && t.status !== "waiting")
     return alreadyAnsweredText(t, a);
   const role = str(a.role)?.trim() ? checkRole(await loadRoles($), str(a.role)) : undefined;
-  const project = await projectIn($, a);
+  const project = await projectIn(a);
   const projectMoves = project !== undefined && project !== (t.project ?? "");
   if (projectMoves && (await $.fs.exists(`${worktreeDir(t.id)}/.git`) || !projectGone(t) && await branchExists($, taskBranch(t), repoOf(t)))) {
     throw new Error(`Nothing changed: ${t.id} already has a copy in ${t.project || "the board folder"}; drop and re-add it, or finish it first`);
@@ -16443,7 +16356,7 @@ async function changeTool($, id, a) {
     return `${t.id} ${note2 ? "note added" : "updated"} (still in the backlog)`;
   }
   const saveKeepingWorker = (p) => change($, (x) => {
-    const lines = leadLines(changeLines(t, p, false));
+    const lines = leadLines(changeLines(t, p, false), t.id);
     return patchTask(x, t.id, { ...p, ...lines.length ? { timeline: withTimeline(find(x, t.id)?.timeline ?? t.timeline, now(), ...lines) } : {} }, now(), S.N.dir);
   });
   if (project !== undefined && givenOnly(a, ["project", "backlog"])) {
@@ -16471,7 +16384,7 @@ async function changeTool($, id, a) {
       await change($, (x) => {
         const cur = find(x, t.id) ?? t;
         const p = { ...fields(), ...answered2 ? { details: answered2 } : {} };
-        const lines = [...leadLines(changeLines(t, p, false, answer2)), ...leadLines([["note", noteSteeredLine(note2)]])];
+        const lines = [...leadLines(changeLines(t, p, false, answer2), t.id), ...leadLines([["note", noteSteeredLine(note2)]], t.id)];
         return patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, now(), ...lines) }, now(), S.N.dir);
       });
       return `${t.id} note added; sent to its running worker (no restart)`;
@@ -16495,7 +16408,7 @@ async function changeTool($, id, a) {
           return [x, false];
         before = cur;
         const p = { status: "doing", note: "worker on it", live: { session: S.me, phase: "worker", ...sameTryTime(cur.timeline, cur.attempts, at2) }, runs: runs2, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text) };
-        const lines = [...leadLines(changeLines(t, {}, false, answerOnly)), tryEntry(cur, "stage", ANSWER_SAME_WORKER_LINE)];
+        const lines = [...leadLines(changeLines(t, {}, false, answerOnly), t.id), tryEntry(cur, "stage", ANSWER_SAME_WORKER_LINE)];
         return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at2, ...lines) }, at2, S.N.dir), true];
       });
     } catch {
@@ -16531,7 +16444,7 @@ async function changeTool($, id, a) {
     patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text);
   await change($, (x) => {
     const cur = find(x, t.id) ?? t;
-    const lines = leadLines(changeLines(t, patch, wasDoing && !fresh, answer, note2));
+    const lines = leadLines(changeLines(t, patch, wasDoing && !fresh, answer, note2), t.id);
     const end2 = fresh ? { attempts: Math.max(0, cur.attempts - 1), runs: withoutOpenRun(cur.runs) } : wasDoing ? endedBy(cur, now(), ...stopEnd(changeRestartWhy(changedFields(t, patch)))) : {};
     return patchTask(x, t.id, { ...patch, ...end2, ...lines.length ? { timeline: withTimeline(cur.timeline, now(), ...lines) } : {} }, now(), S.N.dir);
   });
@@ -16762,11 +16675,10 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
     paused (only that one starts). One that waits on unfinished tasks asks first.
   • A worker gets only its task, its folder, its allowed files and the test sets' commands.
     It can't see the board or this chat. In its own folder it may use any git that only
-    changes its own branch, index and files (commit, merge, rebase, reset, fetch...); push,
-    pull, other branches, worktree, config, remotes, tags, stash and gc are refused. Outside
-    every project (like a scratch repository under /tmp) any git is fine but a push to main or
-    master, a forced push, your global git settings (config --global/--system/--file) and saved
-    passwords (git credential).
+    changes its own branch, index and files. Everything is allowed except a push to main or
+    master, a forced push, moving main or master, git config writes, and the stash, worktree,
+    core.hooksPath and GIT_* settings. Where its shell starts outside its own folder, a command
+    must begin with cd <its folder>.
   • A resumed or retried task starts over with a fresh worker.
   • A worker's edit of a file outside its list is refused and recorded as a request;
     the worker then stops. The task waits for you: ${features.panel ? `on its page press Allow (the files
@@ -16862,7 +16774,7 @@ The project has a shared task board (${S.N.dir}/board.json) that you and the own
 - Keeping the board in order (triage): older tasks go first unless the owner says a task is urgent; bugs and safety fixes go before features. Use priority for urgency: lower runs first; every task starts at 0; give urgent work -1, -2…, later work 1, 2… (a whole number from -20 to 19; ties go to the older task). Use it, not only after. Chain tasks with after only when they really share files; tasks with different files should run side by side. Never leave a task waiting forever. When a new task shares files with an older task that is still waiting, the new one goes behind it (the new one gets after: the older one), not the other way round.
 - ${S.N.name} runs a board health check after each change and every two minutes. When it finds something new you get one "Triage needed" board update: a task waiting on a dropped, failed or missing task, tasks waiting on each other in a loop, an older task that keeps getting pushed back, a chain of tasks that share no files, or a task waiting on the owner for over an hour. Fix it with the triage rules above (${S.N.name} change after / priority, retry, drop), or ask the owner if it is their call. Each problem is told once, and again only after its tasks change.
 - Workers start by themselves on ready tasks, each in its own copy of the code. When a change task finishes, its change is tested and, if it passes, merged (investigations and errands are not merged). Each task merges into the branch you were on when it was made (the branch checked out in the project then; its worker's copy starts from it). If that branch is gone when it starts or merges, the task waits for the owner with a question; ${S.N.name} change merge_into moves a task to another existing branch. You then get a "[${S.N.name}] Board update" message: decide what's next (retry with ${S.N.name} change / ${S.N.name} retry, split, ${S.N.name} ask the owner, or ${S.N.name} drop). Agents' own reports do not reach you as messages (${S.N.name} mutes them): you get board updates (the outcome; an answered investigation's, an errand's and a scout's update carry the report), "Meanwhile" lines, and now and then a short digest of what is stuck or repeating. Read any task's report with ${S.N.name} board task T-n.
-- The owner's own actions on the board (approve, reject, drop, move to todo, stash, mode and settings changes, answers to a task) and merges they approved don't send you a message: they come as "Meanwhile" lines (also quiet retries, reload restarts and plain merges): at the top of the next board update, or beside the owner's next message if that comes first. They need no reply; just take them into account. Only the owner setting up git, or allowing or refusing a task's files on the board, wakes you at once with a board update.
+- The owner's own actions on the board (approve, reject, drop, move to todo, stash, mode and settings changes) and merges they approved don't send you a message: they come as "Meanwhile" lines (also quiet retries, reload restarts and plain merges): at the top of the next board update, or beside the owner's next message if that comes first. They need no reply; just take them into account. Only the owner setting up git, or allowing or refusing a task's files on the board, or answering a task's question there (a board update), wakes you at once with a board update.
 ${popup() ? `- Ask every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") with ${popup()} (2 to 4 short options). ${S.N.name} puts each such question on the board by itself as a Q-n, so don't also add a ${S.N.name} question for it. Whichever the owner answers first closes the other: a board answer comes back as the pop-up's answer, and a pop-up answer closes the Q-n (the tool result says so). If the owner closes the pop-up without answering, the Q-n stays on the board, and a later board answer wakes you with a board update saying "The owner answered your question Q-3 (…): <answer>. … Act on it." (already closed: act on it and don't ask again). Only for a question with 5 or 6 options, first add it with ${S.N.name} question (action add), then ask it with ${popup()} with the same question text and the first 3 options plus "the rest on the board": the pop-up is tied to that Q-n. Drop a question that no longer matters (${S.N.name} question action drop). A question about one task stays ${S.N.name} ask.
 - Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time) you ask in the chat with ${popup()}, with the same options (where a line here says numbered plain chat text, use ${popup()} with those options), with the question's header set to exactly the task id (T-5; an id only mentioned in the question text doesn't tie it). ${S.N.name} ties that pop-up to the task's own board question (no Q-n is added): whichever the owner answers first closes the other. A board answer comes back as the pop-up's answer; a pop-up answer is put into the task for you (an answer, more time, Allow or Don't allow, Approve, Done, Keep as a note), and the tool result says what was done and what is left for you (e.g. a reject's reason: then ${S.N.name} reject yourself). ${popup()} takes at most 4 options per question: when a question has more, show the first 3 plus "the rest on the board" (or the owner types one under Other); when the owner picks "the rest on the board", the board question stays open and a board update brings their answer. Don't stack two questions under the same numbers: ask one at a time.` : form() ? `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options), then ask it in the chat with the ${form()} tool (one question per form, a short header, the same options as its choices; the owner can always type their own words). Their pick or typed answer closes it: ${S.N.name} question action answer (id and their words). If they dismiss the form, the question stays on the board for them. A board answer wakes you at once with a board update saying "The owner answered your question Q-3 (…): <answer>. … Act on it.", already closed: act on it and don't ask again; if the owner answered on the board first, don't ask. Drop a question that no longer matters (action drop). A question about one task stays ${S.N.name} ask.
 - Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time, a task the checker sent back twice) you ask in the chat with the ${form()} tool, not as plain text: one question per form, a short header (the task id), the same options as the board's buttons as its choices (the owner can always type their own words), and one question at a time. The owner's pick or typed answer goes into the task like a chat answer (${S.N.name} change with answer: their words; ${S.N.name} approve or reject for a review; for a file request Allow or Don't allow as the answer). If they dismiss the form, put nothing in: the question stays on the board for them. If they answered on the board first (a "Meanwhile" line), don't ask again.` : `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options), and ask it briefly in the chat too, with the options as numbered plain chat text, plus "${answerTail()}". Never leave a question only in the chat: chat questions scroll away and get forgotten. If the owner answers in the chat, close it with ${S.N.name} question action answer (id and their words); a board answer wakes you at once with a board update saying "The owner answered your question Q-3 (…): <answer>. … Act on it.", already closed: act on it and don't ask again. Drop a question that no longer matters (action drop). A question about one task stays ${S.N.name} ask.
@@ -16897,9 +16809,9 @@ ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts:
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
-- Organizational memory (org-mem, ${S.N.dir}/org-mem.md) is short notes every new worker, checker and scout reads in its prompt. Agents only suggest notes; you decide what goes in, with ${toolName("orgmem")} (action list, add, replace, remove, topic). Every note has one topic you give when adding: ${TOPIC_RULES} A note true only for one repo gets a topic that starts with that project's name (lower case, "." and "_" as "-"), e.g. "api · tests": only agents working on that project (and scouts looking at it) get it; other notes go to everyone, and an agent with no project (a board-repo task, an investigation, an errand, a scout with no projects) gets every note. When adding a project the answer warns that existing org-mem topics start with its name (they now go only to its agents): rename those topics with orgmem topic, or remove the project and add it under another name. The owner sees the notes on the Organizational memory page (a section at the bottom of the board's Live tab, not in Settings: newest notes and topics; Enter opens a topic, the [all] button next to "newest" opens all notes) and may delete them there. When a board update lists "Suggested for org-mem" for a task, decide briefly, on your own (don't ask the owner about each): add only what is useful to agents on other tasks in this project, true beyond that task, short (one plain sentence, at most about 100 characters, without a task id) and not already there (not even in other words); org-mem goes into every prompt, so prefer replacing an old note with a better one over adding, and replace it with the better one when a note there says nearly the same; most suggestions are skipped. Mention in one line what you added (or nothing). At ${ORG_MEM_MAX_LINES} lines add is refused: remove or replace an old note first.
+- Organizational memory (org-mem, ${S.N.dir}/org-mem.md) is short notes every new worker, checker and scout reads in its prompt. Agents only suggest notes; you decide what goes in, with ${toolName("orgmem")} (action list, add, replace, remove, topic). Every note has one topic you give when adding: ${TOPIC_RULES} A note true only for one repo gets a topic that starts with that project's name (lower case, "." and "_" as "-"), e.g. "api · tests": only agents working on that project (and scouts looking at it) get it; other notes go to everyone, and an agent with no project (a board-repo task, an investigation, an errand, a scout with no projects) gets every note. When adding a project the answer warns that existing org-mem topics start with its name (they now go only to its agents): rename those topics with orgmem topic, or remove the project and add it under another name. The owner sees the notes on the Organizational memory page (a section at the bottom of the board's Live tab, not in Settings: newest notes and topics; Enter opens a topic, the [all] button next to "newest" opens all notes) and may delete them there. When a board update lists "Suggested for org-mem" for a task, decide briefly, on your own (don't ask the owner about each): add only what is useful to agents on other tasks in this project, true beyond that task, short (one plain sentence, at most about 100 characters, without a task id) and not already there (not even in other words); org-mem goes into every prompt, so prefer replacing an old note with a better one over adding, and replace it with the better one when a note there says nearly the same; most suggestions are skipped. A suggestion starting "checklist <role>:" is an edit to that role's checklist, not an org-mem note: skip most; for one worth keeping, ask the owner with ${popup()}, one checklist question at a time, naming the role, the line before and after, which task suggested it and why, with the options Apply / Skip; on Apply, roles edit with the new checklist and a reason. Project facts go to org-mem, how a role works on any task goes to its checklist; never add an org-mem note that contradicts a role's checklist. Mention in one line what you added (or nothing). At ${ORG_MEM_MAX_LINES} lines add is refused: remove or replace an old note first.
 - Manage task types with ${S.N.name} kinds, never by writing ${S.N.dir}/kinds/ files by hand: action list (the default) shows each task type and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional body); edit changes what you give (a built-in task type is copied to ${S.N.dir}/kinds/ first); reset brings a built-in back; remove deletes an added task type (ask the owner first); off / on turns a task type off or on (change and investigation can't be turned off). An off task type is never picked for a new task, and ${S.N.name} add refuses it. Only change task types when the owner asks.
-- Don't do the tasks' work yourself in the main conversation; let the workers do it. Talk about tasks by ID (T-3). Use ${S.N.name} board to see the board: with nothing it lists the open tasks and the backlog, and done / dropped only as counts; status (todo, doing, review, waiting, failed, paused, done, dropped, backlog, or open) and search (words, matched like the panel's search, plus filter words last:N, top:N, since:2d, status:, type: (the task type), role:, waits-on:T-n, blocks:T-n, stuck) narrow it, e.g. status: ["done"], search: "notify", or search: "last:5 status:done" for the 5 latest done tasks (not the whole list); with task it shows that task in full with its latest worker report (no need to read ${S.N.dir}/reports by hand).
+- Don't do the tasks' work yourself in the main conversation; let the workers do it. Talk about tasks by ID (T-3). Use ${S.N.name} board to see the board: with nothing it lists the open tasks and the backlog, and done / dropped only as counts; status (todo, doing, review, waiting, failed, paused, done, dropped, backlog, or open) and search (words, matched like the panel's search, plus filter words last:N, top:N, since:2d, status:, type: (the task type), role:, waits-on:T-n, blocks:T-n, stuck) narrow it, e.g. status: ["done"], search: "notify", or search: "last:5 status:done" for the 5 latest done tasks (not the whole list); with task it shows that task in full with its latest worker report (no need to read ${S.N.dir}/reports by hand). Never read symcc's live files (${S.N.dir}/board.json, lead.json, slow.log, events.jsonl, processes.json) with Read or a shell command: the host then shows every later change to them in the chat; use the board, stats and doctor tools instead. Reports (${S.N.dir}/reports/) don't change and may be read.
 
 ### How to write replies
 Talk like a team lead about the board. News first: the first line says what happened, no lead-in ("T-743 merged", not "Good news: …").
@@ -17027,8 +16939,8 @@ var TOOLS = () => [
   },
   {
     name: "roles",
-    description: `List, add, edit, reset, remove, turn off or turn on the worker roles (built-in ones in the plugin's roles/ folder, the owner's own in ${S.N.dir}/roles/<name>.md). action "list" (the default): every role with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that role in full (front matter and checklist, and the {{placeholders}} the checklist may use: {{task_id}}, {{title}}, {{files}}, {{test_command}}, {{folder}}, {{branch}}, {{kind}}, filled in for each task; the checklist fills the {{role}} slot of the built-in worker prompt). "add": writes ${S.N.dir}/roles/<name>.md (name: letters, digits, - and _; description needed; optional model, skills, tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web), code (false: a prose-only role) and checklist); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in role is first copied to ${S.N.dir}/roles/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added role's file (confirm with the owner first). "off": the role is never picked and not offered on the task page (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off, the checker setting runs it; tasks that already have it keep it); "on" turns it back on. A change counts from the next worker on. Only change roles when the owner asks.`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "reset", "remove", "off", "on"], description: "What to do; list when left out." }, name: { type: "string", description: "The role, e.g. tester (letters, digits, - and _)." }, description: { type: "string", description: "For add / edit: what the role is for, in a few words (the lead reads it to choose)." }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, skills: { type: "array", items: { type: "string" }, description: "For add / edit: optional skills the worker should use." }, tools: { type: "array", items: { type: "string" }, description: `For add / edit: optional extra tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web); an empty list removes them.` }, code: { type: "boolean", description: `For add / edit: false makes a prose-only role (code: false in its file): ${PROSE_ROLE_TEXT}, and its workers check facts and links instead of running tests; true makes it a normal role again; left out keeps it as it is.` }, checklist: { type: "string", description: "For add / edit: the checklist the worker follows (the file's body)." } } }
+    description: `List, add, edit, reset, remove, turn off or turn on the worker roles (built-in ones in the plugin's roles/ folder, the owner's own in ${S.N.dir}/roles/<name>.md). action "list" (the default): every role with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that role in full (front matter and checklist, and the {{placeholders}} the checklist may use: {{task_id}}, {{title}}, {{files}}, {{test_command}}, {{folder}}, {{branch}}, {{kind}}, filled in for each task; the checklist fills the {{role}} slot of the built-in worker prompt). "add": writes ${S.N.dir}/roles/<name>.md (name: letters, digits, - and _; description needed; optional model, skills, tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web), code (false: a prose-only role) and checklist); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in role is first copied to ${S.N.dir}/roles/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added role's file (confirm with the owner first). "off": the role is never picked and not offered on the task page (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off, the checker setting runs it; tasks that already have it keep it); "on" turns it back on. A change counts from the next worker on. Optional reason (a short text, e.g. "from T-123: workers forgot the OpenCode side") goes into the change's git message. Only change roles when the owner asks or approves a checklist suggestion.`,
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "reset", "remove", "off", "on"], description: "What to do; list when left out." }, name: { type: "string", description: "The role, e.g. tester (letters, digits, - and _)." }, description: { type: "string", description: "For add / edit: what the role is for, in a few words (the lead reads it to choose)." }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, skills: { type: "array", items: { type: "string" }, description: "For add / edit: optional skills the worker should use." }, tools: { type: "array", items: { type: "string" }, description: `For add / edit: optional extra tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web); an empty list removes them.` }, code: { type: "boolean", description: `For add / edit: false makes a prose-only role (code: false in its file): ${PROSE_ROLE_TEXT}, and its workers check facts and links instead of running tests; true makes it a normal role again; left out keeps it as it is.` }, checklist: { type: "string", description: "For add / edit: the checklist the worker follows (the file's body)." }, reason: { type: "string", description: "Optional: why, a short text for the change's git message." } } }
   },
   {
     name: "kinds",
@@ -17170,7 +17082,7 @@ async function runTool($, name, a) {
       priorityIn(a);
       const role = str(a.role)?.trim() ? checkRole(await loadRoles($), str(a.role)) : undefined;
       const kind = await kindIn($, a);
-      const project = await projectIn($, a);
+      const project = await projectIn(a);
       const flow = workflowOfKind(S.kinds, kind ?? kindFor(undefined, role));
       if (!project && flow.needsProject) {
         const needs = changeNeedsProject(projectNames());
@@ -17253,14 +17165,18 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
         throw new Error(`${t.id} is ${t.status}; retry it first if it needs more work`);
       if (mergingNow(t.id))
         throw new Error(MERGING_TEXT(t.id));
+      if (t.status === "waiting" && t.ask && t.ask.by !== "lead") {
+        const open = t.ask.text.length > 150 ? `${t.ask.text.slice(0, 150)}…` : t.ask.text;
+        throw new Error(`${t.id} already waits for the owner on: ${open}. Ask the owner about that one in the chat (header ${t.id}), or add your words with change add_details.`);
+      }
       if (checkingNow(t.id))
         stopAsked.set(t.id, "sent to the owner");
       else if (t.status === "doing")
         await stopWorker($, t.id, "waiting for the owner");
       const asked = t.status === "doing" && !checkingNow(t.id);
       const askedLine = leadAskedLine(str(a.question) ?? "");
-      const stopped3 = stoppedEntry(t, "the lead asked the owner a question");
-      const line = asked ? leadLine([stopped3[0], stoppedLine(t, askedLine), stopped3[2]]) : t.status === "todo" ? ["asked", askedLine, { by: "lead" }] : null;
+      const stopped2 = stoppedEntry(t, "the lead asked the owner a question");
+      const line = asked ? leadLine([stopped2[0], stoppedLine(t, askedLine), stopped2[2]]) : t.status === "todo" ? ["asked", askedLine, { by: "lead" }] : null;
       await change($, (x) => patchTask(x, t.id, { status: "waiting", ask: makeAsk("lead", (str(a.question) ?? "").slice(0, 1000), now()), note: "waiting for you", ...failedOnClash(t) ? { merge_main: true } : {}, ...line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}, ...endedBy(find(x, t.id), now(), "stopped", "the lead asked the owner a question") }, now()));
       await haltChecker($, t.id, "the task was sent to the owner");
       return `${t.id} now waits for the owner`;
@@ -17337,7 +17253,7 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
       if (a.project !== undefined && typeof a.project !== "string")
         return "Nothing changed: project must be a project folder name (text)";
       if (!SETTING_NAMES.some((k) => a[k] !== undefined) && !(a.project !== undefined && (a.path !== undefined || a.remove === true)))
-        return leadSettingsText(await load($), await playable($), S.root);
+        return leadSettingsText(await load($), await playable($));
       const r = await saveSettings($, a, "the lead");
       if (r.error)
         return r.error;
@@ -17461,6 +17377,7 @@ function boardAnswered(id, answer, tell = () => {}) {
   take(answer, tell);
   return true;
 }
+var BOARD_ANSWER_MS = 10 * 60 * 1000;
 
 // hooks/app/finish.ts
 async function waitIfBranchGone(host, b, t, when3) {
@@ -17529,9 +17446,9 @@ async function stopLeftovers(host, t, end2) {
   const running = end2.background?.length ?? 0;
   if (!running)
     return;
-  const stopped4 = end2.stopBackground ? await end2.stopBackground().catch(() => 0) : 0;
+  const stopped2 = end2.stopBackground ? await end2.stopBackground().catch(() => 0) : 0;
   const cmds = (n) => plural(n, "command");
-  const text = stopped4 >= running ? `stopped ${cmds(stopped4)} still running at hand-back` : stopped4 > 0 ? `stopped ${cmds(stopped4)} of ${running} still running at hand-back` : `${cmds(running)} still running at hand-back (could not stop ${running === 1 ? "it" : "them"})`;
+  const text = stopped2 >= running ? `stopped ${cmds(stopped2)} still running at hand-back` : stopped2 > 0 ? `stopped ${cmds(stopped2)} of ${running} still running at hand-back` : `${cmds(running)} still running at hand-back (could not stop ${running === 1 ? "it" : "them"})`;
   await change(host, (x) => {
     const cur = find(x, t.id);
     return cur && cur.status === t.status && cur.attempts === t.attempts ? patchTask(x, t.id, { timeline: withTimeline(cur.timeline, now(), tryEntry(t, "step", text)) }, now()) : x;
@@ -17972,12 +17889,12 @@ It already had ${tries} automatic ${tries === 1 ? "retry" : "retries"}. The last
     const report = r.testOutput.replace(/^[^\n]*\n/, "");
     const who = checkerName(S.N.name, t.id);
     const all = checkerProblems(report, Infinity);
-    const list3 = all.slice(0, CHECKER_PROBLEMS_MAX);
+    const list2 = all.slice(0, CHECKER_PROBLEMS_MAX);
     const n = all.length;
-    const more = n > list3.length ? `
-- … and ${n - list3.length} more (see the task page)` : "";
+    const more = n > list2.length ? `
+- … and ${n - list2.length} more (see the task page)` : "";
     const block = n ? [] : problemsBlockLines(report, Infinity);
-    const shown = n ? list3 : block.slice(0, CHECKER_PROBLEMS_MAX);
+    const shown = n ? list2 : block.slice(0, CHECKER_PROBLEMS_MAX);
     const more2 = n ? more : block.length > shown.length ? `
 - … and ${block.length - shown.length} more (see the task page)` : "";
     const count2 = n || block.length;
@@ -18307,8 +18224,8 @@ async function deleteMergedBranch($, branch, into, repo = S.root) {
     return false;
   if ((await git($, ["merge-base", "--is-ancestor", sha, `refs/heads/${into}`], repo)).exitCode !== 0)
     return false;
-  const list3 = await git($, ["worktree", "list", "--porcelain"], repo);
-  if (list3.exitCode !== 0 || list3.stdout.split(`
+  const list2 = await git($, ["worktree", "list", "--porcelain"], repo);
+  if (list2.exitCode !== 0 || list2.stdout.split(`
 `).some((l) => l.trim() === `branch ${ref}`))
     return false;
   return (await git($, ["update-ref", "-d", ref, sha], repo)).exitCode === 0;
@@ -18623,14 +18540,14 @@ async function mergedBeforeStart(host, t) {
 }
 var knownWorkers = () => [...workers].map(([id, w]) => ({ id, kind: "worker", status: "running", description: w.task }));
 var ORPHAN_WAIT_MS = 20000;
-async function waitEnded(host, ids, ms3) {
+async function waitEnded(host, ids, ms2) {
   if (!ids.length)
     return [];
-  const until = Date.now() + ms3;
+  const until = Date.now() + ms2;
   for (let waited = 0;; waited += 500) {
     const agents2 = await agentsNow2(host);
     const alive = agents2 ? agents2.filter((a) => ids.includes(a.id) && !ENDED_STATUSES.includes(a.status)) : ids.map((id) => ({ id, kind: "worker", status: "running" }));
-    if (!alive.length || waited >= ms3 || Date.now() > until)
+    if (!alive.length || waited >= ms2 || Date.now() > until)
       return alive;
     aboutToWait();
     await host.clock.sleep(500);
@@ -18962,6 +18879,20 @@ async function gitOk($, args, cwd = S.root, timeoutMs = 120000) {
     throw new Error(`git ${args.join(" ")}: ${(r.stderr || r.stdout).trim().slice(0, 300)}`);
   return r.stdout.trim();
 }
+async function commitFolder($, dir, message) {
+  try {
+    if (!await $.fs.exists(`${dir}/.git`).catch(() => false))
+      await gitOk($, ["init", "-q", "-b", "main"], dir);
+    await gitOk($, ["add", "-A"], dir);
+    const d = await git($, ["diff", "--cached", "--quiet"], dir);
+    if (d.exitCode === 0)
+      return "";
+    await gitOk($, [...asSymcc(), "commit", "-q", "--no-verify", "-m", message], dir);
+    return "";
+  } catch (e) {
+    return String(e?.message ?? e).slice(0, 200);
+  }
+}
 async function gitLines($, args, cwd = S.root) {
   const r = await git($, args, cwd).catch(() => null);
   return r && r.exitCode === 0 ? r.stdout.split(`
@@ -18981,10 +18912,10 @@ var repoOf = (t) => {
   const p = taskProject(t);
   if (p === undefined)
     return S.root;
-  const path3 = projectPath(p);
-  if (!path3)
+  const path2 = projectPath(p);
+  if (!path2)
     throw new Error(`'${String(p).slice(0, 80)}' is not in this board's project table`);
-  return path3;
+  return path2;
 };
 async function currentBranch($, cwd = S.root) {
   if (!S.root)
@@ -19173,7 +19104,7 @@ async function gitReady($, b, repo = S.root) {
     S.toldGit = "ok";
   } else if (S.driving && S.toldGit !== s) {
     S.toldGit = s;
-    tellLead($, s === "no-git" ? noGitText(S.N.name, S.gitInstall) : setupAskText(s, S.N.name));
+    tellLead($, s === "no-git" ? noGitText(S.N.name, S.gitInstall) : setupAskText(S.N.name));
   }
   return s === "ok";
 }
@@ -19191,7 +19122,7 @@ function noProjectText(b) {
 }
 var workspaceText = () => `This folder holds several repos, so ${S.N.name} won't set up one git repo over them. Add each repo as a project (${S.N.name} settings with project and path), or open ${S.W.app} in one repo.`;
 async function holdsRepos($) {
-  const dirs = async (path3) => (await $.fs.list(path3).catch(() => [])).filter((e) => e.kind === "dir" && !e.name.startsWith(".") && e.name !== "node_modules" && e.name !== S.N.dir).map((e) => e.name);
+  const dirs = async (path2) => (await $.fs.list(path2).catch(() => [])).filter((e) => e.kind === "dir" && !e.name.startsWith(".") && e.name !== "node_modules" && e.name !== S.N.dir).map((e) => e.name);
   for (const a of await dirs(S.root)) {
     if (await $.fs.exists(`${S.root}/${a}/.git`))
       return true;
@@ -19486,12 +19417,12 @@ async function newestBackup(host) {
   for (const f of await host.fs.list(dir).catch(() => [])) {
     if (f.kind !== "dir" || !f.name.startsWith(`data${BACKUP_MARK}`))
       continue;
-    const ms3 = backupTimeMs(f.name);
-    if (!Number.isFinite(ms3) || best && ms3 <= best.ms)
+    const ms2 = backupTimeMs(f.name);
+    if (!Number.isFinite(ms2) || best && ms2 <= best.ms)
       continue;
     const names = new Set((await host.fs.list(`${dir}/${f.name}`).catch(() => [])).map((e) => e.name));
     if (names.has(COMPLETE_FILE) || names.has(MIGRATED_FILE))
-      best = { name: f.name, ms: ms3 };
+      best = { name: f.name, ms: ms2 };
   }
   return best ? { backup: fileName(`${dir}/${best.name}`), ms: best.ms } : null;
 }
@@ -19692,12 +19623,12 @@ function phaseEvents(before, after, nowMs) {
 }
 function boardEvents(before, after, nowMs) {
   const old = new Map(before.tasks.map((t) => [t.id, t]));
-  const now3 = new Map(after.tasks.map((t) => [t.id, t]));
+  const now2 = new Map(after.tasks.map((t) => [t.id, t]));
   const out = [];
   for (const t of after.tasks)
     out.push(...phaseEvents(old.get(t.id), t, nowMs));
   for (const t of before.tasks)
-    if (!now3.has(t.id))
+    if (!now2.has(t.id))
       out.push(...phaseEvents(t, undefined, nowMs));
   return out;
 }
@@ -20487,11 +20418,12 @@ async function addRunToHistory(host, scout, run2, answer) {
     }
     await changeScoutRuns(host, scout, (runs2) => addScoutRunRecord(runs2, run2));
   } catch (e) {
-    if (historyWarned)
-      return;
-    historyWarned = true;
-    host.ui.toast(S.N.toast(`scout ${scout}: could not save this run in its history (${String(e?.message ?? e).slice(0, 200)}); later failures are not told again`));
+    if (!historyWarned) {
+      historyWarned = true;
+      host.ui.toast(S.N.toast(`scout ${scout}: could not save this run in its history (${String(e?.message ?? e).slice(0, 200)}); later failures are not told again`));
+    }
   }
+  return run2.report;
 }
 async function linkTaskToScoutRun(host, scout, id, boardTasks) {
   if (safeScoutFile(scout, S.N.name) === null)
@@ -20699,7 +20631,7 @@ async function scoutFinished(host, agentId, answer, end2 = false, tokens) {
   runBefore.delete(agentId);
   const st = scoutState.get(name);
   const outcome = scoutRunOutcome(reason, answer);
-  await addRunToHistory(host, name, { started: started2 === undefined ? null : new Date(started2).toISOString(), ended: new Date(endMs).toISOString(), outcome, findings: outcome === "found" ? countFindings(answer) : 0, ...tokens !== undefined ? { tokens } : {}, ...outcome === "found" || outcome === "nothing" ? { tasks: [] } : {}, ...stoppedRun && moved ? { why: DRIVING_MOVED } : {} }, answer);
+  const reportFile2 = await addRunToHistory(host, name, { started: started2 === undefined ? null : new Date(started2).toISOString(), ended: new Date(endMs).toISOString(), outcome, findings: outcome === "found" ? countFindings(answer) : 0, ...tokens !== undefined ? { tokens } : {}, ...outcome === "found" || outcome === "nothing" ? { tasks: [] } : {}, ...stoppedRun && moved ? { why: DRIVING_MOVED } : {} }, answer);
   if (reason !== "answer") {
     if (st) {
       st.running = false;
@@ -20722,7 +20654,7 @@ async function scoutFinished(host, agentId, answer, end2 = false, tokens) {
   await load(host).then((b) => publish(host, b)).catch(() => {
     return;
   });
-  const msg = scoutLeadMessage(name, answer, st?.paused === true);
+  const msg = scoutLeadMessage(name, answer, st?.paused === true, reportFile2);
   if (msg) {
     const at2 = now();
     heard.scouts[name] = at2;
@@ -21155,7 +21087,7 @@ function taskBranchesView(host, b, nowMs = Date.now()) {
   if (readsHeld)
     return { facts: {}, done: [] };
   const facts = {};
-  const list3 = viewBranchTasks(b.tasks);
+  const list2 = viewBranchTasks(b.tasks);
   const pending2 = [];
   const read = (t) => {
     let end2 = () => {};
@@ -21165,8 +21097,8 @@ function taskBranchesView(host, b, nowMs = Date.now()) {
       pending2.push(ended);
     return got;
   };
-  const finished = list3.filter((t) => isFinished(t));
-  for (const t of list3) {
+  const finished = list2.filter((t) => isFinished(t));
+  for (const t of list2) {
     if (isFinished(t)) {
       const f = S.gitState === "ok" ? taskCache.get(t.id)?.facts : undefined;
       if (f)
@@ -21190,7 +21122,7 @@ function taskBranchesView(host, b, nowMs = Date.now()) {
       return;
     await updateView(host, (v) => {
       const all = { ...v.task_branches ?? {} };
-      for (const t of list3) {
+      for (const t of list2) {
         const f = taskCache.get(t.id)?.facts;
         if (f)
           all[t.id] = f;
@@ -21544,8 +21476,8 @@ async function readTodayTeam(host, scouts2, nowMs) {
   const day = dayOf(nowMs, off);
   const dayStart = nowMs - ((nowMs + off * 60000) % 86400000 + 86400000) % 86400000;
   const hours = Array.from({ length: 24 }, () => 0);
-  const at2 = (ms3, n) => {
-    const h = Math.floor((ms3 - dayStart) / 3600000);
+  const at2 = (ms2, n) => {
+    const h = Math.floor((ms2 - dayStart) / 3600000);
     if (h >= 0 && h < 24 && n > 0)
       hours[h] += n;
   };
@@ -21762,9 +21694,9 @@ async function bothNames(look, dir) {
   });
   return real && real !== dir ? [dir, real] : [dir];
 }
-async function realEdit($, path3, worktree, roots) {
-  const asIs = { path: path3, worktree: [worktree], root: [...roots] };
-  const p = editTarget(path3);
+async function realEdit($, path2, worktree, roots) {
+  const asIs = { path: path2, worktree: [worktree], root: [...roots] };
+  const p = editTarget(path2);
   const root = roots[0] ?? "";
   if (!p || !worktree.startsWith("/") || !root.startsWith("/"))
     return asIs;
@@ -21793,16 +21725,16 @@ async function bashOutside($, command, worktree, roots) {
     return;
   return { text: bashOutsideText(rel, worktree), guard: "path", ...rel === BASH_DOTDOT || rel === BASH_ABOVE ? {} : { what: rel } };
 }
-async function checkEdit($, agentId, touch, cwd, kindOf3 = () => listedKind($, agentId)) {
+async function checkEdit($, agentId, touch, _cwd, kindOf2 = () => listedKind($, agentId)) {
   if (!agentId || !touch)
     return;
   const who = { role: "agent" };
-  const r = await judgeEdit($, agentId, touch, who, cwd, kindOf3);
+  const r = await judgeEdit($, agentId, touch, who, kindOf2);
   if (r)
     logRefusal($, who, r, touch);
   return r?.text;
 }
-async function judgeEdit($, agentId, touch, who, cwd, kindOf3) {
+async function judgeEdit($, agentId, touch, who, kindOf2) {
   if (stopped.has(agentId))
     return { text: stoppedTextFor(agentId), guard: "stopped" };
   const chk = checkerRuns.get(agentId);
@@ -21829,10 +21761,10 @@ async function judgeEdit($, agentId, touch, who, cwd, kindOf3) {
   }
   const w = mine ?? (on?.kind === "worker" ? on.worker : undefined);
   if (!w)
-    return unknownAgentCheck($, agentId, kindOf3);
+    return unknownAgentCheck($, agentId, kindOf2);
   Object.assign(who, { role: "worker", task: w.task });
   if ("command" in touch)
-    return await outsideOwnFolder($, touch, w.worktree) ?? workerGitWrite($, w, touch.command, cwd);
+    return await outsideOwnFolder($, touch, w.worktree) ?? workerGitWrite($, w, touch.command);
   const real = await realEdit($, touch.path, w.worktree, guardedRoots());
   if (real === null)
     return { text: brokenLinkText(editTarget(touch.path)), guard: "link" };
@@ -21843,22 +21775,22 @@ async function judgeEdit($, agentId, touch, who, cwd, kindOf3) {
   if (!t || workflowOf(t).end !== "merge")
     return;
   who.try = t.attempts;
-  const path3 = blockedEdit(real.path, real.worktree, t.files, S.N.dir, await scratchOn($, w.worktree));
-  if (!path3)
+  const path2 = blockedEdit(real.path, real.worktree, t.files, S.N.dir, await scratchOn($, w.worktree));
+  if (!path2)
     return;
-  if (!t.live?.refused?.includes(path3))
-    await recordOnTry($, w, t.attempts, (cur) => cur.live?.refused?.includes(path3) ? null : { refused: [...cur.live?.refused ?? [], path3] }).catch(() => false);
-  return { text: blockedEditText(path3), guard: "files", what: path3 };
+  if (!t.live?.refused?.includes(path2))
+    await recordOnTry($, w, t.attempts, (cur) => cur.live?.refused?.includes(path2) ? null : { refused: [...cur.live?.refused ?? [], path2] }).catch(() => false);
+  return { text: blockedEditText(path2), guard: "files", what: path2 };
 }
 async function listedKind($, agentId) {
-  const list3 = await Promise.resolve().then(() => $.agents.list()).catch(() => {
+  const list2 = await Promise.resolve().then(() => $.agents.list()).catch(() => {
     return;
   });
-  const a = list3?.find((x) => x.id === agentId);
+  const a = list2?.find((x) => x.id === agentId);
   return a ? a.kind === "other" ? "other" : "symcc" : undefined;
 }
-async function unknownAgentCheck($, agentId, kindOf3) {
-  if (await kindOf3().catch(() => {
+async function unknownAgentCheck($, agentId, kindOf2) {
+  if (await kindOf2().catch(() => {
     return;
   }) !== "symcc")
     return;
@@ -21898,116 +21830,27 @@ async function checkerCheck($, touch, worktree) {
     return { text: gitWriteText(git2), guard: "git", what: git2 };
   return outsideOwnFolder($, touch, worktree);
 }
-var under = (p0, d0, anyCase = false) => {
-  const [p, d] = [winPath(p0), winPath(d0).replace(/\/+$/, "")].map((x) => anyCase ? x.toLowerCase() : x);
-  return p === d || p.startsWith(`${d}/`);
-};
-async function inProjectOutside($, cwd, worktree) {
-  if (!cwd)
-    return false;
-  const look = diskLook($);
-  const [cwds, wts, tops] = await Promise.all([bothNames(look, cwd), bothNames(look, worktree), Promise.all(guardedRoots().map((r) => bothNames(look, r))).then((x) => x.flat())]);
-  return cwds.some((c) => tops.some((r) => under(c, r)) && !wts.some((d) => under(c, d)));
-}
-var IN_PROJECT = "git in the project folder outside its own";
-async function nearestGit($, dir) {
-  const parts = dir.split("/").filter(Boolean);
-  const drive = /^\/[a-z](?:\/|$)/i.test(dir);
-  for (let n = parts.length;n >= 0; n--) {
-    const forms = [`/${[...parts.slice(0, n), ".git"].join("/")}`];
-    if (drive && n > 0)
-      forms.push(`${parts[0]}:/${[...parts.slice(1, n), ".git"].join("/")}`);
-    for (const p of forms) {
-      const st = await Promise.resolve().then(() => $.fs.stat(p, { resolve: true })).catch(() => {
-        return;
-      });
-      if (!st)
-        continue;
-      const real = st.realPath ?? p;
-      const config = st.kind === "file" ? "" : await Promise.resolve().then(() => $.fs.read(`${real}/config`)).catch(() => "");
-      return { file: st.kind === "file", real, config: typeof config === "string" ? config : "" };
-    }
-  }
-  return;
-}
-var namesFolder = (s, dirs) => {
-  const t = winText(joinLines2(s)).replace(/["'\\]/g, "").toLowerCase();
-  return dirs.some((d0) => {
-    const d = d0.toLowerCase();
-    for (let i = t.indexOf(d);i >= 0; i = t.indexOf(d, i + 1))
-      if (!/[\w.@%+,-]/.test(t[i + d.length] ?? ""))
-        return true;
-    return false;
-  });
-};
-async function gitRules($, command, at2, worktree) {
-  if (!at2)
-    return "git in an unknown folder";
-  const look = diskLook($);
-  const [own, tops] = await Promise.all([bothNames(look, worktree).then(folderList), Promise.all(guardedRoots().map((r) => bothNames(look, r))).then((x) => folderList(x.flat()))]);
-  const guarded = [...own, ...tops];
-  let rules = "scratch";
-  for (const p of at2) {
-    const both = await bothNames(look, p);
-    const real = both[both.length - 1];
-    const names = folderList([real]);
-    if (names.some((n) => own.some((d) => under(n, d, true)))) {
-      rules = "worker";
-      continue;
-    }
-    if (names.some((n) => guarded.some((d) => under(n, d, true) || under(d, n, true))))
-      return IN_PROJECT;
-    const git2 = await nearestGit($, real);
-    if (git2 && folderList([git2.real]).some((g) => guarded.some((d) => under(g, d, true))))
-      return IN_PROJECT;
-    if (git2 && (git2.file || namesFolder(git2.config, guarded)))
-      rules = "worker";
-  }
-  const parts = joinLines2(command).split(/&&|\|\||[;|\n]/).filter((p) => /(?<![\w.-])git(?![\w.])/i.test(p));
-  return rules === "scratch" && parts.some((p) => namesFolder(p, guarded)) ? "worker" : rules;
-}
-async function workerGitWrite($, w, command, cwd) {
+async function workerGitWrite($, w, command) {
   if (!gitWrite($, command))
     return;
   const t = find(await load($), w.task);
-  const places = gitPlaces(command, cwd);
-  const real = places && await realPlaces($, places);
-  if (gitAllowedFor(t, command, real))
+  if (gitAllowedFor(t, command))
     return;
-  const r = await workerGitRefusal($, w, command, cwd, t, places);
-  if (!r?.what || !t)
-    return r;
-  const flow = workflowOf(t);
-  if (!(flow.end === "merge" || flow.writesOutside) || !isFullPath(w.worktree))
-    return r;
-  if (gitUnreadable(r.what) || !real || gitTextExpands(command))
-    return { ...r, text: gitUnreadableText(r.what) };
-  const asked = command.trim();
-  const own = (await realPlaces($, [w.worktree]))?.[0] ?? w.worktree;
-  const question = gitRequestQuestion(w.task, asked, r.what, gitPlacesText(real, own));
-  await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk("symcc", question, now(), { git: { command: asked, reason: r.what, places: real } }) })).catch(() => false);
-  return { ...r, text: gitAskedText(r.what) };
-}
-async function realPlaces($, places) {
-  const look = diskLook($);
-  const real = await Promise.all(places.map((p) => realPathOf("/", p, look).catch(() => {
-    return;
-  })));
-  return real.some((r) => r === null) ? undefined : real.map((r, i) => r ?? places[i]);
-}
-async function workerGitRefusal($, w, command, cwd, t, places) {
   const flow = t ? workflowOf(t) : undefined;
-  const reader = !t || flow.end !== "merge" && !flow.writesOutside || !isFullPath(w.worktree);
-  const refused = (git2) => git2 ? { text: workerGitWriteText(git2), guard: "git", what: git2 } : undefined;
-  if (reader)
-    return refused(gitWrite($, command, "reader"));
-  if (flow?.writesOutside) {
-    const dirs = [cwd, ...[...command.matchAll(/\s-C[\s=]*["']?([^\s"';&|)]+)/g)].map((m) => isFullPath(m[1]) ? m[1] : cwd ? `${cwd}/${m[1]}` : undefined)];
-    const inProject = (await Promise.all(dirs.map((d) => inProjectOutside($, d, w.worktree)))).some(Boolean);
-    return refused(gitWrite($, command, "errand") ?? (inProject ? IN_PROJECT : undefined));
-  }
-  const rules = await gitRules($, command, places, w.worktree);
-  return refused(rules === "scratch" ? gitWrite($, command, "scratch") : gitWrite($, command, "worker") ?? (rules === "worker" ? undefined : rules));
+  const change2 = !!t && (flow.end === "merge" || !!flow.writesOutside) && isFullPath(w.worktree);
+  const who = !change2 ? "reader" : flow.writesOutside ? "errand" : "worker";
+  const what = gitWrite($, command, who);
+  if (!what)
+    return;
+  const r = { text: workerGitWriteText(what), guard: "git", what };
+  if (!change2)
+    return r;
+  if (gitUnreadable(what) || gitTextExpands(command))
+    return { ...r, text: gitUnreadableText(what) };
+  const asked = command.trim();
+  const question = gitRequestQuestion(w.task, asked, what);
+  await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk("symcc", question, now(), { git: { command: asked, reason: what } }) })).catch(() => false);
+  return { ...r, text: gitAskedText(what) };
 }
 async function scoutCheck($, touch) {
   if ("command" in touch) {
@@ -22296,14 +22139,14 @@ var ENDED = ["done", "dropped"];
 var at2 = (s) => s ? Date.parse(s) : NaN;
 var since = (s, sinceMs) => at2(s) > sinceMs;
 var short = (t) => `${t.id} "${t.title.length > 50 ? `${t.title.slice(0, 49)}…` : t.title}"`;
-var hours = (ms3) => `${Math.max(1, Math.round(ms3 / 3600000))}h`;
+var hours = (ms2) => `${Math.max(1, Math.round(ms2 / 3600000))}h`;
 function digestText(tasks, sinceMs, nowMs, seen = new Map) {
   const lines = [];
   const shown = new Map;
   const open = tasks.filter((t) => !ENDED.includes(t.status));
   const key = (t) => `${t.status}:${t.attempts}`;
   const fresh = (t) => !shown.has(t.id) && seen.get(t.id) !== key(t);
-  const list3 = (items, what) => {
+  const list2 = (items, what) => {
     const head = items.slice(0, 3);
     head.forEach((t) => shown.set(t.id, key(t)));
     return head.map(what).join(", ") + (items.length > 3 ? ` and ${items.length - 3} more` : "");
@@ -22311,14 +22154,14 @@ function digestText(tasks, sinceMs, nowMs, seen = new Map) {
   const running = (t) => t.status === "doing" || t.status === "review";
   const tries = open.filter((t) => t.status !== "backlog" && Number(t.attempts) >= 3 && (running(t) || fresh(t)));
   if (tries.length)
-    lines.push(`On try 3 or more: ${list3(tries, (t) => `${short(t)} (try ${t.attempts})`)}.`);
+    lines.push(`On try 3 or more: ${list2(tries, (t) => `${short(t)} (try ${t.attempts})`)}.`);
   const testFails = (t) => (t.timeline ?? []).filter((h) => h.kind === "failed" && h.reason === "tests");
   const testTasks = tasks.filter((t) => testFails(t).some((h) => since(h.at, sinceMs)));
   const testy = open.some((t) => testTasks.includes(t) && testFails(t).length >= 2);
   const testNew = testTasks.filter(fresh);
   if ((testy || testTasks.length >= 2) && testNew.length) {
     const n = testTasks.length;
-    lines.push(`Tests failed since the last digest in ${n} task${n > 1 ? "s" : ""}: ${list3(testNew, (t) => `${short(t)} (${testFails(t).length}x)`)}.`);
+    lines.push(`Tests failed since the last digest in ${n} task${n > 1 ? "s" : ""}: ${list2(testNew, (t) => `${short(t)} (${testFails(t).length}x)`)}.`);
   }
   const back = tasks.reduce((n, t) => n + (t.timeline ?? []).filter((h) => h.kind === "checker-problems" && since(h.at, sinceMs)).length, 0);
   if (back >= 2) {
@@ -22329,10 +22172,10 @@ function digestText(tasks, sinceMs, nowMs, seen = new Map) {
   const old = (t) => nowMs - at2(t.updated_at) > DIGEST_STUCK_MS;
   const idle = open.filter((t) => t.status === "todo" && !(t.after ?? []).length && old(t) && fresh(t));
   if (idle.length)
-    lines.push(`Waiting to start for a long time: ${list3(idle, (t) => `${short(t)} (${hours(nowMs - at2(t.updated_at))})`)}.`);
+    lines.push(`Waiting to start for a long time: ${list2(idle, (t) => `${short(t)} (${hours(nowMs - at2(t.updated_at))})`)}.`);
   const owner2 = open.filter((t) => t.status === "waiting" && old(t) && fresh(t));
   if (owner2.length)
-    lines.push(`Waiting on the owner for a long time: ${list3(owner2, (t) => `${short(t)} (${hours(nowMs - at2(t.updated_at))})`)}.`);
+    lines.push(`Waiting on the owner for a long time: ${list2(owner2, (t) => `${short(t)} (${hours(nowMs - at2(t.updated_at))})`)}.`);
   shown.forEach((v, k) => seen.set(k, v));
   return lines.length ? `Digest (what is stuck or repeating; agent reports are muted, read one with board task T-n):
 ${lines.map((l) => `- ${l}`).join(`
@@ -22381,12 +22224,12 @@ function updateLine(own, published, steps) {
   return steps ? `${head}. To update: ${steps}.` : `${head}; update it.`;
 }
 function newerVersion(own, published) {
-  const num5 = (v) => {
+  const num4 = (v) => {
     const m = /^\s*v?(\d+)\.(\d+)(?:\.(\d+))?/.exec(v);
     return m ? [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)] : null;
   };
-  const a = num5(own);
-  const b = num5(published);
+  const a = num4(own);
+  const b = num4(published);
   if (!a || !b)
     return false;
   for (let i = 0;i < 3; i++)
@@ -22905,7 +22748,7 @@ ${skipped}` : "") };
       const placed = await openPane(host, { tab: "settings" }).then((r) => r?.isPlaced ?? false).catch(() => false);
       if (placed)
         return say(`Settings opened: Enter on a row changes it, t tasks, s scouts, b goes back to the tasks.`);
-      return say(settingsText({ ...b, notify: notifyOf(b, await playable(host)) }, S.N.name, S.root));
+      return say(settingsText({ ...b, notify: notifyOf(b, await playable(host)) }, S.N.name));
     }
     case "set":
       return say(await ownerSettings(host, cmd.input, `with /${S.N.name}-settings`));
@@ -23085,8 +22928,8 @@ function toolCallFailed(host, tool, agentId, error) {
     return { deny };
   return isSymccTool(tool) ? { result: `error: ${S.N.name} couldn't run this tool: ${guardReason(error?.kind, error?.message)}` } : null;
 }
-async function toolCheck(host, agentId, touch, cwd, kindOf3) {
-  return agentId ? await checkEdit(host, agentId, touch, cwd, kindOf3) : undefined;
+async function toolCheck(host, agentId, touch, cwd, kindOf2) {
+  return agentId ? await checkEdit(host, agentId, touch, cwd, kindOf2) : undefined;
 }
 function toolCheckFailed(host, agentId, error) {
   return guardFailed(host, "tool.check", agentId, error);
@@ -23154,10 +22997,10 @@ async function leadUsage($, session) {
   const home = await $.env("HOME") || await $.env("USERPROFILE");
   if (!home || !session)
     return { leadProblem: "can't find Copilot's session log (no session or HOME)" };
-  const path3 = `${home}/.copilot/session-state/${session}/events.jsonl`;
-  const text = await $.fs.read(path3).catch(() => null);
+  const path2 = `${home}/.copilot/session-state/${session}/events.jsonl`;
+  const text = await $.fs.read(path2).catch(() => null);
   if (text === null)
-    return { leadProblem: `no session log at ${shortHome(path3, home)}` };
+    return { leadProblem: `no session log at ${shortHome(path2, home)}` };
   const lead2 = leadCalls(text, session);
   return { lead: lead2, leadSessions: lead2.length ? 1 : 0, leadFrom: LEAD_LOGS };
 }
@@ -23375,7 +23218,7 @@ function utf16Base64(s) {
 var shellUnreadText = "Refused: symcc couldn't read this shell command; give the command as one text.";
 var patchNoFilesText = "Refused: symcc couldn't find which files this patch changes; give each file a '*** Add File: ', '*** Update File: ' or '*** Delete File: ' line.";
 var deny = (reason) => ({ permissionDecision: "deny", permissionDecisionReason: reason });
-async function preToolUse(host, dir, agentId, input, kindOf3) {
+async function preToolUse(host, dir, agentId, input, kindOf2) {
   try {
     useName(host);
     const tool = typeof input?.toolName === "string" ? input.toolName : "";
@@ -23397,7 +23240,7 @@ async function preToolUse(host, dir, agentId, input, kindOf3) {
     if (agentId && tool === "apply_patch" && !touches.length)
       return deny(patchNoFilesText);
     for (const touch of touches) {
-      const why = await toolCheck(host, agentId, touch, dir, kindOf3);
+      const why = await toolCheck(host, agentId, touch, dir, kindOf2);
       if (why)
         return deny(why);
     }
@@ -23461,13 +23304,13 @@ function copilotAgentTools(host, kind, agentId) {
   }));
 }
 function copilotCommandList(host) {
-  const list3 = COMMANDS(host.features).map((c) => ({ name: c.name, description: c.description }));
+  const list2 = COMMANDS(host.features).map((c) => ({ name: c.name, description: c.description }));
   if (host.features.panel)
-    return list3;
-  const main = list3.find((c) => c.name === S.N.name);
+    return list2;
+  const main = list2.find((c) => c.name === S.N.name);
   if (main)
     main.description = `Show the ${S.N.name} board as text in the chat: tasks and scouts; tasks lists the open tasks, status shows the Live tab as text, html writes the board as a web page and opens it`;
-  return list3;
+  return list2;
 }
 function copilotCommands(host, session) {
   return copilotCommandList(host).map((c) => ({
@@ -23562,7 +23405,7 @@ function copilotAgents(o) {
   const waitMs = o.waitMs ?? 20000;
   const pollMs = o.pollMs ?? 100;
   const keepMs = o.keepMs ?? 10 * 60000;
-  const ready3 = o.ready ?? ((id) => workers.has(id) || scoutRuns.has(id) || checkerRuns.has(id));
+  const ready2 = o.ready ?? ((id) => workers.has(id) || scoutRuns.has(id) || checkerRuns.has(id));
   const ended = (r) => r.status === "completed" || r.status === "failed" || r.status === "killed";
   const close = async (r) => {
     if (r.closed)
@@ -23610,7 +23453,7 @@ function copilotAgents(o) {
   };
   const run2 = async (r, a) => {
     const clock = o.host().clock;
-    for (const until = Date.now() + waitMs;!await Promise.resolve(ready3(r.id, a.kind)).catch(() => false); ) {
+    for (const until = Date.now() + waitMs;!await Promise.resolve(ready2(r.id, a.kind)).catch(() => false); ) {
       if (Date.now() >= until || r.status !== "pending") {
         if (r.status === "pending")
           finish(r, { answer: `${name} never recorded this ${a.kind}, so it was not started`, end: { reason: "error" }, isAborted: false, tokens: undefined });
@@ -23784,13 +23627,13 @@ function runCommand2(argv, init = {}) {
     let done = false;
     const finish = (r) => void (done || (done = true, timer && clearTimeout(timer), resolve2(r)));
     const posix = process.env.OS !== "Windows_NT";
-    const child = spawn(cmd, args, { cwd: init.cwd, env: { ...process.env, ...init.env }, stdio: ["ignore", "pipe", "pipe"], detached: posix });
+    const child = spawn(cmd, args, { cwd: init.cwd, env: { ...process.env, ...init.env }, stdio: ["ignore", "pipe", "pipe"], detached: posix, windowsHide: true });
     const killAll = () => {
       try {
         if (posix && child.pid)
           process.kill(-child.pid, "SIGKILL");
         else if (child.pid)
-          spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { encoding: "utf8" });
+          spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { encoding: "utf8", windowsHide: true });
         else
           child.kill("SIGKILL");
       } catch {
@@ -23805,7 +23648,7 @@ timed out after ${init.timeoutMs} ms` })), init.timeoutMs) : null;
     child.on("close", (code) => finish({ exitCode: code ?? 1, stdout, stderr }));
   });
 }
-var kindOf3 = (s) => s.isFile() ? "file" : s.isDirectory() ? "dir" : "other";
+var kindOf2 = (s) => s.isFile() ? "file" : s.isDirectory() ? "dir" : "other";
 var nodeFs = {
   read: (p) => readFile2(p, "utf8"),
   async write(p, text) {
@@ -23823,7 +23666,7 @@ var nodeFs = {
         continue;
       const link = s.isSymbolicLink();
       const real = link ? await stat(`${p}/${e.name}`).catch(() => null) : s;
-      out.push({ name: e.name, kind: real ? kindOf3(real) : "other", size: s.size, mtimeMs: s.mtimeMs, isLink: link });
+      out.push({ name: e.name, kind: real ? kindOf2(real) : "other", size: s.size, mtimeMs: s.mtimeMs, isLink: link });
     }
     return out;
   },
@@ -23831,16 +23674,16 @@ var nodeFs = {
     const s = await lstat(p);
     const link = s.isSymbolicLink();
     if (!options?.resolve)
-      return { kind: link ? "other" : kindOf3(s), size: s.size, mtimeMs: s.mtimeMs, isLink: link };
+      return { kind: link ? "other" : kindOf2(s), size: s.size, mtimeMs: s.mtimeMs, isLink: link };
     const real = await stat(p);
-    const out = { kind: kindOf3(real), size: real.size, mtimeMs: real.mtimeMs, isLink: link, realPath: await realpath(p) };
+    const out = { kind: kindOf2(real), size: real.size, mtimeMs: real.mtimeMs, isLink: link, realPath: await realpath(p) };
     return out;
   }
 };
 var realPs = {
   runSync(argv) {
     const [cmd, ...args] = argv;
-    const r = spawnSync(cmd ?? "ps", args, { encoding: "utf8" });
+    const r = spawnSync(cmd ?? "ps", args, { encoding: "utf8", windowsHide: true });
     return { exitCode: r.status ?? 1, stdout: r.stdout ?? "" };
   },
   run: (argv) => runCommand2(argv, { timeoutMs: 5000 })
@@ -23881,15 +23724,15 @@ function nodeProcessesWith(ps) {
 var nodeProcesses = nodeProcessesWith(realPs);
 var loose = (t) => (t.unref?.(), t);
 var nodeClock = {
-  after(ms3, fn) {
-    const t = loose(setTimeout(fn, ms3));
+  after(ms2, fn) {
+    const t = loose(setTimeout(fn, ms2));
     return { cancel: () => clearTimeout(t) };
   },
-  every(ms3, fn) {
-    const t = loose(setInterval(fn, ms3));
+  every(ms2, fn) {
+    const t = loose(setInterval(fn, ms2));
     return { cancel: () => clearInterval(t) };
   },
-  sleep: (ms3) => new Promise((r) => void setTimeout(r, ms3))
+  sleep: (ms2) => new Promise((r) => void setTimeout(r, ms2))
 };
 
 // copilot/entry.ts

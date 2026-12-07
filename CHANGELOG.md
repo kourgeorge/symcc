@@ -4,6 +4,32 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.5 (2026-12-07)
+
+### Added
+- Agents may suggest one edit to their role's checklist in their report: add, replace or remove one line. The lead asks you about each one worth keeping, with **Apply** / **Skip**, and changes the role only on Apply, with the task and the reason in the git message.
+- Every change to a role or a task type (add, edit, off, on, reset, remove) is kept in git, in a small repo of its own in `.symcc/roles` or `.symcc/kinds` (see it with `git -C .symcc/roles log`), so any edit can be undone. This was in 0.7.4 already; its notes left it out.
+- A role's checklist holds at most 15 lines: adding a role, or editing its checklist, with more is refused ("the checklist has N lines (at most 15): replace or merge lines instead of adding") and nothing is written. Also in 0.7.4 already.
+- Before a worker hands back, it goes through the task's "Done when" one item at a time, runs each check, and says in its report how each was met or why not.
+- The Node host can run each worker, checker and scout in its own container: `--box <image>` in `hosts/node/main.ts` (podman, else docker). See "Run agents in containers" in `docs/running-on-its-own.md`.
+
+### Changed
+- A worker's git has one rule list, the same wherever it runs (its own folder, `/tmp`, anywhere); symcc no longer tries to work out which folder a command runs git in. So `branch`, `tag`, `switch`, `checkout`, `fetch`, `pull`, `clone`, `git -C` and `git -c` are allowed now. Still refused: a push to main or master, a forced, delete or mirror push, or a push with no named branch; moving main or master; checking out or switching onto main or master, or resetting them with `-B` or `-C` (`git checkout main -- <file>` is fine); a fetch or pull into main or master; a `git config` that writes, and aliases; `stash` and `worktree`; `core.hooksPath`, `GIT_*` settings and git options like `--git-dir`. Your own folder stays safe through the check that refuses any shell command naming your copy of the project, the board or another task's folder. `/symcc-help` says the same.
+- A git request no longer names a folder: "T-5 wants to run `<command>`, which the guard refuses (<reason>). Allow it?". Allow lets that exact text through for the task, wherever it runs. Commands you allowed in 0.7.4 are kept.
+- A window still on 0.7.4 may forget the git commands you already allowed for a task (0.7.4 wants a folder with each one); that task's worker then just asks you again.
+- In Claude Code, symcc starts every shell command of a worker or checker in its own folder (it puts `cd <its folder> &&` in front). Workers are no longer refused for a command that doesn't start with a cd, and their prompts no longer tell them to type one.
+- The checker's how-to lines (probe with a small throwaway script, hunt for edge cases, check that a new test fails without the change...) moved from its fixed prompt into the checker role's checklist (`roles/checker.md`), which you can edit like any other.
+- When a scout's report is too long for the lead's message, the lead is told which file holds the full report, and reads it before it adds a task from it. Scouts now write each suggested task in full: what to change, the files (tests too), a "Done when" line that names the test, and anything still open.
+- Your answer to a task's question on the board reaches the lead at once, as a board update, in Claude Code, OpenCode and the VS Code / Cursor extension. Before, the lead only saw it as a "Meanwhile" line in its next message.
+- The lead never reads symcc's live files (`board.json`, `lead.json`, `slow.log` and the like) by hand; it uses symcc's tools.
+
+### Fixed
+- A worker's folder that holds a nested git repo (a `.git` folder or file inside it, in any letter case) fails the hand-back before any git runs there: "the folder holds a nested git repo at <path>: remove it (a test fixture belongs in /tmp)". Before, `git add` staged it as a link to another repo, and a later git command there could run that repo's own programs.
+- A worker's folder that was left off its task branch (a detached HEAD, or a branch of the worker's own) is put back on it at hand-back. When the task branch's tip is in its history the work is kept; otherwise the task branch is checked out with the uncommitted edits.
+- No more pop-ups about a task you have just answered on the board. The lead's pop-up about a task is dropped when the task no longer waits for you and the last thing on its timeline is your answer on the board, from the last 10 minutes; the lead is told the task doesn't wait for you any more. Every other pop-up opens as before.
+- The lead's `ask` on a task that already waits for your answer (a worker's question, or a file or git request) is refused and changes nothing; before, it replaced that question. The lead can still replace its own question. This was in 0.7.4 already; its notes left it out.
+- Reading the lead's usage is faster: symcc reads again only the session logs that changed since its last read.
+
 ## 0.7.4 (2026-12-07)
 
 ### Changed
