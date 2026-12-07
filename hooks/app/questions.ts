@@ -185,7 +185,8 @@ function goneTask(b: Board, q: Pick<PopupQuestion, 'question' | 'header'>): stri
   if (!m) return undefined
   const t = find(b, `T-${m[1]}`) as BoardTask | undefined
   if (!t || waitsForOwner(t)) return undefined
-  const last = (t.timeline as TimelineEntry[] | undefined)?.at(-1)
+  // symcc's own progress lines (kind 'stage': worker started, answer went to the same worker...) don't count
+  const last = (t.timeline as TimelineEntry[] | undefined)?.filter(e => e.kind !== 'stage').at(-1)
   return last && last.from === 'board' && OWNER_ANSWER_KINDS.includes(last.kind) && Date.parse(last.at ?? '') >= Date.now() - BOARD_ANSWER_MS ? t.id : undefined
 }
 
