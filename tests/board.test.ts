@@ -739,6 +739,8 @@ test('scout prompt: recent closed tasks, the last report, the since-time and the
   expect(p).toContain('file:line')
   expect(p).toContain('sure or likely')
   expect(p).toContain('suggested task')
+  expect(p).toContain('the files it may change, including the tests')
+  expect(p).toContain('a "Done when" line that names the test')
   expect(p).toContain('at most 3 findings')
   expect(p).toContain("Leave out anything you can't show proof for")
   expect(p).toContain('answer exactly: NOTHING. That is a good result, not a failure.')
@@ -781,6 +783,17 @@ test('scout lead message: carries the report (reports are muted); NOTHING gives 
   expect(m).toContain('Then tell the owner what matters, or ignore it.')
   const paused = scoutLeadMessage('deps', report, true)!
   expect(paused.indexOf('or ignore it.')).toBeLessThan(paused.indexOf('The owner has paused "deps"'))
+  expect(m).not.toContain('.symcc/reports')
+  const long = `1. big\n${'y'.repeat(3500)}`
+  const cutMsg = scoutLeadMessage('deps', long, true, '.symcc/reports/scouts/deps-1.md')!
+  expect(cutMsg).toContain('(cut; the full report is in .symcc/reports/scouts/deps-1.md: read it before you add a task from it)')
+  expect(cutMsg).toContain("A scout's finding is a rough idea")
+  expect(cutMsg).toContain('The owner has paused "deps"')
+  expect(scoutLeadMessage('deps', long)!).toContain('(cut)')
+  const short = scoutLeadMessage('deps', report, false, '.symcc/reports/scouts/deps-1.md')!
+  expect(short).toContain('line two\n- a\n- b\n- c\n- d')
+  expect(short).not.toContain('cut')
+  expect(scoutLeadMessage('deps', 'NOTHING', false, '.symcc/reports/scouts/x.md')).toBeNull()
   expect(scoutLeadMessage('deps', '1. bug A\n2. bug B')).toContain('Scout "deps" found 2 things')
   expect(scoutLeadMessage('deps', '1. bug A')).toContain('found 1 thing.')
   expect(scoutLeadMessage('deps', 'NOTHING')).toBeNull()

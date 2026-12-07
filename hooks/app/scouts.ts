@@ -210,7 +210,7 @@ function changeScoutRuns(host: Host, scout: string, fn: (runs: ScoutRunRecord[])
 
 /** Adds a run that ended to scout `scout`'s history: its full report (`answer`, when it said anything) goes to a
  *  file of its own. A failure is told once a session and never stops the scout. */
-async function addRunToHistory(host: Host, scout: string, run: ScoutRunRecord, answer: string) {
+async function addRunToHistory(host: Host, scout: string, run: ScoutRunRecord, answer: string): Promise<string | undefined> {
   try {
     if (answer.trim()) {
       // two runs that end in the same millisecond never share a file
@@ -222,10 +222,12 @@ async function addRunToHistory(host: Host, scout: string, run: ScoutRunRecord, a
     }
     await changeScoutRuns(host, scout, runs => addScoutRunRecord(runs, run))
   } catch (e) {
-    if (historyWarned) return
-    historyWarned = true
-    host.ui.toast(S.N.toast(`scout ${scout}: could not save this run in its history (${String((e as Error)?.message ?? e).slice(0, 200)}); later failures are not told again`))
+    if (!historyWarned) {
+      historyWarned = true
+      host.ui.toast(S.N.toast(`scout ${scout}: could not save this run in its history (${String((e as Error)?.message ?? e).slice(0, 200)}); later failures are not told again`))
+    }
   }
+  return run.report
 }
 
 /** Saves task `id` (just added by the lead, from scout `scout`'s finding) in that scout's latest run that reported
@@ -484,7 +486,7 @@ export async function scoutFinished(host: Host, agentId: string, answer: string,
   const st = scoutState.get(name)
   // Its run history first: when it has none yet, the last report still in scouts.json moves in before this run's.
   const outcome = scoutRunOutcome(reason, answer)
-  await addRunToHistory(
+  const reportFile = await addRunToHistory(
     host,
     name,
     { started: started === undefined ? null : new Date(started).toISOString(), ended: new Date(endMs).toISOString(), outcome, findings: outcome === 'found' ? countFindings(answer) : 0, ...(tokens !== undefined ? { tokens } : {}), ...(outcome === 'found' || outcome === 'nothing' ? { tasks: [] } : {}), ...(stoppedRun && moved ? { why: DRIVING_MOVED } : {}) },
@@ -509,7 +511,7 @@ export async function scoutFinished(host: Host, agentId: string, answer: string,
   }
   // a broken board.json must not lose the report: telling the lead still happens
   await load(host).then(b => publish(host, b)).catch(() => undefined)
-  const msg = scoutLeadMessage(name, answer, st?.paused === true)
+  const msg = scoutLeadMessage(name, answer, st?.paused === true, reportFile)
   if (msg) {
     const at = now()
     heard.scouts[name] = at
