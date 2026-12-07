@@ -6,7 +6,8 @@ import { S } from './state'
 import { allowAskedFiles, refuseAskedFiles, runTool } from './tools'
 import { answerOnBoard, boardAnswered } from './questions'
 import { tellLead, brief } from './tell'
-import { findRoot, load } from './store'
+import { change, findRoot, load, now } from './store'
+import { find, patchTask, markFromBoard } from '../board'
 import { normId } from '../core/board-file'
 import { normQid } from '../core/questions'
 import { asksAllow } from '../core/questions'
@@ -44,6 +45,17 @@ export async function answerCommand(host: Host, _command: string, args: string):
  * the pop-up it has open for that task, else at once as a board update (T-1508). Returns the text to show the owner.
  */
 export async function answerTask(host: Host, id: string, text: string): Promise<string> {
+  const before = (await load(host)).tasks.find(x => x.id === id)?.timeline?.length ?? 0
+  const out = await answerTaskNow(host, id, text)
+  // T-1529: the answer lines this wrote are the board's (a pop-up answer or the lead's change writes the same lines without it)
+  await change(host, x => {
+    const cur = find(x, id)
+    return cur ? patchTask(x, id, { timeline: markFromBoard(cur.timeline, before) }, now(), S.N.dir) : x
+  }).catch(() => undefined)
+  return out
+}
+
+async function answerTaskNow(host: Host, id: string, text: string): Promise<string> {
   const t = (await load(host)).tasks.find(x => x.id === id)
   if (!t) return `there is no ${id} on the board`
   if (t.status === 'waiting' && asksAllow(t.ask) && (text === 'Allow' || text === "Don't allow")) return (text === 'Allow' ? allowAskedFiles(host, id, true) : refuseAskedFiles(host, id, true)).catch((err: Error) => err.message)
