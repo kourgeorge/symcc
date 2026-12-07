@@ -8,8 +8,8 @@
   "Checks before merging". Type an image name and press Enter (empty or `off` turns it off); then workers, checkers,
   scouts and merge tests run in podman or docker containers of that image. A worker's git command that changes
   something and names `main` or `master` is refused, so its Allow / Don't allow card gives the reason "git <command>
-  naming main or master (workers never change or switch onto them)"; `git checkout main -- <file>`, `--source main` and
-  `--detach main` stay fine. A task whose folder has a checked-out submodule fails with "run
+  naming main or master (workers never change or switch onto them)"; `git merge main` into the worker's own branch,
+  `git checkout main -- <file>`, `--source main` and `--detach main` stay fine, so a clash retry needs no Allow. A task whose folder has a checked-out submodule fails with "run
   `git submodule deinit -f <path>` before you hand back".
 
 ## 0.7.5

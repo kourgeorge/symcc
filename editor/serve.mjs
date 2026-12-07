@@ -51029,7 +51029,7 @@ Add or update a test that checks your change, unless the change only touches doc
   rules: `Make code changes with the Edit tool; put any throwaway script or note under .scratch/ in your folder (never commit it); /tmp also works.
 Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.
 In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
-Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master, and never run a git command that names main or master (not even to switch onto it or merge it; read-only commands, paths after --, --source and --detach are fine), and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
+Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master, and never run a git command that names main or master (not even to switch onto it; merging main or master into your own branch is fine; read-only commands, paths after --, --source and --detach are fine), and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
 Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.
 Don't run long commands in the background. Run test commands with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
   done: `Before you hand back, go through the task's "Done when" one item at a time and run each check it names (a test, a grep, a "check whether" line); say in your report how each one was met, or which one wasn't and why. Start your report with a line "Result: done" (the whole job is finished), "Result: partial" (part is left: say what in the Done line) or "Result: blocked" (you could not go on: say why in the Done line). Then one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). The first two lines are kept on the task and shown to the owner.
@@ -58855,10 +58855,23 @@ function errandBad(sub, args) {
   return void 0;
 }
 var CONFIG_READ = /* @__PURE__ */ new Set(["--get", "--get-all", "--get-regexp", "--list", "-l", "get", "list"]);
+function mergeMainOnly(args) {
+  let branches = 0;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === "-m") {
+      if (++i >= args.length) return false;
+    } else if (["--no-edit", "--no-ff", "--ff-only", "--no-commit"].includes(a)) continue;
+    else if (a === "main" || a === "master") branches++;
+    else return false;
+  }
+  return branches === 1;
+}
 function workerBad(sub, args) {
   if (["stash", "worktree", "send-pack", "http-push", "receive-pack"].includes(sub)) return `git ${sub}`;
   if (sub === "config" && !(args.some((a) => a.startsWith("-") && CONFIG_READ.has(a)) || args[0] === "get" || args[0] === "list")) return "git config";
   if (sub === "push") return pushBad(args) && "git push";
+  if (sub === "merge" && mergeMainOnly(args)) return void 0;
   const end2 = sub === "checkout" || sub === "restore" ? args.indexOf("--") : -1;
   const tree = sub === "checkout" && end2 >= 0 && end2 < args.length - 1;
   const words = end2 < 0 ? args : args.slice(0, end2);
@@ -59224,7 +59237,10 @@ var WORKER_NODE = [
   "receive-pack:*",
   "config:*",
   // main or master as a word or refspec side after these commands; a rule can't tell what workerBad allows (`checkout main -- a.ts`, `--source main`, `--detach main`)
-  ...["checkout", "switch", "branch", "rebase", "merge", "reset", "update-ref", "symbolic-ref", "cherry-pick", "revert", "restore", "tag", "push", "pull", "fetch"].flatMap((c) => ["main", "master"].flatMap((n) => [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`].flatMap((w) => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
+  ...["checkout", "switch", "branch", "rebase", "merge", "reset", "update-ref", "symbolic-ref", "cherry-pick", "revert", "restore", "tag", "push", "pull", "fetch"].flatMap((c) => (
+    // merging plain main or master into your own branch is allowed (workerBad); other words naming them stay denied
+    ["main", "master"].flatMap((n) => (c === "merge" ? [`refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`] : [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`]).flatMap((w) => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))
+  )),
   ...["-f*", "--force*", "+*", "--delete*", "-d*", "--mirror*", "--all*", "--prune*"].flatMap((o) => [`push ${o}`, `push * ${o}`])
 ];
 var GIT_WRAPPERS = ["env", "sudo", "command", "exec", "xargs", "nohup", "time", "nice", "caffeinate", "watch", "stdbuf", "noglob", "nocorrect", "coproc", "builtin", "repeat", "-"];
@@ -59251,7 +59267,7 @@ function gitDeniedRules(worker = false, aliases = []) {
 var gitAliases = (out) => out.split("\n").map((l) => /^alias\.([^\s]+)/i.exec(l.trim())?.[1]?.toLowerCase()).filter((a) => !!a);
 var PLAIN_TEXT = 'Every git call where a command starts counts (also after &&, ;, |, $( and in sh -c "...").';
 var gitWriteText = (what) => `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
-var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master, and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
+var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master (merging main or master into your own branch is fine), and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
 var gitUnreadable = (what) => what === TOO_COMPLEX || what === BUILT;
 var gitTextExpands = (command) => /[$`]/.test(command);
 var gitAskedText = (what) => `${workerGitWriteText(what)} The owner can allow this exact command: it was sent to them as a request. Stop now and hand back (say in your report that you wait for it); a new try can run it once they allow it. Don't run another command to get around it.`;
