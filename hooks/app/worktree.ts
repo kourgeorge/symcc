@@ -1,6 +1,6 @@
 import { renameIfOld } from './board-name'
 import type { SymccTask } from '../../types'
-import { isFinished, liveWorkersFor, type Board, intoOf, find, worktreesToRemove, branchesToDelete, cleanupText, namedReports, latestReportPattern, latestReportOf, SCRATCH_DIR, SCRATCH_EXCLUDE, commitMessage, createdWithLine, isSha, isTaskCommit } from '../board'
+import { isFinished, liveWorkersFor, type Board, intoOf, find, worktreesToRemove, branchesToDelete, cleanupText, namedReports, latestReportPattern, latestReportOf, isKeepNoteTask, noteSafe, SCRATCH_DIR, SCRATCH_EXCLUDE, commitMessage, createdWithLine, isSha, isTaskCommit } from '../board'
 import { S, workers, starting, finishing, approving, keptDirty, scratchUse } from './state'
 import { type Host, agentState } from '../host'
 import { load, path } from './store'
@@ -250,7 +250,8 @@ export async function copyTypes($: Host, dir: string, repo = S.root): Promise<bo
  * the same path: the data dir is git-ignored, so a
  * new worktree has none, and its worker may not read the main project folder. A .gitignore of "*" in the copied data
  * dir keeps them out of the commit even where the project's .gitignore lacks it. Returns the files copied; a report
- * that can't be read is skipped.
+ * that can't be read is skipped. T-1534: for a keep-note task (isKeepNoteTask) each copy goes through noteSafe, as its
+ * note is public; other tasks get the reports as they are.
  */
 export async function copyReports($: Host, t: Pick<SymccTask, 'details'> & { origin?: SymccTask['origin'] }, dir: string): Promise<string[]> {
   // T-927: a split or follow-up (from_task) gets the task it comes from's latest report too
@@ -270,6 +271,8 @@ export async function copyReports($: Host, t: Pick<SymccTask, 'details'> & { ori
     if (latest) files.push(`${reports}/${latest}`)
   }
   const copied: string[] = []
+  // T-1534: a keep-note task writes a public note from these, so its copies have secret-looking parts hidden
+  const note = isKeepNoteTask(t)
   for (const f of [...new Set(files)]) {
     const text = await Promise.resolve().then(() => $.fs.read(path(f))).then(x => String(x), () => null)
     if (text === null) continue
@@ -278,7 +281,7 @@ export async function copyReports($: Host, t: Pick<SymccTask, 'details'> & { ori
       if (mk.exitCode !== 0) return []
       await $.fs.write(`${dir}/${S.N.dir}/.gitignore`, '*\n')
     }
-    await $.fs.write(`${dir}/${f}`, text)
+    await $.fs.write(`${dir}/${f}`, note ? noteSafe(text) : text)
     copied.push(f)
   }
   return copied
