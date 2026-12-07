@@ -1139,3 +1139,35 @@ test("the engine process's first line is ready, with symcc's version, the protoc
     await rm(repo, { recursive: true, force: true })
   }
 }, 60_000)
+
+test("T-1508: the owner's answer to a worker's question given on the Cursor board reaches the lead at once as a board update, not as a Meanwhile line", async () => {
+  const repo = await scratchRepo()
+  const sdk = fakeSdk(async t => {
+    if (isLead(t)) return { status: 'finished', result: 'Noted.' }
+    if (!isWorker(t)) return { status: 'finished', result: 'Looks fine.' }
+    if (t.mode === 'plan') return { status: 'finished', result: 'none' }
+    if (!t.text.includes('The owner answered your question')) {
+      await t.agent.tools.ask_owner!.execute({ question: 'Which greeting should hello.txt hold?' })
+      return { status: 'finished', result: 'I asked the owner which greeting to write.' }
+    }
+    await writeFile(`${t.agent.options.cwd}/hello.txt`, 'hello from the fake worker\n')
+    return { status: 'finished', result: 'Wrote hello.txt with the greeting the owner chose.' }
+  })
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-answer-lead' })
+  try {
+    await s.command('symcc-init')
+    await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), 60_000, 'T-1 to wait with the question')
+    const asked = askedWorkers.get('T-1')!.agentId
+    const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
+    await until(() => worker.turns.length === 2 && !debriefing(asked), 20_000, 'the follow-up after the hand-back to end')
+    await until(async () => !String(await s.answer('T-1', 'the usual one')).includes('try again in a moment'), 20_000, 'the answer to be taken')
+    await until(() => sdk.agents.some(a => 'add' in a.tools && a.turns.some(t => t.text.includes('The owner answered T-1 ("the usual one")'))), 30_000, 'the lead to hear of the answer')
+    const turn = sdk.agents.find(a => 'add' in a.tools)!.turns.find(t => t.text.includes('The owner answered T-1'))!
+    expect(turn.text).not.toContain('Meanwhile')
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 120_000)

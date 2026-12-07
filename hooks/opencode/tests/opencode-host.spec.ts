@@ -1764,11 +1764,13 @@ test('the TUI\'s view file (T-466, R6): each publish writes .symcc/view.json; /s
     // a to-do task: the change tool changes nothing, so the lead gets no "owner answered" note
     meanwhile.splice(0)
     expect((await run('T-1 hello')).text).toContain('nothing changed')
-    expect(meanwhile.filter(l => l.includes('The owner answered'))).toEqual([])
+    expect(f.prompts.filter(x => x.text.includes('The owner answered'))).toEqual([])
     const answered = await run('T-2 postgres')
     expect(answered.resume).toBe(false)
     expect(answered.text).toContain('T-2')
-    expect(meanwhile.some(l => l.startsWith('The owner answered T-2 ("postgres")'))).toBe(true)
+    // T-1508: the lead hears of it at once as a board update, not as a "Meanwhile" line
+    await until(() => f.prompts.some(x => x.sessionID === lead && x.text.includes('The owner answered T-2 ("postgres")')))
+    expect(meanwhile.some(l => l.includes('The owner answered'))).toBe(false)
     await until(async () => (await view())!.view.tasks.find(t => t.id === 'T-2')!.status !== 'waiting')
     expect((await view())!.view.tasks.find(t => t.id === 'T-2')!.timeline.some(l => l.text.includes('postgres'))).toBe(true)
     // (T-562) the lead's roles and task types tools publish a change, so the panel's Roles and Task types pages show it at once
