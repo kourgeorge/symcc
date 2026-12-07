@@ -204,6 +204,10 @@ function envGet($: EngineInterface, name: string): Promise<string | undefined> {
   if (name === 'OS') return $.env.get('OS')
   // the PATH Git's usr\bin goes in front of on Windows (withWindowsTools)
   if (name === 'PATH') return $.env.get('PATH')
+  // T-1521: app/container-agents.ts: the login an agent in a container gets (by name), and a proxy's certificate file
+  if (name === 'CLAUDE_CODE_OAUTH_TOKEN') return $.env.get('CLAUDE_CODE_OAUTH_TOKEN')
+  if (name === 'ANTHROPIC_API_KEY') return $.env.get('ANTHROPIC_API_KEY')
+  if (name === 'NODE_EXTRA_CA_CERTS') return $.env.get('NODE_EXTRA_CA_CERTS')
   return Promise.resolve(undefined)
 }
 

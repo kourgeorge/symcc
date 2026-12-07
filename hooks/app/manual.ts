@@ -171,7 +171,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   setting); change merge_into moves one task to another existing branch.
   settings: test_sets (the commands that must pass before a merge; a set runs when the task
   changed a file its "when" lists, a set with no "when" always runs; none by default), test_minutes (how many minutes each test
-  command may run before merging, 1-120, 10 by default), container (a container image name: Node host only, agents and merge tests then run in a podman or docker container of that image; empty = off, the default), max_parallel (agents at once, workers and checkers, 1-8),
+  command may run before merging, 1-120, 10 by default), container (a container image name: on every host, agents and merge tests then run in a podman or docker container of that image, and agents are not shown in the host's own agent list, only on the board; they need CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY set; empty = off, the default), max_parallel (agents at once, workers and checkers, 1-8),
   max_minutes (a worker running longer makes symcc ask you for more time), auto_retries (new tries on their own
   after failing tests, 2 by default), archive_days (done and dropped tasks older than this
   many days move to the archive, 14 by default, 0 = never), ${features.panel ? `open_on_start (open the board panel when a

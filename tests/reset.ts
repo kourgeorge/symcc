@@ -7,6 +7,7 @@ import { emptyHeard } from '../hooks/board'
 import { S, startS, timers, workers, starting, queuedWorkers, finishing, scoutRuns, checkerRuns, stopped, movedAgents, movedRefused, haltedAnywhere, boardAgents, reminded, scoutState, leadQueue, meanwhile, notReady, checkerNotReady, adoptedCheckers, startingCheckers, openDays, heard, sayQueue, keptDirty, changesCache, scratchUse, approving, tmpWarned, skippedRoles, skippedKinds } from '../hooks/app/state'
 import { resetScoutRuns } from '../hooks/app/scouts'
 import { resetStarts } from '../hooks/app/starts'
+import { resetContainerAgents } from '../hooks/app/container-agents'
 import { resetStore } from '../hooks/app/store'
 import { resetMergeLine } from '../hooks/app/merge-line'
 import { resetLogo } from '../hooks/app/logo'
@@ -41,6 +42,7 @@ export function resetPlugin() {
   Object.assign(S, startS())
   resetScoutRuns()
   resetStarts()
+  resetContainerAgents()
   resetStore()
   resetMergeLine()
   resetLogo()

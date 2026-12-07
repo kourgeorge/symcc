@@ -1,0 +1,79 @@
+// T-1521: with the board's `container` setting on, a worker, checker or scout starts as a `claude -p` process in a container
+// (processAgents + containerRunner), through the host's run, never through host.agents.spawn; with it empty the host starts them.
+import { expect } from 'claude-code/testing'
+import { test } from './reset'
+import { withStarts } from './starts'
+import { startAgent } from '../hooks/app/starts'
+import { useName } from '../hooks/app/state'
+import { NO_LOGIN_TEXT, stopContainerAgents } from '../hooks/app/container-agents'
+import { containerWorld, claudeEnd } from './container-agents-world'
+import type { HostAgentStart } from '../hooks/host'
+
+const start = (kind: HostAgentStart['kind'], name: string, cwd?: string): HostAgentStart => ({ kind, prompt: `do ${name}`, name, description: name, ...(cwd ? { cwd } : {}) })
+const until = async (f: () => boolean) => {
+  for (let i = 0; i < 200 && !f(); i++) await Promise.resolve()
+}
+
+test('T-1521: with container set, a worker, a checker and a scout start in containers through processAgents, not host.agents.spawn', async () => {
+  const w = containerWorld({ container: 'fake-image' })
+  useName(w.host)
+  const ids: string[] = []
+  for (const a of [start('worker', 'symcc-worker-T-1', '/repo/.symcc/worktrees/T-1'), start('scout', 'symcc-checker-T-1', '/repo/.symcc/scratch'), start('scout', 'symcc-scout-gaps')]) {
+    const r = await withStarts(w.host, startAgent(w.host, a))
+    expect(r.agentId?.startsWith('container-')).toBe(true)
+    ids.push(r.agentId!)
+  }
+  expect(w.spawns.length).toBe(0)
+  expect(w.runs.length).toBe(3)
+  // each is a podman run of the image with the board label, its prompt through a file, and no secret on the line
+  for (const run of w.runs) {
+    expect(run.argv).toContain('fake-image')
+    expect(run.argv).toContain('symcc.root=/repo')
+    expect(run.argv.join(' ')).not.toContain('tok')
+    expect(run.prompt).toContain('do symcc-')
+  }
+  // a scout with no folder sees the project, read-only
+  expect(w.runs[2]!.argv).toContain('/repo:/repo:ro')
+  // listed as running, then completed when claude -p ends with its result
+  expect((await w.host.agents.list()).map(a => a.status)).toEqual(['running', 'running', 'running'])
+  w.runs[0]!.end(claudeEnd('Wrote it.'))
+  await until(() => false)
+  await new Promise<void>(r => (globalThis as unknown as { setTimeout(f: () => void, ms: number): unknown }).setTimeout(r, 20))
+  const list = await w.host.agents.list()
+  expect(list[0]!.status).toBe('completed')
+  expect(list[1]!.status).toBe('running')
+  await stopContainerAgents()
+})
+
+test('T-1521: a stop ends the process and removes its container by name', async () => {
+  const w = containerWorld({ container: 'fake-image' })
+  useName(w.host)
+  const r = await withStarts(w.host, startAgent(w.host, start('worker', 'symcc-worker-T-2', '/repo/.symcc/worktrees/T-2')))
+  const name = w.runs[0]!.name
+  await w.host.agents.stop(r.agentId!, 'stop')
+  expect(w.calls.some(c => c[0] === 'kill')).toBe(true)
+  expect(w.rm).toContain(name)
+  await stopContainerAgents()
+})
+
+test('T-1521: with no login set nothing starts and the owner is told once, in plain words', async () => {
+  const w = containerWorld({ container: 'fake-image', login: false })
+  useName(w.host)
+  for (let i = 0; i < 2; i++) {
+    const err = await withStarts(w.host, startAgent(w.host, start('worker', 'symcc-worker-T-3', '/repo/.symcc/worktrees/T-3'))).then(() => '', (e: Error) => e.message)
+    expect(err).toBe(NO_LOGIN_TEXT)
+  }
+  expect(w.runs.length).toBe(0)
+  expect(w.spawns.length).toBe(0)
+  expect(w.toasts).toEqual([NO_LOGIN_TEXT])
+  expect(NO_LOGIN_TEXT).toBe('container is set, but no CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is set: run claude setup-token and set it, or clear the container setting')
+})
+
+test('T-1521: with container empty the host starts the agent as before', async () => {
+  const w = containerWorld()
+  useName(w.host)
+  const r = await withStarts(w.host, startAgent(w.host, start('worker', 'symcc-worker-T-4', '/repo/.symcc/worktrees/T-4')))
+  expect(r.agentId).toBe('agent-1')
+  expect(w.spawns.length).toBe(1)
+  expect(w.runs.length).toBe(0)
+})

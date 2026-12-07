@@ -20,6 +20,7 @@ import { check } from './watch'
 import { cleanLeftoverTmp } from './cleanup'
 import { isDamSession } from './dam'
 import { digestTick } from './digest'
+import { stopContainerAgents } from './container-agents'
 import { checkForUpdate } from './update-check'
 
 /** Counts sessionStart runs, so a late claimLead of an earlier start doesn't end a newer one's wait. */
@@ -285,6 +286,8 @@ export async function sessionEnd(host: Host) {
   S.watchdog = null
   S.beat?.cancel()
   S.beat = null
+  // T-1521: agents started in containers (the container setting) end with the session
+  await stopContainerAgents()
   // a guard-only copy never claimed the lead, so it has nothing to let go (and takes no board lock for it)
   if (!S.guardOnly) await releaseLead(host)
 }

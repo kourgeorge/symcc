@@ -1,5 +1,6 @@
 import { type Board, type BoardRead, parseBoard, readBoard, readBoardValue, brokenBoardText, emptyBoard, lockText, lockHolder, isLockStale, tmpName } from '../board'
 import { VIEW_LEFT_OUT, PARTS_DIR, PARTS_KEY, safePartsFile, viewStubFilled, withViewParts, READ_LIMIT_BYTES, SIZE_WARN_BYTES, hasWholeFinished, joinParts, partsFileOf, partsFilesNamed, partsText, readParts, sizeWarnText, splitBoard, tooBigText, utf8Bytes } from '../core/board-parts'
+import { containerOf } from '../core/board-file'
 import { checkHealth } from './health'
 import { publish } from './lead'
 import { tellLead } from './tell'
@@ -387,6 +388,7 @@ export async function load(host: Host): Promise<Board> {
     await keepCopy(host, text, 'before-fix', c => `${S.N.boardFile}: ${fixText(r.skipped, fixed)}${c ? `. The file as it was is kept in ${c}` : ''}.`)
   S.enabledNow = onHere(r.board)
   S.projects = projectPaths(r.board)
+  S.container = containerOf(r.board)
   useFriendly(r.board.name ?? '')
   return r.board
 }
@@ -685,6 +687,7 @@ export async function saveBoard(host: Host, b: Board, defer?: Deferred) {
     && ![...partsSeen.keys()].some(file => !want.has(file) && file.startsWith(partsDir))
   await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + '\n', 'the board', lastOne ? defer : undefined)
   S.projects = projectPaths(b)
+  S.container = containerOf(b)
   for (const [file, tasks] of want) {
     const text = partsText(tasks)
     if (text !== first.get(file)) await safeWriteIn(host, file, text, `the board's ${fileName(file)}`)
