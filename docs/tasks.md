@@ -1024,7 +1024,7 @@ for the history.
 
 Each task has a role. The lead picks the one that fits; `general` (a plain worker) is the
 default. A role is one Markdown file: the top (front matter) says what the role is for and,
-if you like, which model, skills and tools it uses and whether it may change code; the rest is the checklist the worker follows.
+if you like, which model, skills and tools it uses and whether it may change code; the rest is the checklist the worker follows. Adding or editing a checklist is refused when it has more than 15 non-blank lines (long lists get followed less); a longer file you wrote by hand still loads.
 
 ```markdown
 ---
