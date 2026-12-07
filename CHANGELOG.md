@@ -4,6 +4,31 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.6 (2026-12-08)
+
+### Added
+- A new board setting, `container`: the name of a container image (empty, `off` or `none` turns it off, which is the default). With it set, every client (Claude Code, OpenCode, Copilot CLI, the VS Code / Cursor extension and the Node host) starts each worker, checker and scout as a `claude -p` process in its own podman or docker container of that image, and each merge test command runs in a container of it too. Set it with `/symcc-settings container <image>`, the settings tool or the Settings page (under "Checks before merging"). See "Run agents in containers" in `docs/running-on-its-own.md`.
+- What `container` needs: podman or docker that runs (podman when `podman info` works, else docker); an image with `claude`, `git` and a non-root user with a writable home folder; and a login token in the environment you start symcc in (`CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`, or `ANTHROPIC_API_KEY`), passed in by name only. If podman or docker doesn't run, or (outside the Node host) no token is set, no container starts and you are told why; symcc never falls back to running the agents on your machine.
+- Before the first container of a session, and again when the setting changes, symcc checks the image once: `claude` and the options symcc gives it, `git`, and a non-root user with a writable home. If the check fails, nothing starts and you are told what failed, like "the container image symcc-img can't be used: claude is missing; it runs as root".
+- A container sees only its own folder (read-write), the repo's `.git` (read-only), the files an errand names, and for a scout the project (read-only). From your home folder it gets only your Claude settings (`~/.claude/settings.json`, `CLAUDE.md`, `skills/`, `agents/`, `commands/`), read-only; never your sign-in files or transcripts. Test containers get no login and none of your settings.
+- Agents in containers have none of symcc's tools, so a worker there can't use `ask_owner`: it asks its question in its report. They show on the board, not in the host's own agent list, and symcc's edit and git guard doesn't see them; the check of changed files at merge time stays.
+- The `container` setting replaces 0.7.5's `--box <image>` option of the Node host, which is gone.
+- `serve` in the Node host: `bun hosts/node/main.ts --root <project> serve` keeps driving the board (it starts workers, checks, merges and scouts at any time) until SIGTERM or Ctrl-C, so work goes on with Claude Code closed, for example on a server inside tmux. If another session already drives the board, it says so and ends. When stopped, it ends its agents and containers, puts their tasks back to "todo" and stops driving. See "Run symcc on a server" in `docs/running-on-its-own.md`.
+
+### Changed
+- One rule for workers' git and main or master: a change task's worker is refused any git command that changes something and names `main` or `master` (`git checkout main`, `git merge main`, `git rebase main`, `git reset --hard main`, a refspec like `HEAD:main`...), with the reason "git <command> naming main or master (workers never change or switch onto them)". Still fine: `git checkout main -- <file>`, `--source main` (`git restore --source main <file>`), `--detach main`, commands that only read (`git log main..HEAD`, `git diff main`) and other names such as `origin/main`. Pushes keep their own rule, as in 0.7.5. `/symcc-help` and the worker's prompt say the same.
+- An errand's worker may check out or switch onto `main` or `master` again (in a scratch repository, say). It still may not push to them, force a push, fetch or pull into them, or move them with `branch`, `update-ref` or `symbolic-ref`.
+- A worker's folder with a checked-out git submodule fails the hand-back with its own advice: "the folder has the submodule <path> checked out; run `git submodule deinit -f <path>` before you hand back". Any other nested git repo still gets "a test fixture belongs in /tmp".
+- The board's data shape stays 4. A window still on 0.7.5 or older drops the `container` setting when it saves the board (it keeps only the settings it knows), so set it again once that window is updated.
+
+### Fixed
+- Containers: each one is labelled with the session that started it, and a session's stop removes only its own containers. Every container of the board is removed only when a session takes over driving it (what an earlier run left). Before, a stop removed every container of the project, also other sessions' ones.
+- An errand's container gets only the files the errand names outside the project, each file itself and never its folder. A folder is mounted only when it is named with a `/` at the end, and never `/`, your home folder, or a folder that holds your home folder or the project.
+- podman is used only when `podman info` works (podman can be installed and still unable to run containers), else docker. Before, symcc used podman whenever it was on the PATH.
+- When `claude` (or the container program around it) ends without a result, the task's reason now has its own message: "the worker's turn ended on an error: <message>". Before, it said only that the turn ended on an error.
+- A merge test container that can't start (podman or docker can't run, or the image is missing) fails the merge once with its reason, "the test container could not start (<program>, image <image>): <first error line>". It no longer counts as a failing test, so no new worker try starts for it.
+- No pop-up about a task you have just answered on the board, also when the worker restarts after your answer: symcc's own progress lines (the worker started, the answer went to the same worker) no longer bring the lead's pop-up back.
+
 ## 0.7.5 (2026-12-07)
 
 ### Added

@@ -57,6 +57,8 @@ var shownPath = (p) => p.replace(/[\u0000-\u001f\u007f-\u009f]/g, "?");
 var squash = (s) => s.replace(/\s+/g, " ").trim();
 var joinWords = (xs, last = "and") => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} ${last} ${xs[xs.length - 1]}` : xs[0] ?? "";
 var quoted = (xs) => xs.map((x) => `"${x}"`);
+var shQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+var shellQuote = (s) => /^[\w./:@%+,-][\w./:@%+,=-]*$/.test(s) ? s : shQuote(s);
 var ellipsis = (s, n) => s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`;
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 var num = (id) => Number(id.replace(/\D/g, "")) || 0;
@@ -632,7 +634,7 @@ Add or update a test that checks your change, unless the change only touches doc
   rules: `Make code changes with the Edit tool; put any throwaway script or note under .scratch/ in your folder (never commit it); /tmp also works.
 Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.
 In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
-Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master, and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
+Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master, and never run a git command that names main or master (not even to switch onto it or merge it; read-only commands, paths after --, --source and --detach are fine), and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
 Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.
 Don't run long commands in the background. Run test commands with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
   done: `Before you hand back, go through the task's "Done when" one item at a time and run each check it names (a test, a grep, a "check whether" line); say in your report how each one was met, or which one wasn't and why. Start your report with a line "Result: done" (the whole job is finished), "Result: partial" (part is left: say what in the Done line) or "Result: blocked" (you could not go on: say why in the Done line). Then one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). The first two lines are kept on the task and shown to the owner.
@@ -912,6 +914,7 @@ var ago = (ms) => {
   return `${plural(d, "day")} ago`;
 };
 var CHANGED_ASK = (tool) => `ask the owner with the ${tool} tool, with options such as "drop it" and "do the new plan: …".`;
+var CHANGED_ASK_NO_TOOLS = 'write the question for the owner in your report, with options such as "drop it" and "do the new plan: …", and stop (you have no tool for it).';
 function changedSinceText(s, tool = "ask_owner") {
   if (!s || s.total <= 0)
     return null;
@@ -1247,6 +1250,7 @@ var SCOUT_BASE = (name, tool, o = {}, kind) => {
   return `You are a ${name} scout. You do the job your scout file gives you, using the project, the shell and the web, and end with a short plain report (or exactly NOTHING). You never change, create or delete files in the project. To look at the board, use the ${tool("board")} and ${tool("stats")} tools (they only read), not the board file.${list} ${stopLine(name)}`;
 };
 var basePromptFor = (kind, name, tool, o = {}) => kind === "worker" ? WORKER_BASE(name, tool, o.web === true, o.symccTools !== false, o.prose === true) : SCOUT_BASE(name, tool, o, kind);
+var withoutSymccTools = (prompt, tool) => prompt.split(ASK_LINE(tool(ASK_TOOL))).join(`${NO_TOOLS_ASK}. If an edit is refused as outside your files, stop and hand back.`).split(CHANGED_ASK(tool(ASK_TOOL))).join(CHANGED_ASK_NO_TOOLS);
 
 // hooks/core/def-files.ts
 var DEF_NAME = /^[A-Za-z0-9_-]{1,64}$/;
@@ -2080,6 +2084,7 @@ function isLockStale(text, nowMs, fileMs, maxAgeMs = LOCK_STALE_MS, holderAlive)
     return true;
   return nowMs - at > maxAgeMs || at - nowMs > maxAgeMs;
 }
+var containerOf = (b) => typeof b?.container === "string" ? b.container.trim() : "";
 var DEFAULT_TEST_MINUTES = 10;
 var testMinutesOf = (b) => typeof b?.test_minutes === "number" && Number.isFinite(b.test_minutes) && b.test_minutes >= 1 ? Math.round(b.test_minutes) : DEFAULT_TEST_MINUTES;
 var MERGE_LINE_FILE = "merge-line.json";
@@ -2133,6 +2138,7 @@ var SETTING_OK = {
   scout_findings: (v) => isScoutFindings(v),
   tests_with_changes: (v) => isTestsWithChanges(v),
   checker: (v) => typeof v === "boolean",
+  container: (v) => typeof v === "string",
   projects: (v) => isObj(v) && Object.values(v).every((p) => isObj(p) && (p.path === undefined || typeof p.path === "string" && p.path.startsWith("/")) && (p.test_sets === undefined || isTestSets(p.test_sets)))
 };
 function cleanArchived(v) {
@@ -3672,11 +3678,14 @@ function noteFile(t, taken = []) {
     file = `docs/research/${topic}-${n}.md`;
   return file;
 }
+var keepNoteWhy = (id) => `the owner kept the answer of ${id} as a research note`;
+var isKeepNoteTask = (t) => !!t.origin?.task && t.origin.why === keepNoteWhy(t.origin.task);
+var noteSafe = (s) => hideSecrets(s, { longTokens: false });
 function keepNoteTask(t, answer, reports = [], taken = []) {
   const file = noteFile(t, taken);
   const files = [...new Set(typeof reports === "string" ? [reports] : reports)].sort((a, b) => tryOf(a) - tryOf(b));
   const many = files.length > 1;
-  const head = `Write ${file}: a research note that keeps the answer of ${t.id} ("${t.title}"), so later tasks can read it. Use the answer${many ? "s" : ""} below as ${many ? "they are" : "it is"}: tidy it into a short note with a title, the question, the answer and how it was found. Don't look into the question again. Also add one line for the note to ${NOTE_INDEX}, in the same style as the other lines there (a link with the note's title, then a colon and a one-line summary).`;
+  const head = `Write ${file}: a research note that keeps the answer of ${t.id} ("${t.title}"), so later tasks can read it. Use the answer${many ? "s" : ""} below as ${many ? "they are" : "it is"}: tidy it into a short note with a title, the question, the answer and how it was found. Don't look into the question again. Also add one line for the note to ${NOTE_INDEX}, in the same style as the other lines there (a link with the note's title, then a colon and a one-line summary). This note is public (docs/ is published): leave out keys, tokens, passwords, and the names, paths or code of private tools or repositories outside this project.`;
   const where = many ? `
 
 This investigation had ${files.length} tries (the owner asked more), and each try's answer is in its report, oldest first: ${files.join(", ")}. A later try's answer may give only changes to an earlier one ("everything else is the same"). Read them all and combine them: write the final, complete answer, applying each later try's changes to the earlier answers, not only the last answer.` : files.length ? `
@@ -3685,7 +3694,7 @@ The full answer is in ${files[0]}.` : "";
   const copied = files.length ? ` ${many ? "These report files are" : "That report file is"} copied into your own folder at the same path when you start (git-ignored, never committed): read ${many ? "them" : "it"} there, not in the main project folder.` : "";
   const label = many ? `The latest answer (try ${tryOf(files.at(-1))})` : "The answer";
   const room = DETAILS_MAX - head.length - where.length - copied.length - label.length - 40;
-  const body = answer.trim() || t.answer?.trim() || "(no answer saved)";
+  const body = noteSafe(answer.trim() || t.answer?.trim() || "(no answer saved)");
   const text = body.length > room ? `${body.slice(0, Math.max(0, room - 1))}…` : body;
   return {
     title: `Keep ${t.id}'s answer as a note: ${t.title}`.slice(0, 200),
@@ -3696,7 +3705,7 @@ ${text}`,
     files: [file, NOTE_INDEX],
     role: "docs",
     kind: "change",
-    origin: { by: "owner", task: t.id, how: "follow-up", why: `the owner kept the answer of ${t.id} as a research note` }
+    origin: { by: "owner", task: t.id, how: "follow-up", why: keepNoteWhy(t.id) }
   };
 }
 function namedReports(details, dir = DATA_DIR) {
@@ -3968,64 +3977,38 @@ var GIT_WRITES = new Set(GIT_ALL.filter((c) => !GIT_READS.has(c)));
 var DEFAULT_BRANCHES = new Set(["main", "master"]);
 var branchName = (r) => r.replace(/^(refs\/)?heads\//i, "").toLowerCase();
 var PUSH_BAD_OPTION = ["force", "force-with-lease", "force-if-includes", "delete", "mirror", "all", "prune", "receive-pack", "exec"];
+function pushBad(args) {
+  const words = args.filter((a) => !a.startsWith("-"));
+  const opts = args.filter((a) => a.startsWith("-"));
+  if (opts.some((a) => a.startsWith("--") ? PUSH_BAD_OPTION.some((n) => longStart(a, n)) : /^-[a-zA-Z]*[fd]/.test(a)))
+    return "git push with that option";
+  if (words.length < 2)
+    return "git push without a branch name";
+  for (const r of words.slice(1)) {
+    if (r.startsWith("+"))
+      return "git push --force";
+    if (r.includes("*"))
+      return "git push with a wildcard";
+    const [src, dst] = r.split(":");
+    if (src === "HEAD" && dst === undefined)
+      return "git push HEAD without a branch name";
+    if (src === "")
+      return "git push that deletes a branch";
+    if (DEFAULT_BRANCHES.has(branchName(dst ?? src)))
+      return "git push to the default branch";
+  }
+  return;
+}
 function errandBad(sub, args) {
   const words = args.filter((a) => !a.startsWith("-"));
-  if (sub === "push") {
-    const opts = args.filter((a) => a.startsWith("-"));
-    if (opts.some((a) => a.startsWith("--") ? PUSH_BAD_OPTION.some((n) => longStart(a, n)) : /^-[a-zA-Z]*[fd]/.test(a)))
-      return "git push with that option";
-    if (words.length < 2)
-      return "git push without a branch name";
-    for (const r of words.slice(1)) {
-      if (r.startsWith("+"))
-        return "git push --force";
-      if (r.includes("*"))
-        return "git push with a wildcard";
-      const [src, dst] = r.split(":");
-      if (src === "HEAD" && dst === undefined)
-        return "git push HEAD without a branch name";
-      if (src === "")
-        return "git push that deletes a branch";
-      if (DEFAULT_BRANCHES.has(branchName(dst ?? src)))
-        return "git push to the default branch";
-    }
-    return;
-  }
+  if (sub === "push")
+    return pushBad(args);
   if (sub === "fetch" || sub === "pull") {
     for (const w of words) {
       const dst = w.includes(":") ? w.slice(w.indexOf(":") + 1).replace(/^\+/, "") : undefined;
       if (dst !== undefined && DEFAULT_BRANCHES.has(branchName(dst)))
         return `git ${sub} into the default branch`;
     }
-  }
-  if (sub === "checkout" || sub === "switch") {
-    const end = args.indexOf("--");
-    const before = end < 0 ? args : args.slice(0, end);
-    const pos = [];
-    let detach = false, ignore = false, created = false;
-    for (let i = 0;i < before.length; i++) {
-      const a = before[i];
-      if (a === "--detach" || a === "-d")
-        detach = true;
-      else if (a.startsWith("--") && longStart(a, "ignore-other-worktrees"))
-        ignore = true;
-      else if (a.startsWith("--") && (longStart(a, "force-create") || longStart(a, "create") || a.startsWith("--orphan"))) {
-        created = true;
-        const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : before[++i];
-        if (v !== undefined && DEFAULT_BRANCHES.has(branchName(v)))
-          return `git ${sub} onto the default branch`;
-      } else if (/^-[bBcC]/.test(a)) {
-        created = true;
-        const v = a.length > 2 ? a.slice(2) : before[++i];
-        if (v !== undefined && DEFAULT_BRANCHES.has(branchName(v)))
-          return `git ${sub} onto the default branch`;
-      } else if (!a.startsWith("-"))
-        pos.push(a);
-    }
-    if (ignore && pos.some((w) => DEFAULT_BRANCHES.has(branchName(w))))
-      return `git ${sub} --ignore-other-worktrees on the default branch`;
-    if (!detach && !created && end < 0 && pos[0] !== undefined && DEFAULT_BRANCHES.has(branchName(pos[0])))
-      return `git ${sub} onto the default branch`;
   }
   if (sub === "config" && args.some((a) => /alias\./i.test(a)))
     return "git config alias (it can hide a push)";
@@ -4039,7 +4022,19 @@ function workerBad(sub, args) {
     return `git ${sub}`;
   if (sub === "config" && !(args.some((a) => a.startsWith("-") && CONFIG_READ.has(a)) || args[0] === "get" || args[0] === "list"))
     return "git config";
-  return errandBad(sub, args) && `git ${sub}`;
+  if (sub === "push")
+    return pushBad(args) && "git push";
+  const end = sub === "checkout" || sub === "restore" ? args.indexOf("--") : -1;
+  const tree = sub === "checkout" && end >= 0 && end < args.length - 1;
+  const words = end < 0 ? args : args.slice(0, end);
+  for (let i = 0;i < words.length; i++) {
+    const a = words[i];
+    if (/^(-s|--source)$/.test(a) || (sub === "checkout" || sub === "switch") && /^(--detach|-d)$/.test(a))
+      i++;
+    else if (!tree && !a.startsWith("--source=") && a.replace(/^-[bBcC]|^--[^=]*=/, "").replace(/^\+/, "").split(":").some((p) => DEFAULT_BRANCHES.has(branchName(p))))
+      return `git ${sub} naming main or master (workers never change or switch onto them)`;
+  }
+  return;
 }
 var longStart = (a, name) => {
   const long = /^--([^=]+)/.exec(a)?.[1];
@@ -4457,18 +4452,29 @@ var WORKER_NODE = [
   "http-push:*",
   "receive-pack:*",
   "config:*",
-  ...["main", "master"].flatMap((n) => [
-    `push *${n}`,
-    `push *${n} *`,
-    ...["fetch", "pull"].flatMap((c) => [`${c} *:${n}`, `${c} *:${n} *`, `${c} *:refs/heads/${n}`, `${c} *:refs/heads/${n} *`]),
-    `branch *${n}*`,
-    `update-ref *${n}*`,
-    `symbolic-ref *${n}*`,
-    ...["checkout", "switch"].flatMap((c) => [`${c} ${n}`, ...["-b", "-B", "-c", "-C", "--force-create"].flatMap((o) => [`${c} ${o} ${n}`, `${c} ${o} ${n} *`])])
-  ]),
-  ...["checkout", "switch"].flatMap((c) => [`${c} --ignore-other-worktrees*`, `${c} * --ignore-other-worktrees*`]),
+  ...["checkout", "switch", "branch", "rebase", "merge", "reset", "update-ref", "symbolic-ref", "cherry-pick", "revert", "restore", "tag", "push", "pull", "fetch"].flatMap((c) => ["main", "master"].flatMap((n) => [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`].flatMap((w) => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
   ...["-f*", "--force*", "+*", "--delete*", "-d*", "--mirror*", "--all*", "--prune*"].flatMap((o) => [`push ${o}`, `push * ${o}`])
 ];
+var GIT_WRAPPERS = ["env", "sudo", "command", "exec", "xargs", "nohup", "time", "nice", "caffeinate", "watch", "stdbuf", "noglob", "nocorrect", "coproc", "builtin", "repeat", "-"];
+function gitDeniedRules(worker = false, aliases = []) {
+  const subs = [...worker ? [] : GIT_WRITES, ...aliases.filter((a) => /^[\w-]+$/.test(a) && !GIT_ALL.includes(a))];
+  return [
+    ...[...subs.map((c) => `${c}:*`), ...worker ? WORKER_NODE : []].map((r) => `Bash(git ${r})`),
+    "Bash(git -*)",
+    ...[">", "<", "&", ..."0123456789"].map((c) => `Bash(git ${c}*)`),
+    ...["-C", "-c", "--git-dir", "--work-tree", "--exec-path", "--config-env"].map((o) => `Bash(git ${o}:*)`),
+    ...GIT_WRAPPERS.flatMap((w) => [`Bash(${w} git:*)`, `Bash(${w} * git *)`]),
+    "Bash(GIT_*)",
+    "Bash(git rev-parse *--git-*)",
+    "Bash(git rev-parse *--absolute-git-dir*)",
+    "Bash(git grep *-O*)",
+    "Bash(git grep *--op*)",
+    "Bash(find * -exec* git *)",
+    "Bash(find * -ok* git *)"
+  ];
+}
+var gitAliases = (out) => out.split(`
+`).map((l) => /^alias\.([^\s]+)/i.exec(l.trim())?.[1]?.toLowerCase()).filter((a) => !!a);
 var PLAIN_TEXT = 'Every git call where a command starts counts (also after &&, ;, |, $( and in sh -c "...").';
 var gitWriteText = (what) => `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
 var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master, and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
@@ -4993,6 +4999,8 @@ function settingAbout(name) {
       return "What happens to a change that edits code but no test file.";
     case "checker":
       return "Whether a fresh checker tries to break each change before it joins the merge queue.";
+    case "container":
+      return "A container image: agents and merge tests then run in containers of it that see only their own folder; off runs them on this machine.";
     case "mode":
       return "Whether work runs, and whether finished work merges on its own or waits for you.";
     case "enabled":
@@ -5099,8 +5107,10 @@ function spokenLine(items) {
 }
 
 // hooks/core/settings.ts
-var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "mode", "enabled"];
+var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "container", "mode", "enabled"];
 var testMinutesRefusal = (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_TEST_MINUTES ? "" : `test_minutes must be a whole number of minutes from 1 to ${MAX_TEST_MINUTES} (got ${JSON.stringify(v)})`;
+var containerValue = (v) => ["off", "none"].includes(v.trim().toLowerCase()) ? "" : v.trim();
+var containerRefusal = (v) => typeof v === "string" && !/\s/.test(v.trim()) && !v.trim().startsWith("-") ? "" : `container must be a container image name, or "off" (got ${JSON.stringify(v)})`;
 var MAX_TEST_COMMANDS = 5;
 var SETTINGS = [
   { name: "test_sets", label: "Test sets", kind: "sets", default: "none", range: "a JSON list of {name, when, commands}" },
@@ -5114,13 +5124,14 @@ var SETTINGS = [
   { name: "scout_findings", label: "Scout findings", kind: "findings", default: "auto", range: "auto / backlog" },
   { name: "tests_with_changes", label: "Code without tests", kind: "untested", default: "ask", range: "off / ask / review" },
   { name: "checker", label: "Checker", kind: "onoff", default: "off", range: "off / on" },
+  { name: "container", label: "Container", kind: "text", default: "off", range: "a container image name, or off" },
   { name: "mode", label: "Mode", kind: "mode", default: "auto merge", range: "paused / approve merge / auto merge" },
   { name: "enabled", label: "Symcc on", kind: "onoff", default: "on", range: "on / off" }
 ];
 var SETTING_PAGES = ["roles", "kinds"];
 var SETTING_GROUPS = [
   { title: "Work", items: ["mode", "max_parallel", "max_minutes", "auto_retries", "enabled"] },
-  { title: "Checks before merging", items: ["test_sets", "test_minutes", "tests_with_changes", "checker"] },
+  { title: "Checks before merging", items: ["test_sets", "test_minutes", "tests_with_changes", "checker", "container"] },
   { title: "Workers", items: ["roles", "kinds"] },
   { title: "Scouts", items: ["scout_findings"] },
   { title: "Board and alerts", items: ["notify", "open_on_start", "archive_days"] }
@@ -5178,6 +5189,8 @@ function settingValue(b, name) {
       return b.checker === true ? "on" : "off";
     case "test_minutes":
       return String(testMinutesOf(b));
+    case "container":
+      return containerOf(b) || "off";
     default:
       return String(b[name] ?? d[name]);
   }
@@ -5236,6 +5249,16 @@ function applySettings(b, a) {
   const checker = typeof a.checker === "boolean" ? a.checker : a.checker === "on" ? true : a.checker === "off" ? false : undefined;
   if (checker !== undefined)
     y.checker = checker, add("checker", checker ? "a checker tries to break each change before it merges" : "changes merge without a checker");
+  if (typeof a.container === "string" && containerRefusal(a.container))
+    add("container", `container not changed: ${containerRefusal(a.container)}`);
+  else if (typeof a.container === "string") {
+    const image = containerValue(a.container);
+    if (image)
+      y.container = image;
+    else
+      delete y.container;
+    add("container", image ? `agents and merge tests run in a container of image ${image}` : "agents and merge tests run on this machine (no container)");
+  }
   return { board: y, changes };
 }
 function applyProjectSettings(b, project, a) {
@@ -5297,6 +5320,10 @@ function parseSettingValue(name, raw) {
       const w = v.toLowerCase();
       const stored = w === MODE_NAME.review ? "review" : w === MODE_NAME.auto ? "auto" : w;
       return isMode(stored) ? { ok: true, input: { mode: stored } } : bad(`mode must be ${joinWords(MODES, "or")}`);
+    }
+    case "text": {
+      const bad2 = containerRefusal(v);
+      return bad2 ? { ok: false, message: bad2 } : { ok: true, input: { [name]: v } };
     }
     case "sets": {
       if (v === "" || v.toLowerCase() === "none")
@@ -6359,6 +6386,9 @@ function scoutToolLines(name, o = {}) {
   const may = o.web === false ? "- You may read files and run shell commands that only look." : "- You may read files, run shell commands that only look, and search or fetch pages on the web.";
   const board = o.symccTools === false ? `- To look at the board, read ${namesFor(name).dir}/board.json yourself (only read it, never change it): its tasks list has each task's id, title and status, and a try's report file is named in its runs. A done or dropped task there is short: its timeline, runs and details are in the file its parts field names (e.g. ${namesFor(name).dir}/tasks/T-600.json, under its id).` : `- To look at the board, use the ${name} tools board and stats rather than reading ${namesFor(name).dir}/board.json: board with no arguments lists the open tasks; status (e.g. ["done"]) and search (words) narrow it; task (e.g. "T-12") shows one task in full with its latest report. stats shows time and token use. scouts with action list shows the other scouts (how often each runs, paused or not, last run, the start of its last report); add name for one scout in full with its last runs. They only read: every ${name} tool that changes the board (add, change, drop, approve, ...) is refused for you.`;
   return { may, board };
+}
+function scoutWithoutSymccTools(prompt, web) {
+  return prompt.replace(/^- To look at the board, use the (\S+) tools board and stats .*$/m, (_l, name) => scoutToolLines(name, { symccTools: false }).board).replace(scoutToolLines(DEFAULT_NAME).may, scoutToolLines(DEFAULT_NAME, { web }).may);
 }
 function scoutPrompt(o) {
   const name = o.name ?? DEFAULT_NAME;
@@ -10448,6 +10478,7 @@ var startS = () => ({
   gitRoot: "ok",
   repoGit: new Map,
   projects: {},
+  container: "",
   gitInstall: "",
   lastDigest: 0,
   toldGit: "ok",
@@ -10481,7 +10512,10 @@ var startS = () => ({
 });
 var S = startS();
 var onHere = (b) => b.enabled !== false && !S.offHere && !S.fresh;
+var nameHooks = {};
 function useName(host) {
+  if (host.agents)
+    nameHooks.adopt?.(host);
   if (S.named)
     return;
   S.named = true;
@@ -12125,6 +12159,283 @@ function resetRoleView() {
   roleView.prompt = "";
 }
 
+// hooks/process/claude-runner.ts
+function editRule(file) {
+  const abs = file.startsWith("/");
+  const f = abs ? file.replace(/^\/+/, "/") : file.replace(/^\.\//, "");
+  const glob = abs ? `/${f}${f.endsWith("/") ? "**" : ""}` : f === "" || f === "." ? "./**" : f.endsWith("/") ? `./${f}**` : `./${f}`;
+  const globs = f.endsWith("/") || glob === "./**" ? [glob] : [glob, `${glob}/**`];
+  return globs.flatMap((g) => [`Edit(${g})`, `Write(${g})`]);
+}
+function claudePermissions(a, scratch = false, aliases = []) {
+  const read = ["Read", "Bash"];
+  const web = a.tools?.includes("web") ? ["WebSearch", "WebFetch"] : [];
+  const denied = gitDeniedRules(a.kind === "worker", aliases);
+  const scratchRules = scratch && a.kind !== "scout" ? editRule(`${SCRATCH_DIR}/`) : [];
+  if (a.kind !== "worker") {
+    return { allowed: [...read, ...web, ...scratchRules], denied: [...denied, ...scratchRules.length ? [] : ["Edit", "Write"], "NotebookEdit"] };
+  }
+  const edits = a.files?.length ? a.files.flatMap(editRule) : editRule(".");
+  return { allowed: [...read, ...web, ...edits, ...scratchRules], denied };
+}
+function scratchInUse(sys, cwd) {
+  const r = sys.run(["git", "ls-files", "--", SCRATCH_DIR], cwd);
+  return r.status === 0 && r.stdout.trim() === "";
+}
+function claudeResult(out) {
+  const lines = out.stdout.split(`
+`).map((l) => l.trim()).filter((l) => l.startsWith("{"));
+  let last;
+  for (const l of lines) {
+    try {
+      const j = JSON.parse(l);
+      if (j.type === "result")
+        last = j;
+    } catch {}
+  }
+  if (out.killed)
+    return { answer: last?.result ?? "", end: { reason: "aborted" }, isAborted: true, tokens: undefined };
+  if (!last) {
+    const said = (out.stderr || out.stdout).trim().slice(-2000) || `claude exited with code ${out.exitCode} and no result`;
+    return { answer: said, end: { reason: "error", error: said }, isAborted: false, tokens: undefined };
+  }
+  const u = last.usage;
+  const tokens = u ? cleanTokens({ input: u.input_tokens, output: u.output_tokens, cache_write: u.cache_creation_input_tokens, cache_read: u.cache_read_input_tokens }) : undefined;
+  const denied = (last.permission_denials ?? []).map((d) => `${d.tool_name ?? "?"} ${String(d.tool_input?.file_path ?? d.tool_input?.command ?? "")}`.trim());
+  return {
+    answer: last.result ?? "",
+    end: { reason: last.is_error || last.subtype && last.subtype !== "success" ? "error" : "answer" },
+    isAborted: false,
+    tokens,
+    ...typeof last.total_cost_usd === "number" ? { cost: last.total_cost_usd } : {},
+    ...denied.length ? { denied } : {}
+  };
+}
+function claudeSession(out) {
+  let id;
+  for (const l of out.stdout.split(`
+`)) {
+    const t = l.trim();
+    if (!t.startsWith("{"))
+      continue;
+    try {
+      const j = JSON.parse(t);
+      if (typeof j.session_id === "string" && j.session_id)
+        id = j.session_id;
+    } catch {}
+  }
+  return id;
+}
+var FOLLOW_UP_ALLOWED = ["Read"];
+var FOLLOW_UP_DENIED = ["Bash", "Edit", "Write", "NotebookEdit", "WebSearch", "WebFetch"];
+function containedPermissions(a) {
+  return ["Read", "Edit", "Write", "Bash", ...a.tools?.includes("web") ? ["WebSearch", "WebFetch"] : []];
+}
+function claudeRunner(sys, o = {}) {
+  return {
+    name: "claude",
+    command(a) {
+      if (o.contained) {
+        const model2 = a.model ?? o.model;
+        return { argv: [o.bin ?? "claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", ...model2 ? ["--model", model2] : [], "--allowedTools", ...containedPermissions(a)], stdin: a.prompt };
+      }
+      const aliases = gitAliases(sys.run(["git", "config", "--get-regexp", "^alias\\."], a.cwd).stdout);
+      const { allowed, denied } = claudePermissions(a, a.kind !== "scout" && scratchInUse(sys, a.cwd), aliases);
+      const model = a.model ?? o.model;
+      const argv = [o.bin ?? sys.env("SYMCC_CLAUDE") ?? "claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", ...model ? ["--model", model] : [], "--allowedTools", ...allowed, "--disallowedTools", ...denied];
+      return { argv, stdin: a.prompt };
+    },
+    result: claudeResult,
+    ...o.contained ? {} : {
+      session: claudeSession,
+      followUp(session, text, a) {
+        const model = a.model ?? o.model;
+        const argv = [o.bin ?? sys.env("SYMCC_CLAUDE") ?? "claude", "-p", "--resume", session, "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", ...model ? ["--model", model] : [], "--allowedTools", ...FOLLOW_UP_ALLOWED, "--disallowedTools", ...FOLLOW_UP_DENIED];
+        return { argv, stdin: text };
+      }
+    }
+  };
+}
+
+// hooks/process/container-runner.ts
+var CONTAINER_LABEL = "symcc.root";
+var SESSION_LABEL = "symcc.session";
+var CONTAINER_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"];
+var CONTAINER_LIMITS = ["--cpus", "2", "--memory", "4g", "--memory-swap", "4g", "--pids-limit", "1024"];
+var CONTAINER_HOME = "/tmp/symcc-home";
+var CONTAINER_SETTINGS = ["settings.json", "CLAUDE.md", "skills", "agents", "commands"];
+function containerCommand(c) {
+  const seen = new Set;
+  const mounts = c.mounts.flatMap((m) => {
+    const v = `${m.path}:${m.to ?? m.path}${m.mode === "ro" ? ":ro" : ""}`;
+    if (seen.has(v))
+      return [];
+    seen.add(v);
+    return ["-v", v];
+  });
+  const tmpfs = (c.tmpfs ?? []).flatMap((t) => ["--tmpfs", `${t}:rw,mode=1777`]);
+  return [c.prog, "run", "--rm", "-i", "--init", "--name", c.name, "--label", `${CONTAINER_LABEL}=${c.root}`, ...c.session ? ["--label", `${SESSION_LABEL}=${c.session}`] : [], ...tmpfs, ...mounts, ...c.cwd ? ["-w", c.cwd] : [], ...(c.set ?? []).flatMap((e) => ["-e", e]), ...(c.env ?? CONTAINER_ENV).flatMap((e) => ["-e", e]), ...CONTAINER_LIMITS, c.image, ...c.run];
+}
+var IMAGE_CHECK_SCRIPT = `f=/tmp/symcc-help-$$
+if claude --version >/dev/null 2>&1; then
+  claude --help >"$f" 2>&1
+  for o in --output-format --verbose --permission-mode --allowedTools --disallowedTools --resume --model; do grep -q -e "$o" "$f" || echo "bad option $o"; done
+  rm -f "$f"
+else
+  echo "bad claude"
+fi
+git --version >/dev/null 2>&1 || echo "bad git"
+[ "$(id -u)" != 0 ] || echo "bad root"
+[ -n "$HOME" ] && [ -d "$HOME" ] && [ -w "$HOME" ] || echo "bad home"
+echo done
+`;
+function imageProblem(image, out) {
+  const lines = out.split(`
+`).map((l) => l.trim());
+  if (!lines.includes("done"))
+    return `the container image ${image} can't be checked: the check did not run`;
+  const words = lines.flatMap((l) => {
+    if (l === "bad claude")
+      return ["claude is missing"];
+    if (l.startsWith("bad option "))
+      return [`claude --help lacks ${l.slice("bad option ".length)}`];
+    if (l === "bad git")
+      return ["git is missing"];
+    if (l === "bad root")
+      return ["it runs as root"];
+    if (l === "bad home")
+      return ["its home folder is not writable"];
+    return [];
+  });
+  return words.length ? `the container image ${image} can't be used: ${words.join("; ")}` : undefined;
+}
+function imageChecker(sys) {
+  let kept;
+  const run = (image) => new Promise((resolve) => {
+    const prog = containerProgram(sys);
+    let out = "";
+    let done = false;
+    const end2 = () => {
+      if (done)
+        return;
+      done = true;
+      const answer = imageProblem(image, out);
+      if (answer?.includes("did not run") && kept?.image === image)
+        kept = undefined;
+      resolve(answer);
+    };
+    try {
+      const child = sys.spawn(prog, ["run", "--rm", "-i", image, "sh", "-s"], { stdin: true });
+      child.stdout.on("data", (c) => void (out += c.toString()));
+      child.on("close", end2);
+      child.on("error", end2);
+      child.stdin?.end(IMAGE_CHECK_SCRIPT);
+    } catch {
+      end2();
+    }
+  });
+  return (image) => {
+    if (kept?.image !== image)
+      kept = { image, answer: run(image) };
+    return kept.answer;
+  };
+}
+function containerProgram(sys) {
+  return programFor(sys.run(["podman", "info"], undefined).status === 0);
+}
+function programFor(podmanInfoWorked) {
+  return podmanInfoWorked ? "podman" : "docker";
+}
+function outsideMounts(files, home, root, projects = []) {
+  const norm = (p) => {
+    const parts = p.split("/").filter((x) => x && x !== ".");
+    return parts.includes("..") ? null : `/${parts.join("/")}`;
+  };
+  const h = home ? norm(home) : null;
+  const keep = [root, ...projects].map(norm).filter((x) => !!x && x !== "/");
+  const inside2 = (p, base) => p === base || p.startsWith(`${base}/`);
+  const mounts = [];
+  const skipped = [];
+  for (const f0 of files ?? []) {
+    const f = f0.startsWith("~/") && home ? `${home}/${f0.slice(2)}` : f0;
+    if (!f.startsWith("/"))
+      continue;
+    const n = norm(f);
+    const folder = f.endsWith("/");
+    const bad = n === null || n === "/" || keep.some((k) => inside2(n, k)) || folder && (h && (n === h || inside2(h, n)) || keep.some((k) => inside2(k, n)));
+    if (bad)
+      skipped.push(f0);
+    else if (!mounts.includes(n))
+      mounts.push(n);
+  }
+  return { mounts, skipped };
+}
+function containerRunner(sys, o) {
+  const model = o.model ? { model: o.model } : {};
+  const inner = claudeRunner(sys, { bin: "claude", ...model, contained: true });
+  let n = 0;
+  const unique = o.unique ?? (() => `${Date.now().toString(36)}${++n}`);
+  return {
+    name: "container",
+    command(a) {
+      const image = o.image;
+      const prog = containerProgram(sys);
+      const cwd = a.cwd;
+      const mounts = [];
+      if (cwd) {
+        mounts.push({ path: cwd, mode: a.kind === "scout" ? "ro" : "rw" });
+        const git = sys.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd);
+        const gitDir = git.status === 0 ? git.stdout.trim() : "";
+        if (gitDir.startsWith("/") && !gitDir.startsWith(`${cwd}/`))
+          mounts.push({ path: gitDir, mode: "ro" });
+      }
+      const home = sys.env("HOME");
+      const outside = outsideMounts(a.files, home ?? "", o.root, o.projects);
+      for (const f of outside.mounts)
+        mounts.push({ path: f, mode: "rw" });
+      const mine = home ? CONTAINER_SETTINGS.filter((x) => sys.run(["test", "-e", `${home}/.claude/${x}`], undefined).status === 0) : [];
+      for (const x of mine)
+        mounts.push({ path: `${home}/.claude/${x}`, to: `${CONTAINER_HOME}/.claude/${x}`, mode: "ro" });
+      const ca = sys.env("NODE_EXTRA_CA_CERTS");
+      if (ca)
+        mounts.push({ path: ca, mode: "ro" });
+      const name = `symcc-${(a.name.replace(/[^A-Za-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "agent").slice(0, 40)}-${unique()}`;
+      const skippedNote = outside.skipped.length ? `
+
+Note: these named paths are not available in your container (a folder that holds the home folder or the project, or the project itself): ${outside.skipped.join(", ")}. Say in your report that they were skipped.` : "";
+      const { argv, stdin } = inner.command(skippedNote ? { ...a, prompt: a.prompt + skippedNote } : a);
+      return {
+        argv: containerCommand({
+          prog,
+          image,
+          name,
+          root: o.root,
+          ...o.session ? { session: o.session } : {},
+          mounts,
+          ...cwd ? { cwd } : {},
+          tmpfs: [CONTAINER_HOME, `${CONTAINER_HOME}/.claude`],
+          set: [`HOME=${CONTAINER_HOME}`],
+          env: ca ? [...CONTAINER_ENV, "NODE_EXTRA_CA_CERTS"] : CONTAINER_ENV,
+          run: argv
+        }),
+        ...stdin !== undefined ? { stdin } : {}
+      };
+    },
+    result: inner.result,
+    ...o.check ? { check: () => o.check(o.image) } : {},
+    cleanup(all) {
+      if (!all && !o.session)
+        return;
+      const prog = containerProgram(sys);
+      const label = all ? `${CONTAINER_LABEL}=${o.root}` : `${SESSION_LABEL}=${o.session}`;
+      const ids = sys.run([prog, "ps", "-aq", "--filter", `label=${label}`], undefined).stdout.split(`
+`).map((l) => l.trim()).filter(Boolean);
+      if (ids.length)
+        sys.run([prog, "rm", "-f", ...ids], undefined);
+    }
+  };
+}
+
 // hooks/app/slow-log.ts
 var SLOW_MS = 200;
 var LAG_BEAT_MS = 250;
@@ -12500,8 +12811,14 @@ async function checkAndMerge($, t, dir, b, mode = "finish", made = [], stop = ()
   const nested = await nestedRepos($, dir);
   if ("error" in nested)
     return { ok: false, reason: "other", detail: `symcc could not look through the folder for nested git repos (${nested.error})` };
-  if (nested.found.length)
+  if (nested.found.length) {
+    const mods = await Promise.resolve($.fs.read(`${dir}/.gitmodules`)).catch(() => "");
+    const paths = new Set([...String(mods).matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map((m) => m[1].replace(/\/+$/, "")));
+    const sub = nested.found.map((p) => p.replace(/\/[^/]*$/, "")).find((p) => paths.has(p));
+    if (sub)
+      return { ok: false, reason: "other", detail: `the folder has the submodule ${sub} checked out; run \`git submodule deinit -f ${sub}\` before you hand back (symcc can't safely check a checked-out submodule)` };
     return { ok: false, reason: "other", detail: nestedRepoText(nested.found) };
+  }
   const onBranch = await backOnBranch($, dir, taskBranch(t));
   if (onBranch)
     return { ok: false, reason: "other", detail: onBranch };
@@ -12795,6 +13112,16 @@ async function markStep($, t, step, stopped2, queued = false) {
     return;
   });
 }
+async function testContainer($, image, id, dir, cmd) {
+  const prog = programFor((await $.run(["podman", "info"], { timeoutMs: 15000 }).catch(() => ({ exitCode: 1 }))).exitCode === 0);
+  const g = await git($, ["rev-parse", "--path-format=absolute", "--git-common-dir"], dir);
+  const gitDir = g.exitCode === 0 ? g.stdout.trim() : "";
+  const mounts = [{ path: dir, mode: "rw" }];
+  if (gitDir.startsWith("/") && !gitDir.startsWith(`${dir}/`))
+    mounts.push({ path: gitDir, mode: "ro" });
+  const name = `symcc-test-${id}-${Date.now().toString(36)}`;
+  return { name, argv: containerCommand({ prog, image, name, root: S.root, mounts, cwd: dir, env: [], run: ["/bin/sh", "-c", cmd] }) };
+}
 async function upToDateTestMove($, t, dir, repo, b, mode, made, stopped2, retest, target, head, changed, refresh, noVerdict) {
   const early = stopped2();
   if (early)
@@ -12832,12 +13159,23 @@ ${m.stderr}`))
       for (const [at2, cmd] of cmds.entries()) {
         await refresh();
         let thrown;
-        const r = await timed($, `${t.id} test run`, () => $.run(["/bin/sh", "-c", cmd], { cwd: dir, timeoutMs: testTimeoutMs(b) })).catch((e) => (thrown = String(e?.message ?? e), { exitCode: 1, stdout: "", stderr: thrown }));
+        const container = containerOf(b) ? await testContainer($, containerOf(b), t.id, dir, cmd) : undefined;
+        const r = await timed($, `${t.id} test run`, () => $.run(container?.argv ?? ["/bin/sh", "-c", cmd], { cwd: dir, timeoutMs: testTimeoutMs(b) })).catch((e) => (thrown = String(e?.message ?? e), { exitCode: 1, stdout: "", stderr: thrown }));
+        if (container && r.exitCode !== 0 && ranOutOfTime(r, thrown))
+          await $.run([container.argv[0], "rm", "-f", container.name], { timeoutMs: 30000 }).catch(() => {
+            return;
+          });
         if (r.exitCode !== 0 && ranOutOfTime(r, thrown)) {
           const min = limitMinutes(testTimeoutMs(b));
           return stopped2() ?? { ok: false, reason: "timeout", timedOut: min, command: cmd, ...testsOn(at2), detail: timedOutDetail(cmd, min), testOutput: testTail(`${timedOutHead(cmd, min)}
 ${r.stdout}
 ${r.stderr}`) };
+        }
+        if (container && (r.exitCode === 125 || thrown !== undefined && r.exitCode !== 0)) {
+          const first = `${thrown ?? r.stderr}
+${r.stdout}`.split(`
+`).map((l) => l.trim()).find((l) => l) ?? "no message";
+          return stopped2() ?? { ok: false, reason: "other", command: cmd, ...testsOn(at2), detail: `the test container could not start (${container.argv[0]}, image ${containerOf(b)}): ${first}` };
         }
         if (r.exitCode !== 0) {
           const tail = `${r.stdout}
@@ -16640,7 +16978,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   setting); change merge_into moves one task to another existing branch.
   settings: test_sets (the commands that must pass before a merge; a set runs when the task
   changed a file its "when" lists, a set with no "when" always runs; none by default), test_minutes (how many minutes each test
-  command may run before merging, 1-120, 10 by default), max_parallel (agents at once, workers and checkers, 1-8),
+  command may run before merging, 1-120, 10 by default), container (a container image name: on every host, agents and merge tests then run in a podman or docker container of that image, and agents are not shown in the host's own agent list, only on the board; they need CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY set; empty = off, the default), max_parallel (agents at once, workers and checkers, 1-8),
   max_minutes (a worker running longer makes symcc ask you for more time), auto_retries (new tries on their own
   after failing tests, 2 by default), archive_days (done and dropped tasks older than this
   many days move to the archive, 14 by default, 0 = never), ${features.panel ? `open_on_start (open the board panel when a
@@ -16675,8 +17013,8 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
     paused (only that one starts). One that waits on unfinished tasks asks first.
   • A worker gets only its task, its folder, its allowed files and the test sets' commands.
     It can't see the board or this chat. In its own folder it may use any git that only
-    changes its own branch, index and files. Everything is allowed except a push to main or
-    master, a forced push, moving main or master, git config writes, and the stash, worktree,
+    changes its own branch, index and files. Everything is allowed except a forced push, any
+    git command that is not read-only and names main or master, git config writes, and the stash, worktree,
     core.hooksPath and GIT_* settings. Where its shell starts outside its own folder, a command
     must begin with cd <its folder>.
   • A resumed or retried task starts over with a fresh worker.
@@ -18160,6 +18498,7 @@ async function copyReports($, t, dir) {
       files.push(`${reports2}/${latest}`);
   }
   const copied = [];
+  const note2 = isKeepNoteTask(t);
   for (const f of [...new Set(files)]) {
     const text = await Promise.resolve().then(() => $.fs.read(path(f))).then((x) => String(x), () => null);
     if (text === null)
@@ -18171,7 +18510,7 @@ async function copyReports($, t, dir) {
       await $.fs.write(`${dir}/${S.N.dir}/.gitignore`, `*
 `);
     }
-    await $.fs.write(`${dir}/${f}`, text);
+    await $.fs.write(`${dir}/${f}`, note2 ? noteSafe(text) : text);
     copied.push(f);
   }
   return copied;
@@ -19931,6 +20270,7 @@ async function load(host) {
     await keepCopy(host, text, "before-fix", (c) => `${S.N.boardFile}: ${fixText2(r.skipped, fixed2)}${c ? `. The file as it was is kept in ${c}` : ""}.`);
   S.enabledNow = onHere(r.board);
   S.projects = projectPaths(r.board);
+  S.container = containerOf(r.board);
   useFriendly(r.board.name ?? "");
   return r.board;
 }
@@ -20142,6 +20482,7 @@ async function saveBoard(host, b, defer) {
   await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + `
 `, "the board", lastOne ? defer : undefined);
   S.projects = projectPaths(b);
+  S.container = containerOf(b);
   for (const [file, tasks] of want) {
     const text = partsText(tasks);
     if (text !== first.get(file))
@@ -21562,7 +21903,7 @@ async function publishView(host, b) {
   const branches = branchFacts(host, b, own || "main").facts;
   const team = todayTeam(host, [...scoutState.keys()]).team;
   const task_branches = taskBranchesView(host, b).facts;
-  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving || S.claiming, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
+  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, ...b.container ? { container: b.container } : {}, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving || S.claiming, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
   const fit = fitView(host, v);
   if (fit.note)
     sizeNotes.set("the board view", fit.note);
@@ -21725,7 +22066,7 @@ async function bashOutside($, command, worktree, roots) {
     return;
   return { text: bashOutsideText(rel, worktree), guard: "path", ...rel === BASH_DOTDOT || rel === BASH_ABOVE ? {} : { what: rel } };
 }
-async function checkEdit($, agentId, touch, _cwd, kindOf2 = () => listedKind($, agentId)) {
+async function checkEdit($, agentId, touch, kindOf2 = () => listedKind($, agentId)) {
   if (!agentId || !touch)
     return;
   const who = { role: "agent" };
@@ -22205,6 +22546,472 @@ async function digestTick(host, nowMs = Date.now()) {
   return true;
 }
 
+// hooks/process/record.ts
+var PROCESSES_FILE = "processes.json";
+function parseEntries(text) {
+  if (!text)
+    return [];
+  try {
+    const j = JSON.parse(text);
+    const list2 = Array.isArray(j.processes) ? j.processes : [];
+    return list2.filter((e) => {
+      const x = e;
+      return !!x && Number.isInteger(x.pid) && (x.pid ?? 0) > 1 && typeof x.agent === "string" && typeof x.command === "string" && typeof x.started === "string";
+    });
+  } catch {
+    return [];
+  }
+}
+var entriesText = (entries) => `${JSON.stringify({ processes: entries }, null, 2)}
+`;
+function recordEditor(r) {
+  let chain = Promise.resolve();
+  const edit = (fn) => {
+    const next = chain.then(async () => {
+      const file = r.file();
+      const before = parseEntries(await r.fs.read(file).catch(() => null));
+      const { entries, out } = await fn(before);
+      if (entriesText(entries) !== entriesText(before))
+        await r.fs.write(file, entriesText(entries));
+      return out;
+    });
+    chain = next.catch(() => {
+      return;
+    });
+    return next;
+  };
+  return { edit, idle: () => chain.then(() => {
+    return;
+  }) };
+}
+var taskInName = (name) => /\bT-\d+\b/.exec(name)?.[0];
+
+// hooks/process/agents.ts
+var withBasePrompt = (a) => {
+  const tool = (t) => SYMCC_WORDS.tool(DEFAULT_NAME, t);
+  const web = a.tools?.includes("web") === true;
+  const base = basePromptFor(a.kind, DEFAULT_NAME, tool, { symccTools: false, web, prose: a.prose === true });
+  const prompt = withoutSymccTools(a.prompt, tool);
+  return `${base}
+
+${a.kind === "worker" ? prompt : scoutWithoutSymccTools(prompt, web)}`;
+};
+function processAgents(runner, onEnd, o) {
+  const sys = o.system;
+  const runs2 = new Map;
+  let tookOver = false;
+  const rec = o.record ? recordEditor(o.record) : undefined;
+  const note2 = (fn) => rec?.edit((e) => ({ entries: fn(e), out: undefined })).catch(() => {
+    return;
+  });
+  let n = 0;
+  let cost;
+  const signal2 = (r, sig) => {
+    try {
+      if (r.child.pid)
+        sys.signalGroup(r.child.pid, sig);
+      else
+        r.child.kill(sig);
+    } catch {
+      r.child.kill(sig);
+    }
+  };
+  const stop = (r) => {
+    if (r.agent.status !== "running")
+      return;
+    r.killed = true;
+    signal2(r, "SIGTERM");
+  };
+  return {
+    async spawn(a) {
+      const problem = await runner.check?.();
+      if (problem)
+        throw new Error(problem);
+      const { argv, stdin, env } = runner.command({ ...a, prompt: withBasePrompt(a) });
+      const id = `${runner.name}-${++n}-${Date.now().toString(36)}`;
+      launch(id, a, argv, stdin, env);
+      return { agentId: id };
+    },
+    list: async () => [...runs2.values()].map((r) => r.agent),
+    send: async () => {
+      throw new Error("this runner takes no messages to a running agent");
+    },
+    ...runner.followUp && runner.session ? {
+      async followUp(agentId, text) {
+        const r = runs2.get(agentId);
+        if (!r || r.agent.status !== "completed" || !r.session)
+          throw new Error(`${agentId} is no finished agent with a session`);
+        const { argv, stdin, env } = runner.followUp(r.session, text, r.start);
+        launch(agentId, r.start, argv, stdin, env);
+      }
+    } : {},
+    async stop(agentId) {
+      const r = runs2.get(agentId);
+      if (r)
+        stop(r);
+    },
+    running: () => [...runs2.values()].filter((r) => r.agent.status === "running").length,
+    cost: () => cost,
+    async stopAll(graceMs = 5000) {
+      const live2 = [...runs2.values()].filter((r) => r.agent.status === "running" || r.killed);
+      for (const r of live2)
+        stop(r);
+      await Promise.all(live2.map(async (r) => {
+        await Promise.race([r.closed, sys.sleep(graceMs)]);
+        signal2(r, "SIGKILL");
+        await Promise.race([r.closed, sys.sleep(1000)]);
+      }));
+      await rec?.idle();
+      runner.cleanup?.();
+    },
+    async stopLeftovers() {
+      if (!tookOver) {
+        tookOver = true;
+        runner.cleanup?.(true);
+      }
+      if (!rec)
+        return [];
+      const grace = o.leftoverGraceMs ?? 3000;
+      return rec.edit(async (entries) => {
+        const mine = entries.filter((e) => runs2.has(e.agent));
+        const theirs = entries.filter((e) => !runs2.has(e.agent) && sys.alive(e.pid, e.command, e.started));
+        const send = (e, sig) => {
+          try {
+            sys.signalGroup(e.pid, sig);
+          } catch {}
+        };
+        for (const e of theirs)
+          send(e, "SIGTERM");
+        for (let waited = 0;waited < grace && theirs.some((e) => sys.alive(e.pid, e.command, e.started)); waited += 100)
+          await sys.sleep(100);
+        for (const e of theirs)
+          if (sys.alive(e.pid, e.command, e.started))
+            send(e, "SIGKILL");
+        return { entries: mine, out: theirs.map((e) => e.agent) };
+      }).catch(() => []);
+    }
+  };
+  function launch(id, a, argv, stdin, env) {
+    const [cmd, ...args] = argv;
+    if (!cmd)
+      throw new Error(`${runner.name}: no command for ${a.name}`);
+    const child = sys.spawn(cmd, args, { ...a.cwd ? { cwd: a.cwd } : {}, ...env ? { env } : {}, stdin: stdin !== undefined });
+    const closed = new Promise((res) => {
+      child.on("close", () => res());
+      child.on("error", () => res());
+    });
+    const run2 = { agent: { id, kind: a.kind === "worker" ? "worker" : "scout", status: "running", name: a.name, description: a.description }, child, killed: false, closed, start: a };
+    runs2.set(id, run2);
+    const record2 = (pid) => {
+      const task2 = taskInName(a.name);
+      const entry = { pid, agent: id, ...task2 ? { task: task2 } : {}, ...a.cwd ? { folder: a.cwd } : {}, started: new Date().toISOString(), command: cmd };
+      note2((e) => [...e.filter((x) => x.pid !== pid), entry]);
+    };
+    if (child.pid)
+      record2(child.pid);
+    else
+      child.onPid?.((pid) => run2.agent.status === "running" ? record2(pid) : undefined);
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (c) => void (stdout += c.toString()));
+    child.stderr.on("data", (c) => void (stderr += c.toString()));
+    let ended = false;
+    const end2 = (exitCode, why = "") => {
+      if (ended)
+        return;
+      ended = true;
+      run2.agent = { ...run2.agent, status: run2.killed ? "killed" : exitCode === 0 ? "completed" : "failed" };
+      note2((e) => e.filter((x) => x.agent !== id));
+      const out = { stdout, stderr: stderr + why, exitCode, killed: run2.killed };
+      const r = runner.result(out);
+      run2.session = runner.session?.(out);
+      if (r.cost !== undefined)
+        cost = (cost ?? 0) + r.cost;
+      onEnd(id, r);
+    };
+    child.on("error", (err) => end2(127, err.message));
+    child.on("close", (code) => end2(code ?? 1));
+    if (stdin !== undefined)
+      child.stdin?.end(stdin);
+  }
+}
+
+// hooks/process/host-system.ts
+var RUN_LIMIT_MS = 24 * 3600 * 1000;
+var ANSWER_MS = 1e4;
+var SCRIPT = 'echo $$ > "$1"; f=$2; shift 2; if [ -n "$f" ]; then exec "$@" < "$f"; else exec "$@" < /dev/null; fi';
+var KNOWN_ENV = ["HOME", "NODE_EXTRA_CA_CERTS"];
+function hostProcessSystem(host, dir) {
+  const answers = new Map;
+  const env = new Map;
+  let missing = [];
+  let n = 0;
+  const keyOf = (argv, cwd) => JSON.stringify([cwd ?? "", argv]);
+  const send = (pid, sig) => void host().run(["kill", `-${sig.slice(3)}`, String(pid)]).catch(() => {
+    return;
+  });
+  const spawn = (cmd, args, o) => {
+    const id = `${Date.now().toString(36)}-${++n}`;
+    const pidFile = `${dir()}/${id}.pid`;
+    const inFile = `${dir()}/${id}.in`;
+    const outs = [];
+    const errs = [];
+    const closes = [];
+    const fails = [];
+    const pidFns = [];
+    let text;
+    let pid;
+    let want;
+    let done = false;
+    const kill = (sig) => {
+      const s = sig === "SIGKILL" ? "SIGKILL" : "SIGTERM";
+      if (pid && !done)
+        send(pid, s);
+      else if (!pid)
+        want = s;
+      return true;
+    };
+    const child = {
+      get pid() {
+        return pid;
+      },
+      stdout: { on: (_e, fn) => void outs.push(fn) },
+      stderr: { on: (_e, fn) => void errs.push(fn) },
+      stdin: o.stdin ? { end: (t) => void (text = t ?? "") } : null,
+      kill,
+      on: (e, fn) => void (e === "close" ? closes : fails).push(fn),
+      onPid: (fn) => void pidFns.push(fn)
+    };
+    const watch = async () => {
+      for (let i = 0;i < 100 && !done && !pid; i++) {
+        const p = Number((await host().fs.read(pidFile).catch(() => "")).trim());
+        if (Number.isInteger(p) && p > 1) {
+          pid = p;
+          pidFns.forEach((f) => f(p));
+          if (want)
+            send(p, want);
+          return;
+        }
+        await host().clock.sleep(100);
+      }
+    };
+    Promise.resolve().then(async () => {
+      try {
+        const h = host();
+        await h.run(["mkdir", "-p", dir()]);
+        if (o.stdin)
+          await h.fs.write(inFile, text ?? "");
+        watch();
+        const r = await h.run(["sh", "-c", SCRIPT, "sh", pidFile, o.stdin ? inFile : "", cmd, ...args], { ...o.cwd ? { cwd: o.cwd } : {}, ...o.env ? { env: o.env } : {}, timeoutMs: RUN_LIMIT_MS });
+        done = true;
+        h.run(["rm", "-f", pidFile, inFile]).catch(() => {
+          return;
+        });
+        if (r.stdout)
+          outs.forEach((f) => f(r.stdout));
+        if (r.stderr)
+          errs.forEach((f) => f(r.stderr));
+        closes.forEach((f) => f(r.exitCode));
+      } catch (e) {
+        done = true;
+        fails.forEach((f) => f(e instanceof Error ? e : new Error(String(e))));
+      }
+    });
+    return child;
+  };
+  const system = {
+    spawn,
+    signalGroup: (pid, sig) => send(pid, sig),
+    alive: () => false,
+    run(argv, cwd) {
+      const a = answers.get(keyOf(argv, cwd));
+      if (a && Date.now() - a.at < ANSWER_MS)
+        return { status: a.status, stdout: a.stdout };
+      missing.push({ argv, cwd });
+      return { status: null, stdout: "" };
+    },
+    env: (name) => env.get(name),
+    sleep: (ms2) => host().clock.sleep(ms2)
+  };
+  return {
+    system,
+    async settle(fn) {
+      for (const name of KNOWN_ENV)
+        if (!env.has(name))
+          env.set(name, await host().env(name).catch(() => {
+            return;
+          }));
+      for (let round = 0;round < 5; round++) {
+        missing = [];
+        const r = fn();
+        if (!missing.length)
+          return r;
+        for (const m of missing) {
+          const got = await host().run(m.argv, { ...m.cwd ? { cwd: m.cwd } : {}, timeoutMs: 30000 }).catch(() => {
+            return;
+          });
+          answers.set(keyOf(m.argv, m.cwd), { at: Date.now(), status: got ? got.exitCode : null, stdout: got?.stdout ?? "" });
+        }
+      }
+      missing = [];
+      return fn();
+    }
+  };
+}
+
+// hooks/app/container-agents.ts
+var NO_LOGIN_TEXT = "container is set, but no CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is set: run claude setup-token and set it, or clear the container setting";
+var NO_PROGRAM_TEXT = "container is set, but neither podman nor docker runs here: start one, or clear the container setting";
+var ID_START = "container-";
+var cur;
+var instance;
+var session = "";
+var told = "";
+var toldImage = "";
+var adopted = new WeakSet;
+var folder = () => `${S.root}/${S.N.dir}/agent-io`;
+function make() {
+  const hs = hostProcessSystem(() => cur, folder);
+  const image = { v: "" };
+  const names = new Map;
+  const base = () => containerRunner(hs.system, { image: image.v, root: S.root, session });
+  const checkImage = imageChecker(hs.system);
+  const runner = {
+    name: "container",
+    async check() {
+      const problem = await checkImage(image.v);
+      if (problem && toldImage !== problem) {
+        toldImage = problem;
+        cur?.ui.toast(problem);
+      }
+      if (!problem)
+        toldImage = "";
+      return problem;
+    },
+    command(a) {
+      const c = base().command(a);
+      const at3 = c.argv.indexOf("--name");
+      if (at3 > 0)
+        names.set(a.name, { prog: c.argv[0], name: c.argv[at3 + 1] });
+      return c;
+    },
+    result: (out) => base().result(out),
+    cleanup: (all) => base().cleanup?.(all)
+  };
+  const agents2 = processAgents(runner, (id, end2) => {
+    for (const d of end2.denied ?? [])
+      cur.ui.log(`${id}: its permission rules refused ${d}`, { to: "debug" });
+    agentFinished(cur, id, end2);
+  }, { system: hs.system, record: { fs: { read: (p) => cur.fs.read(p), write: (p, t) => cur.fs.write(p, t) }, file: () => `${S.root}/${S.N.dir}/${PROCESSES_FILE}` } });
+  return { agents: agents2, runner, settle: hs.settle, sys: hs.system, image, names, cleaned: false };
+}
+async function check2(inst, host) {
+  const problem = (text) => {
+    if (told !== text) {
+      told = text;
+      host.ui.toast(text);
+    }
+    throw new Error(text);
+  };
+  const login = await host.env("CLAUDE_CODE_OAUTH_TOKEN").catch(() => {
+    return;
+  }) || await host.env("ANTHROPIC_API_KEY").catch(() => {
+    return;
+  });
+  if (!login)
+    return problem(NO_LOGIN_TEXT);
+  const prog = await inst.settle(() => containerProgram(inst.sys));
+  const ok = (await host.run([prog, "info"], { timeoutMs: 30000 }).catch(() => {
+    return;
+  }))?.exitCode === 0;
+  if (!ok)
+    return problem(NO_PROGRAM_TEXT);
+  told = "";
+}
+function adoptContainerAgents(host) {
+  cur = host;
+  if (adopted.has(host) || host.agents.stopLeftovers)
+    return;
+  adopted.add(host);
+  const inner = host.agents;
+  const mine = (id) => id.startsWith(ID_START);
+  const ensure = async () => {
+    if (!instance) {
+      session = await host.session.id().catch(() => "");
+      instance = make();
+    }
+    return instance;
+  };
+  host.agents = {
+    ...inner,
+    async spawn(a) {
+      const image = S.container;
+      if (!image)
+        return inner.spawn(a);
+      const inst = await ensure();
+      inst.image.v = image;
+      await check2(inst, host);
+      const input = { ...a, cwd: a.cwd ?? S.root };
+      await inst.settle(() => inst.runner.command(input));
+      return inst.agents.spawn(input);
+    },
+    async list() {
+      const got = await inner.list();
+      return instance ? [...got, ...await instance.agents.list()] : got;
+    },
+    async send(id, text) {
+      if (mine(id))
+        return instance?.agents.send(id, text);
+      return inner.send(id, text);
+    },
+    async stop(id, text) {
+      if (!mine(id))
+        return inner.stop(id, text);
+      const inst = instance;
+      if (!inst)
+        return;
+      const agent = (await inst.agents.list()).find((x) => x.id === id);
+      await inst.agents.stop(id, text);
+      const c = agent?.name ? inst.names.get(agent.name) : undefined;
+      if (c)
+        await host.run([c.prog, "rm", "-f", c.name], { timeoutMs: 30000 }).catch(() => {
+          return;
+        });
+      return;
+    },
+    ...inner.followUp ? {
+      followUp: async (id, text) => {
+        if (mine(id))
+          throw new Error("an agent in a container takes no follow-up");
+        return inner.followUp(id, text);
+      }
+    } : {},
+    async stopLeftovers() {
+      const image = S.container;
+      if (!instance && !image)
+        return [];
+      const inst = await ensure();
+      if (!inst.cleaned) {
+        inst.cleaned = true;
+        await inst.settle(() => inst.runner.cleanup?.(true));
+      }
+      return inst.agents.stopLeftovers();
+    }
+  };
+}
+nameHooks.adopt = adoptContainerAgents;
+async function stopContainerAgents() {
+  const inst = instance;
+  if (!inst)
+    return;
+  await inst.agents.stopAll().catch(() => {
+    return;
+  });
+  await inst.settle(() => inst.runner.cleanup?.()).catch(() => {
+    return;
+  });
+}
+
 // hooks/app/update-check.ts
 var PLUGIN_URL = "https://raw.githubusercontent.com/kourgeorge/symcc/main/.claude-plugin/marketplace.json";
 var TIMEOUT_MS = 5000;
@@ -22560,6 +23367,7 @@ async function sessionEnd(host) {
   S.watchdog = null;
   S.beat?.cancel();
   S.beat = null;
+  await stopContainerAgents();
   if (!S.guardOnly)
     await releaseLead(host);
 }
@@ -22928,8 +23736,8 @@ function toolCallFailed(host, tool, agentId, error) {
     return { deny };
   return isSymccTool(tool) ? { result: `error: ${S.N.name} couldn't run this tool: ${guardReason(error?.kind, error?.message)}` } : null;
 }
-async function toolCheck(host, agentId, touch, cwd, kindOf2) {
-  return agentId ? await checkEdit(host, agentId, touch, cwd, kindOf2) : undefined;
+async function toolCheck(host, agentId, touch, kindOf2) {
+  return agentId ? await checkEdit(host, agentId, touch, kindOf2) : undefined;
 }
 function toolCheckFailed(host, agentId, error) {
   return guardFailed(host, "tool.check", agentId, error);
@@ -22965,7 +23773,7 @@ var SYMCC_SOURCE = "automation-symcc";
 var NOT_JOINED = "symcc's Copilot extension has not joined its session yet";
 var leadSend = (text, how) => ({ prompt: text, mode: how?.urgent ? "immediate" : "enqueue", source: SYMCC_SOURCE });
 var LEAD_LOGS = "Copilot's session log";
-function leadCalls(jsonl, session) {
+function leadCalls(jsonl, session2) {
   const byId2 = new Map;
   for (const line of String(jsonl ?? "").split(`
 `)) {
@@ -22981,7 +23789,7 @@ function leadCalls(jsonl, session) {
     if (o.agentId || d.agentId || u.agentId)
       continue;
     const src = d.sourceSessionId ?? u.sourceSessionId;
-    if (typeof src === "string" && src && src !== session)
+    if (typeof src === "string" && src && src !== session2)
       continue;
     const tokens = cleanTokens({ input: u.inputTokens, output: u.outputTokens, cache_read: u.cacheReadTokens, cache_write: u.cacheWriteTokens });
     const acc = u.accounting;
@@ -22989,34 +23797,34 @@ function leadCalls(jsonl, session) {
     const atMs = Date.parse(typeof o.timestamp === "string" ? o.timestamp : "");
     if (!tokens || !id || !Number.isFinite(atMs))
       continue;
-    byId2.set(id, { id, atMs, session, tokens, from: LEAD_LOGS });
+    byId2.set(id, { id, atMs, session: session2, tokens, from: LEAD_LOGS });
   }
   return [...byId2.values()];
 }
-async function leadUsage($, session) {
+async function leadUsage($, session2) {
   const home = await $.env("HOME") || await $.env("USERPROFILE");
-  if (!home || !session)
+  if (!home || !session2)
     return { leadProblem: "can't find Copilot's session log (no session or HOME)" };
-  const path2 = `${home}/.copilot/session-state/${session}/events.jsonl`;
+  const path2 = `${home}/.copilot/session-state/${session2}/events.jsonl`;
   const text = await $.fs.read(path2).catch(() => null);
   if (text === null)
     return { leadProblem: `no session log at ${shortHome(path2, home)}` };
-  const lead2 = leadCalls(text, session);
+  const lead2 = leadCalls(text, session2);
   return { lead: lead2, leadSessions: lead2.length ? 1 : 0, leadFrom: LEAD_LOGS };
 }
-function copilotLead(session, sent = () => {
+function copilotLead(session2, sent = () => {
   return;
 }, files) {
   return {
     async send(text, how) {
-      const s = session();
+      const s = session2();
       if (!s)
         throw new Error(NOT_JOINED);
       const msg = leadSend(text, how);
       sent(msg.prompt);
       return s.send(msg);
     },
-    usage: async () => files ? leadUsage(files, session()?.sessionId) : {}
+    usage: async () => files ? leadUsage(files, session2()?.sessionId) : {}
   };
 }
 
@@ -23135,12 +23943,11 @@ function patchOddHeader(text) {
 }
 var patchOddText = "Refused: symcc can't read this patch's file names safely; remove control characters (like \\r) and odd line breaks from its '***' lines.";
 var str2 = (v) => typeof v === "string" ? v : "";
-var quoted2 = (parts) => parts.map((s) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`).join(" ");
 function commandOf(v) {
   if (typeof v === "string")
     return v;
   if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string"))
-    return quoted2(v);
+    return v.map(shellQuote).join(" ");
   return "";
 }
 function argsObject(args) {
@@ -23198,7 +24005,6 @@ ${command}`;
 exec bash -c ${shQuote(command)}
 ) </dev/null`;
 }
-var shQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
 var psQuote = (s) => `'${s.replace(/['‘’‚‛]/g, (m) => m + m)}'`;
 function utf16Base64(s) {
   const bytes = [];
@@ -23240,7 +24046,7 @@ async function preToolUse(host, dir, agentId, input, kindOf2) {
     if (agentId && tool === "apply_patch" && !touches.length)
       return deny(patchNoFilesText);
     for (const touch of touches) {
-      const why = await toolCheck(host, agentId, touch, dir, kindOf2);
+      const why = await toolCheck(host, agentId, touch, kindOf2);
       if (why)
         return deny(why);
     }
@@ -23312,13 +24118,13 @@ function copilotCommandList(host) {
     main.description = `Show the ${S.N.name} board as text in the chat: tasks and scouts; tasks lists the open tasks, status shows the Live tab as text, html writes the board as a web page and opens it`;
   return list2;
 }
-function copilotCommands(host, session) {
+function copilotCommands(host, session2) {
   return copilotCommandList(host).map((c) => ({
     name: c.name,
     description: c.description,
     async handler(ctx) {
       useName(host);
-      const s = session();
+      const s = session2();
       if (!s)
         return;
       const answer = await runCommand(host, c.name, (ctx.args ?? "").trim()).catch((err) => ({ text: `${S.N.name}: /${c.name} failed: ${err?.message ?? err}`, isTextDisplayOnly: true }));
@@ -23481,9 +24287,9 @@ function copilotAgents(o) {
       let id;
       const symccTools = copilotAgentTools(host, a.kind, () => id);
       const model = copilotModel(a.model, models);
-      let session;
+      let session2;
       try {
-        session = await client.createSession({
+        session2 = await client.createSession({
           workingDirectory: cwd,
           ...model ? { model } : {},
           systemMessage: { mode: "append", content: agentSystemPrompt(a, name) },
@@ -23505,10 +24311,10 @@ function copilotAgents(o) {
         });
         throw err;
       }
-      id = session.sessionId;
-      const r = { id, kind: a.kind === "worker" ? "worker" : "scout", status: "pending", name: a.name, description: a.description, client, session, answer: "" };
+      id = session2.sessionId;
+      const r = { id, kind: a.kind === "worker" ? "worker" : "scout", status: "pending", name: a.name, description: a.description, client, session: session2, answer: "" };
       runs2.set(id, r);
-      r.off = session.on((e) => onEvent(r, e));
+      r.off = session2.on((e) => onEvent(r, e));
       log(`${a.kind} ${a.name}: Copilot session ${id} in ${cwd}${model ? ` on ${model}` : ""}`);
       run2(r, a);
       return { agentId: id };

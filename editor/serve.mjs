@@ -360,8 +360,8 @@ var require_errors = __commonJS({
         this.name = "UndiciError";
         this.code = "UND_ERR";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kUndiciError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kUndiciError] === true;
       }
       get [kUndiciError]() {
         return true;
@@ -375,8 +375,8 @@ var require_errors = __commonJS({
         this.message = message || "Connect Timeout Error";
         this.code = "UND_ERR_CONNECT_TIMEOUT";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kConnectTimeoutError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kConnectTimeoutError] === true;
       }
       get [kConnectTimeoutError]() {
         return true;
@@ -390,8 +390,8 @@ var require_errors = __commonJS({
         this.message = message || "Headers Timeout Error";
         this.code = "UND_ERR_HEADERS_TIMEOUT";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kHeadersTimeoutError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kHeadersTimeoutError] === true;
       }
       get [kHeadersTimeoutError]() {
         return true;
@@ -405,8 +405,8 @@ var require_errors = __commonJS({
         this.message = message || "Headers Overflow Error";
         this.code = "UND_ERR_HEADERS_OVERFLOW";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kHeadersOverflowError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kHeadersOverflowError] === true;
       }
       get [kHeadersOverflowError]() {
         return true;
@@ -420,8 +420,8 @@ var require_errors = __commonJS({
         this.message = message || "Body Timeout Error";
         this.code = "UND_ERR_BODY_TIMEOUT";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kBodyTimeoutError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kBodyTimeoutError] === true;
       }
       get [kBodyTimeoutError]() {
         return true;
@@ -435,8 +435,8 @@ var require_errors = __commonJS({
         this.message = message || "Invalid Argument Error";
         this.code = "UND_ERR_INVALID_ARG";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kInvalidArgumentError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kInvalidArgumentError] === true;
       }
       get [kInvalidArgumentError]() {
         return true;
@@ -450,8 +450,8 @@ var require_errors = __commonJS({
         this.message = message || "Invalid Return Value Error";
         this.code = "UND_ERR_INVALID_RETURN_VALUE";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kInvalidReturnValueError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kInvalidReturnValueError] === true;
       }
       get [kInvalidReturnValueError]() {
         return true;
@@ -465,8 +465,8 @@ var require_errors = __commonJS({
         this.message = message || "The operation was aborted";
         this.code = "UND_ERR_ABORT";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kAbortError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kAbortError] === true;
       }
       get [kAbortError]() {
         return true;
@@ -480,8 +480,8 @@ var require_errors = __commonJS({
         this.message = message || "Request aborted";
         this.code = "UND_ERR_ABORTED";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kRequestAbortedError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kRequestAbortedError] === true;
       }
       get [kRequestAbortedError]() {
         return true;
@@ -495,8 +495,8 @@ var require_errors = __commonJS({
         this.message = message || "Request information";
         this.code = "UND_ERR_INFO";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kInformationalError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kInformationalError] === true;
       }
       get [kInformationalError]() {
         return true;
@@ -510,8 +510,8 @@ var require_errors = __commonJS({
         this.message = message || "Request body length does not match content-length header";
         this.code = "UND_ERR_REQ_CONTENT_LENGTH_MISMATCH";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kRequestContentLengthMismatchError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kRequestContentLengthMismatchError] === true;
       }
       get [kRequestContentLengthMismatchError]() {
         return true;
@@ -525,8 +525,8 @@ var require_errors = __commonJS({
         this.message = message || "Response body length does not match content-length header";
         this.code = "UND_ERR_RES_CONTENT_LENGTH_MISMATCH";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kResponseContentLengthMismatchError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kResponseContentLengthMismatchError] === true;
       }
       get [kResponseContentLengthMismatchError]() {
         return true;
@@ -540,8 +540,8 @@ var require_errors = __commonJS({
         this.message = message || "The client is destroyed";
         this.code = "UND_ERR_DESTROYED";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kClientDestroyedError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kClientDestroyedError] === true;
       }
       get [kClientDestroyedError]() {
         return true;
@@ -555,8 +555,8 @@ var require_errors = __commonJS({
         this.message = message || "The client is closed";
         this.code = "UND_ERR_CLOSED";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kClientClosedError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kClientClosedError] === true;
       }
       get [kClientClosedError]() {
         return true;
@@ -571,8 +571,8 @@ var require_errors = __commonJS({
         this.code = "UND_ERR_SOCKET";
         this.socket = socket;
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kSocketError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kSocketError] === true;
       }
       get [kSocketError]() {
         return true;
@@ -586,8 +586,8 @@ var require_errors = __commonJS({
         this.message = message || "Not supported error";
         this.code = "UND_ERR_NOT_SUPPORTED";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kNotSupportedError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kNotSupportedError] === true;
       }
       get [kNotSupportedError]() {
         return true;
@@ -601,8 +601,8 @@ var require_errors = __commonJS({
         this.message = message || "No upstream has been added to the BalancedPool";
         this.code = "UND_ERR_BPL_MISSING_UPSTREAM";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kBalancedPoolMissingUpstreamError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kBalancedPoolMissingUpstreamError] === true;
       }
       get [kBalancedPoolMissingUpstreamError]() {
         return true;
@@ -616,8 +616,8 @@ var require_errors = __commonJS({
         this.code = code ? `HPE_${code}` : void 0;
         this.data = data ? data.toString() : void 0;
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kHTTPParserError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kHTTPParserError] === true;
       }
       get [kHTTPParserError]() {
         return true;
@@ -631,8 +631,8 @@ var require_errors = __commonJS({
         this.message = message || "Response content exceeded max size";
         this.code = "UND_ERR_RES_EXCEEDED_MAX_SIZE";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kResponseExceededMaxSizeError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kResponseExceededMaxSizeError] === true;
       }
       get [kResponseExceededMaxSizeError]() {
         return true;
@@ -649,8 +649,8 @@ var require_errors = __commonJS({
         this.data = data;
         this.headers = headers;
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kRequestRetryError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kRequestRetryError] === true;
       }
       get [kRequestRetryError]() {
         return true;
@@ -667,8 +667,8 @@ var require_errors = __commonJS({
         this.body = body;
         this.headers = headers;
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kResponseError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kResponseError] === true;
       }
       get [kResponseError]() {
         return true;
@@ -683,8 +683,8 @@ var require_errors = __commonJS({
         this.code = "UND_ERR_PRX_TLS";
         this.cause = cause;
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kSecureProxyConnectionError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kSecureProxyConnectionError] === true;
       }
       get [kSecureProxyConnectionError]() {
         return true;
@@ -698,8 +698,8 @@ var require_errors = __commonJS({
         this.message = message || "Maximum allowed origins reached";
         this.code = "UND_ERR_MAX_ORIGINS_REACHED";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kMaxOriginsReachedError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kMaxOriginsReachedError] === true;
       }
       get [kMaxOriginsReachedError]() {
         return true;
@@ -721,8 +721,8 @@ var require_errors = __commonJS({
         this.message = message || "Max decompressed message size exceeded";
         this.code = "UND_ERR_WS_MESSAGE_SIZE_EXCEEDED";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kMessageSizeExceededError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kMessageSizeExceededError] === true;
       }
       get [kMessageSizeExceededError]() {
         return true;
@@ -2913,7 +2913,7 @@ var require_connect = __commonJS({
         const ref = this._sessionCache.get(sessionKey);
         return ref ? ref.deref() : null;
       }
-      set(sessionKey, session) {
+      set(sessionKey, session2) {
         if (this._maxCachedSessions === 0) {
           return;
         }
@@ -2935,8 +2935,8 @@ var require_connect = __commonJS({
             }
           }
         }
-        this._sessionCache.set(sessionKey, new WeakRef(session));
-        this._sessionRegistry.register(session, sessionKey);
+        this._sessionCache.set(sessionKey, new WeakRef(session2));
+        this._sessionRegistry.register(session2, sessionKey);
       }
     };
     function buildConnector({ allowH2, useH2c, maxCachedSessions, socketPath, timeout, session: customSession, ...opts }) {
@@ -2956,14 +2956,14 @@ var require_connect = __commonJS({
           servername = servername || options.servername || util.getServerName(host) || null;
           const sessionKey = servername || hostname;
           assert(sessionKey);
-          const session = customSession || sessionCache.get(sessionKey) || null;
+          const session2 = customSession || sessionCache.get(sessionKey) || null;
           port = port || 443;
           socket = tls.connect({
             highWaterMark: 16384,
             // TLS in node can't have bigger HWM anyway...
             ...options,
             servername,
-            session,
+            session: session2,
             localAddress,
             ALPNProtocols: allowH2 ? ["http/1.1", "h2"] : ["http/1.1"],
             socket: httpSocket,
@@ -2971,8 +2971,8 @@ var require_connect = __commonJS({
             port,
             host: hostname
           });
-          socket.on("session", function(session2) {
-            sessionCache.set(sessionKey, session2);
+          socket.on("session", function(session3) {
+            sessionCache.set(sessionKey, session3);
           });
         } else {
           assert(!httpSocket, "httpSocket can only be sent on TLS update");
@@ -4459,9 +4459,9 @@ var require_runtime_features = __commonJS({
         return result;
       }
     };
-    var instance = new RuntimeFeatures();
-    module.exports.runtimeFeatures = instance;
-    module.exports.default = instance;
+    var instance2 = new RuntimeFeatures();
+    module.exports.runtimeFeatures = instance2;
+    module.exports.default = instance2;
   }
 });
 
@@ -6518,7 +6518,7 @@ Content-Type: ${value.type || "application/octet-stream"}\r
         source: body.source
       };
     }
-    function bodyMixinMethods(instance, getInternalState) {
+    function bodyMixinMethods(instance2, getInternalState) {
       const methods = {
         blob() {
           return consumeBody(this, (bytes) => {
@@ -6529,18 +6529,18 @@ Content-Type: ${value.type || "application/octet-stream"}\r
               mimeType = serializeAMimeType(mimeType);
             }
             return new Blob([bytes], { type: mimeType });
-          }, instance, getInternalState);
+          }, instance2, getInternalState);
         },
         arrayBuffer() {
           return consumeBody(this, (bytes) => {
             return new Uint8Array(bytes).buffer;
-          }, instance, getInternalState);
+          }, instance2, getInternalState);
         },
         text() {
-          return consumeBody(this, utf8DecodeBytes, instance, getInternalState);
+          return consumeBody(this, utf8DecodeBytes, instance2, getInternalState);
         },
         json() {
-          return consumeBody(this, parseJSONFromBytes, instance, getInternalState);
+          return consumeBody(this, parseJSONFromBytes, instance2, getInternalState);
         },
         formData() {
           return consumeBody(this, (value) => {
@@ -6566,12 +6566,12 @@ Content-Type: ${value.type || "application/octet-stream"}\r
             throw new TypeError(
               'Content-Type was not one of "multipart/form-data" or "application/x-www-form-urlencoded".'
             );
-          }, instance, getInternalState);
+          }, instance2, getInternalState);
         },
         bytes() {
           return consumeBody(this, (bytes) => {
             return new Uint8Array(bytes);
-          }, instance, getInternalState);
+          }, instance2, getInternalState);
         }
       };
       return methods;
@@ -6579,9 +6579,9 @@ Content-Type: ${value.type || "application/octet-stream"}\r
     function mixinBody(prototype, getInternalState) {
       Object.assign(prototype.prototype, bodyMixinMethods(prototype, getInternalState));
     }
-    function consumeBody(object, convertBytesToJSValue, instance, getInternalState) {
+    function consumeBody(object, convertBytesToJSValue, instance2, getInternalState) {
       try {
-        webidl.brandCheck(object, instance);
+        webidl.brandCheck(object, instance2);
       } catch (e) {
         return Promise.reject(e);
       }
@@ -8004,7 +8004,7 @@ var require_client_h2 = __commonJS({
       client[kSocket] = socket;
       const http2InitialWindowSize = client[kHTTP2InitialWindowSize];
       const http2ConnectionWindowSize = client[kHTTP2ConnectionWindowSize];
-      const session = http2.connect(client[kUrl], {
+      const session2 = http2.connect(client[kUrl], {
         createConnection: () => socket,
         peerMaxConcurrentStreams: client[kMaxConcurrentStreams],
         settings: {
@@ -8014,28 +8014,28 @@ var require_client_h2 = __commonJS({
         }
       });
       client[kSocket] = socket;
-      session[kOpenStreams] = 0;
-      session[kClient] = client;
-      session[kSocket] = socket;
-      session[kHTTP2SessionState] = {
+      session2[kOpenStreams] = 0;
+      session2[kClient] = client;
+      session2[kSocket] = socket;
+      session2[kHTTP2SessionState] = {
         ping: {
-          interval: client[kPingInterval] === 0 ? null : setInterval(onHttp2SendPing, client[kPingInterval], session).unref()
+          interval: client[kPingInterval] === 0 ? null : setInterval(onHttp2SendPing, client[kPingInterval], session2).unref()
         }
       };
-      session[kEnableConnectProtocol] = false;
-      session[kRemoteSettings] = false;
+      session2[kEnableConnectProtocol] = false;
+      session2[kRemoteSettings] = false;
       if (http2ConnectionWindowSize) {
-        util.addListener(session, "connect", applyConnectionWindowSize.bind(session, http2ConnectionWindowSize));
+        util.addListener(session2, "connect", applyConnectionWindowSize.bind(session2, http2ConnectionWindowSize));
       }
-      util.addListener(session, "error", onHttp2SessionError);
-      util.addListener(session, "frameError", onHttp2FrameError);
-      util.addListener(session, "end", onHttp2SessionEnd);
-      util.addListener(session, "goaway", onHttp2SessionGoAway);
-      util.addListener(session, "close", onHttp2SessionClose);
-      util.addListener(session, "remoteSettings", onHttp2RemoteSettings);
-      session.unref();
-      client[kHTTP2Session] = session;
-      socket[kHTTP2Session] = session;
+      util.addListener(session2, "error", onHttp2SessionError);
+      util.addListener(session2, "frameError", onHttp2FrameError);
+      util.addListener(session2, "end", onHttp2SessionEnd);
+      util.addListener(session2, "goaway", onHttp2SessionGoAway);
+      util.addListener(session2, "close", onHttp2SessionClose);
+      util.addListener(session2, "remoteSettings", onHttp2RemoteSettings);
+      session2.unref();
+      client[kHTTP2Session] = session2;
+      socket[kHTTP2Session] = session2;
       util.addListener(socket, "error", onHttp2SocketError);
       util.addListener(socket, "end", onHttp2SocketEnd);
       util.addListener(socket, "close", onHttp2SocketClose);
@@ -8082,10 +8082,10 @@ var require_client_h2 = __commonJS({
           if (request != null) {
             if (client[kRunning] > 0) {
               if (request.idempotent === false) return true;
-              if ((request.upgrade === "websocket" || request.method === "CONNECT") && session[kRemoteSettings] === false) return true;
+              if ((request.upgrade === "websocket" || request.method === "CONNECT") && session2[kRemoteSettings] === false) return true;
               if (util.bodyLength(request.body) !== 0 && (util.isStream(request.body) || util.isAsyncIterable(request.body) || util.isFormDataLike(request.body))) return true;
             } else {
-              return (request.upgrade === "websocket" || request.method === "CONNECT") && session[kRemoteSettings] === false;
+              return (request.upgrade === "websocket" || request.method === "CONNECT") && session2[kRemoteSettings] === false;
             }
           }
           return false;
@@ -8124,14 +8124,14 @@ var require_client_h2 = __commonJS({
       this[kRemoteSettings] = true;
       this[kClient][kResume]();
     }
-    function onHttp2SendPing(session) {
-      const state = session[kHTTP2SessionState];
-      if ((session.closed || session.destroyed) && state.ping.interval != null) {
+    function onHttp2SendPing(session2) {
+      const state = session2[kHTTP2SessionState];
+      if ((session2.closed || session2.destroyed) && state.ping.interval != null) {
         clearInterval(state.ping.interval);
         state.ping.interval = null;
         return;
       }
-      session.ping(onPing.bind(session));
+      session2.ping(onPing.bind(session2));
       function onPing(err, duration) {
         const client = this[kClient];
         const socket = this[kClient];
@@ -8249,7 +8249,7 @@ var require_client_h2 = __commonJS({
     function writeH2(client, request) {
       const headersTimeout = request.headersTimeout ?? client[kHeadersTimeout];
       const bodyTimeout = request.bodyTimeout ?? client[kBodyTimeout];
-      const session = client[kHTTP2Session];
+      const session2 = client[kHTTP2Session];
       const { method, path: path2, host, upgrade, expectContinue, signal: signal2, protocol, headers: reqHeaders } = request;
       let { body } = request;
       if (upgrade != null && upgrade !== "websocket") {
@@ -8310,11 +8310,11 @@ var require_client_h2 = __commonJS({
         return false;
       }
       if (upgrade || method === "CONNECT") {
-        session.ref();
+        session2.ref();
         if (upgrade === "websocket") {
-          if (session[kEnableConnectProtocol] === false) {
+          if (session2[kEnableConnectProtocol] === false) {
             util.errorRequest(client, request, new InformationalError("HTTP/2: Extended CONNECT protocol not supported by server"));
-            session.unref();
+            session2.unref();
             return false;
           }
           headers[HTTP2_HEADER_METHOD] = "CONNECT";
@@ -8325,9 +8325,9 @@ var require_client_h2 = __commonJS({
           } else {
             headers[HTTP2_HEADER_SCHEME] = protocol === "http:" ? "http" : "https";
           }
-          stream = session.request(headers, { endStream: false, signal: signal2 });
+          stream = session2.request(headers, { endStream: false, signal: signal2 });
           stream[kHTTP2Stream] = true;
-          ++session[kOpenStreams];
+          ++session2[kOpenStreams];
           stream.once("response", (headers2, _flags) => {
             const { [HTTP2_HEADER_STATUS]: statusCode, ...realHeaders } = headers2;
             try {
@@ -8344,15 +8344,15 @@ var require_client_h2 = __commonJS({
             }
           });
           stream.once("close", () => {
-            session[kOpenStreams] -= 1;
-            if (session[kOpenStreams] === 0) session.unref();
+            session2[kOpenStreams] -= 1;
+            if (session2[kOpenStreams] === 0) session2.unref();
           });
           stream.setTimeout(headersTimeout);
           return true;
         }
-        stream = session.request(headers, { endStream: false, signal: signal2 });
+        stream = session2.request(headers, { endStream: false, signal: signal2 });
         stream[kHTTP2Stream] = true;
-        ++session[kOpenStreams];
+        ++session2[kOpenStreams];
         stream.on("response", (headers2) => {
           const { [HTTP2_HEADER_STATUS]: statusCode, ...realHeaders } = headers2;
           try {
@@ -8365,8 +8365,8 @@ var require_client_h2 = __commonJS({
         });
         stream.on("error", abort);
         stream.once("close", () => {
-          session[kOpenStreams] -= 1;
-          if (session[kOpenStreams] === 0) session.unref();
+          session2[kOpenStreams] -= 1;
+          if (session2[kOpenStreams] === 0) session2.unref();
         });
         stream.setTimeout(headersTimeout);
         return true;
@@ -8402,30 +8402,30 @@ var require_client_h2 = __commonJS({
         assert(body || contentLength === 0, "no body must not have content length");
         headers[HTTP2_HEADER_CONTENT_LENGTH] = `${contentLength}`;
       }
-      session.ref();
+      session2.ref();
       if (channels.sendHeaders.hasSubscribers) {
         let header = "";
         for (const key in headers) {
           header += `${key}: ${headers[key]}\r
 `;
         }
-        channels.sendHeaders.publish({ request, headers: header, socket: session[kSocket] });
+        channels.sendHeaders.publish({ request, headers: header, socket: session2[kSocket] });
       }
       const shouldEndStream = method === "GET" || method === "HEAD" || body === null;
       if (expectContinue) {
         headers[HTTP2_HEADER_EXPECT] = "100-continue";
-        stream = session.request(headers, { endStream: shouldEndStream, signal: signal2 });
+        stream = session2.request(headers, { endStream: shouldEndStream, signal: signal2 });
         stream[kHTTP2Stream] = true;
         stream.once("continue", writeBodyH2);
       } else {
-        stream = session.request(headers, {
+        stream = session2.request(headers, {
           endStream: shouldEndStream,
           signal: signal2
         });
         stream[kHTTP2Stream] = true;
         writeBodyH2();
       }
-      ++session[kOpenStreams];
+      ++session2[kOpenStreams];
       stream.setTimeout(headersTimeout);
       let responseReceived = false;
       stream.once("response", (headers2) => {
@@ -8465,9 +8465,9 @@ var require_client_h2 = __commonJS({
       });
       stream.once("close", () => {
         stream.removeAllListeners("data");
-        session[kOpenStreams] -= 1;
-        if (session[kOpenStreams] === 0) {
-          session.unref();
+        session2[kOpenStreams] -= 1;
+        if (session2[kOpenStreams] === 0) {
+          session2.unref();
         }
         if (!request.aborted && !request.completed) {
           abort(new InformationalError("HTTP/2: stream closed before the response was complete"));
@@ -8487,9 +8487,9 @@ var require_client_h2 = __commonJS({
       stream.on("timeout", () => {
         const err = responseReceived ? new BodyTimeoutError(`HTTP/2: "body timeout after ${bodyTimeout}"`) : new HeadersTimeoutError(`HTTP/2: "headers timeout after ${headersTimeout}"`);
         stream.removeAllListeners("data");
-        session[kOpenStreams] -= 1;
-        if (session[kOpenStreams] === 0) {
-          session.unref();
+        session2[kOpenStreams] -= 1;
+        if (session2[kOpenStreams] === 0) {
+          session2.unref();
         }
         abort(err);
       });
@@ -12733,8 +12733,8 @@ var require_mock_errors = __commonJS({
         this.message = message || "The request does not match any registered mock dispatches";
         this.code = "UND_MOCK_ERR_MOCK_NOT_MATCHED";
       }
-      static [Symbol.hasInstance](instance) {
-        return instance && instance[kMockNotMatchedError] === true;
+      static [Symbol.hasInstance](instance2) {
+        return instance2 && instance2[kMockNotMatchedError] === true;
       }
       get [kMockNotMatchedError]() {
         return true;
@@ -15518,14 +15518,14 @@ var require_dns = __commonJS({
         maxItems: interceptorOpts?.maxItems ?? Infinity,
         storage: interceptorOpts?.storage
       };
-      const instance = new DNSInstance(opts);
+      const instance2 = new DNSInstance(opts);
       return (dispatch) => {
         return function dnsInterceptor(origDispatchOpts, handler) {
           const origin = origDispatchOpts.origin.constructor === URL ? origDispatchOpts.origin : new URL(origDispatchOpts.origin);
           if (isIP(origin.hostname) !== 0) {
             return dispatch(origDispatchOpts, handler);
           }
-          instance.runLookup(origin, origDispatchOpts, (err, newOrigin) => {
+          instance2.runLookup(origin, origDispatchOpts, (err, newOrigin) => {
             if (err) {
               return handler.onResponseError(null, err);
             }
@@ -15538,7 +15538,7 @@ var require_dns = __commonJS({
             };
             dispatch(
               dispatchOpts,
-              instance.getHandler(
+              instance2.getHandler(
                 { origin, dispatch, handler, newOrigin },
                 origDispatchOpts
               )
@@ -25358,9 +25358,9 @@ var require_websocketerror = __commonJS({
       }
       return new Proxy(DOMException, {
         construct(target, args, newTarget) {
-          const instance = Reflect.construct(target, args, target);
-          Object.setPrototypeOf(instance, newTarget.prototype);
-          return instance;
+          const instance2 = Reflect.construct(target, args, target);
+          Object.setPrototypeOf(instance2, newTarget.prototype);
+          return instance2;
         }
       });
     }
@@ -42370,8 +42370,8 @@ function isOpenCanvasInstance(value) {
   if (!value || typeof value !== "object") {
     return false;
   }
-  const instance = value;
-  return typeof instance.instanceId === "string" && instance.instanceId.length > 0 && typeof instance.extensionId === "string" && instance.extensionId.length > 0 && typeof instance.canvasId === "string" && instance.canvasId.length > 0;
+  const instance2 = value;
+  return typeof instance2.instanceId === "string" && instance2.instanceId.length > 0 && typeof instance2.extensionId === "string" && instance2.extensionId.length > 0 && typeof instance2.canvasId === "string" && instance2.canvasId.length > 0;
 }
 function assertWorkflowFanoutSize(kind, size) {
   if (size > MAX_WORKFLOW_FANOUT_ITEMS) {
@@ -43580,14 +43580,14 @@ var init_session = __esm({
           (open) => open.instanceId !== instanceId
         );
       }
-      upsertOpenCanvas(instance) {
+      upsertOpenCanvas(instance2) {
         const index = this.openCanvasInstances.findIndex(
-          (open) => open.instanceId === instance.instanceId
+          (open) => open.instanceId === instance2.instanceId
         );
         if (index >= 0) {
-          this.openCanvasInstances[index] = instance;
+          this.openCanvasInstances[index] = instance2;
         } else {
-          this.openCanvasInstances.push(instance);
+          this.openCanvasInstances.push(instance2);
         }
       }
       /**
@@ -46889,7 +46889,7 @@ var init_client = __esm({
           throw new Error("sessionFs.conventions must be either 'windows' or 'posix'");
         }
       }
-      setupSessionFs(session, config2) {
+      setupSessionFs(session2, config2) {
         if (!this.sessionFsConfig) {
           return;
         }
@@ -46898,7 +46898,7 @@ var init_client = __esm({
             "createSessionFsProvider is required in session config when sessionFs is enabled in client options."
           );
         }
-        const provider = config2.state.createSessionFsProvider(session);
+        const provider = config2.state.createSessionFsProvider(session2);
         if (this.sessionFsConfig.capabilities?.sqlite && !provider.sqlite) {
           throw new Error(
             "SessionFsConfig declares capabilities.sqlite but the provider does not implement sqlite."
@@ -46914,7 +46914,7 @@ var init_client = __esm({
             "SessionFsConfig declares capabilities.readFileRange but the provider does not implement readFileRange."
           );
         }
-        session.clientSessionApis.sessionFs = createSessionFsAdapter(provider);
+        session2.clientSessionApis.sessionFs = createSessionFsAdapter(provider);
       }
       setupClientGlobalHandlers() {
         const handlers = {};
@@ -47195,8 +47195,8 @@ var init_client = __esm({
             RUNTIME_SHUTDOWN_TIMEOUT_MS
           );
         });
-        for (const session of activeSessions) {
-          const sessionId = session.sessionId;
+        for (const session2 of activeSessions) {
+          const sessionId = session2.sessionId;
           let lastError = null;
           let attempts = 0;
           for (let attempt = 1; attempt <= 3; attempt++) {
@@ -47207,7 +47207,7 @@ var init_client = __esm({
             attempts = attempt;
             try {
               const outcome = await Promise.race([
-                session.disconnect().then(() => "disconnected"),
+                session2.disconnect().then(() => "disconnected"),
                 sessionCleanupDeadline
               ]);
               if (outcome === "timeout") {
@@ -47239,8 +47239,8 @@ var init_client = __esm({
           }
         }
         clearTimeout(sessionCleanupDeadlineTimer);
-        for (const session of /* @__PURE__ */ new Set([...activeSessions, ...this.sessions.values()])) {
-          session._markDisconnected();
+        for (const session2 of /* @__PURE__ */ new Set([...activeSessions, ...this.sessions.values()])) {
+          session2._markDisconnected();
         }
         this.clearSessionRoutes();
         this.abortPendingShellAuthenticationRequests();
@@ -47466,8 +47466,8 @@ var init_client = __esm({
       async doForceStop() {
         this.forceStopping = true;
         this.disconnectHosts();
-        for (const session of this.sessions.values()) {
-          session._markDisconnected();
+        for (const session2 of this.sessions.values()) {
+          session2._markDisconnected();
         }
         this.clearSessionRoutes();
         this.abortPendingShellAuthenticationRequests();
@@ -47721,7 +47721,7 @@ var init_client = __esm({
        * in empty mode. `skills.includedBuiltinSkills` defaults to `[]`, but callers can
        * explicitly allow selected runtime-bundled skills.
        */
-      async updateSessionOptionsForMode(session, config2) {
+      async updateSessionOptionsForMode(session2, config2) {
         const patch = {};
         if (this.options.mode === "empty") {
           patch.instructions = {
@@ -47752,10 +47752,10 @@ var init_client = __esm({
           return;
         }
         try {
-          await session.rpc.options.update(patch);
+          await session2.rpc.options.update(patch);
         } catch (e) {
           try {
-            await session.disconnect();
+            await session2.disconnect();
           } catch {
           }
           throw e;
@@ -47930,13 +47930,13 @@ var init_client = __esm({
           this.routeSession(sessionId, s);
           return s;
         };
-        let session;
+        let session2;
         let registeredId;
         let uninitializedCloudSessionId;
         let releaseCloudInitialization;
         if (localSessionId !== void 0) {
           try {
-            session = initializeSession(localSessionId);
+            session2 = initializeSession(localSessionId);
             registeredId = localSessionId;
           } catch (error) {
             if (gitHubTokenProviderRegistrationId !== void 0) {
@@ -48137,23 +48137,23 @@ var init_client = __esm({
               `session.create returned sessionId ${returnedSessionId} but the caller requested ${localSessionId}`
             );
           }
-          if (session === void 0) {
+          if (session2 === void 0) {
             uninitializedCloudSessionId = returnedSessionId;
           }
           signal2.throwIfAborted();
-          if (session === void 0) {
+          if (session2 === void 0) {
             releaseCloudInitialization = await this.acquireSessionInitialization(
               returnedSessionId,
               signal2
             );
             signal2.throwIfAborted();
-            session = initializeSession(returnedSessionId);
+            session2 = initializeSession(returnedSessionId);
             registeredId = returnedSessionId;
           }
           this.assignGitHubTokenProvider(gitHubTokenProviderRegistrationId, returnedSessionId);
-          session.setCapabilities(capabilities);
+          session2.setCapabilities(capabilities);
           if (config2.interaction?.autoModeRecovery) {
-            await this.requireAutoModeRecovery(session, connection);
+            await this.requireAutoModeRecovery(session2, connection);
           }
           if (config2.mcp?.onAuthRequest) {
             await connection.sendRequest("session.eventLog.registerInterest", {
@@ -48161,17 +48161,17 @@ var init_client = __esm({
               eventType: "mcp.oauth_required"
             });
           }
-          session["_workspacePath"] = workspacePath;
-          session.setPermissionModeResult(permissionModeResult);
-          await this.updateSessionOptionsForMode(session, config2);
+          session2["_workspacePath"] = workspacePath;
+          session2.setPermissionModeResult(permissionModeResult);
+          await this.updateSessionOptionsForMode(session2, config2);
           signal2.throwIfAborted();
           uninitializedCloudSessionId = void 0;
           this.commitGitHubTokenProvider(returnedSessionId, gitHubTokenProviderRegistrationId);
         } catch (e) {
-          session?._markDisconnected();
-          if (registeredId !== void 0 && session !== void 0) {
+          session2?._markDisconnected();
+          if (registeredId !== void 0 && session2 !== void 0) {
             const current = this.sessions.get(registeredId);
-            if (current === session) {
+            if (current === session2) {
               if (replacedSession && !replacedSession._isDisconnected()) {
                 this.routeSession(registeredId, replacedSession);
               } else {
@@ -48210,17 +48210,17 @@ var init_client = __esm({
         } finally {
           releaseCloudInitialization?.();
         }
-        if (session._isDisconnected()) {
-          this.forgetSession(session);
+        if (session2._isDisconnected()) {
+          this.forgetSession(session2);
         } else {
-          session._setReleaseFromClient(this.forgetSession.bind(this, session));
+          session2._setReleaseFromClient(this.forgetSession.bind(this, session2));
         }
         for (const entry of this.hostHandoffs.values()) {
-          if (entry.requestedSessionId === session.sessionId) {
-            entry.configs.set(session, config2);
+          if (entry.requestedSessionId === session2.sessionId) {
+            entry.configs.set(session2, config2);
           }
         }
-        return session;
+        return session2;
       }
       /**
        * Resumes an existing conversation session by its ID.
@@ -48259,7 +48259,7 @@ var init_client = __esm({
       }
       /** @internal */
       async resumeSessionForExtension(sessionId, config2, contributions = {}, extensionOptions) {
-        const session = await this.resumeSessionInternal(
+        const session2 = await this.resumeSessionInternal(
           sessionId,
           config2,
           contributions,
@@ -48272,7 +48272,7 @@ var init_client = __esm({
             value: () => connection.sendNotification("extension.initialized")
           });
         }
-        return session;
+        return session2;
       }
       async resumeSessionInternal(sessionId, config2, contributions = {}, extensionOptions) {
         config2 = normalizeSessionOptions(config2);
@@ -48317,7 +48317,7 @@ var init_client = __esm({
           sessionId = canonicalId;
           signal2.throwIfAborted();
         }
-        const session = new CopilotSession(
+        const session2 = new CopilotSession(
           sessionId,
           connection,
           void 0,
@@ -48327,51 +48327,51 @@ var init_client = __esm({
             managedSettingsEnabled: config2.github?.fetchManagedSettings === true || config2.policy?.managedSettings !== void 0
           }
         );
-        session.registerTools(config2.tools?.definitions);
-        session.registerCanvases(config2.canvases?.definitions);
-        session.registerCommands(config2.interaction?.commands);
-        session.registerWorkflows(workflows);
+        session2.registerTools(config2.tools?.definitions);
+        session2.registerCanvases(config2.canvases?.definitions);
+        session2.registerCommands(config2.interaction?.commands);
+        session2.registerWorkflows(workflows);
         const { wireProviders: bearerWireProviders, callbacks: bearerTokenCallbacks } = extractBearerTokenProviders(config2.inference?.providers);
         if (bearerTokenCallbacks.size > 0) {
-          session.registerBearerTokenProviders(bearerTokenCallbacks);
+          session2.registerBearerTokenProviders(bearerTokenCallbacks);
         }
-        session.registerPermissionHandler(config2.permissions?.onRequest);
+        session2.registerPermissionHandler(config2.permissions?.onRequest);
         if (config2.interaction?.onUserInputRequest) {
-          session.registerUserInputHandler(config2.interaction?.onUserInputRequest);
+          session2.registerUserInputHandler(config2.interaction?.onUserInputRequest);
         }
         if (config2.interaction?.onShellAuthenticationRequest) {
-          session.registerShellAuthenticationHandler(
+          session2.registerShellAuthenticationHandler(
             config2.interaction?.onShellAuthenticationRequest
           );
         }
         if (config2.interaction?.onElicitationRequest) {
-          session.registerElicitationHandler(config2.interaction?.onElicitationRequest);
+          session2.registerElicitationHandler(config2.interaction?.onElicitationRequest);
         }
         if (config2.interaction?.onExitPlanModeRequest) {
-          session.registerExitPlanModeHandler(config2.interaction?.onExitPlanModeRequest);
+          session2.registerExitPlanModeHandler(config2.interaction?.onExitPlanModeRequest);
         }
         if (config2.interaction?.onAutoModeSwitchRequest) {
-          session.registerAutoModeSwitchHandler(config2.interaction?.onAutoModeSwitchRequest);
+          session2.registerAutoModeSwitchHandler(config2.interaction?.onAutoModeSwitchRequest);
         }
         if (config2.hooks?.handlers) {
-          session.registerHooks(config2.hooks?.handlers);
+          session2.registerHooks(config2.hooks?.handlers);
         }
         if (config2.skills?.provider) {
-          session.registerSkillProvider(config2.skills?.provider);
+          session2.registerSkillProvider(config2.skills?.provider);
         }
-        session._registerMemoryStore(storeMemory);
+        session2._registerMemoryStore(storeMemory);
         config2 = this.applyModeDefaults(config2);
         const { wirePayload: wireSystemMessage, transformCallbacks } = extractTransformCallbacks(
           config2.systemMessage
         );
         if (transformCallbacks) {
-          session.registerTransformCallbacks(transformCallbacks);
+          session2.registerTransformCallbacks(transformCallbacks);
         }
         if (config2.events?.onEvent) {
-          session.on(config2.events?.onEvent);
+          session2.on(config2.events?.onEvent);
         }
         const toolFilterOptions = this.resolveToolFilterOptions(config2);
-        this.setupSessionFs(session, config2);
+        this.setupSessionFs(session2, config2);
         signal2.throwIfAborted();
         const requestedSessionId = sessionId;
         let replacedRequestedSession;
@@ -48383,7 +48383,7 @@ var init_client = __esm({
           sessionId
         );
         if (gitHubTokenProviderRegistrationId !== void 0) {
-          session._setOnDisconnected(
+          session2._setOnDisconnected(
             () => this.githubTokenProviders.delete(gitHubTokenProviderRegistrationId)
           );
         }
@@ -48395,11 +48395,11 @@ var init_client = __esm({
           signal2.throwIfAborted();
           replacedRequestedSession = this.sessions.get(sessionId);
           replacedSession = replacedRequestedSession;
-          this.routeSession(sessionId, session);
+          this.routeSession(sessionId, session2);
           this.pendingSessionResumes.set(requestedSessionId, {
-            session,
+            session: session2,
             connection,
-            skillProviderSession: config2.skills?.provider ? session : replacedRequestedSession,
+            skillProviderSession: config2.skills?.provider ? session2 : replacedRequestedSession,
             gitHubTokenProviderRegistrationId,
             resolveAliases
           });
@@ -48589,16 +48589,16 @@ var init_client = __esm({
               );
             }
             replacedSession = this.sessions.get(returnedSessionId);
-            if (this.sessions.get(requestedSessionId) === session) {
+            if (this.sessions.get(requestedSessionId) === session2) {
               if (replacedRequestedSession) {
                 this.routeSession(requestedSessionId, replacedRequestedSession);
               } else {
                 this.unrouteSession(requestedSessionId);
               }
             }
-            session._setSessionId(returnedSessionId);
+            session2._setSessionId(returnedSessionId);
             sessionId = returnedSessionId;
-            this.routeSession(sessionId, session);
+            this.routeSession(sessionId, session2);
             this.assignGitHubTokenProvider(gitHubTokenProviderRegistrationId, sessionId);
           }
           signal2.throwIfAborted();
@@ -48618,34 +48618,34 @@ var init_client = __esm({
             transcriptRecovery,
             permissionModeResult
           } = response;
-          session["_workspacePath"] = workspacePath;
-          session.setCapabilities(capabilities);
+          session2["_workspacePath"] = workspacePath;
+          session2.setCapabilities(capabilities);
           if (config2.interaction?.autoModeRecovery) {
-            keepResumedSessionOnRecoveryRejection = replacedSession !== void 0 && session.capabilities.ui?.autoModeRecovery !== true;
+            keepResumedSessionOnRecoveryRejection = replacedSession !== void 0 && session2.capabilities.ui?.autoModeRecovery !== true;
             await this.requireAutoModeRecovery(
-              session,
+              session2,
               connection,
               replacedSession === void 0
             );
           }
-          session.setOpenCanvases(openCanvases ?? []);
-          session.setTranscriptRecovery(transcriptRecovery);
-          session.setPermissionModeResult(permissionModeResult);
+          session2.setOpenCanvases(openCanvases ?? []);
+          session2.setTranscriptRecovery(transcriptRecovery);
+          session2.setPermissionModeResult(permissionModeResult);
           if (config2.mcp?.onAuthRequest) {
             await connection.sendRequest("session.eventLog.registerInterest", {
               sessionId,
               eventType: "mcp.oauth_required"
             });
           }
-          await this.updateSessionOptionsForMode(session, config2);
+          await this.updateSessionOptionsForMode(session2, config2);
           signal2.throwIfAborted();
           this.commitGitHubTokenProvider(sessionId, gitHubTokenProviderRegistrationId);
         } catch (e) {
           if (!keepResumedSessionOnRecoveryRejection) {
-            session._markDisconnected();
+            session2._markDisconnected();
           }
           const current = this.sessions.get(sessionId);
-          if (current === session) {
+          if (current === session2) {
             if (replacedSession && !replacedSession._isDisconnected() && !keepResumedSessionOnRecoveryRejection) {
               this.routeSession(sessionId, replacedSession);
             } else if (!keepResumedSessionOnRecoveryRejection) {
@@ -48663,25 +48663,25 @@ var init_client = __esm({
           }
           throw e;
         } finally {
-          if (this.pendingSessionResumes.get(requestedSessionId)?.session === session) {
+          if (this.pendingSessionResumes.get(requestedSessionId)?.session === session2) {
             this.pendingSessionResumes.delete(requestedSessionId);
           }
           releaseCanonicalInitialization?.();
         }
-        if (session._isDisconnected()) {
-          this.forgetSession(session);
+        if (session2._isDisconnected()) {
+          this.forgetSession(session2);
         } else {
-          session._setReleaseFromClient(this.forgetSession.bind(this, session));
+          session2._setReleaseFromClient(this.forgetSession.bind(this, session2));
         }
         for (const entry of this.hostHandoffs.values()) {
-          if (entry.requestedSessionId === session.sessionId) {
-            entry.configs.set(session, { ...config2, sessionId });
+          if (entry.requestedSessionId === session2.sessionId) {
+            entry.configs.set(session2, { ...config2, sessionId });
           }
         }
-        return session;
+        return session2;
       }
-      async requireAutoModeRecovery(session, connection, detachOnFailure = true) {
-        if (session.capabilities.ui?.autoModeRecovery === true) {
+      async requireAutoModeRecovery(session2, connection, detachOnFailure = true) {
+        if (session2.capabilities.ui?.autoModeRecovery === true) {
           return;
         }
         const error = new Error("The runtime does not support autoModeRecovery");
@@ -48693,7 +48693,7 @@ var init_client = __esm({
           const response = await withTimeout(
             connection.sendRequest(
               "session.detach",
-              { sessionId: session.sessionId },
+              { sessionId: session2.sessionId },
               cancellation.token
             ),
             AUTO_MODE_RECOVERY_CLEANUP_TIMEOUT_MS,
@@ -48704,12 +48704,12 @@ var init_client = __esm({
           }
         } catch (cleanupError) {
           const failure2 = new AggregateError([error, cleanupError], error.message);
-          this.recordFailedAutoModeRecoveryCleanup(connection, session.sessionId, failure2);
+          this.recordFailedAutoModeRecoveryCleanup(connection, session2.sessionId, failure2);
           throw failure2;
         } finally {
           cancellation.cancel();
           cancellation.dispose();
-          session._markDisconnected();
+          session2._markDisconnected();
         }
         throw error;
       }
@@ -48872,11 +48872,11 @@ var init_client = __esm({
         if (entry.session) this.notifyHostSessionReleased(entry);
       }
       notifyHostSessionReleased(entry) {
-        const { session, onReleased } = entry;
+        const { session: session2, onReleased } = entry;
         entry.session = void 0;
-        if (session && onReleased) {
+        if (session2 && onReleased) {
           try {
-            void Promise.resolve(onReleased(session)).catch(() => {
+            void Promise.resolve(onReleased(session2)).catch(() => {
               console.error("AHP session release callback failed");
             });
           } catch {
@@ -48934,15 +48934,15 @@ var init_client = __esm({
             config: config2,
             signal: entry.controller.signal
           });
-        }).then((session) => {
-          entry.session = session;
-          const actual = entry.configs.get(session);
+        }).then((session2) => {
+          entry.session = session2;
+          const actual = entry.configs.get(session2);
           entry.configs.clear();
           if (entry.released) {
             this.notifyHostSessionReleased(entry);
             throw new Error("AHP session handoff ended");
           }
-          if (this.sessions.get(session.sessionId) !== session || session.sessionId !== expected.sessionId) {
+          if (this.sessions.get(session2.sessionId) !== session2 || session2.sessionId !== expected.sessionId) {
             throw new Error(
               "AHP callback must return the requested session from this client"
             );
@@ -48960,7 +48960,7 @@ var init_client = __esm({
               "AHP callback must preserve the supplied session configuration"
             );
           }
-          return { sessionId: session.sessionId };
+          return { sessionId: session2.sessionId };
         });
         try {
           return await Promise.race([materialized, cancelled]);
@@ -49232,12 +49232,12 @@ var init_client = __esm({
         try {
           signal2.throwIfAborted();
           const connection = this.connection;
-          const session = this.sessions.get(sessionId);
+          const session2 = this.sessions.get(sessionId);
           await this.requestSessionDeletion(connection, sessionId);
           signal2.throwIfAborted();
-          if (this.sessions.get(sessionId) === session) {
+          if (this.sessions.get(sessionId) === session2) {
             this.unrouteSession(sessionId);
-            session?._markDisconnected();
+            session2?._markDisconnected();
           }
           this.discardHeldSessionEvents(sessionId);
         } finally {
@@ -49257,9 +49257,9 @@ var init_client = __esm({
         }
       }
       /** Stops tracking a disconnected session unless a later create or resume replaced it. */
-      forgetSession(session) {
-        if (this.sessions.get(session.sessionId) === session) {
-          this.unrouteSession(session.sessionId);
+      forgetSession(session2) {
+        if (this.sessions.get(session2.sessionId) === session2) {
+          this.unrouteSession(session2.sessionId);
         }
       }
       /**
@@ -49310,11 +49310,11 @@ var init_client = __esm({
       async getSessionMetadata(sessionId) {
         const connection = await this.getStartedConnection();
         const response = await connection.sendRequest("session.getMetadata", { sessionId });
-        const { session } = response;
-        if (!session) {
+        const { session: session2 } = response;
+        if (!session2) {
           return void 0;
         }
-        return _CopilotClient.toSessionMetadata(session);
+        return _CopilotClient.toSessionMetadata(session2);
       }
       static toSessionMetadata(raw) {
         const { context } = raw;
@@ -49879,9 +49879,9 @@ stderr: ${stderrOutput}` : ""}`
           async (params) => await this.handleSystemMessageTransform(params)
         );
         registerClientSessionApiHandlers(this.connection, (sessionId) => {
-          const session = this.resolveSessionCallback(sessionId);
-          if (!session) throw new Error(`No session found for sessionId: ${sessionId}`);
-          return session.clientSessionApis;
+          const session2 = this.resolveSessionCallback(sessionId);
+          if (!session2) throw new Error(`No session found for sessionId: ${sessionId}`);
+          return session2.clientSessionApis;
         });
         registerClientGlobalApiHandlers(connection, this.clientGlobalHandlers);
         if (this.options.entra?.tokenProvider) {
@@ -49989,22 +49989,22 @@ stderr: ${stderrOutput}` : ""}`
         this.connection.onRequest(
           "sessionManagement.create",
           async (params, token) => {
-            const session = this.resolveSessionCallback(params.sessionId);
-            if (!session) throw new Error("Session creation owner is unavailable");
-            return await session._handleSessionManagementCreate(params, token);
+            const session2 = this.resolveSessionCallback(params.sessionId);
+            if (!session2) throw new Error("Session creation owner is unavailable");
+            return await session2._handleSessionManagementCreate(params, token);
           }
         );
         this.connection.onRequest(
           "memoryStore.store",
           async (params, token) => {
-            const session = this.sessions.get(params?.sessionId);
-            if (!session) throw new Error("Memory store owner is unavailable");
+            const session2 = this.sessions.get(params?.sessionId);
+            if (!session2) throw new Error("Memory store owner is unavailable");
             const controller = new AbortController();
             this.pendingMemoryStores.add(controller);
             const subscription = token.onCancellationRequested(() => controller.abort());
             if (token.isCancellationRequested) controller.abort();
             try {
-              await session._handleMemoryStore(params, controller.signal);
+              await session2._handleMemoryStore(params, controller.signal);
             } finally {
               this.pendingMemoryStores.delete(controller);
               subscription.dispose();
@@ -50015,11 +50015,11 @@ stderr: ${stderrOutput}` : ""}`
         this.connection.onRequest(
           "skillProvider.read",
           async (params, token) => {
-            const session = this.resolveSkillProviderSession(params);
+            const session2 = this.resolveSkillProviderSession(params);
             if (typeof params.name !== "string") {
               throw new Error("Invalid skillProvider.read payload");
             }
-            return await session._handleSkillProviderRead(params.name, token);
+            return await session2._handleSkillProviderRead(params.name, token);
           }
         );
         const messageWriter = this.messageWriter;
@@ -50036,8 +50036,8 @@ stderr: ${stderrOutput}` : ""}`
           this.connectionClosed = true;
           this.state = "disconnected";
           this.disconnectHosts();
-          for (const session of this.sessions.values()) {
-            session._markDisconnected();
+          for (const session2 of this.sessions.values()) {
+            session2._markDisconnected();
           }
           this.clearSessionRoutes();
           this.abortPendingShellAuthenticationRequests();
@@ -50123,9 +50123,9 @@ stderr: ${stderrOutput}` : ""}`
         }
         const sessionId = notification.sessionId;
         const event = notification.event;
-        const session = this.resolveSessionCallback(sessionId);
-        if (session && !this.claimingSessions.has(session)) {
-          session._dispatchEvent(event);
+        const session2 = this.resolveSessionCallback(sessionId);
+        if (session2 && !this.claimingSessions.has(session2)) {
+          session2._dispatchEvent(event);
         } else if (connection === this.heldSessionEventsConnection) {
           this.holdSessionEvent(sessionId, event);
         }
@@ -50173,8 +50173,8 @@ stderr: ${stderrOutput}` : ""}`
        */
       deliverHeldSessionEvents() {
         for (const [sessionId, events] of [...this.heldSessionEvents]) {
-          const session = this.resolveSessionCallback(sessionId);
-          if (!session || this.claimingSessions.has(session)) continue;
+          const session2 = this.resolveSessionCallback(sessionId);
+          if (!session2 || this.claimingSessions.has(session2)) continue;
           this.heldSessionEvents.delete(sessionId);
           this.heldSessionEventCount -= events.length;
           const held = new Set(events.map((event) => `${event.type}\0${eventRequestId(event)}`));
@@ -50182,7 +50182,7 @@ stderr: ${stderrOutput}` : ""}`
             const settledBy = SETTLED_BY[event.type];
             const requestId = eventRequestId(event);
             const settled = settledBy !== void 0 && requestId !== void 0 && (this.connectionClosed || held.has(`${settledBy}\0${requestId}`));
-            session._dispatchEvent(event, settled);
+            session2._dispatchEvent(event, settled);
           }
         }
       }
@@ -50192,21 +50192,21 @@ stderr: ${stderrOutput}` : ""}`
        * now: a request's completion parsed before registration must be seen
        * before the request is offered to a handler.
        */
-      routeSession(sessionId, session) {
-        this.sessions.set(sessionId, session);
+      routeSession(sessionId, session2) {
+        this.sessions.set(sessionId, session2);
         const connection = this.connection;
         if (!connection || typeof connection.fence !== "function") {
           this.deliverHeldSessionEvents();
           return;
         }
-        this.claimingSessions.set(session, (this.claimingSessions.get(session) ?? 0) + 1);
+        this.claimingSessions.set(session2, (this.claimingSessions.get(session2) ?? 0) + 1);
         connection.fence(() => {
-          const pending2 = (this.claimingSessions.get(session) ?? 0) - 1;
+          const pending2 = (this.claimingSessions.get(session2) ?? 0) - 1;
           if (pending2 > 0) {
-            this.claimingSessions.set(session, pending2);
+            this.claimingSessions.set(session2, pending2);
             return;
           }
-          if (this.claimingSessions.delete(session)) {
+          if (this.claimingSessions.delete(session2)) {
             this.deliverHeldSessionEvents();
           }
         });
@@ -50266,11 +50266,11 @@ stderr: ${stderrOutput}` : ""}`
         if (!params || typeof params.sessionId !== "string" || typeof params.question !== "string") {
           throw new Error("Invalid user input request payload");
         }
-        const session = this.resolveSessionCallback(params.sessionId);
-        if (!session) {
+        const session2 = this.resolveSessionCallback(params.sessionId);
+        if (!session2) {
           throw new Error(`Session not found: ${params.sessionId}`);
         }
-        const result = await session._handleUserInputRequest({
+        const result = await session2._handleUserInputRequest({
           question: params.question,
           choices: params.choices,
           allowFreeform: params.allowFreeform,
@@ -50283,9 +50283,9 @@ stderr: ${stderrOutput}` : ""}`
         if (!params || typeof params.sessionId !== "string" || typeof params.requestId !== "string" || typeof params.program !== "string" || typeof params.prompt !== "string" || !inputKinds.includes(params.inputKind)) {
           return { action: "cancel" };
         }
-        const session = this.sessions.get(params.sessionId);
+        const session2 = this.sessions.get(params.sessionId);
         let pending2 = this.pendingShellAuthenticationRequests.get(params.sessionId);
-        if (!session || pending2?.has(params.requestId)) {
+        if (!session2 || pending2?.has(params.requestId)) {
           return { action: "cancel" };
         }
         if (!pending2) {
@@ -50295,7 +50295,7 @@ stderr: ${stderrOutput}` : ""}`
         const controller = new AbortController();
         pending2.set(params.requestId, controller);
         try {
-          return await session._handleShellAuthenticationRequest(
+          return await session2._handleShellAuthenticationRequest(
             {
               requestId: params.requestId,
               program: params.program,
@@ -50331,11 +50331,11 @@ stderr: ${stderrOutput}` : ""}`
         if (!params || typeof params.sessionId !== "string" || typeof params.summary !== "string" || !Array.isArray(params.actions) || typeof params.recommendedAction !== "string") {
           throw new Error("Invalid exit plan mode request payload");
         }
-        const session = this.resolveSessionCallback(params.sessionId);
-        if (!session) {
+        const session2 = this.resolveSessionCallback(params.sessionId);
+        if (!session2) {
           throw new Error(`Session not found: ${params.sessionId}`);
         }
-        return await session._handleExitPlanModeRequest({
+        return await session2._handleExitPlanModeRequest({
           summary: params.summary,
           planContent: params.planContent,
           actions: params.actions,
@@ -50347,11 +50347,11 @@ stderr: ${stderrOutput}` : ""}`
         if (!params || typeof params.sessionId !== "string") {
           throw new Error("Invalid auto mode switch request payload");
         }
-        const session = this.resolveSessionCallback(params.sessionId);
-        if (!session) {
+        const session2 = this.resolveSessionCallback(params.sessionId);
+        if (!session2) {
           throw new Error(`Session not found: ${params.sessionId}`);
         }
-        const response = await session._handleAutoModeSwitchRequest({
+        const response = await session2._handleAutoModeSwitchRequest({
           errorCode: params.errorCode,
           retryAfterSeconds: params.retryAfterSeconds,
           ...params.autoModeRecovery === void 0 ? {} : { autoModeRecovery: params.autoModeRecovery }
@@ -50362,37 +50362,37 @@ stderr: ${stderrOutput}` : ""}`
         if (!params || typeof params.sessionId !== "string") {
           throw new Error("Invalid skillProvider payload");
         }
-        const session = this.resolveSessionCallback(params.sessionId);
-        if (!session) {
+        const session2 = this.resolveSessionCallback(params.sessionId);
+        if (!session2) {
           throw new Error(`Session not found: ${params.sessionId}`);
         }
         for (const pending2 of this.pendingSessionResumes.values()) {
-          if (pending2.connection === this.connection && pending2.session === session) {
-            return pending2.skillProviderSession ?? this.sessions.get(params.sessionId) ?? session;
+          if (pending2.connection === this.connection && pending2.session === session2) {
+            return pending2.skillProviderSession ?? this.sessions.get(params.sessionId) ?? session2;
           }
         }
-        return session;
+        return session2;
       }
       async handleHooksInvoke(params) {
         if (!params || typeof params.sessionId !== "string" || typeof params.hookType !== "string") {
           throw new Error("Invalid hooks invoke payload");
         }
-        const session = this.resolveSessionCallback(params.sessionId);
-        if (!session) {
+        const session2 = this.resolveSessionCallback(params.sessionId);
+        if (!session2) {
           throw new Error(`Session not found: ${params.sessionId}`);
         }
-        const output = await session._handleHooksInvoke(params.hookType, params.input);
+        const output = await session2._handleHooksInvoke(params.hookType, params.input);
         return { output };
       }
       async handleSystemMessageTransform(params) {
         if (!params || typeof params.sessionId !== "string" || !params.sections || typeof params.sections !== "object") {
           throw new Error("Invalid systemMessage.transform payload");
         }
-        const session = this.resolveSessionCallback(params.sessionId);
-        if (!session) {
+        const session2 = this.resolveSessionCallback(params.sessionId);
+        if (!session2) {
           throw new Error(`Session not found: ${params.sessionId}`);
         }
-        return await session._handleSystemMessageTransform(params.sections);
+        return await session2._handleSystemMessageTransform(params.sections);
       }
     };
   }
@@ -50537,6 +50537,8 @@ var shownPath = (p) => p.replace(/[\u0000-\u001f\u007f-\u009f]/g, "?");
 var squash = (s) => s.replace(/\s+/g, " ").trim();
 var joinWords = (xs, last = "and") => xs.length > 1 ? `${xs.slice(0, -1).join(", ")} ${last} ${xs[xs.length - 1]}` : xs[0] ?? "";
 var quoted = (xs) => xs.map((x) => `"${x}"`);
+var shQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+var shellQuote = (s) => /^[\w./:@%+,-][\w./:@%+,=-]*$/.test(s) ? s : shQuote(s);
 var ellipsis = (s, n) => s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}\u2026`;
 var plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 var num = (id) => Number(id.replace(/\D/g, "")) || 0;
@@ -51000,12 +51002,12 @@ function showValue(v) {
   return "";
 }
 function taskValue(task, path2) {
-  let cur = task;
+  let cur2 = task;
   for (const seg of path2.split(".")) {
-    if (BLOCKED_KEYS.has(seg) || cur === null || typeof cur !== "object" || !Object.hasOwn(cur, seg)) return "";
-    cur = cur[seg];
+    if (BLOCKED_KEYS.has(seg) || cur2 === null || typeof cur2 !== "object" || !Object.hasOwn(cur2, seg)) return "";
+    cur2 = cur2[seg];
   }
-  const s = showValue(cur);
+  const s = showValue(cur2);
   return s.length > TASK_VALUE_MAX ? `${s.slice(0, TASK_VALUE_MAX)}
 \u2026 (cut here)` : s;
 }
@@ -51027,7 +51029,7 @@ Add or update a test that checks your change, unless the change only touches doc
   rules: `Make code changes with the Edit tool; put any throwaway script or note under .scratch/ in your folder (never commit it); /tmp also works.
 Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.
 In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
-Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master, and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
+Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master, and never run a git command that names main or master (not even to switch onto it or merge it; read-only commands, paths after --, --source and --detach are fine), and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
 Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.
 Don't run long commands in the background. Run test commands with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
   done: `Before you hand back, go through the task's "Done when" one item at a time and run each check it names (a test, a grep, a "check whether" line); say in your report how each one was met, or which one wasn't and why. Start your report with a line "Result: done" (the whole job is finished), "Result: partial" (part is left: say what in the Done line) or "Result: blocked" (you could not go on: say why in the Done line). Then one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). The first two lines are kept on the task and shown to the owner.
@@ -51268,6 +51270,7 @@ var ago = (ms3) => {
   return `${plural(d, "day")} ago`;
 };
 var CHANGED_ASK = (tool) => `ask the owner with the ${tool} tool, with options such as "drop it" and "do the new plan: \u2026".`;
+var CHANGED_ASK_NO_TOOLS = 'write the question for the owner in your report, with options such as "drop it" and "do the new plan: \u2026", and stop (you have no tool for it).';
 function changedSinceText(s, tool = "ask_owner") {
   if (!s || s.total <= 0) return null;
   const made = Date.parse(s.created);
@@ -51282,10 +51285,10 @@ function changedSinceText(s, tool = "ask_owner") {
 ${s.commits.map((l) => `- ${l}`).join("\n")}${more > 0 ? `
 \u2026 ${more} more` : ""}`;
   }
-  const check2 = `Before you start, check that the task still fits: the files, functions and line numbers it names still exist (adapt to small moves and say so in your report), the work isn't already done by a later commit, and it doesn't clash with what changed. If the task no longer makes sense or needs a clearly different plan, don't guess: ${CHANGED_ASK(tool)}`;
+  const check3 = `Before you start, check that the task still fits: the files, functions and line numbers it names still exist (adapt to small moves and say so in your report), the work isn't already done by a later commit, and it doesn't clash with what changed. If the task no longer makes sense or needs a clearly different plan, don't guess: ${CHANGED_ASK(tool)}`;
   return `${changed}
 
-${check2}`;
+${check3}`;
 }
 
 // ../../hooks/core/prompt-sections.ts
@@ -51484,14 +51487,14 @@ ${clean2(s.template(kind))}` : clean2(s.template(kind)));
 
 // ../../hooks/core/prompts.ts
 var PROMPT_KINDS = ["change", "investigation"];
-var lazyTable = (keys, make) => {
+var lazyTable = (keys, make2) => {
   const table = {};
   for (const k of keys) {
     Object.defineProperty(table, k, {
       enumerable: true,
       configurable: true,
       get: () => {
-        const v = make(k);
+        const v = make2(k);
         Object.defineProperty(table, k, { value: v, enumerable: true, writable: true, configurable: true });
         return v;
       }
@@ -51573,6 +51576,7 @@ var SCOUT_BASE = (name, tool, o = {}, kind) => {
   return `You are a ${name} scout. You do the job your scout file gives you, using the project, the shell and the web, and end with a short plain report (or exactly NOTHING). You never change, create or delete files in the project. To look at the board, use the ${tool("board")} and ${tool("stats")} tools (they only read), not the board file.${list2} ${stopLine(name)}`;
 };
 var basePromptFor = (kind, name, tool, o = {}) => kind === "worker" ? WORKER_BASE(name, tool, o.web === true, o.symccTools !== false, o.prose === true) : SCOUT_BASE(name, tool, o, kind);
+var withoutSymccTools = (prompt, tool) => prompt.split(ASK_LINE(tool(ASK_TOOL))).join(`${NO_TOOLS_ASK}. If an edit is refused as outside your files, stop and hand back.`).split(CHANGED_ASK(tool(ASK_TOOL))).join(CHANGED_ASK_NO_TOOLS);
 
 // ../../hooks/core/def-files.ts
 var DEF_NAME = /^[A-Za-z0-9_-]{1,64}$/;
@@ -52326,7 +52330,7 @@ var waitsForFiles = (t) => {
 };
 var DATA_DIR = dataDir();
 var LOCK_STALE_MS = 3e4;
-var lockText = (session, at3, holder) => JSON.stringify(holder ? { session, at: at3, pid: holder.pid, started: holder.started } : { session, at: at3 }) + "\n";
+var lockText = (session2, at3, holder) => JSON.stringify(holder ? { session: session2, at: at3, pid: holder.pid, started: holder.started } : { session: session2, at: at3 }) + "\n";
 function parseLock(text3) {
   const l = parseStamp(text3, "at", true);
   if (!l) return null;
@@ -52343,6 +52347,7 @@ function isLockStale(text3, nowMs, fileMs, maxAgeMs = LOCK_STALE_MS, holderAlive
   if (at3 === void 0 || !Number.isFinite(at3)) return true;
   return nowMs - at3 > maxAgeMs || at3 - nowMs > maxAgeMs;
 }
+var containerOf = (b) => typeof b?.container === "string" ? b.container.trim() : "";
 var DEFAULT_TEST_MINUTES = 10;
 var testMinutesOf = (b) => typeof b?.test_minutes === "number" && Number.isFinite(b.test_minutes) && b.test_minutes >= 1 ? Math.round(b.test_minutes) : DEFAULT_TEST_MINUTES;
 var MERGE_LINE_FILE = "merge-line.json";
@@ -52361,9 +52366,9 @@ function parseMergeLine(text3) {
 }
 var lineEntryStale = (e, nowMs, maxAgeMs) => nowMs - e.at > maxAgeMs || e.at - nowMs > maxAgeMs;
 var inLineNote = (n) => `queue (${n})`;
-function tmpName(file, session, n) {
+function tmpName(file, session2, n) {
   const safe2 = (x) => String(x ?? "").replace(/[^\w-]/g, "_") || "unknown";
-  return `${file}.${safe2(session)}.${safe2(n)}.tmp`;
+  return `${file}.${safe2(session2)}.${safe2(n)}.tmp`;
 }
 var LEFTOVER_TMP = /^[\w-][\w.-]*\.(?:json|lock|md)\.[\w-][\w.-]*\.tmp$/;
 function leftoverTmpFiles(files, nowMs, maxAgeMs = LOCK_STALE_MS) {
@@ -52393,6 +52398,7 @@ var SETTING_OK = {
   scout_findings: (v) => isScoutFindings(v),
   tests_with_changes: (v) => isTestsWithChanges(v),
   checker: (v) => typeof v === "boolean",
+  container: (v) => typeof v === "string",
   projects: (v) => isObj(v) && Object.values(v).every((p) => isObj(p) && (p.path === void 0 || typeof p.path === "string" && p.path.startsWith("/")) && (p.test_sets === void 0 || isTestSets(p.test_sets)))
 };
 function cleanArchived(v) {
@@ -52660,8 +52666,8 @@ function wrapLine(l, width = STATS_WIDTH) {
 
 // ../../hooks/core/git-setup.ts
 function startBranch(current, originHead, branches) {
-  const cur = String(current ?? "").trim();
-  if (cur) return cur;
+  const cur2 = String(current ?? "").trim();
+  if (cur2) return cur2;
   const origin = String(originHead ?? "").trim().replace(/^(refs\/remotes\/)?origin\//, "");
   if (origin && origin !== "HEAD") return origin;
   return ["main", "master"].find((x) => branches.includes(x)) ?? "main";
@@ -53305,7 +53311,7 @@ function ownerWait(t) {
 // ../../hooks/core/lead.ts
 var LEAD_BEAT_MS = 3e4;
 var LEAD_STALE_MS = 3 * 6e4;
-var leadText = (session, heartbeat, hand = {}) => JSON.stringify({ session, heartbeat, ...hand }) + "\n";
+var leadText = (session2, heartbeat, hand = {}) => JSON.stringify({ session: session2, heartbeat, ...hand }) + "\n";
 function parseLead(text3) {
   const l = parseStamp(text3, "heartbeat", false);
   if (!l) return null;
@@ -53870,11 +53876,14 @@ function noteFile(t, taken = []) {
   for (let n = 2; used.has(file); n++) file = `docs/research/${topic}-${n}.md`;
   return file;
 }
+var keepNoteWhy = (id) => `the owner kept the answer of ${id} as a research note`;
+var isKeepNoteTask = (t) => !!t.origin?.task && t.origin.why === keepNoteWhy(t.origin.task);
+var noteSafe = (s) => hideSecrets(s, { longTokens: false });
 function keepNoteTask(t, answer, reports = [], taken = []) {
   const file = noteFile(t, taken);
   const files = [...new Set(typeof reports === "string" ? [reports] : reports)].sort((a, b) => tryOf(a) - tryOf(b));
   const many = files.length > 1;
-  const head = `Write ${file}: a research note that keeps the answer of ${t.id} ("${t.title}"), so later tasks can read it. Use the answer${many ? "s" : ""} below as ${many ? "they are" : "it is"}: tidy it into a short note with a title, the question, the answer and how it was found. Don't look into the question again. Also add one line for the note to ${NOTE_INDEX}, in the same style as the other lines there (a link with the note's title, then a colon and a one-line summary).`;
+  const head = `Write ${file}: a research note that keeps the answer of ${t.id} ("${t.title}"), so later tasks can read it. Use the answer${many ? "s" : ""} below as ${many ? "they are" : "it is"}: tidy it into a short note with a title, the question, the answer and how it was found. Don't look into the question again. Also add one line for the note to ${NOTE_INDEX}, in the same style as the other lines there (a link with the note's title, then a colon and a one-line summary). This note is public (docs/ is published): leave out keys, tokens, passwords, and the names, paths or code of private tools or repositories outside this project.`;
   const where = many ? `
 
 This investigation had ${files.length} tries (the owner asked more), and each try's answer is in its report, oldest first: ${files.join(", ")}. A later try's answer may give only changes to an earlier one ("everything else is the same"). Read them all and combine them: write the final, complete answer, applying each later try's changes to the earlier answers, not only the last answer.` : files.length ? `
@@ -53883,7 +53892,7 @@ The full answer is in ${files[0]}.` : "";
   const copied = files.length ? ` ${many ? "These report files are" : "That report file is"} copied into your own folder at the same path when you start (git-ignored, never committed): read ${many ? "them" : "it"} there, not in the main project folder.` : "";
   const label = many ? `The latest answer (try ${tryOf(files.at(-1))})` : "The answer";
   const room = DETAILS_MAX - head.length - where.length - copied.length - label.length - 40;
-  const body = answer.trim() || t.answer?.trim() || "(no answer saved)";
+  const body = noteSafe(answer.trim() || t.answer?.trim() || "(no answer saved)");
   const text3 = body.length > room ? `${body.slice(0, Math.max(0, room - 1))}\u2026` : body;
   return {
     title: `Keep ${t.id}'s answer as a note: ${t.title}`.slice(0, 200),
@@ -53894,7 +53903,7 @@ ${text3}`,
     files: [file, NOTE_INDEX],
     role: "docs",
     kind: "change",
-    origin: { by: "owner", task: t.id, how: "follow-up", why: `the owner kept the answer of ${t.id} as a research note` }
+    origin: { by: "owner", task: t.id, how: "follow-up", why: keepNoteWhy(t.id) }
   };
 }
 function namedReports(details, dir = DATA_DIR) {
@@ -54218,6 +54227,8 @@ function settingAbout(name) {
       return "What happens to a change that edits code but no test file.";
     case "checker":
       return "Whether a fresh checker tries to break each change before it joins the merge queue.";
+    case "container":
+      return "A container image: agents and merge tests then run in containers of it that see only their own folder; off runs them on this machine.";
     case "mode":
       return "Whether work runs, and whether finished work merges on its own or waits for you.";
     case "enabled":
@@ -54314,8 +54325,10 @@ function spokenLine(items) {
 }
 
 // ../../hooks/core/settings.ts
-var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "mode", "enabled"];
+var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "container", "mode", "enabled"];
 var testMinutesRefusal = (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_TEST_MINUTES ? "" : `test_minutes must be a whole number of minutes from 1 to ${MAX_TEST_MINUTES} (got ${JSON.stringify(v)})`;
+var containerValue = (v) => ["off", "none"].includes(v.trim().toLowerCase()) ? "" : v.trim();
+var containerRefusal = (v) => typeof v === "string" && !/\s/.test(v.trim()) && !v.trim().startsWith("-") ? "" : `container must be a container image name, or "off" (got ${JSON.stringify(v)})`;
 var MAX_TEST_COMMANDS = 5;
 var SETTINGS = [
   { name: "test_sets", label: "Test sets", kind: "sets", default: "none", range: "a JSON list of {name, when, commands}" },
@@ -54329,13 +54342,14 @@ var SETTINGS = [
   { name: "scout_findings", label: "Scout findings", kind: "findings", default: "auto", range: "auto / backlog" },
   { name: "tests_with_changes", label: "Code without tests", kind: "untested", default: "ask", range: "off / ask / review" },
   { name: "checker", label: "Checker", kind: "onoff", default: "off", range: "off / on" },
+  { name: "container", label: "Container", kind: "text", default: "off", range: "a container image name, or off" },
   { name: "mode", label: "Mode", kind: "mode", default: "auto merge", range: "paused / approve merge / auto merge" },
   { name: "enabled", label: "Symcc on", kind: "onoff", default: "on", range: "on / off" }
 ];
 var SETTING_PAGES = ["roles", "kinds"];
 var SETTING_GROUPS = [
   { title: "Work", items: ["mode", "max_parallel", "max_minutes", "auto_retries", "enabled"] },
-  { title: "Checks before merging", items: ["test_sets", "test_minutes", "tests_with_changes", "checker"] },
+  { title: "Checks before merging", items: ["test_sets", "test_minutes", "tests_with_changes", "checker", "container"] },
   { title: "Workers", items: ["roles", "kinds"] },
   { title: "Scouts", items: ["scout_findings"] },
   { title: "Board and alerts", items: ["notify", "open_on_start", "archive_days"] }
@@ -54405,6 +54419,8 @@ function settingValue(b, name) {
       return b.checker === true ? "on" : "off";
     case "test_minutes":
       return String(testMinutesOf(b));
+    case "container":
+      return containerOf(b) || "off";
     default:
       return String(b[name] ?? d[name]);
   }
@@ -54453,6 +54469,13 @@ function applySettings(b, a) {
   if (isTestsWithChanges(a.tests_with_changes)) y.tests_with_changes = a.tests_with_changes, add("tests_with_changes", a.tests_with_changes === "review" ? "a code change with no test file waits for review" : a.tests_with_changes === "ask" ? "a code change with no test file merges and the lead is told" : "code changes with no test file are not flagged");
   const checker = typeof a.checker === "boolean" ? a.checker : a.checker === "on" ? true : a.checker === "off" ? false : void 0;
   if (checker !== void 0) y.checker = checker, add("checker", checker ? "a checker tries to break each change before it merges" : "changes merge without a checker");
+  if (typeof a.container === "string" && containerRefusal(a.container)) add("container", `container not changed: ${containerRefusal(a.container)}`);
+  else if (typeof a.container === "string") {
+    const image = containerValue(a.container);
+    if (image) y.container = image;
+    else delete y.container;
+    add("container", image ? `agents and merge tests run in a container of image ${image}` : "agents and merge tests run on this machine (no container)");
+  }
   return { board: y, changes };
 }
 function applyProjectSettings(b, project, a) {
@@ -54509,6 +54532,10 @@ function parseSettingValue(name, raw) {
       const w = v.toLowerCase();
       const stored = w === MODE_NAME.review ? "review" : w === MODE_NAME.auto ? "auto" : w;
       return isMode(stored) ? { ok: true, input: { mode: stored } } : bad(`mode must be ${joinWords(MODES, "or")}`);
+    }
+    case "text": {
+      const bad2 = containerRefusal(v);
+      return bad2 ? { ok: false, message: bad2 } : { ok: true, input: { [name]: v } };
     }
     case "sets": {
       if (v === "" || v.toLowerCase() === "none") return { ok: true, input: { [name]: [] } };
@@ -55324,6 +55351,9 @@ function scoutToolLines(name, o = {}) {
   const board = o.symccTools === false ? `- To look at the board, read ${namesFor(name).dir}/board.json yourself (only read it, never change it): its tasks list has each task's id, title and status, and a try's report file is named in its runs. A done or dropped task there is short: its timeline, runs and details are in the file its parts field names (e.g. ${namesFor(name).dir}/tasks/T-600.json, under its id).` : `- To look at the board, use the ${name} tools board and stats rather than reading ${namesFor(name).dir}/board.json: board with no arguments lists the open tasks; status (e.g. ["done"]) and search (words) narrow it; task (e.g. "T-12") shows one task in full with its latest report. stats shows time and token use. scouts with action list shows the other scouts (how often each runs, paused or not, last run, the start of its last report); add name for one scout in full with its last runs. They only read: every ${name} tool that changes the board (add, change, drop, approve, ...) is refused for you.`;
   return { may, board };
 }
+function scoutWithoutSymccTools(prompt, web) {
+  return prompt.replace(/^- To look at the board, use the (\S+) tools board and stats .*$/m, (_l, name) => scoutToolLines(name, { symccTools: false }).board).replace(scoutToolLines(DEFAULT_NAME).may, scoutToolLines(DEFAULT_NAME, { web }).may);
+}
 function scoutPrompt(o) {
   const name = o.name ?? DEFAULT_NAME;
   const lines = scoutToolLines(name, o);
@@ -55683,17 +55713,17 @@ function checkerProblems(report, max = CHECKER_PROBLEMS_MAX) {
   const h = lines.findLastIndex((l) => /^(\*\*|__|\*|_)?Problems:(\*\*|__|\*|_)?$/.test(l));
   if (h < 0) return [];
   const out = [];
-  let cur = null;
+  let cur2 = null;
   const flush = () => {
-    if (cur !== null && cur.trim()) out.push(oneLine2(cur, 300));
-    cur = null;
+    if (cur2 !== null && cur2.trim()) out.push(oneLine2(cur2, 300));
+    cur2 = null;
   };
   for (const l of lines.slice(h + 1)) {
     if (/^[-*] ?$/.test(l) || /^[-*] /.test(l)) {
       flush();
-      cur = l.slice(2);
+      cur2 = l.slice(2);
     } else if (!l.trim()) continue;
-    else if (cur !== null && /^\s+\S/.test(l)) cur += ` ${l.trim()}`;
+    else if (cur2 !== null && /^\s+\S/.test(l)) cur2 += ` ${l.trim()}`;
     else break;
   }
   flush();
@@ -56196,8 +56226,8 @@ function owner(b, nowMs) {
 function boardHealth(b, nowMs) {
   return [...stuck(b), ...loops(b), ...starving(b, nowMs), ...serial(b), ...owner(b, nowMs)];
 }
-function newFindings(found, told) {
-  return { fresh: found.filter((f) => !told.has(f.key)), told: new Set(found.map((f) => f.key)) };
+function newFindings(found, told2) {
+  return { fresh: found.filter((f) => !told2.has(f.key)), told: new Set(found.map((f) => f.key)) };
 }
 function healthText(found) {
   return [`[symcc health check] Triage needed (an automatic check, not a scout or a worker): found ${found.length === 1 ? "a problem" : `${found.length} problems`}:`, ...found.map((f) => `- ${f.text}. Consider: ${f.consider}.`), "Older tasks first unless the owner said one is urgent; bugs and safety fixes before features. Fix it with the board tools (change after / priority, retry, drop), or ask the owner if it is their call."].join("\n");
@@ -56625,20 +56655,20 @@ function archiveChunks(tasks, maxBytes = ARCHIVE_FILE_BYTES) {
   const head = '{"version":1,"tasks":[\n';
   const tail = "\n]}\n";
   const out = [];
-  let cur = [];
+  let cur2 = [];
   let size = head.length + tail.length;
   for (const t of tasks) {
     const line = JSON.stringify(t);
     const add = utf8Bytes(line) + 2;
-    if (cur.length && size + add > maxBytes) {
-      out.push(head + cur.join(",\n") + tail);
-      cur = [];
+    if (cur2.length && size + add > maxBytes) {
+      out.push(head + cur2.join(",\n") + tail);
+      cur2 = [];
       size = head.length + tail.length;
     }
-    cur.push(line);
+    cur2.push(line);
     size += add;
   }
-  out.push(head + cur.join(",\n") + tail);
+  out.push(head + cur2.join(",\n") + tail);
   return out;
 }
 function utf8Bytes(text3) {
@@ -56694,8 +56724,8 @@ function addLeadCalls(text3, calls, _nowMs) {
     const n = fresh[s] ?? (fresh[s] = { mark: old ? { ...old } : { lo: c.atMs, hi: c.atMs }, days: /* @__PURE__ */ Object.create(null) });
     n.mark.lo = Math.min(n.mark.lo, c.atMs);
     n.mark.hi = Math.max(n.mark.hi, c.atMs);
-    const cur = n.days[day];
-    n.days[day] = { calls: (cur?.calls ?? 0) + 1, tokens: addTokens(cur?.tokens, c.tokens) };
+    const cur2 = n.days[day];
+    n.days[day] = { calls: (cur2?.calls ?? 0) + 1, tokens: addTokens(cur2?.tokens, c.tokens) };
   }
   const all = { ...f.sessions };
   for (const [s, n] of Object.entries(fresh)) all[s] = n.mark;
@@ -56704,8 +56734,8 @@ function addLeadCalls(text3, calls, _nowMs) {
   for (const [s, n] of Object.entries(fresh))
     if (keep.has(s))
       for (const [d, v] of Object.entries(n.days)) {
-        const cur = f.days[d];
-        f.days[d] = { calls: (cur?.calls ?? 0) + v.calls, tokens: addTokens(cur?.tokens, v.tokens) };
+        const cur2 = f.days[d];
+        f.days[d] = { calls: (cur2?.calls ?? 0) + v.calls, tokens: addTokens(cur2?.tokens, v.tokens) };
       }
   const next = JSON.stringify(f) + "\n";
   return next === text3 ? null : next;
@@ -56752,12 +56782,12 @@ function addScoutRun(text3, name, run2) {
   const usage = parseScoutUsage(text3);
   const ms3 = num3(run2.ms);
   const add = (f) => ({ runs: (f?.runs ?? 0) + 1, tokens: addTokens(f?.tokens, run2.tokens), ms: (f?.ms ?? 0) + ms3 });
-  const cur = usage[name];
+  const cur2 = usage[name];
   const day = dayOf(run2.endMs, 0);
-  const days = { ...cur?.days ?? {}, ...day ? { [day]: add(cur?.days[day]) } : {} };
+  const days = { ...cur2?.days ?? {}, ...day ? { [day]: add(cur2?.days[day]) } : {} };
   const from = dayOf(run2.endMs - 365 * 864e5, 0);
   for (const k of Object.keys(days)) if (from && k < from) delete days[k];
-  usage[name] = { ...add(cur), days };
+  usage[name] = { ...add(cur2), days };
   return JSON.stringify({ ...raw, usage }, null, 2) + "\n";
 }
 function keepScoutUsage(next, prev) {
@@ -56915,16 +56945,16 @@ function taskStages(t, doneAt, clip) {
     if (y > x) ms3[s] += y - x;
   };
   const firstBacklog = t.timeline.find((e) => e.kind === "moved-backlog");
-  let cur = firstBacklog && !firstBacklog.backlog ? "backlog" : "free";
+  let cur2 = firstBacklog && !firstBacklog.backlog ? "backlog" : "free";
   let since2 = made;
   let inRun = false;
   let pending2 = null;
   const close = (at3) => {
     const b = Math.min(at3, end2);
-    if (cur === "free" && depsDone > since2) {
+    if (cur2 === "free" && depsDone > since2) {
       add("blocked", since2, Math.min(b, depsDone));
       add("free", Math.max(since2, depsDone), b);
-    } else add(cur, since2, b);
+    } else add(cur2, since2, b);
     since2 = Math.max(since2, b);
   };
   let idleNow = false;
@@ -56933,37 +56963,37 @@ function taskStages(t, doneAt, clip) {
     if (p.idle === "from") {
       if (!inRun) continue;
       close(p.ms);
-      cur = "free";
+      cur2 = "free";
       idleNow = true;
     } else if (p.idle === "to") {
       if (!idleNow) continue;
       close(p.ms);
-      cur = "work";
+      cur2 = "work";
       idleNow = false;
     } else if (idleNow) {
       if (p.run === "end") {
         close(p.ms);
-        cur = pending2 ?? "free";
+        cur2 = pending2 ?? "free";
         inRun = false;
         pending2 = null;
         idleNow = false;
       }
     } else if (p.run === "start") {
       close(p.ms);
-      cur = "work";
+      cur2 = "work";
       inRun = true;
       pending2 = null;
     } else if (p.run === "end") {
       if (!inRun) continue;
       close(p.ms);
-      cur = pending2 ?? "free";
+      cur2 = pending2 ?? "free";
       inRun = false;
       pending2 = null;
     } else if (p.to && p.to !== "end") {
       if (inRun && !early.some((e) => p.ms >= e.s && p.ms < e.from)) pending2 = p.to;
       else {
         close(p.ms);
-        cur = p.to;
+        cur2 = p.to;
       }
     }
   }
@@ -57683,18 +57713,18 @@ function liveLayout(lanes, stations, width) {
   const idW = Math.max(4, ...lanes.map((l) => textWidth(l.id)));
   const k = stations.length;
   const longest = Math.max(3, ...lanes.map((l) => textWidth(l.title)));
-  const make = (titleW, gap, sep4) => {
+  const make2 = (titleW, gap, sep4) => {
     const set = LABELS.find((s) => stations.slice(0, -1).every((st) => textWidth(s[st]) <= gap)) ?? LABELS[LABELS.length - 1];
     return { width, idW, titleW, gap, labels: stations.map((s) => set[s]), sep: sep4, stations: [...stations] };
   };
   const base = Math.min(TITLE_W, longest);
   const fill = (gap, sep4) => Math.max(0, width - laneWidth(idW, 0, k, gap, sep4) - 1);
-  for (let gap = MAX_GAP; gap >= MIN_GAP; gap--) if (laneWidth(idW, base, k, gap, 2) <= width) return make(fill(gap, 2), gap, 2);
-  for (let titleW = base - 1; titleW >= 3; titleW--) if (laneWidth(idW, titleW, k, MIN_GAP, 2) <= width) return make(fill(MIN_GAP, 2), MIN_GAP, 2);
-  if (laneWidth(idW, 0, k, MIN_GAP, 2) <= width) return make(0, MIN_GAP, 2);
-  if (laneWidth(idW, 0, k, 1, 2, 0) <= width) return make(0, 1, 2);
-  if (laneWidth(idW, 0, k, 1, 1, 0) <= width) return make(0, 1, 1);
-  return make(0, 0, 1);
+  for (let gap = MAX_GAP; gap >= MIN_GAP; gap--) if (laneWidth(idW, base, k, gap, 2) <= width) return make2(fill(gap, 2), gap, 2);
+  for (let titleW = base - 1; titleW >= 3; titleW--) if (laneWidth(idW, titleW, k, MIN_GAP, 2) <= width) return make2(fill(MIN_GAP, 2), MIN_GAP, 2);
+  if (laneWidth(idW, 0, k, MIN_GAP, 2) <= width) return make2(0, MIN_GAP, 2);
+  if (laneWidth(idW, 0, k, 1, 2, 0) <= width) return make2(0, 1, 2);
+  if (laneWidth(idW, 0, k, 1, 1, 0) <= width) return make2(0, 1, 1);
+  return make2(0, 0, 1);
 }
 var nameWidth = (l) => l.idW + (l.titleW ? 1 + l.titleW : 0);
 function liveLabelSegs(l) {
@@ -57824,13 +57854,13 @@ function trainLine(x, depth, width) {
   const alsos = n ? [`  + also ${x.also.join(", ")}`, ...n > 1 ? [`  + also ${x.also[0]} +${n - 1}`] : [], `  +${n}`] : [""];
   const tries = [];
   for (const waits of ["  waits", ""]) for (const also of alsos) tries.push({ also, waits });
-  const make = (t, titleW) => segs({ text: lead, tone: "dim" }, { text: x.id, tone: "run" }, titleW > 0 && { text: ` ${cutTitle(x.title, titleW)}`, tone: "wait" }, { text: t.waits, tone: "dim" }, { text: t.also, tone: "dim" });
+  const make2 = (t, titleW) => segs({ text: lead, tone: "dim" }, { text: x.id, tone: "run" }, titleW > 0 && { text: ` ${cutTitle(x.title, titleW)}`, tone: "wait" }, { text: t.waits, tone: "dim" }, { text: t.also, tone: "dim" });
   for (const least of [8, 3])
     for (const t of tries) {
       const room = width - textWidth(lead + x.id + t.waits + t.also) - 1;
-      if (room >= Math.min(least, textWidth(x.title))) return make(t, Math.min(room, TRAIN_TITLE));
+      if (room >= Math.min(least, textWidth(x.title))) return make2(t, Math.min(room, TRAIN_TITLE));
     }
-  for (const t of tries) if (textWidth(lead + x.id + t.waits + t.also) <= width) return make(t, 0);
+  for (const t of tries) if (textWidth(lead + x.id + t.waits + t.also) <= width) return make2(t, 0);
   return [{ text: fitText(lead + x.id, width), tone: "dim" }];
 }
 
@@ -57885,15 +57915,15 @@ function todayLines(d, width, triesOnly = false) {
     if (textWidth(one) <= width) return [one];
   }
   const out = [];
-  let cur = "";
+  let cur2 = "";
   for (const p of parts) {
-    const next = cur ? `${cur}  ${p}` : p;
-    if (cur && textWidth(next) > width) {
-      out.push(cur);
-      cur = p;
-    } else cur = next;
+    const next = cur2 ? `${cur2}  ${p}` : p;
+    if (cur2 && textWidth(next) > width) {
+      out.push(cur2);
+      cur2 = p;
+    } else cur2 = next;
   }
-  out.push(cur);
+  out.push(cur2);
   return out.map((l) => fitText(l, Math.max(1, Math.floor(width))));
 }
 var TODAY_WHO = ["lead", "workers", "checkers", "scouts"];
@@ -57977,7 +58007,7 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs), range = "
     ...checkerBack ? { sentBack: checkerBack } : {}
   };
 }
-var todayCostText = (usd, session = true) => `\u2248 ${usd >= 10 ? `$${Math.round(usd)}` : fmtCost(usd)}${session ? " this session" : ""}`;
+var todayCostText = (usd, session2 = true) => `\u2248 ${usd >= 10 ? `$${Math.round(usd)}` : fmtCost(usd)}${session2 ? " this session" : ""}`;
 function shares(who) {
   const all = who.reduce((s, w) => s + w.tokens, 0);
   return who.map((w) => {
@@ -58025,14 +58055,14 @@ function sparkSegs(hours2, per, current = true) {
   const g = Math.max(1, Math.min(24, Math.floor(per)));
   const cells = squeezeHours(hours2, g);
   const text3 = sparkline(cells);
-  const cur = current ? cells.length - 1 : -1;
+  const cur2 = current ? cells.length - 1 : -1;
   const out = [{ text: SPARK_EDGE_L, tone: "dim" }];
   const add = (t, tone) => {
     const last = out[out.length - 1];
     if (last.tone === tone) last.text += t;
     else out.push({ text: t, tone });
   };
-  cells.forEach((n, i) => i === cur ? add(n > 0 ? text3[i] : SPARK_FLOOR, "now") : n > 0 ? add(text3[i], "bar") : add(SPARK_FLOOR, "dim"));
+  cells.forEach((n, i) => i === cur2 ? add(n > 0 ? text3[i] : SPARK_FLOOR, "now") : n > 0 ? add(text3[i], "bar") : add(SPARK_FLOOR, "dim"));
   if (sparkCells(g) > cells.length) add(SPARK_FUTURE.repeat(sparkCells(g) - cells.length), "dim");
   add(SPARK_EDGE_R, "dim");
   return out;
@@ -58796,49 +58826,29 @@ var GIT_WRITES = new Set(GIT_ALL.filter((c) => !GIT_READS.has(c)));
 var DEFAULT_BRANCHES = /* @__PURE__ */ new Set(["main", "master"]);
 var branchName = (r) => r.replace(/^(refs\/)?heads\//i, "").toLowerCase();
 var PUSH_BAD_OPTION = ["force", "force-with-lease", "force-if-includes", "delete", "mirror", "all", "prune", "receive-pack", "exec"];
+function pushBad(args) {
+  const words = args.filter((a) => !a.startsWith("-"));
+  const opts = args.filter((a) => a.startsWith("-"));
+  if (opts.some((a) => a.startsWith("--") ? PUSH_BAD_OPTION.some((n) => longStart(a, n)) : /^-[a-zA-Z]*[fd]/.test(a))) return "git push with that option";
+  if (words.length < 2) return "git push without a branch name";
+  for (const r of words.slice(1)) {
+    if (r.startsWith("+")) return "git push --force";
+    if (r.includes("*")) return "git push with a wildcard";
+    const [src, dst] = r.split(":");
+    if (src === "HEAD" && dst === void 0) return "git push HEAD without a branch name";
+    if (src === "") return "git push that deletes a branch";
+    if (DEFAULT_BRANCHES.has(branchName(dst ?? src))) return "git push to the default branch";
+  }
+  return void 0;
+}
 function errandBad(sub, args) {
   const words = args.filter((a) => !a.startsWith("-"));
-  if (sub === "push") {
-    const opts = args.filter((a) => a.startsWith("-"));
-    if (opts.some((a) => a.startsWith("--") ? PUSH_BAD_OPTION.some((n) => longStart(a, n)) : /^-[a-zA-Z]*[fd]/.test(a))) return "git push with that option";
-    if (words.length < 2) return "git push without a branch name";
-    for (const r of words.slice(1)) {
-      if (r.startsWith("+")) return "git push --force";
-      if (r.includes("*")) return "git push with a wildcard";
-      const [src, dst] = r.split(":");
-      if (src === "HEAD" && dst === void 0) return "git push HEAD without a branch name";
-      if (src === "") return "git push that deletes a branch";
-      if (DEFAULT_BRANCHES.has(branchName(dst ?? src))) return "git push to the default branch";
-    }
-    return void 0;
-  }
+  if (sub === "push") return pushBad(args);
   if (sub === "fetch" || sub === "pull") {
     for (const w of words) {
       const dst = w.includes(":") ? w.slice(w.indexOf(":") + 1).replace(/^\+/, "") : void 0;
       if (dst !== void 0 && DEFAULT_BRANCHES.has(branchName(dst))) return `git ${sub} into the default branch`;
     }
-  }
-  if (sub === "checkout" || sub === "switch") {
-    const end2 = args.indexOf("--");
-    const before = end2 < 0 ? args : args.slice(0, end2);
-    const pos = [];
-    let detach = false, ignore = false, created = false;
-    for (let i = 0; i < before.length; i++) {
-      const a = before[i];
-      if (a === "--detach" || a === "-d") detach = true;
-      else if (a.startsWith("--") && longStart(a, "ignore-other-worktrees")) ignore = true;
-      else if (a.startsWith("--") && (longStart(a, "force-create") || longStart(a, "create") || a.startsWith("--orphan"))) {
-        created = true;
-        const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : before[++i];
-        if (v !== void 0 && DEFAULT_BRANCHES.has(branchName(v))) return `git ${sub} onto the default branch`;
-      } else if (/^-[bBcC]/.test(a)) {
-        created = true;
-        const v = a.length > 2 ? a.slice(2) : before[++i];
-        if (v !== void 0 && DEFAULT_BRANCHES.has(branchName(v))) return `git ${sub} onto the default branch`;
-      } else if (!a.startsWith("-")) pos.push(a);
-    }
-    if (ignore && pos.some((w) => DEFAULT_BRANCHES.has(branchName(w)))) return `git ${sub} --ignore-other-worktrees on the default branch`;
-    if (!detach && !created && end2 < 0 && pos[0] !== void 0 && DEFAULT_BRANCHES.has(branchName(pos[0]))) return `git ${sub} onto the default branch`;
   }
   if (sub === "config" && args.some((a) => /alias\./i.test(a))) return "git config alias (it can hide a push)";
   if (["branch", "update-ref", "symbolic-ref"].includes(sub) && words.some((w) => DEFAULT_BRANCHES.has(branchName(w)))) return `git ${sub} on the default branch`;
@@ -58848,7 +58858,16 @@ var CONFIG_READ = /* @__PURE__ */ new Set(["--get", "--get-all", "--get-regexp",
 function workerBad(sub, args) {
   if (["stash", "worktree", "send-pack", "http-push", "receive-pack"].includes(sub)) return `git ${sub}`;
   if (sub === "config" && !(args.some((a) => a.startsWith("-") && CONFIG_READ.has(a)) || args[0] === "get" || args[0] === "list")) return "git config";
-  return errandBad(sub, args) && `git ${sub}`;
+  if (sub === "push") return pushBad(args) && "git push";
+  const end2 = sub === "checkout" || sub === "restore" ? args.indexOf("--") : -1;
+  const tree = sub === "checkout" && end2 >= 0 && end2 < args.length - 1;
+  const words = end2 < 0 ? args : args.slice(0, end2);
+  for (let i = 0; i < words.length; i++) {
+    const a = words[i];
+    if (/^(-s|--source)$/.test(a) || (sub === "checkout" || sub === "switch") && /^(--detach|-d)$/.test(a)) i++;
+    else if (!tree && !a.startsWith("--source=") && a.replace(/^-[bBcC]|^--[^=]*=/, "").replace(/^\+/, "").split(":").some((p) => DEFAULT_BRANCHES.has(branchName(p)))) return `git ${sub} naming main or master (workers never change or switch onto them)`;
+  }
+  return void 0;
 }
 var longStart = (a, name) => {
   const long = /^--([^=]+)/.exec(a)?.[1];
@@ -59204,18 +59223,32 @@ var WORKER_NODE = [
   "http-push:*",
   "receive-pack:*",
   "config:*",
-  ...["main", "master"].flatMap((n) => [
-    `push *${n}`,
-    `push *${n} *`,
-    ...["fetch", "pull"].flatMap((c) => [`${c} *:${n}`, `${c} *:${n} *`, `${c} *:refs/heads/${n}`, `${c} *:refs/heads/${n} *`]),
-    `branch *${n}*`,
-    `update-ref *${n}*`,
-    `symbolic-ref *${n}*`,
-    ...["checkout", "switch"].flatMap((c) => [`${c} ${n}`, ...["-b", "-B", "-c", "-C", "--force-create"].flatMap((o) => [`${c} ${o} ${n}`, `${c} ${o} ${n} *`])])
-  ]),
-  ...["checkout", "switch"].flatMap((c) => [`${c} --ignore-other-worktrees*`, `${c} * --ignore-other-worktrees*`]),
+  // main or master as a word or refspec side after these commands; a rule can't tell what workerBad allows (`checkout main -- a.ts`, `--source main`, `--detach main`)
+  ...["checkout", "switch", "branch", "rebase", "merge", "reset", "update-ref", "symbolic-ref", "cherry-pick", "revert", "restore", "tag", "push", "pull", "fetch"].flatMap((c) => ["main", "master"].flatMap((n) => [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`].flatMap((w) => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
   ...["-f*", "--force*", "+*", "--delete*", "-d*", "--mirror*", "--all*", "--prune*"].flatMap((o) => [`push ${o}`, `push * ${o}`])
 ];
+var GIT_WRAPPERS = ["env", "sudo", "command", "exec", "xargs", "nohup", "time", "nice", "caffeinate", "watch", "stdbuf", "noglob", "nocorrect", "coproc", "builtin", "repeat", "-"];
+function gitDeniedRules(worker = false, aliases = []) {
+  const subs = [...worker ? [] : GIT_WRITES, ...aliases.filter((a) => /^[\w-]+$/.test(a) && !GIT_ALL.includes(a))];
+  return [
+    ...[...subs.map((c) => `${c}:*`), ...worker ? WORKER_NODE : []].map((r) => `Bash(git ${r})`),
+    "Bash(git -*)",
+    // a redirect before the command (`git 2>/dev/null push`, `git >out push`)
+    ...[">", "<", "&", ..."0123456789"].map((c) => `Bash(git ${c}*)`),
+    ...["-C", "-c", "--git-dir", "--work-tree", "--exec-path", "--config-env"].map((o) => `Bash(git ${o}:*)`),
+    // also with the wrapper's options in between (`watch -n1 git push`)
+    ...GIT_WRAPPERS.flatMap((w) => [`Bash(${w} git:*)`, `Bash(${w} * git *)`]),
+    "Bash(GIT_*)",
+    "Bash(git rev-parse *--git-*)",
+    "Bash(git rev-parse *--absolute-git-dir*)",
+    // `git grep -O<program>` runs that program; `find -exec git ...` runs git
+    "Bash(git grep *-O*)",
+    "Bash(git grep *--op*)",
+    "Bash(find * -exec* git *)",
+    "Bash(find * -ok* git *)"
+  ];
+}
+var gitAliases = (out) => out.split("\n").map((l) => /^alias\.([^\s]+)/i.exec(l.trim())?.[1]?.toLowerCase()).filter((a) => !!a);
 var PLAIN_TEXT = 'Every git call where a command starts counts (also after &&, ;, |, $( and in sh -c "...").';
 var gitWriteText = (what) => `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
 var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master, and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
@@ -59625,9 +59658,9 @@ var TEST_SET_FIELD_HELP = {
 };
 
 // ../../hooks/core/process-shared.ts
-function processShared(key, isIt, make) {
+function processShared(key, isIt, make2) {
   const g = globalThis;
-  if (!isIt(g[key])) g[key] = make();
+  if (!isIt(g[key])) g[key] = make2();
   return g[key];
 }
 var isSet = (x) => x instanceof Set;
@@ -59744,6 +59777,8 @@ var startS = () => ({
   repoGit: /* @__PURE__ */ new Map(),
   /** T-1196: the project table (name -> repo path) as of the last board load; repoOf reads it (no folder scan) */
   projects: {},
+  /** T-1521: the board's container image as of the last board load or save ('' = off); an agent start reads it (app/container-agents.ts), so a start reads no file */
+  container: "",
   /** the install step for this machine while git is missing (see installStepOf) */
   gitInstall: "",
   /** T-1136: the workspace text while the folder (no repo, or no commit yet) holds repos of its own; '' otherwise */
@@ -59809,7 +59844,9 @@ var startS = () => ({
 });
 var S = startS();
 var onHere = (b) => b.enabled !== false && !S.offHere && !S.fresh;
+var nameHooks = {};
 function useName(host) {
+  if (host.agents) nameHooks.adopt?.(host);
   if (S.named) return;
   S.named = true;
   S.W = wordsOf2(host.words);
@@ -61064,8 +61101,8 @@ async function manageText(host, k, a) {
   const file = `${dir}/${name}.md`;
   const hasFile = await host.fs.exists(path(file)).catch(() => false);
   const source = defSource(name, builtIn, project);
-  const cur = p ?? b;
-  if (action === "list") return cur && source ? k.oneText(cur, source, source === "built-in" ? k.builtInFile(name) : file) : `no ${noun} named ${asked} (${have()})`;
+  const cur2 = p ?? b;
+  if (action === "list") return cur2 && source ? k.oneText(cur2, source, source === "built-in" ? k.builtInFile(name) : file) : `no ${noun} named ${asked} (${have()})`;
   const rm3 = async () => {
     const r = await host.run(["rm", "-f", "--", path(file)]);
     return r.exitCode === 0 ? "" : `could not remove ${file}: ${r.stderr || r.stdout || `exit ${r.exitCode}`}`;
@@ -61103,7 +61140,7 @@ async function manageText(host, k, a) {
   }
   if (action === "add") {
     if (broke) return `${broke.file} is already there but can't be read: ${broke.reason}. Fix the file, or use ${b ? "reset to go back to the built-in" : "remove to delete it"} first.`;
-    if (cur || hasFile) return `a ${noun} named ${name} already exists; use action "edit" to change it`;
+    if (cur2 || hasFile) return `a ${noun} named ${name} already exists; use action "edit" to change it`;
     const description2 = typeof a.description === "string" ? a.description.trim() : "";
     if (!description2) return k.noDescription;
     const err2 = await save(k.added(a, description2));
@@ -61114,18 +61151,18 @@ async function manageText(host, k, a) {
     const why2 = k.skipReason(name, typeof text3 === "string" ? text3 : "") ?? "it can not be used";
     return `${file} can't be read as a ${noun}: ${why2}. Fix the file, or use ${b ? "reset to go back to the built-in" : "remove to delete it"}.`;
   }
-  if (!cur) return `no ${noun} named ${asked} (${have()})`;
+  if (!cur2) return `no ${noun} named ${asked} (${have()})`;
   const copied = !p && !!b ? ` (copied the built-in ${noun} to ${file} first)` : "";
   if (action === "off" || action === "on") {
     const off = action === "off";
     const stays = k.alwaysOn(name, off);
     if (stays) return stays;
-    if (!!cur.off === off) return `${name} is already ${action}`;
-    const err2 = await save(k.turned(cur, off));
+    if (!!cur2.off === off) return `${name} is already ${action}`;
+    const err2 = await save(k.turned(cur2, off));
     return err2 || await done(off ? `turned ${name} off${copied}: ${k.offSaid}` : `turned ${name} on again`, action);
   }
-  const description = typeof a.description === "string" && a.description.trim() ? a.description.trim() : cur.description;
-  const err = await save(k.edited(cur, a, description));
+  const description = typeof a.description === "string" && a.description.trim() ? a.description.trim() : cur2.description;
+  const err = await save(k.edited(cur2, a, description));
   return err || await done(`saved ${noun} ${name} (${file})${copied}`, "edit");
 }
 
@@ -61163,19 +61200,19 @@ var ROLES = {
     if (tooLong) return tooLong;
     return { description, ...model ? { model } : {}, skills: listOf(a.skills) ?? [], ...tools.length ? { tools } : {}, ...codeOf(a.code) === false ? { code: false } : {}, prompt: typeof a.checklist === "string" ? a.checklist : "" };
   },
-  edited(cur, a, description) {
-    const tools = a.tools === void 0 ? cur.tools ?? [] : roleTools(listOf(a.tools) ?? []);
+  edited(cur2, a, description) {
+    const tools = a.tools === void 0 ? cur2.tools ?? [] : roleTools(listOf(a.tools) ?? []);
     if (typeof tools === "string") return tools;
-    const model = typeof a.model === "string" ? a.model.trim() : cur.model ?? "";
-    const skills = a.skills === void 0 ? cur.skills : listOf(a.skills) ?? cur.skills;
-    const prompt = typeof a.checklist === "string" ? a.checklist : cur.prompt;
-    const tooLong = prompt.trim() !== cur.prompt.trim() ? checklistLengthError(prompt) : "";
+    const model = typeof a.model === "string" ? a.model.trim() : cur2.model ?? "";
+    const skills = a.skills === void 0 ? cur2.skills : listOf(a.skills) ?? cur2.skills;
+    const prompt = typeof a.checklist === "string" ? a.checklist : cur2.prompt;
+    const tooLong = prompt.trim() !== cur2.prompt.trim() ? checklistLengthError(prompt) : "";
     if (tooLong) return tooLong;
-    const prose = codeOf(a.code) ?? cur.code ?? true;
-    return { description, ...model ? { model } : {}, skills, ...tools.length ? { tools } : {}, ...cur.off ? { off: true } : {}, ...prose === false ? { code: false } : {}, prompt };
+    const prose = codeOf(a.code) ?? cur2.code ?? true;
+    return { description, ...model ? { model } : {}, skills, ...tools.length ? { tools } : {}, ...cur2.off ? { off: true } : {}, ...prose === false ? { code: false } : {}, prompt };
   },
-  turned(cur, off) {
-    const { name: _n, warning: _w, ...rest } = cur;
+  turned(cur2, off) {
+    const { name: _n, warning: _w, ...rest } = cur2;
     return { ...rest, off };
   },
   alwaysOn: (name, off) => isCheckerRole(name) ? `Nothing changed: ${CHECKER_ROLE_TEXT}` : off && name.toLowerCase() === DEFAULT_ROLE ? `${DEFAULT_ROLE} can't be turned off: it is the default role` : "",
@@ -61212,6 +61249,263 @@ function resetRoleView() {
   roleView.confirmReset = false;
   roleView.naming = null;
   roleView.prompt = "";
+}
+
+// ../../hooks/process/claude-runner.ts
+function editRule(file) {
+  const abs = file.startsWith("/");
+  const f = abs ? file.replace(/^\/+/, "/") : file.replace(/^\.\//, "");
+  const glob = abs ? `/${f}${f.endsWith("/") ? "**" : ""}` : f === "" || f === "." ? "./**" : f.endsWith("/") ? `./${f}**` : `./${f}`;
+  const globs = f.endsWith("/") || glob === "./**" ? [glob] : [glob, `${glob}/**`];
+  return globs.flatMap((g) => [`Edit(${g})`, `Write(${g})`]);
+}
+function claudePermissions(a, scratch = false, aliases = []) {
+  const read = ["Read", "Bash"];
+  const web = a.tools?.includes("web") ? ["WebSearch", "WebFetch"] : [];
+  const denied = gitDeniedRules(a.kind === "worker", aliases);
+  const scratchRules = scratch && a.kind !== "scout" ? editRule(`${SCRATCH_DIR}/`) : [];
+  if (a.kind !== "worker") {
+    return { allowed: [...read, ...web, ...scratchRules], denied: [...denied, ...scratchRules.length ? [] : ["Edit", "Write"], "NotebookEdit"] };
+  }
+  const edits = a.files?.length ? a.files.flatMap(editRule) : editRule(".");
+  return { allowed: [...read, ...web, ...edits, ...scratchRules], denied };
+}
+function scratchInUse(sys, cwd) {
+  const r = sys.run(["git", "ls-files", "--", SCRATCH_DIR], cwd);
+  return r.status === 0 && r.stdout.trim() === "";
+}
+function claudeResult(out) {
+  const lines = out.stdout.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("{"));
+  let last;
+  for (const l of lines) {
+    try {
+      const j = JSON.parse(l);
+      if (j.type === "result") last = j;
+    } catch {
+    }
+  }
+  if (out.killed) return { answer: last?.result ?? "", end: { reason: "aborted" }, isAborted: true, tokens: void 0 };
+  if (!last) {
+    const said = (out.stderr || out.stdout).trim().slice(-2e3) || `claude exited with code ${out.exitCode} and no result`;
+    return { answer: said, end: { reason: "error", error: said }, isAborted: false, tokens: void 0 };
+  }
+  const u = last.usage;
+  const tokens = u ? cleanTokens({ input: u.input_tokens, output: u.output_tokens, cache_write: u.cache_creation_input_tokens, cache_read: u.cache_read_input_tokens }) : void 0;
+  const denied = (last.permission_denials ?? []).map((d) => `${d.tool_name ?? "?"} ${String(d.tool_input?.file_path ?? d.tool_input?.command ?? "")}`.trim());
+  return {
+    answer: last.result ?? "",
+    end: { reason: last.is_error || last.subtype && last.subtype !== "success" ? "error" : "answer" },
+    isAborted: false,
+    tokens,
+    ...typeof last.total_cost_usd === "number" ? { cost: last.total_cost_usd } : {},
+    ...denied.length ? { denied } : {}
+  };
+}
+function claudeSession(out) {
+  let id;
+  for (const l of out.stdout.split("\n")) {
+    const t = l.trim();
+    if (!t.startsWith("{")) continue;
+    try {
+      const j = JSON.parse(t);
+      if (typeof j.session_id === "string" && j.session_id) id = j.session_id;
+    } catch {
+    }
+  }
+  return id;
+}
+var FOLLOW_UP_ALLOWED = ["Read"];
+var FOLLOW_UP_DENIED = ["Bash", "Edit", "Write", "NotebookEdit", "WebSearch", "WebFetch"];
+function containedPermissions(a) {
+  return ["Read", "Edit", "Write", "Bash", ...a.tools?.includes("web") ? ["WebSearch", "WebFetch"] : []];
+}
+function claudeRunner(sys, o = {}) {
+  return {
+    name: "claude",
+    command(a) {
+      if (o.contained) {
+        const model2 = a.model ?? o.model;
+        return { argv: [o.bin ?? "claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", ...model2 ? ["--model", model2] : [], "--allowedTools", ...containedPermissions(a)], stdin: a.prompt };
+      }
+      const aliases = gitAliases(sys.run(["git", "config", "--get-regexp", "^alias\\."], a.cwd).stdout);
+      const { allowed, denied } = claudePermissions(a, a.kind !== "scout" && scratchInUse(sys, a.cwd), aliases);
+      const model = a.model ?? o.model;
+      const argv = [o.bin ?? sys.env("SYMCC_CLAUDE") ?? "claude", "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", ...model ? ["--model", model] : [], "--allowedTools", ...allowed, "--disallowedTools", ...denied];
+      return { argv, stdin: a.prompt };
+    },
+    result: claudeResult,
+    // a contained run has no session after its container is gone (--rm), so it has no follow-up (T-1515)
+    ...o.contained ? {} : {
+      session: claudeSession,
+      followUp(session2, text3, a) {
+        const model = a.model ?? o.model;
+        const argv = [o.bin ?? sys.env("SYMCC_CLAUDE") ?? "claude", "-p", "--resume", session2, "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", ...model ? ["--model", model] : [], "--allowedTools", ...FOLLOW_UP_ALLOWED, "--disallowedTools", ...FOLLOW_UP_DENIED];
+        return { argv, stdin: text3 };
+      }
+    }
+  };
+}
+
+// ../../hooks/process/container-runner.ts
+var CONTAINER_LABEL = "symcc.root";
+var SESSION_LABEL = "symcc.session";
+var CONTAINER_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"];
+var CONTAINER_LIMITS = ["--cpus", "2", "--memory", "4g", "--memory-swap", "4g", "--pids-limit", "1024"];
+var CONTAINER_HOME = "/tmp/symcc-home";
+var CONTAINER_SETTINGS = ["settings.json", "CLAUDE.md", "skills", "agents", "commands"];
+function containerCommand(c) {
+  const seen2 = /* @__PURE__ */ new Set();
+  const mounts = c.mounts.flatMap((m) => {
+    const v = `${m.path}:${m.to ?? m.path}${m.mode === "ro" ? ":ro" : ""}`;
+    if (seen2.has(v)) return [];
+    seen2.add(v);
+    return ["-v", v];
+  });
+  const tmpfs = (c.tmpfs ?? []).flatMap((t) => ["--tmpfs", `${t}:rw,mode=1777`]);
+  return [c.prog, "run", "--rm", "-i", "--init", "--name", c.name, "--label", `${CONTAINER_LABEL}=${c.root}`, ...c.session ? ["--label", `${SESSION_LABEL}=${c.session}`] : [], ...tmpfs, ...mounts, ...c.cwd ? ["-w", c.cwd] : [], ...(c.set ?? []).flatMap((e) => ["-e", e]), ...(c.env ?? CONTAINER_ENV).flatMap((e) => ["-e", e]), ...CONTAINER_LIMITS, c.image, ...c.run];
+}
+var IMAGE_CHECK_SCRIPT = `f=/tmp/symcc-help-$$
+if claude --version >/dev/null 2>&1; then
+  claude --help >"$f" 2>&1
+  for o in --output-format --verbose --permission-mode --allowedTools --disallowedTools --resume --model; do grep -q -e "$o" "$f" || echo "bad option $o"; done
+  rm -f "$f"
+else
+  echo "bad claude"
+fi
+git --version >/dev/null 2>&1 || echo "bad git"
+[ "$(id -u)" != 0 ] || echo "bad root"
+[ -n "$HOME" ] && [ -d "$HOME" ] && [ -w "$HOME" ] || echo "bad home"
+echo done
+`;
+function imageProblem(image, out) {
+  const lines = out.split("\n").map((l) => l.trim());
+  if (!lines.includes("done")) return `the container image ${image} can't be checked: the check did not run`;
+  const words = lines.flatMap((l) => {
+    if (l === "bad claude") return ["claude is missing"];
+    if (l.startsWith("bad option ")) return [`claude --help lacks ${l.slice("bad option ".length)}`];
+    if (l === "bad git") return ["git is missing"];
+    if (l === "bad root") return ["it runs as root"];
+    if (l === "bad home") return ["its home folder is not writable"];
+    return [];
+  });
+  return words.length ? `the container image ${image} can't be used: ${words.join("; ")}` : void 0;
+}
+function imageChecker(sys) {
+  let kept;
+  const run2 = (image) => new Promise((resolve6) => {
+    const prog = containerProgram(sys);
+    let out = "";
+    let done = false;
+    const end2 = () => {
+      if (done) return;
+      done = true;
+      const answer = imageProblem(image, out);
+      if (answer?.includes("did not run") && kept?.image === image) kept = void 0;
+      resolve6(answer);
+    };
+    try {
+      const child = sys.spawn(prog, ["run", "--rm", "-i", image, "sh", "-s"], { stdin: true });
+      child.stdout.on("data", (c) => void (out += c.toString()));
+      child.on("close", end2);
+      child.on("error", end2);
+      child.stdin?.end(IMAGE_CHECK_SCRIPT);
+    } catch {
+      end2();
+    }
+  });
+  return (image) => {
+    if (kept?.image !== image) kept = { image, answer: run2(image) };
+    return kept.answer;
+  };
+}
+function containerProgram(sys) {
+  return programFor(sys.run(["podman", "info"], void 0).status === 0);
+}
+function programFor(podmanInfoWorked) {
+  return podmanInfoWorked ? "podman" : "docker";
+}
+function outsideMounts(files, home, root, projects = []) {
+  const norm = (p) => {
+    const parts = p.split("/").filter((x) => x && x !== ".");
+    return parts.includes("..") ? null : `/${parts.join("/")}`;
+  };
+  const h = home ? norm(home) : null;
+  const keep = [root, ...projects].map(norm).filter((x) => !!x && x !== "/");
+  const inside4 = (p, base) => p === base || p.startsWith(`${base}/`);
+  const mounts = [];
+  const skipped = [];
+  for (const f0 of files ?? []) {
+    const f = f0.startsWith("~/") && home ? `${home}/${f0.slice(2)}` : f0;
+    if (!f.startsWith("/")) continue;
+    const n = norm(f);
+    const folder2 = f.endsWith("/");
+    const bad = n === null || n === "/" || keep.some((k) => inside4(n, k)) || folder2 && (h && (n === h || inside4(h, n)) || keep.some((k) => inside4(k, n)));
+    if (bad) skipped.push(f0);
+    else if (!mounts.includes(n)) mounts.push(n);
+  }
+  return { mounts, skipped };
+}
+function containerRunner(sys, o) {
+  const model = o.model ? { model: o.model } : {};
+  const inner = claudeRunner(sys, { bin: "claude", ...model, contained: true });
+  let n = 0;
+  const unique = o.unique ?? (() => `${Date.now().toString(36)}${++n}`);
+  return {
+    name: "container",
+    command(a) {
+      const image = o.image;
+      const prog = containerProgram(sys);
+      const cwd = a.cwd;
+      const mounts = [];
+      if (cwd) {
+        mounts.push({ path: cwd, mode: a.kind === "scout" ? "ro" : "rw" });
+        const git2 = sys.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd);
+        const gitDir = git2.status === 0 ? git2.stdout.trim() : "";
+        if (gitDir.startsWith("/") && !gitDir.startsWith(`${cwd}/`)) mounts.push({ path: gitDir, mode: "ro" });
+      }
+      const home = sys.env("HOME");
+      const outside = outsideMounts(a.files, home ?? "", o.root, o.projects);
+      for (const f of outside.mounts) mounts.push({ path: f, mode: "rw" });
+      const mine = home ? CONTAINER_SETTINGS.filter((x) => sys.run(["test", "-e", `${home}/.claude/${x}`], void 0).status === 0) : [];
+      for (const x of mine) mounts.push({ path: `${home}/.claude/${x}`, to: `${CONTAINER_HOME}/.claude/${x}`, mode: "ro" });
+      const ca = sys.env("NODE_EXTRA_CA_CERTS");
+      if (ca) mounts.push({ path: ca, mode: "ro" });
+      const name = `symcc-${(a.name.replace(/[^A-Za-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "agent").slice(0, 40)}-${unique()}`;
+      const skippedNote = outside.skipped.length ? `
+
+Note: these named paths are not available in your container (a folder that holds the home folder or the project, or the project itself): ${outside.skipped.join(", ")}. Say in your report that they were skipped.` : "";
+      const { argv, stdin } = inner.command(skippedNote ? { ...a, prompt: a.prompt + skippedNote } : a);
+      return {
+        argv: containerCommand({
+          prog,
+          image,
+          name,
+          root: o.root,
+          ...o.session ? { session: o.session } : {},
+          mounts,
+          ...cwd ? { cwd } : {},
+          tmpfs: [CONTAINER_HOME, `${CONTAINER_HOME}/.claude`],
+          set: [`HOME=${CONTAINER_HOME}`],
+          env: ca ? [...CONTAINER_ENV, "NODE_EXTRA_CA_CERTS"] : CONTAINER_ENV,
+          run: argv
+        }),
+        ...stdin !== void 0 ? { stdin } : {}
+      };
+    },
+    result: inner.result,
+    ...o.check ? { check: () => o.check(o.image) } : {},
+    /**
+     * Removes containers (a killed `run` leaves its container running): this session's own, or with `all` every container of the
+     * board (when this session takes over driving). It needs only a container program, not the `container` setting.
+     */
+    cleanup(all) {
+      if (!all && !o.session) return;
+      const prog = containerProgram(sys);
+      const label = all ? `${CONTAINER_LABEL}=${o.root}` : `${SESSION_LABEL}=${o.session}`;
+      const ids = sys.run([prog, "ps", "-aq", "--filter", `label=${label}`], void 0).stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (ids.length) sys.run([prog, "rm", "-f", ...ids], void 0);
+    }
+  };
 }
 
 // ../../hooks/app/slow-log.ts
@@ -61312,9 +61606,9 @@ async function staleOf($, others) {
   const mineNow = new Set(local.filter((m) => !m.gone).map((m) => m.entry.task));
   const at3 = Date.now();
   for (const e of others) {
-    const cur = b ? find(b, e.task) : void 0;
+    const cur2 = b ? find(b, e.task) : void 0;
     if (mineNow.has(e.task) || lineEntryStale(e, at3, mergeLineStaleMs(testMinutesOf(b ?? {})))) out.add(e.key);
-    else if (b && (!cur || !checkStepNow(cur, at3))) out.add(e.key);
+    else if (b && (!cur2 || !checkStepNow(cur2, at3))) out.add(e.key);
   }
   return out;
 }
@@ -61360,11 +61654,11 @@ async function place2($, me) {
 }
 async function markLine($, t, mark, stopped2) {
   await change($, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.status !== t.status || cur.attempts !== t.attempts || stopped2?.() !== void 0) return x;
-    const checking = mark(cur.live?.checking);
-    if (checking === cur.live?.checking) return x;
-    return patchTask(x, t.id, { live: { checking, ...checking?.step === "queue" && cur.live?.phase === "checker" ? { phase: void 0 } : {} } }, now());
+    const cur2 = find(x, t.id);
+    if (!cur2 || cur2.status !== t.status || cur2.attempts !== t.attempts || stopped2?.() !== void 0) return x;
+    const checking = mark(cur2.live?.checking);
+    if (checking === cur2.live?.checking) return x;
+    return patchTask(x, t.id, { live: { checking, ...checking?.step === "queue" && cur2.live?.phase === "checker" ? { phase: void 0 } : {} } }, now());
   }).catch(() => void 0);
 }
 async function inMergeLine($, task, run2, o = {}) {
@@ -61388,8 +61682,8 @@ async function inMergeLine($, task, run2, o = {}) {
       if (o.t && n !== shown) {
         const first = !shown;
         shown = n;
-        await markLine($, o.t, (cur) => {
-          if (first) before = cur;
+        await markLine($, o.t, (cur2) => {
+          if (first) before = cur2;
           return { step: "queue", place: n, at: now() };
         }, o.stopped);
       }
@@ -61404,7 +61698,7 @@ async function inMergeLine($, task, run2, o = {}) {
   } finally {
     if (o.t && shown) {
       const was = before;
-      await markLine($, o.t, (cur) => !turn && cur?.step === "queue" ? was && { ...was, at: now() } : cur);
+      await markLine($, o.t, (cur2) => !turn && cur2?.step === "queue" ? was && { ...was, at: now() } : cur2);
     }
   }
   o.limit?.start();
@@ -61535,9 +61829,9 @@ var RELOAD_AGAIN = "tests cut off by a reload; testing again";
 var againsThisTry = (t, why2) => (t.timeline ?? []).filter((h) => h.text === `${tryLabel(t)}: ${why2}`).length;
 async function noteAgain($, t, why2) {
   await change($, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.status !== t.status || cur.attempts !== t.attempts) return x;
-    return patchTask(x, t.id, { timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "step", why2)) }, now());
+    const cur2 = find(x, t.id);
+    if (!cur2 || cur2.status !== t.status || cur2.attempts !== t.attempts) return x;
+    return patchTask(x, t.id, { timeline: withTimeline(cur2.timeline, now(), tryEntry(cur2, "step", why2)) }, now());
   }).catch(() => void 0);
 }
 var goneResult = (target) => ({ ok: false, gone: true, reason: "notmerged", detail: `not merged: branch ${target} is gone` });
@@ -61551,7 +61845,13 @@ async function checkAndMerge($, t, dir, b, mode = "finish", made = [], stop = ()
   await markStep($, t, "prep", stopped2);
   const nested = await nestedRepos($, dir);
   if ("error" in nested) return { ok: false, reason: "other", detail: `symcc could not look through the folder for nested git repos (${nested.error})` };
-  if (nested.found.length) return { ok: false, reason: "other", detail: nestedRepoText(nested.found) };
+  if (nested.found.length) {
+    const mods = await Promise.resolve($.fs.read(`${dir}/.gitmodules`)).catch(() => "");
+    const paths = new Set([...String(mods).matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map((m) => m[1].replace(/\/+$/, "")));
+    const sub = nested.found.map((p) => p.replace(/\/[^/]*$/, "")).find((p) => paths.has(p));
+    if (sub) return { ok: false, reason: "other", detail: `the folder has the submodule ${sub} checked out; run \`git submodule deinit -f ${sub}\` before you hand back (symcc can't safely check a checked-out submodule)` };
+    return { ok: false, reason: "other", detail: nestedRepoText(nested.found) };
+  }
   const onBranch = await backOnBranch($, dir, taskBranch(t));
   if (onBranch) return { ok: false, reason: "other", detail: onBranch };
   const unfinished = await endUnfinished($, dir);
@@ -61632,8 +61932,8 @@ async function checkAndMerge($, t, dir, b, mode = "finish", made = [], stop = ()
   });
   let r = await turn();
   if (r.moved && mode === "finish") {
-    const cur = find(await load($).catch(() => b), t.id) ?? t;
-    let left2 = AGAIN_MAX - againsThisTry(cur, MOVED_AGAIN);
+    const cur2 = find(await load($).catch(() => b), t.id) ?? t;
+    let left2 = AGAIN_MAX - againsThisTry(cur2, MOVED_AGAIN);
     while (r.moved && left2-- > 0 && !stopped2()) {
       await noteAgain($, t, MOVED_AGAIN);
       r = await turn();
@@ -61781,13 +62081,22 @@ ${c.stderr}`)) return "";
 async function markStep($, t, step, stopped2, queued = false) {
   if (stopped2()) return;
   await change($, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.status !== t.status || cur.attempts !== t.attempts || stopped2()) return x;
+    const cur2 = find(x, t.id);
+    if (!cur2 || cur2.status !== t.status || cur2.attempts !== t.attempts || stopped2()) return x;
     const phase = step === "checker" ? "checker" : void 0;
     const q = step === "checker" && queued;
-    if (cur.live?.checking?.step === step && cur.live.phase === phase && !!cur.live.checking.queued === q) return x;
-    return patchTask(x, t.id, { live: { checking: { step, at: now(), ...q ? { queued: true } : {} }, ...cur.status === "doing" ? { phase } : {} } }, cur.updated_at);
+    if (cur2.live?.checking?.step === step && cur2.live.phase === phase && !!cur2.live.checking.queued === q) return x;
+    return patchTask(x, t.id, { live: { checking: { step, at: now(), ...q ? { queued: true } : {} }, ...cur2.status === "doing" ? { phase } : {} } }, cur2.updated_at);
   }).catch(() => void 0);
+}
+async function testContainer($, image, id, dir, cmd) {
+  const prog = programFor((await $.run(["podman", "info"], { timeoutMs: 15e3 }).catch(() => ({ exitCode: 1 }))).exitCode === 0);
+  const g = await git($, ["rev-parse", "--path-format=absolute", "--git-common-dir"], dir);
+  const gitDir = g.exitCode === 0 ? g.stdout.trim() : "";
+  const mounts = [{ path: dir, mode: "rw" }];
+  if (gitDir.startsWith("/") && !gitDir.startsWith(`${dir}/`)) mounts.push({ path: gitDir, mode: "ro" });
+  const name = `symcc-test-${id}-${Date.now().toString(36)}`;
+  return { name, argv: containerCommand({ prog, image, name, root: S.root, mounts, cwd: dir, env: [], run: ["/bin/sh", "-c", cmd] }) };
 }
 async function upToDateTestMove($, t, dir, repo, b, mode, made, stopped2, retest, target, head, changed, refresh, noVerdict) {
   const early = stopped2();
@@ -61822,12 +62131,19 @@ ${m.stderr}`)) return { ok: false, reason: "clash", detail: `conflicts with the 
       for (const [at3, cmd] of cmds.entries()) {
         await refresh();
         let thrown;
-        const r = await timed($, `${t.id} test run`, () => $.run(["/bin/sh", "-c", cmd], { cwd: dir, timeoutMs: testTimeoutMs(b) })).catch((e) => (thrown = String(e?.message ?? e), { exitCode: 1, stdout: "", stderr: thrown }));
+        const container = containerOf(b) ? await testContainer($, containerOf(b), t.id, dir, cmd) : void 0;
+        const r = await timed($, `${t.id} test run`, () => $.run(container?.argv ?? ["/bin/sh", "-c", cmd], { cwd: dir, timeoutMs: testTimeoutMs(b) })).catch((e) => (thrown = String(e?.message ?? e), { exitCode: 1, stdout: "", stderr: thrown }));
+        if (container && r.exitCode !== 0 && ranOutOfTime(r, thrown)) await $.run([container.argv[0], "rm", "-f", container.name], { timeoutMs: 3e4 }).catch(() => void 0);
         if (r.exitCode !== 0 && ranOutOfTime(r, thrown)) {
           const min = limitMinutes(testTimeoutMs(b));
           return stopped2() ?? { ok: false, reason: "timeout", timedOut: min, command: cmd, ...testsOn(at3), detail: timedOutDetail(cmd, min), testOutput: testTail(`${timedOutHead(cmd, min)}
 ${r.stdout}
 ${r.stderr}`) };
+        }
+        if (container && (r.exitCode === 125 || thrown !== void 0 && r.exitCode !== 0)) {
+          const first = `${thrown ?? r.stderr}
+${r.stdout}`.split("\n").map((l) => l.trim()).find((l) => l) ?? "no message";
+          return stopped2() ?? { ok: false, reason: "other", command: cmd, ...testsOn(at3), detail: `the test container could not start (${container.argv[0]}, image ${containerOf(b)}): ${first}` };
         }
         if (r.exitCode !== 0) {
           const tail = `${r.stdout}
@@ -61901,9 +62217,9 @@ async function recordCommits($, id, made, merged, size) {
   if (!made.length && !merged && !size) return;
   try {
     await change($, (x) => {
-      const cur = find(x, id);
-      if (!cur) return x;
-      return patchTask(x, id, { runs: addCommits(cur.runs, made), ...merged ? { merged } : {}, ...size ? { size } : {} }, now());
+      const cur2 = find(x, id);
+      if (!cur2) return x;
+      return patchTask(x, id, { runs: addCommits(cur2.runs, made), ...merged ? { merged } : {}, ...size ? { size } : {} }, now());
     });
   } catch (e) {
     tellLead($, `${id}: could not save its commits on the board (${e.message.slice(0, 200)}). Commits: ${[...made, ...merged ? [merged] : []].join(", ")}`);
@@ -62027,10 +62343,10 @@ async function keepSuggestions(host, id, answer) {
   const next = addSuggestions(t.suggested, answer);
   if (next.length === (t.suggested?.length ?? 0)) return;
   await change(host, (b2) => {
-    const cur = find(b2, id);
-    if (!cur) return b2;
-    const all = addSuggestions(cur.suggested, answer);
-    return all.length === (cur.suggested?.length ?? 0) ? b2 : patchTask(b2, id, { suggested: all }, now(), S.N.dir);
+    const cur2 = find(b2, id);
+    if (!cur2) return b2;
+    const all = addSuggestions(cur2.suggested, answer);
+    return all.length === (cur2.suggested?.length ?? 0) ? b2 : patchTask(b2, id, { suggested: all }, now(), S.N.dir);
   }).catch(() => void 0);
 }
 async function onDoneOrDropped(events, host) {
@@ -62040,7 +62356,7 @@ async function onDoneOrDropped(events, host) {
   const b = await load(host);
   const ids = ends.map((e) => e.task).filter((id) => (find(b, id)?.suggested?.length ?? 0) > 0);
   if (!ids.length) return;
-  const told = await change(host, (x) => {
+  const told2 = await change(host, (x) => {
     const out = [];
     let y = x;
     for (const id of ids) {
@@ -62051,7 +62367,7 @@ async function onDoneOrDropped(events, host) {
     }
     return [y, out];
   });
-  for (const [id, lines] of told) tellLead(host, suggestedText(id, lines, toolName("orgmem")));
+  for (const [id, lines] of told2) tellLead(host, suggestedText(id, lines, toolName("orgmem")));
 }
 onTaskEvent(onDoneOrDropped);
 function newNotes(a) {
@@ -62194,24 +62510,24 @@ function debriefFinished(host, agentId, run2) {
 async function applyDebrief(host, agentId, d, run2) {
   const answered2 = !run2.isAborted && run2.end.reason === "answer";
   const late = await change(host, (x) => {
-    const cur = find(x, d.task);
-    if (!cur) return [x, []];
+    const cur2 = find(x, d.task);
+    if (!cur2) return [x, []];
     const patch = {};
-    const runs = cur.runs ?? [];
+    const runs = cur2.runs ?? [];
     let i = runs.findLastIndex((r) => r?.agents?.some((a) => a.id === agentId));
-    if (i < 0) i = runs.length - 1 - (cur.attempts - d.attempts);
+    if (i < 0) i = runs.length - 1 - (cur2.attempts - d.attempts);
     const mine = i >= 0 && i < runs.length ? runs[i] : void 0;
     if (mine && (run2.tokens || run2.cost !== void 0)) {
       patch.runs = withAgentExtra(runs, agentId, i, { ...run2.tokens ? { tokens: run2.tokens } : {}, ...run2.cost !== void 0 ? { cost: run2.cost } : {} });
     }
-    let told = [];
-    if (answered2 && cur.status !== "dropped") {
-      const all = addSuggestions(cur.suggested, run2.answer, true);
-      const added = all.slice(cur.suggested?.length ?? 0);
-      if (cur.status === "done") told = added;
+    let told2 = [];
+    if (answered2 && cur2.status !== "dropped") {
+      const all = addSuggestions(cur2.suggested, run2.answer, true);
+      const added = all.slice(cur2.suggested?.length ?? 0);
+      if (cur2.status === "done") told2 = added;
       else if (added.length) patch.suggested = all;
     }
-    return [Object.keys(patch).length ? patchTask(x, d.task, patch, cur.updated_at) : x, told];
+    return [Object.keys(patch).length ? patchTask(x, d.task, patch, cur2.updated_at) : x, told2];
   });
   if (late.length) tellLead(host, suggestedText(d.task, late, toolName("orgmem")));
 }
@@ -62230,12 +62546,12 @@ async function runChecker($, t, b, dir, stop = () => void 0, tryLater) {
   }
 }
 async function runCheckerOn($, t, b, dir, stop, tryLater) {
-  const adopted = adoptedCheckers.get(t.id);
+  const adopted2 = adoptedCheckers.get(t.id);
   adoptedCheckers.delete(t.id);
-  const held = adopted ? checkerRuns.get(adopted.id)?.held : void 0;
-  let agentId = adopted?.id ?? "";
+  const held = adopted2 ? checkerRuns.get(adopted2.id)?.held : void 0;
+  let agentId = adopted2?.id ?? "";
   let saved = null;
-  if (adopted) {
+  if (adopted2) {
     const tested = find(await load($).catch(() => emptyBoard()), t.id)?.live?.tested;
     if (tested) saved = { head: tested, on: `refs/heads/${taskBranch(t)}`, tip: tested, branch: taskBranch(t) };
   } else {
@@ -62258,8 +62574,8 @@ async function runCheckerOn($, t, b, dir, stop, tryLater) {
     }
     saved = await gitPlace($, dir, taskBranch(t));
     if (saved) await change($, (x) => {
-      const cur = find(x, t.id);
-      return cur && cur.status === "doing" && cur.attempts === t.attempts ? patchTask(x, t.id, { live: { tested: saved.head } }, cur.updated_at) : x;
+      const cur2 = find(x, t.id);
+      return cur2 && cur2.status === "doing" && cur2.attempts === t.attempts ? patchTask(x, t.id, { live: { tested: saved.head } }, cur2.updated_at) : x;
     }).catch(() => void 0);
     try {
       const name = checkerName(S.N.name, t.id);
@@ -62296,7 +62612,7 @@ async function runCheckerOn($, t, b, dir, stop, tryLater) {
     } catch {
       timer = null;
     }
-    if (adopted?.early) done(adopted.early);
+    if (adopted2?.early) done(adopted2.early);
     const late = stop();
     if (late) {
       void halt($, agentId, `the task was ${late}`);
@@ -62335,22 +62651,22 @@ async function runCheckerOn($, t, b, dir, stop, tryLater) {
 }
 async function markChecker($, t, agentId, on) {
   await change($, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.status !== "doing" || cur.attempts !== t.attempts) return x;
-    const c = cur.live?.checking;
+    const cur2 = find(x, t.id);
+    if (!cur2 || cur2.status !== "doing" || cur2.attempts !== t.attempts) return x;
+    const c = cur2.live?.checking;
     const started2 = on && c?.queued ? { live: { checking: { step: c.step, at: c.at } } } : {};
-    if (on ? checkerIdOf(cur) === agentId : checkerIdOf(cur) !== agentId) return started2.live ? patchTask(x, t.id, started2, cur.updated_at) : x;
-    const runs = on ? withAgentStart(cur.runs, "checker", agentId, now()) : withAgentUsed(cur.runs, "checker", agentId, now());
-    return runs === cur.runs && !started2.live ? x : patchTask(x, t.id, { runs, ...started2 }, cur.updated_at);
+    if (on ? checkerIdOf(cur2) === agentId : checkerIdOf(cur2) !== agentId) return started2.live ? patchTask(x, t.id, started2, cur2.updated_at) : x;
+    const runs = on ? withAgentStart(cur2.runs, "checker", agentId, now()) : withAgentUsed(cur2.runs, "checker", agentId, now());
+    return runs === cur2.runs && !started2.live ? x : patchTask(x, t.id, { runs, ...started2 }, cur2.updated_at);
   }).catch(() => void 0);
 }
 async function record($, t, v, why2, tokens, before, agentId, report) {
   await change($, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.attempts !== t.attempts) return x;
+    const cur2 = find(x, t.id);
+    if (!cur2 || cur2.attempts !== t.attempts) return x;
     if (!v && movedAway.has(t.id)) return x;
-    const runs = cur.runs?.length && (agentId || tokens) ? withAgentUsed(cur.runs, "checker", agentId, now(), tokens ? { tokens } : {}) : void 0;
-    return patchTask(x, t.id, { timeline: withTimeline(cur.timeline, now(), ...before ? [["step", before, { try: cur.attempts }]] : [], checkerEntry(tryLabel(cur), v, why2, cur.attempts, { ...agentId ? { agent: checkerName(S.N.name, t.id) } : {}, ...report ? { report } : {} })), ...runs ? { runs } : {} }, now());
+    const runs = cur2.runs?.length && (agentId || tokens) ? withAgentUsed(cur2.runs, "checker", agentId, now(), tokens ? { tokens } : {}) : void 0;
+    return patchTask(x, t.id, { timeline: withTimeline(cur2.timeline, now(), ...before ? [["step", before, { try: cur2.attempts }]] : [], checkerEntry(tryLabel(cur2), v, why2, cur2.attempts, { ...agentId ? { agent: checkerName(S.N.name, t.id) } : {}, ...report ? { report } : {} })), ...runs ? { runs } : {} }, now());
   }).catch(() => void 0);
 }
 async function saveCheckerReport($, t, answer) {
@@ -62559,8 +62875,8 @@ async function playable(host) {
   return { system: p.system, sound: p.sound.length > 0, voice: p.voice.length > 0 };
 }
 function spokenProject(root, maxWords = 3) {
-  const folder = projectFolder(root);
-  const words = folder.replace(/[-_.]+/g, " ").split(/\s+/).filter(Boolean);
+  const folder2 = projectFolder(root);
+  const words = folder2.replace(/[-_.]+/g, " ").split(/\s+/).filter(Boolean);
   return words.slice(0, maxWords).join(" ");
 }
 function withProject(text3, root) {
@@ -62610,7 +62926,7 @@ async function playsFor(host, wanted, items) {
   const needsYou2 = items.some((x) => String(x ?? "").startsWith(NEEDS_YOU_MARK));
   const line = n === "voice" ? withProject(text3, S.root) : text3;
   const set = notifySet(n) ?? soundSetFor(S.root);
-  return p[notifyKind(n)].map((make) => make(line, needsYou2, set));
+  return p[notifyKind(n)].map((make2) => make2(line, needsYou2, set));
 }
 async function sayNext(host) {
   if (S.saying) return;
@@ -62638,8 +62954,8 @@ async function playBoardSound(host, notify) {
     const set = notifySet(n) ?? soundSetFor(S.root);
     const project = spokenProject(S.root);
     const text3 = project ? `${S.N.name}: ${project}` : S.N.name;
-    for (const make of (await players(host))[notifyKind(n)]) {
-      const c = make(text3, false, set);
+    for (const make2 of (await players(host))[notifyKind(n)]) {
+      const c = make2(text3, false, set);
       const r = await host.run(c.argv, { timeoutMs: 1e4, ...c.env ? { env: c.env } : {} }).catch(() => null);
       if (r && r.exitCode === 0) return { line: "", play: c };
     }
@@ -62651,8 +62967,8 @@ async function playBoardSound(host, notify) {
 async function playSample(host, set) {
   if (!SOUND_SETS.includes(set) || await muted(host)) return null;
   try {
-    for (const make of (await players(host)).sound) {
-      const c = make("", false, set);
+    for (const make2 of (await players(host)).sound) {
+      const c = make2("", false, set);
       const r = await host.run(c.argv, { timeoutMs: 1e4 }).catch(() => null);
       if (r && r.exitCode === 0) return c;
     }
@@ -62905,12 +63221,12 @@ var KINDS = {
     const w = workflowArg(a);
     return typeof w === "string" && !isWorkflowName(w) ? w : { description, body: typeof a.body === "string" ? a.body : "", workflow: w ?? "code" };
   },
-  edited: (cur, a, description) => {
+  edited: (cur2, a, description) => {
     const w = workflowArg(a);
     if (typeof w === "string" && !isWorkflowName(w)) return w;
-    return { description, body: typeof a.body === "string" ? a.body : cur.body, workflow: w ?? cur.workflow, ...cur.off ? { off: true } : {} };
+    return { description, body: typeof a.body === "string" ? a.body : cur2.body, workflow: w ?? cur2.workflow, ...cur2.off ? { off: true } : {} };
   },
-  turned: (cur, off) => ({ description: cur.description, body: cur.body, workflow: cur.workflow, off }),
+  turned: (cur2, off) => ({ description: cur2.description, body: cur2.body, workflow: cur2.workflow, off }),
   alwaysOn: (name, off) => off && ALWAYS_ON_KINDS.includes(name) ? `${name} can't be turned off: it is one of the two ways a task runs (${ALWAYS_ON_KINDS.join(" and ")})` : "",
   offSaid: "the lead won't pick it for a new task and add refuses it; tasks that already have it keep it"
 };
@@ -63399,13 +63715,13 @@ ${dry.stderr}`).length : 0;
       const into = intoOf(t);
       const anc = await git(host, ["merge-base", "--is-ancestor", sha, `refs/heads/${into}`], repo).catch(() => null);
       if (anc?.exitCode === 0) {
-        const folder2 = outAt.get(br);
-        if (wl?.exitCode !== 0 || folder2 !== void 0 && !(folder2 === `${wtRoot}/${id}` && offered.has(folderId(id)))) {
-          const why2 = wl?.exitCode !== 0 ? "git could not tell where it is checked out" : keptDirs.get(folder2) === "has uncommitted changes" ? "checked out in a folder with uncommitted changes" : `checked out in ${shown(folder2)}/`;
+        const folder3 = outAt.get(br);
+        if (wl?.exitCode !== 0 || folder3 !== void 0 && !(folder3 === `${wtRoot}/${id}` && offered.has(folderId(id)))) {
+          const why2 = wl?.exitCode !== 0 ? "git could not tell where it is checked out" : keptDirs.get(folder3) === "has uncommitted changes" ? "checked out in a folder with uncommitted changes" : `checked out in ${shown(folder3)}/`;
           listed.push({ kind: "branch", fixable: false, text: `branch ${br} (${id} is ${t.status}; all of it is already in ${into}): kept: ${why2}` });
           continue;
         }
-        const after2 = folder2 !== void 0 ? ` (goes after its folder, ${folderId(id)})` : "";
+        const after2 = folder3 !== void 0 ? ` (goes after its folder, ${folderId(id)})` : "";
         branches.push({
           kind: "branch",
           fixable: true,
@@ -63422,13 +63738,13 @@ ${dry.stderr}`).length : 0;
         listed.push({ kind: "branch", fixable: false, text: `branch ${br} (${id} is ${t.status}) holds unmerged work${lost}; never deleted by the doctor` });
         continue;
       }
-      const folder = outAt.get(br);
-      if (wl?.exitCode !== 0 || folder !== void 0 && !(folder === `${wtRoot}/${id}` && offered.has(folderId(id)))) {
-        const why2 = wl?.exitCode !== 0 ? "git could not tell where it is checked out" : `checked out in ${shown(folder)}/`;
+      const folder2 = outAt.get(br);
+      if (wl?.exitCode !== 0 || folder2 !== void 0 && !(folder2 === `${wtRoot}/${id}` && offered.has(folderId(id)))) {
+        const why2 = wl?.exitCode !== 0 ? "git could not tell where it is checked out" : `checked out in ${shown(folder2)}/`;
         listed.push({ kind: "branch", fixable: false, text: `branch ${br} (${id} is dropped) holds unmerged work${lost}; kept: ${why2}` });
         continue;
       }
-      const after = folder !== void 0 ? ` (goes after its folder, ${folderId(id)})` : "";
+      const after = folder2 !== void 0 ? ` (goes after its folder, ${folderId(id)})` : "";
       branches.push({
         kind: "branch",
         fixable: true,
@@ -63440,8 +63756,8 @@ ${dry.stderr}`).length : 0;
           const nt = nb.tasks.find((x) => x.id === id) ?? taskOf(id);
           if (nt?.status !== "dropped") return `${id} is not dropped now`;
           if (inUse(id, nt, await agentsNow(host))) return "an agent may still use it";
-          const cur = await git(host, ["rev-parse", "--verify", "-q", `refs/heads/${br}`], repo).catch(() => null);
-          if (cur?.exitCode !== 0 || cur.stdout.trim() !== sha) return "it changed since the list";
+          const cur2 = await git(host, ["rev-parse", "--verify", "-q", `refs/heads/${br}`], repo).catch(() => null);
+          if (cur2?.exitCode !== 0 || cur2.stdout.trim() !== sha) return "it changed since the list";
           const r = await git(host, ["branch", "-D", br], repo);
           return r.exitCode === 0 ? "" : `git branch -D: ${(r.stderr || r.stdout).trim().slice(0, 150)}${after ? ` (clean up ${folderId(id)} too)` : ""}`;
         }
@@ -63465,9 +63781,9 @@ ${dry.stderr}`).length : 0;
 async function doctor(host, args) {
   const ask = parseDoctorArgs(args, S.N.name);
   if ("bad" in ask) return ask.bad;
-  const check2 = await doctorCheck(host);
-  if (typeof check2 === "string") return check2;
-  const { found, merging } = check2;
+  const check3 = await doctorCheck(host);
+  if (typeof check3 === "string") return check3;
+  const { found, merging } = check3;
   const list2 = doctorText(found, S.N.name, S.N.dir);
   if (merging) return `${(ask.fix === null ? mergeNoteText : mergeRunsText)(S.N.name, merging.id)}
 ${list2}`;
@@ -63493,9 +63809,9 @@ async function stoppedBySymcc(host, agentId, end2) {
 }
 function notThisTry(t, agentId) {
   const last = t.runs?.at(-1);
-  const cur = workerIdOf(t);
-  if (cur && cur !== agentId) return true;
-  return cur !== agentId && (onTask({ runs: t.runs?.slice(0, -1) }, agentId) || restartedAgent(last, agentId));
+  const cur2 = workerIdOf(t);
+  if (cur2 && cur2 !== agentId) return true;
+  return cur2 !== agentId && (onTask({ runs: t.runs?.slice(0, -1) }, agentId) || restartedAgent(last, agentId));
 }
 var stopAsked = /* @__PURE__ */ new Map();
 var offAsked = /* @__PURE__ */ new Map();
@@ -63543,11 +63859,11 @@ async function finishRanOver(host, id, tryNo2, limitMs) {
   if (!still(before)) return;
   const sha = mergedThisTry(before) ?? (S.gitState === "ok" ? await alreadyMerged(host, before).catch(() => null) : null);
   const out = await change(host, (x) => {
-    const cur = find(x, id);
-    if (!still(cur)) return [x, null];
+    const cur2 = find(x, id);
+    if (!still(cur2)) return [x, null];
     const retries2 = x.auto_retries ?? DEFAULT_AUTO_RETRIES;
-    const next2 = sha ? mergedDone(cur, sha, `sent back to todo (its checking and merging ran over ${min} min)`, now()) : ranOverTry(cur, min, retries2);
-    return [putTask(x, next2), { t: cur, next: next2, retries: retries2 }];
+    const next2 = sha ? mergedDone(cur2, sha, `sent back to todo (its checking and merging ran over ${min} min)`, now()) : ranOverTry(cur2, min, retries2);
+    return [putTask(x, next2), { t: cur2, next: next2, retries: retries2 }];
   });
   if (!out) return;
   const { t, next, retries } = out;
@@ -63603,8 +63919,8 @@ async function markChecking(host, id, status, tryNo2, on = true) {
 }
 var startNext = { pump: async () => {
 } };
-function sameTry(cur, was, agentId) {
-  return cur.status === "doing" && workerIdOf(cur) === workerIdOf(was) && (agentId === void 0 || (workerIdOf(cur) ?? agentId) === agentId) && (cur.runs?.length ?? 0) === (was.runs?.length ?? 0) && cur.runs?.[cur.runs.length - 1]?.started === was.runs?.[was.runs.length - 1]?.started;
+function sameTry(cur2, was, agentId) {
+  return cur2.status === "doing" && workerIdOf(cur2) === workerIdOf(was) && (agentId === void 0 || (workerIdOf(cur2) ?? agentId) === agentId) && (cur2.runs?.length ?? 0) === (was.runs?.length ?? 0) && cur2.runs?.[cur2.runs.length - 1]?.started === was.runs?.[was.runs.length - 1]?.started;
 }
 
 // ../../hooks/app/changes.ts
@@ -63760,15 +64076,15 @@ async function mergeRanOver(host, id, status, kind, limitMs) {
   const min = Math.round(limitMs / 6e4);
   let retries = DEFAULT_AUTO_RETRIES;
   const out = await change(host, (x) => {
-    const cur = find(x, id);
-    if (cur?.status !== status) return [x, null];
+    const cur2 = find(x, id);
+    if (cur2?.status !== status) return [x, null];
     if (kind === "merge") {
       retries = x.auto_retries ?? DEFAULT_AUTO_RETRIES;
-      const next = ranOverTry(cur, min, retries);
+      const next = ranOverTry(cur2, min, retries);
       return [putTask(x, next), next];
     }
-    const y = patchTask(x, id, { note: `approved, but the merge ran over ${min} min and was given up; approve it again`, live: { merge_wait: void 0 }, timeline: withTimeline(cur.timeline, now(), resultEntry(cur, "failed", "approved by the owner", `its checking and merging ran over ${min} min and was given up; nothing written, it stays ${STATUS_WORD_OF(status)}`, { by: "you" })) }, now());
-    return [y, cur];
+    const y = patchTask(x, id, { note: `approved, but the merge ran over ${min} min and was given up; approve it again`, live: { merge_wait: void 0 }, timeline: withTimeline(cur2.timeline, now(), resultEntry(cur2, "failed", "approved by the owner", `its checking and merging ran over ${min} min and was given up; nothing written, it stays ${STATUS_WORD_OF(status)}`, { by: "you" })) }, now());
+    return [y, cur2];
   }).catch(() => null);
   const late = out ? null : find(await load(host).catch(() => null) ?? emptyBoard(), id);
   if (late?.status === "done" && late.merged) return `${id} is done: its checking and merging ran over ${min} minutes, but its work was merged into ${intoOf(late)} (${shortSha(late.merged)}) after all.`;
@@ -63793,9 +64109,9 @@ async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false
     const retest = force || edits.length > 0 || kind === "approve" && t.test_output !== void 0;
     if (gaveUp()) return "";
     await change(host, (x) => {
-      const cur2 = find(x, t.id);
-      if (cur2?.status !== status || gaveUp()) return x;
-      return patchTask(x, t.id, { note: PREP_NOTE, ...edits.length ? { timeline: withTimeline(cur2.timeline, now(), ["files-widened", ownerEditedLine(edits)]) } : {} }, now());
+      const cur3 = find(x, t.id);
+      if (cur3?.status !== status || gaveUp()) return x;
+      return patchTask(x, t.id, { note: PREP_NOTE, ...edits.length ? { timeline: withTimeline(cur3.timeline, now(), ["files-widened", ownerEditedLine(edits)]) } : {} }, now());
     });
     const made = [];
     const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
@@ -63805,7 +64121,7 @@ async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false
       return "";
     }
     await recordCommits(host, t.id, made, r.merged, r.size);
-    const cur = find(await load(host), t.id);
+    const cur2 = find(await load(host), t.id);
     if (r.ok && r.review && !r.merged) {
       await settle(host, t, b, r, by, dir, void 0, false, void 0, who);
       await change(host, (x) => find(x, t.id)?.status === "review" ? patchTask(x, t.id, { live: { merge_wait: void 0 } }, now()) : x);
@@ -63814,22 +64130,22 @@ async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false
     if (r.merged) {
       outcomes.set(t.id, "merged");
       const sha = shortSha(r.merged);
-      if (!cur) {
+      if (!cur2) {
         tellLead(host, `${t.id} "${t.title}" was merged into ${intoOf(t)} (${sha}), but it is no longer on the board.`);
         return `${t.id} was merged into ${intoOf(t)} (${sha}), but it is no longer on the board`;
       }
       await settle(host, t, b, r, by, dir, void 0, kind === "approve", kind === "approve" ? "approved" : void 0, who);
       const off2 = offAsked.get(t.id);
-      if (off2 && cur.status === status) {
+      if (off2 && cur2.status === status) {
         await change(host, (x) => {
           const c = find(x, t.id);
           return c?.status === "done" ? patchTask(x, t.id, { timeline: withTimeline(c.timeline, now(), tryEntry(t, "merged", `${off2} while it was being merged, too late: the work was already merged, so it stays done`)) }, now()) : x;
         });
         return `${t.id} was merged into ${intoOf(t)} (${sha}) before ${off2}; it is done`;
       }
-      return cur.status === status ? `${t.id} ${kind === "approve" ? "approved and merged" : "merged"}: ${r.detail}` : `${t.id} was merged into ${intoOf(t)} (${sha}) before it was ${cur.status}; it is done`;
+      return cur2.status === status ? `${t.id} ${kind === "approve" ? "approved and merged" : "merged"}: ${r.detail}` : `${t.id} was merged into ${intoOf(t)} (${sha}) before it was ${cur2.status}; it is done`;
     }
-    if (cur?.status !== status) return `${t.id} changed while it was being merged (it is now ${cur?.status ?? "gone"}); nothing was merged`;
+    if (cur2?.status !== status) return `${t.id} changed while it was being merged (it is now ${cur2?.status ?? "gone"}); nothing was merged`;
     const off = offAsked.get(t.id);
     if (off) {
       const again = kind === "approve" ? "approve it again" : "it merges at a later check";
@@ -63845,21 +64161,21 @@ async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false
       return `${t.id} was not merged and ${stays}: ${r.detail}.`;
     }
     if (kind === "approve" && retest && r.testOutput !== void 0) {
-      const folder = `${S.N.dir}/worktrees/${t.id}`;
+      const folder2 = `${S.N.dir}/worktrees/${t.id}`;
       await change(host, (x) => {
         const c = find(x, t.id);
         return c?.status === "review" ? patchTask(x, t.id, { note: `approved, but your edits fail the tests: ${r.detail.slice(0, 220)}`, live: { merge_wait: void 0 }, test_output: r.testOutput, timeline: withTimeline(c.timeline, now(), resultEntry(t, "approve-failed", "approved by the owner", `not merged, the tests failed after your edits: ${r.detail.slice(0, 250)}`)) }, now()) : x;
       });
-      tellLead(host, `${t.id} "${t.title}" was not merged: with the owner's edits the tests fail. It stays in review; the owner can fix the files in ${folder} and approve again.
+      tellLead(host, `${t.id} "${t.title}" was not merged: with the owner's edits the tests fail. It stays in review; the owner can fix the files in ${folder2} and approve again.
 ${r.testOutput}`);
-      return `${t.id} was not merged and stays in review: ${r.detail}. Fix the files in ${folder}, then approve it again (the tests run again).`;
+      return `${t.id} was not merged and stays in review: ${r.detail}. Fix the files in ${folder2}, then approve it again (the tests run again).`;
     }
     if (kind === "approve" && !r.ok && !r.conflict && r.testOutput === void 0) {
       await change(host, (x) => find(x, t.id)?.status === "review" ? patchTask(x, t.id, { note: `approved, but not merged: ${r.detail.slice(0, 250)}`, live: { merge_wait: void 0 } }, now()) : x);
       const next = /approve \S+ again$/.test(r.detail) ? "." : ". Fix that, then approve it again.";
       return `${t.id} was not merged and stays in review: ${r.detail}${next}`;
     }
-    await settle(host, cur, b, r, by, dir, void 0, false, kind === "approve" ? "approved" : void 0, who);
+    await settle(host, cur2, b, r, by, dir, void 0, false, kind === "approve" ? "approved" : void 0, who);
     if (r.ok) outcomes.set(t.id, "merged");
     const label = kind === "approve" ? "approved, but not merged" : "not merged";
     return r.ok ? `${t.id} ${kind === "approve" ? "approved and merged" : "merged"}: ${r.detail}` : `${t.id} ${label}: ${r.detail}${r.conflict || r.testOutput !== void 0 ? " (see the board for what happens next)" : ""}`;
@@ -64077,8 +64393,8 @@ async function ownerSettings($, a, where) {
   const modeLine = r.mode ? [`mode set to ${settingShown("mode", String(a.mode))}: ${r.mode}`] : [];
   const parts = [...r.changes.map(settingSetText), ...modeLine];
   const text3 = parts.join("; ") || "nothing changed";
-  const told = [...r.changes.filter((c) => WORK_SETTINGS.has(c.name)).map(settingSetText), ...modeLine];
-  if (told.length) noteForLead(`The owner changed the settings: ${brief(told.join("; "))}`);
+  const told2 = [...r.changes.filter((c) => WORK_SETTINGS.has(c.name)).map(settingSetText), ...modeLine];
+  if (told2.length) noteForLead(`The owner changed the settings: ${brief(told2.join("; "))}`);
   return text3;
 }
 
@@ -64175,8 +64491,8 @@ async function setBoardMode(host, m, who) {
     await haltAll(host, `${who} paused the board`, async (w) => {
       ids.push(w.task);
       await change(host, (x) => {
-        const cur = find(x, w.task);
-        return patchTask(x, w.task, { status: "todo", note: `stopped by ${who}; continues when the board runs again`, ...cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, `${who} paused the board`)), ...endedBy(cur, now(), "stopped", `${who} paused the board`) } : {} }, now());
+        const cur2 = find(x, w.task);
+        return patchTask(x, w.task, { status: "todo", note: `stopped by ${who}; continues when the board runs again`, ...cur2 ? { timeline: withTimeline(cur2.timeline, now(), stoppedEntry(cur2, `${who} paused the board`)), ...endedBy(cur2, now(), "stopped", `${who} paused the board`) } : {} }, now());
       });
     });
     if (ids.length) extra.push(`stopped ${ids.join(", ")}`);
@@ -64241,9 +64557,9 @@ async function stopForQuit(host, why2) {
   await haltAll(host, why2, async (w) => {
     ids.push(w.task);
     await change(host, (x) => {
-      const cur = find(x, w.task);
-      if (cur?.status !== "doing") return x;
-      return patchTask(x, w.task, { status: "todo", note: `stopped: ${why2}; continues on the next run`, timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, why2)), ...endedBy(cur, now(), "stopped", why2) }, now());
+      const cur2 = find(x, w.task);
+      if (cur2?.status !== "doing") return x;
+      return patchTask(x, w.task, { status: "todo", note: `stopped: ${why2}; continues on the next run`, timeline: withTimeline(cur2.timeline, now(), stoppedEntry(cur2, why2)), ...endedBy(cur2, now(), "stopped", why2) }, now());
     });
   });
   ids.push(...(await stopChecks(host, why2)).back);
@@ -64318,9 +64634,9 @@ async function markMerged($, id, by) {
   const wasDoing = t.status === "doing";
   if (wasDoing) await stopWorker($, t.id, "its work was merged outside the board");
   const marked = await change($, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.status === "done") return [x, false];
-    return [putTask(x, mergedOutside(cur, found.sha, by, found.commits, now())), true];
+    const cur2 = find(x, t.id);
+    if (!cur2 || cur2.status === "done") return [x, false];
+    return [putTask(x, mergedOutside(cur2, found.sha, by, found.commits, now())), true];
   });
   if (!marked) return `${t.id} is already done`;
   const dir = worktreeDir(t.id);
@@ -64465,10 +64781,10 @@ async function stopOrphans(host, leadNow) {
   const out = [...leftovers];
   for (const a of agents) {
     if (a.kind === "other") continue;
-    const adopted = [...adoptedCheckers].find(([, v]) => v.id === a.id);
-    if (adopted) {
-      if (!b || onStep(find(b, adopted[0]))) continue;
-      adoptedCheckers.delete(adopted[0]);
+    const adopted2 = [...adoptedCheckers].find(([, v]) => v.id === a.id);
+    if (adopted2) {
+      if (!b || onStep(find(b, adopted2[0]))) continue;
+      adoptedCheckers.delete(adopted2[0]);
       checkerRuns.delete(a.id);
     }
     if (isOwnAgent(a.id)) continue;
@@ -64541,15 +64857,15 @@ async function cleanLeftoverTmp(host) {
   if (fresh.length) host.ui.toast(S.N.toast(`couldn't remove leftover temp files in ${S.N.dir}/: ${fresh.join("; ")}`));
 }
 async function timedOut(host, id, t, max, minutes) {
-  const same2 = (cur) => cur?.status === "doing" && (!t || cur.attempts === t.attempts);
+  const same2 = (cur2) => cur2?.status === "doing" && (!t || cur2.attempts === t.attempts);
   const before = find(await load(host), id);
   if (!same2(before)) return;
   const sha = mergedThisTry(before) ?? (S.gitState === "ok" ? await alreadyMerged(host, before).catch(() => null) : null);
   const out = await change(host, (x) => {
-    const cur = find(x, id);
-    if (!same2(cur)) return [x, null];
-    const next = sha ? putTask(x, mergedDone(cur, sha, `stopped after ${Math.round(minutes)} min`, now())) : patchTask(x, id, { status: "failed", note: outOfTimeNote(max), timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "out-of-time", `stopped after ${Math.round(minutes)} min (out of time); its work so far is kept in its folder and branch`, { reason: "timeout" })), ...endedBy(cur, now(), "timed out", `ran over ${max} min`) }, now());
-    return [next, cur];
+    const cur2 = find(x, id);
+    if (!same2(cur2)) return [x, null];
+    const next = sha ? putTask(x, mergedDone(cur2, sha, `stopped after ${Math.round(minutes)} min`, now())) : patchTask(x, id, { status: "failed", note: outOfTimeNote(max), timeline: withTimeline(cur2.timeline, now(), tryEntry(cur2, "out-of-time", `stopped after ${Math.round(minutes)} min (out of time); its work so far is kept in its folder and branch`, { reason: "timeout" })), ...endedBy(cur2, now(), "timed out", `ran over ${max} min`) }, now());
+    return [next, cur2];
   });
   if (!out) return;
   if (sha) tellLead(host, `\u2713 ${id} "${out.title}" is done: its worker ran over ${max} minutes and was stopped, but its work was already merged (${shortSha(sha)}).`, { kind: "done" });
@@ -64558,9 +64874,9 @@ async function timedOut(host, id, t, max, minutes) {
 var overtimeLeadText = (id, title, limit) => `${overtimeQuestion(id, limit)} ("${title}": its worker ran past its time limit; it keeps working while the owner decides.) Options: ${OVERTIME_OPTIONS.join(" | ")}. Ask the owner in the chat now, plain and short, offering these ${optionsVia(OVERTIME_OPTIONS.length)}, plus "${answerTail()}"; put their answer into the task with ${S.N.name} change ${id} and answer: their choice (e.g. "+30 min" or "Stop it"). With no answer by ${S.N.name}'s hard cap (the limit plus max_minutes again) the worker is told to wrap up and hand back, then stopped, and the task fails with its work kept. If they answer on the board first (a "Meanwhile" line), don't ask again.${popupTied(id)}${formTail(id)}`;
 async function askOvertime(host, b, id, limit) {
   const t = await change(host, (x) => {
-    const cur = find(x, id);
-    if (cur?.status !== "doing" || cur.live?.time_ask || cur.live?.wrap_up) return [x, null];
-    return [patchTask(x, id, { live: { time_ask: now() }, note: OVERTIME_NOTE, timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "out-of-time", `ran ${limit} min, over its time limit; asked the owner for more time`)) }, now()), cur];
+    const cur2 = find(x, id);
+    if (cur2?.status !== "doing" || cur2.live?.time_ask || cur2.live?.wrap_up) return [x, null];
+    return [patchTask(x, id, { live: { time_ask: now() }, note: OVERTIME_NOTE, timeline: withTimeline(cur2.timeline, now(), tryEntry(cur2, "out-of-time", `ran ${limit} min, over its time limit; asked the owner for more time`)) }, now()), cur2];
   });
   if (!t) return;
   sayNeedsYou(host, b, t, overtimeQuestion(id, limit));
@@ -64568,9 +64884,9 @@ async function askOvertime(host, b, id, limit) {
 }
 async function wrapUp(host, id, why2) {
   const t = await change(host, (x) => {
-    const cur = find(x, id);
-    if (cur?.status !== "doing" || cur.live?.wrap_up) return [x, null];
-    return [patchTask(x, id, { live: { time_ask: void 0, wrap_up: now() }, note: "time is up: the worker was told to hand back", timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "out-of-time", `time is up (${why2}); the worker was told to write down what it has and hand back`)) }, now()), cur];
+    const cur2 = find(x, id);
+    if (cur2?.status !== "doing" || cur2.live?.wrap_up) return [x, null];
+    return [patchTask(x, id, { live: { time_ask: void 0, wrap_up: now() }, note: "time is up: the worker was told to hand back", timeline: withTimeline(cur2.timeline, now(), tryEntry(cur2, "out-of-time", `time is up (${why2}); the worker was told to write down what it has and hand back`)) }, now()), cur2];
   });
   if (!t) return false;
   for (const [agentId, w] of workers) if (w.task === id) await host.agents.send(agentId, WRAP_UP_TEXT).catch(() => void 0);
@@ -64615,10 +64931,10 @@ async function answerOvertime(host, id, answer) {
     return `${t.id}: its worker was told to write down what it has and hand back; it is stopped in ${WRAP_UP_GRACE_MS / 6e4} min at the latest, and the task fails with its work kept.`;
   }
   const out = await change(host, (x) => {
-    const cur = find(x, t.id);
-    if (cur?.status !== "doing" || !cur.live?.time_ask) return [x, null];
-    const extra = (cur.live?.extra_minutes ?? 0) + pick2.add;
-    return [patchTask(x, t.id, { live: { extra_minutes: extra, time_ask: void 0 }, note: "", timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "step", ownerAddedText(pick2.add, timeLimitOf(x.max_minutes, { live: { extra_minutes: extra } })))) }, now()), timeLimitOf(x.max_minutes, { live: { extra_minutes: extra } })];
+    const cur2 = find(x, t.id);
+    if (cur2?.status !== "doing" || !cur2.live?.time_ask) return [x, null];
+    const extra = (cur2.live?.extra_minutes ?? 0) + pick2.add;
+    return [patchTask(x, t.id, { live: { extra_minutes: extra, time_ask: void 0 }, note: "", timeline: withTimeline(cur2.timeline, now(), tryEntry(cur2, "step", ownerAddedText(pick2.add, timeLimitOf(x.max_minutes, { live: { extra_minutes: extra } })))) }, now()), timeLimitOf(x.max_minutes, { live: { extra_minutes: extra } })];
   });
   if (out === null) return void 0;
   return `${t.id} has ${pick2.add} more minutes: its limit is now ${out} min, and its worker goes on.`;
@@ -64645,10 +64961,10 @@ async function moveStage($, id, word2) {
   const why2 = `moved to ${stage} by the lead`;
   let said = false;
   const write = (status, note2, extra = {}) => change($, (x) => {
-    const cur2 = find(x, t.id) ?? t;
-    const timeline = said ? cur2.timeline : withTimeline(cur2.timeline, now(), ["other", why2]);
+    const cur3 = find(x, t.id) ?? t;
+    const timeline = said ? cur3.timeline : withTimeline(cur3.timeline, now(), ["other", why2]);
     said = true;
-    return patchTask(x, t.id, { status, note: note2, test_tries: 0, ...extra, timeline, ...endedBy(cur2, now(), "stopped", why2) }, now(), S.N.dir);
+    return patchTask(x, t.id, { status, note: note2, test_tries: 0, ...extra, timeline, ...endedBy(cur3, now(), "stopped", why2) }, now(), S.N.dir);
   });
   if (checkingNow(t.id)) {
     if (t.live?.checking && t.live.checking.step !== "checker") throw new Error(`${CHECKING_TEXT(t.id)}; try again in a moment`);
@@ -64681,8 +64997,8 @@ async function moveStage($, id, word2) {
     return mergeFinished($, b, find(b, t.id), "merge", true);
   }
   await write("doing", "moved to check by the lead", { live: { session: S.me, phase: "checker", checking: { step: "checker", at: now() } } });
-  const cur = find(await load($), t.id);
-  void checkAgain($, cur, true).catch(() => void 0);
+  const cur2 = find(await load($), t.id);
+  void checkAgain($, cur2, true).catch(() => void 0);
   return `${t.id} moved to check: a fresh checker starts on its branch (no new worker try)`;
 }
 
@@ -64691,9 +65007,9 @@ var leadLine = (l, board = false) => l[0] === "answer" ? board ? [l[0], l[1], { 
 var boardAnswering = /* @__PURE__ */ new Set();
 var leadLines = (ls, id) => ls.map((l) => leadLine(l, boardAnswering.has(id)));
 function fromBoard(next, prev, id, onBoard) {
-  const cur = find(next, id);
-  if (!onBoard || !cur) return next;
-  return patchTask(next, id, { timeline: markFromBoard(cur.timeline, (find(prev, id)?.timeline ?? []).length) }, now(), S.N.dir);
+  const cur2 = find(next, id);
+  if (!onBoard || !cur2) return next;
+  return patchTask(next, id, { timeline: markFromBoard(cur2.timeline, (find(prev, id)?.timeline ?? []).length) }, now(), S.N.dir);
 }
 async function allowAskedFiles($, id, onBoard) {
   const git2 = askedGit(find(await load($), id));
@@ -64728,10 +65044,10 @@ var CHANGE_FIELDS2 = ["title", "details", "add_details", "answer", "files", "aft
 var givenOnly = (a, allowed) => CHANGE_FIELDS2.every((k) => allowed.includes(k) || a[k] === void 0);
 function alreadyAnsweredText(t, a) {
   const earlier = [...t.timeline].reverse().find((l) => l.text.startsWith("the owner answered: "))?.text;
-  const quoted3 = earlier ? `, ${earlier}` : "";
+  const quoted2 = earlier ? `, ${earlier}` : "";
   const others = CHANGE_FIELDS2.filter((k) => k !== "answer" && a[k] !== void 0);
   const also = others.length ? ` The other changes (${others.join(", ")}) were not made either; send them again without answer.` : "";
-  return `${t.id} was already answered (it is ${STATUS_WORD[t.status]} now${quoted3}); nothing changed. To add something, use add_details.${also}`;
+  return `${t.id} was already answered (it is ${STATUS_WORD[t.status]} now${quoted2}); nothing changed. To add something, use add_details.${also}`;
 }
 function priorityIn(a) {
   if (a.order !== void 0) throw new Error("Nothing changed: order is gone; use priority (-20 to 19, lower runs first)");
@@ -64881,10 +65197,10 @@ async function changeTool($, id, a) {
       const answer2 = str(a.answer)?.trim();
       const answered3 = answer2 ? withOwnerAnswer(noted ?? t.details, answer2, t.ask?.text) : void 0;
       await change($, (x) => {
-        const cur = find(x, t.id) ?? t;
+        const cur2 = find(x, t.id) ?? t;
         const p = { ...fields(), ...answered3 ? { details: answered3 } : {} };
         const lines = [...leadLines(changeLines(t, p, false, answer2), t.id), ...leadLines([["note", noteSteeredLine(note2)]], t.id)];
-        return patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, now(), ...lines) }, now(), S.N.dir);
+        return patchTask(x, t.id, { ...p, timeline: withTimeline(cur2.timeline, now(), ...lines) }, now(), S.N.dir);
       });
       return `${t.id} note added; sent to its running worker (no restart)`;
     } catch (err) {
@@ -64901,13 +65217,13 @@ async function changeTool($, id, a) {
     try {
       const at3 = now();
       resumed = await change($, (x) => {
-        const cur = find(x, t.id);
-        const runs = cur?.status === "waiting" ? reopenAsked(cur.runs, askedBy.agentId, at3) : null;
-        if (!cur || !runs) return [x, false];
-        before = cur;
-        const p = { status: "doing", note: "worker on it", live: { session: S.me, phase: "worker", ...sameTryTime(cur.timeline, cur.attempts, at3) }, runs, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text) };
-        const lines = [...leadLines(changeLines(t, {}, false, answerOnly), t.id), tryEntry(cur, "stage", ANSWER_SAME_WORKER_LINE)];
-        return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at3, ...lines) }, at3, S.N.dir), true];
+        const cur2 = find(x, t.id);
+        const runs = cur2?.status === "waiting" ? reopenAsked(cur2.runs, askedBy.agentId, at3) : null;
+        if (!cur2 || !runs) return [x, false];
+        before = cur2;
+        const p = { status: "doing", note: "worker on it", live: { session: S.me, phase: "worker", ...sameTryTime(cur2.timeline, cur2.attempts, at3) }, runs, details: withOwnerAnswer(cur2.details, answerOnly, t.ask?.text) };
+        const lines = [...leadLines(changeLines(t, {}, false, answerOnly), t.id), tryEntry(cur2, "stage", ANSWER_SAME_WORKER_LINE)];
+        return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur2.timeline, at3, ...lines) }, at3, S.N.dir), true];
       });
     } catch {
       resumed = false;
@@ -64939,10 +65255,10 @@ async function changeTool($, id, a) {
   const answer = str(a.answer)?.trim();
   if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text);
   await change($, (x) => {
-    const cur = find(x, t.id) ?? t;
+    const cur2 = find(x, t.id) ?? t;
     const lines = leadLines(changeLines(t, patch, wasDoing && !fresh, answer, note2), t.id);
-    const end2 = fresh ? { attempts: Math.max(0, cur.attempts - 1), runs: withoutOpenRun(cur.runs) } : wasDoing ? endedBy(cur, now(), ...stopEnd(changeRestartWhy(changedFields(t, patch)))) : {};
-    return patchTask(x, t.id, { ...patch, ...end2, ...lines.length ? { timeline: withTimeline(cur.timeline, now(), ...lines) } : {} }, now(), S.N.dir);
+    const end2 = fresh ? { attempts: Math.max(0, cur2.attempts - 1), runs: withoutOpenRun(cur2.runs) } : wasDoing ? endedBy(cur2, now(), ...stopEnd(changeRestartWhy(changedFields(t, patch)))) : {};
+    return patchTask(x, t.id, { ...patch, ...end2, ...lines.length ? { timeline: withTimeline(cur2.timeline, now(), ...lines) } : {} }, now(), S.N.dir);
   });
   void pump($);
   const how = fresh ? ` (its try had just started: it starts again${note2 ? " with the note" : ""} on the same try number)` : wasDoing ? ` (restarting${note2 ? " with the note" : ""})` : "";
@@ -65128,7 +65444,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   setting); change merge_into moves one task to another existing branch.
   settings: test_sets (the commands that must pass before a merge; a set runs when the task
   changed a file its "when" lists, a set with no "when" always runs; none by default), test_minutes (how many minutes each test
-  command may run before merging, 1-120, 10 by default), max_parallel (agents at once, workers and checkers, 1-8),
+  command may run before merging, 1-120, 10 by default), container (a container image name: on every host, agents and merge tests then run in a podman or docker container of that image, and agents are not shown in the host's own agent list, only on the board; they need CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY set; empty = off, the default), max_parallel (agents at once, workers and checkers, 1-8),
   max_minutes (a worker running longer makes symcc ask you for more time), auto_retries (new tries on their own
   after failing tests, 2 by default), archive_days (done and dropped tasks older than this
   many days move to the archive, 14 by default, 0 = never), ${features.panel ? `open_on_start (open the board panel when a
@@ -65163,8 +65479,8 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
     paused (only that one starts). One that waits on unfinished tasks asks first.
   \u2022 A worker gets only its task, its folder, its allowed files and the test sets' commands.
     It can't see the board or this chat. In its own folder it may use any git that only
-    changes its own branch, index and files. Everything is allowed except a push to main or
-    master, a forced push, moving main or master, git config writes, and the stash, worktree,
+    changes its own branch, index and files. Everything is allowed except a forced push, any
+    git command that is not read-only and names main or master, git config writes, and the stash, worktree,
     core.hooksPath and GIT_* settings. Where its shell starts outside its own folder, a command
     must begin with cd <its folder>.
   \u2022 A resumed or retried task starts over with a fresh worker.
@@ -65585,8 +65901,8 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
       const clashed = failedOnClash(t) || t.status !== "failed" && !!t.merge_main;
       const fromDropped = t.status === "dropped";
       await change($, (x) => {
-        const cur = find(x, t.id);
-        const timeline = fromDropped && cur ? withTimeline(cur.timeline, now(), ["retried", "brought back from dropped"]) : void 0;
+        const cur2 = find(x, t.id);
+        const timeline = fromDropped && cur2 ? withTimeline(cur2.timeline, now(), ["retried", "brought back from dropped"]) : void 0;
         return patchTask(x, t.id, { status: "todo", note: fromDropped ? "brought back from dropped; queued" : "queued", test_tries: 0, merge_main: clashed || void 0, ...timeline ? { timeline } : {} }, now());
       });
       void pump($);
@@ -65704,8 +66020,8 @@ async function runNowTool($, id, anyway) {
   const over = busy >= b.max_parallel ? { busy, max: b.max_parallel } : void 0;
   const paused = modeOf(b) === "paused";
   await change($, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || !canRunNow(cur)) return x;
+    const cur2 = find(x, t.id);
+    if (!cur2 || !canRunNow(cur2)) return x;
     return patchTask(x, t.id, { note: "started now by the owner" }, now());
   });
   const line = runNowLine({ waits: anyway ? waits : [], ...over ? { over } : {}, paused });
@@ -65802,10 +66118,10 @@ async function waitIfBranchGone(host, b, t, when3) {
   const question = goneBranchQuestion(into, instead);
   const options = goneBranchOptions(into, instead);
   const asked = await change(host, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.status !== t.status || cur.attempts !== t.attempts) return [x, false];
+    const cur2 = find(x, t.id);
+    if (!cur2 || cur2.status !== t.status || cur2.attempts !== t.attempts) return [x, false];
     const line = `${when3 === "start" ? "not started" : "not merged"}: branch ${into} is gone; asked the owner whether to merge into ${instead} instead`;
-    return [patchTask(x, t.id, { status: "waiting", ask: makeAsk("symcc", question, now(), { options }), live: { merge_wait: void 0 }, note: "waiting for you", timeline: withTimeline(cur.timeline, now(), ["not-merged", line, { owner: true }]), ...endedBy(cur, now(), "asked", `branch ${into} is gone`) }, now()), true];
+    return [patchTask(x, t.id, { status: "waiting", ask: makeAsk("symcc", question, now(), { options }), live: { merge_wait: void 0 }, note: "waiting for you", timeline: withTimeline(cur2.timeline, now(), ["not-merged", line, { owner: true }]), ...endedBy(cur2, now(), "asked", `branch ${into} is gone`) }, now()), true];
   });
   if (asked) {
     sayNeedsYou(host, b, t, question);
@@ -65824,15 +66140,15 @@ async function landIfMerged(host, t, merged, made, kind, status) {
   if (sha) await landedLate(host, t, sha, made, kind, status);
 }
 async function landedLate(host, t, sha, made, kind, status) {
-  const fits = (cur) => cur.attempts === t.attempts && (kind === "approve" ? cur.status === status : [status, "todo", "failed"].includes(cur.status));
+  const fits = (cur2) => cur2.attempts === t.attempts && (kind === "approve" ? cur2.status === status : [status, "todo", "failed"].includes(cur2.status));
   const short3 = shortSha(sha);
   const into = intoOf(t);
   const r = await change(host, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || !fits(cur)) return [x, { done: false, cur }];
-    const next = mergedDone({ ...cur, runs: addCommits(cur.runs, [...made, sha]) }, sha, "left as given up", now());
-    const line = `${tryLabel(cur)}: its checking and merging was given up as stuck, but it ended late and its work was merged into ${into} (${short3}), so it is done`;
-    return [putTask(x, { ...next, timeline: withTimeline(cur.timeline, now(), ["merged", line, { try: cur.attempts }]) }), { done: true, cur }];
+    const cur2 = find(x, t.id);
+    if (!cur2 || !fits(cur2)) return [x, { done: false, cur: cur2 }];
+    const next = mergedDone({ ...cur2, runs: addCommits(cur2.runs, [...made, sha]) }, sha, "left as given up", now());
+    const line = `${tryLabel(cur2)}: its checking and merging was given up as stuck, but it ended late and its work was merged into ${into} (${short3}), so it is done`;
+    return [putTask(x, { ...next, timeline: withTimeline(cur2.timeline, now(), ["merged", line, { try: cur2.attempts }]) }), { done: true, cur: cur2 }];
   }).catch((e) => {
     tellLead(host, `${t.id} "${t.title}": its given-up checking and merging ended late and its work was merged into ${into} (${short3}), but the board could not be updated (${e.message.slice(0, 200)}).`);
     return null;
@@ -65855,8 +66171,8 @@ async function stopLeftovers(host, t, end2) {
   const cmds = (n) => plural(n, "command");
   const text3 = stopped2 >= running ? `stopped ${cmds(stopped2)} still running at hand-back` : stopped2 > 0 ? `stopped ${cmds(stopped2)} of ${running} still running at hand-back` : `${cmds(running)} still running at hand-back (could not stop ${running === 1 ? "it" : "them"})`;
   await change(host, (x) => {
-    const cur = find(x, t.id);
-    return cur && cur.status === t.status && cur.attempts === t.attempts ? patchTask(x, t.id, { timeline: withTimeline(cur.timeline, now(), tryEntry(t, "step", text3)) }, now()) : x;
+    const cur2 = find(x, t.id);
+    return cur2 && cur2.status === t.status && cur2.attempts === t.attempts ? patchTask(x, t.id, { timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "step", text3)) }, now()) : x;
   });
 }
 async function warnEndedEarly(host, t, answer) {
@@ -65864,17 +66180,17 @@ async function warnEndedEarly(host, t, answer) {
   if (!line) return;
   const note2 = endedEarlyNote(t.id, line);
   await change(host, (x) => {
-    const cur = find(x, t.id);
-    return cur && cur.status === t.status && cur.attempts === t.attempts ? patchTask(x, t.id, { timeline: withTimeline(cur.timeline, now(), tryEntry(t, "step", `warning: ${note2}`)) }, now()) : x;
+    const cur2 = find(x, t.id);
+    return cur2 && cur2.status === t.status && cur2.attempts === t.attempts ? patchTask(x, t.id, { timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "step", `warning: ${note2}`)) }, now()) : x;
   });
   tellLead(host, note2);
 }
 async function writeIfSame(host, t, patch) {
   return change(host, (x) => {
-    const cur = find(x, t.id);
-    if (!cur) return [x, "gone"];
-    if (cur.status !== t.status || cur.attempts !== t.attempts) return [x, cur];
-    return [patchTask(x, t.id, patch(cur), now()), null];
+    const cur2 = find(x, t.id);
+    if (!cur2) return [x, "gone"];
+    if (cur2.status !== t.status || cur2.attempts !== t.attempts) return [x, cur2];
+    return [patchTask(x, t.id, patch(cur2), now()), null];
   });
 }
 async function changedMeanwhile(host, t, b, r, line, worktree, agentId) {
@@ -65882,11 +66198,11 @@ async function changedMeanwhile(host, t, b, r, line, worktree, agentId) {
   if (!merged && movedAway.has(t.id)) return;
   const off = offAsked.get(t.id);
   const was = await change(host, (x) => {
-    const cur = find(x, t.id);
-    if (!cur) return [x, null];
-    const late = off ? `${off} while it was being merged, too late` : `it was ${cur.status} while being merged, too late`;
-    const y = merged ? patchTask(x, t.id, { status: "done", note: off ? `merged; ${off} too late to stop it` : `merged; it was ${cur.status} too late to stop it`, merge_main: void 0, test_output: void 0, ...r.notes?.length ? { research_notes: r.notes } : {}, timeline: withTimeline(cur.timeline, now(), line, tryEntry(t, "merged", `${late}: the work was already merged, so it stays done`)), ...cur.attempts === t.attempts && cur.runs?.length ? { runs: withEnd(cur.runs, "finished", "merged", true) } : {} }, now()) : patchTask(x, t.id, { timeline: withTimeline(cur.timeline, now(), notUsedEntry(line, off ?? `the task was ${cur.status} meanwhile`)) }, now());
-    return [y, cur.status];
+    const cur2 = find(x, t.id);
+    if (!cur2) return [x, null];
+    const late = off ? `${off} while it was being merged, too late` : `it was ${cur2.status} while being merged, too late`;
+    const y = merged ? patchTask(x, t.id, { status: "done", note: off ? `merged; ${off} too late to stop it` : `merged; it was ${cur2.status} too late to stop it`, merge_main: void 0, test_output: void 0, ...r.notes?.length ? { research_notes: r.notes } : {}, timeline: withTimeline(cur2.timeline, now(), line, tryEntry(t, "merged", `${late}: the work was already merged, so it stays done`)), ...cur2.attempts === t.attempts && cur2.runs?.length ? { runs: withEnd(cur2.runs, "finished", "merged", true) } : {} }, now()) : patchTask(x, t.id, { timeline: withTimeline(cur2.timeline, now(), notUsedEntry(line, off ?? `the task was ${cur2.status} meanwhile`)) }, now());
+    return [y, cur2.status];
   });
   if (!was) return;
   if (!merged) {
@@ -65916,9 +66232,9 @@ async function saveReport(host, t, answer) {
     await host.run(["mkdir", "-p", path(`${S.N.dir}/reports`)]);
     await safeWrite(host, path(rel), reportText(answer), "the report");
     await change(host, (x) => {
-      const cur = find(x, t.id);
-      if (!cur?.runs?.length || cur.attempts !== t.attempts) return x;
-      const runs = [...cur.runs];
+      const cur2 = find(x, t.id);
+      if (!cur2?.runs?.length || cur2.attempts !== t.attempts) return x;
+      const runs = [...cur2.runs];
       runs[runs.length - 1] = { ...runs[runs.length - 1], report: rel };
       return patchTask(x, t.id, { runs }, now());
     });
@@ -65964,7 +66280,7 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
       await answered(host, t, answer, summary, limit2, agentId);
       return true;
     }
-    if (await writeIfSame(host, t, (cur) => ({ status: "failed", note: outOfTimeNote(limit2), timeline: withTimeline(cur.timeline, now(), tryEntry(t, "out-of-time", `out of time; handed back: ${cutLine(summary, 300)} (its work so far is kept in its folder and branch)`, { reason: "timeout", by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "timed out", `ran over ${limit2} min`) }))) return false;
+    if (await writeIfSame(host, t, (cur2) => ({ status: "failed", note: outOfTimeNote(limit2), timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "out-of-time", `out of time; handed back: ${cutLine(summary, 300)} (its work so far is kept in its folder and branch)`, { reason: "timeout", by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "timed out", `ran over ${limit2} min`) }))) return false;
     tellLead(host, `${t.id} "${t.title}": its time (${limit2} minutes) was up, so its worker wrote down what it had and handed back, and the task failed. Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${t.id}); a retry (${S.N.name} retry) continues from there. Or split it, or drop it.`);
     return true;
   }
@@ -65973,34 +66289,34 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
   if (q?.git) {
     const question = q.text.slice(0, 1e3);
     const cmd = q.git.command;
-    if (await writeIfSame(host, t, (cur) => ({ status: "waiting", ask: { ...q, text: question, asked_at: now() }, note: "waiting for you", timeline: withTimeline(cur.timeline, now(), resultEntry(t, "asked", cutLine(summary, 300), gitAskedLine(cmd), { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "asked", "a git command to allow") }))) return false;
+    if (await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: { ...q, text: question, asked_at: now() }, note: "waiting for you", timeline: withTimeline(cur2.timeline, now(), resultEntry(t, "asked", cutLine(summary, 300), gitAskedLine(cmd), { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "asked", "a git command to allow") }))) return false;
     sayNeedsYou(host, b, t, question);
     tellLead(host, `${question}
 The task now waits for the owner: Allow saves that exact command, for that folder only, and sends it back to work; Don't allow leaves it refused (then drop it or change the plan). A typed "yes" in chat does not change the guard.${form() ? ` Ask with the ${form()} tool (header ${t.id}, choices Allow | Don't allow): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss it, do nothing.` : ` They choose Allow | Don't allow on the board.`}`, { urgent: true });
   } else if (q) {
     const question = q.text;
     const options = q.options;
-    if (await writeIfSame(host, t, (cur) => ({ status: "waiting", ask: { ...q, text: question.slice(0, 1e3), asked_at: now() }, note: "waiting for you", timeline: withTimeline(cur.timeline, now(), tryEntry(t, "asked", `worker asked: ${question}`, { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "asked", "question") }))) return false;
+    if (await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: { ...q, text: question.slice(0, 1e3), asked_at: now() }, note: "waiting for you", timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "asked", `worker asked: ${question}`, { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "asked", "question") }))) return false;
     if (host.agents.followUp && agentId) askedWorkers.set(t.id, { agentId, attempts: Number(t.attempts) || 0, worktree: w.worktree, branch: w.branch });
     sayNeedsYou(host, b, t, question);
     tellLead(host, workerQuestionText(t.id, question, options), { urgent: true });
   } else if (need.length) {
     const question = needFilesQuestion(t.id, need);
-    if (await writeIfSame(host, t, (cur) => ({ status: "waiting", ask: makeAsk("symcc", question.slice(0, 1e3), now(), { files: need }), note: "waiting for you", timeline: withTimeline(cur.timeline, now(), tryEntry(t, "asked", `worker asked for more files: ${need.join(", ")}`, { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "asked", "files outside its list") }))) return false;
+    if (await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: makeAsk("symcc", question.slice(0, 1e3), now(), { files: need }), note: "waiting for you", timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "asked", `worker asked for more files: ${need.join(", ")}`, { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "asked", "files outside its list") }))) return false;
     logNeedsFiles(host, t.id, Number(t.attempts) || 0, need);
     sayNeedsYou(host, b, t, question);
     tellLead(host, `${question}
 The task now waits for the owner, who can allow the files from the board (Allow on its page). If they agree here instead, ${S.N.name} change ${t.id} with the wider files (that sends it back to work; what the worker already changed is kept). Otherwise ${S.N.name} drop it, or change it to a narrower plan that fits its files.${form() ? ` Ask the owner with the ${form()} tool (one question, the header ${t.id}, the choices Allow | Don't allow; they can type their own words): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" (the files are added and it goes back to work) or "Don't allow" (then drop it or narrow the plan); if they dismiss the form, do nothing: it stays on the board.` : ""}`, { urgent: true });
   } else if (end2.reason === "aborted") {
-    if (await writeIfSame(host, t, (cur) => ({ status: "failed", note: "the worker was stopped", timeline: withTimeline(cur.timeline, now(), tryEntry(t, "stopped", "stopped before finishing", { reason: "stopped" })), ...endedBy(cur, now(), "stopped", `stopped from ${S.W.app}`) }))) return false;
+    if (await writeIfSame(host, t, (cur2) => ({ status: "failed", note: "the worker was stopped", timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "stopped", "stopped before finishing", { reason: "stopped" })), ...endedBy(cur2, now(), "stopped", `stopped from ${S.W.app}`) }))) return false;
     tellLead(host, `${t.id} "${t.title}": the worker was stopped before finishing.`);
   } else if (end2.reason === "error" || end2.reason === "refusal") {
     const why2 = endFailure(end2);
-    if (await writeIfSame(host, t, (cur) => ({ status: "failed", note: why2, timeline: withTimeline(cur.timeline, now(), tryEntry(t, "failed", `${why2}; nothing was checked or merged`, { reason: "other" })), ...endedBy(cur, now(), "stopped", why2) }))) return false;
+    if (await writeIfSame(host, t, (cur2) => ({ status: "failed", note: why2, timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "failed", `${why2}; nothing was checked or merged`, { reason: "other" })), ...endedBy(cur2, now(), "stopped", why2) }))) return false;
     const limited = end2.reason === "error" && isUsageLimit(end2.error);
     tellLead(host, `${t.id} "${t.title}": ${why2}, so nothing was checked or merged and the task failed.${limited ? ` This is a usage or provider limit: a retry will likely fail the same way until the owner fixes the provider (or switches models), so tell the owner instead of retrying.` : ""} Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${t.id}); ${S.N.name} retry ${t.id} starts a fresh try that continues from there. Or change, split or drop it.`);
   } else if (end2.background?.length && !answer.trim()) {
-    if (await writeIfSame(host, t, (cur) => ({ status: "failed", note: ENDED_EARLY_NOTE, timeline: withTimeline(cur.timeline, now(), resultEntry(t, "failed", cutLine(summary, 300), `${ENDED_EARLY_NOTE}; nothing was checked or merged`, { reason: "other", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "stopped", ENDED_EARLY_NOTE) }))) return false;
+    if (await writeIfSame(host, t, (cur2) => ({ status: "failed", note: ENDED_EARLY_NOTE, timeline: withTimeline(cur2.timeline, now(), resultEntry(t, "failed", cutLine(summary, 300), `${ENDED_EARLY_NOTE}; nothing was checked or merged`, { reason: "other", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "stopped", ENDED_EARLY_NOTE) }))) return false;
     tellLead(host, `${t.id} "${t.title}": ${ENDED_EARLY_NOTE} (something it started was still running, but ending its turn ends its work), so nothing was checked or merged and the task failed. Its work so far is kept in its folder and branch; ${S.N.name} retry ${t.id} starts a fresh try that continues from there.`);
   } else if (workflowOf(t).end !== "merge") {
     if (gaveUp()) return false;
@@ -66044,10 +66360,10 @@ async function reportSummary(host, t) {
 var checkerFirst = (host, t, b, dir, made, stop, restarted = false) => async (changed) => {
   if (docsOnly(changed)) {
     await change(host, (x) => {
-      const cur = find(x, t.id);
-      const runs = cur?.runs;
-      if (!cur || !runs?.length) return x;
-      return patchTask(x, t.id, { runs: runs.map((r, i) => i === runs.length - 1 ? { ...r, docs_only: true } : r) }, cur.updated_at);
+      const cur2 = find(x, t.id);
+      const runs = cur2?.runs;
+      if (!cur2 || !runs?.length) return x;
+      return patchTask(x, t.id, { runs: runs.map((r, i) => i === runs.length - 1 ? { ...r, docs_only: true } : r) }, cur2.updated_at);
     }).catch(() => void 0);
     return void 0;
   }
@@ -66088,13 +66404,13 @@ async function afterChecker(host, t, b, dir, made, stop, restarted = false) {
 }
 async function unsayProblems(host, t, report) {
   await change(host, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.attempts !== t.attempts) return x;
-    const said = checkerLine(tryLabel(cur), { ok: false, report });
-    const at3 = cur.timeline.map((h) => h.text).lastIndexOf(said);
+    const cur2 = find(x, t.id);
+    if (!cur2 || cur2.attempts !== t.attempts) return x;
+    const said = checkerLine(tryLabel(cur2), { ok: false, report });
+    const at3 = cur2.timeline.map((h) => h.text).lastIndexOf(said);
     if (at3 < 0) return x;
-    const timeline = [...cur.timeline];
-    timeline[at3] = timelineEntry("checker", checkerLine(tryLabel(cur), null, STOPPED_AGAIN), cur.timeline[at3].at ?? now(), { try: cur.attempts, agent: checkerName(S.N.name, t.id) });
+    const timeline = [...cur2.timeline];
+    timeline[at3] = timelineEntry("checker", checkerLine(tryLabel(cur2), null, STOPPED_AGAIN), cur2.timeline[at3].at ?? now(), { try: cur2.attempts, agent: checkerName(S.N.name, t.id) });
     return patchTask(x, t.id, { timeline }, now());
   }).catch(() => void 0);
 }
@@ -66105,7 +66421,7 @@ async function answered(host, t, answer, summary, limit, agentId) {
   const kept = text3.length > ANSWER_MAX_CHARS ? `${text3.slice(0, ANSWER_MAX_CHARS - 1)}\u2026` : text3;
   const late = limit !== void 0;
   const errand = workflowOf(t).end === "done";
-  if (await writeIfSame(host, t, (cur) => ({ status: "review", note: late ? ANSWERED_LATE_NOTE : ANSWERED_NOTE, answer: kept, merge_main: void 0, test_output: void 0, time_ask: void 0, wrap_up: void 0, timeline: withTimeline(cur.timeline, now(), tryEntry(t, "answered", `answered${late ? ` (time ran out after ${limit} min)` : ""}: ${cutLine(summary, 300)}`, { agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), late ? "timed out" : "finished", late ? `${ANSWERED}; ran over ${limit} min` : finishedNote({ ok: true, detail: "", answered: true })) }))) return;
+  if (await writeIfSame(host, t, (cur2) => ({ status: "review", note: late ? ANSWERED_LATE_NOTE : ANSWERED_NOTE, answer: kept, merge_main: void 0, test_output: void 0, time_ask: void 0, wrap_up: void 0, timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "answered", `answered${late ? ` (time ran out after ${limit} min)` : ""}: ${cutLine(summary, 300)}`, { agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), late ? "timed out" : "finished", late ? `${ANSWERED}; ran over ${limit} min` : finishedNote({ ok: true, detail: "", answered: true })) }))) return;
   if (errand) {
     await endInvestigation(host, t, false, agentId);
     tellLead(host, `${t.id} "${t.title}" (errand) ended${late ? ` (its time of ${limit} minutes ran out, so this is what it had)` : ""}; nothing was merged. The task is marked done because an errand ends on its own, but that does not mean the job was done. Its report (full: ${S.N.name} board task ${t.id}):
@@ -66121,10 +66437,10 @@ Tell the owner it is ready to read. Then, on the owner's word: ${S.N.name} appro
 }
 async function doneAfterMerge(host, t, sha) {
   const done = await change(host, (x) => {
-    const cur = find(x, t.id);
-    if (!cur) return [x, false];
-    if (cur.status === "done") return [x, true];
-    return [putTask(x, mergedDone({ ...cur, runs: addCommits(cur.runs, [sha]) }, sha, "marked done", now())), true];
+    const cur2 = find(x, t.id);
+    if (!cur2) return [x, false];
+    if (cur2.status === "done") return [x, true];
+    return [putTask(x, mergedDone({ ...cur2, runs: addCommits(cur2.runs, [sha]) }, sha, "marked done", now())), true];
   });
   if (done) tellLead(host, `\u2713 ${t.id} "${t.title}" merged into ${intoOf(t)} (${shortSha(sha)}); it is done.`, { kind: "done" });
   return done;
@@ -66133,12 +66449,12 @@ async function holdForFiles(host, t, b, r, line, worktree, agentId, quiet = fals
   const files = r.blocked;
   const note2 = waitFilesNote(intoOf(t), files);
   const res = await change(host, (x) => {
-    const cur = find(x, t.id);
-    if (!cur) return [x, "gone"];
-    if (cur.status !== t.status || cur.attempts !== t.attempts) return [x, cur];
-    const first = !waitsForFiles(cur);
-    const status = cur.status === "review" ? "review" : "waiting";
-    const y = patchTask(x, t.id, { status, live: { merge_wait: files }, note: note2, ...first ? { timeline: withTimeline(cur.timeline, now(), line) } : {}, ...endedBy(cur, now(), "finished", "waiting for your files") }, now());
+    const cur2 = find(x, t.id);
+    if (!cur2) return [x, "gone"];
+    if (cur2.status !== t.status || cur2.attempts !== t.attempts) return [x, cur2];
+    const first = !waitsForFiles(cur2);
+    const status = cur2.status === "review" ? "review" : "waiting";
+    const y = patchTask(x, t.id, { status, live: { merge_wait: files }, note: note2, ...first ? { timeline: withTimeline(cur2.timeline, now(), line) } : {}, ...endedBy(cur2, now(), "finished", "waiting for your files") }, now());
     return [y, first];
   });
   if (res === "gone") return;
@@ -66155,22 +66471,22 @@ async function settle(host, t, b, r, summary, worktree, agentId, approved = fals
   const facts = { ...mergeBy ? { by: mergeBy } : { agent: workerName(S.N.name, t.id) }, ...r.reason && !fromMerge ? { reason: r.reason } : {}, ...resultKind(r) === "merged" && !r.earlier ? { how: mergedBy ?? "own" } : {} };
   const line = resultEntry(t, resultKind(r), cutLine(summary, 300), r.checker ? CHECKER_RESULT : r.detail, facts);
   const write = async (patch) => {
-    const ended = (cur, p) => {
-      const e = endedBy(cur, now(), "finished", finishedNote(r));
+    const ended = (cur2, p) => {
+      const e = endedBy(cur2, now(), "finished", finishedNote(r));
       const failedRuns = e.runs && !r.ok && !r.checker && r.command && r.testOutput !== void 0 ? withFailedTests(e.runs, r.command, r.testOutput) : e.runs;
-      const runs = withRunTests(failedRuns ?? p.runs ?? (r.tests ? cur.runs : void 0), r.tests);
+      const runs = withRunTests(failedRuns ?? p.runs ?? (r.tests ? cur2.runs : void 0), r.tests);
       return runs ? { runs } : {};
     };
-    const moved = await writeIfSame(host, t, (cur) => {
-      const p = patch(cur);
-      return { ...p, ...ended(cur, p) };
+    const moved = await writeIfSame(host, t, (cur2) => {
+      const p = patch(cur2);
+      return { ...p, ...ended(cur2, p) };
     });
     if (moved && moved !== "gone") await changedMeanwhile(host, t, b, r, line, worktree, agentId);
     return !moved;
   };
   if (r.ask) {
     const ask = r.ask;
-    const moved = await writeIfSame(host, t, (cur) => ({ status: "waiting", ask: makeAsk("symcc", ask.slice(0, 1e3), now()), note: "waiting for you", merge_main: void 0, test_output: void 0, timeline: withTimeline(cur.timeline, now(), line), ...endedBy(cur, now(), "asked", "only secret-looking files") }));
+    const moved = await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: makeAsk("symcc", ask.slice(0, 1e3), now()), note: "waiting for you", merge_main: void 0, test_output: void 0, timeline: withTimeline(cur2.timeline, now(), line), ...endedBy(cur2, now(), "asked", "only secret-looking files") }));
     if (moved) {
       if (moved !== "gone") await changedMeanwhile(host, t, b, r, line, worktree, agentId);
       return;
@@ -66180,7 +66496,7 @@ async function settle(host, t, b, r, summary, worktree, agentId, approved = fals
     return;
   }
   if (r.review) {
-    if (!await write((cur) => ({ status: "review", note: `ready for review: ${r.noVerdict ? `the tests passed, but ${r.noVerdict}` : "the checks passed"}, nothing merged yet${r.untested ? ` (${r.untested})` : ""}`, merge_main: void 0, test_output: void 0, timeline: withTimeline(cur.timeline, now(), line) }))) return;
+    if (!await write((cur2) => ({ status: "review", note: `ready for review: ${r.noVerdict ? `the tests passed, but ${r.noVerdict}` : "the checks passed"}, nothing merged yet${r.untested ? ` (${r.untested})` : ""}`, merge_main: void 0, test_output: void 0, timeline: withTimeline(cur2.timeline, now(), line) }))) return;
     tellLead(host, reviewLeadText(t, r));
     return;
   }
@@ -66188,7 +66504,7 @@ async function settle(host, t, b, r, summary, worktree, agentId, approved = fals
   if (sentBack >= CHECKER_SEND_BACKS) {
     const output = r.testOutput;
     const ask = checkerAskText(t.id, sentBack, firstProblemOf(output.slice(CHECKER_MARK.length)));
-    const moved = await writeIfSame(host, t, (cur) => ({ status: "waiting", ask: makeAsk("symcc", ask, now(), { options: [...CHECKER_ASK_OPTIONS] }), note: "waiting for you", merge_main: void 0, test_output: output, timeline: withTimeline(cur.timeline, now(), line), ...endedBy(cur, now(), "asked", "sent back by the checker twice") }));
+    const moved = await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: makeAsk("symcc", ask, now(), { options: [...CHECKER_ASK_OPTIONS] }), note: "waiting for you", merge_main: void 0, test_output: output, timeline: withTimeline(cur2.timeline, now(), line), ...endedBy(cur2, now(), "asked", "sent back by the checker twice") }));
     if (moved) {
       if (moved !== "gone") await changedMeanwhile(host, t, b, r, line, worktree, agentId);
       return;
@@ -66201,19 +66517,19 @@ async function settle(host, t, b, r, summary, worktree, agentId, approved = fals
   const tries = t.test_tries ?? 0;
   if (r.conflict && onTestFail(t, retries) === "retry") {
     const note2 = `conflicts with the latest ${intoOf(t)}; a new try will merge it in (${tries + 1} of ${retries})`;
-    if (!await write((cur) => ({ status: "todo", note: note2, test_tries: tries + 1, test_output: void 0, merge_main: true, timeline: withTimeline(cur.timeline, now(), line) }))) return;
+    if (!await write((cur2) => ({ status: "todo", note: note2, test_tries: tries + 1, test_output: void 0, merge_main: true, timeline: withTimeline(cur2.timeline, now(), line) }))) return;
     noteForLead(`${t.id} "${t.title}" conflicts with the latest ${intoOf(t)}; retrying on its own, the new try merges it in first (${tries + 1} of ${retries}). Nothing to do.`);
     return;
   }
   if (r.testOutput !== void 0 && onTestFail(t, retries) === "retry") {
     const note2 = r.timedOut !== void 0 ? timedOutRetryNote(r.timedOut, tries + 1, retries) : `${r.checker ? "the checker found problems" : "tests failed"}; a new try will fix them (${tries + 1} of ${retries})`;
-    if (!await write((cur) => ({ status: "todo", note: note2, test_tries: tries + 1, test_output: r.testOutput, merge_main: void 0, timeline: withTimeline(cur.timeline, now(), line) }))) return;
+    if (!await write((cur2) => ({ status: "todo", note: note2, test_tries: tries + 1, test_output: r.testOutput, merge_main: void 0, timeline: withTimeline(cur2.timeline, now(), line) }))) return;
     noteForLead(`${t.id} "${t.title}" ${r.checker ? "was sent back by the checker" : r.timedOut !== void 0 ? `ran out of time in its tests (${r.timedOut} min)` : "failed its tests"}; retrying on its own (${tries + 1} of ${retries}). Nothing to do.`);
     return;
   }
   const detail = r.conflict ? `conflicts with the latest ${intoOf(t)} (after ${tries} automatic ${tries === 1 ? "retry" : "retries"})` : r.detail;
   const done = resultEntry(t, resultKind(r), cutLine(summary, 300), r.checker ? CHECKER_RESULT : detail, facts);
-  if (!await write((cur) => ({ status: r.ok ? "done" : "failed", note: detail.slice(0, 300), merge_main: void 0, failed_on: r.conflict ? "clash" : void 0, test_output: r.testOutput, timeline: withTimeline(cur.timeline, now(), done), ...r.ok && r.notes?.length ? { research_notes: r.notes } : {}, ...r.ok && cur.status === "waiting" && cur.attempts === t.attempts && cur.runs?.length ? { runs: withEnd(cur.runs, "finished", "merged", true) } : {} }))) return;
+  if (!await write((cur2) => ({ status: r.ok ? "done" : "failed", note: detail.slice(0, 300), merge_main: void 0, failed_on: r.conflict ? "clash" : void 0, test_output: r.testOutput, timeline: withTimeline(cur2.timeline, now(), done), ...r.ok && r.notes?.length ? { research_notes: r.notes } : {}, ...r.ok && cur2.status === "waiting" && cur2.attempts === t.attempts && cur2.runs?.length ? { runs: withEnd(cur2.runs, "finished", "merged", true) } : {} }))) return;
   if (r.ok) sayDone(host, b, t.id);
   if (r.ok && await removeWorktree(host, t.id, worktree, agentId, true)) await deleteMergedBranch(host, taskBranch(t), intoOf(t), repoOf(t));
   const triesText = `${tries} of ${retries} automatic ${retries === 1 ? "try" : "tries"} used`;
@@ -66445,6 +66761,7 @@ async function copyReports($, t, dir) {
     if (latest) files.push(`${reports}/${latest}`);
   }
   const copied = [];
+  const note2 = isKeepNoteTask(t);
   for (const f of [...new Set(files)]) {
     const text3 = await Promise.resolve().then(() => $.fs.read(path(f))).then((x) => String(x), () => null);
     if (text3 === null) continue;
@@ -66453,7 +66770,7 @@ async function copyReports($, t, dir) {
       if (mk.exitCode !== 0) return [];
       await $.fs.write(`${dir}/${S.N.dir}/.gitignore`, "*\n");
     }
-    await $.fs.write(`${dir}/${f}`, text3);
+    await $.fs.write(`${dir}/${f}`, note2 ? noteSafe(text3) : text3);
     copied.push(f);
   }
   return copied;
@@ -66633,8 +66950,8 @@ async function startNow2(host, id, line) {
   const q = await queueWorker(host, id).catch(async (err) => (await startFailed(host, id, err), null));
   if (!q) return false;
   await change(host, (x) => {
-    const cur = find(x, id);
-    return cur?.status === "doing" ? patchTask(x, id, { timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "run-now", line)) }, now()) : x;
+    const cur2 = find(x, id);
+    return cur2?.status === "doing" ? patchTask(x, id, { timeline: withTimeline(cur2.timeline, now(), tryEntry(cur2, "run-now", line)) }, now()) : x;
   }).catch(() => void 0);
   void q.started.catch((err) => startFailed(host, id, err));
   return true;
@@ -66662,14 +66979,14 @@ async function queueWorker(host, id) {
     const roles = await loadRoles(host);
     await loadKinds(host).catch(() => void 0);
     const t = await change(host, (x) => {
-      const cur = find(x, id);
-      if (!mayStart(cur, agents.map(agentState), S.N.name)) return [x, null];
+      const cur2 = find(x, id);
+      if (!mayStart(cur2, agents.map(agentState), S.N.name)) return [x, null];
       const at3 = now();
-      const goOn = cur.attempts > 0 ? goOnRun(cur.runs, at3) : null;
-      const attempts = goOn ? cur.attempts : cur.attempts + 1;
-      const upToDate = merged ? { timeline: withTimeline(cur.timeline, at3, tryEntry({ ...cur, attempts }, "stage", `brought up to date with ${intoOf(cur)} (${plural(merged, "commit")})`)) } : {};
-      const clash = why2 === "clash" && !cur.merge_main ? { merge_main: true } : {};
-      const y = patchTask(x, id, { status: "doing", live: { session: S.me, phase: "claimed", ...goOn ? sameTryTime(cur.timeline, attempts, at3) : {} }, attempts, branch, note: claimNote(host), runs: addCommits(goOn ?? startRun(cur.runs, at3, !!cur.merge_main || why2 === "clash"), commit ? [commit] : []), ...upToDate, ...clash }, at3);
+      const goOn = cur2.attempts > 0 ? goOnRun(cur2.runs, at3) : null;
+      const attempts = goOn ? cur2.attempts : cur2.attempts + 1;
+      const upToDate = merged ? { timeline: withTimeline(cur2.timeline, at3, tryEntry({ ...cur2, attempts }, "stage", `brought up to date with ${intoOf(cur2)} (${plural(merged, "commit")})`)) } : {};
+      const clash = why2 === "clash" && !cur2.merge_main ? { merge_main: true } : {};
+      const y = patchTask(x, id, { status: "doing", live: { session: S.me, phase: "claimed", ...goOn ? sameTryTime(cur2.timeline, attempts, at3) : {} }, attempts, branch, note: claimNote(host), runs: addCommits(goOn ?? startRun(cur2.runs, at3, !!cur2.merge_main || why2 === "clash"), commit ? [commit] : []), ...upToDate, ...clash }, at3);
       return [y, find(y, id)];
     });
     if (!t) return null;
@@ -66678,8 +66995,8 @@ async function queueWorker(host, id) {
     const still = async () => {
       if (!S.enabledNow) return false;
       if (!await drivesHere(host)) return false;
-      const cur = find(await load(host), id);
-      return cur?.status === "doing" && cur.live?.session === S.me && cur.attempts === t.attempts;
+      const cur2 = find(await load(host), id);
+      return cur2?.status === "doing" && cur2.live?.session === S.me && cur2.attempts === t.attempts;
     };
     const plainNote = plain2 ? `
 
@@ -66705,8 +67022,8 @@ async function workerStarted(host, id, before, dir, branch, spawn3, claimed) {
     if (startCancelled(err)) {
       if (!onPurpose.has(id))
         await change(host, (x) => {
-          const cur2 = find(x, id);
-          return cur2?.status === "doing" && cur2.live?.phase === "claimed" && cur2.attempts === claimed && !handedBack(cur2) ? putTask(x, unclaimed(cur2, now())) : x;
+          const cur3 = find(x, id);
+          return cur3?.status === "doing" && cur3.live?.phase === "claimed" && cur3.attempts === claimed && !handedBack(cur3) ? putTask(x, unclaimed(cur3, now())) : x;
         }).catch(() => void 0);
       return;
     }
@@ -66725,25 +67042,25 @@ async function workerStarted(host, id, before, dir, branch, spawn3, claimed) {
   notReady.delete(id);
   workers.set(agentId, { task: id, worktree: dir, branch, since: Date.now() });
   await change(host, (x) => {
-    const cur2 = find(x, id);
-    if (cur2?.status !== "doing") return x;
+    const cur3 = find(x, id);
+    if (cur3?.status !== "doing") return x;
     const at3 = now();
-    const again = restartsOf(cur2.runs?.at(-1)).at(-1);
-    const entry = again && !workerIdOf(cur2) ? workerRestartedEntry(cur2, again.why) : workerStartedEntry(cur2, !!cur2.runs?.at(-1)?.merge_main, workerName(S.N.name, id));
-    const line = cur2.attempts === claimed ? { timeline: withTimeline(cur2.timeline, at3, entry) } : {};
-    return patchTask(x, id, { runs: withWorkerStart(cur2.runs, agentId, at3), ...cur2.live?.phase === "claimed" ? { note: "worker on it", live: { phase: "worker" } } : {}, ...line }, at3);
+    const again = restartsOf(cur3.runs?.at(-1)).at(-1);
+    const entry = again && !workerIdOf(cur3) ? workerRestartedEntry(cur3, again.why) : workerStartedEntry(cur3, !!cur3.runs?.at(-1)?.merge_main, workerName(S.N.name, id));
+    const line = cur3.attempts === claimed ? { timeline: withTimeline(cur3.timeline, at3, entry) } : {};
+    return patchTask(x, id, { runs: withWorkerStart(cur3.runs, agentId, at3), ...cur3.live?.phase === "claimed" ? { note: "worker on it", live: { phase: "worker" } } : {}, ...line }, at3);
   });
-  const cur = find(await load(host), id);
-  if (cur?.status === "doing" && cur.attempts === claimed && cur.live?.wrap_up) await host.agents.send(agentId, WRAP_UP_TEXT).catch(() => void 0);
+  const cur2 = find(await load(host), id);
+  if (cur2?.status === "doing" && cur2.attempts === claimed && cur2.live?.wrap_up) await host.agents.send(agentId, WRAP_UP_TEXT).catch(() => void 0);
 }
 async function mergedBeforeStart(host, t) {
   if (!(t.attempts > 0)) return false;
   const sha = mergedThisTry(t) ?? await alreadyMerged(host, t).catch(() => null);
   if (!sha) return false;
   const done = await change(host, (x) => {
-    const cur = find(x, t.id);
-    if (!cur || cur.status !== "todo" || cur.attempts !== t.attempts) return [x, false];
-    return [putTask(x, mergedDone(cur, sha, "tried again", now())), true];
+    const cur2 = find(x, t.id);
+    if (!cur2 || cur2.status !== "todo" || cur2.attempts !== t.attempts) return [x, false];
+    return [putTask(x, mergedDone(cur2, sha, "tried again", now())), true];
   });
   if (done) tellLead(host, `\u2713 ${t.id} "${t.title}" is done: its work (${tryLabel(t)}) was already merged into ${intoOf(t)} (${shortSha(sha)}), so no new try starts.`, { kind: "done" });
   return done;
@@ -66893,10 +67210,10 @@ async function stopChecks(host, why2) {
   for (const id of [...finishing, ...approving]) {
     if (stopAsked.has(id) || back.includes(id) || review.includes(id)) continue;
     const kind = await change(host, (x) => {
-      const cur = find(x, id);
-      if ((cur?.status === "review" || cur?.status === "waiting") && approving.has(id)) return [x, "review"];
-      if (cur?.status !== "doing" || !finishing.has(id)) return [x, null];
-      const y = patchTask(x, id, { status: "todo", note: `stopped: ${why2} while its work was being checked; nothing merged, continues when it is on again`, timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, `${why2} while its work was being checked; nothing merged, its files are kept`)), ...endedBy(cur, now(), "stopped", `${why2} while its work was being checked`) }, now());
+      const cur2 = find(x, id);
+      if ((cur2?.status === "review" || cur2?.status === "waiting") && approving.has(id)) return [x, "review"];
+      if (cur2?.status !== "doing" || !finishing.has(id)) return [x, null];
+      const y = patchTask(x, id, { status: "todo", note: `stopped: ${why2} while its work was being checked; nothing merged, continues when it is on again`, timeline: withTimeline(cur2.timeline, now(), stoppedEntry(cur2, `${why2} while its work was being checked; nothing merged, its files are kept`)), ...endedBy(cur2, now(), "stopped", `${why2} while its work was being checked`) }, now());
       return [y, "back"];
     });
     if (!kind) continue;
@@ -66942,8 +67259,8 @@ async function checkAgain(host, t0, moved = false) {
     const sha = mergedThisTry(t2) ?? (S.gitState === "ok" ? await alreadyMerged(host, t2).catch(() => null) : null);
     if (sha) {
       const done = await change(host, (x) => {
-        const cur = find(x, id);
-        return cur && cur.status === "doing" && sameTry(cur, t0) ? [putTask(x, mergedDone(cur, sha, "checked again", now())), true] : [x, false];
+        const cur2 = find(x, id);
+        return cur2 && cur2.status === "doing" && sameTry(cur2, t0) ? [putTask(x, mergedDone(cur2, sha, "checked again", now())), true] : [x, false];
       });
       if (done) tellLead(host, `\u2713 ${id} is done: its work was already merged (${shortSha(sha)}) when the plugin reloaded.`, { kind: "done" });
       return;
@@ -66952,9 +67269,9 @@ async function checkAgain(host, t0, moved = false) {
     const note2 = "restarted: its checker stopped when the plugin reloaded, and its folder couldn't be read to start it again";
     if (await folderGone(host, t0, note2, `${id} "${t2.title}": its checker stopped when the plugin reloaded and could not be started again (its folder couldn't be read), so it goes back to todo; the next try goes on from the same branch. This is not counted as a retry.`)) return;
     if (!adoptedCheckers.has(id)) await change(host, (x) => {
-      const cur = find(x, id);
-      const runs = cur && sameTry(cur, t0) ? withLostCheckerEnd(cur.runs, cur.live?.checking?.at) : void 0;
-      return cur && runs && runs !== cur.runs ? patchTask(x, id, { runs }, cur.updated_at) : x;
+      const cur2 = find(x, id);
+      const runs = cur2 && sameTry(cur2, t0) ? withLostCheckerEnd(cur2.runs, cur2.live?.checking?.at) : void 0;
+      return cur2 && runs && runs !== cur2.runs ? patchTask(x, id, { runs }, cur2.updated_at) : x;
     }).catch(() => void 0);
     await markFinishing(host, id, tryNo2).catch(() => void 0);
     if (!moved && !checkerNotReady.has(id) && !adoptedCheckers.has(id)) noteForLead(`${id} "${t2.title}": its checker stopped when the plugin reloaded, so I started a new checker on the same work. This is not counted as a retry; nothing to do.`);
@@ -66969,8 +67286,8 @@ async function folderGone(host, t0, note2, tell) {
   const head = await git(host, ["rev-parse", "-q", "--verify", "HEAD"], worktreeDir(t0.id)).catch(() => null);
   if (head && head.exitCode === 0 && head.stdout.trim()) return false;
   const back = await change(host, (x) => {
-    const cur = find(x, t0.id);
-    return cur && sameTry(cur, t0) ? [putTask(x, backToTodo(cur, note2, now())), true] : [x, false];
+    const cur2 = find(x, t0.id);
+    return cur2 && sameTry(cur2, t0) ? [putTask(x, backToTodo(cur2, note2, now())), true] : [x, false];
   });
   if (back) noteForLead(tell);
   return true;
@@ -67082,8 +67399,8 @@ async function branchExists($, name, cwd = S.root) {
 }
 async function homeBranch($, cwd = S.root) {
   if (!S.root) return "main";
-  const cur = await currentBranch($, cwd);
-  if (cur) return startBranch(cur, "", []);
+  const cur2 = await currentBranch($, cwd);
+  if (cur2) return startBranch(cur2, "", []);
   const origin = (await git($, ["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"], cwd).catch(() => null))?.stdout.trim() ?? "";
   return startBranch("", origin, await branchList($, cwd));
 }
@@ -67523,8 +67840,8 @@ var lastFailure = null;
 async function filesSignature(host) {
   const dir = path(S.N.dir);
   const out = [];
-  const add = async (folder, keep) => {
-    for (const f of await host.fs.list(folder).catch(() => [])) if (f.kind === "file" && keep(f.name)) out.push(`${folder}/${f.name}:${f.size}:${f.mtimeMs}`);
+  const add = async (folder2, keep) => {
+    for (const f of await host.fs.list(folder2).catch(() => [])) if (f.kind === "file" && keep(f.name)) out.push(`${folder2}/${f.name}:${f.size}:${f.mtimeMs}`);
   };
   await add(dir, (n) => /^(board|archive(-\d+)?|scouts)\.json$|^(org-mem|field-guide)\.md$/.test(n));
   await add(`${dir}/${PARTS_DIR}`, (n) => n.endsWith(".json"));
@@ -67838,11 +68155,11 @@ function noteSize(host, file, bytes, refused) {
     toldTooBig.delete(name);
     return;
   }
-  const told = sizeNotes.has(name) && (!refused || toldTooBig.has(name));
+  const told2 = sizeNotes.has(name) && (!refused || toldTooBig.has(name));
   const msg = refused ?? sizeWarnText(name, bytes);
   sizeNotes.set(name, msg);
   if (refused) toldTooBig.add(name);
-  if (told || S.guardOnly) return;
+  if (told2 || S.guardOnly) return;
   try {
     host.ui.toast(S.N.toast(msg));
     tellLead(host, `${msg}. Tell the owner.`);
@@ -67934,6 +68251,7 @@ async function load(host) {
     await keepCopy(host, text3, "before-fix", (c) => `${S.N.boardFile}: ${fixText2(r.skipped, fixed2)}${c ? `. The file as it was is kept in ${c}` : ""}.`);
   S.enabledNow = onHere(r.board);
   S.projects = projectPaths(r.board);
+  S.container = containerOf(r.board);
   useFriendly(r.board.name ?? "");
   return r.board;
 }
@@ -68120,6 +68438,7 @@ async function saveBoard(host, b, defer) {
   const lastOne = !!defer && [...want].every(([file, tasks]) => partsText(tasks) === first.get(file)) && ![...partsSeen.keys()].some((file) => !want.has(file) && file.startsWith(partsDir));
   await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + "\n", "the board", lastOne ? defer : void 0);
   S.projects = projectPaths(b);
+  S.container = containerOf(b);
   for (const [file, tasks] of want) {
     const text3 = partsText(tasks);
     if (text3 !== first.get(file)) await safeWriteIn(host, file, text3, `the board's ${fileName(file)}`);
@@ -68255,10 +68574,10 @@ async function loadScouts(host) {
     if (!s) continue;
     out.push(s);
     const badP = scoutProjectsError(s.projects ?? [], S.projects);
-    const told = `${s.name}
+    const told2 = `${s.name}
 ${(s.projects ?? []).filter((n) => !Object.prototype.hasOwnProperty.call(S.projects, n)).join(",")}`;
-    if (badP && !toldProjects.has(told)) {
-      toldProjects.add(told);
+    if (badP && !toldProjects.has(told2)) {
+      toldProjects.add(told2);
       tellLead(host, `[${S.N.name}] scout ${s.name} never runs: ${badP}. Fix its projects: line in ${S.N.scouts}/${f.name}.`);
     }
   }
@@ -68426,8 +68745,8 @@ async function scoutStarted(host, s, st, spawn3, lastRun, misses, byHand) {
     return text3;
   }
   startWarned.delete(s.name);
-  const cur = scoutState.get(s.name);
-  for (const x of cur && cur !== st ? [st, cur] : [st]) {
+  const cur2 = scoutState.get(s.name);
+  for (const x of cur2 && cur2 !== st ? [st, cur2] : [st]) {
     x.last_run = now();
     if (!onDemand(s)) x.next_run = new Date(nextAfterRun(s, Date.parse(x.last_run))).toISOString();
   }
@@ -69073,10 +69392,10 @@ async function stopDriving(host) {
   const agents = [...workers.keys()];
   await haltAll(host, MOVED_WHY, async (w) => {
     await change(host, (x) => {
-      const cur = find(x, w.task);
-      if (cur?.status !== "doing") return x;
-      const goneOn = restartsOf(cur.runs?.at(-1)).length > 0;
-      return putTask(x, queuedNeverStarted(cur) ? unclaimed(cur, now()) : goneOn ? backToTodo(cur, HANDOVER_NOTE, now()) : handedOff(cur, now()));
+      const cur2 = find(x, w.task);
+      if (cur2?.status !== "doing") return x;
+      const goneOn = restartsOf(cur2.runs?.at(-1)).length > 0;
+      return putTask(x, queuedNeverStarted(cur2) ? unclaimed(cur2, now()) : goneOn ? backToTodo(cur2, HANDOVER_NOTE, now()) : handedOff(cur2, now()));
     }).catch(() => void 0);
   });
   await waitEnded(host, agents, ORPHAN_WAIT_MS);
@@ -69219,8 +69538,8 @@ var TEAM_CACHE_MS = 2 * 6e4;
 var teamCache = { day: "", readAt: 0, running: false, value: void 0 };
 function todayTeam(host, scouts, nowMs = Date.now()) {
   const day = dayOf(nowMs, localOffset(nowMs));
-  const cur = teamCache.value?.day === day ? teamCache.value : void 0;
-  if (teamCache.running || teamCache.day === day && nowMs - teamCache.readAt < TEAM_CACHE_MS) return { team: cur };
+  const cur2 = teamCache.value?.day === day ? teamCache.value : void 0;
+  if (teamCache.running || teamCache.day === day && nowMs - teamCache.readAt < TEAM_CACHE_MS) return { team: cur2 };
   teamCache.running = true;
   const done = readTodayTeam(host, scouts, nowMs).then(async (team) => {
     const had = teamCache.value !== void 0;
@@ -69235,7 +69554,7 @@ function todayTeam(host, scouts, nowMs = Date.now()) {
   }).catch(() => void 0).finally(() => {
     teamCache.running = false;
   });
-  return { team: cur, done };
+  return { team: cur2, done };
 }
 async function readTodayTeam(host, scouts, nowMs) {
   const off = localOffset(nowMs);
@@ -69316,7 +69635,7 @@ async function publishView(host, b) {
   const branches = branchFacts(host, b, own || "main").facts;
   const team = todayTeam(host, [...scoutState.keys()]).team;
   const task_branches = taskBranchesView(host, b).facts;
-  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving || S.claiming, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
+  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, ...b.container ? { container: b.container } : {}, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving || S.claiming, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
   const fit = fitView(host, v);
   if (fit.note) sizeNotes.set("the board view", fit.note);
   else sizeNotes.delete("the board view");
@@ -69373,8 +69692,8 @@ function refreshStatus(host) {
 var gitWrite = ($, command, who) => timedSync($, "gitWriteIn", () => gitWriteIn(command, who));
 function recordOnTry($, w, attempts, patch) {
   return change($, (b) => {
-    const cur = find(b, w.task);
-    const p = cur && cur.status === "doing" && cur.attempts === attempts ? patch(cur) : null;
+    const cur2 = find(b, w.task);
+    const p = cur2 && cur2.status === "doing" && cur2.attempts === attempts ? patch(cur2) : null;
     return p ? [patchTask(b, w.task, { live: p }, now()), true] : [b, false];
   });
 }
@@ -69412,7 +69731,7 @@ async function askAnswer($, agentId, a, who) {
   const q = parseAsk(a);
   if (typeof q === "string") return `Refused: ${q}. Nothing was sent; call ${tool} again with a valid question.`;
   let git2 = !!t.live?.ask?.git;
-  const sent = !git2 && await recordOnTry($, w, t.attempts, (cur) => (git2 = !!cur.live?.ask?.git) ? null : { ask: makeAsk("worker", q.question, now(), { options: q.options }) });
+  const sent = !git2 && await recordOnTry($, w, t.attempts, (cur2) => (git2 = !!cur2.live?.ask?.git) ? null : { ask: makeAsk("worker", q.question, now(), { options: q.options }) });
   if (git2) return GIT_PENDING_TEXT;
   if (!sent) return `Refused: your task ${w.task} is not running any more. Stop and hand back.`;
   return ASK_SENT;
@@ -69450,7 +69769,7 @@ async function bashOutside($, command, worktree, roots) {
   if (rel === void 0) return void 0;
   return { text: bashOutsideText(rel, worktree), guard: "path", ...rel === BASH_DOTDOT || rel === BASH_ABOVE ? {} : { what: rel } };
 }
-async function checkEdit($, agentId, touch, _cwd, kindOf3 = () => listedKind($, agentId)) {
+async function checkEdit($, agentId, touch, kindOf3 = () => listedKind($, agentId)) {
   if (!agentId || !touch) return void 0;
   const who = { role: "agent" };
   const r = await judgeEdit($, agentId, touch, who, kindOf3);
@@ -69494,7 +69813,7 @@ async function judgeEdit($, agentId, touch, who, kindOf3) {
   who.try = t.attempts;
   const path2 = blockedEdit(real3.path, real3.worktree, t.files, S.N.dir, await scratchOn($, w.worktree));
   if (!path2) return void 0;
-  if (!t.live?.refused?.includes(path2)) await recordOnTry($, w, t.attempts, (cur) => cur.live?.refused?.includes(path2) ? null : { refused: [...cur.live?.refused ?? [], path2] }).catch(() => false);
+  if (!t.live?.refused?.includes(path2)) await recordOnTry($, w, t.attempts, (cur2) => cur2.live?.refused?.includes(path2) ? null : { refused: [...cur2.live?.refused ?? [], path2] }).catch(() => false);
   return { text: blockedEditText(path2), guard: "files", what: path2 };
 }
 async function listedKind($, agentId) {
@@ -69631,10 +69950,10 @@ async function failLost(host, agentId, w) {
   if (!t || !sameTry(t, t, agentId)) return;
   let failed2 = false;
   await change(host, (x) => {
-    const cur = find(x, w.task);
-    if (!cur || !sameTry(cur, t, agentId) || handedBack(cur)) return x;
+    const cur2 = find(x, w.task);
+    if (!cur2 || !sameTry(cur2, t, agentId) || handedBack(cur2)) return x;
     failed2 = true;
-    return patchTask(x, w.task, { status: "failed", note: "the worker ended without a result", timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "failed", "the worker ended without a result", { reason: "noresult" })), ...endedBy(cur, now(), "stopped", "the worker ended without a result") }, now());
+    return patchTask(x, w.task, { status: "failed", note: "the worker ended without a result", timeline: withTimeline(cur2.timeline, now(), tryEntry(cur2, "failed", "the worker ended without a result", { reason: "noresult" })), ...endedBy(cur2, now(), "stopped", "the worker ended without a result") }, now());
   });
   if (!failed2) return;
   tellLead(host, `${w.task} "${t.title}": the worker ended without a result. Retry it (${S.N.name} retry), change it, or drop it.`);
@@ -69711,8 +70030,8 @@ async function check(host) {
     const t = find(b, w.task);
     const minutes = workerActiveMs(t?.status === "doing" ? t.runs?.at(-1) : void 0, w.since, nowMs) / 6e4;
     if (finishing.has(w.task) || t && handedBack(t)) {
-      const cur = find(await load(host), w.task);
-      if (finishing.has(w.task) || cur && handedBack(cur)) {
+      const cur2 = find(await load(host), w.task);
+      if (finishing.has(w.task) || cur2 && handedBack(cur2)) {
         if (workers.get(agentId) === w) workers.delete(agentId);
         seenEnded.delete(agentId);
         continue;
@@ -69830,6 +70149,413 @@ async function digestTick(host, nowMs = Date.now()) {
   S.lastDigest = nowMs;
   tellLead(host, text3);
   return true;
+}
+
+// ../../hooks/process/record.ts
+var PROCESSES_FILE = "processes.json";
+function parseEntries(text3) {
+  if (!text3) return [];
+  try {
+    const j = JSON.parse(text3);
+    const list2 = Array.isArray(j.processes) ? j.processes : [];
+    return list2.filter((e) => {
+      const x = e;
+      return !!x && Number.isInteger(x.pid) && (x.pid ?? 0) > 1 && typeof x.agent === "string" && typeof x.command === "string" && typeof x.started === "string";
+    });
+  } catch {
+    return [];
+  }
+}
+var entriesText = (entries) => `${JSON.stringify({ processes: entries }, null, 2)}
+`;
+function recordEditor(r) {
+  let chain = Promise.resolve();
+  const edit = (fn) => {
+    const next = chain.then(async () => {
+      const file = r.file();
+      const before = parseEntries(await r.fs.read(file).catch(() => null));
+      const { entries, out } = await fn(before);
+      if (entriesText(entries) !== entriesText(before)) await r.fs.write(file, entriesText(entries));
+      return out;
+    });
+    chain = next.catch(() => void 0);
+    return next;
+  };
+  return { edit, idle: () => chain.then(() => void 0) };
+}
+var taskInName = (name) => /\bT-\d+\b/.exec(name)?.[0];
+
+// ../../hooks/process/agents.ts
+var withBasePrompt = (a) => {
+  const tool = (t) => SYMCC_WORDS.tool(DEFAULT_NAME, t);
+  const web = a.tools?.includes("web") === true;
+  const base = basePromptFor(a.kind, DEFAULT_NAME, tool, { symccTools: false, web, prose: a.prose === true });
+  const prompt = withoutSymccTools(a.prompt, tool);
+  return `${base}
+
+${a.kind === "worker" ? prompt : scoutWithoutSymccTools(prompt, web)}`;
+};
+function processAgents(runner, onEnd, o) {
+  const sys = o.system;
+  const runs = /* @__PURE__ */ new Map();
+  let tookOver = false;
+  const rec = o.record ? recordEditor(o.record) : void 0;
+  const note2 = (fn) => rec?.edit((e) => ({ entries: fn(e), out: void 0 })).catch(() => void 0);
+  let n = 0;
+  let cost;
+  const signal2 = (r, sig) => {
+    try {
+      if (r.child.pid) sys.signalGroup(r.child.pid, sig);
+      else r.child.kill(sig);
+    } catch {
+      r.child.kill(sig);
+    }
+  };
+  const stop = (r) => {
+    if (r.agent.status !== "running") return;
+    r.killed = true;
+    signal2(r, "SIGTERM");
+  };
+  return {
+    async spawn(a) {
+      const problem = await runner.check?.();
+      if (problem) throw new Error(problem);
+      const { argv, stdin, env } = runner.command({ ...a, prompt: withBasePrompt(a) });
+      const id = `${runner.name}-${++n}-${Date.now().toString(36)}`;
+      launch(id, a, argv, stdin, env);
+      return { agentId: id };
+    },
+    list: async () => [...runs.values()].map((r) => r.agent),
+    // A process started with -p takes no more messages: symcc cannot message a running agent (callers fall back).
+    send: async () => {
+      throw new Error("this runner takes no messages to a running agent");
+    },
+    // T-656: a finished agent whose runner names its session gets one more run of that session, under the same id
+    ...runner.followUp && runner.session ? {
+      async followUp(agentId, text3) {
+        const r = runs.get(agentId);
+        if (!r || r.agent.status !== "completed" || !r.session) throw new Error(`${agentId} is no finished agent with a session`);
+        const { argv, stdin, env } = runner.followUp(r.session, text3, r.start);
+        launch(agentId, r.start, argv, stdin, env);
+      }
+    } : {},
+    async stop(agentId) {
+      const r = runs.get(agentId);
+      if (r) stop(r);
+    },
+    running: () => [...runs.values()].filter((r) => r.agent.status === "running").length,
+    cost: () => cost,
+    async stopAll(graceMs = 5e3) {
+      const live = [...runs.values()].filter((r) => r.agent.status === "running" || r.killed);
+      for (const r of live) stop(r);
+      await Promise.all(
+        live.map(async (r) => {
+          await Promise.race([r.closed, sys.sleep(graceMs)]);
+          signal2(r, "SIGKILL");
+          await Promise.race([r.closed, sys.sleep(1e3)]);
+        })
+      );
+      await rec?.idle();
+      runner.cleanup?.();
+    },
+    async stopLeftovers() {
+      if (!tookOver) {
+        tookOver = true;
+        runner.cleanup?.(true);
+      }
+      if (!rec) return [];
+      const grace = o.leftoverGraceMs ?? 3e3;
+      return rec.edit(async (entries) => {
+        const mine = entries.filter((e) => runs.has(e.agent));
+        const theirs = entries.filter((e) => !runs.has(e.agent) && sys.alive(e.pid, e.command, e.started));
+        const send = (e, sig) => {
+          try {
+            sys.signalGroup(e.pid, sig);
+          } catch {
+          }
+        };
+        for (const e of theirs) send(e, "SIGTERM");
+        for (let waited = 0; waited < grace && theirs.some((e) => sys.alive(e.pid, e.command, e.started)); waited += 100) await sys.sleep(100);
+        for (const e of theirs) if (sys.alive(e.pid, e.command, e.started)) send(e, "SIGKILL");
+        return { entries: mine, out: theirs.map((e) => e.agent) };
+      }).catch(() => []);
+    }
+  };
+  function launch(id, a, argv, stdin, env) {
+    const [cmd, ...args] = argv;
+    if (!cmd) throw new Error(`${runner.name}: no command for ${a.name}`);
+    const child = sys.spawn(cmd, args, { ...a.cwd ? { cwd: a.cwd } : {}, ...env ? { env } : {}, stdin: stdin !== void 0 });
+    const closed = new Promise((res) => {
+      child.on("close", () => res());
+      child.on("error", () => res());
+    });
+    const run2 = { agent: { id, kind: a.kind === "worker" ? "worker" : "scout", status: "running", name: a.name, description: a.description }, child, killed: false, closed, start: a };
+    runs.set(id, run2);
+    const record2 = (pid) => {
+      const task = taskInName(a.name);
+      const entry = { pid, agent: id, ...task ? { task } : {}, ...a.cwd ? { folder: a.cwd } : {}, started: (/* @__PURE__ */ new Date()).toISOString(), command: cmd };
+      void note2((e) => [...e.filter((x) => x.pid !== pid), entry]);
+    };
+    if (child.pid) record2(child.pid);
+    else child.onPid?.((pid) => run2.agent.status === "running" ? record2(pid) : void 0);
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (c) => void (stdout += c.toString()));
+    child.stderr.on("data", (c) => void (stderr += c.toString()));
+    let ended = false;
+    const end2 = (exitCode, why2 = "") => {
+      if (ended) return;
+      ended = true;
+      run2.agent = { ...run2.agent, status: run2.killed ? "killed" : exitCode === 0 ? "completed" : "failed" };
+      void note2((e) => e.filter((x) => x.agent !== id));
+      const out = { stdout, stderr: stderr + why2, exitCode, killed: run2.killed };
+      const r = runner.result(out);
+      run2.session = runner.session?.(out);
+      if (r.cost !== void 0) cost = (cost ?? 0) + r.cost;
+      onEnd(id, r);
+    };
+    child.on("error", (err) => end2(127, err.message));
+    child.on("close", (code) => end2(code ?? 1));
+    if (stdin !== void 0) child.stdin?.end(stdin);
+  }
+}
+
+// ../../hooks/process/host-system.ts
+var RUN_LIMIT_MS = 24 * 3600 * 1e3;
+var ANSWER_MS = 1e4;
+var SCRIPT = 'echo $$ > "$1"; f=$2; shift 2; if [ -n "$f" ]; then exec "$@" < "$f"; else exec "$@" < /dev/null; fi';
+var KNOWN_ENV = ["HOME", "NODE_EXTRA_CA_CERTS"];
+function hostProcessSystem(host, dir) {
+  const answers = /* @__PURE__ */ new Map();
+  const env = /* @__PURE__ */ new Map();
+  let missing = [];
+  let n = 0;
+  const keyOf = (argv, cwd) => JSON.stringify([cwd ?? "", argv]);
+  const send = (pid, sig) => void host().run(["kill", `-${sig.slice(3)}`, String(pid)]).catch(() => void 0);
+  const spawn3 = (cmd, args, o) => {
+    const id = `${Date.now().toString(36)}-${++n}`;
+    const pidFile = `${dir()}/${id}.pid`;
+    const inFile = `${dir()}/${id}.in`;
+    const outs = [];
+    const errs = [];
+    const closes = [];
+    const fails = [];
+    const pidFns = [];
+    let text3;
+    let pid;
+    let want;
+    let done = false;
+    const kill = (sig) => {
+      const s = sig === "SIGKILL" ? "SIGKILL" : "SIGTERM";
+      if (pid && !done) send(pid, s);
+      else if (!pid) want = s;
+      return true;
+    };
+    const child = {
+      get pid() {
+        return pid;
+      },
+      stdout: { on: (_e, fn) => void outs.push(fn) },
+      stderr: { on: (_e, fn) => void errs.push(fn) },
+      stdin: o.stdin ? { end: (t) => void (text3 = t ?? "") } : null,
+      kill,
+      on: ((e, fn) => void (e === "close" ? closes : fails).push(fn)),
+      onPid: (fn) => void pidFns.push(fn)
+    };
+    const watch = async () => {
+      for (let i = 0; i < 100 && !done && !pid; i++) {
+        const p = Number((await host().fs.read(pidFile).catch(() => "")).trim());
+        if (Number.isInteger(p) && p > 1) {
+          pid = p;
+          pidFns.forEach((f) => f(p));
+          if (want) send(p, want);
+          return;
+        }
+        await host().clock.sleep(100);
+      }
+    };
+    void Promise.resolve().then(async () => {
+      try {
+        const h = host();
+        await h.run(["mkdir", "-p", dir()]);
+        if (o.stdin) await h.fs.write(inFile, text3 ?? "");
+        void watch();
+        const r = await h.run(["sh", "-c", SCRIPT, "sh", pidFile, o.stdin ? inFile : "", cmd, ...args], { ...o.cwd ? { cwd: o.cwd } : {}, ...o.env ? { env: o.env } : {}, timeoutMs: RUN_LIMIT_MS });
+        done = true;
+        void h.run(["rm", "-f", pidFile, inFile]).catch(() => void 0);
+        if (r.stdout) outs.forEach((f) => f(r.stdout));
+        if (r.stderr) errs.forEach((f) => f(r.stderr));
+        closes.forEach((f) => f(r.exitCode));
+      } catch (e) {
+        done = true;
+        fails.forEach((f) => f(e instanceof Error ? e : new Error(String(e))));
+      }
+    });
+    return child;
+  };
+  const system = {
+    spawn: spawn3,
+    signalGroup: (pid, sig) => send(pid, sig),
+    // no sync look at processes: a recorded process is never counted as alive (a leftover's container is removed by label instead)
+    alive: () => false,
+    run(argv, cwd) {
+      const a = answers.get(keyOf(argv, cwd));
+      if (a && Date.now() - a.at < ANSWER_MS) return { status: a.status, stdout: a.stdout };
+      missing.push({ argv, cwd });
+      return { status: null, stdout: "" };
+    },
+    env: (name) => env.get(name),
+    sleep: (ms3) => host().clock.sleep(ms3)
+  };
+  return {
+    system,
+    async settle(fn) {
+      for (const name of KNOWN_ENV) if (!env.has(name)) env.set(name, await host().env(name).catch(() => void 0));
+      for (let round = 0; round < 5; round++) {
+        missing = [];
+        const r = fn();
+        if (!missing.length) return r;
+        for (const m of missing) {
+          const got = await host().run(m.argv, { ...m.cwd ? { cwd: m.cwd } : {}, timeoutMs: 3e4 }).catch(() => void 0);
+          answers.set(keyOf(m.argv, m.cwd), { at: Date.now(), status: got ? got.exitCode : null, stdout: got?.stdout ?? "" });
+        }
+      }
+      missing = [];
+      return fn();
+    }
+  };
+}
+
+// ../../hooks/app/container-agents.ts
+var NO_LOGIN_TEXT = "container is set, but no CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is set: run claude setup-token and set it, or clear the container setting";
+var NO_PROGRAM_TEXT = "container is set, but neither podman nor docker runs here: start one, or clear the container setting";
+var ID_START = "container-";
+var cur;
+var instance;
+var session = "";
+var told = "";
+var toldImage = "";
+var adopted = /* @__PURE__ */ new WeakSet();
+var folder = () => `${S.root}/${S.N.dir}/agent-io`;
+function make() {
+  const hs = hostProcessSystem(() => cur, folder);
+  const image = { v: "" };
+  const names2 = /* @__PURE__ */ new Map();
+  const base = () => containerRunner(hs.system, { image: image.v, root: S.root, session });
+  const checkImage = imageChecker(hs.system);
+  const runner = {
+    name: "container",
+    // T-1526: the image is checked once; the owner is told once per message
+    async check() {
+      const problem = await checkImage(image.v);
+      if (problem && toldImage !== problem) {
+        toldImage = problem;
+        cur?.ui.toast(problem);
+      }
+      if (!problem) toldImage = "";
+      return problem;
+    },
+    command(a) {
+      const c = base().command(a);
+      const at3 = c.argv.indexOf("--name");
+      if (at3 > 0) names2.set(a.name, { prog: c.argv[0], name: c.argv[at3 + 1] });
+      return c;
+    },
+    result: (out) => base().result(out),
+    cleanup: (all) => base().cleanup?.(all)
+  };
+  const agents = processAgents(
+    runner,
+    (id, end2) => {
+      for (const d of end2.denied ?? []) cur.ui.log(`${id}: its permission rules refused ${d}`, { to: "debug" });
+      agentFinished(cur, id, end2);
+    },
+    { system: hs.system, record: { fs: { read: (p) => cur.fs.read(p), write: (p, t) => cur.fs.write(p, t) }, file: () => `${S.root}/${S.N.dir}/${PROCESSES_FILE}` } }
+  );
+  return { agents, runner, settle: hs.settle, sys: hs.system, image, names: names2, cleaned: false };
+}
+async function check2(inst, host) {
+  const problem = (text3) => {
+    if (told !== text3) {
+      told = text3;
+      host.ui.toast(text3);
+    }
+    throw new Error(text3);
+  };
+  const login = await host.env("CLAUDE_CODE_OAUTH_TOKEN").catch(() => void 0) || await host.env("ANTHROPIC_API_KEY").catch(() => void 0);
+  if (!login) return problem(NO_LOGIN_TEXT);
+  const prog = await inst.settle(() => containerProgram(inst.sys));
+  const ok = (await host.run([prog, "info"], { timeoutMs: 3e4 }).catch(() => void 0))?.exitCode === 0;
+  if (!ok) return problem(NO_PROGRAM_TEXT);
+  told = "";
+}
+function adoptContainerAgents(host) {
+  cur = host;
+  if (adopted.has(host) || host.agents.stopLeftovers) return;
+  adopted.add(host);
+  const inner = host.agents;
+  const mine = (id) => id.startsWith(ID_START);
+  const ensure = async () => {
+    if (!instance) {
+      session = await host.session.id().catch(() => "");
+      instance = make();
+    }
+    return instance;
+  };
+  host.agents = {
+    ...inner,
+    async spawn(a) {
+      const image = S.container;
+      if (!image) return inner.spawn(a);
+      const inst = await ensure();
+      inst.image.v = image;
+      await check2(inst, host);
+      const input = { ...a, cwd: a.cwd ?? S.root };
+      await inst.settle(() => inst.runner.command(input));
+      return inst.agents.spawn(input);
+    },
+    async list() {
+      const got = await inner.list();
+      return instance ? [...got, ...await instance.agents.list()] : got;
+    },
+    async send(id, text3) {
+      if (mine(id)) return instance?.agents.send(id, text3);
+      return inner.send(id, text3);
+    },
+    async stop(id, text3) {
+      if (!mine(id)) return inner.stop(id, text3);
+      const inst = instance;
+      if (!inst) return void 0;
+      const agent = (await inst.agents.list()).find((x) => x.id === id);
+      await inst.agents.stop(id, text3);
+      const c = agent?.name ? inst.names.get(agent.name) : void 0;
+      if (c) await host.run([c.prog, "rm", "-f", c.name], { timeoutMs: 3e4 }).catch(() => void 0);
+      return void 0;
+    },
+    ...inner.followUp ? {
+      followUp: async (id, text3) => {
+        if (mine(id)) throw new Error("an agent in a container takes no follow-up");
+        return inner.followUp(id, text3);
+      }
+    } : {},
+    async stopLeftovers() {
+      const image = S.container;
+      if (!instance && !image) return [];
+      const inst = await ensure();
+      if (!inst.cleaned) {
+        inst.cleaned = true;
+        await inst.settle(() => inst.runner.cleanup?.(true));
+      }
+      return inst.agents.stopLeftovers();
+    }
+  };
+}
+nameHooks.adopt = adoptContainerAgents;
+async function stopContainerAgents() {
+  const inst = instance;
+  if (!inst) return;
+  await inst.agents.stopAll().catch(() => void 0);
+  await inst.settle(() => inst.runner.cleanup?.()).catch(() => void 0);
 }
 
 // ../../hooks/app/update-check.ts
@@ -70092,6 +70818,7 @@ async function sessionEnd(host) {
   S.watchdog = null;
   S.beat?.cancel();
   S.beat = null;
+  await stopContainerAgents();
   if (!S.guardOnly) await releaseLead(host);
 }
 
@@ -70403,8 +71130,8 @@ async function toolCall(host, tool, agentId, input) {
   }
 }
 var notLeadText = (tool) => `Refused: ${toolName(tool)} is only for the ${S.N.name} lead (the main chat), and you are not it. Change nothing on the board; put anything for it in your final answer, and end.`;
-async function toolCheck(host, agentId, touch, cwd, kindOf3) {
-  return agentId ? await checkEdit(host, agentId, touch, cwd, kindOf3) : void 0;
+async function toolCheck(host, agentId, touch, kindOf3) {
+  return agentId ? await checkEdit(host, agentId, touch, kindOf3) : void 0;
 }
 function toolCheckFailed(host, agentId, error) {
   return guardFailed(host, "tool.check", agentId, error);
@@ -70728,19 +71455,19 @@ function field(front, key) {
   if (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.endsWith(v[0])) v = v.slice(1, -1).replace(/\\"/g, '"');
   return v || void 0;
 }
-function skillOf(text3, folder) {
+function skillOf(text3, folder2) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text3);
   const front = m ? m[1].split(/\r?\n/) : [];
   const hint = field(front, "argument-hint");
-  return { name: field(front, "name") ?? folder, description: field(front, "description") ?? "", ...hint ? { argumentHint: hint } : {} };
+  return { name: field(front, "name") ?? folder2, description: field(front, "description") ?? "", ...hint ? { argumentHint: hint } : {} };
 }
 async function skillsIn(dir, scope) {
   const names2 = await readdir2(dir).catch(() => []);
   const out = await Promise.all(
-    names2.map(async (folder) => {
-      const path2 = join2(dir, folder, "SKILL.md");
+    names2.map(async (folder2) => {
+      const path2 = join2(dir, folder2, "SKILL.md");
       const text3 = await readFile3(path2, "utf8").catch(() => void 0);
-      return text3 === void 0 ? void 0 : { ...skillOf(text3, folder), path: path2, scope };
+      return text3 === void 0 ? void 0 : { ...skillOf(text3, folder2), path: path2, scope };
     })
   );
   return out.filter((s) => !!s);
@@ -71834,8 +72561,6 @@ ${items.map((i) => `  ${i}`).join("\n")})`;
     ""
   ].join("\n");
 }
-var sq = (word2) => `'${word2.replace(/'/g, `'\\''`)}'`;
-var shellQuote = (word2) => /^[\w./:@%+,-][\w./:@%+,=-]*$/.test(word2) ? word2 : sq(word2);
 function pickBackend(os, found) {
   if (os === "darwin") return found.sandboxExec ? { kind: "sandbox-exec", path: found.sandboxExec } : { why: `${SANDBOX_EXEC} is missing on this Mac` };
   if (os === "linux") return found.bwrap ? { kind: "bwrap", path: found.bwrap } : { why: "bwrap (bubblewrap) is not installed; install the bubblewrap package to sandbox workers" };
@@ -71853,7 +72578,7 @@ function sandboxedCommand(s, command, cwd) {
   const start = startFolder(s, cwd);
   const bwrap = s.tool.kind === "bwrap";
   const words = bwrap ? [s.tool.path, ...bwrapArgs(s.places, start, s), "--"] : [s.tool.path, "-p", seatbeltProfile(s.places, s.tmpdir, s), ...s.unset.length ? ["/usr/bin/env", ...s.unset.flatMap((name) => ["-u", name])] : []];
-  return { line: `${[...words, s.shell, "-c"].map(shellQuote).join(" ")} ${sq(command)}`, cwd: bwrap ? s.places.worktree : start };
+  return { line: `${[...words, s.shell, "-c"].map(shellQuote).join(" ")} ${shQuote(command)}`, cwd: bwrap ? s.places.worktree : start };
 }
 function hintFor(said) {
   if (/uid map/i.test(said)) return " On Ubuntu 24.04 and later this is most likely AppArmor, which keeps bwrap from setting up its sandbox: give bwrap an AppArmor profile, or run sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0.";
@@ -71863,26 +72588,26 @@ function hintFor(said) {
 }
 var readText = (file) => readFile4(file, "utf8").then((t) => t.replace(/[\r\n]+$/, ""), () => void 0);
 var real = (p) => realpath2(p).catch(() => void 0);
-async function findPlaces(folder, branch, gits) {
-  const worktree = await real(folder);
-  if (!worktree) return { why: `${folder} does not exist` };
+async function findPlaces(folder2, branch, gits) {
+  const worktree = await real(folder2);
+  if (!worktree) return { why: `${folder2} does not exist` };
   if (await stat2(join5(worktree, PLAIN_MARKER)).catch(() => void 0)) return { worktree, plain: true };
   const dotGit = await stat2(join5(worktree, ".git")).catch(() => void 0);
-  if (!dotGit) return { why: `${folder} is not a git worktree: it has no .git` };
-  if (dotGit.isDirectory()) return { why: `${folder} is a main checkout (its .git is a folder), not a worker's worktree` };
+  if (!dotGit) return { why: `${folder2} is not a git worktree: it has no .git` };
+  if (dotGit.isDirectory()) return { why: `${folder2} is a main checkout (its .git is a folder), not a worker's worktree` };
   const text3 = await readText(join5(worktree, ".git")) ?? "";
-  if (!text3.startsWith("gitdir: ")) return { why: `${folder}/.git does not name a git folder (it has no "gitdir: " line)` };
+  if (!text3.startsWith("gitdir: ")) return { why: `${folder2}/.git does not name a git folder (it has no "gitdir: " line)` };
   const own = await real(resolve2(worktree, text3.slice(8)));
-  if (!own) return { why: `${folder}/.git names ${text3.slice(8)}, which does not exist` };
+  if (!own) return { why: `${folder2}/.git names ${text3.slice(8)}, which does not exist` };
   const common = await readText(join5(own, "commondir"));
-  if (!common) return { why: `${folder} is not a linked worktree: ${own} has no commondir` };
+  if (!common) return { why: `${folder2} is not a linked worktree: ${own} has no commondir` };
   const git2 = await real(resolve2(own, common));
   if (!git2) return { why: `${own}/commondir names ${common}, which does not exist` };
-  if (!gits.includes(git2)) return { why: `${folder}/.git leads to the git folder ${git2}, which is not one of the board's (${gits.join(", ") || "none found"})` };
-  if (dirname4(own) !== join5(git2, "worktrees")) return { why: `${folder}/.git names ${own}, which is not a worktree's folder in the git folder it leads to (${git2})` };
+  if (!gits.includes(git2)) return { why: `${folder2}/.git leads to the git folder ${git2}, which is not one of the board's (${gits.join(", ") || "none found"})` };
+  if (dirname4(own) !== join5(git2, "worktrees")) return { why: `${folder2}/.git names ${own}, which is not a worktree's folder in the git folder it leads to (${git2})` };
   const back = await readText(join5(own, "gitdir"));
-  if (!back || await real(resolve2(own, back)) !== join5(worktree, ".git")) return { why: `${folder}/.git names ${own}, which is not this worktree's: its gitdir file names ${back || "none"}` };
-  if (!plainBranch(branch)) return { why: `"${branch}" can't be the branch of ${folder}: a branch's name has no empty, "." or ".." piece` };
+  if (!back || await real(resolve2(own, back)) !== join5(worktree, ".git")) return { why: `${folder2}/.git names ${own}, which is not this worktree's: its gitdir file names ${back || "none"}` };
+  if (!plainBranch(branch)) return { why: `"${branch}" can't be the branch of ${folder2}: a branch's name has no empty, "." or ".." piece` };
   return { worktree, git: git2, own, branch, ...basename2(git2) === ".git" ? { checkout: dirname4(git2) } : {} };
 }
 async function gitFolderOf(repo, timeoutMs = 15e3) {
@@ -71934,15 +72659,15 @@ async function workingTool(o = {}) {
   return why2 ? { why: why2 } : tool;
 }
 var opensProject = (p, at3) => inside2(at3, p.worktree) || ("plain" in p ? [] : [p.git, ...p.checkout ? [p.checkout] : []]).some((d) => inside2(at3, d) || inside2(d, at3));
-async function sandboxFor(folder, branch, o = {}) {
+async function sandboxFor(folder2, branch, o = {}) {
   const os = o.os ?? process.platform;
   const tool = await findBackend(os, o.path ?? process.env.PATH ?? "");
   if ("why" in tool) return { why: tool.why, cause: "machine" };
   const gits = (await Promise.all((o.repos ?? []).map((repo) => gitFolderOf(repo)))).filter((g) => g !== void 0);
-  const places = await findPlaces(folder, branch, gits);
+  const places = await findPlaces(folder2, branch, gits);
   if ("why" in places) return { why: places.why, cause: "folder" };
   if (tool.kind === "bwrap" && !("plain" in places) && !branch.includes("/"))
-    return { why: `the worker in ${folder} works on branch ${branch}, which bwrap could let move only by opening every branch, main too`, cause: "folder" };
+    return { why: `the worker in ${folder2} works on branch ${branch}, which bwrap could let move only by opening every branch, main too`, cause: "folder" };
   const hide = [];
   for (const h of o.hide ?? []) {
     const at3 = await real(h);
@@ -71966,7 +72691,7 @@ async function sandboxFor(folder, branch, o = {}) {
     return { why: `symcc could not make the folders the sandbox opens: ${err.message}`, cause: "folder" };
   }
   const tmp = o.tmp ? await real(o.tmp) : void 0;
-  const s = { tool, shell: o.shell ?? shellOf(os), folder: resolve2(folder), places, ...tmp ? { tmp } : {}, hide, write, unset: [...new Set(o.unset ?? [])], tmpdir: await real(tmpdir()) ?? tmpdir() };
+  const s = { tool, shell: o.shell ?? shellOf(os), folder: resolve2(folder2), places, ...tmp ? { tmp } : {}, hide, write, unset: [...new Set(o.unset ?? [])], tmpdir: await real(tmpdir()) ?? tmpdir() };
   const why2 = await checkSandbox(s);
   if (!why2) return s;
   const noTool = await checkTool(tool, s.shell);
@@ -72030,10 +72755,9 @@ function patchOddHeader(text3) {
 }
 var patchOddText = "Refused: symcc can't read this patch's file names safely; remove control characters (like \\r) and odd line breaks from its '***' lines.";
 var str2 = (v) => typeof v === "string" ? v : "";
-var quoted2 = (parts) => parts.map((s) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`).join(" ");
 function commandOf(v) {
   if (typeof v === "string") return v;
-  if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string")) return quoted2(v);
+  if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string")) return v.map(shellQuote).join(" ");
   return "";
 }
 function argsObject(args) {
@@ -72082,7 +72806,6 @@ ${command}`;
 exec bash -c ${shQuote(command)}
 ) </dev/null`;
 }
-var shQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
 var psQuote = (s) => `'${s.replace(/['‘’‚‛]/g, (m) => m + m)}'`;
 function utf16Base64(s) {
   const bytes = [];
@@ -72118,7 +72841,7 @@ async function preToolUse(host, dir, agentId, input, kindOf3) {
     const touches = copilotTouches(dir, tool, input?.toolArgs);
     if (agentId && tool === "apply_patch" && !touches.length) return deny(patchNoFilesText);
     for (const touch of touches) {
-      const why2 = await toolCheck(host, agentId, touch, dir, kindOf3);
+      const why2 = await toolCheck(host, agentId, touch, kindOf3);
       if (why2) return deny(why2);
     }
     if (!shellCall) return void 0;
@@ -72161,9 +72884,9 @@ function shellFolder(dir, given, home = homedir3()) {
 async function cursorTouch(dir, call) {
   const f = call.toolArgs && typeof call.toolArgs === "object" ? call.toolArgs : {};
   if (call.toolName === "shell" && typeof f.command === "string") {
-    const folder = typeof f.workingDirectory === "string" && f.workingDirectory ? shellFolder(dir, f.workingDirectory) : "";
-    const elsewhere = folder && folder !== normalPath(dir) && await realPathOf2(folder) !== await realPathOf2(dir);
-    return { command: elsewhere ? `cd '${folder.replace(/'/g, `'\\''`)}' && ${f.command}` : f.command };
+    const folder2 = typeof f.workingDirectory === "string" && f.workingDirectory ? shellFolder(dir, f.workingDirectory) : "";
+    const elsewhere = folder2 && folder2 !== normalPath(dir) && await realPathOf2(folder2) !== await realPathOf2(dir);
+    return { command: elsewhere ? `cd ${shQuote(folder2)} && ${f.command}` : f.command };
   }
   if (call.toolName === "edit" && typeof f.path === "string" && f.path) return { path: normalPath(isAbsolute(f.path) ? f.path : `${dir}/${f.path}`) };
   return void 0;
@@ -72177,7 +72900,7 @@ var cursorGuard = (agent) => async (call) => {
     if (stop && "deny" in stop) return { deny: stop.deny };
     const touch = await cursorTouch(dir, call);
     if (!touch) return agentId ? { deny: unreadText2(call.toolName) } : void 0;
-    const why2 = await toolCheck(host, agentId, touch, dir, async () => "symcc");
+    const why2 = await toolCheck(host, agentId, touch, async () => "symcc");
     return why2 ? { deny: why2 } : void 0;
   } catch (err) {
     const why2 = toolCheckFailed(host, agentId, { kind: "error", message: err?.message ?? String(err) });
@@ -72206,8 +72929,8 @@ function shellArgs(call, v) {
   const asked = of(call.toolArgs);
   const to = v && "args" in v ? of(v.args) : {};
   const command = typeof to.command === "string" ? to.command : asked.command;
-  const folder = typeof to.workingDirectory === "string" ? to.workingDirectory : asked.workingDirectory;
-  return typeof command === "string" ? { command, ...typeof folder === "string" && folder ? { workingDirectory: folder } : {} } : void 0;
+  const folder2 = typeof to.workingDirectory === "string" ? to.workingDirectory : asked.workingDirectory;
+  return typeof command === "string" ? { command, ...typeof folder2 === "string" && folder2 ? { workingDirectory: folder2 } : {} } : void 0;
 }
 async function noSandboxHere(machine = {}) {
   const tool = await workingTool(machine);
@@ -72219,14 +72942,14 @@ function workerSandboxes(o = {}) {
   const workerOf3 = o.worker ?? ((agentId) => workers.get(agentId));
   const boxes = /* @__PURE__ */ new Map();
   const removing = /* @__PURE__ */ new Set();
-  let told = false;
+  let told2 = false;
   let closed = false;
   function remove(dir) {
     const gone = rm2(dir, { recursive: true, force: true }).catch(() => void 0).finally(() => removing.delete(gone));
     removing.add(gone);
     return gone;
   }
-  async function make(box, agentId, w, also) {
+  async function make2(box, agentId, w, also) {
     let tmp;
     try {
       tmp = await mkdtemp(join6(o.tmpRoot ?? tmpdir2(), "symcc-tmp-"));
@@ -72264,14 +72987,14 @@ function workerSandboxes(o = {}) {
         if (!box) {
           box = {};
           boxes.set(agentId, box);
-          box.sandbox = make(box, agentId, w, also);
+          box.sandbox = make2(box, agentId, w, also);
         }
         const s = await box.sandbox;
         if (box.gone) return { deny: closedText2 };
         if ("why" in s) {
           if (s.cause === "folder") return { deny: noWorkerSandboxText(s.why) };
-          if (!told) {
-            told = true;
+          if (!told2) {
+            told2 = true;
             o.onNoSandbox?.(agentId, s.why);
           }
           return v;
@@ -73110,7 +73833,7 @@ function readOnlyRefusal(r) {
 }
 var text2 = (v) => typeof v === "string" ? v : "";
 var count3 = (v) => typeof v === "number" ? v : 0;
-function copilotAgent(session, model, turn, mine) {
+function copilotAgent(session2, model, turn, mine) {
   let now2 = { id: model };
   const useModel = async (m) => {
     const want = { id: m?.id ?? model, effort: m?.params?.find((p) => p.id === "reasoning")?.value };
@@ -73119,7 +73842,7 @@ function copilotAgent(session, model, turn, mine) {
     const no = owners ? mine.refusal(want.id) : void 0;
     if (no) throw new NewAgentNeeded(no);
     try {
-      await session.setModel(want.id, want.effort ? { reasoningEffort: want.effort } : void 0);
+      await session2.setModel(want.id, want.effort ? { reasoningEffort: want.effort } : void 0);
     } catch (err) {
       if (owners) throw new NewAgentNeeded(`GitHub Copilot didn't switch this conversation to it (${short2(mine.scrub(err.message), 200)})`);
       throw err;
@@ -73127,7 +73850,7 @@ function copilotAgent(session, model, turn, mine) {
     now2 = want;
   };
   return {
-    id: session.sessionId,
+    id: session2.sessionId,
     async send(prompt, so) {
       await useModel(so?.model);
       turn.readOnly = so?.mode === "plan";
@@ -73140,7 +73863,7 @@ function copilotAgent(session, model, turn, mine) {
       let live = true;
       let finish;
       const ended = new Promise((r) => finish = r);
-      const off = session.on((e) => {
+      const off = session2.on((e) => {
         const d = e.data ?? {};
         if (e.type === "assistant.usage") {
           usage.inputTokens = (usage.inputTokens ?? 0) + count3(d.inputTokens);
@@ -73186,7 +73909,7 @@ function copilotAgent(session, model, turn, mine) {
       });
       try {
         const images = so?.images?.length ? { attachments: so.images.map((i) => ({ type: "blob", data: i.data, mimeType: i.mimeType })) } : {};
-        await session.send({ prompt: turn.readOnly ? `${PLAN_NOTE2}
+        await session2.send({ prompt: turn.readOnly ? `${PLAN_NOTE2}
 
 ${prompt}` : prompt, ...images });
       } catch (err) {
@@ -73198,21 +73921,21 @@ ${prompt}` : prompt, ...images });
         // a message sent while the turn runs is taken by it ("immediate"); once it ended, it is a new turn
         async steer(t) {
           if (!live) return "revert_to_followup";
-          await session.send({ prompt: t, mode: "immediate" });
+          await session2.send({ prompt: t, mode: "immediate" });
           return "complete_delivered";
         },
-        cancel: async () => void (live && await session.abort()),
+        cancel: async () => void (live && await session2.abort()),
         wait: () => ended
       };
     },
     async summarize() {
-      const done = session.rpc.timeline.compact().then(
+      const done = session2.rpc.timeline.compact().then(
         (r) => r.success ? { status: "finished", result: r.summaryContent ?? "" } : { status: "error", error: "Copilot could not summarize the conversation" },
         (err) => ({ status: "error", error: err.message })
       );
       return { cancel: async () => void 0, wait: () => done };
     },
-    close: () => session.disconnect()
+    close: () => session2.disconnect()
   };
 }
 function copilotSdk(o = {}) {
@@ -73287,7 +74010,7 @@ function copilotSdk(o = {}) {
       const turn = { readOnly: false };
       const project = a.settings?.includes("project") === true;
       used = true;
-      const session = await c.createSession({
+      const session2 = await c.createSession({
         clientName: "symcc",
         model,
         workingDirectory: a.cwd,
@@ -73317,7 +74040,7 @@ function copilotSdk(o = {}) {
         ...on.length ? { inference: copilotInference(on, keys) } : {},
         ...capi ? {} : { github: { capi: { enabled: false } } }
       });
-      return copilotAgent(session, model, turn, o.models ? mine : void 0);
+      return copilotAgent(session2, model, turn, o.models ? mine : void 0);
     },
     // the account's models first, then the owner's own
     async models() {
@@ -73335,7 +74058,7 @@ function copilotSdk(o = {}) {
       const c = await runtime();
       const provider = { ...q.provider, off: false, models: q.provider.models.some((m) => m.id === q.model) ? q.provider.models : [...q.provider.models, { id: q.model }] };
       const scrub = (t) => scrubbed(t, q.key ? [q.key] : []);
-      let session;
+      let session2;
       let over = false;
       const letGo = async (s) => {
         await s.abort().catch(() => void 0);
@@ -73357,7 +74080,7 @@ function copilotSdk(o = {}) {
           github: { capi: { enabled: false } }
         });
         if (over) return void await letGo(s);
-        session = s;
+        session2 = s;
         const r = await (await copilotAgent(s, modelKey(provider, { id: q.model }), { readOnly: false }, { own: () => true, refusal: () => void 0, scrub }).send(q.prompt)).wait();
         if (r.status !== "finished" || !r.result?.trim()) throw new Error(typeof r.error === "string" && r.error ? r.error : "the model gave no answer");
         return r.result.trim();
@@ -73372,7 +74095,7 @@ function copilotSdk(o = {}) {
       } finally {
         over = true;
         clearTimeout(timer);
-        if (session) await letGo(session);
+        if (session2) await letGo(session2);
       }
     }
   };
@@ -74068,11 +74791,11 @@ async function main() {
   const safety = safetyOf(opts);
   const ready2 = { event: "ready", version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...asked ? { sandbox: !!sandbox } : {}, safety, models: true };
   const env = process.env;
-  let session;
+  let session2;
   const board = openBoard({
     session: () => {
-      if (!session) throw new Error("symcc is still starting");
-      return session;
+      if (!session2) throw new Error("symcc is still starting");
+      return session2;
     },
     root,
     agents: opts.agents ?? AGENT_CHOICES[0].id,
@@ -74086,11 +74809,11 @@ async function main() {
     checkProvider: (p, what, model) => what === "test" && model ? testProviderModel(p, models.now().keys[p.id], model, engine.copilot) : listProviderModels(p, models.now().keys[p.id])
   });
   models.onChange(() => {
-    if (!session) return;
-    session.forgetModels();
+    if (!session2) return;
+    session2.forgetModels();
     void board.modelsChanged();
   });
-  const s = session = await openCursorSession({
+  const s = session2 = await openCursorSession({
     root,
     sdk,
     pluginRoot,
