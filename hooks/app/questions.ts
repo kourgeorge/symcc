@@ -171,6 +171,14 @@ export function popupTask(b: Board, q: Pick<PopupQuestion, 'question' | 'header'
   return t && waitsForOwner(t) ? t.id : undefined
 }
 
+/** T-1504: the task that pop-up question `q` names exactly in its header (T-5) but that no longer waits for the owner (answered on the board, moved on, done), or undefined. */
+function goneTask(b: Board, q: Pick<PopupQuestion, 'question' | 'header'>): string | undefined {
+  const m = /^T-(\d+)$/i.exec(typeof q.header === 'string' ? q.header.trim() : '')
+  if (!m) return undefined
+  const t = find(b, `T-${m[1]}`) as BoardTask | undefined
+  return t && !waitsForOwner(t) ? t.id : undefined
+}
+
 /** The pop-up questions of a call's input (`questions`), each with a text; others left out. */
 function popupQuestions(input: Record<string, unknown>): PopupQuestion[] {
   const qs: unknown[] = Array.isArray(input.questions) ? input.questions : []
@@ -195,6 +203,7 @@ async function linkQuestions(host: Host, qs: PopupQuestion[]): Promise<(PopupLin
     const out = qs.map((q): PopupLink | undefined => {
       const task = popupTask(y, q)
       if (task) return { kind: 'task', id: task }
+      if (goneTask(y, q)) return undefined
       const text = clean(squash(q.question), QUESTION_MAX)
       const same = openQuestions(y).find(o => o.text === text)
       if (same) return { kind: 'question', id: same.id }
@@ -338,6 +347,14 @@ export async function popupCall<R>(host: Host, agentId: string | undefined, inpu
   if (agentId || !askTool()) return open()
   const qs = popupQuestions(input)
   if (!qs.length || !(await findRoot(host)) || S.guardOnly || !(await isOn(host))) return open()
+  // T-1504: every question names a task that no longer waits (the board answered it): nothing to ask or add
+  const b0 = await load(host)
+  const gone = qs.map(q => goneTask(b0, q))
+  if (gone.every(Boolean)) {
+    const ids0 = [...new Set(gone as string[])]
+    const text = `${ids0.join(', ')} ${ids0.length > 1 ? "don't" : "doesn't"} wait for the owner any more (answered on the board or moved on): nothing to ask. Read ${ids0.length > 1 ? 'them' : 'it'} with ${S.N.name} board task ${ids0[0]}.`
+    return { result: { questions: input.questions, answers: Object.fromEntries(qs.map(q => [q.question, text])) }, context: [text] }
+  }
   const links = await linkQuestions(host, qs)
   const tied = qs.flatMap((q, i) => (links[i] ? [{ q, link: links[i]! }] : []))
   if (!tied.length) return open()
