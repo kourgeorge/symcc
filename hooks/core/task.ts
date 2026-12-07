@@ -9,6 +9,7 @@ import { timelineEntry, withTimeline } from './timeline'
 import { createdLine, makeOrigin, type OriginInput } from './origin'
 import { endRun, keepAgentIds } from './runs'
 import { clean, shownPath } from './text'
+import { hideSecrets } from './org-mem'
 
 /** The most a task's details may hold (add and change refuse longer text; addTask and patchTask cut only as a last safety). */
 export const DETAILS_MAX = 8000
@@ -429,6 +430,18 @@ export function noteFile(t: Pick<BoardTask, 'id' | 'title'>, taken: readonly str
   return file
 }
 
+/** T-1534: why a keep-note task exists (its origin's why, see keepNoteTask); isKeepNoteTask knows the task by it. */
+const keepNoteWhy = (id: string) => `the owner kept the answer of ${id} as a research note`
+
+/** T-1534: whether `t` is a keep-note task (made by keepNoteTask): its note is public, so the reports copied for it go through noteSafe too. */
+export const isKeepNoteTask = (t: { origin?: { task?: string; why?: string } }): boolean => !!t.origin?.task && t.origin.why === keepNoteWhy(t.origin.task)
+
+/**
+ * T-1534: `s` with every secret-looking part put as "[hidden]", as commit messages do (hideSecrets; long words stay,
+ * so commit ids do). For what a keep-note task reads: its note goes in docs/research/, which is published.
+ */
+export const noteSafe = (s: string): string => hideSecrets(s, { longTokens: false })
+
 /**
  * The new docs task that keeps answered investigation `t`'s answer as a research note, as addTask takes it:
  * it writes docs/research/<topic>.md from the saved answer (`answer`, the latest full report when there is one) and
@@ -436,20 +449,21 @@ export function noteFile(t: Pick<BoardTask, 'id' | 'title'>, taken: readonly str
  * answer may be only changes to an earlier one, so with more than one report the details list them all, oldest first,
  * and ask the docs worker to write the final, complete answer from them. Made by the owner, as a follow-up of `t`.
  * `taken`: files the note must not use (existing docs/research files and those open tasks write, see
- * noteFilesInUse); -2, -3… is added then.
+ * noteFilesInUse); -2, -3… is added then. T-1534: the note is public, so the answer goes in through noteSafe
+ * (secret-looking parts hidden) and the details ask the worker to leave out private names.
  */
 export function keepNoteTask(t: BoardTask, answer: string, reports: string | readonly string[] = [], taken: readonly string[] = []): { title: string; details: string; files: string[]; role: string; kind: TaskKind; origin: OriginInput } {
   const file = noteFile(t, taken)
   const files = [...new Set(typeof reports === 'string' ? [reports] : reports)].sort((a, b) => tryOf(a) - tryOf(b))
   const many = files.length > 1
-  const head = `Write ${file}: a research note that keeps the answer of ${t.id} ("${t.title}"), so later tasks can read it. Use the answer${many ? 's' : ''} below as ${many ? 'they are' : 'it is'}: tidy it into a short note with a title, the question, the answer and how it was found. Don't look into the question again. Also add one line for the note to ${NOTE_INDEX}, in the same style as the other lines there (a link with the note's title, then a colon and a one-line summary).`
+  const head = `Write ${file}: a research note that keeps the answer of ${t.id} ("${t.title}"), so later tasks can read it. Use the answer${many ? 's' : ''} below as ${many ? 'they are' : 'it is'}: tidy it into a short note with a title, the question, the answer and how it was found. Don't look into the question again. Also add one line for the note to ${NOTE_INDEX}, in the same style as the other lines there (a link with the note's title, then a colon and a one-line summary). This note is public (docs/ is published): leave out keys, tokens, passwords, and the names, paths or code of private tools or repositories outside this project.`
   const where = many
     ? `\n\nThis investigation had ${files.length} tries (the owner asked more), and each try's answer is in its report, oldest first: ${files.join(', ')}. A later try's answer may give only changes to an earlier one ("everything else is the same"). Read them all and combine them: write the final, complete answer, applying each later try's changes to the earlier answers, not only the last answer.`
     : files.length ? `\n\nThe full answer is in ${files[0]}.` : ''
   const copied = files.length ? ` ${many ? 'These report files are' : 'That report file is'} copied into your own folder at the same path when you start (git-ignored, never committed): read ${many ? 'them' : 'it'} there, not in the main project folder.` : ''
   const label = many ? `The latest answer (try ${tryOf(files.at(-1)!)})` : 'The answer'
   const room = DETAILS_MAX - head.length - where.length - copied.length - label.length - 40
-  const body = answer.trim() || t.answer?.trim() || '(no answer saved)'
+  const body = noteSafe(answer.trim() || t.answer?.trim() || '(no answer saved)')
   const text = body.length > room ? `${body.slice(0, Math.max(0, room - 1))}…` : body
   return {
     title: `Keep ${t.id}'s answer as a note: ${t.title}`.slice(0, 200),
@@ -457,7 +471,7 @@ export function keepNoteTask(t: BoardTask, answer: string, reports: string | rea
     files: [file, NOTE_INDEX],
     role: 'docs',
     kind: 'change',
-    origin: { by: 'owner', task: t.id, how: 'follow-up', why: `the owner kept the answer of ${t.id} as a research note` },
+    origin: { by: 'owner', task: t.id, how: 'follow-up', why: keepNoteWhy(t.id) },
   }
 }
 

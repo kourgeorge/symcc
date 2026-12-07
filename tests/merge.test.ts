@@ -10,9 +10,9 @@ import { YOUR_EDITS, isGitName } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
 import { joinedText } from '../hooks/core/board-parts'
 import { mergeLineText, parseMergeLine, inLineNote, mergeLineStaleMs, type LineEntry, testMinutesOf, testTimeoutMs, lineEntryStale, readBoard, DEFAULT_TEST_MINUTES, failedTestNames, FAILED_TESTS_KEPT, FAILED_TEST_CHARS } from '../hooks/board'
-import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, type BoardTask, workerGitWriteText, gitAskedText, gitUnreadableText, GIT_PENDING_TEXT, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf, ready } from '../hooks/board'
+import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, type BoardTask, workerGitWriteText, gitAskedText, gitUnreadableText, GIT_PENDING_TEXT, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf, ready, isKeepNoteTask } from '../hooks/board'
 import { usedRun, runBy } from './agent-fixture'
-import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/worktree'
+import { removeWorktree, cleanupMerged, deleteMergedBranch, copyReports } from '../hooks/app/worktree'
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../hooks/core/passed-trees'
 import { S, leadQueue, urgentLines, askedWorkers, workers, sayQueue, meanwhile, scoutRuns, haltedAnywhere } from '../hooks/app/state'
 import { askCall, checkEdit, inOwnFolder } from '../hooks/app/ask'
@@ -6609,6 +6609,43 @@ test('a keep-note task after two tries reads both answers inside its own folder,
   expect(r.ok).toBe(true)
   expect(w.calls).toContain(`${wt}: git add -A -- .`)
   expect(t2.files).toEqual(['docs/research/do-it.md', 'docs/research/index.md'])
+})
+
+test('T-1534: Keep as a note hides secret-looking text in the answer and in its copied report, and says the note is public; another task gets the report as it is', async () => {
+  // made-up values, built here so this file holds no whole token
+  const gh = `ghp_${'madeUp0'.repeat(5)}`
+  const ant = `sk-ant-${'fakeKey1'.repeat(4)}`
+  const sha = '0123456789abcdef0123456789abcdef01234567'
+  const { w } = await investigationAnswers('auto', `Set GITHUB_TOKEN=${gh} and ANTHROPIC_API_KEY=${ant}, then run it (see ${sha}).`, { runs: startRun([], ISO) })
+  const report = w.files.get(REPORT1)!
+  expect(report).toContain(gh)
+  await runTool(w.$, 'approve', { task: 'T-1', keep_note: true })
+  let b = await load(w.$)
+  const n = find(b, 'T-2')!
+  expect(isKeepNoteTask(n)).toBe(true)
+  expect(n.details).toContain('This note is public (docs/ is published): leave out keys, tokens, passwords, and the names, paths or code of private tools or repositories outside this project.')
+  // hidden as commit messages hide them: the tokens go, a commit id stays
+  expect(n.details).toContain(`Set GITHUB_TOKEN=[hidden] and ANTHROPIC_API_KEY=[hidden], then run it (see ${sha}).`)
+  expect(n.details).not.toContain(gh)
+  expect(n.details).not.toContain(ant)
+  // the answer kept on the task (no report) is hidden too
+  expect(keepNoteTask({ ...find(b, 'T-1')!, answer: `GITHUB_TOKEN=${gh}` }, '').details).toContain('GITHUB_TOKEN=[hidden]')
+  // another task that names the same report: a lead's follow-up of T-1, not a keep-note task
+  ;[b] = addTask(b, { origin: { by: 'lead', task: 'T-1', how: 'follow-up', why: 'build on the answer' }, title: 'Follow it', details: 'Read .symcc/reports/T-1-try-1.md.', files: ['src/'] }, ISO)
+  const other = find(b, 'T-3')!
+  expect(isKeepNoteTask(other)).toBe(false)
+  w.$.fs.list = async () => []
+  const noteDir = `${ROOT}/.symcc/worktrees/T-2`
+  const otherDir = `${ROOT}/.symcc/worktrees/T-3`
+  expect(await copyReports(w.$, n, noteDir)).toEqual(['.symcc/reports/T-1-try-1.md'])
+  expect(await copyReports(w.$, other, otherDir)).toEqual(['.symcc/reports/T-1-try-1.md'])
+  const kept = w.files.get(`${noteDir}/.symcc/reports/T-1-try-1.md`)!
+  expect(kept).toContain(`Set GITHUB_TOKEN=[hidden] and ANTHROPIC_API_KEY=[hidden], then run it (see ${sha}).`)
+  expect(kept).not.toContain(gh)
+  expect(kept).not.toContain(ant)
+  expect(w.files.get(`${otherDir}/.symcc/reports/T-1-try-1.md`)).toBe(report)
+  // the report in the main project stays as it was
+  expect(w.files.get(REPORT1)).toBe(report)
 })
 
 test('T-927: namedReports takes "<id>-try-*.md" and "T-920\'s answer" as that task\'s latest report', () => {
