@@ -15,7 +15,7 @@ import { usedRun, runBy } from './agent-fixture'
 import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/worktree'
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../hooks/core/passed-trees'
 import { S, leadQueue, urgentLines, askedWorkers, workers, sayQueue, meanwhile, scoutRuns, haltedAnywhere } from '../hooks/app/state'
-import { askCall, checkEdit, shellOutsideText } from '../hooks/app/ask'
+import { askCall, checkEdit, inOwnFolder } from '../hooks/app/ask'
 import { tellLead, noteForLead, meanwhileText, takeBoardUpdate, START_LINE_END } from '../hooks/app/tell'
 import { saidNeedsYou, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
 import { check } from '../hooks/app/watch'
@@ -4629,18 +4629,10 @@ test("T-1053, T-1501: a worker has one git list in every folder (its own, /tmp, 
   // the owner's folder, another task's folder: a path in the text is refused whatever the git rules say
   for (const command of [`cd ${ROOT} && git reset --hard`, `git -C ${ROOT} reset --hard`, `git -C ${ROOT}/.symcc/worktrees/T-7 commit -m x`, `true | cd ${ROOT}; git commit -am x`, 'cd ${PWD%/.symcc*} && git commit -am x'])
     expect([command, String(await bash(command)).startsWith('Refused: this command names')]).toEqual([command, !command.includes('PWD')])
-  // T-1501: a shell that is in the project outside its own folder: every command is refused, git or not, unless it starts with cd to its own folder
-  const outside = (cwd: string) => shellOutsideText(cwd, wt5)
-  for (const cwd of [ROOT, `${ROOT}/src`, `${ROOT}/.symcc/worktrees/T-7`])
-    for (const command of ['python3 x.py', 'git reset --hard', 'git commit -am x', 'ls'])
-      expect([cwd, command, await bash(command, cwd)]).toEqual([cwd, command, outside(cwd)])
-  for (const command of [`cd ${wt5} && python3 x.py`, `cd "${wt5}/sub" && git commit -am x`, `cd '${wt5}' && ls`, `cd ${wt5}; git reset --hard`, `cd ${wt5}/src && git commit -am x`])
-    expect([command, await bash(command, ROOT)]).toEqual([command, undefined])
-  // a cd to anywhere else does not count (and a relative or ".." one)
-  for (const command of ['cd /tmp/x && python3 x.py', 'cd src && ls', `cd ${wt5}/../T-7 && ls`, 'python3 x.py'])
-    expect([command, typeof (await bash(command, ROOT))]).toEqual([command, 'string'])
-  // in its own folder, /tmp, or with no folder known, plain commands are allowed
-  for (const cwd of [wt5, '/tmp', undefined]) expect([cwd, await bash('python3 x.py', cwd)]).toEqual([cwd, undefined])
+  // T-1512: symcc starts each command in the agent's folder (inOwnFolder), so the shell's folder is no longer judged: plain commands, and the cd symcc adds, are allowed
+  for (const command of ['python3 x.py', 'git status', `cd -- '${wt5}' && python3 x.py`, `cd -- '${wt5}' && git commit -am x`]) expect([command, await bash(command)]).toEqual([command, undefined])
+  // a cd to the owner's folder is still refused by the path rule
+  expect(String(await bash(`cd ${ROOT} && git reset --hard`)).startsWith('Refused: this command names')).toBe(true)
   // an investigation's changes are never kept: its worker only reads with git
   await saveBoard(f.$, patchTask(b, 'T-1', { kind: 'investigation' } as Partial<BoardTask>, ISO))
   expect(await bash('git commit -am x')).toBe(workerGitWriteText('git commit'))
@@ -4670,8 +4662,6 @@ test('T-1312: an errand uses git like a subagent anywhere; never main, forced pu
     ['git push --force origin feat', 'git push with that option'],
     ['git push origin +feat', 'git push --force'],
   ] as const) expect([c, await bash(c, '/some/other')]).toEqual([c, gitAskedText(what)])
-  // the project's own folder: a command run there (its shell folder) is refused, git or not (T-1501)
-  expect(await bash('git commit -m x', ROOT)).toBe(shellOutsideText(ROOT, wt5))
   // `git -C` into the project's folder is refused too, from any shell folder
   for (const c of [`git -C ${ROOT} reset --hard`, `git -C ${ROOT} checkout main`, 'git -C ../../.. reset --hard'])
     expect([c, String(await bash(c)).startsWith('Refused:')]).toEqual([c, true])
@@ -8261,7 +8251,7 @@ test('T-1351: Result: done while its tests fail is still failed', async () => {
 })
 
 // T-1479: a refused git command is a request the owner can allow
-/** `cwd`: the worker's shell folder (null: not known); `setup` runs before the command (e.g. linkedDisk) */
+/** `cwd`: the worker's shell folder (null: not known); `setup` runs before the command */
 async function gitRequested(command = 'git push origin main', cwd: string | null = WT, more: (f: ReturnType<typeof world>) => Promise<unknown> = async () => undefined, setup: (f: ReturnType<typeof world>) => void = () => {}) {
   S.me = 'me'
   const f = world()
@@ -8310,37 +8300,6 @@ test('T-1479: Allow saves the exact command: the next identical command passes, 
 })
 
 // T-1490: Allow binds to the folder; ask_owner keeps the request; a long command keeps the reason
-/**
- * World `f`'s disk as fakeDisk sees it (links followed), with the link `${WT}/x` leading to `to` and the link
- * `${ROOT}/its-folder` leading to WT; other lookups as before.
- */
-function linkedDisk(f: ReturnType<typeof world>, to: string) {
-  const disk = fakeDisk({ [ROOT]: 'dir', [`${ROOT}/.symcc`]: 'dir', [`${ROOT}/.symcc/worktrees`]: 'dir', [`${ROOT}/its-folder`]: `-> ${WT}`, [WT]: 'dir', [`${WT}/.git`]: 'file', [`${WT}/src`]: 'dir', [`${WT}/x`]: `-> ${to}` })
-  const fs = (f.$ as unknown as { fs: Record<string, unknown> }).fs
-  const plain = (fs.plainStat ??= fs.stat) as (p: string) => Promise<unknown>
-  fs.stat = async (p: string, o?: { resolve?: boolean }) => {
-    if (!o?.resolve) return plain(p)
-    const realPath = await disk.real(p)
-    if (realPath === undefined) throw new Error(`ENOENT ${p}`)
-    return { kind: p.endsWith('/.git') ? 'file' : 'dir', size: 0, mtimeMs: 0, isLink: false, realPath }
-  }
-  fs.list = async (d: string) => disk.list(d).map(e => ({ ...e, kind: e.isLink ? 'other' : 'dir', size: 0, mtimeMs: 0 }))
-}
-
-test("T-1490: git through a link in its own folder that leads to the owner's folder follows the owner's folder's rules: a commit there is refused", async () => {
-  S.me = 'me'
-  const f = world()
-  const [b] = boardWith('auto', ['npm test'], { agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
-  await saveBoard(f.$, b)
-  linkedDisk(f, ROOT)
-  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
-  // (its shell is in the link, which leads into the owner's folder, so every command is refused until it goes to its own folder)
-  expect(await checkEdit(f.$, 'ag1', { command: 'git commit -am x' }, `${WT}/x`)).toBe(shellOutsideText(`${WT}/x`, WT))
-  // its own folder, a real folder in it, and its own folder by another name (a link that leads there) follow its own rules
-  for (const cwd of [WT, `${WT}/src`, `${ROOT}/its-folder`]) expect([cwd, await checkEdit(f.$, 'ag1', { command: 'git commit -am x' }, cwd)]).toEqual([cwd, undefined])
-  workers.clear()
-})
-
 test('T-1490: the try-2 prompt after Allow lists the allowed command word for word', async () => {
   const command = 'git push origin feat:main --no-verify'
   const { f } = await gitRequested(command)
@@ -8432,13 +8391,18 @@ test('T-1479: a command the guard cannot read is refused with no request', async
   expect((find(await load(f.$), 'T-1') as BoardTask).ask).toBeUndefined()
 })
 
-test('T-1501: the shell-folder refusal tells the worker to start every command with cd <its own folder> &&, and the worker prompt says it too', () => {
-  const text = shellOutsideText(ROOT, WT)
-  expect(text).toContain(`Start every command with cd ${WT} && ...`)
-  expect(text).toContain(`Your shell is in ${ROOT}, not your own folder`)
+test("T-1512: a worker's shell command is started in its own folder (inOwnFolder), a scout's and the lead's is not, and the worker prompt no longer says to cd", async () => {
+  const f = world()
+  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
+  expect(await inOwnFolder(f.$, 'ag1', 'python3 x.py')).toBe(`cd -- '${WT}' && python3 x.py`)
+  expect(await inOwnFolder(f.$, undefined, 'python3 x.py')).toBe('python3 x.py')
+  workers.clear()
+  scoutRuns.set('sc1', 'bugs')
+  expect(await inOwnFolder(f.$, 'sc1', 'git status')).toBe('git status')
+  scoutRuns.delete('sc1')
   const [b0] = boardWith('auto', ['npm test'])
   const p = WORKER_PROMPT(b0.tasks[0]!, b0, WT)
-  expect(p).toContain(`start every Bash command with cd ${WT} && ...`)
+  expect(p).not.toContain('start every Bash command with cd')
   expect(p).toContain("Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push")
   expect(p).toContain("Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.")
 })

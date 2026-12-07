@@ -12,7 +12,7 @@ Use absolute paths under that folder for every {{file_tools}}. Never touch the m
 Add or update a test that checks your change, unless the change only touches docs (README, docs/, *.md, comments). Say in your report which test covers it.`,
   rules: `Make code changes with the Edit tool; put any throwaway script or note under .scratch/ in your folder (never commit it); /tmp also works.
 Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.
-In Bash, use full paths: a ".." path piece, or a cd above the project, is refused. Your shell may start in the owner's folder again for every command (a cd doesn't carry over): start every Bash command with cd {{folder}} && ...
+In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
 Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master, and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
 Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.
 Don't run long commands in the background. Run test commands with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,

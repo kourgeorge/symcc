@@ -9,7 +9,7 @@ export const TEXT: Record<string, string> = {
 {{job}}`,
   where: `Your own copy of the project, on branch {{branch}}, is this folder:
   {{folder}}
-Read whatever you need. {{may_run}} any file changes you make in the project are not kept. Never touch the main project folder. Do not run git commit, push or merge. Your shell may start in the owner's folder again for every command (a cd doesn't carry over): start every Bash command with cd {{folder}} && ...`,
+Read whatever you need. {{may_run}} any file changes you make in the project are not kept. Never touch the main project folder. Do not run git commit, push or merge.`,
   rules: `Make code changes with the Edit tool; put any throwaway script or note under .scratch/ in your folder (never commit it); /tmp also works.
 Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.
 In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.

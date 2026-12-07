@@ -17,9 +17,9 @@ import { sessionStarting, sessionStart, sessionCleared, sessionEnd, leadGuideTex
 import { S, useName } from './app/state'
 import { damOwnerPrompt } from './app/dam'
 import { isOwnUpdate } from './app/tell'
-import { hookFailed, readAllowed } from './app/ask'
+import { hookFailed, readAllowed, inOwnFolder } from './app/ask'
 import { popupCall } from './app/questions'
-import { spawnFailedText, shellCwd } from './core/path-guard'
+import { spawnFailedText } from './core/path-guard'
 import { DEFAULT_NAME, cleanName } from './name'
 import { drainStarts, leadTurn, starterEnded } from './app/starts'
 import { isOwnAgentName, isStarterName } from './core/agents'
@@ -188,7 +188,9 @@ export const register: Register = on => {
       }
       return (await popupCall(host, e.agentId, call, () => next(e), notice)) as Awaited<ReturnType<typeof next>>
     }
-    const r = await next(e)
+    // T-1512: a worker's or checker's Bash command starts in its own folder (Claude Code's shell starts in the owner's folder every time)
+    const own = e.agentId && e.tool === 'Bash' && typeof call.command === 'string' ? await inOwnFolder(host, e.agentId, call.command) : undefined
+    const r = await next(own !== undefined && own !== call.command ? ({ ...e, command: own } as typeof e) : e)
     // a Bash command an agent sent to the background: noted as its own (see claude/background.ts)
     noteBackground(e.agentId, call, r)
     otherToolDone(host, fileTouch(call))
@@ -204,11 +206,8 @@ export const register: Register = on => {
   on('tool.check', async ($, e, next) => {
     const host = claudeHost($)
     useName(host)
-    // read inside the hook, $.session.cwd() is the calling agent's own folder, which follows its shell's cd; when it
-    // can't be read, nothing is refused for it (a worker's shell in the owner's folder is refused only when its folder is known)
-    const cwd = e.agentId && e.tool === 'Bash' ? shellCwd(await Promise.resolve().then(() => $.session.cwd()).catch(() => undefined)) : undefined
     // an error in toolCheck is not swallowed here: the .catch below refuses the call of symcc's own agents
-    const deny = await toolCheck(host, e.agentId, editTouch(e.tool, e.input), cwd)
+    const deny = await toolCheck(host, e.agentId, editTouch(e.tool, e.input))
     if (deny) return { decision: 'deny', reason: deny }
     // T-1200: a symcc agent's plain read inside a project's repo path is allowed (no prompt a background agent can't answer)
     // T-1211: each path is looked up on disk first, so a link out of a project repo gets no allow

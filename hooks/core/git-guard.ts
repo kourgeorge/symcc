@@ -66,6 +66,13 @@ function errandBad(sub: string, args: string[]): string | undefined {
     }
     return undefined
   }
+  // fetch and pull may write a local branch (`git pull . HEAD:main`): a refspec whose target is main or master
+  if (sub === 'fetch' || sub === 'pull') {
+    for (const w of words) {
+      const dst = w.includes(':') ? w.slice(w.indexOf(':') + 1).replace(/^\+/, '') : undefined
+      if (dst !== undefined && DEFAULT_BRANCHES.has(branchName(dst))) return `git ${sub} into the default branch`
+    }
+  }
   if (sub === 'config' && args.some(a => /alias\./i.test(a))) return 'git config alias (it can hide a push)'
   if (['branch', 'update-ref', 'symbolic-ref'].includes(sub) && words.some(w => DEFAULT_BRANCHES.has(branchName(w)))) return `git ${sub} on the default branch`
   return undefined
@@ -81,7 +88,7 @@ const CONFIG_READ = new Set(['--get', '--get-all', '--get-regexp', '--list', '-l
  */
 function workerBad(sub: string, args: string[]): string | undefined {
   if (['stash', 'worktree', 'send-pack', 'http-push', 'receive-pack'].includes(sub)) return `git ${sub}`
-  if (sub === 'config' && !args.some(a => CONFIG_READ.has(a))) return 'git config'
+  if (sub === 'config' && !(args.some(a => a.startsWith('-') && CONFIG_READ.has(a)) || args[0] === 'get' || args[0] === 'list')) return 'git config'
   return errandBad(sub, args) && `git ${sub}`
 }
 
@@ -561,7 +568,7 @@ export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | unde
  */
 const WORKER_NODE = [
   'stash:*', 'worktree:*', 'send-pack:*', 'http-push:*', 'receive-pack:*', 'config:*',
-  ...['main', 'master'].flatMap(n => [`push *${n}`, `push *${n} *`, `branch *${n}*`, `update-ref *${n}*`, `symbolic-ref *${n}*`]),
+  ...['main', 'master'].flatMap(n => [`push *${n}`, `push *${n} *`, ...['fetch', 'pull'].flatMap(c => [`${c} *:${n}`, `${c} *:${n} *`, `${c} *:refs/heads/${n}`, `${c} *:refs/heads/${n} *`]), `branch *${n}*`, `update-ref *${n}*`, `symbolic-ref *${n}*`]),
   ...['-f*', '--force*', '+*', '--delete*', '-d*', '--mirror*', '--all*', '--prune*'].flatMap(o => [`push ${o}`, `push * ${o}`]),
 ]
 

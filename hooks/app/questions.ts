@@ -171,12 +171,23 @@ export function popupTask(b: Board, q: Pick<PopupQuestion, 'question' | 'header'
   return t && waitsForOwner(t) ? t.id : undefined
 }
 
-/** T-1504: the task that pop-up question `q` names exactly in its header (T-5) but that no longer waits for the owner (answered on the board, moved on, done), or undefined. */
+/** The timeline entry kinds the board writes when the owner answers (an answer, a git or a file Allow / Don't allow). */
+const BOARD_ANSWER_KINDS: readonly string[] = ['answer', 'git-allowed', 'git-refused', 'files-widened', 'files-refused']
+/** How long (ms) a board answer keeps a pop-up for the same task from opening. */
+const BOARD_ANSWER_MS = 10 * 60 * 1000
+
+/**
+ * T-1504, T-1516: the task that pop-up question `q` names exactly in its header (T-5), that no longer waits for the
+ * owner, and whose timeline has an owner answer from the board in the last 10 minutes (the owner just answered it
+ * there), or undefined. Any other pop-up goes the normal way.
+ */
 function goneTask(b: Board, q: Pick<PopupQuestion, 'question' | 'header'>): string | undefined {
   const m = /^T-(\d+)$/i.exec(typeof q.header === 'string' ? q.header.trim() : '')
   if (!m) return undefined
   const t = find(b, `T-${m[1]}`) as BoardTask | undefined
-  return t && !waitsForOwner(t) ? t.id : undefined
+  if (!t || waitsForOwner(t)) return undefined
+  const since = Date.now() - BOARD_ANSWER_MS
+  return (t.timeline ?? []).some(e => BOARD_ANSWER_KINDS.includes(e.kind) && Date.parse(e.at ?? '') >= since) ? t.id : undefined
 }
 
 /** The pop-up questions of a call's input (`questions`), each with a text; others left out. */
