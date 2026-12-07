@@ -17,7 +17,7 @@ import { partsText, splitBoard } from '../../core/board-parts'
 import { test, expect } from 'bun:test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { mkdtemp, mkdir, readFile, lstat, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, readFile, lstat, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { addTask, emptyBoard, patchTask, find, withAgentStart, workerIdOf, tryTokens, blockedEditText, parseLead, whoDrives, leadText as symccLeadText, LEAD_STALE_MS } from '../../board'
 import { claimLead } from '../../app/lead'
 import { answerOnBoard } from '../../app/questions'
@@ -906,6 +906,54 @@ test('the main folder\'s copy starts a worker as an OpenCode session: the role\'
     await endCopy!()
   } finally {
     await finish(p)
+  }
+}, LONG_TEST_MS)
+
+test('T-1521: with the container setting on, OpenCode starts a worker as a claude -p process in a container (fake podman), not as an OpenCode session; its end reaches the try with its tokens', async () => {
+  reset()
+  const p = await project()
+  const dir = await mkdtemp(join(tmpdir(), 'symcc-oc-container-'))
+  const state = `${dir}/state`
+  await mkdir(`${state}/containers`, { recursive: true })
+  await mkdir(`${dir}/bin`, { recursive: true })
+  await writeFile(`${dir}/bin/podman`, `#!/bin/sh\nexec sh '${PLUGIN_ROOT}/hosts/node/tests/fake-podman.sh' "$@"\n`)
+  await chmod(`${dir}/bin/podman`, 0o755)
+  const old = { PATH: process.env.PATH, token: process.env.CLAUDE_CODE_OAUTH_TOKEN }
+  process.env.PATH = `${dir}/bin:${old.PATH}`
+  process.env.FAKE_PODMAN = state
+  process.env.FAKE_EDIT = 'src/a.ts'
+  process.env.CLAUDE_CODE_OAUTH_TOKEN = 'fake-token'
+  try {
+    const at = '2026-11-18T00:00:00.000Z'
+    const [b] = addTask(JSON.parse(await readFile(`${p.main}/.symcc/board.json`, 'utf8')), { origin: { why: 'a test' }, title: 'a quick one', files: ['src/'] }, at)
+    const saved = splitBoard({ ...patchTask(patchTask(b, 'T-1', { status: 'done' }, at), 'T-2', { status: 'done' }, at), container: 'fake-image' })
+    await mkdir(`${p.main}/.symcc/tasks`, { recursive: true })
+    for (const [rel, tasks] of saved.parts) await writeFile(`${p.main}/.symcc/${rel}`, partsText(tasks))
+    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify(saved.board))
+    const f = fakeSessions(2)
+    let host: Host | undefined
+    const plugin = symccServer({ engine: SYMCC_ENGINE, host: o => (host = opencodeHost(o)), hostOptions: { say: () => undefined, sessionId: 'opencode-container' }, agentOptions: { pollMs: 10, waitMs: WAIT_MS } })
+    const c = fakeCtx(p.main, f.api)
+    const endCopy = await plugin.setup(c.ctx)
+    const lead = f.lead(p.main)
+    await c.hooks.prompt!({ sessionID: lead })
+    await until(() => S.startupDone === true)
+    await pump(host!)
+    await until(async () => workerIdOf((await load(host!)).tasks.find(x => x.id === 'T-3')!)?.startsWith('container-') === true)
+    // no OpenCode session was made for the worker: the fake podman ran its command
+    expect(f.calls.filter(x => x.startsWith('create'))).toEqual([])
+    await until(async () => !!tryTokens((await load(host!)).tasks.find(x => x.id === 'T-3')!.runs?.at(-1)))
+    expect(tryTokens((await load(host!)).tasks.find(x => x.id === 'T-3')!.runs!.at(-1))).toEqual({ input: 100, output: 20, cache_read: 5, cache_write: 7 })
+    expect(await readFile(`${state}/run.args`, 'utf8')).toContain('fake-image')
+    await endCopy!()
+  } finally {
+    process.env.PATH = old.PATH
+    delete process.env.FAKE_PODMAN
+    delete process.env.FAKE_EDIT
+    if (old.token === undefined) delete process.env.CLAUDE_CODE_OAUTH_TOKEN
+    else process.env.CLAUDE_CODE_OAUTH_TOKEN = old.token
+    await finish(p)
+    await rm(dir, { recursive: true, force: true })
   }
 }, LONG_TEST_MS)
 
