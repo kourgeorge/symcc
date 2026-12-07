@@ -4,6 +4,23 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.4 (2026-12-07)
+
+### Changed
+- A git request names the folder git runs in: "T-5 wants to run `<command>` in its own folder, which the guard refuses (<reason>). Allow it?". "its own folder" is the worker's task folder; any other folder shows as its path. A folder reached through a link (a symbolic link) counts as the folder the link leads to, so a link in the worker's folder that leads into your copy counts as your copy.
+- Commands you allowed in 0.7.3 don't say which folder they were for, so 0.7.4 drops them when it reads the board. A worker that still needs one asks again.
+- The board's data shape stays 4. A window still on 0.7.3 can save, but it drops a waiting git request's folder; Allow then refuses that request ("its request doesn't say which folder it runs in") and allows nothing. Press Don't allow; a new try that needs the command asks again.
+
+### Fixed
+- Workers can again commit with a multi-line message (in quotes or a here-document), and use a pipe, after `cd <their folder> &&`. In 0.7.3 the git guard refused these as "git in the project folder outside its own".
+- A command with many `eval` words can no longer freeze the plugin. The git guard reads it within one fixed budget, and refuses the git command when that runs out.
+- Allowing a refused git command covers only the folder it was asked from. The same text with git in another folder (your copy, another task's folder, or a link pointed elsewhere since) is refused again. Before, it passed in any folder.
+- A worker's own question (`ask_owner`) no longer replaces its waiting git request, so Allow still has the command to allow. The worker is told its question was not sent, and to hand back and put the question in its report.
+- A long command is shortened in the middle of its question (its start and end stay, with "…" between), so the folder, the reason (what the guard refuses) and "Allow it?" always show. Before, a long command pushed them off the end. The request itself keeps the whole command.
+- The next worker is told the allowed command word for word: its prompt has a section "Git commands the owner allowed", with each command and its folder, and says only that exact text in that folder passes. Its "Earlier tries" table now lists a try that ended by asking you something, as "asked the owner"; for a git request, with what its worker said.
+- A refused git command makes no request when Allow couldn't hold it to one exact command in one folder: when it has a `$` or a backquote in it (`git push origin $(cat b)` could push another branch later), or when the guard can't tell which folder it runs git in (such as `cd "$D" && git commit -am x`). The worker is told to write it plainly, and the task doesn't wait.
+- The Cursor / VS Code extension's panel shows a git request as an Allow / Don't allow card, "asks to run a git command", with the whole command. Before, it showed as a plain question from the worker.
+
 ## 0.7.3 (2026-12-06)
 
 ### Added
