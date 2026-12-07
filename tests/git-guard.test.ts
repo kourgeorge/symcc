@@ -137,7 +137,7 @@ test('T-1062, T-1501: the worker list refuses the same commands in the hook guar
   // a message with a cd or an odd number of quotes is just text
   for (const c of ['git commit -m "cd /x"', "git commit -m \"it's\"", 'git commit -m "a \\" b"', `git commit -m 'cd /x && rm'`]) expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
   for (const [c, what] of [['git push origin main', 'git push'], ['git push', 'git push'], ['git config user.name x', 'git config'], ['git stash', 'git stash'], ['git worktree add /tmp/y', 'git worktree'],
-    ['git branch -f main HEAD', 'git branch'], ['git update-ref refs/heads/main HEAD', 'git update-ref'], ['git co main', 'git co'], ['GIT_DIR=/x git status', 'a GIT_ setting'],
+    ['git branch -f main HEAD', 'git branch naming main or master (workers never change or switch onto them)'], ['git update-ref refs/heads/main HEAD', 'git update-ref naming main or master (workers never change or switch onto them)'], ['git co main', 'git co'], ['GIT_DIR=/x git status', 'a GIT_ setting'],
     ['git -c core.hooksPath=/x commit', 'core.hooksPath'], ['git -c alias.p="push origin main" p', 'git -c alias (it can hide a push)'], ['git --work-tree=/x checkout other', 'git --work-tree'],
     ['git -C $D branch new', 'a git command built by the shell']] as const)
     expect([c, gitWriteIn(c, 'worker')]).toEqual([c, what])
@@ -181,7 +181,7 @@ test('T-1062: the git text is read whole: git inside quotes, after a wrapper, or
     ['echo "$(git stash)"', 'git stash'],
     ['x=1 git push', 'git push'],
     ['/usr/bin/git push', 'git push'],
-    ['/usr/libexec/git-core/git-update-ref refs/heads/main HEAD', 'git update-ref'],
+    ['/usr/libexec/git-core/git-update-ref refs/heads/main HEAD', 'git update-ref naming main or master (workers never change or switch onto them)'],
     ['git --exec-path=/x commit', 'git --exec-path'],
     ['git --work-tree=/x commit', 'git --work-tree'],
     ['git --config-env=core.pager=X log', 'git --config-env'],
@@ -380,7 +380,7 @@ test('T-1092: git after a lone `--` or a non-letter short option (`-0`, `-5`) is
   for (const who of ['reader', 'worker'] as const) {
     for (const c of ['env -- git push', 'sudo -- git push', 'time -- git push', 'xargs -0 git push', 'nice -5 git push', 'xargs -0 -- git push', 'env -i -- git push', 'sudo -u root -- git push'])
       expect([c, who, gitWriteIn(c, who)]).toEqual([c, who, 'git push'])
-    expect([who, gitWriteIn('nohup -- git update-ref refs/heads/main HEAD', who)]).toEqual([who, 'git update-ref'])
+    expect([who, gitWriteIn('nohup -- git update-ref refs/heads/main HEAD', who)]).toEqual([who, who === 'worker' ? 'git update-ref naming main or master (workers never change or switch onto them)' : 'git update-ref'])
   }
   // a worker may commit in its own folder; a reader may not
   expect(gitWriteIn('command -- git commit -m x', 'reader')).toBe('git commit')

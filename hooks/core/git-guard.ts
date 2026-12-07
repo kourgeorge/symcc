@@ -49,23 +49,27 @@ const PUSH_BAD_OPTION = ['force', 'force-with-lease', 'force-if-includes', 'dele
  * git command anywhere, but it never pushes to the default branch (main or master) or forces a push, and never moves
  * a default branch (branch, update-ref, symbolic-ref naming main or master). Undefined: allowed.
  */
+/** What stops a push with words `args` forced, deleting, mirroring, no named branch, or to main or master. */
+function pushBad(args: string[]): string | undefined {
+  const words = args.filter(a => !a.startsWith('-'))
+  const opts = args.filter(a => a.startsWith('-'))
+  if (opts.some(a => (a.startsWith('--') ? PUSH_BAD_OPTION.some(n => longStart(a, n)) : /^-[a-zA-Z]*[fd]/.test(a)))) return 'git push with that option'
+  // the remote and the branch must be named; the branch is not the default one and not forced (+)
+  if (words.length < 2) return 'git push without a branch name'
+  for (const r of words.slice(1)) {
+    if (r.startsWith('+')) return 'git push --force'
+    if (r.includes('*')) return 'git push with a wildcard'
+    const [src, dst] = r.split(':')
+    if (src === 'HEAD' && dst === undefined) return 'git push HEAD without a branch name'
+    if (src === '') return 'git push that deletes a branch'
+    if (DEFAULT_BRANCHES.has(branchName(dst ?? src!))) return 'git push to the default branch'
+  }
+  return undefined
+}
+
 function errandBad(sub: string, args: string[]): string | undefined {
   const words = args.filter(a => !a.startsWith('-'))
-  if (sub === 'push') {
-    const opts = args.filter(a => a.startsWith('-'))
-    if (opts.some(a => (a.startsWith('--') ? PUSH_BAD_OPTION.some(n => longStart(a, n)) : /^-[a-zA-Z]*[fd]/.test(a)))) return 'git push with that option'
-    // the remote and the branch must be named; the branch is not the default one and not forced (+)
-    if (words.length < 2) return 'git push without a branch name'
-    for (const r of words.slice(1)) {
-      if (r.startsWith('+')) return 'git push --force'
-      if (r.includes('*')) return 'git push with a wildcard'
-      const [src, dst] = r.split(':')
-      if (src === 'HEAD' && dst === undefined) return 'git push HEAD without a branch name'
-      if (src === '') return 'git push that deletes a branch'
-      if (DEFAULT_BRANCHES.has(branchName(dst ?? src!))) return 'git push to the default branch'
-    }
-    return undefined
-  }
+  if (sub === 'push') return pushBad(args)
   // fetch and pull may write a local branch (`git pull . HEAD:main`): a refspec whose target is main or master
   if (sub === 'fetch' || sub === 'pull') {
     for (const w of words) {
@@ -89,24 +93,16 @@ const CONFIG_READ = new Set(['--get', '--get-all', '--get-regexp', '--list', '-l
 function workerBad(sub: string, args: string[]): string | undefined {
   if (['stash', 'worktree', 'send-pack', 'http-push', 'receive-pack'].includes(sub)) return `git ${sub}`
   if (sub === 'config' && !(args.some(a => a.startsWith('-') && CONFIG_READ.has(a)) || args[0] === 'get' || args[0] === 'list')) return 'git config'
-  if (errandBad(sub, args)) return `git ${sub}`
-  // one blunt rule: no word names main or master (a path after -- of checkout and restore, --source's value and
-  // `--detach <branch>` don't count; a branch before the -- does)
+  if (sub === 'push') return pushBad(args) && 'git push'
+  // one blunt rule: any word naming main or master refuses (also as a refspec side, `HEAD:main`). Words that don't count:
+  // paths after the -- of checkout and restore (and, with paths after it, checkout's tree word), --source/-s values, a word after --detach
   const end = sub === 'checkout' || sub === 'restore' ? args.indexOf('--') : -1
+  const tree = sub === 'checkout' && end >= 0 && end < args.length - 1
   const words = end < 0 ? args : args.slice(0, end)
-  // `checkout main -- a.ts` takes main as the tree to read a.ts from; `checkout main --` switches to it
-  const detach = (sub === 'checkout' || sub === 'switch') && words.some(a => a === '--detach' || a === '-d') || (sub === 'checkout' && end >= 0 && end < args.length - 1)
-  const names = (w: string) => DEFAULT_BRANCHES.has(branchName(w))
   for (let i = 0; i < words.length; i++) {
     const a = words[i]!
-    if (a === '-s' || a === '--source') { i++; continue }
-    if (a.startsWith('-')) {
-      const v = /^--[^=]+=(.*)$/.exec(a)?.[1] ?? /^-[bBcC](.+)$/.exec(a)?.[1]
-      if (v !== undefined && !/^--source=/.test(a) && names(v)) return `git ${sub} naming main or master (workers never change or switch onto them)`
-      continue
-    }
-    const creates = /^(-[bBcC]|--(force-)?create|--orphan)$/.test(words[i - 1] ?? '')
-    if (names(a) && (creates || !detach)) return `git ${sub} naming main or master (workers never change or switch onto them)`
+    if (/^(-s|--source)$/.test(a) || (sub === 'checkout' || sub === 'switch') && /^(--detach|-d)$/.test(a)) i++
+    else if (!tree && !a.startsWith('--source=') && a.replace(/^-[bBcC]|^--[^=]*=/, '').replace(/^\+/, '').split(':').some(p => DEFAULT_BRANCHES.has(branchName(p)))) return `git ${sub} naming main or master (workers never change or switch onto them)`
   }
   return undefined
 }
@@ -587,11 +583,9 @@ export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | unde
  */
 const WORKER_NODE = [
   'stash:*', 'worktree:*', 'send-pack:*', 'http-push:*', 'receive-pack:*', 'config:*',
-  // a word that is main or master after the command (can't be told apart here: `checkout main -- a.ts`, `--source main`, `--detach main`, which workerBad allows)
-  ...['checkout', 'switch', 'branch', 'rebase', 'merge', 'reset', 'update-ref', 'symbolic-ref', 'cherry-pick', 'revert', 'restore', 'tag', 'push', 'pull', 'fetch']
-    .flatMap(c => ['main', 'master', 'refs/heads/main', 'refs/heads/master'].flatMap(n => [`${c} ${n}`, `${c} ${n} *`, `${c} * ${n}`, `${c} * ${n} *`])),
-  // a refspec into main or master (`push origin HEAD:main`, `fetch . HEAD:main`)
-  ...['main', 'master'].flatMap(n => ['push', 'fetch', 'pull'].flatMap(c => [`${c} *:${n}`, `${c} *:${n} *`, `${c} *:refs/heads/${n}`, `${c} *:refs/heads/${n} *`])),
+  // main or master as a word or refspec side after these commands; a rule can't tell what workerBad allows (`checkout main -- a.ts`, `--source main`, `--detach main`)
+  ...['checkout', 'switch', 'branch', 'rebase', 'merge', 'reset', 'update-ref', 'symbolic-ref', 'cherry-pick', 'revert', 'restore', 'tag', 'push', 'pull', 'fetch'].flatMap(c =>
+    ['main', 'master'].flatMap(n => [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`].flatMap(w => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
   ...['-f*', '--force*', '+*', '--delete*', '-d*', '--mirror*', '--all*', '--prune*'].flatMap(o => [`push ${o}`, `push * ${o}`]),
 ]
 
