@@ -9,6 +9,7 @@ import { S, leadQueue, meanwhile } from '../hooks/app/state'
 import { runTool, allowAskedFiles } from '../hooks/app/tools'
 import { answerOnBoard, boardAnswered, popupCall } from '../hooks/app/questions'
 import { change } from '../hooks/app/store'
+import { answerCommand } from '../hooks/app/answer'
 import { taskAsks, rowExtra, liveNeeds, gitRequestQuestion } from '../hooks/board'
 import { CLAUDE_WORDS } from '../hooks/claude/host'
 
@@ -714,4 +715,50 @@ test('T-1504: a pop-up for a task that still waits opens as before; one with no 
   await pause(0)
   expect(d3.calls()).toBe(1)
   expect(openQuestions(w3.board()).map(x => x.text)).toEqual(['Which color?'])
+})
+
+// T-1508: the owner's answer to a task's question on the board reaches the lead as a board update (not a "Meanwhile" line)
+test('T-1508: /symcc-answer to a waiting task sends the lead one board update and no Meanwhile line', async () => {
+  boardAnswered('T-1', '') // an earlier test's pop-up for T-1 may still be open
+  const w = world()
+  await waitingTask(w.host as never, { question: 'Red or blue?', options: ['Red', 'Blue'] })
+  await answerCommand(w.host, '', 'T-1 Blue')
+  for (let i = 0; i < 6; i++) await pause(0)
+  expect(w.toLead.filter(t => t.includes('The owner answered T-1')).length).toBe(1)
+  expect(meanwhile.length).toBe(0)
+})
+
+test('T-1508: with a lead pop-up open for the task, /symcc-answer gives the answer to the pop-up and sends no board update', async () => {
+  const w = world()
+  await waitingTask(w.host as never, { question: 'Red or blue?', options: ['Red', 'Blue'] })
+  const d = dialog()
+  const r = popupCall(w.host, undefined, { questions: [ask('Which color?', ['Red', 'Blue'], { header: 'T-1' })] }, d.open, w.notice)
+  await pause(0)
+  await answerCommand(w.host, '', 'T-1 Blue')
+  const out = (await r) as { context: string[] }
+  expect(out.context[0]).toContain('The owner answered on the symcc board (T-1)')
+  await pause(0)
+  await pause(0)
+  expect(w.toLead.filter(t => t.includes('The owner answered T-1'))).toEqual([])
+  expect(meanwhile.length).toBe(0)
+})
+
+test('T-1508: an answer that changes nothing (the task no longer waits) sends nothing', async () => {
+  const w = world()
+  await waitingTask(w.host as never, { status: 'doing' })
+  await answerCommand(w.host, '', 'T-1 Blue')
+  await pause(0)
+  await pause(0)
+  expect(w.toLead).toEqual([])
+  expect(meanwhile.length).toBe(0)
+})
+
+test('T-1508: the "more time?" answer is sent to the lead as a board update too', async () => {
+  const w = world()
+  await waitingTask(w.host as never, { status: 'doing', live: { time_ask: ISO } })
+  await answerCommand(w.host, '', 'T-1 10')
+  await pause(0)
+  await pause(0)
+  expect(w.toLead.filter(t => t.includes('"more time?"')).length).toBe(1)
+  expect(meanwhile.length).toBe(0)
 })

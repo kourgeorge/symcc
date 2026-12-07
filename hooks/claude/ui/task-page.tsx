@@ -1,6 +1,6 @@
 // The board panel's page for one task: details, actions, and for a task in review its changes.
 import type { SymccTask } from '../../../types'
-import { cutDiff, DIFF_LINES, diffKinds, DIFF_COLOR, diffKeys, roleChoices, roleOf, findRole, type DiffFile, type Seg, detailRows, taskKeys, YOUR_EDITS, intoOf, rowTitle, taskReports, type BoardTask, boxHint, pickHint, taskCopyText, copyToast, fileWaitText, isAnswered, showsAnswer, answerText, whyFailed, taskActions, taskAsks, canPickRole as canPickRoleOf, canMarkMerged as canMarkMergedOf, type TaskActionId, type TaskAction, type KeyHint, failNext, failAsks, answeredLeadLine, sessionNote, hasMergedChanges } from '../../board'
+import { cutDiff, DIFF_LINES, diffKinds, DIFF_COLOR, diffKeys, roleChoices, roleOf, findRole, type DiffFile, type Seg, detailRows, taskKeys, YOUR_EDITS, intoOf, rowTitle, taskReports, type BoardTask, boxHint, pickHint, taskCopyText, copyToast, fileWaitText, isAnswered, showsAnswer, answerText, whyFailed, taskActions, taskAsks, canPickRole as canPickRoleOf, canMarkMerged as canMarkMergedOf, type TaskActionId, type TaskAction, type KeyHint, failNext, failAsks, sessionNote, hasMergedChanges } from '../../board'
 import { folderDiff, changedFiles, mergedChanges, mergedDiff } from '../../app/changes'
 import { loadRoles } from '../../app/roles'
 import { loadKinds } from '../../app/kinds'
@@ -11,7 +11,8 @@ import { path, taskWithParts } from '../../app/store'
 import { searchMore } from '../../app/search-parts'
 import { noteForLead, brief, tellLead } from '../../app/tell'
 import { when } from '../../core/days'
-import { runTool, allowAskedFiles, refuseAskedFiles } from '../../app/tools'
+import { runTool } from '../../app/tools'
+import { answerTask } from '../../app/answer'
 import type { PaneParts } from './parts'
 import { answerBox, dropDraft, fieldRows } from './answer-box'
 import { taskPageVs } from './vscode-task'
@@ -303,19 +304,13 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
     act(async () => {
       if (!text.trim()) return leaveAnswer()
       S.answering = null
-      await runTool(claudeHost($), 'change', { task: t.id, answer: text.trim() })
-      // a pop-up asking about this task gets the answer; then the lead needs no "Meanwhile" line as well, unless the
-      // pop-up ends without a result (T-579)
-      const note = () => noteForLead(overtime ? `The owner answered ${t.id}'s "more time?" question: "${brief(text.trim())}".` : answeredLeadLine(t, text.trim(), brief))
-      if (boardAnswered(t.id, text.trim(), note)) return
-      note()
+      await answerTask(claudeHost($), t.id, text.trim())
     })
   const choicePress = (i: number) => {
     if (i === choices.length - 1) return () => ((S.answering = t.id), $.ui.invalidate('ui.render'))
     if (asks?.allow)
       return act(async () => {
-        // an open pop-up of the lead's for this task gets the answer; the lead is told only once (T-968)
-        const said = i === 0 ? await allowAskedFiles(claudeHost($), t.id, true) : await refuseAskedFiles(claudeHost($), t.id, true)
+        const said = await answerTask(claudeHost($), t.id, choices[i]!)
         $.ui.toast(S.N.toast(said))
       })
     return sendAnswer(choices[i]!)
