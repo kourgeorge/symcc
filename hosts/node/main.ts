@@ -1,5 +1,5 @@
 // symcc's tiny command line on the Node host (T-377), with no Claude Code: each run is one session.
-//   bun hosts/node/main.ts [--root <project>] [--claude <bin>] [--model <model>] <command> ...
+//   bun hosts/node/main.ts [--root <project>] [--claude <bin>] [--model <model>] [--box <image>] <command> ...
 //     add "<title>" [details] [--files a,b/] [--why <why>]   add a task (the owner asked for it)
 //     tick                                                   start what is ready, wait for its workers, tests and merges
 //     board                                                  the text board
@@ -7,6 +7,7 @@
 //     cmd <name> [args]                                      a slash command, e.g. cmd symcc-settings mode review
 // What symcc would tell the lead is printed after the answer, under "[lead]".
 import { claudeRunner } from '../../hooks/process/claude-runner'
+import { boxRunner } from '../../hooks/process/box-runner'
 import { nodeProcessSystem } from './system'
 import { openSession, leadTool, slashCommand, settle, closeSession, type NodeSession } from './session'
 
@@ -31,7 +32,7 @@ export function parseArgs(argv: readonly string[]): { opts: Record<string, strin
   return { opts, rest }
 }
 
-const USAGE = 'usage: main.ts [--root <project>] [--claude <bin>] [--model <model>] add "<title>" [details] [--files a,b/] [--why <why>] | tick | board | tool <name> [json] | cmd <name> [args]'
+const USAGE = 'usage: main.ts [--root <project>] [--claude <bin>] [--model <model>] [--box <image>] add "<title>" [details] [--files a,b/] [--why <why>] | tick | board | tool <name> [json] | cmd <name> [args]'
 
 /** Runs one CLI command in session `s`; answers what to print. */
 async function command(s: NodeSession, rest: string[], opts: Record<string, string>): Promise<string> {
@@ -90,8 +91,13 @@ async function main() {
     console.log(USAGE)
     return 2
   }
-  const runner = claudeRunner(nodeProcessSystem, { ...(opts.claude ? { bin: opts.claude } : {}), ...(opts.model ? { model: opts.model } : {}) })
-  const s = await openSession({ root: opts.root ?? process.cwd(), runner })
+  const root = opts.root ?? process.cwd()
+  // --box <image>: every agent runs in a container of that image; any box left by an earlier run is removed first
+  const runner = opts.box
+    ? boxRunner(nodeProcessSystem, { image: opts.box, root, ...(opts.model ? { model: opts.model } : {}) })
+    : claudeRunner(nodeProcessSystem, { ...(opts.claude ? { bin: opts.claude } : {}), ...(opts.model ? { model: opts.model } : {}) })
+  runner.cleanup?.()
+  const s = await openSession({ root, runner })
   // Ctrl-C or a kill: the agents are stopped and their tasks put back before the CLI ends (they run in their own groups)
   const quit = (sig: string) => () => void closeSession(s, `the command line got ${sig}`).finally(() => process.exit(130))
   process.on('SIGINT', quit('SIGINT'))

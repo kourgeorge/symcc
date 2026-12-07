@@ -1,0 +1,110 @@
+// T-1515: boxRunner builds `podman run` (else `docker run`) around claude's command; a fake `podman` script shows a boxed
+// run starts, returns its answer, and is stopped with its containers removed by label.
+import { test, expect } from 'bun:test'
+import { readFile, mkdtemp, mkdir, rm, readdir, writeFile, chmod } from 'node:fs/promises'
+import { runCommand, PLUGIN_ROOT } from '../host'
+import { boxRunner, BOX_ENV } from '../../../hooks/process/box-runner'
+import { claudeRunner } from '../../../hooks/process/claude-runner'
+import { processAgents } from '../../../hooks/process/agents'
+import type { ProcessSystem } from '../../../hooks/process/system'
+import { nodeProcessSystem } from '../system'
+
+const base = { prompt: 'do it', description: 'd' }
+
+/** a ProcessSystem whose `run` answers from `answers` (by the command's words) and records every call */
+function fakeSys(have: { podman: boolean; git?: string }) {
+  const calls: string[][] = []
+  const sys: Pick<ProcessSystem, 'run' | 'env'> = {
+    run(argv) {
+      calls.push([...argv])
+      if (argv[0] === 'podman' && argv[1] === '--version') return { status: have.podman ? 0 : null, stdout: '' }
+      if (argv[0] === 'git' && argv[1] === 'rev-parse') return { status: have.git ? 0 : 1, stdout: have.git ?? '' }
+      return { status: 1, stdout: '' }
+    },
+    env: () => undefined,
+  }
+  return { sys, calls }
+}
+
+const CLAUDE = ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', '--allowedTools', 'Read', 'Edit', 'Write', 'Bash']
+const LIMITS = ['--cpus', '2', '--memory', '4g', '--pids-limit', '1024']
+const ENVS = ['-e', 'CLAUDE_CODE_OAUTH_TOKEN', '-e', 'ANTHROPIC_API_KEY']
+
+test('T-1515: a worktree worker gets its folder read-write, the repo .git read-only, the label, name, login names and limits', () => {
+  const { sys } = fakeSys({ podman: true, git: '/repo/.git' })
+  const r = boxRunner(sys, { image: 'img:1', root: '/repo', unique: () => 'u1' })
+  const c = r.command({ ...base, kind: 'worker', name: 'symcc-worker-T-5', cwd: '/repo/.symcc/worktrees/T-5', files: ['src/a.ts'] })
+  expect(c.argv).toEqual([
+    'podman', 'run', '--rm', '-i', '--init', '--name', 'symcc-symcc-worker-T-5-u1', '--label', 'symcc.root=/repo',
+    '-v', '/repo/.symcc/worktrees/T-5:/repo/.symcc/worktrees/T-5', '-v', '/repo/.git:/repo/.git:ro',
+    '-w', '/repo/.symcc/worktrees/T-5', ...ENVS, ...LIMITS, 'img:1', ...CLAUDE,
+  ])
+  expect(c.stdin).toBe('do it')
+  // no value of a login ever on the command line, and no per-file edit or git rules inside the box
+  expect(c.argv.join(' ')).not.toContain('=sk-')
+  expect(BOX_ENV).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'])
+  expect(c.argv).not.toContain('--disallowedTools')
+})
+
+test('T-1515: an errand mounts its outside folders read-write; a scout gets the project read-only; docker when podman is missing', () => {
+  const { sys } = fakeSys({ podman: false, git: '/repo/.git' })
+  const r = boxRunner(sys, { image: 'img', root: '/repo', model: 'opus', unique: () => 'u2' })
+  const e = r.command({ ...base, kind: 'worker', name: 'w', cwd: '/repo/.symcc/worktrees/T-6', files: ['/other/dir/', '/elsewhere/file.txt', 'rel.ts'] })
+  expect(e.argv.slice(0, 2)).toEqual(['docker', 'run'])
+  const mounts = e.argv.flatMap((a, i) => (e.argv[i - 1] === '-v' ? [a] : []))
+  expect(mounts).toEqual(['/repo/.symcc/worktrees/T-6:/repo/.symcc/worktrees/T-6', '/repo/.git:/repo/.git:ro', '/other/dir:/other/dir', '/elsewhere:/elsewhere'])
+  expect(e.argv).toContain('--model')
+  const { sys: sys2 } = fakeSys({ podman: true, git: '/repo/.git' })
+  const s = boxRunner(sys2, { image: 'img', root: '/repo', unique: () => 'u3' }).command({ ...base, kind: 'scout', name: 'symcc-scout-bugs', cwd: '/repo' })
+  expect(s.argv).toEqual(['podman', 'run', '--rm', '-i', '--init', '--name', 'symcc-symcc-scout-bugs-u3', '--label', 'symcc.root=/repo', '-v', '/repo:/repo:ro', '-w', '/repo', ...ENVS, ...LIMITS, 'img', ...CLAUDE])
+})
+
+test('T-1515: without --box the claude command is unchanged, with its edit and git rules', () => {
+  const { sys } = fakeSys({ podman: true })
+  const c = claudeRunner(sys, { bin: 'claude' }).command({ ...base, kind: 'worker', name: 'w', cwd: '/x', files: ['a.ts'] })
+  expect(c.argv).toContain('--disallowedTools')
+  expect(c.argv).toContain('Edit(./a.ts)')
+  const boxed = boxRunner(sys, { image: 'i', root: '/r' })
+  expect('followUp' in boxed).toBe(false)
+  expect('session' in boxed).toBe(false)
+})
+
+test('T-1515: a boxed run through a fake podman starts, answers, and a stop removes its containers by label', async () => {
+  const dir = await mkdtemp('/tmp/symcc-box-')
+  const state = `${dir}/state`
+  const work = `${dir}/work`
+  await mkdir(work, { recursive: true })
+  await mkdir(`${dir}/bin`, { recursive: true })
+  await writeFile(`${dir}/bin/podman`, `#!/bin/sh\nexec sh '${PLUGIN_ROOT}/hosts/node/tests/fake-podman.sh' "$@"\n`)
+  await chmod(`${dir}/bin/podman`, 0o755)
+  const names = async () => (await readdir(`${state}/containers`, { withFileTypes: true })).map(d => d.name)
+  const old = { path: process.env.PATH, fp: process.env.FAKE_PODMAN, log: process.env.FAKE_LOG }
+  process.env.PATH = `${dir}/bin:${old.path}`
+  process.env.FAKE_PODMAN = state
+  process.env.FAKE_LOG = `${dir}/claude`
+  process.env.FAKE_EDIT = 'hello.txt'
+  try {
+    await runCommand(['git', 'init', '-q', work])
+    const runner = { ...boxRunner(nodeProcessSystem, { image: 'fake-image', root: work }) }
+    const ends: string[] = []
+    const agents = processAgents(runner, (_id, end) => void ends.push(end.answer), { system: nodeProcessSystem })
+    await agents.spawn({ ...base, kind: 'worker', name: 'symcc-worker-T-9', cwd: work })
+    for (const end = Date.now() + 10_000; !ends.length && Date.now() < end; await new Promise<void>(r => void setTimeout(r, 50)));
+    expect(ends.length).toBe(1)
+    expect(await readFile(`${work}/hello.txt`, 'utf8')).toContain('hello from the fake worker')
+    const args = (await readFile(`${state}/run.args`, 'utf8')).split('\n')
+    expect(args).toContain('--label')
+    expect(args).toContain(`symcc.root=${work}`)
+    // the fake container is still there (as after a killed `podman run`); stopAll removes it by label
+    expect((await names()).length).toBe(1)
+    await agents.stopAll(500)
+    expect(await names()).toEqual([])
+    expect((await readFile(`${state}/rm.log`, 'utf8')).trim().split('\n').length).toBe(1)
+  } finally {
+    process.env.PATH = old.path
+    delete process.env.FAKE_PODMAN
+    delete process.env.FAKE_LOG
+    delete process.env.FAKE_EDIT
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 60_000)
