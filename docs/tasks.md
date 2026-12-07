@@ -358,7 +358,11 @@ The steps, in this order:
    own branch (see [A worker's git](#a-workers-git)); then its commits count as the try's work, are
    saved with the try's commits, and symcc adds an empty commit of its own for the try when nothing
    was left to commit. A rebase or bisect the worker left unfinished is ended first
-   (`git rebase --abort`, `git bisect reset`), so the folder is back on the task's branch.
+   (`git rebase --abort`, `git bisect reset`), so the folder is back on the task's branch. If HEAD
+   is still off it (a detached HEAD, or the worker's own branch) and the task branch's tip is in
+   HEAD's history, the task branch is moved to HEAD and checked out, keeping the worker's work;
+   otherwise the task branch is checked out, keeping uncommitted edits. The hand-back fails only
+   when that checkout fails.
    **Secret-looking files.** Files whose names look like secrets (`.env`, `.env.*`, `*.pem`,
    `*.key`, `id_rsa` and other SSH private keys) are left out of the commit and the merge, even if
    they are in the task's file list. After a merge they are kept in `.symcc/left-out/<task>/`.

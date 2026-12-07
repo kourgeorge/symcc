@@ -380,6 +380,12 @@ async function backOnBranch($: Host, dir: string, branch: string): Promise<strin
   if (!(await off())) return ''
   await git($, ['bisect', 'reset'], dir)
   if (await off()) await git($, ['rebase', '--abort'], dir)
+  if (!(await off())) return ''
+  // T-1518: still off the branch (a detached HEAD, or the worker's own branch): when the task branch's tip is in HEAD's
+  // history, the branch is moved to HEAD (the worker's work is kept); else the branch is checked out, keeping edits
+  const ahead = await git($, ['merge-base', '--is-ancestor', ref, 'HEAD'], dir)
+  if (ahead.exitCode === 0) await git($, ['checkout', '-q', '-B', branch], dir)
+  else await git($, ['checkout', '-q', branch], dir)
   return (await off()) ? `the worker left its folder off the task's branch ${branch} (HEAD is elsewhere), so symcc could not commit the work there` : ''
 }
 

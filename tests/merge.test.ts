@@ -127,6 +127,8 @@ type Git = {
   tip?: string
   /** whether the task's branch tip is in the branch it is checked against (`merge-base --is-ancestor TIP refs/heads/...`; true by default) */
   tipMerged?: boolean
+  /** the ref WT's HEAD is on (`symbolic-ref -q HEAD`): the task's branch by default, null when detached */
+  headRef?: string | null
   answer?: (args: string[], cwd: string) => Res | undefined
 }
 
@@ -178,6 +180,8 @@ function world(g: Partial<Git> = {}, tests: Record<string, Res> = {}) {
       return ok()
     }
     if (s === 'symbolic-ref --short -q HEAD') return git.current ? ok(git.current) : fail()
+    // the full ref HEAD is on (the task's branch unless a test says otherwise); exit 1 when HEAD is detached
+    if (s === 'symbolic-ref -q HEAD') return a.length && git.headRef === null ? { exitCode: 1, stdout: '', stderr: '' } : ok(`${git.headRef ?? `refs/heads/${S.N.branch(cwd.split('/').at(-1)!)}`}\n`)
     if (a[0] === 'status') return ok(cwd === WT ? git.wtStatus : git.status)
     // update-ref -d ref old: deletes the task's branch only if it is still at old
     if (a[0] === 'update-ref' && a[1] === '-d') return a[3] === (git.tip ?? TIP) ? ok() : fail(`cannot lock ref '${a[2]}'`)
@@ -532,6 +536,66 @@ test('T-1514: a normal hand-back is unchanged: the folder is looked through, the
 test('T-1514: isGitName matches .git as git opens it, and nothing else', () => {
   for (const name of ['.git', '.GIT', '.Git', `.g${String.fromCodePoint(0x200c)}it`, `${String.fromCodePoint(0xfeff)}.git`]) expect(isGitName(name)).toBe(true)
   for (const name of ['.gitignore', '.github', '.gitmodules', 'git', '.git2', 'x.git', '..git', '.git.d']) expect(isGitName(name)).toBe(false)
+})
+
+// ---------------- T-1518: a worker's folder left off the task's branch is put back ----------------
+
+/** A world where WT's HEAD is off the task's branch (detached when `ref` is null); checkouts move it back, unless `checkoutFails`. */
+function offBranchWorld(ref: string | null, tipInHead: boolean, checkoutFails = false) {
+  const st = { ref }
+  const w = world({
+    dirty: true,
+    answer: a => {
+      const s = a.join(' ')
+      if (s === 'symbolic-ref -q HEAD') return st.ref === null ? { exitCode: 1, stdout: '', stderr: '' } : ok(`${st.ref}\n`)
+      const br = S.N.branch('T-1')
+      if (s === `merge-base --is-ancestor refs/heads/${br} HEAD`) return tipInHead ? ok() : fail()
+      if (a[0] === 'checkout' && a.includes(br)) {
+        if (checkoutFails) return fail('error: Your local changes would be overwritten by checkout')
+        st.ref = `refs/heads/${br}`
+        return ok()
+      }
+      return undefined
+    },
+  })
+  return { w, st }
+}
+
+const checkoutCalls = (w: { calls: string[] }) => w.calls.filter(c => c.startsWith('wt: git checkout'))
+
+test('T-1518: a detached HEAD at the task tip, with new edits, ends committed on the task branch', async () => {
+  const { w, st } = offBranchWorld(null, true)
+  const [b, t] = boardWith('auto')
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.ok).toBe(true)
+  expect(checkoutCalls(w)).toEqual([`wt: git checkout -q -B ${S.N.branch('T-1')}`])
+  expect(st.ref).toBe(`refs/heads/${S.N.branch('T-1')}`)
+  const calls = w.calls.filter(c => c.startsWith('wt: '))
+  expect(calls.findIndex(c => c.startsWith('wt: git checkout'))).toBeLessThan(calls.findIndex(c => c.startsWith('wt: git ') && c.includes(' commit ')))
+})
+
+test('T-1518: the worker\'s own branch made from the task branch has its commits moved onto the task branch', async () => {
+  const { w, st } = offBranchWorld('refs/heads/my-work', true)
+  const [b, t] = boardWith('auto')
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.ok).toBe(true)
+  expect(checkoutCalls(w)).toEqual([`wt: git checkout -q -B ${S.N.branch('T-1')}`])
+  expect(st.ref).toBe(`refs/heads/${S.N.branch('T-1')}`)
+})
+
+test('T-1518: a detached HEAD at an older commit ends back on the task branch\'s tip', async () => {
+  const { w, st } = offBranchWorld(null, false)
+  const [b, t] = boardWith('auto')
+  await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(checkoutCalls(w)).toEqual([`wt: git checkout -q ${S.N.branch('T-1')}`])
+  expect(st.ref).toBe(`refs/heads/${S.N.branch('T-1')}`)
+})
+
+test('T-1518: when checking out the task branch fails, the hand-back fails as before', async () => {
+  const { w } = offBranchWorld(null, false, true)
+  const [b, t] = boardWith('auto')
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r).toEqual({ ok: false, reason: 'other', detail: `the worker left its folder off the task's branch ${S.N.branch('T-1')} (HEAD is elsewhere), so symcc could not commit the work there` })
 })
 
 // ---------------- T-527: tests skipped for code (a git tree) that already passed them ----------------
