@@ -162,18 +162,13 @@ in the task's details. Either way, what the worker already changed is kept.
   **2 Don't allow** keeps the task waiting with the note "files not allowed" and tells the
   lead at once, so it drops the task or narrows the plan. **3 Answer…** opens a text box.
 - **A git request** (a change or errand worker ran a git command the guard refuses) looks the same:
-  "T-5 wants to run `git push origin my-branch` in its own folder, which the guard refuses (git push). Allow it?".
-  It names the folder git runs in, where its links lead ("its own folder" for the worker's folder, else the path, such
-  as your own copy; a link in the worker's folder that leads into your copy is your copy, and the guard treats it so).
-  A long command is shortened in the middle there (its start and end stay, with "…" between), so the folder, the
+  "T-5 wants to run `git stash`, which the guard refuses (git stash). Allow it?".
+  A long command is shortened in the middle there (its start and end stay, with "…" between), so the
   reason and "Allow it?" always show; the board's task page in VS Code and Cursor shows the whole command.
-  **Allow** saves that exact command on the task with that folder and sends it back to work; from then on its workers
-  may run exactly that command, in any try, but only with git in the same folder: the same text from another folder
-  (your copy, another task's folder, or a link pointed elsewhere since) is refused again (timeline: "the owner allowed
-  the git command: ... (in ...)").
-  The next worker's prompt lists each allowed command word for word with its folder. **Don't allow**
-  leaves it refused and tells the lead. A command the guard can't read (too complex, or built by the shell), whose
-  folder it can't tell (such as `cd "$D" && git commit -am x`, or a link that leads nowhere), or with a `$` or a backquote in it (the same text
+  **Allow** saves that exact command on the task and sends it back to work; from then on its workers
+  may run exactly that command, in any try (timeline: "the owner allowed the git command: <command>").
+  The next worker's prompt lists each allowed command word for word. **Don't allow**
+  leaves it refused and tells the lead. A command the guard can't read (too complex, or built by the shell), or with a `$` or a backquote in it (the same text
   could run another command later, such as `git push origin $(cat b)`), can't be allowed: the worker is told to write it
   plainly, and the task doesn't wait. While a git request waits, the worker's own question (ask_owner) is not sent;
   it is told to hand back. Checkers, scouts and investigations get no such request.
@@ -741,9 +736,9 @@ throwaway repository under `/tmp`; only listing branches and tags (`git branch -
 options before the command (`-c`, `-C`...) and `GIT_*` settings are refused too. This check works on the
 command text, with the same deny list as a worker's.
 
-**Scratch repositories in /tmp.** A worker may use git freely in a throwaway repository under
+**Throwaway repositories in /tmp.** A worker may use git freely in a throwaway repository under
 `/tmp`: `git init /tmp/x`, then `cd /tmp/x && git add . && git commit -m m && git branch other` (a `cd` to a
-full path; see [outside every project](#a-workers-git)). Checkers and scouts stay read-only.
+full path). Checkers and scouts stay read-only.
 
 These rules stop honest mistakes; they are not a security boundary: anything that needs a deliberate
 trick (a script file, a path or git command put together while the command runs, code run by `bun`
@@ -1111,7 +1106,7 @@ skills: [code-review]
   earlier tries, that their work is already in the folder, with its commits), **Earlier tries**
   (a table with one row per try, the last 5: how it ended, the reason, what its worker said it did
   and, after a checker send-back, the checker's first finding; a try that ended asking you reads "asked the owner"), **Git commands the owner allowed**
-  (only after you allowed a git request: each command word for word with its folder), **Last failure in full** (the
+  (only after you allowed a git request: each command word for word), **Last failure in full** (the
   failing tests or the checker's report), **Tests**, **Rules**, **Notes from earlier agents**
   (org-mem) and **When you're done**. A section with nothing to say is left out. An
   investigation and a checker get the sections that fit them.
