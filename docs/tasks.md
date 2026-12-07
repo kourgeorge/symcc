@@ -163,15 +163,17 @@ in the task's details. Either way, what the worker already changed is kept.
   lead at once, so it drops the task or narrows the plan. **3 Answer…** opens a text box.
 - **A git request** (a change or errand worker ran a git command the guard refuses) looks the same:
   "T-5 wants to run `git push origin my-branch` in its own folder, which the guard refuses (git push). Allow it?".
-  It names the folder git runs in ("its own folder" for the worker's folder, else the path, such as your own copy).
+  It names the folder git runs in, where its links lead ("its own folder" for the worker's folder, else the path, such
+  as your own copy; a link in the worker's folder that leads into your copy is your copy, and the guard treats it so).
   A long command is shortened in the middle there (its start and end stay, with "…" between), so the folder, the
   reason and "Allow it?" always show; the board's task page in VS Code and Cursor shows the whole command.
   **Allow** saves that exact command on the task with that folder and sends it back to work; from then on its workers
   may run exactly that command, in any try, but only with git in the same folder: the same text from another folder
-  (your copy, another task's folder) is refused again (timeline: "the owner allowed the git command: ... (in ...)").
+  (your copy, another task's folder, or a link pointed elsewhere since) is refused again (timeline: "the owner allowed
+  the git command: ... (in ...)").
   The next worker's prompt lists each allowed command word for word with its folder. **Don't allow**
   leaves it refused and tells the lead. A command the guard can't read (too complex, or built by the shell), whose
-  folder it can't tell (such as `cd "$D" && git commit -am x`), or with a `$` or a backquote in it (the same text
+  folder it can't tell (such as `cd "$D" && git commit -am x`, or a link that leads nowhere), or with a `$` or a backquote in it (the same text
   could run another command later, such as `git push origin $(cat b)`), can't be allowed: the worker is told to write it
   plainly, and the task doesn't wait. While a git request waits, the worker's own question (ask_owner) is not sent;
   it is told to hand back. Checkers, scouts and investigations get no such request.
@@ -654,7 +656,7 @@ with a picture.
 | 4 | Worker → plugin: the report | Its last answer. Line 1 is `Result: done`, `partial` or `blocked`; line 2 is `Done:` with 1-2 plain sentences on what the whole task has done so far; then the report; optionally at the very end a `Learned:` section of one-line `- ` notes. An investigation hands back its answer; an errand starts with `Done:` or `Not done:` | The plugin saves the whole report in `reports/`, keeps the `Done:` line and the `Result:` word on the task (`Done:` also goes in the commit message and the merged update), and keeps `Learned:` lines as suggestions for the lead. Nothing reads the `Result:` word to decide a status, a merge or a retry: the code is the truth |
 | 5 | Worker → plugin: a question | A call to the `ask_owner` tool, with the question and 2 to 6 choices if it likes, and then it stops. Text in the report is never read as a question | The task goes to `waiting` (NEEDS YOU), you hear "needs you", and the lead gets an urgent update (see 9) |
 | 6 | Worker → plugin: a file request | An edit outside its file list is refused by the scope check | The task goes to `waiting`; you allow or refuse on the task page, or the lead does |
-| 6b | Worker → plugin: a git request | A git command the guard refuses, run by a change or errand worker, in folders the guard can tell (the refusal is saved with the exact command and the folders git runs in; a later ask_owner of the same try doesn't replace it) | The task goes to `waiting`; Allow saves that exact command with those folders and sends it back to work (it passes only as the same text with git in the same folders, and the next prompt lists it); Don't allow leaves it refused. A command whose folder can't be told, or with a `$` or a backquote in it, makes no request |
+| 6b | Worker → plugin: a git request | A git command the guard refuses, run by a change or errand worker, in folders the guard can tell (the refusal is saved with the exact command and the folders git runs in, where their links lead; a later ask_owner of the same try doesn't replace it) | The task goes to `waiting`; Allow saves that exact command with those folders and sends it back to work (it passes only as the same text with git in the same folders, and the next prompt lists it); Don't allow leaves it refused. A command whose folder can't be told, or with a `$` or a backquote in it, makes no request |
 | 7 | Plugin → checker | The checker's prompt: the task, the diff, the `checker` role's checklist, and the rule to end with `OK` or a `Problems:` block. It runs only when the `checker` setting is on, after the commit, scope and secret check | The checker reads, probes in throwaway files, and answers |
 | 8 | Checker → plugin | Its last line is `OK`, or a final block: a line `Problems:` and then one `- ` line per problem (optional `Learned:` lines may follow). Any other text is read as problems too, except two cases. A checker symcc stopped, or whose whole answer is just `stopped`, is replaced. An empty answer, the exact line `Problems: none shown, but unfinished`, a time-out or a failed start is "no verdict" | `OK`: the task joins the merge queue. Problems: the report goes to a new worker as the next try (one of the `auto_retries`). Replaced: a fresh checker starts on the same try, with no send-back counted. No verdict: the task is tested, then waits for your review instead of merging |
 | 9 | Plugin → lead: the board update | One prompt starting `[symcc] Board update:` (details below) | The lead decides what happens next on the board and tells you in one line per task, or, for good news only, just writes the one line |

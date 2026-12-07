@@ -8237,13 +8237,14 @@ test('T-1351: Result: done while its tests fail is still failed', async () => {
 })
 
 // T-1479: a refused git command is a request the owner can allow
-/** `cwd`: the worker's shell folder (null: not known) */
-async function gitRequested(command = 'git push origin some-branch', cwd: string | null = WT, more: (f: ReturnType<typeof world>) => Promise<unknown> = async () => undefined) {
+/** `cwd`: the worker's shell folder (null: not known); `setup` runs before the command (e.g. linkedDisk) */
+async function gitRequested(command = 'git push origin some-branch', cwd: string | null = WT, more: (f: ReturnType<typeof world>) => Promise<unknown> = async () => undefined, setup: (f: ReturnType<typeof world>) => void = () => {}) {
   S.me = 'me'
   const f = world()
   const [b] = boardWith('auto', ['npm test'], { agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
   await saveBoard(f.$, b)
   f.put(`${WT}/.git`, 'gitdir: x')
+  setup(f)
   workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
   const refusal = await checkEdit(f.$, 'ag1', { command }, cwd ?? undefined)
   const after = await more(f)
@@ -8303,6 +8304,64 @@ test('T-1490: an allowed git stash asked in its own folder passes only there: fr
   expect(String(await bash('git stash', undefined))).toMatch(/can't read this command or tell which folder/)
   expect(await bash('git stash', WT)).toBeUndefined()
   workers.clear()
+})
+
+/**
+ * World `f`'s disk as fakeDisk sees it (links followed), with the link `${WT}/x` leading to `to` and the link
+ * `${ROOT}/its-folder` leading to WT; other lookups as before.
+ */
+function linkedDisk(f: ReturnType<typeof world>, to: string) {
+  const disk = fakeDisk({ [ROOT]: 'dir', [`${ROOT}/.symcc`]: 'dir', [`${ROOT}/.symcc/worktrees`]: 'dir', [`${ROOT}/its-folder`]: `-> ${WT}`, [WT]: 'dir', [`${WT}/.git`]: 'file', [`${WT}/src`]: 'dir', [`${WT}/x`]: `-> ${to}` })
+  const fs = (f.$ as unknown as { fs: Record<string, unknown> }).fs
+  const plain = (fs.plainStat ??= fs.stat) as (p: string) => Promise<unknown>
+  fs.stat = async (p: string, o?: { resolve?: boolean }) => {
+    if (!o?.resolve) return plain(p)
+    const realPath = await disk.real(p)
+    if (realPath === undefined) throw new Error(`ENOENT ${p}`)
+    return { kind: p.endsWith('/.git') ? 'file' : 'dir', size: 0, mtimeMs: 0, isLink: false, realPath }
+  }
+  fs.list = async (d: string) => disk.list(d).map(e => ({ ...e, kind: e.isLink ? 'other' : 'dir', size: 0, mtimeMs: 0 }))
+}
+
+test("T-1490: an allowed command is bound to where the folder's links led: once the link leads to the owner's folder, the same text is refused and the owner sees their folder", async () => {
+  // asked from x, a link to a folder in its own copy
+  const { f, refusal } = await gitRequested('git stash', `${WT}/x`, async () => undefined, f => linkedDisk(f, `${WT}/src`))
+  expect(refusal).toBe(gitAskedText('git stash'))
+  const t = find(await load(f.$), 'T-1') as BoardTask
+  expect(t.ask?.git?.places).toEqual([`${WT}/src`])
+  expect(t.ask?.text).toContain('in its own folder')
+  const bash = await allowedTry2(f)
+  // the same real folder, by either name, passes
+  expect(await bash('git stash', `${WT}/x`)).toBeUndefined()
+  expect(await bash('git stash', `${WT}/src`)).toBeUndefined()
+  // a later try points x at the owner's folder: refused again, and the new request names the owner's folder
+  linkedDisk(f, ROOT)
+  expect(await bash('git stash', `${WT}/x`)).toBe(gitAskedText('git stash'))
+  const again = find(await load(f.$), 'T-1') as BoardTask
+  expect(again.live?.ask?.git?.places).toEqual([ROOT])
+  expect(again.live?.ask?.text).toContain(`in ${ROOT},`)
+  workers.clear()
+})
+
+test("T-1490: git through a link in its own folder that leads to the owner's folder follows the owner's folder's rules: a commit there is refused", async () => {
+  S.me = 'me'
+  const f = world()
+  const [b] = boardWith('auto', ['npm test'], { agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
+  await saveBoard(f.$, b)
+  linkedDisk(f, ROOT)
+  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
+  for (const [command, cwd] of [['git commit -am x', `${WT}/x`], ['cd x && git commit -am x', WT], [`cd ${WT}/x && git commit -am x`, WT]] as const)
+    expect([command, await checkEdit(f.$, 'ag1', { command }, cwd)]).toEqual([command, gitAskedText('git in the project folder outside its own')])
+  // its own folder, a real folder in it, and its own folder by another name (a link that leads there) follow its own rules
+  for (const cwd of [WT, `${WT}/src`, `${ROOT}/its-folder`]) expect([cwd, await checkEdit(f.$, 'ag1', { command: 'git commit -am x' }, cwd)]).toEqual([cwd, undefined])
+  workers.clear()
+})
+
+test("T-1490: a git command through a link that leads nowhere can't be told, so it makes no request", async () => {
+  const { f, refusal } = await gitRequested('git stash', `${WT}/x`, async () => undefined, f => linkedDisk(f, `${WT}/gone`))
+  expect(refusal).toBe(gitUnreadableText('git stash'))
+  const t = find(await load(f.$), 'T-1') as BoardTask
+  expect([t.status === 'waiting', t.ask]).toEqual([false, undefined])
 })
 
 test('T-1490: the try-2 prompt after Allow lists the allowed command word for word, with its folder', async () => {

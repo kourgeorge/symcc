@@ -368,8 +368,8 @@ const namesFolder = (s: string, dirs: readonly string[]) => {
 
 /**
  * Which git rules a change worker's shell `command` follows (T-1478), from every folder it runs git in (`at`: gitPlaces,
- * with the shell's folder), each by both its names: 'worker' (its own folder's deny list) when one is inside its
- * folder `worktree` or under a `.git` file (a copy of its folder), or is a repository whose git settings name a
+ * with the shell's folder), each by where its links lead (T-1490; its own folder by both its names): 'worker' (its own
+ * folder's deny list) when one is inside its folder `worktree` or under a `.git` file (a copy of its folder), or is a repository whose git settings name a
  * project folder (a clone of its own folder: a push there would make branches the owner's folder shares), or when
  * a git part of the command names one (`git push <its folder> HEAD:x`); 'scratch' (the errand rules) when
  * all are outside every project repo; else the refusal: a folder inside or above a project repo (from above, a
@@ -384,13 +384,16 @@ async function gitRules($: Host, command: string, at: readonly string[] | undefi
   let rules: 'worker' | 'scratch' = 'scratch'
   for (const p of at) {
     const both = await bothNames(look, p)
-    const names = folderList(both)
+    // T-1490: judged by where its links lead (as written when that can't be looked up), as realEdit judges an edit: a
+    // link in its folder that leads into the owner's copy (`cd x && git commit`, x -> the owner's folder) is that copy
+    const real = both[both.length - 1]!
+    const names = folderList([real])
     if (names.some(n => own.some(d => under(n, d, true)))) {
       rules = 'worker'
       continue
     }
     if (names.some(n => guarded.some(d => under(n, d, true) || under(d, n, true)))) return IN_PROJECT
-    const git = await nearestGit($, both[both.length - 1]!)
+    const git = await nearestGit($, real)
     if (git && folderList([git.real]).some(g => guarded.some(d => under(g, d, true)))) return IN_PROJECT
     if (git && (git.file || namesFolder(git.config, guarded))) rules = 'worker'
   }
@@ -413,10 +416,12 @@ async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string)
   if (!gitWrite($, command)) return undefined
   // an unreadable board throws on, so the hook's .catch refuses the command (see guardFailed)
   const t = find(await load($), w.task)
-  // the folders git runs in (undefined: they can't be told)
+  // the folders git runs in (undefined: they can't be told), and (T-1490) each where its links lead now, so an allowed
+  // command stays bound to the folder it was asked in even when a link is pointed elsewhere later
   const places = gitPlaces(command, cwd)
+  const real = places && (await realPlaces($, places))
   // T-1479, T-1490: a command the owner allowed for this task goes through in any try, only as the same text with git in the same folders
-  if (gitAllowedFor(t, command, places)) return undefined
+  if (gitAllowedFor(t, command, real)) return undefined
   const r = await workerGitRefusal($, w, command, cwd, t, places)
   if (!r?.what || !t) return r
   // a change or errand worker's refusal is a request to the owner (an investigation only reads)
@@ -424,11 +429,23 @@ async function workerGitWrite($: Host, w: Worker, command: string, cwd?: string)
   if (!(flow.end === 'merge' || flow.writesOutside) || !isFullPath(w.worktree)) return r
   // a command the guard can't read, whose folders can't be told (`cd "$D" && ...`), or whose text the shell may expand
   // differently later (`git push origin $(cat b)`) can't be allowed: no request
-  if (gitUnreadable(r.what) || !places || gitTextExpands(command)) return { ...r, text: gitUnreadableText(r.what) }
+  if (gitUnreadable(r.what) || !real || gitTextExpands(command)) return { ...r, text: gitUnreadableText(r.what) }
   const asked = command.trim()
-  const question = gitRequestQuestion(w.task, asked, r.what, gitPlacesText(places, w.worktree))
-  await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk('symcc', question, now(), { git: { command: asked, reason: r.what!, places } }) })).catch(() => false)
+  // the owner reads the real folders, so a link into their copy shows as their copy
+  const own = (await realPlaces($, [w.worktree]))?.[0] ?? w.worktree
+  const question = gitRequestQuestion(w.task, asked, r.what, gitPlacesText(real, own))
+  await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk('symcc', question, now(), { git: { command: asked, reason: r.what!, places: real } }) })).catch(() => false)
   return { ...r, text: gitAskedText(r.what) }
+}
+
+/**
+ * T-1490: folders `places` (full paths, from gitPlaces) each where its symbolic links lead now (realPathOf), as written
+ * when nothing can be looked up; undefined when one goes through a link that leads nowhere (it can't be told).
+ */
+async function realPlaces($: Host, places: readonly string[]): Promise<string[] | undefined> {
+  const look = diskLook($)
+  const real = await Promise.all(places.map(p => realPathOf('/', p, look).catch(() => undefined)))
+  return real.some(r => r === null) ? undefined : real.map((r, i) => r ?? places[i]!)
 }
 
 /** The refusal of worker `w`'s git command by the deny lists (see workerGitWrite), or undefined; `places`: the folders git runs in (gitPlaces). */
