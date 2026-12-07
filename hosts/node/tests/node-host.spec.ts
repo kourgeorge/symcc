@@ -197,7 +197,7 @@ test('claude -p gets the task\'s files as its permission rules, and its result l
   expect(editRule('tests/')).toEqual(['Edit(./tests/**)', 'Write(./tests/**)'])
   const w = claudePermissions({ kind: 'worker', files: ['tests/'] })
   expect(w.allowed).toEqual(['Read', 'Bash', 'Edit(./tests/**)', 'Write(./tests/**)'])
-  expect(w.denied).toContain('Bash(git push:*)')
+  expect(w.denied).toContain('Bash(git stash:*)')
   expect(w.denied).not.toContain('Bash(git commit:*)')
   expect(claudePermissions({ kind: 'worker' }).allowed).toContain('Edit(./**)')
   expect(claudePermissions({ kind: 'worker', tools: ['web'] }).allowed).toContain('WebFetch')
@@ -246,20 +246,15 @@ test('T-496: claude -p deny rules refuse every git write for a worker and a chec
   }
 })
 
-test('T-1053: a claude -p worker may change git on its own branch; push, other branches, stash, worktree, config, tags and -C stay refused', () => {
-  const own = ['git commit -m x', 'git merge main', 'git merge --no-edit symcc/T-7', 'git cherry-pick abc', 'git revert HEAD', 'git restore .', 'git reset --hard', 'git add -A', 'git rm a.ts', 'git clean -fd', 'git am p', 'git apply p.diff', 'git bisect start', 'git rebase main', 'git rebase --continue']
+test('T-1053, T-1501: a claude -p worker may use git freely; a push to main or forced, moving main, config, stash, worktree and any option or wrapper stay refused', () => {
+  const own = ['git commit -m x', 'git merge main', 'git merge --no-edit symcc/T-7', 'git cherry-pick abc', 'git revert HEAD', 'git restore .', 'git reset --hard', 'git add -A', 'git rm a.ts', 'git clean -fd', 'git am p', 'git apply p.diff', 'git bisect start', 'git rebase main', 'git rebase --continue',
+    'git branch x', 'git switch -c x', 'git checkout x', 'git tag v1', 'git fetch --tags origin', 'git pull', 'git init', 'git gc', 'git push origin feat', 'git push -u origin feat', 'git rebase -i HEAD~3', 'git bisect run sh check.sh']
   const bad = [
-    'git push', 'git push . HEAD:main', 'git remote add x y', 'git branch -D x', 'git branch -f main HEAD', 'git checkout main', 'git checkout -- a.ts',
-    // T-1062: a program git runs is refused too
-    'git bisect run sh check.sh', 'git bisect run git push', "git rebase -x 'git push origin main' HEAD~1", 'git rebase --exec=true', 'git rebase main other',
-    'git switch main', 'git fetch . HEAD:main', 'git pull', 'git stash', 'git stash pop', 'git worktree add x', 'git config user.name x',
-    'git tag v1', 'git update-ref refs/heads/main HEAD', 'git -C /r commit -m x', 'git -C . merge main', 'git --git-dir=/r/.git commit', 'git -c core.hooksPath=x commit',
-    'env git commit', 'xargs git commit',
-    // T-1062: init could move the owner's .git (--separate-git-dir); the Node host refuses it whole
-    'git init /tmp/x', 'git init --separate-git-dir=/tmp/zz',
-    'git bisect reset other', 'git merge --autostash main', 'git merge --no-edit --autostash main', 'git rebase --root other',
-    // git takes a start of --autostash (down to --au)
-    'git merge --autost main', 'git merge --no-edit --au origin/side', 'git rebase --quit', 'git fetch -p -P origin', 'git pull --set-upstream origin main',
+    'git push origin main', 'git push origin master', 'git push origin HEAD:main', 'git push -f origin feat', 'git push --force origin feat', 'git push origin +feat', 'git push --delete origin feat', 'git push --mirror',
+    'git branch -f main HEAD', 'git update-ref refs/heads/main HEAD', 'git symbolic-ref HEAD refs/heads/main',
+    'git stash', 'git stash pop', 'git worktree add x', 'git config user.name x', 'git config --get user.name',
+    'git -C /r commit -m x', 'git -C . merge main', 'git --git-dir=/r/.git commit', 'git -c core.hooksPath=x commit',
+    'env git commit', 'xargs git commit', 'GIT_DIR=/x git status',
   ]
   for (const p of [claudePermissions({ kind: 'worker', files: ['tests/'] }), claudePermissions({ kind: 'worker' }, true)]) {
     for (const c of own) expect(`${c}: ${p.denied.some(r => bashRuleMatches(r, c))}`).toBe(`${c}: false`)

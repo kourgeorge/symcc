@@ -656,7 +656,7 @@ with a picture.
 | 4 | Worker → plugin: the report | Its last answer. Line 1 is `Result: done`, `partial` or `blocked`; line 2 is `Done:` with 1-2 plain sentences on what the whole task has done so far; then the report; optionally at the very end a `Learned:` section of one-line `- ` notes. An investigation hands back its answer; an errand starts with `Done:` or `Not done:` | The plugin saves the whole report in `reports/`, keeps the `Done:` line and the `Result:` word on the task (`Done:` also goes in the commit message and the merged update), and keeps `Learned:` lines as suggestions for the lead. Nothing reads the `Result:` word to decide a status, a merge or a retry: the code is the truth |
 | 5 | Worker → plugin: a question | A call to the `ask_owner` tool, with the question and 2 to 6 choices if it likes, and then it stops. Text in the report is never read as a question | The task goes to `waiting` (NEEDS YOU), you hear "needs you", and the lead gets an urgent update (see 9) |
 | 6 | Worker → plugin: a file request | An edit outside its file list is refused by the scope check | The task goes to `waiting`; you allow or refuse on the task page, or the lead does |
-| 6b | Worker → plugin: a git request | A git command the guard refuses, run by a change or errand worker, in folders the guard can tell (the refusal is saved with the exact command and the folders git runs in, where their links lead; a later ask_owner of the same try doesn't replace it) | The task goes to `waiting`; Allow saves that exact command with those folders and sends it back to work (it passes only as the same text with git in the same folders, and the next prompt lists it); Don't allow leaves it refused. A command whose folder can't be told, or with a `$` or a backquote in it, makes no request |
+| 6b | Worker → plugin: a git request | A git command the guard refuses, run by a change or errand worker (the refusal is saved with the exact command; a later ask_owner of the same try doesn't replace it) | The task goes to `waiting`; Allow saves that exact command and sends it back to work (it passes only as the same text, and the next prompt lists it); Don't allow leaves it refused. A command with a `$` or a backquote in it, makes no request |
 | 7 | Plugin → checker | The checker's prompt: the task, the diff, the `checker` role's checklist, and the rule to end with `OK` or a `Problems:` block. It runs only when the `checker` setting is on, after the commit, scope and secret check | The checker reads, probes in throwaway files, and answers |
 | 8 | Checker → plugin | Its last line is `OK`, or a final block: a line `Problems:` and then one `- ` line per problem (optional `Learned:` lines may follow). Any other text is read as problems too, except two cases. A checker symcc stopped, or whose whole answer is just `stopped`, is replaced. An empty answer, the exact line `Problems: none shown, but unfinished`, a time-out or a failed start is "no verdict" | `OK`: the task joins the merge queue. Problems: the report goes to a new worker as the next try (one of the `auto_retries`). Replaced: a fresh checker starts on the same try, with no send-back counted. No verdict: the task is tested, then waits for your review instead of merging |
 | 9 | Plugin → lead: the board update | One prompt starting `[symcc] Board update:` (details below) | The lead decides what happens next on the board and tells you in one line per task, or, for good news only, just writes the one line |
@@ -687,59 +687,40 @@ lead the outcome in row 9. Tests and the merge are the plugin's own work, not me
 
 ## A worker's git
 
-A worker's folder is a git worktree: it shares branches, tags, the stash, the config, the remotes and
-the object store with your own folder. That sharing is the only reason for this guard, so a worker
-(of a change task) may use git freely in its own folder, except for a short deny list of what reaches
-your folder. Allowed there: anything that only changes the task's own branch, index and
-files, reads, and `git fetch`: `commit`, `merge` (main, another task's branch, a pull request's
-branch), `rebase` of its own branch, `cherry-pick`, `reset`, `revert`, `restore`, `checkout -- <file>`,
-`bisect`, `add`, `rm`, `mv`, `clean`, `am`, `apply`, `clone`, `format-patch`, `archive`, `reflog` and the like
-(`git init` only for a new repository under `/tmp`). Still refused there:
-`push` (and its other names, `send-pack`, `http-push`, `send-email`...), `pull` (fetch, then merge),
-`config`, `stash`, `worktree`, `remote`, `submodule`, `sparse-checkout`, `credential`;
-making, moving, switching to or deleting a branch, tag or other ref (`branch <name>`, `branch -f/-d/-m`, `tag v1`,
-`checkout <branch>`, `switch`, `update-ref`, `symbolic-ref`, `notes`, `replace`, `replay`, `filter-branch`,
-`rebase main other`, `rebase --root other`, `rebase --update-refs`, `rebase --quit` (it leaves the folder off the branch), `bisect reset other`;
-`git branch` and `git tag` may still list); a fetch that writes a branch or tag (`git fetch origin main:main`, `tag v1`,
-`--tags`, `--refmap`, `--stdin`, `-f`), deletes refs (`--prune`, `--prune-tags`) or changes the history's depth (`--depth`...); cleaning the shared object store
-(`gc`, `prune`, `repack`, `maintenance`, `pack-refs`, `reflog expire`/`delete`);
-`rebase -x`/`--exec`, `bisect run`, `difftool`, `mergetool`, `for-each-repo`, an `--upload-pack` (`clone -u`, `fetch`, `ls-remote`),
-`clone -c`/`--config` and `archive --exec` (they run a program, which could be another git command);
-`--autostash` on merge or rebase (the stash is shared with your own folder); `lfs`;
-any git option before the command (`-C`, `-c`, `--git-dir`, `--work-tree`...), `GIT_*` settings, `core.hooksPath`,
-a look-up of git's own folder (`--git-dir`, `--git-common-dir`), your git aliases such as `git co` and add-ons,
-commands too complex to read or built by the shell (`git $X`), and anything that names your copy of the project or another task's folder.
+A worker's folder is a git worktree: it shares branches, the stash and the config with your own folder.
+A worker of a change task has one rule list for its git, the same in every folder it runs git in (its own
+folder, `/tmp`, anywhere): symcc doesn't read which folder a command runs in. Allowed: any git except what
+is below, `branch`, `tag`, `switch`, `checkout`, `fetch`, `pull`, `init`, `clone`, `gc`, `rebase -x`,
+`bisect run`, `git -C <folder>`, `git -c <setting>`. Refused:
 
-**Outside every project.** In a folder that is not inside a project repo (a scratch repository under `/tmp`
-or the Windows temp folder, or any other folder outside your projects), a worker has an errand's rules: any
-git is fine there, `init`, `clone`, `branch`, `checkout`, `commit`, `tag` and `push` too, except pushing to
-`main` or `master`, forcing a push, `GIT_*` settings, aliases, and what reaches past that repository to your
-own git: your global settings (`git config --global`, `--system`, `--file`) and saved passwords (`git credential`).
-Where git runs is read from the
-command: the shell's folder (unless the command starts with a `cd` to a full path), each `cd` to a full
-path, and each `-C <folder>`. A command that runs git both in its own folder and outside follows its own
-folder's rules. Git in your copy of the project, another task's folder, or a folder above a project
-(from where a relative path reaches it) is refused, and so is git in a folder that can't be told
-(`cd $X`, `cd -`, an unknown shell folder). A folder under a `.git` file (a copy of the worker's own
-folder, made with `cp -R`) shares your branches the same way, so it gets the worker's own folder's rules.
-So does a repository whose git settings name a project folder (a clone of the worker's own folder: a push
-there would make a branch in your repository), and a command whose git names the worker's own folder
-(`git push <its folder> HEAD:x`, `git remote add o <its folder>`).
+- `push` to `main` or `master`, a forced push (`-f`, `--force`, `+branch`), a delete or mirror push, a push
+  without a named branch (and `send-pack`, `http-push`, `receive-pack`);
+- moving `main` or `master` (`branch`, `update-ref`, `symbolic-ref` that names them);
+- `git config` that writes (`--get`, `--list` and `-l` are fine), and any alias (`git config alias.x`, `-c alias.x`);
+- `stash` and `worktree`;
+- `core.hooksPath` (as `-c` or in `config`), `GIT_*` settings before git, other git options before the command
+  (`--git-dir`, `--work-tree`...), your own git aliases and add-ons, and commands too complex to read or built by the shell (`git $X`).
+
+A worker that needs a refused command can ask: the command is sent to you as a request, and Allow lets that
+exact text through for the task. Your own folder stays safe by another check: a worker's shell command that
+names your copy of the project, the board or another task's folder, or has a `..` path piece, is refused
+(so `git -C <your folder> ...` and `cd <your folder> && git ...` are too). When the host tells which folder the
+worker's shell is in and it is inside the project but not the worker's own folder, every shell command of that worker
+is refused unless it starts with `cd <its own folder> &&` (in Claude Code the shell starts in your folder again for every command, so a worker starts every command that way).
+
 The check reads the command's plain text: a git command counts wherever a command starts (at the start, after
 `&&`, `;`, `|`, `(`, `$(`, a leading redirect such as `2>/dev/null`, a `case` label's `)`, `sh -c '...'` and such), even inside
 quotes (`sh -c 'git push'`). A commit message or a grep pattern that says `git push` is not where a command starts, so it passes. An
-investigation's worker still only reads with git: its changes are never kept. symcc's checks cover
+investigation's worker, a checker and a scout still only read with git. symcc's checks cover
 the worker's own commits too: the scope check looks at every file any commit of the branch changed, a merged-in
 branch's files included (even ones deleted again later), the secret check at every commit (merge commits too), and when a scope check fails, the undo always makes the branch's work one commit again, so a
 merged-in branch's commits (also after a fast-forward merge) never reach main through this task.
 
-A worker run by `claude -p` (the Node host) has no symcc guard, only Claude Code's own rules,
-made from the same deny list, which look at how a command starts, not at its folder or the rest of
-its words. There a worker may run the same commands as in its own folder (also under `/tmp`: the rules can't
-see the folder), except that `checkout`, `init`, `branch` and `tag` stay refused whole (use `git restore <file>`),
-and `rebase` and `fetch` take one word at most (`git rebase main`, `git fetch origin`, no option); `clone` with a
-`-u` or `-c` word, or any word with `--u` or `--c` in it, is refused there too; the rest above,
-any `git -C` or `git -c`, and git after `env`, `xargs` and such stay refused. Claude Code's rules can't say
+A worker run by `claude -p` (the Node host) has no symcc guard, only Claude Code's own rules, which look at how a
+command starts, not at its folder or the rest of its words. There the same list is cut to what a start-match can
+say: `git push` that ends in or names `main` or `master` or has a force, delete or mirror word, `branch`,
+`update-ref` and `symbolic-ref` naming them, `config` whole (a rule can't tell a read from a write), `stash`, `worktree`;
+any `git -C` or `git -c`, and git after `env`, `xargs` and such, stay refused. Claude Code's rules can't say
 "every git command but these", so the git aliases set in the agent's folder are refused by name; an add-on
 (`git foo` running a `git-foo` program) is not seen there.
 

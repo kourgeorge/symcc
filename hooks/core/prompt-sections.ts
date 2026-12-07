@@ -216,14 +216,11 @@ export function filesBody(files: readonly string[]): string {
     : 'whatever the task needs.'
 }
 
-/**
- * T-1490: the "Git commands the owner allowed" text: each allowed command word for word, with the folders git runs in,
- * and that only that text from that folder passes the guard; null when the owner allowed none.
- */
+/** T-1490: the "Git commands the owner allowed" text: each allowed command word for word, and that only that text passes the guard; null when the owner allowed none. */
 export function gitAllowedBody(allows: readonly GitAllow[]): string | null {
   if (!allows.length) return null
-  const each = allows.map(a => `With git running in ${a.places.join(', ')}:\n\`\`\`\n${a.command}\n\`\`\``)
-  return [`The owner allowed these git commands for this task, though the guard refuses them otherwise. Each one passes only exactly as written here (the same text, word for word) and with git running in the same folder (for a plain command, your shell's folder); any other text or folder is refused again.`, ...each].join('\n\n')
+  const each = allows.map(a => `\`\`\`\n${a.command}\n\`\`\``)
+  return [`The owner allowed these git commands for this task, though the guard refuses them otherwise. Each one passes only exactly as written here (the same text, word for word); any other text is refused again.`, ...each].join('\n\n')
 }
 
 const clean = (s: string) => s.replace(/^\n+/, '').replace(/\s+$/, '')

@@ -416,8 +416,9 @@ test("T-1062: a worker's Bash command is judged by its text, wherever its shell 
     expect(up.reason).toMatch(/has a "\.\." path piece/)
     const owner = await bash(`echo x > ${ROOT}/README.md`)
     expect(owner.reason).toMatch(/names README\.md in the owner's copy/)
-    // full paths inside its own folder are fine
-    expect([cwd, (await bash(`cat ${WT1}/src/a.ts`)).decision]).toEqual([cwd, 'allow'])
+    // full paths inside its own folder are fine; from a shell in the project outside its own folder (T-1501) only after a cd to it
+    expect([cwd, (await bash(`cat ${WT1}/src/a.ts`)).decision]).toEqual([cwd, cwd === `${ROOT}/src` ? 'deny' : 'allow'])
+    expect([cwd, (await bash(`cd ${WT1} && cat src/a.ts`)).decision]).toEqual([cwd, 'allow'])
   }
 })
 

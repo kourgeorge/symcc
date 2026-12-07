@@ -205,7 +205,7 @@ export const register: Register = on => {
     const host = claudeHost($)
     useName(host)
     // read inside the hook, $.session.cwd() is the calling agent's own folder, which follows its shell's cd; when it
-    // can't be read, nothing earlier is trusted: a worker's git writes are then refused (shellCwd, gitPlaces)
+    // can't be read, nothing is refused for it (a worker's shell in the owner's folder is refused only when its folder is known)
     const cwd = e.agentId && e.tool === 'Bash' ? shellCwd(await Promise.resolve().then(() => $.session.cwd()).catch(() => undefined)) : undefined
     // an error in toolCheck is not swallowed here: the .catch below refuses the call of symcc's own agents
     const deny = await toolCheck(host, e.agentId, editTouch(e.tool, e.input), cwd)

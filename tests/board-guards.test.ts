@@ -60,7 +60,7 @@ test("another session's worker: an edit outside its task's files is refused and 
   expect(await checkEdit(host, 'w9', { path: `${WT}/src/a.ts` })).toBeUndefined()
   // the owner's copy is refused too, and so is a git write
   expect(await checkEdit(host, 'w9', { path: `${ROOT}/README.md` })).toMatch(/^Refused: README\.md is in the owner's copy/)
-  expect(await checkEdit(host, 'w9', { command: 'git commit -am x' })).toMatch(/^Refused/)
+  expect(await checkEdit(host, 'w9', { command: 'git stash' })).toMatch(/^Refused/)
   // found on the board, not taken into this copy's workers (a hand-back keeps lateHandBack's own rule)
   expect(workers.size).toBe(0)
   expect(await lateHandBack(host, 'w9')).toBe(false)

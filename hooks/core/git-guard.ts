@@ -1,9 +1,9 @@
-// The git guard (T-1062): one deny list, read from a command's text split into commands and words in one pass
+// The git guard (T-1062, T-1501): one deny list, read from a command's text split into commands and words in one pass
 // (T-1116: no big regular expression, so no slow check), used both by the hook
-// guard (gitWriteIn, gitPlaces) and by the Node host's Claude Code rules (gitDeniedRules). It stops honest
+// guard (gitWriteIn) and by the Node host's Claude Code rules (gitDeniedRules). It stops honest
 // mistakes; a script that builds its git command at run time still gets through (the merge-time scope check over
 // every commit of a try is the backstop for files, T-1053).
-import { inWinTemp, isFullPath, joinLines, resolvePath, winPath, winText } from './path-guard'
+import { joinLines, winText } from './path-guard'
 
 /** Every git command (`git --list-cmds=main` of git 2.55, and lfs), so none is missed (`send-pack` is a push by another name). */
 const GIT_ALL = `add am annotate apply archimport archive backfill bisect blame branch bugreport bundle cat-file check-attr
@@ -26,12 +26,8 @@ symbolic-ref tag unpack-file unpack-objects update-index update-ref update-serve
 upload-archive--writer upload-pack url-parse var verify-commit verify-pack verify-tag version web--browse
 whatchanged worktree write-tree lfs`.split(/\s+/)
 
-/**
- * GitWho runs git: a checker, scout or investigation ('reader'), a change task's worker in its own folder ('worker'),
- * the same worker outside every project repo, such as a scratch repository under /tmp ('scratch', T-1478), or an
- * errand's worker ('errand').
- */
-export type GitWho = 'reader' | 'worker' | 'scratch' | 'errand'
+/** GitWho runs git: a checker, scout or investigation ('reader'), a change task's worker ('worker', one list in any folder), or an errand's worker ('errand'). */
+export type GitWho = 'reader' | 'worker' | 'errand'
 
 /** The git commands that only read (and write no file, run no program, reach no other repository). */
 const GIT_READS = new Set(`annotate blame cat-file check-attr check-ignore check-mailmap check-ref-format cherry column
@@ -41,23 +37,6 @@ show-branch show-index show-ref status stripspace var verify-commit verify-pack 
 
 /** Every other git command: it may write a commit, a ref, the index, the config, the stash, a file, or another repository. Scouts and checkers may run none. */
 const GIT_WRITES = new Set(GIT_ALL.filter(c => !GIT_READS.has(c)))
-
-/**
- * What a change worker may not run in its own folder (T-1478: a deny list; before, an allow list). A task folder is a
- * git worktree: it shares branches, tags, the stash, the config, the remotes and the object store with the owner's
- * folder, so a command that changes more than the task's own branch, index and files is refused: it reaches another
- * repository or person; changes the shared settings, stash, worktrees, submodules or saved passwords; makes, moves or
- * deletes a branch, tag or other ref (`branch` and `tag` only list, see listsOnly); cleans the shared object store; or
- * runs a program the guard can't read. Every other git command is allowed, within WORKER_LIMITS.
- */
-const WORKER_DENY = new Set(`push send-pack http-push receive-pack pull remote remote-ext remote-fd remote-ftp remote-ftps
-remote-http remote-https send-email imap-send p4 cvsexportcommit cvsimport cvsserver archimport daemon http-backend
-http-fetch instaweb shell
-config stash worktree submodule submodule--helper sparse-checkout credential credential-cache credential-cache--daemon
-credential-netrc credential-osxkeychain credential-store
-branch tag switch update-ref symbolic-ref replace notes refs fast-import filter-branch replay history subtree pack-refs init-db
-gc prune prune-packed repack maintenance multi-pack-index
-difftool difftool--helper mergetool for-each-repo lfs`.split(/\s+/))
 
 const DEFAULT_BRANCHES = new Set(['main', 'master'])
 const branchName = (r: string) => r.replace(/^(refs\/)?heads\//i, '').toLowerCase()
@@ -92,97 +71,24 @@ function errandBad(sub: string, args: string[]): string | undefined {
   return undefined
 }
 
-/**
- * What stops a change worker's git command `sub` with words `args` outside every project repo (T-1478): the errand
- * rules (errandBad), and what reaches past that repository to the owner's own git: their settings (`git config
- * --global`, `--system`, `--file`), which every repository of theirs reads, and their saved passwords (credential).
- */
-function scratchBad(sub: string, args: string[]): string | undefined {
-  if (sub.startsWith('credential')) return `git ${sub}`
-  const own = sub === 'config' ? args.find(a => ['global', 'system', 'file'].some(n => longStart(a, n)) || /^-f/.test(a)) : undefined
-  return own ? `git config ${own.split('=')[0]}` : errandBad(sub, args)
-}
+/** `git config` words that only read. */
+const CONFIG_READ = new Set(['--get', '--get-all', '--get-regexp', '--list', '-l', 'get', 'list'])
 
 /**
- * The one `git init` a worker may run: a new scratch repository at a plain full path under /tmp (`git init /tmp/x`).
- * No options (`--separate-git-dir` would move the owner's .git, `--template` adds hooks) and no init of the folder it is in.
+ * What stops a change worker's git command `sub` with words `args` (T-1501), in any folder: the errand rules (errandBad),
+ * and what protects the .git its folder shares with the owner's: a git config that writes, the stash, worktrees, and
+ * pushes by another name. Everything else is allowed. Undefined: allowed.
  */
-const scratchInit = (args: string[]) => {
-  const a = args.length === 1 ? winPath(args[0]!) : ''
-  return (/^\/(?:private\/)?tmp\/[\w.@+,-]+(?:\/[\w.@+,-]+)*\/?$/.test(a) || /^\/[a-z]\/(?:[\w.@+,-]+\/)+[\w.@+,-]+\/?$/i.test(a) && inWinTemp(a)) && !a.split('/').includes('..')
+function workerBad(sub: string, args: string[]): string | undefined {
+  if (['stash', 'worktree', 'send-pack', 'http-push', 'receive-pack'].includes(sub)) return `git ${sub}`
+  if (sub === 'config' && !args.some(a => CONFIG_READ.has(a))) return 'git config'
+  return errandBad(sub, args) && `git ${sub}`
 }
 
 /** Whether option word `a` is `--<name>` or a start of it (git takes `--upd` for `--update-refs`). */
 const longStart = (a: string, name: string) => {
   const long = /^--([^=]+)/.exec(a)?.[1]
   return !!long && long.length > 1 && name.startsWith(long)
-}
-
-/**
- * The options a worker's `git fetch` may use (T-1478): none that makes or deletes tags (`--tags`, `--prune-tags`),
- * deletes refs (`--prune`), forces, runs a program (`--upload-pack`) or changes the history's depth.
- */
-const FETCH_OK = new Set(['--all', '--multiple', '--no-tags', '-n', '--quiet', '-q', '--verbose', '-v', '--progress', '--no-progress', '--dry-run', '--jobs', '-j', '--atomic'])
-
-/**
- * The words that still refuse a worker command not in WORKER_DENY (`bad`: what is refused, or undefined), and the same
- * limit as Claude Code rules for the Node host (`node`, after `git `). Claude Code only matches how a command starts, so
- * there checkout and init are refused whole (use `git restore <file>`), and rebase and fetch take one word at most
- * (`git fetch origin`; no option).
- */
-const WORKER_LIMITS: Record<string, { bad: (w: string[]) => string | undefined; node: string[] }> = {
-  // FETCH_HEAD and the remote-tracking branches only: a refspec with a place to write (`main:main`, `tag v1`) would
-  // make or move a branch or tag of the folder
-  fetch: {
-    bad: w => {
-      const opt = w.find(a => a.startsWith('-') && !FETCH_OK.has(/^-j\d+$/.test(a) ? '-j' : a.split('=')[0]!))
-      if (opt) return `git fetch ${opt.split('=')[0]}`
-      return w.filter(a => !a.startsWith('-')).slice(1).some(r => /:(?!\/\/)/.test(r) || r === 'tag') ? 'git fetch into a branch or tag' : undefined
-    },
-    // (a rule that ends in `:*` means "starts with" to Claude Code, so a refspec can't be matched: one word at most)
-    node: ['fetch -*', 'fetch * *'],
-  },
-  // a new scratch repository under /tmp only (scratchInit)
-  init: { bad: w => (scratchInit(w) ? undefined : 'git init'), node: ['init:*'] },
-  // an option that names a program to run could hide another git command (`--upload-pack='git push origin main;...'`),
-  // and so could a setting of clone's (`-c remote.origin.uploadpack=...`, `-c core.sshCommand=...`)
-  clone: {
-    bad: w => {
-      const a = w.find(a => /^--[uc]/.test(a) || /^-[lsqvn]*[uc]/.test(a))
-      return a ? `git clone ${a.split('=')[0]}` : undefined
-    },
-    node: ['clone -u*', 'clone * -u*', 'clone *--u*', 'clone -c*', 'clone * -c*', 'clone *--c*'],
-  },
-  'ls-remote': { bad: w => (w.some(a => a.startsWith('--u')) ? 'git ls-remote --upload-pack' : undefined), node: ['ls-remote *--u*'] },
-  archive: { bad: w => (w.some(a => a.startsWith('--e')) ? 'git archive --exec' : undefined), node: ['archive *--e*'] },
-  // reading the reflog is fine; expiring or deleting entries cleans what the owner's folder may need
-  reflog: { bad: w => (['expire', 'delete', 'drop'].includes(w[0] ?? '') ? `git reflog ${w[0]}` : undefined), node: ['reflog expire:*', 'reflog delete:*', 'reflog drop:*'] },
-  // files only: `git checkout -- a.ts` or `git checkout main -- a.ts`; `git checkout main` switches branch
-  checkout: {
-    bad: w => {
-      const d = w.indexOf('--')
-      return d >= 0 && d < w.length - 1 && !w.slice(0, d).some(a => /^-[a-zA-Z]*[bB]/.test(a) || longStart(a, 'orphan') || longStart(a, 'detach')) ? undefined : 'git checkout <branch>'
-    },
-    node: ['checkout:*'],
-  },
-  // the current branch only (`git rebase main other` moves other), and nothing that runs a program or moves other refs
-  rebase: {
-    bad: w => {
-      let names = 0
-      for (let i = 0; i < w.length; i++) {
-        const a = w[i]!
-        if (/^-[a-zA-Z]*x/.test(a) || ['exec', 'update-refs', 'autostash', 'quit'].some(n => longStart(a, n))) return `git rebase ${a.split('=')[0]}`
-        if (['--onto', '-s', '--strategy', '-X', '--strategy-option'].includes(a)) i++
-        else if (!a.startsWith('-')) names++
-      }
-      return names > (w.some(a => longStart(a, 'root')) ? 0 : 1) ? 'git rebase <other branch>' : undefined
-    },
-    node: ['rebase * *', 'rebase -*x*', 'rebase --e*', 'rebase --u*', 'rebase --au*', 'rebase --q*'],
-  },
-  // `bisect run` runs a program; `bisect reset <commit>` ends on another branch
-  bisect: { bad: w => (w[0] === 'run' ? 'git bisect run' : w[0] === 'reset' && w.length > 1 ? 'git bisect reset <commit>' : undefined), node: ['bisect run:*', 'bisect reset *'] },
-  // --autostash uses the stash, shared with the owner's folder
-  merge: { bad: w => (w.some(a => longStart(a, 'autostash')) ? 'git merge --autostash' : undefined), node: ['merge *--au*'] },
 }
 
 /** `git branch` options that only list branches (and their `=value` forms). */
@@ -593,9 +499,9 @@ function gitCall(words: string[], i: number, who: GitWho): string | undefined {
     const at = BUILT_AT.get(words)
     for (; words[j]?.startsWith('-'); j++) {
       if (at?.has(j)) return BUILT
-      // an errand may use any option; a scratch repository's worker `-C <dir>` and `-c <setting>` (ask.ts checks each
-      // -C folder as a place git runs in), which take the next word: it is not the command
-      const valued = (who === 'errand' || who === 'scratch') && (words[j] === '-C' || words[j] === '-c')
+      // an errand may use any option; a worker `-C <dir>` and `-c <setting>` (bashOutside refuses a -C that names the
+      // owner's folder), which take the next word: it is not the command
+      const valued = who !== 'reader' && (words[j] === '-C' || words[j] === '-c')
       if (who !== 'errand' && !valued && !GIT_OPTION_OK.has(words[j]!)) return `git ${words[j]!.split('=')[0]}`
       if (valued) {
         if (words[j] === '-c' && /^alias\./i.test(words[j + 1] ?? '')) return 'git -c alias (it can hide a push)'
@@ -617,9 +523,7 @@ function gitCall(words: string[], i: number, who: GitWho): string | undefined {
   // a reader may run only the reads (T-1062); for everyone else but an errand a name that is not one of git's own
   // (an alias such as `git co`, which can hide a push, or an add-on) is refused too
   if (who === 'reader' || !GIT_ALL.includes(sub)) return `git ${sub}`
-  if (who === 'scratch') return scratchBad(sub, args)
-  if (WORKER_DENY.has(sub)) return `git ${sub}`
-  return WORKER_LIMITS[sub]?.bad(args)
+  return workerBad(sub, args)
 }
 
 /**
@@ -629,10 +533,9 @@ function gitCall(words: string[], i: number, who: GitWho): string | undefined {
  * git inside a quoted word (`grep "git push"`, `git commit -m "make git simpler"`) is none. Refused for everyone: a
  * GIT_ setting, core.hooksPath, a look-up of git's own folder (--git-dir, --git-common-dir...), any git option before
  * the command but GIT_OPTION_OK, and a command too big or nested to read. 'reader' (a scout, a checker, an
- * investigation) may run only GIT_READS (and `git branch` or `git tag` only listing); 'worker' (a change worker in its
- * own folder) anything but WORKER_DENY, within WORKER_LIMITS; 'scratch' (the same worker outside every project repo)
- * anything scratchBad allows, with `-C` and `-c` but no GIT_ setting; 'errand' anything errandBad allows. For all but
- * an errand, a name that is not one of git's own (an alias such as `git co`, an add-on) is refused.
+ * investigation) may run only GIT_READS (and `git branch` or `git tag` only listing); 'worker' (a change worker, in
+ * any folder) anything workerBad allows, with `-C` and `-c` but no GIT_ setting; 'errand' anything errandBad allows. For
+ * all but an errand, a name that is not one of git's own (an alias such as `git co`, an add-on) is refused.
  */
 export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | undefined {
   if (typeof text !== 'string') return undefined
@@ -652,160 +555,31 @@ export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | unde
 }
 
 /**
- * Whether shell text `t` has, at its top level, a `;`, `||`, a single `&` or an unquoted new line (after trailing
- * space). Quotes, $(...), `...`, ( ) groups and here-document lines are skipped; `|` and `&&` are not counted.
+ * workerBad as rules that match how a command starts (after `git `): the stash, worktrees, pushes by another name and
+ * `git config` whole (a rule can't tell a read from a write); a push to main or master, forced, deleting or mirroring;
+ * and a branch, update-ref or symbolic-ref naming main or master.
  */
-function hasTopSeparator(t: string): boolean {
-  const s = t.trimEnd()
-  let depth = 0
-  const docs: string[] = []
-  for (let p = 0; p < s.length; p++) {
-    const c = s[p]!
-    if (c === '\\') p++
-    else if (c === "'") {
-      const e = s.indexOf("'", p + 1)
-      if (e < 0) return false
-      p = e
-    } else if (c === '"') {
-      for (p++; p < s.length && s[p] !== '"'; p++) if (s[p] === '\\') p++
-    } else if (c === '`') {
-      const e = s.indexOf('`', p + 1)
-      if (e < 0) return false
-      p = e
-    } else if (c === '(') depth++
-    else if (c === ')') depth = Math.max(0, depth - 1)
-    else if (c === '<' && s[p + 1] === '<' && s[p + 2] !== '<' && depth === 0) {
-      const m = /^<<-?\s*(["']?)([^\s"';&|()<>]+)\1/.exec(s.slice(p))
-      if (m) {
-        docs.push(m[2]!)
-        p += m[0].length - 1
-      }
-    } else if (depth === 0) {
-      if (c === '\n') {
-        if (docs.length === 0) return true
-        // skip the here-document's lines up to its end word; the command goes on after it
-        for (const end of docs) {
-          let q = p + 1
-          while (q < s.length) {
-            const e = s.indexOf('\n', q)
-            const stop = e < 0 ? s.length : e
-            const line = s.slice(q, stop).replace(/^\t+/, '')
-            q = stop + 1
-            // a new line after the end word (the text is trimmed, so more text follows) is a separator
-            if (line === end) {
-              if (e >= 0) return true
-              break
-            }
-          }
-          p = q - 1
-        }
-        docs.length = 0
-      } else if (c === ';') return true
-      else if (c === '|' && s[p + 1] === '|') return true
-      else if (c === '|') {
-        // a plain pipe
-      } else if (c === '&') {
-        if (s[p + 1] === '&') p++
-        else if (s[p - 1] !== '>' && s[p - 1] !== '<' && s[p + 1] !== '>') return true
-      }
-    }
-  }
-  return false
-}
-
-/** A plain relative folder: no option, no `..`, nothing the shell builds. */
-const PLAIN_RELATIVE = /^(?!-)[\w@%+,.-][\w./@%+,-]*$/
-
-/**
- * Every folder a worker's Bash `command` may run git in (T-1478; before, gitPlaceOk), as clean full paths: the shell's
- * folder `cwd` (unless the command starts with a cd to a full path), each folder a cd, chdir or pushd in its text goes
- * to (a plain relative one taken from the folder before it), and each `-C <folder>`. Undefined when one can't be told:
- * a bare `cd`, `cd -`, `cd ~`, `cd $X`, popd, a relative path with `..` or one the shell builds, or no known `cwd` and
- * no cd to a full path first. ask.ts decides from these which rules the command follows (own folder, scratch, refused).
- */
-export function gitPlaces(command: string, cwd: string | undefined): string[] | undefined {
-  const joined = winText(joinLines(command), true)
-  const flat = joined.replace(/["'\\]/g, '')
-  // T-1482: the shell's folder is dropped only when the first cd is joined to everything after it by `&&` (a failed cd
-  // then stops it all); after `;`, a new line, `||`, `|` or `&` the next command runs in the old folder
-  const start = /^\s*(?:cd|chdir|pushd)\s+((?:\/|[A-Za-z]:)[^\s;&|()]*)/.exec(flat)
-  // T-1489: decided on the text with quotes kept, so a pipe (binds tighter than &&), a quoted new line, a here-document
-  // or a $(...) is no separator
-  const startJoined = /^\s*(?:cd|chdir|pushd)\s+["']?(?:\/|[A-Za-z]:)[^\s;&|()"'`$]*["']?/.exec(joined)
-  const joinedAll = start !== undefined && start !== null && startJoined !== null && !hasTopSeparator(joined.slice(startJoined[0].length))
-  let cur = !joinedAll && cwd !== undefined && isFullPath(cwd) ? resolvePath('/', cwd) : undefined
-  if (start && !joinedAll && cur === undefined) return undefined
-  const out = cur === undefined ? [] : [cur]
-  for (const m of flat.matchAll(/(?<![\w.-])(?:cd|chdir|pushd|popd)(?=$|[\s;&|)])[^\S\n]*([^\s;&|()]*)/g)) {
-    const to = m[1]!
-    const full = isFullPath(to)
-    if (!full && (!PLAIN_RELATIVE.test(to) || to.split('/').includes('..') || cur === undefined)) return undefined
-    const at = resolvePath(full ? '/' : cur!, to)
-    out.push(at)
-    cur = at
-  }
-  // each `-C <folder>` that is one of git's own options before its command name (quoted text never counts)
-  const cs: string[] = []
-  try {
-    const commands: string[][] = []
-    // one budget for all reads (T-1486), so many evals can't make it slow
-    const budget = { left: 20 * joined.length + 100_000 }
-    splitCommands(joined, commands, budget)
-    for (let n = 0; n < commands.length; n++) {
-      const words = commands[n]!
-      // the text after `sh -c` or `eval` is commands again
-      for (let k = 0; k < words.length; k++) {
-        const w = nameOf(words[k]!)
-        if (SHELLS.has(w) && words[k + 1] === '-c' && words[k + 2] !== undefined) splitCommands(words[k + 2]!, commands, budget)
-        else if (w === 'eval') {
-          // the words after it are read in the new command, not again here
-          splitCommands(words.slice(k + 1).join(' '), commands, budget)
-          break
-        }
-      }
-      const k = words.findIndex(w => nameOf(w) === 'git')
-      if (k < 0) continue
-      for (let j = k + 1; words[j]?.startsWith('-'); j++) {
-        if (words[j] === '-c') j++
-        else if (words[j] === '-C') {
-          const to = words[j + 1]
-          if (to === undefined) break
-          cs.push(to)
-          j++
-        }
-      }
-    }
-  } catch {
-    return undefined
-  }
-  const known = [...out]
-  for (const to of cs) {
-    if (isFullPath(to)) out.push(resolvePath('/', to))
-    else {
-      if (!PLAIN_RELATIVE.test(to) || to.split('/').includes('..') || !known.length) return undefined
-      for (const base of known) out.push(resolvePath(base, to))
-    }
-  }
-  return out.length ? out : undefined
-}
+const WORKER_NODE = [
+  'stash:*', 'worktree:*', 'send-pack:*', 'http-push:*', 'receive-pack:*', 'config:*',
+  ...['main', 'master'].flatMap(n => [`push *${n}`, `push *${n} *`, `branch *${n}*`, `update-ref *${n}*`, `symbolic-ref *${n}*`]),
+  ...['-f*', '--force*', '+*', '--delete*', '-d*', '--mirror*', '--all*', '--prune*'].flatMap(o => [`push ${o}`, `push * ${o}`]),
+]
 
 /** Programs often put in front of git; the Node host's rules refuse git after them. */
 const GIT_WRAPPERS = ['env', 'sudo', 'command', 'exec', 'xargs', 'nohup', 'time', 'nice', 'caffeinate', 'watch', 'stdbuf', 'noglob', 'nocorrect', 'coproc', 'builtin', 'repeat', '-']
 
 /**
  * The same deny list as Claude Code rules for every `claude -p` agent (the Node host has no symcc hook; a deny rule
- * beats any allow rule). A worker (`worker` true) is denied WORKER_DENY, and WORKER_LIMITS' rules; anyone else every
- * git command but the reads. These rules can't see the folder a command runs in, so a worker has its own folder's rules
- * everywhere (a scratch repository under /tmp too). Every git call that starts with an option (`git -C`, `git -c`...),
+ * beats any allow rule). A worker (`worker` true) is denied what workerBad refuses, as far as a rule that matches how a
+ * command starts can say it (WORKER_NODE); anyone else every git command but the reads. Every git call that starts with an option (`git -C`, `git -c`...),
  * git after the usual wrappers, and GIT_ settings at the start stay denied for everyone. Claude Code's rules can't say
  * "every git command but these", so the owner's git aliases (`aliases`, see gitAliases) are denied by name; an add-on
  * program (`git foo` running git-foo) is not seen.
  */
 export function gitDeniedRules(worker = false, aliases: readonly string[] = []): string[] {
-  const subs = [...(worker ? WORKER_DENY : GIT_WRITES), ...aliases.filter(a => /^[\w-]+$/.test(a) && !GIT_ALL.includes(a))]
-  const limits = worker ? Object.values(WORKER_LIMITS).flatMap(l => l.node) : []
+  const subs = [...(worker ? [] : GIT_WRITES), ...aliases.filter(a => /^[\w-]+$/.test(a) && !GIT_ALL.includes(a))]
   return [
-    ...[...subs.map(c => `${c}:*`), ...limits].map(r => `Bash(git ${r})`),
+    ...[...subs.map(c => `${c}:*`), ...(worker ? WORKER_NODE : [])].map(r => `Bash(git ${r})`),
     'Bash(git -*)',
     // a redirect before the command (`git 2>/dev/null push`, `git >out push`)
     ...['>', '<', '&', ...'0123456789'].map(c => `Bash(git ${c}*)`),
@@ -831,12 +605,11 @@ export const gitWriteText = (what: string) =>
   `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`
 
 /**
- * The reason a worker reads when its Bash command runs git command `what` (from gitWriteIn, or a place ask.ts refuses)
- * that changes more than its own branch: branch names, remotes, settings, tags, the stash and the object store are
- * shared with the owner's folder (T-1478).
+ * The reason a worker reads when its Bash command runs git command `what` (from gitWriteIn) that
+ * changes more than its own branch: branches, the stash and the config are shared with the owner's folder (T-1501).
  */
 export const workerGitWriteText = (what: string) =>
-  `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, tags, the stash, the config, the remotes and the object store with the owner's folder. In it, any git that only changes your own branch, index and files is fine (commit, merge, rebase of your branch, cherry-pick, reset, revert, restore, checkout -- <file>, add, rm, clean, clone, git fetch without --tags or --prune, reads). Refused there: push, pull, config, stash, worktree, remote, submodule; making, moving, switching to or deleting a branch, tag or ref (branch <name>, branch -f/-d/-m, tag v1, switch, checkout <branch>, update-ref, symbolic-ref, rebase of another branch, rebase --update-refs, fetch into a branch); cleaning the shared object store (gc, prune, repack, maintenance, reflog expire); what runs a program (rebase -x, bisect run, clone -u/-c, --upload-pack, archive --exec) and --autostash; git options before the command (-C, -c, --git-dir...), GIT_* settings and aliases. Outside every project folder (a scratch repository under /tmp, or any folder that is not inside a project) any git is fine, init, clone and branches too, except pushing to main or master, forcing a push, the owner's own settings and saved passwords (config --global/--system, credential), GIT_* settings and aliases. A command that runs git in your folder too or whose git names your folder, and a repository whose settings name it (a clone of your folder), follow your folder's rules; git in the owner's copy, another task's folder or a folder above them is refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push, never moves main or master, and never changes the project's own folder. ${PLAIN_TEXT}`
+  `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master, and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`
 
 /** T-1479: whether `what` (from gitWriteIn) says the guard could not read the command; such a command can't be allowed by the owner. */
 export const gitUnreadable = (what: string): boolean => what === TOO_COMPLEX || what === BUILT
@@ -851,13 +624,9 @@ export const gitTextExpands = (command: string): boolean => /[$`]/.test(command)
 export const gitAskedText = (what: string): string =>
   `${workerGitWriteText(what)} The owner can allow this exact command: it was sent to them as a request. Stop now and hand back (say in your report that you wait for it); a new try can run it once they allow it. Don't run another command to get around it.`
 
-/**
- * T-1479: what a worker reads when its git command was refused and can't be sent to the owner: the guard can't read it,
- * or (T-1490) can't tell which folder it runs git in (an allowed command is bound to its folder), or the text has a `$`
- * or a backquote (gitTextExpands).
- */
+/** T-1479: what a worker reads when its git command was refused and can't be sent to the owner: the guard can't read it, or the text has a `$` or a backquote (gitTextExpands). */
 export const gitUnreadableText = (what: string): string =>
-  `Refused: ${what}. The guard can't read this command or tell which folder it runs git in, so the owner can't allow it. Write the git command plainly (one command, no $, backquotes, cd ~, cd - or very long scripts, run from a folder the guard can tell) and try again.`
+  `Refused: ${what}. The guard can't read this command, or its text may change when it runs, so the owner can't allow it. Write the git command plainly (one command, no $, backquotes or very long scripts) and try again.`
 
 /** T-1490: what a worker's ask_owner call is answered while the try's git request (gitAskedText) waits for the owner: nothing is sent. */
 export const GIT_PENDING_TEXT =
