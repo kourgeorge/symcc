@@ -272,12 +272,12 @@ test('T-496: claude -p deny rules refuse every git write for a worker and a chec
 })
 
 test('T-1053, T-1501: a claude -p worker may use git freely; a push to main or forced, moving main, config, stash, worktree and any option or wrapper stay refused', () => {
-  const own = ['git commit -m x', 'git merge feat', 'git merge --no-edit symcc/T-7', 'git cherry-pick abc', 'git revert HEAD', 'git restore .', 'git reset --hard', 'git add -A', 'git rm a.ts', 'git clean -fd', 'git am p', 'git apply p.diff', 'git bisect start', 'git rebase origin/main', 'git diff main', 'git log main..HEAD', 'git rebase --continue',
+  const own = ['git commit -m x', 'git merge feat', 'git merge main', 'git merge --no-edit master', 'git merge --no-edit symcc/T-7', 'git cherry-pick abc', 'git revert HEAD', 'git restore .', 'git reset --hard', 'git add -A', 'git rm a.ts', 'git clean -fd', 'git am p', 'git apply p.diff', 'git bisect start', 'git rebase origin/main', 'git diff main', 'git log main..HEAD', 'git rebase --continue',
     'git branch x', 'git switch -c x', 'git checkout x', 'git tag v1', 'git fetch --tags origin', 'git pull', 'git init', 'git gc', 'git push origin feat', 'git push -u origin feat', 'git rebase -i HEAD~3', 'git bisect run sh check.sh']
   const bad = [
     'git push origin main', 'git push origin master', 'git push origin HEAD:main', 'git push -f origin feat', 'git push --force origin feat', 'git push origin +feat', 'git push --delete origin feat', 'git push --mirror',
     'git branch -f main HEAD', 'git update-ref refs/heads/main HEAD', 'git symbolic-ref HEAD refs/heads/main',
-    'git merge main', 'git rebase main', 'git checkout main', 'git switch master', 'git checkout main --', 'git switch -- main', 'git rebase HEAD main',
+    'git rebase main', 'git checkout main', 'git switch master', 'git checkout main --', 'git switch -- main', 'git rebase HEAD main',
     'git stash', 'git stash pop', 'git worktree add x', 'git config user.name x', 'git config --get user.name',
     'git -C /r commit -m x', 'git -C . merge main', 'git --git-dir=/r/.git commit', 'git -c core.hooksPath=x commit',
     'env git commit', 'xargs git commit', 'GIT_DIR=/x git status',
