@@ -148,14 +148,6 @@ export const PROMPT_SECTIONS: readonly PromptSection[] = [
     },
   },
   {
-    name: 'look_for',
-    kinds: ['checker'],
-    heading: 'What to look for',
-    about: 'what a checker looks for',
-    template: ownText('look_for'),
-    text: c => fixed(c, 'look_for'),
-  },
-  {
     name: 'earlier_tries',
     kinds: WORKERS,
     heading: 'Earlier tries',
@@ -198,7 +190,7 @@ export const PROMPT_SECTIONS: readonly PromptSection[] = [
 export const PROMPT_ORDER: Record<SectionPromptKind, readonly string[]> = {
   change: ['title', 'why', 'what', 'lead_notes', 'changed_since', 'role', 'files', 'where', 'earlier_tries', 'test_output', 'tests', 'rules', 'org_mem', 'done'],
   investigation: ['title', 'why', 'what', 'lead_notes', 'changed_since', 'role', 'where', 'earlier_tries', 'rules', 'org_mem', 'done'],
-  checker: ['title', 'why', 'what', 'lead_notes', 'role', 'look_for', 'where', 'changed', 'tests', 'diff', 'rules', 'org_mem', 'done'],
+  checker: ['title', 'why', 'what', 'lead_notes', 'role', 'where', 'changed', 'tests', 'diff', 'rules', 'org_mem', 'done'],
 }
 
 /** The "Files you may change" text: the files, and what a change anywhere else does. */
