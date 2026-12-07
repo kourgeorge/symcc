@@ -473,6 +473,36 @@ test('T-1514: a nested .git that is a plain file (gitdir: ...) fails the hand-ba
   expect(w.calls.filter(c => c.startsWith('wt: '))).toEqual([IGNORED_LS])
 })
 
+function withModules(w: ReturnType<typeof nestedWorld>, text: string) {
+  const read = w.$.fs.read
+  w.$.fs.read = (async (p: string) => p === `${WT}/.gitmodules` ? text : read(p)) as typeof read
+}
+
+test('T-1531: a checked-out submodule (listed in .gitmodules) fails with the deinit advice', async () => {
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['.gitmodules', 'file'], ['lib', 'dir']], lib: [['.git', 'file'], ['b.ts', 'file']] }, { stages: true })
+  withModules(w, '[submodule "lib"]\n\tpath = lib\n\turl = https://example.com/lib.git\n')
+  const [b, t] = boardWith('auto')
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r).toEqual({ ok: false, reason: 'other', detail: "the folder has the submodule lib checked out; run `git submodule deinit -f lib` before you hand back (symcc can't safely check a checked-out submodule)" })
+  expect(w.marker()).toBe(false)
+})
+
+test('T-1531: a nested .git at a path not in .gitmodules keeps the fixture advice', async () => {
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['.gitmodules', 'file'], ['lib', 'dir'], ['fx', 'dir']], lib: [['b.ts', 'file']], fx: [['.git', 'dir']] }, { stages: true })
+  withModules(w, '[submodule "lib"]\n\tpath = lib\n\turl = u\n')
+  const [b, t] = boardWith('auto')
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.detail).toBe('the folder holds a nested git repo at fx/.git: remove it (a test fixture belongs in /tmp)')
+})
+
+test('T-1531: a .gitmodules with no checked-out submodule hands back as usual', async () => {
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['.gitmodules', 'file'], ['lib', 'dir']], lib: [['b.ts', 'file']] })
+  withModules(w, '[submodule "lib"]\n\tpath = lib\n\turl = u\n')
+  const [b, t] = boardWith('auto', ['npm test'])
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.ok).toBe(true)
+})
+
 test('T-1514: a .git in another letter case or as a link counts too; links to folders are not followed', async () => {
   // a link to a folder: kind 'dir' as the Node host lists it ('other' in Claude Code); not in the tree, so a list of it would fail the check
   const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['up', 'dir'], ['pkg', 'dir'], ['elsewhere', 'dir', true]], up: [['.GIT', 'dir']], pkg: [['.git', 'other', true]] }, { stages: true })
