@@ -1,6 +1,6 @@
 // The lead's change and drop tools (runTool in tools.ts dispatches to them) and the helpers they share with add and ask.
 import type { SymccTask } from '../../types'
-import { priorityError, allowFiles, refuseFiles, filesRefusedText, filesAllowedText, gitAllowedText, gitRefusedText, askedGit, type BoardTask, STATUS_WORD, find, checkRole, badAfter, badAfterText, stashTask, failedOnClash, patchTask, promoteTask, changeLines, withTimeline, type TimelineAdd, parseGoneBranch, saysMergeInstead, type Board, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, kindFor, checkKind, modeOf, isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS } from '../board'
+import { markFromBoard, priorityError, allowFiles, refuseFiles, filesRefusedText, filesAllowedText, gitAllowedText, gitRefusedText, askedGit, type BoardTask, STATUS_WORD, find, checkRole, badAfter, badAfterText, stashTask, failedOnClash, patchTask, promoteTask, changeLines, withTimeline, type TimelineAdd, parseGoneBranch, saysMergeInstead, type Board, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, kindFor, checkKind, modeOf, isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS } from '../board'
 import { plainTask, changeNeedsProject, repoOf, branchExists, branchList, homeBranch, projectNames, projectGone, projectRefusal } from './git'
 import { taskBranch, removeWorktree, worktreeDir, taskWork, resetScratch } from './worktree'
 import { loadRoles } from './roles'
@@ -25,8 +25,17 @@ import { backlogMovedText } from '../core/run-now'
 import { type In, str, list, taskOrThrow } from './tool-args'
 
 /** T-1079: a timeline line the lead's change or question wrote is the lead's ("lead: ..."); the owner's answer stays the owner's. */
-export const leadLine = (l: TimelineAdd): TimelineAdd => (l[0] === 'answer' ? l : [l[0], l[1], { ...l[2], by: 'lead' }])
-const leadLines = (ls: TimelineAdd[]): TimelineAdd[] => ls.map(leadLine)
+export const leadLine = (l: TimelineAdd, board = false): TimelineAdd => (l[0] === 'answer' ? (board ? [l[0], l[1], { ...l[2], from: 'board' }] : l) : [l[0], l[1], { ...l[2], by: 'lead' }])
+/** T-1529: ids whose change answer comes from the board (answerTask), so its answer line says `from: 'board'`. */
+export const boardAnswering = new Set<string>()
+const leadLines = (ls: TimelineAdd[], id: string): TimelineAdd[] => ls.map(l => leadLine(l, boardAnswering.has(id)))
+
+/** T-1529: board `next` (made from `prev`), with `from: 'board'` on the task's new answer lines when the owner pressed it on the board. */
+function fromBoard(next: Board, prev: Board, id: string, onBoard: boolean): Board {
+  const cur = find(next, id)
+  if (!onBoard || !cur) return next
+  return patchTask(next, id, { timeline: markFromBoard(cur.timeline, (find(prev, id)?.timeline ?? []).length) }, now(), S.N.dir)
+}
 
 /**
  * The owner pressed Allow on a waiting task's file request: its files grow and it goes back to work, in one change.
@@ -36,7 +45,7 @@ const leadLines = (ls: TimelineAdd[]): TimelineAdd[] => ls.map(leadLine)
  */
 export async function allowAskedFiles($: Host, id: string, onBoard: boolean): Promise<string> {
   const git = askedGit(find(await load($), id))
-  const files = await change($, x => [allowFiles(x, id, now(), S.N.dir), (find(x, id) as BoardTask | undefined)?.ask?.files ?? []] as [Board, string[]])
+  const files = await change($, x => [fromBoard(allowFiles(x, id, now(), S.N.dir), x, id, onBoard), (find(x, id) as BoardTask | undefined)?.ask?.files ?? []] as [Board, string[]])
   void pump($)
   if (git) {
     if (onBoard) tellOnce(id, 'Allow', () => tellLead($, gitAllowedText(id, git.trim())))
@@ -53,13 +62,13 @@ export async function allowAskedFiles($: Host, id: string, onBoard: boolean): Pr
 export async function refuseAskedFiles($: Host, id: string, onBoard = false): Promise<string> {
   const git = askedGit(find(await load($), id))
   if (git) {
-    await change($, x => refuseFiles(x, id, now()))
+    await change($, x => fromBoard(refuseFiles(x, id, now()), x, id, onBoard))
     const say = () => tellLead($, gitRefusedText(id, git.trim()))
     if (onBoard) tellOnce(id, "Don't allow", say)
     else say()
     return `${id}: git command not allowed; the lead will drop it or change the plan`
   }
-  const files = await change($, x => [refuseFiles(x, id, now()), (find(x, id) as BoardTask | undefined)?.ask?.files ?? []] as [Board, string[]])
+  const files = await change($, x => [fromBoard(refuseFiles(x, id, now()), x, id, onBoard), (find(x, id) as BoardTask | undefined)?.ask?.files ?? []] as [Board, string[]])
   const tell = () => tellLead($, filesRefusedText(id, files))
   if (onBoard) tellOnce(id, "Don't allow", tell)
   else tell()
@@ -240,7 +249,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   // A change that sets only the project keeps the status (the task has no copy or branch yet, see above, so no worker either).
   // Saves the change with no restart line, but a changed after-list still gets its "waits on changed" line (the health check counts them).
   const saveKeepingWorker = (p: Partial<BoardTask>) => change($, x => {
-    const lines = leadLines(changeLines(t, p, false))
+    const lines = leadLines(changeLines(t, p, false), t.id)
     return patchTask(x, t.id, { ...p, ...(lines.length ? { timeline: withTimeline(find(x, t.id)?.timeline ?? t.timeline, now(), ...lines) } : {}) }, now(), S.N.dir)
   })
   if (project !== undefined && givenOnly(a, ['project', 'backlog'])) {
@@ -271,7 +280,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
       await change($, x => {
         const cur = find(x, t.id) ?? t
         const p = { ...fields(), ...(answered ? { details: answered } : {}) }
-        const lines = [...leadLines(changeLines(t, p, false, answer)), ...leadLines([['note', noteSteeredLine(note!)] as TimelineAdd])]
+        const lines = [...leadLines(changeLines(t, p, false, answer), t.id), ...leadLines([['note', noteSteeredLine(note!)] as TimelineAdd], t.id)]
         return patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, now(), ...lines) }, now(), S.N.dir)
       })
       return `${t.id} note added; sent to its running worker (no restart)`
@@ -301,7 +310,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
         before = cur
         // the owner's added minutes and an open "more time?" question stay (liveFor drops them on a status change)
         const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker', ...sameTryTime(cur.timeline, cur.attempts, at) }, runs, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text) }
-        const lines = [...leadLines(changeLines(t, {}, false, answerOnly)), tryEntry(cur, 'stage', ANSWER_SAME_WORKER_LINE)]
+        const lines = [...leadLines(changeLines(t, {}, false, answerOnly), t.id), tryEntry(cur, 'stage', ANSWER_SAME_WORKER_LINE)]
         return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at, ...lines) }, at, S.N.dir), true] as [Board, boolean]
       })
     } catch {
@@ -341,7 +350,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text)
   await change($, x => {
     const cur = find(x, t.id) ?? t
-    const lines = leadLines(changeLines(t, patch, wasDoing && !fresh, answer, note))
+    const lines = leadLines(changeLines(t, patch, wasDoing && !fresh, answer, note), t.id)
     const end = fresh ? { attempts: Math.max(0, cur.attempts - 1), runs: withoutOpenRun(cur.runs) } : wasDoing ? endedBy(cur, now(), ...stopEnd(changeRestartWhy(changedFields(t, patch)))) : {}
     return patchTask(x, t.id, { ...patch, ...end, ...(lines.length ? { timeline: withTimeline(cur.timeline, now(), ...lines) } : {}) }, now(), S.N.dir)
   })
