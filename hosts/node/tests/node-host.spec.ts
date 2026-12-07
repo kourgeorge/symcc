@@ -870,3 +870,66 @@ test('T-1134: setup_git over a folder of repos says to add projects and makes no
     await rm(empty, { recursive: true, force: true })
   }
 }, 180_000)
+
+test('T-1522: serve drives the board with no tick (an added task is worked to the end), a second serve refuses, and SIGTERM stops it with no worker left and lead.json released', async () => {
+  const repo = await mkdtemp('/tmp/symcc-node-serve-')
+  const pidFile = `${repo}/.symcc/fake.pid`
+  const leadFile = `${repo}/.symcc/lead.json`
+  const procs: childProcess.ChildProcess[] = []
+  const errs: string[] = []
+  const serve =(env: Record<string, string>) => {
+    const p = childProcess.spawn('bun', [MAIN, '--root', repo, '--claude', FAKE, 'serve'], { cwd: repo, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+    let err = ''
+    p.stderr!.on('data', c => void (err += c.toString()))
+    errs.push('')
+    const at = errs.length - 1
+    p.stderr!.on('data', () => void (errs[at] = err))
+    const closed = new Promise<number | null>(r => p.on('close', code => r(code)))
+    procs.push(p)
+    return { p, closed, err: () => err }
+  }
+  const until = async (what: string, ok: () => Promise<boolean>) => {
+    for (const end = Date.now() + 200_000; Date.now() < end; await new Promise<void>(r => void setTimeout(r, 200))) if (await ok()) return
+    throw new Error(`timed out waiting for ${what}: ${errs.join(' | ')}`)
+  }
+  const tasks = async () => (JSON.parse(await readFile(`${repo}/.symcc/board.json`, 'utf8')) as { tasks: { status: string }[] }).tasks
+  try {
+    const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${repo}/check.sh`, 'test "$(cat hello.txt)" = "hello from the fake worker"\n')
+    await writeFile(`${repo}/.gitignore`, '.symcc/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    await enableHere(repo)
+    const cli = (...args: string[]) => runCommand(['bun', MAIN, '--root', repo, '--claude', FAKE, ...args], { cwd: repo, timeoutMs: 120_000 })
+    await cli('tool', 'settings', JSON.stringify({ test_sets: [{ name: 'always', commands: ['sh check.sh'] }] }))
+
+    const first = serve({})
+    await until('lead.json', async () => await readFile(leadFile, 'utf8').then(() => true, () => false))
+    // a second serve on the driven board says so and ends, and the first still drives
+    const second = serve({})
+    expect(await second.closed).toBe(1)
+    expect(second.err()).toContain('already drives')
+    expect(await readFile(leadFile, 'utf8').then(() => true, () => false)).toBe(true)
+    // a task added from outside (the add session follows) is started by serve's own timers, with no tick
+    expect((await cli('add', 'Say hello', '--files', 'hello.txt')).stdout).toContain('added T-1')
+    await until('the task to finish', async () => ['review', 'done'].includes((await tasks())[0]?.status ?? ''))
+    first.p.kill('SIGTERM')
+    expect(await first.closed).toBe(0)
+    expect(await readFile(leadFile, 'utf8').then(() => true, () => false)).toBe(false)
+
+    // a stop while a worker runs ends the worker too
+    await cli('add', 'Say more', '--files', 'more.txt')
+    const slow = serve({ FAKE_SLEEP: '600', FAKE_PID: pidFile, FAKE_EDIT: 'more.txt' })
+    let group = 0
+    await until('the slow worker', async () => ((group = Number((await readFile(pidFile, 'utf8').catch(() => '')).trim())), group > 1))
+    slow.p.kill('SIGTERM')
+    expect(await slow.closed).toBe(0)
+    expect(await groupGone(group, 10_000)).toBe(true)
+    expect(await readFile(leadFile, 'utf8').then(() => true, () => false)).toBe(false)
+    expect(parseEntries(await readFile(`${repo}/.symcc/${PROCESSES_FILE}`, 'utf8').catch(() => null))).toEqual([])
+  } finally {
+    for (const p of procs) p.kill('SIGKILL')
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 590_000)

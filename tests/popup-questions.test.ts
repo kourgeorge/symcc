@@ -716,6 +716,28 @@ test('T-1529: a pop-up opens when the latest timeline entry is not a board answe
   }
 })
 
+test("T-1539: symcc's own progress lines (kind stage) after a recent board answer don't make the pop-up open", async () => {
+  const at = new Date().toISOString()
+  const old = new Date(Date.now() - 11 * 60 * 1000).toISOString()
+  const started = { at, kind: 'stage', text: 'try 2: worker started', try: 2, step: 'worker-start' }
+  const same = { at, kind: 'stage', text: "the owner's answer went to the same worker", try: 2 }
+  const cases: [string, Record<string, unknown>[], number][] = [
+    ['allow then worker started', [{ at, kind: 'git-allowed', text: 'x', from: 'board' }, started], 0],
+    ['answer then same worker', [{ at, kind: 'answer', text: 'x', from: 'board' }, same], 0],
+    ['answer, worker started, failed', [{ at, kind: 'answer', text: 'x', from: 'board' }, started, { at, kind: 'failed', text: 'try 2: x' }], 1],
+    ['old answer then worker started', [{ at: old, kind: 'answer', text: 'x', from: 'board' }, { ...started, at: old }], 1],
+  ]
+  for (const [name, timeline, opens] of cases) {
+    const w = world()
+    await waitingTask(w.host as never, { status: 'doing', timeline })
+    const d = dialog()
+    void popupCall(w.host, undefined, { questions: [ask('T-1 wants to run `git push`. Allow it?', ['Allow', "Don't allow"], { header: 'T-1' })] }, d.open, w.notice)
+    await pause(0)
+    expect(`${name} ${d.calls()}`).toBe(`${name} ${opens}`)
+    expect(openQuestions(w.board()).length).toBe(opens)
+  }
+})
+
 test('T-1504: a pop-up for a task that still waits opens as before; one with no task header too', async () => {
   const w = world()
   await waitingTask(w.host as never, { question: 'red or blue?', options: ['Red', 'Blue'] })

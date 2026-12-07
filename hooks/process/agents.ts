@@ -184,12 +184,14 @@ export function processAgents(runner: AgentRunner, onEnd: (agentId: string, end:
     })
     const run: Run = { agent: { id, kind: a.kind === 'worker' ? 'worker' : 'scout', status: 'running', name: a.name, description: a.description }, child, killed: false, closed, start: a }
     runs.set(id, run)
-    const pid = child.pid
-    if (pid) {
+    const record = (pid: number) => {
       const task = taskInName(a.name)
       const entry: ProcessEntry = { pid, agent: id, ...(task ? { task } : {}), ...(a.cwd ? { folder: a.cwd } : {}), started: new Date().toISOString(), command: cmd }
       void note(e => [...e.filter(x => x.pid !== pid), entry])
     }
+    if (child.pid) record(child.pid)
+    // T-1521: a child started through host.run learns its pid a little later; an ended run is not recorded
+    else child.onPid?.(pid => (run.agent.status === 'running' ? record(pid) : undefined))
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', c => void (stdout += c.toString()))

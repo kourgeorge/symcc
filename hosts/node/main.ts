@@ -2,7 +2,8 @@
 //   bun hosts/node/main.ts [--root <project>] [--claude <bin>] [--model <model>] <command> ...
 //     add "<title>" [details] [--files a,b/] [--why <why>]   add a task (the owner asked for it)
 //     tick                                                   start what is ready, wait for its workers, tests and merges
-//     board                                                  the text board
+//     serve                                                  keep driving the board until SIGTERM or Ctrl-C; agents start at any time
+//     board                                                the text board
 //     tool <name> ['<json input>']                           any of the lead's tools, e.g. tool settings '{"test_sets":[{"name":"always","commands":["sh test.sh"]}]}'
 //     cmd <name> [args]                                      a slash command, e.g. cmd symcc-settings mode review
 // What symcc would tell the lead is printed after the answer, under "[lead]".
@@ -35,7 +36,7 @@ export function parseArgs(argv: readonly string[]): { opts: Record<string, strin
   return { opts, rest }
 }
 
-const USAGE = 'usage: main.ts [--root <project>] [--claude <bin>] [--model <model>] add "<title>" [details] [--files a,b/] [--why <why>] | tick | board | tool <name> [json] | cmd <name> [args]'
+const USAGE = 'usage: main.ts [--root <project>] [--claude <bin>] [--model <model>] add "<title>" [details] [--files a,b/] [--why <why>] | tick | serve | board | tool <name> [json] | cmd <name> [args]'
 
 /** Runs one CLI command in session `s`; answers what to print. */
 async function command(s: NodeSession, rest: string[], opts: Record<string, string>): Promise<string> {
@@ -74,6 +75,29 @@ async function command(s: NodeSession, rest: string[], opts: Record<string, stri
     default:
       return USAGE
   }
+}
+
+/**
+ * `serve` (T-1522): the session drives the board until SIGTERM or SIGINT. Agents start at any time (the session's
+ * own timers and the lead heartbeat pump), and a held-open timer keeps the process alive. If another session already
+ * drives, it says so and ends: it never takes driving away. A stop ends its agents (and containers), then gives up driving.
+ */
+async function serveBoard(s: NodeSession): Promise<number> {
+  for (const until = Date.now() + 120_000; !(S.startupDone || S.guardOnly) && Date.now() < until; ) await s.host.clock.sleep(100)
+  if (!S.driving) {
+    console.error('another session already drives this board; serve does not take driving away')
+    await closeSession(s, 'serve found another driver').catch(() => undefined)
+    return 1
+  }
+  console.error('symcc serve: driving the board; stop it with SIGTERM or Ctrl-C')
+  const keepAlive = setInterval(() => undefined, 60_000)
+  const sig = await new Promise<string>(resolve => {
+    for (const name of ['SIGINT', 'SIGTERM']) process.on(name as 'SIGINT' | 'SIGTERM', () => resolve(name))
+  })
+  clearInterval(keepAlive)
+  const update = await closeSession(s, `serve got ${sig}`).catch(() => undefined)
+  if (update) console.log(`[lead] ${update}`)
+  return 0
 }
 
 async function main() {
@@ -119,7 +143,9 @@ async function main() {
     // whatever the setting says now: containers started while it was on must still go
     cleanup: all => containerRunner(nodeProcessSystem, { image: image(), root, session: sessionId }).cleanup?.(all),
   }
-  const s = await openSession({ root, runner })
+  const serving = rest[0] === 'serve'
+  const s = await openSession({ root, runner, ...(serving ? { serve: true, sessionId } : {}) })
+  if (serving) return serveBoard(s)
   // Ctrl-C or a kill: the agents are stopped and their tasks put back before the CLI ends (they run in their own groups)
   const quit = (sig: string) => () => void closeSession(s, `the command line got ${sig}`).finally(() => process.exit(130))
   process.on('SIGINT', quit('SIGINT'))
