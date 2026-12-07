@@ -185,13 +185,16 @@ test('T-812: the help and lead-guide wording lives in hooks/app/manual.ts, not i
   }
 })
 
-test('T-1485: /symcc-help workers says the scratch git rule holds outside every project and refuses global settings and saved passwords', () => {
+test('T-1509: /symcc-help workers gives the new git rule list, not the old refused words', () => {
   // the topic wraps its lines, so read it as one line
   const text = manual('workers').replace(/\s+/g, ' ').toLowerCase()
-  expect(text).toContain('outside every project')
-  expect(text).toContain('your global git settings (config --global/--system/--file)')
-  expect(text).toContain('saved passwords (git credential)')
-  expect(text).not.toContain('in a scratch repository under /tmp any git is fine')
+  expect(text).toContain('a push to main or master, a forced push, moving main or master, git config writes')
+  expect(text).toContain('the stash, worktree, core.hookspath and git_* settings')
+  expect(text).toContain('begin with cd')
+  expect(text).not.toContain('pull, other branches')
+  expect(text).not.toContain('remotes, tags')
+  expect(text).not.toContain('stash and gc')
+  expect(text).not.toContain('git credential')
 })
 
 test('T-1480: the lead is told to update a task with main by a new try (stage: work), and a typed yes does not change the guard', () => {
