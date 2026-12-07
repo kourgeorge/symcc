@@ -658,7 +658,7 @@ test('T-1504: a pop-up for a task the board already answered (or that is done) i
   const q = [ask('T-1 wants to run `git push`. Allow it?', ['Allow', "Don't allow"], { header: 'T-1' })]
   const git = { command: 'git push', reason: 'git push' }
   const files = { asked_files: ['b.ts'] }
-  const recent = (kind: string) => [{ at: new Date().toISOString(), kind, text: 'x' }]
+  const recent = (kind: string) => [{ at: new Date().toISOString(), kind, text: 'x', from: 'board' }]
   const cases: [string, Record<string, unknown>][] = [
     ['git allowed, now todo', { status: 'todo', git, timeline: recent('git-allowed') }],
     ['git refused', { status: 'todo', git, timeline: recent('git-refused') }],
@@ -697,6 +697,25 @@ test('T-1516: a pop-up for a task that is not waiting opens and adds a Q-n when 
   }
 })
 
+test('T-1529: a pop-up opens when the latest timeline entry is not a board answer (pop-up or lead answer, a failure after, a lead files change)', async () => {
+  const at = new Date().toISOString()
+  const cases: [string, Record<string, unknown>[]][] = [
+    ['dialog answer then failed', [{ at, kind: 'answer', text: 'x' }, { at, kind: 'failed', text: 'try 1: x' }]],
+    ['lead answer then failed', [{ at, kind: 'answer', text: 'x', by: 'lead' }, { at, kind: 'failed', text: 'try 1: x' }]],
+    ['board answer then failed', [{ at, kind: 'answer', text: 'x', from: 'board' }, { at, kind: 'failed', text: 'try 1: x' }]],
+    ['lead files change, no answer', [{ at, kind: 'files-widened', text: 'x', by: 'lead' }]],
+  ]
+  for (const [name, timeline] of cases) {
+    const w = world()
+    await waitingTask(w.host as never, { status: 'todo', timeline })
+    const d = dialog()
+    void popupCall(w.host, undefined, { questions: [ask('T-1 failed. Retry it?', ['Retry', 'Leave'], { header: 'T-1' })] }, d.open, w.notice)
+    await pause(0)
+    expect(`${name} ${d.calls()}`).toBe(`${name} 1`)
+    expect(openQuestions(w.board()).length).toBe(1)
+  }
+})
+
 test('T-1504: a pop-up for a task that still waits opens as before; one with no task header too', async () => {
   const w = world()
   await waitingTask(w.host as never, { question: 'red or blue?', options: ['Red', 'Blue'] })
@@ -715,7 +734,7 @@ test('T-1504: a pop-up for a task that still waits opens as before; one with no 
 
   // mixed: the gone task's question adds no Q-n, the other is linked as usual
   const w3 = world()
-  await waitingTask(w3.host as never, { status: 'todo', timeline: [{ at: new Date().toISOString(), kind: 'answer', text: 'x' }] })
+  await waitingTask(w3.host as never, { status: 'todo', timeline: [{ at: new Date().toISOString(), kind: 'answer', text: 'x', from: 'board' }] })
   const d3 = dialog()
   void popupCall(w3.host, undefined, { questions: [ask('T-1 gone?', ['A', 'B'], { header: 'T-1' }), ask('Which color?', ['Red', 'Blue'])] }, d3.open, w3.notice)
   await pause(0)

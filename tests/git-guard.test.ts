@@ -82,6 +82,8 @@ const WORKER_REFUSED = [
   'git push origin main', 'git push origin master', 'git push origin HEAD:main', 'git push -f origin feat', 'git push --force origin feat', 'git push origin +feat', 'git push --force-with-lease origin feat',
   'git push --delete origin feat', 'git push --mirror origin', 'git push --all origin',
   'git branch -f main HEAD', 'git branch -D master', 'git update-ref refs/heads/main HEAD', 'git symbolic-ref HEAD refs/heads/main',
+  'git checkout --ignore-other-worktrees -B main', 'git switch --ignore-other-worktrees -C main', 'git checkout -B main HEAD', 'git switch -C master',
+  'git checkout --ignore-other-worktrees main', 'git checkout main', 'git switch master',
   'git pull . HEAD:main', 'git pull origin main:main', 'git fetch . +HEAD:refs/heads/master',
   'git config user.name list', 'git config core.editor get', 'git config set user.name get',
   'git config user.name x', 'git config --global user.name x', 'git config alias.p push', 'git stash', 'git stash pop', 'git worktree add /tmp/y', 'git worktree add /tmp/x main',
@@ -97,6 +99,7 @@ const WORKER_ALLOWED = [
   'git fetch origin main', 'git pull origin main', 'git fetch origin feat:feat',
   'git fetch', 'git fetch origin','git fetch --tags origin', 'git pull', 'git pull origin feat', 'git clean -fd', 'git checkout-index -f -a', 'git archive -o x.zip HEAD', 'git format-patch -1', 'git reflog',
   'git clone https://x.test/r.git /tmp/r', 'git am p.patch', 'git apply p.diff', 'git ls-remote origin', 'git init', 'git init /tmp/x', 'git gc', 'git tag v1', 'git branch x', 'git switch -c x', 'git checkout x',
+  'git checkout main -- src/a.ts', 'git checkout --detach main', 'git switch --detach main', 'git switch -c feature', 'git checkout feature', 'git checkout -b feature main',
   'git push origin feat', 'git push -u origin feat', 'git push origin feat:other', 'git push origin v1', 'git remote add x y', 'git bisect run make', "git rebase -x 'make' HEAD~1",
 ]
 

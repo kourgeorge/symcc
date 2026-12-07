@@ -45,6 +45,15 @@ for (const [name, words, features] of hosts) {
 }
 
 for (const [name, words, features] of hosts) {
+  test(`T-1528: the ${name} lead guide says never to read symcc's live files`, () => {
+    S.W = { ...SYMCC_WORDS, ...words }
+    const guide = leadGuide(features)
+    expect(guide).toContain('Never read symcc\'s live files (')
+    expect(guide).toContain('board.json, lead.json, slow.log, events.jsonl, processes.json) with Read or a shell command')
+  })
+}
+
+for (const [name, words, features] of hosts) {
   test(`T-1499: the ${name} lead guide sorts checklist suggestions from org-mem notes`, () => {
     S.W = { ...SYMCC_WORDS, ...words }
     const guide = leadGuide(features)

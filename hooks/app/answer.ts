@@ -7,6 +7,7 @@ import { allowAskedFiles, refuseAskedFiles, runTool } from './tools'
 import { answerOnBoard, boardAnswered } from './questions'
 import { tellLead, brief } from './tell'
 import { findRoot, load } from './store'
+import { boardAnswering } from './change-tool'
 import { normId } from '../core/board-file'
 import { normQid } from '../core/questions'
 import { asksAllow } from '../core/questions'
@@ -44,6 +45,15 @@ export async function answerCommand(host: Host, _command: string, args: string):
  * the pop-up it has open for that task, else at once as a board update (T-1508). Returns the text to show the owner.
  */
 export async function answerTask(host: Host, id: string, text: string): Promise<string> {
+  boardAnswering.add(id)
+  try {
+    return await answerTaskNow(host, id, text)
+  } finally {
+    boardAnswering.delete(id)
+  }
+}
+
+async function answerTaskNow(host: Host, id: string, text: string): Promise<string> {
   const t = (await load(host)).tasks.find(x => x.id === id)
   if (!t) return `there is no ${id} on the board`
   if (t.status === 'waiting' && asksAllow(t.ask) && (text === 'Allow' || text === "Don't allow")) return (text === 'Allow' ? allowAskedFiles(host, id, true) : refuseAskedFiles(host, id, true)).catch((err: Error) => err.message)
