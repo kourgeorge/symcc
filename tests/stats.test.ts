@@ -271,6 +271,65 @@ test('stats: a big log is read on a host with the real $.process.run limits, aft
   expect(runs.every(r => r.cwd === dir)).toBe(true)
 })
 
+test('stats: a log that did not change is not read again; a grown one is; an unreadable one is tried again (T-1519)', async () => {
+  const MiB = 1024 * 1024
+  const dir = '/home/me/.claude/projects/-repo'
+  const pad = (n: number) => JSON.stringify({ type: 'user', message: { content: 'x'.repeat(Math.max(0, n - 40)) } })
+  const files = new Map<string, { text: string; mtimeMs: number }>([
+    [`${dir}/small.jsonl`, { text: logLine('s-1', 10, { i: 4 }), mtimeMs: NOW }],
+    [`${dir}/big.jsonl`, { text: [logLine('b-1', 10, { i: 1000 }), pad(5 * MiB), logLine('b-2', 10, { i: 20_000 }), ''].join('\n'), mtimeMs: NOW }],
+  ])
+  let reads = 0
+  let dds = 0
+  let broken = false
+  const { host } = fakeHost({
+    env: async k => (k === 'HOME' ? '/home/me' : undefined),
+    fs: {
+      list: async () => [...files].map(([p, f]) => ({ name: p.slice(dir.length + 1), kind: 'file' as const, size: f.text.length, mtimeMs: f.mtimeMs, isLink: false })),
+      read: async p => { reads++; if (broken) throw new Error('no'); const t = files.get(p)!.text; if (t.length > 4 * MiB) throw new Error('over 4 MiB'); return t },
+    },
+    run: async argv => {
+      dds++
+      if (broken) return { exitCode: 1, stdout: '', stderr: 'no dd' }
+      const arg = (k: string) => argv.find(a => a.startsWith(`${k}=`))!.slice(k.length + 1)
+      const t = files.get(arg('if'))!.text
+      const at = Number(arg('skip')) * MiB
+      return { exitCode: 0, stdout: t.slice(at, at + Number(arg('count')) * MiB), stderr: '' }
+    },
+  })
+  const fresh = await leadUsage(host, '/repo', { kind: 'all' }, NOW)
+  expect(fresh.leadSessions).toBe(2)
+  // size 5 MiB + a bit: two dd parts, none extra that comes back empty
+  expect(dds).toBe(2)
+  const r0 = reads
+  const d0 = dds
+  const again = await leadUsage(host, '/repo', { kind: 'all' }, NOW)
+  expect(again).toEqual(fresh)
+  expect(reads).toBe(r0)
+  expect(dds).toBe(d0)
+
+  // the small log grew: only it is read again
+  const s = files.get(`${dir}/small.jsonl`)!
+  files.set(`${dir}/small.jsonl`, { text: s.text + '\n' + logLine('s-2', 10, { i: 9 }), mtimeMs: NOW + 1000 })
+  const grown = await leadUsage(host, '/repo', { kind: 'all' }, NOW)
+  expect(reads).toBe(r0 + 1)
+  expect(dds).toBe(d0)
+  expect(leadTotals(grown.lead!, {}).calls).toBe(fresh.lead!.length + 1)
+
+  // an unreadable log is not remembered: tried again next time
+  const bigNow = files.get(`${dir}/big.jsonl`)!
+  files.set(`${dir}/big.jsonl`, { text: bigNow.text + '\n', mtimeMs: NOW + 2000 })
+  broken = true
+  const bad = await leadUsage(host, '/repo', { kind: 'all' }, NOW)
+  expect(bad.leadUnread).toBe(1)
+  broken = false
+  const d1 = dds
+  const ok = await leadUsage(host, '/repo', { kind: 'all' }, NOW)
+  expect(ok.leadUnread).toBe(undefined)
+  expect(dds > d1).toBe(true)
+  expect(leadTotals(ok.lead!, {}).calls).toBe(grown.lead!.length)
+})
+
 test('stats: the whole team adds up lead, workers and scouts, and gives tokens per merged task', () => {
   const tasks = [task('T-1', {}, [[10, 1000]]), task('T-2', {}, [[10, 3000]]), task('T-3', { status: 'doing' }, [[5, 1000]])]
   const lead = leadCalls([logLine('a', 10, { i: 4000 }), logLine('b', 60 * 24 * 20, { i: 90_000 })].join('\n'))
