@@ -80,11 +80,13 @@ export const PART_MIB = 3
  * which a shell `cd` of the lead moves (e.g. into a task's worktree); once that worktree is removed, every dd failed
  * to start (ENOENT) and the lead showed 0 tokens.
  */
-export async function bigLogUsageLines($: Pick<Host, 'run'>, path: string): Promise<string | null> {
+export async function bigLogUsageLines($: Pick<Host, 'run'>, path: string, size?: number): Promise<string | null> {
   const keep: string[] = []
   let carry = ''
   const cwd = path.slice(0, path.lastIndexOf('/')) || '/'
   for (let part = 0; part < 100_000; part++) {
+    // the listing's size says where the log ends: no extra dd that comes back empty
+    if (size !== undefined && part * PART_MIB * 1048576 >= size) break
     const r = await $.run(['dd', `if=${path}`, 'bs=1048576', `skip=${part * PART_MIB}`, `count=${PART_MIB}`], { cwd, timeoutMs: 60_000 }).catch(() => null)
     // a cut part (over the 4 MiB $.process.run keeps) would lose lines: say the log can't be read instead
     if (!r || r.exitCode !== 0 || (r as { isStdoutTruncated?: boolean }).isStdoutTruncated) return null
@@ -97,6 +99,9 @@ export async function bigLogUsageLines($: Pick<Host, 'run'>, path: string): Prom
   if (carry.includes('"usage"')) keep.push(carry)
   return keep.join('\n')
 }
+
+/** T-1519: per host (its fs) and log path: the calls read, with the size and change time they were read at. */
+const readLogs = new WeakMap<object, Map<string, { size: number; mtimeMs: number; calls: LeadCall[] }>>()
 
 /**
  * The lead's tokens for project folder `root`: the plugin API gives no per-session token counts (only this session's
@@ -113,6 +118,8 @@ export async function leadUsage($: Pick<Host, 'env' | 'fs' | 'run'>, root: strin
   const files = await $.fs.list(dir).catch(() => null)
   if (!files) return { leadProblem: `no session logs in ${shortHome(dir, home)}` }
   const from = rangeSpan(range, [], nowMs).from
+  let seen = readLogs.get($.fs)
+  if (!seen) readLogs.set($.fs, (seen = new Map()))
   // a resumed session's log may repeat calls of the one before: each call counts once
   const lead = new Map<string, LeadCall>()
   let sessions = 0
@@ -121,10 +128,17 @@ export async function leadUsage($: Pick<Host, 'env' | 'fs' | 'run'>, root: strin
     if (f.kind !== 'file' || !f.name.endsWith('.jsonl')) continue
     if (range.kind === 'days' && from !== undefined && f.mtimeMs < from) continue
     const path = `${dir}/${f.name}`
-    let text = f.size > READ_LIMIT ? null : await $.fs.read(path).catch(() => null)
-    if (text === null) text = await bigLogUsageLines($, path)
-    if (text === null) { unread++; continue }
-    const calls = leadCalls(String(text), f.name.slice(0, -'.jsonl'.length))
+    // T-1519: a log whose size and change time are the same as at the last read is not read again
+    const old = seen.get(path)
+    let calls: LeadCall[]
+    if (old && old.size === f.size && old.mtimeMs === f.mtimeMs) calls = old.calls
+    else {
+      let text = f.size > READ_LIMIT ? null : await $.fs.read(path).catch(() => null)
+      if (text === null) text = await bigLogUsageLines($, path, f.size)
+      if (text === null) { seen.delete(path); unread++; continue }
+      calls = leadCalls(String(text), f.name.slice(0, -'.jsonl'.length))
+      seen.set(path, { size: f.size, mtimeMs: f.mtimeMs, calls })
+    }
     if (calls.length) sessions++
     for (const c of calls) lead.set(c.id, c)
   }

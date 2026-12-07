@@ -24,6 +24,23 @@ export const secretsLeftText = (files: readonly string[], where = "still in the 
 /** Whether `file` (a path git listed in a task's change) is a plain relative path that is safe to move: not absolute, no "." or ".." parts, no NUL or backslash. */
 export const isPlainRelPath = (file: string) => !!file && !file.startsWith('/') && !file.includes('\0') && !file.includes('\\') && file.split('/').every(p => p !== '' && p !== '.' && p !== '..')
 
+// ---------------- nested git repos in a worker's folder (T-1514) ----------------
+
+/** The code points HFS+ leaves out when it compares names (git's next_hfs_char): zero-width and direction marks. */
+const hfsIgnored = (c: number) => (c >= 0x200c && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x206a && c <= 0x206f) || c === 0xfeff
+
+/**
+ * Whether a folder entry named `name` is one git opens as `.git`: in any letter case (macOS and Windows file systems
+ * ignore it), and with the invisible characters HFS+ ignores taken out (as git's own is_hfs_dotgit does).
+ */
+export const isGitName = (name: string) => [...name].filter(ch => !hfsIgnored(ch.codePointAt(0)!)).join('').toLowerCase() === '.git'
+
+/**
+ * Why a try fails when its folder holds nested git repos (`paths`: each one's .git, relative to the folder): git add
+ * would stage one as a gitlink, and the next git status there would run that repo's own programs (core.fsmonitor).
+ */
+export const nestedRepoText = (paths: readonly string[]) => `the folder holds ${paths.length === 1 ? 'a nested git repo' : 'nested git repos'} at ${nameList(paths)}: remove ${paths.length === 1 ? 'it' : 'them'} (a test fixture belongs in /tmp)`
+
 /** The question a task waits with when its change held only secret-looking files (`files`), so nothing was merged. */
 export const onlySecretsQuestion = (id: string, files: readonly string[]) => `${id} changed only files whose names look like secrets (${nameList(files)}), so nothing was committed or merged; they are still in its folder. Should it try again without them (say what it should do instead), or be dropped?`
 
