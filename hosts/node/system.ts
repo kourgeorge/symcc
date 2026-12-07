@@ -55,7 +55,7 @@ export const nodeProcessSystem: ProcessSystem = {
   run: (argv, cwd) => {
     const [cmd, ...args] = argv
     if (!cmd) return { status: null, stdout: '' }
-    const r = spawnSync(cmd, args, { cwd, encoding: 'utf8' })
+    const r = spawnSync(cmd, args, { cwd, env: process.env, encoding: 'utf8' })
     return { status: r.status, stdout: r.stdout ?? '' }
   },
   env: name => process.env[name],

@@ -266,6 +266,26 @@ board. The worker keeps working while you decide.
 - **No answer**: once the worker has run its limit plus `max_minutes` again (twice the limit when
   no time was added), the same as Stop it happens.
 
+## Run agents in containers
+
+On the Node host (`hosts/node/main.ts`), `--box <image>` starts every worker, checker and scout in its own container of that image, with the same `claude -p` command. Without it nothing changes. symcc uses `podman` when it is on the PATH, else `docker`; there is no option for it.
+
+- **The image** needs `claude`, `git` and a non-root user (Claude Code refuses to skip permissions as root). This Containerfile is one example (build it with `podman build -t symcc-box .`); add what your project needs to build and test:
+
+  ```dockerfile
+  FROM node:22-bookworm
+  RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+  RUN npm install -g @anthropic-ai/claude-code
+  # the node image already has a non-root user, "node"
+  USER node
+  ```
+- **The login** comes from the environment you start symcc in, by name only (`-e NAME`), so a value is never on a command line or in the image: run `claude setup-token` and set `CLAUDE_CODE_OAUTH_TOKEN`, or set `ANTHROPIC_API_KEY`.
+- **What a box sees**: its own folder (read-write), the repo's `.git` (read-only), the outside folders of an errand (read-write), and for a scout the project (read-only). Nothing from your home folder, including your global `CLAUDE.md`. The network is open. Each box gets 2 CPUs, 4 GB of memory and 1024 processes.
+- **Inside the box** every tool is allowed, because the box is the boundary; symcc's git and per-file edit rules are not used there, but the check of changed files at merge time stays. `git add` and `git commit` fail in the box (`.git` is read-only): symcc stages and commits on the host when the worker hands back. There is no debrief turn (the box and its session are removed when it ends); notes go in the report.
+- **Stopping**: when symcc stops agents, and when the Node host starts, every container labelled with the project (`symcc.root`) is removed with `rm -f`, because a killed `podman run` leaves its container running.
+
+I could not try this with a real token here; the tests use a fake `podman`.
+
 ## Stats: time and tokens
 
 `/symcc-stats` prints a plain text report built only from what the board already keeps (each

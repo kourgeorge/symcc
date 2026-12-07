@@ -115,7 +115,17 @@ export const FOLLOW_UP_ALLOWED = ['Read']
 export const FOLLOW_UP_DENIED = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebSearch', 'WebFetch']
 
 /** Options of claudeRunner: the claude binary (default `claude`, or SYMCC_CLAUDE), and a model for agents that name none. */
-export type ClaudeRunnerOptions = { bin?: string; model?: string }
+export type ClaudeRunnerOptions = {
+  bin?: string
+  model?: string
+  /** T-1515: the agent runs in a box (boxRunner), which is the boundary: every tool allowed, no git or edit rules, no follow-up turn */
+  boxed?: boolean
+}
+
+/** T-1515: what an agent in a box may use: everything (the box is the boundary); a role's `web` adds the web tools. */
+export function boxedPermissions(a: Pick<HostAgentStart, 'tools'>): string[] {
+  return ['Read', 'Edit', 'Write', 'Bash', ...(a.tools?.includes('web') ? ['WebSearch', 'WebFetch'] : [])]
+}
 
 /**
  * Agents as `claude -p` processes: the prompt on stdin, stream-json out, Claude Code's permission flags as the edit guard.
@@ -126,6 +136,10 @@ export function claudeRunner(sys: Pick<ProcessSystem, 'run' | 'env'>, o: ClaudeR
   return {
     name: 'claude',
     command(a) {
+      if (o.boxed) {
+        const model = a.model ?? o.model
+        return { argv: [o.bin ?? 'claude', '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', ...(model ? ['--model', model] : []), '--allowedTools', ...boxedPermissions(a)], stdin: a.prompt }
+      }
       const aliases = gitAliases(sys.run(['git', 'config', '--get-regexp', '^alias\\.'], a.cwd).stdout)
       const { allowed, denied } = claudePermissions(a, a.kind !== 'scout' && scratchInUse(sys, a.cwd), aliases)
       const model = a.model ?? o.model
@@ -134,11 +148,16 @@ export function claudeRunner(sys: Pick<ProcessSystem, 'run' | 'env'>, o: ClaudeR
       return { argv, stdin: a.prompt }
     },
     result: claudeResult,
-    session: claudeSession,
-    followUp(session, text, a) {
-      const model = a.model ?? o.model
-      const argv = [o.bin ?? sys.env('SYMCC_CLAUDE') ?? 'claude', '-p', '--resume', session, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', ...(model ? ['--model', model] : []), '--allowedTools', ...FOLLOW_UP_ALLOWED, '--disallowedTools', ...FOLLOW_UP_DENIED]
-      return { argv, stdin: text }
-    },
+    // a boxed run has no session after its container is gone (--rm), so it has no follow-up (T-1515)
+    ...(o.boxed
+      ? {}
+      : {
+          session: claudeSession,
+          followUp(session: string, text: string, a: HostAgentStart) {
+            const model = a.model ?? o.model
+            const argv = [o.bin ?? sys.env('SYMCC_CLAUDE') ?? 'claude', '-p', '--resume', session, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', ...(model ? ['--model', model] : []), '--allowedTools', ...FOLLOW_UP_ALLOWED, '--disallowedTools', ...FOLLOW_UP_DENIED]
+            return { argv, stdin: text }
+          },
+        }),
   }
 }

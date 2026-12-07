@@ -49,6 +49,8 @@ export interface AgentRunner {
    */
   session?(out: ProcessOutput): string | undefined
   followUp?(session: string, text: string, a: HostAgentStart): { argv: string[]; stdin?: string; env?: Record<string, string> }
+  /** T-1515: removes what a stopped or killed process leaves behind (boxRunner: its containers); called after stopAll and by hosts at start */
+  cleanup?(): void
 }
 
 /** The agents processAgents keeps: Host['agents'], plus what a host waits on. */
@@ -139,6 +141,7 @@ export function processAgents(runner: AgentRunner, onEnd: (agentId: string, end:
         }),
       )
       await rec?.idle()
+      runner.cleanup?.()
     },
     async stopLeftovers() {
       if (!rec) return []
