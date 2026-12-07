@@ -697,9 +697,9 @@ is below, `branch`, `tag`, `switch`, `checkout`, `fetch`, `pull`, `init`, `clone
 
 - `push` to `main` or `master`, a forced push (`-f`, `--force`, `+branch`), a delete or mirror push, a push
   without a named branch (and `send-pack`, `http-push`, `receive-pack`);
-- moving `main` or `master` (`branch`, `update-ref`, `symbolic-ref` that names them);
-- being on `main` or `master` (`checkout` or `switch` onto it, `-b`/`-B`/`-c`/`-C`/`--force-create` naming it, or
-  `--ignore-other-worktrees` with it); `git checkout main -- <file>`, `--detach main` and other branches are fine;
+- any git command that is not read-only and has a word naming `main` or `master` (`checkout`, `switch`, `merge`,
+  `rebase`, `branch`, `update-ref`...); paths after `--` (with `checkout main -- <file>`), the value of `--source`/`-s`,
+  `--detach main`, reads like `log main..HEAD` and other branches (`origin/main`) are fine;
 - `git config` that writes (`--get`, `--list` and `-l` are fine), and any alias (`git config alias.x`, `-c alias.x`);
 - `stash` and `worktree`;
 - `core.hooksPath` (as `-c` or in `config`), `GIT_*` settings before git, other git options before the command

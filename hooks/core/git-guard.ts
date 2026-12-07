@@ -73,30 +73,6 @@ function errandBad(sub: string, args: string[]): string | undefined {
       if (dst !== undefined && DEFAULT_BRANCHES.has(branchName(dst))) return `git ${sub} into the default branch`
     }
   }
-  // checkout and switch: never be on main or master (a commit there moves it), never reset it (-B, -C), and never
-  // check it out past another worktree (--ignore-other-worktrees). A detached HEAD and `checkout main -- <file>` are fine.
-  if (sub === 'checkout' || sub === 'switch') {
-    const end = args.indexOf('--')
-    const before = end < 0 ? args : args.slice(0, end)
-    const pos: string[] = []
-    let detach = false, ignore = false, created = false
-    for (let i = 0; i < before.length; i++) {
-      const a = before[i]!
-      if (a === '--detach' || a === '-d') detach = true
-      else if (a.startsWith('--') && (longStart(a, 'ignore-other-worktrees'))) ignore = true
-      else if (a.startsWith('--') && (longStart(a, 'force-create') || longStart(a, 'create') || a.startsWith('--orphan'))) {
-        created = true
-        const v = a.includes('=') ? a.slice(a.indexOf('=') + 1) : before[++i]
-        if (v !== undefined && DEFAULT_BRANCHES.has(branchName(v))) return `git ${sub} onto the default branch`
-      } else if (/^-[bBcC]/.test(a)) {
-        created = true
-        const v = a.length > 2 ? a.slice(2) : before[++i]
-        if (v !== undefined && DEFAULT_BRANCHES.has(branchName(v))) return `git ${sub} onto the default branch`
-      } else if (!a.startsWith('-')) pos.push(a)
-    }
-    if (ignore && pos.some(w => DEFAULT_BRANCHES.has(branchName(w)))) return `git ${sub} --ignore-other-worktrees on the default branch`
-    if (!detach && !created && end < 0 && pos[0] !== undefined && DEFAULT_BRANCHES.has(branchName(pos[0]))) return `git ${sub} onto the default branch`
-  }
   if (sub === 'config' && args.some(a => /alias\./i.test(a))) return 'git config alias (it can hide a push)'
   if (['branch', 'update-ref', 'symbolic-ref'].includes(sub) && words.some(w => DEFAULT_BRANCHES.has(branchName(w)))) return `git ${sub} on the default branch`
   return undefined
@@ -113,7 +89,26 @@ const CONFIG_READ = new Set(['--get', '--get-all', '--get-regexp', '--list', '-l
 function workerBad(sub: string, args: string[]): string | undefined {
   if (['stash', 'worktree', 'send-pack', 'http-push', 'receive-pack'].includes(sub)) return `git ${sub}`
   if (sub === 'config' && !(args.some(a => a.startsWith('-') && CONFIG_READ.has(a)) || args[0] === 'get' || args[0] === 'list')) return 'git config'
-  return errandBad(sub, args) && `git ${sub}`
+  if (errandBad(sub, args)) return `git ${sub}`
+  // one blunt rule: no word names main or master (a path after -- of checkout and restore, --source's value and
+  // `--detach <branch>` don't count; a branch before the -- does)
+  const end = sub === 'checkout' || sub === 'restore' ? args.indexOf('--') : -1
+  const words = end < 0 ? args : args.slice(0, end)
+  // `checkout main -- a.ts` takes main as the tree to read a.ts from; `checkout main --` switches to it
+  const detach = (sub === 'checkout' || sub === 'switch') && words.some(a => a === '--detach' || a === '-d') || (sub === 'checkout' && end >= 0 && end < args.length - 1)
+  const names = (w: string) => DEFAULT_BRANCHES.has(branchName(w))
+  for (let i = 0; i < words.length; i++) {
+    const a = words[i]!
+    if (a === '-s' || a === '--source') { i++; continue }
+    if (a.startsWith('-')) {
+      const v = /^--[^=]+=(.*)$/.exec(a)?.[1] ?? /^-[bBcC](.+)$/.exec(a)?.[1]
+      if (v !== undefined && !/^--source=/.test(a) && names(v)) return `git ${sub} naming main or master (workers never change or switch onto them)`
+      continue
+    }
+    const creates = /^(-[bBcC]|--(force-)?create|--orphan)$/.test(words[i - 1] ?? '')
+    if (names(a) && (creates || !detach)) return `git ${sub} naming main or master (workers never change or switch onto them)`
+  }
+  return undefined
 }
 
 /** Whether option word `a` is `--<name>` or a start of it (git takes `--upd` for `--update-refs`). */
@@ -592,9 +587,11 @@ export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | unde
  */
 const WORKER_NODE = [
   'stash:*', 'worktree:*', 'send-pack:*', 'http-push:*', 'receive-pack:*', 'config:*',
-  ...['main', 'master'].flatMap(n => [`push *${n}`, `push *${n} *`, ...['fetch', 'pull'].flatMap(c => [`${c} *:${n}`, `${c} *:${n} *`, `${c} *:refs/heads/${n}`, `${c} *:refs/heads/${n} *`]), `branch *${n}*`, `update-ref *${n}*`, `symbolic-ref *${n}*`,
-    ...['checkout', 'switch'].flatMap(c => [`${c} ${n}`, ...['-b', '-B', '-c', '-C', '--force-create'].flatMap(o => [`${c} ${o} ${n}`, `${c} ${o} ${n} *`])])]),
-  ...['checkout', 'switch'].flatMap(c => [`${c} --ignore-other-worktrees*`, `${c} * --ignore-other-worktrees*`]),
+  // a word that is main or master after the command (can't be told apart here: `checkout main -- a.ts`, `--source main`, `--detach main`, which workerBad allows)
+  ...['checkout', 'switch', 'branch', 'rebase', 'merge', 'reset', 'update-ref', 'symbolic-ref', 'cherry-pick', 'revert', 'restore', 'tag', 'push', 'pull', 'fetch']
+    .flatMap(c => ['main', 'master', 'refs/heads/main', 'refs/heads/master'].flatMap(n => [`${c} ${n}`, `${c} ${n} *`, `${c} * ${n}`, `${c} * ${n} *`])),
+  // a refspec into main or master (`push origin HEAD:main`, `fetch . HEAD:main`)
+  ...['main', 'master'].flatMap(n => ['push', 'fetch', 'pull'].flatMap(c => [`${c} *:${n}`, `${c} *:${n} *`, `${c} *:refs/heads/${n}`, `${c} *:refs/heads/${n} *`])),
   ...['-f*', '--force*', '+*', '--delete*', '-d*', '--mirror*', '--all*', '--prune*'].flatMap(o => [`push ${o}`, `push * ${o}`]),
 ]
 
