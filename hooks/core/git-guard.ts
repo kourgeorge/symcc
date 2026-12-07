@@ -73,6 +73,30 @@ function errandBad(sub: string, args: string[]): string | undefined {
       if (dst !== undefined && DEFAULT_BRANCHES.has(branchName(dst))) return `git ${sub} into the default branch`
     }
   }
+  // checkout and switch: never be on main or master (a commit there moves it), never reset it (-B, -C), and never
+  // check it out past another worktree (--ignore-other-worktrees). A detached HEAD and `checkout main -- <file>` are fine.
+  if (sub === 'checkout' || sub === 'switch') {
+    const end = args.indexOf('--')
+    const before = end < 0 ? args : args.slice(0, end)
+    const pos: string[] = []
+    let detach = false, ignore = false, created = false
+    for (let i = 0; i < before.length; i++) {
+      const a = before[i]!
+      if (a === '--detach' || a === '-d') detach = true
+      else if (a.startsWith('--') && (longStart(a, 'ignore-other-worktrees'))) ignore = true
+      else if (a.startsWith('--') && (longStart(a, 'force-create') || longStart(a, 'create') || a.startsWith('--orphan'))) {
+        created = true
+        const v = a.includes('=') ? a.slice(a.indexOf('=') + 1) : before[++i]
+        if (v !== undefined && DEFAULT_BRANCHES.has(branchName(v))) return `git ${sub} onto the default branch`
+      } else if (/^-[bBcC]/.test(a)) {
+        created = true
+        const v = a.length > 2 ? a.slice(2) : before[++i]
+        if (v !== undefined && DEFAULT_BRANCHES.has(branchName(v))) return `git ${sub} onto the default branch`
+      } else if (!a.startsWith('-')) pos.push(a)
+    }
+    if (ignore && pos.some(w => DEFAULT_BRANCHES.has(branchName(w)))) return `git ${sub} --ignore-other-worktrees on the default branch`
+    if (!detach && !created && end < 0 && pos[0] !== undefined && DEFAULT_BRANCHES.has(branchName(pos[0]))) return `git ${sub} onto the default branch`
+  }
   if (sub === 'config' && args.some(a => /alias\./i.test(a))) return 'git config alias (it can hide a push)'
   if (['branch', 'update-ref', 'symbolic-ref'].includes(sub) && words.some(w => DEFAULT_BRANCHES.has(branchName(w)))) return `git ${sub} on the default branch`
   return undefined
@@ -568,7 +592,9 @@ export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | unde
  */
 const WORKER_NODE = [
   'stash:*', 'worktree:*', 'send-pack:*', 'http-push:*', 'receive-pack:*', 'config:*',
-  ...['main', 'master'].flatMap(n => [`push *${n}`, `push *${n} *`, ...['fetch', 'pull'].flatMap(c => [`${c} *:${n}`, `${c} *:${n} *`, `${c} *:refs/heads/${n}`, `${c} *:refs/heads/${n} *`]), `branch *${n}*`, `update-ref *${n}*`, `symbolic-ref *${n}*`]),
+  ...['main', 'master'].flatMap(n => [`push *${n}`, `push *${n} *`, ...['fetch', 'pull'].flatMap(c => [`${c} *:${n}`, `${c} *:${n} *`, `${c} *:refs/heads/${n}`, `${c} *:refs/heads/${n} *`]), `branch *${n}*`, `update-ref *${n}*`, `symbolic-ref *${n}*`,
+    ...['checkout', 'switch'].flatMap(c => [`${c} ${n}`, ...['-b', '-B', '-c', '-C', '--force-create'].flatMap(o => [`${c} ${o} ${n}`, `${c} ${o} ${n} *`])])]),
+  ...['checkout', 'switch'].flatMap(c => [`${c} --ignore-other-worktrees*`, `${c} * --ignore-other-worktrees*`]),
   ...['-f*', '--force*', '+*', '--delete*', '-d*', '--mirror*', '--all*', '--prune*'].flatMap(o => [`push ${o}`, `push * ${o}`]),
 ]
 

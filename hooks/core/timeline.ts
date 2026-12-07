@@ -56,7 +56,14 @@ export type TimelineFacts = Omit<SymccTimelineEntry, 'at' | 'kind' | 'text'> & T
  * T-1079: who wrote a timeline line, saved with it. `agent`: the name the agent ran under ("symcc-T-3", "symcc-T-3-checker");
  * `by`: 'worker' or 'you' where the kind alone doesn't say (see timelineActor); `report`: a checker line's saved full report (a file).
  */
-export type TimelineWho = { agent?: string; by?: 'worker' | 'you' | 'lead' | 'symcc'; report?: string }
+export type TimelineWho = { agent?: string; by?: 'worker' | 'you' | 'lead' | 'symcc'; report?: string; from?: 'board' }
+
+/** T-1529: the timeline kinds an owner's answer writes (an answer, a git or a file Allow / Don't allow). */
+export const OWNER_ANSWER_KINDS: readonly string[] = ['answer', 'git-allowed', 'git-refused', 'files-widened', 'files-refused']
+
+/** T-1529: `timeline` with `from: 'board'` on its answer entries after the first `before` ones (the owner answered on the board). */
+export const markFromBoard = (timeline: readonly TimelineEntry[] | undefined, before: number): TimelineEntry[] =>
+  (timeline ?? []).map((e, i) => (i >= before && OWNER_ANSWER_KINDS.includes(e.kind) ? { ...e, from: 'board' as const } : e))
 
 /** "try 2: <body>" as an entry to add, with its `try` fact; `facts` adds the rest. */
 export const tryEntry = (t: Pick<SymccTask, 'role' | 'attempts'>, kind: TimelineKind, body: string, facts: TimelineFacts = {}): TimelineAdd => [kind, `${tryLabel(t)}: ${body}`, { try: Number(t.attempts) || 0, ...facts }]
