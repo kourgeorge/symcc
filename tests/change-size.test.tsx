@@ -129,3 +129,10 @@ test('T-1351: the change worker prompt asks for a Result line', () => {
   expect(TEXT).toContain('"Result: partial"')
   expect(TEXT).toContain('"Result: blocked"')
 })
+
+test('T-1502: the change worker prompt says to check each "Done when" item once, before the Result line', () => {
+  const sentence = 'go through the task\'s "Done when" one item at a time'
+  expect(TEXT).toContain(sentence)
+  expect(TEXT.split(sentence).length).toBe(2)
+  expect(TEXT.indexOf(sentence)).toBeLessThan(TEXT.indexOf('"Result: done"'))
+})
