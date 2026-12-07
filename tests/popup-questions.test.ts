@@ -652,3 +652,53 @@ test('T-1490: a long git request shows in the pop-up and the lead\'s text with i
   }
   expect(a.allow).toBe(true)
 })
+
+test('T-1504: a pop-up for a task the board already answered (or that is done) is not opened and adds no Q-n', async () => {
+  const q = [ask('T-1 wants to run `git push`. Allow it?', ['Allow', "Don't allow"], { header: 'T-1' })]
+  const git = { command: 'git push', reason: 'git push' }
+  const files = { asked_files: ['b.ts'] }
+  const cases: [string, Record<string, unknown>][] = [
+    ['git allowed, now todo', { status: 'todo', git }],
+    ['git allowed, now doing', { status: 'doing', git }],
+    ['file request allowed', { status: 'todo', ...files }],
+    ['done', { status: 'done' }],
+  ]
+  for (const [name, extra] of cases) {
+    const w = world()
+    // the board answer already cleared the ask: the task has no question any more
+    await waitingTask(w.host as never, { status: extra.status })
+    const d = dialog()
+    const out = (await popupCall(w.host, undefined, { questions: q }, d.open, w.notice)) as { result: { answers: Record<string, string> }; context: string[] }
+    expect(`${name} ${d.calls()}`).toBe(`${name} 0`)
+    expect(out.context[0]).toContain("T-1 doesn't wait for the owner any more")
+    expect(out.result.answers[q[0]!.question]).toContain('symcc board task T-1')
+    expect(openQuestions(w.board()).length).toBe(0)
+    expect(w.notices).toEqual([])
+  }
+})
+
+test('T-1504: a pop-up for a task that still waits opens as before; one with no task header too', async () => {
+  const w = world()
+  await waitingTask(w.host as never, { question: 'red or blue?', options: ['Red', 'Blue'] })
+  const d = dialog()
+  void popupCall(w.host, undefined, { questions: [ask('T-1 asks: red or blue?', ['Red', 'Blue'], { header: 'T-1' })] }, d.open, w.notice)
+  await pause(0)
+  expect(d.calls()).toBe(1)
+  expect(w.notices).toEqual(['or answer on the board (T-1)'])
+
+  const w2 = world()
+  const d2 = dialog()
+  void popupCall(w2.host, undefined, { questions: [ask('Which color?', ['Red', 'Blue'])] }, d2.open, w2.notice)
+  await pause(0)
+  expect(d2.calls()).toBe(1)
+  expect(openQuestions(w2.board()).map(x => x.id)).toEqual(['Q-1'])
+
+  // mixed: the gone task's question adds no Q-n, the other is linked as usual
+  const w3 = world()
+  await waitingTask(w3.host as never, { status: 'todo' })
+  const d3 = dialog()
+  void popupCall(w3.host, undefined, { questions: [ask('T-1 gone?', ['A', 'B'], { header: 'T-1' }), ask('Which color?', ['Red', 'Blue'])] }, d3.open, w3.notice)
+  await pause(0)
+  expect(d3.calls()).toBe(1)
+  expect(openQuestions(w3.board()).map(x => x.text)).toEqual(['Which color?'])
+})

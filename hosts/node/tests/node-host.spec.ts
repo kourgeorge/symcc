@@ -4,9 +4,9 @@
 // shows it done. Also: hosts/node/ never imports Claude Code or hooks/claude/, and the claude -p runner's flags and
 // result reader.
 import { joinedText, partsFilesNamed } from '../../../hooks/core/board-parts'
-import { test, expect } from 'bun:test'
+import { test, expect, spyOn } from 'bun:test'
 import { readFile, readdir, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { spawn } from 'node:child_process'
+import * as childProcess from 'node:child_process'
 import { runCommand, PLUGIN_ROOT } from '../host'
 import { claudePermissions, claudeResult, editRule, claudeRunner } from '../../../hooks/process/claude-runner'
 import { withBasePrompt, processAgents, type AgentRunner } from '../../../hooks/process/agents'
@@ -33,6 +33,31 @@ import { SYMCC_WORDS } from '../../../hooks/host'
 import { scoutPrompt } from '../../../hooks/core/scouts'
 import { tryCost, tryTokens } from '../../../hooks/core/runs'
 import { DEBRIEF_TEXT } from '../../../hooks/core/org-mem'
+
+test('background helpers hide Windows consoles and preserve command output and status', async () => {
+  const command = spyOn(childProcess, 'spawn')
+  const helper = spyOn(childProcess, 'spawnSync')
+  try {
+    const result = await runCommand([process.execPath, '-e', 'console.log("out"); console.error("err"); process.exit(7)'])
+    expect(result).toEqual({ exitCode: 7, stdout: 'out\n', stderr: 'err\n' })
+    nodeProcesses.self()
+    const timeout = await runCommand([process.execPath, '-e', 'setTimeout(() => {}, 30_000)'], { timeoutMs: 100 })
+    expect(timeout.exitCode).toBe(124)
+
+    const posix = process.env.OS !== 'Windows_NT'
+    expect(command.mock.calls.length).toBe(2)
+    for (const [, , options] of command.mock.calls) {
+      expect(options.windowsHide).toBe(true)
+      expect(options.detached).toBe(posix)
+      expect(options.stdio).toEqual(['ignore', 'pipe', 'pipe'])
+    }
+    expect(helper.mock.calls.map(([exe, , options]) => [exe, options.windowsHide]))
+      .toEqual(posix ? [['ps', true]] : [['ps', true], ['taskkill', true]])
+  } finally {
+    command.mockRestore()
+    helper.mockRestore()
+  }
+})
 
 test('T-1455: the Node host runs commands through withWindowsTools: mv goes to Git usr\\bin on win32, unchanged elsewhere', async () => {
   const GIT = 'C:\\Program Files\\Git'
@@ -559,7 +584,7 @@ test('T-669: a Bun Worker started seconds after the process names this process w
 }, 30_000)
 
 test('T-669: a dead pid is gone at once; when ps fails, self() names no holder and alive() can not tell', async () => {
-  const child = spawn('sh', ['-c', 'exit 0'], { stdio: ['ignore', 'ignore', 'ignore'] })
+  const child = childProcess.spawn('sh', ['-c', 'exit 0'], { stdio: ['ignore', 'ignore', 'ignore'] })
   await new Promise<void>(r => child.on('close', () => r()))
   let asked = 0
   const broken = nodeProcessesWith({
@@ -597,7 +622,7 @@ test('T-659: the Node host names this process as a board lock holder, and tells 
   // the same pid, started at another time: someone else now
   expect(await nodeProcesses.alive({ pid: me.pid, started: me.started - 3_600_000 })).toBe(false)
   // a process that ended (and was reaped)
-  const child = spawn('sh', ['-c', 'exit 0'], { stdio: ['ignore', 'ignore', 'ignore'] })
+  const child = childProcess.spawn('sh', ['-c', 'exit 0'], { stdio: ['ignore', 'ignore', 'ignore'] })
   await new Promise<void>(r => child.on('close', () => r()))
   expect(await nodeProcesses.alive({ pid: child.pid!, started: Date.now() })).toBe(false)
 
@@ -641,7 +666,7 @@ test('T-474: a worker process left running by a CLI that was killed is in the re
     // T-588: it runs with its cwd in a subfolder, yet its record goes next to board.json (the project folder), so the run
     // below from the top folder finds it
     await mkdir(`${repo}/sub`, { recursive: true })
-    const tick = spawn('bun', [MAIN, '--root', repo, '--claude', FAKE, 'tick'], { cwd: `${repo}/sub`, env: { ...process.env, FAKE_SLEEP: '600', FAKE_PID: pidFile }, stdio: ['ignore', 'ignore', 'ignore'] })
+    const tick = childProcess.spawn('bun', [MAIN, '--root', repo, '--claude', FAKE, 'tick'], { cwd: `${repo}/sub`, env: { ...process.env, FAKE_SLEEP: '600', FAKE_PID: pidFile }, stdio: ['ignore', 'ignore', 'ignore'] })
     const tickClosed = new Promise<void>(r => tick.on('close', () => r()))
     let group = 0
     for (const end = Date.now() + 120_000; !group && Date.now() < end; await new Promise<void>(r => void setTimeout(r, 100))) {
@@ -707,7 +732,7 @@ test('T-474: processAgents records a process while it runs, and stopLeftovers le
 test('T-474: a recorded pid now used by another program, or by the same program started at another time, is not stopped', async () => {
   const dir = await mkdtemp('/tmp/symcc-node-reuse-')
   // an unrelated process that leads its own group and has "claude" only in an argument
-  const other = spawn('sh', ['-c', 'sleep 30; true', 'x', '/Users/me/.claude/plugins/thing'], { detached: true, stdio: ['ignore', 'ignore', 'ignore'] })
+  const other = childProcess.spawn('sh', ['-c', 'sleep 30; true', 'x', '/Users/me/.claude/plugins/thing'], { detached: true, stdio: ['ignore', 'ignore', 'ignore'] })
   try {
     const pid = other.pid ?? 0
     expect(pid).toBeGreaterThan(1)

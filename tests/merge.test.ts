@@ -4,7 +4,8 @@ import { checkAndMerge, alreadyMerged } from '../hooks/app/review'
 import { changedFiles, changesText, ownerEdits } from '../hooks/app/changes'
 import { isTaskCommit } from '../hooks/core/commits'
 import { hideSecrets } from '../hooks/core/org-mem'
-import { notProseText } from '../hooks/core/checker'
+import { notProseText, isCheckerAsk } from '../hooks/core/checker'
+import { makeAsk, asksAllow } from '../hooks/core/questions'
 import { YOUR_EDITS } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
 import { joinedText } from '../hooks/core/board-parts'
@@ -2284,6 +2285,39 @@ test('ask refuses a done or dropped task and leaves it as it is', async () => {
     expect(t.status).toBe(status)
     expect(t.ask).toBeUndefined()
   }
+})
+
+test('T-1500: ask on a task that waits on a file request, a git request or the checker is refused and changes nothing', async () => {
+  const checkerText = 'T-1 was sent back twice by the checker: it is wrong. Merge as is / Keep fixing / Drop'
+  const asks = [
+    makeAsk('symcc', 'T-1 needs b.ts. Allow them?', ISO, { files: ['b.ts'] }),
+    makeAsk('symcc', 'T-1 wants to run git foo. Allow it?', ISO, { git: { command: 'git foo', reason: 'why' } }),
+    makeAsk('symcc', checkerText, ISO, { options: ['Merge as is', 'Keep fixing', 'Drop'] }),
+  ]
+  for (const ask of asks) {
+    const w = world()
+    const [b] = boardWith('auto', [], { status: 'waiting', ask })
+    await saveBoard(w.$, b)
+    const err = await runTool(w.$, 'ask', { task: 'T-1', question: 'other?' }).then(() => null, (e: Error) => e.message)
+    expect(err!.startsWith('T-1 already waits for the owner on: ')).toBe(true)
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('waiting')
+    expect(t.ask).toEqual(ask)
+    expect(asksAllow(t.ask)).toBe(asksAllow(ask))
+    expect(isCheckerAsk(t.ask!.text)).toBe(ask.text === checkerText)
+  }
+})
+
+test('T-1500: ask on a task that waits on the lead\'s own question replaces it; a doing task still works', async () => {
+  const w = world()
+  const [b] = boardWith('auto', [], { status: 'waiting', ask: makeAsk('lead', 'old?', ISO) })
+  await saveBoard(w.$, b)
+  expect(await runTool(w.$, 'ask', { task: 'T-1', question: 'new?' })).toBe('T-1 now waits for the owner')
+  expect(find(await load(w.$), 'T-1')!.ask!.text).toBe('new?')
+  const w2 = world()
+  const [b2] = boardWith('auto', [], { status: 'doing' })
+  await saveBoard(w2.$, b2)
+  expect(await runTool(w2.$, 'ask', { task: 'T-1', question: 'q?' })).toBe('T-1 now waits for the owner')
 })
 
 test('T-732: ask on a to-do task writes a timeline line the stats read as waiting for you', async () => {

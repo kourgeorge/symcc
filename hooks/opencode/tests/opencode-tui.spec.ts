@@ -1883,7 +1883,11 @@ test('T-562: the Settings tab opens the Roles and Task types pages from view.jso
   // general can't be turned off; the checker role says the checker setting runs it; a broken one can only be fixed
   expect(panelKeys(f, 'role:general', 'settings')).toEqual([])
   expect(panelLines(f, { tab: 'settings', opened: 'role:checker', cursor: 0 }, NOW, 200).lines.map(lineText).some(x => x.includes('the checker setting runs it (Settings → checker, now on)'))).toBe(true)
-  expect(panelLines(f, { tab: 'settings', opened: 'role:oops', cursor: 0 }, NOW, 140).lines.map(lineText)).toContain('Fix the file by hand: .symcc/roles/oops.md.')
+  const oops = panelLines(f, { tab: 'settings', opened: 'role:oops', cursor: 0 }, NOW, 140).lines.map(lineText)
+  expect(oops).toContain('Fix the file by hand: .symcc/roles/oops.md.')
+  // T-1506: a role file that can't be read shows only why, its buttons and its file: no model, skills, tools or checklist
+  expect(['Model', 'Skills', 'Tools', 'Checklist', 'Body'].filter(h => oops.includes(h))).toEqual([])
+  expect(oops).toContain('File')
   // the Kinds page and a kind's page
   const kinds = panelLines(f, { tab: 'settings', opened: 'kinds', cursor: 0 }, NOW, 140)
   expect(kinds.ids).toEqual(['kind:change', 'kind:bug'])
@@ -1891,6 +1895,11 @@ test('T-562: the Settings tab opens the Roles and Task types pages from view.jso
   expect(bug).toContain('bug · replaced')
   expect(bug).toContain('Body')
   expect(bug).toContain('  Fix it, with a test.')
+  expect(bug.some(x => x === 'Checklist' || x === 'Model')).toBe(false)
+  // T-1506: a kind with no body says (none) under Body
+  const noBody: ViewFile = { ...f, view: { ...f.view, kinds: f.view.kinds!.map(k => (k.name === 'change' ? { ...k, text: '' } : k)) } }
+  const change = panelLines(noBody, { tab: 'settings', opened: 'kind:change', cursor: 0 }, NOW, 140).lines.map(lineText)
+  expect(change[change.indexOf('Body') + 1]).toBe('  (none)')
   expect(panelKeys(f, 'kind:bug', 'settings').map(k => k.word)).toEqual(['edit', 'turn off', 'reset to built-in', 'back'])
   expect(panelKeys(f, 'kind:change', 'settings').map(k => k.word)).toEqual(['edit', 'back'])
   // a role that left the view has no page

@@ -141,12 +141,11 @@ export const NEW_OPEN_MS = 15_000
 /** The page id of the built-in prompt role `role` goes in: "prompt:tester:change". */
 export const rolePromptId = (role: string, kind: RolePromptKind) => `prompt:${role}:${kind}`
 
-/** The buttons of a role's or kind's page, in Claude Code's order (T-685, T-706): Back, Edit (e; not a file that can't
- *  be read), See the prompt (a role, p), Turn off or Turn on (o), Reset to built-in (r), Remove (d; it asks first). */
-export const defButtons = (list: DefList, d: ViewDef): PanelButton[] => [
+/** The buttons of a kind's page or of a role or kind file that can't be read, in Claude Code's order (T-685, T-706):
+ *  Back, Edit (e; not a file that can't be read), Turn off or Turn on (o), Reset to built-in (r), Remove (d; it asks first). */
+export const defButtons = (d: ViewDef): PanelButton[] => [
   BACK_BUTTON,
   ...(!d.broken ? [{ label: 'Edit', hit: { key: 'e' as const } }] : []),
-  ...(list === 'roles' && !d.broken ? [{ label: 'See the prompt', hit: { key: 'p' as const } }] : []),
   ...(d.canOff ? [{ label: d.off ? 'Turn on' : 'Turn off', hit: { key: 'o' as const } }] : []),
   ...(d.canReset ? [{ label: 'Reset to built-in', hit: { key: 'r' as const } }] : []),
   ...(d.canRemove ? [{ label: 'Remove', hit: { key: 'd' as const } }] : []),
@@ -225,16 +224,15 @@ export function defsList(f: ViewFile, list: DefList, cursor: number, w: number):
   return { ...b, ids, selected, head: 3 }
 }
 
-/** One role's or kind's page: its name, where it comes from and whether it is off, what it is for; a role's model,
- *  skills and tools; its checklist (a role) or body (a kind); its file. A file that can't be read says why. */
+/** A role's page (rolePage), or here a kind's page or a role or kind file that can't be read: its name, where it comes
+ *  from and whether it is off, what it is for; a kind's body; its file. A file that can't be read says why. */
 export function defPage(f: ViewFile, list: DefList, x: ViewDef, w: number): Body {
   if (list === 'roles' && !x.broken) return rolePage(f, x, w)
   const b = bodyMaker()
-  const role = list === 'roles'
   // T-685: its title and what it is, then its buttons (as Claude Code's page), all staying at the top
   let head = 0
   const buttons = () => {
-    for (const l of buttonLines(defButtons(list, x), w)) b.add(l)
+    for (const l of buttonLines(defButtons(x), w)) b.add(l)
     head = b.lines.length
   }
   if (x.broken) {
@@ -245,22 +243,11 @@ export function defPage(f: ViewFile, list: DefList, x: ViewDef, w: number): Body
     b.add([{ text: x.name, color: x.off ? 'inactive' : 'claude', bold: true }, { text: ` · ${sourceLabel(x.source as DefSource, x.off)}`, color: x.off ? 'warning' : 'inactive' }])
     if (x.description) for (const l of wrapSegs([{ text: x.description, color: 'text', bold: true }], w)) b.add(l)
     if (x.warning) b.add([{ text: x.warning, color: 'warning' }])
-    if (role && isCheckerRole(x.name)) for (const l of wrapSegs([{ text: `never a task's role, and not turned on or off here: the checker setting runs it (Settings → checker, now ${checkerOn(f.view) ? 'on' : 'off'})`, color: 'inactive' }], w)) b.add(l)
     buttons()
-    const section = (title: string, value: string, none: string) => {
-      b.blank()
-      b.heading(title)
-      b.add([{ text: `  ${value || none}`, color: value ? 'text' : 'inactive' }])
-    }
-    if (role) {
-      section('Model', x.model ?? '', "(none: the session's model)")
-      section('Skills', (x.skills ?? []).join(', '), '(none)')
-      section('Tools', (x.tools ?? []).join(', '), '(none: the base tools only)')
-    }
     b.blank()
-    b.heading(role ? 'Checklist' : 'Body')
+    b.heading('Body')
     if (x.text.trim()) for (const l of textLines(x.text.trim(), 'text', w)) b.add(l)
-    else b.add([{ text: role ? '  (none: a plain worker)' : '  (none)', color: 'inactive' }])
+    else b.add([{ text: '  (none)', color: 'inactive' }])
   }
   b.blank()
   b.heading('File')

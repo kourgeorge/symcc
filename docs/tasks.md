@@ -661,7 +661,7 @@ with a picture.
 | 8 | Checker → plugin | Its last line is `OK`, or a final block: a line `Problems:` and then one `- ` line per problem (optional `Learned:` lines may follow). Any other text is read as problems too, except two cases. A checker symcc stopped, or whose whole answer is just `stopped`, is replaced. An empty answer, the exact line `Problems: none shown, but unfinished`, a time-out or a failed start is "no verdict" | `OK`: the task joins the merge queue. Problems: the report goes to a new worker as the next try (one of the `auto_retries`). Replaced: a fresh checker starts on the same try, with no send-back counted. No verdict: the task is tested, then waits for your review instead of merging |
 | 9 | Plugin → lead: the board update | One prompt starting `[symcc] Board update:` (details below) | The lead decides what happens next on the board and tells you in one line per task, or, for good news only, just writes the one line |
 | 10 | Plugin → lead: your own board actions | Short "Meanwhile (nothing to answer)" lines at the top of the next update, or attached to your next chat message if that comes first. At most 10 at a time; the rest wait | The lead takes them into account; it has nothing to answer |
-| 11 | Scout → lead | When a scout finds something (it answers `NOTHING` when not, and then nothing is sent): `Scout "<name>" found N things. Its report: …`, as a normal line in the board update. It reminds the lead that a finding is a rough idea: before adding a task, write it properly (files, a "Done when" line naming the test, role and kind), check the code, or put it in the backlog or add an investigation | The lead adds tasks, or tells you what matters, or ignores it |
+| 11 | Scout → lead | When a scout finds something (it answers `NOTHING` when not, and then nothing is sent): `Scout "<name>" found N things. Its report: …`, as a normal line in the board update. A long report is cut and the message names the file with the full report (`.symcc/reports/scouts/…`). It reminds the lead that a finding is a rough idea: before adding a task, write it properly (files, a "Done when" line naming the test, role and kind), check the code, or put it in the backlog or add an investigation | The lead adds tasks, or tells you what matters, or ignores it |
 | 12 | Lead → owner | A reply in the chat (one line per task, like `✓ T-5  merged   what it means`), the pop-up (AskUserQuestion in Claude Code), the question form (OpenCode) or numbered choices for a question, and the board's NEEDS YOU for a worker's question | You read it, answer in the chat or on the board; either answer goes to the same worker |
 
 After the merge queue (catch up with main, your test commands, review or merge) the plugin tells the
@@ -1015,7 +1015,7 @@ for the history.
 
 Each task has a role. The lead picks the one that fits; `general` (a plain worker) is the
 default. A role is one Markdown file: the top (front matter) says what the role is for and,
-if you like, which model, skills and tools it uses and whether it may change code; the rest is the checklist the worker follows.
+if you like, which model, skills and tools it uses and whether it may change code; the rest is the checklist the worker follows. Adding or editing a checklist is refused when it has more than 15 non-blank lines (long lists get followed less); a longer file you wrote by hand still loads.
 
 ```markdown
 ---
@@ -1078,6 +1078,12 @@ skills: [code-review]
 - Your own roles go in `.symcc/roles/<name>.md` in your project. A file with the same name as
   a built-in role replaces it; a new name adds a role. Names use letters, digits, `-` and `_`.
   Editing a built-in role through the lead first copies it there, then changes the copy.
+- Every change to your roles (add, edit, off, on, reset, remove) is kept in git in that folder, in its own small repo
+  (see them with `git -C .symcc/roles log`). Task types do the same in `.symcc/kinds`.
+- A checklist changes over time like this: when a worker finds a line of its role's checklist wrong, missing or a waste of
+  time, it may suggest one edit (add, replace or remove one line) in its report. The lead shows each worthwhile one to
+  you with Apply / Skip, and only on Apply edits the role, with the task and reason in the git message. Git keeps the
+  history, so any edit can be undone.
 - **Reset** removes your `.symcc/roles/<name>.md` for a built-in name, so the built-in role
   comes back. A role you added has no built-in to go back to: the lead removes it instead
   (after asking you).

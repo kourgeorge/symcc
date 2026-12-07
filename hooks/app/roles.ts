@@ -1,4 +1,4 @@
-import { type RoleDef, type RolePromptKind, parseRole, roleSkipReason, roleTools, migrateRoleText, ROLE_TOOL_WORDS, NEW_ROLE_TEMPLATE, mergeRoles, DEFAULT_ROLE, CHECKER_ROLE_TEXT, isCheckerRole, roleNameError, roleFileText, leadRolesText, leadRoleText, leadBrokenLine } from '../board'
+import { type RoleDef, type RolePromptKind, parseRole, roleSkipReason, roleTools, migrateRoleText, ROLE_TOOL_WORDS, NEW_ROLE_TEMPLATE, mergeRoles, DEFAULT_ROLE, CHECKER_ROLE_TEXT, isCheckerRole, roleNameError, roleFileText, checklistLengthError,leadRolesText, leadRoleText, leadBrokenLine } from '../board'
 import type { BrokenDef } from '../core/def-files'
 import { skippedRoles, S } from './state'
 import type { Host } from '../host'
@@ -10,7 +10,7 @@ import { type DefKind, loadDefs, defLists, manageDefs, newDefFile } from './def-
 // ---------------- worker roles ----------------
 
 /** What the lead's roles tool gets. */
-export type LeadRoleInput = { action?: unknown; name?: unknown; description?: unknown; model?: unknown; skills?: unknown; tools?: unknown; code?: unknown; checklist?: unknown }
+export type LeadRoleInput = { action?: unknown; name?: unknown; description?: unknown; model?: unknown; skills?: unknown; tools?: unknown; code?: unknown; checklist?: unknown; reason?: unknown }
 
 /** A roles tool `code` value: false (or "false", "no") makes a prose-only role, true (or "true", "yes") a normal one, anything else says nothing. */
 const codeOf = (v: unknown): boolean | undefined => (v === false || /^(false|no)$/i.test(String(v ?? '').trim()) ? false : v === true || /^(true|yes)$/i.test(String(v ?? '').trim()) ? true : undefined)
@@ -47,6 +47,8 @@ const ROLES: DefKind<RoleDef, LeadRoleInput> = {
     const tools = roleTools(listOf(a.tools) ?? [])
     if (typeof tools === 'string') return tools
     const model = typeof a.model === 'string' ? a.model.trim() : ''
+    const tooLong = typeof a.checklist === 'string' ? checklistLengthError(a.checklist) : ''
+    if (tooLong) return tooLong
     return { description, ...(model ? { model } : {}), skills: listOf(a.skills) ?? [], ...(tools.length ? { tools } : {}), ...(codeOf(a.code) === false ? { code: false as const } : {}), prompt: typeof a.checklist === 'string' ? a.checklist : '' }
   },
   edited(cur, a, description) {
@@ -55,6 +57,8 @@ const ROLES: DefKind<RoleDef, LeadRoleInput> = {
     const model = typeof a.model === 'string' ? a.model.trim() : cur.model ?? ''
     const skills = a.skills === undefined ? cur.skills : listOf(a.skills) ?? cur.skills
     const prompt = typeof a.checklist === 'string' ? a.checklist : cur.prompt
+    const tooLong = prompt.trim() !== cur.prompt.trim() ? checklistLengthError(prompt) : ''
+    if (tooLong) return tooLong
     const prose = codeOf(a.code) ?? cur.code ?? true
     return { description, ...(model ? { model } : {}), skills, ...(tools.length ? { tools } : {}), ...(cur.off ? { off: true } : {}), ...(prose === false ? { code: false as const } : {}), prompt }
   },

@@ -136,7 +136,7 @@ test('(g) the investigation and checker prompts get their sections too', () => {
   const q = fillPrompt('investigation', { ...v, ask_more: '' }, t)
   expect(headings(q)).toEqual(['Task T-7: Do it', "Why, in the owner's words", 'What to do', 'Where you work', 'Rules', "When you're done"])
   const c = buildPrompt({ kind: 'checker', task: t, values: { ...v, into: 'main', diff: 'D', changed_files: '  a.ts', tests: 'T' } })
-  expect(headings(c)).toEqual(['Task T-7: Do it', "Why, in the owner's words", 'What to do', 'What to look for', 'Where you work', 'Files it changed', 'Tests', 'The change', 'Rules', "When you're done"])
+  expect(headings(c)).toEqual(['Task T-7: Do it', "Why, in the owner's words", 'What to do', 'Where you work', 'Files it changed', 'Tests', 'The change', 'Rules', "When you're done"])
   expect(c).toContain('## The change\n\nThe change (from where it left main')
   // the Roles page lists the sections
   expect(promptSectionLines('change')[0]).toContain('who the agent is')
