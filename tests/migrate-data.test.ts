@@ -745,7 +745,8 @@ test('T-1484: a shape 3 board moves to shape 4 once, keeping its name and a task
   expect(saved.name).toBe('power-falcon')
   const t = (await load(w.host)).tasks.find(x => x.id === 'T-1')!
   expect(t.ask?.git).toEqual(git)
-  expect(t.git_allowed).toEqual(['git tag v1'])
+  // T-1490: T-1479's allowed commands had no folders, so they are dropped (an allowed command is bound to its folder now)
+  expect((t as { git_allowed?: unknown }).git_allowed).toBeUndefined()
   expect(backups(w).size).toBe(1)
   // moved once: the next run finds nothing old
   expect(await migrateIfOld(w.host)).toBe('')
