@@ -4701,8 +4701,8 @@ test("T-1053, T-1501: a worker has one git list in every folder (its own, /tmp, 
   workers.set('ag1', { task: 'T-1', worktree: wt5, branch: 'symcc/T-1', since: T0 })
   const bash = (command: string) => checkEdit(f.$, 'ag1', { command })
   const allowed = [
-    'git commit -am x', 'git add -A && git commit -m "x: why"', 'git merge main', 'git merge --no-edit symcc/T-7', 'git merge --abort', 'git merge --no-edit main 2>&1 | tail -20', 'git cherry-pick abc123',
-    'git revert --no-edit HEAD', 'git restore src/a.ts', 'git checkout -- src/a.ts', 'git reset --hard HEAD~1', 'git rebase main', 'git rebase -i HEAD~3', 'git rebase --abort', 'git bisect start', 'git rm -q old.ts', 'git clean -fd',
+    'git commit -am x', 'git add -A && git commit -m "x: why"', 'git merge --no-edit symcc/T-7', 'git merge --abort', 'git cherry-pick abc123',
+    'git revert --no-edit HEAD', 'git restore src/a.ts', 'git checkout -- src/a.ts', 'git reset --hard HEAD~1', 'git rebase origin/main', 'git rebase -i HEAD~3', 'git rebase --abort', 'git bisect start', 'git rm -q old.ts', 'git clean -fd',
     'git fetch', 'git fetch origin', 'git fetch --tags', 'git pull', 'git checkout-index -f -a', 'git format-patch -1 -o /tmp/p', 'git reflog',
     'git branch x', 'git switch -c x', 'git checkout x', 'git tag v1', 'git init', 'git clone https://x.test/r.git r', 'git gc', 'git push origin feat', 'git remote add o x', 'git rebase -x make HEAD~1', 'git bisect run make',
     `git -C ${wt5} log`, 'git -c user.name=x commit -m x', 'git config --get user.name', 'git config --list', 'git commit -m "cd /x"', 'git commit -m "it\'s odd"', 'git commit -m "a \\" b"',
@@ -4711,7 +4711,7 @@ test("T-1053, T-1501: a worker has one git list in every folder (its own, /tmp, 
   for (const command of allowed) expect([command, await bash(command)]).toEqual([command, undefined])
   const refused = [
     ['git push origin main', 'git push'], ['git push origin master', 'git push'], ['git push -f origin feat', 'git push'], ['git push origin +feat', 'git push'], ['git push --force-with-lease origin feat', 'git push'], ['git push --mirror', 'git push'],
-    ['git push', 'git push'], ['git branch -f main HEAD', 'git branch'], ['git update-ref refs/heads/main HEAD', 'git update-ref'], ['git symbolic-ref HEAD refs/heads/main', 'git symbolic-ref'],
+    ['git push', 'git push'], ['git branch -f main HEAD', 'git branch'], ['git update-ref refs/heads/main HEAD', 'git update-ref'], ['git symbolic-ref HEAD refs/heads/main', 'git symbolic-ref'], ['git merge main', 'git merge naming main or master (workers never change or switch onto them)'], ['git rebase main', 'git rebase naming main or master (workers never change or switch onto them)'],
     ['git config user.name x', 'git config'], ['git config --global user.name x', 'git config'], ['git config alias.p push', 'git config'], ['git -c core.hooksPath=/x commit', 'core.hooksPath'], ['git -c alias.p=push p', 'git -c alias (it can hide a push)'],
     ['git stash', 'git stash'], ['git stash pop', 'git stash'], ['git worktree add /tmp/y', 'git worktree'], ['GIT_DIR=/x git status', 'a GIT_ setting'], ['git --git-dir=/x commit -m x', "git's own folder"], ['git co other', 'git co'],
     ['sh -c "git update-ref refs/heads/main HEAD"', 'git update-ref'], ['/usr/libexec/git-core/git-update-ref refs/heads/main HEAD', 'git update-ref'],
@@ -8530,7 +8530,7 @@ test("T-1512: a worker's shell command is started in its own folder (inOwnFolder
   const [b0] = boardWith('auto', ['npm test'])
   const p = WORKER_PROMPT(b0.tasks[0]!, b0, WT)
   expect(p).not.toContain('start every Bash command with cd')
-  expect(p).toContain("Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push")
+  expect(p).toContain("Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master")
   expect(p).toContain("Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.")
 })
 
