@@ -1,5 +1,5 @@
 // Short timeline lines for things that stop or restart a task, or that the owner said.
-import type { SymccFailReason, SymccTimelineEntry, SymccRun, SymccTask } from '../../types'
+import type { SymccFailReason, SymccTimelineEntry, SymccTask } from '../../types'
 import { roleOf, tryLabel } from './roles'
 import { ellipsis, isObj, squash } from './text'
 

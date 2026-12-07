@@ -32,7 +32,6 @@ export function testSetsPage($: $, pane: PaneParts) {
   const redraw = () => $.ui.invalidate('ui.render')
   const say = (text: string) => void (text && $.ui.toast(S.N.toast(text)))
   const groups = testSetGroups(pane.v)
-  const view = pane.v
   const back = () => (resetTestSetsView(), redraw())
 
   // ---------------- the JSON box ----------------

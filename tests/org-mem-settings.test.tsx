@@ -370,9 +370,6 @@ const TOPIC_NOTES = [
   '',
 ].join('\n')
 
-/** A markdown text as VS Code shows it: links as their words, escapes and bold marks taken off. */
-const shown = (md: string) => md.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*/g, '').replace(/\\(.)/g, '$1')
-
 test('T-718: the terminal Live tab draws the org-mem section (header, 3 newest, topic counts) at 40 and 100 columns, nothing wider than the panel', async ($, on) => {
   stateOf(on, VIEW)
   fakeOrgMem(on, TOPIC_NOTES)

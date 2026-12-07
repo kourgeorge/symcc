@@ -8,8 +8,8 @@
 // the page itself shows no report text). It says when its last run ended on an API error or a refusal. No key hints.
 import type { SymccScout } from '../../../types'
 import { scoutRow, scoutFile, scoutHowTo, scoutListRows, type ScoutListRow, isNothing, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFindingsOf, findingsLine, findingsDefaultLine, FINDINGS_PICKS, scoutProjectsHint, scoutProjectsLine } from '../../board'
-import { runScoutNow, setScoutPaused, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlaceValue } from '../../app/scouts'
-import { cancelScoutEdit, saveScout, editScout, cycleScoutFindings, newScout } from '../../app/scout-edit'
+import { loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlaceValue } from '../../app/scouts'
+import { cancelScoutEdit, saveScout, cycleScoutFindings, newScout } from '../../app/scout-edit'
 import { S } from '../../app/state'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'

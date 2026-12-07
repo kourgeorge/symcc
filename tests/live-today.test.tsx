@@ -14,11 +14,10 @@ import { S } from '../hooks/app/state'
 import { viewTask } from '../hooks/core/board-parts'
 import { emptyBoard } from '../hooks/core/board-file'
 import { scoutRunsFile } from '../hooks/core/scouts'
-import { vsHref } from '../hooks/claude/ui/vscode'
 import { fakeHost, memoryFs } from './fake-host'
 import { inToday, todayAt } from './day-clock'
 import { PANE, T0, seedBoard } from './board-fixture'
-import { TODAY_BAR_START, TODAY_LINE_3, todayTasks, todayTeamOf } from './live-today-fixture'
+import { TODAY_LINE_3, todayTasks, todayTeamOf } from './live-today-fixture'
 import { oldTimelineFacts } from '../hooks/core/old-data'
 
 // T0 is 12:00 UTC: every time of the fixture is within today (UTC)

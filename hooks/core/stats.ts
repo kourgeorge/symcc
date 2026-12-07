@@ -350,8 +350,6 @@ export function countingText(r: StatsRange, counting: StatsCounting, asked: bool
 }
 
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '-')
-const avgDur = (xs: number[]) => (xs.length ? fmtDuration(mean(xs)!) : '-')
-const avgTok = (xs: number[]) => (xs.length ? fmtTokens(mean(xs)!) : '-')
 
 /** The widest a bar may be, in blocks. */
 export const BAR_WIDTH = 16

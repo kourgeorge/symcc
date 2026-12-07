@@ -1,4 +1,4 @@
-import { type Board, boardHealth, healthText, newFindings, symccOn } from '../board'
+import { type Board, boardHealth, healthText, newFindings } from '../board'
 import { S, onHere } from './state'
 import type { Host } from '../host'
 import { path } from './store'

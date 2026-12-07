@@ -11,7 +11,7 @@ import { withAgentExtra, find, patchTask, type Board, type BoardTask } from '../
 import { addSuggestions, suggestedText, DEBRIEF_MS, DEBRIEF_TEXT, LEARNED_ASK } from '../core/org-mem'
 import type { Host, HostTimer } from '../host'
 import { toolName } from './state'
-import { change, now } from './store'
+import { change } from './store'
 import { tellLead } from './tell'
 
 /** A debrief waiting for its answer: the agent's task and try, its time limit, and the report it handed back. */

@@ -1,5 +1,5 @@
 // The board panel's Settings view.
-import { SETTING_GROUPS, groupSummaryParts, isSettingPage, settingChoices, settingShown, settingRowText, settingRowRoom, settingsHelpOf, settingInfo, settingDots, settingsRuleWidth, groupHint, cantPlayNotify, type SettingsInput, type SettingName, type SettingPage, settingValue, viewAsBoard, parseSettingValue, settingsKeys, boxHint, pickHint, type RoleDef, mergeRoles, roleKeys, roleEditKeys, rolesKeys, rolePromptKeys, ROLE_PLACEHOLDERS, ROLE_SLOT, ROLE_PROMPTS, promptsOfRole, type RolePromptKind, type KindDef, mergeKinds, kindsKeys, findKind, isCheckerRole, checkerOn, canPickWorkflow } from '../../board'
+import { SETTING_GROUPS, groupSummaryParts, isSettingPage, settingChoices, settingShown, settingRowText, settingRowRoom, settingsHelpOf, settingInfo, settingDots, settingsRuleWidth, cantPlayNotify, type SettingsInput, type SettingName, type SettingPage, settingValue, viewAsBoard, parseSettingValue, settingsKeys, boxHint, pickHint, type RoleDef, mergeRoles, roleKeys, roleEditKeys, rolesKeys, rolePromptKeys, ROLE_PLACEHOLDERS, ROLE_SLOT, ROLE_PROMPTS, promptsOfRole, type RolePromptKind, type KindDef, mergeKinds, kindsKeys, findKind, isCheckerRole, checkerOn, canPickWorkflow } from '../../board'
 import { WORKFLOW_NAMES } from '../../core/workflows'
 import { type DefSource, type BrokenDef, defSource, sourceLabel, brokenNamed, brokenLabel } from '../../core/def-files'
 import { S } from '../../app/state'
@@ -288,7 +288,7 @@ function brokenRolePage($: $, pane: PaneParts, b: BrokenDef, builtIn: RoleDef[])
  *  role or task type (core's defLayout: the columns lined up, the description cut with "…", columns dropped when narrow; the
  *  cursor's line marked ❯), then "+ New role (n)" (or its name box) and the footer's keys. Enter opens a line; n and b
  *  are hidden Buttons (the key line says them). */
-function defTable($: $, pane: PaneParts, o: { noun: 'role' | 'kind'; rows: (DefRow & { warning?: string })[]; cols: readonly DefCol[]; naming: { name: string; error: string } | null; open: (name: string) => () => void; startNew: () => void; back: () => void; newBox: unknown; keys: ReturnType<typeof rolesKeys> }) {
+function defTable(pane: PaneParts, o: { noun: 'role' | 'kind'; rows: (DefRow & { warning?: string })[]; cols: readonly DefCol[]; naming: { name: string; error: string } | null; open: (name: string) => () => void; startNew: () => void; back: () => void; newBox: unknown; keys: ReturnType<typeof rolesKeys> }) {
   const { Box, Text, Button, C, header, footer } = pane
   const { noun, rows } = o
   const page = noun === 'role' ? 'roles' : 'kinds'
@@ -356,7 +356,7 @@ function defPage($: $, pane: PaneParts, o: { noun: 'role' | 'kind'; view: DefPag
       <Text color={C('text')}>{`  ${newDefText(noun)}`}</Text>
     </Button>
   )
-  return defTable($, pane, {
+  return defTable(pane, {
     noun,
     rows: o.rows,
     cols: o.cols,
@@ -508,7 +508,7 @@ function kindsPage($: $, pane: PaneParts, kinds: KindDef[], builtIn: KindDef[], 
  *  Enter on an empty edit box cancels it too; Back (b) goes to the board list. None of it needs Esc, which
  *  doesn't reach the panel from a text box. */
 export async function settingsPage($: $, pane: PaneParts) {
-  const { Box, Text, Button, Input, act, C, header, footer, heading } = pane
+  const { Box, Text, Button, Input, act, C, header, footer } = pane
   // every setting comes from the panel's view of the board (publish in lead.ts puts them there)
   const v = pane.v
   const { builtIn, project, broken } = await roleLists(claudeHost($))
@@ -683,7 +683,6 @@ export async function settingsPage($: $, pane: PaneParts) {
       {SETTING_GROUPS.flatMap((g, gi) => {
         const open = S.settingsOpen.includes(g.title)
         const sum = groupSummaryParts(g, viewAsBoard(v), stacked ? pane.width - 4 : pane.width - 4 - padWidth + g.title.length + 3, { roles: rolesCount, kinds: kindsCount })
-        const gKey = `group:${g.title}`
         const shortSum = stacked ? '' : sum.values.replace(/^ · /, '')
         const label = open ? `▾ ${g.title}` : `▸ ${sum.title}${sum.values}`
         return [

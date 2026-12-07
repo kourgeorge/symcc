@@ -283,7 +283,7 @@ export async function gitReady($: Host, b?: Board, repo = S.root): Promise<boole
     S.toldGit = 'ok'
   } else if (S.driving && S.toldGit !== s) {
     S.toldGit = s
-    tellLead($, s === 'no-git' ? noGitText(S.N.name, S.gitInstall) : setupAskText(s, S.N.name))
+    tellLead($, s === 'no-git' ? noGitText(S.N.name, S.gitInstall) : setupAskText(S.N.name))
   }
   return s === 'ok'
 }

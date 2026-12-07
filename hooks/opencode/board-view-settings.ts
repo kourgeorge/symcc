@@ -5,11 +5,11 @@ import {
   SETTING_GROUPS, isSettingPage, settingInfo, settingDots, settingsRuleWidth, settingRowText, settingRowRoom, settingsHelpOf, viewAsBoard, cantPlayNotify, groupSummaryParts, wrapSegs,
   type KeyHint, type SettingPage, type RoleDef, type DefEditField, roleEditKeys, defEditFields, roleTools, roleFileText, roleSkipReason, kindFileText, kindSkipReason,
   isCheckerRole, checkerOn, canPickWorkflow, roleNameError, kindNameError, leadScoutNameError, ROLE_PROMPTS, ROLE_SLOT, promptsOfRole, type RolePromptKind,
-  TEST_SETS_ABOUT, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT, testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId, testSetIds,
+  TEST_SETS_ABOUT, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT, testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId,
 } from '../board'
 import { type DefSource, sourceLabel, defNamed } from '../core/def-files'
 import { ROLE_PLACEHOLDERS } from '../core/prompts'
-import { WORKFLOW_NAMES, isWorkflowName, type WorkflowName } from '../core/workflows'
+import { WORKFLOW_NAMES, isWorkflowName } from '../core/workflows'
 import { CHANGED_HEADING, changeLines, roleStateGroups } from '../core/role-changes'
 import { type DefRow, ROLE_COLS, KIND_COLS, CURSOR_MARK, TABLE_INDENT, CODE_PICK_LABEL, WORKFLOW_HINT, workflowFixedText, roleTableRow, kindTableRow, defsCountText, defLayout, defCells, defCellTone, newDefText, roleWritesLine, codePickOf } from '../core/def-table'
 import { roleButtons as headerRoleButtons, navRow, PILL_COLOR, placeIn } from '../core/page-header'

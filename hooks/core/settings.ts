@@ -1,7 +1,7 @@
 // The settings.
 import type { SymccTask } from '../../types'
 import { DEFAULT_NAME } from '../name'
-import { type Board, DEFAULT_ARCHIVE_DAYS, DEFAULT_AUTO_RETRIES, DEFAULT_TEST_MINUTES, testMinutesOf, MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, emptyBoard, isMode, isNotify, isScoutFindings, isTestsWithChanges, modeOf, scoutFindingsOf, testsWithChangesOf } from './board-file'
+import { type Board, DEFAULT_ARCHIVE_DAYS, DEFAULT_AUTO_RETRIES, DEFAULT_TEST_MINUTES, testMinutesOf, MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, emptyBoard, isMode, isScoutFindings, isTestsWithChanges, modeOf, scoutFindingsOf, testsWithChangesOf } from './board-file'
 import { type TestSet, isTestSets } from './test-sets'
 import { ellipsis, joinWords, num, squash } from './text'
 import { MODE_NAME } from './review'
@@ -87,7 +87,7 @@ export function testSetsRowText(sets: readonly TestSet[], room: number): string 
  * settingRowValue; test sets as a one-line summary of at most `room` characters, with each
  * project's own after it. The edit box still takes and shows the full value (settingValue).
  */
-export function settingRowText(b: Partial<Board>, name: SettingName, room = 60, root = ''): string {
+export function settingRowText(b: Partial<Board>, name: SettingName, room = 60): string {
   if (name === 'test_sets') {
     const projects = Object.entries(b.projects ?? {})
       .filter(([, x]) => x?.test_sets?.length || x?.path)
@@ -96,7 +96,7 @@ export function settingRowText(b: Partial<Board>, name: SettingName, room = 60, 
     if (!projects.length) return testSetsRowText(mine, room)
     return ellipsis([mine.length ? testSetsRowText(mine, 30) : 'none', ...projects].join(' · '), room)
   }
-  return settingRowValue(name, settingWithProjects(b, name, root))
+  return settingRowValue(name, settingWithProjects(b, name))
 }
 
 /** How many characters a Settings row's value may take on a page `w` columns wide, after the marker, label and dots. */
@@ -256,8 +256,8 @@ export const testsHeader = (sets: readonly unknown[] = []): string => (sets.leng
 export const projectNoTestText = (name: string, path?: string): string => `${name}: no test command${path ? ` (${path})` : ''}`
 
 /** T-1154: a setting's value as the Settings rows show it: the board's test sets, then each project's own ("2 sets: a, b · client: 1 set: x"). Not for edit boxes (settingValue). */
-export function settingWithProjects(b: Partial<Board>, name: SettingName, root = ''): string {
-  const v = settingValue(b, name, root)
+export function settingWithProjects(b: Partial<Board>, name: SettingName): string {
+  const v = settingValue(b, name)
   if (name !== 'test_sets') return v
   const own = testSetsShort(b.test_sets ?? [])
   // T-1199: each project as "name → path" (its repo) with its own test sets when it has some
@@ -268,7 +268,7 @@ export function settingWithProjects(b: Partial<Board>, name: SettingName, root =
 }
 
 /** A setting's current value as text: the test sets as a JSON list, "on", "5", "none". */
-export function settingValue(b: Partial<Board>, name: SettingName, root = ''): string {
+export function settingValue(b: Partial<Board>, name: SettingName): string {
   const d = emptyBoard()
   switch (name) {
     case 'test_sets':
@@ -462,14 +462,14 @@ export function parseSettingsCommand(args: string, name: string = DEFAULT_NAME):
 }
 
 /** The settings as text lines: name, value, default, range and what it does (when the panel can't be shown). */
-export function settingsText(b: Partial<Board>, name: string = DEFAULT_NAME, root = ''): string {
+export function settingsText(b: Partial<Board>, name: string = DEFAULT_NAME): string {
   const w = Math.max(...SETTING_NAMES.map(n => n.length))
   return [
     ...SETTING_GROUPS.flatMap(g => {
       const rows = groupSettings(g)
       const pages = g.items.some(isSettingPage) ? ['  roles and task types: open them from the Settings view, or tell the lead', `  org-mem (organizational memory): its notes are in .${name}/org-mem.md; the Organizational memory section at the bottom of the board's Live tab shows the newest notes and topics and opens the page that lists and deletes them (/${name}-settings orgmem delete N)`] : []
       return [`${g.title}:`, ...rows.flatMap(s => {
-        const part = settingTextParts(b, s.name, settingShown(s.name, settingValue(b, s.name, root)))
+        const part = settingTextParts(b, s.name, settingShown(s.name, settingValue(b, s.name)))
         return [`  ${s.name.padEnd(w)}  ${part.value}  (default ${s.default} · ${s.range}) ${settingWords(s.name)}`, ...part.lines]
       }), ...pages]
     }),
@@ -481,13 +481,13 @@ export function settingsText(b: Partial<Board>, name: string = DEFAULT_NAME, roo
  * The lead's settings tool called with nothing to change: every setting, one per line, with its
  * current value and default in plain words; notify also says which choices this machine can play.
  */
-export function leadSettingsText(b: Partial<Board>, can: Pick<Playable, 'sound' | 'voice'>, root = ''): string {
+export function leadSettingsText(b: Partial<Board>, can: Pick<Playable, 'sound' | 'voice'>): string {
   return [
     'Settings now, by category (name: value, default, what it does):',
     ...SETTING_GROUPS.flatMap(g => [
       `## ${g.title}`,
       ...groupSettings(g).flatMap(s => {
-        const value = s.name === 'notify' ? notifyOf(b, can) : s.name === 'test_sets' ? testSetsShort(b.test_sets ?? []) : settingValue(b, s.name, root)
+        const value = s.name === 'notify' ? notifyOf(b, can) : s.name === 'test_sets' ? testSetsShort(b.test_sets ?? []) : settingValue(b, s.name)
         const part = { value, lines: [] as string[] }
         const extra = s.name === 'notify' ? `; this machine can play: ${notifyChoices(can).join(', ')}` : s.name === 'enabled' ? '; only the owner can change it' : ''
         const stored = s.name === 'mode' ? { default: 'auto', range: 'paused / review / auto', words: settingWords(s.name, true) + ' (the owner reads review as "approve merge" and auto as "auto merge")' } : s

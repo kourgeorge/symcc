@@ -89,7 +89,7 @@ export const LIVE_STATUS = 'Status'
 
 /** T-1003: one section of the Live tab in VS Code (`live-<key>`): a plain bold heading (`live-<key>-head`, with an
  *  optional dim count after it; nothing folds), then its rows tight. The page Box's gap spaces the sections. */
-function liveSection($: $, pane: PaneParts, key: string, name: string, body: () => RenderChildren[], count?: number | string, aside?: RenderChildren) {
+function liveSection(pane: PaneParts, key: string, name: string, body: () => RenderChildren[], count?: number | string, aside?: RenderChildren) {
   const { Box, Text, C } = pane
   return (
     <Box key={`live-${key}`} flexDirection="column" rowGap="xs">
@@ -105,7 +105,7 @@ function liveSection($: $, pane: PaneParts, key: string, name: string, body: () 
 
 /** T-1004: the Live tab's Branches section in VS Code: one line per branch, no graph. The id (a link that opens the
  *  task) in a sized cell, then its figures (main: "sha · age"; a task: "+3 commits · 1 behind"; a merged one: "merged 3m ago"). */
-function branchesVs($: $, pane: PaneParts, open: (id: string) => () => void) {
+function branchesVs(pane: PaneParts, open: (id: string) => () => void) {
   const { Box, Text, C, v, width, nowMs, vs } = pane
   const blocks = liveBranchBlocks(v, nowMs, 200)
   if (!blocks.length) return null
@@ -128,7 +128,7 @@ function branchesVs($: $, pane: PaneParts, open: (id: string) => () => void) {
       {xs.map(s => <Text tabular wrap="truncate" color={C(LIVE_TONE[s.tone])}>{s.text}</Text>)}
     </Box>
   )
-  return liveSection($, pane, 'br', LIVE_SECTIONS.branches, () =>
+  return liveSection(pane, 'br', LIVE_SECTIONS.branches, () =>
     blocks.flatMap((br, bi) => {
       const sfx = bi ? `:${bi}` : ''
       const mainFig = pickFor(bi, x => (x.right ? [{ text: x.right, tone: 'dim' as const }] : []))
@@ -408,10 +408,10 @@ export function livePageVs($: $, pane: PaneParts, notes: readonly OrgMemNote[]) 
 
   // T-1037: one thin dim line between each pair of shown sections (none above the first or below the last)
   const sections = [
-    liveSection($, pane, 'status', LIVE_STATUS, status),
-    liveSection($, pane, 'tasks', LIVE_SECTIONS.tasks, tasks, backlogCount ? `${backlogCount} backlog` : undefined),
-    branchesVs($, pane, open),
-    liveSection($, pane, 'today', TODAY_RANGES.find(x => x.range === live.range)!.name, today, undefined, rangeAside),
+    liveSection(pane, 'status', LIVE_STATUS, status),
+    liveSection(pane, 'tasks', LIVE_SECTIONS.tasks, tasks, backlogCount ? `${backlogCount} backlog` : undefined),
+    branchesVs(pane, open),
+    liveSection(pane, 'today', TODAY_RANGES.find(x => x.range === live.range)!.name, today, undefined, rangeAside),
     orgMemLineVs($, pane, notes),
   ].filter(Boolean)
   const spaced = sections.flatMap((s, i) => (i ? [

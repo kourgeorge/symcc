@@ -2,7 +2,7 @@
 // an old board or archive with plain string lines is converted once on load (times guessed from the tries).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { addTask, afterChanges, emptyBoard, mergedHow, patchTask, promoteTask, readArchive, archiveText, readBoard, rejectTask, stashTask, statsReport, find, type Board } from '../hooks/board'
+import { addTask, afterChanges, emptyBoard, mergedHow, patchTask, promoteTask, readArchive, readBoard, rejectTask, stashTask, statsReport, find, type Board } from '../hooks/board'
 import { changeLines, tryEntry, type TimelineAdd, type TimelineKind, TIMELINE_KINDS, timelineEntry, timelineLineText, timelineTime, notUsedEntry, resultEntry, stoppedEntry, withTimeline, workerHandedBackEntry, workerStartedEntry } from '../hooks/core/timeline'
 import { taskWasResult } from '../hooks/core/review'
 import { oldDataRows, guessTimelineKind, migrateTimeline, oldTimelineFacts, oldTimelineEntry, upgradeArchiveTask } from '../hooks/core/old-data'

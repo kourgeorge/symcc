@@ -1,6 +1,6 @@
 // The lead's questions for the owner on the board (see core/questions.ts): the lead's question tool, and the
 // owner's answer from the board panel's question page.
-import { type Board, type BoardTask, type OwnerQuestion, makeAsk, type QuestionClose, addQuestion, addNotice, askedForYou, NOTICE_CHOICE, NOTICE_READ, answerQuestion, dropQuestion, normQid, questionsText, closedText, boardAnswerLine, openQuestions, questionsForYou, QUESTION_MAX, QUESTION_OPTIONS, OPTION_MAX, taskAsks, asksOwner, isAnswered, find, patchTask, putTask } from '../board'
+import { type Board, type BoardTask, type OwnerQuestion, makeAsk, type QuestionClose, addQuestion, addNotice, askedForYou, NOTICE_CHOICE, NOTICE_READ, answerQuestion, dropQuestion, normQid, questionsText, closedText, boardAnswerLine, openQuestions, QUESTION_MAX, QUESTION_OPTIONS, OPTION_MAX, taskAsks, asksOwner, isAnswered, find, patchTask, putTask } from '../board'
 import { clean, squash } from '../core/text'
 import { asksAllow } from '../core/questions'
 import { S } from './state'

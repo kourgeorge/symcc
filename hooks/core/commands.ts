@@ -1,7 +1,7 @@
 // The slash commands.
 import type { SymccStatus, SymccTask } from '../../types'
 import { DEFAULT_NAME } from '../name'
-import { type BoardTask, normId, STATUS_WORD } from './board-file'
+import { type BoardTask, normId } from './board-file'
 import { taskPhase } from './phase'
 import { type DiffFile, statCount, YOUR_EDITS } from './review'
 import { parseSettingsCommand, parseSettingValue, type SettingName, type SettingsInput } from './settings'

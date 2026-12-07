@@ -30,7 +30,7 @@ import { load, isOn, now, findRoot, startingText } from './store'
 import { takeBoardUpdate } from './tell'
 // T-968: the host attaches this to the owner's prompt (see meanwhileForPrompt)
 export { meanwhileForPrompt } from './tell'
-import { TOOLS, runTool, type In } from './tools'
+import { TOOLS, runTool } from './tools'
 import { fixArgs } from './tool-args'
 import { leadGuide } from './manual'
 import { debriefFinished } from './debrief'

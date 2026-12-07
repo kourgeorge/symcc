@@ -136,8 +136,8 @@ export function noGitText(name: string = DEFAULT_NAME, step = ''): string {
   return `No work can start: git is not installed. ${name} needs git to give each worker its own copy of the project (git worktrees), so it can't work without it. Ask the owner whether to install it. ${how} Only on their yes run it yourself, and only if it needs no sudo and no installer window; otherwise tell them to run it. ${name} does not look for git again by itself while it is missing (on a Mac each look can open Apple's install pop-up), so once git is installed tell the owner to press Check again (g) in the board panel or run /symcc-settings git check; then ${name} sees git and asks about setting up the repo.`
 }
 
-/** The question the lead passes on to the owner when the folder has no repo (or no commits); `setup` = how to say yes. */
-export function setupAskText(s: GitState, name: string = DEFAULT_NAME, setup = `${name} setup_git`): string {
+/** The question the lead passes on to the owner when the folder's git repo has no commits yet; `setup` = how to say yes. */
+export function setupAskText(name: string = DEFAULT_NAME, setup = `${name} setup_git`): string {
   const what = 'This folder has a git repo but no commits yet'
   const steps = 'a .gitignore, a first commit of the current files'
   return `${what}. ${name} needs one to give each worker its own copy. Set it up? (${steps}.) Nothing starts until it's done. Ask the owner; only if they say yes, run ${setup} (or they press g in the board panel). It never pushes and adds no remote.`

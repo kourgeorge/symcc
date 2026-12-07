@@ -1,16 +1,16 @@
 import type { SymccScout, SymccTask, SymccTokens } from '../../types'
-import { type ScoutDef, parseScout, modeOf, symccOn, OPEN, scoutPrompt, recentClosed, scoutAgentName, scoutDescription, parseScoutMemory, lastRunOf, scoutMemoryText, scoutPausedText, everyText, SCOUT_REPORT_CHARS, scoutLeadMessage, scoutWhyNot, scoutFile, scoutProjectsError, scoutProjectTable, onDemand, onNotReady, SCOUT_RETRY_MS, inPlan, addScoutRun, keepScoutUsage, safeScoutFile, SCOUT_FILE_NAME, scoutFileNameError, type ScoutRunRecord, parseScoutRuns, scoutRunsText, addScoutRunRecord, scoutRunsFile, scoutRunReportFile, isScoutRunReport, scoutRunOutcome, scoutRunTasks, linkScoutRunTask, countFindings, reportText, parseScoutUsage, scoutResultsLine, type Board } from '../board'
+import { type ScoutDef, parseScout, modeOf, OPEN, scoutPrompt, recentClosed, scoutAgentName, scoutDescription, parseScoutMemory, lastRunOf, scoutMemoryText, scoutPausedText, everyText, SCOUT_REPORT_CHARS, scoutLeadMessage, scoutWhyNot, scoutFile, scoutProjectsError, scoutProjectTable, onDemand, onNotReady, SCOUT_RETRY_MS, inPlan, addScoutRun, keepScoutUsage, safeScoutFile, SCOUT_FILE_NAME, scoutFileNameError, type ScoutRunRecord, parseScoutRuns, scoutRunsText, addScoutRunRecord, scoutRunsFile, scoutRunReportFile, isScoutRunReport, scoutRunOutcome, scoutRunTasks, linkScoutRunTask, countFindings, reportText, parseScoutUsage, scoutResultsLine } from '../board'
 import { publish, refreshStatus, drivesHere } from './lead'
 import { S, onHere, scoutState, scoutRuns, heard, timers, stopped, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { type FileTouch, type Host, type HostAgentStarted, notReadyYet } from '../host'
 import { startAgent, startCancelled } from './starts'
 import type { TurnEnd } from './limits'
-import { path, load, change, now, oneAtATime, safeWrite } from './store'
+import { path, load, now, oneAtATime, safeWrite } from './store'
 import { tellLead } from './tell'
 import { readArchiveFile } from './archive'
 import { orgMemText } from './org-mem'
 import { addTokens } from '../core/runs'
-import { cronAfterRun, cronDue, cronNext, parseCron } from '../core/cron'
+import { cronAfterRun, cronDue, parseCron } from '../core/cron'
 
 // ---------------- scouts ----------------
 

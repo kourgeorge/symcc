@@ -1,6 +1,6 @@
 // Notify: a chime (sound 1 to 7: one of the sound sets) or "symcc: T-3 done" said out loud (voice) when a task is merged or a question waits.
 import type { SymccTask } from '../../types'
-import { type Board, type Notify, type NotifySystem, type Playable, type SoundSet, SOUND_SETS, notifyOf, notifyKind, notifySet, canPlay, unplayableNote, symccOn, spokenLine, soundSetFor, projectFolder, NEEDS_YOU_MARK } from '../board'
+import { type Board, type Notify, type NotifySystem, type Playable, type SoundSet, SOUND_SETS, notifyOf, notifyKind, notifySet, canPlay, unplayableNote, spokenLine, soundSetFor, projectFolder, NEEDS_YOU_MARK } from '../board'
 import { S, onHere, sayQueue } from './state'
 import type { Host } from '../host'
 

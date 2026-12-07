@@ -15,7 +15,7 @@ import { waitOrder } from './search'
 import { taskAsks } from './task-actions'
 import { openAfter } from './archive'
 import { modeLabel, needsReview } from './review'
-import { num, plural } from './text'
+import { num } from './text'
 import { asksMoreTime, needsYou } from './commands'
 import { isOpenQuestion } from './questions'
 import { whyFailed } from './failure'
@@ -715,7 +715,7 @@ export function laneLines(lane: LiveLane, l: LiveLayout, o: { nowMs: number; fra
   const line = (level: number, withSize = false, short = false): LiveSeg[] => {
     const lead: LiveSeg = { text: `  ${doneNote(short)}try ${lane.tryNo}/${lane.tries}`, tone: 'dim' }
     const parts = [level >= 1 ? time : [], level >= 2 ? tokens(level >= 3) : [], level >= 4 ? split : [], back ? [back] : [], withSize ? size : []].filter(x => x.length)
-    return segs(lead, ...parts.flatMap((x, i): LiveSeg[] => [{ text: ' · ', tone: 'dim' }, ...x]))
+    return segs(lead, ...parts.flatMap((x): LiveSeg[] => [{ text: ' · ', tone: 'dim' }, ...x]))
   }
   // T-1074: the task type ends the second line (dim, two spaces after the meta text); dropped (never wrapped) when it does not fit
   const withKind = (xs: LiveSeg[]): LiveSeg[] => [...xs, { text: `  ${lane.kind}`, tone: 'dim' as const }]

@@ -13,7 +13,7 @@ import { checkerPrompt } from '../hooks/core/checker'
 import { TOOLS } from '../hooks/app/tools'
 import { ICON } from '../hooks/name'
 import { inProject } from './project'
-import { ran, entry } from './fakes'
+import { ran } from './fakes'
 import { hist } from './timeline-fixture'
 
 const ROOT = '/proj'

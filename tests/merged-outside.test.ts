@@ -30,7 +30,7 @@ function world(g: Partial<Git> = {}) {
   const files = new Map<string, string>()
   const calls: string[] = []
   const commitRec = (sha: string, n: number) => `${sha}\x1fT-1: Do it (try ${n})\n\nSymcc-Task: T-1\nSymcc-Try: ${n}\n\x1e`
-  function runGit(a: string[], cwd: string): Res {
+  function runGit(a: string[]): Res {
     const s = a.join(' ')
     if (s === '--version') return ok('git version 2.50.0')
     if (s === 'rev-parse --is-inside-work-tree') return ok('true')
@@ -52,7 +52,7 @@ function world(g: Partial<Git> = {}) {
       const cwd = o.cwd ?? ROOT
       const [cmd, ...rest] = argv
       calls.push(`${cwd === WT ? 'wt' : cwd === ROOT ? 'root' : cwd}: ${argv.join(' ')}`)
-      if (cmd === 'git') return runGit(rest, cwd)
+      if (cmd === 'git') return runGit(rest)
       if (cmd === 'ln') return files.has(rest[1]!) ? fail('File exists') : (files.set(rest[1]!, files.get(rest[0]!)!), ok())
       if (cmd === 'mv') return files.has(rest[1]!) ? (files.set(rest[2]!, files.get(rest[1]!)!), files.delete(rest[1]!), ok()) : fail('No such file')
       if (cmd === 'rm') return rest.filter(x => !x.startsWith('-')).forEach(p => files.delete(p)), ok()

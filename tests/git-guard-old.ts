@@ -29,11 +29,8 @@ count-objects describe diff diff-files diff-index diff-pairs diff-tree fmt-merge
 help last-modified log ls-files ls-tree merge-base name-rev patch-id range-diff rev-list rev-parse shortlog show
 show-branch show-index show-ref status stripspace var verify-commit verify-pack verify-tag version whatchanged`.split(/\s+/))
 
-/** Every other git command: it may write a commit, a ref, the index, the config, the stash, a file, or another repository. Scouts and checkers may run none. */
-const GIT_WRITES = new Set(GIT_ALL.filter(c => !GIT_READS.has(c)))
-
 /**
- * The writes a worker may run on its own branch (T-1053). Everything else in GIT_WRITES stays refused: push, fetch,
+ * The writes a worker may run on its own branch (T-1053). Every other git write stays refused: push, fetch,
  * pull, remote, tag, config, stash (shared with the owner's folder), update-ref, symbolic-ref, branch, switch,
  * worktree... each changes what the owner's folder shares.
  */

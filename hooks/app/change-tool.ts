@@ -104,7 +104,7 @@ export async function kindIn($: Host, a: In): Promise<string | undefined> {
 }
 
 /** T-1137: the project a tool call gives, checked against the project folders (undefined when not given; '' clears it on a change). A name that is not such a folder is refused, listing the folders that are. */
-export async function projectIn($: Host, a: In): Promise<string | undefined> {
+export async function projectIn(a: In): Promise<string | undefined> {
   if (a.project === undefined || a.project === null) return undefined
   // T-1154: a number or list would turn into '' below and clear the project: refused, as settings does
   if (typeof a.project !== 'string') throw new Error('Nothing changed: project must be a project folder name (text)')
@@ -145,7 +145,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   // An answer to a task that no longer waits (the owner answered on the board first): change nothing at all.
   if (str(a.answer)?.trim() && t.status !== 'waiting') return alreadyAnsweredText(t, a)
   const role = str(a.role)?.trim() ? checkRole(await loadRoles($), str(a.role)!) : undefined
-  const project = await projectIn($, a)
+  const project = await projectIn(a)
   // T-1154: a task that already has a copy or a branch stays in the repo they are in; with none yet, a new project means a new repo and its current branch
   const projectMoves = project !== undefined && project !== (t.project ?? '')
   if (projectMoves && ((await $.fs.exists(`${worktreeDir(t.id)}/.git`)) || (!projectGone(t) && (await branchExists($, taskBranch(t), repoOf(t)))))) {

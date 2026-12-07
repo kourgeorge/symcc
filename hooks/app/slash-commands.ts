@@ -3,7 +3,7 @@
 import { type Command, hasMergedChanges, boardText, shortHome, notSetUpAnswer, commandNames, parseCommand, settingsText, notifyOf, find, STATUS_WORD, statText, cutDiff, everyText, intoOf, NEW_ROLE_TEMPLATE, NEW_KIND_TEMPLATE, NEW_SCOUT_EVERY } from '../board'
 import { type Host, type HostFeatures, ALL_FEATURES } from '../host'
 import { findArchived } from './archive'
-import { deleteOrgMem, orgMemNow } from './org-mem'
+import { deleteOrgMem } from './org-mem'
 import { setupGit, recheckGit } from './git'
 import { publish, driveHere, disableHere, enableHere } from './lead'
 import { changedFiles, changesText, DIFF_GONE, mergedChanges, mergedDiff } from './changes'
@@ -223,7 +223,7 @@ export async function runCommand(host: Host, command: string, args: string): Pro
       S.settingPick = null
       const placed = await openPane(host, { tab: 'settings' }).then(r => r?.isPlaced ?? false).catch(() => false)
       if (placed) return say(`Settings opened: Enter on a row changes it, t tasks, s scouts, b goes back to the tasks.`)
-      return say(settingsText({ ...b, notify: notifyOf(b, await playable(host)) }, S.N.name, S.root))
+      return say(settingsText({ ...b, notify: notifyOf(b, await playable(host)) }, S.N.name))
     }
     case 'set':
       return say(await ownerSettings(host, cmd.input, `with /${S.N.name}-settings`))

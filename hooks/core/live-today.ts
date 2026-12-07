@@ -1,12 +1,12 @@
 // T-797: the Live tab's ▍Today section (split out of live.ts).
 import type { SymccTask } from '../../types'
 import { median, taskFigures } from './stats'
-import { padWidth, textWidth, wrapLine } from './width'
+import { padWidth, textWidth } from './width'
 import { agentMs, checkerTokensOf, tryCost, tryTokens, fmtCost, fmtDuration, fmtTokens, tokenCount, TOKEN_SIGN, fmtTok } from './runs'
 import { dayOf, localOffset } from './days'
 import type { ArchivedTotals } from './board-file'
 import type { LiveView } from './live'
-import { marksOf, sentBackOf, liveHeading, type LiveSeg, segs, segText, fitText, ms, type TodayWho } from './live-seg'
+import { marksOf, sentBackOf, liveHeading, type LiveSeg, segText, fitText, ms, type TodayWho } from './live-seg'
 
 /** T-1281: the range ▍Today shows: today (the default), yesterday, the 7 days before today, or all (the board and its archive). */
 export type TodayRange = 'today' | 'yesterday' | 'week' | 'all'

@@ -1,5 +1,5 @@
 // The board file itself: its shape, loading it safely, the lock, and finding a task.
-import type { SymccAsk, SymccMode, SymccRun, SymccStatus, SymccTask, SymccTokens } from '../../types'
+import type { SymccMode, SymccRun, SymccStatus, SymccTask, SymccTokens } from '../../types'
 import { dataDir } from '../name'
 import { cleanTokens, keepAgentIds } from './runs'
 import { isNum, isObj, parseStamp } from './text'

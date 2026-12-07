@@ -47,7 +47,6 @@ test('two overlapping saves of scouts.json both succeed and both changes are kep
   setRoot()
   const files = new Map<string, string>()
   const { $, temps } = fakeFiles(files)
-  const T = new Date(Date.now() - 60_000).toISOString()
   // a run's totals and a pause change, started together
   const run = recordScoutRun($, 'docs-check', { endMs: Date.now(), ms: 5_000 })
   const timer = changeScoutMemory($, old => {

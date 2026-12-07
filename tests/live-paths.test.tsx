@@ -7,7 +7,6 @@ import { test } from './reset'
 import { laneLines, liveColumns, liveLanes, liveLayout, liveLabelLine } from '../hooks/core/live'
 import { liveInner, segText } from '../hooks/core/live-seg'
 import { PANE, T0, seedBoard } from './board-fixture'
-import { vsHref } from '../hooks/claude/ui/vscode'
 
 const iso = (minAgo: number) => new Date(T0 - minAgo * 60_000).toISOString()
 const task = (id: string, title: string, x: Record<string, unknown> = {}) => ({ id, title, details: '', files: [], status: 'doing', note: '', priority: 0, after: [], attempts: 1, timeline: [], branch: null, created_at: iso(300), updated_at: iso(1), ...x })

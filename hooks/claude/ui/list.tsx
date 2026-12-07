@@ -1,6 +1,6 @@
 // The board panel's Tasks view: the list of tasks by section.
 import type { SymccTask } from '../../../types'
-import { isFinished, statusMark, archivedNote, archivedOf, localOffset, panelSections, SECTION_LABEL, BACKLOG_SHOWN, foldedRow, backlogMoreLabel, groupLabel, ALL_CLEAR, rowStates, rowTitle, stateText, rowMark, TITLE_ROOM, fitRow, rowExtra, listKeys, searchTasks, SEARCH_WORDS, searchLine, searchBoxHint, questionsLabel, type OwnerQuestion, ownersTurn, shownStatus, LIST_TONE } from '../../board'
+import { isFinished, archivedNote, archivedOf, localOffset, panelSections, SECTION_LABEL, BACKLOG_SHOWN, foldedRow, backlogMoreLabel, groupLabel, ALL_CLEAR, rowStates, rowTitle, stateText, rowMark, TITLE_ROOM, fitRow, rowExtra, listKeys, searchTasks, SEARCH_WORDS, searchLine, searchBoxHint, questionsLabel, type OwnerQuestion, ownersTurn, shownStatus, LIST_TONE } from '../../board'
 import { openDays, S } from '../../app/state'
 import { type $, panelValues } from '../panel'
 import { claudeHost } from '../host'
@@ -46,7 +46,7 @@ export async function listState($: $, pane: PaneParts) {
  *  No way out needs Esc (it doesn't reach the panel from a text box): Enter on an empty box clears the search, and
  *  while a filter is on (not typing) [x] clear search, next to [f] change search, takes it off. */
 export async function listPage($: $, pane: PaneParts) {
-  const { Box, Text, Button, Input, v, width, mark, act, C, header, footer } = pane
+  const { Box, Text, Button, Input, v, width, act, C, header, footer } = pane
   const { nowMs } = pane
   const search = S.search
   const typing = !!search?.typing

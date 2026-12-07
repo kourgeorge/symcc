@@ -2,13 +2,13 @@
 import type { SymccTask } from '../../types'
 import { workflowOf, isWorkflowName, type WorkflowName } from './workflows'
 import { QUESTION_MAX_CHARS } from './ask'
-import { BACKLOG_FROM, byRunOrder, isPriority, type Board, type BoardTask, type GitAllow, cleanFiles, cleanLive, type Live, DEFAULT_KIND, INVESTIGATION, isKind, kindOf, type TaskKind, DATA_DIR, find, intoOf, isFinished, normId, STATUS_WORD, waitsForFiles } from './board-file'
+import { BACKLOG_FROM, byRunOrder, isPriority, type Board, type BoardTask, type GitAllow, cleanFiles, cleanLive, type Live, DEFAULT_KIND, INVESTIGATION, isKind, kindOf, type TaskKind, DATA_DIR, find, intoOf, isFinished, normId, STATUS_WORD } from './board-file'
 import { matchesPath } from './test-sets'
 import { depDone } from './archive'
 import { timelineEntry, withTimeline } from './timeline'
 import { createdLine, makeOrigin, type OriginInput } from './origin'
 import { endRun, keepAgentIds } from './runs'
-import { clean, num, shownPath } from './text'
+import { clean, shownPath } from './text'
 
 /** The most a task's details may hold (add and change refuse longer text; addTask and patchTask cut only as a last safety). */
 export const DETAILS_MAX = 8000

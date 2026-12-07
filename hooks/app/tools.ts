@@ -11,7 +11,7 @@ import { workspaceNow, plainTask, changeNeedsProject, noProjectText, repoOf, tas
 import { loadRoles, leadRoles } from './roles'
 import { workflowOf, workflowOfKind, WORKFLOW_NAMES, WORKFLOWS } from '../core/workflows'
 import { leadKinds } from './kinds'
-import { S, agentsBusy, heard, workers, starting, hasWorker, stopped } from './state'
+import { S, agentsBusy, heard, starting, hasWorker } from './state'
 import { type Host } from '../host'
 import { load, change, now, path } from './store'
 import { statsHtml, openCommands } from '../core/stats-html'
@@ -37,7 +37,7 @@ import { liveStatusText } from '../core/live-text'
 import { chatTasksText, chatStatusText, chatTaskText } from '../core/chat-text'
 import { ORG_MEM_MAX_LINES, TOPIC_MAX_CHARS } from '../core/org-mem'
 import { canRunNow, runNowLine, runNowPlanText, runNowQuestion, runNowRefusal, runNowShares, runNowWaits } from '../core/run-now'
-import { type In, str, list, taskOrThrow } from './tool-args'
+import { type In, str, taskOrThrow } from './tool-args'
 import { leadLine, priorityIn, kindIn, projectIn, changeTool, dropTool } from './change-tool'
 import { REVIEW_ADD_REMINDER } from './manual'
 import { SOUND_SET_GONE, unknownSetting, saveSettings } from './settings-save'
@@ -305,7 +305,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       priorityIn(a)
       const role = str(a.role)?.trim() ? checkRole(await loadRoles($), str(a.role)!) : undefined
       const kind = await kindIn($, a)
-      const project = await projectIn($, a)
+      const project = await projectIn(a)
       // T-1182: on a board over several repos a change task needs a project (an investigation or errand may have none)
       const flow = workflowOfKind(S.kinds, kind ?? kindFor(undefined, role))
       if (!project && flow.needsProject) {
@@ -473,7 +473,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       if (a.sound_set !== undefined) return SOUND_SET_GONE
       if (unknownSetting(a)) return unknownSetting(a)
       if (a.project !== undefined && typeof a.project !== 'string') return 'Nothing changed: project must be a project folder name (text)'
-      if (!SETTING_NAMES.some(k => a[k] !== undefined) && !(a.project !== undefined && (a.path !== undefined || a.remove === true))) return leadSettingsText(await load($), await playable($), S.root)
+      if (!SETTING_NAMES.some(k => a[k] !== undefined) && !(a.project !== undefined && (a.path !== undefined || a.remove === true))) return leadSettingsText(await load($), await playable($))
       const r = await saveSettings($, a, 'the lead')
       if (r.error) return r.error
       const parts = r.changes.map(c => c.said + c.cut)

@@ -10,14 +10,14 @@ import { YOUR_EDITS } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
 import { joinedText } from '../hooks/core/board-parts'
 import { mergeLineText, parseMergeLine, inLineNote, mergeLineStaleMs, type LineEntry, testMinutesOf, testTimeoutMs, lineEntryStale, readBoard, DEFAULT_TEST_MINUTES, failedTestNames, FAILED_TESTS_KEPT, FAILED_TEST_CHARS } from '../hooks/board'
-import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, soundSetFor, type BoardTask, workerGitWriteText, gitAskedText, gitUnreadableText, GIT_PENDING_TEXT, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, readArchive, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, taskKeys, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, parseSettingValue, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf, ready } from '../hooks/board'
+import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, type BoardTask, workerGitWriteText, gitAskedText, gitUnreadableText, GIT_PENDING_TEXT, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf, ready } from '../hooks/board'
 import { usedRun, runBy } from './agent-fixture'
 import { removeWorktree, cleanupMerged, deleteMergedBranch } from '../hooks/app/worktree'
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../hooks/core/passed-trees'
 import { S, leadQueue, urgentLines, askedWorkers, workers, sayQueue, meanwhile, scoutRuns, haltedAnywhere } from '../hooks/app/state'
 import { askCall, checkEdit, shellOutsideText } from '../hooks/app/ask'
 import { tellLead, noteForLead, meanwhileText, takeBoardUpdate, START_LINE_END } from '../hooks/app/tell'
-import { saidNeedsYou, findPlayers, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
+import { saidNeedsYou, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../hooks/app/voice'
 import { check } from '../hooks/app/watch'
 import { workflowOf } from '../hooks/board'
 import { testsLine, testsOf, withRunTests, testParts } from '../hooks/core/run-tests'
@@ -41,14 +41,14 @@ import { claimLead } from '../hooks/app/lead'
 import { finishing as finishingSet } from '../hooks/app/state'
 import { CLAUDE_WORDS } from '../hooks/claude/host'
 import { SYMCC_WORDS } from '../hooks/host'
-import { change, load, saveBoard, saveMigrated, takeLock, dropLock } from '../hooks/app/store'
+import { change, load, saveBoard, takeLock, dropLock } from '../hooks/app/store'
 import { TOOLS, runTool, allowAskedFiles, refuseAskedFiles } from '../hooks/app/tools'
 import { ownerSettings } from '../hooks/app/settings-save'
 import { leadGuide } from '../hooks/app/manual'
 import { archiveOld } from '../hooks/app/archive'
 import { TEST_RERUN_GONE_NOTE, oldTimelineFacts, upgradeArchiveTask } from '../hooks/core/old-data'
 import { readOld, stillOld } from './old-data-fixture'
-import { commandsOf, pause } from './fakes'
+import { pause } from './fakes'
 import { runCommand, agentFinished } from '../hooks/app/symcc'
 // test() from ./reset starts each test with the plugin's memory empty, whatever ran before it (T-291)
 import { test } from './reset'
@@ -142,7 +142,6 @@ function world(g: Partial<Git> = {}, tests: Record<string, Res> = {}) {
   let afterSleep = () => {}
   // runs after each command (its text, as in `calls`), before its answer is given back
   let afterRun: (cmd: string) => Promise<void> = async () => {}
-  const state = new Map<string, unknown>()
   const put = (p: string, text: string) => (files.set(p, text), mtime.set(p, clock))
   // a save to a path this says yes to throws (a full disk, no rights), set by failSaves
   let saveFails = (_p: string) => false
@@ -8135,14 +8134,6 @@ async function gitRequested(command = 'git push origin main', cwd: string | null
   expect(await lateHandBack(f.$, 'ag1')).toBe(true)
   await workerFinished(f.$, 'ag1', 'The command was refused.')
   return { f, refusal, after }
-}
-
-/** A later try (try 2) of T-1 after the owner pressed Allow, with its worker ag2 in WT; `bash` runs a command from shell folder `cwd`. */
-async function allowedTry2(f: ReturnType<typeof world>) {
-  await allowAskedFiles(f.$, 'T-1', true)
-  await saveBoard(f.$, patchTask(await load(f.$), 'T-1', { status: 'doing', attempts: 2 }, ISO))
-  workers.set('ag2', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
-  return (command: string, cwd: string | undefined) => checkEdit(f.$, 'ag2', { command }, cwd)
 }
 
 test("T-1479: a change worker's refused git push is saved as a request: the worker is told, and the task waits with Allow / Don't allow", async () => {

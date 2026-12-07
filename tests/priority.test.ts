@@ -12,7 +12,7 @@ const W = { why: 'a test' }
 /** A board with one todo task per [title, priority], added in that order (T-1, T-2, ...). */
 function boardOf(...xs: [string, number][]): Board {
   let b = emptyBoard()
-  for (const [title, priority] of xs) b = addTask(b, { origin: W, title }, T)[0]
+  for (const [title] of xs) b = addTask(b, { origin: W, title }, T)[0]
   b.tasks.forEach((t, i) => (b = patchTask(b, t.id, { priority: xs[i]![1] }, T)))
   return b
 }

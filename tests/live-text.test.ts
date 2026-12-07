@@ -103,8 +103,7 @@ test('T-1228: a task that needs the owner and the tasks waiting on it stay in TA
   let b = emptyBoard()
   for (const [i, title] of ['Asks', 'Waits on asks', 'Runs', 'Waits on both'].entries()) b = addTask(b, { origin: { why: 'a test' }, title, files: ['src/'], after: i === 1 ? ['T-1'] : i === 3 ? ['T-1', 'T-3'] : [] }, iso)[0]
   const run = { started: iso, agents: [] }
-  const ask = { by: 'worker', text: 'Which one?', options: ['a', 'b'], asked_at: iso }
-  const make = (asking: boolean): Board => ({
+  const make =(asking: boolean): Board => ({
     ...b,
     tasks: b.tasks.map(t => ({ ...t, ...(t.id === 'T-1' ? { status: 'doing', runs: [run], ...(asking ? { live: { time_ask: iso } } : {}) } : t.id === 'T-3' ? { status: 'doing', runs: [run] } : {}) }) as BoardTask),
   })
@@ -127,7 +126,6 @@ test('T-1228: "+ also" names both the asking task and the running one', () => {
   const afters: Record<number, string[]> = { 2: ['T-1'], 4: ['T-2', 'T-3'], 6: ['T-3', 'T-5'] }
   for (const [i, title] of ['Asks', 'Waits on asks', 'Runs', 'Waits on two', 'Runs too', 'Waits on lanes'].entries()) b = addTask(b, { origin: { why: 'a test' }, title, files: ['src/'], after: afters[i + 1] ?? [] }, iso)[0]
   const run = { started: iso, agents: [] }
-  const ask = { by: 'worker', text: 'Which one?', options: ['a', 'b'], asked_at: iso }
   const board = {
     ...b,
     tasks: b.tasks.map(t => ({ ...t, ...(t.id === 'T-1' ? { status: 'doing', runs: [run], live: { time_ask: iso } } : t.id === 'T-3' || t.id === 'T-5' ? { status: 'doing', runs: [run] } : {}) }) as BoardTask),
@@ -144,7 +142,6 @@ test('T-1228: a running task asking for more time is in NEEDS YOU and stays in T
   let b = emptyBoard()
   for (const [i, title] of ['Asks', 'Waits on asks', 'Runs', 'Waits on both'].entries()) b = addTask(b, { origin: { why: 'a test' }, title, files: ['src/'], after: i === 1 ? ['T-1'] : i === 3 ? ['T-1', 'T-3'] : [] }, iso)[0]
   const run = { started: iso, agents: [] }
-  const ask = { by: 'worker', text: 'Which one?', asked_at: iso }
   const board = {
     ...b,
     tasks: b.tasks.map(t => ({ ...t, ...(t.id === 'T-1' ? { status: 'doing', runs: [run], live: { time_ask: iso } } : t.id === 'T-3' ? { status: 'doing', runs: [run] } : {}) }) as BoardTask),
@@ -184,7 +181,6 @@ test('T-1228: an asking task still counts as a busy agent, and the idle line say
   let b = emptyBoard()
   for (const title of ['Asks', 'Runs']) b = addTask(b, { origin: { why: 'a test' }, title, files: ['src/'] }, iso)[0]
   const run = { started: iso, agents: [{ id: 'a', role: 'worker', started: iso }] }
-  const ask = { by: 'worker', text: 'Which one?', asked_at: iso }
   const board = { ...b, tasks: b.tasks.map(t => ({ ...t, status: 'doing' as const, runs: [run], ...(t.id === 'T-1' ? { live: { time_ask: iso } } : {}) }) as unknown as BoardTask) } as Board
   const text = liveStatusText(board as never, [], now)
   expect(statusSection(text, 'TASKS').join('\n')).toContain('T-1 ')

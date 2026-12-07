@@ -4,7 +4,7 @@
 // never changes the guard's answer or holds it up. symcc never reads the file back; a full one is renamed to an archive.
 // The checker verdict and the queue outcome of a real run are checked in checker.test.ts (the T-616 flow test).
 import { expect } from 'claude-code/testing'
-import { addTask, emptyBoard, patchTask, workerGitWriteText, gitAskedText, blockedEditText, ASK_SENT } from '../hooks/board'
+import { addTask, emptyBoard, patchTask, gitAskedText, blockedEditText, ASK_SENT } from '../hooks/board'
 import { runBy } from './agent-fixture'
 import { checkEdit, askCall } from '../hooks/app/ask'
 import { toolCall } from '../hooks/app/symcc'

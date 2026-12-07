@@ -124,7 +124,7 @@ function listTop(pane: PaneParts, k: ReturnType<typeof kit>, noun: 'Roles' | 'Ta
  *  Box of its width (core's defLayout at the row room VS Code's narrower text font gives, vsRowRoom: MODEL, WEB and
  *  WRITES go when narrow); the name a link that opens it (dim when off). As every VS Code page, nothing is cut with
  *  "…": the description (or why a file can't be read) fills the rest of the line and wraps under itself when long. */
-function vsTable(pane: PaneParts, k: ReturnType<typeof kit>, noun: 'role' | 'kind', rows: (DefRow & { warning?: string })[], cols: readonly DefCol[], open: (name: string) => () => void) {
+function vsTable(k: ReturnType<typeof kit>, noun: 'role' | 'kind', rows: (DefRow & { warning?: string })[], cols: readonly DefCol[], open: (name: string) => () => void) {
   const { Box, Text, C, vs } = k
   const layout = defLayout(rows, cols, vsRowRoom(vs.width))
   const cell = (key: string, c: DefCol, last: boolean, child: unknown) =>
@@ -171,7 +171,7 @@ export function rolesPageVs($: $, pane: PaneParts, roles: RoleDef[], builtIn: Ro
   return (
     <Box flexDirection="column" gap={1}>
       {listTop(pane, k, 'Roles', defsCountText('role', rows), () => ((roleView.list = false), (roleView.naming = null), k.redraw()))}
-      {vsTable(pane, k, 'role', rows, ROLE_COLS, open)}
+      {vsTable(k, 'role', rows, ROLE_COLS, open)}
       {k.newBox('role', roleView.naming, () => ((roleView.naming = { name: '', error: '' }), k.redraw()), name => pane.act(async () => {
         const said = await newRoleFile(claudeHost($), name)
         if (said) $.ui.toast(S.N.toast(said))
@@ -364,7 +364,7 @@ export function kindsPageVs($: $, pane: PaneParts, kinds: KindDef[], builtIn: Ki
   return (
     <Box flexDirection="column" gap={1}>
       {listTop(pane, k, 'Task types', defsCountText('kind', rows), () => ((kindView.list = false), (kindView.naming = null), k.redraw()))}
-      {vsTable(pane, k, 'kind', rows, KIND_COLS, open)}
+      {vsTable(k, 'kind', rows, KIND_COLS, open)}
       {k.newBox('kind', kindView.naming, () => ((kindView.naming = { name: '', error: '' }), k.redraw()), name => pane.act(async () => {
         const said = await newKindFile(claudeHost($), name)
         if (said) $.ui.toast(S.N.toast(said))

@@ -7,7 +7,7 @@ import { cutTitle, fitSegs, padWidth, textWidth } from './width'
 import { rowDuration, rowMark, STEP_WORD } from './panel'
 import { num, plural } from './text'
 import { type LiveView, liveFinishedLanes, liveTrains } from './live'
-import { type LiveTone, type LiveSeg, LIVE_SECTIONS, liveInner, liveHeading, segs, segText, fitText, ms } from './live-seg'
+import { type LiveTone, type LiveSeg, LIVE_SECTIONS, liveInner, liveHeading, segText, fitText } from './live-seg'
 
 // ---------------- T-727: the Branches section under the lanes ----------------
 //  ▍Branches

@@ -13,7 +13,6 @@ export type LeadMark = { lo: number; hi: number }
 /** The saved file: figures per day, and a marker per session so a log read again adds nothing. */
 export type LeadUsageFile = { days: Record<string, LeadDay>; sessions: Record<string, LeadMark> }
 
-const DAY = 86_400_000
 const KEEP_SESSIONS = 1000
 
 /** The saved file's text read; empty days and sessions for a missing or broken file. */
