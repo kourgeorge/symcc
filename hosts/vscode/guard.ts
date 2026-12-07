@@ -13,6 +13,7 @@ import { realPathOf } from '../../hooks/opencode/guard'
 import { toolCall, toolCheck, toolCheckFailed } from '../../hooks/app/symcc'
 import { useName } from '../../hooks/app/state'
 import { normalPath, isAbsolute } from '../../hooks/app/store'
+import { shQuote } from '../../hooks/core/text'
 import type { SdkToolCall, SdkToolGuard } from './sdk'
 
 /** symcc's guard for one of GitHub Copilot's agents: the Copilot CLI host's preToolUse, its answer in the Sdk's words. */
@@ -52,7 +53,7 @@ async function cursorTouch(dir: string, call: SdkToolCall): Promise<FileTouch | 
     const folder = typeof f.workingDirectory === 'string' && f.workingDirectory ? shellFolder(dir, f.workingDirectory) : ''
     // the same folder by another name (through a link) isn't another folder
     const elsewhere = folder && folder !== normalPath(dir) && (await realPathOf(folder)) !== (await realPathOf(dir))
-    return { command: elsewhere ? `cd '${folder.replace(/'/g, `'\\''`)}' && ${f.command}` : f.command }
+    return { command: elsewhere ? `cd ${shQuote(folder)} && ${f.command}` : f.command }
   }
   if (call.toolName === 'edit' && typeof f.path === 'string' && f.path) return { path: normalPath(isAbsolute(f.path) ? f.path : `${dir}/${f.path}`) }
   return undefined
@@ -65,10 +66,10 @@ const unreadText = (tool: string) => `Refused: symcc can't tell what this ${tool
  * symcc's guard for one of Cursor's agents, as the SDK asks it (sdk.ts providerGuards): `shell` with a command and the
  * folder it runs in, `edit` with the file it writes. In the order of Copilot's (preToolUse): an agent symcc stopped is
  * refused anything (toolCall, as "cursor:<tool>"), symcc's agents are refused a call it can't read, then toolCheck
- * judges the command or the file from the agent's folder `dir`. A command isn't rewritten to run in a new shell from
- * the agent's folder, as Copilot's are: the SDK says which folder each command runs in, and the command is judged
- * with that folder in its text (cursorTouch). An error refuses the call of symcc's agents (toolCheckFailed); the
- * lead's goes on.
+ * judges the command or the file (a relative path read from the agent's folder `dir`). A command isn't rewritten to
+ * run in a new shell from the agent's folder, as Copilot's are: the SDK says which folder each command runs in, and
+ * the command is judged with that folder in its text (cursorTouch). An error refuses the call of symcc's agents
+ * (toolCheckFailed); the lead's goes on.
  */
 export const cursorGuard =
   (agent: { host: Host; dir: string; agentId?: string }): SdkToolGuard =>
@@ -80,7 +81,7 @@ export const cursorGuard =
       if (stop && 'deny' in stop) return { deny: stop.deny }
       const touch = await cursorTouch(dir, call)
       if (!touch) return agentId ? { deny: unreadText(call.toolName) } : undefined
-      const why = await toolCheck(host, agentId, touch, dir, async () => 'symcc')
+      const why = await toolCheck(host, agentId, touch, async () => 'symcc')
       return why ? { deny: why } : undefined
     } catch (err) {
       const why = toolCheckFailed(host, agentId, { kind: 'error', message: (err as Error)?.message ?? String(err) })

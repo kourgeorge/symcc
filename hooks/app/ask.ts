@@ -10,6 +10,7 @@ import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEM
 import { S, halt, rememberHalted, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { drivenElsewhere } from './lead'
 import type { FileTouch, Host } from '../host'
+import { shQuote } from '../core/text'
 import { load, change, now } from './store'
 import { timedSync } from './slow-log'
 
@@ -166,11 +167,11 @@ async function bashOutside($: Host, command: string, worktree: string, roots: re
  * has no file list, so its edits are never refused (they are not kept anyway). A worker's shell command whose text names
  * the project outside its own folder, or has a `..` path piece, is refused too (bashOutsideFolder), and so is a git
  * command of the deny list (workerGitWrite), as for a checker; files written through the shell inside its folder are
- * only caught by the merge-time scope check. The fourth argument (the folder the host's shell is in) is no longer read: each host
- * starts an agent's command in its own folder (inOwnFolder for Claude Code). An agent symcc has no record
+ * only caught by the merge-time scope check. The folder the host's shell is in is not read: each host starts an
+ * agent's command in its own folder (inOwnFolder for Claude Code). An agent symcc has no record
  * of that the host (`kindOf`, by default its agent list) says is one of symcc's is refused (unknownAgentCheck, T-555).
  */
-export async function checkEdit($: Host, agentId: string | undefined, touch: FileTouch | null, _cwd?: string, kindOf: AgentKindOf = () => listedKind($, agentId!)): Promise<string | undefined> {
+export async function checkEdit($: Host, agentId: string | undefined, touch: FileTouch | null, kindOf: AgentKindOf = () => listedKind($, agentId!)): Promise<string | undefined> {
   if (!agentId || !touch) return undefined
   const who: Who = { role: 'agent' }
   const r = await judgeEdit($, agentId, touch, who, kindOf)
@@ -324,7 +325,7 @@ export async function inOwnFolder($: Host, agentId: string | undefined, command:
   if (!agentId || scoutRuns.has(agentId)) return command
   const on = workers.has(agentId) || checkerRuns.has(agentId) ? undefined : await agentOnBoard($, agentId)
   const dir = checkerRuns.get(agentId)?.worktree ?? workers.get(agentId)?.worktree ?? (on?.kind === 'checker' ? on.worktree : on?.kind === 'worker' ? on.worker.worktree : undefined)
-  return dir && isFullPath(dir) ? `cd -- '${dir.replace(/'/g, `'\\''`)}' && ${command}` : command
+  return dir && isFullPath(dir) ? `cd -- ${shQuote(dir)} && ${command}` : command
 }
 
 /**

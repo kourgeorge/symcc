@@ -44,19 +44,19 @@ const settle = async () => {
 
 test('T-919: a scout whose turn ended with a background command still running stays known; its next shell command is allowed', async () => {
   const { host } = world()
-  expect(await checkEdit(host, 's1', { command: 'claude plugin test .' }, ROOT, symccKind)).toBeUndefined()
+  expect(await checkEdit(host, 's1', { command: 'claude plugin test .' }, symccKind)).toBeUndefined()
   // its turn ends while `claude plugin test .` runs in the background (its SubagentStop listed it)
   agentFinished(host, 's1', { answer: 'Waiting for the tests to finish.', end: { reason: 'answer', background: ['claude plugin test .'] }, isAborted: false, tokens: { input: 10, output: 2 } })
   await settle()
   expect(scoutRuns.get('s1')).toBe('board-review')
   // the host wakes it when the command ends: its next commands still have the scout's rules, not "no record"
-  expect(await checkEdit(host, 's1', { command: 'git log -3' }, ROOT, symccKind)).toBeUndefined()
-  expect(await checkEdit(host, 's1', { command: 'sh scripts/typecheck.sh' }, ROOT, symccKind)).toBeUndefined()
+  expect(await checkEdit(host, 's1', { command: 'git log -3' }, symccKind)).toBeUndefined()
+  expect(await checkEdit(host, 's1', { command: 'sh scripts/typecheck.sh' }, symccKind)).toBeUndefined()
   // its real hand-back (nothing left running) ends the run: only then is it forgotten
   agentFinished(host, 's1', { answer: 'NOTHING\n\nWhat I checked: the board.', end: { reason: 'answer', background: [] }, isAborted: false, tokens: { input: 5, output: 1 } })
   await settle()
   expect(scoutRuns.has('s1')).toBe(false)
-  expect(await checkEdit(host, 's1', { command: 'git log -3' }, ROOT, symccKind)).toBe(unknownAgentText())
+  expect(await checkEdit(host, 's1', { command: 'git log -3' }, symccKind)).toBe(unknownAgentText())
 })
 
 test('T-919: a scout never woken again ends its run on what it said last, after the wait', async () => {
@@ -98,7 +98,7 @@ test('T-919: a checker whose turn ended with a background command still running 
   expect(ends.length).toBe(0)
   expect(checkerRuns.has('c1')).toBe(true)
   // woken again: its next shell command is not refused as "no record of this agent"
-  expect(await checkEdit(host, 'c1', { command: 'git log -3' }, WT, symccKind)).not.toBe(unknownAgentText())
+  expect(await checkEdit(host, 'c1', { command: 'git log -3' }, symccKind)).not.toBe(unknownAgentText())
   // its real hand-back (nothing left running) is the verdict, with both turns' tokens
   agentFinished(host, 'c1', { answer: 'VERDICT: pass', end: { reason: 'answer', background: [] }, isAborted: false, tokens: { input: 5, output: 1 } })
   await settle()

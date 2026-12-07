@@ -82,12 +82,6 @@ export function changeText(c: RoleChange): string {
   return `${c.field}: ${c.before} → ${c.after}`
 }
 
-/** The role's source as the Roles list says it: "replaced · model, checklist" (what changed), else core's label. */
-export function roleListLabel(source: DefSource, off: boolean | undefined, changes: readonly RoleChange[] | null | undefined): string {
-  const fields = (changes ?? []).map(c => c.field).filter(f => f !== 'off')
-  return `${source}${off ? ', off' : ''}${source === 'replaced' && fields.length ? ` · ${fields.join(', ')}` : ''}`
-}
-
 const SOURCE_COLOR: Record<DefSource, string> = { 'built-in': 'inactive', replaced: 'suggestion', added: 'success' }
 
 /** The header's state on a role's page: "replaced · 1 change" ("added", "built-in"), then "off" as a group of its own. */

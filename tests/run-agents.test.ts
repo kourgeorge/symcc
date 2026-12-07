@@ -7,7 +7,7 @@ import { test } from './reset'
 import type { SymccRun, SymccTask } from '../types'
 import { type Board, addTask, emptyBoard, patchTask, find, parseBoard } from '../hooks/board'
 import { usedRun } from './agent-fixture'
-import { AGENT_TRIES_KEPT, agentLines, checkerTokensOf, endRun, goOnRun, keepAgentIds, runsSummary, startRun, sumRuns, tokenCount, tryTokens, tryCost, withAgentStart, withLostCheckerEnd, agentMs, withAgentUsed, withEnd, withStoppedUsed, workerIdOf, checkerIdOf } from '../hooks/core/runs'
+import { AGENT_TRIES_KEPT, agentRows, checkerTokensOf, endRun, goOnRun, keepAgentIds, runsSummary, startRun, sumRuns, tokenCount, tryTokens, tryCost, withAgentStart, withLostCheckerEnd, agentMs, withAgentUsed, withEnd, withStoppedUsed, workerIdOf, checkerIdOf } from '../hooks/core/runs'
 import { taskSections, type TaskSection } from '../hooks/core/task-sections'
 import { todayMore } from '../hooks/core/live-today'
 import { when } from '../hooks/core/days'
@@ -103,7 +103,7 @@ test("T-774: the task page's Runs part shows one dim line per agent under its tr
     '  total: 11m · 6.2M tokens in all',
   ])
   expect(runs.lines[1]!.segs.every(g => g.color === 'inactive')).toBe(true)
-  expect(agentLines(t.runs![0]!, NOW)).toEqual(['▸ worker  ses…Qr2  11m · ⌀ 4.1M', '⌕ checker a01…c3b  3m · ⌀ 2.1M'])
+  expect(agentRows(t.runs![0]!, NOW).map(a => a.text)).toEqual(['▸ worker  ses…Qr2  11m · ⌀ 4.1M', '⌕ checker a01…c3b  3m · ⌀ 2.1M'])
 })
 
 test("T-774: a checker still running counts up on its Runs line (the try ended at the worker's hand-back, before it began)", () => {
@@ -111,7 +111,7 @@ test("T-774: a checker still running counts up on its Runs line (the try ended a
   b = workerHandsBack(b, W1, iso(10 * MIN), { input: 1_000 })
   b = patchTask(b, 'T-1', { runs: withAgentStart(runsOf(b), 'checker', C1, iso(8 * MIN)) }, iso(8 * MIN))
   const r = runsOf(b)[0]!
-  expect(agentLines(r, NOW)).toEqual(['▸ worker  ses…Qr2  10m · ⌀ 1k', '⌕ checker a01…c3b  8m'])
+  expect(agentRows(r, NOW).map(a => a.text)).toEqual(['▸ worker  ses…Qr2  10m · ⌀ 1k', '⌕ checker a01…c3b  8m'])
 })
 
 /** Task `id`, done or doing, with `runs`. */
@@ -144,7 +144,7 @@ test('T-774, T-805: a try migrated from before the agent list (stand-in entries 
   const t = withRuns('T-8', 'done', [old])
   const runs = taskSections(t, facts()).find(s => s.id === 'runs')!
   expect(text(runs)).toEqual(['  try 1: 10m · 900k tokens in all · finished: merged', '  total: 10m · 900k tokens in all'])
-  expect(agentLines(old)).toEqual([])
+  expect(agentRows(old)).toEqual([])
   expect(sumRuns([old]).tokens).toEqual({ input: 900_000 })
   expect(tryTokens(old)).toEqual({ input: 900_000 })
   // a try with no entries has no tokens and no cost
@@ -205,7 +205,7 @@ test('T-785: a checker lost mid-check is ended when the next checker starts, and
   b = patchTask(b, 'T-1', { runs: withAgentStart(runsOf(b), 'checker', C2, iso(20 * MIN)) }, iso(20 * MIN))
   const r = runsOf(b)[0]!
   expect(r.agents!.find(a => a.id === C1)!.ended).toBe(iso(20 * MIN))
-  expect(agentLines(r, NOW)[1]).toBe('⌕ checker a01…c3b  9m')
+  expect(agentRows(r, NOW)[1]!.text).toBe('⌕ checker a01…c3b  9m')
   expect(r.agents!.find(a => a.id === C2)!.ended).toBeUndefined()
   // the task finishes: nothing stays open
   const done = endRun(runsOf(b), iso(5 * MIN))

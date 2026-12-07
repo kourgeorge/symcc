@@ -294,17 +294,17 @@ test("T-1062: the shell path rule refuses the owner's folder in the text (any na
 
 test('T-1062: through checkEdit, a worker, a scout and a checker get their own reasons', async () => {
   const $ = setup()
-  expect(await checkEdit($, 'w1', { command: 'git push' }, WT)).toBe(workerGitWriteText('git push'))
+  expect(await checkEdit($, 'w1', { command: 'git push' })).toBe(workerGitWriteText('git push'))
   // (a worker's commit, which needs its task on the board, is in merge.test.ts)
-  expect(await checkEdit($, 'w1', { command: 'git log -3' }, WT)).toBeUndefined()
-  expect(await checkEdit($, 'w1', { command: `cat ${ROOT}/README.md` }, WT)).toBe(bashOutsideText('README.md', WT))
-  expect(await checkEdit($, 'w1', { command: 'cat ../x' }, WT)).toBe(bashOutsideText(BASH_DOTDOT, WT))
-  expect(await checkEdit($, 'w1', { command: `cat ${WT}/a.ts` }, WT)).toBeUndefined()
-  expect(await checkEdit($, 's1', { command: 'git commit -am x' }, ROOT)).toBe(scoutGitWriteText('git commit'))
-  expect(await checkEdit($, 's1', { command: 'git log -3' }, ROOT)).toBeUndefined()
-  expect(await checkEdit($, 'c1', { command: 'git commit -am x' }, WT)).toBe(gitWriteText('git commit'))
-  expect(await checkEdit($, 'c1', { command: `cat ${ROOT}/README.md` }, WT)).toBe(bashOutsideText('README.md', WT))
-  expect(await checkEdit($, 'c1', { command: 'git diff' }, WT)).toBeUndefined()
+  expect(await checkEdit($, 'w1', { command: 'git log -3' })).toBeUndefined()
+  expect(await checkEdit($, 'w1', { command: `cat ${ROOT}/README.md` })).toBe(bashOutsideText('README.md', WT))
+  expect(await checkEdit($, 'w1', { command: 'cat ../x' })).toBe(bashOutsideText(BASH_DOTDOT, WT))
+  expect(await checkEdit($, 'w1', { command: `cat ${WT}/a.ts` })).toBeUndefined()
+  expect(await checkEdit($, 's1', { command: 'git commit -am x' })).toBe(scoutGitWriteText('git commit'))
+  expect(await checkEdit($, 's1', { command: 'git log -3' })).toBeUndefined()
+  expect(await checkEdit($, 'c1', { command: 'git commit -am x' })).toBe(gitWriteText('git commit'))
+  expect(await checkEdit($, 'c1', { command: `cat ${ROOT}/README.md` })).toBe(bashOutsideText('README.md', WT))
+  expect(await checkEdit($, 'c1', { command: 'git diff' })).toBeUndefined()
 })
 
 test("T-1062: a quoted or escaped '..', git after find -exec and other wrappers, and git grep -O are refused", () => {

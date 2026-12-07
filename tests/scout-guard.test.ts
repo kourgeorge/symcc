@@ -28,17 +28,15 @@ test("a scout's git writes in Bash are refused with the scout's reason, wherever
     ['GIT_DIR=/repo/.git git log', 'a GIT_ setting'],
     // T-1062: a scratch repository under /tmp too: a scout's git only reads
     ['cd /tmp/x && git commit -m m', 'git commit'],
-  ] as const) {
+  ] as const)
     expect(await checkEdit($, 's1', { command })).toBe(scoutGitWriteText(what))
-    expect(await checkEdit($, 's1', { command }, ROOT)).toBe(scoutGitWriteText(what))
-  }
   expect(scoutGitWriteText('git stash')).toMatch(/^Refused: git stash may change the repository, and a scout may only read with git/)
 })
 
 test("a scout's read-only git, its tests and its /tmp probes are allowed", async () => {
   const $ = setup()
   for (const command of ['git status', 'git diff', 'git log -3', 'git log --oneline -5', 'git branch --list', 'claude plugin test .', 'sh scripts/typecheck.sh', 'npm test', 'echo probe > /tmp/x && cat /tmp/x', `cat ${ROOT}/README.md`])
-    expect(await checkEdit($, 's1', { command }, ROOT)).toBeUndefined()
+    expect(await checkEdit($, 's1', { command })).toBeUndefined()
 })
 
 test("a scout's file edits inside the project are refused, outside it (/tmp) they are allowed", async () => {
@@ -62,6 +60,6 @@ test('the lead and unknown agents are not checked; worker and checker guards kee
   expect(await checkEdit($, 'c1', { command: 'git stash' })).toBe(gitWriteText('git stash'))
   expect(await checkEdit($, 'c1', { command: 'git status' })).toBeUndefined()
   workers.set('w1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
-  expect(await checkEdit($, 'w1', { command: 'git reset --hard' }, WT)).toBe(workerGitWriteText('git reset'))
-  expect(await checkEdit($, 'w1', { command: 'git diff' }, WT)).toBeUndefined()
+  expect(await checkEdit($, 'w1', { command: 'git reset --hard' })).toBe(workerGitWriteText('git reset'))
+  expect(await checkEdit($, 'w1', { command: 'git diff' })).toBeUndefined()
 })

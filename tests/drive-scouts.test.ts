@@ -118,7 +118,7 @@ test('(b) a scout run in flight at the hand-over is stopped with a plain "drivin
   expect(w.sent.some(s => s.to === 's1')).toBe(true)
   expect(movedText()).toContain(`answer "${DRIVING_MOVED}"`)
   for (const touch of [{ command: 'git log -3' }, { path: '/tmp/probe.ts' }]) {
-    const r = await checkEdit(w.host, 's1', touch, ROOT, async () => 'symcc')
+    const r = await checkEdit(w.host, 's1', touch, async () => 'symcc')
     expect(r).toBe(movedText())
     expect(r === unknownAgentText()).toBe(false)
   }
@@ -130,11 +130,11 @@ test('(b) a scout of symcc this session has no record of, after driving moved, g
   const w = world({ agents: [{ id: 's9', kind: 'scout', status: 'running' }] })
   S.driving = false
   w.files.set(LEAD, leadText('b', Date.now()))
-  expect(await checkEdit(w.host, 's9', { command: 'ls' }, ROOT, async () => 'symcc')).toBe(movedText())
+  expect(await checkEdit(w.host, 's9', { command: 'ls' }, async () => 'symcc')).toBe(movedText())
   expect(await toolCall(w.host, 'board', 's9', {})).toEqual({ deny: movedText() })
   // with this session still named the driver, an agent symcc has no record of keeps the old answers
   w.files.set(LEAD, leadText('a', Date.now()))
-  expect(await checkEdit(w.host, 'x1', { command: 'ls' }, ROOT, async () => 'symcc')).toBe(unknownAgentText())
+  expect(await checkEdit(w.host, 'x1', { command: 'ls' }, async () => 'symcc')).toBe(unknownAgentText())
   expect(await toolCall(w.host, 'board', 'x2', {})).toEqual({ deny: notLeadText('board') })
 })
 
@@ -193,7 +193,7 @@ test('(c) a scout another copy of symcc refused with the "driving moved" note en
   S.driving = false
   w.files.set(LEAD, leadText('b', Date.now()))
   // the copy that refuses it has no record of it; its own sets are not this copy's (only movedRefused is shared)
-  expect(await checkEdit(w.host, 's1', { command: 'ls' }, ROOT, async () => 'symcc')).toBe(movedText())
+  expect(await checkEdit(w.host, 's1', { command: 'ls' }, async () => 'symcc')).toBe(movedText())
   expect(movedRefused().has('s1')).toBe(true)
   stopped.delete('s1')
   movedAgents.delete('s1')

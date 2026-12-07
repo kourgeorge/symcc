@@ -98,7 +98,14 @@ export async function checkAndMerge($: Host, t: SymccTask, dir: string, b: Board
   // it as a gitlink, and the next git status would run that repo's own core.fsmonitor program
   const nested = await nestedRepos($, dir)
   if ('error' in nested) return { ok: false, reason: 'other', detail: `symcc could not look through the folder for nested git repos (${nested.error})` }
-  if (nested.found.length) return { ok: false, reason: 'other', detail: nestedRepoText(nested.found) }
+  if (nested.found.length) {
+    // T-1531: a checked-out submodule (a path in .gitmodules, read as a plain file) gets its own advice
+    const mods = await Promise.resolve($.fs.read(`${dir}/.gitmodules`)).catch(() => '')
+    const paths = new Set([...String(mods).matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map(m => m[1]!.replace(/\/+$/, '')))
+    const sub = nested.found.map(p => p.replace(/\/[^/]*$/, '')).find(p => paths.has(p))
+    if (sub) return { ok: false, reason: 'other', detail: `the folder has the submodule ${sub} checked out; run \`git submodule deinit -f ${sub}\` before you hand back (symcc can't safely check a checked-out submodule)` }
+    return { ok: false, reason: 'other', detail: nestedRepoText(nested.found) }
+  }
   // T-1053: a worker may change git in its own folder; a rebase or bisect it left unfinished is ended first, so the
   // folder is on the task's branch again and symcc's commit lands there
   const onBranch = await backOnBranch($, dir, taskBranch(t))

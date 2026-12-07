@@ -517,13 +517,6 @@ export function safeScoutFile(scout: string, name: string = DEFAULT_NAME): strin
   return file
 }
 
-/** A scout's last report for the panel: "nothing found" when empty (or NOTHING), else its text cut to `n` characters. */
-export function scoutReport(text: string | undefined, n = 800): string {
-  const s = String(text ?? '').trim()
-  if (!s || /^NOTHING[.:]?$/i.test(s)) return 'nothing found'
-  return s.length > n ? s.slice(0, n).trimEnd() + '…' : s
-}
-
 /**
  * True when a scout's answer means "nothing to report": empty, or its first non-empty line
  * is just NOTHING (any case, with an optional "." or ":"), whatever follows (e.g. what it checked).

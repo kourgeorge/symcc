@@ -21,6 +21,7 @@ import { toolCall, toolCheck, toolCheckFailed, isSymccTool } from '../app/symcc'
 import type { AgentKindOf } from '../app/ask'
 import { useName } from '../app/state'
 import { normalPath, isAbsolute } from '../app/store'
+import { shellQuote, shQuote } from '../core/text'
 
 /** Copilot's onPreToolUse input, as far as the guard reads it (anything else in it is ignored). */
 export type CopilotPreToolUse = { toolName?: unknown; toolArgs?: unknown }
@@ -92,13 +93,10 @@ export const patchOddText = "Refused: symcc can't read this patch's file names s
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
-/** A shell argument list as one command line, each odd part quoted, so the shell check reads the same words. */
-const quoted = (parts: ReadonlyArray<string>) => parts.map(s => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`)).join(' ')
-
-/** The command a shell tool runs: a string, or an argument list (local_shell's) quoted into one line. */
+/** The command a shell tool runs: a string, or an argument list (local_shell's) as one line, each odd part quoted (shellQuote), so the shell check reads the same words. */
 function commandOf(v: unknown): string {
   if (typeof v === 'string') return v
-  if (Array.isArray(v) && v.length && v.every(x => typeof x === 'string')) return quoted(v as string[])
+  if (Array.isArray(v) && v.length && v.every(x => typeof x === 'string')) return (v as string[]).map(shellQuote).join(' ')
   return ''
 }
 
@@ -176,9 +174,6 @@ export function shellWrap(dir: string, tool: string, command: string | string[])
   return `( cd -- ${shQuote(dir)} || exit 1\nexec bash -c ${shQuote(command)}\n) </dev/null`
 }
 
-/** `s` as one bash word: in single quotes, each ' written as '\''. */
-const shQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
-
 /** `s` as one PowerShell word: in single quotes, each single-quote mark (PowerShell also takes the curly ones) doubled. */
 const psQuote = (s: string) => `'${s.replace(/['‘’‚‛]/g, m => m + m)}'`
 
@@ -213,9 +208,9 @@ export const deny = (reason: string): CopilotDeny => ({ permissionDecision: 'den
  * undefined for the owner's own session, the lead): a deny with symcc's reason, or undefined to let Copilot go on as
  * usual. An agent symcc stopped is refused any call (toolCall, here "copilot:<tool>", so a Copilot tool is never
  * taken for one of symcc's own and run); an agent's call that types into a running shell is refused (splitShell);
- * a worker's or checker's edits and shell commands go through toolCheck from the copy's folder `dir`, and an agent's
- * shell call that passes is answered with its command wrapped to run from `dir` (modifiedArgs, see shellWrap). An
- * error refuses the call of symcc's own agents only (toolCheckFailed); the owner's goes on.
+ * a worker's or checker's edits (a relative path read from the copy's folder `dir`) and shell commands go through
+ * toolCheck, and an agent's shell call that passes is answered with its command wrapped to run from `dir`
+ * (modifiedArgs, see shellWrap). An error refuses the call of symcc's own agents only (toolCheckFailed); the owner's goes on.
  */
 export async function preToolUse(host: Host, dir: string, agentId: string | undefined, input: CopilotPreToolUse | undefined, kindOf?: AgentKindOf): Promise<CopilotPreToolUseAnswer> {
   try {
@@ -234,7 +229,7 @@ export async function preToolUse(host: Host, dir: string, agentId: string | unde
     const touches = copilotTouches(dir, tool, input?.toolArgs)
     if (agentId && tool === 'apply_patch' && !touches.length) return deny(patchNoFilesText)
     for (const touch of touches) {
-      const why = await toolCheck(host, agentId, touch, dir, kindOf)
+      const why = await toolCheck(host, agentId, touch, kindOf)
       if (why) return deny(why)
     }
     if (!shellCall) return undefined

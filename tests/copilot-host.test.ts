@@ -146,7 +146,7 @@ test('T-977: the lead\'s joined session has onPreToolUse, and it judges the lead
     const out = await hook!({ ...c, sessionId: 'cp-1', workingDirectory: ROOT }, { sessionId: 'cp-1' })
     // what the other hosts' lead hooks run: toolCall (here "copilot:<tool>") and toolCheck, both with no agent id
     const call = await toolCall(w.run.host, `copilot:${c.toolName}`, undefined, {})
-    const check = await toolCheck(w.run.host, undefined, { path: `${ROOT}/README.md` }, ROOT)
+    const check = await toolCheck(w.run.host, undefined, { path: `${ROOT}/README.md` })
     const other = call && 'deny' in call ? { permissionDecision: 'deny', permissionDecisionReason: call.deny } : check ? { permissionDecision: 'deny', permissionDecisionReason: check } : undefined
     expect(out).toEqual(other)
     // and no shell wrap: the lead's command is never rewritten

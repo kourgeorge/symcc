@@ -1033,7 +1033,7 @@ test("a checker's git commands that change anything are refused, read-only ones 
   // a worker's git: its list refuses the stash with the worker's own reason (a request to the owner), the rest is allowed, in any folder (T-1501)
   workers.set('ag2', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
   for (const command of ['git commit -am x', 'git reset --hard', 'git checkout -b x']) expect(await checkEdit(w.$, 'ag2', { command })).toBeUndefined()
-  expect(await checkEdit(w.$, 'ag2', { command: 'git stash' }, WT)).toBe(gitAskedText('git stash'))
+  expect(await checkEdit(w.$, 'ag2', { command: 'git stash' })).toBe(gitAskedText('git stash'))
   for (const command of ['git diff', 'git log -3', 'git status'])
     expect(await checkEdit(w.$, 'ag2', { command })).toBeUndefined()
 })

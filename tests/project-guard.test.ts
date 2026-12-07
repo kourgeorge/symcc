@@ -33,7 +33,7 @@ test("a worker's and a checker's edit of an outside project's file is refused", 
 test("a worker's shell command naming an outside project is refused, even to read", async () => {
   const $ = setup()
   for (const command of [`cat ${OUT}/README.md`, `echo x > ${OUT}/README.md`, `cd ${OUT} && ls`, `rm -rf /private${OUT}`])
-    for (const id of ['w1', 'c1']) expect(await checkEdit($, id, { command }, WT)).toBe(bashOutsideText(command.startsWith('cd') || command.startsWith('rm') ? '' : 'README.md', WT))
+    for (const id of ['w1', 'c1']) expect(await checkEdit($, id, { command })).toBe(bashOutsideText(command.startsWith('cd') || command.startsWith('rm') ? '' : 'README.md', WT))
 })
 
 test("a scout's edit of an outside project's file is refused; /tmp elsewhere stays free", async () => {
@@ -49,14 +49,14 @@ test("the worker's own copy and other /tmp paths stay allowed with an outside pr
   expect(await checkEdit($, 'w1', { path: `${WT}/README.md` })).toBeUndefined()
   expect(await checkEdit($, 'w1', { path: 'src/a.ts' })).toBeUndefined()
   expect(await checkEdit($, 'w1', { path: '/tmp/probe.ts' })).toBeUndefined()
-  expect(await checkEdit($, 'w1', { command: `cat ${WT}/README.md && echo x > /tmp/probe` }, WT)).toBeUndefined()
+  expect(await checkEdit($, 'w1', { command: `cat ${WT}/README.md && echo x > /tmp/probe` })).toBeUndefined()
 })
 
 test('a board with no outside projects guards only its own folder, as before', async () => {
   const $ = setup({})
   expect(guardedRoots()).toEqual([ROOT])
   expect(await checkEdit($, 'w1', { path: `${OUT}/README.md` })).toBeUndefined()
-  expect(await checkEdit($, 'w1', { command: `cat ${OUT}/README.md` }, WT)).toBeUndefined()
+  expect(await checkEdit($, 'w1', { command: `cat ${OUT}/README.md` })).toBeUndefined()
   expect(await checkEdit($, 's1', { path: `${OUT}/README.md` })).toBeUndefined()
   expect(await checkEdit($, 'w1', { path: `${ROOT}/README.md` })).toBe(outsideFolderText('README.md', WT, S.N.dir))
   expect(await checkEdit($, 's1', { path: `${ROOT}/README.md` })).toBe(scoutEditText('README.md'))

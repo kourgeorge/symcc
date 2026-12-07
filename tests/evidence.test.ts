@@ -75,7 +75,7 @@ test('a refused git command adds one "refused" event: who, the guard, a short cl
   const w = world()
   await withWorker(w)
   const command = `git push origin main -o "token=${SECRET} and more words that should never be logged"`
-  expect(await checkEdit(w.host, 'w1', { command }, WT)).toBe(gitAskedText('git push'))
+  expect(await checkEdit(w.host, 'w1', { command })).toBe(gitAskedText('git push'))
   const got = await evidence(w)
   expect(got.length).toBe(1)
   const e = got[0] as Extract<EvidenceEvent, { kind: 'refused' }>
@@ -89,8 +89,8 @@ test('a refused git command adds one "refused" event: who, the guard, a short cl
 test('an edit outside the task files adds a "files" refusal with the path; an allowed edit adds nothing', async () => {
   const w = world()
   await withWorker(w)
-  expect(await checkEdit(w.host, 'w1', { path: `${WT}/src/a.ts` }, WT)).toBe(undefined)
-  expect(await checkEdit(w.host, 'w1', { path: `${WT}/docs/x.md` }, WT)).toBe(blockedEditText('docs/x.md'))
+  expect(await checkEdit(w.host, 'w1', { path: `${WT}/src/a.ts` })).toBe(undefined)
+  expect(await checkEdit(w.host, 'w1', { path: `${WT}/docs/x.md` })).toBe(blockedEditText('docs/x.md'))
   const got = (await evidence(w)) as Extract<EvidenceEvent, { kind: 'refused' }>[]
   expect(got.map(e => [e.guard, e.what, e.role, e.task])).toEqual([['files', 'docs/x.md', 'worker', 'T-1']])
 })
@@ -115,7 +115,7 @@ test('logging never changes the guard answer or holds it up: a log write that fa
     const w = world(opts)
     await withWorker(w)
     const command = 'git push origin main'
-    const answer = await Promise.race([checkEdit(w.host, 'w1', { command }, WT), pause(2000).then(() => 'held up')])
+    const answer = await Promise.race([checkEdit(w.host, 'w1', { command }), pause(2000).then(() => 'held up')])
     expect([opts, answer]).toEqual([opts, gitAskedText('git push')])
     // a hung write still lets the board be read
     if (opts.failLog) expect((await evidence(w)).length).toBe(0)
@@ -127,7 +127,7 @@ test('evidence is never written under the board lock: three refused edits in a r
   await withWorker(w)
   const t0 = Date.now()
   for (const f of ['docs/a.md', 'docs/b.md', 'docs/c.md']) {
-    const answer = await Promise.race([checkEdit(w.host, 'w1', { path: `${WT}/${f}` }, WT), pause(2000).then(() => 'held up')])
+    const answer = await Promise.race([checkEdit(w.host, 'w1', { path: `${WT}/${f}` }), pause(2000).then(() => 'held up')])
     expect(answer).toBe(blockedEditText(f))
   }
   expect(Date.now() - t0 < 1500).toBe(true)
@@ -138,7 +138,7 @@ test('a refusal with no "what" logs only the program name: no URL, no flags, no 
   await withWorker(w)
   stopped.add('w9')
   for (const command of ['curl https://user:pass@host/x', 'mysql -pSecret'])
-    expect(await checkEdit(w.host, 'w9', { command }, '/repo')).not.toBe(undefined)
+    expect(await checkEdit(w.host, 'w9', { command })).not.toBe(undefined)
   const got = (await evidence(w)) as Extract<EvidenceEvent, { kind: 'refused' }>[]
   expect(got.map(e => e.what)).toEqual(['curl', 'mysql'])
   expect(['pass@', 'Secret', 'https'].filter(x => w.files.get(LOG)!.includes(x))).toEqual([])
@@ -149,7 +149,7 @@ test('a refusal with no "what" logs only the program name: no URL, no flags, no 
 test('a needs-files stop adds a "needs-files" event with the files asked for', async () => {
   const w = world()
   await withWorker(w)
-  expect(await checkEdit(w.host, 'w1', { path: `${WT}/docs/x.md` }, WT)).toBe(blockedEditText('docs/x.md'))
+  expect(await checkEdit(w.host, 'w1', { path: `${WT}/docs/x.md` })).toBe(blockedEditText('docs/x.md'))
   await finishWork(w.host, 'w1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1' }, 'done, but I need docs/x.md')
   const got = await evidence(w)
   expect(got.map(e => [e.kind, 'files' in e ? e.files : '', e.task, e.try])).toEqual([
@@ -224,7 +224,7 @@ test('a secret set in front of a refused command is never logged', async () => {
   await withWorker(w)
   stopped.add('w9')
   for (const command of ['PGPASSWORD=hunter2 psql -h db', 'GITHUB_TOKEN=abc123 gh pr', 'export DB_PASSWORD=hunter2', 'env FOO=bar1x make'])
-    expect(await checkEdit(w.host, 'w9', { command }, '/repo')).not.toBe(undefined)
+    expect(await checkEdit(w.host, 'w9', { command })).not.toBe(undefined)
   const line = (await evidenceWritten(), w.files.get(LOG) ?? '')
   expect(line.includes('"refused"')).toBe(true)
   expect(['hunter2', 'abc123', 'bar1x'].filter(s => line.includes(s))).toEqual([])

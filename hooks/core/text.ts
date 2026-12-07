@@ -26,6 +26,12 @@ export const joinWords = (xs: readonly string[], last = 'and') => (xs.length > 1
 /** Each item in double quotes, for joinWords: ["a", "b"] → ['"a"', '"b"']. */
 export const quoted = (xs: readonly string[]) => xs.map(x => `"${x}"`)
 
+/** `s` as one word for a POSIX shell: in single quotes, where the shell takes every character as it is; each ' written as '\''. */
+export const shQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
+
+/** `s` as one word for a POSIX shell (sh, bash, zsh): as it is when it holds only plain characters (and starts with no =, which zsh reads as a program's path), else shQuote. */
+export const shellQuote = (s: string): string => (/^[\w./:@%+,-][\w./:@%+,=-]*$/.test(s) ? s : shQuote(s))
+
 /** `s` cut to `n` characters, ending with "…" when cut. */
 export const ellipsis = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`)
 
