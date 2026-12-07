@@ -45,11 +45,11 @@ for (const [name, words, features] of hosts) {
 }
 
 for (const [name, words, features] of hosts) {
-  test(`T-1499: the ${name} lead guide sorts playbook suggestions from org-mem notes`, () => {
+  test(`T-1499: the ${name} lead guide sorts checklist suggestions from org-mem notes`, () => {
     S.W = { ...SYMCC_WORDS, ...words }
     const guide = leadGuide(features)
-    expect(guide).toContain('A suggestion starting "playbook <role>:" is an edit to that role\'s checklist, not an org-mem note')
-    expect(guide).toContain('one playbook question at a time')
+    expect(guide).toContain('A suggestion starting "checklist <role>:" is an edit to that role\'s checklist, not an org-mem note')
+    expect(guide).toContain('one checklist question at a time')
     expect(guide).toContain('Apply / Skip')
     expect(guide).toContain('never add an org-mem note that contradicts a role\'s checklist')
   })

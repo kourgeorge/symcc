@@ -363,17 +363,17 @@ test('T-1230: org-mem notes follow their repo: a topic starting with the project
   expect(orgMemForProjects(g, [], ['api'])).toBe(g)
 })
 
-test('T-1499: the debrief and the report ask for playbook suggestions; such a line is kept whole and reaches the lead', () => {
+test('T-1499: the debrief and the report ask for checklist suggestions; such a line is kept whole and reaches the lead', () => {
   for (const text of [DEBRIEF_TEXT, LEARNED_ASK]) {
     expect(text).toContain('"Your role" in your prompt')
-    expect(text).toContain('playbook <role>: add "<line>" | playbook <role>: replace "<old line>" with "<new line>" | playbook <role>: remove "<line>"')
+    expect(text).toContain('checklist <role>: add "<line>" | checklist <role>: replace "<old line>" with "<new line>" | checklist <role>: remove "<line>"')
     expect(text).toContain('one line at a time')
   }
-  const line = 'playbook general: add "Check the OpenCode side"'
+  const line = 'checklist general: add "Check the OpenCode side"'
   const kept = addSuggestions(undefined, `Suggested for org-mem:\n- ${line}\n- none`, true)
   expect(kept).toEqual([line])
   expect(suggestedText('T-5', kept, 'symcc orgmem')).toContain(`- ${line}`)
-  const long = `playbook general: replace "${'old '.repeat(20).trim()}" with "${'new '.repeat(20).trim()}"`
+  const long = `checklist general: replace "${'old '.repeat(20).trim()}" with "${'new '.repeat(20).trim()}"`
   expect(long.length).toBeGreaterThan(LEARNED_LINE_CHARS)
   expect(addSuggestions(undefined, `Learned:\n- ${long}`)).toEqual([long])
 })
