@@ -986,6 +986,8 @@ test("on Cursor's agents the SDK asks symcc's guard before each shell command an
     await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
     const dir = worker.options.cwd
+    // T-1512: the SDK runs each of the worker's commands in the folder it names (default: this one), the task's own worktree
+    expect(dir).toMatch(/\.symcc\/worktrees\/T-1$/)
     const guard = worker.options.guard!
     const edit = (path: string) => guard({ toolName: 'edit', toolArgs: { path } })
     const shell = (command: unknown, workingDirectory?: string) => guard({ toolName: 'shell', toolArgs: { command, ...(workingDirectory ? { workingDirectory } : {}) } })

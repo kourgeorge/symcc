@@ -153,13 +153,17 @@ function world(on: On, o: { work?: Record<string, string[]>; agents?: { id: stri
   })
   // a Bash command sent to the background answers with the id of its background task, as Claude Code's Bash does
   const taskStops: string[] = []
+  // the Bash commands that reached Claude Code (T-1512: a worker's or checker's starts with cd into its folder)
+  const bash: string[] = []
   on('tool.call', (_, e) => {
     const c = e as unknown as { tool: string; command?: string; run_in_background?: boolean; task_id?: string }
     // T-724: Claude Code's TaskStop, which stops a background task by its id
     if (c.tool === 'TaskStop') return (taskStops.push(String(c.task_id)), { result: 'stopped' })
+    if (c.tool === 'Bash') bash.push(c.command ?? '')
     if (c.tool !== 'Bash' || !c.run_in_background) return { result: 'ran' }
+    const plain = (c.command ?? '').replace(/^cd -- '[^']*' && /, '')
     // a command in `noId` answers without its task id (the owner must not be guessed from its text)
-    return { result: (o.noId?.includes(c.command ?? '') ? { stdout: '', stderr: '' } : { stdout: '', stderr: '', backgroundTaskId: `bg:${c.command}` }) as never }
+    return { result: (o.noId?.includes(plain) ? { stdout: '', stderr: '' } : { stdout: '', stderr: '', backgroundTaskId: `bg:${plain}` }) as never }
   })
   // beneath the plugin, every tool is allowed (the engine's own rules)
   on('tool.check', () => ({ decision: 'allow' }) as never)
@@ -185,7 +189,7 @@ function world(on: On, o: { work?: Record<string, string[]>; agents?: { id: stri
   const clock = mock.clock(on, { now: T0 })
   // a done task's timeline and tries are in its parts file (T-675): joined back here
   const board = () => JSON.parse(joinedText(files.get(BOARD)!, rel => files.get(BOARD.replace('board.json', rel)) ?? null)) as Board
-  return { files, git, prompts, sends, reached, toasts, taskStops, clock, board, release: () => release?.(), task: (id: string) => board().tasks.find(t => t.id === id)! }
+  return { files, git, prompts, sends, reached, toasts, taskStops, bash, clock, board, release: () => release?.(), task: (id: string) => board().tasks.find(t => t.id === id)! }
 }
 
 type Eng = Engine
@@ -400,26 +404,39 @@ test("T-390: when the check itself fails (the board can't be read), a worker's E
   expect(logs.filter(l => /the tool\.check hook it failed/.test(l)).length).toBe(1)
 })
 
-test("T-1062: a worker's Bash command is judged by its text, wherever its shell is (session.cwd in the hook) or when that can't be read", async ($, on) => {
-  let here: string | null = `${WT1}/src`
-  on('session.cwd', () => {
-    if (here === null) throw new Error('no folder')
-    return { value: here } as never
-  })
+test("T-1062, T-1512: a worker's Bash command is judged by its text, in any folder", async ($, on) => {
   await trackedWorker($, on)
   const bash = async (command: string) => check($, 'a1', 'Bash', { command })
-  for (const cwd of [`${WT1}/src`, `${ROOT}/src`, '/', null]) {
-    here = cwd
-    // a ".." path piece is refused ("use full paths"), the owner's copy named in full too
-    const up = await bash('cat ../package.json')
-    expect([cwd, up.decision]).toEqual([cwd, 'deny'])
-    expect(up.reason).toMatch(/has a "\.\." path piece/)
-    const owner = await bash(`echo x > ${ROOT}/README.md`)
-    expect(owner.reason).toMatch(/names README\.md in the owner's copy/)
-    // full paths inside its own folder are fine; from a shell in the project outside its own folder (T-1501) only after a cd to it
-    expect([cwd, (await bash(`cat ${WT1}/src/a.ts`)).decision]).toEqual([cwd, cwd === `${ROOT}/src` ? 'deny' : 'allow'])
-    expect([cwd, (await bash(`cd ${WT1} && cat src/a.ts`)).decision]).toEqual([cwd, 'allow'])
+  // a ".." path piece is refused ("use full paths"), the owner's copy named in full too
+  const up = await bash('cat ../package.json')
+  expect(up.decision).toBe('deny')
+  expect(up.reason).toMatch(/has a "\.\." path piece/)
+  const owner = await bash(`echo x > ${ROOT}/README.md`)
+  expect(owner.reason).toMatch(/names README\.md in the owner's copy/)
+  expect((await bash(`cat ${WT1}/src/a.ts`)).decision).toBe('allow')
+  expect((await bash(`cd ${WT1} && cat src/a.ts`)).decision).toBe('allow')
+  // the cd symcc puts in front is allowed too; a cd to the owner's folder is refused
+  expect((await bash(`cd -- '${WT1}' && git status`)).decision).toBe('allow')
+  expect((await bash(`cd ${ROOT} && git reset --hard`)).reason).toMatch(/^Refused: this command names/)
+})
+
+test("T-1512: a worker's and a checker's Bash command starts in its own folder; the lead's and an unknown agent's does not change", async ($, on) => {
+  const w = await trackedWorker($, on)
+  const bash = ($.tool.call as unknown as (i: Record<string, unknown>) => Promise<{ result?: unknown; deny?: string }>)
+  for (const command of ['python3 x.py', 'git status', 'npm test']) {
+    const r = await bash({ tool: 'Bash', command, agentId: 'a1' })
+    expect(r.deny).toBeUndefined()
+    expect(w.bash.at(-1)).toBe(`cd -- '${WT1}' && ${command}`)
   }
+  // the lead has no agent id, and an agent symcc does not know is left as it is
+  await bash({ tool: 'Bash', command: 'ls' })
+  expect(w.bash.at(-1)).toBe('ls')
+  await bash({ tool: 'Bash', command: 'ls', agentId: 'zz' })
+  expect(w.bash.at(-1)).toBe('ls')
+  // a checker of the task is started in the task's folder too
+  w.files.set(BOARD, JSON.stringify(patchTask(doingBoard('auto', [{ agent: 'a1', files: ['src/'] }]), 'T-1', { runs: [runBy('a1', ISO, { agents: [{ id: 'c1', kind: 'checker', started: ISO }] })] } as never, ISO)))
+  await bash({ tool: 'Bash', command: 'git status', agentId: 'c1' })
+  expect(w.bash.at(-1)).toBe(`cd -- '${WT1}' && git status`)
 })
 
 test("an investigation's edits are never refused (it has no file list), and its hand-back is its answer", async ($, on) => {
