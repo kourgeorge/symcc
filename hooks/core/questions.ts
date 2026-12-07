@@ -29,8 +29,16 @@ const strs = (v: unknown): string[] | undefined => (Array.isArray(v) && v.every(
 /**
  * T-1479: a git command the guard refused a worker, which the owner may allow: the exact command text and why it was
  * refused. An Ask record holds it in `git` (shown as Allow / Don't allow, like a file request's `files`).
+ * T-1490: `places`: the folders git runs in (gitPlaces), so Allow covers the command only there; a request without
+ * them (an older symcc saved it) can't be allowed.
  */
-export type GitRequest = { command: string; reason: string }
+export type GitRequest = { command: string; reason: string; places?: string[] }
+
+/** T-1490: `v` as the folders of a git request or an allowed git command: a list of full paths (as gitPlaces gives them), or undefined. */
+export const gitPlacesOf = (v: unknown): string[] | undefined => {
+  const p = strs(v)
+  return p?.length && p.every(x => x.startsWith('/')) ? [...p] : undefined
+}
 
 /** An Ask record as the board keeps it: SymccAsk, and `git` for a git request (see GitRequest). */
 export type Ask = SymccAsk & { git?: GitRequest }
@@ -48,6 +56,9 @@ export function cleanAsk(v: unknown): Ask | undefined {
   const git = r.git
   if (isObj(git) && typeof (git as { command?: unknown }).command === 'string' && (git as { command: string }).command.trim()) {
     a.git = { command: (git as { command: string }).command, reason: typeof (git as { reason?: unknown }).reason === 'string' ? (git as { reason: string }).reason : '' }
+    // T-1490: the folders as gitPlaces gives them (full paths); a list with anything else is dropped (the request then can't be allowed)
+    const places = gitPlacesOf((git as { places?: unknown }).places)
+    if (places) a.git.places = places
   }
   if (typeof r.answer === 'string') a.answer = r.answer
   if (typeof r.answered_at === 'string' && r.answered_at) a.answered_at = r.answered_at
@@ -61,7 +72,7 @@ export function cleanAsk(v: unknown): Ask | undefined {
 
 /** An Ask record (see SymccAsk) made by `by` at `at`; empty options and files are left out. */
 export function makeAsk(by: SymccAsk['by'], text: string, at: string, extra: { options?: readonly string[]; files?: readonly string[]; git?: GitRequest } = {}): Ask {
-  return { by, text, asked_at: at, ...(extra.options?.length ? { options: [...extra.options] } : {}), ...(extra.files?.length ? { files: [...extra.files] } : {}), ...(extra.git ? { git: { ...extra.git } } : {}) }
+  return { by, text, asked_at: at, ...(extra.options?.length ? { options: [...extra.options] } : {}), ...(extra.files?.length ? { files: [...extra.files] } : {}), ...(extra.git ? { git: { ...extra.git, ...(extra.git.places ? { places: [...extra.git.places] } : {}) } } : {}) }
 }
 
 /** What the owner is shown of an ask: the lead's own wording (T-801) when it has one, else the asker's text. */
