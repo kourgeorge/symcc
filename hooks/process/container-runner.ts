@@ -16,7 +16,10 @@ export const CONTAINER_LABEL = 'symcc.root'
 export const CONTAINER_ENV = ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY']
 
 /** Fixed limits of one container. */
-export const CONTAINER_LIMITS = ['--cpus', '2', '--memory', '4g', '--pids-limit', '1024']
+export const CONTAINER_LIMITS = ['--cpus', '2', '--memory', '4g', '--memory-swap', '4g', '--pids-limit', '1024']
+
+/** The HOME inside an agent container: a fresh writable folder, so claude can write its own session files. */
+export const CONTAINER_HOME = '/tmp/symcc-home'
 
 /** What of the owner's ~/.claude an agent container gets, each only when it exists, read-only. Never the sign-in files, history or projects/. */
 export const CONTAINER_SETTINGS = ['settings.json', 'CLAUDE.md', 'skills', 'agents', 'commands']
@@ -30,7 +33,9 @@ export type ContainerCommand = {
   /** the board's root: the label's value */
   root: string
   /** the folders to mount at their own path */
-  mounts: readonly { path: string; mode: 'rw' | 'ro' }[]
+  mounts: readonly { path: string; mode: 'rw' | 'ro'; /** where it appears in the container (default: the same path) */ to?: string }[]
+  /** fresh writable in-memory folders */
+  tmpfs?: readonly string[]
   cwd?: string
   /** variables set to a value, as "NAME=value" (not logins) */
   set?: readonly string[]
@@ -44,12 +49,13 @@ export type ContainerCommand = {
 export function containerCommand(c: ContainerCommand): string[] {
   const seen = new Set<string>()
   const mounts = c.mounts.flatMap(m => {
-    const v = `${m.path}:${m.path}${m.mode === 'ro' ? ':ro' : ''}`
+    const v = `${m.path}:${m.to ?? m.path}${m.mode === 'ro' ? ':ro' : ''}`
     if (seen.has(v)) return []
     seen.add(v)
     return ['-v', v]
   })
-  return [c.prog, 'run', '--rm', '-i', '--init', '--name', c.name, '--label', `${CONTAINER_LABEL}=${c.root}`, ...mounts, ...(c.cwd ? ['-w', c.cwd] : []), ...(c.set ?? []).flatMap(e => ['-e', e]), ...(c.env ?? CONTAINER_ENV).flatMap(e => ['-e', e]), ...CONTAINER_LIMITS, c.image, ...c.run]
+  const tmpfs = (c.tmpfs ?? []).flatMap(t => ['--tmpfs', `${t}:rw,mode=1777`])
+  return [c.prog, 'run', '--rm', '-i', '--init', '--name', c.name, '--label', `${CONTAINER_LABEL}=${c.root}`, ...tmpfs, ...mounts, ...(c.cwd ? ['-w', c.cwd] : []), ...(c.set ?? []).flatMap(e => ['-e', e]), ...(c.env ?? CONTAINER_ENV).flatMap(e => ['-e', e]), ...CONTAINER_LIMITS, c.image, ...c.run]
 }
 
 export type ContainerRunnerOptions = {
@@ -87,7 +93,7 @@ export function containerRunner(sys: Pick<ProcessSystem, 'run' | 'env'>, o: Cont
       const image = o.image
       const prog = containerProgram(sys)
       const cwd = a.cwd
-      const mounts: { path: string; mode: 'rw' | 'ro' }[] = []
+      const mounts: { path: string; mode: 'rw' | 'ro'; to?: string }[] = []
       if (cwd) {
         // a scout reads the project and edits nothing; a worker and a checker (its scratch folder) write in their own folder
         mounts.push({ path: cwd, mode: a.kind === 'scout' ? 'ro' : 'rw' })
@@ -97,14 +103,21 @@ export function containerRunner(sys: Pick<ProcessSystem, 'run' | 'env'>, o: Cont
         if (gitDir.startsWith('/') && !gitDir.startsWith(`${cwd}/`)) mounts.push({ path: gitDir, mode: 'ro' })
       }
       for (const f of outsideFolders(a.files)) mounts.push({ path: f, mode: 'rw' })
-      // the owner's Claude settings, read-only, where claude inside the container reads them (the same path, HOME to match)
+      // the owner's Claude settings, read-only, into a fresh writable HOME/.claude of the container (never the whole ~/.claude)
       const home = sys.env('HOME')
-      const mine = home ? CONTAINER_SETTINGS.map(x => `${home}/.claude/${x}`).filter(p => sys.run(['test', '-e', p], undefined).status === 0) : []
-      for (const p of mine) mounts.push({ path: p, mode: 'ro' })
+      const mine = home ? CONTAINER_SETTINGS.filter(x => sys.run(['test', '-e', `${home}/.claude/${x}`], undefined).status === 0) : []
+      for (const x of mine) mounts.push({ path: `${home}/.claude/${x}`, to: `${CONTAINER_HOME}/.claude/${x}`, mode: 'ro' })
+      // behind a company proxy claude needs its certificate file: read-only at the same path, the variable passed by name
+      const ca = sys.env('NODE_EXTRA_CA_CERTS')
+      if (ca) mounts.push({ path: ca, mode: 'ro' })
       const name = `symcc-${(a.name.replace(/[^A-Za-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '') || 'agent').slice(0, 40)}-${unique()}`
       const { argv, stdin } = inner.command(a)
       return {
-        argv: containerCommand({ prog, image, name, root: o.root, mounts, ...(cwd ? { cwd } : {}), ...(mine.length ? { set: [`HOME=${home}`] } : {}), run: argv }),
+        argv: containerCommand({
+          prog, image, name, root: o.root, mounts, ...(cwd ? { cwd } : {}),
+          tmpfs: [CONTAINER_HOME, `${CONTAINER_HOME}/.claude`], set: [`HOME=${CONTAINER_HOME}`],
+          env: ca ? [...CONTAINER_ENV, 'NODE_EXTRA_CA_CERTS'] : CONTAINER_ENV, run: argv,
+        }),
         ...(stdin !== undefined ? { stdin } : {}),
       }
     },

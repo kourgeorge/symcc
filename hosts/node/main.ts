@@ -7,6 +7,7 @@
 //     cmd <name> [args]                                      a slash command, e.g. cmd symcc-settings mode review
 // What symcc would tell the lead is printed after the answer, under "[lead]".
 import { claudeRunner } from '../../hooks/process/claude-runner'
+import type { AgentRunner } from '../../hooks/process/agents'
 import { containerRunner } from '../../hooks/process/container-runner'
 import { nodeProcessSystem } from './system'
 import { S } from '../../hooks/app/state'
@@ -102,10 +103,19 @@ async function main() {
       return ''
     }
   }
-  const img = image()
-  const runner = img
-    ? containerRunner(nodeProcessSystem, { image: img, root, ...(opts.model ? { model: opts.model } : {}) })
-    : claudeRunner(nodeProcessSystem, { ...(opts.claude ? { bin: opts.claude } : {}), ...(opts.model ? { model: opts.model } : {}) })
+  const model = opts.model ? { model: opts.model } : {}
+  const plain = claudeRunner(nodeProcessSystem, { ...(opts.claude ? { bin: opts.claude } : {}), ...model })
+  // the setting is read at each agent start, so a change (through the settings tool, say) applies to the next agent
+  const runner: AgentRunner = {
+    ...plain,
+    command: a => {
+      const img = image()
+      return img ? containerRunner(nodeProcessSystem, { image: img, root, ...model }).command(a) : plain.command(a)
+    },
+    // a container run has no session to continue (the container is gone)
+    session: out => (image() ? undefined : plain.session?.(out)),
+    cleanup: () => void (image() && containerRunner(nodeProcessSystem, { image: image(), root }).cleanup?.()),
+  }
   runner.cleanup?.()
   const s = await openSession({ root, runner })
   // Ctrl-C or a kill: the agents are stopped and their tasks put back before the CLI ends (they run in their own groups)
