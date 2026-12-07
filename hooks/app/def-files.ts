@@ -5,7 +5,12 @@ import { S } from './state'
 import type { Host } from '../host'
 import { path } from './store'
 import { tellLead } from './tell'
-import { skippedRoleNote } from '../board'
+import { skippedRoleNote, defCommitMessage } from '../board'
+import { commitFolder } from './git'
+
+/** whether a failed history commit was already told (once per session); the tests reset it */
+let defGitWarned = false
+export const resetDefGitWarned = () => { defGitWarned = false }
 
 /** What the tool gets: the action and name; the rest is the role's or kind's own fields. */
 export type DefInput = { action?: unknown; name?: unknown; description?: unknown }
@@ -165,7 +170,13 @@ async function manageText<D extends Def, A extends DefInput>(host: Host, k: DefK
     await host.fs.write(path(file), text)
     return ''
   }
-  const done = async (said: string) => {
+  const done = async (said: string, what: string) => {
+    // T-1496: the change goes into the folder's own git history; a git failure never undoes it (the owner is told once)
+    const why = await commitFolder(host, path(dir), defCommitMessage(k.plural.replace(/s$/, ''), name, what))
+    if (why && !defGitWarned) {
+      defGitWarned = true
+      host.ui.toast(S.N.toast(`${noun} ${name}: could not save this change in ${dir}'s git history (${why}); later failures are not told again`))
+    }
     await loadDefs(host, k)
     host.ui.refresh()
     return { ok: true as const, text: `${said}; it counts ${k.counts}` }
@@ -174,13 +185,13 @@ async function manageText<D extends Def, A extends DefInput>(host: Host, k: DefK
     if (!b) return p || hasFile ? `${name} is your own ${noun}, not a built-in one: use action "remove" to delete it (ask the owner first)` : `no ${noun} named ${asked} (${have()})`
     if (!hasFile) return `${name} is already the built-in ${noun}`
     const err = await rm()
-    return err || await done(`${name} is the built-in ${noun} again (your version ${file} is deleted)`)
+    return err || await done(`${name} is the built-in ${noun} again (your version ${file} is deleted)`, 'reset to built-in')
   }
   if (action === 'remove') {
     if (b) return `${name} is a built-in ${noun} and can't be removed: use action "reset" to undo your changes, or "off" to turn it off`
     if (!hasFile) return `no ${noun} named ${asked} (${have()})`
     const err = await rm()
-    return err || await done(`removed ${noun} ${name} (your file ${file} is deleted)`)
+    return err || await done(`removed ${noun} ${name} (your file ${file} is deleted)`, 'remove')
   }
   if (action === 'add') {
     if (broke) return `${broke.file} is already there but can't be read: ${broke.reason}. Fix the file, or use ${b ? 'reset to go back to the built-in' : 'remove to delete it'} first.`
@@ -188,7 +199,7 @@ async function manageText<D extends Def, A extends DefInput>(host: Host, k: DefK
     const description = typeof a.description === 'string' ? a.description.trim() : ''
     if (!description) return k.noDescription
     const err = await save(k.added(a, description))
-    return err || await done(`added ${noun} ${name} (${file})`)
+    return err || await done(`added ${noun} ${name} (${file})`, 'add')
   }
   // edit, off, on. The owner's file is there but can't be read: never write over it (not even with the built-in one).
   if (hasFile && !p) {
@@ -204,11 +215,11 @@ async function manageText<D extends Def, A extends DefInput>(host: Host, k: DefK
     if (stays) return stays
     if (!!cur.off === off) return `${name} is already ${action}`
     const err = await save(k.turned(cur, off))
-    return err || await done(off ? `turned ${name} off${copied}: ${k.offSaid}` : `turned ${name} on again`)
+    return err || await done(off ? `turned ${name} off${copied}: ${k.offSaid}` : `turned ${name} on again`, action)
   }
   const description = typeof a.description === 'string' && a.description.trim() ? a.description.trim() : cur.description
   const err = await save(k.edited(cur, a, description))
-  return err || await done(`saved ${noun} ${name} (${file})${copied}`)
+  return err || await done(`saved ${noun} ${name} (${file})${copied}`, 'edit')
 }
 
 /** The panel's Roles or Kinds page state (roleView, kindView). */

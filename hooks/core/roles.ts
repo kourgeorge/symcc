@@ -68,6 +68,15 @@ export function migrateRoleText(text: string): string | null {
   return changed ? `---\n${lines.join('\n')}\n---\n${fm.body}` : null
 }
 
+/** The most non-blank lines a role's checklist may have when it is added or edited (a longer hand-written file still loads). */
+export const MAX_CHECKLIST_LINES = 15
+
+/** The refusal for a checklist of more than MAX_CHECKLIST_LINES non-blank lines, or '' when it is short enough. */
+export function checklistLengthError(text: string): string {
+  const n = text.split('\n').filter(l => l.trim()).length
+  return n > MAX_CHECKLIST_LINES ? `the checklist has ${n} lines (at most ${MAX_CHECKLIST_LINES}): replace or merge lines instead of adding` : ''
+}
+
 /** The role a task gets when none is set: today's plain worker. */
 export const DEFAULT_ROLE = 'general'
 

@@ -9,8 +9,11 @@ export const TRIES_SHOWN = 5
 /** One row: the try, how it ended, why, what its worker said it did, and (for a checker send-back) the checker's first finding. */
 export type TryRow = { try: number; ended: string; reason: string; said: string; finding: string }
 
-/** The lines that end a try (the others are steps, notes or the owner's words). */
-const ENDINGS = new Set(['checker-problems', 'merged', 'done', 'failed', 'try-result', 'not-merged', 'out-of-time', 'rejected', 'approve-failed', 'stopped', 'restarted', 'answered'])
+/**
+ * The lines that end a try (the others are steps, notes or the owner's words). T-1490: `asked` too (a question, a file or
+ * git request), so the try after the owner's Allow sees how the one before ended and what its worker said.
+ */
+const ENDINGS = new Set(['checker-problems', 'merged', 'done', 'failed', 'try-result', 'not-merged', 'out-of-time', 'rejected', 'approve-failed', 'stopped', 'restarted', 'answered', 'asked'])
 
 const REASON_WORDS: Record<string, string> = {
   tests: 'tests failed',
@@ -72,6 +75,7 @@ function endedWord(e: SymccTimelineEntry): string {
   if (e.kind === 'rejected') return 'rejected by the owner'
   if (e.kind === 'out-of-time') return 'ran out of time'
   if (e.kind === 'answered') return 'answered'
+  if (e.kind === 'asked') return 'asked the owner'
   return e.kind === 'try-result' ? 'waits for a check' : 'not merged'
 }
 
