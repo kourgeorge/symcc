@@ -6,7 +6,7 @@ import { loadRoles } from './roles'
 import { gitOk, git, asSymcc, branchExists, repoOf } from './git'
 import { taskBranch, scratchOn } from './worktree'
 import { S } from './state'
-import { containerCommand } from '../process/container-runner'
+import { containerCommand, programFor } from '../process/container-runner'
 import { containerOf } from '../core/board-file'
 import type { Host } from '../host'
 import { change, load, now, path, safeWrite } from './store'
@@ -481,7 +481,7 @@ export async function markStep($: Host, t: SymccTask, step: TurnStep, stopped: (
  */
 /** T-1520: merge test command `cmd` as a container command of `image`: folder `dir` read-write at its own path, the repo's .git read-only. */
 async function testContainer($: Host, image: string, id: string, dir: string, cmd: string): Promise<{ argv: string[]; name: string }> {
-  const prog = (await $.run(['podman', '--version'], { timeoutMs: 15_000 }).catch(() => ({ exitCode: 1 }))).exitCode === 0 ? 'podman' : 'docker'
+  const prog = programFor((await $.run(['podman', 'info'], { timeoutMs: 15_000 }).catch(() => ({ exitCode: 1 }))).exitCode === 0)
   const g = await git($, ['rev-parse', '--path-format=absolute', '--git-common-dir'], dir)
   const gitDir = g.exitCode === 0 ? g.stdout.trim() : ''
   const mounts: { path: string; mode: 'rw' | 'ro' }[] = [{ path: dir, mode: 'rw' }]
@@ -542,8 +542,13 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
           const min = limitMinutes(testTimeoutMs(b))
           return stopped() ?? { ok: false, reason: 'timeout', timedOut: min, command: cmd, ...testsOn(at), detail: timedOutDetail(cmd, min), testOutput: testTail(`${timedOutHead(cmd, min)}\n${r.stdout}\n${r.stderr}`) }
         }
+        // T-1538: the container program's own error (exit 125, or it could not run at all) is not a failing test: no worker can fix it
+        if (container && (r.exitCode === 125 || (thrown !== undefined && r.exitCode !== 0))) {
+          const first = `${thrown ?? r.stderr}\n${r.stdout}`.split('\n').map(l => l.trim()).find(l => l) ?? 'no message'
+          return stopped() ?? { ok: false, reason: 'other', command: cmd, ...testsOn(at), detail: `the test container could not start (${container.argv[0]}, image ${containerOf(b)}): ${first}` }
+        }
         if (r.exitCode !== 0) {
-          const tail = `${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-8).join(' | ').slice(0, 700)
+          const tail =`${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-8).join(' | ').slice(0, 700)
           return stopped() ?? { ok: false, reason: 'tests', command: cmd, ...testsOn(at), detail: `tests failed: \`${cmd}\` (exit ${r.exitCode}). ${tail}`, testOutput: testTail(`$ ${cmd} (exit ${r.exitCode})\n${r.stdout}\n${r.stderr}`) }
         }
         const s = stopped()

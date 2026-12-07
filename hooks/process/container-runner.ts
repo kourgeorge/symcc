@@ -79,7 +79,12 @@ export type ContainerRunnerOptions = {
 
 /** Which container program runs the containers: podman only when `podman info` works (it can be installed and still unable to run containers), else docker. */
 export function containerProgram(sys: Pick<ProcessSystem, 'run'>): string {
-  return sys.run(['podman', 'info'], undefined).status === 0 ? 'podman' : 'docker'
+  return programFor(sys.run(['podman', 'info'], undefined).status === 0)
+}
+
+/** The one choice: podman when `podman info` worked (a caller with only an async run asks it itself), else docker. */
+export function programFor(podmanInfoWorked: boolean): string {
+  return podmanInfoWorked ? 'podman' : 'docker'
 }
 
 /**
