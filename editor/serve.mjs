@@ -51140,7 +51140,7 @@ function testOutputHeading(kept) {
 
 // ../../hooks/core/tries-table.ts
 var TRIES_SHOWN = 5;
-var ENDINGS = /* @__PURE__ */ new Set(["checker-problems", "merged", "done", "failed", "try-result", "not-merged", "out-of-time", "rejected", "approve-failed", "stopped", "restarted", "answered"]);
+var ENDINGS = /* @__PURE__ */ new Set(["checker-problems", "merged", "done", "failed", "try-result", "not-merged", "out-of-time", "rejected", "approve-failed", "stopped", "restarted", "answered", "asked"]);
 var REASON_WORDS = {
   tests: "tests failed",
   checker: "sent back by the checker",
@@ -51186,6 +51186,7 @@ function endedWord(e) {
   if (e.kind === "rejected") return "rejected by the owner";
   if (e.kind === "out-of-time") return "ran out of time";
   if (e.kind === "answered") return "answered";
+  if (e.kind === "asked") return "asked the owner";
   return e.kind === "try-result" ? "waits for a check" : "not merged";
 }
 function triesRows(t, max = TRIES_SHOWN) {
@@ -51412,6 +51413,14 @@ ${c.commits.map((l) => `- ${l}`).join("\n")}` : "";
     }
   },
   {
+    name: "git_allowed",
+    kinds: WORKERS,
+    heading: "Git commands the owner allowed",
+    about: "only after the owner allowed a refused git command: each one word for word with the folders git runs in, and that it passes only exactly so",
+    template: () => "{{git_allowed}}",
+    text: (c) => gitAllowedBody(c.task?.git_allows ?? [])
+  },
+  {
     name: "test_output",
     kinds: ["change"],
     heading: "Last failure in full",
@@ -51442,13 +51451,21 @@ ${out}
   fixedSection("done", ALL, "When you're done", "how to end, and how to ask the owner", "done")
 ];
 var PROMPT_ORDER = {
-  change: ["title", "why", "what", "lead_notes", "changed_since", "role", "files", "where", "earlier_tries", "test_output", "tests", "rules", "org_mem", "done"],
-  investigation: ["title", "why", "what", "lead_notes", "changed_since", "role", "where", "earlier_tries", "rules", "org_mem", "done"],
+  change: ["title", "why", "what", "lead_notes", "changed_since", "role", "files", "where", "earlier_tries", "git_allowed", "test_output", "tests", "rules", "org_mem", "done"],
+  investigation: ["title", "why", "what", "lead_notes", "changed_since", "role", "where", "earlier_tries", "git_allowed", "rules", "org_mem", "done"],
   checker: ["title", "why", "what", "lead_notes", "role", "look_for", "where", "changed", "tests", "diff", "rules", "org_mem", "done"]
 };
 function filesBody(files) {
   return files.length ? `${files.join(", ")}. This is the full list; if you change files anywhere else, those changes are undone and the try fails.
 An edit outside this list is refused and asks the owner for that file; then stop and hand back (what you already changed in your folder is kept for the next try).` : "whatever the task needs.";
+}
+function gitAllowedBody(allows) {
+  if (!allows.length) return null;
+  const each = allows.map((a) => `With git running in ${a.places.join(", ")}:
+\`\`\`
+${a.command}
+\`\`\``);
+  return [`The owner allowed these git commands for this task, though the guard refuses them otherwise. Each one passes only exactly as written here (the same text, word for word) and with git running in the same folder (for a plain command, your shell's folder); any other text or folder is refused again.`, ...each].join("\n\n");
 }
 var clean2 = (s) => s.replace(/^\n+/, "").replace(/\s+$/, "");
 function buildPrompt(ctx, registry = PROMPT_SECTIONS, order = PROMPT_ORDER) {
@@ -51995,6 +52012,10 @@ function timelineLineWords(e) {
 
 // ../../hooks/core/questions.ts
 var strs = (v) => Array.isArray(v) && v.every((x) => typeof x === "string") ? v : void 0;
+var gitPlacesOf = (v) => {
+  const p = strs(v);
+  return p?.length && p.every((x) => x.startsWith("/")) ? [...p] : void 0;
+};
 function cleanAsk(v) {
   if (!isObj(v)) return void 0;
   const r = v;
@@ -52007,6 +52028,8 @@ function cleanAsk(v) {
   const git2 = r.git;
   if (isObj(git2) && typeof git2.command === "string" && git2.command.trim()) {
     a.git = { command: git2.command, reason: typeof git2.reason === "string" ? git2.reason : "" };
+    const places = gitPlacesOf(git2.places);
+    if (places) a.git.places = places;
   }
   if (typeof r.answer === "string") a.answer = r.answer;
   if (typeof r.answered_at === "string" && r.answered_at) a.answered_at = r.answered_at;
@@ -52018,8 +52041,9 @@ function cleanAsk(v) {
   return a;
 }
 function makeAsk(by, text3, at3, extra = {}) {
-  return { by, text: text3, asked_at: at3, ...extra.options?.length ? { options: [...extra.options] } : {}, ...extra.files?.length ? { files: [...extra.files] } : {}, ...extra.git ? { git: { ...extra.git } } : {} };
+  return { by, text: text3, asked_at: at3, ...extra.options?.length ? { options: [...extra.options] } : {}, ...extra.files?.length ? { files: [...extra.files] } : {}, ...extra.git ? { git: { ...extra.git, ...extra.git.places ? { places: [...extra.git.places] } : {} } } : {} };
 }
+var asksAllow = (a) => !!a?.files?.length || !!a?.git;
 var askText = (a) => a?.lead?.text || a?.text || "";
 var QUESTION_OPTIONS = { min: 2, max: 6 };
 var OPTION_MAX = 60;
@@ -52326,7 +52350,6 @@ var DEFAULT_TEST_MINUTES = 10;
 var testMinutesOf = (b) => typeof b?.test_minutes === "number" && Number.isFinite(b.test_minutes) && b.test_minutes >= 1 ? Math.round(b.test_minutes) : DEFAULT_TEST_MINUTES;
 var MERGE_LINE_FILE = "merge-line.json";
 var mergeLineStaleMs = (testMinutes) => 2 * testMinutes * 6e4;
-var MERGE_LINE_STALE_MS = mergeLineStaleMs(DEFAULT_TEST_MINUTES);
 var mergeLineText = (line) => JSON.stringify({ line }, null, 2) + "\n";
 function parseMergeLine(text3) {
   let raw;
@@ -52389,6 +52412,10 @@ var LIST_OK = {
   after: (v) => typeof v === "string" && /^T-\d+$/.test(normId(v)),
   timeline: timelineEntryOk
 };
+var cleanGitAllows = (v) => (Array.isArray(v) ? v : []).flatMap((a) => {
+  const places = isObj(a) && typeof a.command === "string" && a.command.trim() ? gitPlacesOf(a.places) : void 0;
+  return places ? [{ command: a.command, places }] : [];
+});
 function cleanTask(t, fixed2 = []) {
   if (!isObj(t) || typeof t.id !== "string" || !t.id.trim() || !STATUSES.includes(t.status)) return null;
   const x = { ...t };
@@ -52426,7 +52453,12 @@ function cleanTask(t, fixed2 = []) {
     if (ask) x.ask = ask;
     else delete x.ask;
   }
-  if ("git_allowed" in x && !(strings(x.git_allowed) && x.git_allowed.length)) delete x.git_allowed;
+  if ("git_allows" in x) {
+    const allows = cleanGitAllows(x.git_allows);
+    if (allows.length) x.git_allows = allows;
+    else delete x.git_allows;
+  }
+  delete x.git_allowed;
   if ("project" in x && !isProjectName(x.project)) delete x.project;
   if ("merge_into" in x && !(typeof x.merge_into === "string" && x.merge_into.trim())) delete x.merge_into;
   if ("kind" in x) {
@@ -53265,7 +53297,7 @@ function taskPhase(t, nowMs, _board, o = {}) {
 }
 function ownerWait(t) {
   const files = waitsForFiles(t);
-  const waitsFor = files ? "your-files" : t.status === "waiting" ? (t.ask?.files?.length ?? 0) > 0 || t.ask?.git ? "files" : "answer" : t.status === "review" ? "review" : t.status === "failed" ? "failed" : null;
+  const waitsFor = files ? "your-files" : t.status === "waiting" ? asksAllow(t.ask) ? "files" : "answer" : t.status === "review" ? "review" : t.status === "failed" ? "failed" : null;
   return { waitsFor, approved: files && t.status === "review", ...waitsFor ? { since: t.updated_at } : {} };
 }
 
@@ -53729,16 +53761,37 @@ function askedFilesOf(b, id) {
   if (t.status !== "waiting" || !files?.length) throw new Error(`${t.id} is not waiting for files to be allowed`);
   return [t, files];
 }
-var gitRequestQuestion = (id, command, reason) => `${id} wants to run \`${command}\`, which the guard refuses (${reason}). Allow it?`;
+var middleCut = (s, max) => {
+  if (s.length <= max) return s;
+  const keep = Math.max(0, max - 1);
+  const head = Math.ceil(keep / 2);
+  return `${s.slice(0, head)}\u2026${s.slice(s.length - (keep - head))}`;
+};
+var gitPlacesText = (places, own) => {
+  const o = own.replace(/\/+$/, "");
+  return [...new Set(places.map((p) => o && (p === o || p.startsWith(`${o}/`)) ? "its own folder" : p))].join(", ");
+};
+var gitRequestQuestion = (id, command, reason, where) => {
+  const say = (c) => `${id} wants to run \`${c}\` in ${middleCut(where, 300)}, which the guard refuses (${middleCut(reason, 200)}). Allow it?`;
+  return say(middleCut(command, Math.max(100, QUESTION_MAX_CHARS - say("").length)));
+};
 var gitAskedLine = (command) => `worker asked to run a git command: ${command}`;
-var gitAllowedLine = (command) => `the owner allowed the git command: ${command}`;
+var gitAllowedLine = (command, places) => `the owner allowed the git command: ${command} (in ${places.join(", ")})`;
+var samePlaces = (a, b) => a.length === b.length && a.every((p, i) => p === b[i]);
+var gitAllowedFor = (t, command, places) => !!places?.length && (t?.git_allows ?? []).some((a) => a.command === command.trim() && samePlaces(a.places, places));
+var cantAllowGitText = (id) => `Can't allow the git command for ${id}: its request doesn't say which folder it runs in (an older version saved it), so nothing was allowed and ${id} keeps waiting. Press Don't allow; a new try that needs the command asks again.`;
 var gitAllowedText = (id, command) => `The owner allowed the git command \`${command}\` for ${id} on the board; it went back to work. Don't ask the owner about it again.`;
 var gitRefusedText = (id, command) => `The owner didn't allow the git command \`${command}\` for ${id}: drop it or change the plan so it needs no such command.`;
 var askedGit = (t) => t?.status === "waiting" ? t.ask?.git?.command : void 0;
 function allowGit(b, id, now3, dir) {
   const t = find(b, id);
-  const command = t.ask.git.command.trim();
-  return patchTask(b, t.id, { status: "todo", note: "git command allowed; queued", git_allowed: [.../* @__PURE__ */ new Set([...t.git_allowed ?? [], command])], timeline: withTimeline(t.timeline, now3, ["git-allowed", gitAllowedLine(command)]) }, now3, dir);
+  const git2 = t.ask.git;
+  const command = git2.command.trim();
+  const places = git2.places ?? [];
+  if (!places.length) throw new Error(cantAllowGitText(t.id));
+  const allow = { command, places: [...places] };
+  const allows = [...(t.git_allows ?? []).filter((a) => !(a.command === command && samePlaces(a.places, places))), allow];
+  return patchTask(b, t.id, { status: "todo", note: "git command allowed; queued", git_allows: allows, timeline: withTimeline(t.timeline, now3, ["git-allowed", gitAllowedLine(command, places)]) }, now3, dir);
 }
 function allowFiles(b, id, now3, dir = DATA_DIR) {
   if (askedGit(find(b, id))) return allowGit(b, id, now3, dir);
@@ -56351,7 +56404,6 @@ var STEP_WORD = { prep: "prep", testing: "test", checker: "checker", queue: "que
 var IN_LINE_ICON = "\u29D7";
 var STEP_ICON = { prep: "\u270E", testing: "\u229B", checker: "\u2315", queue: IN_LINE_ICON, merging: "\u21E2" };
 var APPROVED_NOTE = "approved, merging";
-var STEP_LEGEND = `\u25B6 working \xB7 ${IN_LINE_ICON} queue \xB7 ${STEP_ICON.prep} prep \xB7 ${STEP_ICON.testing} test \xB7 ${STEP_ICON.checker} checker \xB7 ${STEP_ICON.merging} merge`;
 function rowMark(t, nowMs) {
   const step = stageStep(taskPhase(t, nowMs).stage);
   return step ? STEP_ICON[step] : statusMark(t);
@@ -57209,10 +57261,10 @@ var canMarkMerged = (t) => MARK_MERGED_FROM.includes(t.status) && workflowOf(t).
 var asksOwner = (t) => asksMoreTime(t) || t.status === "waiting" && !fileWaitText(t);
 function taskAsks(t, maxMinutes) {
   if (!asksOwner(t)) return null;
-  if (asksMoreTime(t)) return { text: t.ask?.lead?.text || overtimeQuestion(t.id, timeLimitOf(maxMinutes ?? 45, t)), choices: answerChoices(void 0, [...OVERTIME_OPTIONS]), files: [], allow: false, overtime: true };
+  if (asksMoreTime(t)) return { text: t.ask?.lead?.text || overtimeQuestion(t.id, timeLimitOf(maxMinutes ?? 45, t)), choices: answerChoices(false, [...OVERTIME_OPTIONS]), files: [], allow: false, overtime: true };
   const files = t.ask?.files ?? [];
-  const git2 = !!t.ask?.git;
-  return { text: askText(t.ask) || t.note || "it waits for your answer", choices: answerChoices(files, files.length || git2 ? void 0 : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options, git2), files: [...files], allow: files.length > 0 || git2, overtime: false };
+  const allow = asksAllow(t.ask);
+  return { text: askText(t.ask) || t.note || "it waits for your answer", choices: answerChoices(allow, allow ? void 0 : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options), files: [...files], allow, overtime: false };
 }
 function taskActions(t, ctx = {}) {
   const s = t.status;
@@ -57245,8 +57297,8 @@ function taskActions(t, ctx = {}) {
   const list3 = out.filter((x) => !!x).map((x) => x.main && main2 ? (main2 = false, { ...x, group: "main" }) : (({ main: _, ...rest }) => rest)(x));
   return GROUP_ORDER.flatMap((g) => list3.filter((x) => x.group === g));
 }
-function answerChoices(files, options, git2 = false) {
-  if (files?.length || git2) return ["Allow", "Don't allow", "Answer\u2026"];
+function answerChoices(allow, options) {
+  if (allow) return ["Allow", "Don't allow", "Answer\u2026"];
   if (options?.length) return [...options.slice(0, 8), "Answer\u2026"];
   return [];
 }
@@ -59187,12 +59239,67 @@ function gitWriteIn(text3, who = "reader") {
     return TOO_COMPLEX;
   }
 }
+function hasTopSeparator(t) {
+  const s = t.trimEnd();
+  let depth = 0;
+  const docs = [];
+  for (let p = 0; p < s.length; p++) {
+    const c = s[p];
+    if (c === "\\") p++;
+    else if (c === "'") {
+      const e = s.indexOf("'", p + 1);
+      if (e < 0) return false;
+      p = e;
+    } else if (c === '"') {
+      for (p++; p < s.length && s[p] !== '"'; p++) if (s[p] === "\\") p++;
+    } else if (c === "`") {
+      const e = s.indexOf("`", p + 1);
+      if (e < 0) return false;
+      p = e;
+    } else if (c === "(") depth++;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if (c === "<" && s[p + 1] === "<" && s[p + 2] !== "<" && depth === 0) {
+      const m = /^<<-?\s*(["']?)([^\s"';&|()<>]+)\1/.exec(s.slice(p));
+      if (m) {
+        docs.push(m[2]);
+        p += m[0].length - 1;
+      }
+    } else if (depth === 0) {
+      if (c === "\n") {
+        if (docs.length === 0) return true;
+        for (const end2 of docs) {
+          let q = p + 1;
+          while (q < s.length) {
+            const e = s.indexOf("\n", q);
+            const stop = e < 0 ? s.length : e;
+            const line = s.slice(q, stop).replace(/^\t+/, "");
+            q = stop + 1;
+            if (line === end2) {
+              if (e >= 0) return true;
+              break;
+            }
+          }
+          p = q - 1;
+        }
+        docs.length = 0;
+      } else if (c === ";") return true;
+      else if (c === "|" && s[p + 1] === "|") return true;
+      else if (c === "|") {
+      } else if (c === "&") {
+        if (s[p + 1] === "&") p++;
+        else if (s[p - 1] !== ">" && s[p - 1] !== "<" && s[p + 1] !== ">") return true;
+      }
+    }
+  }
+  return false;
+}
 var PLAIN_RELATIVE = /^(?!-)[\w@%+,.-][\w./@%+,-]*$/;
 function gitPlaces(command, cwd) {
   const joined = winText(joinLines2(command), true);
   const flat = joined.replace(/["'\\]/g, "");
   const start = /^\s*(?:cd|chdir|pushd)\s+((?:\/|[A-Za-z]:)[^\s;&|()]*)/.exec(flat);
-  const joinedAll = start !== void 0 && start !== null && !/[;\n|]|(?<!&)&(?!&)/.test(flat.slice(start.index + start[0].length).trimEnd());
+  const startJoined = /^\s*(?:cd|chdir|pushd)\s+["']?(?:\/|[A-Za-z]:)[^\s;&|()"'`$]*["']?/.exec(joined);
+  const joinedAll = start !== void 0 && start !== null && startJoined !== null && !hasTopSeparator(joined.slice(startJoined[0].length));
   let cur = !joinedAll && cwd !== void 0 && isFullPath(cwd) ? resolvePath("/", cwd) : void 0;
   if (start && !joinedAll && cur === void 0) return void 0;
   const out = cur === void 0 ? [] : [cur];
@@ -59207,13 +59314,17 @@ function gitPlaces(command, cwd) {
   const cs = [];
   try {
     const commands = [];
-    splitCommands(joined, commands, { left: 20 * joined.length + 1e5 });
+    const budget = { left: 20 * joined.length + 1e5 };
+    splitCommands(joined, commands, budget);
     for (let n = 0; n < commands.length; n++) {
       const words = commands[n];
       for (let k2 = 0; k2 < words.length; k2++) {
         const w = nameOf(words[k2]);
-        if (SHELLS.has(w) && words[k2 + 1] === "-c" && words[k2 + 2] !== void 0) splitCommands(words[k2 + 2], commands, { left: 20 * joined.length + 1e5 });
-        else if (w === "eval") splitCommands(words.slice(k2 + 1).join(" "), commands, { left: 20 * joined.length + 1e5 });
+        if (SHELLS.has(w) && words[k2 + 1] === "-c" && words[k2 + 2] !== void 0) splitCommands(words[k2 + 2], commands, budget);
+        else if (w === "eval") {
+          splitCommands(words.slice(k2 + 1).join(" "), commands, budget);
+          break;
+        }
       }
       const k = words.findIndex((w) => nameOf(w) === "git");
       if (k < 0) continue;
@@ -59244,8 +59355,10 @@ var PLAIN_TEXT = 'Every git call where a command starts counts (also after &&, ;
 var gitWriteText = (what) => `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
 var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, tags, the stash, the config, the remotes and the object store with the owner's folder. In it, any git that only changes your own branch, index and files is fine (commit, merge, rebase of your branch, cherry-pick, reset, revert, restore, checkout -- <file>, add, rm, clean, clone, git fetch without --tags or --prune, reads). Refused there: push, pull, config, stash, worktree, remote, submodule; making, moving, switching to or deleting a branch, tag or ref (branch <name>, branch -f/-d/-m, tag v1, switch, checkout <branch>, update-ref, symbolic-ref, rebase of another branch, rebase --update-refs, fetch into a branch); cleaning the shared object store (gc, prune, repack, maintenance, reflog expire); what runs a program (rebase -x, bisect run, clone -u/-c, --upload-pack, archive --exec) and --autostash; git options before the command (-C, -c, --git-dir...), GIT_* settings and aliases. Outside every project folder (a scratch repository under /tmp, or any folder that is not inside a project) any git is fine, init, clone and branches too, except pushing to main or master, forcing a push, the owner's own settings and saved passwords (config --global/--system, credential), GIT_* settings and aliases. A command that runs git in your folder too or whose git names your folder, and a repository whose settings name it (a clone of your folder), follow your folder's rules; git in the owner's copy, another task's folder or a folder above them is refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push, never moves main or master, and never changes the project's own folder. ${PLAIN_TEXT}`;
 var gitUnreadable = (what) => what === TOO_COMPLEX || what === BUILT;
+var gitTextExpands = (command) => /[$`]/.test(command);
 var gitAskedText = (what) => `${workerGitWriteText(what)} The owner can allow this exact command: it was sent to them as a request. Stop now and hand back (say in your report that you wait for it); a new try can run it once they allow it. Don't run another command to get around it.`;
-var gitUnreadableText = (what) => `Refused: ${what}. The guard can't read this command, so the owner can't allow it. Write the git command plainly (one command, no $(...), variables or very long scripts) and try again.`;
+var gitUnreadableText = (what) => `Refused: ${what}. The guard can't read this command or tell which folder it runs git in, so the owner can't allow it. Write the git command plainly (one command, no $, backquotes, cd ~, cd - or very long scripts, run from a folder the guard can tell) and try again.`;
+var GIT_PENDING_TEXT = "Refused: this question was not sent, because your refused git command is already with the owner as a request, and the task waits on that first. Stop now and hand back: say in your report that you wait for the git request, and put this question there too; a new try can ask it once the owner answers.";
 var scoutGitWriteText = (what) => `Refused: ${what} may change the repository, and a scout may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list). You run in the owner's own folder: don't commit, push, merge, reset, switch branches, stash or move any branch or tag. Report what you find instead. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
 
 // ../../hooks/core/stats-text.ts
@@ -64750,7 +64863,7 @@ async function changeTool($, id, a) {
     if (pick2 === "drop") return dropTool($, t.id, { task: t.id, reason: "dropped by the owner after two checker send-backs" });
   }
   const filesPick = str(a.answer)?.trim().replace(/[.!]$/, "").replace(/’/g, "'").toLowerCase();
-  if (t.status === "waiting" && (t.ask?.files?.length || t.ask?.git) && (filesPick === "allow" || filesPick === "don't allow")) return filesPick === "allow" ? allowAskedFiles($, t.id, false) : refuseAskedFiles($, t.id);
+  if (t.status === "waiting" && asksAllow(t.ask) && (filesPick === "allow" || filesPick === "don't allow")) return filesPick === "allow" ? allowAskedFiles($, t.id, false) : refuseAskedFiles($, t.id);
   if (str(a.answer)?.trim() && t.status !== "waiting") return alreadyAnsweredText(t, a);
   const role = str(a.role)?.trim() ? checkRole(await loadRoles($), str(a.role)) : void 0;
   const project = await projectIn($, a);
@@ -65946,10 +66059,10 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
   if (q?.git) {
     const question = q.text.slice(0, 1e3);
     const cmd = q.git.command;
-    if (await writeIfSame(host, t, (cur) => ({ status: "waiting", ask: { ...q, text: question, asked_at: now() }, note: "waiting for you", timeline: withTimeline(cur.timeline, now(), tryEntry(t, "asked", gitAskedLine(cmd), { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "asked", "a git command to allow") }))) return false;
+    if (await writeIfSame(host, t, (cur) => ({ status: "waiting", ask: { ...q, text: question, asked_at: now() }, note: "waiting for you", timeline: withTimeline(cur.timeline, now(), resultEntry(t, "asked", cutLine(summary, 300), gitAskedLine(cmd), { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "asked", "a git command to allow") }))) return false;
     sayNeedsYou(host, b, t, question);
     tellLead(host, `${question}
-The task now waits for the owner: Allow saves that exact command and sends it back to work; Don't allow leaves it refused (then drop it or change the plan). A typed "yes" in chat does not change the guard.${form() ? ` Ask with the ${form()} tool (header ${t.id}, choices Allow | Don't allow): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss it, do nothing.` : ` They choose Allow | Don't allow on the board.`}`, { urgent: true });
+The task now waits for the owner: Allow saves that exact command, for that folder only, and sends it back to work; Don't allow leaves it refused (then drop it or change the plan). A typed "yes" in chat does not change the guard.${form() ? ` Ask with the ${form()} tool (header ${t.id}, choices Allow | Don't allow): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss it, do nothing.` : ` They choose Allow | Don't allow on the board.`}`, { urgent: true });
   } else if (q) {
     const question = q.text;
     const options = q.options;
@@ -69370,7 +69483,10 @@ async function askAnswer($, agentId, a, who) {
   who.try = t.attempts;
   const q = parseAsk(a);
   if (typeof q === "string") return `Refused: ${q}. Nothing was sent; call ${tool} again with a valid question.`;
-  if (!await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk("worker", q.question, now(), { options: q.options }) }))) return `Refused: your task ${w.task} is not running any more. Stop and hand back.`;
+  let git2 = !!t.live?.ask?.git;
+  const sent = !git2 && await recordOnTry($, w, t.attempts, (cur) => (git2 = !!cur.live?.ask?.git) ? null : { ask: makeAsk("worker", q.question, now(), { options: q.options }) });
+  if (git2) return GIT_PENDING_TEXT;
+  if (!sent) return `Refused: your task ${w.task} is not running any more. Stop and hand back.`;
   return ASK_SENT;
 }
 var diskLook = ($) => ({
@@ -69526,8 +69642,7 @@ var namesFolder = (s, dirs) => {
     return false;
   });
 };
-async function gitRules($, command, cwd, worktree) {
-  const at3 = gitPlaces(command, cwd);
+async function gitRules($, command, at3, worktree) {
   if (!at3) return "git in an unknown folder";
   const look = diskLook($);
   const [own, tops] = await Promise.all([bothNames(look, worktree).then(folderList), Promise.all(guardedRoots().map((r) => bothNames(look, r))).then((x) => folderList(x.flat()))]);
@@ -69535,13 +69650,14 @@ async function gitRules($, command, cwd, worktree) {
   let rules = "scratch";
   for (const p of at3) {
     const both = await bothNames(look, p);
-    const names2 = folderList(both);
+    const real3 = both[both.length - 1];
+    const names2 = folderList([real3]);
     if (names2.some((n) => own.some((d) => under(n, d, true)))) {
       rules = "worker";
       continue;
     }
     if (names2.some((n) => guarded2.some((d) => under(n, d, true) || under(d, n, true)))) return IN_PROJECT;
-    const git2 = await nearestGit($, both[both.length - 1]);
+    const git2 = await nearestGit($, real3);
     if (git2 && folderList([git2.real]).some((g) => guarded2.some((d) => under(g, d, true)))) return IN_PROJECT;
     if (git2 && (git2.file || namesFolder(git2.config, guarded2))) rules = "worker";
   }
@@ -69551,18 +69667,26 @@ async function gitRules($, command, cwd, worktree) {
 async function workerGitWrite($, w, command, cwd) {
   if (!gitWrite($, command)) return void 0;
   const t = find(await load($), w.task);
-  if (t?.git_allowed?.includes(command.trim())) return void 0;
-  const r = await workerGitRefusal($, w, command, cwd, t);
+  const places = gitPlaces(command, cwd);
+  const real3 = places && await realPlaces($, places);
+  if (gitAllowedFor(t, command, real3)) return void 0;
+  const r = await workerGitRefusal($, w, command, cwd, t, places);
   if (!r?.what || !t) return r;
   const flow = workflowOf(t);
   if (!(flow.end === "merge" || flow.writesOutside) || !isFullPath(w.worktree)) return r;
-  if (gitUnreadable(r.what)) return { ...r, text: gitUnreadableText(r.what) };
+  if (gitUnreadable(r.what) || !real3 || gitTextExpands(command)) return { ...r, text: gitUnreadableText(r.what) };
   const asked = command.trim();
-  const question = gitRequestQuestion(w.task, asked, r.what);
-  await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk("symcc", question, now(), { git: { command: asked, reason: r.what } }) })).catch(() => false);
+  const own = (await realPlaces($, [w.worktree]))?.[0] ?? w.worktree;
+  const question = gitRequestQuestion(w.task, asked, r.what, gitPlacesText(real3, own));
+  await recordOnTry($, w, t.attempts, () => ({ ask: makeAsk("symcc", question, now(), { git: { command: asked, reason: r.what, places: real3 } }) })).catch(() => false);
   return { ...r, text: gitAskedText(r.what) };
 }
-async function workerGitRefusal($, w, command, cwd, t) {
+async function realPlaces($, places) {
+  const look = diskLook($);
+  const real3 = await Promise.all(places.map((p) => realPathOf("/", p, look).catch(() => void 0)));
+  return real3.some((r) => r === null) ? void 0 : real3.map((r, i) => r ?? places[i]);
+}
+async function workerGitRefusal($, w, command, cwd, t, places) {
   const flow = t ? workflowOf(t) : void 0;
   const reader = !t || flow.end !== "merge" && !flow.writesOutside || !isFullPath(w.worktree);
   const refused = (git2) => git2 ? { text: workerGitWriteText(git2), guard: "git", what: git2 } : void 0;
@@ -69572,7 +69696,7 @@ async function workerGitRefusal($, w, command, cwd, t) {
     const inProject = (await Promise.all(dirs.map((d) => inProjectOutside($, d, w.worktree)))).some(Boolean);
     return refused(gitWrite($, command, "errand") ?? (inProject ? IN_PROJECT : void 0));
   }
-  const rules = await gitRules($, command, cwd, w.worktree);
+  const rules = await gitRules($, command, places, w.worktree);
   return refused(rules === "scratch" ? gitWrite($, command, "scratch") : gitWrite($, command, "worker") ?? (rules === "worker" ? void 0 : rules));
 }
 async function scoutCheck($, touch) {
@@ -70462,8 +70586,7 @@ async function answerCommand(host, _command, args) {
   const id = normId(rawId);
   const t = (await load(host)).tasks.find((x) => x.id === id);
   if (!t) return say(`there is no ${id} on the board`);
-  const [allow, refuse] = answerChoices(t.ask?.files, void 0, !!t.ask?.git);
-  if (t.status === "waiting" && (t.ask?.files?.length || t.ask?.git) && (text3 === allow || text3 === refuse)) return say(await (text3 === allow ? allowAskedFiles(host, id, true) : refuseAskedFiles(host, id, true)).catch((err) => err.message));
+  if (t.status === "waiting" && asksAllow(t.ask) && (text3 === "Allow" || text3 === "Don't allow")) return say(await (text3 === "Allow" ? allowAskedFiles(host, id, true) : refuseAskedFiles(host, id, true)).catch((err) => err.message));
   const r = await toolCall(host, toolName("change"), void 0, { task: id, answer: text3 });
   if (!r || "deny" in r) return say(r ? r.deny : `couldn't answer ${id}`);
   const after = (await load(host)).tasks.find((x) => x.id === id);
@@ -71483,10 +71606,10 @@ function taskNeed(t, v, changes) {
   const a = taskAsks(t, v.max_minutes);
   return {
     ...base,
-    kind: a?.overtime ? "time" : a?.files.length ? "files" : "asks",
+    kind: a?.overtime ? "time" : a?.allow ? "files" : "asks",
     title: a?.text ?? t.title,
-    meta: meta(t.id, t.title, a?.overtime ? "more time?" : a?.files.length ? "asks for files" : "question from the worker"),
-    ...a?.files.length ? { text: a.files.join(", ") } : {},
+    meta: meta(t.id, t.title, a?.overtime ? "more time?" : a?.files.length ? "asks for files" : a?.allow ? "asks to run a git command" : "question from the worker"),
+    ...a?.files.length ? { text: a.files.join(", ") } : a?.allow && t.ask?.git ? { text: t.ask.git.command } : {},
     choices: a?.choices ?? [],
     sinceMs: ms3(t.ask?.asked_at) ?? ms3(t.updated_at)
   };
