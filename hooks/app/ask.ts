@@ -6,7 +6,7 @@ import { workflowOf } from '../core/workflows'
 //   host.ts; for Claude Code, its Edit, Write and NotebookEdit, and Bash: claude/tools.ts), so no tool name is read here.
 // Both are written to the task's current try on the board at once (live.ask, live.refused), so a plugin reload
 // before the hand-back doesn't lose them; finishWork (workers.ts) decides from the board.
-import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitWriteText, workerGitWriteText, scoutGitWriteText, gitUnreadable, gitTextExpands, gitAskedText, gitUnreadableText, gitRequestQuestion, gitAllowedFor, GIT_PENDING_TEXT, editInProject, scoutEditText, isFullPath, winPath, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
+import { type GitWho, type Board, type BoardTask, type Live, ASK_TOOL, ASK_SCHEMA, ASK_SENT, OPTIONS_MIN, OPTIONS_MAX, parseAsk, makeAsk, blockedEdit, agentsOnTask, blockedEditText, editOutsideFolder, outsideFolderText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, gitWriteIn, gitWriteText, workerGitWriteText, scoutGitWriteText, gitUnreadable, gitTextExpands, gitAskedText, gitUnreadableText, gitRequestQuestion, gitAllowedFor, GIT_PENDING_TEXT, editInProject, scoutEditText, isFullPath, editTarget, find, patchTask, realPathOf, brokenLinkText, guardReason, guardFailedText, type PathLookup } from '../board'
 import { S, halt, rememberHalted, toolName, type Worker, workers, scoutRuns, checkerRuns, stopped, isOwnAgent, boardAgents, rememberOnBoard, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { drivenElsewhere } from './lead'
 import type { FileTouch, Host } from '../host'
@@ -166,27 +166,27 @@ async function bashOutside($: Host, command: string, worktree: string, roots: re
  * has no file list, so its edits are never refused (they are not kept anyway). A worker's shell command whose text names
  * the project outside its own folder, or has a `..` path piece, is refused too (bashOutsideFolder), and so is a git
  * command of the deny list (workerGitWrite), as for a checker; files written through the shell inside its folder are
- * only caught by the merge-time scope check. `cwd` is the folder the worker's shell is in (a shell tool may keep it
- * between calls): when it is in the project outside its own folder, every shell command is refused (shellOutside). An agent symcc has no record
+ * only caught by the merge-time scope check. The fourth argument (the folder the host's shell is in) is no longer read: each host
+ * starts an agent's command in its own folder (inOwnFolder for Claude Code). An agent symcc has no record
  * of that the host (`kindOf`, by default its agent list) says is one of symcc's is refused (unknownAgentCheck, T-555).
  */
-export async function checkEdit($: Host, agentId: string | undefined, touch: FileTouch | null, cwd?: string, kindOf: AgentKindOf = () => listedKind($, agentId!)): Promise<string | undefined> {
+export async function checkEdit($: Host, agentId: string | undefined, touch: FileTouch | null, _cwd?: string, kindOf: AgentKindOf = () => listedKind($, agentId!)): Promise<string | undefined> {
   if (!agentId || !touch) return undefined
   const who: Who = { role: 'agent' }
-  const r = await judgeEdit($, agentId, touch, who, cwd, kindOf)
+  const r = await judgeEdit($, agentId, touch, who, kindOf)
   // T-660: logged after the decision, in the background (never waited on, a failure ignored)
   if (r) logRefusal($, who, r, touch)
   return r?.text
 }
 
 /** checkEdit's decision: the refusal (and which guard), or undefined; `who` is filled in with the caller's role and task. */
-async function judgeEdit($: Host, agentId: string, touch: FileTouch, who: Who, cwd: string | undefined, kindOf: AgentKindOf): Promise<Refusal | undefined> {
+async function judgeEdit($: Host, agentId: string, touch: FileTouch, who: Who, kindOf: AgentKindOf): Promise<Refusal | undefined> {
   if (stopped.has(agentId)) return { text: stoppedTextFor(agentId), guard: 'stopped' }
   // a checker (the checker setting) is kept inside the task's folder it checks, as a worker is; it has no file list
   const chk = checkerRuns.get(agentId)
   if (chk) {
     Object.assign(who, { role: 'checker', task: chk.task })
-    return checkerCheck($, touch, chk.worktree, cwd)
+    return checkerCheck($, touch, chk.worktree)
   }
   // a scout runs in the owner's own folder: it may run tests and read with git, and write throwaway files outside the
   // project (such as /tmp), but never write with git or edit a file inside the project
@@ -208,12 +208,12 @@ async function judgeEdit($: Host, agentId: string, touch: FileTouch, who: Who, c
   }
   if (on?.kind === 'checker') {
     Object.assign(who, { role: 'checker', task: on.task })
-    return checkerCheck($, touch, on.worktree, cwd)
+    return checkerCheck($, touch, on.worktree)
   }
   const w = mine ?? (on?.kind === 'worker' ? on.worker : undefined)
   if (!w) return unknownAgentCheck($, agentId, kindOf)
   Object.assign(who, { role: 'worker', task: w.task })
-  if ('command' in touch) return (await outsideOwnFolder($, touch, w.worktree, cwd)) ?? workerGitWrite($, w, touch.command)
+  if ('command' in touch) return (await outsideOwnFolder($, touch, w.worktree)) ?? workerGitWrite($, w, touch.command)
   const real = await realEdit($, touch.path, w.worktree, guardedRoots())
   // realEdit gives null only for an edit with a path
   if (real === null) return { text: brokenLinkText(editTarget(touch.path)!), guard: 'link' }
@@ -309,44 +309,22 @@ export const stoppedText = (task?: string, role?: string) => `${S.N.name} stoppe
  * are shared with the owner's folder, main too, and so is the stash), and it is kept inside that folder as a worker
  * is; it has no file list. Undefined: allowed.
  */
-async function checkerCheck($: Host, touch: FileTouch, worktree: string, cwd: string | undefined): Promise<Refusal | undefined> {
+async function checkerCheck($: Host, touch: FileTouch, worktree: string): Promise<Refusal | undefined> {
   const git = 'command' in touch ? gitWrite($, touch.command) : undefined
   if (git) return { text: gitWriteText(git), guard: 'git', what: git }
-  return outsideOwnFolder($, touch, worktree, cwd)
+  return outsideOwnFolder($, touch, worktree)
 }
-
-/** Whether path `p0` is folder `d0` or inside it (both full paths, Windows ones read as winPath does); letter case is ignored when `anyCase`. */
-const under = (p0: string, d0: string, anyCase = false) => {
-  const [p, d] = [winPath(p0), winPath(d0).replace(/\/+$/, '')].map(x => (anyCase ? x.toLowerCase() : x)) as [string, string]
-  return p === d || p.startsWith(`${d}/`)
-}
-
-/** Whether shell folder `cwd` is inside a protected project folder (guardedRoots) but not inside `worktree`: the project's own checkout, its board or another worker's folder. */
-async function inProjectOutside($: Host, cwd: string | undefined, worktree: string): Promise<boolean> {
-  if (!cwd) return false
-  const look = diskLook($)
-  const [cwds, wts, tops] = await Promise.all([bothNames(look, cwd), bothNames(look, worktree), Promise.all(guardedRoots().map(r => bothNames(look, r))).then(x => x.flat())])
-  // judged by where its links lead (the last name), as realEdit judges an edit
-  const c = cwds[cwds.length - 1]!
-  return tops.some(r => under(c, r)) && !wts.some(d => under(c, d))
-}
-
-/** T-1501: what an agent is told when its shell is in the project outside its own folder `worktree` (it starts there again for every command). */
-export const shellOutsideText = (cwd: string, worktree: string) =>
-  `Your shell is in ${cwd}, not your own folder, and it starts there again for every command. Start every command with cd ${worktree} && ... (for example cd ${worktree} && git status); then work there.`
 
 /**
- * T-1501: why a shell command of an agent in folder `worktree` is refused when its shell's folder `cwd` is inside a
- * protected project folder but not inside its own (the owner's checkout, the board, another worker's folder): every
- * command, git or not, unless its text starts with a cd to its own folder (the folder itself or below, a full path).
- * Undefined: allowed (also when the shell's folder is unknown).
+ * T-1512: `command` of agent `agentId`'s Bash call, started in the agent's own folder: a worker's or checker's command
+ * (Claude Code starts its shell in the owner's folder again for every call) gets `cd -- '<folder>' && ` in front. The
+ * lead's, a scout's and any other agent's command is returned as it is.
  */
-async function shellOutside($: Host, command: string, cwd: string | undefined, worktree: string): Promise<Refusal | undefined> {
-  if (!(await inProjectOutside($, cwd, worktree))) return undefined
-  const m = /^\s*cd\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|()"']+))/.exec(command)
-  const to = m?.[1] ?? m?.[2] ?? m?.[3]
-  if (to && isFullPath(to) && !to.split('/').includes('..') && (await bothNames(diskLook($), worktree)).some(d => under(to, d))) return undefined
-  return { text: shellOutsideText(cwd!, worktree), guard: 'path' }
+export async function inOwnFolder($: Host, agentId: string | undefined, command: string): Promise<string> {
+  if (!agentId || scoutRuns.has(agentId)) return command
+  const on = workers.has(agentId) || checkerRuns.has(agentId) ? undefined : await agentOnBoard($, agentId)
+  const dir = checkerRuns.get(agentId)?.worktree ?? workers.get(agentId)?.worktree ?? (on?.kind === 'checker' ? on.worktree : on?.kind === 'worker' ? on.worker.worktree : undefined)
+  return dir && isFullPath(dir) ? `cd -- '${dir.replace(/'/g, `'\\''`)}' && ${command}` : command
 }
 
 /**
@@ -398,8 +376,8 @@ async function scoutCheck($: Host, touch: FileTouch): Promise<Refusal | undefine
  * Why a shell command or an edit of a checker in folder `worktree` is refused: it names a path in the project outside
  * that folder (the owner's copy, the board, another worker's folder). Undefined: allowed.
  */
-async function outsideOwnFolder($: Host, touch: FileTouch, worktree: string, cwd?: string): Promise<Refusal | undefined> {
-  if ('command' in touch) return (await bashOutside($, touch.command, worktree, guardedRoots())) ?? shellOutside($, touch.command, cwd, worktree)
+async function outsideOwnFolder($: Host, touch: FileTouch, worktree: string): Promise<Refusal | undefined> {
+  if ('command' in touch) return bashOutside($, touch.command, worktree, guardedRoots())
   const real = await realEdit($, touch.path, worktree, guardedRoots())
   if (real === null) return { text: brokenLinkText(editTarget(touch.path)!), guard: 'link' }
   const outside = real.root.length ? editOutsideFolder(real.path, real.worktree, real.root) : undefined

@@ -82,6 +82,8 @@ const WORKER_REFUSED = [
   'git push origin main', 'git push origin master', 'git push origin HEAD:main', 'git push -f origin feat', 'git push --force origin feat', 'git push origin +feat', 'git push --force-with-lease origin feat',
   'git push --delete origin feat', 'git push --mirror origin', 'git push --all origin',
   'git branch -f main HEAD', 'git branch -D master', 'git update-ref refs/heads/main HEAD', 'git symbolic-ref HEAD refs/heads/main',
+  'git pull . HEAD:main', 'git pull origin main:main', 'git fetch . +HEAD:refs/heads/master',
+  'git config user.name list', 'git config core.editor get', 'git config set user.name get',
   'git config user.name x', 'git config --global user.name x', 'git config alias.p push', 'git stash', 'git stash pop', 'git worktree add /tmp/y', 'git worktree add /tmp/x main',
   'git -c core.hooksPath=/x commit', 'GIT_DIR=/x git status',
   // git commands by other names: send-pack and http-push are a push, receive-pack takes one in
@@ -92,7 +94,8 @@ const WORKER_REFUSED = [
 const WORKER_ALLOWED = [
   'git commit -am x', 'git merge main', 'git merge --no-edit main', 'git cherry-pick abc', 'git revert HEAD', 'git restore a.ts', 'git reset --hard HEAD~1', 'git reset --hard',
   'git rebase main', 'git rebase --continue', 'git rebase -i HEAD~3', 'git add -A', 'git bisect start', 'git status', 'git log -3',
-  'git fetch', 'git fetch origin', 'git fetch --tags origin', 'git pull', 'git pull origin feat', 'git clean -fd', 'git checkout-index -f -a', 'git archive -o x.zip HEAD', 'git format-patch -1', 'git reflog',
+  'git fetch origin main', 'git pull origin main', 'git fetch origin feat:feat',
+  'git fetch', 'git fetch origin','git fetch --tags origin', 'git pull', 'git pull origin feat', 'git clean -fd', 'git checkout-index -f -a', 'git archive -o x.zip HEAD', 'git format-patch -1', 'git reflog',
   'git clone https://x.test/r.git /tmp/r', 'git am p.patch', 'git apply p.diff', 'git ls-remote origin', 'git init', 'git init /tmp/x', 'git gc', 'git tag v1', 'git branch x', 'git switch -c x', 'git checkout x',
   'git push origin feat', 'git push -u origin feat', 'git push origin feat:other', 'git push origin v1', 'git remote add x y', 'git bisect run make', "git rebase -x 'make' HEAD~1",
 ]
@@ -109,7 +112,7 @@ test('T-1062, T-1501: the worker list refuses the same commands in the hook guar
     expect([c, nodeRefuses(node, c)]).toEqual([c, false])
   }
   // git config only reads in the hook guard (a start-match rule can't tell, so the Node rules refuse it whole)
-  for (const c of ['git config --get user.name', 'git config --list', 'git config -l', 'git config --get-regexp remote']) {
+  for (const c of ['git config --get user.name', 'git config get user.name', 'git config --list', 'git config -l', 'git config --get-regexp remote']) {
     expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
     expect([c, nodeRefuses(node, c)]).toEqual([c, true])
   }
@@ -600,9 +603,9 @@ test("T-1116: the new guard refuses everything main's old regex guard refused, b
 })
 
 test('T-1312: an errand uses git like a subagent; only the default branch, forced pushes and moving main are refused', () => {
-  const ok = ['git fetch origin', 'git pull origin feat', 'git push origin feat', 'git push -u origin refs/heads/feat', 'git push origin feat:other', 'git clone https://x.test/r.git /tmp/r', 'git clone https://x.test/r.git /other/r', 'git commit -m x', 'git tag v1', 'git push origin v1', 'git -C /other/r commit -m x', 'git -c a.b=c status', 'GIT_AUTHOR_NAME=x git commit -m x', 'git stash', 'git remote add a b', 'git config a b', 'git branch feat', 'git checkout -b feat', 'git fetch origin main:main', 'git fetch --all --tags']
+  const ok = ['git fetch origin', 'git pull origin feat', 'git push origin feat', 'git push -u origin refs/heads/feat', 'git push origin feat:other', 'git clone https://x.test/r.git /tmp/r', 'git clone https://x.test/r.git /other/r', 'git commit -m x', 'git tag v1', 'git push origin v1', 'git -C /other/r commit -m x', 'git -c a.b=c status', 'GIT_AUTHOR_NAME=x git commit -m x', 'git stash', 'git remote add a b', 'git config a b', 'git branch feat', 'git checkout -b feat', 'git fetch origin main', 'git fetch --all --tags']
   for (const c of ok) expect([c, gitWriteIn(c, 'errand')]).toEqual([c, undefined])
-  const no = ['git push', 'git push origin', 'git push origin HEAD', 'git push origin main', 'git push origin master', 'git push origin feat:main', 'git push origin HEAD:refs/heads/master', 'git push origin :main', 'git push origin :feat', 'git push origin feat:heads/main', 'git push origin feat:heads/master', 'git push origin heads/main', 'git push origin refs/heads/main', 'git push origin +main', 'git push origin HEAD:main', 'git push origin HEAD:heads/main', 'git push origin src:heads/main', 'git push origin src:heads/master', 'git push -f origin feat', 'git push --force origin feat', 'git push --force-with-lease origin feat', 'git push origin +feat', 'git push --all origin', 'git push --mirror origin', 'git push --delete origin feat', 'git branch -f main x', 'git branch -D master', 'git update-ref refs/heads/main x', 'git --git-dir=/x push origin feat', 'git -C /other/r push origin main', 'git -C /other/r push --force origin feat', 'git -c a.b=c push origin main', 'git -c alias.p="push origin main" p', 'git config alias.p "push -f origin feat"', 'git push origin "refs/heads/*:refs/heads/*"', 'git push origin feat:ma*', 'git push origin HEAD:refs/heads/Main', 'git push --tags origin', 'git push --mirror']
+  const no = ['git fetch origin main:main', 'git pull . HEAD:main', 'git push','git push origin', 'git push origin HEAD', 'git push origin main', 'git push origin master', 'git push origin feat:main', 'git push origin HEAD:refs/heads/master', 'git push origin :main', 'git push origin :feat', 'git push origin feat:heads/main', 'git push origin feat:heads/master', 'git push origin heads/main', 'git push origin refs/heads/main', 'git push origin +main', 'git push origin HEAD:main', 'git push origin HEAD:heads/main', 'git push origin src:heads/main', 'git push origin src:heads/master', 'git push -f origin feat', 'git push --force origin feat', 'git push --force-with-lease origin feat', 'git push origin +feat', 'git push --all origin', 'git push --mirror origin', 'git push --delete origin feat', 'git branch -f main x', 'git branch -D master', 'git update-ref refs/heads/main x', 'git --git-dir=/x push origin feat', 'git -C /other/r push origin main', 'git -C /other/r push --force origin feat', 'git -c a.b=c push origin main', 'git -c alias.p="push origin main" p', 'git config alias.p "push -f origin feat"', 'git push origin "refs/heads/*:refs/heads/*"', 'git push origin feat:ma*', 'git push origin HEAD:refs/heads/Main', 'git push --tags origin', 'git push --mirror']
   for (const c of no) expect([c, typeof gitWriteIn(c, 'errand')]).toEqual([c, 'string'])
   for (const c of ['git push origin feat', 'git pull origin feat', 'git tag v1', 'git -C /w status']) expect([c, typeof gitWriteIn(c, 'reader')]).toEqual([c, 'string'])
   // T-1478: in its own folder a worker may fetch and clone; a reader may not
