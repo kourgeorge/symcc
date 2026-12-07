@@ -8507,3 +8507,36 @@ test("T-1512: a worker's shell command is started in its own folder (inOwnFolder
   expect(p).toContain("Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push")
   expect(p).toContain("Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.")
 })
+
+test('T-1520: with the container setting a merge test command runs in a container (task folder rw, repo folder ro, same time limit); a failing one still fails with its output; with it empty tests run as before', async () => {
+  const seen: { argv: readonly string[]; timeoutMs?: number }[] = []
+  const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })
+  const run = w.$.run.bind(w.$)
+  ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: { timeoutMs?: number }) => {
+    if (argv[1] === 'run') {
+      seen.push({ argv, ...(o?.timeoutMs !== undefined ? { timeoutMs: o.timeoutMs } : {}) })
+      return Promise.resolve(argv.at(-1) === 'npm run bad' ? { exitCode: 3, stdout: 'bad out', stderr: 'bad err' } : { exitCode: 0, stdout: '', stderr: '' })
+    }
+    return run(argv as string[], o as never)
+  }
+  const [b0, t] = boardWith('auto', ['npm test', 'npm run bad'])
+  const r = await checkAndMerge(w.$, t, WT, { ...b0, container: 'my-image', test_minutes: 20 })
+  expect(r.ok).toBe(false)
+  expect(r.reason).toBe('tests')
+  expect(r.testOutput).toContain('bad out')
+  expect(seen.length).toBe(2)
+  const a = seen[0]!.argv
+  expect(a.slice(0, 2)).toEqual(['podman', 'run'])
+  expect(a.slice(a.indexOf('my-image'))).toEqual(['my-image', '/bin/sh', '-c', 'npm test'])
+  const mounts = a.flatMap((x, i) => (a[i - 1] === '-v' ? [x] : []))
+  expect(mounts).toEqual([`${WT}:${WT}`, `${ROOT}/.git:${ROOT}/.git:ro`])
+  expect(a).toContain('-w')
+  expect(a).not.toContain('CLAUDE_CODE_OAUTH_TOKEN')
+  expect(seen.map(s => s.timeoutMs)).toEqual([20 * MIN, 20 * MIN])
+  expect(ranTests(w)).toEqual([])
+  // no container: the command runs on this machine as today
+  const w2 = world()
+  const [b1, t1] = boardWith('auto', ['npm test'])
+  expect((await checkAndMerge(w2.$, t1, WT, b1)).ok).toBe(true)
+  expect(ranTests(w2)).toEqual(['/bin/sh -c npm test'])
+})

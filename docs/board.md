@@ -162,7 +162,8 @@ The board shows every task, what it is doing now and what it did. This page cove
   - **Work**: `mode`, `max_parallel`, `max_minutes`, `auto_retries`, `enabled`
   - **Checks before merging**: `test_sets` (named sets of the commands that must pass before a merge, each run only when a change touches the files its `when` lists; a set with no `when` always runs, before every merge; none by default), `test_minutes` (how many minutes each test
     command may run before merging, a whole number from 1 to 120, 10 by default; any other value
-    is refused), `tests_with_changes`, `checker`
+    is refused), `tests_with_changes`, `checker`, `container` (a container image: agents and merge tests run in
+    containers of it, see [Run agents in containers](running-on-its-own.md#run-agents-in-containers); `off` by default)
   - **Workers**: the **Roles** and **Task types** rows (org-mem is on the Live tab, see
     [Organizational memory](troubleshooting.md#organizational-memory-org-mem))
   - **Scouts**: `scout_findings`

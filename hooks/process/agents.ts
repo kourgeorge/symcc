@@ -49,7 +49,7 @@ export interface AgentRunner {
    */
   session?(out: ProcessOutput): string | undefined
   followUp?(session: string, text: string, a: HostAgentStart): { argv: string[]; stdin?: string; env?: Record<string, string> }
-  /** T-1515: removes what a stopped or killed process leaves behind (boxRunner: its containers); called after stopAll and by hosts at start */
+  /** T-1515: removes what a stopped or killed process leaves behind (containerRunner: its containers); called after stopAll and by hosts at start */
   cleanup?(): void
 }
 

@@ -24,6 +24,7 @@ export function settingAbout(name: string): string {
     case 'scout_findings': return 'Where the tasks made from a scout finding go, for scouts without their own choice.'
     case 'tests_with_changes': return 'What happens to a change that edits code but no test file.'
     case 'checker': return 'Whether a fresh checker tries to break each change before it joins the merge queue.'
+    case 'container': return 'A container image: agents and merge tests then run in containers of it that see only their own folder; off runs them on this machine.'
     case 'mode': return 'Whether work runs, and whether finished work merges on its own or waits for you.'
     case 'enabled': return 'Whether symcc works at all in this project.'
   }

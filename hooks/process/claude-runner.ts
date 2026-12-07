@@ -118,12 +118,12 @@ export const FOLLOW_UP_DENIED = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebSe
 export type ClaudeRunnerOptions = {
   bin?: string
   model?: string
-  /** T-1515: the agent runs in a box (boxRunner), which is the boundary: every tool allowed, no git or edit rules, no follow-up turn */
-  boxed?: boolean
+  /** T-1515: the agent runs in a container (containerRunner), which is the boundary: every tool allowed, no git or edit rules, no follow-up turn */
+  contained?: boolean
 }
 
-/** T-1515: what an agent in a box may use: everything (the box is the boundary); a role's `web` adds the web tools. */
-export function boxedPermissions(a: Pick<HostAgentStart, 'tools'>): string[] {
+/** T-1515: what an agent in a container may use: everything (the container is the boundary); a role's `web` adds the web tools. */
+export function containedPermissions(a: Pick<HostAgentStart, 'tools'>): string[] {
   return ['Read', 'Edit', 'Write', 'Bash', ...(a.tools?.includes('web') ? ['WebSearch', 'WebFetch'] : [])]
 }
 
@@ -136,9 +136,9 @@ export function claudeRunner(sys: Pick<ProcessSystem, 'run' | 'env'>, o: ClaudeR
   return {
     name: 'claude',
     command(a) {
-      if (o.boxed) {
+      if (o.contained) {
         const model = a.model ?? o.model
-        return { argv: [o.bin ?? 'claude', '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', ...(model ? ['--model', model] : []), '--allowedTools', ...boxedPermissions(a)], stdin: a.prompt }
+        return { argv: [o.bin ?? 'claude', '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', ...(model ? ['--model', model] : []), '--allowedTools', ...containedPermissions(a)], stdin: a.prompt }
       }
       const aliases = gitAliases(sys.run(['git', 'config', '--get-regexp', '^alias\\.'], a.cwd).stdout)
       const { allowed, denied } = claudePermissions(a, a.kind !== 'scout' && scratchInUse(sys, a.cwd), aliases)
@@ -148,8 +148,8 @@ export function claudeRunner(sys: Pick<ProcessSystem, 'run' | 'env'>, o: ClaudeR
       return { argv, stdin: a.prompt }
     },
     result: claudeResult,
-    // a boxed run has no session after its container is gone (--rm), so it has no follow-up (T-1515)
-    ...(o.boxed
+    // a contained run has no session after its container is gone (--rm), so it has no follow-up (T-1515)
+    ...(o.contained
       ? {}
       : {
           session: claudeSession,

@@ -63,6 +63,8 @@ export type Board = {
    * joins the merge line where its tests run (see core/checker.ts); absent or false: off, the default
    */
   checker?: boolean
+  /** the container setting (T-1520): the container image every agent and merge test runs in (see process/container-runner.ts); absent: off, the default */
+  container?: string
   /** T-1137: the settings of a project (a repo folder below the board folder), by folder name; only test_sets for now (T-1153: used by that project's merges) */
   projects?: Record<string, ProjectSettings>
   tasks: BoardTask[]
@@ -288,6 +290,9 @@ export function isLockStale(text: string | null, nowMs: number, fileMs?: number,
   return nowMs - at > maxAgeMs || at - nowMs > maxAgeMs
 }
 
+/** The container image of board `b` ('' when it is off). */
+export const containerOf = (b: { container?: unknown }): string => (typeof b?.container === 'string' ? b.container.trim() : '')
+
 /** How many minutes one test command may run before merging, on a board without test_minutes. */
 export const DEFAULT_TEST_MINUTES = 10
 
@@ -398,6 +403,7 @@ const SETTING_OK: { [K in Exclude<keyof Board, 'data_version' | 'tasks' | 'next_
   scout_findings: v => isScoutFindings(v),
   tests_with_changes: v => isTestsWithChanges(v),
   checker: v => typeof v === 'boolean',
+  container: v => typeof v === 'string',
   projects: v => isObj(v) && Object.values(v).every(p => isObj(p) && (p.path === undefined || (typeof p.path === 'string' && p.path.startsWith('/'))) && (p.test_sets === undefined || isTestSets(p.test_sets))),
 }
 

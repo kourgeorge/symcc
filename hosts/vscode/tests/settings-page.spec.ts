@@ -89,7 +89,7 @@ test("the board's settings come in the board's categories with their hints, each
   ])
   expect(groups.map(g => g.settings.map(x => x.name))).toEqual([
     ['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled'],
-    ['test_sets', 'test_minutes', 'tests_with_changes', 'checker'],
+    ['test_sets', 'test_minutes', 'tests_with_changes', 'checker', 'container'],
     ['scout_findings'],
     ['notify', 'open_on_start', 'archive_days'],
   ])
@@ -264,7 +264,7 @@ test("a setting changed on the page goes as /symcc-settings NAME VALUE does: the
     expect((await s.setting({ name: 'mode', value: 'review' })).text).toMatch(/^mode set to approve merge: /)
     expect(await s.setting({ name: 'checker', value: 'on' })).toEqual({ ok: true, text: 'checker set to on' })
     expect(await s.setting({ name: 'max_parallel', value: 'many' })).toEqual({ ok: false, text: 'max_parallel must be a whole number, 1-8' })
-    expect(await s.setting({ name: 'branch', value: 'main' })).toEqual({ ok: false, text: 'There is no setting called branch; settings are: test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled' })
+    expect(await s.setting({ name: 'branch', value: 'main' })).toEqual({ ok: false, text: 'There is no setting called branch; settings are: test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, container, mode, enabled' })
     expect([(await board()).max_parallel, (await board()).mode, (await board()).checker]).toEqual([5, 'review', true])
     const shown = (name: string) => s.view().settings?.groups.flatMap(g => g.settings).find(x => x.name === name)
     await until(() => shown('max_parallel')?.value === '5' && shown('checker')?.value === 'on', 10_000, 'the page to show the new values')

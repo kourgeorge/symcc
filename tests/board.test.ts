@@ -1587,7 +1587,7 @@ test('/symcc-settings: no words opens the view; NAME VALUE sets one setting; bad
     const c = parseCommand('symcc-settings', args)
     return c?.kind === 'bad' ? c.message : ''
   }
-  expect(bad('x 1')).toBe('There is no setting called x; settings are: test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled')
+  expect(bad('x 1')).toBe('There is no setting called x; settings are: test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, container, mode, enabled')
   expect(bad('max_parallel lots')).toBe('max_parallel must be a whole number, 1-8')
   expect(bad('max_parallel')).toContain('/symcc-settings max_parallel <1-8>')
   expect(bad('notify loud')).toBe('notify must be voice, sound 1, sound 2, sound 3, sound 4, sound 5, sound 6, sound 7 or off')
@@ -1662,7 +1662,7 @@ test('settings keep their limits, and a value cut to its limit says so', () => {
 })
 
 test('every setting has a row: value, default, range and meaning', () => {
-  expect(SETTINGS.map(s => s.name)).toEqual(['test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'mode', 'enabled'])
+  expect(SETTINGS.map(s => s.name)).toEqual(['test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'container', 'mode', 'enabled'])
   const b = { ...emptyBoard(), test_sets: [{ name: 'always', commands: ['npm test', 'npm run lint'] }], notify: 'off' as const }
   expect(settingValue(b, 'test_sets')).toBe('[{"name":"always","commands":["npm test","npm run lint"]}]')
   expect(settingValue(b, 'notify')).toBe('off')
