@@ -10,7 +10,7 @@ import { type DefKind, loadDefs, defLists, manageDefs, newDefFile } from './def-
 // ---------------- worker roles ----------------
 
 /** What the lead's roles tool gets. */
-export type LeadRoleInput = { action?: unknown; name?: unknown; description?: unknown; model?: unknown; skills?: unknown; tools?: unknown; code?: unknown; checklist?: unknown }
+export type LeadRoleInput = { action?: unknown; name?: unknown; description?: unknown; model?: unknown; skills?: unknown; tools?: unknown; code?: unknown; checklist?: unknown; reason?: unknown }
 
 /** A roles tool `code` value: false (or "false", "no") makes a prose-only role, true (or "true", "yes") a normal one, anything else says nothing. */
 const codeOf = (v: unknown): boolean | undefined => (v === false || /^(false|no)$/i.test(String(v ?? '').trim()) ? false : v === true || /^(true|yes)$/i.test(String(v ?? '').trim()) ? true : undefined)

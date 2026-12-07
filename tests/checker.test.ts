@@ -1013,11 +1013,9 @@ test("a checker's git commands that change anything are refused, read-only ones 
       expect([command, await bash(command)]).toEqual([command, undefined])
     checkerFinished(id, 'OK')
   })
-  // a worker's git writes are refused with the worker's own reason (with no shell folder known, even a commit), its reads are not;
-  // T-1490: with no shell folder known, none can be allowed by the owner either
+  // a worker's git: its list refuses the stash with the worker's own reason (a request to the owner), the rest is allowed, in any folder (T-1501)
   workers.set('ag2', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
-  for (const [command, what] of [['git commit -am x', 'git in an unknown folder'], ['git stash', 'git stash'], ['git reset --hard', 'git in an unknown folder'], ['git checkout -b x', 'git checkout <branch>']] as const)
-    expect(await checkEdit(w.$, 'ag2', { command })).toBe(gitUnreadableText(what))
+  for (const command of ['git commit -am x', 'git reset --hard', 'git checkout -b x']) expect(await checkEdit(w.$, 'ag2', { command })).toBeUndefined()
   expect(await checkEdit(w.$, 'ag2', { command: 'git stash' }, WT)).toBe(gitAskedText('git stash'))
   for (const command of ['git diff', 'git log -3', 'git status'])
     expect(await checkEdit(w.$, 'ag2', { command })).toBeUndefined()

@@ -3,7 +3,7 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { checkEdit } from '../hooks/app/ask'
-import { gitWriteIn, gitPlaces, gitDeniedRules, gitAliases, gitWriteText, workerGitWriteText, scoutGitWriteText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, shellCwd } from '../hooks/board'
+import { gitWriteIn, gitDeniedRules, gitAliases, gitWriteText, workerGitWriteText, scoutGitWriteText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, shellCwd } from '../hooks/board'
 import { S, scoutRuns, workers, checkerRuns } from '../hooks/app/state'
 import { fakeHost } from './fake-host'
 import { bestPairMsOf } from './timing'
@@ -77,35 +77,27 @@ function guardSpeed(quiet: number, run: () => unknown, repeat = 1, runs = 9): 'o
   return times < SPEED_ROOM * quiet ? 'ok' : Math.round(times * 10) / 10
 }
 
-/** Refused for a worker in its own folder by both the hook guard and the Node rules. */
+/** Refused for a change worker by both the hook guard and the Node rules (T-1501: one list, in every folder). */
 const WORKER_REFUSED = [
-  'git push', 'git push origin main', 'git tag v1', 'git config user.name x', 'git update-ref refs/heads/main HEAD', 'git symbolic-ref HEAD refs/heads/main',
-  'git branch -D symcc/T-7', 'git branch new', 'git switch main', 'git checkout main', 'git worktree add /tmp/x main', 'git stash', 'git stash pop',
-  'git pull', 'git remote add x y', `git -C ${ROOT} commit -m x`, 'git -c user.name=x commit -m x', 'git --git-dir=/x/.git commit -m x',
-  'git rebase main other', 'git rebase --exec=true main', "git rebase -x 'git push origin main' HEAD~1", 'git bisect run git push', 'git bisect reset other', 'git merge --autostash main',
-  // git commands by other names: send-pack and http-push are a push, receive-pack takes one in, replay moves branches
-  'git send-pack --force . HEAD:refs/heads/x', 'git receive-pack .', 'git http-push x', 'git replay --onto main a..b',
-  // T-1478: a fetch that writes a branch or tag of the folder, and what else the folder shares with the owner's
-  'git fetch origin main:main', 'git fetch . HEAD:main', 'git fetch origin tag v1', 'git fetch -f origin', 'git fetch --depth=1 origin', 'git fetch -P origin',
-  'git gc', 'git prune', 'git repack -ad', 'git maintenance run', 'git reflog expire --all', 'git pack-refs --all', 'git submodule add x', 'git notes add -m x',
-  'git replace a b', 'git credential fill', 'git for-each-repo --config=x gc', 'git difftool -x true', 'git filter-branch HEAD', 'git sparse-checkout set a',
-  // a fetch that makes tags or deletes refs; an option or setting that runs a program (it could hide a git push)
-  'git fetch --tags origin', 'git fetch --prune origin', 'git fetch -p origin',
-  "git clone -u 'git push origin main; git-upload-pack' file:///w /tmp/r", 'git clone --upload-pack=x file:///w /tmp/r', 'git clone -c core.sshCommand=x a /tmp/r',
-  'git clone --config remote.origin.uploadpack=x a /tmp/r', 'git ls-remote --upload-pack=x origin', 'git archive --remote=x --exec=y HEAD',
+  'git push origin main', 'git push origin master', 'git push origin HEAD:main', 'git push -f origin feat', 'git push --force origin feat', 'git push origin +feat', 'git push --force-with-lease origin feat',
+  'git push --delete origin feat', 'git push --mirror origin', 'git push --all origin',
+  'git branch -f main HEAD', 'git branch -D master', 'git update-ref refs/heads/main HEAD', 'git symbolic-ref HEAD refs/heads/main',
+  'git config user.name x', 'git config --global user.name x', 'git config alias.p push', 'git stash', 'git stash pop', 'git worktree add /tmp/y', 'git worktree add /tmp/x main',
+  'git -c core.hooksPath=/x commit', 'GIT_DIR=/x git status',
+  // git commands by other names: send-pack and http-push are a push, receive-pack takes one in
+  'git send-pack --force . HEAD:refs/heads/x', 'git receive-pack .', 'git http-push x',
 ]
 
-/** Allowed for a worker (in its own folder) by both. */
+/** Allowed for a change worker by both (T-1501: everything else is allowed). */
 const WORKER_ALLOWED = [
   'git commit -am x', 'git merge main', 'git merge --no-edit main', 'git cherry-pick abc', 'git revert HEAD', 'git restore a.ts', 'git reset --hard HEAD~1', 'git reset --hard',
-  'git rebase main', 'git rebase --continue', 'git add -A', 'git bisect start', 'git status', 'git log -3',
-  // T-1478: a deny list, so any command that only changes the task's own branch, index and files, and git fetch
-  'git fetch', 'git fetch origin', 'git clean -fd', 'git checkout-index -f -a', 'git archive -o x.zip HEAD', 'git format-patch -1', 'git reflog',
-  'git clone https://x.test/r.git /tmp/r', 'git clone -q --depth 1 -b main https://x.test/my-utils.git /tmp/r', 'git am p.patch', 'git apply p.diff', 'git commit-graph write',
-  'git ls-remote origin', 'git archive --remote=x HEAD',
+  'git rebase main', 'git rebase --continue', 'git rebase -i HEAD~3', 'git add -A', 'git bisect start', 'git status', 'git log -3',
+  'git fetch', 'git fetch origin', 'git fetch --tags origin', 'git pull', 'git pull origin feat', 'git clean -fd', 'git checkout-index -f -a', 'git archive -o x.zip HEAD', 'git format-patch -1', 'git reflog',
+  'git clone https://x.test/r.git /tmp/r', 'git am p.patch', 'git apply p.diff', 'git ls-remote origin', 'git init', 'git init /tmp/x', 'git gc', 'git tag v1', 'git branch x', 'git switch -c x', 'git checkout x',
+  'git push origin feat', 'git push -u origin feat', 'git push origin feat:other', 'git push origin v1', 'git remote add x y', 'git bisect run make', "git rebase -x 'make' HEAD~1",
 ]
 
-test('T-1062, T-1478: the worker deny list refuses the same commands in the hook guard and in the Node rules', () => {
+test('T-1062, T-1501: the worker list refuses the same commands in the hook guard and in the Node rules, and allows the rest', () => {
   const node = gitDeniedRules(true)
   for (const c of WORKER_REFUSED) {
     expect([c, typeof gitWriteIn(c, 'worker')]).toEqual([c, 'string'])
@@ -113,15 +105,28 @@ test('T-1062, T-1478: the worker deny list refuses the same commands in the hook
   }
   for (const c of WORKER_ALLOWED) {
     expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
+    // (a rule that matches how a command starts can't see a rebase's or checkout's words: those are allowed there too)
     expect([c, nodeRefuses(node, c)]).toEqual([c, false])
   }
-  // files only: the hook guard reads the words; Claude Code's rules only see how a command starts, so the Node host
-  // refuses checkout whole (git restore does the same) and a rebase with more than one word
-  expect(gitWriteIn('git checkout -- a.ts', 'worker')).toBe(undefined)
-  expect(gitWriteIn('git checkout main -- a.ts', 'worker')).toBe(undefined)
-  expect(nodeRefuses(node, 'git checkout -- a.ts')).toBe(true)
-  expect(gitWriteIn('git rebase -i HEAD~3', 'worker')).toBe(undefined)
-  expect(nodeRefuses(node, 'git rebase -i HEAD~3')).toBe(true)
+  // git config only reads in the hook guard (a start-match rule can't tell, so the Node rules refuse it whole)
+  for (const c of ['git config --get user.name', 'git config --list', 'git config -l', 'git config --get-regexp remote']) {
+    expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
+    expect([c, nodeRefuses(node, c)]).toEqual([c, true])
+  }
+  // -C and -c are allowed in the hook guard (the path rule keeps -C out of the owner's folder); the Node rules refuse any option
+  for (const c of [`git -C ${WT} log`, 'git -C /tmp/x commit -m m', 'git -c user.name=x commit -m x', 'git --no-pager log']) {
+    expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
+    expect([c, nodeRefuses(node, c)]).toEqual([c, true])
+  }
+  // a message with a cd or an odd number of quotes is just text
+  for (const c of ['git commit -m "cd /x"', "git commit -m \"it's\"", 'git commit -m "a \\" b"', `git commit -m 'cd /x && rm'`]) expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
+  for (const [c, what] of [['git push origin main', 'git push'], ['git push', 'git push'], ['git config user.name x', 'git config'], ['git stash', 'git stash'], ['git worktree add /tmp/y', 'git worktree'],
+    ['git branch -f main HEAD', 'git branch'], ['git update-ref refs/heads/main HEAD', 'git update-ref'], ['git co main', 'git co'], ['GIT_DIR=/x git status', 'a GIT_ setting'],
+    ['git -c core.hooksPath=/x commit', 'core.hooksPath'], ['git -c alias.p="push origin main" p', 'git -c alias (it can hide a push)'], ['git --work-tree=/x checkout other', 'git --work-tree'],
+    ['git -C $D branch new', 'a git command built by the shell']] as const)
+    expect([c, gitWriteIn(c, 'worker')]).toEqual([c, what])
+  // an errand keeps its own rules (T-1312)
+  expect(gitWriteIn('git config --global user.email x@y', 'errand')).toBe(undefined)
 })
 
 test("T-1062: a scout's and a checker's git writes are refused in the hook guard and in the Node rules", () => {
@@ -142,63 +147,15 @@ test("T-1062: a scout's and a checker's git writes are refused in the hook guard
   expect(gitWriteIn('git tag --list')).toBe(undefined)
 })
 
-test('T-1478: git tag only lists or verifies for everyone but an errand; making, moving or deleting a tag is refused', () => {
-  for (const who of ['reader', 'worker'] as const) {
+test('T-1478, T-1501: git tag only lists or verifies for a reader; making, moving or deleting a tag is refused for it, and allowed for a worker', () => {
+  for (const who of ['reader'] as const) {
     for (const c of ['git tag', 'git tag -l', "git tag --list 'v*'", 'git tag -n5', 'git tag -n', 'git tag --contains HEAD', 'git tag --merged main --sort=-creatordate', 'git tag -v v1', 'git tag --points-at HEAD'])
       expect([c, who, gitWriteIn(c, who)]).toEqual([c, who, undefined])
     for (const c of ['git tag v1', 'git tag v1 HEAD', 'git tag -d v1', 'git tag -f v1', 'git tag -a v1 -m x', 'git tag -l -d v1', 'git tag --sort=x v1', 'git tag -s v1'])
       expect([c, who, gitWriteIn(c, who)]).toEqual([c, who, 'git tag'])
   }
-  // the Node rules can't read the words: tag is refused whole there, as branch is
-  for (const c of ['git tag -l', 'git tag v1']) expect([c, nodeRefuses(gitDeniedRules(true), c)]).toEqual([c, true])
-})
-
-test('T-1478: in its own folder a worker may run any git that keeps to its own branch, index and files; what reaches the owner\'s folder is refused', () => {
-  // the task's "done when": these run in the worker's own folder
-  for (const c of ['git commit -m x', 'git merge --no-edit main', 'git rebase main', 'git cherry-pick abc', 'git reset --hard', 'git fetch', 'git clean -fd', 'git fetch --no-tags origin', 'git fetch -j4 --all', 'git fetch origin pull/12/head', 'git fetch https://x.test/r.git main'])
-    expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
-  for (const [c, what] of [
-    ['git push origin feat', 'git push'], ['git config user.name x', 'git config'], ['git stash', 'git stash'], ['git worktree add /tmp/x', 'git worktree'],
-    ['git branch -f main', 'git branch'], ['git update-ref refs/heads/main HEAD', 'git update-ref'], ['git tag v1', 'git tag'], ['git switch other', 'git switch'],
-    ['git gc', 'git gc'], ['git -C /elsewhere commit -m x', 'git -C'], ['GIT_DIR=/elsewhere/.git git commit -m x', 'a GIT_ setting'],
-    ['git checkout other', 'git checkout <branch>'], ['git rebase --update-refs main', 'git rebase --update-refs'], ['git co main', 'git co'],
-    ['git fetch origin main:main', 'git fetch into a branch or tag'], ['git fetch origin +refs/heads/*:refs/heads/*', 'git fetch into a branch or tag'], ['git fetch origin tag v1', 'git fetch into a branch or tag'],
-    ['git fetch --depth=1 origin', 'git fetch --depth'], ['git fetch --refmap=x origin', 'git fetch --refmap'], ['git fetch --stdin origin', 'git fetch --stdin'], ['git fetch -f origin', 'git fetch -f'],
-    ['git fetch --prune-tags origin', 'git fetch --prune-tags'], ['git fetch --upload-pack=x origin', 'git fetch --upload-pack'],
-    ['git fetch --tags origin', 'git fetch --tags'], ['git fetch -t origin', 'git fetch -t'], ['git fetch --prune origin', 'git fetch --prune'],
-    ['git clone -u x file:///w /tmp/r', 'git clone -u'], ['git clone -qu x file:///w /tmp/r', 'git clone -qu'], ['git clone --upload-pack=x a /tmp/r', 'git clone --upload-pack'],
-    ['git clone -c core.sshCommand=x a /tmp/r', 'git clone -c'], ['git clone --config=a.b=c a /tmp/r', 'git clone --config'],
-    ['git ls-remote --upload-pack=x origin', 'git ls-remote --upload-pack'], ['git archive --remote=x --exec=y HEAD', 'git archive --exec'],
-    ['git reflog delete HEAD@{1}', 'git reflog delete'], ['git init', 'git init'], ['git lfs push origin', 'git lfs'], ['git history reword HEAD', 'git history'],
-  ] as const)
-    expect([c, gitWriteIn(c, 'worker')]).toEqual([c, what])
-  // the Node host's rules say the same (a fetch there takes one word at most and no option, like a rebase)
-  const node = gitDeniedRules(true)
-  for (const c of ['git commit -m x', 'git merge --no-edit main', 'git rebase main', 'git cherry-pick abc', 'git reset --hard', 'git fetch', 'git fetch origin', 'git clean -fd'])
-    expect([c, nodeRefuses(node, c)]).toEqual([c, false])
-  for (const c of ['git push origin feat', 'git config user.name x', 'git stash', 'git worktree add /tmp/x', 'git branch -f main', 'git update-ref refs/heads/main HEAD', 'git tag v1', 'git switch other', 'git gc', 'git -C /elsewhere commit -m x', 'GIT_DIR=/elsewhere/.git git commit -m x', 'git fetch origin main:main', 'git fetch --prune origin', 'git fetch origin main', 'git reflog expire --all'])
-    expect([c, nodeRefuses(node, c)]).toEqual([c, true])
-})
-
-test('T-1478: outside every project repo (a scratch repository) a worker has the errand rules, but no GIT_ setting, no alias, and none of the owner\'s own settings or passwords', () => {
-  for (const c of ['git init', 'git init .', 'git clone https://x.test/r.git r', 'git commit -m m', 'git branch new', 'git checkout other', 'git checkout -b feat', 'git switch -c x', 'git tag v1', 'git stash',
-    'git config user.name x', 'git config --local user.name x', 'git config --show-origin -l', 'git remote add origin https://x.test/r.git', 'git push origin feat', 'git -C /tmp/y commit -m x',
-    'git -c user.name=x -c user.email=y commit -m m', 'git gc', 'git fetch origin main:main', 'git fetch --tags --prune origin'])
-    expect([c, gitWriteIn(c, 'scratch')]).toEqual([c, undefined])
-  for (const [c, what] of [
-    ['git push origin main', 'git push to the default branch'], ['git push -f origin feat', 'git push with that option'], ['git push origin +feat', 'git push --force'],
-    ['git branch -f main HEAD', 'git branch on the default branch'], ['GIT_DIR=/x/.git git branch new', 'a GIT_ setting'], ['git co main', 'git co'], ['git p', 'git p'],
-    ['git -c alias.p="push origin main" p', 'git -c alias (it can hide a push)'], ['git config alias.p push', 'git config alias (it can hide a push)'],
-    ['git --git-dir=/x/.git branch new', "git's own folder"], ['git --work-tree=/x checkout other', 'git --work-tree'], ['git --exec-path=/x commit', 'git --exec-path'],
-    ['git -C $D branch new', 'a git command built by the shell'], ['git -c core.hooksPath=/x commit', 'core.hooksPath'],
-    // the owner's own git settings and saved passwords, which every repository of theirs reads
-    ['git config --global user.email x@y', 'git config --global'], ['git config --gl user.email x@y', 'git config --gl'], ['git config --system core.editor x', 'git config --system'],
-    ['git config --file=/Users/me/.gitconfig a.b c', 'git config --file'], ['git config -f /Users/me/.gitconfig a.b c', 'git config -f'], ['git config set --global a.b c', 'git config --global'],
-    ['git credential reject', 'git credential'], ['git credential-store erase', 'git credential-store'],
-  ] as const)
-    expect([c, gitWriteIn(c, 'scratch')]).toEqual([c, what])
-  // an errand keeps its own rules (T-1312)
-  expect(gitWriteIn('git config --global user.email x@y', 'errand')).toBe(undefined)
+  // the Node rules can't read the words: tag is refused whole for a reader there, as branch is
+  for (const c of ['git tag -l', 'git tag v1']) expect([c, nodeRefuses(gitDeniedRules(false), c)]).toEqual([c, true])
 })
 
 test('T-1062: the git text is read whole: git inside quotes, after a wrapper, or by its own program name counts', () => {
@@ -209,14 +166,12 @@ test('T-1062: the git text is read whole: git inside quotes, after a wrapper, or
     ['x=1 git push', 'git push'],
     ['/usr/bin/git push', 'git push'],
     ['/usr/libexec/git-core/git-update-ref refs/heads/main HEAD', 'git update-ref'],
-    ['git --no-pager -C /x commit', 'git -C'],
     ['git --exec-path=/x commit', 'git --exec-path'],
     ['git --work-tree=/x commit', 'git --work-tree'],
     ['git --config-env=core.pager=X log', 'git --config-env'],
     ['GIT_DIR=/x git log', 'a GIT_ setting'],
     ['export GIT_PAGER=less', 'a GIT_ setting'],
     ['git -c core.hooksPath=/x commit', 'core.hooksPath'],
-    ['git rebase --exec="git branch -f main HEAD" HEAD~1', 'git rebase --exec'],
     // a branch is a file in git's own folder: writing it there by a built path would move it
     ['echo abc > "$(git rev-parse --git-common-dir)/refs/heads/main"', "git's own folder"],
     // a backslash at a line's end joins the next line: the shell runs `git push`
@@ -234,7 +189,7 @@ test('T-1062: the git text is read whole: git inside quotes, after a wrapper, or
   expect(gitWriteIn('git commit -m "make git simpler"', 'worker')).toBe(undefined)
   expect(gitWriteIn('git commit -m "make git simpler"')).toBe('git commit')
   for (const [c, what] of [
-    ['x && git push', 'git push'], ['ls || git stash', 'git stash'], ['true;git tag v', 'git tag'], ['ls | git stash', 'git stash'],
+    ['x && git push', 'git push'], ['ls || git stash', 'git stash'], ['true;git stash', 'git stash'], ['ls | git stash', 'git stash'],
     ['(git push)', 'git push'], ['echo `git push`', 'git push'], ['ls\ngit push', 'git push'], ['env -i git push', 'git push'],
     ['sudo git push', 'git push'], ['command git push', 'git push'], ['exec git push', 'git push'], ['time git push', 'git push'],
     ['nohup git push', 'git push'], ['A=1 B=2 git push', 'git push'], ['if true; then git push; fi', 'git push'], ["bash -lc 'git push'", 'git push'],
@@ -258,14 +213,7 @@ test('T-1062: a quoted or backslashed git and git after a wrapper with options s
     expect([c, gitWriteIn(c)]).toEqual([c, undefined])
 })
 
-test("T-1062: a worker's git init only makes a new repository under /tmp; readers keep git branch's listing words", () => {
-  const node = gitDeniedRules(true)
-  for (const c of ['git init /tmp/x', 'git init /private/tmp/a/b']) expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
-  // --separate-git-dir moves the owner's .git out of its copy; --template adds hooks; a plain init re-inits the folder it is in
-  for (const c of ['git init --separate-git-dir=/tmp/zz', 'git init --separate-git-dir /tmp/zz /tmp/x', 'git init --template=/tmp/t /tmp/x', 'git init', 'git init .', `git init ${WT}`, 'git init /tmp/../Users/o/repo', 'git init-db /tmp/x']) {
-    expect([c, typeof gitWriteIn(c, 'worker')]).toEqual([c, 'string'])
-    expect([c, nodeRefuses(node, c)]).toEqual([c, true])
-  }
+test("T-1062: readers keep git branch's listing words", () => {
   for (const c of ["git branch --list 'symcc/*'", 'git branch --contains HEAD', 'git branch --merged main', 'git branch --no-merged', 'git branch -a --sort=-committerdate', 'git branch -l symcc/T-1'])
     expect([c, gitWriteIn(c)]).toEqual([c, undefined])
   for (const c of ['git branch new', 'git branch -D x', 'git branch --list -m a b', 'git branch -f main HEAD', 'git branch --set-upstream-to=x'])
@@ -273,7 +221,7 @@ test("T-1062: a worker's git init only makes a new repository under /tmp; reader
 })
 
 test('T-1062: aliases, add-ons and unknown git names are refused for readers and workers', () => {
-  for (const c of ['git co main', 'git p', 'git sw main', 'git unknownthing', 'git lfs push origin', 'git-receive-pack .'])
+  for (const c of ['git co main', 'git p', 'git sw main', 'git unknownthing', 'git-receive-pack .'])
     for (const who of ['reader', 'worker'] as const) expect([c, who, typeof gitWriteIn(c, who)]).toEqual([c, who, 'string'])
   // the Node host can't deny "every name but these", so the owner's aliases (from git config) are denied by name
   expect(gitAliases('alias.co checkout\nalias.P push\nuser.name x\n')).toEqual(['co', 'p'])
@@ -285,71 +233,16 @@ test('T-1062: aliases, add-ons and unknown git names are refused for readers and
   }
 })
 
-test("T-1062, T-1478: the folders a worker's git runs in: the shell's, each cd's and each -C; one that can't be told makes none", () => {
-  expect(gitPlaces('git commit -m x', WT)).toEqual([WT])
-  expect(gitPlaces('git commit -m x', `${WT}/src`)).toEqual([`${WT}/src`])
-  expect(gitPlaces('cd src && git add a', WT)).toEqual([WT, `${WT}/src`])
-  // a command that starts with a cd to a full path leaves the shell's folder behind
-  expect(gitPlaces(`cd ${WT} && git commit -m x`, ROOT)).toEqual([WT])
-  expect(gitPlaces(`cd ${WT} && git commit -m x`, undefined)).toEqual([WT])
-  expect(gitPlaces('git commit -m x && cd /tmp/x && cd sub && git branch new', WT)).toEqual([WT, '/tmp/x', '/tmp/x/sub'])
-  expect(gitPlaces('cd /Users/o/other && git commit -m x', WT)).toEqual(['/Users/o/other'])
-  // T-1482: a cd that can fail (after ;, a new line, ||, &) leaves the shell's folder in; only `&&` all the way drops it
-  expect(gitPlaces('pushd /x; git commit', WT)).toEqual([WT, '/x'])
-  expect(gitPlaces('cd /tmp/x\ngit commit', WT)).toEqual([WT, '/tmp/x'])
-  expect(gitPlaces('cd /tmp/x || git commit', WT)).toEqual([WT, '/tmp/x'])
-  expect(gitPlaces('cd /tmp/x && git a; git b', WT)).toEqual([WT, '/tmp/x'])
-  expect(gitPlaces('cd /tmp/x && git init && git commit', WT)).toEqual(['/tmp/x'])
-  expect(gitPlaces('cd /tmp/x; git commit', undefined)).toBe(undefined)
-  // T-1489: a pipe, a quoted new line, a here-document or a $(...) after the cd is no separator
-  expect(gitPlaces(`cd ${WT} && git diff --stat | tail -3 && git commit -q -m x`, ROOT)).toEqual([WT])
-  expect(gitPlaces(`cd ${WT} && git commit -q -m "a\n\nb"`, ROOT)).toEqual([WT])
-  expect(gitPlaces(`cd ${WT} && git commit -q -F - <<'EOF'\na; b\n\nc\nEOF`, ROOT)).toEqual([WT])
-  expect(gitPlaces(`cd ${WT} && git commit -q -m "$(echo a; echo b)"`, ROOT)).toEqual([WT])
-  expect(gitPlaces(`cd ${WT} && git diff | tail -3; git log`, ROOT)).toEqual([ROOT, WT])
-  expect(gitPlaces(`cd ${WT} && git commit -F - <<EOF\nx\nEOF\ngit status`, ROOT)).toEqual([ROOT, WT])
-  expect(gitPlaces(`cd ${WT} && git log &`, ROOT)).toEqual([ROOT, WT])
-  // git's own -C <commit> and a quoted -C are no folder
-  expect(gitPlaces('git commit -C HEAD~1', WT)).toEqual([WT])
-  expect(gitPlaces('git diff -C HEAD~1 && git commit -am x', WT)).toEqual([WT])
-  expect(gitPlaces('git commit -C HEAD@{1}', WT)).toEqual([WT])
-  expect(gitPlaces('git commit -m "tar -C ~/out works"', WT)).toEqual([WT])
-  expect(gitPlaces('git --no-pager -C sub log', '/tmp/x')).toEqual(['/tmp/x', '/tmp/x/sub'])
-  expect(gitPlaces('true | chdir /x; git commit', WT)).toEqual([WT, '/x'])
-  // each -C folder counts too (a relative one from the folder before it); another program's bare -C is no folder
-  expect(gitPlaces('cd /tmp/x && git -C /own/wt branch y', WT)).toEqual(['/tmp/x', '/own/wt'])
-  expect(gitPlaces('git -C sub commit -m x', '/tmp/x')).toEqual(['/tmp/x', '/tmp/x/sub'])
-  expect(gitPlaces('ls -C && git commit -m x', WT)).toEqual([WT])
-  // an unknown shell folder, a cd that can't be followed
-  expect(gitPlaces('git commit -m x', undefined)).toBe(undefined)
-  expect(gitPlaces('cd src && git commit -m x', undefined)).toBe(undefined)
-  for (const c of ['cd \\\n/x && git commit', 'cd && git commit', 'cd - && git commit', 'cd ~ && git commit', 'cd $X && git commit', 'popd; git commit', 'cd -P /x && git commit', 'git -C $D commit', 'cd a/../b && git commit'])
-    expect([c, gitPlaces(c, WT)]).toEqual([c, c.startsWith('cd \\') ? ['/x'] : undefined])
-  // T-1486: many evals share one read budget, so they are fast and too many give undefined (timed against the
-  // yardstick, as a fixed 100 ms limit failed on a busy machine)
-  const evals = (n: number) => 'eval '.repeat(n) + 'git commit -m x'
-  expect(gitPlaces(evals(22), WT)).toEqual([WT])
-  expect(gitPlaces(evals(2000), WT)).toBe(undefined)
-  expect(guardSpeed(5.5, () => gitPlaces(evals(22), WT), 20)).toBe('ok')
-  expect(guardSpeed(37, () => gitPlaces(evals(2000), WT))).toBe('ok')
+test("T-1501: shellCwd takes a full path only, Windows ones too; the path rule sees a Windows project folder in any form", () => {
+  const back = 'C:\\Users\\me\\repo\\.symcc\\worktrees\\T-2'
+  const fwd = 'C:/Users/me/repo/.symcc/worktrees/T-2'
   expect(shellCwd('/x')).toBe('/x')
   expect(shellCwd('x')).toBe(undefined)
   expect(shellCwd(undefined)).toBe(undefined)
-})
-
-test('T-1477: Windows paths (C:\\a, C:/a, /c/a) are full paths for the git place rule and the scratch init', () => {
-  const back = 'C:\\Users\\me\\repo\\.symcc\\worktrees\\T-2'
-  const fwd = 'C:/Users/me/repo/.symcc/worktrees/T-2'
-  const bash = '/c/Users/me/repo/.symcc/worktrees/T-2'
-  for (const cwd of [back, fwd, bash, 'c:\\Users\\me\\repo\\.symcc\\worktrees\\T-2'])
-    for (const c of ['git commit -m x', 'git merge --no-edit main']) expect([cwd, c, gitPlaces(c, cwd)]).toEqual([cwd, c, [bash]])
-  expect(gitPlaces('git commit -m x', `${fwd}/src`)).toEqual([`${bash}/src`])
-  expect(gitPlaces(`cd ${back} && git commit -m x`, undefined)).toEqual([bash])
-  expect(gitPlaces('cd D:\\other && git commit -m x', back)).toEqual(['/d/other'])
-  expect(gitPlaces('git commit -m x', 'C:\\Users\\me\\AppData\\Local\\Temp\\x')).toEqual(['/c/Users/me/AppData/Local/Temp/x'])
   expect(shellCwd(back)).toBe(back)
-  for (const c of ['git commit -m x', 'git merge --no-edit main', 'git init /tmp/x', 'git init C:/Users/me/AppData/Local/Temp/x', 'git init C:\\Users\\me\\AppData\\Local\\Temp\\x', 'git init /c/Users/me/AppData/Local/Temp/x']) expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
-  for (const c of ['git push', 'git branch -f main', 'git init C:/Users/me/repo/x', 'git init C:/Users/me/AppData/Local/Temp/../x', 'git init --bare C:/Users/me/AppData/Local/Temp/x']) expect([c, typeof gitWriteIn(c, 'worker')]).toEqual([c, 'string'])
+  // a worker's git is the same list there too
+  for (const c of ['git commit -m x', 'git merge --no-edit main', 'git init C:/Users/me/AppData/Local/Temp/x', 'git init /c/Users/me/repo/x']) expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
+  for (const c of ['git push origin main', 'git branch -f main']) expect([c, typeof gitWriteIn(c, 'worker')]).toEqual([c, 'string'])
   // a checker or reader only reads
   expect(typeof gitWriteIn('git commit -m x', 'reader')).toBe('string')
   // the shell path rule sees a Windows project folder in a command, in any form
@@ -415,7 +308,7 @@ test("T-1062: a quoted or escaped '..', git after find -exec and other wrappers,
   const node = (w: boolean) => gitDeniedRules(w)
   for (const who of ['reader', 'worker'] as const) {
     for (const [c, what] of [
-      ['find . -exec git push origin HEAD:main \\;', 'git push'], ['find . -execdir git stash {} +', 'git stash'], ['find . -ok git tag v \\;', 'git tag'],
+      ['find . -exec git push origin HEAD:main \\;', 'git push'], ['find . -execdir git stash {} +', 'git stash'], ['find . -ok git stash \\;', 'git stash'],
       ['caffeinate git push', 'git push'], ['watch -n1 git push', 'git push'], ['stdbuf -o0 git push', 'git push'],
       ['git grep -O"git push origin HEAD:main #" x', 'git grep -O'], ['git grep -niOless x', 'git grep -O'], ['git grep --open-files-in-pager=vi x', 'git grep -O'],
     ] as const)
@@ -432,7 +325,7 @@ test("T-1062: a quoted or escaped '..', git after find -exec and other wrappers,
 test('T-1062: a redirect before the git command, a wrapper by its full path, ~user and a wildcard above the project are caught', () => {
   for (const who of ['reader', 'worker'] as const) {
     for (const [c, what] of [
-      ['git 2>/dev/null push', 'git push'], ['git >/tmp/o push origin main', 'git push'], ['git --no-pager 2>&1 push', 'git push'], ['git &>/dev/null tag v', 'git tag'],
+      ['git 2>/dev/null push', 'git push'], ['git >/tmp/o push origin main', 'git push'], ['git --no-pager 2>&1 push', 'git push'], ['git &>/dev/null stash', 'git stash'],
       ['/usr/bin/env git push', 'git push'], ['/usr/bin/sudo git push', 'git push'],
     ] as const) {
       expect([c, who, gitWriteIn(c, who)]).toEqual([c, who, what])
@@ -690,7 +583,8 @@ const CHECKER_CASES = [
 ]
 
 test("T-1116: the new guard refuses everything main's old regex guard refused, but for a named list of shapes that run no git", () => {
-  for (const who of ['reader', 'worker'] as const) {
+  // (a worker's list is no longer a superset of the old one: it allows branch, tag, -C and more)
+  for (const who of ['reader'] as const) {
     // the checkers' cases: no exception at all
     for (const c of CHECKER_CASES)
       if (oldGitWriteIn(c, who) !== undefined) expect([c, who, typeof gitWriteIn(c, who)]).toEqual([c, who, 'string'])
@@ -710,8 +604,7 @@ test('T-1312: an errand uses git like a subagent; only the default branch, force
   for (const c of ok) expect([c, gitWriteIn(c, 'errand')]).toEqual([c, undefined])
   const no = ['git push', 'git push origin', 'git push origin HEAD', 'git push origin main', 'git push origin master', 'git push origin feat:main', 'git push origin HEAD:refs/heads/master', 'git push origin :main', 'git push origin :feat', 'git push origin feat:heads/main', 'git push origin feat:heads/master', 'git push origin heads/main', 'git push origin refs/heads/main', 'git push origin +main', 'git push origin HEAD:main', 'git push origin HEAD:heads/main', 'git push origin src:heads/main', 'git push origin src:heads/master', 'git push -f origin feat', 'git push --force origin feat', 'git push --force-with-lease origin feat', 'git push origin +feat', 'git push --all origin', 'git push --mirror origin', 'git push --delete origin feat', 'git branch -f main x', 'git branch -D master', 'git update-ref refs/heads/main x', 'git --git-dir=/x push origin feat', 'git -C /other/r push origin main', 'git -C /other/r push --force origin feat', 'git -c a.b=c push origin main', 'git -c alias.p="push origin main" p', 'git config alias.p "push -f origin feat"', 'git push origin "refs/heads/*:refs/heads/*"', 'git push origin feat:ma*', 'git push origin HEAD:refs/heads/Main', 'git push --tags origin', 'git push --mirror']
   for (const c of no) expect([c, typeof gitWriteIn(c, 'errand')]).toEqual([c, 'string'])
-  for (const who of ['reader', 'worker'] as const)
-    for (const c of ['git push origin feat', 'git pull origin feat', 'git tag v1', 'git -C /w status']) expect([c, who, typeof gitWriteIn(c, who)]).toEqual([c, who, 'string'])
+  for (const c of ['git push origin feat', 'git pull origin feat', 'git tag v1', 'git -C /w status']) expect([c, typeof gitWriteIn(c, 'reader')]).toEqual([c, 'string'])
   // T-1478: in its own folder a worker may fetch and clone; a reader may not
   for (const c of ['git fetch origin', 'git clone https://x.test/r.git /tmp/r']) expect([c, gitWriteIn(c, 'worker'), typeof gitWriteIn(c, 'reader')]).toEqual([c, undefined, 'string'])
 })

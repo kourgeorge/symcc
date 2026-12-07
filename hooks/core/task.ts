@@ -236,40 +236,23 @@ export const middleCut = (s: string, max: number): string => {
   return `${s.slice(0, head)}…${s.slice(s.length - (keep - head))}`
 }
 
-/** T-1490: the folders a git command runs in (gitPlaces) as its request names them: "its own folder" for one inside the worker's folder `own`, else the path. */
-export const gitPlacesText = (places: readonly string[], own: string): string => {
-  const o = own.replace(/\/+$/, '')
-  return [...new Set(places.map(p => (o && (p === o || p.startsWith(`${o}/`)) ? 'its own folder' : p)))].join(', ')
-}
-
 /**
- * T-1479: the question a task waits with after its worker's git command `command` (git running in `where`, see
- * gitPlacesText) was refused for `reason`. T-1490: a long command is cut in the middle (its start and end stay), so the
+ * T-1479: the question a task waits with after its worker's git command `command` was refused for `reason`. T-1490: a long command is cut in the middle (its start and end stay), so the
  * question keeps the folder, the reason and "Allow it?" within QUESTION_MAX_CHARS; the request keeps the whole command.
  */
-export const gitRequestQuestion = (id: string, command: string, reason: string, where: string): string => {
-  const say = (c: string) => `${id} wants to run \`${c}\` in ${middleCut(where, 300)}, which the guard refuses (${middleCut(reason, 200)}). Allow it?`
+export const gitRequestQuestion = (id: string, command: string, reason: string): string => {
+  const say = (c: string) => `${id} wants to run \`${c}\`, which the guard refuses (${middleCut(reason, 200)}). Allow it?`
   return say(middleCut(command, Math.max(100, QUESTION_MAX_CHARS - say('').length)))
 }
 
 /** The timeline line when a worker's git command was refused and sent to the owner. */
 export const gitAskedLine = (command: string): string => `worker asked to run a git command: ${command}`
 
-/** The timeline line when the owner allows a git request (T-1490: with the folders it is allowed in). */
-export const gitAllowedLine = (command: string, places: readonly string[]): string => `the owner allowed the git command: ${command} (in ${places.join(', ')})`
+/** The timeline line when the owner allows a git request. */
+export const gitAllowedLine = (command: string): string => `the owner allowed the git command: ${command}`
 
-const samePlaces = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((p, i) => p === b[i])
-
-/**
- * T-1490: whether the owner allowed task `t`'s workers git command `command` with git running in folders `places`
- * (gitPlaces): the same text (trimmed) and the same folders. Folders that can't be told are never allowed.
- */
-export const gitAllowedFor = (t: Pick<BoardTask, 'git_allows'> | undefined, command: string, places: readonly string[] | undefined): boolean =>
-  !!places?.length && (t?.git_allows ?? []).some(a => a.command === command.trim() && samePlaces(a.places, places))
-
-/** T-1490: why Allow can't allow a git request that doesn't say which folders git runs in (an older symcc saved it without them). */
-export const cantAllowGitText = (id: string) =>
-  `Can't allow the git command for ${id}: its request doesn't say which folder it runs in (an older version saved it), so nothing was allowed and ${id} keeps waiting. Press Don't allow; a new try that needs the command asks again.`
+/** T-1490: whether the owner allowed task `t`'s workers git command `command`: the same text (trimmed). */
+export const gitAllowedFor = (t: Pick<BoardTask, 'git_allows'> | undefined, command: string): boolean => (t?.git_allows ?? []).some(a => a.command === command.trim())
 
 /** What the lead is told when the owner allows a task's git request. */
 export const gitAllowedText = (id: string, command: string) => `The owner allowed the git command \`${command}\` for ${id} on the board; it went back to work. Don't ask the owner about it again.`
@@ -280,19 +263,14 @@ export const gitRefusedText = (id: string, command: string) => `The owner didn't
 /** The command a waiting task's git request asks for (undefined when it holds none). */
 export const askedGit = (t: Pick<BoardTask, 'status' | 'ask'> | undefined): string | undefined => (t?.status === 'waiting' ? t.ask?.git?.command : undefined)
 
-/**
- * The owner allows a waiting task's git request: the exact command is saved on the task with the folders it was asked
- * in (T-1490: it passes only there) and the task goes back to work. A request without folders can't be allowed.
- */
+/** The owner allows a waiting task's git request: the exact command is saved on the task and the task goes back to work. */
 function allowGit(b: Board, id: string, now: string, dir: string): Board {
   const t = find(b, id)!
   const git = t.ask!.git!
   const command = git.command.trim()
-  const places = git.places ?? []
-  if (!places.length) throw new Error(cantAllowGitText(t.id))
-  const allow: GitAllow = { command, places: [...places] }
-  const allows = [...(t.git_allows ?? []).filter(a => !(a.command === command && samePlaces(a.places, places))), allow]
-  return patchTask(b, t.id, { status: 'todo', note: 'git command allowed; queued', git_allows: allows, timeline: withTimeline(t.timeline, now, ['git-allowed', gitAllowedLine(command, places)]) }, now, dir)
+  const allow: GitAllow = { command }
+  const allows = [...(t.git_allows ?? []).filter(a => a.command !== command), allow]
+  return patchTask(b, t.id, { status: 'todo', note: 'git command allowed; queued', git_allows: allows, timeline: withTimeline(t.timeline, now, ['git-allowed', gitAllowedLine(command)]) }, now, dir)
 }
 
 /** The owner allows a waiting task's file request: its files grow by them and it goes back to work, in one change. */

@@ -1005,11 +1005,11 @@ test("on Cursor's agents the SDK asks symcc's guard before each shell command an
     expect(await shell('cat hello.txt', `${dir}/src`)).toBe(undefined)
     await symlink(dir, `${repo}/its-folder`)
     expect(await shell('cat hello.txt', `${repo}/its-folder`)).toBe(undefined)
-    // T-1478: a worker's git in its own folder keeps to its own branch; outside every project (here /usr) it has the
-    // errand rules: a new branch is fine there, a push to main is not
-    expect(denied(await shell('git branch new', dir))).toContain('Refused: git branch may change more than your own branch')
+    // T-1501: a worker's git follows one list wherever it runs: a new branch is fine, a push to main is not
+    expect(await shell('git branch new', dir)).toBe(undefined)
     expect(await shell('git branch new', '/usr')).toBe(undefined)
-    expect(denied(await shell('git push origin main', '/usr'))).toContain('Refused: git push to the default branch')
+    expect(denied(await shell('git push origin main', '/usr'))).toContain('Refused: git push may change more than your own branch')
+    expect(denied(await shell('git push origin main', dir))).toContain('Refused: git push may change more than your own branch')
     expect(await shell('git commit -qm wip', dir)).toBe(undefined)
     expect(await shell('git commit -qm wip')).toBe(undefined)
     expect(denied(await shell(['rm', 'check.sh'], dir))).toContain("can't tell what this shell call would touch")

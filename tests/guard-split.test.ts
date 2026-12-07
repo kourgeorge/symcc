@@ -17,7 +17,7 @@ test('each moved name lives in its new file', () => {
   expect(Object.keys(ask).sort()).toEqual(['ASK_LINE', 'ASK_SCHEMA', 'ASK_SENT', 'ASK_TOOL', 'OPTIONS_MAX', 'OPTIONS_MIN', 'QUESTION_MAX_CHARS', 'parseAsk'])
   for (const name of ['editOutsideFolder', 'blockedEdit', 'bashOutsideFolder', 'resolvePath', 'realPathOf', 'guardReason', 'spawnFailedText']) expect(typeof (pathGuard as Record<string, unknown>)[name]).toBe('function')
   expect(pathGuard.SCRATCH_DIR).toBe('.scratch')
-  for (const name of ['gitWriteIn', 'gitPlaces', 'gitDeniedRules', 'gitWriteText']) expect(typeof (gitGuard as Record<string, unknown>)[name]).toBe('function')
+  for (const name of ['gitWriteIn', 'gitDeniedRules', 'gitWriteText']) expect(typeof (gitGuard as Record<string, unknown>)[name]).toBe('function')
 })
 
 test('the guards still work through the board', () => {

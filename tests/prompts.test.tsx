@@ -95,8 +95,8 @@ test('the built-in prompts are filled in for the task: no placeholder is left, a
   expect(ROLE_PROMPTS.checker).toContain('Put any throwaway script or note under .scratch/ in that folder (never commit it); /tmp also works.')
   // T-625: probe and edit scripts are written with the Write tool, not a here-document in Bash (the guards refuse those)
   const WRITE_SCRIPTS = "Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.\nIn Bash, use full paths: a \"..\" path piece, or a cd above the project, is refused."
-  expect(p).toContain(`${SCRATCH}\n${WRITE_SCRIPTS}\n`)
-  expect(q).toContain(`${SCRATCH}\n${WRITE_SCRIPTS}\n`)
+  expect(p).toContain(`${SCRATCH}\n${WRITE_SCRIPTS}`)
+  expect(q).toContain(`${SCRATCH}\n${WRITE_SCRIPTS}`)
   const c = checkerPrompt({ name: 'symcc', task_id: 'T-1', title: 'a', details: 'b', branch: 'symcc/T-1', folder: WT, into: 'main', role: '', diff: '(no diff)', changed_files: '  a.ts', tests: '' })
   expect(c).not.toContain('{{')
   // T-626: the checker may have no Write tool at all (Claude Code runs it read-only; on the Node host only with

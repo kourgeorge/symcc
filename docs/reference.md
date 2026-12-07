@@ -107,10 +107,8 @@ to the backlog and no new worker or scout starts (running workers keep going); t
 `plan mode: nothing starts`. When it ends, the lead lists those backlog tasks and asks you which to
 move to todo. See [Plan mode](tasks.md#plan-mode).
 
-In `auto`, say "T-5 needs review" and just that task waits. Workers may use git freely in their
-own folder as long as it only changes their own branch, index and files (commit, merge, reset, fetch...; never push, pull,
-config, the stash, worktrees, remotes, other branches or tags), and freely outside every project (a scratch repository under
-`/tmp`) except pushing to main or master, force pushes and your global git settings; an errand's worker may use git freely, anywhere, except pushing to main or master, force pushes and the project's own folder; see [a worker's git](tasks.md#a-workers-git). Only symcc merges into main, and
+In `auto`, say "T-5 needs review" and just that task waits. Workers may use git freely, in any folder,
+except pushing to main or master, force pushes, moving main or master, `git config` that writes, the stash and worktrees; an errand's worker may use git freely, anywhere, except pushing to main or master, force pushes and moving main or master; see [a worker's git](tasks.md#a-workers-git). Only symcc merges into main, and
 scouts can't edit files. See [approval before merge](tasks.md#approval-before-merge).
 
 ## The board panel and its keys

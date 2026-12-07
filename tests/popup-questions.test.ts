@@ -627,7 +627,7 @@ test('T-899: Ask more with a question typed after it in the pop-up sends the tas
 
 test("T-1479: a git request answered Allow in the pop-up saves the command and sends the task back to work, as the board's button does", async () => {
   const w = world()
-  await waitingTask(w.host as never, { question: 'T-1 wants to run `git push origin feat` in its own folder, which the guard refuses (git push). Allow it?', git: { command: 'git push origin feat', reason: 'git push', places: ['/repo/.symcc/worktrees/T-1'] } })
+  await waitingTask(w.host as never, { question: 'T-1 wants to run `git push origin feat`, which the guard refuses (git push). Allow it?', git: { command: 'git push origin feat', reason: 'git push' } })
   const d = dialog()
   const q = 'T-1 wants to push. Allow?'
   const r = popupCall(w.host, undefined, { questions: [ask(q, ['Allow', "Don't allow"], { header: 'T-1' })] }, d.open, w.notice)
@@ -636,33 +636,20 @@ test("T-1479: a git request answered Allow in the pop-up saves the command and s
   expect(((await r) as { context: string[] }).context[0]).toContain('git command allowed (git push origin feat)')
   const t = w.board().tasks[0]! as { status: string; git_allows?: unknown }
   expect(t.status).toBe('todo')
-  expect(t.git_allows).toEqual([{ command: 'git push origin feat', places: ['/repo/.symcc/worktrees/T-1'] }])
-})
-
-test("T-1490: a git request with no folders (an older version saved it) can't be allowed in the pop-up: nothing is allowed and it keeps waiting", async () => {
-  const w = world()
-  await waitingTask(w.host as never, { question: 'T-1 wants to run `git push origin feat`. Allow it?', git: { command: 'git push origin feat', reason: 'git push' } })
-  const d = dialog()
-  const q = 'T-1 wants to push. Allow?'
-  const r = popupCall(w.host, undefined, { questions: [ask(q, ['Allow', "Don't allow"], { header: 'T-1' })] }, d.open, w.notice)
-  await pause(0)
-  d.answer({ [q]: 'Allow' })
-  expect(((await r) as { context: string[] }).context.join('\n')).toContain("doesn't say which folder it runs in")
-  const t = w.board().tasks[0]! as { status: string; git_allows?: unknown }
-  expect([t.status, t.git_allows]).toEqual(['waiting', undefined])
+  expect(t.git_allows).toEqual([{ command: 'git push origin feat' }])
 })
 
 test('T-1490: a long git request shows in the pop-up and the lead\'s text with its end, the reason and "Allow it?"', async () => {
   const w = world()
   const command = `git add -A && git commit -m "${'word '.repeat(240).trim()}" && git push origin feat`
-  const question = gitRequestQuestion('T-1', command, 'git push', 'its own folder')
-  await waitingTask(w.host as never, { question, git: { command, reason: 'git push', places: ['/repo/.symcc/worktrees/T-1'] } })
+  const question = gitRequestQuestion('T-1', command, 'git push')
+  await waitingTask(w.host as never, { question, git: { command, reason: 'git push' } })
   const a = taskAsks(w.board().tasks[0]! as never)!
   for (const text of [question, a.text]) {
     expect(text.length <= 1000).toBe(true)
     expect(text.startsWith('T-1 wants to run `git add -A && git commit -m "word word')).toBe(true)
     expect(text).toContain('…')
-    expect(text.endsWith('word" && git push origin feat` in its own folder, which the guard refuses (git push). Allow it?')).toBe(true)
+    expect(text.endsWith('word" && git push origin feat`, which the guard refuses (git push). Allow it?')).toBe(true)
   }
   expect(a.allow).toBe(true)
 })
