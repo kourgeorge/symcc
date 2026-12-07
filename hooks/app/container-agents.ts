@@ -9,7 +9,7 @@
 import type { Host } from '../host'
 import { S, nameHooks } from './state'
 import { processAgents, type AgentRunner, type ProcessAgents } from '../process/agents'
-import { containerProgram, containerRunner } from '../process/container-runner'
+import { containerProgram, containerRunner, imageChecker } from '../process/container-runner'
 import { hostProcessSystem } from '../process/host-system'
 import { PROCESSES_FILE } from '../process/record'
 import { agentFinished } from './symcc'
@@ -36,6 +36,7 @@ let cur: Host | undefined
 let instance: Instance | undefined
 let session = ''
 let told = ''
+let toldImage = ''
 const adopted = new WeakSet<object>()
 
 const folder = () => `${S.root}/${S.N.dir}/agent-io`
@@ -45,8 +46,19 @@ function make(): Instance {
   const image = { v: '' }
   const names = new Map<string, { prog: string; name: string }>()
   const base = (): AgentRunner => containerRunner(hs.system, { image: image.v, root: S.root, session })
+  const checkImage = imageChecker(hs.system)
   const runner: AgentRunner = {
     name: 'container',
+    // T-1526: the image is checked once; the owner is told once per message
+    async check() {
+      const problem = await checkImage(image.v)
+      if (problem && toldImage !== problem) {
+        toldImage = problem
+        cur?.ui.toast(problem)
+      }
+      if (!problem) toldImage = ''
+      return problem
+    },
     command(a) {
       const c = base().command(a)
       const at = c.argv.indexOf('--name')
@@ -161,6 +173,7 @@ export function resetContainerAgents() {
   cur = undefined
   session = ''
   told = ''
+  toldImage = ''
 }
 
 /** The session ends:the containers it started are stopped and removed (nothing when none started). */

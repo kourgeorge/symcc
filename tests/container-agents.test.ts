@@ -69,6 +69,20 @@ test('T-1521: with no login set nothing starts and the owner is told once, in pl
   expect(NO_LOGIN_TEXT).toBe('container is set, but no CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is set: run claude setup-token and set it, or clear the container setting')
 })
 
+test('T-1526: an image that fails the check starts nothing, the owner is told once, and the check ran once', async () => {
+  const w = containerWorld({ container: 'fake-image', check: 'bad claude\nbad root\ndone\n' })
+  useName(w.host)
+  const text = "the container image fake-image can't be used: claude is missing; it runs as root"
+  for (let i = 0; i < 2; i++) {
+    const err = await withStarts(w.host, startAgent(w.host, start('worker', 'symcc-worker-T-5', '/repo/.symcc/worktrees/T-5'))).then(() => '', (e: Error) => e.message)
+    expect(err).toBe(text)
+  }
+  expect(w.runs.length).toBe(0)
+  expect(w.toasts).toEqual([text])
+  expect(w.checks.length).toBe(1)
+  expect(w.checks[0]!).toContain('claude --version')
+})
+
 test('T-1521: with container empty the host starts the agent as before', async () => {
   const w = containerWorld()
   useName(w.host)

@@ -14,13 +14,14 @@ export type FakeRun = { argv: readonly string[]; name: string; prompt: string; e
 /** The stream-json a finished `claude -p` prints (its result line). */
 export const claudeEnd = (result: string) => `{"type":"system","subtype":"init","session_id":"s"}\n{"type":"result","subtype":"success","is_error":false,"result":${JSON.stringify(result)},"total_cost_usd":0.01,"usage":{"input_tokens":10,"output_tokens":2}}\n`
 
-export function containerWorld(o: { container?: string; login?: boolean; parts?: HostParts } = {}) {
+export function containerWorld(o: { container?: string; login?: boolean; check?: string; parts?: HostParts } = {}) {
   const files = new Map<string, string>()
   files.set(`${ROOT}/.symcc/board.json`, JSON.stringify({ ...emptyBoard(), mode: 'auto', ...(o.container ? { container: o.container } : {}) }))
   const runs: FakeRun[] = []
   const rm: string[] = []
   const calls: string[][] = []
   const toasts: string[] = []
+  const checks: string[] = []
   const w = fakeHost({
     ...o.parts,
     session: { id: async () => 'sess', ...o.parts?.session },
@@ -52,6 +53,11 @@ export function containerWorld(o: { container?: string; login?: boolean; parts?:
       // an agent process: sh -c SCRIPT sh PIDFILE INFILE podman run ... (it runs until the test ends it, or a kill)
       if (argv[0] === 'sh' && argv[1] === '-c' && argv[3] === 'sh' && argv[6] === 'podman') {
         files.set(argv[4]!, '4242\n')
+        // T-1526: the image check (`podman run --rm -i IMAGE sh -s`) answers at once: `check` is its output (default: a good image)
+        if (argv.at(-2) === 'sh' && argv.at(-1) === '-s') {
+          checks.push(files.get(argv[5]!) ?? '')
+          return ok({ stdout: o.check ?? 'done\n' })
+        }
         const name = argv[argv.indexOf('--name') + 1]!
         return new Promise<HostRunResult>(res => {
           const run: FakeRun = { argv, name, prompt: files.get(argv[5]!) ?? '', end: (stdout, exitCode = 0) => res(ok({ stdout, exitCode })) }
@@ -74,5 +80,5 @@ export function containerWorld(o: { container?: string; login?: boolean; parts?:
   S.driving = true
   S.gitState = 'ok'
   S.enabledNow = true
-  return { ...w, files, runs, rm, calls, toasts }
+  return { ...w, files, runs, rm, calls, toasts, checks }
 }
