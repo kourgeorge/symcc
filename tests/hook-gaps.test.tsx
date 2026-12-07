@@ -679,3 +679,19 @@ test('T-1098: a prompt from a chat channel is the owner\'s words and turns chat 
   const after = (await $.prompt.compose(COMPOSE)).sections.find(x => x.id === 'symcc:lead')
   expect(after!.text.includes('reply tool')).toBe(false)
 })
+
+test('T-1508: a worker option picked on the task page reaches the lead as a board update, not as a Meanwhile line', async ($, on) => {
+  const w = world(on)
+  const [b] = addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Pick the color', files: ['a.ts'], merge_into: 'main' }, ISO)
+  const board = patchTask(b, 'T-1', { status: 'waiting', attempts: 1, ask: { by: 'worker', text: 'Red or blue?', asked_at: ISO, options: ['Red', 'Blue'] } }, ISO)
+  w.files.set(BOARD, JSON.stringify(board))
+  await $.session.start({ cwd: '/repo' } as never)
+  const ui = await $.ui.mount({ plugin: 'symcc', component: 'Pane', requestId: 'symcc-panel', surface: 'terminal', props: { title: 'symcc board', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} } } as never)
+  await ui.press({ key: 'live-need:T-1' })
+  await ui.press({ key: 'choice-2' })
+  await w.clock.advance(2000)
+  const update = w.prompts.find(p => p.includes('The owner answered T-1')) ?? ''
+  expect(update).toContain('The owner answered T-1 ("Blue")')
+  expect(update).not.toContain('Meanwhile')
+  await ui.unmount()
+})
