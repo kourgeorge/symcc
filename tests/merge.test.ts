@@ -6,7 +6,7 @@ import { isTaskCommit } from '../hooks/core/commits'
 import { hideSecrets } from '../hooks/core/org-mem'
 import { notProseText, isCheckerAsk } from '../hooks/core/checker'
 import { makeAsk, asksAllow } from '../hooks/core/questions'
-import { YOUR_EDITS } from '../hooks/core/review'
+import { YOUR_EDITS, isGitName } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
 import { joinedText } from '../hooks/core/board-parts'
 import { mergeLineText, parseMergeLine, inLineNote, mergeLineStaleMs, type LineEntry, testMinutesOf, testTimeoutMs, lineEntryStale, readBoard, DEFAULT_TEST_MINUTES, failedTestNames, FAILED_TESTS_KEPT, FAILED_TEST_CHARS } from '../hooks/board'
@@ -390,6 +390,148 @@ test('checkAndMerge commits the work, runs the tests and moves main to it', asyn
   expect(ranTests(w)).toEqual(['/bin/sh -c npm test'])
   // the owner doesn't have main checked out: their files are not touched
   expect(w.calls.some(c => / git read-tree /.test(c))).toBe(false)
+})
+
+// ---------------- T-1514: a nested git repo in the worker's folder ----------------
+
+/** One folder entry of nestedWorld's tree: its name, kind, and whether it is a link. */
+type Entry = [name: string, kind: 'file' | 'dir' | 'other', isLink?: boolean]
+
+/** The git command checkAndMerge lists the project's ignored folders with, in the worker's folder. */
+const IGNORED_LS = 'wt: git ls-files --others --ignored --exclude-standard --directory -z'
+
+/**
+ * A world whose worker folder (WT) holds `tree` (each folder, relative to WT, '' for WT itself, with its entries), and
+ * whose fake git acts as real git does with a nested repo in it (seen in T-1511's probe): with `stages`, git add stages
+ * the nested repo as a gitlink, and from then on a git status, diff or commit in WT runs that repo's core.fsmonitor
+ * program, which writes the marker. `ignored`: what `git ls-files --others --ignored --directory` lists there
+ * (`lsFails`: it fails). `listed`: the folders the check listed.
+ */
+function nestedWorld(tree: Record<string, Entry[]>, o: { stages?: boolean; ignored?: string[]; lsFails?: boolean } = {}) {
+  let gitlink = false
+  let marker = false
+  const w = world({
+    answer: (a, cwd) => {
+      if (cwd !== WT) return undefined
+      if (a[0] === 'ls-files' && a.includes('--ignored')) return o.lsFails ? fail('fatal: index file corrupt', 128) : ok((o.ignored ?? []).map(p => `${p}\0`).join(''))
+      if (a[0] === 'add' && o.stages) gitlink = true
+      if (gitlink && ['status', 'diff', 'commit'].includes(a[0]!)) marker = true
+      return undefined
+    },
+  })
+  const listed: string[] = []
+  const others = w.$.fs.list
+  w.$.fs.list = async (p: string) => {
+    if (p !== WT && !p.startsWith(`${WT}/`)) return others(p)
+    listed.push(p)
+    const es = tree[p === WT ? '' : p.slice(WT.length + 1)]
+    if (!es) throw new Error(`ENOENT: no such file or directory, scandir '${p}'`)
+    return es.map(([name, kind, isLink]) => ({ name, kind, size: 0, mtimeMs: 0, isLink: !!isLink }))
+  }
+  return { ...w, listed, marker: () => marker }
+}
+
+/** A worker folder as symcc makes it: its own top-level .git file, the project's src/, and the worker's .scratch/. */
+const PLAIN: Record<string, Entry[]> = { '': [['.git', 'file'], ['src', 'dir'], ['.scratch', 'dir']], src: [['a.ts', 'file'], ['a.test.ts', 'file']], '.scratch': [['notes.md', 'file']] }
+
+test('T-1514: a worker folder holding sub/.git fails at hand-back before git add, so its core.fsmonitor never runs', async () => {
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['sub', 'dir']], sub: [['.git', 'dir'], ['x', 'file']] }, { stages: true, ignored: ['.scratch/'] })
+  const [b, t] = boardWith('auto', ['npm test'])
+  const made: string[] = []
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', made)
+  expect(r).toEqual({ ok: false, reason: 'other', detail: 'the folder holds a nested git repo at sub/.git: remove it (a test fixture belongs in /tmp)' })
+  expect(w.marker()).toBe(false)
+  // the only git command run in the folder lists what the project ignores (it reads no nested repo): nothing was
+  // staged, committed, tested or merged
+  expect(w.calls.filter(c => c.startsWith('wt: '))).toEqual([IGNORED_LS])
+  expect(made).toEqual([])
+  expect(ranTests(w)).toEqual([])
+  expect(movedMain(w)).toBe(false)
+  // the nested repo's own .git, and the folder's own top-level one, are never looked into
+  expect(w.listed.filter(p => p.endsWith('/.git'))).toEqual([])
+})
+
+test('T-1514: the fake git of these tests runs a staged nested repo\'s core.fsmonitor at the next git status, as real git does', async () => {
+  // the same folder with no .git in sub/: the check finds nothing, git add stages (as it would a real nested repo), and
+  // symcc's own git commands after it write the marker; so the test above shows the check is what keeps it from running
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['sub', 'dir']], sub: [['x', 'file']] }, { stages: true })
+  const [b, t] = boardWith('auto')
+  await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(w.marker()).toBe(true)
+})
+
+test('T-1514: a nested .git that is a plain file (gitdir: ...) fails the hand-back the same way', async () => {
+  const w = nestedWorld({ ...PLAIN, src: [...PLAIN.src!, ['lib', 'dir']], 'src/lib': [['.git', 'file'], ['b.ts', 'file']] }, { stages: true })
+  const [b, t] = boardWith('auto', ['npm test'])
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r).toEqual({ ok: false, reason: 'other', detail: 'the folder holds a nested git repo at src/lib/.git: remove it (a test fixture belongs in /tmp)' })
+  expect(w.marker()).toBe(false)
+  expect(w.calls.filter(c => c.startsWith('wt: '))).toEqual([IGNORED_LS])
+})
+
+test('T-1514: a .git in another letter case or as a link counts too; links to folders are not followed', async () => {
+  // a link to a folder: kind 'dir' as the Node host lists it ('other' in Claude Code); not in the tree, so a list of it would fail the check
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['up', 'dir'], ['pkg', 'dir'], ['elsewhere', 'dir', true]], up: [['.GIT', 'dir']], pkg: [['.git', 'other', true]] }, { stages: true })
+  const [b, t] = boardWith('auto')
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.detail).toBe('the folder holds nested git repos at pkg/.git, up/.GIT: remove them (a test fixture belongs in /tmp)')
+  expect(w.marker()).toBe(false)
+  expect(w.listed).not.toContain(`${WT}/elsewhere`)
+})
+
+test('T-1514: a .git under node_modules/ (or another folder) the project ignores does not fail the try', async () => {
+  const tree: Record<string, Entry[]> = { ...PLAIN, '': [...PLAIN['']!, ['node_modules', 'dir'], ['.venv', 'dir']], node_modules: [['dep', 'dir']], 'node_modules/dep': [['.git', 'dir']], '.venv': [['src', 'dir']], '.venv/src': [['pkg', 'dir']], '.venv/src/pkg': [['.git', 'dir']], '.scratch': [['fixture', 'dir']], '.scratch/fixture': [['.git', 'dir']] }
+  const w = nestedWorld(tree, { ignored: ['node_modules/', '.venv/', '.scratch/'] })
+  const [b, t] = boardWith('auto', ['npm test'])
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r).toEqual({ ok: true, merged: H1, detail: `merged into main (${H1.slice(0, 8)}); tests passed` })
+  // ignored folders are never listed
+  expect(w.listed.sort()).toEqual([WT, `${WT}/src`])
+})
+
+test('T-1514: a nested repo under node_modules/ that git does not list as ignored (its gitlink is tracked) still fails', async () => {
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['node_modules', 'dir']], node_modules: [['dep', 'dir']], 'node_modules/dep': [['.git', 'dir']] }, { stages: true, ignored: ['.scratch/'] })
+  const [b, t] = boardWith('auto')
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.detail).toBe('the folder holds a nested git repo at node_modules/dep/.git: remove it (a test fixture belongs in /tmp)')
+})
+
+test('T-1514: when git cannot list the ignored folders, every folder but node_modules/ is looked through', async () => {
+  const tree: Record<string, Entry[]> = { ...PLAIN, '': [...PLAIN['']!, ['node_modules', 'dir']], node_modules: [['dep', 'dir']], 'node_modules/dep': [['.git', 'dir']] }
+  const passes = nestedWorld(tree, { lsFails: true })
+  const [b, t] = boardWith('auto')
+  expect((await checkAndMerge(passes.$, t, WT, b, 'finish', [])).ok).toBe(true)
+  expect(passes.listed).not.toContain(`${WT}/node_modules`)
+  const fails = nestedWorld({ ...tree, '.scratch': [['fixture', 'dir']], '.scratch/fixture': [['.git', 'dir']] }, { lsFails: true, stages: true })
+  expect((await checkAndMerge(fails.$, t, WT, b, 'finish', [])).detail).toBe('the folder holds a nested git repo at .scratch/fixture/.git: remove it (a test fixture belongs in /tmp)')
+  expect(fails.marker()).toBe(false)
+})
+
+test('T-1514: a folder that cannot be listed fails the try before any staging (nothing was looked at past it)', async () => {
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['locked', 'dir']] }, { ignored: ['.scratch/'] })
+  const [b, t] = boardWith('auto')
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r).toEqual({ ok: false, reason: 'other', detail: `symcc could not look through the folder for nested git repos (locked/: ENOENT: no such file or directory, scandir '${WT}/locked')` })
+  expect(w.calls.filter(c => c.startsWith('wt: '))).toEqual([IGNORED_LS])
+})
+
+test('T-1514: a normal hand-back is unchanged: the folder is looked through, then committed, tested and merged as before', async () => {
+  const w = nestedWorld(PLAIN, { ignored: ['.scratch/'] })
+  const [b, t] = boardWith('auto', ['npm test'])
+  const made: string[] = []
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', made)
+  expect(r).toEqual({ ok: true, merged: H1, detail: `merged into main (${H1.slice(0, 8)}); tests passed` })
+  expect(made).toEqual([H1])
+  expect(ranTests(w)).toEqual(['/bin/sh -c npm test'])
+  const wt = w.calls.filter(c => c.startsWith('wt: '))
+  expect(wt[0]).toBe(IGNORED_LS)
+  expect(wt.some(c => c.startsWith('wt: git add -A'))).toBe(true)
+  expect(w.listed.sort()).toEqual([WT, `${WT}/src`])
+})
+
+test('T-1514: isGitName matches .git as git opens it, and nothing else', () => {
+  for (const name of ['.git', '.GIT', '.Git', `.g${String.fromCodePoint(0x200c)}it`, `${String.fromCodePoint(0xfeff)}.git`]) expect(isGitName(name)).toBe(true)
+  for (const name of ['.gitignore', '.github', '.gitmodules', 'git', '.git2', 'x.git', '..git', '.git.d']) expect(isGitName(name)).toBe(false)
 })
 
 // ---------------- T-527: tests skipped for code (a git tree) that already passed them ----------------

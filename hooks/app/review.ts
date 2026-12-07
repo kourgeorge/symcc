@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { workflowOf } from '../core/workflows'
-import { type ChangeSize, parseShortstat, type Blockers, type BoardTask, type TurnStep, type Board, commitMessage, outOfScope, outOfScopeText, testTail, needsReview, find, patchTask, addCommits, moveTarget, researchNotes, intoOf, isTaskCommit, testTimeoutMs, testsWithChangesOf, untestedChange, untestedText, shortSha, secretFiles, secretsLeftText, onlySecretsQuestion, nameList, isPlainRelPath, SCRATCH_DIR, movedText, tryLabel, tryEntry, taskWasResult, type FailReason, withTimeline, findRole, roleOf, isProseRole, notProse, notProseText, testCommandsFor, testPlan, hasTestSets, testSetsOf } from '../board'
+import { type ChangeSize, parseShortstat, type Blockers, type BoardTask, type TurnStep, type Board, commitMessage, outOfScope, outOfScopeText, testTail, needsReview, find, patchTask, addCommits, moveTarget, researchNotes, intoOf, isTaskCommit, testTimeoutMs, testsWithChangesOf, untestedChange, untestedText, shortSha, secretFiles, secretsLeftText, onlySecretsQuestion, nameList, isPlainRelPath, SCRATCH_DIR, movedText, tryLabel, tryEntry, taskWasResult, type FailReason, withTimeline, findRole, roleOf, isProseRole, notProse, notProseText, testCommandsFor, testPlan, hasTestSets, testSetsOf, isGitName, nestedRepoText } from '../board'
 import { type RunTests, testParts } from '../core/run-tests'
 import { loadRoles } from './roles'
 import { gitOk, git, asSymcc, branchExists, repoOf } from './git'
@@ -92,6 +92,11 @@ export async function checkAndMerge($: Host, t: SymccTask, dir: string, b: Board
   // T-1153: the task's own repo (its project folder, or the board folder): every git call of the check-and-merge line runs there
   const repo = repoOf(t)
   await markStep($, t, 'prep', stopped)
+  // T-1514: a nested git repo in the folder fails the try before any other git command runs there: git add would stage
+  // it as a gitlink, and the next git status would run that repo's own core.fsmonitor program
+  const nested = await nestedRepos($, dir)
+  if ('error' in nested) return { ok: false, reason: 'other', detail: `symcc could not look through the folder for nested git repos (${nested.error})` }
+  if (nested.found.length) return { ok: false, reason: 'other', detail: nestedRepoText(nested.found) }
   // T-1053: a worker may change git in its own folder; a rebase or bisect it left unfinished is ended first, so the
   // folder is on the task's branch again and symcc's commit lands there
   const onBranch = await backOnBranch($, dir, taskBranch(t))
@@ -219,6 +224,39 @@ export async function checkAndMerge($: Host, t: SymccTask, dir: string, b: Board
   // T-660: the turn's outcome goes to the evidence file (in the background)
   logQueue($, t.id, Number(t.attempts) || 0, r)
   return withSecrets(r)
+}
+
+/**
+ * T-1514: the nested git repos in folder `dir`: every `.git` below it (a folder, a file or a link, see isGitName) other
+ * than its own top-level one, relative to `dir`. Found by listing folders, never by git in them, so nothing of a nested
+ * repo runs. Folders the project ignores are skipped (git add never stages them), as `git ls-files` in `dir` lists them
+ * (it reads no nested repo, even one already staged); when that fails, only node_modules/ is skipped. Links are not
+ * followed. `error`: a folder that could not be listed (then nothing was looked at past it).
+ */
+async function nestedRepos($: Host, dir: string): Promise<{ found: string[] } | { error: string }> {
+  const ls = await git($, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], dir).catch(() => null)
+  // the names as readdir gives them may be in another Unicode form than git's (macOS), so both are compared as NFC
+  const ignored = ls?.exitCode === 0 ? new Set(ls.stdout.split('\0').filter(p => p.endsWith('/')).map(p => p.normalize('NFC'))) : null
+  const found: string[] = []
+  const todo = ['']
+  while (todo.length) {
+    const rel = todo.pop()!
+    const entries = await Promise.resolve()
+      .then(() => $.fs.list(rel ? `${dir}/${rel.slice(0, -1)}` : dir))
+      .catch((e: unknown) => new Error(e instanceof Error ? e.message : String(e)))
+    if (entries instanceof Error) return { error: `${nameList([rel || './'])}: ${entries.message.slice(0, 200)}` }
+    for (const e of entries) {
+      const path = `${rel}${e.name}`
+      if (isGitName(e.name)) {
+        if (rel) found.push(path)
+        continue
+      }
+      if (e.kind !== 'dir' || e.isLink) continue
+      if (ignored ? ignored.has(`${path}/`.normalize('NFC')) : e.name === 'node_modules') continue
+      todo.push(`${path}/`)
+    }
+  }
+  return { found: found.sort() }
 }
 
 /**
