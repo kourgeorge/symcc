@@ -97,6 +97,9 @@ test('the built-in prompts are filled in for the task: no placeholder is left, a
   const WRITE_SCRIPTS = "Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.\nIn Bash, use full paths: a \"..\" path piece, or a cd above the project, is refused."
   expect(p).toContain(`${SCRATCH}\n${WRITE_SCRIPTS}`)
   expect(q).toContain(`${SCRATCH}\n${WRITE_SCRIPTS}`)
+  // T-1509: the checker and investigation prompts tell the agent to start every Bash command with cd to its own folder
+  expect(q).toContain(`start every Bash command with cd ${WT} &&`)
+  expect(checkerPrompt({ name: 'symcc', task_id: 'T-1', title: 'a', details: 'b', branch: 'symcc/T-1', folder: WT, into: 'main', role: '', diff: '(no diff)', changed_files: '  a.ts', tests: '' })).toContain(`start every Bash command with cd ${WT} &&`)
   const c = checkerPrompt({ name: 'symcc', task_id: 'T-1', title: 'a', details: 'b', branch: 'symcc/T-1', folder: WT, into: 'main', role: '', diff: '(no diff)', changed_files: '  a.ts', tests: '' })
   expect(c).not.toContain('{{')
   // T-626: the checker may have no Write tool at all (Claude Code runs it read-only; on the Node host only with

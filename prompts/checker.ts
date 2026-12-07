@@ -7,7 +7,7 @@ export const TEXT: Record<string, string> = {
   intro: `You are a {{name}} checker. A worker has just finished task {{task_id}}. Before it joins the merge queue (where its tests run, then it merges), your job is to try to break it.`,
   where: `The change is in this folder, on branch {{branch}} (everything is committed):
   {{folder}}
-Everything you need is in that folder or below: the task, its changed files and the diff. Work only in that folder; there is no need to look at the board or the main project folder.`,
+Everything you need is in that folder or below: the task, its changed files and the diff. Work only in that folder; there is no need to look at the board or the main project folder. Your shell may start in the owner's folder again for every command (a cd doesn't carry over): start every Bash command with cd {{folder}} && ...`,
   changed: `{{changed_files}}`,
   tests: `{{tests}}`,
   diff: `The change (from where it left {{into}}; run \`git diff {{into}}...HEAD\` in the folder for all of it):
