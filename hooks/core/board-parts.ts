@@ -254,24 +254,6 @@ export const tooBigText = (file: string, bytes: number, doing: 'read' | 'write' 
   `${file} is ${mbText(bytes)}, over the 4 MB limit on ${doing === 'read' ? 'reading' : 'writing'} one file, so symcc can't ${doing} it; nothing that needs it works until it is smaller`
 
 /**
- * What makes a board big, per field across its tasks (each field's JSON bytes, timeline counted per entry kind too),
- * biggest first: for finding what to keep out of board.json.
- */
-export function fieldSizes(b: { tasks?: unknown }): { field: string; bytes: number }[] {
-  const sum = new Map<string, number>()
-  const add = (k: string, n: number) => sum.set(k, (sum.get(k) ?? 0) + n)
-  for (const t of Array.isArray(b?.tasks) ? b.tasks : []) {
-    if (!isObj(t)) continue
-    for (const [k, v] of Object.entries(t)) {
-      add(k, utf8Bytes(JSON.stringify(v) ?? ''))
-      if (k === 'timeline' && Array.isArray(v)) for (const e of v) if (isObj(e)) add(`timeline:${String(e.kind)}`, utf8Bytes(JSON.stringify(e)))
-      if (k === 'origin' && isObj(v)) for (const [ok, ov] of Object.entries(v)) add(`origin.${ok}`, utf8Bytes(JSON.stringify(ov) ?? ''))
-    }
-  }
-  return [...sum].map(([field, bytes]) => ({ field, bytes })).sort((a, b) => b.bytes - a.bytes)
-}
-
-/**
  * board.json's text `text` with each stub joined with its parts again, as board.json text (`partsOf(rel)`: the text
  * of parts file `rel`, e.g. "tasks/T-600.json", null when it is missing). For reading a saved board whole from its
  * files alone (tests, probes); text that is not JSON is given back as it is.

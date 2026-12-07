@@ -2,7 +2,7 @@
 // open; that stretch is not work time. A step (queue, tests, ...) shows the time since the step began.
 import { expect, test } from 'claude-code/testing'
 import type { SymccRun, SymccTask } from '../types'
-import { goOnRun, reopenAsked, activeFrom, agentLines, gapsOf, keepAgentIds, runMs, runsSummary, triesSummary, workerActiveMs, withWorkerStart, startRun, workerSince } from '../hooks/core/runs'
+import { goOnRun, reopenAsked, activeFrom, agentRows, gapsOf, keepAgentIds, runMs, runsSummary, triesSummary, workerActiveMs, withWorkerStart, startRun, workerSince } from '../hooks/core/runs'
 import { timeLimitOf, hardCapOf } from '../hooks/core/task'
 import { liveLanes, laneRight } from '../hooks/core/live'
 import { liveToday } from '../hooks/core/live-today'
@@ -49,7 +49,7 @@ test('T-863: the task page lines (Tries, Runs, per-agent times) and the stats wo
   expect(runsSummary(t.runs, NOW)).toContain('32m')
   expect(runsSummary(t.runs, NOW)).not.toMatch(/\d\d h|\d+h /)
   // each worker shows its own time; the stopped one ran 20 min, the new one 12
-  const lines = agentLines(r, NOW).join('\n')
+  const lines = agentRows(r, NOW).map(a => a.text).join('\n')
   expect(lines).toContain('20m')
   expect(lines).toContain('12m')
   const d = statsData({ tasks: [t], nowMs: NOW })
@@ -112,7 +112,7 @@ test('T-863: a worker still running when Claude Code closed: the stop is stamped
   expect(gapsOf(r).length).toBe(1)
   // 20 min before the close, 12 min since the reopen is not yet worked: the new worker started at the reopen
   expect(runMs(r, NOW)).toBe(32 * MIN)
-  expect(agentLines(r, NOW).join('\n')).toContain('20m')
+  expect(agentRows(r, NOW).map(a => a.text).join('\n')).toContain('20m')
 })
 
 test('T-885: a lead.json heartbeat dated in the future is ignored: the gap starts at the board\'s updated_at, so the closed hours do not count', () => {
@@ -316,8 +316,8 @@ test('T-882: trimmed closed-app stretches stay at their real times, so work betw
   expect(runMs(kept!, NOW)).toBe(runMs(r, NOW))
   expect(runMs(kept!, NOW)).toBe(500 * MIN)
   // the 6 h worker keeps its 6 h, and the active time since it started is the same
-  expect(agentLines(kept!, NOW)).toEqual(agentLines(r, NOW))
-  expect(agentLines(kept!, NOW).join('\n')).toContain('6h 01m')
+  expect(agentRows(kept!, NOW).map(a => a.text)).toEqual(agentRows(r, NOW).map(a => a.text))
+  expect(agentRows(kept!, NOW).map(a => a.text).join('\n')).toContain('6h 01m')
   expect(NOW - activeFrom(kept!, Date.parse(at(q + 360)))).toBe(NOW - activeFrom(r, Date.parse(at(q + 360))))
   expect(NOW - activeFrom(kept!, Date.parse(at(q + 360)))).toBe(380 * MIN)
 })

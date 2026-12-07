@@ -30,7 +30,7 @@ import { workerFinished, pump, startWorker, lateHandBack, WORKER_PROMPT, unclaim
 import { type TurnEnd, notThisTry } from '../hooks/app/limits'
 import { workerQuestionText } from '../hooks/app/finish'
 import { stopOrphans, formerWorker, ownerTimeState, sameTryTime } from '../hooks/app/cleanup'
-import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentLines, type TryRun } from '../hooks/core/runs'
+import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentRows, type TryRun } from '../hooks/core/runs'
 import { statsData } from '../hooks/core/stats'
 import { setSymcc, setBoardMode } from '../hooks/app/board-mode'
 import { taskStage, stageText } from '../hooks/core/details'
@@ -8262,7 +8262,7 @@ test('T-805: taking off a fresh try keeps its worker id on the try before, with 
   const back = withoutOpenRun(o2)!
   expect(onTask({ runs: back }, 'wx')).toBe(true)
   expect(workerIdOf({ runs: back })).toBe('w1')
-  expect(agentLines(back[0]!).join('|')).not.toContain('wx')
+  expect(agentRows(back[0]!).map(a => a.text).join('|')).not.toContain('wx')
 })
 
 // T-1080: the change size (a shortstat diff) and the worker's "Done:" line are saved on the task

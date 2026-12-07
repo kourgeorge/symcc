@@ -64,11 +64,6 @@ export function isWorkerType(type: string | undefined, name: string = DEFAULT_NA
   return t === `${name}:worker` || t.startsWith(`${name}:worker-`)
 }
 
-/** The agents with every worker type shown as the base "<name>:worker", so code that looks for workers finds them all. */
-export function asBaseWorkers<A extends { type?: string }>(agents: A[], name: string = DEFAULT_NAME): A[] {
-  return agents.map(a => (isWorkerType(a.type, name) && a.type !== `${name}:worker` ? { ...a, type: `${name}:worker` } : a))
-}
-
 /**
  * Every worker agent type to register: the base one, and one per set of tool words a role can ask for, with the
  * Claude Code tools those words map to; then each of those again as a prose-only type (`prose`, "-prose", T-900).

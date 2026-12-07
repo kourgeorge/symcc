@@ -15,7 +15,7 @@ import { simplePageHeader } from './page-header'
 import { CURSOR_MARK, TABLE_INDENT } from '../../core/def-table'
 import {
   type TestSetField, TEST_SET_FIELDS, TEST_SET_FIELD_LABEL, TEST_SET_FIELD_HELP, TEST_SETS_ABOUT, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT,
-  testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId, testSetCursorScope, testSetsKeys, deleteTestSetAsk, type TestSetGroup,
+  testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId, testSetIds, testSetCursorScope, testSetsKeys, deleteTestSetAsk, type TestSetGroup,
 } from '../../core/test-sets-page'
 import { testSetsView, openTestSet, startNewTestSet, startRawTestSets, closeTestSetPage, saveTestSetPage, deleteOpenTestSet, saveRawTestSets, resetTestSetsView } from '../../app/test-sets'
 import { testSetsPageVs } from './vscode-test-sets'
@@ -92,7 +92,7 @@ export function testSetsPage($: $, pane: PaneParts) {
   // ---------------- the table ----------------
   const all = groups.flatMap(g => g.rows)
   const layout = testSetsLayout(all, pane.width)
-  const keys = groups.flatMap(g => [...g.rows.map(r => testSetId(r.scope, r.index)), newTestSetId(g.scope)])
+  const keys = testSetIds(groups)
   // the ❯ follows the focus: on a set line only while it has the focus; on a button of this page that is not a line (Edit as JSON, Back) on none;
   // before the focus is known (or left over from another page) on the first line, where the page starts it
   const focused = arrows.focused ?? ''
