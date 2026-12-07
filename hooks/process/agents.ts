@@ -49,8 +49,8 @@ export interface AgentRunner {
    */
   session?(out: ProcessOutput): string | undefined
   followUp?(session: string, text: string, a: HostAgentStart): { argv: string[]; stdin?: string; env?: Record<string, string> }
-  /** T-1515: removes what a stopped or killed process leaves behind (containerRunner: its containers); called after stopAll and by hosts at start */
-  cleanup?(): void
+  /** T-1515: removes what a stopped or killed process leaves behind (containerRunner: its containers); called after stopAll (this session's own) and, with `all`, when this session takes over driving (every container of the board) */
+  cleanup?(all?: boolean): void
 }
 
 /** The agents processAgents keeps: Host['agents'], plus what a host waits on. */
@@ -82,6 +82,7 @@ export function processAgents(runner: AgentRunner, onEnd: (agentId: string, end:
   // `start`: what it was started with, and `session`: what its last run's output named (both for a follow-up, T-656)
   type Run = { agent: HostAgent; child: ProcessChild; killed: boolean; closed: Promise<void>; start: HostAgentStart; session?: string }
   const runs = new Map<string, Run>()
+  let tookOver = false
   const rec = o.record ? recordEditor(o.record) : undefined
   const note = (fn: (entries: ProcessEntry[]) => ProcessEntry[]) => rec?.edit(e => ({ entries: fn(e), out: undefined })).catch(() => undefined)
   let n = 0
@@ -144,6 +145,11 @@ export function processAgents(runner: AgentRunner, onEnd: (agentId: string, end:
       runner.cleanup?.()
     },
     async stopLeftovers() {
+      // T-1532: the first look for leftovers is the take-over: the old driver's containers go too (later looks leave other sessions' alone)
+      if (!tookOver) {
+        tookOver = true
+        runner.cleanup?.(true)
+      }
       if (!rec) return []
       const grace = o.leftoverGraceMs ?? 3000
       return rec

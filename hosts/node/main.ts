@@ -106,17 +106,19 @@ async function main() {
   const model = opts.model ? { model: opts.model } : {}
   const plain = claudeRunner(nodeProcessSystem, { ...(opts.claude ? { bin: opts.claude } : {}), ...model })
   // the setting is read at each agent start, so a change (through the settings tool, say) applies to the next agent
+  // T-1532: this session's id, a label on its containers: a stop removes only these; every container of the board goes only when this session takes over driving
+  const sessionId = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   const runner: AgentRunner = {
     ...plain,
     command: a => {
       const img = image()
-      return img ? containerRunner(nodeProcessSystem, { image: img, root, ...model }).command(a) : plain.command(a)
+      return img ? containerRunner(nodeProcessSystem, { image: img, root, session: sessionId, ...model }).command(a) : plain.command(a)
     },
     // a container run has no session to continue (the container is gone)
     session: out => (image() ? undefined : plain.session?.(out)),
-    cleanup: () => void (image() && containerRunner(nodeProcessSystem, { image: image(), root }).cleanup?.()),
+    // whatever the setting says now: containers started while it was on must still go
+    cleanup: all => containerRunner(nodeProcessSystem, { image: image(), root, session: sessionId }).cleanup?.(all),
   }
-  runner.cleanup?.()
   const s = await openSession({ root, runner })
   // Ctrl-C or a kill: the agents are stopped and their tasks put back before the CLI ends (they run in their own groups)
   const quit = (sig: string) => () => void closeSession(s, `the command line got ${sig}`).finally(() => process.exit(130))

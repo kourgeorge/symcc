@@ -240,7 +240,7 @@ test('claude -p gets the task\'s files as its permission rules, and its result l
   expect(claudePermissions({ kind: 'checker' }).allowed).not.toContain(SCRATCH[0])
   const line = JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0.5, usage: { input_tokens: 3, output_tokens: 4 }, permission_denials: [{ tool_name: 'Write', tool_input: { file_path: '/w/x.txt' } }] })
   expect(claudeResult({ stdout: `{"type":"system"}\n${line}\n`, stderr: '', exitCode: 0, killed: false })).toEqual({ answer: 'done', end: { reason: 'answer' }, isAborted: false, tokens: { input: 3, output: 4 }, cost: 0.5, denied: ['Write /w/x.txt'] })
-  expect(claudeResult({ stdout: '', stderr: 'boom', exitCode: 1, killed: false })).toEqual({ answer: 'boom', end: { reason: 'error' }, isAborted: false, tokens: undefined })
+  expect(claudeResult({ stdout: '', stderr: 'boom', exitCode: 1, killed: false })).toEqual({ answer: 'boom', end: { reason: 'error', error: 'boom' }, isAborted: false, tokens: undefined })
   expect(claudeResult({ stdout: '', stderr: '', exitCode: 143, killed: true }).isAborted).toBe(true)
   expect(claudeResult({ stdout: JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true, result: '' }), stderr: '', exitCode: 1, killed: false }).end).toEqual({ reason: 'error' })
 })

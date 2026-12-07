@@ -80,7 +80,11 @@ export function claudeResult(out: ProcessOutput): RunnerEnd {
     }
   }
   if (out.killed) return { answer: last?.result ?? '', end: { reason: 'aborted' }, isAborted: true, tokens: undefined }
-  if (!last) return { answer: (out.stderr || out.stdout).trim().slice(-2000) || `claude exited with code ${out.exitCode} and no result`, end: { reason: 'error' }, isAborted: false, tokens: undefined }
+  if (!last) {
+    // T-1532: no result line (claude, or the container program around it, failed): its own text is the end's error, so the task's note shows the real reason
+    const said = (out.stderr || out.stdout).trim().slice(-2000) || `claude exited with code ${out.exitCode} and no result`
+    return { answer: said, end: { reason: 'error', error: said }, isAborted: false, tokens: undefined }
+  }
   const u = last.usage
   const tokens = u ? cleanTokens({ input: u.input_tokens, output: u.output_tokens, cache_write: u.cache_creation_input_tokens, cache_read: u.cache_read_input_tokens }) : undefined
   const denied = (last.permission_denials ?? []).map(d => `${d.tool_name ?? '?'} ${String(d.tool_input?.file_path ?? d.tool_input?.command ?? '')}`.trim())

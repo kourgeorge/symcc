@@ -12,6 +12,9 @@ import type { ProcessSystem } from './system'
 /** The label every container of the board at `root` carries, so they can be found and removed. */
 export const CONTAINER_LABEL = 'symcc.root'
 
+/** T-1532: the label with the id of the session that started a container, so a stop removes only that session's own. */
+export const SESSION_LABEL = 'symcc.session'
+
 /** The login a container gets, by name only: the value comes from the host's environment and never shows on a command line. */
 export const CONTAINER_ENV = ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY']
 
@@ -32,7 +35,9 @@ export type ContainerCommand = {
   name: string
   /** the board's root: the label's value */
   root: string
-  /** the folders to mount at their own path */
+  /** T-1532: the starting session's id: the second label's value */
+  session?: string
+  /** the folders (or single files) to mount at their own path */
   mounts: readonly { path: string; mode: 'rw' | 'ro'; /** where it appears in the container (default: the same path) */ to?: string }[]
   /** fresh writable in-memory folders */
   tmpfs?: readonly string[]
@@ -55,7 +60,7 @@ export function containerCommand(c: ContainerCommand): string[] {
     return ['-v', v]
   })
   const tmpfs = (c.tmpfs ?? []).flatMap(t => ['--tmpfs', `${t}:rw,mode=1777`])
-  return [c.prog, 'run', '--rm', '-i', '--init', '--name', c.name, '--label', `${CONTAINER_LABEL}=${c.root}`, ...tmpfs, ...mounts, ...(c.cwd ? ['-w', c.cwd] : []), ...(c.set ?? []).flatMap(e => ['-e', e]), ...(c.env ?? CONTAINER_ENV).flatMap(e => ['-e', e]), ...CONTAINER_LIMITS, c.image, ...c.run]
+  return [c.prog, 'run', '--rm', '-i', '--init', '--name', c.name, '--label', `${CONTAINER_LABEL}=${c.root}`, ...(c.session ? ['--label', `${SESSION_LABEL}=${c.session}`] : []), ...tmpfs, ...mounts, ...(c.cwd ? ['-w', c.cwd] : []), ...(c.set ?? []).flatMap(e => ['-e', e]), ...(c.env ?? CONTAINER_ENV).flatMap(e => ['-e', e]), ...CONTAINER_LIMITS, c.image, ...c.run]
 }
 
 export type ContainerRunnerOptions = {
@@ -63,22 +68,45 @@ export type ContainerRunnerOptions = {
   image: string
   /** the project's top folder: the label's value */
   root: string
+  /** T-1532: this session's id, put on every container as a label (a stop removes only these) */
+  session?: string
+  /** T-1532: the other projects' folders an errand must not mount (or a folder holding them) */
+  projects?: readonly string[]
   model?: string
   /** a short unique word for a container's name (default: the time and a count) */
   unique?: () => string
 }
 
-const dirOf = (p: string) => (p.lastIndexOf('/') > 0 ? p.slice(0, p.lastIndexOf('/')) : '/')
-
-/** Which container program runs the containers: podman when it runs, else docker. */
+/** Which container program runs the containers: podman only when `podman info` works (it can be installed and still unable to run containers), else docker. */
 export function containerProgram(sys: Pick<ProcessSystem, 'run'>): string {
-  return sys.run(['podman', '--version'], undefined).status === 0 ? 'podman' : 'docker'
+  return sys.run(['podman', 'info'], undefined).status === 0 ? 'podman' : 'docker'
 }
 
-/** The folders an errand may write outside its own: the absolute names in its files (a file: its folder). */
-function outsideFolders(files: readonly string[] | undefined): string[] {
-  const out = (files ?? []).filter(f => f.startsWith('/')).map(f => (f.endsWith('/') ? f.replace(/\/+$/, '') : dirOf(f)))
-  return [...new Set(out)].filter(f => f !== '')
+/**
+ * T-1532: what an errand's container may write outside its own folder, from the absolute names in its files (a leading "~/" is the home
+ * folder). A file is mounted as that one file. A folder (ending "/") is mounted unless it is "/", the home folder, a folder holding the
+ * home folder or the project, or inside the project. Everything else is `skipped`.
+ */
+export function outsideMounts(files: readonly string[] | undefined, home: string, root: string, projects: readonly string[] = []): { mounts: string[]; skipped: string[] } {
+  const norm = (p: string): string | null => {
+    const parts = p.split('/').filter(x => x && x !== '.')
+    return parts.includes('..') ? null : `/${parts.join('/')}`
+  }
+  const h = home ? norm(home) : null
+  const keep = [root, ...projects].map(norm).filter((x): x is string => !!x && x !== '/')
+  const inside = (p: string, base: string) => p === base || p.startsWith(`${base}/`)
+  const mounts: string[] = []
+  const skipped: string[] = []
+  for (const f0 of files ?? []) {
+    const f = f0.startsWith('~/') && home ? `${home}/${f0.slice(2)}` : f0
+    if (!f.startsWith('/')) continue
+    const n = norm(f)
+    const folder = f.endsWith('/')
+    const bad = n === null || n === '/' || keep.some(k => inside(n, k)) || (folder && ((h && (n === h || inside(h, n))) || keep.some(k => inside(k, n))))
+    if (bad) skipped.push(f0)
+    else if (!mounts.includes(n)) mounts.push(n)
+  }
+  return { mounts, skipped }
 }
 
 /** Agents as `claude -p` processes inside containers of `o.image`. */
@@ -102,19 +130,21 @@ export function containerRunner(sys: Pick<ProcessSystem, 'run' | 'env'>, o: Cont
         const gitDir = git.status === 0 ? git.stdout.trim() : ''
         if (gitDir.startsWith('/') && !gitDir.startsWith(`${cwd}/`)) mounts.push({ path: gitDir, mode: 'ro' })
       }
-      for (const f of outsideFolders(a.files)) mounts.push({ path: f, mode: 'rw' })
-      // the owner's Claude settings, read-only, into a fresh writable HOME/.claude of the container (never the whole ~/.claude)
       const home = sys.env('HOME')
+      const outside = outsideMounts(a.files, home ?? '', o.root, o.projects)
+      for (const f of outside.mounts) mounts.push({ path: f, mode: 'rw' })
+      // the owner's Claude settings, read-only, into a fresh writable HOME/.claude of the container (never the whole ~/.claude)
       const mine = home ? CONTAINER_SETTINGS.filter(x => sys.run(['test', '-e', `${home}/.claude/${x}`], undefined).status === 0) : []
       for (const x of mine) mounts.push({ path: `${home}/.claude/${x}`, to: `${CONTAINER_HOME}/.claude/${x}`, mode: 'ro' })
       // behind a company proxy claude needs its certificate file: read-only at the same path, the variable passed by name
       const ca = sys.env('NODE_EXTRA_CA_CERTS')
       if (ca) mounts.push({ path: ca, mode: 'ro' })
       const name = `symcc-${(a.name.replace(/[^A-Za-z0-9_.-]+/g, '-').replace(/^-+|-+$/g, '') || 'agent').slice(0, 40)}-${unique()}`
-      const { argv, stdin } = inner.command(a)
+      const skippedNote = outside.skipped.length ? `\n\nNote: these named paths are not available in your container (a folder that holds the home folder or the project, or the project itself): ${outside.skipped.join(', ')}. Say in your report that they were skipped.` : ''
+      const { argv, stdin } = inner.command(skippedNote ? { ...a, prompt: a.prompt + skippedNote } : a)
       return {
         argv: containerCommand({
-          prog, image, name, root: o.root, mounts, ...(cwd ? { cwd } : {}),
+          prog, image, name, root: o.root, ...(o.session ? { session: o.session } : {}), mounts, ...(cwd ? { cwd } : {}),
           tmpfs: [CONTAINER_HOME, `${CONTAINER_HOME}/.claude`], set: [`HOME=${CONTAINER_HOME}`],
           env: ca ? [...CONTAINER_ENV, 'NODE_EXTRA_CA_CERTS'] : CONTAINER_ENV, run: argv,
         }),
@@ -122,10 +152,15 @@ export function containerRunner(sys: Pick<ProcessSystem, 'run' | 'env'>, o: Cont
       }
     },
     result: inner.result,
-    /** Removes every container of this board (a killed `run` leaves its container running). */
-    cleanup() {
+    /**
+     * Removes containers (a killed `run` leaves its container running): this session's own, or with `all` every container of the
+     * board (when this session takes over driving). It needs only a container program, not the `container` setting.
+     */
+    cleanup(all?: boolean) {
+      if (!all && !o.session) return
       const prog = containerProgram(sys)
-      const ids = sys.run([prog, 'ps', '-aq', '--filter', `label=${CONTAINER_LABEL}=${o.root}`], undefined).stdout.split('\n').map(l => l.trim()).filter(Boolean)
+      const label = all ? `${CONTAINER_LABEL}=${o.root}` : `${SESSION_LABEL}=${o.session}`
+      const ids = sys.run([prog, 'ps', '-aq', '--filter', `label=${label}`], undefined).stdout.split('\n').map(l => l.trim()).filter(Boolean)
       if (ids.length) sys.run([prog, 'rm', '-f', ...ids], undefined)
     },
   }

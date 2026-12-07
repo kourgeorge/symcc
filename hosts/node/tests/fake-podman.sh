@@ -8,7 +8,20 @@ state=${FAKE_PODMAN:?}
 mkdir -p "$state/containers"
 case "$1" in
   --version) echo "podman version fake"; exit 0 ;;
-  ps) ls "$state/containers"; exit 0 ;;
+  info) [ -e "$state/info.fail" ] && exit 1; exit 0 ;;
+  ps)
+    # ps -aq --filter label=K=V: the containers whose saved arguments hold that label (a container file holds its run arguments)
+    want=
+    prev=
+    for a in "$@"; do
+      [ "$prev" = "--filter" ] && want=${a#label=}
+      prev=$a
+    done
+    for c in $(ls "$state/containers"); do
+      if [ -z "$want" ] || grep -qxF -- "$want" "$state/containers/$c"; then echo "$c"; fi
+    done
+    exit 0
+    ;;
   rm)
     shift
     for a in "$@"; do
@@ -18,6 +31,8 @@ case "$1" in
     ;;
   run)
     shift
+    # run.fail: the program itself errors, as podman does when it can't start a container
+    if [ -e "$state/run.fail" ]; then echo "Error: podman could not start the container: no space left" >&2; exit 125; fi
     for a in "$@"; do printf '%s\n' "$a"; done > "$state/run.args"
     name=
     prev=
@@ -25,7 +40,14 @@ case "$1" in
       [ "$prev" = "--name" ] && name=$a
       prev=$a
     done
-    [ -n "$name" ] && touch "$state/containers/$name"
+    if [ -n "$name" ]; then
+      prev=
+      for a in "$@"; do
+        [ "$prev" = "--label" ] && echo "$a" >> "$state/containers/$name"
+        prev=$a
+      done
+      touch "$state/containers/$name"
+    fi
     while [ "$1" != "fake-image" ]; do shift; done
     shift
     # $1 is claude

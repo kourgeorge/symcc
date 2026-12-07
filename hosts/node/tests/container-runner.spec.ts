@@ -3,7 +3,7 @@
 import { test, expect } from 'bun:test'
 import { readFile, mkdtemp, mkdir, rm, readdir, writeFile, chmod } from 'node:fs/promises'
 import { runCommand, PLUGIN_ROOT } from '../host'
-import { containerRunner, containerCommand, CONTAINER_ENV } from '../../../hooks/process/container-runner'
+import { containerRunner, containerCommand, containerProgram, outsideMounts, CONTAINER_ENV } from '../../../hooks/process/container-runner'
 import { claudeRunner } from '../../../hooks/process/claude-runner'
 import { processAgents } from '../../../hooks/process/agents'
 import type { ProcessSystem } from '../../../hooks/process/system'
@@ -17,7 +17,7 @@ function fakeSys(have: { podman: boolean; git?: string }) {
   const sys: Pick<ProcessSystem, 'run' | 'env'> = {
     run(argv) {
       calls.push([...argv])
-      if (argv[0] === 'podman' && argv[1] === '--version') return { status: have.podman ? 0 : null, stdout: '' }
+      if (argv[0] === 'podman' && argv[1] === 'info') return { status: have.podman ? 0 : null, stdout: '' }
       if (argv[0] === 'git' && argv[1] === 'rev-parse') return { status: have.git ? 0 : 1, stdout: have.git ?? '' }
       return { status: 1, stdout: '' }
     },
@@ -55,7 +55,7 @@ test('T-1515: an errand mounts its outside folders read-write; a scout gets the 
   const e = r.command({ ...base, kind: 'worker', name: 'w', cwd: '/repo/.symcc/worktrees/T-6', files: ['/other/dir/', '/elsewhere/file.txt', 'rel.ts'] })
   expect(e.argv.slice(0, 2)).toEqual(['docker', 'run'])
   const mounts = e.argv.flatMap((a, i) => (e.argv[i - 1] === '-v' ? [a] : []))
-  expect(mounts).toEqual(['/repo/.symcc/worktrees/T-6:/repo/.symcc/worktrees/T-6', '/repo/.git:/repo/.git:ro', '/other/dir:/other/dir', '/elsewhere:/elsewhere'])
+  expect(mounts).toEqual(['/repo/.symcc/worktrees/T-6:/repo/.symcc/worktrees/T-6', '/repo/.git:/repo/.git:ro', '/other/dir:/other/dir', '/elsewhere/file.txt:/elsewhere/file.txt'])
   expect(e.argv).toContain('--model')
   const { sys: sys2 } = fakeSys({ podman: true, git: '/repo/.git' })
   const s = containerRunner(sys2, { image: 'img', root: '/repo', unique: () => 'u3' }).command({ ...base, kind: 'scout', name: 'symcc-scout-bugs', cwd: '/repo' })
@@ -88,7 +88,7 @@ test('T-1515: a contained run through a fake podman starts, answers, and a stop 
   process.env.FAKE_EDIT = 'hello.txt'
   try {
     await runCommand(['git', 'init', '-q', work])
-    const runner = { ...containerRunner(nodeProcessSystem, { image: 'fake-image', root: work }) }
+    const runner = { ...containerRunner(nodeProcessSystem, { image: 'fake-image', root: work, session: 's0' }) }
     const ends: string[] = []
     const agents = processAgents(runner, (_id, end) => void ends.push(end.answer), { system: nodeProcessSystem })
     await agents.spawn({ ...base, kind: 'worker', name: 'symcc-worker-T-9', cwd: work })
@@ -142,3 +142,126 @@ test('T-1520: containerCommand builds the one container command', () => {
     'docker', 'run', '--rm', '-i', '--init', '--name', 'n', '--label', 'symcc.root=/r', '-v', '/a:/a', '-v', '/g:/g:ro', '-w', '/a', ...LIMITS, 'i', '/bin/sh', '-c', 'x',
   ])
 })
+
+/** a folder with a `podman` that is the fake one, and PATH set to find it; `done` puts the environment back */
+async function withFakePodman() {
+  const dir = await mkdtemp('/tmp/symcc-container-')
+  const state = `${dir}/state`
+  await mkdir(`${dir}/bin`, { recursive: true })
+  await mkdir(`${state}/containers`, { recursive: true })
+  await writeFile(`${dir}/bin/podman`, `#!/bin/sh\nexec sh '${PLUGIN_ROOT}/hosts/node/tests/fake-podman.sh' "$@"\n`)
+  await chmod(`${dir}/bin/podman`, 0o755)
+  const old = { path: process.env.PATH }
+  process.env.PATH = `${dir}/bin:${old.path}`
+  process.env.FAKE_PODMAN = state
+  process.env.FAKE_LOG = `${dir}/claude`
+  const names = async () => (await readdir(`${state}/containers`, { withFileTypes: true })).map(d => d.name).sort()
+  return {
+    dir, state, names,
+    async done() {
+      process.env.PATH = old.path
+      delete process.env.FAKE_PODMAN
+      delete process.env.FAKE_LOG
+      await rm(dir, { recursive: true, force: true })
+    },
+  }
+}
+
+test('T-1532: another session\'s board command removes nothing; a take-over removes the old containers; a stop removes only its own', async () => {
+  const f = await withFakePodman()
+  try {
+    const work = `${f.dir}/work`
+    await mkdir(work, { recursive: true })
+    await runCommand(['git', 'init', '-q', work])
+    const wait = async (ends: string[], n: number) => {
+      for (const end = Date.now() + 10_000; ends.length < n && Date.now() < end; await new Promise<void>(r => void setTimeout(r, 50)));
+    }
+    const mk = (session: string) => {
+      const ends: string[] = []
+      const runner = containerRunner(nodeProcessSystem, { image: 'fake-image', root: work, session })
+      const agents = processAgents(runner, (_id, end) => void ends.push(end.answer), { system: nodeProcessSystem })
+      return { ends, agents, runner }
+    }
+    const a = mk('sess-a')
+    await a.agents.spawn({ ...base, kind: 'worker', name: 'symcc-worker-T-1', cwd: work })
+    await wait(a.ends, 1)
+    expect((await f.names()).length).toBe(1)
+    // session B only runs `board` (a command that never drives): its stop removes its own containers, which are none
+    const b = mk('sess-b')
+    await b.agents.stopAll(200)
+    expect((await f.names()).length).toBe(1)
+    // B starts its own worker; a stop removes B's and leaves A's
+    await b.agents.spawn({ ...base, kind: 'worker', name: 'symcc-worker-T-2', cwd: work })
+    await wait(b.ends, 1)
+    expect((await f.names()).length).toBe(2)
+    await b.agents.stopAll(200)
+    const left = await f.names()
+    expect(left.length).toBe(1)
+    expect(left[0]).toContain('symcc-worker-T-1')
+    // C takes over driving (looks for leftovers): the old session's container goes
+    const c = mk('sess-c')
+    await c.agents.stopLeftovers()
+    expect(await f.names()).toEqual([])
+  } finally {
+    await f.done()
+  }
+}, 60_000)
+
+test('T-1532: the cleanup does not depend on the container setting: with it cleared, a stop still removes this session\'s container', async () => {
+  const f = await withFakePodman()
+  try {
+    const work = `${f.dir}/work`
+    await mkdir(work, { recursive: true })
+    await runCommand(['git', 'init', '-q', work])
+    const ends: string[] = []
+    const on = containerRunner(nodeProcessSystem, { image: 'fake-image', root: work, session: 's1' })
+    const agents = processAgents({ ...on, cleanup: all => containerRunner(nodeProcessSystem, { image: '', root: work, session: 's1' }).cleanup?.(all) }, (_id, end) => void ends.push(end.answer), { system: nodeProcessSystem })
+    await agents.spawn({ ...base, kind: 'worker', name: 'symcc-worker-T-3', cwd: work })
+    for (const end = Date.now() + 10_000; !ends.length && Date.now() < end; await new Promise<void>(r => void setTimeout(r, 50)));
+    expect((await f.names()).length).toBe(1)
+    // the setting is cleared now (image ''): the stop still finds the labelled container
+    await agents.stopAll(200)
+    expect(await f.names()).toEqual([])
+  } finally {
+    await f.done()
+  }
+}, 60_000)
+
+test('T-1532: an errand mounts only the files it names, never their folders; a named home folder is skipped and said so', () => {
+  const sys: Pick<ProcessSystem, 'run' | 'env'> = { run: () => ({ status: 0, stdout: '' }), env: n => (n === 'HOME' ? '/home/me' : undefined) }
+  const r = containerRunner(sys, { image: 'img', root: '/home/me/proj', unique: () => 'u' })
+  const c = r.command({ ...base, kind: 'worker', name: 'w', cwd: '/home/me/proj/.symcc/worktrees/T-7', files: ['~/.zshrc', '/home/me/code/notes.md', '/notes.txt', '~/', '/home/me/code/', '/'] })
+  const mounts = c.argv.flatMap((a, i) => (c.argv[i - 1] === '-v' ? [a] : []))
+  expect(mounts).toContain('/home/me/.zshrc:/home/me/.zshrc')
+  expect(mounts).toContain('/home/me/code/notes.md:/home/me/code/notes.md')
+  expect(mounts).toContain('/notes.txt:/notes.txt')
+  expect(mounts).toContain('/home/me/code:/home/me/code')
+  for (const bad of ['/home/me:/home/me', '/:/']) expect(mounts).not.toContain(bad)
+  // the home folder and "/" are skipped, and the prompt says so
+  expect(c.stdin).toContain('~/')
+  expect(c.stdin).toContain('skipped')
+  expect(outsideMounts(['/home/', '/home/me/proj/x.txt', '/home/me/other/'], '/home/me', '/home/me/proj', ['/home/me/other']).mounts).toEqual([])
+})
+
+test('T-1532: podman is used only when `podman info` works, else docker', () => {
+  expect(containerProgram(fakeSys({ podman: false }).sys)).toBe('docker')
+  expect(containerProgram(fakeSys({ podman: true }).sys)).toBe('podman')
+})
+
+test('T-1532: a run whose container program fails gives that error as the end\'s error', async () => {
+  const f = await withFakePodman()
+  try {
+    await writeFile(`${f.state}/run.fail`, '')
+    const work = `${f.dir}/work`
+    await mkdir(work, { recursive: true })
+    await runCommand(['git', 'init', '-q', work])
+    let got: { answer: string; end: { reason: string; error?: string } } | undefined
+    const agents = processAgents(containerRunner(nodeProcessSystem, { image: 'fake-image', root: work, session: 's' }), (_id, end) => void (got = end), { system: nodeProcessSystem })
+    await agents.spawn({ ...base, kind: 'worker', name: 'symcc-worker-T-4', cwd: work })
+    for (const end = Date.now() + 10_000; !got && Date.now() < end; await new Promise<void>(r => void setTimeout(r, 50)));
+    expect(got?.end.reason).toBe('error')
+    expect(got?.end.error).toContain('no space left')
+  } finally {
+    await f.done()
+  }
+}, 60_000)
