@@ -47,11 +47,12 @@ export function runCommand(argv: readonly string[], init: { cwd?: string; env?: 
     // On POSIX the command leads its own process group, so a timeout stops everything it started (npm, node, workers).
     // On Windows groups work differently: the tree is stopped with taskkill.
     const posix = process.env.OS !== 'Windows_NT'
-    const child = spawn(cmd, args, { cwd: init.cwd, env: { ...process.env, ...init.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: posix })
+    // OpenCode's background server may have no console for these helpers to inherit.
+    const child = spawn(cmd, args, { cwd: init.cwd, env: { ...process.env, ...init.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: posix, windowsHide: true })
     const killAll = () => {
       try {
         if (posix && child.pid) process.kill(-child.pid, 'SIGKILL')
-        else if (child.pid) spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { encoding: 'utf8' })
+        else if (child.pid) spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { encoding: 'utf8', windowsHide: true })
         else child.kill('SIGKILL')
       } catch {
         child.kill('SIGKILL')
@@ -109,7 +110,7 @@ export type PsRunners = {
 const realPs: PsRunners = {
   runSync(argv) {
     const [cmd, ...args] = argv
-    const r = spawnSync(cmd ?? 'ps', args, { encoding: 'utf8' })
+    const r = spawnSync(cmd ?? 'ps', args, { encoding: 'utf8', windowsHide: true })
     return { exitCode: r.status ?? 1, stdout: r.stdout ?? '' }
   },
   run: argv => runCommand(argv, { timeoutMs: 5_000 }),
