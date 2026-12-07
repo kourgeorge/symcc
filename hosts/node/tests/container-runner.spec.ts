@@ -1,9 +1,9 @@
-// T-1515: boxRunner builds `podman run` (else `docker run`) around claude's command; a fake `podman` script shows a boxed
+// T-1515: containerRunner builds `podman run` (else `docker run`) around claude's command; a fake `podman` script shows a contained
 // run starts, returns its answer, and is stopped with its containers removed by label.
 import { test, expect } from 'bun:test'
 import { readFile, mkdtemp, mkdir, rm, readdir, writeFile, chmod } from 'node:fs/promises'
 import { runCommand, PLUGIN_ROOT } from '../host'
-import { boxRunner, BOX_ENV } from '../../../hooks/process/box-runner'
+import { containerRunner, containerCommand, CONTAINER_ENV } from '../../../hooks/process/container-runner'
 import { claudeRunner } from '../../../hooks/process/claude-runner'
 import { processAgents } from '../../../hooks/process/agents'
 import type { ProcessSystem } from '../../../hooks/process/system'
@@ -27,50 +27,53 @@ function fakeSys(have: { podman: boolean; git?: string }) {
 }
 
 const CLAUDE = ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', '--allowedTools', 'Read', 'Edit', 'Write', 'Bash']
-const LIMITS = ['--cpus', '2', '--memory', '4g', '--pids-limit', '1024']
+const LIMITS = ['--cpus', '2', '--memory', '4g', '--memory-swap', '4g', '--pids-limit', '1024']
+// an agent container's fresh writable HOME, and HOME set to it
+const TMP = ['--tmpfs', '/tmp/symcc-home:rw,mode=1777', '--tmpfs', '/tmp/symcc-home/.claude:rw,mode=1777']
+const HOME = ['-e', 'HOME=/tmp/symcc-home']
 const ENVS = ['-e', 'CLAUDE_CODE_OAUTH_TOKEN', '-e', 'ANTHROPIC_API_KEY']
 
 test('T-1515: a worktree worker gets its folder read-write, the repo .git read-only, the label, name, login names and limits', () => {
   const { sys } = fakeSys({ podman: true, git: '/repo/.git' })
-  const r = boxRunner(sys, { image: 'img:1', root: '/repo', unique: () => 'u1' })
+  const r = containerRunner(sys, { image: 'img:1', root: '/repo', unique: () => 'u1' })
   const c = r.command({ ...base, kind: 'worker', name: 'symcc-worker-T-5', cwd: '/repo/.symcc/worktrees/T-5', files: ['src/a.ts'] })
   expect(c.argv).toEqual([
-    'podman', 'run', '--rm', '-i', '--init', '--name', 'symcc-symcc-worker-T-5-u1', '--label', 'symcc.root=/repo',
+    'podman', 'run', '--rm', '-i', '--init', '--name', 'symcc-symcc-worker-T-5-u1', '--label', 'symcc.root=/repo', ...TMP,
     '-v', '/repo/.symcc/worktrees/T-5:/repo/.symcc/worktrees/T-5', '-v', '/repo/.git:/repo/.git:ro',
-    '-w', '/repo/.symcc/worktrees/T-5', ...ENVS, ...LIMITS, 'img:1', ...CLAUDE,
+    '-w', '/repo/.symcc/worktrees/T-5', ...HOME, ...ENVS, ...LIMITS, 'img:1', ...CLAUDE,
   ])
   expect(c.stdin).toBe('do it')
-  // no value of a login ever on the command line, and no per-file edit or git rules inside the box
+  // no value of a login ever on the command line, and no per-file edit or git rules inside the container
   expect(c.argv.join(' ')).not.toContain('=sk-')
-  expect(BOX_ENV).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'])
+  expect(CONTAINER_ENV).toEqual(['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY'])
   expect(c.argv).not.toContain('--disallowedTools')
 })
 
 test('T-1515: an errand mounts its outside folders read-write; a scout gets the project read-only; docker when podman is missing', () => {
   const { sys } = fakeSys({ podman: false, git: '/repo/.git' })
-  const r = boxRunner(sys, { image: 'img', root: '/repo', model: 'opus', unique: () => 'u2' })
+  const r = containerRunner(sys, { image: 'img', root: '/repo', model: 'opus', unique: () => 'u2' })
   const e = r.command({ ...base, kind: 'worker', name: 'w', cwd: '/repo/.symcc/worktrees/T-6', files: ['/other/dir/', '/elsewhere/file.txt', 'rel.ts'] })
   expect(e.argv.slice(0, 2)).toEqual(['docker', 'run'])
   const mounts = e.argv.flatMap((a, i) => (e.argv[i - 1] === '-v' ? [a] : []))
   expect(mounts).toEqual(['/repo/.symcc/worktrees/T-6:/repo/.symcc/worktrees/T-6', '/repo/.git:/repo/.git:ro', '/other/dir:/other/dir', '/elsewhere:/elsewhere'])
   expect(e.argv).toContain('--model')
   const { sys: sys2 } = fakeSys({ podman: true, git: '/repo/.git' })
-  const s = boxRunner(sys2, { image: 'img', root: '/repo', unique: () => 'u3' }).command({ ...base, kind: 'scout', name: 'symcc-scout-bugs', cwd: '/repo' })
-  expect(s.argv).toEqual(['podman', 'run', '--rm', '-i', '--init', '--name', 'symcc-symcc-scout-bugs-u3', '--label', 'symcc.root=/repo', '-v', '/repo:/repo:ro', '-w', '/repo', ...ENVS, ...LIMITS, 'img', ...CLAUDE])
+  const s = containerRunner(sys2, { image: 'img', root: '/repo', unique: () => 'u3' }).command({ ...base, kind: 'scout', name: 'symcc-scout-bugs', cwd: '/repo' })
+  expect(s.argv).toEqual(['podman', 'run', '--rm', '-i', '--init', '--name', 'symcc-symcc-scout-bugs-u3', '--label', 'symcc.root=/repo', ...TMP, '-v', '/repo:/repo:ro', '-w', '/repo', ...HOME, ...ENVS, ...LIMITS, 'img', ...CLAUDE])
 })
 
-test('T-1515: without --box the claude command is unchanged, with its edit and git rules', () => {
+test('T-1515: without the container setting the claude command is unchanged, with its edit and git rules', () => {
   const { sys } = fakeSys({ podman: true })
   const c = claudeRunner(sys, { bin: 'claude' }).command({ ...base, kind: 'worker', name: 'w', cwd: '/x', files: ['a.ts'] })
   expect(c.argv).toContain('--disallowedTools')
   expect(c.argv).toContain('Edit(./a.ts)')
-  const boxed = boxRunner(sys, { image: 'i', root: '/r' })
-  expect('followUp' in boxed).toBe(false)
-  expect('session' in boxed).toBe(false)
+  const contained = containerRunner(sys, { image: 'i', root: '/r' })
+  expect('followUp' in contained).toBe(false)
+  expect('session' in contained).toBe(false)
 })
 
-test('T-1515: a boxed run through a fake podman starts, answers, and a stop removes its containers by label', async () => {
-  const dir = await mkdtemp('/tmp/symcc-box-')
+test('T-1515: a contained run through a fake podman starts, answers, and a stop removes its containers by label', async () => {
+  const dir = await mkdtemp('/tmp/symcc-container-')
   const state = `${dir}/state`
   const work = `${dir}/work`
   await mkdir(work, { recursive: true })
@@ -85,7 +88,7 @@ test('T-1515: a boxed run through a fake podman starts, answers, and a stop remo
   process.env.FAKE_EDIT = 'hello.txt'
   try {
     await runCommand(['git', 'init', '-q', work])
-    const runner = { ...boxRunner(nodeProcessSystem, { image: 'fake-image', root: work }) }
+    const runner = { ...containerRunner(nodeProcessSystem, { image: 'fake-image', root: work }) }
     const ends: string[] = []
     const agents = processAgents(runner, (_id, end) => void ends.push(end.answer), { system: nodeProcessSystem })
     await agents.spawn({ ...base, kind: 'worker', name: 'symcc-worker-T-9', cwd: work })
@@ -108,3 +111,34 @@ test('T-1515: a boxed run through a fake podman starts, answers, and a stop remo
     await rm(dir, { recursive: true, force: true })
   }
 }, 60_000)
+
+test('T-1520: an agent container mounts the existing settings.json, CLAUDE.md, skills, agents and commands read-only, never sign-in files or projects', () => {
+  // a fake home with the sign-in file, transcripts, history, todos and sessions beside the settings
+  const have = new Set(['/home/me/.claude/settings.json', '/home/me/.claude/skills', '/home/me/.claude/agents', '/home/me/.claude/.credentials.json', '/home/me/.claude/projects', '/home/me/.claude/history.jsonl', '/home/me/.claude/todos', '/home/me/.claude/sessions'])
+  const sys: Pick<ProcessSystem, 'run' | 'env'> = {
+    run(argv) {
+      if (argv[0] === 'test') return { status: have.has(argv[2]!) ? 0 : 1, stdout: '' }
+      if (argv[0] === 'podman') return { status: 0, stdout: '' }
+      return { status: 1, stdout: '' }
+    },
+    env: n => (n === 'HOME' ? '/home/me' : n === 'NODE_EXTRA_CA_CERTS' ? '/etc/corp-ca.pem' : undefined),
+  }
+  const c = containerRunner(sys, { image: 'img', root: '/repo', unique: () => 'u' }).command({ ...base, kind: 'worker', name: 'w', cwd: '/repo/w' })
+  const mounts = c.argv.flatMap((a, i) => (c.argv[i - 1] === '-v' ? [a] : []))
+  const H = '/tmp/symcc-home/.claude'
+  expect(mounts).toEqual(['/repo/w:/repo/w', `/home/me/.claude/settings.json:${H}/settings.json:ro`, `/home/me/.claude/skills:${H}/skills:ro`, `/home/me/.claude/agents:${H}/agents:ro`, '/etc/corp-ca.pem:/etc/corp-ca.pem:ro'])
+  // a fresh writable HOME, and the real home never named
+  expect(c.argv).toContain('HOME=/tmp/symcc-home')
+  expect(c.argv.filter(a => a === '--tmpfs').length).toBe(2)
+  expect(c.argv.join(' ')).not.toContain('=/home/me')
+  for (const x of ['credentials', 'projects', 'history', 'todos', 'sessions']) expect(c.argv.join(' ')).not.toContain(x)
+  // the certificate variable is passed by name only
+  expect(c.argv).toContain('NODE_EXTRA_CA_CERTS')
+  expect(c.argv.join(' ')).not.toContain('NODE_EXTRA_CA_CERTS=')
+})
+
+test('T-1520: containerCommand builds the one container command', () => {
+  expect(containerCommand({ prog: 'docker', image: 'i', name: 'n', root: '/r', mounts: [{ path: '/a', mode: 'rw' }, { path: '/g', mode: 'ro' }, { path: '/a', mode: 'rw' }], cwd: '/a', env: [], run: ['/bin/sh', '-c', 'x'] })).toEqual([
+    'docker', 'run', '--rm', '-i', '--init', '--name', 'n', '--label', 'symcc.root=/r', '-v', '/a:/a', '-v', '/g:/g:ro', '-w', '/a', ...LIMITS, 'i', '/bin/sh', '-c', 'x',
+  ])
+})

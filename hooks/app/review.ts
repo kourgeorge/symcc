@@ -6,6 +6,8 @@ import { loadRoles } from './roles'
 import { gitOk, git, asSymcc, branchExists, repoOf } from './git'
 import { taskBranch, scratchOn } from './worktree'
 import { S } from './state'
+import { containerCommand } from '../process/container-runner'
+import { containerOf } from '../core/board-file'
 import type { Host } from '../host'
 import { change, load, now, path, safeWrite } from './store'
 import { timed } from './slow-log'
@@ -96,7 +98,14 @@ export async function checkAndMerge($: Host, t: SymccTask, dir: string, b: Board
   // it as a gitlink, and the next git status would run that repo's own core.fsmonitor program
   const nested = await nestedRepos($, dir)
   if ('error' in nested) return { ok: false, reason: 'other', detail: `symcc could not look through the folder for nested git repos (${nested.error})` }
-  if (nested.found.length) return { ok: false, reason: 'other', detail: nestedRepoText(nested.found) }
+  if (nested.found.length) {
+    // T-1531: a checked-out submodule (a path in .gitmodules, read as a plain file) gets its own advice
+    const mods = await Promise.resolve($.fs.read(`${dir}/.gitmodules`)).catch(() => '')
+    const paths = new Set([...String(mods).matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map(m => m[1]!.replace(/\/+$/, '')))
+    const sub = nested.found.map(p => p.replace(/\/[^/]*$/, '')).find(p => paths.has(p))
+    if (sub) return { ok: false, reason: 'other', detail: `the folder has the submodule ${sub} checked out; run \`git submodule deinit -f ${sub}\` before you hand back (symcc can't safely check a checked-out submodule)` }
+    return { ok: false, reason: 'other', detail: nestedRepoText(nested.found) }
+  }
   // T-1053: a worker may change git in its own folder; a rebase or bisect it left unfinished is ended first, so the
   // folder is on the task's branch again and symcc's commit lands there
   const onBranch = await backOnBranch($, dir, taskBranch(t))
@@ -470,6 +479,17 @@ export async function markStep($: Host, t: SymccTask, step: TurnStep, stopped: (
  * `target`, test, move `target` forward. `refresh` dates the task's place in line again (before each test command, so a
  * long run is never taken as stale). `noVerdict`: the checker gave no verdict (why), so after the tests it stops for review.
  */
+/** T-1520: merge test command `cmd` as a container command of `image`: folder `dir` read-write at its own path, the repo's .git read-only. */
+async function testContainer($: Host, image: string, id: string, dir: string, cmd: string): Promise<{ argv: string[]; name: string }> {
+  const prog = (await $.run(['podman', '--version'], { timeoutMs: 15_000 }).catch(() => ({ exitCode: 1 }))).exitCode === 0 ? 'podman' : 'docker'
+  const g = await git($, ['rev-parse', '--path-format=absolute', '--git-common-dir'], dir)
+  const gitDir = g.exitCode === 0 ? g.stdout.trim() : ''
+  const mounts: { path: string; mode: 'rw' | 'ro' }[] = [{ path: dir, mode: 'rw' }]
+  if (gitDir.startsWith('/') && !gitDir.startsWith(`${dir}/`)) mounts.push({ path: gitDir, mode: 'ro' })
+  const name = `symcc-test-${id}-${Date.now().toString(36)}`
+  return { name, argv: containerCommand({ prog, image, name, root: S.root, mounts, cwd: dir, env: [], run: ['/bin/sh', '-c', cmd] }) }
+}
+
 async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string, b: Board, mode: CheckMode, made: string[], stopped: () => CheckResult | undefined, retest: boolean, target: string, head: string, changed: string[], refresh: () => Promise<void>, noVerdict?: string): Promise<CheckResult> {
   // First, before touching the folder: a step stopped or given up while it waited in the merge
   // line does nothing, as the next try may already be using the folder.
@@ -512,7 +532,11 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
       for (const [at, cmd] of cmds.entries()) {
         await refresh()
         let thrown: string | undefined
-        const r = await timed($, `${t.id} test run`, () => $.run(['/bin/sh', '-c', cmd], { cwd: dir, timeoutMs: testTimeoutMs(b) })).catch((e: Error) => ((thrown = String(e?.message ?? e)), { exitCode: 1, stdout: '', stderr: thrown }))
+        // T-1520: with the container setting, the command runs in a container of that image: the task's folder read-write, the repo's .git read-only
+        const container = containerOf(b) ? await testContainer($, containerOf(b), t.id, dir, cmd) : undefined
+        const r = await timed($, `${t.id} test run`, () => $.run(container?.argv ?? ['/bin/sh', '-c', cmd], { cwd: dir, timeoutMs: testTimeoutMs(b) })).catch((e: Error) => ((thrown = String(e?.message ?? e)), { exitCode: 1, stdout: '', stderr: thrown }))
+        // a timed-out container is still running: remove it by name
+        if (container && r.exitCode !== 0 && ranOutOfTime(r, thrown)) await $.run([container.argv[0]!, 'rm', '-f', container.name], { timeoutMs: 30_000 }).catch(() => undefined)
         // T-547: stopped by its time limit: it fails like a failing test, its output goes to a new try (see settle)
         if (r.exitCode !== 0 && ranOutOfTime(r, thrown)) {
           const min = limitMinutes(testTimeoutMs(b))

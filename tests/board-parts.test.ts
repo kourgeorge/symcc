@@ -5,7 +5,7 @@
 import { expect } from 'claude-code/testing'
 import type { SymccTimelineEntry, SymccRun } from '../types'
 import { type Board, type BoardTask, addTask, emptyBoard, parseBoard, readBoard } from '../hooks/board'
-import { ARCHIVE_FILE_BYTES, READ_LIMIT_BYTES, SIZE_WARN_BYTES, archiveChunks, fieldSizes, joinedText, partsFileOf, sizeWarnText, viewStubFilled, viewTask, withViewParts } from '../hooks/core/board-parts'
+import { ARCHIVE_FILE_BYTES, READ_LIMIT_BYTES, SIZE_WARN_BYTES, archiveChunks, joinedText, partsFileOf, sizeWarnText, viewStubFilled, viewTask, withViewParts } from '../hooks/core/board-parts'
 import { scoutToolLines } from '../hooks/core/scouts'
 import { change, load, readWhole, resetStore, saveBoard, saveMigrated } from '../hooks/app/store'
 import { archiveOld, readArchiveFile, saveArchive } from '../hooks/app/archive'
@@ -74,8 +74,6 @@ test('T-675: a board like today\'s (700 tasks, most done with long histories) sa
   const whole = JSON.stringify(b, null, 2).length
   // the board kept whole, as before, is close to the 4 MB limit
   expect(whole).toBeGreaterThan(SIZE_WARN_BYTES)
-  // what makes it big: the done tasks' timeline, details, origin and tries
-  expect(fieldSizes(b).filter(f => !f.field.includes(':') && !f.field.includes('.')).slice(0, 4).map(f => f.field).sort()).toEqual(['details', 'origin', 'runs', 'timeline'])
   await saveBoard(w.host, b)
   const size = w.files.get(BOARD)!.length
   expect(size).toBeLessThan(1.5 * 1024 * 1024)

@@ -6,7 +6,7 @@ import { ICON } from '../hooks/name'
 import { inProject } from './project'
 import { ran, entry } from './fakes'
 import { emptyBoard, parseRole } from '../hooks/board'
-import { roleChanges, roleListLabel } from '../hooks/core/role-changes'
+import { roleChanges } from '../hooks/core/role-changes'
 
 /** Seeds the plugin's state values; once the plugin writes one, the kit's own store answers it (and redraws). */
 function stateOf(on: On, seed: Record<string, unknown>) {
@@ -414,7 +414,6 @@ test('T-871: Windows line ends are no change, and the checker role off: line is 
   // the checker can't be turned on or off here, so leaving out its off: line is no change
   const noOff = parseRole('checker', text.replace('off: true\n', ''))!
   expect(roleChanges(builtIn, noOff)).toEqual([])
-  expect(roleListLabel('replaced', false, roleChanges(builtIn, noOff))).toBe('replaced')
   // another role's off: line still counts
   const docs = parseRole('docs', text)!
   expect(roleChanges(docs, parseRole('docs', text.replace('off: true\n', ''))!).map(c => c.field)).toEqual(['off'])

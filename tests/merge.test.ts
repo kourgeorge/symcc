@@ -30,7 +30,7 @@ import { workerFinished, pump, startWorker, lateHandBack, WORKER_PROMPT, unclaim
 import { type TurnEnd, notThisTry } from '../hooks/app/limits'
 import { workerQuestionText } from '../hooks/app/finish'
 import { stopOrphans, formerWorker, ownerTimeState, sameTryTime } from '../hooks/app/cleanup'
-import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentLines, type TryRun } from '../hooks/core/runs'
+import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentRows, type TryRun } from '../hooks/core/runs'
 import { statsData } from '../hooks/core/stats'
 import { setSymcc, setBoardMode } from '../hooks/app/board-mode'
 import { taskStage, stageText } from '../hooks/core/details'
@@ -471,6 +471,36 @@ test('T-1514: a nested .git that is a plain file (gitdir: ...) fails the hand-ba
   expect(r).toEqual({ ok: false, reason: 'other', detail: 'the folder holds a nested git repo at src/lib/.git: remove it (a test fixture belongs in /tmp)' })
   expect(w.marker()).toBe(false)
   expect(w.calls.filter(c => c.startsWith('wt: '))).toEqual([IGNORED_LS])
+})
+
+function withModules(w: ReturnType<typeof nestedWorld>, text: string) {
+  const read = w.$.fs.read
+  w.$.fs.read = (async (p: string) => p === `${WT}/.gitmodules` ? text : read(p)) as typeof read
+}
+
+test('T-1531: a checked-out submodule (listed in .gitmodules) fails with the deinit advice', async () => {
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['.gitmodules', 'file'], ['lib', 'dir']], lib: [['.git', 'file'], ['b.ts', 'file']] }, { stages: true })
+  withModules(w, '[submodule "lib"]\n\tpath = lib\n\turl = https://example.com/lib.git\n')
+  const [b, t] = boardWith('auto')
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r).toEqual({ ok: false, reason: 'other', detail: "the folder has the submodule lib checked out; run `git submodule deinit -f lib` before you hand back (symcc can't safely check a checked-out submodule)" })
+  expect(w.marker()).toBe(false)
+})
+
+test('T-1531: a nested .git at a path not in .gitmodules keeps the fixture advice', async () => {
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['.gitmodules', 'file'], ['lib', 'dir'], ['fx', 'dir']], lib: [['b.ts', 'file']], fx: [['.git', 'dir']] }, { stages: true })
+  withModules(w, '[submodule "lib"]\n\tpath = lib\n\turl = u\n')
+  const [b, t] = boardWith('auto')
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.detail).toBe('the folder holds a nested git repo at fx/.git: remove it (a test fixture belongs in /tmp)')
+})
+
+test('T-1531: a .gitmodules with no checked-out submodule hands back as usual', async () => {
+  const w = nestedWorld({ ...PLAIN, '': [...PLAIN['']!, ['.gitmodules', 'file'], ['lib', 'dir']], lib: [['b.ts', 'file']] })
+  withModules(w, '[submodule "lib"]\n\tpath = lib\n\turl = u\n')
+  const [b, t] = boardWith('auto', ['npm test'])
+  const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
+  expect(r.ok).toBe(true)
 })
 
 test('T-1514: a .git in another letter case or as a link counts too; links to folders are not followed', async () => {
@@ -8228,7 +8258,7 @@ test('T-805: taking off a fresh try keeps its worker id on the try before, with 
   const back = withoutOpenRun(o2)!
   expect(onTask({ runs: back }, 'wx')).toBe(true)
   expect(workerIdOf({ runs: back })).toBe('w1')
-  expect(agentLines(back[0]!).join('|')).not.toContain('wx')
+  expect(agentRows(back[0]!).map(a => a.text).join('|')).not.toContain('wx')
 })
 
 // T-1080: the change size (a shortstat diff) and the worker's "Done:" line are saved on the task
@@ -8502,4 +8532,37 @@ test("T-1512: a worker's shell command is started in its own folder (inOwnFolder
   expect(p).not.toContain('start every Bash command with cd')
   expect(p).toContain("Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push")
   expect(p).toContain("Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.")
+})
+
+test('T-1520: with the container setting a merge test command runs in a container (task folder rw, repo folder ro, same time limit); a failing one still fails with its output; with it empty tests run as before', async () => {
+  const seen: { argv: readonly string[]; timeoutMs?: number }[] = []
+  const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })
+  const run = w.$.run.bind(w.$)
+  ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: { timeoutMs?: number }) => {
+    if (argv[1] === 'run') {
+      seen.push({ argv, ...(o?.timeoutMs !== undefined ? { timeoutMs: o.timeoutMs } : {}) })
+      return Promise.resolve(argv.at(-1) === 'npm run bad' ? { exitCode: 3, stdout: 'bad out', stderr: 'bad err' } : { exitCode: 0, stdout: '', stderr: '' })
+    }
+    return run(argv as string[], o as never)
+  }
+  const [b0, t] = boardWith('auto', ['npm test', 'npm run bad'])
+  const r = await checkAndMerge(w.$, t, WT, { ...b0, container: 'my-image', test_minutes: 20 })
+  expect(r.ok).toBe(false)
+  expect(r.reason).toBe('tests')
+  expect(r.testOutput).toContain('bad out')
+  expect(seen.length).toBe(2)
+  const a = seen[0]!.argv
+  expect(a.slice(0, 2)).toEqual(['podman', 'run'])
+  expect(a.slice(a.indexOf('my-image'))).toEqual(['my-image', '/bin/sh', '-c', 'npm test'])
+  const mounts = a.flatMap((x, i) => (a[i - 1] === '-v' ? [x] : []))
+  expect(mounts).toEqual([`${WT}:${WT}`, `${ROOT}/.git:${ROOT}/.git:ro`])
+  expect(a).toContain('-w')
+  expect(a).not.toContain('CLAUDE_CODE_OAUTH_TOKEN')
+  expect(seen.map(s => s.timeoutMs)).toEqual([20 * MIN, 20 * MIN])
+  expect(ranTests(w)).toEqual([])
+  // no container: the command runs on this machine as today
+  const w2 = world()
+  const [b1, t1] = boardWith('auto', ['npm test'])
+  expect((await checkAndMerge(w2.$, t1, WT, b1)).ok).toBe(true)
+  expect(ranTests(w2)).toEqual(['/bin/sh -c npm test'])
 })

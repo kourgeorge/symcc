@@ -1,7 +1,7 @@
 // The settings.
 import type { SymccTask } from '../../types'
 import { DEFAULT_NAME } from '../name'
-import { type Board, DEFAULT_ARCHIVE_DAYS, DEFAULT_AUTO_RETRIES, DEFAULT_TEST_MINUTES, testMinutesOf, MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, emptyBoard, isMode, isScoutFindings, isTestsWithChanges, modeOf, scoutFindingsOf, testsWithChangesOf } from './board-file'
+import { type Board, DEFAULT_ARCHIVE_DAYS, DEFAULT_AUTO_RETRIES, DEFAULT_TEST_MINUTES, testMinutesOf, containerOf, MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, emptyBoard, isMode, isScoutFindings, isTestsWithChanges, modeOf, scoutFindingsOf, testsWithChangesOf } from './board-file'
 import { type TestSet, isTestSets } from './test-sets'
 import { ellipsis, joinWords, num, squash } from './text'
 import { MODE_NAME } from './review'
@@ -12,15 +12,21 @@ import { type Playable, openOnStart, notifyOf, readNotify, NOTIFY_MUST, notifyCh
 // ---------------- settings ----------------
 // One list of settings, used by the lead's settings tool, /<name>-settings and the panel's Settings view.
 
-export const SETTING_NAMES = ['test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'mode', 'enabled'] as const
+export const SETTING_NAMES = ['test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'container', 'mode', 'enabled'] as const
 export type SettingName = (typeof SETTING_NAMES)[number]
 /** sets: test_sets; number: a whole number within min-max; onoff: true/false; mode: paused/review/auto; notify: voice/sound 1 to sound 7/off; findings: auto/backlog; untested: off/ask/review */
-export type SettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested'
+export type SettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested' | 'text'
 export type SettingInfo = { name: SettingName; label: string; kind: SettingKind; min?: number; max?: number; default: string; range: string }
 
 /** Why test_minutes value `v` is refused ('' when it is a whole number of minutes from 1 to MAX_TEST_MINUTES). */
 export const testMinutesRefusal = (v: unknown): string =>
   typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_TEST_MINUTES ? '' : `test_minutes must be a whole number of minutes from 1 to ${MAX_TEST_MINUTES} (got ${JSON.stringify(v)})`
+
+/** The image named by container value `v`: '' (off) for empty, "off" or "none". */
+export const containerValue = (v: string): string => (['off', 'none'].includes(v.trim().toLowerCase()) ? '' : v.trim())
+
+/** Why container value `v` is refused ('' when it is empty, off or an image name: no spaces, no leading dash). */
+export const containerRefusal = (v: unknown): string => (typeof v === 'string' && !/\s/.test(v.trim()) && !v.trim().startsWith('-') ? '' : `container must be a container image name, or "off" (got ${JSON.stringify(v)})`)
 
 /** How many commands a test set keeps. */
 export const MAX_TEST_COMMANDS = 5
@@ -37,6 +43,7 @@ export const SETTINGS: SettingInfo[] = [
   { name: 'scout_findings', label: 'Scout findings', kind: 'findings', default: 'auto', range: 'auto / backlog' },
   { name: 'tests_with_changes', label: 'Code without tests', kind: 'untested', default: 'ask', range: 'off / ask / review' },
   { name: 'checker', label: 'Checker', kind: 'onoff', default: 'off', range: 'off / on' },
+  { name: 'container', label: 'Container', kind: 'text', default: 'off', range: 'a container image name, or off' },
   { name: 'mode', label: 'Mode', kind: 'mode', default: 'auto merge', range: 'paused / approve merge / auto merge' },
   { name: 'enabled', label: 'Symcc on', kind: 'onoff', default: 'on', range: 'on / off' },
 ]
@@ -52,7 +59,7 @@ export type SettingGroup = { title: string; items: readonly (SettingName | Setti
  */
 export const SETTING_GROUPS: readonly SettingGroup[] = [
   { title: 'Work', items: ['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled'] },
-  { title: 'Checks before merging', items: ['test_sets', 'test_minutes', 'tests_with_changes', 'checker'] },
+  { title: 'Checks before merging', items: ['test_sets', 'test_minutes', 'tests_with_changes', 'checker', 'container'] },
   { title: 'Workers', items: ['roles', 'kinds'] },
   { title: 'Scouts', items: ['scout_findings'] },
   { title: 'Board and alerts', items: ['notify', 'open_on_start', 'archive_days'] },
@@ -190,6 +197,8 @@ function shortValue(b: Partial<Board>, name: SettingName): string {
       return `untested: ${v}`
     case 'checker':
       return `checker ${v}`
+    case 'container':
+      return v === 'off' ? '' : `container ${v}`
     case 'scout_findings':
       return `findings: ${v}`
     case 'notify':
@@ -289,6 +298,8 @@ export function settingValue(b: Partial<Board>, name: SettingName): string {
       return b.checker === true ? 'on' : 'off'
     case 'test_minutes':
       return String(testMinutesOf(b))
+    case 'container':
+      return containerOf(b) || 'off'
     default:
       return String(b[name] ?? d[name])
   }
@@ -359,6 +370,13 @@ export function applySettings(b: Board, a: SettingsInput): { board: Board; chang
   if (isTestsWithChanges(a.tests_with_changes)) ((y.tests_with_changes = a.tests_with_changes), add('tests_with_changes', a.tests_with_changes === 'review' ? 'a code change with no test file waits for review' : a.tests_with_changes === 'ask' ? 'a code change with no test file merges and the lead is told' : 'code changes with no test file are not flagged'))
   const checker = typeof a.checker === 'boolean' ? a.checker : a.checker === 'on' ? true : a.checker === 'off' ? false : undefined
   if (checker !== undefined) ((y.checker = checker), add('checker', checker ? 'a checker tries to break each change before it merges' : 'changes merge without a checker'))
+  if (typeof a.container === 'string' && containerRefusal(a.container)) add('container', `container not changed: ${containerRefusal(a.container)}`)
+  else if (typeof a.container === 'string') {
+    const image = containerValue(a.container)
+    if (image) y.container = image
+    else delete y.container
+    add('container', image ? `agents and merge tests run in a container of image ${image}` : 'agents and merge tests run on this machine (no container)')
+  }
   return { board: y, changes }
 }
 
@@ -433,6 +451,10 @@ export function parseSettingValue(name: SettingName, raw: string): { ok: true; i
       const w = v.toLowerCase()
       const stored = w === MODE_NAME.review ? 'review' : w === MODE_NAME.auto ? 'auto' : w
       return isMode(stored) ? { ok: true, input: { mode: stored } } : bad(`mode must be ${joinWords(MODES, 'or')}`)
+    }
+    case 'text': {
+      const bad = containerRefusal(v)
+      return bad ? { ok: false, message: bad } : { ok: true, input: { [name]: v } }
     }
     case 'sets': {
       if (v === '' || v.toLowerCase() === 'none') return { ok: true, input: { [name]: [] } }

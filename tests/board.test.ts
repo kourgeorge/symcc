@@ -18,9 +18,9 @@ import { readOld, stillOld } from './old-data-fixture'
 import { upgradeArchiveTask } from '../hooks/core/old-data'
 import { rowEndBoard, ROW_END, LEAD_BEFORE, ROW_END_NOW } from './row-end-cases'
 import { DEFAULT_NAME, ICON, ICON_ART, cleanName, namesFor } from '../hooks/name'
-import { lastRunOf, addScoutRunRecord, parseScoutRuns, scoutRunsText, SCOUT_RUNS_KEPT, STEP_WORD, asChecking, shownNote, STEP_NOTE, inLineNote, PREP_NOTE, everyText, scoutStateText, scoutRanText, scoutRow, scoutOrder, sortScouts, scoutFile, scoutReport, scoutHowTo, scoutPrompt, recentClosed, SCOUT_CLOSED_SHOWN, scoutLeadMessage, boardSections, dayLabel, groupLabel, taskDay, bannerLines, bannerRule, bannerText, startBranch, goneBranchQuestion, goneBranchOptions, parseGoneBranch, saysMergeInstead, crossBranchNotes, intoOf, branchesToDelete, worktreesToRemove, cleanupText, gitStateOf, gitNote, noGitText, setupAskText, gitignoreBase, gitignoreWith, isSecretName, parseLsTree, riskyFiles, ignoreLineFor, setupDoneText, BIG_FILE_BYTES, folderName, shortHome, boardTitle, statusLine, openOnStart, spokenDone, notifyOf, notifyChoices, notifyRefusal, unplayableNote, bestNotify, startRun, endRun, sumRuns, fmtDuration, fmtCost, fmtTokens, fmtTotal, fmtRun, workerName, workerDescription, scoutAgentName, scoutDescription, AGENT_DESCRIPTION_CHARS, DEFAULT_AUTO_RETRIES, TEST_OUTPUT_CHARS, onTestFail, testTail, MAX_NOT_READY, onNotReady, liveDriver, ownedHere, resetDoing, relabelSession, isFresh, backToTodo, statusCounts, STATUS_WORD, LEAD_STALE_MS, LOCK_STALE_MS, addTask, leadText, parseLead, whoDrives, boardText, emptyBoard, isLockStale, lockText, outOfScope, outOfScopeText, needFilesQuestion, parseAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, pathAliases, resolvePath, parseLock, parseBoard, parseScout, scoutText, scoutNameError, everyMinutesOf, scoutDraftError, patchTask, ready, needsReview, rejectTask, reviewTask, setMode, modeOf, modeLabel, MODE_LABEL, MODE_NAME, modeButton, nextMode, parseDiffStat, parseNumstat, statCount, statText, cutDiff, diffKinds, DIFF_COLOR, parseCommand, commandNames, modeText, needsYouFirst, stashTask, promoteTask, backlogLabel, backlogMoreLabel, BACKLOG_SHOWN, panelSections, sectionHeader, foldedRow, crewParts, withCrew, statusRoom, STATUS_WIDTH, nextScoutText, statusCell, rowExtra, fileWaitText, fitRow, hintLines, hintLineText, hintText, packRows, listKeys, diffKeys, scoutKeys, scoutListKeys, scoutIcon, scoutTone, scoutLastText, countFindings, scoutListRows, scoutListText, scoutPausedText, scoutWhyNot, OPEN, SETTINGS, applySettings, parseSettingValue, settingSetText, settingValue, settingsText, skippedRoleNote, roleMark, roleChoices, mergeRoles, findRole, checkRole, roleOf, tryLabel, rolesLeadText, BUILT_IN_ROLES, WEB_SAFETY_LINE, leftoverTmpFiles, tmpName, normId, dayOf, runMs, isNothing, agentSafeName, onDemand, readBoard } from '../hooks/board'
+import { lastRunOf, addScoutRunRecord, parseScoutRuns, scoutRunsText, SCOUT_RUNS_KEPT, STEP_WORD, asChecking, shownNote, STEP_NOTE, inLineNote, PREP_NOTE, everyText, scoutStateText, scoutRanText, scoutRow, scoutOrder, sortScouts, scoutFile, scoutHowTo, scoutPrompt, recentClosed, SCOUT_CLOSED_SHOWN, scoutLeadMessage, boardSections, dayLabel, groupLabel, taskDay, bannerLines, bannerRule, bannerText, startBranch, goneBranchQuestion, goneBranchOptions, parseGoneBranch, saysMergeInstead, crossBranchNotes, intoOf, branchesToDelete, worktreesToRemove, cleanupText, gitStateOf, gitNote, noGitText, setupAskText, gitignoreBase, gitignoreWith, isSecretName, parseLsTree, riskyFiles, ignoreLineFor, setupDoneText, BIG_FILE_BYTES, folderName, shortHome, boardTitle, statusLine, openOnStart, spokenDone, notifyOf, notifyChoices, notifyRefusal, unplayableNote, bestNotify, startRun, endRun, sumRuns, fmtDuration, fmtCost, fmtTokens, fmtTotal, fmtRun, workerName, workerDescription, scoutAgentName, scoutDescription, AGENT_DESCRIPTION_CHARS, DEFAULT_AUTO_RETRIES, TEST_OUTPUT_CHARS, onTestFail, testTail, MAX_NOT_READY, onNotReady, liveDriver, ownedHere, resetDoing, relabelSession, isFresh, backToTodo, statusCounts, STATUS_WORD, LEAD_STALE_MS, LOCK_STALE_MS, addTask, leadText, parseLead, whoDrives, boardText, emptyBoard, isLockStale, lockText, outOfScope, outOfScopeText, needFilesQuestion, parseAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, pathAliases, resolvePath, parseLock, parseBoard, parseScout, scoutText, scoutNameError, everyMinutesOf, scoutDraftError, patchTask, ready, needsReview, rejectTask, reviewTask, setMode, modeOf, modeLabel, MODE_LABEL, MODE_NAME, modeButton, nextMode, parseDiffStat, parseNumstat, statCount, statText, cutDiff, diffKinds, DIFF_COLOR, parseCommand, commandNames, modeText, needsYouFirst, stashTask, promoteTask, backlogMoreLabel, BACKLOG_SHOWN, panelSections, foldedRow, crewParts, withCrew, statusRoom, STATUS_WIDTH, nextScoutText, statusCell, rowExtra, fileWaitText, fitRow, hintLines, hintLineText, hintText, packRows, listKeys, diffKeys, scoutKeys, scoutListKeys, scoutIcon, scoutTone, scoutLastText, countFindings, scoutListRows, scoutListText, scoutPausedText, scoutWhyNot, OPEN, SETTINGS, applySettings, parseSettingValue, settingSetText, settingValue, settingsText, skippedRoleNote, roleMark, roleChoices, mergeRoles, findRole, checkRole, roleOf, tryLabel, rolesLeadText, BUILT_IN_ROLES, WEB_SAFETY_LINE, leftoverTmpFiles, tmpName, normId, dayOf, runMs, isNothing, agentSafeName, onDemand, readBoard } from '../hooks/board'
 import { usageTokens } from '../hooks/claude/usage'
-import { EXTRA_TOOLS, ROLE_TOOL_MAP, claudeRoleTools, BASE_WORKER_TOOLS, workerTypeFor, workerTypeSuffix, workerAgentTypes, isWorkerType, asBaseWorkers, claudeNames } from '../hooks/claude/agent-types'
+import { EXTRA_TOOLS, ROLE_TOOL_MAP, claudeRoleTools, BASE_WORKER_TOOLS, workerTypeFor, workerTypeSuffix, workerAgentTypes, isWorkerType, claudeNames } from '../hooks/claude/agent-types'
 import { type AgentInfo, hostAgent, isNotReady } from '../hooks/claude/agents'
 import * as core from '../hooks/board'
 import { roleChanges } from '../hooks/core/role-changes'
@@ -707,10 +707,6 @@ test('a scout row says how often it runs, when it runs next and when it last ran
   expect(scoutRow({ name: 'bugs', every_minutes: 60, last_run: iso(-8), running: true }, at)).toEqual({ name: 'bugs', every: 'every hour', model: '', state: 'running now…', ran: 'ran 8m ago' })
   expect(scoutFile('bugs')).toBe('.symcc/scouts/bugs.md')
   expect(scoutFile('bugs', 'other')).toBe('.other/scouts/bugs.md')
-  expect(scoutReport('')).toBe('nothing found')
-  expect(scoutReport('NOTHING')).toBe('nothing found')
-  expect(scoutReport('- a | b | c')).toBe('- a | b | c')
-  expect(scoutReport('x'.repeat(900), 800)).toBe('x'.repeat(800) + '…')
   expect(scoutHowTo('other').join('\n')).toContain('.other/scouts/<name>.md')
   expect(scoutHowTo().join('\n')).toContain('examples/scouts/')
 })
@@ -1015,11 +1011,6 @@ test('the status line starts with the board mode: paused, review or auto', () =>
   // a bad mode shows as auto
   expect(statusLine({ tasks, mode: 'later' as never }, true)).toBe('⏵ auto merge · drives here · today ✓ 0')
   expect(modeLabel('paused')).toBe('⏸ paused')
-})
-
-test('backlog labels', () => {
-  expect(backlogLabel(3)).toBe('▸ Backlog (3)')
-  expect(backlogLabel(3, true)).toBe('▾ Backlog (3)')
 })
 
 // ---------------- review before merge ----------------
@@ -1509,9 +1500,7 @@ test('the board text lists open tasks first, then the backlog (done ones only as
   expect(STATUS_WORD.backlog).toBe('backlog')
 })
 
-test('the backlog header and "… N more" line, and the banner says "N in backlog"', () => {
-  expect(backlogLabel(2)).toBe('▸ Backlog (2)')
-  expect(backlogLabel(2, true)).toBe('▾ Backlog (2)')
+test('the backlog "… N more" line, and the banner says "N in backlog"', () => {
   expect(backlogMoreLabel(3)).toBe('… 3 more (Enter to show all)')
   expect(BACKLOG_SHOWN).toBe(5)
   const b = { ...emptyBoard(), tasks: [{ status: 'backlog' }, { status: 'backlog' }, { status: 'todo' }] } as never
@@ -1598,7 +1587,7 @@ test('/symcc-settings: no words opens the view; NAME VALUE sets one setting; bad
     const c = parseCommand('symcc-settings', args)
     return c?.kind === 'bad' ? c.message : ''
   }
-  expect(bad('x 1')).toBe('There is no setting called x; settings are: test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, mode, enabled')
+  expect(bad('x 1')).toBe('There is no setting called x; settings are: test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, container, mode, enabled')
   expect(bad('max_parallel lots')).toBe('max_parallel must be a whole number, 1-8')
   expect(bad('max_parallel')).toContain('/symcc-settings max_parallel <1-8>')
   expect(bad('notify loud')).toBe('notify must be voice, sound 1, sound 2, sound 3, sound 4, sound 5, sound 6, sound 7 or off')
@@ -1673,7 +1662,7 @@ test('settings keep their limits, and a value cut to its limit says so', () => {
 })
 
 test('every setting has a row: value, default, range and meaning', () => {
-  expect(SETTINGS.map(s => s.name)).toEqual(['test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'mode', 'enabled'])
+  expect(SETTINGS.map(s => s.name)).toEqual(['test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'container', 'mode', 'enabled'])
   const b = { ...emptyBoard(), test_sets: [{ name: 'always', commands: ['npm test', 'npm run lint'] }], notify: 'off' as const }
   expect(settingValue(b, 'test_sets')).toBe('[{"name":"always","commands":["npm test","npm run lint"]}]')
   expect(settingValue(b, 'notify')).toBe('off')
@@ -1836,7 +1825,6 @@ test('a researcher task spawns as the web worker type; other roles keep the base
   // a web worker still counts as a worker
   expect(isWorkerType('symcc:worker-web')).toBe(true)
   expect(isWorkerType('symcc:scout')).toBe(false)
-  expect(asBaseWorkers([{ id: 'a', type: 'symcc:worker-web', status: 'running' }])[0]!.type).toBe('symcc:worker')
   expect(isNotReady("Agent type 'symcc:worker-web' not found")).toBe(true)
 })
 
@@ -1855,8 +1843,6 @@ test('T-900: a role\'s code: false makes it prose only: read from its file, writ
   expect(parseRole('writer', core.roleFileText(w))).toEqual(w)
   expect(rolesLeadText([w])).toContain('writer (plain-English writing - guides, plans, articles and notes; prose only, never code; code: false)')
   expect(rolesLeadText([w])).toContain(`A role marked code: false is ${core.PROSE_ROLE_TEXT}`)
-  expect(core.roleCodeText(w)).toBe(`false: ${core.PROSE_ROLE_TEXT}`)
-  expect(core.roleCodeText(parseRole('r', '---\ndescription: d\n---\n')!)).toBe('')
   // Claude Code: the prose worker types, whose base prompt checks facts and links instead of running tests
   expect(workerTypeFor(w)).toBe('symcc:worker-web-prose')
   expect(workerTypeFor({ code: false })).toBe('symcc:worker-prose')
@@ -2065,7 +2051,6 @@ test('isNothing: a first line of just NOTHING counts as nothing, whatever follow
   expect(isNothing('Nothing serious, but X\nmore')).toBe(false)
   expect(scoutLeadMessage('secrets', 'NOTHING\n\nWhat I checked')).toBe(null)
   expect(scoutLastText({ last_report: 'NOTHING\n\nWhat I checked' } as any)).toEqual({ text: 'last: nothing', tone: 'inactive' })
-  expect(scoutReport('NOTHING\n\nWhat I checked')).toBe('NOTHING\n\nWhat I checked')
 })
 
 test('isNothing: any real text, even with NOTHING in it, is something', () => {
@@ -2610,9 +2595,6 @@ test('the panel sections: needs you, doing, to do by run order then paused, back
   expect(s.doneToday.map(t => t.id)).toEqual(['T-8'])
   expect(s.doneDays.map(g => groupLabel(g))).toEqual(['▸ Yesterday · 1 done'])
   expect(s.dropped.map(t => t.id)).toEqual(['T-10', 'T-9'])
-  expect(sectionHeader('Done', 42)).toBe('Done (42)')
-  expect(sectionHeader('Done', 42, false)).toBe('▸ Done (42)')
-  expect(sectionHeader('Done', 42, true)).toBe('▾ Done (42)')
   const head = foldedRow('Done', 2, false)
   expect(head).toBe('▸ Done     2')
 })

@@ -301,15 +301,10 @@ export function shortAgentId(id: string): string {
 export const AGENT_MARK: Record<SymccRunAgent['kind'], string> = { worker: '▸', checker: '⌕' }
 
 /**
- * T-774: try `r`'s agents, one line each, for the task page's Runs part: "▸ worker  ses…Qr2  11m · ⌀ 4.1M" (its time,
- * and its tokens and cost when known). An agent still at work counts up to `nowMs` (to the try's end once that ended).
- * [] for a try with no entries (or none with an id).
+ * T-774, T-1104: try `r`'s agents, one line each, for the task page's Runs part: the `text` "▸ worker  ses…Qr2  11m · ⌀ 4.1M"
+ * (its time, and its tokens and cost when known), with the agent's kind and full id (what a press on the line needs).
+ * An agent still at work counts up to `nowMs` (to the try's end once that ended). [] for a try with no entries (or none with an id).
  */
-export function agentLines(r: SymccRun, nowMs?: number): string[] {
-  return agentRows(r, nowMs).map(a => a.text)
-}
-
-/** T-1104: the agent lines of try `r` with the agent's kind and full id (what a press on the line needs). */
 export function agentRows(r: SymccRun, nowMs?: number): { text: string; kind: SymccRunAgent['kind']; id: string }[] {
   // an entry with no id (a stand-in made from an old try's sums, or on a try older than AGENT_TRIES_KEPT) has no line
   // an entry marked "dropped" is an id kept from a try that was taken off (withoutOpenRun); it did not work on this one

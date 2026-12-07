@@ -8,7 +8,7 @@ import { PANE, BOARD_VIEW, seedBoard } from './board-fixture'
 import { ran, readText } from './fakes'
 import type { On } from 'claude-code'
 import {
-  MAX_TEST_SETS, MAX_TEST_COMMANDS, testSetGroups, editTestSets, parseWhen, parseCommands, testSetsLayout, testSetLineText, testSetsInput, replaceTestSets, parseTestSetsRaw,
+  MAX_TEST_SETS, MAX_TEST_COMMANDS, testSetGroups, testSetIds, editTestSets, parseWhen, parseCommands, testSetsLayout, testSetLineText, testSetsInput, replaceTestSets, parseTestSetsRaw,
   type TestSet, testSetsRefusal, parseCommand, ALWAYS_WHEN,
 } from '../hooks/board'
 import { mdLink, vsHref } from '../hooks/claude/ui/vscode'
@@ -83,6 +83,8 @@ test('T-1361: the rows: the board first, then each project by name (a project wi
   expect(g[0]!.rows[0]).toEqual({ scope: '', index: 0, name: 'site', when: 'site/, docs/', commands: 'sh tests/build-site.sh' })
   // no "when" says always; several commands are joined
   expect(g[0]!.rows[1]).toEqual({ scope: '', index: 1, name: 'all', when: ALWAYS_WHEN, commands: 'claude plugin test . ; sh scripts/typecheck.sh' })
+  // the lines the cursor goes over: each group's sets, then its "+ New test set"
+  expect(testSetIds(g)).toEqual(['testset::0', 'testset::1', 'testset-new:', 'testset-new:api', 'testset:web:0', 'testset-new:web'])
   const layout = testSetsLayout(g.flatMap(x => x.rows), 100)
   expect(testSetLineText(layout, 'head')).toMatch(/^ {2}NAME +WHEN +COMMANDS$/)
   expect(testSetLineText(layout, g[0]!.rows[0]!, true)).toMatch(/^❯ site +site\/, docs\/ +sh tests\/build-site\.sh$/)
