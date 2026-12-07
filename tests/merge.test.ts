@@ -8534,6 +8534,38 @@ test("T-1512: a worker's shell command is started in its own folder (inOwnFolder
   expect(p).toContain("Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.")
 })
 
+test('T-1538: a container program that fails itself (exit 125, or cannot run) fails the try as other, not tests; a failing test inside stays tests; the program comes from podman info', async () => {
+  const cases: { name: string; image: string; res: () => Promise<{ exitCode: number; stdout: string; stderr: string }>; first: string }[] = [
+    { name: 'daemon down', image: 'img-a', res: async () => ({ exitCode: 125, stdout: '', stderr: 'Cannot connect to the Docker daemon at unix:///x.sock\nmore' }), first: 'Cannot connect to the Docker daemon' },
+    { name: 'image typo', image: 'symcc-imgg', res: async () => ({ exitCode: 125, stdout: '', stderr: 'Error: image not known\n' }), first: 'Error: image not known' },
+    { name: 'no program', image: 'img-c', res: async () => { throw new Error('spawn docker ENOENT') }, first: 'spawn docker ENOENT' },
+  ]
+  for (const c of cases) {
+    for (const podmanInfoOk of [false, true]) {
+      const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })
+      const run = w.$.run.bind(w.$)
+      let prog = ''
+      ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: unknown) => {
+        if (argv[0] === 'podman' && argv[1] === 'info') return Promise.resolve({ exitCode: podmanInfoOk ? 0 : 1, stdout: '', stderr: '' })
+        if (argv[1] === 'run') { prog = argv[0]!; return c.res() }
+        return run(argv as string[], o as never)
+      }
+      const [b0, t] = boardWith('auto', ['npm test'])
+      const r = await checkAndMerge(w.$, t, WT, { ...b0, container: c.image })
+      expect(r.ok).toBe(false)
+      expect(r.reason).toBe('other')
+      expect(prog).toBe(podmanInfoOk ? 'podman' : 'docker')
+      expect(r.detail).toBe(`the test container could not start (${prog}, image ${c.image}): ${c.first}${c.name === 'daemon down' ? ' at unix:///x.sock' : ''}`)
+    }
+  }
+  // a test failing inside the container (its own exit code) is still a failing test
+  const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })
+  const run = w.$.run.bind(w.$)
+  ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: unknown) => (argv[1] === 'run' ? Promise.resolve({ exitCode: 1, stdout: '', stderr: 'boom' }) : run(argv as string[], o as never))
+  const [b0, t] = boardWith('auto', ['npm test'])
+  expect((await checkAndMerge(w.$, t, WT, { ...b0, container: 'img' })).reason).toBe('tests')
+})
+
 test('T-1520: with the container setting a merge test command runs in a container (task folder rw, repo folder ro, same time limit); a failing one still fails with its output; with it empty tests run as before', async () => {
   const seen: { argv: readonly string[]; timeoutMs?: number }[] = []
   const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })
