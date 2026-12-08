@@ -654,13 +654,18 @@ async function safeWriteIn(host: Host, file: string, text: string, what: string)
  * file on disk needs, so a crash between the writes never loses a task's parts; once board.json is saved, the
  * entries no task needs any more are taken out (a file left with none is removed).
  */
+function slimOf(b: Board) {
+  // a finished task whose parts file is missing stays whole, unless it loaded as a stub (it keeps pointing there)
+  const hold = new Set(b.tasks.filter(t => !stubbed.has(t.id) && missingParts.has(partsFileOf(t.id))).map(t => t.id))
+  const { board: slim, parts } = splitBoard(b, hold)
+  return { slim, parts, text: JSON.stringify(slim, null, 2) + '\n' }
+}
+
 export async function saveBoard(host: Host, b: Board, defer?: Deferred) {
   // T-1202: data in a newer shape than this symcc knows is never written over
   const newer = await newerDataText(host)
   if (newer) throw new Error(newer)
-  // a finished task whose parts file is missing stays whole, unless it loaded as a stub (it keeps pointing there)
-  const hold = new Set(b.tasks.filter(t => !stubbed.has(t.id) && missingParts.has(partsFileOf(t.id))).map(t => t.id))
-  const { board: slim, parts } = splitBoard(b, hold)
+  const { slim, parts, text: boardText } = slimOf(b)
   const want = new Map<string, Record<string, Record<string, unknown>>>()
   for (const [rel, all] of parts) {
     const file = partsPath(rel)
@@ -685,7 +690,7 @@ export async function saveBoard(host: Host, b: Board, defer?: Deferred) {
   // the rename waits for the lock release only when nothing has to be written or removed after board.json
   const lastOne = !!defer && [...want].every(([file, tasks]) => partsText(tasks) === first.get(file))
     && ![...partsSeen.keys()].some(file => !want.has(file) && file.startsWith(partsDir))
-  await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + '\n', 'the board', lastOne ? defer : undefined)
+  await safeWrite(host, path(S.N.boardFile), boardText, 'the board', lastOne ? defer : undefined)
   S.projects = projectPaths(b)
   S.container = containerOf(b)
   for (const [file, tasks] of want) {
@@ -746,20 +751,27 @@ async function migratedBoard(host: Host) {
  * Every change goes through here, one at a time, so two workers finishing together
  * never lose an update; the lock file does the same between sessions.
  */
-export function change<T>(host: Host, fn: (b: Board) => [Board, T] | Board): Promise<T> {
-  return timed(host, 'change', () => changeBoard(host, fn))
+export function change<T>(host: Host, fn: (b: Board) => [Board, T] | Board, always = false): Promise<T> {
+  return timed(host, 'change', () => changeBoard(host, fn, always))
 }
 
-async function changeBoard<T>(host: Host, fn: (b: Board) => [Board, T] | Board): Promise<T> {
+/** `always`: the caller counts on the save (a failed save must fail it), so a change that changes nothing is written too. */
+async function changeBoard<T>(host: Host, fn: (b: Board) => [Board, T] | Board, always: boolean): Promise<T> {
   await migratedBoard(host)
   const defer: Deferred = {}
   return locked(host, async () => {
     const before = await load(host)
+    // T-1563: the text before the change runs (a change may edit the board in place)
+    const textBefore = JSON.stringify(before)
     const out = fn(before)
     const [next, value] = Array.isArray(out) ? out : [out, undefined as T]
+    // nothing changed and board.json already holds exactly this text: no write, no events, no publish
+    if (!always && JSON.stringify(next) === textBefore && (await host.fs.read(path(S.N.boardFile)).catch(() => null)) === slimOf(next).text)
+      return [null, value, []] as const
     const { board: after, events } = await writeBoard(host, before, next, defer)
     return [after, value, events] as const
   }, defer).then(async ([after, value, events]) => {
+    if (!after) return value
     // after the lock is let go (S.writing no longer waits on this write), so a listener may change the board itself
     await emitTaskEvents(host, events)
     // a guard-only copy (guardStart, in a worker's folder) saves the board but never shows it: no panel, no status line

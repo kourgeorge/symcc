@@ -413,6 +413,7 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       return markMerged($, id, a.by === 'the owner' ? 'the owner' : 'the lead')
     case 'pause': {
       const t = await taskOrThrow($, id)
+      if (mergingNow(t.id)) return MERGING_TEXT(t.id)
       const checking = checkingNow(t.id)
       if (!checking && !canPause(t)) return pauseRefusal(t)
       const reason = str(a.reason)
