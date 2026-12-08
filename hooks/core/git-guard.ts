@@ -85,19 +85,6 @@ function errandBad(sub: string, args: string[]): string | undefined {
 /** `git config` words that only read. */
 const CONFIG_READ = new Set(['--get', '--get-all', '--get-regexp', '--list', '-l', 'get', 'list'])
 
-/** Whether `git merge` args are only main or master as the one branch word, with at most --no-edit, --no-ff, --ff-only, --no-commit and -m <msg>. */
-function mergeMainOnly(args: string[]): boolean {
-  let branches = 0
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i]!
-    if (a === '-m') { if (++i >= args.length) return false }
-    else if (['--no-edit', '--no-ff', '--ff-only', '--no-commit'].includes(a)) continue
-    else if (a === 'main' || a === 'master') branches++
-    else return false
-  }
-  return branches === 1
-}
-
 /**
  * What stops a change worker's git command `sub` with words `args` (T-1501), in any folder: the errand rules (errandBad),
  * and what protects the .git its folder shares with the owner's: a git config that writes, the stash, worktrees, and
@@ -107,8 +94,8 @@ function workerBad(sub: string, args: string[]): string | undefined {
   if (['stash', 'worktree', 'send-pack', 'http-push', 'receive-pack'].includes(sub)) return `git ${sub}`
   if (sub === 'config' && !(args.some(a => a.startsWith('-') && CONFIG_READ.has(a)) || args[0] === 'get' || args[0] === 'list')) return 'git config'
   if (sub === 'push') return pushBad(args) && 'git push'
-  // the one exception: merging main or master into your own branch (it moves only that branch)
-  if (sub === 'merge' && mergeMainOnly(args)) return undefined
+  // any merge is fine: it moves only your own branch (a worker can't get onto main or master)
+  if (sub === 'merge') return undefined
   // one blunt rule: any word naming main or master refuses (also as a refspec side, `HEAD:main`). Words that don't count:
   // paths after the -- of checkout and restore (and, with paths after it, checkout's tree word), --source/-s values, a word after --detach
   const end = sub === 'checkout' || sub === 'restore' ? args.indexOf('--') : -1
@@ -599,9 +586,8 @@ export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | unde
 const WORKER_NODE = [
   'stash:*', 'worktree:*', 'send-pack:*', 'http-push:*', 'receive-pack:*', 'config:*',
   // main or master as a word or refspec side after these commands; a rule can't tell what workerBad allows (`checkout main -- a.ts`, `--source main`, `--detach main`)
-  ...['checkout', 'switch', 'branch', 'rebase', 'merge', 'reset', 'update-ref', 'symbolic-ref', 'cherry-pick', 'revert', 'restore', 'tag', 'push', 'pull', 'fetch'].flatMap(c =>
-    // merging plain main or master into your own branch is allowed (workerBad); other words naming them stay denied
-    ['main', 'master'].flatMap(n => (c === 'merge' ? [`refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`] : [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`]).flatMap(w => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
+  ...['checkout', 'switch', 'branch', 'rebase', 'reset', 'update-ref', 'symbolic-ref', 'cherry-pick', 'revert', 'restore', 'tag', 'push', 'pull', 'fetch'].flatMap(c =>
+    ['main', 'master'].flatMap(n => [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`].flatMap(w => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
   ...['-f*', '--force*', '+*', '--delete*', '-d*', '--mirror*', '--all*', '--prune*'].flatMap(o => [`push ${o}`, `push * ${o}`]),
 ]
 
@@ -649,7 +635,7 @@ export const gitWriteText = (what: string) =>
  * changes more than its own branch: branches, the stash and the config are shared with the owner's folder (T-1501).
  */
 export const workerGitWriteText = (what: string) =>
-  `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master (merging main or master into your own branch is fine), and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`
+  `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master (any git merge into your own branch is fine), and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`
 
 /** T-1479: whether `what` (from gitWriteIn) says the guard could not read the command; such a command can't be allowed by the owner. */
 export const gitUnreadable = (what: string): boolean => what === TOO_COMPLEX || what === BUILT

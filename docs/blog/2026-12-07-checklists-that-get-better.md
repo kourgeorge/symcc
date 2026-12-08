@@ -1,10 +1,10 @@
 # Checklists that get better: an agent suggests one line, you approve, git keeps every change
 
-*On 7 December the owner asked whether symcc's prompts could change over time. They can now, through each role's checklist. An agent suggests one line, you say Apply or Skip, and git keeps every change.*
+*symcc's prompts can now get better with use, through each role's checklist. An agent suggests one line, you say Apply or Skip, and git keeps every change.*
 
-## Could the prompts change over time?
+## Prompts that get better with use
 
-The owner wanted editable prompts, so the organization can learn.
+An organization learns when its instructions can change. In symcc they change one line at a time: an agent suggests the line, you approve it, and git keeps every change.
 
 A design task read symcc's fixed prompt files line by line ([the design note](../research/design-editable-agent-playbooks-so-symcc-s-prompts-can-evolv.md)). Nearly every sentence in them is something symcc reads back or enforces. The "how to work well" text was already somewhere else: in each role's checklist, `roles/<name>.md`, with your own copies in `.symcc/roles/`. So the checklist became the editable part. No new kind of file was added.
 

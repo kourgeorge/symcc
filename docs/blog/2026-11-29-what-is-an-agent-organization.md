@@ -81,7 +81,7 @@ The `gaps-bot` scout read the new code. It found that this path skipped the limi
 
 The lead added task T-1253, with the scout named as where it came from. That is the board. A worker fixed it, the checks and tests ran, and it merged. That is the pipeline.
 
-Then the owner decided a resumed worker may go over the limit after all. T-1255 undid that one check. That is the hierarchy: the owner has the last word, even on a fix that passed every test.
+But whether a resumed worker may go over the limit is a choice for the person in charge, not for a scout. Here the answer was yes, and T-1255 undid that one check. That is the hierarchy: you have the last word, even on a fix that passed every test.
 
 The scout's next look found the next gap: a resumed worker lost the extra minutes you had given it. That became T-1257. Each of those tasks keeps who asked for it and why, so anyone can trace it back later. That is the memory.
 
