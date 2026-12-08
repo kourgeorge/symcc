@@ -323,7 +323,8 @@ async function keepCopy(host: Host, text: string, what: string, say: (copy: stri
   // a guard-only copy (guardStart, in a worker's folder) never writes; the copy that drives the board keeps it
   if (S.guardOnly) return ''
   const copy = `${S.N.boardFile}.${what}-${now().replace(/[:.]/g, '-')}`
-  const ok = await host.fs.write(path(copy), text).then(() => true, () => false)
+  // an empty file is not worth a copy (restoring it would give the same empty file)
+  const ok = !text.trim() ? false : await host.fs.write(path(copy), text).then(() => true, () => false)
   const name = ok ? copy : ''
   reported.set(key, name)
   const msg = say(name)
@@ -365,6 +366,10 @@ export async function load(host: Host): Promise<Board> {
   await noteMtime(host)
   const exists = await host.fs.exists(path(S.N.boardFile))
   if (!exists) {
+    // T-1582: a lost board.json next to an archive must not restart the task ids (it would overwrite archived tasks)
+    if (await host.fs.exists(path(S.N.archiveFile)).catch(() => false)) {
+      throw new Error(`${S.N.boardFile} is missing, but ${S.N.archiveFile} holds this project's older tasks; put ${S.N.boardFile} back, or run /${S.N.name}-init to start a new board after them. Nothing is saved, started or merged until then.`)
+    }
     const b = emptyBoard()
     S.enabledNow = onHere(b)
     S.projects = {}

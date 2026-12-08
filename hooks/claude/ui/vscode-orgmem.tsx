@@ -4,9 +4,7 @@
 // its text, dim and wrapped. Delete asks inline: "Delete #3? [Yes, delete] Cancel" (T-1009: no tab header, plain bold headings, no box). No key hints.
 // T-718: opened from a topic in the Live tab's org-mem section it lists only that topic's notes ("Organizational
 // memory · tests"); from a newest note there, all notes with that one marked "▶" (live.tsx's orgMemPick).
-import { ORG_MEM_EMPTY, ORG_MEM_SUBTITLE, orgMemPageCount, orgMemAbout, orgMemOfTopic, orgMemPageTitle, orgMemTopicEmpty, orgMemNoteHead, orgMemFind, type OrgMemNote } from '../../core/org-mem'
-import { orgMemView, deleteOrgMem, resetOrgMemView } from '../../app/org-mem'
-import { S } from '../../app/state'
+import { ORG_MEM_EMPTY, ORG_MEM_SUBTITLE, orgMemPageCount, orgMemAbout, orgMemOfTopic, orgMemPageTitle, orgMemTopicEmpty, orgMemNoteHead, orgMemFind, type OrgMemNote, orgMemView, deleteOrgMem, resetOrgMemView, S } from '../../engine'
 import { type $ } from '../panel'
 import type { PaneParts } from './parts'
 import { claudeHost } from '../host'

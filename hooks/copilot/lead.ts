@@ -4,11 +4,7 @@
 // needs the owner, its time is up), which a busy lead takes at its next tool boundary (tested in T-955).
 // The extension restarts on /clear or a session replace, so nothing here is kept in memory that the board needs:
 // the board and lead.json stay on disk, as in every host. The lead's usage is read from the session's own log (T-1298).
-import type { Host, HostLead, LeadSend, LeadUsage } from '../host'
-import { jsonObj } from '../core/text'
-import { cleanTokens } from '../core/runs'
-import type { LeadCall } from '../core/stats'
-import { shortHome } from '../core/banner'
+import { type Host, type HostLead, type LeadSend, type LeadUsage, jsonObj, cleanTokens, type LeadCall, shortHome } from '../engine'
 import type { CpSend, CpSession } from './sdk'
 
 /** The source every send of symcc's carries, so Copilot (and symcc's prompt hook) can tell it from the owner's typing. */

@@ -4,9 +4,34 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.7 (2026-12-08)
+
+### Added
+- Cursor and VS Code extension: choose whose agents (Cursor's or GitHub Copilot's) run each agent. `symcc.agents` still picks the lead's. The new setting `symcc.workerAgents` (serve's `--worker-agents`) picks them for workers, checkers and scouts; empty, the default, means the same as `symcc.agents`.
+- A role or a scout can name its own agents in a new optional `agents:` line next to `model:` (`cursor` or `copilot`). Set it on the Settings page, with `/symcc-settings role <name> edit agents <name>`, `/symcc-scout <name> agents <name>` or the lead's roles and scouts tools; `none` clears it. A role's or scout's `agents:` wins over `symcc.workerAgents`, which wins over `symcc.agents`, and each agent gets the guard and sandbox of the agents it runs on. Only the Cursor and VS Code extension uses it: in Claude Code, OpenCode, Copilot CLI and the Node host the line does nothing (the role and scout lists only show it).
+- On the extension's Settings page, a role's or a scout's model menu lists the models of the agents it runs on.
+- The extension's lead chat: your messages, the lead's and the board's notes look apart, each under its speaker ("You", "Lead", "Board", "Error"). While the lead works, the box has **Queue** (send after its turn, Alt+Enter), **Steer** (send into its running turn, Enter) and **Stop** (Esc), and a sent message says which way it went. ↑ and ↓ bring back the messages you sent, and your unsent words stay when you switch tabs.
+- The extension's task timeline: a strip above the chat and a **Task timeline** view in Now show a task's steps (work, check, queue, tests, done), what its worker does now, and its events newest or oldest first. A task's row on the Board shows the same, and a running task's row shows its steps.
+- The extension's Now page has a **Dependencies** view, a graph of which tasks wait on which, and a **Paused** view with a Resume button on each task. They replace Organizational memory there (it keeps its own Memory tab). An open task on the Board shows **Waits on** and **Blocks** links.
+- In the extension, every T-n in the chat, Needs you, the timeline, Worktrees, Scouts, Memory and the Board is a blue link that opens that task.
+- In the extension, a task's session and the lead's session (**Lead session** under the chat box) show as a conversation, with the raw text one click away.
+- In the extension, a worker's `Result:` word (done, partial or blocked) shows as a small label on its task in the Board, Now, the side bar and the chat's board notes. It only shows; it decides nothing.
+- In the extension, a worker, checker or scout that hits its model's context limit has its conversation compacted (summarized) and goes on, at most 2 times per turn. When the agents can't compact, the compacting fails, or it hits the limit a third time, the try fails with the agent service's error and what to do next, and a worker's work so far stays in its task's folder for a retry.
+
+### Changed
+- Pause works only on a to-do or running task (or one whose check runs). A waiting, review, backlog or failed task is refused with what to do instead, such as "T-5 is ready for review; approve or reject it, or move it with stage" or "T-5 failed; retry it to run it again", and nothing changes. Before, pause paused them too. A task that your approve is testing and merging is refused as well ("T-5 is being merged; wait a moment") and stays in review, so a pause can't stop the merge and send the checked work back for a whole new try.
+- A board change that changes nothing no longer saves `board.json`. The lead's claim at each session start, `/symcc-init`, `/symcc-drive` or a takeover, with nothing to reset, now costs no write, no extra processes and no board refresh.
+- `sh scripts/typecheck.sh` works in a fresh copy of the project, without the types Claude Code writes when it opens the plugin; it installs TypeScript with bun or, without bun, npm. When those types are there, it also checks the Claude Code parts against them.
+- The board's data shape stays 4. The new `agents:` line is only in role and scout files. A window still on 0.7.6 or older reads them fine, but when it saves a role (an edit, off or on, an applied checklist change) it drops that role's `agents:` line; a scout's is kept.
+
 ### Fixed
+- An empty or spaces-only `board.json` or `archive.json` counts as broken ("can't be read: the file is empty"), never as a new board. Nothing is saved over it, a copy is kept and you are told once, as for a file that isn't JSON, so it can't wipe the open tasks. A missing file still starts a new board.
+- The board health check now tells the lead ("Triage needed") about a task waiting on a paused task, or a to-do task waiting on a backlog task, since it would never start on its own, with what to do: move that task on, take it out of the after list, or put the waiting task in the backlog too. The `stuck` search counts a backlog one too. Before, only a dropped, failed or missing task counted.
+- Claude Code: the lead's usage numbers keep their cache of session logs between hook events, so symcc reads only the logs that changed, as 0.7.5 meant. Before, every hook event read every log again.
+- `/symcc-help`'s worker git lines match the rules: merging into the worker's own branch is fine, and a command no longer has to start with a cd. The lead's note about a git request says "Allow saves that exact command for this task".
 - The checked-out submodule hand-back advice is now `rm -rf <path> && mkdir <path>` instead of `git submodule deinit`, so it no longer changes the owner's git config.
 - Cursor and VS Code extension: the lead chat no longer shows the turns before while the lead works, on Copilot (where no turn had a start) and after a summarize; a turn's first words no longer join the answer before; a turn sent on after the agent service cut it off keeps its first try's steps; and an answer keeps the last words the lead said.
+- Cursor and VS Code extension, Copilot's agents: an error at the end of a turn ends it as an error, also when the agent said something earlier in that turn.
 - A worker may now run any `git merge` (such as `-X theirs` or `--squash`), not only five options with main; a merge only moves the worker's own branch.
 
 ## 0.7.6 (2026-12-08)

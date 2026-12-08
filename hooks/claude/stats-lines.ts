@@ -3,13 +3,8 @@
 // heading per section (in the text report's order, with plain titles), bars of one style in their kind's color,
 // numbers right-aligned in fixed columns, the small print dim, and a footer with hints. Pure: claude/ui/stats-output.tsx
 // turns the lines into Text elements. Every line fits `width`: bars shrink first, then labels are cut with "…".
-import { ICON } from '../name'
-import { ORIGIN_MARK } from '../core/origin'
-import { fmtCost, fmtDuration, fmtTokenKinds, fmtTokens, billedTokens, tokenCount } from '../core/runs'
-import { BILLED_FOOTNOTE, countingText, cutTitle, durOr, failedShown, pctText, rangeText, scoutResultsText, textWidth, tokOr, unlinkedText, type StatsData, type StatsGroup, type StatsScout, type StatsTop, type SpreadRow, type Stage, type FailReason } from '../core/stats'
-import { failedCountsNote, unreadText } from '../core/stats-text'
-import { plural } from '../core/text'
-import type { SymccTokens } from '../../types'
+import { ICON, ORIGIN_MARK, fmtCost, fmtDuration, fmtTokenKinds, fmtTokens, billedTokens, tokenCount, BILLED_FOOTNOTE, countingText, cutTitle, durOr, failedShown, pctText, rangeText, scoutResultsText, textWidth, tokOr, unlinkedText, type StatsData, type StatsGroup, type StatsScout, type StatsTop, type SpreadRow, type Stage, type FailReason, failedCountsNote, unreadText, plural } from '../engine'
+import type { SymccTokens } from '../engine'
 
 /** A run of text in one style: a theme color name, bold, or dim. */
 export type StatSeg = { text: string; color?: string; bold?: boolean; dim?: boolean }
