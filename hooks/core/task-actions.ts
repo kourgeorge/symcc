@@ -54,6 +54,21 @@ export function taskAsks(t: BoardTask, maxMinutes?: number): { text: string; cho
  *  which keeps those it has a slash command for): by group (GROUP_ORDER: the next step, the other task actions, the
  *  ones that throw work away, the page's), each group in its own order. An answered investigation in review gets
  *  Done, Keep as a note and Ask more instead of Approve, Reject and Show changes. */
+export function canPause(t: BoardTask): boolean {
+  return t.status === 'doing' || t.status === 'todo'
+}
+
+/** Why the pause tool refuses a task that canPause says no to (a one-line answer). */
+export function pauseRefusal(t: BoardTask): string {
+  switch (t.status) {
+    case 'waiting': return `${t.id} already waits for the owner; answer it or drop it`
+    case 'review': return `${t.id} is ready for review; approve or reject it, or move it with stage`
+    case 'backlog': return `${t.id} is in the backlog; it doesn't start anyway`
+    case 'failed': return `${t.id} failed; retry it to run it again`
+    default: return `${t.id} is already ${t.status}`
+  }
+}
+
 export function taskActions(t: BoardTask, ctx: TaskActionCtx = {}): TaskAction[] {
   const s = t.status
   const open = !isFinished(t)
@@ -70,7 +85,7 @@ export function taskActions(t: BoardTask, ctx: TaskActionCtx = {}): TaskAction[]
     ((inReview && !isAnswered(t)) || hasMergedChanges(t)) && a('show-changes', 'Show changes', 'show changes', 'd'),
     !!ctx.worker && a('watch', 'Watch worker', 'watch worker', 'w'),
     // pausing is the next step of a running or waiting-to-run task (T-751)
-    (s === 'doing' || s === 'todo') && a('pause', 'Pause', 'pause', 'p', { main: true }),
+    canPause(t) && a('pause','Pause', 'pause', 'p', { main: true }),
     s === 'paused' && a('resume', 'Resume', 'resume', 'u', { main: true }),
     fileWait && !ctx.merging && a('merge-now', 'Merge now', 'merge now', 'r', { main: true }),
     (s === 'failed' || s === 'dropped') && a('retry', 'Retry', 'retry', 'r', s === 'failed' ? { main: true } : {}),
