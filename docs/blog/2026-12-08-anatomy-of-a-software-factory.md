@@ -43,6 +43,8 @@ Two matches are close. The article's rework builder "gets the earlier work throu
 
 The article organizes the production line. symcc also models the organization that does the work.
 
+![symcc's work as a loop of four steps: scouts observe the project on a timer, the lead writes the tasks on the board, workers execute them each in its own worktree, and the checker, your tests and the merge queue evaluate the results, before the scouts look again. In the middle, continuous operation, with organizational memory (org-mem) shared by every step.](factory-loop.svg)
+
 **A lead you talk to.** In the article, you start a run with `/factory:run 3` and a supervisor moves tickets between stations. In symcc, you talk to the lead at any time, while work runs. It turns what you say into tasks, sets their order, and asks you when a choice is yours. A worker can ask you a question mid-task and get the answer back ([When a worker needs you](../tasks.md#when-a-worker-needs-you)).
 
 **A file list per task.** Each task lists the files it may change. An edit outside the list is refused and becomes a request to you ([Parallel agents don't clash](2026-12-02-parallel-agents-dont-clash.md)). The article doesn't describe file limits.
@@ -69,6 +71,8 @@ The article puts a factory on top of the agent loop and the harness. Two more le
 Levels 1 and 2 are the article's. Levels 3 and 4 are our words ([What is an agent organization?](2026-11-29-what-is-an-agent-organization.md)).
 
 symcc covers levels 2 and 3, with a first step on level 4: the org-reflection scout, whose changes you approve one at a time. Whether they help isn't measured yet.
+
+![The four levels drawn as steps, from 1, Harness, at the bottom, through 2, Software factory, and 3, Agent organization, to 4, An organization that adapts, at the top. A bracket marks levels 2 and 3 as what symcc covers, and a dashed bracket marks level 4 as its first step.](four-levels.svg)
 
 So a software factory is one thing an agent organization does. symcc is a way to run an agent organization that lasts; building software, factory style, is its main use, not its only one.
 

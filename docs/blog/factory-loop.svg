@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="540" viewBox="0 0 740 540" role="img" aria-label="symcc's work loop, drawn as a circle of four steps. Observe the project: scouts look for work on a timer. Discover tasks: the lead and the board. Execute tasks: workers, each in its own worktree. Evaluate results: the checker, your tests and the merge queue. Then the loop starts again by observing the project. In the middle: continuous operation, with organizational memory (org-mem) shared by every step.">
+<title>symcc's loop: observe, discover, execute, evaluate</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#8b9bb4"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; }
+.c { font-size: 19px; font-weight: 700; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.l { fill: none; stroke: #8b9bb4; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="538" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<!-- top: Observe project -->
+<rect class="b" x="260" y="34" width="220" height="92" rx="12"/>
+<text x="370" y="63" text-anchor="middle" class="t">Observe project</text>
+<text x="370" y="85" text-anchor="middle" class="s">scouts look for work</text>
+<text x="370" y="105" text-anchor="middle" class="s">on a timer</text>
+
+<!-- right: Discover tasks -->
+<rect class="b" x="490" y="224" width="220" height="92" rx="12"/>
+<text x="600" y="253" text-anchor="middle" class="t">Discover tasks</text>
+<text x="600" y="275" text-anchor="middle" class="s">the lead writes them</text>
+<text x="600" y="295" text-anchor="middle" class="s">on the board</text>
+
+<!-- bottom: Execute tasks -->
+<rect class="b" x="260" y="414" width="220" height="92" rx="12"/>
+<text x="370" y="443" text-anchor="middle" class="t">Execute tasks</text>
+<text x="370" y="465" text-anchor="middle" class="s">workers, each in</text>
+<text x="370" y="485" text-anchor="middle" class="s">its own worktree</text>
+
+<!-- left: Evaluate results -->
+<rect class="b" x="30" y="224" width="220" height="92" rx="12"/>
+<text x="140" y="253" text-anchor="middle" class="t">Evaluate results</text>
+<text x="140" y="275" text-anchor="middle" class="s">checker, your tests,</text>
+<text x="140" y="295" text-anchor="middle" class="s">the merge queue</text>
+
+<!-- the loop, clockwise -->
+<path class="l" d="M480 80 A120 141 0 0 1 600 221" marker-end="url(#a)"/>
+<path class="l" d="M600 316 A117 144 0 0 1 483 460" marker-end="url(#a)"/>
+<path class="l" d="M260 460 A120 141 0 0 1 140 319" marker-end="url(#a)"/>
+<path class="l" d="M140 224 A117 144 0 0 1 257 80" marker-end="url(#a)"/>
+
+<!-- middle -->
+<text x="370" y="262" text-anchor="middle" class="c">Continuous operation</text>
+<text x="370" y="286" text-anchor="middle" class="g">organizational memory</text>
+<text x="370" y="304" text-anchor="middle" class="g">(org-mem)</text>
+</svg>

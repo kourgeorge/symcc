@@ -16,6 +16,8 @@ Most scouts look at the code. This morning, test-gaps and gaps-bot found real bu
 
 Those fix the code. Other problems live in how the agents work together, and show up only as a pattern across many tasks. A different scout looks for those.
 
+![Two lanes. On the code level, the code scouts test-gaps and gaps-bot find bugs that become the tasks T-1546 to T-1550, which fix the code. On the organization level, the org-reflection scout reads the task history and reports hypotheses, and after your yes they change how the organization works: the checker back on Opus, the version-reminder scout every 3 hours.](two-levels.svg)
+
 ## A scout that reads the organization
 
 The org-reflection scout runs once a day. It changes nothing; it only reads:
@@ -37,6 +39,8 @@ It reports at most 5 hypotheses, each in six parts:
 A hypothesis needs evidence from at least 3 tasks. The scout also checks its earlier hypotheses, and keeps a list of rejected ones so they aren't proposed again.
 
 Its instructions sum it up: evidence → hypothesis → change → measured result. "Reflection text alone is not learning."
+
+![The org-reflection loop as a circle of four steps: evidence from tasks, reports and the evidence log; a hypothesis with a pattern and a prediction; a change to a role, a scout or a setting, only after your yes; and a measure, where the next runs check the number, before the loop starts again. In the middle, the org-reflection scout, which reads only and changes nothing.](org-loop.svg)
 
 ## This morning's run
 

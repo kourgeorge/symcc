@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="476" viewBox="0 0 740 476" role="img" aria-label="Four levels, drawn as steps from bottom to top. Level 1, Harness: one coding agent, a model, tools and a loop; one worker at one workstation. Level 2, Software factory: stations, independent checks, a merge queue, records; many agents in parallel, checked. Level 3, Agent organization: a lead you talk to, a board that lasts, roles, memory, scouts; you give the direction, it plans and finds work. Level 4, An organization that adapts: it reads its own history and changes how it works; it learns to work better. A bracket marks levels 2 and 3 as what symcc covers, and a dashed bracket marks level 4 as a first step. Levels 1 and 2 are the article's; levels 3 and 4 are our words.">
+<title>Four levels, and where symcc is on them</title>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.k { font-size: 17px; font-weight: 700; fill: #7fd1b9; }
+.f { font-size: 14px; fill: #7fd1b9; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.o { fill: #23262b; stroke: #4a4f58; stroke-width: 1.5; }
+.br { fill: none; stroke: #7fd1b9; stroke-width: 2; }
+</style>
+<rect x="1" y="1" width="738" height="474" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<!-- 4: top -->
+<rect class="b" x="96" y="30" width="500" height="84" rx="12" stroke-dasharray="6 5"/>
+<text x="116" y="56" class="t">4. An organization that adapts</text>
+<text x="116" y="78" class="s">It reads its own history and changes how it works</text>
+<text x="116" y="98" class="g">It learns to work better</text>
+
+<!-- 3 -->
+<rect class="b" x="74" y="134" width="500" height="84" rx="12"/>
+<text x="94" y="160" class="t">3. Agent organization</text>
+<text x="94" y="182" class="s">A lead you talk to, a board that lasts, roles, memory, scouts</text>
+<text x="94" y="202" class="g">You give the direction; it plans and finds work</text>
+
+<!-- 2 -->
+<rect class="b" x="52" y="238" width="500" height="84" rx="12"/>
+<text x="72" y="264" class="t">2. Software factory</text>
+<text x="72" y="286" class="s">Stations, independent checks, a merge queue, records</text>
+<text x="72" y="306" class="g">Many agents in parallel, checked</text>
+
+<!-- 1: bottom -->
+<rect class="o" x="30" y="342" width="500" height="84" rx="12"/>
+<text x="50" y="368" class="t">1. Harness</text>
+<text x="50" y="390" class="s">One coding agent: a model, tools and a loop</text>
+<text x="50" y="410" class="g">&#8220;One worker at one workstation&#8221;</text>
+
+<!-- where symcc is -->
+<path class="br" d="M606 134 H618 V322 H606"/>
+<text x="632" y="234" class="k">symcc</text>
+<path class="br" d="M606 30 H618 V114 H606" stroke-dasharray="5 4"/>
+<text x="632" y="77" class="f">first step</text>
+
+<text x="30" y="456" class="g">Levels 1 and 2 are the article's; levels 3 and 4 are our words.</text>
+</svg>
