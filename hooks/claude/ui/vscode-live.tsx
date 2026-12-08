@@ -13,20 +13,12 @@
 // up under them. The current station blinks with a CSS animation inside the Svg, and stays steady when VS Code asks for
 // reduced motion. T-715: under a lane hang its waiting trains, one line each, indented by their level.
 import type { RenderChildren } from 'claude-code'
-import { laneLines, liveLegend, liveIdle, liveIdleFacts, LIVE_AGENT_MARK, LIVE_IDLE, LIVE_RUN_MARK, type LiveLane, type LiveStation, type LiveLayout, laneRight, liveNowSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows } from '../../core/live'
-import { liveInner, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, segText } from '../../core/live-seg'
-import { liveTodayRows, TODAY_RANGES } from '../../core/live-today'
-import { liveBranchBlocks } from '../../core/live-branches'
-import { STATUS_MARK } from '../../core/details'
-import { textWidth } from '../../core/width'
-import { nextMode } from '../../board'
-import { S } from '../../app/state'
+import { laneLines, liveLegend, liveIdle, liveIdleFacts, LIVE_AGENT_MARK, LIVE_IDLE, LIVE_RUN_MARK, type LiveLane, type LiveStation, type LiveLayout, laneRight, liveNowSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows, liveInner, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, segText, liveTodayRows, TODAY_RANGES, liveBranchBlocks, STATUS_MARK, textWidth, nextMode, S, ORG_MEM_MAX_LINES, type OrgMemNote } from '../../engine'
 import { panelValues, type $ } from '../panel'
 import type { PaneParts } from './parts'
 import { live, ORG_MEM_ALL_KEY, branchKey, needKey, laneKey, liveTick, openOrgMemPage, trainKey } from './live'
 import { cutEnd, mdLink, mdText, modeColor, NO_TITLE, ROW_HOVER, testsValue, vsFacts, vsFooter, vsHref, vsLink, vsRow } from './vscode'
 import { ASK_LEAD, askLead, vsRowRoom } from './vscode-list'
-import { ORG_MEM_MAX_LINES, type OrgMemNote } from '../../core/org-mem'
 
 /** The pixels per text column in the drawings (about one character of VS Code's panel font). */
 const COL_PX = 8

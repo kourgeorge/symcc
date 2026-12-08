@@ -1,5 +1,5 @@
 // The board panel: picks the page to draw (Settings, a scout, the Scouts list, a task, a question for the owner, the Live tab, or the task list).
-import { S } from '../../app/state'
+import { S, orgMemNow, orgMemView } from '../../engine'
 import { type $ } from '../panel'
 import { arrows, rowStops } from './arrows'
 import { listPage } from './list'
@@ -12,7 +12,6 @@ import { listPageVs } from './vscode-list'
 import { livePage, stopLiveTick } from './live'
 import { livePageVs } from './vscode-live'
 import { orgMemPage } from './orgmem'
-import { orgMemNow, orgMemView } from '../../app/org-mem'
 import { claudeHost } from '../host'
 
 /** The board panel: the list (each task a button), or one task with its actions; or the Scouts or Settings view. */

@@ -3,13 +3,11 @@
 // bottom of the Live tab (live.tsx, key m), and its Back returns to the Live tab; it is no longer under Settings. T-718: opened from a
 // topic in the Live tab's org-mem section it shows only that topic's notes ("Organizational memory · tests"); from a
 // newest note there, all notes with the focus on that one (live.tsx's orgMemPick says which).
-import { S } from '../../app/state'
+import { S, ORG_MEM_EMPTY, ORG_MEM_SUBTITLE, orgMemPageCount, orgMemAbout, orgMemOfTopic, orgMemPageTitle, orgMemTopicEmpty, orgMemDeleteAsk, orgMemKeys, orgMemNoteHead, orgMemFind, type OrgMemNote, orgMemView, deleteOrgMem, resetOrgMemView } from '../../engine'
 import { type $ } from '../panel'
 import type { PaneParts } from './parts'
 import { arrows, row } from './arrows'
 import { claudeHost } from '../host'
-import { ORG_MEM_EMPTY, ORG_MEM_SUBTITLE, orgMemPageCount, orgMemAbout, orgMemOfTopic, orgMemPageTitle, orgMemTopicEmpty, orgMemDeleteAsk, orgMemKeys, orgMemNoteHead, orgMemFind, type OrgMemNote } from '../../core/org-mem'
-import { orgMemView, deleteOrgMem, resetOrgMemView } from '../../app/org-mem'
 import { orgMemPageVs } from './vscode-orgmem'
 import { orgMemPick } from './live'
 import { simplePageHeader } from './page-header'

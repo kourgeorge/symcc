@@ -6,18 +6,12 @@
 // the board's sets first, then each project's under its name. Enter opens a set's page: a box each for its name, when and
 // commands, Save, Cancel (x) and Delete (d, asks first); a refused value shows under its box. On the table x on a set asks
 // to delete it (its page opens with the question). "Edit as JSON" is the raw box.
-import { S } from '../../app/state'
+import { S, CURSOR_MARK, TABLE_INDENT, type TestSetField, TEST_SET_FIELDS, TEST_SET_FIELD_LABEL, TEST_SET_FIELD_HELP, TEST_SETS_ABOUT, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT, testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId, testSetIds, testSetCursorScope, testSetsKeys, deleteTestSetAsk, type TestSetGroup, testSetsView, openTestSet, startNewTestSet, startRawTestSets, closeTestSetPage, saveTestSetPage, deleteOpenTestSet, saveRawTestSets, resetTestSetsView } from '../../engine'
 import { type $ } from '../panel'
 import type { PaneParts } from './parts'
 import { arrows, row } from './arrows'
 import { claudeHost } from '../host'
 import { simplePageHeader } from './page-header'
-import { CURSOR_MARK, TABLE_INDENT } from '../../core/def-table'
-import {
-  type TestSetField, TEST_SET_FIELDS, TEST_SET_FIELD_LABEL, TEST_SET_FIELD_HELP, TEST_SETS_ABOUT, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT,
-  testSetGroups, testSetsCountText, testSetsLayout, testSetCells, testSetCellTone, testSetId, newTestSetId, testSetIds, testSetCursorScope, testSetsKeys, deleteTestSetAsk, type TestSetGroup,
-} from '../../core/test-sets-page'
-import { testSetsView, openTestSet, startNewTestSet, startRawTestSets, closeTestSetPage, saveTestSetPage, deleteOpenTestSet, saveRawTestSets, resetTestSetsView } from '../../app/test-sets'
 import { testSetsPageVs } from './vscode-test-sets'
 
 /** The keys under a set's page and the JSON box. */
