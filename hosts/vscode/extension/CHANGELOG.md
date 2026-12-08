@@ -32,7 +32,7 @@
   to do next.
 - **Pause** works only on a to-do or running task, as its button already showed: pausing a waiting, review, backlog
   or failed task (by the lead, or with `/symcc-task T-5 pause`) is refused with what to do instead, and nothing
-  changes.
+  changes. A task that your approve is testing and merging is refused too ("T-5 is being merged; wait a moment").
 - **An empty board file**: a `board.json` or `archive.json` that is empty counts as broken, so the board says it can't
   be read ("the file is empty") instead of starting empty and saving over your tasks.
 
