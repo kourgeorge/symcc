@@ -1,15 +1,10 @@
 // The board panel's Scouts view: the list, one scout's page, and its edit mode.
-import { scoutRow, scoutFile, scoutKeys, scoutListRows, scoutHowTo, scoutListKeys, scoutEditKeys, boxHint, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFindingsOf, findingsLine, findingsDefaultLine, FINDINGS_PICKS, scoutProjectsHint, scoutProjectsLine } from '../../board'
-import { runScoutNow, setScoutPaused, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlace, scoutPlaceValue } from '../../app/scouts'
-import { saveScout, cancelScoutEdit, editScout, cycleScoutFindings, newScout } from '../../app/scout-edit'
-import { S } from '../../app/state'
+import { scoutRow, scoutFile, scoutKeys, scoutListRows, scoutHowTo, scoutListKeys, scoutEditKeys, boxHint, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFindingsOf, findingsLine, findingsDefaultLine, FINDINGS_PICKS, scoutProjectsHint, scoutProjectsLine, runScoutNow, setScoutPaused, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlace, scoutPlaceValue, saveScout, cancelScoutEdit, editScout, cycleScoutFindings, newScout, S, resetPane, NAV_KEYS, navHint, placeIn, scoutAbout, scoutButtons, scoutListNames, scoutStateGroups } from '../../engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
 import { row } from './arrows'
-import { resetPane } from '../../app/open'
 import { scoutEditPageVs, scoutPageVs, scoutsListVs } from './vscode-scouts'
 import { claudeHost } from '../host'
-import { NAV_KEYS, navHint, placeIn, scoutAbout, scoutButtons, scoutListNames, scoutStateGroups } from '../../core/page-header'
 import { pageHeader, type PageHeader } from './page-header'
 
 /** A scout's edit mode: the same header as its page, then a box per part of its file, named and ordered as the

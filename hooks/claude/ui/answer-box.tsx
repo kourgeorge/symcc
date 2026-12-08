@@ -1,7 +1,6 @@
 // The answer box shared by a waiting task's page and a question's page: the question, its choices as numbered lines
 // ("1. Yes", T-651; number keys 1-9 pick one, told in a dim line under them), and the "Your answer" box once Answer… is pressed (or when there are no choices).
-import { boxHint, choiceLines } from '../../board'
-import { wrapSegs, type Seg } from '../../core/details'
+import { boxHint, choiceLines, wrapSegs, type Seg } from '../../engine'
 import type { PaneParts } from './parts'
 
 /** What is typed in an answer box, by task or question id, with the question it answers (T-917): kept over redraws

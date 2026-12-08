@@ -1,12 +1,8 @@
 // What symcc registers with Claude Code at session start: the worker agent types (base, and one per set of extra role
 // tools), the scout agent type, the lead's tools, the workers' question tool and the slash commands (app/symcc.ts).
-import { WORKER_BASE, SCOUT_BASE } from '../core/prompts'
+import { WORKER_BASE, SCOUT_BASE, ASK_TOOL_DEF, S, TOOLS, COMMANDS } from '../engine'
 import { claudeNames, workerAgentTypes, EXTRA_TOOLS, scoutAgentTools, checkerAgentTools } from './agent-types'
-import { ASK_TOOL_DEF } from '../app/ask'
-import { S } from '../app/state'
 import type { $ } from './panel'
-import { TOOLS } from '../app/tools'
-import { COMMANDS } from '../app/symcc'
 
 /** Registers the worker agent types, the scout agent type, the lead's tools and the slash commands. Each one on its own: one failing doesn't stop the rest. */
 export async function registerAll($: $) {

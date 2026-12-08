@@ -1,7 +1,7 @@
 // What only Claude Code's board panel needs when it opens: taking the keys back after an Esc. Opening the panel and
 // choosing what it shows is host-free, in app/open.ts.
 import { type $ } from '../panel'
-import { paneArgs } from '../../app/open'
+import { paneArgs } from '../../engine'
 
 /**
  * Asks for the keyboard back after an Esc the panel kept open. Claude Code always hands the keys to its

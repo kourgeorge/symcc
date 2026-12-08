@@ -3,15 +3,10 @@
 // only does that for a panel opened with closeOnEscape, and the owner saw no step from the search box (see
 // docs/research/esc-in-panels.md), so nothing in the panel needs Esc: every box and page has its own way out
 // (Enter on an empty box, a Cancel or Back button, the search's [x] clear search). This is the extra.
-import { scoutPlace } from '../../app/scouts'
-import { cancelScoutEdit } from '../../app/scout-edit'
-import { S, openDays, changesCache } from '../../app/state'
+import { scoutPlace, cancelScoutEdit, S, openDays, changesCache, resetPane, orgMemView, resetOrgMemView, resetTestSetsView } from '../../engine'
 import { type $, panelValues } from '../panel'
-import { resetPane } from '../../app/open'
 import { takeKeysBack } from './open'
 import { claudeHost } from '../host'
-import { orgMemView, resetOrgMemView } from '../../app/org-mem'
-import { resetTestSetsView } from '../../app/test-sets'
 
 /** What Esc does on the board panel; null: nothing left to go back from, the panel closes. */
 export type EscStep =

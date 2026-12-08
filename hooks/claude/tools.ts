@@ -1,7 +1,7 @@
 // Claude Code's tool calls in symcc's words: which of its tools write or edit a file, and which run a shell command,
 // so the logic can tell what a call touched (app/symcc.ts otherToolDone) or would touch (toolCheck, the edit guard)
 // without knowing Claude Code's tool names.
-import type { FileTouch } from '../host'
+import type { FileTouch } from '../engine'
 
 /**
  * The one list of Claude Code tools that write a file, each with the input field naming that file (as in

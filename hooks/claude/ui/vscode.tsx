@@ -5,12 +5,9 @@
 // switch) are links in a Markdown block that the plugin answers (`onLinkPress`, see vsLink). T-973: the tabs, the Live
 // tab's section headings and its small link-like actions are `plain` Buttons (dim ones brighten under the pointer); the
 // actions on a page are Buttons, the one main action `primary`, the rest `secondary`.
-import type { SymccMode } from '../../../types'
+import { emptyBoard, updateNoticeParts, bannerCounts, folderName, versionMark, modeLabel, offStatusParts, setsCountText, projectTestsList, projectsWithoutTests, driveNoticeParts, DRIVE_HERE_LABEL, showsDriveButton, ICON, namesFor, type PaneView, S } from '../../engine'
+import type { SymccMode, PaneTab } from '../../engine'
 import type { BoxProps, ButtonProps, ElementConstructor, InputProps, MarkdownProps, RenderChildren, RenderSurface, SelectProps, SvgProps, TextProps } from 'claude-code'
-import { emptyBoard, updateNoticeParts, bannerCounts, folderName, versionMark, modeLabel, offStatusParts, setsCountText, projectTestsList, projectsWithoutTests, driveNoticeParts, DRIVE_HERE_LABEL, showsDriveButton } from '../../board'
-import { ICON, namesFor } from '../../name'
-import { type PaneView, S } from '../../app/state'
-import type { PaneTab } from '../../app/open'
 
 /** The logo's double click in VS Code: when the last click was (ms; null: none), and the animation's step (-1: at rest, else 0 to LOGO_PULSE_STEPS - 1). */
 export const logoPress = { last: null as number | null, step: -1 }

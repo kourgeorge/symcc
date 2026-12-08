@@ -1,24 +1,13 @@
 // What every page of the board panel shares: the view it shows, the banner, the tabs, key hints and text styles.
 import { drawNow } from './now'
 import type { MatchedHook } from 'claude-code'
-import type { SymccMode } from '../../../types'
-import { STATUS_WORD, sortScouts, modeOf, nextMode, emptyBoard, type BannerTone, bannerLines, modeLabel, modeButton, bannerRule, footerRule, type KeyHint, hintLines, packRows, showsHeader, gitNotice, type BoardPage, DRIVE_HERE_LABEL, showsDriveButton } from '../../board'
-import { setupGit, recheckGit } from '../../app/git'
-import { logoNow, noteLogoWidth } from '../../app/logo'
-import { type PaneView, S } from '../../app/state'
+import { STATUS_WORD, sortScouts, modeOf, nextMode, emptyBoard, type BannerTone, bannerLines, modeLabel, modeButton, bannerRule, footerRule, type KeyHint, hintLines, packRows, showsHeader, gitNotice, type BoardPage, DRIVE_HERE_LABEL, showsDriveButton, setupGit, recheckGit, logoNow, noteLogoWidth, type PaneView, S, noteForLead, brief, setBoardMode, driveHere, type PaneTab, resetPane, LIVE_TABS, tabRow, isDoubleClick, playBoardSound, everyMs } from '../../engine'
+import type { SymccMode } from '../../engine'
 import { type $, panelValues } from '../panel'
-import { noteForLead, brief } from '../../app/tell'
-import { setBoardMode } from '../../app/board-mode'
-import { driveHere } from '../../app/lead'
 import { arrows, saysArrowsMove } from './arrows'
-import { type PaneTab, resetPane } from '../../app/open'
 import { claudeHost } from '../host'
 import { isVscode, vscodeButton } from './surface'
-import { LIVE_TABS, tabRow } from '../../core/live'
 import { type VsKit, logoPress, LOGO_PULSE_STEPS, logoWidthFor, vsBanner, vsFooter, vsTabs } from './vscode'
-import { isDoubleClick } from '../../core/logo'
-import { playBoardSound } from '../../app/voice'
-import { everyMs } from '../../app/limits'
 
 export type PaneHook = MatchedHook<'ui.render', { component: 'Pane' }>
 export type PaneEvent = Parameters<PaneHook>[1]

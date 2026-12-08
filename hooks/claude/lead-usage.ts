@@ -1,10 +1,7 @@
 // The lead's tokens, read from Claude Code's own session logs. Only the Claude Code adapter knows where they
 // are and what their lines look like; core/stats.ts works on LeadCall lists (see TeamInput there).
-import type { Host, LeadUsage } from '../host'
-import { jsonObj } from '../core/text'
-import { tokenCount } from '../core/runs'
-import { rangeSpan, type LeadCall, type StatsRange } from '../core/stats'
-import { shortHome } from '../core/banner'
+import { jsonObj, tokenCount, rangeSpan, type LeadCall, type StatsRange, shortHome } from '../engine'
+import type { Host, LeadUsage } from '../engine'
 import { usageTokens, type ClaudeUsage } from './usage'
 
 /** Where the lead's calls come from, as /<name>-stats full says it ("…, from <this>"). */

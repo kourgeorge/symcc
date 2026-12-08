@@ -7,22 +7,14 @@
 // links that wraps (Edit · See the prompt · Turn off · Reset to built-in · Remove), then its parts under headings.
 // Removing asks first, inline with no box, with one "Yes, remove" Button and a Cancel link. The edit pages have one Save Button and a
 // Cancel link. No key hints.
-import { WORKFLOW_NAMES } from '../../core/workflows'
-import { canPickWorkflow, ROLE_PLACEHOLDERS, ROLE_SLOT, ROLE_PROMPTS, promptsOfRole, isCheckerRole, type RoleDef, type KindDef, type RolePromptKind } from '../../board'
-import { type DefSource, type BrokenDef, brokenLabel } from '../../core/def-files'
-import { S } from '../../app/state'
+import { WORKFLOW_NAMES, canPickWorkflow, ROLE_PLACEHOLDERS, ROLE_SLOT, ROLE_PROMPTS, promptsOfRole, isCheckerRole, type RoleDef, type KindDef, type RolePromptKind, type DefSource, type BrokenDef, brokenLabel, S, roleView, newRoleFile, changeRole, kindView, kindDraftOf, saveKindDraft, newKindFile, changeKind, defActions, type RolePageFacts, CHANGED_HEADING, changeLines, type DefRow, type DefCol, type DefCell, type CodePick, DEF_COL_HEADS, ROLE_COLS, KIND_COLS, TABLE_GAP, CODE_PICKS, CODE_PICK_LABEL, CODE_PICK_HINT, WORKFLOW_HINT, workflowFixedText, defsCountText, defWord, defLayout, defCells, defCellTone, roleWritesLine, codePickOf } from '../../engine'
 import { type $ } from '../panel'
-import { roleView, newRoleFile, changeRole } from '../../app/roles'
-import { kindView, kindDraftOf, saveKindDraft, newKindFile, changeKind } from '../../app/kinds'
 import type { PaneParts } from './parts'
 import { row } from './arrows'
 import { vsRowRoom } from './vscode-list'
 import { claudeHost } from '../host'
 import { vsBadge, vsFooter, vsHref, vsLink, mdLink, vsSection } from './vscode'
 import { type PageHeader, vsPageHeader } from './page-header'
-import { defActions } from '../../core/page-header'
-import { type RolePageFacts, CHANGED_HEADING, changeLines } from '../../core/role-changes'
-import { type DefRow, type DefCol, type DefCell, type CodePick, DEF_COL_HEADS, ROLE_COLS, KIND_COLS, TABLE_GAP, CODE_PICKS, CODE_PICK_LABEL, CODE_PICK_HINT, WORKFLOW_HINT, workflowFixedText, defsCountText, defWord, defLayout, defCells, defCellTone, roleWritesLine, codePickOf } from '../../core/def-table'
 import { type CodeDraft, roleRows, kindRows, saveRoleEdit } from './role-table'
 
 
