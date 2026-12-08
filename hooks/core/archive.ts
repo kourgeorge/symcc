@@ -28,7 +28,8 @@ export const archivedCount = (b: Partial<Pick<Board, 'archived'>>): number => ar
  * archive. A broken archive must never be written over (keep a copy, tell the owner, stop archiving).
  */
 export function readArchive(text: string | null): { archive: Archive; broken?: string } {
-  if (text === null || text === undefined || !String(text).trim()) return { archive: emptyArchive() }
+  if (text === null || text === undefined) return { archive: emptyArchive() }
+  if (!String(text).trim()) return { archive: emptyArchive(), broken: 'the file is empty' }
   let raw: unknown
   try {
     raw = JSON.parse(text)
