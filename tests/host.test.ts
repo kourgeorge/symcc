@@ -451,6 +451,29 @@ test("T-926: Claude Code's adapter passes every name symcc reads to $.env.get (D
   expect(envs).toEqual(names)
 })
 
+test('T-1546: two claudeHost objects share the lead log cache: an unchanged log is not read again, a changed one is', async () => {
+  const dir = '/h/.claude/projects/-t1546-app'
+  const line = (id: string) => JSON.stringify({ type: 'assistant', timestamp: new Date(1000).toISOString(), message: { id, usage: { input_tokens: 1, output_tokens: 1 } } })
+  const logs = new Map([['a.jsonl', { text: line('m1'), size: 100 }], ['b.jsonl', { text: line('m2'), size: 200 }]])
+  const reads: string[] = []
+  const claude = {
+    env: { get: async (name: string) => (name === 'HOME' ? '/h' : undefined) },
+    fs: {
+      list: async () => [...logs].map(([name, l]) => ({ name, kind: 'file', size: l.size, mtimeMs: 5, isLink: false })),
+      read: async (p: string) => (reads.push(p), logs.get(p.slice(dir.length + 1))!.text),
+    },
+  }
+  const host1 = claudeHost(claude as unknown as EngineInterface)
+  const host2 = claudeHost(claude as unknown as EngineInterface)
+  await host1.lead.usage('/t1546/app', { kind: 'all' }, 0)
+  expect(reads.length).toBe(2)
+  await host2.lead.usage('/t1546/app', { kind: 'all' }, 0)
+  expect(reads.length).toBe(2)
+  logs.set('a.jsonl', { text: line('m1') + '\n' + line('m3'), size: 150 })
+  await claudeHost(claude as unknown as EngineInterface).lead.usage('/t1546/app', { kind: 'all' }, 0)
+  expect(reads.slice(2)).toEqual([`${dir}/a.jsonl`])
+})
+
 test("Claude Code's adapter: host.lead.usage reads the lead's calls from Claude Code's session logs through the same host", async () => {
   const listed: string[] = []
   const claude = {

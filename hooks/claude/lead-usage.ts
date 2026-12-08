@@ -100,8 +100,8 @@ export async function bigLogUsageLines($: Pick<Host, 'run'>, path: string, size?
   return keep.join('\n')
 }
 
-/** T-1519: per host (its fs) and log path: the calls read, with the size and change time they were read at. */
-const readLogs = new WeakMap<object, Map<string, { size: number; mtimeMs: number; calls: LeadCall[] }>>()
+/** T-1519/T-1546: per log path: the calls read, with the size and change time they were read at. */
+export type LogCache = Map<string, { size: number; mtimeMs: number; calls: LeadCall[] }>
 
 /**
  * The lead's tokens for project folder `root`: the plugin API gives no per-session token counts (only this session's
@@ -110,7 +110,7 @@ const readLogs = new WeakMap<object, Map<string, { size: number; mtimeMs: number
  * to since the range began are skipped. A log over 4 MiB (too big for $.fs.read) is read in parts (bigLogUsageLines);
  * one that still can't be read is counted in `leadUnread`, so the stats say the figure is short.
  */
-export async function leadUsage($: Pick<Host, 'env' | 'fs' | 'run'>, root: string, range: StatsRange, nowMs: number): Promise<LeadUsage> {
+export async function leadUsage($: Pick<Host, 'env' | 'fs' | 'run'>, root: string, range: StatsRange, nowMs: number, cache?: LogCache): Promise<LeadUsage> {
   const home = (await $.env('HOME')) || (await $.env('USERPROFILE'))
   const base = (await $.env('CLAUDE_CONFIG_DIR')) || (home ? `${home}/.claude` : '')
   if (!base) return { leadProblem: "can't find Claude Code's folder (no HOME)" }
@@ -118,8 +118,9 @@ export async function leadUsage($: Pick<Host, 'env' | 'fs' | 'run'>, root: strin
   const files = await $.fs.list(dir).catch(() => null)
   if (!files) return { leadProblem: `no session logs in ${shortHome(dir, home)}` }
   const from = rangeSpan(range, [], nowMs).from
-  let seen = readLogs.get($.fs)
-  if (!seen) readLogs.set($.fs, (seen = new Map()))
+  const seen: LogCache = cache ?? new Map()
+  // logs no longer in the folder are dropped from the cache
+  for (const p of [...seen.keys()]) if (p.startsWith(`${dir}/`) && !files.some(f => `${dir}/${f.name}` === p)) seen.delete(p)
   // a resumed session's log may repeat calls of the one before: each call counts once
   const lead = new Map<string, LeadCall>()
   let sessions = 0
