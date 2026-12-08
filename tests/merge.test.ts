@@ -483,7 +483,7 @@ test('T-1531: a checked-out submodule (listed in .gitmodules) fails with the dei
   withModules(w, '[submodule "lib"]\n\tpath = lib\n\turl = https://example.com/lib.git\n')
   const [b, t] = boardWith('auto')
   const r = await checkAndMerge(w.$, t, WT, b, 'finish', [])
-  expect(r).toEqual({ ok: false, reason: 'other', detail: "the folder has the submodule lib checked out; run `git submodule deinit -f lib` before you hand back (symcc can't safely check a checked-out submodule)" })
+  expect(r).toEqual({ ok: false, reason: 'other', detail: "the folder has the submodule lib checked out; run `rm -rf lib && mkdir lib` before you hand back (keep the empty folder: deleting it would remove the submodule from the commit) (symcc can't safely check a checked-out submodule)" })
   expect(w.marker()).toBe(false)
 })
 

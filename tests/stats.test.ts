@@ -279,6 +279,7 @@ test('stats: a log that did not change is not read again; a grown one is; an unr
     [`${dir}/small.jsonl`, { text: logLine('s-1', 10, { i: 4 }), mtimeMs: NOW }],
     [`${dir}/big.jsonl`, { text: [logLine('b-1', 10, { i: 1000 }), pad(5 * MiB), logLine('b-2', 10, { i: 20_000 }), ''].join('\n'), mtimeMs: NOW }],
   ])
+  const cache = new Map()
   let reads = 0
   let dds = 0
   let broken = false
@@ -297,13 +298,13 @@ test('stats: a log that did not change is not read again; a grown one is; an unr
       return { exitCode: 0, stdout: t.slice(at, at + Number(arg('count')) * MiB), stderr: '' }
     },
   })
-  const fresh = await leadUsage(host, '/repo', { kind: 'all' }, NOW)
+  const fresh = await leadUsage(host, '/repo', { kind: 'all' }, NOW, cache)
   expect(fresh.leadSessions).toBe(2)
   // size 5 MiB + a bit: two dd parts, none extra that comes back empty
   expect(dds).toBe(2)
   const r0 = reads
   const d0 = dds
-  const again = await leadUsage(host, '/repo', { kind: 'all' }, NOW)
+  const again = await leadUsage(host, '/repo', { kind: 'all' }, NOW, cache)
   expect(again).toEqual(fresh)
   expect(reads).toBe(r0)
   expect(dds).toBe(d0)
@@ -311,7 +312,7 @@ test('stats: a log that did not change is not read again; a grown one is; an unr
   // the small log grew: only it is read again
   const s = files.get(`${dir}/small.jsonl`)!
   files.set(`${dir}/small.jsonl`, { text: s.text + '\n' + logLine('s-2', 10, { i: 9 }), mtimeMs: NOW + 1000 })
-  const grown = await leadUsage(host, '/repo', { kind: 'all' }, NOW)
+  const grown = await leadUsage(host, '/repo', { kind: 'all' }, NOW, cache)
   expect(reads).toBe(r0 + 1)
   expect(dds).toBe(d0)
   expect(leadTotals(grown.lead!, {}).calls).toBe(fresh.lead!.length + 1)
@@ -320,11 +321,11 @@ test('stats: a log that did not change is not read again; a grown one is; an unr
   const bigNow = files.get(`${dir}/big.jsonl`)!
   files.set(`${dir}/big.jsonl`, { text: bigNow.text + '\n', mtimeMs: NOW + 2000 })
   broken = true
-  const bad = await leadUsage(host, '/repo', { kind: 'all' }, NOW)
+  const bad = await leadUsage(host, '/repo', { kind: 'all' }, NOW, cache)
   expect(bad.leadUnread).toBe(1)
   broken = false
   const d1 = dds
-  const ok = await leadUsage(host, '/repo', { kind: 'all' }, NOW)
+  const ok = await leadUsage(host, '/repo', { kind: 'all' }, NOW, cache)
   expect(ok.leadUnread).toBe(undefined)
   expect(dds > d1).toBe(true)
   expect(leadTotals(ok.lead!, {}).calls).toBe(grown.lead!.length)

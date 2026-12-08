@@ -10,7 +10,10 @@ import { type Host, type HostAgentStart, type HostProcess, type HostProcesses, t
 import { S } from '../app/state'
 import { claudeNames, workerTypeFor } from './agent-types'
 import { hostAgent, isNotReady, scoutNotReady } from './agents'
-import { leadUsage, sessionName } from './lead-usage'
+import { leadUsage, sessionName, type LogCache } from './lead-usage'
+
+/** T-1546: one log cache for the whole plugin (claudeHost builds a new host on every hook event). */
+const LOG_CACHE: LogCache = new Map()
 import { panelValues } from './panel'
 import { useTaskStop } from './background'
 
@@ -293,7 +296,7 @@ export function claudeHost($: EngineInterface): ClaudeHost {
       version: () => manifestVersion(host.fs, $.plugin.root),
     },
     session: { id: () => $.session.id(), name: async () => sessionName(host, await $.session.root(), await $.session.id()), repo: () => $.session.repo(), root: () => $.session.root(), usage: () => $.session.usage() },
-    lead: { send: text => $.prompt.submit({ text }), usage: (root, range, nowMs) => leadUsage(host, root, range, nowMs) },
+    lead: { send: text => $.prompt.submit({ text }), usage: (root, range, nowMs) => leadUsage(host, root, range, nowMs, LOG_CACHE) },
     agents: claudeAgents($),
     words: CLAUDE_WORDS,
     env: name => envGet($, name),
