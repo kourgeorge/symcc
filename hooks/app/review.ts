@@ -103,7 +103,7 @@ export async function checkAndMerge($: Host, t: SymccTask, dir: string, b: Board
     const mods = await Promise.resolve($.fs.read(`${dir}/.gitmodules`)).catch(() => '')
     const paths = new Set([...String(mods).matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map(m => m[1]!.replace(/\/+$/, '')))
     const sub = nested.found.map(p => p.replace(/\/[^/]*$/, '')).find(p => paths.has(p))
-    if (sub) return { ok: false, reason: 'other', detail: `the folder has the submodule ${sub} checked out; run \`git submodule deinit -f ${sub}\` before you hand back (symcc can't safely check a checked-out submodule)` }
+    if (sub) return { ok: false, reason: 'other', detail: `the folder has the submodule ${sub} checked out; run \`rm -rf ${sub} && mkdir ${sub}\` before you hand back (keep the empty folder: deleting it would remove the submodule from the commit) (symcc can't safely check a checked-out submodule)` }
     return { ok: false, reason: 'other', detail: nestedRepoText(nested.found) }
   }
   // T-1053: a worker may change git in its own folder; a rebase or bisect it left unfinished is ended first, so the

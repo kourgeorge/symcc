@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Fixed
+- The checked-out submodule hand-back advice is now `rm -rf <path> && mkdir <path>` instead of `git submodule deinit`, so it no longer changes the owner's git config.
+
 ## 0.7.6 (2026-12-08)
 
 ### Added
