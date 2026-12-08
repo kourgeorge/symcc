@@ -4,7 +4,7 @@
 // state. These run the real code on the shared fake Host with a small scripted fake git (as merged-outside.test.ts).
 import { expect } from 'claude-code/testing'
 import { type Board, addTask, emptyBoard, patchTask, find, parseCommand, TASK_VERBS } from '../hooks/board'
-import { S, leadQueue, meanwhile } from '../hooks/app/state'
+import { S, leadQueue, meanwhile, approving } from '../hooks/app/state'
 import { saveBoard, load } from '../hooks/app/store'
 import { COMMANDS, runCommand, taskDoTool } from '../hooks/app/symcc'
 import { SCOUT_EDIT_FIELDS } from '../hooks/core/commands'
@@ -117,6 +117,19 @@ test('each word calls the same lead tool with the same input as the task page\'s
   expect(at('todo')).toEqual(['change', { task: 'T-5', backlog: false }])
   expect(at('role', { role: 'tester' })).toEqual(['change', { task: 'T-5', role: 'tester' }])
   expect(at('note')).toEqual(['approve', { task: 'T-5', keep_note: true }])
+})
+
+test('T-1567: pause refuses a review task while its approve is merging it', async () => {
+  const host = world()
+  const b = await seed(host, 'todo')
+  await saveBoard(host, patchTask(b, 'T-2', { status: 'review' }, ISO))
+  approving.add('T-2')
+  try {
+    expect((await run(host, 'T-2 pause'))?.text).toBe('T-2 is being merged; wait a moment')
+    expect((await task(host, 'T-2')).status).toBe('review')
+  } finally {
+    approving.delete('T-2')
+  }
 })
 
 test('/symcc-task pause, resume, review, stash, todo, role and drop change the task as the lead\'s tools do', async () => {
