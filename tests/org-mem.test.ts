@@ -31,8 +31,8 @@ test('lines are cleaned: one line, list mark off, cut, no secrets, no file conte
   expect(cleanLearned([long])[0]!.length).toBe(LEARNED_LINE_CHARS)
   expect(cleanLearned([long])[0]!.endsWith('…')).toBe(true)
   expect(cleanLearned(['- API_KEY=abc123', '- token: sk-abcdefghijklmnop', '- ghp_abcdefghijklmnopqrstu', '- key is ' + 'aB3xK9qZ7mN2'.repeat(4), '```ts', '- none', 'n/a', '- ok line'])).toEqual(['ok line'])
-  // T-1584: a name in front of the secret word (DB_PASSWORD=, MY_API_KEY:); token counts stay
-  expect(cleanLearned(['- DB_PASSWORD=abc', '- set MY_API_KEY: abc', '- input_tokens: 100 and max_tokens=4096 are fine'])).toEqual(['input_tokens: 100 and max_tokens=4096 are fine'])
+  // T-1584: a name in front of the secret word (DB_PASSWORD=, MY_API_KEY:) or after it (SECRET_KEY_BASE=); token counts stay
+  expect(cleanLearned(['- DB_PASSWORD=abc', '- set MY_API_KEY: abc', '- SECRET_KEY_BASE=abc', '- input_tokens: 100 and max_tokens=4096 are fine'])).toEqual(['input_tokens: 100 and max_tokens=4096 are fine'])
   // paths are not secrets
   expect(cleanLearned(['- see hooks/app/prompt-values.ts and tests/scouts-settings-snapshot.ts'])).toHaveLength(1)
 })

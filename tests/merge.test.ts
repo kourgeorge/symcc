@@ -3,7 +3,7 @@ import type { SymccTask } from '../types'
 import { checkAndMerge, alreadyMerged } from '../hooks/app/review'
 import { changedFiles, changesText, ownerEdits } from '../hooks/app/changes'
 import { isTaskCommit } from '../hooks/core/commits'
-import { hideSecrets } from '../hooks/core/org-mem'
+import { hideSecrets, looksSecret } from '../hooks/core/org-mem'
 import { notProseText, isCheckerAsk } from '../hooks/core/checker'
 import { makeAsk, asksAllow } from '../hooks/core/questions'
 import { YOUR_EDITS, isGitName } from '../hooks/core/review'
@@ -4915,9 +4915,12 @@ test('T-1584: a commit message and a kept note hide NAME_PASSWORD=, NAME_API_KEY
   const note = keepNoteTask(find(b, 'T-1')!, `${answer}\n${plain}`).details
   expect(note).toContain(`${hidden}\n${plain}`)
   for (const text of [msg, note]) for (const bad of [pw, cur, aws, bearer, 'nt3r', 'c0ffee', 'wJa1', 'K7md', 'Br3r']) expect(text).not.toContain(bad)
-  // an "@" in the password: up to the last "@" before the host; a name that starts with the secret word stays (T-1584's choice)
+  // an "@" in the password: up to the last "@" before the host; a name that starts with the secret word is hidden too
+  // (T-1584's choice: token_count: 5 goes with it), an address with no user stays
   expect(hideSecrets(`postgres://app:p@${pw}@db/x`, { longTokens: false })).toBe('postgres://[hidden]@db/x')
-  expect(hideSecrets('TOKEN_KINDS = 3, token_count: 5, see https://github.com/a/b', { longTokens: false })).toBe('TOKEN_KINDS = 3, token_count: 5, see https://github.com/a/b')
+  expect(hideSecrets(`SECRET_KEY_BASE=${pw} TOKEN_FILE=/run/t, token_count: 5, see https://github.com/a/b`, { longTokens: false })).toBe('SECRET_KEY_BASE=[hidden] TOKEN_FILE=[hidden] token_count: [hidden] see https://github.com/a/b')
+  expect(looksSecret(`SECRET_KEY_BASE=${pw}`)).toBe(true)
+  expect(looksSecret('It read input_tokens: 100 and max_tokens=4096, 1.2M tokens in all.')).toBe(false)
 })
 
 // ---------------- a plugin reload while a task's work is tested and merged (T-169) ----------------
