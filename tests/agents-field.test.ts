@@ -297,7 +297,7 @@ test('HostAgentStart: workers, checkers, and scouts pass agents when set and omi
     await saveBoard(w.host, b)
 
     const p1 = withStarts(w.host, runChecker(w.host, t, b, `${ROOT}/.symcc/worktrees/T-1`))
-    while (checkerRuns.size === 0) await new Promise(r => setTimeout(r, 1))
+    while (checkerRuns.size === 0) await new Promise<void>(r => (globalThis as unknown as { setTimeout(f: () => void, ms: number): unknown }).setTimeout(r, 1))
     checkerFinished([...checkerRuns.keys()][0]!, 'OK', false)
     await p1
     expect(w.spawns[0]!.kind).toBe('checker')
@@ -306,7 +306,7 @@ test('HostAgentStart: workers, checkers, and scouts pass agents when set and omi
 
     files.delete(`${ROOT}/.symcc/roles/checker.md`)
     const p2 = withStarts(w.host, runChecker(w.host, t, b, `${ROOT}/.symcc/worktrees/T-1`))
-    while (checkerRuns.size === 0) await new Promise(r => setTimeout(r, 1))
+    while (checkerRuns.size === 0) await new Promise<void>(r => (globalThis as unknown as { setTimeout(f: () => void, ms: number): unknown }).setTimeout(r, 1))
     checkerFinished([...checkerRuns.keys()][0]!, 'OK', false)
     await p2
     expect(w.spawns[1]!.kind).toBe('checker')

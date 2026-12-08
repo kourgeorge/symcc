@@ -1506,7 +1506,10 @@ test('end-to-end board session: worker recovers from context limit preserving wo
     expect(failNext(failed)).toContain('Retry to start a fresh try')
 
     // Retry starts a fresh worker that continues from the preserved worktree and finishes cleanly
-    await sB.act('T-1', 'merge-now')
+    // the task shows failed a moment before its check step has ended; retry answers "again when that ends" until then
+    let said = ''
+    await until(async () => !(said = await sB.act('T-1', 'merge-now')).includes('when that ends'), 20_000, 'retry accepted')
+    expect(said).toContain('queued')
     await until(async () => (await board(repoB)).tasks[0]?.status === 'done', 60_000, 'T-1 done on retry')
     expect(await readFile(`${repoB}/hello.txt`, 'utf8')).toBe('hello from the fake worker\n')
   } finally {
