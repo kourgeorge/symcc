@@ -141,8 +141,8 @@ forever.
 To help, symcc checks the board after every change and every two minutes (only in the
 window that drives the board). It looks for:
 
-- **Stuck:** a task waits on a task that was dropped, failed or is gone ("T-7 waits on T-5,
-  which was dropped — it will never start"), or tasks wait on each other in a loop.
+- **Stuck:** a task waits on a task that was dropped, failed, paused, is in the backlog or is gone
+  ("T-7 waits on T-5, which was dropped — it will never start"), or tasks wait on each other in a loop.
 - **Starving:** an older task that could start, or waits only on newer tasks, keeps getting
   pushed back: its `after` list was changed 3 or more times, or it has waited over 2 hours
   while 2 or more newer tasks already started.
