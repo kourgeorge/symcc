@@ -98,7 +98,7 @@ test('stuck: todo tasks held back by a failed, paused, waiting or dropped task, 
   expect(ids(searchTasks(deps, 'stuck missing', NOW))).toEqual(['T-112'])
   expect(ids(searchTasks(deps, 'stuck waits-on:T-111', NOW))).toEqual(['T-113'])
   expect(ids(searchTasks(deps, 'stuck top:1', NOW))).toEqual(['T-111'])
-  for (const s of ['paused', 'waiting', 'dropped']) {
+  for (const s of ['paused', 'waiting', 'dropped', 'backlog']) {
     const b = [task('T-1', s, 'Held'), task('T-2', 'todo', 'Waits', { after: ['T-1'] })]
     expect(ids(searchTasks(b, 'stuck', NOW))).toEqual(['T-2'])
   }
