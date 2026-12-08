@@ -12,6 +12,7 @@ declare module 'bun:test' {
   export function expect(value: unknown): {
     toBe(v: unknown): void
     toBeDefined(): void
+    toBeTruthy(): void
     toBeUndefined(): void
     toBeNull(): void
     toEqual(v: unknown): void

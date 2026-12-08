@@ -2,6 +2,7 @@
 // extension chat stream, plus theme-token compliance of the chat stylesheet and rebuilt editor bundle.
 import { describe, expect, mock, test } from 'bun:test'
 import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ChatItem, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
@@ -132,6 +133,9 @@ let lastOnNew: ((m: { content: { type: string; text?: string }[]; attachments?: 
 let loadedChat: Promise<ChatExports> | undefined
 let loadedTimeline: Promise<TimelineExports> | undefined
 
+// react and friends live in the extension's node_modules, so mock the path the webview files resolve to
+const fromExt = (name: string) => createRequire(resolve(root, 'hosts/vscode/extension/webview/chat.tsx')).resolve(name)
+
 function loadChat(): Promise<ChatExports> {
   if (loadedChat) return loadedChat
   loadedChat = (async () => {
@@ -243,12 +247,12 @@ function loadChat(): Promise<ChatExports> {
       focusMe: () => undefined,
       valueOf: (e: { target: { value?: string } | null }) => e.target?.value ?? '',
     }
-    mock.module('react', () => reactMock)
-    mock.module('react/jsx-runtime', () => jsxRuntime)
-    mock.module('react/jsx-dev-runtime', () => jsxRuntime)
-    mock.module('@assistant-ui/react', () => assistantUiMock)
-    mock.module('react-markdown', () => markdownMock)
-    mock.module('remark-gfm', () => ({ default: () => undefined }))
+    mock.module(fromExt('react'), () => reactMock)
+    mock.module(fromExt('react/jsx-runtime'), () => jsxRuntime)
+    mock.module(fromExt('react/jsx-dev-runtime'), () => jsxRuntime)
+    mock.module(fromExt('@assistant-ui/react'), () => assistantUiMock)
+    mock.module(fromExt('react-markdown'), () => markdownMock)
+    mock.module(fromExt('remark-gfm'), () => ({ default: () => undefined }))
     mock.module(resolve(root, 'hosts/vscode/extension/webview/bridge.ts'), () => bridgeMock)
     mock.module(resolve(root, 'hosts/vscode/extension/webview/ui.ts'), () => uiMock)
     const chatPath = resolve(root, 'hosts/vscode/extension/webview/chat.tsx')
@@ -993,7 +997,7 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     const { WorkViews } = await import('../extension/webview/App')
 
     const makeLiveView = (opts: { stage: 'work' | 'tests'; extraEvent?: string; extraTask?: boolean }): PanelView => {
-      const task: PanelTask = {
+      const task = {
         id: 'T-45',
         title: 'Webhook retry backoff',
         status: 'doing',
@@ -1008,10 +1012,10 @@ describe('extension task timeline, stage stepper, conversation context, and acce
         sessions: [{ id: 'cursor-1', label: 'worker · try 1', running: true }],
         actions: [],
       }
-      const extra: PanelTask[] = opts.extraTask
+      const extra = (opts.extraTask
         ? [{ id: 'T-46', title: 'Follow-up cleanup', status: 'todo', kind: 'feature', role: 'general', try: 0, max: 3, timeline: [], sessions: [], actions: [] }]
-        : []
-      const lane: PanelLane = {
+        : []) as unknown as Array<{ id: string; title: string; kind: string; role: string }>
+      const lane = {
         id: 'T-45',
         title: task.title,
         kind: 'bug',
@@ -1034,7 +1038,7 @@ describe('extension task timeline, stage stepper, conversation context, and acce
         news: [],
         memory: [],
         idle: { kind: 'running', text: '1 running' },
-      }
+      } as unknown as PanelView
     }
 
     const findTimelineCollapsible = (tree: Renderable) =>
@@ -2501,7 +2505,7 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
         queueNext: { current: false },
         resetHistory: { current: null },
         onSay: () => undefined,
-        onOpenSession: req => opened.push({ agent: req.agent, title: req.title, running: req.running }),
+        ...({ onOpenSession: (req: { agent: string; title: string; running?: boolean }) => opened.push({ agent: req.agent, title: req.title, running: req.running }) } as object),
       })
       const btn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'lead-session')
       expect(btn).toBeDefined()
@@ -2516,7 +2520,7 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
       news: [],
       lanes: [],
       busy: true,
-      lead: [{ kind: 'status', text: 'running', atMs: 1000 }],
+      lead: [{ kind: 'status', text: 'running', atMs: 1000 }] as unknown as PanelStep[],
       ready: true,
       settings: { mode: 'agent' },
       models: [],
@@ -2524,7 +2528,7 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
       agents: { list: [], current: 'cursor' },
       onSay: () => undefined,
       onTask: () => undefined,
-      onOpenSession: req => liveOpened.push({ agent: req.agent, title: req.title, running: req.running }),
+      ...({ onOpenSession: (req: { agent: string; title: string; running?: boolean }) => liveOpened.push({ agent: req.agent, title: req.title, running: req.running }) } as object),
     })
     const ctxProvider = findVNode(leadChatTree, v => Boolean(v.props.value && typeof (v.props.value as { onOpenSession?: unknown }).onOpenSession === 'function'))
     expect(ctxProvider).toBeDefined()
