@@ -739,7 +739,7 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   background: var(--side);
   border-left: 1px solid var(--vscode-sideBar-border, var(--line));
 }
-/* the same width as App.tsx's STACKED, which folds Running and Up next */
+/* the same width as now.tsx's STACKED, which folds Running and Up next */
 @media (max-width: 720px) {
   .now {
     grid-template-columns: minmax(0, 1fr);
