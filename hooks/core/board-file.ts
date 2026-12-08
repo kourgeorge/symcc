@@ -532,7 +532,8 @@ export const intoOf = (t: { merge_into?: unknown }): string => (typeof t?.merge_
  * counted), a bad setting gets its default (and is named in `fixed`), every good value is kept.
  */
 export function readBoard(text: string | null): BoardRead {
-  if (text === null || text === undefined || !String(text).trim()) return { board: emptyBoard(), skipped: 0, fixed: [] }
+  if (text === null || text === undefined) return { board: emptyBoard(), skipped: 0, fixed: [] }
+  if (!String(text).trim()) return { board: emptyBoard(), skipped: 0, fixed: [], broken: 'the file is empty' }
   let raw: unknown
   try {
     raw = JSON.parse(text)
