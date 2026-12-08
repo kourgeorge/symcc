@@ -1,9 +1,10 @@
 // Visual and structural distinction between owner, lead, live turn, board note/error, and board news messages in the
 // extension chat stream, plus theme-token compliance of the chat stylesheet and rebuilt editor bundle.
 import { describe, expect, mock, test } from 'bun:test'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { dirname, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ChatItem, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
 import { createWebviewStateStore, normalizeWebviewState } from '../extension/webview/state'
@@ -133,8 +134,21 @@ let lastOnNew: ((m: { content: { type: string; text?: string }[]; attachments?: 
 let loadedChat: Promise<ChatExports> | undefined
 let loadedTimeline: Promise<TimelineExports> | undefined
 
-// react and friends live in the extension's node_modules, so mock the path the webview files resolve to
-const fromExt = (name: string) => createRequire(resolve(root, 'hosts/vscode/extension/webview/chat.tsx')).resolve(name)
+/**
+ * Mocks package `name` for the webview files. Once npm ci ran in hosts/vscode/extension, react and friends live in its
+ * node_modules, and the mock goes on the path the webview files resolve them to. A folder where nobody ran npm ci there
+ * (a task's worktree whose change is not in the extension) has none of them: then the mock goes on the bare name, which
+ * the webview files' imports find too. Every package the tests load is mocked, so they never need the real ones.
+ */
+function mockPackage(name: string, factory: () => Record<string, unknown>, from = resolve(root, 'hosts/vscode/extension/webview/chat.tsx')) {
+  let at = name
+  try {
+    at = createRequire(from).resolve(name)
+  } catch {
+    // not installed: the bare name
+  }
+  mock.module(at, factory)
+}
 
 function loadChat(): Promise<ChatExports> {
   if (loadedChat) return loadedChat
@@ -247,12 +261,12 @@ function loadChat(): Promise<ChatExports> {
       focusMe: () => undefined,
       valueOf: (e: { target: { value?: string } | null }) => e.target?.value ?? '',
     }
-    mock.module(fromExt('react'), () => reactMock)
-    mock.module(fromExt('react/jsx-runtime'), () => jsxRuntime)
-    mock.module(fromExt('react/jsx-dev-runtime'), () => jsxRuntime)
-    mock.module(fromExt('@assistant-ui/react'), () => assistantUiMock)
-    mock.module(fromExt('react-markdown'), () => markdownMock)
-    mock.module(fromExt('remark-gfm'), () => ({ default: () => undefined }))
+    mockPackage('react', () => reactMock)
+    mockPackage('react/jsx-runtime', () => jsxRuntime)
+    mockPackage('react/jsx-dev-runtime', () => jsxRuntime)
+    mockPackage('@assistant-ui/react', () => assistantUiMock)
+    mockPackage('react-markdown', () => markdownMock)
+    mockPackage('remark-gfm', () => ({ default: () => undefined }))
     mock.module(resolve(root, 'hosts/vscode/extension/webview/bridge.ts'), () => bridgeMock)
     mock.module(resolve(root, 'hosts/vscode/extension/webview/ui.ts'), () => uiMock)
     const chatPath = resolve(root, 'hosts/vscode/extension/webview/chat.tsx')
@@ -331,6 +345,20 @@ function unThemedColourLiterals(css: string): string[] {
   }
   return bad
 }
+
+describe('webview packages in a folder where npm ci never ran', () => {
+  test('mockPackage puts the mock of a package that is not installed on its bare name, and a file in another folder that imports it loads the mock', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'symcc-chat-mock-'))
+    try {
+      const file = join(dir, 'uses-package.ts')
+      await writeFile(file, "export { said } from 'symcc-test-package-never-installed'\n")
+      mockPackage('symcc-test-package-never-installed', () => ({ said: 'from the mock' }), file)
+      expect(((await import(file)) as { said: string }).said).toBe('from the mock')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+})
 
 describe("T-4: the lead's running turn in the stream", () => {
   test("shows only its own steps, never the turn before's, though every step and line has the same time; it shows while the lead is busy, a note in the turn (a retry) too, and goes with the turn's end", async () => {
