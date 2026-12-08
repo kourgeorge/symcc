@@ -233,8 +233,34 @@ async function queueWorker(host: Host, id: string): Promise<{ started: Promise<v
       return cur?.status === 'doing' && cur.live?.session === S.me && cur.attempts === t.attempts
     }
     const plainNote = plain ? `\n\nYou work in a plain folder (no git, no branch). The board's projects are folders you may read, but never write into: ${Object.entries(S.projects).map(([n, p]) => `${n}: ${p}`).join(', ')}. Read them with your file tools. Nothing you leave here is kept: put what the owner needs in your report.` : ''
-    const errandOut = (x: BoardTask) => (workflowOf(x).writesOutside ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [])
-    const spawn = startAgent(host, { kind: 'worker', prompt: WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince(host, t, dir, Date.parse(now()))) + plainNote + (errandOut(t).length ? `\n\nYou may write here (outside the project): ${errandOut(t).join(', ')}` : '') + reportsNote(reports, t.details) + behindNote(behind, intoOf(t), why), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...(role?.tools ? { tools: role.tools } : {}), ...(role?.skills.length ? { skills: role.skills } : {}), ...(isProseRole(role) && workflowOf(t).end === 'merge' ? { prose: true as const } : {}), ...(errandOut(t).length || (workflowOf(t).end === 'merge' && t.files?.length) ? { files: workflowOf(t).end === 'done' ? errandOut(t) : t.files } : {}), cwd: dir, ...(role?.agents ? { agents: role.agents } : {}), ...(role?.model ? { model: role.model } : {}) }, still)
+    const wf = workflowOf(t)
+    // the folders outside the project an errand's files name (only the errand workflow may write outside)
+    const outside = wf.writesOutside ? errandFolders(t.files, S.root, S.home, Object.values(S.projects)) : []
+    // the files the worker may write: an errand's outside folders, a merging task's files, none for an answer
+    const files = wf.end === 'done' ? outside : wf.end === 'merge' ? t.files ?? [] : []
+    const prompt =
+      WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince(host, t, dir, Date.parse(now()))) +
+      plainNote +
+      (outside.length ? `\n\nYou may write here (outside the project): ${outside.join(', ')}` : '') +
+      reportsNote(reports, t.details) +
+      behindNote(behind, intoOf(t), why)
+    const spawn = startAgent(
+      host,
+      {
+        kind: 'worker',
+        prompt,
+        name: workerName(S.N.name, t.id),
+        description: workerDescription(t.title),
+        ...(role?.tools ? { tools: role.tools } : {}),
+        ...(role?.skills.length ? { skills: role.skills } : {}),
+        ...(isProseRole(role) && wf.end === 'merge' ? { prose: true as const } : {}),
+        ...(files.length ? { files } : {}),
+        cwd: dir,
+        ...(role?.agents ? { agents: role.agents } : {}),
+        ...(role?.model ? { model: role.model } : {}),
+      },
+      still,
+    )
     queued = true
     queuedWorkers.set(id, { task: id, worktree: dir, branch, since: Date.now() })
     return { started: workerStarted(host, id, before, dir, branch, spawn, t.attempts).finally(() => (starting.delete(id), queuedWorkers.delete(id))) }
