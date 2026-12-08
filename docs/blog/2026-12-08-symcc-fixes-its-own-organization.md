@@ -1,6 +1,6 @@
 # symcc fixes its own organization, not just its code
 
-*Most scouts look for bugs in the code. One looks at how symcc's organization works. On 8 December the owner said yes to two of its changes, and the next runs will measure them.*
+*Most scouts look for bugs in the code. One looks at how symcc's organization works and proposes changes to it. You choose which ones to try, and the next runs measure them.*
 
 ## Two levels of problems
 
@@ -10,7 +10,7 @@ Most scouts look at the code. This morning, test-gaps and gaps-bot found real bu
 
 - a log cache that almost never hit;
 - pausing a waiting task deleted its question;
-- submodule advice that edited the owner's git config;
+- submodule advice that edited your git config;
 - a guard that refused harmless merges;
 - help text that still described old git rules.
 
@@ -30,7 +30,7 @@ It reports at most 5 hypotheses, each in six parts:
 - **Pattern:** one plain sentence.
 - **Evidence:** counts, task ids, and counterexamples (tasks where it did not hold).
 - **Why:** its best guess.
-- **Change to test it:** the smallest one: an org-mem note, a checklist line, a prompt edit, a setting, a scout change or a code task. One general rule, never one per language or file type. A prompt or role change waits for the owner.
+- **Change to test it:** the smallest one: an org-mem note, a checklist line, a prompt edit, a setting, a scout change or a code task. One general rule, never one per language or file type. A prompt or role change waits for your yes.
 - **Prediction:** a number, how far it should move, over how many tasks.
 - **How to check:** which file and field counts it.
 
@@ -70,7 +70,7 @@ The prediction: the follow-up share falls from 34% to under 15%, and send-backs 
 
 symcc often fixes its own rules: a prompt line, a guard, a role. But a merged fix goes live only with a release, a plugin update and a reload. Until then, agents follow the old rules. The scout measured that gap at 12 to 15 hours.
 
-In one day, 12 tries stopped on a git-guard rule ([hooks/core/git-guard.ts](../../hooks/core/git-guard.ts)) that was already fixed on main. The owner had to answer each one; the waits ran from 13 seconds to 7 hours. Even the release task lost 2 tries to the rule its own release removed.
+In one day, 12 tries stopped on a git-guard rule ([hooks/core/git-guard.ts](../../hooks/core/git-guard.ts)) that was already fixed on main. Each one waited for a person to answer it; the waits ran from 13 seconds to 7 hours. Even the release task lost 2 tries to the rule its own release removed.
 
 The change: the version-reminder scout runs every 3 hours instead of once a day. It also names merged prompt, guard and role fixes that aren't live yet, with the refusals they caused since.
 
@@ -80,13 +80,13 @@ The prediction: the median time from a merged rule fix to the first agent that g
 
 1 in 5 file requests (9 of 44 since Nov 21) was a worker asking for a host's test file outside `tests/`, like `hosts/node/tests/node-host.spec.ts`. The scout proposed that test files always be allowed.
 
-The lead did not take it. The owner had already said no to that: no special rules per file type. The scout's own instructions say the same. So the lead kept the owner's decision and changed its own habit instead: it now lists the host test folders in a task's files up front.
+The lead did not take it. That would be a special rule for one file type, and rules like that had already been turned down. The scout's own instructions say the same. So the lead kept that decision and changed its own habit instead: it now lists the host test folders in a task's files up front.
 
-The lead is not a rubber stamp. Good numbers don't overrule what the owner already decided.
+The lead is not a rubber stamp. Your earlier decisions stand: good numbers don't overrule them.
 
-## The owner says yes
+## You decide
 
-Hypotheses 1 and 2 needed the owner. The lead asked two questions, as pop-ups:
+The scout proposes, the lead asks you, and you choose. Hypotheses 1 and 2 need your yes. The lead asks with two pop-ups:
 
 ```
 Try the checker on Opus for the next ~30 bug/feature tasks?
@@ -102,11 +102,11 @@ prompt/guard fixes that aren't live yet?
   3. No
 ```
 
-The owner picked "Yes, try Opus" and "Yes, every 3 hours".
+Here the answers were "Yes, try Opus" and "Yes, every 3 hours".
 
-The lead then used symcc's own tools. It removed the checker's model line with the roles tool, which commits each change with a reason, so git keeps the history ([Checklists that get better](2026-12-07-checklists-that-get-better.md)). It edited the version-reminder scout with the scouts tool.
+The lead then made the changes with symcc's own tools. It removed the checker's model line with the roles tool, which commits each change with a reason, so git keeps the history ([Checklists that get better](2026-12-07-checklists-that-get-better.md)). It edited the version-reminder scout with the scouts tool.
 
-Nothing changed without the owner's yes. The scout itself changed nothing.
+Nothing changes without your yes. The scout itself changes nothing.
 
 ## Checking its own earlier guesses
 

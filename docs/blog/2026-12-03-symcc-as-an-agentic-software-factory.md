@@ -2,7 +2,7 @@
 
 *Mostly yes: symcc covers the half of a factory that runs before the merge. The big difference from the other tools is that it keeps everything on your laptop, not on GitHub.*
 
-A colleague pointed me to a guide on "agentic software factories": [agentic-software-factories.md](https://github.com/FlorianBruniaux/claude-code-ultimate-guide/blob/main/guide/workflows/agentic-software-factories.md) in the Claude Code Ultimate Guide. Does symcc fit the idea? Here is the short answer, with numbers. The full comparison is in [the research note](../research/compare-symcc-with-agentic-software-factory-tools.md).
+The Claude Code Ultimate Guide has a page on "agentic software factories": [agentic-software-factories.md](https://github.com/FlorianBruniaux/claude-code-ultimate-guide/blob/main/guide/workflows/agentic-software-factories.md). Does symcc fit the idea? Here is the short answer, with numbers. The full comparison is in [the research note](../research/compare-symcc-with-agentic-software-factory-tools.md).
 
 ## The term
 
