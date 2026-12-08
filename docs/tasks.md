@@ -364,7 +364,7 @@ The steps, in this order:
    otherwise the task branch is checked out, keeping uncommitted edits. The hand-back fails only
    when that checkout fails, or when the folder holds a nested git repo (a `.git` below the top
    level), including a checked-out submodule: a nested repo's own git config could run programs on
-   the owner's machine. For a submodule the reason says to run `git submodule deinit -f <path>`;
+   the owner's machine. For a submodule the reason says to run `rm -rf <path> && mkdir <path>` (keep the empty folder);
    any other nested repo (a test fixture) belongs in `/tmp`.
    **Secret-looking files.** Files whose names look like secrets (`.env`, `.env.*`, `*.pem`,
    `*.key`, `id_rsa` and other SSH private keys) are left out of the commit and the merge, even if
