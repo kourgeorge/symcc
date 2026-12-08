@@ -3,7 +3,8 @@
 // and the panel's pages to go to. Every row opens the panel: a need at the Now page, where it is decided, a running
 // task on the Board.
 import type { BoardPage, PanelView } from '../../protocol'
-import { Banners, EngineScreen, LANE_ICON, ModeMenu, NEED_ICON, NoticeLine, OffScreen, ReportResultBadge, useNotice, useSymcc, type Say } from './App'
+import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, ReportResultBadge, useNotice, useSymcc, type Say } from './App'
+import { LANE_ICON, NEED_ICON } from './now'
 import { tell } from './bridge'
 import { Icon, IdleNote, STATION_WORD, ago, useNow } from './parts'
 import { Badge, Collapsible } from './ui'
