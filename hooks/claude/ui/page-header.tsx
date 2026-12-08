@@ -6,8 +6,8 @@
 // the answer keys, and are listed in the footer only. Desktop and mobile draw native buttons, all secondary. VS Code
 // draws the same 4 lines with its own controls (vsPageHeader), all secondary too.
 import type { RenderChildren } from 'claude-code'
-import type { Seg } from '../../board'
-import { type HeaderButton, type PageFrom, type Place, BACK_ARROW, backText, groupSegLines, headerRule, inGroups, navRow, packGroups, PILL_COLOR, pillText, titleLines, whereLine, ITEM_GAP } from '../../core/page-header'
+import { type HeaderButton, type PageFrom, type Place, BACK_ARROW, backText, groupSegLines, headerRule, inGroups, navRow, packGroups, PILL_COLOR, pillText, titleLines, whereLine, ITEM_GAP } from '../../engine'
+import type { Seg } from '../../engine'
 import type { PaneParts } from './parts'
 
 /** What a page header shows and what its buttons do. `label`: the task's id or the scout's name; `place`: its place

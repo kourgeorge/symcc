@@ -1,11 +1,7 @@
 // What the terminal's and VS Code's Roles and Task types pages share (T-918): the rows of their tables (core's def-table.ts),
 // and the role Edit page's Save with its "Writes" pick (code or prose only).
-import type { RoleDef, KindDef } from '../../board'
-import { findKind } from '../../board'
-import { type BrokenDef, defSource, brokenNamed, defNamed } from '../../core/def-files'
-import { type DefRow, type CodePick, roleTableRow, kindTableRow, brokenTableRow, codePickOf } from '../../core/def-table'
-import { type RoleDraft, roleView, saveRoleDraft, changeRole } from '../../app/roles'
-import type { Host } from '../../host'
+import { findKind, type BrokenDef, defSource, brokenNamed, defNamed, type DefRow, type CodePick, roleTableRow, kindTableRow, brokenTableRow, codePickOf, type RoleDraft, roleView, saveRoleDraft, changeRole } from '../../engine'
+import type { RoleDef, KindDef, Host } from '../../engine'
 
 /** The rows of the Roles table: each role (a file that can't be read by its name), then the other files that can't be read. */
 export function roleRows(roles: RoleDef[], builtIn: RoleDef[], project: RoleDef[], broken: BrokenDef[]): (DefRow & { warning?: string })[] {

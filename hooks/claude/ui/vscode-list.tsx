@@ -12,9 +12,8 @@
 // terminal list's order (T-644); a line of space between them, then Backlog, Done and Dropped, folded (each fold a link). No Buttons for rows or folds: VS Code draws a Button as a filled blue box whose label never wraps.
 // No key hints: the search is a box at the top. An empty board says so, with one
 // primary button that starts a message to the lead in the prompt box.
-import type { SymccStatus, SymccTask } from '../../../types'
-import { openAfter, isFinished, statusMark, archivedNote, archivedOf, BACKLOG_SHOWN, ALL_CLEAR, statusCell, rowCell, rowMark, rowStates, stateText, TITLE_ROOM, rowExtra, rowTitle, fitRow, WAITS_FOR, kindTag, SEARCH_WORDS, workflowOf, needsYou, kindMark, fmtDuration, ownersTurn, shownStatus, LIST_TONE } from '../../board'
-import { S } from '../../app/state'
+import { openAfter, isFinished, statusMark, archivedNote, archivedOf, BACKLOG_SHOWN, ALL_CLEAR, statusCell, rowCell, rowMark, rowStates, stateText, TITLE_ROOM, rowExtra, rowTitle, fitRow, WAITS_FOR, kindTag, SEARCH_WORDS, workflowOf, needsYou, kindMark, fmtDuration, ownersTurn, shownStatus, LIST_TONE, S } from '../../engine'
+import type { SymccStatus, SymccTask } from '../../engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
 import { row } from './arrows'

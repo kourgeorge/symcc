@@ -5,8 +5,8 @@
 // for the board panel and calls the two below.
 // Claude Code keeps the focused element in view on its own, so the panel still scrolls as the focus moves.
 import type { MatchedHook } from 'claude-code'
-import type { KeyHint } from '../../board'
-import { S } from '../../app/state'
+import { S } from '../../engine'
+import type { KeyHint } from '../../engine'
 import { type $ } from '../panel'
 
 type ScrollHook = MatchedHook<'ui.scroll', { component: 'Pane' }>

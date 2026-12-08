@@ -12,12 +12,8 @@
 //   with a "Show all" button) · the Time and cost fold (Runs) · Report (Markdown, its first part with a "Show all" button)
 // (a fold and a task id are links: VS Code draws a Button as a filled blue box)
 // No key hints: every action is a button.
-import type { SymccTask } from '../../../types'
-import { type DetailRow, type DiffFile, type Seg, findRole, fmtTotal, sumRuns, taskActions, type TaskAction, type TaskActionId, type BoardTask } from '../../board'
-import { runLines, type ReportPick, type TaskSection } from '../../core/task-sections'
-import { RUN_NOW_NO, RUN_NOW_YES } from '../../core/run-now'
-import { timelineEvent, timelineTime, TIMELINE_COLOR } from '../../core/timeline'
-import { S } from '../../app/state'
+import { type DetailRow, type DiffFile, type Seg, findRole, fmtTotal, sumRuns, taskActions, type TaskAction, type TaskActionId, type BoardTask, runLines, type ReportPick, type TaskSection, RUN_NOW_NO, RUN_NOW_YES, timelineEvent, timelineTime, TIMELINE_COLOR, S } from '../../engine'
+import type { SymccTask } from '../../engine'
 import type { PaneParts } from './parts'
 import { draftFor, dropDraft, fieldRows, keepDraftText } from './answer-box'
 import type { $ } from '../panel'
