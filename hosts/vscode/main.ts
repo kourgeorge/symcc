@@ -26,7 +26,7 @@ import type { LeadChoice, LeadEvent } from './lead'
 import type { Sdk, SdkImage, SdkModel } from './sdk'
 import { PROTOCOL, type EditorAction, type ModelsConfig, type ReadyEvent, type ServeLine, type Surface } from './contract'
 import type { AgentChoice, FromWebview, PanelActionId, PanelMode, ToWebview } from './protocol'
-import { manifestVersion } from '../../hooks/host'
+import { manifestVersion } from '../../hooks/engine'
 import { nodeFs } from '../node/host'
 
 /** The symcc folder this file ships in: hosts/vscode/main.ts, its bundle in hosts/vscode/dist/, or editor/serve.mjs. */
