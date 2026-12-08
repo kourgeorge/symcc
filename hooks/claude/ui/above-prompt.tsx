@@ -3,11 +3,8 @@
 // and the tasks that need you (in the warning color). The status line under the prompt has the rest of the board's facts.
 import { drawNow } from './now'
 import type { MatchedHook } from 'claude-code'
-import { bandBrand, bandWhere, bandItems, bandFronts, bandNote, bandSummary, bandClosedHint, BAND_INDENT, type BandSummaryView, planBandText, askedForYou, driveWarning, liveIdleLine, type BandItem, type LiveView, type BoardTask } from '../../board'
-import { cutTitle, padWidth, textWidth } from '../../core/width'
-import { type PaneView, S } from '../../app/state'
+import { bandBrand, bandWhere, bandItems, bandFronts, bandNote, bandSummary, bandClosedHint, BAND_INDENT, type BandSummaryView, planBandText, askedForYou, driveWarning, liveIdleLine, type BandItem, type LiveView, type BoardTask, cutTitle, padWidth, textWidth, type PaneView, S, openPane } from '../../engine'
 import { type $, panelValues } from '../panel'
-import { openPane } from '../../app/open'
 import { claudeHost } from '../host'
 
 export type AbovePromptHook = MatchedHook<'ui.render', { component: 'AbovePrompt' }>
