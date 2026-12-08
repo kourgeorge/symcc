@@ -23,6 +23,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Choose a model for each job](blog/2026-12-04-a-model-for-each-job.md): blog post on picking a model per role, scout and checker, what each host does with the `model:` line, your own models in VS Code and Cursor, and the catches.
 - ["Stop" has to mean stop](blog/2026-12-05-stop-has-to-mean-stop.md): blog post on a checker that took symcc's stop message for a prompt injection, why it was right to doubt it, and why the host now ends a stopped agent itself.
 - [Checklists that get better](blog/2026-12-07-checklists-that-get-better.md): blog post on how a role's checklist changes over time: an agent suggests one line, you approve it, git keeps every change, and how Claude Code, Copilot and Cursor do it.
+- [symcc fixes its own organization](blog/2026-12-08-symcc-fixes-its-own-organization.md): blog post on the org-reflection scout, which reads how the lead, workers, checker and scouts work together and proposes small changes with a number to check, and on the two changes the owner approved.
 - [What's new](../CHANGELOG.md): every release, newest first, as a timeline.
 
 ## For contributors

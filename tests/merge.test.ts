@@ -2740,7 +2740,7 @@ test('T-703: a task that failed on its tests still gets a normal try after a not
 })
 
 test('T-703: a task that failed on a clash keeps its merge-main-in try through the backlog, pause and resume, drop and retry, and a question to the owner', async () => {
-  for (const moves of [[{ backlog: true }, { backlog: false }], [{ pause: true }, { resume: true }], [{ drop: true }, { retry: true }], [{ ask: true }, { answer: 'yes' }], [{ ask: true }, { retry: true }]] as const) {
+  for (const moves of [[{ backlog: true }, { backlog: false }], [{ drop: true }, { retry: true }], [{ ask: true }, { answer: 'yes' }], [{ ask: true }, { retry: true }]] as const) {
     const w = world()
     const [b] = boardWith('auto', [], { status: 'failed', note: 'conflicts with the latest main (after 2 automatic retries)', failed_on: 'clash', test_tries: 2 })
     await saveBoard(w.$, b)
@@ -8407,6 +8407,8 @@ test("T-1479: a change worker's refused git push is saved as a request: the work
   expect(t.timeline.at(-1)?.text).toBe('try 1: The command was refused. → worker asked to run a git command: git push origin main')
   expect(leadQueue.join('\n')).toContain('T-1 wants to run `git push origin main`')
   expect(leadQueue.join('\n')).toContain("Allow | Don't allow")
+  expect(leadQueue.join('\n')).toContain('Allow saves that exact command for this task')
+  expect(leadQueue.join('\n')).not.toContain('folder only')
   workers.clear()
 })
 

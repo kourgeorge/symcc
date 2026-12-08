@@ -147,6 +147,29 @@ test('/symcc-task pause, resume, review, stash, todo, role and drop change the t
   expect((await run(host, 'T-2 resume'))?.text).toContain('is not paused')
 })
 
+test('pause refuses waiting, review, backlog and failed tasks and changes nothing', async () => {
+  const host = world()
+  let b = emptyBoard()
+  for (const title of ['A', 'B', 'C', 'D']) b = addTask(b, { origin: { why: 'a test' }, title, files: ['src/'], merge_into: 'main' }, ISO)[0]
+  b = patchTask(b, 'T-1', { status: 'waiting', ask: { text: 'Which one?', by: 'worker', asked_at: ISO } }, ISO)
+  b = patchTask(b, 'T-2', { status: 'review' }, ISO)
+  b = patchTask(b, 'T-3', { status: 'backlog' }, ISO)
+  b = patchTask(b, 'T-4', { status: 'failed' }, ISO)
+  await saveBoard(host, b)
+  const want: Record<string, string> = {
+    'T-1': 'T-1 already waits for the owner; answer it or drop it',
+    'T-2': 'T-2 is ready for review; approve or reject it, or move it with stage',
+    'T-3': 'T-3 is in the backlog; it doesn\'t start anyway',
+    'T-4': 'T-4 failed; retry it to run it again',
+  }
+  for (const id of Object.keys(want)) {
+    const before = JSON.stringify(await task(host, id))
+    expect((await run(host, `${id} pause`))?.text).toBe(want[id])
+    expect(JSON.stringify(await task(host, id))).toBe(before)
+  }
+  expect((await task(host, 'T-1')).ask).toBeTruthy()
+})
+
 test('/symcc-task retry puts a failed task back to todo; merged marks one done whose work is already in main', async () => {
   const host = world()
   await seed(host, 'failed')

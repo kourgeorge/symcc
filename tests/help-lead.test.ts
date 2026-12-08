@@ -188,9 +188,9 @@ test('T-812: the help and lead-guide wording lives in hooks/app/manual.ts, not i
 test('T-1509: /symcc-help workers gives the new git rule list, not the old refused words', () => {
   // the topic wraps its lines, so read it as one line
   const text = manual('workers').replace(/\s+/g, ' ').toLowerCase()
-  expect(text).toContain('a forced push, any git command that is not read-only and names main or master, git config writes')
+  expect(text).toContain('a forced push, any git command that is not read-only and names main or master (merging into its own branch is fine), git config writes')
   expect(text).toContain('the stash, worktree, core.hookspath and git_* settings')
-  expect(text).toContain('begin with cd')
+  expect(text).not.toContain('must begin with cd')
   expect(text).not.toContain('pull, other branches')
   expect(text).not.toContain('remotes, tags')
   expect(text).not.toContain('stash and gc')
