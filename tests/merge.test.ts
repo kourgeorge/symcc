@@ -4895,6 +4895,31 @@ test('a commit message hides a token in the Done line, the why and the title, an
   expect(cut).not.toContain('Z9y8')
 })
 
+test('T-1584: a commit message and a kept note hide NAME_PASSWORD=, NAME_API_KEY=, NAME_TOKEN= values and an address\'s password; token counts and a commit id stay', () => {
+  // made-up values, built here so this file holds no whole token
+  const pw = 'Hu' + 'nt3r'.repeat(3)
+  const cur = `key_${'c0ffee'.repeat(6)}`
+  const aws = `${'wJa1'.repeat(5)}/${'K7md'.repeat(5)}`
+  const bearer = 'Br3r'.repeat(8)
+  const db = `postgres://app:${pw}@db:5432/app`
+  const sha = '0123456789abcdef'.repeat(3).slice(0, 40)
+  const answer = `Use DB_PASSWORD=${pw} and ${db}; set CURSOR_API_KEY=${cur} AWS_SECRET_ACCESS_KEY=${aws} and COPILOT_PROVIDER_BEARER_TOKEN=${bearer} for the run.`
+  const hidden = 'Use DB_PASSWORD=[hidden] and postgres://[hidden]@db:5432/app; set CURSOR_API_KEY=[hidden] AWS_SECRET_ACCESS_KEY=[hidden] and COPILOT_PROVIDER_BEARER_TOKEN=[hidden] for the run.'
+  const plain = `It read input_tokens: 100 and max_tokens=4096, 1.2M tokens in all, at ${sha}.`
+  const msg = commitMessage({ id: 'T-1', title: `Use DB_PASSWORD=${pw} and ${db}`, attempts: 1, origin: { by: 'lead', why: plain, at: ISO } }, { done: answer })
+  expect(msg.split('\n')[0]).toBe('T-1: Use DB_PASSWORD=[hidden] and postgres://[hidden]@db:5432/app')
+  expect(msg).toContain(`\n\n${hidden}\n\n`)
+  expect(msg).toContain(`\nSymcc-Why: ${plain}\n`)
+  let [b] = addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Why slow', kind: 'investigation' }, ISO)
+  b = patchTask(b, 'T-1', { status: 'review', attempts: 1 }, ISO)
+  const note = keepNoteTask(find(b, 'T-1')!, `${answer}\n${plain}`).details
+  expect(note).toContain(`${hidden}\n${plain}`)
+  for (const text of [msg, note]) for (const bad of [pw, cur, aws, bearer, 'nt3r', 'c0ffee', 'wJa1', 'K7md', 'Br3r']) expect(text).not.toContain(bad)
+  // an "@" in the password: up to the last "@" before the host; a name that starts with the secret word stays (T-1584's choice)
+  expect(hideSecrets(`postgres://app:p@${pw}@db/x`, { longTokens: false })).toBe('postgres://[hidden]@db/x')
+  expect(hideSecrets('TOKEN_KINDS = 3, token_count: 5, see https://github.com/a/b', { longTokens: false })).toBe('TOKEN_KINDS = 3, token_count: 5, see https://github.com/a/b')
+})
+
 // ---------------- a plugin reload while a task's work is tested and merged (T-169) ----------------
 
 /** T-1's try-`n` commit message, with its trailers (see commitMessage). */
@@ -6650,8 +6675,8 @@ test('T-1534: Keep as a note hides secret-looking text in the answer and in its 
   const n = find(b, 'T-2')!
   expect(isKeepNoteTask(n)).toBe(true)
   expect(n.details).toContain('This note is public (docs/ is published): leave out keys, tokens, passwords, and the names, paths or code of private tools or repositories outside this project.')
-  // hidden as commit messages hide them: the tokens go, a commit id stays
-  expect(n.details).toContain(`Set GITHUB_TOKEN=[hidden] and ANTHROPIC_API_KEY=[hidden], then run it (see ${sha}).`)
+  // hidden as commit messages hide them: the tokens go, a commit id stays (T-1584: a NAME_API_KEY= value is hidden up to the next space, its comma too)
+  expect(n.details).toContain(`Set GITHUB_TOKEN=[hidden] and ANTHROPIC_API_KEY=[hidden] then run it (see ${sha}).`)
   expect(n.details).not.toContain(gh)
   expect(n.details).not.toContain(ant)
   // the answer kept on the task (no report) is hidden too
@@ -6666,7 +6691,7 @@ test('T-1534: Keep as a note hides secret-looking text in the answer and in its 
   expect(await copyReports(w.$, n, noteDir)).toEqual(['.symcc/reports/T-1-try-1.md'])
   expect(await copyReports(w.$, other, otherDir)).toEqual(['.symcc/reports/T-1-try-1.md'])
   const kept = w.files.get(`${noteDir}/.symcc/reports/T-1-try-1.md`)!
-  expect(kept).toContain(`Set GITHUB_TOKEN=[hidden] and ANTHROPIC_API_KEY=[hidden], then run it (see ${sha}).`)
+  expect(kept).toContain(`Set GITHUB_TOKEN=[hidden] and ANTHROPIC_API_KEY=[hidden] then run it (see ${sha}).`)
   expect(kept).not.toContain(gh)
   expect(kept).not.toContain(ant)
   expect(w.files.get(`${otherDir}/.symcc/reports/T-1-try-1.md`)).toBe(report)

@@ -98,9 +98,15 @@ export function splitLearned(answer: string): { body: string; lines: string[] } 
   return { body, lines }
 }
 
-/** Text that looks like a secret: a key=value with a secret-ish name, a known token prefix, or a private key (long random tokens: see longToken). */
+/**
+ * Text that looks like a secret: a key=value with a secret-ish name, a known token prefix, or a private key (long random tokens: see longToken).
+ * T-1584: the key=value's name may have a name in front joined by "_", "." or "-" (DB_PASSWORD=, CURSOR_API_KEY=,
+ * AWS_SECRET_ACCESS_KEY=, my.db.password:), so the secret word only needs no letter or digit right before it; $1 is the
+ * secret word and its "=" or ":", the name in front stays outside the match. A word must end there, so input_tokens: 100
+ * and max_tokens=4096 stay, and so do names that start with the secret word (TOKEN_KINDS = ..., token_count: 5).
+ */
 const SECRET = [
-  /\b(?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)\b\s*[:=]\s*\S+/i,
+  /(?<![A-Za-z0-9])((?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)\b\s*[:=]\s*)\S+/i,
   /\b(?:sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})/,
   /-----BEGIN [A-Z ]*KEY-----/,
 ]
@@ -122,12 +128,14 @@ function longToken(w: string): boolean {
 export const looksSecret = (s: string): boolean => SECRET.some(r => r.test(s)) || s.split(/\s+/).some(longToken)
 
 /**
- * `s` with every secret-looking part (see looksSecret) put as "[hidden]": a key=value's value, a known token, a long random word.
+ * `s` with every secret-looking part (see looksSecret) put as "[hidden]": a key=value's value, a known token, a long random word,
+ * and the user and password of an address (postgres://app:pass@db -> postgres://[hidden]@db; the last "@" before a "/" or space ends them).
  * With `longTokens: false` long random words (longToken) stay, for text that rightly holds 40-character commit ids (commit messages).
  */
 export function hideSecrets(s: string, o: { longTokens?: boolean } = {}): string {
   let out = s.replace(/-----BEGIN [A-Z ]*KEY-----[\s\S]*/g, '[hidden]')
-  out = out.replace(/\b((?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)\b\s*[:=]\s*)\S+/gi, '$1[hidden]')
+  out = out.replace(/(:\/\/)[^\s/]+@/g, '$1[hidden]@')
+  out = out.replace(new RegExp(SECRET[0]!.source, 'gi'), '$1[hidden]')
   out = out.replace(new RegExp(SECRET[1]!.source, 'g'), '[hidden]')
   if (o.longTokens === false) return out
   return out
