@@ -16,15 +16,16 @@ for f in $(find "$tmp/hooks/claude" "$tmp/hooks/opencode" "$tmp/hosts/node" "$tm
 done
 # and a host starts to use an engine name hooks/engine.ts does not list: in each host folder the script reads (T-1556:
 # hosts/vscode/ and hooks/copilot/ too), one more in a host's tests/ folder (not read), and one through `export *`
-# (a shape the script can't read, so it says so)
-mkdir -p "$tmp/hooks/claude" "$tmp/hosts/vscode/tests" "$tmp/hooks/copilot"
-printf "import { notListedAnywhereT645 } from '../app/state'\n" > "$tmp/hooks/claude/drift-probe.ts"
+# (a shape the script can't read, so it says so). hooks/claude/, hosts/node/ and hooks/copilot/ may import the engine
+# only through hooks/engine.ts (T-1559, T-1557, checked below): a name they import from there counts as imported, and
+# one hooks/engine.ts lacks is noted.
+mkdir -p "$tmp/hooks/claude" "$tmp/hooks/opencode" "$tmp/hosts/vscode/tests" "$tmp/hooks/copilot" "$tmp/hosts/node"
+printf "import { notListedAnywhereT645 } from '../app/state'\n" > "$tmp/hooks/opencode/drift-probe.ts"
+printf "import { S } from '../engine'\n" > "$tmp/hooks/claude/engine-probe.ts"
 printf "import {\n  notListedVscodeT1556,\n} from '../../hooks/app/state'\n" > "$tmp/hosts/vscode/drift-probe.ts"
-printf "import type { NotListedCopilotT1556 } from '../app/state'\n" > "$tmp/hooks/copilot/drift-probe.ts"
+printf "import type { NotListedCopilotT1556 } from '../engine'\n" > "$tmp/hooks/copilot/drift-probe.ts"
 printf "import { notListedTestT1556 } from '../../../hooks/app/state'\n" > "$tmp/hosts/vscode/tests/drift-probe.ts"
-printf "export * from '../app/state'\n" > "$tmp/hooks/claude/drift-shape.ts"
-# T-1557: a host importing through hooks/engine.ts counts too (a name it lacks is noted; a name it has is in use)
-printf "import { notListedEntryT1557, useName } from '../engine'\n" > "$tmp/hooks/copilot/drift-entry.ts"
+printf "export * from '../app/state'\n" > "$tmp/hooks/opencode/drift-shape.ts"
 
 # the notes go to a file: with every host emptied they are long, and `echo | grep -q` would break the pipe
 "$js" "$tmp/tests/engine-names.mjs" "$tmp" > "$tmp/out.txt" 2>&1 || fail "engine-names failed on drift (it must only note it): $(cat "$tmp/out.txt")"
@@ -35,10 +36,23 @@ has 'is missing NotListedCopilotT1556' || fail "no note for the new hooks/copilo
 has 'notListedTestT1556' && fail "a host's tests/ folder was read: $(grep notListedTestT1556 "$tmp/out.txt")"
 has "drift-shape.ts reaches hooks/app/state in a way this script can't read" || fail "no note for an import shape the script can't read"
 has 'which no host imports any more' || fail "no note for the dropped host import"
-has 'is missing notListedEntryT1557' || fail "an import from hooks/engine.ts was not read"
-has 'exports useName, which no host' && fail "a name imported through hooks/engine.ts was noted as unused"
+has 'exports S, which no host imports' && fail "a name imported from hooks/engine.ts did not count as imported"
+
+# T-1559: a Claude Code host file that imports an engine file directly, not through hooks/engine.ts, fails
+printf "import { S } from '../app/state'\n" > "$tmp/hooks/claude/direct-probe.ts"
+"$js" "$tmp/tests/engine-names.mjs" "$tmp" > "$tmp/out.txt" 2>&1 && fail "a hooks/claude/ file importing hooks/app/state directly passed"
+has 'direct-probe.ts imports hooks/app/state directly' || fail "no reason for the direct import: $(cat "$tmp/out.txt")"
+rm "$tmp/hooks/claude/direct-probe.ts"
+# T-1557: the same for a Node host file and a Copilot CLI host file
+for p in "hosts/node/direct-probe.ts:../../hooks/app/state" "hooks/copilot/direct-probe.ts:../app/state"; do
+  f=${p%%:*}
+  printf "import { S } from '%s'\n" "${p#*:}" > "$tmp/$f"
+  "$js" "$tmp/tests/engine-names.mjs" "$tmp" > "$tmp/out.txt" 2>&1 && fail "a $f file importing hooks/app/state directly passed"
+  has "$f imports hooks/app/state directly" || fail "no reason for the direct import in $f: $(cat "$tmp/out.txt")"
+  rm "$tmp/$f"
+done
 
 # the shape of hooks/engine.ts itself still fails
 printf "\nconst x = 1\n" >> "$tmp/hooks/engine.ts"
 "$js" "$tmp/tests/engine-names.mjs" "$tmp" >/dev/null 2>&1 && fail "a non-re-export line in hooks/engine.ts passed"
-echo "engine-drift: drift is only noted (exit 0), in every host folder; a bad line in hooks/engine.ts still fails"
+echo "engine-drift: drift is only noted (exit 0), in every host folder; a direct engine import in hooks/claude/, hosts/node/ or hooks/copilot/ and a bad line in hooks/engine.ts still fail"
