@@ -26,6 +26,22 @@ test('health: stuck on a dropped, failed or missing task', () => {
   expect(text).toContain('T-9 waits on T-2, which is not on the board')
 })
 
+test('health: a todo task waiting on a backlog or paused task is stuck; a backlog one on a backlog task is not', () => {
+  for (const status of ['backlog', 'paused'] as const) {
+    const b = board([task('T-1', { status }), task('T-2', { after: ['T-1'] })])
+    expect(reasons(b)).toEqual(['stuck:T-2,T-1'])
+  }
+  expect(healthText(boardHealth(board([task('T-1', { status: 'backlog' }), task('T-2', { after: ['T-1'] })]), NOW))).toContain('which is in the backlog')
+  expect(reasons(board([task('T-1', { status: 'backlog' }), task('T-2', { status: 'backlog', after: ['T-1'] })]))).toEqual([])
+})
+
+test('health: a newer dropped, failed or backlog blocker is stuck, not starving', () => {
+  for (const status of ['dropped', 'failed', 'backlog'] as const) {
+    const b = board([task('T-1', { after: ['T-4'], created_at: iso(600), updated_at: iso(600), timeline: hist('waits on changed: nothing → T-2', 'waits on changed: T-2 → T-3', 'waits on changed: T-3 → T-4') }), task('T-4', { status })])
+    expect(reasons(b)).toEqual(['stuck:T-1,T-4'])
+  }
+})
+
 test('health: a dependency loop is found once', () => {
   const b = board([task('T-1', { after: ['T-2'] }), task('T-2', { after: ['T-1'] }), task('T-3', { after: ['T-1'] })])
   const f = boardHealth(b, NOW).filter(x => x.reason === 'loop')
