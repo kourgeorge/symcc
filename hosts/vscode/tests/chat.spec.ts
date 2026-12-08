@@ -1,0 +1,2706 @@
+// Visual and structural distinction between owner, lead, live turn, board note/error, and board news messages in the
+// extension chat stream, plus theme-token compliance of the chat stylesheet and rebuilt editor bundle.
+import { describe, expect, mock, test } from 'bun:test'
+import { readFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { ChatItem, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
+import { createWebviewStateStore, normalizeWebviewState } from '../extension/webview/state'
+import { TURN_START, addStep, turnSteps } from '../steps'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+
+type VNode = { type: unknown; props: Record<string, unknown> }
+type Renderable = VNode | string | number | boolean | null | undefined | Renderable[]
+
+const FRAGMENT = Symbol.for('symcc.test.fragment')
+
+function makeElement(type: unknown, props: Record<string, unknown> | null, key?: unknown): VNode {
+  return { type, props: { ...(props ?? {}), ...(key === undefined ? {} : { key }) } }
+}
+
+function escapeHtml(s: string): string {
+  return s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+}
+
+function renderToHtml(node: Renderable): string {
+  if (node == null || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return escapeHtml(String(node))
+  if (Array.isArray(node)) return node.map(renderToHtml).join('')
+  if (typeof node !== 'object' || !('type' in node)) return ''
+  const { type, props } = node
+  const children = props.children as Renderable
+  if (type === FRAGMENT) return renderToHtml(children)
+  if (typeof type === 'function') return renderToHtml((type as (p: Record<string, unknown>) => Renderable)(props))
+  if (typeof type !== 'string') return renderToHtml(children)
+  const attrs = Object.entries(props)
+    .filter(([k, v]) => k !== 'children' && k !== 'key' && v !== undefined && (v !== false || k.startsWith('aria-')) && typeof v !== 'function')
+    .map(([k, v]) => {
+      const name = k === 'className' ? 'class' : k
+      if (name.startsWith('aria-') && typeof v === 'boolean') return `${name}="${String(v)}"`
+      return v === true ? name : `${name}="${escapeHtml(String(v))}"`
+    })
+    .join(' ')
+  const open = attrs ? `<${type} ${attrs}>` : `<${type}>`
+  return `${open}${renderToHtml(children)}</${type}>`
+}
+
+type InputHistoryState = { index: number | null; draft: string; recalled: string | null }
+type InputHistoryStep = { handled: false; state: InputHistoryState } | { handled: true; state: InputHistoryState; text?: string; caret?: number }
+
+type ChatExports = {
+  LeadChat: (props: {
+    chat: ChatItem[]
+    news: PanelNews[]
+    lanes: PanelLane[]
+    busy: boolean
+    lead: PanelStep[]
+    ready: boolean
+    settings: LeadSettings
+    models: ModelInfo[]
+    slash: SlashItem[]
+    agents: { list: { id: string; name: string }[]; current: string }
+    onSay: (text: string, bad?: boolean) => void
+    onTask: (id: string) => void
+  }) => Renderable
+  ChatLine: (props: { c: ChatItem }) => Renderable
+  LiveTurn: (props: { steps: PanelStep[] }) => Renderable
+  NewsLine: (props: { n: PanelNews; lane?: PanelLane }) => Renderable
+  ReportResultBadge: (props: { result?: PanelReportResult; compact?: boolean }) => Renderable
+  workOf: (steps: readonly PanelStep[], answer?: string) => { work: PanelStep[]; said: string }
+  liveTurnSteps: (chat: readonly ChatItem[], lead: readonly PanelStep[]) => PanelStep[]
+  streamMessages: (chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number) => { metadata?: { custom?: Record<string, unknown> } }[]
+  INITIAL_INPUT_HISTORY: InputHistoryState
+  ownerHistory: (chat: readonly ChatItem[]) => string[]
+  stepInputHistory: (
+    state: InputHistoryState,
+    history: readonly string[],
+    input: { key: 'ArrowUp' | 'ArrowDown'; value: string; selectionStart: number; selectionEnd: number },
+  ) => InputHistoryStep
+  Composer: (props: {
+    ready: boolean
+    busy: boolean
+    settings: LeadSettings
+    models: ModelInfo[]
+    slash: SlashItem[]
+    agents: { list: { id: string; name: string }[]; current: string }
+    history: readonly string[]
+    draft?: string
+    onDraftChange?: (text: string) => void
+    queueNext: { current: boolean }
+    resetHistory: { current: (() => void) | null }
+    onSay: (text: string, bad?: boolean) => void
+  }) => Renderable
+}
+
+type TimelineExports = {
+  deriveTaskStages: (task: PanelTask, lane?: PanelLane) => {
+    nodes: { station: PanelStation; label: string; state: 'passed' | 'active' | 'waiting' | 'failed' | 'paused' | 'pending' | 'skipped' }[]
+    currentIndex: number
+    currentLabel: string
+    completedCount: number
+    totalCount: number
+    summary: string
+  }
+  stageShortLabel: (task: PanelTask, lane?: PanelLane) => string
+  taskConversationRefs: (taskId: string, chat: readonly ChatItem[]) => { key: string; who: ChatItem['who']; whoLabel: string; atMs: number; excerpt: string }[]
+  timelineEventsOf: (task: PanelTask, news?: readonly PanelNews[]) => PanelTimeline[]
+  TaskStatusStrip: (props: { view: PanelView; selectedTaskId: string | null; onSelectTask: (id: string) => void }) => Renderable
+  TaskTimelinePanel: (props: {
+    view: PanelView
+    chat: readonly ChatItem[]
+    steps: Record<string, PanelStep[]>
+    selectedTaskId: string | null
+    onSelectTask: (id: string) => void
+    onOpenBoard: (id: string) => void
+    onJumpChat?: (chatKey: string) => void
+    stacked?: boolean
+    timelineOpen?: boolean | null
+    onTimelineOpenChange?: (open: boolean) => void
+  }) => Renderable
+}
+
+let composerText = ''
+let runEffects = false
+let hookSlots: unknown[] | null = null
+let hookIndex = 0
+const setTextCalls: string[] = []
+const sendCalls: string[] = []
+const askCalls: Record<string, unknown>[] = []
+const tellCalls: Record<string, unknown>[] = []
+let lastOnNew: ((m: { content: { type: string; text?: string }[]; attachments?: unknown[] }) => Promise<void>) | undefined
+let loadedChat: Promise<ChatExports> | undefined
+let loadedTimeline: Promise<TimelineExports> | undefined
+
+function loadChat(): Promise<ChatExports> {
+  if (loadedChat) return loadedChat
+  loadedChat = (async () => {
+    const jsx = (type: unknown, props: Record<string, unknown> | null, key?: unknown) => makeElement(type, props, key)
+    const reactMock = {
+      Fragment: FRAGMENT,
+      createElement: (type: unknown, props: Record<string, unknown> | null, ...children: Renderable[]) =>
+        makeElement(type, { ...(props ?? {}), children: children.length <= 1 ? children[0] : children }),
+      createContext: <T,>(value: T) => ({ _currentValue: value, Provider: ({ children }: { children?: Renderable }) => children ?? null }),
+      useContext: <T,>(ctx: { _currentValue: T }) => ctx._currentValue,
+      useState: <T,>(init: T | (() => T)) => {
+        if (!hookSlots) return [typeof init === 'function' ? (init as () => T)() : init, () => undefined] as const
+        const idx = hookIndex++
+        if (!(idx in hookSlots)) hookSlots[idx] = typeof init === 'function' ? (init as () => T)() : init
+        const slots = hookSlots
+        const set = (next: T | ((prev: T) => T)) => {
+          slots[idx] = typeof next === 'function' ? (next as (prev: T) => T)(slots[idx] as T) : next
+        }
+        return [slots[idx] as T, set] as const
+      },
+      useEffect: (fn: () => void) => {
+        if (runEffects) fn()
+      },
+      useLayoutEffect: () => undefined,
+      useMemo: <T,>(fn: () => T) => fn(),
+      useCallback: <T,>(fn: T) => fn,
+      useRef: <T,>(current: T) => ({ current }),
+      useId: () => 'test-id',
+      memo: <T,>(fn: T) => fn,
+    }
+    const jsxRuntime = { Fragment: FRAGMENT, jsx, jsxs: jsx, jsxDEV: jsx }
+    const passthrough = (tag: string) => (props: Record<string, unknown>) => makeElement(tag, props)
+    const triggerPopover = Object.assign(passthrough('div'), { Action: passthrough('div') })
+    const assistantUiMock = {
+      ActionBarPrimitive: { Root: passthrough('div'), Copy: passthrough('button') },
+      AssistantRuntimeProvider: ({ children }: { children?: Renderable }) => children ?? null,
+      ComposerPrimitive: {
+        Root: passthrough('form'),
+        Input: passthrough('textarea'),
+        Send: passthrough('button'),
+        Attachments: passthrough('div'),
+        AddAttachment: passthrough('button'),
+        TriggerPopoverRoot: passthrough('div'),
+        TriggerPopover: triggerPopover,
+        TriggerPopoverItems: passthrough('div'),
+        TriggerPopoverItem: passthrough('button'),
+      },
+      MessagePrimitive: { Root: passthrough('article') },
+      ThreadPrimitive: { Root: passthrough('div'), Viewport: passthrough('div'), Messages: passthrough('div') },
+      useAui: () => ({
+        composer: () => ({
+          setText: (text: string) => {
+            composerText = text
+            setTextCalls.push(text)
+          },
+          getState: () => ({ text: composerText }),
+          send: () => {
+            const text = composerText
+            sendCalls.push(text)
+            if (lastOnNew) {
+              composerText = ''
+              void lastOnNew({ content: [{ type: 'text', text }], attachments: [] })
+            }
+          },
+        }),
+      }),
+      useAuiState: (sel: (s: { message: { isCopied: boolean }; composer: { text: string; attachments: unknown[] } }) => unknown) =>
+        sel({ message: { isCopied: false }, composer: { text: composerText, attachments: [] } }),
+      useExternalStoreRuntime: (opts: { onNew?: (m: { content: { type: string; text?: string }[]; attachments?: unknown[] }) => Promise<void> }) => {
+        lastOnNew = opts.onNew
+        return {}
+      },
+    }
+    const markdownMock = {
+      default: ({ children }: { children?: Renderable }) => makeElement('div', { className: 'md-content', children }),
+    }
+    const bridgeMock = {
+      ask: async (msg: Record<string, unknown>) => {
+        askCalls.push(msg)
+        return undefined
+      },
+      tell: (msg: Record<string, unknown>) => {
+        tellCalls.push(msg)
+      },
+      onMessage: () => () => undefined,
+      getDraft: () => '',
+      setDraft: () => undefined,
+      getSelectedTask: () => null,
+      setSelectedTask: () => undefined,
+      getTimelineOpen: () => null,
+      setTimelineOpen: () => undefined,
+      surface: 'panel' as const,
+    }
+    const uiMock = {
+      Badge: passthrough('span'),
+      Button: passthrough('button'),
+      Collapsible: passthrough('section'),
+      ProgressRing: passthrough('span'),
+      TabHeader: passthrough('button'),
+      TabPanel: passthrough('div'),
+      Tabs: passthrough('div'),
+      Textarea: passthrough('textarea'),
+      Textfield: passthrough('input'),
+      ToolbarButton: passthrough('button'),
+      Checkbox: passthrough('input'),
+      Option: passthrough('option'),
+      SingleSelect: passthrough('select'),
+      markCodicons: () => undefined,
+      focusMe: () => undefined,
+      valueOf: (e: { target: { value?: string } | null }) => e.target?.value ?? '',
+    }
+    mock.module('react', () => reactMock)
+    mock.module('react/jsx-runtime', () => jsxRuntime)
+    mock.module('react/jsx-dev-runtime', () => jsxRuntime)
+    mock.module('@assistant-ui/react', () => assistantUiMock)
+    mock.module('react-markdown', () => markdownMock)
+    mock.module('remark-gfm', () => ({ default: () => undefined }))
+    mock.module(resolve(root, 'hosts/vscode/extension/webview/bridge.ts'), () => bridgeMock)
+    mock.module(resolve(root, 'hosts/vscode/extension/webview/ui.ts'), () => uiMock)
+    const chatPath = resolve(root, 'hosts/vscode/extension/webview/chat.tsx')
+    return (await import(chatPath)) as ChatExports
+  })()
+  return loadedChat
+}
+
+type AppExports = {
+  Board: (props: { view: PanelView; steps: Record<string, PanelStep[]>; focus: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  TaskRow: (props: { task: PanelTask; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; focus: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  NeedItem: (props: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  NeedBody: (props: { need: PanelNeed; task?: PanelTask; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; selected?: boolean; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  matchesTaskFilter: (t: PanelTask, filter: string) => boolean
+}
+
+type SidebarExports = {
+  Needs: (props: { view: PanelView }) => Renderable
+  Running: (props: { view: PanelView }) => Renderable
+}
+
+let loadedViews: Promise<{ chat: ChatExports; app: AppExports; sidebar: SidebarExports }> | undefined
+function loadViews() {
+  if (loadedViews) return loadedViews
+  loadedViews = (async () => {
+    const chat = await loadChat()
+    const app = (await import(resolve(root, 'hosts/vscode/extension/webview/App.tsx'))) as AppExports
+    const sidebar = (await import(resolve(root, 'hosts/vscode/extension/webview/sidebar.tsx'))) as SidebarExports
+    return { chat, app, sidebar }
+  })()
+  return loadedViews
+}
+
+function loadTimeline(): Promise<TimelineExports> {
+  if (loadedTimeline) return loadedTimeline
+  loadedTimeline = (async () => {
+    await loadChat()
+    return (await import(resolve(root, 'hosts/vscode/extension/webview/timeline.tsx'))) as TimelineExports
+  })()
+  return loadedTimeline
+}
+
+/** Find any raw colour literals in CSS that are not inside a var(--vscode-..., <fallback>) fallback argument. */
+function unThemedColourLiterals(css: string): string[] {
+  const noComments = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const colorRe = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\([^)]*\)/g
+  const bad: string[] = []
+  for (const m of noComments.matchAll(colorRe)) {
+    const idx = m.index ?? 0
+    // Walk backwards to find the nearest enclosing var(...) that has not yet closed before idx.
+    let depth = 0
+    let insideVsCodeVarFallback = false
+    for (let i = idx - 1; i >= 0; i--) {
+      const ch = noComments[i]
+      if (ch === ')') depth++
+      else if (ch === '(') {
+        if (depth === 0) {
+          const before = noComments.slice(Math.max(0, i - 3), i)
+          if (before === 'var') {
+            const inside = noComments.slice(i + 1, idx)
+            if (/^\s*--vscode-[A-Za-z0-9-]+\s*,/.test(inside)) {
+              insideVsCodeVarFallback = true
+              break
+            }
+          }
+        } else {
+          depth--
+        }
+      }
+    }
+    if (!insideVsCodeVarFallback) bad.push(m[0])
+  }
+  return bad
+}
+
+describe("T-4: the lead's running turn in the stream", () => {
+  test("shows only its own steps, never the turn before's, though every step and line has the same time; it shows while the lead is busy, a note in the turn (a retry) too, and goes with the turn's end", async () => {
+    const { streamMessages, LiveTurn } = await loadChat()
+    const atMs = Date.UTC(2026, 3, 10, 14, 5)
+    const s = (more: Omit<PanelStep, 'atMs'>): PanelStep => ({ ...more, atMs }) as PanelStep
+    const first = [s(TURN_START), s({ kind: 'tool', tool: 'read', callId: 'r1', status: 'completed', text: 'src/first.ts' }), s({ kind: 'text', text: 'Turn one answer.' })]
+    let lead: PanelStep[] = []
+    for (const x of [...first, s(TURN_START), s({ kind: 'text', text: 'Checking the tests.' }), s({ kind: 'tool', tool: 'shell', callId: 'c2', status: 'running', text: 'npm test' })]) lead = addStep(lead, x)
+    const chat: ChatItem[] = [
+      { key: 'o1', who: 'owner', text: 'first', atMs },
+      { key: 'l1', who: 'lead', text: 'Turn one answer.', atMs, steps: turnSteps(first) },
+      { key: 'o2', who: 'owner', text: 'second', atMs },
+      { key: 'n1', who: 'note', text: "The agent service cut the lead's turn off (HTTP 504).", atMs },
+    ]
+    const rows = (busy: boolean) => streamMessages(chat, [], [], busy, turnSteps(lead), atMs).map(m => m.metadata!.custom as { kind: string; steps?: PanelStep[] })
+
+    const live = rows(true).filter(r => r.kind === 'live')
+    expect(live.length).toBe(1)
+    expect(rows(true).at(-1)!.kind).toBe('live')
+    expect(live[0]!.steps!.map(x => x.text)).toEqual(['Checking the tests.', 'npm test'])
+    const html = renderToHtml(LiveTurn({ steps: live[0]!.steps! }))
+    expect(html).toContain('npm test')
+    expect(html).not.toContain('Turn one answer.')
+    expect(html).not.toContain('src/first.ts')
+    expect(rows(false).some(r => r.kind === 'live')).toBe(false)
+  })
+})
+
+describe('extension chat visual distinction', () => {
+  test('renders distinct speaker headers, avatars, roles and classes for owner, lead, live, note, error, and board news', async () => {
+    const { ChatLine, LiveTurn, NewsLine } = await loadChat()
+    const atMs = Date.UTC(2026, 3, 10, 14, 5)
+
+    const ownerHtml = renderToHtml(ChatLine({ c: { key: 'c1', who: 'owner', text: 'Ship T-42 today', sent: 'steered', atMs } }))
+    expect(ownerHtml).toContain('class="msg owner"')
+    expect(ownerHtml).toContain('data-role="owner"')
+    expect(ownerHtml).toContain('class="bubble"')
+    expect(ownerHtml).toContain('class="msg-head"')
+    expect(ownerHtml).toContain('class="msg-avatar"')
+    expect(ownerHtml).toContain('codicon-account')
+    expect(ownerHtml).toContain('<span class="msg-who">You</span>')
+    expect(ownerHtml).toContain('class="msg-body"')
+    expect(ownerHtml).toContain("Went into the lead&#39;s running turn".replace('&#39;', "'"))
+
+    const leadHtml = renderToHtml(ChatLine({ c: { key: 'c2', who: 'lead', text: 'Done with T-42.', model: 'Composer 2.5', atMs } }))
+    expect(leadHtml).toContain('class="msg lead"')
+    expect(leadHtml).toContain('data-role="lead"')
+    expect(leadHtml).not.toContain('class="bubble"')
+    expect(leadHtml).toContain('class="msg-head"')
+    expect(leadHtml).toContain('class="msg-avatar"')
+    expect(leadHtml).toContain('class="mark"')
+    expect(leadHtml).toContain('<span class="msg-who">Lead</span>')
+    expect(leadHtml).toContain('<span class="msg-meta">Composer 2.5</span>')
+    expect(leadHtml).toContain('class="msg-body"')
+
+    const liveHtml = renderToHtml(LiveTurn({ steps: [{ atMs, kind: 'tool', tool: 'read', callId: 'r1', status: 'running', text: 'src/a.ts' }] }))
+    expect(liveHtml).toContain('class="msg lead live"')
+    expect(liveHtml).toContain('data-role="lead"')
+    expect(liveHtml).toContain('class="msg-head"')
+    expect(liveHtml).toContain('<span class="msg-who">Lead</span>')
+    expect(liveHtml).toContain('<span class="msg-meta">working</span>')
+    expect(liveHtml).toContain('class="msg-body"')
+
+    const noteHtml = renderToHtml(ChatLine({ c: { key: 'c3', who: 'note', text: 'Running (1)', atMs } }))
+    expect(noteHtml).toContain('class="msg note"')
+    expect(noteHtml).toContain('data-role="note"')
+    expect(noteHtml).not.toContain('role="alert"')
+    expect(noteHtml).toContain('class="note-head"')
+    expect(noteHtml).toContain('codicon-info')
+    expect(noteHtml).toContain('<span class="note-who">Board</span>')
+    expect(noteHtml).toContain('class="note-body"')
+
+    const errorHtml = renderToHtml(ChatLine({ c: { key: 'c4', who: 'error', text: 'Runner offline', atMs } }))
+    expect(errorHtml).toContain('class="msg error"')
+    expect(errorHtml).toContain('data-role="error"')
+    expect(errorHtml).toContain('role="alert"')
+    expect(errorHtml).toContain('class="note-head"')
+    expect(errorHtml).toContain('codicon-error')
+    expect(errorHtml).toContain('<span class="note-who">Error</span>')
+    expect(errorHtml).toContain('Runner offline')
+
+    const newsHtml = renderToHtml(
+      NewsLine({
+        n: { key: 'n1', task: 'T-42', title: 'CSV export', tone: 'good', kind: 'merged', text: 'merged', atMs },
+        lane: { id: 'T-42', title: 'CSV export', kind: '', stations: ['work', 'done'], at: 1, skipped: [], sinceMs: atMs, tryNo: 1, tries: 3, agent: false, tokens: 12_000 },
+      }),
+    )
+    expect(newsHtml).toContain('class="news good"')
+    expect(newsHtml).toContain('data-role="board"')
+    expect(newsHtml).toContain('codicon-git-merge')
+    expect(newsHtml).toContain('T-42')
+    expect(newsHtml).toContain('first try')
+  })
+
+  test('styles.css uses only --vscode-* theme tokens and separates owner, lead, note/error, and board news visually', async () => {
+    const css = await readFile(resolve(root, 'hosts/vscode/extension/webview/styles.css'), 'utf8')
+    expect(unThemedColourLiterals(css)).toEqual([])
+
+    // Owner bubble uses reliable theme-backed tint + focus accent + HC contrast border rather than faint requestBackground alone
+    expect(css).toMatch(/--chat-owner-bg:\s*var\(--vscode-chat-requestBubbleBackground,\s*color-mix\(in srgb,\s*var\(--vscode-editor-selectionBackground,/)
+    expect(css).toMatch(/--chat-owner-border:\s*var\(--vscode-contrastBorder,/)
+    expect(css).toMatch(/--chat-avatar-bg:\s*var\(--vscode-chat-avatarBackground,/)
+    expect(css).toMatch(/--chat-avatar-fg:\s*var\(--vscode-chat-avatarForeground,/)
+
+    expect(css).toMatch(/\.bubble\s*\{[^}]*background:\s*var\(--chat-owner-bg\);[^}]*border:\s*1px solid var\(--chat-owner-border\);[^}]*border-left:\s*3px solid var\(--focus\);/s)
+    expect(css).toMatch(/\.msg\.owner \.msg-avatar\s*\{[^}]*background:\s*var\(--vscode-button-background,/s)
+    expect(css).toMatch(/\.msg\.lead \.msg-avatar\s*\{[^}]*background:\s*var\(--chat-avatar-bg\);/s)
+    expect(css).toMatch(/\.note-line\s*\{[^}]*background:\s*var\(--side\);[^}]*border-left:\s*2px solid var\(--dim\);/s)
+    expect(css).toMatch(/\.msg\.error \.note-line\s*\{[^}]*border-left-color:\s*var\(--bad\);/s)
+    expect(css).toMatch(/\.news\s*\{[^}]*background:\s*var\(--side\);[^}]*border-left:\s*2px solid var\(--vscode-contrastBorder,\s*var\(--line\)\);/s)
+  })
+
+  test('preview fixture shows all message kinds and editor bundle is in sync', async () => {
+    const [fake, builtCss, builtJs] = await Promise.all([
+      readFile(resolve(root, 'hosts/vscode/extension/preview/fake.ts'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.js'), 'utf8'),
+    ])
+    for (const who of ["who: 'owner'", "who: 'lead'", "who: 'note'", "who: 'error'"]) expect(fake).toContain(who)
+    expect(fake).toContain("sent: 'steered'")
+    expect(fake).toContain("tone: 'good'")
+    expect(fake).toContain("tone: 'bad'")
+
+    expect(builtCss).toContain('--chat-owner-bg')
+    expect(builtCss).toContain('.msg-avatar')
+    expect(builtCss).toContain('.note-who')
+    expect(builtCss).toContain('.task-strip')
+    expect(builtCss).toContain('.stage-stepper')
+    expect(builtCss).toContain('.vtimeline')
+    expect(builtJs).toContain('data-role')
+    expect(builtJs).toContain('msg-avatar')
+    expect(builtJs).toContain('note-who')
+    expect(builtJs).toContain('Task timeline')
+    expect(builtJs).toContain('Open on Board')
+    expect(fake).toContain('getState')
+    expect(fake).toContain('setState')
+  })
+})
+
+function findVNode(node: Renderable, match: (v: VNode) => boolean): VNode | undefined {
+  if (node == null || typeof node !== 'object') return undefined
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findVNode(child, match)
+      if (found) return found
+    }
+    return undefined
+  }
+  if (!('type' in node)) return undefined
+  if (match(node)) return node
+  if (typeof node.type === 'function') return findVNode((node.type as (p: Record<string, unknown>) => Renderable)(node.props), match)
+  return findVNode(node.props.children as Renderable, match)
+}
+
+describe('extension chat input history navigation', () => {
+  test('ownerHistory keeps only non-empty submitted owner messages in chronological order without consecutive duplicates', async () => {
+    const { ownerHistory } = await loadChat()
+    const chat: ChatItem[] = [
+      { key: '1', who: 'owner', text: 'First prompt', atMs: 1 },
+      { key: '2', who: 'lead', text: 'Lead reply', atMs: 2 },
+      { key: '3', who: 'note', text: 'Board note', atMs: 3 },
+      { key: '4', who: 'error', text: 'Error note', atMs: 4 },
+      { key: '5', who: 'owner', text: '   ', atMs: 5 },
+      { key: '6', who: 'owner', text: 'Second prompt', atMs: 6 },
+      { key: '7', who: 'owner', text: 'Second prompt', atMs: 7 },
+      { key: '8', who: 'owner', text: 'First prompt', atMs: 8 },
+    ]
+    expect(ownerHistory(chat)).toEqual(['First prompt', 'Second prompt', 'First prompt'])
+  })
+
+  test('traverses history up/down from empty input and clamps at oldest and newest boundaries', async () => {
+    const { INITIAL_INPUT_HISTORY, stepInputHistory } = await loadChat()
+    const history = ['first', 'second', 'third']
+
+    // Empty history is a no-op
+    expect(stepInputHistory(INITIAL_INPUT_HISTORY, [], { key: 'ArrowUp', value: '', selectionStart: 0, selectionEnd: 0 }).handled).toBe(false)
+    expect(stepInputHistory(INITIAL_INPUT_HISTORY, history, { key: 'ArrowDown', value: '', selectionStart: 0, selectionEnd: 0 }).handled).toBe(false)
+
+    // Walk newest -> oldest
+    const s1 = stepInputHistory(INITIAL_INPUT_HISTORY, history, { key: 'ArrowUp', value: '', selectionStart: 0, selectionEnd: 0 })
+    expect(s1).toMatchObject({ handled: true, text: 'third', caret: 5, state: { index: 2, draft: '', recalled: 'third' } })
+
+    const s2 = stepInputHistory(s1.state, history, { key: 'ArrowUp', value: 'third', selectionStart: 5, selectionEnd: 5 })
+    expect(s2).toMatchObject({ handled: true, text: 'second', caret: 6, state: { index: 1, draft: '', recalled: 'second' } })
+
+    const s3 = stepInputHistory(s2.state, history, { key: 'ArrowUp', value: 'second', selectionStart: 6, selectionEnd: 6 })
+    expect(s3).toMatchObject({ handled: true, text: 'first', caret: 5, state: { index: 0, draft: '', recalled: 'first' } })
+
+    // Oldest boundary stays clamped at index 0 without replacing text
+    const sOldest = stepInputHistory(s3.state, history, { key: 'ArrowUp', value: 'first', selectionStart: 5, selectionEnd: 5 })
+    expect(sOldest).toEqual({ handled: true, state: { index: 0, draft: '', recalled: 'first' } })
+
+    // Walk oldest -> newest -> empty draft
+    const s4 = stepInputHistory(sOldest.state, history, { key: 'ArrowDown', value: 'first', selectionStart: 5, selectionEnd: 5 })
+    expect(s4).toMatchObject({ handled: true, text: 'second', caret: 6, state: { index: 1, draft: '', recalled: 'second' } })
+
+    const s5 = stepInputHistory(s4.state, history, { key: 'ArrowDown', value: 'second', selectionStart: 6, selectionEnd: 6 })
+    expect(s5).toMatchObject({ handled: true, text: 'third', caret: 5, state: { index: 2, draft: '', recalled: 'third' } })
+
+    const s6 = stepInputHistory(s5.state, history, { key: 'ArrowDown', value: 'third', selectionStart: 5, selectionEnd: 5 })
+    expect(s6).toEqual({ handled: true, text: '', caret: 0, state: INITIAL_INPUT_HISTORY })
+
+    // Newest boundary after restoring draft is inert
+    const sAfter = stepInputHistory(s6.state, history, { key: 'ArrowDown', value: '', selectionStart: 0, selectionEnd: 0 })
+    expect(sAfter).toEqual({ handled: false, state: INITIAL_INPUT_HISTORY })
+  })
+
+  test('preserves and restores an in-progress draft, and resets browsing if a recalled entry is edited', async () => {
+    const { INITIAL_INPUT_HISTORY, stepInputHistory } = await loadChat()
+    const history = ['Add CSV export', 'Retry T-40']
+    const draft = 'Work in progress'
+
+    const s1 = stepInputHistory(INITIAL_INPUT_HISTORY, history, { key: 'ArrowUp', value: draft, selectionStart: draft.length, selectionEnd: draft.length })
+    expect(s1).toMatchObject({ handled: true, text: 'Retry T-40', state: { index: 1, draft, recalled: 'Retry T-40' } })
+
+    const s2 = stepInputHistory(s1.state, history, { key: 'ArrowUp', value: 'Retry T-40', selectionStart: 10, selectionEnd: 10 })
+    expect(s2).toMatchObject({ handled: true, text: 'Add CSV export', state: { index: 0, draft, recalled: 'Add CSV export' } })
+
+    const s3 = stepInputHistory(s2.state, history, { key: 'ArrowDown', value: 'Add CSV export', selectionStart: 14, selectionEnd: 14 })
+    expect(s3).toMatchObject({ handled: true, text: 'Retry T-40', state: { index: 1, draft, recalled: 'Retry T-40' } })
+
+    const restored = stepInputHistory(s3.state, history, { key: 'ArrowDown', value: 'Retry T-40', selectionStart: 10, selectionEnd: 10 })
+    expect(restored).toEqual({ handled: true, text: draft, caret: draft.length, state: INITIAL_INPUT_HISTORY })
+
+    // Editing a recalled entry exits history mode so ArrowDown will not discard the edit
+    const editedDown = stepInputHistory(s1.state, history, { key: 'ArrowDown', value: 'Retry T-40 now', selectionStart: 14, selectionEnd: 14 })
+    expect(editedDown).toEqual({ handled: false, state: INITIAL_INPUT_HISTORY })
+  })
+
+  test('preserves normal multiline cursor movement and selection behavior', async () => {
+    const { INITIAL_INPUT_HISTORY, stepInputHistory } = await loadChat()
+    const history = ['first', 'line one\nline two', 'third']
+
+    // Multiline draft with caret on line 2: ArrowUp must move caret to line 1, not recall history
+    const multilineDraft = 'draft line 1\ndraft line 2'
+    const upOnLine2 = stepInputHistory(INITIAL_INPUT_HISTORY, history, { key: 'ArrowUp', value: multilineDraft, selectionStart: 18, selectionEnd: 18 })
+    expect(upOnLine2.handled).toBe(false)
+
+    // Non-collapsed selection never hijacks ArrowUp/ArrowDown
+    const withSelection = stepInputHistory(INITIAL_INPUT_HISTORY, history, { key: 'ArrowUp', value: 'draft', selectionStart: 0, selectionEnd: 3 })
+    expect(withSelection.handled).toBe(false)
+
+    // Recalling a multiline entry via ArrowUp places caret at end of line 1
+    const s1 = stepInputHistory(INITIAL_INPUT_HISTORY, history, { key: 'ArrowUp', value: '', selectionStart: 0, selectionEnd: 0 })
+    const s2 = stepInputHistory(s1.state, history, { key: 'ArrowUp', value: 'third', selectionStart: 5, selectionEnd: 5 })
+    expect(s2).toMatchObject({ handled: true, text: 'line one\nline two', caret: 8 })
+
+    // On line 1 of the multiline entry, ArrowDown yields to normal multiline cursor movement
+    const downOnLine1 = stepInputHistory(s2.state, history, { key: 'ArrowDown', value: 'line one\nline two', selectionStart: 8, selectionEnd: 8 })
+    expect(downOnLine1.handled).toBe(false)
+
+    // On line 1 of the multiline entry, ArrowUp continues stepping to older history
+    const upOnLine1 = stepInputHistory(s2.state, history, { key: 'ArrowUp', value: 'line one\nline two', selectionStart: 8, selectionEnd: 8 })
+    expect(upOnLine1).toMatchObject({ handled: true, text: 'first', caret: 5 })
+
+    // Stepping back down into a multiline entry places caret on the last line
+    const downToMulti = stepInputHistory(upOnLine1.state, history, { key: 'ArrowDown', value: 'first', selectionStart: 5, selectionEnd: 5 })
+    expect(downToMulti).toMatchObject({ handled: true, text: 'line one\nline two', caret: 17 })
+
+    // On line 2 of the multiline entry, ArrowUp yields to normal cursor movement, while ArrowDown steps forward
+    const upFromLine2 = stepInputHistory(downToMulti.state, history, { key: 'ArrowUp', value: 'line one\nline two', selectionStart: 17, selectionEnd: 17 })
+    expect(upFromLine2.handled).toBe(false)
+    const downFromLine2 = stepInputHistory(downToMulti.state, history, { key: 'ArrowDown', value: 'line one\nline two', selectionStart: 17, selectionEnd: 17 })
+    expect(downFromLine2).toMatchObject({ handled: true, text: 'third', caret: 5 })
+  })
+
+  test('Composer wires ArrowUp/ArrowDown to composer text, yields to slash popover/IME/modifiers, and resets on submit', async () => {
+    const { Composer } = await loadChat()
+    composerText = ''
+    setTextCalls.length = 0
+    const resetHistory = { current: null as (() => void) | null }
+    const tree = Composer({
+      ready: true,
+      busy: false,
+      settings: { mode: 'agent' },
+      models: [],
+      slash: [],
+      agents: { list: [], current: 'cursor' },
+      history: ['older ask', 'latest ask'],
+      queueNext: { current: false },
+      resetHistory,
+      onSay: () => undefined,
+    })
+    const inputNode = findVNode(tree, v => v.type === 'textarea' && v.props.id === 'composer')
+    expect(inputNode).toBeDefined()
+    const onKeyDown = inputNode!.props.onKeyDown as (e: Record<string, unknown>) => void
+
+    let caret = 0
+    let slashOpen = false
+    const press = (key: string, opts: { value?: string; start?: number; end?: number; shiftKey?: boolean; isComposing?: boolean; ariaControls?: string } = {}) => {
+      const val = opts.value ?? composerText
+      const start = opts.start ?? caret
+      const end = opts.end ?? start
+      let prevented = false
+      const textarea = {
+        value: val,
+        selectionStart: start,
+        selectionEnd: end,
+        setSelectionRange: (s: number) => {
+          caret = s
+        },
+        closest: () => ({ querySelector: () => (slashOpen ? {} : null) }),
+        getAttribute: (name: string) => (name === 'aria-controls' ? (opts.ariaControls ?? null) : null),
+      }
+      onKeyDown({
+        key,
+        defaultPrevented: false,
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: opts.shiftKey ?? false,
+        nativeEvent: { isComposing: opts.isComposing ?? false },
+        currentTarget: textarea,
+        preventDefault: () => {
+          prevented = true
+        },
+      })
+      return prevented
+    }
+
+    // Yield when slash popover is open, during IME composition, or with Shift held
+    slashOpen = true
+    expect(press('ArrowUp', { value: '/', start: 1 })).toBe(false)
+    slashOpen = false
+    expect(press('ArrowUp', { value: '/', start: 1, ariaControls: 'slash-menu' })).toBe(false)
+    expect(press('ArrowUp', { value: '', start: 0, isComposing: true })).toBe(false)
+    expect(press('ArrowUp', { value: '', start: 0, shiftKey: true })).toBe(false)
+    expect(setTextCalls).toEqual([])
+
+    // Recall latest -> older -> restore draft
+    composerText = 'in progress'
+    caret = composerText.length
+    expect(press('ArrowUp')).toBe(true)
+    expect(composerText).toBe('latest ask')
+    expect(caret).toBe('latest ask'.length)
+
+    expect(press('ArrowUp')).toBe(true)
+    expect(composerText).toBe('older ask')
+
+    expect(press('ArrowDown')).toBe(true)
+    expect(composerText).toBe('latest ask')
+
+    expect(press('ArrowDown')).toBe(true)
+    expect(composerText).toBe('in progress')
+
+    // Resetting history (as on submit) starts the next ArrowUp back at the newest entry
+    expect(press('ArrowUp')).toBe(true)
+    expect(press('ArrowUp')).toBe(true)
+    expect(composerText).toBe('older ask')
+    resetHistory.current?.()
+    composerText = ''
+    caret = 0
+    expect(press('ArrowUp')).toBe(true)
+    expect(composerText).toBe('latest ask')
+  })
+})
+
+describe('extension chat draft persistence across tab switches and webview recreation', () => {
+  test('webview state store persists draft and selectedTask across webview disposal/recreation and handles corrupt/throwing APIs', () => {
+    let persisted: unknown = undefined
+    const hostApi = {
+      getState: <T,>() => persisted as T | undefined,
+      setState: <T,>(next: T) => {
+        persisted = next
+        return next
+      },
+    }
+
+    // First webview instance: type a draft, select a task, and collapse Task timeline before switching to Board
+    const store1 = createWebviewStateStore(hostApi)
+    expect(store1.getDraft()).toBe('')
+    expect(store1.getSelectedTask()).toBeNull()
+    expect(store1.getTimelineOpen()).toBeNull()
+    store1.setDraft('Keep this draft while checking Board')
+    store1.setSelectedTask('T-45')
+    store1.setTimelineOpen(false)
+    expect(store1.get()).toEqual({ draft: 'Keep this draft while checking Board', selectedTask: 'T-45', timelineOpen: false })
+
+    // Second webview instance (webview disposed and recreated by VS Code): hydrates prior state
+    const store2 = createWebviewStateStore(hostApi)
+    expect(store2.getDraft()).toBe('Keep this draft while checking Board')
+    expect(store2.getSelectedTask()).toBe('T-45')
+    expect(store2.getTimelineOpen()).toBe(false)
+
+    // Clearing draft on submit keeps selectedTask and timelineOpen intact
+    store2.setDraft('')
+    expect(store2.get()).toEqual({ draft: '', selectedTask: 'T-45', timelineOpen: false })
+
+    // Malformed persisted payload normalizes safely
+    expect(normalizeWebviewState(null)).toEqual({})
+    expect(normalizeWebviewState({ draft: 123, selectedTask: '   ', timelineOpen: 'yes' })).toEqual({ selectedTask: null })
+    expect(normalizeWebviewState({ draft: 'ok', selectedTask: 'T-7', timelineOpen: false })).toEqual({ draft: 'ok', selectedTask: 'T-7', timelineOpen: false })
+    expect(normalizeWebviewState({ timelineOpen: true })).toEqual({ timelineOpen: true })
+    expect(normalizeWebviewState({ timelineOpen: null })).toEqual({ timelineOpen: null })
+
+    // Throwing host getState/setState never crashes and falls back to in-memory mirror
+    const brokenStore = createWebviewStateStore({
+      getState: () => {
+        throw new Error('denied')
+      },
+      setState: () => {
+        throw new Error('quota')
+      },
+    })
+    brokenStore.setDraft('safe in memory')
+    expect(brokenStore.getDraft()).toBe('safe in memory')
+  })
+
+  test('Composer hydrates a persisted draft on mount without clobbering it, syncs history navigation, clears on submit, and omits the keyboard hint footer', async () => {
+    const { Composer, ChatLine } = await loadChat()
+    const draftUpdates: string[] = []
+    composerText = ''
+    setTextCalls.length = 0
+    const resetHistory = { current: null as (() => void) | null }
+
+    // Simulate returning from Board tab (or webview recreation) with a saved draft while assistant-ui starts empty
+    runEffects = true
+    let tree: Renderable
+    try {
+      tree = Composer({
+        ready: true,
+        busy: false,
+        settings: { mode: 'agent' },
+        models: [],
+        slash: [],
+        agents: { list: [], current: 'cursor' },
+        history: ['prior message'],
+        draft: 'Unsent draft text',
+        onDraftChange: text => draftUpdates.push(text),
+        queueNext: { current: false },
+        resetHistory,
+        onSay: () => undefined,
+      })
+    } finally {
+      runEffects = false
+    }
+
+    // Hydrated into assistant-ui composer text and never overwritten with ''
+    expect(composerText).toBe('Unsent draft text')
+    expect(setTextCalls).toEqual(['Unsent draft text'])
+    expect(draftUpdates).toEqual([])
+
+    // No keyboard instruction footer under the composer
+    const composerHtml = renderToHtml(tree)
+    expect(composerHtml).not.toContain('composer-hint')
+    expect(composerHtml).not.toContain('Enter sends')
+    expect(composerHtml).not.toContain('Shift+Enter')
+    expect(composerHtml).not.toContain('prior messages')
+
+    // ArrowUp recalls prior message and persists it; ArrowDown restores the unsent draft
+    const inputNode = findVNode(tree, v => v.type === 'textarea' && v.props.id === 'composer')
+    const onKeyDown = inputNode!.props.onKeyDown as (e: Record<string, unknown>) => void
+    const triggerKey = (key: 'ArrowUp' | 'ArrowDown') =>
+      onKeyDown({
+        key,
+        defaultPrevented: false,
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        nativeEvent: { isComposing: false },
+        currentTarget: {
+          value: composerText,
+          selectionStart: composerText.length,
+          selectionEnd: composerText.length,
+          setSelectionRange: () => undefined,
+          closest: () => ({ querySelector: () => null }),
+          getAttribute: () => null,
+        },
+        preventDefault: () => undefined,
+      })
+
+    triggerKey('ArrowUp')
+    expect(composerText).toBe('prior message')
+    expect(draftUpdates.at(-1)).toBe('prior message')
+
+    triggerKey('ArrowDown')
+    expect(composerText).toBe('Unsent draft text')
+    expect(draftUpdates.at(-1)).toBe('Unsent draft text')
+
+    // Submit reset clears the persisted draft
+    resetHistory.current?.()
+    expect(draftUpdates.at(-1)).toBe('')
+
+    // Chat lines expose data-chat-key for timeline conversation jump links and clickable task refs in errors
+    const errHtml = renderToHtml(ChatLine({ c: { key: 'err-40', who: 'error', text: 'Runner failed on T-40.', atMs: 1_732_356_000_000 } }))
+    expect(errHtml).toContain('data-chat-key="err-40"')
+    expect(errHtml).toContain('class="task-ref"')
+    expect(errHtml).toContain('T-40')
+  })
+})
+
+function sampleTask(id: string, status: PanelTask['status'], word: string, more: Partial<PanelTask> = {}): PanelTask {
+  return {
+    id,
+    title: `Task ${id}`,
+    status,
+    word,
+    kind: 'feature',
+    role: 'general',
+    attempts: 1,
+    needsYou: status === 'review' || status === 'waiting' || status === 'failed',
+    actions: [],
+    sessions: [],
+    ...more,
+  }
+}
+
+function sampleLane(id: string, at: number, more: Partial<PanelLane> = {}): PanelLane {
+  return {
+    id,
+    title: `Task ${id}`,
+    kind: 'feature',
+    stations: ['work', 'check', 'queue', 'tests', 'done'],
+    at,
+    skipped: [],
+    sinceMs: Date.now() - 120_000,
+    tryNo: 1,
+    tries: 3,
+    agent: at === 0 || at === 1,
+    ...more,
+  }
+}
+
+describe('extension task timeline, stage stepper, conversation context, and accessibility', () => {
+  test('deriveTaskStages maps active lanes, merged lanes, failed tests/checker, review, and investigations accurately', async () => {
+    const { deriveTaskStages, stageShortLabel } = await loadTimeline()
+
+    const running = sampleTask('T-45', 'doing', 'running', { title: 'Webhook retry backoff' })
+    const runningLane = sampleLane('T-45', 3, { agent: false })
+    const runningModel = deriveTaskStages(running, runningLane)
+    expect(runningModel.nodes.map(n => `${n.station}:${n.state}`)).toEqual(['work:passed', 'check:passed', 'queue:passed', 'tests:active', 'done:pending'])
+    expect(runningModel.completedCount).toBe(3)
+    expect(stageShortLabel(running, runningLane)).toBe('tests 4/5')
+
+    const merged = sampleTask('T-38', 'done', 'done')
+    const mergedLane = sampleLane('T-38', 4, { doneMs: Date.now() - 60_000, agent: false })
+    expect(deriveTaskStages(merged, mergedLane).nodes.every(n => n.state === 'passed')).toBe(true)
+    expect(stageShortLabel(merged, mergedLane)).toBe('merged')
+
+    const failedTests = sampleTask('T-40', 'failed', 'failed', {
+      timeline: [{ mark: '✗', tone: 'bad', at: '10:05', by: 'tests', said: 'tests failed', result: '2 timeouts' }],
+    })
+    const failedModel = deriveTaskStages(failedTests)
+    expect(failedModel.nodes.map(n => `${n.station}:${n.state}`)).toEqual(['work:passed', 'tests:failed', 'done:pending'])
+    expect(stageShortLabel(failedTests)).toBe('failed · tests')
+
+    const review = sampleTask('T-39', 'review', 'ready for review')
+    const reviewModel = deriveTaskStages(review)
+    expect(reviewModel.nodes.map(n => `${n.station}:${n.state}`)).toEqual(['work:passed', 'tests:passed', 'you:waiting', 'done:pending'])
+    expect(stageShortLabel(review)).toBe('review')
+
+    const investigation = sampleTask('T-50', 'backlog', 'backlog', { kind: 'investigation', needsYou: false })
+    expect(deriveTaskStages(investigation).nodes.map(n => n.station)).toEqual(['work', 'done'])
+  })
+
+  test('taskConversationRefs matches exact task IDs without prefix collisions and timelineEventsOf falls back gracefully', async () => {
+    const { taskConversationRefs, timelineEventsOf } = await loadTimeline()
+    const chat: ChatItem[] = [
+      { key: 'm1', who: 'owner', text: 'Check T-42 and T-40 please.', atMs: 1_732_356_000_000 },
+      { key: 'm2', who: 'lead', text: 'Working on **T-4**: separate issue.', atMs: 1_732_356_060_000 },
+      { key: 'm3', who: 'error', text: 'Runner timed out on T-40.', atMs: 1_732_356_120_000 },
+    ]
+    const refsT4 = taskConversationRefs('T-4', chat)
+    expect(refsT4.map(r => r.key)).toEqual(['m2'])
+    expect(refsT4[0]?.whoLabel).toBe('Lead')
+
+    const refsT40 = taskConversationRefs('T-40', chat)
+    expect(refsT40.map(r => r.key)).toEqual(['m1', 'm3'])
+
+    // Falls back to matching board news when task.timeline is empty
+    const noTimeline = sampleTask('T-42', 'doing', 'running')
+    const news: PanelNews[] = [{ key: 'n1', task: 'T-42', title: 'CSV export', tone: 'other', kind: 'created', text: 'created by owner', atMs: 1_732_356_000_000 }]
+    expect(timelineEventsOf(noTimeline, news)[0]?.said).toBe('created by owner')
+    // Falls back to status note when neither timeline nor news exist
+    expect(timelineEventsOf(noTimeline, [])[0]?.said).toContain('Current status: running')
+  })
+
+  test('renders accessible TaskStatusStrip, TaskStageStepper, TaskTimelineList, and TaskTimelinePanel with Board handoff and conversation context', async () => {
+    const { TaskStatusStrip, TaskTimelinePanel } = await loadTimeline()
+    const t45 = sampleTask('T-45', 'doing', 'running', {
+      title: 'Webhook retry backoff',
+      attempts: 2,
+      needsYou: false,
+      sessions: [{ label: 'Try 2', agent: 'cursor-2-b', running: true }],
+      timelineCount: 5,
+      timeline: [
+        { mark: '●', tone: 'step', at: '10:12', by: 'worker symcc-T-45', label: 'try 2', said: 'worker started' },
+        { mark: '✗', tone: 'bad', at: '10:05', by: 'checker', label: 'try 1', said: 'found problems', result: 'missing backoff' },
+      ],
+      checker: { title: 'Checker (try 1)', ok: false, file: '.symcc/reports/T-45.md', text: 'Needs backoff' },
+    })
+    const t39 = sampleTask('T-39', 'review', 'ready for review', { title: 'Rate-limit login attempts' })
+    const lane45 = sampleLane('T-45', 0, { agentId: 'cursor-2-b', tryNo: 2, tries: 3, tokens: 31_900 })
+    const view: PanelView = {
+      on: true,
+      project: 'billing-service',
+      branch: 'main',
+      mode: 'review',
+      modes: [],
+      maxParallel: 3,
+      needs: [],
+      lanes: [lane45],
+      next: [],
+      tasks: [t45, t39],
+      news: [],
+      scouts: [],
+      counts: { needs: 1, running: 1, next: 0, doneToday: 0, backlog: 0 },
+      idle: { kind: 'done', text: 'idle', hint: '', next: [], more: 0 },
+      orgMem: { file: '.symcc/org-mem.md', max: 60, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
+      dir: '.symcc',
+      nowMs: Date.now(),
+    }
+    const chat: ChatItem[] = [
+      { key: 'c-45', who: 'lead', text: 'T-45 is on try 2 adding exponential backoff.', atMs: 1_732_356_000_000 },
+    ]
+    const steps: Record<string, PanelStep[]> = {
+      'cursor-2-b': [{ atMs: Date.now() - 5000, kind: 'tool', tool: 'shell', status: 'running', text: 'npm test -- webhooks' }],
+    }
+
+    const stripHtml = renderToHtml(TaskStatusStrip({ view, selectedTaskId: 'T-45', onSelectTask: () => undefined }))
+    expect(stripHtml).toContain('<nav class="task-strip" aria-label="Active task progress">')
+    expect(stripHtml).toContain('data-task-chip="T-45"')
+    expect(stripHtml).toContain('aria-pressed="true"')
+    expect(stripHtml).toContain('data-task-chip="T-39"')
+
+    const openedOnBoard: string[] = []
+    const jumpedToChat: string[] = []
+    const panelTree = TaskTimelinePanel({
+      view,
+      chat,
+      steps,
+      selectedTaskId: 'T-45',
+      onSelectTask: () => undefined,
+      onOpenBoard: id => openedOnBoard.push(id),
+      onJumpChat: key => jumpedToChat.push(key),
+    })
+    const panelHtml = renderToHtml(panelTree)
+
+    // Accessible landmarks, stage stepper, active step, live worker status, vertical timeline, checker, conversation context
+    expect(panelHtml).toContain('aria-label="Task timeline for T-45: Webhook retry backoff"')
+    expect(panelHtml).toContain('class="stage-stepper"')
+    expect(panelHtml).toContain('aria-current="step"')
+    expect(panelHtml).toContain('role="status" aria-label="Current worker activity"')
+    expect(panelHtml).toContain('aria-label="Timeline events for T-45"')
+    expect(panelHtml).toContain('and 3 older on the board')
+    expect(panelHtml).toContain('Checker (try 1)')
+    expect(panelHtml).toContain('aria-label="Conversation references for T-45"')
+    expect(panelHtml).toContain('T-45 is on try 2 adding exponential backoff.')
+    expect(panelHtml).toContain('Open on Board')
+
+    // Clicking "Open on Board" navigates to Board as durable source of truth; clicking context ref jumps to chat
+    const boardBtn = findVNode(panelTree, v => v.type === 'button' && String(v.props.className ?? '').includes('timeline-board-link'))
+    expect(boardBtn).toBeDefined()
+    ;(boardBtn!.props.onClick as () => void)()
+    expect(openedOnBoard).toEqual(['T-45'])
+
+    const refBtn = findVNode(panelTree, v => v.type === 'button' && String(v.props.className ?? '').includes('timeline-ref'))
+    expect(refBtn).toBeDefined()
+    ;(refBtn!.props.onClick as () => void)()
+    expect(jumpedToChat).toEqual(['c-45'])
+  })
+
+  test('Task timeline stays collapsed across live updates and preserves default open behavior', async () => {
+    const { TaskTimelinePanel } = await loadTimeline()
+    const { WorkViews } = await import('../extension/webview/App')
+
+    const makeLiveView = (opts: { stage: 'work' | 'tests'; extraEvent?: string; extraTask?: boolean }): PanelView => {
+      const task: PanelTask = {
+        id: 'T-45',
+        title: 'Webhook retry backoff',
+        status: 'doing',
+        kind: 'bug',
+        role: 'general',
+        try: 1,
+        max: 3,
+        timeline: [
+          { atMs: 1_700_000_000_000, kind: 'start', text: 'started' },
+          ...(opts.extraEvent ? [{ atMs: 1_700_000_005_000, kind: 'tool', text: opts.extraEvent }] : []),
+        ],
+        sessions: [{ id: 'cursor-1', label: 'worker · try 1', running: true }],
+        actions: [],
+      }
+      const extra: PanelTask[] = opts.extraTask
+        ? [{ id: 'T-46', title: 'Follow-up cleanup', status: 'todo', kind: 'feature', role: 'general', try: 0, max: 3, timeline: [], sessions: [], actions: [] }]
+        : []
+      const lane: PanelLane = {
+        id: 'T-45',
+        title: task.title,
+        kind: 'bug',
+        role: 'general',
+        try: 1,
+        max: 3,
+        stations: ['work', 'check', 'queue', 'tests', 'done'],
+        skipped: [],
+        at: opts.stage === 'tests' ? 3 : 0,
+        sinceMs: 1_700_000_000_000,
+        agentId: 'cursor-1',
+      }
+      return {
+        goal: 'Ship retries',
+        counts: { todo: extra.length, doing: 1, done: 0, needs: 0, running: 1 },
+        needs: [],
+        lanes: [lane],
+        next: extra.map(t => ({ id: t.id, title: t.title, kind: t.kind, role: t.role, ready: true })),
+        tasks: [task, ...extra],
+        news: [],
+        memory: [],
+        idle: { kind: 'running', text: '1 running' },
+      }
+    }
+
+    const findTimelineCollapsible = (tree: Renderable) =>
+      findVNode(tree, v => v.props.heading === 'Task timeline' && String(v.props.className ?? '').includes('is-timeline'))
+
+    // Default behavior preserved: open in wide layout, closed in narrow stacked layout unless a task is selected
+    const wideDefault = findTimelineCollapsible(
+      TaskTimelinePanel({
+        view: makeLiveView({ stage: 'work' }),
+        chat: [],
+        steps: {},
+        selectedTaskId: null,
+        onSelectTask: () => undefined,
+        onOpenBoard: () => undefined,
+      }),
+    )
+    expect(wideDefault?.props.open).toBe(true)
+
+    const stackedDefault = findTimelineCollapsible(
+      TaskTimelinePanel({
+        view: makeLiveView({ stage: 'work' }),
+        chat: [],
+        steps: {},
+        selectedTaskId: null,
+        onSelectTask: () => undefined,
+        onOpenBoard: () => undefined,
+        stacked: true,
+      }),
+    )
+    expect(stackedDefault?.props.open).toBe(false)
+
+    const stackedSelected = findTimelineCollapsible(
+      TaskTimelinePanel({
+        view: makeLiveView({ stage: 'work' }),
+        chat: [],
+        steps: {},
+        selectedTaskId: 'T-45',
+        onSelectTask: () => undefined,
+        onOpenBoard: () => undefined,
+        stacked: true,
+      }),
+    )
+    expect(stackedSelected?.props.open).toBe(true)
+
+    // Uncontrolled stateful renders: collapsing via vsc-collapsible-toggle stays collapsed across live updates
+    const renderStateful = (slots: unknown[], props: Parameters<TimelineExports['TaskTimelinePanel']>[0]) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return TaskTimelinePanel(props)
+      } finally {
+        hookSlots = null
+      }
+    }
+
+    const slots: unknown[] = []
+    const initialTree = renderStateful(slots, {
+      view: makeLiveView({ stage: 'work' }),
+      chat: [],
+      steps: { 'cursor-1': [{ atMs: 1_700_000_001_000, kind: 'tool', tool: 'read', status: 'running', text: 'retry.ts' }] },
+      selectedTaskId: 'T-45',
+      onSelectTask: () => undefined,
+      onOpenBoard: () => undefined,
+    })
+    const initialCollapsible = findTimelineCollapsible(initialTree)
+    expect(initialCollapsible?.props.open).toBe(true)
+    expect(initialCollapsible?.props.description).toBe('T-45 · work 1/5')
+
+    // User collapses "Task timeline"
+    const onToggle = initialCollapsible!.props.onVscCollapsibleToggle as (e: { detail: { open: boolean } }) => void
+    expect(typeof onToggle).toBe('function')
+    onToggle({ detail: { open: false } })
+
+    // Live updates arrive: stage advances, new timeline event, new worker step, new chat item, new task
+    const afterUpdateTree = renderStateful(slots, {
+      view: makeLiveView({ stage: 'tests', extraEvent: 'running test suite', extraTask: true }),
+      chat: [{ key: 'c-new', who: 'lead', atMs: 1_700_000_006_000, text: 'T-45 moved to tests.' }],
+      steps: { 'cursor-1': [{ atMs: 1_700_000_006_000, kind: 'tool', tool: 'shell', status: 'running', text: 'bun test' }] },
+      selectedTaskId: 'T-45',
+      onSelectTask: () => undefined,
+      onOpenBoard: () => undefined,
+    })
+    const afterUpdateCollapsible = findTimelineCollapsible(afterUpdateTree)
+    expect(afterUpdateCollapsible?.props.open).toBe(false)
+    expect(afterUpdateCollapsible?.props.description).toBe('T-45 · tests 4/5')
+
+    // User explicitly re-expands "Task timeline", and it stays open across another live update
+    ;(afterUpdateCollapsible!.props.onVscCollapsibleToggle as (e: { detail: { open: boolean } }) => void)({ detail: { open: true } })
+    const reExpandedTree = renderStateful(slots, {
+      view: makeLiveView({ stage: 'tests', extraEvent: 'all checks passed', extraTask: true }),
+      chat: [],
+      steps: {},
+      selectedTaskId: 'T-45',
+      onSelectTask: () => undefined,
+      onOpenBoard: () => undefined,
+    })
+    expect(findTimelineCollapsible(reExpandedTree)?.props.open).toBe(true)
+
+    // Controlled WorkViews + WebviewStateStore: collapse state survives live updates and view/tab remounts
+    let persisted: unknown = undefined
+    const hostApi = {
+      getState: () => persisted,
+      setState: <T,>(next: T) => {
+        persisted = next
+        return next
+      },
+    }
+    const store1 = createWebviewStateStore(hostApi)
+    const viewsBefore = WorkViews({
+      view: makeLiveView({ stage: 'work' }),
+      chat: [],
+      steps: {},
+      focus: null,
+      selectedTask: 'T-45',
+      onSelectTask: () => undefined,
+      timelineOpen: store1.getTimelineOpen(),
+      onTimelineOpenChange: open => store1.setTimelineOpen(open),
+      onJumpChat: () => undefined,
+      onSay: () => undefined,
+      onTask: () => undefined,
+    })
+    const viewsCollapsible = findTimelineCollapsible(viewsBefore)
+    expect(viewsCollapsible?.props.open).toBe(true)
+    ;(viewsCollapsible!.props.onVscCollapsibleToggle as (e: { detail: { open: boolean } }) => void)({ detail: { open: false } })
+    expect(store1.getTimelineOpen()).toBe(false)
+
+    // Simulated live update + remount (e.g., switching tabs or webview recreation)
+    const store2 = createWebviewStateStore(hostApi)
+    const viewsAfter = WorkViews({
+      view: makeLiveView({ stage: 'tests', extraEvent: 'live refresh', extraTask: true }),
+      chat: [{ key: 'c-2', who: 'lead', atMs: 1_700_000_010_000, text: 'T-45 running tests.' }],
+      steps: { 'cursor-1': [{ atMs: 1_700_000_010_000, kind: 'status', text: 'running' }] },
+      focus: null,
+      selectedTask: 'T-45',
+      onSelectTask: () => undefined,
+      timelineOpen: store2.getTimelineOpen(),
+      onTimelineOpenChange: open => store2.setTimelineOpen(open),
+      onJumpChat: () => undefined,
+      onSay: () => undefined,
+      onTask: () => undefined,
+    })
+    expect(findTimelineCollapsible(viewsAfter)?.props.open).toBe(false)
+  })
+
+  test('timeline styles follow DESIGN.md theme tokens and high-contrast border conventions', async () => {
+    const css = await readFile(resolve(root, 'hosts/vscode/extension/webview/styles.css'), 'utf8')
+    expect(unThemedColourLiterals(css)).toEqual([])
+    expect(css).toContain('.task-strip')
+    expect(css).toContain('.stage-stepper')
+    expect(css).toContain('.vtimeline')
+    expect(css).toContain('var(--vscode-contrastBorder,')
+    expect(css).toContain('var(--vscode-contrastActiveBorder,')
+  })
+})
+
+describe('multi-turn lead chat isolation', () => {
+  test('addStep keeps turn boundaries intact, coalesces consecutive running statuses, and scopes tool callIds to the current turn', () => {
+    let steps: PanelStep[] = []
+    for (const s of [
+      { atMs: 100, kind: 'status', text: 'running' },
+      { atMs: 101, kind: 'status', text: 'running' },
+      { atMs: 110, kind: 'tool', tool: 'read', callId: 'c1', status: 'completed', text: 'turn1.ts' },
+      { atMs: 120, kind: 'text', text: 'Turn 1 reply.' },
+      { atMs: 200, kind: 'status', text: 'running' },
+      { atMs: 201, kind: 'status', text: 'running' },
+      { atMs: 210, kind: 'text', text: 'Turn 2 ' },
+      { atMs: 211, kind: 'text', text: 'starts.' },
+      { atMs: 220, kind: 'tool', tool: 'read', callId: 'c1', status: 'completed', text: 'turn2.ts' },
+      { atMs: 230, kind: 'text', text: 'Turn 2 reply.' },
+    ] as PanelStep[])
+      steps = addStep(steps, s)
+
+    expect(steps.filter(s => s.kind === 'status' && s.text === 'running').map(s => s.atMs)).toEqual([101, 201])
+    expect(turnSteps(steps).map(s => [s.kind, s.text])).toEqual([
+      ['text', 'Turn 2 starts.'],
+      ['tool', 'turn2.ts'],
+      ['text', 'Turn 2 reply.'],
+    ])
+    // Turn 1's tool call with the same callId was preserved rather than overwritten by Turn 2
+    expect(steps.filter(s => s.kind === 'tool').map(s => s.text)).toEqual(['turn1.ts', 'turn2.ts'])
+  })
+
+  test('liveTurnSteps and LiveTurn never replay prior turns before or after Turn 2 starts', async () => {
+    const { LiveTurn, liveTurnSteps } = await loadChat()
+    const chat: ChatItem[] = [
+      { key: '1', who: 'owner', text: 'Prompt 1', atMs: 100 },
+      { key: '2', who: 'lead', text: 'Turn 1 reply', atMs: 200 },
+      { key: '3', who: 'owner', text: 'Prompt 2', atMs: 300 },
+    ]
+    const priorOnly: PanelStep[] = [
+      { atMs: 100, kind: 'status', text: 'running' },
+      { atMs: 150, kind: 'text', text: 'Turn 1 reply' },
+    ]
+    // Even before Turn 2 emits status:running, LiveTurn must not replay Turn 1
+    expect(liveTurnSteps(chat, priorOnly)).toEqual([])
+
+    // Once Turn 2 starts and streams steps, only Turn 2's steps appear
+    const withTurn2: PanelStep[] = [
+      ...priorOnly,
+      { atMs: 305, kind: 'status', text: 'running' },
+      { atMs: 310, kind: 'tool', tool: 'read', callId: 'r1', status: 'running', text: 'chat.tsx' },
+      { atMs: 320, kind: 'text', text: 'Turn 2 partial' },
+    ]
+    const turn2 = liveTurnSteps(chat, withTurn2)
+    expect(turn2.map(s => [s.kind, s.text])).toEqual([
+      ['tool', 'chat.tsx'],
+      ['text', 'Turn 2 partial'],
+    ])
+    const html = renderToHtml(LiveTurn({ steps: withTurn2 }))
+    expect(html).toContain('Turn 2 partial')
+    expect(html).not.toContain('Turn 1 reply')
+  })
+
+  test('workOf and ChatLine render only the current turn and never duplicate c.text', async () => {
+    const { ChatLine, workOf } = await loadChat()
+    // Defense-in-depth: even if steps contain a prior turn before status:running, only the newest turn renders
+    const html = renderToHtml(
+      ChatLine({
+        c: {
+          key: 'c-turn2',
+          who: 'lead',
+          text: 'Turn 2 reply.',
+          atMs: 500,
+          steps: [
+            { atMs: 100, kind: 'status', text: 'running' },
+            { atMs: 120, kind: 'text', text: 'Turn 1 reply.' },
+            { atMs: 300, kind: 'status', text: 'running' },
+            { atMs: 320, kind: 'tool', tool: 'read', callId: 'r1', status: 'completed', text: 'a.ts' },
+            { atMs: 340, kind: 'text', text: 'Turn 2 reply.' },
+          ],
+        },
+      }),
+    )
+    expect(html).not.toContain('Turn 1 reply.')
+    expect(html.split('Turn 2 reply.').length - 1).toBe(1)
+
+    // If a turn spoke before a tool call and ended with no text after the tool, c.text is not duplicated in work
+    const toolLast = workOf(
+      [
+        { atMs: 10, kind: 'text', text: 'All done.' },
+        { atMs: 20, kind: 'tool', tool: 'bash', callId: 'b1', status: 'completed', text: 'npm test' },
+      ],
+      'All done.',
+    )
+    expect(toolLast.work.map(s => [s.kind, s.text])).toEqual([['tool', 'npm test']])
+    expect(toolLast.said).toBe('')
+  })
+})
+
+describe('extension chat busy-state composer controls', () => {
+  const baseLeadChatProps = {
+    chat: [] as ChatItem[],
+    news: [] as PanelNews[],
+    lanes: [] as PanelLane[],
+    lead: [] as PanelStep[],
+    settings: { mode: 'agent' as const },
+    models: [] as ModelInfo[],
+    slash: [] as SlashItem[],
+    agents: { list: [], current: 'cursor' },
+    onSay: () => undefined,
+    onTask: () => undefined,
+  }
+
+  test('busy with draft shows Steer (queue: false), Queue (queue: true), and Stop (preserves draft) through LeadChat', async () => {
+    const { LeadChat } = await loadChat()
+    askCalls.length = 0
+    tellCalls.length = 0
+    sendCalls.length = 0
+    lastOnNew = undefined
+
+    composerText = 'Focus on the flaky test first'
+    const tree = LeadChat({ ...baseLeadChatProps, busy: true, ready: true })
+    const html = renderToHtml(tree)
+    expect(html).toContain('data-action="steer"')
+    expect(html).toContain('data-action="queue"')
+    expect(html).toContain('data-action="stop"')
+    expect(html).not.toContain('data-action="send"')
+    expect(html).toContain('Steer')
+    expect(html).toContain('Queue')
+    expect(html).toContain('codicon-debug-step-into')
+    expect(html).toContain('codicon-history')
+    expect(html).toContain('codicon-debug-stop')
+    expect(html).toContain('Stop the lead (Esc)')
+    expect(html).not.toContain('composer-hint')
+    expect(html).not.toContain('Shift+Enter')
+
+    const stopBtn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'stop')
+    const queueBtn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'queue')
+    const steerBtn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'steer')
+    expect(stopBtn?.props.type).toBe('button')
+    expect(queueBtn?.props.type).toBe('button')
+    expect(steerBtn?.props.type).toBe('button')
+    expect(queueBtn?.props.disabled).toBe(false)
+    expect(steerBtn?.props.disabled).toBe(false)
+
+    // Clicking Stop sends lead-stop and keeps the owner's draft intact
+    ;(stopBtn!.props.onClick as () => void)()
+    expect(tellCalls).toEqual([{ type: 'lead-stop' }])
+    expect(composerText).toBe('Focus on the flaky test first')
+    expect(sendCalls).toEqual([])
+
+    // Clicking Queue sends with queue: true
+    ;(queueBtn!.props.onClick as () => void)()
+    expect(sendCalls).toEqual(['Focus on the flaky test first'])
+    expect(askCalls).toEqual([{ type: 'send', text: 'Focus on the flaky test first', queue: true }])
+
+    // Subsequent Steer sends without queue: true (queueNext was cleanly reset and explicitly set to false)
+    composerText = 'Also check high-contrast borders'
+    ;(steerBtn!.props.onClick as () => void)()
+    expect(askCalls[1]).toEqual({ type: 'send', text: 'Also check high-contrast borders' })
+    expect(Boolean(askCalls[1]?.queue)).toBe(false)
+  })
+
+  test('busy with draft disables Steer and Queue when !ready while keeping Stop active', async () => {
+    const { Composer } = await loadChat()
+    tellCalls.length = 0
+    sendCalls.length = 0
+    lastOnNew = undefined
+    composerText = 'Draft while reconnecting'
+    const queueNext = { current: false }
+    const tree = Composer({
+      ready: false,
+      busy: true,
+      settings: { mode: 'agent' },
+      models: [],
+      slash: [],
+      agents: { list: [], current: 'cursor' },
+      history: [],
+      queueNext,
+      resetHistory: { current: null },
+      onSay: () => undefined,
+    })
+
+    const steerBtn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'steer')
+    const queueBtn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'queue')
+    const stopBtn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'stop')
+    expect(steerBtn?.props.disabled).toBe(true)
+    expect(queueBtn?.props.disabled).toBe(true)
+    expect(stopBtn?.props.disabled).toBeUndefined()
+
+    ;(steerBtn!.props.onClick as () => void)()
+    ;(queueBtn!.props.onClick as () => void)()
+    expect(sendCalls).toEqual([])
+
+    ;(stopBtn!.props.onClick as () => void)()
+    expect(tellCalls).toEqual([{ type: 'lead-stop' }])
+    expect(composerText).toBe('Draft while reconnecting')
+  })
+
+  test('busy with empty input shows disabled Steer and Queue alongside active Stop; idle shows normal Send and no hint footer', async () => {
+    const { Composer } = await loadChat()
+    tellCalls.length = 0
+    sendCalls.length = 0
+    lastOnNew = undefined
+
+    composerText = ''
+    const busyEmptyTree = Composer({
+      ready: true,
+      busy: true,
+      settings: { mode: 'agent' },
+      models: [],
+      slash: [],
+      agents: { list: [], current: 'cursor' },
+      history: [],
+      queueNext: { current: false },
+      resetHistory: { current: null },
+      onSay: () => undefined,
+    })
+    const busyEmptyHtml = renderToHtml(busyEmptyTree)
+    expect(busyEmptyHtml).toContain('data-action="stop"')
+    expect(busyEmptyHtml).toContain('codicon-debug-stop')
+    expect(busyEmptyHtml).toContain('data-action="steer"')
+    expect(busyEmptyHtml).toContain('data-action="queue"')
+    expect(busyEmptyHtml).toContain('Steer')
+    expect(busyEmptyHtml).toContain('Queue')
+    expect(busyEmptyHtml).not.toContain('data-action="send"')
+    expect(busyEmptyHtml).not.toContain('composer-hint')
+
+    const steerEmpty = findVNode(busyEmptyTree, v => v.type === 'button' && v.props['data-action'] === 'steer')
+    const queueEmpty = findVNode(busyEmptyTree, v => v.type === 'button' && v.props['data-action'] === 'queue')
+    const stopBtn = findVNode(busyEmptyTree, v => v.type === 'button' && v.props['data-action'] === 'stop')
+    expect(steerEmpty?.props.disabled).toBe(true)
+    expect(queueEmpty?.props.disabled).toBe(true)
+    expect(stopBtn?.props.disabled).toBeUndefined()
+
+    ;(steerEmpty!.props.onClick as () => void)()
+    ;(queueEmpty!.props.onClick as () => void)()
+    expect(sendCalls).toEqual([])
+
+    ;(stopBtn!.props.onClick as () => void)()
+    expect(tellCalls).toEqual([{ type: 'lead-stop' }])
+
+    // Idle state shows normal Send button (disabled when empty, enabled with draft) and no composer-hint footer
+    const idleEmptyTree = Composer({
+      ready: true,
+      busy: false,
+      settings: { mode: 'agent' },
+      models: [],
+      slash: [],
+      agents: { list: [], current: 'cursor' },
+      history: [],
+      queueNext: { current: false },
+      resetHistory: { current: null },
+      onSay: () => undefined,
+    })
+    const idleEmptyHtml = renderToHtml(idleEmptyTree)
+    expect(idleEmptyHtml).toContain('data-action="send"')
+    expect(idleEmptyHtml).toContain('codicon-arrow-up')
+    expect(idleEmptyHtml).not.toContain('data-action="steer"')
+    expect(idleEmptyHtml).not.toContain('data-action="queue"')
+    expect(idleEmptyHtml).not.toContain('data-action="stop"')
+    expect(idleEmptyHtml).not.toContain('composer-hint')
+    expect(idleEmptyHtml).not.toContain('Shift+Enter')
+    const sendEmpty = findVNode(idleEmptyTree, v => v.type === 'button' && v.props['data-action'] === 'send')
+    expect(sendEmpty?.props.disabled).toBe(true)
+
+    composerText = 'Ready to send'
+    const idleDraftTree = Composer({
+      ready: true,
+      busy: false,
+      settings: { mode: 'agent' },
+      models: [],
+      slash: [],
+      agents: { list: [], current: 'cursor' },
+      history: [],
+      queueNext: { current: false },
+      resetHistory: { current: null },
+      onSay: () => undefined,
+    })
+    const sendDraft = findVNode(idleDraftTree, v => v.type === 'button' && v.props['data-action'] === 'send')
+    expect(sendDraft?.props.disabled).toBe(false)
+  })
+
+  test('keyboard shortcuts keep working while busy (Enter steers, Alt+Enter queues, Esc stops only when slash closed)', async () => {
+    const { Composer } = await loadChat()
+    tellCalls.length = 0
+    composerText = 'Hello lead'
+    const queueNext = { current: false }
+    const tree = Composer({
+      ready: true,
+      busy: true,
+      settings: { mode: 'agent' },
+      models: [],
+      slash: [],
+      agents: { list: [], current: 'cursor' },
+      history: [],
+      queueNext,
+      resetHistory: { current: null },
+      onSay: () => undefined,
+    })
+    const inputNode = findVNode(tree, v => v.type === 'textarea' && v.props.id === 'composer')
+    const onKeyDown = inputNode!.props.onKeyDown as (e: Record<string, unknown>) => void
+
+    const fire = (key: string, opts: { altKey?: boolean; shiftKey?: boolean; slashOpen?: boolean } = {}) => {
+      let prevented = false
+      onKeyDown({
+        key,
+        defaultPrevented: false,
+        altKey: opts.altKey ?? false,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: opts.shiftKey ?? false,
+        nativeEvent: { isComposing: false },
+        currentTarget: {
+          value: composerText,
+          selectionStart: composerText.length,
+          selectionEnd: composerText.length,
+          closest: () => ({ querySelector: () => (opts.slashOpen ? {} : null) }),
+          getAttribute: () => null,
+        },
+        preventDefault: () => {
+          prevented = true
+        },
+      })
+      return prevented
+    }
+
+    fire('Enter', { altKey: true })
+    expect(queueNext.current).toBe(true)
+
+    fire('Enter')
+    expect(queueNext.current).toBe(false)
+
+    // Shift+Enter newline does not queue
+    fire('Enter', { altKey: true, shiftKey: true })
+    expect(queueNext.current).toBe(false)
+
+    // Esc does not stop while slash menu is open, and stops when closed
+    expect(fire('Escape', { slashOpen: true })).toBe(false)
+    expect(tellCalls).toEqual([])
+    expect(fire('Escape', { slashOpen: false })).toBe(true)
+    expect(tellCalls).toEqual([{ type: 'lead-stop' }])
+  })
+
+  test('composer CSS uses VS Code button tokens, preview supports ?busy=1, and editor bundle is in sync', async () => {
+    const [css, fake, builtCss, builtJs] = await Promise.all([
+      readFile(resolve(root, 'hosts/vscode/extension/webview/styles.css'), 'utf8'),
+      readFile(resolve(root, 'hosts/vscode/extension/preview/fake.ts'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.js'), 'utf8'),
+    ])
+
+    expect(unThemedColourLiterals(css)).toEqual([])
+    expect(css).toMatch(/\.composer-btn\.primary\s*\{[^}]*--vscode-button-foreground[^}]*--vscode-button-background/s)
+    expect(css).toMatch(/\.composer-btn\.primary:hover:not\(:disabled\)\s*\{[^}]*--vscode-button-hoverBackground/s)
+    expect(css).toMatch(/\.composer-btn\.secondary\s*\{[^}]*--vscode-button-secondaryForeground[^}]*--vscode-button-secondaryBackground/s)
+    expect(css).toMatch(/\.composer-btn\.secondary:hover:not\(:disabled\)\s*\{[^}]*--vscode-button-secondaryHoverBackground/s)
+
+    expect(fake).toContain("get('busy')")
+    expect(css).not.toContain('.composer-hint')
+    expect(builtCss).toContain('.composer-btn')
+    expect(builtCss).toContain('.composer-stop')
+    expect(builtCss).not.toContain('.composer-hint')
+    expect(builtJs).toContain('data-action')
+    expect(builtJs).toContain('Steer')
+    expect(builtJs).toContain('Queue')
+    expect(builtJs).not.toContain('composer-hint')
+    expect(builtJs).not.toContain('Shift+Enter')
+  })
+})
+
+describe('extension views report_result surfacing (done / partial / blocked)', () => {
+  const RESULTS: PanelReportResult[] = ['done', 'partial', 'blocked']
+  const EXPECTED_ICON: Record<PanelReportResult, string> = {
+    done: 'codicon-pass',
+    partial: 'codicon-warning',
+    blocked: 'codicon-error',
+  }
+
+  const mkTask = (id: string, reportResult?: PanelReportResult, extra: Partial<PanelTask> = {}): PanelTask => ({
+    id,
+    title: `Task ${id}`,
+    status: 'review',
+    word: 'ready for review',
+    kind: 'feature',
+    role: 'general',
+    attempts: 1,
+    needsYou: true,
+    done: `Summary for ${id}`,
+    actions: [{ id: 'approve', label: 'Approve', primary: true }],
+    sessions: [],
+    ...(reportResult ? { reportResult } : {}),
+    ...extra,
+  })
+
+  const mkNeed = (id: string, reportResult?: PanelReportResult, kind: PanelNeed['kind'] = 'review'): PanelNeed => ({
+    id,
+    kind,
+    title: `Need ${id}`,
+    meta: '1 file · 1m',
+    choices: [],
+    actions: [{ id: 'approve', label: 'Approve', primary: true }],
+    ...(reportResult ? { reportResult } : {}),
+  })
+
+  const mkLane = (id: string, running: boolean, reportResult?: PanelReportResult): PanelLane => ({
+    id,
+    title: `Lane ${id}`,
+    kind: 'feature',
+    stations: ['work', 'check', 'tests', 'done'],
+    at: running ? 0 : 3,
+    skipped: [],
+    sinceMs: Date.now() - 60_000,
+    tryNo: 1,
+    tries: 3,
+    agent: running,
+    ...(running ? {} : { doneMs: Date.now() - 10_000 }),
+    ...(reportResult ? { reportResult } : {}),
+  })
+
+  const mkView = (tasks: PanelTask[], needs: PanelNeed[] = [], lanes: PanelLane[] = []): PanelView =>
+    ({
+      on: true,
+      project: 'demo',
+      branch: 'main',
+      dir: '.symcc',
+      mode: 'review',
+      modes: [],
+      maxParallel: 3,
+      nowMs: Date.now(),
+      counts: { needs: needs.length, running: lanes.filter(l => l.doneMs === undefined).length, next: 0, doneToday: 0, backlog: 0 },
+      idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      needs,
+      lanes,
+      next: [],
+      tasks,
+      news: [],
+      scouts: [],
+      orgMem: { file: '.symcc/org-mem.md', max: 100, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
+    }) as PanelView
+
+  test('ReportResultBadge and Chat NewsLine render done, partial, and blocked badges and omit when absent', async () => {
+    const { ReportResultBadge, NewsLine } = await loadChat()
+
+    expect(renderToHtml(ReportResultBadge({ result: undefined }))).toBe('')
+
+    for (const r of RESULTS) {
+      const badgeHtml = renderToHtml(ReportResultBadge({ result: r }))
+      expect(badgeHtml).toContain(`data-report-result="${r}"`)
+      expect(badgeHtml).toContain(`result-${r}`)
+      expect(badgeHtml).toContain(EXPECTED_ICON[r])
+      expect(badgeHtml).toContain(`aria-label="Worker reported: ${r}"`)
+      expect(badgeHtml).toContain(`>${r}<`)
+
+      const newsHtml = renderToHtml(
+        NewsLine({ n: { key: `T-1:0:done`, atMs: 1, task: 'T-1', title: 'Update API', tone: 'good', kind: 'done', text: 'ready for review', reportResult: r } }),
+      )
+      expect(newsHtml).toContain(`data-report-result="${r}"`)
+      expect(newsHtml).toContain(`result-pill result-${r} compact`)
+    }
+
+    const plainNewsHtml = renderToHtml(
+      NewsLine({ n: { key: 'T-2:0:created', atMs: 1, task: 'T-2', title: 'Started', tone: 'other', kind: 'created', text: 'added' } }),
+    )
+    expect(plainNewsHtml).not.toContain('data-report-result')
+  })
+
+  test('Board filter matches reportResult values and TaskRow surfaces result on collapsed rows and expanded Done/facts', async () => {
+    const { app } = await loadViews()
+    const { matchesTaskFilter, Board, TaskRow } = app
+    const tDone = mkTask('T-1', 'done')
+    const tPartial = mkTask('T-2', 'partial')
+    const tBlocked = mkTask('T-3', 'blocked', { status: 'failed', word: 'failed' })
+    const tPlain = mkTask('T-4', undefined)
+    const tasks = [tDone, tPartial, tBlocked, tPlain]
+
+    expect(tasks.filter(t => matchesTaskFilter(t, 'done')).map(t => t.id)).toEqual(['T-1'])
+    expect(tasks.filter(t => matchesTaskFilter(t, 'partial')).map(t => t.id)).toEqual(['T-2'])
+    expect(tasks.filter(t => matchesTaskFilter(t, 'BLOCKED')).map(t => t.id)).toEqual(['T-3'])
+    expect(tasks.filter(t => matchesTaskFilter(t, '')).map(t => t.id)).toEqual(['T-1', 'T-2', 'T-3', 'T-4'])
+
+    const boardHtml = renderToHtml(Board({ view: mkView(tasks), steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
+    for (const r of RESULTS) {
+      expect(boardHtml).toContain(`data-report-result="${r}"`)
+      expect(boardHtml).toContain(EXPECTED_ICON[r])
+    }
+
+    // Expanded TaskRow shows reportResult in .facts and next to the Done section heading
+    for (const [task, r] of [
+      [tDone, 'done'],
+      [tPartial, 'partial'],
+      [tBlocked, 'blocked'],
+    ] as const) {
+      const expandedHtml = renderToHtml(
+        TaskRow({ task, steps: {}, focus: { id: task.id }, onSay: () => undefined, onTask: () => undefined }),
+      )
+      expect(expandedHtml).toContain('class="facts"')
+      expect(expandedHtml).toContain('class="part-head"')
+      // Collapsed row + expanded .facts + Done heading all carry the result badge
+      expect(expandedHtml.split(`data-report-result="${r}"`).length - 1).toBeGreaterThanOrEqual(3)
+    }
+
+    const plainHtml = renderToHtml(TaskRow({ task: tPlain, steps: {}, focus: { id: 'T-4' }, onSay: () => undefined, onTask: () => undefined }))
+    expect(plainHtml).not.toContain('data-report-result')
+  })
+
+  test('Now NeedItem, NeedBody, and LaneRow (running and Just merged) surface reportResult for all three values', async () => {
+    const { app } = await loadViews()
+    const { NeedItem, NeedBody, LaneRow } = app
+
+    for (const r of RESULTS) {
+      const need = mkNeed(`T-${r}`, r, r === 'blocked' ? 'failed' : 'review')
+      const itemHtml = renderToHtml(NeedItem({ need, first: true, onSay: () => undefined, onTask: () => undefined }))
+      expect(itemHtml).toContain(`data-report-result="${r}"`)
+      expect(itemHtml).toContain(`Worker reported: ${r}`)
+
+      const bodyHtml = renderToHtml(NeedBody({ need, onSay: () => undefined, onTask: () => undefined }))
+      expect(bodyHtml).toContain(`data-report-result="${r}"`)
+      expect(bodyHtml).toContain(EXPECTED_ICON[r])
+
+      const runningLaneHtml = renderToHtml(
+        LaneRow({ lane: mkLane(`L-run-${r}`, true, r), onSay: () => undefined, onTask: () => undefined }),
+      )
+      expect(runningLaneHtml).toContain(`data-report-result="${r}"`)
+      expect(runningLaneHtml).toContain(`Worker reported: ${r}`)
+
+      const mergedLaneHtml = renderToHtml(
+        LaneRow({ lane: mkLane(`L-done-${r}`, false, r), onSay: () => undefined, onTask: () => undefined }),
+      )
+      expect(mergedLaneHtml).toContain(`data-report-result="${r}"`)
+    }
+
+    const plainNeedHtml = renderToHtml(NeedItem({ need: mkNeed('T-plain'), first: true, onSay: () => undefined, onTask: () => undefined }))
+    expect(plainNeedHtml).not.toContain('data-report-result')
+    const plainLaneHtml = renderToHtml(LaneRow({ lane: mkLane('L-plain', true), onSay: () => undefined, onTask: () => undefined }))
+    expect(plainLaneHtml).not.toContain('data-report-result')
+  })
+
+  test('Sidebar Needs and Running rows surface compact reportResult badges and accessible labels', async () => {
+    const { sidebar } = await loadViews()
+    const { Needs, Running } = sidebar
+    const needs = [mkNeed('T-1', 'done'), mkNeed('T-2', 'partial'), mkNeed('T-3', 'blocked', 'failed'), mkNeed('T-4')]
+    const lanes = [mkLane('T-5', true, 'done'), mkLane('T-6', true, 'partial'), mkLane('T-7', true, 'blocked'), mkLane('T-8', true)]
+    const view = mkView([], needs, lanes)
+
+    const needsHtml = renderToHtml(Needs({ view }))
+    const runningHtml = renderToHtml(Running({ view }))
+    for (const r of RESULTS) {
+      expect(needsHtml).toContain(`data-report-result="${r}"`)
+      expect(needsHtml).toContain(`Worker reported: ${r}`)
+      expect(runningHtml).toContain(`data-report-result="${r}"`)
+      expect(runningHtml).toContain(`Worker reported: ${r}`)
+    }
+    // Exactly 3 badges (the 4th row has no reportResult)
+    expect(needsHtml.split('data-report-result=').length - 1).toBe(3)
+    expect(runningHtml.split('data-report-result=').length - 1).toBe(3)
+  })
+
+  test('result pill CSS uses theme tokens only, DESIGN.md & preview/fake.ts document/demo all values, and editor bundle is rebuilt', async () => {
+    const [css, design, fake, builtCss, builtJs] = await Promise.all([
+      readFile(resolve(root, 'hosts/vscode/extension/webview/styles.css'), 'utf8'),
+      readFile(resolve(root, 'hosts/vscode/extension/DESIGN.md'), 'utf8'),
+      readFile(resolve(root, 'hosts/vscode/extension/preview/fake.ts'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.js'), 'utf8'),
+    ])
+
+    expect(unThemedColourLiterals(css)).toEqual([])
+    expect(css).toContain('.result-pill')
+    expect(css).toContain('.result-done')
+    expect(css).toContain('.result-partial')
+    expect(css).toContain('.result-blocked')
+
+    expect(design).toContain('result-pill')
+    expect(fake).toContain("reportResult: 'done'")
+    expect(fake).toContain("reportResult: 'partial'")
+    expect(fake).toContain("reportResult: 'blocked'")
+
+    expect(builtCss).toContain('.result-pill')
+    expect(builtCss).toContain('.result-blocked')
+    expect(builtJs).toContain('data-report-result')
+    expect(builtJs).toContain('Worker reported:')
+  })
+})
+
+describe('T-6: Settings UI controls for workerAgents and per-role/scout SDK & model', () => {
+  test('AgentsPart renders Lead SDK, Lead model, Worker SDK (workerAgents), and Worker model with per-SDK model lists and custom BYOK models', async () => {
+    await loadChat()
+    const [settingsMod, controlsMod] = await Promise.all([
+      import('../extension/webview/settings'),
+      import('../extension/webview/settings-controls'),
+    ])
+    const { AgentsPart } = settingsMod
+    const { effectiveWorkerAgents, modelOptions } = controlsMod
+
+    const cursorModels: ModelInfo[] = [{ id: 'composer-2.5', label: 'Composer 2.5', options: [], variants: [] }]
+    const copilotModels: ModelInfo[] = [
+      { id: 'gpt-5-mini', label: 'GPT-5 mini', options: [], variants: [] },
+      { id: 'lab/qwen3', label: 'Qwen 3', provider: 'Lab vLLM', options: [], variants: [] },
+    ]
+    const ctx = {
+      view: {
+        on: true,
+        needs: [],
+        lanes: [],
+        tasks: [],
+        scouts: [],
+        counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 },
+        news: [],
+        settings: {
+          root: '/repo',
+          workspace: false,
+          groups: [],
+          roles: [],
+          kinds: [],
+          projects: [],
+          agents: { id: 'cursor', name: 'Cursor' },
+          workerAgents: { id: 'copilot', name: 'GitHub Copilot' },
+          safety: { toolList: true, checkCalls: true, undoCheck: true, sandbox: 'off', writable: [] },
+        },
+      },
+      lead: {
+        settings: { mode: 'agent', model: { id: 'composer-2.5' } },
+        models: cursorModels,
+        modelsByAgent: { cursor: cursorModels, copilot: copilotModels },
+        slash: [],
+        agents: {
+          current: 'cursor',
+          list: [
+            { id: 'cursor', name: 'Cursor' },
+            { id: 'copilot', name: 'GitHub Copilot' },
+          ],
+        },
+      },
+      editor: {
+        settings: {
+          agents: 'cursor',
+          workerAgents: 'copilot',
+          workerModel: 'gpt-5-mini',
+          proxy: '',
+          notify: true,
+          pluginPath: '',
+          nodePath: '',
+          source: 'auto',
+          'safety.toolList': true,
+          'safety.checkCalls': true,
+          'safety.undoCheck': true,
+          'safety.sandbox': false,
+          'safety.sandboxWritable': [],
+        },
+        providers: [],
+        providerKeys: {},
+        symcc: { where: '/plugin', source: 'auto', found: [] },
+      },
+      engine: { state: 'ready', restarts: 0 },
+      restarting: false,
+      restarted: () => undefined,
+      onSay: () => undefined,
+      onPage: () => undefined,
+      goTo: () => undefined,
+      show: () => true,
+    } as never
+
+    // effectiveWorkerAgents resolves workerAgents when set, falling back to lead SDK
+    expect(effectiveWorkerAgents(ctx)).toBe('copilot')
+    expect(modelOptions(ctx, 'gpt-5-mini', 'copilot').map(o => o.value)).toEqual(['', 'gpt-5-mini', 'lab/qwen3'])
+    // Custom/BYOK model IDs remain selectable
+    expect(modelOptions(ctx, 'custom/gemini-neon', 'copilot').map(o => o.value)).toEqual(['', 'gpt-5-mini', 'lab/qwen3', 'custom/gemini-neon'])
+    expect(modelOptions(ctx, '', 'cursor').map(o => o.value)).toEqual(['', 'composer-2.5'])
+
+    const html = renderToHtml(AgentsPart({ ctx }))
+    expect(html).toContain('Lead agents')
+    expect(html).toContain('Lead model')
+    expect(html).toContain('Worker agents')
+    expect(html).toContain('Worker model')
+    expect(html).toContain('Same as lead (Cursor)')
+    expect(html).toContain('GPT-5 mini')
+    expect(html).toContain('Qwen 3')
+    expect(html).toContain('Composer 2.5')
+  })
+
+  test('RoleRow and ScoutItem expose SDK/Provider (agents) and Model controls and persist edits via def / scout-set', async () => {
+    await loadChat()
+    const [defsMod, scoutsMod] = await Promise.all([
+      import('../extension/webview/settings-defs'),
+      import('../extension/webview/settings-scouts-safety'),
+    ])
+    const { RoleRow, roleDraft, roleChanges } = defsMod
+    const { ScoutItem } = scoutsMod
+
+    const role = {
+      name: 'checker',
+      description: 'reviews every task',
+      source: 'replaced' as const,
+      file: '.symcc/roles/checker.md',
+      path: '/repo/.symcc/roles/checker.md',
+      agents: 'copilot',
+      model: 'gpt-5-mini',
+      skills: [],
+      web: false,
+      prose: false,
+      off: false,
+      prompt: '',
+    }
+    const draft = roleDraft(role)
+    expect(draft.agents).toBe('copilot')
+    expect(roleChanges(role, { ...draft, agents: 'cursor', model: 'composer-2.5' })).toEqual({ agents: 'cursor', model: 'composer-2.5' })
+    expect(roleChanges(role, { ...draft, agents: '' })).toEqual({ agents: '' })
+
+    const copilotModels: ModelInfo[] = [{ id: 'gpt-5-mini', label: 'GPT-5 mini', options: [], variants: [] }]
+    const cursorModels: ModelInfo[] = [{ id: 'composer-2.5', label: 'Composer 2.5', options: [], variants: [] }]
+    const ctx = {
+      view: {
+        on: true,
+        needs: [],
+        lanes: [],
+        tasks: [],
+        scouts: [],
+        counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 },
+        news: [],
+        settings: {
+          root: '/repo',
+          workspace: false,
+          groups: [],
+          roles: [role],
+          kinds: [],
+          projects: [],
+          agents: { id: 'cursor', name: 'Cursor' },
+          safety: { toolList: true, checkCalls: true, undoCheck: true, sandbox: 'off', writable: [] },
+        },
+      },
+      lead: {
+        settings: { mode: 'agent' },
+        models: cursorModels,
+        modelsByAgent: { cursor: cursorModels, copilot: copilotModels },
+        slash: [],
+        agents: {
+          current: 'cursor',
+          list: [
+            { id: 'cursor', name: 'Cursor' },
+            { id: 'copilot', name: 'GitHub Copilot' },
+          ],
+        },
+      },
+      editor: {
+        settings: {
+          agents: 'cursor',
+          workerAgents: '',
+          workerModel: '',
+          proxy: '',
+          notify: true,
+          pluginPath: '',
+          nodePath: '',
+          source: 'auto',
+          'safety.toolList': true,
+          'safety.checkCalls': true,
+          'safety.undoCheck': true,
+          'safety.sandbox': false,
+          'safety.sandboxWritable': [],
+        },
+        providers: [],
+        providerKeys: {},
+        symcc: { where: '/plugin', source: 'auto', found: [] },
+      },
+      engine: { state: 'ready', restarts: 0 },
+      restarting: false,
+      restarted: () => undefined,
+      onSay: () => undefined,
+      onPage: () => undefined,
+      goTo: () => undefined,
+      show: () => true,
+    } as never
+
+    // Closed RoleRow shows both SDK name and model in facts; open (made === 'checker') renders Agents + Model fields
+    const closedHtml = renderToHtml(RoleRow({ ctx, role, made: null }))
+    expect(closedHtml).toContain('GitHub Copilot')
+    expect(closedHtml).toContain('gpt-5-mini')
+
+    const openHtml = renderToHtml(RoleRow({ ctx, role, made: 'checker' }))
+    expect(openHtml).toContain('Agents')
+    expect(openHtml).toContain('Model')
+    expect(openHtml).toContain('GPT-5 mini')
+
+    // ScoutItem renders Agents + Model fields and fires scout-set with field: 'agents' on change
+    askCalls.length = 0
+    const scout = {
+      name: 'bugs',
+      description: 'finds bugs',
+      everyMinutes: 60,
+      agents: 'copilot',
+      model: 'gpt-5-mini',
+      file: '.symcc/scouts/bugs.md',
+      path: '/repo/.symcc/scouts/bugs.md',
+      paused: false,
+      running: false,
+      findingsCount: 0,
+    }
+    const scoutTree = ScoutItem({ ctx, scout: scout as never, findings: undefined })
+    const scoutHtml = renderToHtml(scoutTree)
+    expect(scoutHtml).toContain('Agents')
+    expect(scoutHtml).toContain('Model')
+    expect(scoutHtml).toContain('GPT-5 mini')
+
+    const agentsSelect = findVNode(scoutTree, v => v.props.label === "bugs's agents" && typeof v.props.onChange === 'function')
+    expect(agentsSelect).toBeDefined()
+    ;(agentsSelect!.props.onChange as (v: string) => void)('cursor')
+    expect(askCalls.at(-1)).toEqual({ type: 'scout-set', name: 'bugs', field: 'agents', value: 'cursor' })
+  })
+})
+
+describe('T-10: task dependency graph, Paused section in WorkViews, and Board dependency chips', () => {
+  const mkTask = (id: string, status: PanelTask['status'], extra: Partial<PanelTask> = {}): PanelTask => ({
+    id,
+    title: `Task ${id}`,
+    status,
+    word: status,
+    kind: 'feature',
+    role: 'general',
+    attempts: status === 'todo' || status === 'backlog' ? 0 : 1,
+    needsYou: false,
+    actions: [],
+    sessions: [],
+    ...extra,
+  })
+
+  const mkView = (tasks: PanelTask[]): PanelView =>
+    ({
+      on: true,
+      project: 'demo',
+      branch: 'main',
+      dir: '.symcc',
+      mode: 'review',
+      modes: [],
+      maxParallel: 3,
+      nowMs: Date.now(),
+      counts: {
+        needs: 0,
+        running: tasks.filter(t => t.status === 'doing').length,
+        next: tasks.filter(t => t.status === 'todo').length,
+        doneToday: tasks.filter(t => t.status === 'done').length,
+        backlog: tasks.filter(t => t.status === 'backlog').length,
+      },
+      idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      needs: [],
+      lanes: [],
+      next: tasks.filter(t => t.status === 'todo'),
+      tasks,
+      news: [],
+      scouts: [],
+      orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
+    }) as PanelView
+
+  test('buildDepGraph lays out linear chains, diamonds, stuck prerequisites, cycles, and standalone toggles', async () => {
+    await loadChat()
+    const { buildDepGraph, depHighlight } = await import('../extension/webview/deps')
+
+    // 1. Linear chain: T-1 (done) -> T-2 (todo, ready) -> T-3 (todo, waiting) + standalone T-4
+    const chain = [
+      mkTask('T-1', 'done', { blocks: ['T-2'] }),
+      mkTask('T-2', 'todo', { after: ['T-1'], blocks: ['T-3'], afterInfo: { 'T-1': { status: 'done', title: 'Task T-1' } } }),
+      mkTask('T-3', 'todo', { after: ['T-2'], afterInfo: { 'T-2': { status: 'todo', title: 'Task T-2' } } }),
+      mkTask('T-4', 'todo'),
+    ]
+    const gChain = buildDepGraph(chain)
+    expect(gChain.totalEdges).toBe(2)
+    expect(gChain.hasCycles).toBe(false)
+    expect(gChain.nodes.map(n => [n.id, n.col, n.cue])).toEqual([
+      ['T-1', 0, 'done'],
+      ['T-2', 1, 'ready'],
+      ['T-3', 2, 'waiting'],
+    ])
+    expect(gChain.edges.map(e => `${e.from}->${e.to}`)).toEqual(['T-1->T-2', 'T-2->T-3'])
+    expect(gChain.standaloneCount).toBe(1)
+
+    // Standalone toggle includes unlinked tasks; showDone: false hides done nodes
+    const gWithStandalone = buildDepGraph(chain, { showStandalone: true, showDone: false })
+    expect(gWithStandalone.nodes.map(n => n.id)).toEqual(['T-2', 'T-4', 'T-3'])
+    expect(gWithStandalone.doneCount).toBe(1)
+
+    // 2. Diamond: T-1 -> T-2, T-3 -> T-4 + upstream/downstream path highlighting
+    const diamond = [
+      mkTask('T-1', 'doing', { blocks: ['T-2', 'T-3'] }),
+      mkTask('T-2', 'todo', { after: ['T-1'], blocks: ['T-4'], afterInfo: { 'T-1': { status: 'doing' } } }),
+      mkTask('T-3', 'todo', { after: ['T-1'], blocks: ['T-4'], afterInfo: { 'T-1': { status: 'doing' } } }),
+      mkTask('T-4', 'todo', { after: ['T-2', 'T-3'], afterInfo: { 'T-2': { status: 'todo' }, 'T-3': { status: 'todo' } } }),
+    ]
+    const gDiamond = buildDepGraph(diamond)
+    const byId = new Map(gDiamond.nodes.map(n => [n.id, n]))
+    expect(byId.get('T-1')?.col).toBe(0)
+    expect(byId.get('T-2')?.col).toBe(1)
+    expect(byId.get('T-3')?.col).toBe(1)
+    expect(byId.get('T-2')?.row).not.toBe(byId.get('T-3')?.row)
+    expect(byId.get('T-4')?.col).toBe(2)
+
+    const hi = depHighlight(gDiamond, 'T-2')
+    expect([...hi.upstream]).toEqual(['T-1'])
+    expect([...hi.downstream]).toEqual(['T-4'])
+    expect(hi.nodes.has('T-3')).toBe(false)
+    expect(hi.edges.has('T-1->T-2')).toBe(true)
+    expect(hi.edges.has('T-2->T-4')).toBe(true)
+    expect(hi.edges.has('T-1->T-3')).toBe(false)
+
+    // 3. Stuck prerequisites: paused, failed, dropped, missing propagate stuck downstream
+    const stuck = [
+      mkTask('T-10', 'paused', { blocks: ['T-11'] }),
+      mkTask('T-11', 'todo', { after: ['T-10'], blocks: ['T-12'], afterInfo: { 'T-10': { status: 'paused' } } }),
+      mkTask('T-12', 'todo', { after: ['T-11'], afterInfo: { 'T-11': { status: 'todo' } } }),
+      mkTask('T-13', 'todo', { after: ['T-99'], afterInfo: { 'T-99': { status: 'missing' } } }),
+    ]
+    const gStuck = buildDepGraph(stuck)
+    const stuckById = new Map(gStuck.nodes.map(n => [n.id, n]))
+    expect(stuckById.get('T-11')?.cue).toBe('stuck')
+    expect(stuckById.get('T-12')?.cue).toBe('stuck')
+    expect(stuckById.get('T-99')?.status).toBe('missing')
+    expect(stuckById.get('T-99')?.external).toBe(true)
+    expect(stuckById.get('T-13')?.cue).toBe('stuck')
+    expect(gStuck.stuckCount).toBe(3)
+
+    // 4. Cycles: T-20 <-> T-21 detected with back-edge and cycle cue
+    const cyclic = [
+      mkTask('T-20', 'todo', { after: ['T-21'], blocks: ['T-21'], afterInfo: { 'T-21': { status: 'todo' } } }),
+      mkTask('T-21', 'todo', { after: ['T-20'], blocks: ['T-20'], afterInfo: { 'T-20': { status: 'todo' } } }),
+    ]
+    const gCycle = buildDepGraph(cyclic)
+    expect(gCycle.hasCycles).toBe(true)
+    expect(gCycle.cycleCount).toBe(1)
+    expect(gCycle.nodes.every(n => n.inCycle && n.cue === 'cycle')).toBe(true)
+    expect(gCycle.edges.some(e => e.isBackEdge && e.inCycle)).toBe(true)
+  })
+
+  test('WorkViews renders Dependencies and Paused sections (with inline Resume) and removes Organizational memory', async () => {
+    await loadChat()
+    const appMod = await import('../extension/webview/App')
+    const { WorkViews } = appMod
+
+    const tasks = [
+      mkTask('T-1', 'done', { title: 'Schema migration', blocks: ['T-2'] }),
+      mkTask('T-2', 'paused', {
+        title: 'Webhook v2 worker',
+        after: ['T-1'],
+        blocks: ['T-3'],
+        afterInfo: { 'T-1': { status: 'done', title: 'Schema migration' } },
+        actions: [{ id: 'resume', label: 'Resume', primary: true }],
+      }),
+      mkTask('T-3', 'todo', {
+        title: 'Cleanup legacy routes',
+        after: ['T-2'],
+        afterInfo: { 'T-2': { status: 'paused', title: 'Webhook v2 worker' } },
+      }),
+    ]
+    const selected: string[] = []
+    const opened: string[] = []
+    askCalls.length = 0
+
+    const tree = WorkViews({
+      view: mkView(tasks),
+      chat: [],
+      steps: {},
+      focus: null,
+      selectedTask: 'T-2',
+      onSelectTask: id => selected.push(id),
+      onJumpChat: () => undefined,
+      onSay: () => undefined,
+      onTask: id => opened.push(id),
+    })
+    const html = renderToHtml(tree)
+
+    // Organizational memory removed from WorkViews
+    expect(html).not.toContain('Organizational memory')
+
+    // Paused collapsible is present, open, with count badge, debug-pause icon, task id/title, and Resume button
+    expect(html).toContain('heading="Paused"')
+    expect(html).toContain('codicon-debug-pause')
+    expect(html).toContain('Webhook v2 worker')
+    expect(html).toContain('aria-label="Resume T-2"')
+    expect(html).toContain('codicon-debug-continue')
+
+    // Clicking paused task selects it; clicking Resume sends act: resume
+    const pausedBtn = findVNode(tree, v => v.type === 'button' && v.props.title === 'T-2 Webhook v2 worker')
+    expect(pausedBtn).toBeDefined()
+    ;(pausedBtn!.props.onClick as () => void)()
+    expect(selected).toEqual(['T-2'])
+
+    const resumeBtn = findVNode(tree, v => v.type === 'button' && v.props['aria-label'] === 'Resume T-2')
+    expect(resumeBtn).toBeDefined()
+    ;(resumeBtn!.props.onClick as () => void)()
+    expect(askCalls.at(-1)).toEqual({ type: 'act', task: 'T-2', action: 'resume' })
+
+    // Dependencies collapsible renders SVG DAG, edges, nodes, stuck cue, and Open on Board button
+    expect(html).toContain('heading="Dependencies"')
+    expect(html).toContain('<svg')
+    expect(html).toContain('dep-edge')
+    expect(html).toContain('data-dep-node="T-3"')
+    expect(html).toContain('data-dep-cue="stuck"')
+    expect(html).toContain('Open on Board')
+
+    const depNode = findVNode(tree, v => v.type === 'button' && v.props['data-dep-node'] === 'T-3')
+    expect(depNode).toBeDefined()
+    ;(depNode!.props.onClick as () => void)()
+    expect(selected.at(-1)).toBe('T-3')
+
+    const openBoardBtn = findVNode(tree, v => v.type === 'button' && String(v.props.className ?? '').includes('dep-board-link'))
+    expect(openBoardBtn).toBeDefined()
+    ;(openBoardBtn!.props.onClick as () => void)()
+    expect(opened).toEqual(['T-2'])
+
+    // Empty paused and empty dependencies render clean empty states
+    const emptyTree = WorkViews({
+      view: mkView([mkTask('T-9', 'todo')]),
+      chat: [],
+      steps: {},
+      focus: null,
+      selectedTask: null,
+      onSelectTask: () => undefined,
+      onJumpChat: () => undefined,
+      onSay: () => undefined,
+      onTask: () => undefined,
+    })
+    const emptyHtml = renderToHtml(emptyTree)
+    expect(emptyHtml).toContain('No paused tasks.')
+    expect(emptyHtml).toContain('No task dependencies yet')
+    expect(emptyHtml).not.toContain('Organizational memory')
+  })
+
+  test('TaskRow renders clickable Waits on / Blocks dependency chips and matchesTaskFilter matches dependency IDs', async () => {
+    await loadChat()
+    const { TaskRow, matchesTaskFilter } = await import('../extension/webview/App')
+
+    const t1 = mkTask('T-1', 'done', { title: 'Base API', blocks: ['T-2'] })
+    const t2 = mkTask('T-2', 'todo', {
+      title: 'Consumer UI',
+      after: ['T-1', 'T-99'],
+      blocks: ['T-3'],
+      afterInfo: {
+        'T-1': { status: 'done', title: 'Base API' },
+        'T-99': { status: 'missing' },
+      },
+    })
+    const t3 = mkTask('T-3', 'todo', { title: 'Docs', after: ['T-2'], afterInfo: { 'T-2': { status: 'todo', title: 'Consumer UI' } } })
+
+    expect(matchesTaskFilter(t2, 'T-1')).toBe(true)
+    expect(matchesTaskFilter(t2, 't-3')).toBe(true)
+    expect(matchesTaskFilter(t2, 'T-99')).toBe(true)
+    expect(matchesTaskFilter(t2, 'T-404')).toBe(false)
+
+    const clicked: string[] = []
+    const rowTree = TaskRow({
+      task: t2,
+      tasks: [t1, t2, t3],
+      steps: {},
+      focus: { id: 'T-2', seq: 1 },
+      onSay: () => undefined,
+      onTask: id => clicked.push(id),
+    })
+    const html = renderToHtml(rowTree)
+    expect(html).toContain('Waits on')
+    expect(html).toContain('Blocks')
+    expect(html).toContain('T-1')
+    expect(html).toContain('T-99')
+    expect(html).toContain('T-3')
+
+    // Linked task chip is a clickable button calling onTask; missing prereq is a static span
+    const chipT1 = findVNode(rowTree, v => v.type === 'button' && String(v.props.title ?? '').startsWith('T-1'))
+    const chipT3 = findVNode(rowTree, v => v.type === 'button' && String(v.props.title ?? '').startsWith('T-3'))
+    const chipMissing = findVNode(rowTree, v => v.type === 'span' && String(v.props.title ?? '').startsWith('T-99'))
+    expect(chipT1).toBeDefined()
+    expect(chipT3).toBeDefined()
+    expect(chipMissing).toBeDefined()
+    ;(chipT1!.props.onClick as () => void)()
+    ;(chipT3!.props.onClick as () => void)()
+    expect(clicked).toEqual(['T-1', 'T-3'])
+  })
+
+  test('dependency/paused CSS uses --vscode-* tokens only, preview/fake.ts demos them, and editor bundle is in sync', async () => {
+    const [css, fake, design, builtCss, builtJs] = await Promise.all([
+      readFile(resolve(root, 'hosts/vscode/extension/webview/styles.css'), 'utf8'),
+      readFile(resolve(root, 'hosts/vscode/extension/preview/fake.ts'), 'utf8'),
+      readFile(resolve(root, 'hosts/vscode/extension/DESIGN.md'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.js'), 'utf8'),
+    ])
+    expect(unThemedColourLiterals(css)).toEqual([])
+    expect(fake).toContain("after: ['T-42']")
+    expect(fake).toContain("'paused'")
+    expect(design).toContain('Dependencies')
+    expect(design).toContain('Paused')
+    expect(builtCss).toContain('.dep-node')
+    expect(builtCss).toContain('.task-deps')
+    expect(builtJs).toContain('No task dependencies yet')
+    expect(builtJs).toContain('No paused tasks.')
+  })
+})
+
+describe('T-13: Task reference navigation and structured session viewer', () => {
+  const findVNodes = (node: Renderable, match: (v: VNode) => boolean, out: VNode[] = []): VNode[] => {
+    if (node == null || typeof node !== 'object') return out
+    if (Array.isArray(node)) {
+      for (const child of node) findVNodes(child, match, out)
+      return out
+    }
+    if (!('type' in node)) return out
+    if (match(node)) out.push(node)
+    if (typeof node.type === 'function') return findVNodes((node.type as (p: Record<string, unknown>) => Renderable)(node.props), match, out)
+    return findVNodes(node.props.children as Renderable, match, out)
+  }
+
+  const mkTask = (id: string, status: PanelTask['status'], extra: Partial<PanelTask> = {}): PanelTask => ({
+    id,
+    title: `Task ${id}`,
+    status,
+    word: status,
+    kind: 'feature',
+    role: 'general',
+    attempts: 1,
+    needsYou: status === 'waiting' || status === 'review' || status === 'failed',
+    actions: [],
+    sessions: [{ label: 'Try 1', agent: `worker-${id}`, running: status === 'doing' }],
+    ...extra,
+  })
+
+  const mkView = (tasks: PanelTask[], extra: Partial<PanelView> = {}): PanelView =>
+    ({
+      on: true,
+      project: 'demo',
+      branch: 'main',
+      dir: '.symcc',
+      mode: 'review',
+      modes: [],
+      maxParallel: 3,
+      nowMs: Date.now(),
+      counts: {
+        needs: tasks.filter(t => t.needsYou).length,
+        running: tasks.filter(t => t.status === 'doing').length,
+        next: tasks.filter(t => t.status === 'todo').length,
+        doneToday: tasks.filter(t => t.status === 'done').length,
+        backlog: tasks.filter(t => t.status === 'backlog').length,
+      },
+      idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      needs: [],
+      lanes: [],
+      next: tasks.filter(t => t.status === 'todo'),
+      tasks,
+      news: [],
+      scouts: [],
+      orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
+      ...extra,
+    }) as PanelView
+
+  test('blue T-n task references navigate across Markdown (plain and inline code), Chat, Needs, Timeline, Worktrees, Scouts, Memory, and Board', async () => {
+    await loadChat()
+    const [partsMod, appMod, timelineMod, worktreesMod] = await Promise.all([
+      import('../extension/webview/parts'),
+      import('../extension/webview/App'),
+      import('../extension/webview/timeline'),
+      import('../extension/webview/worktrees'),
+    ])
+    const { Markdown } = partsMod
+    const { Board, NeedBody, WorkViews } = appMod
+    const { TaskTimelinePanel } = timelineMod
+    const { Worktrees } = worktreesMod
+
+    // 1. Markdown's link and inline-code renderers turn both #task:T-12 and inline code `T-13` into clickable .task-ref buttons
+    const mdClicked: string[] = []
+    const mdTree = Markdown({ text: 'Fixed T-12 and linked `T-13` cleanly.', onTask: id => mdClicked.push(id) }) as unknown as VNode
+    const mdChild = mdTree.props.children as VNode
+    const mdComponents = mdChild.props.components as {
+      a: (p: { href?: string; children?: unknown }) => VNode
+      code: (p: { children?: unknown }) => VNode
+    }
+    const taskLinkBtn = mdComponents.a({ href: '#task:T-12', children: 'T-12' })
+    const taskCodeBtn = mdComponents.code({ children: 'T-13' })
+    expect(taskLinkBtn.type).toBe('button')
+    expect(taskLinkBtn.props.className).toBe('task-ref')
+    expect(taskCodeBtn.type).toBe('button')
+    expect(taskCodeBtn.props.className).toBe('task-ref')
+    ;(taskLinkBtn.props.onClick as () => void)()
+    ;(taskCodeBtn.props.onClick as () => void)()
+    expect(mdClicked).toEqual(['T-12', 'T-13'])
+
+    // 2. NeedBody header T-n and body text T-n invoke onTask
+    const needClicked: string[] = []
+    const t12 = mkTask('T-12', 'review', {
+      title: 'Fix auth',
+      done: 'Depends on T-13.',
+      checker: { title: 'Checker', ok: true, file: '.symcc/reports/c.md', text: 'Matches T-13 spec.' },
+      timeline: [{ mark: '●', tone: 'step', at: '10:00', said: 'Unblocked T-13' }],
+    })
+    const needTree = NeedBody({
+      need: {
+        id: 'T-12',
+        kind: 'review',
+        title: 'Fix auth',
+        meta: 'T-12 · ready for review',
+        text: 'Follow-up for T-13.',
+        choices: [],
+        actions: [],
+      },
+      task: t12,
+      onSay: () => undefined,
+      onTask: id => needClicked.push(id),
+    })
+    const needRefs = findVNodes(needTree, v => v.type === 'button' && v.props.className === 'task-ref')
+    expect(needRefs.length).toBe(2)
+    for (const btn of needRefs) (btn.props.onClick as () => void)()
+    expect(needClicked).toEqual(['T-12', 'T-13'])
+
+    // 3. TaskTimelinePanel routes T-n links in checker/timeline to onOpenBoard (not just sidebar selection)
+    const boardNav: string[] = []
+    const tlTree = TaskTimelinePanel({
+      view: mkView([t12, mkTask('T-13', 'todo')]),
+      chat: [],
+      steps: {},
+      selectedTaskId: 'T-12',
+      onSelectTask: () => undefined,
+      onOpenBoard: id => boardNav.push(id),
+      onJumpChat: () => undefined,
+    })
+    const tlRefs = findVNodes(tlTree, v => v.type === 'button' && v.props.className === 'task-ref')
+    expect(tlRefs.length).toBeGreaterThanOrEqual(1)
+    for (const btn of tlRefs) (btn.props.onClick as () => void)()
+    expect(boardNav).toContain('T-13')
+
+    // 4. WorkViews passes onTask (not onSelectTask) to NeedItem so clicking T-n inside a need navigates to Board
+    const navCalls: string[] = []
+    const selectCalls: string[] = []
+    const wvTree = WorkViews({
+      view: mkView([t12], {
+        needs: [{ id: 'T-12', kind: 'review', title: 'Fix auth', meta: 'T-12 · ready for review', choices: [], actions: [] }],
+      }),
+      chat: [],
+      steps: {},
+      focus: { id: 'T-12', seq: 1 },
+      selectedTask: null,
+      onSelectTask: id => selectCalls.push(id),
+      onJumpChat: () => undefined,
+      onSay: () => undefined,
+      onTask: id => navCalls.push(id),
+    })
+    const wvRef = findVNode(wvTree, v => v.type === 'button' && v.props.className === 'task-ref')
+    expect(wvRef).toBeDefined()
+    ;(wvRef!.props.onClick as () => void)()
+    expect(navCalls).toEqual(['T-12'])
+    expect(selectCalls).toEqual([])
+
+    // 5. Worktrees T-n button calls onTask
+    const wtNav: string[] = []
+    const wtTree = Worktrees({
+      view: mkView([t12]),
+      steps: {},
+      trees: {
+        list: [
+          {
+            path: '/repo/.symcc/worktrees/T-12',
+            where: '.symcc/worktrees/T-12',
+            kind: 'task',
+            task: 'T-12',
+            branch: 'symcc/x/T-12',
+            head: 'abc',
+            base: 'main',
+            ahead: 1,
+            behind: 0,
+            files: [],
+            dirty: 0,
+            untracked: 0,
+            commits: [],
+          },
+        ],
+        atMs: Date.now(),
+      },
+      onSay: () => undefined,
+      onTask: id => wtNav.push(id),
+    })
+    const treeRowNode = findVNode(wtTree, v => typeof v.type === 'function' && (v.type as { name?: string }).name === 'TreeRow')
+    expect(treeRowNode).toBeDefined()
+    ;(treeRowNode!.props.onTask as (id: string) => void)('T-12')
+    expect(wtNav).toEqual(['T-12'])
+
+    // 6. Board opens a collapsed group (Backlog / Done) when focus targets a task in it
+    const backlogTask = mkTask('T-50', 'backlog', { title: 'Archived idea' })
+    const boardHtml = renderToHtml(
+      Board({
+        view: mkView([mkTask('T-1', 'doing'), backlogTask]),
+        steps: {},
+        focus: { id: 'T-50', seq: 1 },
+        onSay: () => undefined,
+        onTask: () => undefined,
+      }),
+    )
+    expect(boardHtml).toContain('is-backlog')
+    expect(boardHtml).toContain('T-50')
+    expect(boardHtml).toContain('focused')
+  })
+
+  test('Lead session is always reachable when idle or busy, and task/lead triggers open structured sessions', async () => {
+    const { Composer, LeadChat, LiveTurn } = await loadChat()
+    const [sessionMod, timelineMod] = await Promise.all([
+      import('../extension/webview/session'),
+      import('../extension/webview/timeline'),
+    ])
+    const { TaskSession } = sessionMod
+    const { TaskTimelinePanel } = timelineMod
+
+    // 1. Composer shows "Lead session" button both when idle and when busy
+    for (const busy of [false, true]) {
+      const opened: Array<{ agent: string; title: string; running?: boolean }> = []
+      const tree = Composer({
+        busy,
+        ready: true,
+        settings: { mode: 'agent' },
+        models: [],
+        slash: [],
+        agents: { list: [], current: 'cursor' },
+        history: [],
+        queueNext: { current: false },
+        resetHistory: { current: null },
+        onSay: () => undefined,
+        onOpenSession: req => opened.push({ agent: req.agent, title: req.title, running: req.running }),
+      })
+      const btn = findVNode(tree, v => v.type === 'button' && v.props['data-action'] === 'lead-session')
+      expect(btn).toBeDefined()
+      ;(btn!.props.onClick as () => void)()
+      expect(opened).toEqual([{ agent: 'lead', title: 'Lead session', running: busy ? true : undefined }])
+    }
+
+    // 2. LeadChat supplies onOpenSession via context and LiveTurn renders "Open its session"
+    const liveOpened: Array<{ agent: string; title: string; running?: boolean }> = []
+    const leadChatTree = LeadChat({
+      chat: [],
+      news: [],
+      lanes: [],
+      busy: true,
+      lead: [{ kind: 'status', text: 'running', atMs: 1000 }],
+      ready: true,
+      settings: { mode: 'agent' },
+      models: [],
+      slash: [],
+      agents: { list: [], current: 'cursor' },
+      onSay: () => undefined,
+      onTask: () => undefined,
+      onOpenSession: req => liveOpened.push({ agent: req.agent, title: req.title, running: req.running }),
+    })
+    const ctxProvider = findVNode(leadChatTree, v => Boolean(v.props.value && typeof (v.props.value as { onOpenSession?: unknown }).onOpenSession === 'function'))
+    expect(ctxProvider).toBeDefined()
+    ;(ctxProvider!.props.value as { onOpenSession: (r: { agent: string; title: string; running?: boolean }) => void }).onOpenSession({ agent: 'lead', title: 'Lead session', running: true })
+    expect(liveOpened).toEqual([{ agent: 'lead', title: 'Lead session', running: true }])
+
+    const liveTree = LiveTurn({
+      steps: [{ kind: 'status', text: 'running', atMs: 1000 }, { kind: 'tool', tool: 'read', callId: 'r1', status: 'running', text: 'a.ts', atMs: 1100 }],
+    })
+    const liveBtn = findVNode(liveTree, v => v.type === 'button' && v.props.className === 'link' && v.props.children === 'Open its session')
+    expect(liveBtn).toBeDefined()
+
+    // 3. TaskSession and TaskTimelinePanel invoke onOpenSession with structured task SessionRequest
+    const task = mkTask('T-13', 'doing', {
+      title: 'Link task refs',
+      sessions: [
+        { label: 'Try 2', agent: 'worker-t13-2', running: true },
+        { label: 'Try 1', agent: 'worker-t13-1', running: false },
+      ],
+    })
+    const taskOpened: Array<{ agent: string; taskId?: string; label?: string }> = []
+    const tsTree = TaskSession({
+      task,
+      steps: {},
+      onOpenSession: req => taskOpened.push({ agent: req.agent, taskId: req.taskId, label: req.label }),
+    })
+    const openFull = findVNode(tsTree, v => v.type === 'button' && v.props.className === 'link')
+    expect(openFull).toBeDefined()
+    ;(openFull!.props.onClick as () => void)()
+    expect(taskOpened).toEqual([{ agent: 'worker-t13-2', taskId: 'T-13', label: 'Try 2' }])
+
+    const tlOpened: string[] = []
+    const tlTree = TaskTimelinePanel({
+      view: mkView([task]),
+      chat: [],
+      steps: {},
+      selectedTaskId: 'T-13',
+      onSelectTask: () => undefined,
+      onOpenBoard: () => undefined,
+      onOpenSession: req => tlOpened.push(req.agent),
+      onJumpChat: () => undefined,
+    })
+    const tlSessionBtn = findVNode(tlTree, v => v.type === 'button' && String(v.props.className ?? '').includes('timeline-session-link'))
+    expect(tlSessionBtn).toBeDefined()
+    ;(tlSessionBtn!.props.onClick as () => void)()
+    expect(tlOpened).toEqual(['worker-t13-2'])
+  })
+
+  test('buildSessionTurns, summarizeSession, and SessionViewer render structured turns for task and lead sessions with optional raw Markdown', async () => {
+    await loadChat()
+    const { SessionViewer, buildSessionTurns, leadSessionRequest, summarizeSession, taskSessionRequest } = await import('../extension/webview/session')
+
+    const t0 = Date.parse('2026-12-06T12:00:00Z')
+    const taskSteps: PanelStep[] = [
+      { kind: 'status', text: 'running', atMs: t0 },
+      { kind: 'thinking', text: 'Inspect T-12 before editing.', atMs: t0 + 500 },
+      { kind: 'tool', tool: 'read', callId: 'c1', status: 'completed', text: 'src/app.ts', atMs: t0 + 1000 },
+      { kind: 'tool', tool: 'shell', callId: 'c2', status: 'error', text: 'bun test', atMs: t0 + 2000 },
+      { kind: 'text', text: 'Implemented the fix for T-12.', atMs: t0 + 3000 },
+      { kind: 'status', text: 'finished', atMs: t0 + 4000 },
+    ]
+    const taskTurns = buildSessionTurns(taskSteps, { isLead: false })
+    expect(taskTurns.length).toBe(1)
+    expect(taskTurns[0]!.blocks.map(b => b.kind)).toEqual(['thinking', 'tools', 'text', 'status'])
+    const summary = summarizeSession(taskTurns, taskSteps)
+    expect(summary.turns).toBe(1)
+    expect(summary.tools).toBe(2)
+    expect(summary.failedTools).toBe(1)
+    expect(summary.thoughts).toBe(1)
+    expect(summary.durationMs).toBe(4000)
+
+    // Render task SessionViewer with sibling tries, clickable header T-13, Back, and optional Raw Markdown toggle
+    const task = mkTask('T-13', 'doing', {
+      title: 'Render sessions',
+      sessions: [
+        { label: 'Try 2', agent: 'worker-2', running: true },
+        { label: 'Try 1', agent: 'worker-1', running: false },
+      ],
+    })
+    const clickedTasks: string[] = []
+    let closed = false
+    const switched: string[] = []
+    const taskViewerTree = SessionViewer({
+      session: taskSessionRequest(task, task.sessions[0]!),
+      steps: taskSteps,
+      source: 'file',
+      loading: false,
+      onSelectSession: req => switched.push(req.agent),
+      onTask: id => clickedTasks.push(id),
+      onClose: () => (closed = true),
+    })
+    const taskHtml = renderToHtml(taskViewerTree)
+    expect(taskHtml).toContain('data-session-agent="worker-2"')
+    expect(taskHtml).toContain('Worker')
+    expect(taskHtml).toContain('Thought')
+    expect(taskHtml).toContain('src/app.ts')
+    expect(taskHtml).toContain('Implemented the fix for')
+    expect(taskHtml).toContain('data-action="session-raw-toggle"')
+    expect(taskHtml).toContain('Raw Markdown')
+    expect(taskHtml).toContain('Try 1')
+    expect(taskHtml).toContain('Try 2')
+
+    const headerTaskRef = findVNode(taskViewerTree, v => v.type === 'button' && v.props.className === 'task-ref')
+    expect(headerTaskRef).toBeDefined()
+    ;(headerTaskRef!.props.onClick as () => void)()
+    expect(clickedTasks).toEqual(['T-13'])
+
+    const backBtn = findVNode(taskViewerTree, v => v.type === 'button' && v.props['data-action'] === 'session-back')
+    expect(backBtn).toBeDefined()
+    ;(backBtn!.props.onClick as () => void)()
+    expect(closed).toBe(true)
+
+    const try1Btn = findVNode(taskViewerTree, v => v.type === 'button' && v.props.className === 'filter-chip' && v.props['aria-pressed'] === false)
+    expect(try1Btn).toBeDefined()
+    ;(try1Btn!.props.onClick as () => void)()
+    expect(switched).toEqual(['worker-1'])
+
+    // Lead session: pairs owner prompts from chat with lead turns and falls back to chat when raw steps are empty
+    const chatItems: ChatItem[] = [
+      { key: 'o1', who: 'owner', text: 'Check T-13 status', atMs: t0 - 1000 },
+      { key: 'l1', who: 'lead', text: 'T-13 is in progress.', atMs: t0 + 2500, model: 'Composer 2.5' },
+    ]
+    const leadSteps: PanelStep[] = [
+      { kind: 'status', text: 'running', atMs: t0 },
+      { kind: 'tool', tool: 'symcc_board', callId: 'b1', status: 'completed', text: 'status', atMs: t0 + 500 },
+      { kind: 'text', text: 'T-13 is in progress.', atMs: t0 + 2000 },
+      { kind: 'status', text: 'finished', atMs: t0 + 2500 },
+    ]
+    const leadTurns = buildSessionTurns(leadSteps, { isLead: true, chat: chatItems })
+    expect(leadTurns.length).toBe(1)
+    expect(leadTurns[0]!.ownerPrompt?.text).toBe('Check T-13 status')
+    expect(leadTurns[0]!.model).toBe('Composer 2.5')
+
+    const leadHtml = renderToHtml(
+      SessionViewer({
+        session: leadSessionRequest(false),
+        steps: leadSteps,
+        source: 'memory',
+        loading: false,
+        chat: chatItems,
+        onSelectSession: () => undefined,
+        onTask: () => undefined,
+        onClose: () => undefined,
+      }),
+    )
+    expect(leadHtml).toContain('data-session-agent="lead"')
+    expect(leadHtml).toContain('You')
+    expect(leadHtml).toContain('Check ')
+    expect(leadHtml).toContain('Lead')
+    expect(leadHtml).toContain('Composer 2.5')
+    expect(leadHtml).toContain('symcc_board')
+
+    // Fallback when lead has chat history but no raw steps recorded yet
+    const fallbackTurns = buildSessionTurns([], { isLead: true, chat: chatItems })
+    expect(fallbackTurns.length).toBe(1)
+    expect(fallbackTurns[0]!.ownerPrompt?.text).toBe('Check T-13 status')
+    expect(fallbackTurns[0]!.blocks[0]?.kind).toBe('text')
+  })
+
+  test('session viewer CSS uses --vscode-* tokens only, preview handles session-read, and editor bundle is in sync', async () => {
+    const [css, fake, builtCss, builtJs] = await Promise.all([
+      readFile(resolve(root, 'hosts/vscode/extension/webview/styles.css'), 'utf8'),
+      readFile(resolve(root, 'hosts/vscode/extension/preview/fake.ts'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
+      readFile(resolve(root, 'editor/webview/webview.js'), 'utf8'),
+    ])
+    expect(unThemedColourLiterals(css)).toEqual([])
+    expect(css).toContain('.session-view')
+    expect(css).toContain('.session-turn')
+    expect(css).toContain('.session-fold')
+    expect(fake).toContain("msg.type === 'session-read'")
+    expect(builtCss).toContain('.session-view')
+    expect(builtCss).toContain('.session-turn')
+    expect(builtJs).toContain('data-session-agent')
+    expect(builtJs).toContain('header-lead-session')
+    expect(builtJs).toContain('session-raw-toggle')
+  })
+})
+

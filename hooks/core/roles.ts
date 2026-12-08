@@ -10,7 +10,7 @@ import { type DefSource, type BrokenDef, DEF_NAME, brokenNamed, defSource, defNa
 /**
  * A worker role: a file `roles/<name>.md` in the plugin, or `.<plugin name>/roles/<name>.md` in the
  * project (which overrides a built-in one with the same name). Front matter: description (needed),
- * model, skills and tools (optional); the body is the role's checklist (may be empty, as for "general").
+ * agents, model, skills and tools (optional); the body is the role's checklist (may be empty, as for "general").
  * tools lists extra tools the role's workers get on top of the base ones, in symcc's words (only ROLE_TOOL_WORDS, e.g. web);
  * each host maps a word to its own tools (Claude Code: web is WebSearch and WebFetch, see claude/agent-types.ts).
  * off: true turns the role off: the lead never picks it and it isn't offered on the task page (a task that has it keeps it).
@@ -19,7 +19,14 @@ import { type DefSource, type BrokenDef, DEF_NAME, brokenNamed, defSource, defNa
  * The role's name is always its file name; a name: line in the front matter is ignored, and when it says something else
  * the role gets a `warning` (shown in the lead's roles list), but still works.
  */
-export type RoleDef = { name: string; description: string; model?: string; skills: string[]; tools?: string[]; off?: boolean; code?: false; prompt: string; warning?: string }
+export type RoleDef = { name: string; description: string; agents?: string; model?: string; skills: string[]; tools?: string[]; off?: boolean; code?: false; prompt: string; warning?: string }
+
+/** Normalizes an optional per-role or per-scout `agents` SDK/provider value: trimmed lowercase identifier, or undefined when absent, empty, "inherit" or "default". */
+export function cleanAgents(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const s = value.replace(/\s+/g, ' ').trim().toLowerCase()
+  return !s || s === 'inherit' || s === 'default' ? undefined : s
+}
 
 /** Whether role `r` is a prose-only role (its front matter says `code: false`). */
 export const isProseRole = (r: Pick<RoleDef, 'code'> | undefined): boolean => r?.code === false
@@ -133,12 +140,13 @@ function readRole(name: string, text: string): RoleDef | string {
   const description = unquote(meta.description)
   if (!DEF_NAME.test(roleName)) return `bad name "${roleName}" (use letters, digits, - and _ only)`
   if (!description) return 'no description'
+  const agents = cleanAgents(unquote(meta.agents))
   const model = unquote(meta.model)
   const tools = roleTools(frontMatterList(meta.tools ?? ''))
   if (typeof tools === 'string') return tools
   const off = /^(true|yes)$/i.test(unquote(meta.off))
   const prose = /^(false|no)$/i.test(unquote(meta.code))
-  return { name: roleName, description: description.slice(0, 200), ...(model ? { model } : {}), skills: frontMatterList(meta.skills ?? ''), ...(tools.length ? { tools } : {}), ...(off ? { off: true } : {}), ...(prose ? { code: false as const } : {}), prompt: fm.body.trim(), ...(warning ? { warning } : {}) }
+  return { name: roleName, description: description.slice(0, 200), ...(agents ? { agents } : {}), ...(model ? { model } : {}), skills: frontMatterList(meta.skills ?? ''), ...(tools.length ? { tools } : {}), ...(off ? { off: true } : {}), ...(prose ? { code: false as const } : {}), prompt: fm.body.trim(), ...(warning ? { warning } : {}) }
 }
 
 /** The built-in roles with the project's added: a project role replaces a built-in one with the same name. Sorted by name, general first. */
@@ -251,9 +259,11 @@ export function roleTools(tools: string[]): string[] | string {
   return out
 }
 
-/** A role's file text: the front matter (description, then model, skills, tools, off and code: false when set), then the checklist. */
+/** A role's file text: the front matter (description, then agents, model, skills, tools, off and code: false when set), then the checklist. */
 export function roleFileText(r: Omit<RoleDef, 'name'>): string {
   const lines = [`description: ${r.description.replace(/\s+/g, ' ').trim()}`]
+  const agents = cleanAgents(r.agents)
+  if (agents) lines.push(`agents: ${agents}`)
   if (r.model) lines.push(`model: ${r.model}`)
   if (r.skills.length) lines.push(`skills: [${r.skills.join(', ')}]`)
   if (r.tools?.length) lines.push(`tools: ${r.tools.join(', ')}`)
@@ -264,7 +274,7 @@ export function roleFileText(r: Omit<RoleDef, 'name'>): string {
 
 /** One role's line for the lead's roles list: "tester (built-in): writes tests · model sonnet", with ", off" when it is off and its warning, if any, at the end. */
 function leadRoleLine(r: RoleDef, source: DefSource): string {
-  return `- ${r.name} (${sourceLabel(source, r.off && !isCheckerRole(r.name))}): ${r.description}${r.model ? ` · model ${r.model}` : ''}${r.skills.length ? ` · skills ${r.skills.join(', ')}` : ''}${r.tools?.length ? ` · tools ${r.tools.join(', ')}` : ''}${isProseRole(r) ? ' · code: false' : ''}${r.warning ? ` · warning: ${r.warning}` : ''}`
+  return `- ${r.name} (${sourceLabel(source, r.off && !isCheckerRole(r.name))}): ${r.description}${r.agents ? ` · agents ${r.agents}` : ''}${r.model ? ` · model ${r.model}` : ''}${r.skills.length ? ` · skills ${r.skills.join(', ')}` : ''}${r.tools?.length ? ` · tools ${r.tools.join(', ')}` : ''}${isProseRole(r) ? ' · code: false' : ''}${r.warning ? ` · warning: ${r.warning}` : ''}`
 }
 
 /** The lead's line for a broken role file: what it is, why, and the way out (reset for a built-in's name, remove for an added role). */

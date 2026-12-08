@@ -155,6 +155,7 @@ test, a trap, where something is).
 - **Big tasks can run out of time.** A task that touches a lot of code may need more than
   45 minutes. symcc then asks you for more time (see "A worker over its time limit"); to stop
   being asked, raise `max_minutes` or split the task.
+- **SDK workers hitting a context window limit.** In the VS Code / Cursor extension, when a worker hits a model's context limit, symcc automatically compacts its conversation (up to 2 times per turn) and continues in the same worktree with token counts preserved. If compaction is unavailable, fails, or hits the cap, the task fails with the exact provider error and keeps its worktree changes so **Retry** continues safely with a fresh worker. On custom provider models (`symcc.providers`), set `contextTokens` in **Settings → Models** so the Copilot runtime can also compact proactively before hitting the server's limit.
 - **Finished workers in Claude Code's agent list.** After a task is done, its worker stays in the list below the prompt for a while, showing its last step (for example "◯ symcc-T-94 Splitting status strip test…"). It isn't running or using tokens; Claude Code clears it by itself later, and plugins can't remove or relabel it. The board shows the real state of each task.
 - **What workers and scouts can use.** Workers may use any git (see [A worker's git](tasks.md#a-workers-git)) except a push to main or master, a forced push,
   moving main or master, `git config` that writes, the stash and worktrees. They use

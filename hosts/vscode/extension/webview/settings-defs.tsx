@@ -5,7 +5,7 @@ import type { DefFields, PanelKind, PanelRole } from '../../protocol'
 import { ask, tell } from './bridge'
 import { Icon } from './parts'
 import { Button, Textarea, Textfield, focusMe, valueOf } from './ui'
-import { CHECKER, same, words, domId, Ctx, Dir, useSaid, SaidLine, Confirm, place, Select, Check, modelOptions } from './settings-controls'
+import { CHECKER, same, words, domId, Ctx, Dir, useSaid, SaidLine, Confirm, place, Select, Check, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels } from './settings-controls'
 import { Warning } from './settings-projects'
 
 /** How a task type's workflow runs (hooks/core/workflows.ts summaries). */
@@ -21,10 +21,10 @@ export const ALWAYS_ON: Record<'role' | 'kind', string[]> = { role: ['general'],
 /** A role's or task type's name (hooks/core/def-files.ts DEF_NAME), and a project's (hooks/core/test-sets.ts isProjectName). */
 export const DEF_NAME = /^[A-Za-z0-9_-]{1,64}$/
 export type Def = PanelRole | PanelKind
-export type RoleDraft = { description: string; model: string; skills: string; web: boolean; prose: boolean; prompt: string }
+export type RoleDraft = { description: string; agents: string; model: string; skills: string; web: boolean; prose: boolean; prompt: string }
 export type KindDraft = { description: string; body: string }
 
-export const roleDraft = (r: PanelRole): RoleDraft => ({ description: r.description, model: r.model ?? '', skills: r.skills.join(', '), web: r.web, prose: r.prose, prompt: r.prompt })
+export const roleDraft = (r: PanelRole): RoleDraft => ({ description: r.description, agents: r.agents ?? '', model: r.model ?? '', skills: r.skills.join(', '), web: r.web, prose: r.prose, prompt: r.prompt })
 export const kindDraft = (k: PanelKind): KindDraft => ({ description: k.description, body: k.body })
 export const skillList = (text: string) => text.split(',').map(s => s.trim()).filter(Boolean)
 
@@ -32,6 +32,7 @@ export const skillList = (text: string) => text.split(',').map(s => s.trim()).fi
 export function roleChanges(r: PanelRole, d: RoleDraft): DefFields {
   const f: DefFields = {}
   if (d.description.trim() !== r.description) f.description = d.description.trim()
+  if (d.agents.trim() !== (r.agents ?? '')) f.agents = d.agents.trim()
   if (d.model.trim() !== (r.model ?? '')) f.model = d.model.trim()
   if (!same(skillList(d.skills), r.skills)) f.skills = skillList(d.skills)
   if (d.web !== r.web) f.web = d.web
@@ -160,7 +161,7 @@ export function useDef(ctx: Ctx, noun: 'role' | 'kind', name: string) {
 }
 
 export function RoleRow({ ctx, role, made }: { ctx: Ctx; role: PanelRole; made: string | null }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(made === role.name)
   const [draft, setDraft] = useState<RoleDraft | null>(null)
   const { said, send } = useDef(ctx, 'role', role.name)
   useEffect(() => {
@@ -171,11 +172,17 @@ export function RoleRow({ ctx, role, made }: { ctx: Ctx; role: PanelRole; made: 
   const dirty = Object.keys(fields).length > 0
   const set = (p: Partial<RoleDraft>) => setDraft({ ...d, ...p })
   const checker = role.name === CHECKER
-  const facts = [role.model, ...role.skills].filter(Boolean).join(' · ')
+  const defaultAgent = effectiveWorkerAgents(ctx)
+  const roleAgent = effectiveWorkerAgents(ctx, d.agents)
+  useAgentModels(ctx, open ? roleAgent : undefined)
+  const facts = [role.agents && agentName(ctx, role.agents), role.model, ...role.skills].filter(Boolean).join(' · ')
+  const end = checker
+    ? <span className="set-end">{facts ? `${facts} · used by the Checker setting` : 'used by the Checker setting'}</span>
+    : facts && <span className="set-end set-mono-end">{facts}</span>
   const save = () => void send('save', fields).then(ok => ok && setDraft(null))
   return (
     <li className={`set-row${open ? ' open' : ''}${role.off && !checker ? ' off' : ''}`} id={domId(`role-${role.name}`)}>
-      <DefHead def={role} open={open} icon="person" dirty={dirty} onToggle={() => setOpen(o => !o)} end={checker ? <span className="set-end">used by the Checker setting</span> : facts && <span className="set-end set-mono-end">{facts}</span>} />
+      <DefHead def={role} open={open} icon="person" dirty={dirty} onToggle={() => setOpen(o => !o)} end={end} />
       {open && (
         <div className="set-edit">
           <DefSource noun="role" def={role} />
@@ -196,9 +203,18 @@ export function RoleRow({ ctx, role, made }: { ctx: Ctx; role: PanelRole; made: 
               <Textfield className="set-wide" aria-label="Description" value={d.description} invalid={!d.description.trim()} onInput={e => set({ description: valueOf(e) })} />
               {!d.description.trim() && <span className="set-invalid">A role needs a description: the lead picks roles by it.</span>}
             </dd>
+            <dt>Agents</dt>
+            <dd>
+              <Select
+                label="Agents"
+                value={d.agents}
+                options={agentOptions(ctx, d.agents, defaultAgent ? `Default (${agentName(ctx, defaultAgent)})` : 'Default', 'Uses the Worker agents setting (or Lead agents when empty)')}
+                onChange={v => set({ agents: v })}
+              />
+            </dd>
             <dt>Model</dt>
             <dd>
-              <Select combobox label="Model" value={d.model} options={modelOptions(ctx, d.model)} onChange={v => set({ model: v })} />
+              <Select combobox label="Model" value={d.model} options={modelOptions(ctx, d.model, roleAgent)} onChange={v => set({ model: v })} />
             </dd>
             <dt>Skills</dt>
             <dd>

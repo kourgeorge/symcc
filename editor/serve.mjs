@@ -51599,6 +51599,11 @@ function leadBrokenDefLine(noun, b, builtIn) {
 }
 
 // ../../hooks/core/roles.ts
+function cleanAgents(value) {
+  if (typeof value !== "string") return void 0;
+  const s = value.replace(/\s+/g, " ").trim().toLowerCase();
+  return !s || s === "inherit" || s === "default" ? void 0 : s;
+}
 var isProseRole = (r) => r?.code === false;
 var PROSE_ROLE_TEXT = "prose only: its change tasks may only change prose files (.md, not agent instructions), and their tests are skipped";
 var ignoredNameWarning = (said, name) => `name: ${said} is ignored; the role's name is its file name, ${name}`;
@@ -51663,12 +51668,13 @@ function readRole(name, text3) {
   const description = unquote2(meta2.description);
   if (!DEF_NAME.test(roleName)) return `bad name "${roleName}" (use letters, digits, - and _ only)`;
   if (!description) return "no description";
+  const agents = cleanAgents(unquote2(meta2.agents));
   const model = unquote2(meta2.model);
   const tools = roleTools(frontMatterList(meta2.tools ?? ""));
   if (typeof tools === "string") return tools;
   const off = /^(true|yes)$/i.test(unquote2(meta2.off));
   const prose = /^(false|no)$/i.test(unquote2(meta2.code));
-  return { name: roleName, description: description.slice(0, 200), ...model ? { model } : {}, skills: frontMatterList(meta2.skills ?? ""), ...tools.length ? { tools } : {}, ...off ? { off: true } : {}, ...prose ? { code: false } : {}, prompt: fm.body.trim(), ...warning ? { warning } : {} };
+  return { name: roleName, description: description.slice(0, 200), ...agents ? { agents } : {}, ...model ? { model } : {}, skills: frontMatterList(meta2.skills ?? ""), ...tools.length ? { tools } : {}, ...off ? { off: true } : {}, ...prose ? { code: false } : {}, prompt: fm.body.trim(), ...warning ? { warning } : {} };
 }
 function mergeRoles(builtIn, project) {
   const out = /* @__PURE__ */ new Map();
@@ -51737,6 +51743,8 @@ function roleTools(tools) {
 }
 function roleFileText(r) {
   const lines = [`description: ${r.description.replace(/\s+/g, " ").trim()}`];
+  const agents = cleanAgents(r.agents);
+  if (agents) lines.push(`agents: ${agents}`);
   if (r.model) lines.push(`model: ${r.model}`);
   if (r.skills.length) lines.push(`skills: [${r.skills.join(", ")}]`);
   if (r.tools?.length) lines.push(`tools: ${r.tools.join(", ")}`);
@@ -51749,7 +51757,7 @@ ${r.prompt.trim() ? `${r.prompt.trim()}
 ` : ""}`;
 }
 function leadRoleLine(r, source) {
-  return `- ${r.name} (${sourceLabel(source, r.off && !isCheckerRole(r.name))}): ${r.description}${r.model ? ` \xB7 model ${r.model}` : ""}${r.skills.length ? ` \xB7 skills ${r.skills.join(", ")}` : ""}${r.tools?.length ? ` \xB7 tools ${r.tools.join(", ")}` : ""}${isProseRole(r) ? " \xB7 code: false" : ""}${r.warning ? ` \xB7 warning: ${r.warning}` : ""}`;
+  return `- ${r.name} (${sourceLabel(source, r.off && !isCheckerRole(r.name))}): ${r.description}${r.agents ? ` \xB7 agents ${r.agents}` : ""}${r.model ? ` \xB7 model ${r.model}` : ""}${r.skills.length ? ` \xB7 skills ${r.skills.join(", ")}` : ""}${r.tools?.length ? ` \xB7 tools ${r.tools.join(", ")}` : ""}${isProseRole(r) ? " \xB7 code: false" : ""}${r.warning ? ` \xB7 warning: ${r.warning}` : ""}`;
 }
 var leadBrokenLine = (b, builtIn) => leadBrokenDefLine("role", b, builtIn);
 function leadRolesText(builtIn, project, dir, broken = []) {
@@ -54829,12 +54837,12 @@ var planAddText = (id, title) => `plan mode: ${id} ${title} added to the backlog
 var planScoutText = (scout) => `plan mode: nothing starts, so scout ${scout} waits; leave plan mode first`;
 
 // ../../hooks/core/commands.ts
-var SCOUT_EDIT_FIELDS = ["every", "cron", "model", "prompt", "findings", "projects"];
+var SCOUT_EDIT_FIELDS = ["every", "cron", "agents", "model", "prompt", "findings", "projects"];
 var NEW_SCOUT_EVERY = 60;
 var DEF_ACTIONS = ["on", "off", "reset", "remove"];
-var ROLE_EDIT_FIELDS = ["description", "model", "skills", "tools", "code", "checklist"];
+var ROLE_EDIT_FIELDS = ["description", "agents", "model", "skills", "tools", "code", "checklist"];
 var KIND_EDIT_FIELDS = ["description", "workflow", "body"];
-var CLEARED_BY_NONE = ["model", "skills", "tools"];
+var CLEARED_BY_NONE = ["agents", "model", "skills", "tools"];
 var defEditFields = (def) => def === "role" ? ROLE_EDIT_FIELDS : KIND_EDIT_FIELDS;
 var defUsage = (def, name = DEFAULT_NAME, word2 = def === "kind" ? "type" : "role") => `/${name}-settings ${word2} <name> on, off, reset or remove; /${name}-settings ${word2} <name> add (a new one); /${name}-settings ${word2} <name> edit ${defEditFields(def).join("|")} <value>; or /${name}-settings ${word2} <name> save {"<field>":"<value>",...}`;
 function defSaveFields(def, text3) {
@@ -54909,9 +54917,9 @@ function parseCommand(command, args, name = DEFAULT_NAME) {
       if (words.length >= 3 && field2 === "new") return { kind: "scout-new", name: id, prompt: s.replace(/^\S+\s+\S+\s*/, "").trim() };
       if (words.length >= 3 && SCOUT_EDIT_FIELDS.includes(field2)) {
         const value = s.replace(/^\S+\s+\S+\s*/, "").trim();
-        return { kind: "scout-edit", name: id, field: field2, value: (field2 === "model" || field2 === "cron") && value.toLowerCase() === "none" ? "" : value };
+        return { kind: "scout-edit", name: id, field: field2, value: (field2 === "model" || field2 === "cron" || field2 === "agents") && value.toLowerCase() === "none" ? "" : value };
       }
-      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, model <model|none>, findings <auto|backlog|default>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`);
+      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, findings <auto|backlog|default>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`);
     }
     case "settings": {
       const defWord = (id ?? "").toLowerCase();
@@ -55135,7 +55143,8 @@ function parseScout(name, text3, table) {
   const prompt = fm.body.trim();
   if (!prompt) return null;
   const raw = (meta2.every_minutes ?? "").trim();
-  const base = { name: meta2.name || name, model: meta2.model || void 0, prompt };
+  const agents = cleanAgents(meta2.agents);
+  const base = { name: meta2.name || name, ...agents ? { agents } : {}, model: meta2.model || void 0, prompt };
   if (meta2.summary?.trim()) base.summary = meta2.summary.trim();
   const findings = scoutFindingsChoice(meta2.findings);
   if (findings) base.findings = findings;
@@ -55156,6 +55165,7 @@ function parseScout(name, text3, table) {
 function scoutText(old, set, body) {
   const lines = [];
   let everyDone = false;
+  let agentsDone = set.agents === void 0;
   let modelDone = false;
   let summaryDone = set.summary === void 0;
   let findingsDone = set.findings === void 0;
@@ -55163,6 +55173,7 @@ function scoutText(old, set, body) {
   let cronDone = set.cron === void 0;
   const cron = (set.cron ?? "").trim();
   const projects = (set.projects ?? []).join(", ");
+  const agents = cleanAgents(set.agents) ?? "";
   const model = (set.model ?? "").trim();
   const summary = (set.summary ?? "").replace(/\s+/g, " ").trim();
   for (const line of (old ? splitFrontMatter(old).lines : null) ?? []) {
@@ -55173,6 +55184,9 @@ function scoutText(old, set, body) {
     } else if (key === "cron" && set.cron !== void 0) {
       if (!cronDone && cron) lines.push(`cron: ${cron}`);
       cronDone = true;
+    } else if (key === "agents" && set.agents !== void 0) {
+      if (!agentsDone && agents) lines.push(`agents: ${agents}`);
+      agentsDone = true;
     } else if (key === "model") {
       if (!modelDone && model) lines.push(`model: ${model}`);
       modelDone = true;
@@ -55189,6 +55203,7 @@ function scoutText(old, set, body) {
   }
   if (!everyDone) lines.push(`every_minutes: ${set.every_minutes}`);
   if (!cronDone && cron) lines.push(`cron: ${cron}`);
+  if (!agentsDone && agents) lines.push(`agents: ${agents}`);
   if (!modelDone && model) lines.push(`model: ${model}`);
   if (!summaryDone && summary) lines.push(`summary: ${summary}`);
   if (!findingsDone && set.findings) lines.push(`findings: ${set.findings}`);
@@ -55223,6 +55238,7 @@ function leadScoutText(s, nowMs, full = false, runs = []) {
   const parts = [everyText(s.every_minutes, s.cron), s.paused ? "paused" : "not paused", s.running ? "running now" : "not running"];
   const next = onDemand({ every_minutes: s.every_minutes, cron: s.cron }) ? "only when run" : s.paused ? "none while paused" : fromNow(s.next_run, nowMs) || "not planned";
   parts.push(`next run: ${next}`, `last run: ${fromNow(s.last_run, nowMs) || "never"}`);
+  if (s.agents) parts.push(`agents: ${s.agents}`);
   if (s.model) parts.push(`model: ${s.model}`);
   parts.push(`findings: ${s.findings ? `${s.findings} (own choice)` : "default (the board setting)"}`);
   if (s.projects?.length) parts.push(`projects: ${s.projects.join(", ")}`);
@@ -61211,21 +61227,23 @@ var ROLES = {
   added(a, description) {
     const tools = roleTools(listOf(a.tools) ?? []);
     if (typeof tools === "string") return tools;
+    const agents = cleanAgents(a.agents);
     const model = typeof a.model === "string" ? a.model.trim() : "";
     const tooLong = typeof a.checklist === "string" ? checklistLengthError(a.checklist) : "";
     if (tooLong) return tooLong;
-    return { description, ...model ? { model } : {}, skills: listOf(a.skills) ?? [], ...tools.length ? { tools } : {}, ...codeOf(a.code) === false ? { code: false } : {}, prompt: typeof a.checklist === "string" ? a.checklist : "" };
+    return { description, ...agents ? { agents } : {}, ...model ? { model } : {}, skills: listOf(a.skills) ?? [], ...tools.length ? { tools } : {}, ...codeOf(a.code) === false ? { code: false } : {}, prompt: typeof a.checklist === "string" ? a.checklist : "" };
   },
   edited(cur2, a, description) {
     const tools = a.tools === void 0 ? cur2.tools ?? [] : roleTools(listOf(a.tools) ?? []);
     if (typeof tools === "string") return tools;
+    const agents = typeof a.agents === "string" ? cleanAgents(a.agents) : cur2.agents;
     const model = typeof a.model === "string" ? a.model.trim() : cur2.model ?? "";
     const skills = a.skills === void 0 ? cur2.skills : listOf(a.skills) ?? cur2.skills;
     const prompt = typeof a.checklist === "string" ? a.checklist : cur2.prompt;
     const tooLong = prompt.trim() !== cur2.prompt.trim() ? checklistLengthError(prompt) : "";
     if (tooLong) return tooLong;
     const prose = codeOf(a.code) ?? cur2.code ?? true;
-    return { description, ...model ? { model } : {}, skills, ...tools.length ? { tools } : {}, ...cur2.off ? { off: true } : {}, ...prose === false ? { code: false } : {}, prompt };
+    return { description, ...agents ? { agents } : {}, ...model ? { model } : {}, skills, ...tools.length ? { tools } : {}, ...cur2.off ? { off: true } : {}, ...prose === false ? { code: false } : {}, prompt };
   },
   turned(cur2, off) {
     const { name: _n, warning: _w, ...rest } = cur2;
@@ -62596,7 +62614,7 @@ async function runCheckerOn($, t, b, dir, stop, tryLater) {
     try {
       const name = checkerName(S.N.name, t.id);
       startingCheckers.set(t.id, new Set((await Promise.resolve().then(() => $.agents.list()).catch(() => [])).filter((a) => a.name === name).map((a) => a.id)));
-      const spawned = await startAgent($, { kind: "checker", prompt, name, description: `${S.N.name} checker for ${t.id}`, cwd: dir, ...role?.model ? { model: role.model } : {} });
+      const spawned = await startAgent($, { kind: "checker", prompt, name, description: `${S.N.name} checker for ${t.id}`, cwd: dir, ...role?.agents ? { agents: role.agents } : {}, ...role?.model ? { model: role.model } : {} });
       if (!spawned.agentId) throw new Error("the checker did not start");
       agentId = spawned.agentId;
     } catch (err) {
@@ -63069,6 +63087,7 @@ async function leadScouts(host, a) {
   if (every === null) return everyGiven || action === "add" ? "every_minutes must be a whole number: 0 for only on demand, or 1 or more" : `${name}'s every_minutes in its file is not valid; give every_minutes`;
   const prompt = typeof a.prompt === "string" && a.prompt.trim() ? a.prompt : def?.prompt ?? "";
   if (!prompt.trim()) return "prompt is missing: say in plain words what the scout looks for";
+  const agents = typeof a.agents === "string" ? cleanAgents(a.agents) ?? "" : def?.agents ?? "";
   const model = typeof a.model === "string" ? a.model.trim() : def?.model ?? "";
   if (a.findings !== void 0 && a.findings !== null && !/^(auto|backlog|default|)$/i.test(String(a.findings).trim())) return "findings must be auto, backlog or default (default: follow the board setting)";
   const findings = a.findings === void 0 || a.findings === null ? def?.findings ?? "" : findingsOf(String(a.findings));
@@ -63079,11 +63098,11 @@ async function leadScouts(host, a) {
     if (bad) return `projects refused: ${bad}`;
   }
   await host.run(["mkdir", "-p", path(S.N.scouts)]);
-  await host.fs.write(path(file), scoutText(old, { every_minutes: every, cron: cronGiven ? cron : void 0, model, findings, projects }, prompt));
+  await host.fs.write(path(file), scoutText(old, { every_minutes: every, cron: cronGiven ? cron : void 0, agents, model, findings, projects }, prompt));
   await scheduleScouts(host);
   await publish(host, await load(host));
   host.ui.refresh();
-  return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every, cron)}${model ? `, model ${model}` : ""}${findings ? `, findings \u2192 ${findings}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
+  return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every, cron)}${agents ? `, agents ${agents}` : ""}${model ? `, model ${model}` : ""}${findings ? `, findings \u2192 ${findings}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
 }
 
 // ../../hooks/core/task-branch.ts
@@ -65343,6 +65362,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
   /${S.N.name}-scout NAME resume   resume a paused scout${features.panel ? " (p on its page does both)" : ""}
   /${S.N.name}-scout NAME every N  run it every N minutes (0: only on demand)
   /${S.N.name}-scout NAME cron 0 9 * * 1-5  run it at set times, local time (none clears it)
+  /${S.N.name}-scout NAME agents A  set its agent SDK/provider (none clears it)
   /${S.N.name}-scout NAME model M  set its model (none clears it)
   /${S.N.name}-scout NAME prompt TEXT  change what it does
   /${S.N.name}-scout NAME findings auto|backlog|default  where its findings go: auto (the lead decides),
@@ -65615,7 +65635,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - If you are told the repo has no commits, ask the owner whether to set one up; only when they say yes, run ${S.N.name} setup_git. Never do it without asking.
 - Set the tests with ${S.N.name} settings test_sets (e.g. [{"name": "always", "commands": ["npm test"]}]; a set with no when runs before every merge); for a new project pick the stack and test command when you plan the first tasks.
 - A scout with every_minutes: 0 runs only on demand: never on its timer, only when the owner presses "run now" or types /${S.N.name}-scout <name>. A scout whose every_minutes is not valid also runs only on demand, with a warning.
-- Manage scouts with ${S.N.name} scouts, never by writing ${S.N.dir}/scouts/ files by hand: action list (the default) shows each scout (how often, paused, running, next and last run, the start of its last report), list with name shows one in full (with its last few runs: when, outcome, findings, tasks made from it and its report file); add / edit with name (lowercase letters, digits, dashes), every_minutes (0 = only on demand), optional cron (5 fields, local time; "" removes it), optional model and prompt; remove deletes one (ask the owner first); run runs one now, like the owner's "run now".
+- Manage scouts with ${S.N.name} scouts, never by writing ${S.N.dir}/scouts/ files by hand: action list (the default) shows each scout (how often, paused, running, next and last run, the start of its last report), list with name shows one in full (with its last few runs: when, outcome, findings, tasks made from it and its report file); add / edit with name (lowercase letters, digits, dashes), every_minutes (0 = only on demand), optional cron (5 fields, local time; "" removes it), optional agents (SDK/provider), optional model and prompt; remove deletes one (ask the owner first); run runs one now, like the owner's "run now".
 - The owner can pause one scout (p on its page, or /${S.N.name}-scout <name> pause): a paused scout doesn't run on its timer until the owner resumes it, but "run now" (the owner's, or your scouts run) still runs it once and it stays paused. Only the owner pauses or resumes scouts; you can't.
 - When ${S.N.name} stats (or a scout's "Results" line) shows a scout whose findings rarely merge for the tokens it uses, mention it to the owner once, as a suggestion, e.g. "secrets: 6M tokens, 1 task this week \u2014 pause it or run it weekly?". Never pause or slow a scout yourself.
 - To stop work: ${S.N.name} pause pauses one task (its worker is stopped; ${S.N.name} resume continues it later, with a fresh worker). ${S.N.name} settings mode "paused" stops every worker and scout; mode "review" or "auto" starts work again.
@@ -65624,7 +65644,7 @@ ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts:
 ` : ""}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
-- Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
+- Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
 - Organizational memory (org-mem, ${S.N.dir}/org-mem.md) is short notes every new worker, checker and scout reads in its prompt. Agents only suggest notes; you decide what goes in, with ${toolName("orgmem")} (action list, add, replace, remove, topic). Every note has one topic you give when adding: ${TOPIC_RULES} A note true only for one repo gets a topic that starts with that project's name (lower case, "." and "_" as "-"), e.g. "api \xB7 tests": only agents working on that project (and scouts looking at it) get it; other notes go to everyone, and an agent with no project (a board-repo task, an investigation, an errand, a scout with no projects) gets every note. When adding a project the answer warns that existing org-mem topics start with its name (they now go only to its agents): rename those topics with orgmem topic, or remove the project and add it under another name. The owner sees the notes on the Organizational memory page (a section at the bottom of the board's Live tab, not in Settings: newest notes and topics; Enter opens a topic, the [all] button next to "newest" opens all notes) and may delete them there. When a board update lists "Suggested for org-mem" for a task, decide briefly, on your own (don't ask the owner about each): add only what is useful to agents on other tasks in this project, true beyond that task, short (one plain sentence, at most about 100 characters, without a task id) and not already there (not even in other words); org-mem goes into every prompt, so prefer replacing an old note with a better one over adding, and replace it with the better one when a note there says nearly the same; most suggestions are skipped. A suggestion starting "checklist <role>:" is an edit to that role's checklist, not an org-mem note: skip most; for one worth keeping, ask the owner with ${popup()}, one checklist question at a time, naming the role, the line before and after, which task suggested it and why, with the options Apply / Skip; on Apply, roles edit with the new checklist and a reason. Project facts go to org-mem, how a role works on any task goes to its checklist; never add an org-mem note that contradicts a role's checklist. Mention in one line what you added (or nothing). At ${ORG_MEM_MAX_LINES} lines add is refused: remove or replace an old note first.
 - Manage task types with ${S.N.name} kinds, never by writing ${S.N.dir}/kinds/ files by hand: action list (the default) shows each task type and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional body); edit changes what you give (a built-in task type is copied to ${S.N.dir}/kinds/ first); reset brings a built-in back; remove deletes an added task type (ask the owner first); off / on turns a task type off or on (change and investigation can't be turned off). An off task type is never picked for a new task, and ${S.N.name} add refuses it. Only change task types when the owner asks.
 - Don't do the tasks' work yourself in the main conversation; let the workers do it. Talk about tasks by ID (T-3). Use ${S.N.name} board to see the board: with nothing it lists the open tasks and the backlog, and done / dropped only as counts; status (todo, doing, review, waiting, failed, paused, done, dropped, backlog, or open) and search (words, matched like the panel's search, plus filter words last:N, top:N, since:2d, status:, type: (the task type), role:, waits-on:T-n, blocks:T-n, stuck) narrow it, e.g. status: ["done"], search: "notify", or search: "last:5 status:done" for the 5 latest done tasks (not the whole list); with task it shows that task in full with its latest worker report (no need to read ${S.N.dir}/reports by hand). Never read symcc's live files (${S.N.dir}/board.json, lead.json, slow.log, events.jsonl, processes.json) with Read or a shell command: the host then shows every later change to them in the chat; use the board, stats and doctor tools instead. Reports (${S.N.dir}/reports/) don't change and may be read.
@@ -65728,13 +65748,13 @@ var TOOLS = () => [
   { name: "run", description: `Run a task now, only on the owner's word ("run T-5 now"): a worker starts on it at once instead of waiting for its turn. Only for a task that is to do; any other task is refused with a short reason (retry it or move it to todo first). It starts even when every agent slot (max_parallel) is busy (one over the limit; nothing else starts until the count is back under) and on a paused board (only this task starts; the rest stays paused). When it waits on tasks that aren't done (after), nothing starts and the reply asks "T-5 waits on T-3 (running). Start anyway?": ask the owner, and only on their yes call it again with anyway: true (it then starts without waiting; its after list is kept). Its timeline says "started now by the owner", and the health check doesn't count it as pushing others back. Everything after the start is as always (checker, tests, merge; in mode review it still waits for review).`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, anyway: { type: "boolean", description: 'true: the owner said "Start anyway": start it without waiting for the unfinished tasks of its after list.' } } } },
   {
     name: "scouts",
-    description: `List, add, edit, remove or run the ${S.N.name} scouts (files in ${S.N.dir}/scouts/). action "list" (the default): every scout with how often it runs (e.g. "every 2 days", "on demand"), paused or not, running or not, its next and last run and the first lines of its last report; with name, that one scout in full (its prompt, whole last report and its last few runs: when, outcome, findings, tasks made from it and its report file). "add" / "edit": writes ${S.N.dir}/scouts/<name>.md (name: lowercase letters, digits and dashes; every_minutes: 0 = only on demand; optional cron: 5 fields in local time, e.g. "0 9 * * 1-5" = weekdays at 9:00, alone or with every_minutes as the gap since the last run, "" removes it; optional model; optional findings: auto = you decide where its tasks go, backlog = every task from its findings goes to the backlog, default (or left out) = follow the board's scout_findings setting; prompt = what it looks for); edit keeps what you leave out. "remove" deletes the scout's file (confirm with the owner first). "run": runs it now, like the owner's "run now" (a paused scout runs too, once, and stays paused; refused with the reason when it is already running, or git isn't set up). The board shows every change at once. Pause and resume are for the owner only.`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "remove", "run"], description: "What to do; list when left out." }, name: { type: "string", description: "The scout, e.g. docs-check (lowercase letters, digits and dashes)." }, every_minutes: { type: "number", description: "For add / edit: how often it runs, in minutes (60 = every hour, 2880 = every 2 days); 0 = only on demand." }, cron: { type: "string", description: `For add / edit: optional cron, 5 fields in the machine's local time (minute hour day-of-month month day-of-week), e.g. "0 9 * * 1-5" = weekdays at 9:00. Alone: it runs at those times. With every_minutes: it runs at those times only when at least that many minutes have passed since its last run. An empty text removes it; left out keeps it.` }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, projects: { type: "string", description: 'For add / edit, on a board with projects: the project names the scout looks at, e.g. "api, web" (front matter projects:); left out keeps them, "none" or empty means every project.' }, findings: { type: "string", enum: ["auto", "backlog", "default"], description: "For add / edit: where the tasks from this scout's findings go: auto (you decide), backlog (always the backlog), or default (follow the board's scout_findings setting)." }, prompt: { type: "string", description: "For add / edit: what the scout looks for, in plain words." } } }
+    description: `List, add, edit, remove or run the ${S.N.name} scouts (files in ${S.N.dir}/scouts/). action "list" (the default): every scout with how often it runs (e.g. "every 2 days", "on demand"), paused or not, running or not, its next and last run and the first lines of its last report; with name, that one scout in full (its prompt, whole last report and its last few runs: when, outcome, findings, tasks made from it and its report file). "add" / "edit": writes ${S.N.dir}/scouts/<name>.md (name: lowercase letters, digits and dashes; every_minutes: 0 = only on demand; optional cron: 5 fields in local time, e.g. "0 9 * * 1-5" = weekdays at 9:00, alone or with every_minutes as the gap since the last run, "" removes it; optional agents SDK/provider; optional model; optional findings: auto = you decide where its tasks go, backlog = every task from its findings goes to the backlog, default (or left out) = follow the board's scout_findings setting; prompt = what it looks for); edit keeps what you leave out. "remove" deletes the scout's file (confirm with the owner first). "run": runs it now, like the owner's "run now" (a paused scout runs too, once, and stays paused; refused with the reason when it is already running, or git isn't set up). The board shows every change at once. Pause and resume are for the owner only.`,
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "remove", "run"], description: "What to do; list when left out." }, name: { type: "string", description: "The scout, e.g. docs-check (lowercase letters, digits and dashes)." }, every_minutes: { type: "number", description: "For add / edit: how often it runs, in minutes (60 = every hour, 2880 = every 2 days); 0 = only on demand." }, cron: { type: "string", description: `For add / edit: optional cron, 5 fields in the machine's local time (minute hour day-of-month month day-of-week), e.g. "0 9 * * 1-5" = weekdays at 9:00. Alone: it runs at those times. With every_minutes: it runs at those times only when at least that many minutes have passed since its last run. An empty text removes it; left out keeps it.` }, agents: { type: "string", description: 'For add / edit: optional agent SDK/provider, e.g. copilot or cursor; an empty text, "default" or "inherit" removes it.' }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, projects: { type: "string", description: 'For add / edit, on a board with projects: the project names the scout looks at, e.g. "api, web" (front matter projects:); left out keeps them, "none" or empty means every project.' }, findings: { type: "string", enum: ["auto", "backlog", "default"], description: "For add / edit: where the tasks from this scout's findings go: auto (you decide), backlog (always the backlog), or default (follow the board's scout_findings setting)." }, prompt: { type: "string", description: "For add / edit: what the scout looks for, in plain words." } } }
   },
   {
     name: "roles",
-    description: `List, add, edit, reset, remove, turn off or turn on the worker roles (built-in ones in the plugin's roles/ folder, the owner's own in ${S.N.dir}/roles/<name>.md). action "list" (the default): every role with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that role in full (front matter and checklist, and the {{placeholders}} the checklist may use: {{task_id}}, {{title}}, {{files}}, {{test_command}}, {{folder}}, {{branch}}, {{kind}}, filled in for each task; the checklist fills the {{role}} slot of the built-in worker prompt). "add": writes ${S.N.dir}/roles/<name>.md (name: letters, digits, - and _; description needed; optional model, skills, tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web), code (false: a prose-only role) and checklist); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in role is first copied to ${S.N.dir}/roles/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added role's file (confirm with the owner first). "off": the role is never picked and not offered on the task page (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off, the checker setting runs it; tasks that already have it keep it); "on" turns it back on. A change counts from the next worker on. Optional reason (a short text, e.g. "from T-123: workers forgot the OpenCode side") goes into the change's git message. Only change roles when the owner asks or approves a checklist suggestion.`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "reset", "remove", "off", "on"], description: "What to do; list when left out." }, name: { type: "string", description: "The role, e.g. tester (letters, digits, - and _)." }, description: { type: "string", description: "For add / edit: what the role is for, in a few words (the lead reads it to choose)." }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, skills: { type: "array", items: { type: "string" }, description: "For add / edit: optional skills the worker should use." }, tools: { type: "array", items: { type: "string" }, description: `For add / edit: optional extra tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web); an empty list removes them.` }, code: { type: "boolean", description: `For add / edit: false makes a prose-only role (code: false in its file): ${PROSE_ROLE_TEXT}, and its workers check facts and links instead of running tests; true makes it a normal role again; left out keeps it as it is.` }, checklist: { type: "string", description: "For add / edit: the checklist the worker follows (the file's body)." }, reason: { type: "string", description: "Optional: why, a short text for the change's git message." } } }
+    description: `List, add, edit, reset, remove, turn off or turn on the worker roles (built-in ones in the plugin's roles/ folder, the owner's own in ${S.N.dir}/roles/<name>.md). action "list" (the default): every role with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that role in full (front matter and checklist, and the {{placeholders}} the checklist may use: {{task_id}}, {{title}}, {{files}}, {{test_command}}, {{folder}}, {{branch}}, {{kind}}, filled in for each task; the checklist fills the {{role}} slot of the built-in worker prompt). "add": writes ${S.N.dir}/roles/<name>.md (name: letters, digits, - and _; description needed; optional agents SDK/provider, model, skills, tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web), code (false: a prose-only role) and checklist); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in role is first copied to ${S.N.dir}/roles/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added role's file (confirm with the owner first). "off": the role is never picked and not offered on the task page (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off, the checker setting runs it; tasks that already have it keep it); "on" turns it back on. A change counts from the next worker on. Optional reason (a short text, e.g. "from T-123: workers forgot the OpenCode side") goes into the change's git message. Only change roles when the owner asks or approves a checklist suggestion.`,
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "reset", "remove", "off", "on"], description: "What to do; list when left out." }, name: { type: "string", description: "The role, e.g. tester (letters, digits, - and _)." }, description: { type: "string", description: "For add / edit: what the role is for, in a few words (the lead reads it to choose)." }, agents: { type: "string", description: 'For add / edit: optional agent SDK/provider, e.g. copilot or cursor; an empty text, "default" or "inherit" removes it.' }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, skills: { type: "array", items: { type: "string" }, description: "For add / edit: optional skills the worker should use." }, tools: { type: "array", items: { type: "string" }, description: `For add / edit: optional extra tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web); an empty list removes them.` }, code: { type: "boolean", description: `For add / edit: false makes a prose-only role (code: false in its file): ${PROSE_ROLE_TEXT}, and its workers check facts and links instead of running tests; true makes it a normal role again; left out keeps it as it is.` }, checklist: { type: "string", description: "For add / edit: the checklist the worker follows (the file's body)." }, reason: { type: "string", description: "Optional: why, a short text for the change's git message." } } }
   },
   {
     name: "kinds",
@@ -67020,7 +67040,7 @@ You work in a plain folder (no git, no branch). The board's projects are folders
     const errandOut = (x) => workflowOf(x).writesOutside ? errandFolders(x.files, S.root, S.home, Object.values(S.projects)) : [];
     const spawn3 = startAgent(host, { kind: "worker", prompt: WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince2(host, t, dir, Date.parse(now()))) + plainNote + (errandOut(t).length ? `
 
-You may write here (outside the project): ${errandOut(t).join(", ")}` : "") + reportsNote(reports, t.details) + behindNote(behind, intoOf(t), why2), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...role?.tools ? { tools: role.tools } : {}, ...role?.skills.length ? { skills: role.skills } : {}, ...isProseRole(role) && workflowOf(t).end === "merge" ? { prose: true } : {}, ...errandOut(t).length || workflowOf(t).end === "merge" && t.files?.length ? { files: workflowOf(t).end === "done" ? errandOut(t) : t.files } : {}, cwd: dir, ...role?.model ? { model: role.model } : {} }, still);
+You may write here (outside the project): ${errandOut(t).join(", ")}` : "") + reportsNote(reports, t.details) + behindNote(behind, intoOf(t), why2), name: workerName(S.N.name, t.id), description: workerDescription(t.title), ...role?.tools ? { tools: role.tools } : {}, ...role?.skills.length ? { skills: role.skills } : {}, ...isProseRole(role) && workflowOf(t).end === "merge" ? { prose: true } : {}, ...errandOut(t).length || workflowOf(t).end === "merge" && t.files?.length ? { files: workflowOf(t).end === "done" ? errandOut(t) : t.files } : {}, cwd: dir, ...role?.agents ? { agents: role.agents } : {}, ...role?.model ? { model: role.model } : {} }, still);
     queued = true;
     queuedWorkers.set(id, { task: id, worktree: dir, branch, since: Date.now() });
     return { started: workerStarted(host, id, before, dir, branch, spawn3, t.attempts).finally(() => (starting.delete(id), queuedWorkers.delete(id))) };
@@ -68731,7 +68751,7 @@ async function queueScout(host, s, misses = 0, byHand = false) {
     await load(host).then((x) => publish(host, x)).catch(() => void 0);
     return scoutWhyNot(st, { driving: false, gitOk: true, mode: modeOf(b), on: true }, S.N.name);
   }
-  const spawn3 = startAgent(host, { kind: "scout", prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...s.model ? { model: s.model } : {} }, () => drivesHere(host));
+  const spawn3 = startAgent(host, { kind: "scout", prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...s.agents ? { agents: s.agents } : {}, ...s.model ? { model: s.model } : {} }, () => drivesHere(host));
   return { started: scoutStarted(host, s, st, spawn3, lastRun, misses, byHand) };
 }
 async function scoutStarted(host, s, st, spawn3, lastRun, misses, byHand) {
@@ -68970,6 +68990,7 @@ async function scheduleScouts(host) {
       st.next_run = keep ?? new Date(nextRunFor(s, st.last_run, soon)).toISOString();
     }
     if (s.cron) st.cron = s.cron;
+    if (s.agents) st.agents = s.agents;
     if (s.model) st.model = s.model;
     if (s.summary) st.summary = s.summary;
     if (s.findings) st.findings = s.findings;
@@ -70845,7 +70866,7 @@ function COMMANDS(features = ALL_FEATURES) {
   return [
     { name: S.N.name, description: (features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board")`) + `; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`, argumentHint: "[tasks|status|html]" },
     { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, note (an answered investigation: keep it as a note), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: "<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]]" },
-    { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, model <model|none>, findings auto|backlog|default, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: "[<name> [pause|resume|every N|cron CRON|model M|findings auto|backlog|default|projects NAMES|prompt TEXT|new TEXT]]" },
+    { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <sdk|none>, model <model|none>, findings auto|backlog|default, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: "[<name> [pause|resume|every N|cron CRON|agents A|model M|findings auto|backlog|default|projects NAMES|prompt TEXT|new TEXT]]" },
     { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: "[name value | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | git setup]" },
     { name: `${S.N.name}-stats`, description: `Show ${S.N.name} time and token stats: the whole team (lead, workers, scouts), totals, averages per task and per try, time per stage, outcomes, by role, origin and day, with bar charts; inside (with a day range) counts only the work inside it; html writes them as a web page with charts and opens it: /${S.N.name}-stats [full|html] [7d [inside]|T-100..T-130]`, argumentHint: "[full|html] [7d [inside]|T-1..T-9]" },
     { name: `${S.N.name}-doctor`, description: `Check ${S.N.dir}/ and git: old migration backups, task branches already merged, leftover task folders, files near the 4 MB limit, a stuck board; lists them with sizes and cleans up only with /${S.N.name}-doctor fix (all) or fix b-T-5 m-1101-1000 (the items with those ids); for a dropped task, fix also deletes its folder with unsaved changes and its unmerged branch (they can't be got back); for other tasks such work is only listed`, argumentHint: "[fix [all|id ...]]" },
@@ -70974,7 +70995,7 @@ ${skipped}` : "") };
     case "scout-pause":
       return say(await setScoutPaused(host, cmd.name, cmd.paused));
     case "scout-edit": {
-      const part = cmd.field === "every" ? { every_minutes: cmd.value } : cmd.field === "cron" ? { cron: cmd.value } : cmd.field === "model" ? { model: cmd.value } : cmd.field === "findings" ? { findings: cmd.value } : cmd.field === "projects" ? { projects: cmd.value } : { prompt: cmd.value };
+      const part = cmd.field === "every" ? { every_minutes: cmd.value } : cmd.field === "cron" ? { cron: cmd.value } : cmd.field === "agents" ? { agents: cmd.value } : cmd.field === "model" ? { model: cmd.value } : cmd.field === "findings" ? { findings: cmd.value } : cmd.field === "projects" ? { projects: cmd.value } : { prompt: cmd.value };
       return say(await leadScouts(host, { action: "edit", name: cmd.name, ...part }));
     }
     case "scout-new": {
@@ -71381,15 +71402,24 @@ function pushStep(list2, s) {
     list2[list2.length - 1] = { ...last, text: text3.length > WORDS_KEPT ? `\u2026${text3.slice(-WORDS_KEPT)}` : text3 };
     return;
   }
-  if (s.kind === "tool" && s.callId) {
-    for (let i = list2.length - 1; i >= 0; i--)
-      if (list2[i].kind === "tool" && list2[i].callId === s.callId) return void (list2[i] = { ...s, atMs: list2[i].atMs });
+  if (s.kind === "status" && s.text === "running" && last?.kind === "status" && last.text === "running") {
+    list2[list2.length - 1] = s;
+    return;
   }
+  if (s.kind === "tool" && s.callId)
+    for (let i = list2.length - 1; i >= 0; i--) {
+      if (list2[i].kind === "status" && list2[i].text === "running") break;
+      if (list2[i].kind === "tool" && list2[i].callId === s.callId) return void (list2[i] = { ...s, atMs: list2[i].atMs });
+    }
   list2.push(s);
 }
-function addStep(list2, s) {
+function appendStep(list2, s) {
   const out = [...list2];
   pushStep(out, s);
+  return out;
+}
+function addStep(list2, s) {
+  const out = appendStep(list2, s);
   return out.length > STEPS_KEPT ? out.slice(-STEPS_KEPT) : out;
 }
 function readSteps(text3) {
@@ -71417,9 +71447,11 @@ function sessionMarkdown(title, steps) {
   }
   return lines.join("\n");
 }
+var TURN_START = { kind: "status", text: "running" };
+var isTurnStart = (s) => s.kind === TURN_START.kind && s.text === TURN_START.text;
 function turnSteps(steps, sinceMs = 0) {
   let at3 = steps.length - 1;
-  while (at3 >= 0 && !(steps[at3].kind === "status" && steps[at3].text === "running") && steps[at3].atMs >= sinceMs) at3--;
+  while (at3 >= 0 && !isTurnStart(steps[at3]) && steps[at3].atMs >= sinceMs) at3--;
   return steps.slice(at3 + 1);
 }
 
@@ -71502,6 +71534,7 @@ ${rest}` : ""}`;
 
 // agents.ts
 var HAND_BACK_TURNS = 2;
+var MAX_CONTEXT_RECOVERIES = 2;
 function agentToolDefs(kind) {
   if (kind === "worker") return [ASK_TOOL_DEF()];
   const names2 = kind === "scout" ? [...SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL] : [...SCOUT_BOARD_TOOLS];
@@ -71535,14 +71568,125 @@ function roleSkillsText(names2, skills) {
 }
 var outsideFolders = (a) => (a.files ?? []).filter((f) => f.startsWith("/"));
 var CLAUDE_MODEL_WORDS = /^(opus|sonnet|haiku|inherit|default)$/i;
+var clipLine = (s, max) => {
+  const flat = s.replace(/\s+/g, " ").trim();
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1)}\u2026`;
+};
+function errorText(err) {
+  if (err === void 0 || err === null) return "";
+  if (err instanceof Error) return err.message.trim();
+  if (typeof err === "string") {
+    const trimmed2 = err.trim();
+    if (trimmed2.startsWith("{") && trimmed2.endsWith("}")) {
+      try {
+        const parsed = errorText(JSON.parse(trimmed2));
+        if (parsed) return parsed;
+      } catch {
+      }
+    }
+    return trimmed2;
+  }
+  if (typeof err === "object") {
+    const o = err;
+    const nested = o.error && typeof o.error === "object" ? o.error : void 0;
+    const msg = typeof nested?.message === "string" && nested.message.trim() || typeof o.message === "string" && o.message.trim() || typeof o.error === "string" && o.error.trim() || "";
+    const code = typeof nested?.code === "string" && nested.code.trim() || typeof o.code === "string" && o.code.trim() || typeof nested?.type === "string" && nested.type.trim() || typeof o.type === "string" && o.type.trim() || "";
+    if (msg) return code && !msg.toLowerCase().includes(code.toLowerCase()) ? `${code}: ${msg}` : msg;
+    if (code) return code;
+    try {
+      return JSON.stringify(err);
+    } catch {
+      return String(err);
+    }
+  }
+  return String(err).trim();
+}
+var NOT_CONTEXT_LIMIT = /(?:^|\b(?:http(?:\/\d(?:\.\d)?)?|status(?:[\s_-]?code)?|code|error)[:\s/-]*)(?:401|403|429|500|502|503|504)\b|\b(rate[_\s-]?limit(?:ed|s|_exceeded)?|tokens?\s+per\s+(?:min(?:ute)?|sec(?:ond)?)|requests?\s+per\s+(?:min(?:ute)?|sec(?:ond)?)|tpm|rpm|too many requests|service unavailable|overloaded|bad gateway|gateway timeout|timed?\s*out|deadline exceeded|econnreset|econnrefused|socket hang up|stream closed|connection reset|network error|unauthorized|forbidden|invalid api key|authentication|insufficient[_\s-]?quota|billing|payment required|credits?\s+(?:exhausted|depleted)|(?:free |monthly |spending )?usage limit|out of (?:extra )?usage)\b/i;
+var CONTEXT_LIMIT_PATTERNS = [
+  /\b(?:model[_\s-]?)?context[_\s-]?(?:length|window|size|limit)[_\s-]?exceeded(?:[_\s-]?error)?\b/i,
+  /\b(?:prompt|input|messages?|conversation)[_\s-]?too[_\s-]?long(?:[_\s-]?error)?\b/i,
+  /\b(?:model[_\s-]?)?max[_\s-]?prompt[_\s-]?tokens(?:[_\s-]?exceeded)?\b/i,
+  /\bmaximum context (?:length|window|size|tokens?)\b/i,
+  /\bcontext (?:length|window|size|limit) (?:exceeded|reached|overflow|full|is full|limit|error)\b/i,
+  /\b(?:exceed(?:s|ed)?|reached|over|hit|ran out of|out of)\b[^.\n]{0,60}\b(?:model(?:'s)? )?context (?:length|window|size|limit)\b/i,
+  /\b(?:prompt|input|conversation|message|messages|request) (?:is |are )?too long\b/i,
+  /\btoo many (?:input |prompt )?tokens\b/i,
+  /\b(?:input|prompt) token count\b[^.\n]{0,60}\b(?:exceed(?:s|ed)?|limit|maximum)\b/i,
+  /\b(?:input|prompt) tokens?\b[^.\n]{0,60}\b(?:exceed(?:s|ed)?|greater than|more than)\b[^.\n]{0,40}\b(?:max(?:imum)?|limit|window|context)\b/i,
+  /\b(?:context|prompt|input) token limit(?: exceeded| reached)?\b/i,
+  /\btoken limit (?:exceeded|reached)\b/i,
+  /\breduce the length of the (?:messages|prompt|conversation|input)\b/i,
+  /\bexceeds? the (?:maximum )?(?:allowed )?(?:number of )?(?:input |prompt )?tokens\b/i
+];
+function contextLimitErrorText(err) {
+  const text3 = errorText(err);
+  const raw = typeof err === "string" ? err : err instanceof Error ? err.message : text3;
+  const probe = text3 === raw ? text3 : `${text3} ${raw}`;
+  if (!probe.trim() || NOT_CONTEXT_LIMIT.test(probe)) return void 0;
+  return CONTEXT_LIMIT_PATTERNS.some((p) => p.test(probe)) ? text3 || raw.trim() : void 0;
+}
+function contextLimitError(r) {
+  if (r.status === "finished" || r.status === "cancelled") return void 0;
+  const fromError = contextLimitErrorText(r.error);
+  if (fromError) return fromError;
+  if (/^context[_\s-]?(?:limit|length|window)/i.test(r.status)) return errorText(r.error) || r.status;
+  return void 0;
+}
+var compactingText = (why2, n, of) => `context limit reached (${clipLine(why2, 120)}); compacting conversation to continue (${n} of ${of})`;
+function contextContinueText(why2, kind = "worker") {
+  const brief2 = clipLine(why2, 180);
+  if (kind === "worker") {
+    return `The conversation was compacted after hitting the model's context limit (${brief2}). Your earlier edits and files in this worktree are still intact. Check git status or your changes if needed, continue from where you stopped without redoing finished work, run the task's tests, and finish with your Result:/Done: report.`;
+  }
+  return `The conversation was compacted after hitting the model's context limit (${brief2}). Continue from where you stopped without redoing finished work, and give your final answer.`;
+}
+function contextLimitFailure(who, kind, providerError, outcome, tokens) {
+  const shortProvider = clipLine(providerError, 100);
+  const nextStep = kind === "worker" ? "retry to continue with a fresh worker" : `retry with a fresh ${kind}`;
+  let shortError;
+  let detail;
+  if (outcome.kind === "unavailable") {
+    shortError = `context limit (${who} has no compaction): ${shortProvider} \u2014 ${nextStep}`;
+    detail = `Automatic compaction is unavailable in the ${who} runtime.`;
+  } else if (outcome.kind === "failed") {
+    const shortReason2 = clipLine(outcome.reason, 70);
+    shortError = `context limit (compaction failed: ${shortReason2}; provider: ${clipLine(providerError, 70)}) \u2014 ${nextStep}`;
+    detail = `Automatic compaction failed: ${outcome.reason}`;
+  } else if (outcome.attempts <= 0) {
+    shortError = `context limit (automatic compaction disabled): ${shortProvider} \u2014 ${nextStep}`;
+    detail = "Automatic compaction is disabled for this host.";
+  } else {
+    const label = outcome.attempts === 1 ? "1 compaction" : `${outcome.attempts} compactions`;
+    shortError = `context limit after ${label}: ${shortProvider} \u2014 ${nextStep}`;
+    detail = `Reached the automatic compaction cap (${outcome.attempts} ${outcome.attempts === 1 ? "attempt" : "attempts"}) and hit the context limit again.`;
+  }
+  const guidance = kind === "worker" ? "Work so far is kept in the task worktree/branch. Retry the task to continue safely with a fresh worker (or split the task into smaller pieces). If this is a custom provider model, set contextTokens in symcc.providers (Settings -> Models) so the runtime can compact before hitting the provider limit." : `Retry to start a fresh ${kind} session. If this is a custom provider model, set contextTokens in symcc.providers (Settings -> Models) so the runtime can compact before hitting the provider limit.`;
+  const answer = [
+    `The ${who} ${kind} stopped after hitting a model context limit.`,
+    detail,
+    `Provider error: ${providerError}`,
+    guidance
+  ].join("\n\n");
+  return { answer, end: { reason: "error", error: shortError }, isAborted: false, tokens };
+}
+function tokensOf(u) {
+  if (!u) return void 0;
+  const input = u.inputTokens === void 0 ? void 0 : Math.max(0, u.inputTokens - (u.cacheReadTokens ?? 0) - (u.cacheWriteTokens ?? 0));
+  return cleanTokens({ input, output: u.outputTokens, cache_read: u.cacheReadTokens, cache_write: u.cacheWriteTokens });
+}
 function runEnd(r, killed, who = "Cursor") {
-  const u = r.usage;
-  const input = u?.inputTokens === void 0 ? void 0 : Math.max(0, u.inputTokens - (u.cacheReadTokens ?? 0) - (u.cacheWriteTokens ?? 0));
-  const tokens = u ? cleanTokens({ input, output: u.outputTokens, cache_read: u.cacheReadTokens, cache_write: u.cacheWriteTokens }) : void 0;
+  const tokens = tokensOf(r.usage);
   if (killed || r.status === "cancelled") return { answer: r.result ?? "", end: { reason: "aborted" }, isAborted: true, tokens };
   if (r.status === "finished") return { answer: r.result ?? "", end: { reason: "answer" }, isAborted: false, tokens };
-  const why2 = r.error === void 0 ? "" : `: ${typeof r.error === "string" ? r.error : JSON.stringify(r.error)}`.slice(0, 500);
-  return { answer: r.result || `the ${who} agent run ended with status ${r.status}${why2}`, end: { reason: "error" }, isAborted: false, tokens };
+  const err = errorText(r.error);
+  const why2 = err ? `: ${err}`.slice(0, 500) : "";
+  const endError = err ? clipLine(err, 300) : `the ${who} agent run ended with status ${r.status}`;
+  return { answer: r.result || `the ${who} agent run ended with status ${r.status}${why2}`, end: { reason: "error", error: endError }, isAborted: false, tokens };
+}
+function cleanAgentId(value) {
+  if (typeof value !== "string") return void 0;
+  const s = value.replace(/\s+/g, " ").trim().toLowerCase();
+  return !s || s === "inherit" || s === "default" || s === "none" ? void 0 : s;
 }
 function sdkAgents(o) {
   const entries = /* @__PURE__ */ new Map();
@@ -71556,32 +71700,81 @@ function sdkAgents(o) {
   );
   async function run2(id, e, text3, mode) {
     const delays = o.retryDelaysMs ?? RETRY_DELAYS_MS;
+    const maxCompactions = Math.max(0, o.maxContextRecoveries ?? MAX_CONTEXT_RECOVERIES);
     let spent;
-    for (let n2 = 0, message = text3; ; n2++) {
+    let serviceTries = 0;
+    let contextTries = 0;
+    for (let attempt = 0, message = text3; ; attempt++) {
       let end2;
-      let why2;
+      let contextWhy;
+      let serviceWhy;
       try {
-        e.run = await e.sdk.send(message, { ...mode ? { mode } : {}, ...n2 ? { force: true } : {}, ...o.onStep ? { onStep: (s) => o.onStep(id, s) } : {} });
+        e.run = await e.sdk.send(message, { ...mode ? { mode } : {}, ...attempt ? { force: true } : {}, ...o.onStep ? { onStep: (s) => o.onStep(id, s) } : {} });
         if (e.killed) await e.run.cancel().catch(() => void 0);
         const r = await e.run.wait();
-        end2 = runEnd(r, e.killed, o.sdk.name);
-        why2 = e.killed ? void 0 : serviceError(r);
+        end2 = runEnd(r, e.killed, e.who);
+        if (!e.killed) {
+          contextWhy = contextLimitError(r);
+          serviceWhy = contextWhy ? void 0 : serviceError(r);
+        }
       } catch (err) {
-        end2 = e.killed ? runEnd({ status: "cancelled" }, true) : { answer: `the ${o.sdk.name} agent could not run: ${err.message}`.slice(0, 800), end: { reason: "error" }, isAborted: false, tokens: void 0 };
-        why2 = e.killed ? void 0 : serviceErrorText(err.message);
+        const msg = errorText(err) || "unknown error";
+        end2 = e.killed ? runEnd({ status: "cancelled" }, true) : { answer: `the ${e.who} agent could not run: ${msg}`.slice(0, 800), end: { reason: "error", error: clipLine(msg, 300) }, isAborted: false, tokens: void 0 };
+        if (!e.killed) {
+          contextWhy = contextLimitErrorText(err);
+          serviceWhy = contextWhy ? void 0 : serviceErrorText(msg);
+        }
       }
       e.run = void 0;
       spent = end2.tokens ? addTokens(spent, end2.tokens) : spent;
-      if (!why2 || n2 >= delays.length) return { ...end2, tokens: spent };
-      const ms3 = delays[n2];
-      log(`${id}: the service cut its run off (${why2}); trying again in ${ms3} ms`);
-      o.onStep?.(id, { kind: "status", text: retryingText(why2, ms3, n2 + 1, delays.length) });
+      if (contextWhy) {
+        if (contextTries >= maxCompactions) {
+          log(`${id}: hit context limit again after ${contextTries} compaction(s): ${contextWhy}`);
+          o.onStep?.(id, { kind: "status", text: maxCompactions > 0 ? `context limit reached again after ${contextTries} compaction attempts; stopping` : "context limit reached; automatic compaction is disabled" });
+          return contextLimitFailure(e.who, e.start.kind, contextWhy, { kind: "exhausted", attempts: contextTries }, spent);
+        }
+        if (!e.sdk?.summarize) {
+          log(`${id}: hit context limit (${contextWhy}); automatic compaction is unavailable`);
+          o.onStep?.(id, { kind: "status", text: `context limit reached; ${e.who} has no automatic compaction` });
+          return contextLimitFailure(e.who, e.start.kind, contextWhy, { kind: "unavailable" }, spent);
+        }
+        contextTries++;
+        log(`${id}: hit context limit (${contextWhy}); compacting conversation (${contextTries} of ${maxCompactions})`);
+        o.onStep?.(id, { kind: "status", text: compactingText(contextWhy, contextTries, maxCompactions) });
+        let compactRes;
+        try {
+          e.run = await e.sdk.summarize();
+          if (e.killed) await e.run.cancel().catch(() => void 0);
+          compactRes = await e.run.wait();
+        } catch (err) {
+          compactRes = e.killed ? { status: "cancelled" } : { status: "error", error: errorText(err) || "compaction threw an error" };
+        }
+        e.run = void 0;
+        const compactTokens = tokensOf(compactRes.usage);
+        spent = compactTokens ? addTokens(spent, compactTokens) : spent;
+        if (e.killed || compactRes.status === "cancelled") return { ...runEnd({ status: "cancelled" }, true), tokens: spent };
+        if (compactRes.status !== "finished") {
+          const compactWhy = errorText(compactRes.error) || `compaction ended with status ${compactRes.status}`;
+          log(`${id}: compaction failed (${compactWhy})`);
+          o.onStep?.(id, { kind: "status", text: `compaction failed: ${clipLine(compactWhy, 160)}` });
+          return contextLimitFailure(e.who, e.start.kind, contextWhy, { kind: "failed", reason: compactWhy }, spent);
+        }
+        log(`${id}: conversation compacted (${contextTries} of ${maxCompactions}); continuing task`);
+        o.onStep?.(id, { kind: "status", text: `conversation compacted; continuing (${contextTries} of ${maxCompactions})` });
+        message = contextContinueText(contextWhy, e.start.kind);
+        continue;
+      }
+      if (!serviceWhy || serviceTries >= delays.length) return { ...end2, tokens: spent };
+      const ms3 = delays[serviceTries];
+      serviceTries++;
+      log(`${id}: the service cut its run off (${serviceWhy}); trying again in ${ms3} ms`);
+      o.onStep?.(id, { kind: "status", text: retryingText(serviceWhy, ms3, serviceTries, delays.length) });
       const wait = pause(ms3);
       e.wake = wait.wake;
       await wait.done;
       e.wake = void 0;
       if (e.killed) return { ...runEnd({ status: "cancelled" }, true), tokens: spent };
-      message = resumeText(why2);
+      message = resumeText(serviceWhy);
     }
   }
   async function turn(id, e, text3, mode) {
@@ -71610,19 +71803,24 @@ function sdkAgents(o) {
   }
   return {
     async spawn(a) {
-      const id = `${o.sdk.name.toLowerCase()}-${++n}-${Date.now().toString(36)}`;
-      const e = { agent: { id, kind: a.kind === "worker" ? "worker" : "scout", status: "pending", name: a.name, description: a.description }, start: a, killed: false, ended: Promise.resolve() };
-      const model = a.model && !CLAUDE_MODEL_WORDS.test(a.model) ? a.model : o.model;
+      const requestedAgents = cleanAgentId(a.agents) ?? cleanAgentId(o.workerAgents);
+      const chosenSdk = (requestedAgents ? o.sdkFor?.(requestedAgents) : void 0) ?? o.sdk;
+      const slug2 = chosenSdk.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "") || "agent";
+      const id = `${slug2}-${++n}-${Date.now().toString(36)}`;
+      const model = a.model && !CLAUDE_MODEL_WORDS.test(a.model) ? a.model : o.workerModel || (chosenSdk === o.sdk && o.model ? o.model : chosenSdk.defaultModel);
       const cwd = a.cwd ?? S.root;
-      const runtime = o.sdk.runtimeOf?.(model);
-      const unboxed = a.kind === "worker" && !!o.sandbox && runtime?.sandboxed === false;
+      const runtime = chosenSdk.runtimeOf?.(model);
+      const who = runtime?.name ?? chosenSdk.name;
+      const e = { agent: { id, kind: a.kind === "worker" ? "worker" : "scout", status: "pending", name: a.name, description: a.description }, start: a, who, killed: false, ended: Promise.resolve() };
+      const supportsSandbox = runtime ? runtime.sandboxed : chosenSdk.name.toLowerCase() === "cursor";
+      const unboxed = a.kind === "worker" && !!o.sandbox && !supportsSandbox;
       const sandbox = a.kind === "worker" && !unboxed ? o.sandbox : void 0;
-      const checked2 = o.guard?.(id, cwd);
+      const checked2 = o.guardFor ? o.guardFor(chosenSdk, id, cwd) : o.guard?.(id, cwd);
       const guard = sandbox ? sandbox.guard(checked2 ?? (async () => void 0), id, cwd, outsideFolders(a)) : checked2;
-      e.sdk = await o.sdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), ...o.toolList === false ? {} : { allowedTools: allowedFor(a) }, ...guard ? { guard } : {} });
+      e.sdk = await chosenSdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), ...o.toolList === false ? {} : { allowedTools: allowedFor(a) }, ...guard ? { guard } : {} });
       entries.set(id, e);
-      log(`${id} started (${a.kind}, ${model}) in ${cwd}`);
-      if (unboxed) o.onStep?.(id, { kind: "status", text: `not sandboxed: this worker runs on ${model} through the ${runtime.name} runtime, where symcc's sandbox can't wrap its shell commands. They run without it; symcc's guard still checks each one.` });
+      log(`${id} started (${a.kind}, ${who}, ${model}) in ${cwd}`);
+      if (unboxed) o.onStep?.(id, { kind: "status", text: `not sandboxed: this worker runs on ${model} through the ${who} runtime, where symcc's sandbox can't wrap its shell commands. They run without it; symcc's guard still checks each one.` });
       const home = o.home ?? homedir();
       const skills = a.skills?.length ? roleSkillsText(a.skills, [...await listSkills(cwd, home), ...S.root && S.root !== cwd ? await listSkills(S.root, void 0) : []]) : "";
       void turn(id, e, withCursorPrompt(a) + (skills ? `
@@ -71858,23 +72056,32 @@ function uncheckedNote(m, t) {
   t.told = true;
   return `symcc's check did not run before this agent's ${tool === "shell" ? "shell command" : "file write"}: the Cursor SDK seems to have changed. A worker's files are still checked when its turn ends and at the merge.`;
 }
+var STREAM_END_MS = 1e3;
 function hostRun(run2, onStep, tally) {
-  if (onStep && run2.supports("stream"))
-    void (async () => {
-      for await (const m of run2.stream()) {
-        const msg = m;
-        const s = stepOf(msg);
-        if (s) onStep(s);
-        const note2 = tally && uncheckedNote(msg, tally);
-        if (note2) onStep({ kind: "status", text: note2 });
+  let streamError;
+  const streamed = onStep && run2.supports("stream") ? (async () => {
+    for await (const m of run2.stream()) {
+      const msg = m;
+      if ((msg.type === "status" && typeof msg.status === "string" && msg.status.toLowerCase() === "error" || msg.type === "error") && typeof msg.message === "string" && msg.message.trim()) {
+        streamError = msg.message.trim();
       }
-    })().catch(() => void 0);
+      const s = stepOf(msg);
+      if (s) onStep(s);
+      const note2 = tally && uncheckedNote(msg, tally);
+      if (note2) onStep({ kind: "status", text: note2 });
+    }
+  })().catch(() => void 0) : void 0;
   return {
     ...run2.steer ? { steer: (t) => run2.steer(t) } : {},
     cancel: () => run2.cancel(),
     async wait() {
       const r = await run2.wait();
-      return { status: r.status, result: r.result, usage: r.usage, error: r.error };
+      if (streamed) {
+        let timer;
+        await Promise.race([streamed, new Promise((done) => timer = setTimeout(done, STREAM_END_MS))]);
+        clearTimeout(timer);
+      }
+      return { status: r.status, result: r.result, usage: r.usage, error: r.error ?? (r.status !== "finished" && r.status !== "cancelled" ? streamError : void 0) };
     }
   };
 }
@@ -71943,7 +72150,7 @@ function cursorSdk(o = {}) {
           const options = { ...so?.mode ? { mode: so.mode } : {}, ...so?.model ? { model: so.model } : {}, ...so?.force ? { local: { force: true } } : {} };
           return hostRun(await agent.send(message, Object.keys(options).length ? options : void 0), so?.onStep, a.guard ? tally : void 0);
         },
-        summarize: async () => hostRun(await agent.summarize()),
+        ...typeof agent.summarize === "function" ? { summarize: async () => hostRun(await agent.summarize()) } : {},
         close: async () => void await agent[Symbol.asyncDispose]()
       };
     },
@@ -71988,6 +72195,7 @@ function leadChat(o) {
   }
   async function start(text3, from, images) {
     running = true;
+    o.onStep?.({ ...TURN_START });
     o.onEvent({ type: "busy", busy: true });
     o.onEvent({ type: "message", from, text: text3 });
     const meanwhile2 = from === "owner" ? o.meanwhile?.() : void 0;
@@ -72013,7 +72221,9 @@ ${text3}` : text3;
 ${body}` : body;
       };
       const message = await compose();
-      const how = { ...o.onStep ? { onStep: o.onStep } : {}, ...model ? { model } : {}, mode: choice.mode };
+      const turn = { on: true };
+      const onStep = o.onStep && ((s) => void (turn.on && !isTurnStart(s) && o.onStep(s)));
+      const how = { ...onStep ? { onStep } : {}, ...model ? { model } : {}, mode: choice.mode };
       const delays = o.retryDelaysMs ?? RETRY_DELAYS_MS;
       for (let n = 0, say = message; ; n++) {
         let r;
@@ -72046,6 +72256,7 @@ ${body}` : body;
           }
           r = { status: "cancelled" };
         }
+        turn.on = false;
         if (!r) {
           if (!started2) meanwhile2?.back();
           o.onEvent({ type: "error", text: `the lead could not run: ${failed2}` });
@@ -72105,6 +72316,7 @@ ${body}` : body;
       const a = await agent.catch(() => void 0);
       if (!a?.summarize) return "the lead's chat can't be summarized here";
       running = true;
+      o.onStep?.({ ...TURN_START });
       o.onEvent({ type: "busy", busy: true });
       let why2;
       try {
@@ -72195,8 +72407,10 @@ function statusWord(t, nowMs) {
 var kindWord = (t) => kindOf(t) === "change" ? "" : kindOf(t);
 var tryWord = (t) => Number(t.attempts) > 1 ? `try ${t.attempts}` : "";
 var meta = (...parts) => parts.filter(Boolean).join(" \xB7 ");
+var reportResultOf = (t) => t?.report_result === "done" || t?.report_result === "partial" || t?.report_result === "blocked" ? t.report_result : void 0;
 function taskNeed(t, v, changes) {
-  const base = { id: t.id, choices: [], actions: [] };
+  const reportResult = reportResultOf(t);
+  const base = { id: t.id, choices: [], actions: [], ...reportResult ? { reportResult } : {} };
   if (t.status === "review") {
     const answer = isAnswered(t);
     const files = (changes[t.id] ?? []).map((f) => ({ file: f.file, added: f.added, removed: f.removed }));
@@ -72256,9 +72470,53 @@ function panelChecker(t, texts) {
   const cut2 = text3 !== void 0 && text3.length > CHECKER_SHOWN_CHARS;
   return { title: `Checker (try ${c.try})${c.agent ? ` \xB7 ${c.agent}` : ""}`, ok: c.ok, file: c.file, text: text3 === void 0 ? null : cut2 ? text3.slice(0, CHECKER_SHOWN_CHARS) : text3, ...cut2 ? { cut: cut2 } : {} };
 }
-function panelTask(t, nowMs, checkers = {}) {
+function depIndex(allTasks, openTasks, archivedDone = []) {
+  const byId2 = /* @__PURE__ */ new Map();
+  for (const t of allTasks) byId2.set(normId(t.id), t);
+  const archivedSet = new Set(archivedDone.map(normId));
+  const blocksSets = /* @__PURE__ */ new Map();
+  for (const t of openTasks) {
+    const selfId = normId(t.id);
+    for (const raw of t.after ?? []) {
+      const depId = normId(raw);
+      if (!depId || depId === selfId) continue;
+      let set = blocksSets.get(depId);
+      if (!set) blocksSets.set(depId, set = /* @__PURE__ */ new Set());
+      set.add(t.id);
+    }
+  }
+  const blocksById = /* @__PURE__ */ new Map();
+  for (const [k, set] of blocksSets) blocksById.set(k, [...set]);
+  return { byId: byId2, archivedDone: archivedSet, blocksById };
+}
+function taskDeps(t, deps) {
+  if (!deps) return {};
+  const selfId = normId(t.id);
+  const after = [];
+  const seen2 = /* @__PURE__ */ new Set();
+  for (const raw of t.after ?? []) {
+    const depId = normId(raw);
+    if (!depId || depId === selfId || seen2.has(depId)) continue;
+    seen2.add(depId);
+    after.push(depId);
+  }
+  const blocks = deps.blocksById.get(selfId);
+  const afterInfo = {};
+  for (const depId of after) {
+    const target = deps.byId.get(depId);
+    if (target) afterInfo[depId] = { status: target.status, ...target.title ? { title: target.title } : {} };
+    else if (deps.archivedDone.has(depId)) afterInfo[depId] = { status: "done" };
+    else afterInfo[depId] = { status: "missing" };
+  }
+  return {
+    ...after.length ? { after, afterInfo } : {},
+    ...blocks?.length ? { blocks } : {}
+  };
+}
+function panelTask(t, nowMs, checkers = {}, deps) {
   const size = sizeSegs(t);
   const checker = panelChecker(t, checkers);
+  const reportResult = reportResultOf(t);
   return {
     id: t.id,
     title: t.title,
@@ -72271,6 +72529,8 @@ function panelTask(t, nowMs, checkers = {}) {
     ...t.note?.trim() ? { note: t.note.trim() } : {},
     ...t.details?.trim() ? { details: t.details.trim() } : {},
     ...t.done?.trim() ? { done: t.done.trim() } : {},
+    ...reportResult ? { reportResult } : {},
+    ...taskDeps(t, deps),
     ...size ? { size: sizePieces(size) } : {},
     ...t.timeline?.length ? { timeline: panelTimeline(t, nowMs), timelineCount: t.timeline.length } : {},
     ...checker ? { checker } : {},
@@ -72280,25 +72540,38 @@ function panelTask(t, nowMs, checkers = {}) {
   };
 }
 var NEWS_KINDS = /* @__PURE__ */ new Set(["created", "merged", "done", "failed", "checker-problems", "rejected", "approve-failed", "stopped"]);
+var OUTCOME_NEWS_KINDS = /* @__PURE__ */ new Set(["merged", "done", "failed", "rejected", "approve-failed"]);
 var NEWS_DAYS = 3;
 var NEWS_MAX = 80;
 function newsOf(tasks, nowMs) {
   const from = nowMs - NEWS_DAYS * 864e5;
   const out = [];
   for (const t of tasks) {
+    const reportResult = reportResultOf(t);
     const lines = t.timeline?.length ? t.timeline : (viewMarks(t) ?? []).map((m) => ({ kind: m.kind, at: m.at, text: m.reason ?? "" }));
     lines.forEach((h, i) => {
       const at3 = ms2(h.at);
       if (at3 === void 0 || at3 < from || !NEWS_KINDS.has(h.kind)) return;
       const tone = isTimelineKind(h.kind) ? TIMELINE_KINDS[h.kind] : "other";
       const why2 = typeof h.result === "string" ? h.result.replace(/`[^`]{60,}`/g, "`\u2026`") : void 0;
-      out.push({ key: `${t.id}:${i}:${h.kind}`, task: t.id, title: t.title, tone: tone === "good" ? "good" : tone === "bad" ? "bad" : "other", kind: h.kind, text: h.text, atMs: at3, ...why2 ? { why: why2 } : {} });
+      out.push({
+        key: `${t.id}:${i}:${h.kind}`,
+        task: t.id,
+        title: t.title,
+        tone: tone === "good" ? "good" : tone === "bad" ? "bad" : "other",
+        kind: h.kind,
+        text: h.text,
+        atMs: at3,
+        ...why2 ? { why: why2 } : {},
+        ...reportResult && OUTCOME_NEWS_KINDS.has(h.kind) ? { reportResult } : {}
+      });
     });
   }
   return out.sort((a, b) => a.atMs - b.atMs).slice(-NEWS_MAX);
 }
 function panelLane(l, t) {
   const now2 = t ? taskSessions(t).find((x) => x.running) : void 0;
+  const reportResult = reportResultOf(t);
   return {
     id: l.id,
     title: l.title,
@@ -72313,7 +72586,8 @@ function panelLane(l, t) {
     agent: l.agent,
     ...now2 ? { agentId: now2.agent } : {},
     ...l.done ? { doneMs: l.done.atMs } : {},
-    ...l.done && l.size ? { size: laneSize(l.size) } : {}
+    ...l.done && l.size ? { size: laneSize(l.size) } : {},
+    ...reportResult ? { reportResult } : {}
   };
 }
 function panelOrgMem(notes, file) {
@@ -72356,6 +72630,7 @@ function panelView(v, o) {
   const lanes = [...liveLanes(view, nowMs), ...liveFinishedLanes(view, nowMs)].map((l) => panelLane(l, byId2.get(l.id)));
   const open = tasks.filter((t) => !isFinished(t) || (ms2(t.updated_at) ?? 0) >= startOfDay(nowMs));
   const next = tasks.filter((t) => t.status === "todo").sort(byRunOrder);
+  const deps = depIndex(tasks, open, v.archived_done ?? []);
   const scouts = (v.scouts ?? []).map(
     (s) => ({
       name: s.name,
@@ -72386,8 +72661,8 @@ function panelView(v, o) {
     maxParallel: v.max_parallel ?? 0,
     needs,
     lanes,
-    next: next.map((t) => panelTask(t, nowMs, o.checkers)),
-    tasks: open.map((t) => panelTask(t, nowMs, o.checkers)),
+    next: next.map((t) => panelTask(t, nowMs, o.checkers, deps)),
+    tasks: open.map((t) => panelTask(t, nowMs, o.checkers, deps)),
     news: newsOf(tasks, nowMs),
     scouts,
     counts: {
@@ -72442,6 +72717,7 @@ function panelRoles(l, o) {
   const role = (r, source, at3, warning) => ({
     name: r.name,
     description: r.description,
+    ...r.agents ? { agents: r.agents } : {},
     ...r.model ? { model: r.model } : {},
     skills: [...r.skills],
     web: (r.tools ?? []).includes("web"),
@@ -72491,7 +72767,7 @@ function panelProjects(v) {
   return Object.entries(v.projects ?? {}).map(([name, p]) => ({ name, path: p.path ?? "", testSets: (p.test_sets ?? []).map((s) => ({ name: s.name, ...s.when?.length ? { when: [...s.when] } : {}, commands: [...s.commands] })), openTasks: open.filter((t) => t.project === name).length }));
 }
 function panelSettings(v, o) {
-  return { groups: settingGroups(v), roles: panelRoles(o.roles, o), kinds: panelKinds(o.kinds, o), projects: panelProjects(v), workspace: o.workspace, root: o.root, safety: o.safety, agents: o.agents };
+  return { groups: settingGroups(v), roles: panelRoles(o.roles, o), kinds: panelKinds(o.kinds, o), projects: panelProjects(v), workspace: o.workspace, root: o.root, safety: o.safety, agents: o.agents, ...o.workerAgents ? { workerAgents: o.workerAgents } : {} };
 }
 
 // sandboxes.ts
@@ -73211,13 +73487,14 @@ function actionCommand(name, task, action, text3 = "") {
 }
 var emptyView = () => ({ tasks: [], working: [], scouts: [], mode: "auto" });
 var DEF_ACTIONS2 = ["add", "save", "on", "off", "reset", "remove"];
-var SCOUT_FIELDS = ["pause", "resume", "every", "cron", "model", "findings", "projects"];
+var SCOUT_FIELDS = ["pause", "resume", "every", "cron", "agents", "model", "findings", "projects"];
 function defInput(noun, name, f, now2 = []) {
   const given = (k, as = k) => f[k] !== void 0 ? { [as]: f[k] } : {};
   if (noun === "kind") return { ...given("description"), ...given("body"), ...canPickWorkflow(name) ? given("workflow") : {} };
   const others = now2.filter((t) => t !== "web");
   return {
     ...given("description"),
+    ...given("agents"),
     ...given("model"),
     ...f.skills !== void 0 ? { skills: [...f.skills] } : {},
     ...f.web !== void 0 ? { tools: f.web ? [...others, "web"] : others } : {},
@@ -73230,6 +73507,11 @@ function scoutHolds(st, field2, value) {
   if (field2 === "pause" || field2 === "resume") return !!st.paused === (field2 === "pause");
   if (field2 === "every") return st.every_minutes === everyMinutesOf(value);
   if (field2 === "cron") return (st.cron ?? "") === (value.toLowerCase() === "none" ? "" : value.trim().replace(/\s+/g, " "));
+  if (field2 === "agents") {
+    const clean3 = value.trim().toLowerCase();
+    const want = !clean3 || clean3 === "none" || clean3 === "default" || clean3 === "inherit" ? "" : clean3;
+    return (st.agents ?? "") === want;
+  }
   if (field2 === "model") return (st.model ?? "") === (value.toLowerCase() === "none" ? "" : value);
   if (field2 === "findings") return /^(auto|backlog|default|)$/i.test(value) && (st.findings ?? "default") === (value.toLowerCase() || "default");
   return (st.projects ?? []).join(" ") === scoutProjectNames(value).filter((n) => n.toLowerCase() !== "none").join(" ");
@@ -73302,16 +73584,27 @@ async function openCursorSession(o) {
     ...noSandboxWhy !== void 0 ? { sandboxWhy: noSandboxWhy } : {},
     writable: [...o.sandbox?.write ?? o.noSandbox?.write ?? []]
   });
+  const initializedSdks = /* @__PURE__ */ new Set([o.sdk]);
+  const leadAgentId = (o.agents?.id ?? o.sdk.name).toLowerCase();
+  const sdkForId = (id) => {
+    const clean3 = id?.trim().toLowerCase();
+    if (!clean3 || clean3 === leadAgentId || clean3 === o.sdk.name.toLowerCase()) return o.sdk;
+    const resolved = o.sdkFor?.(clean3);
+    if (resolved) initializedSdks.add(resolved);
+    return resolved;
+  };
   const agents = sdkAgents({
     sdk: o.sdk,
-    model: o.workerModel ?? o.sdk.defaultModel,
+    ...o.workerAgents ? { workerAgents: o.workerAgents } : {},
+    ...o.workerModel ? { workerModel: o.workerModel } : {},
+    sdkFor: sdkForId,
     ...o.home ? { home: o.home } : {},
     onEnd: (agentId, end2) => agentFinished(ref.host, agentId, end2),
     onTool: async (agentId, tool, input) => answerText2(tool, await toolCall(ref.host, toolName(tool), agentId, input)),
     onStep,
     ...o.undoCheck === false ? {} : { handBack: (agentId) => handBackNote(ref.host, agentId) },
     log,
-    ...guard ? { guard: (agentId, dir) => guard({ host: ref.host, dir, agentId }) } : {},
+    ...o.checkCalls === false ? {} : { guardFor: (chosenSdk, agentId, dir) => chosenSdk.guard?.({ host: ref.host, dir, agentId }) },
     ...sandbox ? { sandbox } : {},
     ...o.toolList === false ? { toolList: false } : {}
   });
@@ -73336,7 +73629,8 @@ async function openCursorSession(o) {
     tools: leadTools,
     guide: () => leadGuideText(ref.host),
     meanwhile: meanwhileForPrompt,
-    onEvent: (e) => o.onLead?.(e),
+    // the lead's words still waiting go first, so its answer has all it said
+    onEvent: (e) => (sendWords(LEAD_AGENT), o.onLead?.(e)),
     onStep: (s) => onStep(LEAD_AGENT, s),
     settings: ["project", "plugins"],
     ...guard ? { guard: (call) => guard({ host: ref.host, dir: o.root })(call) } : {}
@@ -73371,8 +73665,23 @@ async function openCursorSession(o) {
     }
     const orgMem = await orgMemNow(ref.host).catch(() => void 0);
     const lists = await defLists2().catch((err) => void log(`couldn't read the roles and task types: ${err.message}`));
-    const settings = lists ? panelSettings(v, { roles: lists.roles, kinds: lists.kinds, pluginRoot: ref.host.plugin.root, root: S.root || o.root, workspace: workspaceNow(), safety: safety(), agents: agentsHere }) : void 0;
-    shown = { ...panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...orgMem ? { orgMem } : {}, checkers: Object.fromEntries(checkers) }), ...settings ? { settings } : {} };
+    const settings = lists ? panelSettings(v, {
+      roles: lists.roles,
+      kinds: lists.kinds,
+      pluginRoot: ref.host.plugin.root,
+      root: S.root || o.root,
+      workspace: workspaceNow(),
+      safety: safety(),
+      agents: agentsHere,
+      ...o.workerAgentChoice ? { workerAgents: o.workerAgentChoice } : {}
+    }) : void 0;
+    const rawScouts = new Map((v.scouts ?? []).map((s) => [s.name, s]));
+    const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...orgMem ? { orgMem } : {}, checkers: Object.fromEntries(checkers) });
+    const scouts = baseView.scouts.map((s) => {
+      const raw = rawScouts.get(s.name);
+      return raw?.agents ? { ...s, agents: raw.agents } : s;
+    });
+    shown = { ...baseView, scouts, ...settings ? { settings } : {} };
     o.onView?.(shown);
   };
   let drawing = Promise.resolve();
@@ -73437,7 +73746,7 @@ async function openCursorSession(o) {
   };
   const skills = () => listSkills(o.root, o.home ?? homedir5());
   const worktrees = projectWorktrees(host, o.root, () => published.tasks ?? [], () => published.home_branch ?? "", () => Object.values(S.projects));
-  let models;
+  const modelsByAgent = /* @__PURE__ */ new Map();
   ref.host = host;
   useName(host);
   sessionStarting();
@@ -73473,14 +73782,20 @@ async function openCursorSession(o) {
       const mine = (await skills()).filter((k) => !taken.has(k.name)).map((k) => ({ name: k.name, description: k.description, kind: "skill", scope: k.scope, ...k.argumentHint ? { hint: k.argumentHint } : {} }));
       return [...own, ...mine];
     },
-    models: () => {
-      const listed = models ??= (o.sdk.models?.() ?? Promise.resolve([])).catch((err) => {
-        if (models === listed) models = void 0;
+    models: (agentId) => {
+      const clean3 = agentId?.trim().toLowerCase() ?? "";
+      const key = !clean3 || clean3 === leadAgentId || clean3 === o.sdk.name.toLowerCase() ? "" : clean3;
+      const cached = modelsByAgent.get(key);
+      if (cached) return cached;
+      const target = key ? sdkForId(key) : o.sdk;
+      const listed = (target?.models?.() ?? Promise.resolve([])).catch((err) => {
+        if (modelsByAgent.get(key) === listed) modelsByAgent.delete(key);
         throw err;
       });
+      modelsByAgent.set(key, listed);
       return listed;
     },
-    forgetModels: () => void (models = void 0),
+    forgetModels: () => void modelsByAgent.clear(),
     view: () => shown,
     steps: () => Object.fromEntries(steps),
     act: async (task, action, text3) => {
@@ -73534,7 +73849,7 @@ async function openCursorSession(o) {
       if (!SCOUT_FIELDS.includes(field2)) return { ok: false, text: `a scout's ${String(field2)} can't be set: set ${SCOUT_FIELDS.join(", ")}` };
       if (!SCOUT_FILE_NAME.test(name)) return { ok: false, text: scoutFileNameError(name) };
       const v = String(value ?? "").trim();
-      const none = field2 === "model" || field2 === "projects" || field2 === "cron" ? "none" : field2 === "findings" ? "default" : "";
+      const none = field2 === "agents" || field2 === "model" || field2 === "projects" || field2 === "cron" ? "none" : field2 === "findings" ? "default" : "";
       const args = field2 === "pause" || field2 === "resume" ? `${name} ${field2}` : `${name} ${field2} ${v || none}`.trim();
       const asked = parseCommand(`${S.N.name}-scout`, args, S.N.name);
       if (asked?.kind === "bad") return { ok: false, text: asked.message };
@@ -73551,7 +73866,7 @@ async function openCursorSession(o) {
       await stopForQuit(host, why2 ?? `the ${o.sdk.name} session ended`).catch(() => []);
       await agents.stopAll();
       await lead.close();
-      await o.sdk.close?.().catch((err) => log(`couldn't stop ${o.sdk.name}'s agents: ${err.message}`));
+      await Promise.all([...initializedSdks].map((s) => s.close?.().catch((err) => log(`couldn't stop ${s.name}'s agents: ${err.message}`))));
       sendWords();
       if (writeTimer) clearTimeout(writeTimer);
       writeSteps();
@@ -73873,13 +74188,18 @@ function copilotAgent(session2, model, turn, mine) {
       const step = (s) => so?.onStep?.(s);
       const usage = {};
       const tools = /* @__PURE__ */ new Map();
-      const streamed = /* @__PURE__ */ new Set();
+      const streamedMessages = /* @__PURE__ */ new Set();
+      const streamedReasonings = /* @__PURE__ */ new Set();
+      let pendingMessage = "";
+      let pendingReasoning = "";
       let answer = "";
       let error;
+      let failed2;
       let live = true;
       let finish;
       const ended = new Promise((r) => finish = r);
       const off = session2.on((e) => {
+        if (!live) return;
         const d = e.data ?? {};
         if (e.type === "assistant.usage") {
           usage.inputTokens = (usage.inputTokens ?? 0) + count3(d.inputTokens);
@@ -73889,29 +74209,54 @@ function copilotAgent(session2, model, turn, mine) {
           return;
         }
         if (e.agentId) return;
-        if (e.type === "assistant.message_delta" || e.type === "assistant.reasoning_delta") {
-          streamed.add(text2(d.messageId) || text2(d.reasoningId));
+        if (e.type === "assistant.message_delta") {
+          const id = text2(d.messageId);
           const t = text2(d.deltaContent);
-          if (t) step({ kind: e.type === "assistant.message_delta" ? "text" : "thinking", text: t });
+          if (t) {
+            if (id) streamedMessages.add(id);
+            if (t.trim()) failed2 = void 0;
+            pendingMessage += t;
+            step({ kind: "text", text: t });
+          }
+        } else if (e.type === "assistant.reasoning_delta") {
+          const id = text2(d.reasoningId);
+          const t = text2(d.deltaContent);
+          if (t) {
+            if (id) streamedReasonings.add(id);
+            pendingReasoning += t;
+            step({ kind: "thinking", text: t });
+          }
         } else if (e.type === "assistant.message") {
+          const id = text2(d.messageId);
           const t = text2(d.content);
-          if (t.trim()) answer = t;
-          if (t && !streamed.has(text2(d.messageId))) step({ kind: "text", text: t });
+          if (t.trim()) {
+            answer = t;
+            failed2 = void 0;
+          }
+          const already = !!id && streamedMessages.has(id) || !!pendingMessage && pendingMessage.trim() === t.trim();
+          if (t && !already) step({ kind: "text", text: t });
+          if (t || id && streamedMessages.has(id)) pendingMessage = "";
         } else if (e.type === "assistant.reasoning") {
+          const id = text2(d.reasoningId);
           const t = text2(d.content);
-          if (t && !streamed.has(text2(d.reasoningId))) step({ kind: "thinking", text: t });
+          const already = !!id && streamedReasonings.has(id) || !!pendingReasoning && pendingReasoning.trim() === t.trim();
+          if (t && !already) step({ kind: "thinking", text: t });
+          if (t || id && streamedReasonings.has(id)) pendingReasoning = "";
         } else if (e.type === "tool.execution_start") {
           const call = { tool: text2(d.toolName) || "tool", args: short2(argWords(d.arguments), 400) };
           tools.set(text2(d.toolCallId), call);
           step({ kind: "tool", tool: call.tool, callId: text2(d.toolCallId), status: "running", text: call.args });
         } else if (e.type === "tool.execution_complete") {
           const call = tools.get(text2(d.toolCallId)) ?? { tool: "tool", args: "" };
-          const failed2 = d.success === false;
-          const why2 = failed2 ? text2(d.error?.message) : "";
-          step({ kind: "tool", tool: call.tool, callId: text2(d.toolCallId), status: failed2 ? "error" : "completed", text: call.args + (why2 ? ` \u2192 ${short2(why2, 300)}` : "") });
+          const failed3 = d.success === false;
+          const why2 = failed3 ? text2(d.error?.message) : "";
+          step({ kind: "tool", tool: call.tool, callId: text2(d.toolCallId), status: failed3 ? "error" : "completed", text: call.args + (why2 ? ` \u2192 ${short2(why2, 300)}` : "") });
         } else if (e.type === "session.error") {
-          const said = text2(d.message) || "Copilot failed";
+          const raw = text2(d.message) || text2(d.error?.message) || text2(d.error) || text2(d.errorType) || "Copilot failed";
+          const kind = text2(d.errorType) || text2(d.error?.code) || text2(d.code);
+          const said = kind && !raw.toLowerCase().includes(kind.toLowerCase()) && /context|token|length/i.test(kind) ? `${kind}: ${raw}` : raw;
           error = mine ? mine.scrub(said) : said;
+          failed2 = error;
           step({ kind: "status", text: `error: ${error}` });
         } else if (e.type === "session.compaction_start") {
           step({ kind: "status", text: "summarizing the conversation so far" });
@@ -73919,18 +74264,25 @@ function copilotAgent(session2, model, turn, mine) {
           live = false;
           off();
           turn.readOnly = false;
-          const status = d.aborted === true ? "cancelled" : error && !answer ? "error" : "finished";
+          if (!answer && pendingMessage.trim()) answer = pendingMessage;
+          const status = d.aborted === true ? "cancelled" : failed2 || error && !answer ? "error" : "finished";
           finish({ status, result: answer, usage, ...error ? { error } : {} });
         }
       });
+      step({ ...TURN_START });
       try {
         const images = so?.images?.length ? { attachments: so.images.map((i) => ({ type: "blob", data: i.data, mimeType: i.mimeType })) } : {};
         await session2.send({ prompt: turn.readOnly ? `${PLAN_NOTE2}
 
 ${prompt}` : prompt, ...images });
       } catch (err) {
+        live = false;
         off();
         turn.readOnly = false;
+        if (mine && err instanceof Error) {
+          const clean3 = mine.scrub(err.message);
+          if (clean3 !== err.message) throw new Error(clean3);
+        }
         throw err;
       }
       return {
@@ -73944,13 +74296,48 @@ ${prompt}` : prompt, ...images });
         wait: () => ended
       };
     },
-    async summarize() {
-      const done = session2.rpc.timeline.compact().then(
-        (r) => r.success ? { status: "finished", result: r.summaryContent ?? "" } : { status: "error", error: "Copilot could not summarize the conversation" },
-        (err) => ({ status: "error", error: err.message })
-      );
-      return { cancel: async () => void 0, wait: () => done };
-    },
+    ...typeof session2.rpc?.timeline?.compact === "function" ? {
+      async summarize() {
+        const compact = session2.rpc.timeline.compact;
+        const usage = {};
+        let hasUsage = false;
+        const off = session2.on((e) => {
+          if (e.type !== "assistant.usage") return;
+          const d = e.data ?? {};
+          hasUsage = true;
+          usage.inputTokens = (usage.inputTokens ?? 0) + count3(d.inputTokens);
+          usage.outputTokens = (usage.outputTokens ?? 0) + count3(d.outputTokens);
+          usage.cacheReadTokens = (usage.cacheReadTokens ?? 0) + count3(d.cacheReadTokens);
+          usage.cacheWriteTokens = (usage.cacheWriteTokens ?? 0) + count3(d.cacheWriteTokens);
+        });
+        let settled = false;
+        const stopUsage = () => {
+          if (settled) return;
+          settled = true;
+          off();
+        };
+        let cancel;
+        const cancelled = new Promise((r) => cancel = () => {
+          stopUsage();
+          r({ status: "cancelled", ...hasUsage ? { usage } : {} });
+        });
+        const done = compact().then(
+          (r) => {
+            stopUsage();
+            const u = hasUsage ? { usage } : {};
+            if (r.success) return { status: "finished", result: r.summaryContent ?? "", ...u };
+            const why2 = text2(r.error) || text2(r.error?.message);
+            return { status: "error", error: why2 ? mine ? mine.scrub(why2) : why2 : "Copilot could not summarize the conversation", ...u };
+          },
+          (err) => {
+            stopUsage();
+            const msg = err instanceof Error ? err.message : text2(err) || text2(err?.message) || String(err);
+            return { status: "error", error: mine ? mine.scrub(msg) : msg, ...hasUsage ? { usage } : {} };
+          }
+        );
+        return { cancel: async () => cancel(), wait: () => Promise.race([done, cancelled]) };
+      }
+    } : {},
     close: () => session2.disconnect()
   };
 }
@@ -74150,9 +74537,11 @@ function openBoard(o) {
   const leadFile = `lead-${o.agents.replace(/[^a-z0-9-]/gi, "_")}.json`;
   let chat = [];
   let busy = false;
-  let turnAtMs = 0;
+  let turnLog = [];
   let lead = { mode: "agent" };
   let models = [];
+  const modelsByAgent = /* @__PURE__ */ new Map();
+  const requestedAgents = /* @__PURE__ */ new Set();
   let slash = [];
   let network = null;
   let steps = {};
@@ -74196,7 +74585,8 @@ function openBoard(o) {
     post({ type: "chat", items: chat, busy });
   };
   const leadTurn = () => {
-    const turn = turnSteps(steps[LEAD_AGENT] ?? [], turnAtMs).slice(-TURN_STEPS_KEPT).map((x) => x.text.length > STEP_TEXT_KEPT ? { ...x, text: `\u2026${x.text.slice(-STEP_TEXT_KEPT)}` } : x);
+    const turn = turnSteps(turnLog).slice(-TURN_STEPS_KEPT).map((x) => x.text.length > STEP_TEXT_KEPT ? { ...x, text: `\u2026${x.text.slice(-STEP_TEXT_KEPT)}` } : x);
+    turnLog = [];
     return { ...turn.length ? { steps: turn } : {}, ...lead.modelLabel ? { model: lead.modelLabel } : {} };
   };
   const setNetwork = (n) => (network = n, post({ type: "network", problem: n }));
@@ -74225,6 +74615,7 @@ function openBoard(o) {
     post({ type: "lead", settings: lead }, surface);
     post({ type: "agents", list: [...o.choices], current: o.agents }, surface);
     if (models.length) post({ type: "models", models }, surface);
+    for (const [id, list2] of modelsByAgent) post({ type: "agent-models", agents: id, models: list2 }, surface);
     if (slash.length) post({ type: "slash", items: slash }, surface);
     if (view) post({ type: "view", view }, surface);
   };
@@ -74290,6 +74681,26 @@ function openBoard(o) {
       (err) => o.log?.(`couldn't list the models: ${err.message}`)
     );
   };
+  const listAgentModels = (agentId, refresh = false) => {
+    const clean3 = agentId.trim().toLowerCase();
+    if (!o.choices.some((c) => c.id === clean3)) return Promise.resolve();
+    if (clean3 === o.agents) {
+      if (models.length) post({ type: "agent-models", agents: clean3, models });
+      return Promise.resolve();
+    }
+    requestedAgents.add(clean3);
+    if (!refresh && modelsByAgent.has(clean3)) {
+      post({ type: "agent-models", agents: clean3, models: modelsByAgent.get(clean3) });
+      return Promise.resolve();
+    }
+    return s().models(clean3).then(
+      (list2) => {
+        modelsByAgent.set(clean3, list2);
+        post({ type: "agent-models", agents: clean3, models: list2 });
+      },
+      (err) => o.log?.(`couldn't list the models for ${clean3}: ${err.message}`)
+    );
+  };
   const providerCheck = async (m, surface) => {
     if (!o.checkProvider) throw new Error("This symcc can't check a provider.");
     if (m.what !== "models" && m.what !== "test") throw new Error(`unknown check: ${String(m.what)}`);
@@ -74316,13 +74727,25 @@ function openBoard(o) {
     if ((await stat4(found)).isDirectory()) return o.editor({ do: "open-file", path: found, folder: true });
     o.editor({ do: "open-file", path: found, ...line ? { line } : {} });
   };
-  const openSession = async (agent, title) => {
+  const loadSessionSteps = async (agent) => {
     const file = join10(o.root, sessionPath(view?.dir ?? ".symcc", agent));
     const saved = await readFile5(file, "utf8").then(readSteps, () => []);
-    o.editor({ do: "show-text", name: `${agent}.md`, language: "markdown", content: sessionMarkdown(title, saved.length ? saved : steps[agent] ?? []) });
+    if (saved.length) return { steps: saved, source: "file" };
+    const mem = steps[agent] ?? [];
+    return mem.length ? { steps: mem, source: "memory" } : { steps: [], source: "empty" };
+  };
+  const openSession = async (agent, title) => {
+    const loaded = await loadSessionSteps(agent);
+    o.editor({ do: "show-text", name: `${agent}.md`, language: "markdown", content: sessionMarkdown(title, loaded.steps) });
+  };
+  const readSession = async (m, surface) => {
+    const loaded = await loadSessionSteps(m.agent);
+    post({ type: "session-data", id: m.id, agent: m.agent, steps: loaded.steps, source: loaded.source }, surface);
+    return "";
   };
   const answerOf = async (m, surface) => {
     if (m.type === "provider-check") return providerCheck(m, surface);
+    if (m.type === "session-read") return readSession(m, surface);
     if (m.type === "proxy") {
       const p = m.proxy.trim();
       setNetwork(null);
@@ -74393,6 +74816,7 @@ function openBoard(o) {
       if (m.type === "lead-set") return setLead(m.settings);
       if (m.type === "lead-stop") return void s().lead.stop().catch(() => void 0);
       if (m.type === "agents-set") return void (m.agents !== o.agents && o.choices.some((c) => c.id === m.agents) && o.editor({ do: "setting", key: "agents", value: m.agents }));
+      if (m.type === "models-for") return listAgentModels(m.agents);
       if (m.type === "session") return void openSession(m.agent, m.title).catch((err) => o.log?.(`couldn't read the session: ${err.message}`));
       if (m.type === "open-file") return void openFile(m.path, m.line).catch((err) => o.editor({ do: "notify", level: "warning", text: err.message }));
       if (m.type === "worktrees") return void sendWorktrees();
@@ -74413,18 +74837,19 @@ function openBoard(o) {
     say: (text3) => sendLead(text3),
     onLead(e) {
       if (e.type === "busy") {
-        if (e.busy && !busy) turnAtMs = Date.now();
+        if (e.busy && !busy || !e.busy) turnLog = [];
         busy = e.busy;
         return post({ type: "chat", items: chat, busy });
       }
       if (e.type === "message") return;
-      if (e.type === "stopped") return addChat("note", "You stopped the lead.", leadTurn());
-      if (e.type === "summarized") return void addChat("note", "The lead summarized the chat so far to free its memory. The summary is in its session.");
       if (e.type === "retry") return void addChat("note", e.text);
       if (e.type === "new-conversation") {
         const m = models.find((x) => x.id === e.model);
         return void addChat("note", `The lead starts a new conversation on ${m ? `${m.label}${m.provider ? ` (${m.provider})` : ""}` : e.model}: ${e.why}.`);
       }
+      busy = false;
+      if (e.type === "stopped") return addChat("note", "You stopped the lead.", leadTurn());
+      if (e.type === "summarized") return void addChat("note", "The lead summarized the chat so far to free its memory. The summary is in its session.");
       if (e.type === "error" && NETWORK_ERROR.test(e.text)) setNetwork({ text: e.text, proxy: o.proxy, service });
       if (e.type === "answer" && network) setNetwork(null);
       if (e.type === "answer") return addChat("lead", e.text, leadTurn());
@@ -74433,11 +74858,14 @@ function openBoard(o) {
     onView,
     onStep(agent, step) {
       steps = { ...steps, [agent]: addStep(steps[agent] ?? [], step) };
+      if (agent === LEAD_AGENT) turnLog = addStep(turnLog, step);
       post({ type: "step", agent, step });
     },
     onToast: (text3) => o.editor({ do: "toast", text: text3 }),
     onOpen: (page) => o.editor({ do: "open-board", ...page ? { page } : {}, quiet: true }),
-    modelsChanged: listModels,
+    modelsChanged: async () => {
+      await Promise.all([listModels(), ...[...requestedAgents].map((id) => listAgentModels(id, true))]);
+    },
     idle: () => writing
   };
 }
@@ -74779,8 +75207,23 @@ async function main() {
 `);
   const debug = process.env.SYMCC_DEBUG ? (line) => void process.stderr.write(`[symcc] ${models.scrub(line)}
 `) : void 0;
-  const engine = sdkFor(opts.agents, models.now, debug);
+  const leadAgentsId = opts.agents ?? AGENT_CHOICES[0].id;
+  const workerAgentsId = opts["worker-agents"]?.trim() || void 0;
+  if (workerAgentsId && !AGENT_CHOICES.some((c) => c.id === workerAgentsId)) {
+    throw new Error(`--worker-agents is one of ${AGENT_CHOICES.map((c) => c.id).join(", ")}, not ${workerAgentsId}`);
+  }
+  const engine = sdkFor(leadAgentsId, models.now, debug);
   const sdk = afterModels(engine.sdk, models.ready);
+  const sdks = /* @__PURE__ */ new Map([[leadAgentsId, sdk]]);
+  const resolveSdk = (id) => {
+    const clean3 = id.trim().toLowerCase();
+    if (!AGENT_CHOICES.some((c) => c.id === clean3)) return void 0;
+    const cached = sdks.get(clean3);
+    if (cached) return cached;
+    const created = afterModels(sdkFor(clean3, models.now, debug).sdk, models.ready);
+    sdks.set(clean3, created);
+    return created;
+  };
   const lines = createInterface({ input: process.stdin, terminal: false });
   const early = [];
   let onLine = (line) => {
@@ -74797,9 +75240,11 @@ async function main() {
   lines.on("line", (line) => onLine(line));
   lines.on("close", () => (ended = true, models.giveUp()));
   const asked = sandboxSetting(opts.sandbox, opts["sandbox-writable"], homedir9());
-  const cursor = opts.agents === void 0 || opts.agents === "cursor";
-  const noSandboxWhy = !asked ? void 0 : !cursor ? `symcc's sandbox is for Cursor's agents only: ${sdk.name}'s workers run their shell commands without it` : await noSandboxHere();
-  const noSandbox = noSandboxWhy === void 0 ? void 0 : cursor ? noSandboxHereText(noSandboxWhy) : `symcc.safety.sandbox is on, but ${noSandboxWhy}.`;
+  const effectiveWorkerAgents = workerAgentsId ?? leadAgentsId;
+  const workerCursor = effectiveWorkerAgents === "cursor";
+  const workerSdkName = workerAgentsId ? AGENT_CHOICES.find((c) => c.id === workerAgentsId)?.name ?? workerAgentsId : sdk.name;
+  const noSandboxWhy = !asked ? void 0 : !workerCursor ? `symcc's sandbox is for Cursor's agents only: ${workerSdkName}'s workers run their shell commands without it` : await noSandboxHere();
+  const noSandbox = noSandboxWhy === void 0 ? void 0 : workerCursor ? noSandboxHereText(noSandboxWhy) : `symcc.safety.sandbox is on, but ${noSandboxWhy}.`;
   const sandbox = noSandbox ? void 0 : asked;
   if (noSandbox) debug?.(noSandbox);
   const root = opts.root ?? process.cwd();
@@ -74832,6 +75277,8 @@ async function main() {
   const s = session2 = await openCursorSession({
     root,
     sdk,
+    ...workerAgentsId ? { workerAgents: workerAgentsId } : {},
+    sdkFor: resolveSdk,
     pluginRoot,
     ...opts["worker-model"] ? { workerModel: opts["worker-model"] } : {},
     ...opts["lead-model"] ? { leadModel: opts["lead-model"] } : {},
@@ -74848,7 +75295,8 @@ async function main() {
     ...sandbox ? { sandbox: { ...sandbox, hide: [join11(homedir9(), ".cursor", "sdk")], unset: SDK_KEYS } } : {},
     ...asked && noSandboxWhy !== void 0 ? { noSandbox: { why: noSandboxWhy, write: asked.write } } : {},
     ...safety,
-    agents: AGENT_CHOICES.find((c) => c.id === (opts.agents ?? AGENT_CHOICES[0].id)) ?? AGENT_CHOICES[0]
+    agents: AGENT_CHOICES.find((c) => c.id === leadAgentsId) ?? AGENT_CHOICES[0],
+    ...workerAgentsId ? { workerAgentChoice: AGENT_CHOICES.find((c) => c.id === workerAgentsId) } : {}
   });
   let stopping;
   const stop = (why2) => void (stopping ??= s.close(why2).catch((err) => void process.stderr.write(`[symcc] close failed: ${models.scrub(err.message)}

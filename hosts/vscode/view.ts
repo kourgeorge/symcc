@@ -9,10 +9,10 @@ import { sizeSegs } from '../../hooks/core/page-header'
 import { checkerReportOf } from '../../hooks/core/task-sections'
 import { isOpenQuestion } from '../../hooks/core/questions'
 import { viewMarks } from '../../hooks/core/board-parts'
-import { byRunOrder } from '../../hooks/core/board-file'
+import { byRunOrder, normId } from '../../hooks/core/board-file'
 import { liveIdle, liveIdleFacts } from '../../hooks/core/live'
 import { ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote } from '../../hooks/core/org-mem'
-import type { PanelAction, PanelActionId, PanelChecker, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelScout, PanelSession, PanelSize, PanelTask, PanelView } from './protocol'
+import type { PanelAction, PanelActionId, PanelChecker, PanelDepRef, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSession, PanelSize, PanelTask, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
@@ -46,8 +46,12 @@ const kindWord = (t: { kind?: unknown }) => (kindOf(t) === 'change' ? '' : kindO
 const tryWord = (t: { attempts?: number }) => (Number(t.attempts) > 1 ? `try ${t.attempts}` : '')
 const meta = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ')
 
+const reportResultOf = (t: BoardTask | undefined): PanelReportResult | undefined =>
+  t?.report_result === 'done' || t?.report_result === 'partial' || t?.report_result === 'blocked' ? t.report_result : undefined
+
 function taskNeed(t: BoardTask, v: PaneView, changes: Record<string, DiffFile[]>): PanelNeed {
-  const base = { id: t.id, choices: [] as string[], actions: [] as PanelAction[] }
+  const reportResult = reportResultOf(t)
+  const base = { id: t.id, choices: [] as string[], actions: [] as PanelAction[], ...(reportResult ? { reportResult } : {}) }
   if (t.status === 'review') {
     const answer = isAnswered(t)
     const files = (changes[t.id] ?? []).map(f => ({ file: f.file, added: f.added, removed: f.removed }))
@@ -125,9 +129,61 @@ function panelChecker(t: BoardTask, texts: Record<string, string>): PanelChecker
   return { title: `Checker (try ${c.try})${c.agent ? ` · ${c.agent}` : ''}`, ok: c.ok, file: c.file, text: text === undefined ? null : cut ? text.slice(0, CHECKER_SHOWN_CHARS) : text, ...(cut ? { cut } : {}) }
 }
 
-function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string> = {}): PanelTask {
+type DepIndex = {
+  byId: ReadonlyMap<string, BoardTask>
+  archivedDone: ReadonlySet<string>
+  blocksById: ReadonlyMap<string, string[]>
+}
+
+function depIndex(allTasks: readonly BoardTask[], openTasks: readonly BoardTask[], archivedDone: readonly string[] = []): DepIndex {
+  const byId = new Map<string, BoardTask>()
+  for (const t of allTasks) byId.set(normId(t.id), t)
+  const archivedSet = new Set(archivedDone.map(normId))
+  const blocksSets = new Map<string, Set<string>>()
+  for (const t of openTasks) {
+    const selfId = normId(t.id)
+    for (const raw of t.after ?? []) {
+      const depId = normId(raw)
+      if (!depId || depId === selfId) continue
+      let set = blocksSets.get(depId)
+      if (!set) blocksSets.set(depId, (set = new Set()))
+      set.add(t.id)
+    }
+  }
+  const blocksById = new Map<string, string[]>()
+  for (const [k, set] of blocksSets) blocksById.set(k, [...set])
+  return { byId, archivedDone: archivedSet, blocksById }
+}
+
+function taskDeps(t: BoardTask, deps: DepIndex | undefined): Pick<PanelTask, 'after' | 'blocks' | 'afterInfo'> {
+  if (!deps) return {}
+  const selfId = normId(t.id)
+  const after: string[] = []
+  const seen = new Set<string>()
+  for (const raw of t.after ?? []) {
+    const depId = normId(raw)
+    if (!depId || depId === selfId || seen.has(depId)) continue
+    seen.add(depId)
+    after.push(depId)
+  }
+  const blocks = deps.blocksById.get(selfId)
+  const afterInfo: Record<string, PanelDepRef> = {}
+  for (const depId of after) {
+    const target = deps.byId.get(depId)
+    if (target) afterInfo[depId] = { status: target.status, ...(target.title ? { title: target.title } : {}) }
+    else if (deps.archivedDone.has(depId)) afterInfo[depId] = { status: 'done' }
+    else afterInfo[depId] = { status: 'missing' }
+  }
+  return {
+    ...(after.length ? { after, afterInfo } : {}),
+    ...(blocks?.length ? { blocks } : {}),
+  }
+}
+
+function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string> = {}, deps?: DepIndex): PanelTask {
   const size = sizeSegs(t)
   const checker = panelChecker(t, checkers)
+  const reportResult = reportResultOf(t)
   return {
     id: t.id,
     title: t.title,
@@ -140,6 +196,8 @@ function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string>
     ...(t.note?.trim() ? { note: t.note.trim() } : {}),
     ...(t.details?.trim() ? { details: t.details.trim() } : {}),
     ...(t.done?.trim() ? { done: t.done.trim() } : {}),
+    ...(reportResult ? { reportResult } : {}),
+    ...taskDeps(t, deps),
     ...(size ? { size: sizePieces(size) } : {}),
     ...(t.timeline?.length ? { timeline: panelTimeline(t, nowMs), timelineCount: t.timeline.length } : {}),
     ...(checker ? { checker } : {}),
@@ -151,6 +209,8 @@ function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string>
 
 /** The kinds of timeline entry that are news for the owner. */
 const NEWS_KINDS: ReadonlySet<string> = new Set(['created', 'merged', 'done', 'failed', 'checker-problems', 'rejected', 'approve-failed', 'stopped'])
+/** Outcome news kinds that surface the worker's informational report_result when set on the task. */
+const OUTCOME_NEWS_KINDS: ReadonlySet<string> = new Set(['merged', 'done', 'failed', 'rejected', 'approve-failed'])
 /** How far back the stream's board news goes. */
 export const NEWS_DAYS = 3
 const NEWS_MAX = 80
@@ -159,6 +219,7 @@ function newsOf(tasks: readonly BoardTask[], nowMs: number): PanelNews[] {
   const from = nowMs - NEWS_DAYS * 86_400_000
   const out: PanelNews[] = []
   for (const t of tasks) {
+    const reportResult = reportResultOf(t)
     // a finished task's timeline is kept in its own part file; the board keeps only its marks (merged, failed)
     const lines = t.timeline?.length ? t.timeline : (viewMarks(t) ?? []).map(m => ({ kind: m.kind, at: m.at, text: m.reason ?? '' }))
     lines.forEach((h, i) => {
@@ -167,7 +228,17 @@ function newsOf(tasks: readonly BoardTask[], nowMs: number): PanelNews[] {
       const tone = isTimelineKind(h.kind) ? TIMELINE_KINDS[h.kind] : 'other'
       // a long command in it (the test command that failed) is the board's own setting, not news
       const why = typeof (h as { result?: unknown }).result === 'string' ? (h as { result: string }).result.replace(/`[^`]{60,}`/g, '`…`') : undefined
-      out.push({ key: `${t.id}:${i}:${h.kind}`, task: t.id, title: t.title, tone: tone === 'good' ? 'good' : tone === 'bad' ? 'bad' : 'other', kind: h.kind, text: h.text, atMs: at, ...(why ? { why } : {}) })
+      out.push({
+        key: `${t.id}:${i}:${h.kind}`,
+        task: t.id,
+        title: t.title,
+        tone: tone === 'good' ? 'good' : tone === 'bad' ? 'bad' : 'other',
+        kind: h.kind,
+        text: h.text,
+        atMs: at,
+        ...(why ? { why } : {}),
+        ...(reportResult && OUTCOME_NEWS_KINDS.has(h.kind) ? { reportResult } : {}),
+      })
     })
   }
   return out.sort((a, b) => a.atMs - b.atMs).slice(-NEWS_MAX)
@@ -175,6 +246,7 @@ function newsOf(tasks: readonly BoardTask[], nowMs: number): PanelNews[] {
 
 function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undefined): PanelLane {
   const now = t ? taskSessions(t).find(x => x.running) : undefined
+  const reportResult = reportResultOf(t)
   return {
     id: l.id,
     title: l.title,
@@ -190,6 +262,7 @@ function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undef
     ...(now ? { agentId: now.agent } : {}),
     ...(l.done ? { doneMs: l.done.atMs } : {}),
     ...(l.done && l.size ? { size: laneSize(l.size) } : {}),
+    ...(reportResult ? { reportResult } : {}),
   }
 }
 
@@ -245,6 +318,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const lanes = [...liveLanes(view, nowMs),...liveFinishedLanes(view, nowMs)].map(l => panelLane(l, byId.get(l.id)))
   const open = tasks.filter(t => !isFinished(t) || (ms(t.updated_at) ?? 0) >= startOfDay(nowMs))
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
+  const deps = depIndex(tasks, open, v.archived_done ?? [])
   const scouts = (v.scouts ?? []).map(
     (s: SymccScout & { projects?: string[]; cron?: string }): PanelScout => ({
       name: s.name,
@@ -275,8 +349,8 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     maxParallel: v.max_parallel ?? 0,
     needs,
     lanes,
-    next: next.map(t => panelTask(t, nowMs, o.checkers)),
-    tasks: open.map(t => panelTask(t, nowMs, o.checkers)),
+    next: next.map(t => panelTask(t, nowMs, o.checkers, deps)),
+    tasks: open.map(t => panelTask(t, nowMs, o.checkers, deps)),
     news: newsOf(tasks, nowMs),
     scouts,
     counts: {

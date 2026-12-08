@@ -44,6 +44,7 @@ export function defDraftOf(list: DefList, d: ViewDef): DefDraft {
 /** The boxes of the edit page, in Claude Code's order with its names and placeholders. */
 export const DEF_EDIT_BOXES: Record<DefEditField, { label: string; placeholder: (def: 'role' | 'kind') => string }> = {
   description: { label: 'Description', placeholder: def => (def === 'role' ? 'what the role is for, in a few words' : 'what this task type is, in a few words') },
+  agents: { label: 'Agents', placeholder: () => 'empty: the host default' },
   model: { label: 'Model', placeholder: () => "empty: the session's model" },
   skills: { label: 'Skills', placeholder: () => 'skill names joined with ", " (empty: none)' },
   tools: { label: 'Tools', placeholder: () => 'extra tools: web, to search and read the web (empty: none)' },
@@ -331,9 +332,10 @@ export function defEditPage(f: ViewFile, list: DefList, x: ViewDef, draft: DefDr
   b.add([{ text: x.name, color: 'claude', bold: true }, { text: ' editing', color: 'warning', bold: true }])
   for (const l of wrapSegs([{ text: `save writes ${file}${x.source === 'built-in' ? ` (a copy of the built-in ${def}; Reset to built-in undoes it)` : ''}`, color: 'inactive' }], w)) b.add(l)
   if (def === 'role') for (const l of wrapSegs([{ text: `the name is the file's name: to rename the role, rename ${file}`, color: 'inactive' }], w)) b.add(l)
-  // a task type whose name fixes its workflow (change, investigation, errand) shows it as a line, with no box
+  // a task type whose name fixes its workflow (change, investigation, errand) shows it as a line, with no box;
+  // OpenCode uses a single SDK, so its TUI edit page leaves out the multi-SDK `agents` box
   const fixedWorkflow = def === 'kind' && !canPickWorkflow(x.name)
-  const fields = defEditFields(def).filter(k => !(k === 'workflow' && fixedWorkflow))
+  const fields = defEditFields(def).filter(k => !(k === 'workflow' && fixedWorkflow) && k !== 'agents')
   // the cursor goes over Save, Cancel and the boxes, as Claude Code's ↑↓ (it starts on the first box: EDIT_FIRST_BOX)
   const ids = [EDIT_SAVE_ID, EDIT_CANCEL_ID, ...fields.map(editBoxId)]
   const selected = ids[Math.min(Math.max(0, cursor), ids.length - 1)]!

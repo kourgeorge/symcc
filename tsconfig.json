@@ -1,4 +1,30 @@
 {
-  "extends": "./.claude-plugin/types/tsconfig.json",
-  "exclude": ["hooks/opencode"]
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "esnext",
+    "jsx": "react-jsx",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "types": [],
+    "typeRoots": []
+  },
+  "exclude": [
+    "hooks/claude",
+    "hooks/register.tsx",
+    "hooks/opencode",
+    "opencode",
+    "hosts",
+    "copilot",
+    "scripts",
+    "tests",
+    "types/claude.d.ts",
+    ".claude-plugin",
+    "node_modules",
+    ".symcc",
+    ".scratch"
+  ]
 }

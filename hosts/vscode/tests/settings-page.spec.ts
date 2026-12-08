@@ -496,3 +496,40 @@ test("a provider's key in words, a check's answer (a serve from before checks se
   expect(modelGroups(account)).toEqual([{ models: account }])
   expect(modelGroups([])).toEqual([])
 })
+
+test('T-6: per-role (including checker) and per-scout agents + model settings persist through def and scoutSet and appear on the Settings view', async () => {
+  expect(defInput('role', 'billing', { description: 'money', agents: 'copilot', model: 'gpt-5-mini' })).toEqual({
+    description: 'money',
+    agents: 'copilot',
+    model: 'gpt-5-mini',
+  })
+  expect(defInput('role', 'billing', { agents: '' })).toEqual({ agents: '' })
+
+  await withSession(async (s, repo) => {
+    const file = (f: string) => readFile(`${repo}/.symcc/${f}`, 'utf8')
+    await s.command('symcc-init')
+
+    // Add a project role with both agents and model
+    expect((await s.def({ noun: 'role', name: 'billing', action: 'add', fields: { description: 'money code', agents: 'copilot', model: 'gpt-5-mini' } })).ok).toBe(true)
+    expect(await file('roles/billing.md')).toContain('agents: copilot')
+    expect(await file('roles/billing.md')).toContain('model: gpt-5-mini')
+    await until(() => s.view().settings?.roles.find(r => r.name === 'billing')?.agents === 'copilot', 10_000, 'billing agents on view')
+    expect(s.view().settings!.roles.find(r => r.name === 'billing')).toMatchObject({ agents: 'copilot', model: 'gpt-5-mini' })
+
+    // Override built-in checker role with agents + model, then clear agents
+    expect((await s.def({ noun: 'role', name: 'checker', action: 'save', fields: { agents: 'copilot', model: 'gpt-5-mini' } })).ok).toBe(true)
+    await until(() => s.view().settings?.roles.find(r => r.name === 'checker')?.agents === 'copilot', 10_000, 'checker agents on view')
+    expect(s.view().settings!.roles.find(r => r.name === 'checker')).toMatchObject({ source: 'replaced', agents: 'copilot', model: 'gpt-5-mini' })
+    expect((await s.def({ noun: 'role', name: 'checker', action: 'save', fields: { agents: '' } })).ok).toBe(true)
+    await until(() => s.view().settings?.roles.find(r => r.name === 'checker')?.agents === undefined, 10_000, 'checker agents cleared')
+
+    // Set scout agents + model via scoutSet and clear agents back to default
+    const bugs = () => s.view().scouts.find(x => x.name === 'bugs')
+    expect((await s.scoutSet({ name: 'bugs', field: 'agents', value: 'copilot' })).ok).toBe(true)
+    expect((await s.scoutSet({ name: 'bugs', field: 'model', value: 'gpt-5-mini' })).ok).toBe(true)
+    await until(() => bugs()?.agents === 'copilot' && bugs()?.model === 'gpt-5-mini', 10_000, 'scout agents and model on view')
+    expect(await file('scouts/bugs.md')).toContain('agents: copilot')
+    expect((await s.scoutSet({ name: 'bugs', field: 'agents', value: '' })).ok).toBe(true)
+    await until(() => !!bugs() && bugs()!.agents === undefined, 10_000, 'scout agents cleared')
+  })
+}, 60_000)

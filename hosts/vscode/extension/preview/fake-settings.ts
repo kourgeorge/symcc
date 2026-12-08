@@ -158,6 +158,7 @@ export const editor: Omit<Extract<ExtensionToWebview, { type: 'editor' }>, 'type
   models: { ...providersFrom(written), keys: {}, cursorKey: false },
   settings: {
     agents: 'cursor',
+    workerAgents: '',
     leadModel: '',
     workerModel: '',
     proxy: '',
@@ -191,11 +192,12 @@ export function setScout(name: string, field: string, value = ''): string {
   const next: PanelScout = { ...s }
   if (field === 'pause' || field === 'resume') next.paused = field === 'pause'
   else if (field === 'every') (next.everyMinutes = Number(value)), (next.every = every(Number(value)))
+  else if (field === 'agents') value ? (next.agents = value) : delete next.agents
   else if (field === 'model') value ? (next.model = value) : delete next.model
   else if (field === 'findings') value === 'auto' || value === 'backlog' ? (next.findings = value) : delete next.findings
   else if (field === 'projects') value ? (next.projects = value.split(',')) : delete next.projects
   scouts = scouts.map(x => (x === s ? next : x))
-  const said: Record<string, string> = { pause: 'is paused', resume: 'runs on its timer again', every: `runs ${next.every}`, model: `runs on ${value || 'the default model'}`, findings: `sends its findings to ${value || "the board's default"}`, projects: `looks at ${value ? value.split(',').join(', ') : 'every project'}` }
+  const said: Record<string, string> = { pause: 'is paused', resume: 'runs on its timer again', every: `runs ${next.every}`, agents: `uses ${value || 'the default agents'}`, model: `runs on ${value || 'the default model'}`, findings: `sends its findings to ${value || "the board's default"}`, projects: `looks at ${value ? value.split(',').join(', ') : 'every project'}` }
   return `The scout ${name} ${said[field] ?? 'changed'}.`
 }
 

@@ -65,12 +65,15 @@ export function agentState(a: HostAgent): AgentState {
  * where they are available. A host whose agents find skills on their own (Claude Code, OpenCode) needs nothing more; a
  * host whose agents load none (hosts/vscode/) points the worker at each one's SKILL.md.
  *
+ * `agents`: optional SDK/provider identifier from the role or scout (e.g. `copilot`, `cursor`); absent means the host's
+ * default. Hosts that only support one SDK ignore it.
+ *
  * `prompt` is the task's own prompt only. Every agent also gets a base prompt from core/prompts.ts: WORKER_BASE for a
  * worker, SCOUT_BASE for a scout or a checker (basePromptFor picks one), given the plugin's name and the host's
  * `words.tool`. Claude Code's adapter gives them as its agent types' prompts (claude/registration.ts); a host with no
  * agent types puts the base in front of `prompt` (hooks/process/agents.ts withBasePrompt, which also leaves out symcc's tools: a process agent has none).
  */
-export type HostAgentStart = { kind: HostAgentKind; prompt: string; name: string; description: string; tools?: readonly string[]; skills?: readonly string[]; prose?: true; files?: readonly string[]; cwd?: string; model?: string }
+export type HostAgentStart = { kind: HostAgentKind; prompt: string; name: string; description: string; tools?: readonly string[]; skills?: readonly string[]; prose?: true; files?: readonly string[]; cwd?: string; agents?: string; model?: string }
 
 /** What starting an agent answers: its id (none: it didn't start). */
 export type HostAgentStarted = { agentId?: string }
