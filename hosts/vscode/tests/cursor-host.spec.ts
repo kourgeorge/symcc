@@ -14,7 +14,7 @@ import { leadChat, type LeadEvent } from '../lead'
 import { actionCommand, openCursorSession } from '../session'
 import type { PanelSize, PanelStep, PanelView } from '../protocol'
 import { PROTOCOL } from '../contract'
-import { addStep, readSteps, sessionMarkdown, turnSteps } from '../steps'
+import { LEAD_AGENT, addStep, readSteps, sessionMarkdown, turnSteps } from '../steps'
 import { CHECKER_SHOWN_CHARS, TIMELINE_SHOWN, panelView, taskSessions } from '../view'
 import { askedWorkers, workers, type PaneView } from '../../../hooks/app/state'
 import { debriefing } from '../../../hooks/app/debrief'
@@ -897,9 +897,11 @@ test("a worker's steps reach the panel as they come, its lane and task name its 
     await s.command('symcc-init')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
     await until(() => got.some(([, x]) => x.kind === 'tool' && x.status === 'completed'), 60_000, 'the tool step')
-    const agent = got[0]![0]
+    // the lead's own turn starts come before, between or after the worker's steps, as timing falls: leave them out
+    const worker = got.filter(([a]) => a !== LEAD_AGENT)
+    const agent = worker[0]![0]
     // the thinking came in two pieces and goes out as one, before the tool call that came after it
-    expect(got.map(([a, x]) => `${a === agent ? '' : a}${x.kind}:${x.status ?? ''}:${x.text}`)).toEqual(['status::running', 'thinking::Write the greeting.', 'tool:running:ls', 'tool:completed:ls'])
+    expect(worker.map(([a, x]) => `${a === agent ? '' : a}${x.kind}:${x.status ?? ''}:${x.text}`)).toEqual(['status::running', 'thinking::Write the greeting.', 'tool:running:ls', 'tool:completed:ls'])
     expect(s.steps()[agent]!.map(x => x.kind)).toEqual(['status', 'thinking', 'tool'])
     await until(() => s.view().lanes.some(l => l.id === 'T-1' && l.agentId === agent), 20_000, 'the lane to name its agent')
     expect(s.view().tasks.find(t => t.id === 'T-1')!.sessions).toEqual([{ label: 'Try 1', agent, running: true }])
