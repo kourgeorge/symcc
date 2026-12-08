@@ -23,6 +23,8 @@ printf "import {\n  notListedVscodeT1556,\n} from '../../hooks/app/state'\n" > "
 printf "import type { NotListedCopilotT1556 } from '../app/state'\n" > "$tmp/hooks/copilot/drift-probe.ts"
 printf "import { notListedTestT1556 } from '../../../hooks/app/state'\n" > "$tmp/hosts/vscode/tests/drift-probe.ts"
 printf "export * from '../app/state'\n" > "$tmp/hooks/claude/drift-shape.ts"
+# T-1557: a host importing through hooks/engine.ts counts too (a name it lacks is noted; a name it has is in use)
+printf "import { notListedEntryT1557, useName } from '../engine'\n" > "$tmp/hooks/copilot/drift-entry.ts"
 
 # the notes go to a file: with every host emptied they are long, and `echo | grep -q` would break the pipe
 "$js" "$tmp/tests/engine-names.mjs" "$tmp" > "$tmp/out.txt" 2>&1 || fail "engine-names failed on drift (it must only note it): $(cat "$tmp/out.txt")"
@@ -33,6 +35,8 @@ has 'is missing NotListedCopilotT1556' || fail "no note for the new hooks/copilo
 has 'notListedTestT1556' && fail "a host's tests/ folder was read: $(grep notListedTestT1556 "$tmp/out.txt")"
 has "drift-shape.ts reaches hooks/app/state in a way this script can't read" || fail "no note for an import shape the script can't read"
 has 'which no host imports any more' || fail "no note for the dropped host import"
+has 'is missing notListedEntryT1557' || fail "an import from hooks/engine.ts was not read"
+has 'exports useName, which no host' && fail "a name imported through hooks/engine.ts was noted as unused"
 
 # the shape of hooks/engine.ts itself still fails
 printf "\nconst x = 1\n" >> "$tmp/hooks/engine.ts"
