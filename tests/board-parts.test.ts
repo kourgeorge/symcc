@@ -561,3 +561,49 @@ test('T-1056: the tasks folder is made once per session, while its writes go thr
   await saveBoard(w.host, b)
   expect(mkdirs()).toBe(1)
 })
+
+/** T-1582: three finished tasks T-1..T-3, as an archive. */
+function oldArchive(): BoardTask[] {
+  let b = emptyBoard()
+  for (let i = 0; i < 3; i++) b = addTask(b, { origin: { why: 'a test' }, title: `Old ${i + 1}` }, iso(NOW - 900 * 86_400_000))[0]
+  return b.tasks.map(t => ({ ...t, status: 'done' as const, updated_at: iso(NOW - 899 * 86_400_000) }))
+}
+
+test('T-1582: a board.json that is gone while archive.json holds tasks is refused with "missing", and nothing is written', async () => {
+  const w = world()
+  await saveBoard(w.host, emptyBoard())
+  await saveArchive(w.host, { version: 1, tasks: oldArchive() })
+  w.files.delete(BOARD)
+  const before = JSON.stringify([...w.files.entries()])
+  await expect(load(w.host)).rejects.toThrow(/board\.json is missing, but .*archive\.json holds/)
+  await expect(change(w.host, b => addTask(b, { origin: { why: 'a test' }, title: 'New' }, iso(NOW))[0])).rejects.toThrow(/is missing/)
+  expect(JSON.stringify([...w.files.entries()])).toBe(before)
+})
+
+test('T-1582: an empty board.json is not offered a copy that is empty too', async () => {
+  const w = world()
+  await saveBoard(w.host, emptyBoard())
+  w.files.set(BOARD, '')
+  await expect(load(w.host)).rejects.toThrow(/the file is empty/)
+  expect([...w.files.keys()].some(f => f.includes('.broken-'))).toBe(false)
+  await load(w.host).catch((e: Error) => expect(e.message).not.toContain('restore the copy'))
+})
+
+test('T-1582: a new T-2 finishing while the archive holds an older T-2 never replaces it; next_id goes above the archive', async () => {
+  const w = world()
+  const old = oldArchive()
+  await saveArchive(w.host, { version: 1, tasks: old })
+  let b = { ...emptyBoard(), archive_days: 1, next_id: 2 }
+  b = addTask(b, { origin: { why: 'a test' }, title: 'New two' }, iso(NOW - 800 * 86_400_000))[0]
+  b = { ...b, tasks: b.tasks.map(t => ({ ...t, status: 'done' as const, updated_at: iso(NOW - 799 * 86_400_000) })) }
+  await saveBoard(w.host, b)
+  S.driving = true
+  const moved = await archiveOld(w.host, NOW, true)
+  expect(moved.length).toBe(0)
+  const r = await readArchiveFile(w.host)
+  expect(r.archive.tasks.find(t => t.id === 'T-2')?.title).toBe('Old 2')
+  const after = await load(w.host)
+  expect(after.next_id >= 4).toBe(true)
+  expect(after.tasks.some(t => t.id === 'T-2')).toBe(true)
+  expect(w.toasts.some(t => t.includes('T-2 not archived'))).toBe(true)
+})

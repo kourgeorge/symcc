@@ -576,3 +576,15 @@ test('T-1136: a folder with repos in its project table is ready with no repo of 
   expect(lv.branch_note ?? '').not.toContain('several repos yet')
   expect(JSON.stringify(lv)).not.toContain('git_workspace')
 })
+
+test('T-1582: /symcc-init next to an archive starts after its highest id, so the first task is T-4', async () => {
+  const w = world('a')
+  w.files.set(`${ROOT}/.git`, '')
+  const task = (n: number) => ({ id: `T-${n}`, title: `Old ${n}`, details: '', files: [], status: 'done', note: '', priority: 0, after: [], attempts: 1, timeline: [], branch: null, merge_into: 'main', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-02T00:00:00.000Z' })
+  w.files.set(`${ROOT}/.symcc/archive.json`, JSON.stringify({ version: 1, tasks: [task(1), task(2), task(3)] }))
+  await sessionStart(w.host)
+  await runCommand(w.host, 'symcc-init', '')
+  expect((JSON.parse(w.files.get(w.board)!) as Board).next_id).toBe(4)
+  await change(w.host, b => addTask(b, { origin: { why: 'a test' }, title: 'Do it', details: 'Do it.\nDone when: done.', files: ['src/'] }, new Date().toISOString())[0])
+  expect((await load(w.host)).tasks.map(t => t.id)).toEqual(['T-4'])
+})
