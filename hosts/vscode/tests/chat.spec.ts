@@ -261,8 +261,9 @@ function loadChat(): Promise<ChatExports> {
   return loadedChat
 }
 
-type AppExports = {
-  Board: (props: { view: PanelView; steps: Record<string, PanelStep[]>; focus: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+/** What the tests use of the Now page (now.tsx) and the Board page (board-page.tsx). */
+type PageExports = {
+  Board:(props: { view: PanelView; steps: Record<string, PanelStep[]>; focus: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   TaskRow: (props: { task: PanelTask; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; focus: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedItem: (props: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedBody: (props: { need: PanelNeed; task?: PanelTask; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
@@ -275,14 +276,16 @@ type SidebarExports = {
   Running: (props: { view: PanelView }) => Renderable
 }
 
-let loadedViews: Promise<{ chat: ChatExports; app: AppExports; sidebar: SidebarExports }> | undefined
+let loadedViews: Promise<{ chat: ChatExports; pages: PageExports; sidebar: SidebarExports }> | undefined
 function loadViews() {
   if (loadedViews) return loadedViews
   loadedViews = (async () => {
     const chat = await loadChat()
-    const app = (await import(resolve(root, 'hosts/vscode/extension/webview/App.tsx'))) as AppExports
+    const now = await import(resolve(root, 'hosts/vscode/extension/webview/now.tsx'))
+    const board = await import(resolve(root, 'hosts/vscode/extension/webview/board-page.tsx'))
+    const pages = { ...now, ...board } as PageExports
     const sidebar = (await import(resolve(root, 'hosts/vscode/extension/webview/sidebar.tsx'))) as SidebarExports
-    return { chat, app, sidebar }
+    return { chat, pages, sidebar }
   })()
   return loadedViews
 }
@@ -994,7 +997,7 @@ describe('extension task timeline, stage stepper, conversation context, and acce
 
   test('Task timeline stays collapsed across live updates and preserves default open behavior', async () => {
     const { TaskTimelinePanel } = await loadTimeline()
-    const { WorkViews } = await import('../extension/webview/App')
+    const { WorkViews } = await import('../extension/webview/now')
 
     const makeLiveView = (opts: { stage: 'work' | 'tests'; extraEvent?: string; extraTask?: boolean }): PanelView => {
       const task = {
@@ -1657,8 +1660,8 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
   })
 
   test('Board filter matches reportResult values and TaskRow surfaces result on collapsed rows and expanded Done/facts', async () => {
-    const { app } = await loadViews()
-    const { matchesTaskFilter, Board, TaskRow } = app
+    const { pages } = await loadViews()
+    const { matchesTaskFilter, Board, TaskRow } = pages
     const tDone = mkTask('T-1', 'done')
     const tPartial = mkTask('T-2', 'partial')
     const tBlocked = mkTask('T-3', 'blocked', { status: 'failed', word: 'failed' })
@@ -1696,8 +1699,8 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
   })
 
   test('Now NeedItem, NeedBody, and LaneRow (running and Just merged) surface reportResult for all three values', async () => {
-    const { app } = await loadViews()
-    const { NeedItem, NeedBody, LaneRow } = app
+    const { pages } = await loadViews()
+    const { NeedItem, NeedBody, LaneRow } = pages
 
     for (const r of RESULTS) {
       const need = mkNeed(`T-${r}`, r, r === 'blocked' ? 'failed' : 'review')
@@ -2121,8 +2124,7 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
 
   test('WorkViews renders Dependencies and Paused sections (with inline Resume) and removes Organizational memory', async () => {
     await loadChat()
-    const appMod = await import('../extension/webview/App')
-    const { WorkViews } = appMod
+    const { WorkViews } = await import('../extension/webview/now')
 
     const tasks = [
       mkTask('T-1', 'done', { title: 'Schema migration', blocks: ['T-2'] }),
@@ -2215,7 +2217,7 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
 
   test('TaskRow renders clickable Waits on / Blocks dependency chips and matchesTaskFilter matches dependency IDs', async () => {
     await loadChat()
-    const { TaskRow, matchesTaskFilter } = await import('../extension/webview/App')
+    const { TaskRow, matchesTaskFilter } = await import('../extension/webview/board-page')
 
     const t1 = mkTask('T-1', 'done', { title: 'Base API', blocks: ['T-2'] })
     const t2 = mkTask('T-2', 'todo', {
@@ -2339,14 +2341,16 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
 
   test('blue T-n task references navigate across Markdown (plain and inline code), Chat, Needs, Timeline, Worktrees, Scouts, Memory, and Board', async () => {
     await loadChat()
-    const [partsMod, appMod, timelineMod, worktreesMod] = await Promise.all([
+    const [partsMod, nowMod, boardMod, timelineMod, worktreesMod] = await Promise.all([
       import('../extension/webview/parts'),
-      import('../extension/webview/App'),
+      import('../extension/webview/now'),
+      import('../extension/webview/board-page'),
       import('../extension/webview/timeline'),
       import('../extension/webview/worktrees'),
     ])
     const { Markdown } = partsMod
-    const { Board, NeedBody, WorkViews } = appMod
+    const { NeedBody, WorkViews } = nowMod
+    const { Board } = boardMod
     const { TaskTimelinePanel } = timelineMod
     const { Worktrees } = worktreesMod
 
@@ -2480,6 +2484,43 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     expect(boardHtml).toContain('is-backlog')
     expect(boardHtml).toContain('T-50')
     expect(boardHtml).toContain('focused')
+  })
+
+  test('the Scouts and Memory pages, each in its own file, open T-n links and send Run now and delete', async () => {
+    await loadChat()
+    const [{ Scouts }, { Memory }] = await Promise.all([import('../extension/webview/scouts-page'), import('../extension/webview/memory-page')])
+    const taskRefs = (tree: unknown) => findVNodes(tree as VNode, v => v.type === 'button' && v.props.className === 'task-ref')
+    askCalls.length = 0
+
+    const scoutNav: string[] = []
+    const scoutsTree = Scouts({
+      scouts: [{ name: 'big-files', summary: 'Suggests splitting T-12.', every: 'every day', running: false, paused: false }],
+      onSay: () => undefined,
+      onTask: id => scoutNav.push(id),
+    })
+    expect(renderToHtml(scoutsTree)).toContain('big-files')
+    for (const btn of taskRefs(scoutsTree)) (btn.props.onClick as () => void)()
+    expect(scoutNav).toEqual(['T-12'])
+    const runNow = findVNode(scoutsTree, v => v.type === 'button' && v.props.children === 'Run now')
+    ;(runNow!.props.onClick as () => void)()
+    expect(askCalls).toEqual([{ type: 'scout', name: 'big-files' }])
+    expect(renderToHtml(Scouts({ scouts: [], onSay: () => undefined, onTask: () => undefined }))).toContain('No scouts yet.')
+
+    const memNav: string[] = []
+    const note = { n: 1, date: '2026-12-08', topic: 'tests', text: 'See T-13 first.', key: 'k1', head: 'Run one file', ask: '' }
+    const memTree = Memory({
+      mem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [{ topic: 'tests', count: 1 }], notes: [note] },
+      onSay: () => undefined,
+      onTask: id => memNav.push(id),
+    })
+    const memHtml = renderToHtml(memTree)
+    expect(memHtml).toContain('Run one file')
+    expect(memHtml).toContain('1 / 60')
+    for (const btn of taskRefs(memTree)) (btn.props.onClick as () => void)()
+    expect(memNav).toEqual(['T-13'])
+    const del = findVNode(memTree, v => v.type === 'button' && v.props['aria-label'] === 'Delete note Run one file')
+    ;(del!.props.onClick as () => void)()
+    expect(askCalls[1]).toEqual({ type: 'forget', n: 1 })
   })
 
   test('Lead session is always reachable when idle or busy, and task/lead triggers open structured sessions', async () => {

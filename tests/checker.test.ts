@@ -1780,6 +1780,8 @@ test('T-1072: stage check on a failed task starts a checker on the kept branch, 
   expect(t.attempts).toBe(1)
   expect(t.timeline.map(h => h.text)).toContain('moved to check by the lead')
   await runTool(w.$, 'drop', { task: 'T-1' })
+  // T-1563: its stopped checker ends a moment later; the next test must not see it as its own
+  await until(() => checkerRuns.size === 0 && !finishing.has('T-1'))
 })
 
 test('T-1072: stage work from a running checker queues a new worker try; stage review waits for the owner', async () => {
