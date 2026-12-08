@@ -634,7 +634,7 @@ Add or update a test that checks your change, unless the change only touches doc
   rules: `Make code changes with the Edit tool; put any throwaway script or note under .scratch/ in your folder (never commit it); /tmp also works.
 Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.
 In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
-Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master, and never run a git command that names main or master (not even to switch onto it; merging main or master into your own branch is fine; read-only commands, paths after --, --source and --detach are fine), and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
+Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master, and never run a git command that names main or master (not even to switch onto it; any git merge into your own branch is fine; read-only commands, paths after --, --source and --detach are fine), and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
 Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.
 Don't run long commands in the background. Run test commands with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
   done: `Before you hand back, go through the task's "Done when" one item at a time and run each check it names (a test, a grep, a "check whether" line); say in your report how each one was met, or which one wasn't and why. Start your report with a line "Result: done" (the whole job is finished), "Result: partial" (part is left: say what in the Done line) or "Result: blocked" (you could not go on: say why in the Done line). Then one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). The first two lines are kept on the task and shown to the owner.
@@ -2285,8 +2285,10 @@ function cleanLive(v, status) {
 }
 var intoOf = (t) => typeof t?.merge_into === "string" && t.merge_into.trim() ? t.merge_into.trim() : "main";
 function readBoard(text) {
-  if (text === null || text === undefined || !String(text).trim())
+  if (text === null || text === undefined)
     return { board: emptyBoard(), skipped: 0, fixed: [] };
+  if (!String(text).trim())
+    return { board: emptyBoard(), skipped: 0, fixed: [], broken: "the file is empty" };
   let raw;
   try {
     raw = JSON.parse(text);
@@ -3298,8 +3300,10 @@ var noArchived = () => ({ done: 0, dropped: 0, tries: 0, ms: 0 });
 var archivedOf = (b) => b.archived ?? noArchived();
 var archivedCount = (b) => archivedOf(b).done + archivedOf(b).dropped;
 function readArchive(text) {
-  if (text === null || text === undefined || !String(text).trim())
+  if (text === null || text === undefined)
     return { archive: emptyArchive() };
+  if (!String(text).trim())
+    return { archive: emptyArchive(), broken: "the file is empty" };
   let raw;
   try {
     raw = JSON.parse(text);
@@ -4027,22 +4031,6 @@ function errandBad(sub, args) {
   return;
 }
 var CONFIG_READ = new Set(["--get", "--get-all", "--get-regexp", "--list", "-l", "get", "list"]);
-function mergeMainOnly(args) {
-  let branches = 0;
-  for (let i = 0;i < args.length; i++) {
-    const a = args[i];
-    if (a === "-m") {
-      if (++i >= args.length)
-        return false;
-    } else if (["--no-edit", "--no-ff", "--ff-only", "--no-commit"].includes(a))
-      continue;
-    else if (a === "main" || a === "master")
-      branches++;
-    else
-      return false;
-  }
-  return branches === 1;
-}
 function workerBad(sub, args) {
   if (["stash", "worktree", "send-pack", "http-push", "receive-pack"].includes(sub))
     return `git ${sub}`;
@@ -4050,7 +4038,7 @@ function workerBad(sub, args) {
     return "git config";
   if (sub === "push")
     return pushBad(args) && "git push";
-  if (sub === "merge" && mergeMainOnly(args))
+  if (sub === "merge")
     return;
   const end = sub === "checkout" || sub === "restore" ? args.indexOf("--") : -1;
   const tree = sub === "checkout" && end >= 0 && end < args.length - 1;
@@ -4480,7 +4468,7 @@ var WORKER_NODE = [
   "http-push:*",
   "receive-pack:*",
   "config:*",
-  ...["checkout", "switch", "branch", "rebase", "merge", "reset", "update-ref", "symbolic-ref", "cherry-pick", "revert", "restore", "tag", "push", "pull", "fetch"].flatMap((c) => ["main", "master"].flatMap((n) => (c === "merge" ? [`refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`] : [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`]).flatMap((w) => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
+  ...["checkout", "switch", "branch", "rebase", "reset", "update-ref", "symbolic-ref", "cherry-pick", "revert", "restore", "tag", "push", "pull", "fetch"].flatMap((c) => ["main", "master"].flatMap((n) => [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`].flatMap((w) => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
   ...["-f*", "--force*", "+*", "--delete*", "-d*", "--mirror*", "--all*", "--prune*"].flatMap((o) => [`push ${o}`, `push * ${o}`])
 ];
 var GIT_WRAPPERS = ["env", "sudo", "command", "exec", "xargs", "nohup", "time", "nice", "caffeinate", "watch", "stdbuf", "noglob", "nocorrect", "coproc", "builtin", "repeat", "-"];
@@ -4505,7 +4493,7 @@ var gitAliases = (out) => out.split(`
 `).map((l) => /^alias\.([^\s]+)/i.exec(l.trim())?.[1]?.toLowerCase()).filter((a) => !!a);
 var PLAIN_TEXT = 'Every git call where a command starts counts (also after &&, ;, |, $( and in sh -c "...").';
 var gitWriteText = (what) => `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
-var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master (merging main or master into your own branch is fine), and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
+var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master (any git merge into your own branch is fine), and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
 var gitUnreadable = (what) => what === TOO_COMPLEX || what === BUILT;
 var gitTextExpands = (command) => /[$`]/.test(command);
 var gitAskedText = (what) => `${workerGitWriteText(what)} The owner can allow this exact command: it was sent to them as a request. Stop now and hand back (say in your report that you wait for it); a new try can run it once they allow it. Don't run another command to get around it.`;
@@ -14372,9 +14360,10 @@ async function readArchiveFile(host) {
   return { archive: { version: 1, tasks: [...tasks.values()] }, text: texts[0]?.text ?? null, texts };
 }
 async function reportBroken(host, text, reason) {
-  if (S.archiveBroken === text)
+  const key = `broken:${text}`;
+  if (S.archiveBroken === key)
     return;
-  S.archiveBroken = text;
+  S.archiveBroken = key;
   const copy = `${S.N.archiveFile}.broken-${now().replace(/[:.]/g, "-")}`;
   const ok = await host.fs.write(path(copy), text).then(() => true, () => false);
   const msg = brokenArchiveText(S.N.archiveFile, reason, ok ? copy : undefined);

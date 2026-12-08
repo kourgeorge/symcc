@@ -51029,7 +51029,7 @@ Add or update a test that checks your change, unless the change only touches doc
   rules: `Make code changes with the Edit tool; put any throwaway script or note under .scratch/ in your folder (never commit it); /tmp also works.
 Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.
 In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
-Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master, and never run a git command that names main or master (not even to switch onto it; merging main or master into your own branch is fine; read-only commands, paths after --, --source and --detach are fine), and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
+Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master, and never run a git command that names main or master (not even to switch onto it; any git merge into your own branch is fine; read-only commands, paths after --, --source and --detach are fine), and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
 Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.
 Don't run long commands in the background. Run test commands with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
   done: `Before you hand back, go through the task's "Done when" one item at a time and run each check it names (a test, a grep, a "check whether" line); say in your report how each one was met, or which one wasn't and why. Start your report with a line "Result: done" (the whole job is finished), "Result: partial" (part is left: say what in the Done line) or "Result: blocked" (you could not go on: say why in the Done line). Then one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). The first two lines are kept on the task and shown to the owner.
@@ -52505,7 +52505,8 @@ function cleanLive(v, status) {
 }
 var intoOf = (t) => typeof t?.merge_into === "string" && t.merge_into.trim() ? t.merge_into.trim() : "main";
 function readBoard(text3) {
-  if (text3 === null || text3 === void 0 || !String(text3).trim()) return { board: emptyBoard(), skipped: 0, fixed: [] };
+  if (text3 === null || text3 === void 0) return { board: emptyBoard(), skipped: 0, fixed: [] };
+  if (!String(text3).trim()) return { board: emptyBoard(), skipped: 0, fixed: [], broken: "the file is empty" };
   let raw;
   try {
     raw = JSON.parse(text3);
@@ -52817,7 +52818,8 @@ var noArchived = () => ({ done: 0, dropped: 0, tries: 0, ms: 0 });
 var archivedOf = (b) => b.archived ?? noArchived();
 var archivedCount = (b) => archivedOf(b).done + archivedOf(b).dropped;
 function readArchive(text3) {
-  if (text3 === null || text3 === void 0 || !String(text3).trim()) return { archive: emptyArchive() };
+  if (text3 === null || text3 === void 0) return { archive: emptyArchive() };
+  if (!String(text3).trim()) return { archive: emptyArchive(), broken: "the file is empty" };
   let raw;
   try {
     raw = JSON.parse(text3);
@@ -57311,6 +57313,23 @@ function taskAsks(t, maxMinutes) {
   const allow = asksAllow(t.ask);
   return { text: askText(t.ask) || t.note || "it waits for your answer", choices: answerChoices(allow, allow ? void 0 : t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options), files: [...files], allow, overtime: false };
 }
+function canPause(t) {
+  return t.status === "doing" || t.status === "todo";
+}
+function pauseRefusal(t) {
+  switch (t.status) {
+    case "waiting":
+      return `${t.id} already waits for the owner; answer it or drop it`;
+    case "review":
+      return `${t.id} is ready for review; approve or reject it, or move it with stage`;
+    case "backlog":
+      return `${t.id} is in the backlog; it doesn't start anyway`;
+    case "failed":
+      return `${t.id} failed; retry it to run it again`;
+    default:
+      return `${t.id} is already ${t.status}`;
+  }
+}
 function taskActions(t, ctx = {}) {
   const s = t.status;
   const open = !isFinished(t);
@@ -57323,7 +57342,7 @@ function taskActions(t, ctx = {}) {
     (inReview && !isAnswered(t) || hasMergedChanges(t)) && a("show-changes", "Show changes", "show changes", "d"),
     !!ctx.worker && a("watch", "Watch worker", "watch worker", "w"),
     // pausing is the next step of a running or waiting-to-run task (T-751)
-    (s === "doing" || s === "todo") && a("pause", "Pause", "pause", "p", { main: true }),
+    canPause(t) && a("pause", "Pause", "pause", "p", { main: true }),
     s === "paused" && a("resume", "Resume", "resume", "u", { main: true }),
     fileWait && !ctx.merging && a("merge-now", "Merge now", "merge now", "r", { main: true }),
     (s === "failed" || s === "dropped") && a("retry", "Retry", "retry", "r", s === "failed" ? { main: true } : {}),
@@ -58871,23 +58890,11 @@ function errandBad(sub, args) {
   return void 0;
 }
 var CONFIG_READ = /* @__PURE__ */ new Set(["--get", "--get-all", "--get-regexp", "--list", "-l", "get", "list"]);
-function mergeMainOnly(args) {
-  let branches = 0;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === "-m") {
-      if (++i >= args.length) return false;
-    } else if (["--no-edit", "--no-ff", "--ff-only", "--no-commit"].includes(a)) continue;
-    else if (a === "main" || a === "master") branches++;
-    else return false;
-  }
-  return branches === 1;
-}
 function workerBad(sub, args) {
   if (["stash", "worktree", "send-pack", "http-push", "receive-pack"].includes(sub)) return `git ${sub}`;
   if (sub === "config" && !(args.some((a) => a.startsWith("-") && CONFIG_READ.has(a)) || args[0] === "get" || args[0] === "list")) return "git config";
   if (sub === "push") return pushBad(args) && "git push";
-  if (sub === "merge" && mergeMainOnly(args)) return void 0;
+  if (sub === "merge") return void 0;
   const end2 = sub === "checkout" || sub === "restore" ? args.indexOf("--") : -1;
   const tree = sub === "checkout" && end2 >= 0 && end2 < args.length - 1;
   const words = end2 < 0 ? args : args.slice(0, end2);
@@ -59253,10 +59260,7 @@ var WORKER_NODE = [
   "receive-pack:*",
   "config:*",
   // main or master as a word or refspec side after these commands; a rule can't tell what workerBad allows (`checkout main -- a.ts`, `--source main`, `--detach main`)
-  ...["checkout", "switch", "branch", "rebase", "merge", "reset", "update-ref", "symbolic-ref", "cherry-pick", "revert", "restore", "tag", "push", "pull", "fetch"].flatMap((c) => (
-    // merging plain main or master into your own branch is allowed (workerBad); other words naming them stay denied
-    ["main", "master"].flatMap((n) => (c === "merge" ? [`refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`] : [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`]).flatMap((w) => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))
-  )),
+  ...["checkout", "switch", "branch", "rebase", "reset", "update-ref", "symbolic-ref", "cherry-pick", "revert", "restore", "tag", "push", "pull", "fetch"].flatMap((c) => ["main", "master"].flatMap((n) => [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`].flatMap((w) => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
   ...["-f*", "--force*", "+*", "--delete*", "-d*", "--mirror*", "--all*", "--prune*"].flatMap((o) => [`push ${o}`, `push * ${o}`])
 ];
 var GIT_WRAPPERS = ["env", "sudo", "command", "exec", "xargs", "nohup", "time", "nice", "caffeinate", "watch", "stdbuf", "noglob", "nocorrect", "coproc", "builtin", "repeat", "-"];
@@ -59283,7 +59287,7 @@ function gitDeniedRules(worker = false, aliases = []) {
 var gitAliases = (out) => out.split("\n").map((l) => /^alias\.([^\s]+)/i.exec(l.trim())?.[1]?.toLowerCase()).filter((a) => !!a);
 var PLAIN_TEXT = 'Every git call where a command starts counts (also after &&, ;, |, $( and in sh -c "...").';
 var gitWriteText = (what) => `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
-var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master (merging main or master into your own branch is fine), and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
+var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master (any git merge into your own branch is fine), and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
 var gitUnreadable = (what) => what === TOO_COMPLEX || what === BUILT;
 var gitTextExpands = (command) => /[$`]/.test(command);
 var gitAskedText = (what) => `${workerGitWriteText(what)} The owner can allow this exact command: it was sent to them as a request. Stop now and hand back (say in your report that you wait for it); a new try can run it once they allow it. Don't run another command to get around it.`;
@@ -61883,7 +61887,7 @@ async function checkAndMerge($, t, dir, b, mode = "finish", made = [], stop = ()
     const mods = await Promise.resolve($.fs.read(`${dir}/.gitmodules`)).catch(() => "");
     const paths = new Set([...String(mods).matchAll(/^\s*path\s*=\s*(.+?)\s*$/gm)].map((m) => m[1].replace(/\/+$/, "")));
     const sub = nested.found.map((p) => p.replace(/\/[^/]*$/, "")).find((p) => paths.has(p));
-    if (sub) return { ok: false, reason: "other", detail: `the folder has the submodule ${sub} checked out; run \`git submodule deinit -f ${sub}\` before you hand back (symcc can't safely check a checked-out submodule)` };
+    if (sub) return { ok: false, reason: "other", detail: `the folder has the submodule ${sub} checked out; run \`rm -rf ${sub} && mkdir ${sub}\` before you hand back (keep the empty folder: deleting it would remove the submodule from the commit) (symcc can't safely check a checked-out submodule)` };
     return { ok: false, reason: "other", detail: nestedRepoText(nested.found) };
   }
   const onBranch = await backOnBranch($, dir, taskBranch(t));
@@ -63149,8 +63153,9 @@ async function readArchiveFile(host) {
   return { archive: { version: 1, tasks: [...tasks.values()] }, text: texts[0]?.text ?? null, texts };
 }
 async function reportBroken(host, text3, reason) {
-  if (S.archiveBroken === text3) return;
-  S.archiveBroken = text3;
+  const key = `broken:${text3}`;
+  if (S.archiveBroken === key) return;
+  S.archiveBroken = key;
   const copy = `${S.N.archiveFile}.broken-${now().replace(/[:.]/g, "-")}`;
   const ok = await host.fs.write(path(copy), text3).then(() => true, () => false);
   const msg = brokenArchiveText(S.N.archiveFile, reason, ok ? copy : void 0);
@@ -65516,9 +65521,8 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   \u2022 A worker gets only its task, its folder, its allowed files and the test sets' commands.
     It can't see the board or this chat. In its own folder it may use any git that only
     changes its own branch, index and files. Everything is allowed except a forced push, any
-    git command that is not read-only and names main or master, git config writes, and the stash, worktree,
-    core.hooksPath and GIT_* settings. Where its shell starts outside its own folder, a command
-    must begin with cd <its folder>.
+    git command that is not read-only and names main or master (merging into its own branch is fine),
+    git config writes, and the stash, worktree, core.hooksPath and GIT_* settings.
   \u2022 A resumed or retried task starts over with a fresh worker.
   \u2022 A worker's edit of a file outside its list is refused and recorded as a request;
     the worker then stops. The task waits for you: ${features.panel ? `on its page press Allow (the files
@@ -65743,7 +65747,7 @@ var TOOLS = () => [
   },
   { name: "drop", description: "Stop and drop a task.", inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, reason: { type: "string" } } } },
   { name: "merged", description: `Mark a task done whose work is already merged outside the board (by hand), e.g. after its only failure was the merge tests timing out. ${S.N.name} checks it with git first: every commit on the task's branch must be in the branch it merges into (merged, fast-forwarded, or rebased as equal changes); if not, it is refused with the reason ("T-5's branch has 2 commits that aren't in main yet"). Works for a task that is to do, running (its worker is stopped first), failed, waiting, paused, in review or dropped. The task becomes done with the timeline line "merged outside the board (<commit>); marked done by the lead", its commits are recorded, its folder and branch are cleaned up like after a merge, and tasks waiting on it can start. Nothing is merged and no test runs. Only on the owner's word or a rule the owner set.`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" } } } },
-  { name: "pause", description: `Pause one task: its worker (if running) is stopped and no new worker starts on it until ${S.N.name} resume.`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, reason: { type: "string" } } } },
+  { name: "pause", description: `Pause one to-do or running task (any other status is refused with a short reason): its worker (if running) is stopped and no new worker starts on it until ${S.N.name} resume.`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, reason: { type: "string" } } } },
   { name: "resume", description: 'Continue a paused task: it goes back to "todo" and a fresh worker picks it up.', inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" } } } },
   { name: "run", description: `Run a task now, only on the owner's word ("run T-5 now"): a worker starts on it at once instead of waiting for its turn. Only for a task that is to do; any other task is refused with a short reason (retry it or move it to todo first). It starts even when every agent slot (max_parallel) is busy (one over the limit; nothing else starts until the count is back under) and on a paused board (only this task starts; the rest stays paused). When it waits on tasks that aren't done (after), nothing starts and the reply asks "T-5 waits on T-3 (running). Start anyway?": ask the owner, and only on their yes call it again with anyway: true (it then starts without waiting; its after list is kept). Its timeline says "started now by the owner", and the health check doesn't count it as pushing others back. Everything after the start is as always (checker, tests, merge; in mode review it still waits for review).`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, anyway: { type: "boolean", description: 'true: the owner said "Start anyway": start it without waiting for the unfinished tasks of its after list.' } } } },
   {
@@ -65968,10 +65972,10 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
       return markMerged($, id, a.by === "the owner" ? "the owner" : "the lead");
     case "pause": {
       const t = await taskOrThrow($, id);
-      if (isFinished(t)) return `${t.id} is already ${t.status}`;
+      const checking = checkingNow(t.id);
+      if (!checking && !canPause(t)) return pauseRefusal(t);
       const reason = str(a.reason);
       const paused = `paused${reason ? `: ${reason}` : ""}`;
-      const checking = checkingNow(t.id);
       if (checking) {
         stopAsked.set(t.id, "paused");
         await change($, (x) => patchTask(x, t.id, { status: "paused", note: paused, ...endedBy(find(x, t.id), now(), "stopped", paused) }, now()));
@@ -66328,7 +66332,7 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
     if (await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: { ...q, text: question, asked_at: now() }, note: "waiting for you", timeline: withTimeline(cur2.timeline, now(), resultEntry(t, "asked", cutLine(summary, 300), gitAskedLine(cmd), { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "asked", "a git command to allow") }))) return false;
     sayNeedsYou(host, b, t, question);
     tellLead(host, `${question}
-The task now waits for the owner: Allow saves that exact command, for that folder only, and sends it back to work; Don't allow leaves it refused (then drop it or change the plan). A typed "yes" in chat does not change the guard.${form() ? ` Ask with the ${form()} tool (header ${t.id}, choices Allow | Don't allow): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss it, do nothing.` : ` They choose Allow | Don't allow on the board.`}`, { urgent: true });
+The task now waits for the owner: Allow saves that exact command for this task, and sends it back to work; Don't allow leaves it refused (then drop it or change the plan). A typed "yes" in chat does not change the guard.${form() ? ` Ask with the ${form()} tool (header ${t.id}, choices Allow | Don't allow): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss it, do nothing.` : ` They choose Allow | Don't allow on the board.`}`, { urgent: true });
   } else if (q) {
     const question = q.text;
     const options = q.options;
