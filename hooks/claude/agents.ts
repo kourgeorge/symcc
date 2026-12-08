@@ -1,8 +1,8 @@
 // Claude Code's agent list and spawn errors. Only the Claude Code adapter knows these: the logic works on HostAgent
 // (hooks/host.ts: symcc's worker, scout or another agent, and its status), and this file makes those from
 // $.agent.list()'s entries, whose agent types are Claude Code's ("<name>:worker", "<name>:worker-web", "<name>:scout").
-import { DEFAULT_NAME } from '../name'
-import type { HostAgent } from '../host'
+import { DEFAULT_NAME } from '../engine'
+import type { HostAgent } from '../engine'
 import { claudeNames, isWorkerType } from './agent-types'
 
 /** An agent as $.agent.list() reports it. */

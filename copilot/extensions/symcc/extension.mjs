@@ -634,7 +634,7 @@ Add or update a test that checks your change, unless the change only touches doc
   rules: `Make code changes with the Edit tool; put any throwaway script or note under .scratch/ in your folder (never commit it); /tmp also works.
 Write throwaway scripts (probes, edit scripts) with the Write tool into .scratch/ (or /tmp), then run them in a separate command; don't write them with a here-document in Bash: the guard reads the whole command text, so one that mentions git commands or the main project folder is refused.
 In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
-Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master, and never run a git command that names main or master (not even to switch onto it; merging main or master into your own branch is fine; read-only commands, paths after --, --source and --detach are fine), and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
+Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never force a push, never push to main or master, and never run a git command that names main or master (not even to switch onto it; any git merge into your own branch is fine; read-only commands, paths after --, --source and --detach are fine), and don't change git config, the stash, worktrees or hooks. {{name}} commits, tests and merges your work.
 Anything that leaves this machine or can't be undone (a push, a message, a deploy) happens only when the task says so; otherwise ask the owner first.
 Don't run long commands in the background. Run test commands with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
   done: `Before you hand back, go through the task's "Done when" one item at a time and run each check it names (a test, a grep, a "check whether" line); say in your report how each one was met, or which one wasn't and why. Start your report with a line "Result: done" (the whole job is finished), "Result: partial" (part is left: say what in the Done line) or "Result: blocked" (you could not go on: say why in the Done line). Then one line beginning "Done:" followed by 1-2 plain sentences on what the WHOLE task has done so far (not only this try). The first two lines are kept on the task and shown to the owner.
@@ -2285,8 +2285,10 @@ function cleanLive(v, status) {
 }
 var intoOf = (t) => typeof t?.merge_into === "string" && t.merge_into.trim() ? t.merge_into.trim() : "main";
 function readBoard(text) {
-  if (text === null || text === undefined || !String(text).trim())
+  if (text === null || text === undefined)
     return { board: emptyBoard(), skipped: 0, fixed: [] };
+  if (!String(text).trim())
+    return { board: emptyBoard(), skipped: 0, fixed: [], broken: "the file is empty" };
   let raw;
   try {
     raw = JSON.parse(text);
@@ -3298,8 +3300,10 @@ var noArchived = () => ({ done: 0, dropped: 0, tries: 0, ms: 0 });
 var archivedOf = (b) => b.archived ?? noArchived();
 var archivedCount = (b) => archivedOf(b).done + archivedOf(b).dropped;
 function readArchive(text) {
-  if (text === null || text === undefined || !String(text).trim())
+  if (text === null || text === undefined)
     return { archive: emptyArchive() };
+  if (!String(text).trim())
+    return { archive: emptyArchive(), broken: "the file is empty" };
   let raw;
   try {
     raw = JSON.parse(text);
@@ -4027,22 +4031,6 @@ function errandBad(sub, args) {
   return;
 }
 var CONFIG_READ = new Set(["--get", "--get-all", "--get-regexp", "--list", "-l", "get", "list"]);
-function mergeMainOnly(args) {
-  let branches = 0;
-  for (let i = 0;i < args.length; i++) {
-    const a = args[i];
-    if (a === "-m") {
-      if (++i >= args.length)
-        return false;
-    } else if (["--no-edit", "--no-ff", "--ff-only", "--no-commit"].includes(a))
-      continue;
-    else if (a === "main" || a === "master")
-      branches++;
-    else
-      return false;
-  }
-  return branches === 1;
-}
 function workerBad(sub, args) {
   if (["stash", "worktree", "send-pack", "http-push", "receive-pack"].includes(sub))
     return `git ${sub}`;
@@ -4050,7 +4038,7 @@ function workerBad(sub, args) {
     return "git config";
   if (sub === "push")
     return pushBad(args) && "git push";
-  if (sub === "merge" && mergeMainOnly(args))
+  if (sub === "merge")
     return;
   const end = sub === "checkout" || sub === "restore" ? args.indexOf("--") : -1;
   const tree = sub === "checkout" && end >= 0 && end < args.length - 1;
@@ -4480,7 +4468,7 @@ var WORKER_NODE = [
   "http-push:*",
   "receive-pack:*",
   "config:*",
-  ...["checkout", "switch", "branch", "rebase", "merge", "reset", "update-ref", "symbolic-ref", "cherry-pick", "revert", "restore", "tag", "push", "pull", "fetch"].flatMap((c) => ["main", "master"].flatMap((n) => (c === "merge" ? [`refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`] : [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`]).flatMap((w) => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
+  ...["checkout", "switch", "branch", "rebase", "reset", "update-ref", "symbolic-ref", "cherry-pick", "revert", "restore", "tag", "push", "pull", "fetch"].flatMap((c) => ["main", "master"].flatMap((n) => [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`].flatMap((w) => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
   ...["-f*", "--force*", "+*", "--delete*", "-d*", "--mirror*", "--all*", "--prune*"].flatMap((o) => [`push ${o}`, `push * ${o}`])
 ];
 var GIT_WRAPPERS = ["env", "sudo", "command", "exec", "xargs", "nohup", "time", "nice", "caffeinate", "watch", "stdbuf", "noglob", "nocorrect", "coproc", "builtin", "repeat", "-"];
@@ -4505,7 +4493,7 @@ var gitAliases = (out) => out.split(`
 `).map((l) => /^alias\.([^\s]+)/i.exec(l.trim())?.[1]?.toLowerCase()).filter((a) => !!a);
 var PLAIN_TEXT = 'Every git call where a command starts counts (also after &&, ;, |, $( and in sh -c "...").';
 var gitWriteText = (what) => `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
-var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master (merging main or master into your own branch is fine), and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
+var workerGitWriteText = (what) => `Refused: ${what} may change more than your own branch. Your folder is a git worktree: it shares branches, the stash and the config with the owner's folder. Use git freely, but never push to main or master or force a push, never move main or master (any git merge into your own branch is fine), and don't change git config, the stash, worktrees or hooks; git options before the command are only -C and -c, and GIT_* settings and aliases are refused. An errand's worker may use git freely and anywhere except: it never pushes to main or master, never forces a push and never moves main or master. ${PLAIN_TEXT}`;
 var gitUnreadable = (what) => what === TOO_COMPLEX || what === BUILT;
 var gitTextExpands = (command) => /[$`]/.test(command);
 var gitAskedText = (what) => `${workerGitWriteText(what)} The owner can allow this exact command: it was sent to them as a request. Stop now and hand back (say in your report that you wait for it); a new try can run it once they allow it. Don't run another command to get around it.`;
@@ -7177,6 +7165,168 @@ function withRunTests(runs, tests) {
   return [...runs.slice(0, -1), { ...runs.at(-1), tests }];
 }
 
+// hooks/core/search.ts
+var BOARD_STATUSES = ["todo", "doing", "review", "waiting", "failed", "paused", "done", "dropped", "backlog"];
+var searchId = (v) => {
+  const m = /^(?:t-?)?(\d+)$/.exec(v);
+  return m ? `T-${Number(m[1])}` : undefined;
+};
+function sinceOf(when3, nowMs, offsetMin) {
+  const ago2 = /^(\d+)(m|h|d|w)$/.exec(when3);
+  if (ago2)
+    return nowMs - Number(ago2[1]) * { m: 60000, h: 3600000, d: 86400000, w: 7 * 86400000 }[ago2[2]];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(when3)) {
+    const at = Date.parse(`${when3}T00:00:00Z`);
+    return Number.isFinite(at) ? at - offsetMin * 60000 : undefined;
+  }
+  return;
+}
+function parseSearch(query, nowMs = Date.now(), offsetMin = localOffset(nowMs), kinds) {
+  const q = { words: [], errors: [] };
+  for (const w of query.toLowerCase().split(/\s+/).filter(Boolean)) {
+    if (w === "stuck") {
+      q.stuck = true;
+      continue;
+    }
+    const m = /^(last|top|since|status|type|role|waits-on|blocks):(.+)$/.exec(w);
+    if (!m) {
+      q.words.push(w);
+      continue;
+    }
+    const [, key, value] = m;
+    const list = value.split(",").filter(Boolean);
+    if (key === "last" || key === "top") {
+      if (/^\d+$/.test(value) && Number(value) > 0)
+        q.pick = { by: key === "last" ? "newest" : "order", n: Number(value) };
+      else
+        q.words.push(w);
+    } else if (key === "since") {
+      const at = sinceOf(value, nowMs, offsetMin);
+      if (at === undefined)
+        q.words.push(w);
+      else
+        q.sinceMs = Math.max(q.sinceMs ?? -Infinity, at);
+    } else if (key === "status") {
+      const bad = list.filter((s) => s !== "open" && !BOARD_STATUSES.includes(s));
+      if (bad.length) {
+        q.errors.push(`unknown status "${bad[0]}": use ${BOARD_STATUSES.join(", ")} or open`);
+        q.words.push(w);
+      } else
+        q.status = [...new Set([...q.status ?? [], ...list.flatMap((s) => s === "open" ? OPEN : [s])])];
+    } else if (key === "type") {
+      const bad = kinds ? list.filter((k) => !kinds.includes(k)) : [];
+      if (bad.length) {
+        q.errors.push(`unknown task type "${bad[0]}"; the task types are: ${kinds.join(", ")}`);
+        q.words.push(w);
+      } else
+        q.kinds = [...q.kinds ?? [], ...list];
+    } else if (key === "waits-on" || key === "blocks") {
+      const found = list.map(searchId);
+      if (!found.length || found.some((x) => !x))
+        q.words.push(w);
+      else if (key === "waits-on")
+        q.waitsOn = [...new Set([...q.waitsOn ?? [], ...found])];
+      else
+        q.blocks = [...new Set([...q.blocks ?? [], ...found])];
+    } else
+      q.roles = [...q.roles ?? [], ...list];
+  }
+  return q;
+}
+var BLOCKING_STATES = ["dropped", "failed", "backlog", "paused"];
+var STUCK_ON = [...BLOCKING_STATES, "waiting"];
+function dependencyHits(tasks, q, archivedDone = []) {
+  if (!q.waitsOn && !q.blocks && !q.stuck)
+    return;
+  const archived = new Set(archivedDone.map((a) => searchId(a.toLowerCase()) ?? a));
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const afterOf = (id) => (byId.get(id)?.after ?? []).map((a) => searchId(a.toLowerCase()) ?? a);
+  const reach = (id, through) => {
+    const seen = new Set;
+    const walk = (x) => {
+      for (const a of afterOf(x)) {
+        if (a === id || seen.has(a))
+          continue;
+        seen.add(a);
+        if (through(byId.get(a)))
+          walk(a);
+      }
+    };
+    walk(id);
+    return seen;
+  };
+  const holding = (id) => new Set([...reach(id, (t) => !!t && t.status !== "done")].filter((a) => !archived.has(a)));
+  let hits = new Set(tasks.map((t) => t.id));
+  const keep = (ok) => hits = new Set([...hits].filter((id) => ok(byId.get(id))));
+  if (q.waitsOn)
+    keep((t) => {
+      const all = reach(t.id, () => true);
+      return q.waitsOn.some((x) => all.has(x));
+    });
+  if (q.blocks) {
+    const held = new Set(q.blocks.flatMap((x) => [...holding(x)]));
+    keep((t) => held.has(t.id) && t.status !== "done");
+  }
+  if (q.stuck)
+    keep((t) => t.status === "todo" && [...holding(t.id)].some((a) => !byId.has(a) || STUCK_ON.includes(byId.get(a).status)));
+  return hits;
+}
+var changedMs = (t) => {
+  const u = Date.parse(t.updated_at || "");
+  return Number.isFinite(u) ? u : Date.parse(t.created_at || "");
+};
+function taskMatches(t, query, nowMs = Date.now(), more) {
+  const q = typeof query === "string" ? parseSearch(query, nowMs) : query;
+  if (q.status && !q.status.includes(t.status))
+    return false;
+  if (q.kinds && !q.kinds.includes(kindOf(t)))
+    return false;
+  if (q.roles && !q.roles.includes(roleOf(t).toLowerCase()))
+    return false;
+  if (q.sinceMs !== undefined && !(changedMs(t) >= q.sinceMs))
+    return false;
+  const words = q.words;
+  if (!words.length)
+    return true;
+  const o = originOf(t);
+  const text = [t.title, t.details, roleOf(t), kindOf(t), t.status, STATUS_WORD[t.status] ?? "", o?.by ?? "", o?.scout ?? "", o?.task ?? "", o?.request ?? "", more?.(t) ?? ""].join(`
+`).toLowerCase();
+  const id = num(t.id);
+  return words.every((w) => {
+    const asId = /^(?:t-?)?(\d+)$/.exec(w);
+    if (asId)
+      return Number(asId[1]) === id || text.includes(w);
+    return t.id.toLowerCase().includes(w) || text.includes(w);
+  });
+}
+function searchTasks(tasks, query, nowMs = Date.now(), archivedDone = [], more) {
+  const q = typeof query === "string" ? parseSearch(query, nowMs) : query;
+  const deps = dependencyHits(tasks, q, archivedDone);
+  const hits = tasks.filter((t) => (!deps || deps.has(t.id)) && taskMatches(t, q, nowMs, more));
+  if (!q.pick)
+    return hits;
+  const sorted = q.pick.by === "newest" ? [...hits].sort((x, y) => (changedMs(y) || 0) - (changedMs(x) || 0) || num(y.id) - num(x.id)) : waitOrder(q.status ? hits : hits.filter((t) => t.status === "todo"), byRunOrder);
+  return q.pick.n === undefined ? sorted : sorted.slice(0, q.pick.n);
+}
+function waitOrder(tasks, tie) {
+  const ids = new Set(tasks.map((t) => t.id));
+  const waits = new Map(tasks.map((t) => [t.id, new Set((t.after ?? []).filter((a) => a !== t.id && ids.has(a)))]));
+  const left = [...tasks].sort(tie);
+  const out = [];
+  const placed = new Set;
+  for (let i = 0;i < left.length; ) {
+    const t = left[i];
+    if ([...waits.get(t.id)].every((a) => placed.has(a))) {
+      out.push(t);
+      placed.add(t.id);
+      left.splice(i, 1);
+      i = 0;
+    } else
+      i++;
+  }
+  return [...out, ...left];
+}
+
 // hooks/core/health.ts
 var STARVE_AFTER_CHANGES = 3;
 var STARVE_MS = 2 * 60 * 60000;
@@ -7201,20 +7351,33 @@ function shareFiles(a, b) {
   }));
 }
 var afterChanges = (t) => (t.timeline ?? []).filter((l) => l.text.startsWith(AFTER_CHANGED)).length;
+function blockedBy(b, t, a) {
+  const d = find(b, a);
+  if (!d) {
+    if ((b.archived_done ?? []).includes(a))
+      return;
+    return finding(b, "stuck", [t.id, a], `${t.id} waits on ${a}, which is not on the board — it will never start`, `remove ${a} from ${t.id}'s after, or drop ${t.id}`);
+  }
+  if (!BLOCKING_STATES.includes(d.status))
+    return;
+  const ids = [t.id, d.id];
+  if (d.status === "dropped")
+    return finding(b, "stuck", ids, `${t.id} waits on ${d.id}, which was dropped — it will never start`, `remove ${d.id} from ${t.id}'s after, or drop ${t.id}`);
+  if (d.status === "failed")
+    return finding(b, "stuck", ids, `${t.id} waits on ${d.id}, which failed — it won't start until ${d.id} is retried and done`, `retry ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`);
+  if (d.status === "paused")
+    return finding(b, "stuck", ids, `${t.id} waits on ${d.id}, which is paused — it won't start until ${d.id} is resumed and done`, `resume ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`);
+  if (t.status === "backlog")
+    return;
+  return finding(b, "stuck", ids, `${t.id} waits on ${d.id}, which is in the backlog — it won't start until ${d.id} is moved to todo and done`, `move ${d.id} to todo, take it out of ${t.id}'s after, or put ${t.id} in the backlog too`);
+}
 function stuck(b) {
   const out = [];
   for (const t of b.tasks.filter((x) => WAITS.includes(x.status)).sort(byId)) {
     for (const a of t.after) {
-      const d = find(b, a);
-      if (!d) {
-        if ((b.archived_done ?? []).includes(a))
-          continue;
-        out.push(finding(b, "stuck", [t.id, a], `${t.id} waits on ${a}, which is not on the board — it will never start`, `remove ${a} from ${t.id}'s after, or drop ${t.id}`));
-      } else if (d.status === "dropped") {
-        out.push(finding(b, "stuck", [t.id, d.id], `${t.id} waits on ${d.id}, which was dropped — it will never start`, `remove ${d.id} from ${t.id}'s after, or drop ${t.id}`));
-      } else if (d.status === "failed") {
-        out.push(finding(b, "stuck", [t.id, d.id], `${t.id} waits on ${d.id}, which failed — it won't start until ${d.id} is retried and done`, `retry ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`));
-      }
+      const f = blockedBy(b, t, a);
+      if (f)
+        out.push(f);
     }
   }
   return out;
@@ -7272,7 +7435,7 @@ function starving(b, nowMs) {
   const next = aboutToStart(b);
   for (const t of b.tasks.filter((x) => x.status === "todo").sort(byId)) {
     const blockers = t.after.map((a) => find(b, a)).filter((d) => !!d && d.status !== "done");
-    if (t.after.some((a) => !find(b, a) && !(b.archived_done ?? []).includes(a)))
+    if (t.after.some((a) => blockedBy(b, t, a)))
       continue;
     if (!blockers.every((d) => num(d.id) > num(t.id)))
       continue;
@@ -7391,167 +7554,6 @@ function doneHeading(status) {
   return status === "done" ? "Done" : "Work so far";
 }
 var DETAIL_LABEL_WIDTH = "Research: ".length;
-
-// hooks/core/search.ts
-var BOARD_STATUSES = ["todo", "doing", "review", "waiting", "failed", "paused", "done", "dropped", "backlog"];
-var searchId = (v) => {
-  const m = /^(?:t-?)?(\d+)$/.exec(v);
-  return m ? `T-${Number(m[1])}` : undefined;
-};
-function sinceOf(when3, nowMs, offsetMin) {
-  const ago2 = /^(\d+)(m|h|d|w)$/.exec(when3);
-  if (ago2)
-    return nowMs - Number(ago2[1]) * { m: 60000, h: 3600000, d: 86400000, w: 7 * 86400000 }[ago2[2]];
-  if (/^\d{4}-\d{2}-\d{2}$/.test(when3)) {
-    const at = Date.parse(`${when3}T00:00:00Z`);
-    return Number.isFinite(at) ? at - offsetMin * 60000 : undefined;
-  }
-  return;
-}
-function parseSearch(query, nowMs = Date.now(), offsetMin = localOffset(nowMs), kinds) {
-  const q = { words: [], errors: [] };
-  for (const w of query.toLowerCase().split(/\s+/).filter(Boolean)) {
-    if (w === "stuck") {
-      q.stuck = true;
-      continue;
-    }
-    const m = /^(last|top|since|status|type|role|waits-on|blocks):(.+)$/.exec(w);
-    if (!m) {
-      q.words.push(w);
-      continue;
-    }
-    const [, key, value] = m;
-    const list = value.split(",").filter(Boolean);
-    if (key === "last" || key === "top") {
-      if (/^\d+$/.test(value) && Number(value) > 0)
-        q.pick = { by: key === "last" ? "newest" : "order", n: Number(value) };
-      else
-        q.words.push(w);
-    } else if (key === "since") {
-      const at = sinceOf(value, nowMs, offsetMin);
-      if (at === undefined)
-        q.words.push(w);
-      else
-        q.sinceMs = Math.max(q.sinceMs ?? -Infinity, at);
-    } else if (key === "status") {
-      const bad = list.filter((s) => s !== "open" && !BOARD_STATUSES.includes(s));
-      if (bad.length) {
-        q.errors.push(`unknown status "${bad[0]}": use ${BOARD_STATUSES.join(", ")} or open`);
-        q.words.push(w);
-      } else
-        q.status = [...new Set([...q.status ?? [], ...list.flatMap((s) => s === "open" ? OPEN : [s])])];
-    } else if (key === "type") {
-      const bad = kinds ? list.filter((k) => !kinds.includes(k)) : [];
-      if (bad.length) {
-        q.errors.push(`unknown task type "${bad[0]}"; the task types are: ${kinds.join(", ")}`);
-        q.words.push(w);
-      } else
-        q.kinds = [...q.kinds ?? [], ...list];
-    } else if (key === "waits-on" || key === "blocks") {
-      const found = list.map(searchId);
-      if (!found.length || found.some((x) => !x))
-        q.words.push(w);
-      else if (key === "waits-on")
-        q.waitsOn = [...new Set([...q.waitsOn ?? [], ...found])];
-      else
-        q.blocks = [...new Set([...q.blocks ?? [], ...found])];
-    } else
-      q.roles = [...q.roles ?? [], ...list];
-  }
-  return q;
-}
-var STUCK_ON = ["failed", "paused", "waiting", "dropped"];
-function dependencyHits(tasks, q, archivedDone = []) {
-  if (!q.waitsOn && !q.blocks && !q.stuck)
-    return;
-  const archived = new Set(archivedDone.map((a) => searchId(a.toLowerCase()) ?? a));
-  const byId2 = new Map(tasks.map((t) => [t.id, t]));
-  const afterOf = (id) => (byId2.get(id)?.after ?? []).map((a) => searchId(a.toLowerCase()) ?? a);
-  const reach = (id, through) => {
-    const seen = new Set;
-    const walk = (x) => {
-      for (const a of afterOf(x)) {
-        if (a === id || seen.has(a))
-          continue;
-        seen.add(a);
-        if (through(byId2.get(a)))
-          walk(a);
-      }
-    };
-    walk(id);
-    return seen;
-  };
-  const holding = (id) => new Set([...reach(id, (t) => !!t && t.status !== "done")].filter((a) => !archived.has(a)));
-  let hits = new Set(tasks.map((t) => t.id));
-  const keep = (ok) => hits = new Set([...hits].filter((id) => ok(byId2.get(id))));
-  if (q.waitsOn)
-    keep((t) => {
-      const all = reach(t.id, () => true);
-      return q.waitsOn.some((x) => all.has(x));
-    });
-  if (q.blocks) {
-    const held = new Set(q.blocks.flatMap((x) => [...holding(x)]));
-    keep((t) => held.has(t.id) && t.status !== "done");
-  }
-  if (q.stuck)
-    keep((t) => t.status === "todo" && [...holding(t.id)].some((a) => !byId2.has(a) || STUCK_ON.includes(byId2.get(a).status)));
-  return hits;
-}
-var changedMs = (t) => {
-  const u = Date.parse(t.updated_at || "");
-  return Number.isFinite(u) ? u : Date.parse(t.created_at || "");
-};
-function taskMatches(t, query, nowMs = Date.now(), more) {
-  const q = typeof query === "string" ? parseSearch(query, nowMs) : query;
-  if (q.status && !q.status.includes(t.status))
-    return false;
-  if (q.kinds && !q.kinds.includes(kindOf(t)))
-    return false;
-  if (q.roles && !q.roles.includes(roleOf(t).toLowerCase()))
-    return false;
-  if (q.sinceMs !== undefined && !(changedMs(t) >= q.sinceMs))
-    return false;
-  const words = q.words;
-  if (!words.length)
-    return true;
-  const o = originOf(t);
-  const text = [t.title, t.details, roleOf(t), kindOf(t), t.status, STATUS_WORD[t.status] ?? "", o?.by ?? "", o?.scout ?? "", o?.task ?? "", o?.request ?? "", more?.(t) ?? ""].join(`
-`).toLowerCase();
-  const id = num(t.id);
-  return words.every((w) => {
-    const asId = /^(?:t-?)?(\d+)$/.exec(w);
-    if (asId)
-      return Number(asId[1]) === id || text.includes(w);
-    return t.id.toLowerCase().includes(w) || text.includes(w);
-  });
-}
-function searchTasks(tasks, query, nowMs = Date.now(), archivedDone = [], more) {
-  const q = typeof query === "string" ? parseSearch(query, nowMs) : query;
-  const deps = dependencyHits(tasks, q, archivedDone);
-  const hits = tasks.filter((t) => (!deps || deps.has(t.id)) && taskMatches(t, q, nowMs, more));
-  if (!q.pick)
-    return hits;
-  const sorted = q.pick.by === "newest" ? [...hits].sort((x, y) => (changedMs(y) || 0) - (changedMs(x) || 0) || num(y.id) - num(x.id)) : waitOrder(q.status ? hits : hits.filter((t) => t.status === "todo"), byRunOrder);
-  return q.pick.n === undefined ? sorted : sorted.slice(0, q.pick.n);
-}
-function waitOrder(tasks, tie) {
-  const ids = new Set(tasks.map((t) => t.id));
-  const waits = new Map(tasks.map((t) => [t.id, new Set((t.after ?? []).filter((a) => a !== t.id && ids.has(a)))]));
-  const left = [...tasks].sort(tie);
-  const out = [];
-  const placed = new Set;
-  for (let i = 0;i < left.length; ) {
-    const t = left[i];
-    if ([...waits.get(t.id)].every((a) => placed.has(a))) {
-      out.push(t);
-      placed.add(t.id);
-      left.splice(i, 1);
-      i = 0;
-    } else
-      i++;
-  }
-  return [...out, ...left];
-}
 
 // hooks/core/panel.ts
 var HEADER_PAGES = new Set(["tasks", "live", "scouts", "settings", "roles", "kinds", "testsets"]);
@@ -14372,9 +14374,10 @@ async function readArchiveFile(host) {
   return { archive: { version: 1, tasks: [...tasks.values()] }, text: texts[0]?.text ?? null, texts };
 }
 async function reportBroken(host, text, reason) {
-  if (S.archiveBroken === text)
+  const key = `broken:${text}`;
+  if (S.archiveBroken === key)
     return;
-  S.archiveBroken = text;
+  S.archiveBroken = key;
   const copy = `${S.N.archiveFile}.broken-${now().replace(/[:.]/g, "-")}`;
   const ok = await host.fs.write(path(copy), text).then(() => true, () => false);
   const msg = brokenArchiveText(S.N.archiveFile, reason, ok ? copy : undefined);
@@ -17167,9 +17170,9 @@ The project has a shared task board (${S.N.dir}/board.json) that you and the own
 - Projects are repos anywhere on disk, listed by name and path in the board's project table. Add one only when the owner says yes (like doctor fix): ${S.N.name} settings with path (the repo's top folder; it needs commits and must not be inside a ${S.N.dir} folder) and optionally project (a plain name; without it the folder's name is used, cleaned) and test_sets (e.g. [{name: "always", commands: ["npm test"]}]; a set with no when always runs), all in one call. When a task names a repo that is not on the board, ask the owner one question, e.g. "T-? works in ~/code/api, new to this board. Add it as project api, tests \`npm test\`?" with the choices Yes / Yes, no tests / No; on yes make that one settings call, then add the task. Propose test commands by looking at the repo: package.json scripts.test (\`npm test\`), pytest.ini or pyproject (\`pytest\`), a Makefile test: target (\`make test\`), go.mod (\`go test ./...\`), Cargo.toml (\`cargo test\`), .claude-plugin/ (\`claude plugin test .\`). If the name is taken by another repo the answer suggests <parent folder>-<name> (e.g. work-api): use that. A path already added answers with its existing name. Moving its path works only while none of its open tasks has a copy or branch; project with remove: true is refused while open tasks use it. On a board with projects, give every change task its project (an investigation or errand may have none: it then runs in a plain folder, with no repo, and may read all the projects): the folder name of the repo it changes (project on ${S.N.name} add). The task's files are then relative to that repo (README.md, not client/README.md), and it is worked on, tested and merged in that repo with that project's own test sets. A change across two repos is two tasks, linked with after. A change task with no project is refused on a workspace board; an investigation or errand with none works in a plain folder, reads any project and writes into none (an errand may name outside folders).
 - When two tasks may change the same files, make the later one wait for the earlier one (after), so they don't clash when merging. If the add answer says a task waits for one on another branch, that task's change won't be in it: tell the owner if it matters. Tasks with different files can run in parallel. Decide this yourself; don't ask the owner.
 - Workers can't read the board or ${S.N.dir}/ (no board tool, and their folder is their own copy). To hand a worker an earlier task's answer, give its task from_task (that task's latest report is copied into the worker's folder and its prompt names it), or name the report file (${S.N.dir}/reports/T-n-try-N.md, or T-n-try-*.md for the latest), or paste the key facts into the details.
-- A task waits until every task in its after list is done; if one of those is dropped or failed, change the waiting task's after (or drop it), or it waits forever.
+- A task waits until every task in its after list is done; if one of those is dropped, failed, paused or in the backlog, change the waiting task's after (or drop it), or it waits forever.
 - Keeping the board in order (triage): older tasks go first unless the owner says a task is urgent; bugs and safety fixes go before features. Use priority for urgency: lower runs first; every task starts at 0; give urgent work -1, -2…, later work 1, 2… (a whole number from -20 to 19; ties go to the older task). Use it, not only after. Chain tasks with after only when they really share files; tasks with different files should run side by side. Never leave a task waiting forever. When a new task shares files with an older task that is still waiting, the new one goes behind it (the new one gets after: the older one), not the other way round.
-- ${S.N.name} runs a board health check after each change and every two minutes. When it finds something new you get one "Triage needed" board update: a task waiting on a dropped, failed or missing task, tasks waiting on each other in a loop, an older task that keeps getting pushed back, a chain of tasks that share no files, or a task waiting on the owner for over an hour. Fix it with the triage rules above (${S.N.name} change after / priority, retry, drop), or ask the owner if it is their call. Each problem is told once, and again only after its tasks change.
+- ${S.N.name} runs a board health check after each change and every two minutes. When it finds something new you get one "Triage needed" board update: a to-do task waiting on a dropped, failed, paused, backlog or missing task (move the backlog or paused one on, take it out of the after list, or put the waiting task in the backlog too), tasks waiting on each other in a loop, an older task that keeps getting pushed back, a chain of tasks that share no files, or a task waiting on the owner for over an hour. Fix it with the triage rules above (${S.N.name} change after / priority, retry, drop), or ask the owner if it is their call. Each problem is told once, and again only after its tasks change.
 - Workers start by themselves on ready tasks, each in its own copy of the code. When a change task finishes, its change is tested and, if it passes, merged (investigations and errands are not merged). Each task merges into the branch you were on when it was made (the branch checked out in the project then; its worker's copy starts from it). If that branch is gone when it starts or merges, the task waits for the owner with a question; ${S.N.name} change merge_into moves a task to another existing branch. You then get a "[${S.N.name}] Board update" message: decide what's next (retry with ${S.N.name} change / ${S.N.name} retry, split, ${S.N.name} ask the owner, or ${S.N.name} drop). Agents' own reports do not reach you as messages (${S.N.name} mutes them): you get board updates (the outcome; an answered investigation's, an errand's and a scout's update carry the report), "Meanwhile" lines, and now and then a short digest of what is stuck or repeating. Read any task's report with ${S.N.name} board task T-n.
 - The owner's own actions on the board (approve, reject, drop, move to todo, stash, mode and settings changes) and merges they approved don't send you a message: they come as "Meanwhile" lines (also quiet retries, reload restarts and plain merges): at the top of the next board update, or beside the owner's next message if that comes first. They need no reply; just take them into account. Only the owner setting up git, or allowing or refusing a task's files on the board, or answering a task's question there (a board update), wakes you at once with a board update.
 ${popup() ? `- Ask every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") with ${popup()} (2 to 4 short options). ${S.N.name} puts each such question on the board by itself as a Q-n, so don't also add a ${S.N.name} question for it. Whichever the owner answers first closes the other: a board answer comes back as the pop-up's answer, and a pop-up answer closes the Q-n (the tool result says so). If the owner closes the pop-up without answering, the Q-n stays on the board, and a later board answer wakes you with a board update saying "The owner answered your question Q-3 (…): <answer>. … Act on it." (already closed: act on it and don't ask again). Only for a question with 5 or 6 options, first add it with ${S.N.name} question (action add), then ask it with ${popup()} with the same question text and the first 3 options plus "the rest on the board": the pop-up is tied to that Q-n. Drop a question that no longer matters (${S.N.name} question action drop). A question about one task stays ${S.N.name} ask.
@@ -17303,7 +17306,7 @@ var TOOLS = () => [
   {
     name: "board",
     description: `Show the ${S.N.name} task board. With nothing: the open tasks and the backlog in full, done and dropped ones only as counts. With status and/or search: only the tasks that match (search takes filter words like last:5, top:3, since:2d, type:bug, waits-on:T-3, blocks:T-3, stuck); limit / sort keep the newest or next-to-run ones. With task: that one task in full (also an archived one), with its latest worker report and the files of older tries' reports. With view "tasks" or "status": exactly the text of /${S.N.name} tasks or /${S.N.name} status (in chat mode the short chat shape), to post to a chat.`,
-    inputSchema: { type: "object", properties: { view: { type: "string", enum: ["tasks", "status", "html"], description: "tasks: the open tasks list (as /symcc tasks); status: the Live status (as /symcc status). Chat shape in chat mode. html: writes the board as one page file and answers its path, to send as a file." }, page: { type: "number", description: 'Chat mode only: 2, 3, ... = the next part of a cut chat text (with view, or with task). Use it when the owner says "more".' }, task: { type: "string", description: "A task id, e.g. T-12, to see in full with its latest report. In chat mode: the short chat text of /symcc-task T-12 instead (page 1; page 2, 3, ... for the next parts)." }, status: { type: "array", items: { type: "string", enum: [...BOARD_STATUSES, "open"] }, description: 'Only tasks with one of these statuses; "open" = everything not done, dropped or backlog. E.g. ["done"] to see the done tasks.' }, search: { type: "string", description: `Words; only tasks matching every word (id, title, details, role, status, origin), the same way as the board panel's search. Filter words too: last:N (the N changed most recently, newest first), top:N (the next N to run), since:30m / 2h / 2d / 2026-11-18 (changed since), status:done (or open), type:bug, role:tester, waits-on:T-3 (tasks waiting on T-3, directly or through a chain), blocks:T-3 (the not-done tasks T-3 still waits for), stuck (todo tasks that can't start: something they wait for is failed, paused, waiting, dropped or missing). E.g. "last:5 status:done" or "waits-on:T-3 status:todo".` }, limit: { type: "number", description: 'Show at most this many (the same as last:N, or top:N with sort "order").' }, sort: { type: "string", enum: ["newest", "order"], description: "newest: most recently changed first (as last:); order: what runs next first (as top:)." } } }
+    inputSchema: { type: "object", properties: { view: { type: "string", enum: ["tasks", "status", "html"], description: "tasks: the open tasks list (as /symcc tasks); status: the Live status (as /symcc status). Chat shape in chat mode. html: writes the board as one page file and answers its path, to send as a file." }, page: { type: "number", description: 'Chat mode only: 2, 3, ... = the next part of a cut chat text (with view, or with task). Use it when the owner says "more".' }, task: { type: "string", description: "A task id, e.g. T-12, to see in full with its latest report. In chat mode: the short chat text of /symcc-task T-12 instead (page 1; page 2, 3, ... for the next parts)." }, status: { type: "array", items: { type: "string", enum: [...BOARD_STATUSES, "open"] }, description: 'Only tasks with one of these statuses; "open" = everything not done, dropped or backlog. E.g. ["done"] to see the done tasks.' }, search: { type: "string", description: `Words; only tasks matching every word (id, title, details, role, status, origin), the same way as the board panel's search. Filter words too: last:N (the N changed most recently, newest first), top:N (the next N to run), since:30m / 2h / 2d / 2026-11-18 (changed since), status:done (or open), type:bug, role:tester, waits-on:T-3 (tasks waiting on T-3, directly or through a chain), blocks:T-3 (the not-done tasks T-3 still waits for), stuck (todo tasks that can't start: something they wait for is failed, paused, in the backlog, waiting, dropped or missing). E.g. "last:5 status:done" or "waits-on:T-3 status:todo".` }, limit: { type: "number", description: 'Show at most this many (the same as last:N, or top:N with sort "order").' }, sort: { type: "string", enum: ["newest", "order"], description: "newest: most recently changed first (as last:); order: what runs next first (as top:)." } } }
   },
   {
     name: "add",
@@ -17584,6 +17587,8 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
       return markMerged($, id, a.by === "the owner" ? "the owner" : "the lead");
     case "pause": {
       const t = await taskOrThrow($, id);
+      if (mergingNow(t.id))
+        return MERGING_TEXT(t.id);
       const checking = checkingNow(t.id);
       if (!checking && !canPause(t))
         return pauseRefusal(t);
@@ -20511,12 +20516,17 @@ async function safeWriteIn(host, file, text, what) {
     });
   }
 }
+function slimOf(b) {
+  const hold = new Set(b.tasks.filter((t) => !stubbed.has(t.id) && missingParts.has(partsFileOf(t.id))).map((t) => t.id));
+  const { board: slim, parts } = splitBoard(b, hold);
+  return { slim, parts, text: JSON.stringify(slim, null, 2) + `
+` };
+}
 async function saveBoard(host, b, defer) {
   const newer = await newerDataText(host);
   if (newer)
     throw new Error(newer);
-  const hold = new Set(b.tasks.filter((t) => !stubbed.has(t.id) && missingParts.has(partsFileOf(t.id))).map((t) => t.id));
-  const { board: slim, parts } = splitBoard(b, hold);
+  const { slim, parts, text: boardText2 } = slimOf(b);
   const want = new Map;
   for (const [rel, all] of parts) {
     const file = partsPath(rel);
@@ -20538,8 +20548,7 @@ async function saveBoard(host, b, defer) {
   }
   const partsDir = path(`${S.N.dir}/${PARTS_DIR}/`);
   const lastOne = !!defer && [...want].every(([file, tasks]) => partsText(tasks) === first.get(file)) && ![...partsSeen.keys()].some((file) => !want.has(file) && file.startsWith(partsDir));
-  await safeWrite(host, path(S.N.boardFile), JSON.stringify(slim, null, 2) + `
-`, "the board", lastOne ? defer : undefined);
+  await safeWrite(host, path(S.N.boardFile), boardText2, "the board", lastOne ? defer : undefined);
   S.projects = projectPaths(b);
   S.container = containerOf(b);
   for (const [file, tasks] of want) {
@@ -20583,19 +20592,24 @@ async function migratedBoard(host) {
     throw new Error(failed2);
   currentStamp = await boardStamp(host);
 }
-function change(host, fn) {
-  return timed(host, "change", () => changeBoard(host, fn));
+function change(host, fn, always = false) {
+  return timed(host, "change", () => changeBoard(host, fn, always));
 }
-async function changeBoard(host, fn) {
+async function changeBoard(host, fn, always) {
   await migratedBoard(host);
   const defer = {};
   return locked(host, async () => {
     const before = await load(host);
+    const textBefore = JSON.stringify(before);
     const out = fn(before);
     const [next, value] = Array.isArray(out) ? out : [out, undefined];
+    if (!always && JSON.stringify(next) === textBefore && await host.fs.read(path(S.N.boardFile)).catch(() => null) === slimOf(next).text)
+      return [null, value, []];
     const { board: after, events } = await writeBoard(host, before, next, defer);
     return [after, value, events];
   }, defer).then(async ([after, value, events]) => {
+    if (!after)
+      return value;
     await emitTaskEvents(host, events);
     if (S.guardOnly)
       return value;
@@ -22395,7 +22409,7 @@ async function sendBackIdle(host, agents2) {
       back.push(t);
       return backToTodo(t, t.live?.checking ? "restarted: its test and merge stopped before the end (the plugin reloaded)" : "restarted: the old worker has ended", now());
     })
-  }));
+  }), true);
   for (const t of again) {
     if (finishing.has(t.id))
       continue;

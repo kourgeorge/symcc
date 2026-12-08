@@ -6,11 +6,8 @@
 // One scout's page: the page header (T-751, vsPageHeader: "‹ Scouts" and the "‹ 2 of 6 ›" pager, the name and what
 // it does, its state as chips, Run now / Edit / Pause as buttons, a divider), then the instructions, and its Runs (newest first; a press opens that run's full report, with a "← <scout>" button back;
 // the page itself shows no report text). It says when its last run ended on an API error or a refusal. No key hints.
-import type { SymccScout } from '../../../types'
-import { scoutRow, scoutFile, scoutHowTo, scoutListRows, type ScoutListRow, isNothing, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFindingsOf, findingsLine, findingsDefaultLine, FINDINGS_PICKS, scoutProjectsHint, scoutProjectsLine } from '../../board'
-import { loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlaceValue } from '../../app/scouts'
-import { cancelScoutEdit, saveScout, cycleScoutFindings, newScout } from '../../app/scout-edit'
-import { S } from '../../app/state'
+import { scoutRow, scoutFile, scoutHowTo, scoutListRows, type ScoutListRow, isNothing, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFindingsOf, findingsLine, findingsDefaultLine, FINDINGS_PICKS, scoutProjectsHint, scoutProjectsLine, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlaceValue, cancelScoutEdit, saveScout, cycleScoutFindings, newScout, S } from '../../engine'
+import type { SymccScout } from '../../engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
 import { row } from './arrows'
