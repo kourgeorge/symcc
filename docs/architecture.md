@@ -47,13 +47,15 @@ For people who change symcc's code. symcc is split into two sides: the **engine*
 
 ### hooks/engine.ts
 
-`hooks/engine.ts` is a list: it only re-exports names, it holds no code. It lists what the hosts use from the engine. Nothing imports it yet. The list may lag behind the hosts: a host can start using a name before it is added here. It gets brought up to date when the split starts.
+`hooks/engine.ts` is a list: it only re-exports names, it holds no code. It lists every engine name the hosts' code (not their tests) imports, from all the client folders in the table above. Nothing imports it yet. It was brought up to date in T-1556, so the hosts can now switch to it one at a time. The list may lag behind the hosts again: a host can start using a name before it is added here.
+
+Each name is listed from the file the hosts import it from. A few names reach the hosts through two files, because one file passes the other's names on (`hooks/board.ts` passes on most of `hooks/core/`); those are listed once, from the file that declares them.
 
 ### The checks
 
 - `.github/workflows/windows.yml` (GitHub Actions, real Windows with Git for Windows 2.56.1 x64) runs `scripts/windows-check.ts`: symcc must find and run Git's mkdir, mv, sh and rm through `git --exec-path` when it names `ucrt64`. `scripts/windows-board-check.ts` (same job) then runs real board work (init, add, settings, board) through the Node host, whose `run` goes through `withWindowsTools` like OpenCode's, and checks `board.json`, that `board.lock` is gone and that no `*.tmp` is left in `.symcc/`.
 - `tests/host-free.sh` (run by `sh scripts/typecheck.sh`) fails when the engine imports a host. This is the check that fails.
-- `tests/engine-names.mjs` (run by `tests/host-free.sh`) compares the list with the names the hosts import. A difference is reported as a note and never fails the tests.
+- `tests/engine-names.mjs` (run by `tests/host-free.sh`) compares the list with the names the hosts import. A difference is reported as a note and never fails the tests. It reads `import { ... }`, `import type { ... }` and `export { ... } from` lines; an engine import it can't read (`export *`, `import('...')`, a default import) gets a note too, so no name is missed without a word. `tests/engine-drift.sh` checks those notes.
 - `tests/engine.test.ts` checks that each name in `hooks/engine.ts` is the same value as in its source file.
 
 Run the first one alone with `sh tests/host-free.sh`.
@@ -117,25 +119,39 @@ Either way, write the line it prints into the record. How to release a raised nu
 
 ### What is done and what is next
 
-Done now (no code moves, nothing the owner sees changes): the `host-free` check also covers `hooks/process/`, `board-view.ts` and `hooks/engine.ts`, and `hooks/engine.ts` exists as a list.
+Done now (no code moves, nothing the owner sees changes): the `host-free` check also covers `hooks/process/`, `board-view.ts` and `hooks/engine.ts`, and `hooks/engine.ts` exists as a list of every engine name the hosts use.
 
 Next, for when the separate app is built:
 
 - Move the screen helpers out of `hooks/opencode/` (S1 in the note).
-- Point the three hosts at `hooks/engine.ts` (S4).
+- Point each host at `hooks/engine.ts` (S4).
 - Add a check that hosts import the engine only through `hooks/engine.ts` (S5).
 
 ### The export list
 
 This is the list in `hooks/engine.ts`, by the file each name comes from (paths are relative to the project folder; `hooks/app/ask` means `hooks/app/ask.ts`). A name marked `type` is a type only.
 
-**`hooks/app/ask`**: `ASK_TOOL_DEF`, `hookFailed`, `listedKind`
+**`hooks/app/answer`**: `ANSWER_COMMAND`, `answerCommand`, `answerTask`
+
+**`hooks/app/approve`**: `mergeOutcome`
+
+**`hooks/app/ask`**: `type AgentKindOf`, `ASK_TOOL_DEF`, `hookFailed`, `inOwnFolder`, `listedKind`, `readAllowed`
 
 **`hooks/app/board-mode`**: `setBoardMode`, `stopForQuit`
 
-**`hooks/app/git`**: `setupGit`
+**`hooks/app/branches`**: `taskBranchFacts`
+
+**`hooks/app/changes`**: `changedFiles`, `folderDiff`, `mergedChanges`, `mergedDiff`
+
+**`hooks/app/dam`**: `damOwnerPrompt`
+
+**`hooks/app/git`**: `git`, `projectNames`, `recheckGit`, `setupGit`, `workspaceNow`
 
 **`hooks/app/kinds`**: `changeKind`, `kindDraftOf`, `kindLists`, `kindView`, `loadKinds`, `newKindFile`, `saveKindDraft`
+
+**`hooks/app/lead`**: `driveHere`, `publish`
+
+**`hooks/app/limits`**: `everyMs`, `type TurnEnd`
 
 **`hooks/app/logo`**: `logoNow`, `noteLogoWidth`
 
@@ -145,77 +161,133 @@ This is the list in `hooks/engine.ts`, by the file each name comes from (paths a
 
 **`hooks/app/plan`**: `seePlan`
 
+**`hooks/app/projects`**: `addProject`
+
 **`hooks/app/questions`**: `answerOnBoard`, `boardAnswered`, `popupCall`
 
-**`hooks/app/changes`**: `changedFiles`, `folderDiff`, `mergedChanges`, `mergedDiff`, `DIFF_GONE`
+**`hooks/app/roles`**: `changeRole`, `loadRoles`, `newRoleFile`, `type RoleDraft`, `roleDraftOf`, `roleFileDay`, `roleLists`, `roleView`, `saveRoleDraft`
 
-**`hooks/app/roles`**: `changeRole`, `loadRoles`, `newRoleFile`, `roleDraftOf`, `roleLists`, `roleView`, `saveRoleDraft`
+**`hooks/app/scout-edit`**: `cancelScoutEdit`, `cycleScoutFindings`, `editScout`, `newScout`, `saveScout`
 
 **`hooks/app/scouts`**: `loadScoutResults`, `loadScoutRunHistory`, `readScoutRunReport`, `runScoutNow`, `scoutPlace`, `scoutPlaceValue`, `setScoutPaused`
 
-**`hooks/app/scout-edit`**: `cancelScoutEdit`, `editScout`, `newScout`, `saveScout`
+**`hooks/app/search-parts`**: `loadSearchParts`, `searchMore`
 
-**`hooks/app/settings-save`**: `ownerSettings`
+**`hooks/app/session-start`**: `refreshFresh`
 
-**`hooks/app/starts`**: `drainStarts`, `leadTurn`, `StartCancelled`
+**`hooks/app/settings-save`**: `ownerSettings`, `saveSettings`
 
-**`hooks/app/state`**: `approving`, `changesCache`, `checkerRuns`, `finishing`, `openDays`, `type PaneView`, `queuedWorkers`, `S`, `scoutRuns`, `starting`, `toolName`, `useName`, `workers`
+**`hooks/app/starts`**: `drainStarts`, `leadTurn`, `StartCancelled`, `starterEnded`
 
-**`hooks/app/store`**: `findRoot`, `isAbsolute`, `isWorkerFolder`, `load`, `mainRoot`, `normalPath`, `path`, `safeWrite`
+**`hooks/app/state`**: `approving`, `changesCache`, `checkerRuns`, `finishing`, `onHere`, `openDays`, `type PaneView`, `queuedWorkers`, `S`, `saveProblem`, `scoutRuns`, `scoutState`, `starting`, `toolName`, `useName`, `type Worker`, `workers`
 
-**`hooks/app/symcc`**: `agentFinished`, `type AgentRunEnd`, `BOARD_OPENED`, `type CommandAnswer`, `COMMANDS`, `guardStart`, `leadGuideText`, `leadUpdate`, `otherToolDone`, `ownerTyped`, `runCommand`, `sessionCleared`, `sessionEnd`, `sessionStart`, `sessionStarting`, `toolCall`, `toolCallFailed`, `toolCheck`, `toolCheckFailed`
+**`hooks/app/store`**: `findRoot`, `isAbsolute`, `isWorkerFolder`, `load`, `normalPath`, `path`, `projectRoot`, `safeWrite`, `startingText`, `taskWithParts`
 
-**`hooks/app/tell`**: `brief`, `noteForLead`, `tellLead`
+**`hooks/app/symcc`**: `agentFinished`, `type AgentRunEnd`, `BOARD_OPENED`, `type CommandAnswer`, `COMMANDS`, `guardStart`, `isSymccTool`, `leadGuideText`, `leadUpdate`, `otherToolDone`, `ownerTyped`, `runCommand`, `sessionCleared`, `sessionEnd`, `sessionStart`, `sessionStarting`, `toolCall`, `toolCallFailed`, `toolCheck`, `toolCheckFailed`
 
-**`hooks/app/tools`**: `allowAskedFiles`, `refuseAskedFiles`, `runTool`, `TOOLS`
+**`hooks/app/tell`**: `brief`, `isOwnUpdate`, `meanwhileForPrompt`, `noteForLead`, `tellLead`
 
-**`hooks/app/workers`**: `agentOnBoard`, `mergingNow`, `pump`, `type TurnEnd`
+**`hooks/app/test-sets`**: `closeTestSetPage`, `deleteOpenTestSet`, `openTestSet`, `resetTestSetsView`, `saveRawTestSets`, `saveTestSetPage`, `startNewTestSet`, `startRawTestSets`, `testSetsView`
 
-**`hooks/app/approve`**: `mergeOutcome`
+**`hooks/app/tools`**: `runTool`, `TOOLS`
 
-**`hooks/board`**: `actionButtonLabel`, `ALL_CLEAR`, `ALWAYS_ON_KINDS`, `answerChoices`, `answeredLeadLine`, `answerText`, `archivedNote`, `archivedOf`, `BACKLOG_SHOWN`, `backlogMoreLabel`, `BAD_EVERY_STATE`, `bandBrand`, `bandLeads`, `bandNote`, `bandWhere`, `bannerCounts`, `bannerLines`, `bannerRule`, `type BannerTone`, `type BoardTask`, `boxHint`, `canMarkMerged`, `canPickRole`, `cantPlayNotify`, `viewAsBoard`, `checkerOn`, `choiceLines`, `copyToast`, `crossBranchNotes`, `cutDiff`, `DEFAULT_ROLE`, `type DetailRow`, `detailRows`, `DIFF_COLOR`, `DIFF_LINES`, `type DiffFile`, `diffKeys`, `diffKinds`, `driveWarning`, `emptyBoard`, `everyMinutesOf`, `everyText`, `failAsks`, `failNext`, `fileWaitText`, `findKind`, `findRole`, `fitRow`, `fmtDuration`, `fmtRun`, `fmtTotal`, `foldedRow`, `folderName`, `footerRule`, `groupLabel`, `groupSummaryParts`, `hintLines`, `intoOf`, `isAnswered`, `isCheckerRole`, `isNothing`, `isScoutRunReport`, `isSettingPage`, `type KeyHint`, `type KindDef`, `kindMark`, `kindNameError`, `kindsKeys`, `kindTag`, `listKeys`, `localOffset`, `mergeKinds`, `mergeRoles`, `MODE_MEANING`, `MODE_NAME`, `modeButton`, `modeLabel`, `modeOf`, `needsYou`, `newestFirst`, `nextMode`, `offStatusParts`, `originOf`, `originSegs`, `type OwnerQuestion`, `ownersTurn`, `packRows`, `panelSections`, `parseScoutRuns`, `parseSettingValue`, `pickHint`, `planBandText`, `promptsOfRole`, `questionsForYou`, `askedForYou`, `questionsLabel`, `ROLE_PLACEHOLDERS`, `ROLE_PROMPTS`, `ROLE_SLOT`, `roleChoices`, `type RoleDef`, `roleEditKeys`, `roleKeys`, `roleMark`, `roleNameError`, `roleOf`, `rolePromptKeys`, `type RolePromptKind`, `rolesKeys`, `roleTag`, `rowCell`, `rowTitle`, `projectTag`, `rowEndText`, `rowExtra`, `rowMark`, `rowStates`, `safeScoutFile`, `type ScoutEditField`, `scoutEditKeys`, `scoutFile`, `scoutHowTo`, `scoutIcon`, `scoutKeys`, `scoutLastRunProblem`, `scoutLastText`, `scoutListKeys`, `scoutListRows`, `scoutOutcomeTone`, `scoutRow`, `scoutRunLine`, `scoutRunsFile`, `scoutRunTasks`, `scoutTone`, `SEARCH_WORDS`, `searchBoxHint`, `searchLine`, `searchTasks`, `SECTION_LABEL`, `type Seg`, `SETTING_GROUPS`, `settingChoices`, `settingInfo`, `settingShown`, `type SettingName`, `type SettingPage`, `SETTINGS`, `type SettingsInput`, `settingsKeys`, `settingValue`, `shownStatus`, `showsAnswer`, `sortScouts`, `type StageMark`, `stageSegs`, `STATE_LABEL`, `stateText`, `STATUS_BADGE`, `STATUS_MARK`, `STATUS_WORD`, `statusBadge`, `statusCell`, `statusCounts`, `statusMark`, `sumRuns`, `type TaskAction`, `type TaskActionId`, `taskActions`, `taskAsks`, `taskCopyText`, `taskKeys`, `taskPhase`, `taskReports`, `taskStage`, `TITLE_ROOM`, `versionMark`, `whyFailed`, `withCrew`, `wrapSegs`, `YOUR_EDITS`
+**`hooks/app/voice`**: `playBoardSound`
+
+**`hooks/app/workers`**: `agentOnBoard`, `mergingNow`, `pump`
+
+**`hooks/app/worktree`**: `PLAIN_MARKER`, `removeWorktree`
+
+**`hooks/board`**: `ALL_CLEAR`, `answerChoices`, `answerText`, `archivedNote`, `archivedOf`, `askedForYou`, `BACKLOG_SHOWN`, `backlogMoreLabel`, `BAND_INDENT`, `bandBrand`, `bandClosedHint`, `bandFronts`, `type BandItem`, `bandItems`, `bandNote`, `bandSummary`, `type BandSummaryView`, `bandWhere`, `bannerCounts`, `bannerLines`, `bannerRule`, `type BannerTone`, `bestNotify`, `type Board`, `type BoardPage`, `type BoardTask`, `boxHint`, `canMarkMerged`, `canPickRole`, `canPickWorkflow`, `cantPlayNotify`, `type ChangeSize`, `checkerOn`, `choiceLines`, `containerOf`, `copyToast`, `cutDiff`, `type DefEditField`, `defEditFields`, `type DetailRow`, `detailRows`, `DIFF_COLOR`, `DIFF_LINES`, `type DiffFile`, `diffKeys`, `diffKinds`, `DRIVE_HERE_LABEL`, `driveNoticeParts`, `driveWarning`, `editTestSets`, `emptyBoard`, `everyMinutesOf`, `everyText`, `failAsks`, `failNext`, `fieldEditText`, `fileWaitText`, `find`, `FINDINGS_PICKS`, `findingsDefaultLine`, `findingsLine`, `findKind`, `findRole`, `fitRow`, `fmtTotal`, `foldedRow`, `folderName`, `footerRule`, `gitNotice`, `groupHint`, `groupLabel`, `groupSettings`, `groupSummaryParts`, `hintLines`, `intoOf`, `isAnswered`, `isCheckerRole`, `isFinished`, `isNothing`, `isScoutRunReport`, `isSettingPage`, `isTimelineKind`, `type KeyHint`, `type KindDef`, `kindMark`, `kindOf`, `kindsKeys`, `kindTag`, `LEAD_STALE_MS`, `LIST_TONE`, `listKeys`, `liveFinishedLanes`, `liveIdleLine`, `type LiveView`, `localOffset`, `mergeKinds`, `mergeRoles`, `MODE_MEANING`, `MODE_NAME`, `modeButton`, `modeLabel`, `modeOf`, `needsYou`, `NEW_KIND_TEMPLATE`, `NEW_ROLE_TEMPLATE`, `NEW_SCOUT_EVERY`, `newestFirst`, `nextFindings`, `nextMode`, `notSetUpAnswer`, `offStatusLine`, `offStatusParts`, `onDemand`, `openAfter`, `outOfScope`, `type OwnerQuestion`, `ownersTurn`, `packRows`, `panelSections`, `parseBoard`, `parseCommand`, `parseLead`, `parseScoutRuns`, `parseSettingsCommand`, `parseSettingValue`, `parseTestSetId`, `pickHint`, `planBandText`, `projectsWithoutTests`, `projectTestsList`, `promptsOfRole`, `questionsLabel`, `replaceTestSets`, `ROLE_PLACEHOLDERS`, `ROLE_PROMPTS`, `ROLE_SLOT`, `roleChoices`, `roleEditKeys`, `roleKeys`, `roleOf`, `rolePromptKeys`, `type RolePromptKind`, `rolesKeys`, `rowCell`, `rowExtra`, `rowMark`, `rowStates`, `rowTitle`, `safeScoutFile`, `SCOUT_FILE_NAME`, `type ScoutEditField`, `scoutEditKeys`, `scoutFile`, `scoutFileNameError`, `scoutFindingsOf`, `scoutHowTo`, `scoutKeys`, `scoutLastRunProblem`, `scoutListKeys`, `type ScoutListRow`, `scoutListRows`, `scoutOutcomeTone`, `scoutProjectNames`, `scoutProjectsHint`, `scoutProjectsLine`, `scoutRow`, `scoutRunLine`, `scoutRunsFile`, `scoutRunTasks`, `SEARCH_WORDS`, `searchBoxHint`, `searchLine`, `searchTasks`, `SECTION_LABEL`, `sessionNote`, `setsCountText`, `setsOfScope`, `SETTING_GROUPS`, `SETTING_NAMES`, `settingChoices`, `settingDots`, `type SettingInfo`, `settingInfo`, `type SettingName`, `type SettingPage`, `settingRowRoom`, `settingRowText`, `settingRowValue`, `SETTINGS`, `settingsHelpOf`, `settingShown`, `type SettingsInput`, `settingsKeys`, `settingsRuleWidth`, `settingValue`, `shownStatus`, `showsAnswer`, `showsDriveButton`, `showsHeader`, `sizeText`, `sortScouts`, `stateText`, `STATUS_WORD`, `statusCell`, `statusLine`, `statusMark`, `statusRoom`, `sumRuns`, `type TaskAction`, `type TaskActionId`, `taskActions`, `taskAsks`, `taskCopyText`, `taskKeys`, `taskReports`, `type TestSetEdit`, `testSetFieldRefusal`, `testSetsRawText`, `testSetsShort`, `TIMELINE_KINDS`, `TITLE_ROOM`, `updateNoticeParts`, `versionMark`, `viewAsBoard`, `WAITS_FOR`, `whyFailed`, `workflowOf`, `YOUR_EDITS`
+
+**`hooks/core/agents`**: `isOwnAgentName`, `isStarterName`
 
 **`hooks/core/ask`**: `ASK_TOOL`
 
 **`hooks/core/banner`**: `shortHome`
 
-**`hooks/core/board-file`**: `normId`
+**`hooks/core/board-file`**: `byRunOrder`, `hasMergedChanges`, `normId`
+
+**`hooks/core/board-parts`**: `joinedText`, `PARTS_KEY`, `safePartsFile`, `viewMarks`, `viewStubFilled`, `viewTask`, `withViewParts`
 
 **`hooks/core/days`**: `when`
 
-**`hooks/core/def-files`**: `type BrokenDef`, `brokenLabel`, `brokenNamed`, `defNamed`, `defSource`, `type DefSource`, `sourceLabel`
+**`hooks/core/def-files`**: `type BrokenDef`, `brokenLabel`, `brokenNamed`, `defNamed`, `type DefSource`, `defSource`, `sourceLabel`
 
-**`hooks/core/timeline`**: `TIMELINE_COLOR`, `timelineEvent`, `timelineTime`
+**`hooks/core/def-table`**: `brokenTableRow`, `CODE_PICK_HINT`, `CODE_PICK_LABEL`, `CODE_PICKS`, `type CodePick`, `codePickOf`, `CURSOR_MARK`, `DEF_COL_HEADS`, `type DefCell`, `defCells`, `defCellTone`, `type DefCol`, `defLayout`, `defLineText`, `type DefRow`, `defsCountText`, `defWord`, `KIND_COLS`, `kindTableRow`, `newDefText`, `ROLE_COLS`, `roleTableRow`, `roleWritesLine`, `TABLE_GAP`, `TABLE_INDENT`, `WORKFLOW_HINT`, `workflowFixedText`
 
-**`hooks/core/org-mem`**: `ORG_MEM_EMPTY`, `ORG_MEM_TITLE`, `orgMemAbout`, `orgMemCount`, `orgMemDeleteAsk`, `orgMemFile`, `orgMemKeys`, `type OrgMemNote`, `orgMemNoteHead`, `orgMemNoteKey`
+**`hooks/core/details`**: `type Seg`, `STATUS_MARK`, `wrapSegs`
 
-**`hooks/core/path-guard`**: `shellCwd`, `spawnFailedText`
+**`hooks/core/driver-notice`**: `driverFacts`
+
+**`hooks/core/live`**: `laneLines`, `laneRight`, `LIVE_AGENT_MARK`, `LIVE_IDLE`, `LIVE_RUN_MARK`, `LIVE_TABS`, `liveBold`, `liveColumns`, `liveIdle`, `liveIdleFacts`, `liveKeys`, `liveLabelSegs`, `type LiveLane`, `liveLanes`, `type LiveLayout`, `liveLayout`, `liveLegend`, `liveNeeds`, `liveNowSegs`, `type LiveStation`, `liveTaskLanes`, `liveTrains`, `tabRow`, `trainRows`
+
+**`hooks/core/live-branches`**: `liveBranchBlocks`
+
+**`hooks/core/live-orgmem`**: `liveOrgMem`
+
+**`hooks/core/live-seg`**: `LIVE_INDENT`, `LIVE_SECTIONS`, `LIVE_TONE`, `liveHeading`, `liveIndented`, `liveInner`, `type LiveSeg`, `segText`
+
+**`hooks/core/live-today`**: `liveTodayLines`, `liveTodayRows`, `nextRange`, `TODAY_RANGES`, `todayHeading`, `type TodayRange`
+
+**`hooks/core/logo`**: `isDoubleClick`, `LOGO_FRAME_MS`, `type LogoFrame`, `singFrames`
+
+**`hooks/core/org-mem`**: `ORG_MEM_EMPTY`, `ORG_MEM_MAX_LINES`, `ORG_MEM_SUBTITLE`, `ORG_MEM_TITLE`, `orgMemAbout`, `orgMemDeleteAsk`, `orgMemFile`, `orgMemFind`, `orgMemKeys`, `type OrgMemNote`, `orgMemNoteHead`, `orgMemNoteKey`, `orgMemOfTopic`, `orgMemPageCount`, `orgMemPageTitle`, `orgMemTopicCounts`, `orgMemTopicEmpty`
+
+**`hooks/core/origin`**: `ORIGIN_MARK`
+
+**`hooks/core/page-header`**: `BACK_ARROW`, `backText`, `defActions`, `groupSegLines`, `type HeaderButton`, `headerRule`, `inGroups`, `ITEM_GAP`, `NAV_KEYS`, `navHint`, `navRow`, `packGroups`, `type PageFrom`, `PILL_COLOR`, `pillText`, `type Place`, `placeIn`, `roleButtons`, `scoutAbout`, `scoutButtons`, `scoutListNames`, `scoutStateGroups`, `sizeSegs`, `TASK_ID_COLOR`, `taskPlace`, `taskStateGroups`, `titleLines`, `whereLine`
+
+**`hooks/core/path-guard`**: `type PathLookup`, `realPathOf`, `spawnFailedText`
+
+**`hooks/core/process-shared`**: `isMap`, `isString`, `processShared`
 
 **`hooks/core/prompts`**: `basePromptFor`, `SCOUT_BASE`, `WORKER_BASE`
 
-**`hooks/core/questions`**: `normQid`
+**`hooks/core/questions`**: `isOpenQuestion`
 
-**`hooks/core/roles`**: `ROLE_TOOL_WORDS`
+**`hooks/core/role-changes`**: `CHANGED_HEADING`, `changeLines`, `changesOfRole`, `type RolePageFacts`, `roleStateGroups`
 
-**`hooks/core/runs`**: `addTokens`, `cleanTokens`, `fmtTokens`, `sumTokens`, `TOKEN_KINDS`, `tokenCount`
+**`hooks/core/roles`**: `ROLE_TOOL_WORDS`, `type RoleDef`
 
-**`hooks/core/scouts`**: `SCOUT_BOARD_TOOLS`
+**`hooks/core/run-now`**: `canRunNow`, `RUN_NOW_NO`, `RUN_NOW_YES`, `runNowQuestion`, `runNowWaits`
 
-**`hooks/core/stats`**: `type LeadCall`, `rangeSpan`, `type StatsRange`
+**`hooks/core/runs`**: `addTokens`, `billedTokens`, `cleanTokens`, `fmtCost`, `fmtDuration`, `fmtTokenKinds`, `fmtTokens`, `sumTokens`, `TOKEN_KINDS`, `tokenCount`
 
-**`hooks/core/task-sections`**: `checkerReportOf`, `type SectionLine`, `type TaskSection`, `taskSections`
+**`hooks/core/scouts`**: `SCOUT_BOARD_TOOLS`, `SCOUT_LIST_TOOL`
 
-**`hooks/core/text`**: `jsonObj`, `squash`
+**`hooks/core/search-parts`**: `searchParts`
 
-**`hooks/host`**: `ALL_FEATURES`, `etimeArgv`, `type FileTouch`, `holderFromPs`, `startFromEtime`, `type Host`, `type HostAgent`, `type HostAgentKind`, `type HostAgentStart`, `type HostFeatures`, `type HostFileEntry`, `type HostFileStat`, `type HostLead`, `type HostProcess`, `type HostProcesses`, `type HostRunResult`, `type HostWords`, `type LeadSend`, `type LeadUsage`, `manifestVersion`, `noUi`, `type PanelValues`, `SYMCC_WORDS`
+**`hooks/core/setting-notes`**: `choiceNote`, `pickBoxParts`, `settingAbout`, `wrapWords`
+
+**`hooks/core/stats`**: `BILLED_FOOTNOTE`, `countingText`, `durOr`, `failedShown`, `type FailReason`, `type LeadCall`, `pctText`, `rangeSpan`, `rangeText`, `scoutResultsText`, `type SpreadRow`, `type Stage`, `type StatsData`, `type StatsGroup`, `type StatsRange`, `type StatsScout`, `type StatsTop`, `tokOr`, `unlinkedText`
+
+**`hooks/core/stats-text`**: `failedCountsNote`, `statsDataOf`, `unreadText`
+
+**`hooks/core/task-sections`**: `checkerReportOf`, `type ReportPick`, `resolveReport`, `runLines`, `type SectionLine`, `type TaskSection`, `taskSections`
+
+**`hooks/core/test-sets-page`**: `deleteTestSetAsk`, `NEW_TEST_SET_TEXT`, `newTestSetId`, `NO_TEST_SETS_TEXT`, `RAW_TEST_SETS_TEXT`, `TEST_SET_FIELD_HELP`, `TEST_SET_FIELD_LABEL`, `TEST_SET_FIELDS`, `TEST_SETS_ABOUT`, `TEST_SETS_HEADS`, `TEST_SETS_TITLE`, `testSetCells`, `testSetCellTone`, `testSetCursorScope`, `type TestSetField`, `type TestSetGroup`, `testSetGroups`, `testSetId`, `testSetIds`, `testSetsCountText`, `testSetsKeys`, `testSetsLayout`
+
+**`hooks/core/text`**: `jsonObj`, `plural`, `shellQuote`, `shQuote`
+
+**`hooks/core/timeline`**: `TIMELINE_COLOR`, `timelineEvent`, `timelineTime`
+
+**`hooks/core/view-slim`**: `slimView`, `slimViewStep`, `trimNote`, `VIEW_MAX_CHARS`, `VIEW_TARGET_CHARS`
+
+**`hooks/core/width`**: `cutTitle`, `padWidth`, `textWidth`
+
+**`hooks/core/workflows`**: `WORKFLOW_NAMES`, `type WorkflowName`
+
+**`hooks/host`**: `ALL_FEATURES`, `etimeArgv`, `type FileTouch`, `gitRepoRoot`, `holderFromPs`, `type Host`, `type HostAgent`, `type HostAgentKind`, `type HostAgentStart`, `type HostFeatures`, `type HostFileEntry`, `type HostFileStat`, `type HostLead`, `type HostProcess`, `type HostProcesses`, `type HostRunResult`, `type HostWords`, `type LeadSend`, `type LeadUsage`, `manifestVersion`, `noUi`, `type PanelValues`, `startFromEtime`, `SYMCC_WORDS`, `windowsToolMapper`, `withWindowsTools`
 
 **`hooks/name`**: `cleanName`, `dataDir`, `DEFAULT_NAME`, `ICON`, `namesFor`
 
-**`hooks/opencode/board-view`**: `actionCommand`, `answerOptions`, `approveInProgress`, `approveSent`, `type ApproveSent`, `bandDraw`, `type BandHit`, `CHOICE_KEYS`, `type ChoiceKey`, `groupId`, `groupOf`, `GROUPS_OPEN`, `hasPage`, `LETTER_KEYS`, `type LetterKey`, `type Line`, `moveCursor`, `orgMemNoteOf`, `OWN_ANSWER`, `PANEL_TABS`, `type PanelAction`, `type PanelGroup`, `type PanelHit`, `type PanelKey`, `panelKeys`, `panelLines`, `panelRoleChoices`, `type PanelTab`, `panelTaskActions`, `parseViewFile`, `type ScoutRuns`, `scoutRunsIn`, `settingGroupId`, `settingGroupOf`, `SETTINGS_OPEN`, `settingsPlace`, `TASK_ACTION_COMMANDS`, `VIEW_FILE`, `VIEW_RUNS_KEPT`, `type ViewChanges`, `type ViewDef`, `viewDefs`, `type ViewFile`, `viewFileText`
+**`hooks/opencode/board-view`**: `actionCommand`, `answerOptions`, `approveInProgress`, `type ApproveSent`, `approveSent`, `BACKLOG_MORE_ID`, `bandDraw`, `type BandHit`, `boardPageOf`, `branchIdTask`, `CHOICE_KEYS`, `type ChoiceKey`, `dayId`, `dayOfId`, `DEF_EDIT_BOXES`, `type DefDraft`, `defDraftOf`, `defPageId`, `draftChanges`, `draftError`, `EDIT_CANCEL_ID`, `EDIT_FIRST_BOX`, `EDIT_SAVE_ID`, `editBoxId`, `editOf`, `groupId`, `groupOf`, `GROUPS_OPEN`, `hasPage`, `LETTER_KEYS`, `type LetterKey`, `type Line`, `LIVE_OM_ALL_ID`, `liveNoteId`, `liveTopicId`, `moveCursor`, `NEW_OPEN_MS`, `newNameError`, `ORG_MEM_PAGE`, `orgMemIn`, `orgMemNoteOf`, `orgMemPageId`, `orgMemPageTopic`, `OWN_ANSWER`, `pagePlace`, `PANEL_MARK`, `PANEL_TABS`, `type PanelAction`, `type PanelChoice`, `type PanelDraw`, `type PanelGroup`, `type PanelHit`, `type PanelKey`, `panelKeys`, `panelLines`, `panelRoleChoices`, `type PanelTab`, `panelTaskActions`, `parseViewFile`, `removeAsk`, `reportPickId`, `reportPickOf`, `resetAsk`, `rolePromptId`, `type ScoutRuns`, `scoutRunsIn`, `settingGroupId`, `settingGroupOf`, `SETTINGS_OPEN`, `settingsPlace`, `SETUP_GIT_ASK`, `TASK_ACTION_COMMANDS`, `TEST_SETS_PAGE`, `VIEW_FILE`, `VIEW_RUNS_KEPT`, `type ViewChanges`, `type ViewDef`, `viewDefs`, `type ViewFile`, `viewFileText`
 
-**`hooks/process/agents`**: `type AgentRunner`, `processAgents`, `type ProcessAgents`
+**`hooks/process/agents`**: `type AgentRunner`, `type ProcessAgents`, `processAgents`
 
 **`hooks/process/claude-runner`**: `claudeRunner`
+
+**`hooks/process/container-runner`**: `containerRunner`, `imageChecker`
 
 **`hooks/process/record`**: `PROCESSES_FILE`
 

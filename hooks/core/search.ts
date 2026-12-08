@@ -23,7 +23,7 @@ export type SearchQuery = {
   waitsOn?: string[]
   /** blocks:T-n: only the not-done tasks one of these ids waits for, directly or through a chain. */
   blocks?: string[]
-  /** stuck: only todo tasks that can't start: something they wait for is failed, paused, waiting, dropped or missing. */
+  /** stuck: only todo tasks that can't start: something they wait for is failed, paused, in the backlog, waiting, dropped or missing. */
   stuck?: boolean
   /** What's wrong with a status: or type: word (an unknown status or task type); the panel ignores these and keeps the word plain. */
   errors: string[]
@@ -98,8 +98,11 @@ export function parseSearch(query: string, nowMs: number = Date.now(), offsetMin
   return q
 }
 
-/** The statuses that keep a task waiting on them from starting until someone acts (see `stuck`). */
-const STUCK_ON: readonly SymccStatus[] = ['failed', 'paused', 'waiting', 'dropped']
+/** The statuses of a task that keeps a to-do task waiting on it from ever starting on its own (a missing task does too).
+ *  The health check's stuck rule and the `stuck` search use this one list. */
+export const BLOCKING_STATES: readonly SymccStatus[] = ['dropped', 'failed', 'backlog', 'paused']
+/** The `stuck` search also counts "waiting" (for the owner); the health check reports those tasks on its own. */
+const STUCK_ON: readonly SymccStatus[] = [...BLOCKING_STATES, 'waiting']
 
 /** The tasks of `tasks` that pass the search's dependency words (waits-on:, blocks:, stuck), as a set of ids;
  *  undefined when the search has none. A task id that isn't in `tasks` counts as missing, unless it is in
