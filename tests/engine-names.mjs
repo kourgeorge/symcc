@@ -6,8 +6,8 @@
 // `export [type] { ... } from '...'` in the host files (hooks/claude/, hooks/register.tsx, hooks/opencode/ but
 // board-view.ts and its board-view-*.ts parts, hosts/node/, opencode/, hosts/vscode/ with its extension/, hooks/copilot/;
 // not their tests/, node_modules/ or dist/ folders) that names an engine file (hooks/app/, hooks/core/, hooks/process/,
-// hooks/board.ts, hooks/name.ts, hooks/host.ts, hooks/opencode/board-view(-*).ts, types/, prompts/, kinds/), and the
-// `export { ... } from` lines of hooks/engine.ts. It notes (drift, exit 0)
+// hooks/board.ts, hooks/name.ts, hooks/host.ts, hooks/opencode/board-view(-*).ts, types/, prompts/, kinds/) or
+// hooks/engine.ts itself (T-1558), and the `export { ... } from` lines of hooks/engine.ts. It notes (drift, exit 0)
 //   1. a host imports an engine name hooks/engine.ts does not export;
 //   2. a host imports a value (not `type`) that hooks/engine.ts exports only as a type;
 //   3. hooks/engine.ts exports a name no host imports;
@@ -36,6 +36,8 @@ const hosts = [...walk('hooks/claude'), ...(existsSync(join(root, 'hooks/registe
 // a module path from the root, no .ts/.tsx, no /index; is it on the engine side?
 const modOf = (file, spec) => relative(root, resolve(root, dirname(file), spec)).replace(/\.tsx?$/, '').replace(/\/index$/, '')
 const isEngine = m => /^hooks\/(app|core|process)\//.test(m) || /^hooks\/(board|name|host)$/.test(m) || /^hooks\/opencode\/board-view(-[a-z]+)?$/.test(m) || /^(types|prompts|kinds)(\/|$)/.test(m)
+// a host's import from hooks/engine.ts itself uses those names too (T-1558: the hosts switch to it one at a time)
+const hostReads = m => isEngine(m) || m === ENGINE.replace(/\.ts$/, '')
 // every module name after `from`, a bare `import`, `import(` or `require(`, to find the ones STATEMENT doesn't read (note 5)
 const ANY_SPEC = /(?:\bfrom|\bimport|\brequire)[ \t]*\(?[ \t]*['"](\.[^'"]+)['"]/g
 
@@ -59,13 +61,13 @@ for (const file of hosts) {
   for (const m of text.matchAll(ANY_SPEC)) {
     const at = m.index + m[0].length - 1 - m[1].length
     const line = text.slice(text.lastIndexOf('\n', at) + 1, text.indexOf('\n', at) < 0 ? undefined : text.indexOf('\n', at))
-    if (read.has(at) || /^\s*(\/\/|\/?\*)/.test(line) || !isEngine(modOf(file, m[1]))) continue
+    if (read.has(at) || /^\s*(\/\/|\/?\*)/.test(line) || !hostReads(modOf(file, m[1]))) continue
     notes.push(`${file} reaches ${modOf(file, m[1])} in a way this script can't read (${line.trim()}): use \`import { ... } from\``)
   }
   for (const m of text.matchAll(STATEMENT)) {
     if (!m[4].startsWith('.')) continue
     const mod = modOf(file, m[4])
-    if (!isEngine(mod)) continue
+    if (!hostReads(mod)) continue
     if (m[3].startsWith('*')) { notes.push(`${file} imports all of ${mod} (${m[3].trim()}): name what it uses`); continue }
     if (!m[3].startsWith('{')) { notes.push(`${file} imports the default of ${mod} (${m[3].trim()}): hooks/engine.ts lists named exports only`); continue }
     for (const { name, type } of namesIn(m[3], !!m[2])) {
