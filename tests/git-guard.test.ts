@@ -103,6 +103,7 @@ const WORKER_ALLOWED = [
   'git clone https://x.test/r.git /tmp/r', 'git am p.patch', 'git apply p.diff', 'git ls-remote origin', 'git init', 'git init /tmp/x', 'git gc', 'git tag v1', 'git branch x', 'git switch -c x', 'git checkout x',
   'git switch -c feature', 'git switch -c feat', 'git checkout feature', 'git checkout -b feature',
   'git push origin feat', 'git push -u origin feat', 'git push origin feat:other', 'git push origin v1', 'git remote add x y', 'git bisect run make', "git rebase -x 'make' HEAD~1",
+  'git merge -X theirs main', 'git merge --squash main', 'git merge main other', 'git merge refs/heads/main', 'git merge -s ours main', 'git merge -q main',
 ]
 
 /** Allowed for a worker by the hook guard only: a start-match rule can't see a path after --, --source's value or --detach's branch (T-1537). */
