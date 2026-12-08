@@ -6,6 +6,7 @@ import { emptyBoard, readBoard, readArchive, tryTokens, tryCost, checkerTokensOf
 import { doctor } from '../hooks/app/doctor'
 import { load, change } from '../hooks/app/store'
 import { archiveOld } from '../hooks/app/archive'
+import { sessionStart } from '../hooks/app/symcc'
 import { migrateIfOld, forgetMigrationFailure, oldDataFound } from '../hooks/app/migrate-data'
 import { S, leadQueue, workers, starting } from '../hooks/app/state'
 import { pump } from '../hooks/app/workers'
@@ -774,7 +775,8 @@ test('T-1564: a session-start check reads no archive file; archiveOld still migr
   w.files.set(`${D}/board.json`, JSON.stringify({ ...emptyBoard(), name: 'noble-planet' }, null, 2))
   w.files.set(`${D}/scouts.json`, JSON.stringify({ scouts: {}, usage: {} }))
   w.files.delete(`${D}/field-guide.md`)
-  expect(await migrateIfOld(w.host, true, false)).toBe('')
+  const host = { ...w.host, env: async () => undefined, session: { ...w.host.session, id: async () => 'a', repo: async () => ({ root: ROOT }), root: async () => ROOT } } as typeof w.host
+  await sessionStart(host)
   expect(seen.filter(p => /archive[^/]*\.json$/.test(p))).toEqual([])
   expect(w.files.get(`${D}/archive.json`)).toBe(before)
   expect(backups(w).size).toBe(0)
