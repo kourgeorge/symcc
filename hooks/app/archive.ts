@@ -42,8 +42,10 @@ export async function readArchiveFile(host: Host): Promise<{ archive: Archive; t
 
 /** Keeps a copy of a broken archive.json beside it and tells the owner and the lead, once per text. */
 async function reportBroken(host: Host, text: string, reason: string) {
-  if (S.archiveBroken === text) return
-  S.archiveBroken = text
+  // the key starts with a mark so an empty file is not mistaken for "nothing reported" ('' is that value)
+  const key = `broken:${text}`
+  if (S.archiveBroken === key) return
+  S.archiveBroken = key
   const copy = `${S.N.archiveFile}.broken-${now().replace(/[:.]/g, '-')}`
   const ok = await host.fs.write(path(copy), text).then(() => true, () => false)
   const msg = brokenArchiveText(S.N.archiveFile, reason, ok ? copy : undefined)
