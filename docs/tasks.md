@@ -698,9 +698,8 @@ is below, `branch`, `tag`, `switch`, `checkout`, `fetch`, `pull`, `init`, `clone
 - `push` to `main` or `master`, a forced push (`-f`, `--force`, `+branch`), a delete or mirror push, a push
   without a named branch (and `send-pack`, `http-push`, `receive-pack`);
 - any git command that is not read-only and has a word naming `main` or `master` (`checkout`, `switch`,
-  `rebase`, `branch`, `update-ref`...). The one exception: merging `main` or `master` into your own branch
-  (`git merge main`, with only `--no-edit`, `--no-ff`, `--ff-only`, `--no-commit` or `-m <msg>`; `--abort` and
-  `--continue` too) is fine. Paths after `--` (with `checkout main -- <file>`), the value of `--source`/`-s`,
+  `rebase`, `branch`, `update-ref`...). The one exception: any `git merge` into your own branch (with any options,
+  and `--abort` and `--continue`) is fine. Paths after `--` (with `checkout main -- <file>`), the value of `--source`/`-s`,
   `--detach main`, reads like `log main..HEAD` and other branches (`origin/main`) are fine;
 - `git config` that writes (`--get`, `--list` and `-l` are fine), and any alias (`git config alias.x`, `-c alias.x`);
 - `stash` and `worktree`;

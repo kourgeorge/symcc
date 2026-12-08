@@ -84,7 +84,7 @@ const WORKER_REFUSED = [
   'git branch -f main HEAD', 'git branch -D master', 'git update-ref refs/heads/main HEAD', 'git symbolic-ref HEAD refs/heads/main',
   'git checkout --ignore-other-worktrees -B main', 'git switch --ignore-other-worktrees -C main', 'git checkout -B main HEAD', 'git switch -C master',
   'git checkout --ignore-other-worktrees main', 'git checkout main', 'git switch master',
-  'git checkout main --', 'git checkout master --', 'git rebase HEAD main', 'git rebase --onto HEAD HEAD~0 main', 'git fetch . HEAD:main', 'git checkout -B main', 'git merge refs/heads/main',
+  'git checkout main --', 'git checkout master --', 'git rebase HEAD main', 'git rebase --onto HEAD HEAD~0 main', 'git fetch . HEAD:main', 'git checkout -B main',
   'git switch -- main', 'git switch --ignore-other-worktrees -- main', 'git switch -f -- master', 'git rebase main', 'git pull origin main',
   'git pull . HEAD:main', 'git pull origin main:main', 'git fetch . +HEAD:refs/heads/master',
   'git config user.name list', 'git config core.editor get', 'git config set user.name get',
@@ -103,6 +103,7 @@ const WORKER_ALLOWED = [
   'git clone https://x.test/r.git /tmp/r', 'git am p.patch', 'git apply p.diff', 'git ls-remote origin', 'git init', 'git init /tmp/x', 'git gc', 'git tag v1', 'git branch x', 'git switch -c x', 'git checkout x',
   'git switch -c feature', 'git switch -c feat', 'git checkout feature', 'git checkout -b feature',
   'git push origin feat', 'git push -u origin feat', 'git push origin feat:other', 'git push origin v1', 'git remote add x y', 'git bisect run make', "git rebase -x 'make' HEAD~1",
+  'git merge -X theirs main', 'git merge --squash main', 'git merge main other', 'git merge refs/heads/main', 'git merge -s ours main', 'git merge -q main',
 ]
 
 /** Allowed for a worker by the hook guard only: a start-match rule can't see a path after --, --source's value or --detach's branch (T-1537). */
@@ -112,10 +113,10 @@ test('T-1537: a worker may name main or master only after --, as --source or wit
   for (const c of WORKER_ALLOWED_HOOK) expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
   expect(gitWriteIn('git switch master', 'worker')).toBe('git switch naming main or master (workers never change or switch onto them)')
   // T-1545: merging main or master into your own branch is fine, in a few forms
-  for (const c of ['git merge main', 'git merge --no-edit main', 'git merge master', 'git merge -m "x" main', 'git merge --abort', 'git merge --continue', 'git merge --no-ff --no-commit main', 'git merge --ff-only master'])
+  for (const c of ['git merge main', 'git merge --no-edit main', 'git merge master', 'git merge -m "x" main', 'git merge --abort', 'git merge --continue', 'git merge --no-ff --no-commit main', 'git merge --ff-only master', 'git merge -X theirs main', 'git merge --squash main', 'git merge main other-branch', 'git merge -s ours main', 'git merge -q main', 'git merge --no-verify main', 'git merge refs/heads/main', 'git merge'])
     expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
-  for (const c of ['git merge main other-branch', 'git merge --squash main', 'git merge -s ours main', 'git merge', 'git checkout main', 'git rebase HEAD main', 'git branch -f main'])
-    expect([c, typeof gitWriteIn(c, 'worker')]).toEqual([c, c === 'git merge' ? 'undefined' : 'string'])
+  for (const c of ['git checkout main', 'git switch main', 'git push origin main', 'git rebase HEAD main', 'git branch -f main'])
+    expect([c, typeof gitWriteIn(c, 'worker')]).toEqual([c, 'string'])
 })
 
 test('T-1062, T-1501: the worker list refuses the same commands in the hook guard and in the Node rules, and allows the rest', () => {

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="540" viewBox="0 0 740 540" role="img" aria-label="The loop of the org-reflection scout, drawn as a circle of four steps. Evidence: the tasks, the reports and the evidence log. Hypothesis: a pattern and a prediction. Change: a role, a scout or a setting, made only after your yes. Measure: the next runs check the number. Then the loop starts again with new evidence. In the middle: the org-reflection scout, which reads only and changes nothing.">
+<title>The org-reflection loop: evidence, hypothesis, change, measure</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#8b9bb4"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; }
+.c { font-size: 19px; font-weight: 700; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.l { fill: none; stroke: #8b9bb4; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="538" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<!-- top: Evidence -->
+<rect class="b" x="260" y="34" width="220" height="92" rx="12"/>
+<text x="370" y="63" text-anchor="middle" class="t">Evidence</text>
+<text x="370" y="85" text-anchor="middle" class="s">tasks, reports,</text>
+<text x="370" y="105" text-anchor="middle" class="s">the evidence log</text>
+
+<!-- right: Hypothesis -->
+<rect class="b" x="490" y="224" width="220" height="92" rx="12"/>
+<text x="600" y="253" text-anchor="middle" class="t">Hypothesis</text>
+<text x="600" y="275" text-anchor="middle" class="s">a pattern and</text>
+<text x="600" y="295" text-anchor="middle" class="s">a prediction</text>
+
+<!-- bottom: Change -->
+<rect class="b" x="260" y="414" width="220" height="92" rx="12"/>
+<text x="370" y="443" text-anchor="middle" class="t">Change</text>
+<text x="370" y="465" text-anchor="middle" class="s">a role, a scout or a setting</text>
+<text x="370" y="485" text-anchor="middle" class="s">only after your yes</text>
+
+<!-- left: Measure -->
+<rect class="b" x="30" y="224" width="220" height="92" rx="12"/>
+<text x="140" y="253" text-anchor="middle" class="t">Measure</text>
+<text x="140" y="275" text-anchor="middle" class="s">the next runs</text>
+<text x="140" y="295" text-anchor="middle" class="s">check the number</text>
+
+<!-- the loop, clockwise -->
+<path class="l" d="M480 80 A120 141 0 0 1 600 221" marker-end="url(#a)"/>
+<path class="l" d="M600 316 A117 144 0 0 1 483 460" marker-end="url(#a)"/>
+<path class="l" d="M260 460 A120 141 0 0 1 140 319" marker-end="url(#a)"/>
+<path class="l" d="M140 224 A117 144 0 0 1 257 80" marker-end="url(#a)"/>
+
+<!-- middle -->
+<text x="370" y="266" text-anchor="middle" class="c">org-reflection scout</text>
+<text x="370" y="290" text-anchor="middle" class="g">reads only, changes nothing</text>
+</svg>
