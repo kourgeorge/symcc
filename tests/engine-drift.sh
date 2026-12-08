@@ -16,13 +16,13 @@ for f in $(find "$tmp/hooks/claude" "$tmp/hooks/opencode" "$tmp/hosts/node" "$tm
 done
 # and a host starts to use an engine name hooks/engine.ts does not list: in each host folder the script reads (T-1556:
 # hosts/vscode/ and hooks/copilot/ too), one more in a host's tests/ folder (not read), and one through `export *`
-# (a shape the script can't read, so it says so). hooks/claude/, hosts/node/ and hooks/copilot/ may import the engine
-# only through hooks/engine.ts (T-1559, T-1557, checked below): a name they import from there counts as imported, and
-# one hooks/engine.ts lacks is noted.
+# (a shape the script can't read, so it says so). hooks/claude/, hosts/node/, hooks/copilot/ and hosts/vscode/ (outside
+# extension/) may import the engine only through hooks/engine.ts (T-1559, T-1557, T-1560, checked below): a name they
+# import from there counts as imported, and one hooks/engine.ts lacks is noted.
 mkdir -p "$tmp/hooks/claude" "$tmp/hooks/opencode" "$tmp/hosts/vscode/tests" "$tmp/hooks/copilot" "$tmp/hosts/node"
 printf "import { notListedAnywhereT645 } from '../app/state'\n" > "$tmp/hooks/opencode/drift-probe.ts"
 printf "import { S } from '../engine'\n" > "$tmp/hooks/claude/engine-probe.ts"
-printf "import {\n  notListedVscodeT1556,\n} from '../../hooks/app/state'\n" > "$tmp/hosts/vscode/drift-probe.ts"
+printf "import {\n  notListedVscodeT1556,\n} from '../../hooks/engine'\n" > "$tmp/hosts/vscode/drift-probe.ts"
 printf "import type { NotListedCopilotT1556 } from '../engine'\n" > "$tmp/hooks/copilot/drift-probe.ts"
 printf "import { notListedTestT1556 } from '../../../hooks/app/state'\n" > "$tmp/hosts/vscode/tests/drift-probe.ts"
 printf "export * from '../app/state'\n" > "$tmp/hooks/opencode/drift-shape.ts"
@@ -51,8 +51,18 @@ for p in "hosts/node/direct-probe.ts:../../hooks/app/state" "hooks/copilot/direc
   has "$f imports hooks/app/state directly" || fail "no reason for the direct import in $f: $(cat "$tmp/out.txt")"
   rm "$tmp/$f"
 done
+# T-1560: so does a VS Code/Cursor host file (serve's side of hosts/vscode/), over several lines too
+printf "import {\n  S,\n} from '../../hooks/app/state'\n" > "$tmp/hosts/vscode/direct-probe.ts"
+"$js" "$tmp/tests/engine-names.mjs" "$tmp" > "$tmp/out.txt" 2>&1 && fail "a hosts/vscode/ file importing hooks/app/state directly passed"
+has 'hosts/vscode/direct-probe.ts imports hooks/app/state directly' || fail "no reason for the direct import in hosts/vscode/: $(cat "$tmp/out.txt")"
+rm "$tmp/hosts/vscode/direct-probe.ts"
+# but the extension's webview (bundled for the browser, not a host that runs the engine) may import an engine file
+mkdir -p "$tmp/hosts/vscode/extension/webview"
+printf "import { S } from '../../../../hooks/app/state'\n" > "$tmp/hosts/vscode/extension/webview/direct-probe.ts"
+"$js" "$tmp/tests/engine-names.mjs" "$tmp" > "$tmp/out.txt" 2>&1 || fail "an engine import in the extension's webview failed: $(cat "$tmp/out.txt")"
+rm "$tmp/hosts/vscode/extension/webview/direct-probe.ts"
 
 # the shape of hooks/engine.ts itself still fails
 printf "\nconst x = 1\n" >> "$tmp/hooks/engine.ts"
 "$js" "$tmp/tests/engine-names.mjs" "$tmp" >/dev/null 2>&1 && fail "a non-re-export line in hooks/engine.ts passed"
-echo "engine-drift: drift is only noted (exit 0), in every host folder; a direct engine import in hooks/claude/, hosts/node/ or hooks/copilot/ and a bad line in hooks/engine.ts still fail"
+echo "engine-drift: drift is only noted (exit 0), in every host folder; a direct engine import in hooks/claude/, hosts/node/, hooks/copilot/ or hosts/vscode/ and a bad line in hooks/engine.ts still fail"
