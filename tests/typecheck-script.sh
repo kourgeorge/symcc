@@ -141,7 +141,7 @@ printf '{ "name": "typescript", "version": "5.9.3" }\n' > node_modules/typescrip
 printf 'console.log("fake npm tsc ran")\n' > node_modules/typescript/bin/tsc
 FAKE
   chmod +x "$tmp/fakebin-npm/npm"
-  out="$(FAKE_NPM_COUNT="$tmp/npm-count" SYMCC_TS_CACHE="$tmp/tscache-npm/ts" PATH="$tmp/fakebin-npm" sh "$script" "$tmp" 2>&1)"; code=$?
+  out="$(FAKE_NPM_COUNT="$tmp/npm-count" SYMCC_TS_CACHE="$tmp/tscache-npm/ts" BUN_INSTALL= HOME="$tmp/home" PATH="$tmp/fakebin-npm" sh "$script" "$tmp" 2>&1)"; code=$?
   [ "$code" -eq 0 ] || bad "npm fallback: expected exit 0, got $code: $out"
   echo "$out" | grep -q "fake npm tsc ran" || bad "npm fallback: tsc from cache did not run: $out"
   [ "$(cat "$tmp/npm-count" 2>/dev/null || echo 0)" -eq 1 ] || bad "npm fallback: expected 1 npm call"
