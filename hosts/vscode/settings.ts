@@ -4,10 +4,8 @@
 // and from what the engine read of the role and task type files (hooks/app/def-files.ts defLists); the words and the
 // rules are the engine's.
 import { join } from 'node:path'
-import type { PaneView } from '../../hooks/app/state'
-import { SETTING_GROUPS, bestNotify, emptyBoard, groupHint, groupSettings, isFinished, mergeKinds, mergeRoles, settingChoices, settingRowValue, settingShown, settingValue, testSetsShort, viewAsBoard, type Board, type BoardTask, type KindDef, type RoleDef, type SettingInfo } from '../../hooks/board'
-import { type BrokenDef, type DefSource, brokenLabel, brokenNamed, defNamed, defSource } from '../../hooks/core/def-files'
-import { choiceNote, settingAbout } from '../../hooks/core/setting-notes'
+import type { PaneView } from '../../hooks/engine'
+import { SETTING_GROUPS, bestNotify, emptyBoard, groupHint, groupSettings, isFinished, mergeKinds, mergeRoles, settingChoices, settingRowValue, settingShown, settingValue, testSetsShort, viewAsBoard, type Board, type BoardTask, type KindDef, type RoleDef, type SettingInfo, type BrokenDef, type DefSource, brokenLabel, brokenNamed, defNamed, defSource, choiceNote, settingAbout } from '../../hooks/engine'
 import type { AgentChoice, PanelDefSource, PanelKind, PanelProject, PanelRole, PanelSafety, PanelSetting, PanelSettingGroup, PanelSettings } from './protocol'
 
 /** The role or task type files as the engine read them: symcc's own, the project's that can be used, the project's that can't (with why), and the project's folder of them (".symcc/roles"). */
