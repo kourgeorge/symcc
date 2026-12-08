@@ -7,13 +7,10 @@
 // refused before it runs.
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import type { FileTouch, Host } from '../../hooks/host'
+import type { FileTouch, Host } from '../../hooks/engine'
 import { preToolUse } from '../../hooks/copilot/guard'
 import { realPathOf } from '../../hooks/opencode/guard'
-import { toolCall, toolCheck, toolCheckFailed } from '../../hooks/app/symcc'
-import { useName } from '../../hooks/app/state'
-import { normalPath, isAbsolute } from '../../hooks/app/store'
-import { shQuote } from '../../hooks/core/text'
+import { toolCall, toolCheck, toolCheckFailed, useName, normalPath, isAbsolute, shQuote } from '../../hooks/engine'
 import type { SdkToolCall, SdkToolGuard } from './sdk'
 
 /** symcc's guard for one of GitHub Copilot's agents: the Copilot CLI host's preToolUse, its answer in the Sdk's words. */

@@ -23,8 +23,7 @@ import { constants } from 'node:fs'
 import { access, appendFile, mkdir, readFile, realpath, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { PLAIN_MARKER } from '../../hooks/app/worktree'
-import { shellQuote, shQuote } from '../../hooks/core/text'
+import { PLAIN_MARKER, shellQuote, shQuote } from '../../hooks/engine'
 
 /** Where a worker's folder and its git data are, all as real paths (no link on the way): bwrap can't open a path through a link, and macOS matches real paths. */
 export type Places = {
