@@ -69,6 +69,17 @@ export function pauseRefusal(t: BoardTask): string {
   }
 }
 
+/** T-1578: only a to-do or running task (or one that waits on the lead's own question) can be made to wait for the owner. */
+export function canAsk(t: BoardTask): boolean {
+  return t.status === 'todo' || t.status === 'doing' || (t.status === 'waiting' && t.ask?.by === 'lead')
+}
+
+/** Why the ask tool refuses a task that canAsk says no to (a one-line answer). */
+export function askRefusal(t: BoardTask): string {
+  if (t.status === 'review') return `${t.id} is ready for review; approve or reject it, or ask the owner in the chat with the pop-up's header set to ${t.id}`
+  return `${t.id} is ${t.status}; ask the owner in the chat (a pop-up with header ${t.id}) — nothing changed`
+}
+
 export function taskActions(t: BoardTask, ctx: TaskActionCtx = {}): TaskAction[] {
   const s = t.status
   const open = !isFinished(t)
