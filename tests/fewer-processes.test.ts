@@ -111,9 +111,9 @@ function changeWorld(mvFails = false) {
 test('T-1463: one change runs no sh: ln, rm (temp), mv, rm (lock)', async () => {
   S.root = ROOT
   const { host, files, calls, lock, board } = changeWorld()
-  await change(host, b => b) // the first one also runs a one-time start-up probe
+  await change(host, b => ({ ...b, name: 'one' })) // the first one also runs a one-time start-up probe
   calls.length = 0
-  await change(host, b => b)
+  await change(host, b => ({ ...b, name: 'two' }))
   expect(calls.some(c => c[0] === 'sh')).toBe(false)
   expect(calls.filter(c => c[0] !== 'git').map(c => c[0])).toEqual(['ln', 'rm', 'mv', 'rm'])
   expect(calls[1]![2]!.includes('.tmp')).toBe(true)
@@ -121,6 +121,32 @@ test('T-1463: one change runs no sh: ln, rm (temp), mv, rm (lock)', async () => 
   expect([...files.keys()].some(k => k.includes('.tmp'))).toBe(false)
   expect(files.has(lock)).toBe(false)
   expect(files.has(board)).toBe(true)
+})
+
+test('T-1563: a change that leaves the board the same writes nothing and returns the value', async () => {
+  S.root = ROOT
+  const { host, files, board, calls } = changeWorld()
+  await change(host, b => addTask(b, { title: 'a', origin: { why: 'w' } }, new Date().toISOString())[0])
+  const text = files.get(board)
+  calls.length = 0
+  const v = await change(host, b => [b, 42] as [typeof b, number])
+  expect(v).toBe(42)
+  expect(calls.some(c => c[0] === 'mv')).toBe(false)
+  expect(files.get(board)).toBe(text)
+})
+
+test('T-1563: a change that edits the board in place still writes', async () => {
+  S.root = ROOT
+  const { host, files, board, calls } = changeWorld()
+  await change(host, b => addTask(b, { title: 'a', origin: { why: 'w' } }, new Date().toISOString())[0])
+  const text = files.get(board)
+  calls.length = 0
+  await change(host, b => {
+    b.name = 'renamed in place'
+    return b
+  })
+  expect(calls.some(c => c[0] === 'mv')).toBe(true)
+  expect(files.get(board) === text).toBe(false)
 })
 
 test('T-1446: a failed rename leaves the board, reports the error and the normal release drops the lock', async () => {

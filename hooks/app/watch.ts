@@ -135,7 +135,7 @@ export async function sendBackIdle(host: Host, agents: HostAgent[]) {
       back.push(t)
       return backToTodo(t, t.live?.checking ? 'restarted: its test and merge stopped before the end (the plugin reloaded)' : 'restarted: the old worker has ended', now())
     }),
-  }))
+  }), true) // T-1563: always saved, so a failed save stops here (before mergeAgain), even if nothing changed
   for (const t of again) {
     if (finishing.has(t.id)) continue
     finishing.add(t.id)

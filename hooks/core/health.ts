@@ -4,8 +4,8 @@
 // lead only about findings it has not told before (see newFindings).
 //
 // The rules, kept simple on purpose:
-// 1. Stuck: a todo or backlog task waits on (after) a task that was dropped, failed or is not on
-//    the board (and was not archived as done), so it would wait forever. Or tasks wait on each
+// 1. Stuck: a todo or backlog task waits on (after) a task that was dropped, failed, paused, is in the
+//    backlog (a backlog task may wait on one) or is not on the board (and was not archived as done), so it would wait forever. Or tasks wait on each
 //    other in a loop (T-1 after T-2 after T-1).
 // 2. Starving: a todo task that could start, or waits only on tasks added after it, and either
 //    its after list was changed STARVE_AFTER_CHANGES or more times (timeline lines "waits on
@@ -28,6 +28,7 @@ import { asBlockers, blockerFiles, find, intoOf, isFinished, waitsForFiles } fro
 import { AFTER_CHANGED, ranNow } from './timeline'
 import { fixWays } from './review'
 import { num } from './text'
+import { BLOCKING_STATES } from './search'
 import { ready } from './task'
 
 export const STARVE_AFTER_CHANGES = 3
@@ -74,19 +75,28 @@ export function shareFiles(a: readonly string[], b: readonly string[]): boolean 
 /** How many times task `t`'s after list was changed, by its timeline lines. */
 export const afterChanges = (t: Pick<BoardTask, 'timeline'>) => (t.timeline ?? []).filter(l => l.text.startsWith(AFTER_CHANGED)).length
 
+/** What is wrong with one of `t`'s after tasks `a`, as a finding, or undefined when it is fine (see BLOCKING_STATES). */
+function blockedBy(b: Board, t: BoardTask, a: string): HealthFinding | undefined {
+  const d = find(b, a)
+  if (!d) {
+    if ((b.archived_done ?? []).includes(a)) return undefined
+    return finding(b, 'stuck', [t.id, a], `${t.id} waits on ${a}, which is not on the board — it will never start`, `remove ${a} from ${t.id}'s after, or drop ${t.id}`)
+  }
+  if (!BLOCKING_STATES.includes(d.status)) return undefined
+  const ids = [t.id, d.id]
+  if (d.status === 'dropped') return finding(b, 'stuck', ids, `${t.id} waits on ${d.id}, which was dropped — it will never start`, `remove ${d.id} from ${t.id}'s after, or drop ${t.id}`)
+  if (d.status === 'failed') return finding(b, 'stuck', ids, `${t.id} waits on ${d.id}, which failed — it won't start until ${d.id} is retried and done`, `retry ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`)
+  if (d.status === 'paused') return finding(b, 'stuck', ids, `${t.id} waits on ${d.id}, which is paused — it won't start until ${d.id} is resumed and done`, `resume ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`)
+  if (t.status === 'backlog') return undefined // a backlog task waiting on a backlog task is fine
+  return finding(b, 'stuck', ids, `${t.id} waits on ${d.id}, which is in the backlog — it won't start until ${d.id} is moved to todo and done`, `move ${d.id} to todo, take it out of ${t.id}'s after, or put ${t.id} in the backlog too`)
+}
+
 function stuck(b: Board): HealthFinding[] {
   const out: HealthFinding[] = []
   for (const t of b.tasks.filter(x => WAITS.includes(x.status)).sort(byId)) {
     for (const a of t.after) {
-      const d = find(b, a)
-      if (!d) {
-        if ((b.archived_done ?? []).includes(a)) continue
-        out.push(finding(b, 'stuck', [t.id, a], `${t.id} waits on ${a}, which is not on the board — it will never start`, `remove ${a} from ${t.id}'s after, or drop ${t.id}`))
-      } else if (d.status === 'dropped') {
-        out.push(finding(b, 'stuck', [t.id, d.id], `${t.id} waits on ${d.id}, which was dropped — it will never start`, `remove ${d.id} from ${t.id}'s after, or drop ${t.id}`))
-      } else if (d.status === 'failed') {
-        out.push(finding(b, 'stuck', [t.id, d.id], `${t.id} waits on ${d.id}, which failed — it won't start until ${d.id} is retried and done`, `retry ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`))
-      }
+      const f = blockedBy(b, t, a)
+      if (f) out.push(f)
     }
   }
   return out
@@ -157,7 +167,7 @@ function starving(b: Board, nowMs: number): HealthFinding[] {
   const next = aboutToStart(b)
   for (const t of b.tasks.filter(x => x.status === 'todo').sort(byId)) {
     const blockers = t.after.map(a => find(b, a)).filter((d): d is BoardTask => !!d && d.status !== 'done')
-    if (t.after.some(a => !find(b, a) && !(b.archived_done ?? []).includes(a))) continue // that is "stuck"
+    if (t.after.some(a => blockedBy(b, t, a))) continue // that is "stuck"
     if (!blockers.every(d => num(d.id) > num(t.id))) continue // it waits on an older task: fair
     const changes = afterChanges(t)
     // its wait counts from when it last moved to todo (blocked) or became ready (could start); just ready, or about to start, is fine

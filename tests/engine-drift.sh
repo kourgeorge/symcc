@@ -11,18 +11,30 @@ if command -v node >/dev/null 2>&1; then js=node; else js=bun; fi
 fail() { echo "engine-drift: $1" >&2; exit 1; }
 
 # hosts stop using engine names: every host file on the copy is emptied (so it holds whatever names they use today)
-for f in $(find "$tmp/hooks/claude" "$tmp/hooks/opencode" "$tmp/hosts/node" "$tmp/opencode" -type f \( -name '*.ts' -o -name '*.tsx' \) 2>/dev/null) "$tmp/hooks/register.tsx"; do
+for f in $(find "$tmp/hooks/claude" "$tmp/hooks/opencode" "$tmp/hosts/node" "$tmp/opencode" "$tmp/hosts/vscode" "$tmp/hooks/copilot" -type f \( -name '*.ts' -o -name '*.tsx' \) -not -path '*/node_modules/*' 2>/dev/null) "$tmp/hooks/register.tsx"; do
   case "$f" in */board-view.ts|*/board-view-*.ts) ;; *) [ -f "$f" ] && : > "$f" ;; esac
 done
-# and a host starts to use an engine name hooks/engine.ts does not list
-mkdir -p "$tmp/hooks/claude"
+# and a host starts to use an engine name hooks/engine.ts does not list: in each host folder the script reads (T-1556:
+# hosts/vscode/ and hooks/copilot/ too), one more in a host's tests/ folder (not read), and one through `export *`
+# (a shape the script can't read, so it says so)
+mkdir -p "$tmp/hooks/claude" "$tmp/hosts/vscode/tests" "$tmp/hooks/copilot"
 printf "import { notListedAnywhereT645 } from '../app/state'\n" > "$tmp/hooks/claude/drift-probe.ts"
+printf "import {\n  notListedVscodeT1556,\n} from '../../hooks/app/state'\n" > "$tmp/hosts/vscode/drift-probe.ts"
+printf "import type { NotListedCopilotT1556 } from '../app/state'\n" > "$tmp/hooks/copilot/drift-probe.ts"
+printf "import { notListedTestT1556 } from '../../../hooks/app/state'\n" > "$tmp/hosts/vscode/tests/drift-probe.ts"
+printf "export * from '../app/state'\n" > "$tmp/hooks/claude/drift-shape.ts"
 
-out=$("$js" "$tmp/tests/engine-names.mjs" "$tmp" 2>&1) || fail "engine-names failed on drift (it must only note it): $out"
-echo "$out" | grep -q 'is missing notListedAnywhereT645' || fail "no note for the new host import: $out"
-echo "$out" | grep -q 'which no host imports any more' || fail "no note for the dropped host import: $out"
+# the notes go to a file: with every host emptied they are long, and `echo | grep -q` would break the pipe
+"$js" "$tmp/tests/engine-names.mjs" "$tmp" > "$tmp/out.txt" 2>&1 || fail "engine-names failed on drift (it must only note it): $(cat "$tmp/out.txt")"
+has() { grep -q "$1" "$tmp/out.txt"; }
+has 'is missing notListedAnywhereT645' || fail "no note for the new host import"
+has 'is missing notListedVscodeT1556' || fail "no note for the new hosts/vscode/ import"
+has 'is missing NotListedCopilotT1556' || fail "no note for the new hooks/copilot/ import"
+has 'notListedTestT1556' && fail "a host's tests/ folder was read: $(grep notListedTestT1556 "$tmp/out.txt")"
+has "drift-shape.ts reaches hooks/app/state in a way this script can't read" || fail "no note for an import shape the script can't read"
+has 'which no host imports any more' || fail "no note for the dropped host import"
 
 # the shape of hooks/engine.ts itself still fails
 printf "\nconst x = 1\n" >> "$tmp/hooks/engine.ts"
 "$js" "$tmp/tests/engine-names.mjs" "$tmp" >/dev/null 2>&1 && fail "a non-re-export line in hooks/engine.ts passed"
-echo "engine-drift: drift is only noted (exit 0); a bad line in hooks/engine.ts still fails"
+echo "engine-drift: drift is only noted (exit 0), in every host folder; a bad line in hooks/engine.ts still fails"
