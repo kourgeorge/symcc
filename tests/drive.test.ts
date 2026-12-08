@@ -270,3 +270,31 @@ test('when the session that asked for the board ends, its request is dropped and
   expect(await claimLead(w.host)).toBe(true)
   expect(parseLead(w.files.get(w.lead)!)?.session).toBe('a')
 })
+
+test('T-1563: a claim on a board with nothing to reset writes no board.json (no temp file, no mv of it); a task to reset still does', async () => {
+  S.root = ROOT
+  S.me = 'b'
+  S.driving = false
+  const w = world('b')
+  const board = `${ROOT}/${S.N.boardFile}`
+  await saveBoard(w.host, addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Idle', files: ['src/'] }, T)[0])
+  const text = w.files.get(board)
+  const run = w.host.run
+  const boardMoves: string[][] = []
+  w.host.run = async (argv, o) => {
+    if (argv[0] === 'mv' && argv.some(a => a === board)) boardMoves.push([...argv])
+    return run(argv, o)
+  }
+  expect(await claimLead(w.host, true)).toBe(true)
+  expect(boardMoves.length).toBe(0)
+  expect(w.files.get(board)).toBe(text)
+  // a task another dead session left "doing" goes back to todo: that is a real change and is written
+  S.driving = false
+  const [b1] = [patchTask(addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Work', files: ['src/'] }, T)[0], 'T-1', { status: 'doing', live: { session: 'a' }, attempts: 1, runs: startRun(undefined, T) }, T)]
+  await saveBoard(w.host, b1)
+  w.files.set(w.lead, leadText('a', Date.now() - LEAD_STALE_MS - 1))
+  boardMoves.length = 0
+  expect(await claimLead(w.host, true)).toBe(true)
+  expect(boardMoves.length).toBe(1)
+  expect((JSON.parse(w.files.get(board)!) as Board).tasks[0]!.status).toBe('todo')
+})
