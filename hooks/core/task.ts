@@ -239,7 +239,7 @@ export const middleCut = (s: string, max: number): string => {
 
 /**
  * T-1479: the question a task waits with after its worker's git command `command` was refused for `reason`. T-1490: a long command is cut in the middle (its start and end stay), so the
- * question keeps the folder, the reason and "Allow it?" within QUESTION_MAX_CHARS; the request keeps the whole command.
+ * question keeps the reason and "Allow it?" within QUESTION_MAX_CHARS; the request keeps the whole command.
  */
 export const gitRequestQuestion = (id: string, command: string, reason: string): string => {
   const say = (c: string) => `${id} wants to run \`${c}\`, which the guard refuses (${middleCut(reason, 200)}). Allow it?`

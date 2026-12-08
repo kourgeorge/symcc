@@ -207,9 +207,8 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   • A worker gets only its task, its folder, its allowed files and the test sets' commands.
     It can't see the board or this chat. In its own folder it may use any git that only
     changes its own branch, index and files. Everything is allowed except a forced push, any
-    git command that is not read-only and names main or master, git config writes, and the stash, worktree,
-    core.hooksPath and GIT_* settings. Where its shell starts outside its own folder, a command
-    must begin with cd <its folder>.
+    git command that is not read-only and names main or master (merging into its own branch is fine),
+    git config writes, and the stash, worktree, core.hooksPath and GIT_* settings.
   • A resumed or retried task starts over with a fresh worker.
   • A worker's edit of a file outside its list is refused and recorded as a request;
     the worker then stops. The task waits for you: ${features.panel ? `on its page press Allow (the files

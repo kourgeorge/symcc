@@ -8407,6 +8407,8 @@ test("T-1479: a change worker's refused git push is saved as a request: the work
   expect(t.timeline.at(-1)?.text).toBe('try 1: The command was refused. → worker asked to run a git command: git push origin main')
   expect(leadQueue.join('\n')).toContain('T-1 wants to run `git push origin main`')
   expect(leadQueue.join('\n')).toContain("Allow | Don't allow")
+  expect(leadQueue.join('\n')).toContain('Allow saves that exact command for this task')
+  expect(leadQueue.join('\n')).not.toContain('folder only')
   workers.clear()
 })
 
