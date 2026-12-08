@@ -15,6 +15,9 @@ import { migrateIfOld } from './migrate-data'
 /** The most archive files read (archive.json, archive-2.json, ...): far more than a project fills. */
 const MOST_ARCHIVE_FILES = 1000
 
+/** The clashing ids the lead was told about last (once per set). */
+let toldClash = ''
+
 /**
  * The archive as it is now (T-675: archive.json, then archive-2.json, archive-3.json, ... while they are there, each
  * kept under ARCHIVE_FILE_BYTES; see archiveChunks): missing is an empty archive; `broken` (the reason, `text` that
@@ -97,14 +100,34 @@ export async function archiveOld(host: Host, nowMs = Date.now(), force = false):
       return null
     }
     S.archiveBroken = ''
+    // T-1582: never replace an archived task that is a different one (same id, other created_at): it stays on the board,
+    // and next_id goes above every archived id
+    const num = (id: string) => Number(/^T-(\d+)$/.exec(id)?.[1] ?? 0)
+    const topArchived = Math.max(0, ...r.archive.tasks.map(t => num(t.id)))
+    const clash = old.filter(t => r.archive.tasks.some(a => a.id === t.id && a.created_at !== t.created_at))
+    const raised = b.next_id <= topArchived ? { ...b, next_id: topArchived + 1 } : b
+    if (clash.length) {
+      const ids = clash.map(t => t.id).join(', ')
+      if (toldClash !== ids) {
+        toldClash = ids
+        const msg = `${ids} not archived: ${clash.length > 1 ? 'those ids are' : 'that id is'} already used by other tasks in ${S.N.archiveFile}. They stay on the board.`
+        host.ui.toast(S.N.toast(msg))
+        tellLead(host, msg)
+      }
+    }
+    const old2 = old.filter(t => !clash.includes(t))
+    if (!old2.length) {
+      if (raised !== b) await writeBoard(host, b, raised)
+      return null
+    }
     try {
-      await saveArchive(host, addToArchive(r.archive, old))
+      await saveArchive(host, addToArchive(r.archive, old2))
     } catch (e) {
       host.ui.toast(S.N.toast(`old tasks were not archived: ${(e as Error).message}`))
       return null
     }
-    const { board: after, events } = await writeBoard(host, b, removeArchived(b, old))
-    return [after, old.map(t => t.id), events] as const
+    const { board: after, events } = await writeBoard(host, b, removeArchived(raised, old2))
+    return [after, old2.map(t => t.id), events] as const
   })
   if (!moved) return []
   await emitTaskEvents(host, moved[2])

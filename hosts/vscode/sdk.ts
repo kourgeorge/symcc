@@ -3,7 +3,7 @@
 // first use. It isn't bundled: its license keeps it out of symcc, so ./sdk-fetch.ts fetches it when Node can't find it.
 // The SDK asks symcc's guard before each shell command and file write of its agents through two options it reads but
 // doesn't publish (providerGuards), so the stream is watched for a command or write it ran without asking.
-import type { Host } from '../../hooks/host'
+import type { Host } from '../../hooks/engine'
 import { loadCursorSdk } from './sdk-fetch'
 import { argWords, short } from './steps'
 

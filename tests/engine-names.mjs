@@ -17,8 +17,9 @@
 //      this script can't read, so a name it uses may be missing above (T-1556).
 // It fails (exit 1) only on the shape of hooks/engine.ts itself, which host work never changes: a line that is not a
 // comment or an `export { ... } from '<engine file>'`, a renamed name, or a name exported twice. It also fails when a
-// Claude Code host file (hooks/claude/, hooks/register.tsx) reaches an engine file directly: that host imports the
-// engine only through hooks/engine.ts (T-1559).
+// Claude Code host file (hooks/claude/, hooks/register.tsx) or a VS Code/Cursor host file outside extension/ (serve's
+// side of hosts/vscode/) reaches an engine file directly: those hosts import the engine only through hooks/engine.ts
+// (T-1559, T-1560).
 // tests/engine.test.ts checks each value hooks/engine.ts exports is the same as in its source file.
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join, dirname, resolve, relative } from 'node:path'
@@ -39,8 +40,10 @@ const hosts = [...walk('hooks/claude'), ...(existsSync(join(root, 'hooks/registe
 // a module path from the root, no .ts/.tsx, no /index; is it on the engine side?
 const modOf = (file, spec) => relative(root, resolve(root, dirname(file), spec)).replace(/\.tsx?$/, '').replace(/\/index$/, '')
 const isEngine = m => /^hooks\/(app|core|process)\//.test(m) || /^hooks\/(board|name|host)$/.test(m) || /^hooks\/opencode\/board-view(-[a-z]+)?$/.test(m) || /^(types|prompts|kinds)(\/|$)/.test(m)
-// the host files that reach the engine only through hooks/engine.ts (T-1559)
-const throughEngine = file => file === 'hooks/register.tsx' || file.startsWith('hooks/claude/')
+// the host files that reach the engine only through hooks/engine.ts (T-1559), and serve's side of hosts/vscode/ (T-1560;
+// not extension/: its webview is bundled for the browser, where all of hooks/engine.ts would pull in Node code)
+const throughEngine = file => file === 'hooks/register.tsx' || file.startsWith('hooks/claude/') ||
+  (file.startsWith('hosts/vscode/') && !file.startsWith('hosts/vscode/extension/'))
 // every module name after `from`, a bare `import`, `import(` or `require(`, to find the ones STATEMENT doesn't read (note 5)
 const ANY_SPEC = /(?:\bfrom|\bimport|\brequire)[ \t]*\(?[ \t]*['"](\.[^'"]+)['"]/g
 

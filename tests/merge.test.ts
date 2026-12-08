@@ -2555,6 +2555,31 @@ test('T-1500: ask on a task that waits on the lead\'s own question replaces it; 
   expect(await runTool(w2.$, 'ask', { task: 'T-1', question: 'q?' })).toBe('T-1 now waits for the owner')
 })
 
+test('T-1578: ask on a review, backlog, paused or failed task is refused and changes nothing', async () => {
+  const cases: [string, string][] = [
+    ['review', 'T-1 is ready for review; approve or reject it, or ask the owner in the chat with the pop-up\'s header set to T-1'],
+    ['backlog', 'T-1 is backlog; ask the owner in the chat (a pop-up with header T-1) — nothing changed'],
+    ['paused', 'T-1 is paused; ask the owner in the chat (a pop-up with header T-1) — nothing changed'],
+    ['failed', 'T-1 is failed; ask the owner in the chat (a pop-up with header T-1) — nothing changed'],
+  ]
+  for (const [status, text] of cases) {
+    const w = world()
+    const [b] = boardWith('auto', [], { status: status as any })
+    await saveBoard(w.$, b)
+    const before = find(await load(w.$), 'T-1')!
+    const err = await runTool(w.$, 'ask', { task: 'T-1', question: 'q?' }).then(() => null, (e: Error) => e.message)
+    expect(err).toBe(text)
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe(status)
+    expect(t.ask).toEqual(before.ask)
+    expect(t.timeline).toEqual(before.timeline)
+  }
+  const w = world()
+  const [b] = boardWith('auto', [], { status: 'todo' })
+  await saveBoard(w.$, b)
+  expect(await runTool(w.$, 'ask', { task: 'T-1', question: 'q?' })).toBe('T-1 now waits for the owner')
+})
+
 test('T-732: ask on a to-do task writes a timeline line the stats read as waiting for you', async () => {
   const w = world()
   const [b] = boardWith('auto', [], { status: 'todo' })
@@ -2740,7 +2765,7 @@ test('T-703: a task that failed on its tests still gets a normal try after a not
 })
 
 test('T-703: a task that failed on a clash keeps its merge-main-in try through the backlog, pause and resume, drop and retry, and a question to the owner', async () => {
-  for (const moves of [[{ backlog: true }, { backlog: false }], [{ drop: true }, { retry: true }], [{ ask: true }, { answer: 'yes' }], [{ ask: true }, { retry: true }]] as const) {
+  for (const moves of [[{ backlog: true }, { backlog: false }], [{ drop: true }, { retry: true }]] as const) {
     const w = world()
     const [b] = boardWith('auto', [], { status: 'failed', note: 'conflicts with the latest main (after 2 automatic retries)', failed_on: 'clash', test_tries: 2 })
     await saveBoard(w.$, b)
