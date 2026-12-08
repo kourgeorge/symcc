@@ -6,6 +6,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ### Fixed
 - The checked-out submodule hand-back advice is now `rm -rf <path> && mkdir <path>` instead of `git submodule deinit`, so it no longer changes the owner's git config.
+- A worker may now run any `git merge` (such as `-X theirs` or `--squash`), not only five options with main; a merge only moves the worker's own branch.
 
 ## 0.7.6 (2026-12-08)
 
