@@ -4,8 +4,8 @@
 //   agent.spawn: e.permissionMode
 //   prompt.attachment of type plan_mode / plan_mode_reentry (on) and plan_mode_exit (off)
 // core/plan.ts and app/plan.ts work on plain on (true) / off (false) / says nothing (null).
-import type { Host } from '../host'
-import { seePlan } from '../app/plan'
+import { seePlan } from '../engine'
+import type { Host } from '../engine'
 
 /** A permission mode name read from an event → plan mode on (true), off (false), or not known (null). */
 export function planFromMode(mode: unknown): boolean | null {

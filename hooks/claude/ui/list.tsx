@@ -1,10 +1,8 @@
 // The board panel's Tasks view: the list of tasks by section.
-import type { SymccTask } from '../../../types'
-import { isFinished, archivedNote, archivedOf, localOffset, panelSections, SECTION_LABEL, BACKLOG_SHOWN, foldedRow, backlogMoreLabel, groupLabel, ALL_CLEAR, rowStates, rowTitle, stateText, rowMark, TITLE_ROOM, fitRow, rowExtra, listKeys, searchTasks, SEARCH_WORDS, searchLine, searchBoxHint, questionsLabel, type OwnerQuestion, ownersTurn, shownStatus, LIST_TONE } from '../../board'
-import { openDays, S } from '../../app/state'
+import { isFinished, archivedNote, archivedOf, localOffset, panelSections, SECTION_LABEL, BACKLOG_SHOWN, foldedRow, backlogMoreLabel, groupLabel, ALL_CLEAR, rowStates, rowTitle, stateText, rowMark, TITLE_ROOM, fitRow, rowExtra, listKeys, searchTasks, SEARCH_WORDS, searchLine, searchBoxHint, questionsLabel, type OwnerQuestion, ownersTurn, shownStatus, LIST_TONE, openDays, S, loadSearchParts, searchMore } from '../../engine'
+import type { SymccTask } from '../../engine'
 import { type $, panelValues } from '../panel'
 import { claudeHost } from '../host'
-import { loadSearchParts, searchMore } from '../../app/search-parts'
 import type { PaneParts } from './parts'
 import { row } from './arrows'
 

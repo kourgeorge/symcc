@@ -4,9 +4,8 @@
 // The loader lets read and update take only an atom written in the same file, so they are only reached through
 // panelValues below.
 import { type EngineInterface, atom, read, update } from 'claude-code'
-import type { SymccView } from '../../types'
-import type { PanelValues } from '../host'
-import { slimView, slimViewStep, trimNote, VIEW_MAX_CHARS, VIEW_TARGET_CHARS } from '../core/view-slim'
+import { slimView, slimViewStep, trimNote, VIEW_MAX_CHARS, VIEW_TARGET_CHARS } from '../engine'
+import type { SymccView, PanelValues } from '../engine'
 export { slimView, VIEW_MAX_CHARS, VIEW_TARGET_CHARS }
 
 /** Claude Code's `$`, as one hook hands it to the plugin. */

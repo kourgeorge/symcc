@@ -2,7 +2,7 @@
 // its columns in Boxes, nothing cut with "…" (a long command wraps under itself), the name a link that opens the set; each
 // group (the board, then each project) has its "New test set" and "Edit as JSON" links. A set's page has one labelled box per
 // part, a Save Button, Cancel and Delete links (Delete asks inline); a refused value shows under its box. No key hints.
-import { S } from '../../app/state'
+import { S, TABLE_GAP, type TestSetField, TEST_SET_FIELDS, TEST_SET_FIELD_LABEL, TEST_SET_FIELD_HELP, TEST_SETS_ABOUT, TEST_SETS_HEADS, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT, testSetGroups, testSetsCountText, testSetsLayout, testSetId, deleteTestSetAsk, testSetsView, openTestSet, startNewTestSet, startRawTestSets, closeTestSetPage, saveTestSetPage, deleteOpenTestSet, saveRawTestSets, resetTestSetsView } from '../../engine'
 import { type $ } from '../panel'
 import type { PaneParts } from './parts'
 import { claudeHost } from '../host'
@@ -10,12 +10,6 @@ import { row } from './arrows'
 import { vsRowRoom } from './vscode-list'
 import { vsFooter, vsHref, vsLink, mdLink } from './vscode'
 import { vsSimplePageHeader } from './page-header'
-import { TABLE_GAP } from '../../core/def-table'
-import {
-  type TestSetField, TEST_SET_FIELDS, TEST_SET_FIELD_LABEL, TEST_SET_FIELD_HELP, TEST_SETS_ABOUT, TEST_SETS_HEADS, TEST_SETS_TITLE, NEW_TEST_SET_TEXT, RAW_TEST_SETS_TEXT, NO_TEST_SETS_TEXT,
-  testSetGroups, testSetsCountText, testSetsLayout, testSetId, deleteTestSetAsk,
-} from '../../core/test-sets-page'
-import { testSetsView, openTestSet, startNewTestSet, startRawTestSets, closeTestSetPage, saveTestSetPage, deleteOpenTestSet, saveRawTestSets, resetTestSetsView } from '../../app/test-sets'
 
 /** The Test sets page in VS Code: the table, or one set's page, a new set's page or the JSON box. */
 export function testSetsPageVs($: $, pane: PaneParts) {

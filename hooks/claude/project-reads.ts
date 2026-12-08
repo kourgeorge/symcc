@@ -2,7 +2,7 @@
 // folder) is allowed without a permission prompt, for a scout, worker or checker; edits there stay refused (T-1198).
 // T-1211: each path is judged by where it really leads (symbolic links followed), so a link in a project repo that
 // points elsewhere (say to ~/.ssh) gets no automatic allow.
-import { realPathOf, type PathLookup } from '../core/path-guard'
+import { realPathOf, type PathLookup } from '../engine'
 
 /** Whether clean absolute `p` is `root` or inside it. */
 const under = (p: string, root: string) => root !== '' && (p === root || p.startsWith(`${root}/`))
