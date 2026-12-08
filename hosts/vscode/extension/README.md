@@ -125,7 +125,8 @@ The extension's own settings are in the editor's Settings too:
 
 | Setting | What it does |
 | --- | --- |
-| `symcc.agents` | Whose agents run the lead and the workers: `cursor` (default) or `copilot`. |
+| `symcc.agents` | Whose agents run the lead chat, and workers when `symcc.workerAgents` is empty: `cursor` (default) or `copilot`. |
+| `symcc.workerAgents` | Whose agents run workers, checkers and scouts whose role or scout names none: `cursor` or `copilot` (empty: same as `symcc.agents`). |
 | `symcc.leadModel`, `symcc.workerModel` | The models to use (empty: the agents' default). |
 | `symcc.source` | The harness whose symcc runs: `auto` (default: the newest that fits, from any), `claude-code`, `copilot-cli` or `opencode`. |
 | `symcc.pluginPath` | The symcc folder to run, instead of the one `symcc.source` picks. |

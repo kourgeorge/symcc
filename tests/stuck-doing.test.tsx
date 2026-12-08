@@ -218,6 +218,11 @@ test('a worker stopped on purpose (pause) does not make the regular check send i
   w.files.set(LEAD, JSON.stringify({ session: 's1', heartbeat: T0 - 1000 }) + '\n')
   await start($, w)
   expect(w.task('T-1').status).toBe('doing')
+  // the test kit drops a hook held past 10 s of real time, and two minutes of the fake clock take seconds on a busy
+  // machine: the clock goes to just before the regular check at 2:00 first, so the slow stop is held only across it
+  await w.clock.advance(2 * 60_000 - 5_000)
+  await w.clock.settle()
+  expect(w.task('T-1').status).toBe('doing')
   // the message telling w1 to stop is slow: the pause waits for it
   let release = () => {}
   gate.wait = new Promise<void>(r => (release = r))
@@ -225,7 +230,7 @@ test('a worker stopped on purpose (pause) does not make the regular check send i
   await w.clock.settle()
   expect(w.sent).toEqual(['w1'])
   // meanwhile the regular check runs (w1 is stopped and no longer tracked; T-1 is still "doing")
-  await w.clock.advance(2 * 60_000)
+  await w.clock.advance(5_000)
   await w.clock.settle()
   expect(w.task('T-1').status).toBe('doing')
   release()

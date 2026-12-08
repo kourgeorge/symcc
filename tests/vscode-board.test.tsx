@@ -2,7 +2,7 @@
 // terminal and the desktop it draws exactly as before (board-snapshot.ts holds the trees captured before the change).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { PANE, BOARD_TASKS, BOARD_VIEW, T0, seedBoard, drawnData, changedTree } from './board-fixture'
+import { PANE, BOARD_TASKS, BOARD_VIEW, T0, seedBoard, drawnData, changedTree, localAdded } from './board-fixture'
 import { BEFORE, BEFORE_DROPPED } from './board-snapshot'
 import { plainLabel } from '../hooks/claude/ui/surface'
 import { shortTests, logoWidthFor, twoLines, MORE, vsHref, mdText, mdLink, VS_LABEL_W } from '../hooks/claude/ui/vscode'
@@ -59,7 +59,7 @@ test('the board on the terminal, the desktop and mobile draws exactly as before 
     }
     const ui = await $.ui.mount({ ...PANE, surface })
     await ui.press({ key: 'T-405' })
-    expect(drawnData(await ui.drawn())).toEqual(BEFORE[`${surface} task`])
+    expect(drawnData(await ui.drawn())).toEqual(localAdded(BEFORE[`${surface} task`], BOARD_TASKS.find(t => t.id === 'T-405')!))
     await ui.press({ key: 'back' })
     await ui.press({ key: 'tab-scouts' })
     expect(drawnData(await ui.drawn())).toEqual(BEFORE[`${surface} scouts`])
@@ -125,6 +125,15 @@ test("drawNow: the host clock's time; the computer's when the host can't answer 
 
 test('changedTree throws when the text to change is not in the tree', () => {
   expect(() => changedTree(BEFORE['terminal 50'], [['no such text anywhere', 'x']])).toThrow('is not in the tree')
+})
+
+test('localAdded replaces Added: lines for the host locale/timezone and throws when missing', () => {
+  const t405 = BOARD_TASKS.find(t => t.id === 'T-405')!
+  expect(() => localAdded(BEFORE['terminal 50'], t405)).toThrow('"Added:" row is not in the tree')
+  const updated = localAdded(BEFORE['desktop task'], t405)
+  const serialized = JSON.stringify(updated)
+  expect(serialized).toContain('"weight":"semibold"')
+  expect(updated).not.toEqual(localAdded(BEFORE['desktop task'], { ...t405, created_at: new Date(T0 - 7_200_000).toISOString() }))
 })
 
 test('in VS Code the Tasks page shows whole titles, status colors on the marks, buttons and no key hints', async ($, on) => {

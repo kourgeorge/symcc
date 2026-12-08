@@ -94,7 +94,7 @@ async function runCheckerOn($: Host, t: SymccTask, b: Board, dir: string, stop: 
       const name = checkerName(S.N.name, t.id)
       startingCheckers.set(t.id, new Set((await Promise.resolve().then(() => $.agents.list()).catch(() => [])).filter(a => a.name === name).map(a => a.id)))
       // queued: it starts at the next turn's start or end, where Claude Code keeps symcc's hooks (see starts.ts)
-      const spawned = await startAgent($, { kind: 'checker', prompt, name, description: `${S.N.name} checker for ${t.id}`, cwd: dir, ...(role?.model ? { model: role.model } : {}) })
+      const spawned = await startAgent($, { kind: 'checker', prompt, name, description: `${S.N.name} checker for ${t.id}`, cwd: dir, ...(role?.agents ? { agents: role.agents } : {}), ...(role?.model ? { model: role.model } : {}) })
       if (!spawned.agentId) throw new Error('the checker did not start')
       agentId = spawned.agentId
     } catch (err) {

@@ -15,7 +15,7 @@ import { copilotInference, modelKey, modelOf, providerModelInfos, providersOn, t
 import type { ModelsConfig, Provider } from './contract'
 import { scrubbed } from './models-config'
 import { NewAgentNeeded, type Sdk, type SdkAgent, type SdkAgentOptions, type SdkModel, type SdkModelInfo, type SdkRun, type SdkRunResult, type SdkSendOptions, type SdkStep, type SdkToolGuard, type SdkUsage } from './sdk'
-import { argWords, short } from './steps'
+import { TURN_START, argWords, short } from './steps'
 
 export { copilotModels, type CopilotModel }
 
@@ -63,7 +63,7 @@ export type CopilotSession = {
   abort: () => Promise<void>
   setModel: (model: string, o?: { reasoningEffort?: string }) => Promise<void>
   disconnect: () => Promise<void>
-  rpc: { timeline: { compact: () => Promise<{ success: boolean; summaryContent?: string }> } }
+  rpc?: { timeline?: { compact?: () => Promise<{ success: boolean; summaryContent?: string; error?: unknown }> } }
 }
 
 export type CopilotClient = {
@@ -215,13 +215,18 @@ function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: 
       const step = (s: SdkStep) => so?.onStep?.(s)
       const usage: SdkUsage = {}
       const tools = new Map<string, { tool: string; args: string }>()
-      const streamed = new Set<string>()
+      const streamedMessages = new Set<string>()
+      const streamedReasonings = new Set<string>()
+      let pendingMessage = ''
+      let pendingReasoning = ''
       let answer = ''
       let error: string | undefined
+      let failed: string | undefined
       let live = true
       let finish!: (r: SdkRunResult) => void
       const ended = new Promise<SdkRunResult>(r => (finish = r))
       const off = session.on(e => {
+        if (!live) return
         const d = e.data ?? {}
         if (e.type === 'assistant.usage') {
           usage.inputTokens = (usage.inputTokens ?? 0) + count(d.inputTokens)
@@ -232,17 +237,39 @@ function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: 
         }
         if (e.agentId) return
         // what the agent says and thinks streams a few words at a time; a message that didn't stream comes whole
-        if (e.type === 'assistant.message_delta' || e.type === 'assistant.reasoning_delta') {
-          streamed.add(text(d.messageId) || text(d.reasoningId))
+        if (e.type === 'assistant.message_delta') {
+          const id = text(d.messageId)
           const t = text(d.deltaContent)
-          if (t) step({ kind: e.type === 'assistant.message_delta' ? 'text' : 'thinking', text: t })
+          if (t) {
+            if (id) streamedMessages.add(id)
+            if (t.trim()) failed = undefined
+            pendingMessage += t
+            step({ kind: 'text', text: t })
+          }
+        } else if (e.type === 'assistant.reasoning_delta') {
+          const id = text(d.reasoningId)
+          const t = text(d.deltaContent)
+          if (t) {
+            if (id) streamedReasonings.add(id)
+            pendingReasoning += t
+            step({ kind: 'thinking', text: t })
+          }
         } else if (e.type === 'assistant.message') {
+          const id = text(d.messageId)
           const t = text(d.content)
-          if (t.trim()) answer = t
-          if (t && !streamed.has(text(d.messageId))) step({ kind: 'text', text: t })
+          if (t.trim()) {
+            answer = t
+            failed = undefined
+          }
+          const already = (!!id && streamedMessages.has(id)) || (!!pendingMessage && pendingMessage.trim() === t.trim())
+          if (t && !already) step({ kind: 'text', text: t })
+          if (t || (id && streamedMessages.has(id))) pendingMessage = ''
         } else if (e.type === 'assistant.reasoning') {
+          const id = text(d.reasoningId)
           const t = text(d.content)
-          if (t && !streamed.has(text(d.reasoningId))) step({ kind: 'thinking', text: t })
+          const already = (!!id && streamedReasonings.has(id)) || (!!pendingReasoning && pendingReasoning.trim() === t.trim())
+          if (t && !already) step({ kind: 'thinking', text: t })
+          if (t || (id && streamedReasonings.has(id))) pendingReasoning = ''
         } else if (e.type === 'tool.execution_start') {
           const call = { tool: text(d.toolName) || 'tool', args: short(argWords(d.arguments), 400) }
           tools.set(text(d.toolCallId), call)
@@ -253,8 +280,11 @@ function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: 
           const why = failed ? text((d.error as { message?: unknown } | undefined)?.message) : ''
           step({ kind: 'tool', tool: call.tool, callId: text(d.toolCallId), status: failed ? 'error' : 'completed', text: call.args + (why ? ` → ${short(why, 300)}` : '') })
         } else if (e.type === 'session.error') {
-          const said = text(d.message) || 'Copilot failed'
+          const raw = text(d.message) || text((d.error as { message?: unknown } | undefined)?.message) || text(d.error) || text(d.errorType) || 'Copilot failed'
+          const kind = text(d.errorType) || text((d.error as { code?: unknown } | undefined)?.code) || text(d.code)
+          const said = kind && !raw.toLowerCase().includes(kind.toLowerCase()) && /context|token|length/i.test(kind) ? `${kind}: ${raw}` : raw
           error = mine ? mine.scrub(said) : said
+          failed = error
           step({ kind: 'status', text: `error: ${error}` })
         } else if (e.type === 'session.compaction_start') {
           step({ kind: 'status', text: 'summarizing the conversation so far' })
@@ -262,16 +292,25 @@ function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: 
           live = false
           off()
           turn.readOnly = false
-          const status = d.aborted === true ? 'cancelled' : error && !answer ? 'error' : 'finished'
+          if (!answer && pendingMessage.trim()) answer = pendingMessage
+          // a session.error after the last assistant output ends the turn as an error even when earlier steps spoke
+          const status = d.aborted === true ? 'cancelled' : failed || (error && !answer) ? 'error' : 'finished'
           finish({ status, result: answer, usage, ...(error ? { error } : {}) })
         }
       })
+      // a turn starts with its start, as each run of the Cursor SDK does (its RUNNING status)
+      step({ ...TURN_START })
       try {
         const images = so?.images?.length ? { attachments: so.images.map(i => ({ type: 'blob' as const, data: i.data, mimeType: i.mimeType })) } : {}
         await session.send({ prompt: turn.readOnly ? `${PLAN_NOTE}\n\n${prompt}` : prompt, ...images })
       } catch (err) {
+        live = false
         off()
         turn.readOnly = false
+        if (mine && err instanceof Error) {
+          const clean = mine.scrub(err.message)
+          if (clean !== err.message) throw new Error(clean)
+        }
         throw err
       }
       return {
@@ -285,13 +324,47 @@ function copilotAgent(session: CopilotSession, model: string, turn: { readOnly: 
         wait: () => ended,
       }
     },
-    async summarize() {
-      const done = session.rpc.timeline.compact().then(
-        (r): SdkRunResult => (r.success ? { status: 'finished', result: r.summaryContent ?? '' } : { status: 'error', error: 'Copilot could not summarize the conversation' }),
-        (err): SdkRunResult => ({ status: 'error', error: (err as Error).message }),
-      )
-      return { cancel: async () => undefined, wait: () => done }
-    },
+    ...(typeof session.rpc?.timeline?.compact === 'function'
+      ? {
+          async summarize() {
+            const compact = session.rpc!.timeline!.compact!
+            const usage: SdkUsage = {}
+            let hasUsage = false
+            const off = session.on(e => {
+              if (e.type !== 'assistant.usage') return
+              const d = e.data ?? {}
+              hasUsage = true
+              usage.inputTokens = (usage.inputTokens ?? 0) + count(d.inputTokens)
+              usage.outputTokens = (usage.outputTokens ?? 0) + count(d.outputTokens)
+              usage.cacheReadTokens = (usage.cacheReadTokens ?? 0) + count(d.cacheReadTokens)
+              usage.cacheWriteTokens = (usage.cacheWriteTokens ?? 0) + count(d.cacheWriteTokens)
+            })
+            let settled = false
+            const stopUsage = () => {
+              if (settled) return
+              settled = true
+              off()
+            }
+            let cancel!: () => void
+            const cancelled = new Promise<SdkRunResult>(r => (cancel = () => { stopUsage(); r({ status: 'cancelled', ...(hasUsage ? { usage } : {}) }) }))
+            const done = compact().then(
+              (r): SdkRunResult => {
+                stopUsage()
+                const u = hasUsage ? { usage } : {}
+                if (r.success) return { status: 'finished', result: r.summaryContent ?? '', ...u }
+                const why = text(r.error) || text((r.error as { message?: unknown } | undefined)?.message)
+                return { status: 'error', error: why ? (mine ? mine.scrub(why) : why) : 'Copilot could not summarize the conversation', ...u }
+              },
+              (err): SdkRunResult => {
+                stopUsage()
+                const msg = err instanceof Error ? err.message : text(err) || text((err as { message?: unknown } | undefined)?.message) || String(err)
+                return { status: 'error', error: mine ? mine.scrub(msg) : msg, ...(hasUsage ? { usage } : {}) }
+              },
+            )
+            return { cancel: async () => cancel(), wait: () => Promise.race([done, cancelled]) }
+          },
+        }
+      : {}),
     close: () => session.disconnect(),
   }
 }

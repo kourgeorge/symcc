@@ -224,24 +224,43 @@ function uncheckedNote(m: SdkMessage, t: Tally): string | undefined {
   return `symcc's check did not run before this agent's ${tool === 'shell' ? 'shell command' : 'file write'}: the Cursor SDK seems to have changed. A worker's files are still checked when its turn ends and at the merge.`
 }
 
+/** How long a run's end waits for the rest of its stream (the SDK ends the run a moment before its stream). */
+export const STREAM_END_MS = 1000
+
 /** A run of the SDK as the host's SdkRun, its steps going to `onStep` when the run can stream; `tally`: the agent's, when it has symcc's guard (see uncheckedNote). */
 function hostRun(run: import('@cursor/sdk').Run, onStep?: (s: SdkStep) => void, tally?: Tally): SdkRun {
-  if (onStep && run.supports('stream'))
-    void (async () => {
-      for await (const m of run.stream()) {
-        const msg = m as unknown as SdkMessage
-        const s = stepOf(msg)
-        if (s) onStep(s)
-        const note = tally && uncheckedNote(msg, tally)
-        if (note) onStep({ kind: 'status', text: note })
-      }
-    })().catch(() => undefined)
+  let streamError: string | undefined
+  const streamed =
+    onStep && run.supports('stream')
+      ? (async () => {
+          for await (const m of run.stream()) {
+            const msg = m as unknown as SdkMessage
+            if (
+              ((msg.type === 'status' && typeof msg.status === 'string' && msg.status.toLowerCase() === 'error') || msg.type === 'error') &&
+              typeof msg.message === 'string' &&
+              msg.message.trim()
+            ) {
+              streamError = msg.message.trim()
+            }
+            const s = stepOf(msg)
+            if (s) onStep(s)
+            const note = tally && uncheckedNote(msg, tally)
+            if (note) onStep({ kind: 'status', text: note })
+          }
+        })().catch(() => undefined)
+      : undefined
   return {
     ...(run.steer ? { steer: (t: string) => run.steer!(t) } : {}),
     cancel: () => run.cancel(),
     async wait() {
       const r = await run.wait()
-      return { status: r.status, result: r.result, usage: r.usage, error: r.error }
+      // the run's last steps go before its end, so the turn's answer has them and the next turn none of them
+      if (streamed) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        await Promise.race([streamed, new Promise<void>(done => (timer = setTimeout(done, STREAM_END_MS)))])
+        clearTimeout(timer)
+      }
+      return { status: r.status, result: r.result, usage: r.usage, error: r.error ?? (r.status !== 'finished' && r.status !== 'cancelled' ? streamError : undefined) }
     },
   }
 }
@@ -335,7 +354,7 @@ export function cursorSdk(o: CursorSdkOptions = {}): Sdk {
           const options = { ...(so?.mode ? { mode: so.mode } : {}), ...(so?.model ? { model: so.model } : {}), ...(so?.force ? { local: { force: true } } : {}) }
           return hostRun(await agent.send(message, Object.keys(options).length ? options : undefined), so?.onStep, a.guard ? tally : undefined)
         },
-        summarize: async () => hostRun(await agent.summarize()),
+        ...(typeof agent.summarize === 'function' ? { summarize: async () => hostRun(await agent.summarize()) } : {}),
         close: async () => void (await agent[Symbol.asyncDispose]()),
       }
     },

@@ -291,7 +291,7 @@ async function queueScout(host: Host, s: ScoutDef, misses = 0, byHand = false): 
     return scoutWhyNot(st, { driving: false, gitOk: true, mode: modeOf(b), on: true }, S.N.name)
   }
   // and asked again right before it starts (it waits in the start queue until a turn starts or ends)
-  const spawn = startAgent(host, { kind: 'scout', prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...(s.model ? { model: s.model } : {}) }, () => drivesHere(host))
+  const spawn = startAgent(host, { kind: 'scout', prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...(s.agents ? { agents: s.agents } : {}), ...(s.model ? { model: s.model } : {}) }, () => drivesHere(host))
   return { started: scoutStarted(host, s, st, spawn, lastRun, misses, byHand) }
 }
 
@@ -615,12 +615,13 @@ export async function scheduleScouts(host: Host) {
     // after a restart a scout's last run and report come from its newest run (T-808)
     const old: Pick<SymccScout, 'last_run' | 'running' | 'last_report' | 'paused'> | undefined = known ?? { ...(await lastFromRuns(host, s.name)), running: false, ...(saved[s.name]?.paused ? { paused: true } : {}) }
     const timed = !onDemand(s)
-    const st: SymccScout & { projects?: string[]; cron?: string } = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt }
+    const st: SymccScout & { projects?: string[]; cron?: string; agents?: string } = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt }
     if (timed) {
       const keep = known && known.every_minutes === s.every_minutes && (known as { cron?: string }).cron === s.cron && Number.isFinite(Date.parse(known.next_run ?? '')) ? known.next_run : undefined
       st.next_run = keep ?? new Date(nextRunFor(s, st.last_run, soon)).toISOString()
     }
     if (s.cron) st.cron = s.cron
+    if (s.agents) st.agents = s.agents
     if (s.model) st.model = s.model
     if (s.summary) st.summary = s.summary
     if (s.findings) st.findings = s.findings

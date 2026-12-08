@@ -101,10 +101,12 @@ export function openBoard(o: BoardOptions): Board {
   const leadFile = `lead-${o.agents.replace(/[^a-z0-9-]/gi, '_')}.json`
   let chat: ChatItem[] = []
   let busy = false
-  // when the lead's newest turn started, so its answer keeps only that turn's steps
-  let turnAtMs = 0
+  // steps of the lead's current turn only, cleared between turns so prior turns never leak into an answer
+  let turnLog: PanelStep[] = []
   let lead: LeadSettings = { mode: 'agent' }
   let models: ModelInfo[] = []
+  const modelsByAgent = new Map<string, ModelInfo[]>()
+  const requestedAgents = new Set<string>()
   let slash: SlashItem[] = []
   let network: NetworkProblem | null = null
   // each agent's newest steps (the lead's under "lead"); the whole sessions are on disk
@@ -156,9 +158,10 @@ export function openBoard(o: BoardOptions): Board {
     post({ type: 'chat', items: chat, busy })
   }
   const leadTurn = (): Partial<ChatItem> => {
-    const turn = turnSteps(steps[LEAD_AGENT] ?? [], turnAtMs)
+    const turn = turnSteps(turnLog)
       .slice(-TURN_STEPS_KEPT)
       .map(x => (x.text.length > STEP_TEXT_KEPT ? { ...x, text: `…${x.text.slice(-STEP_TEXT_KEPT)}` } : x))
+    turnLog = []
     return { ...(turn.length ? { steps: turn } : {}), ...(lead.modelLabel ? { model: lead.modelLabel } : {}) }
   }
   const setNetwork = (n: NetworkProblem | null) => ((network = n), post({ type: 'network', problem: n }))
@@ -191,6 +194,7 @@ export function openBoard(o: BoardOptions): Board {
     post({ type: 'lead', settings: lead }, surface)
     post({ type: 'agents', list: [...o.choices], current: o.agents }, surface)
     if (models.length) post({ type: 'models', models }, surface)
+    for (const [id, list] of modelsByAgent) post({ type: 'agent-models', agents: id, models: list }, surface)
     if (slash.length) post({ type: 'slash', items: slash }, surface)
     if (view) post({ type: 'view', view }, surface)
   }
@@ -273,6 +277,30 @@ export function openBoard(o: BoardOptions): Board {
       )
   }
 
+  /** Lists the models for another agent SDK (`cursor` | `copilot`) on demand, caching them for Settings pickers. */
+  const listAgentModels = (agentId: string, refresh = false) => {
+    const clean = agentId.trim().toLowerCase()
+    if (!o.choices.some(c => c.id === clean)) return Promise.resolve()
+    if (clean === o.agents) {
+      if (models.length) post({ type: 'agent-models', agents: clean, models })
+      return Promise.resolve()
+    }
+    requestedAgents.add(clean)
+    if (!refresh && modelsByAgent.has(clean)) {
+      post({ type: 'agent-models', agents: clean, models: modelsByAgent.get(clean)! })
+      return Promise.resolve()
+    }
+    return s()
+      .models(clean)
+      .then(
+        list => {
+          modelsByAgent.set(clean, list)
+          post({ type: 'agent-models', agents: clean, models: list })
+        },
+        err => o.log?.(`couldn't list the models for ${clean}: ${(err as Error).message}`),
+      )
+  }
+
   /** Checks a provider for the Settings page: its steps go to the page that asked, the reply says how it ended in a line. */
   const providerCheck = async (m: Extract<FromWebview, { type: 'provider-check' }>, surface: Surface): Promise<string> => {
     if (!o.checkProvider) throw new Error("This symcc can't check a provider.")
@@ -303,15 +331,31 @@ export function openBoard(o: BoardOptions): Board {
     o.editor({ do: 'open-file', path: found, ...(line ? { line } : {}) })
   }
 
-  /** Shows agent `agent`'s whole session (what serve saved, else what it has in memory). */
-  const openSession = async (agent: string, title: string) => {
+  /** Reads agent `agent`'s saved steps from disk, falling back to what serve has in memory. */
+  const loadSessionSteps = async (agent: string): Promise<{ steps: PanelStep[]; source: 'file' | 'memory' | 'empty' }> => {
     const file = join(o.root, sessionPath(view?.dir ?? '.symcc', agent))
     const saved = await readFile(file, 'utf8').then(readSteps, () => [] as PanelStep[])
-    o.editor({ do: 'show-text', name: `${agent}.md`, language: 'markdown', content: sessionMarkdown(title, saved.length ? saved : (steps[agent] ?? [])) })
+    if (saved.length) return { steps: saved, source: 'file' }
+    const mem = steps[agent] ?? []
+    return mem.length ? { steps: mem, source: 'memory' } : { steps: [], source: 'empty' }
+  }
+
+  /** Shows agent `agent`'s whole session as raw Markdown in an editor tab. */
+  const openSession = async (agent: string, title: string) => {
+    const loaded = await loadSessionSteps(agent)
+    o.editor({ do: 'show-text', name: `${agent}.md`, language: 'markdown', content: sessionMarkdown(title, loaded.steps) })
+  }
+
+  /** Sends agent `agent`'s full session steps back to the webview for the structured session viewer. */
+  const readSession = async (m: Extract<FromWebview, { type: 'session-read' }>, surface: Surface): Promise<string> => {
+    const loaded = await loadSessionSteps(m.agent)
+    post({ type: 'session-data', id: m.id, agent: m.agent, steps: loaded.steps, source: loaded.source }, surface)
+    return ''
   }
 
   const answerOf = async (m: Extract<FromWebview, { id: number }>, surface: Surface): Promise<string> => {
     if (m.type === 'provider-check') return providerCheck(m, surface)
+    if (m.type === 'session-read') return readSession(m, surface)
     if (m.type === 'proxy') {
       const p = m.proxy.trim()
       setNetwork(null)
@@ -387,6 +431,7 @@ export function openBoard(o: BoardOptions): Board {
       if (m.type === 'lead-set') return setLead(m.settings)
       if (m.type === 'lead-stop') return void s().lead.stop().catch(() => undefined)
       if (m.type === 'agents-set') return void (m.agents !== o.agents && o.choices.some(c => c.id === m.agents) && o.editor({ do: 'setting', key: 'agents', value: m.agents }))
+      if (m.type === 'models-for') return listAgentModels(m.agents)
       if (m.type === 'session') return void openSession(m.agent, m.title).catch(err => o.log?.(`couldn't read the session: ${(err as Error).message}`))
       if (m.type === 'open-file') return void openFile(m.path, m.line).catch(err => o.editor({ do: 'notify', level: 'warning', text: (err as Error).message }))
       if (m.type === 'worktrees') return void sendWorktrees()
@@ -408,19 +453,22 @@ export function openBoard(o: BoardOptions): Board {
     say: text => sendLead(text),
     onLead(e) {
       if (e.type === 'busy') {
-        if (e.busy && !busy) turnAtMs = Date.now()
+        if ((e.busy && !busy) || !e.busy) turnLog = []
         busy = e.busy
         return post({ type: 'chat', items: chat, busy })
       }
       // the owner's messages are in the chat from when they were sent; symcc's updates aren't shown
       if (e.type === 'message') return
-      if (e.type === 'stopped') return addChat('note', 'You stopped the lead.', leadTurn())
-      if (e.type === 'summarized') return void addChat('note', 'The lead summarized the chat so far to free its memory. The summary is in its session.')
       if (e.type === 'retry') return void addChat('note', e.text)
       if (e.type === 'new-conversation') {
         const m = models.find(x => x.id === e.model)
         return void addChat('note', `The lead starts a new conversation on ${m ? `${m.label}${m.provider ? ` (${m.provider})` : ''}` : e.model}: ${e.why}.`)
       }
+      // the rest end the turn, and the chat that has the end says the lead isn't busy: the page shows a turn as running
+      // only while busy, so never together with its end
+      busy = false
+      if (e.type === 'stopped') return addChat('note', 'You stopped the lead.', leadTurn())
+      if (e.type === 'summarized') return void addChat('note', 'The lead summarized the chat so far to free its memory. The summary is in its session.')
       if (e.type === 'error' && NETWORK_ERROR.test(e.text)) setNetwork({ text: e.text, proxy: o.proxy, service })
       if (e.type === 'answer' && network) setNetwork(null)
       if (e.type === 'answer') return addChat('lead', e.text, leadTurn())
@@ -429,11 +477,14 @@ export function openBoard(o: BoardOptions): Board {
     onView,
     onStep(agent, step) {
       steps = { ...steps, [agent]: addStep(steps[agent] ?? [], step) }
+      if (agent === LEAD_AGENT) turnLog = addStep(turnLog, step)
       post({ type: 'step', agent, step })
     },
     onToast: text => o.editor({ do: 'toast', text }),
     onOpen: page => o.editor({ do: 'open-board', ...(page ? { page } : {}), quiet: true }),
-    modelsChanged: listModels,
+    modelsChanged: async () => {
+      await Promise.all([listModels(), ...[...requestedAgents].map(id => listAgentModels(id, true))])
+    },
     idle: () => writing,
   }
 }

@@ -1,7 +1,7 @@
 // Editing scout files: the panel's edit mode, the lead's scouts tool and the findings key (moved out of scouts.ts, T-935).
 import type { SymccScout } from '../../types'
 import { cronNeverHappens, parseCron } from '../core/cron'
-import { type ScoutDef, type ScoutFindings, scoutFindingsChoice, nextFindings, parseScout, scoutNameError, scoutDraftError, scoutText, scoutProjectNames, scoutProjectsError, everyMinutesOf, leadScoutNameError, leadScoutText, leadScoutsText, safeScoutFile, SCOUT_FILE_NAME_RULE, scoutFileNameError, scoutFile, everyText } from '../board'
+import { type ScoutDef, type ScoutFindings, cleanAgents, scoutFindingsChoice, nextFindings, parseScout, scoutNameError, scoutDraftError, scoutText, scoutProjectNames, scoutProjectsError, everyMinutesOf, leadScoutNameError, leadScoutText, leadScoutsText, safeScoutFile, SCOUT_FILE_NAME_RULE, scoutFileNameError, scoutFile, everyText } from '../board'
 import { publish } from './lead'
 import { S, scoutState, updateScoutOpen } from './state'
 import type { Host } from '../host'
@@ -81,8 +81,8 @@ export async function saveScout(host: Host) {
   host.ui.refresh()
 }
 
-/** What the lead's scouts tool gets: action (list by default), name, every_minutes, model, prompt. */
-export type LeadScoutInput = { action?: unknown; name?: unknown; every_minutes?: unknown; cron?: unknown; model?: unknown; findings?: unknown; projects?: unknown; prompt?: unknown }
+/** What the lead's scouts tool gets: action (list by default), name, every_minutes, agents, model, prompt. */
+export type LeadScoutInput = { action?: unknown; name?: unknown; every_minutes?: unknown; cron?: unknown; agents?: unknown; model?: unknown; findings?: unknown; projects?: unknown; prompt?: unknown }
 
 /** A findings choice as typed: auto or backlog; empty or "default" means none (follow the board setting). */
 const findingsOf = (v: string): ScoutFindings | '' => scoutFindingsChoice(v) ?? ''
@@ -165,6 +165,7 @@ export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string>
   if (every === null) return everyGiven || action === 'add' ? 'every_minutes must be a whole number: 0 for only on demand, or 1 or more' : `${name}'s every_minutes in its file is not valid; give every_minutes`
   const prompt = typeof a.prompt === 'string' && a.prompt.trim() ? a.prompt : (def?.prompt ?? '')
   if (!prompt.trim()) return 'prompt is missing: say in plain words what the scout looks for'
+  const agents = typeof a.agents === 'string' ? (cleanAgents(a.agents) ?? '') : (def?.agents ?? '')
   const model = typeof a.model === 'string' ? a.model.trim() : (def?.model ?? '')
   if (a.findings !== undefined && a.findings !== null && !/^(auto|backlog|default|)$/i.test(String(a.findings).trim())) return 'findings must be auto, backlog or default (default: follow the board setting)'
   const findings: ScoutFindings | '' = a.findings === undefined || a.findings === null ? (def?.findings ?? '') : findingsOf(String(a.findings))
@@ -176,11 +177,11 @@ export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string>
     if (bad) return `projects refused: ${bad}`
   }
   await host.run(['mkdir', '-p', path(S.N.scouts)])
-  await host.fs.write(path(file), scoutText(old, { every_minutes: every, cron: cronGiven ? cron : undefined, model, findings, projects }, prompt))
+  await host.fs.write(path(file), scoutText(old, { every_minutes: every, cron: cronGiven ? cron : undefined, agents, model, findings, projects }, prompt))
   await scheduleScouts(host)
   await publish(host, await load(host))
   host.ui.refresh()
-  return `${action === 'add' ? 'added' : 'saved'} scout ${name} (${file}): runs ${everyText(every, cron)}${model ? `, model ${model}` : ''}${findings ? `, findings → ${findings}` : ''}${projects.length ? `, projects ${projects.join(', ')}` : ''}`
+  return `${action === 'add' ? 'added' : 'saved'} scout ${name} (${file}): runs ${everyText(every, cron)}${agents ? `, agents ${agents}` : ''}${model ? `, model ${model}` : ''}${findings ? `, findings → ${findings}` : ''}${projects.length ? `, projects ${projects.join(', ')}` : ''}`
 }
 
 /** Leaves the edit mode (and the new scout name box) without saving. */

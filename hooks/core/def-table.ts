@@ -13,17 +13,20 @@ import { plural } from './text'
 import { workflowOfKind } from './workflows'
 
 /** A column of the table. */
-export type DefCol = 'name' | 'from' | 'model' | 'web' | 'writes' | 'workflow' | 'about'
+export type DefCol = 'name' | 'from' | 'agents' | 'model' | 'web' | 'writes' | 'workflow' | 'about'
 
 /** The column heads, as the table's first line shows them. */
-export const DEF_COL_HEADS: Record<DefCol, string> = { name: 'NAME', from: 'FROM', model: 'MODEL', web: 'WEB', writes: 'WRITES', workflow: 'WORKFLOW', about: "WHAT IT'S FOR" }
+export const DEF_COL_HEADS: Record<DefCol, string> = { name: 'NAME', from: 'FROM', agents: 'AGENTS', model: 'MODEL', web: 'WEB', writes: 'WRITES', workflow: 'WORKFLOW', about: "WHAT IT'S FOR" }
 
 /** The Roles page's columns, and the Kinds page's. */
-export const ROLE_COLS: readonly DefCol[] = ['name', 'from', 'model', 'web', 'writes', 'about']
+export const ROLE_COLS: readonly DefCol[] = ['name', 'from', 'agents', 'model', 'web', 'writes', 'about']
 export const KIND_COLS: readonly DefCol[] = ['name', 'from', 'workflow', 'about']
 
+/** Optional columns that are only shown when at least one row sets a value. */
+const OPTIONAL_COLS: readonly DefCol[] = ['agents']
+
 /** The columns that go when the table is narrow, first to last; then the description is cut. */
-export const DROP_ORDER: readonly DefCol[] = ['model', 'web', 'writes']
+export const DROP_ORDER: readonly DefCol[] = ['agents', 'model', 'web', 'writes']
 /** The Task types table has no MODEL, WEB or WRITES, so when narrow FROM goes (the workflow stays: it is what the page is for). */
 const dropOrderOf = (all: readonly DefCol[]): readonly DefCol[] => (all.includes('workflow') ? [...DROP_ORDER, 'from'] : DROP_ORDER)
 
@@ -88,7 +91,7 @@ export function roleTableRow(r: RoleDef, source: DefSource | undefined): DefRow 
     name: r.name,
     off,
     mine: mineOf(source),
-    cells: { from: defFrom(source, off), model: r.model || NONE_CELL, web: (r.tools ?? []).includes('web') ? 'web' : NONE_CELL, writes: WRITES_CELL[roleWrites(r)], about: r.description },
+    cells: { from: defFrom(source, off), agents: r.agents || NONE_CELL, model: r.model || NONE_CELL, web: (r.tools ?? []).includes('web') ? 'web' : NONE_CELL, writes: WRITES_CELL[roleWrites(r)], about: r.description },
   }
 }
 /** A kind's line. */
@@ -115,7 +118,7 @@ export type DefLayout = { cols: DefCol[]; widths: Record<DefCol, number> }
 export function defLayout(rows: readonly DefRow[], all: readonly DefCol[], width: number): DefLayout {
   const widths = {} as Record<DefCol, number>
   for (const c of all) widths[c] = Math.max(textWidth(DEF_COL_HEADS[c]), ...rows.map(r => textWidth(c === 'name' ? r.name : r.cells[c] ?? '')))
-  let cols = [...all]
+  let cols = all.filter(c => !OPTIONAL_COLS.includes(c) || rows.some(r => !!r.cells[c] && r.cells[c] !== NONE_CELL))
   const room = width - TABLE_INDENT
   const fixed = () => cols.filter(c => c !== 'about').reduce((n, c) => n + widths[c] + TABLE_GAP, 0)
   for (const d of dropOrderOf(all)) if (fixed() + MIN_ABOUT > room && cols.includes(d)) cols = cols.filter(c => c !== d)

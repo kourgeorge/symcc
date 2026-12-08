@@ -31,8 +31,13 @@ export type FakeAgent = { id: string; options: SdkAgentOptions; turns: Turn[]; c
 
 export type Behave = (t: Turn) => Promise<SdkRunResult>
 
+export type FakeSdkOptions = {
+  /** Override `summarize` behavior: `null` omits `summarize` (compaction unavailable); a function runs each compaction. */
+  summarize?: null | ((agent: FakeAgent, ctx: { onCancel: Promise<void> }) => Promise<SdkRunResult>)
+}
+
 /** `models`: what the account's model list answers. */
-export function fakeSdk(behave: Behave, models: SdkModelInfo[] = []): Sdk & { agents: FakeAgent[] } {
+export function fakeSdk(behave: Behave, models: SdkModelInfo[] = [], o: FakeSdkOptions = {}): Sdk & { agents: FakeAgent[] } {
   const agents: FakeAgent[] = []
   return {
     name: 'Cursor',
@@ -82,10 +87,20 @@ export function fakeSdk(behave: Behave, models: SdkModelInfo[] = []): Sdk & { ag
             wait: () => Promise.race([result, onCancel.then((): SdkRunResult => ({ status: 'cancelled' }))]),
           }
         },
-        async summarize() {
-          agent.summarized++
-          return { cancel: async () => undefined, wait: async (): Promise<SdkRunResult> => ({ status: 'finished', result: 'Summarized the chat.' }) }
-        },
+        ...(o.summarize === null
+          ? {}
+          : {
+              async summarize() {
+                agent.summarized++
+                let cancel!: () => void
+                const onCancel = new Promise<void>(r => (cancel = r))
+                const result = o.summarize ? o.summarize(agent, { onCancel }) : Promise.resolve<SdkRunResult>({ status: 'finished', result: 'Summarized the chat.' })
+                return {
+                  cancel: async () => void cancel(),
+                  wait: () => Promise.race([result, onCancel.then((): SdkRunResult => ({ status: 'cancelled' }))]),
+                }
+              },
+            }),
         async close() {
           agent.closed = true
         },

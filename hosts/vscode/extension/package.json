@@ -210,17 +210,22 @@
         "symcc.agents": {
           "type": "string",
           "default": "cursor",
-          "markdownDescription": "Whose agents run the lead chat and the workers, for example `cursor` or `copilot`. The board's model menu lists the ones your symcc knows. Changing it restarts symcc: running workers stop and their tasks go back to the board."
+          "markdownDescription": "Whose agents run the lead chat, and workers when `#symcc.workerAgents#` is empty, for example `cursor` or `copilot`. The board's model menu lists the ones your symcc knows. Changing it restarts symcc: running workers stop and their tasks go back to the board."
         },
         "symcc.leadModel": {
           "type": "string",
           "default": "",
           "description": "The model the lead chat runs on (empty: the default of the agents in use, Composer 2.5 on Cursor, Auto on Copilot)."
         },
+        "symcc.workerAgents": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Whose agents run workers, checkers and scouts whose role or scout names none, for example `cursor` or `copilot` (empty: same as `#symcc.agents#`). Changing it restarts symcc: running workers stop and their tasks go back to the board."
+        },
         "symcc.workerModel": {
           "type": "string",
           "default": "",
-          "description": "The model for workers whose role names none (empty: the default of the agents in use, Composer 2.5 on Cursor, Auto on Copilot)."
+          "description": "The model for workers whose role names none (empty: the default of the worker agents in use, Composer 2.5 on Cursor, Auto on Copilot)."
         },
         "symcc.pluginPath": {
           "type": "string",

@@ -2,7 +2,7 @@
 // the desktop it draws exactly as before (task-page-snapshot.ts holds the trees captured from the code before the change).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { PANE, T0, BOARD_VIEW, drawnData, changedTree, seedBoard } from './board-fixture'
+import { PANE, T0, BOARD_VIEW, drawnData, changedTree, localAdded, seedBoard } from './board-fixture'
 import { TASK_BEFORE } from './task-page-snapshot'
 import { TASK_BEFORE_MOBILE } from './task-page-mobile-snapshot'
 import { LONG_TITLE, RICH_IDS, RICH_TASKS, seedRich } from './task-page-fixture'
@@ -65,14 +65,15 @@ const ACTIONS: Record<string, { keys: string[] }> = {
 for (const id of RICH_IDS) {
   test(`${id}'s task page on the terminal and the desktop draws exactly as before the VS Code task page`, async ($, on) => {
     seedRich(on, id)
+    const t = RICH_TASKS.find(x => x.id === id)!
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ ...PANE, surface })
-      expect(drawnData(await ui.drawn()), `${surface} ${id}`).toEqual(TASK_BEFORE[`${surface} ${id}`])
+      expect(drawnData(await ui.drawn()), `${surface} ${id}`).toEqual(localAdded(TASK_BEFORE[`${surface} ${id}`], t))
       await ui.unmount()
     }
     // and on mobile exactly as before the VS Code card look (T-443)
     const ui = await $.ui.mount({ ...PANE, surface: 'mobile' })
-    expect(drawnData(await ui.drawn()), `mobile ${id}`).toEqual(TASK_BEFORE_MOBILE[`mobile ${id}`])
+    expect(drawnData(await ui.drawn()), `mobile ${id}`).toEqual(localAdded(TASK_BEFORE_MOBILE[`mobile ${id}`], t))
     await ui.unmount()
   })
 
@@ -147,21 +148,24 @@ const T504_LATER: [string, string][] = [
 
 test("T-504's task page follows the host clock: 10 minutes later only its running times change", async ($, on) => {
   const clock = seedRich(on, 'T-504')
+  const t504 = RICH_TASKS.find(x => x.id === 'T-504')!
   await clock.set(T0 + TEN_MIN)
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect(drawnData(await ui.drawn()), surface).toEqual(changedTree(TASK_BEFORE[`${surface} T-504`], T504_LATER))
+    expect(drawnData(await ui.drawn()), surface).toEqual(localAdded(changedTree(TASK_BEFORE[`${surface} T-504`], T504_LATER), t504))
     await ui.unmount()
   }
 })
 
 test("T-504's task page snapshot comparison still fails when the drawn tree really changes", async ($, on) => {
   seedRich(on, 'T-504')
+  const t504 = RICH_TASKS.find(x => x.id === 'T-504')!
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const drawn = drawnData(await ui.drawn())
-  expect(drawn).toEqual(TASK_BEFORE['terminal T-504'])
-  expect(drawn).not.toEqual(changedTree(TASK_BEFORE['terminal T-504'], [['"Runs   2 tries · 25m · 4.6k tokens (0.4× the usual task)"', '"Runs"']]))
-  expect(drawn).not.toEqual(changedTree(TASK_BEFORE['terminal T-504'], [['"  try 2: 5m (running)"', '"  try 2: 6m (running)"']]))
+  const expected = localAdded(TASK_BEFORE['terminal T-504'], t504)
+  expect(drawn).toEqual(expected)
+  expect(drawn).not.toEqual(changedTree(expected, [['"Runs   2 tries · 25m · 4.6k tokens (0.4× the usual task)"', '"Runs"']]))
+  expect(drawn).not.toEqual(changedTree(expected, [['"  try 2: 5m (running)"', '"  try 2: 6m (running)"']]))
   await ui.unmount()
 })
 

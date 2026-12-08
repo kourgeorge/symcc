@@ -160,6 +160,34 @@ test('T-675: a parts file that is not one makes the board broken (never saved ov
   expect((await load(w.host)).tasks[120]!.timeline.length).toBe(30)
 })
 
+test('T-1565: an empty board.json is broken, never a new board; no board.json still starts a new one', async () => {
+  const fresh = world()
+  expect((await load(fresh.host)).tasks.length).toBe(0)
+  const w = world()
+  await saveBoard(w.host, bigBoard())
+  w.files.set(BOARD, '')
+  const toasts = w.toasts.length
+  await expect(load(w.host)).rejects.toThrow(/the file is empty/)
+  await expect(change(w.host, b => ({ ...b, mode: 'review' }))).rejects.toThrow(/the file is empty/)
+  expect(w.files.get(BOARD)).toBe('')
+  expect(w.toasts.length - toasts).toBe(1)
+})
+
+test('T-1565: an empty archive.json stops archiving and is reported once, with a copy kept', async () => {
+  const w = world()
+  await saveBoard(w.host, { ...bigBoard(), archive_days: 1 })
+  S.driving = true
+  const later = NOW + 400 * 86_400_000
+  const archive = `${ROOT}/.symcc/archive.json`
+  w.files.set(archive, '')
+  const board = w.files.get(BOARD)
+  const toasts = w.toasts.length
+  for (let i = 0; i < 3; i++) expect((await archiveOld(w.host, later, true)).length).toBe(0)
+  expect(w.toasts.length - toasts).toBe(1)
+  expect(w.files.get(archive)).toBe('')
+  expect(w.files.get(BOARD)).toBe(board)
+})
+
 test('T-681: a parts file whose exists check fails makes the board broken: the load throws, a save is refused, the file is kept', async () => {
   const w = world()
   await saveBoard(w.host, bigBoard())

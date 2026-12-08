@@ -1,4 +1,4 @@
-import { type RoleDef, type RolePromptKind, parseRole, roleSkipReason, roleTools, migrateRoleText, ROLE_TOOL_WORDS, NEW_ROLE_TEMPLATE, mergeRoles, DEFAULT_ROLE, CHECKER_ROLE_TEXT, isCheckerRole, roleNameError, roleFileText, checklistLengthError,leadRolesText, leadRoleText, leadBrokenLine } from '../board'
+import { type RoleDef, type RolePromptKind, cleanAgents, parseRole, roleSkipReason, roleTools, migrateRoleText, ROLE_TOOL_WORDS, NEW_ROLE_TEMPLATE, mergeRoles, DEFAULT_ROLE, CHECKER_ROLE_TEXT, isCheckerRole, roleNameError, roleFileText, checklistLengthError,leadRolesText, leadRoleText, leadBrokenLine } from '../board'
 import type { BrokenDef } from '../core/def-files'
 import { skippedRoles, S } from './state'
 import type { Host } from '../host'
@@ -10,7 +10,7 @@ import { type DefKind, loadDefs, defLists, manageDefs, newDefFile } from './def-
 // ---------------- worker roles ----------------
 
 /** What the lead's roles tool gets. */
-export type LeadRoleInput = { action?: unknown; name?: unknown; description?: unknown; model?: unknown; skills?: unknown; tools?: unknown; code?: unknown; checklist?: unknown; reason?: unknown }
+export type LeadRoleInput = { action?: unknown; name?: unknown; description?: unknown; agents?: unknown; model?: unknown; skills?: unknown; tools?: unknown; code?: unknown; checklist?: unknown; reason?: unknown }
 
 /** A roles tool `code` value: false (or "false", "no") makes a prose-only role, true (or "true", "yes") a normal one, anything else says nothing. */
 const codeOf = (v: unknown): boolean | undefined => (v === false || /^(false|no)$/i.test(String(v ?? '').trim()) ? false : v === true || /^(true|yes)$/i.test(String(v ?? '').trim()) ? true : undefined)
@@ -46,21 +46,23 @@ const ROLES: DefKind<RoleDef, LeadRoleInput> = {
   added(a, description) {
     const tools = roleTools(listOf(a.tools) ?? [])
     if (typeof tools === 'string') return tools
+    const agents = cleanAgents(a.agents)
     const model = typeof a.model === 'string' ? a.model.trim() : ''
     const tooLong = typeof a.checklist === 'string' ? checklistLengthError(a.checklist) : ''
     if (tooLong) return tooLong
-    return { description, ...(model ? { model } : {}), skills: listOf(a.skills) ?? [], ...(tools.length ? { tools } : {}), ...(codeOf(a.code) === false ? { code: false as const } : {}), prompt: typeof a.checklist === 'string' ? a.checklist : '' }
+    return { description, ...(agents ? { agents } : {}), ...(model ? { model } : {}), skills: listOf(a.skills) ?? [], ...(tools.length ? { tools } : {}), ...(codeOf(a.code) === false ? { code: false as const } : {}), prompt: typeof a.checklist === 'string' ? a.checklist : '' }
   },
   edited(cur, a, description) {
     const tools = a.tools === undefined ? cur.tools ?? [] : roleTools(listOf(a.tools) ?? [])
     if (typeof tools === 'string') return tools
+    const agents = typeof a.agents === 'string' ? cleanAgents(a.agents) : cur.agents
     const model = typeof a.model === 'string' ? a.model.trim() : cur.model ?? ''
     const skills = a.skills === undefined ? cur.skills : listOf(a.skills) ?? cur.skills
     const prompt = typeof a.checklist === 'string' ? a.checklist : cur.prompt
     const tooLong = prompt.trim() !== cur.prompt.trim() ? checklistLengthError(prompt) : ''
     if (tooLong) return tooLong
     const prose = codeOf(a.code) ?? cur.code ?? true
-    return { description, ...(model ? { model } : {}), skills, ...(tools.length ? { tools } : {}), ...(cur.off ? { off: true } : {}), ...(prose === false ? { code: false as const } : {}), prompt }
+    return { description, ...(agents ? { agents } : {}), ...(model ? { model } : {}), skills, ...(tools.length ? { tools } : {}), ...(cur.off ? { off: true } : {}), ...(prose === false ? { code: false as const } : {}), prompt }
   },
   turned(cur, off) {
     const { name: _n, warning: _w, ...rest } = cur
@@ -105,7 +107,7 @@ export async function roleFileDay(host: Host, name: string): Promise<string> {
 // ---------------- the Roles page of the panel's Settings view ----------------
 
 /** A role's edit mode in the panel: one box per part of its file. */
-export type RoleDraft = { role: string; description: string; model: string; skills: string; tools: string; checklist: string; error: string }
+export type RoleDraft = { role: string; description: string; agents?: string; model: string; skills: string; tools: string; checklist: string; error: string }
 
 /** What the Roles page (opened from Settings) shows: whether it is shown at all (`list`), the opened role ('' = none),
  *  its edit mode, the Remove confirm step, the new role's name box. */
@@ -134,7 +136,7 @@ export function resetRoleView() {
 
 /** The edit mode for role `r`, filled from it. */
 export function roleDraftOf(r: RoleDef): RoleDraft {
-  return { role: r.name, description: r.description, model: r.model ?? '', skills: r.skills.join(', '), tools: (r.tools ?? []).join(', '), checklist: r.prompt, error: '' }
+  return { role: r.name, description: r.description, agents: r.agents ?? '', model: r.model ?? '', skills: r.skills.join(', '), tools: (r.tools ?? []).join(', '), checklist: r.prompt, error: '' }
 }
 
 /** Saves the edit mode through the roles tool's edit (a built-in is copied to the project's folder first); says what happened, or keeps the edit mode open with the error. */
@@ -146,7 +148,7 @@ export async function saveRoleDraft(host: Host): Promise<string> {
     host.ui.refresh()
     return ''
   }
-  const r = await changeRole(host, { action: 'edit', name: d.role, description: d.description, model: d.model, skills: d.skills, tools: d.tools, checklist: d.checklist })
+  const r = await changeRole(host, { action: 'edit', name: d.role, description: d.description, ...(d.agents !== undefined ? { agents: d.agents } : {}), model: d.model, skills: d.skills, tools: d.tools, checklist: d.checklist })
   if (!r.ok) {
     d.error = r.text
     host.ui.refresh()

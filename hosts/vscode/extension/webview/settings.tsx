@@ -5,11 +5,11 @@
 // (symcc.*) go to the extension, which restarts serve when serve runs with them.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { EditorSettingKey } from '../../contract'
-import type { AgentChoice, BoardPage, PanelSettingGroup, PanelView } from '../../protocol'
+import type { BoardPage, PanelSettingGroup, PanelView } from '../../protocol'
 import type { EditorInfo, Lead, Say } from './App'
 import { Icon } from './parts'
 import { Textfield, valueOf } from './ui'
-import { MACHINE, SOURCES, SAFETY, RESTART_WAIT_MS, plural, words, samePath, baseName, domId, Ctx, Dir, Entry, Part, useEngine, Opt, Select, BoardItem, MachineItem, modelOptions } from './settings-controls'
+import { MACHINE, SOURCES, SAFETY, RESTART_WAIT_MS, plural, words, samePath, baseName, domId, Ctx, Dir, Entry, Part, useEngine, Select, BoardItem, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels } from './settings-controls'
 import { DefsPart } from './settings-defs'
 import { ProjectsPart } from './settings-projects'
 import { ScoutsPart, SafetyPart, AlertsPart, AdvancedPart } from './settings-scouts-safety'
@@ -53,12 +53,13 @@ function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[]
   const machine = (k: EditorSettingKey, ...more: string[]): Entry => ({ key: `machine-${k}`, words: words(MACHINE[k].label, MACHINE[k].about, MACHINE[k].more, `symcc.${k}`, 'this machine', value(editor?.settings[k]), ...more) })
   const board = (g?: PanelSettingGroup): Entry[] =>
     (g?.settings ?? []).map(x => ({ key: `board-${x.name}`, words: words(x.label, x.about, x.name, x.value, x.shown, 'board', ...(x.choices ?? []).flatMap(c => [c.label, c.note])) }))
-  const modelName = (id: string | undefined) => lead.models.find(m => m.id === id)?.label
-  const roles = (s?.roles ?? []).map(r => ({ key: `role-${r.name}`, words: words('role', r.name, r.description, r.model, ...r.skills, r.file, r.source, r.off && 'off', r.web && 'web', r.prose && 'prose') }))
+  const allModels = [...lead.models, ...Object.values(lead.modelsByAgent ?? {}).flat()]
+  const modelName = (id: string | undefined) => allModels.find(m => m.id === id)?.label
+  const roles = (s?.roles ?? []).map(r => ({ key: `role-${r.name}`, words: words('role', r.name, r.description, r.agents, r.model, ...r.skills, r.file, r.source, r.off && 'off', r.web && 'web', r.prose && 'prose') }))
   const kinds = (s?.kinds ?? []).map(k => ({ key: `kind-${k.name}`, words: words('task type kind', k.name, k.description, k.workflow, k.file, k.source, k.off && 'off') }))
   const projects = (s?.projects ?? []).map(p => ({ key: `project-${p.name}`, words: words('project repository', p.name, p.path, ...p.testSets.map(s => s.name)) }))
   const folders = (editor?.folders ?? []).slice(1).filter(f => !(s?.projects ?? []).some(p => samePath(p.path, f)) && !(s && samePath(f, s.root)))
-  const scouts = view.scouts.map(x => ({ key: `scout-${x.name}`, words: words('scout', x.name, x.summary, x.every, x.model, x.findings, ...(x.projects ?? []), x.paused && 'paused') }))
+  const scouts = view.scouts.map(x => ({ key: `scout-${x.name}`, words: words('scout', x.name, x.summary, x.every, x.agents, x.model, x.findings, ...(x.projects ?? []), x.paused && 'paused') }))
   const own = editor?.models
   const providers: Entry[] = own
     ? [
@@ -69,7 +70,7 @@ function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[]
       ]
     : [{ key: 'provider-old', words: 'models providers api key update the extension', extra: true }]
   const parts: Part[] = [
-    { id: 'agents', title: TITLES.agents, entries: [machine('agents', ...lead.agents.list.map(a => a.name)), machine('leadModel', modelName(editor?.settings.leadModel) ?? ''), machine('workerModel', modelName(editor?.settings.workerModel) ?? '')] },
+    { id: 'agents', title: TITLES.agents, entries: [machine('agents', ...lead.agents.list.map(a => a.name)), machine('leadModel', modelName(editor?.settings.leadModel) ?? ''), machine('workerAgents', ...lead.agents.list.map(a => a.name)), machine('workerModel', modelName(editor?.settings.workerModel) ?? '')] },
     ...(editor ? [{ id: 'models', title: TITLES.models, entries: providers }] : []),
     ...(s
       ? ([
@@ -375,28 +376,35 @@ function PartBody({ ctx, part }: { ctx: Ctx; part: Part }) {
 
 /* ---------- how a change goes ---------- */
 
-const agentOptions = (list: AgentChoice[], value: string): Opt[] => (list.some(a => a.id === value) || !value ? list : [...list, { id: value, name: value }]).map(a => ({ value: a.id, label: a.name }))
-
-function AgentsPart({ ctx }: { ctx: Ctx }) {
+export function AgentsPart({ ctx }: { ctx: Ctx }) {
   const { lead, show } = ctx
   const live = ctx.view.settings?.agents
-  const list = lead.agents.list.length ? lead.agents.list : live ? [live] : []
-  const nameOf = (id: string) => list.find(a => a.id === id)?.name ?? id
+  const liveWorker = ctx.view.settings?.workerAgents
+  const leadAgent = ctx.editor?.settings.agents?.trim() || live?.id || lead.agents.current
+  const workerAgent = effectiveWorkerAgents(ctx)
+  useAgentModels(ctx, leadAgent)
+  useAgentModels(ctx, workerAgent)
+  const sameLeadLabel = leadAgent ? `Same as lead (${agentName(ctx, leadAgent)})` : 'Same as lead'
   return (
     <>
       {show('machine-agents') && (
-        <MachineItem ctx={ctx} k="agents" readOnly={<>{nameOf(live?.id ?? lead.agents.current)} now. Change it in the editor's Settings: <code>symcc.agents</code></>}>
-          {m => <Select label="Agents" value={m.value} options={agentOptions(list, m.value)} onChange={m.change} />}
+        <MachineItem ctx={ctx} k="agents" readOnly={<>{agentName(ctx, live?.id ?? lead.agents.current)} now. Change it in the editor's Settings: <code>symcc.agents</code></>}>
+          {m => <Select label="Lead agents" value={m.value} options={agentOptions(ctx, m.value)} onChange={m.change} />}
         </MachineItem>
       )}
       {show('machine-leadModel') && (
         <MachineItem ctx={ctx} k="leadModel" extra={lead.settings.modelLabel && <p className="set-note">The chat runs on {lead.settings.modelLabel} now.</p>}>
-          {m => <Select combobox label="Lead model" value={m.value} options={modelOptions(ctx, m.value)} onChange={m.change} />}
+          {m => <Select combobox label="Lead model" value={m.value} options={modelOptions(ctx, m.value, leadAgent)} onChange={m.change} />}
+        </MachineItem>
+      )}
+      {show('machine-workerAgents') && (
+        <MachineItem ctx={ctx} k="workerAgents" readOnly={<>{liveWorker?.name ?? agentName(ctx, workerAgent)} now. Change it in the editor's Settings: <code>symcc.workerAgents</code></>}>
+          {m => <Select label="Worker agents" value={m.value} options={agentOptions(ctx, m.value, sameLeadLabel, 'Uses the Lead agents setting above')} onChange={m.change} />}
         </MachineItem>
       )}
       {show('machine-workerModel') && (
         <MachineItem ctx={ctx} k="workerModel">
-          {m => <Select combobox label="Worker model" value={m.value} options={modelOptions(ctx, m.value)} onChange={m.change} />}
+          {m => <Select combobox label="Worker model" value={m.value} options={modelOptions(ctx, m.value, workerAgent)} onChange={m.change} />}
         </MachineItem>
       )}
     </>

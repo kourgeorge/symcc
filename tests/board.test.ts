@@ -2861,7 +2861,7 @@ test('/symcc-scout <name> pause and resume', () => {
   for (const args of ['bugs stop', 'bugs pause now', 'pause']) {
     const c = parseCommand('symcc-scout', args)
     if (args === 'pause') expect(c).toEqual({ kind: 'scout', name: 'pause' })
-    else expect(c).toEqual({ kind: 'bad', message: 'Use: /symcc-scout <name> (run it now), /symcc-scout <name> pause, or /symcc-scout <name> resume; to change it: /symcc-scout <name> every <minutes>, cron <5 fields|none>, model <model|none>, findings <auto|backlog|default>, projects <names|none> or prompt <instructions>; a new one: /symcc-scout <name> new <instructions>' })
+    else expect(c).toEqual({ kind: 'bad', message: 'Use: /symcc-scout <name> (run it now), /symcc-scout <name> pause, or /symcc-scout <name> resume; to change it: /symcc-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, findings <auto|backlog|default>, projects <names|none> or prompt <instructions>; a new one: /symcc-scout <name> new <instructions>' })
   }
 })
 
@@ -3110,13 +3110,12 @@ test('a board.json that is not valid JSON is broken, not an empty board', () => 
   for (const bad of ['null', '[]', '42', '"x"', '{"tasks": {}}']) expect(typeof readBoard(bad).broken).toBe('string')
 })
 
-test('no board.json (or an empty one) is a new, empty board', () => {
-  for (const none of [null, '', '  \n']) {
-    const r = readBoard(none)
-    expect(r.broken).toBeUndefined()
-    expect(r.board).toEqual(emptyBoard())
-    expect(r.skipped).toBe(0)
-  }
+test('no board.json is a new, empty board; an empty one is broken (T-1565)', () => {
+  const r = readBoard(null)
+  expect(r.broken).toBeUndefined()
+  expect(r.board).toEqual(emptyBoard())
+  expect(r.skipped).toBe(0)
+  for (const empty of ['', '  \n']) expect(readBoard(empty).broken).toBe('the file is empty')
 })
 
 test('inside a readable board.json, a bad task entry is skipped and counted; the rest and the settings are kept', () => {
@@ -3392,6 +3391,10 @@ test('archive: a task waiting on an archived done task still starts, and shows i
 
 test('archive: the file is read safely; a broken one is reported, and an archived dropped task can come back', () => {
   expect(readArchive(null)).toEqual({ archive: emptyArchive() })
+  expect(readArchive('').broken).toBe('the file is empty')
+  expect(readBoard('').broken).toBe('the file is empty')
+  expect(readBoard('  \n').broken).toBe('the file is empty')
+  expect(readBoard(null).broken).toBe(undefined)
   expect(readArchive('{nope').broken).toMatch(/not valid JSON/)
   expect(readArchive('[]').broken).toMatch(/not an archive/)
   expect(readArchive('{"tasks":3}').broken).toMatch(/not a list/)

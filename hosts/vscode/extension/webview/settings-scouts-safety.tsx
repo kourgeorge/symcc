@@ -5,7 +5,7 @@ import type { PanelScout, PanelSetting, PanelSettingGroup, PanelView } from '../
 import { ask, tell } from './bridge'
 import { Icon } from './parts'
 import { Button } from './ui'
-import { MACHINE, SOURCES, SAFETY, same, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, modelOptions } from './settings-controls'
+import { MACHINE, SOURCES, SAFETY, same, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels } from './settings-controls'
 import { Warning } from './settings-projects'
 
 export function ScoutsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup | undefined }) {
@@ -18,14 +18,18 @@ export function ScoutsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup 
   )
 }
 
-/** A scout's settings: paused or not, how often it runs, its model, where its findings go and the projects it looks at. */
+/** A scout's settings: paused or not, how often it runs, its agents, its model, where its findings go and the projects it looks at. */
 export function ScoutItem({ ctx, scout, findings }: { ctx: Ctx; scout: PanelScout; findings: PanelSetting | undefined }) {
   const { said, run } = useSaid()
   const projects = ctx.view.settings?.projects ?? []
-  const set = (field: 'pause' | 'resume' | 'every' | 'cron' | 'model' | 'findings' | 'projects', value?: string) => void run(ask({ type: 'scout-set', name: scout.name, field, ...(value !== undefined ? { value } : {}) }))
+  const set = (field: 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'findings' | 'projects', value?: string) => void run(ask({ type: 'scout-set', name: scout.name, field, ...(value !== undefined ? { value } : {}) }))
+  const [agents, setAgents] = useSent(scout.agents ?? '')
   const [model, setModel] = useSent(scout.model ?? '')
   const [goes, setGoes] = useSent<string>(scout.findings ?? '')
   const [looks, setLooks] = useSent<string[]>(scout.projects ?? [])
+  const defaultAgent = effectiveWorkerAgents(ctx)
+  const scoutAgent = effectiveWorkerAgents(ctx, agents)
+  useAgentModels(ctx, scoutAgent)
   const board = findings?.choices?.find(c => c.value === findings.value)?.label ?? findings?.value ?? 'auto'
   const names = [...new Set([...projects.map(p => p.name), ...looks])]
   const toggle = (name: string, on: boolean) => {
@@ -65,9 +69,18 @@ export function ScoutItem({ ctx, scout, findings }: { ctx: Ctx; scout: PanelScou
           <TextLine label={`${scout.name}'s cron`} value={scout.cron ?? ''} placeholder="e.g. 0 9 * * 1-5" mono onSave={v => set('cron', v)} />
           <span className="set-note">Local time; with Every, runs at these times only after that many minutes. Empty: none</span>
         </dd>
+        <dt>Agents</dt>
+        <dd>
+          <Select
+            label={`${scout.name}'s agents`}
+            value={agents}
+            options={agentOptions(ctx, agents, defaultAgent ? `Default (${agentName(ctx, defaultAgent)})` : 'Default', 'Uses the Worker agents setting (or Lead agents when empty)')}
+            onChange={v => (setAgents(v), set('agents', v))}
+          />
+        </dd>
         <dt>Model</dt>
         <dd>
-          <Select combobox label={`${scout.name}'s model`} value={model} options={modelOptions(ctx, model)} onChange={v => (setModel(v), set('model', v))} />
+          <Select combobox label={`${scout.name}'s model`} value={model} options={modelOptions(ctx, model, scoutAgent)} onChange={v => (setModel(v), set('model', v))} />
         </dd>
         <dt>Findings</dt>
         <dd>
@@ -126,8 +139,10 @@ export function SafetyPart({ ctx }: { ctx: Ctx }) {
 /** A safety switch: what it does in one sentence, which agents it limits, and what serve runs with now when that differs. */
 export function SafetyItem({ ctx, x }: { ctx: Ctx; x: (typeof SAFETY)[number] }) {
   const live = ctx.view.settings?.safety
-  const agents = ctx.view.settings?.agents ?? ctx.lead.agents.list.find(a => a.id === ctx.lead.agents.current)
-  const idle = agents && !x.agents.includes(agents.id) ? `Not used now: the agents here are ${agents.name}'s.` : ''
+  const leadAgents = ctx.view.settings?.agents ?? ctx.lead.agents.list.find(a => a.id === ctx.lead.agents.current)
+  const workerAgents = ctx.view.settings?.workerAgents ?? leadAgents
+  const active = (x.key === 'safety.sandbox' ? [workerAgents] : [leadAgents, workerAgents]).filter((a): a is NonNullable<typeof a> => !!a)
+  const idle = active.length && active.every(a => !x.agents.includes(a.id)) ? `Not used now: the agents here are ${active[0]!.name}'s.` : ''
   const sandbox = x.key === 'safety.sandbox'
   return (
     <MachineItem
