@@ -1,9 +1,12 @@
 #!/bin/sh
-# Strict TypeScript check of the whole repo (tsconfig.json -> .claude-plugin/types/tsconfig.json).
-# Exits non-zero on any type error, or when .claude-plugin/types is missing (without it tsc would
-# quietly use loose settings). The TypeScript version is pinned so results don't change by themselves.
-# TypeScript is installed once into a cache folder outside git (shared by all worktrees) and reused,
-# so later runs need no network and don't depend on bunx loading it on the fly (T-480).
+# Strict TypeScript check of the repo.
+# Uses the committed host-neutral tsconfig.json so checks work in a clean git worktree without
+# opening the project in Claude Code first. When Claude Code's generated types exist at
+# .claude-plugin/types/tsconfig.json, also runs tsconfig.claude.json for strict checking of the
+# Claude Code adapter and tests.
+# The TypeScript version is pinned so results don't change by themselves. TypeScript is installed
+# once into a cache folder outside git (shared by all worktrees) via bun or npm and reused, so
+# later runs need no network and don't depend on bunx loading it on the fly (T-480).
 # Usage: scripts/typecheck.sh [folder]   (folder defaults to the repo this script is in)
 # SYMCC_TS_CACHE sets the cache folder (default: ~/.cache/symcc/typescript-<version>).
 set -eu
@@ -14,9 +17,8 @@ TS_VERSION=5.9.3
 root=${1:-"$(cd "$(dirname "$0")/.." && pwd)"}
 cd "$root"
 
-if [ ! -f .claude-plugin/types/tsconfig.json ]; then
-  echo "typecheck: $root/.claude-plugin/types/tsconfig.json is missing, so the strict settings can't be used." >&2
-  echo "typecheck: open the plugin in Claude Code once (it writes that folder), or copy it from the main folder." >&2
+if [ ! -f tsconfig.json ]; then
+  echo "typecheck: $root/tsconfig.json is missing." >&2
   exit 2
 fi
 
@@ -35,8 +37,14 @@ install_ts() {
   mkdir -p "$parent"
   stage=$(mktemp -d "$parent/.install.XXXXXX")
   printf '{ "name": "symcc-typescript-cache", "private": true }\n' > "$stage/package.json"
-  if (cd "$stage" && bun add --exact "typescript@$TS_VERSION" >"$stage/install.log" 2>&1) \
-    && [ -f "$stage/node_modules/typescript/bin/tsc" ]; then
+  if [ "$installer" = bun ]; then
+    ok=0
+    (cd "$stage" && bun add --exact "typescript@$TS_VERSION" >"$stage/install.log" 2>&1) && ok=1 || ok=0
+  else
+    ok=0
+    (cd "$stage" && npm install --no-audit --no-fund --save-exact "typescript@$TS_VERSION" >"$stage/install.log" 2>&1) && ok=1 || ok=0
+  fi
+  if [ "$ok" -eq 1 ] && [ -f "$stage/node_modules/typescript/bin/tsc" ]; then
     rm -rf "$cache"
     mv "$stage" "$cache" 2>/dev/null || rm -rf "$stage" # another run may have just put it there
     return 0
@@ -47,7 +55,15 @@ install_ts() {
 }
 
 if ! cached_ok; then
-  need_bun typecheck
+  find_bun || true
+  if command -v bun >/dev/null 2>&1; then
+    installer=bun
+  elif command -v npm >/dev/null 2>&1; then
+    installer=npm
+  else
+    echo "typecheck: neither bun nor npm is on PATH, so TypeScript $TS_VERSION can't be installed into $cache." >&2
+    exit 2
+  fi
   echo "typecheck: installing TypeScript $TS_VERSION into $cache" >&2
   if ! install_ts; then
     echo "typecheck: install failed, retrying once" >&2
@@ -69,11 +85,23 @@ else
   exit 2
 fi
 
-if "$run" "$tsc" --noEmit --pretty false -p .; then
-  echo "typecheck: no type errors"
-else
+if ! "$run" "$tsc" --noEmit --pretty false -p tsconfig.json; then
   echo "typecheck: type errors found (see above)" >&2
   exit 1
+fi
+
+if [ -f .claude-plugin/types/tsconfig.json ]; then
+  claude_cfg=.claude-plugin/types/tsconfig.json
+  if [ -f tsconfig.claude.json ]; then
+    claude_cfg=tsconfig.claude.json
+  fi
+  if ! "$run" "$tsc" --noEmit --pretty false -p "$claude_cfg"; then
+    echo "typecheck: type errors found with Claude Code types (see above)" >&2
+    exit 1
+  fi
+  echo "typecheck: no type errors (host-neutral + Claude Code types)"
+else
+  echo "typecheck: no type errors (host-neutral; .claude-plugin/types/tsconfig.json not found, skipping Claude Code-only files)"
 fi
 
 # hooks/app/ and hooks/core/ must stay free of Claude Code (T-372): see tests/host-free.sh.

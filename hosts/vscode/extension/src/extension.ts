@@ -54,6 +54,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   }
   const serveArgs = (): string[] => {
     const agents = conf().get<string>('agents')?.trim()
+    const workerAgents = conf().get<string>('workerAgents')?.trim()
     const lead = conf().get<string>('leadModel')
     const worker = conf().get<string>('workerModel')
     const state = ctx.storageUri?.fsPath
@@ -63,7 +64,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     const sandbox = conf().get<boolean>('safety.sandbox') === true ? ['--sandbox', 'on', ...(writable.length ? ['--sandbox-writable', writable.join(path.delimiter)] : [])] : []
     const off = SWITCHES.filter(([name]) => conf().get<unknown>(`safety.${name}`) === false).flatMap(([, option]) => [option, 'off'])
     // the providers and their keys come on stdin (the engine's first line), never here: this line is logged
-    return [...(agents ? ['--agents', agents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : []), ...sandbox, ...off, '--models', 'stdin']
+    return [...(agents ? ['--agents', agents] : []), ...(workerAgents ? ['--worker-agents', workerAgents] : []), ...(lead ? ['--lead-model', lead] : []), ...(worker ? ['--worker-model', worker] : []), ...(state ? ['--state-dir', state] : []), ...sandbox, ...off, '--models', 'stdin']
   }
   // the keys of the owner's providers and the Cursor API key by id, as the editor's secret storage holds them: read
   // before serve first starts, then kept as they change, since serve gets them first thing on stdin
@@ -845,7 +846,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       if (e.affectsConfiguration('symcc.providers')) tellServe()
       if (e.affectsConfiguration('symcc.nodePath')) return void restart()
       if (['symcc.pluginPath', 'symcc.source'].some(k => e.affectsConfiguration(k))) return void (choosing || restart(true, true))
-      const again = ['symcc.agents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy', 'symcc.safety'].some(k => e.affectsConfiguration(k))
+      const again = ['symcc.agents', 'symcc.workerAgents', 'symcc.leadModel', 'symcc.workerModel', 'symcc.proxy', 'http.proxy', 'symcc.safety'].some(k => e.affectsConfiguration(k))
       if (again && engine.state.state !== 'stopped') void engine.restart()
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => post(editorInfo())),

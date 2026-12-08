@@ -225,6 +225,7 @@ This is the list in `hooks/engine.ts`, by the file each name comes from (paths a
 
 ## Working on symcc
 
+- **Type-check:** `sh scripts/typecheck.sh` works from a clean checkout or VS Code/Cursor worktree with no Claude Code setup needed: it runs strict host-neutral checks via the committed `tsconfig.json`, plus `tests/host-free.sh` and `tests/editor-contract.sh`, using a pinned TypeScript cached via `bun` or `npm`. When Claude Code's generated types exist at `.claude-plugin/types/tsconfig.json`, it also runs `tsconfig.claude.json` to strictly type-check `hooks/claude/`, `hooks/register.tsx`, `types/claude.d.ts`, and `tests/`.
 - **Run the tests:** `claude plugin test .` from the project folder.
 - **Where tests live:** in `tests/`, one file per area (for example `board.test.ts` for the board logic and `pane.test.tsx` for the panel).
 - **Layout:** `hooks/core/` holds the logic you can test (plain data, no Claude Code calls). `hooks/app/` holds what symcc does, also with no Claude Code. `hooks/claude/` and `hooks/claude/ui/` do the wiring to Claude Code, and `hooks/register.tsx` only connects events. Put new logic in `hooks/core/` when you can. See the code map above.

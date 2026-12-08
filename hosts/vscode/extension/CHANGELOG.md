@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The lead chat**: your messages, the lead's and the board's notes look apart, each under its speaker ("You", "Lead",
+  "Board", "Error"); ↑ and ↓ in the box bring back the messages you sent, and your unsent words come back after the
+  newest.
+- **The lead's running turn shows only that turn**: not the turns before (on Copilot every turn showed them all), not
+  after a summarize, and it no longer hides when a note comes in the turn.
+
 ## 0.7.6
 
 - Carries symcc 0.7.6 (see symcc's CHANGELOG). In the board: the Settings page has a **Container** field under

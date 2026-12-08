@@ -3,7 +3,7 @@
 // that failed shows as failed.
 // Run with `npx -y bun test ./tests/` in hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { cursorSdk, providerGuards, type ShellCore, type SdkStep, type SdkToolCall, type SdkToolGuard, type SdkToolVerdict } from '../sdk'
+import { STREAM_END_MS, cursorSdk, providerGuards, type ShellCore, type SdkStep, type SdkToolCall, type SdkToolGuard, type SdkToolVerdict } from '../sdk'
 
 type Guards = ReturnType<typeof providerGuards>
 type Message = Record<string, unknown>
@@ -205,6 +205,54 @@ test("the board hears once when the SDK ran an agent's shell command or wrote a 
   expect(await notes(async () => [done('shell', 'c1', ran()), done('edit', 'e1', wrote)], false)).toEqual([])
 })
 
+test("T-4: a run ends after the rest of its stream, though the SDK ends it first: the turn's last words are its steps before its end, not the next turn's; a stream that doesn't end holds the end up only a moment", async () => {
+  /** An SDK whose run ends at once while its stream still yields `messages`, one every 20 ms, and then ends or not. */
+  const lateStream = (messages: Message[], ends: boolean) => {
+    const Agent = {
+      async create() {
+        return {
+          agentId: 'agent-1',
+          async send() {
+            return {
+              supports: (what: string) => what === 'stream',
+              async *stream() {
+                for (const m of messages) {
+                  await new Promise(r => setTimeout(r, 20))
+                  yield m
+                }
+                if (!ends) await new Promise(() => undefined)
+              },
+              cancel: async () => undefined,
+              wait: async () => ({ status: 'finished', result: 'All done.' }),
+            }
+          },
+          [Symbol.asyncDispose]: async () => undefined,
+        }
+      },
+    }
+    return cursorSdk({ env: {}, load: async () => ({ Agent }) as never })
+  }
+  const said = (text: string): Message => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } })
+  const turn = async (messages: Message[], ends: boolean) => {
+    const steps: SdkStep[] = []
+    const agent = await lateStream(messages, ends).create({ model: 'composer-2.5', cwd: '/w', tools: {}, disallowedTools: [] })
+    const r = await (await agent.send('go', { onStep: s => void steps.push(s) })).wait()
+    return { r, steps }
+  }
+
+  const done = await turn([said('All '), said('done.')], true)
+  expect(done.r.result).toBe('All done.')
+  expect(done.steps).toEqual([
+    { kind: 'text', text: 'All ' },
+    { kind: 'text', text: 'done.' },
+  ])
+
+  const t0 = Date.now()
+  const hung = await turn([said('Hi')], false)
+  expect(hung.steps).toEqual([{ kind: 'text', text: 'Hi' }])
+  expect(STREAM_END_MS + 500).toBeGreaterThan(Date.now() - t0)
+})
+
 test("the Cursor API key the owner keeps in the editor goes to each agent and to the model list as the SDK's apiKey; with none, the SDK signs in as before", async () => {
   const made: { apiKey?: string }[] = []
   const listed: unknown[] = []
@@ -253,4 +301,30 @@ test('a tool call that failed shows as failed with the reason, though the SDK en
     'read r1 error: /w/gone.txt → no such file',
     'read r2 error: /w/gone.txt',
   ])
+})
+
+test('a Cursor SDK error run without wait().error falls back to the streamed error message, and summarize is omitted when the SDK agent has none', async () => {
+  const Agent = {
+    async create() {
+      return {
+        agentId: 'agent-err',
+        async send() {
+          return {
+            supports: (what: string) => what === 'stream',
+            async *stream() {
+              yield { type: 'status', status: 'error', message: 'context_length_exceeded: 135000 > 128000' }
+            },
+            cancel: async () => undefined,
+            wait: async () => ({ status: 'error' }),
+          }
+        },
+        [Symbol.asyncDispose]: async () => undefined,
+      }
+    },
+  }
+  const sdk = cursorSdk({ env: {}, load: async () => ({ Agent }) as never })
+  const agent = await sdk.create({ model: 'composer-2.5', cwd: '/w', tools: {}, disallowedTools: [] })
+  expect(agent.summarize).toBe(undefined)
+  const r = await (await agent.send('go', { onStep: () => undefined })).wait()
+  expect(r).toEqual({ status: 'error', result: undefined, usage: undefined, error: 'context_length_exceeded: 135000 > 128000' })
 })

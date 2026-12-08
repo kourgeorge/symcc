@@ -13,6 +13,9 @@ export type ModelInfo = SdkModelInfo
 
 export type PanelMode = 'paused' | 'review' | 'auto'
 
+/** The worker's self-reported outcome on a try (purely informational; never drives status or actions). */
+export type PanelReportResult = 'done' | 'partial' | 'blocked'
+
 /** A task's stations, as the Live tab draws them (hooks/core/live.ts LiveStation). */
 export type PanelStation = 'work' | 'check' | 'queue' | 'tests' | 'you' | 'done'
 
@@ -42,6 +45,8 @@ export type PanelNeed = {
   choices: string[]
   actions: PanelAction[]
   files?: PanelFile[]
+  /** the worker's informational self-reported outcome, when set on the task */
+  reportResult?: PanelReportResult
 }
 
 export type PanelLane = {
@@ -64,6 +69,17 @@ export type PanelLane = {
   doneMs?: number
   /** a merged lane's change size: the lines added and removed ("+539 −3,722") */
   size?: PanelSize
+  /** the worker's informational self-reported outcome, when set on the task */
+  reportResult?: PanelReportResult
+}
+
+/** Status of a referenced prerequisite task (including archived done or missing tasks not in PanelView.tasks). */
+export type PanelDepStatus = PanelTask['status'] | 'missing'
+
+/** Minimal metadata for a referenced prerequisite in `PanelTask.after`, so finished/archived/missing prerequisites stay distinguishable. */
+export type PanelDepRef = {
+  status: PanelDepStatus
+  title?: string
 }
 
 export type PanelTask = {
@@ -80,6 +96,14 @@ export type PanelTask = {
   details?: string
   /** what the whole task has done so far, from its worker's latest "Done:" line */
   done?: string
+  /** the worker's informational self-reported outcome (`done` / `partial` / `blocked`) */
+  reportResult?: PanelReportResult
+  /** task IDs this task waits on */
+  after?: string[]
+  /** task IDs waiting on this task */
+  blocks?: string[]
+  /** status (and title when known) for each prerequisite in `after`, including finished/archived or missing tasks */
+  afterInfo?: Record<string, PanelDepRef>
   /** its change's size: where the change is, its files, the lines added and removed */
   size?: PanelSize
   /** its timeline, newest first: the latest lines, out of `timelineCount` */
@@ -108,7 +132,7 @@ export type PanelChecker = { title: string; ok: boolean; file: string; text: str
 export type PanelSession = { label: string; agent: string; running: boolean }
 
 /** A board event for the stream: a merge, a failure, the checker's problems, a new task. */
-export type PanelNews = { key: string; task: string; title: string; tone: 'good' | 'bad' | 'other'; kind: string; text: string; atMs: number; why?: string }
+export type PanelNews = { key: string; task: string; title: string; tone: 'good' | 'bad' | 'other'; kind: string; text: string; atMs: number; why?: string; reportResult?: PanelReportResult }
 
 /**
  * A scout, with what its settings need: `everyMinutes` between runs (0: only when asked), its `model`, where its
@@ -127,6 +151,8 @@ export type PanelScout = {
   everyMinutes?: number
   /** T-1356: the scout's cron (5 fields, local time), when it has a valid one */
   cron?: string
+  /** whose agents run this scout (e.g. "cursor" or "copilot"); absent inherits worker default */
+  agents?: string
   model?: string
   findings?: 'auto' | 'backlog'
   projects?: string[]
@@ -175,6 +201,8 @@ export type PanelDefSource = 'built-in' | 'project' | 'replaced'
 export type PanelRole = {
   name: string
   description: string
+  /** whose agents run this role (e.g. "cursor" or "copilot"); absent inherits worker default */
+  agents?: string
   model?: string
   skills: string[]
   web: boolean
@@ -191,7 +219,7 @@ export type PanelRole = {
 export type PanelKind = { name: string; description: string; body: string; off: boolean; workflow?: string; source: PanelDefSource; file: string; path: string; warning?: string }
 
 /** The fields of a role or a task type the owner saves from the Settings page (each one given replaces the file's). */
-export type DefFields = { description?: string; model?: string; skills?: string[]; web?: boolean; prose?: boolean; prompt?: string; body?: string; workflow?: string }
+export type DefFields = { description?: string; agents?: string; model?: string; skills?: string[]; web?: boolean; prose?: boolean; prompt?: string; body?: string; workflow?: string }
 
 /** Another repository on the board (its project table): its name, folder, own test commands, and how many open tasks name it. */
 /** One test set of a project (the same shape as the board's; no `when`: it always runs). */
@@ -220,6 +248,8 @@ export type PanelSettings = {
   safety: PanelSafety
   /** whose agents run here */
   agents: AgentChoice
+  /** whose agents run default workers, checkers and scouts when different from `agents` */
+  workerAgents?: AgentChoice
 }
 
 /**
@@ -380,12 +410,16 @@ export type ToWebview =
   | { type: 'step'; agent: string; step: PanelStep }
   | { type: 'scouts'; text: string }
   | { type: 'models'; models: ModelInfo[] }
+  /** models available for a specific agent SDK (`cursor` | `copilot`), fetched on demand for worker/role/scout pickers */
+  | { type: 'agent-models'; agents: string; models: ModelInfo[] }
   | { type: 'slash'; items: SlashItem[] }
   | { type: 'lead'; settings: LeadSettings }
   | { type: 'worktrees'; list: PanelWorktree[]; atMs: number; error?: string }
   | { type: 'agents'; list: AgentChoice[]; current: string }
   /** the answer to a provider-check: each step and how it went; for "models", the models the endpoint lists */
   | { type: 'provider-checked'; id: number; provider: string; steps: ProviderCheckStep[]; models?: ProviderModel[] }
+  /** full steps of an agent's session, answered to a `session-read` request for the structured session viewer */
+  | { type: 'session-data'; id: number; agent: string; steps: PanelStep[]; source: 'file' | 'memory' | 'empty' }
 
 /** From the webview: to serve, and the few the extension handles; `id` comes back on the reply, to the webview that asked. */
 export type FromWebview =
@@ -403,6 +437,7 @@ export type FromWebview =
   | { type: 'proxy'; id: number; proxy: string }
   | { type: 'agents-set'; agents: string }
   | { type: 'session'; agent: string; title: string }
+  | { type: 'session-read'; id: number; agent: string }
   | { type: 'open-file'; path: string; line?: number }
   | { type: 'worktrees' }
   | { type: 'worktree'; id: number; path: string; action: WorktreeAction; file?: string }
@@ -418,5 +453,7 @@ export type FromWebview =
    * runtime, as an agent would
    */
   | { type: 'provider-check'; id: number; provider: Provider; what: 'models' | 'test'; model?: string }
-  /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), model, findings (auto, backlog) and projects (names joined by ",") */
-  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'cron' | 'model' | 'findings' | 'projects'; value?: string }
+  /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), cron, agents, model, findings (auto, backlog) and projects (names joined by ",") */
+  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'findings' | 'projects'; value?: string }
+  /** request the model list for another agent SDK (`cursor` | `copilot`) so Settings pickers offer its models */
+  | { type: 'models-for'; agents: string }

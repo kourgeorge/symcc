@@ -25,6 +25,7 @@ export type SettingsFacts = {
   workspace: boolean
   safety: PanelSafety
   agents: AgentChoice
+  workerAgents?: AgentChoice
 }
 
 const SOURCE: Record<DefSource, PanelDefSource> = { 'built-in': 'built-in', replaced: 'replaced', added: 'project' }
@@ -74,9 +75,10 @@ const projectFile = (root: string, file: string) => ({ file, path: join(root, fi
  */
 export function panelRoles(l: DefLists<RoleDef>, o: Pick<SettingsFacts, 'pluginRoot' | 'root'>): PanelRole[] {
   const shown = mergeRoles(l.builtIn, l.project)
-  const role = (r: Pick<RoleDef, 'name' | 'description' | 'model' | 'skills' | 'tools' | 'code' | 'off' | 'prompt'>, source: PanelDefSource, at: { file: string; path: string }, warning?: string): PanelRole => ({
+  const role = (r: Pick<RoleDef, 'name' | 'description' | 'agents' | 'model' | 'skills' | 'tools' | 'code' | 'off' | 'prompt'>, source: PanelDefSource, at: { file: string; path: string }, warning?: string): PanelRole => ({
     name: r.name,
     description: r.description,
+    ...(r.agents ? { agents: r.agents } : {}),
     ...(r.model ? { model: r.model } : {}),
     skills: [...r.skills],
     web: (r.tools ?? []).includes('web'),
@@ -132,5 +134,5 @@ export function panelProjects(v: PaneView): PanelProject[] {
 
 /** The Settings page's part of the panel view of published view `v`. */
 export function panelSettings(v: PaneView, o: SettingsFacts): PanelSettings {
-  return { groups: settingGroups(v), roles: panelRoles(o.roles, o), kinds: panelKinds(o.kinds, o), projects: panelProjects(v), workspace: o.workspace, root: o.root, safety: o.safety, agents: o.agents }
+  return { groups: settingGroups(v), roles: panelRoles(o.roles, o), kinds: panelKinds(o.kinds, o), projects: panelProjects(v), workspace: o.workspace, root: o.root, safety: o.safety, agents: o.agents, ...(o.workerAgents ? { workerAgents: o.workerAgents } : {}) }
 }

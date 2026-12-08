@@ -1,9 +1,11 @@
 // The lead chat on the Now page: the stream (the lead's conversation and the board's news as one timeline) and the box
 // to write to the lead, on assistant-ui's building blocks: its runtime over the chat the extension keeps, its thread
-// viewport, composer, slash popover and picture attachments. It reads like Cursor's own chat: the owner's messages in
-// an input-coloured box, the lead's answers as plain text, and its work folded run by run above each answer
-// ("Thought for 12s", "Ran 3 commands") that opens to the steps. While the lead works, Enter puts a message into its
-// running turn, Alt+Enter queues it for after, and Esc stops it.
+// viewport, composer, slash popover and picture attachments. It reads like VS Code's own chat: the owner's messages
+// with a "You" avatar header in a distinctly tinted, focus-accented request bubble, the lead's answers on the open
+// canvas under a "Lead" header with its work folded run by run ("Thought for 3s", "Ran 3 commands"), and board notes
+// and events in quieter side-surface rails. While the lead works, Enter steers into its running turn,
+// Alt+Enter queues it for after, Esc stops it, and the composer bar exposes explicit Queue, Steer, and Stop buttons;
+// ArrowUp/ArrowDown recalls previous owner messages while keeping multiline cursor movement and any in-progress draft intact.
 import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from 'react'
 import {
   ActionBarPrimitive,
@@ -21,12 +23,12 @@ import {
   type TriggerAdapter,
   type TriggerItem,
 } from '@assistant-ui/react'
-import type { AgentChoice, ChatImage, ChatItem, LeadSettings, ModelInfo, PanelLane, PanelNews, PanelStep, SlashItem } from '../../protocol'
+import type { AgentChoice, ChatImage, ChatItem, LeadSettings, ModelInfo, PanelLane, PanelNews, PanelReportResult, PanelStep, SlashItem } from '../../protocol'
 import { LEAD_AGENT, turnSteps } from '../../steps'
 import { ask, tell } from './bridge'
 import { modelGroups } from './models'
 import { Icon, Linked, Mark, Markdown, clock, dayWord, duration, tokensWord, useNow } from './parts'
-import { stepGroups, stepIcon, toolsWords, type StepGroup } from './session'
+import { leadSessionRequest, stepGroups, stepIcon, toolsWords, type SessionRequest, type StepGroup } from './session'
 
 type Say = (text: string, bad?: boolean) => void
 
@@ -45,21 +47,44 @@ function chatMessage(item: ChatItem): ThreadMessageLike {
 }
 
 /** The steps of a finished turn that were its work: all but the words at its end, which are its answer. */
-function workOf(steps: readonly PanelStep[]): { work: PanelStep[]; said: string } {
-  let end = steps.length
-  while (end > 0 && (steps[end - 1]!.kind === 'text' || steps[end - 1]!.kind === 'status')) end--
-  const work = steps.slice(0, end).filter(s => s.kind !== 'status')
-  const said = steps
+export function workOf(steps: readonly PanelStep[], answer?: string): { work: PanelStep[]; said: string } {
+  const current = turnSteps(steps)
+  let end = current.length
+  while (end > 0 && (current[end - 1]!.kind === 'text' || current[end - 1]!.kind === 'status')) end--
+  const work = current.slice(0, end).filter(s => s.kind !== 'status')
+  const said = current
     .slice(end)
     .filter(s => s.kind === 'text')
     .map(s => s.text)
     .join('')
+  // if the turn ended on a tool call so `answer` came from an earlier text step, don't print it twice
+  const trimmed = answer?.trim()
+  if (!said && trimmed) {
+    for (let i = work.length - 1; i >= 0; i--) {
+      if (work[i]!.kind !== 'text') continue
+      if (work[i]!.text.trim() === trimmed) work.splice(i, 1)
+      break
+    }
+  }
   return { work, said }
+}
+
+/** The steps of the lead's running turn only, ignoring anything from an earlier finished turn. */
+export function liveTurnSteps(chat: readonly ChatItem[], lead: readonly PanelStep[]): PanelStep[] {
+  let sinceMs = 0
+  for (let i = chat.length - 1; i >= 0; i--) {
+    const c = chat[i]!
+    if (c.who === 'lead' || c.who === 'error' || (c.who === 'note' && c.text === 'You stopped the lead.')) {
+      sinceMs = c.atMs
+      break
+    }
+  }
+  return turnSteps(lead, sinceMs)
 }
 
 /* ---------- the chat ---------- */
 
-type Ctx = { onTask: (id: string) => void }
+type Ctx = { onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }
 const ChatCtx = createContext<Ctx>({ onTask: () => undefined })
 
 export type LeadChatProps = {
@@ -74,38 +99,48 @@ export type LeadChatProps = {
   slash: SlashItem[]
   /** Whose agents symcc can run (serve's list), and which run now. */
   agents: { list: AgentChoice[]; current: string }
+  /** Unsubmitted draft text restored across tab switches and webview recreation. */
+  draft?: string
+  onDraftChange?: (text: string) => void
   onSay: Say
   onTask: (id: string) => void
+  onOpenSession?: (req: SessionRequest) => void
+}
+
+/** The stream as assistant-ui messages in time order, each with its row (and its day, on the first of a day); the lead's
+ *  running turn comes last while it is busy, with `turn`, the steps of that turn only (turnSteps). */
+export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number): ThreadMessageLike[] {
+  const lines: { m: ThreadMessageLike; atMs: number; row: Row }[] = [
+    ...chat.map(c => ({ m: chatMessage(c), atMs: c.atMs, row: { kind: 'chat', item: c } as Row })),
+    ...news.map(n => ({
+      m: { id: `news-${n.key}`, role: 'system' as const, content: [{ type: 'text' as const, text: `${n.task} ${n.title}` }], createdAt: new Date(n.atMs) },
+      atMs: n.atMs,
+      row: { kind: 'news', news: n, ...(n.kind === 'merged' ? { lane: lanes.find(x => x.id === n.task && x.doneMs !== undefined) } : {}) } as Row,
+    })),
+  ].sort((a, b) => a.atMs - b.atMs)
+  // the running turn comes last while the lead is busy: the chat that has the turn's end says it isn't any more
+  if (busy) lines.push({ m: { id: 'live-turn', role: 'assistant', content: [{ type: 'text', text: '' }], status: { type: 'running' } }, atMs: Date.now(), row: { kind: 'live', steps: turn } })
+  let day = ''
+  return lines.map(({ m, atMs, row }) => {
+    const d = dayWord(atMs, now)
+    const first = d !== day
+    day = d
+    return { ...m, metadata: { custom: first ? { ...row, day: d } : row } }
+  })
 }
 
 /** The stream and the composer, as one assistant-ui thread. */
-export function LeadChat({ chat, news, lanes, busy, lead, ready, settings, models, slash, agents, onSay, onTask }: LeadChatProps) {
+export function LeadChat({ chat, news, lanes, busy, lead, ready, settings, models, slash, agents, draft = '', onDraftChange, onSay, onTask, onOpenSession }: LeadChatProps) {
   const now = useNow(60_000)
-  const turn = useMemo(() => turnSteps(lead), [lead])
+  const turn = useMemo(() => liveTurnSteps(chat, lead), [chat, lead])
+  const history = useMemo(() => ownerHistory(chat), [chat])
   const queueNext = useRef(false)
-  const messages = useMemo<ThreadMessageLike[]>(() => {
-    const lines: { m: ThreadMessageLike; atMs: number; row: Row }[] = [
-      ...chat.map(c => ({ m: chatMessage(c), atMs: c.atMs, row: { kind: 'chat', item: c } as Row })),
-      ...news.map(n => ({
-        m: { id: `news-${n.key}`, role: 'system' as const, content: [{ type: 'text' as const, text: `${n.task} ${n.title}` }], createdAt: new Date(n.atMs) },
-        atMs: n.atMs,
-        row: { kind: 'news', news: n, ...(n.kind === 'merged' ? { lane: lanes.find(x => x.id === n.task && x.doneMs !== undefined) } : {}) } as Row,
-      })),
-    ].sort((a, b) => a.atMs - b.atMs)
-    // the running turn comes last, until its answer is in the chat
-    const last = chat[chat.length - 1]
-    const answered = !!last && last.who !== 'owner' && last.atMs >= (turn[0]?.atMs ?? Infinity)
-    if (busy && !answered) lines.push({ m: { id: 'live-turn', role: 'assistant', content: [{ type: 'text', text: '' }], status: { type: 'running' } }, atMs: Date.now(), row: { kind: 'live', steps: turn } })
-    let day = ''
-    return lines.map(({ m, atMs, row }) => {
-      const d = dayWord(atMs, now)
-      const first = d !== day
-      day = d
-      return { ...m, metadata: { custom: first ? { ...row, day: d } : row } }
-    })
-  }, [chat, news, lanes, busy, turn, now])
+  const resetHistory = useRef<(() => void) | null>(null)
+  const messages = useMemo(() => streamMessages(chat, news, lanes, busy, turn, now), [chat, news, lanes, busy, turn, now])
 
   const onNew = async (m: AppendMessage) => {
+    resetHistory.current?.()
+    onDraftChange?.('')
     const queue = queueNext.current
     queueNext.current = false
     const text = m.content
@@ -126,7 +161,7 @@ export function LeadChat({ chat, news, lanes, busy, lead, ready, settings, model
     onNew,
     adapters: { attachments: pictures },
   })
-  const ctx = useMemo(() => ({ onTask }), [onTask])
+  const ctx = useMemo(() => ({ onTask, onOpenSession }), [onTask, onOpenSession])
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatCtx.Provider value={ctx}>
@@ -143,7 +178,7 @@ export function LeadChat({ chat, news, lanes, busy, lead, ready, settings, model
               <ThreadPrimitive.Messages>{renderMessage}</ThreadPrimitive.Messages>
             </div>
           </ThreadPrimitive.Viewport>
-          <Composer ready={ready} busy={busy} settings={settings} models={models} slash={slash} agents={agents} queueNext={queueNext} onSay={onSay} />
+          <Composer ready={ready} busy={busy} settings={settings} models={models} slash={slash} agents={agents} history={history} draft={draft} onDraftChange={onDraftChange} queueNext={queueNext} resetHistory={resetHistory} onSay={onSay} onOpenSession={onOpenSession} />
         </ThreadPrimitive.Root>
       </ChatCtx.Provider>
     </AssistantRuntimeProvider>
@@ -166,27 +201,36 @@ function OneMessage() {
 
 const openLeadSession = () => tell({ type: 'session', agent: LEAD_AGENT, title: "The lead's session" })
 
-function ChatLine({ c }: { c: ChatItem }) {
+export function ChatLine({ c }: { c: ChatItem }) {
   const { onTask } = useContext(ChatCtx)
   if (c.who === 'owner')
     return (
-      <MessagePrimitive.Root className="msg owner">
+      <MessagePrimitive.Root className="msg owner" data-role="owner" data-chat-key={c.key}>
         <div className="bubble">
-          {!!c.images?.length && (
-            <div className="pictures">
-              {c.images.map((src, i) => (
-                <img key={i} src={src} alt={`Picture ${i + 1} you sent`} />
-              ))}
-            </div>
-          )}
-          {!c.images?.length && !!c.pictures && (
-            <p className="pictures-gone">
-              <Icon name="file-media" /> {c.pictures === 1 ? 'A picture' : `${c.pictures} pictures`}
+          <div className="msg-head">
+            <span className="msg-avatar" aria-hidden="true">
+              <Icon name="account" />
+            </span>
+            <span className="msg-who">You</span>
+            <time className="msg-time">{clock(c.atMs)}</time>
+          </div>
+          <div className="msg-body">
+            {!!c.images?.length && (
+              <div className="pictures">
+                {c.images.map((src, i) => (
+                  <img key={i} src={src} alt={`Picture ${i + 1} you sent`} />
+                ))}
+              </div>
+            )}
+            {!c.images?.length && !!c.pictures && (
+              <p className="pictures-gone">
+                <Icon name="file-media" /> {c.pictures === 1 ? 'A picture' : `${c.pictures} pictures`}
+              </p>
+            )}
+            <p className="said">
+              <Linked text={c.text} onTask={onTask} />
             </p>
-          )}
-          <p className="said">
-            <Linked text={c.text} onTask={onTask} />
-          </p>
+          </div>
         </div>
         {c.sent && (
           <p className="msg-foot">
@@ -203,28 +247,41 @@ function ChatLine({ c }: { c: ChatItem }) {
         )}
       </MessagePrimitive.Root>
     )
-  if (c.who === 'error' || c.who === 'note')
+  if (c.who === 'error' || c.who === 'note') {
+    const work = turnSteps(c.steps ?? []).filter(s => s.kind !== 'status')
     return (
-      <MessagePrimitive.Root className={`msg ${c.who}`} {...(c.who === 'error' ? { role: 'alert' } : {})}>
-        {!!c.steps?.length && <TurnWork steps={c.steps} endMs={c.atMs} />}
+      <MessagePrimitive.Root className={`msg ${c.who}`} data-role={c.who} data-chat-key={c.key} {...(c.who === 'error' ? { role: 'alert' } : {})}>
+        {!!work.length && <TurnWork steps={work} endMs={c.atMs} />}
         <div className="note-line">
-          <Icon name={c.who === 'error' ? 'error' : 'info'} />
-          <div className="note-body">{c.who === 'error' ? <p>{c.text}</p> : <Markdown text={c.text} onTask={onTask} />}</div>
-          <time>{clock(c.atMs)}</time>
+          <div className="note-head">
+            <Icon name={c.who === 'error' ? 'error' : 'info'} />
+            <span className="note-who">{c.who === 'error' ? 'Error' : 'Board'}</span>
+            <time className="msg-time">{clock(c.atMs)}</time>
+          </div>
+          <div className="note-body">{c.who === 'error' ? <p><Linked text={c.text} onTask={onTask} /></p> : <Markdown text={c.text} onTask={onTask} />}</div>
         </div>
       </MessagePrimitive.Root>
     )
-  const { work, said } = workOf(c.steps ?? [])
+  }
+  const { work, said } = workOf(c.steps ?? [], c.text)
   return (
-    <MessagePrimitive.Root className="msg lead">
-      {!!work.length && <TurnWork steps={work} endMs={c.atMs} />}
-      <Markdown text={c.text || said} onTask={onTask} />
-      <div className="msg-foot">
-        <time>{clock(c.atMs)}</time>
-        {c.model && <span>{c.model}</span>}
-        <ActionBarPrimitive.Root className="msg-actions" autohide="never">
-          <CopyButton />
-        </ActionBarPrimitive.Root>
+    <MessagePrimitive.Root className="msg lead" data-role="lead" data-chat-key={c.key}>
+      <div className="msg-head">
+        <span className="msg-avatar" aria-hidden="true">
+          <Mark size={14} />
+        </span>
+        <span className="msg-who">Lead</span>
+        {c.model && <span className="msg-meta">{c.model}</span>}
+        <time className="msg-time">{clock(c.atMs)}</time>
+      </div>
+      <div className="msg-body">
+        {!!work.length && <TurnWork steps={work} endMs={c.atMs} />}
+        <Markdown text={c.text || said} onTask={onTask} />
+        <div className="msg-foot">
+          <ActionBarPrimitive.Root className="msg-actions" autohide="never">
+            <CopyButton />
+          </ActionBarPrimitive.Root>
+        </div>
       </div>
     </MessagePrimitive.Root>
   )
@@ -298,21 +355,32 @@ function Fold({ group, live, untilMs }: { group: StepGroup; live: boolean; until
 }
 
 /** The lead's running turn: its work as it comes, folded run by run, and what it says as it says it. */
-function LiveTurn({ steps }: { steps: PanelStep[] }) {
+export function LiveTurn({ steps }: { steps: PanelStep[] }) {
+  const { onOpenSession } = useContext(ChatCtx)
   const now = useNow(1000)
-  const work = steps.filter(s => s.kind !== 'status')
-  const since = steps[0]?.atMs
+  const current = turnSteps(steps)
+  const work = current.filter(s => s.kind !== 'status')
+  const since = current[0]?.atMs
   return (
-    <MessagePrimitive.Root className="msg lead live">
-      {!!work.length && <TurnWork steps={work} live />}
-      <p className="working">
-        {!work.length && <Icon name="loading" />}
-        <span>{since !== undefined && now - since >= 1000 ? `Working for ${duration(now - since)}` : 'Working'}</span>
-        <span className="dim">Esc stops it</span>
-        <button type="button" className="link" onClick={openLeadSession}>
-          Open its session
-        </button>
-      </p>
+    <MessagePrimitive.Root className="msg lead live" data-role="lead">
+      <div className="msg-head">
+        <span className="msg-avatar" aria-hidden="true">
+          <Mark size={14} />
+        </span>
+        <span className="msg-who">Lead</span>
+        <span className="msg-meta">working</span>
+      </div>
+      <div className="msg-body">
+        {!!work.length && <TurnWork steps={work} live />}
+        <p className="working">
+          {!work.length && <Icon name="loading" />}
+          <span>{since !== undefined && now - since >= 1000 ? `Working for ${duration(now - since)}` : 'Working'}</span>
+          <span className="dim">Esc stops it</span>
+          <button type="button" className="link" onClick={() => (onOpenSession ? onOpenSession(leadSessionRequest(true)) : openLeadSession())}>
+            Open its session
+          </button>
+        </p>
+      </div>
     </MessagePrimitive.Root>
   )
 }
@@ -328,17 +396,36 @@ const NEWS: Record<string, { icon: string; word: string }> = {
   stopped: { icon: 'debug-stop', word: 'stopped' },
 }
 
-function NewsLine({ n, lane }: { n: PanelNews; lane?: PanelLane }) {
+const REPORT_RESULT_META: Record<PanelReportResult, { icon: string; label: string; title: string }> = {
+  done: { icon: 'pass', label: 'done', title: 'Worker reported: done' },
+  partial: { icon: 'warning', label: 'partial', title: 'Worker reported: partial' },
+  blocked: { icon: 'error', label: 'blocked', title: 'Worker reported: blocked' },
+}
+
+/** Compact, theme-native badge for a worker's informational report_result (`done` / `partial` / `blocked`). */
+export function ReportResultBadge({ result, compact = false }: { result?: PanelReportResult; compact?: boolean }) {
+  if (!result) return null
+  const m = REPORT_RESULT_META[result]
+  return (
+    <span className={`result-pill result-${result}${compact ? ' compact' : ''}`} title={m.title} aria-label={m.title} data-report-result={result}>
+      <Icon name={m.icon} />
+      <span className="result-pill-label">{m.label}</span>
+    </span>
+  )
+}
+
+export function NewsLine({ n, lane }: { n: PanelNews; lane?: PanelLane }) {
   const { onTask } = useContext(ChatCtx)
   const k = NEWS[n.kind] ?? { icon: 'circle-small', word: n.kind }
   return (
-    <p className={`news ${n.tone}`}>
+    <p className={`news ${n.tone}`} data-role="board">
       <Icon name={k.icon} />
       <button type="button" className="task-ref" onClick={() => onTask(n.task)}>
         {n.task}
       </button>
       <span className="news-title">{n.title}</span>
       <span className="news-word">{k.word}</span>
+      <ReportResultBadge result={n.reportResult} compact />
       {n.why && n.tone === 'bad' && (
         <span className="news-more" title={n.why}>
           {n.why}
@@ -677,22 +764,191 @@ function SlashList({ items }: { items: readonly TriggerItem[] }) {
   )
 }
 
-const Keys = ({ k }: { k: string }) => <kbd>{k}</kbd>
+export type InputHistoryState = {
+  /** Index into `history` (0 = oldest, length - 1 = newest), or null when not browsing history. */
+  index: number | null
+  /** In-progress draft captured when history browsing started. */
+  draft: string
+  /** Exact text placed in the input by the last history recall, to detect user edits. */
+  recalled: string | null
+}
 
-function Composer({ ready, busy, settings, models, slash, agents, queueNext, onSay }: { ready: boolean; busy: boolean; settings: LeadSettings; models: ModelInfo[]; slash: SlashItem[]; agents: Agents; queueNext: MutableRefObject<boolean>; onSay: Say }) {
+export const INITIAL_INPUT_HISTORY: InputHistoryState = { index: null, draft: '', recalled: null }
+
+/** Submitted owner messages in chronological order (oldest first), skipping blank and consecutive duplicates. */
+export function ownerHistory(chat: readonly ChatItem[]): string[] {
+  const out: string[] = []
+  for (const c of chat) {
+    if (c.who !== 'owner') continue
+    if (!c.text.trim()) continue
+    if (out[out.length - 1] === c.text) continue
+    out.push(c.text)
+  }
+  return out
+}
+
+const onFirstLine = (value: string, caret: number) => !value.slice(0, caret).includes('\n')
+const onLastLine = (value: string, caret: number) => !value.slice(caret).includes('\n')
+const firstLineEnd = (value: string) => {
+  const nl = value.indexOf('\n')
+  return nl === -1 ? value.length : nl
+}
+
+export type InputHistoryStep =
+  | { handled: false; state: InputHistoryState }
+  | { handled: true; state: InputHistoryState; text?: string; caret?: number }
+
+/**
+ * Pure step for ArrowUp/ArrowDown composer history navigation.
+ * Recalls previous/next submitted owner messages while preserving an in-progress draft, and leaves normal multiline
+ * cursor movement intact whenever a selection is active or the caret is not on the relevant first/last line.
+ */
+export function stepInputHistory(
+  state: InputHistoryState,
+  history: readonly string[],
+  input: { key: 'ArrowUp' | 'ArrowDown'; value: string; selectionStart: number; selectionEnd: number },
+): InputHistoryStep {
+  if (input.selectionStart !== input.selectionEnd) return { handled: false, state }
+  const active: InputHistoryState = state.index !== null && input.value !== state.recalled ? INITIAL_INPUT_HISTORY : state
+
+  if (input.key === 'ArrowUp') {
+    if (!onFirstLine(input.value, input.selectionStart)) return { handled: false, state: active }
+    if (!history.length) return { handled: false, state: active }
+    if (active.index === null) {
+      const idx = history.length - 1
+      const text = history[idx]!
+      return { handled: true, state: { index: idx, draft: input.value, recalled: text }, text, caret: firstLineEnd(text) }
+    }
+    const clamped = Math.min(active.index, history.length - 1)
+    if (clamped <= 0) {
+      const text = history[0]!
+      if (text === input.value) return { handled: true, state: { ...active, index: 0, recalled: text } }
+      return { handled: true, state: { index: 0, draft: active.draft, recalled: text }, text, caret: firstLineEnd(text) }
+    }
+    const idx = clamped - 1
+    const text = history[idx]!
+    return { handled: true, state: { index: idx, draft: active.draft, recalled: text }, text, caret: firstLineEnd(text) }
+  }
+
+  if (active.index === null) return { handled: false, state: active }
+  if (!onLastLine(input.value, input.selectionEnd)) return { handled: false, state: active }
+  if (active.index >= history.length - 1) {
+    const text = active.draft
+    return { handled: true, state: INITIAL_INPUT_HISTORY, text, caret: text.length }
+  }
+  const idx = active.index + 1
+  const text = history[idx]!
+  return { handled: true, state: { index: idx, draft: active.draft, recalled: text }, text, caret: text.length }
+}
+
+export function Composer({
+  ready,
+  busy,
+  settings,
+  models,
+  slash,
+  agents,
+  history,
+  draft = '',
+  onDraftChange,
+  queueNext,
+  resetHistory,
+  onSay,
+  onOpenSession,
+}: {
+  ready: boolean
+  busy: boolean
+  settings: LeadSettings
+  models: ModelInfo[]
+  slash: SlashItem[]
+  agents: Agents
+  history: readonly string[]
+  draft?: string
+  onDraftChange?: (text: string) => void
+  queueNext: MutableRefObject<boolean>
+  resetHistory: MutableRefObject<(() => void) | null>
+  onSay: Say
+  onOpenSession?: (req: SessionRequest) => void
+}) {
   const aui = useAui()
+  const historyState = useRef<InputHistoryState>(INITIAL_INPUT_HISTORY)
+  const pendingHydrate = useRef<string | null>(draft ? draft : null)
+  const onDraftChangeRef = useRef(onDraftChange)
+  onDraftChangeRef.current = onDraftChange
+
+  resetHistory.current = () => {
+    historyState.current = INITIAL_INPUT_HISTORY
+    pendingHydrate.current = null
+    onDraftChangeRef.current?.('')
+  }
   const adapter = useMemo(() => slashAdapter([...CHAT_COMMANDS, ...slash]), [slash])
   const run = (item: TriggerItem) => {
     if (item.type !== 'chat') return
     aui.composer().setText(aui.composer().getState().text.trim())
     runChatCommand(`/${item.id}`, { settings, onSay })
   }
-  const empty = useAuiState(s => !s.composer.text.trim() && !s.composer.attachments.length)
+  const composerText = useAuiState(s => s.composer.text)
+  const hasAttachments = useAuiState(s => s.composer.attachments.length > 0)
+  const empty = !composerText.trim() && !hasAttachments
+
+  useEffect(() => {
+    const saved = pendingHydrate.current
+    if (!saved) return
+    if (aui.composer().getState().text === '') {
+      aui.composer().setText(saved)
+    } else {
+      pendingHydrate.current = null
+    }
+  }, [aui])
+
+  useEffect(() => {
+    if (pendingHydrate.current !== null) {
+      if (composerText === '') return
+      if (composerText === pendingHydrate.current) {
+        pendingHydrate.current = null
+        return
+      }
+      pendingHydrate.current = null
+    }
+    onDraftChangeRef.current?.(composerText)
+  }, [composerText])
+
+  const sendWith = (queue: boolean) => {
+    if (!ready || empty) return
+    queueNext.current = queue
+    aui.composer().send()
+  }
   const keys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return
-    if (e.key === 'Enter' && e.altKey && !e.shiftKey) queueNext.current = true
+    const slashOpen = Boolean(e.currentTarget.closest?.('.composer')?.querySelector?.('.slash-pop') || e.currentTarget.getAttribute?.('aria-controls'))
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !slashOpen) {
+      const textarea = e.currentTarget
+      const step = stepInputHistory(historyState.current, history, {
+        key: e.key,
+        value: textarea.value,
+        selectionStart: textarea.selectionStart ?? textarea.value.length,
+        selectionEnd: textarea.selectionEnd ?? textarea.value.length,
+      })
+      historyState.current = step.state
+      if (step.handled) {
+        e.preventDefault()
+        if (step.text !== undefined) {
+          pendingHydrate.current = null
+          aui.composer().setText(step.text)
+          onDraftChangeRef.current?.(step.text)
+          const pos = step.caret ?? step.text.length
+          const place = () => {
+            if (typeof document === 'undefined' || document.activeElement === textarea) textarea.setSelectionRange?.(pos, pos)
+          }
+          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(place)
+          else place()
+        }
+        return
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) queueNext.current = e.altKey && busy
     // the slash menu takes Escape for itself while it is open
-    if (e.key === 'Escape' && busy && !e.currentTarget.closest('.composer')?.querySelector('.slash-pop')) {
+    if (e.key === 'Escape' && busy && !slashOpen) {
       e.preventDefault()
       tell({ type: 'lead-stop' })
     }
@@ -726,30 +982,64 @@ function Composer({ ready, busy, settings, models, slash, agents, queueNext, onS
             <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Add a picture" title="Add a picture (or paste one)">
               <Icon name="file-media" />
             </ComposerPrimitive.AddAttachment>
+            <button
+              type="button"
+              className="chip"
+              data-action="lead-session"
+              onClick={() => (onOpenSession ? onOpenSession(leadSessionRequest(busy)) : openLeadSession())}
+              title="Open the lead's full conversation and tool session"
+            >
+              <Icon name="comment-discussion" />
+              <span>Lead session</span>
+            </button>
             <span className="gap" />
-            {busy && empty ? (
-              <button type="button" className="send" onClick={() => tell({ type: 'lead-stop' })} title="Stop the lead (Esc)" aria-label="Stop the lead">
-                <Icon name="debug-stop" />
-              </button>
-            ) : (
-              <ComposerPrimitive.Send className="send" disabled={!ready || empty} title={busy ? "Send into the lead's running turn (Enter); Alt+Enter queues it" : 'Send (Enter)'} aria-label="Send">
-                <Icon name="arrow-up" />
-              </ComposerPrimitive.Send>
-            )}
+            <div className="composer-actions">
+              {busy ? (
+                <>
+                  <button
+                    type="button"
+                    className="composer-btn secondary"
+                    data-action="queue"
+                    disabled={!ready || empty}
+                    onClick={() => sendWith(true)}
+                    title="Queue: send after the lead's turn ends (Alt+Enter)"
+                    aria-label="Queue message"
+                  >
+                    <Icon name="history" />
+                    <span>Queue</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="composer-btn primary"
+                    data-action="steer"
+                    disabled={!ready || empty}
+                    onClick={() => sendWith(false)}
+                    title="Steer: send into the lead's running turn (Enter)"
+                    aria-label="Steer the lead"
+                  >
+                    <Icon name="debug-step-into" />
+                    <span>Steer</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="composer-btn secondary composer-stop"
+                    data-action="stop"
+                    onClick={() => tell({ type: 'lead-stop' })}
+                    title="Stop the lead (Esc)"
+                    aria-label="Stop the lead"
+                  >
+                    <Icon name="debug-stop" />
+                  </button>
+                </>
+              ) : (
+                <ComposerPrimitive.Send className="send" data-action="send" disabled={!ready || empty} title="Send (Enter)" aria-label="Send">
+                  <Icon name="arrow-up" />
+                </ComposerPrimitive.Send>
+              )}
+            </div>
           </div>
         </div>
       </ComposerPrimitive.TriggerPopoverRoot>
-      <p className="composer-hint">
-        {busy ? (
-          <>
-            <Keys k="Enter" /> goes into the lead's turn · <Keys k="Alt+Enter" /> queues it for after · <Keys k="Esc" /> stops the lead
-          </>
-        ) : (
-          <>
-            <Keys k="Enter" /> sends · <Keys k="Shift+Enter" /> new line · <Keys k="/" /> commands and skills
-          </>
-        )}
-      </p>
     </ComposerPrimitive.Root>
   )
 }

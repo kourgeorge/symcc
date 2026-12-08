@@ -305,7 +305,7 @@ test('T-1361: Edit as JSON is one extra choice: its box has the sets as JSON, a 
 // ---------------- VS Code's page ----------------
 
 test('T-1409: n and r use the cursor\'s project: on its + New or Edit as JSON line they open that project\'s page, on a board line the board\'s', async ($, on) => {
-  on('ui.focus', { plugin: '*' }, () => ({}))
+  on('ui.focus', { plugin: 'symcc' }, () => ({}))
   const { ui, saved } = await open($, on, 'terminal')
   const focus = (element: string) => $.ui.focus({ component: 'Pane', requestId: PANE.requestId, plugin: 'symcc', element, origin: { kind: 'person' } })
   // n on api's + New line: a new set for api, saved to api
@@ -442,7 +442,7 @@ test('T-1372: a saved set with no commands that is dropped is said in the result
 
 test('T-1372: the terminal page draws ❯ only on the focused set line, none while Edit as JSON has the focus', async ($, on) => {
   const seen = { focused: undefined as string | undefined }
-  on('ui.focus', { plugin: '*' }, (_, e) => ((seen.focused = e.element), {}))
+  on('ui.focus', { plugin: 'symcc' }, (_, e) => ((seen.focused = e.element), {}))
   const { ui } = await open($, on, 'terminal')
   const focus = (element: string) => $.ui.focus({ component: 'Pane', requestId: PANE.requestId, plugin: 'symcc', element, origin: { kind: 'person' } })
   const marked = async () => (await Promise.all(['testset::0', 'testset::1', 'testset-new:'].map(async k => [k, ((await ui.find({ key: k }))?.text ?? '').startsWith('❯')] as const))).filter(x => x[1]).map(x => x[0])

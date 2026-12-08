@@ -7,16 +7,18 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
 import type { AgentRunEnd } from '../../../hooks/app/symcc'
-import { HAND_BACK_TURNS, agentToolDefs, allowedFor, disallowedFor, roleSkillsText, runEnd, sdkAgents, withCursorPrompt } from '../agents'
+import { HAND_BACK_TURNS, MAX_CONTEXT_RECOVERIES, agentToolDefs, allowedFor, contextLimitError, contextLimitErrorText, disallowedFor, roleSkillsText, runEnd, sdkAgents, withCursorPrompt } from '../agents'
+import { serviceError } from '../retry'
+import { failNext, failedHow, whyFailed } from '../../../hooks/core/failure'
 import { leadChat, type LeadEvent } from '../lead'
 import { actionCommand, openCursorSession } from '../session'
 import type { PanelSize, PanelStep, PanelView } from '../protocol'
 import { PROTOCOL } from '../contract'
-import { addStep, readSteps, sessionMarkdown } from '../steps'
+import { addStep, readSteps, sessionMarkdown, turnSteps } from '../steps'
 import { CHECKER_SHOWN_CHARS, TIMELINE_SHOWN, panelView, taskSessions } from '../view'
 import { askedWorkers, workers, type PaneView } from '../../../hooks/app/state'
 import { debriefing } from '../../../hooks/app/debrief'
-import { driveWarning, timelineTime } from '../../../hooks/board'
+import { type BoardTask, driveWarning, timelineTime } from '../../../hooks/board'
 import { modelInfos, type SdkRunResult, type SdkStep, type SdkToolVerdict } from '../sdk'
 import { copilotGuard, cursorGuard, shellFolder } from '../guard'
 import { skillOf } from '../skills'
@@ -38,7 +40,7 @@ async function scratchRepo(): Promise<string> {
   return repo
 }
 
-type BoardFile = { tasks: { id: string; status: string }[] }
+type BoardFile = { tasks: BoardTask[] }
 const board = async (repo: string): Promise<BoardFile> => JSON.parse(await readFile(`${repo}/.symcc/board.json`, 'utf8').catch(() => '{"tasks":[]}')) as BoardFile
 
 /** Which of symcc's agents a fake turn belongs to, by the tools it was given. */
@@ -287,7 +289,7 @@ test("an SDK agent's symcc tools: a worker's ask_owner, a scout's board tools, e
   expect(sdk.agents[0]!.options.allowedTools).toEqual(allowedFor({ kind: 'worker' }))
   expect(withCursorPrompt({ kind: 'worker', prompt: '# Task T-1: x' })).toContain('ask_owner')
   expect(withCursorPrompt({ kind: 'worker', prompt: '# Task T-1: x' }).endsWith('\n\n# Task T-1: x')).toBe(true)
-  expect(runEnd({ status: 'error', error: 'boom' }, false)).toEqual({ answer: 'the Cursor agent run ended with status error: boom', end: { reason: 'error' }, isAborted: false, tokens: undefined })
+  expect(runEnd({ status: 'error', error: 'boom' }, false)).toEqual({ answer: 'the Cursor agent run ended with status error: boom', end: { reason: 'error', error: 'boom' }, isAborted: false, tokens: undefined })
   // the SDK's inputTokens hold the cache reads and writes too: symcc's input is what is left
   expect(runEnd({ status: 'finished', result: 'ok', usage: { inputTokens: 7505, outputTokens: 40, cacheReadTokens: 2880, cacheWriteTokens: 100 } }, false).tokens).toEqual({ input: 4525, output: 40, cache_read: 2880, cache_write: 100 })
 })
@@ -471,7 +473,7 @@ test("a run the agent service cut off (an HTTP 504) is sent on from where it sto
   await agents.spawn({ kind: 'worker', prompt: 'always cut off', name: 'w2', description: 'T-2', cwd: '/tmp' })
   await until(() => ends.length === 2)
   expect(sdk.agents[1]!.turns.length).toBe(3)
-  expect(ends[1]!.end).toEqual({ reason: 'error' })
+  expect(ends[1]!.end).toEqual({ reason: 'error', error: '[unavailable] HTTP 504' })
 
   await agents.spawn({ kind: 'worker', prompt: 'a bad key', name: 'w3', description: 'T-3', cwd: '/tmp' })
   await until(() => ends.length === 3)
@@ -510,6 +512,75 @@ test("the lead's turn the agent service cut off is sent on, and the chat hears o
   expect(ev2.some(e => e.type === 'stopped')).toBe(true)
   await slow.close()
 })
+
+test("T-4: the lead starts each turn itself, before it is busy: once a turn though the engine starts each try (a turn sent on keeps its first try's steps), a summarize too, and a step that comes after its turn ended isn't passed on", async () => {
+  let late: ((s: SdkStep) => void) | undefined
+  const sdk = fakeSdk(async t => {
+    // as the Cursor SDK does, each run starts with its RUNNING status
+    t.step({ kind: 'status', text: 'running' })
+    if (t.agent.turns.length === 1) {
+      t.step({ kind: 'tool', tool: 'shell', callId: 'c1', status: 'completed', text: 'npm test' })
+      return { status: 'error', error: '[unavailable] HTTP 503' }
+    }
+    t.step({ kind: 'text', text: `Answer ${t.agent.turns.length}.` })
+    late = t.step
+    return { status: 'finished', result: `Answer ${t.agent.turns.length}.` }
+  })
+  const seen: string[] = []
+  let all: PanelStep[] = []
+  const lead = leadChat({
+    sdk,
+    cwd: '/tmp',
+    model: 'm',
+    tools: () => ({}),
+    guide: async () => undefined,
+    retryDelaysMs: [1],
+    onEvent: e => void (e.type === 'busy' && seen.push(`busy ${e.busy}`)),
+    onStep: s => void (seen.push(`${s.kind}:${s.text}`), (all = addStep(all, { ...s, atMs: 7 }))),
+  })
+  const turn = () => turnSteps(all, 7).map(s => `${s.kind}:${s.text}`)
+
+  await lead.send('add a task', 'owner')
+  await lead.idle()
+  expect(seen).toEqual(['status:running', 'busy true', 'tool:npm test', 'text:Answer 2.', 'busy false'])
+  expect(turn()).toEqual(['tool:npm test', 'text:Answer 2.'])
+  late!({ kind: 'text', text: ' A straggler.' })
+  expect(seen.length).toBe(5)
+
+  await lead.send('and the docs', 'owner')
+  await lead.idle()
+  expect(turn()).toEqual(['text:Answer 3.'])
+  expect(await lead.summarize()).toBe(undefined)
+  expect(seen.slice(5)).toEqual(['status:running', 'busy true', 'text:Answer 3.', 'busy false', 'status:running', 'busy true', 'busy false'])
+  expect(turn()).toEqual([])
+  await lead.close()
+})
+
+test("T-4: the lead's words reach the board before its answer, though words go out joined a few times a second: an answer with no text of its own has all the lead said", async () => {
+  const repo = await scratchRepo()
+  const sdk = fakeSdk(async t => {
+    t.step({ kind: 'text', text: 'All ' })
+    t.step({ kind: 'text', text: 'done.' })
+    return { status: 'finished', result: '' }
+  })
+  const order: string[] = []
+  const s = await openCursorSession({
+    root: repo,
+    sdk,
+    pluginRoot: PLUGIN_ROOT,
+    sessionId: 'cursor-t4',
+    onStep: (agent, step) => void (agent === 'lead' && order.push(`${step.kind}:${step.text}`)),
+    onLead: e => void order.push(e.type === 'busy' ? `busy ${e.busy}` : e.type),
+  })
+  try {
+    await s.message('hi')
+    await s.lead.idle()
+    expect(order).toEqual(['status:running', 'busy true', 'message', 'text:All done.', 'answer', 'busy false'])
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 60_000)
 
 test("before a Cursor worker hands back, files it changed outside its task are its to undo: it gets a turn or two, and its report stays the answer", async () => {
   const sdk = fakeSdk(async t => ({ status: 'finished', result: t.text.startsWith('Before you hand back') ? 'Undid them.' : 'Wrote hello.txt.' }))
@@ -1213,3 +1284,237 @@ test("T-1508: the owner's answer to a worker's question given on the Cursor boar
     await rm(repo, { recursive: true, force: true })
   }
 }, 120_000)
+
+test('context-limit classification distinguishes terminal model context limits from transient service, rate-limit, auth, and usage errors', () => {
+  const ctxErrors: SdkRunResult[] = [
+    { status: 'error', error: "400 This model's maximum context length is 32768 tokens. However, your messages resulted in 35012 tokens." },
+    { status: 'error', error: "This model's maximum context length is 8192 tokens. However, you requested 8692 tokens (8192 in the messages, 500 in the completion)." },
+    { status: 'error', error: { error: { code: 'context_length_exceeded', message: 'Your input exceeds the context window of this model.' } } },
+    { status: 'error', error: '400 invalid_request_error: prompt is too long: 205000 tokens > 200000 maximum' },
+    { status: 'error', error: 'The input token count (150000) exceeds the maximum number of tokens allowed (128000).' },
+    { status: 'error', error: 'Prompt token count of 135000 exceeds the limit of 128000' },
+    { status: 'error', error: 'litellm.ContextWindowExceededError: model_max_prompt_tokens_exceeded' },
+    { status: 'error', error: JSON.stringify({ error: { type: 'invalid_request_error', code: 'context_window_exceeded', message: 'Please reduce the length of the messages.' } }) },
+    { status: 'context_limit', error: '' },
+  ]
+  for (const r of ctxErrors) expect(contextLimitError(r)).toBeTruthy()
+
+  // transient service drops, TPM rate limits, auth failures, billing/usage limits, and generic errors are NOT context limits
+  const nonCtx: SdkRunResult[] = [
+    { status: 'error', error: '[unavailable] HTTP 504' },
+    { status: 'error', error: 'HTTP/1.1 502 Bad Gateway' },
+    { status: 'error', error: '503 Service Unavailable: upstream overloaded' },
+    { status: 'error', error: '429 rate_limit_exceeded: Request too large on tokens per min (TPM): Limit 30000, Requested 35000' },
+    { status: 'error', error: '401 Unauthorized: invalid api key' },
+    { status: 'error', error: 'Free usage limit reached for this month' },
+    { status: 'error', error: 'insufficient_quota: billing credits exhausted' },
+    { status: 'error', error: 'boom' },
+    { status: 'finished', result: 'context_length_exceeded mentioned in normal answer' },
+    { status: 'cancelled', error: 'context_length_exceeded' },
+  ]
+  for (const r of nonCtx) expect(contextLimitError(r)).toBe(undefined)
+  expect(contextLimitErrorText(new Error('prompt_too_long: input tokens exceed model context window'))).toContain('prompt_too_long')
+  expect(serviceError({ status: 'error', error: '[unavailable] HTTP 504' })).toBe('[unavailable] HTTP 504')
+})
+
+test('context-limit recovery: compacts and continues with summed tokens, stops at recovery cap, handles unavailable/failed compaction and cancellation, and preserves normal error handling', async () => {
+  // 1. Success after compaction: accumulates initial + compaction + continuation tokens and sends a concise continuation prompt with force: true
+  const okSdk = fakeSdk(
+    async t => {
+      if (t.agent.turns.length === 1) {
+        return { status: 'error', error: "400 This model's maximum context length is 32768 tokens. However, your messages resulted in 35012 tokens.", usage: { inputTokens: 1200, outputTokens: 200, cacheReadTokens: 200 } }
+      }
+      return { status: 'finished', result: 'Result: done\nDone: Continued and finished.', usage: { inputTokens: 600, outputTokens: 150, cacheReadTokens: 100 } }
+    },
+    [],
+    {
+      summarize: async () => ({ status: 'finished', result: 'Compacted summary.', usage: { inputTokens: 300, outputTokens: 50 } }),
+    },
+  )
+  const okEnds: AgentRunEnd[] = []
+  const okSteps: SdkStep[] = []
+  const okAgents = sdkAgents({ sdk: okSdk, model: 'm', onEnd: (_id, e) => void okEnds.push(e), onTool: async () => '', onStep: (_id, s) => void okSteps.push(s), retryDelaysMs: [1] })
+  await okAgents.spawn({ kind: 'worker', prompt: 'finish task', name: 'w', description: 'T-1', cwd: '/tmp' })
+  await until(() => okEnds.length === 1)
+  expect(okEnds[0]).toEqual({
+    answer: 'Result: done\nDone: Continued and finished.',
+    end: { reason: 'answer' },
+    isAborted: false,
+    tokens: { input: 1800, output: 400, cache_read: 300 },
+  })
+  expect(okSdk.agents[0]!.summarized).toBe(1)
+  expect(okSdk.agents[0]!.turns.length).toBe(2)
+  expect(okSdk.agents[0]!.turns[1]!.force).toBe(true)
+  expect(okSdk.agents[0]!.turns[1]!.text).toContain('compacted after hitting the model')
+  expect(okSdk.agents[0]!.turns[1]!.text).toContain('worktree are still intact')
+  expect(okSteps.some(s => s.kind === 'status' && s.text.includes('compacting conversation to continue (1 of 2)'))).toBe(true)
+  expect(okSteps.some(s => s.kind === 'status' && s.text.includes('conversation compacted; continuing (1 of 2)'))).toBe(true)
+  await okAgents.stopAll()
+
+  // 2. Unavailable compaction (no summarize method): fails explicitly with exact provider error and retry guidance, no retries
+  const noCompactSdk = fakeSdk(async () => ({ status: 'error', error: 'context_length_exceeded: 40000 > 32768', usage: { inputTokens: 900, outputTokens: 100 } }), [], { summarize: null })
+  const noCompactEnds: AgentRunEnd[] = []
+  const noCompactAgents = sdkAgents({ sdk: noCompactSdk, model: 'm', onEnd: (_id, e) => void noCompactEnds.push(e), onTool: async () => '', retryDelaysMs: [1] })
+  await noCompactAgents.spawn({ kind: 'worker', prompt: 'big task', name: 'w', description: 'T-2', cwd: '/tmp' })
+  await until(() => noCompactEnds.length === 1)
+  expect(noCompactSdk.agents[0]!.turns.length).toBe(1)
+  expect(noCompactEnds[0]!.end.reason).toBe('error')
+  expect(noCompactEnds[0]!.end.error).toContain('has no compaction')
+  expect(noCompactEnds[0]!.end.error).toContain('context_length_exceeded: 40000 > 32768')
+  expect(noCompactEnds[0]!.end.error).toContain('retry to continue with a fresh worker')
+  expect(noCompactEnds[0]!.answer).toContain('Provider error: context_length_exceeded: 40000 > 32768')
+  expect(noCompactEnds[0]!.answer).toContain('contextTokens')
+  expect(noCompactEnds[0]!.tokens).toEqual({ input: 900, output: 100 })
+  await noCompactAgents.stopAll()
+
+  // 3. Failed compaction (summarize returns error): stops immediately without looping, surfaces both provider & compaction error
+  const failCompactSdk = fakeSdk(
+    async () => ({ status: 'error', error: 'prompt is too long: 210000 > 200000', usage: { inputTokens: 1000, outputTokens: 50 } }),
+    [],
+    { summarize: async () => ({ status: 'error', error: 'summary call also exceeded context window', usage: { inputTokens: 150, outputTokens: 10 } }) },
+  )
+  const failCompactEnds: AgentRunEnd[] = []
+  const failCompactAgents = sdkAgents({ sdk: failCompactSdk, model: 'm', onEnd: (_id, e) => void failCompactEnds.push(e), onTool: async () => '', retryDelaysMs: [1] })
+  await failCompactAgents.spawn({ kind: 'worker', prompt: 'huge task', name: 'w', description: 'T-3', cwd: '/tmp' })
+  await until(() => failCompactEnds.length === 1)
+  expect(failCompactSdk.agents[0]!.summarized).toBe(1)
+  expect(failCompactSdk.agents[0]!.turns.length).toBe(1)
+  expect(failCompactEnds[0]!.end.error).toContain('compaction failed: summary call also exceeded context window')
+  expect(failCompactEnds[0]!.end.error).toContain('prompt is too long: 210000 > 200000')
+  expect(failCompactEnds[0]!.end.error).toContain('retry to continue with a fresh worker')
+  expect(failCompactEnds[0]!.tokens).toEqual({ input: 1150, output: 60 })
+  await failCompactAgents.stopAll()
+
+  // 4. Recovery cap: stops after MAX_CONTEXT_RECOVERIES (never retries forever), accumulating all tokens
+  const cappedSdk = fakeSdk(
+    async () => ({ status: 'error', error: 'maximum context length is 16384 tokens', usage: { inputTokens: 500, outputTokens: 50 } }),
+    [],
+    { summarize: async () => ({ status: 'finished', result: 'summary', usage: { inputTokens: 100, outputTokens: 20 } }) },
+  )
+  const cappedEnds: AgentRunEnd[] = []
+  const cappedAgents = sdkAgents({ sdk: cappedSdk, model: 'm', onEnd: (_id, e) => void cappedEnds.push(e), onTool: async () => '', retryDelaysMs: [1] })
+  await cappedAgents.spawn({ kind: 'worker', prompt: 'endless', name: 'w', description: 'T-4', cwd: '/tmp' })
+  await until(() => cappedEnds.length === 1)
+  expect(cappedSdk.agents[0]!.summarized).toBe(MAX_CONTEXT_RECOVERIES)
+  expect(cappedSdk.agents[0]!.turns.length).toBe(MAX_CONTEXT_RECOVERIES + 1)
+  expect(cappedEnds[0]!.end.error).toContain(`context limit after ${MAX_CONTEXT_RECOVERIES} compactions`)
+  expect(cappedEnds[0]!.end.error).toContain('maximum context length is 16384 tokens')
+  expect(cappedEnds[0]!.tokens).toEqual({ input: 1700, output: 190 })
+  await cappedAgents.stopAll()
+
+  // 5. Cancellation during compaction aborts cleanly without sending a continuation turn
+  const cancelSdk = fakeSdk(
+    async () => ({ status: 'error', error: 'context_length_exceeded', usage: { inputTokens: 400, outputTokens: 40 } }),
+    [],
+    { summarize: async (_a, { onCancel }) => (await onCancel, { status: 'cancelled' }) },
+  )
+  const cancelEnds: AgentRunEnd[] = []
+  const cancelSteps: SdkStep[] = []
+  const cancelAgents = sdkAgents({ sdk: cancelSdk, model: 'm', onEnd: (_id, e) => void cancelEnds.push(e), onTool: async () => '', onStep: (_id, s) => void cancelSteps.push(s) })
+  const w = await cancelAgents.spawn({ kind: 'worker', prompt: 'stop while compacting', name: 'w', description: 'T-5', cwd: '/tmp' })
+  await until(() => cancelSteps.some(s => s.kind === 'status' && s.text.includes('compacting conversation')))
+  await cancelAgents.stop(w.agentId!, 'Stop now')
+  await until(() => cancelEnds.length === 1, 2000, 'stop during compaction')
+  expect(cancelEnds[0]!.isAborted).toBe(true)
+  expect(cancelEnds[0]!.tokens).toEqual({ input: 400, output: 40 })
+  expect(cancelSdk.agents[0]!.turns.length).toBe(1)
+  await cancelAgents.stopAll()
+
+  // 6. Normal errors preserved: 429 TPM rate limit does not compact; unrelated error fails immediately with exact end.error
+  const normalSdk = fakeSdk(async t => {
+    if (t.agent.turns[0]!.text.includes('rate limit')) return { status: 'error', error: '429 rate_limit_exceeded: tokens per min (TPM) exceeded' }
+    return { status: 'error', error: '401 Unauthorized: bad key' }
+  })
+  const normalEnds: AgentRunEnd[] = []
+  const normalAgents = sdkAgents({ sdk: normalSdk, model: 'm', onEnd: (_id, e) => void normalEnds.push(e), onTool: async () => '', retryDelaysMs: [1] })
+  await normalAgents.spawn({ kind: 'worker', prompt: 'rate limit', name: 'w6', description: 'T-6', cwd: '/tmp' })
+  await normalAgents.spawn({ kind: 'worker', prompt: 'bad auth', name: 'w7', description: 'T-7', cwd: '/tmp' })
+  await until(() => normalEnds.length === 2)
+  expect(normalSdk.agents.every(a => a.summarized === 0)).toBe(true)
+  expect(normalEnds.find(e => e.end.error?.includes('401 Unauthorized'))?.end.reason).toBe('error')
+  await normalAgents.stopAll()
+})
+
+test('end-to-end board session: worker recovers from context limit preserving worktree and tokens; unavailable compaction produces an explicit board failure and safe fresh-worker retry', async () => {
+  // Part A: worker writes hello.txt, hits context limit, compacts, continues without losing hello.txt, and merges cleanly
+  const repoA = await scratchRepo()
+  const sdkA = fakeSdk(
+    async t => {
+      if (!isWorker(t) || t.mode === 'plan') return { status: 'finished', result: 'ok' }
+      if (t.agent.turns.length === 1) {
+        await writeFile(`${t.agent.options.cwd}/hello.txt`, 'hello from the fake worker\n')
+        return { status: 'error', error: "400 This model's maximum context length is 32768 tokens", usage: { inputTokens: 800, outputTokens: 100 } }
+      }
+      // Verify the earlier worktree edit survived compaction
+      const kept = await readFile(`${t.agent.options.cwd}/hello.txt`, 'utf8')
+      expect(kept).toBe('hello from the fake worker\n')
+      return { status: 'finished', result: 'Result: done\nDone: Kept hello.txt after compaction and finished.', usage: { inputTokens: 300, outputTokens: 50 } }
+    },
+    [],
+    { summarize: async () => ({ status: 'finished', result: 'Compacted.', usage: { inputTokens: 200, outputTokens: 25 } }) },
+  )
+  const sA = await openCursorSession({ root: repoA, sdk: sdkA, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-ctx-recover' })
+  try {
+    await sA.command('symcc-init')
+    await sA.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(async () => (await board(repoA)).tasks[0]?.status === 'done', 60_000, 'T-1 done after compaction')
+    const t1 = (await board(repoA)).tasks[0]!
+    expect(t1.status).toBe('done')
+    expect(await readFile(`${repoA}/hello.txt`, 'utf8')).toBe('hello from the fake worker\n')
+    expect(sdkA.agents.find(a => 'ask_owner' in a.tools)!.summarized).toBe(1)
+    const t1Parts = JSON.parse(await readFile(`${repoA}/.symcc/tasks/T-0.json`, 'utf8')) as { tasks: Record<string, BoardTask> }
+    expect(t1Parts.tasks['T-1']?.runs?.[0]?.agents?.find(a => a.kind === 'worker')?.tokens).toEqual({ input: 1300, output: 175 })
+  } finally {
+    await sA.close()
+    await rm(repoA, { recursive: true, force: true })
+  }
+
+  // Part B: compaction unavailable -> explicit board failure with exact provider error, preserved worktree, and safe fresh-worker retry
+  const repoB = await scratchRepo()
+  let tryNo = 0
+  const sdkB = fakeSdk(
+    async t => {
+      if (!isWorker(t) || t.mode === 'plan') return { status: 'finished', result: 'ok' }
+      tryNo++
+      if (tryNo === 1) {
+        await writeFile(`${t.agent.options.cwd}/hello.txt`, 'hello from the fake worker\n')
+        return { status: 'error', error: 'context_length_exceeded: 40000 tokens > 32768 max', usage: { inputTokens: 700, outputTokens: 80 } }
+      }
+      // Fresh worker on retry inherits the preserved worktree changes from try 1
+      const kept = await readFile(`${t.agent.options.cwd}/hello.txt`, 'utf8')
+      expect(kept).toBe('hello from the fake worker\n')
+      return { status: 'finished', result: 'Result: done\nDone: Continued on retry with preserved worktree.', usage: { inputTokens: 250, outputTokens: 40 } }
+    },
+    [],
+    { summarize: null },
+  )
+  const sB = await openCursorSession({ root: repoB, sdk: sdkB, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-ctx-unavailable' })
+  try {
+    await sB.command('symcc-init')
+    await sB.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(async () => (await board(repoB)).tasks[0]?.status === 'failed', 60_000, 'T-1 failed with explicit context error')
+    const failed = (await board(repoB)).tasks[0]!
+    expect(failed.note).toContain('context_length_exceeded: 40000 tokens > 32768 max')
+    expect(failed.note).toContain('has no compaction')
+    expect(failed.note).not.toContain('retries used up or the context limit')
+    expect(failed.runs?.[0]?.agents?.find(a => a.kind === 'worker')?.tokens).toEqual({ input: 700, output: 80 })
+    expect(failedHow(failed)).toBe('api error')
+    const why = whyFailed(failed)
+    expect(why).toContain('context_length_exceeded: 40000 tokens > 32768 max')
+    expect(why).toContain('retry to continue with a fresh worker')
+    expect(why).not.toContain('usage limit')
+    expect(failNext(failed)).toContain('Retry to start a fresh try')
+
+    // Retry starts a fresh worker that continues from the preserved worktree and finishes cleanly
+    // the task shows failed a moment before its check step has ended; retry answers "again when that ends" until then
+    let said = ''
+    await until(async () => !(said = await sB.act('T-1', 'merge-now')).includes('when that ends'), 20_000, 'retry accepted')
+    expect(said).toContain('queued')
+    await until(async () => (await board(repoB)).tasks[0]?.status === 'done', 60_000, 'T-1 done on retry')
+    expect(await readFile(`${repoB}/hello.txt`, 'utf8')).toBe('hello from the fake worker\n')
+  } finally {
+    await sB.close()
+    await rm(repoB, { recursive: true, force: true })
+  }
+}, 120_000)
+

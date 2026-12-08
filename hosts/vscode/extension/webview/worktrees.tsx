@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PanelLane, PanelStep, PanelTask, PanelView, PanelWorktree, WorktreeAction } from '../../protocol'
 import { ask, tell } from './bridge'
 import { Icon, STATION_WORD, Stages, ago, duration, useNow } from './parts'
-import { latestStep, stepIcon, stepWords } from './session'
+import { latestStep, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { Badge, Button, Collapsible, Textfield, valueOf } from './ui'
 
 export type WorktreeList = { list: PanelWorktree[]; atMs: number; error?: string }
@@ -39,7 +39,7 @@ function rowOf(w: PanelWorktree, view: PanelView): Row {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-export function Worktrees({ view, steps, trees, onSay, onTask }: { view: PanelView; steps: Record<string, PanelStep[]>; trees: WorktreeList | null; onSay: Say; onTask: (id: string) => void }) {
+export function Worktrees({ view, steps, trees, onSay, onTask, onOpenSession }: { view: PanelView; steps: Record<string, PanelStep[]>; trees: WorktreeList | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const now = useNow(1000)
   const [filter, setFilter] = useState('')
   const [asked, setAsked] = useState(0)
@@ -111,7 +111,7 @@ export function Worktrees({ view, steps, trees, onSay, onTask }: { view: PanelVi
             </Badge>
             <ul className="rows">
               {xs.map(r => (
-                <TreeRow key={r.w.path} row={r} step={r.lane?.agentId ? latestStep(steps[r.lane.agentId]) : undefined} now={now} onSay={onSay} onTask={onTask} />
+                <TreeRow key={r.w.path} row={r} step={r.lane?.agentId ? latestStep(steps[r.lane.agentId]) : undefined} now={now} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
               ))}
             </ul>
           </Collapsible>
@@ -121,7 +121,7 @@ export function Worktrees({ view, steps, trees, onSay, onTask }: { view: PanelVi
   )
 }
 
-function TreeRow({ row, step, now, onSay, onTask }: { row: Row; step?: PanelStep; now: number; onSay: Say; onTask: (id: string) => void }) {
+function TreeRow({ row, step, now, onSay, onTask, onOpenSession }: { row: Row; step?: PanelStep; now: number; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const { w, task, lane, group } = row
   const [open, setOpen] = useState(false)
   const [doing, setDoing] = useState<WorktreeAction | null>(null)
@@ -243,7 +243,15 @@ function TreeRow({ row, step, now, onSay, onTask }: { row: Row; step?: PanelStep
                   <span>{task?.word ?? (lane ? 'running' : 'not on the board any more')}</span>
                   {lane && lane.tries > 1 && <span className="dim">try {lane.tryNo} of {lane.tries}</span>}
                   {lane?.agentId && (
-                    <button type="button" className="link" onClick={() => tell({ type: 'session', agent: lane.agentId!, title: `${w.task} ${task?.title ?? ''}: try ${lane.tryNo}`.trim() })}>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => {
+                        const label = `try ${lane.tryNo}`
+                        if (onOpenSession) onOpenSession(taskSessionRequest({ id: w.task!, title: task?.title ?? lane.title, ...(task?.sessions ? { sessions: task.sessions } : {}) }, { agent: lane.agentId!, label, running: true }))
+                        else tell({ type: 'session', agent: lane.agentId!, title: `${w.task} ${task?.title ?? ''}: ${label}`.trim() })
+                      }}
+                    >
                       Open its agent's session
                     </button>
                   )}

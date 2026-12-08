@@ -2516,7 +2516,8 @@ test('the ↑↓ stops of a drawn page are only its list rows: the tabs, search,
  *  are checked on arrowTarget and rowStops above. */
 function arrowKeys($: Engine, on: On) {
   const seen = { focused: undefined as string | undefined, scrolls: [] as { by: number; offset: number }[] }
-  on('ui.focus', { plugin: '*' }, (_, e) => ((seen.focused = e.element), {}))
+  // Match this plugin explicitly instead of `{ plugin: '*' }`, which older Claude Code runtimes treat literally.
+  on('ui.focus', { plugin: 'symcc' }, (_, e) => ((seen.focused = e.element), {}))
   on('ui.log', () => ({ value: undefined }))
   on('ui.scroll', (_, e) => (seen.scrolls.push({ by: e.by, offset: e.offset }), {}))
   on('ui.toast', () => ({ value: undefined }))
