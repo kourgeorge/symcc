@@ -5,6 +5,7 @@ import { expect } from 'claude-code/testing'
 import { emptyBoard, readBoard, readArchive, tryTokens, tryCost, checkerTokensOf, workerIdOf, checkerIdOf } from '../hooks/board'
 import { doctor } from '../hooks/app/doctor'
 import { load, change } from '../hooks/app/store'
+import { archiveOld } from '../hooks/app/archive'
 import { migrateIfOld, forgetMigrationFailure, oldDataFound } from '../hooks/app/migrate-data'
 import { S, leadQueue, workers, starting } from '../hooks/app/state'
 import { pump } from '../hooks/app/workers'
@@ -759,4 +760,29 @@ test('T-1202: a board with an equal data_version saves normally', async () => {
   expect(S.newerData).toBe(0)
   await change(w.host, b => ({ ...b, max_parallel: 2 }))
   expect(JSON.parse(w.files.get(`${D}/board.json`)!).max_parallel).toBe(2)
+})
+
+test('T-1564: a session-start check reads no archive file; archiveOld still migrates an old-shaped archived task, with a backup, before it writes', async () => {
+  const w = world()
+  S.enabledNow = true
+  leadQueue.length = 0
+  const read = w.host.fs.read
+  const seen: string[] = []
+  w.host.fs.read = async p => (seen.push(p), read(p))
+  const before = w.files.get(`${D}/archive.json`)!
+  // only the archive is old: the start-time check finds nothing and never opens archive*.json
+  w.files.set(`${D}/board.json`, JSON.stringify({ ...emptyBoard(), name: 'noble-planet' }, null, 2))
+  w.files.set(`${D}/scouts.json`, JSON.stringify({ scouts: {}, usage: {} }))
+  w.files.delete(`${D}/field-guide.md`)
+  expect(await migrateIfOld(w.host, true, false)).toBe('')
+  expect(seen.filter(p => /archive[^/]*\.json$/.test(p))).toEqual([])
+  expect(w.files.get(`${D}/archive.json`)).toBe(before)
+  expect(backups(w).size).toBe(0)
+  // the archive writer checks first
+  S.driving = true
+  await archiveOld(w.host, Date.now(), true)
+  expect(backups(w).size).toBe(1)
+  expect(w.files.get(`${D}/archive.json`)).not.toBe(before)
+  expect(w.files.get(`${D}/archive.json`)!.includes('conflict_tries')).toBe(false)
+  expect([...w.files.keys()].some(f => f.includes('/data.before-migrate-') && f.endsWith('/archive.json'))).toBe(true)
 })
