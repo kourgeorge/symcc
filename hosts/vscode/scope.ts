@@ -4,11 +4,8 @@
 // any, has it undo them before it hands back (agents.ts handBack). The rule is the merge's own: the task's files, plus
 // the throwaway .scratch/ where the project keeps nothing there in git (its info/exclude line keeps it out of what git
 // lists).
-import type { Host } from '../../hooks/host'
-import { find, intoOf, workflowOf, outOfScope } from '../../hooks/board'
-import { S, workers } from '../../hooks/app/state'
-import { load } from '../../hooks/app/store'
-import { git } from '../../hooks/app/git'
+import type { Host } from '../../hooks/engine'
+import { find, intoOf, workflowOf, outOfScope, S, workers, load, git } from '../../hooks/engine'
 
 /** How many files the note to the worker names. */
 const NAMED = 10
