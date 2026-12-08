@@ -751,11 +751,12 @@ async function migratedBoard(host: Host) {
  * Every change goes through here, one at a time, so two workers finishing together
  * never lose an update; the lock file does the same between sessions.
  */
-export function change<T>(host: Host, fn: (b: Board) => [Board, T] | Board): Promise<T> {
-  return timed(host, 'change', () => changeBoard(host, fn))
+export function change<T>(host: Host, fn: (b: Board) => [Board, T] | Board, always = false): Promise<T> {
+  return timed(host, 'change', () => changeBoard(host, fn, always))
 }
 
-async function changeBoard<T>(host: Host, fn: (b: Board) => [Board, T] | Board): Promise<T> {
+/** `always`: the caller counts on the save (a failed save must fail it), so a change that changes nothing is written too. */
+async function changeBoard<T>(host: Host, fn: (b: Board) => [Board, T] | Board, always: boolean): Promise<T> {
   await migratedBoard(host)
   const defer: Deferred = {}
   return locked(host, async () => {
@@ -765,7 +766,7 @@ async function changeBoard<T>(host: Host, fn: (b: Board) => [Board, T] | Board):
     const out = fn(before)
     const [next, value] = Array.isArray(out) ? out : [out, undefined as T]
     // nothing changed and board.json already holds exactly this text: no write, no events, no publish
-    if (JSON.stringify(next) === textBefore && (await host.fs.read(path(S.N.boardFile)).catch(() => null)) === slimOf(next).text)
+    if (!always && JSON.stringify(next) === textBefore && (await host.fs.read(path(S.N.boardFile)).catch(() => null)) === slimOf(next).text)
       return [null, value, []] as const
     const { board: after, events } = await writeBoard(host, before, next, defer)
     return [after, value, events] as const

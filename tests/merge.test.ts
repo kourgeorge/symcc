@@ -4999,10 +4999,7 @@ test('T-733: a board save that fails while a task cut off by a reload is put bac
   S.me = 'me'
   const old = new Date(Date.now() - 10 * 60_000).toISOString()
   const w = world()
-  const [b0] = boardWith('auto', ['npm test'], { live: { session: 'other-dead-session', checking: { step: 'prep', at: old } }, branch: 'symcc/T-1', timeline: [], runs: [{ started: ISO, ended: ISO }] })
-  // T-1563: a save that changes nothing is skipped, so a second task that does go back to todo makes this check write (and fail)
-  const [b1, t2] = addTask(b0, { origin: { why: 'a test' }, title: 'Other', files: ['lib/'] }, ISO)
-  const b = patchTask(b1, t2.id, { status: 'doing', attempts: 1, live: { session: 'other-dead-session' }, runs: [{ started: ISO }] }, ISO)
+  const [b] = boardWith('auto', ['npm test'], { live: { session: 'other-dead-session', checking: { step: 'prep', at: old } }, branch: 'symcc/T-1', timeline: [], runs: [{ started: ISO, ended: ISO }] })
   await saveBoard(w.$, b)
   S.driving = true
   w.failSaves(p => p.startsWith(BOARD) && p !== BOARD)
