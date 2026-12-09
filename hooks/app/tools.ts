@@ -22,7 +22,7 @@ import { pump, startNow, checkingNow, CHECKING_TEXT, mergingNow, MERGING_TEXT } 
 import { stopAsked } from './limits'
 import { fullAnswer } from './finish'
 import { approve, mergeWaiting } from './approve'
-import { stopWorker } from './board-mode'
+import { stopWorker, unclaimIfQueued } from './board-mode'
 import { haltChecker } from './checker'
 import { isProjectName } from '../board'
 import { questionTool } from './questions'
@@ -397,13 +397,14 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       }
       if (!canAsk(t)) throw new Error(askRefusal(t))
       if (checkingNow(t.id)) stopAsked.set(t.id, 'sent to the owner')
-      else if (t.status === 'doing') await stopWorker($, t.id, 'waiting for the owner')
-      const asked = t.status === 'doing' && !checkingNow(t.id)
+      let queued = false
+      if (!checkingNow(t.id) && t.status === 'doing') queued = await stopWorker($, t.id, 'waiting for the owner')
+      const asked = t.status === 'doing' && !checkingNow(t.id) && !queued
       // T-732: a to-do task asked about gets a line too, so the stats count the wait as waiting for the owner
       const askedLine = leadAskedLine(str(a.question) ?? '')
       const stopped = stoppedEntry(t, 'the lead asked the owner a question')
-      const line: TimelineAdd | null = asked ? leadLine([stopped[0], stoppedLine(t, askedLine), stopped[2]]) : t.status === 'todo' ? ['asked', askedLine, { by: 'lead' }] : null
-      await change($, x => patchTask(x, t.id, { status: 'waiting', ask: makeAsk('lead', (str(a.question) ?? '').slice(0, 1000), now()), note: 'waiting for you', ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}), ...endedBy(find(x, t.id), now(), 'stopped', 'the lead asked the owner a question') }, now()))
+      const line: TimelineAdd | null = asked ? leadLine([stopped[0], stoppedLine(t, askedLine), stopped[2]]) : t.status === 'todo' || queued ? ['asked', askedLine, { by: 'lead' }] : null
+      await change($, x0 => { const x = unclaimIfQueued(x0, t.id, queued); return patchTask(x, t.id, { status: 'waiting', ask: makeAsk('lead', (str(a.question) ?? '').slice(0, 1000), now()), note: 'waiting for you', ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}), ...(queued ? {} : endedBy(find(x, t.id), now(), 'stopped', 'the lead asked the owner a question')) }, now()) })
       await haltChecker($, t.id, 'the task was sent to the owner')
       return `${t.id} now waits for the owner`
     }
@@ -426,12 +427,12 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
         return `${t.id} paused; ${CHECKING_TEXT(t.id)}, so that stops before the merge (if the merge already happened, it is done); ${S.N.name} resume ${t.id} continues it`
       }
       const wasDoing = t.status === 'doing'
-      if (wasDoing) await stopWorker($, t.id, reason ?? 'the lead paused this task')
+      const queued = wasDoing ? await stopWorker($, t.id, reason ?? 'the lead paused this task') : false
       // T-737: a to-do task's pause gets its own line too ("paused: <reason>"), so the stats can tell an owner-wait pause
-      const line: TimelineAdd | null = wasDoing ? stoppedEntry(t, paused) : t.status === 'todo' ? ['stopped', paused, waitsForOwner(paused) ? { owner: true } : {}] : null
-      await change($, x => patchTask(x, t.id, { status: 'paused', note: paused, ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}), ...endedBy(find(x, t.id), now(), 'stopped', paused) }, now()))
+      const line: TimelineAdd | null = wasDoing && !queued ? stoppedEntry(t, paused) : t.status === 'todo' || queued ? ['stopped', paused, waitsForOwner(paused) ? { owner: true } : {}] : null
+      await change($, x0 => { const x = unclaimIfQueued(x0, t.id, queued); return patchTask(x, t.id, { status: 'paused', note: paused, ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}), ...(queued ? {} : endedBy(find(x, t.id), now(), 'stopped', paused)) }, now()) })
       void pump($)
-      return `${t.id} paused${wasDoing ? ' (its worker was stopped)' : ''}; ${S.N.name} resume ${t.id} continues it`
+      return `${t.id} paused${wasDoing && !queued ? ' (its worker was stopped)' : ''}; ${S.N.name} resume ${t.id} continues it`
     }
     case 'resume': {
       const t = await taskOrThrow($, id)
