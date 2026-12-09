@@ -121,7 +121,7 @@ export type PanelTask = {
  * A line of a task's timeline in the board's words (hooks/core/timeline.ts timelineEvent): its mark and tone, when ("10:42",
  * "Nov 23 10:42"), who wrote it ("worker symcc-T-3", "checker", "you"), its try label, what was said and the try's result.
  */
-export type PanelTimeline = { mark: string; tone: 'good' | 'bad' | 'step' | 'other'; at?: string; by?: string; label?: string; said: string; result?: string }
+export type PanelTimeline = { mark: string; tone: 'good' | 'bad' | 'step' | 'other'; at?: string; who?: string; label?: string; said: string; result?: string }
 
 /**
  * A checker's saved report: its heading ("Checker (try 2) · symcc-T-3-checker"), its verdict, its file in the project,

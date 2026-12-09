@@ -105,7 +105,7 @@ function panelTimeline(t: BoardTask, nowMs: number): PanelTimeline[] {
     .map(h => {
       const e = timelineEvent(h)
       const at = timelineTime(e.at, nowMs)
-      return { mark: e.mark, tone: e.tone, said: e.said, ...(at ? { at } : {}), ...(e.by ? { by: e.by } : {}), ...(e.label ? { label: e.label } : {}), ...(e.result ? { result: e.result } : {}) }
+      return { mark: e.mark, tone: e.tone, said: e.said, ...(at ? { at } : {}), ...(e.who ? { who: e.who } : {}), ...(e.label ? { label: e.label } : {}), ...(e.result ? { result: e.result } : {}) }
     })
 }
 

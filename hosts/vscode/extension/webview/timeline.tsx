@@ -82,7 +82,7 @@ function isFailedAtTests(task: PanelTask): boolean {
 function isFailedAtChecker(task: PanelTask): boolean {
   if (task.checker && !task.checker.ok) return true
   const latestBad = task.timeline?.find(h => h.tone === 'bad')
-  const sample = `${latestBad?.by ?? ''} ${latestBad?.said ?? ''}`.toLowerCase()
+  const sample = `${latestBad?.said ?? ''}`.toLowerCase()
   return sample.includes('checker')
 }
 
@@ -112,8 +112,8 @@ export function deriveTaskStages(task: PanelTask, lane?: PanelLane): TaskStageMo
   }
 
   const investigation = task.kind === 'investigation'
-  const hasCheck = !investigation && (Boolean(task.checker) || Boolean(task.timeline?.some(h => h.by?.includes('checker'))))
-  const hasYou = !investigation && (task.status === 'review' || (task.status === 'done' && Boolean(task.timeline?.some(h => h.by === 'you'))))
+  const hasCheck = !investigation && (Boolean(task.checker) || Boolean(task.timeline?.some(h => h.who === 'checker')))
+  const hasYou = !investigation && (task.status === 'review' || (task.status === 'done' && Boolean(task.timeline?.some(h => h.who === 'you'))))
   const stations: PanelStation[] = investigation
     ? ['work', 'done']
     : (['work', ...(hasCheck ? ['check'] : []), 'tests', ...(hasYou ? ['you'] : []), 'done'] as PanelStation[])
@@ -326,7 +326,6 @@ export function TaskTimelineList({ task, news = [], defaultChronological = false
               <div className="vtimeline-meta">
                 {h.at && <time className="vtimeline-time">{h.at}</time>}
                 {h.label && <span className="tag">{h.label}</span>}
-                {h.by && <span className="vtimeline-by">{h.by}</span>}
               </div>
               <p className="vtimeline-text">
                 <span className={h.tone === 'bad' && !h.result ? 'bad' : undefined}>{onTask ? <Linked text={h.said} onTask={onTask} /> : h.said}</span>

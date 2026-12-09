@@ -338,9 +338,9 @@ function busyView(): PanelView {
                   done: 'Added per-account rate limiting (5 tries/min) and unit tests; distributed Redis store still pending.',
                   timelineCount: 4,
                   timeline: [
-                    { mark: '✓', tone: 'good', at: hm(m(9)), by: 'tests', label: 'try 1', said: 'tests passed', result: 'ready for review' },
-                    { mark: '✓', tone: 'good', at: hm(m(11)), by: 'checker symcc-T-39-checker', said: 'no problems found' },
-                    { mark: '●', tone: 'step', at: hm(m(24)), by: 'worker symcc-T-39', label: 'try 1', said: 'worker started' },
+                    { mark: '✓', tone: 'good', at: hm(m(9)), label: 'try 1', said: 'tests passed', result: 'ready for review' },
+                    { mark: '✓', tone: 'good', at: hm(m(11)), who: 'checker', said: 'no problems found' },
+                    { mark: '●', tone: 'step', at: hm(m(24)), who: 'worker', label: 'try 1', said: 'worker started' },
                     { mark: '○', tone: 'other', at: hm(m(31)), said: 'created by the owner' },
                   ],
                 }
@@ -348,9 +348,9 @@ function busyView(): PanelView {
                 ? {
                     timelineCount: 4,
                     timeline: [
-                      { mark: '✗', tone: 'bad', at: hm(m(17)), by: 'tests', label: 'try 2', said: 'tests failed', result: '2 proxy tests timed out after 5000 ms' },
-                      { mark: '●', tone: 'step', at: hm(m(20)), by: 'worker symcc-T-40', label: 'try 2', said: 'worker started' },
-                      { mark: '✗', tone: 'bad', at: hm(m(29)), by: 'tests', label: 'try 1', said: 'tests failed', result: '2 proxy tests timed out' },
+                      { mark: '✗', tone: 'bad', at: hm(m(17)), label: 'try 2', said: 'tests failed', result: '2 proxy tests timed out after 5000 ms' },
+                      { mark: '●', tone: 'step', at: hm(m(20)), who: 'worker', label: 'try 2', said: 'worker started' },
+                      { mark: '✗', tone: 'bad', at: hm(m(29)), label: 'try 1', said: 'tests failed', result: '2 proxy tests timed out' },
                       { mark: '○', tone: 'other', at: hm(m(45)), said: 'created by the owner' },
                     ],
                   }
@@ -364,8 +364,8 @@ function busyView(): PanelView {
         afterInfo: { 'T-31': { status: 'done', title: 'Sketch CSV ideas' } },
         timelineCount: 3,
         timeline: [
-          { mark: '●', tone: 'step', at: hm(m(3.7)), by: 'worker symcc-T-42', label: 'try 1', said: 'asked owner for issued_at date format' },
-          { mark: '●', tone: 'step', at: hm(m(4.2)), by: 'worker symcc-T-42', label: 'try 1', said: 'worker started' },
+          { mark: '●', tone: 'step', at: hm(m(3.7)), who: 'worker', label: 'try 1', said: 'asked owner for issued_at date format' },
+          { mark: '●', tone: 'step', at: hm(m(4.2)), who: 'worker', label: 'try 1', said: 'worker started' },
           { mark: '○', tone: 'other', at: hm(m(31)), said: 'created by the owner' },
         ],
       }),
@@ -376,8 +376,8 @@ function busyView(): PanelView {
               actions: [{ id: 'resume', label: 'Resume', primary: true }, { id: 'drop', label: 'Drop', ask: 'Why (optional)' }],
               timelineCount: 2,
               timeline: [
-                { mark: '○', tone: 'other', at: hm(m(14)), by: 'you', said: 'paused while checking v2 payload schema' },
-                { mark: '●', tone: 'step', at: hm(m(26)), by: 'worker symcc-T-41', label: 'try 1', said: 'worker started' },
+                { mark: '○', tone: 'other', at: hm(m(14)), who: 'you', said: 'paused while checking v2 payload schema' },
+                { mark: '●', tone: 'step', at: hm(m(26)), who: 'worker', label: 'try 1', said: 'worker started' },
               ],
             }),
           ]
@@ -390,11 +390,11 @@ function busyView(): PanelView {
         actions: [{ id: 'pause', label: 'Pause', primary: true }, { id: 'drop', label: 'Drop', ask: 'Why (optional)' }],
         timelineCount: 6,
         timeline: [
-          { mark: '●', tone: 'step', at: hm(m(1.1)), by: 'worker symcc-T-45', label: 'try 2', said: 'worker started' },
-          { mark: '✗', tone: 'bad', at: hm(m(9)), by: 'you', label: 'try 1', said: 'sent back: retry with backoff, not at once' },
-          { mark: '✗', tone: 'bad', at: hm(m(12)), by: 'checker symcc-T-45-checker', said: 'found problems: retries at once, no backoff; 2 tests skipped' },
-          { mark: '○', tone: 'other', at: hm(m(14)), by: 'worker symcc-T-45', label: 'try 1', said: 'handed back for review' },
-          { mark: '●', tone: 'step', at: hm(m(22)), by: 'worker symcc-T-45', label: 'try 1', said: 'worker started' },
+          { mark: '●', tone: 'step', at: hm(m(1.1)), who: 'worker', label: 'try 2', said: 'worker started' },
+          { mark: '✗', tone: 'bad', at: hm(m(9)), who: 'you', label: 'try 1', said: 'sent back: retry with backoff, not at once' },
+          { mark: '✗', tone: 'bad', at: hm(m(12)), who: 'checker', said: 'found problems: retries at once, no backoff; 2 tests skipped' },
+          { mark: '○', tone: 'other', at: hm(m(14)), who: 'worker', label: 'try 1', said: 'handed back for review' },
+          { mark: '●', tone: 'step', at: hm(m(22)), who: 'worker', label: 'try 1', said: 'worker started' },
           { mark: '○', tone: 'other', at: hm(m(40)), said: 'created by the lead' },
         ],
         checker: {
@@ -411,9 +411,9 @@ function busyView(): PanelView {
         size: [{ text: 'merged 7c1e2f9a' }, { text: ' · ' }, { text: '6 files' }, { text: ' · ' }, { text: '+212', tone: 'added' }, { text: ' ' }, { text: '−38', tone: 'removed' }],
         timelineCount: 3,
         timeline: [
-          { mark: '✓', tone: 'good', at: hm(m(3)), by: 'you', label: 'try 1', said: 'approved and merged 7c1e2f9a' },
-          { mark: '✓', tone: 'good', at: hm(m(6)), by: 'tests', label: 'try 1', said: 'tests passed' },
-          { mark: '●', tone: 'step', at: hm(m(18)), by: 'worker symcc-T-38', label: 'try 1', said: 'worker started' },
+          { mark: '✓', tone: 'good', at: hm(m(3)), who: 'you', label: 'try 1', said: 'approved and merged 7c1e2f9a' },
+          { mark: '✓', tone: 'good', at: hm(m(6)), label: 'try 1', said: 'tests passed' },
+          { mark: '●', tone: 'step', at: hm(m(18)), who: 'worker', label: 'try 1', said: 'worker started' },
         ],
       }),
       task('T-50', 'Try a faster CSV writer', 'backlog', 'backlog', { kind: 'investigation' }),

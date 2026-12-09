@@ -901,7 +901,7 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(stageShortLabel(merged, mergedLane)).toBe('merged')
 
     const failedTests = sampleTask('T-40', 'failed', 'failed', {
-      timeline: [{ mark: '✗', tone: 'bad', at: '10:05', by: 'tests', said: 'tests failed', result: '2 timeouts' }],
+      timeline: [{ mark: '✗', tone: 'bad', at: '10:05', said: 'tests failed', result: '2 timeouts' }],
     })
     const failedModel = deriveTaskStages(failedTests)
     expect(failedModel.nodes.map(n => `${n.station}:${n.state}`)).toEqual(['work:passed', 'tests:failed', 'done:pending'])
@@ -947,8 +947,8 @@ describe('extension task timeline, stage stepper, conversation context, and acce
       sessions: [{ label: 'Try 2', agent: 'cursor-2-b', running: true }],
       timelineCount: 5,
       timeline: [
-        { mark: '●', tone: 'step', at: '10:12', by: 'worker symcc-T-45', label: 'try 2', said: 'worker started' },
-        { mark: '✗', tone: 'bad', at: '10:05', by: 'checker', label: 'try 1', said: 'found problems', result: 'missing backoff' },
+        { mark: '●', tone: 'step', at: '10:12', who: 'worker', label: 'try 2', said: 'worker started' },
+        { mark: '✗', tone: 'bad', at: '10:05', who: 'checker', label: 'try 1', said: 'found problems', result: 'missing backoff' },
       ],
       checker: { title: 'Checker (try 1)', ok: false, file: '.symcc/reports/T-45.md', text: 'Needs backoff' },
     })

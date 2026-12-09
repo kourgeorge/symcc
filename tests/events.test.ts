@@ -60,6 +60,17 @@ test('boardEvents covers every task of a write; each change goes into the timeli
   expect(prep.tasks[1]!.timeline).toEqual([])
 })
 
+test('a line holds no length of time and none of the worker\'s own words', () => {
+  const line = (to: BoardTask['status'], extra: Partial<BoardTask>, e: { kind: string; text: string; [k: string]: unknown }) => {
+    const a = { ...emptyBoard(), tasks: [task('doing')] }
+    const z = { ...emptyBoard(), tasks: [task(to, { ...extra, timeline: [{ at: AT, try: 1, ...e } as never] })] }
+    return withTransitionTimeline(a, z, boardEvents(a, z, NOW), NOW).tasks[0]!.timeline.map(x => x.text)
+  }
+  expect(line('review', {}, { kind: 'answered', text: 'try 1: answered (time ran out after 30 min): I found the bug in foo.ts' })).toEqual(['try 1  worker → review  · answered (time ran out)'])
+  expect(line('todo', { test_tries: 1 }, { kind: 'failed', text: 'try 1: its checking and merging ran over 25 min and was stopped; a new try will look at it (1 of 2)' })).toEqual(['try 1  worker → to do  · its checking and merging ran over its time and was stopped  · next: try 2 (1 of 2 automatic retries)'])
+  expect(line('done', {}, { kind: 'merged', text: 'try 1: its work was already merged into main (abc12345) when it was about to be stopped after 42 min, so it is done' })).toEqual(['try 1  worker → done  · its work was already merged into main (abc12345), so it is done'])
+})
+
 test('a listener that throws never stops the board write; the owner is told once, and the other listeners still get the events', async () => {
   const files = new Map<string, string>()
   const toasts: string[] = []

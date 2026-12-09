@@ -1005,11 +1005,11 @@ test("a task's timeline reaches the panel newest first with who wrote each line,
   const task = (p: PanelView, id: string) => p.tasks.find(t => t.id === id)!
 
   const t = task(view({ [file]: 'All good.\n\n- tests pass\n' }), 'T-5')
-  expect(t.timeline!.map(h => [h.by, h.label, h.said])).toEqual([
-    [undefined, undefined, 'try 2  checker → tests  · checker OK'],
-    [undefined, undefined, 'try 1  review → to do  · you rejected it: add the empty-file test'],
-    [undefined, undefined, 'try 1  checker → to do  · checker found problems: no test for an empty file'],
-    [undefined, undefined, 'try 1  to do → worker  · role general'],
+  expect(t.timeline!.map(h => [h.who, h.label, h.said])).toEqual([
+    ['checker', undefined, 'try 2  checker → tests  · checker OK'],
+    ['you', undefined, 'try 1  review → to do  · you rejected it: add the empty-file test'],
+    ['checker', undefined, 'try 1  checker → to do  · checker found problems: no test for an empty file'],
+    ['worker', undefined, 'try 1  to do → worker  · role general'],
     [undefined, undefined, 'created by the owner'],
   ])
   expect([t.timeline![0]!.tone, t.timeline![2]!.tone, t.timeline![0]!.at, t.timelineCount]).toEqual(['good', 'bad', timelineTime(at(10), nowMs), 5])
@@ -1019,7 +1019,7 @@ test("a task's timeline reaches the panel newest first with who wrote each line,
   expect([cut.text!.length, cut.cut]).toEqual([CHECKER_SHOWN_CHARS, true])
 
   const l = task(view(), 'T-6')
-  expect([l.timeline!.length, l.timelineCount, l.timeline![0]!.said, l.timeline!.at(-1)!.said, l.timeline![0]!.by]).toEqual([TIMELINE_SHOWN, TIMELINE_SHOWN + 5, `note ${TIMELINE_SHOWN + 5}`, 'note 6', undefined])
+  expect([l.timeline!.length, l.timelineCount, l.timeline![0]!.said, l.timeline!.at(-1)!.said, l.timeline![0]!.who]).toEqual([TIMELINE_SHOWN, TIMELINE_SHOWN + 5, `note ${TIMELINE_SHOWN + 5}`, 'note 6', 'lead'])
   expect(l.checker).toBe(undefined)
 })
 

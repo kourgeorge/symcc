@@ -105,6 +105,17 @@ function youWords(s: string): string {
     .replace(/\bthe owner\b/g, 'you')
 }
 
+/** Words of a saved entry without a length of time or the worker's own words: "ran over 25 min" says only that it ran over. */
+function noDurations(s: string): string {
+  return s
+    .replace(/^answered( \(time ran out)?[^:]*:.*$/s, (_m, late) => (late ? 'answered (time ran out)' : 'answered'))
+    .replace(/;? a new try will look at it \(\d+ of \d+\)/, '')
+    .replace(/\bran over \d+ min(?:utes)?\b/g, 'ran over its time')
+    .replace(/ when it was about to be .*?, so it is done$/, ', so it is done')
+    .replace(/\s*\b(?:stopped )?after \d+ min\b/g, '')
+    .replace(/\s+([,;)])/g, '$1')
+}
+
 /** The short "why" of a line, from the saved facts of the entry that carries it (its result, else its words without the try label). */
 function whyOf(e: TimelineEntry): string {
   const parts = tryParts(e.text)
@@ -123,7 +134,7 @@ function whyOf(e: TimelineEntry): string {
   if (e.kind === 'files-widened') return 'you allowed the files'
   if (e.kind === 'files-refused') return "you didn't allow the files"
   if (e.kind === 'merged' && e.how === 'approved') return `you approved; ${body.replace(/;\s*approved by the owner/, '')}`
-  return ellipsis(squash(youWords(body.replace(/^(stopped|restarted):\s*/, '').replace(/^checker:?\s*/, 'checker '))), 160)
+  return ellipsis(squash(youWords(noDurations(body).replace(/^(stopped|restarted):\s*/, '').replace(/^checker:?\s*/, 'checker '))), 160)
 }
 
 /** The kinds of entry a write may add that are no change of state, stage or wait: they stay as they are. */
