@@ -581,7 +581,7 @@ export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | unde
 }
 
 /** The stash commands that write it, as start-match rules for everyone: `git stash list` and `git stash show` only read, so they pass. */
-const STASH_NODE = ['stash', 'stash -*', ...['push', 'save', 'pop', 'apply', 'drop', 'clear', 'branch', 'create', 'store'].map(c => `stash ${c}:*`)]
+const STASH_NODE = ['stash', 'stash -*', ...['push', 'save', 'pop', 'apply', 'drop', 'clear', 'branch', 'create', 'store', 'import', 'export'].map(c => `stash ${c}:*`)]
 
 /**
  * workerBad as rules that match how a command starts (after `git `): the stash, worktrees, pushes by another name and

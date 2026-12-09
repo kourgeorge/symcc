@@ -127,7 +127,7 @@ test('T-1600: a reader may read the stash, and no one may write it', () => {
   for (const rules of [gitDeniedRules(false), gitDeniedRules(true)]) {
     expect(nodeRefuses(rules, 'git stash list')).toBe(false)
     expect(nodeRefuses(rules, 'git stash show -p')).toBe(false)
-    for (const c of ['git stash', 'git stash push', 'git stash pop', 'git stash drop', 'git stash -u']) expect([c, nodeRefuses(rules, c)]).toEqual([c, true])
+    for (const c of ['git stash', 'git stash push', 'git stash pop', 'git stash drop', 'git stash -u', 'git stash import abc', 'git stash export --to-ref refs/x']) expect([c, nodeRefuses(rules, c)]).toEqual([c, true])
   }
 })
 
