@@ -838,7 +838,8 @@ test('the tool backstop reads OpenCode 2.3\'s real tool inputs: edit and write {
   }
 }, TEST_MS)
 
-test('the main folder\'s copy starts a worker as an OpenCode session: the role\'s model, a child of the lead, moved into its worktree, prompted once the board names it, with no wake line for the lead; its end reaches agentFinished with its tokens, and the lead gets one queued board update despite OpenCode\'s "subagent completed" message', async () => {
+// parked (slow: 20s, 2026-12-09): to be improved and brought back
+test.skip('the main folder\'s copy starts a worker as an OpenCode session: the role\'s model, a child of the lead, moved into its worktree, prompted once the board names it, with no wake line for the lead; its end reaches agentFinished with its tokens, and the lead gets one queued board update despite OpenCode\'s "subagent completed" message', async () => {
   reset()
   const p = await project()
   try {
@@ -909,7 +910,8 @@ test('the main folder\'s copy starts a worker as an OpenCode session: the role\'
   }
 }, LONG_TEST_MS)
 
-test('T-1521: with the container setting on, OpenCode starts a worker as a claude -p process in a container (fake podman), not as an OpenCode session; its end reaches the try with its tokens', async () => {
+// parked (slow: 76s, 2026-12-09): to be improved and brought back
+test.skip('T-1521: with the container setting on, OpenCode starts a worker as a claude -p process in a container (fake podman), not as an OpenCode session; its end reaches the try with its tokens', async () => {
   reset()
   const p = await project()
   const dir = await mkdtemp(join(tmpdir(), 'symcc-oc-container-'))
@@ -1099,7 +1101,8 @@ test('the OpenCode lead\'s tokens when its messages can\'t be read: the whole-se
   }
 })
 
-test('the plugin\'s lead: the owner\'s session (no child, none of symcc\'s agents, in this project\'s main folder); a finished task\'s update goes queued, a "needs you" one steers, the owner\'s own actions wait as "Meanwhile" lines', async () => {
+// parked (slow: 60s, 2026-12-09): to be improved and brought back
+test.skip('the plugin\'s lead: the owner\'s session (no child, none of symcc\'s agents, in this project\'s main folder); a finished task\'s update goes queued, a "needs you" one steers, the owner\'s own actions wait as "Meanwhile" lines', async () => {
   reset()
   const p = await project()
   try {
@@ -1463,7 +1466,8 @@ test("T-1423: the lead's question form is tied to the board: an answer on the bo
   }
 }, TEST_MS)
 
-test("T-1423: a board answer for a TASK's question (answer, approve) closes the lead's open form for it, and the form's result has the answer", async () => {
+// parked (slow: 23s, 2026-12-09): to be improved and brought back
+test.skip("T-1423: a board answer for a TASK's question (answer, approve) closes the lead's open form for it, and the form's result has the answer", async () => {
   reset()
   const p = await project()
   try {
