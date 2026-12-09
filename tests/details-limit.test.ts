@@ -64,3 +64,21 @@ test('T-1162: Windows line endings are counted after cleaning', async () => {
   await runTool(w.host, 'add', { ...wish, details: 'x\r\n'.repeat(3000) })
   expect((await load(w.host)).tasks.length).toBe(1)
 })
+
+test('T-1601: a change on a failed, waiting or review task resets test_tries; on a running task it keeps them', async () => {
+  const w = await world()
+  await runTool(w.host, 'add', { ...wish, details: 'base' })
+  for (const status of ['failed', 'review', 'waiting'] as const) {
+    await change(w.host, b => ({ ...b, tasks: b.tasks.map(t => ({ ...t, status, test_tries: 2 })) }))
+    await runTool(w.host, 'change', { task: 'T-1', details: `new for ${status}` })
+    const t = find(await load(w.host), 'T-1')!
+    expect(t.status).toBe('todo')
+    expect(t.test_tries).toBe(0)
+  }
+  await change(w.host, b => ({ ...b, tasks: b.tasks.map(t => ({ ...t, status: 'doing' as const, test_tries: 2 })) }))
+  await runTool(w.host, 'change', { task: 'T-1', add_details: 'a note' })
+  expect(find(await load(w.host), 'T-1')!.test_tries).toBe(2)
+  await change(w.host, b => ({ ...b, tasks: b.tasks.map(t => ({ ...t, status: 'doing' as const, test_tries: 2 })) }))
+  await runTool(w.host, 'change', { task: 'T-1', files: ['a.ts'] })
+  expect(find(await load(w.host), 'T-1')!.test_tries).toBe(2)
+})

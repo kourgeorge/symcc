@@ -344,7 +344,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   await scratchGone()
   // A paused task stays paused (only resume or retry starts it again); a dropped one stays dropped.
   const keep = t.status === 'dropped' || t.status === 'paused'
-  const patch: Partial<BoardTask> = { status: keep ? t.status : 'todo', note: t.status === 'paused' ? t.note : wasDoing ? 'changed; restarting' : 'changed', ...(failedOnClash(t) ? { merge_main: true } : {}), ...fields() }
+  const patch: Partial<BoardTask> = { status: keep ? t.status : 'todo', note: t.status === 'paused' ? t.note : wasDoing ? 'changed; restarting' : 'changed', ...(failedOnClash(t) ? { merge_main: true } : {}), ...(t.status === 'failed' || t.status === 'waiting' || t.status === 'review' ? { test_tries: 0 } : {}), ...fields() }
   // The owner's answer to a waiting task goes into its details (for the next worker) and its timeline.
   const answer = str(a.answer)?.trim()
   if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text)
