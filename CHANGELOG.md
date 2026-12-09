@@ -4,6 +4,21 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.9 (2026-12-09)
+
+### Changed
+- A task's timeline has one line for every change of its state, stage or wait, in one shape on every board: `HH:MM  try N  <from> → <to>  · <why>  · next: <what>`, such as ``tests → to do  · tests failed: `npm test` (exit 1)  · next: try 2 (1 of 2 automatic retries)``. The from and to words come from one fixed list (to do, worker, checker, queue, tests, merge, review, waiting for you (question, files, git command, ...), failed, paused, done, dropped, backlog). Each test set gets its own line (`tests: code ✓`), prep writes a line only when it fails or makes the task wait, and a lead's note gives just `note from the lead`. Lines no longer carry an agent's name, a length of time or the worker's words. See "The timeline" in `docs/tasks.md`.
+- The timeline says "(n of m automatic retries)" only for a real automatic retry (after a failed check). Your answer to a waiting task, a retry from failed, a resume or the lead's change restarting a task now say just "next: try N".
+- A change that sends a failed, waiting or in-review task back to work starts its automatic retries again from 0, so the new try gets its retries after a failing test. A running, paused or dropped task keeps its count.
+- Workers may run `git stash list` and `git stash show`, which only read the stash; every other stash command is still refused. (The Node host's and container agents' rules still refuse every stash command.)
+- The Live tab's hourly bar shows a dim `┊` at 12:00 while noon is still to come.
+- The Scouts page reads the archive again only when its files change, so it draws faster on a big board.
+- The board's data shape stays 4. Timeline entries can carry new facts (`to`, `set`, `ok`, `time`, `more`, `said`); they are optional, nothing is migrated, and old entries keep their old words.
+
+### Fixed
+- A change, or a move to a stage, of a task whose worker is still waiting in the start queue no longer counts a try or writes a "stopped" or "restarted" line; the next worker starts on the same try number.
+- After a lost `board.json`, `/symcc-init` also counts the task folders in `.symcc/worktrees/` as used ids, so a task still on its first try never has its id (and folder) handed out again.
+
 ## 0.7.8 (2026-12-09)
 
 ### Changed

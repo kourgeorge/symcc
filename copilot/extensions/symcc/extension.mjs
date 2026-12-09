@@ -799,6 +799,11 @@ function firstFinding(line) {
 var tryNo = (e) => e.try ?? tryParts(e.text)?.[1] ?? 0;
 var bodyOf = (e) => tryParts(e.text)?.[2] ?? e.text;
 function saidOf(e) {
+  const saved = e.said;
+  if (saved !== undefined)
+    return saved;
+  if (/^try \d+ {2}/.test(e.text))
+    return "";
   const body = bodyOf(e);
   const arrow = e.result !== undefined && body.endsWith(` → ${e.result}`) ? body.length - e.result.length - 3 : body.lastIndexOf(" → ");
   return arrow > 0 ? body.slice(0, arrow) : "";
@@ -1416,8 +1421,7 @@ function roleChoices(roles) {
   return names.some((n) => n.toLowerCase() === DEFAULT_ROLE) ? names : [DEFAULT_ROLE, ...names];
 }
 function tryLabel(t) {
-  const role = roleOf(t);
-  return `try ${t.attempts}${role === DEFAULT_ROLE ? "" : ` (role ${role})`}`;
+  return `try ${t.attempts}`;
 }
 function tryMark(t, autoRetries) {
   const n = Number(t.attempts);
@@ -1529,16 +1533,10 @@ function changeRestartLine(t, fields) {
 }
 var onPurposeStop = (why) => /^(paused\b|dropped\b|moved to the backlog\b|the lead asked the owner a question\b|.* paused the board\b|the board was paused\b|\S+ was (disabled|turned off)\b)/.test(String(why ?? "").trim());
 var waitsForOwner = (why) => /\basked the owner\b/.test(why) || /\bpaused\b.*\bwait(?:s|ing)? (?:for|on) (?:the owner|you)\b/i.test(why);
-function notUsedEntry(line, why) {
-  const { result, reason, ...rest } = line[2] ?? {};
-  const note = ` (not used: ${why})`;
-  const dropped = reason === "notmerged" && (result ?? "").startsWith("not merged");
-  return [line[0], line[1] + note, { ...rest, ...result !== undefined ? { result: result + note } : {}, ...reason && !dropped ? { reason } : {} }];
-}
 var OWNER_ANSWER_KINDS = ["answer", "git-allowed", "git-refused", "files-widened", "files-refused"];
 var markFromBoard = (timeline, before) => (timeline ?? []).map((e, i) => i >= before && OWNER_ANSWER_KINDS.includes(e.kind) ? { ...e, from: "board" } : e);
 var tryEntry = (t, kind, body, facts = {}) => [kind, `${tryLabel(t)}: ${body}`, { try: Number(t.attempts) || 0, ...facts }];
-var resultEntry = (t, kind, said, result, facts = {}) => tryEntry(t, kind, `${said} → ${result}`, { result, ...facts });
+var resultEntry = (t, kind, said, result, facts = {}) => tryEntry(t, kind, result, { result, ...said ? { said } : {}, ...facts });
 function stopEnd(why) {
   const m = /^restarted\b:?\s*(.*)$/.exec(why);
   return m ? ["restarted", m[1]] : ["stopped", why];
@@ -1569,17 +1567,6 @@ var stoppedEntry = (t, why) => {
   const reason = restarted ? /^restarted: the task was changed\b/.test(why) ? "changed" : undefined : onPurposeStop(why) ? undefined : "stopped";
   return [restarted ? "restarted" : "stopped", stoppedLine(t, why), { try: Number(t.attempts) || 0, ...reason ? { reason } : {}, ...!restarted && waitsForOwner(why) ? { owner: true } : {} }];
 };
-var WORKER_STARTED = "worker started";
-var WORKER_HANDED_BACK = "worker handed back";
-function workerStartedEntry(t, mergeMain, agent) {
-  const timeline = t.timeline ?? [];
-  const last = timeline.findLastIndex((h) => h.kind === "stage" && h.step === "worker-start" && h.try === (Number(t.attempts) || 0));
-  const since = last < 0 ? [] : timeline.slice(last + 1);
-  const changed = last >= 0 && !since.some((h) => h.kind === "restarted" || h.kind === "stopped");
-  const again = !changed ? "" : since.some((h) => h.kind === "note") ? " · same try number (note joined)" : " · same try number (task changed)";
-  return ["stage", `try ${t.attempts}: ${WORKER_STARTED} (role ${roleOf(t)})${mergeMain ? " · merges main in first" : ""}${again}`, { try: Number(t.attempts) || 0, step: "worker-start", ...agent ? { agent } : {} }];
-}
-var workerHandedBackEntry = (t, agent) => ["stage", `try ${t.attempts}: ${WORKER_HANDED_BACK}`, { try: Number(t.attempts) || 0, step: "handed-back", ...agent ? { agent } : {} }];
 function changeLines(t, patch, wasDoing, answer, note) {
   const lines = [];
   if (wasDoing)
@@ -1607,11 +1594,12 @@ function addDetailsText(details, note, day) {
 
 ${para}` : para;
 }
-var noteAddedLine = (note) => quotedLine("the lead added a note", note);
+var NOTE_LINE = "note from the lead";
+var noteAddedLine = (_note) => NOTE_LINE;
 var STEER_TEXT = (note) => `A note was added to your task (from the lead): ${note.trim()}. Take it into account and carry on; don't start over.`;
 var ANSWER_TEXT = (answer) => `The owner answered your question: ${answer.trim()}. Carry on from where you stopped.`;
 var ANSWER_SAME_WORKER_LINE = "the owner's answer went to the same worker";
-var noteSteeredLine = (note) => quotedLine("lead steered the worker", note);
+var noteSteeredLine = (_note) => NOTE_LINE;
 function detailsBothRefusal(a) {
   const given = (v) => typeof v === "string" && v.trim() !== "";
   return given(a.details) && given(a.add_details) ? "Nothing changed: give either details (rewrites the whole text) or add_details (adds a note to it), not both. To rewrite and add a note, put the note at the end of the new details." : null;
@@ -1687,9 +1675,7 @@ function timelineEvent(e) {
   const kind = isTimelineKind(e.kind) ? e.kind : "other";
   const tone = TIMELINE_KINDS[kind];
   const who = timelineActor(e);
-  let parts = tryParts(e.text);
-  if (who === "checker" && parts)
-    parts = ["", parts[1], parts[2].replace(/^checker:? ?/, "")];
+  const parts = tryParts(e.text);
   const text = parts ? parts[2] : e.text;
   const isResult = RESULT_KINDS.includes(kind);
   const result = parts && isResult && e.result && text.endsWith(` → ${e.result}`) ? e.result : "";
@@ -1698,14 +1684,14 @@ function timelineEvent(e) {
     tone,
     mark: TIMELINE_MARK[tone],
     at: e.at ?? "",
-    try: parts ? parts[1] : 0,
+    try: parts ? parts[1] : e.try ?? 0,
     label: parts ? parts[0] : "",
     text,
     said: result ? text.slice(0, text.length - result.length - 3) : text,
     result,
     who,
     agent: e.agent ?? "",
-    by: who ? e.agent ? `${who} ${e.agent}` : who : ""
+    by: ""
   };
 }
 var LEAD_KINDS = ["note"];
@@ -1730,7 +1716,7 @@ function timelineActor(e) {
 }
 function timelineLineWords(e) {
   const v = timelineEvent(e);
-  return `${v.by ? `${v.by}: ` : ""}${v.label ? `${v.label}: ` : ""}${v.text}`;
+  return `${v.label ? `${v.label}: ` : ""}${v.text}`;
 }
 
 // hooks/core/questions.ts
@@ -4438,6 +4424,8 @@ function gitCall(words, i, who) {
   if (sub === "grep" && args.some((a) => /^-[a-zA-Z]*O/.test(a) || longStart(a, "open-files-in-pager")))
     return "git grep -O";
   if (GIT_READS.has(sub))
+    return;
+  if (sub === "stash" && (args[0] === "list" || args[0] === "show"))
     return;
   if (sub === "branch" && listsOnly(args, BRANCH_LIST, BRANCH_LIST_MODE) || sub === "tag" && listsOnly(args, TAG_LIST, TAG_LIST_MODE))
     return;
@@ -8071,7 +8059,15 @@ function doneAtMs(t) {
   return Number.isFinite(ms) ? ms : undefined;
 }
 var STEP_STAGE2 = { prep: "prep", checker: "check", queue: "queue", tests: "tests", merge: "merge" };
+var TO_STAGE = { checker: "check", queue: "queue", tests: "tests", merge: "merge", review: "owner", "to do": "free", failed: "free", paused: "free", backlog: "backlog" };
+function toStage(e) {
+  const w = e.to ?? "";
+  return TO_STAGE[w.replace(/ \(.*$/, "")] ?? (w.startsWith("waiting for you") ? "owner" : null);
+}
 function entryStage(e) {
+  return entryStageByKind(e) ?? toStage(e);
+}
+function entryStageByKind(e) {
   if (e.kind === "stage")
     return e.step && STEP_STAGE2[e.step] || null;
   switch (e.kind) {
@@ -8144,6 +8140,7 @@ function taskStages(t, doneAt, clip) {
     since = Math.max(since, b);
   };
   let idleNow = false;
+  const newLines = t.timeline.some((e) => e.to !== undefined);
   for (const p of points) {
     if (p.ms >= end2)
       break;
@@ -8176,7 +8173,7 @@ function taskStages(t, doneAt, clip) {
       if (!inRun)
         continue;
       close(p.ms);
-      cur = pending ?? "free";
+      cur = pending ?? (newLines ? "prep" : "free");
       inRun = false;
       pending = null;
     } else if (p.to && p.to !== "end") {
@@ -9268,6 +9265,7 @@ function busiestText(m, busiest, withSign) {
   return `${hh(busiest)}:00 · ${f(sum)}${m.days && m.days > 1 ? ` (${fmtTokens(sum / m.days)}/day)` : ""}`;
 }
 var SPARK_FUTURE = "·";
+var SPARK_NOON = "┊";
 var SPARK_EDGE_L = "▕";
 var SPARK_EDGE_R = "▏";
 var SPARK_FLOOR = "▁";
@@ -9293,8 +9291,12 @@ function sparkSegs(hours, per, current = true) {
       out.push({ text: t, tone });
   };
   cells.forEach((n, i) => i === cur ? add(n > 0 ? text[i] : SPARK_FLOOR, "now") : n > 0 ? add(text[i], "bar") : add(SPARK_FLOOR, "dim"));
-  if (sparkCells(g) > cells.length)
-    add(SPARK_FUTURE.repeat(sparkCells(g) - cells.length), "dim");
+  const total = sparkCells(g);
+  const noon = 12 % g === 0 ? 12 / g : -1;
+  if (noon >= cells.length && noon < total) {
+    add(SPARK_FUTURE.repeat(noon - cells.length) + SPARK_NOON + SPARK_FUTURE.repeat(total - noon - 1), "dim");
+  } else if (total > cells.length)
+    add(SPARK_FUTURE.repeat(total - cells.length), "dim");
   add(SPARK_EDGE_R, "dim");
   return out;
 }
@@ -13177,6 +13179,21 @@ ${c.stderr}`))
     return "";
   return gitFailText(c);
 }
+async function testSetLines($, t, parts) {
+  if (!parts?.length)
+    return;
+  const adds = parts.flatMap((p) => p.ran ? p.ok === undefined ? [] : [["step", `try ${t.attempts}  tests: ${p.name} ${p.ok ? "✓" : "✗"}`, { try: Number(t.attempts) || 0, step: "tests", set: p.name, ok: p.ok }]] : [["step", `try ${t.attempts}  tests: ${p.name} skipped${p.why ? ` (${p.why})` : ""}`, { try: Number(t.attempts) || 0, step: "tests", set: p.name }]]);
+  if (!adds.length)
+    return;
+  await change($, (x) => {
+    const cur = find(x, t.id);
+    if (!cur || cur.attempts !== t.attempts)
+      return x;
+    return patchTask(x, t.id, { timeline: withTimeline(cur.timeline, now(), ...adds) }, cur.updated_at);
+  }).catch(() => {
+    return;
+  });
+}
 async function markStep($, t, step, stopped2, queued = false) {
   if (stopped2())
     return;
@@ -13274,9 +13291,11 @@ ${r.stderr}`) };
         await recordPassedTree($, tree, cmds);
       return;
     })();
+    await testSetLines($, t, (failed2 ? failed2.tests : testsOn().tests)?.parts);
     if (failed2)
       return failed2;
-  }
+  } else if (skipped && cmds.length)
+    await testSetLines($, t, testsOn(undefined, true).tests?.parts);
   const noTests = testSetsOf(b, t).length ? "; no test set matched this change" : "; no test command set";
   const passed = skipped ? `; ${testsSkippedText(tree)}` : "; tests passed";
   const flag = testsWithChangesOf(b);
@@ -14486,7 +14505,7 @@ async function changedMeanwhile(host, t, b, r, line, worktree, agentId) {
     if (!cur)
       return [x, null];
     const late = off ? `${off} while it was being merged, too late` : `it was ${cur.status} while being merged, too late`;
-    const y = merged ? patchTask(x, t.id, { status: "done", note: off ? `merged; ${off} too late to stop it` : `merged; it was ${cur.status} too late to stop it`, merge_main: undefined, test_output: undefined, ...r.notes?.length ? { research_notes: r.notes } : {}, timeline: withTimeline(cur.timeline, now(), line, tryEntry(t, "merged", `${late}: the work was already merged, so it stays done`)), ...cur.attempts === t.attempts && cur.runs?.length ? { runs: withEnd(cur.runs, "finished", "merged", true) } : {} }, now()) : patchTask(x, t.id, { timeline: withTimeline(cur.timeline, now(), notUsedEntry(line, off ?? `the task was ${cur.status} meanwhile`)) }, now());
+    const y = merged ? patchTask(x, t.id, { status: "done", note: off ? `merged; ${off} too late to stop it` : `merged; it was ${cur.status} too late to stop it`, merge_main: undefined, test_output: undefined, ...r.notes?.length ? { research_notes: r.notes } : {}, timeline: withTimeline(cur.timeline, now(), line, tryEntry(t, "merged", `${late}: the work was already merged, so it stays done`)), ...cur.attempts === t.attempts && cur.runs?.length ? { runs: withEnd(cur.runs, "finished", "merged", true) } : {} }, now()) : x;
     return [y, cur.status];
   });
   if (!was)
@@ -14580,7 +14599,7 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
       await answered(host, t, answer, summary, limit2, agentId);
       return true;
     }
-    if (await writeIfSame(host, t, (cur) => ({ status: "failed", note: outOfTimeNote(limit2), timeline: withTimeline(cur.timeline, now(), tryEntry(t, "out-of-time", `out of time; handed back: ${cutLine(summary, 300)} (its work so far is kept in its folder and branch)`, { reason: "timeout", by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "timed out", `ran over ${limit2} min`) })))
+    if (await writeIfSame(host, t, (cur) => ({ status: "failed", note: outOfTimeNote(limit2), timeline: withTimeline(cur.timeline, now(), tryEntry(t, "out-of-time", "out of time; its work so far is kept in its folder and branch", { reason: "timeout", by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "timed out", `ran over ${limit2} min`) })))
       return false;
     tellLead(host, `${t.id} "${t.title}": its time (${limit2} minutes) was up, so its worker wrote down what it had and handed back, and the task failed. Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${t.id}); a retry (${S.N.name} retry) continues from there. Or split it, or drop it.`);
     return true;
@@ -14734,8 +14753,7 @@ async function unsayProblems(host, t, report) {
     const cur = find(x, t.id);
     if (!cur || cur.attempts !== t.attempts)
       return x;
-    const said = checkerLine(tryLabel(cur), { ok: false, report });
-    const at2 = cur.timeline.map((h) => h.text).lastIndexOf(said);
+    const at2 = cur.timeline.findLastIndex((h) => h.kind === "checker-problems" && h.try === cur.attempts);
     if (at2 < 0)
       return x;
     const timeline2 = [...cur.timeline];
@@ -15485,7 +15503,7 @@ async function timedOut(host, id, t, max, minutes) {
     const cur = find(x, id);
     if (!same2(cur))
       return [x, null];
-    const next = sha ? putTask(x, mergedDone(cur, sha, `stopped after ${Math.round(minutes)} min`, now())) : patchTask(x, id, { status: "failed", note: outOfTimeNote(max), timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "out-of-time", `stopped after ${Math.round(minutes)} min (out of time); its work so far is kept in its folder and branch`, { reason: "timeout" })), ...endedBy(cur, now(), "timed out", `ran over ${max} min`) }, now());
+    const next = sha ? putTask(x, mergedDone(cur, sha, `stopped after ${Math.round(minutes)} min`, now())) : patchTask(x, id, { status: "failed", note: outOfTimeNote(max), timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "out-of-time", "out of time; its work so far is kept in its folder and branch", { reason: "timeout" })), ...endedBy(cur, now(), "timed out", `ran over ${max} min`) }, now());
     return [next, cur];
   });
   if (!out)
@@ -15501,7 +15519,7 @@ async function askOvertime(host, b, id, limit) {
     const cur = find(x, id);
     if (cur?.status !== "doing" || cur.live?.time_ask || cur.live?.wrap_up)
       return [x, null];
-    return [patchTask(x, id, { live: { time_ask: now() }, note: OVERTIME_NOTE, timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "out-of-time", `ran ${limit} min, over its time limit; asked the owner for more time`)) }, now()), cur];
+    return [patchTask(x, id, { live: { time_ask: now() }, note: OVERTIME_NOTE, timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "out-of-time", "over its time limit; asked you for more time", { time: "asked" })) }, now()), cur];
   });
   if (!t)
     return;
@@ -15513,7 +15531,7 @@ async function wrapUp(host, id, why) {
     const cur = find(x, id);
     if (cur?.status !== "doing" || cur.live?.wrap_up)
       return [x, null];
-    return [patchTask(x, id, { live: { time_ask: undefined, wrap_up: now() }, note: "time is up: the worker was told to hand back", timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "out-of-time", `time is up (${why}); the worker was told to write down what it has and hand back`)) }, now()), cur];
+    return [patchTask(x, id, { live: { time_ask: undefined, wrap_up: now() }, note: "time is up: the worker was told to hand back", timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "out-of-time", "time is up; the worker was told to hand back", { time: "up" })) }, now()), cur];
   });
   if (!t)
     return false;
@@ -15524,32 +15542,27 @@ async function wrapUp(host, id, why) {
       });
   return true;
 }
-var ownerAddedText = (add, limit) => `the owner gave it ${add} more min (limit now ${limit} min)`;
-var OWNER_ADDED = /^the owner gave it (\d+) more min \(limit now \d+ min\)$/;
+var ownerAddedText = () => "you gave it more time";
 function ownerAddedMinutes(timeline2, attempt) {
   let sum = 0;
   for (const h of timeline2 ?? []) {
     if (h.kind !== "step" || h.try !== attempt)
       continue;
-    const m = OWNER_ADDED.exec(h.text.slice(h.text.indexOf(": ") + 2));
-    if (m)
-      sum += Number(m[1]);
+    sum += Number(h.more) || 0;
   }
   return sum;
 }
-var ASKED_MORE = /^ran \d+ min, over its time limit; asked the owner for more time$/;
-var TIME_IS_UP = /^time is up \(.*\); the worker was told to write down what it has and hand back$/;
 function ownerTimeState(timeline2, attempt, at2) {
   let ask2;
   for (const h of timeline2 ?? []) {
     if (h.try !== attempt)
       continue;
-    const body = h.text.slice(h.text.indexOf(": ") + 2);
-    if (h.kind === "out-of-time" && TIME_IS_UP.test(body))
+    const time = h.time;
+    if (h.kind === "out-of-time" && time === "up")
       return { wrap_up: at2 };
-    if (h.kind === "out-of-time" && ASKED_MORE.test(body))
+    if (h.kind === "out-of-time" && time === "asked")
       ask2 = h.at;
-    else if (h.kind === "step" && OWNER_ADDED.test(body))
+    else if (h.kind === "step" && h.more)
       ask2 = undefined;
   }
   return ask2 ? { time_ask: ask2 } : {};
@@ -15575,7 +15588,7 @@ async function answerOvertime(host, id, answer) {
     if (cur?.status !== "doing" || !cur.live?.time_ask)
       return [x, null];
     const extra = (cur.live?.extra_minutes ?? 0) + pick2.add;
-    return [patchTask(x, t.id, { live: { extra_minutes: extra, time_ask: undefined }, note: "", timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "step", ownerAddedText(pick2.add, timeLimitOf(x.max_minutes, { live: { extra_minutes: extra } })))) }, now()), timeLimitOf(x.max_minutes, { live: { extra_minutes: extra } })];
+    return [patchTask(x, t.id, { live: { extra_minutes: extra, time_ask: undefined }, note: "", timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "step", ownerAddedText(), { more: pick2.add })) }, now()), timeLimitOf(x.max_minutes, { live: { extra_minutes: extra } })];
   });
   if (out === null)
     return;
@@ -15809,8 +15822,8 @@ async function workerStarted(host, id, before, dir, branch, spawn, claimed) {
       return x;
     const at2 = now();
     const again = restartsOf(cur2.runs?.at(-1)).at(-1);
-    const entry = again && !workerIdOf(cur2) ? workerRestartedEntry(cur2, again.why) : workerStartedEntry(cur2, !!cur2.runs?.at(-1)?.merge_main, workerName(S.N.name, id));
-    const line = cur2.attempts === claimed ? { timeline: withTimeline(cur2.timeline, at2, entry) } : {};
+    const entry = again && !workerIdOf(cur2) ? workerRestartedEntry(cur2, again.why) : null;
+    const line = entry && cur2.attempts === claimed ? { timeline: withTimeline(cur2.timeline, at2, entry) } : {};
     return patchTask(x, id, { runs: withWorkerStart(cur2.runs, agentId, at2), ...cur2.live?.phase === "claimed" ? { note: "worker on it", live: { phase: "worker" } } : {}, ...line }, at2);
   });
   const cur = find(await load(host), id);
@@ -15884,7 +15897,7 @@ async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
         return [putTask(x, backToTodo({ ...t, ...runs2 ? { runs: runs2 } : {} }, SYMCC_STOPPED_NOTE, ended)), null];
       }
       limitMs = finishLimitMs(mergeTestCount(x, t), testMinutesOf(x));
-      return [patchTask(x, w.task, { live: { checking: { step: "prep", at: ended }, phase: undefined, time_ask: undefined }, timeline: withTimeline(t.timeline, ended, workerHandedBackEntry(t, workerName(S.N.name, t.id))), ...t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== undefined ? { cost } : {} }), ended) } : {} }, ended), t.attempts];
+      return [patchTask(x, w.task, { live: { checking: { step: "prep", at: ended }, phase: undefined, time_ask: undefined }, ...t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== undefined ? { cost } : {} }), ended) } : {} }, ended), t.attempts];
     });
   } catch {
     keptHandBacks.set(agentId, { w, answer, end: end2, tokens, cost });
@@ -15943,8 +15956,7 @@ var SYMCC_STOPPED_NOTE = `restarted: its worker was stopped by a reload or a tak
 function workerRestartedEntry(t, why) {
   const w = why.trim();
   const reason = !w ? "" : /^after\b/.test(w) ? ` ${w}` : `: ${w}`;
-  const role = roleOf(t);
-  return ["stage", `try ${t.attempts}: worker restarted${reason}${role === DEFAULT_ROLE ? "" : ` (role ${role})`}`, { try: Number(t.attempts) || 0 }];
+  return ["stage", `try ${t.attempts}  worker restarted${reason}`, { try: Number(t.attempts) || 0 }];
 }
 var keptHandBacks = new Map;
 var keptFor = (id) => [...keptHandBacks.values()].some((k) => k.w.task === id);
@@ -16118,7 +16130,7 @@ async function checkerStepAgain(host, t, b, dir, fromChecker, gaveUp, release, l
     await cleanFolder(host, dir);
   const adoptedWas = fromChecker && !why && adoptedCheckers.has(t.id);
   const waited = adoptedWas ? await afterChecker(host, t, b, dir, made, stop, true) : undefined;
-  const checker2 = fromChecker || checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some((h) => h.text === checkerLine(tryLabel(t), { ok: true }));
+  const checker2 = fromChecker || checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some((h) => h.kind === "checker-ok" && h.try === (Number(t.attempts) || 0));
   const r = why ? taskWasResult(why) : await checkAndMerge(host, t, dir, b, "finish", made, stop, false, release, limit, adoptedWas ? async () => waited : checker2 ? checkerFirst(host, t, b, dir, made, stop, true) : undefined).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
   if (r.again)
     return;
@@ -16938,6 +16950,8 @@ async function nextIdFree(host, root, archived) {
   }
   for (const name of await names("reports"))
     ids.push(/^(T-\d+)-/.exec(name)?.[1] ?? "");
+  for (const name of await names("worktrees"))
+    ids.push(/^T-\d+$/.test(name) ? name : "");
   return nextIdAbove(ids);
 }
 async function reportBroken(host, text, reason) {
@@ -18894,30 +18908,150 @@ function boardEvents(before, after, nowMs) {
       out.push(...phaseEvents(t, undefined, nowMs));
   return out;
 }
-var STAGE_LINE = { prep: "prep started", checker: "checker started", queue: "waits in the merge queue", test: "tests started", merge: "merge started" };
-var STAGE_STEP = { prep: "prep", checker: "checker", queue: "queue", test: "tests", merge: "merge" };
-function stageLine(e, t) {
-  const words = e.kind === "stage" && e.to ? STAGE_LINE[e.to] : undefined;
-  if (!words)
-    return null;
-  return `${tryLabel({ role: t.role, attempts: e.try })}: ${words}${e.place ? ` (place ${e.place})` : ""}`;
+function waitKind(t) {
+  const a = t.ask;
+  if (t.live?.merge_wait)
+    return "your files";
+  if (!a)
+    return "question";
+  if (a.git)
+    return "git command";
+  if (a.files?.length)
+    return "files";
+  if (a.by === "symcc" && a.options && CHECKER_ASK_OPTIONS.every((o) => a.options.includes(o)))
+    return "checker sent it back twice";
+  if (a.by === "symcc" && /^branch .* is gone\b/.test(a.text))
+    return "branch gone";
+  return "question";
 }
-function withStageTimeline(b, events) {
-  const lines = new Map;
-  for (const e of events) {
-    const t = b.tasks.find((x) => x.id === e.task);
-    const line = t ? stageLine(e, t) : null;
-    const step = e.to ? STAGE_STEP[e.to] : undefined;
-    if (line && step)
-      lines.set(e.task, [...lines.get(e.task) ?? [], [e.at, ["stage", line, { try: e.try, step, ...e.place ? { place: e.place } : {} }]]]);
+function stateWord3(t, nowMs) {
+  const p = savedPhase(t, nowMs);
+  if (p.shown === "doing") {
+    if (p.stage === "worker")
+      return p.waitsFor === "time" ? "waiting for you (more time)" : "worker";
+    const words = { prep: "prep", checker: "checker", queue: "queue", test: "tests", merge: "merge" };
+    return words[p.stage ?? "worker"] ?? "worker";
   }
-  if (!lines.size)
-    return b;
+  switch (p.state) {
+    case "todo":
+      return "to do";
+    case "waiting":
+      return `waiting for you (${waitKind(t)})`;
+    case "review":
+      return p.waitsFor === "your-files" ? "waiting for you (your files)" : "review";
+    default:
+      return p.state;
+  }
+}
+function youWords(s) {
+  return s.replace(/^the owner answered\b/, "you answered").replace(/^approved by the owner\b/, "you approved").replace(/^rejected by the owner\b/, "you rejected it").replace(/\bthe owner\b/g, "you");
+}
+function noDurations(s) {
+  return s.replace(/^answered( \(time ran out)?[^:]*:.*$/s, (_m, late) => late ? "answered (time ran out)" : "answered").replace(/;? a new try will look at it \(\d+ of \d+\)/, "").replace(/\bran over \d+ min(?:utes)?\b/g, "ran over its time").replace(/ when it was about to be .*?, so it is done$/, ", so it is done").replace(/\s*\b(?:stopped )?after \d+ min\b/g, "").replace(/\s+([,;)])/g, "$1");
+}
+function whyOf(e) {
+  const parts = tryParts(e.text);
+  let body = (parts ? parts[2] : e.text.replace(/^try \d+\s{2}/, "")).trim();
+  if (e.result)
+    body = e.result;
+  else if (/ → /.test(body) && e.kind !== "answer")
+    body = body.slice(body.lastIndexOf(" → ") + 3);
+  body = body.replace(/^(tests failed: .*? \(exit \d+\))\..*$/s, "$1");
+  const passed = /^checks passed(?:, but ([^;]*?))?(?:;|$)(.*?)ready for review, nothing merged yet(.*)$/s.exec(body);
+  if (passed)
+    return ellipsis(squash(`tests passed${passed[1] ? `, but ${passed[1]}` : ""}${passed[3].replace(/^\s*(\([^)]*\))?;?\s*/, "") ? `; ${passed[3].replace(/^\s*(\([^)]*\))?;?\s*/, "")}` : ""}`), 160);
+  if (e.kind === "checker-ok")
+    return "checker OK";
+  if (e.kind === "checker-problems")
+    return `checker found problems: ${e.problems?.[0] ?? body.replace(/^checker:?\s*(found problems:?)?\s*/i, "")}`;
+  if (e.kind === "git-allowed")
+    return "you allowed the git command";
+  if (e.kind === "git-refused")
+    return "you didn't allow the git command";
+  if (e.kind === "files-widened")
+    return "you allowed the files";
+  if (e.kind === "files-refused")
+    return "you didn't allow the files";
+  if (e.kind === "merged" && e.how === "approved")
+    return `you approved; ${body.replace(/;\s*approved by the owner/, "")}`;
+  return ellipsis(squash(youWords(noDurations(body).replace(/^(stopped|restarted):\s*/, "").replace(/^checker:?\s*/, "checker "))), 160);
+}
+var NOT_A_CHANGE = new Set(["created", "note", "files-widened", "waits-changed", "project", "merge-into"]);
+var CHECK_WORDS = ["checker", "queue", "tests", "merge"];
+var VERDICTS = new Set(["checker", "checker-ok", "checker-problems"]);
+var stays = (e, allowed = false) => NOT_A_CHANGE.has(e.kind) && !(allowed && e.kind === "files-widened") || e.set !== undefined;
+var plain2 = (e) => (e.kind === "stage" || e.kind === "step") && e.more === undefined && e.time === undefined;
+var carrier = (es) => es.findLast((e) => !plain2(e));
+function transitionLine(o) {
+  const role = o.from === "to do" && o.to === "worker" ? `role ${o.role ?? "general"}` : "";
+  return [`try ${o.try}  ${o.from} → ${o.to}`, ...[role, o.why ?? ""].filter(Boolean), ...o.next ? [`next: ${o.next}`] : []].join("  · ");
+}
+function retryNext(b, t, was) {
+  const max = b.auto_retries ?? DEFAULT_AUTO_RETRIES;
+  const used = Number(t.test_tries ?? 0);
+  if (t.status !== "todo" || used <= 0)
+    return "";
+  if (used <= Number(was.test_tries ?? 0))
+    return `try ${Number(t.attempts) + 1}`;
+  return `try ${Number(t.attempts) + 1} (${used} of ${max} automatic retries)`;
+}
+function withTransitionTimeline(before, after, events, nowMs) {
+  const changed = new Set(events.filter((e) => e.kind === "state" || e.kind === "stage" || e.kind === "wait").map((e) => e.task));
+  if (!changed.size)
+    return after;
+  const old = new Map(before.tasks.map((t) => [t.id, t]));
+  const at2 = new Date(nowMs).toISOString();
   return {
-    ...b,
-    tasks: b.tasks.map((t) => {
-      const adds = lines.get(t.id);
-      return adds ? { ...t, timeline: adds.reduce((h, [at2, add]) => withTimeline(h, at2, add), t.timeline) } : t;
+    ...after,
+    tasks: after.tasks.map((t) => {
+      const b = old.get(t.id);
+      if (!b || !changed.has(t.id))
+        return t;
+      if (t.timeline.length < b.timeline.length)
+        return t;
+      const was = b.timeline;
+      const tail = was.at(-1);
+      const pending2 = tail && !tail.to && VERDICTS.has(tail.kind) && tail.try === (Number(t.attempts) || 0) ? tail : undefined;
+      const kept = pending2 ? was.slice(0, -1) : was;
+      const fresh = [...pending2 ? [pending2] : [], ...t.timeline.slice(was.length)];
+      let fromW = stateWord3(b, nowMs);
+      const allowed = fromW === "waiting for you (files)";
+      const lines = fresh.filter((e) => stays(e, allowed));
+      const moving = fresh.filter((e) => !stays(e, allowed));
+      const toW = stateWord3(t, nowMs);
+      const last = [...was].reverse().find((e) => e.to !== undefined);
+      if (toW === fromW)
+        return t;
+      if (toW === "prep")
+        return { ...t, timeline: [...kept, ...lines, ...moving.filter((e) => !plain2(e))] };
+      const afterPrep = fromW === "prep" && !["to do", "failed", "paused", "dropped", "backlog"].includes(toW) && !toW.startsWith("waiting for you");
+      let why = "";
+      if (afterPrep) {
+        fromW = last?.to ?? "worker";
+        why = fromW === "worker" ? "handed back; prep passed" : fromW === "review" ? "you approved" : "";
+      }
+      const c = carrier(moving);
+      if (fromW === "prep" && c?.kind === "asked" && c.by === "worker")
+        fromW = "worker";
+      const step = c?.step ?? (toW === "worker" ? "worker-start" : { checker: "checker", queue: "queue", tests: "tests", merge: "merge" }[toW]);
+      const place3 = events.find((e) => e.task === t.id && e.kind === "stage" && e.place)?.place;
+      const to = toW === "queue" && place3 ? `queue (place ${place3})` : toW;
+      const found = moving.find((e) => e.kind === "checker-problems");
+      const upToDate = moving.find((e) => e.kind === "stage" && /^try \d+[:\s]\s*brought up to date/.test(e.text));
+      const merges = toW === "worker" && fromW === "to do" && t.runs?.at(-1)?.merge_main ? "merges main in first" : "";
+      const reason = found ? whyOf(found) : c ? whyOf(c) : [merges, upToDate ? whyOf(upToDate) : ""].filter(Boolean).join("; ");
+      if (why === "you approved" && reason.startsWith("you approved"))
+        why = "";
+      const noVerdict = c?.kind === "checker";
+      const next = toW === "to do" && fromW !== "backlog" && c ? retryNext(after, t, b) : toW.includes("checker sent it back twice") ? `you pick ${(t.ask?.options ?? []).join(" / ")}` : noVerdict ? "tests, then your review" : "";
+      const tryNo2 = (fromW === "to do" ? Number(t.attempts) : Number(b.attempts)) || 0;
+      const text = transitionLine({ try: tryNo2, from: fromW, to, why: [why, reason].filter(Boolean).join("; "), role: roleOf(t), ...next ? { next } : {} });
+      if (fromW === toW)
+        return { ...t, timeline: [...kept, ...lines, ...moving.filter((e) => !plain2(e))] };
+      if (toW === "worker" && CHECK_WORDS.includes(fromW))
+        return { ...t, timeline: [...kept, ...lines, ...c ? [{ ...c, text: `try ${tryNo2}  ${fromW}: ${reason}`, to: fromW, at: at2 }] : []] };
+      const entry = c ? { ...c, ...found ? { ...found, ...c.result ? { result: c.result } : {}, ...c.reason ? { reason: c.reason } : {} } : {}, ...!(found?.result ?? c.result) && reason ? { result: reason } : {}, text, to: toW, ...step && c.kind !== "step" ? { step } : {}, ...place3 ? { place: place3 } : {}, try: tryNo2 } : { at: at2, kind: "stage", text, try: tryNo2, to: toW, ...step ? { step } : {}, ...place3 ? { place: place3 } : {} };
+      return { ...t, timeline: [...kept, ...lines, { ...entry, at: at2 }] };
     })
   };
 }
@@ -19435,7 +19569,7 @@ async function saveBoard(host, b, defer) {
 async function writeBoard(host, before, after, defer) {
   const nowMs = Date.now();
   const events = boardEvents(before, after, nowMs);
-  const saved = withStageTimeline(after, events);
+  const saved = withTransitionTimeline(before, after, events, nowMs);
   await saveBoard(host, saved, defer);
   await logTaskEvents(host, events);
   return { board: saved, events };
@@ -20420,11 +20554,11 @@ async function mergeWaiting(host, id) {
   return mergeFinished(host, b, t, t.status === "review" ? "approve" : "merge");
 }
 async function mergeFinished(host, b, t, kind, force = false) {
-  const stays = kind === "approve" ? "stays in review" : "keeps waiting";
+  const stays2 = kind === "approve" ? "stays in review" : "keeps waiting";
   if (approving.has(t.id))
     return `${t.id} is already being merged`;
   if (!await taskGitReady(host, b, t))
-    return `${t.id} ${stays}: ${projectGone(t) || gitNote(gitStateOfTask(t)) || projectNotes() || gitNote(S.gitState)}`;
+    return `${t.id} ${stays2}: ${projectGone(t) || gitNote(gitStateOfTask(t)) || projectNotes() || gitNote(S.gitState)}`;
   if (await waitIfBranchGone(host, b, t, "merge"))
     return `${t.id} was not merged: the branch it merges into, ${intoOf(t)}, is gone; it now waits for your answer`;
   approving.add(t.id);
@@ -20484,7 +20618,7 @@ async function mergeRanOver(host, id, status, kind, limitMs) {
 var STATUS_WORD_OF = (s) => s === "review" ? "in review" : s;
 async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false) {
   const status = t.status;
-  const stays = kind === "approve" ? "stays in review" : "keeps waiting";
+  const stays2 = kind === "approve" ? "stays in review" : "keeps waiting";
   const who = force ? "lead" : kind === "approve" ? "you" : "symcc";
   const by = force ? "moved to tests by the lead" : kind === "approve" ? "approved by the owner" : "merged once your files were out of the way";
   try {
@@ -20540,15 +20674,15 @@ async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false
       const again = kind === "approve" ? "approve it again" : "it merges at a later check";
       await change(host, (x) => {
         const c = find(x, t.id);
-        return c?.status === status ? patchTask(x, t.id, { note: `${kind === "approve" ? "approved, but " : ""}not merged: ${off} first; ${again}`, timeline: withTimeline(c.timeline, now(), resultEntry(t, "not-merged", by.replace(/^merged /, "merging "), `not merged: ${off} while it was being merged; it ${stays}`, { by: who })) }, now()) : x;
+        return c?.status === status ? patchTask(x, t.id, { note: `${kind === "approve" ? "approved, but " : ""}not merged: ${off} first; ${again}`, timeline: withTimeline(c.timeline, now(), resultEntry(t, "not-merged", by.replace(/^merged /, "merging "), `not merged: ${off} while it was being merged; it ${stays2}`, { by: who })) }, now()) : x;
       });
-      return `${t.id} was not merged and ${stays}: ${off} while it was being merged. ${kind === "approve" ? "Approve it again." : `Retry it, or it merges at a later check.`}`;
+      return `${t.id} was not merged and ${stays2}: ${off} while it was being merged. ${kind === "approve" ? "Approve it again." : `Retry it, or it merges at a later check.`}`;
     }
     if (r.gone && await waitIfBranchGone(host, b, t, "merge"))
       return `${t.id} was not merged: the branch it merges into, ${intoOf(t)}, is gone; it now waits for your answer`;
     if (r.blocked) {
       await holdForFiles(host, t, b, r, resultEntry(t, "try-result", kind === "approve" ? "approved by the owner" : "merging again", r.detail, { by: who }), dir, undefined, kind === "approve");
-      return `${t.id} was not merged and ${stays}: ${r.detail}.`;
+      return `${t.id} was not merged and ${stays2}: ${r.detail}.`;
     }
     if (kind === "approve" && retest && r.testOutput !== undefined) {
       const folder = `${S.N.dir}/worktrees/${t.id}`;
@@ -20856,11 +20990,13 @@ async function moveStage($, id, word) {
   }
   const why = `moved to ${stage} by the lead`;
   let said = false;
-  const write = (status, note2, extra = {}) => change($, (x) => {
+  let queued = false;
+  const write = (status, note2, extra = {}) => change($, (x0) => {
+    const x = unclaimIfQueued(x0, t.id, queued);
     const cur2 = find(x, t.id) ?? t;
     const timeline2 = said ? cur2.timeline : withTimeline(cur2.timeline, now(), ["other", why]);
     said = true;
-    return patchTask(x, t.id, { status, note: note2, test_tries: 0, ...extra, timeline: timeline2, ...endedBy(cur2, now(), "stopped", why) }, now(), S.N.dir);
+    return patchTask(x, t.id, { status, note: note2, test_tries: 0, ...extra, timeline: timeline2, ...queued ? {} : endedBy(cur2, now(), "stopped", why) }, now(), S.N.dir);
   });
   if (checkingNow(t.id)) {
     if (t.live?.checking && t.live.checking.step !== "checker")
@@ -20874,7 +21010,7 @@ async function moveStage($, id, word) {
     if (finishing.has(t.id))
       throw new Error(`${t.id} is still stopping; try again in a moment`);
   } else if (t.status === "doing") {
-    await stopWorker($, t.id, why);
+    queued = await stopWorker($, t.id, why);
   }
   const now_ = find(await load($), t.id) ?? t;
   const clash = failedOnClash(now_) || now_.status !== "failed" && !!now_.merge_main;
@@ -20953,7 +21089,7 @@ function tellOnce(id, answer, tell) {
 var CHANGE_FIELDS2 = ["title", "details", "add_details", "answer", "files", "after", "priority", "needs_review", "backlog", "role", "kind", "merge_into", "project"];
 var givenOnly = (a, allowed) => CHANGE_FIELDS2.every((k) => allowed.includes(k) || a[k] === undefined);
 function alreadyAnsweredText(t, a) {
-  const earlier = [...t.timeline].reverse().find((l) => l.text.startsWith("the owner answered: "))?.text;
+  const earlier = [...t.timeline].reverse().find((l) => l.kind === "answer")?.text.match(/(?:you|the owner) answered: .*$/s)?.[0];
   const quoted2 = earlier ? `, ${earlier}` : "";
   const others = CHANGE_FIELDS2.filter((k) => k !== "answer" && a[k] !== undefined);
   const also = others.length ? ` The other changes (${others.join(", ")}) were not made either; send them again without answer.` : "";
@@ -21101,11 +21237,11 @@ async function changeTool($, id, a) {
     const wasRunning = t.status === "doing";
     if (t.status !== "backlog" && !["todo", "doing", "paused", "failed"].includes(t.status))
       throw new Error(`${t.id} is ${STATUS_WORD[t.status]}; only a task that is to do, paused or failed can go to the backlog`);
-    const queued = wasRunning ? await stopWorker($, t.id, "moved to the backlog") : false;
+    const queued2 = wasRunning ? await stopWorker($, t.id, "moved to the backlog") : false;
     await scratchGone();
     await change($, (x0) => {
-      const x = unclaimIfQueued(x0, t.id, queued);
-      return stashTask(patchTask(x, t.id, { ...fields(), ...noteTimeline(x), ...queued ? {} : endedBy(find(x, t.id), now(), "stopped", "moved to the backlog") }, now(), S.N.dir), t.id, now());
+      const x = unclaimIfQueued(x0, t.id, queued2);
+      return stashTask(patchTask(x, t.id, { ...fields(), ...noteTimeline(x), ...queued2 ? {} : endedBy(find(x, t.id), now(), "stopped", "moved to the backlog") }, now(), S.N.dir), t.id, now());
     });
     pump($);
     return `${t.id} is in the backlog${wasRunning ? " (its worker was stopped)" : ""}; it starts only when moved to todo`;
@@ -21203,22 +21339,22 @@ async function changeTool($, id, a) {
   }
   const wasDoing = t.status === "doing";
   const fresh = wasDoing && freshTry(t, Date.now());
-  if (wasDoing)
-    await stopWorker($, t.id, "the task changed");
+  const queued = wasDoing ? await stopWorker($, t.id, "the task changed") : false;
   await scratchGone();
   const keep = t.status === "dropped" || t.status === "paused";
-  const patch = { status: keep ? t.status : "todo", note: t.status === "paused" ? t.note : wasDoing ? "changed; restarting" : "changed", ...failedOnClash(t) ? { merge_main: true } : {}, ...fields() };
+  const patch = { status: keep ? t.status : "todo", note: t.status === "paused" ? t.note : wasDoing ? "changed; restarting" : "changed", ...failedOnClash(t) ? { merge_main: true } : {}, ...t.status === "failed" || t.status === "waiting" || t.status === "review" ? { test_tries: 0 } : {}, ...fields() };
   const answer = str(a.answer)?.trim();
   if (answer)
     patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text);
-  await change($, (x) => {
+  await change($, (x0) => {
+    const x = unclaimIfQueued(x0, t.id, queued);
     const cur = find(x, t.id) ?? t;
-    const lines = leadLines(changeLines(t, patch, wasDoing && !fresh, answer, note2), t.id);
-    const end2 = fresh ? { attempts: Math.max(0, cur.attempts - 1), runs: withoutOpenRun(cur.runs) } : wasDoing ? endedBy(cur, now(), ...stopEnd(changeRestartWhy(changedFields(t, patch)))) : {};
+    const lines = leadLines(changeLines(t, patch, wasDoing && !fresh && !queued, answer, note2), t.id);
+    const end2 = queued ? {} : fresh ? { attempts: Math.max(0, cur.attempts - 1), runs: withoutOpenRun(cur.runs) } : wasDoing ? endedBy(cur, now(), ...stopEnd(changeRestartWhy(changedFields(t, patch)))) : {};
     return patchTask(x, t.id, { ...patch, ...end2, ...lines.length ? { timeline: withTimeline(cur.timeline, now(), ...lines) } : {} }, now(), S.N.dir);
   });
   pump($);
-  const how = fresh ? ` (its try had just started: it starts again${note2 ? " with the note" : ""} on the same try number)` : wasDoing ? ` (restarting${note2 ? " with the note" : ""})` : "";
+  const how = queued ? ` (it had not started yet: it starts${note2 ? " with the note" : ""} on the same try number)` : fresh ? ` (its try had just started: it starts again${note2 ? " with the note" : ""} on the same try number)` : wasDoing ? ` (restarting${note2 ? " with the note" : ""})` : "";
   return `${t.id} ${note2 ? "note added" : "updated"}${how}${t.status === "paused" ? ` (still paused; ${S.N.name} resume ${t.id} continues it)` : ""}${into ? `; it now merges into ${into}` : ""}${steerFailed}`;
 }
 async function dropTool($, id, a) {

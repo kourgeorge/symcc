@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.7.9
+
+- Carries symcc 0.7.9 (see symcc's CHANGELOG).
+- **Task timeline**: each line now says what changed, as `try 2  tests → to do  · tests failed: …  · next: try 3`,
+  with one line per test set (`tests: code ✓`). A line no longer shows who wrote it (the agent's name) next to its
+  time.
+- **Automatic retries**: the timeline says "(n of m automatic retries)" only after a failed check, not after your
+  answer, a resume or a retry from failed. A change that sends a failed, waiting or in-review task back to work starts
+  its automatic retries again.
+- **Queued tasks**: a change or a stage move of a task whose worker hasn't started yet no longer counts a try.
+
 ## 0.7.8
 
 - Carries symcc 0.7.8 (see symcc's CHANGELOG).
