@@ -181,11 +181,11 @@ export function defInput(noun: 'role' | 'kind', name: string, f: DefFields, now:
 }
 
 /** Whether scout `st` now holds what the owner set: its `field` as `value` (as /<name>-scout reads it). */
-function scoutHolds(st: (SymccScout & { projects?: string[]; cron?: string; agents?: string }) | undefined, field: ScoutSetMessage['field'], value: string): boolean {
+function scoutHolds(st: SymccScout | undefined, field: ScoutSetMessage['field'], value: string): boolean {
   if (!st) return false
   if (field === 'pause' || field === 'resume') return !!st.paused === (field === 'pause')
   if (field === 'every') return st.every_minutes === everyMinutesOf(value)
-  if (field === 'cron') return ((st as { cron?: string }).cron ?? '') === (value.toLowerCase() === 'none' ? '' : value.trim().replace(/\s+/g, ' '))
+  if (field === 'cron') return (st.cron ?? '') === (value.toLowerCase() === 'none' ? '' : value.trim().replace(/\s+/g, ' '))
   if (field === 'agents') {
     const clean = value.trim().toLowerCase()
     const want = !clean || clean === 'none' || clean === 'default' || clean === 'inherit' ? '' : clean
@@ -378,7 +378,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
           ...(o.workerAgentChoice ? { workerAgents: o.workerAgentChoice } : {}),
         })
       : undefined
-    const rawScouts = new Map(((v.scouts ?? []) as (SymccScout & { agents?: string })[]).map(s => [s.name, s]))
+    const rawScouts = new Map((v.scouts ?? []).map(s => [s.name, s]))
     const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers) })
     const scouts = baseView.scouts.map(s => {
       const raw = rawScouts.get(s.name)

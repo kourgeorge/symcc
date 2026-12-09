@@ -344,7 +344,7 @@ test('HostAgentStart: workers, checkers, and scouts pass agents when set and omi
     scoutRuns.clear()
 
     await scheduleScouts(w.host)
-    expect((scoutState.get('with-sdk') as { agents?: string } | undefined)?.agents).toBe('copilot')
+    expect(scoutState.get('with-sdk')?.agents).toBe('copilot')
     expect('agents' in (scoutState.get('default-sdk') ?? {})).toBe(false)
 
     await withStarts(w.host, runScoutNow(w.host, 'with-sdk'))

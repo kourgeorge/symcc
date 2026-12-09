@@ -2408,8 +2408,8 @@ test('/symcc-enable when symcc is already enabled says "already enabled" and tel
 test('T-1129: an errand whose files name a folder outside the project starts its worker with those files; an investigation gets none', async () => {
   for (const [kind, want] of [['errand', ['/Users/me/Desktop/talk/']], ['investigation', undefined]] as const) {
     const { w } = await liveWorld()
-    const starts: { files?: string[] }[] = []
-    w.$.agents.spawn = async e => (starts.push(e as { files?: string[] }), { agentId: `ag${starts.length + 1}` })
+    const starts: { files?: string[]; prompt: string }[] = []
+    w.$.agents.spawn = async e => (starts.push(e as { files?: string[]; prompt: string }), { agentId: `ag${starts.length + 1}` })
     try {
       const [b] = boardWith('auto', [], { kind, files: ['/Users/me/Desktop/talk/'], live: { session: 'me' }, agent: 'ag1', branch: 'symcc/T-1', timeline: [], runs: [{ started: ISO }] } as Partial<BoardTask>)
       await saveBoard(w.$, b)
@@ -2418,6 +2418,8 @@ test('T-1129: an errand whose files name a folder outside the project starts its
       await settle(w, () => workerOn('T-1'))
       expect(starts.length).toBe(1)
       expect(starts[0]!.files).toEqual(want as string[] | undefined)
+      // T-1573: only the errand's prompt names the folders it may write outside the project
+      expect(starts[0]!.prompt.includes('\n\nYou may write here (outside the project): /Users/me/Desktop/talk/')).toBe(kind === 'errand')
     } finally {
       cleanUp()
     }

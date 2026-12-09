@@ -2,26 +2,15 @@
 import type { SymccTask } from '../../types'
 import { OPEN } from './board-file'
 import { newestFirst } from './settings'
+import { MONTHS } from './clock-text'
 
 // ---------------- which day a task belongs to ----------------
 // The board shows open tasks first, then today's finished tasks in full, then one folded
 // row per older day. `offsetMin` is the owner's time zone: minutes to add to UTC to get
 // local time (e.g. 120 for UTC+2), i.e. `-new Date().getTimezoneOffset()`.
 
-/** The owner's time zone offset now, in minutes east of UTC. */
-export const localOffset = (atMs: number = Date.now()) => -new Date(atMs).getTimezoneOffset()
-
-/**
- * A short local date and time from an ISO time (stored in UTC), like "Nov 11, 09:30"; "?" when there is none or it
- * can't be read. `offsetMin` is the time zone (as localOffset; by default the owner's at that moment). Both hosts'
- * task pages use it, so they show the same text.
- */
-export function when(iso: string, offsetMin?: number): string {
-  const ms = Date.parse(iso || '')
-  if (!Number.isFinite(ms)) return '?'
-  const off = offsetMin ?? localOffset(ms)
-  return new Date(ms + off * 60_000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
-}
+// localOffset and when live in clock-text.ts (T-1590); re-exported here so callers stay as they are.
+export { localOffset, when } from './clock-text'
 
 /** The local day of a moment, as "YYYY-MM-DD"; '' when the time can't be read. */
 export function dayOf(ms: number, offsetMin: number): string {
@@ -39,7 +28,6 @@ export function taskDay(t: Pick<SymccTask, 'updated_at' | 'created_at'>, offsetM
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** How a day ("YYYY-MM-DD") is named, seen from `today`: "Yesterday", "Wed 4 Nov", or "Wed 4 Nov 2025" in another year. */
 export function dayLabel(day: string, today: string): string {

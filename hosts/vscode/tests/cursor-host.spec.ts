@@ -1437,9 +1437,9 @@ test('context-limit recovery: compacts and continues with summed tokens, stops a
   await normalAgents.stopAll()
 })
 
-// parked (slow: 21s, 2026-12-09): to be improved and brought back
-test.skip('end-to-end board session: worker recovers from context limit preserving worktree and tokens; unavailable compaction produces an explicit board failure and safe fresh-worker retry', async () => {
-  // Part A: worker writes hello.txt, hits context limit, compacts, continues without losing hello.txt, and merges cleanly
+// T-1586: the two halves of one 21 s test, split so each run is one end-to-end task and fails for one reason
+test('end-to-end board session: a worker that hits the context limit is compacted and goes on, keeping its worktree and tokens, and merges', async () => {
+  // worker writes hello.txt, hits context limit, compacts, continues without losing hello.txt, and merges cleanly
   const repoA = await scratchRepo()
   const sdkA = fakeSdk(
     async t => {
@@ -1471,8 +1471,10 @@ test.skip('end-to-end board session: worker recovers from context limit preservi
     await sA.close()
     await rm(repoA, { recursive: true, force: true })
   }
+}, 120_000)
 
-  // Part B: compaction unavailable -> explicit board failure with exact provider error, preserved worktree, and safe fresh-worker retry
+test('end-to-end board session: with no compaction, a context-limit end is an explicit board failure, and a retry starts a fresh worker on the kept worktree', async () => {
+  // compaction unavailable -> explicit board failure with exact provider error, preserved worktree, and safe fresh-worker retry
   const repoB = await scratchRepo()
   let tryNo = 0
   const sdkB = fakeSdk(

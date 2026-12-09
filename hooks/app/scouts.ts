@@ -421,7 +421,7 @@ export async function setScoutPaused(host: Host, name: string, paused: boolean):
   st.paused = paused
   await publish(host, await load(host))
   host.ui.refresh()
-  if (!paused) return onDemand({ every_minutes: st.every_minutes, cron: (st as { cron?: string }).cron }) ? `${name} resumed: it runs only on demand (run now, or /${S.N.name}-scout ${name})` : `${name} resumed: it runs ${everyText(st.every_minutes, (st as { cron?: string }).cron)} again`
+  if (!paused) return onDemand(st) ? `${name} resumed: it runs only on demand (run now, or /${S.N.name}-scout ${name})` : `${name} resumed: it runs ${everyText(st.every_minutes, st.cron)} again`
   return `${name} paused: it doesn't run on its timer until you resume it (run now still runs it)${st.running ? '; the run going now finishes first' : ''}`
 }
 
@@ -615,9 +615,9 @@ export async function scheduleScouts(host: Host) {
     // after a restart a scout's last run and report come from its newest run (T-808)
     const old: Pick<SymccScout, 'last_run' | 'running' | 'last_report' | 'paused'> | undefined = known ?? { ...(await lastFromRuns(host, s.name)), running: false, ...(saved[s.name]?.paused ? { paused: true } : {}) }
     const timed = !onDemand(s)
-    const st: SymccScout & { projects?: string[]; cron?: string; agents?: string } = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt }
+    const st: SymccScout = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt }
     if (timed) {
-      const keep = known && known.every_minutes === s.every_minutes && (known as { cron?: string }).cron === s.cron && Number.isFinite(Date.parse(known.next_run ?? '')) ? known.next_run : undefined
+      const keep = known && known.every_minutes === s.every_minutes && known.cron === s.cron && Number.isFinite(Date.parse(known.next_run ?? '')) ? known.next_run : undefined
       st.next_run = keep ?? new Date(nextRunFor(s, st.last_run, soon)).toISOString()
     }
     if (s.cron) st.cron = s.cron

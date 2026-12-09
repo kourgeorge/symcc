@@ -344,7 +344,7 @@ test("T-1062: a quoted or escaped '..', git after find -exec and other wrappers,
   }
 })
 
-test('T-1062: a redirect before the git command, a wrapper by its full path, ~user and a wildcard above the project are caught', () => {
+test('T-1062: a redirect before the git command, a wrapper by its full path and ~user are caught; a wildcard path is not', () => {
   for (const who of ['reader', 'worker'] as const) {
     for (const [c, what] of [
       ['git 2>/dev/null push', 'git push'], ['git >/tmp/o push origin main', 'git push'], ['git --no-pager 2>&1 push', 'git push'], ['git &>/dev/null stash', 'git stash'],
@@ -359,8 +359,11 @@ test('T-1062: a redirect before the git command, a wrapper by its full path, ~us
   const no = (c: string) => bashOutsideFolder(c, WT, ROOT, '/Users/o')
   expect(no('cat ~o/repo/README.md')).toBe('README.md')
   expect(no('cd ~o/ && cat repo/README.md')).toBe(BASH_ABOVE)
-  for (const c of ['ls /Users/o/*/README.md', 'rm ~/re*/README.md', 'rm /Users/o/rep?/README.md', 'cat /Users/o/{repo,x}/README.md', 'rm -r /Users/o/r*', 'ls /U*/o/repo', 'cd /Users/*/repo'])
-    expect([c, no(c)]).toEqual([c, ''])
+  // T-1588: a wildcard path is not read as the project (the wildcard rule is gone); the real path still is
+  for (const c of ['echo "/*"', "cat > /tmp/a.ts <<'EOF'\n/** doc */\nEOF", `grep -lE "</[A-Za-z]" ${WT}/x.tsx`, `grep -E "opencode/[^']*" hooks`, 'ls /Users/o/*/README.md', 'rm -r /Users/*', 'ls /U*/o/repo'])
+    expect([c, no(c)]).toEqual([c, undefined])
+  for (const c of ['ls /Users/o/repo', 'cat /Users/o/repo/README.md', 'rm -r /Users/o/repo*', `grep -lE "</[A-Za-z]" ${ROOT}/x.tsx`, "cat > /tmp/a.ts <<'EOF'\n/** /Users/o/repo */\nEOF"])
+    expect([c, no(c) !== undefined]).toEqual([c, true])
   for (const c of ['ls /tmp/*', `ls ${WT}/*.ts`, 'ls /Users/o/repository', 'cat ~/notes/*.md', 'ls /Users/other/*', 'echo HEAD~2', 'git log main~1', 'cd ~+ && ls'])
     expect([c, no(c)]).toEqual([c, undefined])
 })
@@ -577,7 +580,7 @@ test("T-1062: zsh's noglob, nocorrect, coproc and `-` before git, ~- and the fol
     expect([c, no(c)]).toEqual([c, BASH_ABOVE])
   expect(bashOutsideFolder('rm ~-/README.md', WT, ROOT)).toBe(BASH_ABOVE)
   // the project path glued to an option still counts
-  for (const [c, rel] of [[`sort -o${ROOT}/README.md x`, 'README.md'], [`curl -o${ROOT}/a https://example.com`, 'a'], [`tar -xf a.tar -C${ROOT}`, ''], ['ls -d/Users/o/*/README.md', '']] as const)
+  for (const [c, rel] of [[`sort -o${ROOT}/README.md x`, 'README.md'], [`curl -o${ROOT}/a https://example.com`, 'a'], [`tar -xf a.tar -C${ROOT}`, ''], [`ls -d${ROOT}/README.md`, 'README.md']] as const)
     expect([c, no(c)]).toEqual([c, rel])
   for (const c of [`sort -o${WT}/a x`, `tar -xf a.tar -C${WT}/src`]) expect([c, no(c)]).toEqual([c, undefined])
 })

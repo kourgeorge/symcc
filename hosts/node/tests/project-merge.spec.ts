@@ -18,8 +18,7 @@ import { S } from '../../../hooks/app/state'
 const isThere = (p: string) => access(p).then(() => true, () => false)
 const FAKE = `${PLUGIN_ROOT}/hosts/node/tests/fake-claude.sh`
 
-// parked (slow: 24s, 2026-12-09): to be improved and brought back
-test.skip('T-1153: a client task is tested with client\'s command and merged into client\'s branch; the board folder and server are untouched', async () => {
+test('T-1153: a client task is tested with client\'s command and merged into client\'s branch; the board folder and server are untouched', async () => {
   const board = await realpath(await mkdtemp('/tmp/symcc-node-wsm-'))
   const git = (cwd: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd })
   try {

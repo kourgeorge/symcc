@@ -217,6 +217,12 @@ export type SymccScout = {
   name: string
   /** how often it runs on its timer; 0 means only on demand ("run now" or /symcc-scout NAME) */
   every_minutes: number
+  /** the cron line from the scout file's front matter (local time), if set; it runs at those times instead */
+  cron?: string
+  /** the projects from the scout file's front matter (`projects:`), if set; not set = every project */
+  projects?: string[]
+  /** the agent SDK or provider the scout runs on (front matter `agents:`), if set */
+  agents?: string
   /** set when the file's every_minutes is not valid (the scout then runs only on demand), e.g.
    *  'every_minutes "-5" is not valid: runs only on demand until fixed' */
   warning?: string

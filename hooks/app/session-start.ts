@@ -99,7 +99,8 @@ export async function sessionStart(host: Host) {
     }
     // T-804: old data shapes are brought up to date first (backup kept), before anything below can save over them.
     // If that fails, nothing below that saves runs (the owner was told once).
-    if (!(await migrateIfOld(host))) {
+    // The archive is left out of this check: both archive writers check it right before they write (T-1564).
+    if (!(await migrateIfOld(host, true, false))) {
       // Finished tasks kept whole in board.json move to their parts files once (T-675).
       await saveMigrated(host).catch(() => undefined)
       await moveOldOrgMem(host).catch(() => undefined)
