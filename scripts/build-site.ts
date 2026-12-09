@@ -330,7 +330,7 @@ ${posts.length ? `\n## Blog\n\n${posts.map(line).join('\n')}\n` : ''}`
 
 // ---------- blog (T-1087) ----------
 
-export type Post = { page: Page; slug: string; date: string; title: string; summary: string; minutes: number }
+export type Post = { page: Page; slug: string; date: string; title: string; summary: string; minutes: number; cover?: string }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export function longDate(d: string): string {
@@ -405,7 +405,8 @@ export function readPosts(root: string): Post[] {
     while (k < lines.length && blank(lines[k])) k++
     const para: string[] = []
     while (k < lines.length && !blank(lines[k]) && !startsBlock(lines[k]!) && !/^\s*[<|!]/.test(lines[k]!)) para.push(lines[k++]!.trim())
-    posts.push({ page: { src: `docs/blog/${n}`, out: `blog/${m[2]}.html`, title }, slug: m[2]!, date: m[1]!, title, summary: plain(para.join(' ')), minutes: Math.max(1, Math.round(md.split(/\s+/).filter(Boolean).length / 200)) })
+    const cover = /!\[[^\]]*\]\(([^)\s:]+\.svg)[^)]*\)/.exec(md)?.[1]
+    posts.push({ page: { src: `docs/blog/${n}`, out: `blog/${m[2]}.html`, title }, slug: m[2]!, date: m[1]!, title, cover: cover && !cover.startsWith('/') ? cover : undefined, summary: plain(para.join(' ')), minutes: Math.max(1, Math.round(md.split(/\s+/).filter(Boolean).length / 200)) })
   }
   return posts.sort((a, b) => (a.date === b.date ? b.slug.localeCompare(a.slug) : b.date.localeCompare(a.date)))
 }
@@ -676,6 +677,8 @@ export function build(root: string, out: string): string[] {
         q ? `<a class="${cls}" href="${escapeHtml(q.slug)}.html"><span class="label">${label}</span><span class="title">${escapeHtml(q.title)}</span></a>` : ''
       // the date and reading time sit under the title; the italic summary line right after is the dek
       body = body.replace(/<\/h1>\n(<p><em>)?/, (_, em: string | undefined) => `</h1>\n<p class="post-date"><time datetime="${p.date}">${longDate(p.date)}</time> · ${p.minutes} min read</p>\n${em ? '<p class="dek"><em>' : ''}`)
+      // a lone image in its own paragraph becomes a figure; its alt text is the caption
+      body = body.replace(/<p>(<img [^>]*? alt="([^"]*)">)<\/p>/g, (_, img: string, alt: string) => `<figure>${img}${alt ? `<figcaption>${alt}</figcaption>` : ''}</figure>`)
       body += `\n<nav class="prev-next post-nav" aria-label="Previous and next post">${card(older, 'prev', '← Previous')}${card(newer, 'next', 'Next →')}</nav>\n<p class="all-posts"><a href="index.html">All posts</a></p>`
       head = `${RSS_LINK}\n`
       isPost = true
@@ -690,7 +693,7 @@ export function build(root: string, out: string): string[] {
   {
     mkdirSync(join(out, 'blog'), { recursive: true })
     const blogIndex: Page = { src: 'docs/blog/index.md', out: 'blog/index.html', title: 'Blog' }
-    const items = posts.map((p, i) => `<li><a class="post" href="${escapeHtml(p.slug)}.html"><span class="post-meta">${i === 0 ? '<span class="post-new">Latest</span>' : ''}<time datetime="${p.date}">${longDate(p.date)}</time> · ${p.minutes} min read</span><span class="post-title">${escapeHtml(p.title)}</span>${p.summary ? `<span class="post-summary">${escapeHtml(p.summary)}</span>` : ''}</a></li>`).join('\n')
+    const items = posts.map((p, i) => `<li><a class="post" href="${escapeHtml(p.slug)}.html">${p.cover ? `<img class="post-cover" src="../docs/blog/${escapeHtml(p.cover)}" alt="" loading="lazy">` : ''}<span class="post-text"><span class="post-meta">${i === 0 ? '<span class="post-new">Latest</span>' : ''}<time datetime="${p.date}">${longDate(p.date)}</time> · ${p.minutes} min read</span><span class="post-title">${escapeHtml(p.title)}</span>${p.summary ? `<span class="post-summary">${escapeHtml(p.summary)}</span>` : ''}</span></a></li>`).join('\n')
     const head = '<h1 id="blog">Blog</h1>\n<p class="blog-intro">Notes on working with AI agents as an organization, and on how symcc is built. <a href="rss.xml">RSS feed</a></p>'
     writeFileSync(join(out, blogIndex.out), render(blogIndex, `<div class="blog-list">\n${head}\n${posts.length ? `<ul class="posts">\n${items}\n</ul>` : '<p>No posts yet.</p>'}\n</div>`, f, `${RSS_LINK}\n`))
     writeFileSync(join(out, 'blog/rss.xml'), rssXml(posts))

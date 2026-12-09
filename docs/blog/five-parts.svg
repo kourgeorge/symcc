@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 440" role="img" aria-label="The five parts of an agent organization in symcc. Hierarchy: you set the direction and the lead plans and makes tasks. Autonomy: scouts look for work on a timer and report to the lead. Organization: the lead puts tasks and their files on the board. Memory: org-mem keeps short lessons that every worker reads. Pipeline: each task goes from worker to checker to tests to merge, and when a step fails a new worker gets the output.">
+<title>The five parts of an agent organization</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#5b6b84"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #4a5058; font-size: 14px; }
+.g { font-size: 14px; fill: #6b7280; }
+.h { font-size: 12px; font-weight: 700; fill: #1f7a66; letter-spacing: 1px; }
+.b { fill: #e8f3ef; stroke: #1f7a66; stroke-width: 1.5; }
+.l { fill: none; stroke: #5b6b84; stroke-width: 1.8; }
+.d { fill: none; stroke: #5b6b84; stroke-width: 1.8; stroke-dasharray: 6 5; }
+</style>
+<rect x="1" y="1" width="738" height="438" rx="20" fill="#fbfbf9" stroke="#d9dce1" stroke-width="2"/>
+
+<!-- row 1: hierarchy and autonomy -->
+<rect class="b" x="40" y="36" width="200" height="84" rx="12"/>
+<text x="140" y="60" text-anchor="middle" class="h">HIERARCHY</text>
+<text x="140" y="83" text-anchor="middle" class="t">You</text>
+<text x="140" y="105" text-anchor="middle" class="s">set the direction</text>
+<path class="l" d="M240 78 L267 78" marker-end="url(#a)"/>
+<rect class="b" x="270" y="36" width="200" height="84" rx="12"/>
+<text x="370" y="60" text-anchor="middle" class="h">HIERARCHY</text>
+<text x="370" y="83" text-anchor="middle" class="t">Lead</text>
+<text x="370" y="105" text-anchor="middle" class="s">plans, makes tasks</text>
+<path class="l" d="M500 78 L473 78" marker-end="url(#a)"/>
+<rect class="b" x="500" y="36" width="200" height="84" rx="12"/>
+<text x="600" y="60" text-anchor="middle" class="h">AUTONOMY</text>
+<text x="600" y="83" text-anchor="middle" class="t">Scouts</text>
+<text x="600" y="105" text-anchor="middle" class="s">look on a timer</text>
+
+<!-- row 2: organization and memory -->
+<text x="140" y="178" text-anchor="middle" class="g">five parts,</text>
+<text x="140" y="198" text-anchor="middle" class="g">one organization</text>
+<path class="l" d="M370 120 L370 147" marker-end="url(#a)"/>
+<rect class="b" x="270" y="150" width="200" height="84" rx="12"/>
+<text x="370" y="174" text-anchor="middle" class="h">ORGANIZATION</text>
+<text x="370" y="197" text-anchor="middle" class="t">Board</text>
+<text x="370" y="219" text-anchor="middle" class="s">tasks and their files</text>
+<rect class="b" x="500" y="150" width="200" height="84" rx="12"/>
+<text x="600" y="174" text-anchor="middle" class="h">MEMORY</text>
+<text x="600" y="197" text-anchor="middle" class="t">Org-mem</text>
+<text x="600" y="219" text-anchor="middle" class="s">read by every worker</text>
+
+<!-- row 3: pipeline -->
+<path class="l" d="M300 234 L140 287" marker-end="url(#a)"/>
+<text x="40" y="276" class="h">PIPELINE</text>
+<rect class="b" x="40" y="290" width="135" height="56" rx="12"/>
+<text x="107" y="323" text-anchor="middle" class="t">Worker</text>
+<path class="l" d="M175 318 L212 318" marker-end="url(#a)"/>
+<rect class="b" x="215" y="290" width="135" height="56" rx="12"/>
+<text x="282" y="323" text-anchor="middle" class="t">Checker</text>
+<path class="l" d="M350 318 L387 318" marker-end="url(#a)"/>
+<rect class="b" x="390" y="290" width="135" height="56" rx="12"/>
+<text x="457" y="323" text-anchor="middle" class="t">Tests</text>
+<path class="l" d="M525 318 L562 318" marker-end="url(#a)"/>
+<rect class="b" x="565" y="290" width="135" height="56" rx="12"/>
+<text x="632" y="323" text-anchor="middle" class="t">Merge</text>
+<path class="d" d="M457 346 C457 392 107 392 107 349" marker-end="url(#a)"/>
+<text x="282" y="412" text-anchor="middle" class="g">a step fails: a new worker gets the output</text>
+</svg>
