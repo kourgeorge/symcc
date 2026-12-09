@@ -20,9 +20,19 @@ export function usageTokens(u: ClaudeUsage | undefined): SymccTokens | undefined
  * How a turn ended, from Claude Code's turn.complete event: its reason, the refusal on a refusal alone, and the
  * agent's own background commands still running (`background`, from its SubagentStop; see background.ts) when known.
  */
-export function turnEnd(e: { reason: TurnEnd['reason']; refusal?: TurnEnd['refusal']; agentId?: string }, background?: readonly string[]): TurnEnd {
+export function turnEnd(e: { reason: TurnEnd['reason']; refusal?: TurnEnd['refusal']; agentId?: string; error?: unknown; answer?: string }, background?: readonly string[]): TurnEnd {
   // T-724: with commands still running, the agent's own ones can be stopped (by their task ids, see stopBackground)
   const agentId = e.agentId
   const stop = background?.length && agentId ? { stopBackground: () => stopBackground(agentId) } : {}
-  return { reason: e.reason, ...(e.reason === 'refusal' ? { refusal: e.refusal } : {}), ...(background ? { background } : {}), ...stop }
+  // T-1613: on an error the session's own error text (its error message, else its last text) goes with the end, so the lead can tell a login or provider problem from a context limit
+  const said = e.reason === 'error' ? errorSaid(e.error) || String(e.answer ?? '').trim() : ''
+  return { reason: e.reason, ...(said ? { error: said } : {}), ...(e.reason === 'refusal' ? { refusal: e.refusal } : {}), ...(background ? { background } : {}), ...stop }
+}
+
+/** An error value (a string, an Error or an object with a message) as text. */
+function errorSaid(error: unknown): string {
+  if (!error) return ''
+  if (typeof error === 'string') return error.trim()
+  const m = (error as { message?: unknown }).message
+  return typeof m === 'string' ? m.trim() : ''
 }
