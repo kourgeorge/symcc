@@ -182,7 +182,7 @@ test('scoutText keeps, sets and clears the projects line; the lead sees a scout\
   expect(scoutText(old, { every_minutes: 30, projects: ['api', 'web'] }, 'Look.')).toContain('projects: api, web')
   expect(scoutText(old, { every_minutes: 30, projects: [] }, 'Look.')).not.toContain('projects')
   expect(scoutText(null, { every_minutes: 30, projects: ['web'] }, 'Look.')).toContain('projects: web')
-  const st: SymccScout & { projects?: string[] } = { name: 'bugs', every_minutes: 30, last_run: null, running: false, projects: ['api', 'web'] }
+  const st: SymccScout = { name: 'bugs', every_minutes: 30, last_run: null, running: false, projects: ['api', 'web'] }
   expect(leadScoutText(st, Date.now())).toContain('projects: api, web')
   expect(leadScoutText({ ...st, projects: undefined }, Date.now())).not.toContain('projects:')
 })

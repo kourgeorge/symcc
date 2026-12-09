@@ -147,55 +147,28 @@ export function parseScout(name: string, text: string, table?: Readonly<Record<s
 /**
  * A scout file's text from its front matter and body, as the panel's edit mode saves it.
  * `old` is the file as it was (or null for a new scout): every front matter line it has is kept
- * as it was, except every_minutes, agents, model and summary (dropped when empty). `agents` or `summary`
- * left out of `set` (undefined) keeps the file's line as it was.
+ * as it was, except the keys below. Each key's first line takes the new value and later ones go;
+ * keys the file lacks are added in this order. An undefined value keeps the file's line as it was,
+ * '' removes it.
  */
 export function scoutText(old: string | null, set: { every_minutes: number; agents?: string; model?: string; summary?: string; findings?: ScoutFindings | ''; projects?: string[]; cron?: string }, body: string): string {
-  const lines: string[] = []
-  let everyDone = false
-  let agentsDone = set.agents === undefined
-  let modelDone = false
-  let summaryDone = set.summary === undefined
-  let findingsDone = set.findings === undefined
-  let projectsDone = set.projects === undefined
-  let cronDone = set.cron === undefined
-  const cron = (set.cron ?? '').trim()
-  const projects = (set.projects ?? []).join(', ')
-  const agents = cleanAgents(set.agents) ?? ''
-  const model = (set.model ?? '').trim()
-  const summary = (set.summary ?? '').replace(/\s+/g, ' ').trim()
-  for (const line of (old ? splitFrontMatter(old).lines : null) ?? []) {
+  const want: [string, string | undefined][] = [
+    ['every_minutes', String(set.every_minutes)],
+    ['cron', set.cron?.trim()],
+    ['agents', set.agents === undefined ? undefined : cleanAgents(set.agents) ?? ''],
+    ['model', (set.model ?? '').trim()],
+    ['summary', set.summary?.replace(/\s+/g, ' ').trim()],
+    ['findings', set.findings],
+    ['projects', set.projects?.join(', ')],
+  ]
+  const value = new Map(want.filter(([, v]) => v !== undefined))
+  const done = new Set<string>()
+  const put = (k: string): string[] => (done.has(k) ? [] : (done.add(k), value.get(k) ? [`${k}: ${value.get(k)}`] : []))
+  const lines = ((old ? splitFrontMatter(old).lines : null) ?? []).flatMap(line => {
     const key = frontMatterLine(line)?.key
-    if (key === 'every_minutes') {
-      if (!everyDone) lines.push(`every_minutes: ${set.every_minutes}`)
-      everyDone = true
-    } else if (key === 'cron' && set.cron !== undefined) {
-      if (!cronDone && cron) lines.push(`cron: ${cron}`)
-      cronDone = true
-    } else if (key === 'agents' && set.agents !== undefined) {
-      if (!agentsDone && agents) lines.push(`agents: ${agents}`)
-      agentsDone = true
-    } else if (key === 'model') {
-      if (!modelDone && model) lines.push(`model: ${model}`)
-      modelDone = true
-    } else if (key === 'findings' && set.findings !== undefined) {
-      if (!findingsDone && set.findings) lines.push(`findings: ${set.findings}`)
-      findingsDone = true
-    } else if (key === 'projects' && set.projects !== undefined) {
-      if (!projectsDone && projects) lines.push(`projects: ${projects}`)
-      projectsDone = true
-    } else if (key === 'summary' && set.summary !== undefined) {
-      if (!summaryDone && summary) lines.push(`summary: ${summary}`)
-      summaryDone = true
-    } else lines.push(line)
-  }
-  if (!everyDone) lines.push(`every_minutes: ${set.every_minutes}`)
-  if (!cronDone && cron) lines.push(`cron: ${cron}`)
-  if (!agentsDone && agents) lines.push(`agents: ${agents}`)
-  if (!modelDone && model) lines.push(`model: ${model}`)
-  if (!summaryDone && summary) lines.push(`summary: ${summary}`)
-  if (!findingsDone && set.findings) lines.push(`findings: ${set.findings}`)
-  if (!projectsDone && projects) lines.push(`projects: ${projects}`)
+    return key !== undefined && value.has(key) ? put(key) : [line]
+  })
+  for (const [k] of want) if (value.has(k)) lines.push(...put(k))
   return `---\n${lines.join('\n')}\n---\n\n${body.trim()}\n`
 }
 
@@ -249,7 +222,7 @@ const fromNow = (iso: string | null | undefined, nowMs: number): string => {
 /** A scout for the lead's scouts tool: name, how often, paused, running, next run, last run, and its last report
  *  (the first SCOUT_LIST_REPORT_LINES lines, or all of it with `full`, which also shows its model and prompt).
  *  With `full`, `runs` (newest first, each with the tasks made from it) adds its recent runs, one line each. */
-export function leadScoutText(s: SymccScout & { projects?: string[]; cron?: string; agents?: string }, nowMs: number, full = false, runs: { run: ScoutRunRecord; tasks: string[] }[] = []): string {
+export function leadScoutText(s: SymccScout, nowMs: number, full = false, runs: { run: ScoutRunRecord; tasks: string[] }[] = []): string {
   const parts = [everyText(s.every_minutes, s.cron), s.paused ? 'paused' : 'not paused', s.running ? 'running now' : 'not running']
   const next = onDemand({ every_minutes: s.every_minutes, cron: s.cron }) ? 'only when run' : s.paused ? 'none while paused' : fromNow(s.next_run, nowMs) || 'not planned'
   parts.push(`next run: ${next}`, `last run: ${fromNow(s.last_run, nowMs) || 'never'}`)
@@ -370,7 +343,7 @@ export function scoutRanText(s: Pick<SymccScout, 'last_run'>, nowMs: number): st
 }
 
 /** The pieces of a scout's row in the panel; `model` and `state` are '' when there is none (`agents` is omitted when unset). */
-export function scoutRow(s: SymccScout & { cron?: string; agents?: string }, nowMs: number): { name: string; every: string; agents?: string; model: string; state: string; ran: string } {
+export function scoutRow(s: SymccScout, nowMs: number): { name: string; every: string; agents?: string; model: string; state: string; ran: string } {
   return { name: s.name, every: everyText(s.every_minutes, s.cron), ...(s.agents ? { agents: s.agents } : {}), model: s.model ?? '', state: scoutStateText(s, nowMs), ran: scoutRanText(s, nowMs) }
 }
 
@@ -450,10 +423,10 @@ const badState = (s: { warning?: string }): string => (s.warning?.startsWith('ev
  *  model, two spaces between columns. When a row would not fit, agents goes first, then model, then "last:", then the
  *  findings choice, then the state, then how often; the name is never cut. A running scout shows no "last:" (it is
  *  making a new one). */
-export function scoutListRows(scouts: (SymccScout & { cron?: string; agents?: string })[], nowMs: number, width: number, indent = 2, board: ScoutFindings = 'auto'): ScoutListRow[] {
+export function scoutListRows(scouts: SymccScout[], nowMs: number, width: number, indent = 2, board: ScoutFindings = 'auto'): ScoutListRow[] {
   const raw = scouts.map(s => ({
     s,
-    every: everyText(s.every_minutes, s.cron) + ((s as { projects?: string[] }).projects?.length ? `, projects ${(s as { projects?: string[] }).projects!.join(', ')}` : ''),
+    every: everyText(s.every_minutes, s.cron) + (s.projects?.length ? `, projects ${s.projects.join(', ')}` : ''),
     state: s.warning && !s.running && !s.paused ? badState(s) : scoutStateText(s, nowMs),
     last: s.running ? { text: '', tone: 'inactive' } : scoutLastText(s),
     findings: findingsMark(s.findings, board),

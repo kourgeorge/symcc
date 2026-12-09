@@ -184,7 +184,7 @@ export function sizeSegs(t: Pick<BoardTask, 'size' | 'merged' | 'branch' | 'stat
 /** Line 3 of a scout's page, in groups: its state or how often it runs ("◉ running now", "◷ every 2 days"), when
  *  it runs next, and when it last ran with what came of it ("last ran 2h ago: 2 findings → T-736, T-739"). `last`:
  *  its newest run and the tasks made from it. */
-export function scoutStateGroups(sc: SymccScout & { cron?: string }, nowMs: number, last?: { run: ScoutRunRecord; tasks: readonly string[] }): Seg[][] {
+export function scoutStateGroups(sc: SymccScout, nowMs: number, last?: { run: ScoutRunRecord; tasks: readonly string[] }): Seg[][] {
   const state = scoutStateText(sc, nowMs)
   const first: Seg[] = sc.running ? [{ text: '◉ running now', color: 'ide', bold: true }, dot(), { text: everyText(sc.every_minutes, sc.cron), color: 'text' }] : [{ text: `◷ ${everyText(sc.every_minutes, sc.cron)}`, color: 'text' }]
   if (!sc.running && state && state !== 'paused') first.push(dot(), { text: state, color: 'inactive' })

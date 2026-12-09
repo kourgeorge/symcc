@@ -88,7 +88,7 @@ function scoutPage(f: ViewFile, sc: SymccScout, choice: PanelChoice, nowMs: numb
   // T-912: its findings choice; f (or a click on the line) moves it on, sent as /<name>-scout <name> findings ...
   const said = findingsLine(sc.findings, scoutFindingsOf(f.view))
   b.add([{ text: 'Findings: ', color: 'text', bold: true }, { text: said.slice('Findings: '.length), color: 'inactive' }, { text: '  (f changes it)', color: 'inactive' }], { key: 'f' })
-  b.add([{ text: scoutProjectsLine((sc as { projects?: string[] }).projects, f.view.projects), color: 'inactive' }])
+  b.add([{ text: scoutProjectsLine(sc.projects, f.view.projects), color: 'inactive' }])
   // the summary from the file's front matter, if one is set (the instructions show in full below)
   if (sc.warning) b.add([{ text: sc.warning, color: 'warning' }])
   const problem = scoutLastRunProblem([...shown].reverse().map(x => x.run))

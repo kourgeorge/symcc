@@ -171,7 +171,7 @@ export async function scoutsPage($: $, pane: PaneParts) {
             <Text color={C('inactive')}>{'  (f changes it)'}</Text>
           </Text>
         </Button>
-        <Text color={C('inactive')}>{scoutProjectsLine((sc as { projects?: string[] }).projects, pane.v.projects)}</Text>
+        <Text color={C('inactive')}>{scoutProjectsLine(sc.projects, pane.v.projects)}</Text>
         {sc.warning || (problem && !sc.running) ? (
           <Box flexDirection="column">
             {sc.warning ? <Text color={C('warning')}>{sc.warning}</Text> : null}
