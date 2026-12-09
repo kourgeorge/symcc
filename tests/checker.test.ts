@@ -6,6 +6,7 @@ import type { SymccTask } from '../types'
 import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, checkerOutput, isCheckerOutput, docsOnly, checkerOn, applySettings, parseSettingValue, settingValue, finishedNote, gitAskedText, bashOutsideText, gitWriteText, gitWriteIn, untestedChange, testTail, statusCell, PREP_NOTE, STEP_NOTE, shownNote } from '../hooks/board'
 import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../hooks/core/checker'
 import { makeAsk } from '../hooks/board'
+import { checkerReportOf } from '../hooks/engine'
 import { timelineEvent, timelineLineWords, withTimeline, noteAddedLine } from '../hooks/core/timeline'
 import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers, checkingTries, checkingKey, checkedAnywhere, finishing } from '../hooks/app/state'
 import { pump, workerFinished, WORKER_PROMPT, checkingNow, restartCheckers } from '../hooks/app/workers'
@@ -2055,6 +2056,26 @@ test('T-996: the 2nd checker send-back makes the task wait for the owner with Me
   const k = find(await load(w.$), 'T-1')!
   expect(k.status).toBe('todo')
   expect(isCheckerOutput(k.test_output)).toBe(true)
+})
+
+test('T-1575: two real checker send-backs keep kind checker-problems and their report; the second ends waiting for the owner', async () => {
+  const w = world()
+  await saveBoard(w.$, boardWith(true))
+  const t1 = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:1 first hole: run x'))
+  expect(t1.status).toBe('todo')
+  const sent = t1.timeline.filter(h => h.kind === 'checker-problems')
+  expect(sent.length).toBe(1)
+  expect(checkerReportOf(t1, 1)?.file).toBeTruthy()
+  expect(checkerReportOf(t1, 1)).toMatchObject({ try: 1, ok: false })
+  // the worker starts again (try 2)
+  checkerRuns.clear()
+  await saveBoard(w.$, patchTask(await load(w.$), 'T-1', { status: 'doing', attempts: 2, runs: [...t1.runs!, { started: ISO }] }, ISO))
+  const t2 = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:2 second hole: run y'), 'ag2')
+  expect(t2.status).toBe('waiting')
+  expect(t2.ask!.options).toEqual(['Merge as is', 'Keep fixing', 'Drop'])
+  expect(t2.timeline.filter(h => h.kind === 'checker-problems').length).toBe(2)
+  expect(checkerReportOf(t2, 1)).toMatchObject({ try: 1, ok: false })
+  expect(checkerReportOf(t2, 2)).toMatchObject({ try: 2, ok: false })
 })
 
 test('T-996: answering Drop to that question drops the task', async () => {

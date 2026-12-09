@@ -235,7 +235,7 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       // a check that starts again from the worker's word is the same stage, not a change
       if (toW === 'worker' && CHECK_WORDS.includes(fromW)) return { ...t, timeline: [...kept, ...lines, ...(c ? [{ ...c, text: `try ${tryNo}  ${fromW}: ${reason}`, to: fromW, at }] : [])] }
       const entry: TimelineEntry = c
-        ? { ...c, ...(found?.problems && !c.problems ? { problems: found.problems } : {}), ...(!c.result && reason ? { result: reason } : {}), text, to: toW, ...(step && c.kind !== 'step' ? { step } : {}), ...(place ? { place } : {}), try: tryNo }
+        ? { ...c, ...(found ? { ...found, ...(c.result ? { result: c.result } : {}), ...(c.reason ? { reason: c.reason } : {}) } : {}), ...(!(found?.result ?? c.result) && reason ? { result: reason } : {}), text, to: toW, ...(step && c.kind !== 'step' ? { step } : {}), ...(place ? { place } : {}), try: tryNo }
         : { at, kind: 'stage', text, try: tryNo, to: toW, ...(step ? { step } : {}), ...(place ? { place } : {}) }
       return { ...t, timeline: [...kept, ...lines, { ...entry, at }] }
     }),
