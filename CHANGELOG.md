@@ -4,11 +4,17 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Changed
+- The lead's `ask` works only on a to-do or running task (or one already waiting on the lead's own question). On a task in review, backlog, paused or failed it answers with a one-line refusal ("T-5 is ready for review; approve or reject it, …") and nothing changes. Before, it made the task wait, and any answer then sent it to to-do and started a worker, so a "no, don't retry" retried it.
+
+### Fixed
+- A lost `board.json` never starts task numbers again at T-1. When `board.json` is gone but `archive.json` still holds older tasks, every change, start and merge is refused, as for a broken file. `/symcc-init` then starts the new board after the highest archived task number, and archiving never replaces an archived task that is a different one. See "A lost or empty board.json" in `docs/troubleshooting.md`.
+
 ## 0.7.7 (2026-12-08)
 
 ### Added
 - Cursor and VS Code extension: choose whose agents (Cursor's or GitHub Copilot's) run each agent. `symcc.agents` still picks the lead's. The new setting `symcc.workerAgents` (serve's `--worker-agents`) picks them for workers, checkers and scouts; empty, the default, means the same as `symcc.agents`.
-- A role or a scout can name its own agents in a new optional `agents:` line next to `model:` (`cursor` or `copilot`). Set it on the Settings page, with `/symcc-settings role <name> edit agents <name>`, `/symcc-scout <name> agents <name>` or the lead's roles and scouts tools; `none` clears it. A role's or scout's `agents:` wins over `symcc.workerAgents`, which wins over `symcc.agents`, and each agent gets the guard and sandbox of the agents it runs on. Only the Cursor and VS Code extension uses it: in Claude Code, OpenCode, Copilot CLI and the Node host the line does nothing (the role and scout lists only show it).
+- A role or a scout can name its own agents in a new optional `agents:` line next to `model:` (`cursor` or `copilot`). Set it on the Settings page, with `/symcc-settings role <name> edit agents <name>`, `/symcc-scout <name> agents <name>` or the lead's roles and scouts tools. In the two slash commands `none` clears it; in the lead's tools (and in the file) an empty text, `inherit` or `default` clears it, and `none` is kept as written, which the extension then treats as no choice. A role's or scout's `agents:` wins over `symcc.workerAgents`, which wins over `symcc.agents`, and each agent gets the guard and sandbox of the agents it runs on. Only the Cursor and VS Code extension uses it: in Claude Code, OpenCode, Copilot CLI and the Node host the line does nothing (the role and scout lists only show it).
 - On the extension's Settings page, a role's or a scout's model menu lists the models of the agents it runs on.
 - The extension's lead chat: your messages, the lead's and the board's notes look apart, each under its speaker ("You", "Lead", "Board", "Error"). While the lead works, the box has **Queue** (send after its turn, Alt+Enter), **Steer** (send into its running turn, Enter) and **Stop** (Esc), and a sent message says which way it went. ↑ and ↓ bring back the messages you sent, and your unsent words stay when you switch tabs.
 - The extension's task timeline: a strip above the chat and a **Task timeline** view in Now show a task's steps (work, check, queue, tests, done), what its worker does now, and its events newest or oldest first. A task's row on the Board shows the same, and a running task's row shows its steps.

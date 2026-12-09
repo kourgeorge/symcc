@@ -35,6 +35,10 @@
   changes. A task that your approve is testing and merging is refused too ("T-5 is being merged; wait a moment").
 - **An empty board file**: a `board.json` or `archive.json` that is empty counts as broken, so the board says it can't
   be read ("the file is empty") instead of starting empty and saving over your tasks.
+- **A checked-out submodule**: a task whose folder has one now fails with "run `rm -rf <path> && mkdir <path>` before you
+  hand back" (empty the folder, keep it) instead of `git submodule deinit`, so it no longer changes your git config.
+- **Worker merges**: a worker may run any `git merge` (such as `-X theirs` or `--squash`) without your Allow, since a
+  merge only moves the worker's own branch.
 
 ## 0.7.6
 
