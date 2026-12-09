@@ -35,6 +35,8 @@ Two things in that table are worth a second look.
 
 First, the extension brings no symcc of its own. It finds the symcc you installed with Claude Code, Copilot CLI or OpenCode, and it runs that copy. So the board, the rules and the tests are the same ones. The editor is another window onto them.
 
+![Two ways in, one symcc: the terminal (Claude Code, OpenCode or Copilot CLI) and the editor extension (Cursor or VS Code) both point to the symcc you installed, with one board, the same rules and the same tests, while each brings its own agents.](one-symcc-many-windows.svg)
+
 Second, the agents. The extension runs Cursor's agents, or GitHub Copilot's. If you want Claude's agents inside VS Code, use the Claude Code extension with the symcc plugin instead. You do not need this extension for that.
 
 ## Who it is for

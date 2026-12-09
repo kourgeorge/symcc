@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 430" role="img" aria-label="The path from a scout's finding to your code. The scout wakes on a timer and only reads and runs tests. Its report goes to the lead, which treats the finding as a rough idea and writes it as a task or puts it in the backlog. The board task has its files, a Done when line and a role. A worker does it in its own worktree. The checker and your tests check it, then it is merged into your code. The scout itself can't edit your code. Nothing a scout finds reaches your code directly.">
+<title>From a scout's finding to your code</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#8b9bb4"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.m { font-size: 14px; fill: #f2a58a; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.l { fill: none; stroke: #8b9bb4; stroke-width: 1.8; }
+.no { fill: none; stroke: #f2a58a; stroke-width: 1.8; stroke-dasharray: 6 5; }
+</style>
+<rect x="1" y="1" width="738" height="428" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<!-- row 1, left to right -->
+<rect class="b" x="30" y="50" width="200" height="100" rx="12"/>
+<text x="130" y="84" text-anchor="middle" class="t">Scout</text>
+<text x="130" y="108" text-anchor="middle" class="s">wakes on a timer</text>
+<text x="130" y="130" text-anchor="middle" class="g">reads, runs tests</text>
+
+<rect class="b" x="270" y="50" width="200" height="100" rx="12"/>
+<text x="370" y="84" text-anchor="middle" class="t">Lead</text>
+<text x="370" y="108" text-anchor="middle" class="s">a rough idea</text>
+<text x="370" y="130" text-anchor="middle" class="g">becomes a task or backlog</text>
+
+<rect class="b" x="510" y="50" width="200" height="100" rx="12"/>
+<text x="610" y="84" text-anchor="middle" class="t">Board task</text>
+<text x="610" y="108" text-anchor="middle" class="s">files, Done when,</text>
+<text x="610" y="130" text-anchor="middle" class="s">role</text>
+
+<path class="l" d="M230 100 L267 100" marker-end="url(#a)"/><path class="l" d="M470 100 L507 100" marker-end="url(#a)"/>
+<path class="l" d="M610 150 L610 267" marker-end="url(#a)"/>
+
+<!-- row 2, right to left -->
+<rect class="b" x="510" y="270" width="200" height="90" rx="12"/>
+<text x="610" y="304" text-anchor="middle" class="t">Worker</text>
+<text x="610" y="328" text-anchor="middle" class="s">in its own worktree</text>
+
+<rect class="b" x="270" y="270" width="200" height="90" rx="12"/>
+<text x="370" y="304" text-anchor="middle" class="t">Checker, tests</text>
+<text x="370" y="328" text-anchor="middle" class="s">then the merge</text>
+
+<rect class="b" x="30" y="270" width="200" height="90" rx="12"/>
+<text x="130" y="304" text-anchor="middle" class="t">Your code</text>
+<text x="130" y="328" text-anchor="middle" class="s">changed by a merge</text>
+
+<path class="l" d="M510 315 L473 315" marker-end="url(#a)"/>
+<path class="l" d="M270 315 L233 315" marker-end="url(#a)"/>
+
+<!-- the blocked shortcut -->
+<path class="no" d="M130 150 L130 266"/>
+<path d="M120 200 L140 220 M140 200 L120 220" stroke="#f2a58a" stroke-width="2.2"/>
+<text x="150" y="215" class="m">a scout can't edit your code</text>
+
+<text x="370" y="400" text-anchor="middle" class="g">Nothing a scout finds reaches your code directly.</text>
+</svg>

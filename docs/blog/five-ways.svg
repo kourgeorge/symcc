@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 400" role="img" aria-label="Top row: the five ways Claude Code runs agents in parallel. Subagents do a side job and hand back a summary. Agent view runs background sessions you start and check. Agent teams have teammates that message each other. Projects run long work in the cloud or on your computer. Dynamic workflows use a script to run many subagents and cross-check them. Below: symcc is not a sixth way to start agents; it adds the process around them: a board that lasts, a lead that splits the work, tests and a merge, retries and questions, and scouts on a timer. It is built on Claude Code agents, each in its own git worktree.">
+<title>Five ways to run agents in parallel, and what symcc adds</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#6b7a90"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1e1f22; font-size: 15px; }
+.t { font-size: 15px; font-weight: 700; }
+.s { fill: #3d4450; font-size: 14px; }
+.g { font-size: 14px; fill: #6b7280; }
+.c { font-size: 18px; font-weight: 700; fill: #1f7a66; }
+.n { font-size: 14px; font-weight: 700; fill: #1f7a66; }
+.b { fill: #e6f3ef; stroke: #1f7a66; stroke-width: 1.5; }
+.o { fill: #ffffff; stroke: #9aa1ab; stroke-width: 1.5; }
+.lane { fill: #eef0f3; stroke: #d5d9df; stroke-width: 1.5; }
+</style>
+<rect x="1" y="1" width="738" height="398" rx="20" fill="#fbfbfc" stroke="#d5d9df" stroke-width="2"/>
+
+<text x="370" y="34" text-anchor="middle" class="g">Five ways to start agents in parallel in Claude Code</text>
+
+<rect class="o" x="30" y="48" width="128" height="130" rx="12"/>
+<text x="94" y="72" text-anchor="middle" class="n">1</text>
+<text x="94" y="94" text-anchor="middle" class="t">Subagents</text>
+<text x="94" y="122" text-anchor="middle" class="s">a side job</text>
+<text x="94" y="142" text-anchor="middle" class="s">that hands back</text>
+<text x="94" y="162" text-anchor="middle" class="s">a summary</text>
+
+<rect class="o" x="168" y="48" width="128" height="130" rx="12"/>
+<text x="232" y="72" text-anchor="middle" class="n">2</text>
+<text x="232" y="94" text-anchor="middle" class="t">Agent view</text>
+<text x="232" y="122" text-anchor="middle" class="s">background</text>
+<text x="232" y="142" text-anchor="middle" class="s">sessions you</text>
+<text x="232" y="162" text-anchor="middle" class="s">start and check</text>
+
+<rect class="o" x="306" y="48" width="128" height="130" rx="12"/>
+<text x="370" y="72" text-anchor="middle" class="n">3</text>
+<text x="370" y="94" text-anchor="middle" class="t">Agent teams</text>
+<text x="370" y="122" text-anchor="middle" class="s">teammates</text>
+<text x="370" y="142" text-anchor="middle" class="s">message</text>
+<text x="370" y="162" text-anchor="middle" class="s">each other</text>
+
+<rect class="o" x="444" y="48" width="128" height="130" rx="12"/>
+<text x="508" y="72" text-anchor="middle" class="n">4</text>
+<text x="508" y="94" text-anchor="middle" class="t">Projects</text>
+<text x="508" y="122" text-anchor="middle" class="s">long work in</text>
+<text x="508" y="142" text-anchor="middle" class="s">the cloud or on</text>
+<text x="508" y="162" text-anchor="middle" class="s">your computer</text>
+
+<rect class="o" x="582" y="48" width="128" height="130" rx="12"/>
+<text x="646" y="72" text-anchor="middle" class="n">5</text>
+<text x="646" y="94" text-anchor="middle" class="t">Workflows</text>
+<text x="646" y="122" text-anchor="middle" class="s">a script runs</text>
+<text x="646" y="142" text-anchor="middle" class="s">many subagents,</text>
+<text x="646" y="162" text-anchor="middle" class="s">cross-checked</text>
+
+<text x="370" y="212" text-anchor="middle" class="s">symcc is not a sixth way. It adds the process around the agents:</text>
+
+<rect class="lane" x="30" y="228" width="680" height="150" rx="14"/>
+<text x="370" y="258" text-anchor="middle" class="c">symcc</text>
+
+<rect class="b" x="44" y="274" width="120" height="58" rx="10"/>
+<text x="104" y="298" text-anchor="middle" class="s">A board</text>
+<text x="104" y="318" text-anchor="middle" class="s">that lasts</text>
+<rect class="b" x="176" y="274" width="120" height="58" rx="10"/>
+<text x="236" y="298" text-anchor="middle" class="s">A lead that</text>
+<text x="236" y="318" text-anchor="middle" class="s">splits the work</text>
+<rect class="b" x="308" y="274" width="124" height="58" rx="10"/>
+<text x="370" y="298" text-anchor="middle" class="s">Tests and</text>
+<text x="370" y="318" text-anchor="middle" class="s">a merge</text>
+<rect class="b" x="444" y="274" width="120" height="58" rx="10"/>
+<text x="504" y="298" text-anchor="middle" class="s">Retries and</text>
+<text x="504" y="318" text-anchor="middle" class="s">questions</text>
+<rect class="b" x="576" y="274" width="120" height="58" rx="10"/>
+<text x="636" y="298" text-anchor="middle" class="s">Scouts</text>
+<text x="636" y="318" text-anchor="middle" class="s">on a timer</text>
+
+<text x="370" y="360" text-anchor="middle" class="g">built on Claude Code agents, each in its own git worktree</text>
+</svg>
