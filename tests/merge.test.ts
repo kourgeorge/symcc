@@ -2508,6 +2508,38 @@ for (const how of ['pause', 'ask', 'stash', 'board paused', 'disabled']) {
   })
 }
 
+// T-1594: a change or a move to work of a queued worker (claim older than 60 s) counts no try either
+for (const how of ['change', 'move to work']) {
+  test(`a queued worker (old claim) ${how} counts no try`, async () => {
+    const { w, spawned } = await liveWorld()
+    try {
+      await setSymcc(w.$, false)
+      await setSymcc(w.$, true)
+      for (let i = 0; i < 5000 && (queuedStarts() === 0 || w.files.has(LOCK)); i++) await Promise.resolve()
+      expect(queuedStarts()).toBe(1)
+      const old = new Date(Date.now() - 5 * 60_000).toISOString()
+      await change(w.$, x => patchTask(x, 'T-1', { runs: (find(x, 'T-1')!.runs ?? []).map(r => ({ ...r, started: old })) }, new Date().toISOString(), ROOT))
+      const base = find(await load(w.$), 'T-1')!
+      expect(freshTry(base, Date.now())).toBe(false)
+      const words = (x: typeof base) => (JSON.stringify(x.timeline).match(/stopped|restarted/g) ?? []).length
+      if (how === 'change') await runTool(w.$, 'change', { task: 'T-1', details: 'new details' })
+      else await runTool(w.$, 'change', { task: 'T-1', stage: 'work' })
+      let t = find(await load(w.$), 'T-1')!
+      expect(t.attempts).toBe(base.attempts - 1)
+      expect((t.runs ?? []).length).toBe((base.runs ?? []).length - 1)
+      expect(words(t)).toBe(words(base))
+      await settle(w, () => workerOn('T-1'))
+      t = find(await load(w.$), 'T-1')!
+      expect(spawned.length).toBe(1)
+      expect(t.attempts).toBe(base.attempts)
+      expect((t.runs ?? []).length).toBe((base.runs ?? []).length)
+      expect(words(t)).toBe(words(base))
+    } finally {
+      cleanUp()
+    }
+  })
+}
+
 test('a new worker gets the built-in change prompt even when a .symcc/prompts/change.md file exists', async () => {
   const { w } = await liveWorld()
   const prompts: string[] = []

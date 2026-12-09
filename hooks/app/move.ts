@@ -6,7 +6,7 @@ import { load, change, now } from './store'
 import { repoOf, taskGitReady, gitStateOfTask, projectNotes, projectGone, branchExists } from './git'
 import { prepareWorktree, taskBranch, worktreeDir } from './worktree'
 import { haltChecker } from './checker'
-import { stopWorker } from './board-mode'
+import { stopWorker, unclaimIfQueued } from './board-mode'
 import { checkingNow, mergingNow, MERGING_TEXT, CHECKING_TEXT, checkAgain, pump } from './workers'
 import { stopAsked } from './limits'
 import { mergeFinished } from './approve'
@@ -44,12 +44,14 @@ export async function moveStage($: Host, id: string, word: string): Promise<stri
   const why = `moved to ${stage} by the lead`
   // The task is written in a status the old step can't write over; then what ran is stopped and let go of.
   let said = false // one timeline line per move
+  let queued = false // T-1594: the worker never started, so no try ran: no ended run
   const write = (status: BoardTask['status'], note: string, extra: Partial<BoardTask> = {}) =>
-    change($, x => {
+    change($, x0 => {
+      const x = unclaimIfQueued(x0, t.id, queued)
       const cur = find(x, t.id) ?? t
       const timeline = said ? cur.timeline : withTimeline(cur.timeline, now(), ['other', why])
       said = true
-      return patchTask(x, t.id, { status, note, test_tries: 0, ...extra, timeline, ...endedBy(cur, now(), 'stopped', why) }, now(), S.N.dir)
+      return patchTask(x, t.id, { status, note, test_tries: 0, ...extra, timeline, ...(queued ? {} : endedBy(cur, now(), 'stopped', why)) }, now(), S.N.dir)
     })
   if (checkingNow(t.id)) {
     // Only a checker can be stopped; prep, tests and the merge are let to end first.
@@ -61,7 +63,7 @@ export async function moveStage($: Host, id: string, word: string): Promise<stri
     for (const end = Date.now() + 15_000; finishing.has(t.id) && Date.now() < end; ) await $.clock.sleep(50)
     if (finishing.has(t.id)) throw new Error(`${t.id} is still stopping; try again in a moment`)
   } else if (t.status === 'doing') {
-    await stopWorker($, t.id, why)
+    queued = await stopWorker($, t.id, why)
   }
   const now_ = find(await load($), t.id) ?? t
   const clash = failedOnClash(now_) || (now_.status !== 'failed' && !!now_.merge_main)
