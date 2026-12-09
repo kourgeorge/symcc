@@ -75,12 +75,15 @@ if [ -n "$host_files" ]; then
   direct=$(grep -nHE "(from|import|require)[[:space:]]*\(?[[:space:]]*['\"]\.[^'\"]*['\"]" $host_files | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|/?\*)' |
     while IFS= read -r hit; do
       file=${hit%%:*}; rest=${hit#*:}; line=${rest%%:*}
-      spec=$(printf '%s\n' "$rest" | sed -E "s/.*(from|import|require)[[:space:]]*\(?[[:space:]]*['\"](\.[^'\"]*)['\"].*/\2/")
-      dir=$(cd "$(dirname "$file")/$(dirname "$spec")" 2>/dev/null && pwd -P) || continue
-      mod=${dir#"$(pwd -P)"/}/$(basename "$spec"); [ "$dir" = "$(pwd -P)" ] && mod=$(basename "$spec")
-      mod=$(printf '%s\n' "$mod" | sed -E 's/\.tsx?$//; s/\/index$//')
-      printf '%s\n' "$mod" | grep -qE "$ENGINE_FILES" &&
-        echo "host-free: $file:$line imports $mod directly; import it from hooks/engine.ts instead"
+      # every import path on the line, not just the last (two imports can share a line)
+      printf '%s\n' "${rest#*:}" | grep -oE "(from|import|require)[[:space:]]*\(?[[:space:]]*['\"]\.[^'\"]*['\"]" |
+        sed -E "s/.*['\"](\.[^'\"]*)['\"]$/\1/" | while IFS= read -r spec; do
+        dir=$(cd "$(dirname "$file")/$(dirname "$spec")" 2>/dev/null && pwd -P) || continue
+        mod=${dir#"$(pwd -P)"/}/$(basename "$spec"); [ "$dir" = "$(pwd -P)" ] && mod=$(basename "$spec")
+        mod=$(printf '%s\n' "$mod" | sed -E 's/\.tsx?$//; s/\/index$//')
+        printf '%s\n' "$mod" | grep -qE "$ENGINE_FILES" &&
+          echo "host-free: $file:$line imports $mod directly; import it from hooks/engine.ts instead"
+      done
     done)
   if [ -n "$direct" ]; then
     echo "$direct" >&2
