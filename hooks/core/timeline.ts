@@ -57,7 +57,7 @@ export type TimelineFacts = Omit<SymccTimelineEntry, 'at' | 'kind' | 'text'> & T
  * T-1079: who wrote a timeline line, saved with it. `agent`: the name the agent ran under ("symcc-T-3", "symcc-T-3-checker");
  * `by`: 'worker' or 'you' where the kind alone doesn't say (see timelineActor); `report`: a checker line's saved full report (a file).
  */
-export type TimelineWho = { agent?: string; by?: 'worker' | 'you' | 'lead' | 'symcc'; report?: string; from?: 'board' }
+export type TimelineWho = { agent?: string; by?: 'worker' | 'you' | 'lead' | 'symcc'; report?: string; from?: 'board'; /** T-1575: the word a change line went to (see stateWord in events.ts) */ to?: string; /** T-1575: a test-set line's set name and whether it passed */ set?: string; ok?: boolean; /** T-1575: an out-of-time line: the owner was asked for more time ('asked'), or told the time is up ('up') */ time?: 'asked' | 'up'; /** T-1575: the minutes the owner gave a try (a step line) */ more?: number }
 
 /** T-1529: the timeline kinds an owner's answer writes (an answer, a git or a file Allow / Don't allow). */
 export const OWNER_ANSWER_KINDS: readonly string[] = ['answer', 'git-allowed', 'git-refused', 'files-widened', 'files-refused']
@@ -69,9 +69,9 @@ export const markFromBoard = (timeline: readonly TimelineEntry[] | undefined, be
 /** "try 2: <body>" as an entry to add, with its `try` fact; `facts` adds the rest. */
 export const tryEntry = (t: Pick<SymccTask, 'role' | 'attempts'>, kind: TimelineKind, body: string, facts: TimelineFacts = {}): TimelineAdd => [kind, `${tryLabel(t)}: ${body}`, { try: Number(t.attempts) || 0, ...facts }]
 
-/** "try 2: <said> → <result>" as an entry to add: its `try` and `result` facts are set; `facts` adds the rest (the reason, ...). */
-export const resultEntry = (t: Pick<SymccTask, 'role' | 'attempts'>, kind: TimelineKind, said: string, result: string, facts: TimelineFacts = {}): TimelineAdd =>
-  tryEntry(t, kind, `${said} → ${result}`, { result, ...facts })
+/** "try 2: <result>" as an entry to add: its `try` and `result` facts are set; `facts` adds the rest (the reason, ...). What the worker said stays in its report, never in a line (T-1575). */
+export const resultEntry = (t: Pick<SymccTask, 'role' | 'attempts'>, kind: TimelineKind, _said: string, result: string, facts: TimelineFacts = {}): TimelineAdd =>
+  tryEntry(t, kind, result, { result, ...facts })
 
 /**
  * The try's end reason for a stop worded `why` as in stoppedLine: "restarted: X" is restarted
@@ -124,31 +124,8 @@ export const stoppedEntry = (t: Pick<SymccTask, 'role' | 'attempts'>, why: strin
   return [restarted ? 'restarted' : 'stopped', stoppedLine(t, why), { try: Number(t.attempts) || 0, ...(reason ? { reason } : {}), ...(!restarted && waitsForOwner(why) ? { owner: true as const } : {}) }]
 }
 
-/** T-723: the words of the 'stage' line written when a try's worker starts, and when it hands back (before "prep started"). */
-export const WORKER_STARTED = 'worker started'
-export const WORKER_HANDED_BACK = 'worker handed back'
-
 /** T-806: why a try failed or was sent back, as a timeline line records it (`reason`). */
 export type FailReason = SymccFailReason
-
-/**
- * T-723: "try 2: worker started (role tester)", the 'stage' line of a try whose worker just started: "· merges main in
- * first" for a merge-it-in try (`mergeMain`), and "· same try number (note joined)" when this try number already had a
- * started worker (a change restarted a try that had only just started, T-678; "(task changed)" when no note came).
- * Only that T-678 path gives a try its number back without a "restarted"/"stopped" line: a drive hand-over (handedOff)
- * also takes the number back but writes its own "restarted" line, which already says why, so no mark is added then.
- */
-export function workerStartedEntry(t: Pick<SymccTask, 'role' | 'attempts' | 'timeline'>, mergeMain: boolean, agent?: string): TimelineAdd {
-  const timeline = t.timeline ?? []
-  const last = timeline.findLastIndex(h => h.kind === 'stage' && h.step === 'worker-start' && h.try === (Number(t.attempts) || 0))
-  const since = last < 0 ? [] : timeline.slice(last + 1)
-  const changed = last >= 0 && !since.some(h => h.kind === 'restarted' || h.kind === 'stopped')
-  const again = !changed ? '' : since.some(h => h.kind === 'note') ? ' · same try number (note joined)' : ' · same try number (task changed)'
-  return ['stage', `try ${t.attempts}: ${WORKER_STARTED} (role ${roleOf(t)})${mergeMain ? ' · merges main in first' : ''}${again}`, { try: Number(t.attempts) || 0, step: 'worker-start', ...(agent ? { agent } : {}) }]
-}
-
-/** T-723: "try 2: worker handed back", the 'stage' line of a try whose worker handed back its report. */
-export const workerHandedBackEntry = (t: Pick<SymccTask, 'attempts'>, agent?: string): TimelineAdd => ['stage', `try ${t.attempts}: ${WORKER_HANDED_BACK}`, { try: Number(t.attempts) || 0, step: 'handed-back', ...(agent ? { agent } : {}) }]
 
 /**
  * The timeline lines of a change to task `t` (as it was) with `patch`: the restart line when its
@@ -176,8 +153,11 @@ export function addDetailsText(details: string, note: string, day: string): stri
   return details.trim() ? `${details.trimEnd()}\n\n${para}` : para
 }
 
-/** 'the lead added a note: “...”', cut to ANSWER_LINE_CHARS. */
-export const noteAddedLine = (note: string) => quotedLine('the lead added a note', note)
+/** T-1575: the one short line a lead's note or steer note leaves in the timeline (the note itself is in the task's details). */
+export const NOTE_LINE = 'note from the lead'
+
+/** The line of a lead's note added to a task. */
+export const noteAddedLine = (_note: string) => NOTE_LINE
 
 /** What a running worker is sent when the lead adds a note to its task (the note follows the colon). */
 export const STEER_TEXT = (note: string) => `A note was added to your task (from the lead): ${note.trim()}. Take it into account and carry on; don't start over.`
@@ -188,8 +168,8 @@ export const ANSWER_TEXT = (answer: string) => `The owner answered your question
 /** T-1244: the timeline line of a try that went on with the same worker after the owner's answer. */
 export const ANSWER_SAME_WORKER_LINE = "the owner's answer went to the same worker"
 
-/** 'lead steered the worker: “...”', cut to ANSWER_LINE_CHARS. */
-export const noteSteeredLine = (note: string) => quotedLine('lead steered the worker', note)
+/** The line of a note sent to a running worker. */
+export const noteSteeredLine = (_note: string) => NOTE_LINE
 
 /** Why a change that gives both `details` (a full rewrite) and `add_details` (a note added) is refused; null when it is fine. */
 export function detailsBothRefusal(a: { details?: unknown; add_details?: unknown }): string | null {
@@ -375,16 +355,14 @@ export function timelineEvent(e: TimelineEntry): TimelineEvent {
   const kind: TimelineKind = isTimelineKind(e.kind) ? e.kind : 'other'
   const tone: TimelineTone = TIMELINE_KINDS[kind]
   const who = timelineActor(e)
-  let parts = tryParts(e.text)
-  // a checker's line reads "checker <id>: found problems: ..." / "checker <id>: OK": its own words, with no try label
-  if (who === 'checker' && parts) parts = ['', parts[1], parts[2].replace(/^checker:? ?/, '')]
+  const parts = tryParts(e.text)
   const text = parts ? parts[2] : e.text
   const isResult = (RESULT_KINDS as readonly string[]).includes(kind)
   const result = parts && isResult && e.result && text.endsWith(` → ${e.result}`) ? e.result : ''
   return {
-    kind, tone, mark: TIMELINE_MARK[tone], at: e.at ?? '', try: parts ? parts[1] : 0, label: parts ? parts[0] : '', text,
+    kind, tone, mark: TIMELINE_MARK[tone], at: e.at ?? '', try: parts ? parts[1] : (e.try ?? 0), label: parts ? parts[0] : '', text,
     said: result ? text.slice(0, text.length - result.length - 3) : text, result,
-    who, agent: e.agent ?? '', by: who ? (e.agent ? `${who} ${e.agent}` : who) : '',
+    who, agent: e.agent ?? '', by: '',
   }
 }
 
@@ -412,5 +390,5 @@ export function timelineActor(e: Pick<TimelineEntry, 'kind' | 'step' | 'result' 
 /** T-1079: timeline entry `e` as one plain line: its time, who wrote it, then its words ("10:42  checker symcc-T-3-checker: found problems: ..."). */
 export function timelineLineWords(e: TimelineEntry): string {
   const v = timelineEvent(e)
-  return `${v.by ? `${v.by}: ` : ''}${v.label ? `${v.label}: ` : ''}${v.text}`
+  return `${v.label ? `${v.label}: ` : ''}${v.text}`
 }

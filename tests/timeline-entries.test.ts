@@ -3,7 +3,7 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { addTask, afterChanges, emptyBoard, mergedHow, patchTask, promoteTask, readArchive, readBoard, rejectTask, stashTask, statsReport, find, type Board } from '../hooks/board'
-import { changeLines, tryEntry, type TimelineAdd, type TimelineKind, TIMELINE_KINDS, timelineEntry, timelineLineText, timelineTime, notUsedEntry, resultEntry, stoppedEntry, withTimeline, workerHandedBackEntry, workerStartedEntry } from '../hooks/core/timeline'
+import { changeLines, tryEntry, type TimelineAdd, type TimelineKind, TIMELINE_KINDS, timelineEntry, timelineLineText, timelineTime, resultEntry, stoppedEntry, withTimeline } from '../hooks/core/timeline'
 import { taskWasResult } from '../hooks/core/review'
 import { oldDataRows, guessTimelineKind, migrateTimeline, oldTimelineFacts, oldTimelineEntry, upgradeArchiveTask } from '../hooks/core/old-data'
 import { readOld, stillOld } from './old-data-fixture'
@@ -60,8 +60,8 @@ test('an old board with string timeline converts once: kinds guessed from the te
   expect(statsReport({ tasks: r.board.tasks, nowMs: Date.parse(T), full: true })).toContain('Failed tries')
   // an entry with no time shows none; one with a time shows it first
   const text = taskText(r.board.tasks[0]!, false)
-  expect(text).toContain('  • lead: the lead added a note: “the earlier try failed”')
-  expect(text).toContain(`  • ${timelineTime('2026-11-01T09:20:00.000Z')}  worker: try 1: did it → tests failed`)
+  expect(text).toContain('  • the lead added a note: “the earlier try failed”')
+  expect(text).toContain(`  • ${timelineTime('2026-11-01T09:20:00.000Z')}  try 1: did it → tests failed`)
 })
 
 test('an old archive converts the same way, once, and its stats still count', () => {
@@ -145,15 +145,7 @@ test('T-806: the writers set the facts, and they match what the doctor reads out
   for (const why of ['stopped from Claude Code', 'paused by the owner', 'restarted: the task was changed (details)', 'restarted after Claude Code was reopened', 'the lead asked the owner a question']) same(stoppedEntry(t, why))
   // a result line: its result is the words after the arrow, its reason is what the check found
   const r = resultEntry(t, 'failed', 'did it', 'tests failed: `npm test` (exit 1)', { reason: 'tests' })
-  expect(r).toEqual(['failed', 'try 3: did it → tests failed: `npm test` (exit 1)', { try: 3, result: 'tests failed: `npm test` (exit 1)', reason: 'tests' }])
-  same(r)
-  same(resultEntry(t, 'merged', 'did it', 'merged into main (abc)', { how: 'own' }))
-  same(workerStartedEntry({ ...t, timeline: [] }, true))
-  same(workerHandedBackEntry(t))
-  // a check that ended after its try was stopped keeps no "not merged" reason, and its result carries the note
-  const notUsed = notUsedEntry(resultEntry(t, 'failed', 'did it', 'not merged: x', { reason: 'notmerged' }), 'the task was paused meanwhile')
-  expect(notUsed[2]).toEqual({ try: 3, result: 'not merged: x (not used: the task was paused meanwhile)' })
-  same(notUsed)
+  expect(r).toEqual(['failed', 'try 3: tests failed: `npm test` (exit 1)', { try: 3, result: 'tests failed: `npm test` (exit 1)', reason: 'tests' }])
   // the result of a check that ended because the task was stopped on purpose is no "not merged"
   expect(taskWasResult('paused').reason).toBe(undefined)
   expect(taskWasResult('stopped because the board was paused').reason).toBe(undefined)
@@ -167,7 +159,6 @@ test('T-806: lines today\'s helpers wrote are never read as old text: no reason,
     tryEntry(t, 'asked', 'worker asked: why → tests failed?'),
     tryEntry(t, 'answered', 'answered: x → conflicts with the latest main'),
     resultEntry(t, 'try-result', 'summary → tests failed: x', 'checks passed'),
-    notUsedEntry(resultEntry(t, 'failed', 'did it', 'not merged: x', { reason: 'notmerged' }), 'paused'),
   ]
   const timeline = lines.map(e => timelineEntry(e[0], e[1], T, e[2]))
   expect(timeline.every(e => e.reason === undefined || e.reason === 'notmerged')).toBe(true)
@@ -179,34 +170,23 @@ test('T-806: lines today\'s helpers wrote are never read as old text: no reason,
   expect(migrateTimeline({ timeline: [{ at: T, kind: 'failed', text: 'try 1: x → tests failed: y' }] })![0]!.reason).toBe('tests')
 })
 
-test('T-1079: merge lines name who started the merge, and the checker line shows the first problem', () => {
+test('T-1079, T-1575: a line never names who wrote it (the facts keep that), and the checker line shows the first problem', () => {
   const t = { id: 'T-1', role: 'general', attempts: 2 }
   const line = (who: 'you' | 'lead' | 'symcc', said: string) => {
     const [kind, text, facts] = resultEntry(t, 'merged', said, 'merged into main (abc)', { by: who })
     return timelineLineText(timelineEntry(kind, text, T, facts))
   }
-  expect(line('you', 'approved by the owner')).toContain('you:')
-  expect(line('lead', 'moved to tests by the lead')).toContain('lead:')
-  expect(line('lead', 'moved to tests by the lead')).not.toContain('you:')
-  expect(line('symcc', 'merged once your files were out of the way')).not.toMatch(/you:|worker|lead:/)
+  for (const who of ['you', 'lead', 'symcc'] as const) expect(line(who, 'approved by the owner')).not.toMatch(/you:|lead:|worker|symcc:/)
   const rep = (s: string) => firstProblemOf(s)
   expect(rep('I checked by importing x from /tmp.\n\nProblems:\n\n- a.ts:3 — real bug')).toBe('a.ts:3 — real bug')
   expect(rep('I checked x.\n\n## Problems\n- a.ts:3 — real bug')).toBe('a.ts:3 — real bug')
+  const [k, x, f] = resultEntry({ role: 'coder', attempts: 2 }, 'failed', 'I did it', 'worker ended early', { reason: 'other', agent: 'symcc-T-1', by: 'worker' })
+  expect(timelineLineText(timelineEntry(k, x, T, f))).not.toContain('symcc-T-1')
+  expect(timelineLineText(timelineEntry(k, x, T, f))).not.toContain('I did it')
 })
 
-test('T-1079: the lead\'s change and question lines say "lead:", and every worker hand-back names its worker', () => {
-  const t = { role: 'coder', attempts: 2, files: ['a.ts'], after: [] as string[], merge_into: 'main', timeline: [] }
-  const lead = (l: TimelineAdd) => (l[0] === 'answer' ? l : [l[0], l[1], { ...l[2], by: 'lead' as const }] as TimelineAdd)
-  const lines = changeLines(t, { files: ['a.ts', 'b.ts'], after: ['T-9'], merge_into: 'dev' }, true, undefined, 'please do Y').map(lead)
-  expect(lines.length > 3).toBe(true)
-  for (const [k, x, f] of lines) expect(timelineLineText(timelineEntry(k, x, T, f)).includes('lead:')).toBe(true)
-  const [k, x, f] = resultEntry({ role: 'coder', attempts: 2 }, 'failed', 'I did it', 'worker ended early', { reason: 'other', agent: 'symcc-T-1' })
-  expect(timelineLineText(timelineEntry(k, x, T, f)).includes('worker symcc-T-1:')).toBe(true)
-})
-
-test('T-1079: the out-of-time hand-back line says "worker <name>:", also without a saved name', () => {
-  const [k, x, f] = tryEntry({ role: 'general', attempts: 2 }, 'out-of-time', 'out of time; handed back: I fixed the parser', { reason: 'timeout', by: 'worker', agent: 'symcc-T-1' })
-  expect(timelineLineText(timelineEntry(k, x, T, f)).includes('worker symcc-T-1: try 2')).toBe(true)
-  const [k2, x2, f2] = tryEntry({ role: 'general', attempts: 2 }, 'out-of-time', 'ran 45 min, over its time limit; asked the owner for more time')
-  expect(timelineLineText(timelineEntry(k2, x2, T, f2)).includes('worker')).toBe(false)
+test('T-1575: the out-of-time lines hold no minutes: the facts say what happened (asked, time is up, how much the owner added)', () => {
+  const [k, x, f] = tryEntry({ role: 'general', attempts: 2 }, 'out-of-time', 'over its time limit; asked you for more time', { time: 'asked' })
+  expect(timelineLineText(timelineEntry(k, x, T, f))).not.toMatch(/\bmin\b/)
+  expect(f).toEqual({ try: 2, time: 'asked' })
 })

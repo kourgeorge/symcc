@@ -992,10 +992,10 @@ test("a task's timeline reaches the panel newest first with who wrote each line,
   const file = '.symcc/reports/T-5-try-2-checker.md'
   const timeline = [
     { kind: 'created', at: at(50), text: 'created by the owner' },
-    { kind: 'stage', step: 'worker-start', at: at(40), text: 'try 1: worker started', agent: 'symcc-T-5' },
-    { kind: 'checker-problems', at: at(30), text: 'try 1: checker: found problems: no test for an empty file', agent: 'symcc-T-5-checker', try: 1, report: '.symcc/reports/T-5-try-1-checker.md' },
-    { kind: 'rejected', at: at(25), text: 'try 1: sent back: add the empty-file test' },
-    { kind: 'checker-ok', at: at(10), text: 'try 2: checker: OK', agent: 'symcc-T-5-checker', try: 2, report: file },
+    { kind: 'stage', step: 'worker-start', at: at(40), text: 'try 1  to do → worker  · role general', try: 1 },
+    { kind: 'checker-problems', at: at(30), text: 'try 1  checker → to do  · checker found problems: no test for an empty file', try: 1, report: '.symcc/reports/T-5-try-1-checker.md' },
+    { kind: 'rejected', at: at(25), text: 'try 1  review → to do  · you rejected it: add the empty-file test', try: 1 },
+    { kind: 'checker-ok', at: at(10), text: 'try 2  checker → tests  · checker OK', agent: 'symcc-T-5-checker', try: 2, report: file },
   ]
   // try 3 runs and has no report yet: the checker shown is try 2's
   const runs = [{ started: at(40), ended: at(31), report: '.symcc/reports/T-5-try-1.md' }, { started: at(20), ended: at(11), report: '.symcc/reports/T-5-try-2.md' }, { started: at(5) }]
@@ -1006,10 +1006,10 @@ test("a task's timeline reaches the panel newest first with who wrote each line,
 
   const t = task(view({ [file]: 'All good.\n\n- tests pass\n' }), 'T-5')
   expect(t.timeline!.map(h => [h.by, h.label, h.said])).toEqual([
-    ['checker symcc-T-5-checker', undefined, 'OK'],
-    ['you', 'try 1', 'sent back: add the empty-file test'],
-    ['checker symcc-T-5-checker', undefined, 'found problems: no test for an empty file'],
-    ['worker symcc-T-5', 'try 1', 'worker started'],
+    [undefined, undefined, 'try 2  checker → tests  · checker OK'],
+    [undefined, undefined, 'try 1  review → to do  · you rejected it: add the empty-file test'],
+    [undefined, undefined, 'try 1  checker → to do  · checker found problems: no test for an empty file'],
+    [undefined, undefined, 'try 1  to do → worker  · role general'],
     [undefined, undefined, 'created by the owner'],
   ])
   expect([t.timeline![0]!.tone, t.timeline![2]!.tone, t.timeline![0]!.at, t.timelineCount]).toEqual(['good', 'bad', timelineTime(at(10), nowMs), 5])
@@ -1019,7 +1019,7 @@ test("a task's timeline reaches the panel newest first with who wrote each line,
   expect([cut.text!.length, cut.cut]).toEqual([CHECKER_SHOWN_CHARS, true])
 
   const l = task(view(), 'T-6')
-  expect([l.timeline!.length, l.timelineCount, l.timeline![0]!.said, l.timeline!.at(-1)!.said, l.timeline![0]!.by]).toEqual([TIMELINE_SHOWN, TIMELINE_SHOWN + 5, `note ${TIMELINE_SHOWN + 5}`, 'note 6', 'lead'])
+  expect([l.timeline!.length, l.timelineCount, l.timeline![0]!.said, l.timeline!.at(-1)!.said, l.timeline![0]!.by]).toEqual([TIMELINE_SHOWN, TIMELINE_SHOWN + 5, `note ${TIMELINE_SHOWN + 5}`, 'note 6', undefined])
   expect(l.checker).toBe(undefined)
 })
 

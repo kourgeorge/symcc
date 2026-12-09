@@ -8,7 +8,7 @@ import { migrateIfOld, newerDataText } from './migrate-data'
 import { S, onHere, sizeNotes, saveProblem } from './state'
 import { timed } from './slow-log'
 import { newFriendlyName, useFriendly } from './board-name'
-import { boardEvents, withStageTimeline } from '../core/events'
+import { boardEvents, withTransitionTimeline } from '../core/events'
 import { emitTaskEvents, logTaskEvents, type TaskEvent } from './events'
 import type { Host } from '../host'
 
@@ -716,7 +716,7 @@ export async function saveBoard(host: Host, b: Board, defer?: Deferred) {
 
 /**
  * Saves board `after` over `before` (read under the board lock, which the caller holds): the task events of the write
- * (boardEvents) put their stage lines in the tasks' timeline (withStageTimeline), the board is saved and the events are
+ * (boardEvents) put one line for each change in the tasks' timeline (withTransitionTimeline), the board is saved and the events are
  * added to the activity log (logTaskEvents, never throws). Answers the board as saved and the events; the caller hands
  * the events to the listeners (emitTaskEvents) only after it lets go of the lock, so a listener may write the board.
  * Every board write goes through here (change, the archive).
@@ -724,7 +724,7 @@ export async function saveBoard(host: Host, b: Board, defer?: Deferred) {
 export async function writeBoard(host: Host, before: Board, after: Board, defer?: Deferred): Promise<{ board: Board; events: TaskEvent[] }> {
   const nowMs = Date.now()
   const events = boardEvents(before, after, nowMs)
-  const saved = withStageTimeline(after, events)
+  const saved = withTransitionTimeline(before, after, events, nowMs)
   await saveBoard(host, saved, defer)
   await logTaskEvents(host, events)
   return { board: saved, events }

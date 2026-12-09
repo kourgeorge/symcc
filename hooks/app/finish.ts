@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { workflowOf, hasCheckStep } from '../core/workflows'
-import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, noteIndexTasks, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, gitAskedLine, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, notUsedEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, failedFirst, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK } from '../board'
+import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, noteIndexTasks, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, gitAskedLine, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, failedFirst, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK } from '../board'
 import { repoOf, plainTask, projectGone, taskProject, branchExists, homeBranch, git } from './git'
 import { removeWorktree, worktreeDir, taskWork, resetScratch, clearScratch, taskBranch, deleteMergedBranch } from './worktree'
 import { publish } from './lead'
@@ -161,7 +161,8 @@ async function changedMeanwhile(host: Host, t: SymccTask, b: Board, r: CheckResu
     const late = off ? `${off} while it was being merged, too late` : `it was ${cur.status} while being merged, too late`
     const y = merged
       ? patchTask(x, t.id, { status: 'done', note: off ? `merged; ${off} too late to stop it` : `merged; it was ${cur.status} too late to stop it`, merge_main: undefined, test_output: undefined, ...(r.notes?.length ? { research_notes: r.notes } : {}), timeline: withTimeline(cur.timeline, now(), line, tryEntry(t, 'merged', `${late}: the work was already merged, so it stays done`)), ...(cur.attempts === t.attempts && cur.runs?.length ? { runs: withEnd(cur.runs, 'finished', 'merged', true) } : {}) }, now())
-      : patchTask(x, t.id, { timeline: withTimeline(cur.timeline, now(), notUsedEntry(line, off ?? `the task was ${cur.status} meanwhile`)) }, now())
+      // the stop is already its own line (T-1575): this check's result is not added a second time
+      : x
     return [y, cur.status] as [Board, string]
   })
   if (!was) return
@@ -286,7 +287,7 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
       await answered(host, t, answer, summary, limit, agentId)
       return true
     }
-    if (await writeIfSame(host, t, cur => ({ status: 'failed', note: outOfTimeNote(limit), timeline: withTimeline(cur.timeline, now(), tryEntry(t, 'out-of-time', `out of time; handed back: ${cutLine(summary, 300)} (its work so far is kept in its folder and branch)`, { reason: 'timeout', by: 'worker', agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), 'timed out', `ran over ${limit} min`) }))) return false
+    if (await writeIfSame(host, t, cur => ({ status: 'failed', note: outOfTimeNote(limit), timeline: withTimeline(cur.timeline, now(), tryEntry(t, 'out-of-time', 'out of time; its work so far is kept in its folder and branch', { reason: 'timeout', by: 'worker', agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), 'timed out', `ran over ${limit} min`) }))) return false
     tellLead(host, `${t.id} "${t.title}": its time (${limit} minutes) was up, so its worker wrote down what it had and handed back, and the task failed. Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${t.id}); a retry (${S.N.name} retry) continues from there. Or split it, or drop it.`)
     return true
   }
@@ -451,8 +452,8 @@ async function unsayProblems(host: Host, t: SymccTask, report: string) {
   await change(host, x => {
     const cur = find(x, t.id)
     if (!cur || cur.attempts !== t.attempts) return x
-    const said = checkerLine(tryLabel(cur), { ok: false, report })
-    const at = cur.timeline.map(h => h.text).lastIndexOf(said)
+    void report
+    const at = cur.timeline.findLastIndex(h => h.kind === 'checker-problems' && h.try === cur.attempts)
     if (at < 0) return x
     const timeline = [...cur.timeline]
     timeline[at] = timelineEntry('checker', checkerLine(tryLabel(cur), null, STOPPED_AGAIN), cur.timeline[at]!.at ?? now(), { try: cur.attempts, agent: checkerName(S.N.name, t.id) })

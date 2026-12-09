@@ -1,7 +1,7 @@
 import type { SymccTask, SymccTokens } from '../../types'
 export type { TurnEnd } from './limits'
 import { workflowOf, workPromptOf, hasCheckStep } from '../core/workflows'
-import { endedBy, type Board, type BoardTask, type RoleDef, roleSection, mayStart, modeOf, ready, patchTask, putTask, find, startRun, findRole, roleOf, workerName, workerDescription, onNotReady, endRun, tryLabel, intoOf, liveDriver, ownedHere, backToTodo, stoppedEntry, withTimeline, type TimelineAdd, tryEntry, taskWasResult, inPlan, mergedThisTry, mergedDone, handedBack, addCommits, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, WRAP_UP_TEXT, checkerOn, checkerLine, errandFolders, fillPrompt, shortSha, workerStartedEntry, workerHandedBackEntry, withAgentUsed, goOnRun, undoGoOn, restartsOf, workerIdOf, checkerIdOf, onTask, withWorkerStart, withLostCheckerEnd, DEFAULT_ROLE, workerSince, isProseRole } from '../board'
+import { endedBy, type Board, type BoardTask, type RoleDef, roleSection, mayStart, modeOf, ready, patchTask, putTask, find, startRun, findRole, roleOf, workerName, workerDescription, onNotReady, endRun, tryLabel, intoOf, liveDriver, ownedHere, backToTodo, stoppedEntry, withTimeline, type TimelineAdd, tryEntry, taskWasResult, inPlan, mergedThisTry, mergedDone, handedBack, addCommits, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, WRAP_UP_TEXT, checkerOn, checkerLine, errandFolders, fillPrompt, shortSha, withAgentUsed, goOnRun, undoGoOn, restartsOf, workerIdOf, checkerIdOf, onTask, withWorkerStart, withLostCheckerEnd, DEFAULT_ROLE, workerSince, isProseRole } from '../board'
 import { repoOf, plainTask, projectGone, gitReady, taskGitReady, git, gitLines } from './git'
 import { prepareWorktree, worktreeDir, taskBranch, copyReports, type BehindWhy } from './worktree'
 import { drivesHere, readLeadText } from './lead'
@@ -313,8 +313,9 @@ async function workerStarted(host: Host, id: string, before: BoardTask, dir: str
     const at = now()
     // T-743: a try that goes on after a restart symcc did itself says so ("try 2: worker restarted after the app was reopened")
     const again = restartsOf(cur.runs?.at(-1)).at(-1)
-    const entry = again && !workerIdOf(cur) ? workerRestartedEntry(cur, again.why) : workerStartedEntry(cur, !!cur.runs?.at(-1)?.merge_main, workerName(S.N.name, id))
-    const line = cur.attempts === claimed ? { timeline: withTimeline(cur.timeline, at, entry) } : {}
+    // (a new try's own start is the engine's "to do → worker" line, written with the claim)
+    const entry = again && !workerIdOf(cur) ? workerRestartedEntry(cur, again.why) : null
+    const line = entry && cur.attempts === claimed ? { timeline: withTimeline(cur.timeline, at, entry) } : {}
     return patchTask(x, id, { runs: withWorkerStart(cur.runs, agentId, at), ...(cur.live?.phase === 'claimed' ? { note: 'worker on it', live: { phase: 'worker' as const } } : {}), ...line }, at)
   })
   // T-885: a try whose time was up before a reopen goes on stopped: its new worker is told to hand back too
@@ -407,8 +408,8 @@ async function workerFinishedNow(host: Host, agentId: string, answer: string, en
         return [putTask(x, backToTodo({ ...t, ...(runs ? { runs } : {}) }, SYMCC_STOPPED_NOTE, ended)), null] as [Board, null]
       }
       limitMs = finishLimitMs(mergeTestCount(x, t), testMinutesOf(x))
-      // T-723: its timeline says the worker handed back (its own line, just before the "prep started" the check writes)
-      return [patchTask(x, w.task, { live: { checking: { step: 'prep', at: ended }, phase: undefined, time_ask: undefined }, timeline: withTimeline(t.timeline, ended, workerHandedBackEntry(t, workerName(S.N.name, t.id))), ...(t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, 'worker', agentId, ended, { tokens, ...(cost !== undefined ? { cost } : {}) }), ended) } : {}) }, ended), t.attempts] as [Board, number]
+      // T-1575: the hand-back is part of the next line the timeline gets ("worker → checker · handed back; prep passed")
+      return [patchTask(x, w.task, { live: { checking: { step: 'prep', at: ended }, phase: undefined, time_ask: undefined }, ...(t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, 'worker', agentId, ended, { tokens, ...(cost !== undefined ? { cost } : {}) }), ended) } : {}) }, ended), t.attempts] as [Board, number]
     })
   } catch {
     // T-452: board.json can't be read (load already told the owner, once). The report is kept here and
@@ -475,15 +476,14 @@ async function endFinishing(host: Host, id: string, tryNo: number | undefined) {
 export const SYMCC_STOPPED_NOTE = `restarted: its worker was stopped by a reload or a takeover`
 
 /**
- * T-743: "try 2: worker restarted after the app was reopened (role tester)", the 'stage' line of a try whose new worker
+ * T-743: "try 2  worker restarted after the app was reopened", the 'stage' line of a try whose new worker
  * goes on with the same try after a restart symcc did itself (`why`: that restart's end note, e.g. "after the app was
  * reopened" or "the plugin reloaded and the old worker was gone").
  */
 export function workerRestartedEntry(t: Pick<BoardTask, 'role' | 'attempts'>, why: string): TimelineAdd {
   const w = why.trim()
   const reason = !w ? '' : /^after\b/.test(w) ? ` ${w}` : `: ${w}`
-  const role = roleOf(t)
-  return ['stage', `try ${t.attempts}: worker restarted${reason}${role === DEFAULT_ROLE ? '' : ` (role ${role})`}`, { try: Number(t.attempts) || 0 }]
+  return ['stage', `try ${t.attempts}  worker restarted${reason}`, { try: Number(t.attempts) || 0 }]
 }
 
 /** T-452: hand-backs of workers whose task couldn't be marked finished (board.json couldn't be read), by agent id; resumeKept finishes them. */
@@ -728,7 +728,7 @@ async function checkerStepAgain(host: Host, t: SymccTask, b: Board, dir: string,
   // its verdict then goes on as a fresh checker's would, through the merge line's prep
   const adoptedWas = fromChecker && !why && adoptedCheckers.has(t.id)
   const waited = adoptedWas ? await afterChecker(host, t, b, dir, made, stop, true) : undefined
-  const checker = fromChecker || (checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some(h => h.text === checkerLine(tryLabel(t), { ok: true })))
+  const checker = fromChecker || (checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some(h => h.kind === 'checker-ok' && h.try === (Number(t.attempts) || 0)))
   const r: CheckResult = why
     ? taskWasResult(why)
     : await checkAndMerge(host, t, dir, b, 'finish', made, stop, false, release, limit, adoptedWas ? async () => waited : checker ? checkerFirst(host, t, b, dir, made, stop, true) : undefined).catch((e: Error) => ({ ok: false, reason: 'other' as const, detail: `checking failed: ${e.message.slice(0, 300)}` }))

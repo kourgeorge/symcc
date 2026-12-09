@@ -58,6 +58,8 @@ const bodyOf = (e: SymccTimelineEntry): string => tryParts(e.text)?.[2] ?? e.tex
 
 /** What the worker said, from a result line "try 2: <said> → <result>"; '' when the line has no such part. */
 function saidOf(e: SymccTimelineEntry): string {
+  // T-1575: a change line ("try 2  worker → to do ...") holds no worker words; only an old result line does
+  if (/^try \d+ {2}/.test(e.text)) return ''
   const body = bodyOf(e)
   const arrow = e.result !== undefined && body.endsWith(` → ${e.result}`) ? body.length - e.result.length - 3 : body.lastIndexOf(' → ')
   return arrow > 0 ? body.slice(0, arrow) : ''

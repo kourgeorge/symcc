@@ -164,7 +164,7 @@ export async function timedOut(host: Host, id: string, t: BoardTask | undefined,
   const out = await change(host, x => {
     const cur = find(x, id)
     if (!same(cur)) return [x, null] as [Board, null]
-    const next = sha ? putTask(x, mergedDone(cur, sha, `stopped after ${Math.round(minutes)} min`, now())) : patchTask(x, id, { status: 'failed', note: outOfTimeNote(max), timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'out-of-time', `stopped after ${Math.round(minutes)} min (out of time); its work so far is kept in its folder and branch`, { reason: 'timeout' })), ...endedBy(cur, now(), 'timed out', `ran over ${max} min`) }, now())
+    const next = sha ? putTask(x, mergedDone(cur, sha, `stopped after ${Math.round(minutes)} min`, now())) : patchTask(x, id, { status: 'failed', note: outOfTimeNote(max), timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'out-of-time', 'out of time; its work so far is kept in its folder and branch', { reason: 'timeout' })), ...endedBy(cur, now(), 'timed out', `ran over ${max} min`) }, now())
     return [next, cur] as [Board, BoardTask]
   })
   if (!out) return
@@ -181,7 +181,7 @@ export async function askOvertime(host: Host, b: Board, id: string, limit: numbe
   const t = await change(host, x => {
     const cur = find(x, id)
     if (cur?.status !== 'doing' || cur.live?.time_ask || cur.live?.wrap_up) return [x, null] as [Board, null]
-    return [patchTask(x, id, { live: { time_ask: now() }, note: OVERTIME_NOTE, timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'out-of-time', `ran ${limit} min, over its time limit; asked the owner for more time`)) }, now()), cur] as [Board, BoardTask]
+    return [patchTask(x, id, { live: { time_ask: now() }, note: OVERTIME_NOTE, timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'out-of-time', 'over its time limit; asked you for more time', { time: 'asked' })) }, now()), cur] as [Board, BoardTask]
   })
   if (!t) return
   sayNeedsYou(host, b, t, overtimeQuestion(id, limit))
@@ -193,7 +193,7 @@ export async function wrapUp(host: Host, id: string, why: string) {
   const t = await change(host, x => {
     const cur = find(x, id)
     if (cur?.status !== 'doing' || cur.live?.wrap_up) return [x, null] as [Board, null]
-    return [patchTask(x, id, { live: { time_ask: undefined, wrap_up: now() }, note: 'time is up: the worker was told to hand back', timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'out-of-time', `time is up (${why}); the worker was told to write down what it has and hand back`)) }, now()), cur] as [Board, BoardTask]
+    return [patchTask(x, id, { live: { time_ask: undefined, wrap_up: now() }, note: 'time is up: the worker was told to hand back', timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'out-of-time', 'time is up; the worker was told to hand back', { time: 'up' })) }, now()), cur] as [Board, BoardTask]
   })
   if (!t) return false
   for (const [agentId, w] of workers) if (w.task === id) await host.agents.send(agentId, WRAP_UP_TEXT).catch(() => undefined)
@@ -201,8 +201,7 @@ export async function wrapUp(host: Host, id: string, why: string) {
 }
 
 /** The timeline line (after "try N: ") written when the owner gives a try `add` more minutes, its limit now `limit`. */
-const ownerAddedText = (add: number, limit: number) => `the owner gave it ${add} more min (limit now ${limit} min)`
-const OWNER_ADDED = /^the owner gave it (\d+) more min \(limit now \d+ min\)$/
+const ownerAddedText = () => 'you gave it more time'
 
 /**
  * T-873: the minutes the owner gave try `attempt` of a task with `timeline` (its "+N min" answers, added up).
@@ -213,14 +212,11 @@ function ownerAddedMinutes(timeline: BoardTask['timeline'], attempt: number): nu
   let sum = 0
   for (const h of timeline ?? []) {
     if (h.kind !== 'step' || h.try !== attempt) continue
-    const m = OWNER_ADDED.exec(h.text.slice(h.text.indexOf(': ') + 2))
-    if (m) sum += Number(m[1])
+    sum += Number((h as { more?: number }).more) || 0
   }
   return sum
 }
 
-const ASKED_MORE = /^ran \d+ min, over its time limit; asked the owner for more time$/
-const TIME_IS_UP = /^time is up \(.*\); the worker was told to write down what it has and hand back$/
 
 /**
  * T-885: the over-time state of try `attempt` of a task with `timeline`, read back from its out-of-time lines. A reopen
@@ -232,10 +228,10 @@ export function ownerTimeState(timeline: BoardTask['timeline'], attempt: number,
   let ask: string | undefined
   for (const h of timeline ?? []) {
     if (h.try !== attempt) continue
-    const body = h.text.slice(h.text.indexOf(': ') + 2)
-    if (h.kind === 'out-of-time' && TIME_IS_UP.test(body)) return { wrap_up: at }
-    if (h.kind === 'out-of-time' && ASKED_MORE.test(body)) ask = h.at
-    else if (h.kind === 'step' && OWNER_ADDED.test(body)) ask = undefined
+    const time = (h as { time?: string }).time
+    if (h.kind === 'out-of-time' && time === 'up') return { wrap_up: at }
+    if (h.kind === 'out-of-time' && time === 'asked') ask = h.at
+    else if (h.kind === 'step' && (h as { more?: number }).more) ask = undefined
   }
   return ask ? { time_ask: ask } : {}
 }
@@ -265,7 +261,7 @@ export async function answerOvertime(host: Host, id: string, answer: string): Pr
     const cur = find(x, t.id)
     if (cur?.status !== 'doing' || !cur.live?.time_ask) return [x, null] as [Board, null]
     const extra = (cur.live?.extra_minutes ?? 0) + pick.add
-    return [patchTask(x, t.id, { live: { extra_minutes: extra, time_ask: undefined }, note: '', timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'step', ownerAddedText(pick.add, timeLimitOf(x.max_minutes, { live: { extra_minutes: extra } })))) }, now()), timeLimitOf(x.max_minutes, { live: { extra_minutes: extra } })] as [Board, number]
+    return [patchTask(x, t.id, { live: { extra_minutes: extra, time_ask: undefined }, note: '', timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'step', ownerAddedText(), { more: pick.add })) }, now()), timeLimitOf(x.max_minutes, { live: { extra_minutes: extra } })] as [Board, number]
   })
   if (out === null) return undefined
   return `${t.id} has ${pick.add} more minutes: its limit is now ${out} min, and its worker goes on.`

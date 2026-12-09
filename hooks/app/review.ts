@@ -1,7 +1,8 @@
 import type { SymccTask } from '../../types'
 import { workflowOf } from '../core/workflows'
 import { type ChangeSize, parseShortstat, type Blockers, type BoardTask, type TurnStep, type Board, commitMessage, outOfScope, outOfScopeText, testTail, needsReview, find, patchTask, addCommits, moveTarget, researchNotes, intoOf, isTaskCommit, testTimeoutMs, testsWithChangesOf, untestedChange, untestedText, shortSha, secretFiles, secretsLeftText, onlySecretsQuestion, nameList, isPlainRelPath, SCRATCH_DIR, movedText, tryLabel, tryEntry, taskWasResult, type FailReason, withTimeline, findRole, roleOf, isProseRole, notProse, notProseText, testCommandsFor, testPlan, hasTestSets, testSetsOf, isGitName, nestedRepoText } from '../board'
-import { type RunTests, testParts } from '../core/run-tests'
+import type { TimelineAdd } from '../core/timeline'
+import { type RunTestPart, type RunTests, testParts } from '../core/run-tests'
 import { loadRoles } from './roles'
 import { gitOk, git, asSymcc, branchExists, repoOf } from './git'
 import { taskBranch, scratchOn } from './worktree'
@@ -457,6 +458,23 @@ async function commitTry($: Host, t: SymccTask, dir: string, made: string[], sub
 }
 
 /**
+ * T-1575: one timeline line for each test set of `parts` that ran to its end ("tests: code ✓", "tests: extension ✗") or was skipped
+ * ("tests: node skipped (no hosts/ file changed)"), as fields too (step 'tests', the set's name, ok). Never fails the check.
+ */
+async function testSetLines($: Host, t: SymccTask, parts: readonly RunTestPart[] | undefined) {
+  if (!parts?.length) return
+  const adds = parts.flatMap((p): TimelineAdd[] => p.ran
+    ? p.ok === undefined ? [] : [['step', `try ${t.attempts}  tests: ${p.name} ${p.ok ? '✓' : '✗'}`, { try: Number(t.attempts) || 0, step: 'tests', set: p.name, ok: p.ok }]]
+    : [['step', `try ${t.attempts}  tests: ${p.name} skipped${p.why ? ` (${p.why})` : ''}`, { try: Number(t.attempts) || 0, step: 'tests', set: p.name }]])
+  if (!adds.length) return
+  await change($, x => {
+    const cur = find(x, t.id)
+    if (!cur || cur.attempts !== t.attempts) return x
+    return patchTask(x, t.id, { timeline: withTimeline(cur.timeline, now(), ...adds) }, cur.updated_at)
+  }).catch(() => undefined)
+}
+
+/**
  * Says on the board which step of checking task `t` is going on now (Live.checking), so the list
  * shows it; only while the task is still as it was when the check began and the check was not
  * stopped or given up; its words are built when drawing (shownNote). Never fails the check: a board that can't be written only misses the word.
@@ -558,8 +576,10 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
       if (tree) await recordPassedTree($, tree, cmds)
       return undefined
     })()
+    // T-1575: each test set that finished gets its own timeline line (✓, ✗), before the move to the merge or back to the worker
+    await testSetLines($, t, (failed ? (failed as { tests?: RunTests }).tests : testsOn().tests)?.parts)
     if (failed) return failed
-  }
+  } else if (skipped && cmds.length) await testSetLines($, t, testsOn(undefined, true).tests?.parts)
   // T-1439: a board with sets but none matching says so; no sets at all keeps the old words
   const noTests = testSetsOf(b, t).length ? '; no test set matched this change' : '; no test command set'
   const passed = skipped ? `; ${testsSkippedText(tree)}` : '; tests passed'

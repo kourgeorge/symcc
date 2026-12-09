@@ -168,7 +168,7 @@ test('/symcc-drive asks the driving session to hand over; it stops its workers o
   const t = (JSON.parse(w.files.get(`${ROOT}/${S.N.boardFile}`)!) as Board).tasks[0]!
   expect(t.status).toBe('todo')
   expect(t.attempts).toBe(0)
-  expect(t.timeline.at(-1)?.text).toContain(HANDOVER_NOTE)
+  expect(t.timeline.at(-1)?.text).toBe('try 1  worker → to do  · you moved driving to another session')
 
   // b's heartbeat: it claims, and writes its own plain heartbeat
   S.me = 'b'

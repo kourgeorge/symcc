@@ -193,10 +193,9 @@ export function roleChoices(roles: RoleDef[]): string[] {
   return names.some(n => n.toLowerCase() === DEFAULT_ROLE) ? names : [DEFAULT_ROLE, ...names]
 }
 
-/** "try 2", or "try 2 (role tester)" when the task has a role other than general. */
+/** "try 2" (T-1575: the role is named only on the line where the worker starts). */
 export function tryLabel(t: Pick<SymccTask, 'role'> & { attempts: number | string }): string {
-  const role = roleOf(t)
-  return `try ${t.attempts}${role === DEFAULT_ROLE ? '' : ` (role ${role})`}`
+  return `try ${t.attempts}`
 }
 
 /**

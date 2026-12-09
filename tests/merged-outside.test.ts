@@ -94,7 +94,7 @@ test('a failed task whose branch is in main becomes done with the timeline line,
   const t = find(b, 'T-1')!
   expect(t.status).toBe('done')
   expect(t.merged).toBe(MERGE)
-  expect(t.timeline.at(-1)?.text).toBe('merged outside the board (e1e1e1e1); marked done by the lead')
+  expect(t.timeline.at(-1)?.text).toBe('try 2  failed → done  · merged outside the board (e1e1e1e1); marked done by the lead')
   // its commits are recorded on its last try, with the merge commit
   expect((t.runs?.at(-1)?.commits ?? []).filter(isSha)).toEqual([C1, C2, MERGE])
   // tasks waiting on it can start
@@ -133,7 +133,7 @@ test('a dropped task can be marked as merged (from the board: marked done by the
   await runTool(w.$, 'merged', { task: 'T-1', by: 'the owner' })
   const t = find(await load(w.$), 'T-1')!
   expect(t.status).toBe('done')
-  expect(t.timeline.at(-1)?.text).toBe('merged outside the board (e1e1e1e1); marked done by the owner')
+  expect(t.timeline.at(-1)?.text).toBe('try 2  dropped → done  · merged outside the board (e1e1e1e1); marked done by you')
   expect(mergesOrTests(w.calls)).toEqual([])
 })
 

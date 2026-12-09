@@ -720,7 +720,7 @@ test('a file request (NEED FILES) shows Allow, Don\'t allow and Answer… on key
   const saved = Object.entries(written).filter(([p]) => /board\.json\..*\.tmp$/.test(p)).map(([, text]) => JSON.parse(text))
   expect(saved.length).toBe(1)
   expect(saved[0].tasks[0]).toMatchObject({ status: 'todo', files: ['src/', 'README.md'] })
-  expect(saved[0].tasks[0].timeline.at(-1)?.text).toBe('the owner allowed files: + README.md')
+  expect(saved[0].tasks[0].timeline.at(-1)?.text).toBe('try 0  waiting for you (files) → to do  · you allowed the files')
   await ui.unmount()
 })
 
@@ -740,7 +740,7 @@ test('a question with options shows one button per option plus Answer…; pickin
   const saved = Object.entries(written).filter(([p]) => /board\.json\..*\.tmp$/.test(p)).map(([, text]) => JSON.parse(text))
   expect(saved.length).toBe(1)
   expect(saved[0].tasks[0].status).toBe('todo')
-  expect(saved[0].tasks[0].timeline.at(-1)?.text).toBe('the owner answered: “blue”')
+  expect(saved[0].tasks[0].timeline.at(-1)?.text).toBe('try 0  waiting for you (question) → to do  · you answered: “blue”')
   expect(saved[0].tasks[0]).not.toHaveProperty('options')
   await ui.unmount()
 })
@@ -776,7 +776,7 @@ test('the answer buttons show only the choice (no number key inside); keys 1-5 s
   expect(await ui.find({ type: 'Text', text: 'keys 1-5 pick a choice' })).toBeDefined()
   await ui.press({ key: 'choice-2' })
   const saved = Object.entries(written).filter(([p]) => /board\.json\..*\.tmp$/.test(p)).map(([, text]) => JSON.parse(text))
-  expect(saved[0].tasks[0].timeline.at(-1)?.text).toBe('the owner answered: “Once a day”')
+  expect(saved[0].tasks[0].timeline.at(-1)?.text).toBe('try 0  waiting for you (question) → to do  · you answered: “Once a day”')
   await ui.unmount()
 })
 
@@ -807,7 +807,7 @@ test('T-651: the choices are numbered lines like the question pop-up; a long one
   const answered = () => Object.entries(written).filter(([p]) => /board\.json\..*\.tmp$/.test(p)).map(([, t]) => JSON.parse(t).tasks[0].timeline.at(-1)?.text)
   // a click on the second line of choice 1 answers with choice 1
   await ui.press({ key: 'choice-1-line-2' })
-  expect(answered()).toEqual([`the owner answered: “${options[0]}”`])
+  expect(answered()).toEqual([`try 0  waiting for you (question) → to do  · you answered: “${options[0]}”`])
   await ui.unmount()
 })
 
@@ -820,7 +820,7 @@ test('T-651: on a task page the number key answers too (its hidden Button sends 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'choice-key-2' })
   const saved = Object.entries(written).filter(([p]) => /board\.json\..*\.tmp$/.test(p)).map(([, t]) => JSON.parse(t))
-  expect(saved[0].tasks[0].timeline.at(-1)?.text).toBe(`the owner answered: “${options[1]}”`)
+  expect(saved[0].tasks[0].timeline.at(-1)?.text).toBe(`try 0  waiting for you (question) → to do  · you answered: “${options[1]}”`)
   await ui.unmount()
 })
 

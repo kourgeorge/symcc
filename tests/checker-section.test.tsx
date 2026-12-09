@@ -19,11 +19,12 @@ const REPORT_FILE = '.symcc/reports/T-505-try-2.md'
 const CHECKER_FILE = '.symcc/reports/T-505-try-2-checker.md'
 
 const at = iso(T0 - 600_000)
-const [, text, facts] = checkerEntry('try 2', { ok: false, report: CHECKER_FULL }, '', 2, { agent: 'symcc-T-505-checker', report: CHECKER_FILE })
+const [, , facts] = checkerEntry('try 2', { ok: false, report: CHECKER_FULL }, '', 2, { agent: 'symcc-T-505-checker', report: CHECKER_FILE })
+// T-1575: each line is one change in the engine's words; no agent name, no worker report text
 const TIMELINE = [
-  timelineEntry('stage', 'try 2: worker started (role general)', at, { try: 2, step: 'worker-start', agent: 'symcc-T-505' }),
-  timelineEntry('failed', `try 2: ${WORKER_REPORT} → the checker found problems`, at, { try: 2, result: 'the checker found problems', reason: 'checker', agent: 'symcc-T-505' }),
-  timelineEntry('checker-problems', text, at, facts!),
+  timelineEntry('stage', 'try 2  to do → worker  · role general', at, { try: 2, step: 'worker-start', to: 'worker' }),
+  timelineEntry('stage', 'try 2  worker → checker  · handed back; prep passed', at, { try: 2, step: 'checker', to: 'checker' }),
+  timelineEntry('checker-problems', 'try 2  checker → to do  · checker found problems: the empty input still throws  · next: try 3 (1 of 2 automatic retries)', at, { ...facts!, to: 'to do' }),
 ]
 const WORKER_ID = 'w0123456789'
 const CHECKER_ID = 'c0123456789'
@@ -57,7 +58,7 @@ function section(tree: unknown, head: string): unknown[] | undefined {
 }
 const firstLines = (s: unknown[]) => s.slice(1).map(textOf).filter(l => /^[✓✗●○] /.test(l))
 
-test('T-1079: the Claude Code panel names who wrote each timeline line, and shows the checker\'s full report under the Report', async ($, on) => {
+test('T-1079, T-1575: the Claude Code panel draws each timeline line as saved (no agent name), and shows the checker\'s full report under the Report', async ($, on) => {
   seed(on, TASK())
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const tree = await ui.drawn()
@@ -65,9 +66,9 @@ test('T-1079: the Claude Code panel names who wrote each timeline line, and show
   // (the terminal cuts each line to its first cells, so the lines are read by their start)
   const lines = firstLines(section(tree, 'Timeline')!)
   expect(lines.length).toBe(3)
-  expect(lines[0]).toMatch(/^✗ \d\d:\d\d checker symcc-T-505-checker: found/)
-  expect(lines[1]).toMatch(/^✗ \d\d:\d\d worker symcc-T-505: try 2: /)
-  expect(lines[2]).toMatch(/^● \d\d:\d\d worker symcc-T-505: try 2: worker/)
+  expect(lines[0]).toMatch(/^✗ \d\d:\d\d try 2 checker → to do · checker found/)
+  expect(lines[1]).toMatch(/^● \d\d:\d\d try 2 worker → checker/)
+  expect(lines[2]).toMatch(/^● \d\d:\d\d try 2 to do → worker/)
   // one Report, with the worker's words only; no separate Checker section
   expect(section(tree, 'Checker')).toBeUndefined()
   expect(section(tree, 'Report · try 2 · worker w01…789')!.map(textOf).join('\n')).toContain(WORKER_REPORT)
@@ -99,25 +100,26 @@ test('T-1079: the Claude Code panel has no ▍Checker section when the try had n
   await ui.unmount()
 })
 
-test('T-1079: an old timeline entry with no saved agent shows "checker:" and no id', async ($, on) => {
+test('T-1079: an old timeline entry is drawn as it was saved', async ($, on) => {
   const old = [timelineEntry('checker-ok', 'try 2: checker: OK', at, { try: 2 })]
   seed(on, TASK(old, []))
   const ui2 = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const lines = firstLines(section(await ui2.drawn(), 'Timeline')!)
   await ui2.unmount()
   expect(lines.length).toBe(1)
-  expect(lines[0]).toMatch(/^✓ \d\d:\d\d checker: OK$/)
+  expect(lines[0]).toMatch(/^✓ \d\d:\d\d try 2: checker: OK$/)
 })
 
-test('T-1079: the VS Code board shows who wrote each timeline line and the Checker section with the full report', async ($, on) => {
+test('T-1575: the VS Code board draws each timeline line as saved, and the Checker section with the full report', async ($, on) => {
   seed(on, TASK())
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
   const tree = await ui.drawn()
   await ui.unmount()
   const timeline = textOf(section(tree, 'Timeline')!)
-  expect(timeline).toContain(`${timelineTime(at, T0)} · checker symcc-T-505-checker`)
-  expect(timeline).toContain('found problems: the empty input still throws')
-  expect(timeline).toContain(`${timelineTime(at, T0)} · worker symcc-T-505 · try 2`)
+  expect(timeline).toContain(`${timelineTime(at, T0)}`)
+  expect(timeline).toContain('checker → to do  · checker found problems: the empty input still throws')
+  expect(timeline).toContain('to do → worker  · role general')
+  expect(timeline).not.toContain('symcc-T-505')
   expect(timeline).not.toContain('docs name no example')
   expect(section(tree, 'Checker')).toBeUndefined()
   expect(JSON.stringify(tree)).not.toContain('the docs name no example')
@@ -147,11 +149,11 @@ test('T-1079: the VS Code board has no Checker section when the try had no check
   expect(section(tree, 'Checker')).toBeUndefined()
 })
 
-test('T-1079: the text task view (Node and OpenCode hosts) says who wrote each line and has a Checker section', () => {
+test('T-1079, T-1575: the text task view (Node and OpenCode hosts) draws each line as saved and has a Checker section', () => {
   const t = TASK()
   const out = taskText(t, false, [t], { file: REPORT_FILE, try: 2, text: WORKER_REPORT, checker: { file: CHECKER_FILE, agent: 'symcc-T-505-checker', text: CHECKER_FULL } })
-  expect(out).toContain('checker symcc-T-505-checker: found problems: the empty input still throws')
-  expect(out).toContain(`worker symcc-T-505: try 2: ${WORKER_REPORT} → the checker found problems`)
+  expect(out).toContain('try 2  checker → to do  · checker found problems: the empty input still throws')
+  expect(out).not.toContain(WORKER_REPORT + ' →')
   expect(out).toContain(`Checker (try 2 · symcc-T-505-checker, ${CHECKER_FILE}):`)
   expect(out).toContain('  - the docs name no example')
   // no checker on that try: no section

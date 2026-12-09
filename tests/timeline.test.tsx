@@ -5,7 +5,7 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { PANE, T0, seedBoard } from './board-fixture'
-import { timelineEntry, timelineEvent, timelineTime, TIMELINE_MARK, workerStartedEntry, workerHandedBackEntry } from '../hooks/core/timeline'
+import { timelineEntry, timelineEvent, timelineTime, TIMELINE_MARK } from '../hooks/core/timeline'
 import { hist } from './timeline-fixture'
 import { handedOff, withTimeline, type BoardTask } from '../hooks/board'
 
@@ -53,16 +53,9 @@ test('a new entry\'s mark comes from its saved kind, whatever words its text hol
   expect(timelineEvent(timelineEntry('failed', 'try 2: all good → merged into main', at, { try: 2, result: 'merged into main' }))).toMatchObject({ tone: 'bad', said: 'all good', result: 'merged into main' })
   expect(timelineEvent(timelineEntry('merged', 'try 2: the old test failed → merged into main (abc1234)', at))).toMatchObject({ tone: 'good', try: 2, label: 'try 2' })
   expect(timelineEvent(timelineEntry('checker-problems', 'try 2: checker found problems: x', at)).mark).toBe('✗')
-  // T-723: a try's worker start and hand-back are stage lines: a step mark, their try split off like "prep started"
-  for (const e of [workerStartedEntry({ attempts: 2, role: 'tester', timeline: [] }, true), workerHandedBackEntry({ attempts: 2 }), ['stage', 'try 2: prep started', { try: 2, step: 'prep' }] as const])
-    expect(timelineEvent(timelineEntry(e[0], e[1], at, e[2]))).toMatchObject({ kind: 'stage', tone: 'step', mark: '●', try: 2, label: 'try 2' })
-  expect(timelineEvent(timelineEntry(...(([k, t, f]) => [k, t, at, f] as const)(workerStartedEntry({ attempts: 2, role: 'tester', timeline: [] }, true)))).text).toBe('worker started (role tester) · merges main in first')
-  // T-723: a drive hand-over gives the try its number back too, but it is no change: no "same try number" mark,
-  // even with a note earlier in that try (its own "restarted" line already says why)
-  const started = withTimeline([], at, workerStartedEntry({ attempts: 2, role: 'tester', timeline: [] }, false), ['note', 'Note added: x'])
-  const off = handedOff({ id: 'T-1', title: 'x', details: '', status: 'doing', attempts: 2, role: 'tester', note: 'worker on it', live: { session: 's' }, runs: [{ started: at }, { started: at }], timeline: started } as BoardTask, at)
-  expect(workerStartedEntry({ ...off, attempts: off.attempts + 1 }, false)).toEqual(['stage', 'try 2: worker started (role tester)', { try: 2, step: 'worker-start' }])
-  expect(workerStartedEntry({ attempts: 2, role: 'tester', timeline: started }, false)[1]).toBe('try 2: worker started (role tester) · same try number (note joined)')
+  // T-1575: a change line (try, from → to, why) is drawn as it was saved: no label, no agent, its try from the saved fact
+  for (const e of [['stage', 'try 2  to do → worker  · role tester', { try: 2, step: 'worker-start' }], ['stage', 'try 2  worker → checker  · handed back; prep passed', { try: 2, step: 'checker', agent: 'symcc-T-5' }]] as const)
+    expect(timelineEvent(timelineEntry(e[0], e[1], at, e[2]))).toMatchObject({ kind: 'stage', tone: 'step', mark: '●', try: 2, label: '', text: e[1], by: '' })
   // a kind symcc doesn't know is drawn as "anything else"
   expect(timelineEvent({ kind: 'nonsense', text: 'try 1: stopped: x' })).toMatchObject({ kind: 'other', tone: 'other', at: '' })
 })
@@ -126,10 +119,10 @@ test('the terminal task page draws the timeline, newest first, with a connector 
   // newest first: the checker's OK, waits changed, the note, the failed try, created; a "│" line between each
   const firsts = lines.filter(l => /^[✓✗●○] /.test(l))
   expect(firsts.map(l => l.slice(0, 1))).toEqual(['✓', '○', '○', '✗', '○'])
-  expect(firsts[0]).toBe('✓ checker: OK')
+  expect(firsts[0]).toBe('✓ try 2: checker: OK')
   expect(firsts[1]).toBe('○ waits on changed: T-500, T-498 → T-500')
-  expect(firsts[2]).toMatch(/^○ lead: the lead added a note: /)
-  expect(firsts[3]).toMatch(/^✗ worker: try 1: tried the first fix/)
+  expect(firsts[2]).toMatch(/^○ the lead added a note: /)
+  expect(firsts[3]).toMatch(/^✗ try 1: tried the first fix/)
   expect(firsts[4]).toMatch(/^○ created by the owner because/)
   expect(lines[1]).toBe('│')
   expect(lines.filter(l => l === '│').length).toBe(TIMELINE.length - 1)
@@ -166,12 +159,12 @@ test('both task pages show when each entry happened, beside its mark; an entry w
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const firsts = section(await ui.drawn(), 'Timeline').slice(1).map(textOf).filter(l => /^[✓✗●○] /.test(l))
   await ui.unmount()
-  expect(firsts).toEqual(['○ lead: the lead added a note: “old”', `✓ ${timelineTime(today, T0)} checker: OK`, `○ ${timelineTime(older, T0)} created by the owner because x`])
+  expect(firsts).toEqual(['○ the lead added a note: “old”', `✓ ${timelineTime(today, T0)} try 1: checker: OK`, `○ ${timelineTime(older, T0)} created by the owner because x`])
   expect(timelineTime(today, T0)).toMatch(/^\d\d:\d\d$/)
   expect(timelineTime(older, T0)).toMatch(/^Nov \d+ \d\d:\d\d$/)
   const vs = await $.ui.mount({ ...PANE, surface: 'vscode' })
   const body = textOf(section(await vs.drawn(), 'Timeline'))
   await vs.unmount()
-  expect(body).toContain(`${timelineTime(today, T0)} · checker`)
+  expect(body).toContain(`${timelineTime(today, T0)} · try 1`)
   expect(body).toContain(`${timelineTime(older, T0)}created by the owner`)
 })

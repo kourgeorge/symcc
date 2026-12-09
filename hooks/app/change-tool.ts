@@ -89,7 +89,7 @@ const givenOnly = (a: In, allowed: string[]) => CHANGE_FIELDS.every(k => allowed
 
 /** The change tool's reply when `answer` comes for a task that is not waiting (any) more: nothing is changed. */
 function alreadyAnsweredText(t: SymccTask, a: In): string {
-  const earlier = [...t.timeline].reverse().find(l => l.text.startsWith('the owner answered: '))?.text
+  const earlier = [...t.timeline].reverse().find(l => l.kind === 'answer')?.text.match(/(?:you|the owner) answered: .*$/s)?.[0]
   const quoted = earlier ? `, ${earlier}` : ''
   const others = CHANGE_FIELDS.filter(k => k !== 'answer' && a[k] !== undefined)
   const also = others.length ? ` The other changes (${others.join(', ')}) were not made either; send them again without answer.` : ''

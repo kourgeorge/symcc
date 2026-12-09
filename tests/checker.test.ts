@@ -6,7 +6,7 @@ import type { SymccTask } from '../types'
 import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, checkerOutput, isCheckerOutput, docsOnly, checkerOn, applySettings, parseSettingValue, settingValue, finishedNote, gitAskedText, bashOutsideText, gitWriteText, gitWriteIn, untestedChange, testTail, statusCell, PREP_NOTE, STEP_NOTE, shownNote } from '../hooks/board'
 import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../hooks/core/checker'
 import { makeAsk } from '../hooks/board'
-import { timelineEvent, timelineLineWords, workerStartedEntry, withTimeline, noteAddedLine } from '../hooks/core/timeline'
+import { timelineEvent, timelineLineWords, withTimeline, noteAddedLine } from '../hooks/core/timeline'
 import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers, checkingTries, checkingKey, checkedAnywhere, finishing } from '../hooks/app/state'
 import { pump, workerFinished, WORKER_PROMPT, checkingNow, restartCheckers } from '../hooks/app/workers'
 import { stopAsked } from '../hooks/app/limits'
@@ -55,7 +55,7 @@ function world(changed: string[] = ['src/a.ts', 'src/a.test.ts']) {
   // tree: what `rev-parse <commit>^{tree}` gives (T-526); empty: git can't tell, so no passed tree is recorded
   // moves: each commit main was moved to, in order
   // slowStatus: `git status` waits this many promise turns before it answers, as a real git takes a moment (T-740)
-  const git = { main: M1, head: H0, dirty: true, detached: false, checkoutFails: false, gone: false, tree: '', moves: [] as string[], slowStatus: 0, edits: false, nameOnly: 'ok' as 'ok' | 'fail' | 'throw' }
+  const git = { main: M1, head: H0, dirty: true, detached: false, checkoutFails: false, gone: false, tree: '', moves: [] as string[], slowStatus: 0, edits: false, nameOnly: 'ok' as 'ok' | 'fail' | 'throw', clash: false }
   // the project's test commands (T-565): fails makes each one exit 1 with output; hold: a run in folder `cwd` waits for `until`
   const tests = { fails: false, output: '(fail) src/a.test.ts > doIt handles empty input\n 0 pass\n 1 fail', hold: null as { cwd: string; until: Promise<void> } | null }
   const files = new Map<string, string>()
@@ -83,6 +83,11 @@ function world(changed: string[] = ['src/a.ts', 'src/a.test.ts']) {
       git.detached = false
       return ok()
     }
+    // T-1575 clash: main moved, and merging it into the task's folder conflicts
+    // (only once the second checker started: the catch-up in the prep step before it is quiet)
+    const clashing = git.clash && spawns.length >= 2
+    if (clashing && a[0] === 'merge-base' && a[1] === '--is-ancestor') return fail()
+    if (clashing && a[0] === 'merge' && a.includes('--no-edit')) return { exitCode: 1, stdout: 'CONFLICT (content): Merge conflict in src/a.ts', stderr: '' }
     if (a[0] === 'merge-base' && a[1] === '--is-ancestor') return ok()
     if (a[0] === 'merge-base') return ok(git.main)
     if (a[0] === 'diff' && a.includes('--name-only')) {
@@ -178,9 +183,9 @@ async function turns(n: number) {
 }
 
 /** T-1's worker (agent ag1) hands back; `checker` answers the checker (when one starts) and may look at the board meanwhile. */
-async function finish(w: ReturnType<typeof world>, checker?: (agentId: string) => Promise<void>) {
-  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
-  const done = withStarts(w.$, workerFinished(w.$, 'ag1', 'made the change'))
+async function finish(w: ReturnType<typeof world>, checker?: (agentId: string) => Promise<void>, worker = 'ag1') {
+  workers.set(worker, { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
+  const done = withStarts(w.$, workerFinished(w.$, worker, 'made the change'))
   if (checker) {
     await until(() => checkerRuns.size > 0)
     await checker([...checkerRuns.keys()][0]!)
@@ -305,7 +310,7 @@ test('with the checker on, a passing change waits for a checker (shown as checki
   expect(w.spawns.length).toBe(1)
   expect(t.status).toBe('done')
   expect(w.git.main).toBe(H1)
-  expect(t.timeline.map(h => h.text)).toContain('try 1: checker: OK')
+  expect(t.timeline.map(h => h.kind)).toContain('checker-ok')
   expect(tryTokens(t.runs!.at(-1))).toEqual({ output: 500 })
   // T-769, T-805: the checker's part is read from its own entry, so the Live tab can tell checkers from workers
   expect(checkerTokensOf(t.runs!.at(-1))).toEqual({ output: 500 })
@@ -337,7 +342,7 @@ test('T-440: the target branch deleted while the checker runs: after its OK the 
   })
   expect(t.status).toBe('waiting')
   expect(t.ask?.text).toMatch(/^branch main is gone: merge into \S+ instead\?$/)
-  expect(t.timeline.at(-1)?.text).toMatch(/^not merged: branch main is gone; asked the owner/)
+  expect(t.timeline.at(-1)?.text).toMatch(/checker → waiting for you \(branch gone\)  · not merged: branch main is gone; asked you/)
   expect(t.test_tries ?? 0).toBe(0)
   expect(w.git.main).toBe(M1)
   expect(leadQueue.join('\n')).not.toMatch(/checking failed/)
@@ -416,7 +421,7 @@ test('T-551: with the checker on, the checker runs before the task joins the mer
   expect(t.status).toBe('done')
   expect(w.git.main).toBe(H1)
   const texts = t.timeline.map(h => h.text)
-  expect(texts).toContain('try 1: checker: OK')
+  expect(t.timeline.map(h => h.kind)).toContain('checker-ok')
 })
 
 test('T-616: a worker finish → checker → queue → test → merge emits each event once, logs them to events.jsonl and puts each stage in the timeline once', async () => {
@@ -456,17 +461,14 @@ test('T-616: a worker finish → checker → queue → test → merge emits each
     { kind: 'queue', at: 'x', task: 'T-1', try: 1, outcome: 'merged', commit: H1 },
   ])
   // the timeline shows the whole path, each stage once, between the outcome lines it already had
+  // T-1575: one line for each change (prep only shows in the next line's why), the verdict inside the move it ends
   expect(t.timeline.map(h => [h.kind, h.text])).toEqual([
     ['created', 'created by the lead because a test'],
-    // T-723: the hand-back has its own line, just before "prep started"
-    ['stage', 'try 1: worker handed back'],
-    ['stage', 'try 1: prep started'],
-    ['stage', 'try 1: checker started'],
-    ['checker-ok', 'try 1: checker: OK'],
-    ['stage', 'try 1: waits in the merge queue (place 2)'],
-    ['stage', 'try 1: tests started'],
-    ['stage', 'try 1: merge started'],
-    ['merged', 'try 1: made the change → merged into main (b1b1b1b1); tests passed'],
+    ['stage', 'try 1  worker → checker  · handed back; prep passed'],
+    ['checker-ok', 'try 1  checker → queue (place 2)  · checker OK'],
+    ['stage', 'try 1  queue → tests'],
+    ['stage', 'try 1  tests → merge'],
+    ['merged', 'try 1  merge → done  · merged into main (b1b1b1b1); tests passed'],
   ])
 })
 
@@ -497,7 +499,7 @@ test('T-565: checker on, the checker says OK but the merge line\'s tests fail: a
   expect(t.status).toBe('todo')
   expect(t.test_tries).toBe(1)
   expect(w.git.main).toBe(M1)
-  expect(t.timeline.map(h => h.text)).toContain('try 1: checker: OK')
+  expect(t.timeline.map(h => h.kind)).toContain('checker-ok')
   const prompt = WORKER_PROMPT(t, await load(w.$), WT)
   expect(prompt).toContain('Your last try failed these tests; fix it.')
   expect(prompt).toContain('(fail) src/a.test.ts > doIt handles empty input')
@@ -550,7 +552,7 @@ test("T-565: a task's checker runs while another task holds the merge line; afte
   expect(testRuns(w).length).toBe(2)
   expect(w.git.moves).toEqual([M2, H1])
   expect(t.status).toBe('done')
-  expect(t.timeline.map(h => h.text)).toContain('try 1: checker: OK')
+  expect(t.timeline.map(h => h.kind)).toContain('checker-ok')
 })
 
 test('T-1439: the checker prompt names only the sets that match the change, and says so when none does', async () => {
@@ -642,7 +644,7 @@ test('a checker that finds problems sends the task back to its worker with the r
   expect(t.status).toBe('todo')
   expect(t.test_tries).toBe(1)
   expect(t.note).toBe('the checker found problems; a new try will fix them (1 of 2)')
-  expect(t.timeline.some(h => h.text.startsWith('try 1: checker found problems: src/a.ts:12'))).toBe(true)
+  expect(t.timeline.some(h => h.text.includes('checker found problems: src/a.ts:12'))).toBe(true)
   expect(t.runs!.at(-1)!.ended_note).toBe('checker found problems')
   expect(meanwhile.join('\n')).toContain('was sent back by the checker; retrying on its own (1 of 2)')
   expect(leadQueue.join('\n')).not.toContain('retrying on its own')
@@ -717,7 +719,7 @@ test('in review mode an OK from the checker sends the task to review, not merged
   expect(w.spawns.length).toBe(1)
   expect(t.status).toBe('review')
   expect(w.git.main).toBe(M1)
-  expect(t.timeline.map(h => h.text)).toContain('try 1: checker: OK')
+  expect(t.timeline.map(h => h.kind)).toContain('checker-ok')
 })
 
 test('a checker stopped before its verdict merges nothing: the task waits for the owner\'s review', async () => {
@@ -934,7 +936,7 @@ for (const [what, move] of [
     expect(w.git.main).toBe(H1)
     expect(t.status).toBe('done')
     expect(t.timeline.map(h => h.text)).toContain(`try 1: the checker moved the branch symcc/T-1; it was put back at ${H1.slice(0, 10)}, so nothing it made is merged`)
-    expect(t.timeline.map(h => h.text)).toContain('try 1: checker: OK')
+    expect(t.timeline.map(h => h.kind)).toContain('checker-ok')
   })
 }
 
@@ -957,7 +959,7 @@ test("a checker that moved the branch when it can't be put back gives no verdict
   })
   expect(w.git.main).toBe(M1)
   expect(t.status).toBe('review')
-  expect(t.timeline.map(h => h.text)).toContain("try 1: checker gave no verdict (it moved the task's branch symcc/T-1 and it could not be put back)")
+  expect(t.timeline.some(h => h.text.includes("checker gave no verdict (it moved the task's branch symcc/T-1 and it could not be put back)"))).toBe(true)
 })
 
 test("a checker's Bash aimed at the owner's project folder is refused as a worker's is; inside the task's folder it is allowed", async () => {
@@ -1086,7 +1088,7 @@ test('T-1068: a checker still running after a reload is adopted, not stopped; it
   expect(t.status).toBe('done')
   expect(t.attempts).toBe(1)
   expect(t.test_tries ?? 0).toBe(0)
-  expect(t.timeline.map(h => h.text)).toContain('try 1: checker: OK')
+  expect(t.timeline.map(h => h.kind)).toContain('checker-ok')
   expect(w.spawns.length).toBe(1)
 })
 
@@ -1312,7 +1314,7 @@ for (const how of ['answers just "stopped"', 'was stopped by symcc (its agent is
     expect(t.attempts).toBe(1)
     expect(t.test_tries ?? 0).toBe(0)
     expect(t.timeline.some(h => h.text.includes('checker found problems'))).toBe(false)
-    expect(t.timeline.map(h => h.text)).toContain('try 1: checker gave no verdict (it was stopped; a new checker starts)')
+    expect(t.timeline.some(h => h.text.includes('checker gave no verdict (it was stopped; a new checker starts)'))).toBe(true)
     expect(leadQueue.join('\n')).not.toContain('sent back by the checker')
     // a new checker starts on the same work, without waiting for a regular check
     await until(() => w.spawns.length === 2 && checkerRuns.size > 0)
@@ -1348,9 +1350,8 @@ for (const second of ['the same worker again', "the earlier try's worker"]) {
     await turns(50)
     const t = find(await load(w.$), 'T-1')!
     const texts = t.timeline.map(h => h.text)
-    expect(texts.filter(x => x === 'try 2: worker handed back').length).toBe(1)
-    expect(texts.filter(x => /prep started/.test(x)).length).toBeLessThan(2)
-    expect(texts.filter(x => /checker: OK/.test(x)).length).toBe(1)
+    expect(texts.filter(x => x.startsWith('try 2  worker → checker')).length).toBe(1)
+    expect(texts.filter(x => /checker OK/.test(x)).length).toBe(1)
     expect(w.spawns.length).toBe(1)
     expect(t.status).toBe('done')
   })
@@ -1367,7 +1368,7 @@ test("T-740: a hand-back from an earlier try's worker while the new try's worker
   expect(t.status).toBe('doing')
   expect(t.live?.checking?.at).toBe(undefined)
   expect(t.runs!.at(-1)!.ended).toBe(undefined)
-  expect(t.timeline.some(h => h.text.includes('worker handed back'))).toBe(false)
+  expect(t.timeline.some(h => h.text.includes('worker → '))).toBe(false)
   expect(w.spawns.length).toBe(0)
 })
 
@@ -1386,7 +1387,7 @@ test('T-740: a checker symcc stopped partway gives no verdict, whatever it answe
   expect(t.attempts).toBe(1)
   expect(t.test_tries ?? 0).toBe(0)
   expect(t.timeline.some(h => h.text.includes('checker found problems'))).toBe(false)
-  expect(t.timeline.map(h => h.text)).toContain('try 1: checker gave no verdict (it was stopped; a new checker starts)')
+  expect(t.timeline.some(h => h.text.includes('checker gave no verdict (it was stopped; a new checker starts)'))).toBe(true)
   expect(leadQueue.join('\n')).not.toContain('sent back by the checker')
   await until(() => w.spawns.length === 2 && checkerRuns.size > 0)
   checkerFinished([...checkerRuns.keys()][0]!, 'OK')
@@ -1442,7 +1443,7 @@ test('T-600, T-632: a worker\'s and its checker\'s "Learned:" lines never change
   await turns(50)
   const t = find(await load(w.$), 'T-1')!
   expect(t.status).toBe('done')
-  expect(t.timeline.map(h => h.text)).toContain('try 1: checker: OK')
+  expect(t.timeline.map(h => h.kind)).toContain('checker-ok')
   expect(await w.$.fs.read(GUIDE)).toBe(GUIDE_TEXT)
   const said = leadQueue.join('\n')
   expect(said).toContain('T-1: Suggested for org-mem')
@@ -1744,7 +1745,7 @@ test('T-1072: stage tests while the checker runs stops it, and the task merges a
   expect(t.status).toBe('done')
   expect(w.git.moves.length).toBe(1)
   expect(w.spawns.length).toBe(1)
-  expect(t.timeline.map(h => h.text)).toContain('moved to tests by the lead')
+  expect(t.timeline.some(h => h.text.includes('moved to tests by the lead'))).toBe(true)
 })
 
 test('T-1072: stage tests on a failed task runs its tests and merges it, with no checker', async () => {
@@ -1778,7 +1779,7 @@ test('T-1072: stage check on a failed task starts a checker on the kept branch, 
   const t = find(await load(w.$), 'T-1')!
   expect(t.status).toBe('doing')
   expect(t.attempts).toBe(1)
-  expect(t.timeline.map(h => h.text)).toContain('moved to check by the lead')
+  expect(t.timeline.some(h => h.text.includes('moved to check by the lead'))).toBe(true)
   await runTool(w.$, 'drop', { task: 'T-1' })
   // T-1563: its stopped checker ends a moment later; the next test must not see it as its own
   await until(() => checkerRuns.size === 0 && !finishing.has('T-1'))
@@ -1795,7 +1796,7 @@ test('T-1072: stage work from a running checker queues a new worker try; stage r
     const t = find(await load(w.$), 'T-1')!
     expect(t.status === status || (stage === 'work' && t.status === 'doing')).toBe(true)
     expect(w.git.moves.length).toBe(0)
-    expect(t.timeline.map(h => h.text)).toContain(`moved to ${stage} by the lead`)
+    expect(t.timeline.some(h => h.text.includes(`moved to ${stage} by the lead`))).toBe(true)
   }
 })
 
@@ -1823,7 +1824,7 @@ test('T-1072: stage work on a failed task starts a worker try (doing, a new try)
   const t = find(await load(w.$), 'T-1')!
   expect(t.status).toBe('doing')
   expect(t.attempts).toBe(2)
-  expect(t.timeline.filter(h => h.text === 'moved to work by the lead').length).toBe(1)
+  expect(t.timeline.filter(h => h.text.includes('moved to work by the lead')).length).toBe(1)
   expect(w.spawns.length).toBe(1)
 })
 
@@ -1859,7 +1860,7 @@ test('T-1072: a move from a running checker writes one timeline line, no "review
     const board = await load(w.$)
     const t = find(board, 'T-1')!
     const texts = t.timeline.map(h => h.text)
-    expect(texts.filter(x => x === `moved to ${stage} by the lead`).length).toBe(1)
+    expect(texts.filter(x => x.includes(`moved to ${stage} by the lead`)).length).toBe(1)
     expect(texts.filter(x => x.includes('review meanwhile') || x.includes('not merged') || x.includes('no verdict'))).toEqual([])
     expect(leadQueue.filter(x => x.includes('was stopped'))).toEqual([])
     const o = find(board, 'T-2')!
@@ -1879,7 +1880,7 @@ test('T-1072: stage check from a running checker starts a fresh checker with one
     await until(() => [...checkerRuns.keys()].some(k => k !== first))
     const t = find(await load(w.$), 'T-1')!
     expect(t.attempts).toBe(1)
-    expect(t.timeline.map(h => h.text).filter(x => x === 'moved to check by the lead').length).toBe(1)
+    expect(t.timeline.map(h => h.text).filter(x => x.includes('moved to check by the lead')).length).toBe(1)
     expect(t.timeline.some(h => h.text.includes('review meanwhile'))).toBe(false)
     await runTool(w.$, 'drop', { task: 'T-1' })
   })
@@ -1994,61 +1995,39 @@ test('T-1072: a doing task whose worker belongs to another session (not in worke
 /** The checker's full report with a "Problems:" list, as the checker prompt asks for it. */
 const PROBLEMS_REPORT = 'I checked T-1 by importing /tmp/probe.ts and running it from /tmp with an empty input.\n\nProblems:\n- src/a.ts:12 doIt("") throws instead of returning ""\n- the docs name no example'
 
-test('T-1079: a worker hand-back line is the worker\'s alone, and the checker\'s send-back is its own single line with its first problem', async () => {
+test("T-1079, T-1575: the checker's send-back is one line with its first problem, inside the move it causes; no line names an agent, and the full report is still saved", async () => {
   const w = world()
   await saveBoard(w.$, boardWith(true))
   const t = await finish(w, async id => checkerFinished(id, PROBLEMS_REPORT))
-  const events = t.timeline.map(h => timelineEvent(h))
-  // (a) the worker's result line: "worker symcc-T-1", its report, "→ the checker found problems", none of the checker's words
-  const worker = events.filter(e => e.who === 'worker' && e.result)
-  expect(worker.length).toBe(1)
-  expect(worker[0]!.by).toBe('worker symcc-T-1')
-  expect(worker[0]!.said).toBe('made the change')
-  expect(worker[0]!.result).toBe('the checker found problems')
-  expect(timelineLineWords(t.timeline.find(h => h.result)!)).toBe('worker symcc-T-1: try 1: made the change → the checker found problems')
-  expect(t.timeline.filter(h => h.result).every(h => !h.text.includes('doIt'))).toBe(true)
-  // (b) the checker's verdict: one line, its first problem (not the report's first sentence), with its agent name
-  const lines = t.timeline.filter(h => h.kind === 'checker-problems')
-  expect(lines.length).toBe(1)
-  expect(timelineLineWords(lines[0]!)).toBe('checker symcc-T-1-checker: found problems: src/a.ts:12 doIt("") throws instead of returning ""')
-  expect(timelineLineWords(lines[0]!)).not.toContain('I checked')
-  // (c) no second line for the same verdict
-  expect(t.timeline.filter(h => h.text.includes('found problems')).length).toBe(2) // the checker's line and the worker's outcome only
-  expect(t.timeline.filter(h => h.text.includes('src/a.ts:12')).length).toBe(1)
-  // the full report is saved, and the verdict line names the file
-  expect((lines[0] as { report?: string }).report).toBe('.symcc/reports/T-1-try-1-checker.md')
+  expect(t.timeline.map(h => h.text)).toEqual([
+    'created by the lead because a test',
+    'try 1  worker → checker  · handed back; prep passed',
+    'try 1  checker → to do  · checker found problems: src/a.ts:12 doIt("") throws instead of returning ""  · next: try 2 (1 of 2 automatic retries)',
+  ])
+  expect(t.timeline.filter(h => h.text.includes('symcc-T-1')).length).toBe(0)
+  // the facts stay on the line: the problems, the saved report's file, the reason
+  const line = t.timeline.at(-1)!
+  expect([line.reason, line.problems]).toEqual(['checker', ['src/a.ts:12 doIt("") throws instead of returning ""', 'the docs name no example']])
   expect(await w.$.fs.read(`${ROOT}/.symcc/reports/T-1-try-1-checker.md`)).toContain('I checked T-1 by importing')
 })
 
-test('T-1079: a checker OK is "checker symcc-T-1-checker: OK"; an old entry with no saved agent shows "checker:" with no id', async () => {
+test('T-1079, T-1575: a checker OK is part of the move it ends and keeps its kind; the plain line words are the saved text, with no agent name before it', async () => {
   const w = world()
   await saveBoard(w.$, boardWith(true))
   const t = await finish(w, async id => checkerFinished(id, 'Everything held.\nOK'))
   const ok = t.timeline.find(h => h.kind === 'checker-ok')!
-  expect(timelineLineWords(ok)).toBe('checker symcc-T-1-checker: OK')
-  const { agent: _gone, ...old } = ok as typeof ok & { agent?: string }
-  expect(timelineLineWords(old)).toBe('checker: OK')
-  expect(timelineEvent(old)).toMatchObject({ who: 'checker', agent: '', by: 'checker' })
+  expect(ok.text).toBe('try 1  checker → tests  · checker OK')
+  expect(timelineLineWords(ok)).toBe(ok.text)
+  expect(timelineEvent(ok)).toMatchObject({ who: 'checker', by: '' })
 })
 
-test('T-1079: one try read top to bottom: each timeline line has one actor, in order (worker, checker, worker, lead, worker again)', async () => {
+test('T-1075, T-1575: a try read top to bottom: a lead note is one short line with no arrow, and no line names an agent', async () => {
   const w = world()
-  const start = patchTask(boardWith(true), 'T-1', { timeline: withTimeline([], ISO, workerStartedEntry({ role: 'general', attempts: 1, timeline: [] }, false, 'symcc-T-1')) }, ISO)
-  await saveBoard(w.$, start)
+  await saveBoard(w.$, boardWith(true))
   const t = await finish(w, async id => checkerFinished(id, PROBLEMS_REPORT))
-  // the lead adds a note, and the next try's worker starts
-  const next = { ...t, attempts: 2, timeline: withTimeline(t.timeline, ISO, ['note', noteAddedLine('use the other fix')], workerStartedEntry({ role: 'general', attempts: 2, timeline: t.timeline }, false, 'symcc-T-1')) }
-  const story = next.timeline.map(h => timelineEvent(h)).filter(e => e.by).map(e => `${e.by}: ${e.said}${e.result ? ` → ${e.result}` : ''}`)
-  expect(story).toEqual([
-    'worker symcc-T-1: worker started (role general)',
-    'worker symcc-T-1: worker handed back',
-    'checker symcc-T-1-checker: found problems: src/a.ts:12 doIt("") throws instead of returning ""',
-    'worker symcc-T-1: made the change → the checker found problems',
-    'lead: the lead added a note: “use the other fix”',
-    'worker symcc-T-1: worker started (role general)',
-  ])
-  // symcc's own steps (prep, checker started, ...) have no actor, and no line mixes two
-  expect(next.timeline.map(h => timelineEvent(h)).filter(e => !e.by).every(e => e.who === '')).toBe(true)
+  const next = { ...t, attempts: 2, timeline: withTimeline(t.timeline, ISO, ['note', noteAddedLine('use the other fix')]) }
+  expect(next.timeline.map(h => timelineEvent(h)).map(e => e.by)).toEqual(['', '', '', ''])
+  expect(next.timeline.at(-1)!.text).toBe('note from the lead')
 })
 
 test('T-996: a report whose only findings say "worse than main: none" is OK, and a follow-ups section before OK is OK', () => {
@@ -2280,7 +2259,7 @@ test('T-1368: a checker that hands back "none shown, but unfinished" on its own 
   expect(t.status).toBe('review')
   expect(t.ask).toBe(undefined)
   expect(t.note).toContain('the checker gave no verdict')
-  expect(t.timeline.map(h => h.text)).toContain('try 2: checker gave no verdict (it handed back unfinished)')
+  expect(t.timeline.some(h => h.text.includes('checker gave no verdict (it handed back unfinished)'))).toBe(true)
 })
 
 test("T-1368: a new checker listed by the host before symcc has its id is not stopped as an orphan for the old checker's stop", async () => {
@@ -2380,4 +2359,159 @@ test('T-1435: when checkAgain stops early (task already merged), the claim is re
   await restartCheckers(w.$, [])
   await until(() => !finishing.has('T-1'))
   expect(checkedAnywhere('T-1', 1, Date.now())).toBe(false)
+})
+
+// ---------------- T-1575: one clear timeline line for every change ----------------
+
+/** The timeline lines of T-1 as written (their time is not part of the text). */
+const lineTexts = async (w: ReturnType<typeof world>) => find(await load(w.$), 'T-1')!.timeline.map(h => h.text)
+
+/** T-1 starts its try `n`: to do → worker, as a claim does. */
+const claimTry = (w: ReturnType<typeof world>, n: number) =>
+  change(w.$, b => patchTask(b, 'T-1', { status: 'doing', attempts: n, runs: [...(find(b, 'T-1')!.runs ?? []), { started: ISO }] }, ISO))
+
+/** T-1 as a to-do task on a fresh world. */
+async function todoWorld(checker: boolean, over: Partial<Board> = {}) {
+  const w = world()
+  await saveBoard(w.$, boardWith(checker, { status: 'todo', attempts: 0, runs: [] }, over))
+  return w
+}
+
+test('T-1575: a try that goes worker → checker → queue → tests → merge → done has one line for each change, and one line for each test set', async () => {
+  const w = await todoWorld(true, { test_sets: [{ name: 'code', commands: ['npm test'] }, { name: 'extension', when: ['src/'], commands: ['npm run ext'] }, { name: 'node', when: ['hosts/'], commands: ['npm run node'] }] })
+  const T2 = `${ROOT}/.symcc/worktrees/T-2`
+  let letGo = () => {}
+  w.tests.hold = { cwd: T2, until: new Promise<void>(r => (letGo = r)) }
+  // another task holds the merge line, so T-1 waits its turn in the queue after the checker's OK
+  const t2 = inMergeLine(w.$, 'T-2', async () => void (await w.$.run(['/bin/sh', '-c', 'npm test'], { cwd: T2 })))
+  await until(() => testRuns(w).length === 1)
+  await claimTry(w, 1)
+  const got: TaskEvent[] = []
+  const off = onTaskEvent(es => void got.push(...es))
+  try {
+    await finish(w, async id => {
+      checkerFinished(id, 'OK')
+      await until(() => got.some(e => e.to === 'queue'))
+      letGo()
+      await t2
+    })
+  } finally {
+    off()
+  }
+  expect(await lineTexts(w)).toEqual([
+    'created by the lead because a test',
+    'try 1  to do → worker  · role general',
+    'try 1  worker → checker  · handed back; prep passed',
+    'try 1  checker → queue (place 2)  · checker OK',
+    'try 1  queue → tests',
+    'try 1  tests: code ✓',
+    'try 1  tests: extension ✓',
+    'try 1  tests: node skipped (no hosts/ file changed)',
+    'try 1  tests → merge',
+    `try 1  merge → done  · merged into main (${H1.slice(0, 8)}); tests passed`,
+  ])
+  // the facts of a test-set line are saved as fields, never read back out of the words
+  const sets = find(await load(w.$), 'T-1')!.timeline.filter(h => (h as { set?: string }).set !== undefined)
+  expect(sets.map(h => [h.step, (h as { set?: string }).set, (h as { ok?: boolean }).ok])).toEqual([['tests', 'code', true], ['tests', 'extension', true], ['tests', 'node', undefined]])
+})
+
+test('T-1575: tests that fail send it back to do with the next try named; the next try then clashes with main', async () => {
+  const w = await todoWorld(true)
+  await claimTry(w, 1)
+  w.tests.fails = true
+  await finish(w, async id => checkerFinished(id, 'OK'))
+  w.tests.fails = false
+  w.git.clash = true
+  w.git.dirty = true
+  await claimTry(w, 2)
+  await finish(w, async id => checkerFinished(id, 'OK'), 'ag2')
+  expect(await lineTexts(w)).toEqual([
+    'created by the lead because a test',
+    'try 1  to do → worker  · role general',
+    'try 1  worker → checker  · handed back; prep passed',
+    'try 1  checker → tests  · checker OK',
+    'try 1  tests → to do  · tests failed: `npm test` (exit 1)  · next: try 2 (1 of 2 automatic retries)',
+    'try 2  to do → worker  · role general',
+    'try 2  worker → checker  · handed back; prep passed',
+    'try 2  checker → tests  · checker OK',
+    'try 2  tests → to do  · conflicts with the latest main  · next: try 3 (2 of 2 automatic retries)',
+  ])
+})
+
+test('T-1575: a git command it waits for, the owner allowing it, the checker sending it back, then the merge', async () => {
+  const w = await todoWorld(true)
+  await claimTry(w, 1)
+  await change(w.$, b => patchTask(b, 'T-1', { status: 'waiting', ask: makeAsk('symcc', 'git push?', ISO, { git: { command: 'git push origin x', reason: 'to publish' } }), note: 'waiting for you' }, ISO))
+  await runTool(w.$, 'change', { task: 'T-1', answer: 'Allow' })
+  await claimTry(w, 2)
+  w.git.dirty = true
+  await finish(w, async id => checkerFinished(id, 'src/a.ts:1 breaks on ""'), 'ag2')
+  await claimTry(w, 3)
+  w.git.dirty = true
+  await finish(w, async id => checkerFinished(id, 'OK'), 'ag3')
+  expect(await lineTexts(w)).toEqual([
+    'created by the lead because a test',
+    'try 1  to do → worker  · role general',
+    'try 1  worker → waiting for you (git command)',
+    'try 1  waiting for you (git command) → to do  · you allowed the git command',
+    'try 2  to do → worker  · role general',
+    'try 2  worker → checker  · handed back; prep passed',
+    'try 2  checker → to do  · checker found problems: src/a.ts:1 breaks on ""  · next: try 3 (1 of 2 automatic retries)',
+    'try 3  to do → worker  · role general',
+    'try 3  worker → checker  · handed back; prep passed',
+    'try 3  checker → tests  · checker OK',
+    'try 3  tests → merge',
+    `try 3  merge → done  · merged into main (${H1.slice(0, 8)}); tests passed`,
+  ])
+})
+
+test('T-1575: a lead note leaves only "note from the lead"; a drop and a retry from failed each leave their line; no line has an agent name or a duration, and only to do → worker names the role', async () => {
+  const w = await todoWorld(false)
+  await runTool(w.$, 'change', { task: 'T-1', add_details: 'also update the README' })
+  expect(await lineTexts(w)).toEqual(['created by the lead because a test', 'note from the lead'])
+  await runTool(w.$, 'drop', { task: 'T-1' })
+  await runTool(w.$, 'retry', { task: 'T-1' })
+  await change(w.$, b => patchTask(b, 'T-1', { role: 'refactor', status: 'doing', attempts: 1, runs: [{ started: ISO }] }, ISO))
+  await change(w.$, b => patchTask(b, 'T-1', { status: 'failed' }, ISO))
+  await runTool(w.$, 'retry', { task: 'T-1' })
+  const lines = await lineTexts(w)
+  expect(lines.slice(1)).toEqual([
+    'note from the lead',
+    'try 0  to do → dropped',
+    'try 0  dropped → to do  · brought back from dropped',
+    'try 1  to do → worker  · role refactor',
+    'try 1  worker → failed',
+    'try 1  failed → to do',
+  ])
+  expect(lines.filter(l => /symcc-T-|\bmin\b/.test(l))).toEqual([])
+  expect(lines.filter(l => /\brole\b/.test(l))).toEqual(['try 1  to do → worker  · role refactor'])
+})
+
+
+test('T-1575: pausing the whole board, pausing and resuming a task, and the owner approving each leave their line', async () => {
+  const w = await todoWorld(false)
+  await claimTry(w, 1)
+  S.driving = true
+  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
+  await setBoardMode(w.$, 'paused', 'you')
+  await runTool(w.$, 'pause', { task: 'T-1', reason: 'wait for the design' })
+  await runTool(w.$, 'resume', { task: 'T-1' })
+  expect((await lineTexts(w)).slice(1)).toEqual([
+    'try 1  to do → worker  · role general',
+    'try 1  worker → to do  · you paused the board',
+    'try 1  to do → paused  · paused: wait for the design',
+    'try 1  paused → to do  · resumed after a pause',
+  ])
+  // review → approve: the prep pass goes into the next line, which says who approved
+  const a = world()
+  inRepo(a)
+  await saveBoard(a.$, boardWith(false, { status: 'review', note: 'x', attempts: 1, runs: [{ started: ISO, ended: ISO }] }))
+  await change(a.$, b => patchTask(b, 'T-1', { timeline: withTimeline(find(b, 'T-1')!.timeline, ISO, ['stage', 'try 1  tests → review  · tests passed', { try: 1, step: 'tests', to: 'review' }]) }, ISO))
+  await runTool(a.$, 'approve', { task: 'T-1' })
+  expect((await lineTexts(a)).slice(1)).toEqual([
+    'try 1  tests → review  · tests passed',
+    'try 1  review → tests  · you approved',
+    'try 1  tests → merge',
+    `try 1  merge → done  · you approved; merged into main (${H1.slice(0, 8)})`,
+  ])
 })

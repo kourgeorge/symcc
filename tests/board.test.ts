@@ -1707,7 +1707,7 @@ test('an unknown role is refused with the list of roles; a missing role means ge
   const b2 = patchTask(b, t.id, { role: 'docs' }, T)
   const t2 = parseBoard(JSON.stringify(b2)).tasks[0]!
   expect(t2.role).toBe('docs')
-  expect(tryLabel({ ...t2, attempts: 2 })).toBe('try 2 (role docs)')
+  expect(tryLabel({ ...t2, attempts: 2 })).toBe('try 2')
   expect(boardText(b2)).toContain('x [docs]')
   expect(patchTask(b2, t.id, { role: 'general' }, T).tasks[0]!.role).toBe(undefined)
 })
@@ -3437,8 +3437,8 @@ test('changeLines names the changed fields of a restart, the widened files and t
   expect(changeLines(t, { files: ['hooks/'] }, false)).toEqual([])
   expect(filesWidenedLine(['a'], undefined)).toBe(null)
   expect(ownerAnsweredLine('x'.repeat(1000)).length).toBeLessThan(ANSWER_LINE_CHARS + 30)
-  expect(stoppedLine({ attempts: 3, role: 'tester' }, 'paused')).toBe('try 3 (role tester): stopped: paused')
-  expect(changeLines(t, {}, false, undefined, ' check docs ')).toEqual([['note', 'the lead added a note: “check docs”']])
+  expect(stoppedLine({ attempts: 3, role: 'tester' }, 'paused')).toBe('try 3: stopped: paused')
+  expect(changeLines(t, {}, false, undefined, ' check docs ')).toEqual([['note', 'note from the lead']])
 })
 
 import { addDetailsText, detailsBothRefusal } from '../hooks/board'

@@ -146,7 +146,7 @@ test('(b, c) a worker this copy stopped that stays listed does not keep its task
   const t = w.task('T-1')
   expect(t.status).toBe('todo')
   expect(t.branch).toBe('symcc/T-1')
-  expect(t.timeline.at(-1)?.text).toMatch(/restarted: the old worker has ended/)
+  expect(t.timeline.at(-1)?.text).toBe('try 1  worker → to do  · the old worker has ended')
   // w9 is not messaged again (that would wake it up)
   expect(w.sent).toEqual(['w9'])
   await w.clock.advance(2_000)

@@ -3,7 +3,7 @@
 // throws stop the write. The real flow (finish → checker → queue → test → merge) is in checker.test.ts.
 import { expect } from 'claude-code/testing'
 import type { BoardTask } from '../hooks/board'
-import { phaseEvents, boardEvents, stageLine, withStageTimeline, type TaskEvent } from '../hooks/core/events'
+import { phaseEvents, boardEvents, transitionLine, withTransitionTimeline, type TaskEvent } from '../hooks/core/events'
 import { emitTaskEvents, onTaskEvent } from '../hooks/app/events'
 import { change, load, saveBoard } from '../hooks/app/store'
 import { addTask, emptyBoard, find } from '../hooks/board'
@@ -43,16 +43,21 @@ test('phaseEvents: one event for each kind of change, and none when nothing chan
   expect(phaseEvents(task('review'), task('review'), NOW + 60_000)).toEqual([])
 })
 
-test('boardEvents covers every task of a write; the stage lines go into the timeline once each, as "step" entries', () => {
+test('boardEvents covers every task of a write; each change goes into the timeline once, as one line (prep has none: its pass is in the next line)', () => {
   const before = { tasks: [task('doing'), task('done', { id: 'T-2' })] }
   const after = { tasks: [task('doing', step('prep')), task('todo', { id: 'T-3', attempts: 0 })] }
   const events = boardEvents(before, after, NOW)
   expect(events.map(e => [e.task, e.kind, e.from, e.to])).toEqual([['T-1', 'stage', 'worker', 'prep'], ['T-3', 'created', null, 'todo'], ['T-2', 'removed', 'done', null]])
-  expect(stageLine(ev('stage', 'checker', 'queue', { place: 2 }), {})).toBe('try 1: waits in the merge queue (place 2)')
-  expect(stageLine(ev('stage', 'prep', null), {})).toBe(null)
-  const b = withStageTimeline({ ...emptyBoard(), tasks: after.tasks }, events)
-  expect(b.tasks[0]!.timeline).toEqual([{ at: AT, kind: 'stage', text: 'try 1: prep started', try: 1, step: 'prep' }])
-  expect(b.tasks[1]!.timeline).toEqual([])
+  expect(transitionLine({ try: 1, from: 'checker', to: 'queue (place 2)' })).toBe('try 1  checker → queue (place 2)')
+  expect(transitionLine({ try: 2, from: 'to do', to: 'worker', role: 'refactor', why: 'merges main in first' })).toBe('try 2  to do → worker  · role refactor  · merges main in first')
+  expect(transitionLine({ try: 2, from: 'tests', to: 'to do', why: 'conflicts with the latest main', next: 'try 3 (2 of 2 automatic retries)' })).toBe('try 2  tests → to do  · conflicts with the latest main  · next: try 3 (2 of 2 automatic retries)')
+  // the worker's hand-back (prep) writes no line; the move on to the checker writes one, saying prep passed
+  const prep = withTransitionTimeline({ ...emptyBoard(), tasks: before.tasks }, { ...emptyBoard(), tasks: after.tasks }, events, NOW)
+  expect(prep.tasks[0]!.timeline).toEqual([])
+  const checker = [task('doing', { ...step('checker'), live: { checking: { step: 'checker', at: FRESH } } })]
+  const moved = withTransitionTimeline({ ...emptyBoard(), tasks: after.tasks }, { ...emptyBoard(), tasks: checker }, boardEvents({ tasks: after.tasks }, { tasks: checker }, NOW), NOW)
+  expect(moved.tasks[0]!.timeline).toEqual([{ at: AT, kind: 'stage', text: 'try 1  worker → checker  · handed back; prep passed', try: 1, to: 'checker', step: 'checker' }])
+  expect(prep.tasks[1]!.timeline).toEqual([])
 })
 
 test('a listener that throws never stops the board write; the owner is told once, and the other listeners still get the events', async () => {

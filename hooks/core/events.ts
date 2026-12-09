@@ -1,9 +1,13 @@
 // Task events (T-616): every change of a task's state, stage or wait, worked out by comparing taskPhase before and
 // after a board write. Pure: the app side (hooks/app/events.ts) emits them to its listeners on every board write.
+// T-1575: the same events are the timeline's lines: transitionLine builds the one line of each change (see withTransitionTimeline).
 import type { Board, BoardTask } from './board-file'
-import { type TimelineAdd, withTimeline } from './timeline'
+import { DEFAULT_AUTO_RETRIES } from './board-file'
+import { type TimelineEntry, tryParts } from './timeline'
 import { type PhaseStage, taskPhase } from './phase'
-import { tryLabel } from './roles'
+import { roleOf } from './roles'
+import { CHECKER_ASK_OPTIONS } from './checker'
+import { ellipsis, squash } from './text'
 
 /** What changed: its saved status ('state'), its step ('stage'), what it waits for from the owner ('wait'), or the task came onto or left the board. */
 export type TaskEventKind = 'state' | 'stage' | 'wait' | 'created' | 'removed'
@@ -56,34 +60,173 @@ export function boardEvents(before: Pick<Board, 'tasks'>, after: Pick<Board, 'ta
   return out
 }
 
-/** The timeline words of each check stage a task goes into (the worker's own stage gets no line). */
-export const STAGE_LINE: Partial<Record<PhaseStage, string>> = { prep: 'prep started', checker: 'checker started', queue: 'waits in the merge queue', test: 'tests started', merge: 'merge started' }
-
 /** T-806: the timeline step of each check stage a task goes into. */
 export const STAGE_STEP: Partial<Record<PhaseStage, 'prep' | 'checker' | 'queue' | 'tests' | 'merge'>> = { prep: 'prep', checker: 'checker', queue: 'queue', test: 'tests', merge: 'merge' }
 
-/** "try 1: checker started", "try 1: waits in the merge queue (place 2)": the timeline line of a stage event, or null for one that gets none. */
-export function stageLine(e: TaskEvent, t: Pick<BoardTask, 'role'>): string | null {
-  const words = e.kind === 'stage' && e.to ? STAGE_LINE[e.to as PhaseStage] : undefined
-  if (!words) return null
-  return `${tryLabel({ role: t.role, attempts: e.try })}: ${words}${e.place ? ` (place ${e.place})` : ''}`
+// ---------------- T-1575: the timeline line of each change ----------------
+
+/**
+ * Why task `t` waits for you, in a few words: a question, files, a git command, the files in your way, the target branch
+ * gone, or the checker having sent it back twice.
+ */
+export function waitKind(t: Pick<BoardTask, 'ask' | 'live'>): string {
+  const a = t.ask
+  if (t.live?.merge_wait) return 'your files'
+  if (!a) return 'question'
+  if (a.git) return 'git command'
+  if (a.files?.length) return 'files'
+  if (a.by === 'symcc' && a.options && CHECKER_ASK_OPTIONS.every(o => a.options!.includes(o))) return 'checker sent it back twice'
+  if (a.by === 'symcc' && /^branch .* is gone\b/.test(a.text)) return 'branch gone'
+  return 'question'
 }
 
-/** Board `b` with a 'stage' timeline entry on its task for each stage event in `events` (see stageLine), at the event's time. */
-export function withStageTimeline(b: Board, events: readonly TaskEvent[]): Board {
-  const lines = new Map<string, [string, TimelineAdd][]>()
-  for (const e of events) {
-    const t = b.tasks.find(x => x.id === e.task)
-    const line = t ? stageLine(e, t) : null
-    const step = e.to ? STAGE_STEP[e.to as PhaseStage] : undefined
-    if (line && step) lines.set(e.task, [...(lines.get(e.task) ?? []), [e.at, ['stage', line, { try: e.try, step, ...(e.place ? { place: e.place } : {}) }]]])
+/** The word a task is "at" in the timeline's fixed list: to do, worker, prep, checker, queue, tests, merge, review, waiting for you (...), failed, paused, done, dropped, backlog. */
+export function stateWord(t: BoardTask, nowMs: number): string {
+  const p = savedPhase(t, nowMs)
+  if (p.shown === 'doing') {
+    if (p.stage === 'worker') return p.waitsFor === 'time' ? 'waiting for you (more time)' : 'worker'
+    const words: Record<string, string> = { prep: 'prep', checker: 'checker', queue: 'queue', test: 'tests', merge: 'merge' }
+    return words[p.stage ?? 'worker'] ?? 'worker'
   }
-  if (!lines.size) return b
+  switch (p.state) {
+    case 'todo': return 'to do'
+    case 'waiting': return `waiting for you (${waitKind(t)})`
+    case 'review': return p.waitsFor === 'your-files' ? 'waiting for you (your files)' : 'review'
+    default: return p.state
+  }
+}
+
+/** "you answered: “…”": the saved words of an owner line, in the first person; the rest of a line is as written. */
+function youWords(s: string): string {
+  return s
+    .replace(/^the owner answered\b/, 'you answered')
+    .replace(/^approved by the owner\b/, 'you approved')
+    .replace(/^rejected by the owner\b/, 'you rejected it')
+    .replace(/\bthe owner\b/g, 'you')
+}
+
+/** The short "why" of a line, from the saved facts of the entry that carries it (its result, else its words without the try label). */
+function whyOf(e: TimelineEntry): string {
+  const parts = tryParts(e.text)
+  let body = (parts ? parts[2] : e.text.replace(/^try \d+\s{2}/, '')).trim()
+  if (e.result) body = e.result
+  else if (/ → /.test(body) && e.kind !== 'answer') body = body.slice(body.lastIndexOf(' → ') + 3)
+  // a failed test run: the command and its exit code, not its output
+  body = body.replace(/^(tests failed: .*? \(exit \d+\))\..*$/s, '$1')
+  // the checks passed and the task waits for review: the tests passed (what else was said stays)
+  const passed = /^checks passed(?:, but ([^;]*?))?(?:;|$)(.*?)ready for review, nothing merged yet(.*)$/s.exec(body)
+  if (passed) return ellipsis(squash(`tests passed${passed[1] ? `, but ${passed[1]}` : ''}${passed[3]!.replace(/^\s*(\([^)]*\))?;?\s*/, '') ? `; ${passed[3]!.replace(/^\s*(\([^)]*\))?;?\s*/, '')}` : ''}`), 160)
+  if (e.kind === 'checker-ok') return 'checker OK'
+  if (e.kind === 'checker-problems') return `checker found problems: ${e.problems?.[0] ?? body.replace(/^checker:?\s*(found problems:?)?\s*/i, '')}`
+  if (e.kind === 'git-allowed') return 'you allowed the git command'
+  if (e.kind === 'git-refused') return "you didn't allow the git command"
+  if (e.kind === 'files-widened') return 'you allowed the files'
+  if (e.kind === 'files-refused') return "you didn't allow the files"
+  if (e.kind === 'merged' && e.how === 'approved') return `you approved; ${body.replace(/;\s*approved by the owner/, '')}`
+  return ellipsis(squash(youWords(body.replace(/^(stopped|restarted):\s*/, '').replace(/^checker:?\s*/, 'checker '))), 160)
+}
+
+/** The kinds of entry a write may add that are no change of state, stage or wait: they stay as they are. */
+const NOT_A_CHANGE = new Set(['created', 'note', 'files-widened', 'waits-changed', 'project', 'merge-into'])
+
+/** The words of the check stages: a task goes back to the worker's word from them only when a check starts again. */
+const CHECK_WORDS = ['checker', 'queue', 'tests', 'merge']
+
+/** The kinds of a checker's verdict line: written on their own just before the task moves on. */
+const VERDICTS = new Set(['checker', 'checker-ok', 'checker-problems'])
+
+/** An entry is the line of a test set (it has the set's name) or one of the kinds that stay. */
+const stays = (e: TimelineEntry, allowed = false) => (NOT_A_CHANGE.has(e.kind) && !(allowed && e.kind === 'files-widened')) || e.set !== undefined
+
+/** A plain stage or step line: the words only (a step that carries the minutes the owner gave, or a time fact, is not plain). */
+const plain = (e: TimelineEntry) => (e.kind === 'stage' || e.kind === 'step') && e.more === undefined && e.time === undefined
+
+/** The entry that carries a change's facts: the last one that is not a plain stage or step line. */
+const carrier = (es: readonly TimelineEntry[]) => es.findLast(e => !plain(e))
+
+/**
+ * The timeline line of one change of a task, without its time: "try 2  tests → to do  · tests failed: `x` (exit 1)  · next: try 3
+ * (1 of 2 automatic retries)". `from` and `to` come from the fixed list of words (see stateWord); the role is named only
+ * on to do → worker; the next part is shown only when it isn't obvious.
+ */
+export function transitionLine(o: { try: number; from: string; to: string; why?: string; next?: string; role?: string }): string {
+  const role = o.from === 'to do' && o.to === 'worker' ? `role ${o.role ?? 'general'}` : ''
+  return [`try ${o.try}  ${o.from} → ${o.to}`, ...[role, o.why ?? ''].filter(Boolean), ...(o.next ? [`next: ${o.next}`] : [])].join('  · ')
+}
+
+/** "try 3 (1 of 2 automatic retries)": what comes next when a task goes back to to do on its own after a failed check; '' when it doesn't. */
+function retryNext(b: Pick<Board, 'auto_retries'>, t: BoardTask): string {
+  const max = b.auto_retries ?? DEFAULT_AUTO_RETRIES
+  const used = Number(t.test_tries ?? 0)
+  return t.status === 'todo' && used > 0 ? `try ${Number(t.attempts) + 1} (${used} of ${max} automatic retries)` : ''
+}
+
+/**
+ * Board `after` with one timeline line for each change of a task between `before` and `after` (T-1575): from its events
+ * (state, stage, wait) and the entries the same write added. The entries that carry facts (a checker's verdict, a try's
+ * result, the owner's answer, ...) become the change's line, keeping their kind and facts; their words are built here, so every
+ * board draws the same line. A plain stage or step line written by a code path is replaced; a change with no entry gets a
+ * plain one. The test sets get their own line (no arrow); the lead's notes stay as they are. Prep has no line of its own
+ * (its pass goes into the next line's why); a change that goes nowhere else (same word) writes nothing.
+ */
+export function withTransitionTimeline(before: Board, after: Board, events: readonly TaskEvent[], nowMs: number): Board {
+  const changed = new Set(events.filter(e => e.kind === 'state' || e.kind === 'stage' || e.kind === 'wait').map(e => e.task))
+  if (!changed.size) return after
+  const old = new Map(before.tasks.map(t => [t.id, t]))
+  const at = new Date(nowMs).toISOString()
   return {
-    ...b,
-    tasks: b.tasks.map(t => {
-      const adds = lines.get(t.id)
-      return adds ? { ...t, timeline: adds.reduce((h, [at, add]) => withTimeline(h, at, add), t.timeline) } : t
+    ...after,
+    tasks: after.tasks.map(t => {
+      const b = old.get(t.id)
+      if (!b || !changed.has(t.id)) return t
+      if (t.timeline.length < b.timeline.length) return t
+      const was = b.timeline as TimelineEntry[]
+      // a checker's verdict written just before its task moves on (its own write) is part of that move's line
+      const tail = was.at(-1)
+      const pending = tail && !tail.to && VERDICTS.has(tail.kind) && tail.try === (Number(t.attempts) || 0) ? tail : undefined
+      const kept = pending ? was.slice(0, -1) : was
+      const fresh = [...(pending ? [pending] : []), ...(t.timeline as TimelineEntry[]).slice(was.length)]
+      let fromW = stateWord(b, nowMs)
+      // the owner allowing the files a task waits for is that wait's end, not a plain change of its files
+      const allowed = fromW === 'waiting for you (files)'
+      const lines = fresh.filter(e => stays(e, allowed))
+      const moving = fresh.filter(e => !stays(e, allowed))
+      const toW = stateWord(t, nowMs)
+      const last = [...was].reverse().find(e => e.to !== undefined)
+      if (toW === fromW) return t
+      if (toW === 'prep') return { ...t, timeline: [...kept, ...lines, ...moving.filter(e => !plain(e))] }
+      // prep passed on its own: the line says where the task was before it, and that prep passed
+      const afterPrep = fromW === 'prep' && !['to do', 'failed', 'paused', 'dropped', 'backlog'].includes(toW) && !toW.startsWith('waiting for you')
+      let why = ''
+      if (afterPrep) {
+        fromW = last?.to ?? 'worker'
+        why = fromW === 'worker' ? 'handed back; prep passed' : fromW === 'review' ? 'you approved' : ''
+      }
+      const c = carrier(moving)
+      // the worker's own question or request: prep never ran, so the task leaves the worker
+      if (fromW === 'prep' && c?.kind === 'asked' && c.by === 'worker') fromW = 'worker'
+      const step = (c?.step ?? (toW === 'worker' ? 'worker-start' : ({ checker: 'checker', queue: 'queue', tests: 'tests', merge: 'merge' } as Record<string, string>)[toW])) as TimelineEntry['step']
+      const place = events.find(e => e.task === t.id && e.kind === 'stage' && e.place)?.place
+      const to = toW === 'queue' && place ? `queue (place ${place})` : toW
+      // a checker's problems are the why (its first problem), whichever line carries the try's result
+      const found = moving.find(e => e.kind === 'checker-problems')
+      const upToDate = moving.find(e => e.kind === 'stage' && /^try \d+[:\s]\s*brought up to date/.test(e.text))
+      const merges = toW === 'worker' && fromW === 'to do' && t.runs?.at(-1)?.merge_main ? 'merges main in first' : ''
+      const reason = found ? whyOf(found) : c ? whyOf(c) : [merges, upToDate ? whyOf(upToDate) : ''].filter(Boolean).join('; ')
+      if (why === 'you approved' && reason.startsWith('you approved')) why = ''
+      const noVerdict = c?.kind === 'checker'
+      const next = toW === 'to do' && fromW !== 'backlog' && c ? retryNext(after, t) : toW.includes('checker sent it back twice') ? `you pick ${(t.ask?.options ?? []).join(' / ')}` : noVerdict ? 'tests, then your review' : ''
+      // the try the change ends (a hand-over gives the number back, so the saved one is the try before)
+      const tryNo = (fromW === 'to do' ? Number(t.attempts) : Number(b.attempts)) || 0
+      const text = transitionLine({ try: tryNo, from: fromW, to, why: [why, reason].filter(Boolean).join('; '), role: roleOf(t), ...(next ? { next } : {}) })
+      // back where the last line put it (a checker that was stopped and starts again): no change of state, no arrow
+      if (fromW === toW) return { ...t, timeline: [...kept, ...lines, ...moving.filter(e => !plain(e))] }
+      // a check that starts again from the worker's word is the same stage, not a change
+      if (toW === 'worker' && CHECK_WORDS.includes(fromW)) return { ...t, timeline: [...kept, ...lines, ...(c ? [{ ...c, text: `try ${tryNo}  ${fromW}: ${reason}`, to: fromW, at }] : [])] }
+      const entry: TimelineEntry = c
+        ? { ...c, ...(found?.problems && !c.problems ? { problems: found.problems } : {}), ...(!c.result && reason ? { result: reason } : {}), text, to: toW, ...(step && c.kind !== 'step' ? { step } : {}), ...(place ? { place } : {}), try: tryNo }
+        : { at, kind: 'stage', text, try: tryNo, to: toW, ...(step ? { step } : {}), ...(place ? { place } : {}) }
+      return { ...t, timeline: [...kept, ...lines, { ...entry, at }] }
     }),
   }
 }
