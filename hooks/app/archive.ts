@@ -48,7 +48,17 @@ export async function readArchiveFile(host: Host, root: string = S.root): Promis
  * files, when not given), the task keys in the parts files and the T-<n> that report file names start with.
  */
 export async function nextIdFree(host: Host, root: string, archived?: string[]): Promise<number> {
-  const ids = [...(archived ?? (await readArchiveFile(host, root).catch(() => null))?.archive.tasks.map(t => t.id) ?? [])]
+  const ids: string[] = [...(archived ?? [])]
+  if (!archived) {
+    // a broken archive file is skipped; the ids in the other files still count
+    const base = `${root}/${S.N.archiveFile}`
+    for (let i = 0; i < MOST_ARCHIVE_FILES; i++) {
+      const file = archiveChunkFile(base, i)
+      if (!(await host.fs.exists(file).catch(() => false))) break
+      const text = await readWhole(host, file).catch(() => '')
+      ids.push(...readArchive(text).archive.tasks.map(t => t.id))
+    }
+  }
   const names = async (dir: string) => (await host.fs.list(`${root}/${S.N.dir}/${dir}`).catch(() => [])).map(e => e.name)
   for (const name of await names('tasks')) {
     if (!/^T-\d+\.json$/.test(name)) continue
