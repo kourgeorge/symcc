@@ -7,6 +7,8 @@ import * as toolsFile from '../hooks/app/tools'
 import * as manualFile from '../hooks/app/manual'
 import { manual, MANUAL, leadGuide } from '../hooks/app/manual'
 import { ALL_FEATURES } from '../hooks/host'
+import { createdWithLine } from '../hooks/core/commits'
+import { S } from '../hooks/app/state'
 import { SCOUT_EDIT_FIELDS } from '../hooks/core/commands'
 
 test('/symcc-help lead names every lead tool and every setting', () => {
@@ -14,6 +16,12 @@ test('/symcc-help lead names every lead tool and every setting', () => {
   for (const t of TOOLS()) expect(text).toContain(t.name)
   for (const s of SETTINGS) expect(text).toContain(s.name)
   expect(text).toContain('scouts · roles · kinds · orgmem · stats · setup_git')
+})
+
+test('T-1580: the lead guide says to end a pull request with the symcc line, not Claude Code\'s', () => {
+  const text = leadGuide()
+  expect(text).toContain(createdWithLine(S.N.name))
+  expect(text).toContain('instead of the default "Generated with" line the coding tool adds')
 })
 
 test('T-765: the OpenCode lead help lists open_on_start, as its board opens by itself (T-756)', () => {

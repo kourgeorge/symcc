@@ -7,7 +7,7 @@
 // archive.json is split the same way, by size (archiveChunks): archive.json, archive-2.json, ... each kept under
 // ARCHIVE_FILE_BYTES. Every function here is pure; app/store.ts and app/archive.ts read and write the files.
 import type { SymccStatus } from '../../types'
-import { type Board, type BoardTask, isFinished } from './board-file'
+import { type Board, type BoardTask, idNumber, isFinished } from './board-file'
 import { isObj } from './text'
 
 /** The folder (inside the data folder) that holds the finished tasks' parts files. */
@@ -39,11 +39,9 @@ export function partsFileOf(id: string): string {
 
 /** A parts file's text: one line, the ids in order. */
 export function partsText(tasks: Record<string, Record<string, unknown>>): string {
-  const ids = Object.keys(tasks).sort((a, b) => idNum(a) - idNum(b) || a.localeCompare(b))
+  const ids = Object.keys(tasks).sort((a, b) => idNumber(a) - idNumber(b) || a.localeCompare(b))
   return JSON.stringify({ version: 1, tasks: Object.fromEntries(ids.map(id => [id, tasks[id]])) }) + '\n'
 }
-
-const idNum = (id: string) => Number(/^T-(\d+)$/.exec(id)?.[1] ?? Number.MAX_SAFE_INTEGER)
 
 /** A parts file's text read: its tasks' parts, or `broken` (the reason) when it is not a parts file. */
 export function readParts(text: string): { tasks: Record<string, Record<string, unknown>>; broken?: string } {
