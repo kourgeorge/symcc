@@ -5,9 +5,10 @@
 // types/), each from the file the hosts import it from, one line per file, files and names sorted
 // (T-798: hooks/opencode/board-view.ts re-exports its parts, board-view-band.ts and the others, so their names come from it).
 // Brought up to date in T-1556. The Claude Code host (hooks/claude/, hooks/register.tsx; T-1559), the Node host
-// (hosts/node/), the Copilot CLI host (hooks/copilot/; T-1557) and the VS Code/Cursor host outside its extension/
-// (T-1560) import the engine only through this file (tests/engine-names.mjs fails otherwise); the other hosts still
-// import those files directly. No engine file may import this file (that would make an import loop).
+// (hosts/node/), the Copilot CLI host (hooks/copilot/; T-1557), the OpenCode host (hooks/opencode/ but board-view.ts
+// and its parts, opencode/; T-1558) and the VS Code/Cursor host outside its extension/ (T-1560) import the engine only
+// through this file (tests/engine-names.mjs fails otherwise). No engine file may import this file (that would make an
+// import loop).
 // The list may lag behind the hosts (T-645): a host starting or stopping to use an engine name needs no edit here.
 // tests/engine-names.mjs (run by tests/host-free.sh) only prints the differences as notes; refresh this list from
 // them. tests/engine.test.ts checks each value is the same as in its source file. A name the hosts take from two files

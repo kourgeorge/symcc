@@ -1,10 +1,8 @@
 // The drawing half of symcc's OpenCode TUI part (T-815, split from tui.ts): the Tui* types (OpenCode's tui Context as
 // far as symcc uses it, the runtime, the deps, the shared panel state), the theme colors and the helpers that turn
 // board-view.ts's lines into OpenTUI elements, and where the view file is read from. tui.ts re-exports all of it.
-import { DEFAULT_NAME, dataDir } from '../name'
-import { VIEW_FILE, parseViewFile, type DefDraft, type ApproveSent, type ViewFile, type Line, type PanelAction, type PanelHit, type PanelKey, type PanelGroup, type PanelTab, type PanelDraw, type PanelChoice } from './board-view'
-import type { ReportPick } from '../core/task-sections'
-import type { TodayRange } from '../core/live-today'
+import { DEFAULT_NAME, dataDir, VIEW_FILE, parseViewFile, type DefDraft, type ApproveSent, type ViewFile, type Line, type PanelAction, type PanelHit, type PanelKey, type PanelGroup, type PanelTab, type PanelDraw, type PanelChoice } from '../engine'
+import type { ReportPick, TodayRange } from '../engine'
 
 /** A node of OpenTUI's Solid renderer (a box or a text). */
 export type TuiNode = unknown

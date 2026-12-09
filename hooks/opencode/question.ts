@@ -4,8 +4,8 @@
 // into the task). An answer on the board ends the form: the wrapper runs OpenCode's own tool with a signal of its own and
 // aborts it, which cancels the open form (OpenCode removes it from the chat and the call ends); the lead's tool result
 // is then the board's answer, in the full shape the built-in tool declares ({ output, content, metadata }).
-import type { Host } from '../host'
-import { popupCall } from '../app/questions'
+import type { Host } from '../engine'
+import { popupCall } from '../engine'
 import type { OcEditableTool, OcToolContext, OcToolResult } from './ctx'
 
 /** The texts of a call's questions (`questions[].question`), in order ('' for one without a text). */

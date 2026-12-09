@@ -7,19 +7,13 @@
 // and so do the roles and task types (T-562: the TUI's Roles and Task types pages under Settings list them), org-mem's notes (T-619: its Organizational memory page) and each task in review's changed files (T-580: the TUI runs no git).
 // The panel's own values (which task, tab and scout are
 // open) stay in the TUI; the server side keeps them in memory only, as their start values for symcc's logic.
-import type { SymccView } from '../../types'
-import type { Host, PanelValues } from '../host'
-import { type PaneView, S, saveProblem } from '../app/state'
-import { safeWrite } from '../app/store'
-import { loadScoutResults } from '../app/scouts'
-import { parseScoutRuns, safeScoutFile, scoutRunsFile, scoutRunTasks, mergeRoles, mergeKinds, intoOf, isAnswered, type BoardTask } from '../board'
-import { changedFiles, mergedChanges } from '../app/changes'
-import { hasMergedChanges } from '../core/board-file'
-import { roleLists, roleFileDay } from '../app/roles'
-import { kindLists } from '../app/kinds'
-import { orgMemNow } from '../app/org-mem'
-import { viewTask } from '../core/board-parts'
-import { VIEW_FILE, VIEW_RUNS_KEPT, viewFileText, viewDefs, type ViewFile, type ScoutRuns, type ViewDef, type ViewChanges } from './board-view'
+import type { SymccView, Host, PanelValues } from '../engine'
+import {
+  type PaneView, S, saveProblem, safeWrite, loadScoutResults,
+  parseScoutRuns, safeScoutFile, scoutRunsFile, scoutRunTasks, mergeRoles, mergeKinds, intoOf, isAnswered, type BoardTask,
+  changedFiles, mergedChanges, hasMergedChanges, roleLists, roleFileDay, kindLists, orgMemNow, viewTask,
+  VIEW_FILE, VIEW_RUNS_KEPT, viewFileText, viewDefs, type ViewFile, type ScoutRuns, type ViewDef, type ViewChanges,
+} from '../engine'
 
 /** The empty view, as a panel starts with. */
 const emptyView = (): SymccView => ({ tasks: [], working: [], scouts: [], mode: 'auto' })
