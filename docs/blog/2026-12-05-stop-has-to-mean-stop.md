@@ -49,6 +49,8 @@ So it looked just like an injection. The checker did what it was trained to do.
 
 **T-1433 and T-1435** keep a second plugin copy from starting another checker on the same try. One record for the whole process, per task try (`checkingTries` and `checkedAnywhere`), says a checker is already on it.
 
+![Two lanes compare 4 December with now. On 4 December, plugin copy 1 started checker B, copy 2 did not know B and refused its tools with a stop text, B took the text for an injection and finished its review, and copy 1 counted B's answer as ok. Now, one record means no second checker on the same try, the stop names the task and the role, the host ends the session, and a late answer is never counted in any copy.](stop-incident.svg)
+
 To be honest about the cause: we think it was one plugin copy per folder, all in the same OpenCode process. That is likely, not proven.
 
 ## The lesson
@@ -62,6 +64,8 @@ A message the agent reads is a request. The agent may weigh it, doubt it, or ign
 | A message in a tool result | No | No |
 | A line in the starting prompt | Partly | No |
 | A host stop (TaskStop, interrupt, kill) | No trust needed | Yes |
+
+![Three ways to tell an agent to stop. A message in a tool result looks like an injection, so the agent may ignore it and go on. A line in the starting prompt is partly trusted, so it helps the agent end on its own. A host stop, such as TaskStop, interrupt or a kill, needs no trust: the host ends the session.](stop-paths.svg)
 
 The prompt line still helps an agent end on its own. But the host stop is what makes "stop" mean stop.
 

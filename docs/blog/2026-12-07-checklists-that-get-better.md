@@ -26,6 +26,8 @@ After a task, symcc already asks each worker and checker for notes for org-mem (
 
 The lead skips most of them. For one worth keeping, it asks you: Apply or Skip. It asks one at a time, and names the role, the line before and after, and the task that suggested it and why ([hooks/app/manual.ts](../../hooks/app/manual.ts)).
 
+![A role's checklist gets better in a loop of four steps. An agent suggests one line to add, replace or remove; the lead skips most and asks you about one worth keeping; you choose Apply or Skip, one at a time; and an applied edit becomes one commit in .symcc/roles. Then every prompt for that role reads the new checklist. A checklist has at most 15 non-blank lines, and git -C .symcc/roles log shows every change.](checklist-loop.svg)
+
 Why one line at a time? Because whole rewrites wear away detail. The ACE paper calls this "context collapse, where iterative rewriting erodes details over time", and keeps knowledge with "structured, incremental updates" ([arXiv 2510.04618](https://arxiv.org/abs/2510.04618)).
 
 ## Every edit is a commit

@@ -47,6 +47,8 @@ symcc covers the pre-merge half of a factory. Among the tools the guide names, t
 
 **What symcc does.** The board is a plain file, `.symcc/board.json`. There is "no link to an issue tracker" ([how it works](../how-it-works.md#the-parts-and-their-names)). Merges are local, and a worker's git refuses `push`, `fetch`, `pull` and remotes ([a worker's git](../tasks.md#a-workers-git)). symcc's own git setup and merges never push.
 
+![Two lanes compare where a factory keeps its work. In most factories it lives on GitHub: the task is an issue or a pull request, the worker's branch is pushed, GitHub CI and reviews are the gate, and the merge happens on GitHub. In symcc it stays on your laptop: the task is in .symcc/board.json, the worker has its own worktree and never pushes, your tests and the checker are the gate, and the merge is local and never pushed.](local-vs-github.svg)
+
 That is a trade-off, not a bug:
 
 | | Kept on GitHub | symcc (local) |

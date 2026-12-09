@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 330" role="img" aria-label="How a role's checklist gets better, as a loop of four steps. After a task, an agent suggests one line: add, replace or remove. The lead skips most suggestions and asks you about one worth keeping. You choose Apply or Skip. An applied edit becomes one commit in the .symcc/roles git repo. Then every prompt for that role reads the new checklist, and the loop starts again. A checklist stays short: at most 15 non-blank lines.">
+<title>A checklist that gets better: suggest, ask, approve, commit</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#5b6b84"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #4a5058; font-size: 14px; }
+.m { font-family: ui-monospace, Menlo, Consolas, monospace; fill: #4a5058; font-size: 13px; }
+.g { font-size: 14px; fill: #6b7280; }
+.k { font-size: 13px; fill: #4a5058; }
+.b { fill: #e8f3ef; stroke: #1f7a66; stroke-width: 1.5; }
+.n { fill: #f1f2f4; stroke: #9aa1ab; stroke-width: 1.5; }
+.l { fill: none; stroke: #5b6b84; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="328" rx="20" fill="#fbfbf9" stroke="#d9dce1" stroke-width="2"/>
+
+<rect class="n" x="25" y="50" width="150" height="110" rx="12"/>
+<text x="100" y="82" text-anchor="middle" class="t">Agent</text>
+<text x="100" y="104" text-anchor="middle" class="s">suggests one line:</text>
+<text x="100" y="124" text-anchor="middle" class="s">add, replace</text>
+<text x="100" y="144" text-anchor="middle" class="s">or remove</text>
+<path class="l" d="M175 105 L202 105" marker-end="url(#a)"/>
+<rect class="n" x="205" y="50" width="150" height="110" rx="12"/>
+<text x="280" y="82" text-anchor="middle" class="t">Lead</text>
+<text x="280" y="104" text-anchor="middle" class="s">skips most;</text>
+<text x="280" y="124" text-anchor="middle" class="s">asks you about</text>
+<text x="280" y="144" text-anchor="middle" class="s">one worth keeping</text>
+<path class="l" d="M355 105 L382 105" marker-end="url(#a)"/>
+<rect class="b" x="385" y="50" width="150" height="110" rx="12"/>
+<text x="460" y="82" text-anchor="middle" class="t">You</text>
+<text x="460" y="104" text-anchor="middle" class="s">Apply or Skip,</text>
+<text x="460" y="124" text-anchor="middle" class="s">one at a time</text>
+<path class="l" d="M535 105 L562 105" marker-end="url(#a)"/>
+<rect class="b" x="565" y="50" width="150" height="110" rx="12"/>
+<text x="640" y="82" text-anchor="middle" class="t">Git</text>
+<text x="640" y="104" text-anchor="middle" class="s">one commit in</text>
+<text x="640" y="124" text-anchor="middle" class="m">.symcc/roles</text>
+
+<!-- back to the start -->
+<path class="l" d="M640 160 L640 222 Q640 236 626 236 L114 236 Q100 236 100 222 L100 163" marker-end="url(#a)"/>
+<text x="370" y="226" text-anchor="middle" class="k">every prompt for that role reads the new checklist</text>
+
+<text x="370" y="280" text-anchor="middle" class="g">At most 15 non-blank lines: replace or merge, don't pile up.</text>
+<text x="370" y="302" text-anchor="middle" class="g">See every change: git -C .symcc/roles log</text>
+</svg>

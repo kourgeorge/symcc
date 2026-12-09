@@ -22,6 +22,8 @@ symcc picks the model **per role, not per task**. The lead picks each task's rol
 - **A scout** file can say `model:` too ([Scouts](../scouts.md)). `/symcc-scout <name> model <model|none>` changes it; `none` clears it, so the scout uses the default model ([reference](../reference.md)).
 - **The checker** takes its model from the `checker` role ([clients](../clients.md#how-workers-run-in-opencode)).
 
+![How a job gets its model, in three columns: the job, its role or file, and the model. Fixing a typo gets the docs role, which says model: sonnet, so it runs on sonnet. Redesigning a module gets the general role, which has no model line, so it runs on the default model. Checking a change uses the checker role's model line, and a scout uses the model line in its own scout file.](model-per-role.svg)
+
 To see what it costs, `/symcc-stats` shows average tokens by role and the tokens of each scout. It shows **no dollars**, because symcc doesn't know your model's prices ([running on its own](../running-on-its-own.md)).
 
 ## What each host does with that line

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 380" role="img" aria-label="Three ways to tell an agent to stop, and what happens. A message in a tool result looks like a prompt injection to the agent, so it may ignore it, and the agent goes on. A line in the starting prompt is partly trusted, so it helps the agent end on its own. A host stop, such as TaskStop in Claude Code, interrupt in OpenCode or a kill in the Node host, needs no trust at all: the session ends.">
+<title>Three ways to say stop: a message, a prompt line, a host stop</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#5b6b84"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #4a5058; font-size: 14px; }
+.g { font-size: 14px; fill: #6b7280; }
+.h { font-size: 16px; font-weight: 700; fill: #1f7a66; }
+.b { fill: #e8f3ef; stroke: #1f7a66; stroke-width: 1.5; }
+.n { fill: #f1f2f4; stroke: #9aa1ab; stroke-width: 1.5; }
+.w { fill: #fbeee8; stroke: #c2603f; stroke-width: 1.5; }
+.l { fill: none; stroke: #5b6b84; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="378" rx="20" fill="#fbfbf9" stroke="#d9dce1" stroke-width="2"/>
+
+<text x="135" y="46" text-anchor="middle" class="h">How symcc says stop</text>
+<text x="380" y="46" text-anchor="middle" class="h">What the agent thinks</text>
+<text x="615" y="46" text-anchor="middle" class="h">What happens</text>
+
+<!-- row 1: tool message -->
+<rect class="w" x="30" y="64" width="210" height="72" rx="12"/>
+<text x="135" y="94" text-anchor="middle" class="t">A message</text>
+<text x="135" y="116" text-anchor="middle" class="s">in a tool result</text>
+<path class="l" d="M240 100 L277 100" marker-end="url(#a)"/>
+<rect class="w" x="280" y="64" width="200" height="72" rx="12"/>
+<text x="380" y="94" text-anchor="middle" class="t">"An injection?"</text>
+<text x="380" y="116" text-anchor="middle" class="s">may ignore it</text>
+<path class="l" d="M480 100 L517 100" marker-end="url(#a)"/>
+<rect class="w" x="520" y="64" width="190" height="72" rx="12"/>
+<text x="615" y="94" text-anchor="middle" class="t">It may go on</text>
+<text x="615" y="116" text-anchor="middle" class="s">a request, not a stop</text>
+
+<!-- row 2: prompt line -->
+<rect class="n" x="30" y="156" width="210" height="72" rx="12"/>
+<text x="135" y="186" text-anchor="middle" class="t">A line in the</text>
+<text x="135" y="208" text-anchor="middle" class="t">starting prompt</text>
+<path class="l" d="M240 192 L277 192" marker-end="url(#a)"/>
+<rect class="n" x="280" y="156" width="200" height="72" rx="12"/>
+<text x="380" y="186" text-anchor="middle" class="t">Partly trusts it</text>
+<text x="380" y="208" text-anchor="middle" class="s">"this refusal is real"</text>
+<path class="l" d="M480 192 L517 192" marker-end="url(#a)"/>
+<rect class="n" x="520" y="156" width="190" height="72" rx="12"/>
+<text x="615" y="186" text-anchor="middle" class="t">Helps it end</text>
+<text x="615" y="208" text-anchor="middle" class="s">on its own</text>
+
+<!-- row 3: host stop -->
+<rect class="b" x="30" y="248" width="210" height="72" rx="12"/>
+<text x="135" y="278" text-anchor="middle" class="t">A host stop</text>
+<text x="135" y="300" text-anchor="middle" class="s">TaskStop, interrupt, kill</text>
+<path class="l" d="M240 284 L277 284" marker-end="url(#a)"/>
+<rect class="b" x="280" y="248" width="200" height="72" rx="12"/>
+<text x="380" y="278" text-anchor="middle" class="t">No trust needed</text>
+<text x="380" y="300" text-anchor="middle" class="s">it isn't asked</text>
+<path class="l" d="M480 284 L517 284" marker-end="url(#a)"/>
+<rect class="b" x="520" y="248" width="190" height="72" rx="12"/>
+<text x="615" y="278" text-anchor="middle" class="t">The session ends</text>
+<text x="615" y="300" text-anchor="middle" class="s">enforced by the host</text>
+
+<text x="370" y="356" text-anchor="middle" class="g">Don't ask an agent to obey a stop when the host can end it.</text>
+</svg>

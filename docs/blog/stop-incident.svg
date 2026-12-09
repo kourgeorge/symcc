@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 410" role="img" aria-label="Two lanes compare what happened on 4 December with what symcc does now. On 4 December: plugin copy 1 started checker B; plugin copy 2 did not know B and refused its tool calls with a stop text; B took the text for an injection and finished its review; and copy 1 counted B's answer as an ok verdict. Now: one record for the whole process means no second checker on the same try; the stop text names the task and the role; the host really ends the session; and a stopped agent's late answer is never counted.">
+<title>The stop that was ignored, and what changed</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#5b6b84"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #4a5058; font-size: 14px; }
+.h { font-size: 16px; font-weight: 700; fill: #1f7a66; }
+.hw { font-size: 16px; font-weight: 700; fill: #b4532f; }
+.b { fill: #e8f3ef; stroke: #1f7a66; stroke-width: 1.5; }
+.w { fill: #fbeee8; stroke: #c2603f; stroke-width: 1.5; }
+.l { fill: none; stroke: #5b6b84; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="408" rx="20" fill="#fbfbf9" stroke="#d9dce1" stroke-width="2"/>
+
+<!-- 4 December -->
+<text x="25" y="48" class="hw">4 December: the stop was only a message</text>
+<rect class="w" x="25" y="66" width="150" height="110" rx="12"/>
+<text x="100" y="98" text-anchor="middle" class="t">Copy 1</text>
+<text x="100" y="120" text-anchor="middle" class="s">starts</text>
+<text x="100" y="140" text-anchor="middle" class="s">checker B</text>
+<path class="l" d="M175 121 L202 121" marker-end="url(#a)"/>
+<rect class="w" x="205" y="66" width="150" height="110" rx="12"/>
+<text x="280" y="98" text-anchor="middle" class="t">Copy 2</text>
+<text x="280" y="120" text-anchor="middle" class="s">doesn't know B,</text>
+<text x="280" y="140" text-anchor="middle" class="s">refuses its tools</text>
+<text x="280" y="160" text-anchor="middle" class="s">with a stop text</text>
+<path class="l" d="M355 121 L382 121" marker-end="url(#a)"/>
+<rect class="w" x="385" y="66" width="150" height="110" rx="12"/>
+<text x="460" y="98" text-anchor="middle" class="t">Checker B</text>
+<text x="460" y="120" text-anchor="middle" class="s">"an injection",</text>
+<text x="460" y="140" text-anchor="middle" class="s">finishes</text>
+<text x="460" y="160" text-anchor="middle" class="s">the review</text>
+<path class="l" d="M535 121 L562 121" marker-end="url(#a)"/>
+<rect class="w" x="565" y="66" width="150" height="110" rx="12"/>
+<text x="640" y="98" text-anchor="middle" class="t">Copy 1</text>
+<text x="640" y="120" text-anchor="middle" class="s">counts B's</text>
+<text x="640" y="140" text-anchor="middle" class="s">answer as "ok"</text>
+
+<!-- now -->
+<text x="25" y="234" class="h">Now: T-1432, T-1433 and T-1435</text>
+<rect class="b" x="25" y="252" width="150" height="110" rx="12"/>
+<text x="100" y="284" text-anchor="middle" class="t">One record</text>
+<text x="100" y="306" text-anchor="middle" class="s">no second</text>
+<text x="100" y="326" text-anchor="middle" class="s">checker on</text>
+<text x="100" y="346" text-anchor="middle" class="s">the same try</text>
+<path class="l" d="M175 307 L202 307" marker-end="url(#a)"/>
+<rect class="b" x="205" y="252" width="150" height="110" rx="12"/>
+<text x="280" y="284" text-anchor="middle" class="t">Clear stop</text>
+<text x="280" y="306" text-anchor="middle" class="s">names the task</text>
+<text x="280" y="326" text-anchor="middle" class="s">and the role</text>
+<path class="l" d="M355 307 L382 307" marker-end="url(#a)"/>
+<rect class="b" x="385" y="252" width="150" height="110" rx="12"/>
+<text x="460" y="284" text-anchor="middle" class="t">Host ends it</text>
+<text x="460" y="306" text-anchor="middle" class="s">TaskStop,</text>
+<text x="460" y="326" text-anchor="middle" class="s">interrupt, kill</text>
+<path class="l" d="M535 307 L562 307" marker-end="url(#a)"/>
+<rect class="b" x="565" y="252" width="150" height="110" rx="12"/>
+<text x="640" y="284" text-anchor="middle" class="t">Late answer</text>
+<text x="640" y="306" text-anchor="middle" class="s">never counted,</text>
+<text x="640" y="326" text-anchor="middle" class="s">in any copy</text>
+</svg>
