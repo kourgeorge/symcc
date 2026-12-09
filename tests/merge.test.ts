@@ -2,7 +2,7 @@ import { expect } from 'claude-code/testing'
 import type { SymccTask } from '../types'
 import { checkAndMerge, alreadyMerged } from '../hooks/app/review'
 import { changedFiles, changesText, ownerEdits } from '../hooks/app/changes'
-import { isTaskCommit } from '../hooks/core/commits'
+import { isTaskCommit, createdWithLine } from '../hooks/core/commits'
 import { hideSecrets, looksSecret } from '../hooks/core/org-mem'
 import { notProseText, isCheckerAsk } from '../hooks/core/checker'
 import { makeAsk, asksAllow } from '../hooks/core/questions'
@@ -2408,8 +2408,8 @@ test('/symcc-enable when symcc is already enabled says "already enabled" and tel
 test('T-1129: an errand whose files name a folder outside the project starts its worker with those files; an investigation gets none', async () => {
   for (const [kind, want] of [['errand', ['/Users/me/Desktop/talk/']], ['investigation', undefined]] as const) {
     const { w } = await liveWorld()
-    const starts: { files?: string[] }[] = []
-    w.$.agents.spawn = async e => (starts.push(e as { files?: string[] }), { agentId: `ag${starts.length + 1}` })
+    const starts: { files?: string[]; prompt: string }[] = []
+    w.$.agents.spawn = async e => (starts.push(e as { files?: string[]; prompt: string }), { agentId: `ag${starts.length + 1}` })
     try {
       const [b] = boardWith('auto', [], { kind, files: ['/Users/me/Desktop/talk/'], live: { session: 'me' }, agent: 'ag1', branch: 'symcc/T-1', timeline: [], runs: [{ started: ISO }] } as Partial<BoardTask>)
       await saveBoard(w.$, b)
@@ -2418,6 +2418,8 @@ test('T-1129: an errand whose files name a folder outside the project starts its
       await settle(w, () => workerOn('T-1'))
       expect(starts.length).toBe(1)
       expect(starts[0]!.files).toEqual(want as string[] | undefined)
+      // T-1573: only the errand's prompt names the folders it may write outside the project
+      expect(starts[0]!.prompt.includes('\n\nYou may write here (outside the project): /Users/me/Desktop/talk/')).toBe(kind === 'errand')
     } finally {
       cleanUp()
     }
@@ -3168,6 +3170,16 @@ test('the worker prompts say how to ask and what a refused edit means, with no Q
   for (const p of [WORKER_PROMPT(c.tasks[0]!, c, WT), WORKER_PROMPT(i.tasks[0]!, i, WT)]) {
     expect(p).toContain('To ask the owner something, call the ask_owner tool. If an edit is refused as outside your files, stop and hand back.')
     expect(p).not.toMatch(/QUESTION|OPTIONS|NEED FILES/)
+  }
+})
+
+test('T-1580: the change, investigation and errand worker prompts say to end a pull request with the symcc line, not Claude Code\'s', () => {
+  const [c] = boardWith('auto', ['npm test'])
+  const [i] = boardWith('auto', ['npm test'], { kind: 'investigation' } as Partial<BoardTask>)
+  const [e] = boardWith('auto', ['npm test'], { kind: 'errand' } as Partial<BoardTask>)
+  for (const p of [WORKER_PROMPT(c.tasks[0]!, c, WT), WORKER_PROMPT(i.tasks[0]!, i, WT), WORKER_PROMPT(e.tasks[0]!, e, WT)]) {
+    expect(p).toContain(createdWithLine(S.N.name))
+    expect(p).toContain('instead of the default "Generated with" line the coding tool adds')
   }
 })
 
@@ -4135,6 +4147,22 @@ test('a finished try ends with the outcome of its check', async () => {
   expect((await tryEnds(answers('made the change'), { tests: { 'npm test': { exitCode: 1, stdout: 'FAIL', stderr: '' } } })).end).toEqual(['finished', 'tests failed'])
   expect((await tryEnds(answers('made the change'), { g: { upToDate: false, conflict: true } })).end).toEqual(['finished', 'clash with main'])
   expect((await tryEnds(answers('made the change'), { g: { changed: ['README.md'] } })).end).toEqual(['finished', 'out of scope'])
+})
+
+test('T-1587: the lead note names the first failing test, and the other tasks that failed on it this week', async () => {
+  const out = (name: string) => `(fail) ${name} [1.23ms]\n 1 fail`
+  const fails = (name: string, other: string | undefined) => async (w: ReturnType<typeof world>) => {
+    if (other) await change(w.$, b => { const [b2, t2] = addTask(b, { origin: { why: 'a test' }, title: 'Other', files: ['lib/'] }, ISO); return patchTask(b2, t2.id, { status: 'failed', runs: [{ started: ISO, ended: new Date().toISOString(), ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test', failed_tests: [other] }] }, ISO) })
+    await answers('made the change')(w)
+  }
+  const tests = (name: string) => ({ 'npm test': { exitCode: 1, stdout: out(name), stderr: '' } })
+  await tryEnds(fails('board > saves', 'board > saves'), { tests: tests('board > saves') })
+  const both = meanwhile.join('\n')
+  expect(both).toContain('failed its tests (test: board > saves); retrying on its own (1 of 2). it also failed T-2 since ')
+  expect(both).toContain('likely not this task\'s change; one fix task may save retries')
+  meanwhile.splice(0)
+  await tryEnds(fails('board > saves', 'something else'), { tests: tests('board > saves') })
+  expect(meanwhile.join('\n')).toContain('failed its tests (test: board > saves); retrying on its own (1 of 2). Nothing to do.')
 })
 
 test('T-721: a try that fails a test command keeps that command and the failing tests read from its output', async () => {
@@ -8222,7 +8250,7 @@ test('T-547: a timed-out test run starts a new try with the time-out in its outp
   expect('test_rerun' in t).toBe(false)
   expect(t.runs?.at(-1)?.ended_note).toBe('tests ran out of time')
   expect(c.w.git.main).toBe(M1)
-  expect(meanwhile.join('\n')).toContain('ran out of time in its tests (10 min); retrying on its own (1 of 2)')
+  expect(meanwhile.join('\n')).toContain('ran out of time in its tests (10 min) (command: npm test); retrying on its own (1 of 2)')
   // nothing waits for the owner, and nothing runs again on its own
   expect(needsYou(t)).toBe(false)
 })

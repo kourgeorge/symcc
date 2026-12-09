@@ -1,4 +1,4 @@
-// T-1464: a session start reads each archive file at most once and takes the board lock only for the lead claim
+// T-1464, T-1564: a session start reads no archive file and takes the board lock only for the lead claim
 // (the one-time scout origin fix of T-712 is gone).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
@@ -10,7 +10,7 @@ import { fakeHost, memoryFs, done } from './fake-host'
 
 const ROOT = '/repo'
 
-test('a session start reads each archive file at most once and takes the board lock once', async () => {
+test('a session start reads no archive file and takes the board lock once', async () => {
   S.root = ROOT
   const files = new Map<string, string>()
   const mem = memoryFs(files)
@@ -42,8 +42,7 @@ test('a session start reads each archive file at most once and takes the board l
   await sessionStart(w.host)
   for (let i = 0; i < 300; i++) await Promise.resolve()
   const archiveReads = [...reads].filter(([p]) => p.includes('archive'))
-  expect(archiveReads.length).toBe(1)
-  for (const [, n] of archiveReads) expect(n).toBeLessThan(2)
+  expect(archiveReads.length).toBe(0)
   // the lead claim takes the lock twice (the claim itself, then putting this session's "doing" tasks back); nothing else does
   expect(locks).toBe(2)
 })

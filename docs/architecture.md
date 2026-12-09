@@ -11,7 +11,7 @@ For people who change symcc itself: where the code is, the line between the engi
 | [`hooks/board.ts`](../hooks/board.ts) | A barrel: it only re-exports `hooks/core/*`, so tests and other files import from one place |
 | [`hooks/app/`](../hooks/app/) | What symcc does, with no Claude Code in it (it talks to the host through `Host` in [`hooks/host.ts`](../hooks/host.ts)): the lead's tools (`tools.ts`; its change and drop tools are in `change-tool.ts`, the input readers in `tool-args.ts`), workers (`workers.ts`), git (`git.ts`), worker folders (`worktree.ts`), review and merge, scouts, roles (the built-in worker prompts they go in are in [`prompts/`](../prompts/)). Shared state is the `S` object in `state.ts`; the entry points are in `symcc.ts` |
 | [`hooks/claude/`](../hooks/claude/) | The Claude Code adapter: the `Host` made from Claude Code's `$` (`host.ts`), the tool registrations, the agent types and the panel atoms (`panel.ts`) |
-| [`hooks/claude/ui/`](../hooks/claude/ui/) | The panel pages and the part above the prompt (`list.tsx`, `task-page.tsx`, `scouts-page.tsx`, `settings.tsx`, ...) |
+| [`hooks/claude/ui/`](../hooks/claude/ui/) | The panel pages and the part above the prompt (`list.tsx`, `task-page.tsx`, `scouts-page.tsx`, `settings.tsx`, `roles-page.tsx` (its Roles and Task types pages), ...) |
 | [`hooks/name.ts`](../hooks/name.ts) | Everything made from the plugin's name |
 | [`types/index.d.ts`](../types/index.d.ts) | The shapes of a task, a try, a scout |
 | [`tests/`](../tests/) | The tests: one file per area (the board logic, the panel, merging, scouts, stats, and so on) |
@@ -43,19 +43,19 @@ For people who change symcc's code. symcc is split into two sides: the **engine*
 ### The rule
 
 - The engine never imports a host. No import of `hooks/claude/`, `hooks/opencode/` (the one exception is `board-view.ts`, which `hooks/engine.ts` may re-export), `hosts/node/`, `hosts/vscode/`, `hooks/register.tsx`, `claude-code`, OpenCode, a Node built-in or Bun. Comments that only name a host are fine. Only imports count.
-- Hosts should reach the engine through `hooks/engine.ts` only. Today they still import the engine files directly. Switching them is a later step.
+- Hosts reach the engine through `hooks/engine.ts` only. Their tests may still import engine files directly. The one exception is the extension's webview (`hosts/vscode/extension/`): it is built for the browser, and all of `hooks/engine.ts` would pull in Node code there.
 
 ### hooks/engine.ts
 
-`hooks/engine.ts` is a list: it only re-exports names, it holds no code. It lists every engine name the hosts' code (not their tests) imports, from all the client folders in the table above. Nothing imports it yet. It was brought up to date in T-1556, so the hosts can now switch to it one at a time. The list may lag behind the hosts again: a host can start using a name before it is added here.
+`hooks/engine.ts` is a list: it only re-exports names, it holds no code. It lists every engine name the hosts' code (not their tests) imports, from all the client folders in the table above. Every host imports the engine from it. When a host needs a new engine name, add it here; the type check fails until you do.
 
 Each name is listed from the file the hosts import it from. A few names reach the hosts through two files, because one file passes the other's names on (`hooks/board.ts` passes on most of `hooks/core/`); those are listed once, from the file that declares them.
 
 ### The checks
 
 - `.github/workflows/windows.yml` (GitHub Actions, real Windows with Git for Windows 2.56.1 x64) runs `scripts/windows-check.ts`: symcc must find and run Git's mkdir, mv, sh and rm through `git --exec-path` when it names `ucrt64`. `scripts/windows-board-check.ts` (same job) then runs real board work (init, add, settings, board) through the Node host, whose `run` goes through `withWindowsTools` like OpenCode's, and checks `board.json`, that `board.lock` is gone and that no `*.tmp` is left in `.symcc/`.
-- `tests/host-free.sh` (run by `sh scripts/typecheck.sh`) fails when the engine imports a host. This is the check that fails.
-- `tests/engine-names.mjs` (run by `tests/host-free.sh`) compares the list with the names the hosts import. A difference is reported as a note and never fails the tests. It reads `import { ... }`, `import type { ... }` and `export { ... } from` lines; an engine import it can't read (`export *`, `import('...')`, a default import) gets a note too, so no name is missed without a word. `tests/engine-drift.sh` checks those notes.
+- `tests/host-free.sh` (run by `sh scripts/typecheck.sh`) fails when the engine imports a host, and when a host file (not a test, not the extension's webview) imports an engine file directly instead of `hooks/engine.ts`. It prints the file, the line and the fix.
+- `tests/engine-names.mjs` (run by `tests/host-free.sh`) notes the names in `hooks/engine.ts` that no host imports any more. A note never fails the tests; it fails only when `hooks/engine.ts` holds something other than re-exports. `tests/engine-drift.sh` checks it.
 - `tests/engine.test.ts` checks that each name in `hooks/engine.ts` is the same value as in its source file.
 
 Run the first one alone with `sh tests/host-free.sh`.
@@ -119,13 +119,11 @@ Either way, write the line it prints into the record. How to release a raised nu
 
 ### What is done and what is next
 
-Done now (no code moves, nothing the owner sees changes): the `host-free` check also covers `hooks/process/`, `board-view.ts` and `hooks/engine.ts`, and `hooks/engine.ts` exists as a list of every engine name the hosts use.
+Done now (no code moves, nothing the owner sees changes): the `host-free` check also covers `hooks/process/`, `board-view.ts` and `hooks/engine.ts`, and `hooks/engine.ts` exists as a list of every engine name the hosts use. Each host imports the engine only through `hooks/engine.ts` (S4), and `tests/host-free.sh` fails when a host file imports an engine file directly (S5).
 
 Next, for when the separate app is built:
 
 - Move the screen helpers out of `hooks/opencode/` (S1 in the note).
-- Point each host at `hooks/engine.ts` (S4).
-- Add a check that hosts import the engine only through `hooks/engine.ts` (S5).
 
 ### The export list
 

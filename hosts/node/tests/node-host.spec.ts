@@ -318,8 +318,7 @@ test('T-1053, T-1501: a claude -p worker may use git freely; a push to main or f
   }
 })
 
-// parked (slow: 20s, 2026-12-09): to be improved and brought back
-test.skip('one task end to end on the Node host: add, a fake claude -p worker edits its worktree, tests run, it merges, the board says done', async () => {
+test('one task end to end on the Node host: add, a fake claude -p worker edits its worktree, tests run, it merges, the board says done', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-host-')
   const log = `${repo}.fake`
   try {
@@ -393,8 +392,7 @@ test.skip('one task end to end on the Node host: add, a fake claude -p worker ed
   }
 }, 300_000)
 
-// parked (slow: 31s, 2026-12-09): to be improved and brought back
-test.skip('a tick that stops waiting stops its claude -p worker: the task goes back to todo and the worker never edits after the CLI ended', async () => {
+test('a tick that stops waiting stops its claude -p worker: the task goes back to todo and the worker never edits after the CLI ended', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-quit-')
   try {
     const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
@@ -549,8 +547,7 @@ test('T-652: a session that closes while a worker start is still on its way ends
   }
 }, 300_000)
 
-// parked (slow: 25s, 2026-12-09): to be improved and brought back
-test.skip('T-869: a tick whose session start finishes late still starts the ready task, even when the start\'s own pump is slow', async () => {
+test('T-869: a tick whose session start finishes late still starts the ready task, even when the start\'s own pump is slow', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-late-')
   try {
     const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
@@ -680,8 +677,7 @@ test('T-659: the Node host names this process as a board lock holder, and tells 
   }
 }, 120_000)
 
-// parked (slow: 30s, 2026-12-09): to be improved and brought back
-test.skip('T-474: a worker process left running by a CLI that was killed is in the record, and the next run stops it (and drops a dead entry)', async () => {
+test('T-474: a worker process left running by a CLI that was killed is in the record, and the next run stops it (and drops a dead entry)', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-left-')
   const pidFile = `${repo}/.symcc/fake.pid`
   const recordFile = `${repo}/.symcc/${PROCESSES_FILE}`
@@ -824,8 +820,7 @@ test('T-525: on the Node host the lead (no agent id) gets its tools, and an agen
   }
 }, 60_000)
 
-// parked (slow: 29s, 2026-12-09): to be improved and brought back
-test.skip('T-1133: a worktree of a repo below a workspace board (ws/.symcc/worktrees/T-1, a copy of ws/client) only guards, with ws as its root', async () => {
+test('T-1133: a worktree of a repo below a workspace board (ws/.symcc/worktrees/T-1, a copy of ws/client) only guards, with ws as its root', async () => {
   const ws = await mkdtemp('/tmp/symcc-node-ws-')
   try {
     // a workspace folder (not a git repo) with two repos and a board
@@ -907,6 +902,9 @@ test('T-1134: setup_git over a folder of repos says to add projects and makes no
 }, 180_000)
 
 // parked (slow: 54s, 2026-12-09): to be improved and brought back
+// T-1586: kept parked. Its waits are already on real events; the time is serve noticing a task added by another
+// session, which happens only on the lead heartbeat (LEAD_BEAT_MS, a fixed 30 s in hooks/core/lead.ts) with no way for
+// a test to shorten it. Making it fast needs a code change (a shorter beat a test can set), outside a test task's files.
 test.skip('T-1522: serve drives the board with no tick (an added task is worked to the end), a second serve refuses, and SIGTERM stops it with no worker left and lead.json released', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-serve-')
   const pidFile = `${repo}/.symcc/fake.pid`
