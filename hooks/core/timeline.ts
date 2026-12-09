@@ -2,6 +2,7 @@
 import type { SymccFailReason, SymccTimelineEntry, SymccTask } from '../../types'
 import { roleOf, tryLabel } from './roles'
 import { ellipsis, isObj, squash } from './text'
+import { startedText } from './clock-text'
 
 /** How much of the owner's answer goes into a timeline line. */
 export const ANSWER_LINE_CHARS = 300
@@ -297,8 +298,6 @@ export function withTimeline(timeline: readonly TimelineEntry[] | undefined, at:
   return [...(timeline ?? []), ...adds.map(([kind, text, facts]) => timelineEntry(kind, text, at, facts))]
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
 /** When an entry happened, short and in local time: "10:42" for today, "Nov 18 22:49" for an older day; '' when it has no time. */
 export function timelineTime(at: string | undefined, nowMs = Date.now()): string {
   const ms = at ? Date.parse(at) : NaN
@@ -307,7 +306,7 @@ export function timelineTime(at: string | undefined, nowMs = Date.now()): string
   const today = new Date(nowMs)
   const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   const sameDay = d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate()
-  return sameDay ? hm : `${MONTHS[d.getMonth()]} ${d.getDate()} ${hm}`
+  return sameDay ? hm : startedText(ms)
 }
 
 /** "10:42  try 1: checker: OK": an entry's line for plain text, its time first when it has one. */

@@ -2,11 +2,43 @@
 
 ## Unreleased
 
+## 0.7.7
+
+- Carries symcc 0.7.7 (see symcc's CHANGELOG).
+- **Whose agents run what**: the new setting `symcc.workerAgents` picks whose agents (Cursor's or GitHub Copilot's)
+  run workers, checkers and scouts; empty, the default, means the same as `symcc.agents`, which still picks the
+  lead's. On the Settings page each role (the checker too) and each scout can pick its own agents, saved as an
+  `agents:` line in its file, and its model menu lists the models of those agents. A role's or scout's choice wins
+  over `symcc.workerAgents`.
 - **The lead chat**: your messages, the lead's and the board's notes look apart, each under its speaker ("You", "Lead",
-  "Board", "Error"); ↑ and ↓ in the box bring back the messages you sent, and your unsent words come back after the
-  newest.
+  "Board", "Error"). While the lead works, the box has **Queue** (after its turn, Alt+Enter), **Steer** (into its
+  running turn, Enter) and **Stop** (Esc), and a sent message says which way it went. ↑ and ↓ in the box bring back
+  the messages you sent, and your unsent words stay when you switch tabs.
 - **The lead's running turn shows only that turn**: not the turns before (on Copilot every turn showed them all), not
   after a summarize, and it no longer hides when a note comes in the turn.
+- **Task timeline**: a strip above the chat and a **Task timeline** view in Now show a task's steps (work, check,
+  queue, tests, done), what its worker does now, and its events. A task's row on the Board shows the same.
+- **Dependencies and Paused in Now**: a graph of which tasks wait on which, and the paused tasks with a Resume
+  button on each. They replace Organizational memory there; it keeps its Memory tab. An open task on the Board shows
+  **Waits on** and **Blocks** links.
+- **Task links**: every T-n in the chat, Needs you, the timeline, Worktrees, Scouts, Memory and the Board is a blue
+  link that opens that task.
+- **Sessions as a conversation**: a task's session and the lead's (**Lead session** under the chat box) show as a
+  conversation, with the raw text one click away.
+- **A worker's result**: its `Result:` word (done, partial or blocked) shows as a small label on its task in the
+  Board, Now, the side bar and the chat's board notes. It only shows; it decides nothing.
+- **Context limits**: a worker, checker or scout that hits its model's context limit has its conversation compacted
+  and goes on, at most 2 times per turn. When that can't work, the try fails with the agent service's error and what
+  to do next.
+- **Pause** works only on a to-do or running task, as its button already showed: pausing a waiting, review, backlog
+  or failed task (by the lead, or with `/symcc-task T-5 pause`) is refused with what to do instead, and nothing
+  changes. A task that your approve is testing and merging is refused too ("T-5 is being merged; wait a moment").
+- **An empty board file**: a `board.json` or `archive.json` that is empty counts as broken, so the board says it can't
+  be read ("the file is empty") instead of starting empty and saving over your tasks.
+- **A checked-out submodule**: a task whose folder has one now fails with "run `rm -rf <path> && mkdir <path>` before you
+  hand back" (empty the folder, keep it) instead of `git submodule deinit`, so it no longer changes your git config.
+- **Worker merges**: a worker may run any `git merge` (such as `-X theirs` or `--squash`) without your Allow, since a
+  merge only moves the worker's own branch.
 
 ## 0.7.6
 

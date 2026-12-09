@@ -1,10 +1,7 @@
 // Claude Code's tool names and agent types for symcc's workers and scouts. Only the Claude Code adapter knows these:
 // a role's `tools:` line is in symcc's words (core/roles.ts ROLE_TOOL_WORDS, e.g. web), and this file maps each word to
 // Claude Code's tools (web: WebSearch and WebFetch) and to the worker agent type that has them.
-import { DEFAULT_NAME, cleanName } from '../name'
-import { ASK_TOOL } from '../core/ask'
-import { SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL } from '../core/scouts'
-import { type RoleDef, ROLE_TOOL_WORDS } from '../core/roles'
+import { DEFAULT_NAME, cleanName, ASK_TOOL, SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL, type RoleDef, ROLE_TOOL_WORDS } from '../engine'
 
 /** Claude Code's names made from the plugin's name: its worker and scout agent types, and a tool's full name as the model sees it. */
 export function claudeNames(raw: string = DEFAULT_NAME) {

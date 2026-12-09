@@ -2,7 +2,7 @@
 // plain Claude: no lead prompt, no board updates, tools refuse, the band says so, and nothing is written. A project
 // that already has a board still starts on (with or without `enabled`).
 import { expect } from 'claude-code/testing'
-import { gitNotice, gitInstallStep, emptyBoard, parseCommand, notSetUpAnswer, offStatusLine, offStatusParts, parseLead, type Board } from '../hooks/board'
+import { gitNotice, gitInstallStep, emptyBoard, brokenBoardText, parseCommand, notSetUpAnswer, offStatusLine, offStatusParts, parseLead, type Board } from '../hooks/board'
 import { S, toolName } from '../hooks/app/state'
 import { COMMANDS, watchdogTick, leadBeat, leadGuideText, ownerTyped, sessionStart, sessionEnd, toolCall, runCommand } from '../hooks/app/symcc'
 import { tellLead, takeBoardUpdate, noteForLead, meanwhileForPrompt } from '../hooks/app/tell'
@@ -22,7 +22,7 @@ function world(id: string, root = ROOT, repoRoot = root, machine: { uname?: stri
   const ran: { args: string; cwd?: string }[] = []
   const gits = { n: 0 } // every git run, a missing git's too (T-887)
   const w = fakeHost({
-    fs: { ...memoryFs(files), list: async (p: string) => (p === root ? (machine.nested ?? []).map(name => ({ name, kind: 'dir' as const })) : []) } as never,
+    fs: { ...memoryFs(files), list: async (p: string) => (p === root ? (machine.nested ?? []).map(name => ({ name, kind: 'dir' as const })) : [...files.keys()].filter(f => f.startsWith(`${p}/`) && !f.slice(p.length + 1).includes('/')).map(f => ({ name: f.slice(p.length + 1), kind: 'file' as const }))) } as never,
     session: { id: async () => id, repo: async () => ({ root: repoRoot }), root: async () => root },
     run: async (argv, init) => {
       const [cmd, ...rest] = argv
@@ -575,4 +575,53 @@ test('T-1136: a folder with repos in its project table is ready with no repo of 
   expect(lv.branch_note ?? '').toContain('has no project')
   expect(lv.branch_note ?? '').not.toContain('several repos yet')
   expect(JSON.stringify(lv)).not.toContain('git_workspace')
+})
+
+test('T-1582: /symcc-init next to an archive starts after its highest id, so the first task is T-4', async () => {
+  const w = world('a')
+  w.files.set(`${ROOT}/.git`, '')
+  const task = (n: number) => ({ id: `T-${n}`, title: `Old ${n}`, details: '', files: [], status: 'done', note: '', priority: 0, after: [], attempts: 1, timeline: [], branch: null, merge_into: 'main', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-02T00:00:00.000Z' })
+  w.files.set(`${ROOT}/.symcc/archive.json`, JSON.stringify({ version: 1, tasks: [task(1), task(2), task(3)] }))
+  await sessionStart(w.host)
+  await runCommand(w.host, 'symcc-init', '')
+  expect((JSON.parse(w.files.get(w.board)!) as Board).next_id).toBe(4)
+  await change(w.host, b => addTask(b, { origin: { why: 'a test' }, title: 'Do it', details: 'Do it.\nDone when: done.', files: ['src/'] }, new Date().toISOString())[0])
+  expect((await load(w.host)).tasks.map(t => t.id)).toEqual(['T-4'])
+})
+
+const oldTask = (n: number) => ({ id: `T-${n}`, title: `Old ${n}`, details: '', files: [], status: 'done', note: '', priority: 0, after: [], attempts: 1, timeline: [], branch: null, merge_into: 'main', created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-02T00:00:00.000Z' })
+
+test('T-1589: a lost board.json: /symcc-init starts after the archive, the parts files and the reports', async () => {
+  const w = world('a')
+  w.files.set(`${ROOT}/.git`, '')
+  w.files.set(`${ROOT}/.symcc/archive.json`, JSON.stringify({ version: 1, tasks: [oldTask(1), oldTask(2), oldTask(3)] }))
+  w.files.set(`${ROOT}/.symcc/tasks/T-0.json`, JSON.stringify({ version: 1, tasks: { 'T-7': {} } }))
+  w.files.set(`${ROOT}/.symcc/reports/T-9-try-1.md`, 'report')
+  await sessionStart(w.host)
+  await runCommand(w.host, 'symcc-init', '')
+  expect((JSON.parse(w.files.get(w.board)!) as Board).next_id).toBe(10)
+})
+
+test('T-1589: a broken archive file does not hide the ids in the other archive files', async () => {
+  const w = world('a')
+  w.files.set(`${ROOT}/.git`, '')
+  w.files.set(`${ROOT}/.symcc/archive.json`, JSON.stringify({ version: 1, tasks: [oldTask(1), oldTask(2), oldTask(3)] }))
+  w.files.set(`${ROOT}/.symcc/archive-2.json`, '{oops')
+  await sessionStart(w.host)
+  await runCommand(w.host, 'symcc-init', '')
+  expect((JSON.parse(w.files.get(w.board)!) as Board).next_id).toBe(4)
+})
+
+test('T-1589: an empty board.json: /symcc-init writes a new board over it, after the archive', async () => {
+  const w = world('a')
+  w.files.set(`${ROOT}/.git`, '')
+  w.files.set(`${ROOT}/.symcc/archive.json`, JSON.stringify({ version: 1, tasks: [oldTask(1), oldTask(2), oldTask(3)] }))
+  w.files.set(w.board, '  \n')
+  await runCommand(w.host, 'symcc-init', '')
+  expect((JSON.parse(w.files.get(w.board)!) as Board).next_id).toBe(4)
+})
+
+test('T-1589: the empty-file refusal names /symcc-init', () => {
+  expect(brokenBoardText('board.json', 'the file is empty')).toContain('/symcc-init')
+  expect(brokenBoardText('board.json', 'not valid JSON (x)')).not.toContain('/symcc-init')
 })

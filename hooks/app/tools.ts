@@ -22,7 +22,7 @@ import { pump, startNow, checkingNow, CHECKING_TEXT, mergingNow, MERGING_TEXT } 
 import { stopAsked } from './limits'
 import { fullAnswer } from './finish'
 import { approve, mergeWaiting } from './approve'
-import { stopWorker } from './board-mode'
+import { stopWorker, unclaimIfQueued } from './board-mode'
 import { haltChecker } from './checker'
 import { isProjectName } from '../board'
 import { questionTool } from './questions'
@@ -33,7 +33,7 @@ import { tasksListText } from '../core/task-list'
 import { clean, joinWords } from '../core/text'
 import { MODES, NOTIFY_CHOICES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES } from '../core/board-file'
 import { folderName } from '../core/banner'
-import { canPause, pauseRefusal } from '../core/task-actions'
+import { canPause, pauseRefusal, canAsk, askRefusal } from '../core/task-actions'
 import { liveStatusText } from '../core/live-text'
 import { chatTasksText, chatStatusText, chatTaskText } from '../core/chat-text'
 import { ORG_MEM_MAX_LINES, TOPIC_MAX_CHARS } from '../core/org-mem'
@@ -134,7 +134,7 @@ export const TOOLS = () => [
   { name: 'approve', description: 'Approve a task that is ready for review: its work is merged into its branch (the one the owner was on when it was made) by the same checked merge as always (brought up to date, scope checked, tests run again if it had to merge). Only for a task in "review". For an answered investigation it is Done: the task ends done, nothing is merged, its folder is removed, and its branch too unless it has commits from earlier tries, which are kept (the reply says so); with keep_note: true (Keep as a note) a new small docs task is added too that writes docs/research/<topic>.md from the saved answer and merges as usual.', inputSchema: { type: 'object', required: ['task'], properties: { task: { type: 'string' }, keep_note: { type: 'boolean', description: 'Only for an answered investigation: also add a docs task that keeps its answer as docs/research/<topic>.md.' } } } },
   { name: 'reject', description: 'Reject a task that is ready for review: nothing is merged, it goes back to "todo" with the reason in its timeline, and a fresh worker picks it up. Only for a task in "review". For an answered investigation it is Ask more: the reason is the follow-up question; it goes back to "todo" and the fresh try gets the question and the earlier answer in its details.', inputSchema: { type: 'object', required: ['task', 'reason'], properties: { task: { type: 'string' }, reason: { type: 'string', description: 'What is wrong and what to change, for the next worker (for an answered investigation: the follow-up question).' } } } },
   { name: 'retry', description: 'Put a task (back) to "todo" so a worker picks it up again, e.g. after it failed, or to bring back a dropped task on purpose. For a task whose finished work only waits for the owner\'s files on its branch ("waiting for your files on ..."), it only tries the merge again, with no worker. Not for a done task.', inputSchema: { type: 'object', required: ['task'], properties: { task: { type: 'string' } } } },
-  { name: 'ask', description: 'Make a task wait for the owner with a question. Not for a done or dropped task (retry it first).', inputSchema: { type: 'object', required: ['task', 'question'], properties: { task: { type: 'string' }, question: { type: 'string' } } } },
+  { name: 'ask', description: 'Make a to-do or running task wait for the owner with a question. Refused for any other task (review, backlog, paused, failed, done, dropped): ask the owner in the chat instead.', inputSchema: { type: 'object', required: ['task', 'question'], properties: { task: { type: 'string' }, question: { type: 'string' } } } },
   {
     name: 'question',
     description: `Put a question for the owner that is not about one task (a settings choice, "add a scout?", "raise the version?") on the board, so it can't scroll away in the chat. action "add": text (the question, plain and short) and options (2 to 6 short choices; the owner can always type their own answer too); it gets an id like Q-3, shows in the board panel under "Questions for you", in the band ("1 question for you"), and the owner hears "needs you" once. "list" (the default): the open questions and the last closed ones. "answer": id and answer: the owner answered in the chat; closes it with their words (says so when it was already answered on the board). "notice": text only (no options): an important message the owner must know ("the guard now auto-allows reads in project repos", "tests on main are broken"). It is a question with one button, Got it, and shows in the same places ("1 notice for you"). Use it only for things the owner must know, never for routine news, and rarely. Show it in the chat too, plainly, and say it waits on the board until they mark it read. It stays open until they press Got it (you get a board update "The owner read notice Q-7 (…)") or say in the chat they read it (then close it with action "answer" and answer "read"); it never closes on its own. "drop": id: takes a question back that no longer matters. When the owner answers on the board you get a board update at once: "The owner answered your question Q-3 (…): <answer>. … Act on it.", and the question is already closed. For a question about one task use ${S.N.name} ask instead.`,
@@ -395,14 +395,16 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
         const open = t.ask.text.length > 150 ? `${t.ask.text.slice(0, 150)}…` : t.ask.text
         throw new Error(`${t.id} already waits for the owner on: ${open}. Ask the owner about that one in the chat (header ${t.id}), or add your words with change add_details.`)
       }
+      if (!canAsk(t)) throw new Error(askRefusal(t))
       if (checkingNow(t.id)) stopAsked.set(t.id, 'sent to the owner')
-      else if (t.status === 'doing') await stopWorker($, t.id, 'waiting for the owner')
-      const asked = t.status === 'doing' && !checkingNow(t.id)
+      let queued = false
+      if (!checkingNow(t.id) && t.status === 'doing') queued = await stopWorker($, t.id, 'waiting for the owner')
+      const asked = t.status === 'doing' && !checkingNow(t.id) && !queued
       // T-732: a to-do task asked about gets a line too, so the stats count the wait as waiting for the owner
       const askedLine = leadAskedLine(str(a.question) ?? '')
       const stopped = stoppedEntry(t, 'the lead asked the owner a question')
-      const line: TimelineAdd | null = asked ? leadLine([stopped[0], stoppedLine(t, askedLine), stopped[2]]) : t.status === 'todo' ? ['asked', askedLine, { by: 'lead' }] : null
-      await change($, x => patchTask(x, t.id, { status: 'waiting', ask: makeAsk('lead', (str(a.question) ?? '').slice(0, 1000), now()), note: 'waiting for you', ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}), ...endedBy(find(x, t.id), now(), 'stopped', 'the lead asked the owner a question') }, now()))
+      const line: TimelineAdd | null = asked ? leadLine([stopped[0], stoppedLine(t, askedLine), stopped[2]]) : t.status === 'todo' || queued ? ['asked', askedLine, { by: 'lead' }] : null
+      await change($, x0 => { const x = unclaimIfQueued(x0, t.id, queued); return patchTask(x, t.id, { status: 'waiting', ask: makeAsk('lead', (str(a.question) ?? '').slice(0, 1000), now()), note: 'waiting for you', ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}), ...(queued ? {} : endedBy(find(x, t.id), now(), 'stopped', 'the lead asked the owner a question')) }, now()) })
       await haltChecker($, t.id, 'the task was sent to the owner')
       return `${t.id} now waits for the owner`
     }
@@ -425,12 +427,12 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
         return `${t.id} paused; ${CHECKING_TEXT(t.id)}, so that stops before the merge (if the merge already happened, it is done); ${S.N.name} resume ${t.id} continues it`
       }
       const wasDoing = t.status === 'doing'
-      if (wasDoing) await stopWorker($, t.id, reason ?? 'the lead paused this task')
+      const queued = wasDoing ? await stopWorker($, t.id, reason ?? 'the lead paused this task') : false
       // T-737: a to-do task's pause gets its own line too ("paused: <reason>"), so the stats can tell an owner-wait pause
-      const line: TimelineAdd | null = wasDoing ? stoppedEntry(t, paused) : t.status === 'todo' ? ['stopped', paused, waitsForOwner(paused) ? { owner: true } : {}] : null
-      await change($, x => patchTask(x, t.id, { status: 'paused', note: paused, ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}), ...endedBy(find(x, t.id), now(), 'stopped', paused) }, now()))
+      const line: TimelineAdd | null = wasDoing && !queued ? stoppedEntry(t, paused) : t.status === 'todo' || queued ? ['stopped', paused, waitsForOwner(paused) ? { owner: true } : {}] : null
+      await change($, x0 => { const x = unclaimIfQueued(x0, t.id, queued); return patchTask(x, t.id, { status: 'paused', note: paused, ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}), ...(queued ? {} : endedBy(find(x, t.id), now(), 'stopped', paused)) }, now()) })
       void pump($)
-      return `${t.id} paused${wasDoing ? ' (its worker was stopped)' : ''}; ${S.N.name} resume ${t.id} continues it`
+      return `${t.id} paused${wasDoing && !queued ? ' (its worker was stopped)' : ''}; ${S.N.name} resume ${t.id} continues it`
     }
     case 'resume': {
       const t = await taskOrThrow($, id)

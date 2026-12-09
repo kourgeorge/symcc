@@ -4,6 +4,7 @@ declare module 'bun:test' {
   export function describe(name: string, fn: () => void): void
   export function test(name: string, fn: () => unknown | Promise<unknown>, timeoutMs?: number): void
   export namespace test {
+    function skip(name: string, fn: () => unknown | Promise<unknown>, timeoutMs?: number): void
     function skipIf(condition: boolean): (name: string, fn: () => unknown | Promise<unknown>, timeoutMs?: number) => void
   }
   export const mock: {

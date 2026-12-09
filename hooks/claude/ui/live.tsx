@@ -16,18 +16,11 @@
 // branch (commits ahead, how far behind), each task row a row Button that opens its task.
 // T-747, T-789: each section (Tasks, Today, Branches, Organizational memory) starts with a bold UPPERCASE heading (core's
 // liveHeading; no bar, no rule), one empty line above it (none above the first) and one under it, its lines indented by LIVE_INDENT.
-import { liveIdle, liveLegend, laneLines, liveBold, liveNowSegs, liveKeys, liveLabelSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows } from '../../core/live'
-import { LIVE_INDENT, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, liveHeading, liveIndented, liveInner } from '../../core/live-seg'
-import { liveTodayLines, nextRange, todayHeading, type TodayRange } from '../../core/live-today'
-import { liveOrgMem } from '../../core/live-orgmem'
-import { liveBranchBlocks } from '../../core/live-branches'
-import { footerRule } from '../../board'
-import { S, workers } from '../../app/state'
+import { liveIdle, liveLegend, laneLines, liveBold, liveNowSegs, liveKeys, liveLabelSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows, LIVE_INDENT, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, liveHeading, liveIndented, liveInner, liveTodayLines, nextRange, todayHeading, type TodayRange, liveOrgMem, liveBranchBlocks, footerRule, S, workers, orgMemView } from '../../engine'
+import type { OrgMemNote } from '../../engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
 import { arrows, row, saysArrowsMove } from './arrows'
-import type { OrgMemNote } from '../../core/org-mem'
-import { orgMemView } from '../../app/org-mem'
 
 /** How often the Live tab is redrawn while it is shown (its blink and its times). */
 export const LIVE_TICK_MS = 1000

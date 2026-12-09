@@ -2,8 +2,8 @@ import { expect } from 'claude-code/testing'
 import type { SymccTask } from '../types'
 import { checkAndMerge, alreadyMerged } from '../hooks/app/review'
 import { changedFiles, changesText, ownerEdits } from '../hooks/app/changes'
-import { isTaskCommit } from '../hooks/core/commits'
-import { hideSecrets } from '../hooks/core/org-mem'
+import { isTaskCommit, createdWithLine } from '../hooks/core/commits'
+import { hideSecrets, looksSecret } from '../hooks/core/org-mem'
 import { notProseText, isCheckerAsk } from '../hooks/core/checker'
 import { makeAsk, asksAllow } from '../hooks/core/questions'
 import { YOUR_EDITS, isGitName } from '../hooks/core/review'
@@ -2408,8 +2408,8 @@ test('/symcc-enable when symcc is already enabled says "already enabled" and tel
 test('T-1129: an errand whose files name a folder outside the project starts its worker with those files; an investigation gets none', async () => {
   for (const [kind, want] of [['errand', ['/Users/me/Desktop/talk/']], ['investigation', undefined]] as const) {
     const { w } = await liveWorld()
-    const starts: { files?: string[] }[] = []
-    w.$.agents.spawn = async e => (starts.push(e as { files?: string[] }), { agentId: `ag${starts.length + 1}` })
+    const starts: { files?: string[]; prompt: string }[] = []
+    w.$.agents.spawn = async e => (starts.push(e as { files?: string[]; prompt: string }), { agentId: `ag${starts.length + 1}` })
     try {
       const [b] = boardWith('auto', [], { kind, files: ['/Users/me/Desktop/talk/'], live: { session: 'me' }, agent: 'ag1', branch: 'symcc/T-1', timeline: [], runs: [{ started: ISO }] } as Partial<BoardTask>)
       await saveBoard(w.$, b)
@@ -2418,6 +2418,8 @@ test('T-1129: an errand whose files name a folder outside the project starts its
       await settle(w, () => workerOn('T-1'))
       expect(starts.length).toBe(1)
       expect(starts[0]!.files).toEqual(want as string[] | undefined)
+      // T-1573: only the errand's prompt names the folders it may write outside the project
+      expect(starts[0]!.prompt.includes('\n\nYou may write here (outside the project): /Users/me/Desktop/talk/')).toBe(kind === 'errand')
     } finally {
       cleanUp()
     }
@@ -2468,6 +2470,43 @@ test('a queued worker: its task shows "starting at the next turn" and no agent u
     cleanUp()
   }
 })
+
+// T-1579: stopping a worker that never started undoes its claim: no try counted, no ended run
+for (const how of ['pause', 'ask', 'stash', 'board paused', 'disabled']) {
+  test(`a queued worker stopped by ${how} counts no try`, async () => {
+    const { w, spawned } = await liveWorld()
+    try {
+      await setSymcc(w.$, false)
+      await setSymcc(w.$, true)
+      for (let i = 0; i < 5000 && (queuedStarts() === 0 || w.files.has(LOCK)); i++) await Promise.resolve()
+      expect(queuedStarts()).toBe(1)
+      const base = find(await load(w.$), 'T-1')!
+      const stops = (x: typeof base) => (JSON.stringify(x.timeline).match(/stopped/g) ?? []).length
+      if (how === 'pause') await runTool(w.$, 'pause', { task: 'T-1', reason: 'wait' })
+      else if (how === 'ask') await runTool(w.$, 'ask', { task: 'T-1', question: 'which?' })
+      else if (how === 'stash') await runTool(w.$, 'change', { task: 'T-1', backlog: true })
+      else if (how === 'board paused') await setBoardMode(w.$, 'paused', 'you')
+      else await setSymcc(w.$, false)
+      let t = find(await load(w.$), 'T-1')!
+      expect(t.status).not.toBe('doing')
+      expect(t.attempts).toBe(base.attempts - 1)
+      expect((t.runs ?? []).length).toBe((base.runs ?? []).length - 1)
+      expect(stops(t)).toBe(stops(base) + (how === 'pause' ? 1 : 0))
+      if (how === 'pause') await runTool(w.$, 'resume', { task: 'T-1' })
+      else if (how === 'board paused') await setBoardMode(w.$, 'auto', 'you')
+      else if (how === 'disabled') await setSymcc(w.$, true)
+      else return
+      await settle(w, () => workerOn('T-1'))
+      t = find(await load(w.$), 'T-1')!
+      expect(spawned.length).toBe(1)
+      expect(t.attempts).toBe(base.attempts)
+      expect((t.runs ?? []).length).toBe((base.runs ?? []).length)
+      expect(stops(t)).toBe(stops(base) + (how === 'pause' ? 1 : 0))
+    } finally {
+      cleanUp()
+    }
+  })
+}
 
 test('a new worker gets the built-in change prompt even when a .symcc/prompts/change.md file exists', async () => {
   const { w } = await liveWorld()
@@ -2553,6 +2592,31 @@ test('T-1500: ask on a task that waits on the lead\'s own question replaces it; 
   const [b2] = boardWith('auto', [], { status: 'doing' })
   await saveBoard(w2.$, b2)
   expect(await runTool(w2.$, 'ask', { task: 'T-1', question: 'q?' })).toBe('T-1 now waits for the owner')
+})
+
+test('T-1578: ask on a review, backlog, paused or failed task is refused and changes nothing', async () => {
+  const cases: [string, string][] = [
+    ['review', 'T-1 is ready for review; approve or reject it, or ask the owner in the chat with the pop-up\'s header set to T-1'],
+    ['backlog', 'T-1 is backlog; ask the owner in the chat (a pop-up with header T-1) — nothing changed'],
+    ['paused', 'T-1 is paused; ask the owner in the chat (a pop-up with header T-1) — nothing changed'],
+    ['failed', 'T-1 is failed; ask the owner in the chat (a pop-up with header T-1) — nothing changed'],
+  ]
+  for (const [status, text] of cases) {
+    const w = world()
+    const [b] = boardWith('auto', [], { status: status as any })
+    await saveBoard(w.$, b)
+    const before = find(await load(w.$), 'T-1')!
+    const err = await runTool(w.$, 'ask', { task: 'T-1', question: 'q?' }).then(() => null, (e: Error) => e.message)
+    expect(err).toBe(text)
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe(status)
+    expect(t.ask).toEqual(before.ask)
+    expect(t.timeline).toEqual(before.timeline)
+  }
+  const w = world()
+  const [b] = boardWith('auto', [], { status: 'todo' })
+  await saveBoard(w.$, b)
+  expect(await runTool(w.$, 'ask', { task: 'T-1', question: 'q?' })).toBe('T-1 now waits for the owner')
 })
 
 test('T-732: ask on a to-do task writes a timeline line the stats read as waiting for you', async () => {
@@ -2740,7 +2804,7 @@ test('T-703: a task that failed on its tests still gets a normal try after a not
 })
 
 test('T-703: a task that failed on a clash keeps its merge-main-in try through the backlog, pause and resume, drop and retry, and a question to the owner', async () => {
-  for (const moves of [[{ backlog: true }, { backlog: false }], [{ drop: true }, { retry: true }], [{ ask: true }, { answer: 'yes' }], [{ ask: true }, { retry: true }]] as const) {
+  for (const moves of [[{ backlog: true }, { backlog: false }], [{ drop: true }, { retry: true }]] as const) {
     const w = world()
     const [b] = boardWith('auto', [], { status: 'failed', note: 'conflicts with the latest main (after 2 automatic retries)', failed_on: 'clash', test_tries: 2 })
     await saveBoard(w.$, b)
@@ -3106,6 +3170,16 @@ test('the worker prompts say how to ask and what a refused edit means, with no Q
   for (const p of [WORKER_PROMPT(c.tasks[0]!, c, WT), WORKER_PROMPT(i.tasks[0]!, i, WT)]) {
     expect(p).toContain('To ask the owner something, call the ask_owner tool. If an edit is refused as outside your files, stop and hand back.')
     expect(p).not.toMatch(/QUESTION|OPTIONS|NEED FILES/)
+  }
+})
+
+test('T-1580: the change, investigation and errand worker prompts say to end a pull request with the symcc line, not Claude Code\'s', () => {
+  const [c] = boardWith('auto', ['npm test'])
+  const [i] = boardWith('auto', ['npm test'], { kind: 'investigation' } as Partial<BoardTask>)
+  const [e] = boardWith('auto', ['npm test'], { kind: 'errand' } as Partial<BoardTask>)
+  for (const p of [WORKER_PROMPT(c.tasks[0]!, c, WT), WORKER_PROMPT(i.tasks[0]!, i, WT), WORKER_PROMPT(e.tasks[0]!, e, WT)]) {
+    expect(p).toContain(createdWithLine(S.N.name))
+    expect(p).toContain('instead of the default "Generated with" line the coding tool adds')
   }
 })
 
@@ -4075,6 +4149,22 @@ test('a finished try ends with the outcome of its check', async () => {
   expect((await tryEnds(answers('made the change'), { g: { changed: ['README.md'] } })).end).toEqual(['finished', 'out of scope'])
 })
 
+test('T-1587: the lead note names the first failing test, and the other tasks that failed on it this week', async () => {
+  const out = (name: string) => `(fail) ${name} [1.23ms]\n 1 fail`
+  const fails = (name: string, other: string | undefined) => async (w: ReturnType<typeof world>) => {
+    if (other) await change(w.$, b => { const [b2, t2] = addTask(b, { origin: { why: 'a test' }, title: 'Other', files: ['lib/'] }, ISO); return patchTask(b2, t2.id, { status: 'failed', runs: [{ started: ISO, ended: new Date().toISOString(), ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test', failed_tests: [other] }] }, ISO) })
+    await answers('made the change')(w)
+  }
+  const tests = (name: string) => ({ 'npm test': { exitCode: 1, stdout: out(name), stderr: '' } })
+  await tryEnds(fails('board > saves', 'board > saves'), { tests: tests('board > saves') })
+  const both = meanwhile.join('\n')
+  expect(both).toContain('failed its tests (test: board > saves); retrying on its own (1 of 2). it also failed T-2 since ')
+  expect(both).toContain('likely not this task\'s change; one fix task may save retries')
+  meanwhile.splice(0)
+  await tryEnds(fails('board > saves', 'something else'), { tests: tests('board > saves') })
+  expect(meanwhile.join('\n')).toContain('failed its tests (test: board > saves); retrying on its own (1 of 2). Nothing to do.')
+})
+
 test('T-721: a try that fails a test command keeps that command and the failing tests read from its output', async () => {
   const out = ['tests/a.test.ts:', '(pass) adds [0.10ms]', '(fail) board > saves the board [1.23ms]', '  error: expected 1, got 2', '(fail) merge keeps the branch', '', ' 1 pass', ' 2 fail'].join('\n')
   const failed = await tryEnds(answers('made the change'), { tests: { 'npm test': { exitCode: 1, stdout: out, stderr: '' } } })
@@ -4893,6 +4983,34 @@ test('a commit message hides a token in the Done line, the why and the title, an
   const cut = commitMessage({ id: 'T-3', title: 'x', attempts: 1, origin: { by: 'lead', why: `${'w '.repeat(95)}${sk}`, at: ISO } })
   expect(cut).not.toContain('sk-')
   expect(cut).not.toContain('Z9y8')
+})
+
+test('T-1584: a commit message and a kept note hide NAME_PASSWORD=, NAME_API_KEY=, NAME_TOKEN= values and an address\'s password; token counts and a commit id stay', () => {
+  // made-up values, built here so this file holds no whole token
+  const pw = 'Hu' + 'nt3r'.repeat(3)
+  const cur = `key_${'c0ffee'.repeat(6)}`
+  const aws = `${'wJa1'.repeat(5)}/${'K7md'.repeat(5)}`
+  const bearer = 'Br3r'.repeat(8)
+  const db = `postgres://app:${pw}@db:5432/app`
+  const sha = '0123456789abcdef'.repeat(3).slice(0, 40)
+  const answer = `Use DB_PASSWORD=${pw} and ${db}; set CURSOR_API_KEY=${cur} AWS_SECRET_ACCESS_KEY=${aws} and COPILOT_PROVIDER_BEARER_TOKEN=${bearer} for the run.`
+  const hidden = 'Use DB_PASSWORD=[hidden] and postgres://[hidden]@db:5432/app; set CURSOR_API_KEY=[hidden] AWS_SECRET_ACCESS_KEY=[hidden] and COPILOT_PROVIDER_BEARER_TOKEN=[hidden] for the run.'
+  const plain = `It read input_tokens: 100 and max_tokens=4096, 1.2M tokens in all, at ${sha}.`
+  const msg = commitMessage({ id: 'T-1', title: `Use DB_PASSWORD=${pw} and ${db}`, attempts: 1, origin: { by: 'lead', why: plain, at: ISO } }, { done: answer })
+  expect(msg.split('\n')[0]).toBe('T-1: Use DB_PASSWORD=[hidden] and postgres://[hidden]@db:5432/app')
+  expect(msg).toContain(`\n\n${hidden}\n\n`)
+  expect(msg).toContain(`\nSymcc-Why: ${plain}\n`)
+  let [b] = addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Why slow', kind: 'investigation' }, ISO)
+  b = patchTask(b, 'T-1', { status: 'review', attempts: 1 }, ISO)
+  const note = keepNoteTask(find(b, 'T-1')!, `${answer}\n${plain}`).details
+  expect(note).toContain(`${hidden}\n${plain}`)
+  for (const text of [msg, note]) for (const bad of [pw, cur, aws, bearer, 'nt3r', 'c0ffee', 'wJa1', 'K7md', 'Br3r']) expect(text).not.toContain(bad)
+  // an "@" in the password: up to the last "@" before the host; a name that starts with the secret word is hidden too
+  // (T-1584's choice: token_count: 5 goes with it), an address with no user stays
+  expect(hideSecrets(`postgres://app:p@${pw}@db/x`, { longTokens: false })).toBe('postgres://[hidden]@db/x')
+  expect(hideSecrets(`SECRET_KEY_BASE=${pw} TOKEN_FILE=/run/t, token_count: 5, see https://github.com/a/b`, { longTokens: false })).toBe('SECRET_KEY_BASE=[hidden] TOKEN_FILE=[hidden] token_count: [hidden] see https://github.com/a/b')
+  expect(looksSecret(`SECRET_KEY_BASE=${pw}`)).toBe(true)
+  expect(looksSecret('It read input_tokens: 100 and max_tokens=4096, 1.2M tokens in all.')).toBe(false)
 })
 
 // ---------------- a plugin reload while a task's work is tested and merged (T-169) ----------------
@@ -6650,8 +6768,8 @@ test('T-1534: Keep as a note hides secret-looking text in the answer and in its 
   const n = find(b, 'T-2')!
   expect(isKeepNoteTask(n)).toBe(true)
   expect(n.details).toContain('This note is public (docs/ is published): leave out keys, tokens, passwords, and the names, paths or code of private tools or repositories outside this project.')
-  // hidden as commit messages hide them: the tokens go, a commit id stays
-  expect(n.details).toContain(`Set GITHUB_TOKEN=[hidden] and ANTHROPIC_API_KEY=[hidden], then run it (see ${sha}).`)
+  // hidden as commit messages hide them: the tokens go, a commit id stays (T-1584: a NAME_API_KEY= value is hidden up to the next space, its comma too)
+  expect(n.details).toContain(`Set GITHUB_TOKEN=[hidden] and ANTHROPIC_API_KEY=[hidden] then run it (see ${sha}).`)
   expect(n.details).not.toContain(gh)
   expect(n.details).not.toContain(ant)
   // the answer kept on the task (no report) is hidden too
@@ -6666,7 +6784,7 @@ test('T-1534: Keep as a note hides secret-looking text in the answer and in its 
   expect(await copyReports(w.$, n, noteDir)).toEqual(['.symcc/reports/T-1-try-1.md'])
   expect(await copyReports(w.$, other, otherDir)).toEqual(['.symcc/reports/T-1-try-1.md'])
   const kept = w.files.get(`${noteDir}/.symcc/reports/T-1-try-1.md`)!
-  expect(kept).toContain(`Set GITHUB_TOKEN=[hidden] and ANTHROPIC_API_KEY=[hidden], then run it (see ${sha}).`)
+  expect(kept).toContain(`Set GITHUB_TOKEN=[hidden] and ANTHROPIC_API_KEY=[hidden] then run it (see ${sha}).`)
   expect(kept).not.toContain(gh)
   expect(kept).not.toContain(ant)
   expect(w.files.get(`${otherDir}/.symcc/reports/T-1-try-1.md`)).toBe(report)
@@ -8132,7 +8250,7 @@ test('T-547: a timed-out test run starts a new try with the time-out in its outp
   expect('test_rerun' in t).toBe(false)
   expect(t.runs?.at(-1)?.ended_note).toBe('tests ran out of time')
   expect(c.w.git.main).toBe(M1)
-  expect(meanwhile.join('\n')).toContain('ran out of time in its tests (10 min); retrying on its own (1 of 2)')
+  expect(meanwhile.join('\n')).toContain('ran out of time in its tests (10 min) (command: npm test); retrying on its own (1 of 2)')
   // nothing waits for the owner, and nothing runs again on its own
   expect(needsYou(t)).toBe(false)
 })

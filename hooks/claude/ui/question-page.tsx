@@ -1,11 +1,8 @@
 // The board panel's page for one question for the owner (see core/questions.ts): the question, one button per
 // option and "Answer…" for their own words (the same answer box as a waiting task's page). An answer closes it,
 // the lead hears it in its next board update, and the page goes back to the list.
-import { answerChoices, type OwnerQuestion, type KeyHint } from '../../board'
-import { S } from '../../app/state'
+import { answerChoices, type OwnerQuestion, type KeyHint, S, when, answerOnBoard } from '../../engine'
 import { type $, panelValues } from '../panel'
-import { when } from '../../core/days'
-import { answerOnBoard } from '../../app/questions'
 import type { PaneParts } from './parts'
 import { answerBox } from './answer-box'
 import { vsChoices, vsHref, vsLink, mdLink } from './vscode'

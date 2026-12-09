@@ -2,6 +2,7 @@
 // with /<name>-init (initProject), the watchdog and heartbeat timers, the guard-only start of a worker's folder, and
 // /clear and session end. symcc.ts re-exports the entry points; this file imports neither symcc.ts nor slash-commands.ts.
 import { type Board, settingShown, LEAD_BEAT_MS, openOnStart, modeText, modeOf, emptyBoard } from '../board'
+import { nextIdFree } from './archive'
 import type { Host } from '../host'
 import { holdBranchReads, taskBranchesView } from './branches'
 import { moveOldOrgMem } from './org-mem'
@@ -93,12 +94,13 @@ export async function sessionStart(host: Host) {
     S.driving = false
     if (S.fresh) {
       S.enabledNow = false
-      await publish(host, await load(host))
+      await publish(host, await load(host).catch(() => emptyBoard())) // T-1582: load refuses a missing board.json next to an archive; the window stays off until /init
       return
     }
     // T-804: old data shapes are brought up to date first (backup kept), before anything below can save over them.
     // If that fails, nothing below that saves runs (the owner was told once).
-    if (!(await migrateIfOld(host))) {
+    // The archive is left out of this check: both archive writers check it right before they write (T-1564).
+    if (!(await migrateIfOld(host, true, false))) {
       // Finished tasks kept whole in board.json move to their parts files once (T-675).
       await saveMigrated(host).catch(() => undefined)
       await moveOldOrgMem(host).catch(() => undefined)
@@ -126,7 +128,7 @@ export async function sessionStart(host: Host) {
       })
     await Promise.race([lead, waits])
     startWait.mark = null
-    if (!(await host.fs.exists(path(S.N.boardFile)))) await publish(host, await load(host))
+    if (!(await host.fs.exists(path(S.N.boardFile)))) await publish(host, await load(host).catch(() => emptyBoard())) // T-1582: a missing board.json next to an archive is refused by load; the window stays off until /init
     // A board.json that can't be read: load already kept a copy and told the owner (once); nothing
     // more happens now and board.json is left as it is. The heartbeat's pump starts work once it is fixed.
     // The board panel opens by itself every session, driver or not.
@@ -190,7 +192,9 @@ function startTimers(host: Host) {
 async function createBoardIn(host: Host, dir: string): Promise<string> {
   try {
     await host.run(['mkdir', '-p', `${dir}/${S.N.dir}`], { cwd: dir })
-    await host.fs.write(`${dir}/${S.N.boardFile}`, JSON.stringify(emptyBoard(), null, 2) + '\n')
+    // T-1582, T-1589: task ids never go back: a new board starts after the highest id used (archive, parts files, reports)
+    const b = { ...emptyBoard(), next_id: await nextIdFree(host, dir) }
+    await host.fs.write(`${dir}/${S.N.boardFile}`, JSON.stringify(b, null, 2) + '\n')
   } catch (err) {
     return (err as Error).message
   }
@@ -216,7 +220,9 @@ export async function refreshFresh(host: Host) {
 export async function initProject(host: Host, tell: (text: string) => void): Promise<string> {
   const own = (await sessionFolder(host)).replace(/[\\/]+$/, '') || '/'
   // like git init: only a board in this exact folder stops it; one in a folder above does not
-  if (await host.fs.exists(`${own}/${S.N.boardFile}`).catch(() => false)) return S.offHere ? `${S.N.name} is already set up here, but it is off in this window. /${S.N.name}-enable turns it back on.` : `${S.N.name} is already set up here.`
+  // T-1589: an empty board.json (only whitespace) counts as no board: the new one is written over it
+  const there = await host.fs.exists(`${own}/${S.N.boardFile}`).catch(() => false)
+  if (there && (await host.fs.read(`${own}/${S.N.boardFile}`).catch(() => 'x')).trim()) return S.offHere ? `${S.N.name} is already set up here, but it is off in this window. /${S.N.name}-enable turns it back on.` : `${S.N.name} is already set up here.`
   // T-861: init always makes the board and never sets up git; with no git the board shows a notice and its Set up git button does the git part
   const failed = await createBoardIn(host, own)
   if (failed) return `${S.N.name} was not set up here: ${failed}`

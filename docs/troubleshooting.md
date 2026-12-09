@@ -146,6 +146,16 @@ test, a trap, where something is).
   `y` to confirm (in VS Code the line asks inline: `Delete #3? [Yes, delete] Cancel`, no box): exactly that line is taken out of the file. From the prompt (and in OpenCode,
   where the page does it for you): `/symcc-settings orgmem delete N`, N being the note's number on the page.
 
+## A lost or empty board.json
+
+symcc never starts a new board over old work. If `board.json` is empty, or is gone while `archive.json` still
+holds older tasks, every change, start and merge is refused until you fix it. Put `board.json` back (an empty
+`.broken-…` copy is not worth restoring). If it is really lost, run `/symcc-init`: the new board starts
+after the highest task number ever used here (the ids in `archive*.json`, the task keys in `.symcc/tasks/`
+and the `T-<n>` that the file names in `.symcc/reports/` start with), so ids, reports and branches are
+never used twice. `/symcc-init` also works over a `board.json` that is empty or only blank space; a
+`board.json` that has something in it but can't be read still has to be fixed by hand.
+
 ## Good to know
 
 - **A worker's copy has no installed packages.** `node_modules/` and other ignored

@@ -88,7 +88,7 @@ export async function newerDataText(host: Host): Promise<string> {
 }
 
 /** Everything the count reads (read-only). */
-async function oldInput(host: Host, all = true): Promise<OldInput> {
+async function oldInput(host: Host, all = true, archive = true): Promise<OldInput> {
   if (!all) return { board: await boardForCount(host), archive: [], scouts: null, withRuns: new Set<string>(), fieldGuide: false, orgMem: false, repoFolders: await repoFolders(host), root: S.root }
   const scoutsText = await host.fs.read(scoutMemoryFile()).catch(() => null)
   const scouts = jsonOf(scoutsText)
@@ -98,7 +98,7 @@ async function oldInput(host: Host, all = true): Promise<OldInput> {
   for (const n of names) if (safeScoutFile(n, S.N.name) !== null && (await host.fs.exists(runsPath(n)).catch(() => false))) withRuns.add(n)
   return {
     board: await boardForCount(host),
-    archive: (await archiveRaw(host)).flatMap(a => a.tasks),
+    archive: archive ? (await archiveRaw(host)).flatMap(a => a.tasks) : [],
     scouts,
     withRuns,
     unsafeScouts,
@@ -121,17 +121,19 @@ export const oldRowsText = (rows: ReturnType<typeof oldDataRows>): string => row
 /**
  * Brings old data shapes up to date before anything saves over them (T-804): when the board (and with `all`, the archive,
  * scouts.json and the old files too) is still in an old shape, it runs the migration (backup first) and tells the owner
- * and the lead once what it did. Nothing happens for data already current. Never throws; answers '' when all is well, or
+ * and the lead once what it did. With `archive` false the archive files are left out of the check (session start: both
+ * archive writers call this with the default, so they check right before they write; T-1564). Nothing happens for data
+ * already current. Never throws; answers '' when all is well, or
  * the text of why the data could not be moved (then the caller must not save anything).
  */
-export async function migrateIfOld(host: Host, all = true): Promise<string> {
+export async function migrateIfOld(host: Host, all = true, archive = true): Promise<string> {
   let why = ''
   backupOfThisTry = undefined
   try {
     if (S.guardOnly || !S.root) return ''
     const newer = await newerDataText(host)
     if (newer) return newer
-    const input = await oldInput(host, all)
+    const input = await oldInput(host, all, archive)
     if (!oldDataRows(input).some(r => r.fix)) return ''
     // A migration that failed once is not tried again until the data files change (or the owner runs the doctor's fix).
     if (lastFailure && lastFailure.sig === (await filesSignature(host))) return lastFailure.msg

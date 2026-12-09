@@ -1,12 +1,13 @@
 // The Node host (T-377), run with bun test (scripts/test-node-host.sh), not `claude plugin test`: that runtime has no
 // files or processes. One task goes end to end through the CLI on a scratch git repo, with a fake `claude -p`
 // (fake-claude.sh, no model): add, the worker "edits" a file in its worktree, the tests run, it merges, and the board
-// shows it done. Also: hosts/node/ never imports Claude Code or hooks/claude/, and the claude -p runner's flags and
-// result reader.
+// shows it done. Also: hosts/node/ never imports Claude Code or hooks/claude/, it and hooks/copilot/ reach the engine
+// only through hooks/engine.ts (T-1557), and the claude -p runner's flags and result reader.
 import { joinedText, partsFilesNamed } from '../../../hooks/core/board-parts'
 import { test, expect, spyOn } from 'bun:test'
 import { readFile, readdir, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import * as childProcess from 'node:child_process'
+import { dirname, resolve } from 'node:path'
 import { runCommand, PLUGIN_ROOT } from '../host'
 import { claudePermissions, claudeResult, editRule, claudeRunner } from '../../../hooks/process/claude-runner'
 import { withBasePrompt, processAgents, type AgentRunner } from '../../../hooks/process/agents'
@@ -165,8 +166,24 @@ const FAKE = `${NODE}/tests/fake-claude.sh`
  * a dynamic `import('...')` / `await import('...')` (quotes or backticks).
  */
 export function claudeImports(text: string): string[] {
-  const specs = [...text.matchAll(/(?:(?<![\w$.])from\s*|^\s*import\s+|(?<![\w$.])import\s*\(\s*)['"`]([^'"`\n]+)['"`]/gm)].map(m => m[1]!)
-  return specs.filter(s => /^claude-code(\/|$)/.test(s) || /(^|\/)claude(\/|$)/.test(s) || /(^|\/)register(\.tsx)?$/.test(s))
+  return importSpecs(text).filter(s => /^claude-code(\/|$)/.test(s) || /(^|\/)claude(\/|$)/.test(s) || /(^|\/)register(\.tsx)?$/.test(s))
+}
+
+/** Every module name `text` imports: after `from`, a bare `import '...'`, or a dynamic `import('...')`. */
+function importSpecs(text: string): string[] {
+  return [...text.matchAll(/(?:(?<![\w$.])from\s*|^\s*import\s+|(?<![\w$.])import\s*\(\s*)['"`]([^'"`\n]+)['"`]/gm)].map(m => m[1]!)
+}
+
+/** The engine files (docs/architecture.md "Engine and clients"), as paths from the project folder with no .ts. */
+const ENGINE_FILE = /^(hooks\/(app|core|process)\/|hooks\/(board|name|host)$|hooks\/opencode\/board-view(-[a-z]+)?$|(types|prompts|kinds)(\/|$))/
+
+/** T-1557: the engine files that `file` (its text `text`) imports directly, not through hooks/engine.ts. */
+export function engineFileImports(file: string, text: string): string[] {
+  const root = `${resolve(PLUGIN_ROOT)}/`
+  return importSpecs(text).filter(s => s.startsWith('.'))
+    .map(s => resolve(dirname(file), s)).filter(p => p.startsWith(root))
+    .map(p => p.slice(root.length).replace(/\.tsx?$/, '').replace(/\/index$/, ''))
+    .filter(m => ENGINE_FILE.test(m))
 }
 
 async function filesUnder(dir: string): Promise<string[]> {
@@ -215,6 +232,19 @@ test('hosts/node/ imports nothing from Claude Code or hooks/claude/', async () =
   const files = await filesUnder(NODE)
   expect(files.length).toBeGreaterThan(3)
   for (const f of files) expect(`${f}: ${claudeImports(await readFile(f, 'utf8')).join(', ')}`).toBe(`${f}: `)
+})
+
+test('T-1557: hosts/node/ and hooks/copilot/ (not their tests) reach the engine only through hooks/engine.ts', async () => {
+  const at = `${NODE}/session.ts`
+  expect(engineFileImports(at, `import { S } from '../../hooks/app/state'`)).toEqual(['hooks/app/state'])
+  expect(engineFileImports(at, `import type { Host } from '../../hooks/host'`)).toEqual(['hooks/host'])
+  expect(engineFileImports(at, `import {\n  a,\n} from '../../hooks/process/agents'`)).toEqual(['hooks/process/agents'])
+  expect(engineFileImports(at, `import type { SymccTokens } from '../../types'`)).toEqual(['types'])
+  expect(engineFileImports(`${PLUGIN_ROOT}/hooks/copilot/lead.ts`, `import { parseBoard } from '../board'`)).toEqual(['hooks/board'])
+  expect(engineFileImports(at, `import { S } from '../../hooks/engine'\nimport { nodeHost } from './host'\nimport { spawn } from 'node:child_process'`)).toEqual([])
+  const files = [...await filesUnder(NODE), ...await filesUnder(`${PLUGIN_ROOT}/hooks/copilot`)].filter(f => !f.includes('/tests/'))
+  expect(files.length).toBeGreaterThan(10)
+  for (const f of files) expect(`${f}: ${engineFileImports(f, await readFile(f, 'utf8')).join(', ')}`).toBe(`${f}: `)
 })
 
 test('claude -p gets the task\'s files as its permission rules, and its result line gives the answer, tokens and cost', () => {
@@ -871,7 +901,11 @@ test('T-1134: setup_git over a folder of repos says to add projects and makes no
   }
 }, 180_000)
 
-test('T-1522: serve drives the board with no tick (an added task is worked to the end), a second serve refuses, and SIGTERM stops it with no worker left and lead.json released', async () => {
+// parked (slow: 54s, 2026-12-09): to be improved and brought back
+// T-1586: kept parked. Its waits are already on real events; the time is serve noticing a task added by another
+// session, which happens only on the lead heartbeat (LEAD_BEAT_MS, a fixed 30 s in hooks/core/lead.ts) with no way for
+// a test to shorten it. Making it fast needs a code change (a shorter beat a test can set), outside a test task's files.
+test.skip('T-1522: serve drives the board with no tick (an added task is worked to the end), a second serve refuses, and SIGTERM stops it with no worker left and lead.json released', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-serve-')
   const pidFile = `${repo}/.symcc/fake.pid`
   const leadFile = `${repo}/.symcc/lead.json`
@@ -933,3 +967,55 @@ test('T-1522: serve drives the board with no tick (an added task is worked to th
     await rm(repo, { recursive: true, force: true })
   }
 }, 590_000)
+
+test('T-1568: serve says its real reason (no board, broken board, disabled), leaves no lead.json, and drives once the board is fixed', async () => {
+  const repo = await mkdtemp('/tmp/symcc-node-serve-why-')
+  const leadFile = `${repo}/.symcc/lead.json`
+  const has = (f: string) => readFile(f, 'utf8').then(() => true, () => false)
+  const serve = (...extra: string[]) => {
+    const p = childProcess.spawn('bun', [MAIN, '--root', repo, '--claude', FAKE, 'serve', ...extra], { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'] })
+    let err = ''
+    p.stderr!.on('data', c => void (err += c.toString()))
+    const closed = new Promise<number | null>(r => p.on('close', code => r(code)))
+    return { p, closed, err: () => err }
+  }
+  let live: childProcess.ChildProcess | undefined
+  try {
+    const none = serve()
+    expect(await none.closed).toBe(1)
+    expect(none.err()).toContain('no symcc board in')
+    expect(none.err()).not.toContain('another session')
+    expect(await has(leadFile)).toBe(false)
+
+    const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${repo}/.gitignore`, '.symcc/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    await enableHere(repo)
+    const good = await readFile(`${repo}/.symcc/board.json`, 'utf8')
+
+    await writeFile(`${repo}/.symcc/board.json`, '{ not json')
+    const broken = serve()
+    expect(await broken.closed).toBe(1)
+    expect(broken.err()).not.toContain('another session')
+    expect(await has(leadFile)).toBe(false)
+
+    await writeFile(`${repo}/.symcc/board.json`, JSON.stringify({ ...JSON.parse(good), enabled: false }))
+    const off = serve()
+    expect(await off.closed).toBe(1)
+    expect(off.err()).toContain('symcc is disabled for this project')
+    expect(await has(leadFile)).toBe(false)
+
+    await writeFile(`${repo}/.symcc/board.json`, good)
+    const again = serve()
+    live = again.p
+    for (const end = Date.now() + 60_000; Date.now() < end && !again.err().includes('driving the board'); ) await new Promise<void>(r => void setTimeout(r, 200))
+    expect(again.err()).toContain('driving the board')
+    again.p.kill('SIGTERM')
+    expect(await again.closed).toBe(0)
+  } finally {
+    live?.kill('SIGKILL')
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 300_000)

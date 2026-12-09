@@ -1,4 +1,4 @@
-import { type Archive, type BoardTask, ARCHIVE_EVERY_MS, addToArchive, bringBack, brokenArchiveText, emptyArchive, find, normId, readArchive, removeArchived, toArchive } from '../board'
+import { nextIdAbove, type Archive, type BoardTask, ARCHIVE_EVERY_MS, addToArchive, bringBack, brokenArchiveText, emptyArchive, find, normId, readArchive, removeArchived, toArchive } from '../board'
 import { archiveChunkFile, archiveChunks } from '../core/board-parts'
 import { publish } from './lead'
 import { S, onHere } from './state'
@@ -13,7 +13,10 @@ import { migrateIfOld } from './migrate-data'
 // file stays small. The archive is written first; only then are the tasks taken off the board.
 
 /** The most archive files read (archive.json, archive-2.json, ...): far more than a project fills. */
-const MOST_ARCHIVE_FILES = 1000
+export const MOST_ARCHIVE_FILES = 1000
+
+/** The clashing ids the lead was told about last (once per set). */
+let toldClash = ''
 
 /**
  * The archive as it is now (T-675: archive.json, then archive-2.json, archive-3.json, ... while they are there, each
@@ -21,8 +24,8 @@ const MOST_ARCHIVE_FILES = 1000
  * file's text) when one can't be read. An id in two files (a save cut short) counts once, the later one.
  * `texts`: each file read, in order.
  */
-export async function readArchiveFile(host: Host): Promise<{ archive: Archive; text: string | null; texts: { file: string; text: string }[]; broken?: string }> {
-  const base = path(S.N.archiveFile)
+export async function readArchiveFile(host: Host, root: string = S.root): Promise<{ archive: Archive; text: string | null; texts: { file: string; text: string }[]; broken?: string }> {
+  const base = root ? `${root}/${S.N.archiveFile}` : path(S.N.archiveFile)
   const texts: { file: string; text: string }[] = []
   const tasks = new Map<string, BoardTask>()
   for (let i = 0; i < MOST_ARCHIVE_FILES; i++) {
@@ -38,6 +41,32 @@ export async function readArchiveFile(host: Host): Promise<{ archive: Archive; t
     }
   }
   return { archive: { version: 1, tasks: [...tasks.values()] }, text: texts[0]?.text ?? null, texts }
+}
+
+/**
+ * T-1589: the first task number nobody has used in the project folder `root`: above the ids in `archived` (or the archive
+ * files, when not given), the task keys in the parts files and the T-<n> that report file names start with.
+ */
+export async function nextIdFree(host: Host, root: string, archived?: string[]): Promise<number> {
+  const ids: string[] = [...(archived ?? [])]
+  if (!archived) {
+    // a broken archive file is skipped; the ids in the other files still count
+    const base = `${root}/${S.N.archiveFile}`
+    for (let i = 0; i < MOST_ARCHIVE_FILES; i++) {
+      const file = archiveChunkFile(base, i)
+      if (!(await host.fs.exists(file).catch(() => false))) break
+      const text = await readWhole(host, file).catch(() => '')
+      ids.push(...readArchive(text).archive.tasks.map(t => t.id))
+    }
+  }
+  const names = async (dir: string) => (await host.fs.list(`${root}/${S.N.dir}/${dir}`).catch(() => [])).map(e => e.name)
+  for (const name of await names('tasks')) {
+    if (!/^T-\d+\.json$/.test(name)) continue
+    const text = await host.fs.read(`${root}/${S.N.dir}/tasks/${name}`).catch(() => '')
+    try { ids.push(...Object.keys((JSON.parse(text) as { tasks?: object }).tasks ?? {})) } catch { /* a broken parts file has no ids to count */ }
+  }
+  for (const name of await names('reports')) ids.push(/^(T-\d+)-/.exec(name)?.[1] ?? '')
+  return nextIdAbove(ids)
 }
 
 /** Keeps a copy of a broken archive.json beside it and tells the owner and the lead, once per text. */
@@ -97,14 +126,33 @@ export async function archiveOld(host: Host, nowMs = Date.now(), force = false):
       return null
     }
     S.archiveBroken = ''
+    // T-1582: never replace an archived task that is a different one (same id, other created_at): it stays on the board,
+    // and next_id goes above every archived id
+    const nextId = await nextIdFree(host, S.root, r.archive.tasks.map(t => t.id))
+    const clash = old.filter(t => r.archive.tasks.some(a => a.id === t.id && a.created_at !== t.created_at))
+    const raised = b.next_id < nextId ? { ...b, next_id: nextId } : b
+    if (clash.length) {
+      const ids = clash.map(t => t.id).join(', ')
+      if (toldClash !== ids) {
+        toldClash = ids
+        const msg = `${ids} not archived: ${clash.length > 1 ? 'those ids are' : 'that id is'} already used by other tasks in ${S.N.archiveFile}. They stay on the board.`
+        host.ui.toast(S.N.toast(msg))
+        tellLead(host, msg)
+      }
+    }
+    const old2 = old.filter(t => !clash.includes(t))
+    if (!old2.length) {
+      if (raised !== b) await writeBoard(host, b, raised)
+      return null
+    }
     try {
-      await saveArchive(host, addToArchive(r.archive, old))
+      await saveArchive(host, addToArchive(r.archive, old2))
     } catch (e) {
       host.ui.toast(S.N.toast(`old tasks were not archived: ${(e as Error).message}`))
       return null
     }
-    const { board: after, events } = await writeBoard(host, b, removeArchived(b, old))
-    return [after, old.map(t => t.id), events] as const
+    const { board: after, events } = await writeBoard(host, b, removeArchived(raised, old2))
+    return [after, old2.map(t => t.id), events] as const
   })
   if (!moved) return []
   await emitTaskEvents(host, moved[2])

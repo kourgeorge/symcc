@@ -125,6 +125,9 @@ test('T-1165: workspace git checks count only open, real tasks and never touch t
     await registerProjects(board)
     const s = await openSession({ root: board, runner: claudeRunner(nodeProcessSystem, { bin: FAKE }), say: () => undefined, sessionId: 'node-t1165' })
     try {
+      // T-1586: paused, so the pump each add fires (not waited for) never probes empty's repo while the calls below are
+      // counted: on a busy machine one still running gave a stray "empty git --version" after T-2 was dropped
+      await change(s.host, b => ({ ...b, mode: 'paused' }))
       const add = (title: string, project?: string) => leadTool(s, 'add', { title, details: 'Do it', files: ['x.txt'], ...(project ? { project } : {}), why: 'test', origin_by: 'owner', request: 'test' })
       expect(await add('Client work', 'client')).toContain('T-1')
       expect(await add('Empty work', 'empty')).toContain('T-2')

@@ -14,7 +14,7 @@ import { leadChat, type LeadEvent } from '../lead'
 import { actionCommand, openCursorSession } from '../session'
 import type { PanelSize, PanelStep, PanelView } from '../protocol'
 import { PROTOCOL } from '../contract'
-import { addStep, readSteps, sessionMarkdown, turnSteps } from '../steps'
+import { LEAD_AGENT, addStep, readSteps, sessionMarkdown, turnSteps } from '../steps'
 import { CHECKER_SHOWN_CHARS, TIMELINE_SHOWN, panelView, taskSessions } from '../view'
 import { askedWorkers, workers, type PaneView } from '../../../hooks/app/state'
 import { debriefing } from '../../../hooks/app/debrief'
@@ -897,9 +897,11 @@ test("a worker's steps reach the panel as they come, its lane and task name its 
     await s.command('symcc-init')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
     await until(() => got.some(([, x]) => x.kind === 'tool' && x.status === 'completed'), 60_000, 'the tool step')
-    const agent = got[0]![0]
+    // the lead's own turn starts come before, between or after the worker's steps, as timing falls: leave them out
+    const worker = got.filter(([a]) => a !== LEAD_AGENT)
+    const agent = worker[0]![0]
     // the thinking came in two pieces and goes out as one, before the tool call that came after it
-    expect(got.map(([a, x]) => `${a === agent ? '' : a}${x.kind}:${x.status ?? ''}:${x.text}`)).toEqual(['status::running', 'thinking::Write the greeting.', 'tool:running:ls', 'tool:completed:ls'])
+    expect(worker.map(([a, x]) => `${a === agent ? '' : a}${x.kind}:${x.status ?? ''}:${x.text}`)).toEqual(['status::running', 'thinking::Write the greeting.', 'tool:running:ls', 'tool:completed:ls'])
     expect(s.steps()[agent]!.map(x => x.kind)).toEqual(['status', 'thinking', 'tool'])
     await until(() => s.view().lanes.some(l => l.id === 'T-1' && l.agentId === agent), 20_000, 'the lane to name its agent')
     expect(s.view().tasks.find(t => t.id === 'T-1')!.sessions).toEqual([{ label: 'Try 1', agent, running: true }])
@@ -1435,8 +1437,9 @@ test('context-limit recovery: compacts and continues with summed tokens, stops a
   await normalAgents.stopAll()
 })
 
-test('end-to-end board session: worker recovers from context limit preserving worktree and tokens; unavailable compaction produces an explicit board failure and safe fresh-worker retry', async () => {
-  // Part A: worker writes hello.txt, hits context limit, compacts, continues without losing hello.txt, and merges cleanly
+// T-1586: the two halves of one 21 s test, split so each run is one end-to-end task and fails for one reason
+test('end-to-end board session: a worker that hits the context limit is compacted and goes on, keeping its worktree and tokens, and merges', async () => {
+  // worker writes hello.txt, hits context limit, compacts, continues without losing hello.txt, and merges cleanly
   const repoA = await scratchRepo()
   const sdkA = fakeSdk(
     async t => {
@@ -1468,8 +1471,10 @@ test('end-to-end board session: worker recovers from context limit preserving wo
     await sA.close()
     await rm(repoA, { recursive: true, force: true })
   }
+}, 120_000)
 
-  // Part B: compaction unavailable -> explicit board failure with exact provider error, preserved worktree, and safe fresh-worker retry
+test('end-to-end board session: with no compaction, a context-limit end is an explicit board failure, and a retry starts a fresh worker on the kept worktree', async () => {
+  // compaction unavailable -> explicit board failure with exact provider error, preserved worktree, and safe fresh-worker retry
   const repoB = await scratchRepo()
   let tryNo = 0
   const sdkB = fakeSdk(

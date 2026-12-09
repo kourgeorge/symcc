@@ -1,8 +1,7 @@
 // Claude Code's token usage and turn end fields. Only the Claude Code adapter knows these names; the rest of
 // symcc works on SymccTokens (input, output, cache_write, cache_read) and TurnEnd (see app/workers.ts).
-import type { TurnEnd } from '../app/limits'
-import type { SymccTokens } from '../../types'
-import { cleanTokens } from '../core/runs'
+import { cleanTokens } from '../engine'
+import type { TurnEnd, SymccTokens } from '../engine'
 import { stopBackground } from './background'
 
 /** Token usage as Claude Code reports it (a turn result's usage, or a session log line's message.usage). */

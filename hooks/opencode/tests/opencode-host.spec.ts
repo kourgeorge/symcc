@@ -22,7 +22,7 @@ import { addTask, emptyBoard, patchTask, find, withAgentStart, workerIdOf, tryTo
 import { claimLead } from '../../app/lead'
 import { answerOnBoard } from '../../app/questions'
 import { answerCommand } from '../../app/answer'
-import { S, startS, timers, workers, stopped, boardAgents, starting, queuedWorkers, scoutRuns, checkerRuns, meanwhile, leadQueue } from '../../app/state'
+import { S, startS, timers, workers, stopped, boardAgents, starting, finishing, queuedWorkers, scoutRuns, checkerRuns, meanwhile, leadQueue } from '../../app/state'
 import { resetStore, change } from '../../app/store'
 import { stoppedText, unknownAgentText } from '../../app/ask'
 import { runCommand, nodeClock } from '../../../hosts/node/host'
@@ -214,17 +214,20 @@ async function until(check: () => boolean | Promise<boolean>, ms = WAIT_MS) {
 
 /**
  * Waits until no worker start is under way (`starting`: a task the engine's pump picked up, e.g. one a test added,
- * makes its folder with git before it writes the board) and no board write is running or starts within 300 ms, so
- * none of a test's follow-ups lands in the next test after reset() (T-489: a late write found no project folder).
+ * makes its folder with git before it writes the board), no task's checking and merging is still running
+ * (`finishing`), and no board write is running or starts within 300 ms, so none of a test's follow-ups lands in the
+ * next test after reset() (T-489: a late write found no project folder). T-1586: a hand-back's checking and merging
+ * that outlived its test ended with a tellLead through that test's host; landing in the lead test, it took the lead
+ * timer (S.leadTimer) and the test's own update went to the old test's fake lead, so the lead test timed out.
  */
 async function settle(ms = WAIT_MS) {
   for (const end = Date.now() + ms; Date.now() < end; ) {
     const w = S.writing
     await w
     await new Promise<void>(r => setTimeout(() => r(), 300))
-    if (S.writing === w && starting.size === 0) return
+    if (S.writing === w && starting.size === 0 && finishing.size === 0) return
   }
-  throw new Error(`board writes never settled (still starting: ${[...starting].join(', ') || 'none'})`)
+  throw new Error(`board writes never settled (still starting: ${[...starting].join(', ') || 'none'}; still finishing: ${[...finishing].join(', ') || 'none'})`)
 }
 
 /**
@@ -945,6 +948,8 @@ test('T-1521: with the container setting on, OpenCode starts a worker as a claud
     await until(async () => !!tryTokens((await load(host!)).tasks.find(x => x.id === 'T-3')!.runs?.at(-1)))
     expect(tryTokens((await load(host!)).tasks.find(x => x.id === 'T-3')!.runs!.at(-1))).toEqual({ input: 100, output: 20, cache_read: 5, cache_write: 7 })
     expect(await readFile(`${state}/run.args`, 'utf8')).toContain('fake-image')
+    // T-1586: its checking and merging ends here, not in a later test (where its board update took the lead's timer)
+    await until(() => finishing.size === 0)
     await endCopy!()
   } finally {
     process.env.PATH = old.PATH
