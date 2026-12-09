@@ -22,6 +22,8 @@ If all three ended with "test and merge", two of them would be wrong. So symcc g
 | `investigation` | The worker finds an answer and hands it back. Nothing is committed, tested or merged. | The answer waits for you to read it. |
 | `errand` | The worker does work outside the project, or work with nothing to merge. | The task ends done on its own, with the report kept. |
 
+![The three workflows as three lanes. In code, the worker changes files, the optional check and the tests run, and the task ends merged into your branch. In investigation, the worker finds an answer, nothing is committed or tested, and the answer waits for you to read it. In errand, the worker works outside the project, there is nothing to merge, and the task ends done on its own with the report kept.](three-endings.svg)
+
 An errand may also write in folders outside the project. You name each folder in the task's files as an absolute path, for example `/Users/me/Desktop/talk/`, and the worker may edit there.
 
 Use an investigation when you want an answer to read. Use an errand when you want something done.

@@ -20,6 +20,8 @@ The worker reads it and goes on. The try number stays the same. The task's timel
 
 This works when the note comes alone, or together with an answer, a new priority, a new `after` list or `needs_review`.
 
+![Two lanes compare a note on a running task. Before 0.6.3, the note stopped the worker, that round of work was lost, and try 2 started from the top. Now the note arrives as a message to the same worker, and try 1 goes on with no restart. Answers work the same way, and if the note can't reach the worker, the try restarts with it.](steer-vs-restart.svg)
+
 ## Your answer goes back to the same worker
 
 When a worker asks you something, you answer in the pop-up or on the board. Your answer is now sent to that same worker as one message, if the worker can still be reached in this session and the host can message a finished worker. It carries on from where it stopped, in the same try. The timeline says "the owner's answer went to the same worker".

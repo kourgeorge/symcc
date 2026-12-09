@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 390" role="img" aria-label="Two lanes compare a note on a running task before and now. Before symcc 0.6.3: try 1 reads, probes and edits; your note stops the worker and that round of work is lost; try 2 starts from the top. Now: try 1 reads, probes and edits; your note arrives as a message to the same worker; try 1 goes on with no restart. Your answers to a worker's question work the same way, and if the note can't reach the worker, the try restarts with the note.">
+<title>A note before 0.6.3 and now: restart versus steer</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#5b6b84"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #4a5058; font-size: 14px; }
+.g { font-size: 14px; fill: #6b7280; }
+.h { font-size: 16px; font-weight: 700; fill: #1f7a66; }
+.hw { font-size: 16px; font-weight: 700; fill: #b4532f; }
+.b { fill: #e8f3ef; stroke: #1f7a66; stroke-width: 1.5; }
+.n { fill: #f1f2f4; stroke: #9aa1ab; stroke-width: 1.5; }
+.w { fill: #fbeee8; stroke: #c2603f; stroke-width: 1.5; }
+.l { fill: none; stroke: #5b6b84; stroke-width: 1.8; }
+.k { font-size: 13px; fill: #4a5058; }
+</style>
+<rect x="1" y="1" width="738" height="388" rx="20" fill="#fbfbf9" stroke="#d9dce1" stroke-width="2"/>
+
+<!-- before -->
+<text x="40" y="48" class="hw">Before 0.6.3: a note restarts the try</text>
+<rect class="n" x="40" y="66" width="190" height="76" rx="12"/>
+<text x="135" y="98" text-anchor="middle" class="t">Try 1</text>
+<text x="135" y="120" text-anchor="middle" class="s">reads, probes, edits</text>
+<text x="252" y="94" text-anchor="middle" class="k">note</text>
+<path class="l" d="M230 104 L272 104" marker-end="url(#a)"/>
+<rect class="w" x="275" y="66" width="190" height="76" rx="12"/>
+<text x="370" y="98" text-anchor="middle" class="t">Worker stopped</text>
+<text x="370" y="120" text-anchor="middle" class="s">that round is lost</text>
+<path class="l" d="M465 104 L507 104" marker-end="url(#a)"/>
+<rect class="n" x="510" y="66" width="190" height="76" rx="12"/>
+<text x="605" y="98" text-anchor="middle" class="t">Try 2</text>
+<text x="605" y="120" text-anchor="middle" class="s">starts from the top</text>
+
+<!-- now -->
+<text x="40" y="208" class="h">Now: a note steers the same worker</text>
+<rect class="b" x="40" y="226" width="190" height="76" rx="12"/>
+<text x="135" y="258" text-anchor="middle" class="t">Try 1</text>
+<text x="135" y="280" text-anchor="middle" class="s">reads, probes, edits</text>
+<text x="252" y="254" text-anchor="middle" class="k">note</text>
+<path class="l" d="M230 264 L272 264" marker-end="url(#a)"/>
+<rect class="b" x="275" y="226" width="190" height="76" rx="12"/>
+<text x="370" y="258" text-anchor="middle" class="t">Note arrives</text>
+<text x="370" y="280" text-anchor="middle" class="s">as a message</text>
+<path class="l" d="M465 264 L507 264" marker-end="url(#a)"/>
+<rect class="b" x="510" y="226" width="190" height="76" rx="12"/>
+<text x="605" y="258" text-anchor="middle" class="t">Try 1 goes on</text>
+<text x="605" y="280" text-anchor="middle" class="s">no restart</text>
+
+<text x="370" y="340" text-anchor="middle" class="g">Your answers to a worker's question work the same way.</text>
+<text x="370" y="362" text-anchor="middle" class="g">If the note can't reach the worker, the try restarts with it.</text>
+</svg>
