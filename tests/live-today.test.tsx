@@ -6,7 +6,7 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { liveLegend } from '../hooks/core/live'
 import { LIVE_INDENT, LIVE_TONE, liveInner, segText, type LiveSeg } from '../hooks/core/live-seg'
-import { liveTodayLines, liveTodayRows, squeezeHours, todayBar, todayMore, todayMoreLines, type TodayTeam } from '../hooks/core/live-today'
+import { liveTodayLines, liveTodayRows, sparkSegs, squeezeHours, todayBar, todayMore, todayMoreLines, type TodayTeam } from '../hooks/core/live-today'
 import { textWidth } from '../hooks/core/width'
 import { dayOf, localOffset } from '../hooks/core/days'
 import { publish, readTodayTeam, resetTodayTeam, todayTeam } from '../hooks/app/lead'
@@ -75,7 +75,7 @@ test('T-809: on a narrower panel line 4 drops busiest, then the cost, then squee
     for (const l of [two, three, four]) expect([w, segText(l), textWidth(segText(l)) <= w]).toEqual([w, segText(l), true])
     const s4 = segText(four)
     // both hour labels and a sparkline end the line
-    if (w >= 11) expect([w, s4, /⌀(?:\/h)? 00▕[▁▂▃▄▅▆▇█]+·*▏24$/.test(s4)]).toEqual([w, s4, true])
+    if (w >= 11) expect([w, s4, /⌀(?:\/h)? 00▕[▁▂▃▄▅▆▇█]+[·┊]*▏24$/.test(s4)]).toEqual([w, s4, true])
     expect([w, /[▁▂▃▄▅▆▇]/.test(segText(two)) || /[▁▂▃▄▅▆▇]/.test(segText(three))]).toEqual([w, false])
     expect([w, /^⌀ █+|^█+/.test(segText(two))]).toEqual([w, true])
     // busiest goes before the cost
@@ -109,7 +109,7 @@ test('T-809: on a narrower panel line 4 drops busiest, then the cost, then squee
       expect([w, textWidth(text) <= w, /(^| )⌀(\/h)? 00▕.+▏24$/.test(text)]).toEqual([w, true, true])
       expect([w, four.filter(x => x.tone === 'now').length]).toEqual([w, 1])
       // dim dots for the hours to come: none at 23:30
-      expect([w, four.some(x => x.tone === 'dim' && /^·+▏?$/.test(x.text))]).toEqual([w, h === 7])
+      expect([w, four.some(x => x.tone === 'dim' && /^[·┊]+▏?$/.test(x.text))]).toEqual([w, h === 7])
     }
     // wide: one cell an hour, 24 cells
     expect(segText(todayMoreLines({ ...day, workMs: 0, usd: undefined }, 140).at(-1)!).split('00').pop()!.length).toBe(24 + 2 + 2)
@@ -145,7 +145,7 @@ test('T-769: line 3 keeps the parts that fit its own width, whatever line 2 had 
     expect([w, three.includes('lead 3% · workers 84% · checkers 8% · scouts 5%'), textWidth(three) <= w]).toEqual([w, true, true])
   }
   const solo = { ...example, who: [{ who: 'workers' as const, tokens: 10 }], hours: [10] }
-  expect(todayMoreLines(solo, 40).map(segText)).toEqual(['⌀ ████████████████ workers 100%', 'median ⌀ 2.8M/task · 9m work', '⏱ 13h 06m agent work   ⌀ 00▕█·······▏24'])
+  expect(todayMoreLines(solo, 40).map(segText)).toEqual(['⌀ ████████████████ workers 100%', 'median ⌀ 2.8M/task · 9m work', '⏱ 13h 06m agent work   ⌀ 00▕█···┊···▏24'])
 })
 
 // T-792: the host for readTodayTeam at `now`: a scout run and a lead answer inside today (placed between local midnight
@@ -308,4 +308,21 @@ test('T-1159: the VS Code Per task row starts with "median" even when no task ha
   const rows = liveTodayRows({ tasks: tasks as never, today_team: undefined }, T0, 0)
   const per = rows.find(r => r.key === 'per-task')
   expect(per ? segText(per.segs).startsWith('median 15m work') : per).toBe(true)
+})
+
+test('T-1597: noon is a dim ┊ while still to come', () => {
+  const str = (h: number, per: number, cur = true) => sparkSegs(Array(h).fill(5), per, cur).map(s => s.text).join('')
+  const before = [...str(8, 1)]
+  expect(before[1 + 12]).toBe('┊')
+  expect(before.filter(c => c === '┊').length).toBe(1)
+  expect(before.filter(c => c === '·').length).toBe(15)
+  expect(before.length).toBe(26)
+  expect(str(13, 1).includes('┊')).toBe(false)
+  expect(str(24, 1, false).includes('┊')).toBe(false)
+  for (const per of [2, 3, 4]) {
+    const s = [...str(1, per)]
+    expect(s[1 + 12 / per]).toBe('┊')
+    expect(s.length).toBe(2 + Math.ceil(24 / per))
+    expect(str(13, per).includes('┊')).toBe(false)
+  }
 })

@@ -274,6 +274,8 @@ function busiestText(m: TodayMore, busiest: number, withSign: boolean): string {
 
 /** T-817: the dim mark for an hour still to come. */
 const SPARK_FUTURE = '·'
+/** T-1597: the dim tick at 12:00 while noon is still to come. */
+const SPARK_NOON = '┊'
 /** T-864: the thin borders of the hour sparkline (like the lane bars) and the dim floor of a past hour with no tokens. */
 const SPARK_EDGE_L = '▕'
 const SPARK_EDGE_R = '▏'
@@ -312,7 +314,12 @@ export function sparkSegs(hours: readonly number[], per: number, current = true)
   }
   // T-864: a past hour with no tokens is a dim ▁ (one joined floor); an hour with tokens is its bar
   cells.forEach((n, i) => (i === cur ? add(n > 0 ? text[i]! : SPARK_FLOOR, 'now') : n > 0 ? add(text[i]!, 'bar') : add(SPARK_FLOOR, 'dim')))
-  if (sparkCells(g) > cells.length) add(SPARK_FUTURE.repeat(sparkCells(g) - cells.length), 'dim')
+  // T-1597: noon, while still to come, is a dim ┊ (the same width as the dot)
+  const total = sparkCells(g)
+  const noon = 12 % g === 0 ? 12 / g : -1
+  if (noon >= cells.length && noon < total) {
+    add(SPARK_FUTURE.repeat(noon - cells.length) + SPARK_NOON + SPARK_FUTURE.repeat(total - noon - 1), 'dim')
+  } else if (total > cells.length) add(SPARK_FUTURE.repeat(total - cells.length), 'dim')
   add(SPARK_EDGE_R, 'dim')
   return out
 }
