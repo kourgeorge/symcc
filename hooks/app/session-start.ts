@@ -1,7 +1,8 @@
 // The session's start and end, split out of symcc.ts (T-877): sessionStarting, sessionStart and the steps it shares
 // with /<name>-init (initProject), the watchdog and heartbeat timers, the guard-only start of a worker's folder, and
 // /clear and session end. symcc.ts re-exports the entry points; this file imports neither symcc.ts nor slash-commands.ts.
-import { type Board, settingShown, LEAD_BEAT_MS, openOnStart, modeText, modeOf, emptyBoard } from '../board'
+import { type Board, settingShown, LEAD_BEAT_MS, openOnStart, modeText, modeOf, emptyBoard, readArchive } from '../board'
+import { archiveChunkFile } from '../core/board-parts'
 import type { Host } from '../host'
 import { holdBranchReads, taskBranchesView } from './branches'
 import { moveOldOrgMem } from './org-mem'
@@ -93,7 +94,7 @@ export async function sessionStart(host: Host) {
     S.driving = false
     if (S.fresh) {
       S.enabledNow = false
-      await publish(host, await load(host))
+      await publish(host, await load(host).catch(() => emptyBoard())) // T-1582: load refuses a missing board.json next to an archive; the window stays off until /init
       return
     }
     // T-804: old data shapes are brought up to date first (backup kept), before anything below can save over them.
@@ -126,7 +127,7 @@ export async function sessionStart(host: Host) {
       })
     await Promise.race([lead, waits])
     startWait.mark = null
-    if (!(await host.fs.exists(path(S.N.boardFile)))) await publish(host, await load(host))
+    if (!(await host.fs.exists(path(S.N.boardFile)))) await publish(host, await load(host).catch(() => emptyBoard())) // T-1582: a missing board.json next to an archive is refused by load; the window stays off until /init
     // A board.json that can't be read: load already kept a copy and told the owner (once); nothing
     // more happens now and board.json is left as it is. The heartbeat's pump starts work once it is fixed.
     // The board panel opens by itself every session, driver or not.
@@ -190,7 +191,16 @@ function startTimers(host: Host) {
 async function createBoardIn(host: Host, dir: string): Promise<string> {
   try {
     await host.run(['mkdir', '-p', `${dir}/${S.N.dir}`], { cwd: dir })
-    await host.fs.write(`${dir}/${S.N.boardFile}`, JSON.stringify(emptyBoard(), null, 2) + '\n')
+    // T-1582: task ids never go back: a new board starts after the highest archived id
+    const b = emptyBoard()
+    const base = `${dir}/${S.N.archiveFile}`
+    for (let i = 0; i < 1000; i++) {
+      const file = archiveChunkFile(base, i)
+      if (!(await host.fs.exists(file).catch(() => false))) break
+      const tasks = readArchive(await host.fs.read(file).catch(() => '')).archive.tasks
+      for (const t of tasks) b.next_id = Math.max(b.next_id, Number(/^T-(\d+)$/.exec(t.id)?.[1] ?? 0) + 1)
+    }
+    await host.fs.write(`${dir}/${S.N.boardFile}`, JSON.stringify(b, null, 2) + '\n')
   } catch (err) {
     return (err as Error).message
   }

@@ -10,13 +10,12 @@
 // other is sent to the lead as a prompt it answers (enqueue), as Claude Code does with a command's text.
 // The lead's guide comes with each prompt (onUserPromptSubmitted's additionalContext), read every time, so
 // /symcc-disable counts from the next message, as Claude Code's prompt.compose does.
-import type { Host, HostAgentKind } from '../host'
-import { TOOLS } from '../app/tools'
-import { ASK_TOOL_DEF } from '../app/ask'
-import { ASK_TOOL } from '../core/ask'
-import { SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL } from '../core/scouts'
-import { COMMANDS, runCommand, toolCall, toolCallFailed, leadGuideText, ownerTyped, meanwhileForPrompt, type CommandAnswer } from '../app/symcc'
-import { S, useName, toolName } from '../app/state'
+import {
+  type Host, type HostAgentKind,
+  TOOLS, ASK_TOOL_DEF, ASK_TOOL, SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL,
+  COMMANDS, runCommand, toolCall, toolCallFailed, leadGuideText, ownerTyped, meanwhileForPrompt, type CommandAnswer,
+  S, useName, toolName,
+} from '../engine'
 import type { CpCommand, CpHooks, CpPreToolUseOutput, CpSession, CpTool } from './sdk'
 import { preToolUse } from './guard'
 

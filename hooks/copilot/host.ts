@@ -8,7 +8,7 @@
 // The agents (workers, checkers and scouts as SDK child sessions, each in its own folder with its own guard) are
 // agents.ts (T-959), given in as `agents` by extension.ts when its entry hands it the SDK; with none given (no SDK)
 // no agent can start: its start is "not ready", so its task waits. Not built yet: a band (a statusLine script).
-import { type Host, type HostFeatures, type HostWords, gitRepoRoot, noUi, withWindowsTools } from '../host'
+import { type Host, type HostFeatures, type HostWords, gitRepoRoot, noUi, withWindowsTools } from '../engine'
 import type { CpSession } from './sdk'
 import { copilotLead } from './lead'
 

@@ -2,7 +2,7 @@
 // process group), a stop signals the whole group, and a recorded process counts as alive only while `ps` still shows
 // it as the program it was started as, started at the recorded time (a reused pid is someone else's).
 import { spawn, spawnSync } from 'node:child_process'
-import type { ProcessSystem } from '../../hooks/process/system'
+import type { ProcessSystem } from '../../hooks/engine'
 
 const base = (cmd: string) => cmd.slice(cmd.lastIndexOf('/') + 1)
 
