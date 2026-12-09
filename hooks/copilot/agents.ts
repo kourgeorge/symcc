@@ -12,12 +12,10 @@
 // Stop: session.abort, then the client is stopped. A finished agent's client is kept a while (keepMs) for a follow-up
 // (T-656, the debrief: one more prompt in the same session), then stopped, so no copilot process is left behind.
 // The SDK and the program parts are given in (`sdk`, `environment`): this folder imports no Node and no Copilot package.
-import type { Host, HostAgent, HostAgentKind, HostAgentStart } from '../host'
-import type { AgentRunEnd } from '../app/symcc'
-import type { SymccTokens } from '../../types'
-import { workers, scoutRuns, checkerRuns } from '../app/state'
-import { addTokens, cleanTokens } from '../core/runs'
-import { basePromptFor } from '../core/prompts'
+import {
+  type Host, type HostAgent, type HostAgentKind, type HostAgentStart, type AgentRunEnd, type SymccTokens,
+  workers, scoutRuns, checkerRuns, addTokens, cleanTokens, basePromptFor,
+} from '../engine'
 import { preToolUse, deny, READ_ONLY_TOOLS } from './guard'
 import { copilotAgentTools } from './tools'
 import type { CpChildSession, CpClient, CpPreToolUseOutput, CpSdk, CpSessionEvent } from './sdk'

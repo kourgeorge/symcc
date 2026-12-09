@@ -8,7 +8,7 @@ import { readFile, writeFile, mkdir, readdir, lstat, stat, realpath, access } fr
 import { spawn, spawnSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type Host, type HostFeatures, type HostFileEntry, type HostFileStat, type HostProcess, type HostProcesses, type HostRunResult, SYMCC_WORDS, etimeArgv, gitRepoRoot, holderFromPs, manifestVersion, noUi, startFromEtime, withWindowsTools } from '../../hooks/host'
+import { type Host, type HostFeatures, type HostFileEntry, type HostFileStat, type HostProcess, type HostProcesses, type HostRunResult, SYMCC_WORDS, etimeArgv, gitRepoRoot, holderFromPs, manifestVersion, noUi, startFromEtime, withWindowsTools } from '../../hooks/engine'
 
 /** What this host can do: no screen, and the lead is told when the CLI asks (it prints the update). */
 export const NODE_FEATURES: HostFeatures = { panel: false, band: false, wakeLead: 'next-turn', planMode: false, leadUsage: false, startQueue: false }

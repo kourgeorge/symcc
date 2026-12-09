@@ -16,12 +16,10 @@
 // - read-only ones (view, grep, rg, glob, lsp, web_fetch, read_bash, stop_bash, ...): nothing to check.
 // symcc's agents may use only the tools named here and symcc's own (knownTool); any other (an MCP tool, a newer
 // built-in) is refused them, since the guard can't tell what it touches. The lead may use any tool.
-import type { FileTouch, Host } from '../host'
-import { toolCall, toolCheck, toolCheckFailed, isSymccTool } from '../app/symcc'
-import type { AgentKindOf } from '../app/ask'
-import { useName } from '../app/state'
-import { normalPath, isAbsolute } from '../app/store'
-import { shellQuote, shQuote } from '../core/text'
+import {
+  type FileTouch, type Host,
+  toolCall, toolCheck, toolCheckFailed, isSymccTool, type AgentKindOf, useName, normalPath, isAbsolute, shellQuote, shQuote,
+} from '../engine'
 
 /** Copilot's onPreToolUse input, as far as the guard reads it (anything else in it is ignored). */
 export type CopilotPreToolUse = { toolName?: unknown; toolArgs?: unknown }

@@ -6,9 +6,7 @@
 // joinSession and the program parts (`system`) are given in: the extension's entry passes the SDK's joinSession and
 // plain Node's parts; the tests pass fakes. Building that entry (one bundled extension.mjs and the plugin manifest) is
 // a later task. Extensions are experimental in Copilot CLI 1.0.114: start it with --experimental.
-import type { Host } from '../host'
-import { sessionStarting, sessionStart, sessionEnd, agentFinished } from '../app/symcc'
-import { useName } from '../app/state'
+import { type Host, sessionStarting, sessionStart, sessionEnd, agentFinished, useName } from '../engine'
 import type { CpJoinSession, CpSession } from './sdk'
 import { copilotHost, type CopilotHostOptions } from './host'
 import { copilotTools, copilotCommands, copilotHooks } from './tools'
