@@ -294,8 +294,8 @@ test('T-1583: a role or scout asking for an agents value the extension does not 
   await until(() => ends.length === 2, 3000, 'both agents to finish')
   expect(cursor.agents.length).toBe(2)
   const text = (id: string) => steps.filter(([i, st]) => i === id && st.kind === 'status').map(([, st]) => (st as { text: string }).text)
-  expect(text(w.agentId)).toEqual(["role tester asks for agents copliot, which this extension doesn't have; it runs on Cursor"])
-  expect(text(s.agentId)).toEqual(["scout bugs asks for agents copliot, which this extension doesn't have; it runs on Cursor"])
+  expect(text(w.agentId!)).toEqual(["role tester asks for agents copliot, which this extension doesn't have; it runs on Cursor"])
+  expect(text(s.agentId!)).toEqual(["scout bugs asks for agents copliot, which this extension doesn't have; it runs on Cursor"])
   await agents.stopAll(100)
 })
 
