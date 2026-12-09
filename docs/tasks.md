@@ -14,13 +14,33 @@ then take turns in a **merge queue** (one per repo). This section explains all t
 |---|---|
 | `backlog` | You (or the lead, on your word) move it to `todo` |
 | `todo` | A worker is started: `doing` |
-| `doing` | The merge ends: `done`. A failed try: back to `todo`, or `failed` when the retries are used up |
+| `doing` | The merge ends: `done`. A failed try: back to `todo`, or `failed` when the retries are used up. Pausing the whole board: back to `todo` |
 | `paused` | You resume it |
-| `waiting` | Your answer, your OK for files, or clearing your files |
-| `review` | Approve: it merges. Reject: back to `todo` with your reason |
+| `waiting` | Your answer to what it waits for (see below) |
+| `review` | Approve: prep again, the queue, the tests (skipped when this exact code already passed), then the merge. Reject: back to `todo` with your reason |
 | `failed` | You retry it, change it, or drop it |
 | `done` | Nothing. It is final |
 | `dropped` | Retry brings it back to `todo` |
+
+**Why a task waits.** A `waiting` task waits for one of these, and its timeline names it, as in
+`waiting for you (git command)`:
+
+- **question**: the worker asked you something, or the lead did;
+- **files**: the worker tried to edit files outside its list;
+- **git command**: the worker ran a git command the guard refuses;
+- **your files**: your own uncommitted files are in the way of the merge;
+- **branch gone**: the branch it merges into was deleted;
+- **checker sent it back twice**: you pick Merge as is, Keep fixing or Drop.
+
+A task whose only changes are secret-looking files also waits, with a question (try again
+without them, or drop it).
+
+"More time" is not `waiting`. A worker over its time limit stays `doing`; the task shows under
+NEEDS YOU, and its timeline says `worker → waiting for you (more time)` until you answer.
+
+**Pausing.** Pausing one task makes it `paused`. Pausing the whole board is different: running
+tasks go back to `todo` (timeline: `worker → to do  · you paused the board`) and start again when
+the board runs again.
 
 **Old tasks are checked first.** When a worker starts on a task that came from the backlog, or
 was written more than a day before, its prompt says when the task was written and lists the
@@ -46,7 +66,7 @@ once you have cleared them and its merge runs.
 | prep | `✎` | symcc commits, leaves out secret-looking files and checks the scope |
 | checker | `⌕` | A fresh agent tries to break the change. Only with the `checker` setting on |
 | queue | `⧗` | The task waits for its turn. Its note says "queue (n)", n being its place (1 = merging now) |
-| test | `⊛` | Your test commands run |
+| test | `⊛` | The branch catches up with the target branch, then your test commands run |
 | merge | `⇢` | The branch moves forward |
 
 The board row shows the stage icon instead of `▶`, then the time. In Claude Code the band above
@@ -123,7 +143,8 @@ OpenCode). In the chat: `/symcc-task T-5 run`, or tell the lead "run T-5 now" (i
 - **In plan mode** (Claude Code): nothing starts, so Run now doesn't either. The task stays in
   to do; run it when plan mode ends.
 
-Its timeline says `try 1: started now by the owner` (with what it skipped), so the health check
+Its timeline gets the line `try 1: started now by the owner` (with what it skipped, such as
+`(on a paused board)`), next to the `try 1  to do → worker  · role general` line, so the health check
 does not report older tasks as "pushed back" because of it. Everything after the start is as
 always: the checker, the tests, the merge, and in approve merge mode it still waits for your
 review.
@@ -151,14 +172,14 @@ writes them as numbered choices in plain text.
 You can answer in the chat or on the board, whichever comes first. Your answer goes back to the
 same worker as one message, if that worker can still be reached in this session and the host can
 message a finished worker. It then carries on from where it stopped, in the same try; the timeline
-says "the owner's answer went to the same worker". Otherwise a new worker starts with your answer
+says `waiting for you (question) → worker  · you answered: “…”`. Otherwise a new worker starts with your answer
 in the task's details. Either way, what the worker already changed is kept.
 
 **Answering a waiting task on the board.** Open the task (Enter on it under NEEDS YOU):
 
 - **A file request** (the worker's edits outside its list were refused) shows three buttons, also on the number keys:
   **1 Allow** adds the files to the task and sends it back to work in one step (its timeline
-  says "the owner allowed files: + a, + b"; the lead hears of it later, it is not woken up).
+  says `waiting for you (files) → to do  · you allowed the files`; the lead hears of it later, it is not woken up).
   **2 Don't allow** keeps the task waiting with the note "files not allowed" and tells the
   lead at once, so it drops the task or narrows the plan. **3 Answer…** opens a text box.
 - **A git request** (a change or errand worker ran a git command the guard refuses) looks the same:
@@ -166,7 +187,7 @@ in the task's details. Either way, what the worker already changed is kept.
   A long command is shortened in the middle there (its start and end stay, with "…" between), so the
   reason and "Allow it?" always show; the board's task page in VS Code and Cursor shows the whole command.
   **Allow** saves that exact command on the task and sends it back to work; from then on its workers
-  may run exactly that command, in any try (timeline: "the owner allowed the git command: <command>").
+  may run exactly that command, in any try (timeline: `waiting for you (git command) → to do  · you allowed the git command`).
   The next worker's prompt lists each allowed command word for word. **Don't allow**
   leaves it refused and tells the lead. A command the guard can't read (too complex, or built by the shell), or with a `$` or a backquote in it (the same text
   could run another command later, such as `git push origin $(cat b)`), can't be allowed: the worker is told to write it
@@ -174,7 +195,7 @@ in the task's details. Either way, what the worker already changed is kept.
   it is told to hand back. Checkers, scouts and investigations get no such request.
 - **A question with choices.** A worker may give 2 to 6 choices with its question.
   Each choice is a button with its number key, plus **Answer…**
-  for your own words. Picking one is your answer (timeline: the owner answered: “b”) and
+  for your own words. Picking one is your answer (timeline: `waiting for you (question) → to do  · you answered: “b”`) and
   sends the task back to work.
 - **Any other question** has a text box: type the answer and press Enter.
 
@@ -184,7 +205,7 @@ You don't have to wait for a worker to ask. Tell the lead ("T-5: also update the
 it adds a note to the task with `change` and `add_details`. On a running task the note is sent
 to the worker as a message ("Take it into account and carry on; don't start over"). The worker
 carries on in the same try, the note is added at the end of the task's details, and the
-timeline says `lead steered the worker: "..."`.
+timeline says just `note from the lead` (the note itself is in the details).
 
 | What you change on a running task | What happens |
 |---|---|
@@ -340,9 +361,10 @@ How the queue works is in [States, stages and the queue](#states-stages-and-the-
       → checker (only if the setting is on; outside the queue, side by side)
       → queue (n)
       → at its turn, in one go:
-          catch up with the target branch
-          → tests (skipped if this exact code already passed)
-          → review (approve merge mode, or the task needs review) or merge
+          tests: catch up with the target branch, then the test commands
+                 (skipped if this exact code already passed)
+          → review (approve merge mode, the task needs review, or the
+            checker gave no verdict) or merge
           → tell
 
     Any failure on the way (checker problems, a clash, failing tests, out of time,
@@ -412,7 +434,8 @@ The steps, in this order:
 4. **Queue.** The task joins the merge queue and waits for its turn. The queue is kept in
    `.symcc/merge-line.json`; it survives a reload (a task that was in the queue just joins again), and
    a stale entry is cleared by itself, so you never need to edit it. Merges go one at a time per repo.
-5. **Catch up.** At its turn, if the target branch has moved since the worker started (another
+5. **Catch up.** This is the start of the tests stage: the board and the timeline show it as
+   tests, so a clash reads `tests → to do  · conflicts with the latest main`. At its turn, if the target branch has moved since the worker started (another
    task was merged), symcc brings those changes into the task's copy first. If they clash, that
    try failed like failing tests do: it uses one of the `auto_retries`, and the next worker is told
    to merge your branch in first and sort out the clash. When the retries are used up, the task is
@@ -421,9 +444,12 @@ The steps, in this order:
    passed them. If they fail, the task goes back to `todo` and the next worker is shown the end of
    the failing output and told to fix it (2 times by itself; then it is marked `failed` for the
    lead). See "Tests run once per try" below.
-7. **Review (optional).** In approve merge mode (see below), or when the task has "needs review", the
+7. **Review (optional).** In approve merge mode (see below), when the task has "needs review", or
+   when the checker gave no verdict (in any mode), the
    task stops here as `review` ("ready for review") with its tests already passed, and nothing is
-   merged until you approve. Your approve joins the queue again and merges.
+   merged until you approve. Your approve runs prep again, then the queue, the tests (skipped when
+   this exact code already passed) and the merge (timeline: `review → queue (place 2)  · you approved`,
+   or `review → tests` when no one is ahead of it).
 8. **Merge.** Only now does your branch move forward. If you have that branch checked
    out, your files are updated too, but your own work is never overwritten: uncommitted
    changes (staged or not) in files the task doesn't change are simply kept as they are.
@@ -456,7 +482,7 @@ A restart symcc does itself is not a new try. When the app is reopened, the plug
 session takes over driving the board, or an old worker ends with no report, the new worker goes on
 with the same try: the try number stays, no retry is used, and it does not count as a failed try in
 `/symcc-stats` (a task whose restarted round merges is still "right first try"). Its timeline says
-"try 2: worker restarted after the app was reopened". The try's time runs from its first start to
+"try 2  worker restarted after the app was reopened". The try's time runs from its first start to
 its end, across the restarts, and its tokens add up over all its workers. A hand-over is a little
 different: when driving moves to another session, the try is not counted again, but its time starts
 again in the new session. Each worker's time limit always counts from that worker's own start. Only one worker works on
@@ -475,7 +501,8 @@ and goes back to `todo` (its folder and branch are kept); when they are used up 
 | Clash while catching up | The clash as the note | A note to merge your branch in first and sort it out |
 | Tests failed | The failing tests in the note | The end of the failing output |
 | Tests ran out of time | A note that the tests ran out of time after so many minutes, to raise `test_minutes` if they are just slow | The output so far |
-| The turn ran over its limit | "ran over 15 min and was stopped; nothing was merged" | A fresh try on the kept folder |
+| The queue turn (catch up, tests, merge) ran over its limit | "ran over 15 min and was stopped; nothing was merged" | A fresh try on the kept folder |
+| The worker ran over its own time limit (`max_minutes`) | Not a failed try: the task stays `doing` and asks you for more time (timeline: `worker → waiting for you (more time)`) | More time, or with no answer the task fails |
 | The branch moved by hand during the turn | "try N: main moved by hand; testing again" in the timeline | Nothing at first: the same branch is tested and merged again, at most 2 times per try; a third move gives "main moved during the merge (someone committed to it by hand), so nothing was merged" and a fresh try |
 | A reload cut off the tests or the merge | "try N: tests cut off by a reload; testing again" in the timeline | Nothing: the same branch is tested and merged again, at most 2 times per try (not a new try) |
 | Your files are in the way of the merge | The task waits (`waiting`) with the file names | Nothing: it merges by itself once they are clear |
@@ -524,9 +551,9 @@ done. Investigations have no Steps row (nothing is merged).
 - `⌕ checker`: a checker agent is trying to break the change (only with the `checker` setting
   on; with it off no task ever shows this step). It comes right after `prep`, before the task
   joins the merge queue. Its note says "a checker agent is trying to break it before it merges".
-- `⊛ test`: the test commands run. Its note says "running the tests".
-- `⇢ merge`: the task is brought up to date with the target branch and merged. Its note says
-  "merging".
+- `⊛ test`: the task is brought up to date with the target branch, then the test commands run.
+  Its note says "running the tests".
+- `⇢ merge`: the branch moves forward. Its note says "merging".
 
 Once the turn is over, the note says how it went: merged (the task is done), failed with the
 reason (tests failed, a clash, out of time, ...), waiting for your files, or in review.
@@ -572,6 +599,64 @@ for example `try 2: always ✓ · site ✓`. If the latest try has no saved test
 there is no Tests row, so an older try's result never looks current. A board or project with
 no test sets, or with just one set that has no `when` (like the `always` set old test commands
 become), shows neither the line nor the row: that one set runs whole for every change.
+
+### The timeline
+
+A task's timeline (on its page) has one line for every change of its state, stage or wait.
+Each line has the same shape:
+
+    HH:MM  try N  <from> → <to>  · <why>  · next: <what>
+
+- **from** and **to** are always one of: to do, worker, prep, checker, queue (place n), tests,
+  merge, review, waiting for you (question / files / git command / your files / more time /
+  branch gone / checker sent it back twice), failed, paused, done, dropped, backlog.
+- **why** is a short reason, shown when there is one. **next** is shown only when what comes
+  next isn't obvious, such as the next automatic try.
+- The role is named only on `to do → worker` (`· role general`).
+- No line has an agent's name, a length of time or the worker's report (the report is on the
+  task page).
+- Prep writes a line only when it fails or makes the task wait. When it passes, the next line
+  says so: `worker → checker  · handed back; prep passed`.
+- The catch-up with main is part of tests, so a clash reads `tests → to do  · conflicts with the
+  latest main`.
+- With more than one test set, or a set with a `when`, each set gets one line with no arrow:
+  `tests: code ✓`, `tests: extension ✗`, `tests: node skipped (no hosts/ file changed)`.
+- A note from the lead (a steer or an added note) gives just `note from the lead`.
+- A drop, a retry from failed, an approve, pausing the board and the like each get a line too
+  (`to do → dropped`, `failed → to do`, `review → tests  · you approved`, `worker → to do  · you
+  paused the board`).
+
+A try that merges, with three test sets:
+
+    10:02  try 1  to do → worker  · role general
+    10:20  try 1  worker → checker  · handed back; prep passed
+    10:26  try 1  checker → queue (place 2)  · checker OK
+    10:31  try 1  queue → tests
+    10:34  try 1  tests: code ✓
+    10:34  try 1  tests: extension ✓
+    10:34  try 1  tests: node skipped (no hosts/ file changed)
+    10:34  try 1  tests → merge
+    10:34  try 1  merge → done  · merged into main (71b21339); tests passed
+
+A try that fails its tests, then one that clashes with main:
+
+    16:33  try 1  to do → worker  · role general
+    16:48  try 1  worker → checker  · handed back; prep passed
+    16:58  try 1  checker → tests  · checker OK
+    17:06  try 1  tests → to do  · tests failed: `npm test` (exit 1)  · next: try 2 (1 of 2 automatic retries)
+    17:07  try 2  to do → worker  · role general
+    17:30  try 2  worker → checker  · handed back; prep passed
+    17:41  try 2  checker → tests  · checker OK
+    17:44  try 2  tests → to do  · conflicts with the latest main  · next: try 3 (2 of 2 automatic retries)
+
+A git command the task waits for, then a checker send-back:
+
+    09:05  try 1  to do → worker  · role general
+    09:25  try 1  worker → waiting for you (git command)
+    10:40  try 1  waiting for you (git command) → to do  · you allowed the git command
+    10:40  try 2  to do → worker  · role general
+    10:49  try 2  worker → checker  · handed back; prep passed
+    10:54  try 2  checker → to do  · checker found problems: src/a.ts:1 breaks on ""  · next: try 3 (1 of 2 automatic retries)
 
 ### A code change with no test
 
@@ -788,7 +873,14 @@ The `checker` role (Settings → Roles → checker) is only the checker's checkl
 it can't be turned on or off and is never a task's role. Its page says so and shows whether the
 `checker` setting is on; the lead's `roles on checker` is refused for the same reason.
 
-The checker's verdict is written in the task's timeline.
+The checker's verdict is part of the timeline line that moves the task on:
+
+    try 1  checker → queue (place 2)  · checker OK
+    try 1  checker → to do  · checker found problems: src/a.ts:12 doIt("") throws instead of returning ""  · next: try 2 (1 of 2 automatic retries)
+
+With no verdict, the line ends with `next: tests, then your review`. After the second send-back
+the task goes to `waiting for you (checker sent it back twice)`, and the line ends with
+`next: you pick Merge as is / Keep fixing / Drop`.
 
 ## Approval before merge
 
@@ -810,8 +902,16 @@ The lead tells you "T-5 is ready for review". The task's branch (`symcc/power-fa
 (`.symcc/worktrees/T-5`) are kept so you can look at the change. Then:
 
 - **Approve** ("approve T-5", tool `symcc approve`): symcc runs the same merge steps as
-  always: brings the task up to date with your branch, checks the files, runs the tests
-  again if it had to bring in new changes, and retries clashes. Then the task is `done`.
+  always: prep again (commit, check the files), the queue, then the tests stage (it brings the
+  task up to date with your branch and runs the tests, skipped when this exact code already
+  passed), then the merge. Then the task is `done`. The timeline:
+
+      try 1  tests → review  · tests passed
+      try 1  review → tests  · you approved
+      try 1  tests → merge
+      try 1  merge → done  · you approved; merged into main (b1b1b1b1)
+
+  (`review → queue (place 2)  · you approved` when other tasks are ahead of it.)
 - **Reject** with a reason ("reject T-5: the button should be blue", tool `symcc reject`):
   nothing is merged; the task goes back to `todo` with your reason in its timeline, and a
   fresh worker redoes it with that reason in front of it.
@@ -822,8 +922,8 @@ So there are three ways to change a task in review before it is merged:
 2. **Ask the lead to change the task** ("T-5: also update the README"): the lead changes
    what the task asks for, and it goes back to work. For a small addition the lead uses
    `change` with `add_details`: the note is added at the end of the details as
-   `Note (lead, <date>): ...`, the old text stays, and the task's timeline gets a line
-   `the lead added a note: "..."`. `details` rewrites the whole text; giving both at once
+   `Note (lead, <date>): ...`, the old text stays, and the task's timeline gets the line
+   `note from the lead`. `details` rewrites the whole text; giving both at once
    is refused.
 3. **Edit the files yourself** in its folder, `.symcc/worktrees/T-5`, then approve. Your
    edits are committed as part of the task (same commit message) and its timeline gets a

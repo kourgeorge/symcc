@@ -124,15 +124,17 @@
       <details class="card">
         <summary><span class="icon">↺</span><b>A checker</b><span>A second agent tries to break each change.</span></summary>
         <p>Before the tests run, the checker reads the change and the task. If it finds problems, the task goes back to a worker with the checker's words, and a new try starts. You see each try on the task page.</p>
-        <pre>worker symcc-T-3: try 1: made the change → the checker found problems
-checker symcc-T-3-checker: found problems: the empty input still throws
-worker symcc-T-3: try 2: worker started</pre>
+        <pre>try 1  worker → checker  · handed back; prep passed
+try 1  checker → to do  · checker found problems: the empty input still throws  · next: try 2 (1 of 2 automatic retries)
+try 2  to do → worker  · role general</pre>
       </details>
       <details class="card">
         <summary><span class="icon">✓</span><b>A merge queue</b><span>The code that was tested is the code that merges.</span></summary>
         <p>Finished changes take turns. Each one is brought up to date with main, your test commands run on it, and only then does it merge. In approve merge mode you look at the diff first. After the merge the task page keeps its Changes: the files, their +/− counts and each diff, read from the repository history.</p>
-        <pre>T-747 try 1 → checks passed
-T-747 try 1 → merged into main
+        <pre>try 1  checker → queue (place 1)  · checker OK
+try 1  queue → tests
+try 1  tests → merge
+try 1  merge → done  · merged into main (39c7f96); tests passed
 ♪ symcc: T-747 done</pre>
       </details>
       <details class="card">
