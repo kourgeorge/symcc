@@ -2,12 +2,8 @@
 // ("execute.before") are turned into symcc's words (FileTouch) and judged by symcc's own checks (toolCall for a
 // stopped agent, toolCheck for a worker's or checker's edits and shell commands, hooks/app/symcc.ts). Nothing here
 // decides on its own. An agent is known by its OpenCode session id (the agent id symcc gets when it starts one).
-import type { FileTouch, Host } from '../host'
-import { toolCall, toolCheck, toolCheckFailed } from '../app/symcc'
-import { listedKind } from '../app/ask'
-import { useName } from '../app/state'
-import { normalPath, isAbsolute } from '../app/store'
-import { shQuote } from '../core/text'
+import type { FileTouch, Host } from '../engine'
+import { toolCall, toolCheck, toolCheckFailed, listedKind, useName, normalPath, isAbsolute, shQuote } from '../engine'
 import { realpath } from 'node:fs/promises'
 import type { OcPermissionEvaluation, OcToolBefore } from './ctx'
 import { callerOf } from './tools'

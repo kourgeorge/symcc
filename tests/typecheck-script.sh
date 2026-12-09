@@ -183,7 +183,7 @@ rm -f "$tmp/hooks/app/y.tsx"
 expect_host_bound "needs Claude Code types" hooks/app/a.ts "export const a: EngineInterface | null = null\n" "with no Claude Code types.*TS2304"
 # T-377: hosts/node/ may use Node, but never Claude Code or hooks/claude/, in any import form
 mkdir -p "$tmp/hosts/node"
-printf "import { readFileSync } from 'node:fs'\nimport { S } from '../../hooks/app/state'\n// it never imports 'claude-code'\nexport const n = [readFileSync, S]\n" > "$tmp/hosts/node/ok.ts"
+printf "import { readFileSync } from 'node:fs'\nimport { S } from '../../hooks/engine'\n// it never imports 'claude-code'\nexport const n = [readFileSync, S]\n" > "$tmp/hosts/node/ok.ts"
 clean
 out="$(SYMCC_TSC="$ts_bin" SYMCC_TSC_RUN="$ts_run" sh "$tmp/tests/host-free.sh" "$tmp" 2>&1)"; code=$?
 [ "$code" -eq 0 ] || bad "host-free with a clean hosts/node/: expected exit 0, got $code: $out"
@@ -193,6 +193,23 @@ expect_host_bound "hosts/node/: await import of hooks/claude/" hosts/node/n.ts "
 expect_host_bound "hosts/node/: multi-line name list" hosts/node/n.ts "import { a,\n  b } from '../../hooks/claude/host'\n" "hosts/node/ imports Claude Code.*n.ts:2"
 expect_host_bound "hosts/node/: the hooks/claude folder itself" hosts/node/n.ts "import { claudeHost } from '../../hooks/claude'\n" "hosts/node/ imports Claude Code.*n.ts:1"
 rm -rf "$tmp/hosts"
+# T-1561: a host file imports the engine only through hooks/engine.ts; its tests/ and the VS Code webview are not checked
+direct="directly; import it from hooks/engine.ts instead"
+mkdir -p "$tmp/hosts/node/tests" "$tmp/hosts/vscode/extension" "$tmp/hooks/opencode" "$tmp/opencode" "$tmp/types" "$tmp/prompts"
+printf "export const t = 1\n" > "$tmp/prompts/p.ts"
+printf "import { c } from '../../../hooks/core/c'\n" > "$tmp/hosts/node/tests/t.ts"
+printf "import { c } from '../../../hooks/core/c'\n" > "$tmp/hosts/vscode/extension/w.ts"
+printf "import { x } from './x'\nimport { c } from '../engine'\n// import { c } from '../core/c'\n" > "$tmp/hooks/claude/y.ts"
+clean
+out="$(SYMCC_TSC="$ts_bin" SYMCC_TSC_RUN="$ts_run" sh "$tmp/tests/host-free.sh" "$tmp" 2>&1)"; code=$?
+[ "$code" -eq 0 ] || bad "host-free with engine imports only through hooks/engine.ts: expected exit 0, got $code: $out"
+expect_host_bound "hooks/claude/: direct hooks/core/ import" hooks/claude/x.ts "import { c } from '../core/c'\n" "host-free: hooks/claude/x.ts:1 imports hooks/core/c $direct"
+expect_host_bound "hooks/claude/: direct import before an engine import on one line" hooks/claude/two.ts "import { b } from '../core/x'; import { a } from '../engine'\n" "host-free: hooks/claude/two.ts:1 imports hooks/core/x $direct"
+expect_host_bound "hosts/node/: direct import over several lines" hosts/node/n.ts "import {\n  c,\n} from '../../hooks/core/c'\n" "host-free: hosts/node/n.ts:3 imports hooks/core/c $direct"
+expect_host_bound "hooks/opencode/: direct board-view import" hooks/opencode/o.ts "import { v } from './board-view'\n" "host-free: hooks/opencode/o.ts:1 imports hooks/opencode/board-view $direct"
+expect_host_bound "opencode/: dynamic import of prompts/" opencode/s.ts "export const p = await import('../prompts/p')\n" "host-free: opencode/s.ts:1 imports prompts/p $direct"
+expect_host_bound "hooks/register.tsx: hooks/app/ import" hooks/register.tsx "import { a } from './app/a'\n" "host-free: hooks/register.tsx:1 imports hooks/app/a $direct"
+rm -rf "$tmp/hosts" "$tmp/hooks/opencode" "$tmp/opencode" "$tmp/types" "$tmp/prompts" "$tmp/hooks/register.tsx" "$tmp/hooks/claude/y.ts" "$tmp/hooks/claude/two.ts"
 # T-462: hooks/app/ and hooks/core/ never import OpenCode; the OpenCode plugin never imports Claude Code
 expect_host_bound "@opencode import" hooks/app/a.ts "import type { Plugin } from '@opencode/plugin'\nexport type A = Plugin\n" "a host-bound import.*@opencode/plugin"
 expect_host_bound "import from hooks/opencode/" hooks/core/c.ts "import { x } from '../opencode/host'\nexport const c = x\n" "a host-bound import.*opencode/host"

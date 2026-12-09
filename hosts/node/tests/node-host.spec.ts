@@ -967,3 +967,55 @@ test.skip('T-1522: serve drives the board with no tick (an added task is worked 
     await rm(repo, { recursive: true, force: true })
   }
 }, 590_000)
+
+test('T-1568: serve says its real reason (no board, broken board, disabled), leaves no lead.json, and drives once the board is fixed', async () => {
+  const repo = await mkdtemp('/tmp/symcc-node-serve-why-')
+  const leadFile = `${repo}/.symcc/lead.json`
+  const has = (f: string) => readFile(f, 'utf8').then(() => true, () => false)
+  const serve = (...extra: string[]) => {
+    const p = childProcess.spawn('bun', [MAIN, '--root', repo, '--claude', FAKE, 'serve', ...extra], { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'] })
+    let err = ''
+    p.stderr!.on('data', c => void (err += c.toString()))
+    const closed = new Promise<number | null>(r => p.on('close', code => r(code)))
+    return { p, closed, err: () => err }
+  }
+  let live: childProcess.ChildProcess | undefined
+  try {
+    const none = serve()
+    expect(await none.closed).toBe(1)
+    expect(none.err()).toContain('no symcc board in')
+    expect(none.err()).not.toContain('another session')
+    expect(await has(leadFile)).toBe(false)
+
+    const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${repo}/.gitignore`, '.symcc/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    await enableHere(repo)
+    const good = await readFile(`${repo}/.symcc/board.json`, 'utf8')
+
+    await writeFile(`${repo}/.symcc/board.json`, '{ not json')
+    const broken = serve()
+    expect(await broken.closed).toBe(1)
+    expect(broken.err()).not.toContain('another session')
+    expect(await has(leadFile)).toBe(false)
+
+    await writeFile(`${repo}/.symcc/board.json`, JSON.stringify({ ...JSON.parse(good), enabled: false }))
+    const off = serve()
+    expect(await off.closed).toBe(1)
+    expect(off.err()).toContain('symcc is disabled for this project')
+    expect(await has(leadFile)).toBe(false)
+
+    await writeFile(`${repo}/.symcc/board.json`, good)
+    const again = serve()
+    live = again.p
+    for (const end = Date.now() + 60_000; Date.now() < end && !again.err().includes('driving the board'); ) await new Promise<void>(r => void setTimeout(r, 200))
+    expect(again.err()).toContain('driving the board')
+    again.p.kill('SIGTERM')
+    expect(await again.closed).toBe(0)
+  } finally {
+    live?.kill('SIGKILL')
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 300_000)

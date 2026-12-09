@@ -1,8 +1,8 @@
 // The session's start and end, split out of symcc.ts (T-877): sessionStarting, sessionStart and the steps it shares
 // with /<name>-init (initProject), the watchdog and heartbeat timers, the guard-only start of a worker's folder, and
 // /clear and session end. symcc.ts re-exports the entry points; this file imports neither symcc.ts nor slash-commands.ts.
-import { type Board, settingShown, LEAD_BEAT_MS, openOnStart, modeText, modeOf, emptyBoard, readArchive } from '../board'
-import { archiveChunkFile } from '../core/board-parts'
+import { type Board, settingShown, LEAD_BEAT_MS, openOnStart, modeText, modeOf, emptyBoard } from '../board'
+import { nextIdFree } from './archive'
 import type { Host } from '../host'
 import { holdBranchReads, taskBranchesView } from './branches'
 import { moveOldOrgMem } from './org-mem'
@@ -99,7 +99,8 @@ export async function sessionStart(host: Host) {
     }
     // T-804: old data shapes are brought up to date first (backup kept), before anything below can save over them.
     // If that fails, nothing below that saves runs (the owner was told once).
-    if (!(await migrateIfOld(host))) {
+    // The archive is left out of this check: both archive writers check it right before they write (T-1564).
+    if (!(await migrateIfOld(host, true, false))) {
       // Finished tasks kept whole in board.json move to their parts files once (T-675).
       await saveMigrated(host).catch(() => undefined)
       await moveOldOrgMem(host).catch(() => undefined)
@@ -191,15 +192,8 @@ function startTimers(host: Host) {
 async function createBoardIn(host: Host, dir: string): Promise<string> {
   try {
     await host.run(['mkdir', '-p', `${dir}/${S.N.dir}`], { cwd: dir })
-    // T-1582: task ids never go back: a new board starts after the highest archived id
-    const b = emptyBoard()
-    const base = `${dir}/${S.N.archiveFile}`
-    for (let i = 0; i < 1000; i++) {
-      const file = archiveChunkFile(base, i)
-      if (!(await host.fs.exists(file).catch(() => false))) break
-      const tasks = readArchive(await host.fs.read(file).catch(() => '')).archive.tasks
-      for (const t of tasks) b.next_id = Math.max(b.next_id, Number(/^T-(\d+)$/.exec(t.id)?.[1] ?? 0) + 1)
-    }
+    // T-1582, T-1589: task ids never go back: a new board starts after the highest id used (archive, parts files, reports)
+    const b = { ...emptyBoard(), next_id: await nextIdFree(host, dir) }
     await host.fs.write(`${dir}/${S.N.boardFile}`, JSON.stringify(b, null, 2) + '\n')
   } catch (err) {
     return (err as Error).message
@@ -226,7 +220,9 @@ export async function refreshFresh(host: Host) {
 export async function initProject(host: Host, tell: (text: string) => void): Promise<string> {
   const own = (await sessionFolder(host)).replace(/[\\/]+$/, '') || '/'
   // like git init: only a board in this exact folder stops it; one in a folder above does not
-  if (await host.fs.exists(`${own}/${S.N.boardFile}`).catch(() => false)) return S.offHere ? `${S.N.name} is already set up here, but it is off in this window. /${S.N.name}-enable turns it back on.` : `${S.N.name} is already set up here.`
+  // T-1589: an empty board.json (only whitespace) counts as no board: the new one is written over it
+  const there = await host.fs.exists(`${own}/${S.N.boardFile}`).catch(() => false)
+  if (there && (await host.fs.read(`${own}/${S.N.boardFile}`).catch(() => 'x')).trim()) return S.offHere ? `${S.N.name} is already set up here, but it is off in this window. /${S.N.name}-enable turns it back on.` : `${S.N.name} is already set up here.`
   // T-861: init always makes the board and never sets up git; with no git the board shows a notice and its Set up git button does the git part
   const failed = await createBoardIn(host, own)
   if (failed) return `${S.N.name} was not set up here: ${failed}`

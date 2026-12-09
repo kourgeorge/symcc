@@ -190,17 +190,6 @@ export function bashOutsideFolder(command: unknown, worktree: Folders, root: Fol
     const to = w === '' ? h : w.startsWith('/') ? resolvePath('/', w) : undefined
     if (to !== undefined && tops.some(t => t.toLowerCase() !== to.toLowerCase() && inside(t, to, false) !== undefined)) return BASH_ABOVE
   }
-  // a wildcard (`*`, `?`, `[`, `{`) at or above the project's own level may reach it (`/Users/o/*/README.md`)
-  for (const m of flat.matchAll(/\/[^\s;&|<>()`]*/g)) {
-    const parts = m[0].split('/').slice(1)
-    for (const top of tops) {
-      const own = top.split('/').slice(1)
-      const k = Math.min(parts.length, own.length)
-      if (!parts.slice(0, k).some(p => /[*?[{]/.test(p))) continue
-      const like = (p: string, o: string) => new RegExp(`^${reEscape(p).replace(/\\\{[^}]*\\\}|\\\[[^\]]*\\\]/g, '.*').replace(/\\\*/g, '.*').replace(/\\\?/g, '.')}$`, 'i').test(o)
-      if (parts.slice(0, k).every((p, i) => like(p, own[i]!))) return ''
-    }
-  }
   // anywhere in the text, also glued to an option (`sort -o<project>/README.md`, `tar -C<project>`)
   for (const top of tops) {
     for (const m of flat.matchAll(new RegExp(`${reEscape(top)}(?=$|[/*?[${PATH_END}])(?:/[^${PATH_END}]*)?`, 'gi'))) {

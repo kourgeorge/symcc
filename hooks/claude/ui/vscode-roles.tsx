@@ -173,7 +173,7 @@ export function rolesPageVs($: $, pane: PaneParts, roles: RoleDef[], builtIn: Ro
   )
 }
 
-/** One role's page in VS Code (T-871): the shared page header (vsPageHeader, made by settings.tsx's roleHeader), what its
+/** One role's page in VS Code (T-871): the shared page header (vsPageHeader, made by roles-page.tsx's roleHeader), what its
  *  file changed from the built-in role (each difference as before → after, a checklist's changed lines only, the file's
  *  date; Reset to built-in asks first), then its front matter and checklist. `run` sends a change and redraws. */
 export function rolePageVs($: $, pane: PaneParts, r: RoleDef, source: DefSource, facts: RolePageFacts, header: PageHeader, run: (input: Parameters<typeof changeRole>[1], after?: () => void) => () => void) {
