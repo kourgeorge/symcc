@@ -1,6 +1,7 @@
 // The commits of a task and the commit message.
 import type { SymccRun, SymccTask } from '../../types'
 import { DEFAULT_NAME, cleanName } from '../name'
+import { createdWith, pullRequestSignLine } from '../../prompts/created-with'
 import { type ChangeSize, isSha } from './board-file'
 import { hideSecrets } from './org-mem'
 import { originOf } from './origin'
@@ -70,7 +71,10 @@ export function trailerPrefix(name: string = DEFAULT_NAME): string {
 }
 
 /** The line in the body of every commit symcc makes (like Claude Code's): "♪ Created with [symcc](https://github.com/kourgeorge/symcc)", with the plugin's cleaned name. */
-export const createdWithLine = (name: string = DEFAULT_NAME): string => `♪ Created with [${cleanName(name)}](https://github.com/kourgeorge/symcc)`
+export const createdWithLine = (name: string = DEFAULT_NAME): string => createdWith(name)
+
+/** The prompt sentence for a pull request: end its body with the symcc line (also used by prompts/change.ts and prompts/investigation.ts). */
+export { pullRequestSignLine }
 
 /** The message of the first commit symcc makes in a repo. */
 export const initialCommitMessage = (name: string = DEFAULT_NAME): string => `Initial commit (by ${cleanName(name)})\n\n${createdWithLine(name)}\n`

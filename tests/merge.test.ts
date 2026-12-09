@@ -2,7 +2,7 @@ import { expect } from 'claude-code/testing'
 import type { SymccTask } from '../types'
 import { checkAndMerge, alreadyMerged } from '../hooks/app/review'
 import { changedFiles, changesText, ownerEdits } from '../hooks/app/changes'
-import { isTaskCommit } from '../hooks/core/commits'
+import { isTaskCommit, createdWithLine } from '../hooks/core/commits'
 import { hideSecrets } from '../hooks/core/org-mem'
 import { notProseText, isCheckerAsk } from '../hooks/core/checker'
 import { makeAsk, asksAllow } from '../hooks/core/questions'
@@ -3131,6 +3131,16 @@ test('the worker prompts say how to ask and what a refused edit means, with no Q
   for (const p of [WORKER_PROMPT(c.tasks[0]!, c, WT), WORKER_PROMPT(i.tasks[0]!, i, WT)]) {
     expect(p).toContain('To ask the owner something, call the ask_owner tool. If an edit is refused as outside your files, stop and hand back.')
     expect(p).not.toMatch(/QUESTION|OPTIONS|NEED FILES/)
+  }
+})
+
+test('T-1580: the change, investigation and errand worker prompts say to end a pull request with the symcc line, not Claude Code\'s', () => {
+  const [c] = boardWith('auto', ['npm test'])
+  const [i] = boardWith('auto', ['npm test'], { kind: 'investigation' } as Partial<BoardTask>)
+  const [e] = boardWith('auto', ['npm test'], { kind: 'errand' } as Partial<BoardTask>)
+  for (const p of [WORKER_PROMPT(c.tasks[0]!, c, WT), WORKER_PROMPT(i.tasks[0]!, i, WT), WORKER_PROMPT(e.tasks[0]!, e, WT)]) {
+    expect(p).toContain(createdWithLine(S.N.name))
+    expect(p).toContain('instead of the default "Generated with" line the coding tool adds')
   }
 })
 
