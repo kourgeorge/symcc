@@ -367,3 +367,27 @@ main.post .all-posts { margin: 1.2rem 0 0; text-align: center; font-size: .95rem
 .team-picture { margin: 1.5rem auto; max-width: 900px; text-align: center; }
 .team-picture-link { margin: -.5rem auto 1.5rem; text-align: center; }
 .team-picture img { display: block; max-width: 100%; height: auto; border-radius: 24px; box-shadow: 0 2px 16px rgba(0, 0, 0, .25); }
+
+/* ---------- T-1604: a nicer blog; still scoped to .blog-list and main.post ---------- */
+.blog-list .post { display: flex; gap: 1.1rem; align-items: center; box-shadow: 0 1px 2px rgba(0,0,0,.04); transition: border-color .15s, transform .15s, box-shadow .15s; }
+.blog-list .post:hover, .blog-list .post:focus-visible { box-shadow: 0 6px 18px rgba(0,0,0,.1); }
+.blog-list .post-text { display: block; flex: 1 1 auto; min-width: 0; }
+.blog-list .post-cover { flex: 0 0 8.5rem; width: 8.5rem; height: 6rem; object-fit: contain; padding: .35rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+@media (max-width: 600px) {
+  .blog-list .post { flex-direction: column-reverse; align-items: stretch; gap: .7rem; }
+  .blog-list .post-cover { flex: none; width: 100%; height: 9rem; }
+}
+main.post h1 { font-size: 2.6rem; font-weight: 800; letter-spacing: -.02em; }
+main.post .post-date { display: inline-block; padding: .15rem .7rem; border-radius: 999px; background: var(--soft); border: 1px solid var(--line); }
+main.post .dek { padding-bottom: 1.6rem; border-bottom: 1px solid var(--line); }
+main.post h2 { margin-top: 2.8em; }
+main.post figure { margin: 2em 0; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+main.post figure img { margin: 0 auto; max-width: 100%; height: auto; padding: .6rem; background: #fff; border-radius: 8px; }
+main.post figcaption { margin: .8rem auto 0; max-width: 34rem; font-size: .88rem; line-height: 1.5; color: var(--dim); }
+main.post blockquote { padding: .6em 1.2em; border-radius: 0 8px 8px 0; background: var(--soft); font-style: normal; }
+main.post thead th { background: var(--soft); }
+main.post :not(pre) > code { padding: .1em .35em; border-radius: 4px; background: var(--soft); border: 1px solid var(--line); font-size: .88em; }
+@media (max-width: 600px) {
+  main.post h1 { font-size: 1.9rem; }
+  main.post figure { padding: .6rem; }
+}

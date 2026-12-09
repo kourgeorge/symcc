@@ -8,4 +8,6 @@ Under the task title you now see the change size (for example `25 files · +539 
 
 The checker is also calmer. It sends work back only for what is worse than main. After 2 send-backs, symcc stops the loop and asks you once: Merge as is, Keep fixing, or Drop.
 
+![A task page: under the title, the change size, and below it the Done line, one sentence on what the whole task did. In the history, every line names who wrote it, like worker symcc-T-5 or checker symcc-T-5-checker, and each checker verdict is its own line with the first problem it found. After 2 send-backs, symcc asks you once: Merge as is, Keep fixing, or Drop.](task-history.svg)
+
 The agent organization now tells you more, and asks you less often.

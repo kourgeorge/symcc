@@ -51,6 +51,8 @@ Its advice on size: an orchestrator, a worker and a reviewer are often enough.
 
 The article's three agents map neatly: the lead is the orchestrator, a worker is the worker, and the tests plus the optional checker are the reviewer.
 
+![The article's parts, each with an arrow to the part of symcc that does the same job: the orchestrator is the lead, your normal chat; a worker with one bounded job is a symcc worker with its own worktree and file list; the reviewer is your tests plus the optional checker; and the task queue is the board, the file .symcc/board.json.](patterns-map.svg)
+
 ## Where symcc is different
 
 - **No shared state object.** The article has agents read and write one shared store. In symcc each worker has its own copy of the code and never sees another worker's half-done edits. What agents learn across tasks goes into short shared notes, the organizational memory (org-mem), and the lead decides which notes to keep.

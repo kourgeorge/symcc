@@ -20,6 +20,8 @@ A swarm is flat. Every agent is equal. None remembers what the others did yester
 
 That is fine for search: send many agents out and keep the best find. It is the wrong picture for changing your code. A change has to fit the code that is already there. It has to be checked. It has to land on your branch on purpose. Someone has to own that.
 
+![A swarm and an organization side by side. The swarm is six equal agents scattered, with no memory and no one who owns the result. The organization has you at the top, the lead under you, and the workers, the checker and the scouts under the lead, with clear roles, a shared board, memory and someone who decides.](swarm-vs-organization.svg)
+
 ## The five parts
 
 | Part | In a company | In symcc | What goes wrong without it |
@@ -29,6 +31,8 @@ That is fine for search: send many agents out and keep the best find. It is the 
 | Organization | A shared tracker | The board | Agents step on each other's files and redo work |
 | Memory | A company learns from what went wrong | Org-mem notes, reports passed from task to task, the lead choosing the lessons | Every new agent starts from zero and repeats old mistakes |
 | Hierarchy | Owner, manager, staff | You, the lead, then workers, checker and scouts | Nobody is answerable, and agents approve their own work |
+
+![The five parts in symcc. Hierarchy: you set the direction and the lead plans and makes tasks. Autonomy: scouts look for work on a timer and report to the lead. Organization: the lead puts tasks and their files on the board. Memory: org-mem keeps lessons that every worker reads. Pipeline: each task goes from worker to checker to tests to merge, and when a step fails a new worker gets the output.](five-parts.svg)
 
 ### Autonomy: scouts
 

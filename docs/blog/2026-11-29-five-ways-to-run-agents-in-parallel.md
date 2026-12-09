@@ -65,6 +65,8 @@ symcc is not a sixth way to start agents. It is an agent organization built on t
 - **Scouts.** Agents that run on a timer, look for bugs or missing tests, and report to the lead ([Scouts](../scouts.md)).
 - **Other hosts too.** symcc also runs in OpenCode, Copilot CLI, and VS Code or Cursor through the symcc extension ([Clients](../clients.md)).
 
+![The five ways Claude Code runs agents in parallel, side by side: subagents, agent view, agent teams, projects and dynamic workflows. Below them, symcc, which is not a sixth way but adds the process around the agents: a board that lasts, a lead that splits the work, tests and a merge, retries and questions, and scouts, built on Claude Code agents each in its own git worktree.](five-ways.svg)
+
 How it compares with the five:
 
 - Next to **subagents**, symcc keeps a list of the work after the chat ends, and checks and merges what the helpers made.
