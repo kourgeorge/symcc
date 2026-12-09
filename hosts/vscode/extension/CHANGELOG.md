@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.7.8
+
+- Carries symcc 0.7.8 (see symcc's CHANGELOG).
+- **A mistyped `agents:` line**: a role or scout whose `agents:` names agents the extension doesn't have (a typo like
+  `copliot`) now shows a warning on that agent, such as "T-33's role asks for agents copliot, which this extension
+  doesn't have; it runs on Cursor", instead of quietly using the lead's agents.
+- **A lost or empty board.json**: when `board.json` is gone but the archive still holds tasks, or `board.json` is
+  empty, the board refuses changes and says to run `/symcc-init`, which starts the new board after the highest task
+  number ever used, so old ids, reports and branches are never reused.
+- **Stopping a queued task**: pausing, asking about or moving to the backlog a task whose worker hasn't started yet
+  no longer counts a try or shows a "stopped" line on its page.
+- **Failed tests**: the lead's note about a task that failed its tests names the failing test, and the other tasks
+  it failed this week.
+
 ## 0.7.7
 
 - Carries symcc 0.7.7 (see symcc's CHANGELOG).
