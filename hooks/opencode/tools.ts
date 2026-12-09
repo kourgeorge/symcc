@@ -8,18 +8,12 @@
 // Each session is offered only what it may call, as in Claude Code: a worker only ask_owner, a scout or a checker only
 // board and stats (read-only), the lead every lead tool (not ask_owner); see offeredTools, used by plugin.ts's
 // "context" hook, which also gives the lead its guide (leadGuideText).
-import type { Host } from '../host'
-import { TOOLS } from '../app/tools'
-import { ASK_TOOL_DEF } from '../app/ask'
-import { COMMANDS, runCommand, toolCall, toolCallFailed, type CommandAnswer } from '../app/symcc'
-import { S, onHere, useName, toolName, workers, scoutRuns, checkerRuns } from '../app/state'
-import { agentOnBoard } from '../app/workers'
-import { ASK_TOOL } from '../core/ask'
-import { SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL } from '../core/scouts'
-import { load } from '../app/store'
+import type { Host } from '../engine'
+import {
+  TOOLS, ASK_TOOL_DEF, COMMANDS, runCommand, toolCall, toolCallFailed, type CommandAnswer, S, onHere, useName, toolName, workers, scoutRuns, checkerRuns,
+  agentOnBoard, ASK_TOOL, SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL, load, PANEL_MARK, ANSWER_COMMAND, answerCommand,
+} from '../engine'
 import type { OcCommandDefinition, OcSessionApi, OcToolInfo } from './ctx'
-import { PANEL_MARK } from './board-view'
-import { ANSWER_COMMAND, answerCommand } from '../app/answer'
 
 /**
  * Who calls a tool: the lead (the session plugin.ts knows as the owner's chat), a worker, a scout or checker, or any
@@ -152,4 +146,4 @@ export function opencodeCommands(host: Host, session: Pick<OcSessionApi, 'prompt
   }))
 }
 
-export { ANSWER_COMMAND, answerCommand } from '../app/answer'
+export { ANSWER_COMMAND, answerCommand } from '../engine'

@@ -8,11 +8,8 @@
 // cost) and session.context (its final text) go to `onEnd`, which hands them to symcc's agentFinished. Stop:
 // session.interrupt. Follow-up (T-656, the debrief): one more queued prompt in a finished agent's session; its end
 // goes to `onEnd` again, with only that turn's tokens. See docs/research/opencode-spike-can-a-small-symcc-plugin-refuse-edits-start-a.md, points 2 and 7.
-import type { HostAgent, HostAgentKind, HostAgentStart } from '../host'
-import type { AgentRunEnd } from '../app/symcc'
-import type { SymccTokens } from '../../types'
-import { addTokens, cleanTokens } from '../core/runs'
-import { basePromptFor } from '../core/prompts'
+import type { HostAgent, HostAgentKind, HostAgentStart, AgentRunEnd, SymccTokens } from '../engine'
+import { addTokens, cleanTokens, basePromptFor } from '../engine'
 import type { OcModelRef, OcSessionApi, OcSessionInfo, OcSessionMessage, OcTokens } from './ctx'
 import { realPathOf } from './guard'
 

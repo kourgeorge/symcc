@@ -354,15 +354,14 @@ export async function offHereBeat(host: Host) {
 /** On session end the driver lets go of lead.json, so another session can take over at once. */
 export async function releaseLead(host: Host) {
   if (S.fresh) return // T-795: a new project has no lead.json and gets none
-  const was = S.driving
   S.driving = false
   S.claiming = false
   await locked(host, async () => {
     const text = await readLeadText(host)
     const l = parseLead(text)
     if (!l) return
-    // the driver, or a session the board was just handed to (before its heartbeat claimed it): let go at once
-    if (l.session === S.me && (was || l.handFrom)) await host.run(['rm', '-f', path(S.N.leadFile)])
+    // whatever names this session (the driver, a session the board was just handed to, or a claim that failed): let go at once
+    if (l.session === S.me) await host.run(['rm', '-f', path(S.N.leadFile)])
     // a hand-over this session asked for (/<name>-drive) is dropped: the driver keeps driving
     else if (l.handTo === S.me) await writeLead(host, noHandRequest(text)!)
   }).catch(() => undefined)

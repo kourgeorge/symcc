@@ -37,12 +37,12 @@ export const FILES_MAX = 20
 /** A name that looks like it holds a secret (PGPASSWORD, GITHUB_TOKEN, db_secret, API_KEY...), then "=" or ":". */
 const SECRET_NAME = /\b([\w.-]*(?:pass|pwd|secret|token|key|auth|cred|session|cookie)[\w.-]*\s*[:=]\s*)\S+/gi
 
-/** `s` made one line, secret-looking parts hidden (hideSecrets, plus any secret-named `NAME=value`), cut at `max` characters with "…". */
+/**
+ * `s` made one line, secret-looking parts hidden (hideSecrets, which also hides a password in an address, plus any
+ * secret-named `NAME=value`), cut at `max` characters with "…".
+ */
 export function cleanBit(s: unknown, max: number): string {
-  const one = hideSecrets(String(s ?? '').replace(/\s+/g, ' ').trim())
-    .replace(SECRET_NAME, '$1[hidden]')
-    // a password inside a URL (https://user:pass@host)
-    .replace(/(:\/\/)[^\s/@]+@/g, '$1[hidden]@')
+  const one = hideSecrets(String(s ?? '').replace(/\s+/g, ' ').trim()).replace(SECRET_NAME, '$1[hidden]')
   return ellipsis(one, max)
 }
 
