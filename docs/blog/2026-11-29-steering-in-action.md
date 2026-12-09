@@ -10,6 +10,8 @@ A throwaway repo with a tiny Python to-do list, `todo.py`, and a pytest test. On
 
 We asked for one thing: a `done <n>` command that marks item n as done, with a test.
 
+![The demo in four steps, all inside one try: you ask and the lead adds T-1 on try 1 of 3; you add a note to also show a check mark, with no restart; the same worker gets the note and adds the check mark and a test; and the task merges with both changes in one try of 47 seconds.](steering-timeline.svg)
+
 ## 1. You ask the lead, and a worker starts
 
 First we set the test command to `pytest -q`. Then we asked the lead, in the lead's own words when it filed the task: "Add a `done <n>` command to todo.py, with a test. One task, and the worker must run the whole suite (pytest -q) before it finishes."
