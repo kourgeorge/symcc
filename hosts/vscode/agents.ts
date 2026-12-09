@@ -440,7 +440,12 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       entries.set(id, e)
       log(`${id} started (${a.kind}, ${who}, ${model}) in ${cwd}`)
       if (requestedAgents && !foundSdk) {
-        const text = `${a.kind === 'scout' ? 'scout' : 'role'} ${a.name ?? '?'} asks for agents ${requestedAgents}, which this extension doesn't have; it runs on ${chosenSdk.name}`
+        // the engine names agents "<plugin>-T-33", "<plugin>-T-33-checker" and "<plugin>-scout-<name>"; say whose line it is
+        const nm = a.name ?? ''
+        const scoutName = a.kind === 'scout' ? /-scout-(.+)$/.exec(nm)?.[1] : undefined
+        const task = /(T-\d+)(-checker)?$/.exec(nm)
+        const whose = scoutName ? `scout ${scoutName}` : task ? `${task[1]}'s ${task[2] ? 'checker' : 'role'}` : `agent ${nm || '?'}`
+        const text = `${whose} asks for agents ${requestedAgents}, which this extension doesn't have; it runs on ${chosenSdk.name}`
         log(`${id}: ${text}`)
         o.onStep?.(id, { kind: 'status', text })
       }

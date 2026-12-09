@@ -15,6 +15,8 @@ import { NewAgentNeeded, type Sdk, type SdkModelInfo, type SdkStep, type SdkTool
 import type { WorkerSandboxes } from '../sandboxes'
 import type { AgentRunEnd } from '../../../hooks/app/symcc'
 import type { Host } from '../../../hooks/host'
+import { workerName, scoutAgentName } from '../../../hooks/core/agents'
+import { checkerName } from '../../../hooks/app/checker'
 import { fakeSdk, until } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -289,13 +291,15 @@ test('T-1583: a role or scout asking for an agents value the extension does not 
   const steps: [string, SdkStep][] = []
   const ends: AgentRunEnd[] = []
   const agents = sdkAgents({ sdk: cursor, model: 'composer-2.5', sdkFor: () => undefined, onEnd: (_id, e) => ends.push(e), onTool: async () => '', onStep: (id, s) => steps.push([id, s]) })
-  const w = await agents.spawn({ kind: 'worker', prompt: 'x', name: 'tester', description: 'T-1', cwd: '/tmp', agents: 'copliot' })
-  const s = await agents.spawn({ kind: 'scout', prompt: 'x', name: 'bugs', description: 'scout', cwd: '/tmp', agents: 'copliot' })
-  await until(() => ends.length === 2, 3000, 'both agents to finish')
-  expect(cursor.agents.length).toBe(2)
+  const w = await agents.spawn({ kind: 'worker', prompt: 'x', name: workerName('symcc', 'T-33'), description: 'T-33', cwd: '/tmp', agents: 'copliot' })
+  const s = await agents.spawn({ kind: 'scout', prompt: 'x', name: scoutAgentName('symcc', 'bugs'), description: 'scout', cwd: '/tmp', agents: 'copliot' })
+  const c = await agents.spawn({ kind: 'checker', prompt: 'x', name: checkerName('symcc', 'T-33'), description: 'checker', cwd: '/tmp', agents: 'copliot' })
+  await until(() => ends.length === 3, 3000, 'all agents to finish')
+  expect(cursor.agents.length).toBe(3)
   const text = (id: string) => steps.filter(([i, st]) => i === id && st.kind === 'status').map(([, st]) => (st as { text: string }).text)
-  expect(text(w.agentId!)).toEqual(["role tester asks for agents copliot, which this extension doesn't have; it runs on Cursor"])
+  expect(text(w.agentId!)).toEqual(["T-33's role asks for agents copliot, which this extension doesn't have; it runs on Cursor"])
   expect(text(s.agentId!)).toEqual(["scout bugs asks for agents copliot, which this extension doesn't have; it runs on Cursor"])
+  expect(text(c.agentId!)).toEqual(["T-33's checker asks for agents copliot, which this extension doesn't have; it runs on Cursor"])
   await agents.stopAll(100)
 })
 
