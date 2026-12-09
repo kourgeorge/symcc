@@ -6,14 +6,9 @@
 /** What a window knows of the driving window, from lead.json (see Lead): its heartbeat, and since T-952 when it claimed the board and when it was last active. */
 export type DriverFacts = { heartbeat: number; since?: number; active?: number; name?: string }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const two = (n: number) => String(n).padStart(2, '0')
-
-/** A time as the owner reads it, in the local time zone: "Nov 23 09:26". */
-export function startedText(ms: number): string {
-  const d = new Date(ms)
-  return `${MONTHS[d.getMonth()]} ${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`
-}
+// startedText lives in clock-text.ts (T-1590); re-exported here so callers stay as they are.
+import { startedText } from './clock-text'
+export { startedText }
 
 /** How long ago, short: "just now", "10 s ago", "3 min ago", "2 h ago", "4 d ago". */
 export function agoShort(ms: number): string {
