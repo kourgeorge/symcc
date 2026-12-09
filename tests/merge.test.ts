@@ -4100,6 +4100,22 @@ test('a finished try ends with the outcome of its check', async () => {
   expect((await tryEnds(answers('made the change'), { g: { changed: ['README.md'] } })).end).toEqual(['finished', 'out of scope'])
 })
 
+test('T-1587: the lead note names the first failing test, and the other tasks that failed on it this week', async () => {
+  const out = (name: string) => `(fail) ${name} [1.23ms]\n 1 fail`
+  const fails = (name: string, other: string | undefined) => async (w: ReturnType<typeof world>) => {
+    if (other) await change(w.$, b => { const [b2, t2] = addTask(b, { origin: { why: 'a test' }, title: 'Other', files: ['lib/'] }, ISO); return patchTask(b2, t2.id, { status: 'failed', runs: [{ started: ISO, ended: new Date().toISOString(), ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test', failed_tests: [other] }] }, ISO) })
+    await answers('made the change')(w)
+  }
+  const tests = (name: string) => ({ 'npm test': { exitCode: 1, stdout: out(name), stderr: '' } })
+  await tryEnds(fails('board > saves', 'board > saves'), { tests: tests('board > saves') })
+  const both = meanwhile.join('\n')
+  expect(both).toContain('failed its tests (test: board > saves); retrying on its own (1 of 2). it also failed T-2 since ')
+  expect(both).toContain('likely not this task\'s change; one fix task may save retries')
+  meanwhile.splice(0)
+  await tryEnds(fails('board > saves', 'something else'), { tests: tests('board > saves') })
+  expect(meanwhile.join('\n')).toContain('failed its tests (test: board > saves); retrying on its own (1 of 2). Nothing to do.')
+})
+
 test('T-721: a try that fails a test command keeps that command and the failing tests read from its output', async () => {
   const out = ['tests/a.test.ts:', '(pass) adds [0.10ms]', '(fail) board > saves the board [1.23ms]', '  error: expected 1, got 2', '(fail) merge keeps the branch', '', ' 1 pass', ' 2 fail'].join('\n')
   const failed = await tryEnds(answers('made the change'), { tests: { 'npm test': { exitCode: 1, stdout: out, stderr: '' } } })
@@ -8185,7 +8201,7 @@ test('T-547: a timed-out test run starts a new try with the time-out in its outp
   expect('test_rerun' in t).toBe(false)
   expect(t.runs?.at(-1)?.ended_note).toBe('tests ran out of time')
   expect(c.w.git.main).toBe(M1)
-  expect(meanwhile.join('\n')).toContain('ran out of time in its tests (10 min); retrying on its own (1 of 2)')
+  expect(meanwhile.join('\n')).toContain('ran out of time in its tests (10 min) (command: npm test); retrying on its own (1 of 2)')
   // nothing waits for the owner, and nothing runs again on its own
   expect(needsYou(t)).toBe(false)
 })
