@@ -13,7 +13,7 @@ import { load, change, now } from './store'
 import { tellLead } from './tell'
 import { pump, checkingNow, CHECKING_TEXT, mergingNow, MERGING_TEXT } from './workers'
 import { stopAsked } from './limits'
-import { stopWorker } from './board-mode'
+import { stopWorker, unclaimIfQueued } from './board-mode'
 import { answerOvertime, sameTryTime } from './cleanup'
 import { haltChecker } from './checker'
 import { moveStage } from './move'
@@ -227,9 +227,9 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   if (a.backlog === true) {
     const wasRunning = t.status === 'doing'
     if (t.status !== 'backlog' && !['todo', 'doing', 'paused', 'failed'].includes(t.status)) throw new Error(`${t.id} is ${STATUS_WORD[t.status]}; only a task that is to do, paused or failed can go to the backlog`)
-    if (wasRunning) await stopWorker($, t.id, 'moved to the backlog')
+    const queued = wasRunning ? await stopWorker($, t.id, 'moved to the backlog') : false
     await scratchGone()
-    await change($, x => stashTask(patchTask(x, t.id, { ...fields(), ...noteTimeline(x), ...endedBy(find(x, t.id), now(), 'stopped', 'moved to the backlog') }, now(), S.N.dir), t.id, now()))
+    await change($, x0 => { const x = unclaimIfQueued(x0, t.id, queued); return stashTask(patchTask(x, t.id, { ...fields(), ...noteTimeline(x), ...(queued ? {} : endedBy(find(x, t.id), now(), 'stopped', 'moved to the backlog')) }, now(), S.N.dir), t.id, now()) })
     void pump($)
     return `${t.id} is in the backlog${wasRunning ? ' (its worker was stopped)' : ''}; it starts only when moved to todo`
   }
