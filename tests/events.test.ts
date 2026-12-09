@@ -143,3 +143,15 @@ test('a listener that writes the board itself (change) gets its own write done: 
   const t = find(await load(host), 'T-1')!
   expect([t.status, t.note]).toEqual(['review', 'seen'])
 })
+
+test('T-1599: an answer that sends a task to to do is not an automatic retry; a failing-test retry still is', () => {
+  const ask = { by: 'symcc', text: 'Sent back twice', options: ['Merge as is', 'Keep fixing', 'Drop'] } as never
+  const a = { ...emptyBoard(), tasks: [task('waiting' as never, { attempts: 2, test_tries: 1, ask })] }
+  const z = { ...emptyBoard(), tasks: [task('todo', { attempts: 2, test_tries: 1, timeline: [{ at: AT, try: 2, kind: 'answered', text: 'try 2: answered: Keep fixing', by: 'owner' } as never] })] }
+  const out = withTransitionTimeline(a, z, boardEvents(a, z, NOW), NOW).tasks[0]!.timeline.map(x => x.text).join('\n')
+  expect(out).toContain('next: try 3')
+  expect(out.includes('automatic retries')).toBe(false)
+  const t0 = { ...emptyBoard(), tasks: [task('doing', { attempts: 1, live: { checking: { step: 'testing', at: FRESH } } })] }
+  const t1 = { ...emptyBoard(), tasks: [task('todo', { attempts: 1, test_tries: 1, timeline: [{ at: AT, try: 1, kind: 'failed', text: 'try 1: tests failed: `x` (exit 1)' } as never] })] }
+  expect(withTransitionTimeline(t0, t1, boardEvents(t0, t1, NOW), NOW).tasks[0]!.timeline.map(x => x.text).join('\n')).toContain('next: try 2 (1 of 2 automatic retries)')
+})
