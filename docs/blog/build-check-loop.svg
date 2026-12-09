@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 320" role="img" aria-label="The path of a change in symcc. A worker builds the task. The checker, a fresh agent, tries to break it; if it finds problems, the task goes back to the worker with clear comments, and the worker fixes it. When the checker is satisfied, the change goes to the merge queue, where your tests run, and it merges only if they pass. After 2 send-backs, the task waits for you: Merge as is, Keep fixing, or Drop.">
+<title>Build, challenge, fix, check, then merge</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#6b7a90"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1e1f22; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #3d4450; }
+.g { font-size: 14px; fill: #6b7280; }
+.b { fill: #e6f3ef; stroke: #1f7a66; stroke-width: 1.5; }
+.o { fill: #ffffff; stroke: #9aa1ab; stroke-width: 1.5; }
+.w { fill: #fdf0e8; stroke: #c26a3d; stroke-width: 1.5; }
+.l { fill: none; stroke: #6b7a90; stroke-width: 1.8; }
+.d { fill: none; stroke: #c26a3d; stroke-width: 1.8; stroke-dasharray: 5 4; }
+</style>
+<rect x="1" y="1" width="738" height="318" rx="20" fill="#fbfbfc" stroke="#d5d9df" stroke-width="2"/>
+
+<rect class="b" x="30" y="50" width="140" height="80" rx="12"/>
+<text x="100" y="84" text-anchor="middle" class="t">Worker</text>
+<text x="100" y="106" text-anchor="middle" class="s">builds it</text>
+<path class="l" d="M170 90 L217 90" marker-end="url(#a)"/>
+
+<rect class="b" x="220" y="50" width="170" height="80" rx="12"/>
+<text x="305" y="84" text-anchor="middle" class="t">Checker</text>
+<text x="305" y="106" text-anchor="middle" class="s">tries to break it</text>
+<path class="l" d="M390 90 L427 90" marker-end="url(#a)"/>
+
+<rect class="b" x="430" y="50" width="160" height="80" rx="12"/>
+<text x="510" y="84" text-anchor="middle" class="t">Merge queue</text>
+<text x="510" y="106" text-anchor="middle" class="s">your tests run</text>
+<path class="l" d="M590 90 L627 90" marker-end="url(#a)"/>
+
+<rect class="o" x="630" y="50" width="80" height="80" rx="12"/>
+<text x="670" y="95" text-anchor="middle" class="t">Merged</text>
+
+<!-- send back -->
+<path class="l" d="M305 130 C305 185 100 185 100 133" marker-end="url(#a)"/>
+<text x="202" y="200" text-anchor="middle" class="g">problems found: back to the</text>
+<text x="202" y="218" text-anchor="middle" class="g">worker with clear comments</text>
+
+<!-- after 2 send-backs -->
+<path class="d" d="M296 162 L418 230" marker-end="url(#a)"/>
+<rect class="w" x="420" y="200" width="290" height="90" rx="12"/>
+<text x="565" y="228" text-anchor="middle" class="t">After 2 send-backs</text>
+<text x="565" y="250" text-anchor="middle" class="s">the task waits for you:</text>
+<text x="565" y="272" text-anchor="middle" class="s">Merge as is · Keep fixing · Drop</text>
+</svg>
