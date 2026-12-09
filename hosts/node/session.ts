@@ -4,14 +4,13 @@
 // agentFinished, and the session ends with sessionEnd. What the lead would be told is taken with leadUpdate and
 // printed by the CLI. This host has no start queue (features.startQueue off): an agent starts at once, but only
 // during a tick (settle with `work`); any other time its start is taken back, so its task stays "todo".
-import type { Host } from '../../hooks/host'
-import { sessionStarting, sessionStart, sessionEnd, toolCall, runCommand, agentFinished, leadUpdate } from '../../hooks/app/symcc'
-import { S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns } from '../../hooks/app/state'
-import { StartCancelled } from '../../hooks/app/starts'
-import { pump } from '../../hooks/app/workers'
-import { stopForQuit } from '../../hooks/app/board-mode'
-import { processAgents, type AgentRunner, type ProcessAgents } from '../../hooks/process/agents'
-import { PROCESSES_FILE } from '../../hooks/process/record'
+import {
+  type Host,
+  sessionStarting, sessionStart, sessionEnd, toolCall, runCommand, agentFinished, leadUpdate,
+  S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns,
+  StartCancelled, pump, stopForQuit,
+  processAgents, type AgentRunner, type ProcessAgents, PROCESSES_FILE,
+} from '../../hooks/engine'
 import { nodeHost, nodeFs } from './host'
 import { nodeProcessSystem } from './system'
 

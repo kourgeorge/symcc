@@ -13,7 +13,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { S, workers, type Worker } from '../../hooks/app/state'
+import { S, workers, type Worker } from '../../hooks/engine'
 import { makeNeeded, sandboxedCommand, sandboxFor, workingTool, type NoSandbox, type Sandbox, type SandboxOptions } from './sandbox'
 import { shellFolder } from './guard'
 import type { SdkToolCall, SdkToolGuard, SdkToolVerdict } from './sdk'

@@ -4,10 +4,7 @@
 // (core's statusLine, or offStatusLine when symcc is turned off in the project), read from the board on disk
 // (.symcc/board.json, .symcc/lead.json and the branch in .git/HEAD), with "symcc: " in front as Claude Code puts it.
 // Nothing here reads a file itself: band.ts (the command) hands in the file reader, the folder and the clock.
-import { parseBoard, parseLead, statusLine, offStatusLine, statusRoom, LEAD_STALE_MS, modeOf } from '../board'
-import { joinedText } from '../core/board-parts'
-import { driverFacts } from '../core/driver-notice'
-import { namesFor, DEFAULT_NAME } from '../name'
+import { parseBoard, parseLead, statusLine, offStatusLine, statusRoom, LEAD_STALE_MS, modeOf, joinedText, driverFacts, namesFor, DEFAULT_NAME } from '../engine'
 
 /** The files the band reads, as text (null: missing). `head`: .git/HEAD's text, for the branch. */
 export type BandFiles = { board: string | null; lead: string | null; head?: string | null }
