@@ -3,7 +3,7 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { checkEdit } from '../hooks/app/ask'
-import { gitWriteIn, gitDeniedRules, gitAliases, gitWriteText, workerGitWriteText, scoutGitWriteText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE, shellCwd } from '../hooks/board'
+import { gitWriteIn, gitDeniedRules, gitAliases, gitWriteText, workerGitWriteText, scoutGitWriteText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE } from '../hooks/board'
 import { S, scoutRuns, workers, checkerRuns } from '../hooks/app/state'
 import { fakeHost } from './fake-host'
 import { bestPairMsOf } from './timing'
@@ -265,13 +265,9 @@ test('T-1062: aliases, add-ons and unknown git names are refused for readers and
   }
 })
 
-test("T-1501: shellCwd takes a full path only, Windows ones too; the path rule sees a Windows project folder in any form", () => {
+test("T-1501: the path rule sees a Windows project folder in any form", () => {
   const back = 'C:\\Users\\me\\repo\\.symcc\\worktrees\\T-2'
   const fwd = 'C:/Users/me/repo/.symcc/worktrees/T-2'
-  expect(shellCwd('/x')).toBe('/x')
-  expect(shellCwd('x')).toBe(undefined)
-  expect(shellCwd(undefined)).toBe(undefined)
-  expect(shellCwd(back)).toBe(back)
   // a worker's git is the same list there too
   for (const c of ['git commit -m x', 'git merge --no-edit feat', 'git init C:/Users/me/AppData/Local/Temp/x', 'git init /c/Users/me/repo/x']) expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
   for (const c of ['git push origin main', 'git branch -f main']) expect([c, typeof gitWriteIn(c, 'worker')]).toEqual([c, 'string'])

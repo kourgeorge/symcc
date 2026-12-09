@@ -140,9 +140,6 @@ export const outsideFolderText = (rel: string, worktree: string, dataDir = '.sym
   return `Refused: ${rel || 'that path'} is in the owner's copy of the project, outside your own folder. Work only in your own folder ${worktree}: edit ${worktree.replace(/\/+$/, '')}/${rel || '...'} instead.`
 }
 
-/** The shell's folder as the host read it, when it is an absolute path; undefined when it couldn't be read. */
-export const shellCwd = (got: unknown): string | undefined => (typeof got === 'string' && isFullPath(got) ? got : undefined)
-
 /** What bashOutsideFolder answers, in place of a project path, for a command with a `..` path piece. No real path has a NUL character. */
 export const BASH_DOTDOT = '\u0000..'
 
