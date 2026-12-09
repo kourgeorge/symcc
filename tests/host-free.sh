@@ -61,8 +61,35 @@ if [ -n "$board_view" ]; then
   fi
 fi
 
-# hooks/engine.ts (T-635) lists the engine names the hosts import; tests/engine-names.mjs prints where it lags behind
-# the hosts as notes only (T-645: drift never fails), and fails only when hooks/engine.ts itself is not re-exports only
+# T-1561 (S5 in docs/research/standalone-app.md): a host reaches the engine only through hooks/engine.ts. A host file
+# (hooks/claude/, hooks/register.tsx, hooks/opencode/ but the board-view files, opencode/, hosts/node/, hosts/vscode/,
+# hooks/copilot/; not their tests/, node_modules/ or dist/ folders) fails when one of its imports names an engine file
+# directly. The one exception: hosts/vscode/extension/, the webview bundled for the browser, where all of
+# hooks/engine.ts would pull in Node code.
+host_files=$( (ls hooks/register.tsx 2>/dev/null
+  find hooks/claude hooks/opencode opencode hosts/node hosts/vscode hooks/copilot -type f \( -name '*.ts' -o -name '*.tsx' \) \
+    -not -name '*.d.ts' -not -path '*/tests/*' -not -path '*/node_modules/*' -not -path '*/dist/*' \
+    -not -path 'hosts/vscode/extension/*' -not -path 'hooks/opencode/board-view.ts' -not -path 'hooks/opencode/board-view-*.ts' 2>/dev/null) | sort)
+ENGINE_FILES='^(hooks/(app|core|process)(/.*)?|hooks/(host|board|name)|(types|prompts|kinds)(/.*)?|hooks/opencode/board-view(-[a-z]+)?)$'
+if [ -n "$host_files" ]; then
+  direct=$(grep -nHE "(from|import|require)[[:space:]]*\(?[[:space:]]*['\"]\.[^'\"]*['\"]" $host_files | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|/?\*)' |
+    while IFS= read -r hit; do
+      file=${hit%%:*}; rest=${hit#*:}; line=${rest%%:*}
+      spec=$(printf '%s\n' "$rest" | sed -E "s/.*(from|import|require)[[:space:]]*\(?[[:space:]]*['\"](\.[^'\"]*)['\"].*/\2/")
+      dir=$(cd "$(dirname "$file")/$(dirname "$spec")" 2>/dev/null && pwd -P) || continue
+      mod=${dir#"$(pwd -P)"/}/$(basename "$spec"); [ "$dir" = "$(pwd -P)" ] && mod=$(basename "$spec")
+      mod=$(printf '%s\n' "$mod" | sed -E 's/\.tsx?$//; s/\/index$//')
+      printf '%s\n' "$mod" | grep -qE "$ENGINE_FILES" &&
+        echo "host-free: $file:$line imports $mod directly; import it from hooks/engine.ts instead"
+    done)
+  if [ -n "$direct" ]; then
+    echo "$direct" >&2
+    fails=$((fails + 1))
+  fi
+fi
+
+# hooks/engine.ts (T-635) lists the engine names; tests/engine-names.mjs notes the ones no host imports any more
+# (never a failure), and fails only when hooks/engine.ts itself is not re-exports only
 if [ -f hooks/engine.ts ] && [ -f tests/engine-names.mjs ]; then
   if command -v node >/dev/null 2>&1; then js=node; else js=bun; fi
   "$js" tests/engine-names.mjs "$root" || bad "hooks/engine.ts is not a plain list of engine re-exports (see above)"
