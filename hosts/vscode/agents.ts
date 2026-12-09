@@ -419,7 +419,8 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
   return {
     async spawn(a) {
       const requestedAgents = cleanAgentId(a.agents) ?? cleanAgentId(o.workerAgents)
-      const chosenSdk = (requestedAgents ? o.sdkFor?.(requestedAgents) : undefined) ?? o.sdk
+      const foundSdk = requestedAgents ? o.sdkFor?.(requestedAgents) : undefined
+      const chosenSdk = foundSdk ?? o.sdk
       const slug = chosenSdk.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'agent'
       const id = `${slug}-${++n}-${Date.now().toString(36)}`
       const model =
@@ -438,6 +439,11 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       e.sdk = await chosenSdk.create({ model, cwd, tools: tools(id, a.kind), disallowedTools: disallowedFor(a), ...(o.toolList === false ? {} : { allowedTools: allowedFor(a) }), ...(guard ? { guard } : {}) })
       entries.set(id, e)
       log(`${id} started (${a.kind}, ${who}, ${model}) in ${cwd}`)
+      if (requestedAgents && !foundSdk) {
+        const text = `${a.kind === 'scout' ? 'scout' : 'role'} ${a.name ?? '?'} asks for agents ${requestedAgents}, which this extension doesn't have; it runs on ${chosenSdk.name}`
+        log(`${id}: ${text}`)
+        o.onStep?.(id, { kind: 'status', text })
+      }
       if (unboxed) o.onStep?.(id, { kind: 'status', text: `not sandboxed: this worker runs on ${model} through the ${who} runtime, where symcc's sandbox can't wrap its shell commands. They run without it; symcc's guard still checks each one.` })
       const home = o.home ?? homedir()
       const skills = a.skills?.length ? roleSkillsText(a.skills, [...(await listSkills(cwd, home)), ...(S.root && S.root !== cwd ? await listSkills(S.root, undefined) : [])]) : ''

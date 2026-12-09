@@ -54,7 +54,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
   /${S.N.name}-scout NAME resume   resume a paused scout${features.panel ? ' (p on its page does both)' : ''}
   /${S.N.name}-scout NAME every N  run it every N minutes (0: only on demand)
   /${S.N.name}-scout NAME cron 0 9 * * 1-5  run it at set times, local time (none clears it)
-  /${S.N.name}-scout NAME agents A  set its agent SDK/provider (none clears it)
+  /${S.N.name}-scout NAME agents A  set its agent SDK (cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; empty, inherit or default clears it)
   /${S.N.name}-scout NAME model M  set its model (none clears it)
   /${S.N.name}-scout NAME prompt TEXT  change what it does
   /${S.N.name}-scout NAME findings auto|backlog|default  where its findings go: auto (the lead decides),

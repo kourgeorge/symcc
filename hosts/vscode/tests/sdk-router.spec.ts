@@ -284,6 +284,21 @@ test('T-6: workerAgents, per-role and per-scout agents + model overrides dispatc
   await agentsNoWorkerModel.stopAll(100)
 })
 
+test('T-1583: a role or scout asking for an agents value the extension does not have gets a status step and runs on the lead SDK', async () => {
+  const cursor = { ...fakeSdk(async () => ({ status: 'finished' as const, result: 'ok' }), [COMPOSER]), name: 'Cursor', defaultModel: 'composer-2.5' }
+  const steps: [string, SdkStep][] = []
+  const ends: AgentRunEnd[] = []
+  const agents = sdkAgents({ sdk: cursor, model: 'composer-2.5', sdkFor: () => undefined, onEnd: (_id, e) => ends.push(e), onTool: async () => '', onStep: (id, s) => steps.push([id, s]) })
+  const w = await agents.spawn({ kind: 'worker', prompt: 'x', name: 'tester', description: 'T-1', cwd: '/tmp', agents: 'copliot' })
+  const s = await agents.spawn({ kind: 'scout', prompt: 'x', name: 'bugs', description: 'scout', cwd: '/tmp', agents: 'copliot' })
+  await until(() => ends.length === 2, 3000, 'both agents to finish')
+  expect(cursor.agents.length).toBe(2)
+  const text = (id: string) => steps.filter(([i, st]) => i === id && st.kind === 'status').map(([, st]) => (st as { text: string }).text)
+  expect(text(w.agentId)).toEqual(["role tester asks for agents copliot, which this extension doesn't have; it runs on Cursor"])
+  expect(text(s.agentId)).toEqual(["scout bugs asks for agents copliot, which this extension doesn't have; it runs on Cursor"])
+  await agents.stopAll(100)
+})
+
 test('T-6: openCursorSession keeps lead on one SDK and workers on workerAgents, lazily creates secondary SDKs, caches per-SDK models, and closes every initialized SDK', async () => {
   const repo = await mkdtemp('/tmp/symcc-multi-sdk-')
   const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
