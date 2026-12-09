@@ -155,3 +155,16 @@ test('T-1599: an answer that sends a task to to do is not an automatic retry; a 
   const t1 = { ...emptyBoard(), tasks: [task('todo', { attempts: 1, test_tries: 1, timeline: [{ at: AT, try: 1, kind: 'failed', text: 'try 1: tests failed: `x` (exit 1)' } as never] })] }
   expect(withTransitionTimeline(t0, t1, boardEvents(t0, t1, NOW), NOW).tasks[0]!.timeline.map(x => x.text).join('\n')).toContain('next: try 2 (1 of 2 automatic retries)')
 })
+
+test('T-1602: a resume or a change restart (test_tries not raised by the write) says only "next: try N"', () => {
+  const run = (a: BoardTask, z: BoardTask) => withTransitionTimeline({ ...emptyBoard(), tasks: [a] }, { ...emptyBoard(), tasks: [z] }, boardEvents({ tasks: [a] }, { tasks: [z] }, NOW), NOW).tasks[0]!.timeline.map(x => x.text).join('\n')
+  const resumed = run(task('paused' as never, { attempts: 2, test_tries: 1 }), task('todo', { attempts: 2, test_tries: 1, timeline: [{ at: AT, try: 2, kind: 'resumed', text: 'try 2: resumed after a pause' } as never] }))
+  expect(resumed).toContain('next: try 3')
+  expect(resumed.includes('automatic retries')).toBe(false)
+  const changed = run(
+    task('doing', { attempts: 2, test_tries: 1, live: { checking: { step: 'testing', at: FRESH } } }),
+    task('todo', { attempts: 2, test_tries: 1, timeline: [{ at: AT, try: 2, kind: 'failed', text: 'try 2: restarted: the task was changed (details)' } as never] }),
+  )
+  expect(changed).toContain('next: try 3')
+  expect(changed.includes('automatic retries')).toBe(false)
+})

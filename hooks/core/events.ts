@@ -166,12 +166,12 @@ export function transitionLine(o: { try: number; from: string; to: string; why?:
 }
 
 /** "try 3 (1 of 2 automatic retries)": what comes next when a task goes back to to do on its own after a failed check; '' when it doesn't. */
-function retryNext(b: Pick<Board, 'auto_retries'>, t: BoardTask, fromW: string): string {
+function retryNext(b: Pick<Board, 'auto_retries'>, t: BoardTask, was: BoardTask): string {
   const max = b.auto_retries ?? DEFAULT_AUTO_RETRIES
   const used = Number(t.test_tries ?? 0)
   if (t.status !== 'todo' || used <= 0) return ''
-  // the move came from you (an answer, a retry from failed): not an automatic retry
-  if (fromW.startsWith('waiting for you') || fromW === 'failed') return `try ${Number(t.attempts) + 1}`
+  // only a write that itself raised the count is an automatic retry
+  if (used <= Number(was.test_tries ?? 0)) return `try ${Number(t.attempts) + 1}`
   return `try ${Number(t.attempts) + 1} (${used} of ${max} automatic retries)`
 }
 
@@ -229,7 +229,7 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       const reason = found ? whyOf(found) : c ? whyOf(c) : [merges, upToDate ? whyOf(upToDate) : ''].filter(Boolean).join('; ')
       if (why === 'you approved' && reason.startsWith('you approved')) why = ''
       const noVerdict = c?.kind === 'checker'
-      const next = toW === 'to do' && fromW !== 'backlog' && c ? retryNext(after, t, fromW) : toW.includes('checker sent it back twice') ? `you pick ${(t.ask?.options ?? []).join(' / ')}` : noVerdict ? 'tests, then your review' : ''
+      const next = toW === 'to do' && fromW !== 'backlog' && c ? retryNext(after, t, b) : toW.includes('checker sent it back twice') ? `you pick ${(t.ask?.options ?? []).join(' / ')}` : noVerdict ? 'tests, then your review' : ''
       // the try the change ends (a hand-over gives the number back, so the saved one is the try before)
       const tryNo = (fromW === 'to do' ? Number(t.attempts) : Number(b.attempts)) || 0
       const text = transitionLine({ try: tryNo, from: fromW, to, why: [why, reason].filter(Boolean).join('; '), role: roleOf(t), ...(next ? { next } : {}) })
