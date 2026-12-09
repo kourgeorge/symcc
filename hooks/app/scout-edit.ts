@@ -20,7 +20,7 @@ export async function readScoutFile(host: Host, scout: string): Promise<string |
 export async function editScout(host: Host, sc: SymccScout) {
   const text = await readScoutFile(host, sc.name)
   const def = text === null ? null : parseScout(sc.name, text)
-  S.draft = { scout: sc.name, isNew: false, every: def?.bad_every ?? String(def?.bad_cron_every ?? def?.every_minutes ?? sc.every_minutes), model: def?.model ?? sc.model ?? '', summary: def?.summary ?? sc.summary ?? '', findings: def?.findings ?? sc.findings ?? '', projects: (def?.projects ?? (sc as { projects?: string[] }).projects ?? []).join(', '), body: def?.prompt ?? sc.prompt ?? '', error: '' }
+  S.draft = { scout: sc.name, isNew: false, every: def?.bad_every ?? String(def?.bad_cron_every ?? def?.every_minutes ?? sc.every_minutes), model: def?.model ?? sc.model ?? '', summary: def?.summary ?? sc.summary ?? '', findings: def?.findings ?? sc.findings ?? '', projects: (def?.projects ?? sc.projects ?? []).join(', '), body: def?.prompt ?? sc.prompt ?? '', error: '' }
   host.ui.refresh()
 }
 

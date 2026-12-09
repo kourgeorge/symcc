@@ -311,7 +311,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const deps = depIndex(tasks, open, v.archived_done ?? [])
   const scouts = (v.scouts ?? []).map(
-    (s: SymccScout & { projects?: string[]; cron?: string }): PanelScout => ({
+    (s: SymccScout): PanelScout => ({
       name: s.name,
       ...(s.summary ? { summary: s.summary } : {}),
       every: onDemand(s) ? 'on demand' : everyText(s.every_minutes, s.cron),

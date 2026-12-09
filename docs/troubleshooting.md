@@ -152,7 +152,8 @@ symcc never starts a new board over old work. If `board.json` is empty, or is go
 holds older tasks, every change, start and merge is refused until you fix it. Put `board.json` back (an empty
 `.broken-…` copy is not worth restoring). If it is really lost, run `/symcc-init`: the new board starts
 after the highest task number ever used here (the ids in `archive*.json`, the task keys in `.symcc/tasks/`
-and the `T-<n>` that the file names in `.symcc/reports/` start with), so ids, reports and branches are
+the `T-<n>` that the file names in `.symcc/reports/` start with, and the `T-<n>` task folders in
+`.symcc/worktrees/`), so ids, reports and branches are
 never used twice. `/symcc-init` also works over a `board.json` that is empty or only blank space; a
 `board.json` that has something in it but can't be read still has to be fixed by hand.
 

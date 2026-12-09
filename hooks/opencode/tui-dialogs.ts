@@ -51,10 +51,10 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     const field = await ctx.ui.dialog.select<ScoutEditField>({
       title: `Change scout ${sc.name}`,
       options: [
-        { title: `How often: ${everyText(sc.every_minutes, (sc as { cron?: string }).cron)}`, value: 'every' },
-        { title: `Cron: ${(sc as { cron?: string }).cron || 'none'}`, value: 'cron' },
+        { title: `How often: ${everyText(sc.every_minutes, sc.cron)}`, value: 'every' },
+        { title: `Cron: ${sc.cron || 'none'}`, value: 'cron' },
         { title: `Model: ${sc.model || "the session's model"}`, value: 'model' },
-        { title: `Projects: ${(sc as { projects?: string[] }).projects?.join(', ') || 'every project'}`, value: 'projects' },
+        { title: `Projects: ${sc.projects?.join(', ') || 'every project'}`, value: 'projects' },
         { title: `Findings: ${sc.findings ?? 'default (the board setting)'}`, value: 'findings' },
         { title: 'Instructions', value: 'prompt' },
       ],
@@ -69,11 +69,11 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
       field === 'every'
         ? { title: `${sc.name}: runs every how many minutes (now ${sc.every_minutes})`, description: '0 = only on demand', placeholder: 'minutes: a whole number, 0 or more' }
         : field === 'cron'
-          ? { title: `${sc.name}: cron, local time (now ${(sc as { cron?: string }).cron || 'none'})`, description: 'minute hour day-of-month month day-of-week; none removes it', placeholder: 'e.g. 0 9 * * 1-5 (weekdays at 9:00), or none' }
+          ? { title: `${sc.name}: cron, local time (now ${sc.cron || 'none'})`, description: 'minute hour day-of-month month day-of-week; none removes it', placeholder: 'e.g. 0 9 * * 1-5 (weekdays at 9:00), or none' }
         : field === 'model'
           ? { title: `${sc.name}: model (now ${sc.model || "the session's model"})`, description: "none = the session's model", placeholder: 'a model name, or none' }
           : field === 'projects'
-            ? { title: `${sc.name}: projects (now ${(sc as { projects?: string[] }).projects?.join(', ') || 'none named'})`, description: 'names separated by commas; none = every project', placeholder: 'e.g. api, web, or none' }
+            ? { title: `${sc.name}: projects (now ${sc.projects?.join(', ') || 'none named'})`, description: 'names separated by commas; none = every project', placeholder: 'e.g. api, web, or none' }
             : { title: `${sc.name}: new instructions`, description: (sc.prompt ?? '').split('\n').find(l => l.trim())?.trim() ?? '', placeholder: 'what to look for, in plain words (longer ones: edit its file)' }
     const value = (await ctx.ui.dialog.prompt(ask))?.trim()
     if (!value) return

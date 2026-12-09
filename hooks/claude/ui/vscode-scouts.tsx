@@ -182,7 +182,7 @@ export async function scoutPageVs($: $, pane: PaneParts, sc: SymccScout, run: st
         {plain('vs-scout-findings-line', findingsLine(sc.findings, board), 'text')}
         {vsLink(vs, 'scout-findings', mdLink('Change', findingsHref), [[findingsHref, cycleFindings]])}
       </Box>
-      {plain('vs-scout-projects-line', scoutProjectsLine((sc as { projects?: string[] }).projects, pane.v.projects), 'text')}
+      {plain('vs-scout-projects-line', scoutProjectsLine(sc.projects, pane.v.projects), 'text')}
       {sc.warning || problem ? (
         <Box key="vs-scout-top" flexDirection="column">
           {sc.warning ? plain('vs-scout-warning', sc.warning, 'warning') : null}

@@ -396,6 +396,8 @@ Copilot runs one JavaScript file per extension, so symcc's TypeScript is bundled
 
 The symcc extension (`kourgeorge.symcc`) shows the board, a sidebar and the lead's chat in VS Code or Cursor. The agents are Cursor's or GitHub Copilot's; for Claude's agents in VS Code, use [Claude Code in VS Code](#install-in-claude-code-in-vs-code) instead. The extension brings no symcc of its own: it runs the symcc you installed with Claude Code, Copilot CLI or OpenCode. Nothing changes for those harnesses.
 
+A role's or scout's `agents:` line (`cursor` or `copilot`) is read only by this extension; every other client ignores it. In the extension, a value it doesn't have shows a status step on the agent and runs on the lead's agents. An empty value, `inherit` or `default` clears it.
+
 ![symcc in VS Code and Cursor: the extension finds and starts the symcc a harness installed, and that symcc runs the agents](editor-extension.svg)
 
 VS Code installs it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=kourgeorge.symcc). Cursor's Extensions view searches Open VSX, where it is not yet, so Cursor installs its `.vsix` file, as in [Install the symcc extension in VS Code or Cursor](#install-the-symcc-extension-in-vs-code-or-cursor).

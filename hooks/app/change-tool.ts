@@ -340,7 +340,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   // T-678: a try that only just started (e.g. the retry after a checker send-back) starts again on the same try
   // number with the change, with no "restarted" line and no ended run.
   const fresh = wasDoing && freshTry(t, Date.now())
-  if (wasDoing) await stopWorker($, t.id, 'the task changed')
+  const queued = wasDoing ? await stopWorker($, t.id, 'the task changed') : false
   await scratchGone()
   // A paused task stays paused (only resume or retry starts it again); a dropped one stays dropped.
   const keep = t.status === 'dropped' || t.status === 'paused'
@@ -348,14 +348,15 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   // The owner's answer to a waiting task goes into its details (for the next worker) and its timeline.
   const answer = str(a.answer)?.trim()
   if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text)
-  await change($, x => {
+  await change($, x0 => {
+    const x = unclaimIfQueued(x0, t.id, queued)
     const cur = find(x, t.id) ?? t
-    const lines = leadLines(changeLines(t, patch, wasDoing && !fresh, answer, note), t.id)
-    const end = fresh ? { attempts: Math.max(0, cur.attempts - 1), runs: withoutOpenRun(cur.runs) } : wasDoing ? endedBy(cur, now(), ...stopEnd(changeRestartWhy(changedFields(t, patch)))) : {}
+    const lines = leadLines(changeLines(t, patch, wasDoing && !fresh && !queued, answer, note), t.id)
+    const end = queued ? {} : fresh ? { attempts: Math.max(0, cur.attempts - 1), runs: withoutOpenRun(cur.runs) } : wasDoing ? endedBy(cur, now(), ...stopEnd(changeRestartWhy(changedFields(t, patch)))) : {}
     return patchTask(x, t.id, { ...patch, ...end, ...(lines.length ? { timeline: withTimeline(cur.timeline, now(), ...lines) } : {}) }, now(), S.N.dir)
   })
   void pump($)
-  const how = fresh ? ` (its try had just started: it starts again${note ? ' with the note' : ''} on the same try number)` : wasDoing ? ` (restarting${note ? ' with the note' : ''})` : ''
+  const how = queued ? ` (it had not started yet: it starts${note ? ' with the note' : ''} on the same try number)` : fresh ? ` (its try had just started: it starts again${note ? ' with the note' : ''} on the same try number)` : wasDoing ? ` (restarting${note ? ' with the note' : ''})` : ''
   return `${t.id} ${note ? 'note added' : 'updated'}${how}${t.status === 'paused' ? ` (still paused; ${S.N.name} resume ${t.id} continues it)` : ''}${into ? `; it now merges into ${into}` : ''}${steerFailed}`
 }
 

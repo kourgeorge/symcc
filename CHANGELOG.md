@@ -4,11 +4,22 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.8 (2026-12-09)
+
 ### Changed
+- Role and scout `agents:` lines: `/symcc-help`, the `/symcc-scout` hint and the lead's roles and scouts tools now say the line counts only in the Cursor and VS Code extension. There, an unknown value (a typo like `copliot`) shows a warning on that agent, such as "T-33's role asks for agents copliot, which this extension doesn't have; it runs on Cursor", instead of quietly using the lead's agents.
+- The lead's note about a task that failed its tests (or ran out of time in them) names the first failing test, or the failing command. When the same test also failed other tasks in the last 7 days, the note names up to 3 of them and says one fix task may save retries, instead of "Nothing to do."
+- Pull requests that symcc's workers open end with symcc's "Created with" line, as commits do, instead of Claude Code's "Generated with" line.
+- Session start no longer reads and checks the whole archive (`archive*.json`) for old data shapes, so it starts faster on a big board. Archiving and bringing a task back still check and update the archive, with a backup, before they write.
+- The board's data shape stays 4.
 - The lead's `ask` works only on a to-do or running task (or one already waiting on the lead's own question). On a task in review, backlog, paused or failed it answers with a one-line refusal ("T-5 is ready for review; approve or reject it, …") and nothing changes. Before, it made the task wait, and any answer then sent it to to-do and started a worker, so a "no, don't retry" retried it.
 
 ### Fixed
-- A lost `board.json` never starts task numbers again at T-1. When `board.json` is gone but `archive.json` still holds older tasks, every change, start and merge is refused, as for a broken file. `/symcc-init` then starts the new board after the highest archived task number, and archiving never replaces an archived task that is a different one. See "A lost or empty board.json" in `docs/troubleshooting.md`.
+- A lost `board.json` never starts task numbers again at T-1. When `board.json` is gone but `archive.json` still holds older tasks, every change, start and merge is refused, as for a broken file. `/symcc-init` then starts the new board after the highest task number ever used (in `archive*.json`, `.symcc/tasks/` and the report names in `.symcc/reports/`), so ids, reports and branches are never used twice, and archiving never replaces an archived task that is a different one. See "A lost or empty board.json" in `docs/troubleshooting.md`.
+- An empty (or blank) `board.json` can now be fixed with `/symcc-init`, and the "the file is empty" error says so.
+- Node host `serve`: when it can't drive, it says the real reason and ends with exit 1: no board in the folder, a `board.json` that can't be read, symcc disabled for the project, or (only then) another session already driving. It no longer leaves its own `lead.json` claim behind on a board it can't read.
+- Stopping a task whose worker is still waiting in the start queue (pause, ask, moving it to the backlog, pausing the board, turning symcc off) no longer counts a try or writes a "stopped" line; the task goes back as if it had not started.
+- The path guard no longer refuses harmless commands that have a `/` followed by `*`, `?`, `[` or `{` (a `/**` comment in a here-document, a grep pattern), which it used to read as naming the project folder.
 - Secret hiding (commit messages, Done lines, org-mem) now also catches a secret word inside a longer name, such as `DB_PASSWORD=`, `CURSOR_API_KEY=`, `AWS_SECRET_ACCESS_KEY=` or `SECRET_KEY_BASE=`, and the user and password in an address (`postgres://app:pass@db` becomes `postgres://[hidden]@db`). Counts like `input_tokens: 100` stay as they are.
 
 ## 0.7.7 (2026-12-08)

@@ -7,7 +7,8 @@ import { startAgent, startCancelled } from './starts'
 import type { TurnEnd } from './limits'
 import { path, load, now, oneAtATime, safeWrite } from './store'
 import { tellLead } from './tell'
-import { readArchiveFile } from './archive'
+import { MOST_ARCHIVE_FILES, readArchiveFile } from './archive'
+import { archiveChunkFile } from '../core/board-parts'
 import { orgMemText } from './org-mem'
 import { addTokens } from '../core/runs'
 import { cronAfterRun, cronDue, parseCron } from '../core/cron'
@@ -137,6 +138,7 @@ export function resetScoutRuns() {
   waking.clear()
   startWarned.clear()
   historyWarned = false
+  archiveCache = null
 }
 
 // ---------------- each scout's run history ----------------
@@ -172,15 +174,39 @@ export async function loadScoutRunHistory(host: Host, scout: string): Promise<Sc
   return parseScoutRuns(await host.fs.read(runsPath(scout)).catch(() => null))
 }
 
+/** The archived tasks last read, with the key (each archive file's name, size and mtime) they were read under. */
+let archiveCache: { key: string; tasks: SymccTask[] } | null = null
+
+/** The archive's tasks (none when it is broken); read again only when an archive file's size or mtime changed. */
+async function archivedTasks(host: Pick<Host, 'fs'>): Promise<SymccTask[]> {
+  const base = S.root ? `${S.root}/${S.N.archiveFile}` : path(S.N.archiveFile)
+  const parts: string[] = []
+  let key: string | null = null
+  try {
+    for (let i = 0; i < MOST_ARCHIVE_FILES; i++) {
+      const file = archiveChunkFile(base, i)
+      if (!(await host.fs.exists(file).catch(() => false))) break
+      const st = await host.fs.stat(file)
+      parts.push(`${file}:${st.size}:${st.mtimeMs}`)
+    }
+    key = parts.join('|')
+  } catch { /* a file that can't be checked is read every time */ }
+  if (key !== null && archiveCache?.key === key) return archiveCache.tasks
+  const r = await readArchiveFile(host as Host).catch(() => ({ broken: 'unreadable', archive: { tasks: [] as SymccTask[] } }))
+  const tasks = r.broken ? [] : r.archive.tasks
+  archiveCache = r.broken || key === null ? null : { key, tasks }
+  return tasks
+}
+
 /**
  * Each named scout's "Results" line for its page (T-622): what its findings became in the last 7 days and in all,
  * from the board's `tasks` plus the archived ones and its tokens in scouts.json. A file that can't be read counts as empty.
  */
 export async function loadScoutResults(host: Pick<Host, 'fs'>, scouts: string[], tasks: SymccTask[], nowMs: number): Promise<Record<string, string>> {
   const usage = parseScoutUsage(await host.fs.read(scoutMemoryFile()).catch(() => null))
-  const r = await readArchiveFile(host as Host).catch(() => ({ broken: 'unreadable', archive: { tasks: [] as SymccTask[] } }))
+  const archived = await archivedTasks(host)
   const onBoard = new Set(tasks.map(t => t.id))
-  const all = [...tasks, ...(r.broken ? [] : r.archive.tasks.filter(t => !onBoard.has(t.id)))]
+  const all = [...tasks, ...archived.filter(t => !onBoard.has(t.id))]
   return Object.fromEntries(scouts.map(s => [s, scoutResultsLine(all, s, Object.hasOwn(usage, s) ? usage[s] : undefined, nowMs)]))
 }
 
@@ -421,7 +447,7 @@ export async function setScoutPaused(host: Host, name: string, paused: boolean):
   st.paused = paused
   await publish(host, await load(host))
   host.ui.refresh()
-  if (!paused) return onDemand({ every_minutes: st.every_minutes, cron: (st as { cron?: string }).cron }) ? `${name} resumed: it runs only on demand (run now, or /${S.N.name}-scout ${name})` : `${name} resumed: it runs ${everyText(st.every_minutes, (st as { cron?: string }).cron)} again`
+  if (!paused) return onDemand(st) ? `${name} resumed: it runs only on demand (run now, or /${S.N.name}-scout ${name})` : `${name} resumed: it runs ${everyText(st.every_minutes, st.cron)} again`
   return `${name} paused: it doesn't run on its timer until you resume it (run now still runs it)${st.running ? '; the run going now finishes first' : ''}`
 }
 
@@ -615,9 +641,9 @@ export async function scheduleScouts(host: Host) {
     // after a restart a scout's last run and report come from its newest run (T-808)
     const old: Pick<SymccScout, 'last_run' | 'running' | 'last_report' | 'paused'> | undefined = known ?? { ...(await lastFromRuns(host, s.name)), running: false, ...(saved[s.name]?.paused ? { paused: true } : {}) }
     const timed = !onDemand(s)
-    const st: SymccScout & { projects?: string[]; cron?: string; agents?: string } = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt }
+    const st: SymccScout = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt }
     if (timed) {
-      const keep = known && known.every_minutes === s.every_minutes && (known as { cron?: string }).cron === s.cron && Number.isFinite(Date.parse(known.next_run ?? '')) ? known.next_run : undefined
+      const keep = known && known.every_minutes === s.every_minutes && known.cron === s.cron && Number.isFinite(Date.parse(known.next_run ?? '')) ? known.next_run : undefined
       st.next_run = keep ?? new Date(nextRunFor(s, st.last_run, soon)).toISOString()
     }
     if (s.cron) st.cron = s.cron

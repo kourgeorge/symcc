@@ -66,6 +66,8 @@ export async function nextIdFree(host: Host, root: string, archived?: string[]):
     try { ids.push(...Object.keys((JSON.parse(text) as { tasks?: object }).tasks ?? {})) } catch { /* a broken parts file has no ids to count */ }
   }
   for (const name of await names('reports')) ids.push(/^(T-\d+)-/.exec(name)?.[1] ?? '')
+  // a task on its first try has no report or parts file yet; its folder is the only trace
+  for (const name of await names('worktrees')) ids.push(/^T-\d+$/.test(name) ? name : '')
   return nextIdAbove(ids)
 }
 
