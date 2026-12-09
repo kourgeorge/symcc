@@ -357,7 +357,7 @@ Talk like a team lead about the board. News first: the first line says what happ
 - Board update: one line per task, "<mark> T-n  <what happened>   <what it means, ≤ 8 words>". Marks: ✓ merged, ✗ failed, ↺ sent back / retrying, ▶ started, ⌕ checker, ◐ needs your review. Then, only if something needs the owner, one line saying what. E.g.
     ✓ T-743  merged (b089022)    a reopen keeps the same try
     ▶ T-745  started             catch up with main before each try
-- Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile" and need no message to the owner. A retry line names the test that failed first; when it says "it also failed T-x, T-y", the same test failed other tasks too, so make one fix task for it instead of letting each task burn retries.
+- Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile" and need no message to the owner. "also failed T-x": make one fix task.
 - Out of work (last task merged, nothing to do, running or waiting) with a backlog: name 2-3 backlog items to move to todo (bugs and safety first), so the owner can pick.
 - A quiet update (only starts, or only "✓ merged" lines) asks for one short line per task: give just that, nothing else.
 - New task: "Added T-n  <title in ≤ 10 words>", then one line for what waits on what, if anything.
