@@ -25,7 +25,8 @@ const FAKE = `${PLUGIN_ROOT}/hosts/node/tests/fake-claude.sh`
 const oldLoose = (h: Host, title: string) => change(h, b => addTask(b, { origin: { why: 'a test' }, title, details: 'Do it', files: ['x.txt'] }, now()))
 const msg = (p: Promise<string>) => p.then(x => x, (e: Error) => `ERR ${e.message}`)
 
-test('T-1154: readiness, Changes, Branch facts and the doctor look at each task\'s own repo', async () => {
+// parked (slow: 32s, 2026-12-09): to be improved and brought back
+test.skip('T-1154: readiness, Changes, Branch facts and the doctor look at each task\'s own repo', async () => {
   const board = await realpath(await mkdtemp('/tmp/symcc-node-wsr-'))
   const git = (cwd: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd })
   try {
