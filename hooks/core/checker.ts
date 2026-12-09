@@ -253,8 +253,11 @@ const oneLine = (s: string, max: number) => {
 /** T-996: the checker sends a task back this many times; the next send-back stops and asks the owner. */
 export const CHECKER_SEND_BACKS = 2
 
-/** How many times the checker sent task `t` back (its "checker found problems" timeline lines, all tries). */
-export const checkerSendBacks = (t: Pick<SymccTask, 'timeline'>): number => (t.timeline ?? []).filter(h => h.kind === 'checker-problems').length
+/** How many times the checker sent task `t` back since the owner last started it over. Each send-back that retried raised
+ *  `test_tries` by one, and every owner restart (retry, change, reject, ask more, move, Keep fixing) sets it to 0, so the
+ *  "checker found problems" timeline lines (all tries) count at most `test_tries + 1`. */
+export const checkerSendBacks = (t: Pick<SymccTask, 'timeline' | 'test_tries'>): number =>
+  Math.min((t.timeline ?? []).filter(h => h.kind === 'checker-problems').length, (t.test_tries ?? 0) + 1)
 
 /** T-996: the choices of the question a task waits with after the checker sent it back twice. */
 export const CHECKER_ASK_OPTIONS = ['Merge as is', 'Keep fixing', 'Drop'] as const

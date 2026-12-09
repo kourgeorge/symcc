@@ -2055,6 +2055,7 @@ test('T-996: the 2nd checker send-back makes the task wait for the owner with Me
   await runTool(w.$, 'change', { task: 'T-1', answer: 'Keep fixing' })
   const k = find(await load(w.$), 'T-1')!
   expect(k.status).toBe('todo')
+  expect(k.test_tries).toBe(0)
   expect(isCheckerOutput(k.test_output)).toBe(true)
 })
 
@@ -2078,10 +2079,38 @@ test('T-1575: two real checker send-backs keep kind checker-problems and their r
   expect(checkerReportOf(t2, 2)).toMatchObject({ try: 2, ok: false })
 })
 
+test('T-1610: one send-back, the owner starts the task over (test_tries back to 0), one more send-back: an automatic retry', async () => {
+  const w = world()
+  const prior = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
+  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 0, timeline: [prior] }))
+  const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
+  expect(t.status).toBe('todo')
+  expect(t.ask).toBe(undefined as never)
+  expect(t.test_tries).toBe(1)
+})
+
+test('T-1610: after Keep fixing the next single send-back retries on its own; 2 more ask again', async () => {
+  const w = world()
+  const prior = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
+  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 1, timeline: [prior] }))
+  const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
+  expect(t.status).toBe('waiting')
+  // Keep fixing (the change tool) sets test_tries to 0 and starts a new try; here that is written by hand
+  checkerRuns.clear()
+  await saveBoard(w.$, patchTask(await load(w.$), 'T-1', { status: 'doing', attempts: 3, test_tries: 0, runs: [{ started: ISO }] }, ISO))
+  const t2 = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:13 third: run y'), 'ag2')
+  expect(t2.status).toBe('todo')
+  expect(t2.test_tries).toBe(1)
+  checkerRuns.clear()
+  await saveBoard(w.$, patchTask(await load(w.$), 'T-1', { status: 'doing', attempts: 4, runs: [{ started: ISO }] }, ISO))
+  const t3 = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:14 fourth: run z'), 'ag3')
+  expect(t3.status).toBe('waiting')
+})
+
 test('T-996: answering Drop to that question drops the task', async () => {
   const w = world()
   const prior = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
-  await saveBoard(w.$, boardWith(true, { attempts: 2, timeline: [prior] }))
+  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 1, timeline: [prior] }))
   await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
   await runTool(w.$, 'change', { task: 'T-1', answer: 'Drop' })
   expect(find(await load(w.$), 'T-1')!.status).toBe('dropped')
