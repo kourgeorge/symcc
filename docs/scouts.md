@@ -37,7 +37,9 @@ with its latest report) and `stats`. Every symcc tool that changes something (`a
 `drop`, `approve`, `settings`, ...) is refused for a scout with "scouts can only read the board".
 A checker gets the same read-only tools.
 
-When it is done, its whole report (up to 2000 characters) goes to the lead, which adds tasks,
+When it is done, the board keeps the first 2000 characters of its report as the scout's last report.
+The lead gets the first 3000 characters and, when the report is longer, the name of the file with the
+full report (`.symcc/reports/scouts/<scout>-<time>.md`), which it reads before it adds a task from it. The lead adds tasks,
 tells you what matters, or ignores it. A scout that answers `NOTHING` sends no message.
 The `scout_findings` setting says where the tasks it adds go, for every scout that has no
 choice of its own: `auto` (the default) lets the
