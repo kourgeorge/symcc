@@ -10,16 +10,17 @@ import { openPane } from './open'
 import { cancelStarts } from './starts'
 import { load, change, now } from './store'
 import { tellLead } from './tell'
-import { pump, stopChecks, stoppedChecksText, onPurpose } from './workers'
+import { pump, stopChecks, stoppedChecksText, onPurpose, unclaimed } from './workers'
 
 /** Stops the workers `which` picks (all by default), one by one; `then` runs after each is told to stop. */
-export async function haltWorkers(host: Host, why: string, which: (w: Worker) => boolean = () => true, then?: (w: Worker) => Promise<unknown>) {
+export async function haltWorkers(host: Host, why: string, which: (w: Worker) => boolean = () => true, then?: (w: Worker, queued: boolean) => Promise<unknown>): Promise<string[]> {
+  const queued: string[] = []
   for (const [agentId, w] of [...workers]) {
     if (!which(w)) continue
     onPurpose.set(w.task, 0)
     workers.delete(agentId)
     await halt(host, agentId, why)
-    await then?.(w)
+    await then?.(w, false)
   }
   // the workers still waiting in the start queue are stopped too: taken back out, so they never start
   for (const w of [...queuedWorkers.values()]) {
@@ -27,12 +28,20 @@ export async function haltWorkers(host: Host, why: string, which: (w: Worker) =>
     onPurpose.set(w.task, 0)
     queuedWorkers.delete(w.task)
     cancelStarts(a => a.kind === 'worker' && a.name === workerName(S.N.name, w.task), why)
-    await then?.(w)
+    queued.push(w.task)
+    await then?.(w, true)
   }
+  return queued
+}
+
+/** T-1579: board `x` with task `id`'s claim undone when `queued` (its worker never started, so no try ran); else `x` as it is. */
+export function unclaimIfQueued(x: Board, id: string, queued: boolean): Board {
+  if (!queued) return x
+  return { ...x, tasks: x.tasks.map(t => (t.id === id && t.status === 'doing' && t.live?.phase === 'claimed' ? unclaimed(t, now()) : t)) }
 }
 
 /** Stops every worker, then every scout run; `then` runs after each worker is told to stop. */
-export async function haltAll(host: Host, why: string, then?: (w: Worker) => Promise<unknown>) {
+export async function haltAll(host: Host, why: string, then?: (w: Worker, queued: boolean) => Promise<unknown>) {
   await haltWorkers(host, why, undefined, then)
   for (const agentId of [...scoutRuns.keys()]) await halt(host, agentId, why)
   scoutRuns.clear()
@@ -42,9 +51,11 @@ export async function haltAll(host: Host, why: string, then?: (w: Worker) => Pro
   cancelStarts(a => a.kind !== 'worker', why)
 }
 
-export async function stopWorker(host: Host, taskId: string, why: string) {
-  await haltWorkers(host, why, w => w.task === taskId)
+/** Stops the task's worker; answers whether it was still waiting in the start queue (never started, see unclaimIfQueued). */
+export async function stopWorker(host: Host, taskId: string, why: string): Promise<boolean> {
+  const queued = await haltWorkers(host, why, w => w.task === taskId)
   await publish(host, await load(host))
+  return queued.includes(taskId)
 }
 
 /**
@@ -62,10 +73,11 @@ export async function setBoardMode(host: Host, m: SymccMode, who: string): Promi
   const extra: string[] = []
   if (m === 'paused') {
     const ids: string[] = []
-    await haltAll(host, `${who} paused the board`, async w => {
+    await haltAll(host, `${who} paused the board`, async (w, queued) => {
       ids.push(w.task)
-      await change(host, x => {
-        const cur = find(x, w.task)
+      await change(host, x0 => {
+        const x = unclaimIfQueued(x0, w.task, queued)
+        const cur = queued ? undefined : find(x, w.task)
         return patchTask(x, w.task, { status: 'todo', note: `stopped by ${who}; continues when the board runs again`, ...(cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, `${who} paused the board`)), ...endedBy(cur, now(), 'stopped', `${who} paused the board`) } : {}) }, now())
       })
     })
@@ -118,9 +130,12 @@ export async function setSymcc(host: Host, on: boolean): Promise<string> {
   S.enabledNow = on && !S.offHere
   if (!on) {
     const ids: string[] = []
-    await haltAll(host, `you disabled ${S.N.name}`, async w => {
+    await haltAll(host, `you disabled ${S.N.name}`, async (w, queued) => {
       ids.push(w.task)
-      await change(host, x => patchTask(x, w.task, { status: 'todo', note: `stopped: ${S.N.name} was disabled; continues when it is enabled again`, ...endedBy(find(x, w.task), now(), 'stopped', `${S.N.name} was disabled`) }, now()))
+      await change(host, x0 => {
+        const x = unclaimIfQueued(x0, w.task, queued)
+        return patchTask(x, w.task, { status: 'todo', note: `stopped: ${S.N.name} was disabled; continues when it is enabled again`, ...(queued ? {} : endedBy(find(x, w.task), now(), 'stopped', `${S.N.name} was disabled`)) }, now())
+      })
     })
     const checks = stoppedChecksText(await stopChecks(host, `${S.N.name} was disabled`))
     dropLeadUpdates()
