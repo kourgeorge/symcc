@@ -756,12 +756,23 @@ task, and the ID on a commit takes you back to the task and your request.
   name). Find them
   with `git log --grep "T-3"`.
 - **The task page** (`/symcc-task T-3`, or open it on the board): **Timeline** has one short
-  line per event, each with when it happened ("10:42" today, "Nov 18 22:49" before), and a
-  dim label for who wrote it: `worker symcc-T-3:`, `checker symcc-T-3-checker:` (the name the
-  agent ran under), `lead:` or `you:`; symcc's own steps have none. For example what the
-  worker said in a try (cut at a word end with "…") and how it went (`→ the checker found
-  problems`), then the checker's own line (`checker symcc-T-3-checker: found problems: <its
-  first problem>`, or `OK`), never the two joined in one line,
+  line for each change of the task's state, stage or wait, each with when it happened ("10:42"
+  today, "Nov 18 22:49" before). Every line has the same shape,
+  `HH:MM  try N  <from> → <to>  · <why>  · next: <what>`, with no agent names, no lengths of
+  time and none of the worker's report (see [The timeline](tasks.md#the-timeline)). For example:
+
+  ```
+  16:58  try 1  to do → worker  · role general
+  17:17  try 1  worker → checker  · handed back; prep passed
+  17:31  try 1  checker → to do  · checker found problems: src/a.ts:1 breaks on ""  · next: try 2 (1 of 2 automatic retries)
+  17:32  try 2  to do → worker  · role general
+  17:50  try 2  worker → checker  · handed back; prep passed
+  17:56  try 2  checker → queue (place 2)  · checker OK
+  18:02  try 2  queue → tests
+  18:10  try 2  tests → merge
+  18:10  try 2  merge → done  · merged into main (d9d50795); tests passed
+  ```
+
   **Commits** lists the commits each try made and the one that was merged, and **Report**
   shows the worker's full final report for the latest try. Press an agent's line in **Runs** (a
   worker's or a checker's, each with a report file) to read that agent's report in the same
@@ -804,11 +815,12 @@ Two things listen today:
 
 - **The activity log**, `.symcc/events.jsonl`: every event as one JSON line, the last 5,000
   kept.
-- **The timeline**: each step a try goes into (prep, checker, queue, test, merge) gets a
-  line with its time, such as "try 1: checker started" or "try 1: waits in the merge queue
-  (place 2)", so the task page shows the whole path. The outcome lines (checker OK, merged,
-  failed, ...) are written as before. These stage lines are left out of the "Earlier tries"
-  list a retrying worker sees, so they never push out what went wrong.
+- **The timeline**: each `state`, `stage` or `wait` event of a save gives the task one line,
+  built in one engine function (`transitionLine` in `hooks/core/events.ts`), such as
+  `try 1  checker → queue (place 2)  · checker OK` or `try 1  queue → tests`. The facts
+  that caused the change (a checker's verdict, a try's result, your answer) go into that one
+  line, so every board draws the same words. Prep gets no line of its own when it passes, and a
+  change that ends where it started writes nothing.
 
 A second log, `.symcc/evidence.jsonl`, shows where agents struggle. It gets one JSON line for
 each of these:

@@ -58,7 +58,11 @@ const chat = text(view('chat'))
 for (const w of ['❯ there is no clear visual separation between the sections of the live page, show some ideas', '⏺ Four looks', 'T-747 try 1 → checks passed', 'symcc: T-747 done', 'scout gaps-bot found'])
   if (!chat.includes(w)) bad(`still frame: the chat has no "${w}"`)
 const task = text(view('task'))
-for (const w of ['T-740', '▍Timeline', '▍Runs', '‹ [Tasks]', '▸ worker 12m', '⌕ checker 10m', 'worker symcc-T-740: try 1: made the change → the checker found problems', 'checker symcc-T-740-checker: found problems']) if (!task.includes(w)) bad(`still frame: the task page has no "${w}"`)
+for (const w of ['T-740', '▍Timeline', '▍Runs', '‹ [Tasks]', '▸ worker 12m', '⌕ checker 10m', 'try 1  checker → to do  · checker found problems: a stopped checker\'s "stopped" answer still counts  · next: try 2 (1 of 2 automatic retries)', 'try 2  to do → worker  · role general']) if (!task.includes(w)) bad(`still frame: the task page has no "${w}"`)
+// (T-1598) the timeline lines have the engine's shape (transitionLine): no agent names, no old "try 1: ..." lines
+if (/symcc-T-\d+(-checker)?:|try \d+: (worker started|checker started|made the change)/.test(task)) bad('still frame: the task page still shows an old-style timeline line')
+for (const [name, t] of [['checker card', /<b>A checker<\/b>[\s\S]*?<\/pre>/.exec(page)?.[0] ?? ''], ['merge queue card', /<b>A merge queue<\/b>[\s\S]*?<\/pre>/.exec(page)?.[0] ?? '']])
+  if (!/try \d+  \S[^\n]* → /.test(t) || /symcc-T-\d+|T-747 try 1 →/.test(t)) bad(`home page: the ${name} does not show timeline lines in the new shape`)
 // the real figures from the board on 2026-11-21 (not guesses): the looks offered, the owner's pick, slots, today, org-mem
 for (const w of ['1 Same heading for all', '2 Colored headings', '3 Boxes', '4 Side bar', '❯ 4'])
   if (!chat.includes(w)) bad(`still frame: the chat has no "${w}" (the real looks and pick)`)
