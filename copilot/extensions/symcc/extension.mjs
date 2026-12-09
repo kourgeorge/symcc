@@ -2485,7 +2485,7 @@ ${after}` : after : before;
   return { body, lines };
 }
 var SECRET = [
-  /\b(?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)\b\s*[:=]\s*\S+/i,
+  /(?<![A-Za-z0-9])((?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)(?:[_.-][A-Za-z0-9]+)*\b\s*[:=]\s*)\S+/i,
   /\b(?:sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})/,
   /-----BEGIN [A-Z ]*KEY-----/
 ];
@@ -2499,7 +2499,8 @@ function longToken(w) {
 var looksSecret = (s) => SECRET.some((r) => r.test(s)) || s.split(/\s+/).some(longToken);
 function hideSecrets(s, o = {}) {
   let out = s.replace(/-----BEGIN [A-Z ]*KEY-----[\s\S]*/g, "[hidden]");
-  out = out.replace(/\b((?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)\b\s*[:=]\s*)\S+/gi, "$1[hidden]");
+  out = out.replace(/(:\/\/)[^\s/]+@/g, "$1[hidden]@");
+  out = out.replace(new RegExp(SECRET[0].source, "gi"), "$1[hidden]");
   out = out.replace(new RegExp(SECRET[1].source, "g"), "[hidden]");
   if (o.longTokens === false)
     return out;
@@ -12793,7 +12794,7 @@ var WHAT_MAX = 60;
 var FILES_MAX = 20;
 var SECRET_NAME = /\b([\w.-]*(?:pass|pwd|secret|token|key|auth|cred|session|cookie)[\w.-]*\s*[:=]\s*)\S+/gi;
 function cleanBit(s, max) {
-  const one = hideSecrets(String(s ?? "").replace(/\s+/g, " ").trim()).replace(SECRET_NAME, "$1[hidden]").replace(/(:\/\/)[^\s/@]+@/g, "$1[hidden]@");
+  const one = hideSecrets(String(s ?? "").replace(/\s+/g, " ").trim()).replace(SECRET_NAME, "$1[hidden]");
   return ellipsis(one, max);
 }
 function shortReason(text) {

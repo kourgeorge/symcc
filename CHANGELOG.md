@@ -9,6 +9,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ### Fixed
 - A lost `board.json` never starts task numbers again at T-1. When `board.json` is gone but `archive.json` still holds older tasks, every change, start and merge is refused, as for a broken file. `/symcc-init` then starts the new board after the highest archived task number, and archiving never replaces an archived task that is a different one. See "A lost or empty board.json" in `docs/troubleshooting.md`.
+- Secret hiding (commit messages, Done lines, org-mem) now also catches a secret word inside a longer name, such as `DB_PASSWORD=`, `CURSOR_API_KEY=`, `AWS_SECRET_ACCESS_KEY=` or `SECRET_KEY_BASE=`, and the user and password in an address (`postgres://app:pass@db` becomes `postgres://[hidden]@db`). Counts like `input_tokens: 100` stay as they are.
 
 ## 0.7.7 (2026-12-08)
 
