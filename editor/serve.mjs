@@ -52668,7 +52668,7 @@ ${after}` : after : before;
   return { body, lines };
 }
 var SECRET = [
-  /\b(?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)\b\s*[:=]\s*\S+/i,
+  /(?<![A-Za-z0-9])((?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)(?:[_.-][A-Za-z0-9]+)*\b\s*[:=]\s*)\S+/i,
   /\b(?:sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})/,
   /-----BEGIN [A-Z ]*KEY-----/
 ];
@@ -52681,7 +52681,8 @@ function longToken(w) {
 var looksSecret = (s) => SECRET.some((r) => r.test(s)) || s.split(/\s+/).some(longToken);
 function hideSecrets(s, o = {}) {
   let out = s.replace(/-----BEGIN [A-Z ]*KEY-----[\s\S]*/g, "[hidden]");
-  out = out.replace(/\b((?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)\b\s*[:=]\s*)\S+/gi, "$1[hidden]");
+  out = out.replace(/(:\/\/)[^\s/]+@/g, "$1[hidden]@");
+  out = out.replace(new RegExp(SECRET[0].source, "gi"), "$1[hidden]");
   out = out.replace(new RegExp(SECRET[1].source, "g"), "[hidden]");
   if (o.longTokens === false) return out;
   return out.split(/(\s+)/).map((w) => longToken(w) ? "[hidden]" : w).join("");
@@ -57180,6 +57181,13 @@ function pauseRefusal(t) {
     default:
       return `${t.id} is already ${t.status}`;
   }
+}
+function canAsk(t) {
+  return t.status === "todo" || t.status === "doing" || t.status === "waiting" && t.ask?.by === "lead";
+}
+function askRefusal(t) {
+  if (t.status === "review") return `${t.id} is ready for review; approve or reject it, or ask the owner in the chat with the pop-up's header set to ${t.id}`;
+  return `${t.id} is ${t.status}; ask the owner in the chat (a pop-up with header ${t.id}) \u2014 nothing changed`;
 }
 function taskActions(t, ctx = {}) {
   const s = t.status;
@@ -61807,7 +61815,7 @@ var WHAT_MAX = 60;
 var FILES_MAX = 20;
 var SECRET_NAME = /\b([\w.-]*(?:pass|pwd|secret|token|key|auth|cred|session|cookie)[\w.-]*\s*[:=]\s*)\S+/gi;
 function cleanBit(s, max) {
-  const one = hideSecrets(String(s ?? "").replace(/\s+/g, " ").trim()).replace(SECRET_NAME, "$1[hidden]").replace(/(:\/\/)[^\s/@]+@/g, "$1[hidden]@");
+  const one = hideSecrets(String(s ?? "").replace(/\s+/g, " ").trim()).replace(SECRET_NAME, "$1[hidden]");
   return ellipsis(one, max);
 }
 function shortReason(text3) {
@@ -65309,6 +65317,7 @@ async function migrateData(host, reuseBackup, nameIt = false) {
 
 // ../../hooks/app/archive.ts
 var MOST_ARCHIVE_FILES2 = 1e3;
+var toldClash = "";
 async function readArchiveFile(host) {
   const base = path(S.N.archiveFile);
   const texts = [];
@@ -65367,14 +65376,32 @@ async function archiveOld(host, nowMs = Date.now(), force = false) {
       return null;
     }
     S.archiveBroken = "";
+    const num5 = (id) => Number(/^T-(\d+)$/.exec(id)?.[1] ?? 0);
+    const topArchived = Math.max(0, ...r.archive.tasks.map((t) => num5(t.id)));
+    const clash = old.filter((t) => r.archive.tasks.some((a) => a.id === t.id && a.created_at !== t.created_at));
+    const raised = b.next_id <= topArchived ? { ...b, next_id: topArchived + 1 } : b;
+    if (clash.length) {
+      const ids = clash.map((t) => t.id).join(", ");
+      if (toldClash !== ids) {
+        toldClash = ids;
+        const msg = `${ids} not archived: ${clash.length > 1 ? "those ids are" : "that id is"} already used by other tasks in ${S.N.archiveFile}. They stay on the board.`;
+        host.ui.toast(S.N.toast(msg));
+        tellLead(host, msg);
+      }
+    }
+    const old2 = old.filter((t) => !clash.includes(t));
+    if (!old2.length) {
+      if (raised !== b) await writeBoard(host, b, raised);
+      return null;
+    }
     try {
-      await saveArchive(host, addToArchive(r.archive, old));
+      await saveArchive(host, addToArchive(r.archive, old2));
     } catch (e) {
       host.ui.toast(S.N.toast(`old tasks were not archived: ${e.message}`));
       return null;
     }
-    const { board: after, events } = await writeBoard(host, b, removeArchived(b, old));
-    return [after, old.map((t) => t.id), events];
+    const { board: after, events } = await writeBoard(host, b, removeArchived(raised, old2));
+    return [after, old2.map((t) => t.id), events];
   });
   if (!moved) return [];
   await emitTaskEvents(host, moved[2]);
@@ -67169,7 +67196,7 @@ ${text3}`;
   if (known !== void 0) return known;
   if (S.guardOnly) return "";
   const copy = `${S.N.boardFile}.${what}-${now().replace(/[:.]/g, "-")}`;
-  const ok = await host.fs.write(path(copy), text3).then(() => true, () => false);
+  const ok = !text3.trim() ? false : await host.fs.write(path(copy), text3).then(() => true, () => false);
   const name = ok ? copy : "";
   reported.set(key, name);
   const msg = say(name);
@@ -67198,6 +67225,9 @@ async function load(host) {
   await noteMtime(host);
   const exists2 = await host.fs.exists(path(S.N.boardFile));
   if (!exists2) {
+    if (await host.fs.exists(path(S.N.archiveFile)).catch(() => false)) {
+      throw new Error(`${S.N.boardFile} is missing, but ${S.N.archiveFile} holds this project's older tasks; put ${S.N.boardFile} back, or run /${S.N.name}-init to start a new board after them. Nothing is saved, started or merged until then.`);
+    }
     const b = emptyBoard();
     S.enabledNow = onHere(b);
     S.projects = {};
@@ -69280,9 +69310,9 @@ The project has a shared task board (${S.N.dir}/board.json) that you and the own
 - ${S.N.name} runs a board health check after each change and every two minutes. When it finds something new you get one "Triage needed" board update: a to-do task waiting on a dropped, failed, paused, backlog or missing task (move the backlog or paused one on, take it out of the after list, or put the waiting task in the backlog too), tasks waiting on each other in a loop, an older task that keeps getting pushed back, a chain of tasks that share no files, or a task waiting on the owner for over an hour. Fix it with the triage rules above (${S.N.name} change after / priority, retry, drop), or ask the owner if it is their call. Each problem is told once, and again only after its tasks change.
 - Workers start by themselves on ready tasks, each in its own copy of the code. When a change task finishes, its change is tested and, if it passes, merged (investigations and errands are not merged). Each task merges into the branch you were on when it was made (the branch checked out in the project then; its worker's copy starts from it). If that branch is gone when it starts or merges, the task waits for the owner with a question; ${S.N.name} change merge_into moves a task to another existing branch. You then get a "[${S.N.name}] Board update" message: decide what's next (retry with ${S.N.name} change / ${S.N.name} retry, split, ${S.N.name} ask the owner, or ${S.N.name} drop). Agents' own reports do not reach you as messages (${S.N.name} mutes them): you get board updates (the outcome; an answered investigation's, an errand's and a scout's update carry the report), "Meanwhile" lines, and now and then a short digest of what is stuck or repeating. Read any task's report with ${S.N.name} board task T-n.
 - The owner's own actions on the board (approve, reject, drop, move to todo, stash, mode and settings changes) and merges they approved don't send you a message: they come as "Meanwhile" lines (also quiet retries, reload restarts and plain merges): at the top of the next board update, or beside the owner's next message if that comes first. They need no reply; just take them into account. Only the owner setting up git, or allowing or refusing a task's files on the board, or answering a task's question there (a board update), wakes you at once with a board update.
-${popup() ? `- Ask every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") with ${popup()} (2 to 4 short options). ${S.N.name} puts each such question on the board by itself as a Q-n, so don't also add a ${S.N.name} question for it. Whichever the owner answers first closes the other: a board answer comes back as the pop-up's answer, and a pop-up answer closes the Q-n (the tool result says so). If the owner closes the pop-up without answering, the Q-n stays on the board, and a later board answer wakes you with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it." (already closed: act on it and don't ask again). Only for a question with 5 or 6 options, first add it with ${S.N.name} question (action add), then ask it with ${popup()} with the same question text and the first 3 options plus "the rest on the board": the pop-up is tied to that Q-n. Drop a question that no longer matters (${S.N.name} question action drop). A question about one task stays ${S.N.name} ask.
-- Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time) you ask in the chat with ${popup()}, with the same options (where a line here says numbered plain chat text, use ${popup()} with those options), with the question's header set to exactly the task id (T-5; an id only mentioned in the question text doesn't tie it). ${S.N.name} ties that pop-up to the task's own board question (no Q-n is added): whichever the owner answers first closes the other. A board answer comes back as the pop-up's answer; a pop-up answer is put into the task for you (an answer, more time, Allow or Don't allow, Approve, Done, Keep as a note), and the tool result says what was done and what is left for you (e.g. a reject's reason: then ${S.N.name} reject yourself). ${popup()} takes at most 4 options per question: when a question has more, show the first 3 plus "the rest on the board" (or the owner types one under Other); when the owner picks "the rest on the board", the board question stays open and a board update brings their answer. Don't stack two questions under the same numbers: ask one at a time.` : form() ? `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options), then ask it in the chat with the ${form()} tool (one question per form, a short header, the same options as its choices; the owner can always type their own words). Their pick or typed answer closes it: ${S.N.name} question action answer (id and their words). If they dismiss the form, the question stays on the board for them. A board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again; if the owner answered on the board first, don't ask. Drop a question that no longer matters (action drop). A question about one task stays ${S.N.name} ask.
-- Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time, a task the checker sent back twice) you ask in the chat with the ${form()} tool, not as plain text: one question per form, a short header (the task id), the same options as the board's buttons as its choices (the owner can always type their own words), and one question at a time. The owner's pick or typed answer goes into the task like a chat answer (${S.N.name} change with answer: their words; ${S.N.name} approve or reject for a review; for a file request Allow or Don't allow as the answer). If they dismiss the form, put nothing in: the question stays on the board for them. If they answered on the board first (a "Meanwhile" line), don't ask again.` : `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options), and ask it briefly in the chat too, with the options as numbered plain chat text, plus "${answerTail()}". Never leave a question only in the chat: chat questions scroll away and get forgotten. If the owner answers in the chat, close it with ${S.N.name} question action answer (id and their words); a board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again. Drop a question that no longer matters (action drop). A question about one task stays ${S.N.name} ask.
+${popup() ? `- Ask every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") with ${popup()} (2 to 4 short options). ${S.N.name} puts each such question on the board by itself as a Q-n, so don't also add a ${S.N.name} question for it. Whichever the owner answers first closes the other: a board answer comes back as the pop-up's answer, and a pop-up answer closes the Q-n (the tool result says so). If the owner closes the pop-up without answering, the Q-n stays on the board, and a later board answer wakes you with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it." (already closed: act on it and don't ask again). Only for a question with 5 or 6 options, first add it with ${S.N.name} question (action add), then ask it with ${popup()} with the same question text and the first 3 options plus "the rest on the board": the pop-up is tied to that Q-n. Drop a question that no longer matters (${S.N.name} question action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
+- Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time) you ask in the chat with ${popup()}, with the same options (where a line here says numbered plain chat text, use ${popup()} with those options), with the question's header set to exactly the task id (T-5; an id only mentioned in the question text doesn't tie it). ${S.N.name} ties that pop-up to the task's own board question (no Q-n is added): whichever the owner answers first closes the other. A board answer comes back as the pop-up's answer; a pop-up answer is put into the task for you (an answer, more time, Allow or Don't allow, Approve, Done, Keep as a note), and the tool result says what was done and what is left for you (e.g. a reject's reason: then ${S.N.name} reject yourself). ${popup()} takes at most 4 options per question: when a question has more, show the first 3 plus "the rest on the board" (or the owner types one under Other); when the owner picks "the rest on the board", the board question stays open and a board update brings their answer. Don't stack two questions under the same numbers: ask one at a time.` : form() ? `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options), then ask it in the chat with the ${form()} tool (one question per form, a short header, the same options as its choices; the owner can always type their own words). Their pick or typed answer closes it: ${S.N.name} question action answer (id and their words). If they dismiss the form, the question stays on the board for them. A board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again; if the owner answered on the board first, don't ask. Drop a question that no longer matters (action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
+- Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time, a task the checker sent back twice) you ask in the chat with the ${form()} tool, not as plain text: one question per form, a short header (the task id), the same options as the board's buttons as its choices (the owner can always type their own words), and one question at a time. The owner's pick or typed answer goes into the task like a chat answer (${S.N.name} change with answer: their words; ${S.N.name} approve or reject for a review; for a file request Allow or Don't allow as the answer). If they dismiss the form, put nothing in: the question stays on the board for them. If they answered on the board first (a "Meanwhile" line), don't ask again.` : `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options), and ask it briefly in the chat too, with the options as numbered plain chat text, plus "${answerTail()}". Never leave a question only in the chat: chat questions scroll away and get forgotten. If the owner answers in the chat, close it with ${S.N.name} question action answer (id and their words); a board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again. Drop a question that no longer matters (action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
 - Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time) you ask as plain chat text with numbered options, plus "${answerTail()}". Don't stack two questions under the same numbers: ask one at a time.`}${S.chat ? `
 - When the owner asks "status", "tasks", "what's running" or "show T-5" in plain words, answer with ${S.N.name} board view status, view tasks, or task T-5, and post that text to the chat. When the owner says "more" or "more tasks" (or the text ended with "say 'more \u2026'"), call the same view (or task) again with page 2, then 3, and so on, and post that. Page again only on "say 'more \u2026'": a filtered list's "+N more match: narrow the search" can't be paged. To show the board as a picture, make it with ${S.N.name} board view html and send the file it names with the chat's reply tool (Telegram's reply takes files).` : ""}
 - The board has one mode (${S.N.name} settings mode): "paused" stops every worker and scout and starts nothing new, "review" (shown to the owner as "approve merge") runs work but every finished task that passes waits for the owner, "auto" (shown as "auto merge"; the default) merges finished work that passes on its own. Tasks in review can be approved or rejected in every mode.
@@ -69404,7 +69434,7 @@ var TOOLS = () => [
   { name: "approve", description: 'Approve a task that is ready for review: its work is merged into its branch (the one the owner was on when it was made) by the same checked merge as always (brought up to date, scope checked, tests run again if it had to merge). Only for a task in "review". For an answered investigation it is Done: the task ends done, nothing is merged, its folder is removed, and its branch too unless it has commits from earlier tries, which are kept (the reply says so); with keep_note: true (Keep as a note) a new small docs task is added too that writes docs/research/<topic>.md from the saved answer and merges as usual.', inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, keep_note: { type: "boolean", description: "Only for an answered investigation: also add a docs task that keeps its answer as docs/research/<topic>.md." } } } },
   { name: "reject", description: 'Reject a task that is ready for review: nothing is merged, it goes back to "todo" with the reason in its timeline, and a fresh worker picks it up. Only for a task in "review". For an answered investigation it is Ask more: the reason is the follow-up question; it goes back to "todo" and the fresh try gets the question and the earlier answer in its details.', inputSchema: { type: "object", required: ["task", "reason"], properties: { task: { type: "string" }, reason: { type: "string", description: "What is wrong and what to change, for the next worker (for an answered investigation: the follow-up question)." } } } },
   { name: "retry", description: `Put a task (back) to "todo" so a worker picks it up again, e.g. after it failed, or to bring back a dropped task on purpose. For a task whose finished work only waits for the owner's files on its branch ("waiting for your files on ..."), it only tries the merge again, with no worker. Not for a done task.`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" } } } },
-  { name: "ask", description: "Make a task wait for the owner with a question. Not for a done or dropped task (retry it first).", inputSchema: { type: "object", required: ["task", "question"], properties: { task: { type: "string" }, question: { type: "string" } } } },
+  { name: "ask", description: "Make a to-do or running task wait for the owner with a question. Refused for any other task (review, backlog, paused, failed, done, dropped): ask the owner in the chat instead.", inputSchema: { type: "object", required: ["task", "question"], properties: { task: { type: "string" }, question: { type: "string" } } } },
   {
     name: "question",
     description: `Put a question for the owner that is not about one task (a settings choice, "add a scout?", "raise the version?") on the board, so it can't scroll away in the chat. action "add": text (the question, plain and short) and options (2 to 6 short choices; the owner can always type their own answer too); it gets an id like Q-3, shows in the board panel under "Questions for you", in the band ("1 question for you"), and the owner hears "needs you" once. "list" (the default): the open questions and the last closed ones. "answer": id and answer: the owner answered in the chat; closes it with their words (says so when it was already answered on the board). "notice": text only (no options): an important message the owner must know ("the guard now auto-allows reads in project repos", "tests on main are broken"). It is a question with one button, Got it, and shows in the same places ("1 notice for you"). Use it only for things the owner must know, never for routine news, and rarely. Show it in the chat too, plainly, and say it waits on the board until they mark it read. It stays open until they press Got it (you get a board update "The owner read notice Q-7 (\u2026)") or say in the chat they read it (then close it with action "answer" and answer "read"); it never closes on its own. "drop": id: takes a question back that no longer matters. When the owner answers on the board you get a board update at once: "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", and the question is already closed. For a question about one task use ${S.N.name} ask instead.`,
@@ -69621,6 +69651,7 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
         const open = t.ask.text.length > 150 ? `${t.ask.text.slice(0, 150)}\u2026` : t.ask.text;
         throw new Error(`${t.id} already waits for the owner on: ${open}. Ask the owner about that one in the chat (header ${t.id}), or add your words with change add_details.`);
       }
+      if (!canAsk(t)) throw new Error(askRefusal(t));
       if (checkingNow(t.id)) stopAsked.set(t.id, "sent to the owner");
       else if (t.status === "doing") await stopWorker($, t.id, "waiting for the owner");
       const asked = t.status === "doing" && !checkingNow(t.id);
@@ -71167,7 +71198,7 @@ async function sessionStart(host) {
     S.driving = false;
     if (S.fresh) {
       S.enabledNow = false;
-      await publish(host, await load(host));
+      await publish(host, await load(host).catch(() => emptyBoard()));
       return;
     }
     if (!await migrateIfOld(host)) {
@@ -71190,7 +71221,7 @@ async function sessionStart(host) {
     });
     await Promise.race([lead, waits]);
     startWait.mark = null;
-    if (!await host.fs.exists(path(S.N.boardFile))) await publish(host, await load(host));
+    if (!await host.fs.exists(path(S.N.boardFile))) await publish(host, await load(host).catch(() => emptyBoard()));
     await startSteps(host, { cleanTmp: true, unreadable: "skip", openIf: (b) => openOnStart(b) && onHere(b) });
   } finally {
     holdBranchReads(false);
@@ -71232,7 +71263,15 @@ function startTimers(host) {
 async function createBoardIn(host, dir) {
   try {
     await host.run(["mkdir", "-p", `${dir}/${S.N.dir}`], { cwd: dir });
-    await host.fs.write(`${dir}/${S.N.boardFile}`, JSON.stringify(emptyBoard(), null, 2) + "\n");
+    const b = emptyBoard();
+    const base = `${dir}/${S.N.archiveFile}`;
+    for (let i = 0; i < 1e3; i++) {
+      const file = archiveChunkFile(base, i);
+      if (!await host.fs.exists(file).catch(() => false)) break;
+      const tasks = readArchive(await host.fs.read(file).catch(() => "")).archive.tasks;
+      for (const t of tasks) b.next_id = Math.max(b.next_id, Number(/^T-(\d+)$/.exec(t.id)?.[1] ?? 0) + 1);
+    }
+    await host.fs.write(`${dir}/${S.N.boardFile}`, JSON.stringify(b, null, 2) + "\n");
   } catch (err) {
     return err.message;
   }
