@@ -580,16 +580,13 @@ export function gitWriteIn(text: unknown, who: GitWho = 'reader'): string | unde
   }
 }
 
-/** The stash commands that write it, as start-match rules for everyone: `git stash list` and `git stash show` only read, so they pass. */
-const STASH_NODE = ['stash', 'stash -*', ...['push', 'save', 'pop', 'apply', 'drop', 'clear', 'branch', 'create', 'store', 'import', 'export'].map(c => `stash ${c}:*`)]
-
 /**
  * workerBad as rules that match how a command starts (after `git `): the stash, worktrees, pushes by another name and
  * `git config` whole (a rule can't tell a read from a write); a push to main or master, forced, deleting or mirroring;
  * and a branch, update-ref or symbolic-ref naming main or master.
  */
 const WORKER_NODE = [
-  'worktree:*', 'send-pack:*', 'http-push:*', 'receive-pack:*', 'config:*',
+  'stash:*', 'worktree:*', 'send-pack:*', 'http-push:*', 'receive-pack:*', 'config:*',
   // main or master as a word or refspec side after these commands; a rule can't tell what workerBad allows (`checkout main -- a.ts`, `--source main`, `--detach main`)
   ...['checkout', 'switch', 'branch', 'rebase', 'reset', 'update-ref', 'symbolic-ref', 'cherry-pick', 'revert', 'restore', 'tag', 'push', 'pull', 'fetch'].flatMap(c =>
     ['main', 'master'].flatMap(n => [n, `refs/heads/${n}`, `*:${n}`, `*:refs/heads/${n}`].flatMap(w => [`${c} ${w}`, `${c} ${w} *`, `${c} * ${w}`, `${c} * ${w} *`]))),
@@ -608,9 +605,9 @@ const GIT_WRAPPERS = ['env', 'sudo', 'command', 'exec', 'xargs', 'nohup', 'time'
  * program (`git foo` running git-foo) is not seen.
  */
 export function gitDeniedRules(worker = false, aliases: readonly string[] = []): string[] {
-  const subs = [...(worker ? [] : [...GIT_WRITES].filter(c => c !== 'stash')), ...aliases.filter(a => /^[\w-]+$/.test(a) && !GIT_ALL.includes(a))]
+  const subs = [...(worker ? [] : GIT_WRITES), ...aliases.filter(a => /^[\w-]+$/.test(a) && !GIT_ALL.includes(a))]
   return [
-    ...[...subs.map(c => `${c}:*`), ...STASH_NODE, ...(worker ? WORKER_NODE : [])].map(r => `Bash(git ${r})`),
+    ...[...subs.map(c => `${c}:*`), ...(worker ? WORKER_NODE : [])].map(r => `Bash(git ${r})`),
     'Bash(git -*)',
     // a redirect before the command (`git 2>/dev/null push`, `git >out push`)
     ...['>', '<', '&', ...'0123456789'].map(c => `Bash(git ${c}*)`),
