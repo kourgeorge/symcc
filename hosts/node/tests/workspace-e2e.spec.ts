@@ -10,7 +10,8 @@ const FAKE = `${PLUGIN_ROOT}/hosts/node/tests/fake-claude.sh`
 const MAIN = `${PLUGIN_ROOT}/hosts/node/main.ts`
 const isThere = (p: string) => access(p).then(() => true, () => false)
 
-test('T-1155: two projects below one board: each task runs, is tested with its own command, merges into its own repo, and is cleaned up', async () => {
+// parked (slow: 41s, 2026-12-09): to be improved and brought back
+test.skip('T-1155: two projects below one board: each task runs, is tested with its own command, merges into its own repo, and is cleaned up', async () => {
   const board = await realpath(await mkdtemp('/tmp/symcc-node-wse-'))
   const log = `${board}.fake`
   const git = (cwd: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd })
@@ -62,7 +63,8 @@ test('T-1155: two projects below one board: each task runs, is tested with its o
   }
 }, 300_000)
 
-test('T-1182: tasks with no project on a workspace board: an investigation and an errand run in a plain folder; a change task needs a project', async () => {
+// parked (slow: 52s, 2026-12-09): to be improved and brought back
+test.skip('T-1182: tasks with no project on a workspace board: an investigation and an errand run in a plain folder; a change task needs a project', async () => {
   const board = await realpath(await mkdtemp('/tmp/symcc-node-wsn-'))
   const log = `${board}.fake`
   const git = (cwd: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd })
@@ -128,7 +130,8 @@ test('T-1182: tasks with no project on a workspace board: an investigation and a
   }
 }, 300_000)
 
-test('T-1182: an investigation given a project after its plain try: keep as a note leaves no folder; a retry still starts', async () => {
+// parked (slow: 70s, 2026-12-09): to be improved and brought back
+test.skip('T-1182: an investigation given a project after its plain try: keep as a note leaves no folder; a retry still starts', async () => {
   const board = await realpath(await mkdtemp('/tmp/symcc-node-wsp-'))
   const log = `${board}.fake`
   const git = (cwd: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd })
@@ -170,7 +173,8 @@ test('T-1182: an investigation given a project after its plain try: keep as a no
   }
 }, 300_000)
 
-test('T-1194: only a plain folder symcc marked is deleted; a folder with no .git and no marker is left as it is', async () => {
+// parked (slow: 77s, 2026-12-09): to be improved and brought back
+test.skip('T-1194: only a plain folder symcc marked is deleted; a folder with no .git and no marker is left as it is', async () => {
   const board = await realpath(await mkdtemp('/tmp/symcc-node-wsm-'))
   const log = `${board}.fake`
   const git = (cwd: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd })

@@ -6,3 +6,10 @@ declare module 'node:os' {
 declare module 'node:path' {
   export function join(...paths: string[]): string
 }
+
+// test.skip, for the slow tests skipped until they are made faster (T-1581)
+declare module 'bun:test' {
+  export namespace test {
+    function skip(name: string, fn: () => unknown | Promise<unknown>, timeoutMs?: number): void
+  }
+}

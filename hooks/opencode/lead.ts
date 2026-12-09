@@ -14,11 +14,10 @@
 // session.get total is bigger than their sum, the difference is said to be from before the last compaction, not dated,
 // and left out of the range. Reasoning tokens count as output, as for workers (ocTokens). Cost is 0 for subscription
 // models, so it is not read. If the messages can't be read, a ranged call leaves the lead out and says why.
-import type { HostLead, LeadSend, LeadUsage } from '../host'
-import type { SymccTokens } from '../../types'
+import type { HostLead, LeadSend, LeadUsage, SymccTokens } from '../engine'
 import type { OcSessionApi } from './ctx'
 import { ocTokens } from './agents'
-import { fmtTokens, sumTokens, tokenCount, TOKEN_KINDS } from '../core/runs'
+import { fmtTokens, sumTokens, tokenCount, TOKEN_KINDS } from '../engine'
 
 /** Where the lead's tokens come from in the stats with no range: the whole session's total. */
 export const OPENCODE_LEAD_FROM = "OpenCode's session.get on the lead's session (the whole session so far)"
