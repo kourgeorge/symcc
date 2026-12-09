@@ -19,14 +19,11 @@
 // owner talks to: the last one in a main copy's folder given a prompt that is no child session and none of symcc's
 // agents. It is kept per board owner (by real main folder, see leads), so a copy that takes over the engine, or one
 // loaded again, still knows it; board updates sent before it was known go to it then.
-import { manifestVersion, type Host, type HostAgentKind } from '../host'
-import { sessionStarting, sessionStart, guardStart, sessionEnd, agentFinished, leadGuideText } from '../app/symcc'
-import { meanwhileForPrompt } from '../app/tell'
-import { useName, scoutRuns } from '../app/state'
-import { projectRoot, isWorkerFolder } from '../app/store'
-import { agentOnBoard } from '../app/workers'
+import {
+  manifestVersion, type Host, type HostAgentKind, sessionStarting, sessionStart, guardStart, sessionEnd, agentFinished, leadGuideText,
+  meanwhileForPrompt, useName, scoutRuns, projectRoot, isWorkerFolder, agentOnBoard, processShared, isMap,
+} from '../engine'
 import type { OcContext, OcRegistration, OcServerPlugin } from './ctx'
-import { processShared, isMap } from '../core/process-shared'
 import { opencodeHost, type OpencodeHostOptions } from './host'
 import { onEvaluate, onToolBefore, realPathOf } from './guard'
 import { opencodeAgents, type OpencodeAgentsOptions } from './agents'

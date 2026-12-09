@@ -28,15 +28,12 @@
 // T-815 split it in four: tui-draw.ts (the types and the OpenTUI drawing helpers), tui-dialogs.ts (the
 // ctx.ui.dialog prompts), tui-keys.ts (the key and mouse handlers); this file keeps the panel's signals (handed to
 // the other two as one TuiState object), the two slots, the timer, startTui and loadTuiRuntime.
-import { DEFAULT_NAME, dataDir } from '../name'
-import type { TodayRange } from '../core/live-today'
-import { type LogoFrame, LOGO_FRAME_MS, isDoubleClick, singFrames } from '../core/logo'
-import { bandDraw, panelLines, LETTER_KEYS, type LetterKey, hasPage, actionCommand, PANEL_MARK, GROUPS_OPEN, scoutRunsIn, settingsPlace, SETTINGS_OPEN, CHOICE_KEYS, approveSent, NEW_OPEN_MS, type DefDraft, type ApproveSent, type ChoiceKey, type ViewFile, type Line, type PanelAction, type PanelHit, type PanelKey, type PanelGroup, type PanelTab, type BandHit } from './board-view'
-import { hasMergedChanges } from '../core/board-file'
-import { SETTING_GROUPS, isScoutRunReport, type SettingName } from '../board'
-import { resolveReport, type ReportPick } from '../core/task-sections'
-import { PARTS_KEY, safePartsFile, viewStubFilled, withViewParts } from '../core/board-parts'
-import { searchParts } from '../core/search-parts'
+import type { TodayRange } from '../engine'
+import {
+  DEFAULT_NAME, dataDir, type LogoFrame, LOGO_FRAME_MS, isDoubleClick, singFrames,
+  bandDraw, panelLines, LETTER_KEYS, type LetterKey, hasPage, actionCommand, PANEL_MARK, GROUPS_OPEN, scoutRunsIn, settingsPlace, SETTINGS_OPEN, CHOICE_KEYS, approveSent, NEW_OPEN_MS, type DefDraft, type ApproveSent, type ChoiceKey, type ViewFile, type Line, type PanelAction, type PanelHit, type PanelKey, type PanelGroup, type PanelTab, type BandHit,
+  hasMergedChanges, SETTING_GROUPS, isScoutRunReport, type SettingName, resolveReport, type ReportPick, PARTS_KEY, safePartsFile, viewStubFilled, withViewParts, searchParts,
+} from '../engine'
 import { panelRows, drawLines, drawPanel, readViewFile, boardHere as boardFileHere, type TuiBoard, type TuiContext, type TuiDeps, type TuiMouseEvent, type TuiRuntime, type TuiRuntimeLoaders, type TuiState } from './tui-draw'
 import { makeDialogs } from './tui-dialogs'
 import { makeKeys } from './tui-keys'

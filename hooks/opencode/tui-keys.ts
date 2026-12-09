@@ -1,12 +1,12 @@
 // The keys and the mouse of symcc's OpenCode board (T-815, split from tui.ts): what each panel key does on each tab
 // and page, the task page's actions, a click on the panel and the mouse wheel. They read and set the panel through `s`
 // (tui.ts's TuiState) and ask through the dialogs (tui-dialogs.ts).
-import { dataDir } from '../name'
-import { reportPickId, reportPickOf, pagePlace, panelKeys, panelTaskActions, approveInProgress, panelRoleChoices, TASK_ACTION_COMMANDS, hasPage, answerOptions, moveCursor, OWN_ANSWER, groupOf, groupId, BACKLOG_MORE_ID, dayOfId, dayId, settingsPlace, TEST_SETS_PAGE, orgMemNoteOf, ORG_MEM_PAGE, orgMemPageId, orgMemPageTopic, LIVE_OM_ALL_ID, liveNoteId, liveTopicId, branchIdTask, orgMemIn, defPageId, rolePromptId, settingGroupOf, settingGroupId, PANEL_TABS, CHOICE_KEYS, editOf, editBoxId, boardPageOf, removeAsk, resetAsk, EDIT_SAVE_ID, EDIT_CANCEL_ID, type ChoiceKey, type PanelHit, type PanelKey, type PanelTab } from './board-view'
-import { taskReports, taskActions, type TaskAction, type TaskActionId, isSettingPage, nextFindings, nextMode, modeOf, promptsOfRole, showsHeader, showsDriveButton, defEditFields, parseTestSetId, deleteTestSetAsk, setsOfScope, type SettingName } from '../board'
-import { nextRange } from '../core/live-today'
-import { orgMemDeleteAsk, orgMemFile, orgMemNoteKey, orgMemTopicCounts } from '../core/org-mem'
-import { runNowQuestion, runNowWaits, RUN_NOW_NO, RUN_NOW_YES } from '../core/run-now'
+import {
+  dataDir,
+  reportPickId, reportPickOf, pagePlace, panelKeys, panelTaskActions, approveInProgress, panelRoleChoices, TASK_ACTION_COMMANDS, hasPage, answerOptions, moveCursor, OWN_ANSWER, groupOf, groupId, BACKLOG_MORE_ID, dayOfId, dayId, settingsPlace, TEST_SETS_PAGE, orgMemNoteOf, ORG_MEM_PAGE, orgMemPageId, orgMemPageTopic, LIVE_OM_ALL_ID, liveNoteId, liveTopicId, branchIdTask, orgMemIn, defPageId, rolePromptId, settingGroupOf, settingGroupId, PANEL_TABS, CHOICE_KEYS, editOf, editBoxId, boardPageOf, removeAsk, resetAsk, EDIT_SAVE_ID, EDIT_CANCEL_ID, type ChoiceKey, type PanelHit, type PanelKey, type PanelTab,
+  taskReports, taskActions, type TaskAction, type TaskActionId, isSettingPage, nextFindings, nextMode, modeOf, promptsOfRole, showsHeader, showsDriveButton, defEditFields, parseTestSetId, deleteTestSetAsk, setsOfScope, type SettingName,
+  nextRange, orgMemDeleteAsk, orgMemFile, orgMemNoteKey, orgMemTopicCounts, runNowQuestion, runNowWaits, RUN_NOW_NO, RUN_NOW_YES,
+} from '../engine'
 import { WHEEL_LINES, type TuiContext, type TuiMouseEvent, type TuiState } from './tui-draw'
 import type { TuiDialogs } from './tui-dialogs'
 
