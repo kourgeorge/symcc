@@ -3,7 +3,7 @@
 // Every function here is pure; the plugin reads board.json and archive.json and passes the tasks in. The text report
 // is in ./stats-text, the scouts.json usage format in ./scout-usage.
 import type { SymccTimelineEntry, SymccRun, SymccStatus, SymccTask, SymccTokens } from '../../types'
-import { type FailReason, onPurposeStop } from './timeline'
+import { type FailReason, type TimelineWho, onPurposeStop } from './timeline'
 import { DEFAULT_NAME } from '../name'
 import { workflowOf, STATUS_WORD } from './board-file'
 import { dayLabel, dayOf } from './days'
@@ -162,7 +162,16 @@ export function doneAtMs(t: Pick<SymccTask, 'status' | 'timeline' | 'updated_at'
 
 /** The stage a timeline entry moves a task into: a stage, 'end' (merged or done), or null (it changes nothing). */
 const STEP_STAGE: Partial<Record<string, Stage>> = { prep: 'prep', checker: 'check', queue: 'queue', tests: 'tests', merge: 'merge' }
+const TO_STAGE: Record<string, Stage> = { checker: 'check', queue: 'queue', tests: 'tests', merge: 'merge', review: 'owner', 'to do': 'free', failed: 'free', paused: 'free', backlog: 'backlog' }
+/** T-1575: the stage a line's saved `to` word (see stateWord in events.ts) moves a task into, when its kind says nothing. */
+function toStage(e: SymccTimelineEntry & TimelineWho): Stage | null {
+  const w = e.to ?? ''
+  return TO_STAGE[w.replace(/ \(.*$/, '')] ?? (w.startsWith('waiting for you') ? 'owner' : null)
+}
 function entryStage(e: SymccTimelineEntry): Stage | 'end' | null {
+  return entryStageByKind(e) ?? toStage(e)
+}
+function entryStageByKind(e: SymccTimelineEntry): Stage | 'end' | null {
   if (e.kind === 'stage') return (e.step && STEP_STAGE[e.step]) || null
   switch (e.kind) {
     case 'merged':
@@ -244,6 +253,8 @@ export function taskStages(t: SymccTask, doneAt: (id: string) => number | undefi
     since = Math.max(since, b)
   }
   let idleNow = false
+  // T-1575: prep has no line of its own: on a board with the new lines the time after a try ends, up to the next line, is prep
+  const newLines = t.timeline.some((e: SymccTimelineEntry & TimelineWho) => e.to !== undefined)
   for (const p of points) {
     if (p.ms >= end) break
     if (p.idle === 'from') {
@@ -273,7 +284,7 @@ export function taskStages(t: SymccTask, doneAt: (id: string) => number | undefi
     } else if (p.run === 'end') {
       if (!inRun) continue
       close(p.ms)
-      cur = pending ?? 'free'
+      cur = pending ?? (newLines ? 'prep' : 'free')
       inRun = false
       pending = null
     } else if (p.to && p.to !== 'end') {

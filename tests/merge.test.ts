@@ -8586,7 +8586,7 @@ test('T-1490: the try-2 prompt after Allow lists the allowed command word for wo
   expect(p).toContain('passes only exactly as written here')
   // the earlier try that asked is a row of Earlier tries (T-1575: no worker words in a line, so its "said" cell is empty)
   expect(p).toContain('## Earlier tries')
-  expect(p).toContain('| 1 | asked the owner | worker asked to run a git command: git push origin feat:main --no-verify | - |')
+  expect(p).toContain('| 1 | asked the owner | worker asked to run a git command: git push origin feat:main --no-verify | The command was refused. |')
   // a task with none has no such section
   const [b0] = boardWith('auto', ['npm test'])
   expect(WORKER_PROMPT(b0.tasks[0]!, b0, WT)).not.toContain('Git commands the owner allowed')

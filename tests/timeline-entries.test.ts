@@ -145,7 +145,7 @@ test('T-806: the writers set the facts, and they match what the doctor reads out
   for (const why of ['stopped from Claude Code', 'paused by the owner', 'restarted: the task was changed (details)', 'restarted after Claude Code was reopened', 'the lead asked the owner a question']) same(stoppedEntry(t, why))
   // a result line: its result is the words after the arrow, its reason is what the check found
   const r = resultEntry(t, 'failed', 'did it', 'tests failed: `npm test` (exit 1)', { reason: 'tests' })
-  expect(r).toEqual(['failed', 'try 3: tests failed: `npm test` (exit 1)', { try: 3, result: 'tests failed: `npm test` (exit 1)', reason: 'tests' }])
+  expect(r).toEqual(['failed', 'try 3: tests failed: `npm test` (exit 1)', { try: 3, result: 'tests failed: `npm test` (exit 1)', said: 'did it', reason: 'tests' }])
   // the result of a check that ended because the task was stopped on purpose is no "not merged"
   expect(taskWasResult('paused').reason).toBe(undefined)
   expect(taskWasResult('stopped because the board was paused').reason).toBe(undefined)

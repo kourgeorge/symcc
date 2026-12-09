@@ -193,3 +193,14 @@ test('stats: per scout, how many of its tasks no run of it lists', () => {
   expect(statsReport({ tasks: ts, nowMs: NOW })).not.toContain('not linked to a run')
   expect(statsHtml(statsData({ tasks: ts, nowMs: NOW, scoutRuns: { bugs: runs } }), 'p')).toContain('1 task not linked to a run')
 })
+
+test('T-1575: with the new lines, prep counts after a try ends, and the queue and tests after a checker OK keep their own stages', () => {
+  const nl = (min: number, kind: string, to: string, extra: Partial<SymccTimelineEntry> = {}): SymccTimelineEntry => ({ at: at(min), kind, text: `try 1  x → ${to}`, to, try: 1, ...extra } as SymccTimelineEntry)
+  const t = task('T-9', {
+    created_at: at(600),
+    runs: [{ started: at(590), ended: at(580) }],
+    timeline: [nl(600, 'created', 'to do'), nl(590, 'stage', 'worker', { step: 'worker-start' }), nl(575, 'stage', 'checker', { step: 'checker' }), nl(565, 'checker-ok', 'queue (place 1)'), nl(555, 'stage', 'tests', { step: 'tests' }), nl(540, 'stage', 'merge', { step: 'merge' }), nl(530, 'merged', 'done')],
+  })
+  const s = taskStages(t, () => undefined)!
+  expect([s.ms.work, s.ms.prep, s.ms.check, s.ms.queue, s.ms.tests, s.ms.merge].map(m => m / MIN)).toEqual([10, 5, 10, 10, 15, 10])
+})

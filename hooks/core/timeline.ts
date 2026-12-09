@@ -57,7 +57,7 @@ export type TimelineFacts = Omit<SymccTimelineEntry, 'at' | 'kind' | 'text'> & T
  * T-1079: who wrote a timeline line, saved with it. `agent`: the name the agent ran under ("symcc-T-3", "symcc-T-3-checker");
  * `by`: 'worker' or 'you' where the kind alone doesn't say (see timelineActor); `report`: a checker line's saved full report (a file).
  */
-export type TimelineWho = { agent?: string; by?: 'worker' | 'you' | 'lead' | 'symcc'; report?: string; from?: 'board'; /** T-1575: the word a change line went to (see stateWord in events.ts) */ to?: string; /** T-1575: a test-set line's set name and whether it passed */ set?: string; ok?: boolean; /** T-1575: an out-of-time line: the owner was asked for more time ('asked'), or told the time is up ('up') */ time?: 'asked' | 'up'; /** T-1575: the minutes the owner gave a try (a step line) */ more?: number }
+export type TimelineWho = { agent?: string; by?: 'worker' | 'you' | 'lead' | 'symcc'; report?: string; from?: 'board'; /** T-1575: the word a change line went to (see stateWord in events.ts) */ to?: string; /** T-1575: a test-set line's set name and whether it passed */ set?: string; ok?: boolean; /** T-1575: an out-of-time line: the owner was asked for more time ('asked'), or told the time is up ('up') */ time?: 'asked' | 'up'; /** T-1575: the minutes the owner gave a try (a step line) */ more?: number; /** T-1575: what the worker said, saved with its result line (never shown in the line; the next try's earlier-tries table reads it) */ said?: string }
 
 /** T-1529: the timeline kinds an owner's answer writes (an answer, a git or a file Allow / Don't allow). */
 export const OWNER_ANSWER_KINDS: readonly string[] = ['answer', 'git-allowed', 'git-refused', 'files-widened', 'files-refused']
@@ -70,8 +70,8 @@ export const markFromBoard = (timeline: readonly TimelineEntry[] | undefined, be
 export const tryEntry = (t: Pick<SymccTask, 'role' | 'attempts'>, kind: TimelineKind, body: string, facts: TimelineFacts = {}): TimelineAdd => [kind, `${tryLabel(t)}: ${body}`, { try: Number(t.attempts) || 0, ...facts }]
 
 /** "try 2: <result>" as an entry to add: its `try` and `result` facts are set; `facts` adds the rest (the reason, ...). What the worker said stays in its report, never in a line (T-1575). */
-export const resultEntry = (t: Pick<SymccTask, 'role' | 'attempts'>, kind: TimelineKind, _said: string, result: string, facts: TimelineFacts = {}): TimelineAdd =>
-  tryEntry(t, kind, result, { result, ...facts })
+export const resultEntry = (t: Pick<SymccTask, 'role' | 'attempts'>, kind: TimelineKind, said: string, result: string, facts: TimelineFacts = {}): TimelineAdd =>
+  tryEntry(t, kind, result, { result, ...(said ? { said } : {}),...facts })
 
 /**
  * The try's end reason for a stop worded `why` as in stoppedLine: "restarted: X" is restarted
