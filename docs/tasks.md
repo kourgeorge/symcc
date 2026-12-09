@@ -709,9 +709,8 @@ is below, `branch`, `tag`, `switch`, `checkout`, `fetch`, `pull`, `init`, `clone
 A worker that needs a refused command can ask: the command is sent to you as a request, and Allow lets that
 exact text through for the task. Your own folder stays safe by another check: a worker's shell command that
 names your copy of the project, the board or another task's folder, or has a `..` path piece, is refused
-(so `git -C <your folder> ...` and `cd <your folder> && git ...` are too). When the host tells which folder the
-worker's shell is in and it is inside the project but not the worker's own folder, every shell command of that worker
-is refused unless it starts with `cd <its own folder> &&` (in Claude Code the shell starts in your folder again for every command, so a worker starts every command that way).
+(so `git -C <your folder> ...` and `cd <your folder> && git ...` are too). symcc itself starts every worker's and
+checker's shell command in that agent's own folder: it puts `cd -- <its folder> &&` in front of the command.
 
 The check reads the command's plain text: a git command counts wherever a command starts (at the start, after
 `&&`, `;`, `|`, `(`, `$(`, a leading redirect such as `2>/dev/null`, a `case` label's `)`, `sh -c '...'` and such), even inside
@@ -723,9 +722,11 @@ merged-in branch's commits (also after a fast-forward merge) never reach main th
 
 A worker run by `claude -p` (the Node host) has no symcc guard, only Claude Code's own rules, which look at how a
 command starts, not at its folder or the rest of its words. There the same list is cut to what a start-match can
-say: `git push` that ends in or names `main` or `master` or has a force, delete or mirror word, `branch`,
-`update-ref` and `symbolic-ref` naming them, `config` whole (a rule can't tell a read from a write), `stash`, `worktree`;
-any `git -C` or `git -c`, and git after `env`, `xargs` and such, stay refused. Claude Code's rules can't say
+say: `checkout`, `switch`, `branch`, `rebase`, `reset`, `update-ref`, `symbolic-ref`, `cherry-pick`, `revert`,
+`restore`, `tag`, `push`, `pull` and `fetch` naming `main` or `master` are refused. That includes `checkout main -- <file>`,
+`--source main` and `--detach main`, because a rule that matches how a command starts can't tell them apart. A push with
+a force, delete or mirror word, `config` whole (a rule can't tell a read from a write), `stash`, `worktree`,
+any `git -C` or `git -c`, and git after `env`, `xargs` and such, stay refused. Any `git merge` is allowed. Claude Code's rules can't say
 "every git command but these", so the git aliases set in the agent's folder are refused by name; an add-on
 (`git foo` running a `git-foo` program) is not seen there.
 
