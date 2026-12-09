@@ -54,6 +54,8 @@ The file lists let the lead see which tasks overlap.
 - **Catch up.** If another task merged first, symcc brings those changes into the task's folder. If they clash, that counts as a failed try. The next worker is told to merge your branch in first and sort out the clash. The number of automatic retries is the `auto_retries` setting (2 by default).
 - **Old tasks.** When a worker starts on a task from the backlog, or one written more than a day ago, its prompt lists the commits that changed the task's files since then (up to 15, newest first). The worker first checks that the task still fits.
 
+![Tasks A and B both list api.ts, so B waits for A with after, while task C, which lists only docs.md, runs at the same time; every task then goes through the merge queue one at a time, where it catches up with the latest branch, runs the tests and the checker if it is on, and is merged, and an edit outside a task's file list is refused and becomes a question for you.](parallel-plan.svg)
+
 ## 5. What symcc does not solve
 
 Be honest about the limits.

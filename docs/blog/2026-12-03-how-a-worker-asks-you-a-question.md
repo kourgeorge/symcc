@@ -59,6 +59,8 @@ worker ──ask_owner──▶ board (NEEDS YOU)
           same worker (or a new one with the answer)
 ```
 
+![The worker calls ask_owner and stops, the task waits under NEEDS YOU with the choices as buttons, and the lead asks you in the chat; you answer on the board or in the chat, and the answer goes to the same worker, or to a new worker if the first can't be reached, with the work already done kept either way.](ask-owner-path.svg)
+
 ## Rules worth knowing
 
 - **Workers only.** The lead never calls `ask_owner`. To make a task wait with its own question, the lead uses `symcc ask`.
@@ -77,6 +79,8 @@ No. A question holds up only the task that asked it, and the tasks that wait on 
 | Tasks that list the asking task in `after` | Don't start until it is done, so they wait for your answer too |
 
 A waiting task doesn't take up an agent slot. symcc counts only agents that are really running: workers, checkers and agents still starting (`agentsBusy` in `hooks/app/state.ts`). The asking worker has stopped, so another task can start in its place. With `max_parallel` at 3, one task waiting on you still leaves three agents working.
+
+![With max_parallel at 3, tasks T-2, T-3 and T-5 run in the three agent slots, while T-4 waits on your answer outside the slots and T-6, which lists T-4 in after, waits for it too.](waiting-frees-a-slot.svg)
 
 Only two things stop work: the board's `paused` mode, which stops every worker and scout ([board modes](../tasks.md#approval-before-merge)), and pausing one task, which stops just that one. A question alone never does.
 

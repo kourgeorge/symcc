@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 490" role="img" aria-label="How symcc keeps parallel tasks apart. Task A and task B both list api.ts, so B has after A and waits for A. Task C lists only docs.md, so it runs at the same time. Every task goes into the merge queue, which merges one task at a time per repo. The task at the front first catches up with the latest branch, then runs the tests and the checker if it is on, and then it is merged. An edit outside a task's file list is refused and becomes a question for you.">
+<title>Parallel tasks: file lists, after, and one merge at a time</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#8b9bb4"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; }
+.c { font-size: 19px; font-weight: 700; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.y { font-size: 14px; font-weight: 700; fill: #7fd1b9; }
+.m { font-size: 14px; fill: #f2a58a; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.no { fill: none; stroke: #f2a58a; stroke-width: 1.5; stroke-dasharray: 6 5; }
+.l { fill: none; stroke: #8b9bb4; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="488" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<!-- tasks -->
+<rect class="b" x="30" y="50" width="220" height="80" rx="12"/>
+<text x="140" y="82" text-anchor="middle" class="t">Task A</text>
+<text x="140" y="106" text-anchor="middle" class="s">files: api.ts</text>
+
+<path class="l" d="M140 130 L140 172" marker-end="url(#a)"/>
+<text x="152" y="157" class="y">after A</text>
+
+<rect class="b" x="30" y="175" width="220" height="80" rx="12"/>
+<text x="140" y="207" text-anchor="middle" class="t">Task B</text>
+<text x="140" y="231" text-anchor="middle" class="s">files: api.ts, waits</text>
+
+<rect class="b" x="30" y="310" width="220" height="80" rx="12"/>
+<text x="140" y="342" text-anchor="middle" class="t">Task C</text>
+<text x="140" y="366" text-anchor="middle" class="s">files: docs.md, runs now</text>
+
+<!-- queue -->
+<rect class="b" x="290" y="150" width="180" height="140" rx="12"/>
+<text x="380" y="205" text-anchor="middle" class="c">Merge queue</text>
+<text x="380" y="231" text-anchor="middle" class="s">one at a time</text>
+<text x="380" y="253" text-anchor="middle" class="g">per repo</text>
+<path class="l" d="M250 90 L287 190" marker-end="url(#a)"/>
+<path class="l" d="M250 215 L287 220" marker-end="url(#a)"/>
+<path class="l" d="M250 350 L287 250" marker-end="url(#a)"/>
+
+<!-- the front of the queue -->
+<rect class="b" x="520" y="50" width="200" height="80" rx="12"/>
+<text x="620" y="82" text-anchor="middle" class="t">Catch up</text>
+<text x="620" y="106" text-anchor="middle" class="g">bring in the latest branch</text>
+<rect class="b" x="520" y="175" width="200" height="80" rx="12"/>
+<text x="620" y="207" text-anchor="middle" class="t">Tests</text>
+<text x="620" y="231" text-anchor="middle" class="g">and the checker, if on</text>
+<rect class="b" x="520" y="310" width="200" height="80" rx="12"/>
+<text x="620" y="342" text-anchor="middle" class="t">Merged</text>
+<text x="620" y="366" text-anchor="middle" class="g">your branch moves</text>
+<path class="l" d="M470 200 L517 100" marker-end="url(#a)"/>
+<path class="l" d="M620 130 L620 172" marker-end="url(#a)"/>
+<path class="l" d="M620 255 L620 307" marker-end="url(#a)"/>
+
+<!-- the scope rule -->
+<rect class="no" x="30" y="420" width="690" height="44" rx="12"/>
+<text x="375" y="447" text-anchor="middle" class="m">An edit outside a task's file list is refused and becomes a question for you.</text>
+</svg>

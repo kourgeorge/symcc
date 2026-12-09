@@ -48,6 +48,8 @@ When a task is ready to merge, symcc catches up with the target branch. Then it 
 | Only `docs/intro.md` | `test_commands`, then the `site` set |
 | `site/index.html` and `src/app.ts` | `test_commands`, then the `site` set |
 
+![Which tests run for three changes with one site set that runs when site/ or docs/ changed: a change to src/app.ts runs only test_commands, while a change to docs/intro.md, or to site/index.html and src/app.ts, runs test_commands and then the site set.](test-sets-what-runs.svg)
+
 Keep `test_commands` small and cheap. Put the slow, specific checks in sets.
 
 There are limits: up to 10 sets, and up to 5 commands in each. A value over a limit is cut to it, and the answer says so.
