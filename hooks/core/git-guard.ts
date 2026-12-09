@@ -542,6 +542,8 @@ function gitCall(words: string[], i: number, who: GitWho): string | undefined {
   // `git grep -O<program>` runs that program (a hidden `git push`)
   if (sub === 'grep' && args.some(a => /^-[a-zA-Z]*O/.test(a) || longStart(a, 'open-files-in-pager'))) return 'git grep -O'
   if (GIT_READS.has(sub)) return undefined
+  // `git stash list` and `git stash show` only read the stash; every other stash command writes it
+  if (sub === 'stash' && (args[0] === 'list' || args[0] === 'show')) return undefined
   if ((sub === 'branch' && listsOnly(args, BRANCH_LIST, BRANCH_LIST_MODE)) || (sub === 'tag' && listsOnly(args, TAG_LIST, TAG_LIST_MODE))) return undefined
   if (who === 'errand') return errandBad(sub, args)
   // a reader may run only the reads (T-1062); for everyone else but an errand a name that is not one of git's own

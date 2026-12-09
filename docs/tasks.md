@@ -787,7 +787,7 @@ is below, `branch`, `tag`, `switch`, `checkout`, `fetch`, `pull`, `init`, `clone
   and `--abort` and `--continue`) is fine. Paths after `--` (with `checkout main -- <file>`), the value of `--source`/`-s`,
   `--detach main`, reads like `log main..HEAD` and other branches (`origin/main`) are fine;
 - `git config` that writes (`--get`, `--list` and `-l` are fine), and any alias (`git config alias.x`, `-c alias.x`);
-- `stash` and `worktree`;
+- `stash` that writes (plain `stash`, `push`, `pop`, `drop`...; `stash list` and `stash show` are fine) and `worktree`;
 - `core.hooksPath` (as `-c` or in `config`), `GIT_*` settings before git, other git options before the command
   (`--git-dir`, `--work-tree`...), your own git aliases and add-ons, and commands too complex to read or built by the shell (`git $X`).
 

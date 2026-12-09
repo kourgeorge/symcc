@@ -88,7 +88,7 @@ const WORKER_REFUSED = [
   'git switch -- main', 'git switch --ignore-other-worktrees -- main', 'git switch -f -- master', 'git rebase main', 'git pull origin main',
   'git pull . HEAD:main', 'git pull origin main:main', 'git fetch . +HEAD:refs/heads/master',
   'git config user.name list', 'git config core.editor get', 'git config set user.name get',
-  'git config user.name x', 'git config --global user.name x', 'git config alias.p push', 'git stash', 'git stash pop', 'git worktree add /tmp/y', 'git worktree add /tmp/x main',
+  'git config user.name x', 'git config --global user.name x', 'git config alias.p push', 'git stash', 'git stash pop', 'git stash push', 'git stash drop', 'git worktree add /tmp/y', 'git worktree add /tmp/x main',
   'git -c core.hooksPath=/x commit', 'GIT_DIR=/x git status',
   // git commands by other names: send-pack and http-push are a push, receive-pack takes one in
   'git send-pack --force . HEAD:refs/heads/x', 'git receive-pack .', 'git http-push x',
@@ -99,7 +99,7 @@ const WORKER_ALLOWED = [
   'git commit -am x', 'git cherry-pick abc', 'git revert HEAD', 'git restore a.ts', 'git reset --hard HEAD~1', 'git reset --hard',
   'git rebase origin/main', 'git diff main', 'git log main..HEAD', 'git show main:a.ts', 'git rebase --continue', 'git rebase -i HEAD~3', 'git add -A', 'git bisect start', 'git status', 'git log -3',
   'git fetch origin feat:feat',
-  'git fetch', 'git fetch origin','git fetch --tags origin', 'git pull', 'git pull origin feat', 'git clean -fd', 'git checkout-index -f -a', 'git archive -o x.zip HEAD', 'git format-patch -1', 'git reflog',
+  'git fetch','git fetch origin','git fetch --tags origin', 'git pull', 'git pull origin feat', 'git clean -fd', 'git checkout-index -f -a', 'git archive -o x.zip HEAD', 'git format-patch -1', 'git reflog',
   'git clone https://x.test/r.git /tmp/r', 'git am p.patch', 'git apply p.diff', 'git ls-remote origin', 'git init', 'git init /tmp/x', 'git gc', 'git tag v1', 'git branch x', 'git switch -c x', 'git checkout x',
   'git switch -c feature', 'git switch -c feat', 'git checkout feature', 'git checkout -b feature',
   'git push origin feat', 'git push -u origin feat', 'git push origin feat:other', 'git push origin v1', 'git remote add x y', 'git bisect run make', "git rebase -x 'make' HEAD~1",
@@ -117,6 +117,16 @@ test('T-1537: a worker may name main or master only after --, as --source or wit
     expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
   for (const c of ['git checkout main', 'git switch main', 'git push origin main', 'git rebase HEAD main', 'git branch -f main'])
     expect([c, typeof gitWriteIn(c, 'worker')]).toEqual([c, 'string'])
+})
+
+test('T-1600: a reader may read the stash, and no one may write it', () => {
+  for (const c of ['git stash list', 'git stash list >/dev/null', 'git stash show -p stash@{0}'])
+    for (const who of ['reader', 'worker'] as const) expect([c, who, gitWriteIn(c, who)]).toEqual([c, who, undefined])
+  for (const c of ['git stash', 'git stash push', 'git stash pop', 'git stash drop'])
+    for (const who of ['reader', 'worker'] as const) expect([c, who, typeof gitWriteIn(c, who)]).toEqual([c, who, 'string'])
+  // the Node host's start-match rules keep refusing every stash command (left as they were)
+  for (const rules of [gitDeniedRules(false), gitDeniedRules(true)])
+    for (const c of ['git stash', 'git stash push', 'git stash pop', 'git stash drop']) expect([c, nodeRefuses(rules, c)]).toEqual([c, true])
 })
 
 test('T-1062, T-1501: the worker list refuses the same commands in the hook guard and in the Node rules, and allows the rest', () => {
