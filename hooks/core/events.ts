@@ -61,7 +61,7 @@ export function boardEvents(before: Pick<Board, 'tasks'>, after: Pick<Board, 'ta
 }
 
 /** T-806: the timeline step of each check stage a task goes into. */
-export const STAGE_STEP: Partial<Record<PhaseStage, 'prep' | 'checker' | 'queue' | 'tests' | 'merge'>> = { prep: 'prep', checker: 'checker', queue: 'queue', test: 'tests', merge: 'merge' }
+const STAGE_STEP: Partial<Record<PhaseStage, 'prep' | 'checker' | 'queue' | 'tests' | 'merge'>> = { prep: 'prep', checker: 'checker', queue: 'queue', test: 'tests', merge: 'merge' }
 
 // ---------------- T-1575: the timeline line of each change ----------------
 
@@ -85,8 +85,7 @@ export function stateWord(t: BoardTask, nowMs: number): string {
   const p = savedPhase(t, nowMs)
   if (p.shown === 'doing') {
     if (p.stage === 'worker') return p.waitsFor === 'time' ? 'waiting for you (more time)' : 'worker'
-    const words: Record<string, string> = { prep: 'prep', checker: 'checker', queue: 'queue', test: 'tests', merge: 'merge' }
-    return words[p.stage ?? 'worker'] ?? 'worker'
+    return (p.stage && STAGE_STEP[p.stage]) || 'worker'
   }
   switch (p.state) {
     case 'todo': return 'to do'
@@ -219,7 +218,7 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       const c = carrier(moving)
       // the worker's own question or request: prep never ran, so the task leaves the worker
       if (fromW === 'prep' && c?.kind === 'asked' && c.by === 'worker') fromW = 'worker'
-      const step = (c?.step ?? (toW === 'worker' ? 'worker-start' : ({ checker: 'checker', queue: 'queue', tests: 'tests', merge: 'merge' } as Record<string, string>)[toW])) as TimelineEntry['step']
+      const step = (c?.step ?? (toW === 'worker' ? 'worker-start' : (CHECK_WORDS.includes(toW) ? toW : undefined))) as TimelineEntry['step']
       const place = events.find(e => e.task === t.id && e.kind === 'stage' && e.place)?.place
       const to = toW === 'queue' && place ? `queue (place ${place})` : toW
       // a checker's problems are the why (its first problem), whichever line carries the try's result

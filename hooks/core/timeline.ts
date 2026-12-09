@@ -39,17 +39,6 @@ export const onPurposeStop = (why: string | undefined): boolean =>
  */
 export const waitsForOwner = (why: string): boolean => /\basked the owner\b/.test(why) || /\bpaused\b.*\bwait(?:s|ing)? (?:for|on) (?:the owner|you)\b/i.test(why)
 
-/**
- * T-806: result line `line` with " (not used: <why>)" added: the check it ends was counted by another line of its own (the
- * try was stopped, or the task changed), so a "not merged" result keeps no reason, and the note is part of its result.
- */
-export function notUsedEntry(line: TimelineAdd, why: string): TimelineAdd {
-  const { result, reason, ...rest } = line[2] ?? {}
-  const note = ` (not used: ${why})`
-  const dropped = reason === 'notmerged' && (result ?? '').startsWith('not merged')
-  return [line[0], line[1] + note, { ...rest, ...(result !== undefined ? { result: result + note } : {}), ...(reason && !dropped ? { reason } : {}) }]
-}
-
 /** The facts a timeline line carries besides its time, kind and text (T-806; see SymccTimelineEntry). */
 export type TimelineFacts = Omit<SymccTimelineEntry, 'at' | 'kind' | 'text'> & TimelineWho
 
