@@ -81,6 +81,8 @@ If the checker finds a problem, the task goes back to its worker to fix, and you
 
 **You no longer manage single agents. You direct an organization.**
 
+![On the left, vibe coding: you describe a feature to one coding agent, then wait, check and fix, while you track the tasks yourself. On the right, symcc: you talk to the lead, scouts report work to it, the lead puts tasks on the board, several workers build at the same time, the checker tries to break each change, and the merge queue runs your tests before anything reaches your branch.](vibe-vs-organization.svg)
+
 This is not just about running more agents to make more code. Agents working in parallel without coordination can clash, repeat each other's work, and pull the design apart.
 
 symcc's lead handles the coordination, so that parallel work adds up to one coherent system.
@@ -154,6 +156,8 @@ The worker fixes the change, and the checker looks again.
 **Build → Challenge → Find failures → Fix → Check**
 
 After that, the change goes to the merge queue. There the project's own tests run, and a change merges only if they pass.
+
+![A worker builds the change, the checker tries to break it and sends problems back to the worker with clear comments, and then the merge queue runs your tests and the change merges. After 2 send-backs, the task waits for you: Merge as is, Keep fixing, or Drop.](build-check-loop.svg)
 
 The aim is not to promise bug-free software. It is to bring steady quality checks into work done by agents.
 

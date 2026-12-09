@@ -279,6 +279,20 @@ if (existsSync(join(out, 'style.css'))) {
   })
   const css = readFileSync(join(out, 'style.css'), 'utf8')
   if (!/\.blog-list \.post:hover/.test(css)) bad('style.css: no hover style for the blog cards')
+  // (T-1604) a card has a cover image exactly when its post embeds an .svg; such a post's picture is a captioned figure
+  const srcs = readdirSync(join(root, 'docs/blog')).filter(n => n.endsWith('.md'))
+  let withCover = 0, without = 0
+  for (const m of items) {
+    const slug = m[1].replace(/\.html$/, '')
+    const file = srcs.find(n => n.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/\.md$/, '') === slug)
+    const svg = /!\[[^\]]*\]\(([^)\s:]+\.svg)/.exec(file ? readFileSync(join(root, 'docs/blog', file), 'utf8') : '')?.[1]
+    const cover = /<img class="post-cover" src="\.\.\/docs\/blog\/([^"]+)" alt="" loading="lazy">/.exec(m[2])?.[1]
+    if (svg ? cover !== svg : cover !== undefined) bad(`blog card ${slug}: cover is ${cover}, the post embeds ${svg}`)
+    if (svg) withCover++; else without++
+    if (svg && !/<figure><img [^>]*alt="[^"]+"><figcaption>[^<]+<\/figcaption><\/figure>/.test(readFileSync(join(out, `blog/${slug}.html`), 'utf8'))) bad(`blog/${slug}.html: the picture has no figure caption`)
+  }
+  if (!withCover || !without) bad(`blog list: want cards with and without a cover, got ${withCover} and ${without}`)
+  if (!/\.blog-list \.post-cover/.test(css) || !/main\.post figcaption/.test(css)) bad('style.css: no cover or figcaption style')
 }
 
 // (T-1407) a post reads like an article: its own marker, a meta line, a dek, and prev/next cards; docs pages stay as they were

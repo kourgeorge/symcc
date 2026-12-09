@@ -40,6 +40,8 @@ One honest limit: the git check reads the command's text and is a best effort, n
 
 So a finding is just a note to the lead. With each report, symcc reminds the lead that "a scout's finding is a rough idea, not a ready task": write it properly (the files it may change, a "Done when" line that names the test, the role), or put it in the backlog. The `scout_findings` setting set to `backlog` sends every task made from a finding to the backlog until you move it. One scout can choose for itself with a `findings: backlog` (or `findings: auto`) line.
 
+![A scout wakes on a timer and reports to the lead, which writes the finding as a board task or puts it in the backlog; a worker does the task in its own worktree, the checker and your tests check it, and only then is it merged into your code, because the scout itself can't edit your code.](scout-to-merge.svg)
+
 ## Start with the examples
 
 A new project gets 11 example scouts from `examples/scouts/`, all paused: they never run on their timer until you resume one. Some of them:

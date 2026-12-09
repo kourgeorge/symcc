@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 490" role="img" aria-label="The path of a worker's question. The worker calls ask_owner with its question and stops. The task goes to waiting and shows under NEEDS YOU on the board, with the choices as buttons. The lead is told and asks you in the chat. You answer on the board or in the chat. The answer goes to the same worker, which carries on in the same try, or, if that worker can't be reached, a new worker starts with your answer. Either way, the work already done is kept.">
+<title>How a worker's question reaches you, and how your answer gets back</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#8b9bb4"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.d { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; stroke-dasharray: 6 5; }
+.l { fill: none; stroke: #8b9bb4; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="488" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<!-- row 1 -->
+<rect class="b" x="30" y="40" width="200" height="92" rx="12"/>
+<text x="130" y="72" text-anchor="middle" class="t">Worker</text>
+<text x="130" y="96" text-anchor="middle" class="s">calls ask_owner,</text>
+<text x="130" y="116" text-anchor="middle" class="s">then stops</text>
+
+<rect class="b" x="270" y="40" width="200" height="92" rx="12"/>
+<text x="370" y="72" text-anchor="middle" class="t">Task waiting</text>
+<text x="370" y="96" text-anchor="middle" class="s">under NEEDS YOU,</text>
+<text x="370" y="116" text-anchor="middle" class="s">choices as buttons</text>
+
+<rect class="b" x="510" y="40" width="200" height="92" rx="12"/>
+<text x="610" y="72" text-anchor="middle" class="t">Lead</text>
+<text x="610" y="96" text-anchor="middle" class="s">is told, and asks</text>
+<text x="610" y="116" text-anchor="middle" class="s">you in the chat</text>
+
+<path class="l" d="M230 86 L267 86" marker-end="url(#a)"/>
+<path class="l" d="M470 86 L507 86" marker-end="url(#a)"/>
+
+<!-- row 2 -->
+<rect class="b" x="270" y="200" width="200" height="80" rx="12"/>
+<text x="370" y="232" text-anchor="middle" class="t">You answer</text>
+<text x="370" y="256" text-anchor="middle" class="s">on the board or in chat</text>
+<path class="l" d="M370 132 L370 197" marker-end="url(#a)"/>
+<path class="l" d="M610 132 L473 222" marker-end="url(#a)"/>
+
+<!-- row 3 -->
+<rect class="b" x="110" y="350" width="240" height="80" rx="12"/>
+<text x="230" y="382" text-anchor="middle" class="t">Same worker</text>
+<text x="230" y="406" text-anchor="middle" class="s">carries on, same try</text>
+<rect class="d" x="390" y="350" width="240" height="80" rx="12"/>
+<text x="510" y="382" text-anchor="middle" class="t">New worker</text>
+<text x="510" y="406" text-anchor="middle" class="s">starts with your answer</text>
+<path class="l" d="M340 280 L260 347" marker-end="url(#a)"/>
+<path class="l" d="M400 280 L480 347" marker-end="url(#a)"/>
+<text x="490" y="316" class="g">if the first can't be reached</text>
+
+<text x="370" y="465" text-anchor="middle" class="g">Either way, the work already done is kept.</text>
+</svg>

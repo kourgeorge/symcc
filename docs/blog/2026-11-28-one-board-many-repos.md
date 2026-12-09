@@ -134,6 +134,8 @@ Now T-13 can start. Its worker gets a copy of `~/code/web`, builds the search bo
 
 You talked to one lead, on one board. The two repos never had to sit next to each other on disk.
 
+![One board in ~/work lists two projects, api at ~/code/api and web at ~/code/web. The request becomes task T-12 for api and task T-13 for web, which waits for T-12 with after. Each task works in its own copy under .symcc/worktrees, runs its own repo's tests, and merges into the branch you had checked out in that repo.](one-board-many-repos.svg)
+
 ## What this means
 
 Before, a board was tied to a folder. Now it is tied to you and your work.

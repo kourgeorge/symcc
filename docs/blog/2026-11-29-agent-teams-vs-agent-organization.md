@@ -38,6 +38,8 @@ The docs name the best uses: research and review, debugging with competing ideas
 
 **symcc.** A failure has a plain reason on the task page: tests failed, the checker found problems, files outside the task, out of time, an error, and so on. Failing tests or a checker's findings start a new try with a new worker and the failure output, up to `auto_retries` times (2 by default). After that the task is failed, and the lead and you decide: retry, change the task, or drop it. A worker that runs past `max_minutes` makes symcc ask you "Give it more time?". A worker that needs a decision asks you, and the task waits for your answer. In every case the work done so far is kept.
 
+![On the left, an agent team: a lead and teammates message each other and all edit your files directly, so you split the files yourself and add tests with your own hooks. On the right, symcc: the lead puts tasks on a board that lasts, each worker works alone in its own copy, and the file check, the optional checker and the merge queue with your tests come before your branch.](teams-vs-organization.svg)
+
 ## The comparison in one table
 
 | | Agent teams | symcc |
