@@ -602,6 +602,18 @@ test('T-1589: a lost board.json: /symcc-init starts after the archive, the parts
   expect((JSON.parse(w.files.get(w.board)!) as Board).next_id).toBe(10)
 })
 
+test('T-1592: a task folder in worktrees/ counts as a used id; other names do not', async () => {
+  const w = world('a')
+  w.files.set(`${ROOT}/.git`, '')
+  w.files.set(`${ROOT}/.symcc/archive.json`, JSON.stringify({ version: 1, tasks: [oldTask(1), oldTask(2), oldTask(3)] }))
+  w.files.set(`${ROOT}/.symcc/worktrees/T-8`, 'x')
+  w.files.set(`${ROOT}/.symcc/worktrees/T-99-notes`, 'x')
+  w.files.set(`${ROOT}/.symcc/worktrees/scratch-50`, 'x')
+  await sessionStart(w.host)
+  await runCommand(w.host, 'symcc-init', '')
+  expect((JSON.parse(w.files.get(w.board)!) as Board).next_id).toBe(9)
+})
+
 test('T-1589: a broken archive file does not hide the ids in the other archive files', async () => {
   const w = world('a')
   w.files.set(`${ROOT}/.git`, '')
