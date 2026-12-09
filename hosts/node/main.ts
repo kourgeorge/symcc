@@ -7,7 +7,7 @@
 //     tool <name> ['<json input>']                           any of the lead's tools, e.g. tool settings '{"test_sets":[{"name":"always","commands":["sh test.sh"]}]}'
 //     cmd <name> [args]                                      a slash command, e.g. cmd symcc-settings mode review
 // What symcc would tell the lead is printed after the answer, under "[lead]".
-import { claudeRunner, type AgentRunner, containerRunner, imageChecker, S, containerOf } from '../../hooks/engine'
+import { claudeRunner, type AgentRunner, containerRunner, imageChecker, S, containerOf, load } from '../../hooks/engine'
 import { nodeProcessSystem } from './system'
 import { openSession, leadTool, slashCommand, settle, closeSession, type NodeSession } from './session'
 
@@ -78,11 +78,22 @@ async function command(s: NodeSession, rest: string[], opts: Record<string, stri
  * own timers and the lead heartbeat pump), and a held-open timer keeps the process alive. If another session already
  * drives, it says so and ends: it never takes driving away. A stop ends its agents (and containers), then gives up driving.
  */
-async function serveBoard(s: NodeSession): Promise<number> {
+async function serveBoard(s: NodeSession, root: string): Promise<number> {
   for (const until = Date.now() + 120_000; !(S.startupDone || S.guardOnly) && Date.now() < until; ) await s.host.clock.sleep(100)
-  if (!S.driving) {
-    console.error('another session already drives this board; serve does not take driving away')
-    await closeSession(s, 'serve found another driver').catch(() => undefined)
+  // the real reason it can't drive (the board is read again, so a board that can't be read says why)
+  const board = S.fresh ? null : await load(s.host).then(() => '', (err: unknown) => (err as Error).message)
+  const why = S.fresh
+    ? `no symcc board in ${S.root || root}; run /symcc-init there or pass --root`
+    : board
+      ? board
+      : !S.enabledNow
+        ? 'symcc is disabled for this project; /symcc-enable turns it on'
+        : !S.driving
+          ? 'another session already drives this board; serve does not take driving away'
+          : ''
+  if (why) {
+    console.error(why)
+    await closeSession(s, 'serve cannot drive').catch(() => undefined)
     return 1
   }
   console.error('symcc serve: driving the board; stop it with SIGTERM or Ctrl-C')
@@ -147,7 +158,7 @@ async function main() {
   }
   const serving = rest[0] === 'serve'
   const s = await openSession({ root, runner, ...(serving ? { serve: true, sessionId } : {}) })
-  if (serving) return serveBoard(s)
+  if (serving) return serveBoard(s, root)
   // Ctrl-C or a kill: the agents are stopped and their tasks put back before the CLI ends (they run in their own groups)
   const quit = (sig: string) => () => void closeSession(s, `the command line got ${sig}`).finally(() => process.exit(130))
   process.on('SIGINT', quit('SIGINT'))

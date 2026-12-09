@@ -300,7 +300,7 @@ To keep work going while your Claude Code session is off, run symcc's engine on 
     tmux new -s symcc
     bun hosts/node/main.ts --root <project> serve
 
-`serve` drives the board and starts workers, checks, merges and scouts at any time, with symcc's own timers (the 2-minute check, the 30 s heartbeat, time limits); a new task is picked up within about 2 minutes. If another session already drives the board, it says so and ends; it never takes driving away. On SIGTERM or Ctrl-C it stops cleanly: it ends its agents (and its containers, when `container` is set), puts their tasks back to "todo" and gives up driving.
+`serve` drives the board and starts workers, checks, merges and scouts at any time, with symcc's own timers (the 2-minute check, the 30 s heartbeat, time limits); a new task is picked up within about 2 minutes. If it can't drive, it says why and ends with exit 1: no board in the folder, a board.json that can't be read, symcc disabled for the project, or (only then) another session already driving the board; it never takes driving away. On SIGTERM or Ctrl-C it stops cleanly: it ends its agents (and its containers, when `container` is set), puts their tasks back to "todo" and gives up driving.
 
 - **Looking in**: connect with ssh and open Claude Code on the server in the project; it follows the board (shows it, and adds, changes and approves tasks) and starts nothing. Or use Remote Control to reach that session. To drive from Claude Code instead, stop `serve` first, or use `/symcc-drive`.
 - **Containers**: set the `container` setting (see above) to keep every agent in a container of your image, so the server runs no agent code directly.

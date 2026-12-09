@@ -1,12 +1,13 @@
 // The dialogs of symcc's OpenCode board (T-815, split from tui.ts): every ctx.ui.dialog prompt and pick list the
 // panel asks (the search, a setting's value, a scout's edit, a new role, kind or scout, an edit page's box, Set up
 // git), and what each sends once answered. They read and set the panel through `s` (tui.ts's TuiState).
-import { dataDir } from '../name'
-import { settingsPlace, TEST_SETS_PAGE, defPageId, defDraftOf, draftChanges, draftError, boardPageOf, DEF_EDIT_BOXES, SETUP_GIT_ASK, newNameError, EDIT_FIRST_BOX } from './board-view'
-import { WORKFLOW_NAMES, type WorkflowName } from '../core/workflows'
-import { type TestSetField, type TestSetEdit, TEST_SET_FIELD_LABEL, TEST_SET_FIELD_HELP, fieldEditText, testSetFieldRefusal, editTestSets, replaceTestSets, setsOfScope, testSetsRawText, deleteTestSetAsk, parseSettingValue, settingChoices, settingInfo, settingShown, settingValue, viewAsBoard, everyText, everyMinutesOf, SEARCH_WORDS, NEW_SCOUT_EVERY, showsHeader, type SettingName, type ScoutEditField, type DefEditField } from '../board'
-import { choiceNote, settingAbout } from '../core/setting-notes'
-import type { SymccScout } from '../../types'
+import {
+  dataDir, settingsPlace, TEST_SETS_PAGE, defPageId, defDraftOf, draftChanges, draftError, boardPageOf, DEF_EDIT_BOXES, SETUP_GIT_ASK, newNameError, EDIT_FIRST_BOX,
+  WORKFLOW_NAMES, type WorkflowName,
+  type TestSetField, type TestSetEdit, TEST_SET_FIELD_LABEL, TEST_SET_FIELD_HELP, fieldEditText, testSetFieldRefusal, editTestSets, replaceTestSets, setsOfScope, testSetsRawText, deleteTestSetAsk, parseSettingValue, settingChoices, settingInfo, settingShown, settingValue, viewAsBoard, everyText, everyMinutesOf, SEARCH_WORDS, NEW_SCOUT_EVERY, showsHeader, type SettingName, type ScoutEditField, type DefEditField,
+  choiceNote, settingAbout,
+} from '../engine'
+import type { SymccScout } from '../engine'
 import type { TuiContext, TuiState } from './tui-draw'
 
 /** The panel's dialogs, over the panel state `s`. */
