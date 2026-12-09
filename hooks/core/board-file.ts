@@ -218,7 +218,11 @@ export const priorityError = (v: unknown): string => (isPriority(v) ? '' : `prio
 export const priorityMark = (p: number | undefined): string => (!p ? '' : `p${p > 0 ? '+' : ''}${p}`)
 /** Run order: the lower priority first, then the older task (the lower number). */
 export const byRunOrder = (x: Pick<SymccTask, 'id' | 'priority'>, y: Pick<SymccTask, 'id' | 'priority'>): number => (x.priority ?? 0) - (y.priority ?? 0) || idNumber(x.id) - idNumber(y.id)
-const idNumber = (id: string) => Number(/^T-(\d+)$/.exec(id)?.[1] ?? Number.MAX_SAFE_INTEGER)
+/** The number in a task id ("T-12" is 12); `none` for anything else. */
+export const idNumber = (id: string, none: number = Number.MAX_SAFE_INTEGER) => Number(/^T-(\d+)$/.exec(id)?.[1] ?? none)
+
+/** The next id number: above every id in `ids` and never below `from`. */
+export const nextIdAbove = (ids: readonly string[], from = 1) => Math.max(from, ...ids.map(id => idNumber(id, 0) + 1))
 export const isFinished = (t: { status?: unknown } | null | undefined): boolean => FINISHED.includes(t?.status as SymccStatus)
 
 /** `c` when it is a proper checking step, else undefined. */
@@ -594,9 +598,8 @@ export function readBoardValue(file: unknown): BoardRead {
   }
   // next_id never goes back below a task already on the board (a new task must not reuse an id)
   // (nor an archived one: archived done ids count too)
-  const top = Math.max(0, ...[...board.tasks.map(t => t.id), ...(board.archived_done ?? [])].map(id => Number(/^T-(\d+)$/.exec(id)?.[1] ?? 0)))
   if ('next_id' in raw && !(isNum(raw.next_id) && Number.isInteger(raw.next_id) && raw.next_id >= 1)) fixed.push('next_id')
-  board.next_id = Math.max(isNum(raw.next_id) && Number.isInteger(raw.next_id) && raw.next_id >= 1 ? raw.next_id : 1, top + 1)
+  board.next_id = nextIdAbove([...board.tasks.map(t => t.id), ...(board.archived_done ?? [])], isNum(raw.next_id) && Number.isInteger(raw.next_id) && raw.next_id >= 1 ? raw.next_id : 1)
   return { board, skipped, fixed }
 }
 
@@ -608,6 +611,7 @@ export function parseBoard(text: string | null): Board {
 /** What the owner and the lead are told about a board.json that can't be read. */
 export const brokenBoardText = (file: string, reason: string, copy?: string) =>
   `${file} can't be read: ${reason}. Nothing is saved, started or merged until it is fixed; fix it${copy ? ` or restore the copy ${copy}` : ''}.`
+  + (reason === 'the file is empty' ? ' Or run /symcc-init to start a new board after the old tasks.' : '')
 
 /** "t3", "T-003", " 3 " and "003" all become "T-3"; anything else is only trimmed. */
 export const normId = (id: string) => {
