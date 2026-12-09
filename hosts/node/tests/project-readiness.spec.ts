@@ -25,8 +25,7 @@ const FAKE = `${PLUGIN_ROOT}/hosts/node/tests/fake-claude.sh`
 const oldLoose = (h: Host, title: string) => change(h, b => addTask(b, { origin: { why: 'a test' }, title, details: 'Do it', files: ['x.txt'] }, now()))
 const msg = (p: Promise<string>) => p.then(x => x, (e: Error) => `ERR ${e.message}`)
 
-// parked (slow: 32s, 2026-12-09): to be improved and brought back
-test.skip('T-1154: readiness, Changes, Branch facts and the doctor look at each task\'s own repo', async () => {
+test('T-1154: readiness, Changes, Branch facts and the doctor look at each task\'s own repo', async () => {
   const board = await realpath(await mkdtemp('/tmp/symcc-node-wsr-'))
   const git = (cwd: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd })
   try {
@@ -126,6 +125,9 @@ test('T-1165: workspace git checks count only open, real tasks and never touch t
     await registerProjects(board)
     const s = await openSession({ root: board, runner: claudeRunner(nodeProcessSystem, { bin: FAKE }), say: () => undefined, sessionId: 'node-t1165' })
     try {
+      // T-1586: paused, so the pump each add fires (not waited for) never probes empty's repo while the calls below are
+      // counted: on a busy machine one still running gave a stray "empty git --version" after T-2 was dropped
+      await change(s.host, b => ({ ...b, mode: 'paused' }))
       const add = (title: string, project?: string) => leadTool(s, 'add', { title, details: 'Do it', files: ['x.txt'], ...(project ? { project } : {}), why: 'test', origin_by: 'owner', request: 'test' })
       expect(await add('Client work', 'client')).toContain('T-1')
       expect(await add('Empty work', 'empty')).toContain('T-2')
