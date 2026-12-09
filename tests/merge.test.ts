@@ -2469,6 +2469,43 @@ test('a queued worker: its task shows "starting at the next turn" and no agent u
   }
 })
 
+// T-1579: stopping a worker that never started undoes its claim: no try counted, no ended run
+for (const how of ['pause', 'ask', 'stash', 'board paused', 'disabled']) {
+  test(`a queued worker stopped by ${how} counts no try`, async () => {
+    const { w, spawned } = await liveWorld()
+    try {
+      await setSymcc(w.$, false)
+      await setSymcc(w.$, true)
+      for (let i = 0; i < 5000 && (queuedStarts() === 0 || w.files.has(LOCK)); i++) await Promise.resolve()
+      expect(queuedStarts()).toBe(1)
+      const base = find(await load(w.$), 'T-1')!
+      const stops = (x: typeof base) => (JSON.stringify(x.timeline).match(/stopped/g) ?? []).length
+      if (how === 'pause') await runTool(w.$, 'pause', { task: 'T-1', reason: 'wait' })
+      else if (how === 'ask') await runTool(w.$, 'ask', { task: 'T-1', question: 'which?' })
+      else if (how === 'stash') await runTool(w.$, 'change', { task: 'T-1', backlog: true })
+      else if (how === 'board paused') await setBoardMode(w.$, 'paused', 'you')
+      else await setSymcc(w.$, false)
+      let t = find(await load(w.$), 'T-1')!
+      expect(t.status).not.toBe('doing')
+      expect(t.attempts).toBe(base.attempts - 1)
+      expect((t.runs ?? []).length).toBe((base.runs ?? []).length - 1)
+      expect(stops(t)).toBe(stops(base) + (how === 'pause' ? 1 : 0))
+      if (how === 'pause') await runTool(w.$, 'resume', { task: 'T-1' })
+      else if (how === 'board paused') await setBoardMode(w.$, 'auto', 'you')
+      else if (how === 'disabled') await setSymcc(w.$, true)
+      else return
+      await settle(w, () => workerOn('T-1'))
+      t = find(await load(w.$), 'T-1')!
+      expect(spawned.length).toBe(1)
+      expect(t.attempts).toBe(base.attempts)
+      expect((t.runs ?? []).length).toBe((base.runs ?? []).length)
+      expect(stops(t)).toBe(stops(base) + (how === 'pause' ? 1 : 0))
+    } finally {
+      cleanUp()
+    }
+  })
+}
+
 test('a new worker gets the built-in change prompt even when a .symcc/prompts/change.md file exists', async () => {
   const { w } = await liveWorld()
   const prompts: string[] = []
