@@ -9,6 +9,7 @@ import * as board from '../hooks/board'
 import { runBy } from './agent-fixture'
 import { leadCalls, leadUsage, LEAD_LOGS } from '../hooks/claude/lead-usage'
 import { usageTokens, turnEnd } from '../hooks/claude/usage'
+import { isUsageLimit } from '../hooks/engine'
 import { type Host, agentState } from '../hooks/host'
 
 const T = '2026-11-18T00:00:00.000Z'
@@ -58,6 +59,22 @@ test('plan mode, usage and session log readers live in the Claude adapter, not i
   // T-1622: isUsageLimit alone decides whether the last text is the error
   for (const X of ['Claude AI usage limit reached|1765000000', 'Credit balance is too low', 'Your credit balance is too low to access the Anthropic API', '5-hour limit reached ∙ resets 3am', 'You have hit your limit · resets 3pm', 'Invalid API key · Please run /login', 'API Error: 403 litellm.PermissionDeniedError: x']) expect(turnEnd({ reason: 'error', answer: X })).toEqual({ reason: 'error', error: X })
   for (const X of ['half way', 'Fixed the 401 error handling in the login route', 'Now let me fix the permission denied error in the git guard.']) expect(turnEnd({ reason: 'error', answer: X })).toEqual({ reason: 'error' })
+  // T-1628: the full table
+  const kept: [string, boolean][] = [
+    ['API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}', false],
+    ['API Error: 500 Internal server error', false],
+    ['API Error: 400 prompt is too long: 210000 tokens > 200000 maximum', false],
+    ['Please run /login · API Error: 403', true],
+    ['Claude AI usage limit reached|1765000000', true],
+    ['Credit balance is too low', true],
+    ['5-hour limit reached ∙ resets 3am', true],
+    ['You have hit your limit · resets 3pm', true],
+  ]
+  for (const [X, limit] of kept) {
+    expect(turnEnd({ reason: 'error', answer: X })).toEqual({ reason: 'error', error: X })
+    expect(isUsageLimit(X)).toBe(limit)
+  }
+  for (const X of ['half way', 'Now let me fix the permission denied error in the git guard.', 'Fixed the 401 error handling in the login route.', 'I will check the API error handling next.']) expect(turnEnd({ reason: 'error', answer: X })).toEqual({ reason: 'error' })
   expect(turnEnd({ reason: 'answer', answer: 'fine' })).toEqual({ reason: 'answer' })
   expect(turnEnd({ reason: 'answer', refusal: { category: 'c', explanation: null } })).toEqual({ reason: 'answer' })
 })

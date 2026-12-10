@@ -24,11 +24,17 @@ export function turnEnd(e: { reason: TurnEnd['reason']; refusal?: TurnEnd['refus
   // T-724: with commands still running, the agent's own ones can be stopped (by their task ids, see stopBackground)
   const agentId = e.agentId
   const stop = background?.length && agentId ? { stopBackground: () => stopBackground(agentId) } : {}
-  // T-1613: on an error the session's own error text (its error message, else its last text) goes with the end, so the lead can tell a login or provider problem from a context limit
-  // T-1615: the last text counts only when it looks like a session error line, not the agent's own progress words
+  // On an error, keep a real error message (e.error). Else keep the last text only when it is a usage-limit line
+  // (isUsageLimit) or a real API error line (see isApiErrorLine). Nothing else: a worker's progress words never count.
+  // isUsageLimit alone tells the lead to tell the owner instead of retrying; the API error match only passes the text on.
   const last = String(e.answer ?? '').trim()
-  const said = e.reason === 'error' ? errorSaid(e.error) || (isUsageLimit(last) ? last : '') : ''
+  const said = e.reason === 'error' ? errorSaid(e.error) || (isUsageLimit(last) || isApiErrorLine(last) ? last : '') : ''
   return { reason: e.reason, ...(said ? { error: said } : {}), ...(e.reason === 'refusal' ? { refusal: e.refusal } : {}), ...(background ? { background } : {}), ...stop }
+}
+
+/** A real API error line: starts with "API Error", or has "API Error: " and 3 digits, or has "type":"error". */
+function isApiErrorLine(text: string): boolean {
+  return /^API Error/.test(text) || /API Error: \d{3}/.test(text) || /"type":\s*"error"/.test(text)
 }
 
 /** An error value (a string, an Error or an object with a message) as text. */
