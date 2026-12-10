@@ -18,6 +18,27 @@ Those fix the code. Other problems live in how the agents work together, and sho
 
 ![Two lanes. On the code level, the code scouts test-gaps and gaps-bot find bugs that become the tasks T-1546 to T-1550, which fix the code. On the organization level, the org-reflection scout reads the task history and reports hypotheses, and after your yes they change how the organization works: the checker back on Opus, the version-reminder scout every 3 hours.](two-levels.svg)
 
+## Who sees what, and who controls what
+
+symcc's organization has levels. Each level sees more and may change more than the one before it. A change to how the organization works always goes up to you. The scout that reads the organization sits near the top: it sees more than any agent, but still changes nothing.
+
+| Level | Sees | Controls |
+|---|---|---|
+| Worker | its own task, its own copy of the code, org-mem notes, an earlier task's report when given | its own try, inside the task's files; it can ask you a question or ask for more files |
+| Checker | one task and its diff | nothing; it only reads, and its verdict sends the task back or lets it through |
+| Scouts | the code and the task history, on a timer | nothing; they only read and report findings to the lead |
+| Lead | the whole board, every report, digests and health checks | the flow of work: tasks, order and priority, `after` chains, pausing one task or the whole board, retries, which notes go into org-mem |
+| Reflection scout | the organization over time: patterns across many tasks | nothing directly; it proposes one change with a number to measure |
+| You | everything, on the board | the rules: the mode (paused, approve merge, auto merge), approvals, allowing files and git commands, roles, task types, settings, and the final yes on every change to the organization |
+
+In short: workers and scouts can't change the rules. The lead runs the work within them. You set them. A scout or checker that tries a tool that changes the board is refused ([Scouts](../scouts.md)), and the board's mode is yours to set ([Approval before merge](../tasks.md#approval-before-merge)).
+
+![Six stacked layers that get wider from top to bottom: worker, checker, scouts, lead, reflection scout, and you. On the left of each layer is what it sees, on the right what it controls. The worker controls its own try inside its files; the checker, the scouts and the reflection scout control nothing and only read, report or propose; the lead controls the flow of work, including pausing and retries; you control the rules and give the final yes on every change to the organization.](levels-of-control.svg)
+
+Here is the lead using its control. In another project, the lead had to split a long run of merged work into six themed pull requests. Before it started, it paused the whole board, so no new merge could move main while it rebuilt the branches. It ran every check on each branch, checked that the six together matched main exactly, and turned the board back on when it was done.
+
+Pausing the whole board stops every running worker and scout at once, and nothing new starts until the board runs again (the `paused` mode in [Tasks](../tasks.md#approval-before-merge)). That gave the lead a still moment to do one careful job.
+
 ## A scout that reads the organization
 
 The org-reflection scout runs once a day. It changes nothing; it only reads:

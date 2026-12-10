@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 520" role="img" aria-label="The levels of awareness and control in symcc, as six stacked layers that get wider from top to bottom. On the left, what each level sees; on the right, what it controls. Worker: sees its task, its own copy and org-mem; controls its own try, inside its files. Checker: sees one task and its diff; controls nothing, it reads and gives a verdict. Scouts: see the code and the task history; control nothing, they read and report. Lead: sees the whole board and every report; controls the flow of work: tasks, order, pausing and retries. Reflection scout: sees the organization over time; controls nothing, it proposes one change. You: see everything on the board; control the rules and give the final yes. A change to how the organization works always goes up to you.">
+<title>Levels of awareness and control: each level sees more and may change more</title>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; font-size: 14px; }
+.lt { font-size: 16px; font-weight: 700; fill: #7fd1b9; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.lane { fill: #25272b; stroke: #34373d; stroke-width: 1.5; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.you { fill: #1f3a34; stroke: #7fd1b9; stroke-width: 1.5; }
+</style>
+<rect x="1" y="1" width="858" height="518" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<text x="290" y="44" text-anchor="end" class="lt">Sees</text>
+<text x="430" y="44" text-anchor="middle" class="g">narrow</text>
+<text x="570" y="44" class="lt">Controls</text>
+
+<!-- row backgrounds -->
+<rect class="lane" x="20" y="60" width="820" height="56" rx="12"/>
+<rect class="lane" x="20" y="124" width="820" height="56" rx="12"/>
+<rect class="lane" x="20" y="188" width="820" height="56" rx="12"/>
+<rect class="lane" x="20" y="252" width="820" height="56" rx="12"/>
+<rect class="lane" x="20" y="316" width="820" height="56" rx="12"/>
+<rect class="lane" x="20" y="380" width="820" height="56" rx="12"/>
+
+<!-- layers, wider from top to bottom -->
+<rect class="b" x="365" y="68" width="130" height="40" rx="10"/>
+<text x="430" y="93" text-anchor="middle" class="t">Worker</text>
+<text x="290" y="93" text-anchor="end" class="s">its task, its own copy, org-mem</text>
+<text x="570" y="93" class="s">its own try, inside its files</text>
+
+<rect class="b" x="355" y="132" width="150" height="40" rx="10"/>
+<text x="430" y="157" text-anchor="middle" class="t">Checker</text>
+<text x="290" y="157" text-anchor="end" class="s">one task and its diff</text>
+<text x="570" y="157" class="s">nothing: reads, gives a verdict</text>
+
+<rect class="b" x="345" y="196" width="170" height="40" rx="10"/>
+<text x="430" y="221" text-anchor="middle" class="t">Scouts</text>
+<text x="290" y="221" text-anchor="end" class="s">the code and the task history</text>
+<text x="570" y="221" class="s">nothing: they read and report</text>
+
+<rect class="b" x="335" y="260" width="190" height="40" rx="10"/>
+<text x="430" y="285" text-anchor="middle" class="t">Lead</text>
+<text x="290" y="285" text-anchor="end" class="s">the whole board, every report</text>
+<text x="570" y="285" class="s">the flow: tasks, order, pause, retries</text>
+
+<rect class="b" x="325" y="324" width="210" height="40" rx="10"/>
+<text x="430" y="349" text-anchor="middle" class="t">Reflection scout</text>
+<text x="290" y="349" text-anchor="end" class="s">the organization over time</text>
+<text x="570" y="349" class="s">nothing: proposes one change</text>
+
+<rect class="you" x="315" y="388" width="230" height="40" rx="10"/>
+<text x="430" y="413" text-anchor="middle" class="t">You</text>
+<text x="290" y="413" text-anchor="end" class="s">everything, on the board</text>
+<text x="570" y="413" class="s">the rules, and the final yes</text>
+
+<text x="430" y="456" text-anchor="middle" class="g">wide</text>
+<text x="430" y="496" text-anchor="middle" class="s">A change to how the organization works always goes up to you.</text>
+</svg>
