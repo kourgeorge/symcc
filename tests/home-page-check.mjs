@@ -36,7 +36,11 @@ for (const m of page.matchAll(/<script\b([^>]*)>/g)) {
   if (!src) bad('home page: an inline <script>; the demo lives in demo.js')
   else if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) bad(`home page: an outside script: ${src}`)
 }
-if (/<link\b[^>]*href="(https?:)?\/\//.test(page)) bad('home page: an outside stylesheet or font')
+// only Google Fonts (the heading font) may load from outside
+for (const m of page.matchAll(/<link\b[^>]*href="((?:https?:)?\/\/[^"]*)"/g)) {
+  if (!/^https:\/\/fonts\.(googleapis|gstatic)\.com\b/.test(m[1])) bad(`home page: an outside stylesheet or font: ${m[1]}`)
+}
+if (!/fonts\.googleapis\.com[^"]*Barlow\+Condensed/.test(page)) bad('home page: the Barlow Condensed font link is missing')
 
 // the still frame the build writes into each view box (what a reader without JS sees)
 // a view's text runs to the next view box (the chat log holds <div>s of its own)

@@ -480,6 +480,8 @@ body.home .compare tbody th { font: 500 .75rem ui-monospace, Menlo, monospace; t
   .stage:not(:last-child)::after { display: none; }
   .stage .st { flex: 1; min-width: 0; }
   body.home main.home { padding-left: 16px; padding-right: 16px; }
+  body.home .bignums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.home .bignums strong { font-size: 2rem; overflow-wrap: anywhere; }
+  body.home .card summary { min-width: 0; }
   body.home header.site { padding-left: 16px; padding-right: 16px; }
 }
-html, body.home { overflow-x: hidden; }
