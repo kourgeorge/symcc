@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 572" role="img" aria-label="The experimental cycle for changing the organization, drawn as a circle of eight steps. 1. Observe: collect the evidence. 2. Diagnose: find the pattern. 3. Propose: one specific change. 4. Validate: check that the change keeps the safeguards. 5. Experiment: try it on real tasks. 6. Compare: with how it was before. 7. Keep or undo: keep what works and undo what does not. 8. Remember: write down why. Then the cycle starts again. In the middle: an organizational change is a hypothesis, tested before it is kept.">
+<title>The experimental cycle: observe, diagnose, propose, validate, experiment, compare, keep or undo, remember</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#8b9bb4"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; }
+.c { font-size: 19px; font-weight: 700; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.l { fill: none; stroke: #8b9bb4; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="570" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<!-- the cycle, clockwise -->
+<ellipse class="l" cx="370" cy="286" rx="270" ry="210"/>
+<path class="l" d="M446.7 84.6 L473.3 92" marker-end="url(#a)"/>
+<path class="l" d="M607.3 185.8 L619.4 205.6" marker-end="url(#a)"/>
+<path class="l" d="M628.9 345.6 L619.4 366.4" marker-end="url(#a)"/>
+<path class="l" d="M498.8 470.6 L473.3 480" marker-end="url(#a)"/>
+<path class="l" d="M293.3 487.4 L266.7 480" marker-end="url(#a)"/>
+<path class="l" d="M132.7 386.2 L120.6 366.4" marker-end="url(#a)"/>
+<path class="l" d="M111.1 226.4 L120.6 205.6" marker-end="url(#a)"/>
+<path class="l" d="M241.2 101.4 L266.7 92" marker-end="url(#a)"/>
+
+<!-- 1. Observe -->
+<rect class="b" x="284" y="44" width="172" height="64" rx="12"/>
+<text x="370" y="72" text-anchor="middle" class="t">1. Observe</text>
+<text x="370" y="94" text-anchor="middle" class="s">collect the evidence</text>
+
+<!-- 2. Diagnose -->
+<rect class="b" x="475" y="106" width="172" height="64" rx="12"/>
+<text x="561" y="134" text-anchor="middle" class="t">2. Diagnose</text>
+<text x="561" y="156" text-anchor="middle" class="s">find the pattern</text>
+
+<!-- 3. Propose -->
+<rect class="b" x="554" y="254" width="172" height="64" rx="12"/>
+<text x="640" y="282" text-anchor="middle" class="t">3. Propose</text>
+<text x="640" y="304" text-anchor="middle" class="s">one specific change</text>
+
+<!-- 4. Validate -->
+<rect class="b" x="475" y="403" width="172" height="64" rx="12"/>
+<text x="561" y="431" text-anchor="middle" class="t">4. Validate</text>
+<text x="561" y="453" text-anchor="middle" class="s">keep the safeguards</text>
+
+<!-- 5. Experiment -->
+<rect class="b" x="284" y="464" width="172" height="64" rx="12"/>
+<text x="370" y="492" text-anchor="middle" class="t">5. Experiment</text>
+<text x="370" y="514" text-anchor="middle" class="s">try it on real tasks</text>
+
+<!-- 6. Compare -->
+<rect class="b" x="93" y="403" width="172" height="64" rx="12"/>
+<text x="179" y="431" text-anchor="middle" class="t">6. Compare</text>
+<text x="179" y="453" text-anchor="middle" class="s">with how it was before</text>
+
+<!-- 7. Keep or undo -->
+<rect class="b" x="14" y="254" width="172" height="64" rx="12"/>
+<text x="100" y="282" text-anchor="middle" class="t">7. Keep or undo</text>
+<text x="100" y="304" text-anchor="middle" class="s">keep what works</text>
+
+<!-- 8. Remember -->
+<rect class="b" x="93" y="106" width="172" height="64" rx="12"/>
+<text x="179" y="134" text-anchor="middle" class="t">8. Remember</text>
+<text x="179" y="156" text-anchor="middle" class="s">write down why</text>
+
+<!-- middle -->
+<text x="370" y="274" text-anchor="middle" class="c">A change is a hypothesis</text>
+<text x="370" y="300" text-anchor="middle" class="g">tested before it is kept</text>
+</svg>
