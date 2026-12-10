@@ -54370,11 +54370,10 @@ function gitDeniedRules(worker = false, aliases = []) {
     // also with the wrapper's options in between (`watch -n1 git push`)
     ...GIT_WRAPPERS.flatMap((w) => [`Bash(${w} git:*)`, `Bash(${w} * git *)`]),
     "Bash(GIT_*)",
-    "Bash(git rev-parse *--git-*)",
-    "Bash(git rev-parse *--absolute-git-dir*)",
+    // (a reader may put `-C <folder>` before them, so they also come with it)
+    ...(worker ? [""] : ["-C * "]).flatMap((p) => [`Bash(git ${p}rev-parse *--git-*)`, `Bash(git ${p}rev-parse *--absolute-git-dir*)`]),
     // `git grep -O<program>` runs that program; `find -exec git ...` runs git
-    "Bash(git grep *-O*)",
-    "Bash(git grep *--op*)",
+    ...(worker ? [""] : ["-C * "]).flatMap((p) => [`Bash(git ${p}grep *-O*)`, `Bash(git ${p}grep *--op*)`]),
     "Bash(find * -exec* git *)",
     "Bash(find * -ok* git *)"
   ];

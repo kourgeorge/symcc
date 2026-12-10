@@ -307,7 +307,7 @@ test('T-1635: a claude -p reader may run git -C <folder> before a read; a write 
   for (const p of [claudePermissions({ kind: 'checker' }), claudePermissions({ kind: 'scout' })]) {
     for (const c of ['git -C /tmp/x diff', 'git -C /tmp/x log', 'git -C /tmp/x status'])
       expect(`${c}: ${p.denied.some(r => bashRuleMatches(r, c))}`).toBe(`${c}: false`)
-    for (const c of ['git -C /tmp/x commit -m m', 'git -C /tmp/x push origin x', 'git -c a.b=c log'])
+    for (const c of ['git -C /tmp/x commit -m m', 'git -C /tmp/x push origin x', 'git -c a.b=c log', 'git -C x grep -Ofoo a', 'git -C x grep --open-files-in-pager=foo a', 'git -C x rev-parse --git-dir', 'git -C x rev-parse --absolute-git-dir'])
       expect(`${c}: ${p.denied.some(r => bashRuleMatches(r, c))}`).toBe(`${c}: true`)
   }
 })

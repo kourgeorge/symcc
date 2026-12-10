@@ -816,7 +816,7 @@ any `git -C` or `git -c`, and git after `env`, `xargs` and such, stay refused. A
 (`git foo` running a `git-foo` program) is not seen there.
 
 A checker or scout run by `claude -p` may run `git -C <folder>` before a read (`git -C /tmp/x diff`), as with the hook
-guard. Each write after `-C` is refused by its own rule (`git -C * commit:*`); `-c`, `--git-dir`, `--work-tree`,
+guard. Each write after `-C` is refused by its own rule (`git -C * commit *` and `git -C * commit`), and so are `grep -O`/`--open-files-in-pager` and `rev-parse --git-dir` after `-C`; `-c`, `--git-dir`, `--work-tree`,
 `--exec-path` and `--config-env` stay refused. These rules match only how a command starts, so a write hidden behind
 more options after `-C` could slip through.
 

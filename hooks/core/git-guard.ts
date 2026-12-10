@@ -599,8 +599,9 @@ const GIT_WRAPPERS = ['env', 'sudo', 'command', 'exec', 'xargs', 'nohup', 'time'
 /**
  * The same deny list as Claude Code rules for every `claude -p` agent (the Node host has no symcc hook; a deny rule
  * beats any allow rule). A worker (`worker` true) is denied what workerBad refuses, as far as a rule that matches how a
- * command starts can say it (WORKER_NODE); anyone else every git command but the reads. Every git call that starts with an option (`git -C`, `git -c`...),
- * git after the usual wrappers, and GIT_ settings at the start stay denied for everyone. Claude Code's rules can't say
+ * command starts can say it (WORKER_NODE); anyone else every git command but the reads. Every git call that starts with an option (`git -c`...) is denied for
+ * everyone; `git -C <folder>` too for a worker, but a reader may use it before a read (each write after it is denied).
+ * Git after the usual wrappers, and GIT_ settings at the start stay denied for everyone. Claude Code's rules can't say
  * "every git command but these", so the owner's git aliases (`aliases`, see gitAliases) are denied by name; an add-on
  * program (`git foo` running git-foo) is not seen.
  */
@@ -616,9 +617,11 @@ export function gitDeniedRules(worker = false, aliases: readonly string[] = []):
     // also with the wrapper's options in between (`watch -n1 git push`)
     ...GIT_WRAPPERS.flatMap(w => [`Bash(${w} git:*)`, `Bash(${w} * git *)`]),
     'Bash(GIT_*)',
-    'Bash(git rev-parse *--git-*)', 'Bash(git rev-parse *--absolute-git-dir*)',
+    // (a reader may put `-C <folder>` before them, so they also come with it)
+    ...(worker ? [''] : ['-C * ']).flatMap(p => [`Bash(git ${p}rev-parse *--git-*)`, `Bash(git ${p}rev-parse *--absolute-git-dir*)`]),
     // `git grep -O<program>` runs that program; `find -exec git ...` runs git
-    'Bash(git grep *-O*)', 'Bash(git grep *--op*)', 'Bash(find * -exec* git *)', 'Bash(find * -ok* git *)',
+    ...(worker ? [''] : ['-C * ']).flatMap(p => [`Bash(git ${p}grep *-O*)`, `Bash(git ${p}grep *--op*)`]),
+    'Bash(find * -exec* git *)', 'Bash(find * -ok* git *)',
   ]
 }
 
