@@ -301,6 +301,15 @@ test('T-496: claude -p deny rules refuse every git write for a worker and a chec
   }
 })
 
+test('T-1635: a claude -p reader may run git -C <folder> before a read; a write after -C and git -c stay refused', () => {
+  for (const p of [claudePermissions({ kind: 'checker' }), claudePermissions({ kind: 'scout' })]) {
+    for (const c of ['git -C /tmp/x diff', 'git -C /tmp/x log', 'git -C /tmp/x status'])
+      expect(`${c}: ${p.denied.some(r => bashRuleMatches(r, c))}`).toBe(`${c}: false`)
+    for (const c of ['git -C /tmp/x commit -m m', 'git -C /tmp/x push origin x', 'git -c a.b=c log'])
+      expect(`${c}: ${p.denied.some(r => bashRuleMatches(r, c))}`).toBe(`${c}: true`)
+  }
+})
+
 test('T-1053, T-1501: a claude -p worker may use git freely; a push to main or forced, moving main, config, stash, worktree and any option or wrapper stay refused', () => {
   const own = ['git commit -m x', 'git merge feat', 'git merge main', 'git merge --no-edit master', 'git merge --no-edit symcc/T-7', 'git merge -X theirs main', 'git merge --squash main', 'git merge main other','git cherry-pick abc', 'git revert HEAD', 'git restore .', 'git reset --hard', 'git add -A', 'git rm a.ts', 'git clean -fd', 'git am p', 'git apply p.diff', 'git bisect start', 'git rebase origin/main', 'git diff main', 'git log main..HEAD', 'git rebase --continue',
     'git branch x', 'git switch -c x', 'git checkout x', 'git tag v1', 'git fetch --tags origin', 'git pull', 'git init', 'git gc', 'git push origin feat', 'git push -u origin feat', 'git rebase -i HEAD~3', 'git bisect run sh check.sh']

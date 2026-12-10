@@ -815,6 +815,11 @@ any `git -C` or `git -c`, and git after `env`, `xargs` and such, stay refused. A
 "every git command but these", so the git aliases set in the agent's folder are refused by name; an add-on
 (`git foo` running a `git-foo` program) is not seen there.
 
+A checker or scout run by `claude -p` may run `git -C <folder>` before a read (`git -C /tmp/x diff`), as with the hook
+guard. Each write after `-C` is refused by its own rule (`git -C * commit:*`); `-c`, `--git-dir`, `--work-tree`,
+`--exec-path` and `--config-env` stay refused. These rules match only how a command starts, so a write hidden behind
+more options after `-C` could slip through.
+
 ## The checker
 
 The `checker` setting is `off` by default. Turn it on with `/symcc-settings checker on` (or tell

@@ -608,10 +608,11 @@ export function gitDeniedRules(worker = false, aliases: readonly string[] = []):
   const subs = [...(worker ? [] : GIT_WRITES), ...aliases.filter(a => /^[\w-]+$/.test(a) && !GIT_ALL.includes(a))]
   return [
     ...[...subs.map(c => `${c}:*`), ...(worker ? WORKER_NODE : [])].map(r => `Bash(git ${r})`),
-    'Bash(git -*)',
+    // a worker: every option before the command; a reader may use `-C <folder>` before a read (each write after it is denied)
+    ...(worker ? ['Bash(git -*)', 'Bash(git -C:*)'] : ['Bash(git --*)', ...[...'abcdefghijklmnopqrstuvwxyzABDEFGHIJKLMNOPQRSTUVWXYZ'].map(l => `Bash(git -${l}*)`), ...subs.flatMap(c => [`Bash(git -C * ${c}:*)`, `Bash(git -C * ${c})`])]),
     // a redirect before the command (`git 2>/dev/null push`, `git >out push`)
     ...['>', '<', '&', ...'0123456789'].map(c => `Bash(git ${c}*)`),
-    ...['-C', '-c', '--git-dir', '--work-tree', '--exec-path', '--config-env'].map(o => `Bash(git ${o}:*)`),
+    ...['-c', '--git-dir', '--work-tree', '--exec-path', '--config-env'].map(o => `Bash(git ${o}:*)`),
     // also with the wrapper's options in between (`watch -n1 git push`)
     ...GIT_WRAPPERS.flatMap(w => [`Bash(${w} git:*)`, `Bash(${w} * git *)`]),
     'Bash(GIT_*)',
