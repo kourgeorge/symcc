@@ -21,6 +21,7 @@
     "copilot",
     "scripts",
     "tests",
+    "video",
     "types/claude.d.ts",
     ".claude-plugin",
     "node_modules",

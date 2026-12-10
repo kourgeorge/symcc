@@ -261,6 +261,22 @@ The big shift is that you no longer have to be the day-to-day manager of every c
 
 The lead runs an organization that can plan, build, and check.
 
+## Why not just run agents in parallel?
+
+You can open five agent chats at once. The hard part is everything around them. Here is what changes with symcc.
+
+| | Agents in parallel, by hand | symcc |
+|---|---|---|
+| Where you talk | One chat per agent; you hop between them | One lead; it hands out the work |
+| Keeping track | In your head, or a notes file | A board with every task, its why and its history |
+| Edits clashing | Agents share one folder and overwrite each other | Each worker has its own folder and branch |
+| Stray changes | Found later in the diff, if at all | Refused: each task lists the files it may change |
+| Checking the work | You read every change | A checker tries to break it, then your tests run |
+| Merging | By hand, with conflicts | A queue merges one tested change at a time |
+| Finding more work | Only what you notice | Scouts look while you are away |
+
+For other ways to run agents in parallel, see [Five ways to run agents in parallel](2026-11-29-five-ways-to-run-agents-in-parallel.md); for how symcc keeps their edits from clashing, see [Parallel agents don't clash](2026-12-02-parallel-agents-dont-clash.md).
+
 ## 8. Why this matters
 
 Adding more coding agents is not enough.
