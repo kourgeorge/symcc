@@ -1,30 +1,25 @@
 import type { SymccTask } from '../../types'
 import { recordLeadUsage } from './lead-usage-file'
-import { isFinished, makeAsk, waitsForFiles, type BoardTask, STATUS_WORD, doneHeading, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, failedOnClash, patchTask, rejectTask, stoppedEntry, stoppedLine, leadAskedLine, waitsForOwner, withTimeline, type TimelineAdd, timelineLineText, intoOf, crossBranchNotes, type Board, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, endedBy, detailsTooLong, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, kindFor, isAnswered, askMoreTask, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText } from '../board'
+import { type BoardTask, STATUS_WORD, doneHeading, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, timelineLineText, intoOf, crossBranchNotes, type Board, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, detailsTooLong, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, kindFor, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText } from '../board'
 import { testsOf, testsLine } from '../core/run-tests'
 import { scoutMemoryFile, linkTaskToScoutRun, knownScouts, isKnownScout, loadScoutRunHistory } from './scouts'
 import { scoutFindingsFor, leadScouts } from './scout-edit'
 import { checkerReportOf } from '../core/task-sections'
 import { sizeSegs } from '../core/page-header'
 import { archivedText, bringBackArchived, findArchived, readArchiveFile } from './archive'
-import { workspaceNow, plainTask, changeNeedsProject, noProjectText, repoOf, taskGitReady, setupGit, homeBranch, projectNames, projectGone } from './git'
+import { changeNeedsProject, repoOf, setupGit, homeBranch, projectNames } from './git'
 import { loadRoles, leadRoles } from './roles'
-import { workflowOf, workflowOfKind, WORKFLOW_NAMES, WORKFLOWS } from '../core/workflows'
+import { workflowOfKind, WORKFLOW_NAMES, WORKFLOWS } from '../core/workflows'
 import { leadKinds } from './kinds'
-import { S, agentsBusy, heard, starting, hasWorker } from './state'
+import { S, heard, hasWorker } from './state'
 import { type Host } from '../host'
 import { load, change, now, path } from './store'
 import { statsHtml, openCommands } from '../core/stats-html'
 import { boardHtml } from '../core/board-html'
 import { doctor } from './doctor'
 import { playable } from './voice'
-import { pump, startNow, checkingNow, CHECKING_TEXT, mergingNow, MERGING_TEXT } from './workers'
-import { stopAsked } from './limits'
-import { fullAnswer } from './finish'
-import { approve, mergeWaiting } from './approve'
-import { stopWorker, unclaimIfQueued } from './board-mode'
-import { haltChecker } from './checker'
-import { isProjectName } from '../board'
+import { pump } from './workers'
+import { approve } from './approve'
 import { questionTool } from './questions'
 import { markMerged } from './merged'
 import { publish, statusView } from './lead'
@@ -33,15 +28,14 @@ import { tasksListText } from '../core/task-list'
 import { clean, joinWords } from '../core/text'
 import { MODES, NOTIFY_CHOICES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES } from '../core/board-file'
 import { folderName } from '../core/banner'
-import { canPause, pauseRefusal, canAsk, askRefusal } from '../core/task-actions'
 import { liveStatusText } from '../core/live-text'
 import { chatTasksText, chatStatusText, chatTaskText } from '../core/chat-text'
 import { ORG_MEM_MAX_LINES, TOPIC_MAX_CHARS } from '../core/org-mem'
-import { canRunNow, runNowLine, runNowPlanText, runNowQuestion, runNowRefusal, runNowShares, runNowWaits } from '../core/run-now'
 import { type In, str, taskOrThrow } from './tool-args'
-import { leadLine, priorityIn, kindIn, projectIn, changeTool, dropTool } from './change-tool'
+import { priorityIn, kindIn, projectIn, changeTool, dropTool } from './change-tool'
 import { REVIEW_ADD_REMINDER } from './manual'
 import { SOUND_SET_GONE, unknownSetting, saveSettings } from './settings-save'
+import { retryTool, askTool, pauseTool, resumeTool, rejectTool, runNowTool } from './task-tools'
 
 /** T-717: how the lead keeps org-mem's topics tidy (in the orgmem tool's description and the lead's guide). */
 export const TOPIC_RULES = 'reuse an existing topic when it fits (a new one only when nothing fits); keep about 6-10 topics; split a topic past ~15 notes, and merge one with only 1-2 notes into a close one; a topic disappears when its last note goes.'
@@ -245,6 +239,7 @@ export async function openInBrowser($: Host, file: string): Promise<boolean> {
 
 export { type In, str, list, taskOrThrow } from './tool-args'
 export { allowAskedFiles, refuseAskedFiles } from './change-tool'
+export { runNowTool } from './task-tools'
 
 /** The lead's tools that act on one task. */
 const TASK_TOOLS = ['change', 'approve', 'reject', 'retry', 'ask', 'drop', 'merged', 'pause', 'resume', 'run']
@@ -367,99 +362,25 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
     }
     case 'change':
       return changeTool($, id, a)
-    case 'retry': {
-      const t = await taskOrThrow($, id)
-      if (t.status === 'doing') return `${t.id} is already running`
-      if (t.status === 'done') return `${t.id} is already done`
-      if (mergingNow(t.id)) return MERGING_TEXT(t.id)
-      if (checkingNow(t.id)) return `${CHECKING_TEXT(t.id)}; retry it again when that ends`
-      // Finished work that waited only for the owner's files: just the merge runs again, no worker.
-      if (waitsForFiles(t)) return mergeWaiting($, t.id)
-      // Its automatic retries start over; if it last failed on a clash, the new worker merges main first.
-      // T-703: so does one a change, pause or the backlog moved on from such a failure (it kept merge_main).
-      const clashed = failedOnClash(t) || (t.status !== 'failed' && !!t.merge_main)
-      const fromDropped = t.status === 'dropped'
-      await change($, x => {
-        const cur = find(x, t.id)
-        const timeline = fromDropped && cur ? withTimeline(cur.timeline, now(), ['retried', 'brought back from dropped']) : undefined
-        return patchTask(x, t.id, { status: 'todo', note: fromDropped ? 'brought back from dropped; queued' : 'queued', test_tries: 0, merge_main: clashed || undefined, ...(timeline ? { timeline } : {}) }, now())
-      })
-      void pump($)
-      return fromDropped ? `${t.id} brought back from dropped and queued` : `${t.id} queued${clashed ? '; its new worker merges the latest main first' : ''}`
-    }
-    case 'ask': {
-      const t = await taskOrThrow($, id)
-      if (isFinished(t)) throw new Error(`${t.id} is ${t.status}; retry it first if it needs more work`)
-      if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
-      if (t.status === 'waiting' && t.ask && t.ask.by !== 'lead') {
-        const open = t.ask.text.length > 150 ? `${t.ask.text.slice(0, 150)}…` : t.ask.text
-        throw new Error(`${t.id} already waits for the owner on: ${open}. Ask the owner about that one in the chat (header ${t.id}), or add your words with change add_details.`)
-      }
-      if (!canAsk(t)) throw new Error(askRefusal(t))
-      if (checkingNow(t.id)) stopAsked.set(t.id, 'sent to the owner')
-      let queued = false
-      if (!checkingNow(t.id) && t.status === 'doing') queued = await stopWorker($, t.id, 'waiting for the owner')
-      const asked = t.status === 'doing' && !checkingNow(t.id) && !queued
-      // T-732: a to-do task asked about gets a line too, so the stats count the wait as waiting for the owner
-      const askedLine = leadAskedLine(str(a.question) ?? '')
-      const stopped = stoppedEntry(t, 'the lead asked the owner a question')
-      const line: TimelineAdd | null = asked ? leadLine([stopped[0], stoppedLine(t, askedLine), stopped[2]]) : t.status === 'todo' || queued ? ['asked', askedLine, { by: 'lead' }] : null
-      await change($, x0 => { const x = unclaimIfQueued(x0, t.id, queued); return patchTask(x, t.id, { status: 'waiting', ask: makeAsk('lead', (str(a.question) ?? '').slice(0, 1000), now()), note: 'waiting for you', ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}), ...(queued ? {} : endedBy(find(x, t.id), now(), 'stopped', 'the lead asked the owner a question')) }, now()) })
-      await haltChecker($, t.id, 'the task was sent to the owner')
-      return `${t.id} now waits for the owner`
-    }
+    case 'retry':
+      return retryTool($, id)
+    case 'ask':
+      return askTool($, id, a)
     case 'drop':
       return dropTool($, id, a)
     case 'merged':
       // the board's button says it is the owner; the lead's tool call is the lead
       return markMerged($, id, a.by === 'the owner' ? 'the owner' : 'the lead')
-    case 'pause': {
-      const t = await taskOrThrow($, id)
-      if (mergingNow(t.id)) return MERGING_TEXT(t.id)
-      const checking = checkingNow(t.id)
-      if (!checking && !canPause(t)) return pauseRefusal(t)
-      const reason = str(a.reason)
-      const paused = `paused${reason ? `: ${reason}` : ''}`
-      if (checking) {
-        stopAsked.set(t.id, 'paused')
-        await change($, x => patchTask(x, t.id, { status: 'paused', note: paused, ...endedBy(find(x, t.id), now(), 'stopped', paused) }, now()))
-        await haltChecker($, t.id, 'the task was paused')
-        return `${t.id} paused; ${CHECKING_TEXT(t.id)}, so that stops before the merge (if the merge already happened, it is done); ${S.N.name} resume ${t.id} continues it`
-      }
-      const wasDoing = t.status === 'doing'
-      const queued = wasDoing ? await stopWorker($, t.id, reason ?? 'the lead paused this task') : false
-      // T-737: a to-do task's pause gets its own line too ("paused: <reason>"), so the stats can tell an owner-wait pause
-      const line: TimelineAdd | null = wasDoing && !queued ? stoppedEntry(t, paused) : t.status === 'todo' || queued ? ['stopped', paused, waitsForOwner(paused) ? { owner: true } : {}] : null
-      await change($, x0 => { const x = unclaimIfQueued(x0, t.id, queued); return patchTask(x, t.id, { status: 'paused', note: paused, ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}), ...(queued ? {} : endedBy(find(x, t.id), now(), 'stopped', paused)) }, now()) })
-      void pump($)
-      return `${t.id} paused${wasDoing && !queued ? ' (its worker was stopped)' : ''}; ${S.N.name} resume ${t.id} continues it`
-    }
-    case 'resume': {
-      const t = await taskOrThrow($, id)
-      if (t.status !== 'paused') return `${t.id} is not paused (it is ${t.status})`
-      await change($, x => patchTask(x, t.id, { status: 'todo', note: 'resumed', timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), ['resumed', 'resumed after a pause']) }, now()))
-      void pump($)
-      return `${t.id} resumed`
-    }
+    case 'pause':
+      return pauseTool($, id, a)
+    case 'resume':
+      return resumeTool($, id)
     case 'run':
       return runNowTool($, id, a.anyway === true)
     case 'approve':
       return approve($, id, a.keep_note === true)
-    case 'reject': {
-      const reason = str(a.reason) ?? ''
-      const t = await taskOrThrow($, id)
-      if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
-      // An answered investigation: Ask more. The reason is the follow-up question; a fresh try gets it and the earlier answer.
-      if (isAnswered(t)) {
-        const full = await fullAnswer($, t)
-        await change($, x => askMoreTask(x, id, reason, full.text, full.file, now()))
-        void pump($)
-        return `${t.id} asked more: back to "todo"; a fresh try gets the follow-up question and the earlier answer`
-      }
-      await change($, x => rejectTask(x, id, reason, now()))
-      void pump($)
-      return `${find(await load($), id)?.id ?? id} rejected: back to "todo"; a fresh worker picks it up with the reason`
-    }
+    case 'reject':
+      return rejectTool($, id, a)
     case 'scouts':
       return leadScouts($, a)
     // A change (any action but list) is published, so a board that draws roles and task types from the view (OpenCode's) shows it.
@@ -488,49 +409,4 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       return doctor($, a.fix === undefined || a.fix === null || a.fix === '' ? '' : `fix ${Array.isArray(a.fix) ? a.fix.join(' ') : String(a.fix)}`)
   }
   throw new Error(`unknown tool ${name}`)
-}
-
-/**
- * T-954: Run now (the lead's run tool, the task pages' Run now, /<name>-task T-5 run [anyway]): the to-do task `id`'s worker starts at once, past max_parallel and a paused board.
- * A task that waits on unfinished tasks only starts with `anyway` (the owner's "Start anyway"); else the reply is the
- * question and nothing changes. Only in the window that drives the board, and never in plan mode.
- */
-export async function runNowTool($: Host, id: string, anyway: boolean): Promise<string> {
-  const t = await taskOrThrow($, id)
-  if (!canRunNow(t)) return runNowRefusal(t)
-  if (mergingNow(t.id)) return MERGING_TEXT(t.id)
-  if (checkingNow(t.id)) return `${CHECKING_TEXT(t.id)}; run it now again when that ends`
-  if (!S.driving) return `${t.id} didn't start: another window drives this board${S.driver?.name ? `: "${S.driver.name}"` : ''}, so run it now from there`
-  // plan mode: nothing starts, not even a run now (T-964); the task is left as it is (a backlog one stays there)
-  if (inPlan(S.plan)) return runNowPlanText(t.id)
-  const b = await load($)
-  const waits = runNowWaits(b, t)
-  if (waits.length && !anyway) return `${runNowQuestion(t.id, waits)} Nothing started. To start it without waiting: ${S.N.name} run with anyway: true (the owner: /${S.N.name}-task ${t.id} run anyway).`
-  if (workspaceNow() && !isProjectName(t.project ?? '') && workflowOf(t).end === 'merge') return `${noProjectText({ ...b, tasks: [t] })}; nothing started`
-  if (projectGone(t)) return `${t.id} didn't start: ${projectGone(t)}`
-  if (S.gitState === 'no-git' || (!plainTask(t) && !(await taskGitReady($, b, t)))) return `${t.id} didn't start: git isn't set up ${t.project ? `in ${t.project}` : 'here'} yet`
-  const busy = agentsBusy()
-  const over = busy >= b.max_parallel ? { busy, max: b.max_parallel } : undefined
-  const paused = modeOf(b) === 'paused'
-  await change($, x => {
-    const cur = find(x, t.id)
-    if (!cur || !canRunNow(cur)) return x
-    return patchTask(x, t.id, { note: 'started now by the owner' }, now())
-  })
-  const line = runNowLine({ waits: anyway ? waits : [], ...(over ? { over } : {}), paused })
-  const claimed = await startNow($, t.id, line)
-  const after = claimed ? undefined : find(await load($), t.id)
-  // its start failed outright (startNow failed the task): say so, not "it starts when there is room"
-  if (after?.status === 'failed') return `${t.id} failed: ${after.note ?? "couldn't start"}`
-  // another start (e.g. a second Run now at the same moment) has it: it is starting or running
-  const started = claimed || after?.status === 'doing' || starting.has(t.id) || hasWorker(t.id)
-  if (!started) return `${t.id} is to do now but couldn't start at once${paused ? ' (the board is paused)' : ''}; ${paused ? `${S.N.name} run ${t.id} again tries once more` : 'it starts when there is room'}`
-  const shares = runNowShares((await load($)).tasks, t)
-  return [
-    `${t.id} started now`,
-    anyway && waits.length ? ` without waiting for ${waits.map(w => w.id).join(', ')}` : '',
-    over ? `; it runs one over the limit (${busy + 1}/${b.max_parallel} agents busy), and nothing else starts until the count is back under` : '',
-    paused ? '; the board stays paused: only this task runs' : '',
-    shares.length ? `; note: it shares files with ${shares.join(', ')} (running)` : '',
-  ].join('')
 }
