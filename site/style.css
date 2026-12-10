@@ -391,3 +391,97 @@ main.post :not(pre) > code { padding: .1em .35em; border-radius: 4px; background
   main.post h1 { font-size: 1.9rem; }
   main.post figure { padding: .6rem; }
 }
+
+/* ---------- T-1625: the home page in the "Factory floor" look (dark only): charcoal, condensed capitals, thin-line icons,
+   red only for problems, green only for fixes. Scoped to body.home, so the blog and doc pages keep their design. ---------- */
+body.home {
+  --bg: #1d1f22; --soft: #26292d; --line: #3a3e44; --fg: #e9eaec; --dim: #9aa1ab; --link: #4fd18b; --accent: #4fd18b;
+  --term: #15171a; --red: #ff5d5d; --green: #4fd18b;
+  --cond: "Barlow Condensed", "Oswald", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  background: var(--bg);
+}
+body.home header.site { background: var(--bg); }
+body.home header.site .brand { font: 700 1.6rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--fg); }
+body.home header.site nav a { color: var(--dim); }
+body.home header.site nav a:hover { color: var(--fg); text-decoration: none; }
+body.home h1, body.home h2, body.home h3 { font-family: var(--cond); text-transform: uppercase; letter-spacing: .04em; line-height: 1.05; }
+body.home main.home h2 { font-size: clamp(2rem, 5vw, 2.9rem); font-weight: 700; text-align: left; margin: 0 0 1rem; padding-top: 1rem; }
+body.home main.home > section { border-top: 1px solid var(--line); padding-top: 2.5rem; margin-bottom: 0; padding-bottom: 2.5rem; }
+body.home main.home > section.hero { border-top: 0; }
+body.home main.home > section > p, body.home .links, body.home .faq { margin-left: 0; margin-right: 0; }
+body.home .hint, body.home .demo-note { text-align: left; }
+body.home .demo-note { margin-left: 0; }
+body.home .hero { text-align: center; padding-top: 3rem; }
+body.home .hero h1 { font-size: clamp(2.9rem, 9vw, 5.75rem); font-weight: 700; letter-spacing: .03em; margin: .3em 0 .3em; }
+body.home .hero .lead { color: #cfd2d6; font-size: 1.15rem; }
+body.home .eyebrow { font: 500 .75rem ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+body.home .button { background: var(--green); color: var(--bg); border: 1.5px solid var(--green); border-radius: 3px; font: 700 1.05rem var(--cond); letter-spacing: .1em; text-transform: uppercase; }
+body.home .button.ghost { background: none; color: var(--green); }
+body.home pre, body.home code { background: #121315; }
+body.home code { border: 0; }
+body.home .card pre { background: #121315; }
+
+/* the pipeline strip: lights up once, in CSS */
+.pipe { display: flex; align-items: flex-start; margin: 2.5rem auto .5rem; max-width: 62rem; text-align: center; }
+.stage { flex: 1 1 0; min-width: 0; position: relative; opacity: 0; animation: pin .5s forwards; }
+.stage .ring { width: 4.5rem; height: 4.5rem; margin: 0 auto .6rem; border: 1.5px solid var(--dim); border-radius: 50%; display: grid; place-items: center; background: var(--soft); animation: pring .6s forwards; }
+.stage svg { width: 2rem; height: 2rem; stroke: var(--fg); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.stage b { display: block; font: 600 1.1rem var(--cond); letter-spacing: .1em; text-transform: uppercase; }
+.stage small { display: block; color: var(--dim); font-size: .78rem; line-height: 1.35; padding: 0 .4rem; }
+.stage:not(:last-child)::after { content: ""; position: absolute; top: 2.25rem; left: calc(50% + 2.5rem); right: calc(-50% + 2.5rem); height: 2px; background-color: var(--line); background-image: linear-gradient(var(--green), var(--green)); background-repeat: no-repeat; background-size: 0 100%; animation: pwire .5s forwards; }
+.stage:nth-child(1) { animation-delay: .2s; } .stage:nth-child(1)::after { animation-delay: .9s; } .stage:nth-child(1) .ring { animation-delay: .3s; }
+.stage:nth-child(2) { animation-delay: 1.2s; } .stage:nth-child(2)::after { animation-delay: 1.9s; } .stage:nth-child(2) .ring { animation-delay: 1.3s; }
+.stage:nth-child(3) { animation-delay: 2.2s; } .stage:nth-child(3)::after { animation-delay: 2.9s; } .stage:nth-child(3) .ring { animation-delay: 2.3s; }
+.stage:nth-child(4) { animation-delay: 3.2s; } .stage:nth-child(4)::after { animation-delay: 3.9s; } .stage:nth-child(4) .ring { animation-delay: 3.3s; }
+.stage:nth-child(5) { animation-delay: 4.2s; } .stage:nth-child(5) .ring { animation-delay: 4.3s; }
+.stage.fail .ring { animation-name: pringred; animation-duration: 1.8s; }
+@keyframes pin { to { opacity: 1; } }
+@keyframes pwire { to { background-size: 100% 100%; } }
+@keyframes pring { to { border-color: var(--green); box-shadow: 0 0 0 4px rgba(79, 209, 139, .12); } }
+@keyframes pringred { 0% { border-color: var(--dim); } 40%, 70% { border-color: var(--red); box-shadow: 0 0 0 4px rgba(255, 93, 93, .15); } 100% { border-color: var(--green); box-shadow: 0 0 0 4px rgba(79, 209, 139, .12); } }
+.sendback { font: 500 .8rem ui-monospace, Menlo, monospace; color: var(--red); text-align: center; margin: .5rem auto 0; opacity: 0; animation: pin .5s 2.6s forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .stage, .stage .ring, .stage::after, .sendback { animation-duration: .01s !important; animation-delay: 0s !important; }
+}
+
+/* the demo, in the dark look */
+body.home .demo-tabs label { font-family: var(--cond); font-size: 1.05rem; letter-spacing: .08em; text-transform: uppercase; border-radius: 3px; }
+body.home #v-chat:checked ~ .demo-tabs [for=v-chat], body.home #v-live:checked ~ .demo-tabs [for=v-live],
+body.home #v-task:checked ~ .demo-tabs [for=v-task], body.home #v-scouts:checked ~ .demo-tabs [for=v-scouts] { border-color: var(--green); background: var(--soft); }
+body.home .win { border-radius: 4px; box-shadow: none; }
+body.home .win-bar { background: var(--soft); }
+body.home .chat .you, body.home .prompt { border-color: var(--line); }
+
+/* boxes: steps, cards, numbers */
+body.home .steps li, body.home .card, body.home .bignums li { border-radius: 4px; background: var(--soft); }
+body.home .steps li::before { color: var(--green); font-size: .85rem; }
+body.home .steps b, body.home .card summary b { font-family: var(--cond); font-size: 1.3rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; }
+body.home .card summary .icon { width: 2.6rem; height: 2.6rem; border: 1.5px solid var(--green); border-radius: 50%; display: grid; place-items: center; font-size: 1rem; color: var(--green); margin-bottom: .4rem; }
+body.home .card[open] { border-color: var(--green); }
+body.home .bignums strong { font-family: var(--cond); font-size: 2.6rem; color: var(--green); font-weight: 700; }
+body.home .final { border-radius: 4px; background: var(--soft); }
+body.home .final h2 { text-align: center; }
+
+/* comparison: red for the by-hand column (a problem), green for symcc (the fix) */
+body.home .compare th, body.home .compare td { border: 0; border-top: 1px solid var(--line); }
+body.home .compare thead th { font: 600 1.15rem var(--cond); letter-spacing: .06em; text-transform: uppercase; border-top: 0; }
+body.home .compare thead th:nth-child(2) { color: var(--red); border-bottom: 3px solid var(--red); }
+body.home .compare thead th:nth-child(3) { color: var(--green); border-bottom: 3px solid var(--green); }
+body.home .compare td:nth-child(2)::before { content: "✕ "; color: var(--red); }
+body.home .compare td:nth-child(3)::before { content: "✓ "; color: var(--green); }
+body.home .compare td:last-child { color: var(--fg); }
+body.home .compare tbody th { font: 500 .75rem ui-monospace, Menlo, monospace; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+
+@media (max-width: 760px) {
+  body.home header.site nav { gap: .25rem .8rem; font-size: .9rem; }
+  .pipe { flex-direction: column; gap: .5rem; }
+  .stage { display: flex; align-items: center; gap: .9rem; text-align: left; width: 100%; }
+  .stage .ring { margin: 0; flex: none; width: 3.8rem; height: 3.8rem; }
+  .stage:not(:last-child)::after { display: none; }
+  .stage .st { flex: 1; min-width: 0; }
+  body.home main.home { padding-left: 16px; padding-right: 16px; }
+  body.home .bignums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.home .bignums strong { font-size: 2rem; overflow-wrap: anywhere; }
+  body.home .card summary { min-width: 0; }
+  body.home header.site { padding-left: 16px; padding-right: 16px; }
+}
