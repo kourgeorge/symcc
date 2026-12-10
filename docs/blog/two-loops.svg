@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 392" role="img" aria-label="Two loops, joined, drawn as two lanes. The operational loop improves the product: a task comes from you or a scout, a worker builds it in its own copy, the checker and the tests check it, and it merges. The organizational learning loop improves the organization: it observes the task history, states a hypothesis with a prediction, makes a change only after your yes, and measures it to keep it or undo it. The history of every run flows down from the first loop into the second, and better roles, scouts and notes flow back up into the first.">
+<title>Two loops: the operational loop and the organizational learning loop</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#8b9bb4"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; }
+.lt { font-size: 16px; font-weight: 700; fill: #7fd1b9; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.y { font-size: 14px; font-weight: 700; fill: #7fd1b9; }
+.lane { fill: #25272b; stroke: #34373d; stroke-width: 1.5; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.l { fill: none; stroke: #8b9bb4; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="390" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<!-- lane 1: operational loop -->
+<rect class="lane" x="20" y="20" width="700" height="140" rx="14"/>
+<text x="36" y="50"><tspan class="lt">Operational loop</tspan><tspan class="g" dx="12">improves the product</tspan></text>
+<rect class="b" x="36" y="66" width="150" height="76" rx="12"/>
+<text x="111" y="98" text-anchor="middle" class="t">Task</text>
+<text x="111" y="120" text-anchor="middle" class="s">from you or a scout</text>
+<rect class="b" x="210" y="66" width="150" height="76" rx="12"/>
+<text x="285" y="98" text-anchor="middle" class="t">Build</text>
+<text x="285" y="120" text-anchor="middle" class="s">a worker, own copy</text>
+<rect class="b" x="384" y="66" width="150" height="76" rx="12"/>
+<text x="459" y="98" text-anchor="middle" class="t">Check and test</text>
+<text x="459" y="120" text-anchor="middle" class="s">checker and tests</text>
+<rect class="b" x="558" y="66" width="150" height="76" rx="12"/>
+<text x="633" y="98" text-anchor="middle" class="t">Merge</text>
+<text x="633" y="120" text-anchor="middle" class="s">the change counts</text>
+<path class="l" d="M186 104 H207" marker-end="url(#a)"/>
+<path class="l" d="M360 104 H381" marker-end="url(#a)"/>
+<path class="l" d="M534 104 H555" marker-end="url(#a)"/>
+
+<!-- between the lanes -->
+<path class="l" d="M120 162 V225" marker-end="url(#a)"/>
+<text x="132" y="200" class="y">the history of every run</text>
+<path class="l" d="M490 228 V165" marker-end="url(#a)"/>
+<text x="502" y="200" class="y">better roles, scouts, notes</text>
+
+<!-- lane 2: organizational learning loop -->
+<rect class="lane" x="20" y="230" width="700" height="142" rx="14"/>
+<text x="36" y="260"><tspan class="lt">Organizational learning loop</tspan><tspan class="g" dx="12">improves the organization</tspan></text>
+<rect class="b" x="36" y="278" width="150" height="76" rx="12"/>
+<text x="111" y="310" text-anchor="middle" class="t">Observe</text>
+<text x="111" y="332" text-anchor="middle" class="s">the task history</text>
+<rect class="b" x="210" y="278" width="150" height="76" rx="12"/>
+<text x="285" y="310" text-anchor="middle" class="t">Hypothesis</text>
+<text x="285" y="332" text-anchor="middle" class="s">with a prediction</text>
+<rect class="b" x="384" y="278" width="150" height="76" rx="12"/>
+<text x="459" y="310" text-anchor="middle" class="t">Change</text>
+<text x="459" y="332" text-anchor="middle" class="s">after your yes</text>
+<rect class="b" x="558" y="278" width="150" height="76" rx="12"/>
+<text x="633" y="310" text-anchor="middle" class="t">Measure</text>
+<text x="633" y="332" text-anchor="middle" class="s">keep it or undo it</text>
+<path class="l" d="M186 316 H207" marker-end="url(#a)"/>
+<path class="l" d="M360 316 H381" marker-end="url(#a)"/>
+<path class="l" d="M534 316 H555" marker-end="url(#a)"/>
+</svg>
