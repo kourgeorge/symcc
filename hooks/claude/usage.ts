@@ -25,7 +25,9 @@ export function turnEnd(e: { reason: TurnEnd['reason']; refusal?: TurnEnd['refus
   const agentId = e.agentId
   const stop = background?.length && agentId ? { stopBackground: () => stopBackground(agentId) } : {}
   // T-1613: on an error the session's own error text (its error message, else its last text) goes with the end, so the lead can tell a login or provider problem from a context limit
-  const said = e.reason === 'error' ? errorSaid(e.error) || String(e.answer ?? '').trim() : ''
+  // T-1615: the last text counts only when it looks like a session error line, not the agent's own progress words
+  const last = String(e.answer ?? '').trim()
+  const said = e.reason === 'error' ? errorSaid(e.error) || (/API Error|Please run \/login|authentication_failed|"error"\s*:/i.test(last) ? last : '') : ''
   return { reason: e.reason, ...(said ? { error: said } : {}), ...(e.reason === 'refusal' ? { refusal: e.refusal } : {}), ...(background ? { background } : {}), ...stop }
 }
 

@@ -38,7 +38,9 @@ export function failedHow(t: Failed): FailedHow {
  * likely fail the same way until the owner fixes it. A plain rate limit or a context limit is not one.
  */
 export function isUsageLimit(error: string | null | undefined): boolean {
-  return /\busage limits?\b|\bquotas?\b|\binsufficient (?:credits?|balance|funds|quota)\b|\bcredit balance\b|\b(?:out of|more|enough|no|add) credits?\b|\bcredits? (?:exhausted|depleted|used up|ran out)\b|\bbilling\b|\bpayment required\b|\bconnect a provider\b|\bsubscribe\b|\bplan limits?\b|\bspending limits?\b|\bspend limits?\b|\bmonthly limits?\b|\/login\b|\bauthentication[_ ]failed\b|\bpermission[_ ]?denied\b|\binvalid api key\b|\bunauthorized\b|\b(?:40[13]\b.*\berror|error\b.*\b40[13]\b)/i.test(String(error ?? ''))
+  // T-1615: a worker's ordinary words ("fix the permission denied error", "the 401 error handling", "add a subscribe
+  // button") must not match: the login and permission words count only next to "API Error" / "Error:" or as a status.
+  return /\busage limits?\b|\bquota (?:exceeded|reached|limit)\b|\bexceeded .{0,20}\bquota\b|\binsufficient (?:credits?|balance|funds|quota)\b|\bcredit balance\b|\b(?:out of|more|enough|no|add) credits?\b|\bcredits? (?:exhausted|depleted|used up|ran out)\b|\bbilling\b.{0,20}\b(?:limit|error|required|details)\b|\bpayment required\b|\bconnect a provider\b|\bsubscribe to (?:a |the |our )?(?:paid |pro |max )?plan\b|\bplan limits?\b|\bspending limits?\b|\bspend limits?\b|\bmonthly limits?\b|\brun \/login\b|\bauthentication[_ ]failed\b|\b(?:api error|error:).{0,80}\bpermission[_ ]?denied|\bPermissionDeniedError\b|\binvalid api key\b|\b(?:api error|error:?)\s*(?:\d{3}\s*)?unauthorized\b|\bapi error:?\s*40[13]\b|\b(?:http|status)(?: code)?:? 40[13]\b/i.test(String(error ?? ''))
 }
 
 /** The note of a try whose worker ended its turn while the host saw a background command of it still running (TurnEnd.background). */
