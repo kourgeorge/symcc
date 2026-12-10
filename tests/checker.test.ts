@@ -2107,6 +2107,31 @@ test('T-1610: after Keep fixing the next single send-back retries on its own; 2 
   expect(t3.status).toBe('waiting')
 })
 
+test('T-1629: a send-back, a restart, a failed-tests retry, then a send-back: an automatic retry (only the tries since the restart count)', async () => {
+  const w = world()
+  const timeline = [
+    { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 },
+    { at: ISO, kind: 'tests' as const, text: 'try 2: tests failed', try: 2 },
+  ]
+  await saveBoard(w.$, boardWith(true, { attempts: 3, test_tries: 1, timeline: timeline as never }))
+  const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
+  expect(t.status).toBe('todo')
+  expect(t.ask).toBe(undefined as never)
+  expect(t.test_tries).toBe(2)
+})
+
+test('T-1629: two send-backs in a row with a timeout or conflict retry between them since the restart still ask once both count', async () => {
+  const w = world()
+  const timeline = [
+    { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 },
+    { at: ISO, kind: 'checker-problems' as const, text: 'try 2: checker found problems: src/a.ts:2 old', try: 2 },
+  ]
+  await saveBoard(w.$, boardWith(true, { attempts: 3, test_tries: 2, timeline: timeline as never }))
+  const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
+  expect(t.status).toBe('waiting')
+  expect(t.ask!.options).toEqual(['Merge as is', 'Keep fixing', 'Drop'])
+})
+
 test('T-996: answering Drop to that question drops the task', async () => {
   const w = world()
   const prior = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
