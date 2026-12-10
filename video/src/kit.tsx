@@ -342,11 +342,10 @@ export const Heading: React.FC<{ text: string }> = ({ text }) => {
  * The narration as subtitles. Each sentence shows in turn, with time shared
  * out by its length.
  */
-export const Subtitles: React.FC<{ text: string; seconds: number }> = ({ text, seconds }) => {
+export const Subtitles: React.FC<{ text: string; start: number; clip: number }> = ({ text, start, clip }) => {
   const sec = useSec();
   const sentences = text.split(/(?<=[.!?])\s+/);
-  const start = 0.6;
-  const end = seconds - 0.4;
+  const end = start + clip;
   const total = sentences.reduce((n, s) => n + s.length, 0);
   let at = start;
   let shown = "";
@@ -390,12 +389,13 @@ export const Subtitles: React.FC<{ text: string; seconds: number }> = ({ text, s
 export const SceneFrame: React.FC<{
   heading: string;
   narration: string;
-  seconds: number;
+  start: number;
+  clip: number;
   children: React.ReactNode;
-}> = ({ heading, narration, seconds, children }) => (
+}> = ({ heading, narration, start, clip, children }) => (
   <AbsoluteFill style={{ background: BG }}>
     <Heading text={heading} />
     {children}
-    <Subtitles text={narration} seconds={seconds} />
+    <Subtitles text={narration} start={start} clip={clip} />
   </AbsoluteFill>
 );

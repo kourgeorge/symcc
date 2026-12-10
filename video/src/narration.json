@@ -1,0 +1,55 @@
+{
+  "voice": "en-US-AndrewNeural",
+  "scenes": [
+    {
+      "id": "one-agent",
+      "text": "You ask a coding agent for a change. It works, and you wait. You watch every step, and you check everything it writes. One agent does one thing at a time.",
+      "clip": 9.14
+    },
+    {
+      "id": "more-agents-clash",
+      "text": "So you start more agents. Now they work at once, but in the same files. One changes a file while another is still editing it. Their work collides, and you have to sort it out.",
+      "clip": 10.39
+    },
+    {
+      "id": "factory-idea",
+      "text": "A factory solves this. Work moves through stations, and each station has one job. Agents do the work. Fixed checks decide what gets through. People step in only when it matters. symcc runs your agents like this.",
+      "clip": 13.54
+    },
+    {
+      "id": "roles",
+      "text": "Every agent in symcc has a role. You talk to one lead. It turns your words into tasks on a board. Workers build the tasks, each with a role like tester, docs or security. A checker tries to break each change. Scouts look for new work.",
+      "clip": 15.31
+    },
+    {
+      "id": "pipeline",
+      "text": "Each task takes the same road. A worker builds it in its own copy of the code, with a list of files it may change. symcc checks the files. The checker tries to break it. Your tests run. Only then does it merge. If the checker finds a problem, a new try fixes it.",
+      "clip": 16.82
+    },
+    {
+      "id": "you-stay-in-charge",
+      "text": "You stay in charge. Routine work stays quiet. When a worker needs a real decision, it asks. The task waits, and the question shows on the board. You answer there or in the chat, and the work goes on.",
+      "clip": 12.05
+    },
+    {
+      "id": "org-mem",
+      "text": "A new agent starts fresh. It knows nothing the last one learned. So agents suggest short notes about the project. The lead keeps the useful ones. Every new agent reads them before it starts. We call this organizational memory.",
+      "clip": 13.82
+    },
+    {
+      "id": "proactive",
+      "text": "You don't have to find every problem yourself. Scouts run on a timer. They look for bugs, missing tests and old packages, even while you are away. They only read. What they find goes to the lead, who turns it into tasks.",
+      "clip": 13.25
+    },
+    {
+      "id": "improves-itself",
+      "text": "Some problems are not in the code. They are in how the agents work together. symcc runs a reflection scout once a day. It reads the task history and finds patterns. It suggests one small change, with a number to measure. You say yes or no. Each role's checklist gets better the same way, one line at a time.",
+      "clip": 18.65
+    },
+    {
+      "id": "all-together",
+      "text": "Put it all together. Roles. One road for every change. Questions only when they matter. Memory that is kept. Scouts that find work. And an organization that improves itself. It is the same model. Organized, it does far more.",
+      "clip": 15.05
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import React from "react";
 import { Icon } from "./icons";
+import narration from "./narration.json";
 import {
   At,
   Box,
@@ -515,97 +516,89 @@ export type SceneDef = {
   id: string;
   heading: string;
   narration: string;
+  clip: number;
   seconds: number;
   Body: React.FC;
 };
 
-export const SCENES: SceneDef[] = [
+const SCRIPT: Omit<SceneDef, "narration" | "clip">[] = [
   {
     id: "one-agent",
     heading: "ONE AGENT. ONE CHAT.",
-    narration:
-      "You ask a coding agent for a change. It works, and you wait. You watch every step, and you check everything it writes. One agent does one thing at a time.",
     seconds: 12,
     Body: Scene1,
   },
   {
     id: "more-agents-clash",
     heading: "SO ADD MORE AGENTS.",
-    narration:
-      "So you start more agents. Now they work at once, but in the same files. One changes a file while another is still editing it. Their work collides, and you have to sort it out.",
     seconds: 14,
     Body: Scene2,
   },
   {
     id: "factory-idea",
     heading: "BUILD A FACTORY INSTEAD.",
-    narration:
-      "A factory solves this. Work moves through stations, and each station has one job. Agents do the work. Fixed checks decide what gets through. People step in only when it matters. symcc runs your agents like this.",
     seconds: 16,
     Body: Scene3,
   },
   {
     id: "roles",
     heading: "GIVE EVERY AGENT A ROLE.",
-    narration:
-      "Every agent in symcc has a role. You talk to one lead. It turns your words into tasks on a board. Workers build the tasks, each with a role like tester, docs or security. A checker tries to break each change. Scouts look for new work.",
     seconds: 18,
     Body: Scene4,
   },
   {
     id: "pipeline",
     heading: "EVERY CHANGE TAKES THE SAME ROAD.",
-    narration:
-      "Each task takes the same road. A worker builds it in its own copy of the code, with a list of files it may change. symcc checks the files. The checker tries to break it. Your tests run. Only then does it merge. If the checker finds a problem, a new try fixes it.",
     seconds: 20,
     Body: Scene5,
   },
   {
     id: "you-stay-in-charge",
     heading: "YOU STAY IN CHARGE.",
-    narration:
-      "You stay in charge. Routine work stays quiet. When a worker needs a real decision, it asks. The task waits, and the question shows on the board. You answer there or in the chat, and the work goes on.",
     seconds: 15,
     Body: Scene6,
   },
   {
     id: "org-mem",
     heading: "LESSONS DON'T GET LOST.",
-    narration:
-      "A new agent starts fresh. It knows nothing the last one learned. So agents suggest short notes about the project. The lead keeps the useful ones. Every new agent reads them before it starts. We call this organizational memory.",
     seconds: 16,
     Body: Scene7,
   },
   {
     id: "proactive",
     heading: "IT FINDS WORK ON ITS OWN.",
-    narration:
-      "You don't have to find every problem yourself. Scouts run on a timer. They look for bugs, missing tests and old packages, even while you are away. They only read. What they find goes to the lead, who turns it into tasks.",
     seconds: 16,
     Body: Scene8,
   },
   {
     id: "improves-itself",
     heading: "THE ORGANIZATION IMPROVES ITSELF.",
-    narration:
-      "Some problems are not in the code. They are in how the agents work together. symcc runs a reflection scout once a day. It reads the task history and finds patterns. It suggests one small change, with a number to measure. You say yes or no. Each role's checklist gets better the same way, one line at a time.",
     seconds: 20,
     Body: Scene9,
   },
   {
     id: "all-together",
     heading: "SAME MODEL. ORGANIZED.",
-    narration:
-      "Put it all together. Roles. One road for every change. Questions only when they matter. Memory that is kept. Scouts that find work. And an organization that improves itself. It is the same model. Organized, it does far more.",
     seconds: 16,
     Body: Scene10,
   },
 ];
 
+// The narration text and clip lengths come from narration.json (made by scripts/voice.sh).
+// A scene lasts as long as its clip plus the lead-in and a pause, or its drawn length if longer.
+export const VOICE_START = 0.5;
+const TAIL = 1.5;
+export const SCENES: SceneDef[] = SCRIPT.map((def) => {
+  const n = narration.scenes.find((x) => x.id === def.id);
+  if (!n) throw new Error("no narration for " + def.id);
+  const seconds = Math.max(def.seconds, Math.ceil(VOICE_START + n.clip + TAIL));
+  return { ...def, narration: n.text, clip: n.clip, seconds };
+});
+
 export const TOTAL_SECONDS = SCENES.reduce((n, s) => n + s.seconds, 0);
 
 export const Scene: React.FC<{ def: SceneDef }> = ({ def }) => (
-  <SceneFrame heading={def.heading} narration={def.narration} seconds={def.seconds}>
+  <SceneFrame heading={def.heading} narration={def.narration} start={VOICE_START} clip={def.clip}>
     <def.Body />
   </SceneFrame>
 );
