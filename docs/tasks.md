@@ -789,7 +789,7 @@ is below, `branch`, `tag`, `switch`, `checkout`, `fetch`, `pull`, `init`, `clone
 - `git config` that writes (`--get`, `--list` and `-l` are fine), and any alias (`git config alias.x`, `-c alias.x`);
 - `stash` that writes (plain `stash`, `push`, `pop`, `drop`...; `stash list` and `stash show` are fine) and `worktree`;
 - `core.hooksPath` (as `-c` or in `config`), `GIT_*` settings before git, other git options before the command
-  (`-c`, `--git-dir`, `--work-tree`...; `-C <folder>` before a read is fine), your own git aliases and add-ons, and commands too complex to read or built by the shell (`git $X`).
+  (`--git-dir`, `--work-tree`...), your own git aliases and add-ons, and commands too complex to read or built by the shell (`git $X`).
 
 A worker that needs a refused command can ask: the command is sent to you as a request, and Allow lets that
 exact text through for the task. Your own folder stays safe by another check: a worker's shell command that
@@ -829,7 +829,7 @@ The checker may only read with git. Any git command that is not a plain read (co
 switch, reset, stash, branch or tag changes, merge, rebase, push, send-pack and so on: every git command but
 `status`, `diff`, `log`, `show`, `blame`, `grep`, `rev-parse`, `ls-files` and the like) is refused, also in a
 throwaway repository under `/tmp`; only listing branches and tags (`git branch --list`, `-a`, `git tag --list`) is fine. git
-options before the command (`-c`, `-C`...) and `GIT_*` settings are refused too. This check works on the
+options before the command (`-c`, `--git-dir`...) and `GIT_*` settings are refused too; `git -C <folder>` before a read is fine. This check works on the
 command text, with the same deny list as a worker's.
 
 **Throwaway repositories in /tmp.** A worker may use git freely in a throwaway repository under

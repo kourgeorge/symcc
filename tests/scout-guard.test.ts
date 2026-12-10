@@ -23,7 +23,7 @@ test("a scout's git writes in Bash are refused with the scout's reason, wherever
     ['git checkout main', 'git checkout'],
     ['git reset --hard', 'git reset'],
     ['git commit -am x', 'git commit'],
-    ['cd /tmp && git -C /repo push', 'git -C'],
+    ['cd /tmp && git -C /repo push', 'git push'],
     ['sh -c "git merge main"', 'git merge'],
     ['GIT_DIR=/repo/.git git log', 'a GIT_ setting'],
     // T-1062: a scratch repository under /tmp too: a scout's git only reads

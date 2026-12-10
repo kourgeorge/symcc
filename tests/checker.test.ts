@@ -1013,7 +1013,7 @@ test("a checker's git commands that change anything are refused, read-only ones 
       ['git switch main', 'git switch'],
       ['git stash', 'git stash'],
       ['cd /x && git reset --hard', 'git reset'],
-      ['git -C /x branch -f main HEAD', 'git -C'],
+      ['git -C /x branch -f main HEAD', 'git branch'],
       ['git branch -D symcc/T-2', 'git branch'],
       ['git status; git tag v1', 'git tag'],
       ['git log | git update-ref refs/heads/main HEAD', 'git update-ref'],
