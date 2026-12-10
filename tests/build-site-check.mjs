@@ -115,11 +115,16 @@ if (read('research/index.html').includes('toc-')) bad('research/index.html shoul
 
 // the top bar: exactly Overview · Get started · How it works · Blog · GitHub, on every page; a top-bar page marks itself
 const TOP = [['index.html', 'Overview'], ['get-started.html', 'Get started'], ['how-it-works.html', 'How it works'], ['pipeline.html', 'Pipeline'], ['blog/index.html', 'Blog'], ['https://github.com/kourgeorge/symcc', 'GitHub']]
-// (T-1326) pipeline.html is a standalone page with its own look (no site header, no .md copy): checked here, left out below
+// (T-1326) pipeline.html is a standalone page (no .md copy): checked here, left out below
 const pipeline = existsSync(join(out, 'pipeline.html')) ? readFileSync(join(out, 'pipeline.html'), 'utf8') : ''
 if (!pipeline.startsWith('<!doctype html>')) bad('pipeline.html is missing or does not start with <!doctype html>')
 if (!/<title>[^<]+<\/title>/.test(pipeline)) bad('pipeline.html has no <title>')
 if (!pipeline.includes('<a href="index.html">')) bad('pipeline.html has no link back to the front page')
+// (T-1636) it shares the site's stylesheet, header (Pipeline marked) and footer, and keeps no colour palette of its own
+if (!pipeline.includes('<link rel="stylesheet" href="style.css">')) bad('pipeline.html does not use the shared style.css')
+if (!/<header class="site"[\s\S]*?<a href="pipeline\.html" aria-current="page">/.test(pipeline) || !pipeline.includes('<footer class="site">')) bad('pipeline.html has no site header (Pipeline marked) or footer')
+if (pipeline.includes('<!--site-')) bad('pipeline.html still has a header or footer marker')
+if (/--(bg|fg|line|dim):\s*#/.test(pipeline)) bad('pipeline.html sets its own page colours instead of using style.css')
 if (pipeline.includes('claude:viewport-fit-sides')) bad('pipeline.html still has the viewer-only meta')
 const home = readFileSync(join(out, 'index.html'), 'utf8')
 if (!/<img src="architecture\.svg"[^>]*><\/p>\s*<p class="team-picture-link"><a href="pipeline\.html">See it step by step: agents and pipelines<\/a><\/p>/.test(home)) bad('front page does not link pipeline.html right after the architecture picture')

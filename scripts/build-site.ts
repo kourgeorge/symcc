@@ -656,6 +656,13 @@ export function build(root: string, out: string): string[] {
   const home = existsSync(demoFile) ? stillFrame(indexHtml, readFileSync(demoFile, 'utf8')) : indexHtml
   writeFileSync(join(out, 'index.html'), home.replace(/\{\{stat:(\w+)\}\}/g, (_, n: string) => homeNumber(needStats('site/index.html'), n)))
 
+  // T-1636: the pipeline page gets the same header and footer as every other page (it has <!--site-header--> and <!--site-footer-->)
+  const pipelineFile = join(out, 'pipeline.html')
+  if (existsSync(pipelineFile)) {
+    const header = f.header.replace('<a href="pipeline.html">', '<a href="pipeline.html" aria-current="page">')
+    writeFileSync(pipelineFile, readFileSync(pipelineFile, 'utf8').replace('<!--site-header-->', () => header).replace('<!--site-footer-->', () => f.footer))
+  }
+
   const written = ['index.html']
   for (const page of pages) {
     const ctx: Ctx = { page, slugs: new Map(), images, pages: byPath, root }
