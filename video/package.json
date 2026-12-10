@@ -1,0 +1,22 @@
+{
+  "name": "symcc-software-factory-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Remotion project for the symcc software factory explainer video",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render SoftwareFactory out/symcc-software-factory.mp4",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.549",
+    "@remotion/google-fonts": "4.0.549",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.549"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "typescript": "5.9.3"
+  }
+}
