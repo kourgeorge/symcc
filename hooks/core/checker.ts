@@ -259,8 +259,8 @@ export const CHECKER_RESULT = 'the checker found problems'
 /** T-1634: the timeline lines that are the result of one automatic retry: the checker's "found problems" line, and a try's
  *  "failed" line with a result of its own (tests failed, ran out of time in its tests, a merge conflict). A send-back also
  *  writes a "failed" line saying CHECKER_RESULT; it is skipped, as the checker's own line already stands for that try. */
-const isRetryResult = (h: { kind: string; result?: string }): boolean =>
-  h.kind === 'checker-problems' || (h.kind === 'failed' && !!h.result && h.result !== CHECKER_RESULT)
+const isRetryResult = (h: { kind: string; result?: string; reason?: string }): boolean =>
+  h.kind === 'checker-problems' || (h.kind === 'failed' && (h.reason === 'timeout' || (!!h.result && h.result !== CHECKER_RESULT)))
 
 /** How many times the checker sent task `t` back since the owner last started it over. Each automatic retry writes one result
  *  line and raises `test_tries`; every owner restart sets `test_tries` to 0. So the tries since the last restart are the last

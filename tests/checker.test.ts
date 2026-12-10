@@ -2118,6 +2118,7 @@ test('T-1634 (T-996, T-1610, T-1629): the send-back count comes from the timelin
     { name: 'send-back, owner restart, one send-back', attempts: 2, test_tries: 0, timeline: [cp(1), sentBackLine(1)], asks: false },
     { name: 'send-back, restart, tests failed, send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), failed(2, 'tests failed')], asks: false },
     { name: 'send-back, restart, timeout retry, send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), failed(2, 'tests ran out of time after 10 min')], asks: false },
+    { name: 'send-back, restart, merge step ran over (ranOverTry line), send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), { at: ISO, kind: 'failed', text: 'try 2: x → its checking and merging ran over 10 minutes', try: 2, reason: 'timeout' }], asks: false },
     { name: 'send-back, restart, merge conflict retry, send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), failed(2, 'conflicts with the latest main')], asks: false },
     { name: 'send-back, board pause, send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), other(2, 'stopped', 'try 2: stopped: the board was paused')], asks: true },
     { name: 'send-back, quit, send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), other(2, 'stopped', 'try 2: stopped: symcc quit')], asks: true },
