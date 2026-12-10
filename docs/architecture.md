@@ -217,6 +217,8 @@ This is the list in `hooks/engine.ts`, by the file each name comes from (paths a
 
 **`hooks/core/driver-notice`**: `driverFacts`
 
+**`hooks/core/failure`**: `isUsageLimit`
+
 **`hooks/core/live`**: `laneLines`, `laneRight`, `LIVE_AGENT_MARK`, `LIVE_IDLE`, `LIVE_RUN_MARK`, `LIVE_TABS`, `liveBold`, `liveColumns`, `liveIdle`, `liveIdleFacts`, `liveKeys`, `liveLabelSegs`, `type LiveLane`, `liveLanes`, `type LiveLayout`, `liveLayout`, `liveLegend`, `liveNeeds`, `liveNowSegs`, `type LiveStation`, `liveTaskLanes`, `liveTrains`, `tabRow`, `trainRows`
 
 **`hooks/core/live-branches`**: `liveBranchBlocks`

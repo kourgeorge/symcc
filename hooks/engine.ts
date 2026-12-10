@@ -57,6 +57,7 @@ export { type BrokenDef, brokenLabel, brokenNamed, defNamed, type DefSource, def
 export { brokenTableRow, CODE_PICK_HINT, CODE_PICK_LABEL, CODE_PICKS, type CodePick, codePickOf, CURSOR_MARK, DEF_COL_HEADS, type DefCell, defCells, defCellTone, type DefCol, defLayout, defLineText, type DefRow, defsCountText, defWord, KIND_COLS, kindTableRow, newDefText, ROLE_COLS, roleTableRow, roleWritesLine, TABLE_GAP, TABLE_INDENT, WORKFLOW_HINT, workflowFixedText } from './core/def-table'
 export { type Seg, STATUS_MARK, wrapSegs } from './core/details'
 export { driverFacts } from './core/driver-notice'
+export { isUsageLimit } from './core/failure'
 export { laneLines, laneRight, LIVE_AGENT_MARK, LIVE_IDLE, LIVE_RUN_MARK, LIVE_TABS, liveBold, liveColumns, liveIdle, liveIdleFacts, liveKeys, liveLabelSegs, type LiveLane, liveLanes, type LiveLayout, liveLayout, liveLegend, liveNeeds, liveNowSegs, type LiveStation, liveTaskLanes, liveTrains, tabRow, trainRows } from './core/live'
 export { liveBranchBlocks } from './core/live-branches'
 export { liveOrgMem } from './core/live-orgmem'

@@ -1,6 +1,6 @@
 // Claude Code's token usage and turn end fields. Only the Claude Code adapter knows these names; the rest of
 // symcc works on SymccTokens (input, output, cache_write, cache_read) and TurnEnd (see app/workers.ts).
-import { cleanTokens } from '../engine'
+import { cleanTokens, isUsageLimit } from '../engine'
 import type { TurnEnd, SymccTokens } from '../engine'
 import { stopBackground } from './background'
 
@@ -27,7 +27,7 @@ export function turnEnd(e: { reason: TurnEnd['reason']; refusal?: TurnEnd['refus
   // T-1613: on an error the session's own error text (its error message, else its last text) goes with the end, so the lead can tell a login or provider problem from a context limit
   // T-1615: the last text counts only when it looks like a session error line, not the agent's own progress words
   const last = String(e.answer ?? '').trim()
-  const said = e.reason === 'error' ? errorSaid(e.error) || (/API Error|Please run \/login|authentication_failed|"error"\s*:/i.test(last) ? last : '') : ''
+  const said = e.reason === 'error' ? errorSaid(e.error) || (isUsageLimit(last) ? last : '') : ''
   return { reason: e.reason, ...(said ? { error: said } : {}), ...(e.reason === 'refusal' ? { refusal: e.refusal } : {}), ...(background ? { background } : {}), ...stop }
 }
 

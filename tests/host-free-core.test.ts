@@ -55,6 +55,9 @@ test('plan mode, usage and session log readers live in the Claude adapter, not i
   expect(turnEnd({ reason: 'refusal', refusal: { category: 'c', explanation: null } })).toEqual({ reason: 'refusal', refusal: { category: 'c', explanation: null } })
   expect(turnEnd({ reason: 'error', answer: 'Please run /login · API Error: 403' })).toEqual({ reason: 'error', error: 'Please run /login · API Error: 403' })
   expect(turnEnd({ reason: 'error', error: { message: 'boom' }, answer: 'x' })).toEqual({ reason: 'error', error: 'boom' })
+  // T-1622: isUsageLimit alone decides whether the last text is the error
+  for (const X of ['Claude AI usage limit reached|1765000000', 'Credit balance is too low', 'Your credit balance is too low to access the Anthropic API', '5-hour limit reached ∙ resets 3am', 'You have hit your limit · resets 3pm', 'Invalid API key · Please run /login', 'API Error: 403 litellm.PermissionDeniedError: x']) expect(turnEnd({ reason: 'error', answer: X })).toEqual({ reason: 'error', error: X })
+  for (const X of ['half way', 'Fixed the 401 error handling in the login route', 'Now let me fix the permission denied error in the git guard.']) expect(turnEnd({ reason: 'error', answer: X })).toEqual({ reason: 'error' })
   expect(turnEnd({ reason: 'answer', answer: 'fine' })).toEqual({ reason: 'answer' })
   expect(turnEnd({ reason: 'answer', refusal: { category: 'c', explanation: null } })).toEqual({ reason: 'answer' })
 })
