@@ -789,7 +789,7 @@ is below, `branch`, `tag`, `switch`, `checkout`, `fetch`, `pull`, `init`, `clone
 - `git config` that writes (`--get`, `--list` and `-l` are fine), and any alias (`git config alias.x`, `-c alias.x`);
 - `stash` that writes (plain `stash`, `push`, `pop`, `drop`...; `stash list` and `stash show` are fine) and `worktree`;
 - `core.hooksPath` (as `-c` or in `config`), `GIT_*` settings before git, other git options before the command
-  (`--git-dir`, `--work-tree`...), your own git aliases and add-ons, and commands too complex to read or built by the shell (`git $X`).
+  (`-c`, `--git-dir`, `--work-tree`...; `-C <folder>` before a read is fine), your own git aliases and add-ons, and commands too complex to read or built by the shell (`git $X`).
 
 A worker that needs a refused command can ask: the command is sent to you as a request, and Allow lets that
 exact text through for the task. Your own folder stays safe by another check: a worker's shell command that

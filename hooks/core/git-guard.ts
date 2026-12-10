@@ -525,7 +525,7 @@ function gitCall(words: string[], i: number, who: GitWho): string | undefined {
       if (at?.has(j)) return BUILT
       // an errand may use any option; a worker `-C <dir>` and `-c <setting>` (bashOutside refuses a -C that names the
       // owner's folder), which take the next word: it is not the command
-      const valued = who !== 'reader' && (words[j] === '-C' || words[j] === '-c')
+      const valued = words[j] === '-C' || (who !== 'reader' && words[j] === '-c')
       if (who !== 'errand' && !valued && !GIT_OPTION_OK.has(words[j]!)) return `git ${words[j]!.split('=')[0]}`
       if (valued) {
         if (words[j] === '-c' && /^alias\./i.test(words[j + 1] ?? '')) return 'git -c alias (it can hide a push)'
@@ -630,7 +630,7 @@ const PLAIN_TEXT = 'Every git call where a command starts counts (also after &&,
 
 /** The reason a checker reads when its Bash command runs git command `what` (from gitWriteIn), which may change something. */
 export const gitWriteText = (what: string) =>
-  `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (-C, -c...) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`
+  `Refused: ${what} may change the repository, and the checker may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list), without git options before the command (only -C <folder> is fine) or GIT_* settings. Check the work without changing any branch, commit, tag or the stash. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`
 
 /**
  * The reason a worker reads when its Bash command runs git command `what` (from gitWriteIn) that

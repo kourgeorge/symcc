@@ -50,6 +50,8 @@ export const ALLOWED: [name: string, rewrite: (w: string[], who: Who) => string[
   // the old guard could take it as an option's value (`command -I } -I git commit` runs no git)
   ['a lone { or } ends the command (command -I } -I git commit runs no git)', w =>
     w.map((x, k) => ((x === '{' || x === '}') && !/^\d*[<>]$/.test(w[k - 1] ?? '') ? ';' : x))],
+  // T-1631: a reader may put -C <folder> before a read; the old guard refused any option there
+  ['git -C <folder> before a command is allowed for a reader (git -C /tmp/x diff)', (w, who) => (who === 'reader' ? w.map(x => (x === '-C' ? GONE : x)) : w)],
   ['the word after a lone > or < is its file (time > git commit)', w => w.map((x, k) => (k > 0 && /^\d*[<>]$/.test(w[k - 1]!) && !SEPARATORS.has(x) ? GONE : x))],
   // the old guard took sh, bash or eval anywhere as a command start (`grep sh git push`, `nice root watch bash git
   // push`): it counts only where the new guard sees no command start either (`git push` put there is let through)

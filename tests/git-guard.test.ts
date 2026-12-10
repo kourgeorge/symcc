@@ -278,6 +278,15 @@ test("T-1501: the path rule sees a Windows project folder in any form", () => {
   expect(bashOutsideFolder(`cat ${back}\\a.ts`, [fwd], ['C:\\Users\\me\\repo'])).toBe(undefined)
 })
 
+test('T-1631: a reader may put -C <folder> before a read, but not before a write, and never -c', () => {
+  for (const c of ['git -C /tmp/x diff', 'git -C /tmp/x log --oneline', 'git -C /tmp/x status']) expect([c, gitWriteIn(c, 'reader')]).toEqual([c, undefined])
+  for (const c of ['git -C /tmp/x commit -m m', 'git -C /tmp/x checkout -b y', 'git -c core.hooksPath=x log', 'git -c a.b=c log', 'git --git-dir=/tmp/x log']) {
+    expect([c, typeof gitWriteIn(c, 'reader')]).toEqual([c, 'string'])
+  }
+  // the path rule still keeps it out of the owner's folder
+  expect(bashOutsideFolder(`git -C ${ROOT} log`, WT, ROOT, '/Users/o')).not.toBe(undefined)
+})
+
 test("T-1062: the shell path rule refuses the owner's folder in the text (any name) and '..', and lets the worker's own folder through", () => {
   const no = (c: string) => bashOutsideFolder(c, WT, ROOT, '/Users/o')
   expect(no(`cat ${ROOT}/README.md`)).toBe('README.md')
@@ -635,7 +644,7 @@ test('T-1312: an errand uses git like a subagent; only the default branch, force
   for (const c of ok) expect([c, gitWriteIn(c, 'errand')]).toEqual([c, undefined])
   const no = ['git fetch origin main:main', 'git pull . HEAD:main', 'git push','git push origin', 'git push origin HEAD', 'git push origin main', 'git push origin master', 'git push origin feat:main', 'git push origin HEAD:refs/heads/master', 'git push origin :main', 'git push origin :feat', 'git push origin feat:heads/main', 'git push origin feat:heads/master', 'git push origin heads/main', 'git push origin refs/heads/main', 'git push origin +main', 'git push origin HEAD:main', 'git push origin HEAD:heads/main', 'git push origin src:heads/main', 'git push origin src:heads/master', 'git push -f origin feat', 'git push --force origin feat', 'git push --force-with-lease origin feat', 'git push origin +feat', 'git push --all origin', 'git push --mirror origin', 'git push --delete origin feat', 'git branch -f main x', 'git branch -D master', 'git update-ref refs/heads/main x', 'git --git-dir=/x push origin feat', 'git -C /other/r push origin main', 'git -C /other/r push --force origin feat', 'git -c a.b=c push origin main', 'git -c alias.p="push origin main" p', 'git config alias.p "push -f origin feat"', 'git push origin "refs/heads/*:refs/heads/*"', 'git push origin feat:ma*', 'git push origin HEAD:refs/heads/Main', 'git push --tags origin', 'git push --mirror']
   for (const c of no) expect([c, typeof gitWriteIn(c, 'errand')]).toEqual([c, 'string'])
-  for (const c of ['git push origin feat', 'git pull origin feat', 'git tag v1', 'git -C /w status']) expect([c, typeof gitWriteIn(c, 'reader')]).toEqual([c, 'string'])
+  for (const c of ['git push origin feat', 'git pull origin feat', 'git tag v1', 'git -C /w commit -m m']) expect([c, typeof gitWriteIn(c, 'reader')]).toEqual([c, 'string'])
   // T-1478: in its own folder a worker may fetch and clone; a reader may not
   for (const c of ['git fetch origin', 'git clone https://x.test/r.git /tmp/r']) expect([c, gitWriteIn(c, 'worker'), typeof gitWriteIn(c, 'reader')]).toEqual([c, undefined, 'string'])
 })
