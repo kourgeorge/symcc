@@ -30,10 +30,15 @@
       <a class="button" href="#install">Install</a>
       <a class="button ghost" href="https://github.com/kourgeorge/symcc">GitHub</a>
     </p>
+    <div class="pipe" role="group" aria-label="The pipeline: board, worker, checker, tests, merge">
+      <div class="stage"><div class="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg></div><div class="st"><b>Board</b><small>Every task, its why and history</small></div></div>
+      <div class="stage"><div class="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7 3 12l5 5M16 7l5 5-5 5M14 5l-4 14"/></svg></div><div class="st"><b>Worker</b><small>Own folder and branch</small></div></div>
+      <div class="stage fail"><div class="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></div><div class="st"><b>Checker</b><small>Tries to break the change</small></div></div>
+      <div class="stage"><div class="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg></div><div class="st"><b>Tests</b><small>Your tests, one change at a time</small></div></div>
+      <div class="stage"><div class="ring"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 8v8M18 11c0 4-6 3-12 6"/></svg></div><div class="st"><b>Merge</b><small>Into main, tested</small></div></div>
+    </div>
+    <p class="sendback">↺ checker found problems · back to a worker · try 2 · then it passes</p>
   </section>
-
-  <p class="team-picture"><img src="architecture.svg" alt="How symcc works: you are the owner. You tell the lead agent what you want; it breaks the work into tasks on the board; worker agents build them in parallel, each in its own worktree; every change is checked by an optional checker agent and tested before the merge; you approve and it is merged into main. Scouts wake up on a timer, find the next job and report it to the lead, which adds a task for a free worker." width="900" height="656"></p>
-  <p class="team-picture-link"><a href="pipeline.html">See it step by step: agents and pipelines</a></p>
 
   <section class="demo" id="demo" aria-label="A played-out symcc session">
     <input type="radio" name="demo-view" id="v-chat" checked>
@@ -67,6 +72,9 @@
     </div>
     <p class="demo-note">A real session: symcc building symcc on 21 November 2026. The owner asks for clearer sections on the Live tab, picks one of four looks, and T-747 goes from worker to checker to merge queue to tests to main. Next to it, the checker sends T-740 back and it starts try 2, and a scout's finding becomes T-736.</p>
   </section>
+
+  <p class="team-picture"><img src="architecture.svg" alt="How symcc works: you are the owner. You tell the lead agent what you want; it breaks the work into tasks on the board; worker agents build them in parallel, each in its own worktree; every change is checked by an optional checker agent and tested before the merge; you approve and it is merged into main. Scouts wake up on a timer, find the next job and report it to the lead, which adds a task for a free worker." width="900" height="656"></p>
+  <p class="team-picture-link"><a href="pipeline.html">See it step by step: agents and pipelines</a></p>
 
   <section class="how" aria-labelledby="how-it-works">
     <h2 id="how-it-works">How it works</h2>
