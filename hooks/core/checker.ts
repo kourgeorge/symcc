@@ -253,14 +253,21 @@ const oneLine = (s: string, max: number) => {
 /** T-996: the checker sends a task back this many times; the next send-back stops and asks the owner. */
 export const CHECKER_SEND_BACKS = 2
 
-/** How many times the checker sent task `t` back since the owner last started it over. Each send-back that retried raised
- *  Every automatic retry raises both `attempts` and `test_tries`, and every owner restart (retry, change, reject, ask more,
- *  move, Keep fixing) sets `test_tries` to 0, so the tries since the last restart are those with `try >= attempts - test_tries`.
- *  Only the "checker found problems" lines of those tries count. */
-export const checkerSendBacks = (t: Pick<SymccTask, 'timeline' | 'test_tries' | 'attempts'>): number => {
-  const from = (t.attempts ?? 0) - (t.test_tries ?? 0)
-  return (t.timeline ?? []).filter(h => h.kind === 'checker-problems' && (h.try ?? 0) >= from).length
-}
+/** The result a worker's "failed" line carries when the checker sent its try back (the findings are on the checker's own line). */
+export const CHECKER_RESULT = 'the checker found problems'
+
+/** T-1634: the timeline lines that are the result of one automatic retry: the checker's "found problems" line, and a try's
+ *  "failed" line with a result of its own (tests failed, ran out of time in its tests, a merge conflict). A send-back also
+ *  writes a "failed" line saying CHECKER_RESULT; it is skipped, as the checker's own line already stands for that try. */
+const isRetryResult = (h: { kind: string; result?: string; reason?: string }): boolean =>
+  h.kind === 'checker-problems' || (h.kind === 'failed' && (h.reason === 'timeout' || (!!h.result && h.result !== CHECKER_RESULT)))
+
+/** How many times the checker sent task `t` back since the owner last started it over. Each automatic retry writes one result
+ *  line and raises `test_tries`; every owner restart sets `test_tries` to 0. So the tries since the last restart are the last
+ *  `test_tries + 1` result lines (the retries so far and the one being settled). Pauses, quits and Allows write other lines and
+ *  never count. Of those lines, the checker's "found problems" ones are the send-backs. */
+export const checkerSendBacks = (t: Pick<SymccTask, 'timeline' | 'test_tries'>): number =>
+  (t.timeline ?? []).filter(isRetryResult).slice(-((t.test_tries ?? 0) + 1)).filter(h => h.kind === 'checker-problems').length
 
 /** T-996: the choices of the question a task waits with after the checker sent it back twice. */
 export const CHECKER_ASK_OPTIONS = ['Merge as is', 'Keep fixing', 'Drop'] as const

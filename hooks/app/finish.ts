@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { workflowOf, hasCheckStep } from '../core/workflows'
-import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, noteIndexTasks, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, gitAskedLine, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, failedFirst, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK } from '../board'
+import { CHECKER_ASK_OPTIONS, keepNoteTask, noteFilesInUse, noteIndexTasks, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, gitAskedLine, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, failedFirst, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK, CHECKER_RESULT } from '../board'
 import { repoOf, plainTask, projectGone, taskProject, branchExists, homeBranch, git } from './git'
 import { removeWorktree, worktreeDir, taskWork, resetScratch, clearScratch, taskBranch, deleteMergedBranch } from './worktree'
 import { publish } from './lead'
@@ -531,7 +531,6 @@ export async function holdForFiles(host: Host, t: SymccTask, b: Board, r: CheckR
 }
 
 /** T-1079: the outcome of a worker's timeline line when its checker sent it back (the problems are on the checker's own line). */
-const CHECKER_RESULT = 'the checker found problems'
 
 /** The kind of the timeline entry of a check's result `r`: not finished yet (waits for you, review, files), merged, or failed. */
 const resultKind = (r: CheckResult): TimelineKind => (r.blocked || r.ask || r.review ? 'try-result' : r.ok ? 'merged' : 'failed')

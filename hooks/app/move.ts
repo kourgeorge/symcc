@@ -1,12 +1,12 @@
 import type { Host } from '../host'
 import { workflowOf } from '../core/workflows'
-import { find, patchTask, withTimeline, endedBy, intoOf, failedOnClash, gitNote, type BoardTask } from '../board'
+import { find, withTimeline, intoOf, failedOnClash, gitNote, type BoardTask } from '../board'
 import { S, finishing, movedAway } from './state'
 import { load, change, now } from './store'
 import { repoOf, taskGitReady, gitStateOfTask, projectNotes, projectGone, branchExists } from './git'
 import { prepareWorktree, taskBranch, worktreeDir } from './worktree'
 import { haltChecker } from './checker'
-import { stopWorker, unclaimIfQueued } from './board-mode'
+import { stopWorker, stopTask } from './board-mode'
 import { checkingNow, mergingNow, MERGING_TEXT, CHECKING_TEXT, checkAgain, pump } from './workers'
 import { stopAsked } from './limits'
 import { mergeFinished } from './approve'
@@ -46,13 +46,14 @@ export async function moveStage($: Host, id: string, word: string): Promise<stri
   let said = false // one timeline line per move
   let queued = false // T-1594: the worker never started, so no try ran: no ended run
   const write = (status: BoardTask['status'], note: string, extra: Partial<BoardTask> = {}) =>
-    change($, x0 => {
-      const x = unclaimIfQueued(x0, t.id, queued)
-      const cur = find(x, t.id) ?? t
-      const timeline = said ? cur.timeline : withTimeline(cur.timeline, now(), ['other', why])
-      said = true
-      return patchTask(x, t.id, { status, note, test_tries: 0, ...extra, timeline, ...(queued ? {} : endedBy(cur, now(), 'stopped', why)) }, now(), S.N.dir)
-    })
+    change($, x0 =>
+      stopTask(x0, t.id, queued, why, x => {
+        const cur = find(x, t.id) ?? t
+        const timeline = said ? cur.timeline : withTimeline(cur.timeline, now(), ['other', why])
+        said = true
+        return { status, note, test_tries: 0, ...extra, timeline }
+      }, S.N.dir),
+    )
   if (checkingNow(t.id)) {
     // Only a checker can be stopped; prep, tests and the merge are let to end first.
     if (t.live?.checking && t.live.checking.step !== 'checker') throw new Error(`${CHECKING_TEXT(t.id)}; try again in a moment`)

@@ -2107,43 +2107,37 @@ test('T-1610: after Keep fixing the next single send-back retries on its own; 2 
   expect(t3.status).toBe('waiting')
 })
 
-test('T-1629: a send-back, a restart, a failed-tests retry, then a send-back: an automatic retry (only the tries since the restart count)', async () => {
-  const w = world()
-  const timeline = [
-    { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 },
-    { at: ISO, kind: 'tests' as const, text: 'try 2: tests failed', try: 2 },
+test('T-1634 (T-996, T-1610, T-1629): the send-back count comes from the timeline result lines, so pauses, quits and allows never shift it', async () => {
+  const cp = (n: number) => ({ at: ISO, kind: 'checker-problems' as const, text: `try ${n}: checker found problems: src/a.ts:${n} old`, try: n })
+  const sentBackLine = (n: number) => ({ at: ISO, kind: 'failed' as const, text: `try ${n}: x → the checker found problems`, try: n, result: 'the checker found problems' })
+  const failed = (n: number, result: string) => ({ at: ISO, kind: 'failed' as const, text: `try ${n}: x → ${result}`, try: n, result })
+  const other = (n: number, kind: string, text: string) => ({ at: ISO, kind, text, try: n })
+  const cases: { name: string; attempts: number; test_tries: number; timeline: object[]; asks: boolean }[] = [
+    { name: 'two send-backs in a row', attempts: 2, test_tries: 1, timeline: [cp(1), sentBackLine(1)], asks: true },
+    { name: 'two in a row after an owner restart', attempts: 4, test_tries: 1, timeline: [failed(1, 'tests failed'), cp(2), sentBackLine(2)], asks: true },
+    { name: 'send-back, owner restart, one send-back', attempts: 2, test_tries: 0, timeline: [cp(1), sentBackLine(1)], asks: false },
+    { name: 'send-back, restart, tests failed, send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), failed(2, 'tests failed')], asks: false },
+    { name: 'send-back, restart, timeout retry, send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), failed(2, 'tests ran out of time after 10 min')], asks: false },
+    { name: 'send-back, restart, merge step ran over (ranOverTry line), send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), { at: ISO, kind: 'failed', text: 'try 2: x → its checking and merging ran over 10 minutes', try: 2, reason: 'timeout' }], asks: false },
+    { name: 'send-back, restart, merge conflict retry, send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), failed(2, 'conflicts with the latest main')], asks: false },
+    { name: 'send-back, board pause, send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), other(2, 'stopped', 'try 2: stopped: the board was paused')], asks: true },
+    { name: 'send-back, quit, send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), other(2, 'stopped', 'try 2: stopped: symcc quit')], asks: true },
+    { name: 'send-back, files allowed (queued), send-back', attempts: 3, test_tries: 1, timeline: [cp(1), sentBackLine(1), other(2, 'files-widened', 'files allowed: a.ts')], asks: true },
   ]
-  await saveBoard(w.$, boardWith(true, { attempts: 3, test_tries: 1, timeline: timeline as never }))
-  const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
-  expect(t.status).toBe('todo')
-  expect(t.ask).toBe(undefined as never)
-  expect(t.test_tries).toBe(2)
-})
-
-test('T-1629: two send-backs in a row with no restart still ask', async () => {
-  const w = world()
-  const timeline = [
-    { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 },
-    { at: ISO, kind: 'checker-problems' as const, text: 'try 2: checker found problems: src/a.ts:2 old', try: 2 },
-  ]
-  await saveBoard(w.$, boardWith(true, { attempts: 3, test_tries: 2, timeline: timeline as never }))
-  const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
-  expect(t.status).toBe('waiting')
-  expect(t.ask!.options).toEqual(['Merge as is', 'Keep fixing', 'Drop'])
-})
-
-test('T-1629: a send-back, a restart, a timeout or conflict retry, then a send-back: an automatic retry', async () => {
-  const w = world()
-  // try 1 was sent back, the owner restarted (test_tries 0), try 2 ended by a timeout (test_tries 1), try 3 is sent back
-  const timeline = [
-    { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 },
-    { at: ISO, kind: 'tests' as const, text: 'try 2: timed out', try: 2 },
-  ]
-  await saveBoard(w.$, boardWith(true, { attempts: 3, test_tries: 1, timeline: timeline as never }))
-  const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
-  expect(t.status).toBe('todo')
-  expect(t.ask).toBe(undefined as never)
-  expect(t.test_tries).toBe(2)
+  for (const c of cases) {
+    checkerRuns.clear()
+    const w = world()
+    await saveBoard(w.$, boardWith(true, { attempts: c.attempts, test_tries: c.test_tries, timeline: c.timeline as never }))
+    const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
+    if (c.asks) {
+      expect(`${c.name}: ${t.status}`).toBe(`${c.name}: waiting`)
+      expect(t.ask!.options).toEqual(['Merge as is', 'Keep fixing', 'Drop'])
+    } else {
+      expect(`${c.name}: ${t.status}`).toBe(`${c.name}: todo`)
+      expect(t.ask).toBe(undefined as never)
+      expect(t.test_tries).toBe(c.test_tries + 1)
+    }
+  }
 })
 
 test('T-996: answering Drop to that question drops the task', async () => {

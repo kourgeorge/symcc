@@ -1,7 +1,7 @@
 // Board mode and stopping: pausing / resuming the board, disabling / enabling symcc, stopping workers (one, all, or
 // before the host quits). Split out of workers.ts (T-603); it imports from workers.ts, never the other way.
 import type { SymccMode } from '../../types'
-import { settingShown, type Board, modeOf, symccOn, patchTask, find, workerName, setMode, modeText, setEnabled, openOnStart, stoppedEntry, withTimeline, endedBy } from '../board'
+import { settingShown, type Board, modeOf, symccOn, patchTask, find, workerName, setMode, modeText, setEnabled, openOnStart, stoppedEntry, withTimeline, endedBy, type TaskPatch } from '../board'
 import { haltCheckers } from './checker'
 import { publish } from './lead'
 import { S, workers, queuedWorkers, type Worker, halt, scoutRuns, scoutState, leadQueue, urgentLines, meanwhile, sayQueue } from './state'
@@ -40,6 +40,12 @@ export function unclaimIfQueued(x: Board, id: string, queued: boolean): Board {
   return { ...x, tasks: x.tasks.map(t => (t.id === id && t.status === 'doing' && t.live?.phase === 'claimed' ? unclaimed(t, now()) : t)) }
 }
 
+/** Task `id` stopped for `why`: a queued (never-started) worker's claim is undone, else its open run ends as stopped. */
+export function stopTask(x0: Board, id: string, queued: boolean, why: string, patch: (x: Board) => TaskPatch, dir?: string): Board {
+  const x = unclaimIfQueued(x0, id, queued)
+  return patchTask(x, id, { ...patch(x), ...(queued ? {} : endedBy(find(x, id), now(), 'stopped', why)) }, now(), dir)
+}
+
 /** Stops every worker, then every scout run; `then` runs after each worker is told to stop. */
 export async function haltAll(host: Host, why: string, then?: (w: Worker, queued: boolean) => Promise<unknown>) {
   await haltWorkers(host, why, undefined, then)
@@ -75,11 +81,14 @@ export async function setBoardMode(host: Host, m: SymccMode, who: string): Promi
     const ids: string[] = []
     await haltAll(host, `${who} paused the board`, async (w, queued) => {
       ids.push(w.task)
-      await change(host, x0 => {
-        const x = unclaimIfQueued(x0, w.task, queued)
-        const cur = queued ? undefined : find(x, w.task)
-        return patchTask(x, w.task, { status: 'todo', note: `stopped by ${who}; continues when the board runs again`, ...(cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, `${who} paused the board`)), ...endedBy(cur, now(), 'stopped', `${who} paused the board`) } : {}) }, now())
-      })
+      const why = `${who} paused the board`
+      await change(host, x0 =>
+        stopTask(x0, w.task, queued, why, x => {
+          // the stopped line reads the still-open run, so it is built here, before stopTask ends that run
+          const cur = queued ? undefined : find(x, w.task)
+          return { status: 'todo', note: `stopped by ${who}; continues when the board runs again`, ...(cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, why)) } : {}) }
+        }),
+      )
     })
     if (ids.length) extra.push(`stopped ${ids.join(', ')}`)
     const checks = stoppedChecksText(await stopChecks(host, 'the board was paused'))
@@ -132,10 +141,7 @@ export async function setSymcc(host: Host, on: boolean): Promise<string> {
     const ids: string[] = []
     await haltAll(host, `you disabled ${S.N.name}`, async (w, queued) => {
       ids.push(w.task)
-      await change(host, x0 => {
-        const x = unclaimIfQueued(x0, w.task, queued)
-        return patchTask(x, w.task, { status: 'todo', note: `stopped: ${S.N.name} was disabled; continues when it is enabled again`, ...(queued ? {} : endedBy(find(x, w.task), now(), 'stopped', `${S.N.name} was disabled`)) }, now())
-      })
+      await change(host, x0 => stopTask(x0, w.task, queued, `${S.N.name} was disabled`, () => ({ status: 'todo', note: `stopped: ${S.N.name} was disabled; continues when it is enabled again` })))
     })
     const checks = stoppedChecksText(await stopChecks(host, `${S.N.name} was disabled`))
     dropLeadUpdates()
