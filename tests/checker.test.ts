@@ -2120,7 +2120,7 @@ test('T-1629: a send-back, a restart, a failed-tests retry, then a send-back: an
   expect(t.test_tries).toBe(2)
 })
 
-test('T-1629: two send-backs in a row with a timeout or conflict retry between them since the restart still ask once both count', async () => {
+test('T-1629: two send-backs in a row with no restart still ask', async () => {
   const w = world()
   const timeline = [
     { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 },
@@ -2130,6 +2130,20 @@ test('T-1629: two send-backs in a row with a timeout or conflict retry between t
   const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
   expect(t.status).toBe('waiting')
   expect(t.ask!.options).toEqual(['Merge as is', 'Keep fixing', 'Drop'])
+})
+
+test('T-1629: a send-back, a restart, a timeout or conflict retry, then a send-back: an automatic retry', async () => {
+  const w = world()
+  // try 1 was sent back, the owner restarted (test_tries 0), try 2 ended by a timeout (test_tries 1), try 3 is sent back
+  const timeline = [
+    { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 },
+    { at: ISO, kind: 'tests' as const, text: 'try 2: timed out', try: 2 },
+  ]
+  await saveBoard(w.$, boardWith(true, { attempts: 3, test_tries: 1, timeline: timeline as never }))
+  const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
+  expect(t.status).toBe('todo')
+  expect(t.ask).toBe(undefined as never)
+  expect(t.test_tries).toBe(2)
 })
 
 test('T-996: answering Drop to that question drops the task', async () => {
