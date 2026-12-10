@@ -452,7 +452,7 @@ test('a turn that ended on an error or a refusal fails the task with the reason,
   const main = w.git.state.main
   await finish($, 'a1', 'half way', false, { reason: 'error' })
   await w.clock.settle()
-  expect(w.task('T-1')).toMatchObject({ status: 'failed', note: "the worker's turn ended on an error (retries used up or the context limit)" })
+  expect(w.task('T-1')).toMatchObject({ status: 'failed', note: "the worker's turn ended on an error: half way" })
   expect(w.git.state.main).toBe(main)
 })
 

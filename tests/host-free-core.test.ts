@@ -53,6 +53,9 @@ test('plan mode, usage and session log readers live in the Claude adapter, not i
   expect(usageTokens({ input_tokens: 3, cache_creation_input_tokens: 2 })).toEqual({ input: 3, cache_write: 2 })
   // how a turn ended: Claude Code's turn.complete fields become symcc's TurnEnd; a refusal only rides along on a refusal
   expect(turnEnd({ reason: 'refusal', refusal: { category: 'c', explanation: null } })).toEqual({ reason: 'refusal', refusal: { category: 'c', explanation: null } })
+  expect(turnEnd({ reason: 'error', answer: 'Please run /login · API Error: 403' })).toEqual({ reason: 'error', error: 'Please run /login · API Error: 403' })
+  expect(turnEnd({ reason: 'error', error: { message: 'boom' }, answer: 'x' })).toEqual({ reason: 'error', error: 'boom' })
+  expect(turnEnd({ reason: 'answer', answer: 'fine' })).toEqual({ reason: 'answer' })
   expect(turnEnd({ reason: 'answer', refusal: { category: 'c', explanation: null } })).toEqual({ reason: 'answer' })
 })
 

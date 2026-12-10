@@ -32,12 +32,13 @@ export function failedHow(t: Failed): FailedHow {
 }
 
 /**
- * T-928: whether a session's error text says a usage, quota or provider limit stopped it ("Free usage limit reached.
- * Connect a provider or subscribe …", "insufficient credits", "quota exceeded"): a retry will likely fail the same way
- * until the owner fixes the provider. A plain rate limit or a context limit is not one.
+ * T-928: whether a session's error text says a usage, quota, login or provider problem stopped it ("Free usage limit
+ * reached. Connect a provider or subscribe …", "insufficient credits", "quota exceeded", T-1613: "Please run /login",
+ * "authentication_failed", "PermissionDenied", "invalid API key", "unauthorized", "API Error: 403"): a retry will
+ * likely fail the same way until the owner fixes it. A plain rate limit or a context limit is not one.
  */
 export function isUsageLimit(error: string | null | undefined): boolean {
-  return /\busage limits?\b|\bquotas?\b|\binsufficient (?:credits?|balance|funds|quota)\b|\bcredit balance\b|\b(?:out of|more|enough|no|add) credits?\b|\bcredits? (?:exhausted|depleted|used up|ran out)\b|\bbilling\b|\bpayment required\b|\bconnect a provider\b|\bsubscribe\b|\bplan limits?\b|\bspending limits?\b|\bspend limits?\b|\bmonthly limits?\b/i.test(String(error ?? ''))
+  return /\busage limits?\b|\bquotas?\b|\binsufficient (?:credits?|balance|funds|quota)\b|\bcredit balance\b|\b(?:out of|more|enough|no|add) credits?\b|\bcredits? (?:exhausted|depleted|used up|ran out)\b|\bbilling\b|\bpayment required\b|\bconnect a provider\b|\bsubscribe\b|\bplan limits?\b|\bspending limits?\b|\bspend limits?\b|\bmonthly limits?\b|\/login\b|\bauthentication[_ ]failed\b|\bpermission[_ ]?denied\b|\binvalid api key\b|\bunauthorized\b|\b(?:40[13]\b.*\berror|error\b.*\b40[13]\b)/i.test(String(error ?? ''))
 }
 
 /** The note of a try whose worker ended its turn while the host saw a background command of it still running (TurnEnd.background). */
@@ -281,7 +282,7 @@ export function whyFailed(t: Failed): string {
       const said = /^the worker's turn ended on an error(?: \(usage limit\))?: (.+)$/is.exec(note)?.[1]?.trim()
       if (!said) return "The worker's turn ended on an API error (retries used up or the context limit), so nothing was checked or merged."
       return isUsageLimit(said) || /^the worker's turn ended on an error \(usage limit\)/i.test(note)
-        ? `The worker's turn ended on a usage limit: ${end(cutLine(said, 240))} Nothing was checked or merged; a retry will likely fail the same way until the provider is fixed.`
+        ? `The worker's turn ended on a usage, login or provider problem: ${end(cutLine(said, 240))} Nothing was checked or merged; a retry will likely fail the same way until the owner fixes it.`
         : `The worker's turn ended on an error: ${end(cutLine(said, 240))} Nothing was checked or merged.`
     }
     case 'refused':
