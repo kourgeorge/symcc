@@ -280,7 +280,9 @@ function bashRuleMatches(rule: string, cmd: string): boolean {
   const m = /^Bash\((.*)\)$/.exec(rule)
   const r = m?.[1]
   if (r === undefined) return false
-  const p = r.endsWith(':*') ? `${r.slice(0, -2)} *` : r
+  // a rule that ends in `:*` and has another `*` is a literal prefix (the `*` is no wildcard), as in Claude Code
+  if (r.endsWith(':*') && r.slice(0, -2).includes('*')) return cmd === r.slice(0, -2) || cmd.startsWith(`${r.slice(0, -2)} `)
+  const p = r.endsWith(':*') ?`${r.slice(0, -2)} *` : r
   if (p.endsWith(' *') && cmd === p.slice(0, -2)) return true
   return new RegExp(`^${p.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(cmd)
 }

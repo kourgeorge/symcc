@@ -4466,7 +4466,7 @@ function gitDeniedRules(worker = false, aliases = []) {
   const subs = [...worker ? [] : GIT_WRITES, ...aliases.filter((a) => /^[\w-]+$/.test(a) && !GIT_ALL.includes(a))];
   return [
     ...[...subs.map((c) => `${c}:*`), ...worker ? WORKER_NODE : []].map((r) => `Bash(git ${r})`),
-    ...worker ? ["Bash(git -*)", "Bash(git -C:*)"] : ["Bash(git --*)", ...[..."abcdefghijklmnopqrstuvwxyzABDEFGHIJKLMNOPQRSTUVWXYZ"].map((l) => `Bash(git -${l}*)`), ...subs.flatMap((c) => [`Bash(git -C * ${c}:*)`, `Bash(git -C * ${c})`])],
+    ...worker ? ["Bash(git -*)", "Bash(git -C:*)"] : ["Bash(git --*)", ...[..."abcdefghijklmnopqrstuvwxyzABDEFGHIJKLMNOPQRSTUVWXYZ"].map((l) => `Bash(git -${l}*)`), ...subs.flatMap((c) => [`Bash(git -C * ${c} *)`, `Bash(git -C * ${c})`])],
     ...[">", "<", "&", ..."0123456789"].map((c) => `Bash(git ${c}*)`),
     ...["-c", "--git-dir", "--work-tree", "--exec-path", "--config-env"].map((o) => `Bash(git ${o}:*)`),
     ...GIT_WRAPPERS.flatMap((w) => [`Bash(${w} git:*)`, `Bash(${w} * git *)`]),
@@ -6715,10 +6715,9 @@ var oneLine2 = (s, max) => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 };
 var CHECKER_SEND_BACKS = 2;
-var checkerSendBacks = (t) => {
-  const from = (t.attempts ?? 0) - (t.test_tries ?? 0);
-  return (t.timeline ?? []).filter((h) => h.kind === "checker-problems" && (h.try ?? 0) >= from).length;
-};
+var CHECKER_RESULT = "the checker found problems";
+var isRetryResult = (h) => h.kind === "checker-problems" || h.kind === "failed" && (h.reason === "timeout" || !!h.result && h.result !== CHECKER_RESULT);
+var checkerSendBacks = (t) => (t.timeline ?? []).filter(isRetryResult).slice(-((t.test_tries ?? 0) + 1)).filter((h) => h.kind === "checker-problems").length;
 var CHECKER_ASK_OPTIONS = ["Merge as is", "Keep fixing", "Drop"];
 var checkerAskText = (id, n, finding) => `${id} was sent back ${n === 2 ? "twice" : `${n} times`} by the checker: ${oneLine2(finding, 300).replace(/[.\s]+$/, "")}. Merge as is / Keep fixing / Drop`;
 var isCheckerAsk = (q) => /^T-\d+ was sent back (twice|\d+ times) by the checker: [\s\S]*\. Merge as is \/ Keep fixing \/ Drop$/.test(String(q ?? "").trim());
@@ -14826,7 +14825,6 @@ async function holdForFiles(host, t, b, r, line, worktree, agentId, quiet = fals
   else
     tellLead(host, text);
 }
-var CHECKER_RESULT = "the checker found problems";
 var resultKind = (r) => r.blocked || r.ask || r.review ? "try-result" : r.ok ? "merged" : "failed";
 async function settle(host, t, b, r, summary, worktree, agentId, approved = false, mergedBy, mergeBy) {
   const fromMerge = mergeBy !== undefined;
@@ -17723,6 +17721,10 @@ function unclaimIfQueued(x, id, queued) {
     return x;
   return { ...x, tasks: x.tasks.map((t) => t.id === id && t.status === "doing" && t.live?.phase === "claimed" ? unclaimed(t, now()) : t) };
 }
+function stopTask(x0, id, queued, why, patch, dir) {
+  const x = unclaimIfQueued(x0, id, queued);
+  return patchTask(x, id, { ...patch(x), ...queued ? {} : endedBy(find(x, id), now(), "stopped", why) }, now(), dir);
+}
 async function haltAll(host, why, then) {
   await haltWorkers(host, why, undefined, then);
   for (const agentId of [...scoutRuns.keys()])
@@ -17749,11 +17751,11 @@ async function setBoardMode(host, m, who) {
     const ids = [];
     await haltAll(host, `${who} paused the board`, async (w, queued) => {
       ids.push(w.task);
-      await change(host, (x0) => {
-        const x = unclaimIfQueued(x0, w.task, queued);
+      const why = `${who} paused the board`;
+      await change(host, (x0) => stopTask(x0, w.task, queued, why, (x) => {
         const cur = queued ? undefined : find(x, w.task);
-        return patchTask(x, w.task, { status: "todo", note: `stopped by ${who}; continues when the board runs again`, ...cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, `${who} paused the board`)), ...endedBy(cur, now(), "stopped", `${who} paused the board`) } : {} }, now());
-      });
+        return { status: "todo", note: `stopped by ${who}; continues when the board runs again`, ...cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, why)) } : {} };
+      }));
     });
     if (ids.length)
       extra.push(`stopped ${ids.join(", ")}`);
@@ -17798,10 +17800,7 @@ async function setSymcc(host, on) {
     const ids = [];
     await haltAll(host, `you disabled ${S.N.name}`, async (w, queued) => {
       ids.push(w.task);
-      await change(host, (x0) => {
-        const x = unclaimIfQueued(x0, w.task, queued);
-        return patchTask(x, w.task, { status: "todo", note: `stopped: ${S.N.name} was disabled; continues when it is enabled again`, ...queued ? {} : endedBy(find(x, w.task), now(), "stopped", `${S.N.name} was disabled`) }, now());
-      });
+      await change(host, (x0) => stopTask(x0, w.task, queued, `${S.N.name} was disabled`, () => ({ status: "todo", note: `stopped: ${S.N.name} was disabled; continues when it is enabled again` })));
     });
     const checks = stoppedChecksText(await stopChecks(host, `${S.N.name} was disabled`));
     dropLeadUpdates();
@@ -20993,13 +20992,12 @@ async function moveStage($, id, word) {
   const why = `moved to ${stage} by the lead`;
   let said = false;
   let queued = false;
-  const write = (status, note2, extra = {}) => change($, (x0) => {
-    const x = unclaimIfQueued(x0, t.id, queued);
+  const write = (status, note2, extra = {}) => change($, (x0) => stopTask(x0, t.id, queued, why, (x) => {
     const cur2 = find(x, t.id) ?? t;
     const timeline2 = said ? cur2.timeline : withTimeline(cur2.timeline, now(), ["other", why]);
     said = true;
-    return patchTask(x, t.id, { status, note: note2, test_tries: 0, ...extra, timeline: timeline2, ...queued ? {} : endedBy(cur2, now(), "stopped", why) }, now(), S.N.dir);
-  });
+    return { status, note: note2, test_tries: 0, ...extra, timeline: timeline2 };
+  }, S.N.dir));
   if (checkingNow(t.id)) {
     if (t.live?.checking && t.live.checking.step !== "checker")
       throw new Error(`${CHECKING_TEXT(t.id)}; try again in a moment`);
@@ -21241,10 +21239,7 @@ async function changeTool($, id, a) {
       throw new Error(`${t.id} is ${STATUS_WORD[t.status]}; only a task that is to do, paused or failed can go to the backlog`);
     const queued2 = wasRunning ? await stopWorker($, t.id, "moved to the backlog") : false;
     await scratchGone();
-    await change($, (x0) => {
-      const x = unclaimIfQueued(x0, t.id, queued2);
-      return stashTask(patchTask(x, t.id, { ...fields(), ...noteTimeline(x), ...queued2 ? {} : endedBy(find(x, t.id), now(), "stopped", "moved to the backlog") }, now(), S.N.dir), t.id, now());
-    });
+    await change($, (x0) => stashTask(stopTask(x0, t.id, queued2, "moved to the backlog", (x) => ({ ...fields(), ...noteTimeline(x) }), S.N.dir), t.id, now()));
     pump($);
     return `${t.id} is in the backlog${wasRunning ? " (its worker was stopped)" : ""}; it starts only when moved to todo`;
   }
@@ -21778,10 +21773,7 @@ async function askTool($, id, a) {
   const askedLine = leadAskedLine(str(a.question) ?? "");
   const stopped2 = stoppedEntry(t, "the lead asked the owner a question");
   const line = asked ? leadLine([stopped2[0], stoppedLine(t, askedLine), stopped2[2]]) : t.status === "todo" || queued ? ["asked", askedLine, { by: "lead" }] : null;
-  await change($, (x0) => {
-    const x = unclaimIfQueued(x0, t.id, queued);
-    return patchTask(x, t.id, { status: "waiting", ask: makeAsk("lead", (str(a.question) ?? "").slice(0, 1000), now()), note: "waiting for you", ...failedOnClash(t) ? { merge_main: true } : {}, ...line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}, ...queued ? {} : endedBy(find(x, t.id), now(), "stopped", "the lead asked the owner a question") }, now());
-  });
+  await change($, (x0) => stopTask(x0, t.id, queued, "the lead asked the owner a question", (x) => ({ status: "waiting", ask: makeAsk("lead", (str(a.question) ?? "").slice(0, 1000), now()), note: "waiting for you", ...failedOnClash(t) ? { merge_main: true } : {}, ...line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {} })));
   await haltChecker($, t.id, "the task was sent to the owner");
   return `${t.id} now waits for the owner`;
 }
@@ -21803,10 +21795,7 @@ async function pauseTool($, id, a) {
   const wasDoing = t.status === "doing";
   const queued = wasDoing ? await stopWorker($, t.id, reason ?? "the lead paused this task") : false;
   const line = wasDoing && !queued ? stoppedEntry(t, paused) : t.status === "todo" || queued ? ["stopped", paused, waitsForOwner(paused) ? { owner: true } : {}] : null;
-  await change($, (x0) => {
-    const x = unclaimIfQueued(x0, t.id, queued);
-    return patchTask(x, t.id, { status: "paused", note: paused, ...failedOnClash(t) ? { merge_main: true } : {}, ...line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}, ...queued ? {} : endedBy(find(x, t.id), now(), "stopped", paused) }, now());
-  });
+  await change($, (x0) => stopTask(x0, t.id, queued, paused, (x) => ({ status: "paused", note: paused, ...failedOnClash(t) ? { merge_main: true } : {}, ...line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {} })));
   pump($);
   return `${t.id} paused${wasDoing && !queued ? " (its worker was stopped)" : ""}; ${S.N.name} resume ${t.id} continues it`;
 }

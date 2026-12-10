@@ -609,7 +609,7 @@ export function gitDeniedRules(worker = false, aliases: readonly string[] = []):
   return [
     ...[...subs.map(c => `${c}:*`), ...(worker ? WORKER_NODE : [])].map(r => `Bash(git ${r})`),
     // a worker: every option before the command; a reader may use `-C <folder>` before a read (each write after it is denied)
-    ...(worker ? ['Bash(git -*)', 'Bash(git -C:*)'] : ['Bash(git --*)', ...[...'abcdefghijklmnopqrstuvwxyzABDEFGHIJKLMNOPQRSTUVWXYZ'].map(l => `Bash(git -${l}*)`), ...subs.flatMap(c => [`Bash(git -C * ${c}:*)`, `Bash(git -C * ${c})`])]),
+    ...(worker ? ['Bash(git -*)', 'Bash(git -C:*)'] : ['Bash(git --*)', ...[...'abcdefghijklmnopqrstuvwxyzABDEFGHIJKLMNOPQRSTUVWXYZ'].map(l => `Bash(git -${l}*)`), ...subs.flatMap(c => [`Bash(git -C * ${c} *)`, `Bash(git -C * ${c})`])]),
     // a redirect before the command (`git 2>/dev/null push`, `git >out push`)
     ...['>', '<', '&', ...'0123456789'].map(c => `Bash(git ${c}*)`),
     ...['-c', '--git-dir', '--work-tree', '--exec-path', '--config-env'].map(o => `Bash(git ${o}:*)`),
