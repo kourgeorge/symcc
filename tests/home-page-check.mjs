@@ -21,6 +21,11 @@ has('<p class="eyebrow">Free and open source · for Claude Code, OpenCode, Copil
   const m = /margin:\s*([^;]*)/.exec(rule)?.[1].trim()
   if (!m || !/^0 auto$/.test(m)) bad(`style.css: .home .eyebrow margin is "${m}"; it must be "0 auto" so it sits centered in the hero like the title`)
   if (/text-align\s*:\s*(left|start)|max-width/.test(rule)) bad('style.css: .home .eyebrow sets its own text-align or max-width')
+  // (T-1632) every hero child shares one centered column; the headline is fluid so a phone has no sideways scroll
+  const all = /section\.hero\s*>\s*\*\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  if (!/margin-left:\s*auto/.test(all) || !/margin-right:\s*auto/.test(all) || !/max-width:\s*100%/.test(all)) bad('style.css: no shared centered-column rule for "section.hero > *"')
+  if (!/section\.hero\s*>\s*p\.lead\s*\{[^}]*max-width:\s*60ch/.test(css)) bad('style.css: hero lead has no 60ch max width')
+  if (!/body\.home \.hero h1\s*\{[^}]*font-size:\s*clamp\(2rem/.test(css)) bad('style.css: hero h1 must use clamp(2rem, ...) so it fits a 390px phone')
 }
 
 // the hero demo, its tabs (radio buttons + labels, so they work without JS) and its script
