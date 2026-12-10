@@ -614,6 +614,8 @@ export function gitDeniedRules(worker = false, aliases: readonly string[] = []):
     // a redirect before the command (`git 2>/dev/null push`, `git >out push`)
     ...['>', '<', '&', ...'0123456789'].map(c => `Bash(git ${c}*)`),
     ...['-c', '--git-dir', '--work-tree', '--exec-path', '--config-env'].map(o => `Bash(git ${o}:*)`),
+    // (a reader may put `-C <folder>` before them, so they also come with it, and a second -C)
+    ...(worker ? [] : ['-C', '-c', '--git-dir', '--work-tree', '--exec-path', '--config-env'].map(o => `Bash(git -C * ${o}*)`)),
     // also with the wrapper's options in between (`watch -n1 git push`)
     ...GIT_WRAPPERS.flatMap(w => [`Bash(${w} git:*)`, `Bash(${w} * git *)`]),
     'Bash(GIT_*)',

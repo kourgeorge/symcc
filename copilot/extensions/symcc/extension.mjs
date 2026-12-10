@@ -4469,6 +4469,7 @@ function gitDeniedRules(worker = false, aliases = []) {
     ...worker ? ["Bash(git -*)", "Bash(git -C:*)"] : ["Bash(git --*)", ...[..."abcdefghijklmnopqrstuvwxyzABDEFGHIJKLMNOPQRSTUVWXYZ"].map((l) => `Bash(git -${l}*)`), ...subs.flatMap((c) => [`Bash(git -C * ${c} *)`, `Bash(git -C * ${c})`])],
     ...[">", "<", "&", ..."0123456789"].map((c) => `Bash(git ${c}*)`),
     ...["-c", "--git-dir", "--work-tree", "--exec-path", "--config-env"].map((o) => `Bash(git ${o}:*)`),
+    ...worker ? [] : ["-C", "-c", "--git-dir", "--work-tree", "--exec-path", "--config-env"].map((o) => `Bash(git -C * ${o}*)`),
     ...GIT_WRAPPERS.flatMap((w) => [`Bash(${w} git:*)`, `Bash(${w} * git *)`]),
     "Bash(GIT_*)",
     ...(worker ? [""] : ["-C * "]).flatMap((p) => [`Bash(git ${p}rev-parse *--git-*)`, `Bash(git ${p}rev-parse *--absolute-git-dir*)`]),

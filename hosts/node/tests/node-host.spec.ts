@@ -307,7 +307,8 @@ test('T-1635: a claude -p reader may run git -C <folder> before a read; a write 
   for (const p of [claudePermissions({ kind: 'checker' }), claudePermissions({ kind: 'scout' })]) {
     for (const c of ['git -C /tmp/x diff', 'git -C /tmp/x log', 'git -C /tmp/x status'])
       expect(`${c}: ${p.denied.some(r => bashRuleMatches(r, c))}`).toBe(`${c}: false`)
-    for (const c of ['git -C /tmp/x commit -m m', 'git -C /tmp/x push origin x', 'git -c a.b=c log', 'git -C x grep -Ofoo a', 'git -C x grep --open-files-in-pager=foo a', 'git -C x rev-parse --git-dir', 'git -C x rev-parse --absolute-git-dir'])
+    for (const c of ['git -C /tmp/x commit -m m', 'git -C /tmp/x push origin x', 'git -c a.b=c log', 'git -C x grep -Ofoo a', 'git -C x grep --open-files-in-pager=foo a', 'git -C x rev-parse --git-dir', 'git -C x rev-parse --absolute-git-dir',
+      "git -C x -c alias.zz='!cmd' zz", 'git -C x -c core.pager=p log', 'git -C x -C y commit', 'git -C x --git-dir=y log', 'git -C x --work-tree=y status', 'git -C x --exec-path=/e log', 'git -C x --config-env=a=B log'])
       expect(`${c}: ${p.denied.some(r => bashRuleMatches(r, c))}`).toBe(`${c}: true`)
   }
 })
