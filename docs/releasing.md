@@ -35,13 +35,15 @@ to date. `sh scripts/typecheck.sh` prints the first as a note.
 2. If the release changes the data shape (new or renamed fields in `board.json` and the like), raise `DATA_VERSION`
    in `hooks/core/board-file.ts` and add the matching step to `hooks/core/old-data.ts`. An older symcc then sees the
    higher `data_version` in the file and refuses to write over it.
-3. Bump the version in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`, and add an entry to
+3. The owner refreshes the website's numbers: run `bun scripts/site-stats.ts` in your own project folder (it reads
+   the board in `.symcc/`, which a worker can't see) and commit `docs/data/symcc-stats.json`.
+4. Bump the version in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`, and add an entry to
    `CHANGELOG.md`.
-4. Merge to `main`. People update with their harness:
+5. Merge to `main`. People update with their harness:
    - Claude Code: `claude plugin marketplace update symcc && claude plugin update symcc@symcc`
    - Copilot CLI: `copilot plugin marketplace update symcc`, then `copilot plugin update symcc@symcc`
    - OpenCode: `opencode plugin update`, or `git pull` in the clone they linked
-5. In the editor, **symcc: Restart symcc** picks up the new copy.
+6. In the editor, **symcc: Restart symcc** picks up the new copy.
 
 ## Releasing the extension
 

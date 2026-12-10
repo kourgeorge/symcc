@@ -64,7 +64,7 @@ Each link has what you need first, the commands, how to start and update, and co
 
 ## Built with symcc
 
-symcc builds itself: 995 tasks merged in 19 days, 915 of them merged on their own, with no review needed. See [Built with symcc](https://kourgeorge.github.io/symcc/built-with-symcc.html).
+symcc builds itself. See [Built with symcc](https://kourgeorge.github.io/symcc/built-with-symcc.html).
 
 ## Links
 

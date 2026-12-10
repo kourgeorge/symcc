@@ -15,6 +15,9 @@ model: sonnet
 Look for risky code that has no tests. Point at file:line and say what could go wrong.
 ```
 
+Next to `model:`, a scout can also have an `agents:` line (`cursor` or `copilot`). Only the
+VS Code/Cursor extension reads it; see [The agents](clients.md#the-agents).
+
 A scout does what its file says. It can read files, run shell commands (these follow your
 normal permission rules, like workers) and search or fetch web pages. Changes only go through
 board tasks. A scout runs in your own project folder, so symcc stops some things outright and
