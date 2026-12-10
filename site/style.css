@@ -412,7 +412,10 @@ body.home main.home > section > p, body.home .links, body.home .faq { margin-lef
 body.home .hint, body.home .demo-note { text-align: left; }
 body.home .demo-note { margin-left: 0; }
 body.home .hero { text-align: center; padding-top: 3rem; }
-body.home .hero h1 { font-size: clamp(2.9rem, 9vw, 5.75rem); font-weight: 700; letter-spacing: .03em; margin: .3em 0 .3em; }
+/* T-1632: one centered column for everything in the hero (the rule above zeroed the side margins of its paragraphs) */
+body.home main.home > section.hero > * { margin-left: auto; margin-right: auto; max-width: 100%; min-width: 0; overflow-wrap: break-word; }
+body.home main.home > section.hero > p.lead { max-width: 60ch; }
+body.home .hero h1 { font-size: clamp(2rem, 9vw, 5.75rem); font-weight: 700; letter-spacing: .03em; margin: .3em 0 .3em; }
 body.home .hero .lead { color: #cfd2d6; font-size: 1.15rem; }
 body.home .eyebrow { font: 500 .75rem ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
 body.home .button { background: var(--green); color: var(--bg); border: 1.5px solid var(--green); border-radius: 3px; font: 700 1.05rem var(--cond); letter-spacing: .1em; text-transform: uppercase; }
