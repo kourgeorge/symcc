@@ -620,9 +620,9 @@ export function gitDeniedRules(worker = false, aliases: readonly string[] = []):
     ...GIT_WRAPPERS.flatMap(w => [`Bash(${w} git:*)`, `Bash(${w} * git *)`]),
     'Bash(GIT_*)',
     // (a reader may put `-C <folder>` before them, so they also come with it)
-    ...(worker ? [''] : ['-C * ']).flatMap(p => [`Bash(git ${p}rev-parse *--git-*)`, `Bash(git ${p}rev-parse *--absolute-git-dir*)`]),
+    ...(worker ? [''] : ['', '-C * ']).flatMap(p => [`Bash(git ${p}rev-parse *--git-*)`, `Bash(git ${p}rev-parse *--absolute-git-dir*)`]),
     // `git grep -O<program>` runs that program; `find -exec git ...` runs git
-    ...(worker ? [''] : ['-C * ']).flatMap(p => [`Bash(git ${p}grep *-O*)`, `Bash(git ${p}grep *--op*)`]),
+    ...(worker ? [''] : ['', '-C * ']).flatMap(p => [`Bash(git ${p}grep *-O*)`, `Bash(git ${p}grep *--op*)`]),
     'Bash(find * -exec* git *)', 'Bash(find * -ok* git *)',
   ]
 }
