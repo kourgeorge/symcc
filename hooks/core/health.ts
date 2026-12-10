@@ -24,10 +24,9 @@
 // problem is told once, and told again only when one of its tasks changes. A starving finding's
 // key is only its task, status and after list: a task it waits for being retried does not tell it again.
 import type { Board, BoardTask } from './board-file'
-import { asBlockers, blockerFiles, find, intoOf, isFinished, waitsForFiles } from './board-file'
+import { asBlockers, blockerFiles, find, idNumber, intoOf, isFinished, waitsForFiles } from './board-file'
 import { AFTER_CHANGED, ranNow } from './timeline'
 import { fixWays } from './review'
-import { num } from './text'
 import { BLOCKING_STATES } from './search'
 import { ready } from './task'
 
@@ -54,7 +53,7 @@ export type HealthFinding = {
 }
 
 const WAITS: readonly string[] = ['todo', 'backlog']
-const byId = (x: BoardTask, y: BoardTask) => num(x.id) - num(y.id)
+const byId = (x: BoardTask, y: BoardTask) => idNumber(x.id, 0) - idNumber(y.id, 0)
 
 function finding(b: Board, reason: HealthReason, tasks: string[], text: string, consider: string, key?: string): HealthFinding {
   const stamp = tasks.map(id => `${id}@${find(b, id)?.updated_at ?? '-'}`).join(',')
@@ -116,7 +115,7 @@ function loops(b: Board): HealthFinding[] {
       if (!open.has(a)) continue
       if (state.get(a) === 'on') {
         const ring = path.slice(path.indexOf(a))
-        const low = ring.reduce((m, x, i) => (num(x) < num(ring[m]!) ? i : m), 0)
+        const low = ring.reduce((m, x, i) => (idNumber(x, 0) < idNumber(ring[m]!, 0) ? i : m), 0)
         const cycle = [...ring.slice(low), ...ring.slice(0, low)]
         const k = cycle.join('>')
         if (!seen.has(k)) {
@@ -129,7 +128,7 @@ function loops(b: Board): HealthFinding[] {
     path.pop()
     state.set(id, 'off')
   }
-  for (const id of [...open.keys()].sort((x, y) => num(x) - num(y))) if (!state.has(id)) walk(id)
+  for (const id of [...open.keys()].sort((x, y) => idNumber(x, 0) - idNumber(y, 0))) if (!state.has(id)) walk(id)
   return out
 }
 
@@ -168,11 +167,11 @@ function starving(b: Board, nowMs: number): HealthFinding[] {
   for (const t of b.tasks.filter(x => x.status === 'todo').sort(byId)) {
     const blockers = t.after.map(a => find(b, a)).filter((d): d is BoardTask => !!d && d.status !== 'done')
     if (t.after.some(a => blockedBy(b, t, a))) continue // that is "stuck"
-    if (!blockers.every(d => num(d.id) > num(t.id))) continue // it waits on an older task: fair
+    if (!blockers.every(d => idNumber(d.id, 0) > idNumber(t.id, 0))) continue // it waits on an older task: fair
     const changes = afterChanges(t)
     // its wait counts from when it last moved to todo (blocked) or became ready (could start); just ready, or about to start, is fine
     const since = blockers.length ? todoSince(t) : readyAt(b, t)
-    const newer = b.tasks.filter(x => num(x.id) > num(t.id) && started(x) && (x.priority ?? 0) >= (t.priority ?? 0) && !(startedAt(x) < since)).length
+    const newer = b.tasks.filter(x => idNumber(x.id, 0) > idNumber(t.id, 0) && started(x) && (x.priority ?? 0) >= (t.priority ?? 0) && !(startedAt(x) < since)).length
     if (!blockers.length && (nowMs - since < CHECK_MS || next.has(t.id))) continue
     const age = nowMs - since
     const why = changes >= STARVE_AFTER_CHANGES ? `its after list was changed ${changes} times` : age > STARVE_MS && newer >= STARVE_NEWER ? `it has waited ${Math.floor(age / 3_600_000)}+ hours while ${newer} newer tasks already started` : ''
@@ -206,7 +205,7 @@ function serial(b: Board): HealthFinding[] {
     return [id, ...best]
   }
   const out: HealthFinding[] = []
-  for (const id of [...next.keys()].filter(x => !hasPrev.has(x)).sort((x, y) => num(x) - num(y))) {
+  for (const id of [...next.keys()].filter(x => !hasPrev.has(x)).sort((x, y) => idNumber(x, 0) - idNumber(y, 0))) {
     const chain = longest(id, new Set([id]))
     if (chain.length < SERIAL_CHAIN) continue
     out.push(finding(b, 'serial', chain, `${chain.join(' → ')} run one after another, but each shares no files with the one before it — they could run side by side`, 'remove the after links between tasks that really share no files'))

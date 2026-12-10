@@ -1,7 +1,7 @@
 // The Tasks view of the board panel: sections, rows and key hints; and the workers and scouts of the line above the prompt.
 import type { SymccMode, SymccScout, SymccStatus, SymccTask } from '../../types'
 import { openAfter } from './archive'
-import { asBlockers, byRunOrder, type BoardTask, type CheckStep, type TurnStep, emptyBoard, intoOf, workflowOf, waitsForFiles } from './board-file'
+import { asBlockers, byRunOrder, idNumber, type BoardTask, type CheckStep, type TurnStep, emptyBoard, intoOf, workflowOf, waitsForFiles } from './board-file'
 import { asksMoreTime, needsYou, needsYouFirst } from './commands'
 import { boardSections, type DayGroup, dayLabel, dayOf, taskDay } from './days'
 import { approveRunning, checkStepNow, finishingNow, shownStatus } from './lead'
@@ -12,7 +12,7 @@ import { kindMark } from './kinds'
 import { tryTag } from './roles'
 import { onDemand } from './scouts'
 import { fmtDuration, runMs, sumRuns } from './runs'
-import { ellipsis, num } from './text'
+import { ellipsis } from './text'
 import { whyFailed } from './failure'
 import { statusMark, wrapSegs } from './details'
 import { changedMs, waitOrder } from './search'
@@ -507,7 +507,7 @@ export const scoutKeys = (paused = false, running = false, nav: KeyHint | null =
 /** When a task finished (its updated_at, else created_at), in ms; NaN when neither can be read. */
 const finishedMs = changedMs
 /** Finished tasks, the one that finished last first (then the higher number). */
-const finishedFirst = (x: SymccTask, y: SymccTask) => (finishedMs(y) || 0) - (finishedMs(x) || 0) || num(y.id) - num(x.id)
+const finishedFirst = (x: SymccTask, y: SymccTask) => (finishedMs(y) || 0) - (finishedMs(x) || 0) || idNumber(y.id, 0) - idNumber(x.id, 0)
 
 /** The board panel's list, top to bottom: what needs the owner, what runs, what waits to run, the backlog, then
  *  the finished work. `done` is split into `doneToday` (today's, and any whose day can't be read) and `doneDays`

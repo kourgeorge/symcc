@@ -1,9 +1,8 @@
 import type { SymccStatus, SymccTask } from '../../types'
-import { byRunOrder, kindOf, OPEN, STATUS_WORD } from './board-file'
+import { byRunOrder, idNumber, kindOf, OPEN, STATUS_WORD } from './board-file'
 import { localOffset } from './days'
 import { originOf } from './origin'
 import { roleOf } from './roles'
-import { num } from './text'
 
 /** The status words a search (status:) and the lead's board tool take; "open" stands for every OPEN status (not done, dropped or backlog). */
 export const BOARD_STATUSES: SymccStatus[] = ['todo', 'doing', 'review', 'waiting', 'failed', 'paused', 'done', 'dropped', 'backlog']
@@ -170,7 +169,7 @@ export function taskMatches(t: SymccTask, query: string | SearchQuery, nowMs: nu
   if (!words.length) return true
   const o = originOf(t)
   const text = [t.title, t.details, roleOf(t), kindOf(t), t.status, STATUS_WORD[t.status] ?? '', o?.by ?? '', o?.scout ?? '', o?.task ?? '', o?.request ?? '', more?.(t) ?? ''].join('\n').toLowerCase()
-  const id = num(t.id)
+  const id = idNumber(t.id, 0)
   return words.every(w => {
     const asId = /^(?:t-?)?(\d+)$/.exec(w)
     if (asId) return Number(asId[1]) === id || text.includes(w)
@@ -192,7 +191,7 @@ export function searchTasks<T extends SymccTask>(tasks: T[], query: string | Sea
   const hits = tasks.filter(t => (!deps || deps.has(t.id)) && taskMatches(t, q, nowMs, more))
   if (!q.pick) return hits
   const sorted = q.pick.by === 'newest'
-    ? [...hits].sort((x, y) => (changedMs(y) || 0) - (changedMs(x) || 0) || num(y.id) - num(x.id))
+    ? [...hits].sort((x, y) => (changedMs(y) || 0) - (changedMs(x) || 0) || idNumber(y.id, 0) - idNumber(x.id, 0))
     : waitOrder(q.status ? hits : hits.filter(t => t.status === 'todo'), byRunOrder)
   return q.pick.n === undefined ? sorted : sorted.slice(0, q.pick.n)
 }

@@ -5,7 +5,8 @@ import { stageStep, taskPhase } from './phase'
 import { shownStatus } from './lead'
 import { cutTitle, fitSegs, padWidth, textWidth } from './width'
 import { rowDuration, rowMark, STEP_WORD } from './panel'
-import { num, plural } from './text'
+import { idNumber } from './board-file'
+import { plural } from './text'
 import { type LiveView, liveFinishedLanes, liveTrains } from './live'
 import { type LiveTone, type LiveSeg, LIVE_SECTIONS, liveInner, liveHeading, segText, fitText } from './live-seg'
 
@@ -100,7 +101,7 @@ function branchItems(view: LiveView, facts: Pick<BranchFacts, 'tasks'>, nowMs: n
     .next.filter(x => mine(x.id) && !x.stuck.length && !(view.tasks.find(t => t.id === x.id)?.branch))
     .slice(0, BRANCH_NEW_MAX)
     .map((x): BranchItem => ({ id: x.id, kind: 'new' }))
-  const byId = (a: BranchItem, b: BranchItem) => num(a.id) - num(b.id)
+  const byId = (a: BranchItem, b: BranchItem) => idNumber(a.id, 0) - idNumber(b.id, 0)
   return [...open.sort(byId), ...merged, ...next]
 }
 
@@ -198,7 +199,7 @@ function branchBlock(view: LiveView, facts: Pick<BranchFacts, 'into' | 'commits'
   const placed = kept.map(x => ({ x, col: x.kind === 'merged' ? colOf(x.merged, 0) : x.kind === 'branch' ? colOf(x.fig!.base, 0) : 0 }))
   // same commit: the open tasks first, then the finished ones (newest first), then the ones not started
   const rank = (x: BranchItem) => (x.kind === 'branch' ? 0 : x.kind === 'merged' ? 1 : 2)
-  placed.sort((a, b) => b.col - a.col || rank(a.x) - rank(b.x) || (b.x.atMs ?? 0) - (a.x.atMs ?? 0) || num(a.x.id) - num(b.x.id))
+  placed.sort((a, b) => b.col - a.col || rank(a.x) - rank(b.x) || (b.x.atMs ?? 0) - (a.x.atMs ?? 0) || idNumber(a.x.id, 0) - idNumber(b.x.id, 0))
   // the header
   const head = liveHeading(LIVE_SECTIONS.branches, full)
   // the main line
