@@ -46,6 +46,8 @@ test("T-928: a failed try's own error is said in why it failed, and a usage limi
   expect(isUsageLimit('Please run /login · API Error: 403 litellm.PermissionDeniedError: BedrockException')).toBe(true)
   expect(isUsageLimit('authentication_failed')).toBe(true)
   expect(isUsageLimit('Invalid API key')).toBe(true)
+  expect(isUsageLimit('Free usage limit reached. Connect a provider or subscribe')).toBe(true)
+  for (const talk of ['Now let me fix the permission denied error in the git guard.', 'The test at line 401 still has an error, checking it.', 'I will add a subscribe button to the settings page.', 'Next: make the 403 error page say unauthorized.', 'The billing tests pass; next I check the quota code.', 'Fixed the 401 error handling in the login route.']) expect(isUsageLimit(talk)).toBe(false)
   expect(isUsageLimit('rate limited')).toBe(false)
   expect(isUsageLimit('context length exceeded')).toBe(false)
   expect(isUsageLimit('Rate limit reached for requests')).toBe(false)

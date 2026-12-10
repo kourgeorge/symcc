@@ -452,8 +452,16 @@ test('a turn that ended on an error or a refusal fails the task with the reason,
   const main = w.git.state.main
   await finish($, 'a1', 'half way', false, { reason: 'error' })
   await w.clock.settle()
-  expect(w.task('T-1')).toMatchObject({ status: 'failed', note: "the worker's turn ended on an error: half way" })
+  expect(w.task('T-1')).toMatchObject({ status: 'failed', note: "the worker's turn ended on an error (retries used up or the context limit)" })
   expect(w.git.state.main).toBe(main)
+})
+
+test('T-1615: a turn that ended on an error with a session error line as its last text passes it on', async ($, on) => {
+  const w = await trackedWorker($, on)
+  await finish($, 'a1', 'Please run /login · API Error: 403 denied', false, { reason: 'error' })
+  await w.clock.settle()
+  expect(w.task('T-1').note).toContain('ended on an error')
+  expect(w.task('T-1').note).toContain('Please run /login · API Error: 403 denied')
 })
 
 test('a refusal end fails the task with the refusal\'s explanation', async ($, on) => {
