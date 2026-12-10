@@ -11,6 +11,7 @@ import { putTask, tryMark, tryTag, bandLeads, settingShown, settingChoices, sett
 import { projectTestsList, nextScoutPart, PLAN_NOTE } from '../hooks/board'
 import { cleanFiles, taskCopyText, copyToast, realPathOf, brokenLinkText } from '../hooks/board'
 import { sizeWarnText, tooBigText } from '../hooks/core/board-parts'
+import { idNumber } from '../hooks/core/board-file'
 import { fakeDisk } from './fake-disk'
 import { runBy, usedRun } from './agent-fixture'
 import { tryCost } from '../hooks/board'
@@ -3951,4 +3952,12 @@ test('T-1351: report_result is kept through save and load; an old task without i
   const bad = JSON.parse(JSON.stringify(b))
   bad.tasks[0].report_result = 'whatever'
   expect('report_result' in parseBoard(JSON.stringify(bad)).tasks[0]!).toBe(false)
+})
+
+test('idNumber(id, 0) gives the number of a task id, and 0 for anything else', () => {
+  expect(idNumber('T-12', 0)).toBe(12)
+  expect(idNumber('T-1616', 0)).toBe(1616)
+  expect(idNumber('', 0)).toBe(0)
+  expect(idNumber('lead', 0)).toBe(0)
+  expect(['T-10', 'T-9', 'T-100'].sort((x, y) => idNumber(x, 0) - idNumber(y, 0))).toEqual(['T-9', 'T-10', 'T-100'])
 })

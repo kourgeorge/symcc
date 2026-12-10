@@ -4,7 +4,7 @@
 // so each client (Claude Code's terminal panel now; VS Code and OpenCode later) only draws the segments.
 // T-797: the sections have their own files: live-today.ts, live-orgmem.ts, live-branches.ts; the shared pieces are in live-seg.ts.
 import type { SymccMode, SymccTask } from '../../types'
-import { type ArchivedTotals, type BoardTask, type ChangeSize, OPEN, byRunOrder, DEFAULT_AUTO_RETRIES, emptyBoard, kindOf, workflowOf, modeOf } from './board-file'
+import { type ArchivedTotals, type BoardTask, type ChangeSize, OPEN, byRunOrder, idNumber, DEFAULT_AUTO_RETRIES, emptyBoard, kindOf, workflowOf, modeOf } from './board-file'
 import { taskPhase, type PhaseStage } from './phase'
 import { handedBack, shownStatus } from './lead'
 import { median } from './stats'
@@ -15,7 +15,6 @@ import { waitOrder } from './search'
 import { taskAsks } from './task-actions'
 import { openAfter } from './archive'
 import { modeLabel, needsReview } from './review'
-import { num } from './text'
 import { asksMoreTime, needsYou } from './commands'
 import { isOpenQuestion } from './questions'
 import { whyFailed } from './failure'
@@ -120,7 +119,7 @@ function idleDone(tasks: readonly BoardTask[]): { last?: { t: BoardTask; at: num
     .filter(t => t.status === 'done')
     .map(t => ({ t, at: finishedAt(t)?.atMs }))
     .filter((x): x is { t: BoardTask; at: number } => x.at !== undefined)
-    .sort((a, b) => b.at - a.at || num(b.t.id) - num(a.t.id))[0]
+    .sort((a, b) => b.at - a.at || idNumber(b.t.id, 0) - idNumber(a.t.id, 0))[0]
   return { ...(last ? { last } : {}), items: tasks.filter(t => t.status === 'backlog').sort(byRunOrder) }
 }
 
@@ -379,7 +378,7 @@ export function liveLanes(view: LiveView, nowMs: number): LiveLane[] {
         agent: !waiting && stage === 'worker' || (stage === 'checker' && !!checkerIdOf(t)),
       }
     })
-  return lanes.sort((a, b) => a.enteredMs - b.enteredMs || num(a.id) - num(b.id))
+  return lanes.sort((a, b) => a.enteredMs - b.enteredMs || idNumber(a.id, 0) - idNumber(b.id, 0))
 }
 
 /** T-771: when done task `t` merged: its last "merged" timeline line (else its last try's end, when it has such a
@@ -408,7 +407,7 @@ export function liveFinishedLanes(view: LiveView, nowMs: number): LiveLane[] {
     .filter(t => t.status === 'done')
     .map(t => ({ t, done: finishedAt(t) }))
     .filter((x): x is { t: SymccTask; done: NonNullable<LiveLane['done']> } => !!x.done && nowMs - x.done.atMs < LIVE_FINISHED_MS && x.done.atMs - nowMs < LIVE_FINISHED_MS)
-    .sort((a, b) => b.done.atMs - a.done.atMs || num(b.t.id) - num(a.t.id))
+    .sort((a, b) => b.done.atMs - a.done.atMs || idNumber(b.t.id, 0) - idNumber(a.t.id, 0))
     .slice(0, LIVE_FINISHED_MAX)
     .map(({ t, done }): LiveLane => {
       const stations = laneStations(t, view.checker === true, needsReview(view, t))
@@ -781,7 +780,7 @@ export function liveTrains(view: LiveView, nowMs: number, lanes: readonly LiveLa
     const la = laneOf.get(a)
     const lb = laneOf.get(b)
     if (!la || !lb) return la ? 1 : lb ? -1 : (rank.get(b) ?? 0) - (rank.get(a) ?? 0)
-    return LIVE_STATIONS.indexOf(la.station) - LIVE_STATIONS.indexOf(lb.station) || lb.enteredMs - la.enteredMs || num(b) - num(a)
+    return LIVE_STATIONS.indexOf(la.station) - LIVE_STATIONS.indexOf(lb.station) || lb.enteredMs - la.enteredMs || idNumber(b, 0) - idNumber(a, 0)
   }
   // a task can hang once its todo blocker hangs: go over them until nothing changes (a chain settles in its length's passes)
   for (let pass = 0, changed = true; changed && pass <= todo.length; pass++) {

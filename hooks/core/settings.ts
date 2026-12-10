@@ -1,9 +1,9 @@
 // The settings.
 import type { SymccTask } from '../../types'
 import { DEFAULT_NAME } from '../name'
-import { type Board, DEFAULT_ARCHIVE_DAYS, DEFAULT_AUTO_RETRIES, DEFAULT_TEST_MINUTES, testMinutesOf, containerOf, MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, emptyBoard, isMode, isScoutFindings, isTestsWithChanges, modeOf, scoutFindingsOf, testsWithChangesOf } from './board-file'
+import { type Board, DEFAULT_ARCHIVE_DAYS, DEFAULT_AUTO_RETRIES, DEFAULT_TEST_MINUTES, testMinutesOf, containerOf, idNumber, MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, emptyBoard, isMode, isScoutFindings, isTestsWithChanges, modeOf, scoutFindingsOf, testsWithChangesOf } from './board-file'
 import { type TestSet, isTestSets } from './test-sets'
-import { ellipsis, joinWords, num, squash } from './text'
+import { ellipsis, joinWords, squash } from './text'
 import { MODE_NAME } from './review'
 import { settingWords } from './setting-notes'
 import { MAX_TEST_MINUTES } from './test-timeout'
@@ -523,5 +523,5 @@ export function leadSettingsText(b: Partial<Board>, can: Pick<Playable, 'sound' 
 
 /** For showing the board: newest task first (by when it was made, then by its number). */
 export function newestFirst(x: SymccTask, y: SymccTask): number {
-  return (y.created_at || '').localeCompare(x.created_at || '') || num(y.id) - num(x.id)
+  return (y.created_at || '').localeCompare(x.created_at || '') || idNumber(y.id, 0) - idNumber(x.id, 0)
 }
