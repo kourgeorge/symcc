@@ -18,9 +18,6 @@ export type SettingName = (typeof SETTING_NAMES)[number]
 export type SettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested' | 'text'
 export type SettingInfo = { name: SettingName; label: string; kind: SettingKind; min?: number; max?: number; default: string; range: string }
 
-/** Why test_minutes value `v` is refused ('' when it is a whole number of minutes from 1 to MAX_TEST_MINUTES). */
-export const testMinutesRefusal = (v: unknown): string =>
-  typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_TEST_MINUTES ? '' : `test_minutes must be a whole number of minutes from 1 to ${MAX_TEST_MINUTES} (got ${JSON.stringify(v)})`
 
 /** The image named by container value `v`: '' (off) for empty, "off" or "none". */
 export const containerValue = (v: string): string => (['off', 'none'].includes(v.trim().toLowerCase()) ? '' : v.trim())

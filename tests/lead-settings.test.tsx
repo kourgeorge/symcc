@@ -155,8 +155,10 @@ test('T-510: test_minutes is listed under "Checks before merging" (default 10), 
   expect(await call($, { test_minutes: 20 })).toContain('each test command may run 20 min before merging')
   expect(JSON.parse(files['/board.json']!).test_minutes).toBe(20)
   expect(await call($, {})).toMatch(/^test_minutes: 20 \(default 10/m)
-  for (const bad of [0, 121, 2.5, -3]) {
-    expect(await call($, { test_minutes: bad })).toContain('test_minutes must be a whole number of minutes from 1 to 120')
-    expect(JSON.parse(files['/board.json']!).test_minutes).toBe(20)
+  for (const [bad, cut] of [[0, 1], [121, 120], [2.5, 3], [-3, 1]] as const) {
+    const r = await call($, { test_minutes: bad })
+    expect(r).toContain(`each test command may run ${cut} min before merging`)
+    if (bad !== 2.5) expect(r).toContain(`cut from ${bad} to the limit: test_minutes must be 1-120`)
+    expect(JSON.parse(files['/board.json']!).test_minutes).toBe(cut)
   }
 })
