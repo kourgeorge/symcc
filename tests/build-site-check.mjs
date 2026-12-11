@@ -128,6 +128,28 @@ if (/--(bg|fg|line|dim):\s*#/.test(pipeline)) bad('pipeline.html sets its own pa
 if (pipeline.includes('claude:viewport-fit-sides')) bad('pipeline.html still has the viewer-only meta')
 const home = readFileSync(join(out, 'index.html'), 'utf8')
 if (!/<img src="architecture\.svg"[^>]*><\/p>\s*<p class="team-picture-link"><a href="pipeline\.html">See it step by step: agents and pipelines<\/a><\/p>/.test(home)) bad('front page does not link pipeline.html right after the architecture picture')
+// (T-1638) one shell: every page has the same logo, the same head links (fonts, stylesheet) and the same footer
+{
+  const shape = (t, p) => {
+    const up = '../'.repeat(p.split('/').length - 1)
+    const brand = /<a class="brand" href="([^"]*)">([^<]*)<\/a>/.exec(t)
+    const foot = /<footer class="site">[\s\S]*?<\/footer>/.exec(t)?.[0] ?? ''
+    return {
+      brand: brand ? `${brand[1].slice(up.length)}|${brand[2]}` : 'none',
+      fonts: /fonts\.googleapis\.com\/css2\?family=Barlow\+Condensed/.test(t) && t.includes(`<link rel="stylesheet" href="${up}style.css">`),
+      headers: (t.match(/<header class="site"/g) ?? []).length,
+      footer: foot.replaceAll(up, ''),
+    }
+  }
+  const ref = JSON.stringify(shape(readFileSync(join(out, 'index.html'), 'utf8'), 'index.html'))
+  for (const p of html.map(f => relative(out, f))) {
+    const s = shape(readFileSync(join(out, p), 'utf8'), p)
+    if (JSON.stringify(s) !== ref) bad(`${p}: header logo, fonts or footer differ from the home page's: ${JSON.stringify(s).slice(0, 160)}`)
+    if (!s.fonts || s.headers !== 1) bad(`${p}: needs the font and style links and exactly one site header`)
+  }
+  const css = readFileSync(join(out, 'style.css'), 'utf8')
+  if (/#fff(fff)?\b[^;]*;\s*--fg|color-scheme:\s*light/.test(css) || /--bg:\s*#fff/.test(css)) bad('style.css still has light page colours (the blog is dark too)')
+}
 const pagesAll = html.map(f => relative(out, f)).filter(p => p !== 'pipeline.html')
 for (const p of pagesAll) {
   const nav = /<header class="site"[\s\S]*?<nav>([\s\S]*?)<\/nav>/.exec(read(p))?.[1] ?? ''

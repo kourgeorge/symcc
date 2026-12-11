@@ -3,7 +3,7 @@
 // --root defaults to the repo this script is in, --out to <root>/_site.
 // It copies site/ (index.html, style.css, demo.js: the home page's hero demo, T-749) into the build folder and turns
 // docs/get-started.md, docs/how-it-works.md, the documentation pages (DOC_GROUPS: docs/docs.md is their index),
-// docs/research/*.md and docs/blog/*.md into HTML pages with the same header and footer as site/index.html
+// docs/research/*.md and docs/blog/*.md into HTML pages on the one page shell (fillShell: head links, header, footer, also used by site/index.html and site/pipeline.html)
 // (T-1143: the header is Overview · Get started · How it works · Blog · GitHub; the documentation pages get a
 // left list of every doc page). Links to these pages are rewritten from .md to .html; links to other files in the
 // repo (README.md too) point to GitHub; images that pages use are copied next to them. HTML in the markdown text is escaped.
@@ -436,11 +436,37 @@ const RSS_LINK = '<link rel="alternate" type="application/rss+xml" title="symcc 
 
 // ---------- pages ----------
 
-function frame(indexHtml: string) {
-  const header = /<header class="site"[\s\S]*?<\/header>/.exec(indexHtml)?.[0]
-  const footer = /<footer class="site"[\s\S]*?<\/footer>/.exec(indexHtml)?.[0]
-  if (!header || !footer) throw new Error('site/index.html needs <header class="site"> and <footer class="site">')
-  return { header, footer }
+// T-1638: the one page shell. Every page gets its head links, header (one logo, one nav) and footer from here:
+// the generated pages through render(), the hand-written ones (site/index.html, site/pipeline.html) through the
+// markers <!--site-head-->, <!--site-header--> and <!--site-footer-->. Links are written from the site's top folder
+// and moved to the page's depth by relink().
+const BRAND = '<a class="brand" href="index.html">symcc</a>'
+const NAV_LINKS: [string, string][] = [['index.html', 'Overview'], ['get-started.html', 'Get started'], ['how-it-works.html', 'How it works'], ['pipeline.html', 'Pipeline'], ['blog/index.html', 'Blog'], [GITHUB, 'GitHub']]
+const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap'
+
+// `here`: the nav link of the current page, marked
+function siteHeader(here: string): string {
+  const links = NAV_LINKS.map(([href, label]) => `    <a href="${href}"${href === here ? ' aria-current="page"' : ''}>${label}</a>`).join('\n')
+  return `<header class="site">\n  ${BRAND}\n  <nav>\n${links}\n  </nav>\n</header>`
+}
+
+const SITE_FOOTER = `<footer class="site">
+  <p>symcc is open source under the MIT license · <a href="${GITHUB}">github.com/kourgeorge/symcc</a> · <a href="docs.html">Documentation</a> · <a href="built-with-symcc.html">Built with symcc</a> · <a href="llms.txt">llms.txt</a> (the docs for AI tools)</p>
+</footer>`
+
+const HEAD_LINKS = `<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="${FONTS}">
+<link rel="stylesheet" href="style.css">`
+
+// A page of the shell: markers filled, links moved to the page's depth. `here` is the marked nav link.
+export function fillShell(html: string, depth: number, here: string): string {
+  if (/<header class="site"|<footer class="site"/.test(html)) throw new Error('build-site: a page keeps its own header or footer; use <!--site-header--> and <!--site-footer-->')
+  return html
+    .replace('<!--site-head-->', () => relink(HEAD_LINKS, depth))
+    .replace('<!--site-header-->', () => relink(siteHeader(here), depth))
+    .replace('<!--site-footer-->', () => relink(SITE_FOOTER, depth))
 }
 
 // Point relative href/src attributes at the right place from a page `depth` folders down.
@@ -523,12 +549,10 @@ function prevNext(page: Page): string {
   return `<nav class="prev-next" aria-label="Previous and next page">${box(NAV[k - 1], 'prev', 'Previous')}${box(NAV[k + 1], 'next', 'Next')}</nav>`
 }
 
-function render(page: Page, body: string, f: { header: string; footer: string }, head = '', isPost = false): string {
+function render(page: Page, body: string, head = '', isPost = false): string {
   const depth = page.out.split('/').length - 1
-  const up = '../'.repeat(depth)
   // the page's own header link is marked
   const here = TOP.some(n => n.out === page.out) ? page.out : page.out.startsWith('blog/') ? 'blog/index.html' : ''
-  const header = here ? relink(f.header, depth).replace(`<a href="${up}${here}">`, `<a href="${up}${here}" aria-current="page">`) : relink(f.header, depth)
   const toc = tocHtml(tocItems(body))
   const docs = isDoc(page.out) ? docsNav(page) : { fold: '', side: '' }
   const pn = prevNext(page)
@@ -536,21 +560,21 @@ function render(page: Page, body: string, f: { header: string; footer: string },
 ${docs.fold}${toc.fold}${body}${pn ? `\n${pn}` : ''}
 </main>`
   const cls = ['doc-wrap', isPost && 'post-wrap', docs.side && 'with-docs', toc.side && 'with-toc'].filter(Boolean).join(' ')
-  return `<!doctype html>
+  return fillShell(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(page.title)} · symcc</title>
-<link rel="stylesheet" href="${up}style.css">
+<!--site-head-->
 ${head}</head>
 <body>
-${header}
+<!--site-header-->
 ${docs.side || toc.side ? `<div class="${cls}">\n${docs.side}${main}\n${toc.side}</div>` : main}
-${relink(f.footer, depth)}
+<!--site-footer-->
 </body>
 </html>
-`
+`, depth, here)
 }
 
 function firstHeading(md: string): string | undefined {
@@ -629,7 +653,6 @@ export function build(root: string, out: string): string[] {
   if (why) throw new Error(`build-site: refusing --out ${out}: ${why}. Nothing was deleted.`)
   const posts = readPosts(root)
   const indexHtml = readFileSync(join(root, 'site/index.html'), 'utf8')
-  const f = frame(indexHtml)
   // T-1144: the research notes' index is docs/research/index.md, written by hand
   const pages: Page[] = [...NAV]
   const researchDir = join(root, 'docs/research')
@@ -654,14 +677,11 @@ export function build(root: string, out: string): string[] {
   const stats: SiteStats | undefined = existsSync(statsFile) ? JSON.parse(readFileSync(statsFile, 'utf8')) : undefined
   const needStats = (what: string) => { if (!stats) throw new Error(`build-site: ${what} needs docs/data/symcc-stats.json (run bun scripts/site-stats.ts)`); return stats }
   const home = existsSync(demoFile) ? stillFrame(indexHtml, readFileSync(demoFile, 'utf8')) : indexHtml
-  writeFileSync(join(out, 'index.html'), home.replace(/\{\{stat:(\w+)\}\}/g, (_, n: string) => homeNumber(needStats('site/index.html'), n)))
+  writeFileSync(join(out, 'index.html'), fillShell(home.replace(/\{\{stat:(\w+)\}\}/g, (_, n: string) => homeNumber(needStats('site/index.html'), n)), 0, ''))
 
-  // T-1636: the pipeline page gets the same header and footer as every other page (it has <!--site-header--> and <!--site-footer-->)
+  // T-1638: the pipeline page is built on the same shell (Pipeline marked in the header)
   const pipelineFile = join(out, 'pipeline.html')
-  if (existsSync(pipelineFile)) {
-    const header = f.header.replace('<a href="pipeline.html">', '<a href="pipeline.html" aria-current="page">')
-    writeFileSync(pipelineFile, readFileSync(pipelineFile, 'utf8').replace('<!--site-header-->', () => header).replace('<!--site-footer-->', () => f.footer))
-  }
+  if (existsSync(pipelineFile)) writeFileSync(pipelineFile, fillShell(readFileSync(pipelineFile, 'utf8'), 0, 'pipeline.html'))
 
   const written = ['index.html']
   for (const page of pages) {
@@ -690,7 +710,7 @@ export function build(root: string, out: string): string[] {
       head = `${RSS_LINK}\n`
       isPost = true
     }
-    writeFileSync(file, render(page, body, f, head, isPost))
+    writeFileSync(file, render(page, body, head, isPost))
     written.push(page.out)
     writeFileSync(join(out, mdOut(page)), mdCopy(md.includes('{{stats:') ? fillStats(md, needStats(page.src), 'md') : md, { ...ctx, md: true }))
   }
@@ -702,7 +722,7 @@ export function build(root: string, out: string): string[] {
     const blogIndex: Page = { src: 'docs/blog/index.md', out: 'blog/index.html', title: 'Blog' }
     const items = posts.map((p, i) => `<li><a class="post" href="${escapeHtml(p.slug)}.html">${p.cover ? `<img class="post-cover" src="../docs/blog/${escapeHtml(p.cover)}" alt="" loading="lazy">` : ''}<span class="post-text"><span class="post-meta">${i === 0 ? '<span class="post-new">Latest</span>' : ''}<time datetime="${p.date}">${longDate(p.date)}</time> · ${p.minutes} min read</span><span class="post-title">${escapeHtml(p.title)}</span>${p.summary ? `<span class="post-summary">${escapeHtml(p.summary)}</span>` : ''}</span></a></li>`).join('\n')
     const head = '<h1 id="blog">Blog</h1>\n<p class="blog-intro">Notes on working with AI agents as an organization, and on how symcc is built. <a href="rss.xml">RSS feed</a></p>'
-    writeFileSync(join(out, blogIndex.out), render(blogIndex, `<div class="blog-list">\n${head}\n${posts.length ? `<ul class="posts">\n${items}\n</ul>` : '<p>No posts yet.</p>'}\n</div>`, f, `${RSS_LINK}\n`))
+    writeFileSync(join(out, blogIndex.out), render(blogIndex, `<div class="blog-list">\n${head}\n${posts.length ? `<ul class="posts">\n${items}\n</ul>` : '<p>No posts yet.</p>'}\n</div>`, `${RSS_LINK}\n`))
     writeFileSync(join(out, 'blog/rss.xml'), rssXml(posts))
     written.push(blogIndex.out, 'blog/rss.xml')
   }

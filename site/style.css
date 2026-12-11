@@ -12,8 +12,16 @@
   --green: #4fd18b;
   --red: #ff5d5d;
   --cond: "Barlow Condensed", "Oswald", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius: 4px;
+  --gutter: 1.25rem;
+  /* the home demo's terminal colours */
+  --t-id: #e08a6c; --t-ok: #4ec98a; --t-cur: #6cb6ff; --t-off: #59606b; --t-warn: #e3b341; --t-head: #b79cff;
   color-scheme: dark;
 }
+/* Components every page uses (T-1638): header.site (brand + nav), .button, .card, .table / table, pre / code,
+   blockquote, figure (a panel with a caption), .pill (date and tag labels), headings h1..h4. Pages add layout only. */
+.pill, main.post .post-date, .blog-list .post-new { display: inline-block; border-radius: 999px; font-size: .8rem; line-height: 1.4; }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -126,12 +134,6 @@ figure { margin: 1rem 0; text-align: center; }
 }
 
 /* ---------- the home page (T-749): always dark, a live demo of a session in the hero ---------- */
-body.home {
-  --bg: #0b0d10; --fg: #e8eaed; --dim: #9aa1ab; --line: #262b33; --soft: #13161b; --link: #7cb3ff; --accent: #e08a6c;
-  --term: #0f1216; --t-id: #e08a6c; --t-ok: #4ec98a; --t-cur: #6cb6ff; --t-off: #59606b; --t-warn: #e3b341; --t-head: #b79cff;
-  color-scheme: dark;
-  background: radial-gradient(60rem 30rem at 50% -8rem, #2a1a14 0%, transparent 70%), var(--bg);
-}
 main.home { max-width: 70rem; }
 main.home > section { margin: 0 auto 3.5rem; }
 main.home h2 { border: 0; text-align: center; font-size: 1.8rem; margin-top: 1.6em; margin-bottom: .4em; }
@@ -300,17 +302,8 @@ main.home > section.built { max-width: 46rem; text-align: center; }
 .timeline .release h3 { font-size: 1rem; margin: .8rem 0 .2rem; color: var(--dim); }
 .timeline .release pre { max-width: 100%; }
 
-/* ---------- T-1636: the blog's content keeps its T-1604 design (its own light colours, as a panel on the dark page);
-   only the header, nav and footer around it are the factory-floor theme ---------- */
-.blog-list, main.post {
-  --bg: #ffffff; --fg: #1f2328; --dim: #59636e; --line: #d1d9e0; --soft: #f6f8fa; --link: #0969da; --accent: #d97757; --term: #f6f8fa;
-  color-scheme: light; background: var(--bg); color: var(--fg); border-radius: 10px;
-}
-.blog-list { padding: 1.5rem; }
-.blog-list h1, main.post :is(h1, h2, h3, h4) { font-family: inherit; text-transform: none; letter-spacing: normal; line-height: 1.25; }
-main.post { width: calc(100% - 32px); margin: 1.5rem auto 3rem; padding: 2rem 1.5rem 3rem; }
-.doc-wrap main.post { width: auto; margin: 1.5rem 0 3rem; }
-@media (max-width: 600px) { .blog-list { padding: 1rem; } main.post { padding: 1.5rem 1rem 2rem; } }
+/* ---------- T-1638: the blog is dark like every page: same colours, same condensed headings; only its layout is its own ---------- */
+.blog-list { max-width: 72ch; margin: 0 auto; }
 
 /* ---------- the blog list (T-1273): one clickable card per post; scoped to .blog-list ---------- */
 .blog-list h1 { margin-bottom: .3rem; }
@@ -338,12 +331,12 @@ main.post { width: calc(100% - 32px); margin: 1.5rem auto 3rem; padding: 2rem 1.
 main.post { max-width: 43rem; font-size: 1.1rem; line-height: 1.7; }
 .doc-wrap.post-wrap { grid-template-columns: minmax(0, 43rem) 15rem; }
 .doc-wrap main.post { max-width: none; }
-main.post h1 { font-size: 2.3rem; line-height: 1.2; letter-spacing: -.015em; margin: .4em 0 .3em; }
+main.post h1 { font-size: 2.3rem; line-height: 1.1; margin: .4em 0 .3em; }
 main.post .post-date { margin: 0 0 1.4rem; color: var(--dim); font-size: .92rem; line-height: 1.4; }
 main.post .dek { margin: 0 0 2rem; font-size: 1.28rem; line-height: 1.5; color: var(--dim); }
 main.post .dek em { font-style: normal; }
 main.post p { margin: 0 0 1.3em; }
-main.post h2 { margin: 2.4em 0 .6em; padding-bottom: 0; border-bottom: 0; font-size: 1.6rem; letter-spacing: -.01em; }
+main.post h2 { margin: 2.4em 0 .6em; padding-bottom: 0; border-bottom: 0; font-size: 1.9rem; }
 main.post h3 { margin: 2em 0 .5em; font-size: 1.25rem; }
 main.post ul, main.post ol { margin: 0 0 1.3em; padding-left: 1.4em; }
 main.post li { margin: .35em 0; }
@@ -367,7 +360,7 @@ main.post .all-posts { margin: 1.2rem 0 0; text-align: center; font-size: .95rem
   main.post { font-size: 1.05rem; }
   main.post h1 { font-size: 1.8rem; }
   main.post .dek { font-size: 1.15rem; margin-bottom: 1.6rem; }
-  main.post h2 { font-size: 1.4rem; }
+  main.post h2 { font-size: 1.6rem; }
   main.post .table { margin-left: 0; margin-right: 0; }
   main.post th, main.post td { padding: .5rem .65rem; }
 }
@@ -379,14 +372,14 @@ main.post .all-posts { margin: 1.2rem 0 0; text-align: center; font-size: .95rem
 
 /* ---------- T-1604: a nicer blog; still scoped to .blog-list and main.post ---------- */
 .blog-list .post { display: flex; gap: 1.1rem; align-items: center; box-shadow: 0 1px 2px rgba(0,0,0,.04); transition: border-color .15s, transform .15s, box-shadow .15s; }
-.blog-list .post:hover, .blog-list .post:focus-visible { box-shadow: 0 6px 18px rgba(0,0,0,.1); }
+.blog-list .post:hover, .blog-list .post:focus-visible { box-shadow: 0 6px 18px rgba(0,0,0,.4); }
 .blog-list .post-text { display: block; flex: 1 1 auto; min-width: 0; }
 .blog-list .post-cover { flex: 0 0 8.5rem; width: 8.5rem; height: 6rem; object-fit: contain; padding: .35rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 @media (max-width: 600px) {
   .blog-list .post { flex-direction: column-reverse; align-items: stretch; gap: .7rem; }
   .blog-list .post-cover { flex: none; width: 100%; height: 9rem; }
 }
-main.post h1 { font-size: 2.6rem; font-weight: 800; letter-spacing: -.02em; }
+main.post h1 { font-size: 3rem; font-weight: 700; }
 main.post .post-date { display: inline-block; padding: .15rem .7rem; border-radius: 999px; background: var(--soft); border: 1px solid var(--line); }
 main.post .dek { padding-bottom: 1.6rem; border-bottom: 1px solid var(--line); }
 main.post h2 { margin-top: 2.8em; }
@@ -397,23 +390,13 @@ main.post blockquote { padding: .6em 1.2em; border-radius: 0 8px 8px 0; backgrou
 main.post thead th { background: var(--soft); }
 main.post :not(pre) > code { padding: .1em .35em; border-radius: 4px; background: var(--soft); border: 1px solid var(--line); font-size: .88em; }
 @media (max-width: 600px) {
-  main.post h1 { font-size: 1.9rem; }
+  main.post h1 { font-size: 2.1rem; }
   main.post figure { padding: .6rem; }
 }
 
 /* ---------- T-1625: the home page in the "Factory floor" look (dark only): charcoal, condensed capitals, thin-line icons,
    red only for problems, green only for fixes. Scoped to body.home, so the blog and doc pages keep their design. ---------- */
-body.home {
-  --bg: #1d1f22; --soft: #26292d; --line: #3a3e44; --fg: #e9eaec; --dim: #9aa1ab; --link: #4fd18b; --accent: #4fd18b;
-  --term: #15171a; --red: #ff5d5d; --green: #4fd18b;
-  --cond: "Barlow Condensed", "Oswald", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
-  background: var(--bg);
-}
-body.home header.site { background: var(--bg); }
-body.home header.site .brand { font: 700 1.6rem/1 var(--cond); letter-spacing: .12em; text-transform: uppercase; color: var(--fg); }
-body.home header.site nav a { color: var(--dim); }
-body.home header.site nav a:hover { color: var(--fg); text-decoration: none; }
-body.home h1, body.home h2, body.home h3 { font-family: var(--cond); text-transform: uppercase; letter-spacing: .04em; line-height: 1.05; }
+body.home h1, body.home h2, body.home h3 { line-height: 1.05; }
 body.home main.home h2 { font-size: clamp(2rem, 5vw, 2.9rem); font-weight: 700; text-align: left; margin: 0 0 1rem; padding-top: 1rem; }
 body.home main.home > section { border-top: 1px solid var(--line); padding-top: 2.5rem; margin-bottom: 0; padding-bottom: 2.5rem; }
 body.home main.home > section.hero { border-top: 0; }
