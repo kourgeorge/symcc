@@ -9,7 +9,7 @@ import type { ProcessRunResult } from 'claude-code'
 import { parseScout } from '../hooks/board'
 
 const T0 = 1_800_000_000_000
-const EXAMPLES = ['backlog-review', 'big-files', 'bugs', 'deps', 'docs-check', 'gaps', 'org-mem-review', 'recent-changes', 'secrets', 'simplify', 'test-gaps']
+const EXAMPLES = ['backlog-review', 'big-files', 'bugs', 'deps', 'docs-check', 'gaps', 'ideabot', 'org-mem-review', 'org-reflection', 'recent-changes', 'secrets', 'simplify', 'test-gaps']
 const EVERY_MINUTES = 5
 const example = (n: string) => `---\nevery_minutes: ${EVERY_MINUTES}\n---\nExample ${n}.\n`
 // A copy of the shipped examples/scouts/big-files.md (plugin tests can't read the real folder). The shell check

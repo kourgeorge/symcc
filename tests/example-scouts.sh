@@ -1,6 +1,6 @@
 #!/bin/sh
 # Checks the shipped example scouts (T-599): every examples/scouts/*.md has front matter with a whole
-# every_minutes above 0 and instructions after it; the EXAMPLES list in tests/example-scouts.test.tsx names
+# every_minutes above 0 (0 = on demand is allowed only for ideabot and org-reflection) and instructions after it; the EXAMPLES list in tests/example-scouts.test.tsx names
 # exactly the files in the folder; and that test's copies of big-files.md, org-mem-review.md and backlog-review.md
 # (BIG_FILES, ORG_MEM_REVIEW, BACKLOG_REVIEW) match the real files.
 # Plugin tests can't read the real folder, so this is what ties them to it. Usage: sh tests/example-scouts.sh
@@ -17,7 +17,7 @@ for f in "$dir"/*.md; do
   every=$(awk 'NR > 1 && /^---$/ { exit } NR > 1 && /^every_minutes:/ { sub(/^every_minutes:[ ]*/, ""); print }' "$f")
   case $every in
     ''|*[!0-9]*) echo "example-scouts: $name has no whole every_minutes ($every)"; fail=1 ;;
-    *) [ "$every" -gt 0 ] || { echo "example-scouts: $name has every_minutes 0"; fail=1; } ;;
+    *) [ "$every" -gt 0 ] || [ "$name" = ideabot.md ] || [ "$name" = org-reflection.md ] || { echo "example-scouts: $name has every_minutes 0"; fail=1; } ;;
   esac
   body=$(awk 'n >= 2 { print } /^---$/ { n++ }' "$f" | tr -d '[:space:]')
   [ -n "$body" ] || { echo "example-scouts: $name has no instructions after its front matter"; fail=1; }
