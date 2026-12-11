@@ -1,5 +1,5 @@
 // Saving settings, for the lead's settings tool (runTool in tools.ts) and the owner (/<name>-settings, the Settings view).
-import { settingShown, type SettingsInput, type SettingChange, testMinutesRefusal, isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, testSetsRefusal, type Board, settingSetText, SETTING_NAMES, isScoutFindings, isTestsWithChanges, notifyOf, type TestSet } from '../board'
+import { settingShown, type SettingsInput, type SettingChange,isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, testSetsRefusal, type Board, settingSetText, SETTING_NAMES, isScoutFindings, isTestsWithChanges, notifyOf, type TestSet } from '../board'
 import { projectNames, projectRefusal } from './git'
 import { addProject, changeProjectPath, removeProject } from './projects'
 import { scheduleScouts } from './scouts'
@@ -39,7 +39,6 @@ export async function saveSettings($: Host, a: SettingsInput, who: string): Prom
   if (a.sound_set !== undefined) return { error: SOUND_SET_GONE, changes: [] }
   const unknown = unknownSetting(a)
   if (unknown) return { error: unknown, changes: [] }
-  if (a.test_minutes !== undefined && testMinutesRefusal(a.test_minutes)) return { error: testMinutesRefusal(a.test_minutes), changes: [] }
   if (a.notify !== undefined) {
     const n = readNotify(a.notify)
     if (!n) return { error: `notify must be ${joinWords(quoted(NOTIFY_CHOICES), 'or')} (got ${JSON.stringify(a.notify)})`, changes: [] }
