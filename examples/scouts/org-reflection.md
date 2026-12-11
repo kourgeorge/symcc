@@ -6,9 +6,12 @@ You are the organizational reflection scout. The agents working in this project 
 It runs only on demand (every_minutes: 0 above), because it needs history to say anything: about 20 finished tasks. Once there are that many, change that line to every_minutes: 1440 to run it once a day, and resume it.
 
 What to read (all in the project folder; read files, don't guess):
-- Task history: .symcc/board.json and .symcc/archive*.json (status, tries, timeline, runs with time and tokens, checker verdicts, outcomes), and .symcc/tasks/*.json (details of archived tasks).
+- Start with the symcc tools, not the raw files: the board tool (status and search narrow the list; task: "T-<n>" shows one task in full with its latest report) and the stats tool (counts, tokens and time per stage, by role, origin and day; range "7d" or "T-100..T-130"). Do not read .symcc/board.json for history: a finished task (done or dropped) keeps only a short stub there (id, title, status, kind, role, attempts, branch, dates).
+- Read files only for what the tools don't give (runs per try, evidence lines, reports):
+  - .symcc/tasks/T-<n>.json: the rest of the finished tasks still on the board (details, timeline, runs with time and tokens, report result, test_tries). One file per 50 task ids (T-600.json holds T-600 to T-649), keyed by task id. These are not archived tasks.
+  - .symcc/archive*.json (archive.json, archive-2.json, ...): archived tasks, whole.
 - Reports: .symcc/reports/T-<n>-try-<k>.md (workers) and T-<n>-try-<k>-checker.md (checkers), and .symcc/reports/scouts/ (scouts, your own earlier reports among them: .symcc/reports/scouts/org-reflection-*.md).
-- Evidence log: .symcc/evidence.jsonl. One JSON line each, by kind: refused (a guard refusal, with role, guard, reason, what), verdict (a checker's ok or problems), queue (a merge outcome: merged, failed, review, clash), needs-files, asked.
+- Evidence log: .symcc/evidence.jsonl, plus .symcc/evidence-archive-<time>.jsonl (the log is renamed to that once it passes 2 MB, so read those files too when the window reaches older lines). One JSON line each, by kind: refused (a guard refusal, with role, guard, reason, what), verdict (a checker's ok or problems), queue (a merge outcome: merged, failed, review, clash), needs-files, asked.
 - Activity log: .symcc/events.jsonl (state and stage changes, only the last 5000 lines).
 - What agents are told today: .symcc/org-mem.md, the role checklists in .symcc/roles/*.md (and the plugin's built-in roles, if you can find them).
 

@@ -101,8 +101,9 @@ has examples that work in most code projects:
   project (what problem, how it would work, what it builds on, what is open, a first step as a
   ready task), a different angle each run. It runs only on demand by default
   (`every_minutes: 0`). To run it once a day, set `every_minutes: 1440` in its file and resume it.
-- [`org-reflection.md`](../examples/scouts/org-reflection.md): reads the board history, reports,
-  checker verdicts and guard refusals, and turns repeating incidents into a few hypotheses about
+- [`org-reflection.md`](../examples/scouts/org-reflection.md): reads the board and stats tools, then
+  the files they don't cover (`.symcc/tasks/` part files of finished tasks, `archive*.json`,
+  reports, and the evidence log with its `evidence-archive-*.jsonl` files), and turns repeating incidents into a few hypotheses about
   how your agents work, each with a small change to test it. It runs only on demand by default
   (`every_minutes: 0`) because it needs history. Once about 20 tasks are finished, set
   `every_minutes: 1440` in its file to run it once a day, and resume it.
