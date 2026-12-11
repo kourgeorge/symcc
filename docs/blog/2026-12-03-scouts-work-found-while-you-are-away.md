@@ -44,7 +44,7 @@ So a finding is just a note to the lead. With each report, symcc reminds the lea
 
 ## Start with the examples
 
-A new project gets 11 example scouts from `examples/scouts/`, all paused: they never run on their timer until you resume one. Some of them:
+A new project gets 13 example scouts from `examples/scouts/`, all paused: they never run on their timer until you resume one. Some of them:
 
 - `bugs`, `secrets` and `recent-changes`: every 4 hours.
 - `deps` (new versions and security notices): once a day.
