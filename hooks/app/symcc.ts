@@ -59,7 +59,14 @@ export async function leadGuideText(host: Host): Promise<string | undefined> {
   // T-922: a window that doesn't drive gets no board updates and starts no work; the lead says so plainly
   const notDriving = S.driving ? '' : `\n\n${notDrivingText(S.N.name)}`
   const dam = S.chat ? `\n\n${chatPostLine(S.chat)}` : ''
-  return `${leadGuide(host.features)}${notDriving}${dam}`
+  return `${leadGuide(host.features)}${await docsLine(host)}${notDriving}${dam}`
+}
+
+/** T-1644: one line naming symcc's own docs, from the folder this copy runs from; empty when that copy has no docs/docs.md. */
+export async function docsLine(host: Host): Promise<string> {
+  const page = `${host.plugin.root.replace(/[\\/]+$/, '')}/docs/docs.md`
+  const there = await host.fs.exists(page).catch(() => false)
+  return there ? `\n\nHow ${S.N.name} itself works (commands, settings, the board, tasks, scouts): read ${page} first; it lists every page.` : ''
 }
 
 /**

@@ -137,3 +137,16 @@ test("T-922: a window with symcc on that doesn't drive says /symcc-drive makes i
   expect(notDrivingText('symcc')).toContain('/symcc-drive')
   expect(guide).not.toContain('tell them plainly')
 })
+
+test('T-1644: the lead\'s guide names symcc\'s own docs page from the plugin folder, and leaves the line out without docs/', async () => {
+  S.root = ROOT
+  const w = world({})
+  await saveBoard(w.host, emptyBoard())
+  await sessionStart(w.host)
+  // no docs/docs.md in the plugin folder: no line
+  expect(await leadGuideText(w.host)).not.toContain('/docs/docs.md')
+  w.files.set('/plugin/docs/docs.md', '# docs')
+  const guide = await leadGuideText(w.host)
+  expect(guide).toContain('read /plugin/docs/docs.md first; it lists every page.')
+  expect(guide!.split('\n').filter(l => l.includes('/plugin/docs/docs.md')).length).toBe(1)
+})
