@@ -7,7 +7,7 @@ export const DIGEST_EVERY_MS = 2 * 3_600_000
 /** A todo or waiting task older than this counts as stuck. */
 export const DIGEST_STUCK_MS = 3 * 3_600_000
 
-type DigestTask = Pick<SymccTask, 'id' | 'title' | 'status' | 'attempts' | 'updated_at'> & Partial<Pick<SymccTask, 'timeline' | 'after' | 'merged'>>
+type DigestTask = Pick<SymccTask, 'id' | 'title' | 'status' | 'attempts' | 'updated_at'> & Partial<Pick<SymccTask, 'timeline' | 'after' | 'merged'>> & { ask?: { for_lead?: boolean } | null }
 
 const ENDED = ['done', 'dropped']
 const at = (s: string | undefined): number => (s ? Date.parse(s) : NaN)
@@ -56,7 +56,8 @@ export function digestText(tasks: readonly DigestTask[], sinceMs: number, nowMs:
   const old = (t: DigestTask) => nowMs - at(t.updated_at) > DIGEST_STUCK_MS
   const idle = open.filter(t => t.status === 'todo' && !(t.after ?? []).length && old(t) && fresh(t))
   if (idle.length) lines.push(`Waiting to start for a long time: ${list(idle, t => `${short(t)} (${hours(nowMs - at(t.updated_at))})`)}.`)
-  const owner = open.filter(t => t.status === 'waiting' && old(t) && fresh(t))
+  // T-1646: a file request the lead decides is the lead's to answer, not the owner's wait
+  const owner = open.filter(t => t.status === 'waiting' && !t.ask?.for_lead && old(t) && fresh(t))
   if (owner.length) lines.push(`Waiting on the owner for a long time: ${list(owner, t => `${short(t)} (${hours(nowMs - at(t.updated_at))})`)}.`)
   shown.forEach((v, k) => seen.set(k, v))
   return lines.length ? `Digest (what is stuck or repeating; agent reports are muted, read one with board task T-n):\n${lines.map(l => `- ${l}`).join('\n')}` : null

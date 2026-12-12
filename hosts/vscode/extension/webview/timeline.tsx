@@ -181,7 +181,7 @@ export function deriveTaskStages(task: PanelTask, lane?: PanelLane): TaskStageMo
         : task.status === 'review'
           ? `${task.id} ready for review (stage ${currentIndex + 1} of ${nodes.length})`
           : task.status === 'waiting'
-            ? `${task.id} waiting for you during ${currentLabel}`
+            ? `${task.id} ${task.needsYou ? 'waiting for you' : 'waiting for the lead'} during ${currentLabel}`
             : `${task.id} ${task.word} (stage ${currentIndex + 1} of ${nodes.length})`
 
   return { nodes, currentIndex, currentLabel, completedCount, totalCount: nodes.length, summary }

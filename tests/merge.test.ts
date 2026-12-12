@@ -3055,6 +3055,7 @@ test('T-1641: in mode auto a file request waits for the lead: no needs-you, noth
   expect(t.ask?.files).toEqual(['README.md', 'docs/a.md'])
   expect(t.ask?.for_lead).toBe(true)
   expect(t.note).toBe('waiting for the lead to decide on files')
+  expect(t.timeline.at(-1)?.text).toBe('try 1  worker → waiting for the lead (files)  · worker asked for more files: README.md, docs/a.md')
   expect(sayQueue).toEqual([])
   expect(needsYou(t, Date.now())).toBe(false)
   const parts = panelSections([t], Date.now(), 0)
@@ -3074,6 +3075,7 @@ test('T-1641: in mode auto a file request waits for the lead: no needs-you, noth
   const back = find(await load(w.$), 'T-1')!
   expect(back.status).toBe('todo')
   expect(back.files).toEqual(['src/', 'README.md', 'docs/a.md'])
+  expect(back.timeline.at(-1)?.text).toBe('try 1  waiting for the lead (files) → to do  · the lead allowed the files')
 })
 
 test('T-1641: in mode auto the lead\'s ask turns a file request into the owner\'s question, with needs you', async () => {

@@ -94,7 +94,7 @@ export async function listPageVs($: $, pane: PaneParts) {
     if (waited) return `${mark} ${cell || x.status} ${x.status === 'failed' ? `${waited} ago` : `for ${waited}`}`
     // a doing task shows the total work time of all its tries: "▶ 1h40m"
     const shown = x.status === 'doing' ? rowCell(x, nowMs, since(x.id)) : cell
-    return `${mark} ${shown && shown !== x.status ? shown : word[x.status]}`
+    return `${mark} ${shown && shown !== x.status ? shown : x.status === 'waiting' && (x as { ask?: { for_lead?: boolean } }).ask?.for_lead ? 'waiting for the lead' : word[x.status]}`
   }
 
   /** One task on one line of text, like the terminal list's row (T-644): its ID a link that opens it, then its state

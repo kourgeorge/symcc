@@ -89,7 +89,7 @@ export function stateWord(t: BoardTask, nowMs: number): string {
   }
   switch (p.state) {
     case 'todo': return 'to do'
-    case 'waiting': return `waiting for you (${waitKind(t)})`
+    case 'waiting': return `waiting for ${t.ask?.for_lead ? 'the lead' : 'you'} (${waitKind(t)})`
     case 'review': return p.waitsFor === 'your-files' ? 'waiting for you (your files)' : 'review'
     default: return p.state
   }
@@ -201,7 +201,8 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       const fresh = [...(pending ? [pending] : []), ...(t.timeline as TimelineEntry[]).slice(was.length)]
       let fromW = stateWord(b, nowMs)
       // the owner allowing the files a task waits for is that wait's end, not a plain change of its files
-      const allowed = fromW === 'waiting for you (files)'
+      const byLead = fromW === 'waiting for the lead (files)'
+      const allowed = fromW === 'waiting for you (files)' || byLead
       const lines = fresh.filter(e => stays(e, allowed))
       const moving = fresh.filter(e => !stays(e, allowed))
       const toW = stateWord(t, nowMs)
@@ -209,7 +210,7 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       if (toW === fromW) return t
       if (toW === 'prep') return { ...t, timeline: [...kept, ...lines, ...moving.filter(e => !plain(e))] }
       // prep passed on its own: the line says where the task was before it, and that prep passed
-      const afterPrep = fromW === 'prep' && !['to do', 'failed', 'paused', 'dropped', 'backlog'].includes(toW) && !toW.startsWith('waiting for you')
+      const afterPrep = fromW === 'prep' && !['to do', 'failed', 'paused', 'dropped', 'backlog'].includes(toW) && !toW.startsWith('waiting for ')
       let why = ''
       if (afterPrep) {
         fromW = last?.to ?? 'worker'
@@ -225,7 +226,8 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       const found = moving.find(e => e.kind === 'checker-problems')
       const upToDate = moving.find(e => e.kind === 'stage' && /^try \d+[:\s]\s*brought up to date/.test(e.text))
       const merges = toW === 'worker' && fromW === 'to do' && t.runs?.at(-1)?.merge_main ? 'merges main in first' : ''
-      const reason = found ? whyOf(found) : c ? whyOf(c) : [merges, upToDate ? whyOf(upToDate) : ''].filter(Boolean).join('; ')
+      const reason0 = found ? whyOf(found) : c ? whyOf(c) : [merges, upToDate ? whyOf(upToDate) : ''].filter(Boolean).join('; ')
+      const reason = byLead ? reason0.replace(/^you allowed the files/, 'the lead allowed the files') : reason0
       if (why === 'you approved' && reason.startsWith('you approved')) why = ''
       const noVerdict = c?.kind === 'checker'
       const next = toW === 'to do' && fromW !== 'backlog' && c ? retryNext(after, t, b) : toW.includes('checker sent it back twice') ? `you pick ${(t.ask?.options ?? []).join(' / ')}` : noVerdict ? 'tests, then your review' : ''
