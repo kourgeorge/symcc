@@ -843,5 +843,5 @@ The events come from `phaseEvents` in `hooks/core/events.ts` (pure, the same on 
 `writeBoard` in `hooks/app/store.ts` is the one place every board save goes through.
 
 A listener that fails never stops the save; you are told once. Listeners run after the board
-lock is let go, so a listener may change the board itself. (The activity log is written while
-the lock is still held.)
+lock is let go, so a listener may change the board itself. (The activity log is appended after
+the save, outside the lock.)

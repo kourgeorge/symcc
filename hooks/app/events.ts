@@ -1,6 +1,6 @@
 // Task events (T-616): every board write (see writeBoard in store.ts) compares each task before and after and emits
 // what changed (phaseEvents in core/events.ts). writeBoard itself keeps the activity log, .<name>/events.jsonl
-// (logTaskEvents, appended outside the board lock, never waited on), and adds the timeline's stage lines (withStageTimeline); the listeners here
+// (logTaskEvents, appended outside the board lock, not waited on by the write; a command line waits at its end with logsWritten), and adds the timeline's stage lines (withStageTimeline); the listeners here
 // get the events only after the board lock is let go, so a listener may write the board itself.
 import type { TaskEvent } from '../core/events'
 import type { Host } from '../host'
@@ -83,11 +83,7 @@ function reportOnce(host: Host, fn: object, what: string, e: unknown) {
 /** Starts adding `events` to the activity log (logEvents) and answers at once, never waiting for it; never throws. */
 export function logTaskEvents(host: Host, events: readonly TaskEvent[]): void {
   if (!events.length) return
-  try {
-    void logEvents(events, host)
-  } catch (e) {
-    reportOnce(host, logEvents, 'the activity log was not written', e)
-  }
+  void logEvents(events, host)
 }
 
 /**

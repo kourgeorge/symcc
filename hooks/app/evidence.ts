@@ -10,7 +10,7 @@ import { type EvidenceEvent, type EvidenceGuard, type EvidenceRole, cleanBit, cl
 import type { CheckerVerdict } from '../core/checker'
 import type { FileTouch } from '../host'
 import { S } from './state'
-import { appendLine } from './events'
+import { appendLine, eventsWritten } from './events'
 import { path } from './store'
 
 /** The evidence writes started and not yet done (tests wait on them with evidenceWritten). */
@@ -18,6 +18,22 @@ let pending: Promise<unknown> = Promise.resolve()
 
 /** Settles once every evidence write started so far is done (or failed). */
 export const evidenceWritten = (): Promise<void> => pending.then(() => undefined)
+
+/** How long the end of a session waits for the log writes (logsWritten); a hung shell must not block the exit. */
+export const LOGS_WAIT_MS = 5000
+
+/** Settles once the activity log and evidence writes started so far are done, or after `capMs`, whichever is first. Never fails. */
+export async function logsWritten(host: Host, capMs = LOGS_WAIT_MS): Promise<void> {
+  let timer: { cancel: () => void } | undefined
+  const cap = new Promise<void>(done => {
+    timer = host.clock.after(capMs, () => done())
+  })
+  try {
+    await Promise.race([Promise.all([eventsWritten(), evidenceWritten()]).then(() => undefined, () => undefined), cap])
+  } finally {
+    timer?.cancel()
+  }
+}
 
 /** Forgets the writes started so far (a plugin reload; tests). */
 export function resetEvidence() {

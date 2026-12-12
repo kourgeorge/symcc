@@ -143,6 +143,8 @@ This is the list in `hooks/engine.ts`, by the file each name comes from (paths a
 
 **`hooks/app/dam`**: `damOwnerPrompt`
 
+**`hooks/app/evidence`**: `logsWritten`
+
 **`hooks/app/git`**: `git`, `projectNames`, `recheckGit`, `setupGit`, `workspaceNow`
 
 **`hooks/app/kinds`**: `changeKind`, `kindDraftOf`, `kindLists`, `kindView`, `loadKinds`, `newKindFile`, `saveKindDraft`
