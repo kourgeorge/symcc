@@ -697,4 +697,6 @@ export function cleanCommitFields<T extends { runs?: unknown; merged?: unknown }
 }
 
 /** The word the owner sees for each status. */
+/** T-1641: the word for a task's status; a file request the lead decides (mode auto) waits for the lead, not you. */
+export const statusWordOf = (t: { status: SymccStatus; ask?: { for_lead?: boolean } | null }): string => (t.status === 'waiting' && t.ask?.for_lead ? 'waiting for the lead' : STATUS_WORD[t.status])
 export const STATUS_WORD: Record<SymccStatus, string> = { backlog: 'backlog', review: 'ready for review', waiting: 'waiting for you', failed: 'failed', doing: 'doing', paused: 'paused', todo: 'to do', done: 'done', dropped: 'dropped' }

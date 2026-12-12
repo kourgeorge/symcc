@@ -41,7 +41,7 @@ export const gitPlacesOf = (v: unknown): string[] | undefined => {
 }
 
 /** An Ask record as the board keeps it: SymccAsk, and `git` for a git request (see GitRequest). */
-export type Ask = SymccAsk & { git?: GitRequest }
+export type Ask = SymccAsk & { git?: GitRequest; /** T-1641: a file request the lead decides first (mode auto): the task waits for the lead, not the owner */ for_lead?: true }
 
 /** `v` as one Ask record (see SymccAsk), with only the fields it may hold; undefined when it is not one. */
 export function cleanAsk(v: unknown): Ask | undefined {
@@ -60,6 +60,7 @@ export function cleanAsk(v: unknown): Ask | undefined {
     const places = gitPlacesOf((git as { places?: unknown }).places)
     if (places) a.git.places = places
   }
+  if (r.for_lead === true && a.files?.length) a.for_lead = true
   if (typeof r.answer === 'string') a.answer = r.answer
   if (typeof r.answered_at === 'string' && r.answered_at) a.answered_at = r.answered_at
   const lead = r.lead
@@ -71,8 +72,8 @@ export function cleanAsk(v: unknown): Ask | undefined {
 }
 
 /** An Ask record (see SymccAsk) made by `by` at `at`; empty options and files are left out. */
-export function makeAsk(by: SymccAsk['by'], text: string, at: string, extra: { options?: readonly string[]; files?: readonly string[]; git?: GitRequest } = {}): Ask {
-  return { by, text, asked_at: at, ...(extra.options?.length ? { options: [...extra.options] } : {}), ...(extra.files?.length ? { files: [...extra.files] } : {}), ...(extra.git ? { git: { ...extra.git, ...(extra.git.places ? { places: [...extra.git.places] } : {}) } } : {}) }
+export function makeAsk(by: SymccAsk['by'], text: string, at: string, extra: { options?: readonly string[]; files?: readonly string[]; git?: GitRequest; for_lead?: boolean } = {}): Ask {
+  return { by, text, asked_at: at, ...(extra.for_lead && extra.files?.length ? { for_lead: true as const } : {}), ...(extra.options?.length ? { options: [...extra.options] } : {}), ...(extra.files?.length ? { files: [...extra.files] } : {}), ...(extra.git ? { git: { ...extra.git, ...(extra.git.places ? { places: [...extra.git.places] } : {}) } } : {}) }
 }
 
 /** What the owner is shown of an ask: the lead's own wording (T-801) when it has one, else the asker's text. */

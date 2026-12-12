@@ -545,7 +545,7 @@ export function panelSections<T extends SymccTask>(tasks: T[], nowMs: number, of
     needsYou: needsYouFirst(s.open.filter(t => needsYou(t, nowMs))),
     // with the running tasks: an approved task in review (or waiting) while its approve runs (approveRunning)
     doing: s.open.filter(t => shownStatus(t, nowMs) === 'doing' && !asksMoreTime(t)),
-    todo: waitOrder(s.open.filter(t => t.status === 'todo' || t.status === 'paused'), (x, y) => +(x.status === 'paused') - +(y.status === 'paused') || runOrder(x, y)),
+    todo: waitOrder(s.open.filter(t => t.status === 'todo' || t.status === 'paused' || (t.status === 'waiting' && !!(t as BoardTask).ask?.for_lead)), (x, y) => +(x.status === 'paused') - +(y.status === 'paused') || runOrder(x, y)),
     backlog: s.backlog,
     done,
     doneToday: done.filter(t => !isOld(t)),

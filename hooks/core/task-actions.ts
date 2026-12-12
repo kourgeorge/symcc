@@ -71,7 +71,7 @@ export function pauseRefusal(t: BoardTask): string {
 
 /** T-1578: only a to-do or running task (or one that waits on the lead's own question) can be made to wait for the owner. */
 export function canAsk(t: BoardTask): boolean {
-  return t.status === 'todo' || t.status === 'doing' || (t.status === 'waiting' && t.ask?.by === 'lead')
+  return t.status === 'todo' || t.status === 'doing' || (t.status === 'waiting' && (t.ask?.by === 'lead' || !!t.ask?.for_lead))
 }
 
 /** Why the ask tool refuses a task that canAsk says no to (a one-line answer). */

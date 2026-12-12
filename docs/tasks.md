@@ -177,7 +177,7 @@ in the task's details. Either way, what the worker already changed is kept.
 
 **Answering a waiting task on the board.** Open the task (Enter on it under NEEDS YOU):
 
-- **A file request** (the worker's edits outside its list were refused) shows three buttons, also on the number keys:
+- **A file request** (the worker's edits outside its list were refused) shows three buttons (in mode auto the lead decides it first and the task is not under NEEDS YOU; you can still press these at any time; if the lead can't decide, it asks you and the task needs you), also on the number keys:
   **1 Allow** adds the files to the task and sends it back to work in one step (its timeline
   says `waiting for you (files) → to do  · you allowed the files`; the lead hears of it later, it is not woken up).
   **2 Don't allow** keeps the task waiting with the note "files not allowed" and tells the
@@ -403,8 +403,8 @@ The steps, in this order:
    anything else, nothing is merged (the note says which files; add them to `files` with
    `change`, or split the task). When a worker tries to edit (Edit, Write or
    NotebookEdit) a file outside its list, symcc refuses that edit, records the path, and tells
-   the worker to stop and hand back. Nothing is merged, even if it already made other edits
-   (they are kept in its folder for the next try), and the task waits for you to allow those
+   the worker to stop and hand back. In mode auto the lead decides first (it adds the files with `change` if they fit the task, else narrows the plan, drops it, or asks you); in mode review the owner is asked. Nothing is merged, even if it already made other edits
+   (they are kept in its folder for the next try), and the task waits for the lead (mode auto) or for you (mode review) to allow those
    files (press Allow on its page, or tell the lead, who uses `change`) or drop it. Files
    written another way (for example by a shell command) are still caught here, at the merge.
    An investigation has no file list, so its edits in its own folder are never refused (they are not kept anyway).

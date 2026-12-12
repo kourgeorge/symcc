@@ -57,6 +57,7 @@ const idleAgo = (ms: number) => (ms >= 86_400_000 ? `${Math.floor(ms / 86_400_00
 /** Why open task `t` does not run while nothing runs: "needs you", "waits for T-6", "paused", "ready" ... */
 function idleReason(t: BoardTask, view: LiveView, nowMs: number): string {
   if (needsYou(t, nowMs)) return 'needs you'
+  if (t.status === 'waiting' && t.ask?.for_lead) return 'waits for the lead'
   if (t.status === 'paused') return 'paused'
   if (t.status === 'doing') return 'stopped'
   if (t.status === 'todo') {
@@ -799,7 +800,7 @@ export function liveTrains(view: LiveView, nowMs: number, lanes: readonly LiveLa
     if (parent.has(t.id)) continue
     const waits = open.get(t.id)!
     const stuck = waits.every(a => !laneOf.has(a) && byId.get(a)?.status !== 'todo')
-    if (stuck) next.push({ id: t.id, title: rowTitle(t), stuck: waits.map(a => ({ id: a, status: STUCK_WORD[byId.get(a)?.status ?? 'done'] ?? (byId.has(a) ? byId.get(a)!.status : 'not found') })) })
+    if (stuck) next.push({ id: t.id, title: rowTitle(t), stuck: waits.map(a => ({ id: a, status: byId.get(a)?.status === 'waiting' && (byId.get(a) as BoardTask).ask?.for_lead ? 'waits for the lead' : STUCK_WORD[byId.get(a)?.status ?? 'done'] ?? (byId.has(a) ? byId.get(a)!.status : 'not found') })) })
     else more++
   }
   return { lanes: Object.fromEntries(lanes.map(l => [l.id, build(l.id)])), next, more, hung: parent.size }

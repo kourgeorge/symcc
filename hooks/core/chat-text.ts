@@ -3,7 +3,7 @@
 // characters; one task per line ("T-5 running: test, try 2, 12m: title"); a question is its own line with its choices
 // numbered under it, never dropped (a very long one is cut with …); each text at most CHAT_MAX characters, cut at a line end with a "+N more" line.
 import type { SymccTask } from '../../types'
-import { type BoardTask, STATUS_WORD } from './board-file'
+import { type BoardTask, statusWordOf } from './board-file'
 import { openAfter } from './archive'
 import { boardSections, localOffset } from './days'
 import { panelSections, rowCell, rowTitle } from './panel'
@@ -173,7 +173,7 @@ const cutPart = (s: string, n: number): string => {
 export function chatTaskText(t: SymccTask, report: ChatReport | null | undefined, nowMs: number, page = 1): string {
   const L =[`${t.id}: ${plain(t.title)}`]
   const changed = timelineLineText({ at: t.updated_at } as never, nowMs).split('  ')[0]
-  L.push(`Status: ${STATUS_WORD[t.status]}${Number(t.attempts) > 0 ? `, try ${t.attempts}` : ''}${changed ? `, changed ${changed}` : ''}`)
+  L.push(`Status: ${statusWordOf(t as BoardTask)}${Number(t.attempts) > 0 ? `, try ${t.attempts}` : ''}${changed ? `, changed ${changed}` : ''}`)
   if ((t as BoardTask).project) L.push(`Project: ${plain((t as BoardTask).project!)}`)
   L.push(t.origin?.why ? `Why: ${plain(t.origin.why)}` : plain(fromText(t, 100)))
   if (t.status === 'waiting' && t.ask?.text) L.push(...askLines(taskAsks(t as BoardTask)?.text ?? t.ask.text, askChoices(t as BoardTask, taskAsks(t as BoardTask))))

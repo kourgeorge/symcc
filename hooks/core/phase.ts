@@ -67,7 +67,7 @@ function ownerWait(t: PhaseTask): { waitsFor: PhaseWait | null; approved: boolea
   const files = waitsForFiles(t)
   const waitsFor: PhaseWait | null =
     files ? 'your-files'
-    : t.status === 'waiting' ? (asksAllow(t.ask) ?'files' : 'answer')
+    : t.status === 'waiting' ? (t.ask?.for_lead ? null : asksAllow(t.ask) ?'files' : 'answer')
     : t.status === 'review' ? 'review'
     : t.status === 'failed' ? 'failed'
     : null

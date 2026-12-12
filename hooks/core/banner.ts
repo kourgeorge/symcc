@@ -374,7 +374,7 @@ export type BannerBoard = Pick<Board, 'max_parallel' | 'max_minutes' | 'auto_ret
 /** "2 doing", "1 to do", ... for each status in `order` that has tasks, in that order. */
 export function statusCounts(tasks: (Pick<SymccTask, 'status'> & Pick<BoardTask, 'live'>)[], order: SymccStatus[], nowMs: number = Date.now()): string[] {
   // an approved task in review whose approve runs counts as doing (see shownStatus)
-  return order.map(st => [tasks.filter(t => shownStatus(t, nowMs) === st).length, STATUS_WORD[st]] as const).filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`)
+  return order.map(st => [tasks.filter(t => bannerStatus(t, nowMs) === st).length, STATUS_WORD[st]] as const).filter(([n]) => n > 0).map(([n, word]) => `${n} ${word}`)
 }
 
 const BANNER_ORDER: SymccStatus[] = ['doing', 'review', 'waiting', 'failed', 'paused', 'todo', 'backlog', 'done']
@@ -384,10 +384,13 @@ const BANNER_ORDER: SymccStatus[] = ['doing', 'review', 'waiting', 'failed', 'pa
 export type BannerCount = { text: string; status?: SymccStatus }
 
 /** The banner's counts, in BANNER_ORDER; none on an empty board with nothing archived. */
+/** A file request the lead decides (mode auto) waits for the lead, not the owner: it counts as to do. */
+const bannerStatus = (t: Pick<SymccTask, 'status'> & Pick<BoardTask, 'live'>, nowMs: number): SymccStatus => (t.status === 'waiting' && (t as BoardTask).ask?.for_lead ? 'todo' : shownStatus(t, nowMs))
+
 export function bannerCounts(b: BannerBoard, nowMs?: number): BannerCount[] {
   const gone = archivedOf(b).done
   if (!b.tasks.length && !gone) return []
-  const counts: BannerCount[] = BANNER_ORDER.map(st => [st, b.tasks.filter(t => shownStatus(t, nowMs ?? Date.now()) === st).length] as const)
+  const counts: BannerCount[] = BANNER_ORDER.map(st => [st, b.tasks.filter(t => bannerStatus(t, nowMs ?? Date.now()) === st).length] as const)
     .filter(([, n]) => n > 0)
     .map(([st, n]) => ({ status: st, text: st === 'backlog' ? `${n} in backlog` : st === 'done' ? `${n} done${gone ? ` ${archivedNote(gone)}` : ''}` : `${n} ${STATUS_WORD[st]}` }))
   if (gone && !b.tasks.some(t => t.status === 'done')) counts.push({ status: 'done', text: `${gone} done (archived)` })

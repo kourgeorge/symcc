@@ -6,7 +6,12 @@ import { S } from '../hooks/app/state'
 import { emptyBoard } from '../hooks/board'
 import { taskText } from '../hooks/app/tools'
 import { addTask, patchTask } from '../hooks/core/task'
-import { boardText } from '../hooks/core/banner'
+import { boardText, statusCounts } from '../hooks/core/banner'
+import { makeAsk } from '../hooks/core/questions'
+import { taskStateGroups } from '../hooks/core/page-header'
+import { boardHtml } from '../hooks/core/board-html'
+
+const segText = (s: readonly { text: string }[]) => s.map(x => x.text).join('')
 import { chatTasksText, chatRowsText, chatStatusText, chatTaskText, askLines, fitChat, CHAT_MAX } from '../hooks/core/chat-text'
 import { tasksListText } from '../hooks/core/task-list'
 import { taskListBoard } from './task-list-fixture'
@@ -30,6 +35,17 @@ function check(text: string) {
   expect(text.startsWith('Needs you')).toBe(true)
   expect(text).toContain('? Postgres or SQLite?\n1. Postgres\n2. SQLite')
 }
+
+test('T-1641: a file request waiting for the lead is never shown as waiting for you', () => {
+  let b = addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Files', files: ['src/'], after: [] }, at)[0]
+  b = patchTask(b, 'T-1', { status: 'waiting', ask: makeAsk('symcc', 'T-1 needs to change files outside its list: README.md. Allow them?', at, { files: ['README.md'], for_lead: true }) }, at)
+  const t = b.tasks[0]!
+  const all = [chatTaskText(t, null, now), segText(taskStateGroups(t, { nowMs: now }).flat()), boardHtml({ tasks: [t] } as never, 'p', now), statusCounts([t], ['doing', 'todo', 'waiting'], now).join(' ')].join('\n')
+  expect(all.includes('waiting for you')).toBe(false)
+  expect(all.includes('waiting for the lead')).toBe(true)
+  const mine = patchTask(b, 'T-1', { ask: makeAsk('symcc', 'T-1 needs files', at, { files: ['README.md'] }) }, at).tasks[0]!
+  expect(chatTaskText(mine, null, now).includes('Status: waiting for you')).toBe(true)
+})
 
 test('T-1115: a todo task behind a dropped one still waits for it', () => {
   let b = addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'First task', files: ['src/'], after: [], backlog: false }, at)[0]
