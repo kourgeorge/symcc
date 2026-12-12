@@ -12,6 +12,7 @@ import * as m_app_board_mode from '../hooks/app/board-mode'
 import * as m_app_branches from '../hooks/app/branches'
 import * as m_app_changes from '../hooks/app/changes'
 import * as m_app_dam from '../hooks/app/dam'
+import * as m_app_evidence from '../hooks/app/evidence'
 import * as m_app_git from '../hooks/app/git'
 import * as m_app_kinds from '../hooks/app/kinds'
 import * as m_app_lead from '../hooks/app/lead'
@@ -93,6 +94,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./app/branches', m_app_branches],
   ['./app/changes', m_app_changes],
   ['./app/dam', m_app_dam],
+  ['./app/evidence', m_app_evidence],
   ['./app/git', m_app_git],
   ['./app/kinds', m_app_kinds],
   ['./app/lead', m_app_lead],
