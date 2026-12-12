@@ -2,6 +2,7 @@
 import { expect } from 'claude-code/testing'
 import type { SymccTask } from '../types'
 import { loadScoutResults } from '../hooks/app/scouts'
+import { findArchived } from '../hooks/app/archive'
 import { S } from '../hooks/app/state'
 import { fakeHost, memoryFs } from './fake-host'
 import { test } from './reset'
@@ -53,4 +54,18 @@ test('T-1595: a broken archive file counts as an empty archive', async () => {
   w.files.set(ARCHIVE, '{ not json')
   expect(await allLine(w)).toContain('in all: no tasks')
   expect(await allLine(w, [task('T-9')])).toContain('in all: 1 task')
+})
+
+test('T-1649: findArchived reads the archive once, again after it is rewritten, and never caches a broken one', async () => {
+  const w = world(archiveText('T-1', 'T-2'))
+  expect((await findArchived(w.host, 'T-1'))?.id).toBe('T-1')
+  expect((await findArchived(w.host, 'T-2'))?.id).toBe('T-2')
+  expect(w.archiveReads()).toBe(1)
+  w.files.set(ARCHIVE, archiveText('T-1', 'T-2', 'T-3'))
+  expect((await findArchived(w.host, 'T-3'))?.id).toBe('T-3')
+  expect(w.archiveReads()).toBe(2)
+  w.files.set(ARCHIVE, '{ not json')
+  expect((await findArchived(w.host, 'T-1'))?.id).toBe(undefined)
+  expect((await findArchived(w.host, 'T-1'))?.id).toBe(undefined)
+  expect(w.archiveReads()).toBe(4)
 })
