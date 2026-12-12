@@ -267,6 +267,15 @@ export function withTimeline(timeline: readonly TimelineEntry[] | undefined, at:
   return [...(timeline ?? []), ...adds.map(([kind, text, facts]) => timelineEntry(kind, text, at, facts))]
 }
 
+/**
+ * T-1647: task timeline `timeline` with whole entries added as they are, each keeping its own time and facts. For a writer
+ * that keeps or replaces entries a write already made (withTransitionTimeline in events.ts), where withTimeline's
+ * [kind, text] adds at one time don't fit.
+ */
+export function withEntries(timeline: readonly TimelineEntry[] | undefined, entries: readonly TimelineEntry[]): TimelineEntry[] {
+  return (timeline ?? []).concat(entries)
+}
+
 /** When an entry happened, short and in local time: "10:42" for today, "Nov 18 22:49" for an older day; '' when it has no time. */
 export function timelineTime(at: string | undefined, nowMs = Date.now()): string {
   const ms = at ? Date.parse(at) : NaN

@@ -10,7 +10,7 @@ import { type Host, agentState } from '../host'
 import { S, finishing, approving, busyHere } from './state'
 import { load, path } from './store'
 import { readLeadText } from './lead'
-import { readArchiveFile } from './archive'
+import { archivedTasksCached } from './archive'
 import { git, repoOf, projectGone } from './git'
 import { deleteMergedBranch } from './worktree'
 import { oldDataFound, oldRowsText, migrateData, boardDataVersion } from './migrate-data'
@@ -104,7 +104,7 @@ export async function doctorCheck(host: Host): Promise<{ found: Found[]; merging
 async function findAll(host: Host, b: Board | null, mergingId: string | undefined): Promise<Found[]> {
   const dir = path(S.N.dir)
   const shown = (p: string) => (p.startsWith(`${S.root}/`) ? p.slice(S.root.length + 1) : p)
-  const archived = await readArchiveFile(host).then(r => (r.broken ? [] : r.archive.tasks), () => [] as BoardTask[])
+  const archived: BoardTask[] = (await archivedTasksCached(host)).tasks
   const taskOf = (id: string): BoardTask | undefined => b?.tasks.find(t => t.id === id) ?? archived.find(t => t.id === id)
   const agents = await agentsNow(host)
   const backups: Found[] = []

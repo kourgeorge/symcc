@@ -813,8 +813,9 @@ until a save takes it away; then it is one stage change, once.
 
 Two things listen today:
 
-- **The activity log**, `.symcc/events.jsonl`: every event as one JSON line, the last 5,000
-  kept.
+- **The activity log**, `.symcc/events.jsonl`: every event as one JSON line, appended
+  outside the board lock. Past 512 KB (about 5,000 lines) the file is moved to
+  `events-archive-<time>.jsonl` and a new one started.
 - **The timeline**: each `state`, `stage` or `wait` event of a save gives the task one line,
   built in one engine function (`transitionLine` in `hooks/core/events.ts`), such as
   `try 1  checker → queue (place 2)  · checker OK` or `try 1  queue → tests`. The facts

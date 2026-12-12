@@ -6,7 +6,7 @@ import { scoutMemoryFile, linkTaskToScoutRun, knownScouts, isKnownScout, loadSco
 import { scoutFindingsFor, leadScouts } from './scout-edit'
 import { checkerReportOf } from '../core/task-sections'
 import { sizeSegs } from '../core/page-header'
-import { archivedText, bringBackArchived, findArchived, readArchiveFile } from './archive'
+import { archivedText, archivedTasksCached, bringBackArchived, findArchived } from './archive'
 import { changeNeedsProject, repoOf, setupGit, homeBranch, projectNames } from './git'
 import { loadRoles, leadRoles } from './roles'
 import { workflowOfKind, WORKFLOW_NAMES, WORKFLOWS } from '../core/workflows'
@@ -193,8 +193,8 @@ export async function statsText($: Host, args: string, full?: boolean, readOnly 
   const range = parseStatsRange(words.range, S.N.name)
   if (range.kind === 'bad') return range.message
   const b = await load($)
-  const r = await readArchiveFile($).catch((e: Error) => ({ archive: { version: 1 as const, tasks: [] }, broken: e?.message ?? String(e) }))
-  const archiveProblem = r.broken ? `${S.N.archiveFile} can't be read (${r.broken})` : !r.archive.tasks.length && archivedCount(b) ? `${archivedCount(b)} archived tasks, but ${S.N.archiveFile} holds none` : undefined
+  const r = await archivedTasksCached($)
+  const archiveProblem = r.broken ? `${S.N.archiveFile} can't be read (${r.broken})` : !r.tasks.length && archivedCount(b) ? `${archivedCount(b)} archived tasks, but ${S.N.archiveFile} holds none` : undefined
   const nowMs = Date.now()
   const rec = await recordLeadUsage($, range, nowMs)
   const saved = Object.keys(rec.file.days).length > 0
@@ -203,7 +203,7 @@ export async function statsText($: Host, args: string, full?: boolean, readOnly 
   const team: TeamInput = { ...leadPart, scouts: parseScoutUsage(await $.fs.read(scoutMemoryFile()).catch(() => null)) }
   const usd = (await $.session.usage().catch(() => null))?.cost?.usd
   if (typeof usd === 'number' && Number.isFinite(usd)) team.sessionUsd = usd
-  const archived = r.broken ? [] : r.archive.tasks
+  const archived = r.tasks
   // T-719: each scout's runs, for the "not linked to a run" line (only the scouts that made tasks)
   const scoutNames = [...new Set([...b.tasks, ...archived].map(t => (t.origin?.by === 'scout' ? t.origin.scout : undefined)).filter((s): s is string => !!s))]
   const scoutRuns = Object.fromEntries(await Promise.all(scoutNames.map(async s => [s, await loadScoutRunHistory($, s).catch(() => [])] as const)))

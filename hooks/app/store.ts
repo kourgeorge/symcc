@@ -726,7 +726,7 @@ export async function writeBoard(host: Host, before: Board, after: Board, defer?
   const events = boardEvents(before, after, nowMs)
   const saved = withTransitionTimeline(before, after, events, nowMs)
   await saveBoard(host, saved, defer)
-  await logTaskEvents(host, events)
+  logTaskEvents(host, events)
   return { board: saved, events }
 }
 

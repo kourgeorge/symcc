@@ -162,12 +162,42 @@ export async function archiveOld(host: Host, nowMs = Date.now(), force = false):
   return [...moved[1]]
 }
 
+/** The archived tasks last read, with the key (each archive file's name, size and mtime) they were read under. */
+let archiveCache: { key: string; tasks: BoardTask[] } | null = null
+
+export function forgetArchiveCache() { archiveCache = null }
+
+/**
+ * The archived tasks (T-1649), read again only when an archive file's size or mtime changed. `broken` (the reason) when
+ * the archive can't be read: then there are no tasks and nothing is cached.
+ */
+export async function archivedTasksCached(host: Pick<Host, 'fs'>): Promise<{ tasks: BoardTask[]; broken?: string }> {
+  const base = S.root ? `${S.root}/${S.N.archiveFile}` : path(S.N.archiveFile)
+  const parts: string[] = []
+  let key: string | null = null
+  try {
+    for (let i = 0; i < MOST_ARCHIVE_FILES; i++) {
+      const file = archiveChunkFile(base, i)
+      if (!(await host.fs.exists(file).catch(() => false))) break
+      const st = await host.fs.stat(file)
+      parts.push(`${file}:${st.size}:${st.mtimeMs}`)
+    }
+    key = parts.join('|')
+  } catch { /* a file that can't be checked is read every time */ }
+  if (key !== null && archiveCache?.key === key) return { tasks: archiveCache.tasks }
+  const r = await readArchiveFile(host as Host).catch((e: Error) => ({ broken: e?.message ?? 'unreadable', archive: emptyArchive() }))
+  if (r.broken) {
+    archiveCache = null
+    return { tasks: [], broken: r.broken }
+  }
+  archiveCache = key === null ? null : { key, tasks: r.archive.tasks }
+  return { tasks: r.archive.tasks }
+}
+
 /** Task `id` from archive.json, or undefined when it isn't there (or the archive can't be read). */
 export async function findArchived(host: Host, id: string): Promise<BoardTask | undefined> {
-  const r = await readArchiveFile(host).catch(() => null)
-  if (!r || r.broken) return undefined
   const n = normId(id)
-  return r.archive.tasks.find(t => t.id === n)
+  return (await archivedTasksCached(host)).tasks.find(t => t.id === n)
 }
 
 /** What a tool that changes a task answers for an archived one. */
