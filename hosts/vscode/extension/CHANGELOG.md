@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.7.10
+
+- Carries symcc 0.7.10 (see symcc's CHANGELOG).
+- **File requests in mode auto**: the lead decides a worker's file request first, so the task shows "waiting for the
+  lead" (in the timeline, on its page and in the counts) and is not under Needs you. Allow still works at any time.
+- **Checkers and scouts** may run `git -C <folder>` before a read-only git command; writes stay refused.
+- **Checker send-backs**: the limit counts only the send-backs since you last started the task over.
+- **Speed**: task events are appended instead of rewriting the activity log, and the archive is read once until it
+  changes, so the Scouts page and stats are faster on a big board.
+
 ## 0.7.9
 
 - Carries symcc 0.7.9 (see symcc's CHANGELOG).

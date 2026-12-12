@@ -4,6 +4,26 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.10 (2026-12-12)
+
+### Added
+- Two new example scouts ship in `examples/scouts/`, for any project. `ideabot` suggests 3 new ideas or directions each run, with a first step as a ready task. `org-reflection` reads the board, the stats and the history files (finished tasks' part files, `archive*.json`, reports, the evidence log) and turns repeating incidents into a few hypotheses about how your agents work, each with a small change to test. Both run only on demand (`every_minutes: 0`); see `docs/scouts.md` for running them once a day.
+- The lead's guide ends with one line naming symcc's own docs page (`<plugin folder>/docs/docs.md`), so the lead can read how symcc works. The line is left out when that copy has no `docs/docs.md`.
+- A new website: every page (home, docs, blog, pipeline, Built with symcc) has the dark "factory floor" look and is built from one shared page template, with one header, logo, menu and footer. The home page keeps its played-out demo, its hero is centered, and on a phone it no longer scrolls sideways.
+
+### Changed
+- In mode auto, a worker's file request (its edits outside its files were refused) goes to the lead first. The lead adds the files with `change` if they fit the task, or narrows the plan, drops it, or asks you. Until then the task says "waiting for the lead" everywhere (timeline, task page, board card, status counts, stats, digest) and is not under NEEDS YOU; you can still press Allow at any time. In mode review you are asked, as before.
+- Checkers and scouts may run `git -C <folder>` before a read-only git command (`git -C /tmp/x diff`), in the hook guard and in the rules for agents run by `claude -p` (Node host, Cursor and VS Code). Writes after `-C` are still refused, and so are `-c`, `--git-dir`, `--work-tree` and `GIT_*` settings.
+- The checker's send-back limit counts only the send-backs since you last started the task over (retry, change, reject or Keep fixing). It counts from the timeline's result lines, so pauses, quits and allows don't change the count.
+- An over-limit `test_minutes` is now rounded and cut to 1–120 with a "(cut from N to the limit ...)" note, like the other number settings, instead of being refused.
+- When a worker or checker in Claude Code ends on an error, the lead gets the real error text (the API error, or the last text when it is a usage, login or provider error, or a real "API Error" line such as 529, 500 or 400). For a login or permission error, the lead is told to tell you instead of retrying. Ordinary last words like "fix the permission denied error" no longer count as the error.
+- Faster on a big board: task events are appended to `.symcc/events.jsonl` outside the board lock instead of the whole file being rewritten on every change; past 512 KB the file moves to `events-archive-<time>.jsonl` and a new one starts. Archived tasks are read once and kept until the archive files change, for finding an archived task, stats, `doctor` and the Scouts page. The Node command line waits (at most 5 seconds) for the last activity-log and evidence lines before it exits.
+- `sh scripts/typecheck.sh` now also runs the eight shell checks in `tests/` that nothing ran before, and names any that fails.
+- The board's data shape stays 4. Only the activity log (`.symcc/events.jsonl`, not part of the board) changed: it is now appended to and rotated; nothing is migrated.
+
+### Fixed
+- Reading `board.json`: a task id written by hand like `t5` is read as `T-5` (with an "id read as T-5" note), so tools can reach it, and the duplicate check and the next task number count it. An entry whose id isn't a task id is skipped.
+
 ## 0.7.9 (2026-12-09)
 
 ### Changed
