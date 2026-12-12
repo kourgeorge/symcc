@@ -99,8 +99,8 @@ The mode decides whether finished work merges by itself. Change the mode with `/
 
 | Mode | Shown as | What happens |
 |---|---|---|
-| `auto` (default) | `⏵ auto merge` | A finished task that passes the checks is merged at once. |
-| `review` | `⏸ approve merge` | Every finished task waits for you to approve or reject it. |
+| `auto` (default) | `⏵ auto merge` | A finished task that passes the checks is merged at once. When a worker asks for more files, the lead decides (the task shows "waiting for the lead"). |
+| `review` | `⏸ approve merge` | Every finished task waits for you to approve or reject it. When a worker asks for more files, you decide. |
 | `paused` | `⏸ paused` | Every worker and scout stops at once. Nothing new starts. |
 
 Claude Code's own **plan mode** (Shift+Tab) also counts: while the main chat is in it, new tasks go

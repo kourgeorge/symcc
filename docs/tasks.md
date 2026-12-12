@@ -337,7 +337,8 @@ This is where symcc keeps your branch safe. First, how the worker's run ended de
 happens, never the words in its hand-back:
 
 - it asked you (`ask_owner`) → the task waits with its question;
-- an edit outside its files was refused → the task waits for you to allow those files;
+- an edit outside its files was refused → the task waits for someone to allow those files: in
+  mode auto the lead decides ("waiting for the lead (files)"), in mode review you do;
 - it was stopped → the task fails ("the worker was stopped");
 - its run ended on an API error (retries used up, the context limit) or the model refused →
   the task fails with that reason, and nothing is checked or merged (its work stays in its
@@ -609,7 +610,8 @@ Each line has the same shape:
 
 - **from** and **to** are always one of: to do, worker, prep, checker, queue (place n), tests,
   merge, review, waiting for you (question / files / git command / your files / more time /
-  branch gone / checker sent it back twice), failed, paused, done, dropped, backlog.
+  branch gone / checker sent it back twice), waiting for the lead (files), failed, paused, done,
+  dropped, backlog.
 - **why** is a short reason, shown when there is one. **next** is shown only when what comes
   next isn't obvious, such as the next automatic try.
 - The role is named only on `to do → worker` (`· role general`).

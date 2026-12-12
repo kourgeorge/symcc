@@ -520,11 +520,14 @@ words as bold headings with the same spacing):
   heading, no empty line) otherwise. One row each, in the warning color: the open board questions
   (`Q-n` and their text; a notice from the lead shows the same way with one **Got it** button, see
   "When the lead asks you something" in tasks.md), then the tasks that wait for you (a worker's question, a file request,
-  more time), the tasks ready for review and the answered investigations to read. It is the same
+  more time), the tasks ready for review and the answered investigations to read. A file request
+  is here only in mode review, or when the lead hands it to you with `symcc ask`; in mode auto it
+  sits with the to-do tasks as "waiting for the lead". It is the same
   list as the band above the prompt and the board's NEEDS YOU. Enter (or a click) on a row opens
   that task's page or the question; the rows are the first stops of the arrow keys. Rows are cut
   to fit the panel.
-- A task that needs you (a question, a file request, more time, a review) is listed in `NEEDS YOU` and also keeps its lane in `TASKS`
+- A task that needs you (a question, a file request in mode review or one the lead handed to
+  you, more time, a review) is listed in `NEEDS YOU` and also keeps its lane in `TASKS`
   (at the `you` station), with the tasks waiting for it (the `└─◇` rows) under it.
 - Lanes are in the order the tasks started their current try, so a new one joins at the bottom
   and the lanes don't jump around. Each starts with `▶ `, then the task id and its title (cut
