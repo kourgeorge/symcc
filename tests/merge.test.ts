@@ -3081,11 +3081,18 @@ test('T-1641: in mode auto the lead\'s ask turns a file request into the owner\'
   await runTool(w.$, 'ask', { task: 'T-1', question: 'Should T-1 also touch README.md?' })
   const t = find(await load(w.$), 'T-1')!
   expect(t.status).toBe('waiting')
-  expect(t.ask?.by).toBe('lead')
   expect(t.ask?.for_lead).toBeUndefined()
+  expect(t.ask?.files).toEqual(['README.md'])
+  expect(t.ask?.lead?.text).toBe('Should T-1 also touch README.md?')
   expect(t.note).toBe('waiting for you')
   expect(needsYou(t, Date.now())).toBe(true)
   expect(panelSections([t], Date.now(), 0).needsYou.map(x => x.id)).toEqual(['T-1'])
+  // the owner still gets Allow / Don't allow, and Allow adds the files
+  expect(taskAsks(t, 45)?.allow).toBe(true)
+  await allowAskedFiles(w.$, 'T-1', true)
+  const after = find(await load(w.$), 'T-1')!
+  expect(after.status).toBe('todo')
+  expect(after.files).toEqual(['src/', 'README.md'])
 })
 
 test("T-1641: the owner's Allow and Don't allow still work on a file request the lead has not decided", async () => {
