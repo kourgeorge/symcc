@@ -251,4 +251,20 @@ out="$(sh "$script" "$tmp" 2>&1)"; code=$?
 [ "$code" -eq 1 ] || bad "typecheck.sh with a tool name in core: expected exit 1, got $code: $out"
 echo "$out" | grep -q "host-bound code found" || bad "typecheck.sh with a tool name in core: unclear message: $out"
 
+# 5. T-1647: the script runs the shell checks in its SHELL_CHECKS list; one failing fails it and is named.
+checks=$(sed -n 's/^SHELL_CHECKS="\(.*\)"$/\1/p' "$script")
+[ -n "$checks" ] || bad "SHELL_CHECKS list: not found in scripts/typecheck.sh"
+for c in $checks; do [ -f "$here/tests/$c.sh" ] || bad "SHELL_CHECKS list: tests/$c.sh does not exist"; done
+cp "$here/tests/timeline-helper.sh" "$tmp/tests/timeline-helper.sh"
+clean
+out="$(sh "$script" "$tmp" 2>&1)"; code=$?
+[ "$code" -eq 0 ] || bad "shell checks passing (missing ones skipped): expected exit 0, got $code: $out"
+echo "$out" | grep -q "typecheck: shell checks ok" || bad "shell checks passing: no ok line: $out"
+printf "export const c = 1\nexport const t = { timeline: ['by hand'] }\n" > "$tmp/hooks/core/c.ts"
+out="$(sh "$script" "$tmp" 2>&1)"; code=$?
+[ "$code" -eq 1 ] || bad "a failing shell check: expected exit 1, got $code: $out"
+echo "$out" | grep -q "typecheck: tests/timeline-helper.sh failed" || bad "a failing shell check: not named: $out"
+echo "$out" | grep -q "hooks/core/c.ts:2" || bad "a failing shell check: its own output not shown: $out"
+rm -f "$tmp/tests/timeline-helper.sh"
+
 if [ "$fails" -eq 0 ]; then echo "typecheck-script: all checks passed"; else exit 1; fi

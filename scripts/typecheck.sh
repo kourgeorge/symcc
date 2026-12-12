@@ -115,6 +115,22 @@ fi
 if [ -f tests/editor-contract.sh ] && ! sh tests/editor-contract.sh "$root"; then
   exit 1
 fi
+
+# T-1647: the shell checks in tests/ that nothing else runs. This is the one list; a new such check gets its name here.
+# version-files.sh is in it too: plugin.json, marketplace.json and CHANGELOG.md agree between releases as well, so a
+# release that bumps only one of them fails here. Each takes a few seconds (test-files-script.sh about ten).
+SHELL_CHECKS="no-kind-name-checks role-checklist-cap timeline-helper version-files readme-first-picture prompt-sections-first node-host-script test-files-script"
+find_bun || true
+for check in $SHELL_CHECKS; do
+  [ -f "tests/$check.sh" ] || continue
+  if ! out=$(sh "tests/$check.sh" "$root" 2>&1); then
+    echo "$out" >&2
+    echo "typecheck: tests/$check.sh failed (see above)" >&2
+    exit 1
+  fi
+done
+echo "typecheck: shell checks ok ($SHELL_CHECKS)"
+
 # editor/ is built from the engine and hosts/vscode/, and rebuilt before a release: only a note here, since every engine
 # change would otherwise rebuild it (and parallel tasks would clash on the built file).
 if [ -f scripts/build-editor.sh ] && [ -d hosts/vscode/node_modules ] && [ -d hosts/vscode/extension/node_modules ]; then

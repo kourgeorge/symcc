@@ -3,7 +3,7 @@
 // T-1575: the same events are the timeline's lines: transitionLine builds the one line of each change (see withTransitionTimeline).
 import type { Board, BoardTask } from './board-file'
 import { DEFAULT_AUTO_RETRIES } from './board-file'
-import { type TimelineEntry, tryParts } from './timeline'
+import { type TimelineEntry, tryParts, withEntries } from './timeline'
 import { type PhaseStage, taskPhase } from './phase'
 import { roleOf } from './roles'
 import { CHECKER_ASK_OPTIONS } from './checker'
@@ -207,7 +207,7 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       const toW = stateWord(t, nowMs)
       const last = [...was].reverse().find(e => e.to !== undefined)
       if (toW === fromW) return t
-      if (toW === 'prep') return { ...t, timeline: [...kept, ...lines, ...moving.filter(e => !plain(e))] }
+      if (toW === 'prep') return { ...t, timeline: withEntries(kept, [...lines, ...moving.filter(e => !plain(e))]) }
       // prep passed on its own: the line says where the task was before it, and that prep passed
       const afterPrep = fromW === 'prep' && !['to do', 'failed', 'paused', 'dropped', 'backlog'].includes(toW) && !toW.startsWith('waiting for you')
       let why = ''
@@ -233,13 +233,13 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       const tryNo = (fromW === 'to do' ? Number(t.attempts) : Number(b.attempts)) || 0
       const text = transitionLine({ try: tryNo, from: fromW, to, why: [why, reason].filter(Boolean).join('; '), role: roleOf(t), ...(next ? { next } : {}) })
       // back where the last line put it (a checker that was stopped and starts again): no change of state, no arrow
-      if (fromW === toW) return { ...t, timeline: [...kept, ...lines, ...moving.filter(e => !plain(e))] }
+      if (fromW === toW) return { ...t, timeline: withEntries(kept, [...lines, ...moving.filter(e => !plain(e))]) }
       // a check that starts again from the worker's word is the same stage, not a change
-      if (toW === 'worker' && CHECK_WORDS.includes(fromW)) return { ...t, timeline: [...kept, ...lines, ...(c ? [{ ...c, text: `try ${tryNo}  ${fromW}: ${reason}`, to: fromW, at }] : [])] }
+      if (toW === 'worker' && CHECK_WORDS.includes(fromW)) return { ...t, timeline: withEntries(kept, [...lines, ...(c ? [{ ...c, text: `try ${tryNo}  ${fromW}: ${reason}`, to: fromW, at }] : [])]) }
       const entry: TimelineEntry = c
         ? { ...c, ...(found ? { ...found, ...(c.result ? { result: c.result } : {}), ...(c.reason ? { reason: c.reason } : {}) } : {}), ...(!(found?.result ?? c.result) && reason ? { result: reason } : {}), text, to: toW, ...(step && c.kind !== 'step' ? { step } : {}), ...(place ? { place } : {}), try: tryNo }
         : { at, kind: 'stage', text, try: tryNo, to: toW, ...(step ? { step } : {}), ...(place ? { place } : {}) }
-      return { ...t, timeline: [...kept, ...lines, { ...entry, at }] }
+      return { ...t, timeline: withEntries(kept, [...lines, { ...entry, at }]) }
     }),
   }
 }
