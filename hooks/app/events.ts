@@ -1,6 +1,6 @@
 // Task events (T-616): every board write (see writeBoard in store.ts) compares each task before and after and emits
 // what changed (phaseEvents in core/events.ts). writeBoard itself keeps the activity log, .<name>/events.jsonl
-// (logTaskEvents, under the board lock), and adds the timeline's stage lines (withStageTimeline); the listeners here
+// (logTaskEvents, appended outside the board lock, never waited on), and adds the timeline's stage lines (withStageTimeline); the listeners here
 // get the events only after the board lock is let go, so a listener may write the board itself.
 import type { TaskEvent } from '../core/events'
 import type { Host } from '../host'
@@ -11,26 +11,52 @@ export type { TaskEvent } from '../core/events'
 /** A listener gets the events of one board write (never empty), in order, and the host that wrote it. */
 export type TaskEventListener = (events: readonly TaskEvent[], host: Host) => void | Promise<void>
 
-/** The most lines kept in the activity log; older ones are dropped. */
-export const EVENT_LOG_LINES = 5000
+/** Past this size the activity log is moved to an archive (eventsArchiveFile) and a fresh one started (about 5,000 lines). */
+export const EVENTS_MAX_BYTES = 512 * 1024
 
 /** The activity log, inside the project's data folder. */
 export const eventsFile = () => `${S.root}/${S.N.dir}/events.jsonl`
 
-/** Appends `events` to the activity log, one JSON line each, keeping the last EVENT_LOG_LINES lines. */
-export async function logEvents(events: readonly TaskEvent[], host: Host): Promise<void> {
-  if (!S.root) return
+/** Where a full activity log goes: events-archive-<UTC time>.jsonl, next to it. */
+export const eventsArchiveFile = (d = new Date()) => `${S.root}/${S.N.dir}/events-archive-${d.toISOString().replace(/[:.]/g, '-')}.jsonl`
+
+/**
+ * The shell script of one append: $1 the text, $2 the file, $3 its size limit, $4 the archive. A file past the limit
+ * (its size from `wc -c`, never read by symcc) is renamed to the archive first; then the text and a newline are appended.
+ */
+export const APPEND_SCRIPT = 'if [ -f "$2" ] && [ "$(wc -c < "$2")" -gt "$3" ]; then mv -n "$2" "$4"; fi; printf "%s\\n" "$1" >> "$2"'
+
+/**
+ * Appends `text` and a newline to `file` with one shell command (no read by symcc, no lock), moving a full file
+ * (past `maxBytes`) to `archive` first. Shared by the evidence file and the activity log.
+ */
+export async function appendLine(host: Host, file: string, text: string, maxBytes: number, archive: string): Promise<void> {
+  await host.run(['sh', '-c', APPEND_SCRIPT, 'sh', text, file, String(maxBytes), archive])
+}
+
+/** The activity log writes started and not yet done; each starts after the one before, so the lines stay in order. */
+let pending: Promise<unknown> = Promise.resolve()
+
+/** Settles once every activity log write started so far is done (or failed). */
+export const eventsWritten = (): Promise<void> => pending.then(() => undefined)
+
+/** Forgets the writes started so far (a plugin reload; tests). */
+export function resetEvents() {
+  pending = Promise.resolve()
+}
+
+/**
+ * Appends `events` to the activity log, one JSON line each, in one append. Writes run one after the other; the
+ * answer settles when this one is done, and never fails (a failure is ignored).
+ */
+export function logEvents(events: readonly TaskEvent[], host: Host): Promise<void> {
+  if (!S.root || !events.length) return Promise.resolve()
   const file = eventsFile()
-  const old = await host.fs.read(file).catch(() => '')
-  const lines = [...String(old ?? '').split('\n').filter(l => l.trim()), ...events.map(e => JSON.stringify(e))]
-  // a temp file renamed over the log (as the board is saved), so a crash never leaves half a line
-  const tmp = `${file}.tmp-${Math.random().toString(36).slice(2, 10)}`
-  await host.fs.write(tmp, lines.slice(-EVENT_LOG_LINES).join('\n') + '\n')
-  const r = await host.run(['mv', '-f', tmp, file])
-  if (r.exitCode !== 0) {
-    await host.run(['rm', '-f', tmp]).catch(() => undefined)
-    throw new Error(`couldn't save ${S.N.dir}/events.jsonl: ${(r.stderr || r.stdout).trim().slice(0, 200)}`)
-  }
+  const text = events.map(e => JSON.stringify(e)).join('\n')
+  const archive = eventsArchiveFile()
+  const run = pending.then(() => appendLine(host, file, text, EVENTS_MAX_BYTES, archive)).catch(() => undefined)
+  pending = run
+  return run
 }
 
 const listeners = new Set<TaskEventListener>()
@@ -54,10 +80,14 @@ function reportOnce(host: Host, fn: object, what: string, e: unknown) {
   }
 }
 
-/** Appends `events` to the activity log (logEvents); a failure is reported once and never stops the board write. */
-export async function logTaskEvents(host: Host, events: readonly TaskEvent[]): Promise<void> {
+/** Starts adding `events` to the activity log (logEvents) and answers at once, never waiting for it; never throws. */
+export function logTaskEvents(host: Host, events: readonly TaskEvent[]): void {
   if (!events.length) return
-  await logEvents(events, host).catch(e => reportOnce(host, logEvents, 'the activity log was not written', e))
+  try {
+    void logEvents(events, host)
+  } catch (e) {
+    reportOnce(host, logEvents, 'the activity log was not written', e)
+  }
 }
 
 /**

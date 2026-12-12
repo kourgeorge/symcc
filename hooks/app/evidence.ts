@@ -1,6 +1,6 @@
 // Evidence events (T-660, core/evidence.ts): a guard refusal, a "needs files" stop, a worker's question, a checker's
 // verdict, a merge-queue outcome. They go to their own file, .symcc/evidence.jsonl (never the activity log
-// events.jsonl, which symcc reads and rewrites), each as one small append of one JSON line (appendLine), outside the
+// events.jsonl, which is appended the same way), each as one small append of one JSON line (appendLine), outside the
 // board lock and its write queue, never waited on by the caller; a failure to log is ignored: logging never changes or
 // slows what the guard answers. symcc never reads that file back or rewrites it, so no line can be lost; past
 // EVIDENCE_MAX_BYTES the same append first renames it to evidence-archive-<time>.jsonl and starts a fresh one.
@@ -10,6 +10,7 @@ import { type EvidenceEvent, type EvidenceGuard, type EvidenceRole, cleanBit, cl
 import type { CheckerVerdict } from '../core/checker'
 import type { FileTouch } from '../host'
 import { S } from './state'
+import { appendLine } from './events'
 import { path } from './store'
 
 /** The evidence writes started and not yet done (tests wait on them with evidenceWritten). */
@@ -32,16 +33,8 @@ export const EVIDENCE_MAX_BYTES = 2 * 1024 * 1024
 /** Where a full evidence file goes: evidence-archive-<UTC time>.jsonl, next to it. */
 export const evidenceArchiveFile = (d = new Date()) => `${S.root}/${S.N.dir}/evidence-archive-${d.toISOString().replace(/[:.]/g, '-')}.jsonl`
 
-/**
- * The shell script of one evidence append: $1 the line, $2 the file, $3 its size limit, $4 the archive. A file past
- * the limit (its size from `wc -c`, never read by symcc) is renamed to the archive first; then the line is appended.
- */
-export const APPEND_SCRIPT = 'if [ -f "$2" ] && [ "$(wc -c < "$2")" -gt "$3" ]; then mv -n "$2" "$4"; fi; printf "%s\\n" "$1" >> "$2"'
-
-/** Appends `line` and a newline to `file` with one shell command (no read by symcc, no lock), moving a full file to its archive first. */
-async function appendLine(host: Host, file: string, line: string) {
-  await host.run(['sh', '-c', APPEND_SCRIPT, 'sh', line, file, String(EVIDENCE_MAX_BYTES), evidenceArchiveFile()])
-}
+/** Appends `line` to the evidence file, moving a full file to its archive first (appendLine, shared with the activity log). */
+const appendEvidence = (host: Host, file: string, line: string) => appendLine(host, file, line, EVIDENCE_MAX_BYTES, evidenceArchiveFile())
 
 /** Task `id`'s try number, read from the board file without the lock (0 when it can't be read). */
 async function tryOf(host: Host, id: string): Promise<number> {
@@ -60,7 +53,7 @@ export function logEvidence(host: Host, e: EvidenceEvent): void {
     const file = evidenceFile()
     const run = (async () => {
       const ev = e.task && e.try === undefined ? ({ ...e, try: await tryOf(host, e.task) } as EvidenceEvent) : e
-      await appendLine(host, file, JSON.stringify(ev))
+      await appendEvidence(host, file, JSON.stringify(ev))
     })().catch(() => undefined)
     pending = Promise.all([pending, run])
   } catch {

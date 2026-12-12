@@ -12,7 +12,7 @@ What to read (all in the project folder; read files, don't guess):
   - .symcc/archive*.json (archive.json, archive-2.json, ...): archived tasks, whole.
 - Reports: .symcc/reports/T-<n>-try-<k>.md (workers) and T-<n>-try-<k>-checker.md (checkers), and .symcc/reports/scouts/ (scouts, your own earlier reports among them: .symcc/reports/scouts/org-reflection-*.md).
 - Evidence log: .symcc/evidence.jsonl, plus .symcc/evidence-archive-<time>.jsonl (the log is renamed to that once it passes 2 MB, so read those files too when the window reaches older lines). One JSON line each, by kind: refused (a guard refusal, with role, guard, reason, what), verdict (a checker's ok or problems), queue (a merge outcome: merged, failed, review, clash), needs-files, asked.
-- Activity log: .symcc/events.jsonl (state and stage changes, only the last 5000 lines).
+- Activity log: .symcc/events.jsonl (state and stage changes, about the last 5000 lines; older lines are in .symcc/events-archive-<time>.jsonl, the log is moved there once it passes 512 KB).
 - What agents are told today: .symcc/org-mem.md, the role checklists in .symcc/roles/*.md (and the plugin's built-in roles, if you can find them).
 
 Window: the tasks that ended (done, failed or dropped) since the date of your last report, or the last 3 days on a first run. Use older history only to check earlier hypotheses or to count a pattern.
