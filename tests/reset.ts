@@ -21,6 +21,7 @@ import { resetBackground } from '../hooks/claude/background'
 import { resetClaudeSelf } from '../hooks/claude/host'
 import { resetDebriefs } from '../hooks/app/debrief'
 import { resetEvidence } from '../hooks/app/evidence'
+import { resetEvents } from '../hooks/app/events'
 import { live, stopLiveTick } from '../hooks/claude/ui/live'
 import { logoPress } from '../hooks/claude/ui/vscode'
 import { resetBranches } from '../hooks/app/branches'
@@ -55,6 +56,7 @@ export function resetPlugin() {
   resetClaudeSelf()
   resetDebriefs()
   resetEvidence()
+  resetEvents()
   resetBranches()
   resetTodayTeam()
   forgetSearchParts()

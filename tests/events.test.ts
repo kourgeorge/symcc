@@ -4,11 +4,11 @@
 import { expect } from 'claude-code/testing'
 import type { BoardTask } from '../hooks/board'
 import { phaseEvents, boardEvents, transitionLine, withTransitionTimeline, type TaskEvent } from '../hooks/core/events'
-import { emitTaskEvents, onTaskEvent } from '../hooks/app/events'
+import { EVENTS_MAX_BYTES, emitTaskEvents, eventsArchiveFile, eventsWritten, logEvents, onTaskEvent } from '../hooks/app/events'
 import { change, load, saveBoard } from '../hooks/app/store'
 import { addTask, emptyBoard, find } from '../hooks/board'
 import { S } from '../hooks/app/state'
-import { fakeHost, memoryFs, done } from './fake-host'
+import { appendLineRun, fakeHost, memoryFs, done } from './fake-host'
 import { test } from './reset'
 import { pause } from './fakes'
 
@@ -77,7 +77,9 @@ test('a listener that throws never stops the board write; the owner is told once
   const { host } = fakeHost({
     fs: memoryFs(files),
     ui: { toast: (t: string) => void toasts.push(t) },
-    run: async ([cmd, ...a]) => {
+    run: async argv => {
+      const [cmd, ...a] = argv
+      if (appendLineRun(files, argv)) return done()
       const [x, y] = a.filter(v => !v.startsWith('-'))
       if (cmd === 'ln') return files.has(y!) ? done({ exitCode: 1 }) : (files.set(y!, files.get(x!)!), done())
       if (cmd === 'mv') return (files.set(y!, files.get(x!)!), files.delete(x!), done())
@@ -104,6 +106,7 @@ test('a listener that throws never stops the board write; the owner is told once
   expect(got.map(e => `${e.kind} ${e.from}→${e.to}`)).toEqual(['state todo→doing', 'stage null→worker', 'state doing→review', 'stage worker→null', 'wait null→review'])
   expect(toasts.filter(t => t.includes('a task event listener failed: boom')).length).toBe(1)
   // the activity log got them too, one JSON line each
+  await eventsWritten()
   const log = files.get('/repo/.symcc/events.jsonl')!.trim().split('\n').map(l => JSON.parse(l) as TaskEvent)
   expect(log.map(e => `${e.kind} ${e.to}`)).toEqual(['state doing', 'stage worker', 'state review', 'stage null', 'wait review'])
   await emitTaskEvents(host, [])
@@ -167,4 +170,58 @@ test('T-1602: a resume or a change restart (test_tries not raised by the write) 
   )
   expect(changed).toContain('next: try 3')
   expect(changed.includes('automatic retries')).toBe(false)
+})
+
+/** A host whose commands are logged, with the activity log's appends done on `files`; `slow` holds each append back. */
+function logWorld(slow = false) {
+  const files = new Map<string, string>()
+  const calls: string[][] = []
+  const writes: string[] = []
+  const fs = memoryFs(files)
+  const { host } = fakeHost({
+    fs: { ...fs, write: async (p: string, t: string) => (writes.push(p), fs.write(p, t)) },
+    run: async argv => {
+      calls.push([...argv])
+      if (slow) await pause(argv[4]!.includes('first') ? 20 : 0)
+      appendLineRun(files, argv)
+      return done()
+    },
+  })
+  S.root = '/repo'
+  return { host, files, calls, writes }
+}
+const state = (n: string) => ev('state', 'todo', 'doing', { task: n })
+
+test('the activity log is appended, never read or rewritten, and the board write does not wait for it', async () => {
+  const { host, files, calls, writes } = logWorld(true)
+  files.set('/repo/.symcc/events.jsonl', 'old\n')
+  const t0 = Date.now()
+  const done1 = logEvents([state('first'), state('second')], host)
+  // the call answers before the append has run
+  expect(calls.length).toBe(0)
+  await done1
+  expect(Date.now() - t0 >= 15).toBe(true)
+  expect(files.get('/repo/.symcc/events.jsonl')).toBe(`old\n${JSON.stringify(state('first'))}\n${JSON.stringify(state('second'))}\n`)
+  expect(writes).toEqual([])
+  expect(calls.every(c => c[0] === 'sh')).toBe(true)
+})
+
+test('two writes in a row keep their order, even when the first is slower', async () => {
+  const { host, files } = logWorld(true)
+  void logEvents([state('first')], host)
+  void logEvents([state('second')], host)
+  await eventsWritten()
+  expect(files.get('/repo/.symcc/events.jsonl')!.trim().split('\n').map(l => (JSON.parse(l) as TaskEvent).task)).toEqual(['first', 'second'])
+})
+
+test('past the size limit the activity log is moved to an archive and a new one started', async () => {
+  const { host, files } = logWorld()
+  const full = 'x'.repeat(EVENTS_MAX_BYTES + 1) + '\n'
+  files.set('/repo/.symcc/events.jsonl', full)
+  await logEvents([state('first')], host)
+  const arch = [...files.keys()].filter(f => f.startsWith('/repo/.symcc/events-archive-'))
+  expect(arch.length).toBe(1)
+  expect(files.get(arch[0]!)).toBe(full)
+  expect(files.get('/repo/.symcc/events.jsonl')).toBe(`${JSON.stringify(state('first'))}\n`)
+  expect(eventsArchiveFile(new Date('2026-11-20T10:00:00.000Z'))).toBe('/repo/.symcc/events-archive-2026-11-20T10-00-00-000Z.jsonl')
 })

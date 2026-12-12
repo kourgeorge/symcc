@@ -32,7 +32,7 @@ import { withStarts } from './starts'
 import { checkerPrompt, checkerTestsText } from '../hooks/core/checker'
 import { inMergeLine } from '../hooks/app/merge-line'
 import { parseMergeLine, addTokens } from '../hooks/board'
-import { onTaskEvent, type TaskEvent } from '../hooks/app/events'
+import { eventsWritten, onTaskEvent, type TaskEvent } from '../hooks/app/events'
 import { debriefs, learnedAsk } from '../hooks/app/debrief'
 import { DEBRIEF_MS, DEBRIEF_TEXT, LEARNED_ASK } from '../hooks/core/org-mem'
 import type { EvidenceEvent } from '../hooks/core/evidence'
@@ -452,6 +452,7 @@ test('T-616: a worker finish → checker → queue → test → merge emits each
   expect(got.every(e => e.task === 'T-1' && e.try === 1 && typeof e.at === 'string')).toBe(true)
   expect(got.find(e => e.to === 'queue')!.place).toBe(2)
   // the activity log has the same events, one JSON line each
+  await eventsWritten()
   const log = (await w.$.fs.read(`${ROOT}/.symcc/events.jsonl`)).trim().split('\n').map(l => JSON.parse(l) as TaskEvent)
   expect(log).toEqual(got)
   // T-660: the checker's verdict and the merge-queue outcome are logged as evidence (in their own file), once each

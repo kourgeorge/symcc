@@ -73,7 +73,8 @@ your-project/
     ├── roles/            your own worker roles (*.md), see Worker roles
     ├── reports/          each try's full worker report (T-3-try-2.md), and scouts/ with
     │                     each scout run's full report (bugs-2026-11-18T10-20-30-000Z.md)
-    ├── events.jsonl      the activity log: every task event, one JSON line each (see Task events)
+    ├── events.jsonl      the activity log: every task event, one JSON line each (see Task events); past 512 KB
+    │                     it moves to events-archive-<time>.jsonl
     ├── evidence.jsonl    where agents struggled: refusals, stops, questions, verdicts (see Task events)
     ├── stats.html        the page `/symcc-stats html` writes
     ├── processes.json    the agent processes running now (Node host only)
