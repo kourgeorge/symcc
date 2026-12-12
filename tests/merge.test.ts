@@ -2975,10 +2975,10 @@ test('an archived task can still be looked up, is read-only, and an archived dro
  * T-1's worker (files src/; its folder holds edits in src/a.ts) hands back `answer`. `ask` / `requested`: what its
  * try recorded (an ask_owner call, edits refused as outside its files); `end`: why its turn ended.
  */
-async function workerAnswers(answer: string, o: { notify?: Notify; driving?: boolean; git?: Partial<Git>; ask?: WorkerQuestion; requested?: string[]; end?: TurnEnd; before?: (w: ReturnType<typeof world>) => void } = {}) {
+async function workerAnswers(answer: string, o: { notify?: Notify; driving?: boolean; git?: Partial<Git>; ask?: WorkerQuestion; requested?: string[]; end?: TurnEnd; mode?: 'auto' | 'review'; before?: (w: ReturnType<typeof world>) => void } = {}) {
   const w = world(o.git)
   o.before?.(w)
-  const [b0] = boardWith('auto', ['npm test'], { timeline: hist('created by the lead') })
+  const [b0] = boardWith(o.mode ?? 'auto', ['npm test'], { timeline: hist('created by the lead') })
   await saveBoard(w.$, recorded({ ...b0, notify: o.notify ?? 'voice' }, { question: o.ask, requested: o.requested }))
   w.put(`${WT}/.git`, 'gitdir: x')
   S.driving = o.driving ?? true
@@ -3029,10 +3029,10 @@ test("a worker's question with options saves the options, and the lead is told t
   expect(workerQuestionText('T-1', 'Which colour?', ['red', 'blue', 'green'])).toContain('Otherwise ask the owner in the chat now, plain and short, offering the options with AskUserQuestion, plus "or answer on the board"')
 })
 
-test('a change worker whose edits outside its files were refused waits for those files, and nothing is merged even with half-done edits', async () => {
+test('T-1641: in mode review a change worker whose edits outside its files were refused waits for the owner for those files, and nothing is merged even with half-done edits', async () => {
   saidNeedsYou.clear()
   // world(): the task's folder holds edits in src/a.ts, inside the task's files (src/)
-  const { w, t } = await workerAnswers('I changed src/a.ts; README.md was refused.', { requested: ['README.md', 'docs/a.md'] })
+  const { w, t } = await workerAnswers('I changed src/a.ts; README.md was refused.', { requested: ['README.md', 'docs/a.md'], mode: 'review' })
   expect(t.status).toBe('waiting')
   expect(t.ask?.text).toBe('T-1 needs to change files outside its list: README.md, docs/a.md. Allow them?')
   expect(t.note).toBe('waiting for you')
@@ -3044,6 +3044,57 @@ test('a change worker whose edits outside its files were refused waits for those
   expect(movedMain(w)).toBe(false)
   expect(w.calls.some(c => / git commit/.test(c))).toBe(false)
   expect(ranTests(w)).toEqual([])
+})
+
+test('T-1641: in mode auto a file request waits for the lead: no needs-you, nothing on the owner side, and the lead is told to decide', async () => {
+  saidNeedsYou.clear()
+  const { w, t } = await workerAnswers('I changed src/a.ts; README.md was refused.', { requested: ['README.md', 'docs/a.md'] })
+  expect(t.status).toBe('waiting')
+  expect(t.ask?.files).toEqual(['README.md', 'docs/a.md'])
+  expect(t.ask?.for_lead).toBe(true)
+  expect(t.note).toBe('waiting for the lead to decide on files')
+  expect(sayQueue).toEqual([])
+  expect(needsYou(t, Date.now())).toBe(false)
+  const parts = panelSections([t], Date.now(), 0)
+  expect(parts.needsYou).toEqual([])
+  expect(parts.todo.map(x => x.id)).toEqual(['T-1'])
+  const text = leadQueue.join('\n')
+  expect(text).toContain('waits for you, not the owner: decide yourself')
+  expect(text).toContain('change T-1 with the wider files')
+  expect(text).toContain('ask T-1')
+  expect(text).not.toContain('The task now waits for the owner')
+  expect(movedMain(w)).toBe(false)
+  // the lead's change with the wider files sends it back to work
+  await runTool(w.$, 'change', { task: 'T-1', files: ['src/', 'README.md', 'docs/a.md'] })
+  const back = find(await load(w.$), 'T-1')!
+  expect(back.status).toBe('todo')
+  expect(back.files).toEqual(['src/', 'README.md', 'docs/a.md'])
+})
+
+test('T-1641: in mode auto the lead\'s ask turns a file request into the owner\'s question, with needs you', async () => {
+  const { w } = await workerAnswers('README.md was refused.', { requested: ['README.md'] })
+  await runTool(w.$, 'ask', { task: 'T-1', question: 'Should T-1 also touch README.md?' })
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('waiting')
+  expect(t.ask?.by).toBe('lead')
+  expect(t.ask?.for_lead).toBeUndefined()
+  expect(t.note).toBe('waiting for you')
+  expect(needsYou(t, Date.now())).toBe(true)
+  expect(panelSections([t], Date.now(), 0).needsYou.map(x => x.id)).toEqual(['T-1'])
+})
+
+test("T-1641: the owner's Allow and Don't allow still work on a file request the lead has not decided", async () => {
+  const { w } = await workerAnswers('README.md was refused.', { requested: ['README.md'] })
+  await refuseAskedFiles(w.$, 'T-1', true)
+  const refused = find(await load(w.$), 'T-1')!
+  expect(refused.status).toBe('waiting')
+  expect(refused.ask?.for_lead).toBeUndefined()
+  expect(needsYou(refused, Date.now())).toBe(true)
+  const again = await workerAnswers('README.md was refused.', { requested: ['README.md'] })
+  await allowAskedFiles(again.w.$, 'T-1', true)
+  const t = find(await load(again.w.$), 'T-1')!
+  expect(t.status).toBe('todo')
+  expect(t.files).toEqual(['src/', 'README.md'])
 })
 
 test('a question wins over refused edits, and both win over how the turn ended', async () => {
@@ -8530,10 +8581,10 @@ test('T-1351: Result: done while its tests fail is still failed', async () => {
 
 // T-1479: a refused git command is a request the owner can allow
 /** `setup` runs before the command */
-async function gitRequested(command = 'git push origin main', more: (f: ReturnType<typeof world>) => Promise<unknown> = async () => undefined, setup: (f: ReturnType<typeof world>) => void = () => {}) {
+async function gitRequested(command = 'git push origin main', more: (f: ReturnType<typeof world>) => Promise<unknown> = async () => undefined, setup: (f: ReturnType<typeof world>) => void = () => {}, mode: 'auto' | 'review' = 'auto') {
   S.me = 'me'
   const f = world()
-  const [b] = boardWith('auto', ['npm test'], { agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
+  const [b] = boardWith(mode, ['npm test'], { agent: 'ag1', live: { session: 'me' }, runs: [{ started: ISO }] } as Partial<BoardTask>)
   await saveBoard(f.$, b)
   f.put(`${WT}/.git`, 'gitdir: x')
   setup(f)
@@ -8560,6 +8611,16 @@ test("T-1479: a change worker's refused git push is saved as a request: the work
   expect(leadQueue.join('\n')).toContain("Allow | Don't allow")
   expect(leadQueue.join('\n')).toContain('Allow saves that exact command for this task')
   expect(leadQueue.join('\n')).not.toContain('folder only')
+  workers.clear()
+})
+
+test('T-1641: a git request asks the owner in mode review too (needs you, lead told the owner decides)', async () => {
+  const { f } = await gitRequested('git push origin main', async () => undefined, () => {}, 'review')
+  const t = find(await load(f.$), 'T-1') as BoardTask
+  expect(t.status).toBe('waiting')
+  expect(t.ask?.for_lead).toBeUndefined()
+  expect(needsYou(t, Date.now())).toBe(true)
+  expect(leadQueue.join('\n')).toContain('The task now waits for the owner: Allow saves that exact command')
   workers.clear()
 })
 

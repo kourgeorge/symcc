@@ -41,7 +41,7 @@ export async function askTool($: Host, id: string, a: In): Promise<string> {
   const t = await taskOrThrow($, id)
   if (isFinished(t)) throw new Error(`${t.id} is ${t.status}; retry it first if it needs more work`)
   if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
-  if (t.status === 'waiting' && t.ask && t.ask.by !== 'lead') {
+  if (t.status === 'waiting' && t.ask && t.ask.by !== 'lead' && !t.ask.for_lead) {
     const open = t.ask.text.length > 150 ? `${t.ask.text.slice(0, 150)}…` : t.ask.text
     throw new Error(`${t.id} already waits for the owner on: ${open}. Ask the owner about that one in the chat (header ${t.id}), or add your words with change add_details.`)
   }
