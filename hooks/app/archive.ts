@@ -15,6 +15,21 @@ import { migrateIfOld } from './migrate-data'
 /** The most archive files read (archive.json, archive-2.json, ...): far more than a project fills. */
 export const MOST_ARCHIVE_FILES = 1000
 
+/**
+ * The archive files that are there in the project folder `root` (archive.json, archive-2.json, ...), in order: the list
+ * stops at the first one missing (a file that can't be checked counts as missing).
+ */
+export async function archiveFiles(host: Pick<Host, 'fs'>, root: string = S.root): Promise<string[]> {
+  const base = root ? `${root}/${S.N.archiveFile}` : path(S.N.archiveFile)
+  const files: string[] = []
+  for (let i = 0; i < MOST_ARCHIVE_FILES; i++) {
+    const file = archiveChunkFile(base, i)
+    if (!(await host.fs.exists(file).catch(() => false))) break
+    files.push(file)
+  }
+  return files
+}
+
 /** The clashing ids the lead was told about last (once per set). */
 let toldClash = ''
 
@@ -25,12 +40,11 @@ let toldClash = ''
  * `texts`: each file read, in order.
  */
 export async function readArchiveFile(host: Host, root: string = S.root): Promise<{ archive: Archive; text: string | null; texts: { file: string; text: string }[]; broken?: string }> {
-  const base = root ? `${root}/${S.N.archiveFile}` : path(S.N.archiveFile)
   const texts: { file: string; text: string }[] = []
   const tasks = new Map<string, BoardTask>()
-  for (let i = 0; i < MOST_ARCHIVE_FILES; i++) {
-    const file = archiveChunkFile(base, i)
-    if (!(await host.fs.exists(file).catch(() => false))) break
+  const files = await archiveFiles(host, root)
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i]!
     const text = await readWhole(host, file)
     texts.push({ file, text })
     const r = readArchive(text)
@@ -51,10 +65,7 @@ export async function nextIdFree(host: Host, root: string, archived?: string[]):
   const ids: string[] = [...(archived ?? [])]
   if (!archived) {
     // a broken archive file is skipped; the ids in the other files still count
-    const base = `${root}/${S.N.archiveFile}`
-    for (let i = 0; i < MOST_ARCHIVE_FILES; i++) {
-      const file = archiveChunkFile(base, i)
-      if (!(await host.fs.exists(file).catch(() => false))) break
+    for (const file of await archiveFiles(host, root)) {
       const text = await readWhole(host, file).catch(() => '')
       ids.push(...readArchive(text).archive.tasks.map(t => t.id))
     }
@@ -98,11 +109,7 @@ export async function saveArchive(host: Host, a: Archive) {
     const now = await host.fs.exists(file).catch(() => false) ? await readWhole(host, file).catch(() => null) : null
     if (now !== chunks[i]) await safeWrite(host, file, chunks[i]!, i ? `the archive (${fileName(file)})` : 'the archive')
   }
-  for (let i = chunks.length; i < MOST_ARCHIVE_FILES; i++) {
-    const file = archiveChunkFile(base, i)
-    if (!(await host.fs.exists(file).catch(() => false))) break
-    await host.run(['rm', '-f', file]).catch(() => undefined)
-  }
+  for (const file of (await archiveFiles(host)).slice(chunks.length)) await host.run(['rm', '-f', file]).catch(() => undefined)
 }
 
 /**
@@ -172,13 +179,11 @@ export function forgetArchiveCache() { archiveCache = null }
  * the archive can't be read: then there are no tasks and nothing is cached.
  */
 export async function archivedTasksCached(host: Pick<Host, 'fs'>): Promise<{ tasks: BoardTask[]; broken?: string }> {
-  const base = S.root ? `${S.root}/${S.N.archiveFile}` : path(S.N.archiveFile)
+  const files = await archiveFiles(host)
   const parts: string[] = []
   let key: string | null = null
   try {
-    for (let i = 0; i < MOST_ARCHIVE_FILES; i++) {
-      const file = archiveChunkFile(base, i)
-      if (!(await host.fs.exists(file).catch(() => false))) break
+    for (const file of files) {
       const st = await host.fs.stat(file)
       parts.push(`${file}:${st.size}:${st.mtimeMs}`)
     }

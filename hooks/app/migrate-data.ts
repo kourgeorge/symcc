@@ -5,7 +5,7 @@
 // old data that comes back soon after a migration means an older symcc copy writes to the board, and the owner is told (T-886).
 import { DATA_VERSION, readBoardValue } from '../core/board-file'
 import { isProjectName } from '../core/test-sets'
-import { archiveChunkFile, PARTS_DIR } from '../core/board-parts'
+import { PARTS_DIR } from '../core/board-parts'
 import { orgMemFile } from '../core/org-mem'
 import { readArchive, archiveText } from '../core/archive'
 import { safeScoutFile, scoutRunReportFile, scoutRunsText } from '../core/scouts'
@@ -17,11 +17,9 @@ import { newFriendlyName, renameOldBranches, useFriendly } from './board-name'
 import type { Host } from '../host'
 import { S, loadVersion } from './state'
 import { fileName, isStubbed, locked, now, path, readBoardRaw, readWhole, safeWrite, saveBoard } from './store'
-import { saveArchive } from './archive'
+import { archiveFiles, saveArchive } from './archive'
 import { changeScoutMemory, runsPath, scoutMemoryFile, writeRunReport } from './scouts'
 import { tellLead } from './tell'
-
-const MOST_ARCHIVE_FILES = 1000
 
 const jsonOf = (text: string | null): unknown => {
   try { return JSON.parse(text ?? '') } catch { return null }
@@ -30,9 +28,7 @@ const jsonOf = (text: string | null): unknown => {
 /** The tasks of every archive file, as parsed JSON (the files' own shape), with each file's name and text. */
 async function archiveRaw(host: Host): Promise<{ file: string; text: string; tasks: unknown[] }[]> {
   const out: { file: string; text: string; tasks: unknown[] }[] = []
-  for (let i = 0; i < MOST_ARCHIVE_FILES; i++) {
-    const file = archiveChunkFile(path(S.N.archiveFile), i)
-    if (!(await host.fs.exists(file).catch(() => false))) break
+  for (const file of await archiveFiles(host)) {
     const text = await readWhole(host, file).catch(() => '')
     const raw = jsonOf(text) as { tasks?: unknown } | null
     out.push({ file, text, tasks: Array.isArray(raw?.tasks) ? raw!.tasks : [] })
