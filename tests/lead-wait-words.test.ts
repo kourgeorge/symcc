@@ -14,6 +14,7 @@ import { stateWord } from '../hooks/core/events'
 import { digestText } from '../hooks/core/digest'
 import { boardHealth } from '../hooks/core/health'
 import { taskStages } from '../hooks/core/stats'
+import { taskText } from '../hooks/app/tools'
 import { statusWord } from '../hosts/vscode/view'
 import type { BoardTask } from '../hooks/board'
 import type { SymccTask } from '../types'
@@ -54,6 +55,7 @@ function ownerMs(to: string): number {
 type Row = { place: string; text: (t: BoardTask) => string; a?: RegExp }
 const ROWS: Row[] = [
   { place: 'timeline word', text: t => stateWord(t, now) },
+  { place: 'lead board tool and /symcc-task text', text: t => taskText(t, false, [t]).split('\n')[0] ?? '' },
   { place: 'chat status line', text: t => chatTaskText(t, null, now) },
   { place: 'page header', text: t => segText(taskStateGroups(t, { nowMs: now }).flat()) },
   { place: 'html board', text: t => boardHtml({ tasks: [t] } as never, 'p', now) },

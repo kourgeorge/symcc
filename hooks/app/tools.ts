@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { recordLeadUsage } from './lead-usage-file'
-import { type BoardTask, STATUS_WORD, doneHeading, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, timelineLineText, intoOf, crossBranchNotes, type Board, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, detailsTooLong, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, kindFor, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText } from '../board'
+import { type BoardTask, STATUS_WORD, statusWordOf, doneHeading, fromText, fmtRun, fmtTotal, sumRuns, taskCommits, commitText, BUILT_IN_ROLES, ROLE_TOOL_WORDS, PROSE_ROLE_TEXT, DEFAULT_ROLE, find, boardText, shortHome, checkRole, makeOrigin, addTask, badAfter, badAfterText, evidenceText, timelineLineText, intoOf, crossBranchNotes, type Board, taskReports, reportPreview, statsReport, statsData, parseStatsRange, parseStatsArgs, archivedCount, localOffset, detailsTooLong, inPlan, planBacklog, planAdded, planAddText, parseScoutUsage, parseStatusFilter, BOARD_STATUSES, type TeamInput, SETTING_NAMES, leadSettingsText, findingToBacklog, kindFor, kindNames, BUILT_IN_KINDS, originOf, stateLabelLower, shownNote, modeOf, when, scoutNameOf, unknownScoutText } from '../board'
 import { testsOf, testsLine } from '../core/run-tests'
 import { scoutMemoryFile, linkTaskToScoutRun, knownScouts, isKnownScout, loadScoutRunHistory } from './scouts'
 import { scoutFindingsFor, leadScouts } from './scout-edit'
@@ -67,7 +67,7 @@ export function chatArchivedTaskText(t: SymccTask, page?: number): string {
 
 export function taskText(t: SymccTask, running: boolean, all: SymccTask[] = [], report?: ReportRead | null, archivedDone: string[] = []): string {
   const word = STATUS_WORD
-  const L = [`${t.id}  [${word[t.status]}]  ${t.title}`, `added ${when(t.created_at)} · changed ${when(t.updated_at)} · tries ${t.attempts}`]
+  const L = [`${t.id}  [${statusWordOf(t as BoardTask)}]  ${t.title}`, `added ${when(t.created_at)} · changed ${when(t.updated_at)} · tries ${t.attempts}`]
   // T-1080: how big its change is, right under the title
   const size = sizeSegs(t as BoardTask)
   if (size) L.push(size.map(x => x.text).join(''))
