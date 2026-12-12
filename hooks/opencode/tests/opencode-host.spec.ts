@@ -1306,7 +1306,10 @@ test('each session is offered only the symcc tools it may call, and the lead get
     }
     const toLead = await ask(lead)
     expect(Object.keys(toLead.tools)).toEqual([...TOOLS().map(t => `symcc_${t.name}`), 'edit'])
-    expect(toLead.system.map(x => x.text)).toEqual([leadGuide(OPENCODE_FEATURES)])
+    expect(toLead.system.length).toBe(1)
+    expect(toLead.system[0]!.text.startsWith(leadGuide(OPENCODE_FEATURES))).toBe(true)
+    // T-1644: the guide ends with one line naming symcc's own docs, from the folder this copy runs from
+    expect(toLead.system[0]!.text).toContain(`read ${PLUGIN_ROOT}/docs/docs.md first`)
     // T-968: an owner's board action waiting as a "Meanwhile" line goes with the lead's next prompt as one quiet message
     // in its chat (not in the system prompt), and only once
     noteForLead('The owner dropped T-6.')
@@ -1315,7 +1318,7 @@ test('each session is offered only the symcc tools it may call, and the lead get
     const told = f.synthetic.filter(s => s.sessionID === lead && s.text.includes('- The owner dropped T-6.'))
     expect(told.length).toBe(1)
     expect(told[0]!.resume).toBe(false)
-    expect((await ask(lead)).system.map(x => x.text)).toEqual([leadGuide(OPENCODE_FEATURES)])
+    expect((await ask(lead)).system.map(x => x.text)).toEqual(toLead.system.map(x => x.text))
     await c.hooks.prompt!({ sessionID: lead })
     expect(f.synthetic.filter(s => s.text.includes('The owner dropped T-6.')).length).toBe(1)
     // when the quiet message fails, the lines go back on the queue (at the front, in order) for the next board update
