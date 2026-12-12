@@ -12,7 +12,7 @@
 //
 // Everything here is plain data (colored pieces, groups, places in a list); each board draws it its own way.
 import type { SymccScout, SymccTask } from '../../types'
-import { type BoardTask, DEFAULT_AUTO_RETRIES, workflowOf, kindOf, STATUS_WORD } from './board-file'
+import { type BoardTask, DEFAULT_AUTO_RETRIES, workflowOf, kindOf, STATUS_WORD, statusWordOf } from './board-file'
 import { type Seg, STATUS_BADGE, STATUS_MARK, statusMark, wrapSegs } from './details'
 import { originOf } from './origin'
 import { shortSha, sizeText } from './commits'
@@ -153,7 +153,7 @@ export function taskStateGroups(t: BoardTask, o: { nowMs: number; merging?: bool
   const p = taskPhase(t, o.nowMs, undefined, { merging })
   const color = taskColor(t, o.nowMs, merging)
   const answered = t.status === 'review' && workflowOf(t).end !== 'merge' && !merging
-  const status: Seg[] = [{ text: answered ? `${statusMark(t)} answered: read it` : `${p.shown === t.status ? statusMark(t) : STATUS_MARK[p.shown]} ${STATUS_WORD[p.shown]}`, color, bold: true }]
+  const status: Seg[] = [{ text: answered ? `${statusMark(t)} answered: read it` : `${p.shown === t.status ? statusMark(t) : STATUS_MARK[p.shown]} ${p.shown === t.status ? statusWordOf(t) : STATUS_WORD[p.shown]}`, color, bold: true }]
   if (p.shown === 'doing') {
     const step = stageStep(p.stage)
     status.push(dot(), { text: step ? `${STEP_WORD[step]}${p.stage === 'queue' && p.place ? ` (${p.place})` : ''}` : 'worker', color: 'text' })

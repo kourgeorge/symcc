@@ -3,7 +3,7 @@
 // reviews, failed with why), Running, To do (next first), Done today (with the merge commit), then the counts.
 // Every text from the board is HTML-escaped. The words and marks are the board's own (STATUS_WORD, statusMark).
 import type { SymccTask } from '../../types'
-import { type BoardTask, STATUS_WORD } from './board-file'
+import { type BoardTask, STATUS_WORD, statusWordOf } from './board-file'
 import { askChoices, plain, runningState, stateWord } from './chat-text'
 import { asksMoreTime } from './commands'
 import { shortSha, taskCommits } from './commits'
@@ -30,7 +30,7 @@ main{max-width:720px;margin:0 auto;padding:12px}h1{font-size:1.3rem;margin:.2em 
 
 /** One task as a card: mark, id, title; its state; kind and who asked; the question with numbered choices; a short "what to do". */
 function card(t: BoardTask, all: readonly SymccTask[], nowMs: number, opts: { running?: boolean; ask?: boolean; why?: boolean; commit?: boolean } = {}): string {
-  const state = opts.running ? `${STATUS_WORD.doing}: ${runningState(t, nowMs)}` : t.status === 'waiting' || t.status === 'failed' || t.status === 'review' || t.status === 'done' ? STATUS_WORD[t.status] : stateWord(t, all)
+  const state = opts.running ? `${STATUS_WORD.doing}: ${runningState(t, nowMs)}` : t.status === 'waiting' || t.status === 'failed' || t.status === 'review' || t.status === 'done' ? statusWordOf(t) : stateWord(t, all)
   const meta = [state, projectTag(t), t.kind ? `kind: ${t.kind}` : '', plain(fromText(t, 80))].filter(Boolean).join(' · ')
   const a = opts.ask ? taskAsks(t) : null
   const ask = a ? `<div class="ask">${E(a.text)}</div><ol>${askChoices(t, a).map(c => `<li>${E(c)}</li>`).join('')}</ol>` : ''
