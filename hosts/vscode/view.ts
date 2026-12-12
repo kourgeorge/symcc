@@ -28,6 +28,7 @@ const actionsOf = (t: BoardTask): PanelAction[] => taskActions(t).map(panelActio
 /** The status as the owner reads it. */
 export function statusWord(t: BoardTask, nowMs: number): string {
   const s = shownStatus(t, nowMs)
+  if (s === 'waiting' && t.ask?.for_lead) return 'waits for the lead'
   if (s === 'doing') return 'running'
   if (s === 'review') return isAnswered(t) ? 'answer to read' : 'ready for review'
   return ({ todo: 'up next', backlog: 'backlog', paused: 'paused', waiting: 'waits for you', failed: 'failed', done: 'done', dropped: 'dropped' } as Record<string, string>)[s] ?? s

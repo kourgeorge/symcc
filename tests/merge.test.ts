@@ -7,6 +7,9 @@ import { hideSecrets, looksSecret } from '../hooks/core/org-mem'
 import { notProseText, isCheckerAsk } from '../hooks/core/checker'
 import { makeAsk, asksAllow } from '../hooks/core/questions'
 import { liveIdle } from '../hooks/core/live'
+import { boardEvents, withTransitionTimeline } from '../hooks/core/events'
+import { allowFiles } from '../hooks/core/task'
+import { markFromBoard } from '../hooks/core/timeline'
 import { bannerCounts } from '../hooks/core/banner'
 import { YOUR_EDITS, isGitName } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
@@ -3055,6 +3058,7 @@ test('T-1641: in mode auto a file request waits for the lead: no needs-you, noth
   expect(t.ask?.files).toEqual(['README.md', 'docs/a.md'])
   expect(t.ask?.for_lead).toBe(true)
   expect(t.note).toBe('waiting for the lead to decide on files')
+  expect(t.timeline.at(-1)?.text).toBe('try 1  worker → waiting for the lead (files)  · worker asked for more files: README.md, docs/a.md')
   expect(sayQueue).toEqual([])
   expect(needsYou(t, Date.now())).toBe(false)
   const parts = panelSections([t], Date.now(), 0)
@@ -3074,6 +3078,19 @@ test('T-1641: in mode auto a file request waits for the lead: no needs-you, noth
   const back = find(await load(w.$), 'T-1')!
   expect(back.status).toBe('todo')
   expect(back.files).toEqual(['src/', 'README.md', 'docs/a.md'])
+  expect(back.timeline.at(-1)?.text).toBe('try 1  waiting for the lead (files) → to do  · the lead allowed the files')
+})
+
+test('T-1646: the owner pressing Allow on a lead-decided file request is credited to the owner', () => {
+  const [b0] = boardWith('auto', [], { status: 'waiting', ask: makeAsk('symcc', 'T-1 needs README.md. Allow them?', ISO, { files: ['README.md'], for_lead: true }) })
+  const now = Date.parse(ISO)
+  const lead = allowFiles(b0, 'T-1', ISO, '/tmp/x')
+  const leadLine = withTransitionTimeline(b0, lead, boardEvents(b0, lead, now), now).tasks[0]!.timeline.at(-1)!
+  expect(leadLine.text).toContain('the lead allowed the files')
+  const owner = patchTask(lead, 'T-1', { timeline: markFromBoard(lead.tasks[0]!.timeline, b0.tasks[0]!.timeline.length) }, ISO)
+  const ownerLine = withTransitionTimeline(b0, owner, boardEvents(b0, owner, now), now).tasks[0]!.timeline.at(-1)!
+  expect(ownerLine.text).toContain('you allowed the files')
+  expect(ownerLine.text.includes('the lead allowed')).toBe(false)
 })
 
 test('T-1641: in mode auto the lead\'s ask turns a file request into the owner\'s question, with needs you', async () => {

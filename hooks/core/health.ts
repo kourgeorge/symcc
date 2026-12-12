@@ -215,7 +215,7 @@ function serial(b: Board): HealthFinding[] {
 
 function owner(b: Board, nowMs: number): HealthFinding[] {
   return b.tasks
-    .filter(t => (t.status === 'waiting' || t.status === 'review') && nowMs - Date.parse(t.updated_at || '') > OWNER_IDLE_MS)
+    .filter(t => (t.status === 'waiting' || t.status === 'review') && !t.ask?.for_lead && nowMs - Date.parse(t.updated_at || '') > OWNER_IDLE_MS)
     .sort(byId)
     .map(t => {
       const h = Math.floor((nowMs - Date.parse(t.updated_at)) / 3_600_000)

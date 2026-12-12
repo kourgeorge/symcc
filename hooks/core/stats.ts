@@ -169,6 +169,8 @@ function toStage(e: SymccTimelineEntry & TimelineWho): Stage | null {
   return TO_STAGE[w.replace(/ \(.*$/, '')] ?? (w.startsWith('waiting for you') ? 'owner' : null)
 }
 function entryStage(e: SymccTimelineEntry): Stage | 'end' | null {
+  // T-1646: a wait for the lead (a file request in mode auto) is not the owner's time: it counts as waiting to start
+  if (((e as TimelineWho).to ?? '').startsWith('waiting for the lead')) return 'free'
   return entryStageByKind(e) ?? toStage(e)
 }
 function entryStageByKind(e: SymccTimelineEntry): Stage | 'end' | null {

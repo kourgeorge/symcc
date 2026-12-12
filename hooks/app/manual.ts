@@ -141,6 +141,8 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
     waiting for you  a question for you; ${features.panel ? 'answer it in the board panel or tell the lead' : 'tell the lead your answer'}
                      (asked by the lead, or by a worker: a question, or files outside its
                      list); with notify on you hear "symcc: T-5 needs you" (or a chime)
+                     (in mode auto a worker's file request shows "waiting for the lead"
+                     instead: the lead decides it, and asks you only if it can't)
     ready for review the worker is done and the checks passed; nothing is merged until you
                      approve it (or reject it with a reason, which sends it back to "todo")
     failed           tests failed, files outside its list changed, or the worker stopped
