@@ -384,10 +384,13 @@ const BANNER_ORDER: SymccStatus[] = ['doing', 'review', 'waiting', 'failed', 'pa
 export type BannerCount = { text: string; status?: SymccStatus }
 
 /** The banner's counts, in BANNER_ORDER; none on an empty board with nothing archived. */
+/** A file request the lead decides (mode auto) waits for the lead, not the owner: it counts as to do. */
+const bannerStatus = (t: BannerBoard['tasks'][number], nowMs: number): SymccStatus => (t.status === 'waiting' && (t as BoardTask).ask?.for_lead ? 'todo' : shownStatus(t, nowMs))
+
 export function bannerCounts(b: BannerBoard, nowMs?: number): BannerCount[] {
   const gone = archivedOf(b).done
   if (!b.tasks.length && !gone) return []
-  const counts: BannerCount[] = BANNER_ORDER.map(st => [st, b.tasks.filter(t => shownStatus(t, nowMs ?? Date.now()) === st).length] as const)
+  const counts: BannerCount[] = BANNER_ORDER.map(st => [st, b.tasks.filter(t => bannerStatus(t, nowMs ?? Date.now()) === st).length] as const)
     .filter(([, n]) => n > 0)
     .map(([st, n]) => ({ status: st, text: st === 'backlog' ? `${n} in backlog` : st === 'done' ? `${n} done${gone ? ` ${archivedNote(gone)}` : ''}` : `${n} ${STATUS_WORD[st]}` }))
   if (gone && !b.tasks.some(t => t.status === 'done')) counts.push({ status: 'done', text: `${gone} done (archived)` })

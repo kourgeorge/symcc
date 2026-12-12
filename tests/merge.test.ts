@@ -6,6 +6,8 @@ import { isTaskCommit, createdWithLine } from '../hooks/core/commits'
 import { hideSecrets, looksSecret } from '../hooks/core/org-mem'
 import { notProseText, isCheckerAsk } from '../hooks/core/checker'
 import { makeAsk, asksAllow } from '../hooks/core/questions'
+import { liveIdle } from '../hooks/core/live'
+import { bannerCounts } from '../hooks/core/banner'
 import { YOUR_EDITS, isGitName } from '../hooks/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../hooks/app/merge-line'
 import { joinedText } from '../hooks/core/board-parts'
@@ -3058,6 +3060,9 @@ test('T-1641: in mode auto a file request waits for the lead: no needs-you, noth
   const parts = panelSections([t], Date.now(), 0)
   expect(parts.needsYou).toEqual([])
   expect(parts.todo.map(x => x.id)).toEqual(['T-1'])
+  expect(liveIdle({ tasks: [t], mode: 'auto' }, Date.now()).join(' ')).toContain('T-1 waits for the lead')
+  expect(liveIdle({ tasks: [t], mode: 'auto' }, Date.now()).join(' ')).not.toContain('needs you')
+  expect(bannerCounts({ max_parallel: 1, max_minutes: 1, auto_retries: 0, tasks: [t] } as never).map(c => c.text)).toEqual(['1 to do'])
   const text = leadQueue.join('\n')
   expect(text).toContain('waits for you, not the owner: decide yourself')
   expect(text).toContain('change T-1 with the wider files')
