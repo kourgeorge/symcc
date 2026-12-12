@@ -227,7 +227,8 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       const upToDate = moving.find(e => e.kind === 'stage' && /^try \d+[:\s]\s*brought up to date/.test(e.text))
       const merges = toW === 'worker' && fromW === 'to do' && t.runs?.at(-1)?.merge_main ? 'merges main in first' : ''
       const reason0 = found ? whyOf(found) : c ? whyOf(c) : [merges, upToDate ? whyOf(upToDate) : ''].filter(Boolean).join('; ')
-      const reason = byLead ? reason0.replace(/^you allowed the files/, 'the lead allowed the files') : reason0
+      const ownerPressed = fresh.some(e => e.kind === 'files-widened' && (e as { from?: string }).from === 'board')
+      const reason = byLead && !ownerPressed ?reason0.replace(/^you allowed the files/, 'the lead allowed the files') : reason0
       if (why === 'you approved' && reason.startsWith('you approved')) why = ''
       const noVerdict = c?.kind === 'checker'
       const next = toW === 'to do' && fromW !== 'backlog' && c ? retryNext(after, t, b) : toW.includes('checker sent it back twice') ? `you pick ${(t.ask?.options ?? []).join(' / ')}` : noVerdict ? 'tests, then your review' : ''
