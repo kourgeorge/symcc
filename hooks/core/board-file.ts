@@ -442,7 +442,12 @@ const cleanGitAllows = (v: unknown): GitAllow[] =>
 function cleanTask(t: unknown, fixed: string[] = []): BoardTask | null {
   if (!isObj(t) || typeof t.id !== 'string' || !t.id.trim() || !STATUSES.includes(t.status as SymccStatus)) return null
   const x = { ...t } as Record<string, unknown>
-  const id = t.id
+  const id = normId(t.id)
+  if (!/^T-\d+$/.test(id)) return null
+  if (id !== t.id) {
+    fixed.push(`${t.id.trim()}: id read as ${id}`)
+    x.id = id
+  }
   for (const k of ['title', 'details', 'note']) if (typeof x[k] !== 'string') x[k] = ''
   for (const k of ['files', 'after', 'timeline'] as const) {
     if (!Array.isArray(x[k])) {

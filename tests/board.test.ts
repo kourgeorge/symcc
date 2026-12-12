@@ -3137,6 +3137,20 @@ test('inside a readable board.json, a bad task entry is skipped and counted; the
   expect(t.next_id).toBe(5)
 })
 
+test('readBoard reads each task id as T-<n>: t5, T-05 become T-5; duplicates and non-ids are skipped', () => {
+  const a = readBoard(JSON.stringify({ tasks: [{ id: 't5', title: 'x', status: 'todo' }] }))
+  expect(a.board.tasks.map(t => t.id)).toEqual(['T-5'])
+  expect(a.board.next_id).toBe(6)
+  expect(a.fixed).toEqual(['t5: id read as T-5'])
+  const d = readBoard(JSON.stringify({ tasks: [{ id: 'T-1', status: 'todo' }, { id: 't1', status: 'todo' }] }))
+  expect(d.board.tasks.map(t => t.id)).toEqual(['T-1'])
+  expect(d.skipped).toBe(1)
+  expect(readBoard(JSON.stringify({ tasks: [{ id: 'T-05', status: 'todo' }] })).board.tasks[0]!.id).toBe('T-5')
+  const n = readBoard(JSON.stringify({ tasks: [{ id: 'abc', status: 'todo' }] }))
+  expect(n.board.tasks.length).toBe(0)
+  expect(n.skipped).toBe(1)
+})
+
 test('readBoard drops bad entries inside files, after, timeline and runs, and names each fix', () => {
   const base = { id: 'T-1', status: 'doing', title: 'x' }
   // (1) files: only non-empty strings are kept, and the scope check works again
