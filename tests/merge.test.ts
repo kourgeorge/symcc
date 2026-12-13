@@ -7388,7 +7388,10 @@ test('T-885: an unanswered "more time?" survives a reopen: the same try keeps th
     await runFor(w, 50)
     await check(w.$)
   })
-  const asked = (r.t as BoardTask).live?.time_ask
+  expect((r.t as BoardTask).live?.time_ask).toBeDefined()
+  // The reopen takes the time from the "asked" timeline entry. askOvertime stamps live.time_ask and
+  // that entry with two now() calls, which can be 1 ms apart, so compare with the entry.
+  const asked = (r.t as BoardTask).timeline.find(h => h.text.includes('asked you for more time'))?.at
   expect(asked).toBeDefined()
   const back = backToTodo(r.t as BoardTask, REOPEN, STOP)
   leadQueue.length = 0
