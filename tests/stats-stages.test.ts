@@ -118,6 +118,60 @@ test('T-732: a to-do task asked about, and a pause waiting for the owner, count 
   expect(taskStages(todoPause('main is busy'), () => undefined)?.ms.owner).toBe(0)
 })
 
+test('T-1655: a line whose "to" is "waiting for you" is owner time whatever its kind; "waiting for the lead" is not', () => {
+  const m = (x: number) => x * MIN
+  const runs = [{ started: at(595), ended: at(590) }, { started: at(105), ended: at(100) }]
+  const rows: Array<[string, string, string, number]> = [
+    ['checker-problems', 'try 1: checker found problems twice', 'waiting for you (checker sent it back twice)', 480],
+    ['asked', 'try 1: worker asked: which file?', 'waiting for you (question)', 480],
+    ['asked', 'worker asked for more files: a.ts', 'waiting for you (files)', 480],
+    ['stopped', 'try 1: stopped: git command needs the owner', 'waiting for you (git command)', 480],
+    ['stopped', 'try 1: stopped: asked for more time', 'waiting for you (more time)', 480],
+    ['asked', 'worker asked for more files: a.ts', 'waiting for the lead (files)', 0],
+  ]
+  for (const [kind, text, to, owner] of rows) {
+    const t = task('T-13', { attempts: 2, runs, timeline: [
+      h(600, 'created', 'created by the owner'),
+      { ...h(590, kind, text), to } as SymccTimelineEntry,
+      h(110, 'answer', 'the owner answered: “ok”'),
+      stage(100, 2, 'prep started'),
+      h(90, 'merged', 'try 2: x → merged into main (z1)'),
+    ] })
+    const ms = taskStages(t, () => undefined)!.ms
+    expect(`${to}: owner ${ms.owner / MIN}`).toBe(`${to}: owner ${owner}`)
+    // an owner wait is never counted as waiting to start; a wait for the lead is
+    expect(ms.free < m(100)).toBe(owner > 0)
+  }
+})
+
+test('T-1655: an out-of-time "more time" line written during a try never makes the time after the try the owner\'s', () => {
+  const m = (x: number) => x * MIN
+  for (const answered of [false, true]) {
+    const t = task('T-14', { runs: [{ started: at(595), ended: at(560) }], timeline: [
+      h(600, 'created', 'created by the owner'),
+      { ...h(570, 'out-of-time', 'try 1: over its time limit; asked you for more time'), to: 'waiting for you (more time)' } as SymccTimelineEntry,
+      ...(answered ? [{ ...h(565, 'stage', 'try 1: you added time'), to: 'worker' } as SymccTimelineEntry] : []),
+      stage(550, 1, 'checker started'),
+      h(540, 'merged', 'try 1: x → merged into main (z2)'),
+    ] })
+    const ms = taskStages(t, () => undefined)!.ms
+    expect(`answered ${answered}: owner ${ms.owner / MIN}, work ${ms.work / MIN}`).toBe(`answered ${answered}: owner 0, work 35`)
+  }
+})
+
+test('T-1655: an out-of-time line with to "failed" (a timed-out try) still counts the wait after it as waiting to start', () => {
+  const m = (x: number) => x * MIN
+  const t = task('T-15', { attempts: 2, runs: [{ started: at(595), ended: at(560) }, { started: at(250), ended: at(240) }], timeline: [
+    h(600, 'created', 'created by the owner'),
+    { ...h(560, 'out-of-time', 'try 1: timed out'), to: 'failed' } as SymccTimelineEntry,
+    { ...h(260, 'retried', 'retried'), to: 'to do' } as SymccTimelineEntry,
+    stage(240, 2, 'prep started'),
+    h(230, 'merged', 'try 2: x → merged into main (z3)'),
+  ] })
+  const ms = taskStages(t, () => undefined)!.ms
+  expect(`owner ${ms.owner / MIN}, free ${ms.free / MIN}, prep ${ms.prep / MIN}`).toBe('owner 0, free 315, prep 10')
+})
+
 test('stats stages: sums and averages per stage; active + waiting add up to the lifetime; lacking tasks counted', () => {
   const ts = board()
   const f = stageFigures(ts, doneAt(ts))
