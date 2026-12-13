@@ -98,9 +98,11 @@ export function inside(root: string, input: string): { rel: string } | { refusal
 
 /** Whether the project-relative pieces name one of symcc's live files (.symcc/<file>). */
 function isLive(rel: string[]): boolean {
-  const i = rel.findIndex(p => p.startsWith('.') && p.length > 1 && p !== '.git')
-  if (i < 0 || rel.length !== i + 2) return false
-  return rel[i] === '.symcc' && (LIVE_FILES as readonly string[]).includes(rel[i + 1] ?? '')
+  // Case-insensitive: macOS and Windows file systems ignore letter case.
+  const low = rel.map(p => p.toLowerCase())
+  const i = low.findIndex(p => p.startsWith('.') && p.length > 1 && p !== '.git')
+  if (i < 0 || low.length !== i + 2) return false
+  return low[i] === '.symcc' && (LIVE_FILES as readonly string[]).includes(low[i + 1] ?? '')
 }
 
 const join = (root: string, rel: string) => (rel ? `${trimRoot(root)}/${rel}` : trimRoot(root))

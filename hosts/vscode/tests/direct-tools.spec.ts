@@ -56,6 +56,8 @@ test('paths outside the project, .., links out, and live files are refused', asy
     ['grep', { pattern: 'a', path: '/' }],
     ['read_file', { path: '.symcc/board.json' }],
     ['read_file', { path: `${root}/.symcc/./board.json` }],
+    ['read_file', { path: '.SYMCC/board.json' }],
+    ['read_file', { path: '.symcc/Board.JSON' }],
     ['read_file', { path: 'link/secret.txt' }],
     ['list_dir', { path: 'link' }],
   ]
