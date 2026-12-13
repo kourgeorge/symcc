@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
-import { runDaemon, daemonArgs } from '../daemon'
+import { runDaemon, daemonArgs, startupError } from '../daemon'
 import { fakeSdk, until, type Turn } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -122,6 +122,31 @@ test('--sandbox on with Cursor workers does not say the sandbox is for Cursor on
   const w = await sandboxRun('Copilot', 'cursor')
   expect(w.printed.includes("Cursor's agents only")).toBe(false)
 }, 120_000)
+
+test('daemonArgs: an unknown option is refused, every known one is taken', () => {
+  const msg = (argv: string[]) => {
+    try {
+      daemonArgs(argv)
+      return 'no error'
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+  expect(msg(['--project', '/x']).startsWith('unknown option --project (one of --root,')).toBe(true)
+  expect(msg(['--sandbx', 'on']).startsWith('unknown option --sandbx')).toBe(true)
+  expect(msg(['--worker-modle', 'gpt']).startsWith('unknown option --worker-modle')).toBe(true)
+  expect(msg(['--sandbox'])).toBe('--sandbox needs a value after it')
+  for (const name of ['root', 'agents', 'worker-agents', 'lead-model', 'worker-model', 'sandbox', 'sandbox-writable']) {
+    const v = name.endsWith('agents') ? 'copilot' : 'x'
+    expect(msg([`--${name}`, v])).toBe('no error')
+  }
+})
+
+test('startupError: one line, or the stack with SYMCC_DEBUG', () => {
+  const err = new Error('boom')
+  expect(startupError(err, false)).toBe('symcc: boom')
+  expect(startupError(err, true).includes('at ')).toBe(true)
+})
 
 test('daemonArgs: a wrong --agents is a one-line error', () => {
   const fails = (argv: string[]) => {

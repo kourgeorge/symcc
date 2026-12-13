@@ -151,6 +151,9 @@ function sdkFor(agents: string, models: ReturnType<typeof modelsStore>): Sdk {
   throw new Error(`--agents is one of ${AGENT_IDS.join(', ')}, not ${agents}`)
 }
 
+/** The options the daemon reads; any other --name is refused. */
+export const DAEMON_OPTIONS = ['root', 'agents', 'worker-agents', 'lead-model', 'worker-model', 'sandbox', 'sandbox-writable']
+
 /** The command line as options; throws a one-line message for a wrong word or a wrong agents id. */
 export function daemonArgs(argv: string[]): { opts: Record<string, string>; lead: string; worker: string | undefined } {
   const opts: Record<string, string> = {}
@@ -158,6 +161,7 @@ export function daemonArgs(argv: string[]): { opts: Record<string, string>; lead
     const a = argv[i]!
     const v = argv[i + 1]
     if (!a.startsWith('--')) throw new Error(`unexpected word: ${a}`)
+    if (!DAEMON_OPTIONS.includes(a.slice(2))) throw new Error(`unknown option ${a} (one of ${DAEMON_OPTIONS.map(o => `--${o}`).join(', ')})`)
     if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value after it`)
     opts[a.slice(2)] = v
   }
@@ -166,6 +170,12 @@ export function daemonArgs(argv: string[]): { opts: Record<string, string>; lead
   const worker = opts['worker-agents']?.trim().toLowerCase() || undefined
   if (worker && !AGENT_IDS.includes(worker)) throw new Error(`--worker-agents is one of ${AGENT_IDS.join(', ')}, not ${worker}`)
   return { opts, lead, worker }
+}
+
+/** A startup error as it is printed: one line, or the stack when SYMCC_DEBUG is set. */
+export function startupError(err: unknown, debug = !!process.env.SYMCC_DEBUG): string {
+  const e = err as Error
+  return `symcc: ${debug ? (e?.stack ?? err) : (e?.message ?? err)}`
 }
 
 async function main(): Promise<number> {
@@ -205,6 +215,6 @@ async function main(): Promise<number> {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().then(
     code => process.exit(code),
-    err => (process.stderr.write(`symcc: ${(err as Error).stack ?? err}\n`), process.exit(1)),
+    err => (process.stderr.write(`${startupError(err)}\n`), process.exit(1)),
   )
 }
