@@ -233,4 +233,14 @@ if [ -n "$ce_files" ]; then
   fi
 fi
 
+# T-1658: tsconfig.claude.json type-checks tests/ and hooks/ with Claude Code's types only. A file there that imports
+# hosts/vscode/ drags the whole Cursor host in without its own packages and Node types, and the type check then fails
+# whenever the generated Claude Code types exist (and passes when they don't). Test the Cursor host in hosts/vscode/tests/.
+hits=$(grep -rnE "(from|import)[[:space:]]*\(?[[:space:]]*['\"][./]*/hosts/vscode" tests hooks --include='*.ts' --include='*.tsx' 2>/dev/null |
+  grep -v '/node_modules/' | grep -v '^hooks/opencode/')
+if [ -n "$hits" ]; then
+  echo "$hits" | while IFS= read -r hit; do echo "host-free: imports hosts/vscode/ (test it in hosts/vscode/tests/ instead): $hit" >&2; done
+  fails=$((fails + 1))
+fi
+
 if [ "$fails" -eq 0 ]; then echo "host-free: hooks/app/, hooks/core/, hooks/process/, hosts/node/, hosts/vscode/, hooks/opencode/ and hooks/copilot/ need no Claude Code, and hooks/engine.ts is re-exports only"; else exit 1; fi
