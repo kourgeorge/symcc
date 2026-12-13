@@ -340,7 +340,8 @@ happens, never the words in its hand-back:
 
 - it asked you (`ask_owner`) → the task waits with its question;
 - an edit outside its files was refused → the task waits for someone to allow those files: in
-  mode auto the lead decides ("waiting for the lead (files)"), in mode review you do;
+  mode auto the lead decides ("waiting for the lead (files)"; the health check reminds the lead after an hour, and a new session
+  tells it again), in mode review you do (switching to review hands every such wait to you, with "needs you");
 - it was stopped → the task fails ("the worker was stopped");
 - its run ended on an API error (retries used up, the context limit) or the model refused →
   the task fails with that reason, and nothing is checked or merged (its work stays in its
