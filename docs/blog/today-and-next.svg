@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 440" role="img" aria-label="Today and next. The top row shows the hosts that run symcc today: Claude Code, which wakes its leader with a new prompt; OpenCode; Copilot CLI; the VS Code and Cursor extension, which runs its own leader in serve.mjs; and the Node command line, whose serve command runs the engine with no window. The second row, drawn dashed, shows what is planned and not built: a background entry, hosts/vscode/daemon.ts; claude -p workers, a launchd service and a Telegram bridge; and an MCP server so another agent, such as Codex, can be the leader. Both rows run the same engine, drawn at the bottom.">
+<title>Today and next: the hosts that run symcc, and the planned ones</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#8b9bb4"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; font-size: 14px; }
+.lt { font-size: 16px; font-weight: 700; fill: #7fd1b9; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.lane { fill: #25272b; stroke: #34373d; stroke-width: 1.5; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.d { fill: none; stroke: #8b9bb4; stroke-width: 1.5; stroke-dasharray: 6 5; }
+.l { fill: none; stroke: #8b9bb4; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="438" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<!-- today -->
+<rect class="lane" x="20" y="20" width="664" height="140" rx="14"/>
+<text x="36" y="48"><tspan class="lt">Today</tspan><tspan class="g" dx="12">hosts that run symcc now</tspan></text>
+<rect class="b" x="34" y="64" width="120" height="80" rx="12"/>
+<text x="94" y="96" text-anchor="middle" class="t">Claude Code</text>
+<text x="94" y="120" text-anchor="middle" class="s">wakes its leader</text>
+<rect class="b" x="164" y="64" width="120" height="80" rx="12"/>
+<text x="224" y="96" text-anchor="middle" class="t">OpenCode</text>
+<text x="224" y="120" text-anchor="middle" class="s">plugin</text>
+<rect class="b" x="294" y="64" width="120" height="80" rx="12"/>
+<text x="354" y="96" text-anchor="middle" class="t">Copilot CLI</text>
+<text x="354" y="120" text-anchor="middle" class="s">first version</text>
+<rect class="b" x="424" y="64" width="120" height="80" rx="12"/>
+<text x="484" y="96" text-anchor="middle" class="t" style="font-size:14px">VS Code/Cursor</text>
+<text x="484" y="120" text-anchor="middle" class="s">its own leader</text>
+<rect class="b" x="554" y="64" width="120" height="80" rx="12"/>
+<text x="614" y="96" text-anchor="middle" class="t">Node CLI</text>
+<text x="614" y="120" text-anchor="middle" class="s">serve, no window</text>
+
+<!-- planned -->
+<rect class="lane" x="20" y="176" width="664" height="140" rx="14"/>
+<text x="36" y="204"><tspan class="lt">Planned</tspan><tspan class="g" dx="12">not built yet</tspan></text>
+<rect class="d" x="34" y="220" width="204" height="80" rx="12"/>
+<text x="136" y="252" text-anchor="middle" class="t">Background entry</text>
+<text x="136" y="276" text-anchor="middle" class="s">hosts/vscode/daemon.ts</text>
+<rect class="d" x="252" y="220" width="204" height="80" rx="12"/>
+<text x="354" y="252" text-anchor="middle" class="t">claude -p workers</text>
+<text x="354" y="276" text-anchor="middle" class="s">launchd, Telegram</text>
+<rect class="d" x="470" y="220" width="204" height="80" rx="12"/>
+<text x="572" y="252" text-anchor="middle" class="t">MCP server</text>
+<text x="572" y="276" text-anchor="middle" class="s">Codex as the leader</text>
+
+<!-- both rows run the same engine -->
+<path class="l" d="M684 90 L710 90 L710 360 L686 360" marker-end="url(#a)"/>
+<path class="l" d="M684 246 L710 246"/>
+<rect class="b" x="34" y="340" width="650" height="80" rx="12"/>
+<text x="359" y="372" text-anchor="middle" class="t">The same engine</text>
+<text x="359" y="396" text-anchor="middle" class="s">hooks/app and hooks/core, the same in every host, state in .symcc/</text>
+</svg>
