@@ -30,7 +30,9 @@ then take turns in a **merge queue** (one per repo). This section explains all t
 - **git command**: the worker ran a git command the guard refuses;
 - **your files**: your own uncommitted files are in the way of the merge;
 - **branch gone**: the branch it merges into was deleted;
-- **checker sent it back twice**: you pick Merge as is, Keep fixing or Drop.
+- **checker sent it back twice**: you pick Merge as is, Keep fixing or Drop. In mode auto the lead decides first
+  (task shows "waiting for the lead"): it answers Keep fixing, or hands the task to you with `symcc ask`
+  when it wants Merge as is or Drop.
 
 A task whose only changes are secret-looking files also waits, with a question (try again
 without them, or drop it).
@@ -610,7 +612,7 @@ Each line has the same shape:
 
 - **from** and **to** are always one of: to do, worker, prep, checker, queue (place n), tests,
   merge, review, waiting for you (question / files / git command / your files / more time /
-  branch gone / checker sent it back twice), waiting for the lead (files), failed, paused, done,
+  branch gone / checker sent it back twice), waiting for the lead (files / checker sent it back twice), failed, paused, done,
   dropped, backlog.
 - **why** is a short reason, shown when there is one. **next** is shown only when what comes
   next isn't obvious, such as the next automatic try.
@@ -888,7 +890,9 @@ The checker's verdict is part of the timeline line that moves the task on:
 
 With no verdict, the line ends with `next: tests, then your review`. After the second send-back
 the task goes to `waiting for you (checker sent it back twice)`, and the line ends with
-`next: you pick Merge as is / Keep fixing / Drop`.
+`next: you pick Merge as is / Keep fixing / Drop`. In mode auto it goes to
+`waiting for the lead (checker sent it back twice)` with `next: the lead decides`; the lead answers Keep fixing
+(one more try with the report) or hands it to you with `symcc ask`, and only you decide Merge as is or Drop.
 
 ## Approval before merge
 
