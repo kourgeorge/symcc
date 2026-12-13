@@ -43,6 +43,8 @@ export type DaemonOptions = {
   /** removes secrets from every printed line */
   scrub?: (text: string) => string
   log?: (line: string) => void
+  /** each board view the session publishes (for tests) */
+  onView?: (view: PanelView) => void
 }
 
 /** A lead event as a printed line. */
@@ -61,7 +63,8 @@ export async function runDaemon(o: DaemonOptions): Promise<number> {
   const scrub = o.scrub ?? ((t: string) => t)
   const say = (line: string) => void o.output.write(`${scrub(line)}\n`)
   const asked = sandboxSetting(o.sandbox, o.sandboxWritable, homedir())
-  const workerCursor = (o.workerAgents ?? 'cursor') === 'cursor'
+  // workers run on the lead's SDK when nothing else is named (as in session.ts and main.ts)
+  const workerCursor = (o.workerAgents?.trim().toLowerCase() || o.sdk.name.toLowerCase()) === 'cursor'
   const noSandboxWhy = !asked ? undefined : !workerCursor ? "symcc's sandbox is for Cursor's agents only: the workers run their shell commands without it" : await noSandboxHere()
   const noSandbox = noSandboxWhy === undefined ? undefined : workerCursor ? noSandboxHereText(noSandboxWhy) : `symcc.safety.sandbox is on, but ${noSandboxWhy}.`
   const sandbox = noSandbox ? undefined : asked
@@ -93,6 +96,7 @@ export async function runDaemon(o: DaemonOptions): Promise<number> {
     onView: v => {
       notifyNew(v)
       firstView = false
+      o.onView?.(v)
     },
     ...(o.log ? { log: o.log } : {}),
     ...(sandbox ? { sandbox: { ...sandbox, hide: [join(homedir(), '.cursor', 'sdk')], unset: SDK_KEYS } } : {}),
@@ -147,9 +151,9 @@ function sdkFor(agents: string, models: ReturnType<typeof modelsStore>): Sdk {
   throw new Error(`--agents is one of ${AGENT_IDS.join(', ')}, not ${agents}`)
 }
 
-async function main(): Promise<number> {
+/** The command line as options; throws a one-line message for a wrong word or a wrong agents id. */
+export function daemonArgs(argv: string[]): { opts: Record<string, string>; lead: string; worker: string | undefined } {
   const opts: Record<string, string> = {}
-  const argv = process.argv.slice(2)
   for (let i = 0; i < argv.length; i += 2) {
     const a = argv[i]!
     const v = argv[i + 1]
@@ -157,10 +161,16 @@ async function main(): Promise<number> {
     if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value after it`)
     opts[a.slice(2)] = v
   }
-  const models = modelsStore({ wait: false })
-  const lead = opts.agents ?? 'cursor'
-  const worker = opts['worker-agents']?.trim() || undefined
+  const lead = (opts.agents ?? 'cursor').trim().toLowerCase()
+  if (!AGENT_IDS.includes(lead)) throw new Error(`--agents is one of ${AGENT_IDS.join(', ')}, not ${lead}`)
+  const worker = opts['worker-agents']?.trim().toLowerCase() || undefined
   if (worker && !AGENT_IDS.includes(worker)) throw new Error(`--worker-agents is one of ${AGENT_IDS.join(', ')}, not ${worker}`)
+  return { opts, lead, worker }
+}
+
+async function main(): Promise<number> {
+  const { opts, lead, worker } = daemonArgs(process.argv.slice(2))
+  const models = modelsStore({ wait: false })
   const sdks = new Map<string, Sdk>()
   const resolveSdk = (id: string): Sdk | undefined => {
     const clean = id.trim().toLowerCase()
@@ -168,7 +178,8 @@ async function main(): Promise<number> {
     if (!sdks.has(clean)) sdks.set(clean, afterModels(sdkFor(clean, models), models.ready))
     return sdks.get(clean)
   }
-  const sdk = resolveSdk(lead)!
+  const sdk = resolveSdk(lead)
+  if (!sdk) throw new Error(`--agents is one of ${AGENT_IDS.join(', ')}, not ${lead}`)
   const debug = process.env.SYMCC_DEBUG ? (line: string) => void process.stderr.write(`[symcc] ${models.scrub(line)}\n`) : undefined
   // a signal ends the input, so the daemon closes its session the same way /quit does
   const input = new PassThrough()

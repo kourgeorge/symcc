@@ -619,7 +619,7 @@ wakes by itself when the board has news. It prints the lead's answers, errors an
    ```
 
    Options: `--agents cursor|copilot`, `--worker-agents cursor|copilot` (other agents for the
-   workers than the lead's), `--lead-model`, `--worker-model`, `--sandbox on` (with
+   workers than the lead's; without it the workers use the lead's agents), `--lead-model`, `--worker-model`, `--sandbox on` (with
    `--sandbox-writable`). It prints a line like
    `symcc daemon on Cursor, project /Users/you/code/myproject. Type to the lead; /<command> [args], /quit.`
 3. **From the phone**, SSH in with a key (not a password), run `tmux attach -t symcc`, and type

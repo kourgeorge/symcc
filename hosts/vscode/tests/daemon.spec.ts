@@ -5,7 +5,7 @@ import { PassThrough } from 'node:stream'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
-import { runDaemon } from '../daemon'
+import { runDaemon, daemonArgs } from '../daemon'
 import { fakeSdk, until, type Turn } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -90,3 +90,50 @@ test('the daemon wakes the lead on board news and prints one "needs you" line', 
   expect(await d.done).toBe(0)
   await rm(repo, { recursive: true, force: true })
 }, 180_000)
+
+async function sandboxRun(name: string, workerAgents?: string) {
+  const repo = await scratchRepo()
+  const sdk = { ...fakeSdk(async () => ({ status: 'finished', result: 'ok' })), name }
+  const input = new PassThrough()
+  let printed = ''
+  let safety: { sandbox: string; sandboxWhy?: string } | undefined
+  const done = runDaemon({
+    sdk, input, output: { write: t => void (printed += t) }, root: repo, pluginRoot: PLUGIN_ROOT, sessionId: 'daemon-test',
+    sandbox: 'on', ...(workerAgents ? { workerAgents } : {}), onView: v => void (v.settings && (safety = v.settings.safety)),
+  })
+  await until(() => printed.includes('symcc daemon on'), 30_000, 'the start line')
+  await until(() => safety !== undefined, 30_000, 'a view')
+  input.write('/quit\n')
+  await done
+  await rm(repo, { recursive: true, force: true })
+  return { printed, safety: safety! }
+}
+
+test('--sandbox on with Copilot as the lead and no worker agents: the sandbox is off, with the reason', async () => {
+  const r = await sandboxRun('Copilot')
+  expect(r.printed.includes("* symcc.safety.sandbox is on, but symcc's sandbox is for Cursor's agents only")).toBe(true)
+  expect(r.safety.sandbox).toBe('none')
+  expect(r.safety.sandboxWhy?.includes("Cursor's agents only")).toBe(true)
+}, 120_000)
+
+test('--sandbox on with Cursor workers does not say the sandbox is for Cursor only', async () => {
+  const r = await sandboxRun('Cursor')
+  expect(r.printed.includes("Cursor's agents only")).toBe(false)
+  const w = await sandboxRun('Copilot', 'cursor')
+  expect(w.printed.includes("Cursor's agents only")).toBe(false)
+}, 120_000)
+
+test('daemonArgs: a wrong --agents is a one-line error', () => {
+  const fails = (argv: string[]) => {
+    try {
+      daemonArgs(argv)
+      return 'no error'
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+  expect(fails(['--agents', 'claude'])).toBe('--agents is one of cursor, copilot, not claude')
+  expect(fails(['--agents', ' Copilot '])).toBe('no error')
+  expect(daemonArgs(['--agents', 'Copilot', '--root', '/x']).lead).toBe('copilot')
+  expect(fails(['--worker-agents', 'x'])).toBe('--worker-agents is one of cursor, copilot, not x')
+})
