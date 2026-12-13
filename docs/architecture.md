@@ -155,7 +155,7 @@ This is the list in `hooks/engine.ts`, by the file each name comes from (paths a
 
 **`hooks/app/lead`**: `driveHere`, `publish`
 
-**`hooks/app/lead-news`**: `leadNewsSince`, `onLeadNews`
+**`hooks/app/lead-news`**: `leadNewsSince`, `leadNewsWritten`, `onLeadNews`
 
 T-1680: each update built for the lead goes to every onLeadNews listener in memory, in order, and is appended to .symcc/lead-news.jsonl with an increasing id; leadNewsSince catches up after a restart or a late start. Delivery to the lead itself is unchanged.
 

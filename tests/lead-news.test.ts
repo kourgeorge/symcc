@@ -38,7 +38,7 @@ test('T-1680: a listener gets each update in order; unsubscribing stops it; the 
   await tell(host, '✓ T-2 "B" merged.')
   expect(got.map(n => n.id)).toEqual([1, 2])
   expect(got[0]!.text).toBe(u1!)
-  expect(got[0]!.tasks).toContain('T-1')
+  expect(got[0]!.tasks).toEqual(['T-1'])
   expect(got[0]!.urgent).toBe(false)
   off()
   await tell(host, '✓ T-3 "C" merged.')

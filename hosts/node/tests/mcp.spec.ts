@@ -63,7 +63,7 @@ test('T-1679: the MCP server lists and runs the lead tools, and its engine runs 
 
       // T-1680: the finished task reached the lead as news: a notification was pushed and the news tool serves it
       let news: { updates: { id: number; text: string }[]; last: number } = { updates: [], last: 0 }
-      for (const until = Date.now() + 30_000; Date.now() < until && !news.updates.length; await new Promise<void>(r => setTimeout(() => r(), 300))) {
+      for (const until = Date.now() + 30_000; Date.now() < until && !news.updates.some(u => u.text.includes('T-1')); await new Promise<void>(r => setTimeout(() => r(), 300))) {
         news = JSON.parse(await callText('news', {}))
       }
       expect(news.updates.length).toBeGreaterThan(0)

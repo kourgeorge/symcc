@@ -74,7 +74,9 @@ const parseLines = (text: string): LeadNews[] => {
 export function publishNews(update: { urgent: boolean; text: string }, host: Host | undefined = lastHost) {
   if (!host || !S.root) return
   const h = host
-  const tasks = [...new Set(update.text.match(/\bT-\d+\b/g) ?? [])]
+  // the fixed reply hint at the end ("like ✓ T-5 merged ...") names T-5 in every update: look only above it
+  const above = update.text.split(/\n\n(?:Reply with one short line|Lead: decide)/)[0]!
+  const tasks = [...new Set(above.match(/\bT-\d+\b/g) ?? [])]
   const run = pending
     .then(async () => {
       const file = leadNewsFile()
@@ -104,6 +106,7 @@ export async function leadNewsSince(host: Host, id?: number): Promise<{ updates:
   await leadNewsWritten()
   const all = parseLines(await host.fs.read(leadNewsFile()).catch(() => ''))
   const updates = id === undefined ? all.slice(-NEWS_LATEST) : all.filter(n => n.id > id).slice(0, NEWS_SINCE_MAX)
-  const last = updates.length ? updates[updates.length - 1]!.id : id ?? (all.length ? all[all.length - 1]!.id : 0)
+  const newest = all.length ? all[all.length - 1]!.id : 0
+  const last = updates.length ? updates[updates.length - 1]!.id : id === undefined ? newest : Math.min(id, newest)
   return { updates, last }
 }
