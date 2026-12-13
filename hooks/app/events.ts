@@ -41,11 +41,21 @@ let pending: Promise<unknown> = Promise.resolve()
  * Settles once no activity log write is left (each done or failed): one started while it waits is waited for too
  * (T-1666: a board write landing just after the wait began, e.g. a start taken back at a quick exit, kept its line).
  */
-export async function eventsWritten(): Promise<void> {
-  for (let p = pending; ; p = pending) {
+/**
+ * Settles once no write is left (each done or failed): get() is read fresh on every pass, so a write started
+ * while it waits is waited for too (T-1666). Used by eventsWritten and evidenceWritten (evidence.ts); it lives here,
+ * not in limits.ts, because importing limits.ts from this file makes an import loop (org-mem.ts would call
+ * onTaskEvent before this file is loaded).
+ */
+export async function drained(get: () => Promise<unknown>): Promise<void> {
+  for (let p = get(); ; p = get()) {
     await p.catch(() => undefined)
-    if (p === pending) return
+    if (p === get()) return
   }
+}
+
+export function eventsWritten(): Promise<void> {
+  return drained(() => pending)
 }
 
 /** Forgets the writes started so far (a plugin reload; tests). */

@@ -5,9 +5,25 @@ import { runCommand, PLUGIN_ROOT } from '../host'
 import { openSession, closeSession, leadTool } from '../session'
 import { claudeRunner } from '../../../hooks/process/claude-runner'
 import { nodeProcessSystem } from '../system'
-import { logEvents, onTaskEvent, resetEvents } from '../../../hooks/app/events'
+import { drained, logEvents, onTaskEvent, resetEvents } from '../../../hooks/app/events'
 import { logsWritten } from '../../../hooks/app/evidence'
 import { pump } from '../../../hooks/app/workers'
+
+test('T-1669: drained waits for a write started while it waits, and a failed pending promise does not make it fail', async () => {
+  const done: string[] = []
+  let pending: Promise<unknown> = Promise.resolve()
+  const add = (name: string, ms: number) => {
+    const run = new Promise((ok) => setTimeout(() => (done.push(name), ok(name)), ms))
+    pending = Promise.all([pending, run])
+  }
+  add('first', 20)
+  const wait = drained(() => pending)
+  setTimeout(() => add('late', 40), 5)
+  await wait
+  expect(done).toEqual(['first', 'late'])
+  pending = Promise.reject(new Error('failed write'))
+  await drained(() => pending)
+})
 
 const FAKE = `${PLUGIN_ROOT}/hosts/node/tests/fake-claude.sh`
 const MAIN = `${PLUGIN_ROOT}/hosts/node/main.ts`
