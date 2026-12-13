@@ -10,18 +10,15 @@ import { type EvidenceEvent, type EvidenceGuard, type EvidenceRole, cleanBit, cl
 import type { CheckerVerdict } from '../core/checker'
 import type { FileTouch } from '../host'
 import { S } from './state'
-import { appendLine, eventsWritten } from './events'
+import { appendLine, drained, eventsWritten } from './events'
 import { path } from './store'
 
 /** The evidence writes started and not yet done (tests wait on them with evidenceWritten). */
 let pending: Promise<unknown> = Promise.resolve()
 
 /** Settles once no evidence write is left (each done or failed): one started while it waits is waited for too (T-1666). */
-export async function evidenceWritten(): Promise<void> {
-  for (let p = pending; ; p = pending) {
-    await p.catch(() => undefined)
-    if (p === pending) return
-  }
+export function evidenceWritten(): Promise<void> {
+  return drained(() => pending)
 }
 
 /** How long the end of a session waits for the log writes (logsWritten); a hung shell must not block the exit. */

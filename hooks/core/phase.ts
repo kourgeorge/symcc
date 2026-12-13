@@ -4,7 +4,7 @@
 // queue is a check step of its own (checking { step: 'queue', place }, T-612), the "queue (n)" note is only for people. The helpers that decide a task's stage or wait (approveRunning, shownStatus, ownersTurn,
 // rowMark, statusCell, rowCell, stepNowWord, statusBadge, taskStage) are thin wrappers over it (T-611).
 import type { SymccStatus } from '../../types'
-import { type BoardTask, type CheckStep, waitsForFiles } from './board-file'
+import { type BoardTask, type CheckStep, waitsForFiles, waitsForLead } from './board-file'
 import { checkStepNow } from './lead'
 import { asksAllow } from './questions'
 
@@ -67,7 +67,7 @@ function ownerWait(t: PhaseTask): { waitsFor: PhaseWait | null; approved: boolea
   const files = waitsForFiles(t)
   const waitsFor: PhaseWait | null =
     files ? 'your-files'
-    : t.status === 'waiting' ? (t.ask?.for_lead ? null : asksAllow(t.ask) ?'files' : 'answer')
+    : t.status === 'waiting' ? (waitsForLead(t) ? null : asksAllow(t.ask) ?'files' : 'answer')
     : t.status === 'review' ? 'review'
     : t.status === 'failed' ? 'failed'
     : null

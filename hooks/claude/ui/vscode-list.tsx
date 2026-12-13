@@ -12,8 +12,8 @@
 // terminal list's order (T-644); a line of space between them, then Backlog, Done and Dropped, folded (each fold a link). No Buttons for rows or folds: VS Code draws a Button as a filled blue box whose label never wraps.
 // No key hints: the search is a box at the top. An empty board says so, with one
 // primary button that starts a message to the lead in the prompt box.
-import { openAfter, isFinished, statusMark, archivedNote, archivedOf, BACKLOG_SHOWN, ALL_CLEAR, statusCell, rowCell, rowMark, rowStates, stateText, TITLE_ROOM, rowExtra, rowTitle, fitRow, WAITS_FOR, kindTag, SEARCH_WORDS, workflowOf, needsYou, kindMark, fmtDuration, ownersTurn, shownStatus, LIST_TONE, S } from '../../engine'
-import type { SymccStatus, SymccTask } from '../../engine'
+import { openAfter, isFinished, statusMark, archivedNote, archivedOf, BACKLOG_SHOWN, ALL_CLEAR, statusCell, rowCell, rowMark, rowStates, stateText, TITLE_ROOM, rowExtra, rowTitle, fitRow, WAITS_FOR, kindTag, SEARCH_WORDS, workflowOf, needsYou, kindMark, fmtDuration, ownersTurn, shownStatus, statusWordOf, LIST_TONE, S } from '../../engine'
+import type { BoardTask, SymccStatus, SymccTask } from '../../engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
 import { row } from './arrows'
@@ -64,7 +64,7 @@ export async function askLead($: $) {
 }
 
 export async function listPageVs($: $, pane: PaneParts) {
-  const { Box, Text, Button, Input, v, mark, word, act, C, header, vs, width } = pane
+  const { Box, Text, Button, Input, v, mark, act, C, header, vs, width } = pane
   /** The characters an open row is fitted to: more than the reported columns (see VS_ROW_SCALE). */
   const room = vsRowRoom(width)
   const { nowMs } = pane
@@ -94,7 +94,7 @@ export async function listPageVs($: $, pane: PaneParts) {
     if (waited) return `${mark} ${cell || x.status} ${x.status === 'failed' ? `${waited} ago` : `for ${waited}`}`
     // a doing task shows the total work time of all its tries: "▶ 1h40m"
     const shown = x.status === 'doing' ? rowCell(x, nowMs, since(x.id)) : cell
-    return `${mark} ${shown && shown !== x.status ? shown : x.status === 'waiting' && (x as { ask?: { for_lead?: boolean } }).ask?.for_lead ? 'waiting for the lead' : word[x.status]}`
+    return `${mark} ${shown && shown !== x.status ? shown : statusWordOf(x as BoardTask)}`
   }
 
   /** One task on one line of text, like the terminal list's row (T-644): its ID a link that opens it, then its state

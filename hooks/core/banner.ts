@@ -1,7 +1,7 @@
 // Board titles, the status line, the banner at the top of the panel, and the board as text.
 import type { SymccMode, SymccStatus, SymccTask } from '../../types'
 import { DEFAULT_NAME, ICON, ICON_ART, namesFor } from '../name'
-import { type Board, type BoardTask, emptyBoard, isFinished, kindOf, modeOf, OPEN, priorityMark, STATUS_WORD } from './board-file'
+import { type Board, type BoardTask, emptyBoard, isFinished, kindOf, modeOf, OPEN, priorityMark, STATUS_WORD, waitsForLead } from './board-file'
 import { cutTitle, padWidth, textWidth } from './width'
 import { boardSections, type BoardSections, localOffset } from './days'
 import { fromText } from './origin'
@@ -385,7 +385,7 @@ export type BannerCount = { text: string; status?: SymccStatus }
 
 /** The banner's counts, in BANNER_ORDER; none on an empty board with nothing archived. */
 /** A file request the lead decides (mode auto) waits for the lead, not the owner: it counts as to do. */
-const bannerStatus = (t: Pick<SymccTask, 'status'> & Pick<BoardTask, 'live'>, nowMs: number): SymccStatus => (t.status === 'waiting' && (t as BoardTask).ask?.for_lead ? 'todo' : shownStatus(t, nowMs))
+const bannerStatus = (t: Pick<SymccTask, 'status'> & Pick<BoardTask, 'live' | 'ask'>, nowMs: number): SymccStatus => (waitsForLead(t) ? 'todo' : shownStatus(t, nowMs))
 
 export function bannerCounts(b: BannerBoard, nowMs?: number): BannerCount[] {
   const gone = archivedOf(b).done

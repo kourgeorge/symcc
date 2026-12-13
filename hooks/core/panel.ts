@@ -1,7 +1,7 @@
 // The Tasks view of the board panel: sections, rows and key hints; and the workers and scouts of the line above the prompt.
 import type { SymccMode, SymccScout, SymccStatus, SymccTask } from '../../types'
 import { openAfter } from './archive'
-import { asBlockers, byRunOrder, idNumber, type BoardTask, type CheckStep, type TurnStep, emptyBoard, intoOf, workflowOf, waitsForFiles } from './board-file'
+import { asBlockers, byRunOrder, idNumber, type BoardTask, type CheckStep, type TurnStep, emptyBoard, intoOf, workflowOf, waitsForFiles, waitsForLead } from './board-file'
 import { asksMoreTime, needsYou, needsYouFirst } from './commands'
 import { boardSections, type DayGroup, dayLabel, dayOf, taskDay } from './days'
 import { approveRunning, checkStepNow, finishingNow, shownStatus } from './lead'
@@ -545,7 +545,7 @@ export function panelSections<T extends SymccTask>(tasks: T[], nowMs: number, of
     needsYou: needsYouFirst(s.open.filter(t => needsYou(t, nowMs))),
     // with the running tasks: an approved task in review (or waiting) while its approve runs (approveRunning)
     doing: s.open.filter(t => shownStatus(t, nowMs) === 'doing' && !asksMoreTime(t)),
-    todo: waitOrder(s.open.filter(t => t.status === 'todo' || t.status === 'paused' || (t.status === 'waiting' && !!(t as BoardTask).ask?.for_lead)), (x, y) => +(x.status === 'paused') - +(y.status === 'paused') || runOrder(x, y)),
+    todo: waitOrder(s.open.filter(t => t.status === 'todo' || t.status === 'paused' || waitsForLead(t as BoardTask)), (x, y) => +(x.status === 'paused') - +(y.status === 'paused') || runOrder(x, y)),
     backlog: s.backlog,
     done,
     doneToday: done.filter(t => !isOld(t)),

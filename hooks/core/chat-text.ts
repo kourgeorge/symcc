@@ -3,7 +3,7 @@
 // characters; one task per line ("T-5 running: test, try 2, 12m: title"); a question is its own line with its choices
 // numbered under it, never dropped (a very long one is cut with …); each text at most CHAT_MAX characters, cut at a line end with a "+N more" line.
 import type { SymccTask } from '../../types'
-import { type BoardTask, statusWordOf } from './board-file'
+import { type BoardTask, statusWordOf, waitsForLead } from './board-file'
 import { openAfter } from './archive'
 import { boardSections, localOffset } from './days'
 import { panelSections, rowCell, rowTitle } from './panel'
@@ -77,7 +77,7 @@ type TaskView = { tasks: SymccTask[]; questions?: readonly (Pick<OwnerQuestion, 
 export function stateWord(t: BoardTask, all: readonly SymccTask[]): string {
   if (asksMoreTime(t)) return 'needs more time?'
   if (t.status === 'review') return 'review'
-  if (t.status === 'waiting' && t.ask?.for_lead) return 'waiting for the lead'
+  if (waitsForLead(t)) return 'waiting for the lead'
   if (t.status === 'todo' || t.status === 'paused') {
     const open = openAfter({ tasks: all, archived_done: t.after }, t)
     if (open.length) return `${t.status === 'paused' ? 'paused, ' : ''}waiting for ${open.join(', ')}`

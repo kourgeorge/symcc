@@ -703,5 +703,9 @@ export function cleanCommitFields<T extends { runs?: unknown; merged?: unknown }
 
 /** The word the owner sees for each status. */
 /** T-1641: the word for a task's status; a file request the lead decides (mode auto) waits for the lead, not you. */
-export const statusWordOf = (t: { status: SymccStatus; ask?: { for_lead?: boolean } | null }): string => (t.status === 'waiting' && t.ask?.for_lead ? 'waiting for the lead' : STATUS_WORD[t.status])
+export const statusWordOf = (t: { status: SymccStatus; ask?: { for_lead?: boolean } | null }): string => (waitsForLead(t) ? 'waiting for the lead' : STATUS_WORD[t.status])
+/** T-1641: a task waiting for the lead's decision (a file request or a checker stop in mode auto), not the owner's. */
+export const waitsForLead = (t: { status: SymccStatus; ask?: { for_lead?: boolean } | null }): boolean => t.status === 'waiting' && !!t.ask?.for_lead
+/** The board's tasks that wait for the lead's decision. */
+export const leadWaits = (b: Board): BoardTask[] => b.tasks.filter(waitsForLead) as BoardTask[]
 export const STATUS_WORD: Record<SymccStatus, string> = { backlog: 'backlog', review: 'ready for review', waiting: 'waiting for you', failed: 'failed', doing: 'doing', paused: 'paused', todo: 'to do', done: 'done', dropped: 'dropped' }

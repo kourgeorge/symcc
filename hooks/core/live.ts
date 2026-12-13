@@ -4,7 +4,7 @@
 // so each client (Claude Code's terminal panel now; VS Code and OpenCode later) only draws the segments.
 // T-797: the sections have their own files: live-today.ts, live-orgmem.ts, live-branches.ts; the shared pieces are in live-seg.ts.
 import type { SymccMode, SymccTask } from '../../types'
-import { type ArchivedTotals, type BoardTask, type ChangeSize, OPEN, byRunOrder, idNumber, DEFAULT_AUTO_RETRIES, emptyBoard, kindOf, workflowOf, modeOf } from './board-file'
+import { type ArchivedTotals, type BoardTask, type ChangeSize, OPEN, byRunOrder, idNumber, DEFAULT_AUTO_RETRIES, emptyBoard, kindOf, workflowOf, modeOf, waitsForLead } from './board-file'
 import { taskPhase, type PhaseStage } from './phase'
 import { handedBack, shownStatus } from './lead'
 import { median } from './stats'
@@ -57,7 +57,7 @@ const idleAgo = (ms: number) => (ms >= 86_400_000 ? `${Math.floor(ms / 86_400_00
 /** Why open task `t` does not run while nothing runs: "needs you", "waits for T-6", "paused", "ready" ... */
 function idleReason(t: BoardTask, view: LiveView, nowMs: number): string {
   if (needsYou(t, nowMs)) return 'needs you'
-  if (t.status === 'waiting' && t.ask?.for_lead) return 'waits for the lead'
+  if (waitsForLead(t)) return 'waits for the lead'
   if (t.status === 'paused') return 'paused'
   if (t.status === 'doing') return 'stopped'
   if (t.status === 'todo') {
@@ -800,7 +800,7 @@ export function liveTrains(view: LiveView, nowMs: number, lanes: readonly LiveLa
     if (parent.has(t.id)) continue
     const waits = open.get(t.id)!
     const stuck = waits.every(a => !laneOf.has(a) && byId.get(a)?.status !== 'todo')
-    if (stuck) next.push({ id: t.id, title: rowTitle(t), stuck: waits.map(a => ({ id: a, status: byId.get(a)?.status === 'waiting' && (byId.get(a) as BoardTask).ask?.for_lead ? 'waits for the lead' : STUCK_WORD[byId.get(a)?.status ?? 'done'] ?? (byId.has(a) ? byId.get(a)!.status : 'not found') })) })
+    if (stuck) next.push({ id: t.id, title: rowTitle(t), stuck: waits.map(a => ({ id: a, status: byId.has(a) && waitsForLead(byId.get(a) as BoardTask) ? 'waits for the lead' : STUCK_WORD[byId.get(a)?.status ?? 'done'] ?? (byId.has(a) ? byId.get(a)!.status : 'not found') })) })
     else more++
   }
   return { lanes: Object.fromEntries(lanes.map(l => [l.id, build(l.id)])), next, more, hung: parent.size }
