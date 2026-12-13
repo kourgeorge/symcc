@@ -66,6 +66,8 @@ export type CursorSessionOptions = {
   /** symcc's own folder (roles/, kinds/, examples/, .claude-plugin/plugin.json) */
   pluginRoot?: string
   sessionId?: string
+  /** what the host can do (default CURSOR_FEATURES); a headless entry passes panel: false */
+  features?: HostFeatures
   /** the lead chat's messages, answers and errors */
   onLead?: (e: LeadEvent) => void
   /** a short notice for the owner */
@@ -412,7 +414,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
   }
   const host: Host = {
     ...base,
-    features: CURSOR_FEATURES,
+    features: o.features ?? CURSOR_FEATURES,
     lead: { send: (text, how) => lead.send(text, 'symcc', how), usage: async () => ({}) },
     ui: {
       ...noUi,
