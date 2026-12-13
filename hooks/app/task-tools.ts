@@ -1,5 +1,5 @@
 // The lead's task-action tools (retry, ask, pause, resume, reject, run now), split out of runTool in tools.ts.
-import { isFinished, makeAsk, waitsForFiles, find, failedOnClash, patchTask, rejectTask, stoppedEntry, stoppedLine, leadAskedLine, waitsForOwner, withTimeline, type TimelineAdd, inPlan, endedBy, isAnswered, askMoreTask, modeOf, isProjectName } from '../board'
+import { isFinished, waitsForLead, makeAsk, waitsForFiles, find, failedOnClash, patchTask, rejectTask, stoppedEntry, stoppedLine, leadAskedLine, waitsForOwner, withTimeline, type TimelineAdd, inPlan, endedBy, isAnswered, askMoreTask, modeOf, isProjectName } from '../board'
 import { workspaceNow, plainTask, noProjectText, taskGitReady, projectGone } from './git'
 import { workflowOf } from '../core/workflows'
 import { S, agentsBusy, starting, hasWorker } from './state'
@@ -41,7 +41,7 @@ export async function askTool($: Host, id: string, a: In): Promise<string> {
   const t = await taskOrThrow($, id)
   if (isFinished(t)) throw new Error(`${t.id} is ${t.status}; retry it first if it needs more work`)
   if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
-  if (t.status === 'waiting' && t.ask && t.ask.by !== 'lead' && !t.ask.for_lead) {
+  if (t.status === 'waiting' && t.ask && t.ask.by !== 'lead' && !waitsForLead(t)) {
     const open = t.ask.text.length > 150 ? `${t.ask.text.slice(0, 150)}…` : t.ask.text
     throw new Error(`${t.id} already waits for the owner on: ${open}. Ask the owner about that one in the chat (header ${t.id}), or add your words with change add_details.`)
   }
@@ -52,7 +52,7 @@ export async function askTool($: Host, id: string, a: In): Promise<string> {
   const asked = t.status === 'doing' && !checkingNow(t.id) && !queued
   // T-732: a to-do task asked about gets a line too, so the stats count the wait as waiting for the owner
   // T-1641: a file request the lead hands on keeps its files, so the owner still gets Allow / Don't allow; a checker stop keeps its choices
-  const fileAsk = t.status === 'waiting' && t.ask?.for_lead ? t.ask : null
+  const fileAsk = waitsForLead(t) ? t.ask! : null
   const question = (str(a.question) ?? '').slice(0, 1000)
   const askedLine = leadAskedLine(str(a.question) ?? '')
   const stopped = stoppedEntry(t, 'the lead asked the owner a question')

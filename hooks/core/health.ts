@@ -24,7 +24,7 @@
 // problem is told once, and told again only when one of its tasks changes. A starving finding's
 // key is only its task, status and after list: a task it waits for being retried does not tell it again.
 import type { Board, BoardTask } from './board-file'
-import { asBlockers, blockerFiles, find, idNumber, intoOf, isFinished, waitsForFiles } from './board-file'
+import { asBlockers, blockerFiles, find, idNumber, intoOf, isFinished, waitsForFiles, waitsForLead } from './board-file'
 import { AFTER_CHANGED, ranNow } from './timeline'
 import { fixWays } from './review'
 import { BLOCKING_STATES } from './search'
@@ -231,7 +231,7 @@ function owner(b: Board, nowMs: number): HealthFinding[] {
       const h = Math.floor((nowMs - Date.parse(t.updated_at)) / 3_600_000)
       const idle = `nothing happened for ${h}+ hour${h > 1 ? 's' : ''}`
       // T-1659: a wait the lead decides (mode auto) is the lead's to act on, not the owner's to be reminded of
-      if (t.status === 'waiting' && t.ask?.for_lead) return finding(b, 'lead', [t.id], `${leadWaitWhat(t)}, and ${idle}`, leadWaitConsider(t), `lead:${t.id}:${t.updated_at}`)
+      if (waitsForLead(t)) return finding(b, 'lead', [t.id], `${leadWaitWhat(t)}, and ${idle}`, leadWaitConsider(t), `lead:${t.id}:${t.updated_at}`)
       const files = waitsForFiles(t)
       const mw = files ? asBlockers(t.live?.merge_wait)! : undefined
       const what = files ? `waits for the owner's files on ${intoOf(t)}` : t.status === 'review' ? 'is ready for review' : 'waits for the owner'

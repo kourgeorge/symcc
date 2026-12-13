@@ -1,4 +1,4 @@
-import { type Board, type BoardTask, parseBoard, boardHealth, healthText, newFindings, modeOf, leadWaitWhat, leadWaitConsider } from '../board'
+import { type Board, leadWaits, parseBoard, boardHealth, healthText, newFindings, modeOf, leadWaitWhat, leadWaitConsider } from '../board'
 import { S, onHere } from './state'
 import type { Host } from '../host'
 import { readWhole, path } from './store'
@@ -31,7 +31,7 @@ export async function tellLeadWaits($: Host) {
   const text = await readWhole($, path(S.N.boardFile), true).catch(() => null)
   const b = parseBoard(typeof text === 'string' ? text : null)
   if (!onHere(b) || modeOf(b) !== 'auto') return
-  const waits = b.tasks.filter(t => t.status === 'waiting' && (t as BoardTask).ask?.for_lead) as BoardTask[]
+  const waits = leadWaits(b)
   if (!waits.length) return
   tellLead($, `[${S.N.name} health check] Waiting for you to decide:\n${waits.map(t => `- ${leadWaitWhat(t)}. Consider: ${leadWaitConsider(t)}.`).join('\n')}`)
 }

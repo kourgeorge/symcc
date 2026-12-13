@@ -1,6 +1,7 @@
 // T-1173: the lead's periodic digest. Agent reports are muted, so every few hours the lead gets one short board update
 // that names what is stuck or repeating. Nothing worth saying: no update.
 import type { SymccTask } from '../../types'
+import { waitsForLead } from './board-file'
 
 /** At most one digest in this time. */
 export const DIGEST_EVERY_MS = 2 * 3_600_000
@@ -57,7 +58,7 @@ export function digestText(tasks: readonly DigestTask[], sinceMs: number, nowMs:
   const idle = open.filter(t => t.status === 'todo' && !(t.after ?? []).length && old(t) && fresh(t))
   if (idle.length) lines.push(`Waiting to start for a long time: ${list(idle, t => `${short(t)} (${hours(nowMs - at(t.updated_at))})`)}.`)
   // T-1646: a file request the lead decides is the lead's to answer, not the owner's wait
-  const owner = open.filter(t => t.status === 'waiting' && !t.ask?.for_lead && old(t) && fresh(t))
+  const owner = open.filter(t => t.status === 'waiting' && !waitsForLead(t) && old(t) && fresh(t))
   if (owner.length) lines.push(`Waiting on the owner for a long time: ${list(owner, t => `${short(t)} (${hours(nowMs - at(t.updated_at))})`)}.`)
   shown.forEach((v, k) => seen.set(k, v))
   return lines.length ? `Digest (what is stuck or repeating; agent reports are muted, read one with board task T-n):\n${lines.map(l => `- ${l}`).join('\n')}` : null

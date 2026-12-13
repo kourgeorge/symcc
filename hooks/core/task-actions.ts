@@ -1,5 +1,5 @@
 import type { SymccStatus, SymccTask } from '../../types'
-import { type BoardTask, hasMergedChanges, isFinished, workflowOf } from './board-file'
+import { type BoardTask, hasMergedChanges, isFinished, waitsForLead, workflowOf } from './board-file'
 import { asksMoreTime } from './commands'
 import { askText, asksAllow } from './questions'
 import { canRunNow, RUN_NOW_KEY, RUN_NOW_LABEL, RUN_NOW_WORD } from './run-now'
@@ -71,7 +71,7 @@ export function pauseRefusal(t: BoardTask): string {
 
 /** T-1578: only a to-do or running task (or one that waits on the lead's own question) can be made to wait for the owner. */
 export function canAsk(t: BoardTask): boolean {
-  return t.status === 'todo' || t.status === 'doing' || (t.status === 'waiting' && (t.ask?.by === 'lead' || !!t.ask?.for_lead))
+  return t.status === 'todo' || t.status === 'doing' || (t.status === 'waiting' && t.ask?.by === 'lead') || waitsForLead(t)
 }
 
 /** Why the ask tool refuses a task that canAsk says no to (a one-line answer). */

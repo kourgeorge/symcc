@@ -1,7 +1,7 @@
 // Board mode and stopping: pausing / resuming the board, disabling / enabling symcc, stopping workers (one, all, or
 // before the host quits). Split out of workers.ts (T-603); it imports from workers.ts, never the other way.
 import type { SymccMode } from '../../types'
-import { settingShown, type Board, type BoardTask, modeOf, symccOn, patchTask, find, workerName, setMode, modeText, setEnabled, openOnStart, stoppedEntry, withTimeline, endedBy, type TaskPatch } from '../board'
+import { settingShown, type Board, leadWaits, modeOf, symccOn, patchTask, find, workerName, setMode, modeText, setEnabled, openOnStart, stoppedEntry, withTimeline, endedBy, type TaskPatch } from '../board'
 import { haltCheckers } from './checker'
 import { publish } from './lead'
 import { S, workers, queuedWorkers, type Worker, halt, scoutRuns, scoutState, leadQueue, urgentLines, meanwhile, sayQueue } from './state'
@@ -80,7 +80,7 @@ export async function setBoardMode(host: Host, m: SymccMode, who: string): Promi
   const extra: string[] = []
   // T-1659: in review the owner decides: every wait the lead was to decide becomes the owner's question ("needs you")
   if (m === 'review') {
-    const handed = b.tasks.filter(t => t.status === 'waiting' && (t as BoardTask).ask?.for_lead) as BoardTask[]
+    const handed = leadWaits(b)
     for (const t of handed) await change(host, x => patchTask(x, t.id, { note: 'waiting for you', ask: { ...t.ask!, for_lead: undefined } }, now()))
     if (handed.length) {
       const nb = await load(host)
