@@ -15,6 +15,7 @@ import { digestText } from '../hooks/core/digest'
 import { boardHealth } from '../hooks/core/health'
 import { taskStages } from '../hooks/core/stats'
 import { taskText } from '../hooks/app/tools'
+import { liveNeeds } from '../hooks/core/live'
 import { statusWord } from '../hosts/vscode/view'
 import type { BoardTask } from '../hooks/board'
 import type { SymccTask } from '../types'
@@ -28,6 +29,14 @@ function mk(kind: 'a' | 'b' | 'c'): BoardTask {
   const base = makeAsk('symcc', 'T-1 needs to change files outside its list: README.md. Allow them?', old, { files: ['README.md'], for_lead: kind === 'a' })
   const ask = kind === 'b' ? { ...base, lead: { text: 'Should T-1 also touch README.md?' } } : base
   b = patchTask(b, 'T-1', { status: 'waiting', ask, updated_at: old }, old)
+  return b.tasks[0]! as BoardTask
+}
+
+/** T-1657: the same three columns for a task the checker sent back twice. */
+function mkChecker(kind: 'a' | 'b' | 'c'): BoardTask {
+  let b = addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Files', files: ['src/'], after: [] }, old)[0]
+  const ask = makeAsk('symcc', 'T-1 was sent back twice by the checker: src/a.ts:1 hole. Merge as is / Keep fixing / Drop', old, { options: ['Merge as is', 'Keep fixing', 'Drop'], for_lead: kind === 'a' })
+  b = patchTask(b, 'T-1', { status: 'waiting', ask: kind === 'b' ? { ...ask, lead: { text: 'Merge it or drop it?' } } : ask, updated_at: old }, old)
   return b.tasks[0]! as BoardTask
 }
 
@@ -62,6 +71,7 @@ const ROWS: Row[] = [
   { place: 'status counts', text: t => statusCounts([t], ['doing', 'todo', 'waiting'], now).join(' '), a: /1 to do/ },
   { place: 'digest', text: t => digestText([t], now - 10 * 3_600_000, now) ?? '', a: /^$/ },
   { place: 'health check', text: t => boardHealth({ tasks: [t] } as never, now).map(f => f.text).join(' '), a: /^$/ },
+  { place: 'NEEDS YOU', text: t => liveNeeds({ tasks: [t] as never[], max_parallel: 3 }, now, 100).map(r => segText(r.segs)).join(' '), a: /^$/ },
   { place: 'VS Code word', text: t => statusWord(t, now) },
 ]
 
@@ -88,4 +98,22 @@ test('T-1646: every place says "the lead" for a lead-decided file request, and "
 test('T-1646: stats count a wait for the lead as waiting to start, not as time on the owner', () => {
   expect(ownerMs('waiting for the lead (files)')).toBe(0)
   expect(ownerMs('waiting for you (files)')).toBe(30 * 60_000)
+})
+
+test('T-1657: every place says "the lead" for a checker stop the lead decides (mode auto), and "you" once it is the owner\'s or in mode review', () => {
+  for (const row of ROWS) {
+    const [a, b, c] = [row.text(mkChecker('a')), row.text(mkChecker('b')), row.text(mkChecker('c'))]
+    expect(`${row.place} (a): ${(row.a ?? /lead/).test(a)}`).toBe(`${row.place} (a): true`)
+    expect(`${row.place} (a): ${/for you|the owner|needs you/.test(a)}`).toBe(`${row.place} (a): false`)
+    for (const [col, x] of [['b', b], ['c', c]] as const) expect(`${row.place} (${col}): ${/waits? for the lead|waiting for the lead/.test(x)}`).toBe(`${row.place} (${col}): false`)
+  }
+  expect(stateWord(mkChecker('a'), now)).toBe('waiting for the lead (checker sent it back twice)')
+  expect(stateWord(mkChecker('b'), now)).toBe('waiting for you (checker sent it back twice)')
+  expect(stateWord(mkChecker('c'), now)).toBe('waiting for you (checker sent it back twice)')
+  expect(liveNeeds({ tasks: [mkChecker('c')] as never[], max_parallel: 3 }, now, 100).length).toBe(1)
+})
+
+test('T-1657: stats count a wait for the lead (checker sent it back twice) as waiting to start', () => {
+  expect(ownerMs('waiting for the lead (checker sent it back twice)')).toBe(0)
+  expect(ownerMs('waiting for you (checker sent it back twice)')).toBe(30 * 60_000)
 })

@@ -202,6 +202,7 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       let fromW = stateWord(b, nowMs)
       // the owner allowing the files a task waits for is that wait's end, not a plain change of its files
       const byLead = fromW === 'waiting for the lead (files)'
+      const byLeadCheck = fromW.startsWith('waiting for the lead (checker')
       const allowed = fromW === 'waiting for you (files)' || byLead
       const lines = fresh.filter(e => stays(e, allowed))
       const moving = fresh.filter(e => !stays(e, allowed))
@@ -227,11 +228,11 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       const upToDate = moving.find(e => e.kind === 'stage' && /^try \d+[:\s]\s*brought up to date/.test(e.text))
       const merges = toW === 'worker' && fromW === 'to do' && t.runs?.at(-1)?.merge_main ? 'merges main in first' : ''
       const reason0 = found ? whyOf(found) : c ? whyOf(c) : [merges, upToDate ? whyOf(upToDate) : ''].filter(Boolean).join('; ')
-      const ownerPressed = fresh.some(e => e.kind === 'files-widened' && (e as { from?: string }).from === 'board')
-      const reason = byLead && !ownerPressed ?reason0.replace(/^you allowed the files/, 'the lead allowed the files') : reason0
+      const ownerPressed = fresh.some(e => (e.kind === 'files-widened' || e.kind === 'answer') && (e as { from?: string }).from === 'board')
+      const reason = (byLead || byLeadCheck) && !ownerPressed ? reason0.replace(/^you allowed the files/, 'the lead allowed the files').replace(/^you answered/, 'the lead answered') : reason0
       if (why === 'you approved' && reason.startsWith('you approved')) why = ''
       const noVerdict = c?.kind === 'checker'
-      const next = toW === 'to do' && fromW !== 'backlog' && c ? retryNext(after, t, b) : toW.includes('checker sent it back twice') ? `you pick ${(t.ask?.options ?? []).join(' / ')}` : noVerdict ? 'tests, then your review' : ''
+      const next = toW === 'to do' && fromW !== 'backlog' && c ? retryNext(after, t, b) : toW.includes('checker sent it back twice') ? (toW.startsWith('waiting for the lead') ? 'the lead decides' : `you pick ${(t.ask?.options ?? []).join(' / ')}`) : noVerdict ? 'tests, then your review' : ''
       // the try the change ends (a hand-over gives the number back, so the saved one is the try before)
       const tryNo = (fromW === 'to do' ? Number(t.attempts) : Number(b.attempts)) || 0
       const text = transitionLine({ try: tryNo, from: fromW, to, why: [why, reason].filter(Boolean).join('; '), role: roleOf(t), ...(next ? { next } : {}) })

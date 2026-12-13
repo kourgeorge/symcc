@@ -5,16 +5,18 @@ import { expect } from 'claude-code/testing'
 import type { SymccTask } from '../types'
 import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, checkerOutput, isCheckerOutput, docsOnly, checkerOn, applySettings, parseSettingValue, settingValue, finishedNote, gitAskedText, bashOutsideText, gitWriteText, gitWriteIn, untestedChange, testTail, statusCell, PREP_NOTE, STEP_NOTE, shownNote } from '../hooks/board'
 import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../hooks/core/checker'
-import { makeAsk } from '../hooks/board'
+import { makeAsk, needsYou, panelSections } from '../hooks/board'
+import { stateWord } from '../hooks/core/events'
 import { checkerReportOf } from '../hooks/engine'
 import { timelineEvent, timelineLineWords, withTimeline, noteAddedLine } from '../hooks/core/timeline'
-import { S, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers, checkingTries, checkingKey, checkedAnywhere, finishing } from '../hooks/app/state'
+import { S, sayQueue, leadQueue, meanwhile, workers, checkerRuns, stopped, adoptedCheckers, haltedAnywhere, startingCheckers, checkingTries, checkingKey, checkedAnywhere, finishing } from '../hooks/app/state'
 import { pump, workerFinished, WORKER_PROMPT, checkingNow, restartCheckers } from '../hooks/app/workers'
 import { stopAsked } from '../hooks/app/limits'
 import { check, stoppedHandBack } from '../hooks/app/watch'
 import { setBoardMode, setSymcc } from '../hooks/app/board-mode'
 import { stopOrphans } from '../hooks/app/cleanup'
 import { checkerFinished } from '../hooks/app/checker'
+import { answerTask } from '../hooks/app/answer'
 import { agentTypeFor } from '../hooks/claude/host'
 import { checkEdit, stoppedText } from '../hooks/app/ask'
 import { load, saveBoard, change } from '../hooks/app/store'
@@ -2043,12 +2045,14 @@ test('T-996: a report whose only findings say "worse than main: none" is OK, and
   expect(checkerVerdict('Problems:\n- worse than main: none\n- src/a.ts:3 new hole: run x')).toEqual({ ok: false, report: 'Problems:\n- worse than main: none\n- src/a.ts:3 new hole: run x' })
 })
 
-test('T-996: the 2nd checker send-back makes the task wait for the owner with Merge as is / Keep fixing / Drop; Keep fixing starts one more try with the report', async () => {
+test('T-996, T-1657: in mode review the 2nd checker send-back makes the task wait for the owner with Merge as is / Keep fixing / Drop; Keep fixing starts one more try with the report', async () => {
   const w = world()
   const prior = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
-  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 1, timeline: [prior] }))
+  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 1, timeline: [prior] }, { mode: 'review' }))
   const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
   expect(t.status).toBe('waiting')
+  expect(t.ask!.for_lead).toBe(undefined as never)
+  expect(t.note).toBe('waiting for you')
   expect(t.ask!.text).toBe('T-1 was sent back twice by the checker: src/a.ts:12 new hole: run x. Merge as is / Keep fixing / Drop')
   expect(t.ask!.options).toEqual(['Merge as is', 'Keep fixing', 'Drop'])
   expect(t.test_tries).toBe(1)
@@ -2061,9 +2065,74 @@ test('T-996: the 2nd checker send-back makes the task wait for the owner with Me
   expect(isCheckerOutput(k.test_output)).toBe(true)
 })
 
+test('T-1657: in mode auto the 2nd send-back waits for the lead (no needs you, no owner question); Keep fixing starts a new try; the lead ask hands it to the owner; the lead cannot merge or drop it', async () => {
+  const w = world()
+  const prior = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
+  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 1, timeline: [prior] }))
+  sayQueue.length = 0
+  leadQueue.length = 0
+  const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
+  expect(t.status).toBe('waiting')
+  expect(t.ask!.for_lead).toBe(true)
+  expect(t.note).toBe('waiting for the lead (checker sent it back twice)')
+  expect(t.timeline.at(-1)!.text).toContain('waiting for the lead (checker sent it back twice)')
+  expect(sayQueue).toEqual([])
+  expect(needsYou(t, Date.now())).toBe(false)
+  expect(panelSections([t], Date.now(), 0).needsYou).toEqual([])
+  const told = leadQueue.join('\n')
+  expect(told).toContain('src/a.ts:12 new hole: run x')
+  expect(told).toContain('answer: "Keep fixing"')
+  expect(told).toContain('ask T-1')
+  expect(told).not.toContain('The task now waits for the owner')
+  // the lead may not merge or drop it
+  for (const a of ['Merge as is', 'Drop']) {
+    const err = await runTool(w.$, 'change', { task: 'T-1', answer: a }).then(() => '', (e: Error) => e.message)
+    expect(err).toContain('only the owner decides')
+    expect(find(await load(w.$), 'T-1')!.status).toBe('waiting')
+  }
+  // the lead's ask: the owner's question with the three choices, and needs you
+  await runTool(w.$, 'ask', { task: 'T-1', question: 'Merge it as is or drop it?' })
+  const o = find(await load(w.$), 'T-1')!
+  expect(o.status).toBe('waiting')
+  expect(o.ask!.for_lead).toBe(undefined as never)
+  expect(o.ask!.options).toEqual(['Merge as is', 'Keep fixing', 'Drop'])
+  expect(o.note).toBe('waiting for you')
+  expect(needsYou(o, Date.now())).toBe(true)
+  expect(stateWord(o as never, Date.now())).toBe('waiting for you (checker sent it back twice)')
+  await runTool(w.$, 'change', { task: 'T-1', answer: 'Drop' })
+  expect(find(await load(w.$), 'T-1')!.status).toBe('dropped')
+})
+
+test("T-1657: in mode auto the owner's own board answer Drop on a checker stop waiting for the lead still works", async () => {
+  const w = world()
+  const prior = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
+  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 1, timeline: [prior] }))
+  await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
+  expect(find(await load(w.$), 'T-1')!.ask!.for_lead).toBe(true)
+  await answerTask(w.$, 'T-1', 'Drop')
+  expect(find(await load(w.$), 'T-1')!.status).toBe('dropped')
+})
+
+test("T-1657: in mode auto the lead's Keep fixing starts a new try with the checker's report", async () => {
+  const w = world()
+  const prior = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
+  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 1, timeline: [prior] }))
+  await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
+  await runTool(w.$, 'change', { task: 'T-1', answer: 'Keep fixing' })
+  const k = find(await load(w.$), 'T-1')!
+  expect(k.status).toBe('todo')
+  expect(k.test_tries).toBe(0)
+  expect(isCheckerOutput(k.test_output)).toBe(true)
+  expect(k.details).toContain("Lead's answer")
+  expect(k.details).not.toContain("Owner's answer")
+  const line = k.timeline.map(h => h.text).join('\n')
+  expect(line).toContain('the lead answered')
+  expect(line).not.toContain('you answered')
+})
+
 test('T-1575: two real checker send-backs keep kind checker-problems and their report; the second ends waiting for the owner', async () => {
   const w = world()
-  await saveBoard(w.$, boardWith(true))
+  await saveBoard(w.$, boardWith(true, {}, { mode: 'review' }))
   const t1 = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:1 first hole: run x'))
   expect(t1.status).toBe('todo')
   const sent = t1.timeline.filter(h => h.kind === 'checker-problems')
@@ -2129,7 +2198,7 @@ test('T-1634 (T-996, T-1610, T-1629): the send-back count comes from the timelin
   for (const c of cases) {
     checkerRuns.clear()
     const w = world()
-    await saveBoard(w.$, boardWith(true, { attempts: c.attempts, test_tries: c.test_tries, timeline: c.timeline as never }))
+    await saveBoard(w.$, boardWith(true, { attempts: c.attempts, test_tries: c.test_tries, timeline: c.timeline as never }, { mode: 'review' }))
     const t = await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
     if (c.asks) {
       expect(`${c.name}: ${t.status}`).toBe(`${c.name}: waiting`)
@@ -2145,7 +2214,7 @@ test('T-1634 (T-996, T-1610, T-1629): the send-back count comes from the timelin
 test('T-996: answering Drop to that question drops the task', async () => {
   const w = world()
   const prior = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
-  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 1, timeline: [prior] }))
+  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 1, timeline: [prior] }, { mode: 'review' }))
   await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
   await runTool(w.$, 'change', { task: 'T-1', answer: 'Drop' })
   expect(find(await load(w.$), 'T-1')!.status).toBe('dropped')

@@ -916,6 +916,14 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(deriveTaskStages(investigation).nodes.map(n => n.station)).toEqual(['work', 'done'])
   })
 
+  test('T-1657: the timeline says "waiting for the lead" for a lead-decided checker stop, "waiting for you" otherwise', async () => {
+    const { deriveTaskStages } = await loadTimeline()
+    const lead = sampleTask('T-9', 'waiting', 'waits for the lead')
+    const owner = sampleTask('T-9', 'waiting', 'waits for you')
+    expect(deriveTaskStages(lead).summary.startsWith('T-9 waiting for the lead')).toBe(true)
+    expect(deriveTaskStages(owner).summary.startsWith('T-9 waiting for you')).toBe(true)
+  })
+
   test('taskConversationRefs matches exact task IDs without prefix collisions and timelineEventsOf falls back gracefully', async () => {
     const { taskConversationRefs, timelineEventsOf } = await loadTimeline()
     const chat: ChatItem[] = [

@@ -28,6 +28,7 @@ import { type In, str, list, taskOrThrow } from './tool-args'
 export const leadLine = (l: TimelineAdd, board = false): TimelineAdd => (l[0] === 'answer' ? (board ? [l[0], l[1], { ...l[2], from: 'board' }] : l) : [l[0], l[1], { ...l[2], by: 'lead' }])
 /** T-1529: ids whose change answer comes from the board (answerTask), so its answer line says `from: 'board'`. */
 export const boardAnswering = new Set<string>()
+const askedLead = (t: BoardTask) => !!t.ask?.for_lead && !boardAnswering.has(t.id)
 const leadLines = (ls: TimelineAdd[], id: string): TimelineAdd[] => ls.map(l => leadLine(l, boardAnswering.has(id)))
 
 /** T-1529: board `next` (made from `prev`), with `from: 'board'` on the task's new answer lines when the owner pressed it on the board. */
@@ -145,6 +146,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   if (str(a.answer)?.trim() && t.status === 'waiting' && isCheckerAsk(t.ask?.text)) {
     const pick = parseCheckerAnswer(str(a.answer)!)
     if (!pick) throw new Error(`Nothing changed: ${t.id} waits for one of ${CHECKER_ASK_OPTIONS.join(', ')}`)
+    if (t.ask?.for_lead && pick !== 'fix' && !boardAnswering.has(t.id)) throw new Error(`Nothing changed: only the owner decides Merge as is or Drop; use ${S.N.name} ask ${t.id} to hand it to them, or answer "Keep fixing"`)
     if (pick === 'merge') return moveStage($, t.id, 'tests')
     if (pick === 'drop') return dropTool($, t.id, { task: t.id, reason: 'dropped by the owner after two checker send-backs' })
   }
@@ -196,7 +198,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   const noted = note ? addDetailsText(t.details, note, dayOf(Date.now(), localOffset())) : undefined
   // The owner's answer is appended to the details too, so it counts toward the limit.
   const answerIn = str(a.answer)?.trim()
-  const answered = answerIn ? withOwnerAnswer(noted ?? (str(a.details) || t.details), answerIn, t.ask?.text) : undefined
+  const answered = answerIn ? withOwnerAnswer(noted ?? (str(a.details) || t.details), answerIn, t.ask?.text, askedLead(t)) : undefined
   const tooLong = detailsTooLong(clean(answered ?? noted ?? str(a.details) ?? '', Infinity).length)
   if (tooLong) throw new Error(tooLong)
   // T-1182/T-1194: a plain folder (no project) holds only scratch; a task given a project starts clean in a git copy.
@@ -276,7 +278,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
     try {
       for (const agentId of runningAgents) await $.agents.send(agentId, STEER_TEXT(note!))
       const answer = str(a.answer)?.trim()
-      const answered = answer ? withOwnerAnswer(noted ?? t.details, answer, t.ask?.text) : undefined
+      const answered = answer ? withOwnerAnswer(noted ?? t.details, answer, t.ask?.text, askedLead(t)) : undefined
       await change($, x => {
         const cur = find(x, t.id) ?? t
         const p = { ...fields(), ...(answered ? { details: answered } : {}) }
@@ -309,7 +311,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
         if (!cur || !runs) return [x, false] as [Board, boolean]
         before = cur
         // the owner's added minutes and an open "more time?" question stay (liveFor drops them on a status change)
-        const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker', ...sameTryTime(cur.timeline, cur.attempts, at) }, runs, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text) }
+        const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker', ...sameTryTime(cur.timeline, cur.attempts, at) }, runs, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text, askedLead(t)) }
         const lines = [...leadLines(changeLines(t, {}, false, answerOnly), t.id), tryEntry(cur, 'stage', ANSWER_SAME_WORKER_LINE)]
         return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at, ...lines) }, at, S.N.dir), true] as [Board, boolean]
       })
@@ -347,7 +349,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   const patch: Partial<BoardTask> = { status: keep ? t.status : 'todo', note: t.status === 'paused' ? t.note : wasDoing ? 'changed; restarting' : 'changed', ...(failedOnClash(t) ? { merge_main: true } : {}), ...(t.status === 'failed' || t.status === 'waiting' || t.status === 'review' ? { test_tries: 0 } : {}), ...fields() }
   // The owner's answer to a waiting task goes into its details (for the next worker) and its timeline.
   const answer = str(a.answer)?.trim()
-  if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text)
+  if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text, askedLead(t))
   await change($, x0 => {
     const x = unclaimIfQueued(x0, t.id, queued)
     const cur = find(x, t.id) ?? t

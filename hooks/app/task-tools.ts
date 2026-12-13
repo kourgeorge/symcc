@@ -51,8 +51,8 @@ export async function askTool($: Host, id: string, a: In): Promise<string> {
   if (!checkingNow(t.id) && t.status === 'doing') queued = await stopWorker($, t.id, 'waiting for the owner')
   const asked = t.status === 'doing' && !checkingNow(t.id) && !queued
   // T-732: a to-do task asked about gets a line too, so the stats count the wait as waiting for the owner
-  // T-1641: a file request the lead hands on keeps its files, so the owner still gets Allow / Don't allow
-  const fileAsk = t.status === 'waiting' && t.ask?.for_lead && t.ask.files?.length ? t.ask : null
+  // T-1641: a file request the lead hands on keeps its files, so the owner still gets Allow / Don't allow; a checker stop keeps its choices
+  const fileAsk = t.status === 'waiting' && t.ask?.for_lead ? t.ask : null
   const question = (str(a.question) ?? '').slice(0, 1000)
   const askedLine = leadAskedLine(str(a.question) ?? '')
   const stopped = stoppedEntry(t, 'the lead asked the owner a question')

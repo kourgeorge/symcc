@@ -592,9 +592,17 @@ export async function settle(host: Host, t: SymccTask, b: Board, r: CheckResult,
   if (sentBack >= CHECKER_SEND_BACKS) {
     const output = r.testOutput!
     const ask = checkerAskText(t.id, sentBack, firstProblemOf(output.slice(CHECKER_MARK.length)))
-    const moved = await writeIfSame(host, t, cur => ({ status: 'waiting', ask: makeAsk('symcc', ask, now(), { options: [...CHECKER_ASK_OPTIONS] }), note: 'waiting for you', merge_main: undefined, test_output: output, timeline: withTimeline(cur.timeline, now(), line), ...endedBy(cur, now(), 'asked', 'sent back by the checker twice') }))
+    // T-1657: in mode auto the lead decides first (Keep fixing); only Merge as is or Drop need the owner
+    const lead = modeOf(b) === 'auto'
+    const moved = await writeIfSame(host, t, cur => ({ status: 'waiting', ask: makeAsk('symcc', ask, now(), { options: [...CHECKER_ASK_OPTIONS], for_lead: lead }), note: lead ? 'waiting for the lead (checker sent it back twice)' : 'waiting for you', merge_main: undefined, test_output: output, timeline: withTimeline(cur.timeline, now(), line), ...endedBy(cur, now(), 'asked', 'sent back by the checker twice') }))
     if (moved) {
       if (moved !== 'gone') await changedMeanwhile(host, t, b, r, line, worktree, agentId)
+      return
+    }
+    if (lead) {
+      const problems = checkerProblems(output.slice(CHECKER_MARK.length).replace(/^[^\n]*\n/, ''), Infinity)
+      const list = problems.length ? `\nThe checker's problems:\n${problems.slice(0, CHECKER_PROBLEMS_MAX).map(p => `- ${p}`).join('\n')}` : ''
+      tellLead(host, `${t.id} "${t.title}" was sent back by the checker twice.${list}\nThe task now waits for you, not the owner: decide yourself. To go on, ${S.N.name} change ${t.id} with answer: "Keep fixing" (one more try with the checker's report; the count starts over). If you think it should Merge as is or be dropped, hand it to the owner with ${S.N.name} ask ${t.id}: only the owner decides those two.`, { urgent: true })
       return
     }
     sayNeedsYou(host, b, t, ask)

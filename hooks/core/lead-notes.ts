@@ -5,11 +5,11 @@
 export type LeadNote = { day: string; text: string }
 
 const NOTE_START = /^Note \(lead(?:, ([^)]*))?\):\s*/
-const ANSWER_START = /^(?:Owner's answer\b|Follow-up question \(owner\b)/
+const ANSWER_START = /^(?:(?:Owner|Lead)'s answer\b|Follow-up question \(owner\b)/
 
 /** `details` with the owner's answer added as a new paragraph; ANSWER_START above reads this wording back. */
-export function withOwnerAnswer(details: string, answer: string, question?: string): string {
-  return `${details.trimEnd()}\n\nOwner's answer${question ? ` to "${question}"` : ''}: ${answer}`
+export function withOwnerAnswer(details: string, answer: string, question?: string, byLead = false): string {
+  return `${details.trimEnd()}\n\n${byLead ? "Lead's" : "Owner's"} answer${question ? ` to "${question}"` : ''}: ${answer}`
 }
 
 /**
