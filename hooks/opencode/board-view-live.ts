@@ -7,7 +7,8 @@ import {
 import { headerRule, navRow, PILL_COLOR } from '../core/page-header'
 import { dataDir } from '../name'
 import { ORG_MEM_EMPTY, ORG_MEM_SUBTITLE, orgMemPageCount, orgMemAbout, orgMemNoteHead, orgMemFile, orgMemOfTopic, orgMemPageTitle, orgMemTopicEmpty, type OrgMemNote } from '../core/org-mem'
-import { type ViewFile, type PanelHit, type Line, type Body, bodyMaker, DELETE_NOTE_BUTTON } from './board-view'
+import type { ViewFile } from './board-view-file'
+import { type PanelHit, type Line, type Body, bodyMaker, DELETE_NOTE_BUTTON } from './board-view'
 
 /** The Organizational memory page's id on the Live tab (T-687: all notes); T-718: "orgmem:tests" is topic tests' notes only. */
 export const ORG_MEM_PAGE = 'orgmem'

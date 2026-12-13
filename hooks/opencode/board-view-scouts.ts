@@ -3,7 +3,8 @@
 import type { SymccScout } from '../../types'
 import { sortScouts, scoutListRows, scoutFindingsOf, findingsLine, findingsDefaultLine, scoutHowTo, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFile, scoutProjectsLine } from '../board'
 import { placeIn, scoutAbout, scoutListNames, scoutStateGroups } from '../core/page-header'
-import { type ViewFile, type PanelChoice, type PanelButton, type Body, bodyMaker, backButton, textLines, scoutNamed, scoutRunsIn, buttonLines, BACK_BUTTON, headerLines, scoutButtons } from './board-view'
+import type { ViewFile } from './board-view-file'
+import { type PanelChoice, type PanelButton, type Body, bodyMaker, backButton, textLines, scoutNamed, scoutRunsIn, buttonLines, BACK_BUTTON, headerLines, scoutButtons } from './board-view'
 
 /** The "+ New scout" button (n), as on Claude Code's Scouts page. */
 export const NEW_SCOUT_BUTTON: PanelButton = { label: '+ New scout', hit: { key: 'n' } }

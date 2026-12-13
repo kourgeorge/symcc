@@ -1,7 +1,8 @@
 // The band above OpenCode's prompt (session.composer.top), as plain data (T-798: split out of board-view.ts): its
 // lines of colored text and what a click on each does, made from the view file with hooks/core's band helpers.
 import { statusCounts, newestFirst, bandLeads, bandNote, bandBrand, bandWhere, bandClosedHint, modeLabel, modeOf, planBandText, withCrew, askedForYou, rowTitle, driveWarning, rowEndText, taskPhase, shownStatus } from '../board'
-import type { ViewFile, Line } from './board-view'
+import type { Line } from './board-view'
+import type { ViewFile } from './board-view-file'
 
 /** The colors of the band's rows, as Claude Code's band has them (above-prompt.tsx). */
 const BAND_COLOR: Record<string, string> = { review: 'cyan', waiting: 'yellow', failed: 'red', doing: 'green' }

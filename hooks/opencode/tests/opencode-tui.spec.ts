@@ -14,6 +14,7 @@ import type { PaneView } from '../../app/state'
 import type { SymccMode, SymccTask } from '../../../types'
 import { ICON, ICON_ART } from '../../name'
 import { PANEL_MARK, hasPage, bandLines, bandDraw, bandClosedText, panelLines, panelKeys, parseViewFile, viewFileText, lineText, actionCommand, answerOptions, OWN_ANSWER, viewDefs, panelTaskActions, TASK_ACTION_COMMANDS, SETTINGS_OPEN, approveSent, APPROVE_SENT_MS, drawnLines, gitRowLines, boardPageOf, defDraftOf, defEditKeys, noDescriptionText, draftError, SETUP_GIT_ASK, EDIT_FIRST_BOX, newNameError, type ViewFile, type PanelChoice } from '../board-view'
+import * as fileMod from '../board-view-file'
 import { readFile } from 'node:fs/promises'
 import { rowEndBoard, ROW_END, ROW_END_NOW } from '../../../tests/row-end-cases'
 import { BRANCH_LINES_100, BRANCH_STATE_ROWS_100, branchFactsAt, branchStateFactsAt, branchStateTasks, branchTasks, taskBranchDoing, taskBranchLong, taskBranchMerged, taskBranchTasks } from '../../../tests/branches-fixture'
@@ -69,6 +70,14 @@ test('the view file round-trips, and a broken or foreign one reads as none', () 
   expect(parseViewFile(viewFileText(f))).toEqual(f)
   for (const bad of [null, '', '{', '{"view":{}}', '[]']) expect(parseViewFile(bad)).toBe(null)
   expect(viewPaths('/work/proj/.symcc/worktrees/T-1')).toEqual(['/work/proj/.symcc/worktrees/T-1/.symcc/view.json'])
+})
+
+test('T-1674: the view file\'s shape and reader live in board-view-file.ts, and board-view.ts gives the same ones', () => {
+  expect(fileMod.VIEW_FILE).toBe('view.json')
+  expect(fileMod.VIEW_RUNS_KEPT).toBe(20)
+  expect(parseViewFile).toBe(fileMod.parseViewFile)
+  expect(viewFileText).toBe(fileMod.viewFileText)
+  expect(viewDefs).toBe(fileMod.viewDefs)
 })
 
 test('T-1137: a task row and its page show the project tag; a task with no project shows none', () => {
