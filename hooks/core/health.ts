@@ -38,7 +38,7 @@ export const CHECK_MS = 2 * 60_000
 export const SERIAL_CHAIN = 3
 export const OWNER_IDLE_MS = 60 * 60_000
 
-export type HealthReason = 'stuck' | 'loop' | 'starving' | 'serial' | 'owner'
+export type HealthReason = 'stuck' | 'loop' | 'starving' | 'serial' | 'owner' | 'lead'
 
 export type HealthFinding = {
   reason: HealthReason
@@ -213,17 +213,30 @@ function serial(b: Board): HealthFinding[] {
   return out
 }
 
+/** T-1659: what a task waiting for the lead's decision (ask.for_lead) waits on: a file request or the checker's stop. */
+export const leadWaitWhat = (t: BoardTask): string => {
+  const a = t.ask
+  return a?.files?.length ? `${t.id} waits for the lead's decision on files (${a.files.join(', ')})` : `${t.id} waits for the lead's decision (the checker sent it back twice)`
+}
+export const leadWaitConsider = (t: BoardTask): string =>
+  t.ask?.files?.length
+    ? `change ${t.id} with the wider files, narrow it, drop it, or ask the owner (ask ${t.id})`
+    : `change ${t.id} and answer "Keep fixing", or ask the owner (ask ${t.id}) to merge it as is or drop it`
+
 function owner(b: Board, nowMs: number): HealthFinding[] {
   return b.tasks
-    .filter(t => (t.status === 'waiting' || t.status === 'review') && !t.ask?.for_lead && nowMs - Date.parse(t.updated_at || '') > OWNER_IDLE_MS)
+    .filter(t => (t.status === 'waiting' || t.status === 'review') && nowMs - Date.parse(t.updated_at || '') > OWNER_IDLE_MS)
     .sort(byId)
     .map(t => {
       const h = Math.floor((nowMs - Date.parse(t.updated_at)) / 3_600_000)
+      const idle = `nothing happened for ${h}+ hour${h > 1 ? 's' : ''}`
+      // T-1659: a wait the lead decides (mode auto) is the lead's to act on, not the owner's to be reminded of
+      if (t.status === 'waiting' && t.ask?.for_lead) return finding(b, 'lead', [t.id], `${leadWaitWhat(t)}, and ${idle}`, leadWaitConsider(t), `lead:${t.id}:${t.updated_at}`)
       const files = waitsForFiles(t)
       const mw = files ? asBlockers(t.live?.merge_wait)! : undefined
       const what = files ? `waits for the owner's files on ${intoOf(t)}` : t.status === 'review' ? 'is ready for review' : 'waits for the owner'
       const consider = files ? `remind the owner to ${fixWays(mw!)} ${blockerFiles(mw!).join(', ')} on ${intoOf(t)}; ${t.id} then merges on its own (no answer needed)` : t.status === 'review' ? `remind the owner to approve or reject ${t.id}` : `remind the owner of ${t.id}'s question, or answer it yourself if you can`
-      return finding(b, 'owner', [t.id], `${t.id} ${what} and nothing happened for ${h}+ hour${h > 1 ? 's' : ''}`, consider)
+      return finding(b, 'owner', [t.id], `${t.id} ${what} and ${idle}`, consider)
     })
 }
 

@@ -23,6 +23,7 @@ import { isDamSession } from './dam'
 import { digestTick } from './digest'
 import { stopContainerAgents } from './container-agents'
 import { checkForUpdate } from './update-check'
+import { tellLeadWaits } from './health'
 
 /** Counts sessionStart runs, so a late claimLead of an earlier start doesn't end a newer one's wait. */
 let starts = 0
@@ -140,6 +141,7 @@ export async function sessionStart(host: Host) {
       if (run !== starts) return
       S.startupDone = true
       void checkForUpdate(host)
+      void tellLeadWaits(host).catch(() => undefined)
       void pump(host).catch(() => undefined)
     }
     if (leadDone) done()
