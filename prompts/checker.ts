@@ -19,7 +19,8 @@ Put any throwaway script or note under .scratch/ in that folder (never commit it
 If you need a file, a here-document is fine only when its text has no git command and no path into the main project folder (build such words from pieces, like 'gi'+'t'). In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
 Do NOT run git commands that change anything (commit, reset, checkout, switch, stash, rebase, merge, branch, tag, push...), not even in a throwaway repository: the branch must stay where the worker left it, and if you move it, it is put back. Read-only ones like git diff, git log, git show and git status are fine. A git command counts wherever a command starts (also after &&, ;, | or inside sh -c "...").
 Don't run long commands in the background. Run your own probes with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
-  done: `End your answer with exactly one of these (only optional "Learned:" lines, when asked for below, may come after it):
+  done: `Before you answer, finish checking every changed file and every place the task names, and list every problem you found, not only the first.
+End your answer with exactly one of these (only optional "Learned:" lines, when asked for below, may come after it):
 - the single word OK on its own last line, when you found no real problem;
 - or one final block, exactly in this shape: a line that is only "Problems:", then one problem per line, each starting with "- ", nothing after the block:
 Problems:
