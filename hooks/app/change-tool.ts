@@ -1,6 +1,6 @@
 // The lead's change and drop tools (runTool in tools.ts dispatches to them) and the helpers they share with add and ask.
 import type { SymccTask } from '../../types'
-import { markFromBoard, priorityError, allowFiles, refuseFiles, filesRefusedText, filesAllowedText, gitAllowedText, gitRefusedText, askedGit, type BoardTask, STATUS_WORD, find, checkRole, badAfter, badAfterText, stashTask, failedOnClash, patchTask, promoteTask, changeLines, withTimeline, type TimelineAdd, parseGoneBranch, saysMergeInstead, type Board, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, kindFor, checkKind, modeOf, isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS } from '../board'
+import { markFromBoard, priorityError, allowFiles, refuseFiles, filesRefusedText, filesAllowedText, gitAllowedText, gitRefusedText, askedGit, type BoardTask, STATUS_WORD, find, checkRole, badAfter, badAfterText, stashTask, failedOnClash, patchTask, promoteTask, changeLines, withTimeline, type TimelineAdd, parseGoneBranch, saysMergeInstead, type Board, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, kindFor, checkKind, modeOf, isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS, waitsForLead } from '../board'
 import { plainTask, changeNeedsProject, repoOf, branchExists, branchList, homeBranch, projectNames, projectGone, projectRefusal } from './git'
 import { taskBranch, removeWorktree, worktreeDir, taskWork, resetScratch } from './worktree'
 import { loadRoles } from './roles'
@@ -28,6 +28,8 @@ import { type In, str, list, taskOrThrow } from './tool-args'
 export const leadLine = (l: TimelineAdd, board = false): TimelineAdd => (l[0] === 'answer' ? (board ? [l[0], l[1], { ...l[2], from: 'board' }] : l) : [l[0], l[1], { ...l[2], by: 'lead' }])
 /** T-1529: ids whose change answer comes from the board (answerTask), so its answer line says `from: 'board'`. */
 export const boardAnswering = new Set<string>()
+// Left on purpose without waitsForLead: no status check here, since patchTask keeps `ask` when a task leaves
+// "waiting", and the answer's wording must stay the same for such a task.
 const askedLead = (t: BoardTask) => !!t.ask?.for_lead && !boardAnswering.has(t.id)
 const leadLines = (ls: TimelineAdd[], id: string): TimelineAdd[] => ls.map(l => leadLine(l, boardAnswering.has(id)))
 
@@ -146,7 +148,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   if (str(a.answer)?.trim() && t.status === 'waiting' && isCheckerAsk(t.ask?.text)) {
     const pick = parseCheckerAnswer(str(a.answer)!)
     if (!pick) throw new Error(`Nothing changed: ${t.id} waits for one of ${CHECKER_ASK_OPTIONS.join(', ')}`)
-    if (t.ask?.for_lead && pick !== 'fix' && !boardAnswering.has(t.id)) throw new Error(`Nothing changed: only the owner decides Merge as is or Drop; use ${S.N.name} ask ${t.id} to hand it to them, or answer "Keep fixing"`)
+    if (waitsForLead(t) && pick !== 'fix' && !boardAnswering.has(t.id)) throw new Error(`Nothing changed: only the owner decides Merge as is or Drop; use ${S.N.name} ask ${t.id} to hand it to them, or answer "Keep fixing"`)
     if (pick === 'merge') return moveStage($, t.id, 'tests')
     if (pick === 'drop') return dropTool($, t.id, { task: t.id, reason: 'dropped by the owner after two checker send-backs' })
   }

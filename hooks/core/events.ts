@@ -2,7 +2,7 @@
 // after a board write. Pure: the app side (hooks/app/events.ts) emits them to its listeners on every board write.
 // T-1575: the same events are the timeline's lines: transitionLine builds the one line of each change (see withTransitionTimeline).
 import type { Board, BoardTask } from './board-file'
-import { DEFAULT_AUTO_RETRIES } from './board-file'
+import { DEFAULT_AUTO_RETRIES, waitsForLead } from './board-file'
 import { type TimelineEntry, tryParts, withEntries } from './timeline'
 import { type PhaseStage, taskPhase } from './phase'
 import { roleOf } from './roles'
@@ -89,7 +89,7 @@ export function stateWord(t: BoardTask, nowMs: number): string {
   }
   switch (p.state) {
     case 'todo': return 'to do'
-    case 'waiting': return `waiting for ${t.ask?.for_lead ? 'the lead' : 'you'} (${waitKind(t)})`
+    case 'waiting': return `waiting for ${waitsForLead(t) ?'the lead' : 'you'} (${waitKind(t)})`
     case 'review': return p.waitsFor === 'your-files' ? 'waiting for you (your files)' : 'review'
     default: return p.state
   }
