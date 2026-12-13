@@ -88,11 +88,11 @@ session documents, the proxy settings, restart, and the log. It is released on i
 | File | What it is |
 |---|---|
 | `editor/serve.mjs` | `hosts/vscode/main.ts` built into one file that imports only Node: the engine, serve's board logic and the agents |
-
-`hosts/vscode/daemon.ts` is not part of that build: symcc's own lead and engine with no editor, driven by lines in and out (`bun hosts/vscode/daemon.ts --root <project>`). It is the client the standalone plan starts from (T-1660, T-1664).
 | `editor/serve.json` | the contract's number, `{"protocol":1}` |
 | `editor/webview/` | `hosts/vscode/extension/webview/` built: `webview.js`, `webview.css` and the codicons |
 | `editor/THIRD-PARTY-NOTICES.md` | the licenses of the packages built in |
+
+`hosts/vscode/daemon.ts` is not part of that build: symcc's own lead and engine with no editor, driven by lines in and out (`bun hosts/vscode/daemon.ts --root <project>`). It is the client the standalone plan starts from (T-1660, T-1664).
 
 `sh scripts/build-editor.sh` rebuilds it. The Cursor SDK isn't in it: its license keeps it out of symcc, so serve
 fetches it from npm on first use (`hosts/vscode/sdk-fetch.ts`). For Copilot, serve runs the owner's `copilot` CLI.
