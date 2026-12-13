@@ -15,7 +15,8 @@ import { type DefRow, ROLE_COLS, KIND_COLS, CURSOR_MARK, TABLE_INDENT, CODE_PICK
 import { roleButtons as headerRoleButtons, navRow, PILL_COLOR, placeIn } from '../core/page-header'
 import { plural } from '../core/text'
 import { DEFAULT_NAME, dataDir } from '../name'
-import { type ViewFile, type ViewDef, type PanelChoice, type PanelHit, type PanelKey, type PanelButton, type HeadButton, type Body, bodyMaker, backButton, textLines, buttonText, buttonLines, headerLines, BACK_BUTTON, SAVE_BUTTON, CANCEL_EDIT_BUTTON } from './board-view'
+import type { ViewFile, ViewDef } from './board-view-file'
+import { type PanelChoice, type PanelHit, type PanelKey, type PanelButton, type HeadButton, type Body, bodyMaker, backButton, textLines, buttonText, buttonLines, headerLines, BACK_BUTTON, SAVE_BUTTON, CANCEL_EDIT_BUTTON } from './board-view'
 
 /** The Settings pages that list roles or task types. */
 type DefList = SettingPage
