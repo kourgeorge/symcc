@@ -1,6 +1,7 @@
 import { cutLine } from '../core/reports'
 import { chatPostLine, damGuideCore } from '../core/dam'
 import { S, leadQueue, urgentLines, lineKinds, meanwhile } from './state'
+import { newsHost, publishNews } from './lead-news'
 import type { Host } from '../host'
 
 // ---------------- telling the lead ----------------
@@ -38,6 +39,7 @@ export function isOwnUpdate(text: string): boolean {
 
 export function tellLead(host: Host, text: string, how?: { urgent?: boolean; kind?: 'done' | 'start' }) {
   if (!S.enabledNow) return // the plugin is disabled: no "[name] Board update" messages
+  newsHost(host)
   leadQueue.push(text)
   // `kind`: 'done' (a plain finished task, nothing to act on) or 'start' (an agent start); no kind = needs a decision
   if (how?.kind) lineKinds.set(text, how.kind)
@@ -72,6 +74,7 @@ function sendBoardUpdate(host: Host) {
   const sendOne = (lines: string[], urgent: boolean) => {
     const update = buildUpdate(lines)
     if (!update) return
+    publishNews({ urgent, text: update }, host)
     const meanwhileBack = used ? [] : before
     used = true
     void (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {}, err => {
@@ -100,6 +103,7 @@ export function takeBoardUpdate(): string | undefined {
   urgentLines.clear()
   const update = buildUpdate(leadQueue.splice(0))
   lineKinds.clear()
+  if (update) publishNews({ urgent: false, text: update })
   return update
 }
 

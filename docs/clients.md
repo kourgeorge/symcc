@@ -250,7 +250,9 @@ Other clients, in their JSON config:
 
 If another session already drives the board, the server still answers tools but starts no work, and says so in its instructions and on stderr. Optional: `--claude <bin>` and `--model <model>` for the workers. Logs go to stderr; stdout holds only MCP messages.
 
-What is missing: no wake-up. The lead is not told when a task finishes or needs an answer; it asks with the `board` tool. A lasting news log is the next step. Workers do not run in containers from here yet.
+News (T-1680): each update the lead would be told is sent to the client as a `notifications/resources/updated` for the resource `symcc://news` (the plainest push the MCP spec offers; the server also answers `resources/subscribe`, but sends it to every client). It is also kept in `.symcc/lead-news.jsonl` with an id. The `news` tool, `{since?: number}`, returns the updates after that id (oldest first, at most 20) and `last`, the id to pass next time; with no `since` it returns the latest few. The server's instructions tell the lead to call `news` at the start of each turn and after a notification. The server takes the waiting updates itself every two seconds, so they never pile up unread.
+
+What is missing: a client that does not show server notifications only sees news when it calls `news`. Workers do not run in containers from here yet.
 
 ## Using symcc in OpenCode
 

@@ -8,7 +8,7 @@ import {
   type Host,
   sessionStarting, sessionStart, sessionEnd, toolCall, runCommand, agentFinished, leadUpdate,
   S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns,
-  StartCancelled, pump, stopForQuit, logsWritten,
+  StartCancelled, pump, stopForQuit, logsWritten, leadNewsWritten,
   processAgents, type AgentRunner, type ProcessAgents, PROCESSES_FILE,
 } from '../../hooks/engine'
 import { nodeHost, nodeFs } from './host'
@@ -108,5 +108,8 @@ export async function closeSession(s: NodeSession, why = 'the command line stopp
   // T-1650: the activity log and evidence appends are not waited on when they start; wait here (at most 5 s) so a quick exit keeps every line
   await logsWritten(s.host)
   if (back.length) s.say(`stopped ${back.join(', ')}: back to todo for the next tick`)
-  return leadUpdate()
+  // T-1680: taking the update publishes it to the news log; wait for that write too, the process may exit right after
+  const update = await leadUpdate()
+  await leadNewsWritten().catch(() => undefined)
+  return update
 }

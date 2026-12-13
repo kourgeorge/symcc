@@ -61,6 +61,18 @@ test('T-1679: the MCP server lists and runs the lead tools, and its engine runs 
       }
       expect(await readFile(`${dir}/hello.txt`, 'utf8')).toContain('fake worker')
 
+      // T-1680: the finished task reached the lead as news: a notification was pushed and the news tool serves it
+      let news: { updates: { id: number; text: string }[]; last: number } = { updates: [], last: 0 }
+      for (const until = Date.now() + 30_000; Date.now() < until && !news.updates.some(u => u.text.includes('T-1')); await new Promise<void>(r => setTimeout(() => r(), 300))) {
+        news = JSON.parse(await callText('news', {}))
+      }
+      expect(news.updates.length).toBeGreaterThan(0)
+      expect(news.updates.some(u => u.text.includes('T-1'))).toBe(true)
+      expect(raw).toContain('notifications/resources/updated')
+      expect(raw).toContain('symcc://news')
+      expect(JSON.parse(await callText('news', { since: news.last })).updates).toEqual([])
+      expect((await rpc('initialize', { protocolVersion: '2025-06-18' })).result.instructions).toContain('news')
+
       const bad = await rpc('tools/call', { name: 'no_such_tool', arguments: {} })
       expect(bad.error.message).toContain('no_such_tool')
 
