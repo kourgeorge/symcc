@@ -7,7 +7,7 @@ import { LIVE_TONE, segText, LIVE_INDENT, liveInner } from '../hooks/core/live-s
 import { liveToday, todayLines, liveTodayLines, liveTodayRows, pastDays, pastLines } from '../hooks/core/live-today'
 import { PAST_WEEK, PAST_YESTERDAY, pastTasks } from './live-past-fixture'
 import { textWidth } from '../hooks/core/width'
-import { FINISH_STALE_MS } from '../hooks/core/lead'
+import { FINISH_STALE_MS, FINISH_BEAT_MS, checkStepNow } from '../hooks/core/lead'
 import { listKeys } from '../hooks/board'
 import { viewTask } from '../hooks/core/board-parts'
 import { LIVE_TICK_MS } from '../hooks/claude/ui/live'
@@ -1085,4 +1085,14 @@ test('T-889: Today ends with dim yesterday and last 7 days lines, without today\
   expect(pastLines(none, none, 80)).toEqual([])
   // whole hours from 10h on
   expect(segText(pastLines({ merged: 77, tokens: 355e6, workMs: 34 * 3_600_000 }, none, 80)[0]!)).toBe('yesterday:   ✓ 77 merged · ⌀ 355M · ⏱ 34h')
+})
+
+test('T-1670: the merge beat is 60 s; with no beat the merge is fresh until FINISH_STALE_MS and stale after it', () => {
+  const at = '2026-01-01T00:00:00.000Z'
+  const t = { status: 'review' as const, live: { checking: { step: 'testing' as const, at } } }
+  const ms = Date.parse(at)
+  expect(FINISH_BEAT_MS).toBe(60_000)
+  expect(FINISH_STALE_MS).toBe(3 * FINISH_BEAT_MS)
+  expect(checkStepNow(t, ms + FINISH_STALE_MS - 1)).toBe('testing')
+  expect(checkStepNow(t, ms + FINISH_STALE_MS + 1)).toBe('')
 })

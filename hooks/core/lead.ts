@@ -178,7 +178,7 @@ export function ownedHere(t: BoardTask, me: string, live: string | null): boolea
 // A mark not refreshed for FINISH_STALE_MS means that copy is gone: the task is then recovered.
 
 /** how often a finishing task's mark is refreshed */
-export const FINISH_BEAT_MS = 30_000
+export const FINISH_BEAT_MS = 60_000
 /** a finishing mark older than this was left by a copy of the plugin that is gone */
 export const FINISH_STALE_MS = 3 * 60_000
 /** the longest one test command may run before it is stopped, with the default test_minutes (see testTimeoutMs) */
