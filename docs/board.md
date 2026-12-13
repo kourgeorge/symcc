@@ -827,6 +827,11 @@ Two things listen today:
   line, so every board draws the same words. Prep gets no line of its own when it passes, and a
   change that ends where it started writes nothing.
 
+A third log, `.symcc/lead-news.jsonl` (T-1680), keeps each board update the lead was given as one JSON line:
+`{id, at, urgent, text, tasks?}`, with an `id` that keeps increasing across restarts. A lead that was away (an MCP
+client, a restarted symcc) catches up from it with `leadNewsSince`. It is appended outside the board lock, and past
+512 KB moved to `lead-news-archive-<time>.jsonl`.
+
 A second log, `.symcc/evidence.jsonl`, shows where agents struggle. It gets one JSON line for
 each of these:
 

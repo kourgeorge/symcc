@@ -13,6 +13,7 @@ import * as m_app_branches from '../hooks/app/branches'
 import * as m_app_changes from '../hooks/app/changes'
 import * as m_app_dam from '../hooks/app/dam'
 import * as m_app_evidence from '../hooks/app/evidence'
+import * as m_app_lead_news from '../hooks/app/lead-news'
 import * as m_app_git from '../hooks/app/git'
 import * as m_app_kinds from '../hooks/app/kinds'
 import * as m_app_lead from '../hooks/app/lead'
@@ -98,6 +99,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./app/evidence', m_app_evidence],
   ['./app/git', m_app_git],
   ['./app/kinds', m_app_kinds],
+  ['./app/lead-news', m_app_lead_news],
   ['./app/lead', m_app_lead],
   ['./app/limits', m_app_limits],
   ['./app/logo', m_app_logo],

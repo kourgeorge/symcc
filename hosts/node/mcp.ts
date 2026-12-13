@@ -3,8 +3,9 @@
 // JSON-RPC 2.0, one message per line (the MCP stdio transport). It opens one serve session on the project, so the
 // engine's loop (starts, checks, merges, scouts, health) runs while the client is connected, and answers
 // initialize, ping, tools/list and tools/call. Stdout carries only MCP messages; every log line goes to stderr.
-// New and small: no wake-up yet (the lead is not told when a task ends; it asks with the board tool).
-import { claudeRunner, TOOLS, leadGuideText, S, load } from '../../hooks/engine'
+// News (T-1680): each update for the lead is pushed as notifications/resources/updated (symcc://news) and kept in
+// .symcc/lead-news.jsonl; the news tool returns what came after an id.
+import { claudeRunner, TOOLS, leadGuideText, leadUpdate, leadNewsSince, onLeadNews, S, load } from '../../hooks/engine'
 import { stdin } from 'node:process'
 import { nodeProcessSystem } from './system'
 import { openSession, leadTool, slashCommand, closeSession, type NodeSession } from './session'
@@ -35,7 +36,14 @@ const EXTRA_TOOLS: Tool[] = [
     description: 'Run a slash command, e.g. name "symcc-settings" with args "mode review", or "symcc-init" to set up a board.',
     inputSchema: { type: 'object', required: ['name'], properties: { name: { type: 'string', description: 'The command without the slash, e.g. symcc-settings.' }, args: { type: 'string', description: 'Its arguments as one line.' } } },
   },
+  {
+    name: 'news',
+    description: 'What happened on the board while you were away (T-1680): the updates after `since` (an id from an earlier call), oldest first, at most 20, and `last`, the id to pass next time. With no `since`, the latest few. Call it at the start of each turn, and after a symcc://news notification.',
+    inputSchema: { type: 'object', properties: { since: { type: 'number', description: 'The last id you saw.' } } },
+  },
 ]
+
+const NEWS_URI = 'symcc://news'
 
 /** The tools the server offers: every lead tool as it is, then guide and command. */
 function mcpTools(): Tool[] {
@@ -73,7 +81,7 @@ async function main(): Promise<number> {
   if (why) console.error(`symcc mcp: not driving: ${why}`)
   else console.error('symcc mcp: driving the board; stops when the client closes stdin, or on SIGTERM / Ctrl-C')
 
-  const instructions = `symcc is a task board with workers. You are its lead: call the guide tool first, then use the board, add and other tools. The command tool runs slash commands (symcc-settings, ...).${why ? ` Not driving: ${why}.` : ''} No wake-up yet: ask with the board tool to see what finished.`
+  const instructions = `symcc is a task board with workers. You are its lead: call the guide tool first, then use the board, add and other tools. The command tool runs slash commands (symcc-settings, ...).${why ? ` Not driving: ${why}.` : ''} The board's news (tasks that finished, questions for you) is kept in order: call the news tool at the start of each turn, and again after a notifications/resources/updated for ${NEWS_URI}; pass the \`last\` it gave you as \`since\` so you miss nothing.`
 
   const text = (t: string, isError = false): Json => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) })
   const call = async (name: string, input: Json): Promise<Json> => {
@@ -83,6 +91,7 @@ async function main(): Promise<number> {
       if (!cmd) return text('command needs a name, e.g. symcc-settings', true)
       return text(await slashCommand(s, cmd, typeof input.args === 'string' ? input.args : ''))
     }
+    if (name === 'news') return text(JSON.stringify(await leadNewsSince(s.host, typeof input.since === 'number' ? input.since : undefined)))
     const r = await leadTool(s, name, input)
     return text(r, r.startsWith('refused: '))
   }
@@ -97,8 +106,13 @@ async function main(): Promise<number> {
     try {
       if (method === 'initialize') {
         const asked = (msg.params as Json | undefined)?.protocolVersion
-        ok({ protocolVersion: typeof asked === 'string' ? asked : '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: S.N.name, version: '0.1.0' }, instructions })
+        ok({ protocolVersion: typeof asked === 'string' ? asked : '2025-06-18', capabilities: { tools: {}, resources: { subscribe: true } }, serverInfo: { name: S.N.name, version: '0.1.0' }, instructions })
       } else if (method === 'ping') ok({})
+      else if (method === 'resources/list') ok({ resources: [{ uri: NEWS_URI, name: 'news', description: "The lead's latest board updates (use the news tool to read from an id).", mimeType: 'application/json' }] })
+      else if (method === 'resources/read') {
+        if ((msg.params as Json | undefined)?.uri !== NEWS_URI) return fail(-32602, 'unknown resource')
+        ok({ contents: [{ uri: NEWS_URI, mimeType: 'application/json', text: JSON.stringify(await leadNewsSince(s.host)) }] })
+      } else if (method === 'resources/subscribe' || method === 'resources/unsubscribe') ok({})
       else if (method === 'tools/list') ok({ tools: mcpTools() })
       else if (method === 'tools/call') {
         const p = (msg.params ?? {}) as Json
@@ -139,9 +153,14 @@ async function main(): Promise<number> {
     stdin.on('end', () => resolve('the client closed stdin'))
     for (const name of ['SIGINT', 'SIGTERM']) process.on(name as 'SIGINT' | 'SIGTERM', () => resolve(name))
   })
-  const keepAlive = setInterval(() => undefined, 60_000)
+  // Each news update goes to the client as a notification (sent to every client, subscribed or not: the plainest way
+  // the spec offers is notifications/resources/updated for symcc://news). No other reader takes the waiting lines in
+  // this host, so this loop does (leadUpdate builds the update and publishes it); they never pile up unread.
+  const unsubscribe = onLeadNews(() => out({ jsonrpc: '2.0', method: 'notifications/resources/updated', params: { uri: NEWS_URI } }))
+  const keepAlive = setInterval(() => void Promise.resolve(leadUpdate()).catch(() => undefined), 2000)
   const reason = await ended
   clearInterval(keepAlive)
+  unsubscribe()
   await chain.catch(() => undefined)
   await closeSession(s, `mcp server: ${reason}`).catch(() => undefined)
   return 0

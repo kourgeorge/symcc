@@ -11,6 +11,7 @@ import type { CheckerVerdict } from '../core/checker'
 import type { FileTouch } from '../host'
 import { S } from './state'
 import { appendLine, drained, eventsWritten } from './events'
+import { leadNewsWritten } from './lead-news'
 import { path } from './store'
 
 /** The evidence writes started and not yet done (tests wait on them with evidenceWritten). */
@@ -31,7 +32,7 @@ export async function logsWritten(host: Host, capMs = LOGS_WAIT_MS): Promise<voi
     timer = host.clock.after(capMs, () => done())
   })
   try {
-    await Promise.race([Promise.all([eventsWritten(), evidenceWritten()]).then(() => undefined, () => undefined), cap])
+    await Promise.race([Promise.all([eventsWritten(), evidenceWritten(), leadNewsWritten()]).then(() => undefined, () => undefined), cap])
   } finally {
     timer?.cancel()
   }
