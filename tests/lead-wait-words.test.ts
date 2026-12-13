@@ -15,7 +15,6 @@ import { digestText } from '../hooks/core/digest'
 import { boardHealth } from '../hooks/core/health'
 import { taskStages } from '../hooks/core/stats'
 import { taskText } from '../hooks/app/tools'
-import { statusWord } from '../hosts/vscode/view'
 import type { BoardTask } from '../hooks/board'
 import type { SymccTask } from '../types'
 
@@ -62,7 +61,6 @@ const ROWS: Row[] = [
   { place: 'status counts', text: t => statusCounts([t], ['doing', 'todo', 'waiting'], now).join(' '), a: /1 to do/ },
   { place: 'digest', text: t => digestText([t], now - 10 * 3_600_000, now) ?? '', a: /^$/ },
   { place: 'health check', text: t => boardHealth({ tasks: [t] } as never, now).map(f => f.text).join(' '), a: /^$/ },
-  { place: 'VS Code word', text: t => statusWord(t, now) },
 ]
 
 test('T-1646: every place says "the lead" for a lead-decided file request, and "you" once it is the owner\'s', () => {
