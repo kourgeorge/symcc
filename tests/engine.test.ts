@@ -31,6 +31,7 @@ import * as m_app_session_start from '../hooks/app/session-start'
 import * as m_app_settings_save from '../hooks/app/settings-save'
 import * as m_app_starts from '../hooks/app/starts'
 import * as m_app_state from '../hooks/app/state'
+import * as m_app_project_root from '../hooks/app/project-root'
 import * as m_app_store from '../hooks/app/store'
 import * as m_app_symcc from '../hooks/app/symcc'
 import * as m_app_tell from '../hooks/app/tell'
@@ -113,6 +114,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./app/settings-save', m_app_settings_save],
   ['./app/starts', m_app_starts],
   ['./app/state', m_app_state],
+  ['./app/project-root', m_app_project_root],
   ['./app/store', m_app_store],
   ['./app/symcc', m_app_symcc],
   ['./app/tell', m_app_tell],
