@@ -151,7 +151,6 @@ test('T-1655: an out-of-time "more time" line written during a try never makes t
       h(600, 'created', 'created by the owner'),
       { ...h(570, 'out-of-time', 'try 1: over its time limit; asked you for more time'), to: 'waiting for you (more time)' } as SymccTimelineEntry,
       ...(answered ? [{ ...h(565, 'stage', 'try 1: you added time'), to: 'worker' } as SymccTimelineEntry] : []),
-      stage(560, 1, 'prep started'),
       stage(550, 1, 'checker started'),
       h(540, 'merged', 'try 1: x → merged into main (z2)'),
     ] })
