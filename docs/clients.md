@@ -238,6 +238,20 @@ unchanged.
   `replaced`, `added` or `off`. Remove asks inline, with no box: the question, a `Yes, remove` button and a `Cancel`
   link on one line.
 
+## Use symcc as an MCP server
+
+New (T-1679). `hosts/node/mcp.ts` serves symcc's lead tools over MCP (stdio), so Codex or any MCP client can be the lead. It runs the engine on the project while it is connected: tasks start, get checked and merge, and scouts run. Besides every lead tool (`board`, `add`, `settings`, ...) it has `guide` (the lead's guide; read it first) and `command` (a slash command, e.g. name `symcc-settings`, args `mode review`).
+
+    codex mcp add symcc -- bun <symcc>/hosts/node/mcp.ts --root <project>
+
+Other clients, in their JSON config:
+
+    {"mcpServers": {"symcc": {"command": "bun", "args": ["<symcc>/hosts/node/mcp.ts", "--root", "<project>"]}}}
+
+If another session already drives the board, the server still answers tools but starts no work, and says so in its instructions and on stderr. Optional: `--claude <bin>` and `--model <model>` for the workers. Logs go to stderr; stdout holds only MCP messages.
+
+What is missing: no wake-up. The lead is not told when a task finishes or needs an answer; it asks with the `board` tool. A lasting news log is the next step. Workers do not run in containers from here yet.
+
 ## Using symcc in OpenCode
 
 symcc also runs in [OpenCode](https://opencode.ai) 2.x (2.3 or newer). The older 1.x line has a different plugin system and is not supported (`opencode --version` tells you which one you have). This is a first version: the board, the lead, workers, scouts and the guard work; a few things are missing or differ from Claude Code (see [What differs from Claude Code](#what-differs-from-claude-code)). The Claude Code plugin is not changed by any of this, and both can be used on the same project.
