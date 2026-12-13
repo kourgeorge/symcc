@@ -122,7 +122,10 @@ async function main(): Promise<number> {
     } catch {
       return out({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } })
     }
-    chain = chain.then(() => handle(msg))
+    if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) {
+      return out({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid request' } })
+    }
+    chain = chain.then(() => handle(msg)).catch(err => console.error(`symcc mcp: ${(err as Error).message}`))
   }
   const ended = new Promise<string>(resolve => {
     stdin.setEncoding('utf8')

@@ -63,6 +63,11 @@ test('T-1679: the MCP server lists and runs the lead tools, and its engine runs 
 
       const bad = await rpc('tools/call', { name: 'no_such_tool', arguments: {} })
       expect(bad.error.message).toContain('no_such_tool')
+
+      // a line that is JSON but not an object gets an error, and the server keeps answering
+      child.stdin.write('null\n')
+      expect(Object.keys((await rpc('ping')).result ?? { x: 1 }).length).toBe(0)
+      expect(raw).toContain('-32600')
     } finally {
       child.stdin.end()
       await new Promise<void>(r => child.on('close', () => r()))
