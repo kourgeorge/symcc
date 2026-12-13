@@ -1,7 +1,7 @@
-import { type Board, boardHealth, healthText, newFindings } from '../board'
+import { type Board, type BoardTask, parseBoard, boardHealth, healthText, newFindings, modeOf, leadWaitWhat, leadWaitConsider } from '../board'
 import { S, onHere } from './state'
 import type { Host } from '../host'
-import { path } from './store'
+import { readWhole, path } from './store'
 import { tellLead } from './tell'
 
 // ---------------- the board health check ----------------
@@ -22,4 +22,16 @@ export async function checkHealth($: Host, b: Board, nowMs = Date.now()) {
   for (const k of r.told) S.healthTold.add(k)
   if (changed) await $.fs.write(toldFile(), JSON.stringify([...r.told])).catch(() => undefined)
   if (r.fresh.length) tellLead($, healthText(r.fresh))
+}
+
+/** T-1659: a new session that drives the board tells the lead once about the waits it must decide (a file request, a checker stop) left from before. */
+export async function tellLeadWaits($: Host) {
+  if (!S.driving) return
+  // read quietly: a board that can't be read is already said by the other loads, not a second time here
+  const text = await readWhole($, path(S.N.boardFile), true).catch(() => null)
+  const b = parseBoard(typeof text === 'string' ? text : null)
+  if (!onHere(b) || modeOf(b) !== 'auto') return
+  const waits = b.tasks.filter(t => t.status === 'waiting' && (t as BoardTask).ask?.for_lead) as BoardTask[]
+  if (!waits.length) return
+  tellLead($, `[${S.N.name} health check] Waiting for you to decide:\n${waits.map(t => `- ${leadWaitWhat(t)}. Consider: ${leadWaitConsider(t)}.`).join('\n')}`)
 }
