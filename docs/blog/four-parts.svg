@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 480" role="img" aria-label="The four parts of symcc. You talk with the leader, in both directions. Inside the host, the leader changes the board only through symcc's tools, and the engine sends the leader news. The engine starts the agents, workers, the checker and scouts, each in its own folder and inside its rules, and they report back. The host wraps all of them and gives the engine files, git, timers, a screen, a way to run agents and a way to reach the leader.">
+<title>The four parts: the engine, the leader, the host and the agents</title>
+<defs>
+<marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8z" fill="#8b9bb4"/></marker>
+</defs>
+<style>
+text { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #f0f0f0; font-size: 15px; }
+.t { font-size: 16px; font-weight: 700; }
+.s { fill: #d2d8dd; }
+.lt { font-size: 16px; font-weight: 700; fill: #7fd1b9; }
+.g { font-size: 14px; fill: #9aa1ab; }
+.y { font-size: 14px; font-weight: 700; fill: #7fd1b9; }
+.lane { fill: #25272b; stroke: #34373d; stroke-width: 1.5; }
+.b { fill: #1b2b2a; stroke: #1f7a66; stroke-width: 1.5; }
+.l { fill: none; stroke: #8b9bb4; stroke-width: 1.8; }
+</style>
+<rect x="1" y="1" width="738" height="478" rx="20" fill="#1e1f22" stroke="#2f3237" stroke-width="2"/>
+
+<!-- you, outside the host -->
+<rect class="b" x="40" y="24" width="180" height="70" rx="12"/>
+<text x="130" y="54" text-anchor="middle" class="t">You</text>
+<text x="130" y="76" text-anchor="middle" class="s">set the direction</text>
+
+<!-- the host, around the rest -->
+<rect class="lane" x="20" y="128" width="700" height="332" rx="14"/>
+<text x="36" y="158"><tspan class="lt">The host</tspan><tspan class="g" dx="12">Claude Code, OpenCode, Copilot CLI, VS Code/Cursor, Node</tspan></text>
+
+<!-- you <-> leader -->
+<path class="l" d="M130 96 L130 194" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="142" y="140" class="y">talk</text>
+
+<!-- leader -->
+<rect class="b" x="40" y="196" width="180" height="120" rx="12"/>
+<text x="130" y="228" text-anchor="middle" class="t">The leader</text>
+<text x="130" y="252" text-anchor="middle" class="s">plans, decides,</text>
+<text x="130" y="274" text-anchor="middle" class="s">talks to you</text>
+<text x="130" y="298" text-anchor="middle" class="g">any capable agent</text>
+
+<!-- engine -->
+<rect class="b" x="290" y="196" width="180" height="120" rx="12"/>
+<text x="380" y="228" text-anchor="middle" class="t">The engine</text>
+<text x="380" y="252" text-anchor="middle" class="s">board, rules,</text>
+<text x="380" y="274" text-anchor="middle" class="s">merges, memory</text>
+<text x="380" y="298" text-anchor="middle" class="g">state in .symcc/</text>
+
+<!-- agents -->
+<rect class="b" x="540" y="196" width="164" height="120" rx="12"/>
+<text x="622" y="228" text-anchor="middle" class="t">The agents</text>
+<text x="622" y="252" text-anchor="middle" class="s">workers, checker,</text>
+<text x="622" y="274" text-anchor="middle" class="s">scouts</text>
+<text x="622" y="298" text-anchor="middle" class="g">own folder each</text>
+
+<!-- leader <-> engine -->
+<path class="l" d="M222 236 L287 236" marker-end="url(#a)"/>
+<text x="255" y="226" text-anchor="middle" class="y">tools</text>
+<path class="l" d="M288 280 L223 280" marker-end="url(#a)"/>
+<text x="255" y="302" text-anchor="middle" class="y">news</text>
+
+<!-- engine <-> agents -->
+<path class="l" d="M472 236 L537 236" marker-end="url(#a)"/>
+<text x="505" y="226" text-anchor="middle" class="y">starts</text>
+<path class="l" d="M538 280 L473 280" marker-end="url(#a)"/>
+<text x="505" y="302" text-anchor="middle" class="y">reports</text>
+
+<!-- what the host gives -->
+<rect x="40" y="350" width="664" height="90" rx="12" fill="none" stroke="#34373d" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="372" y="384" text-anchor="middle" class="s">The host gives: files, git, timers, a screen,</text>
+<text x="372" y="408" text-anchor="middle" class="s">a way to run agents, and a way to reach the leader (lead.send)</text>
+<text x="372" y="430" text-anchor="middle" class="g">and says how the leader is woken: now, or at its next turn</text>
+</svg>
