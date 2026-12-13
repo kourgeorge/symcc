@@ -144,6 +144,22 @@ test('T-1655: a line whose "to" is "waiting for you" is owner time whatever its 
   }
 })
 
+test('T-1655: an out-of-time "more time" line written during a try never makes the time after the try the owner\'s', () => {
+  const m = (x: number) => x * MIN
+  for (const answered of [false, true]) {
+    const t = task('T-14', { runs: [{ started: at(595), ended: at(560) }], timeline: [
+      h(600, 'created', 'created by the owner'),
+      { ...h(570, 'out-of-time', 'try 1: over its time limit; asked you for more time'), to: 'waiting for you (more time)' } as SymccTimelineEntry,
+      ...(answered ? [{ ...h(565, 'stage', 'try 1: you added time'), to: 'worker' } as SymccTimelineEntry] : []),
+      stage(560, 1, 'prep started'),
+      stage(550, 1, 'checker started'),
+      h(540, 'merged', 'try 1: x → merged into main (z2)'),
+    ] })
+    const ms = taskStages(t, () => undefined)!.ms
+    expect(`answered ${answered}: owner ${ms.owner / MIN}, work ${ms.work / MIN}`).toBe(`answered ${answered}: owner 0, work 35`)
+  }
+})
+
 test('stats stages: sums and averages per stage; active + waiting add up to the lifetime; lacking tasks counted', () => {
   const ts = board()
   const f = stageFigures(ts, doneAt(ts))

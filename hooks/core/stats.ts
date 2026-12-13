@@ -171,6 +171,8 @@ function toStage(e: SymccTimelineEntry & TimelineWho): Stage | null {
 function entryStage(e: SymccTimelineEntry): Stage | 'end' | null {
   // T-1646: a wait for the lead (a file request in mode auto) is not the owner's time: it counts as waiting to start
   if (((e as TimelineWho).to ?? '').startsWith('waiting for the lead')) return 'free'
+  // T-1655: "more time?" is asked while the worker still runs (that time is work), so the line changes no stage
+  if (e.kind === 'out-of-time') return null
   // T-1655: a line that says "waiting for you" is the owner's time, whatever its kind (e.g. checker-problems)
   if (((e as TimelineWho).to ?? '').startsWith('waiting for you')) return 'owner'
   return entryStageByKind(e) ?? toStage(e)
