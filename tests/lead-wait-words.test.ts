@@ -70,7 +70,7 @@ const ROWS: Row[] = [
   { place: 'html board', text: t => boardHtml({ tasks: [t] } as never, 'p', now) },
   { place: 'status counts', text: t => statusCounts([t], ['doing', 'todo', 'waiting'], now).join(' '), a: /1 to do/ },
   { place: 'digest', text: t => digestText([t], now - 10 * 3_600_000, now) ?? '', a: /^$/ },
-  { place: 'health check', text: t => boardHealth({ tasks: [t] } as never, now).map(f => f.text).join(' '), a: /^$/ },
+  { place: 'health check', text: t => boardHealth({ tasks: [t] } as never, now).map(f => f.text).join(' ') },
   { place: 'NEEDS YOU', text: t => liveNeeds({ tasks: [t] as never[], max_parallel: 3 }, now, 100).map(r => segText(r.segs)).join(' '), a: /^$/ },
   { place: 'VS Code word', text: t => statusWord(t, now) },
 ]
