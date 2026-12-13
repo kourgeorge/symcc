@@ -14,6 +14,7 @@ import { TEST_OUTPUT_CHARS } from './test-output'
 import { buildPrompt, checkerRetryText } from './prompt-sections'
 import { CHECKER_MARK, isCheckerOutput } from './checker-mark'
 import { splitLearned } from './org-mem'
+import { oneLine } from './commits'
 
 export { CHECKER_ROLE, CHECKER_MARK, isCheckerOutput }
 
@@ -243,11 +244,6 @@ export function problemsBlockLines(report: string, max = CHECKER_PROBLEMS_MAX): 
 export const checkerEntry = (tryLabel: string, v: CheckerVerdict | null, why = '', tryNo = 0, who: { agent?: string; report?: string } = {}): TimelineAdd => {
   const problems = v && 'report' in v ? checkerProblems(v.report) : []
   return [!v ? 'checker' : 'report' in v ? 'checker-problems' : 'checker-ok', checkerLine(tryLabel, v, why), { try: tryNo, ...(problems.length ? { problems } : {}), ...(who.agent ? { agent: who.agent } : {}), ...(who.report ? { report: who.report } : {}) }]
-}
-
-const oneLine = (s: string, max: number) => {
-  const t = s.replace(/\s+/g, ' ').trim()
-  return t.length > max ? `${t.slice(0, max - 1)}…` : t
 }
 
 /** T-996: the checker sends a task back this many times; the next send-back stops and asks the owner. */

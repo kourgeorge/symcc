@@ -17,7 +17,7 @@ import { tellLead, noteForLead } from './tell'
 import { sayDone, sayNeedsYou } from './voice'
 import { answerTail, optionsVia, popupTied, form, formTail } from './questions'
 import { keepSuggestions } from './org-mem'
-import { plural } from '../core/text'
+import { ellipsis, plural } from '../core/text'
 import { reportPart } from '../core/scouts'
 import { reportBlock } from '../core/reports'
 import { type TurnEnd, stopAsked, offAsked, startNext } from './limits'
@@ -480,7 +480,7 @@ export const ANSWERED_LATE_NOTE = 'answered (time ran out); waiting for you to r
  */
 async function answered(host: Host, t: SymccTask, answer: string, summary: string, limit?: number, agentId?: string) {
   const text = answer.trim() || '(no answer)'
-  const kept = text.length > ANSWER_MAX_CHARS ? `${text.slice(0, ANSWER_MAX_CHARS - 1)}…` : text
+  const kept = ellipsis(text, ANSWER_MAX_CHARS)
   const late = limit !== undefined
   // An errand ends done on its own (nothing for the owner to read first): same end as the owner's Done on an investigation.
   const errand = workflowOf(t).end === 'done'

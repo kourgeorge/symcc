@@ -10,7 +10,7 @@
 // T-619, T-687, T-718: the owner sees the notes on a page opened from the Live tab's Organizational memory section (orgMemNotes; the
 // section's newest notes and topic counts: orgMemNewest, orgMemTopicCounts, drawn by core/live.ts's liveOrgMem) and may delete one there (deleteOrgMemNote).
 import type { KeyHint } from './panel'
-import { plural } from './text'
+import { ellipsis, plural } from './text'
 
 /** The file's name inside symcc's data folder (e.g. .symcc/org-mem.md). */
 export const ORG_MEM_FILE_NAME = 'org-mem.md'
@@ -172,7 +172,7 @@ export function cleanLearned(lines: readonly string[]): string[] {
     const s = raw.replace(/\s+/g, ' ').trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, '').trim()
     if (!s || NOTHING.test(s) || looksSecret(s)) continue
     const max = CHECKLIST_EDIT.test(s) ? CHECKLIST_LINE_CHARS : LEARNED_LINE_CHARS
-    out.push(s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s)
+    out.push(ellipsis(s, max))
     if (out.length >= LEARNED_MAX) break
   }
   return out
@@ -459,7 +459,7 @@ export function orgMemForProjects(guide: string | null | undefined, all: readonl
  * file can't flood the prompt). `file`: where it is, named in the heading. '' when org-mem is missing or empty.
  */
 export function orgMemSection(guide: string | null | undefined, file: string): string {
-  const lines = orgMemLines(guide).slice(-ORG_MEM_MAX_LINES).map(l => (l.length > 400 ? `${l.slice(0, 399)}…` : l))
+  const lines = orgMemLines(guide).slice(-ORG_MEM_MAX_LINES).map(l => ellipsis(l, 400))
   if (!lines.length) return ''
   return `\nOrganizational memory (org-mem): notes earlier agents left about this project (from ${file}; they may be out of date):\n${lines.join('\n')}\n`
 }

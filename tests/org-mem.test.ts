@@ -379,3 +379,10 @@ test('T-1499: the debrief and the report ask for checklist suggestions; such a l
   expect(long.length).toBeGreaterThan(LEARNED_LINE_CHARS)
   expect(addSuggestions(undefined, `Learned:\n- ${long}`)).toEqual([long])
 })
+
+test('T-1678: a hand-edited org-mem line over 400 characters is cut to 400 with "…", and a cut on a space drops the space', () => {
+  const line = `- ${D} [tests] ${'x'.repeat(377)} yyyyyyyyyyyyyyyyyy`
+  const shown = orgMemSection(`${line}\n`, '.symcc/org-mem.md').split('\n').find(l => l.startsWith(`- ${D}`)) ?? ''
+  expect(shown.length).toBeLessThan(400)
+  expect(shown.endsWith('x…')).toBe(true)
+})

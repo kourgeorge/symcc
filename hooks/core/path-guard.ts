@@ -1,6 +1,7 @@
 // The folder guards: where an edit would write (editOutsideFolder, blockedEdit), the one text rule for a Bash command
 // (bashOutsideFolder), the scratch folder, and the texts an agent reads when a call is refused or a guard failed.
 import { outOfScope } from './task'
+import { ellipsis } from './text'
 
 /** The path an edit would write (as the host tells it, see FileTouch in host.ts), trimmed; undefined for none or an empty one. */
 export function editTarget(path: string | undefined): string | undefined {
@@ -266,7 +267,7 @@ export function guardReason(kind: string | undefined, message?: string): string 
   // eslint-disable-next-line no-control-regex
   const msg = typeof message === 'string' ? message.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : ''
   const text = msg ? `${head} (${msg})` : head
-  return text.length > GUARD_REASON_MAX_CHARS ? `${text.slice(0, GUARD_REASON_MAX_CHARS - 1)}…` : text
+  return ellipsis(text, GUARD_REASON_MAX_CHARS)
 }
 
 /** What one of symcc's own agents reads when a guard hook failed on its call, so the call was refused. */
