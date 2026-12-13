@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { runDaemon, daemonArgs, daemonRoot, startupError } from '../daemon'
+import { createServer, type ServerResponse } from 'node:http'
+import { runDaemon, daemonArgs, daemonRoot, startupError, directLead, keyVariable } from '../daemon'
+import { scrubbed } from '../models-config'
 import { fakeSdk, until, type Turn } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -198,3 +200,117 @@ test('daemonArgs: a wrong --agents is a one-line error', () => {
   expect(daemonArgs(['--agents', 'Copilot', '--root', '/x']).lead).toBe('copilot')
   expect(fails(['--worker-agents', 'x'])).toBe('--worker-agents is one of cursor, copilot, not x')
 })
+
+// --agents direct (T-1685): the lead on a fake OpenAI-compatible server
+const KEY = 'sk-secret-key-12345'
+
+type Wire = { messages: { role: string; content?: string | null }[] }
+
+async function fakeServer() {
+  const requests: { auth: string | undefined; body: Wire }[] = []
+  const sse = (res: ServerResponse, delta: unknown) => {
+    res.write(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`)
+    res.write('data: [DONE]\n\n')
+    res.end()
+  }
+  const server = createServer((req, res) => {
+    let raw = ''
+    req.on('data', c => (raw += c))
+    req.on('end', () => {
+      const body = JSON.parse(raw) as Wire
+      requests.push({ auth: req.headers.authorization, body })
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      const last = body.messages.at(-1)!
+      const text = last.content ?? ''
+      if (last.role === 'tool') return sse(res, { content: 'Added it.' })
+      if (text.endsWith('please add a hello task')) {
+        const args = JSON.stringify({ title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+        return sse(res, { tool_calls: [{ index: 0, id: 'c1', function: { name: 'add', arguments: args } }] })
+      }
+      if (text.endsWith('hi lead')) return sse(res, { content: `Hello owner. (key ${KEY})` })
+      sse(res, { content: 'Noted the news.' })
+    })
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  const port = (server.address() as { port: number }).port
+  return { requests, port, close: () => void server.close() }
+}
+
+async function providersFile(dir: string, port: number): Promise<string> {
+  const file = `${dir}/providers.json`
+  await writeFile(file, JSON.stringify([{ id: 'local', name: 'Local', type: 'openai', baseUrl: `http://127.0.0.1:${port}/v1`, models: [{ id: 'm1' }] }]))
+  return file
+}
+
+test('--agents direct: a lead turn on a fake OpenAI server, board news wakes it, the key is never printed', async () => {
+  const repo = await scratchRepo()
+  const srv = await fakeServer()
+  try {
+    const file = await providersFile(repo, srv.port)
+    const { sdk, key } = directLead({ providers: file, 'lead-model': 'local/m1' }, repo, { SYMCC_KEY_LOCAL: KEY })
+    expect(key).toBe(KEY)
+    const worker = fakeSdk(async t => {
+      if (isWorker(t) && t.mode !== 'plan') {
+        await t.agent.tools.ask_owner!.execute({ question: 'Which greeting should hello.txt hold?' })
+        return { status: 'finished', result: 'I asked.' }
+      }
+      return { status: 'finished', result: 'none' }
+    })
+    const input = new PassThrough()
+    let printed = ''
+    const done = runDaemon({
+      sdk, input, output: { write: t => void (printed += t) }, root: repo, pluginRoot: PLUGIN_ROOT, sessionId: 'daemon-test',
+      leadModel: 'local/m1', workerAgents: 'copilot', sdkFor: () => worker, scrub: t => scrubbed(t, [key!]),
+    })
+    const send = (l: string) => void input.write(`${l}\n`)
+    send('/symcc-init')
+    await until(() => printed.includes('symcc is on'), 30_000, 'init answer')
+    send('hi lead')
+    await until(() => printed.includes('lead> Hello owner.'), 30_000, 'the lead answer')
+    expect(srv.requests.length > 0).toBe(true)
+    expect(srv.requests.every(r => r.auth === `Bearer ${KEY}`)).toBe(true)
+    const noted = () => printed.split('lead> Noted the news.').length
+    const before = noted()
+    send('please add a hello task')
+    await until(() => printed.includes('lead> Added it.'), 30_000, 'the lead added a task')
+    await until(() => noted() > before, 60_000, 'the lead woken by news')
+    await until(() => printed.includes('T-1 needs you: '), 60_000, 'the needs-you line')
+    send('/quit')
+    expect(await done).toBe(0)
+    expect(printed.includes(KEY)).toBe(false)
+    expect(printed.includes('[key]')).toBe(true)
+  } finally {
+    srv.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 180_000)
+
+test('--agents direct: refused without --worker-agents, with an unknown provider or model, and the key rule', async () => {
+  const dir = await mkdtemp('/tmp/symcc-direct-')
+  try {
+    const file = await providersFile(dir, 1234)
+    const fails = (f: () => unknown) => {
+      try {
+        f()
+        return 'no error'
+      } catch (e) {
+        return (e as Error).message
+      }
+    }
+    expect(fails(() => daemonArgs(['--agents', 'direct', '--lead-model', 'local/m1']))).toBe('--agents direct needs --worker-agents cursor or copilot (workers must edit files)')
+    expect(daemonArgs(['--agents', 'direct', '--worker-agents', 'cursor', '--providers', file]).lead).toBe('direct')
+    expect(fails(() => directLead({ providers: file, 'lead-model': 'local/nope' }, dir, {}))).toBe('--lead-model: provider local has no model nope (one of m1)')
+    expect(fails(() => directLead({ providers: file, 'lead-model': 'x/m1' }, dir, {}))).toBe('--lead-model: no provider for x/m1 (providers: local)')
+    expect(fails(() => directLead({ 'lead-model': 'local/m1' }, dir, {})).includes('needs --providers')).toBe(true)
+    // no key needed (Ollama); OPENAI_API_KEY is the fallback for type openai; SYMCC_KEY_<ID> wins
+    expect(directLead({ providers: file, 'lead-model': 'local/m1' }, dir, {}).key).toBe(undefined)
+    expect(directLead({ providers: file, 'lead-model': 'local/m1' }, dir, { OPENAI_API_KEY: 'a' }).key).toBe('a')
+    expect(directLead({ providers: file, 'lead-model': 'local/m1' }, dir, { OPENAI_API_KEY: 'a', SYMCC_KEY_LOCAL: 'b' }).key).toBe('b')
+    expect(keyVariable('my-ollama')).toBe('SYMCC_KEY_MY_OLLAMA')
+    // the real command line: one line, exit 1
+    const run = await runCommand(['bun', resolve(PLUGIN_ROOT, 'hosts/vscode/daemon.ts'), '--root', dir, '--agents', 'direct', '--providers', file, '--lead-model', 'local/m1'], { cwd: dir })
+    expect(run.stderr.trim()).toBe('symcc: --agents direct needs --worker-agents cursor or copilot (workers must edit files)')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 60_000)

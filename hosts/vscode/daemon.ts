@@ -1,10 +1,11 @@
 // daemon: symcc's own lead and engine with no editor, driven by lines in and out (T-1664). Meant for tmux, reached from
-// the phone over SSH:  bun hosts/vscode/daemon.ts --root <project> [--agents cursor|copilot] [--worker-agents ...]
+// the phone over SSH:  bun hosts/vscode/daemon.ts --root <project> [--agents cursor|copilot|direct] [--worker-agents ...]
 //   [--lead-model <m>] [--worker-model <m>] [--sandbox on]
 // A line goes to the lead, "/<command> [args]" runs a slash command (e.g. /symcc, /symcc-init), "/quit" ends.
 // It prints the lead's answers, errors and toasts, and one "T-n needs you: <title>" line when a task starts to need you.
 // It is not part of the editor build (scripts/build-editor.sh) and no other file imports it.
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
+import { lstat, readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -15,7 +16,10 @@ import { cursorSdk } from './sdk'
 import { copilotSdk } from './copilot'
 import { copilotGuard, cursorGuard } from './guard'
 import { SDK_KEYS, noSandboxHere, noSandboxHereText, sandboxSetting } from './sandboxes'
-import { afterModels, modelsStore } from './models-config'
+import { afterModels, modelsStore, scrubbed } from './models-config'
+import { directSdk } from './direct'
+import { DIRECT_TOOL_DEFS, runDirectTool } from './direct-tools'
+import { modelOf, providersFrom } from './providers'
 import { OWN_NO_CLI, routedSdk } from './sdk-router'
 import type { LeadEvent } from './lead'
 import type { Sdk } from './sdk'
@@ -23,6 +27,8 @@ import type { PanelView } from './protocol'
 import { S } from '../../hooks/engine'
 
 const AGENT_IDS = ['cursor', 'copilot']
+/** --agents also takes "direct": symcc's own lead on an OpenAI-compatible provider (its workers are cursor or copilot) */
+const LEAD_IDS = [...AGENT_IDS, 'direct']
 
 export type DaemonOptions = {
   sdk: Sdk
@@ -153,7 +159,7 @@ function sdkFor(agents: string, models: ReturnType<typeof modelsStore>): Sdk {
 }
 
 /** The options the daemon reads; any other --name is refused. */
-export const DAEMON_OPTIONS = ['root', 'agents', 'worker-agents', 'lead-model', 'worker-model', 'sandbox', 'sandbox-writable']
+export const DAEMON_OPTIONS = ['root', 'agents', 'worker-agents', 'lead-model', 'worker-model', 'providers', 'sandbox', 'sandbox-writable']
 
 /** The command line as options; throws a one-line message for a wrong word or a wrong agents id. */
 export function daemonArgs(argv: string[]): { opts: Record<string, string>; lead: string; worker: string | undefined } {
@@ -167,10 +173,70 @@ export function daemonArgs(argv: string[]): { opts: Record<string, string>; lead
     opts[a.slice(2)] = v
   }
   const lead = (opts.agents ?? 'cursor').trim().toLowerCase()
-  if (!AGENT_IDS.includes(lead)) throw new Error(`--agents is one of ${AGENT_IDS.join(', ')}, not ${lead}`)
+  if (!LEAD_IDS.includes(lead)) throw new Error(`--agents is one of ${AGENT_IDS.join(', ')}, not ${lead}`)
   const worker = opts['worker-agents']?.trim().toLowerCase() || undefined
   if (worker && !AGENT_IDS.includes(worker)) throw new Error(`--worker-agents is one of ${AGENT_IDS.join(', ')}, not ${worker}`)
+  if (lead === 'direct' && !worker) throw new Error('--agents direct needs --worker-agents cursor or copilot (workers must edit files)')
   return { opts, lead, worker }
+}
+
+/** The environment variable a provider's key is read from: SYMCC_KEY_<PROVIDER ID> (upper case, "-" as "_"); type openai also takes OPENAI_API_KEY. */
+export const keyVariable = (id: string): string => `SYMCC_KEY_${id.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
+
+/** What the direct lead's read-only tools read the project with (plain Node files). */
+const nodeFs = {
+  read: (p: string) => readFile(p, 'utf8'),
+  stat: async (p: string, options?: { resolve: boolean }) => {
+    const l = await lstat(p)
+    const st = await stat(p).catch(() => l)
+    return { kind: st.isDirectory() ? ('dir' as const) : st.isFile() ? ('file' as const) : ('other' as const), size: st.size, mtimeMs: st.mtimeMs, isLink: l.isSymbolicLink(), ...(options?.resolve ? { realPath: await realpath(p) } : {}) }
+  },
+  list: async (p: string) =>
+    Promise.all(
+      (await readdir(p)).map(async name => {
+        const l = await lstat(`${p}/${name}`)
+        const st = await stat(`${p}/${name}`).catch(() => l)
+        return { name, kind: st.isDirectory() ? ('dir' as const) : st.isFile() ? ('file' as const) : ('other' as const), size: st.size, mtimeMs: st.mtimeMs, isLink: l.isSymbolicLink() }
+      }),
+    ),
+}
+
+/**
+ * The lead for --agents direct: the provider and model --lead-model names (from the --providers file, a symcc.providers
+ * list with no keys) on directSdk, with symcc's tools and the read-only ones. The key comes from the environment only.
+ * Throws a one-line message for a missing option, a file that can't be read, or an unknown provider or model.
+ */
+export function directLead(opts: Record<string, string>, root: string, env: Record<string, string | undefined>, fetchFn?: typeof fetch): { sdk: Sdk; key: string | undefined } {
+  const file = opts.providers
+  const pick = opts['lead-model']
+  if (!file) throw new Error('--agents direct needs --providers <file> (a JSON list like symcc.providers, with no keys)')
+  if (!pick) throw new Error('--agents direct needs --lead-model <provider id>/<model id>')
+  let raw: unknown
+  try {
+    raw = JSON.parse(readFileSync(resolve(file), 'utf8'))
+  } catch (e) {
+    throw new Error(`--providers ${file} can't be read as JSON: ${(e as Error).name === 'SyntaxError' ? 'not valid JSON' : 'no such file'}`)
+  }
+  const { providers } = providersFrom(raw)
+  const found = modelOf(pick, providers)
+  if (!found) {
+    const prov = providers.find(p => pick.startsWith(`${p.id}/`))
+    throw new Error(prov ? `--lead-model: provider ${prov.id} has no model ${pick.slice(prov.id.length + 1)} (one of ${prov.models.map(m => m.id).join(', ')})` : `--lead-model: no provider for ${pick} (providers: ${providers.map(p => p.id).join(', ') || 'none'})`)
+  }
+  const { provider } = found
+  if (provider.type !== 'openai') throw new Error(`--lead-model: provider ${provider.id} is type ${provider.type}; --agents direct needs an OpenAI-compatible one (type openai)`)
+  const key = env[keyVariable(provider.id)]?.trim() || (provider.type === 'openai' ? env.OPENAI_API_KEY?.trim() : undefined) || undefined
+  const inner = directSdk(provider, pick, { ...(key ? { key } : {}), ...(fetchFn ? { fetch: fetchFn } : {}) })
+  const sdk: Sdk = {
+    ...inner,
+    async create(a) {
+      const read = Object.fromEntries(
+        DIRECT_TOOL_DEFS.map(d => [d.name, { description: d.description, inputSchema: d.inputSchema, execute: async (input: Record<string, unknown>) => (await runDirectTool(nodeFs, root, d.name, input))?.text ?? '' }]),
+      )
+      return inner.create({ ...a, tools: { ...a.tools, ...read } })
+    },
+  }
+  return { sdk, key }
 }
 
 /** A startup error as it is printed: one line, or the stack when SYMCC_DEBUG is set. */
@@ -201,9 +267,11 @@ async function main(): Promise<number> {
     if (!sdks.has(clean)) sdks.set(clean, afterModels(sdkFor(clean, models), models.ready))
     return sdks.get(clean)
   }
-  const sdk = resolveSdk(lead)
+  const direct = lead === 'direct' ? directLead(opts, root, process.env) : undefined
+  const sdk = direct ? direct.sdk : resolveSdk(lead)
   if (!sdk) throw new Error(`--agents is one of ${AGENT_IDS.join(', ')}, not ${lead}`)
-  const debug = process.env.SYMCC_DEBUG ? (line: string) => void process.stderr.write(`[symcc] ${models.scrub(line)}\n`) : undefined
+  const scrub = direct?.key ? (t: string) => scrubbed(models.scrub(t), [direct.key!]) : models.scrub
+  const debug = process.env.SYMCC_DEBUG ? (line: string) => void process.stderr.write(`[symcc] ${scrub(line)}\n`) : undefined
   // a signal ends the input, so the daemon closes its session the same way /quit does
   const input = new PassThrough()
   process.stdin.pipe(input)
@@ -219,7 +287,7 @@ async function main(): Promise<number> {
     ...(opts['worker-model'] ? { workerModel: opts['worker-model'] } : {}),
     ...(opts.sandbox ? { sandbox: opts.sandbox } : {}),
     ...(opts['sandbox-writable'] ? { sandboxWritable: opts['sandbox-writable'] } : {}),
-    scrub: models.scrub,
+    scrub,
     ...(debug ? { log: debug } : {}),
   })
 }

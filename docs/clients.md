@@ -633,7 +633,7 @@ wakes by itself when the board has news. It prints the lead's answers, errors an
    ```
 
    Options (any other `--name` is refused with "unknown option"): `--root` (the project folder; one that isn't an existing folder is refused with "is not a folder"),
-   `--agents cursor|copilot`, `--worker-agents cursor|copilot` (other agents for the
+   `--agents cursor|copilot|direct`, `--providers` (with `direct`), `--worker-agents cursor|copilot` (other agents for the
    workers than the lead's; without it the workers use the lead's agents), `--lead-model`, `--worker-model`, `--sandbox on` (with
    `--sandbox-writable`). It prints a line like
    `symcc daemon on Cursor, project /Users/you/code/myproject. Type to the lead; /<command> [args], /quit.`
@@ -644,9 +644,32 @@ The daemon asks for no board panel, so `/symcc` prints the text board (no "Board
 another session already drives the board, it says so and ends, as `bun hosts/node/main.ts serve`
 does.
 
+#### Your own model as the leader
+
+`--agents direct` runs symcc's own lead on any OpenAI-compatible server (Ollama, LM Studio, vLLM,
+OpenAI) with no Cursor or Copilot sign-in. The lead gets symcc's tools and three read-only ones
+(`read_file`, `list_dir`, `grep`, inside the project). The workers must edit files, so
+`--worker-agents cursor` (or `copilot`) is required; without it the daemon refuses to start.
+
+- `--providers <file>`: a JSON list in the shape of the extension's `symcc.providers` (id, type
+  `openai`, `baseUrl`, `models`), with **no keys** in it.
+- `--lead-model <provider id>/<model id>`: which one the lead uses. An unknown provider or model is
+  refused with one line.
+- Keys come from the environment only: `SYMCC_KEY_<PROVIDER ID>` (upper case, `-` as `_`, so
+  `my-ollama` is `SYMCC_KEY_MY_OLLAMA`), or for a provider of type `openai` also `OPENAI_API_KEY`.
+  A key is never printed. Ollama and other local servers need none.
+
+With Ollama:
+
+```sh
+ollama serve
+echo '[{"id":"ollama","type":"openai","baseUrl":"http://localhost:11434/v1","models":[{"id":"qwen3"}]}]' > providers.json
+bun hosts/vscode/daemon.ts --root <proj> --providers providers.json --agents direct --lead-model ollama/qwen3 --worker-agents cursor
+```
+
 What doesn't work yet in this mode:
 
-- Your own model providers (BYOK) don't work here: the extension sends them on symcc's input.
+- Your own model providers (BYOK) work only for the lead (`--agents direct`); the workers are Cursor's or Copilot's.
 - The workers are the SDK's agents (Cursor's or Copilot's), not Claude's.
 - Each board update wakes the lead, and each wake is a lead turn you pay for.
 - A Mac that goes to sleep pauses it all; nothing runs until it wakes.
