@@ -156,12 +156,25 @@ test('a refused tool call goes back to the model as a tool error and the tool do
 })
 
 test('too many tool rounds end the turn with an error', async () => {
-  const s = await server((_r, res) => sse(res, call('c', 'echo', '{}')))
+  let text = false
+  const s = await server((r, res) => {
+    // like OpenAI: a tool call with no answer after it is a 400
+    const ms = r.body.messages
+    const bad = ms.some((m, i) => m.role === 'assistant' && m.tool_calls?.length && ms[i + 1]?.role !== 'tool')
+    if (bad) {
+      res.writeHead(400)
+      res.end('tool_calls must be followed by tool messages')
+    } else sse(res, text ? say('ok') : call('c', 'echo', '{}'))
+  })
   try {
     const a = await directSdk(provider(s.url), 'qwen', { maxRounds: 2 }).create({ model: 'qwen', cwd: '/tmp', tools: echo, disallowedTools: [] })
     const r = await (await a.send('hi')).wait()
     expect(r.status).toBe('error')
     expect(String(r.error).includes('2 rounds')).toBe(true)
+    text = true
+    const r2 = await (await a.send('again')).wait()
+    expect(r2.status).toBe('finished')
+    expect(r2.result).toBe('ok')
   } finally {
     await s.close()
   }

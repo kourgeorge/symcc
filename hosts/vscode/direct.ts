@@ -70,12 +70,13 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
       if (!l.startsWith('data:')) return
       const d = l.slice(5).trim()
       if (!d || d === '[DONE]') return
-      let j: { choices?: { delta?: { content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } }
+      let j: { choices?: { delta?: { content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[]; error?: { message?: string }; usage?: { prompt_tokens?: number; completion_tokens?: number } }
       try {
         j = JSON.parse(d)
       } catch {
         return
       }
+      if (j.error) throw new Error(scrub(`HTTP 503 from ${provider.name}: ${short(String(j.error.message ?? 'error in the stream'), 300)}`))
       if (j.usage) out.usage = { inputTokens: j.usage.prompt_tokens ?? 0, outputTokens: j.usage.completion_tokens ?? 0 }
       const delta = j.choices?.[0]?.delta
       if (delta?.content) {
@@ -83,7 +84,10 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
         onText(delta.content)
       }
       for (const tc of delta?.tool_calls ?? []) {
-        const c = (calls[tc.index ?? 0] ??= { id: '', name: '', args: '' })
+        // a piece with no index but a new id starts a new call (some servers leave the index out)
+        let at = tc.index ?? Math.max(0, calls.length - 1)
+        if (tc.index === undefined && tc.id && calls[at]?.id && calls[at]?.id !== tc.id) at = calls.length
+        const c = (calls[at] ??= { id: '', name: '', args: '' })
         if (tc.id) c.id = tc.id
         if (tc.function?.name) c.name += tc.function.name
         if (tc.function?.arguments) c.args += tc.function.arguments
@@ -184,7 +188,7 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
               }
             } catch (err) {
               // a turn that ends early leaves no half-finished tool calls in the history
-              if (err instanceof Cancelled || signal.aborted) messages = repaired(messages, first)
+              messages = repaired(messages, first)
               throw err
             }
             return { status: 'finished', result: last, usage }
@@ -239,7 +243,10 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
 
 /** `messages` with the turn that began at `from` taken out when its tool calls are unanswered (a cancel cut it off). */
 function repaired(messages: Message[], from: number): Message[] {
-  const answered = new Set(messages.filter(m => m.role === 'tool').map(m => (m as { tool_call_id: string }).tool_call_id))
-  const open = messages.slice(from).some(m => m.role === 'assistant' && m.tool_calls?.some(c => !answered.has(c.id)))
+  const open = messages.some((m, i) => {
+    if (i < from || m.role !== 'assistant' || !m.tool_calls?.length) return false
+    const next = messages.slice(i + 1, i + 1 + m.tool_calls.length)
+    return next.length < m.tool_calls.length || next.some(n => n.role !== 'tool')
+  })
   return open ? messages.slice(0, from) : messages
 }
