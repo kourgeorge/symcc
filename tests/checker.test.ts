@@ -2123,6 +2123,11 @@ test("T-1657: in mode auto the lead's Keep fixing starts a new try with the chec
   expect(k.status).toBe('todo')
   expect(k.test_tries).toBe(0)
   expect(isCheckerOutput(k.test_output)).toBe(true)
+  expect(k.details).toContain("Lead's answer")
+  expect(k.details).not.toContain("Owner's answer")
+  const line = k.timeline.map(h => h.text).join('\n')
+  expect(line).toContain('the lead answered')
+  expect(line).not.toContain('you answered')
 })
 
 test('T-1575: two real checker send-backs keep kind checker-problems and their report; the second ends waiting for the owner', async () => {
