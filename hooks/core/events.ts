@@ -231,7 +231,7 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       const reason = byLead && !ownerPressed ?reason0.replace(/^you allowed the files/, 'the lead allowed the files') : reason0
       if (why === 'you approved' && reason.startsWith('you approved')) why = ''
       const noVerdict = c?.kind === 'checker'
-      const next = toW === 'to do' && fromW !== 'backlog' && c ? retryNext(after, t, b) : toW.includes('checker sent it back twice') ? `you pick ${(t.ask?.options ?? []).join(' / ')}` : noVerdict ? 'tests, then your review' : ''
+      const next = toW === 'to do' && fromW !== 'backlog' && c ? retryNext(after, t, b) : toW.includes('checker sent it back twice') ? (toW.startsWith('waiting for the lead') ? 'the lead decides' : `you pick ${(t.ask?.options ?? []).join(' / ')}`) : noVerdict ? 'tests, then your review' : ''
       // the try the change ends (a hand-over gives the number back, so the saved one is the try before)
       const tryNo = (fromW === 'to do' ? Number(t.attempts) : Number(b.attempts)) || 0
       const text = transitionLine({ try: tryNo, from: fromW, to, why: [why, reason].filter(Boolean).join('; '), role: roleOf(t), ...(next ? { next } : {}) })

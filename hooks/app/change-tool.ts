@@ -145,6 +145,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   if (str(a.answer)?.trim() && t.status === 'waiting' && isCheckerAsk(t.ask?.text)) {
     const pick = parseCheckerAnswer(str(a.answer)!)
     if (!pick) throw new Error(`Nothing changed: ${t.id} waits for one of ${CHECKER_ASK_OPTIONS.join(', ')}`)
+    if (t.ask?.for_lead && pick !== 'fix') throw new Error(`Nothing changed: only the owner decides Merge as is or Drop; use ${S.N.name} ask ${t.id} to hand it to them, or answer "Keep fixing"`)
     if (pick === 'merge') return moveStage($, t.id, 'tests')
     if (pick === 'drop') return dropTool($, t.id, { task: t.id, reason: 'dropped by the owner after two checker send-backs' })
   }

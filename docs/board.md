@@ -381,7 +381,7 @@ the lead's `✓ merged` update. Until the task is done (doing, failed, waiting, 
 view (`Done:` line) follows the same rule: `Work so far:` unless the task is done. An old task, or one
 whose report has no `Done:` line, shows neither.
 
-When the task waits for your answer (a question, a checker's Merge as is / Keep fixing / Drop, a file
+When the task waits for your answer (a question, a checker's Merge as is / Keep fixing / Drop (in mode auto the lead goes first), a file
 request, more time), its question box is the first thing under the header, above ▍Done and every other
 section, on every board. The number keys pick a choice as before.
 
@@ -521,6 +521,7 @@ words as bold headings with the same spacing):
   (`Q-n` and their text; a notice from the lead shows the same way with one **Got it** button, see
   "When the lead asks you something" in tasks.md), then the tasks that wait for you (a worker's question, a file request,
   more time), the tasks ready for review and the answered investigations to read. A file request
+  or a checker stop (sent back twice)
   is here only in mode review, or when the lead hands it to you with `symcc ask`; in mode auto it
   sits with the to-do tasks as "waiting for the lead". It is the same
   list as the band above the prompt and the board's NEEDS YOU. Enter (or a click) on a row opens
