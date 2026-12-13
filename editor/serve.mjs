@@ -46126,7 +46126,7 @@ function jsonMessageEncoder(codec) {
 function createMessageConnection(reader, writer, sessionInitializationContext) {
   let dispatch;
   let finishDrain;
-  let drained;
+  let drained2;
   let disposed = false;
   const callbacks = /* @__PURE__ */ new Map();
   const barrier = { jsonrpc: "2.0", method: "$/sdkDrain" };
@@ -46200,8 +46200,8 @@ function createMessageConnection(reader, writer, sessionInitializationContext) {
   });
   return Object.assign(connection, {
     drain: () => {
-      if (!drained) {
-        drained = new Promise((resolve22) => {
+      if (!drained2) {
+        drained2 = new Promise((resolve22) => {
           finishDrain = resolve22;
           if (disposed || !dispatch) {
             resolve22();
@@ -46210,7 +46210,7 @@ function createMessageConnection(reader, writer, sessionInitializationContext) {
           }
         });
       }
-      return drained;
+      return drained2;
     },
     fence: (reached) => {
       if (disposed || !dispatch) {
@@ -51079,7 +51079,8 @@ Put any throwaway script or note under .scratch/ in that folder (never commit it
 If you need a file, a here-document is fine only when its text has no git command and no path into the main project folder (build such words from pieces, like 'gi'+'t'). In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.
 Do NOT run git commands that change anything (commit, reset, checkout, switch, stash, rebase, merge, branch, tag, push...), not even in a throwaway repository: the branch must stay where the worker left it, and if you move it, it is put back. Read-only ones like git diff, git log, git show and git status are fine. A git command counts wherever a command starts (also after &&, ;, | or inside sh -c "...").
 Don't run long commands in the background. Run your own probes with the Bash tool's longest timeout (timeout: 600000); if one still gets moved to the background, wait for it (read its output until it finishes) before you answer: ending your turn ends your work, so never answer that you will continue later.`,
-  done: `End your answer with exactly one of these (only optional "Learned:" lines, when asked for below, may come after it):
+  done: `Before you answer, finish checking every changed file and every place the task names, and list every problem you found, not only the first.
+End your answer with exactly one of these (only optional "Learned:" lines, when asked for below, may come after it):
 - the single word OK on its own last line, when you found no real problem;
 - or one final block, exactly in this shape: a line that is only "Problems:", then one problem per line, each starting with "- ", nothing after the block:
 Problems:
@@ -51097,11 +51098,11 @@ var isCheckerOutput = (s) => typeof s === "string" && s.startsWith(CHECKER_MARK)
 
 // ../../hooks/core/lead-notes.ts
 var NOTE_START = /^Note \(lead(?:, ([^)]*))?\):\s*/;
-var ANSWER_START = /^(?:Owner's answer\b|Follow-up question \(owner\b)/;
-function withOwnerAnswer(details, answer, question) {
+var ANSWER_START = /^(?:(?:Owner|Lead)'s answer\b|Follow-up question \(owner\b)/;
+function withOwnerAnswer(details, answer, question, byLead = false) {
   return `${details.trimEnd()}
 
-Owner's answer${question ? ` to "${question}"` : ""}: ${answer}`;
+${byLead ? "Lead's" : "Owner's"} answer${question ? ` to "${question}"` : ""}: ${answer}`;
 }
 function splitLeadNotes(details) {
   const paras = String(details ?? "").split(/\n{2,}/);
@@ -52041,7 +52042,7 @@ function cleanAsk(v) {
     const places = gitPlacesOf(git2.places);
     if (places) a.git.places = places;
   }
-  if (r.for_lead === true && a.files?.length) a.for_lead = true;
+  if (r.for_lead === true && (a.files?.length || a.options?.length)) a.for_lead = true;
   if (typeof r.answer === "string") a.answer = r.answer;
   if (typeof r.answered_at === "string" && r.answered_at) a.answered_at = r.answered_at;
   const lead = r.lead;
@@ -52052,7 +52053,7 @@ function cleanAsk(v) {
   return a;
 }
 function makeAsk(by, text3, at3, extra = {}) {
-  return { by, text: text3, asked_at: at3, ...extra.for_lead && extra.files?.length ? { for_lead: true } : {}, ...extra.options?.length ? { options: [...extra.options] } : {}, ...extra.files?.length ? { files: [...extra.files] } : {}, ...extra.git ? { git: { ...extra.git, ...extra.git.places ? { places: [...extra.git.places] } : {} } } : {} };
+  return { by, text: text3, asked_at: at3, ...extra.for_lead && (extra.files?.length || extra.options?.length) ? { for_lead: true } : {}, ...extra.options?.length ? { options: [...extra.options] } : {}, ...extra.files?.length ? { files: [...extra.files] } : {}, ...extra.git ? { git: { ...extra.git, ...extra.git.places ? { places: [...extra.git.places] } : {} } } : {} };
 }
 var asksAllow = (a) => !!a?.files?.length || !!a?.git;
 var askText = (a) => a?.lead?.text || a?.text || "";
@@ -52624,7 +52625,9 @@ function cleanCommitFields(t) {
   }
   return out;
 }
-var statusWordOf = (t) => t.status === "waiting" && t.ask?.for_lead ? "waiting for the lead" : STATUS_WORD[t.status];
+var statusWordOf = (t) => waitsForLead(t) ? "waiting for the lead" : STATUS_WORD[t.status];
+var waitsForLead = (t) => t.status === "waiting" && !!t.ask?.for_lead;
+var leadWaits = (b) => b.tasks.filter(waitsForLead);
 var STATUS_WORD = { backlog: "backlog", review: "ready for review", waiting: "waiting for you", failed: "failed", doing: "doing", paused: "paused", todo: "to do", done: "done", dropped: "dropped" };
 
 // ../../hooks/core/org-mem.ts
@@ -53054,7 +53057,7 @@ function taskPhase(t, nowMs, _board, o = {}) {
 }
 function ownerWait(t) {
   const files = waitsForFiles(t);
-  const waitsFor = files ? "your-files" : t.status === "waiting" ? t.ask?.for_lead ? null : asksAllow(t.ask) ? "files" : "answer" : t.status === "review" ? "review" : t.status === "failed" ? "failed" : null;
+  const waitsFor = files ? "your-files" : t.status === "waiting" ? waitsForLead(t) ? null : asksAllow(t.ask) ? "files" : "answer" : t.status === "review" ? "review" : t.status === "failed" ? "failed" : null;
   return { waitsFor, approved: files && t.status === "review", ...waitsFor ? { since: t.updated_at } : {} };
 }
 
@@ -53133,7 +53136,7 @@ function ownedHere(t, me, live) {
   const s = t.live?.session;
   return !s || s === me || s !== live;
 }
-var FINISH_BEAT_MS = 3e4;
+var FINISH_BEAT_MS = 6e4;
 var FINISH_STALE_MS = 3 * 6e4;
 var TEST_TIMEOUT_MS = DEFAULT_TEST_MINUTES * 6e4;
 var testTimeoutMs = (b) => testMinutesOf(b) * 6e4;
@@ -56954,14 +56957,21 @@ function serial(b) {
   }
   return out;
 }
+var leadWaitWhat = (t) => {
+  const a = t.ask;
+  return a?.files?.length ? `${t.id} waits for the lead's decision on files (${a.files.join(", ")})` : `${t.id} waits for the lead's decision (the checker sent it back twice)`;
+};
+var leadWaitConsider = (t) => t.ask?.files?.length ? `change ${t.id} with the wider files, narrow it, drop it, or ask the owner (ask ${t.id})` : `change ${t.id} and answer "Keep fixing", or ask the owner (ask ${t.id}) to merge it as is or drop it`;
 function owner(b, nowMs) {
-  return b.tasks.filter((t) => (t.status === "waiting" || t.status === "review") && !t.ask?.for_lead && nowMs - Date.parse(t.updated_at || "") > OWNER_IDLE_MS).sort(byId).map((t) => {
+  return b.tasks.filter((t) => (t.status === "waiting" || t.status === "review") && nowMs - Date.parse(t.updated_at || "") > OWNER_IDLE_MS).sort(byId).map((t) => {
     const h = Math.floor((nowMs - Date.parse(t.updated_at)) / 36e5);
+    const idle = `nothing happened for ${h}+ hour${h > 1 ? "s" : ""}`;
+    if (waitsForLead(t)) return finding(b, "lead", [t.id], `${leadWaitWhat(t)}, and ${idle}`, leadWaitConsider(t), `lead:${t.id}:${t.updated_at}`);
     const files = waitsForFiles(t);
     const mw = files ? asBlockers(t.live?.merge_wait) : void 0;
     const what = files ? `waits for the owner's files on ${intoOf(t)}` : t.status === "review" ? "is ready for review" : "waits for the owner";
     const consider = files ? `remind the owner to ${fixWays(mw)} ${blockerFiles(mw).join(", ")} on ${intoOf(t)}; ${t.id} then merges on its own (no answer needed)` : t.status === "review" ? `remind the owner to approve or reject ${t.id}` : `remind the owner of ${t.id}'s question, or answer it yourself if you can`;
-    return finding(b, "owner", [t.id], `${t.id} ${what} and nothing happened for ${h}+ hour${h > 1 ? "s" : ""}`, consider);
+    return finding(b, "owner", [t.id], `${t.id} ${what} and ${idle}`, consider);
   });
 }
 function boardHealth(b, nowMs) {
@@ -57109,7 +57119,7 @@ function panelSections(tasks, nowMs, offsetMin) {
     needsYou: needsYouFirst(s.open.filter((t) => needsYou(t, nowMs))),
     // with the running tasks: an approved task in review (or waiting) while its approve runs (approveRunning)
     doing: s.open.filter((t) => shownStatus(t, nowMs) === "doing" && !asksMoreTime(t)),
-    todo: waitOrder(s.open.filter((t) => t.status === "todo" || t.status === "paused" || t.status === "waiting" && !!t.ask?.for_lead), (x, y) => +(x.status === "paused") - +(y.status === "paused") || runOrder(x, y)),
+    todo: waitOrder(s.open.filter((t) => t.status === "todo" || t.status === "paused" || waitsForLead(t)), (x, y) => +(x.status === "paused") - +(y.status === "paused") || runOrder(x, y)),
     backlog: s.backlog,
     done,
     doneToday: done.filter((t) => !isOld(t)),
@@ -57149,7 +57159,7 @@ function pauseRefusal(t) {
   }
 }
 function canAsk(t) {
-  return t.status === "todo" || t.status === "doing" || t.status === "waiting" && (t.ask?.by === "lead" || !!t.ask?.for_lead);
+  return t.status === "todo" || t.status === "doing" || t.status === "waiting" && t.ask?.by === "lead" || waitsForLead(t);
 }
 function askRefusal(t) {
   if (t.status === "review") return `${t.id} is ready for review; approve or reject it, or ask the owner in the chat with the pop-up's header set to ${t.id}`;
@@ -57570,6 +57580,8 @@ function toStage(e) {
 }
 function entryStage(e) {
   if ((e.to ?? "").startsWith("waiting for the lead")) return "free";
+  if (e.kind === "out-of-time" && (e.to ?? "").startsWith("waiting for you")) return null;
+  if ((e.to ?? "").startsWith("waiting for you")) return "owner";
   return entryStageByKind(e) ?? toStage(e);
 }
 function entryStageByKind(e) {
@@ -58040,7 +58052,7 @@ var IDLE_BACKLOG = 3;
 var idleAgo = (ms3) => ms3 >= 864e5 ? `${Math.floor(ms3 / 864e5)}d` : fmtDuration(ms3);
 function idleReason(t, view, nowMs) {
   if (needsYou(t, nowMs)) return "needs you";
-  if (t.status === "waiting" && t.ask?.for_lead) return "waits for the lead";
+  if (waitsForLead(t)) return "waits for the lead";
   if (t.status === "paused") return "paused";
   if (t.status === "doing") return "stopped";
   if (t.status === "todo") {
@@ -58466,7 +58478,7 @@ function liveTrains(view, nowMs, lanes = liveLanes(view, nowMs)) {
     if (parent.has(t.id)) continue;
     const waits = open.get(t.id);
     const stuck2 = waits.every((a) => !laneOf.has(a) && byId2.get(a)?.status !== "todo");
-    if (stuck2) next.push({ id: t.id, title: rowTitle(t), stuck: waits.map((a) => ({ id: a, status: byId2.get(a)?.status === "waiting" && byId2.get(a).ask?.for_lead ? "waits for the lead" : STUCK_WORD[byId2.get(a)?.status ?? "done"] ?? (byId2.has(a) ? byId2.get(a).status : "not found") })) });
+    if (stuck2) next.push({ id: t.id, title: rowTitle(t), stuck: waits.map((a) => ({ id: a, status: byId2.has(a) && waitsForLead(byId2.get(a)) ? "waits for the lead" : STUCK_WORD[byId2.get(a)?.status ?? "done"] ?? (byId2.has(a) ? byId2.get(a).status : "not found") })) });
     else more++;
   }
   return { lanes: Object.fromEntries(lanes.map((l) => [l.id, build(l.id)])), next, more, hung: parent.size };
@@ -58951,7 +58963,7 @@ function askLines(text3, choices) {
 function stateWord2(t, all) {
   if (asksMoreTime(t)) return "needs more time?";
   if (t.status === "review") return "review";
-  if (t.status === "waiting" && t.ask?.for_lead) return "waiting for the lead";
+  if (waitsForLead(t)) return "waiting for the lead";
   if (t.status === "todo" || t.status === "paused") {
     const open = openAfter({ tasks: all, archived_done: t.after }, t);
     if (open.length) return `${t.status === "paused" ? "paused, " : ""}waiting for ${open.join(", ")}`;
@@ -60102,6 +60114,16 @@ async function checkHealth($, b, nowMs = Date.now()) {
   for (const k of r.told) S.healthTold.add(k);
   if (changed) await $.fs.write(toldFile(), JSON.stringify([...r.told])).catch(() => void 0);
   if (r.fresh.length) tellLead($, healthText(r.fresh));
+}
+async function tellLeadWaits($) {
+  if (!S.driving) return;
+  const text3 = await readWhole($, path(S.N.boardFile), true).catch(() => null);
+  const b = parseBoard(typeof text3 === "string" ? text3 : null);
+  if (!onHere(b) || modeOf(b) !== "auto") return;
+  const waits = leadWaits(b);
+  if (!waits.length) return;
+  tellLead($, `[${S.N.name} health check] Waiting for you to decide:
+${waits.map((t) => `- ${leadWaitWhat(t)}. Consider: ${leadWaitConsider(t)}.`).join("\n")}`);
 }
 
 // ../../hooks/app/starts.ts
@@ -63619,9 +63641,19 @@ async function settle(host, t, b, r, summary, worktree, agentId, approved = fals
   if (sentBack >= CHECKER_SEND_BACKS) {
     const output = r.testOutput;
     const ask = checkerAskText(t.id, sentBack, firstProblemOf(output.slice(CHECKER_MARK.length)));
-    const moved = await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: makeAsk("symcc", ask, now(), { options: [...CHECKER_ASK_OPTIONS] }), note: "waiting for you", merge_main: void 0, test_output: output, timeline: withTimeline(cur2.timeline, now(), line), ...endedBy(cur2, now(), "asked", "sent back by the checker twice") }));
+    const lead = modeOf(b) === "auto";
+    const moved = await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: makeAsk("symcc", ask, now(), { options: [...CHECKER_ASK_OPTIONS], for_lead: lead }), note: lead ? "waiting for the lead (checker sent it back twice)" : "waiting for you", merge_main: void 0, test_output: output, timeline: withTimeline(cur2.timeline, now(), line), ...endedBy(cur2, now(), "asked", "sent back by the checker twice") }));
     if (moved) {
       if (moved !== "gone") await changedMeanwhile(host, t, b, r, line, worktree, agentId);
+      return;
+    }
+    if (lead) {
+      const problems = checkerProblems(output.slice(CHECKER_MARK.length).replace(/^[^\n]*\n/, ""), Infinity);
+      const list2 = problems.length ? `
+The checker's problems:
+${problems.slice(0, CHECKER_PROBLEMS_MAX).map((p) => `- ${p}`).join("\n")}` : "";
+      tellLead(host, `${t.id} "${t.title}" was sent back by the checker twice.${list2}
+The task now waits for you, not the owner: decide yourself. To go on, ${S.N.name} change ${t.id} with answer: "Keep fixing" (one more try with the checker's report; the count starts over). If you think it should Merge as is or be dropped, hand it to the owner with ${S.N.name} ask ${t.id}: only the owner decides those two.`, { urgent: true });
       return;
     }
     sayNeedsYou(host, b, t, ask);
@@ -66064,6 +66096,15 @@ async function setBoardMode(host, m, who) {
     return [y, y];
   });
   const extra = [];
+  if (m === "review") {
+    const handed = leadWaits(b);
+    for (const t of handed) await change(host, (x) => patchTask(x, t.id, { note: "waiting for you", ask: { ...t.ask, for_lead: void 0 } }, now()));
+    if (handed.length) {
+      const nb = await load(host);
+      for (const t of handed) sayNeedsYou(host, nb, t, t.ask.text);
+      extra.push(`${handed.map((t) => t.id).join(", ")} now ${handed.length === 1 ? "waits" : "wait"} for you`);
+    }
+  }
   if (m === "paused") {
     const ids = [];
     await haltAll(host, `${who} paused the board`, async (w, queued) => {
@@ -67081,7 +67122,7 @@ function stateWord3(t, nowMs) {
     case "todo":
       return "to do";
     case "waiting":
-      return `waiting for ${t.ask?.for_lead ? "the lead" : "you"} (${waitKind(t)})`;
+      return `waiting for ${waitsForLead(t) ? "the lead" : "you"} (${waitKind(t)})`;
     case "review":
       return p.waitsFor === "your-files" ? "waiting for you (your files)" : "review";
     default:
@@ -67146,6 +67187,7 @@ function withTransitionTimeline(before, after, events, nowMs) {
       const fresh = [...pending3 ? [pending3] : [], ...t.timeline.slice(was.length)];
       let fromW = stateWord3(b, nowMs);
       const byLead = fromW === "waiting for the lead (files)";
+      const byLeadCheck = fromW.startsWith("waiting for the lead (checker");
       const allowed = fromW === "waiting for you (files)" || byLead;
       const lines = fresh.filter((e) => stays(e, allowed));
       const moving = fresh.filter((e) => !stays(e, allowed));
@@ -67168,11 +67210,11 @@ function withTransitionTimeline(before, after, events, nowMs) {
       const upToDate = moving.find((e) => e.kind === "stage" && /^try \d+[:\s]\s*brought up to date/.test(e.text));
       const merges = toW === "worker" && fromW === "to do" && t.runs?.at(-1)?.merge_main ? "merges main in first" : "";
       const reason0 = found ? whyOf(found) : c ? whyOf(c) : [merges, upToDate ? whyOf(upToDate) : ""].filter(Boolean).join("; ");
-      const ownerPressed = fresh.some((e) => e.kind === "files-widened" && e.from === "board");
-      const reason = byLead && !ownerPressed ? reason0.replace(/^you allowed the files/, "the lead allowed the files") : reason0;
+      const ownerPressed = fresh.some((e) => (e.kind === "files-widened" || e.kind === "answer") && e.from === "board");
+      const reason = (byLead || byLeadCheck) && !ownerPressed ? reason0.replace(/^you allowed the files/, "the lead allowed the files").replace(/^you answered/, "the lead answered") : reason0;
       if (why2 === "you approved" && reason.startsWith("you approved")) why2 = "";
       const noVerdict = c?.kind === "checker";
-      const next = toW === "to do" && fromW !== "backlog" && c ? retryNext(after, t, b) : toW.includes("checker sent it back twice") ? `you pick ${(t.ask?.options ?? []).join(" / ")}` : noVerdict ? "tests, then your review" : "";
+      const next = toW === "to do" && fromW !== "backlog" && c ? retryNext(after, t, b) : toW.includes("checker sent it back twice") ? toW.startsWith("waiting for the lead") ? "the lead decides" : `you pick ${(t.ask?.options ?? []).join(" / ")}` : noVerdict ? "tests, then your review" : "";
       const tryNo2 = (fromW === "to do" ? Number(t.attempts) : Number(b.attempts)) || 0;
       const text3 = transitionLine({ try: tryNo2, from: fromW, to, why: [why2, reason].filter(Boolean).join("; "), role: roleOf(t), ...next ? { next } : {} });
       if (fromW === toW) return { ...t, timeline: withEntries(kept, [...lines, ...moving.filter((e) => !plain2(e))]) };
@@ -68917,6 +68959,7 @@ async function moveStage($, id, word2) {
 // ../../hooks/app/change-tool.ts
 var leadLine = (l, board = false) => l[0] === "answer" ? board ? [l[0], l[1], { ...l[2], from: "board" }] : l : [l[0], l[1], { ...l[2], by: "lead" }];
 var boardAnswering = /* @__PURE__ */ new Set();
+var askedLead = (t) => !!t.ask?.for_lead && !boardAnswering.has(t.id);
 var leadLines = (ls, id) => ls.map((l) => leadLine(l, boardAnswering.has(id)));
 function fromBoard(next, prev, id, onBoard) {
   const cur2 = find(next, id);
@@ -68997,6 +69040,7 @@ async function changeTool($, id, a) {
   if (str(a.answer)?.trim() && t.status === "waiting" && isCheckerAsk(t.ask?.text)) {
     const pick2 = parseCheckerAnswer(str(a.answer));
     if (!pick2) throw new Error(`Nothing changed: ${t.id} waits for one of ${CHECKER_ASK_OPTIONS.join(", ")}`);
+    if (waitsForLead(t) && pick2 !== "fix" && !boardAnswering.has(t.id)) throw new Error(`Nothing changed: only the owner decides Merge as is or Drop; use ${S.N.name} ask ${t.id} to hand it to them, or answer "Keep fixing"`);
     if (pick2 === "merge") return moveStage($, t.id, "tests");
     if (pick2 === "drop") return dropTool($, t.id, { task: t.id, reason: "dropped by the owner after two checker send-backs" });
   }
@@ -69035,7 +69079,7 @@ async function changeTool($, id, a) {
   const note2 = str(a.add_details)?.trim();
   const noted = note2 ? addDetailsText(t.details, note2, dayOf(Date.now(), localOffset())) : void 0;
   const answerIn = str(a.answer)?.trim();
-  const answered2 = answerIn ? withOwnerAnswer(noted ?? (str(a.details) || t.details), answerIn, t.ask?.text) : void 0;
+  const answered2 = answerIn ? withOwnerAnswer(noted ?? (str(a.details) || t.details), answerIn, t.ask?.text, askedLead(t)) : void 0;
   const tooLong = detailsTooLong(clean(answered2 ?? noted ?? str(a.details) ?? "", Infinity).length);
   if (tooLong) throw new Error(tooLong);
   if (projectMoves && project && plainTask(t) && await $.fs.exists(worktreeDir(t.id))) await removeWorktree($, t.id, worktreeDir(t.id));
@@ -69107,7 +69151,7 @@ async function changeTool($, id, a) {
     try {
       for (const agentId of runningAgents) await $.agents.send(agentId, STEER_TEXT(note2));
       const answer2 = str(a.answer)?.trim();
-      const answered3 = answer2 ? withOwnerAnswer(noted ?? t.details, answer2, t.ask?.text) : void 0;
+      const answered3 = answer2 ? withOwnerAnswer(noted ?? t.details, answer2, t.ask?.text, askedLead(t)) : void 0;
       await change($, (x) => {
         const cur2 = find(x, t.id) ?? t;
         const p = { ...fields(), ...answered3 ? { details: answered3 } : {} };
@@ -69133,7 +69177,7 @@ async function changeTool($, id, a) {
         const runs = cur2?.status === "waiting" ? reopenAsked(cur2.runs, askedBy.agentId, at3) : null;
         if (!cur2 || !runs) return [x, false];
         before = cur2;
-        const p = { status: "doing", note: "worker on it", live: { session: S.me, phase: "worker", ...sameTryTime(cur2.timeline, cur2.attempts, at3) }, runs, details: withOwnerAnswer(cur2.details, answerOnly, t.ask?.text) };
+        const p = { status: "doing", note: "worker on it", live: { session: S.me, phase: "worker", ...sameTryTime(cur2.timeline, cur2.attempts, at3) }, runs, details: withOwnerAnswer(cur2.details, answerOnly, t.ask?.text, askedLead(t)) };
         const lines = [...leadLines(changeLines(t, {}, false, answerOnly), t.id), tryEntry(cur2, "stage", ANSWER_SAME_WORKER_LINE)];
         return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur2.timeline, at3, ...lines) }, at3, S.N.dir), true];
       });
@@ -69165,7 +69209,7 @@ async function changeTool($, id, a) {
   const keep = t.status === "dropped" || t.status === "paused";
   const patch = { status: keep ? t.status : "todo", note: t.status === "paused" ? t.note : wasDoing ? "changed; restarting" : "changed", ...failedOnClash(t) ? { merge_main: true } : {}, ...t.status === "failed" || t.status === "waiting" || t.status === "review" ? { test_tries: 0 } : {}, ...fields() };
   const answer = str(a.answer)?.trim();
-  if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text);
+  if (answer) patch.details = withOwnerAnswer(patch.details ?? t.details, answer, t.ask?.text, askedLead(t));
   await change($, (x0) => {
     const x = unclaimIfQueued(x0, t.id, queued);
     const cur2 = find(x, t.id) ?? t;
@@ -69500,7 +69544,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - In mode "review", ask the owner before every ${S.N.name} add, whatever the task comes from (the owner's words, a scout finding, a worker's report, your own idea): say in one or two lines what the task would be, and add it only after a yes. In mode "auto" you add tasks as usual. Plain answers, notes (add_details) and board actions (approve, pause, settings) need no asking.
 - Review before merge (optional): in mode review, or with needs_review on one task (${S.N.name} add / change), a finished task that passes stays "ready for review" instead of merging. You get "T-5 is ready for review": show the owner the change (its branch), then ${S.N.name} approve T-5 (merge it) or ${S.N.name} reject T-5 with the owner's reason (a fresh worker redoes it). Only approve when the owner says so. Going from review to auto does not merge tasks already in review.
 - Moving a task to a stage: ${S.N.name} change T-5 with stage (work, check, tests or review) moves it, with its branch as it is, to that stage of its run. Use it when the owner wants a step skipped or repeated, e.g. "no need to check again, just test" is stage tests (the merge queue now, no checker; it merges if its tests pass); check starts a fresh checker; work is a new worker try; review waits for the owner. A running worker or checker is stopped first. It uses no automatic retry.
-- A task that failed for good: don't retry it on your own (even though a retry is possible). Ask the owner first, unless they already said to retry that task. A task the checker sent back twice waits for the owner on its own with "Merge as is / Keep fixing / Drop"; put their answer in with ${S.N.name} change answer: their words.
+- A task that failed for good: don't retry it on your own (even though a retry is possible). Ask the owner first, unless they already said to retry that task. In mode auto a task the checker sent back twice waits for you, the lead: ${S.N.name} change answer: "Keep fixing" gives it one more try with the report; if it should Merge as is or be dropped, hand it to the owner with ${S.N.name} ask (only they decide those two; put their answer in with change answer: their words). In mode review it waits for the owner on its own with "Merge as is / Keep fixing / Drop".
 - ${pullRequestSignLine(S.N.name)}
 - Work merged by hand: when a task's branch was merged outside the board (by the owner, or by you on the owner's word, e.g. its only failure was the merge tests timing out), don't drop it and don't let a new worker redo it: ${S.N.name} merged T-5 marks it done. ${S.N.name} checks with git that all its commits are in the branch it merges into and refuses with the reason if not; nothing is merged or tested, its folder and branch are cleaned up, and tasks waiting on it start. It works for a task that is to do, running, failed, waiting, paused, in review or dropped. Use it only after the owner's word or a rule the owner set.
 - Investigation or change (the kind parameter of ${S.N.name} add / change): add an investigation when the owner wants an answer, or input for a decision they will make: "is it possible ...", "should we ...", "how does X work", "why is Y slow". Add a change when a lasting result is needed: code, or a document that stays in the project because later tasks or people will read it. A researcher task is an investigation unless you give kind: change. An investigation always waits for the owner to read its answer, even in mode auto; never mark it done yourself. Add an errand (kind: errand) when the owner wants something done that is not a change to the project (tidy a folder outside the repo, gather files, build something on ~/Desktop): the worker's report is its result and the task ends done on its own, in every mode. Investigation: the owner wants an answer to read; errand: the owner wants something done.
@@ -69565,7 +69609,7 @@ async function askTool($, id, a) {
   const t = await taskOrThrow($, id);
   if (isFinished(t)) throw new Error(`${t.id} is ${t.status}; retry it first if it needs more work`);
   if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id));
-  if (t.status === "waiting" && t.ask && t.ask.by !== "lead" && !t.ask.for_lead) {
+  if (t.status === "waiting" && t.ask && t.ask.by !== "lead" && !waitsForLead(t)) {
     const open = t.ask.text.length > 150 ? `${t.ask.text.slice(0, 150)}\u2026` : t.ask.text;
     throw new Error(`${t.id} already waits for the owner on: ${open}. Ask the owner about that one in the chat (header ${t.id}), or add your words with change add_details.`);
   }
@@ -69574,7 +69618,7 @@ async function askTool($, id, a) {
   let queued = false;
   if (!checkingNow(t.id) && t.status === "doing") queued = await stopWorker($, t.id, "waiting for the owner");
   const asked = t.status === "doing" && !checkingNow(t.id) && !queued;
-  const fileAsk = t.status === "waiting" && t.ask?.for_lead && t.ask.files?.length ? t.ask : null;
+  const fileAsk = waitsForLead(t) ? t.ask : null;
   const question = (str(a.question) ?? "").slice(0, 1e3);
   const askedLine = leadAskedLine(str(a.question) ?? "");
   const stopped2 = stoppedEntry(t, "the lead asked the owner a question");
@@ -70493,7 +70537,7 @@ function digestText(tasks, sinceMs, nowMs, seen2 = /* @__PURE__ */ new Map()) {
   const old = (t) => nowMs - at2(t.updated_at) > DIGEST_STUCK_MS;
   const idle = open.filter((t) => t.status === "todo" && !(t.after ?? []).length && old(t) && fresh(t));
   if (idle.length) lines.push(`Waiting to start for a long time: ${list2(idle, (t) => `${short(t)} (${hours(nowMs - at2(t.updated_at))})`)}.`);
-  const owner2 = open.filter((t) => t.status === "waiting" && !t.ask?.for_lead && old(t) && fresh(t));
+  const owner2 = open.filter((t) => t.status === "waiting" && !waitsForLead(t) && old(t) && fresh(t));
   if (owner2.length) lines.push(`Waiting on the owner for a long time: ${list2(owner2, (t) => `${short(t)} (${hours(nowMs - at2(t.updated_at))})`)}.`);
   shown.forEach((v, k) => seen2.set(k, v));
   return lines.length ? `Digest (what is stuck or repeating; agent reports are muted, read one with board task T-n):
@@ -71434,6 +71478,7 @@ async function sessionStart(host) {
       if (run2 !== starts) return;
       S.startupDone = true;
       void checkForUpdate(host);
+      void tellLeadWaits(host).catch(() => void 0);
       void pump(host).catch(() => void 0);
     };
     if (leadDone) done();
@@ -74019,7 +74064,7 @@ async function openCursorSession(o) {
   };
   const host = {
     ...base,
-    features: CURSOR_FEATURES,
+    features: o.features ?? CURSOR_FEATURES,
     lead: { send: (text3, how) => lead.send(text3, "symcc", how), usage: async () => ({}) },
     ui: {
       ...noUi,

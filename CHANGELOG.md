@@ -4,6 +4,23 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.11 (2026-12-13)
+
+### Added
+- A headless daemon: `bun hosts/vscode/daemon.ts --root <project>` runs symcc's engine and its own lead (on Cursor's or GitHub Copilot's agents) with no editor open, for example inside tmux, reached from a phone over SSH. A line you type goes to the lead, `/<command> [args]` runs a slash command, and `/quit` ends it. It prints the lead's answers, errors and short notices, and one line `T-5 needs you: <title>` when a task starts to need you. Options: `--agents cursor|copilot`, `--worker-agents`, `--lead-model`, `--worker-model`, `--sandbox on` (with `--sandbox-writable`). The workers use the lead's agents unless `--worker-agents` says otherwise; with Copilot workers, `--sandbox on` says the sandbox is for Cursor's agents only. A wrong `--agents` or `--worker-agents` gives a one-line error. See "Run symcc's own lead without an editor" in `docs/clients.md`.
+
+### Changed
+- In mode auto, the checker's "sent back twice" stop goes to the lead first (the task shows "waiting for the lead (checker sent it back twice)", with "next: the lead decides"). The lead answers "Keep fixing" for one more try with the checker's report, or hands the task to you with `symcc ask`; only you decide Merge as is or Drop. In mode review you are asked, as before.
+- A task waiting for the lead's decision (a file request or a checker stop) is no longer forgotten: the health check reminds the lead after an hour with nothing happening, and a new session that drives the board tells the lead about such waits left from before. Switching the mode to review hands every such wait to you ("needs you").
+- The checker is told to finish the whole check and list every problem it found, not only the first, so a task needs fewer send-back rounds.
+- While a task is tested and merged, its heartbeat now writes the board every 60 seconds instead of 30, which halves those board writes. A merge left by a closed session is still recovered after 3 minutes.
+- The board's data shape stays 4. A checker stop can now carry `ask.for_lead`, the optional field T-1641 added for file requests; nothing is migrated.
+
+### Fixed
+- Stats: the time a task waits for you after the checker's "sent back twice" stop counts as "waiting for you", not "waiting to start". The "more time?" question asked while a worker still runs stays work time.
+- `sh scripts/typecheck.sh` no longer fails now and then in merge runs: the Claude Code type check no longer pulls in `hosts/vscode` files without their packages.
+- At the end of a session, the wait for the activity log and evidence lines also waits for a write that starts while it waits, so no line is lost (this also fixes a flaky Node host test).
+
 ## 0.7.10 (2026-12-12)
 
 ### Added

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.7.11
+
+- Carries symcc 0.7.11 (see symcc's CHANGELOG).
+- **Checker stops in mode auto**: a task the checker sent back twice shows "waiting for the lead" (in the list, the
+  timeline and the counts) and is not under Needs you. The lead answers Keep fixing or hands it to you; only you pick
+  Merge as is or Drop.
+- **Waits for the lead**: the lead is reminded of one that sits for an hour, and switching to review hands each one
+  to you under Needs you.
+- **Stats**: the wait after a "sent back twice" stop counts as "waiting for you".
+
 ## 0.7.10
 
 - Carries symcc 0.7.10 (see symcc's CHANGELOG).
