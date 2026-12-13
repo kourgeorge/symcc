@@ -19,6 +19,7 @@ import { agentTypeFor } from '../hooks/claude/host'
 import { checkEdit, stoppedText } from '../hooks/app/ask'
 import { load, saveBoard, change } from '../hooks/app/store'
 import { WORKER_BASE, SCOUT_BASE } from '../hooks/core/prompts'
+import { TEXT as CHECKER_TEXT } from '../prompts/checker'
 import { withAgentStart } from '../hooks/board'
 import { runTool, TOOLS } from '../hooks/app/tools'
 import { leadGuide } from '../hooks/app/manual'
@@ -2598,4 +2599,8 @@ test('T-1575: pausing the whole board, pausing and resuming a task, and the owne
     'try 1  tests → merge',
     `try 1  merge → done  · you approved; merged into main (${H1.slice(0, 8)})`,
   ])
+})
+
+test('T-1656: the checker prompt tells the checker to finish the whole check and list every problem', () => {
+  expect((CHECKER_TEXT.done ?? '').includes('Before you answer, finish checking every changed file and every place the task names, and list every problem you found, not only the first.')).toBe(true)
 })
