@@ -16,6 +16,7 @@ import { check, stoppedHandBack } from '../hooks/app/watch'
 import { setBoardMode, setSymcc } from '../hooks/app/board-mode'
 import { stopOrphans } from '../hooks/app/cleanup'
 import { checkerFinished } from '../hooks/app/checker'
+import { answerTask } from '../hooks/app/answer'
 import { agentTypeFor } from '../hooks/claude/host'
 import { checkEdit, stoppedText } from '../hooks/app/ask'
 import { load, saveBoard, change } from '../hooks/app/store'
@@ -2099,6 +2100,16 @@ test('T-1657: in mode auto the 2nd send-back waits for the lead (no needs you, n
   expect(needsYou(o, Date.now())).toBe(true)
   expect(stateWord(o as never, Date.now())).toBe('waiting for you (checker sent it back twice)')
   await runTool(w.$, 'change', { task: 'T-1', answer: 'Drop' })
+  expect(find(await load(w.$), 'T-1')!.status).toBe('dropped')
+})
+
+test("T-1657: in mode auto the owner's own board answer Drop on a checker stop waiting for the lead still works", async () => {
+  const w = world()
+  const prior = { at: ISO, kind: 'checker-problems' as const, text: 'try 1: checker found problems: src/a.ts:1 old', try: 1 }
+  await saveBoard(w.$, boardWith(true, { attempts: 2, test_tries: 1, timeline: [prior] }))
+  await finish(w, async id => checkerFinished(id, 'Problems:\n- src/a.ts:12 new hole: run x'))
+  expect(find(await load(w.$), 'T-1')!.ask!.for_lead).toBe(true)
+  await answerTask(w.$, 'T-1', 'Drop')
   expect(find(await load(w.$), 'T-1')!.status).toBe('dropped')
 })
 
