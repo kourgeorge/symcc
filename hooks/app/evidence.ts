@@ -16,13 +16,18 @@ import { path } from './store'
 /** The evidence writes started and not yet done (tests wait on them with evidenceWritten). */
 let pending: Promise<unknown> = Promise.resolve()
 
-/** Settles once every evidence write started so far is done (or failed). */
-export const evidenceWritten = (): Promise<void> => pending.then(() => undefined)
+/** Settles once no evidence write is left (each done or failed): one started while it waits is waited for too (T-1666). */
+export async function evidenceWritten(): Promise<void> {
+  for (let p = pending; ; p = pending) {
+    await p.catch(() => undefined)
+    if (p === pending) return
+  }
+}
 
 /** How long the end of a session waits for the log writes (logsWritten); a hung shell must not block the exit. */
 export const LOGS_WAIT_MS = 5000
 
-/** Settles once the activity log and evidence writes started so far are done, or after `capMs`, whichever is first. Never fails. */
+/** Settles once no activity log or evidence write is left (one started meanwhile included), or after `capMs`, whichever is first. Never fails. */
 export async function logsWritten(host: Host, capMs = LOGS_WAIT_MS): Promise<void> {
   let timer: { cancel: () => void } | undefined
   const cap = new Promise<void>(done => {
