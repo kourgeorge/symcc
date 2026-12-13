@@ -34,7 +34,7 @@ For people who change symcc's code. symcc is split into two sides: the **engine*
 | Side | What it is | Where it lives |
 |---|---|---|
 | Engine | Board logic, prompts, the entry functions, the `Host` interface, the process runner, and the screen helpers that need no host | `hooks/core/`, `hooks/app/`, `hooks/process/`, `hooks/host.ts`, `hooks/board.ts`, `hooks/name.ts`, `prompts/`, `kinds/`, `types/`, `hooks/opencode/board-view.ts`, and `hooks/engine.ts` |
-| Client (host adapter) | Code that knows one program: its tools, screens, hooks and plugin files | `hooks/claude/`, `hooks/register.tsx`, `hooks/opencode/` (except `board-view.ts`), `opencode/`, `hosts/node/`, `hosts/vscode/` (built into `editor/`), `hooks/copilot/` |
+| Client (host adapter) | Code that knows one program: its tools, screens, hooks and plugin files | `hooks/claude/`, `hooks/register.tsx`, `hooks/opencode/` (except `board-view.ts`), `opencode/`, `hosts/node/`, `hosts/vscode/` (built into `editor/`; its `daemon.ts` is the editor-free entry), `hooks/copilot/` |
 
 `hooks/copilot/` is the GitHub Copilot CLI host (started in T-957, not usable yet): an extension that joins the Copilot session with symcc's lead tools and `/symcc` commands, shows the text board with `session.log`, and wakes the lead with `session.send`. Its file, command and timer parts are given in, so it imports no Node and is type-checked with the rest of `hooks/`; its tests are `tests/copilot-host.test.ts`. Agents, the edit guard, the band and the bundled `extension.mjs` come later.
 
@@ -88,6 +88,8 @@ session documents, the proxy settings, restart, and the log. It is released on i
 | File | What it is |
 |---|---|
 | `editor/serve.mjs` | `hosts/vscode/main.ts` built into one file that imports only Node: the engine, serve's board logic and the agents |
+
+`hosts/vscode/daemon.ts` is not part of that build: symcc's own lead and engine with no editor, driven by lines in and out (`bun hosts/vscode/daemon.ts --root <project>`). It is the client the standalone plan starts from (T-1660, T-1664).
 | `editor/serve.json` | the contract's number, `{"protocol":1}` |
 | `editor/webview/` | `hosts/vscode/extension/webview/` built: `webview.js`, `webview.css` and the codicons |
 | `editor/THIRD-PARTY-NOTICES.md` | the licenses of the packages built in |

@@ -1,0 +1,199 @@
+// daemon: symcc's own lead and engine with no editor, driven by lines in and out (T-1664). Meant for tmux, reached from
+// the phone over SSH:  bun hosts/vscode/daemon.ts --root <project> [--agents cursor|copilot] [--worker-agents ...]
+//   [--lead-model <m>] [--worker-model <m>] [--sandbox on]
+// A line goes to the lead, "/<command> [args]" runs a slash command (e.g. /symcc, /symcc-init), "/quit" ends.
+// It prints the lead's answers, errors and toasts, and one "T-n needs you: <title>" line when a task starts to need you.
+// It is not part of the editor build (scripts/build-editor.sh) and no other file imports it.
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { PassThrough } from 'node:stream'
+import { fileURLToPath } from 'node:url'
+import { openCursorSession, CURSOR_FEATURES, type CursorSession } from './session'
+import { cursorSdk } from './sdk'
+import { copilotSdk } from './copilot'
+import { copilotGuard, cursorGuard } from './guard'
+import { SDK_KEYS, noSandboxHere, noSandboxHereText, sandboxSetting } from './sandboxes'
+import { afterModels, modelsStore } from './models-config'
+import { OWN_NO_CLI, routedSdk } from './sdk-router'
+import type { LeadEvent } from './lead'
+import type { Sdk } from './sdk'
+import type { PanelView } from './protocol'
+import { S } from '../../hooks/engine'
+
+const AGENT_IDS = ['cursor', 'copilot']
+
+export type DaemonOptions = {
+  sdk: Sdk
+  /** the lines the owner types (a TTY or a pipe) */
+  input: NodeJS.ReadableStream
+  /** where it prints */
+  output: { write: (text: string) => unknown }
+  /** the project folder */
+  root: string
+  workerAgents?: string
+  sdkFor?: (id: string) => Sdk | undefined
+  leadModel?: string
+  workerModel?: string
+  pluginRoot?: string
+  sessionId?: string
+  /** --sandbox on, and the folders it may also write */
+  sandbox?: string
+  sandboxWritable?: string
+  /** removes secrets from every printed line */
+  scrub?: (text: string) => string
+  log?: (line: string) => void
+}
+
+/** A lead event as a printed line. */
+function leadLine(e: LeadEvent): string | undefined {
+  if (e.type === 'answer') return `\nlead> ${e.text}\n`
+  if (e.type === 'error') return `\n[lead error] ${e.text}\n`
+  if (e.type === 'stopped') return '\n[lead stopped]\n'
+  if (e.type === 'summarized') return `\n[lead summarized] ${e.text}\n`
+  if (e.type === 'new-conversation') return `\n[lead] starts a new conversation on ${e.model}: ${e.why}\n`
+  if (e.type === 'message' && e.from === 'symcc') return `\n[symcc -> lead] ${e.text.length > 400 ? `${e.text.slice(0, 400)}...` : e.text}`
+  return undefined
+}
+
+/** Runs the daemon until /quit, the end of input, or another session already drives; answers the exit code. */
+export async function runDaemon(o: DaemonOptions): Promise<number> {
+  const scrub = o.scrub ?? ((t: string) => t)
+  const say = (line: string) => void o.output.write(`${scrub(line)}\n`)
+  const asked = sandboxSetting(o.sandbox, o.sandboxWritable, homedir())
+  const workerCursor = (o.workerAgents ?? 'cursor') === 'cursor'
+  const noSandboxWhy = !asked ? undefined : !workerCursor ? "symcc's sandbox is for Cursor's agents only: the workers run their shell commands without it" : await noSandboxHere()
+  const noSandbox = noSandboxWhy === undefined ? undefined : workerCursor ? noSandboxHereText(noSandboxWhy) : `symcc.safety.sandbox is on, but ${noSandboxWhy}.`
+  const sandbox = noSandbox ? undefined : asked
+
+  // the same rule as notifyNew in board.ts: what needs the owner and wasn't seen before; the first view only sets the start
+  const seenNeeds = new Set<string>()
+  let firstView = true
+  const notifyNew = (v: PanelView) => {
+    const fresh = v.needs.filter(x => !seenNeeds.has(x.id))
+    for (const x of v.needs) seenNeeds.add(x.id)
+    for (const id of [...seenNeeds]) if (!v.needs.some(x => x.id === id)) seenNeeds.delete(id)
+    if (firstView || !fresh.length) return
+    const first = fresh[0]!
+    say(fresh.length === 1 ? `${first.id} needs you: ${first.title}` : `${fresh.length} things need you, first ${first.id}: ${first.title}`)
+  }
+
+  const s: CursorSession = await openCursorSession({
+    root: o.root,
+    sdk: o.sdk,
+    ...(o.workerAgents ? { workerAgents: o.workerAgents } : {}),
+    ...(o.sdkFor ? { sdkFor: o.sdkFor } : {}),
+    ...(o.pluginRoot ? { pluginRoot: o.pluginRoot } : {}),
+    ...(o.workerModel ? { workerModel: o.workerModel } : {}),
+    ...(o.leadModel ? { leadModel: o.leadModel } : {}),
+    sessionId: o.sessionId ?? `daemon-${process.pid}`,
+    features: { ...CURSOR_FEATURES, panel: false, wakeLead: 'now' },
+    onLead: e => void (leadLine(e) && say(leadLine(e)!)),
+    onToast: text => say(`* ${text}`),
+    onView: v => {
+      notifyNew(v)
+      firstView = false
+    },
+    ...(o.log ? { log: o.log } : {}),
+    ...(sandbox ? { sandbox: { ...sandbox, hide: [join(homedir(), '.cursor', 'sdk')], unset: SDK_KEYS } } : {}),
+    ...(asked && noSandboxWhy !== undefined ? { noSandbox: { why: noSandboxWhy, write: asked.write } } : {}),
+  })
+
+  // like `serve` on the Node host: wait for the start, and never take driving from another session
+  for (const until = Date.now() + 120_000; !(S.startupDone || S.guardOnly) && Date.now() < until; ) await new Promise(r => setTimeout(r, 50))
+  if (!S.fresh && S.enabledNow && !S.driving) {
+    say('another session already drives this board; the daemon does not take driving away')
+    await s.close('the daemon cannot drive').catch(() => undefined)
+    return 1
+  }
+  say(`symcc daemon on ${o.sdk.name}, project ${o.root}. Type to the lead; /<command> [args], /quit.`)
+  if (S.fresh) say('no symcc board here yet: run /symcc-init')
+  if (noSandbox) say(`* ${noSandbox}`)
+
+  const lines = createInterface({ input: o.input, terminal: false })
+  const work = new Set<Promise<unknown>>()
+  const quit = new Promise<void>(done => {
+    lines.on('close', done)
+    lines.on('line', line => {
+      const t = line.trim()
+      if (!t) return
+      if (t === '/quit') return void lines.close()
+      const run = async (): Promise<string | undefined> => {
+        const cmd = /^\/(\S+)\s*(.*)$/.exec(t)
+        if (cmd) return s.command(cmd[1]!, cmd[2] ?? '')
+        return (await s.message(t)).said
+      }
+      const p = run()
+        .then(text => void (text && say(text)))
+        .catch(err => say(`error: ${(err as Error).message}`))
+        .finally(() => work.delete(p))
+      work.add(p)
+    })
+  })
+  await quit
+  await Promise.all([...work])
+  await s.close('the daemon stopped').catch(err => say(`close failed: ${(err as Error).message}`))
+  return 0
+}
+
+/** The same SDKs main.ts builds (Cursor's with the Copilot runtime for providers, or Copilot's alone). */
+function sdkFor(agents: string, models: ReturnType<typeof modelsStore>): Sdk {
+  if (agents === 'cursor') {
+    const cursor = cursorSdk({ guard: cursorGuard, key: () => models.now().cursorKey })
+    const copilot = () => copilotSdk({ guard: copilotGuard, models: models.now, capi: false, noCli: OWN_NO_CLI })
+    return routedSdk({ cursor, copilot: { sdk: copilot, guard: copilotGuard }, providers: () => models.now().providers })
+  }
+  if (agents === 'copilot') return copilotSdk({ guard: copilotGuard, models: models.now })
+  throw new Error(`--agents is one of ${AGENT_IDS.join(', ')}, not ${agents}`)
+}
+
+async function main(): Promise<number> {
+  const opts: Record<string, string> = {}
+  const argv = process.argv.slice(2)
+  for (let i = 0; i < argv.length; i += 2) {
+    const a = argv[i]!
+    const v = argv[i + 1]
+    if (!a.startsWith('--')) throw new Error(`unexpected word: ${a}`)
+    if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value after it`)
+    opts[a.slice(2)] = v
+  }
+  const models = modelsStore({ wait: false })
+  const lead = opts.agents ?? 'cursor'
+  const worker = opts['worker-agents']?.trim() || undefined
+  if (worker && !AGENT_IDS.includes(worker)) throw new Error(`--worker-agents is one of ${AGENT_IDS.join(', ')}, not ${worker}`)
+  const sdks = new Map<string, Sdk>()
+  const resolveSdk = (id: string): Sdk | undefined => {
+    const clean = id.trim().toLowerCase()
+    if (!AGENT_IDS.includes(clean)) return undefined
+    if (!sdks.has(clean)) sdks.set(clean, afterModels(sdkFor(clean, models), models.ready))
+    return sdks.get(clean)
+  }
+  const sdk = resolveSdk(lead)!
+  const debug = process.env.SYMCC_DEBUG ? (line: string) => void process.stderr.write(`[symcc] ${models.scrub(line)}\n`) : undefined
+  // a signal ends the input, so the daemon closes its session the same way /quit does
+  const input = new PassThrough()
+  process.stdin.pipe(input)
+  for (const name of ['SIGINT', 'SIGTERM'] as const) process.on(name, () => input.end())
+  return runDaemon({
+    sdk,
+    sdkFor: resolveSdk,
+    input,
+    output: process.stdout,
+    root: resolve(opts.root ?? process.cwd()),
+    ...(worker ? { workerAgents: worker } : {}),
+    ...(opts['lead-model'] ? { leadModel: opts['lead-model'] } : {}),
+    ...(opts['worker-model'] ? { workerModel: opts['worker-model'] } : {}),
+    ...(opts.sandbox ? { sandbox: opts.sandbox } : {}),
+    ...(opts['sandbox-writable'] ? { sandboxWritable: opts['sandbox-writable'] } : {}),
+    scrub: models.scrub,
+    ...(debug ? { log: debug } : {}),
+  })
+}
+
+// started directly (not imported by a test): ends when the daemon does
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().then(
+    code => process.exit(code),
+    err => (process.stderr.write(`symcc: ${(err as Error).stack ?? err}\n`), process.exit(1)),
+  )
+}
