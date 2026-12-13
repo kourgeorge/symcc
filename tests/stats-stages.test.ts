@@ -160,6 +160,19 @@ test('T-1655: an out-of-time "more time" line written during a try never makes t
   }
 })
 
+test('T-1655: an out-of-time line with to "failed" (a timed-out try) still counts the wait after it as waiting to start', () => {
+  const m = (x: number) => x * MIN
+  const t = task('T-15', { attempts: 2, runs: [{ started: at(595), ended: at(560) }, { started: at(250), ended: at(240) }], timeline: [
+    h(600, 'created', 'created by the owner'),
+    { ...h(560, 'out-of-time', 'try 1: timed out'), to: 'failed' } as SymccTimelineEntry,
+    { ...h(260, 'retried', 'retried'), to: 'to do' } as SymccTimelineEntry,
+    stage(240, 2, 'prep started'),
+    h(230, 'merged', 'try 2: x → merged into main (z3)'),
+  ] })
+  const ms = taskStages(t, () => undefined)!.ms
+  expect(`owner ${ms.owner / MIN}, free ${ms.free / MIN}, prep ${ms.prep / MIN}`).toBe('owner 0, free 315, prep 10')
+})
+
 test('stats stages: sums and averages per stage; active + waiting add up to the lifetime; lacking tasks counted', () => {
   const ts = board()
   const f = stageFigures(ts, doneAt(ts))
