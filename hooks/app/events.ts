@@ -37,8 +37,16 @@ export async function appendLine(host: Host, file: string, text: string, maxByte
 /** The activity log writes started and not yet done; each starts after the one before, so the lines stay in order. */
 let pending: Promise<unknown> = Promise.resolve()
 
-/** Settles once every activity log write started so far is done (or failed). */
-export const eventsWritten = (): Promise<void> => pending.then(() => undefined)
+/**
+ * Settles once no activity log write is left (each done or failed): one started while it waits is waited for too
+ * (T-1666: a board write landing just after the wait began, e.g. a start taken back at a quick exit, kept its line).
+ */
+export async function eventsWritten(): Promise<void> {
+  for (let p = pending; ; p = pending) {
+    await p.catch(() => undefined)
+    if (p === pending) return
+  }
+}
 
 /** Forgets the writes started so far (a plugin reload; tests). */
 export function resetEvents() {

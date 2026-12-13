@@ -40,7 +40,9 @@ test('T-1650: closeSession waits for the activity log: every event of the sessio
       for (let i = 1; i <= 4; i++) await leadTool(s, 'add', { title: `Task ${i}`, details: 'Do it', files: [`a${i}.txt`], why: 'test', origin_by: 'owner', request: 'test' })
       const board = async () => JSON.parse(await readFile(`${root}/.symcc/board.json`, 'utf8')).tasks as { status: string }[]
       s.working = true
-      void pump(s.host).catch(() => undefined)
+      // T-1666: the pump is waited for, as the command line's tick does (waitIdle); left running, it could claim a
+      // task after closeSession's checks, and that board write could start after every wait in closeSession was over
+      await pump(s.host).catch(() => undefined)
       for (const end = Date.now() + 120_000; !(await readFile(pidFile, 'utf8').catch(() => '')).trim() && Date.now() < end; ) await new Promise<void>(r => void setTimeout(r, 5))
       expect((await board()).some(t => t.status === 'doing')).toBe(true)
       expect((await readFile(pidFile, 'utf8').catch(() => '')).trim()).not.toBe('')
@@ -61,6 +63,37 @@ test('T-1650: closeSession waits for the activity log: every event of the sessio
     await rm(root, { recursive: true, force: true })
   }
 }, 300_000)
+
+test('T-1666: logsWritten also waits for an append that starts while it waits', async () => {
+  const root = await realpath(await mkdtemp('/tmp/symcc-node-logs-'))
+  try {
+    await runCommand(['bun', MAIN, '--root', root, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: root, timeoutMs: 120_000 })
+    const s = await openSession({ root, runner: claudeRunner(nodeProcessSystem, { bin: FAKE }), say: () => undefined, sessionId: 'node-t1666' })
+    try {
+      resetEvents()
+      // each append waits until the test lets it go
+      const gates: (() => void)[] = []
+      const gated = { ...s.host, run: () => new Promise<{ code: number; stdout: string; stderr: string }>(r => void gates.push(() => r({ code: 0, stdout: '', stderr: '' }))) } as unknown as typeof s.host
+      void logEvents([{ type: 'first' } as never], gated)
+      let over = false
+      const wait = logsWritten(s.host, 120_000).then(() => void (over = true))
+      for (let i = 0; i < 50 && gates.length < 1; i++) await new Promise<void>(r => void setTimeout(r, 1))
+      void logEvents([{ type: 'second' } as never], gated)
+      gates[0]?.()
+      for (let i = 0; i < 50 && gates.length < 2; i++) await new Promise<void>(r => void setTimeout(r, 1))
+      expect(gates.length).toBe(2)
+      expect(over).toBe(false)
+      gates[1]?.()
+      await wait
+      expect(over).toBe(true)
+    } finally {
+      resetEvents()
+      await closeSession(s)
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}, 180_000)
 
 test('T-1650: logsWritten gives up after its cap when an append hangs', async () => {
   const root = await realpath(await mkdtemp('/tmp/symcc-node-logs-'))
