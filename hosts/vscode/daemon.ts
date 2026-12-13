@@ -4,6 +4,7 @@
 // A line goes to the lead, "/<command> [args]" runs a slash command (e.g. /symcc, /symcc-init), "/quit" ends.
 // It prints the lead's answers, errors and toasts, and one "T-n needs you: <title>" line when a task starts to need you.
 // It is not part of the editor build (scripts/build-editor.sh) and no other file imports it.
+import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -178,8 +179,20 @@ export function startupError(err: unknown, debug = !!process.env.SYMCC_DEBUG): s
   return `symcc: ${debug ? (e?.stack ?? err) : (e?.message ?? err)}`
 }
 
+/** The project folder: --root (or the current folder) made absolute; throws a one-line error when it isn't an existing folder. */
+export function daemonRoot(opts: Record<string, string>): string {
+  const root = resolve(opts.root ?? process.cwd())
+  let isDir = false
+  try {
+    isDir = statSync(root).isDirectory()
+  } catch {}
+  if (!isDir) throw new Error(`--root ${root} is not a folder`)
+  return root
+}
+
 async function main(): Promise<number> {
   const { opts, lead, worker } = daemonArgs(process.argv.slice(2))
+  const root = daemonRoot(opts)
   const models = modelsStore({ wait: false })
   const sdks = new Map<string, Sdk>()
   const resolveSdk = (id: string): Sdk | undefined => {
@@ -200,7 +213,7 @@ async function main(): Promise<number> {
     sdkFor: resolveSdk,
     input,
     output: process.stdout,
-    root: resolve(opts.root ?? process.cwd()),
+    root,
     ...(worker ? { workerAgents: worker } : {}),
     ...(opts['lead-model'] ? { leadModel: opts['lead-model'] } : {}),
     ...(opts['worker-model'] ? { workerModel: opts['worker-model'] } : {}),

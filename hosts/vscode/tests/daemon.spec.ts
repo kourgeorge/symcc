@@ -5,7 +5,9 @@ import { PassThrough } from 'node:stream'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
-import { runDaemon, daemonArgs, startupError } from '../daemon'
+import { existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { runDaemon, daemonArgs, daemonRoot, startupError } from '../daemon'
 import { fakeSdk, until, type Turn } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -141,6 +143,40 @@ test('daemonArgs: an unknown option is refused, every known one is taken', () =>
     expect(msg([`--${name}`, v])).toBe('no error')
   }
 })
+
+test('daemonRoot: a missing root is one "is not a folder" line and makes no folder; a real folder is kept', async () => {
+  const dir = await mkdtemp(resolve(tmpdir(), 'symcc-root-'))
+  try {
+    const missing = resolve(dir, 'no-such-folder')
+    let msg = 'no error'
+    try {
+      daemonRoot({ root: missing })
+    } catch (e) {
+      msg = (e as Error).message
+    }
+    expect(msg).toBe(`--root ${missing} is not a folder`)
+    expect(msg.includes('\n')).toBe(false)
+    expect(existsSync(missing)).toBe(false)
+    const file = resolve(dir, 'a-file')
+    await writeFile(file, 'x')
+    let fileMsg = 'no error'
+    try {
+      daemonRoot({ root: file })
+    } catch (e) {
+      fileMsg = (e as Error).message
+    }
+    expect(fileMsg.endsWith('is not a folder')).toBe(true)
+    expect(daemonRoot({ root: dir })).toBe(dir)
+    // a real folder with no board still starts, with the /symcc-init hint
+    const d = start(daemonRoot({ root: dir }), fakeSdk(async () => ({ status: 'finished', result: 'none' })))
+    await until(() => d.text().includes('/symcc-init'), 30_000, 'the init hint')
+    d.send('/quit')
+    await d.done
+    expect(d.text().includes('no symcc board here yet')).toBe(true)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 60_000)
 
 test('startupError: one line, or the stack with SYMCC_DEBUG', () => {
   const err = new Error('boom')

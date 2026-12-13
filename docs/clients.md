@@ -618,7 +618,7 @@ wakes by itself when the board has news. It prints the lead's answers, errors an
    bun ~/code/symcc/hosts/vscode/daemon.ts --root ~/code/myproject
    ```
 
-   Options (any other `--name` is refused with "unknown option"): `--root` (the project folder),
+   Options (any other `--name` is refused with "unknown option"): `--root` (the project folder; one that isn't an existing folder is refused with "is not a folder"),
    `--agents cursor|copilot`, `--worker-agents cursor|copilot` (other agents for the
    workers than the lead's; without it the workers use the lead's agents), `--lead-model`, `--worker-model`, `--sandbox on` (with
    `--sandbox-writable`). It prints a line like
