@@ -600,6 +600,52 @@ Run symcc inside `tmux` on the computer, then connect from a phone terminal app 
 Termius) with SSH and `tmux attach`. Everything works, the panel and slash commands too, but it's
 hard to use on a small screen.
 
+### Run symcc's own lead without an editor
+
+The VS Code extension's runtime, `editor/serve.mjs`, also runs on its own: it runs the engine and
+its own lead (on the Cursor or GitHub Copilot SDK) with no editor open. In a terminal it is a
+small chat. A line you type goes to the lead, `/tool <name> [json]` runs one of the lead's tools,
+`/<command> [args]` runs a slash command (such as `/symcc-init`), and `/quit` ends it. The lead
+also wakes by itself when the board has news.
+
+1. **Sign in first**, as in [The agents](#the-agents): for Cursor's agents (the default), set
+   `CURSOR_API_KEY` or use the login the Cursor SDK saved in `~/.cursor/sdk/auth.json`; for
+   GitHub Copilot's, run `copilot login` once.
+2. **Find the installed symcc**, the way the extension does ([How it finds
+   symcc](#how-it-finds-symcc)). With Claude Code, its copies sit in the plugin cache, one folder
+   per version, and `~/.claude/plugins/installed_plugins.json` names the one in use:
+
+   ```sh
+   ls ~/.claude/plugins/cache/symcc/symcc/
+   # 0.7.9  0.7.10 ...   take the one installed_plugins.json names
+   ```
+
+3. **Start it inside tmux** on the computer (it needs Node 22.13 or newer):
+
+   ```sh
+   tmux new -s symcc
+   node ~/.claude/plugins/cache/symcc/symcc/<version>/editor/serve.mjs --root ~/code/myproject
+   ```
+
+   Add `--agents copilot` for GitHub Copilot's agents, and `--worker-agents cursor` or
+   `--worker-agents copilot` to give the workers other agents than the lead's. It prints a line
+   like `symcc on Cursor, project /Users/you/code/myproject. Type to the lead; /tool <name> [json], /<command> [args], /quit.`
+4. **From the phone**, SSH in with a key (not a password), run `tmux attach -t symcc`, and type
+   to the lead.
+
+What doesn't work yet in this mode:
+
+- `/symcc` answers "Board opened: ↑↓ to move…" and nothing opens, because symcc thinks it has a
+  board panel. `/symcc status` and `/symcc tasks` do print text.
+- There is no "T-5 needs you" line: you see the lead's answers, short notices (`* …`) and status
+  lines (`[status] …`) only.
+- Your own model providers (BYOK) don't work here: the extension sends them on symcc's input,
+  and in a terminal that input is your chat.
+- The workers are the SDK's agents (Cursor's or Copilot's), not Claude's.
+- Each board update wakes the lead, and each wake is a lead turn you pay for.
+- A Mac that goes to sleep pauses it all; nothing runs until it wakes.
+- While it drives the board, a VS Code or Claude Code window on the same project doesn't.
+
 ### What's not there yet
 
 - One bot with a channel per project.
