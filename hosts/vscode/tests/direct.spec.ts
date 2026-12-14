@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { directSdk } from '../direct'
 import type { Provider } from '../contract'
 import { serviceError } from '../retry'
-import type { SdkStep, SdkTool, SdkToolGuard } from '../sdk'
+import { NewAgentNeeded, type SdkStep, type SdkTool, type SdkToolGuard } from '../sdk'
 
 const KEY = 'sk-test-0123456789abcdef'
 
@@ -175,6 +175,43 @@ test('too many tool rounds end the turn with an error', async () => {
     const r2 = await (await a.send('again')).wait()
     expect(r2.status).toBe('finished')
     expect(r2.result).toBe('ok')
+  } finally {
+    await s.close()
+  }
+})
+
+test('a history over the context ends in NewAgentNeeded, and a fresh agent goes on', async () => {
+  const N = 6
+  const s = await server((r, res) => {
+    if (r.body.messages.length > N) {
+      res.writeHead(400, { 'content-type': 'application/json' })
+      res.end('{"error":{"message":"maximum context length is exceeded"}}')
+    } else sse(res, say('ok'))
+  })
+  try {
+    let a = await agent(s.url)
+    for (let i = 0; i < 3; i++) expect((await (await a.send(`t${i}`)).wait()).status).toBe('finished')
+    // 6 messages in the history: the next turn asks with 7 and is refused
+    const err = await a.send('t3').then(() => undefined, (e: unknown) => e)
+    expect(err instanceof NewAgentNeeded).toBe(true)
+    // the refused turn left nothing behind: the 4th request would otherwise be refused again
+    a = await agent(s.url)
+    const before = s.got.length
+    expect((await (await a.send('fresh, with the guide')).wait()).status).toBe('finished')
+    expect(s.got[before]!.body.messages.map(m => m.content)).toEqual(['fresh, with the guide'])
+  } finally {
+    await s.close()
+  }
+})
+
+test('a failed turn takes its own messages out of the history', async () => {
+  const s = await server((_r, res, n) => (n === 2 ? (res.writeHead(500), res.end('boom')) : sse(res, say('ok'))))
+  try {
+    const a = await agent(s.url)
+    await (await a.send('one')).wait()
+    expect((await (await a.send('two')).wait()).status).toBe('error')
+    await (await a.send('three')).wait()
+    expect(s.got[2]!.body.messages.map(m => m.content)).toEqual(['one', 'ok', 'three'])
   } finally {
     await s.close()
   }

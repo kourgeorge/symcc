@@ -5,7 +5,7 @@
 import type { Provider } from './contract'
 import { scrubbed } from './models-config'
 import { providerModelInfos } from './providers'
-import type { Sdk, SdkAgent, SdkAgentOptions, SdkRun, SdkRunResult, SdkSendOptions, SdkStep, SdkUsage } from './sdk'
+import { NewAgentNeeded, type Sdk, type SdkAgent, SdkAgentOptions, SdkRun, SdkRunResult, SdkSendOptions, SdkStep, SdkUsage } from './sdk'
 import { argWords, short } from './steps'
 
 /** Most rounds of tool calls in one turn, before the turn ends with an error. */
@@ -37,6 +37,9 @@ const add = (a: SdkUsage, b: SdkUsage): SdkUsage => ({
 })
 
 class Cancelled extends Error {}
+/** The server refused the request: the history is longer than the model's context. */
+class ContextFull extends Error {}
+const CONTEXT_FULL = /context (?:length|window|limit)|too long|maximum context/i
 
 export function directSdk(provider: Provider, model: string, o: DirectOptions = {}): Sdk {
   const doFetch = o.fetch ?? fetch
@@ -45,7 +48,7 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
   const url = `${provider.baseUrl.replace(/\/+$/, '')}/chat/completions`
 
   /** One streamed request: its text goes to `onText` as it comes; its tool calls and usage are gathered. */
-  async function ask(modelId: string, messages: Message[], tools: unknown[], signal: AbortSignal, onText: (t: string) => void): Promise<Answer> {
+  async function ask(modelId: string, messages: Message[], tools: unknown[], signal: AbortSignal, onText: (t: string) => void, opened?: () => void): Promise<Answer> {
     let res: Response
     try {
       res = await doFetch(url, {
@@ -60,8 +63,10 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
     }
     if (!res.ok) {
       const body = await res.text().catch(() => '')
-      throw new Error(scrub(`HTTP ${res.status} from ${provider.name}: ${short(body, 300)}`))
+      const msg = scrub(`HTTP ${res.status} from ${provider.name}: ${short(body, 300)}`)
+      throw res.status === 400 && CONTEXT_FULL.test(body) ? new ContextFull(msg) : new Error(msg)
     }
+    opened?.()
     const out: Answer = { text: '', calls: [], usage: {} }
     const calls: { id: string; name: string; args: string }[] = []
     const dec = new TextDecoder()
@@ -163,14 +168,17 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
         async send(text: string, so?: SdkSendOptions) {
           const modelId = so?.model?.id ?? a.model
           const step = (s: SdkStep) => so?.onStep?.(s)
-          return runWith(async (signal, st) => {
+          // settles when the first request is answered or refused: a refusal for a too long history is thrown from send
+          let settle: (e?: ContextFull) => void = () => undefined
+          const gate = new Promise<ContextFull | undefined>(r => (settle = r))
+          const run = runWith(async (signal, st) => {
             const first = messages.length
             messages.push({ role: 'user', content: so?.mode === 'plan' ? `(Read-only turn: don't change anything.)\n\n${text}` : text })
             let usage: SdkUsage = {}
             let last = ''
             try {
               for (let round = 0; ; round++) {
-                const ans = await ask(modelId, messages, toolList, signal, t => step({ kind: 'text', text: t }))
+                const ans = await ask(modelId, messages, toolList, signal, t => step({ kind: 'text', text: t }), () => settle())
                 usage = add(usage, ans.usage)
                 last = ans.text
                 messages.push({ role: 'assistant', content: ans.text || null, ...(ans.calls.length ? { tool_calls: ans.calls } : {}) })
@@ -187,12 +195,21 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
                 for (const m of st.pending.splice(0)) messages.push({ role: 'user', content: m })
               }
             } catch (err) {
-              // a turn that ends early leaves no half-finished tool calls in the history
-              messages = repaired(messages, first)
+              // a turn that fails leaves nothing of itself in the history
+              messages = messages.slice(0, first)
+              if (err instanceof ContextFull) settle(err)
               throw err
+            } finally {
+              settle()
             }
             return { status: 'finished', result: last, usage }
           })
+          const full = await gate
+          if (full) {
+            await run.wait()
+            throw new NewAgentNeeded('the conversation no longer fits the model\'s context')
+          }
+          return run
         },
         async summarize() {
           return runWith(async signal => {
@@ -239,14 +256,4 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
       }
     },
   }
-}
-
-/** `messages` with the turn that began at `from` taken out when its tool calls are unanswered (a cancel cut it off). */
-function repaired(messages: Message[], from: number): Message[] {
-  const open = messages.some((m, i) => {
-    if (i < from || m.role !== 'assistant' || !m.tool_calls?.length) return false
-    const next = messages.slice(i + 1, i + 1 + m.tool_calls.length)
-    return next.length < m.tool_calls.length || next.some(n => n.role !== 'tool')
-  })
-  return open ? messages.slice(0, from) : messages
 }

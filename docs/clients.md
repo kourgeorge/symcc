@@ -653,6 +653,7 @@ OpenAI) with no Cursor or Copilot sign-in. The lead gets symcc's tools and three
 (`read_file`, `list_dir`, `grep`, inside the project). The workers must edit files, so
 `--worker-agents cursor` (or `copilot`) is required; without it the daemon refuses to start.
 
+- When the chat history no longer fits the model's context, the lead starts a new conversation and gets its guide again.
 - `--providers <file>`: a JSON list in the shape of the extension's `symcc.providers` (id, type
   `openai`, `baseUrl`, `models`), with **no keys** in it.
 - `--lead-model <provider id>/<model id>`: which one the lead uses. An unknown provider or model is
