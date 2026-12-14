@@ -11,7 +11,7 @@ import { runCommand } from '../../node/host'
 import { openCursorSession, type CursorSession } from '../session'
 import { changedInFolder, handBackNote, outsideTaskText } from '../scope'
 import { prepareWorktree } from '../../../hooks/app/worktree'
-import { load } from '../../../hooks/app/store'
+import { load, locked, saveBoard } from '../../../hooks/app/store'
 import { workers } from '../../../hooks/app/state'
 import { find, intoOf } from '../../../hooks/board'
 import { fakeSdk } from './fake-sdk'
@@ -167,9 +167,14 @@ test('an investigation, a task with no files, and an agent that is no worker get
 test("a task in a project repo outside the board folder is checked against the project's own branch", async () => {
   const client = await scratchRepo('client', 'dev')
   await withBoard('project', async b => {
-    const file = `${b.repo}/.symcc/board.json`
-    const raw = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
-    await writeFile(file, JSON.stringify({ ...raw, projects: { client: { path: client } } }, null, 2))
+    // T-1686: the project goes in under the board lock with the store's own save (temp file, then rename). A plain
+    // writeFile empties board.json and then fills it, so the session's own board reads and saves (its timers run
+    // meanwhile) could see a half-written board ("unreadable board.json") or save over the new project table.
+    await locked(b.s.host, async () => {
+      const board = await load(b.s.host)
+      await saveBoard(b.s.host, { ...board, projects: { client: { path: client } } })
+    })
+    expect(JSON.parse(await readFile(`${b.repo}/.symcc/board.json`, 'utf8')).projects).toEqual({ client: { path: client } })
     // the add tool checks the project table this window read last
     await load(b.s.host)
     const w = await startTask(b, ['hello.txt'], { project: 'client' })
