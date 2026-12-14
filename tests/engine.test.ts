@@ -61,6 +61,7 @@ import * as m_core_logo from '../hooks/core/logo'
 import * as m_core_org_mem from '../hooks/core/org-mem'
 import * as m_core_origin from '../hooks/core/origin'
 import * as m_core_page_header from '../hooks/core/page-header'
+import * as m_core_patch_files from '../hooks/core/patch-files'
 import * as m_core_path_guard from '../hooks/core/path-guard'
 import * as m_core_process_shared from '../hooks/core/process-shared'
 import * as m_core_prompts from '../hooks/core/prompts'
@@ -145,6 +146,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./core/org-mem', m_core_org_mem],
   ['./core/origin', m_core_origin],
   ['./core/page-header', m_core_page_header],
+  ['./core/patch-files', m_core_patch_files],
   ['./core/path-guard', m_core_path_guard],
   ['./core/process-shared', m_core_process_shared],
   ['./core/prompts', m_core_prompts],
