@@ -10,7 +10,7 @@ import { stdin } from 'node:process'
 import { resolve } from 'node:path'
 import { stat } from 'node:fs/promises'
 import { nodeProcessSystem } from './system'
-import { openSession, leadTool, slashCommand, closeSession, type NodeSession } from './session'
+import { openSession, leadTool, slashCommand, closeSession, releaseLeadNow, type NodeSession } from './session'
 
 /** The options (--name value); main.ts is not imported, it would run the CLI. */
 function parseArgs(argv: readonly string[]): { opts: Record<string, string> } {
@@ -159,8 +159,18 @@ async function main(): Promise<number> {
         buf = buf.slice(i + 1)
       }
     })
-    stdin.on('end', () => resolve('the client closed stdin'))
-    for (const name of ['SIGINT', 'SIGTERM']) process.on(name as 'SIGINT' | 'SIGTERM', () => resolve(name))
+    // T-1693: the lead claim is let go at once here (not only in closeSession, which waits for the last tool call first):
+    // a client may kill the server soon after it closes stdin
+    stdin.on('end', () => {
+      void releaseLeadNow(s).catch(() => undefined)
+      resolve('the client closed stdin')
+    })
+    for (const name of ['SIGINT', 'SIGTERM']) {
+      process.on(name as 'SIGINT' | 'SIGTERM', () => {
+        void releaseLeadNow(s).catch(() => undefined)
+        resolve(name)
+      })
+    }
   })
   // Each news update goes to the client as a notification (sent to every client, subscribed or not: the plainest way
   // the spec offers is notifications/resources/updated for symcc://news). No other reader takes the waiting lines in

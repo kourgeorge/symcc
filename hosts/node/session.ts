@@ -8,7 +8,7 @@ import {
   type Host,
   sessionStarting, sessionStart, sessionEnd, toolCall, runCommand, agentFinished, leadUpdate,
   S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns,
-  StartCancelled, pump, stopForQuit, logsWritten, leadNewsWritten,
+  StartCancelled, parseLead, pump, stopForQuit, logsWritten, leadNewsWritten,
   processAgents, type AgentRunner, type ProcessAgents, PROCESSES_FILE,
 } from '../../hooks/engine'
 import { nodeHost, nodeFs } from './host'
@@ -91,6 +91,21 @@ export async function settle(s: NodeSession, work: boolean, timeoutMs = 60 * 60_
 }
 
 /**
+ * T-1693: lets go of the lead claim (.symcc/lead.json) at once, if this session holds it: the heartbeat stops first so it
+ * cannot write the file back. A client may kill the server soon after closing it; the next server then takes the lead
+ * at once instead of waiting out LEAD_STALE_MS. closeSession's sessionEnd does the same later (nothing left to do then).
+ */
+export async function releaseLeadNow(s: NodeSession): Promise<void> {
+  if (S.guardOnly || S.fresh || !S.root) return
+  S.beat?.cancel()
+  S.beat = null
+  S.driving = false
+  const file = `${S.root}/${S.N.leadFile}`
+  const l = parseLead(await s.host.fs.read(file).catch(() => null))
+  if (l && l.session === S.me) await s.host.run(['rm', '-f', file]).catch(() => undefined)
+}
+
+/**
  * Ends the session and answers the board update waiting for the lead, if any. Agents still running (a tick that
  * stopped waiting) are stopped first and their tasks go back to "todo", so the next run starts them again instead of
  * finding them "doing" with no worker; then every agent process is ended for sure, and the timers stop.
@@ -98,6 +113,7 @@ export async function settle(s: NodeSession, work: boolean, timeoutMs = 60 * 60_
 export async function closeSession(s: NodeSession, why = 'the command line stopped waiting', startsMs = 120_000): Promise<string | undefined> {
   s.closing = true
   s.working = false
+  await releaseLeadNow(s) // T-1693: first of all, before the workers are stopped and the logs waited for
   // T-652: a worker start still on its way (its task already claimed "doing") is waited for first: from here its spawn
   // is taken back and the start puts its task back to "todo", or it has just started and stopForQuit below stops it.
   // Without the wait the CLI could end in between, leaving the task "doing" with no worker (and maybe board.lock taken).

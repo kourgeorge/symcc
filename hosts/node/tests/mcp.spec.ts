@@ -107,3 +107,63 @@ test('T-1690: the MCP server refuses an unknown option and a --root that is not 
     await rm(dir, { recursive: true, force: true })
   }
 }, 120_000)
+
+test('T-1693: closing the MCP server\'s stdin lets go of lead.json at once, while the worker is still running', async () => {
+  const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-lead-'))
+  const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir })
+  const wait = (ms: number) => new Promise<void>(r => setTimeout(() => r(), ms))
+  const exists = (f: string) => readFile(f, 'utf8').then(() => true, () => false)
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+  let workerPid = 0
+  try {
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${dir}/readme.txt`, 'x')
+    await writeFile(`${dir}/.gitignore`, '.scratch/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    await runCommand(['bun', MAIN, '--root', dir, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: dir, timeoutMs: 120_000 })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const child: any = spawn('bun', [MCP, '--root', dir, '--claude', FAKE], {
+      cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FAKE_SLEEP: '60', FAKE_PID: `${dir}/worker.pid` },
+    })
+    let raw = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (c: string) => (raw += c))
+    child.stderr.resume()
+    const closed = new Promise<void>(r => child.on('close', () => r()))
+    let n = 0
+    const rpc = async (method: string, params: unknown = {}): Promise<{ result?: any }> => {
+      const id = ++n
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      for (const until = Date.now() + 60_000; Date.now() < until; await wait(50)) {
+        const hit = raw.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id)
+        if (hit) return hit
+      }
+      throw new Error(`no answer to ${method}`)
+    }
+    try {
+      await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
+      await rpc('tools/call', { name: 'add', arguments: { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'test', origin_by: 'owner', request: 'test' } })
+      for (const until = Date.now() + 60_000; Date.now() < until && !(await exists(`${dir}/worker.pid`)); await wait(200));
+      workerPid = Number((await readFile(`${dir}/worker.pid`, 'utf8')).trim())
+      expect(workerPid).toBeGreaterThan(0)
+      expect(await exists(`${dir}/.symcc/lead.json`)).toBe(true)
+      child.stdin.end()
+      // lead.json goes first: watch both, and the claim must be gone no later than the worker (closing then stops it)
+      let goneAt = 0
+      let deadAt = 0
+      for (const until = Date.now() + 15_000; Date.now() < until && !(goneAt && deadAt); await wait(5)) {
+        if (!goneAt && !(await exists(`${dir}/.symcc/lead.json`))) goneAt = Date.now()
+        if (!deadAt && !alive(workerPid)) deadAt = Date.now()
+      }
+      expect(goneAt).toBeGreaterThan(0)
+      if (deadAt) expect(goneAt).toBeLessThan(deadAt + 1)
+    } finally {
+      child.stdin.end()
+      await closed
+    }
+  } finally {
+    if (workerPid && alive(workerPid)) { try { process.kill(workerPid, 'SIGKILL') } catch { /* gone */ } }
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 240_000)

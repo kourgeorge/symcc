@@ -244,6 +244,14 @@ New (T-1679). `hosts/node/mcp.ts` serves symcc's lead tools over MCP (stdio), so
 
     codex mcp add symcc -- bun <symcc>/hosts/node/mcp.ts --root <project>
 
+Codex refuses every symcc tool call ("MCP tool call requires approval, but approval policy is never") until the server's tools are approved. `codex mcp add` has no flag for it, so add this line under `[mcp_servers.symcc]` in `~/.codex/config.toml`:
+
+    default_tools_approval_mode = "approve"
+
+For a one-off run, pass it on the command line instead: `-c mcp_servers.symcc.default_tools_approval_mode="approve"`.
+
+symcc drives the board only while the client is connected. A `codex exec` turn that ends stops the workers, so keep Codex running while work runs. Codex did not act on the `symcc://news` notifications, so the lead must call `news` each turn. When the client closes stdin or sends SIGTERM, the server lets go of the lead claim (`.symcc/lead.json`) first, so the next server can start work at once instead of waiting 3 minutes.
+
 Other clients, in their JSON config:
 
     {"mcpServers": {"symcc": {"command": "bun", "args": ["<symcc>/hosts/node/mcp.ts", "--root", "<project>"]}}}
