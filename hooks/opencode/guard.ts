@@ -3,7 +3,7 @@
 // stopped agent, toolCheck for a worker's or checker's edits and shell commands, hooks/app/symcc.ts). Nothing here
 // decides on its own. An agent is known by its OpenCode session id (the agent id symcc gets when it starts one).
 import type { FileTouch, Host } from '../engine'
-import { toolCall, toolCheck, toolCheckFailed, listedKind, useName, normalPath, isAbsolute, shQuote } from '../engine'
+import { toolCall, toolCheck, toolCheckFailed, listedKind, useName, normalPath, isAbsolute, shQuote, patchFiles, patchOddHeader, patchOddText } from '../engine'
 import { realpath } from 'node:fs/promises'
 import type { OcPermissionEvaluation, OcToolBefore } from './ctx'
 import { callerOf } from './tools'
@@ -34,10 +34,13 @@ export async function permissionTouches(dir: string, action: string, resources: 
   return []
 }
 
-/** The files a patch tool's text adds, changes, deletes or moves to ("*** Update File: a.ts", "*** Move to: b.ts"). */
-export function patchFiles(text: string): string[] {
-  return [...text.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$/gm)].map(m => (m[1] ?? m[2] ?? '').trim()).filter(Boolean)
+/** A patch tool call's patch text ({patchText}, or an older {patch}). */
+const patchTextOf = (input: unknown): string => {
+  const f = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
+  return typeof f.patchText === 'string' && f.patchText ? f.patchText : typeof f.patch === 'string' ? f.patch : ''
 }
+
+const isPatchTool = (tool: string) => tool === 'patch' || tool === 'apply_patch'
 
 /**
  * What an OpenCode tool call touches, in symcc's words. OpenCode 2.3's built-in tools that change files are edit
@@ -57,7 +60,7 @@ export async function toolTouches(dir: string, tool: string, input: unknown): Pr
     const edits = Array.isArray(f.edits) ? f.edits.filter((e): e is Record<string, unknown> => !!e && typeof e === 'object') : []
     return Promise.all([...new Set([fileOf(f), ...edits.map(fileOf)].filter(Boolean))].map(touch))
   }
-  if (tool === 'patch' || tool === 'apply_patch') return Promise.all(patchFiles(str(f.patchText) || str(f.patch)).map(touch))
+  if (isPatchTool(tool)) return Promise.all(patchFiles(patchTextOf(input)).map(touch))
   if (tool === 'shell' || tool === 'bash') {
     const command = str(f.command)
     const workdir = str(f.workdir) || str(f.cwd)
@@ -128,9 +131,17 @@ export function onEvaluate(host: Host, dir: string, kind?: SessionKind, lead?: (
   }
 }
 
-/** The tool.execute.before hook, the backstop for a call no permission check covers: a refused call throws symcc's reason. */
+/**
+ * The tool.execute.before hook, the backstop for a call no permission check covers: a refused call throws symcc's reason.
+ * A symcc agent's patch with an odd character in a header line is refused, as in Copilot (patchOddHeader).
+ */
 export function onToolBefore(host: Host, dir: string, kind?: SessionKind) {
   return async (e: OcToolBefore) => {
+    if (isPatchTool(e.tool) && patchOddHeader(patchTextOf(e.input))) {
+      useName(host)
+      const caller = await callerOf(host, e.sessionID, () => (kind ? kind(e.sessionID) : Promise.resolve(undefined))).catch(() => 'worker')
+      if (caller !== 'other') throw new Error(patchOddText)
+    }
     const why = await refusal(host, e.sessionID, e.tool, () => toolTouches(dir, e.tool, e.input), kind)
     if (why) throw new Error(why)
   }

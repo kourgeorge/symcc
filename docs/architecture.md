@@ -251,6 +251,8 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`hooks/core/page-header`**: `BACK_ARROW`, `backText`, `defActions`, `groupSegLines`, `type HeaderButton`, `headerRule`, `inGroups`, `ITEM_GAP`, `NAV_KEYS`, `navHint`, `navRow`, `packGroups`, `type PageFrom`, `PILL_COLOR`, `pillText`, `type Place`, `placeIn`, `roleButtons`, `scoutAbout`, `scoutButtons`, `scoutListNames`, `scoutStateGroups`, `sizeSegs`, `TASK_ID_COLOR`, `taskPlace`, `taskStateGroups`, `titleLines`, `whereLine`
 
+**`hooks/core/patch-files`**: `patchFiles`, `patchOddHeader`, `patchOddText`
+
 **`hooks/core/path-guard`**: `type PathLookup`, `realPathOf`, `spawnFailedText`
 
 **`hooks/core/process-shared`**: `isMap`, `isString`, `processShared`

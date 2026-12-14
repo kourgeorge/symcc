@@ -29,6 +29,7 @@ import { runCommand, nodeClock } from '../../../hosts/node/host'
 import type { OcContext, OcEditableTool, OcToolResult, OcPermissionEvaluation, OcToolBefore, OcSessionApi, OcSessionInfo, OcSessionMessage, OcSessionPrompt, OcSessionContext, OcToolInfo, OcCommandDefinition } from '../ctx'
 import { opencodeAgents, opencodeModel, leadModel, sessionEnd, DEFAULT_MODELS, AGENT_PERMISSIONS } from '../agents'
 import { toolTouches } from '../guard'
+import { patchOddText } from '../../core/patch-files'
 import { pump } from '../../app/workers'
 import { endFailure } from '../../app/finish'
 import { load } from '../../app/store'
@@ -817,6 +818,8 @@ test('the tool backstop reads OpenCode 2.3\'s real tool inputs: edit and write {
     expect(await toolTouches(dir, 'shell', { command: 'ls src' })).toEqual([{ command: 'ls src' }])
     expect(await toolTouches(dir, 'shell', { command: 'ls', workdir: p.main })).toEqual([{ command: `cd '${p.main}' && ls` }])
     expect(await toolTouches(dir, 'patch', { patchText: '*** Begin Patch\n*** Add File: src/c.ts\n+x\n*** Update File: README.md\n*** End Patch' })).toEqual([{ path: `${dir}/src/c.ts` }, { path: `${dir}/README.md` }])
+    // T-1695: OpenCode trims each patch line, so an indented header names a file too (one reader with Copilot's guard)
+    expect(await toolTouches(dir, 'patch', { patchText: '*** Begin Patch\n  *** Update File: README.md\n@@\n-hi\n+x\n*** End Patch' })).toEqual([{ path: `${dir}/README.md` }])
     expect(await toolTouches(dir, 'multiedit', { filePath: 'src/a.ts', edits: [{ oldString: '1', newString: '2' }, { filePath: 'README.md', oldString: 'hi', newString: 'yo' }] })).toEqual([{ path: `${dir}/src/a.ts` }, { path: `${dir}/README.md` }])
     expect(await toolTouches(dir, 'read', { path: 'README.md' })).toEqual([])
     // through the worktree's copy: each is refused for the file outside the task's files (src/)
@@ -831,6 +834,9 @@ test('the tool backstop reads OpenCode 2.3\'s real tool inputs: edit and write {
     expect(await before('write', { path: 'README.md', content: 'x' })).toBe(blockedEditText('README.md'))
     expect(await before('edit', { path: 'README.md', oldString: 'hi', newString: 'x' })).toBe(blockedEditText('README.md'))
     expect(await before('patch', { patchText: '*** Begin Patch\n*** Update File: README.md\n@@\n-hi\n+x\n*** End Patch' })).toBe(blockedEditText('README.md'))
+    expect(await before('patch', { patchText: '*** Begin Patch\n  *** Update File: README.md\n@@\n-hi\n+x\n*** End Patch' })).toBe(blockedEditText('README.md'))
+    // an odd character in a header line is refused, as in Copilot
+    expect(await before('patch', { patchText: '*** Begin Patch\n*** Update File: src/a.ts\r\n@@\n-1\n+2\n*** End Patch' })).toBe(patchOddText)
     expect(await before('multiedit', { filePath: 'src/a.ts', edits: [{ filePath: 'README.md', oldString: 'hi', newString: 'x' }] })).toBe(blockedEditText('README.md'))
     expect(await before('shell', { command: 'echo x > README.md', workdir: p.main })).toMatch(/outside|owner/)
     expect(await before('write', { path: 'src/b.ts', content: 'x' })).toBe('')

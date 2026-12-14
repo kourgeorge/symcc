@@ -70,6 +70,7 @@ export { isDoubleClick, LOGO_FRAME_MS, type LogoFrame, singFrames } from './core
 export { ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemFile, orgMemFind, orgMemKeys, type OrgMemNote, orgMemNoteHead, orgMemNoteKey, orgMemOfTopic, orgMemPageCount, orgMemPageTitle, orgMemTopicCounts, orgMemTopicEmpty } from './core/org-mem'
 export { ORIGIN_MARK } from './core/origin'
 export { BACK_ARROW, backText, defActions, groupSegLines, type HeaderButton, headerRule, inGroups, ITEM_GAP, NAV_KEYS, navHint, navRow, packGroups, type PageFrom, PILL_COLOR, pillText, type Place, placeIn, roleButtons, scoutAbout, scoutButtons, scoutListNames, scoutStateGroups, sizeSegs, TASK_ID_COLOR, taskPlace, taskStateGroups, titleLines, whereLine } from './core/page-header'
+export { patchFiles, patchOddHeader, patchOddText } from './core/patch-files'
 export { type PathLookup, realPathOf, spawnFailedText } from './core/path-guard'
 export { isMap, isString, processShared } from './core/process-shared'
 export { basePromptFor, SCOUT_BASE, WORKER_BASE } from './core/prompts'
