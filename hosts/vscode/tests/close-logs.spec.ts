@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
 import { tellLead } from '../../../hooks/engine'
+import { logEvents } from '../../../hooks/app/events'
 import { CURSOR_FEATURES, openCursorSession } from '../session'
 import { fakeSdk } from './fake-sdk'
 
@@ -28,6 +29,13 @@ test('close waits for the lead-news and events log writes', async () => {
     await pause(1700)
     // a board write: its activity log line may still be on its way when close starts
     await s.tool('add', { title: 'Log me', details: 'Done when: x.', why: 'a test', origin_by: 'owner' })
+    // an activity-log append that takes 1.5 s, started just before close: close has to wait for it
+    const run = s.host.run.bind(s.host)
+    const slow = { ...s.host, run: async (cmd: readonly string[], init?: Parameters<typeof run>[1]) => {
+      if (cmd.some(a => a.endsWith('/events.jsonl'))) await pause(1500)
+      return run(cmd, init)
+    } } as typeof s.host
+    void logEvents([{ type: 'slow-marker' } as never], slow)
   } finally {
     await s.close()
   }
@@ -35,7 +43,7 @@ test('close waits for the lead-news and events log writes', async () => {
     const news = await read(`${repo}/.symcc/lead-news.jsonl`)
     const events = await read(`${repo}/.symcc/events.jsonl`)
     expect(news.includes('T-1')).toBe(true)
-    expect(events.trim().length > 0).toBe(true)
+    expect(events.includes('slow-marker')).toBe(true)
   } finally {
     await rm(repo, { recursive: true, force: true })
   }
