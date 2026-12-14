@@ -4595,6 +4595,34 @@ test('"Stop it" tells the worker to wrap up; its hand-back is saved as the repor
   expect(leadQueue.some(x => x.includes('T-1') && x.includes('Its work so far is kept'))).toBe(true)
 })
 
+test('T-1697: one Bash call open for 20 min ends the try, sends the task back to todo with that reason, and asks no "more time?"', async () => {
+  const r = await overTime(async w => {
+    await runFor(w, 5)
+    workers.get('ag1')!.calls = new Map([['c1', { at: Date.now() - 21 * 60_000, label: 'bun test --watch' }]])
+    await check(w.$)
+    expect(workers.has('ag1')).toBe(false)
+  })
+  expect(r.t.status).toBe('todo')
+  expect(r.t.test_tries).toBe(1)
+  expect(r.t.note).toContain('stuck on one tool call for 21 min (likely an approval prompt): bun test --watch')
+  expect(r.t.live?.time_ask).toBeUndefined()
+  expect(r.end[0]).toBe('stopped')
+  expect(leadQueue.some(x => x.includes('Give it more time?'))).toBe(false)
+  expect(leadQueue.some(x => x.includes('T-1') && x.includes('bun test --watch') && x.includes('stuck on one tool call'))).toBe(true)
+})
+
+test('T-1697: a long Bash call that is still under 20 min changes nothing', async () => {
+  const r = await overTime(async w => {
+    await runFor(w, 5)
+    workers.get('ag1')!.calls = new Map([['c1', { at: Date.now() - 15 * 60_000, label: 'bun test' }]])
+    await check(w.$)
+    expect(workers.has('ag1')).toBe(true)
+  })
+  expect(r.t.status).toBe('doing')
+  expect(r.t.test_tries).toBeUndefined()
+  expect(r.r.ended).toBeUndefined()
+})
+
 test('no answer by the hard cap (twice the limit) does the same: wrap-up message, then after the grace it is stopped and fails', async () => {
   let sent: { to: string; text: string }[] = []
   const r = await overTime(async (w, s) => {

@@ -13,7 +13,7 @@ import { readInsideProjects } from './claude/project-reads'
 import type { $ } from './claude/panel'
 import { usageTokens, turnEnd } from './claude/usage'
 import { noteBackground, stopSeen, takeBackground } from './claude/background'
-import { sessionStarting, sessionStart, sessionCleared, sessionEnd, leadGuideText, ownerTyped, meanwhileForPrompt, toolCall, otherToolDone, toolCallFailed, toolCheck, toolCheckFailed, agentFinished, runCommand, S, useName, damOwnerPrompt, isOwnUpdate, hookFailed, readAllowed, inOwnFolder, popupCall, spawnFailedText, DEFAULT_NAME, cleanName, drainStarts, leadTurn, starterEnded, isOwnAgentName, isStarterName, findRoot } from './engine'
+import { sessionStarting, sessionStart, sessionCleared, sessionEnd, leadGuideText, ownerTyped, meanwhileForPrompt, toolCall, otherToolDone, toolCallFailed, toolCheck, toolCheckFailed, agentFinished, runCommand, S, useName, damOwnerPrompt, isOwnUpdate, hookFailed, readAllowed, inOwnFolder, popupCall, spawnFailedText, DEFAULT_NAME, cleanName, drainStarts, leadTurn, starterEnded, isOwnAgentName, isStarterName, findRoot, workers } from './engine'
 import { renderAbovePrompt } from './claude/ui/above-prompt'
 import { arrowMove, noteFocus } from './claude/ui/arrows'
 import { paneClosing } from './claude/ui/esc'
@@ -180,7 +180,16 @@ export const register: Register = on => {
     }
     // T-1512: a worker's or checker's Bash command starts in its own folder (Claude Code's shell starts in the owner's folder every time)
     const own = e.agentId && e.tool === 'Bash' && typeof call.command === 'string' ? await inOwnFolder(host, e.agentId, call.command) : undefined
-    const r = await next(own !== undefined && own !== call.command ? ({ ...e, command: own } as typeof e) : e)
+    // T-1697: a worker's Bash call that never comes back (likely an approval prompt nobody sees) is noted while it is open
+    const w = e.agentId && e.tool === 'Bash' && typeof call.command === 'string' && call.run_in_background !== true ? workers.get(e.agentId) : undefined
+    const callKey = e.tool_use_id || String(Math.random())
+    if (w) (w.calls ??= new Map()).set(callKey, { at: Date.now(), label: String(call.command).replace(/\s+/g, ' ').trim().slice(0, 120) })
+    let r: Awaited<ReturnType<typeof next>>
+    try {
+      r = await next(own !== undefined && own !== call.command ? ({ ...e, command: own } as typeof e) : e)
+    } finally {
+      w?.calls?.delete(callKey)
+    }
     // a Bash command an agent sent to the background: noted as its own (see claude/background.ts)
     noteBackground(e.agentId, call, r)
     otherToolDone(host, fileTouch(call))

@@ -9,13 +9,13 @@ import { repoOf, projectGone, git } from './git'
 import { cleanupMerged } from './worktree'
 import { publish, readLeadText } from './lead'
 import { alreadyMerged, AGAIN_MAX, RELOAD_AGAIN, againsThisTry } from './review'
-import { S, onHere, workers, starting, type Worker, finishing, stopped, halt, hasWorker, reminded, timers } from './state'
+import { S, onHere, stuckCallOf, workers, starting, type Worker, finishing, stopped, halt, hasWorker, reminded, timers } from './state'
 import { type Host, type HostAgent, ENDED_STATUSES, agentState } from '../host'
 import { rewakeStarts } from './starts'
 import { load, change, now } from './store'
 import { tellLead, noteForLead } from './tell'
 import { mergeWaiting } from './approve'
-import { cleanLeftoverTmp, stopOrphans, timedOut, askOvertime, wrapUp } from './cleanup'
+import { cleanLeftoverTmp, stopOrphans, timedOut, askOvertime, wrapUp, stuckTry } from './cleanup'
 import { checkingNow, keptFor, mergeAgain, onPurpose, pump, queuedNeverStarted, restartCheckers, resumeKept, unclaimed } from './workers'
 import { afterMs, sameTry } from './limits'
 
@@ -206,6 +206,15 @@ export async function check(host: Host) {
         await halt(host, agentId, `its time is up (it ran longer than ${limit} minutes)`)
         await timedOut(host, w.task, t, limit, minutes)
       }
+      continue
+    }
+    // T-1697: one Bash call open for 20 min (likely an approval prompt nobody sees): the try ends and a new one starts, no question
+    const stuck = t?.status === 'doing' && !t.live?.wrap_up ? stuckCallOf(w, nowMs) : undefined
+    if (stuck) {
+      onPurpose.set(w.task, 0)
+      workers.delete(agentId)
+      await halt(host, agentId, 'stuck on one tool call')
+      await stuckTry(host, w.task, t, stuck.label, (nowMs - stuck.at) / 60_000)
       continue
     }
     // Running too long: it keeps working while the owner is asked for more time; with no answer by the

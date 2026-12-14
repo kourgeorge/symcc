@@ -269,8 +269,14 @@ export const skippedKinds = new Map<string, string>()
  * A running worker. What its try records for its hand-back (its ask_owner question, its refused edits) is kept
  * on its task on the board (try_question, try_refused), not here, so a reload doesn't lose it.
  */
-export type Worker = { task: string; worktree: string; branch: string; since: number }
+export type Worker = { task: string; worktree: string; branch: string; since: number; /** T-1697: Bash calls started and not back yet, in memory only */ calls?: Map<string, { at: number; label: string }> }
 export const workers = new Map<string, Worker>() // agentId → work
+/** How long one tool call of a worker may stay open before its try is ended and restarted (T-1697). */
+export const STUCK_CALL_MS = 20 * 60_000
+/** The worker's oldest open call that has been open at least STUCK_CALL_MS at `nowMs`, if any. */
+export function stuckCallOf(w: Worker, nowMs: number): { at: number; label: string } | undefined {
+  return [...(w.calls?.values() ?? [])].filter(c => nowMs - c.at >= STUCK_CALL_MS).sort((x, y) => x.at - y.at)[0]
+}
 /**
  * T-1244: the worker that asked the owner a question (ask_owner), by task id: its agent id, the try it asked in, and its
  * folder. Kept in memory only, so a reload or restart forgets it (then the answer starts a new worker). The owner's

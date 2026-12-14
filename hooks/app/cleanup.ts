@@ -1,7 +1,7 @@
 // Leftover and overtime cleanup for the regular check: stopping orphan agents after a reload, removing leftover
 // temp files, and a worker that runs over its time limit (ask the owner, wrap up, time out). Split out of
 // workers.ts (T-603); workers.ts's check() imports it, and it never imports workers.ts.
-import { type Board, type BoardTask, orphanMove, liveWorkersFor, putTask, find, patchTask, liveDriver, emptyBoard, ownedHere, leftoverTmpFiles, withTimeline, tryEntry, endedBy, mergedThisTry, mergedDone, handedBack, timeLimitOf, overtimeQuestion, OVERTIME_OPTIONS, OVERTIME_NOTE, WRAP_UP_TEXT, WRAP_UP_GRACE_MS, parseOvertimeAnswer, outOfTimeNote, shortSha, onTask, restartedAgent, workerIdOf, checkerIdOf, withAgentStart, workerSince } from '../board'
+import { type Board, type BoardTask, orphanMove, liveWorkersFor, putTask, find, patchTask, liveDriver, emptyBoard, ownedHere, leftoverTmpFiles, withTimeline, tryEntry, endedBy, mergedThisTry, mergedDone, handedBack, timeLimitOf, overtimeQuestion, OVERTIME_OPTIONS, OVERTIME_NOTE, WRAP_UP_TEXT, WRAP_UP_GRACE_MS, parseOvertimeAnswer, outOfTimeNote, shortSha, onTask, restartedAgent, workerIdOf, checkerIdOf, withAgentStart, workerSince, DEFAULT_AUTO_RETRIES, onTestFail } from '../board'
 import { worktreeDir, taskBranch } from './worktree'
 import { alreadyMerged } from './review'
 import { S, type CheckerEnd, workers, starting, finishing, stopped, isOwnAgent, halt, tmpWarned, checkerRuns, adoptedCheckers, startingCheckers } from './state'
@@ -265,4 +265,30 @@ export async function answerOvertime(host: Host, id: string, answer: string): Pr
   })
   if (out === null) return undefined
   return `${t.id} has ${pick.add} more minutes: its limit is now ${out} min, and its worker goes on.`
+}
+
+/**
+ * T-1697: task `id`'s worker has had one Bash call open too long (`label`, `minutes` min): most likely an approval prompt
+ * nobody sees. While the task is still "doing" on the same try (`t`), that try ends and the task goes back to todo for a
+ * new one, using one of auto_retries like a failed test (failed when none is left). No "more time?" question.
+ */
+export async function stuckTry(host: Host, id: string, t: BoardTask | undefined, label: string, minutes: number) {
+  const same = (cur: BoardTask | undefined): cur is BoardTask => cur?.status === 'doing' && (!t || cur.attempts === t.attempts)
+  const why = `stuck on one tool call for ${Math.round(minutes)} min (likely an approval prompt): ${label.slice(0, 80)}`
+  const out = await change(host, x => {
+    const cur = find(x, id)
+    if (!same(cur)) return [x, null] as [Board, null]
+    const retries = x.auto_retries ?? DEFAULT_AUTO_RETRIES
+    const { live: _l, test_output: _o, ...rest } = cur
+    const tries = cur.test_tries ?? 0
+    const retry = onTestFail(cur, retries) === 'retry'
+    const note = retry ? `${why}; a new try will start (${tries + 1} of ${retries})` : `${why}; no automatic retries left`
+    const next: BoardTask = { ...rest, status: retry ? 'todo' : 'failed', note, ...(retry ? { test_tries: tries + 1 } : {}), updated_at: now(), timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'failed', note, { reason: 'timeout' })), ...endedBy(cur, now(), 'stopped', why) }
+    return [putTask(x, next), { next, retries }] as [Board, { next: BoardTask; retries: number }]
+  })
+  if (!out) return
+  const { next, retries } = out
+  tellLead(host, next.status === 'failed'
+    ? `✗ ${id} "${next.title}" failed: its worker was stuck on one tool call for ${Math.round(minutes)} minutes (likely an approval prompt nobody saw): ${label.slice(0, 80)}. It has no automatic retries left; its folder and branch are kept. ${S.N.name} retry ${id} starts again.`
+    : `${id} "${next.title}": its worker was stuck on one tool call for ${Math.round(minutes)} minutes (likely an approval prompt nobody saw): ${label.slice(0, 80)}. I stopped it; a new try starts on its own (${next.test_tries ?? 1} of ${retries}). Nothing to do.`)
 }
