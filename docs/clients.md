@@ -248,7 +248,7 @@ Other clients, in their JSON config:
 
     {"mcpServers": {"symcc": {"command": "bun", "args": ["<symcc>/hosts/node/mcp.ts", "--root", "<project>"]}}}
 
-If another session already drives the board, the server still answers tools but starts no work, and says so in its instructions and on stderr. Optional: `--claude <bin>` and `--model <model>` for the workers. Logs go to stderr; stdout holds only MCP messages.
+If another session already drives the board, the server still answers tools but starts no work, and says so in its instructions and on stderr. Optional: `--claude <bin>` and `--model <model>` for the workers. Any other option, or a `--root` that is not a folder, makes the server print one error line and exit with code 2 before it opens a session. Logs go to stderr; stdout holds only MCP messages.
 
 News (T-1680): each update the lead would be told is sent to the client as a `notifications/resources/updated` for the resource `symcc://news` (the plainest push the MCP spec offers; the server also answers `resources/subscribe`, but sends it to every client). It is also kept in `.symcc/lead-news.jsonl` with an id. The `news` tool, `{since?: number}`, returns the updates after that id (oldest first, at most 20) and `last`, the id to pass next time; with no `since` it returns the latest few. The server's instructions tell the lead to call `news` at the start of each turn and after a notification. The server takes the waiting updates itself every two seconds, so they never pile up unread.
 

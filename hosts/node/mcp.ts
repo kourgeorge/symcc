@@ -7,6 +7,8 @@
 // .symcc/lead-news.jsonl; the news tool returns what came after an id.
 import { claudeRunner, TOOLS, leadGuideText, leadUpdate, leadNewsSince, onLeadNews, S, load } from '../../hooks/engine'
 import { stdin } from 'node:process'
+import { resolve } from 'node:path'
+import { stat } from 'node:fs/promises'
 import { nodeProcessSystem } from './system'
 import { openSession, leadTool, slashCommand, closeSession, type NodeSession } from './session'
 
@@ -17,10 +19,13 @@ function parseArgs(argv: readonly string[]): { opts: Record<string, string> } {
     const a = argv[i]!
     const v = argv[i + 1]
     if (!a.startsWith('--') || v === undefined || v.startsWith('--')) throw new Error(`${a} needs to be --name <value>`)
+    if (!MCP_OPTIONS.includes(a.slice(2))) throw new Error(`unknown option ${a}`)
     opts[a.slice(2)] = v
   }
   return { opts }
 }
+
+const MCP_OPTIONS = ['root', 'claude', 'model']
 
 type Json = Record<string, unknown>
 type Tool = { name: string; description: string; inputSchema: unknown }
@@ -66,11 +71,15 @@ async function main(): Promise<number> {
   try {
     args = parseArgs(process.argv.slice(2))
   } catch (err) {
-    console.error(`error: ${(err as Error).message}\nusage: mcp.ts [--root <project>] [--claude <bin>] [--model <model>]`)
+    console.error(`error: ${(err as Error).message} (usage: mcp.ts [--root <project>] [--claude <bin>] [--model <model>])`)
     return 2
   }
   const { opts } = args
-  const root = opts.root ?? process.cwd()
+  const root = resolve(opts.root ?? process.cwd())
+  if (!(await stat(root).then(st => st.isDirectory(), () => false))) {
+    console.error(`error: --root ${root} is not a folder`)
+    return 2
+  }
   // a stray console.log from the engine must never reach the client as a non-JSON line
   console.log = (...a: unknown[]) => console.error(...a)
   const out = (m: Json) => void process.stdout.write(`${JSON.stringify(m)}\n`)

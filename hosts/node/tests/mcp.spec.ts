@@ -91,3 +91,19 @@ test('T-1679: the MCP server lists and runs the lead tools, and its engine runs 
     await rm(dir, { recursive: true, force: true })
   }
 }, 240_000)
+
+test('T-1690: the MCP server refuses an unknown option and a --root that is not a folder, and opens no session', async () => {
+  const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-bad-'))
+  try {
+    for (const args of [['--rot', dir], ['--root', `${dir}/no/such`]]) {
+      const r = await runCommand(['bun', MCP, ...args], { cwd: dir, timeoutMs: 60_000 })
+      expect(r.exitCode).toBe(2)
+      expect(r.stdout).toBe('')
+      expect(r.stderr.trim().split('\n').length).toBe(1)
+      expect(r.stderr).toContain(args[0] === '--rot' ? 'unknown option --rot' : 'is not a folder')
+    }
+    expect(await readFile(`${dir}/.symcc`, 'utf8').then(() => true, () => false)).toBe(false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 120_000)
