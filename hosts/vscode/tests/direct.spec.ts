@@ -195,7 +195,7 @@ test('a history over the context ends in NewAgentNeeded, and a fresh agent goes 
     // 6 messages in the history: the next turn asks with 7 and is refused
     const err = await (await a.send('t3')).wait().then(() => undefined, (e: unknown) => e)
     expect(err instanceof NewAgentNeeded).toBe(true)
-    // the refused turn left nothing behind: the 4th request would otherwise be refused again
+    // the refused turn left nothing behind in the history it came from
     a = await agent(s.url)
     const before = s.got.length
     expect((await (await a.send('fresh, with the guide')).wait()).status).toBe('finished')
@@ -205,14 +205,16 @@ test('a history over the context ends in NewAgentNeeded, and a fresh agent goes 
   }
 })
 
-test('a failed turn takes its own messages out of the history', async () => {
-  const s = await server((_r, res, n) => (n === 2 ? (res.writeHead(500), res.end('boom')) : sse(res, say('ok'))))
+test('a turn cut off by the service keeps the owner message, so the retry still sees what was asked', async () => {
+  const s = await server((_r, res, n) => (n === 1 ? (res.writeHead(500), res.end('internal server error')) : sse(res, say('ok'))))
   try {
-    const a = await agent(s.url)
-    await (await a.send('one')).wait()
-    expect((await (await a.send('two')).wait()).status).toBe('error')
-    await (await a.send('three')).wait()
-    expect(s.got[2]!.body.messages.map(m => m.content)).toEqual(['one', 'ok', 'three'])
+    const events: { type: string; text?: string }[] = []
+    const lead = leadChat({ sdk: directSdk(provider(s.url), 'lab/qwen', { key: KEY }), cwd: '/tmp', model: 'lab/qwen', tools: () => echo, guide: async () => 'GUIDE', onEvent: e => events.push(e as { type: string; text?: string }), retryDelaysMs: [10] })
+    await lead.send('PLEASE DO X', 'owner')
+    while (lead.busy()) await new Promise<void>(r => setTimeout(r, 5))
+    expect(s.got.length).toBe(2)
+    expect(events.some(e => e.type === 'error')).toBe(false)
+    expect(s.got[1]!.body.messages.map(m => String(m.content)).some(c => c.includes('PLEASE DO X'))).toBe(true)
   } finally {
     await s.close()
   }

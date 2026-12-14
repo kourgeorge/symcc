@@ -163,7 +163,7 @@ export function leadChat(o: LeadChatOptions): LeadChat {
           if (again) {
             renewed = true
             await newAgent(wanted, (err as NewAgentNeeded).why)
-            if (!n) say = await compose()
+            say = await compose()
           }
         }
         run = undefined

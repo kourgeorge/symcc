@@ -195,10 +195,13 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
                 for (const m of st.pending.splice(0)) messages.push({ role: 'user', content: m })
               }
             } catch (err) {
-              // a turn that fails leaves nothing of itself in the history
-              messages = messages.slice(0, first)
-              // the first request refused for a too long history: lead.ts starts a new conversation and sends the turn again
-              if (err instanceof ContextFull && round === 0) throw new NewAgentNeeded('the conversation no longer fits the model\'s context')
+              // the first request refused for a too long history: lead.ts starts a new conversation and sends the turn again there
+              if (err instanceof ContextFull && round === 0) {
+                messages = messages.slice(0, first)
+                throw new NewAgentNeeded('the conversation no longer fits the model\'s context')
+              }
+              // a turn that ends early leaves no half-finished tool calls in the history
+              messages = repaired(messages, first)
               throw err
             }
             return { status: 'finished', result: last, usage }
@@ -249,4 +252,14 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
       }
     },
   }
+}
+
+/** `messages` with the turn that began at `from` taken out when its tool calls are unanswered (a cancel cut it off). */
+function repaired(messages: Message[], from: number): Message[] {
+  const open = messages.some((m, i) => {
+    if (i < from || m.role !== 'assistant' || !m.tool_calls?.length) return false
+    const next = messages.slice(i + 1, i + 1 + m.tool_calls.length)
+    return next.length < m.tool_calls.length || next.some(n => n.role !== 'tool')
+  })
+  return open ? messages.slice(0, from) : messages
 }
