@@ -4,6 +4,22 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Added
+- An MCP server, `hosts/node/mcp.ts`, so Codex or any MCP client can be the lead. It serves every lead tool (`board`, `add`, `settings`, ...) plus `guide` (the lead's guide), `command` (a slash command) and `news`. See "Use symcc as an MCP server" in `docs/clients.md`.
+- A setup for Codex in two pieces: `bun hosts/node/main.ts --root <project> serve` does the work in a long-lived session, and the MCP server only talks to it, so a `codex exec` turn that closes its server no longer stops the workers. Codex needs `default_tools_approval_mode = "approve"` under `[mcp_servers.symcc]` in `~/.codex/config.toml` before it runs symcc's tools.
+- The daemon can run symcc's own lead on your own OpenAI-compatible model (Ollama, LM Studio, vLLM, OpenAI): `--agents direct` with `--providers <file>` and `--lead-model <provider id>/<model id>`. The lead gets three read-only tools (`read_file`, `list_dir`, `grep`) inside the project; the workers still need `--worker-agents cursor` or `copilot`. See "Your own model as the leader" in `docs/clients.md`.
+- A lead news log, `.symcc/lead-news.jsonl`: each board update the lead was given, one JSON line with an id that keeps increasing. The MCP server's `news` tool takes `since` and returns the updates after it plus `last`, the id to pass next time, so a lead that was away can catch up.
+
+### Changed
+- Security: the direct lead takes a provider's key only from `SYMCC_KEY_<PROVIDER ID>`. `OPENAI_API_KEY` is never read, so your OpenAI key never goes to another server.
+- The direct lead starts a new conversation, and gets its guide again, when its chat history no longer fits the model's context.
+
+### Fixed
+- The MCP server refuses an option it doesn't know, and a `--root` that isn't a folder, with one error line and exit code 2.
+- The VS Code host and the daemon wait for the last log writes before they exit, so no line is lost.
+- A closing MCP server lets go of the lead claim (`.symcc/lead.json`) first, so the next server can start work at once instead of waiting 3 minutes.
+- The OpenCode guard now reads indented patch headers, as the Copilot guard does, and refuses a patch with odd characters in a header.
+
 ## 0.7.11 (2026-12-13)
 
 ### Added

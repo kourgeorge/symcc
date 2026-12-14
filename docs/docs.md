@@ -8,7 +8,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Tasks](tasks.md): states and the merge queue, what happens when a worker finishes, approval before merge, investigations and errands, task types and worker roles, and the [messages between agents](tasks.md#messages-between-agents).
 - [Scouts](scouts.md): agents that look for work on a timer; running them on demand and pausing them.
 - [Running on its own](running-on-its-own.md): which branch work goes into, keeping work moving, and stats on time and tokens.
-- [Clients](clients.md): Claude Code, VS Code, OpenCode, Copilot CLI, the VS Code and Cursor extension, and chat apps.
+- [Clients](clients.md): Claude Code, VS Code, OpenCode, Copilot CLI, the VS Code and Cursor extension, MCP clients (Codex), and chat apps.
 - [Troubleshooting](troubleshooting.md): disabling symcc, where everything lives, and good to know (with the slow-step log).
 - [Reference](reference.md): every command, setting, file and board key.
 - [Three ways a task can end](blog/2026-11-30-three-ways-a-task-can-end.md): blog post on the three workflows and how a task type picks one.

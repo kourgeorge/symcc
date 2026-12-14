@@ -1,6 +1,6 @@
 # Clients
 
-symcc runs inside a program you already use: Claude Code (in the terminal or VS Code), OpenCode, Copilot CLI, VS Code or Cursor through the symcc extension, and it can be reached from chat apps. One section each.
+symcc runs inside a program you already use: Claude Code (in the terminal or VS Code), OpenCode, Copilot CLI, VS Code or Cursor through the symcc extension, any MCP client such as Codex, and it can be reached from chat apps. One section each.
 
 ## Install
 
@@ -13,6 +13,7 @@ Pick the program you use. Each section below has the same five parts: what you n
 | OpenCode | any model OpenCode knows | [Install in OpenCode](#install-in-opencode) |
 | Copilot CLI | GitHub Copilot's | [Install in Copilot CLI](#install-in-copilot-cli) |
 | VS Code or Cursor, with the symcc extension | Cursor's or GitHub Copilot's | [Install the symcc extension in VS Code or Cursor](#install-the-symcc-extension-in-vs-code-or-cursor) |
+| Codex or another MCP client | Claude (`claude -p` workers) | [Use symcc as an MCP server](#use-symcc-as-an-mcp-server) |
 
 After any of them, keep the board out of git in each project: `echo ".symcc/" >> .gitignore`.
 
@@ -642,7 +643,8 @@ hard to use on a small screen.
 ### Run symcc's own lead without an editor
 
 symcc's own daemon, `hosts/vscode/daemon.ts`, runs the engine and its own lead (on the Cursor or
-GitHub Copilot SDK) with no editor open. A line you type goes to the lead, `/<command> [args]`
+GitHub Copilot SDK, or on your own OpenAI-compatible model with `--agents direct`, see
+[Your own model as the leader](#your-own-model-as-the-leader)) with no editor open. A line you type goes to the lead, `/<command> [args]`
 runs a slash command (such as `/symcc-init` or `/symcc`), and `/quit` ends it. The lead also
 wakes by itself when the board has news. It prints the lead's answers, errors and short notices
 (`* ...`), and one line `T-5 needs you: <title>` when a task starts to need you.
