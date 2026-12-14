@@ -25,6 +25,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Checklists that get better](blog/2026-12-07-checklists-that-get-better.md): blog post on how a role's checklist changes over time: an agent suggests one line, you approve it, git keeps every change, and how Claude Code, Copilot and Cursor do it.
 - [symcc fixes its own organization](blog/2026-12-08-symcc-fixes-its-own-organization.md): blog post on the org-reflection scout, which reads how the lead, workers, checker and scouts work together and proposes small changes with a number to check, and on the two changes the owner approved.
 - [symcc and the anatomy of an AI software factory](blog/2026-12-08-anatomy-of-a-software-factory.md): blog post comparing symcc with the eight parts of the article "Anatomy of an AI Software Factory": where the article goes further (evidence per criterion, rules by area), where symcc goes further (a lead you talk to, scouts, several repos and clients, an organization that looks at itself), and a four-level ladder.
+- [Plug in your own leader](blog/2026-12-14-plug-in-your-own-leader.md): blog post on swapping the lead: any MCP client through `hosts/node/mcp.ts`, or your own model on an OpenAI-compatible server with the daemon's `--agents direct`, how news reaches a lead that only thinks on its turn, where keys go, and the limits.
 - [What's new](../CHANGELOG.md): every release, newest first, as a timeline.
 
 ## For contributors
