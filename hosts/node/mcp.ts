@@ -3,6 +3,8 @@
 // JSON-RPC 2.0, one message per line (the MCP stdio transport). It opens one serve session on the project, so the
 // engine's loop (starts, checks, merges, scouts, health) runs while the client is connected, and answers
 // initialize, ping, tools/list and tools/call. Stdout carries only MCP messages; every log line goes to stderr.
+// When a `symcc serve` session drives the board (T-1694), this server is only a client: its tools change the board
+// through the normal lock, news reads the log serve wrote, and closing it never touches serve's workers or lead claim.
 // News (T-1680): each update for the lead is pushed as notifications/resources/updated (symcc://news) and kept in
 // .symcc/lead-news.jsonl; the news tool returns what came after an id.
 import { claudeRunner, TOOLS, leadGuideText, leadUpdate, leadNewsSince, onLeadNews, S, load } from '../../hooks/engine'
@@ -90,7 +92,13 @@ async function main(): Promise<number> {
   if (why) console.error(`symcc mcp: not driving: ${why}`)
   else console.error('symcc mcp: driving the board; stops when the client closes stdin, or on SIGTERM / Ctrl-C')
 
-  const instructions = `symcc is a task board with workers. You are its lead: call the guide tool first, then use the board, add and other tools. The command tool runs slash commands (symcc-settings, ...).${why ? ` Not driving: ${why}.` : ''} The board's news (tasks that finished, questions for you) is kept in order: call the news tool at the start of each turn, and again after a notifications/resources/updated for ${NEWS_URI}; pass the \`last\` it gave you as \`since\` so you miss nothing.`
+  // T-1694: say plainly who drives the board
+  const drivenBy = S.driving
+    ? 'This server drives the board itself: workers run only while this server is connected, and stop when it closes.'
+    : S.startupDone && !S.fresh && S.enabledNow
+      ? 'A `symcc serve` session (or another window) drives the board, not this server: every tool here works and changes the board, but workers start and run in that session, so they keep going between your turns.'
+      : `This server does not drive the board: ${why}.`
+  const instructions = `symcc is a task board with workers. You are its lead: call the guide tool first, then use the board, add and other tools. The command tool runs slash commands (symcc-settings, ...). ${drivenBy} The board's news (tasks that finished, questions for you) is kept in order: call the news tool at the start of each turn, and again after a notifications/resources/updated for ${NEWS_URI}; pass the \`last\` it gave you as \`since\` so you miss nothing.`
 
   const text = (t: string, isError = false): Json => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) })
   const call = async (name: string, input: Json): Promise<Json> => {
@@ -176,7 +184,16 @@ async function main(): Promise<number> {
   // the spec offers is notifications/resources/updated for symcc://news). No other reader takes the waiting lines in
   // this host, so this loop does (leadUpdate builds the update and publishes it); they never pile up unread.
   const unsubscribe = onLeadNews(() => out({ jsonrpc: '2.0', method: 'notifications/resources/updated', params: { uri: NEWS_URI } }))
-  const keepAlive = setInterval(() => void Promise.resolve(leadUpdate()).catch(() => undefined), 2000)
+  // T-1694: when another session (symcc serve) drives, it writes the news log; this server only watches the file for a new id
+  let seen = (await leadNewsSince(s.host).catch(() => ({ last: 0 }))).last
+  const keepAlive = setInterval(() => {
+    if (S.driving) return void Promise.resolve(leadUpdate()).catch(() => undefined)
+    void leadNewsSince(s.host).then(r => {
+      if (r.last === seen) return
+      seen = r.last
+      out({ jsonrpc: '2.0', method: 'notifications/resources/updated', params: { uri: NEWS_URI } })
+    }, () => undefined)
+  }, 2000)
   const reason = await ended
   clearInterval(keepAlive)
   unsubscribe()

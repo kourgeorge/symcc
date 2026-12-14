@@ -7,7 +7,7 @@
 //     tool <name> ['<json input>']                           any of the lead's tools, e.g. tool settings '{"test_sets":[{"name":"always","commands":["sh test.sh"]}]}'
 //     cmd <name> [args]                                      a slash command, e.g. cmd symcc-settings mode review
 // What symcc would tell the lead is printed after the answer, under "[lead]".
-import { claudeRunner, type AgentRunner, containerRunner, imageChecker, S, containerOf, load } from '../../hooks/engine'
+import { claudeRunner, type AgentRunner, containerRunner, imageChecker, S, containerOf, load, leadUpdate } from '../../hooks/engine'
 import { nodeProcessSystem } from './system'
 import { openSession, leadTool, slashCommand, settle, closeSession, type NodeSession } from './session'
 
@@ -97,7 +97,12 @@ async function serveBoard(s: NodeSession, root: string): Promise<number> {
     return 1
   }
   console.error('symcc serve: driving the board; stop it with SIGTERM or Ctrl-C')
-  const keepAlive = setInterval(() => undefined, 60_000)
+  // T-1694: nothing else takes the lead's waiting updates here, so this does: leadUpdate builds each one and writes it to
+  // .symcc/lead-news.jsonl, where an MCP server (or anyone) reads it with the news tool
+  const keepAlive = setInterval(() => {
+    const update = leadUpdate()
+    if (update) console.log(`[lead] ${update}`)
+  }, 2000)
   const sig = await new Promise<string>(resolve => {
     for (const name of ['SIGINT', 'SIGTERM']) process.on(name as 'SIGINT' | 'SIGTERM', () => resolve(name))
   })

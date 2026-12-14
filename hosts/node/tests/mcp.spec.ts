@@ -167,3 +167,99 @@ test('T-1693: closing the MCP server\'s stdin lets go of lead.json at once, whil
     await rm(dir, { recursive: true, force: true })
   }
 }, 240_000)
+
+test('T-1694: with a serve session driving, the MCP server starts no work, add runs in serve, news reads serve\'s log, and closing it leaves serve alone', async () => {
+  const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-serve-'))
+  const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir })
+  const wait = (ms: number) => new Promise<void>(r => setTimeout(() => r(), ms))
+  const exists = (f: string) => readFile(f, 'utf8').then(() => true, () => false)
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+  const until = async (f: () => Promise<boolean>, ms = 90_000) => { for (const end = Date.now() + ms; Date.now() < end && !(await f()); await wait(200)); }
+  let workerPid = 0
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let serve: any
+  try {
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${dir}/readme.txt`, 'x')
+    await writeFile(`${dir}/.gitignore`, '.scratch/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    // a worker that is quick until the flag file exists, then slow and editing another file
+    await writeFile(`${dir}-claude.sh`, `#!/bin/sh\nif [ -f "${dir}-slow" ]; then FAKE_SLEEP=60 FAKE_EDIT=other.txt; export FAKE_SLEEP FAKE_EDIT; fi\nexec sh ${FAKE} "$@"\n`)
+    await runCommand(['chmod', '+x', `${dir}-claude.sh`])
+    const claude = `${dir}-claude.sh`
+    await runCommand(['bun', MAIN, '--root', dir, '--claude', claude, 'cmd', 'symcc-init'], { cwd: dir, timeoutMs: 120_000 })
+    serve = spawn('bun', [MAIN, '--root', dir, '--claude', claude, 'serve'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/worker.pid` } })
+    serve.stdout.resume()
+    serve.stderr.on('data', (c: unknown) => process.stderr.write(`[serve] ${String(c)}`))
+    const serveClosed = new Promise<void>(r => serve.on('close', () => r()))
+    await until(() => exists(`${dir}/.symcc/lead.json`), 60_000)
+    const lead = await readFile(`${dir}/.symcc/lead.json`, 'utf8')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const child: any = spawn('bun', [MCP, '--root', dir, '--claude', claude], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/mcp-worker.pid` } })
+    let raw = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (c: string) => (raw += c))
+    child.stderr.on('data', (c: unknown) => process.stderr.write(`[mcp] ${String(c)}`))
+    const closed = new Promise<void>(r => child.on('close', () => r()))
+    let n = 0
+    const rpc = async (method: string, params: unknown = {}): Promise<{ result?: any }> => {
+      const id = ++n
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      for (const end = Date.now() + 60_000; Date.now() < end; await wait(50)) {
+        const hit = raw.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id)
+        if (hit) return hit
+      }
+      throw new Error(`no answer to ${method}`)
+    }
+    const callText = async (name: string, args: unknown = {}) => (await rpc('tools/call', { name, arguments: args })).result.content[0].text as string
+    const addArgs = (title: string) => ({ title, details: `Write ${title}`, files: ['hello.txt', 'other.txt'], why: 'test', origin_by: 'owner', request: 'test' })
+    try {
+      const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
+      expect(init.result.instructions).toContain('symcc serve')
+      expect(init.result.instructions).toContain('news')
+      await callText('settings', { test_sets: [{ name: 'always', commands: ['test -f hello.txt'] }] })
+      await wait(1500)
+      expect(await exists(`${dir}/mcp-worker.pid`)).toBe(false)
+
+      // add through the server: serve runs it and merges it
+      expect(await callText('add', addArgs('First'))).toContain('T-1')
+      await until(async () => (await git('log', '--format=%s', 'main')).stdout.includes('First'))
+      expect((await git('log', '--format=%s', 'main')).stdout).toContain('First')
+      expect(await exists(`${dir}/mcp-worker.pid`)).toBe(false)
+
+      // news: what serve wrote to the log
+      let news: { updates: { id: number; text: string }[]; last: number } = { updates: [], last: 0 }
+      await until(async () => (news = JSON.parse(await callText('news', {}))).updates.some((u: { text: string }) => u.text.includes('T-1')), 30_000)
+      expect(news.updates.some(u => u.text.includes('T-1'))).toBe(true)
+      const file = (await readFile(`${dir}/.symcc/lead-news.jsonl`, 'utf8')).split('\n').filter(Boolean).map(l => JSON.parse(l) as { id: number })
+      expect(file.some(u => u.id === news.last)).toBe(true)
+      expect(JSON.parse(await callText('news', { since: news.last })).updates).toEqual([])
+      await until(async () => raw.includes('notifications/resources/updated'), 15_000)
+      expect(raw).toContain('symcc://news')
+
+      // a slow second task runs in serve; closing the server leaves it, and lead.json, alone
+      await writeFile(`${dir}-slow`, '1')
+      await rm(`${dir}/worker.pid`, { recursive: true, force: true })
+      expect(await callText('add', addArgs('Second'))).toContain('T-2')
+      await until(() => exists(`${dir}/worker.pid`))
+      workerPid = Number((await readFile(`${dir}/worker.pid`, 'utf8')).trim())
+      expect(workerPid).toBeGreaterThan(0)
+      child.stdin.end()
+      await closed
+      expect(alive(workerPid)).toBe(true)
+      expect(await readFile(`${dir}/.symcc/lead.json`, 'utf8').then(t => (JSON.parse(t) as { session: string }).session)).toBe((JSON.parse(lead) as { session: string }).session)
+      expect(await callText('board').catch(() => 'closed')).toBe('closed')
+    } finally {
+      child.stdin.end()
+      await closed
+      serve.kill('SIGTERM')
+      await serveClosed
+    }
+  } finally {
+    if (workerPid && alive(workerPid)) { try { process.kill(workerPid, 'SIGKILL') } catch { /* gone */ } }
+    await rm(`${dir}-claude.sh`, { recursive: true, force: true })
+    await rm(`${dir}-slow`, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 300_000)

@@ -38,7 +38,7 @@ For people who change symcc's code. symcc is split into two sides: the **engine*
 
 `hooks/copilot/` is the GitHub Copilot CLI host (started in T-957, not usable yet): an extension that joins the Copilot session with symcc's lead tools and `/symcc` commands, shows the text board with `session.log`, and wakes the lead with `session.send`. Its file, command and timer parts are given in, so it imports no Node and is type-checked with the rest of `hooks/`; its tests are `tests/copilot-host.test.ts`. Agents, the edit guard, the band and the bundled `extension.mjs` come later.
 
-`hosts/node/mcp.ts` is one more client of the same engine: it serves the lead's tools (plus `guide` and `command`) over MCP on stdio, so any MCP client can be the lead; see [Use symcc as an MCP server](clients.md#use-symcc-as-an-mcp-server).
+`hosts/node/mcp.ts` is one more client of the same engine: it serves the lead's tools (plus `guide` and `command`) over MCP on stdio, so any MCP client can be the lead; it either drives the board itself while the client stays connected, or (T-1694, the Codex setup) only talks to a long-lived `main.ts serve` session that drives it and writes `lead-news.jsonl`; see [Use symcc as an MCP server](clients.md#use-symcc-as-an-mcp-server).
 
 `hooks/opencode/board-view.ts` holds no OpenCode code, so it counts as engine, even though it sits in an OpenCode folder. Moving it is left for later (see "What is done and what is next").
 
