@@ -180,7 +180,7 @@ export function daemonArgs(argv: string[]): { opts: Record<string, string>; lead
   return { opts, lead, worker }
 }
 
-/** The environment variable a provider's key is read from: SYMCC_KEY_<PROVIDER ID> (upper case, "-" as "_"); type openai also takes OPENAI_API_KEY. */
+/** The environment variable a provider's key is read from: SYMCC_KEY_<PROVIDER ID> (upper case, "-" as "_"). Nothing else (OPENAI_API_KEY is never read): a key goes only to the provider it was set for. */
 export const keyVariable = (id: string): string => `SYMCC_KEY_${id.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`
 
 /** What the direct lead's read-only tools read the project with (plain Node files). */
@@ -225,7 +225,7 @@ export function directLead(opts: Record<string, string>, root: string, env: Reco
   }
   const { provider } = found
   if (provider.type !== 'openai') throw new Error(`--lead-model: provider ${provider.id} is type ${provider.type}; --agents direct needs an OpenAI-compatible one (type openai)`)
-  const key = env[keyVariable(provider.id)]?.trim() || (provider.type === 'openai' ? env.OPENAI_API_KEY?.trim() : undefined) || undefined
+  const key = env[keyVariable(provider.id)]?.trim() || undefined
   const inner = directSdk(provider, pick, { ...(key ? { key } : {}), ...(fetchFn ? { fetch: fetchFn } : {}) })
   const sdk: Sdk = {
     ...inner,
