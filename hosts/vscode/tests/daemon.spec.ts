@@ -302,9 +302,11 @@ test('--agents direct: refused without --worker-agents, with an unknown provider
     expect(fails(() => directLead({ providers: file, 'lead-model': 'local/nope' }, dir, {}))).toBe('--lead-model: provider local has no model nope (one of m1)')
     expect(fails(() => directLead({ providers: file, 'lead-model': 'x/m1' }, dir, {}))).toBe('--lead-model: no provider for x/m1 (providers: local)')
     expect(fails(() => directLead({ 'lead-model': 'local/m1' }, dir, {})).includes('needs --providers')).toBe(true)
-    // no key needed (Ollama); OPENAI_API_KEY is the fallback for type openai; SYMCC_KEY_<ID> wins
+    // no key needed (Ollama); OPENAI_API_KEY is never sent to a provider; only SYMCC_KEY_<ID> gives a key
     expect(directLead({ providers: file, 'lead-model': 'local/m1' }, dir, {}).key).toBe(undefined)
-    expect(directLead({ providers: file, 'lead-model': 'local/m1' }, dir, { OPENAI_API_KEY: 'a' }).key).toBe('a')
+    expect(directLead({ providers: file, 'lead-model': 'local/m1' }, dir, { OPENAI_API_KEY: 'a' }).key).toBe(undefined)
+    expect(directLead({ providers: file, 'lead-model': 'local/m1' }, dir, { SYMCC_KEY_LOCAL: 'b' }).key).toBe('b')
+    expect(directLead({ providers: file, 'lead-model': 'local/m1' }, dir, { SYMCC_KEY_OTHER: 'c' }).key).toBe(undefined)
     expect(directLead({ providers: file, 'lead-model': 'local/m1' }, dir, { OPENAI_API_KEY: 'a', SYMCC_KEY_LOCAL: 'b' }).key).toBe('b')
     expect(keyVariable('my-ollama')).toBe('SYMCC_KEY_MY_OLLAMA')
     // the real command line: one line, exit 1

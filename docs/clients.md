@@ -657,9 +657,10 @@ OpenAI) with no Cursor or Copilot sign-in. The lead gets symcc's tools and three
   `openai`, `baseUrl`, `models`), with **no keys** in it.
 - `--lead-model <provider id>/<model id>`: which one the lead uses. An unknown provider or model is
   refused with one line.
-- Keys come from the environment only: `SYMCC_KEY_<PROVIDER ID>` (upper case, `-` as `_`, so
-  `my-ollama` is `SYMCC_KEY_MY_OLLAMA`), or for a provider of type `openai` also `OPENAI_API_KEY`.
-  A key is never printed. Ollama and other local servers need none.
+- Keys come from the environment only, and only from `SYMCC_KEY_<PROVIDER ID>` (upper case, `-`
+  as `_`, so `my-ollama` is `SYMCC_KEY_MY_OLLAMA`). `OPENAI_API_KEY` is not read, so your OpenAI
+  key never goes to another server; for api.openai.com set `SYMCC_KEY_OPENAI` (if that is the
+  provider id). A key is never printed. Ollama and other local servers need none.
 
 With Ollama:
 
