@@ -138,9 +138,11 @@ export function leadChat(o: LeadChatOptions): LeadChat {
       // none would be a plan turn too, though the owner chose agent again
       const how: SdkSendOptions = { ...(onStep ? { onStep } : {}), ...(model ? { model } : {}), mode: choice.mode }
       const delays = o.retryDelaysMs ?? RETRY_DELAYS_MS
+      let renewed = false
       for (let n = 0, say = message; ; n++) {
         let r: SdkRunResult | undefined
         let failed = ''
+        let again = false
         try {
           const sent = n ? { ...how, force: true } : images?.length ? { ...how, images } : how
           run = await (await getAgent())
@@ -156,8 +158,19 @@ export function leadChat(o: LeadChatOptions): LeadChat {
           r = await run.wait()
         } catch (err) {
           failed = (err as Error).message
+          // the run itself refused a history too long for the model: a new conversation, with the guide, and the turn again
+          again = err instanceof NewAgentNeeded && !renewed && !stopped && !closed
+          if (again) {
+            renewed = true
+            await newAgent(wanted, (err as NewAgentNeeded).why)
+            if (!n) say = await compose()
+          }
         }
         run = undefined
+        if (again) {
+          n--
+          continue
+        }
         const why = stopped || closed ? undefined : r ? serviceError(r) : serviceErrorText(failed)
         if (why && n < delays.length) {
           o.onEvent({ type: 'retry', text: `The agent service cut the lead's turn off (${why}). symcc sends it on in ${Math.round(delays[n]! / 1000)}s (${n + 1} of ${delays.length}).` })

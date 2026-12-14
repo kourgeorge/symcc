@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { directSdk } from '../direct'
 import type { Provider } from '../contract'
 import { serviceError } from '../retry'
+import { leadChat } from '../lead'
 import { NewAgentNeeded, type SdkStep, type SdkTool, type SdkToolGuard } from '../sdk'
 
 const KEY = 'sk-test-0123456789abcdef'
@@ -192,7 +193,7 @@ test('a history over the context ends in NewAgentNeeded, and a fresh agent goes 
     let a = await agent(s.url)
     for (let i = 0; i < 3; i++) expect((await (await a.send(`t${i}`)).wait()).status).toBe('finished')
     // 6 messages in the history: the next turn asks with 7 and is refused
-    const err = await a.send('t3').then(() => undefined, (e: unknown) => e)
+    const err = await (await a.send('t3')).wait().then(() => undefined, (e: unknown) => e)
     expect(err instanceof NewAgentNeeded).toBe(true)
     // the refused turn left nothing behind: the 4th request would otherwise be refused again
     a = await agent(s.url)
@@ -212,6 +213,44 @@ test('a failed turn takes its own messages out of the history', async () => {
     expect((await (await a.send('two')).wait()).status).toBe('error')
     await (await a.send('three')).wait()
     expect(s.got[2]!.body.messages.map(m => m.content)).toEqual(['one', 'ok', 'three'])
+  } finally {
+    await s.close()
+  }
+})
+
+test('the lead chat starts a new conversation with the guide when the history is refused, and stop still cancels a slow first answer', async () => {
+  const N = 6
+  const s = await server((r, res, n) => {
+    if (r.body.messages.length > N) {
+      res.writeHead(400)
+      res.end('maximum context length is exceeded')
+    } else if (n === 6) setTimeout(() => sse(res, say('late')), 300)
+    else sse(res, say('ok'))
+  })
+  try {
+    const events: { type: string; text?: string }[] = []
+    const lead = leadChat({ sdk: directSdk(provider(s.url), 'lab/qwen', { key: KEY }), cwd: '/tmp', model: 'lab/qwen', tools: () => echo, guide: async () => 'GUIDE', onEvent: e => events.push(e as { type: string; text?: string }), retryDelaysMs: [] })
+    const turn = async (t: string) => {
+      await lead.send(t, 'owner')
+      while (lead.busy()) await new Promise<void>(r => setTimeout(r, 5))
+    }
+    for (const t of ['t0', 't1', 't2']) await turn(t)
+    expect(events.filter(e => e.type === 'answer').length).toBe(3)
+    const before = s.got.length
+    await turn('t3')
+    // refused (history of 4 + 1), then again on a fresh conversation that carries the guide
+    expect(s.got.length).toBe(before + 2)
+    const again = s.got[before + 1]!.body.messages
+    expect(again.length).toBe(1)
+    expect(String(again[0]!.content).startsWith('GUIDE')).toBe(true)
+    expect(events.filter(e => e.type === 'answer').length).toBe(4)
+    expect(events.some(e => e.type === 'error')).toBe(false)
+    // a slow first answer: stop cancels it
+    await lead.send('slow', 'owner')
+    await new Promise<void>(r => setTimeout(r, 50))
+    await lead.stop()
+    while (lead.busy()) await new Promise<void>(r => setTimeout(r, 5))
+    expect(events.some(e => e.type === 'stopped')).toBe(true)
   } finally {
     await s.close()
   }

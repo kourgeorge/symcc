@@ -48,7 +48,7 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
   const url = `${provider.baseUrl.replace(/\/+$/, '')}/chat/completions`
 
   /** One streamed request: its text goes to `onText` as it comes; its tool calls and usage are gathered. */
-  async function ask(modelId: string, messages: Message[], tools: unknown[], signal: AbortSignal, onText: (t: string) => void, opened?: () => void): Promise<Answer> {
+  async function ask(modelId: string, messages: Message[], tools: unknown[], signal: AbortSignal, onText: (t: string) => void): Promise<Answer> {
     let res: Response
     try {
       res = await doFetch(url, {
@@ -66,7 +66,6 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
       const msg = scrub(`HTTP ${res.status} from ${provider.name}: ${short(body, 300)}`)
       throw res.status === 400 && CONTEXT_FULL.test(body) ? new ContextFull(msg) : new Error(msg)
     }
-    opened?.()
     const out: Answer = { text: '', calls: [], usage: {} }
     const calls: { id: string; name: string; args: string }[] = []
     const dec = new TextDecoder()
@@ -135,7 +134,10 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
         running = ctl
         const st = { pending: [] as string[], live: true }
         const done: Promise<SdkRunResult> = work(ctl.signal, st)
-          .catch((err: unknown): SdkRunResult => (err instanceof Cancelled || ctl.signal.aborted ? { status: 'cancelled' } : { status: 'error', error: scrub(String((err as Error)?.message ?? err)) }))
+          .catch((err: unknown): SdkRunResult => {
+            if (err instanceof NewAgentNeeded) throw err
+            return err instanceof Cancelled || ctl.signal.aborted ? { status: 'cancelled' } : { status: 'error', error: scrub(String((err as Error)?.message ?? err)) }
+          })
           .finally(() => {
             st.live = false
             if (running === ctl) running = undefined
@@ -168,17 +170,15 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
         async send(text: string, so?: SdkSendOptions) {
           const modelId = so?.model?.id ?? a.model
           const step = (s: SdkStep) => so?.onStep?.(s)
-          // settles when the first request is answered or refused: a refusal for a too long history is thrown from send
-          let settle: (e?: ContextFull) => void = () => undefined
-          const gate = new Promise<ContextFull | undefined>(r => (settle = r))
-          const run = runWith(async (signal, st) => {
+          return runWith(async (signal, st) => {
             const first = messages.length
             messages.push({ role: 'user', content: so?.mode === 'plan' ? `(Read-only turn: don't change anything.)\n\n${text}` : text })
             let usage: SdkUsage = {}
             let last = ''
+            let round = 0
             try {
-              for (let round = 0; ; round++) {
-                const ans = await ask(modelId, messages, toolList, signal, t => step({ kind: 'text', text: t }), () => settle())
+              for (; ; round++) {
+                const ans = await ask(modelId, messages, toolList, signal, t => step({ kind: 'text', text: t }))
                 usage = add(usage, ans.usage)
                 last = ans.text
                 messages.push({ role: 'assistant', content: ans.text || null, ...(ans.calls.length ? { tool_calls: ans.calls } : {}) })
@@ -197,19 +197,12 @@ export function directSdk(provider: Provider, model: string, o: DirectOptions = 
             } catch (err) {
               // a turn that fails leaves nothing of itself in the history
               messages = messages.slice(0, first)
-              if (err instanceof ContextFull) settle(err)
+              // the first request refused for a too long history: lead.ts starts a new conversation and sends the turn again
+              if (err instanceof ContextFull && round === 0) throw new NewAgentNeeded('the conversation no longer fits the model\'s context')
               throw err
-            } finally {
-              settle()
             }
             return { status: 'finished', result: last, usage }
           })
-          const full = await gate
-          if (full) {
-            await run.wait()
-            throw new NewAgentNeeded('the conversation no longer fits the model\'s context')
-          }
-          return run
         },
         async summarize() {
           return runWith(async signal => {
