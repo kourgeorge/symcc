@@ -9,7 +9,7 @@ import { repoOf, projectGone, git } from './git'
 import { cleanupMerged } from './worktree'
 import { publish, readLeadText } from './lead'
 import { alreadyMerged, AGAIN_MAX, RELOAD_AGAIN, againsThisTry } from './review'
-import { S, onHere, stuckCallOf, workers, starting, type Worker, finishing, stopped, halt, hasWorker, reminded, timers } from './state'
+import { S, onHere, stuckCallOf, clockNow, workers, starting, type Worker, finishing, stopped, halt, hasWorker, reminded, timers } from './state'
 import { type Host, type HostAgent, ENDED_STATUSES, agentState } from '../host'
 import { rewakeStarts } from './starts'
 import { load, change, now } from './store'
@@ -177,7 +177,7 @@ export async function check(host: Host) {
   resumeKept(host)
   if (!onHere(b)) return
   const agents = await host.agents.list().catch(() => undefined)
-  const nowMs = Date.now()
+  const nowMs = await clockNow()
   for (const id of seenEnded) if (!workers.has(id)) seenEnded.delete(id)
   for (const [agentId, w] of [...workers]) {
     // An earlier step of this loop waited (halt, change): the worker may have finished meanwhile.

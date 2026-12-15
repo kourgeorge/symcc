@@ -34,7 +34,7 @@ import { taskText } from '../hooks/app/tools'
 import { workerFinished, pump, startWorker, lateHandBack, WORKER_PROMPT, unclaimed, SYMCC_STOPPED_NOTE } from '../hooks/app/workers'
 import { type TurnEnd, notThisTry } from '../hooks/app/limits'
 import { workerQuestionText } from '../hooks/app/finish'
-import { stopOrphans, formerWorker, ownerTimeState, sameTryTime } from '../hooks/app/cleanup'
+import { stopOrphans, formerWorker, ownerTimeState, sameTryTime, stuckTry } from '../hooks/app/cleanup'
 import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentRows, type TryRun } from '../hooks/core/runs'
 import { statsData } from '../hooks/core/stats'
 import { setSymcc, setBoardMode } from '../hooks/app/board-mode'
@@ -55,6 +55,7 @@ import { TEST_RERUN_GONE_NOTE, oldTimelineFacts, upgradeArchiveTask } from '../h
 import { readOld, stillOld } from './old-data-fixture'
 import { pause } from './fakes'
 import { runCommand, agentFinished } from '../hooks/app/symcc'
+import { register } from '../hooks/register'
 // test() from ./reset starts each test with the plugin's memory empty, whatever ran before it (T-291)
 import { test } from './reset'
 import { fakeDisk } from './fake-disk'
@@ -4441,7 +4442,7 @@ const goneOnFor = async (w: ReturnType<typeof world>, before: number, after: num
   })
 }
 /** Over-time tests drive the board (check only runs then); world() sets driving off again. */
-async function overTime(then: (w: ReturnType<typeof world>, sent: { to: string; text: string }[]) => Promise<unknown>) {
+async function overTime(then: (w: ReturnType<typeof world>, sent: { to: string; text: string }[]) => Promise<unknown>, o: Parameters<typeof tryEnds>[1] = {}) {
   let sent: { to: string; text: string }[] = []
   try {
     return await tryEnds(async w => {
@@ -4450,7 +4451,7 @@ async function overTime(then: (w: ReturnType<typeof world>, sent: { to: string; 
       // ag1 is still running: listed, so the check does not take it as gone (a missing worker fails)
       w.$.agents.list = async () => (workers.has('ag1') ? [{ id: 'ag1', kind: 'worker', status: 'running', description: 'T-1' }] : [])
       await then(w, sent)
-    })
+    }, o)
   } finally {
     S.driving = false
   }
@@ -4621,6 +4622,162 @@ test('T-1697: a long Bash call that is still under 20 min changes nothing', asyn
   expect(r.t.status).toBe('doing')
   expect(r.t.test_tries).toBeUndefined()
   expect(r.r.ended).toBeUndefined()
+})
+
+test('T-1699: a stuck call with no automatic retries left fails the task, keeps its folder and tells the lead how to retry', async () => {
+  let w0: ReturnType<typeof world> | undefined
+  const r = await overTime(async w => {
+    w0 = w
+    await change(w.$, b => ({ ...b, auto_retries: 1 }))
+    await runFor(w, 5)
+    workers.get('ag1')!.calls = new Map([['c1', { at: Date.now() - 21 * 60_000, label: 'npm run deploy' }]])
+    await check(w.$)
+  }, { extra: { test_tries: 1 } })
+  expect(r.t.status).toBe('failed')
+  expect(r.t.note).toMatch(/stuck on one tool call for 21 min .*npm run deploy; no automatic retries left$/)
+  expect(r.t.test_tries).toBe(1)
+  const told = leadQueue.filter(x => x.includes('T-1') && x.includes('failed') && x.includes('npm run deploy'))
+  expect(told.length).toBe(1)
+  expect(told[0]).toContain('retry T-1')
+  expect(w0!.calls.some(c => c.includes('worktree remove'))).toBe(false)
+})
+
+test('T-1699: stuckTry leaves a task alone once its try changed or it left "doing" (no board change, no lead message)', async () => {
+  for (const moved of [{ attempts: 2 }, { status: 'review' as const }]) {
+    leadQueue.splice(0)
+    await tryEnds(async w => {
+      const seen = find(await load(w.$), 'T-1')
+      await change(w.$, b => patchTask(b, 'T-1', moved, ISO))
+      const before = JSON.stringify(find(await load(w.$), 'T-1'))
+      await stuckTry(w.$, 'T-1', seen, 'npm run deploy', 21)
+      expect(JSON.stringify(find(await load(w.$), 'T-1'))).toBe(before)
+    })
+    expect(leadQueue.some(x => x.includes('npm run deploy'))).toBe(false)
+  }
+})
+
+// ---- T-1699: register.tsx's tool.call hook records a worker's open Bash call; the regular check ends the try ----
+// `claude plugin test` lets no timer fire while a call is open, so these run the registered handler itself (as
+// tests/popup-hook.test.ts does) with a next(e) that, while the call is open, moves the host's clock and runs the check.
+
+type ToolHook = ($: unknown, e: Record<string, unknown>, next: (e: unknown) => unknown) => Promise<unknown>
+/** register.tsx's own tool.call handler, caught with a fake `on` (its .catch part is left out: a throw reaches the test). */
+function toolCallHook(): ToolHook {
+  const hooks = new Map<string, ToolHook>()
+  const on = (event: string, fn: ToolHook) => (hooks.set(event, fn), { catch: () => undefined })
+  register(on as never, {} as never)
+  return hooks.get('tool.call')!
+}
+/**
+ * Claude Code's `$` over world w's host, and the host's clock (S.clockNow, which register.tsx's session.start sets
+ * to $.clock.now). The clock starts a day behind the real one, so a time read from Date.now() instead shows up.
+ */
+function hookWorld(w: ReturnType<typeof world>) {
+  const h = w.$
+  const timer = { cancel: () => undefined }
+  const clock = { now: Date.now() - 24 * 60 * MIN }
+  S.clockNow = async () => clock.now
+  const $ = {
+    plugin: { name: 'symcc', root: '/plugin' },
+    session: { ...h.session, cwd: async () => ROOT, send: async () => undefined },
+    prompt: { submit: async () => undefined },
+    agent: { spawn: async () => ({}), list: async () => [] },
+    tool: { call: async () => ({}) },
+    env: { get: async () => undefined },
+    fs: h.fs,
+    process: { run: (argv: readonly string[], o?: { cwd?: string }) => h.run(argv, o) },
+    clock: { after: () => timer, every: () => timer, sleep: async () => undefined, now: async () => clock.now },
+    ui: { toast: () => undefined, status: () => undefined, log: () => undefined, invalidate: () => undefined, open: async () => ({ isPlaced: false }), panes: async () => [], notice: () => undefined },
+  }
+  return { $, clock }
+}
+/** One Bash call `input` through the hook; while it is open the host's clock moves `openMin` minutes and the regular check runs. */
+async function bashOpenFor(w: ReturnType<typeof world>, input: Record<string, unknown>, openMin: number, o: { throws?: boolean } = {}) {
+  const hw = hookWorld(w)
+  const next = async () => {
+    hw.clock.now += openMin * MIN
+    await check(w.$)
+    if (o.throws) throw new Error('bash broke')
+    return { result: 'ran' }
+  }
+  return toolCallHook()(hw.$, { tool: 'Bash', tool_use_id: 'u1', ...input }, next)
+}
+/** One Bash call `input` through the hook that comes back at once (or throws), then `laterMin` minutes on the host's clock, the check. */
+async function bashThenCheck(w: ReturnType<typeof world>, input: Record<string, unknown>, laterMin: number, o: { throws?: boolean } = {}) {
+  const hw = hookWorld(w)
+  const next = async () => {
+    if (o.throws) throw new Error('bash broke')
+    return { result: 'ran' }
+  }
+  const out = await toolCallHook()(hw.$, { tool: 'Bash', tool_use_id: 'u1', ...input }, next).then(
+    () => 'answered',
+    (e: Error) => e.message,
+  )
+  hw.clock.now += laterMin * MIN
+  await check(w.$)
+  return out
+}
+
+test("T-1699: a worker's Bash call through the tool.call hook that stays open 21 min ends the try: back to todo, the command in the note", async () => {
+  const r = await overTime(async w => {
+    await runFor(w, 5)
+    await bashOpenFor(w, { command: 'npm run deploy --watch', agentId: 'ag1' }, 21)
+    expect(workers.has('ag1')).toBe(false)
+  })
+  expect(r.t.status).toBe('todo')
+  expect(r.t.test_tries).toBe(1)
+  expect(r.t.note).toContain('stuck on one tool call for 21 min')
+  expect(r.t.note).toContain('npm run deploy --watch')
+})
+
+test("T-1699: a worker's call open 15 min by the host's clock changes nothing (the hook and the check read the host's clock, not Date.now())", async () => {
+  const r = await overTime(async w => {
+    await runFor(w, 5)
+    await bashOpenFor(w, { command: 'npm run deploy', agentId: 'ag1' }, 15)
+    expect(workers.has('ag1')).toBe(true)
+  })
+  expect(r.t.status).toBe('doing')
+  expect(r.t.test_tries).toBeUndefined()
+})
+
+test("T-1699: a worker's Bash call that came back is forgotten: 21 min later the task is still doing", async () => {
+  const r = await overTime(async w => {
+    await runFor(w, 5)
+    expect(await bashThenCheck(w, { command: 'npm test', agentId: 'ag1' }, 21)).toBe('answered')
+    expect(workers.has('ag1')).toBe(true)
+  })
+  expect(r.t.status).toBe('doing')
+})
+
+test("T-1699: a worker's Bash call that threw is forgotten too (its error passes on): 21 min later the task is still doing", async () => {
+  const r = await overTime(async w => {
+    await runFor(w, 5)
+    expect(await bashThenCheck(w, { command: 'npm test', agentId: 'ag1' }, 21, { throws: true })).toBe('bash broke')
+    expect(workers.has('ag1')).toBe(true)
+  })
+  expect(r.t.status).toBe('doing')
+})
+
+test("T-1699: a worker's Bash call sent to the background is not watched, even while it stays open 21 min", async () => {
+  const r = await overTime(async w => {
+    await runFor(w, 5)
+    await bashOpenFor(w, { command: 'npm run deploy', run_in_background: true, agentId: 'ag1' }, 21)
+    expect(workers.has('ag1')).toBe(true)
+  })
+  expect(r.t.status).toBe('doing')
+  expect(r.t.test_tries).toBeUndefined()
+})
+
+test("T-1699: the lead's own Bash call, or one of an agent that is not a worker, open 21 min changes nothing", async () => {
+  for (const who of [{}, { agentId: 'zz' }]) {
+    const r = await overTime(async w => {
+      await runFor(w, 5)
+      await bashOpenFor(w, { command: 'npm run deploy', ...who }, 21)
+      expect(workers.has('ag1')).toBe(true)
+    })
+    expect(r.t.status).toBe('doing')
+    expect(r.t.test_tries).toBeUndefined()
+  }
 })
 
 test('no answer by the hard cap (twice the limit) does the same: wrap-up message, then after the grace it is stopped and fails', async () => {
