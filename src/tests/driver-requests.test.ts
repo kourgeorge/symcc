@@ -4,11 +4,12 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { entry } from './fakes'
 import { withStarts, turnNow } from './starts'
-import { addTask, find, emptyBoard, leadText, parseBoard } from '../engine/board'
+import { addTask, find, emptyBoard, leadText, parseBoard, readBoardValue } from '../engine/board'
 import { moveStage } from '../engine/app/move'
 import { runScoutNow, scheduleScouts } from '../engine/app/scouts'
-import { takeDriverRequests } from '../engine/app/driver-requests'
+import { takeDriverRequests, sendToDriver } from '../engine/app/driver-requests'
 import { S, scoutState, scoutRuns, timers, leadQueue } from '../engine/app/state'
+import { load } from '../engine/app/store'
 import { fakeHost } from './fake-host'
 
 const ROOT = '/repo'
@@ -145,4 +146,88 @@ test('T-1721: the driver runs a handed move to tests: it moves to review and goe
   expect(texts.some(x => x.includes('failed → review') && x.includes('moved to tests by the lead'))).toBe(true)
   expect(texts.some(x => x.includes('prep → failed'))).toBe(true) // the merge line ran in the driver
   expect(requests(w.files)).toBeUndefined()
+})
+
+// T-1722: the failure paths of driver requests. A request waits on the board, so its task can change before the driver takes it.
+/** A board in auto mode holding tasks T-1.. with the given statuses, and `reqs` waiting for the driver. */
+const boardWith = (w: ReturnType<typeof world>, statuses: string[], reqs: unknown[]) => {
+  let b = emptyBoard()
+  for (const _ of statuses) b = addTask(b, { title: 'x', details: 'y', origin: { by: 'owner', why: 'a test' } }, new Date().toISOString())[0]
+  w.files.set(BOARD, JSON.stringify({ ...b, mode: 'auto', tasks: b.tasks.map((t, i) => ({ ...t, status: statuses[i] })), driver_requests: reqs }))
+}
+const asDriver = (w: ReturnType<typeof world>) => {
+  S.followOnly = false
+  S.driving = true
+  w.files.set(LEAD, leadText(S.me, Date.now()))
+}
+/** Waits (a bounded number of short pauses) until a lead line contains `part`. */
+const leadLine = async (part: string) => {
+  for (let i = 0; i < 200 && !leadQueue.some(l => l.includes(part)); i++) await sleep(5)
+  return leadQueue.filter(l => l.includes(part))
+}
+
+test('T-1722: an approve request for a task that is no longer in review tells the lead it failed, and the request is gone', async () => {
+  const w = world()
+  boardWith(w, ['todo'], [{ action: 'approve', id: 'T-1' }])
+  asDriver(w)
+  await takeDriverRequests(w.host)
+  const lines = await leadLine('T-1: approve (asked through the MCP server): failed:')
+  expect(lines.length).toBe(1)
+  expect(lines[0]).toContain('not ready for review')
+  expect(requests(w.files)).toBeUndefined()
+})
+
+test('T-1722: a move-to-tests request for a task that can no longer be moved tells the lead, and the task is unchanged', async () => {
+  const w = world()
+  boardWith(w, ['dropped'], [{ action: 'move', id: 'T-1', stage: 'tests' }])
+  // the board is saved in parts once the driver takes the request, so compare what a move would change, read through load
+  const facts = async () => {
+    const t = find(await load(w.host), 'T-1')!
+    return JSON.stringify({ status: t.status, note: t.note, attempts: t.attempts, test_tries: t.test_tries, timeline: t.timeline })
+  }
+  const before = await facts()
+  asDriver(w)
+  await takeDriverRequests(w.host)
+  const lines = await leadLine('T-1: move to tests (asked through the MCP server): failed:')
+  expect(lines.length).toBe(1)
+  expect(lines[0]).toContain('a task can be moved from')
+  expect(await facts()).toBe(before)
+  expect(requests(w.files)).toBeUndefined()
+})
+
+test('T-1722: a request for a task that is already done tells the lead nothing', async () => {
+  const w = world()
+  // T-2's failed approve is the marker: once the lead hears it, T-1's request has had the same time to answer
+  boardWith(w, ['done', 'todo'], [{ action: 'approve', id: 'T-1' }, { action: 'approve', id: 'T-2' }])
+  asDriver(w)
+  await takeDriverRequests(w.host)
+  expect((await leadLine('T-2: approve')).length).toBe(1)
+  await sleep(20)
+  expect(leadQueue.some(l => l.includes('T-1'))).toBe(false)
+  expect(requests(w.files)).toBeUndefined()
+})
+
+test('T-1722: sendToDriver keeps one request per action and id', async () => {
+  const w = world()
+  S.driving = false
+  S.followOnly = true
+  w.files.set(LEAD, leadText('serve-session', Date.now()))
+  expect(await sendToDriver(w.host, { action: 'run', id: 'T-4' })).toContain('sent to symcc serve')
+  await sendToDriver(w.host, { action: 'run', id: 'T-4' })
+  await sendToDriver(w.host, { action: 'approve', id: 'T-4' })
+  expect(requests(w.files)).toEqual([
+    { action: 'run', id: 'T-4' },
+    { action: 'approve', id: 'T-4' },
+  ])
+})
+
+test('T-1722: readBoardValue keeps only good driver requests (a known action, an id, anyway only when true)', () => {
+  const r = readBoardValue({ ...emptyBoard(), driver_requests: [{ action: 'nuke', id: 'T-1' }, { action: 'run', id: '' }, { action: 'run', id: 'T-2', anyway: 'yes' }, 7] })
+  expect(r.board.driver_requests).toEqual([{ action: 'run', id: 'T-2' }])
+})
+
+test('T-1722: readBoardValue drops the driver_requests key when no entry is good, and says it fixed it', () => {
+  const r = readBoardValue({ ...emptyBoard(), driver_requests: [{ action: 'nuke', id: 'T-1' }, { action: 'run', id: '' }, 7] })
+  expect('driver_requests' in r.board).toBe(false)
+  expect(r.fixed).toContain('driver_requests')
 })
