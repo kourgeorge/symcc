@@ -2,8 +2,8 @@
 // its own color (the accent 'ide', bold), as the terminal and VS Code boards do; and its band shows nothing.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { panelLines, bandLines, lineText, type ViewFile } from '../hooks/opencode/board-view'
-import type { PaneView } from '../hooks/app/state'
+import { panelLines, bandLines, lineText, type ViewFile } from '../engine/board-view'
+import type { PaneView } from '../engine/app/state'
 
 const NOW = Date.parse('2026-11-19T10:00:00.000Z')
 

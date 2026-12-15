@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { backlogMovedText } from '../hooks/core/run-now'
+import { backlogMovedText } from '../engine/core/run-now'
 
 const task = (id: string, status: string, files: string[], extra: object = {}) => ({ id, status, files, ...extra }) as never
 

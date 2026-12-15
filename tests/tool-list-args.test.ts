@@ -1,11 +1,11 @@
 // T-1459: a list argument that arrives as a JSON string is read as that list; any other non-list is refused.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { change, load } from '../hooks/app/store'
-import { toolCall } from '../hooks/app/symcc'
-import { S, toolName } from '../hooks/app/state'
-import { patchTask } from '../hooks/board'
-import { fixArgs } from '../hooks/app/tool-args'
+import { change, load } from '../engine/app/store'
+import { toolCall } from '../engine/app/symcc'
+import { S, toolName } from '../engine/app/state'
+import { patchTask } from '../engine/board'
+import { fixArgs } from '../engine/app/tool-args'
 import { fakeHost, memoryFs, done } from './fake-host'
 
 async function world() {

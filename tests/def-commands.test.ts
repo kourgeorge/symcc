@@ -3,11 +3,11 @@
 // runCommand on one fake Host and done with the lead's own tool (runTool: roles, kinds, scouts, setup_git) on another,
 // from the same start: the files written (or deleted) and the answers are the same.
 import { expect } from 'claude-code/testing'
-import { emptyBoard, parseCommand, NEW_ROLE_TEMPLATE, NEW_KIND_TEMPLATE, NEW_SCOUT_EVERY } from '../hooks/board'
-import { S, leadQueue, meanwhile } from '../hooks/app/state'
-import { saveBoard } from '../hooks/app/store'
-import { runCommand } from '../hooks/app/symcc'
-import { runTool } from '../hooks/app/tools'
+import { emptyBoard, parseCommand, NEW_ROLE_TEMPLATE, NEW_KIND_TEMPLATE, NEW_SCOUT_EVERY } from '../engine/board'
+import { S, leadQueue, meanwhile } from '../engine/app/state'
+import { saveBoard } from '../engine/app/store'
+import { runCommand } from '../engine/app/symcc'
+import { runTool } from '../engine/app/tools'
 import { test } from './reset'
 import { fakeHost, memoryFs } from './fake-host'
 

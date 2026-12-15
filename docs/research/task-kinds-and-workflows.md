@@ -18,30 +18,30 @@ confirm is marked **(guess)**.
 
 ## 0. How symcc works today (what this builds on)
 
-- A task is one entry in `.symcc/board.json` (`BoardTask`, `hooks/core/board-file.ts:90`). Its
+- A task is one entry in `.symcc/board.json` (`BoardTask`, `engine/core/board-file.ts:90`). Its
   `kind` is `change` or `investigation` today (`TaskKind`, `board-file.ts:96`; `kindOf`,
-  `board-file.ts:100`; `kindFor`, `hooks/core/task.ts:22`). T-328 (merged) widened this: `TaskKind`
-  is now any kind name, and kinds are files read by `hooks/core/kinds.ts` (`readKind`,
+  `board-file.ts:100`; `kindFor`, `engine/core/task.ts:22`). T-328 (merged) widened this: `TaskKind`
+  is now any kind name, and kinds are files read by `engine/core/kinds.ts` (`readKind`,
   `mergeKinds`, `BUILT_IN_KINDS`) and `hooks/plugin/kinds.ts` (`loadKinds`, `kindFiles`).
 - A worker is started by `startWorker` (`hooks/plugin/workers.ts:85`) with the prompt from
   `WORKER_PROMPT` (`workers.ts:23`), which fills `prompts/change.ts` or
-  `prompts/investigation.ts` (`fillPrompt`, `hooks/core/prompts.ts:98`). Its folder comes from
+  `prompts/investigation.ts` (`fillPrompt`, `engine/core/prompts.ts:98`). Its folder comes from
   `prepareWorktree` (`hooks/plugin/git.ts:143`).
 - When a worker hands back, `finishWork` (`workers.ts:606`) decides what happens from how its run
   ended (question, refused edit, stopped, error), never from its words. A change then goes to
   `checkAndMerge` (`hooks/plugin/review.ts:106`): commit, scope check (`outOfScope`,
   `task.ts`), bring up to date, run tests, then review or merge (`upToDateTestMove`,
   `review.ts:230`). `settle` (`workers.ts:767`) turns the result into the task's next status,
-  with retries from `onTestFail` / `onConflict` (`hooks/core/settings.ts:19`, `:349`).
+  with retries from `onTestFail` / `onConflict` (`engine/core/settings.ts:19`, `:349`).
 - An investigation goes to `answered` (`workers.ts:681`) and waits in `review` for the owner.
-- Review: `needsReview` (`hooks/core/review.ts:11`) is true when the board mode is not `auto`
+- Review: `needsReview` (`engine/core/review.ts:11`) is true when the board mode is not `auto`
   or the task has `needs_review`.
 - Each try's hand-back is saved as `.symcc/reports/<id>-try-<N>.md` (`reportFile`,
-  `hooks/core/reports.ts:11`) and linked from the try (`SymccRun.report`, `types/index.d.ts:29`).
+  `engine/core/reports.ts:11`) and linked from the try (`SymccRun.report`, `types/index.d.ts:29`).
 - Report files can already be copied into a worker's folder (`copyReports`, `git.ts:161`),
   because the worker may not read the main project folder.
 - Edits outside a task's files are refused by `checkEdit` (`hooks/plugin/ask.ts:78`).
-- Roles are files with front matter (`parseRole`, `hooks/core/roles.ts:84`; built-in in
+- Roles are files with front matter (`parseRole`, `engine/core/roles.ts:84`; built-in in
   `roles/`, the owner's in `.symcc/roles/`, the owner's copy wins: `mergeRoles`, `roles.ts:129`).
   Kind files (T-328) follow the same pattern: `kinds/<name>.md` and `.symcc/kinds/<name>.md`,
   merged by `mergeKinds`. Today a kind file has only `description` in its front matter and a free
@@ -256,7 +256,7 @@ no web and writes only the spec.)
 
 ### What is stored on the task
 
-New fields on `BoardTask` (`hooks/core/board-file.ts:90`), cleaned in `cleanTask`:
+New fields on `BoardTask` (`engine/core/board-file.ts:90`), cleaned in `cleanTask`:
 
 - `stage: string`: the name of the stage the task is in now. Missing = the kind's first stage.
 - `stages: { name: string; result: 'passed' | 'failed' | 'skipped'; at: string; try?: number; note?: string }[]`:
@@ -271,7 +271,7 @@ New fields on `BoardTask` (`hooks/core/board-file.ts:90`), cleaned in `cleanTask
 
 ### The loop
 
-A new pure function `nextStage(kind, task, result)` in a new `hooks/core/stages.ts` says what
+A new pure function `nextStage(kind, task, result)` in a new `engine/core/stages.ts` says what
 comes next: the next stage, a go-back (`on fail`), `failed`, or the merge step. All the I/O stays
 in `workers.ts`:
 
@@ -291,7 +291,7 @@ in `workers.ts`:
 ### What the next worker gets
 
 The prompt (`WORKER_PROMPT`) gains two placeholders, added to both prompts in
-`hooks/core/prompts.ts` (`PROMPT_PLACEHOLDERS`):
+`engine/core/prompts.ts` (`PROMPT_PLACEHOLDERS`):
 
 - `{{stage}}`: "Stage fix (2 of 4) of a bug task. Your job in this stage: <the stage's text>."
 - `{{earlier_stages}}`: one line per finished stage, with its report file:
@@ -324,7 +324,7 @@ All run in the task's folder after symcc committed the stage's work, through
 `tests` check and the merge step use it.
 
 - **`tests`**: runs the board's test commands; passes when all exit 0. Same 10-minute limit per
-  command (`TEST_TIMEOUT_MS`, `hooks/core/lead.ts:78`). No test command set: passes, with "no test command set" in its line.
+  command (`TEST_TIMEOUT_MS`, `engine/core/lead.ts:78`). No test command set: passes, with "no test command set" in its line.
 - **`scope`**: today's `outOfScope` on `git diff --name-only <base>..HEAD`. It always runs after
   every worker stage, so writing it is only useful to put it in a custom order.
 - **`no test files changed`**: the files changed since the stage before the first worker stage
@@ -445,7 +445,7 @@ the way it is.
 3. **build** (children): the lead is woken: "T-12's spec is approved: add its tasks with
    `symcc add` and `parent: T-12`". The stage passes when the epic has at least one child and
    every child is `done`. A child that is `failed` or `dropped` keeps it waiting, and the lead is
-   told (the same as a stuck `after` in the board health check, `hooks/core/health.ts`).
+   told (the same as a stuck `after` in the board health check, `engine/core/health.ts`).
 4. **accept**: a fresh `checker` in the epic's folder (now at the merged epic branch) tests the
    whole feature against the spec and adds acceptance tests.
 5. **accept-tests**: runs the tests. If they fail, the epic goes back to **build**: the lead
@@ -470,7 +470,7 @@ scout may say "this looks like an epic" in its report; the lead decides.
 ### Board row
 
 Today the row's right side is the kind tag and role (`roleTag`, `kindTag`,
-`hooks/core/panel.ts:106-109`). It becomes the kind and a stage strip:
+`engine/core/panel.ts:106-109`). It becomes the kind and a stage strip:
 
 ```
 T-5   Login fails with spaces      bug · reproduce ✓ · fix ▶ · merge
@@ -582,14 +582,14 @@ memory rule). Each step's tests run in `claude plugin test .`, the project's tes
 
 | # | Title | Files | After | How it is tested |
 |---|---|---|---|---|
-| 2 | Kinds: read stages from the kind file | new `hooks/core/stages.ts`, `hooks/core/kinds.ts` and `hooks/plugin/kinds.ts` (T-328's kinds parser), `kinds/*.ts` (each still one worker stage + `tests`), `tests/` | T-328 | New `tests/stages.test.ts`: every built-in kind file parses into the expected stage list; files with an unknown key, a bad `on fail` target, `children:` outside epic are skipped with the right note; the merge step is added for `merges: yes` |
-| 3 | Multi-stage workflows: stage on the task, run stages in order, `on fail` go-backs | `hooks/core/board-file.ts` (`stage`, `stages`, `backs`, `check_output`, migration in `migrateTask`), `hooks/core/stages.ts` (`nextStage`), `hooks/plugin/workers.ts` (`finishWork`, `runStages`, `settle`, `WORKER_PROMPT`), `hooks/core/prompts.ts` + `prompts/*.ts` (`{{stage}}`, `{{earlier_stages}}`), `hooks/core/roles.ts` (`tryLabel`), `hooks/plugin/git.ts` (`copyReports` from stages), `tests/` | 2 | Unit tests of `nextStage` (pass, go-back with count, go-back used up → failed). A run test in the style of `tests/merge.test.ts` with a test-only two-worker kind: two fresh workers run in the same folder, the second prompt names the first report, there is one merge. Migration test in `tests/board.test.ts`: a `review` change and a `todo` change get the right `stage` |
-| 4 | Stages: per-stage time limit and retries | `hooks/core/task.ts` (`timeLimitOf`), `hooks/plugin/workers.ts` (`timedOut`, `askOvertime`), `hooks/core/settings.ts` (`onTestFail` takes the stage count), `tests/` | 3 | Tests: a stage with `minutes: 5` asks for more time at 5 minutes, not `max_minutes`; a `tests` check with `on fail … 1 time` fails on the second failure while `auto_retries` is 2 |
-| 5 | Gates: owner and lead, and the board mode as an added owner gate | `hooks/core/review.ts` (`needsReview` → `gatesFor`, `reviewTask`, `rejectTask`), `hooks/plugin/workers.ts` (`approve`), `hooks/plugin/tools.ts` (approve/reject text, lead rules), `hooks/core/panel.ts` (`statusCell`: `lead check`), `tests/` | 3 | Tests: a lead gate wakes the lead and doesn't show under NEEDS YOU; the lead's approve moves to the next stage; `review` mode adds exactly one owner gate before merge and none for investigation; reject goes back to the worker stage before the gate |
-| 6 | Built-in checks: tests, scope, no test files changed, new test fails on old code, run: | `hooks/plugin/review.ts` (pull `runTests` out of `upToDateTestMove`; new `checkStage`), `hooks/core/review.ts` (pure parts: which files are new tests, does the output name them), `hooks/plugin/git.ts` (throwaway worktree at base), `tests/` | 3 | Tests with a real git repo from `tests/project.ts`: a new test that passes on old code fails the check; one that fails passes it; a typo test that fails without naming its file fails it; a refactor diff that edits a test file fails `no test files changed`; the throwaway worktree is gone afterwards, also when the test command times out |
-| 7 | Built-in kinds with their real stages, and the checker and planner roles | `kinds/bug.ts`, `kinds/feature.ts`, `kinds/refactor.ts`, `kinds/docs.ts`, `roles/checker.md`, `roles/planner.md`, `hooks/core/roles.ts` (`BUILT_IN_ROLES`), `hooks/plugin/tools.ts` (when to pick which kind), `tests/` | 4, 5, 6 | Tests: each built-in kind parses as written in section 1; a `bug` task runs reproduce → fails-first → fix → tests → merge with fake workers; `docs` with only `.md` changes runs no tests, with a `.ts` change runs them; `tests/help-lead.test.ts` checks the lead's kind advice |
-| 8 | Epic kind: parent, epic branch, children stage, spec, acceptance | `kinds/epic.ts`, `hooks/core/task.ts` (`parent` in `addTask` / `patchTask`, spec path), `hooks/core/board-file.ts` (`parent`), `hooks/plugin/workers.ts` (children stage, bring epic branch up to date), `hooks/plugin/git.ts`, `hooks/core/health.ts` (a failed child), `hooks/plugin/tools.ts` (`parent` on add/change, epic rules), `tests/` | 7 | Tests: a child gets `merge_into: symcc/T-n` and starts from it; build passes only when all children are done and at least one exists; a failed child tells the lead once; failing accept tests send the epic back to build and wake the lead; the epic merges its branch into the owner's branch at the end |
-| 9 | Board view: stage strip, epic progress and fold (with backlog idea T-51) | `hooks/core/panel.ts` (`rowExtra`, `roleTag`, `statusCell`, fold), `hooks/plugin/ui/list.tsx`, `hooks/plugin/ui/task-page.tsx` (Stages section), `hooks/core/details.ts`, `tests/` | 3, 8 | `tests/pane.test.tsx`: the rows in section 6 render as shown, the strip shrinks to the current stage on a narrow panel, an epic folds and opens, children aren't listed twice |
+| 2 | Kinds: read stages from the kind file | new `engine/core/stages.ts`, `engine/core/kinds.ts` and `hooks/plugin/kinds.ts` (T-328's kinds parser), `kinds/*.ts` (each still one worker stage + `tests`), `tests/` | T-328 | New `tests/stages.test.ts`: every built-in kind file parses into the expected stage list; files with an unknown key, a bad `on fail` target, `children:` outside epic are skipped with the right note; the merge step is added for `merges: yes` |
+| 3 | Multi-stage workflows: stage on the task, run stages in order, `on fail` go-backs | `engine/core/board-file.ts` (`stage`, `stages`, `backs`, `check_output`, migration in `migrateTask`), `engine/core/stages.ts` (`nextStage`), `hooks/plugin/workers.ts` (`finishWork`, `runStages`, `settle`, `WORKER_PROMPT`), `engine/core/prompts.ts` + `prompts/*.ts` (`{{stage}}`, `{{earlier_stages}}`), `engine/core/roles.ts` (`tryLabel`), `hooks/plugin/git.ts` (`copyReports` from stages), `tests/` | 2 | Unit tests of `nextStage` (pass, go-back with count, go-back used up → failed). A run test in the style of `tests/merge.test.ts` with a test-only two-worker kind: two fresh workers run in the same folder, the second prompt names the first report, there is one merge. Migration test in `tests/board.test.ts`: a `review` change and a `todo` change get the right `stage` |
+| 4 | Stages: per-stage time limit and retries | `engine/core/task.ts` (`timeLimitOf`), `hooks/plugin/workers.ts` (`timedOut`, `askOvertime`), `engine/core/settings.ts` (`onTestFail` takes the stage count), `tests/` | 3 | Tests: a stage with `minutes: 5` asks for more time at 5 minutes, not `max_minutes`; a `tests` check with `on fail … 1 time` fails on the second failure while `auto_retries` is 2 |
+| 5 | Gates: owner and lead, and the board mode as an added owner gate | `engine/core/review.ts` (`needsReview` → `gatesFor`, `reviewTask`, `rejectTask`), `hooks/plugin/workers.ts` (`approve`), `hooks/plugin/tools.ts` (approve/reject text, lead rules), `engine/core/panel.ts` (`statusCell`: `lead check`), `tests/` | 3 | Tests: a lead gate wakes the lead and doesn't show under NEEDS YOU; the lead's approve moves to the next stage; `review` mode adds exactly one owner gate before merge and none for investigation; reject goes back to the worker stage before the gate |
+| 6 | Built-in checks: tests, scope, no test files changed, new test fails on old code, run: | `hooks/plugin/review.ts` (pull `runTests` out of `upToDateTestMove`; new `checkStage`), `engine/core/review.ts` (pure parts: which files are new tests, does the output name them), `hooks/plugin/git.ts` (throwaway worktree at base), `tests/` | 3 | Tests with a real git repo from `tests/project.ts`: a new test that passes on old code fails the check; one that fails passes it; a typo test that fails without naming its file fails it; a refactor diff that edits a test file fails `no test files changed`; the throwaway worktree is gone afterwards, also when the test command times out |
+| 7 | Built-in kinds with their real stages, and the checker and planner roles | `kinds/bug.ts`, `kinds/feature.ts`, `kinds/refactor.ts`, `kinds/docs.ts`, `roles/checker.md`, `roles/planner.md`, `engine/core/roles.ts` (`BUILT_IN_ROLES`), `hooks/plugin/tools.ts` (when to pick which kind), `tests/` | 4, 5, 6 | Tests: each built-in kind parses as written in section 1; a `bug` task runs reproduce → fails-first → fix → tests → merge with fake workers; `docs` with only `.md` changes runs no tests, with a `.ts` change runs them; `tests/help-lead.test.ts` checks the lead's kind advice |
+| 8 | Epic kind: parent, epic branch, children stage, spec, acceptance | `kinds/epic.ts`, `engine/core/task.ts` (`parent` in `addTask` / `patchTask`, spec path), `engine/core/board-file.ts` (`parent`), `hooks/plugin/workers.ts` (children stage, bring epic branch up to date), `hooks/plugin/git.ts`, `engine/core/health.ts` (a failed child), `hooks/plugin/tools.ts` (`parent` on add/change, epic rules), `tests/` | 7 | Tests: a child gets `merge_into: symcc/T-n` and starts from it; build passes only when all children are done and at least one exists; a failed child tells the lead once; failing accept tests send the epic back to build and wake the lead; the epic merges its branch into the owner's branch at the end |
+| 9 | Board view: stage strip, epic progress and fold (with backlog idea T-51) | `engine/core/panel.ts` (`rowExtra`, `roleTag`, `statusCell`, fold), `hooks/plugin/ui/list.tsx`, `hooks/plugin/ui/task-page.tsx` (Stages section), `engine/core/details.ts`, `tests/` | 3, 8 | `tests/pane.test.tsx`: the rows in section 6 render as shown, the strip shrinks to the current stage on a narrow panel, an epic folds and opens, children aren't listed twice |
 | 10 | Docs: kinds and workflows in the guide | `docs/guide.md`, `README.md`, `CHANGELOG.md` | 7, 8, 9 | Docs only; `tests/help-lead.test.ts` still passes |
 
 Steps 4, 5 and 6 can run side by side once 3 is done if they keep to their files; they all touch
@@ -603,7 +603,7 @@ Steps 4, 5 and 6 can run side by side once 3 is done if they keep to their files
 - Whether `claude plugin test .` prints the failing test's file name (needed for the "right
   reason" rule in section 3) and whether it can run a single file.
 
-T-328 is merged. Its real names: `hooks/core/kinds.ts`, `hooks/plugin/kinds.ts` and the built-in kind files (now `kinds/<name>.ts`, since T-333)
+T-328 is merged. Its real names: `engine/core/kinds.ts`, `hooks/plugin/kinds.ts` and the built-in kind files (now `kinds/<name>.ts`, since T-333)
 (no `epic` kind yet).
 
 ## Recommended next step

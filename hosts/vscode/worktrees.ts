@@ -7,8 +7,8 @@
 import { realpath, stat } from 'node:fs/promises'
 import { basename, relative, sep } from 'node:path'
 import { homedir } from 'node:os'
-import type { Host, SymccTask } from '../../hooks/engine'
-import { git, removeWorktree, S, workers, starting, finishing, approving, intoOf, isFinished } from '../../hooks/engine'
+import type { Host, SymccTask } from '../../engine/engine'
+import { git, removeWorktree, S, workers, starting, finishing, approving, intoOf, isFinished } from '../../engine/engine'
 import type { PanelFile, PanelWorktree } from './protocol'
 
 /** How many of a worktree's commits and changed files the page gets. */

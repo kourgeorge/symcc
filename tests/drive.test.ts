@@ -2,11 +2,11 @@
 // an orderly way (a request in lead.json, answered on its next heartbeat), never leaving two drivers, and the
 // workers it stops for that go back to "todo" without using up a try.
 import { expect } from 'claude-code/testing'
-import { addTask, carriedText, emptyBoard, leadText, parseLead, patchTask, startRun, whoDrives, drivesAfter, driveAsk, handRequest, noHandRequest, handedText, handedOff, HANDOVER_NOTE, LEAD_STALE_MS, find, parseCommand, commandNames, type Board, type LeadMove } from '../hooks/board'
-import { carryDriver, claimLead, driveHere, handOver, releaseLead } from '../hooks/app/lead'
-import { S, workers } from '../hooks/app/state'
-import { COMMANDS } from '../hooks/app/symcc'
-import { saveBoard } from '../hooks/app/store'
+import { addTask, carriedText, emptyBoard, leadText, parseLead, patchTask, startRun, whoDrives, drivesAfter, driveAsk, handRequest, noHandRequest, handedText, handedOff, HANDOVER_NOTE, LEAD_STALE_MS, find, parseCommand, commandNames, type Board, type LeadMove } from '../engine/board'
+import { carryDriver, claimLead, driveHere, handOver, releaseLead } from '../engine/app/lead'
+import { S, workers } from '../engine/app/state'
+import { COMMANDS } from '../engine/app/symcc'
+import { saveBoard } from '../engine/app/store'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
 

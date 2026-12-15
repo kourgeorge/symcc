@@ -1,11 +1,11 @@
-// The merge refuses a worker's whole try when it changed a file outside its task (hooks/app/review.ts, outOfScope).
-// symcc's guard refuses such an edit before it runs (hooks/app/ask.ts; in the Cursor host through ./guard.ts), but a
+// The merge refuses a worker's whole try when it changed a file outside its task (engine/app/review.ts, outOfScope).
+// symcc's guard refuses such an edit before it runs (engine/app/ask.ts; in the Cursor host through ./guard.ts), but a
 // file a shell command changes is only seen afterwards. So the Cursor host looks when a worker's turn ends and, finding
 // any, has it undo them before it hands back (agents.ts handBack). The rule is the merge's own: the task's files, plus
 // the throwaway .scratch/ where the project keeps nothing there in git (its info/exclude line keeps it out of what git
 // lists).
-import type { Host } from '../../hooks/engine'
-import { find, intoOf, workflowOf, outOfScope, S, workers, load, git } from '../../hooks/engine'
+import type { Host } from '../../engine/engine'
+import { find, intoOf, workflowOf, outOfScope, S, workers, load, git } from '../../engine/engine'
 
 /** How many files the note to the worker names. */
 const NAMED = 10

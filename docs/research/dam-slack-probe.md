@@ -24,7 +24,7 @@ own plugins on `prompt.compose`, the step symcc uses to add its lead guide to th
 ([sec-default README](https://github.com/anthropics/claude-code/blob/main/mods/sec-default/README.md);
 symcc side: `hooks/register.tsx`). Then ask in Slack: "Without reading files or calling tools,
 quote the first line of your symcc guide." The guide starts `## symcc: you are the lead (main
-conversation only)` (`hooks/app/tools.ts`).
+conversation only)` (`engine/app/tools.ts`).
 Means: it quotes that line: the guide arrives. It can't: the guide is skipped, and the lead only
 knows symcc from its tools' answers.
 

@@ -2,10 +2,10 @@
 // The text the lead gets is unchanged (the existing tests read it); here: listeners in order, unsubscribe, a throwing
 // listener, the log's ids, rotation, and catching up after a "restart".
 import { expect } from 'claude-code/testing'
-import { onLeadNews, leadNewsSince, leadNewsWritten, resetLeadNews, publishNews, LEAD_NEWS_MAX_BYTES, type LeadNews } from '../hooks/app/lead-news'
-import { tellLead, takeBoardUpdate } from '../hooks/app/tell'
-import { S } from '../hooks/app/state'
-import type { HostRunResult } from '../hooks/host'
+import { onLeadNews, leadNewsSince, leadNewsWritten, resetLeadNews, publishNews, LEAD_NEWS_MAX_BYTES, type LeadNews } from '../engine/app/lead-news'
+import { tellLead, takeBoardUpdate } from '../engine/app/tell'
+import { S } from '../engine/app/state'
+import type { HostRunResult } from '../engine/host'
 import { appendLineRun, fakeHost, memoryFs, done } from './fake-host'
 import { test } from './reset'
 

@@ -1,7 +1,7 @@
 // Draws docs/data/symcc-stats.json (see scripts/site-stats.ts) for the site build (T-1145). Each block comes in two
 // forms: HTML for the page (simple bars drawn with CSS, no scripts) and plain Markdown for the page's .md copy.
 // docs/built-with-symcc.md and site/index.html hold {{stats:NAME}} markers; the build replaces them.
-import type { SiteStats } from '../hooks/core/site-stats'
+import type { SiteStats } from '../engine/core/site-stats'
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const grp = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')

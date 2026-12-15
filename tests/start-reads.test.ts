@@ -2,10 +2,10 @@
 // (the one-time scout origin fix of T-712 is gone).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { emptyBoard } from '../hooks/board'
-import { S } from '../hooks/app/state'
-import { saveBoard } from '../hooks/app/store'
-import { sessionStart } from '../hooks/app/symcc'
+import { emptyBoard } from '../engine/board'
+import { S } from '../engine/app/state'
+import { saveBoard } from '../engine/app/store'
+import { sessionStart } from '../engine/app/symcc'
 import { fakeHost, memoryFs, done } from './fake-host'
 
 const ROOT = '/repo'

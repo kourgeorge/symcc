@@ -22,7 +22,7 @@ The engine has no opinion on which model you use. It doesn't plan. It doesn't ta
 
 The leader is an agent. It reads what you ask, turns it into tasks, sets the order, and decides what to do when something goes wrong. It is the one you talk to.
 
-The leader can't change the board by hand. It changes it only through symcc's tools: `add`, `change`, `approve`, `board` and the rest ([hooks/app/tools.ts](../../hooks/app/tools.ts)). So whatever the leader decides, the engine's rules still apply.
+The leader can't change the board by hand. It changes it only through symcc's tools: `add`, `change`, `approve`, `board` and the rest ([hooks/app/tools.ts](../../engine/app/tools.ts)). So whatever the leader decides, the engine's rules still apply.
 
 The engine also talks back. When a task finishes, fails or needs a decision, the engine sends the leader news. The leader then asks you only what it can't decide itself. In auto mode, two things that used to come straight to you now go to the leader first: a worker's request for more files, and a task the checker sent back twice. The leader can keep it going, or hand it to you with a clear question.
 
@@ -32,11 +32,11 @@ The leader can be any capable agent. Today it is Claude in Claude Code, the mode
 
 The host is the program symcc runs in. Today that is Claude Code, OpenCode, Copilot CLI, the VS Code and Cursor extension, and a plain Node command line.
 
-The host gives the engine what it needs from the outside world: files, git, timers, a screen, a way to run agents, and a way to reach the leader (`lead.send`). The engine asks for these in its own words, through one interface: [hooks/host.ts](../../hooks/host.ts). It never imports a host. The rule and the checks that keep it are in [Engine and clients](../architecture.md#engine-and-clients).
+The host gives the engine what it needs from the outside world: files, git, timers, a screen, a way to run agents, and a way to reach the leader (`lead.send`). The engine asks for these in its own words, through one interface: [hooks/host.ts](../../engine/host.ts). It never imports a host. The rule and the checks that keep it are in [Engine and clients](../architecture.md#engine-and-clients).
 
 Each host also says how its leader is woken when news arrives:
 
-- **Now.** Claude Code submits the news as a new prompt, so an idle leader starts thinking at once ([hooks/claude/host.ts](../../hooks/claude/host.ts)). OpenCode, Copilot CLI and the editor extension wake their leaders now too.
+- **Now.** Claude Code submits the news as a new prompt, so an idle leader starts thinking at once ([hooks/claude/host.ts](../../hosts/claude/host.ts)). OpenCode, Copilot CLI and the editor extension wake their leaders now too.
 - **At its next turn.** The Node command line keeps the news until its next step and prints it under `[lead]` ([hosts/node/host.ts](../../hosts/node/host.ts), `NODE_FEATURES`).
 
 ## The agents do the work

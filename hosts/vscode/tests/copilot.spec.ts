@@ -4,7 +4,7 @@
 import { test, expect } from 'bun:test'
 import { PLAN_NOTE, copilotCli, copilotModels, copilotSdk, excludedTools, protocolWords, readOnlyRefusal, type CliFs, type CopilotClient, type CopilotEvent, type CopilotModule, type CopilotPermissionRequest, type CopilotSession, type CopilotSessionConfig } from '../copilot'
 import { disallowedFor, sdkAgents } from '../agents'
-import type { AgentRunEnd } from '../../../hooks/app/symcc'
+import type { AgentRunEnd } from '../../../engine/app/symcc'
 import { leadChat, type LeadEvent } from '../lead'
 import type { PanelStep } from '../protocol'
 import { NewAgentNeeded, type SdkStep, type SdkToolCall } from '../sdk'

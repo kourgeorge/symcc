@@ -7,7 +7,7 @@
 //     tool <name> ['<json input>']                           any of the lead's tools, e.g. tool settings '{"test_sets":[{"name":"always","commands":["sh test.sh"]}]}'
 //     cmd <name> [args]                                      a slash command, e.g. cmd symcc-settings mode review
 // What symcc would tell the lead is printed after the answer, under "[lead]".
-import { claudeRunner, type AgentRunner, containerRunner, imageChecker, S, containerOf, load, leadUpdate } from '../../hooks/engine'
+import { claudeRunner, type AgentRunner, containerRunner, imageChecker, S, containerOf, load, leadUpdate } from '../../engine/engine'
 import { nodeProcessSystem } from './system'
 import { openSession, leadTool, slashCommand, settle, closeSession, type NodeSession } from './session'
 

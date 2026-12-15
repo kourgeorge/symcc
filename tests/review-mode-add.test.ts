@@ -4,9 +4,9 @@ import { test } from './reset'
 import type { On } from 'claude-code'
 import { inProject } from './project'
 import { ran, readText } from './fakes'
-import { TOOLS } from '../hooks/app/tools'
-import { leadGuide, REVIEW_ADD_REMINDER } from '../hooks/app/manual'
-import { S } from '../hooks/app/state'
+import { TOOLS } from '../engine/app/tools'
+import { leadGuide, REVIEW_ADD_REMINDER } from '../engine/app/manual'
+import { S } from '../engine/app/state'
 
 /** A fake board.json: a save (write to a temp file, then mv over it) is kept, so the next read sees it. */
 function setup(on: On, board: Record<string, unknown>) {

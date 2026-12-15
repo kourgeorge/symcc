@@ -2,13 +2,13 @@
 // merges into that touched its files) and to check first that the task still fits.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { addTask, emptyBoard, patchTask, find, promoteTask, type Board } from '../hooks/board'
-import { S } from '../hooks/app/state'
-import { WORKER_PROMPT, changedSince } from '../hooks/app/workers'
-import { pathsNamed, mayBeStale, changedSinceText, CHANGED_ASK, CHANGED_ASK_NO_TOOLS } from '../hooks/core/changed-since'
-import { withoutSymccTools } from '../hooks/core/prompts'
+import { addTask, emptyBoard, patchTask, find, promoteTask, type Board } from '../engine/board'
+import { S } from '../engine/app/state'
+import { WORKER_PROMPT, changedSince } from '../engine/app/workers'
+import { pathsNamed, mayBeStale, changedSinceText, CHANGED_ASK, CHANGED_ASK_NO_TOOLS } from '../engine/core/changed-since'
+import { withoutSymccTools } from '../engine/core/prompts'
 import { fakeHost, done } from './fake-host'
-import { gitLines } from '../hooks/app/git'
+import { gitLines } from '../engine/app/git'
 
 const ROOT = '/proj'
 const WT = `${ROOT}/.symcc/worktrees/T-1`
@@ -24,7 +24,7 @@ function setup() {
 }
 
 /** A board with T-1 to do, written at `created`, with `files` (and the given details). */
-function boardAt(created: number, files: string[] = ['hooks/app/', 'docs/guide.md'], details = 'Make it work.', backlog = false): Board {
+function boardAt(created: number, files: string[] = ['engine/app/', 'docs/guide.md'], details = 'Make it work.', backlog = false): Board {
   const [b, t] = addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Do it', details, files, backlog }, iso(created))
   return backlog ? promoteTask(b, t.id, iso(created + 60_000)) : b
 }
@@ -57,7 +57,7 @@ test('T-936: a 2-day-old task gets the section and the check-first rule, its com
     expect(c).toContain(`--since=${iso(created)}`)
     expect(c).toContain('refs/heads/main')
     expect(c).toContain('--no-merges')
-    expect(c.slice(c.indexOf('--') + 1)).toEqual(['hooks/app/', 'docs/guide.md'])
+    expect(c.slice(c.indexOf('--') + 1)).toEqual(['engine/app/', 'docs/guide.md'])
   }
   expect(calls.map(c => c[1])).toEqual(['rev-list', 'log'])
   const p = WORKER_PROMPT(t, b, WT, undefined, '', '', [], since)
@@ -105,12 +105,12 @@ test('T-936: no section for a fresh task (git is not even asked) or when no comm
 
 test('T-936: with no files list the commits are limited to the paths the details name, else only their count is told', async () => {
   setup()
-  const named = boardAt(NOW - 2 * DAY, [], 'Fix `hooks/app/workers.ts:40` and the line in docs/guide.md. See https://x.io/a/b.')
+  const named = boardAt(NOW - 2 * DAY, [], 'Fix `engine/app/workers.ts:40` and the line in docs/guide.md. See https://x.io/a/b.')
   const t = find(named, 'T-1')!
   const { host, calls } = gitHost(1, commits(1))
   const since = await changedSince(host, t, WT, NOW)
   const revList = calls.find(c => c[1] === 'rev-list')!
-  expect(revList.slice(revList.indexOf('--') + 1)).toEqual(['hooks/app/workers.ts', 'docs/guide.md'])
+  expect(revList.slice(revList.indexOf('--') + 1)).toEqual(['engine/app/workers.ts', 'docs/guide.md'])
   expect(changedSinceText(since)).toContain('Since then these commits changed files its details name:\n- abc0000 change 0')
 
   // words with a slash that are not in the repo ("A/B", "and/or") don't count: only the count is told
@@ -122,11 +122,11 @@ test('T-936: with no files list the commits are limited to the paths the details
   expect(changedSinceText(sinceS)).toContain('Since then 172 commits landed on the branch it merges into.')
 
   // a named folder or extension-less file that is in the repo does count; a folder not in the repo does not
-  const real = boardAt(NOW - 2 * DAY, [], 'Look at hooks/app/ and scripts/run, not gone/.')
-  const r = gitHost(2, commits(2), ['hooks/app/workers.ts', 'scripts/run'])
+  const real = boardAt(NOW - 2 * DAY, [], 'Look at engine/app/ and scripts/run, not gone/.')
+  const r = gitHost(2, commits(2), ['engine/app/workers.ts', 'scripts/run'])
   const sinceR = await changedSince(r.host, find(real, 'T-1')!, WT, NOW)
   const rl = r.calls.find(c => c[1] === 'rev-list')!
-  expect(rl.slice(rl.indexOf('--') + 1)).toEqual(['hooks/app/', 'scripts/run'])
+  expect(rl.slice(rl.indexOf('--') + 1)).toEqual(['engine/app/', 'scripts/run'])
   expect(sinceR?.scope).toBe('named')
 
   const plain = boardAt(NOW - 2 * DAY, [], 'Make the board faster.')
@@ -140,12 +140,12 @@ test('T-936: with no files list the commits are limited to the paths the details
 })
 
 test('T-936: pathsNamed finds file and folder paths, not URLs or plain words', () => {
-  expect(pathsNamed('Change hooks/core/x.ts:12, README.md and tests/ (not https://a.b/c, -n, or 2/3 words).')).toEqual(['hooks/core/x.ts', 'README.md', 'tests/'])
+  expect(pathsNamed('Change engine/core/x.ts:12, README.md and tests/ (not https://a.b/c, -n, or 2/3 words).')).toEqual(['engine/core/x.ts', 'README.md', 'tests/'])
 })
 
 test('T-936: an investigation from long ago gets the section too', async () => {
   setup()
-  const [b0, t0] = addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Why is hooks/app/lead.ts slow?', details: 'Find out.', kind: 'investigation' }, iso(NOW - 5 * DAY))
+  const [b0, t0] = addTask(emptyBoard(), { origin: { why: 'a test' }, title: 'Why is engine/app/lead.ts slow?', details: 'Find out.', kind: 'investigation' }, iso(NOW - 5 * DAY))
   const b = patchTask(b0, t0.id, { status: 'doing' }, iso(NOW))
   const t = find(b, 'T-1')!
   const { host } = gitHost(1, commits(1))

@@ -3,10 +3,10 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { BOARD_OPENED } from '../hooks/register'
-import { boardOpened } from '../hooks/app/symcc'
-import { S } from '../hooks/app/state'
-import { SYMCC_WORDS } from '../hooks/host'
-import { CLAUDE_WORDS } from '../hooks/claude/host'
+import { boardOpened } from '../engine/app/symcc'
+import { S } from '../engine/app/state'
+import { SYMCC_WORDS } from '../engine/host'
+import { CLAUDE_WORDS } from '../hosts/claude/host'
 
 test('the "Board opened" message names the keys and has no Esc hint', () => {
   S.W = CLAUDE_WORDS

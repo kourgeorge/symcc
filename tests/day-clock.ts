@@ -1,6 +1,6 @@
 // T-792: clocks for tests that build "today" data relative to now. A test that puts its data "20 minutes ago" from the
 // real clock fails between 00:00 and 00:20, when that lands on yesterday; these give a time that is always inside today.
-import { localOffset } from '../hooks/core/days'
+import { localOffset } from '../engine/core/days'
 
 /** Today (the real clock's local day) at hh:mm local time, in ms. Not a fixed date: the day is always the current one. */
 export function todayAt(h: number, m = 0, base = Date.now()): number {

@@ -1,4 +1,4 @@
-// One symcc session on the Node host: the same entry points (hooks/app/symcc.ts) in the same order as Claude Code's
+// One symcc session on the Node host: the same entry points (engine/app/symcc.ts) in the same order as Claude Code's
 // wiring (hooks/register.tsx), with no logic of its own. A session starts (useName, sessionStarting, sessionStart),
 // the lead's tools and slash commands run through toolCall and runCommand, an agent process that ends goes to
 // agentFinished, and the session ends with sessionEnd. What the lead would be told is taken with leadUpdate and
@@ -10,7 +10,7 @@ import {
   S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns,
   StartCancelled, parseLead, pump, stopForQuit, logsWritten, leadNewsWritten,
   processAgents, type AgentRunner, type ProcessAgents, PROCESSES_FILE,
-} from '../../hooks/engine'
+} from '../../engine/engine'
 import { nodeHost, nodeFs } from './host'
 import { nodeProcessSystem } from './system'
 

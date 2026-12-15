@@ -6,9 +6,9 @@ import type { On } from 'claude-code'
 import { test } from './reset'
 import { PANE, drawnData } from './board-fixture'
 import { SCENES } from './scouts-settings-scenes'
-import { SETTINGS, settingChoices, settingShown, leadSettingsText, settingsHelpOf } from '../hooks/board'
-import { choiceNote, pickBoxParts, settingAbout, settingWords, wrapWords } from '../hooks/core/setting-notes'
-import { textWidth } from '../hooks/core/width'
+import { SETTINGS, settingChoices, settingShown, leadSettingsText, settingsHelpOf } from '../engine/board'
+import { choiceNote, pickBoxParts, settingAbout, settingWords, wrapWords } from '../engine/core/setting-notes'
+import { textWidth } from '../engine/core/width'
 
 type Node = { type?: string; key?: string; props?: Record<string, unknown>; children?: unknown[] }
 function elements(tree: unknown): Node[] {

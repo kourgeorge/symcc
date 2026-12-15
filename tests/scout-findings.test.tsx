@@ -1,8 +1,8 @@
 import { expect, mock } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { ICON } from '../hooks/name'
-import { applySettings, emptyBoard, findingToBacklog, parseSettingsCommand, readBoard, settingValue } from '../hooks/board'
+import { ICON } from '../engine/name'
+import { applySettings, emptyBoard, findingToBacklog, parseSettingsCommand, readBoard, settingValue } from '../engine/board'
 import { inProject } from './project'
 import { ran, readText } from './fakes'
 

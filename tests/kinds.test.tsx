@@ -1,13 +1,13 @@
 // Task types (T-328): built-in kind texts in the plugin's kinds/ (kinds/index.ts), the owner's own in .symcc/kinds/ over them.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { parseKind, kindSkipReason, mergeKinds, checkKind, kindNames, kindsLeadText, BUILT_IN_KINDS, detailRows, addTask, emptyBoard } from '../hooks/board'
-import { taskStateGroups } from '../hooks/core/page-header'
-import { S, skippedKinds } from '../hooks/app/state'
-import { loadKinds } from '../hooks/app/kinds'
-import { leadGuide } from '../hooks/app/manual'
+import { parseKind, kindSkipReason, mergeKinds, checkKind, kindNames, kindsLeadText, BUILT_IN_KINDS, detailRows, addTask, emptyBoard } from '../engine/board'
+import { taskStateGroups } from '../engine/core/page-header'
+import { S, skippedKinds } from '../engine/app/state'
+import { loadKinds } from '../engine/app/kinds'
+import { leadGuide } from '../engine/app/manual'
 import { BUILT_IN_KIND_TEXTS } from '../kinds'
-import { ALL_FEATURES } from '../hooks/host'
+import { ALL_FEATURES } from '../engine/host'
 
 const ROOT = '/proj'
 const MINE = `${ROOT}/.symcc/kinds`

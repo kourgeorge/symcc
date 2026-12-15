@@ -5,8 +5,8 @@ import type { On } from 'claude-code'
 import { inProject } from './project'
 import { hist } from './timeline-fixture'
 import { askShape } from './ask-shape'
-import { when } from '../hooks/core/days'
-import { DETAIL_LABEL_WIDTH, detailRowLines } from '../hooks/core/details'
+import { when } from '../engine/core/days'
+import { DETAIL_LABEL_WIDTH, detailRowLines } from '../engine/core/details'
 
 /** The clock the board is seen at. */
 export const T0 = Date.UTC(2026, 10, 18, 12, 0, 0)

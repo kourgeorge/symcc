@@ -1,6 +1,6 @@
 // TEST ONLY (T-1116): main's regex git guard from before T-1116 (only its gitWriteIn), kept so tests/git-guard.test.ts
 // can check that the new word-splitting guard refuses everything this one refused. Not used by symcc itself.
-import { joinLines } from '../hooks/core/path-guard'
+import { joinLines } from '../engine/core/path-guard'
 
 /** Every git command (`git --list-cmds=main` of git 2.55, and lfs), so none is missed (`send-pack` is a push by another name). */
 const GIT_ALL = `add am annotate apply archimport archive backfill bisect blame branch bugreport bundle cat-file check-attr

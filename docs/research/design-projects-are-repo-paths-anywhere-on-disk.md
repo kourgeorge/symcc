@@ -18,21 +18,21 @@ Yes, it works, and it is a small change. Git already lets one repo have a worker
 2. Give the guards the project paths as well as the board folder. **This is a real safety gap.** Today the guards only protect what is inside the board folder. A repo outside it would be treated like /tmp, so a worker or scout could edit the owner's real files there.
 
 ## What was checked in the code
-- `hooks/app/git.ts:29-35` `repoOf`: returns `${S.root}/${p}`, and the name must pass `isProjectName` (`hooks/core/board-file.ts:16`). This is the only place a task's repo is decided.
-- `hooks/app/git.ts:254-260` `projectNames`: scans the folders directly below the board for `.git`. Nothing is stored.
-- `hooks/core/board-file.ts:10,79,419`: `board.projects` already exists as `Record<name, {test_commands?, docs_test_commands?}>`. The per-project test commands are already there (`testCommandsOf`, lines 25-34).
-- Worker copy: `hooks/app/git.ts:373` puts it at `<board>/.symcc/worktrees/T-n`. `prepareWorktree` (386-399) runs `git worktree add` with cwd = `repoOf(t)`. `removeWorktree` (634-637) and `cleanupMerged` (683-689) remove and prune in `repoOf(t)`. All of this already works for any path.
-- "Worker copies recognised by place": `hooks/app/store.ts:37-41,93-110` `boardAbove`. It reads only the path `<X>/.symcc/worktrees/<id>` and checks that X has a board. It never asks git, so it still holds when the repo is elsewhere.
-- Git guard: `hooks/core/git-guard.ts:544-554` `gitPlaceOk` only allows git writes in the worker's own folder or /tmp. `cd ~/code/api && git commit` is already refused. This keeps holding.
+- `engine/app/git.ts:29-35` `repoOf`: returns `${S.root}/${p}`, and the name must pass `isProjectName` (`engine/core/board-file.ts:16`). This is the only place a task's repo is decided.
+- `engine/app/git.ts:254-260` `projectNames`: scans the folders directly below the board for `.git`. Nothing is stored.
+- `engine/core/board-file.ts:10,79,419`: `board.projects` already exists as `Record<name, {test_commands?, docs_test_commands?}>`. The per-project test commands are already there (`testCommandsOf`, lines 25-34).
+- Worker copy: `engine/app/git.ts:373` puts it at `<board>/.symcc/worktrees/T-n`. `prepareWorktree` (386-399) runs `git worktree add` with cwd = `repoOf(t)`. `removeWorktree` (634-637) and `cleanupMerged` (683-689) remove and prune in `repoOf(t)`. All of this already works for any path.
+- "Worker copies recognised by place": `engine/app/store.ts:37-41,93-110` `boardAbove`. It reads only the path `<X>/.symcc/worktrees/<id>` and checks that X has a board. It never asks git, so it still holds when the repo is elsewhere.
+- Git guard: `engine/core/git-guard.ts:544-554` `gitPlaceOk` only allows git writes in the worker's own folder or /tmp. `cd ~/code/api && git commit` is already refused. This keeps holding.
 - **Path guard gap:**
-  - `hooks/app/ask.ts:178-181` (worker edits), `300-305` `outsideOwnFolder` (worker and checker shell and edits) and `290-292` `scoutCheck` (scout edits) all pass only `S.root` as the protected root.
-  - `editOutsideFolder` (`hooks/core/path-guard.ts:104-112`) and `editInProject` (`path-guard.ts:213-218`) return "allowed" for paths outside the root, which is how /tmp works.
+  - `engine/app/ask.ts:178-181` (worker edits), `300-305` `outsideOwnFolder` (worker and checker shell and edits) and `290-292` `scoutCheck` (scout edits) all pass only `S.root` as the protected root.
+  - `editOutsideFolder` (`engine/core/path-guard.ts:104-112`) and `editInProject` (`path-guard.ts:213-218`) return "allowed" for paths outside the root, which is how /tmp works.
   - So `~/code/api/README.md` would not be refused today.
   - `Folders` already accepts a list (`path-guard.ts:78-84`), so the fix is to pass `[S.root, ...projectPaths]`.
-  - OpenCode's guard uses the same checks (`hooks/opencode/guard.ts` calls `toolCheck`), so one fix covers both.
-  - The Node host only allows edits on the file list it is given (`hooks/process/claude-runner.ts:20-43`). I did not read its shell rules closely.
-- Merge: `hooks/app/review.ts:580-588` moves the branch in `repo` and updates the owner's checked-out files with `moveTarget` (`hooks/core/review.ts:340-351`). It works by compare-and-swap and never writes over the owner's uncommitted, untracked or ignored files; instead the task waits (`merge_wait`, `workers.ts:1427-1439`, per repo). Nothing in this assumes the repo is inside the board.
-- The merge line is still one per board (`hooks/app/merge-line.ts:7,190`; T-1181 is queued to make it one per repo). If T-1181 keys the line by `repoOf(t)`, outside repos need nothing more.
+  - OpenCode's guard uses the same checks (`hosts/opencode/guard.ts` calls `toolCheck`), so one fix covers both.
+  - The Node host only allows edits on the file list it is given (`engine/process/claude-runner.ts:20-43`). I did not read its shell rules closely.
+- Merge: `engine/app/review.ts:580-588` moves the branch in `repo` and updates the owner's checked-out files with `moveTarget` (`engine/core/review.ts:340-351`). It works by compare-and-swap and never writes over the owner's uncommitted, untracked or ignored files; instead the task waits (`merge_wait`, `workers.ts:1427-1439`, per repo). Nothing in this assumes the repo is inside the board.
+- The merge line is still one per board (`engine/app/merge-line.ts:7,190`; T-1181 is queued to make it one per repo). If T-1181 keys the line by `repoOf(t)`, outside repos need nothing more.
 
 ## What the experiment showed (/tmp, deleted afterwards)
 - `git worktree add` run from an outside repo into `<board>/.symcc/worktrees/T-1` works.
@@ -54,7 +54,7 @@ Yes, it works, and it is a small change. Git already lets one repo have a worker
   - it is not inside `.symcc/`;
   - the name is free and passes `isProjectName`;
   - the repo has no symcc board of its own (`.symcc/board.json`).
-- **Shown:** the settings page lists `name → path` plus its test commands (it already lists test commands, `hooks/core/settings.ts:498,724`). Per the lead's notes, look changes also need site/ and docs/guide.md.
+- **Shown:** the settings page lists `name → path` plus its test commands (it already lists test commands, `engine/core/settings.ts:498,724`). Per the lead's notes, look changes also need site/ and docs/guide.md.
 - **Changing a path:** allowed only while no open task of that project has a copy or branch (the same rule as `tools.ts:804-806`).
 - **Removing:** refused while open tasks use the project.
 - **Old boards:** a one-time data step for your boards writes each folder below the board that holds `.git` into the table as `<root>/<name>`. A board inside one repo needs nothing: tasks with no project keep using the board folder (T-1182's business).
@@ -107,24 +107,24 @@ What a lead could still do wrong:
 - **Not checked:** whether Claude Code asks permission when a background scout reads files outside the session folder (an outside repo). If it does, the scout would stall. This needs a short probe before scouts get outside repos.
 
 **7. What gets simpler.**
-- Removed: the folder scan (`projectNames`), `holdsRepos`, `workspaceText` ("several repos yet") and its banner/OpenCode branch (`hooks/opencode/board-view.ts:586`, `git_workspace` in `state.ts`/`lead.ts`), and the "folder below the board" wording in texts and docs/workspace-model.md (decision 2, "keeps no list of repos", is reversed).
+- Removed: the folder scan (`projectNames`), `holdsRepos`, `workspaceText` ("several repos yet") and its banner/OpenCode branch (`engine/board-view.ts:586`, `git_workspace` in `state.ts`/`lead.ts`), and the "folder below the board" wording in texts and docs/workspace-model.md (decision 2, "keeps no list of repos", is reversed).
 - No longer needed: "repos at any depth" and multi-root, because a path can point anywhere.
 - The "does a session in a repo find the workspace board above it" question stays open, but matters less.
 
 ## Build plan (in order)
 1. **Project table + repoOf.**
-   - Files: `hooks/core/board-file.ts`, `hooks/core/old-data.ts` (the one-time move of your boards), `hooks/app/git.ts`, `hooks/app/store.ts` (S.projects on load), `hooks/app/state.ts`, `hooks/app/lead.ts`, `hooks/app/doctor.ts`, `hooks/app/tools.ts`, `tests/`.
+   - Files: `engine/core/board-file.ts`, `engine/core/old-data.ts` (the one-time move of your boards), `engine/app/git.ts`, `engine/app/store.ts` (S.projects on load), `engine/app/state.ts`, `engine/app/lead.ts`, `engine/app/doctor.ts`, `engine/app/tools.ts`, `tests/`.
    - Tests: `repoOf` gives the table path, an unknown name is refused, the migration writes the paths, a task's worktree is made in a /tmp repo outside the board.
    - Still no way to add outside paths in this step.
 2. **Guards cover every project path.**
-   - Files: `hooks/app/ask.ts`, `hooks/core/path-guard.ts` (texts), `tests/` (and `hooks/opencode/tests/`).
+   - Files: `engine/app/ask.ts`, `engine/core/path-guard.ts` (texts), `tests/` (and `hosts/opencode/tests/`).
    - Tests: a worker's edit of `<outside repo>/README.md` is refused, a shell command naming it is refused, a scout's edit of it is refused, and the worker's own copy is still allowed.
 3. **Lead adds, changes and removes a project (only on your yes), and the settings page shows it.**
-   - Files: `hooks/app/tools.ts`, `hooks/core/settings.ts`, the board pages (terminal, VS Code, OpenCode), `site/`, `docs/guide.md`, `docs/reference.md`, `docs/workspace-model.md`, `tests/`.
+   - Files: `engine/app/tools.ts`, `engine/core/settings.ts`, the board pages (terminal, VS Code, OpenCode), `site/`, `docs/guide.md`, `docs/reference.md`, `docs/workspace-model.md`, `tests/`.
    - Tests: the checks (not a repo top, inside .symcc, has its own board, name taken), and removal refused while open tasks use it.
    - Removes `holdsRepos`/`workspaceText`.
 4. **Scouts and the worker prompt.**
-   - Files: `hooks/core/scouts.ts`, `hooks/app/scouts.ts`, `hooks/core/prompt-sections.ts`, `tests/`.
+   - Files: `engine/core/scouts.ts`, `engine/app/scouts.ts`, `engine/core/prompt-sections.ts`, `tests/`.
    - Tests: the scout prompt lists `name: path`, the `projects:` front matter limits the list, and the worker prompt asks it to read CLAUDE.md/AGENTS.md.
    - Before this step: a short probe of whether a background scout gets a permission prompt when reading an outside path in Claude Code.
 

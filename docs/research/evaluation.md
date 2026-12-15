@@ -116,8 +116,8 @@ retries, less rework and less owner time.
   - It counts only worker tries. The lead's tokens are not in it, and "Scout runs aren't counted"
     (`docs/guide.md:565`).
   - Its "tokens" add input, output, cache reads and cache writes together
-    (`hooks/core/runs.ts:66-72`), and the worker result has no dollar cost
-    (`hooks/core/runs.ts:67`). Cache reads are cheap: 0.05x the input price on Opus 5.5 and
+    (`engine/core/runs.ts:66-72`), and the worker result has no dollar cost
+    (`engine/core/runs.ts:67`). Cache reads are cheap: 0.05x the input price on Opus 5.5 and
     Sonnet 5.5 ([pricing](https://platform.claude.com/docs/en/about-claude/pricing.md)). So the
     total is not a cost and can't be compared with plain Claude Code.
 

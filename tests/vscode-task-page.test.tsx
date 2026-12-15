@@ -1,4 +1,4 @@
-// The task page in VS Code's side panel has its own wide layout (hooks/claude/ui/vscode-task.tsx); on the terminal and
+// The task page in VS Code's side panel has its own wide layout (hosts/claude/ui/vscode-task.tsx); on the terminal and
 // the desktop it draws exactly as before (task-page-snapshot.ts holds the trees captured from the code before the change).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
@@ -6,9 +6,9 @@ import { PANE, T0, BOARD_VIEW, drawnData, changedTree, localAdded, seedBoard } f
 import { TASK_BEFORE } from './task-page-snapshot'
 import { TASK_BEFORE_MOBILE } from './task-page-mobile-snapshot'
 import { LONG_TITLE, RICH_IDS, RICH_TASKS, seedRich } from './task-page-fixture'
-import { vsHref, mdLink, NO_TITLE } from '../hooks/claude/ui/vscode'
+import { vsHref, mdLink, NO_TITLE } from '../hosts/claude/ui/vscode'
 import { ran } from './fakes'
-import { reportPart } from '../hooks/claude/ui/vscode-task'
+import { reportPart } from '../hosts/claude/ui/vscode-task'
 
 type Node = { type?: string; key?: string; props?: Record<string, unknown>; children?: unknown[] }
 
@@ -229,7 +229,7 @@ test('T-1164: a waiting task\'s question box comes right after the header, befor
 test('in VS Code a file request shows the files, with Allow files and Don\'t allow', async ($, on) => {
   seedRich(on, 'T-511')
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
-  expect(await ui.find({ type: 'Text', text: '  hooks/board.ts' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '  engine/board.ts' })).toBeDefined()
   expect((await ui.find({ key: 'choice-1' }))?.props.text).toBe(mdLink('1. Allow files', vsHref('choice', '1')))
   expect((await ui.find({ key: 'choice-2' }))?.props.text).toBe(mdLink("2. Don't allow", vsHref('choice', '2')))
   await ui.unmount()

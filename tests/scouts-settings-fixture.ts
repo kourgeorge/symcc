@@ -6,7 +6,7 @@ import { BOARD_VIEW, T0, seedBoard } from './board-fixture'
 import { ran, entry } from './fakes'
 
 const iso = (ms: number) => new Date(ms).toISOString()
-/** The scouts' times are set from T0, the fixed clock seedBoard gives the pages (see hooks/claude/ui/now.ts). */
+/** The scouts' times are set from T0, the fixed clock seedBoard gives the pages (see hosts/claude/ui/now.ts). */
 const NOW = T0
 const MIN = 60_000
 

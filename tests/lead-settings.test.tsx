@@ -3,7 +3,7 @@ import { test } from './reset'
 import type { On } from 'claude-code'
 import { inProject } from './project'
 import { ran, readText } from './fakes'
-import { parseSettingsCommand, applySettings, emptyBoard, matchesWhen, cleanTestSets, testPlan } from '../hooks/board'
+import { parseSettingsCommand, applySettings, emptyBoard, matchesWhen, cleanTestSets, testPlan } from '../engine/board'
 
 /** A fake board.json: a save (write to a temp file, then mv over it) is kept, so the next read sees it. */
 function setup(on: On, board: Record<string, unknown>) {

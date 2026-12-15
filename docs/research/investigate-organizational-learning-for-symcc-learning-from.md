@@ -14,13 +14,13 @@ symcc already records almost everything this needs. What is missing is a step th
 
 ### What symcc already records
 
-- **Each try:** start and end time, tokens, commits, a report link, and how it ended (`finished`, `restarted`, `stopped`, `timed out`, `asked`) with a short note. See `types/index.d.ts` and `hooks/core/runs.ts`.
+- **Each try:** start and end time, tokens, commits, a report link, and how it ended (`finished`, `restarted`, `stopped`, `timed out`, `asked`) with a short note. See `types/index.d.ts` and `engine/core/runs.ts`.
 - **Each task:** history lines, `attempts`, `conflict_tries`, `test_tries`, `test_output`, `role`, `kind`, `needs_review` and `origin` (who asked, the owner's words, why).
-- **Rejections:** a reason is required and saved in the history (`hooks/core/review.ts`).
-- **Checker results:** saved as "checker found problems" (`hooks/core/checker.ts`).
-- **Scout runs:** `.symcc/scouts/<name>.runs.json` keeps outcome, findings, tokens, report and the tasks made from each run, up to 50 runs (`hooks/core/scouts.ts`).
-- **Stats tool** (`hooks/core/stats.ts`): failed tries by reason, and tasks, tokens and time by role and origin.
-- **Learning inside one task:** the next worker sees the last 5 history lines and the failing test output or checker report (`hooks/app/prompt-values.ts`).
+- **Rejections:** a reason is required and saved in the history (`engine/core/review.ts`).
+- **Checker results:** saved as "checker found problems" (`engine/core/checker.ts`).
+- **Scout runs:** `.symcc/scouts/<name>.runs.json` keeps outcome, findings, tokens, report and the tasks made from each run, up to 50 runs (`engine/core/scouts.ts`).
+- **Stats tool** (`engine/core/stats.ts`): failed tries by reason, and tasks, tokens and time by role and origin.
+- **Learning inside one task:** the next worker sees the last 5 history lines and the failing test output or checker report (`engine/app/prompt-values.ts`).
 - **Lead memory:** about 17 files of the owner's preferences in Claude Code. It works, but only the lead can read it.
 
 ### Gaps

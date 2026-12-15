@@ -1,9 +1,9 @@
 // T-1437: processShared keeps one value per key on globalThis for every plugin copy; the "must be" texts come from the choice lists.
 import { expect } from 'claude-code/testing'
-import { processShared, isMap, isSet, isString } from '../hooks/core/process-shared'
-import { joinWords, quoted } from '../hooks/core/text'
-import { MODES, NOTIFY_CHOICES } from '../hooks/core/board-file'
-import { NOTIFY_MUST } from '../hooks/core/on-off'
+import { processShared, isMap, isSet, isString } from '../engine/core/process-shared'
+import { joinWords, quoted } from '../engine/core/text'
+import { MODES, NOTIFY_CHOICES } from '../engine/core/board-file'
+import { NOTIFY_MUST } from '../engine/core/on-off'
 import { test } from './reset'
 
 test('T-1437: two calls with the same key give the same value; a wrong type is replaced', () => {

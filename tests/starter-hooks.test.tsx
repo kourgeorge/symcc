@@ -5,10 +5,10 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { register, symccAgentType } from '../hooks/register'
-import { S, leadQueue } from '../hooks/app/state'
-import { claudeAgents, claudeHost } from '../hooks/claude/host'
-import { drainStarts, leadTurn, startAgent, starterEnded } from '../hooks/app/starts'
-import type { HostAgentStart } from '../hooks/host'
+import { S, leadQueue } from '../engine/app/state'
+import { claudeAgents, claudeHost } from '../hosts/claude/host'
+import { drainStarts, leadTurn, startAgent, starterEnded } from '../engine/app/starts'
+import type { HostAgentStart } from '../engine/host'
 
 type Handler = (...a: unknown[]) => unknown
 /** register(on) with a fake `on`: each hook's handler and the .catch it was given (if any), by event name (as in hook-catch.test.tsx). */

@@ -1,7 +1,7 @@
 // T-1282: on Windows, Unix tools (mkdir, rm, mv, sh) start from Git for Windows' usr\bin; git and other systems are unchanged.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { withWindowsTools } from '../hooks/host'
+import { withWindowsTools } from '../engine/host'
 
 const GIT = 'C:\\Program Files\\Git'
 const fake = (execPath: string) => {

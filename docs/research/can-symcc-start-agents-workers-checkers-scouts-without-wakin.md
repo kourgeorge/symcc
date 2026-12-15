@@ -11,8 +11,8 @@ Can symcc start agents (workers, checkers, scouts) without waking the lead each 
 **Short answer:** No. Claude Code has no supported way to start an agent with all of symcc's hooks outside a turn. But that turn doesn't have to be the lead's, and it doesn't have to cost a model call. The host type file describes two ways out, and neither is tried yet. First, a tiny throwaway "starter" agent, started from a timer, could carry the start in its own end hook. Second, a `turn.step` hook could answer the wake-up turn itself, so no model request is sent. Either would remove most of the wake-up cost. Today the wake-ups cost about 10–21% of the lead's cache reads.
 
 ### Why a lead turn is needed today
-- **Where the start waits.** `startAgent` in `hooks/app/starts.ts:48-57` puts the start in a queue. If the lead is idle, it sends one wake-up through `tellLead(host, wakeLine(input))`. The `woke` flag means only one wake-up goes out per emptying of the queue. The wording is at `starts.ts:36`.
-- **How the wake-up is sent.** `tellLead` (`hooks/app/tell.ts:29-43`) waits 1.5 s, then sends it as `$.prompt.submit` (`hooks/claude/host.ts:181`). `takeBoardUpdate` (`tell.ts:76-83`) adds "Lead: decide what happens next on the board (use the symcc tools), then tell the owner briefly" to every update. That includes start-only ones, so the lead is invited to work and reply.
+- **Where the start waits.** `startAgent` in `engine/app/starts.ts:48-57` puts the start in a queue. If the lead is idle, it sends one wake-up through `tellLead(host, wakeLine(input))`. The `woke` flag means only one wake-up goes out per emptying of the queue. The wording is at `starts.ts:36`.
+- **How the wake-up is sent.** `tellLead` (`engine/app/tell.ts:29-43`) waits 1.5 s, then sends it as `$.prompt.submit` (`hosts/claude/host.ts:181`). `takeBoardUpdate` (`tell.ts:76-83`) adds "Lead: decide what happens next on the board (use the symcc tools), then tell the owner briefly" to every update. That includes start-only ones, so the lead is invited to work and reply.
 - **Where the queue is emptied.** In `session.start`, the lead's `turn.start` and every `turn.complete` (`hooks/register.tsx:89, 186-204`).
 - **Why it is built this way.** The T-389 probe (`docs/research/probe-does-a-lead-wake-up-turn-reach-symcc-s-turn-end-hook-a.md`, Claude Code 2.1.319, the version installed now) found:
   - An agent started from a timer gets no `tool.check` or `tool.call` hooks, so it has no edit limits and no Bash guard.
@@ -47,12 +47,12 @@ The log is `~/.claude/projects/-Users-georgekour-repositories-symcc/dc3180be-…
 - **First model call of each wake-up:** 43.3M cache reads and 1.18M cache writes. That is about 10% of the session's 435M cache reads.
 - **Whole wake-up turns:** 153 model calls (about 2 per wake-up, because the update invites the lead to act), 89.9M cache reads, 2.09M cache writes, 22k output. That is about 21% of the session's cache reads. Some of those extra calls were real work (adding tasks, a couple of questions to the owner), so not all of it is waste.
 - **Dollar guess:** I did not check Opus 5.5's price. At $0.50/M for cache reads and $6.25/M for cache writes, today's wake-ups cost roughly $28 (first call only) to $58 (whole turns).
-- **Why checkers wake the lead.** `agentFinished` doesn't wait for `workerFinished` (`hooks/app/symcc.ts:440-458`). The checker is queued after the prep step (`hooks/app/checker.ts:69`), which is after the worker's `turn.complete` already emptied the queue.
+- **Why checkers wake the lead.** `agentFinished` doesn't wait for `workerFinished` (`engine/app/symcc.ts:440-458`). The checker is queued after the prep step (`engine/app/checker.ts:69`), which is after the worker's `turn.complete` already emptied the queue.
 - **Batching with a longer window:** waiting 30 s would merge 82 wake-ups into 78 groups, 60 s into 70, 2 min into 64, and 5 min into 47.
 - **Next real lead turn after a wake-up:** median 114 s later (middle half 61–217 s).
 
 ### OpenCode
-It needs none of this. `OPENCODE_FEATURES` has `startQueue: false` (`hooks/opencode/host.ts:17-21`): "OpenCode runs a plugin's hooks for every session". Agents are child sessions made with `session.create` plus `session.prompt` from anywhere, timers included (`hooks/opencode/agents.ts:2-5, 250`). `startAgent` starts them at once and sends the lead nothing (`starts.ts:49`, `hooks/opencode/lead.ts:6`).
+It needs none of this. `OPENCODE_FEATURES` has `startQueue: false` (`hosts/opencode/host.ts:17-21`): "OpenCode runs a plugin's hooks for every session". Agents are child sessions made with `session.create` plus `session.prompt` from anywhere, timers included (`hosts/opencode/agents.ts:2-5, 250`). `startAgent` starts them at once and sends the lead nothing (`starts.ts:49`, `hosts/opencode/lead.ts:6`).
 
 ### What not to do
 - **Don't drop the lead's guide just for wake-up turns.** It is added through `prompt.compose`, which is read on every render (`register.tsx:107`), so it is part of the cached start of every request. Changing it for one turn would rewrite about 650k tokens to the cache.
@@ -66,7 +66,7 @@ It needs none of this. `OPENCODE_FEATURES` has `startQueue: false` (`hooks/openc
 4. **Hold scout starts.** Scout starts are rarely urgent: 21 of today's 74. They could wait for the next turn that ends (any worker finishing, or the lead) instead of waking the lead. That is up to about 28% fewer wake-ups.
 5. **A longer batch window (60–120 s) for non-urgent starts.** Wake-ups drop by about 15–22%, but agents start later.
 
-Next step: open a probe task (in the style of T-389, interactive app) that checks options 1 and 2. Item 3 can be done now as a small change to `hooks/app/tell.ts` and `hooks/app/starts.ts`.
+Next step: open a probe task (in the style of T-389, interactive app) that checks options 1 and 2. Item 3 can be done now as a small change to `engine/app/tell.ts` and `engine/app/starts.ts`.
 
 ## How it was found
 

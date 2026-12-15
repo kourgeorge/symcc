@@ -154,7 +154,7 @@ export const COPILOT_TOOLS: Record<string, readonly string[]> = {
 
 export const excludedTools = (disallowed: readonly string[]): string[] => [...new Set(disallowed.flatMap(n => COPILOT_TOOLS[n] ?? [n]))]
 
-/** Copilot's tools that type into a running shell (hooks/copilot/guard.ts refuses them to symcc's agents). */
+/** Copilot's tools that type into a running shell (hosts/copilot/guard.ts refuses them to symcc's agents). */
 const SHELL_INPUT = ['write_bash', 'write_powershell']
 
 /** symcc's guard as Copilot's onPreToolUse hook. */

@@ -3,8 +3,8 @@
 // points in the same order as the Node host's session (hosts/node/session.ts) and holds no logic of its own. Unlike the
 // Node CLI it stays open: agents start any time, and a board update reaches the lead at once (wakeLead 'now'), so an
 // idle lead wakes up for it.
-import type { SymccScout, SymccView, Host, HostFeatures, PanelValues } from '../../hooks/engine'
-import { noUi, sessionStarting, sessionStart, sessionEnd, logsWritten, leadNewsWritten, toolCall, runCommand, agentFinished, ownerTyped, leadGuideText, meanwhileForPrompt, COMMANDS, S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns, scoutState, type PaneView, stopForQuit, TOOLS, saveSettings, ANSWER_COMMAND, answerCommand, changedFiles, orgMemNow, changeRole, roleLists, changeKind, kindLists, projectNames, workspaceNow, addProject, publish, findRoot, load, startingText, refreshFresh, brief, noteForLead, defNamed, type DiffFile, intoOf, isAnswered, type BoardTask, type KindDef, type RoleDef, NEW_KIND_TEMPLATE, NEW_ROLE_TEMPLATE, SCOUT_FILE_NAME, SETTING_NAMES, canPickWorkflow, everyMinutesOf, notSetUpAnswer, parseCommand, parseSettingsCommand, scoutFileNameError, scoutProjectNames, settingInfo } from '../../hooks/engine'
+import type { SymccScout, SymccView, Host, HostFeatures, PanelValues } from '../../engine/engine'
+import { noUi, sessionStarting, sessionStart, sessionEnd, logsWritten, leadNewsWritten, toolCall, runCommand, agentFinished, ownerTyped, leadGuideText, meanwhileForPrompt, COMMANDS, S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns, scoutState, type PaneView, stopForQuit, TOOLS, saveSettings, ANSWER_COMMAND, answerCommand, changedFiles, orgMemNow, changeRole, roleLists, changeKind, kindLists, projectNames, workspaceNow, addProject, publish, findRoot, load, startingText, refreshFresh, brief, noteForLead, defNamed, type DiffFile, intoOf, isAnswered, type BoardTask, type KindDef, type RoleDef, NEW_KIND_TEMPLATE, NEW_ROLE_TEMPLATE, SCOUT_FILE_NAME, SETTING_NAMES, canPickWorkflow, everyMinutesOf, notSetUpAnswer, parseCommand, parseSettingsCommand, scoutFileNameError, scoutProjectNames, settingInfo } from '../../engine/engine'
 import { nodeHost } from '../node/host'
 import { sdkAgents, type SdkAgents } from './agents'
 import { leadChat, type LeadChat, type LeadChoice, type LeadEvent, type LeadSent } from './lead'
@@ -26,7 +26,7 @@ import { homedir } from 'node:os'
 export const CURSOR_FEATURES: HostFeatures = { panel: true, band: false, wakeLead: 'now', planMode: false, leadUsage: false, startQueue: false }
 
 /** How each panel action is sent: as the owner's own slash command (a verb of
- *  /<name>-task T-5: approve, reject, diff, ...), the same ones OpenCode's panel sends (hooks/opencode/board-view.ts TASK_ACTION_COMMANDS). */
+ *  /<name>-task T-5: approve, reject, diff, ...), the same ones OpenCode's panel sends (engine/board-view.ts TASK_ACTION_COMMANDS). */
 const ACTION_COMMANDS: Record<PanelActionId, string> = {
   approve: 'approve',
   done: 'approve',
@@ -163,7 +163,7 @@ const SCOUT_FIELDS: readonly ScoutSetMessage['field'][] = ['pause', 'resume', 'e
 
 /**
  * A role's or task type's fields from the Settings page as the lead's roles and kinds tools take them
- * (hooks/app/roles.ts LeadRoleInput, kinds.ts LeadKindInput): web is the role's tools, prose its code: false, prompt its
+ * (engine/app/roles.ts LeadRoleInput, kinds.ts LeadKindInput): web is the role's tools, prose its code: false, prompt its
  * checklist; a task type's workflow only where its name doesn't fix it (as its Edit page saves it). `now`: the tools
  * the role has now, of which web is the only one the page turns on or off.
  */

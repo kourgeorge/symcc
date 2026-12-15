@@ -1,9 +1,9 @@
 // T-768: a board with something in every part of /symcc-stats (tries, timed stages, failed tries and tests, roles,
 // origins with scouts, the whole team and this session's $), for the drawn stats in Claude Code's chat.
 import type { SymccRun, SymccTask } from '../types'
-import type { StatsInput } from '../hooks/core/stats'
-import { addScoutRun, parseScoutUsage } from '../hooks/core/scout-usage'
-import { oldTimelineFacts } from '../hooks/core/old-data'
+import type { StatsInput } from '../engine/core/stats'
+import { addScoutRun, parseScoutUsage } from '../engine/core/scout-usage'
+import { oldTimelineFacts } from '../engine/core/old-data'
 
 /** The time the fixture is read at: dates are relative to it (one day, one hour ago ...). */
 export const VIEW_NOW = Date.now()

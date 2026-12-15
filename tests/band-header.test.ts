@@ -1,10 +1,10 @@
 // T-576: the band above the prompt's header: "𝄞 symcc" (no "board", no version), the project only when it isn't symcc.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { ICON } from '../hooks/name'
-import { bandBrand, bandWhere } from '../hooks/board'
-import { S } from '../hooks/app/state'
-import { bandTitle } from '../hooks/claude/ui/above-prompt'
+import { ICON } from '../engine/name'
+import { bandBrand, bandWhere } from '../engine/board'
+import { S } from '../engine/app/state'
+import { bandTitle } from '../hosts/claude/ui/above-prompt'
 
 test('T-576: the band header says "𝄞 symcc", the project only when it is not called symcc', () => {
   expect(bandBrand('symcc')).toBe(`${ICON} symcc`)

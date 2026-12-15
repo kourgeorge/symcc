@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { boxHint, pickHint, scoutEditKeys, scoutListKeys, settingsKeys, rolesKeys, hintLineText } from '../hooks/board'
+import { boxHint, pickHint, scoutEditKeys, scoutListKeys, settingsKeys, rolesKeys, hintLineText } from '../engine/board'
 import { inProject } from './project'
 import { askShape } from './ask-shape'
 

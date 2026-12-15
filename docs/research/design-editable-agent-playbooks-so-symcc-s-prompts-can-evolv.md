@@ -24,9 +24,9 @@ I used one rule for any kind of work. A sentence is core if symcc reads it back 
 **`prompts/change.ts`: all core.**
 - intro, where (folder, branch, full paths), and the files section (`filesBody`, `prompt-sections.ts:205`).
 - rules: Edit tool, `.scratch/`, here-documents, ".." paths, the git rules, no background runs. The guard enforces all of these.
-- tests: `{{test_command}}` (symcc runs the full commands, `hooks/app/prompt-values.ts:55-66`).
+- tests: `{{test_command}}` (symcc runs the full commands, `engine/app/prompt-values.ts:55-66`).
 - "Add or update a test…": core, because the `tests_with_changes` setting checks it (`docs/reference.md:205`).
-- done: the `Result:` and `Done:` lines, which symcc reads (`hooks/core/reports.ts:98-110`, `hooks/app/finish.ts:273`), plus `{{ask}}` and `{{learned}}`.
+- done: the `Result:` and `Done:` lines, which symcc reads (`engine/core/reports.ts:98-110`, `engine/app/finish.ts:273`), plus `{{ask}}` and `{{learned}}`.
 - Playbook text in this file: **none**. A change worker's playbook is its role checklist. For general, which gets 69% of tasks, that checklist is empty (`roles/general.md` has only a description).
 
 **`prompts/investigation.ts`: all core.**
@@ -34,33 +34,33 @@ I used one rule for any kind of work. A sentence is core if symcc reads it back 
 - "Write it for the owner, in plain words" is style, but it is too small to move.
 
 **`prompts/checker.ts`: mostly core, a few lines move.**
-- Core: intro, where, changed files, tests ("never run the project's tests", `hooks/core/checker.ts:157`), diff, rules (no edits, no git writes), and done (the `OK` / `Problems:` verdict, read by `checkerVerdict`, `hooks/core/checker.ts:85-96`).
+- Core: intro, where, changed files, tests ("never run the project's tests", `engine/core/checker.ts:157`), diff, rules (no edits, no git writes), and done (the `OK` / `Problems:` verdict, read by `checkerVerdict`, `engine/core/checker.ts:85-96`).
 - Move to the playbook (`roles/checker.md`):
   - the four `look_for` bullets (lines 11-14). Three of them are already repeated in `checker.md`.
-  - the "Probe with bun -e … hooks/board.ts" line (line 23). It is a symcc-and-bun example that sits in every project's checker prompt, which is the kind of per-stack rule you don't want in the core.
+  - the "Probe with bun -e … engine/board.ts" line (line 23). It is a symcc-and-bun example that sits in every project's checker prompt, which is the kind of per-stack rule you don't want in the core.
   - "Only list real problems you checked; no style wishes." (line 31).
-- Move the other way, from `roles/checker.md` into the core: the send-back bar ("sends work back only if worse than main", gaps go under "Follow-ups (not blocking)", then OK). It defines what the verdict means, and code already reads "worse than main: none" (`hooks/core/checker.ts:92-94`).
+- Move the other way, from `roles/checker.md` into the core: the send-back bar ("sends work back only if worse than main", gaps go under "Follow-ups (not blocking)", then OK). It defines what the verdict means, and code already reads "worse than main: none" (`engine/core/checker.ts:92-94`).
 - Drop two `checker.md` lines that repeat the core: "Never run the project's own test files" and "Never edit the project's files".
 
 **Also core:**
-- `WORKER_BASE` and `SCOUT_BASE` (`hooks/core/prompts.ts:170-184`).
+- `WORKER_BASE` and `SCOUT_BASE` (`engine/core/prompts.ts:170-184`).
 - The earlier-tries table and "Don't repeat those mistakes." (`prompt-sections.ts:159-167`).
 - The "what changed since" check.
 
 ### 2. Where playbooks live
 
 **Yes, the role checklists can be the playbooks.** Everything this needs already exists:
-- Defaults are in `roles/*.md`. Your copy in `.symcc/roles/<name>.md` replaces the default (`mergeRoles`, `hooks/core/roles.ts:138-143`).
-- `roleSection` puts the checklist into every worker's and checker's prompt (`roles.ts:216-221`, used at `hooks/app/workers.ts:38` and `hooks/app/checker.ts:81`). It also adds "Use these skills if they are available", so roles can still list skills on top, as decided.
-- The lead's roles tool (`hooks/app/tools.ts:153-154`) and the board's Roles edit page (`saveRoleDraft`, `hooks/app/roles.ts:137-153`) both write through one place: `manageText` in `hooks/app/def-files.ts`.
-- The role page already shows "Changed from built-in" (`hooks/core/role-changes.ts`).
+- Defaults are in `roles/*.md`. Your copy in `.symcc/roles/<name>.md` replaces the default (`mergeRoles`, `engine/core/roles.ts:138-143`).
+- `roleSection` puts the checklist into every worker's and checker's prompt (`roles.ts:216-221`, used at `engine/app/workers.ts:38` and `engine/app/checker.ts:81`). It also adds "Use these skills if they are available", so roles can still list skills on top, as decided.
+- The lead's roles tool (`engine/app/tools.ts:153-154`) and the board's Roles edit page (`saveRoleDraft`, `engine/app/roles.ts:137-153`) both write through one place: `manageText` in `engine/app/def-files.ts`.
+- The role page already shows "Changed from built-in" (`engine/core/role-changes.ts`).
 
 How the other parts fit:
 - **kinds/** stay labels of one line each. No how-to text goes there, so there is one place for it.
 - **org-mem** stays the shared layer for facts about this project: where things are, traps, refusals. The playbook is how a role works on any task.
 - **Scouts** already have their own playbook (their file), with `SCOUT_BASE` as the core. I'd leave them out for now.
 
-**The git gap.** `.symcc/` is git-ignored: this repo's `.gitignore` has `.symcc/`, and `docs/get-started.md:27` tells users to do the same. So your role copies are in no git today. The simplest fix is to make `.symcc/roles/` its own small git repo, where symcc commits each write as itself (`asSymcc`, `hooks/app/git.ts:14`), with a one-line message.
+**The git gap.** `.symcc/` is git-ignored: this repo's `.gitignore` has `.symcc/`, and `docs/get-started.md:27` tells users to do the same. So your role copies are in no git today. The simplest fix is to make `.symcc/roles/` its own small git repo, where symcc commits each write as itself (`asSymcc`, `engine/app/git.ts:14`), with a one-line message.
 - Undo is a revert of that one commit.
 - It works in a control-center folder that isn't a repo.
 - It doesn't touch the project's history or the workers' copies.
@@ -71,19 +71,19 @@ I rejected the other way, tracking `.symcc/roles/` in the project's own repo. Wo
 ### 3. How an agent suggests and you approve
 
 This reuses the org-mem flow and needs no new parsing.
-1. **Suggest.** The debrief already asks each worker and checker, after it hands back, for 0-3 suggestions (`DEBRIEF_TEXT`, `hooks/core/org-mem.ts:35`; `LEARNED_ASK` at :44 for hosts that can't send a follow-up). Add one sentence: if a line of your role's checklist was wrong, missing or wasted time, suggest `playbook <role>: add | replace | remove "<line>"`. Suggestions are kept on the task as they are (`addSuggestions`, :230) and reach the lead when the task ends (`suggestedText`, :243). Edits are one line at a time: the ACE paper found that whole rewrites "erode details over time".
-2. **Sort.** Add one rule to the lead's guide next to the org-mem rule (`hooks/app/manual.ts:352`): a suggestion about how a role works on any task is a playbook edit, not an org-mem note. Most are skipped.
+1. **Suggest.** The debrief already asks each worker and checker, after it hands back, for 0-3 suggestions (`DEBRIEF_TEXT`, `engine/core/org-mem.ts:35`; `LEARNED_ASK` at :44 for hosts that can't send a follow-up). Add one sentence: if a line of your role's checklist was wrong, missing or wasted time, suggest `playbook <role>: add | replace | remove "<line>"`. Suggestions are kept on the task as they are (`addSuggestions`, :230) and reach the lead when the task ends (`suggestedText`, :243). Edits are one line at a time: the ACE paper found that whole rewrites "erode details over time".
+2. **Sort.** Add one rule to the lead's guide next to the org-mem rule (`engine/app/manual.ts:352`): a suggestion about how a role works on any task is a playbook edit, not an org-mem note. Most are skipped.
 3. **Approve.** For a suggestion worth keeping, the lead asks a normal Q-n question. It shows in the board's "Questions for you" and in the lead's pop-up, like every question. The question names the role, the line before and after, and which task suggested it and why. Options: Apply / Skip, and you can type a change instead.
 4. **Apply.** On Apply, the lead runs roles edit. symcc writes `.symcc/roles/<role>.md` and commits it, for example "playbook general: add '…' (from T-123, Q-45)". It counts from the next worker.
 5. **Undo.** Ask the lead (it edits the line back, which is also a commit), or use roles reset to go back to the built-in.
 
-Nothing in code forces the approval step. The roles tool already says "Only change roles when the owner asks" (`tools.ts:154`), which keeps the logic small. Git has to be the lasting record, because the board keeps only the newest 50 closed questions (`QUESTIONS_KEPT`, `hooks/core/questions.ts:80`).
+Nothing in code forces the approval step. The roles tool already says "Only change roles when the owner asks" (`tools.ts:154`), which keeps the logic small. Git has to be the lasting record, because the board keeps only the newest 50 closed questions (`QUESTIONS_KEPT`, `engine/core/questions.ts:80`).
 
 ### 4. Measuring whether a change helped
 
 **Record.** Each worker and checker entry of a try (`SymccRunAgent`, `types/index.d.ts:69-77`) gets a key `playbook: "<role>@<6 hex>"`. The hex part is a hash of the checklist text that went into its prompt. A text hash works for built-in and owner roles alike and needs no git; `orgMemNoteKey` (`org-mem.ts:509`) is already such a hash. Set it when the agent starts (`workers.ts:237`, `app/checker.ts:196`).
 
-**Numbers symcc already has** (`hooks/core/stats.ts`):
+**Numbers symcc already has** (`engine/core/stats.ts`):
 - first-try rate (:554)
 - failed tries by reason, including "sent back by checker", "tests failed", "files out of scope" and "ran out of time" (:95, :575-580)
 - tries, median and average tokens, and time per done task (:669)
@@ -114,7 +114,7 @@ What that means in practice:
 ### 5. The backlog "learning" ideas
 
 **These merge into this design:**
-- **T-1321** (the checker writes one lesson after every send-back) becomes the checker's debrief after a send-back: one suggestion aimed at the worker's role, through the same flow. The checker's debrief already runs (`hooks/app/checker.ts:163-166`).
+- **T-1321** (the checker writes one lesson after every send-back) becomes the checker's debrief after a send-back: one suggestion aimed at the worker's role, through the same flow. The checker's debrief already runs (`engine/app/checker.ts:163-166`).
 - **T-1352** (a short "likely mistakes" list) becomes content: a few "common mistakes" lines inside each role's checklist, filled by approved suggestions. No separate list. Within one task, the earlier-tries table already does this.
 
 **These come after it:**
@@ -133,7 +133,7 @@ What that means in practice:
 
 ### 7. Steps, one task each
 
-1. **Git history for roles (smallest useful first step).** `.symcc/roles/` (and kinds/) becomes its own git repo on first write. Every write or remove in `hooks/app/def-files.ts` is one commit by symcc. On its own, this makes every role edit, from the board or the lead, traceable and undoable.
+1. **Git history for roles (smallest useful first step).** `.symcc/roles/` (and kinds/) becomes its own git repo on first write. Every write or remove in `engine/app/def-files.ts` is one commit by symcc. On its own, this makes every role edit, from the board or the lead, traceable and undoable.
 2. **Agents suggest, you approve** (after step 1). One sentence in `DEBRIEF_TEXT`/`LEARNED_ASK`, one rule in `manual.ts`, and the roles tool's description, plus an optional reason given with roles edit for the commit message.
 3. **Checker split.** Move the `look_for` bullets, the bun line and "no style wishes" into `roles/checker.md`; move the send-back bar into `prompts/checker.ts`; drop the two repeats (also `prompt-sections.ts`, `docs/tasks.md`, `tests/`).
 4. **Cap.** Refuse a checklist over about 15 lines.

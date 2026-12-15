@@ -3,10 +3,10 @@
 // marks it done. Nothing is merged and no test runs. These run the real code on the shared fake Host with a small
 // scripted fake git (as merge.test.ts does).
 import { expect } from 'claude-code/testing'
-import { type Board, addTask, emptyBoard, patchTask, find, ready, statsReport, isSha } from '../hooks/board'
-import { S, leadQueue, meanwhile, workers } from '../hooks/app/state'
-import { saveBoard, load } from '../hooks/app/store'
-import { runTool } from '../hooks/app/tools'
+import { type Board, addTask, emptyBoard, patchTask, find, ready, statsReport, isSha } from '../engine/board'
+import { S, leadQueue, meanwhile, workers } from '../engine/app/state'
+import { saveBoard, load } from '../engine/app/store'
+import { runTool } from '../engine/app/tools'
 import { test } from './reset'
 import { fakeHost, memoryFs } from './fake-host'
 import { hist } from './timeline-fixture'

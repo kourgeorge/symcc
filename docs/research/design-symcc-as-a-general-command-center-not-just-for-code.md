@@ -26,36 +26,36 @@ the code. Line numbers below are from the code as it was on 2026-11-26; they may
 
 ## What exists today (checked)
 
-- **Errand kind** (`kinds/errand.ts`, `hooks/core/board-file.ts:158-171`): "general work that
+- **Errand kind** (`kinds/errand.ts`, `engine/core/board-file.ts:158-171`): "general work that
   isn't a change to the project". `isInvestigation()` is true for errands too, so they skip the
   commit, tests, checker and merge. When the worker hands back, the task ends done on its own,
-  in every mode (`hooks/app/workers.ts:1356-1362`). No one checks the result.
+  in every mode (`engine/app/workers.ts:1356-1362`). No one checks the result.
 - **Where an errand may act:** nowhere is this stated. The path guard only refuses paths inside
   the project folder; anything outside it (such as `~/Documents` or `/tmp`) is allowed
-  (`hooks/core/path-guard.ts` `editOutsideFolder`, and `bashOutsideFolder` at about line 150).
+  (`engine/core/path-guard.ts` `editOutsideFolder`, and `bashOutsideFolder` at about line 150).
   So an errand can touch any folder outside the repo, limited only by the host's own
   permissions.
-- **Leaving the machine:** the git guard refuses push and fetch (`hooks/core/git-guard.ts`).
+- **Leaving the machine:** the git guard refuses push and fetch (`engine/core/git-guard.ts`).
   Nothing guards `curl`, `gh issue comment` or similar commands in Bash; no such check was found
-  in `hooks/core` or `hooks/app`.
+  in `engine/core` or `engine/app`.
 - **Connectors:** workers get a fixed tool list, `BASE_WORKER_TOOLS` (Read, Edit, Write, Glob,
-  Grep, Bash), plus `web` (`hooks/claude/agent-types.ts:24-28`). Scouts get `SCOUT_TOOLS` plus
+  Grep, Bash), plus `web` (`hosts/claude/agent-types.ts:24-28`). Scouts get `SCOUT_TOOLS` plus
   read-only board tools (`agent-types.ts:37-43`). So neither workers nor scouts can use MCP
   connectors (email, calendar) today.
-- **Checker:** one setting for the whole board, `checker: true` (`hooks/core/checker.ts:20`). It
+- **Checker:** one setting for the whole board, `checker: true` (`engine/core/checker.ts:20`). It
   runs only for change tasks (`workers.ts:1914`, `!isInvestigation`). Its prompt already judges
   work against "done when" (`prompts/checker.ts:14`, `roles/checker.md:12`). Kind files have
-  only `description` and `off` (`hooks/core/kinds.ts:3-4`). There is no per-kind checker
+  only `description` and `off` (`engine/core/kinds.ts:3-4`). There is no per-kind checker
   setting; a memory note says "optional checker setting", but it isn't in the code.
 - **Git is required for everything:** the pump starts nothing until git is ready
   (`workers.ts:119`), and every task, errands too, gets a worktree first (`workers.ts:192`).
 - **Scouts:** they only look and report. Their write calls are refused
-  (`hooks/core/scouts.ts:25-33`). The `findings: auto|backlog` setting exists. The 11 example
+  (`engine/core/scouts.ts:25-33`). The `findings: auto|backlog` setting exists. The 11 example
   scouts in `examples/scouts/` are all about code.
 - **Chat intake (T-1098):** a message from a chat app turns on chat mode
   (`hooks/register.tsx:143-145`), and replies are posted back with that server's reply tool
-  (`hooks/core/dam.ts:28`). The owner can already give orders from Telegram or Slack.
-- **Wording:** the lead guide and tool texts in `hooks/app/tools.ts` say "merg…" 119 times.
+  (`engine/core/dam.ts:28`). The owner can already give orders from Telegram or Slack.
+- **Wording:** the lead guide and tool texts in `engine/app/tools.ts` say "merg…" 119 times.
   T-1129 is meant to clean this up; what it has changed so far was not checked.
 
 ## The design, part by part

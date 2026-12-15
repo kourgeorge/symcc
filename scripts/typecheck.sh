@@ -104,10 +104,10 @@ else
   echo "typecheck: no type errors (host-neutral; .claude-plugin/types/tsconfig.json not found, skipping Claude Code-only files)"
 fi
 
-# hooks/app/ and hooks/core/ must stay free of Claude Code (T-372): see tests/host-free.sh.
+# engine/app/ and engine/core/ must stay free of Claude Code (T-372): see tests/host-free.sh.
 # It runs tsc from the same cached copy.
 if [ -f tests/host-free.sh ] && ! SYMCC_TSC="$tsc" SYMCC_TSC_RUN="$run" sh tests/host-free.sh "$root"; then
-  echo "typecheck: host-bound code found in hooks/app/ or hooks/core/ (see above)" >&2
+  echo "typecheck: host-bound code found in engine/app/ or engine/core/ (see above)" >&2
   exit 1
 fi
 

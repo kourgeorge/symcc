@@ -1,8 +1,8 @@
 // The board panel's view for the Cursor extension, worked out from the view each publish hands the host
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
-import type { SymccScout, SymccTask, PaneView } from '../../hooks/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote } from '../../hooks/engine'
+import type { SymccScout, SymccTask, PaneView } from '../../engine/engine'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote } from '../../engine/engine'
 import type { PanelAction, PanelActionId, PanelChecker, PanelDepRef, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSession, PanelSize, PanelTask, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
@@ -293,7 +293,7 @@ const startOfDay = (nowMs: number) => {
 /**
  * The panel's view of published view `v` at `nowMs`. `changes` holds the changed files of each task in review (read
  * with git by the caller, see session.ts); `project` is the project folder's name; `name` the plugin's (its commands'
- * prefix); `orgMem` org-mem's notes and file (hooks/app/org-mem.ts orgMemNow, also read by the caller); `checkers` the
+ * prefix); `orgMem` org-mem's notes and file (engine/app/org-mem.ts orgMemNow, also read by the caller); `checkers` the
  * texts of the checker reports (checkerOf) read so far, by file.
  */
 export function panelView(v: PaneView, o: { project: string; dir: string; nowMs: number; name?: string; changes?: Record<string, DiffFile[]>; orgMem?: { notes: OrgMemNote[]; file: string }; checkers?: Record<string, string> }): PanelView {

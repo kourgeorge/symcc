@@ -1,12 +1,12 @@
-// The task page's sections as one shared model (T-580, hooks/core/task-sections.ts): which sections a task shows, in
+// The task page's sections as one shared model (T-580, engine/core/task-sections.ts): which sections a task shows, in
 // the Claude Code terminal page's order and with its headings, and what is in them, for a todo, doing, failed, review
 // and done task and an answered investigation. The terminal draws them (its trees are checked unchanged in
-// vscode-task-page.test.tsx) and so does OpenCode's panel (hooks/opencode/tests/opencode-tui.spec.ts).
+// vscode-task-page.test.tsx) and so does OpenCode's panel (hosts/opencode/tests/opencode-tui.spec.ts).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import type { SymccTask } from '../types'
-import { taskSections, detailsLines, type TaskSection } from '../hooks/core/task-sections'
-import { when } from '../hooks/core/days'
+import { taskSections, detailsLines, type TaskSection } from '../engine/core/task-sections'
+import { when } from '../engine/core/days'
 import { hist } from './timeline-fixture'
 
 const NOW = Date.parse('2026-11-19T12:00:00.000Z')

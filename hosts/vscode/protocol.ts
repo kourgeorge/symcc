@@ -16,7 +16,7 @@ export type PanelMode = 'paused' | 'review' | 'auto'
 /** The worker's self-reported outcome on a try (purely informational; never drives status or actions). */
 export type PanelReportResult = 'done' | 'partial' | 'blocked'
 
-/** A task's stations, as the Live tab draws them (hooks/core/live.ts LiveStation). */
+/** A task's stations, as the Live tab draws them (engine/core/live.ts LiveStation). */
 export type PanelStation = 'work' | 'check' | 'queue' | 'tests' | 'you' | 'done'
 
 export type PanelActionId = 'approve' | 'reject' | 'done' | 'keep-note' | 'ask-more' | 'retry' | 'run-now' | 'drop' | 'pause' | 'resume' | 'show-changes' | 'to-todo' | 'merge-now'
@@ -26,7 +26,7 @@ export type PanelAction = { id: PanelActionId; label: string; primary?: boolean;
 
 export type PanelFile = { file: string; added: number; removed: number }
 
-/** A change's size in the board's words, in pieces ("merged 1a2b3c4 · 25 files · +539 −3,722", hooks/core/page-header.ts
+/** A change's size in the board's words, in pieces ("merged 1a2b3c4 · 25 files · +539 −3,722", engine/core/page-header.ts
  *  sizeSegs); `tone` marks the lines added and removed. */
 export type PanelSize = { text: string; tone?: 'added' | 'removed' }[]
 
@@ -118,7 +118,7 @@ export type PanelTask = {
 }
 
 /**
- * A line of a task's timeline in the board's words (hooks/core/timeline.ts timelineEvent): its mark and tone, when ("10:42",
+ * A line of a task's timeline in the board's words (engine/core/timeline.ts timelineEvent): its mark and tone, when ("10:42",
  * "Nov 23 10:42"), who wrote it ("worker symcc-T-3", "checker", "you"), its try label, what was said and the try's result.
  */
 export type PanelTimeline = { mark: string; tone: 'good' | 'bad' | 'step' | 'other'; at?: string; who?: string; label?: string; said: string; result?: string }
@@ -159,11 +159,11 @@ export type PanelScout = {
   file?: string
 }
 
-/** A board setting's kind (hooks/core/settings.ts SettingKind): shell lines, test sets, a whole number, on/off, or one of its choices. */
+/** A board setting's kind (engine/core/settings.ts SettingKind): shell lines, test sets, a whole number, on/off, or one of its choices. */
 export type PanelSettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested' | 'text'
 
 /**
- * One board setting as the Settings page shows it, in the board's words (hooks/core/settings.ts SETTINGS, settingAbout,
+ * One board setting as the Settings page shows it, in the board's words (engine/core/settings.ts SETTINGS, settingAbout,
  * choiceNote). It is kept in the board's file (.symcc/board.json), so it is the same in every window on the project.
  * `value` is as stored ("3", "on", "review"); for test commands `lines` holds the lines, and for test sets `value` is
  * their JSON list ('' for none); `shown` is as the owner reads it ("45 min", "approve merge"); `isDefault`: the board
@@ -187,14 +187,14 @@ export type PanelSetting = {
   ownerOnly?: boolean
 }
 
-/** A category of the board's settings (hooks/core/settings.ts SETTING_GROUPS): its one-line hint and its settings in order. */
+/** A category of the board's settings (engine/core/settings.ts SETTING_GROUPS): its one-line hint and its settings in order. */
 export type PanelSettingGroup = { title: string; hint: string; settings: PanelSetting[] }
 
 /** Where a role or a task type comes from: symcc's own, the project's own file, or the project's file in place of symcc's of that name. */
 export type PanelDefSource = 'built-in' | 'project' | 'replaced'
 
 /**
- * A worker role (hooks/core/roles.ts RoleDef): `prompt` is its checklist (the file's body), `web` its `tools: web`, `prose`
+ * A worker role (engine/core/roles.ts RoleDef): `prompt` is its checklist (the file's body), `web` its `tools: web`, `prose`
  * its `code: false`. `file` is where it is as the owner reads it ("roles/general.md" in symcc, ".symcc/roles/x.md"),
  * `path` the same in full, to open it. `warning`: why its file can't be used as it is.
  */
@@ -215,7 +215,7 @@ export type PanelRole = {
   warning?: string
 }
 
-/** A task type (hooks/core/kinds.ts KindDef): `body` is what a worker on such a task is told, `workflow` how its tasks run (none: a change). */
+/** A task type (engine/core/kinds.ts KindDef): `body` is what a worker on such a task is told, `workflow` how its tasks run (none: a change). */
 export type PanelKind = { name: string; description: string; body: string; off: boolean; workflow?: string; source: PanelDefSource; file: string; path: string; warning?: string }
 
 /** The fields of a role or a task type the owner saves from the Settings page (each one given replaces the file's). */
@@ -253,14 +253,14 @@ export type PanelSettings = {
 }
 
 /**
- * Why nothing runs, in the board's words (hooks/core/live.ts liveIdleFacts): `text` says it whole ("Nothing running ·
+ * Why nothing runs, in the board's words (engine/core/live.ts liveIdleFacts): `text` says it whole ("Nothing running ·
  * 2 waiting: T-3 waits for T-2"); when all is done, `hint` says what to do next and `next` holds the first backlog
  * items, with `more` the rest.
  */
 export type PanelIdle = { kind: 'fresh' | 'paused' | 'waiting' | 'done'; text: string; hint?: string; next: { id: string; title: string }[]; more: number }
 
 /**
- * One note of organizational memory (hooks/core/org-mem.ts OrgMemNote): `n` is its place in the file (1 = the oldest
+ * One note of organizational memory (engine/core/org-mem.ts OrgMemNote): `n` is its place in the file (1 = the oldest
  * line), `key` its check word, so a delete never takes another note after the file changed; `head` "#3 · 2026-11-20"
  * and `ask` the delete's question, in the board's words.
  */
@@ -269,7 +269,7 @@ export type PanelOrgNote = { n: number; date: string; topic: string; text: strin
 /**
  * Organizational memory (org-mem): the notes every new worker, checker and scout reads in its prompt, newest first,
  * with its topics (the biggest first), the file (".symcc/org-mem.md") and the most lines it keeps; the page's words
- * come from the board (hooks/core/org-mem.ts).
+ * come from the board (engine/core/org-mem.ts).
  */
 export type PanelOrgMem = {
   file: string
@@ -284,7 +284,7 @@ export type PanelOrgMem = {
 
 /**
  * Another window drives the board (only the driver starts work): the notice's words in parts, with the slash command
- * marked (hooks/core/banner.ts driveNoticeParts), and the button that makes this window drive: its label and the
+ * marked (engine/core/banner.ts driveNoticeParts), and the button that makes this window drive: its label and the
  * command it runs ("symcc-drive").
  */
 export type PanelFollows = { parts: { text: string; command?: boolean }[]; button: string; command: string }

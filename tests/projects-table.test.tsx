@@ -3,14 +3,14 @@
 // repo needs no table.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { change, load } from '../hooks/app/store'
-import { runTool } from '../hooks/app/tools'
-import { S } from '../hooks/app/state'
-import { pump } from '../hooks/app/workers'
-import { projectNames, repoOf, projectGone, taskGitReady, projectNotes, openProjects } from '../hooks/app/git'
-import { emptyBoard, find } from '../hooks/board'
-import { DATA_VERSION } from '../hooks/core/board-file'
-import { oldDataRows, upgradeBoard, withProjectPaths } from '../hooks/core/old-data'
+import { change, load } from '../engine/app/store'
+import { runTool } from '../engine/app/tools'
+import { S } from '../engine/app/state'
+import { pump } from '../engine/app/workers'
+import { projectNames, repoOf, projectGone, taskGitReady, projectNotes, openProjects } from '../engine/app/git'
+import { emptyBoard, find } from '../engine/board'
+import { DATA_VERSION } from '../engine/core/board-file'
+import { oldDataRows, upgradeBoard, withProjectPaths } from '../engine/core/old-data'
 import { fakeHost, memoryFs, done } from './fake-host'
 
 const WISH = { why: 'asked', origin_by: 'owner', request: 'do it' }

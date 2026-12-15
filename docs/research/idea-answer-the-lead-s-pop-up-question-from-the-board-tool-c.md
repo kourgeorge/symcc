@@ -24,12 +24,12 @@ Yes. A plugin's `tool.call` hook on `AskUserQuestion` can open the normal dialog
 - VS Code, desktop and phone dialogs (only the terminal was tested; the abort happens inside the engine, so other surfaces probably close too).
 - `$.ui.notice` under the dialog.
 - Calls with several questions, multi-select, and "Type something".
-- Worker dialogs (symcc already keeps `AskUserQuestion` away from subagents, `hooks/claude/agent-types.ts:62`).
+- Worker dialogs (symcc already keeps `AskUserQuestion` away from subagents, `hosts/claude/agent-types.ts:62`).
 - OpenCode. Its question tool was not looked at.
 
 ### Recommended next step
 
-Only worth building if the owner misses the pop-up buttons. If so, make a small change in `hooks/register.tsx` (the existing `tool.call` hook) and `hooks/app/questions.ts`:
+Only worth building if the owner misses the pop-up buttons. If so, make a small change in `hooks/register.tsx` (the existing `tool.call` hook) and `engine/app/questions.ts`:
 
 - When the lead (no `agentId`) calls `AskUserQuestion` with one question, also put it on the board as a Q-n.
 - Race `next(e)` against a promise that `answerOnBoard` resolves.

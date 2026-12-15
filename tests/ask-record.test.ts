@@ -1,7 +1,7 @@
 // T-808: one Ask record for every question to the owner (task.ask, live.ask, board.questions).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { addTask, emptyBoard, patchTask, find, makeAsk, cleanAsk, askText, taskAsks, addQuestion, cleanQuestions, readBoard, type BoardTask } from '../hooks/board'
+import { addTask, emptyBoard, patchTask, find, makeAsk, cleanAsk, askText, taskAsks, addQuestion, cleanQuestions, readBoard, type BoardTask } from '../engine/board'
 
 const T = '2026-11-20T08:00:00.000Z'
 const W = { why: 'a test' }

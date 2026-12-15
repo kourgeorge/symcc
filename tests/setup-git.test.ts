@@ -5,10 +5,10 @@
 // answers the commands setupGit runs; the files live in memory.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { type Board, addTask, emptyBoard, patchTask, BIG_FILE_BYTES } from '../hooks/board'
-import { gitReady, recheckGit, homeBranch, setupGit, plainTask, changeNeedsProject } from '../hooks/app/git'
-import { S, leadQueue, meanwhile } from '../hooks/app/state'
-import { load, saveBoard } from '../hooks/app/store'
+import { type Board, addTask, emptyBoard, patchTask, BIG_FILE_BYTES } from '../engine/board'
+import { gitReady, recheckGit, homeBranch, setupGit, plainTask, changeNeedsProject } from '../engine/app/git'
+import { S, leadQueue, meanwhile } from '../engine/app/state'
+import { load, saveBoard } from '../engine/app/store'
 import { fakeHost, memoryFs } from './fake-host'
 
 const ROOT = '/repo'

@@ -2,14 +2,14 @@
 // uncommitted changes are never deleted, and after "fix" the listed items are gone. Runs on the fake Host with a
 // scripted fake git and an in-memory folder tree.
 import { expect } from 'claude-code/testing'
-import { type BoardTask, emptyBoard, leadText } from '../hooks/board'
-import { oldBackups, parseDoctorArgs, backupIds } from '../hooks/core/doctor'
-import { doctor } from '../hooks/app/doctor'
-import { runCommand, COMMANDS } from '../hooks/app/symcc'
-import { runTool, TOOLS } from '../hooks/app/tools'
-import { manual } from '../hooks/app/manual'
-import { S, finishing, workers, starting } from '../hooks/app/state'
-import type { HostFileEntry, HostRunResult } from '../hooks/host'
+import { type BoardTask, emptyBoard, leadText } from '../engine/board'
+import { oldBackups, parseDoctorArgs, backupIds } from '../engine/core/doctor'
+import { doctor } from '../engine/app/doctor'
+import { runCommand, COMMANDS } from '../engine/app/symcc'
+import { runTool, TOOLS } from '../engine/app/tools'
+import { manual } from '../engine/app/manual'
+import { S, finishing, workers, starting } from '../engine/app/state'
+import type { HostFileEntry, HostRunResult } from '../engine/host'
 import { test } from './reset'
 import { fakeHost, done } from './fake-host'
 

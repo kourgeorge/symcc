@@ -29,34 +29,34 @@ Yes. OpenCode 2.3 and newer lets a server plugin close the open question form. E
      - The tool's context gives an `AbortSignal` (tool.ts lines 11–19, `adapter.ts` `executePromiseTool`).
      - `ctx.event.subscribe({ types: [...] })` can watch the form events.
      - `tool.hook('execute.after')` can change the result. But `execute.before` can only refuse a call, not answer it (`effect/tool.ts`: "Only execute.before may fail").
-6. **The TUI plugin also has the full client.** `packages/plugin/src/tui/context.ts` line 554 has `readonly client: OpenCodeClient`, which includes `session.form.list/reply/cancel`. symcc already uses `ctx.client.session.command` in `hooks/opencode/tui.ts`.
+6. **The TUI plugin also has the full client.** `packages/plugin/src/tui/context.ts` line 554 has `readonly client: OpenCodeClient`, which includes `session.form.list/reply/cancel`. symcc already uses `ctx.client.session.command` in `hosts/opencode/tui.ts`.
 
 ### symcc at the time
 
-- `hooks/opencode/host.ts` sets `askPopup: ''`, so `popupCall` returns at once (`hooks/app/questions.ts`).
-- `form()` and its comment in `hooks/app/questions.ts` say "symcc doesn't see the form".
-- `hooks/opencode/ctx.ts` declares only `tool.hook('execute.before')` and `tool.transform(editor.add)`. It has no `update`, no `event` and no `form`.
+- `hosts/opencode/host.ts` sets `askPopup: ''`, so `popupCall` returns at once (`engine/app/questions.ts`).
+- `form()` and its comment in `engine/app/questions.ts` say "symcc doesn't see the form".
+- `hosts/opencode/ctx.ts` declares only `tool.hook('execute.before')` and `tool.transform(editor.add)`. It has no `update`, no `event` and no `form`.
 
 ### Does the open form block the lead's turn?
 
 Yes, going by the code (not checked live).
 
 - The tool's `execute` waits on `Deferred.await` until the form is answered or cancelled.
-- The board update goes to the lead with `delivery: 'steer'` (`hooks/opencode/lead.ts`). Steer delivers "before the agent's next model call" (`session-inbox.ts` line 14), and that next call only comes after the tool returns.
+- The board update goes to the lead with `delivery: 'steer'` (`hosts/opencode/lead.ts`). Steer delivers "before the agent's next model call" (`session-inbox.ts` line 14), and that next call only comes after the tool returns.
 - So the lead can't act on the board answer until the form is closed. Closing it with no message also ends the step, which is worse.
 
 ### Smallest fix (recommended)
 
 Send OpenCode's `question` call through `popupCall`, the same way `AskUserQuestion` goes on Claude Code:
 
-1. **`hooks/opencode/plugin.ts`:** in the lead's folder, add `t.update('question', tool => { const run = tool.execute; tool.execute = (input, c) => popupCall(host, undefined, input, () => run(input, c), () => {}) … })`. Turn the board-won result into `{ content: "The owner answered on the board (Q-3): …" }`.
+1. **`hosts/opencode/plugin.ts`:** in the lead's folder, add `t.update('question', tool => { const run = tool.execute; tool.execute = (input, c) => popupCall(host, undefined, input, () => run(input, c), () => {}) … })`. Turn the board-won result into `{ content: "The owner answered on the board (Q-3): …" }`.
    - Simpler: when the board wins, **cancel the form with a message** carrying the answer, through `DELETE /api/session/:id/form/:formID?message=…`. Find the form id with `GET …/form` by matching `metadata.tool.id === c.id`. On `dev`, use `ctx.session.form.cancel`.
    - Cancelling also closes the form in the chat, and the tool hands the lead the message as normal output, so its turn goes on.
-2. **`hooks/opencode/ctx.ts`:** declare `update` on the tool editor and the tool context's `signal`. Optionally declare `session.form` too.
-3. **`hooks/opencode/host.ts`:** set `askPopup: 'question'`, or add a separate form flag so `optionsVia` keeps its form wording. `popupQuestions` already reads `questions[].question/header/options[].label`, which matches OpenCode's schema (`Question.Prompt`).
-4. **`hooks/app/questions.ts`:** small changes, mostly comments. The board-won path needs a host-specific "close" step, because OpenCode doesn't close the form just because the wrapper returned early.
+2. **`hosts/opencode/ctx.ts`:** declare `update` on the tool editor and the tool context's `signal`. Optionally declare `session.form` too.
+3. **`hosts/opencode/host.ts`:** set `askPopup: 'question'`, or add a separate form flag so `optionsVia` keeps its form wording. `popupQuestions` already reads `questions[].question/header/options[].label`, which matches OpenCode's schema (`Question.Prompt`).
+4. **`engine/app/questions.ts`:** small changes, mostly comments. The board-won path needs a host-specific "close" step, because OpenCode doesn't close the form just because the wrapper returned early.
    - **Unsure:** whether returning early from a wrapped `execute` without cancelling the inner `ask` leaves the form open. Most likely it does, so call cancel, or stop the inner `ask` through the signal.
-5. **Docs and tests:** update `docs/tasks.md` ("On OpenCode: the question form") and `docs/clients.md`, and add a test in `hooks/opencode/tests/opencode-host.spec.ts`.
+5. **Docs and tests:** update `docs/tasks.md` ("On OpenCode: the question form") and `docs/clients.md`, and add a test in `hosts/opencode/tests/opencode-host.spec.ts`.
 
 **Still to confirm with a live probe:** that `editor.update('question', …)` from symcc's plugin really wraps the built-in tool (plugin load order might matter), and how the server plugin reaches the HTTP route on 2.3/2.4. The server plugin context has no URL or client field that was found, so the TUI client is the sure path.
 

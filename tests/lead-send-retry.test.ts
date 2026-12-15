@@ -3,9 +3,9 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { fakeHost } from './fake-host'
-import { leadQueue, urgentLines } from '../hooks/app/state'
-import { tellLead, noteForLead, takeBoardUpdate, LEAD_RETRY_MS } from '../hooks/app/tell'
-import type { LeadSend } from '../hooks/host'
+import { leadQueue, urgentLines } from '../engine/app/state'
+import { tellLead, noteForLead, takeBoardUpdate, LEAD_RETRY_MS } from '../engine/app/tell'
+import type { LeadSend } from '../engine/host'
 
 /** A host that wakes the lead at once, whose lead.send rejects `fails` times; its timers fire only when the test says. */
 function world(fails: number) {

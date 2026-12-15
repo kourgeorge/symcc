@@ -2,11 +2,11 @@
 // at most 3 of them, newest first, under the running lanes; Enter (or a click in VS Code) on one opens its task.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { LIVE_FINISHED_MAX, laneLines, liveFinishedLanes, liveLayout, liveStations, liveTaskLanes } from '../hooks/core/live'
-import { LIVE_INDENT, liveInner, segText } from '../hooks/core/live-seg'
-import { textWidth } from '../hooks/core/width'
-import { vsHref } from '../hooks/claude/ui/vscode'
-import { trackSvg } from '../hooks/claude/ui/vscode-live'
+import { LIVE_FINISHED_MAX, laneLines, liveFinishedLanes, liveLayout, liveStations, liveTaskLanes } from '../engine/core/live'
+import { LIVE_INDENT, liveInner, segText } from '../engine/core/live-seg'
+import { textWidth } from '../engine/core/width'
+import { vsHref } from '../hosts/claude/ui/vscode'
+import { trackSvg } from '../hosts/claude/ui/vscode-live'
 import { PANE, T0, seedBoard } from './board-fixture'
 
 const iso = (minAgo: number) => new Date(T0 - minAgo * 60_000).toISOString()

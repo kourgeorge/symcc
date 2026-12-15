@@ -14,7 +14,7 @@ How can each task type (kind) name one of three fixed workflows: change, investi
 
 ## Short answer
 
-symcc already behaves this way. It just hard-codes it by kind name: `isInvestigation(t)` (which is true for investigation *and* errand) and `isErrand(t)` in `hooks/core/board-file.ts:210-212` decide almost everything. The smallest change keeps those two helpers but makes them read a new `workflowOf(t)`. Kind files get a `workflow:` line in their front matter. For tasks of the owner's own kinds, the workflow is saved on the task at the moment its kind is set. Built-in kinds behave exactly as today, and no board data or tests need moving.
+symcc already behaves this way. It just hard-codes it by kind name: `isInvestigation(t)` (which is true for investigation *and* errand) and `isErrand(t)` in `engine/core/board-file.ts:210-212` decide almost everything. The smallest change keeps those two helpers but makes them read a new `workflowOf(t)`. Kind files get a `workflow:` line in their front matter. For tasks of the owner's own kinds, the workflow is saved on the task at the moment its kind is set. Built-in kinds behave exactly as today, and no board data or tests need moving.
 
 ## 1. Every special check today, and 2. how it reads under `workflowOf`
 
@@ -24,13 +24,13 @@ symcc already behaves this way. It just hard-codes it by kind name: `isInvestiga
 
 | Place | What it decides today | Under workflowOf |
 |---|---|---|
-| `hooks/core/board-file.ts:196-212` | `INVESTIGATION`, `ERRAND`, `isErrand`, `isInvestigation`, all by name | Add `type Workflow = 'change'\|'investigation'\|'errand'` and `workflowOf(t) = t.workflow ?? (kind is investigation/errand ? that name : 'change')`. The two old helpers become one-line wrappers over it. |
+| `engine/core/board-file.ts:196-212` | `INVESTIGATION`, `ERRAND`, `isErrand`, `isInvestigation`, all by name | Add `type Workflow = 'change'\|'investigation'\|'errand'` and `workflowOf(t) = t.workflow ?? (kind is investigation/errand ? that name : 'change')`. The two old helpers become one-line wrappers over it. |
 | `board-file.ts:670` `hasMergedChanges` | Leaves out investigations and errands | `!== 'change'`, same behaviour |
-| `hooks/core/kinds.ts:16` `BUILT_IN_KINDS` | List order | Unchanged (it is about names, not workflow) |
+| `engine/core/kinds.ts:16` `BUILT_IN_KINDS` | List order | Unchanged (it is about names, not workflow) |
 | `kinds.ts:72` `ALWAYS_ON_KINDS` (change, investigation) | Kinds that can't be turned off ("the two ways a task runs") | Unchanged. Only the wording changes: "one kind for each workflow that must exist". errand can still be turned off, as today. |
 | `kinds.ts:78` `kindNames` | investigation is always offered | Unchanged |
 | `kinds.ts:109` `kindsLeadText` | Lead text: "worked, tested and merged like a change, except investigation and errand" | Show each kind's workflow, e.g. `spike (...; workflow investigation)`, and explain the three workflows once |
-| `hooks/core/task.ts:38` `kindFor` | The researcher role gives kind investigation | Unchanged (it goes away later, with roles) |
+| `engine/core/task.ts:38` `kindFor` | The researcher role gives kind investigation | Unchanged (it goes away later, with roles) |
 | `task.ts:53, 114, 125` | Only an errand's files may be absolute folders outside the project | `=== 'errand'`. Needs the workflow passed in (see section 3, the save rule). |
 | `task.ts:343` `isAnswered` | Status is review and nothing is merged | `status === 'review' && workflowOf(t) !== 'change'` |
 | `task.ts:349` `answeredTask` | Error text for "not an answered investigation" | Same |
@@ -40,23 +40,23 @@ symcc already behaves this way. It just hard-codes it by kind name: `isInvestiga
 
 | Place | What it decides | Under workflowOf |
 |---|---|---|
-| `hooks/app/workers.ts:36-37` `WORKER_PROMPT` | Which prompt (change or investigation) and which values | Pick by workflow (see section 4) |
+| `engine/app/workers.ts:36-37` `WORKER_PROMPT` | Which prompt (change or investigation) and which values | Pick by workflow (see section 4) |
 | `workers.ts:234` | An errand may write to folders outside the project (`errandFolders`) | `=== 'errand'` |
 | `workers.ts:1036` | Time ran out: the hand-back still becomes the answer | `!== 'change'` |
 | `workers.ts:1046` | Refused-file requests are ignored for investigations and errands | `!== 'change'` |
 | `workers.ts:1073` | A hand-back goes to `answered()`, not to commit, test and merge | `!== 'change'` |
 | `workers.ts:1371` | An errand ends done on its own; an investigation waits in review | `=== 'errand'` |
-| `hooks/app/approve.ts:27-28` | Approve means Done or Keep as a note, not a merge | `!== 'change'` |
-| `hooks/app/merged.ts:100` | `merged` is refused ("has nothing to merge") | `!== 'change'` |
-| `hooks/app/move.ts:37` | Moving to the check, tests or review stage is refused | `!== 'change'` |
-| `hooks/app/watch.ts:129` | After a reload, the test and merge is not redone | `!== 'change'` |
-| `hooks/app/review.ts:495` | The "changed code but no test" flag is skipped | `!== 'change'` |
-| `hooks/app/ask.ts:215` | The file-list edit guard is skipped (nothing is kept anyway) | `!== 'change'` |
+| `engine/app/approve.ts:27-28` | Approve means Done or Keep as a note, not a merge | `!== 'change'` |
+| `engine/app/merged.ts:100` | `merged` is refused ("has nothing to merge") | `!== 'change'` |
+| `engine/app/move.ts:37` | Moving to the check, tests or review stage is refused | `!== 'change'` |
+| `engine/app/watch.ts:129` | After a reload, the test and merge is not redone | `!== 'change'` |
+| `engine/app/review.ts:495` | The "changed code but no test" flag is skipped | `!== 'change'` |
+| `engine/app/ask.ts:215` | The file-list edit guard is skipped (nothing is kept anyway) | `!== 'change'` |
 | `ask.ts:305` | git write rules for "reader" | `!== 'change'` |
-| `hooks/app/git.ts:269` `plainTask`, `:278` `noProjectText` | On a board over several repos, only these may have no project | `!== 'change'` |
-| `hooks/app/questions.ts:239` | A board answer on an answered task | Via `isAnswered` |
-| `hooks/app/prompt-values.ts:34` | Errand's job, may-run and hand-back texts vs the investigation ones | `=== 'errand'` (or a prompt file of its own, see section 4) |
-| `hooks/app/tools.ts:741` | add: a change task needs a project on a workspace board | **Takes a kind name, not a task**, so it must look the workflow up in `S.kinds` (`workflowOfKind(S.kinds, name)`) |
+| `engine/app/git.ts:269` `plainTask`, `:278` `noProjectText` | On a board over several repos, only these may have no project | `!== 'change'` |
+| `engine/app/questions.ts:239` | A board answer on an answered task | Via `isAnswered` |
+| `engine/app/prompt-values.ts:34` | Errand's job, may-run and hand-back texts vs the investigation ones | `=== 'errand'` (or a prompt file of its own, see section 4) |
+| `engine/app/tools.ts:741` | add: a change task needs a project on a workspace board | **Takes a kind name, not a task**, so it must look the workflow up in `S.kinds` (`workflowOfKind(S.kinds, name)`) |
 | `tools.ts:830-832` | change: the researcher role turns the task into an investigation; the project rule | Same lookup by kind name |
 | `tools.ts:853-858` | A kind switch between investigation and change: refused if there is earlier work; scratch thrown away | Compare the old and new **workflow**. This is the one guard that keeps workflow switches safe. |
 | `tools.ts:872` | The project moves: no home branch for investigations | `!== 'change'` |
@@ -68,19 +68,19 @@ symcc already behaves this way. It just hard-codes it by kind name: `isInvestiga
 
 | Place | What it decides | Under workflowOf |
 |---|---|---|
-| `hooks/core/panel.ts:178` | Status cell says "answer" | Via isAnswered-style check |
+| `engine/core/panel.ts:178` | Status cell says "answer" | Via isAnswered-style check |
 | `panel.ts:328` | Row extra: kind tag vs "Enter to review" | Same |
 | `panel.ts:660` | `canMarkMerged` | Same |
 | `panel.ts:690, 695` | Done, Keep and Ask more buttons vs approve; show changes | Same |
-| `hooks/core/live.ts:156` | Stations are work → done | `!== 'change'` |
+| `engine/core/live.ts:156` | Stations are work → done | `!== 'change'` |
 | `live.ts:282, 330, 335-341` | Live lanes and stations | Same |
 | `live.ts:392` | Merged marks | Same |
 | `live.ts:554` | "answer to read" | Same |
-| `hooks/core/details.ts:116, 213, 270` | Changes section hidden; "nothing is merged"; `showsAnswer` | Same |
-| `hooks/core/page-header.ts:116, 153` | Answered header tone | Same |
-| `hooks/core/task-sections.ts:229` | Changes section | Via isAnswered |
-| `hooks/core/site-stats.ts:49, 53` | Done-change counts leave these out | Same |
-| `hooks/core/stats.ts:113-114` `mergedHow` | 'errand' vs 'answered' | `=== 'errand'` / `=== 'investigation'` |
+| `engine/core/details.ts:116, 213, 270` | Changes section hidden; "nothing is merged"; `showsAnswer` | Same |
+| `engine/core/page-header.ts:116, 153` | Answered header tone | Same |
+| `engine/core/task-sections.ts:229` | Changes section | Via isAnswered |
+| `engine/core/site-stats.ts:49, 53` | Done-change counts leave these out | Same |
+| `engine/core/stats.ts:113-114` `mergedHow` | 'errand' vs 'answered' | `=== 'errand'` / `=== 'investigation'` |
 | `stats.ts:133-134, 546` | Count by the name `INVESTIGATION` only (errands left out) | `=== 'investigation'`. **Behaviour note:** your own kinds with workflow investigation would then count as investigations in the stats. That is intended. |
 | `stats.ts:547` | Nothing-merged tasks left out of the change figures | `!== 'change'` |
 
@@ -88,18 +88,18 @@ symcc already behaves this way. It just hard-codes it by kind name: `isInvestiga
 
 | Place | What it decides | Under workflowOf |
 |---|---|---|
-| `hooks/claude/ui/task-page.tsx:50` | Uses `isAnswered` | Follows automatically |
-| `hooks/claude/ui/vscode-list.tsx:112` | Uses `isInvestigation` | Follows automatically |
-| `hooks/opencode/view.ts:117` | Uses `isAnswered` | Follows automatically |
+| `hosts/claude/ui/task-page.tsx:50` | Uses `isAnswered` | Follows automatically |
+| `hosts/claude/ui/vscode-list.tsx:112` | Uses `isInvestigation` | Follows automatically |
+| `hosts/opencode/view.ts:117` | Uses `isAnswered` | Follows automatically |
 | `hosts/vscode/scope.ts:51` | Uses `isInvestigation` | Follows automatically |
 | `hosts/vscode/view.ts:41, 52` | Uses `isAnswered` | Follows automatically |
 | `hosts/vscode/session.ts:239` | Uses `isAnswered` | Follows automatically |
 | `hosts/vscode/view.ts:45` `kindWord` | A label | Stays on the kind name |
 
 **Not about workflow (leave alone)**
-- `hooks/core/def-table.ts:48-51`: the researcher role "writes nothing". This is by role, so it goes when roles go.
-- `hooks/core/checker.ts:5`: a comment only. The checker's docs-only skip (`docsOnly`, `checker.ts:63`) is by changed files, not by kind, and stays inside the change workflow.
-- `hooks/core/prompt-sections.ts:20` and `hooks/core/prompts.ts:16`: the prompt kinds are named `'investigation'`, and errand shares that prompt.
+- `engine/core/def-table.ts:48-51`: the researcher role "writes nothing". This is by role, so it goes when roles go.
+- `engine/core/checker.ts:5`: a comment only. The checker's docs-only skip (`docsOnly`, `checker.ts:63`) is by changed files, not by kind, and stays inside the change workflow.
+- `engine/core/prompt-sections.ts:20` and `engine/core/prompts.ts:16`: the prompt kinds are named `'investigation'`, and errand shares that prompt.
 
 ## 3. Front matter format, and bad or missing values
 
@@ -128,10 +128,10 @@ Saving it once means pure code and every client see it straight from the task.
 ## 4. Where each agent step's prompt lives today, and how to arrange it
 
 **Today:**
-- **change, work step:** `prompts/change.ts` + `changeValues` (`hooks/app/prompt-values.ts`, about line 67).
+- **change, work step:** `prompts/change.ts` + `changeValues` (`engine/app/prompt-values.ts`, about line 67).
 - **investigation and errand, work step:** both use `prompts/investigation.ts` + `investigationValues`. The errand difference is a ternary at `prompt-values.ts:34` (job, may_run, hand_back).
-- **change, check step:** `prompts/checker.ts`, built in `hooks/core/checker.ts` via `buildPrompt`, with the `roles/checker.md` checklist.
-- **How prompts are put together:** `hooks/core/prompt-sections.ts` (`SectionPromptKind`, `PROMPT_ORDER` :194) and `hooks/core/prompts.ts` (`PROMPT_KINDS`, `BUILT_IN_PROMPTS`, `ROLE_PROMPTS`, `promptsOfRole` :134, which feeds the Roles page). `WORKER_PROMPT` (`workers.ts:35-39`) chooses which one.
+- **change, check step:** `prompts/checker.ts`, built in `engine/core/checker.ts` via `buildPrompt`, with the `roles/checker.md` checklist.
+- **How prompts are put together:** `engine/core/prompt-sections.ts` (`SectionPromptKind`, `PROMPT_ORDER` :194) and `engine/core/prompts.ts` (`PROMPT_KINDS`, `BUILT_IN_PROMPTS`, `ROLE_PROMPTS`, `promptsOfRole` :134, which feeds the Roles page). `WORKER_PROMPT` (`workers.ts:35-39`) chooses which one.
 - **What each prompt says to hand back:** the "done" section's `{{hand_back}}`.
 - **The kind's own text:** only its description reaches the prompt (`kindSection`, `kinds.ts:98`). **The kind file's body is never used in any prompt.** But `docs/tasks.md` (near line 863) says it is "extra advice for the worker". That is a docs mismatch, or a gap to close.
 - The tests and merge steps run no agent.
@@ -158,16 +158,16 @@ The checker role's checklist joins `prompts/checker.ts` as the check step's prom
    - `readKind` reads `workflow` (bad value, fixed names); `kindFileText` writes it; add the two built-in lines.
    - `addTask` / `patchTask` save and clear `workflow`; the tools.ts add and change paths look it up by kind name (sites 741, 830-832, 853-858).
    - Add `workflow?` to the task type.
-   - Files: `hooks/core/board-file.ts`, `hooks/core/kinds.ts`, `kinds/investigation.ts`, `kinds/errand.ts`, `hooks/core/task.ts`, `hooks/app/tools.ts`, `hooks/app/kinds.ts`, `types/index.d.ts`, `hooks/engine.ts`, `tests/`.
+   - Files: `engine/core/board-file.ts`, `engine/core/kinds.ts`, `kinds/investigation.ts`, `kinds/errand.ts`, `engine/core/task.ts`, `engine/app/tools.ts`, `engine/app/kinds.ts`, `types/index.d.ts`, `engine/engine.ts`, `tests/`.
    - Tested by: reading good, missing, bad and fixed-name values; an added kind `spike` with `workflow: investigation` waits in review and merges nothing (fake host); a kind switch with earlier work is refused; the four full test commands, since a shared helper changes.
 2. **Lead and kinds tool.**
    - `kindsLeadText` shows workflows; the kinds tool add and edit take `workflow`; the reply says "tasks that already have it keep how they run".
-   - Files: `hooks/core/kinds.ts`, `hooks/app/kinds.ts`, `hooks/app/tools.ts`, `docs/tasks.md` (also fix the "only a label" paragraph and the body mismatch), `docs/reference.md`, `tests/`.
+   - Files: `engine/core/kinds.ts`, `engine/app/kinds.ts`, `engine/app/tools.ts`, `docs/tasks.md` (also fix the "only a label" paragraph and the body mismatch), `docs/reference.md`, `tests/`.
    - Run after task 1.
 3. **Task types page.**
    - A WORKFLOW column and a three-choice picker in edit mode.
    - It is a look change, so it covers terminal, VS Code and OpenCode.
-   - Files: `hooks/claude/ui/settings.tsx`, `hooks/claude/ui/role-table.ts`, `hooks/core/def-table.ts`, the VS Code and OpenCode settings views, `site/`, `site/demo.js`, `docs/board.md`, `tests/` and snapshots.
+   - Files: `hosts/claude/ui/settings.tsx`, `hosts/claude/ui/role-table.ts`, `engine/core/def-table.ts`, the VS Code and OpenCode settings views, `site/`, `site/demo.js`, `docs/board.md`, `tests/` and snapshots.
    - Run after task 2.
 4. **(Optional cleanup.)**
    - Replace the ~45 `isInvestigation(` and ~10 `isErrand(` call sites, plus the stats name checks, with `workflowOf(...)`, then delete the wrappers. The prompt choice goes through `STEP_PROMPT`.

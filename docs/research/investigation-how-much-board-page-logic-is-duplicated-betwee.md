@@ -10,11 +10,11 @@ How much board page logic is copied between Claude Code (terminal and VS Code) a
 
 Every page has two or three copies. They agree on what to show and which keys and actions exist, but each copy writes those rules again. About 900-1,000 lines out of roughly 4,400 lines of page code are this kind of duplicate "what to show" logic (an estimate, not a measurement). Several copies have already drifted apart.
 
-OpenCode's `hooks/opencode/board-view.ts` is already the plain-data shape wanted: colored lines, each with what a click does, plus key hints. So the cheapest path is to move those page builders into core, add the missing parts, and have the Claude Code terminal draw from them too. VS Code keeps its own layout but takes its labels, sections and actions from the same data. The task page has the most duplication and the most value. Start with its actions and its "what does it ask" rule.
+OpenCode's `engine/board-view.ts` is already the plain-data shape wanted: colored lines, each with what a click does, plus key hints. So the cheapest path is to move those page builders into core, add the missing parts, and have the Claude Code terminal draw from them too. VS Code keeps its own layout but takes its labels, sections and actions from the same data. The task page has the most duplication and the most value. Start with its actions and its "what does it ask" rule.
 
 ## 1. Where each page is built
 
-All `ui/` paths are under `hooks/claude/`. `board-view.ts` line numbers are in `hooks/opencode/board-view.ts`.
+All `ui/` paths are under `hosts/claude/`. `board-view.ts` line numbers are in `engine/board-view.ts`.
 
 | Page / part | Claude terminal | VS Code | OpenCode | Rough duplicate lines |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ All `ui/` paths are under `hooks/claude/`. `board-view.ts` line numbers are in `
 
 ### Copies that already drifted apart
 
-1. **Task dates.** Claude uses `when` in `hooks/app/tools.ts:22` (local time, like "Nov 11, 09:30"). OpenCode has its own `when` (`board-view.ts:273`) that just cuts the stored ISO string. That string is UTC (`hooks/app/store.ts:10`), so OpenCode shows UTC times as if they were local.
+1. **Task dates.** Claude uses `when` in `engine/app/tools.ts:22` (local time, like "Nov 11, 09:30"). OpenCode has its own `when` (`board-view.ts:273`) that just cuts the stored ISO string. That string is UTC (`engine/app/store.ts:10`), so OpenCode shows UTC times as if they were local.
 2. **Role and kind text on the task page.** Claude passes roles and kinds to `detailRows` (`task-page.tsx:236`). OpenCode passes `roles: []` and no kinds (`board-view.ts:720`), so it shows no role description, role model or kind description. The view file has carried roles and kinds since T-562.
 3. **Footer hints vs buttons on the Claude task page.** Buttons are listed in `task-page.tsx:343-380`, hints in `taskKeys` (`core/panel.ts:455`), and VS Code has a third list in `vsActions` (`vscode-task.tsx:102`). The hints leave out p pause, u resume, h already merged and n needs review. They also leave out r retry for a dropped task, though that button exists. They show x drop only for backlog and failed tasks, while the Drop button takes x for every open task not in review.
 4. **Text of a waiting task's question.** Claude shows `t.question`, or "(no question)" (`task-page.tsx:259`, `:432`). OpenCode shows `t.question || t.note || 'it waits for your answer'` (`board-view.ts:752`).
@@ -60,7 +60,7 @@ OpenCode's task page also lacks whole parts: why it failed, the answer, history,
 
 ## 2. Proposed shape
 
-Add `hooks/core/pages.ts` (or `core/pages/`) next to `panel.ts`, built mostly by moving `board-view.ts` into core:
+Add `engine/core/pages.ts` (or `core/pages/`) next to `panel.ts`, built mostly by moving `board-view.ts` into core:
 
 ```
 type PageLine = { segs: Seg[]; action?: ActionId | { open: string } | ... }
@@ -81,7 +81,7 @@ type Page = { head: PageLine[]; sections: { id, title, lines: PageLine[], fold?:
 
 - **Snapshot tests.** `tests/task-page-snapshot.ts`, `board-snapshot.ts`, `scouts-settings-snapshot.ts`, `roles-kinds-snapshot.ts` and `task-page-mobile-snapshot.ts` hold the exact drawn trees and say they "must stay exactly as they are". If the terminal draws from a model, nested `Text` trees may change shape. Each task should keep the trees identical (best, since that proves nothing changed) or recapture them once, with the owner's OK.
 - The VS Code tests (`tests/vscode-*.tsx`, about 1,300 lines) and `tests/pane.test.tsx` (2,216 lines) find buttons by label and key, so they mostly survive if labels stay the same.
-- `hooks/opencode/tests/opencode-tui.spec.ts` (972 lines) checks `board-view` output directly and would follow the move.
+- `hosts/opencode/tests/opencode-tui.spec.ts` (972 lines) checks `board-view` output directly and would follow the move.
 - **Fixing a drift changes what a host shows.** Each drift needs a pick of which behavior wins. Some differences are on purpose: OpenCode has no search, no diff and no new role or scout (it sends you to the lead); VS Code has no key hints.
 - **Performance:** fine, in the author's judgment. Builders are plain functions on loaded data. OpenCode redraws every second (`REFRESH_MS`, `tui.ts:34`), and Claude already rebuilds on each render. Slow work (diff, report files) stays outside the builders. A bigger OpenCode view file (history, reports) is a size question: read reports on demand, as scout reports already are.
 - **Hard parts:**
@@ -108,4 +108,4 @@ By reading the page files for each host. No tests or screens were run. Line coun
 
 ## Recommended next step
 
-Queue task 1 (shared task page actions and asks rule) with `hooks/core`, `hooks/claude/ui`, `hooks/opencode` and `tests/` as its files. Before it starts, decide which behavior wins for the two drifts it touches: the hint/button mismatch and the waiting-question text.
+Queue task 1 (shared task page actions and asks rule) with `engine/core`, `hosts/claude/ui`, `hosts/opencode` and `tests/` as its files. Before it starts, decide which behavior wins for the two drifts it touches: the hint/button mismatch and the waiting-question text.

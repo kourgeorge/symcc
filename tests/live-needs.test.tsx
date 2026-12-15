@@ -2,10 +2,10 @@
 // per open board question, task waiting for the owner and task ready for review; Enter on a row opens it.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { liveLanes, liveNeeds } from '../hooks/core/live'
-import { LIVE_SECTIONS, segText } from '../hooks/core/live-seg'
-import { textWidth } from '../hooks/core/width'
-import { vsHref } from '../hooks/claude/ui/vscode'
+import { liveLanes, liveNeeds } from '../engine/core/live'
+import { LIVE_SECTIONS, segText } from '../engine/core/live-seg'
+import { textWidth } from '../engine/core/width'
+import { vsHref } from '../hosts/claude/ui/vscode'
 import { PANE, T0, seedBoard } from './board-fixture'
 import { askShape } from './ask-shape'
 

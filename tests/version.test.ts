@@ -2,10 +2,10 @@
 // title and banner, the band above the prompt and the board as text. No version when plugin.json can't be read.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { ICON } from '../hooks/name'
-import { bannerLines, bannerText, boardBrand, boardText, boardTitle, emptyBoard, versionOf } from '../hooks/board'
-import { S, loadVersion } from '../hooks/app/state'
-import { bandTitle } from '../hooks/claude/ui/above-prompt'
+import { ICON } from '../engine/name'
+import { bannerLines, bannerText, boardBrand, boardText, boardTitle, emptyBoard, versionOf } from '../engine/board'
+import { S, loadVersion } from '../engine/app/state'
+import { bandTitle } from '../hosts/claude/ui/above-prompt'
 
 const PLUGIN = '/plugin'
 const PLUGIN_JSON = `${PLUGIN}/.claude-plugin/plugin.json`

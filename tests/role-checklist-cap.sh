@@ -1,7 +1,7 @@
 #!/bin/sh
-# Every built-in role's checklist (the lines after the front matter) is within the 15-line cap (MAX_CHECKLIST_LINES in hooks/core/roles.ts).
+# Every built-in role's checklist (the lines after the front matter) is within the 15-line cap (MAX_CHECKLIST_LINES in engine/core/roles.ts).
 cd "$(dirname "$0")/.." || exit 1
-grep -q 'MAX_CHECKLIST_LINES = 15' hooks/core/roles.ts || { echo "cap constant is not 15"; exit 1; }
+grep -q 'MAX_CHECKLIST_LINES = 15' engine/core/roles.ts || { echo "cap constant is not 15"; exit 1; }
 bad=0
 for f in roles/*.md; do
   n=$(awk 'BEGIN{d=0} d>=2 && NF {c++} /^---[ \t]*$/ && d<2 {d++} END{print c+0}' "$f")

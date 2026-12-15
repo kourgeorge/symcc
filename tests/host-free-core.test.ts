@@ -1,16 +1,16 @@
 // T-241: core/ knows no Claude Code tool names, agent types or agent statuses. A role's tools are symcc's words
 // (T-373: tools: web), which each host maps to its own tools, and the agent functions take AgentState (alive, a worker or not), so another host (an
-// OpenCode plugin, a standalone client) can use them with its own words. The Claude Code ones live in hooks/claude/.
+// OpenCode plugin, a standalone client) can use them with its own words. The Claude Code ones live in hosts/claude/.
 import { expect, test } from 'claude-code/testing'
-import { addTask, emptyBoard, patchTask, parseRole, roleSkipReason, roleTools, roleSection, liveWorkersFor, mayStart, orphanMove, WEB_SAFETY_LINE, statsReport, ROLE_TOOL_WORDS, type AgentState, type LeadCall } from '../hooks/board'
-import * as claudeTypes from '../hooks/claude/agent-types'
-import * as claudeAgents from '../hooks/claude/agents'
-import * as board from '../hooks/board'
+import { addTask, emptyBoard, patchTask, parseRole, roleSkipReason, roleTools, roleSection, liveWorkersFor, mayStart, orphanMove, WEB_SAFETY_LINE, statsReport, ROLE_TOOL_WORDS, type AgentState, type LeadCall } from '../engine/board'
+import * as claudeTypes from '../hosts/claude/agent-types'
+import * as claudeAgents from '../hosts/claude/agents'
+import * as board from '../engine/board'
 import { runBy } from './agent-fixture'
-import { leadCalls, leadUsage, LEAD_LOGS } from '../hooks/claude/lead-usage'
-import { usageTokens, turnEnd } from '../hooks/claude/usage'
-import { isUsageLimit } from '../hooks/engine'
-import { type Host, agentState } from '../hooks/host'
+import { leadCalls, leadUsage, LEAD_LOGS } from '../hosts/claude/lead-usage'
+import { usageTokens, turnEnd } from '../hosts/claude/usage'
+import { isUsageLimit } from '../engine/engine'
+import { type Host, agentState } from '../engine/host'
 
 const T = '2026-11-18T00:00:00.000Z'
 test('core reads a role\'s tools: line in symcc\'s words (web), the same in every host; the Claude adapter maps them', () => {

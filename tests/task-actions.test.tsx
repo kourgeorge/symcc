@@ -1,14 +1,14 @@
-// The task page's actions and "what does it ask" rule live once in hooks/core (T-575): taskActions gives the buttons
+// The task page's actions and "what does it ask" rule live once in engine/core (T-575): taskActions gives the buttons
 // (terminal and VS Code) and the terminal's key hints (taskKeys), and taskAsks what a task asks with which choices.
 // These tests check both for every task status, and that VS Code's buttons are the same list. T-751: the actions come
 // in the page header's groups (the next step, the task's other actions, the ones that throw work away, the page's),
 // with words only (the keys are in the footer).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { taskActions, taskAsks, taskKeys, actionButtonLabel, type BoardTask, type TaskAction } from '../hooks/board'
-import { vsActions } from '../hooks/claude/ui/vscode-task'
+import { taskActions, taskAsks, taskKeys, actionButtonLabel, type BoardTask, type TaskAction } from '../engine/board'
+import { vsActions } from '../hosts/claude/ui/vscode-task'
 import { askShape } from './ask-shape'
-import { asksAllow } from '../hooks/core/questions'
+import { asksAllow } from '../engine/core/questions'
 
 test('T-1487: asksAllow is true for a file request and a git request, false for a plain question', () => {
   expect(asksAllow({ files: ['a.ts'] })).toBe(true)

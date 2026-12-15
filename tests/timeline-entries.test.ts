@@ -2,13 +2,13 @@
 // an old board or archive with plain string lines is converted once on load (times guessed from the tries).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { addTask, afterChanges, emptyBoard, mergedHow, patchTask, promoteTask, readArchive, readBoard, rejectTask, stashTask, statsReport, find, type Board } from '../hooks/board'
-import { changeLines, tryEntry, type TimelineAdd, type TimelineKind, TIMELINE_KINDS, timelineEntry, timelineLineText, timelineTime, resultEntry, stoppedEntry, withTimeline } from '../hooks/core/timeline'
-import { taskWasResult } from '../hooks/core/review'
-import { oldDataRows, guessTimelineKind, migrateTimeline, oldTimelineFacts, oldTimelineEntry, upgradeArchiveTask } from '../hooks/core/old-data'
+import { addTask, afterChanges, emptyBoard, mergedHow, patchTask, promoteTask, readArchive, readBoard, rejectTask, stashTask, statsReport, find, type Board } from '../engine/board'
+import { changeLines, tryEntry, type TimelineAdd, type TimelineKind, TIMELINE_KINDS, timelineEntry, timelineLineText, timelineTime, resultEntry, stoppedEntry, withTimeline } from '../engine/core/timeline'
+import { taskWasResult } from '../engine/core/review'
+import { oldDataRows, guessTimelineKind, migrateTimeline, oldTimelineFacts, oldTimelineEntry, upgradeArchiveTask } from '../engine/core/old-data'
 import { readOld, stillOld } from './old-data-fixture'
-import { taskText } from '../hooks/app/tools'
-import { firstProblemOf } from '../hooks/core/checker'
+import { taskText } from '../engine/app/tools'
+import { firstProblemOf } from '../engine/core/checker'
 
 const T = '2026-11-18T10:00:00.000Z'
 const T2 = '2026-11-18T11:30:00.000Z'
@@ -25,7 +25,7 @@ test('new entries get at, kind and text through the helper', () => {
   b = patchTask(b, 'T-1', { status: 'review', attempts: 1 }, T2)
   b = rejectTask(b, 'T-1', 'the button should be blue', T2)
   expect(find(b, 'T-1')!.timeline.at(-1)).toEqual({ at: T2, kind: 'rejected', text: 'try 1: rejected by the owner: the button should be blue', try: 1, reason: 'rejected' })
-  // every saved kind is one of the list in hooks/core/timeline.ts
+  // every saved kind is one of the list in engine/core/timeline.ts
   expect(find(b, 'T-1')!.timeline.every(h => h.kind in TIMELINE_KINDS)).toBe(true)
 })
 

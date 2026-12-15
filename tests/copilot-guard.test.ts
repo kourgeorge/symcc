@@ -1,12 +1,12 @@
 // T-958: Copilot CLI's onPreToolUse input ({ toolName, toolArgs }) goes through symcc's own edit and shell checks
-// (hooks/copilot/guard.ts). apply_patch's raw patch text gives its files (add, update, delete, move), bash's command
+// (hosts/copilot/guard.ts). apply_patch's raw patch text gives its files (add, update, delete, move), bash's command
 // is judged as a shell command and, for an agent, wrapped to run from its own folder, read-only tools pass, and an agent's tool the guard doesn't know is refused.
 import { expect } from 'claude-code/testing'
-import { addTask, emptyBoard, patchTask, blockedEditText, bashOutsideText } from '../hooks/board'
+import { addTask, emptyBoard, patchTask, blockedEditText, bashOutsideText } from '../engine/board'
 import { runBy } from './agent-fixture'
-import { S, workers, toolName } from '../hooks/app/state'
-import { ASK_TOOL } from '../hooks/core/ask'
-import { copilotTouches, patchFiles, preToolUse, knownTool, unknownToolText, splitShellText, patchNoFilesText, patchOddHeader, patchOddText, shellWrap, shellUnreadText } from '../hooks/copilot/guard'
+import { S, workers, toolName } from '../engine/app/state'
+import { ASK_TOOL } from '../engine/core/ask'
+import { copilotTouches, patchFiles, preToolUse, knownTool, unknownToolText, splitShellText, patchNoFilesText, patchOddHeader, patchOddText, shellWrap, shellUnreadText } from '../hosts/copilot/guard'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
 

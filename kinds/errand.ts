@@ -1,4 +1,4 @@
-// The built-in "errand" kind (see hooks/core/kinds.ts). To change it for your project, don't edit this file: use the Task types page
+// The built-in "errand" kind (see engine/core/kinds.ts). To change it for your project, don't edit this file: use the Task types page
 // (Settings) or the lead's kinds tool, which copy it to .symcc/kinds/errand.md, and that file is used instead.
 export default `---
 description: work outside the project or with nothing to merge (make or tidy files elsewhere such as ~/Desktop, gather, write, run something); ends done with a report

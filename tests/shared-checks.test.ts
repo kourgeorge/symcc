@@ -1,14 +1,14 @@
 // T-839: the shared small checks: isFinished (done or dropped) in board-file.ts, isObj and isNum in text.ts.
 // Each replaced copies spread over hooks/, so they must answer exactly as those copies did.
 import { expect } from 'claude-code/testing'
-import { FINISHED, isFinished } from '../hooks/board'
-import { splits } from '../hooks/core/board-parts'
-import { asBlockers } from '../hooks/core/board-file'
-import { timelineEntryOk } from '../hooks/core/timeline'
-import { originOf } from '../hooks/core/origin'
-import { cleanAsk } from '../hooks/core/questions'
-import { cleanTokens } from '../hooks/core/runs'
-import { isNum, isObj } from '../hooks/core/text'
+import { FINISHED, isFinished } from '../engine/board'
+import { splits } from '../engine/core/board-parts'
+import { asBlockers } from '../engine/core/board-file'
+import { timelineEntryOk } from '../engine/core/timeline'
+import { originOf } from '../engine/core/origin'
+import { cleanAsk } from '../engine/core/questions'
+import { cleanTokens } from '../engine/core/runs'
+import { isNum, isObj } from '../engine/core/text'
 import { test } from './reset'
 
 test('T-839: isFinished is true only for done and dropped, and splits agrees with it', () => {

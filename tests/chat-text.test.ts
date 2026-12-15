@@ -2,18 +2,18 @@
 // short, plain lines, a question's choices whole and numbered, "Needs you" first; with S.chat empty the text is as before.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { S } from '../hooks/app/state'
-import { emptyBoard } from '../hooks/board'
-import { taskText } from '../hooks/app/tools'
-import { addTask, patchTask } from '../hooks/core/task'
-import { boardText, statusCounts } from '../hooks/core/banner'
-import { makeAsk } from '../hooks/core/questions'
-import { taskStateGroups } from '../hooks/core/page-header'
-import { boardHtml } from '../hooks/core/board-html'
+import { S } from '../engine/app/state'
+import { emptyBoard } from '../engine/board'
+import { taskText } from '../engine/app/tools'
+import { addTask, patchTask } from '../engine/core/task'
+import { boardText, statusCounts } from '../engine/core/banner'
+import { makeAsk } from '../engine/core/questions'
+import { taskStateGroups } from '../engine/core/page-header'
+import { boardHtml } from '../engine/core/board-html'
 
 const segText = (s: readonly { text: string }[]) => s.map(x => x.text).join('')
-import { chatTasksText, chatRowsText, chatStatusText, chatTaskText, askLines, fitChat, CHAT_MAX } from '../hooks/core/chat-text'
-import { tasksListText } from '../hooks/core/task-list'
+import { chatTasksText, chatRowsText, chatStatusText, chatTaskText, askLines, fitChat, CHAT_MAX } from '../engine/core/chat-text'
+import { tasksListText } from '../engine/core/task-list'
 import { taskListBoard } from './task-list-fixture'
 
 const now = Date.now()

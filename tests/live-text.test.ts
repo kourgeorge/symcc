@@ -3,18 +3,18 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { fakeHost, memoryFs } from './fake-host'
-import { type HostFeatures, ALL_FEATURES } from '../hooks/host'
-import type { Board } from '../hooks/board'
-import { addTask } from '../hooks/core/task'
-import { emptyBoard, type BoardTask } from '../hooks/core/board-file'
-import { S } from '../hooks/app/state'
-import { COMMANDS, runCommand } from '../hooks/app/symcc'
-import { manual } from '../hooks/app/manual'
-import { liveStatusText, statusHint } from '../hooks/core/live-text'
-import { liveTaskLanes } from '../hooks/core/live'
-import { liveHeading, segText } from '../hooks/core/live-seg'
-import { liveToday } from '../hooks/core/live-today'
-import { textWidth } from '../hooks/core/width'
+import { type HostFeatures, ALL_FEATURES } from '../engine/host'
+import type { Board } from '../engine/board'
+import { addTask } from '../engine/core/task'
+import { emptyBoard, type BoardTask } from '../engine/core/board-file'
+import { S } from '../engine/app/state'
+import { COMMANDS, runCommand } from '../engine/app/symcc'
+import { manual } from '../engine/app/manual'
+import { liveStatusText, statusHint } from '../engine/core/live-text'
+import { liveTaskLanes } from '../engine/core/live'
+import { liveHeading, segText } from '../engine/core/live-seg'
+import { liveToday } from '../engine/core/live-today'
+import { textWidth } from '../engine/core/width'
 import { statusBoard, statusHeadings, statusSection, statusTail, statusTailWant, statusTodayLines } from './status-fixture'
 import { branchTasks, branchFactsAt, branchStateTasks, branchStateFactsAt } from './branches-fixture'
 
@@ -205,7 +205,7 @@ test('T-902: NEEDS YOU is left out when nothing waits; BRANCHES comes between th
 
 test('T-902: /symcc status answers with the Live text and opens no panel, with a panel and without', async () => {
   for (const features of [ALL_FEATURES, BARE]) {
-    // the command reads the real clock (hooks/app/slash-commands.ts); statusSection keeps TODAY's past lines, so this
+    // the command reads the real clock (engine/app/slash-commands.ts); statusSection keeps TODAY's past lines, so this
     // holds at any time of day (the fixed times are checked on liveStatusText above)
     const now = Date.now()
     const b = statusBoard(now)

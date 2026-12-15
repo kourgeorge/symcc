@@ -2,14 +2,14 @@
 // that wants a reply, a "needs you" too, carries a short core of the lead's guide and ends with the line telling the
 // lead to post its reply to Slack; in any other session it doesn't. A window that doesn't drive says how to drive.
 import { expect } from 'claude-code/testing'
-import { emptyBoard } from '../hooks/board'
-import { S } from '../hooks/app/state'
-import { leadGuideText, sessionStart } from '../hooks/app/symcc'
-import { saveBoard } from '../hooks/app/store'
-import { tellLead, takeBoardUpdate, START_LINE_END } from '../hooks/app/tell'
-import { workerQuestionText } from '../hooks/app/finish'
-import { damOwnerPrompt, isDamSession } from '../hooks/app/dam'
-import { DAM_ENV, DAM_POST_LINE, damGuideCore, notDrivingText } from '../hooks/core/dam'
+import { emptyBoard } from '../engine/board'
+import { S } from '../engine/app/state'
+import { leadGuideText, sessionStart } from '../engine/app/symcc'
+import { saveBoard } from '../engine/app/store'
+import { tellLead, takeBoardUpdate, START_LINE_END } from '../engine/app/tell'
+import { workerQuestionText } from '../engine/app/finish'
+import { damOwnerPrompt, isDamSession } from '../engine/app/dam'
+import { DAM_ENV, DAM_POST_LINE, damGuideCore, notDrivingText } from '../engine/core/dam'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
 

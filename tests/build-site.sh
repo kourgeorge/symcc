@@ -182,7 +182,7 @@ done
 # 5. (T-934) the dropped commands are named nowhere: /symcc-scouts (/symcc-scout with no name does it) and
 #    /symcc-enable here (the same as /symcc-enable). Tests may name them, to check they are gone.
 for old in 'symcc-scouts' 'symcc-enable here' 'name}-scouts' 'enable here'; do
-  left="$(grep -rnF -e "$old" "$here/hooks" "$here/docs" "$here/site" "$here/README.md" | grep -v '/hooks/opencode/tests/')"
+  left="$(grep -rnF -e "$old" "$here/hooks" "$here/engine" "$here/hosts" "$here/docs" "$here/site" "$here/README.md" | grep -v '/hosts/opencode/tests/')"
   [ -z "$left" ] || bad "\"$old\" is still named: $left"
 done
 

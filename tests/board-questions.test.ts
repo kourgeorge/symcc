@@ -1,10 +1,10 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { leadGuide } from '../hooks/app/manual'
-import { workerQuestionText } from '../hooks/app/finish'
-import { overtimeLeadText } from '../hooks/app/cleanup'
-import { S } from '../hooks/app/state'
-import { CLAUDE_WORDS } from '../hooks/claude/host'
+import { leadGuide } from '../engine/app/manual'
+import { workerQuestionText } from '../engine/app/finish'
+import { overtimeLeadText } from '../engine/app/cleanup'
+import { S } from '../engine/app/state'
+import { CLAUDE_WORDS } from '../hosts/claude/host'
 
 // T-570, T-579: with a pop-up question tool, the lead only asks with the pop-up: symcc puts it on the board by
 // itself (a Q-n, or tied to the task's own board question), and whichever is answered first closes the other.

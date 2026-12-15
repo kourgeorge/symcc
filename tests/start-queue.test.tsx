@@ -1,25 +1,25 @@
 // T-391: Claude Code skips symcc's own hooks (tool.check, tool.call) for an agent symcc starts from a timer or from
 // a lead tool call, so a worker's file limits, the Bash folder guard, a checker's git block and ask_owner would not
-// work for it. Every start is queued instead (hooks/app/starts.ts) and started only from session.start, the main
+// work for it. Every start is queued instead (engine/app/starts.ts) and started only from session.start, the main
 // loop's turn.start and turn.complete, where the hooks are kept (T-384, T-389). An idle lead is woken once.
-import { joinedText } from '../hooks/core/board-parts'
+import { joinedText } from '../engine/core/board-parts'
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { type Board, addTask, emptyBoard, patchTask, startRun, workerIdOf } from '../hooks/board'
+import { type Board, addTask, emptyBoard, patchTask, startRun, workerIdOf } from '../engine/board'
 import { runBy } from './agent-fixture'
-import type { Host, HostAgentStart } from '../hooks/host'
-import { ALL_FEATURES, noUi } from '../hooks/host'
-import { S, leadQueue } from '../hooks/app/state'
-import { takeBoardUpdate, tellLead } from '../hooks/app/tell'
-import { queuedNeverStarted, unclaimQueued } from '../hooks/app/workers'
-import { agentFinished } from '../hooks/app/symcc'
-import { claudeAgents } from '../hooks/claude/host'
-import { starterEnded, isStarter, resetStarts, STARTER_TIMEOUT_MS, startAgent, drainStarts, leadTurn, queuedStarts, cancelStarts, startCancelled, QUEUED_NOTE, STARTING_NOTE, rewakeStarts } from '../hooks/app/starts'
+import type { Host, HostAgentStart } from '../engine/host'
+import { ALL_FEATURES, noUi } from '../engine/host'
+import { S, leadQueue } from '../engine/app/state'
+import { takeBoardUpdate, tellLead } from '../engine/app/tell'
+import { queuedNeverStarted, unclaimQueued } from '../engine/app/workers'
+import { agentFinished } from '../engine/app/symcc'
+import { claudeAgents } from '../hosts/claude/host'
+import { starterEnded, isStarter, resetStarts, STARTER_TIMEOUT_MS, startAgent, drainStarts, leadTurn, queuedStarts, cancelStarts, startCancelled, QUEUED_NOTE, STARTING_NOTE, rewakeStarts } from '../engine/app/starts'
 import { ran } from './fakes'
-import { shownNote } from '../hooks/core/details'
-import { STEP_NOTE } from '../hooks/core/panel'
-import { asChecking } from '../hooks/core/board-file'
+import { shownNote } from '../engine/core/details'
+import { STEP_NOTE } from '../engine/core/panel'
+import { asChecking } from '../engine/core/board-file'
 import { fakeHost as sharedFakeHost } from './fake-host'
 
 // ---------------- the queue itself ----------------

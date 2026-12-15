@@ -41,11 +41,11 @@ Can a Codex session be symcc's lead, with no editor window open, so the owner ca
 ### What exists today
 
 - **The loop, headless:** `hosts/node/main.ts`, `serveBoard` (the `serve` command). It drives the board until SIGTERM. It never takes driving from a live session; it prints why and ends.
-- **Sessions:** `hosts/node/session.ts` (`openSession({serve:true})`, `leadTool`, `closeSession`). The Node host's features are `wakeLead: 'next-turn'` (`hosts/node/host.ts`, `NODE_FEATURES`). Board updates wait in symcc's queue until `leadUpdate()` / `takeBoardUpdate()` takes them (`hooks/app/symcc.ts`, `hooks/app/tell.ts`). In `serve` nothing ever takes them today: they pile up in memory.
-- **The lead's tools:** `TOOLS()` in `hooks/app/tools.ts`. There are 21: board, add, change, approve, reject, retry, ask, question, drop, merged, pause, resume, run, scouts, roles, kinds, orgmem, stats, setup_git, settings, doctor. They are run by `toolCall(host, toolName(name), undefined, input)` (`hooks/app/symcc.ts`). The Cursor host turns them into SDK tools in about 15 lines (`leadTools` in `hosts/vscode/session.ts`). An MCP server needs the same mapping.
-- **The guide:** `leadGuideText(host)` (`hooks/app/symcc.ts`) wraps `leadGuide(features)` (`hooks/app/manual.ts`). Measured with a bun probe: with no-screen features it is **30,734 characters (about 5,500 words)**. The 21 tool definitions are another 38,743 characters of JSON.
-- **Who drives:** `claimLead` / `whoDrives` (`hooks/app/lead.ts`). A second session with another id does not drive. It still writes the board under `board.lock`, and the driver picks the change up (`followBoard`). That is how two windows share a board today.
-- **Workers:** `hooks/process/agents.ts`, `processAgents` plus the `AgentRunner` interface. Its header already says "`codex exec --json` is one more AgentRunner". `hooks/process/claude-runner.ts` shows the shape to copy: `command`, `result`, `session`/`followUp`, and `claudePermissions` with `gitDeniedRules`. `HostAgentStart.agents` (`hooks/host.ts`) already carries a role's `agents:` value. Today only the VS Code host reads it; roles store it as free text (`hooks/core/roles.ts`).
+- **Sessions:** `hosts/node/session.ts` (`openSession({serve:true})`, `leadTool`, `closeSession`). The Node host's features are `wakeLead: 'next-turn'` (`hosts/node/host.ts`, `NODE_FEATURES`). Board updates wait in symcc's queue until `leadUpdate()` / `takeBoardUpdate()` takes them (`engine/app/symcc.ts`, `engine/app/tell.ts`). In `serve` nothing ever takes them today: they pile up in memory.
+- **The lead's tools:** `TOOLS()` in `engine/app/tools.ts`. There are 21: board, add, change, approve, reject, retry, ask, question, drop, merged, pause, resume, run, scouts, roles, kinds, orgmem, stats, setup_git, settings, doctor. They are run by `toolCall(host, toolName(name), undefined, input)` (`engine/app/symcc.ts`). The Cursor host turns them into SDK tools in about 15 lines (`leadTools` in `hosts/vscode/session.ts`). An MCP server needs the same mapping.
+- **The guide:** `leadGuideText(host)` (`engine/app/symcc.ts`) wraps `leadGuide(features)` (`engine/app/manual.ts`). Measured with a bun probe: with no-screen features it is **30,734 characters (about 5,500 words)**. The 21 tool definitions are another 38,743 characters of JSON.
+- **Who drives:** `claimLead` / `whoDrives` (`engine/app/lead.ts`). A second session with another id does not drive. It still writes the board under `board.lock`, and the driver picks the change up (`followBoard`). That is how two windows share a board today.
+- **Workers:** `engine/process/agents.ts`, `processAgents` plus the `AgentRunner` interface. Its header already says "`codex exec --json` is one more AgentRunner". `engine/process/claude-runner.ts` shows the shape to copy: `command`, `result`, `session`/`followUp`, and `claudePermissions` with `gitDeniedRules`. `HostAgentStart.agents` (`engine/host.ts`) already carries a role's `agents:` value. Today only the VS Code host reads it; roles store it as free text (`engine/core/roles.ts`).
 - **Earlier research:** [codex-host.md](codex-host.md) (T-233), [codex-spike.md](codex-spike.md) (T-239, with a fake model, on Codex 0.163.0) and [standalone-app.md](standalone-app.md). The last one already plans "Codex as lead (b): MCP for tools, and `codex queue` for updates" (sections 4 and 7). The spike proved:
   - `codex queue` reaches a running TUI and starts a turn by itself when the lead is idle (about 0.45 s); when it is busy, the message runs as the next turn.
   - Each MCP `tools/call` carries `_meta.x-codex-turn-metadata` with the thread id, which is the id `codex queue` needs.
@@ -103,10 +103,10 @@ Sign-in: Cursor uses `CURSOR_API_KEY` or `~/.cursor/sdk/auth.json`; Copilot uses
 
 ### 4. Workers
 
-**Keep `claude -p` as the default, and add `codex exec --json` as an opt-in runner,** picked by a role's `agents: codex` (already carried in `HostAgentStart.agents`) or by a start option. What a new `hooks/process/codex-runner.ts` needs:
+**Keep `claude -p` as the default, and add `codex exec --json` as an opt-in runner,** picked by a role's `agents: codex` (already carried in `HostAgentStart.agents`) or by a start option. What a new `engine/process/codex-runner.ts` needs:
 
 - **Command:** `codex exec --json -C <worktree> -s workspace-write -c approval_policy="never" [-m model] -`, with the prompt on stdin (processAgents closes stdin). Scouts and checkers get `-s read-only`.
-- **File limits:** `workspace-write` lets commands write only in the worktree and `writable_roots`, enforced by the operating system. That is stronger than `claude -p`, whose Bash can write anywhere. It cannot limit writes to single files. For a first version, rely on the hand-back and merge-time scope checks that already exist. Later, a `PreToolUse` hook on `apply_patch` (matched as Edit/Write) could use `hooks/core/path-guard.ts` ([Codex hooks docs](https://learn.chatgpt.com/docs/hooks)), but hooks need trust. Note: the `codex` on PATH on the test machine was a wrapper script that adds `--dangerously-bypass-hook-trust` (T-239), so the runner should name the real binary.
+- **File limits:** `workspace-write` lets commands write only in the worktree and `writable_roots`, enforced by the operating system. That is stronger than `claude -p`, whose Bash can write anywhere. It cannot limit writes to single files. For a first version, rely on the hand-back and merge-time scope checks that already exist. Later, a `PreToolUse` hook on `apply_patch` (matched as Edit/Write) could use `engine/core/path-guard.ts` ([Codex hooks docs](https://learn.chatgpt.com/docs/hooks)), but hooks need trust. Note: the `codex` on PATH on the test machine was a wrapper script that adds `--dangerously-bypass-hook-trust` (T-239), so the runner should name the real binary.
 - **Git guard:**
   - Codex keeps `.git`, `.codex` and `.agents` read-only even in `workspace-write` ([OpenAI, "Inside the Codex sandbox"](https://openai.com/index/inside-the-codex-sandbox); [openai/codex#15505](https://github.com/openai/codex/issues/15505)).
   - A worktree's git data sits in the main repo's `.git/worktrees/<id>`, outside the writable folder. So git writes should fail at the OS level (a guess; test it).
@@ -133,7 +133,7 @@ Unknown: whether the phone app alerts when a queued turn's answer arrives. If no
 **First (one task): T1, `hosts/node/mcp.ts`, the stdio MCP server that drives the board.**
 
 - What it does: `TOOLS()` + `guide` + `news` + `command`; short `instructions`; `serve` mode; `lead.send` through `codex queue` using the thread id from `_meta`.
-- Files: `hosts/node/mcp.ts` (new), plus `hosts/node/session.ts` and `hosts/node/host.ts`, so `openSession` / `nodeHost` accept `lead` and `features` overrides. Then `hooks/engine.ts` only if a new export is needed, `docs/architecture.md` ("Running symcc without Claude Code") and `docs/clients.md` ("From your phone"), and `hosts/node/tests/`.
+- Files: `hosts/node/mcp.ts` (new), plus `hosts/node/session.ts` and `hosts/node/host.ts`, so `openSession` / `nodeHost` accept `lead` and `features` overrides. Then `engine/engine.ts` only if a new export is needed, `docs/architecture.md` ("Running symcc without Claude Code") and `docs/clients.md` ("From your phone"), and `hosts/node/tests/`.
 - Test: a `hosts/node/tests/mcp.spec.ts` that spawns the server on a scratch repo with the existing fake `claude -p` (`fake-claude.sh`) and a fake `codex` script that records `queue` calls. It checks `initialize` and `tools/list` (21 + 3 tools), `add` then a worker run then a merge, and that a board update produces one `codex queue` call. Run it with `sh scripts/test-node-host.sh` and `sh scripts/typecheck.sh`.
 - The owner's trial, with `claude -p` workers unchanged:
   1. `codex mcp add symcc -- bun <symcc>/hosts/node/mcp.ts --root <project>`
@@ -145,11 +145,11 @@ Unknown: whether the phone app alerts when a queued turn's answer arrives. If no
 **Then, in order:**
 
 2. **T2. Codex worker runner.**
-   - Files: `hooks/process/codex-runner.ts` (new), `hooks/process/agents.ts` (header), `hosts/node/main.ts` and `mcp.ts` (pick the runner by `a.agents`, with a `--agents codex` default), `hooks/engine.ts`, `docs/architecture.md`, `hosts/node/tests/` (plus a fake `codex` script).
+   - Files: `engine/process/codex-runner.ts` (new), `engine/process/agents.ts` (header), `hosts/node/main.ts` and `mcp.ts` (pick the runner by `a.agents`, with a `--agents codex` default), `engine/engine.ts`, `docs/architecture.md`, `hosts/node/tests/` (plus a fake `codex` script).
    - Tests: unit tests for `codexResult` / `codexSession` on recorded JSONL (done, error, killed, tokens), and one end-to-end task through a fake `codex exec`. Plus a manual check that `git commit` fails inside the sandbox.
-3. **T3. Codex setup help.** A `symcc-codex` command or a docs section that prints the exact `codex mcp add` line and the config keys (approval mode, timeout, `features.apps=false`). Files: `docs/clients.md` (new "Using symcc from Codex" section), maybe `hooks/app/slash-commands.ts` and `manual.ts`. Test: a docs check, plus a test that the command's text holds the path.
+3. **T3. Codex setup help.** A `symcc-codex` command or a docs section that prints the exact `codex mcp add` line and the config keys (approval mode, timeout, `features.apps=false`). Files: `docs/clients.md` (new "Using symcc from Codex" section), maybe `engine/app/slash-commands.ts` and `manual.ts`. Test: a docs check, plus a test that the command's text holds the path.
 4. **T4 (only if T1's trial shows the server dies).** The driver moves to a launchd `serve`, and the MCP server becomes a non-driving session. `serve` gets a `codex queue` lead sink, reading the thread id from a file in `.symcc/`. Files: `hosts/node/main.ts`, `session.ts`, `mcp.ts`, tests, docs. Test: two processes on one scratch repo, where news reaches the fake `codex queue`.
-5. **T5 (optional).** A per-file guard for Codex workers through a trusted `PreToolUse` hook using `path-guard.ts`; and/or a phone push for "needs you". Files: `hooks/process/codex-runner.ts`, a hook script, tests.
+5. **T5 (optional).** A per-file guard for Codex workers through a trusted `PreToolUse` hook using `path-guard.ts`; and/or a phone push for "needs you". Files: `engine/process/codex-runner.ts`, a hook script, tests.
 6. **Later, shape A, if the owner wants symcc to own the lead:** a Codex `Sdk` in `hosts/vscode/` (`codex.ts`, `main.ts` `AGENT_CHOICES`, `sdk-router.ts`), reusing T1's MCP code for the tools. Test: `hosts/vscode/tests` with a fake SDK.
 
 ### 7. Risks and open choices for the owner
@@ -173,7 +173,7 @@ Unknown: whether the phone app alerts when a queued turn's answer arrives. If no
 
 ### Recommended next step
 
-Add T1 (`hosts/node/mcp.ts`, the driving MCP server with `news` and the `codex queue` lead sink) as a change task. Its files are `hosts/node/` (mcp.ts, session.ts, host.ts, tests/), `hooks/engine.ts`, `docs/architecture.md` and `docs/clients.md`. Then the owner tries it from the phone with today's `claude -p` workers before anything else is built.
+Add T1 (`hosts/node/mcp.ts`, the driving MCP server with `news` and the `codex queue` lead sink) as a change task. Its files are `hosts/node/` (mcp.ts, session.ts, host.ts, tests/), `engine/engine.ts`, `docs/architecture.md` and `docs/clients.md`. Then the owner tries it from the phone with today's `claude -p` workers before anything else is built.
 
 ## How it was found
 

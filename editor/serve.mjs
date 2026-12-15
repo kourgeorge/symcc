@@ -50476,7 +50476,7 @@ import { basename as basename6, dirname as dirname8, join as join11, resolve as 
 import { createInterface } from "node:readline";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
-// ../../hooks/name.ts
+// ../../engine/name.ts
 var DEFAULT_NAME = "symcc";
 var ICON = "\u{1D11E}";
 var ICON_ART = [
@@ -50521,7 +50521,7 @@ function namesFor(raw = DEFAULT_NAME, friendly = "") {
   };
 }
 
-// ../../hooks/core/text.ts
+// ../../engine/core/text.ts
 function parseStamp(text3, key, emptyOk) {
   try {
     const l = JSON.parse(text3 ?? "");
@@ -50560,7 +50560,7 @@ var jsonObj = (text3) => {
   }
 };
 
-// ../../hooks/core/runs.ts
+// ../../engine/core/runs.ts
 var startRun = (runs, now2, mergeMain = false) => [...runs ?? [], { started: now2, ...mergeMain ? { merge_main: true } : {} }];
 var restartsOf = (r) => {
   const x = r?.restarts;
@@ -50952,7 +50952,7 @@ function fmtRun(r, i, nowMs) {
   return `try ${i + 1}: ${fmtTotal(sumRuns([r], nowMs))}${end2 ? ` \xB7 ${end2}` : ""}${r.ended ? "" : " (running)"}`;
 }
 
-// ../../hooks/core/ask.ts
+// ../../engine/core/ask.ts
 var ASK_TOOL = "ask_owner";
 var OPTIONS_MIN = 2;
 var OPTIONS_MAX = 6;
@@ -50977,7 +50977,7 @@ function parseAsk(a) {
   return { question: question.slice(0, QUESTION_MAX_CHARS), options };
 }
 
-// ../../hooks/core/prompt-fill.ts
+// ../../engine/core/prompt-fill.ts
 var PLACEHOLDER = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)\s*\}\}/g;
 var TASK_VALUE_MAX = 8e3;
 var TASK_PLACEHOLDER = "task.<path>";
@@ -51092,11 +51092,11 @@ Don't keep finding old gaps: if nothing is worse than main, the answer is OK.
 };
 var checker_default = Object.values(TEXT3).join("\n\n");
 
-// ../../hooks/core/checker-mark.ts
+// ../../engine/core/checker-mark.ts
 var CHECKER_MARK = "The checker found these problems:";
 var isCheckerOutput = (s) => typeof s === "string" && s.startsWith(CHECKER_MARK);
 
-// ../../hooks/core/lead-notes.ts
+// ../../engine/core/lead-notes.ts
 var NOTE_START = /^Note \(lead(?:, ([^)]*))?\):\s*/;
 var ANSWER_START = /^(?:(?:Owner|Lead)'s answer\b|Follow-up question \(owner\b)/;
 function withOwnerAnswer(details, answer, question, byLead = false) {
@@ -51137,7 +51137,7 @@ function leadNotesText(notes) {
 ${list2.join("\n")}`;
 }
 
-// ../../hooks/core/test-output-heading.ts
+// ../../engine/core/test-output-heading.ts
 function testOutputHeading(kept) {
   const lines = kept.split("\n");
   const head = lines[0]?.startsWith("$ ") ? lines[1] : lines[0];
@@ -51145,7 +51145,7 @@ function testOutputHeading(kept) {
   return kept.startsWith("\u2026") ? "The end of the test output:" : "The test output:";
 }
 
-// ../../hooks/core/tries-table.ts
+// ../../engine/core/tries-table.ts
 var TRIES_SHOWN = 5;
 var ENDINGS = /* @__PURE__ */ new Set(["checker-problems", "merged", "done", "failed", "try-result", "not-merged", "out-of-time", "rejected", "approve-failed", "stopped", "restarted", "answered", "asked"]);
 var REASON_WORDS = {
@@ -51231,7 +51231,7 @@ function triesTable(t, max = TRIES_SHOWN) {
   return lines.join("\n");
 }
 
-// ../../hooks/core/clock-text.ts
+// ../../engine/core/clock-text.ts
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 var two = (n) => String(n).padStart(2, "0");
 var localOffset = (atMs = Date.now()) => -new Date(atMs).getTimezoneOffset();
@@ -51246,7 +51246,7 @@ function startedText(ms3) {
   return `${MONTHS[d.getMonth()]} ${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
-// ../../hooks/core/changed-since.ts
+// ../../engine/core/changed-since.ts
 var STALE_AFTER_MS = 24 * 60 * 60 * 1e3;
 var CHANGED_SINCE_MAX = 15;
 var cameFromBacklog = (t) => (t.timeline ?? []).some((e) => e.kind === "moved-backlog" && !e.backlog && !/^moved to the backlog\b/.test(e.text));
@@ -51309,7 +51309,7 @@ ${s.commits.map((l) => `- ${l}`).join("\n")}${more > 0 ? `
 ${check3}`;
 }
 
-// ../../hooks/core/prompt-sections.ts
+// ../../engine/core/prompt-sections.ts
 var checkerRetryText = (output) => `
 A checker reviewed your last try and found problems; fix them (if one is wrong, say why in your report). Its report:
 \`\`\`
@@ -51503,7 +51503,7 @@ ${clean2(s.template(kind))}` : clean2(s.template(kind)));
   return parts.join("\n\n");
 }
 
-// ../../hooks/core/prompts.ts
+// ../../engine/core/prompts.ts
 var PROMPT_KINDS = ["change", "investigation"];
 var lazyTable = (keys, make2) => {
   const table = {};
@@ -51596,7 +51596,7 @@ var SCOUT_BASE = (name, tool, o = {}, kind) => {
 var basePromptFor = (kind, name, tool, o = {}) => kind === "worker" ? WORKER_BASE(name, tool, o.web === true, o.symccTools !== false, o.prose === true) : SCOUT_BASE(name, tool, o, kind);
 var withoutSymccTools = (prompt, tool) => prompt.split(ASK_LINE(tool(ASK_TOOL))).join(`${NO_TOOLS_ASK}. If an edit is refused as outside your files, stop and hand back.`).split(CHANGED_ASK(tool(ASK_TOOL))).join(CHANGED_ASK_NO_TOOLS);
 
-// ../../hooks/core/def-files.ts
+// ../../engine/core/def-files.ts
 var DEF_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 var defNamed = (defs, name) => defs.find((d) => d.name.toLowerCase() === name.trim().toLowerCase());
 var brokenNamed = (broken, name) => defNamed(broken, name);
@@ -51616,7 +51616,7 @@ function leadBrokenDefLine(noun, b, builtIn) {
   return `- ${b.name} (${brokenLabel(b)}; ${b.file}): ${out}`;
 }
 
-// ../../hooks/core/roles.ts
+// ../../engine/core/roles.ts
 function cleanAgents(value) {
   if (typeof value !== "string") return void 0;
   const s = value.replace(/\s+/g, " ").trim().toLowerCase();
@@ -51805,7 +51805,7 @@ var NEW_ROLE_TEMPLATE = {
   checklist: "- the first thing a worker with this role checks\n- the next thing"
 };
 
-// ../../hooks/core/timeline.ts
+// ../../engine/core/timeline.ts
 var ANSWER_LINE_CHARS = 300;
 var CHANGE_FIELDS = ["title", "details", "files", "after", "priority", "role", "needs_review", "merge_into", "project", "kind"];
 var same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -52021,7 +52021,7 @@ function timelineLineWords(e) {
   return `${v.label ? `${v.label}: ` : ""}${v.text}`;
 }
 
-// ../../hooks/core/questions.ts
+// ../../engine/core/questions.ts
 var strs = (v) => Array.isArray(v) && v.every((x) => typeof x === "string") ? v : void 0;
 var gitPlacesOf = (v) => {
   const p = strs(v);
@@ -52170,7 +52170,7 @@ function questionsText(b, recent = 5) {
   return L.join("\n");
 }
 
-// ../../hooks/core/workflows.ts
+// ../../engine/core/workflows.ts
 var WORKFLOWS = {
   code: {
     name: "code",
@@ -52221,7 +52221,7 @@ function workflowOfKind(kinds2, kindName) {
   return k?.workflow ? WORKFLOWS[k.workflow] : byKindName(n);
 }
 
-// ../../hooks/core/test-sets.ts
+// ../../engine/core/test-sets.ts
 var isTestSets = (v) => Array.isArray(v) && v.every((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim() !== "" && Array.isArray(x.commands) && x.commands.every((c) => typeof c === "string") && (x.when === void 0 || Array.isArray(x.when) && x.when.every((c) => typeof c === "string")));
 function matchesPath(pattern, file) {
   const re = (g) => {
@@ -52273,7 +52273,7 @@ var hasTestSets = (b, t) => {
 };
 var mergeTestCount = (b, t) => new Set(testSetsOf(b, t).flatMap((s) => s.commands).map((c) => c.trim()).filter(Boolean)).size;
 
-// ../../hooks/core/board-file.ts
+// ../../engine/core/board-file.ts
 var DATA_VERSION = 4;
 var SOUND_SETS = [1, 2, 3, 4, 5, 6, 7];
 var DEFAULT_SOUND_SETS = [1, 2, 3];
@@ -52630,7 +52630,7 @@ var waitsForLead = (t) => t.status === "waiting" && !!t.ask?.for_lead;
 var leadWaits = (b) => b.tasks.filter(waitsForLead);
 var STATUS_WORD = { backlog: "backlog", review: "ready for review", waiting: "waiting for you", failed: "failed", doing: "doing", paused: "paused", todo: "to do", done: "done", dropped: "dropped" };
 
-// ../../hooks/core/org-mem.ts
+// ../../engine/core/org-mem.ts
 var ORG_MEM_FILE_NAME = "org-mem.md";
 var orgMemFile = (dir) => `${dir}/${ORG_MEM_FILE_NAME}`;
 var ORG_MEM_MAX_LINES = 60;
@@ -52939,7 +52939,7 @@ var ORG_MEM_SUBTITLE = "Notes shared with workers, checkers and scouts";
 var orgMemShortDay = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : "\u2014";
 var orgMemDeleteAsk = (x, file) => `Delete note ${orgMemNoteHead(x)} from ${file}?`;
 
-// ../../hooks/core/commits.ts
+// ../../engine/core/commits.ts
 function addCommits(runs, shas) {
   const out = [...runs ?? []];
   const last = out[out.length - 1];
@@ -53033,7 +53033,7 @@ var commitText = (c) => {
   return `${shortSha(c.sha)}${more ? ` (${more})` : ""}`;
 };
 
-// ../../hooks/core/phase.ts
+// ../../engine/core/phase.ts
 var STEP_STAGE = { prep: "prep", testing: "test", checker: "checker", queue: "queue", merging: "merge" };
 var stageStep = (stage) => stage === "prep" ? "prep" : stage === "test" ? "testing" : stage === "checker" ? "checker" : stage === "queue" ? "queue" : stage === "merge" ? "merging" : "";
 function taskPhase(t, nowMs, _board, o = {}) {
@@ -53061,7 +53061,7 @@ function ownerWait(t) {
   return { waitsFor, approved: files && t.status === "review", ...waitsFor ? { since: t.updated_at } : {} };
 }
 
-// ../../hooks/core/lead.ts
+// ../../engine/core/lead.ts
 var LEAD_BEAT_MS = 3e4;
 var LEAD_STALE_MS = 3 * 6e4;
 var leadText = (session2, heartbeat, hand = {}) => JSON.stringify({ session: session2, heartbeat, ...hand }) + "\n";
@@ -53216,7 +53216,7 @@ function lastAlive(t, leadBefore, now2) {
   return Number.isFinite(ms3) ? new Date(ms3).toISOString() : now2;
 }
 
-// ../../hooks/core/agents.ts
+// ../../engine/core/agents.ts
 var AGENT_DESCRIPTION_CHARS = 60;
 function agentSafeName(raw) {
   const s = String(raw ?? "").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^[-_]+/, "").slice(0, 64).replace(/-+$/, "");
@@ -53266,7 +53266,7 @@ function onNotReady(misses, max = MAX_NOT_READY) {
   return misses + 1 >= max ? "fail" : "retry";
 }
 
-// ../../hooks/core/origin.ts
+// ../../engine/core/origin.ts
 var ORIGIN_BY = ["owner", "scout", "worker", "lead"];
 var ORIGIN_HOW = ["split", "follow-up"];
 function makeOrigin(o, now2, b) {
@@ -53375,7 +53375,7 @@ function evidenceText(o, h) {
   return parts.length ? parts.join("; ") : "nothing from the owner, a scout or a worker was seen in this session";
 }
 
-// ../../hooks/core/archive.ts
+// ../../engine/core/archive.ts
 var ARCHIVE_EVERY_MS = 60 * 6e4;
 var emptyArchive = () => ({ version: 1, tasks: [] });
 var noArchived = () => ({ done: 0, dropped: 0, tries: 0, ms: 0 });
@@ -53452,7 +53452,7 @@ function archivedLine(b, name = DEFAULT_NAME) {
   return `archived: ${[a.done ? `${a.done} done` : "", a.dropped ? `${a.dropped} dropped` : ""].filter(Boolean).join(", ")} (in ${namesFor(name).archiveFile}; /${name}-task T-n still shows one)`;
 }
 
-// ../../hooks/core/task.ts
+// ../../engine/core/task.ts
 var DETAILS_MAX = 8e3;
 function detailsTooLong(length) {
   if (length <= DETAILS_MAX) return null;
@@ -53799,7 +53799,7 @@ ${body}` : `${head}${where || " was not saved"}.`;
   return patchTask(b, t.id, { status: "todo", note: `asked more: ${q.slice(0, 280)}`, details: withAsk(t.details.trimEnd(), added), answer: void 0, test_tries: 0, test_output: void 0, merge_main: void 0, timeline: withTimeline(t.timeline, now2, ["asked", `try ${t.attempts}: the owner asked more: ${q}`, { try: Number(t.attempts) || 0 }]) }, now2);
 }
 
-// ../../hooks/core/path-guard.ts
+// ../../engine/core/path-guard.ts
 function editTarget(path2) {
   return typeof path2 === "string" && path2.trim() ? path2.trim() : void 0;
 }
@@ -53939,7 +53939,7 @@ function guardReason(kind, message) {
 }
 var guardFailedText = (name, reason) => `${name} couldn't check this call, so it was refused: ${reason}`;
 
-// ../../hooks/core/git-guard.ts
+// ../../engine/core/git-guard.ts
 var GIT_ALL = `add am annotate apply archimport archive backfill bisect blame branch bugreport bundle cat-file check-attr
 check-ignore check-mailmap check-ref-format checkout checkout--worker checkout-index cherry cherry-pick clean
 clone column commit commit-graph commit-tree config count-objects credential credential-cache
@@ -54404,7 +54404,7 @@ var gitUnreadableText = (what) => `Refused: ${what}. The guard can't read this c
 var GIT_PENDING_TEXT = "Refused: this question was not sent, because your refused git command is already with the owner as a request, and the task waits on that first. Stop now and hand back: say in your report that you wait for the git request, and put this question there too; a new try can ask it once the owner answers.";
 var scoutGitWriteText = (what) => `Refused: ${what} may change the repository, and a scout may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list). You run in the owner's own folder: don't commit, push, merge, reset, switch branches, stash or move any branch or tag. Report what you find instead. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
 
-// ../../hooks/core/git-setup.ts
+// ../../engine/core/git-setup.ts
 function startBranch(current, originHead, branches) {
   const cur2 = String(current ?? "").trim();
   if (cur2) return cur2;
@@ -54542,7 +54542,7 @@ function setupDoneText(o) {
   return `Git is set up: ${steps.join(", ")}. Work merges into ${o.branch}; nothing was pushed and no remote was added.${warn}`;
 }
 
-// ../../hooks/core/review.ts
+// ../../engine/core/review.ts
 var secretFiles = (files) => files.filter(isSecretName);
 var nameList = (files) => `${files.slice(0, 10).map(shownPath).join(", ")}${files.length > 10 ? `, and ${files.length - 10} more` : ""}`;
 var secretsLeftText = (files, where = "still in the task's folder") => `left out ${nameList(files)}: the name looks like a secret, so it was not committed or merged (${shownPath(where)})`;
@@ -54770,7 +54770,7 @@ ${cas.stdout}`)?.[1];
   return { ok: false, reason: "notmerged", detail: `not merged: your files on ${o.target} could not be updated (${gitError(rt)}); ${after}. Fix that, then ${thenDo(action, o.id)}` };
 }
 
-// ../../hooks/core/width.ts
+// ../../engine/core/width.ts
 var chars = (s) => {
   const Seg = Intl.Segmenter;
   return Seg ? Array.from(new Seg(void 0, { granularity: "grapheme" }).segment(s), (x) => x.segment) : Array.from(s);
@@ -54824,7 +54824,7 @@ function wrapLine(l, width = STATS_WIDTH) {
   return [...out, rest];
 }
 
-// ../../hooks/core/setting-notes.ts
+// ../../engine/core/setting-notes.ts
 var UNIT = { test_minutes: " minutes", max_minutes: " minutes", archive_days: " days" };
 function settingAbout(name) {
   const x = settingInfo(name);
@@ -54877,7 +54877,7 @@ function settingWords(name, raw = false) {
   return [settingAbout(name), ...notes].join(" \xB7 ");
 }
 
-// ../../hooks/core/test-timeout.ts
+// ../../engine/core/test-timeout.ts
 function ranOutOfTime(r, thrown) {
   if (thrown !== void 0) return /\bstill running after \d+\s*ms\b|\btimed out after \d+\s*ms\b/i.test(thrown);
   return r.exitCode === 124 && /\btimed out after \d+\s*ms\s*$/i.test(r.stderr);
@@ -54889,7 +54889,7 @@ var timedOutHead = (cmd, min) => `$ ${cmd} (ran out of time after ${min} min; ${
 var timedOutRetryNote = (min, n, max) => `tests ran out of time after ${min} min; a new try will look at them (${n} of ${max}); ${RAISE_TEST_MINUTES}`;
 var MAX_TEST_MINUTES = 120;
 
-// ../../hooks/core/on-off.ts
+// ../../engine/core/on-off.ts
 var openOnStart = (b) => b.open_on_start !== false;
 var bestNotify = (can) => can.sound ? "sound 2" : can.voice ? "voice" : "off";
 var notifyOf = (b, can) => isNotify(b.notify) ? b.notify : can ? bestNotify(can) : "sound 2";
@@ -54951,7 +54951,7 @@ function spokenLine(items) {
   return [spokenDone(done), spokenNeedsYou(needs), bare].filter(Boolean).join(". ");
 }
 
-// ../../hooks/core/settings.ts
+// ../../engine/core/settings.ts
 var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "container", "mode", "enabled"];
 var containerValue = (v) => ["off", "none"].includes(v.trim().toLowerCase()) ? "" : v.trim();
 var containerRefusal = (v) => typeof v === "string" && !/\s/.test(v.trim()) && !v.trim().startsWith("-") ? "" : `container must be a container image name, or "off" (got ${JSON.stringify(v)})`;
@@ -55220,7 +55220,7 @@ function newestFirst(x, y) {
   return (y.created_at || "").localeCompare(x.created_at || "") || idNumber(y.id, 0) - idNumber(x.id, 0);
 }
 
-// ../../hooks/core/commands.ts
+// ../../engine/core/commands.ts
 var SCOUT_EDIT_FIELDS = ["every", "cron", "agents", "model", "prompt", "findings", "projects"];
 var NEW_SCOUT_EVERY = 60;
 var DEF_ACTIONS = ["on", "off", "reset", "remove"];
@@ -55380,7 +55380,7 @@ function needsYouFirst(tasks) {
   return tasks.map((t, i) => [t, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([t]) => t);
 }
 
-// ../../hooks/core/test-output.ts
+// ../../engine/core/test-output.ts
 var retryOrFail = (tries, max) => (tries ?? 0) < max ? "retry" : "fail";
 var TEST_OUTPUT_CHARS = 3e3;
 function onTestFail(t, max = DEFAULT_AUTO_RETRIES) {
@@ -55468,7 +55468,7 @@ function testTail(output, n = TEST_OUTPUT_CHARS) {
   return [...first.startsWith("$ ") ? [first] : [], failedTestsHead(blocks.length), ...kept, end2].join("\n");
 }
 
-// ../../hooks/core/days.ts
+// ../../engine/core/days.ts
 function dayOf(ms3, offsetMin) {
   if (!Number.isFinite(ms3)) return "";
   return new Date(ms3 + offsetMin * 6e4).toISOString().slice(0, 10);
@@ -55562,7 +55562,7 @@ This is an errand, not an investigation: do the work the task asks for (for exam
 // ../../kinds/index.ts
 var BUILT_IN_KIND_TEXTS = { change: change_default2, bug: bug_default, feature: feature_default, refactor: refactor_default, docs: docs_default, investigation: investigation_default2, errand: errand_default };
 
-// ../../hooks/core/kinds.ts
+// ../../engine/core/kinds.ts
 var BUILT_IN_KINDS = [DEFAULT_KIND, "bug", "feature", "refactor", "docs", INVESTIGATION, ERRAND];
 function readKind(name, text3) {
   const n = name.trim().toLowerCase();
@@ -55683,7 +55683,7 @@ var NEW_KIND_TEMPLATE = {
   body: "What the worker does for this task type."
 };
 
-// ../../hooks/core/plan.ts
+// ../../engine/core/plan.ts
 var emptyPlan = () => ({ on: null, added: [] });
 var PLAN_NOTE = "plan mode: nothing starts";
 var inPlan = (p) => p.on === true;
@@ -55694,7 +55694,7 @@ function planAdded(p, id) {
 var planAddText = (id, title) => `plan mode: ${id} ${title} added to the backlog; nothing starts`;
 var planScoutText = (scout) => `plan mode: nothing starts, so scout ${scout} waits; leave plan mode first`;
 
-// ../../hooks/core/cron.ts
+// ../../engine/core/cron.ts
 var MONTHS2 = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 var DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 var DAY_NAMES = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
@@ -55804,7 +55804,7 @@ function cronWords(c) {
   return plain3;
 }
 
-// ../../hooks/core/scouts.ts
+// ../../engine/core/scouts.ts
 var SCOUT_BOARD_TOOLS = ["board", "stats"];
 var SCOUT_LIST_TOOL = "scouts";
 var scoutsAction = (input) => typeof input.action === "string" && input.action.trim() ? input.action.trim().toLowerCase() : "list";
@@ -56186,7 +56186,7 @@ function scoutRunLine(r, tasks, nowMs) {
   return `${when2} \xB7 ${scoutOutcomeText(r.outcome)} \xB7 ${n} \xB7 ${made}`;
 }
 
-// ../../hooks/core/checker.ts
+// ../../engine/core/checker.ts
 var checkerOn = (b) => b?.checker === true;
 var AGENT_DIRS = /* @__PURE__ */ new Set([
   "roles",
@@ -56366,7 +56366,7 @@ function parseCheckerAnswer(answer) {
   return picks.size === 1 ? [...picks][0] : void 0;
 }
 
-// ../../hooks/core/reports.ts
+// ../../engine/core/reports.ts
 var REPORT_MAX_CHARS = 5e4;
 var REPORT_PREVIEW_LINES = 40;
 var reportFile = (dir, id, attempt) => `${dir}/reports/${id}-try-${attempt}.md`;
@@ -56444,7 +56444,7 @@ function reportBlock(report) {
   }
 }
 
-// ../../hooks/core/failure.ts
+// ../../engine/core/failure.ts
 function failedHow(t) {
   const note2 = (t.note ?? "").trim();
   const last = t.runs?.[t.runs.length - 1];
@@ -56642,7 +56642,7 @@ function whyFailed(t) {
   }
 }
 
-// ../../hooks/core/run-tests.ts
+// ../../engine/core/run-tests.ts
 function testsOf(r) {
   const x = r?.tests;
   if (!x || typeof x !== "object") return void 0;
@@ -56681,7 +56681,7 @@ function withRunTests(runs, tests) {
   return [...runs.slice(0, -1), { ...runs.at(-1), tests }];
 }
 
-// ../../hooks/core/search.ts
+// ../../engine/core/search.ts
 var BOARD_STATUSES = ["todo", "doing", "review", "waiting", "failed", "paused", "done", "dropped", "backlog"];
 var searchId = (v) => {
   const m = /^(?:t-?)?(\d+)$/.exec(v);
@@ -56818,7 +56818,7 @@ function waitOrder(tasks, tie) {
   return [...out, ...left];
 }
 
-// ../../hooks/core/health.ts
+// ../../engine/core/health.ts
 var STARVE_AFTER_CHANGES = 3;
 var STARVE_MS = 2 * 60 * 6e4;
 var STARVE_NEWER = 2;
@@ -56984,7 +56984,7 @@ function healthText(found) {
   return [`[symcc health check] Triage needed (an automatic check, not a scout or a worker): found ${found.length === 1 ? "a problem" : `${found.length} problems`}:`, ...found.map((f) => `- ${f.text}. Consider: ${f.consider}.`), "Older tasks first unless the owner said one is urgent; bugs and safety fixes before features. Fix it with the board tools (change after / priority, retry, drop), or ask the owner if it is their call."].join("\n");
 }
 
-// ../../hooks/core/run-now.ts
+// ../../engine/core/run-now.ts
 var canRunNow = (t) => t.status === "todo";
 var RUN_NOW_LABEL = "Run now";
 var RUN_NOW_KEY = "e";
@@ -57015,7 +57015,7 @@ function runNowLine(o) {
 var runNowRefusal = (t) => t.status === "doing" ? `${t.id} is already running` : `${t.id} is ${STATUS_WORD[t.status]}; Run now is only for a task that is to do; retry it or move it to to do first`;
 var runNowPlanText = (id) => `${id} didn't start: plan mode: nothing starts; run it when plan mode ends`;
 
-// ../../hooks/core/details.ts
+// ../../engine/core/details.ts
 var STATE_LABEL = "Now";
 var stateLabelLower = () => STATE_LABEL.toLowerCase();
 var STATUS_MARK = { backlog: "\u25C7", review: "\u25C6", waiting: "?", failed: "\u2717", doing: "\u25B6", paused: "\u2016", todo: "\u25CB", done: "\u2713", dropped: "\u2013" };
@@ -57034,7 +57034,7 @@ function doneHeading(status) {
 }
 var DETAIL_LABEL_WIDTH = "Research: ".length;
 
-// ../../hooks/core/panel.ts
+// ../../engine/core/panel.ts
 var SECTION_LABEL = { needsYou: "NEEDS YOU" };
 function nextScoutText(scouts, nowMs) {
   const running = scouts.find((s) => s.running);
@@ -57128,7 +57128,7 @@ function panelSections(tasks, nowMs, offsetMin) {
   };
 }
 
-// ../../hooks/core/task-actions.ts
+// ../../engine/core/task-actions.ts
 var GROUP_ORDER = ["main", "task", "danger", "page"];
 var MARK_MERGED_FROM = ["failed", "waiting", "paused", "dropped"];
 var canPickRole = (t) => ["todo", "paused", "failed", "backlog"].includes(t.status);
@@ -57202,7 +57202,7 @@ function answerChoices(allow, options) {
   return [];
 }
 
-// ../../hooks/core/driver-notice.ts
+// ../../engine/core/driver-notice.ts
 function agoShort(ms3) {
   const s = Math.floor(Math.max(0, ms3) / 1e3);
   if (s < 5) return "just now";
@@ -57251,7 +57251,7 @@ function fitForm(forms, width = Infinity, before = "") {
 }
 var noticeText = formText;
 
-// ../../hooks/core/board-parts.ts
+// ../../engine/core/board-parts.ts
 var PARTS_DIR = "tasks";
 var PARTS_PER_FILE = 50;
 var STUB_KEYS = ["id", "title", "status", "priority", "after", "kind", "role", "project", "attempts", "branch", "merge_into", "merged", "size", "created_at", "updated_at"];
@@ -57374,7 +57374,7 @@ var shortSizeWarns = (text3) => text3.replace(
 ).replace(/(\S+) is ([\d.]+ MB), close to the 4 MB limit on reading or writing one file; past it symcc can't read it/g, "$1 $2, near the 4 MB limit");
 var tooBigText = (file, bytes, doing = "read") => `${file} is ${mbText(bytes)}, over the 4 MB limit on ${doing === "read" ? "reading" : "writing"} one file, so symcc can't ${doing} it; nothing that needs it works until it is smaller`;
 
-// ../../hooks/core/lead-usage.ts
+// ../../engine/core/lead-usage.ts
 var KEEP_SESSIONS = 1e3;
 function parseLeadUsage(text3) {
   const raw = jsonObj(text3);
@@ -57434,7 +57434,7 @@ function leadDayTotals(days, s) {
   return out;
 }
 
-// ../../hooks/core/scout-usage.ts
+// ../../engine/core/scout-usage.ts
 var num2 = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0;
 var figs = (v) => {
   if (!isObj(v)) return null;
@@ -57494,7 +57494,7 @@ function scoutTotals(usage, s) {
   return out;
 }
 
-// ../../hooks/core/stats.ts
+// ../../engine/core/stats.ts
 var statsUsage = (name = DEFAULT_NAME) => `Use: /${name}-stats, /${name}-stats 7d (the last 7 days) or /${name}-stats T-100..T-130 (an id range); add "full" for every detail, e.g. /${name}-stats full 7d, or "inside" to count only the work inside the days, e.g. /${name}-stats 7d inside`;
 function parseStatsRange(args, name = DEFAULT_NAME) {
   const s = String(args ?? "").trim();
@@ -57987,7 +57987,7 @@ function teamData(team, span, workers2, merged) {
   return { lead, ...lead ? {} : { leadProblem: team.leadProblem ?? "no session logs" }, ...team.leadUnread ? { leadUnread: team.leadUnread } : {}, workers: workers2, scouts: sc, total: sumTokens([lead?.tokens, workers2.tokens, sc.tokens]), merged, ...team.sessionUsd !== void 0 ? { sessionUsd: team.sessionUsd } : {} };
 }
 
-// ../../hooks/core/live-seg.ts
+// ../../engine/core/live-seg.ts
 function marksOf(t) {
   const timeline = Array.isArray(t.timeline) ? t.timeline : [];
   return timeline.length > 0 ? timeline : viewMarks(t) ?? timeline;
@@ -58034,7 +58034,7 @@ var ms = (iso) => {
   return Number.isFinite(n) ? n : void 0;
 };
 
-// ../../hooks/core/live.ts
+// ../../engine/core/live.ts
 var LIVE_STATIONS = ["work", "check", "queue", "tests", "you", "done"];
 var LIVE_AGENT_MARK = "\u2727";
 var LIVE_LEGEND = `${LIVE_AGENT_MARK} = an agent works here (needs an agent slot) \xB7 ${TOKEN_SIGN} = tokens`;
@@ -58520,7 +58520,7 @@ function trainLine(x, depth, width) {
   return [{ text: fitText(lead + x.id, width), tone: "dim" }];
 }
 
-// ../../hooks/core/live-today.ts
+// ../../engine/core/live-today.ts
 var DAY_MS = 864e5;
 function spanOf(range, nowMs, offsetMin) {
   const today = dayOf(nowMs, offsetMin);
@@ -58850,7 +58850,7 @@ function liveTodayLines(v, nowMs, width, offsetMin = localOffset(nowMs), range =
   return [...first, ...todayMoreLines(more, width), ...past.length ? [[]] : [], ...past];
 }
 
-// ../../hooks/core/logo.ts
+// ../../engine/core/logo.ts
 var LOGO_FRAME_MS = 250;
 var SWAY_EVERY_MS = 5 * 6e4;
 var LOGO_AREA = 7;
@@ -58925,7 +58925,7 @@ function pickMove(before, after, isNothing2) {
   return null;
 }
 
-// ../../hooks/core/chat-text.ts
+// ../../engine/core/chat-text.ts
 var CHAT_MAX = 3500;
 var TITLE_MAX = 70;
 var PART_MAX = 600;
@@ -59049,7 +59049,7 @@ function chatTaskText(t, report, nowMs, page = 1) {
   return fitChat(L.join("\n").split("\n"), `say 'more ${t.id}'`, page);
 }
 
-// ../../hooks/core/banner.ts
+// ../../engine/core/banner.ts
 function folderName(path2) {
   return path2.replace(/\/+$/, "").split("/").pop() ?? "";
 }
@@ -59203,7 +59203,7 @@ function boardText(b, nowMs, where, name = DEFAULT_NAME, offsetMin = localOffset
   return [...top, head, ...asks, ...body, ...gone ? [gone] : []].join("\n");
 }
 
-// ../../hooks/core/stats-text.ts
+// ../../engine/core/stats-text.ts
 var row = (label, text3, w = 12) => `  ${label.padEnd(w)} ${text3}`;
 var barRow = (label, w, value, max, total, rest = "") => `  ${label.padEnd(w)} ${bar(value, max).padEnd(BAR_WIDTH)} ${String(value).padStart(4)}${total === null ? "" : ` ${pctText(value, total).padStart(4)}`}${rest ? `  ${rest}` : ""}`;
 var kindsRow = (t, w = 12) => tokenCount(t) ? [row("", fmtTokenKinds(t), w)] : [];
@@ -59369,7 +59369,7 @@ function teamDataLines(d, name = DEFAULT_NAME, full = false) {
   return out;
 }
 
-// ../../hooks/core/live-orgmem.ts
+// ../../engine/core/live-orgmem.ts
 var ORG_MEM_GRID_MAX = 4;
 var GRID_LEAD = "  ";
 var GRID_GAP = "    ";
@@ -59455,7 +59455,7 @@ function liveOrgMem(notes, width) {
   };
 }
 
-// ../../hooks/core/live-branches.ts
+// ../../engine/core/live-branches.ts
 var BRANCH_STATUSES = ["doing", "review", "waiting", "failed", "paused"];
 var BRANCH_COMMITS = 7;
 var BRANCH_ROWS_MAX = 8;
@@ -59594,14 +59594,14 @@ function branchBlock(view, facts, nowMs, width, project) {
   return { head, main: main2, name, commits: shown, step, indent, right: right.trim(), rows };
 }
 
-// ../../hooks/core/test-sets-page.ts
+// ../../engine/core/test-sets-page.ts
 var TEST_SET_FIELD_HELP = {
   name: "a short name for the set",
   when: `file patterns like a task's files, comma-separated: a folder ("site/"), a file ("README.md") or a glob ("src/**/*.ts"); empty: always`,
   commands: `shell commands, one per line or comma-separated, up to ${MAX_TEST_COMMANDS}`
 };
 
-// ../../hooks/core/process-shared.ts
+// ../../engine/core/process-shared.ts
 function processShared(key, isIt, make2) {
   const g = globalThis;
   if (!isIt(g[key])) g[key] = make2();
@@ -59610,7 +59610,7 @@ function processShared(key, isIt, make2) {
 var isSet = (x) => x instanceof Set;
 var isMap = (x) => x instanceof Map;
 
-// ../../hooks/host.ts
+// ../../engine/host.ts
 var ENDED_STATUSES = ["completed", "failed", "killed"];
 function agentState(a) {
   return { ...a, worker: a.kind === "worker", alive: !ENDED_STATUSES.includes(a.status) };
@@ -59717,7 +59717,7 @@ function withWindowsTools(run2, platform = nodePlatform(), now2 = () => Date.now
   };
 }
 
-// ../../hooks/app/state.ts
+// ../../engine/app/state.ts
 var noPanel = {
   readOpened: async () => "",
   updateOpened: async () => void 0,
@@ -59990,7 +59990,7 @@ var hasWorker = (id) => [...workers.values()].some((w) => w.task === id);
 var busyHere = (id) => starting.has(id) || finishing.has(id) || approving.has(id) || hasWorker(id);
 var tmpWarned = /* @__PURE__ */ new Set();
 
-// ../../hooks/core/dam.ts
+// ../../engine/core/dam.ts
 var DAM_ENV = "PLATFORM_HARNESS";
 var DAM_ENV_VALUE = "claude-code";
 var isDamValue = (value) => (value ?? "").trim() === DAM_ENV_VALUE;
@@ -60007,7 +60007,7 @@ var damGuideCore = (name = DEFAULT_NAME) => [
 ].join("\n");
 var notDrivingText = (name = DEFAULT_NAME) => `This window does not drive the board, but you still add, change, drop, approve and answer tasks here as usual; the window that drives runs the workers, scouts and merges. Mention /${name}-drive only when the owner wants this window to run the work itself.`;
 
-// ../../hooks/app/tell.ts
+// ../../engine/app/tell.ts
 var START_LINE_END = " Nothing to do for it.";
 var MEANWHILE_SHOWN = 10;
 function meanwhileText(lines) {
@@ -60100,7 +60100,7 @@ function meanwhileForPrompt() {
 (Happened since your last message; take it into account.)`, back };
 }
 
-// ../../hooks/app/health.ts
+// ../../engine/app/health.ts
 var toldFile = () => path(`${S.N.dir}/health-told.json`);
 async function checkHealth($, b, nowMs = Date.now()) {
   if (!S.driving || !onHere(b)) return;
@@ -60126,7 +60126,7 @@ async function tellLeadWaits($) {
 ${waits.map((t) => `- ${leadWaitWhat(t)}. Consider: ${leadWaitConsider(t)}.`).join("\n")}`);
 }
 
-// ../../hooks/app/starts.ts
+// ../../engine/app/starts.ts
 var StartCancelled = class extends Error {
   cancelled = true;
   constructor(why2 = "it was stopped before it started") {
@@ -60216,7 +60216,7 @@ async function startNow(host, w) {
 var STARTING_NOTE = "worker starting";
 var claimNote = (host) => host.features.startQueue ? QUEUED_NOTE : STARTING_NOTE;
 
-// ../../hooks/app/events.ts
+// ../../engine/app/events.ts
 var EVENTS_MAX_BYTES = 512 * 1024;
 var eventsFile = () => `${S.root}/${S.N.dir}/events.jsonl`;
 var eventsArchiveFile = (d = /* @__PURE__ */ new Date()) => `${S.root}/${S.N.dir}/events-archive-${d.toISOString().replace(/[:.]/g, "-")}.jsonl`;
@@ -60263,7 +60263,7 @@ async function emitTaskEvents(host, events) {
   }
 }
 
-// ../../hooks/core/old-data.ts
+// ../../engine/core/old-data.ts
 var has = (t, k) => {
   const v = t[k];
   return v !== void 0 && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0);
@@ -60823,7 +60823,7 @@ function oldDataRows(i) {
   return rows.filter((r) => r.n > 0);
 }
 
-// ../../hooks/core/doctor.ts
+// ../../engine/core/doctor.ts
 var BACKUP_MARK = ".before-migrate-";
 var branchId = (taskId) => `b-${taskId}`;
 var folderId = (taskId) => `w-${taskId}`;
@@ -60914,7 +60914,7 @@ var mergeNoteText = (name, id) => `A merge is in progress (${mergeWhat(id)}): th
 var mergeRunsText = (name, id) => `${name} doctor doesn't fix anything while a merge is in progress (${mergeWhat(id)}); nothing was changed. Try /${name}-doctor fix again when it is done.`;
 var pruneLines = (out) => out.split("\n").map((l) => l.trim()).filter((l) => /^Removing /.test(l));
 
-// ../../hooks/core/board-name.ts
+// ../../engine/core/board-name.ts
 var ADJECTIVES = [
   "able",
   "bold",
@@ -61130,7 +61130,7 @@ async function pickBoardName(taken, random = Math.random) {
   return name;
 }
 
-// ../../hooks/app/def-files.ts
+// ../../engine/app/def-files.ts
 var defGitWarned = false;
 async function defFiles(host, k, dir, shown, broken) {
   if (!await host.fs.exists(dir).catch(() => false)) return [];
@@ -61274,7 +61274,7 @@ async function manageText(host, k, a) {
   return err || await done(`saved ${noun} ${name} (${file})${copied}`, "edit");
 }
 
-// ../../hooks/app/roles.ts
+// ../../engine/app/roles.ts
 var codeOf = (v) => v === false || /^(false|no)$/i.test(String(v ?? "").trim()) ? false : v === true || /^(true|yes)$/i.test(String(v ?? "").trim()) ? true : void 0;
 var listOf = (v) => Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : typeof v === "string" ? v.split(",").map((x) => x.trim()).filter(Boolean) : void 0;
 var ROLES = {
@@ -61361,7 +61361,7 @@ function resetRoleView() {
   roleView.prompt = "";
 }
 
-// ../../hooks/process/claude-runner.ts
+// ../../engine/process/claude-runner.ts
 function editRule(file) {
   const abs = file.startsWith("/");
   const f = abs ? file.replace(/^\/+/, "/") : file.replace(/^\.\//, "");
@@ -61456,7 +61456,7 @@ function claudeRunner(sys, o = {}) {
   };
 }
 
-// ../../hooks/process/container-runner.ts
+// ../../engine/process/container-runner.ts
 var CONTAINER_LABEL = "symcc.root";
 var SESSION_LABEL = "symcc.session";
 var CONTAINER_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"];
@@ -61618,7 +61618,7 @@ Note: these named paths are not available in your container (a folder that holds
   };
 }
 
-// ../../hooks/app/slow-log.ts
+// ../../engine/app/slow-log.ts
 var SLOW_MS = 200;
 var LAG_BEAT_MS = 250;
 var LAG_LATE_MS = 1e3;
@@ -61669,7 +61669,7 @@ function startLagTimer(host) {
   });
 }
 
-// ../../hooks/app/merge-line.ts
+// ../../engine/app/merge-line.ts
 var MERGE_LINE_POLL_MS = 2e3;
 var REDATE_MS = 6e4;
 var local = [];
@@ -61820,7 +61820,7 @@ async function inMergeLine($, task, run2, o = {}) {
   }
 }
 
-// ../../hooks/core/evidence.ts
+// ../../engine/core/evidence.ts
 var REASON_MAX = 120;
 var WHAT_MAX = 60;
 var FILES_MAX = 20;
@@ -61852,7 +61852,7 @@ function problemCount(report) {
 }
 var cleanFiles2 = (files) => files.slice(0, FILES_MAX).map((f) => cleanBit(f, WHAT_MAX * 2));
 
-// ../../hooks/app/evidence.ts
+// ../../engine/app/evidence.ts
 var pending2 = Promise.resolve();
 var evidenceFile = () => `${S.root}/${S.N.dir}/evidence.jsonl`;
 var EVIDENCE_MAX_BYTES = 2 * 1024 * 1024;
@@ -61902,7 +61902,7 @@ function logQueue(host, task, n, r) {
   });
 }
 
-// ../../hooks/core/passed-trees.ts
+// ../../engine/core/passed-trees.ts
 var PASSED_TREES_FILE = "passed-trees.json";
 var PASSED_TREES_MAX = 200;
 var isTreeId = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(s);
@@ -61929,7 +61929,7 @@ function addPassedTree(list2, tree, commands, at3) {
 var passedTreesText = (list2) => JSON.stringify({ passed: list2 }) + "\n";
 var testsSkippedText = (tree) => `tests: this exact code already passed (tree ${tree.slice(0, 7)}); not run again`;
 
-// ../../hooks/app/review.ts
+// ../../engine/app/review.ts
 var AGAIN_MAX = 2;
 var MOVED_AGAIN = "main moved by hand; testing again";
 var RELOAD_AGAIN = "tests cut off by a reload; testing again";
@@ -62344,7 +62344,7 @@ async function recordCommits($, id, made, merged, size) {
   }
 }
 
-// ../../hooks/app/prompt-values.ts
+// ../../engine/app/prompt-values.ts
 var sharedValues = (t, dir) => ({
   name: S.N.name,
   task_id: t.id,
@@ -62356,7 +62356,7 @@ var sharedValues = (t, dir) => ({
   kind: kindSection(kindOf(t), S.kinds),
   kind_name: kindOf(t),
   role_name: roleOf(t),
-  // How a worker asks the owner and what a refused edit means (see hooks/app/ask.ts).
+  // How a worker asks the owner and what a refused edit means (see engine/app/ask.ts).
   ask: ASK_LINE(toolName(ASK_TOOL)),
   // T-936: the ask_owner tool's name, for the "what changed since" section's check-first rule
   ask_tool: toolName(ASK_TOOL),
@@ -62396,7 +62396,7 @@ var changeValues = (t, b, dir) => ({
   test_command: workerTestText(S.N.name, testSetsOf(b, t))
 });
 
-// ../../hooks/app/org-mem.ts
+// ../../engine/app/org-mem.ts
 async function readGuide(host) {
   try {
     return await host.fs.read(path(orgMemFile(S.N.dir)));
@@ -62540,7 +62540,7 @@ async function deleteOrgMem(host, n, expect, key) {
   }).catch((err) => ({ ok: false, text: `Couldn't delete note ${n}: ${err?.message ?? err}` }));
 }
 
-// ../../hooks/app/debrief.ts
+// ../../engine/app/debrief.ts
 var debriefs = /* @__PURE__ */ new Map();
 var learnedAsk = (host) => host.agents.followUp ? "" : LEARNED_ASK;
 function startDebrief(host, agentId, task, attempts, report = "") {
@@ -62605,7 +62605,7 @@ async function applyDebrief(host, agentId, d, run2) {
   if (late.length) tellLead(host, suggestedText(d.task, late, toolName("orgmem")));
 }
 
-// ../../hooks/app/checker.ts
+// ../../engine/app/checker.ts
 var STOPPED_AGAIN = "it was stopped; a new checker starts";
 var checkerName = (name, id) => agentSafeName(`${name}-${id}-checker`);
 async function runChecker($, t, b, dir, stop = () => void 0, tryLater) {
@@ -62826,7 +62826,7 @@ async function haltCheckersOf($, why2, which) {
   }
 }
 
-// ../../hooks/app/voice.ts
+// ../../engine/app/voice.ts
 var WIN_TEXT_VAR = "SYMCC_NOTIFY_TEXT";
 var PS = ["powershell", "-NoProfile", "-NonInteractive", "-Command"];
 var WIN_SPEAK = `Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak($env:${WIN_TEXT_VAR})`;
@@ -63050,7 +63050,7 @@ async function playSample(host, set) {
   return null;
 }
 
-// ../../hooks/app/questions.ts
+// ../../engine/app/questions.ts
 var REST_ON_BOARD = "the rest on the board";
 var popup = () => S.chat ? "" : S.W.askPopup;
 var FORM_TOOL = "question";
@@ -63119,7 +63119,7 @@ function boardAnswered(id, answer, tell = () => {
 }
 var BOARD_ANSWER_MS = 10 * 60 * 1e3;
 
-// ../../hooks/app/limits.ts
+// ../../engine/app/limits.ts
 async function stoppedBySymcc(host, agentId, end2) {
   if (end2.reason !== "error" && end2.reason !== "aborted") return false;
   if (stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId)) return true;
@@ -63241,7 +63241,7 @@ function sameTry(cur2, was, agentId) {
   return cur2.status === "doing" && workerIdOf(cur2) === workerIdOf(was) && (agentId === void 0 || (workerIdOf(cur2) ?? agentId) === agentId) && (cur2.runs?.length ?? 0) === (was.runs?.length ?? 0) && cur2.runs?.[cur2.runs.length - 1]?.started === was.runs?.[was.runs.length - 1]?.started;
 }
 
-// ../../hooks/app/finish.ts
+// ../../engine/app/finish.ts
 async function waitIfBranchGone(host, b, t, when2) {
   if (projectGone(t)) return false;
   const into = intoOf(t);
@@ -63742,7 +63742,7 @@ async function endInvestigation(host, t, keepNote, handBackFrom) {
   return `${t.id} done: the answer was read; nothing was merged. Added ${added.id} "${added.title}": it writes ${added.files[0]} from the answer and merges as usual${kept ? `.${kept}` : ""}`;
 }
 
-// ../../hooks/app/worktree.ts
+// ../../engine/app/worktree.ts
 var PLAIN_MARKER = ".symcc-plain";
 var madeAsPlain = async ($, dir) => !await $.fs.exists(`${dir}/.git`) && await $.fs.exists(`${dir}/${PLAIN_MARKER}`);
 var unmarkedText = (id) => `${id}'s folder has no .git and wasn't made as a plain folder; left as it is`;
@@ -64023,7 +64023,7 @@ async function cleanupMerged($, b) {
   }
 }
 
-// ../../hooks/app/kinds.ts
+// ../../engine/app/kinds.ts
 var workflowArg = (a) => {
   if (a.workflow === void 0 || a.workflow === "") return void 0;
   return isWorkflowName(a.workflow) ? a.workflow : `Nothing changed: bad workflow ${JSON.stringify(a.workflow)}; the workflows are: ${WORKFLOW_NAMES.join(", ")}`;
@@ -64090,7 +64090,7 @@ function resetKindView() {
   kindView.naming = null;
 }
 
-// ../../hooks/app/cleanup.ts
+// ../../engine/app/cleanup.ts
 var LIVE = /* @__PURE__ */ new Set(["pending", "running", "waiting"]);
 async function stopOrphans(host, leadNow) {
   const leftovers = await host.agents.stopLeftovers?.().catch(() => []) ?? [];
@@ -64257,7 +64257,7 @@ async function answerOvertime(host, id, answer) {
   return `${t.id} has ${pick2.add} more minutes: its limit is now ${out} min, and its worker goes on.`;
 }
 
-// ../../hooks/app/workers.ts
+// ../../engine/app/workers.ts
 var WORKER_PROMPT = (t, b, dir, role, guide = "", learned = "", commits = [], since2 = null) => {
   const kind = workPromptOf(workflowOf(t)) === "investigation" ? "investigation" : "change";
   const values = { ...kind === "investigation" ? investigationValues(t, dir) : changeValues(t, b, dir), learned };
@@ -64741,7 +64741,7 @@ function unclaimQueued(b, me, live, at3, keep = []) {
   return { ...b, tasks: b.tasks.map((t) => queuedNeverStarted(t) && ownedHere(t, me, live) && !keep.includes(t.id) ? unclaimed(t, at3) : t) };
 }
 
-// ../../hooks/app/git.ts
+// ../../engine/app/git.ts
 var asSymcc = () => ["-c", `user.name=${S.N.author.name}`, "-c", `user.email=${S.N.author.email}`];
 async function git($, args, cwd = S.root, timeoutMs = 12e4) {
   return $.run(["git", ...args], { cwd, timeoutMs });
@@ -65012,7 +65012,7 @@ async function setupGit($, who) {
 var ownerSetGitText = (branch, sha, out) => `The owner set up git here (branch ${branch}${sha ? `, first commit ${sha}` : ""}): ${out} Tasks can start now; don't ask the owner about git again.`;
 var gitFoundText = () => "Git is ready here now: this folder is a git repo with commits (the owner set it up, or a check found it). Tasks can start now; don't ask the owner about git again.";
 
-// ../../hooks/app/board-name.ts
+// ../../engine/app/board-name.ts
 var useFriendly = (friendly) => {
   if (S.N.friendly !== friendly) {
     S.N = namesFor(S.N.name, friendly);
@@ -65068,7 +65068,7 @@ async function renameIfOld(host, t, repo) {
   return r?.exitCode === 0 ? next : old;
 }
 
-// ../../hooks/app/migrate-data.ts
+// ../../engine/app/migrate-data.ts
 var jsonOf = (text3) => {
   try {
     return JSON.parse(text3 ?? "");
@@ -65363,7 +65363,7 @@ async function migrateData(host, reuseBackup, nameIt = false) {
   return { failed: "", done, backup };
 }
 
-// ../../hooks/app/archive.ts
+// ../../engine/app/archive.ts
 var MOST_ARCHIVE_FILES = 1e3;
 async function archiveFiles(host, root = S.root) {
   const base = root ? `${root}/${S.N.archiveFile}` : path(S.N.archiveFile);
@@ -65527,7 +65527,7 @@ async function bringBackArchived(host, id) {
   return `${t.id} brought back from the archive and queued`;
 }
 
-// ../../hooks/app/scouts.ts
+// ../../engine/app/scouts.ts
 var unreadableScouts = [];
 var unreadableScoutsText = () => unreadableScouts.map((f) => `${f}: can't be read, skipped (fix or remove ${S.N.scouts}/${f})`).join("\n");
 var toldProjects = /* @__PURE__ */ new Set();
@@ -65955,7 +65955,7 @@ async function runScoutNow(host, name) {
   return `scout ${s.name} is starting`;
 }
 
-// ../../hooks/app/projects.ts
+// ../../engine/app/projects.ts
 var expand = (p) => {
   const t = p.trim();
   const home = S.home.replace(/\/+$/, "");
@@ -66048,7 +66048,7 @@ async function removeProject($, name) {
   return { text: `project ${name} removed` };
 }
 
-// ../../hooks/app/board-mode.ts
+// ../../engine/app/board-mode.ts
 async function haltWorkers(host, why2, which = () => true, then) {
   const queued = [];
   for (const [agentId, w] of [...workers]) {
@@ -66190,7 +66190,7 @@ async function stopForQuit(host, why2) {
   return ids;
 }
 
-// ../../hooks/app/tool-args.ts
+// ../../engine/app/tool-args.ts
 var str = (v) => typeof v === "string" ? v : void 0;
 var list = (v) => Array.isArray(v) ? v.map(String) : void 0;
 function fixArgs(schema, input) {
@@ -66224,7 +66224,7 @@ async function taskOrThrow($, id) {
   return t;
 }
 
-// ../../hooks/app/settings-save.ts
+// ../../engine/app/settings-save.ts
 var SOUND_SET_GONE = 'there is no sound_set setting any more: use notify "sound 1" to "sound 7"';
 function unknownSetting(a) {
   const unknown = Object.keys(a).filter((k) => a[k] !== void 0 && k.startsWith("test_") && !SETTING_NAMES.includes(k));
@@ -66306,7 +66306,7 @@ async function ownerSettings($, a, where) {
   return text3;
 }
 
-// ../../hooks/app/test-sets.ts
+// ../../engine/app/test-sets.ts
 var testSetsView = {
   list: false,
   open: null,
@@ -66331,7 +66331,7 @@ function resetTestSetsView() {
   clearTestSetsBoxes();
 }
 
-// ../../hooks/app/open.ts
+// ../../engine/app/open.ts
 async function resetPane($, which, task = "") {
   await updateOpened($, () => task);
   if (!which) return;
@@ -66358,7 +66358,7 @@ async function openPane($, o = {}) {
 }
 var paneArgs = (focus) => ({ id: S.N.pane, title: boardTitle(S.root, S.N.name, S.version, S.N.friendly), ...focus ? { focus: true, closeOnEscape: true } : {} });
 
-// ../../hooks/app/logo.ts
+// ../../engine/app/logo.ts
 var logo = {
   play: null,
   /** frame time now: ticks of the frame timer times LOGO_FRAME_MS (the timer, not the wall clock, moves the frames) */
@@ -66414,13 +66414,13 @@ async function logoIdle(host) {
   await playLogo(host, "sway", await readView(host));
 }
 
-// ../../hooks/core/task-branch.ts
+// ../../engine/core/task-branch.ts
 var TASK_BRANCH_MAIN = 40;
 var TASK_BRANCH_COMMITS = 100;
 var SHA = 7;
 var OWN_GAP = SHA + 2;
 
-// ../../hooks/app/branches.ts
+// ../../engine/app/branches.ts
 var BRANCH_CACHE_MS = 3e4;
 var GIT_MS = 15e3;
 var cache = { facts: void 0, key: "", readAt: -Infinity, running: false };
@@ -66676,7 +66676,7 @@ function taskBranchesView(host, b, nowMs = Date.now()) {
   return { facts, done: [done] };
 }
 
-// ../../hooks/app/lead.ts
+// ../../engine/app/lead.ts
 async function writeLead(host, text3) {
   await safeWrite(host, path(S.N.leadFile), text3, S.N.leadFile);
 }
@@ -67073,7 +67073,7 @@ function refreshStatus(host) {
   if (statusText && host.features.band) host.ui.status(statusText());
 }
 
-// ../../hooks/core/events.ts
+// ../../engine/core/events.ts
 function savedPhase(t, nowMs) {
   const marked = t.live?.checking?.at ? Date.parse(t.live?.checking.at) : NaN;
   return taskPhase(t, Number.isFinite(marked) ? marked : nowMs);
@@ -67225,7 +67225,7 @@ function withTransitionTimeline(before, after, events, nowMs) {
   };
 }
 
-// ../../hooks/app/store.ts
+// ../../engine/app/store.ts
 var now = () => (/* @__PURE__ */ new Date()).toISOString();
 var startingText = () => `${S.N.name} is still starting, try again in a moment`;
 var path = (rel) => {
@@ -67770,7 +67770,7 @@ function locked(host, fn, defer) {
   return run2;
 }
 
-// ../../hooks/app/lead-usage-file.ts
+// ../../engine/app/lead-usage-file.ts
 var leadUsageFile = () => path(`${S.N.dir}/lead-usage.json`);
 async function recordLeadUsage(host, range, nowMs) {
   const file = leadUsageFile();
@@ -67784,7 +67784,7 @@ async function recordLeadUsage(host, range, nowMs) {
   return { usage, file: parseLeadUsage(next ?? text3) };
 }
 
-// ../../hooks/app/scout-edit.ts
+// ../../engine/app/scout-edit.ts
 async function readScoutFile(host, scout) {
   const rel = safeScoutFile(scout, S.N.name);
   if (rel === null) return null;
@@ -67864,13 +67864,13 @@ async function leadScouts(host, a) {
   return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every, cron)}${agents ? `, agents ${agents}` : ""}${model ? `, model ${model}` : ""}${findings ? `, findings \u2192 ${findings}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
 }
 
-// ../../hooks/core/task-sections.ts
+// ../../engine/core/task-sections.ts
 function checkerReportOf(t, tryNo2) {
   const e = t.timeline.findLast((h) => h.report && h.try === tryNo2 && (h.kind === "checker-ok" || h.kind === "checker-problems"));
   return e?.report ? { try: tryNo2, file: e.report, agent: e.agent ?? "", ok: e.kind === "checker-ok" } : null;
 }
 
-// ../../hooks/core/page-header.ts
+// ../../engine/core/page-header.ts
 var dot = () => ({ text: " \xB7 ", color: "inactive" });
 function sizeSegs(t) {
   const z = t.size;
@@ -67881,7 +67881,7 @@ function sizeSegs(t) {
 }
 var EDIT_WORD = "Edit ".trim();
 
-// ../../hooks/core/stats-html.ts
+// ../../engine/core/stats-html.ts
 var escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var E = escapeHtml;
 var STATE_COLOUR = { done: "var(--green)", dropped: "var(--grey)", doing: "var(--blue)", todo: "var(--slate)", review: "var(--purple)", waiting: "var(--amber)", paused: "var(--orange)", failed: "var(--red)", backlog: "var(--grey)" };
@@ -68061,7 +68061,7 @@ function openCommands(file, platform) {
   return [mac, linux, win];
 }
 
-// ../../hooks/core/board-html.ts
+// ../../engine/core/board-html.ts
 var TODO_MAX = 300;
 var CSS2 = `:root{--bg:#f6f7fa;--fg:#1c2230;--muted:#667085;--card:#fff;--line:#dfe3ea;--amber:#b25e00;--red:#c0262d;--blue:#1f5fbf;--green:#1a7f42;--purple:#7a3fc0}
 @media (prefers-color-scheme:dark){:root{--bg:#12151c;--fg:#e6e9f0;--muted:#98a0b3;--card:#1b2029;--line:#2b3240;--amber:#f0a040;--red:#ff7b80;--blue:#6aa5ff;--green:#4cc27a;--purple:#b98cff}}
@@ -68105,7 +68105,7 @@ function boardHtml(view, project, nowMs, offsetMin = localOffset(nowMs)) {
 `;
 }
 
-// ../../hooks/app/doctor.ts
+// ../../engine/app/doctor.ts
 async function mergeRuns(host, b) {
   const nowMs = Date.now();
   const t = b?.tasks.find((x) => finishingNow(x, nowMs) || !!checkStepNow(x, nowMs));
@@ -68423,7 +68423,7 @@ ${list2}`;
   return fixedText(done, S.N.name, gone);
 }
 
-// ../../hooks/app/changes.ts
+// ../../engine/app/changes.ts
 var diffRange = (target, t) => `${target}...${taskBranch(t)}`;
 function gitDiff($, target, t, opts, file = "") {
   if (projectGone(t)) return Promise.reject(new Error(projectGone(t)));
@@ -68531,7 +68531,7 @@ async function mergedDiff($, t, file = "") {
   return r && r.exitCode === 0 ? String(r.stdout ?? "") : DIFF_GONE;
 }
 
-// ../../hooks/app/approve.ts
+// ../../engine/app/approve.ts
 async function approve(host, id, keepNote = false) {
   if (!approving.has(id)) outcomes.set(id, "failed");
   const b = await load(host);
@@ -68688,7 +68688,7 @@ ${r.testOutput}`);
   }
 }
 
-// ../../hooks/app/merged.ts
+// ../../engine/app/merged.ts
 var OWN_COMMITS_MAX = 50;
 async function ownCommits($, cwd, id, tip) {
   const r = await git($, ["log", `-n${OWN_COMMITS_MAX}`, "--format=%H%x1f%B%x1e", "-F", `--grep=${trailerPrefix(S.N.name)}-Task: ${id}`, tip], cwd);
@@ -68776,7 +68776,7 @@ async function markMerged($, id, by) {
   return `${t.id} done: its work is already in ${into} (${shortSha(found.sha)}), merged outside the board; nothing was merged or tested${wasDoing ? "; its worker was stopped" : ""}${kept}`;
 }
 
-// ../../hooks/core/task-list.ts
+// ../../engine/core/task-list.ts
 var NO_OPEN_TASKS = "No open tasks.";
 var tasksHint = (name = DEFAULT_NAME) => `/${name} opens the board \xB7 /${name}-task T-n opens one task`;
 function tasksCounts(b, nowMs, offsetMin = localOffset(nowMs)) {
@@ -68834,7 +68834,7 @@ function tasksListText(b, nowMs, name = DEFAULT_NAME, width = 80, offsetMin = lo
   return out.join("\n");
 }
 
-// ../../hooks/core/live-text.ts
+// ../../engine/core/live-text.ts
 var statusHint = (name = DEFAULT_NAME) => `/${name} opens the board \xB7 /${name} tasks lists the tasks`;
 var tryText = (n) => n > 1 ? ` \u21BA${n}` : "";
 function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width = 80, offsetMin = localOffset(nowMs)) {
@@ -68890,7 +68890,7 @@ function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width = 80, off
   return out.join("\n");
 }
 
-// ../../hooks/app/move.ts
+// ../../engine/app/move.ts
 var STAGES2 = ["work", "check", "tests", "review"];
 var NOT_TESTED = "not tested yet: moved to review by the lead";
 var MOVABLE = ["todo", "doing", "failed", "waiting", "review"];
@@ -68956,7 +68956,7 @@ async function moveStage($, id, word2) {
   return `${t.id} moved to check: a fresh checker starts on its branch (no new worker try)`;
 }
 
-// ../../hooks/app/change-tool.ts
+// ../../engine/app/change-tool.ts
 var leadLine = (l, board = false) => l[0] === "answer" ? board ? [l[0], l[1], { ...l[2], from: "board" }] : l : [l[0], l[1], { ...l[2], by: "lead" }];
 var boardAnswering = /* @__PURE__ */ new Set();
 var askedLead = (t) => !!t.ask?.for_lead && !boardAnswering.has(t.id);
@@ -69235,7 +69235,7 @@ async function dropTool($, id, a) {
   return checking ? `${t.id} dropped; ${CHECKING_TEXT(t.id)}, so that stops before the merge (if the merge already happened, it stays done)` : `${t.id} dropped`;
 }
 
-// ../../hooks/app/manual.ts
+// ../../engine/app/manual.ts
 var MANUAL = (features = ALL_FEATURES) => ({
   overview: `${S.N.name} turns this session into a small team.
   \u2022 The board (${S.N.dir}/board.json) holds the tasks. You and the lead manage it by talking.
@@ -69587,7 +69587,7 @@ Talk like a team lead about the board. News first: the first line says what happ
 - A worker's or checker's report: at most 3 short bullets of what matters to the owner (what changed for them, any limit or risk), not its file list.
 - Longer explanations (the owner asks how, why, WDYT): plain English, short sentences, a table or a sketch when it helps.`;
 
-// ../../hooks/app/task-tools.ts
+// ../../engine/app/task-tools.ts
 async function retryTool($, id) {
   const t = await taskOrThrow($, id);
   if (t.status === "doing") return `${t.id} is already running`;
@@ -69705,7 +69705,7 @@ async function runNowTool($, id, anyway) {
   ].join("");
 }
 
-// ../../hooks/app/tools.ts
+// ../../engine/app/tools.ts
 var TOPIC_RULES = "reuse an existing topic when it fits (a new one only when nothing fits); keep about 6-10 topics; split a topic past ~15 notes, and merge one with only 1-2 notes into a close one; a topic disappears when its last note goes.";
 var sameJson = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 var ADD_AGAIN_MS = 5 * 6e4;
@@ -70018,7 +70018,7 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
   throw new Error(`unknown tool ${name}`);
 }
 
-// ../../hooks/app/answer.ts
+// ../../engine/app/answer.ts
 var ANSWER_COMMAND = () => ({ name: `${S.N.name}-answer`, description: `Answer a waiting task or a question for you: /${S.N.name}-answer T-5 <answer> (what the board panel sends)` });
 async function answerCommand(host, _command, args) {
   const say = (text4) => ({ text: S.N.toast(text4), isTextDisplayOnly: true });
@@ -70061,7 +70061,7 @@ async function answerTaskNow(host, id, text3) {
   return result;
 }
 
-// ../../hooks/app/ask.ts
+// ../../engine/app/ask.ts
 var gitWrite = ($, command, who) => timedSync($, "gitWriteIn", () => gitWriteIn(command, who));
 function recordOnTry($, w, attempts, patch) {
   return change($, (b) => {
@@ -70282,14 +70282,14 @@ function hookFailed($, hook, failure2, outcome) {
   return reason;
 }
 
-// ../../hooks/app/dam.ts
+// ../../engine/app/dam.ts
 var harness = false;
 async function isDamSession(host) {
   harness = isDamValue(await host.env(DAM_ENV).catch(() => void 0));
   return harness && isDamChatExe(await host.env(DAM_EXE_ENV).catch(() => void 0));
 }
 
-// ../../hooks/core/search-parts.ts
+// ../../engine/core/search-parts.ts
 function searchParts() {
   const texts = /* @__PURE__ */ new Map();
   const reads = { files: 0 };
@@ -70322,13 +70322,13 @@ function searchParts() {
   };
 }
 
-// ../../hooks/app/search-parts.ts
+// ../../engine/app/search-parts.ts
 var cache2 = searchParts();
 var searchReads = cache2.reads;
 var searchMore = cache2.more;
 var forgetSearchParts = cache2.forget;
 
-// ../../hooks/app/watch.ts
+// ../../engine/app/watch.ts
 async function retryFileWaits(host) {
   const b = await load(host);
   if (modeOf(b) === "paused") return;
@@ -70498,7 +70498,7 @@ async function check(host) {
   await pump(host);
 }
 
-// ../../hooks/core/digest.ts
+// ../../engine/core/digest.ts
 var DIGEST_EVERY_MS = 2 * 36e5;
 var DIGEST_STUCK_MS = 3 * 36e5;
 var ENDED = ["done", "dropped"];
@@ -70544,7 +70544,7 @@ function digestText(tasks, sinceMs, nowMs, seen2 = /* @__PURE__ */ new Map()) {
 ${lines.map((l) => `- ${l}`).join("\n")}` : null;
 }
 
-// ../../hooks/app/digest.ts
+// ../../engine/app/digest.ts
 var seen = /* @__PURE__ */ new Map();
 async function digestTick(host, nowMs = Date.now()) {
   if (!S.enabledNow || !S.driving || S.fresh || S.guardOnly) return false;
@@ -70563,7 +70563,7 @@ async function digestTick(host, nowMs = Date.now()) {
   return true;
 }
 
-// ../../hooks/process/record.ts
+// ../../engine/process/record.ts
 var PROCESSES_FILE = "processes.json";
 function parseEntries(text3) {
   if (!text3) return [];
@@ -70597,7 +70597,7 @@ function recordEditor(r) {
 }
 var taskInName = (name) => /\bT-\d+\b/.exec(name)?.[0];
 
-// ../../hooks/process/agents.ts
+// ../../engine/process/agents.ts
 var withBasePrompt = (a) => {
   const tool = (t) => SYMCC_WORDS.tool(DEFAULT_NAME, t);
   const web = a.tools?.includes("web") === true;
@@ -70732,7 +70732,7 @@ function processAgents(runner, onEnd, o) {
   }
 }
 
-// ../../hooks/process/host-system.ts
+// ../../engine/process/host-system.ts
 var RUN_LIMIT_MS = 24 * 3600 * 1e3;
 var ANSWER_MS = 1e4;
 var SCRIPT = 'echo $$ > "$1"; f=$2; shift 2; if [ -n "$f" ]; then exec "$@" < "$f"; else exec "$@" < /dev/null; fi';
@@ -70838,7 +70838,7 @@ function hostProcessSystem(host, dir) {
   };
 }
 
-// ../../hooks/app/update-check.ts
+// ../../engine/app/update-check.ts
 var PLUGIN_URL = "https://raw.githubusercontent.com/kourgeorge/symcc/main/.claude-plugin/marketplace.json";
 var TIMEOUT_MS = 5e3;
 var minorOf = (v) => {
@@ -70940,7 +70940,7 @@ ${r.stderr}`);
   return out.join("\n");
 }
 
-// ../../hooks/app/slash-commands.ts
+// ../../engine/app/slash-commands.ts
 var BOARD_OPENED = "Board opened: \u2191\u2193 to move, Enter to open, f to search, t tasks, s scouts, c settings.";
 var boardOpened = () => S.W.backToBoard ? `${BOARD_OPENED} (${S.W.backToBoard} goes back to it.)` : BOARD_OPENED;
 function COMMANDS(features = ALL_FEATURES) {
@@ -71183,7 +71183,7 @@ ${taskText(old, false, b.tasks, void 0, b.archived_done)}`);
   return null;
 }
 
-// ../../hooks/app/symcc.ts
+// ../../engine/app/symcc.ts
 async function leadGuideText(host) {
   if (!await findRoot(host)) return void 0;
   if (S.guardOnly) return void 0;
@@ -71276,7 +71276,7 @@ function agentFinished(host, agentId, run2) {
   else if (agentId) void lateHandBack(host, agentId).then((ok) => ok ? workerFinished(host, agentId, answer, end2, tokens, cost) : stoppedHandBack(host, agentId, tokens, cost)).catch(() => void 0);
 }
 
-// ../../hooks/app/container-agents.ts
+// ../../engine/app/container-agents.ts
 var NO_LOGIN_TEXT = "container is set, but no CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is set: run claude setup-token and set it, or clear the container setting";
 var NO_PROGRAM_TEXT = "container is set, but neither podman nor docker runs here: start one, or clear the container setting";
 var ID_START = "container-";
@@ -71408,7 +71408,7 @@ async function stopContainerAgents() {
   await inst.settle(() => inst.runner.cleanup?.()).catch(() => void 0);
 }
 
-// ../../hooks/app/session-start.ts
+// ../../engine/app/session-start.ts
 var starts = 0;
 function sessionStarting() {
   S.startupDone = false;
@@ -71573,7 +71573,7 @@ async function sessionEnd(host) {
   if (!S.guardOnly) await releaseLead(host);
 }
 
-// ../../hooks/core/view-slim.ts
+// ../../engine/core/view-slim.ts
 var VIEW_MAX_CHARS = 4 * 1024 * 1024;
 var VIEW_TARGET_CHARS = Math.floor(VIEW_MAX_CHARS * 0.7);
 
@@ -73351,7 +73351,7 @@ async function sandboxFor(folder2, branch, o = {}) {
 import { homedir as homedir3 } from "node:os";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 
-// ../../hooks/copilot/guard.ts
+// ../../hosts/copilot/guard.ts
 var READ_ONLY_TOOLS = /* @__PURE__ */ new Set([
   "view",
   "grep",
@@ -73502,7 +73502,7 @@ async function preToolUse(host, dir, agentId, input, kindOf3) {
   }
 }
 
-// ../../hooks/opencode/guard.ts
+// ../../hosts/opencode/guard.ts
 import { realpath as realpath3 } from "node:fs/promises";
 async function realPathOf2(p) {
   try {

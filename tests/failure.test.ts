@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { SymccTask } from '../types'
-import { whyFailed, failedHow, failingLines, failCount, testTail, failBlocks, failedTestsHead, TEST_OUTPUT_CHARS, FAIL_BLOCK_CHARS, FAIL_ERROR_LINES, errorLines, firstProblem, failNext, failAsks, rowExtra, boardText, emptyBoard, fitRow, outOfScopeText, outOfTimeNote, checkerOutput, FAIL_LINES_SHOWN, FAIL_LINES_CHARS, moreFailingLine, testOutputHeading, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, type BoardTask } from '../hooks/board'
+import { whyFailed, failedHow, failingLines, failCount, testTail, failBlocks, failedTestsHead, TEST_OUTPUT_CHARS, FAIL_BLOCK_CHARS, FAIL_ERROR_LINES, errorLines, firstProblem, failNext, failAsks, rowExtra, boardText, emptyBoard, fitRow, outOfScopeText, outOfTimeNote, checkerOutput, FAIL_LINES_SHOWN, FAIL_LINES_CHARS, moreFailingLine, testOutputHeading, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, type BoardTask } from '../engine/board'
 import { hist } from './timeline-fixture'
 
 const T = '2026-11-18T10:00:00.000Z'
@@ -187,7 +187,7 @@ test('kept test output: a huge error is cut to its first lines, and past the roo
 })
 
 test('kept test output: 400 failing tests stay under a fixed size, with "… and N more failing tests" and the right total', () => {
-  const many = Array.from({ length: 400 }, (_, i) => ({ at: Math.floor(i * 2.2), name: `a shared helper broke test number ${i} of the board panel`, error: [`Error: helper threw on call ${i}`, '  at helper (hooks/core/x.ts:1:1)'] }))
+  const many = Array.from({ length: 400 }, (_, i) => ({ at: Math.floor(i * 2.2), name: `a shared helper broke test number ${i} of the board panel`, error: [`Error: helper threw on call ${i}`, '  at helper (engine/core/x.ts:1:1)'] }))
   const full = runnerOutput(many)
   const kept = testTail(full)
   expect(kept.length).toBeLessThan(FAIL_BLOCK_CHARS + TEST_OUTPUT_CHARS + FAIL_LINES_CHARS)
@@ -285,12 +285,15 @@ test("the checker's first problem is taken from its list of problems, not its op
   const t395 = [
     'I found one real problem in T-395. The tests (934 pass, 0 fail) and the typecheck both pass, and nothing else I tried broke.', '',
     'What I checked:', '- **Tests and typecheck:** I ran `claude plugin test .`.', '', 'Problem:',
-    'hooks/core/settings.ts:197-198 — `archive_days` set to 0 means "never archive", but the heading shows `archive after 0 days`.',
+    'engine/core/settings.ts:197-198 — `archive_days` set to 0 means "never archive", but the heading shows `archive after 0 days`.',
   ].join('\n')
-  expect(firstProblem(checkerOutput(t395))).toBe('hooks/core/settings.ts:197-198 — `archive_days` set to 0 means "never archive", but the heading shows `archive after 0 days`.')
+  expect(firstProblem(checkerOutput(t395))).toBe('engine/core/settings.ts:197-198 — `archive_days` set to 0 means "never archive", but the heading shows `archive after 0 days`.')
   // no list: the first line naming a file; nothing at all: the first line
   expect(firstProblem('I found a problem.\nThe save in tests/a.test.ts never runs.\nAll else fine.')).toBe('The save in tests/a.test.ts never runs.')
   expect(firstProblem('The save button is never enabled.\nAlso no test.')).toBe('The save button is never enabled.')
+  // engine and client files count as named files too
+  for (const path of ['engine/core/x.ts', 'hosts/claude/x.ts', 'hooks/register.tsx'])
+    expect(firstProblem(`Intro line.\nI looked around.\nThe merge breaks when ${path} reads an empty file.\nAll else fine.`)).toBe(`The merge breaks when ${path} reads an empty file.`)
 })
 
 test("a long checker report that quotes a \"(fail)\" line is cut plainly, with no failed-tests heading as its first problem", () => {
@@ -305,8 +308,8 @@ test("a long checker report that quotes a \"(fail)\" line is cut plainly, with n
 })
 
 test("the checker's first problem: symcc's own comma format, numbered and bold lines, never a 'What passed' line", () => {
-  const comma = 'I found one real problem.\n\nWhat passed:\n- The tests in tests/failure.test.ts pass.\n\nProblems:\nhooks/core/failure.ts:37, strips only "try N:"'
-  expect(firstProblem(checkerOutput(comma))).toBe('hooks/core/failure.ts:37, strips only "try N:"')
+  const comma = 'I found one real problem.\n\nWhat passed:\n- The tests in tests/failure.test.ts pass.\n\nProblems:\nengine/core/failure.ts:37, strips only "try N:"'
+  expect(firstProblem(checkerOutput(comma))).toBe('engine/core/failure.ts:37, strips only "try N:"')
   const numbered = 'One problem.\n\nWhat works:\n- tests/pane.test.tsx passes.\n\nProblems:\n1. hooks/x.ts:37 strips only the short label\n2. hooks/y.ts:9 bad'
   expect(firstProblem(checkerOutput(numbered))).toBe('hooks/x.ts:37 strips only the short label')
   const bold = 'One problem.\n\n**What passed:**\n- tests/a.test.ts passes\n\n**Problems:**\n- **hooks/a.ts:12** — bad'
@@ -316,16 +319,16 @@ test("the checker's first problem: symcc's own comma format, numbered and bold l
 })
 
 test("the checker's first problem with no 'Problems:' heading and a long list is problem 1, not a later one", () => {
-  const list = Array.from({ length: 10 }, (_, i) => `hooks/core/p${i + 1}.ts:${i + 1}, problem ${i + 1}`).join('\n')
-  expect(firstProblem(checkerOutput(`I found ten problems with this work.\n\n${list}`))).toBe('hooks/core/p1.ts:1, problem 1')
+  const list = Array.from({ length: 10 }, (_, i) => `engine/core/p${i + 1}.ts:${i + 1}, problem ${i + 1}`).join('\n')
+  expect(firstProblem(checkerOutput(`I found ten problems with this work.\n\n${list}`))).toBe('engine/core/p1.ts:1, problem 1')
   // a "What passed" part before the list is still skipped
-  expect(firstProblem(`Ten problems.\nWhat passed:\n- tests/a.test.ts:3 passes\nThe rest:\n${list}`)).toBe('hooks/core/p1.ts:1, problem 1')
+  expect(firstProblem(`Ten problems.\nWhat passed:\n- tests/a.test.ts:3 passes\nThe rest:\n${list}`)).toBe('engine/core/p1.ts:1, problem 1')
 
 })
 
 test("with no 'Problems:' heading, an intro line that only mentions files doesn't beat the real problem at the end", () => {
-  const report = 'The checker found these problems:\nI read hooks/core/failure.ts and tests/failure.test.ts first.\n' + 'Step: looked around.\n'.repeat(9) + '- hooks/core/panel.ts misses r retry'
-  expect(firstProblem(report)).toBe('hooks/core/panel.ts misses r retry')
+  const report = 'The checker found these problems:\nI read engine/core/failure.ts and tests/failure.test.ts first.\n' + 'Step: looked around.\n'.repeat(9) + '- hooks/register.tsx misses r retry'
+  expect(firstProblem(report)).toBe('hooks/register.tsx misses r retry')
 })
 
 test("a failed task's texts name the lead (who changes tasks), not the lead's change tool", () => {
@@ -388,7 +391,7 @@ test('endedEarlyLine: still running + the writer going on when it finishes count
     // nothing still running: plain "I'll continue / resume / report back" is not enough
     "I'll resume once the typecheck is done.",
     'Will report back.',
-    "I'll continue to keep the old name in the docs.\n\nChanged hooks/core/failure.ts; tests/failure.test.ts covers it.",
+    "I'll continue to keep the old name in the docs.\n\nChanged engine/core/failure.ts; tests/failure.test.ts covers it.",
     // the checker's five sentences (offers and quotes): must not flag
     "Still unsure: whether the cache is shared. If you'd like, I'll come back to it in a follow-up task.",
     "If you want, I'll continue with the other files next.",

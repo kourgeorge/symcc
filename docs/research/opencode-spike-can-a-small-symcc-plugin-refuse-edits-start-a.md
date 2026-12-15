@@ -87,7 +87,7 @@ Can a small symcc plugin for OpenCode (a) refuse edits outside the allowed files
 
 ### First OpenCode adapter: build tasks, in order
 1. Plugin skeleton for 2.3, with a server part and a TUI part. Add a lock so only one plugin copy runs symcc's engine and timers, and the copies in worker folders only enforce refusals (needs designing).
-2. A `hooks/opencode/host.ts` that builds `Host` from `ctx`, with `fs`, `run` and `clock` from Node and Bun.
+2. A `hosts/opencode/host.ts` that builds `Host` from `ctx`, with `fs`, `run` and `clock` from Node and Bun.
 3. Edit refusal through `permission.hook("evaluate")`, using each session's worktree and allowed files. Shell commands checked by text. Stopped agents refused.
 4. `host.agents` with two runners: OpenCode sessions (create → move → prompt → wait/interrupt, with tokens) and external `claude -p` / `codex exec` (stdin closed). The model is chosen per role.
 5. `host.lead.tell` through `session.prompt` queue/steer, and the parent wake-up when a worker finishes.

@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
-import * as board from '../hooks/board'
-import * as stats from '../hooks/core/stats'
-import { cutTitle, fitSegs, padWidth, STATS_WIDTH, textWidth, wrapLine } from '../hooks/core/width'
+import * as board from '../engine/board'
+import * as stats from '../engine/core/stats'
+import { cutTitle, fitSegs, padWidth, STATS_WIDTH, textWidth, wrapLine } from '../engine/core/width'
 
 test('width: the screen-width helpers live in core/width and board.ts hands out the same ones', () => {
   expect(textWidth('ab漢')).toBe(4)

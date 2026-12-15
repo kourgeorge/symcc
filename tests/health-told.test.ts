@@ -1,9 +1,9 @@
 // The health check keeps what it told in S and in .symcc/health-told.json, so a reload tells nothing twice.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { type BoardTask, emptyBoard } from '../hooks/board'
-import { checkHealth } from '../hooks/app/health'
-import { S, startS, leadQueue } from '../hooks/app/state'
+import { type BoardTask, emptyBoard } from '../engine/board'
+import { checkHealth } from '../engine/app/health'
+import { S, startS, leadQueue } from '../engine/app/state'
 import { fakeHost, memoryFs } from './fake-host'
 
 const NOW = Date.parse('2026-11-13T12:00:00Z')

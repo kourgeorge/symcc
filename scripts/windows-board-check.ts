@@ -14,12 +14,12 @@ if (proc.platform !== 'win32') {
 }
 
 const { openSession, leadTool, slashCommand, closeSession, settle } = await import('../hosts/node/session')
-const { claudeRunner } = await import('../hooks/process/claude-runner')
+const { claudeRunner } = await import('../engine/process/claude-runner')
 const { nodeProcessSystem } = await import('../hosts/node/system')
 
 // T-1457: probes that only print (never fail): what Git's sh receives and whether `ln` works, through the same wrapped run
 {
-  const { withWindowsTools } = await import('../hooks/host')
+  const { withWindowsTools } = await import('../engine/host')
   const plain = (argv: readonly string[]) =>
     new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
       const [cmd = '', ...args] = argv
@@ -100,7 +100,7 @@ if (tmps.length > 0) problems.push(`left over .tmp files: ${tmps.join(', ')}`)
 
 // T-1461: one test-set command, started the way the merge starts it (/bin/sh -c in the board's folder)
 try {
-  const { withWindowsTools } = await import('../hooks/host')
+  const { withWindowsTools } = await import('../engine/host')
   const plain = (argv: readonly string[], init?: { cwd?: string; env?: Record<string, string> }) =>
     new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve, reject) => {
       const [cmd = '', ...args] = argv

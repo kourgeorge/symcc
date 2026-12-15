@@ -1,10 +1,10 @@
 // T-429: a session that does not drive the board reloads board.json on its heartbeat (claimLead) when another
 // session changed the file, so its panel and status line show the new tasks; with no change it reloads nothing.
 import { expect } from 'claude-code/testing'
-import { addTask, emptyBoard, leadText, type Board } from '../hooks/board'
-import { claimLead } from '../hooks/app/lead'
-import { S } from '../hooks/app/state'
-import { load, saveBoard } from '../hooks/app/store'
+import { addTask, emptyBoard, leadText, type Board } from '../engine/board'
+import { claimLead } from '../engine/app/lead'
+import { S } from '../engine/app/state'
+import { load, saveBoard } from '../engine/app/store'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
 

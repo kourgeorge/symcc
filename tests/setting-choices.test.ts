@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, cantPlayNotify, settingChoices } from '../hooks/board'
+import { MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, cantPlayNotify, settingChoices } from '../engine/board'
 
 test('settingChoices gives the pick list of each kind of setting, [] for on/off and typed ones', () => {
   expect(settingChoices('mode')).toEqual([...MODES])

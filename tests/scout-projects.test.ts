@@ -3,12 +3,12 @@
 // with no projects gets the same prompts as before. T-1211: project reads are judged on a made-up disk (fake-disk.ts).
 import { expect, test } from 'claude-code/testing'
 import type { SymccScout, SymccTask } from '../types'
-import { parseScout, scoutText, scoutPrompt, scoutProjectsError, scoutProjectTable, leadScoutText, scoutListRows } from '../hooks/core/scouts'
-import { fillPrompt } from '../hooks/core/prompts'
-import { readInsideProjects } from '../hooks/claude/project-reads'
-import { readAllowed } from '../hooks/app/ask'
-import { S, scoutRuns } from '../hooks/app/state'
-import type { Host } from '../hooks/host'
+import { parseScout, scoutText, scoutPrompt, scoutProjectsError, scoutProjectTable, leadScoutText, scoutListRows } from '../engine/core/scouts'
+import { fillPrompt } from '../engine/core/prompts'
+import { readInsideProjects } from '../hosts/claude/project-reads'
+import { readAllowed } from '../engine/app/ask'
+import { S, scoutRuns } from '../engine/app/state'
+import type { Host } from '../engine/host'
 import { fakeDisk } from './fake-disk'
 
 // a project repo with a link to the owner's ssh keys, a link inside the same repo, and a link to another project

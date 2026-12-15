@@ -3,7 +3,7 @@
 // name is not a prefix match, and spaces around an entry are ignored.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { outOfScope, blockedEdit } from '../hooks/board'
+import { outOfScope, blockedEdit } from '../engine/board'
 
 test('a single * does not cross a folder', () => {
   expect(outOfScope(['src/a.ts', 'src/x/b.ts'], ['src/*.ts'])).toEqual(['src/x/b.ts'])

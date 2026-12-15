@@ -2,13 +2,13 @@
 // never in board.json). An off-here window gets no lead prompt, no board updates, its tools refuse, it never drives,
 // and it stays off, whatever other windows do, until /symcc-enable.
 import { expect } from 'claude-code/testing'
-import { emptyBoard, leadText, parseLead, parseCommand, offStatusLine, offHereAnswer, LEAD_STALE_MS, addTask, patchTask, find, type Board } from '../hooks/board'
-import { claimLead, disableHere, enableHere, offHereBeat, handOver, startHere, driveHere } from '../hooks/app/lead'
-import { S, sayQueue, toolName, workers } from '../hooks/app/state'
-import { leadBeat, leadGuideText, sessionStart, toolCall, runCommand, COMMANDS } from '../hooks/app/symcc'
-import { saveBoard } from '../hooks/app/store'
-import { ownerSettings } from '../hooks/app/settings-save'
-import { tellLead, takeBoardUpdate } from '../hooks/app/tell'
+import { emptyBoard, leadText, parseLead, parseCommand, offStatusLine, offHereAnswer, LEAD_STALE_MS, addTask, patchTask, find, type Board } from '../engine/board'
+import { claimLead, disableHere, enableHere, offHereBeat, handOver, startHere, driveHere } from '../engine/app/lead'
+import { S, sayQueue, toolName, workers } from '../engine/app/state'
+import { leadBeat, leadGuideText, sessionStart, toolCall, runCommand, COMMANDS } from '../engine/app/symcc'
+import { saveBoard } from '../engine/app/store'
+import { ownerSettings } from '../engine/app/settings-save'
+import { tellLead, takeBoardUpdate } from '../engine/app/tell'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
 

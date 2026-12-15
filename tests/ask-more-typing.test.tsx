@@ -4,12 +4,12 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { ICON } from '../hooks/name'
+import { ICON } from '../engine/name'
 import { inProject } from './project'
 import { ran, readText, entry, pause } from './fakes'
 import { hist } from './timeline-fixture'
-import { manual } from '../hooks/app/manual'
-import { DATA_VERSION } from '../hooks/core/board-file'
+import { manual } from '../engine/app/manual'
+import { DATA_VERSION } from '../engine/core/board-file'
 
 const PANE = {
   plugin: 'symcc',
@@ -53,7 +53,7 @@ const hotkeys = async (ui: { findAll: (q: { type: string }) => Promise<Found[]> 
 /** The boards saved so far, oldest first. */
 const saved = (written: Record<string, string>) => Object.entries(written).filter(([p]) => /board\.json\..*\.tmp$/.test(p)).map(([, text]) => JSON.parse(text) as { tasks: { id: string; status: string; details: string }[] })
 
-// Terminal only: the VS Code task page (hooks/claude/ui/vscode-task.tsx) gives its Buttons no letter keys at all, on
+// Terminal only: the VS Code task page (hosts/claude/ui/vscode-task.tsx) gives its Buttons no letter keys at all, on
 // main as well, so typed letters there can never press Done; a VS Code run of this test would pass without the fix.
 for (const surface of ['terminal'] as const)
   test(`T-899 ${surface}: Ask more opens the box; typing "a test question with a" fills it and presses nothing; Enter sends it to todo with the question`, async ($, on) => {

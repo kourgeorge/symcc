@@ -6,7 +6,7 @@
 // server's tools change the board through the normal lock, news reads the log serve wrote, and it never touches lead.json.
 // News (T-1680): each update for the lead is pushed as notifications/resources/updated (symcc://news) and kept in
 // .symcc/lead-news.jsonl; the news tool returns what came after an id.
-import { claudeRunner, TOOLS, leadGuideText, leadNewsSince, S, load, parseLead, LEAD_STALE_MS } from '../../hooks/engine'
+import { claudeRunner, TOOLS, leadGuideText, leadNewsSince, S, load, parseLead, LEAD_STALE_MS } from '../../engine/engine'
 import { stdin } from 'node:process'
 import { resolve } from 'node:path'
 import { stat } from 'node:fs/promises'

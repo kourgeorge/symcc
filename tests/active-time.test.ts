@@ -2,12 +2,12 @@
 // open; that stretch is not work time. A step (queue, tests, ...) shows the time since the step began.
 import { expect, test } from 'claude-code/testing'
 import type { SymccRun, SymccTask } from '../types'
-import { goOnRun, reopenAsked, activeFrom, agentRows, gapsOf, keepAgentIds, runMs, runsSummary, triesSummary, workerActiveMs, withWorkerStart, startRun, workerSince } from '../hooks/core/runs'
-import { timeLimitOf, hardCapOf } from '../hooks/core/task'
-import { liveLanes, laneRight } from '../hooks/core/live'
-import { liveToday } from '../hooks/core/live-today'
-import { bandItems } from '../hooks/core/banner'
-import { resetDoing, leadText, statsData, taskStages } from '../hooks/board'
+import { goOnRun, reopenAsked, activeFrom, agentRows, gapsOf, keepAgentIds, runMs, runsSummary, triesSummary, workerActiveMs, withWorkerStart, startRun, workerSince } from '../engine/core/runs'
+import { timeLimitOf, hardCapOf } from '../engine/core/task'
+import { liveLanes, laneRight } from '../engine/core/live'
+import { liveToday } from '../engine/core/live-today'
+import { bandItems } from '../engine/core/banner'
+import { resetDoing, leadText, statsData, taskStages } from '../engine/board'
 
 const MIN = 60_000
 const NOW = Date.now()

@@ -6,12 +6,12 @@
 import { test, expect } from 'bun:test'
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises'
 import { runCommand, PLUGIN_ROOT } from '../host'
-import { joinedText, partsFilesNamed } from '../../../hooks/core/board-parts'
-import { isTaskCommit } from '../../../hooks/core/commits'
+import { joinedText, partsFilesNamed } from '../../../engine/core/board-parts'
+import { isTaskCommit } from '../../../engine/core/commits'
 import { openSession, closeSession } from '../session'
-import { claudeRunner } from '../../../hooks/process/claude-runner'
+import { claudeRunner } from '../../../engine/process/claude-runner'
 import { nodeProcessSystem } from '../system'
-import { readTaskBranch } from '../../../hooks/app/branches'
+import { readTaskBranch } from '../../../engine/app/branches'
 
 const MAIN = `${PLUGIN_ROOT}/hosts/node/main.ts`
 const FAKE = `${PLUGIN_ROOT}/hosts/node/tests/fake-claude.sh`

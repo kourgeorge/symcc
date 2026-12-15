@@ -6,14 +6,14 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, realpath, access } from 'node:
 import { runCommand, PLUGIN_ROOT } from '../host'
 import { registerProjects } from './register-projects'
 import { openSession, closeSession, leadTool } from '../session'
-import { claudeRunner } from '../../../hooks/process/claude-runner'
+import { claudeRunner } from '../../../engine/process/claude-runner'
 import { nodeProcessSystem } from '../system'
-import { prepareWorktree, removeWorktree } from '../../../hooks/app/worktree'
-import { checkAndMerge, alreadyMerged } from '../../../hooks/app/review'
-import { findMerged } from '../../../hooks/app/merged'
-import { load } from '../../../hooks/app/store'
-import { find, intoOf } from '../../../hooks/board'
-import { S } from '../../../hooks/app/state'
+import { prepareWorktree, removeWorktree } from '../../../engine/app/worktree'
+import { checkAndMerge, alreadyMerged } from '../../../engine/app/review'
+import { findMerged } from '../../../engine/app/merged'
+import { load } from '../../../engine/app/store'
+import { find, intoOf } from '../../../engine/board'
+import { S } from '../../../engine/app/state'
 
 const isThere = (p: string) => access(p).then(() => true, () => false)
 const FAKE = `${PLUGIN_ROOT}/hosts/node/tests/fake-claude.sh`

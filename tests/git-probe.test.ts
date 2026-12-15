@@ -2,8 +2,8 @@
 // really is not found (a rejection saying ENOENT, or exit code 127) gives the no-git state.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { gitReady, probeGit } from '../hooks/app/git'
-import { S, leadQueue, meanwhile } from '../hooks/app/state'
+import { gitReady, probeGit } from '../engine/app/git'
+import { S, leadQueue, meanwhile } from '../engine/app/state'
 import { fakeHost, memoryFs } from './fake-host'
 
 type Res = { exitCode: number; stdout: string; stderr: string }

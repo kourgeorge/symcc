@@ -9,7 +9,7 @@ export type SymccStatus = 'backlog' | 'todo' | 'doing' | 'paused' | 'waiting' | 
 /**
  * One worker try on a task: when it started and ended (ISO times), and who worked on it.
  * T-805: `agents` is the only place a try's agents, tokens and cost are kept; the try's sums are worked out from it
- * (tryTokens, checkerTokensOf, tryCost in hooks/core/runs.ts). Tokens come from each agent's turn result, each kind
+ * (tryTokens, checkerTokensOf, tryCost in engine/core/runs.ts). Tokens come from each agent's turn result, each kind
  * kept apart (see SymccTokens); cost (US dollars) is filled when the host reports it (OpenCode does; Claude Code's turn
  * result gives token counts only).
  */
@@ -90,7 +90,7 @@ export type SymccRunEnd = 'finished' | 'restarted' | 'stopped' | 'timed out' | '
 
 /**
  * One event in a task's timeline: when it happened (`at`, an ISO time; missing on an entry converted from an old board
- * whose time could not be guessed), what kind of event it is (`kind`, one of TIMELINE_KINDS in hooks/core/timeline.ts,
+ * whose time could not be guessed), what kind of event it is (`kind`, one of TIMELINE_KINDS in engine/core/timeline.ts,
  * e.g. "created", "checker-ok", "merged", "note") and its line as the owner reads it (`text`, e.g. "try 1: checker: OK").
  */
 export type SymccTimelineEntry = {
@@ -107,7 +107,7 @@ export type SymccTimelineEntry = {
   result?: string
   /** T-859: a checker-problems line's problems, one short line each, taken from the checker's report when it was recorded */
   problems?: string[]
-  /** why the try counts as sent back or failed (see FailReason in hooks/core/stats.ts) */
+  /** why the try counts as sent back or failed (see FailReason in engine/core/stats.ts) */
   reason?: SymccFailReason
   /** a merged line: by its own try, by the owner's approve, or outside the board */
   how?: 'own' | 'approved' | 'outside'

@@ -16,7 +16,7 @@ Other routes (our own VS Code extension, or symcc in Copilot's chat) need the pl
 
 ## How it was found
 
-- Read the earlier host research note, the OpenCode spike note, `hooks/host.ts`, `hooks/app/symcc.ts`, `hooks/core/panel.ts`, `hooks/register.tsx` and `hooks/claude/host.ts`.
+- Read the earlier host research note, the OpenCode spike note, `engine/host.ts`, `engine/app/symcc.ts`, `engine/core/panel.ts`, `hooks/register.tsx` and `hosts/claude/host.ts`.
 - Read the Claude Code type file shipped with symcc (`.claude-plugin/types/claude-code/index.d.ts`, written by Claude Code 2.1.319).
 - Looked inside the installed extension (`~/.vscode/extensions/anthropic.claude-code-2.1.322-darwin-arm64`, VS Code 1.146.0).
 - Real try: a scratch git repo in /tmp. The extension's own bundled engine (`resources/native-binary/claude`, 2.1.322) was started the way the extension starts it (`--output-format stream-json --input-format stream-json`, user/project/local settings, `--plugin-dir` pointing at the symcc worktree). Then the same requests the extension sends: `initialize`, `ui_attach` with `surface:"vscode"`, the message `/symcc`, `ui_panes`, and `ui_render` for `Pane` and `AbovePrompt`. No model calls. The scratch files were deleted.
@@ -76,7 +76,7 @@ The hard part is the buttons (approve, reject, retry, answer):
 
 What it can reuse:
 
-- `hooks/core/` (7,086 lines). It imports nothing from `claude-code` or Node.
+- `engine/core/` (7,086 lines). It imports nothing from `claude-code` or Node.
   - `panel.ts`: board sections, NEEDS YOU, workers and scouts text.
   - `board-file.ts`: the board format.
   - `commands.ts`: diff stats text.
@@ -121,9 +121,9 @@ What it can reuse:
 |---|---|---|---|---|
 | A. Claude Code VS Code extension, chat page | Plugin, hooks, 17 tools, 14 commands, agent types, toast, status line, full board panel with buttons (tested on the engine) | Seen only through the engine, not by eye. Band, hotkeys, Esc, lead wake-up and a full worker run unconfirmed | None to small (fixes only) | Everything |
 | B. `claude` in the VS Code terminal (`useTerminal`) or JetBrains | Everything, as today | Editor diff view only through the built-in IDE link | None | Everything |
-| C. Our own extension beside A or B (status bar, notifications, open worktree or diff) | Read-only board, NEEDS YOU, opening worktrees and diffs | Buttons need an engine API (T-377) or a request file | Read-only: small (days, guess). With buttons: medium, after T-377 | `hooks/core` (panel, board-file, commands) |
-| D. MCP server plus MCP App in Copilot chat | Inline board, tools | Waking the lead, commands, band, lead edit refusal; experimental | Large, needs the engine split | `hooks/core` and the engine |
-| E. Language Model Tools or a chat participant | Tools in Copilot agent mode | Same as D, plus a confirm dialog on every call | Medium | `hooks/core` |
+| C. Our own extension beside A or B (status bar, notifications, open worktree or diff) | Read-only board, NEEDS YOU, opening worktrees and diffs | Buttons need an engine API (T-377) or a request file | Read-only: small (days, guess). With buttons: medium, after T-377 | `engine/core` (panel, board-file, commands) |
+| D. MCP server plus MCP App in Copilot chat | Inline board, tools | Waking the lead, commands, band, lead edit refusal; experimental | Large, needs the engine split | `engine/core` and the engine |
+| E. Language Model Tools or a chat participant | Tools in Copilot agent mode | Same as D, plus a confirm dialog on every call | Medium | `engine/core` |
 | F. VS Code's own Claude agent | Guess: hooks and tools | Panel; plugin loading unconfirmed | Unknown | ? |
 | G. ACP client or OpenCode extensions | Chat with the agent | No plugin panel; OpenCode only through its terminal | Depends on the OpenCode adapter | OpenCode adapter |
 
@@ -159,4 +159,4 @@ Side note: a second scratch run showed "driven by another session" in the board 
 - [Harness compatibility matrix (third-party, Nov 2026)](https://codylindley.github.io/ai-harness-engineering-compatibility-matrix)
 - [ACP Client extension](https://marketplace.visualstudio.com/items?itemName=formulahendry.acp-client), [VS Code ACP request #265496](https://github.com/microsoft/vscode/issues/265496)
 - [OpenCode extension](https://marketplace.visualstudio.com/items?itemName=sst-dev.opencode), [OpenCode Beta extension](https://marketplace.visualstudio.com/items?itemName=sst-dev.opencode-v2)
-- Local files: `.claude-plugin/types/claude-code/index.d.ts` (around lines 4072, 11089, 11146), `hooks/host.ts`, `hooks/core/panel.ts`, `hooks/claude/host.ts`, and in the installed extension `extension.js` and `webview/index.js`.
+- Local files: `.claude-plugin/types/claude-code/index.d.ts` (around lines 4072, 11089, 11146), `engine/host.ts`, `engine/core/panel.ts`, `hosts/claude/host.ts`, and in the installed extension `extension.js` and `webview/index.js`.

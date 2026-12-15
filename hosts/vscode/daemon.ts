@@ -24,7 +24,7 @@ import { OWN_NO_CLI, routedSdk } from './sdk-router'
 import type { LeadEvent } from './lead'
 import type { Sdk } from './sdk'
 import type { PanelView } from './protocol'
-import { S } from '../../hooks/engine'
+import { S } from '../../engine/engine'
 
 const AGENT_IDS = ['cursor', 'copilot']
 /** --agents also takes "direct": symcc's own lead on an OpenAI-compatible provider (its workers are cursor or copilot) */

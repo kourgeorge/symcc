@@ -1,6 +1,6 @@
-// T-1083: hasWorker and busyHere (hooks/app/state.ts) replace the hand-written worker lookups.
+// T-1083: hasWorker and busyHere (engine/app/state.ts) replace the hand-written worker lookups.
 import { expect } from 'claude-code/testing'
-import { workers, starting, finishing, approving, hasWorker, busyHere } from '../hooks/app/state'
+import { workers, starting, finishing, approving, hasWorker, busyHere } from '../engine/app/state'
 import { test } from './reset'
 
 test('T-1083: hasWorker is true only while a worker of this session works on the task', () => {

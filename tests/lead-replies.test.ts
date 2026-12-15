@@ -1,13 +1,13 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { leadGuide } from '../hooks/app/manual'
-import { S } from '../hooks/app/state'
-import { ALL_FEATURES, SYMCC_WORDS, type HostWords } from '../hooks/host'
-import { CLAUDE_WORDS } from '../hooks/claude/host'
+import { leadGuide } from '../engine/app/manual'
+import { S } from '../engine/app/state'
+import { ALL_FEATURES, SYMCC_WORDS, type HostWords } from '../engine/host'
+import { CLAUDE_WORDS } from '../hosts/claude/host'
 
 // T-766: the lead's replies have fixed short shapes, on every host (the guide goes into every model call:
 // prompt.compose in Claude Code, the context hook in OpenCode).
-// OpenCode's features and words (hooks/opencode/host.ts OPENCODE_FEATURES, OPENCODE_WORDS), copied so this test
+// OpenCode's features and words (hosts/opencode/host.ts OPENCODE_FEATURES, OPENCODE_WORDS), copied so this test
 // doesn't load the OpenCode host.
 const OPENCODE_FEATURES = { ...ALL_FEATURES, panel: false, band: false, planMode: false, startQueue: false }
 const OPENCODE_WORDS: HostWords = { tool: (name, tool) => `${name}_${tool}`, fileTools: 'read, edit and write', planMode: "OpenCode's Plan agent (Tab switches to it)", askPopup: '' }

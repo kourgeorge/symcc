@@ -11,9 +11,9 @@ import {
   leadRolesText,
   leadRoleText,
   type RoleDef,
-} from '../hooks/core/roles'
-import { roleChanges, changeText } from '../hooks/core/role-changes'
-import { ROLE_COLS, defLayout, roleTableRow } from '../hooks/core/def-table'
+} from '../engine/core/roles'
+import { roleChanges, changeText } from '../engine/core/role-changes'
+import { ROLE_COLS, defLayout, roleTableRow } from '../engine/core/def-table'
 import {
   parseScout,
   scoutText,
@@ -21,16 +21,16 @@ import {
   scoutRow,
   scoutListRows,
   scoutListText,
-} from '../hooks/core/scouts'
-import { parseCommand, defSaveFields, CLEARED_BY_NONE } from '../hooks/core/commands'
-import { addTask, emptyBoard, patchTask } from '../hooks/board'
-import { S, scoutState, scoutRuns, checkerRuns, workers } from '../hooks/app/state'
-import { runCommand } from '../hooks/app/slash-commands'
-import { runTool } from '../hooks/app/tools'
-import { saveBoard } from '../hooks/app/store'
-import { startWorker } from '../hooks/app/workers'
-import { runChecker, checkerFinished } from '../hooks/app/checker'
-import { runScoutNow, scheduleScouts } from '../hooks/app/scouts'
+} from '../engine/core/scouts'
+import { parseCommand, defSaveFields, CLEARED_BY_NONE } from '../engine/core/commands'
+import { addTask, emptyBoard, patchTask } from '../engine/board'
+import { S, scoutState, scoutRuns, checkerRuns, workers } from '../engine/app/state'
+import { runCommand } from '../engine/app/slash-commands'
+import { runTool } from '../engine/app/tools'
+import { saveBoard } from '../engine/app/store'
+import { startWorker } from '../engine/app/workers'
+import { runChecker, checkerFinished } from '../engine/app/checker'
+import { runScoutNow, scheduleScouts } from '../engine/app/scouts'
 
 const ROOT = '/proj'
 const PLUGIN = '/plugin'

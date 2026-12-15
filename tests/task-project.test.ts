@@ -1,9 +1,9 @@
 // T-1205: one taskProject helper reads a task's project; checkProjects forgets exactly the repos openProjects leaves out.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { S } from '../hooks/app/state'
-import { taskProject, projectGone, repoOf, openProjects, checkProjects } from '../hooks/app/git'
-import { emptyBoard, type Board } from '../hooks/board'
+import { S } from '../engine/app/state'
+import { taskProject, projectGone, repoOf, openProjects, checkProjects } from '../engine/app/git'
+import { emptyBoard, type Board } from '../engine/board'
 import { fakeHost } from './fake-host'
 
 test('T-1205: taskProject treats a missing, null or empty project as none', () => {

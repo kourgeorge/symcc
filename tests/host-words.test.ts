@@ -1,15 +1,15 @@
-// T-475: the texts the owner sees name no host in the shared code (hooks/app/, hooks/core/; tests/host-free.sh greps
+// T-475: the texts the owner sees name no host in the shared code (engine/app/, engine/core/; tests/host-free.sh greps
 // them for "Claude" and "ctrl+x"): they take the host's words (HostWords.assistant, app, backToBoard). With Claude
 // Code's words they read as before; a host that leaves the words out gets symcc's own. The version is read through
 // the Host (host.plugin.version), and from the plugin's manifest when the host gives none.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { fakeHost } from './fake-host'
-import { SYMCC_WORDS, wordsOf, ALL_FEATURES } from '../hooks/host'
-import { CLAUDE_WORDS } from '../hooks/claude/host'
-import { S, useName, loadVersion } from '../hooks/app/state'
-import { COMMANDS } from '../hooks/app/symcc'
-import { manual } from '../hooks/app/manual'
+import { SYMCC_WORDS, wordsOf, ALL_FEATURES } from '../engine/host'
+import { CLAUDE_WORDS } from '../hosts/claude/host'
+import { S, useName, loadVersion } from '../engine/app/state'
+import { COMMANDS } from '../engine/app/symcc'
+import { manual } from '../engine/app/manual'
 
 const offCommand = () => COMMANDS().find(c => c.name === `${S.N.name}-disable`)!.description
 

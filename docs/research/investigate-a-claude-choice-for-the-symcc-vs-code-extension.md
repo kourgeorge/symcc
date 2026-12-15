@@ -27,7 +27,7 @@ The real limit is login, not code. Anthropic's SDK docs say products built on th
   - `hosts/vscode/agents.ts` `sdkAgents()`: workers, scouts and checkers, retries, the hand-back turns, follow-ups, `stopAll`.
   - `hosts/vscode/lead.ts` `leadChat()`: the lead chat.
   - `hosts/vscode/session.ts:261-328`: wiring, including the symcc tools sent to `toolCall` (line 292).
-- **The guard.** Each provider has its own adapter in `hosts/vscode/guard.ts`. `copilotGuard` reuses `hooks/copilot/guard.ts`; `cursorGuard` reads the Cursor SDK's shell and edit calls. Both end up in the engine's `toolCall` and `toolCheck` (`hooks/app/symcc.ts:195`).
+- **The guard.** Each provider has its own adapter in `hosts/vscode/guard.ts`. `copilotGuard` reuses `hosts/copilot/guard.ts`; `cursorGuard` reads the Cursor SDK's shell and edit calls. Both end up in the engine's `toolCall` and `toolCheck` (`engine/app/symcc.ts:195`).
 - **Licensing precedent.** The Cursor SDK's license keeps it out of the bundle, so `hosts/vscode/sdk-fetch.ts` downloads it on first use (`build-editor.mjs:58` marks `@cursor/sdk` as external).
 - **The docs.** `docs/clients.md:395-449` describes this. `docs/architecture.md:28-67` puts `hosts/vscode/` on the client side, so new code there must not be imported by the engine.
 
@@ -44,15 +44,15 @@ How each checklist point works with it:
   - The docs say: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK."
   - The key could reuse the extension's existing "Set an API key" and secret storage, the way the Cursor key is handled (`cursorKey`), and reach the SDK through its `env` option.
 - **Permissions and the tool guard.** `hooks.PreToolUse` callbacks run in our process for every tool, MCP tools included. They can answer `permissionDecision: 'deny'` with a reason, or `updatedInput` to change the call. That fits `SdkToolGuard` directly.
-  - A new `claudeGuard` in `guard.ts` can reuse `editTouch()` from `hooks/claude/tools.ts:36`. It only imports a type, and it already turns Claude's Edit, Write and Bash calls into what `toolCheck` reads. This is the same check the Claude Code plugin runs.
+  - A new `claudeGuard` in `guard.ts` can reuse `editTouch()` from `hosts/claude/tools.ts:36`. It only imports a type, and it already turns Claude's Edit, Write and Bash calls into what `toolCheck` reads. This is the same check the Claude Code plugin runs.
   - The `tools` option sets the only built-in tools an agent gets (for `allowedFor`). Plain names in `disallowedTools` remove a tool, for example `Agent` and `AskUserQuestion`.
   - `settingSources: []` keeps the user's own hooks and settings out.
 - **Workers in their own git worktrees.** The `cwd` option; the engine already makes the worktrees.
 - **symcc's tools (the lead's tools, a worker's ask_owner, a scout's board tools).** `createSdkMcpServer({tools:[tool(...)]})` runs an MCP server inside our process, so the tools are named `mcp__symcc__<tool>` and go through the existing `onTool` / `toolCall` path.
   - Open point: the TypeScript `tool()` is documented with a Zod schema. symcc's tool lists use JSON Schema. A conversion may be needed; it was not confirmed whether TypeScript takes JSON Schema directly.
 - **Questions to the owner.** Through ask_owner as above, so no new path is needed.
-- **Tokens and cost.** The result message has `usage` (input, output, cache read, cache write) and `total_cost_usd`. `hooks/process/claude-runner.ts` `claudeResult` already reads exactly these fields from the CLI.
-  - `SdkRunResult` has no cost field today. `AgentRunEnd` does (`hooks/app/symcc.ts:207`), so this is a small addition.
+- **Tokens and cost.** The result message has `usage` (input, output, cache read, cache write) and `total_cost_usd`. `engine/process/claude-runner.ts` `claudeResult` already reads exactly these fields from the CLI.
+  - `SdkRunResult` has no cost field today. `AgentRunEnd` does (`engine/app/symcc.ts:207`), so this is a small addition.
 - **Steering, stopping and other controls.**
   - Steer: push one more user message into the streaming input.
   - Stop: `interrupt()`, then `close()`.
@@ -65,7 +65,7 @@ How each checklist point works with it:
 
 **B. Spawning `claude -p --input-format stream-json --output-format stream-json`.** Possible, but more work for less.
 
-- `hooks/process/agents.ts` plus `claude-runner.ts`, used by the Node host, already do the one-shot version. That version has no steering, none of symcc's tools, and no check before each call: it relies on Claude's own `--allowedTools` / `--disallowedTools` rules with `dontAsk`, and the merge-time check backs that up.
+- `engine/process/agents.ts` plus `claude-runner.ts`, used by the Node host, already do the one-shot version. That version has no steering, none of symcc's tools, and no check before each call: it relies on Claude's own `--allowedTools` / `--disallowedTools` rules with `dontAsk`, and the merge-time check backs that up.
 - To match route A, serve would need:
   - a local MCP server for symcc's tools, passed with `--mcp-config`;
   - a PreToolUse command hook passed with `--settings` that calls back into serve (hooks don't run under `--bare`);
@@ -81,13 +81,13 @@ How each checklist point works with it:
 
 ### 3. What can be reused
 
-- `hooks/claude/tools.ts` `editTouch`, for the guard.
-- `hooks/process/claude-runner.ts`:
+- `hosts/claude/tools.ts` `editTouch`, for the guard.
+- `engine/process/claude-runner.ts`:
   - the usage and cost field names (`claudeResult`);
   - `gitDeniedRules` and `editRule`, which could be added as extra scoped `disallowedTools` rules on top of the guard;
   - `FOLLOW_UP_ALLOWED` / `FOLLOW_UP_DENIED`, for read-only follow-ups.
 - Everything above `Sdk` in `hosts/vscode/` (agents.ts, lead.ts, session.ts, board, view, worktrees, retry) works unchanged.
-- What does not carry over: the Node host's process runner and session (`hosts/node/`) are only needed for route B. The rest of the Claude Code host (`hooks/claude/`, `hooks/register.tsx`) is tied to Claude Code's plugin API and can't run in serve.
+- What does not carry over: the Node host's process runner and session (`hosts/node/`) are only needed for route B. The rest of the Claude Code host (`hosts/claude/`, `hooks/register.tsx`) is tied to Claude Code's plugin API and can't run in serve.
 - One small fix: `agents.ts` `CLAUDE_MODEL_WORDS` turns `opus`, `sonnet` and `haiku` into "the default model". For Claude they should be passed through as they are.
 
 ### 4. Risks and limits
@@ -131,7 +131,7 @@ Next step: answer the login question first (API key only, or not at all). If the
 
 The T-1429 agent read the code only; nothing in the project was changed. File and line numbers are as of that task and may have moved since.
 
-- **Code read:** `hosts/vscode/sdk.ts`, `agents.ts`, `main.ts`, `copilot.ts`, `guard.ts`, `lead.ts`, `session.ts`, `providers.ts`, `sdk-router.ts`, `extension/package.json`, `extension/src/engine.ts`, `extension/src/extension.ts`, `hooks/process/agents.ts`, `hooks/process/claude-runner.ts`, `hooks/claude/tools.ts`, `hosts/node/*.ts`, `docs/clients.md:395-449`, `docs/architecture.md:28-67`.
+- **Code read:** `hosts/vscode/sdk.ts`, `agents.ts`, `main.ts`, `copilot.ts`, `guard.ts`, `lead.ts`, `session.ts`, `providers.ts`, `sdk-router.ts`, `extension/package.json`, `extension/src/engine.ts`, `extension/src/extension.ts`, `engine/process/agents.ts`, `engine/process/claude-runner.ts`, `hosts/claude/tools.ts`, `hosts/node/*.ts`, `docs/clients.md:395-449`, `docs/architecture.md:28-67`.
 - **Package facts:** `npm view @anthropic-ai/claude-agent-sdk`, and the `package.json` of the locally installed Claude Code VS Code extension (`anthropic.claude-code-2.1.335-darwin-arm64`).
 - **Anthropic docs:**
   - [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview.md) (login note, license and terms, naming rules)

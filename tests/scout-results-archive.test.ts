@@ -1,9 +1,9 @@
 // T-1595: a scout page's Results line reads the archive files only when their size or mtime changed.
 import { expect } from 'claude-code/testing'
 import type { SymccTask } from '../types'
-import { loadScoutResults } from '../hooks/app/scouts'
-import { findArchived } from '../hooks/app/archive'
-import { S } from '../hooks/app/state'
+import { loadScoutResults } from '../engine/app/scouts'
+import { findArchived } from '../engine/app/archive'
+import { S } from '../engine/app/state'
 import { fakeHost, memoryFs } from './fake-host'
 import { test } from './reset'
 

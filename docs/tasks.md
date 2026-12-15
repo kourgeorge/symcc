@@ -1080,7 +1080,7 @@ The built-in task types (in the plugin, one file each: `kinds/<name>.ts`):
 
 **Errands.** An `errand` runs like an investigation (no checks, no tests, its folder is removed after), with one difference: when the worker hands back, the task ends done on its own, in every mode, with the report kept, and the lead is told to read the report (the task being done does not mean the job was done; the worker starts its report with `Done:` or `Not done:`). Use an investigation when you want an answer to read, an errand when you want something done. A failing errand fails like any task. An errand's worker may write outside the project, for example in a folder on your Desktop: name that folder in the errand's files as an absolute path (for example `/Users/me/Desktop/talk/`) and the worker may edit there (a leading `~/` means your home folder). Folders that are the project, inside it (its board, `.git`), `/` or your home folder itself are ignored. With the `claude -p` runner the worker may then edit only in the named folders. The worker works like a Claude Code subagent and may use git (and `gh`) freely, in any folder: clone, fetch, pull, tag, branch, `git -C`, and push a branch by name (`git push origin my-branch`). Only three things are refused: a push to `main` or `master` (and moving those branches) or a forced push (`--force`, `-f`, `+branch`); writing in the project's own `.symcc/` folder, its board files or its main checkout; and git run in the project's own folder.
 
-**Workflows.** Every task type runs one of three workflows (the list is in `hooks/core/workflows.ts`):
+**Workflows.** Every task type runs one of three workflows (the list is in `engine/core/workflows.ts`):
 
 | Workflow | How a task runs |
 |---|---|
@@ -1235,7 +1235,7 @@ skills: [code-review]
   (org-mem) and **When you're done**. A section with nothing to say is left out. An
   investigation and a checker get the sections that fit them.
 - To add a task fact to a prompt later, add one entry to the section registry
-  (`hooks/core/prompt-sections.ts`: a name, the prompt kinds, a heading and a function from the
+  (`engine/core/prompt-sections.ts`: a name, the prompt kinds, a heading and a function from the
   task and board to its text, or `null` to leave it out) and its place in the order.
 - A checklist may use these placeholders; symcc fills them in for each task when it builds the
   worker's prompt, and for the `checker` role the checker's prompt, from the task it checks (any

@@ -3,15 +3,15 @@
 // no scouts and writes no file, while toolCheck still refuses a worker's edit outside its task's files. findRoot from
 // a worktree path gives the main project too.
 import { expect } from 'claude-code/testing'
-import { evidenceWritten } from '../hooks/app/evidence'
-import { addTask, emptyBoard, patchTask, blockedEditText } from '../hooks/board'
+import { evidenceWritten } from '../engine/app/evidence'
+import { addTask, emptyBoard, patchTask, blockedEditText } from '../engine/board'
 import { runBy } from './agent-fixture'
-import { S, workers } from '../hooks/app/state'
-import { boardAbove, findRoot, isWorkerFolder, mainRoot, projectRoot, isAbsolute, normalPath } from '../hooks/app/project-root'
-import { guardStart, sessionStart, sessionCleared, sessionEnd, toolCheck, toolCall, runCommand } from '../hooks/app/symcc'
+import { S, workers } from '../engine/app/state'
+import { boardAbove, findRoot, isWorkerFolder, mainRoot, projectRoot, isAbsolute, normalPath } from '../engine/app/project-root'
+import { guardStart, sessionStart, sessionCleared, sessionEnd, toolCheck, toolCall, runCommand } from '../engine/app/symcc'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
-import type { Host } from '../hooks/host'
+import type { Host } from '../engine/host'
 
 const ROOT = '/repo'
 const WT = `${ROOT}/.symcc/worktrees/T-1`

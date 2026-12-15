@@ -2,9 +2,9 @@
 // edges at median ÷4, ÷2, ×1, ×2, ×4; a value on an edge goes to the upper bucket; too few tasks shows no chart.
 import { expect, test } from 'claude-code/testing'
 import type { SymccTask } from '../types'
-import { statsData, statsReport } from '../hooks/board'
-import { statsHtml } from '../hooks/core/stats-html'
-import { statsLines } from '../hooks/claude/stats-lines'
+import { statsData, statsReport } from '../engine/board'
+import { statsHtml } from '../engine/core/stats-html'
+import { statsLines } from '../hosts/claude/stats-lines'
 
 const NOW = Date.parse('2026-11-13T12:00:00Z')
 const iso = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString()

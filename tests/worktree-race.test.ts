@@ -3,8 +3,8 @@
 // after the other, and a branch (or folder) made by someone else between the check and the add is reused.
 import { expect } from 'claude-code/testing'
 import { type SymccTask } from '../types'
-import { prepareWorktree, addWorktree, worktreeDir } from '../hooks/app/worktree'
-import { S } from '../hooks/app/state'
+import { prepareWorktree, addWorktree, worktreeDir } from '../engine/app/worktree'
+import { S } from '../engine/app/state'
 import { test } from './reset'
 import { fakeHost } from './fake-host'
 

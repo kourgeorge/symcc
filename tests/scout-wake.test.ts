@@ -4,12 +4,12 @@
 // stays known until a turn ends with nothing left running (its real hand-back), or a long wait passes.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { checkEdit, unknownAgentText } from '../hooks/app/ask'
-import { agentFinished } from '../hooks/app/symcc'
-import { SCOUT_WAKE_MS } from '../hooks/app/scouts'
-import { checkerTimeUp } from '../hooks/app/checker'
-import { emptyBoard } from '../hooks/board'
-import { S, scoutRuns, scoutState, stopped, checkerRuns, type CheckerEnd } from '../hooks/app/state'
+import { checkEdit, unknownAgentText } from '../engine/app/ask'
+import { agentFinished } from '../engine/app/symcc'
+import { SCOUT_WAKE_MS } from '../engine/app/scouts'
+import { checkerTimeUp } from '../engine/app/checker'
+import { emptyBoard } from '../engine/board'
+import { S, scoutRuns, scoutState, stopped, checkerRuns, type CheckerEnd } from '../engine/app/state'
 import { fakeHost, memoryFs, done } from './fake-host'
 import { pause } from './fakes'
 

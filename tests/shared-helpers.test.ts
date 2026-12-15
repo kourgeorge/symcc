@@ -2,12 +2,12 @@
 // VS Code and OpenCode lists) and the lead.json read (readLeadText, readLead).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { fitSegs, textWidth } from '../hooks/core/width'
-import { LIST_TONE } from '../hooks/core/details'
-import { leadText } from '../hooks/core/lead'
-import { readLead, readLeadText } from '../hooks/app/lead'
-import { path } from '../hooks/app/store'
-import { S } from '../hooks/app/state'
+import { fitSegs, textWidth } from '../engine/core/width'
+import { LIST_TONE } from '../engine/core/details'
+import { leadText } from '../engine/core/lead'
+import { readLead, readLeadText } from '../engine/app/lead'
+import { path } from '../engine/app/store'
+import { S } from '../engine/app/state'
 import { fakeHost, memoryFs } from './fake-host'
 
 test('T-878: fitSegs keeps whole pieces that fit, cuts the one crossing the edge with "…" (its other fields kept), drops the rest', () => {

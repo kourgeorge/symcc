@@ -5,12 +5,12 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import type { SymccRun, SymccTask } from '../types'
-import { type Board, addTask, emptyBoard, patchTask, find, parseBoard } from '../hooks/board'
+import { type Board, addTask, emptyBoard, patchTask, find, parseBoard } from '../engine/board'
 import { usedRun } from './agent-fixture'
-import { AGENT_TRIES_KEPT, agentRows, checkerTokensOf, endRun, goOnRun, keepAgentIds, runsSummary, startRun, sumRuns, tokenCount, tryTokens, tryCost, withAgentStart, withLostCheckerEnd, agentMs, withAgentUsed, withEnd, withStoppedUsed, workerIdOf, checkerIdOf } from '../hooks/core/runs'
-import { taskSections, type TaskSection } from '../hooks/core/task-sections'
-import { todayMore } from '../hooks/core/live-today'
-import { when } from '../hooks/core/days'
+import { AGENT_TRIES_KEPT, agentRows, checkerTokensOf, endRun, goOnRun, keepAgentIds, runsSummary, startRun, sumRuns, tokenCount, tryTokens, tryCost, withAgentStart, withLostCheckerEnd, agentMs, withAgentUsed, withEnd, withStoppedUsed, workerIdOf, checkerIdOf } from '../engine/core/runs'
+import { taskSections, type TaskSection } from '../engine/core/task-sections'
+import { todayMore } from '../engine/core/live-today'
+import { when } from '../engine/core/days'
 import { inToday, todayAt } from './day-clock'
 
 const NOW = Date.now()

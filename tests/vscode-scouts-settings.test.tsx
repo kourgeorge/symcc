@@ -1,4 +1,4 @@
-// The Scouts and Settings pages in VS Code's side panel have their own layout (hooks/claude/ui/vscode-scouts.tsx and
+// The Scouts and Settings pages in VS Code's side panel have their own layout (hosts/claude/ui/vscode-scouts.tsx and
 // vscode-settings.tsx); on the terminal, the desktop and mobile they draw exactly as before (scouts-settings-snapshot.ts
 // holds the trees captured from the code before the change).
 import { expect, type Engine } from 'claude-code/testing'
@@ -10,12 +10,12 @@ import { ROLES_KINDS_BEFORE } from './roles-kinds-snapshot'
 import { SCOUTS, SCOUTS_VIEW, seedScouts, seedRolesKinds } from './scouts-settings-fixture'
 import { ran, readText } from './fakes'
 import type { On } from 'claude-code'
-import { SETTINGS, SETTING_GROUPS, settingShown } from '../hooks/board'
-import { settingAbout, choiceNote } from '../hooks/core/setting-notes'
-import { reportStart, scoutRowEnd } from '../hooks/claude/ui/vscode-scouts'
-import { vsRowRoom } from '../hooks/claude/ui/vscode-list'
-import { scoutListRows, scoutRunsText } from '../hooks/board'
-import { mdLink, vsHref } from '../hooks/claude/ui/vscode'
+import { SETTINGS, SETTING_GROUPS, settingShown } from '../engine/board'
+import { settingAbout, choiceNote } from '../engine/core/setting-notes'
+import { reportStart, scoutRowEnd } from '../hosts/claude/ui/vscode-scouts'
+import { vsRowRoom } from '../hosts/claude/ui/vscode-list'
+import { scoutListRows, scoutRunsText } from '../engine/board'
+import { mdLink, vsHref } from '../hosts/claude/ui/vscode'
 
 type Node = { type?: string; key?: string; props?: Record<string, unknown>; children?: unknown[] }
 

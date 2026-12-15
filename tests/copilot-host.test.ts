@@ -1,4 +1,4 @@
-// T-957: symcc's GitHub Copilot CLI host (hooks/copilot/), run on a fake joinSession and a fake session (no Copilot at
+// T-957: symcc's GitHub Copilot CLI host (hosts/copilot/), run on a fake joinSession and a fake session (no Copilot at
 // all), with files in memory and a fake git, as the shared fake Host does: the extension joins with symcc's lead tools
 // (named "symcc_<tool>", skipPermission) and its /symcc commands, a tool call reaches symcc's toolCall and answers its
 // text, Copilot's own sub-agents are refused the lead's tools, /symcc writes the text board to the timeline
@@ -7,17 +7,17 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { memoryFs, done } from './fake-host'
-import { addTask, emptyBoard, boardText, shortHome, type Board } from '../hooks/board'
-import { S, heard, toolName } from '../hooks/app/state'
-import { TOOLS } from '../hooks/app/tools'
-import { COMMANDS, toolCall, toolCheck, leadGuideText, notLeadText } from '../hooks/app/symcc'
-import { tellLead, noteForLead } from '../hooks/app/tell'
-import { load } from '../hooks/app/store'
-import { notReadyYet } from '../hooks/host'
-import { startCopilot } from '../hooks/copilot/extension'
-import { COPILOT_FEATURES, AGENTS_NOT_BUILT } from '../hooks/copilot/host'
-import { leadSend, SYMCC_SOURCE, NOT_JOINED, copilotLead } from '../hooks/copilot/lead'
-import type { CpJoinOptions, CpSend, CpSession, CpTool } from '../hooks/copilot/sdk'
+import { addTask, emptyBoard, boardText, shortHome, type Board } from '../engine/board'
+import { S, heard, toolName } from '../engine/app/state'
+import { TOOLS } from '../engine/app/tools'
+import { COMMANDS, toolCall, toolCheck, leadGuideText, notLeadText } from '../engine/app/symcc'
+import { tellLead, noteForLead } from '../engine/app/tell'
+import { load } from '../engine/app/store'
+import { notReadyYet } from '../engine/host'
+import { startCopilot } from '../hosts/copilot/extension'
+import { COPILOT_FEATURES, AGENTS_NOT_BUILT } from '../hosts/copilot/host'
+import { leadSend, SYMCC_SOURCE, NOT_JOINED, copilotLead } from '../hosts/copilot/lead'
+import type { CpJoinOptions, CpSend, CpSession, CpTool } from '../hosts/copilot/sdk'
 
 const ROOT = '/repo'
 const ISO = '2026-11-18T10:00:00.000Z'

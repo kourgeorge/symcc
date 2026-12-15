@@ -1,7 +1,7 @@
 // T-769: a board with three tasks merged today and the lead's, scouts' and cost figures, for the ▍Today tests
-// (tests/live-today.test.tsx and the OpenCode one in hooks/opencode/tests).
-import type { TodayTeam } from '../hooks/core/live-today'
-import { dayOf } from '../hooks/core/days'
+// (tests/live-today.test.tsx and the OpenCode one in hosts/opencode/tests).
+import type { TodayTeam } from '../engine/core/live-today'
+import { dayOf } from '../engine/core/days'
 
 /**
  * Three tasks merged by `t0` (tokens 1M, 3M, 2M; work 10m, 30m, 5m; first start to merge 20m, 170m, 30m), the

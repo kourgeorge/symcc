@@ -3,7 +3,7 @@
 // (T-704: not on the org-mem page, opened from the Live tab). tests/org-mem-settings.test.tsx checks the drawn boards.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { showsHeader, type BoardPage } from '../hooks/board'
+import { showsHeader, type BoardPage } from '../engine/board'
 
 test('T-700, T-704: showsHeader: the header on the Tasks, Live, Scouts and Settings lists and the Roles, Task types and Test sets lists; never on an opened page (a task, a scout, a role..., and the org-mem page opened from Live)', () => {
   const lists: BoardPage[] = ['tasks', 'live', 'scouts', 'settings', 'roles', 'kinds', 'testsets']

@@ -2,12 +2,12 @@
 // lead's own orgmem remove doesn't); a settings change only for settings that change the work (not notify,
 // open_on_start, archive_days); a role or task type edit by slash command doesn't (the lead's instructions show the list).
 import { expect } from 'claude-code/testing'
-import { emptyBoard } from '../hooks/board'
-import { S, leadQueue, meanwhile } from '../hooks/app/state'
-import { saveBoard } from '../hooks/app/store'
-import { runCommand } from '../hooks/app/symcc'
-import { deleteOrgMem, orgMemTool } from '../hooks/app/org-mem'
-import { ownerSettings } from '../hooks/app/settings-save'
+import { emptyBoard } from '../engine/board'
+import { S, leadQueue, meanwhile } from '../engine/app/state'
+import { saveBoard } from '../engine/app/store'
+import { runCommand } from '../engine/app/symcc'
+import { deleteOrgMem, orgMemTool } from '../engine/app/org-mem'
+import { ownerSettings } from '../engine/app/settings-save'
 import { test } from './reset'
 import { fakeHost, memoryFs } from './fake-host'
 

@@ -1,10 +1,10 @@
 // The Kinds page of the board panel's Settings view (T-329): like the Roles page, with the same keys.
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
-import { SETTING_GROUPS } from '../hooks/board'
-import { WORKFLOW_NAMES } from '../hooks/core/workflows'
+import { SETTING_GROUPS } from '../engine/board'
+import { WORKFLOW_NAMES } from '../engine/core/workflows'
 import type { On } from 'claude-code'
-import { ICON } from '../hooks/name'
+import { ICON } from '../engine/name'
 import { inProject } from './project'
 import { ran, entry } from './fakes'
 

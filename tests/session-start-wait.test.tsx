@@ -2,13 +2,13 @@
 // old workers it stopped to end (up to ORPHAN_WAIT_MS, 20 s) and for the reload settle (RELOAD_SETTLE_MS, 2 s).
 // session.start goes on without those waits; pump starts no work until they are over.
 // The plugin runs as loaded by the test kit; files, git and agents are the fake world below, time is the fake clock.
-import { joinedText } from '../hooks/core/board-parts'
+import { joinedText } from '../engine/core/board-parts'
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { type Board, addTask, emptyBoard, patchTask } from '../hooks/board'
-import { ORPHAN_WAIT_MS } from '../hooks/app/workers'
-import { RELOAD_SETTLE_MS } from '../hooks/app/cleanup'
+import { type Board, addTask, emptyBoard, patchTask } from '../engine/board'
+import { ORPHAN_WAIT_MS } from '../engine/app/workers'
+import { RELOAD_SETTLE_MS } from '../engine/app/cleanup'
 import { ran, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
 import { runBy } from './agent-fixture'

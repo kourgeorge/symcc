@@ -6,8 +6,8 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { readText } from './fakes'
 import { inProject } from './project'
-import { partsFileOf, partsText } from '../hooks/core/board-parts'
-import { slimView } from '../hooks/core/view-slim'
+import { partsFileOf, partsText } from '../engine/core/board-parts'
+import { slimView } from '../engine/core/view-slim'
 import type { SymccView } from '../types'
 
 const now = Date.now()

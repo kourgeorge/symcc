@@ -1,6 +1,6 @@
 // The fixed texts of a checker's prompt: a fresh worker that tries to break a finished change before it merges (the
-// checker setting; see hooks/core/checker.ts). The prompt is put together from sections, in a fixed order
-// (hooks/core/prompt-sections.ts); this file holds the sections that say the same for every task. It is built-in only;
+// checker setting; see engine/core/checker.ts). The prompt is put together from sections, in a fixed order
+// (engine/core/prompt-sections.ts); this file holds the sections that say the same for every task. It is built-in only;
 // the checker role (roles/checker.md, the Roles page) fills its {{role}} section and is how you shape what a checker
 // does. The other {{...}} words are filled in for each task, and {{task.<path>}} gives any field of the task.
 export const TEXT: Record<string, string> = {
@@ -31,5 +31,5 @@ Don't keep finding old gaps: if nothing is worse than main, the answer is OK.
 {{learned}}`,
 }
 
-// All the fixed words in one text (the built-in text a host checks for tool names); the real prompt is built by hooks/core/prompt-sections.ts.
+// All the fixed words in one text (the built-in text a host checks for tool names); the real prompt is built by engine/core/prompt-sections.ts.
 export default Object.values(TEXT).join('\n\n')

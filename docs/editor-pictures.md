@@ -174,7 +174,7 @@ function partsPicture() {
       card(c1.x, row1, c1.w, r1h, { title: 'editor/webview/', titleMono: true, titleSize: 15, lines: ['the board page, built', 'and committed'] }),
       card(c1.x, row2, c1.w, r2h, { title: 'editor/serve.mjs', titleMono: true, titleSize: 15, lines: ['the board logic, the', 'lead, the workers'] }),
       card(c2.x, row1, c2.w, r1h, { title: 'Agents', titleSize: 16, lines: ['Cursor SDK,', 'or copilot CLI'] }),
-      card(c2.x, row2, c2.w, r2h, { title: 'The engine', titleSize: 16, lines: ['`hooks/app/`', '`hooks/core/`'] }),
+      card(c2.x, row2, c2.w, r2h, { title: 'The engine', titleSize: 16, lines: ['`engine/app/`', '`engine/core/`'] }),
       arrow(c1.x + c1.w + 6, row2 + r2h / 2, c2.x - 6, row2 + r2h / 2),
       elbow([[c1.x + c1.w + 6, row2 + 26], [(c1.x + c1.w + c2.x) / 2, row2 + 26], [(c1.x + c1.w + c2.x) / 2, row1 + r1h / 2], [c2.x - 6, row1 + r1h / 2]]),
       arrow(c1.x - 6, row1 + r1h / 2, L.x + L.w - 16, row1 + r1h / 2, { dash: true, color: C.grey }),

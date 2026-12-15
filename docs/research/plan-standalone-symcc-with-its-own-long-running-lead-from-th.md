@@ -29,11 +29,11 @@ Recommendation: build one new daemon entry, `hosts/vscode/daemon.ts`, on top of 
    | symcc daemon (one per project)  hosts/vscode/daemon.ts (new) |
    |   lines in/out  ->  openCursorSession (hosts/vscode/session) |
    |   lead: leadChat (lead.ts), wakeLead 'now' on board news     |
-   |   engine: hooks/app + hooks/core, unchanged                  |
+   |   engine: engine/app + engine/core, unchanged                  |
    +--------------------------------------------------------------+
             |  Host['agents']  (the one runner interface, exists)
             +--> Cursor SDK agents / Copilot agents   (agents.ts, copilot.ts)
-            +--> claude -p processes                  (hooks/process/, later step)
+            +--> claude -p processes                  (engine/process/, later step)
             v
    .symcc/board.json, worktrees, merges (git)
 ```
@@ -44,16 +44,16 @@ Recommendation: build one new daemon entry, `hosts/vscode/daemon.ts`, on top of 
 |---|---|---|
 | Engine running headless | **Built** | `bun hosts/node/main.ts serve` (`serveBoard`, `hosts/node/main.ts`). Separately, `editor/serve.mjs` runs the engine with stdin as a pipe. The committed serve.mjs (v0.7.10) ran with no editor and offline. It printed the ready line, answered `symcc-init`, `add` and `board` tool calls, and published status lines. |
 | A long-running lead owned by symcc | **Half built** | `leadChat` (`hosts/vscode/lead.ts`) inside `openCursorSession` (`hosts/vscode/session.ts`) runs fine without an editor. A probe proved it (below), and so does the existing test "one task end to end on Cursor" in `hosts/vscode/tests/cursor-host.spec.ts` (1 pass). But it is only used as the extension's backend and in `main.ts`'s terminal chat (T-1642). **The gap:** the host still says `panel: true` (`CURSOR_FEATURES`, session.ts), so in a terminal `/symcc` answers "Board opened: ↑↓ to move…" and nothing opens (confirmed by probe). The Node host has no conversational lead: `lead.send` just prints `[lead] …` (`hosts/node/host.ts`), and `NODE_FEATURES` is `wakeLead: 'next-turn'`. |
-| Wakes on board news | **Built** in serve.mjs, **missing** in Node serve | `tellLead` (`hooks/app/tell.ts`) groups news over 1.5 s and sends it with `host.lead.send` when `wakeLead === 'now'`. A failed send is retried after 2 min (`LEAD_RETRY_MS`). In Node `serve` the news piles up in memory (the T-1642 note says so too). |
-| Runners | **claude -p, Cursor, Copilot built; Codex missing** | `hooks/process/claude-runner.ts` + `processAgents` (Node host, OpenCode, and containers via `hooks/app/container-agents.ts`, used from the Cursor host in T-1521). `sdkAgents` (`hosts/vscode/agents.ts`) runs Cursor SDK and Copilot workers (`copilot.ts`, `sdk-router.ts`). Codex appears only in a comment (`hooks/process/agents.ts`). serve.mjs offers only `cursor` or `copilot` for `--worker-agents` (`AGENT_CHOICES`, main.ts). |
-| Remote access | **Only through other programs** | Phone access through other programs is documented in [clients.md](../clients.md) "From your phone": Claude Code Remote Control, Channels, OpenCode pair, Copilot `--remote`, SSH+tmux. Chat mode in the engine (`S.chat`, short views, numbered questions, `hooks/core/dam.ts`) works for Claude Code channels and DAM. symcc's own: no chat bridge, no MCP server (none in `hosts/` or `hooks/process/`), no HTTP. |
+| Wakes on board news | **Built** in serve.mjs, **missing** in Node serve | `tellLead` (`engine/app/tell.ts`) groups news over 1.5 s and sends it with `host.lead.send` when `wakeLead === 'now'`. A failed send is retried after 2 min (`LEAD_RETRY_MS`). In Node `serve` the news piles up in memory (the T-1642 note says so too). |
+| Runners | **claude -p, Cursor, Copilot built; Codex missing** | `engine/process/claude-runner.ts` + `processAgents` (Node host, OpenCode, and containers via `engine/app/container-agents.ts`, used from the Cursor host in T-1521). `sdkAgents` (`hosts/vscode/agents.ts`) runs Cursor SDK and Copilot workers (`copilot.ts`, `sdk-router.ts`). Codex appears only in a comment (`engine/process/agents.ts`). serve.mjs offers only `cursor` or `copilot` for `--worker-agents` (`AGENT_CHOICES`, main.ts). |
+| Remote access | **Only through other programs** | Phone access through other programs is documented in [clients.md](../clients.md) "From your phone": Claude Code Remote Control, Channels, OpenCode pair, Copilot `--remote`, SSH+tmux. Chat mode in the engine (`S.chat`, short views, numbered questions, `engine/core/dam.ts`) works for Claude Code channels and DAM. symcc's own: no chat bridge, no MCP server (none in `hosts/` or `engine/process/`), no HTTP. |
 | Who may command it (auth) | **Missing in symcc** | It relies on whatever carries the messages: SSH keys, the Telegram plugin's allowlist, the Remote Control login ([clients.md](../clients.md) "Who may command the session"). `ownerTyped` / `origin_by` record who said something; nothing checks it. |
 | Running as a service (launchd/systemd) | **Missing** | No plist or unit anywhere. It is only mentioned as a fallback in [the headless Codex lead note](design-a-headless-codex-lead-for-symcc-mcp-server-background.md) (T-1642, section 2). |
 
 ### 2. The target shape (kept small)
 
-- **One daemon per project** (engine + lead) in one process. It has to be one per project because the engine's state `S` is a single module-level object (`export const S = startS()` in `hooks/app/state.ts`).
-- **One runner interface.** It already exists as `Host['agents']` (`hooks/host.ts`). `sdkAgents` and `processAgents` both implement it, so nothing new is needed. The daemon just needs to be able to pick `processAgents(claudeRunner)` as well as `sdkAgents`.
+- **One daemon per project** (engine + lead) in one process. It has to be one per project because the engine's state `S` is a single module-level object (`export const S = startS()` in `engine/app/state.ts`).
+- **One runner interface.** It already exists as `Host['agents']` (`engine/host.ts`). `sdkAgents` and `processAgents` both implement it, so nothing new is needed. The daemon just needs to be able to pick `processAgents(claudeRunner)` as well as `sdkAgents`.
 - **One way in first:**
   - **Recommended: the terminal chat over SSH (in tmux).** It needs no new network code. "Only the owner" is already solved by SSH keys. It lets you test the daemon itself (lead, wakes, workers) before any remote code exists.
   - **Then a Telegram bridge**, as the first new way in. It polls Telegram for messages (`getUpdates`), so it needs no open port. Each message carries the sender's numeric user id, so one id can be allowed ([Telegram Bot API](https://core.telegram.org/bots/api)). The engine already has a chat mode that shapes text for a phone.
@@ -74,7 +74,7 @@ Recommendation: build one new daemon entry, `hosts/vscode/daemon.ts`, on top of 
 - **Webview-only parts** (`hosts/vscode/board.ts`): the "T-5 needs you" notice (`notifyNew` sends an `editor` notify action); confirms (remove a worktree, start anyway, delete a note); open-file; the status bar. In terminal mode `main.ts` shows only toasts, status lines and lead events. There is no "needs you" alert.
 - **Keys:** in a terminal, `--models stdin` is ignored, so your own providers (BYOK, "bring your own key") are not available. The Cursor key comes from the SDK's own sign-in (`CURSOR_API_KEY` or `~/.cursor/sdk/auth.json`, per the T-1642 note, not re-checked). Copilot uses `copilot login`. Under launchd, `CURSOR_API_KEY` from your shell profile would not be there.
 - **The guard and the sandbox:** both live in the session, not the editor (`cursorGuard`/`copilotGuard` in `guard.ts`, `workerSandboxes` in `sandboxes.ts`), so they hold unchanged headless. The sandbox only wraps Cursor workers' shell commands, and only where `noSandboxHere()` says the machine can make one.
-- **Two drivers:** the daemon claims `.symcc/lead.json` like any session (`claimLead`, `hooks/app/lead.ts`). While it drives, a VS Code or Claude Code window on the same project doesn't drive. That only happens once you choose to start the daemon.
+- **Two drivers:** the daemon claims `.symcc/lead.json` like any session (`claimLead`, `engine/app/lead.ts`). While it drives, a VS Code or Claude Code window on the same project doesn't drive. That only happens once you choose to start the daemon.
 
 **What must move out of `hosts/vscode/`: nothing at first.** A new `hosts/vscode/daemon.ts` can import `session.ts` directly:
 - it is already type-checked (the `"./*.ts"` include in `hosts/vscode/tsconfig.json`);
@@ -117,8 +117,8 @@ If a second host needs the SDK parts later, moving them to a shared folder (e.g.
 
 **Step 6. Telegram bridge (opt-in)**
 - **Changes:** `hosts/vscode/telegram.ts` (new). It polls `getUpdates`. The bot token and the one allowed numeric user id come from a file you create (mode 600). Messages from anyone else are dropped and logged. Your text goes to the same daemon input; the lead's answers, "needs you" lines and errors go back to that chat, using the short views the engine already makes. Turned on with `--telegram <config file>`; off by default.
-- **One engine detail:** chat mode's last line (`chatPostLine`, `hooks/core/dam.ts`) tells the lead to "post with the chat server's reply tool". That would be wrong here, because the bridge relays answers itself. The smallest fix is a new chat value (e.g. `relay`) whose post line is empty. Existing values are unchanged.
-- **Files:** `hosts/vscode/telegram.ts`, `hosts/vscode/daemon.ts`, `hosts/vscode/tests/telegram.spec.ts`, `hooks/core/dam.ts`, `tests/` (the chat-mode test), `docs/clients.md`.
+- **One engine detail:** chat mode's last line (`chatPostLine`, `engine/core/dam.ts`) tells the lead to "post with the chat server's reply tool". That would be wrong here, because the bridge relays answers itself. The smallest fix is a new chat value (e.g. `relay`) whose post line is empty. Existing values are unchanged.
+- **Files:** `hosts/vscode/telegram.ts`, `hosts/vscode/daemon.ts`, `hosts/vscode/tests/telegram.spec.ts`, `engine/core/dam.ts`, `tests/` (the chat-mode test), `docs/clients.md`.
 - **Tested by:** a fake Telegram API (a local function in place of fetch): your id gets through, another id is ignored, the lead's answer is sent back, the token never appears in logs. Plus `claude plugin test` for the dam.ts change.
 - **Safe because:** new files; the engine change adds a new value only, and existing chat-mode tests prove the old ones are the same.
 
@@ -142,7 +142,7 @@ Steps you can try by hand: 1, 3, 4, 5, 6.
   - **`claude -p` workers:** the same as the Node host today. `claudePermissions` gives `Edit(...)`/`Write(...)` rules for the task's files, and `gitDeniedRules` blocks git writes. Git hidden inside `sh -c` is not caught, so the scope check at merge time is the backstop ([architecture.md](../architecture.md) "Running symcc without Claude Code"). Neither kind of worker can ask a question while it runs.
 - **What it costs to leave a lead running:**
   - An idle lead costs no tokens. `leadChat` only runs a turn when a message arrives.
-  - But every board update starts a paid turn, even a "quiet" one (only finished tasks or starts). `buildUpdate` still sends it and asks for one short line (`hooks/app/tell.ts`).
+  - But every board update starts a paid turn, even a "quiet" one (only finished tasks or starts). `buildUpdate` still sends it and asks for one short line (`engine/app/tell.ts`).
   - Updates are grouped over 1.5 s. Guess: on a busy day that is dozens to a few hundred lead turns. The stats show about 111 tries a day (2,672 in 24 days, [symcc-stats.json](../data/symcc-stats.json)), and there are no per-role token numbers.
   - The conversation also grows over days. The guide alone is about 32.6k characters, sent once per conversation. `summarize` exists but only runs when asked, so a long-running lead needs a rule for that (see open choices).
   - A Mac that sleeps stops the daemon's work until it wakes (a general fact about macOS, not tested here).
@@ -167,7 +167,7 @@ Then try Step 3 from the phone over SSH for a few days before building Telegram.
 
 ## How it was found
 
-- Read `hosts/vscode/main.ts`, `session.ts`, `lead.ts`, `sdk.ts`, `guard.ts`, `sandboxes.ts`, `board.ts`; `hosts/node/main.ts`, `session.ts`, `host.ts`; `hooks/host.ts`, `hooks/app/tell.ts`, `hooks/app/lead.ts`; `docs/architecture.md`, `docs/clients.md`, [standalone-app.md](standalone-app.md), and the T-1642 and T-1130 notes.
+- Read `hosts/vscode/main.ts`, `session.ts`, `lead.ts`, `sdk.ts`, `guard.ts`, `sandboxes.ts`, `board.ts`; `hosts/node/main.ts`, `session.ts`, `host.ts`; `engine/host.ts`, `engine/app/tell.ts`, `engine/app/lead.ts`; `docs/architecture.md`, `docs/clients.md`, [standalone-app.md](standalone-app.md), and the T-1642 and T-1130 notes.
 - Ran the committed `editor/serve.mjs` offline with stdin as a pipe, and `openCursorSession` with the tests' fake SDK from a throwaway bun probe. The shell guard refused `git init`, so the serve.mjs probe ran in a plain folder; the full task-with-git run is covered by the existing test "one task end to end on Cursor", which passed.
 - No project files were changed; the probes were deleted.
 

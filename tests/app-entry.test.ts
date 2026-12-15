@@ -1,13 +1,13 @@
-// T-245: symcc's entry points (hooks/app/symcc.ts) take a Host and plain values, not Claude Code's events, so an
+// T-245: symcc's entry points (engine/app/symcc.ts) take a Host and plain values, not Claude Code's events, so an
 // OpenCode plugin or a standalone app can call them the way register.tsx does for Claude Code. These call them
 // with a Host written by hand (no `$`), and check that register.tsx still exports what it did.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { CLAUDE_WORDS } from '../hooks/claude/host'
+import { CLAUDE_WORDS } from '../hosts/claude/host'
 import { fakeHost } from './fake-host'
-import { commandNames } from '../hooks/board'
-import { S, heard, stopped, toolName, useName } from '../hooks/app/state'
-import * as app from '../hooks/app/symcc'
+import { commandNames } from '../engine/board'
+import { S, heard, stopped, toolName, useName } from '../engine/app/state'
+import * as app from '../engine/app/symcc'
 import * as wiring from '../hooks/register'
 
 /** The shared fake Host with no files and no screen: enough for the entry points that answer before touching the project. */

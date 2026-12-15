@@ -1,24 +1,24 @@
 // T-769: the Live tab's ▍Today in 3 lines: today's figures; the medians per merged task, the agent work time and the
 // cost (only when known); a stacked bar of who spent the tokens with their shares, and the tokens per hour.
 // core/live.ts works it out (todayMore, todayMoreLines, liveTodayLines), app/lead.ts reads the lead's, scouts' and cost
-// figures (readTodayTeam), and the terminal and VS Code Live tabs draw it (OpenCode's: hooks/opencode/tests).
+// figures (readTodayTeam), and the terminal and VS Code Live tabs draw it (OpenCode's: hosts/opencode/tests).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { liveLegend } from '../hooks/core/live'
-import { LIVE_INDENT, LIVE_TONE, liveInner, segText, type LiveSeg } from '../hooks/core/live-seg'
-import { liveTodayLines, liveTodayRows, sparkSegs, squeezeHours, todayBar, todayMore, todayMoreLines, type TodayTeam } from '../hooks/core/live-today'
-import { textWidth } from '../hooks/core/width'
-import { dayOf, localOffset } from '../hooks/core/days'
-import { publish, readTodayTeam, resetTodayTeam, todayTeam } from '../hooks/app/lead'
-import { S } from '../hooks/app/state'
-import { viewTask } from '../hooks/core/board-parts'
-import { emptyBoard } from '../hooks/core/board-file'
-import { scoutRunsFile } from '../hooks/core/scouts'
+import { liveLegend } from '../engine/core/live'
+import { LIVE_INDENT, LIVE_TONE, liveInner, segText, type LiveSeg } from '../engine/core/live-seg'
+import { liveTodayLines, liveTodayRows, sparkSegs, squeezeHours, todayBar, todayMore, todayMoreLines, type TodayTeam } from '../engine/core/live-today'
+import { textWidth } from '../engine/core/width'
+import { dayOf, localOffset } from '../engine/core/days'
+import { publish, readTodayTeam, resetTodayTeam, todayTeam } from '../engine/app/lead'
+import { S } from '../engine/app/state'
+import { viewTask } from '../engine/core/board-parts'
+import { emptyBoard } from '../engine/core/board-file'
+import { scoutRunsFile } from '../engine/core/scouts'
 import { fakeHost, memoryFs } from './fake-host'
 import { inToday, todayAt } from './day-clock'
 import { PANE, T0, seedBoard } from './board-fixture'
 import { TODAY_LINE_3, todayTasks, todayTeamOf } from './live-today-fixture'
-import { oldTimelineFacts } from '../hooks/core/old-data'
+import { oldTimelineFacts } from '../engine/core/old-data'
 
 // T0 is 12:00 UTC: every time of the fixture is within today (UTC)
 const TASKS = todayTasks(T0)

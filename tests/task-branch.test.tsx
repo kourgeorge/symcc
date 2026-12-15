@@ -1,15 +1,15 @@
 // T-761: the task page's Branch section: core/task-branch.ts draws a task's branch against main (fork, commits with
 // their tries, catch-ups, behind, the merge), app/branches.ts reads it with git (here a fake git) away from drawing,
-// and the terminal (desktop, mobile) and VS Code task pages draw it under Details (OpenCode's: hooks/opencode/tests).
+// and the terminal (desktop, mobile) and VS Code task pages draw it under Details (OpenCode's: hosts/opencode/tests).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { LIVE_INDENT } from '../hooks/core/live-seg'
-import { textWidth } from '../hooks/core/width'
-import { branchTime, taskBranchLines, taskBranchTitle, type TaskBranchFacts } from '../hooks/core/task-branch'
-import { readTaskBranch, taskBranchFacts, viewBranchTasks, BRANCH_CACHE_MS } from '../hooks/app/branches'
-import { publish } from '../hooks/app/lead'
-import { S } from '../hooks/app/state'
-import { emptyBoard } from '../hooks/core/board-file'
+import { LIVE_INDENT } from '../engine/core/live-seg'
+import { textWidth } from '../engine/core/width'
+import { branchTime, taskBranchLines, taskBranchTitle, type TaskBranchFacts } from '../engine/core/task-branch'
+import { readTaskBranch, taskBranchFacts, viewBranchTasks, BRANCH_CACHE_MS } from '../engine/app/branches'
+import { publish } from '../engine/app/lead'
+import { S } from '../engine/app/state'
+import { emptyBoard } from '../engine/core/board-file'
 import { done, fakeHost } from './fake-host'
 import { PANE, T0, seedBoard } from './board-fixture'
 import { sha, taskBranchDoing, taskBranchLong, taskBranchMerged, taskBranchTasks } from './branches-fixture'

@@ -1,4 +1,4 @@
-// T-1002: the VS Code board's tab bar as the tests read it (hooks/claude/ui/vscode.tsx vsTabs): one Markdown line
+// T-1002: the VS Code board's tab bar as the tests read it (hosts/claude/ui/vscode.tsx vsTabs): one Markdown line
 // (`tabs-row`), the shown tab bold, the others links with the count as plain words. No pill, mark or rule.
 
 type Found = { type?: string; text?: string; props: Record<string, unknown> } | undefined

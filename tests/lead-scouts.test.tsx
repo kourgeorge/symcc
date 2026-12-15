@@ -1,8 +1,8 @@
 import { expect, mock } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { parseScout, safeScoutFile, resolveRel, SCOUT_FILE_NAME } from '../hooks/board'
-import { runScoutNow, setScoutPaused } from '../hooks/app/scouts'
+import { parseScout, safeScoutFile, resolveRel, SCOUT_FILE_NAME } from '../engine/board'
+import { runScoutNow, setScoutPaused } from '../engine/app/scouts'
 import { inProject } from './project'
 import { ran, readText, entry } from './fakes'
 

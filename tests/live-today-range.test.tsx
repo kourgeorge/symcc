@@ -1,14 +1,14 @@
 // T-1281: the Live tab's ▍Today range: today, yesterday, 7 days, all. core/live-today.ts works the figures out
 // (liveToday, todayMore, todayHeading, nextRange); the terminal's r key changes the range (OpenCode's are in
-// hooks/opencode/tests). A fixed board: tasks merged today, yesterday, 3 days ago and 20 days ago, and an archive.
+// hosts/opencode/tests). A fixed board: tasks merged today, yesterday, 3 days ago and 20 days ago, and an archive.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { segText, type LiveSeg } from '../hooks/core/live-seg'
-import { TODAY_RANGES, liveToday, liveTodayLines, liveTodayRows, nextRange, todayHeading, todayMore, type TodayRange } from '../hooks/core/live-today'
+import { segText, type LiveSeg } from '../engine/core/live-seg'
+import { TODAY_RANGES, liveToday, liveTodayLines, liveTodayRows, nextRange, todayHeading, todayMore, type TodayRange } from '../engine/core/live-today'
 import { PANE, T0, seedBoard } from './board-fixture'
 import { ARCHIVED, rangeTasks, todayTeamOf } from './live-today-fixture'
-import { dayOf, localOffset } from '../hooks/core/days'
-import { mdLink, vsHref } from '../hooks/claude/ui/vscode'
+import { dayOf, localOffset } from '../engine/core/days'
+import { mdLink, vsHref } from '../hosts/claude/ui/vscode'
 
 const TASKS = rangeTasks(T0) as never[]
 const TEAM = todayTeamOf(T0, 0)

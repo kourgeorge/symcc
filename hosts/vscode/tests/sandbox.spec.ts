@@ -11,8 +11,8 @@ import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink,
 import { homedir, tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { bwrapArgs, checkSandbox, checkTool, findBackend, findPlaces, gitFolderOf, makeNeeded, pickBackend, sandboxedCommand, sandboxFor, seatbeltProfile, workingTool, type Places, type PlainPlaces, type Sandbox, type SandboxOptions } from '../sandbox'
-import { PLAIN_MARKER } from '../../../hooks/app/worktree'
-import { shellQuote } from '../../../hooks/core/text'
+import { PLAIN_MARKER } from '../../../engine/app/worktree'
+import { shellQuote } from '../../../engine/core/text'
 
 type Ran = { code: number | null; stdout: string; stderr: string }
 

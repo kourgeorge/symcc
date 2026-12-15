@@ -1,11 +1,11 @@
-// T-853: hooks/core/prompt-sections.ts can be the first module loaded. It imports board-file.ts, which (through timeline.ts and
+// T-853: engine/core/prompt-sections.ts can be the first module loaded. It imports board-file.ts, which (through timeline.ts and
 // roles.ts) imports prompts.ts, which imports prompt-sections.ts back. prompts.ts used to build its prompt tables at load, so
 // loading prompt-sections.ts first failed with "Cannot access 'PROMPT_SECTIONS' before initialization". The tables are now
 // made on first read; this test checks they hold the same values as before. The test kit loads other modules first, so the
 // load order itself is checked by tests/prompt-sections-first.sh (a fresh bun per file).
-import { PROMPT_SECTIONS, promptTemplate } from '../hooks/core/prompt-sections'
+import { PROMPT_SECTIONS, promptTemplate } from '../engine/core/prompt-sections'
 import { expect, test } from 'claude-code/testing'
-import { BUILT_IN_PROMPTS, PROMPT_KINDS, PROMPT_PLACEHOLDERS, ROLE_PLACEHOLDERS, ROLE_PROMPTS } from '../hooks/core/prompts'
+import { BUILT_IN_PROMPTS, PROMPT_KINDS, PROMPT_PLACEHOLDERS, ROLE_PLACEHOLDERS, ROLE_PROMPTS } from '../engine/core/prompts'
 
 test('T-853: prompt-sections.ts loads first, and the prompt tables still hold the same values', () => {
   expect(PROMPT_SECTIONS.length > 0).toBe(true)

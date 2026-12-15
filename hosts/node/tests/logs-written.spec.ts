@@ -3,11 +3,11 @@ import { test, expect } from 'bun:test'
 import { mkdtemp, readFile, rm, realpath, writeFile } from 'node:fs/promises'
 import { runCommand, PLUGIN_ROOT } from '../host'
 import { openSession, closeSession, leadTool } from '../session'
-import { claudeRunner } from '../../../hooks/process/claude-runner'
+import { claudeRunner } from '../../../engine/process/claude-runner'
 import { nodeProcessSystem } from '../system'
-import { drained, logEvents, onTaskEvent, resetEvents } from '../../../hooks/app/events'
-import { logsWritten } from '../../../hooks/app/evidence'
-import { pump } from '../../../hooks/app/workers'
+import { drained, logEvents, onTaskEvent, resetEvents } from '../../../engine/app/events'
+import { logsWritten } from '../../../engine/app/evidence'
+import { pump } from '../../../engine/app/workers'
 
 test('T-1669: drained waits for a write started while it waits, and a failed pending promise does not make it fail', async () => {
   const done: string[] = []

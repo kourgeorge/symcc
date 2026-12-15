@@ -145,7 +145,7 @@ Video: https://github.com/kourgeorge/symcc/blob/main/docs/video/symcc.mp4 [or th
 - **"Workers are background agents" and "Don't do the tasks' work yourself":** `hooks/plugin/tools.ts` lines 65 and 284.
 - **Task ordering rule:** `hooks/plugin/tools.ts` line 258.
 - **Task stories:** `.symcc/board.json`, the `history` and `origin` of T-217/T-219, T-222, T-224, T-226, T-228, T-237, T-251, T-257, T-262, T-268, T-270, T-272, T-275 and T-276. The T-237 cause comes from `.symcc/reports/T-237-try-1.md`.
-- **Numbers:** I ran the project's real `statsReport` (`hooks/core/stats.ts`) with bun on a copy of `board.json` in /tmp, then deleted the copy.
+- **Numbers:** I ran the project's real `statsReport` (`engine/core/stats.ts`) with bun on a copy of `board.json` in /tmp, then deleted the copy.
 - **Dates:** git log, first commit 2026-11-09, 379 commits.
 - **Codex verdict:** `docs/research/codex-spike.md`, "Short answer", including the fake-model note.
 - **About ten tied places:** `docs/research/host-independence.md` line 123.

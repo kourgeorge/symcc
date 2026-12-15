@@ -1,5 +1,5 @@
 // T-889: a board with tasks merged yesterday, earlier in the week, today and 9 days ago, for ▍Today's dim
-// "yesterday" and "last 7 days" lines (tests/live.test.tsx and the OpenCode one in hooks/opencode/tests).
+// "yesterday" and "last 7 days" lines (tests/live.test.tsx and the OpenCode one in hosts/opencode/tests).
 import { dayStartOf, inToday } from './day-clock'
 
 const HOUR = 3_600_000

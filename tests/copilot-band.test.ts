@@ -1,10 +1,10 @@
-// T-961: the band line for Copilot CLI's statusLine command (hooks/copilot/statusline.ts, run by hooks/copilot/band.ts):
+// T-961: the band line for Copilot CLI's statusLine command (hosts/copilot/statusline.ts, run by hosts/copilot/band.ts):
 // for a sample board on disk it prints "symcc: " and the same text the Claude Code status line shows (core's
 // statusLine), with the branch from .git/HEAD, who drives from lead.json, and the off text when symcc is turned off.
 import { expect, test } from 'claude-code/testing'
-import { addTask, emptyBoard, statusLine, statusRoom, offStatusLine, type Board } from '../hooks/board'
+import { addTask, emptyBoard, statusLine, statusRoom, offStatusLine, type Board } from '../engine/board'
 import { todayAt } from './day-clock'
-import { bandLine, bandOutput, bandStatusText, headBranch, projectRoot } from '../hooks/copilot/statusline'
+import { bandLine, bandOutput, bandStatusText, headBranch, projectRoot } from '../hosts/copilot/statusline'
 
 const NOW = Date.now()
 const AT = new Date(NOW).toISOString()

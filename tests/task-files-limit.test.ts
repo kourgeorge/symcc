@@ -1,7 +1,7 @@
 // T-713: a task's files were silently cut at 30, so allowFiles said "allowed" for a file it dropped.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { addTask, allowFiles, cleanFiles, emptyBoard, find, patchTask } from '../hooks/board'
+import { addTask, allowFiles, cleanFiles, emptyBoard, find, patchTask } from '../engine/board'
 
 const NOW = new Date().toISOString()
 const many = (n: number) => Array.from({ length: n }, (_, i) => `src/f${i}.ts`)

@@ -2,7 +2,7 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
 import type { SymccTask } from '../types'
-import { taskMatches, searchLine, searchBoxHint } from '../hooks/board'
+import { taskMatches, searchLine, searchBoxHint } from '../engine/board'
 
 const task = (id: string, status: string, title: string, extra: Record<string, unknown> = {}) =>
   ({ id, title, details: '', files: [], status, note: '', priority: 0, after: [], attempts: 0, timeline: [], branch: null, created_at: '', updated_at: '', ...extra }) as unknown as SymccTask
@@ -163,7 +163,7 @@ test('with a filter on, [x] clear search sits next to [f] change search and take
 
 // ---------------- the lead's board tool: status, search, done hidden by default ----------------
 
-import { addTask, boardText, emptyBoard, patchTask, parseStatusFilter, hiddenLine, reportPreview, type Board } from '../hooks/board'
+import { addTask, boardText, emptyBoard, patchTask, parseStatusFilter, hiddenLine, reportPreview, type Board } from '../engine/board'
 
 function bigBoard(): Board {
   let b = emptyBoard()

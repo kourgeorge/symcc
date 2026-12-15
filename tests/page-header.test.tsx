@@ -2,14 +2,14 @@
 // the place in the list it was opened from, prev/next), the title, the state, the buttons in groups (the next step,
 // the task actions, the ones that throw work away, the page ones; since T-775 every one "[Label]" in one style, Back
 // "‹ [Tasks]"; words only, the keys in the footer), then a thin rule (T-790). core/page-header.ts makes the lines; these tests check them on the terminal, desktop, mobile and
-// VS Code (OpenCode's are in hooks/opencode/tests/opencode-tui.spec.ts).
+// VS Code (OpenCode's are in hosts/opencode/tests/opencode-tui.spec.ts).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { PANE, T0 } from './board-fixture'
 import { RICH_TASKS, seedRich } from './task-page-fixture'
 import { SCOUTS, seedScouts } from './scouts-settings-fixture'
-import { taskActions, type BoardTask } from '../hooks/board'
-import { groupSegLines, packGroups, placeIn, pillText, scoutListNames, taskListIds, taskStateGroups, titleLines, tryText, whereLine, originShort } from '../hooks/core/page-header'
+import { taskActions, type BoardTask } from '../engine/board'
+import { groupSegLines, packGroups, placeIn, pillText, scoutListNames, taskListIds, taskStateGroups, titleLines, tryText, whereLine, originShort } from '../engine/core/page-header'
 
 type Node = { type?: string; key?: string; props?: Record<string, unknown>; children?: unknown[]; text?: string }
 const kids = (n: unknown): Node[] => (((n as Node)?.children ?? []) as Node[]).filter(c => c && typeof c === 'object')

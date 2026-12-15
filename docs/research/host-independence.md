@@ -8,7 +8,7 @@ tests in 26 files.
 
 ## Short answer
 
-Yes, this can be done in small steps that change no behaviour. `hooks/core/` already has no `$`
+Yes, this can be done in small steps that change no behaviour. `engine/core/` already has no `$`
 calls and no `claude-code` imports. But about ten spots in it still carry Claude Code knowledge,
 such as tool names, event field names, the session-log format and error texts. All the `$` calls
 (about 240) live in 24 files under `hooks/plugin/` and `hooks/register.tsx`, and most of them are
@@ -74,7 +74,7 @@ Hook events wired in `hooks/register.tsx`: `session.start` (:99), `session.end` 
 (:351-365), `agent.spawn` (:367), `prompt.attachment` (:373), `ui.render` AbovePrompt (:380) and
 Pane (:420), and `ui.close` (:390). `hooks/hooks.json` loads only `./register.tsx`.
 
-Size of the split today. `hooks/core/` + `hooks/board.ts` + `hooks/name.ts` are 5,007 lines.
+Size of the split today. `engine/core/` + `engine/board.ts` + `engine/name.ts` are 5,007 lines.
 `hooks/plugin/` (not ui) is 3,947 lines. `hooks/plugin/ui/` is 1,430 lines. `register.tsx` is 424 lines.
 
 No file imports Node built-ins (`node:*`), and none uses `require`. All file, process and clock
@@ -83,7 +83,7 @@ with no DOM (`.claude-plugin/types/claude-code/index.d.ts:66-71`). Guess: the Cl
 runtime offers no Node APIs, so the shared logic can't call Node directly and must go through
 `Host`. I did not test a `node:` import.
 
-### 1b. How host-free `hooks/core/` really is
+### 1b. How host-free `engine/core/` really is
 
 - **Imports:** clean. Core files import only `../../types` (symcc's own types) and `../name`.
   None imports `claude-code` or anything in `plugin/`.
@@ -95,19 +95,19 @@ But some Claude Code *knowledge* sits in core and in `name.ts`:
 
 | Where | What is Claude-specific |
 |---|---|
-| `hooks/name.ts:57-58` | agent type names `<name>:worker`, `<name>:scout` (Claude's `plugin:type` form) |
-| `hooks/name.ts:60-61` | `tool: mcp__<name>__<t>`. T-233 found that Codex uses the same form, so this one happens to carry over. |
-| `hooks/name.ts:62-63` | `pane: <name>-board` (the panel id) |
-| `hooks/core/roles.ts:23,26` | `BASE_WORKER_TOOLS = Read, Edit, Write, Glob, Grep, Bash` and `EXTRA_TOOLS = WebSearch, WebFetch`: Claude Code tool names |
-| `hooks/core/roles.ts:35-38` (`workerAgentTypes`), `:186` | one agent type per tool set, which is how Claude Code agent types work |
+| `engine/name.ts:57-58` | agent type names `<name>:worker`, `<name>:scout` (Claude's `plugin:type` form) |
+| `engine/name.ts:60-61` | `tool: mcp__<name>__<t>`. T-233 found that Codex uses the same form, so this one happens to carry over. |
+| `engine/name.ts:62-63` | `pane: <name>-board` (the panel id) |
+| `engine/core/roles.ts:23,26` | `BASE_WORKER_TOOLS = Read, Edit, Write, Glob, Grep, Bash` and `EXTRA_TOOLS = WebSearch, WebFetch`: Claude Code tool names |
+| `engine/core/roles.ts:35-38` (`workerAgentTypes`), `:186` | one agent type per tool set, which is how Claude Code agent types work |
 | `roles/researcher.md:3` (and any role's `tools:` line) | role files name Claude tools (`tools: WebSearch, WebFetch`) |
-| `hooks/core/agents.ts:47-51` | `AgentInfo` and `ENDED_STATUSES = completed, failed, killed`: the shape of `$.agent.list()` |
-| `hooks/core/agents.ts:104-118` | `isNotReady` matches Claude Code's error text "Agent type '...' not found" |
-| `hooks/core/plan.ts:1-7, 21-31` | plan mode from `permission_mode` / `permissionMode` and the `plan_mode*` attachment types |
-| `hooks/core/runs.ts:124-127` | `usageTokens` reads Anthropic usage fields (`cache_creation_input_tokens`, ...) |
-| `hooks/core/stats.ts:479-507` | `leadCalls` parses Claude Code's `<session>.jsonl`, and `projectFolderName` builds the `~/.claude/projects` folder name |
-| `hooks/core/banner.ts:34-52`, `core/panel.ts:67` | widths that leave room for what Claude Code puts in front of the status text |
-| `hooks/core/lead.ts:149` | `/clear` handover (the session id changes while the process keeps going) |
+| `engine/core/agents.ts:47-51` | `AgentInfo` and `ENDED_STATUSES = completed, failed, killed`: the shape of `$.agent.list()` |
+| `engine/core/agents.ts:104-118` | `isNotReady` matches Claude Code's error text "Agent type '...' not found" |
+| `engine/core/plan.ts:1-7, 21-31` | plan mode from `permission_mode` / `permissionMode` and the `plan_mode*` attachment types |
+| `engine/core/runs.ts:124-127` | `usageTokens` reads Anthropic usage fields (`cache_creation_input_tokens`, ...) |
+| `engine/core/stats.ts:479-507` | `leadCalls` parses Claude Code's `<session>.jsonl`, and `projectFolderName` builds the `~/.claude/projects` folder name |
+| `engine/core/banner.ts:34-52`, `core/panel.ts:67` | widths that leave room for what Claude Code puts in front of the status text |
+| `engine/core/lead.ts:149` | `/clear` handover (the session id changes while the process keeps going) |
 | text only: `core/board-file.ts:26`, `core/settings.ts:143`, `core/details.ts` color name `'claude'` (:33, :35, :69) | words like "Claude works as normal", and a theme color name |
 
 Prompts outside core that name Claude Code features:
@@ -120,7 +120,7 @@ Prompts outside core that name Claude Code features:
   Shift+Tab)" (:273).
 - The manual (`plugin/tools.ts:80-83`) describes the panel and slash commands.
 
-**Verdict.** In code, `hooks/core/` is host-free. In meaning, about 10 spots are tied to Claude
+**Verdict.** In code, `engine/core/` is host-free. In meaning, about 10 spots are tied to Claude
 Code. They are small and easy to move. `hooks/plugin/` is host-bound everywhere, but mostly
 through file, process and clock calls that any host can supply. Only `ui/`, the agent calls, the
 lead wake-up and `register.tsx` are deeply tied to Claude Code.
@@ -148,7 +148,7 @@ It is written in symcc's own words, not Claude Code's. Optional members are feat
 not have.
 
 ```ts
-// hooks/host.ts: everything symcc's logic needs from wherever it runs. No imports from 'claude-code'.
+// engine/host.ts: everything symcc's logic needs from wherever it runs. No imports from 'claude-code'.
 export type RunResult = { exitCode: number; stdout: string; stderr: string }
 export type Timer = { cancel(): void }
 export type AgentKind = 'worker' | 'scout'
@@ -236,18 +236,18 @@ Notes on the sketch:
 
 | Today | Goes to | Notes |
 |---|---|---|
-| `hooks/core/*`, `hooks/board.ts`, `hooks/name.ts` | stay (host-free) | minus the Claude spots in 1b |
-| `core/roles.ts:23-38` tool lists, `workerAgentTypes` | `hooks/claude/agent-types.ts` | core keeps `Ability` words; role files say `tools: web` (migrated once, per the no-backward-compatibility rule) |
-| `core/agents.ts:47-51` statuses, `:104-118` `isNotReady` | `hooks/claude/agents.ts` | core gets `AgentState.alive` |
-| `core/plan.ts:21-31` (`planFromMode`, `planFromAttachment`) | `hooks/claude/plan.ts` | the rest of plan.ts stays |
-| `core/runs.ts:124` `usageTokens` | `hooks/claude/usage.ts` | |
-| `core/stats.ts:479-507` session-log reader, `plugin/tools.ts:346-360` (`leadUsage`) | `hooks/claude/lead-usage.ts` → `host.leadUsage` | |
-| `hooks/name.ts:57-63` `worker`, `scout`, `tool`, `pane` | `hooks/claude/names.ts` | branch, data folder and author stay |
-| `plugin/store, git, review, archive, lead, workers, scouts, roles, voice, tell, tools, health, plan` | `hooks/app/` (uses `Host`, never `$`) | the bulk, about 3,900 lines, mostly unchanged |
-| `plugin/state.ts` | split: `S` and maps → `hooks/app/state.ts`; atoms and `useName($)` → `hooks/claude/panel-state.ts` | |
-| `plugin/ui/*` | `hooks/claude/ui/*` | host-bound by nature |
-| `register.tsx` | `hooks/app/symcc.ts` (the `Symcc` handlers: the logic now inside each `on(...)`) + a thin `hooks/register.tsx` (Claude events → `Symcc`) | `hooks.json` keeps pointing at `./register.tsx` |
-| new | `hooks/host.ts` (interface), `hooks/claude/host.ts` (`hostFrom($)`) | |
+| `engine/core/*`, `engine/board.ts`, `engine/name.ts` | stay (host-free) | minus the Claude spots in 1b |
+| `core/roles.ts:23-38` tool lists, `workerAgentTypes` | `hosts/claude/agent-types.ts` | core keeps `Ability` words; role files say `tools: web` (migrated once, per the no-backward-compatibility rule) |
+| `core/agents.ts:47-51` statuses, `:104-118` `isNotReady` | `hosts/claude/agents.ts` | core gets `AgentState.alive` |
+| `core/plan.ts:21-31` (`planFromMode`, `planFromAttachment`) | `hosts/claude/plan.ts` | the rest of plan.ts stays |
+| `core/runs.ts:124` `usageTokens` | `hosts/claude/usage.ts` | |
+| `core/stats.ts:479-507` session-log reader, `plugin/tools.ts:346-360` (`leadUsage`) | `hosts/claude/lead-usage.ts` → `host.leadUsage` | |
+| `engine/name.ts:57-63` `worker`, `scout`, `tool`, `pane` | `hosts/claude/names.ts` | branch, data folder and author stay |
+| `plugin/store, git, review, archive, lead, workers, scouts, roles, voice, tell, tools, health, plan` | `engine/app/` (uses `Host`, never `$`) | the bulk, about 3,900 lines, mostly unchanged |
+| `plugin/state.ts` | split: `S` and maps → `engine/app/state.ts`; atoms and `useName($)` → `hosts/claude/panel-state.ts` | |
+| `plugin/ui/*` | `hosts/claude/ui/*` | host-bound by nature |
+| `register.tsx` | `engine/app/symcc.ts` (the `Symcc` handlers: the logic now inside each `on(...)`) + a thin `hooks/register.tsx` (Claude events → `Symcc`) | `hooks.json` keeps pointing at `./register.tsx` |
+| new | `engine/host.ts` (interface), `hosts/claude/host.ts` (`hostFrom($)`) | |
 
 Guess: everything has to stay under `hooks/` so the Claude Code loader can find it. I didn't
 check whether it would follow imports outside `hooks/`.
@@ -272,51 +272,51 @@ Order matters. Keep `$` method names for now, so the ~210 fake-`$` tests keep wo
 step 7.
 
 1. **Host type, first version: a mirror of the `$` parts symcc uses.**
-   - Files: new `hooks/host.ts`; `hooks/plugin/{archive,git,lead,review,roles,scouts,store,tell,tools,voice,workers,health,plan}.ts`
+   - Files: new `engine/host.ts`; `hooks/plugin/{archive,git,lead,review,roles,scouts,store,tell,tools,voice,workers,health,plan}.ts`
      (change `type $` to `Host` in their imports).
    - What changes: `Host` is written by hand with the same member names and shapes as `$`, so the
      real `$` fits it with no wrapper.
    - Proof: tests pass unchanged, and `grep EngineInterface hooks/plugin/*.ts` finds only `state.ts`.
 2. **Move Claude knowledge out of core (part 1: agents and tools).**
-   - Files: `hooks/core/roles.ts`, `hooks/core/agents.ts`, `hooks/name.ts`, new `hooks/claude/agent-types.ts`
-     and `hooks/claude/agents.ts`, `hooks/register.tsx`, plus test import lines.
-   - Proof: no `'Read'`, `'WebSearch'`, `not found` or `:worker` strings in `hooks/core/`, and tests pass.
+   - Files: `engine/core/roles.ts`, `engine/core/agents.ts`, `engine/name.ts`, new `hosts/claude/agent-types.ts`
+     and `hosts/claude/agents.ts`, `hooks/register.tsx`, plus test import lines.
+   - Proof: no `'Read'`, `'WebSearch'`, `not found` or `:worker` strings in `engine/core/`, and tests pass.
 3. **Move Claude knowledge out of core (part 2: plan, usage, session log).**
-   - Files: `hooks/core/plan.ts`, `hooks/core/runs.ts`, `hooks/core/stats.ts`, `hooks/plugin/tools.ts`,
-     `hooks/plugin/plan.ts`, new `hooks/claude/{plan,usage,lead-usage}.ts`, `tests/{plan,stats,hook-gaps}.test.*` imports.
-   - Proof: `grep -i claude hooks/core` finds comments only, and tests pass.
+   - Files: `engine/core/plan.ts`, `engine/core/runs.ts`, `engine/core/stats.ts`, `hooks/plugin/tools.ts`,
+     `hooks/plugin/plan.ts`, new `hosts/claude/{plan,usage,lead-usage}.ts`, `tests/{plan,stats,hook-gaps}.test.*` imports.
+   - Proof: `grep -i claude engine/core` finds comments only, and tests pass.
 4. **Agents behind `host.agents`.**
    - Files: `hooks/plugin/workers.ts` (:88, :164, :860, :968, :1053), `hooks/plugin/scouts.ts` (:87),
-     `hooks/host.ts`, `hooks/claude/host.ts`.
+     `engine/host.ts`, `hosts/claude/host.ts`.
    - What changes: the adapter does `spawn` + `subagentType`, `list`, and `send` + `stopped`.
    - Proof: `merge`, `turn-complete`, `scout-*` and `session-start-wait` tests pass with their fakes
      changed only in where `agent.*` sits.
 5. **Lead and UI calls behind `host.lead` / `host.ui`.**
    - Files: `hooks/plugin/tell.ts:30`, `lead.ts:113-117`, `roles.ts`, `scouts.ts` (`ui.invalidate` → `ui.refresh`),
-     `voice.ts`, `archive.ts`, `store.ts`, `hooks/claude/host.ts`.
+     `voice.ts`, `archive.ts`, `store.ts`, `hosts/claude/host.ts`.
    - Proof: tests pass, and `$.ui.` shows up only in `plugin/ui/` and `claude/`.
-6. **Split `register.tsx` into `hooks/app/symcc.ts` (the handlers) and a thin `register.tsx`.**
-   - Files: `hooks/register.tsx`, new `hooks/app/symcc.ts`.
+6. **Split `register.tsx` into `engine/app/symcc.ts` (the handlers) and a thin `register.tsx`.**
+   - Files: `hooks/register.tsx`, new `engine/app/symcc.ts`.
    - Proof: all 13 loaded-plugin test files pass unchanged, and `register.tsx` is under ~150 lines
      of event-to-`Symcc` wiring.
 7. **Rename `Host` members to symcc's own words, and share one fake `Host` for tests.**
-   - Files: `hooks/host.ts`, `hooks/claude/host.ts`, `hooks/plugin/*`, new `tests/fake-host.ts`,
+   - Files: `engine/host.ts`, `hosts/claude/host.ts`, `hooks/plugin/*`, new `tests/fake-host.ts`,
      the ~9 fake-`$` test files.
    - What changes: for example `process.run` → `run`, `ui.invalidate` → `ui.refresh`, `env.get` →
      `env`. The tests' `world()` builds a fake `Host` instead of a fake `$`.
    - Proof: the same test count (655) passes.
 8. **Features and fallbacks.**
-   - Files: `hooks/host.ts` (`features`), `hooks/app/symcc.ts`, `hooks/plugin/tools.ts` (lead guide and
+   - Files: `engine/host.ts` (`features`), `engine/app/symcc.ts`, `hooks/plugin/tools.ts` (lead guide and
      manual text from `features`), `hooks/plugin/workers.ts:22` (prompt words), new `tests/no-panel.test.ts`.
    - Proof: with Claude features nothing changes (existing tests). A fake host with `panel:false,
      wakeLead:'next-turn', planMode:false` gets text answers and a queued lead note (new tests).
 9. **Move the folders.**
-   - What changes: `hooks/plugin/` (not ui) → `hooks/app/`; `hooks/plugin/ui/` → `hooks/claude/ui/`;
+   - What changes: `hooks/plugin/` (not ui) → `engine/app/`; `hooks/plugin/ui/` → `hosts/claude/ui/`;
      `state.ts` split as in 2b. Only moves and import paths.
-   - Proof: tests pass, `hooks/app/` has no `from 'claude-code'`, and a check test fails if one
+   - Proof: tests pass, `engine/app/` has no `from 'claude-code'`, and a check test fails if one
      appears (for example, a test that reads the files and greps them).
 10. **Role files in symcc's words.**
-    - Files: `roles/*.md` (`tools: web`), `hooks/core/roles.ts` (parse), a one-time migration of
+    - Files: `roles/*.md` (`tools: web`), `engine/core/roles.ts` (parse), a one-time migration of
       `.symcc/roles/*.md`, per the no-backward-compatibility rule.
     - This one changes a file format, so it is a real (small) change, not a pure refactor. It can
       wait until a second host exists.
@@ -363,7 +363,7 @@ step 9 should confirm the 655 count.
 **Open questions for the owner**
 
 1. Do steps 1-7 now, or wait for the `codex queue` spike from T-233?
-2. Are the folder names `hooks/app/` and `hooks/claude/` OK? (Later `codex/` would be its own
+2. Are the folder names `engine/app/` and `hosts/claude/` OK? (Later `codex/` would be its own
    package outside `hooks/`.)
 3. Role files: switch `tools: WebSearch, WebFetch` to symcc words (`tools: web`) with a one-time
    migration (step 10), or keep Claude names and map them in the Codex adapter?

@@ -1,8 +1,8 @@
 import { expect, test } from 'claude-code/testing'
-import * as board from '../hooks/board'
-import * as stats from '../hooks/core/stats'
-import * as text from '../hooks/core/stats-text'
-import * as usage from '../hooks/core/scout-usage'
+import * as board from '../engine/board'
+import * as stats from '../engine/core/stats'
+import * as text from '../engine/core/stats-text'
+import * as usage from '../engine/core/scout-usage'
 
 test('T-1057: the stats text report and the scouts.json usage live in their own files, and board.ts hands out the same ones', () => {
   const textNames = ['statsReport', 'statsDataOf', 'headlineParts', 'spreadLines', 'stageLines', 'failedCountsNote', 'teamLines', 'teamDataLines', 'unreadText'] as const
