@@ -142,11 +142,22 @@ export async function finishRanOver(host: Host, id: string, tryNo: number, limit
  * still running ends as stopped; the task no longer waits for the owner's files (a new try merges again).
  */
 export function ranOverTry(t: BoardTask, min: number, retries: number): BoardTask {
+  const why = ranOverNote(min)
+  return timeoutTry(t, retries, why, (retry, tries) => retry ? `${why}; a new try will look at it (${tries + 1} of ${retries})` : `${why}; nothing was merged (after ${tries} automatic ${tries === 1 ? 'retry' : 'retries'})`)
+}
+
+/**
+ * T-1704: task `t` after a try of it timed out (`why`): one normal failed try, like failing tests (onTestFail). Back to
+ * "todo" with one automatic retry used while it has any of `retries` left, else failed; its live state and test output
+ * are cleared. `note(retry, tries)` gives the note (and timeline line) from whether it retries and the retries used so
+ * far. A try still "doing" ends as stopped with `why`. Shared by ranOverTry and stuckTry (cleanup.ts).
+ */
+export function timeoutTry(t: BoardTask, retries: number, why: string, note: (retry: boolean, tries: number) => string): BoardTask {
   const { live: _l, test_output: _o, ...rest } = t
   const tries = t.test_tries ?? 0
   const retry = onTestFail(t, retries) === 'retry'
-  const note = retry ? `${ranOverNote(min)}; a new try will look at it (${tries + 1} of ${retries})` : `${ranOverNote(min)}; nothing was merged (after ${tries} automatic ${tries === 1 ? 'retry' : 'retries'})`
-  return { ...rest, status: retry ? 'todo' : 'failed', note, ...(retry ? { test_tries: tries + 1 } : {}), updated_at: now(), timeline: withTimeline(t.timeline, now(), tryEntry(t, 'failed', note, { reason: 'timeout' })), ...(t.status === 'doing' ? endedBy(t, now(), 'stopped', ranOverNote(min)) : {}) }
+  const text = note(retry, tries)
+  return { ...rest, status: retry ? 'todo' : 'failed', note: text, ...(retry ? { test_tries: tries + 1 } : {}), updated_at: now(), timeline: withTimeline(t.timeline, now(), tryEntry(t, 'failed', text, { reason: 'timeout' })), ...(t.status === 'doing' ? endedBy(t, now(), 'stopped', why) : {}) }
 }
 
 /** What the lead is told about task `t` (as ranOverTry left it, with `retries` automatic retries) after its merge turn ran over `min` minutes. */
