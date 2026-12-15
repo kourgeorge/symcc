@@ -217,6 +217,7 @@ const shortSession = (id: string) => id.slice(0, 8)
  */
 export async function driveHere(host: Host): Promise<string> {
   if (S.offHere) return offHereAnswer(S.N.name)
+  if (S.followOnly) return 'This session never drives the board. Start `symcc serve` to run work.' // T-1698
   if (handing) return 'This session is handing the board over to another session right now; type it again in a minute.'
   const [ask, text] = await locked(host, async () => {
     const t = await readLeadText(host)

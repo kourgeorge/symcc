@@ -267,6 +267,7 @@ test('T-1698: serve then the MCP server, serve stops: after the beat (30 s) the 
       await serveClosed
       expect(await exists(`${dir}/.symcc/lead.json`)).toBe(false)
       expect(await callText('add', { title: 'Late', details: 'Write hello.txt', files: ['hello.txt'], why: 'test', origin_by: 'owner', request: 'test' })).toContain('T-1')
+      expect(await callText('command', { name: 'symcc-drive' })).toContain('never drives')
       await wait(35_000)
       expect(await exists(`${dir}/.symcc/lead.json`)).toBe(false)
       expect(await exists(`${dir}/mcp-worker.pid`)).toBe(false)
