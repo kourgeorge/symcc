@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Fixed
+- `symcc serve` starts work within about 2 seconds of a board change made by another process (the MCP server, so Codex), instead of waiting up to 30 seconds for the lead heartbeat.
+
 ### Changed
 - The source moved into one folder, `src/`: `engine/`, `hosts/`, `kinds/`, `prompts/`, `roles/`, `types/` and `tests/` are now under `src/`. The folders a program loads from the root (`.claude-plugin/`, `hooks/`, `opencode/`, `copilot/`, `editor/`) stay there, so nothing changes for you and no extension update is needed. Test commands are now `sh src/tests/<name>.sh` and `sh scripts/test-files.sh src/tests/<file>`.
 

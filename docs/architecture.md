@@ -191,7 +191,7 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/app/state`**: `approving`, `changesCache`, `checkerRuns`, `finishing`, `onHere`, `openDays`, `type PaneView`, `queuedWorkers`, `S`, `saveProblem`, `scoutRuns`, `scoutState`, `starting`, `toolName`, `useName`, `type Worker`, `workers`
 
-**`src/engine/app/store`**: `load`, `path`, `safeWrite`, `startingText`, `taskWithParts`
+**`src/engine/app/store`**: `boardMtime`, `load`, `path`, `safeWrite`, `startingText`, `taskWithParts`
 
 **`src/engine/app/symcc`**: `agentFinished`, `type AgentRunEnd`, `BOARD_OPENED`, `type CommandAnswer`, `COMMANDS`, `guardStart`, `isSymccTool`, `leadGuideText`, `leadUpdate`, `otherToolDone`, `ownerTyped`, `runCommand`, `sessionCleared`, `sessionEnd`, `sessionStart`, `sessionStarting`, `toolCall`, `toolCallFailed`, `toolCheck`, `toolCheckFailed`
 

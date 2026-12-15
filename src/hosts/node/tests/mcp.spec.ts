@@ -181,8 +181,12 @@ test('T-1694: with a serve session driving, the MCP server starts no work, add r
       expect(await exists(`${dir}/mcp-worker.pid`)).toBe(false)
 
       // add through the server: serve runs it and merges it
+      const addedAt = Date.now()
       expect(await callText('add', addArgs('First'))).toContain('T-1')
       await until(async () => (await git('log', '--format=%s', 'main')).stdout.includes('First'))
+      // T-1715: serve notices the board change within its 2 s timer, not the 30 s heartbeat (alone: merged in about 5 s; the bounds leave room for a busy machine)
+      // (the worker, its tests and the merge take about 5 s alone and longer on a busy machine; the old wait added up to 30 s)
+      expect(Date.now() - addedAt).toBeLessThan(25_000)
       expect((await git('log', '--format=%s', 'main')).stdout).toContain('First')
       expect(await exists(`${dir}/mcp-worker.pid`)).toBe(false)
 
@@ -199,8 +203,10 @@ test('T-1694: with a serve session driving, the MCP server starts no work, add r
       // a slow second task runs in serve; closing the server leaves it, and lead.json, alone
       await writeFile(`${dir}-slow`, '1')
       await rm(`${dir}/worker.pid`, { recursive: true, force: true })
+      const addedSecondAt = Date.now()
       expect(await callText('add', addArgs('Second'))).toContain('T-2')
       await until(() => exists(`${dir}/worker.pid`))
+      expect(Date.now() - addedSecondAt).toBeLessThan(25_000)
       workerPid = Number((await readFile(`${dir}/worker.pid`, 'utf8')).trim())
       expect(workerPid).toBeGreaterThan(0)
       child.stdin.end()

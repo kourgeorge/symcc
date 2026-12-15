@@ -7,7 +7,7 @@
 //     tool <name> ['<json input>']                           any of the lead's tools, e.g. tool settings '{"test_sets":[{"name":"always","commands":["sh test.sh"]}]}'
 //     cmd <name> [args]                                      a slash command, e.g. cmd symcc-settings mode review
 // What symcc would tell the lead is printed after the answer, under "[lead]".
-import { claudeRunner, type AgentRunner, containerRunner, imageChecker, S, containerOf, load, leadUpdate } from '../../engine/engine'
+import { claudeRunner, type AgentRunner, containerRunner, imageChecker, S, containerOf, load, leadUpdate, pump, boardMtime } from '../../engine/engine'
 import { resolve } from 'node:path'
 import { nodeProcessSystem } from './system'
 import { openSession, leadTool, slashCommand, settle, closeSession, type NodeSession } from './session'
@@ -103,9 +103,22 @@ async function serveBoard(s: NodeSession, root: string): Promise<number> {
   console.error('symcc serve: driving the board; stop it with SIGTERM or Ctrl-C')
   // T-1694: nothing else takes the lead's waiting updates here, so this does: leadUpdate builds each one and writes it to
   // .symcc/lead-news.jsonl, where an MCP server (or anyone) reads it with the news tool
+  // T-1715: and a board.json change made by another process (the MCP server) is pumped at once, not at the next 30 s lead heartbeat
+  let pumping = false
+  let pumpedMtime: number | null = null
   const keepAlive = setInterval(() => {
     const update = leadUpdate()
     if (update) console.log(`[lead] ${update}`)
+    if (pumping || s.closing) return
+    pumping = true
+    boardMtime(s.host)
+      .then(m => {
+        if (m === null || m === S.boardMtime || m === pumpedMtime) return
+        pumpedMtime = m
+        return pump(s.host)
+      })
+      .catch(() => undefined)
+      .finally(() => { pumping = false })
   }, 2000)
   const sig = await new Promise<string>(resolve => {
     for (const name of ['SIGINT', 'SIGTERM']) process.on(name as 'SIGINT' | 'SIGTERM', () => resolve(name))
