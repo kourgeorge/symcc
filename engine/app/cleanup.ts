@@ -1,8 +1,9 @@
 // Leftover and overtime cleanup for the regular check: stopping orphan agents after a reload, removing leftover
 // temp files, and a worker that runs over its time limit (ask the owner, wrap up, time out). Split out of
 // workers.ts (T-603); workers.ts's check() imports it, and it never imports workers.ts.
-import { type Board, type BoardTask, orphanMove, liveWorkersFor, putTask, find, patchTask, liveDriver, emptyBoard, ownedHere, leftoverTmpFiles, withTimeline, tryEntry, endedBy, mergedThisTry, mergedDone, handedBack, timeLimitOf, overtimeQuestion, OVERTIME_OPTIONS, OVERTIME_NOTE, WRAP_UP_TEXT, WRAP_UP_GRACE_MS, parseOvertimeAnswer, outOfTimeNote, shortSha, onTask, restartedAgent, workerIdOf, checkerIdOf, withAgentStart, workerSince, DEFAULT_AUTO_RETRIES, onTestFail } from '../board'
+import { type Board, type BoardTask, orphanMove, liveWorkersFor, putTask, find, patchTask, liveDriver, emptyBoard, ownedHere, leftoverTmpFiles, withTimeline, tryEntry, endedBy, mergedThisTry, mergedDone, handedBack, timeLimitOf, overtimeQuestion, OVERTIME_OPTIONS, OVERTIME_NOTE, WRAP_UP_TEXT, WRAP_UP_GRACE_MS, parseOvertimeAnswer, outOfTimeNote, shortSha, onTask, restartedAgent, workerIdOf, checkerIdOf, withAgentStart, workerSince, DEFAULT_AUTO_RETRIES } from '../board'
 import { worktreeDir, taskBranch } from './worktree'
+import { timeoutTry } from './limits'
 import { alreadyMerged } from './review'
 import { S, type CheckerEnd, workers, starting, finishing, stopped, isOwnAgent, halt, tmpWarned, checkerRuns, adoptedCheckers, startingCheckers } from './state'
 import { checkerName } from './checker'
@@ -279,11 +280,8 @@ export async function stuckTry(host: Host, id: string, t: BoardTask | undefined,
     const cur = find(x, id)
     if (!same(cur)) return [x, null] as [Board, null]
     const retries = x.auto_retries ?? DEFAULT_AUTO_RETRIES
-    const { live: _l, test_output: _o, ...rest } = cur
-    const tries = cur.test_tries ?? 0
-    const retry = onTestFail(cur, retries) === 'retry'
-    const note = retry ? `${why}; a new try will start (${tries + 1} of ${retries})` : `${why}; no automatic retries left`
-    const next: BoardTask = { ...rest, status: retry ? 'todo' : 'failed', note, ...(retry ? { test_tries: tries + 1 } : {}), updated_at: now(), timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'failed', note, { reason: 'timeout' })), ...endedBy(cur, now(), 'stopped', why) }
+    // cur is "doing" here (same), so timeoutTry always ends the try as stopped
+    const next = timeoutTry(cur, retries, why, (retry, tries) => retry ? `${why}; a new try will start (${tries + 1} of ${retries})` : `${why}; no automatic retries left`)
     return [putTask(x, next), { next, retries }] as [Board, { next: BoardTask; retries: number }]
   })
   if (!out) return

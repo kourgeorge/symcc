@@ -45,7 +45,7 @@ test('T-755: approve and merge functions come from approve.ts, the regular check
 
 // T-1322: the time-limit helpers and shared check marks moved to limits.ts, finishing a try and settling its check to finish.ts.
 // The imports go limits.ts <- finish.ts <- workers.ts: neither new file imports workers.ts (finish.ts reaches pump through limits.ts's startNext).
-const LIMITS = ['OVER', 'withLimit', 'afterMs', 'everyMs', 'ranOverTry', 'ranOverText', 'finishRanOver', 'markChecking', 'markFinishing', 'endCheck', 'stoppedBySymcc', 'notThisTry', 'sameTry']
+const LIMITS = ['OVER', 'withLimit', 'afterMs', 'everyMs', 'ranOverTry', 'timeoutTry', 'ranOverText', 'finishRanOver', 'markChecking', 'markFinishing', 'endCheck', 'stoppedBySymcc', 'notThisTry', 'sameTry']
 const FINISH = ['finishWork', 'saveReport', 'endFailure', 'settle', 'holdForFiles', 'endInvestigation', 'fullAnswer', 'landIfMerged', 'waitIfBranchGone']
 
 test('T-1322: limit helpers come from limits.ts, finish and settle from finish.ts, none from workers.ts', () => {
