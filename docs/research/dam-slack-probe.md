@@ -13,7 +13,7 @@ window on this project.
 **1. Make the Slack thread drive.**
 Type in the thread: `/symcc-enable`, then `/symcc-drive`.
 Look for: the lead says this session drives (the board banner says "this session drives"; see
-`/symcc-drive` in [reference.md](../reference.md)).
+`/symcc-drive` in [reference.md](../../website/guide/reference.md)).
 Means: yes, the Slack session can be symcc's lead. No reply, or "Another session drives": slash
 commands may not reach Claude Code from Slack, or another window still holds the board.
 
@@ -38,7 +38,7 @@ background work keeps an agent awake.
 
 **4. Does a board update start a turn, and can it post to Slack?**
 During step 3, watch for a "[symcc] Board update" turn (sent when a worker finishes; see "What
-reaches the lead" in [Tasks](../tasks.md#what-reaches-the-lead)), and whether anything shows up in the thread.
+reaches the lead" in [Tasks](../../website/guide/tasks.md#what-reaches-the-lead)), and whether anything shows up in the thread.
 Means: a turn and a Slack post: the owner hears about merges in Slack. A turn but no post: the lead
 does not use DAM's post/reply tools by itself (DAM says it has tools to post and reply, but gives
 no names: [Slack page](https://dam-agents.github.io/docs/integrations/slack/)). No turn: updates

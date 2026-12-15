@@ -168,7 +168,7 @@ extension updates on its own, from the marketplace.
 
 ## More
 
-- [symcc's documentation](https://github.com/kourgeorge/symcc/blob/main/docs/docs.md)
+- [symcc's documentation](https://github.com/kourgeorge/symcc/blob/main/website/guide/docs.md)
 - [Issues](https://github.com/kourgeorge/symcc/issues)
 
 The extension is MIT licensed. The Cursor SDK it downloads on first use is Cursor's, under Cursor's own terms.

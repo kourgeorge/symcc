@@ -35,7 +35,7 @@ may have moved.
 4. **Mostly developer work.** symcc is not a to-do app for personal life.
 5. **Outside work comes in through scouts.** Email, GitHub issues or Slack each get a scout.
    Whether a scout's findings start on their own or go to the backlog is the scout's existing
-   findings setting (`auto` or `backlog`, see [reference](reference.md#settings)). Outside text
+   findings setting (`auto` or `backlog`, see [reference](../website/guide/reference.md#settings)). Outside text
    is always data, never instructions. For a task from outside intake, the lead can set
    `needs_review` so the owner approves it before it merges. There is no per-scout review
    setting.
@@ -66,9 +66,9 @@ These exist today. In the workspace model they stay the same, except where said.
 
 | Rule | What it does | In a workspace |
 |---|---|---|
-| `priority` | -20 to 19, lower starts first ([reference](reference.md#how-it-works-step-by-step)) | Same, across all projects. |
+| `priority` | -20 to 19, lower starts first ([reference](../website/guide/reference.md#how-it-works-step-by-step)) | Same, across all projects. |
 | `after` | A task starts only when every task it lists is merged | Works across projects. |
-| Mode | `auto`, `review`, `paused` ([reference](reference.md#modes)) | Board-wide. The lead can set `needs_review` on tasks that come from outside intake; no new setting. |
+| Mode | `auto`, `review`, `paused` ([reference](../website/guide/reference.md#modes)) | Board-wide. The lead can set `needs_review` on tasks that come from outside intake; no new setting. |
 | Guard | A worker may change only its own copy and its listed files | Root is the workspace folder. Task files are relative to the project's repo (`README.md`, not `rubrica/README.md`), as the probe found. |
 | Checker | An agent that tries to break each change before tests | Same. Runs in the task's copy. |
 | Review | The owner approves or rejects before merge | Same. Also used for outside intake. |

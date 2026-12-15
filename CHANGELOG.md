@@ -1,6 +1,6 @@
 # Changelog
 
-When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `docs/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
+When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
 ## Unreleased
 
@@ -260,7 +260,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 - Four more alert sound sets: `notify` now takes `sound 4` to `sound 7`, each with its own "done" and "needs you" chime. A project with no choice still gets one of sets 1 to 3, so no project changes sound.
 - Every commit symcc makes ends with the line `♪ Created with [symcc](https://github.com/kourgeorge/symcc)` (with the plugin's own name if you renamed it).
 - When the board panel is closed, the band above the prompt says how to open it: `board closed · /symcc or [ open board ]` in Claude Code, `board closed · /symcc-board, ctrl+p or click here` in OpenCode. The hint gives way to the summary, and goes once the panel is drawn.
-- Docs: a "From your phone" section in [docs/clients.md](docs/clients.md) lists the ways to use the computer's running symcc from a phone today.
+- Docs: a "From your phone" section in [docs/clients.md](website/guide/clients.md) lists the ways to use the computer's running symcc from a phone today.
 
 ### Changed
 - The Settings rows for test commands and test sets show a short summary (`none`, `3 commands: <first>…`, `2 sets: code, site`), and the help under them lists one numbered line each, not raw JSON.
@@ -280,7 +280,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ## 0.7.0 (2026-12-02)
 
 ### Added
-- Scouts can run at set times with a `cron` schedule in local time (for example `0 9 * * 1-5`, weekdays at 9:00), alone or with `every_minutes` as the shortest gap since the last run. `/symcc-scout NAME cron <5 fields|none>` sets or clears it. See [Running at set times (cron)](docs/scouts.md#running-at-set-times-cron).
+- Scouts can run at set times with a `cron` schedule in local time (for example `0 9 * * 1-5`, weekdays at 9:00), alone or with `every_minutes` as the shortest gap since the last run. `/symcc-scout NAME cron <5 fields|none>` sets or clears it. See [Running at set times (cron)](website/guide/scouts.md#running-at-set-times-cron).
 - Settings has a Test sets page in every client: one row per set (name, when, commands) instead of a raw JSON box. `/symcc-settings project NAME test_sets <JSON list or none>` sets one project's own sets.
 - The task page shows which test sets ran for each try, and which were skipped and why: `tests: test_commands ✓ · site ✓ · node (skipped: no hosts/ file changed)`, with a **Tests** row for the latest try.
 - The header counts the test sets next to the test commands: `tests: 5 commands + 2 sets`.

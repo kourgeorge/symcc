@@ -156,7 +156,7 @@ test("each copy updates the way it came: a copy its harness keeps with that harn
   expect(updateSteps(at('/src/plain', SETTING), {}, H, fs)).toEqual({ why: "/src/plain is no git clone, so it can't be updated from here: update it the way you got it, or choose another symcc." })
 })
 
-test("symcc installs with each harness as docs/clients.md says (Copilot CLI's marketplace added only when Copilot doesn't know it yet), or as a clone in a folder", () => {
+test("symcc installs with each harness as website/guide/clients.md says (Copilot CLI's marketplace added only when Copilot doesn't know it yet), or as a clone in a folder", () => {
   const H = '/home/d'
   const knows = memFs({ [`${H}/.copilot/settings.json`]: JSON.stringify({ extraKnownMarketplaces: { symcc: { source: { source: 'github', repo: 'kourgeorge/symcc' } } } }) })
   const none = memFs({})

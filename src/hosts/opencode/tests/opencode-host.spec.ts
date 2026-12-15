@@ -1315,7 +1315,7 @@ test('each session is offered only the symcc tools it may call, and the lead get
     expect(toLead.system.length).toBe(1)
     expect(toLead.system[0]!.text.startsWith(leadGuide(OPENCODE_FEATURES))).toBe(true)
     // T-1644: the guide ends with one line naming symcc's own docs, from the folder this copy runs from
-    expect(toLead.system[0]!.text).toContain(`read ${PLUGIN_ROOT}/docs/docs.md first`)
+    expect(toLead.system[0]!.text).toContain(`read ${PLUGIN_ROOT}/website/guide/docs.md first`)
     // T-968: an owner's board action waiting as a "Meanwhile" line goes with the lead's next prompt as one quiet message
     // in its chat (not in the system prompt), and only once
     noteForLead('The owner dropped T-6.')

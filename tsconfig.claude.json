@@ -1,5 +1,5 @@
 {
   "extends": "./.claude-plugin/types/tsconfig.json",
   "include": ["hooks", "src/engine", "src/hosts/claude", "src/hosts/copilot", "src/types", "src/tests"],
-  "exclude": ["video"]
+  "exclude": ["website"]
 }

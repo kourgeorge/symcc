@@ -22,7 +22,7 @@
     "copilot",
     "scripts",
     "src/tests",
-    "video",
+    "website",
     "src/types/claude.d.ts",
     ".claude-plugin",
     "node_modules",
