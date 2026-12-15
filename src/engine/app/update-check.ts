@@ -101,7 +101,7 @@ export async function checkForUpdate(host: Host): Promise<void> {
   }
 }
 
-const CLONE_STEPS = ['git pull in <symcc clone>', 'build and install the .vsix again (see docs/clients.md: cd <symcc clone>/src/hosts/vscode && npm ci; cd extension && npm ci && npx -y @vscode/vsce@4.1.1 package --out symcc.vsix; code --install-extension <symcc clone>/src/hosts/vscode/extension/symcc.vsix, or cursor --install-extension)', 'run "symcc: Restart symcc"']
+const CLONE_STEPS = ['git pull in <symcc clone>', 'build and install the .vsix again (see https://kourgeorge.github.io/symcc/clients.html: cd <symcc clone>/src/hosts/vscode && npm ci; cd extension && npm ci && npx -y @vscode/vsce@4.1.1 package --out symcc.vsix; code --install-extension <symcc clone>/src/hosts/vscode/extension/symcc.vsix, or cursor --install-extension)', 'run "symcc: Restart symcc"']
 
 /** The commands /<name>-update runs for each client, one at a time (no shell, so no &&). */
 function stepsFor(w: 'claude' | 'copilot' | 'opencode', clone: boolean): string[][] {
@@ -123,7 +123,7 @@ export async function updateText(host: Host): Promise<string> {
   if (!newerVersion(own, latest)) return `${name} ${own || latest} is up to date.`
   const w = S.W.updateWith
   const head = `${name} ${latest} is out (you have ${own || 'an unknown version'}).`
-  if (!w) return `${head} Update the extension by hand:\n${CLONE_STEPS.map((s, i) => `${i + 1}. ${s}`).join('\n')}\nThe plugin it runs on updates with your client's own command (docs/clients.md).`
+  if (!w) return `${head} Update the extension by hand:\n${CLONE_STEPS.map((s, i) => `${i + 1}. ${s}`).join('\n')}\nThe plugin it runs on updates with your client's own command (https://kourgeorge.github.io/symcc/clients.html).`
   const cwd = host.plugin.root
   const clone = w === 'opencode' && (await host.run(['git', 'rev-parse', '--is-inside-work-tree'], { cwd, timeoutMs: 15_000 }).then(r => r.exitCode === 0 && r.stdout.trim() === 'true', () => false))
   const steps = stepsFor(w, clone)

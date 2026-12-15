@@ -1,6 +1,6 @@
 # Architecture
 
-For people who change symcc itself: where the code is, the line between the engine and the clients, how to test it, how to rename the plugin, and how the team picture is made. If you only want to use symcc, see [Get started](get-started.md).
+For people who change symcc itself: where the code is, the line between the engine and the clients, how to test it, how to rename the plugin, and how the team picture is made. If you only want to use symcc, see [Get started](../website/guide/get-started.md).
 
 ## For developers: where the code is
 
@@ -18,7 +18,7 @@ The source is in [`src/`](../src/): the engine in [`src/engine/`](../src/engine/
 | [`src/types/index.d.ts`](../src/types/index.d.ts) | The shapes of a task, a try, a scout |
 | [`src/tests/`](../src/tests/) | The tests: one file per area (the board logic, the panel, merging, scouts, stats, and so on) |
 | [`src/hosts/node/`](../src/hosts/node/) | symcc with no Claude Code: a `Host` made of plain Node/Bun calls (`host.ts`), the running of agents as `claude -p` processes (shared code in [`src/engine/process/`](../src/engine/process/): `agents.ts`, `claude-runner.ts`, `container-runner.ts` (the same command inside a podman or docker container, with the `container` setting), `record.ts`, `system.ts`; the Node version of the system calls is `system.ts` here), a tiny command line (`main.ts`), and an MCP server (`mcp.ts`, new in T-1679: the lead's tools over stdio for any MCP client). See "Running symcc without Claude Code" below |
-| [`src/hosts/opencode/`](../src/hosts/opencode/), [`opencode/`](../opencode/) | symcc in OpenCode 2.x: the plugin's setup and which copy runs the board (`plugin.ts`), its `Host` (`host.ts`), the edit guard (`guard.ts`), workers and scouts as OpenCode sessions (`agents.ts`), the lead (`lead.ts`), symcc's tools and slash commands (`tools.ts`), the view file for the TUI (`view.ts`), what the TUI draws (engine code: [`src/engine/board-view.ts`](../src/engine/board-view.ts) and its `board-view-*.ts` parts) and how (`tui.ts`), and the plugin entries OpenCode loads (`opencode/server.ts`, `opencode/tui.ts`). See [Using symcc in OpenCode](clients.md#using-symcc-in-opencode) |
+| [`src/hosts/opencode/`](../src/hosts/opencode/), [`opencode/`](../opencode/) | symcc in OpenCode 2.x: the plugin's setup and which copy runs the board (`plugin.ts`), its `Host` (`host.ts`), the edit guard (`guard.ts`), workers and scouts as OpenCode sessions (`agents.ts`), the lead (`lead.ts`), symcc's tools and slash commands (`tools.ts`), the view file for the TUI (`view.ts`), what the TUI draws (engine code: [`src/engine/board-view.ts`](../src/engine/board-view.ts) and its `board-view-*.ts` parts) and how (`tui.ts`), and the plugin entries OpenCode loads (`opencode/server.ts`, `opencode/tui.ts`). See [Using symcc in OpenCode](../website/guide/clients.md#using-symcc-in-opencode) |
 
 **Where to add a new feature:** pure logic goes in `src/engine/core/`; what symcc does goes in `src/engine/app/`; Claude Code wiring goes in `src/hosts/claude/`; panel pages go in `src/hosts/claude/ui/`. `src/engine/app/` and `src/engine/core/` must not import `claude-code` or `node:` modules, or name Claude Code's tools: `sh src/tests/host-free.sh` (run by `sh scripts/typecheck.sh`) checks this.
 
@@ -29,7 +29,7 @@ The source is in [`src/`](../src/): the engine in [`src/engine/`](../src/engine/
 
 ## Engine and clients
 
-For people who change symcc's code. symcc is split into two sides: the **engine** (the part that does the work) and the **clients** (the parts that plug the engine into one program). **Why split it:** symcc runs in more than one program today (Claude Code, OpenCode, and a Node command line), and the board logic should exist once, not once per program. See [Using symcc in OpenCode](clients.md#using-symcc-in-opencode) and [Running symcc without Claude Code](#running-symcc-without-claude-code). This section says where the line is, the rule that keeps it, and which checks watch it. The plan behind it is section 12 of [the standalone app note](research/standalone-app.md).
+For people who change symcc's code. symcc is split into two sides: the **engine** (the part that does the work) and the **clients** (the parts that plug the engine into one program). **Why split it:** symcc runs in more than one program today (Claude Code, OpenCode, and a Node command line), and the board logic should exist once, not once per program. See [Using symcc in OpenCode](../website/guide/clients.md#using-symcc-in-opencode) and [Running symcc without Claude Code](#running-symcc-without-claude-code). This section says where the line is, the rule that keeps it, and which checks watch it. The plan behind it is section 12 of [the standalone app note](research/standalone-app.md).
 
 ### The boundary
 
@@ -40,7 +40,7 @@ For people who change symcc's code. symcc is split into two sides: the **engine*
 
 `src/hosts/copilot/` is the GitHub Copilot CLI host (started in T-957, not usable yet): an extension that joins the Copilot session with symcc's lead tools and `/symcc` commands, shows the text board with `session.log`, and wakes the lead with `session.send`. Its file, command and timer parts are given in, so it imports no Node and is type-checked with the engine; its tests are `src/tests/copilot-host.test.ts`. Agents, the edit guard, the band and the bundled `extension.mjs` come later.
 
-`src/hosts/node/mcp.ts` is one more client of the same engine: it serves the lead's tools (plus `guide` and `command`) over MCP on stdio, so any MCP client can be the lead; it never drives the board (T-1698): it only talks to a long-lived `main.ts serve` session that drives it and writes `lead-news.jsonl` (it opens its session with `follow: true`); see [Use symcc as an MCP server](clients.md#use-symcc-as-an-mcp-server).
+`src/hosts/node/mcp.ts` is one more client of the same engine: it serves the lead's tools (plus `guide` and `command`) over MCP on stdio, so any MCP client can be the lead; it never drives the board (T-1698): it only talks to a long-lived `main.ts serve` session that drives it and writes `lead-news.jsonl` (it opens its session with `follow: true`); see [Use symcc as an MCP server](../website/guide/clients.md#use-symcc-as-an-mcp-server).
 
 `src/engine/board-view.ts` and its parts are the text board's screen helpers. They hold no OpenCode code, so they are engine: OpenCode's TUI draws with them, and a later client can too.
 
@@ -83,7 +83,7 @@ board. It finds the symcc a harness installed (`src/hosts/vscode/extension/src/f
 webview and serve without reading them. It only does what needs the editor: open a file at a line, diffs, terminals,
 open a folder, reveal a file, the clipboard, confirms and notifications, the status bar and the badge, read-only
 session documents, the proxy settings, restart, and the log. It is released on its own track
-([Releasing](releasing.md)). How to use it: [Using symcc in VS Code and Cursor](clients.md#using-symcc-in-vs-code-and-cursor).
+([Releasing](releasing.md)). How to use it: [Using symcc in VS Code and Cursor](../website/guide/clients.md#using-symcc-in-vs-code-and-cursor).
 
 ![How the extension and symcc talk: the board page and the extension in the editor window; editor/webview/, editor/serve.mjs, the engine and the agents in the installed symcc; and the five steps when the board opens](editor-parts.svg)
 
@@ -353,11 +353,11 @@ Task branches are `symcc/<board-name>/T-n`; a board from before board names has 
 
 ### Adding a blog post to the site
 
-Put one Markdown file in `docs/blog/`, named `YYYY-MM-DD-<slug>.md` (the date comes from the file
+Put one Markdown file in `website/blog/`, named `YYYY-MM-DD-<slug>.md` (the date comes from the file
 name). Start it with a `# Title` line; the paragraph right after it is the summary shown in the
-blog list and the RSS feed. The site build (`scripts/build-site.ts`) makes `blog/<slug>.html`,
+blog list and the RSS feed. The site build (`website/build.ts`) makes `blog/<slug>.html`,
 the list `blog/index.html` (newest first) and `blog/rss.xml`, and adds a Blog link to the header.
-With no files in `docs/blog/`, there is no Blog link and no blog pages.
+With no files in `website/blog/`, there is no Blog link and no blog pages.
 
 ## Workflows
 
@@ -367,7 +367,7 @@ A workflow is how a task runs from work to its end. They are a fixed registry in
 
 This part is for people who want to change the team animation.
 
-`docs/architecture.svg` is the moving picture in [How it works](how-it-works.md#pictures-and-the-video).
+`docs/architecture.svg` is the moving picture in [How it works](../website/guide/how-it-works.md#pictures-and-the-video).
 It shows who does what in symcc: you (the owner), the lead, the board, the workers, the checker, the test stage and the scouts.
 It is one SVG file with SMIL animation only: no JavaScript, no outside fonts or images, so
 GitHub plays it inside an `<img>` tag. It is 900x656, loops every 52 seconds, and uses the

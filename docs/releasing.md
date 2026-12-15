@@ -36,7 +36,7 @@ to date. `sh scripts/typecheck.sh` prints the first as a note.
    in `src/engine/core/board-file.ts` and add the matching step to `src/engine/core/old-data.ts`. An older symcc then sees the
    higher `data_version` in the file and refuses to write over it.
 3. The owner refreshes the website's numbers: run `bun scripts/site-stats.ts` in your own project folder (it reads
-   the board in `.symcc/`, which a worker can't see) and commit `docs/data/symcc-stats.json`.
+   the board in `.symcc/`, which a worker can't see) and commit `website/data/symcc-stats.json`.
 4. Bump the version in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`, and add an entry to
    `CHANGELOG.md`.
 5. Merge to `main`. People update with their harness:

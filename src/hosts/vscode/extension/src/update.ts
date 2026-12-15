@@ -1,5 +1,5 @@
 // How the extension updates the symcc it runs and installs one: the commands for each copy and each harness (those
-// docs/clients.md gives), the shell they run in on each platform, and whether a harness's command is on the PATH. The
+// https://kourgeorge.github.io/symcc/clients.html gives), the shell they run in on each platform, and whether a harness's command is on the PATH. The
 // extension runs them where the owner sees them, in the terminal panel. No vscode here, so the host's tests
 // (src/hosts/vscode/tests/find.spec.ts) run it.
 import { posix, win32 } from 'node:path'

@@ -1,7 +1,7 @@
 // T-1145: the numbers for the website's "Built with symcc" page: aggregates of a project's own board, made from the
 // stats code (statsData). Only counts, times, tokens, day names, role names and scout names go out: never a task
 // title, detail, owner request, report text or path. Pure; scripts/site-stats.ts reads the files and writes the JSON,
-// scripts/build-site.ts (siteStatsHtml in scripts/site-stats-html.ts) draws it.
+// website/build.ts (siteStatsHtml in website/stats-html.ts) draws it.
 import type { SymccTask } from '../../types'
 import { dayOf } from './days'
 import { billedTokens, tokenCount } from './runs'

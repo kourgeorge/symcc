@@ -166,7 +166,7 @@ Add task step 1 (`hosts/vscode/direct.ts` with a fake-server spec). Then add ste
 
 ## How it was found
 
-- Read the daemon, the extension entry and the Sdk adapters in `hosts/vscode/` (`daemon.ts`, `main.ts`, `session.ts`, `lead.ts`, `sdk.ts`, `copilot.ts`, `providers.ts`, `retry.ts`, `models-config.ts`), the lead tools and guide in `engine/app/` (`tools.ts`, `manual.ts`, `symcc.ts`, `tell.ts`), `hosts/copilot/guard.ts`, `engine/process/` and [docs/clients.md](../clients.md).
+- Read the daemon, the extension entry and the Sdk adapters in `hosts/vscode/` (`daemon.ts`, `main.ts`, `session.ts`, `lead.ts`, `sdk.ts`, `copilot.ts`, `providers.ts`, `retry.ts`, `models-config.ts`), the lead tools and guide in `engine/app/` (`tools.ts`, `manual.ts`, `symcc.ts`, `tell.ts`), `hosts/copilot/guard.ts`, `engine/process/` and [docs/clients.md](../../website/guide/clients.md).
 - Measured the size of the lead tools' schema with a throwaway bun script (deleted afterwards).
 - Checked package versions and sizes with `npm view`, and read the providers' own pages on OpenAI compatibility.
 - No project files were changed.

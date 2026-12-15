@@ -143,10 +143,10 @@ test('T-1644: the lead\'s guide names symcc\'s own docs page from the plugin fol
   const w = world({})
   await saveBoard(w.host, emptyBoard())
   await sessionStart(w.host)
-  // no docs/docs.md in the plugin folder: no line
-  expect(await leadGuideText(w.host)).not.toContain('/docs/docs.md')
-  w.files.set('/plugin/docs/docs.md', '# docs')
+  // no website/guide/docs.md in the plugin folder: no line
+  expect(await leadGuideText(w.host)).not.toContain('/website/guide/docs.md')
+  w.files.set('/plugin/website/guide/docs.md', '# docs')
   const guide = await leadGuideText(w.host)
-  expect(guide).toContain('read /plugin/docs/docs.md first; it lists every page.')
-  expect(guide!.split('\n').filter(l => l.includes('/plugin/docs/docs.md')).length).toBe(1)
+  expect(guide).toContain('read /plugin/website/guide/docs.md first; it lists every page.')
+  expect(guide!.split('\n').filter(l => l.includes('/plugin/website/guide/docs.md')).length).toBe(1)
 })

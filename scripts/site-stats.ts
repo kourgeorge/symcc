@@ -1,4 +1,4 @@
-// Writes docs/data/symcc-stats.json: aggregate numbers of this project's own board for the website's "Built with
+// Writes website/data/symcc-stats.json: aggregate numbers of this project's own board for the website's "Built with
 // symcc" page (T-1145). Run it before a release (the owner or the lead), then commit the JSON:
 //   bun scripts/site-stats.ts [--root <project folder>] [--out <json file>] [--from YYYY-MM-DD]
 // It reads <root>/.symcc/ (board.json, tasks/, archive*.json, scouts.json) through the stats code and, when it can,
@@ -54,7 +54,7 @@ if (import.meta.main) {
   const args = process.argv.slice(2)
   const opt = (n: string) => { const k = args.indexOf(n); return k >= 0 ? args[k + 1] : undefined }
   const root = resolve(opt('--root') ?? join(import.meta.dir, '..'))
-  const out = resolve(opt('--out') ?? join(root, 'docs/data/symcc-stats.json'))
+  const out = resolve(opt('--out') ?? join(root, 'website/data/symcc-stats.json'))
   const stats = await collect(root, opt('--from') ?? '2026-11-09', Date.now())
   mkdirSync(dirname(out), { recursive: true })
   writeFileSync(out, JSON.stringify(stats, null, 2) + '\n')

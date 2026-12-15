@@ -2,5 +2,6 @@
 node_modules/
 .symcc/
 .DS_Store
-docs/video/out/
+website/media/video/out/
+website/media/docs-video/out/
 _site/
