@@ -8,7 +8,7 @@ An organization learns when its instructions can change. In symcc they change on
 
 A design task read symcc's fixed prompt files line by line ([the design note](../research/design-editable-agent-playbooks-so-symcc-s-prompts-can-evolv.md)). Nearly every sentence in them is something symcc reads back or enforces. The "how to work well" text was already somewhere else: in each role's checklist, `roles/<name>.md`, with your own copies in `.symcc/roles/`. So the checklist became the editable part. No new kind of file was added.
 
-The general role did about 69% of tasks (953 of 1,380, see [Built with symcc](../built-with-symcc.md)), and its checklist is empty ([roles/general.md](../../roles/general.md)).
+The general role did about 69% of tasks (953 of 1,380, see [Built with symcc](../built-with-symcc.md)), and its checklist was empty then ([roles/general.md](../../roles/general.md)). It now has two lines from real use: see [An organization that rewrites its own rules](2026-12-15-an-organization-that-rewrites-its-own-rules.md).
 
 ## One rule for what stays fixed
 
