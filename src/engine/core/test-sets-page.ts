@@ -4,7 +4,7 @@
 // what a value may be, and the refusal text when it may not, are here, with the limits of the settings tool
 // (MAX_TEST_SETS sets, MAX_TEST_COMMANDS commands a set), so the three pages stay alike:
 //     NAME   WHEN              COMMANDS
-//   ❯ site   site/, docs/      sh tests/build-site.sh
+//   ❯ site   site/, docs/      sh src/tests/build-site.sh
 //     all    always            claude plugin test .
 import { type TestSet, isTestSets } from './test-sets'
 import { MAX_TEST_SETS, MAX_TEST_COMMANDS, SAME_NAME_TEXT, cleanTestSets, testSetsRefusal } from './settings'
@@ -262,7 +262,7 @@ export function parseTestSetsRaw(text: string): { ok: true; sets: TestSet[] } | 
     if (isTestSets(a)) return { ok: true, sets: a }
     return { ok: false, message: testSetsRefusal(a).replace(/^Nothing changed: /, '') }
   } catch {
-    return { ok: false, message: 'test sets must be none or a JSON list like [{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}]' }
+    return { ok: false, message: 'test sets must be none or a JSON list like [{"name": "site", "when": ["site/"], "commands": ["sh src/tests/build-site.sh"]}]' }
   }
 }
 

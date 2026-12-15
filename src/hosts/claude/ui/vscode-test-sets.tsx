@@ -36,7 +36,7 @@ export function testSetsPageVs($: $, pane: PaneParts) {
     return (
       <Box flexDirection="column" gap={1}>
         {top(RAW_TEST_SETS_TEXT, r.scope ? `Project ${r.scope}` : 'Board', () => closeTestSetPage(host))}
-        <Input key="testset-raw" label="Test sets as JSON" value={r.value} rows={8} autoFocus placeholder={'[{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}], or empty for none'} submitLabel="Save" onInput={value => void (r.value = value)} onSubmit={value => ((r.value = value), pane.act(async () => say(await saveRawTestSets(host)))())} />
+        <Input key="testset-raw" label="Test sets as JSON" value={r.value} rows={8} autoFocus placeholder={'[{"name": "site", "when": ["site/"], "commands": ["sh src/tests/build-site.sh"]}], or empty for none'} submitLabel="Save" onInput={value => void (r.value = value)} onSubmit={value => ((r.value = value), pane.act(async () => say(await saveRawTestSets(host)))())} />
         {v.error ? plain('testset-error', v.error, 'error') : null}
         {plain('testset-raw-about', 'Save replaces this whole list; empty or none clears it.')}
         {link('testset-cancel', 'Cancel', 'cancel', () => closeTestSetPage(host))}

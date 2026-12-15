@@ -4,7 +4,7 @@ For people who change symcc itself: where the code is, the line between the engi
 
 ## For developers: where the code is
 
-The source is in [`src/`](../src/): the engine in [`src/engine/`](../src/engine/), each client in its own folder under [`src/hosts/`](../src/hosts/), and next to them `src/kinds/`, `src/prompts/`, `src/roles/`, `src/types/` and the tests in `src/tests/`. The folders a program loads from the repo's root stay there: `.claude-plugin/`, `.github/`, `hooks/` (only what Claude Code's loader needs: `hooks.json` and `register.tsx`), `opencode/` (OpenCode's entries), `copilot/` (Copilot CLI's entry and bundle) and `editor/` (the built files the VS Code extension runs). `examples/`, `scripts/`, `docs/`, `site/`, `eval/` and `video/` are not plugin source and stay at the root too.
+The source is in [`src/`](../src/): the engine in [`src/engine/`](../src/engine/), each client in its own folder under [`src/hosts/`](../src/hosts/), and next to them `src/kinds/`, `src/prompts/`, `src/roles/`, `src/types/` and the tests in `src/tests/`. The folders a program loads from the repo's root stay there: `.claude-plugin/`, `.github/`, `hooks/` (only what Claude Code's loader needs: `hooks.json` and `register.tsx`), `opencode/` (OpenCode's entries), `copilot/` (Copilot CLI's entry and bundle) and `editor/` (the built files the VS Code extension runs). `examples/`, `scripts/`, `docs/`, `site/` and `video/` are not plugin source and stay at the root too.
 
 | File or folder | What's in it |
 |---|---|

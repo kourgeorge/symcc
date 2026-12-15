@@ -488,7 +488,7 @@ export function SetsEdit({ sets, onSave }: { sets: TestSet[]; onSave: (value: st
               </dd>
               <dt>Commands</dt>
               <dd>
-                <ListEdit items={d.commands} max={MAX_COMMANDS} noun="command" placeholder="Add a command, such as sh tests/build-site.sh" onSave={commands => put(i, { ...d, commands })} />
+                <ListEdit items={d.commands} max={MAX_COMMANDS} noun="command" placeholder="Add a command, such as sh src/tests/build-site.sh" onSave={commands => put(i, { ...d, commands })} />
               </dd>
             </dl>
             <div className="set-actions">
