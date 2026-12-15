@@ -13,6 +13,14 @@ import { nodeProcessSystem } from './system'
 import { openSession, leadTool, slashCommand, settle, closeSession, type NodeSession } from './session'
 
 /**
+ * T-1715: should serve's 2 s timer pump? Yes when board.json's mtime `m` is not serve's own last save (`own`) and not the
+ * change it already pumped for (`pumped`): so another process (the MCP server) wrote it, and it is pumped once.
+ */
+export function boardChangedByOther(m: number | null, own: number | null, pumped: number | null): boolean {
+  return m !== null && m !== own && m !== pumped
+}
+
+/**
  * The CLI's words: the options (--name value) apart from the rest. An option with no value after it (the last word,
  * or another option next) is refused, so e.g. a bare `--files` never becomes the task's details with no file limit.
  */
@@ -113,7 +121,7 @@ async function serveBoard(s: NodeSession, root: string): Promise<number> {
     pumping = true
     boardMtime(s.host)
       .then(m => {
-        if (m === null || m === S.boardMtime || m === pumpedMtime) return
+        if (!boardChangedByOther(m, S.boardMtime, pumpedMtime)) return
         pumpedMtime = m
         return pump(s.host)
       })
@@ -200,7 +208,10 @@ async function main() {
 }
 
 // Loose timers (scouts, the heartbeat) must not keep the process alive: it ends once its command is done.
-main().then(
-  code => process.exit(code),
-  err => (console.error(err), process.exit(1)),
-)
+// (Only when run as the program: a test can import this file for boardChangedByOther.)
+if ((import.meta as { main?: boolean }).main) {
+  main().then(
+    code => process.exit(code),
+    err => (console.error(err), process.exit(1)),
+  )
+}
