@@ -274,7 +274,7 @@ async function queueScout(host: Host, s: ScoutDef, misses = 0, byHand = false): 
   // st.paused is brought up to date from scouts.json so the board and the lead's note show it.
   if (!st.running) await pausedNow(host, st)
   const b = await load(host)
-  const why = scoutWhyNot(st, { driving: S.driving || S.followOnly, gitOk: S.gitState === 'ok' || S.followOnly, mode: modeOf(b), on: onHere(b), plan: inPlan(S.plan), newerData: S.newerData }, S.N.name)
+  const why = scoutWhyNot(st, { driving: S.driving || (S.followOnly && byHand), gitOk: S.gitState === 'ok' || S.followOnly, mode: modeOf(b), on: onHere(b), plan: inPlan(S.plan), newerData: S.newerData }, S.N.name)
   if (why) return why
   if (S.followOnly) return sendToDriver(host, { action: 'scout', id: s.name }) // T-1720: `symcc serve` runs it
   // T-1200: a scout that names a project the board doesn't have is not run
