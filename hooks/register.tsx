@@ -19,6 +19,7 @@ import { arrowMove, noteFocus } from './claude/ui/arrows'
 import { paneClosing } from './claude/ui/esc'
 import { renderPane } from './claude/ui/pane'
 import { renderStatsOutput } from './claude/ui/stats-output'
+import { drawNow } from './claude/ui/now'
 
 export { BOARD_OPENED } from './engine'
 export { registerAll } from './claude/registration'
@@ -75,6 +76,8 @@ export const register: Register = on => {
     const host = claudeHost($)
     useName(host)
     sessionStarting()
+    // T-1699: stuck-call times come from Claude Code's clock (this session's $, the one its timers use), so a test can move it
+    S.clockNow = () => drawNow($)
     // Register the agent types, tools and commands first, before anything that can wait or throw.
     await registerAll($)
     const result = await next(e)
@@ -183,7 +186,8 @@ export const register: Register = on => {
     // T-1697: a worker's Bash call that never comes back (likely an approval prompt nobody sees) is noted while it is open
     const w = e.agentId && e.tool === 'Bash' && typeof call.command === 'string' && call.run_in_background !== true ? workers.get(e.agentId) : undefined
     const callKey = e.tool_use_id || String(Math.random())
-    if (w) (w.calls ??= new Map()).set(callKey, { at: Date.now(), label: String(call.command).replace(/\s+/g, ' ').trim().slice(0, 120) })
+    // T-1699: its time comes from the clock the regular check compares with (S.clockNow, set at session start)
+    if (w) (w.calls ??= new Map()).set(callKey, { at: S.clockNow ? await S.clockNow() : Date.now(), label: String(call.command).replace(/\s+/g, ' ').trim().slice(0, 120) })
     let r: Awaited<ReturnType<typeof next>>
     try {
       r = await next(own !== undefined && own !== call.command ? ({ ...e, command: own } as typeof e) : e)

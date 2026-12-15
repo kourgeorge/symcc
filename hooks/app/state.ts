@@ -138,6 +138,8 @@ export const startS = () => ({
   chat: '',
   /** set by guardStart: this copy runs in a worker's folder and only guards tool calls (no lead, no timers, no board writes) */
   guardOnly: false,
+  /** T-1699: the host's clock (Claude Code's $.clock.now, set by register.tsx) for stuck-call times, so a test that moves the clock moves them; null = Date.now() */
+  clockNow: null as null | (() => Promise<number>),
   /** T-1202: the data shape number found in board.json when it is higher than this symcc's DATA_VERSION (0: none); the board is read-only here and nothing starts */
   newerData: 0,
   /** board.json's mtime (ms) of the state this session last drew (publish) or saved; null = not known yet. A session that
@@ -273,6 +275,15 @@ export type Worker = { task: string; worktree: string; branch: string; since: nu
 export const workers = new Map<string, Worker>() // agentId → work
 /** How long one tool call of a worker may stay open before its try is ended and restarted (T-1697). */
 export const STUCK_CALL_MS = 20 * 60_000
+/** Milliseconds since the epoch from the host's clock (S.clockNow), Date.now() when the host gives none or it can't answer. */
+export async function clockNow(): Promise<number> {
+  try {
+    const ms = S.clockNow ? await S.clockNow() : NaN
+    return Number.isFinite(ms) ? ms : Date.now()
+  } catch {
+    return Date.now()
+  }
+}
 /** The worker's oldest open call that has been open at least STUCK_CALL_MS at `nowMs`, if any. */
 export function stuckCallOf(w: Worker, nowMs: number): { at: number; label: string } | undefined {
   return [...(w.calls?.values() ?? [])].filter(c => nowMs - c.at >= STUCK_CALL_MS).sort((x, y) => x.at - y.at)[0]
