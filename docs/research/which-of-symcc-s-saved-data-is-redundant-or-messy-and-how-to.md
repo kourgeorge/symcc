@@ -18,7 +18,7 @@ All four can be fixed with one migration of the owner's board, since no backward
 
 ## How it was found
 
-The T-802 worker read the code only and changed no files. Files read: `types/index.d.ts`, `hooks/core/board-file.ts`, `hooks/core/runs.ts`, `hooks/core/history.ts`, `hooks/core/board-parts.ts`, `hooks/core/stats.ts`, `hooks/core/live.ts`, `hooks/core/task.ts`, `hooks/core/events.ts`, `hooks/core/scouts.ts`, `hooks/core/passed-trees.ts`, `hooks/core/archive.ts`, `hooks/core/panel.ts`, `hooks/core/banner.ts`, `hooks/app/state.ts`, `hooks/app/lead.ts`, `hooks/app/checker.ts`, `hooks/app/debrief.ts`, `hooks/app/workers.ts`, `hooks/opencode/view.ts` and `hooks/opencode/board-view.ts`.
+The T-802 worker read the code only and changed no files. Files read: `types/index.d.ts`, `engine/core/board-file.ts`, `engine/core/runs.ts`, `engine/core/history.ts`, `engine/core/board-parts.ts`, `engine/core/stats.ts`, `engine/core/live.ts`, `engine/core/task.ts`, `engine/core/events.ts`, `engine/core/scouts.ts`, `engine/core/passed-trees.ts`, `engine/core/archive.ts`, `engine/core/panel.ts`, `engine/core/banner.ts`, `engine/app/state.ts`, `engine/app/lead.ts`, `engine/app/checker.ts`, `engine/app/debrief.ts`, `engine/app/workers.ts`, `hosts/opencode/view.ts` and `engine/board-view.ts`.
 
 What it could not check: the Bash guard refused every read of the owner's `.symcc/` folder ("names .symcc in the owner's copy"). So there are no real figures from the owner's board, such as how many tries still hold `unsplit` tokens, how many history lines are old strings, or whether `attempts` ever differs from `runs.length`. Every example below is from the code, with file:line. Anything not confirmed is marked as a guess. (Below, "I" is the T-802 worker.)
 
@@ -28,13 +28,13 @@ What it could not check: the Bash guard refused every read of the owner's `.symc
 
 Where:
 - A history entry is only `{ at, kind, text }` (`types/index.d.ts:87`).
-- The try number exists only as the words "try 2 (role tester): ", read back by `tryParts` (`hooks/core/history.ts:286`).
-- `kind: 'stage'` covers both "worker started / handed back" (`history.ts:68-90`) and the check steps (`hooks/core/events.ts:60`).
+- The try number exists only as the words "try 2 (role tester): ", read back by `tryParts` (`engine/core/history.ts:286`).
+- `kind: 'stage'` covers both "worker started / handed back" (`history.ts:68-90`) and the check steps (`engine/core/events.ts:60`).
 
 How the facts get re-read from the text:
 - **Stages:** a task event has a clean `to: 'prep'` and `try`. `stageLine` (`events.ts:63`) turns it into the text "try 1: prep started". Then two places parse that text back:
-  - `entryStage` (`hooks/core/stats.ts:210`) uses `/^prep started/`.
-  - `stationSince` and `approveSince` (`hooks/core/live.ts:192`, `:203`) use `text.includes(': prep started')`.
+  - `entryStage` (`engine/core/stats.ts:210`) uses `/^prep started/`.
+  - `stationSince` and `approveSince` (`engine/core/live.ts:192`, `:203`) use `text.includes(': prep started')`.
   - So there are two parsers for one fact.
 - **Try results:** two separate word lists decide where the result starts after " → ":
   - `RESULT_GOOD` / `RESULT_BAD` / `RESULT_KNOWN` plus `resultArrow` (`history.ts:272-283`), used for drawing.
@@ -55,7 +55,7 @@ This touches every place that writes history (mostly `withHistory` calls in work
 
 ### 2. One try's tokens are kept in up to four places (high value, medium change)
 
-Where (`types/index.d.ts:18-57`, `hooks/core/runs.ts`):
+Where (`types/index.d.ts:18-57`, `engine/core/runs.ts`):
 - `run.tokens` is the sum for the whole try, checkers included.
 - `run.checker_tokens` (T-769) is the checkers' part, added into `tokens` as well.
 - `run.agents[].tokens` (T-774) is per agent, but only for the latest 10 agents (`AGENTS_KEPT`) and only on the last 5 tries (`AGENT_TRIES_KEPT`). On older tries they are thrown away and only the sums stay.
@@ -85,7 +85,7 @@ Where:
 - `run.restarts[].agent` (T-743). This type, `TryRun` / `RunRestart` in `runs.ts:18-20`, is not in `types/index.d.ts` at all.
 
 Why it is a problem:
-- `patchTask` copies between them (`hooks/core/task.ts:68-72`): `task.agent` to `run.agent`, `patch.agent` to both `run.agent` and `agents[]`, `patch.checker` to both `run.checkers` and `agents[]`.
+- `patchTask` copies between them (`engine/core/task.ts:68-72`): `task.agent` to `run.agent`, `patch.agent` to both `run.agent` and `agents[]`, `patch.checker` to both `run.checkers` and `agents[]`.
 - `withoutOpenRun` (`runs.ts:375-380`) moves a removed try's **worker** id into the previous try's **checkers** list, so "checkers" does not always hold checkers.
 - `onRuns` (`runs.ts:285`) has to look in three lists, and `cleanup.ts:89` and `workers.ts:372` choose between `task.agent` and `run.agent`.
 - The name `checker` means four different things: the board setting (`Board.checker: boolean`), the task's running checker id, the run's `checkers` list, and the history kind or role "checker".
@@ -206,7 +206,7 @@ These run on every load of board.json, archive.json or scouts.json:
   - `board.archived` and `board.archived_done` are cached sums and ids from archive.json, so views don't read the archive.
   - `task.answer` is the first 4000 characters of the report file.
   - They are fine, but nothing checks them against the real files. /symcc-doctor could add them up again.
-- **`cost` on tries:** the comment at `types/index.d.ts:12` says only time and tokens are filled today. In fact the OpenCode host reports cost (`hooks/opencode/agents.ts:109`), so the field is used; only the comment is stale.
+- **`cost` on tries:** the comment at `types/index.d.ts:12` says only time and tokens are filled today. In fact the OpenCode host reports cost (`hosts/opencode/agents.ts:109`), so the field is used; only the comment is stale.
 - **`lead.json`, `gone.json`, `merge-line.json` and `passed-trees.json`** are each small, have one clear job, and repeat nothing I could see.
 
 ---
@@ -227,4 +227,4 @@ These run on every load of board.json, archive.json or scouts.json:
 - tries that have `checker_tokens` but no checker entry in `agents`,
 - tasks whose note is "queue (n)".
 
-The fake host in `tests/fake-host.ts` together with `readBoard` and `joinedText` from `hooks/core` can do this from /tmp. Its result says which migrations are still needed and how big step 1 really is.
+The fake host in `tests/fake-host.ts` together with `readBoard` and `joinedText` from `engine/core` can do this from /tmp. Its result says which migrations are still needed and how big step 1 really is.

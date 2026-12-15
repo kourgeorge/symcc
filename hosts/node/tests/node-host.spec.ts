@@ -1,39 +1,39 @@
 // The Node host (T-377), run with bun test (scripts/test-node-host.sh), not `claude plugin test`: that runtime has no
 // files or processes. One task goes end to end through the CLI on a scratch git repo, with a fake `claude -p`
 // (fake-claude.sh, no model): add, the worker "edits" a file in its worktree, the tests run, it merges, and the board
-// shows it done. Also: hosts/node/ never imports Claude Code or hooks/claude/, it and hooks/copilot/ reach the engine
-// only through hooks/engine.ts (T-1557), and the claude -p runner's flags and result reader.
-import { joinedText, partsFilesNamed } from '../../../hooks/core/board-parts'
+// shows it done. Also: hosts/node/ never imports Claude Code or hosts/claude/, it and hosts/copilot/ reach the engine
+// only through engine/engine.ts (T-1557), and the claude -p runner's flags and result reader.
+import { joinedText, partsFilesNamed } from '../../../engine/core/board-parts'
 import { test, expect, spyOn } from 'bun:test'
 import { readFile, readdir, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import * as childProcess from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { runCommand, PLUGIN_ROOT } from '../host'
-import { claudePermissions, claudeResult, editRule, claudeRunner } from '../../../hooks/process/claude-runner'
-import { withBasePrompt, processAgents, type AgentRunner } from '../../../hooks/process/agents'
-import { PROCESSES_FILE, entriesText, parseEntries } from '../../../hooks/process/record'
+import { claudePermissions, claudeResult, editRule, claudeRunner } from '../../../engine/process/claude-runner'
+import { withBasePrompt, processAgents, type AgentRunner } from '../../../engine/process/agents'
+import { PROCESSES_FILE, entriesText, parseEntries } from '../../../engine/process/record'
 import { nodeProcessSystem, runsProgram, elapsedSeconds } from '../system'
 import { nodeFs, nodeProcesses, nodeProcessesWith, nodeHost } from '../host'
-import { lockText, LOCK_STALE_MS } from '../../../hooks/core/board-file'
+import { lockText, LOCK_STALE_MS } from '../../../engine/core/board-file'
 import { openSession, leadTool, closeSession, settle, slashCommand } from '../session'
-import { toolCall, notLeadText } from '../../../hooks/app/symcc'
-import { emptyBoard } from '../../../hooks/core/board-file'
+import { toolCall, notLeadText } from '../../../engine/app/symcc'
+import { emptyBoard } from '../../../engine/core/board-file'
 import { taskListBoard, TASK_LIST_TEXT, EMPTY_TASK_LIST_TEXT } from '../../../tests/task-list-fixture'
 import { statusBoard, statusHeadings, statusSection, statusTail, statusTailWant, statusTodayLines } from '../../../tests/status-fixture'
-import { statusHint } from '../../../hooks/core/live-text'
-import { TOOLS } from '../../../hooks/app/tools'
-import { S, toolName, starting } from '../../../hooks/app/state'
-import { pump } from '../../../hooks/app/workers'
-import { WORKER_BASE, SCOUT_BASE, NO_TOOLS_ASK } from '../../../hooks/core/prompts'
-import { ASK_LINE, ASK_TOOL } from '../../../hooks/core/ask'
-import { changedSinceText, CHANGED_ASK, CHANGED_ASK_NO_TOOLS } from '../../../hooks/core/changed-since'
+import { statusHint } from '../../../engine/core/live-text'
+import { TOOLS } from '../../../engine/app/tools'
+import { S, toolName, starting } from '../../../engine/app/state'
+import { pump } from '../../../engine/app/workers'
+import { WORKER_BASE, SCOUT_BASE, NO_TOOLS_ASK } from '../../../engine/core/prompts'
+import { ASK_LINE, ASK_TOOL } from '../../../engine/core/ask'
+import { changedSinceText, CHANGED_ASK, CHANGED_ASK_NO_TOOLS } from '../../../engine/core/changed-since'
 import CHANGE from '../../../prompts/change'
 import INVESTIGATION from '../../../prompts/investigation'
 import CHECKER from '../../../prompts/checker'
-import { SYMCC_WORDS } from '../../../hooks/host'
-import { scoutPrompt } from '../../../hooks/core/scouts'
-import { tryCost, tryTokens } from '../../../hooks/core/runs'
-import { DEBRIEF_TEXT } from '../../../hooks/core/org-mem'
+import { SYMCC_WORDS } from '../../../engine/host'
+import { scoutPrompt } from '../../../engine/core/scouts'
+import { tryCost, tryTokens } from '../../../engine/core/runs'
+import { DEBRIEF_TEXT } from '../../../engine/core/org-mem'
 
 test('background helpers hide Windows consoles and preserve command output and status', async () => {
   const command = spyOn(childProcess, 'spawn')
@@ -161,7 +161,7 @@ const MAIN = `${NODE}/main.ts`
 const FAKE = `${NODE}/tests/fake-claude.sh`
 
 /**
- * The imports of `text` that bind it to Claude Code: 'claude-code' (or 'claude-code/...'), hooks/claude/, register.tsx.
+ * The imports of `text` that bind it to Claude Code: 'claude-code' (or 'claude-code/...'), hosts/claude/, register.tsx.
  * Every module name counts: after `from` (on any line, so the end of a long name list too), a bare `import '...'`, and
  * a dynamic `import('...')` / `await import('...')` (quotes or backticks).
  */
@@ -175,9 +175,9 @@ function importSpecs(text: string): string[] {
 }
 
 /** The engine files (docs/architecture.md "Engine and clients"), as paths from the project folder with no .ts. */
-const ENGINE_FILE = /^(hooks\/(app|core|process)\/|hooks\/(board|name|host)$|hooks\/opencode\/board-view(-[a-z]+)?$|(types|prompts|kinds)(\/|$))/
+const ENGINE_FILE = /^(engine\/(app|core|process)\/|engine\/(board|name|host)$|engine\/board-view(-[a-z]+)?$|(types|prompts|kinds)(\/|$))/
 
-/** T-1557: the engine files that `file` (its text `text`) imports directly, not through hooks/engine.ts. */
+/** T-1557: the engine files that `file` (its text `text`) imports directly, not through engine/engine.ts. */
 export function engineFileImports(file: string, text: string): string[] {
   const root = `${resolve(PLUGIN_ROOT)}/`
   return importSpecs(text).filter(s => s.startsWith('.'))
@@ -213,11 +213,11 @@ test('T-870: runCommand gives 127 only for a command that does not exist, and 12
   expect((await runCommand(['sleep', '5'], { cwd: '/', timeoutMs: 100 })).exitCode).toBe(124)
 })
 
-test('hosts/node/ imports nothing from Claude Code or hooks/claude/', async () => {
+test('hosts/node/ imports nothing from Claude Code or hosts/claude/', async () => {
   // the check itself catches each kind of import (the samples are built, so this file holds none of them as an import)
   const imp = (names: string, from: string) => `import ${names} from '${from}'`
   const CC = ['claude', 'code'].join('-')
-  const HC = ['../../hooks', 'claude'].join('/')
+  const HC = ['../../hosts', 'claude'].join('/')
   expect(claudeImports(imp('type { $ }', CC))).toEqual([CC])
   expect(claudeImports(imp('{ expect }', `${CC}/testing`))).toEqual([`${CC}/testing`])
   expect(claudeImports(imp('{ claudeHost }', `${HC}/host`))).toEqual([`${HC}/host`])
@@ -228,21 +228,21 @@ test('hosts/node/ imports nothing from Claude Code or hooks/claude/', async () =
   expect(claudeImports(`const h = await ${'import'}('${HC}/host')`)).toEqual([`${HC}/host`])
   expect(claudeImports(`const m = ${'import'}("${CC}")`)).toEqual([CC])
   expect(claudeImports(`${'import'} '${HC}/side'`)).toEqual([`${HC}/side`])
-  expect(claudeImports(`${imp('{ S }', '../../hooks/app/state')}\n${imp('{ spawn }', 'node:child_process')}`)).toEqual([])
+  expect(claudeImports(`${imp('{ S }', '../../engine/app/state')}\n${imp('{ spawn }', 'node:child_process')}`)).toEqual([])
   const files = await filesUnder(NODE)
   expect(files.length).toBeGreaterThan(3)
   for (const f of files) expect(`${f}: ${claudeImports(await readFile(f, 'utf8')).join(', ')}`).toBe(`${f}: `)
 })
 
-test('T-1557: hosts/node/ and hooks/copilot/ (not their tests) reach the engine only through hooks/engine.ts', async () => {
+test('T-1557: hosts/node/ and hosts/copilot/ (not their tests) reach the engine only through engine/engine.ts', async () => {
   const at = `${NODE}/session.ts`
-  expect(engineFileImports(at, `import { S } from '../../hooks/app/state'`)).toEqual(['hooks/app/state'])
-  expect(engineFileImports(at, `import type { Host } from '../../hooks/host'`)).toEqual(['hooks/host'])
-  expect(engineFileImports(at, `import {\n  a,\n} from '../../hooks/process/agents'`)).toEqual(['hooks/process/agents'])
+  expect(engineFileImports(at, `import { S } from '../../engine/app/state'`)).toEqual(['engine/app/state'])
+  expect(engineFileImports(at, `import type { Host } from '../../engine/host'`)).toEqual(['engine/host'])
+  expect(engineFileImports(at, `import {\n  a,\n} from '../../engine/process/agents'`)).toEqual(['engine/process/agents'])
   expect(engineFileImports(at, `import type { SymccTokens } from '../../types'`)).toEqual(['types'])
-  expect(engineFileImports(`${PLUGIN_ROOT}/hooks/copilot/lead.ts`, `import { parseBoard } from '../board'`)).toEqual(['hooks/board'])
-  expect(engineFileImports(at, `import { S } from '../../hooks/engine'\nimport { nodeHost } from './host'\nimport { spawn } from 'node:child_process'`)).toEqual([])
-  const files = [...await filesUnder(NODE), ...await filesUnder(`${PLUGIN_ROOT}/hooks/copilot`)].filter(f => !f.includes('/tests/'))
+  expect(engineFileImports(`${PLUGIN_ROOT}/hosts/copilot/lead.ts`, `import { parseBoard } from '../../engine/board'`)).toEqual(['engine/board'])
+  expect(engineFileImports(at, `import { S } from '../../engine/engine'\nimport { nodeHost } from './host'\nimport { spawn } from 'node:child_process'`)).toEqual([])
+  const files = [...await filesUnder(NODE), ...await filesUnder(`${PLUGIN_ROOT}/hosts/copilot`)].filter(f => !f.includes('/tests/'))
   expect(files.length).toBeGreaterThan(10)
   for (const f of files) expect(`${f}: ${engineFileImports(f, await readFile(f, 'utf8')).join(', ')}`).toBe(`${f}: `)
 })
@@ -915,7 +915,7 @@ test('T-1134: setup_git over a folder of repos says to add projects and makes no
 
 // parked (slow: 54s, 2026-12-09): to be improved and brought back
 // T-1586: kept parked. Its waits are already on real events; the time is serve noticing a task added by another
-// session, which happens only on the lead heartbeat (LEAD_BEAT_MS, a fixed 30 s in hooks/core/lead.ts) with no way for
+// session, which happens only on the lead heartbeat (LEAD_BEAT_MS, a fixed 30 s in engine/core/lead.ts) with no way for
 // a test to shorten it. Making it fast needs a code change (a shorter beat a test can set), outside a test task's files.
 test.skip('T-1522: serve drives the board with no tick (an added task is worked to the end), a second serve refuses, and SIGTERM stops it with no worker left and lead.json released', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-serve-')

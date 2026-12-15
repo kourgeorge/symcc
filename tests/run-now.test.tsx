@@ -3,15 +3,15 @@
 // starts), from the backlog (it moves to todo), and, after "Start anyway?", while tasks it waits on aren't done. Its
 // timeline says "started now by the owner", and the health check doesn't count it as pushing older tasks back.
 // These run the loaded plugin (as start-queue.test.tsx): a start is claimed ("doing", queued for the next turn).
-import { joinedText } from '../hooks/core/board-parts'
+import { joinedText } from '../engine/core/board-parts'
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { type Board, addTask, emptyBoard, patchTask, boardHealth, parseCommand, taskActions, taskKeys, detailRows, type BoardTask } from '../hooks/board'
-import { QUEUED_NOTE } from '../hooks/app/starts'
-import { canRunNow, runNowPlanText, runNowQuestion, runNowShareText, runNowWaits } from '../hooks/core/run-now'
-import { TASK_ACTION_COMMANDS, actionCommand } from '../hooks/opencode/board-view'
-import { taskDoTool } from '../hooks/app/symcc'
+import { type Board, addTask, emptyBoard, patchTask, boardHealth, parseCommand, taskActions, taskKeys, detailRows, type BoardTask } from '../engine/board'
+import { QUEUED_NOTE } from '../engine/app/starts'
+import { canRunNow, runNowPlanText, runNowQuestion, runNowShareText, runNowWaits } from '../engine/core/run-now'
+import { TASK_ACTION_COMMANDS, actionCommand } from '../engine/board-view'
+import { taskDoTool } from '../engine/app/symcc'
 import { ran, linkArgv } from './fakes'
 
 const T0 = 1_800_000_000_000

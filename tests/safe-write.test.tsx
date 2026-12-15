@@ -1,9 +1,9 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { fakeHost } from './fake-host'
-import { changeScoutMemory, recordScoutRun } from '../hooks/app/scouts'
-import { tmpFor } from '../hooks/app/store'
-import { parseScoutMemory, parseScoutUsage } from '../hooks/board'
+import { changeScoutMemory, recordScoutRun } from '../engine/app/scouts'
+import { tmpFor } from '../engine/app/store'
+import { parseScoutMemory, parseScoutUsage } from '../engine/board'
 import { setRoot } from './project'
 import { pause } from './fakes'
 

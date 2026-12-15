@@ -8,7 +8,7 @@ How well can the owner work with symcc from a plain chat app (Telegram, Slack, D
 
 ## How it was found
 
-The worker read Claude Code's channels docs, the Slack and Telegram message-size docs, and symcc's own code (`hooks/register.tsx`, `hooks/app/tools.ts`, `hooks/core/dam.ts` and others named below). It could not read this project's real board, so it built a sample 14-task board in `/tmp/t1091/proj` and printed each text view through the Node host (`bun hosts/node/main.ts --root /tmp/t1091/proj --claude /usr/bin/false cmd …`). For each view it counted characters, lines, the longest line, and lines wider than 40 characters (about a phone's width). No project files were changed. Points marked "a guess" were not tested.
+The worker read Claude Code's channels docs, the Slack and Telegram message-size docs, and symcc's own code (`hooks/register.tsx`, `engine/app/tools.ts`, `engine/core/dam.ts` and others named below). It could not read this project's real board, so it built a sample 14-task board in `/tmp/t1091/proj` and printed each text view through the Node host (`bun hosts/node/main.ts --root /tmp/t1091/proj --claude /usr/bin/false cmd …`). For each view it counted characters, lines, the longest line, and lines wider than 40 characters (about a phone's width). No project files were changed. Points marked "a guess" were not tested.
 
 ## Answer
 
@@ -28,7 +28,7 @@ No project files were changed. I could not read this project's real board (the g
 - **Claude Code channels (Telegram, Discord, iMessage)** ([docs](https://code.claude.com/docs/en/channels)). A chat message goes into the running local session. The chat only sees what the model sends with the channel's `reply` tool: "you see the inbound message in your terminal but not the reply text". A prompt that needs terminal input stalls the session ("If Claude hits a permission prompt while you're away from the terminal, the session pauses until you respond").
 - **Claude Code's prompt origin has a `channel` kind.** It is `{ kind: 'channel', server: string }`, "A message from a channel an MCP server relays (Slack, Telegram)" (`.claude-plugin/types/claude-code/index.d.ts:9553`).
 - **symcc ignores that kind.** `hooks/register.tsx:125` counts only `composer`, `bridge` and `sdk` prompts as the owner's. So a chat message is not recorded as the owner's request (`ownerTyped`), and the "Meanwhile the owner" lines are not attached to it. This is a small real bug for chat use.
-- **Slack through DAM** (`hooks/core/dam.ts`, `hooks/app/dam.ts`, `hooks/app/tell.ts:105`). This is the only chat path symcc knows about. Board updates there get the short guide core plus `DAM_POST_LINE`. It is still untried: every step in `docs/research/dam-slack-probe.md` is blank.
+- **Slack through DAM** (`engine/core/dam.ts`, `engine/app/dam.ts`, `engine/app/tell.ts:105`). This is the only chat path symcc knows about. Board updates there get the short guide core plus `DAM_POST_LINE`. It is still untried: every step in `docs/research/dam-slack-probe.md` is blank.
 - **Remote Control** (Claude app on the phone, prompt kind `bridge`). Here slash commands do work, because the phone shows the session itself.
 - **Message size limits.** Slack: "limit the `text` field to 4,000 characters … longer `text` may be split into multiple messages of up to about 4,000 characters each" ([chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage)). Telegram's 4,096 characters per message comes from secondary sources ([vercel/chat #866](https://github.com/vercel/chat/issues/866)); I could not reach that part of the official Bot API page.
 
@@ -70,8 +70,8 @@ Measured on the sample board: characters, lines, longest line, and lines wider t
 - The waiting task's page is good: `ASKS: …` and `OPTIONS: Two spaces like Today | Four like task rows`.
 
 **5. A question for you.**
-- On Claude Code the lead guide tells the lead to ask with `AskUserQuestion` (`hooks/claude/host.ts:35`, `hooks/app/tools.ts:394`). That is a pop-up in the terminal, which nobody sees from a chat, and per the channels docs the session waits on it.
-- Numbered plain text ("the question, numbered choices, '(or answer on the board)'", `hooks/core/dam.ts:35`, `hooks/app/tools.ts:396`) is only used on hosts with no pop-up.
+- On Claude Code the lead guide tells the lead to ask with `AskUserQuestion` (`hosts/claude/host.ts:35`, `engine/app/tools.ts:394`). That is a pop-up in the terminal, which nobody sees from a chat, and per the channels docs the session waits on it.
+- Numbered plain text ("the question, numbered choices, '(or answer on the board)'", `engine/core/dam.ts:35`, `engine/app/tools.ts:396`) is only used on hosts with no pop-up.
 - "(or answer on the board)" means nothing when you have no board.
 
 **6. A board update and the lead's reply.**
@@ -86,7 +86,7 @@ Measured on the sample board: characters, lines, longest line, and lines wider t
 
 1. **Get told without asking.** "T-5 merged" and "T-7 needs you" are only voice or sound on the computer (the `notify` setting). Board updates reach the lead, but outside DAM the lead isn't told to post them to the chat.
 2. **Answer a question by replying "2".** The lead uses the terminal pop-up, so there are no numbers to reply to, and the session may wait on the pop-up.
-3. **See what needs you at a glance in a readable shape.** The lead's only view is `board`, which gives the long two-lines-per-task text. It has no tasks-list or Live view (`hooks/app/tools.ts:447`); those exist only as slash commands.
+3. **See what needs you at a glance in a readable shape.** The lead's only view is `board`, which gives the long two-lines-per-task text. It has no tasks-list or Live view (`engine/app/tools.ts:447`); those exist only as slash commands.
 4. **Use slash commands.** In a channel, a typed `/symcc-tasks` most likely arrives as plain text and does not run (a guess; worth one check). So everything depends on the lead and its tools.
 5. **See a picture of the board.** There is no board web page or image. `/symcc-stats html` writes a local `.symcc/stats.html` and opens it on the computer.
 6. **Read reports or diffs by link.** Every link is a local file path.
@@ -105,12 +105,12 @@ Approving, rejecting, dropping, pausing and answering do work, but only by sayin
   - In `prompt.submit`, count `origin.kind === 'channel'` as the owner's prompt and remember the `server` name.
   - Make the current DAM flag one general "chat" flag, with no special case per chat app.
   - When it is on, every board update and the lead guide end with one line: post your short reply with that chat server's reply tool.
-- Files: `hooks/register.tsx`, `hooks/app/dam.ts` and `hooks/core/dam.ts` (could be renamed to chat), `hooks/app/tell.ts`, `hooks/app/symcc.ts`, `tests/`.
+- Files: `hooks/register.tsx`, `engine/app/dam.ts` and `engine/core/dam.ts` (could be renamed to chat), `engine/app/tell.ts`, `engine/app/symcc.ts`, `tests/`.
 - Test: a fake `prompt.submit` with origin `{kind:'channel', server:'telegram'}`. The next board update should end with the post line, and `ownerTyped` should record the text.
 
 **2. In a chat, ask questions as numbered text, never with the pop-up.**
 - What: when the chat flag is on, use the no-pop-up branch of the lead guide and of the question replies. Choices are numbered, with "reply with the number or your own words" instead of "(or answer on the board)".
-- Files: `hooks/app/tools.ts` (around 390-396), `hooks/app/questions.ts`, `hooks/app/workers.ts:941` (`workerQuestionText`), `hooks/app/cleanup.ts:175`, `tests/`.
+- Files: `engine/app/tools.ts` (around 390-396), `engine/app/questions.ts`, `engine/app/workers.ts:941` (`workerQuestionText`), `engine/app/cleanup.ts:175`, `tests/`.
 - Test: with the chat flag on, the lead guide has no `AskUserQuestion` and the worker-question text asks for numbers.
 
 **3. One chat text shape, used by every view (one shared helper).**
@@ -122,17 +122,17 @@ Approving, rejecting, dropping, pausing and answering do work, but only by sayin
   - Question choices are never cut.
   - Plain words instead of slash-command hints ("say: status, tasks, show T-5").
   - At most about 3,500 characters, then "+N more: say 'more'".
-- Files: `hooks/core/task-list.ts`, `hooks/core/live-text.ts`, `hooks/core/banner.ts` (`boardText`), maybe a new `hooks/core/chat-text.ts`, `tests/live-text.test.ts`, the board and tasks tests.
+- Files: `engine/core/task-list.ts`, `engine/core/live-text.ts`, `engine/core/banner.ts` (`boardText`), maybe a new `engine/core/chat-text.ts`, `tests/live-text.test.ts`, the board and tasks tests.
 - Test: for each view on the sample board, the output fits 3,500 characters, has no line rules or padded columns, and the question lines are whole.
 
 **4. Give the lead the views as a tool, so "status" in plain words works.**
 - What: the lead's `board` tool takes `view: "tasks" | "status"` and returns the chat shape from step 3 when in a chat (the normal text otherwise).
-- Files: `hooks/app/tools.ts`, `tests/`.
+- Files: `engine/app/tools.ts`, `tests/`.
 - Test: the tool with `view: "status"` returns the Live text with NEEDS YOU first.
 
 **5. Later, only if you still want it: a board picture.**
 - What: a self-contained `board.html`, built the way `stats-html.ts` builds `stats.html`, which the lead sends as a file (Telegram's `reply` takes files). Same idea for long reports and diffs.
-- Files: a new `hooks/core/board-html.ts`, plus `hooks/app/tools.ts`.
+- Files: a new `engine/core/board-html.ts`, plus `engine/app/tools.ts`.
 - I would leave it until steps 1-4 are in use.
 
 ### Still unsure

@@ -17,9 +17,9 @@ extension is released rarely. See [The editor extension](architecture.md#the-edi
 
 | I changed | Release |
 |---|---|
-| The engine (`hooks/core/`, `hooks/app/`, `hooks/process/`, `prompts/`, `kinds/`, `roles/`) | The plugin. Run `sh scripts/build-editor.sh` and `sh scripts/build-copilot.sh` first, since both bundle the engine. |
-| Claude Code's or OpenCode's parts (`hooks/claude/`, `hooks/register.tsx`, `hooks/opencode/`, `opencode/`) | The plugin. |
-| The Copilot CLI host (`hooks/copilot/`) | The plugin, after `sh scripts/build-copilot.sh`. Also `sh scripts/build-editor.sh`: serve uses its edit guard. |
+| The engine (`engine/core/`, `engine/app/`, `engine/process/`, `prompts/`, `kinds/`, `roles/`) | The plugin. Run `sh scripts/build-editor.sh` and `sh scripts/build-copilot.sh` first, since both bundle the engine. |
+| Claude Code's or OpenCode's parts (`hosts/claude/`, `hooks/register.tsx`, `hosts/opencode/`, `opencode/`) | The plugin. |
+| The Copilot CLI host (`hosts/copilot/`) | The plugin, after `sh scripts/build-copilot.sh`. Also `sh scripts/build-editor.sh`: serve uses its edit guard. |
 | serve or the board in the editor (`hosts/vscode/*.ts`) | The plugin, after `sh scripts/build-editor.sh`. Not the extension. |
 | The board's webview (`hosts/vscode/extension/webview/`) | The plugin, after `sh scripts/build-editor.sh`. It is built into `editor/webview/`, not into the extension. |
 | The extension's own code (`hosts/vscode/extension/src/`, its `package.json`, `media/`, `README.md`) | The extension. |
@@ -33,7 +33,7 @@ to date. `sh scripts/typecheck.sh` prints the first as a note.
 1. Run `sh scripts/build-editor.sh --check` and `sh scripts/build-copilot.sh --check`. If one says "out of date", run
    it without `--check` and commit what it wrote.
 2. If the release changes the data shape (new or renamed fields in `board.json` and the like), raise `DATA_VERSION`
-   in `hooks/core/board-file.ts` and add the matching step to `hooks/core/old-data.ts`. An older symcc then sees the
+   in `engine/core/board-file.ts` and add the matching step to `engine/core/old-data.ts`. An older symcc then sees the
    higher `data_version` in the file and refuses to write over it.
 3. The owner refreshes the website's numbers: run `bun scripts/site-stats.ts` in your own project folder (it reads
    the board in `.symcc/`, which a worker can't see) and commit `docs/data/symcc-stats.json`.

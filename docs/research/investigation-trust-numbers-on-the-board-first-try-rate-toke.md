@@ -10,8 +10,8 @@ what is missing, and how big would the build be?
 
 ## How it was found
 
-By reading the code (hooks/core/history.ts, runs.ts, stats.ts, live.ts, board-parts.ts,
-events.ts, review.ts, task.ts, questions.ts, hooks/app/tools.ts, hooks/app/cleanup.ts and
+By reading the code (engine/core/history.ts, runs.ts, stats.ts, live.ts, board-parts.ts,
+events.ts, review.ts, task.ts, questions.ts, engine/app/tools.ts, engine/app/cleanup.ts and
 types/index.d.ts) and by counting on a copy of the owner's real board data. Line numbers below
 are as of 2026-11-24 and may have moved since.
 
@@ -48,34 +48,34 @@ Notes on these numbers:
 - **Owner actions over 7 days, all tasks:**
   - Reliable: approve 29, answer 14, reject 2.
   - Found only in the words: read an investigation's answer 37, files allowed 11, asked more 3, more time 2, "stop it" 1.
-  - The lead's Q-n questions: 50 answered (41 in the chat, 6 on the board). This is too low because `QUESTIONS_KEPT = 50` (hooks/core/questions.ts:62) only keeps the newest 50, and the oldest kept is Q-104 from 11-22.
+  - The lead's Q-n questions: 50 answered (41 in the chat, 6 on the board). This is too low because `QUESTIONS_KEPT = 50` (engine/core/questions.ts:62) only keeps the newest 50, and the oldest kept is Q-104 from 11-22.
 
 ## What is already there (exact)
 
-- **History entries** carry `try`, `step`, `result`, `reason`, `how`, `owner` and `backlog` fields. See types/index.d.ts:96-118 and the list of kinds in `HISTORY_KINDS` (hooks/core/history.ts:175). Failure reasons are typed `SymccFailReason` (types/index.d.ts:124).
-- **Tokens per try** are the sum of each agent's tokens, checkers included: `tryTokens` and `checkerTokensOf` (hooks/core/runs.ts:151-160). Per-task sums come from `taskFigures` (hooks/core/stats.ts:83).
+- **History entries** carry `try`, `step`, `result`, `reason`, `how`, `owner` and `backlog` fields. See types/index.d.ts:96-118 and the list of kinds in `HISTORY_KINDS` (engine/core/history.ts:175). Failure reasons are typed `SymccFailReason` (types/index.d.ts:124).
+- **Tokens per try** are the sum of each agent's tokens, checkers included: `tryTokens` and `checkerTokensOf` (engine/core/runs.ts:151-160). Per-task sums come from `taskFigures` (engine/core/stats.ts:83).
 - **First try today and tokens per task today** already exist:
-  - `todayMore` (hooks/core/live.ts:1051) works them out: `firstTry` counts `tries === 1` (line 1114), and `perTask.tokens` is the median (line 1105).
+  - `todayMore` (engine/core/live.ts:1051) works them out: `firstTry` counts `tries === 1` (line 1114), and `perTask.tokens` is the median (line 1105).
   - They are drawn on Today's third line (live.ts:1222) and in the VS Code "Per task" row (live.ts:1395-1404).
   - Small mistake: the terminal line labels it "avg ⌀ X/task" (live.ts:1231), but the number is the median.
 - **/symcc-stats** has "right first try" (stats.ts:556, `runs.length === 1`), plus the average and median tokens per done task (stats.ts:669).
-- **Yesterday and 7 days lines** already exist: `pastDays` and `pastLines` (live.ts:1295-1351) show merged · tokens · time. They are fed from `v.tasks`, which keeps `runs`; done-task stubs keep only `merged`, `checker-problems` and `failed` marks (`VIEW_MARK_KINDS`, hooks/core/board-parts.ts:137).
+- **Yesterday and 7 days lines** already exist: `pastDays` and `pastLines` (live.ts:1295-1351) show merged · tokens · time. They are fed from `v.tasks`, which keeps `runs`; done-task stubs keep only `merged`, `checker-problems` and `failed` marks (`VIEW_MARK_KINDS`, engine/core/board-parts.ts:137).
 - **Owner actions with their own reliable record:**
   - approve: a merged line with `how: 'approved'`.
-  - reject: the 'rejected' kind (hooks/core/review.ts:143).
+  - reject: the 'rejected' kind (engine/core/review.ts:143).
   - answer: the 'answer' kind, written through the lead's `change answer:` (history.ts:147).
-  - files not allowed: the 'files-refused' kind (hooks/core/task.ts:235).
+  - files not allowed: the 'files-refused' kind (engine/core/task.ts:235).
   - Run now: the 'run-now' kind.
 
 ## What is missing
 
 - **No marker on shared kinds.** These owner actions share a kind with non-owner events, so the only way to tell them apart is the line's words (and readers must not parse line text):
   - files allowed: 'files-widened' (task.ts:224), also used for the lead's changes.
-  - more time: 'step' (hooks/app/cleanup.ts:240).
+  - more time: 'step' (engine/app/cleanup.ts:240).
   - "Stop it": 'out-of-time' (cleanup.ts:174).
   - asked more on an investigation: 'asked'.
   - read the answer / Done: 'done'.
-- **A manual retry of a failed task writes no history line.** In hooks/app/tools.ts:809-813, a line is written only when the task comes back from dropped. So retries can't be counted at all.
+- **A manual retry of a failed task writes no history line.** In engine/app/tools.ts:809-813, a line is written only when the task comes back from dropped. So retries can't be counted at all.
 - **Symcc can't tell who started an action through the lead's tools.** `answer` is the owner's answer passed on by the lead. But `retry`, `change` (restarts), `resume` and `note` may be the lead's own idea or the owner's request. Board button presses are clearly the owner's.
 - **The lead's Q-n questions** have no task id, and only the newest 50 are kept. So "per task" can only mean "per merged task in the window", and 7 days needs a running count, not the list.
 

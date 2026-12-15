@@ -1,15 +1,15 @@
 import { expect, test } from 'claude-code/testing'
-import { SETTINGS, errandFolders, patchTask, addTask, emptyBoard, find } from '../hooks/board'
-import { claudePermissions } from '../hooks/process/claude-runner'
-import { settingWords } from '../hooks/core/setting-notes'
-import { TOOLS } from '../hooks/app/tools'
-import * as toolsFile from '../hooks/app/tools'
-import * as manualFile from '../hooks/app/manual'
-import { manual, MANUAL, leadGuide } from '../hooks/app/manual'
-import { ALL_FEATURES } from '../hooks/host'
-import { createdWithLine } from '../hooks/core/commits'
-import { S } from '../hooks/app/state'
-import { SCOUT_EDIT_FIELDS } from '../hooks/core/commands'
+import { SETTINGS, errandFolders, patchTask, addTask, emptyBoard, find } from '../engine/board'
+import { claudePermissions } from '../engine/process/claude-runner'
+import { settingWords } from '../engine/core/setting-notes'
+import { TOOLS } from '../engine/app/tools'
+import * as toolsFile from '../engine/app/tools'
+import * as manualFile from '../engine/app/manual'
+import { manual, MANUAL, leadGuide } from '../engine/app/manual'
+import { ALL_FEATURES } from '../engine/host'
+import { createdWithLine } from '../engine/core/commits'
+import { S } from '../engine/app/state'
+import { SCOUT_EDIT_FIELDS } from '../engine/core/commands'
 
 test('/symcc-help lead names every lead tool and every setting', () => {
   const text = manual('lead')
@@ -25,7 +25,7 @@ test('T-1580: the lead guide says to end a pull request with the symcc line, not
 })
 
 test('T-765: the OpenCode lead help lists open_on_start, as its board opens by itself (T-756)', () => {
-  // OpenCode's features (hooks/opencode/host.ts OPENCODE_FEATURES): no panel or band in the engine's sense
+  // OpenCode's features (hosts/opencode/host.ts OPENCODE_FEATURES): no panel or band in the engine's sense
   const opencode = { ...ALL_FEATURES, panel: false, band: false, planMode: false, startQueue: false }
   const text = manual('lead', opencode)
   expect(text).toContain('open_on_start (OpenCode only: the board panel opens by itself once a')
@@ -186,7 +186,7 @@ test('T-1212: errandFolders also drops folders inside a project repo', () => {
   expect(errandFolders(['/code/api/', '/code/api/src/', '/code/apix/', '/elsewhere/'], '/proj', '/Users/me', ['/code/api'])).toEqual(['/code/apix/', '/elsewhere/'])
 })
 
-test('T-812: the help and lead-guide wording lives in hooks/app/manual.ts, not in tools.ts', () => {
+test('T-812: the help and lead-guide wording lives in engine/app/manual.ts, not in tools.ts', () => {
   for (const n of ['MANUAL', 'manual', 'leadGuide', 'REVIEW_ADD_REMINDER']) {
     expect(n in manualFile).toBe(true)
     expect(n in toolsFile).toBe(false)

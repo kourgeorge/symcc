@@ -1,11 +1,11 @@
 // T-846: a Live lane shows the task's real path: an investigation goes work → done, a docs-only change shows check as
 // skipped ("–") once it handed back, a task that needs review has a "you" station before done and sits at it while it
 // waits for the owner; a normal code task keeps work → check → queue → tests → done. Core, terminal and VS Code here;
-// OpenCode in hooks/opencode/tests/opencode-tui.spec.ts.
+// OpenCode in hosts/opencode/tests/opencode-tui.spec.ts.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { laneLines, liveColumns, liveLanes, liveLayout, liveLabelLine } from '../hooks/core/live'
-import { liveInner, segText } from '../hooks/core/live-seg'
+import { laneLines, liveColumns, liveLanes, liveLayout, liveLabelLine } from '../engine/core/live'
+import { liveInner, segText } from '../engine/core/live-seg'
 import { PANE, T0, seedBoard } from './board-fixture'
 
 const iso = (minAgo: number) => new Date(T0 - minAgo * 60_000).toISOString()

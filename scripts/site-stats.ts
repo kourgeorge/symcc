@@ -3,15 +3,15 @@
 //   bun scripts/site-stats.ts [--root <project folder>] [--out <json file>] [--from YYYY-MM-DD]
 // It reads <root>/.symcc/ (board.json, tasks/, archive*.json, scouts.json) through the stats code and, when it can,
 // the lead's tokens from Claude Code's session logs. Only counts, times and tokens are written: never a task
-// title, detail, request, report, path or person's name (see hooks/core/site-stats.ts).
+// title, detail, request, report, path or person's name (see engine/core/site-stats.ts).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { readArchive } from '../hooks/core/archive'
-import { archiveChunkFile, joinParts, partsFilesNamed, readParts } from '../hooks/core/board-parts'
-import { readBoardValue } from '../hooks/core/board-file'
-import { parseScoutUsage } from '../hooks/core/scout-usage'
-import { siteStats } from '../hooks/core/site-stats'
-import { leadUsage } from '../hooks/claude/lead-usage'
+import { readArchive } from '../engine/core/archive'
+import { archiveChunkFile, joinParts, partsFilesNamed, readParts } from '../engine/core/board-parts'
+import { readBoardValue } from '../engine/core/board-file'
+import { parseScoutUsage } from '../engine/core/scout-usage'
+import { siteStats } from '../engine/core/site-stats'
+import { leadUsage } from '../hosts/claude/lead-usage'
 import type { SymccTask } from '../types'
 
 const text = (f: string): string | null => (existsSync(f) ? readFileSync(f, 'utf8') : null)

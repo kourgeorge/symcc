@@ -3,8 +3,8 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { done, fakeHost, memoryPanel } from './fake-host'
-import { S } from '../hooks/app/state'
-import { resetBranches, taskBranchesView, holdBranchReads, BRANCH_CACHE_MS } from '../hooks/app/branches'
+import { S } from '../engine/app/state'
+import { resetBranches, taskBranchesView, holdBranchReads, BRANCH_CACHE_MS } from '../engine/app/branches'
 import { sha } from './branches-fixture'
 
 test('T-1117: a refresh of 13 tasks updates the view once; finished tasks are read again only when main moves', async () => {

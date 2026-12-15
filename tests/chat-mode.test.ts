@@ -1,13 +1,13 @@
 // T-1098: chat mode. While the owner writes from a chat app (S.chat), board updates that want a reply end with a
 // post line, and every owner question is numbered plain text (no pop-up).
 import { expect } from 'claude-code/testing'
-import { emptyBoard } from '../hooks/board'
-import { S } from '../hooks/app/state'
-import { leadGuideText, sessionStart } from '../hooks/app/symcc'
-import { saveBoard } from '../hooks/app/store'
-import { tellLead, takeBoardUpdate } from '../hooks/app/tell'
-import { workerQuestionText } from '../hooks/app/finish'
-import { chatPostLine, damGuideCore } from '../hooks/core/dam'
+import { emptyBoard } from '../engine/board'
+import { S } from '../engine/app/state'
+import { leadGuideText, sessionStart } from '../engine/app/symcc'
+import { saveBoard } from '../engine/app/store'
+import { tellLead, takeBoardUpdate } from '../engine/app/tell'
+import { workerQuestionText } from '../engine/app/finish'
+import { chatPostLine, damGuideCore } from '../engine/core/dam'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
 

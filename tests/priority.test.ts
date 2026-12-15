@@ -3,8 +3,8 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import type { SymccTask } from '../types'
-import { addTask, emptyBoard, patchTask, ready, searchTasks, boardText, isPriority, priorityError, priorityMark, type Board } from '../hooks/board'
-import { upgradeArchiveTask, upgradeTask, withPriority } from '../hooks/core/old-data'
+import { addTask, emptyBoard, patchTask, ready, searchTasks, boardText, isPriority, priorityError, priorityMark, type Board } from '../engine/board'
+import { upgradeArchiveTask, upgradeTask, withPriority } from '../engine/core/old-data'
 
 const T = '2026-11-24T10:00:00.000Z'
 const W = { why: 'a test' }

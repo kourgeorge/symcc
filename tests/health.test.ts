@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { type Board, type BoardTask, emptyBoard, boardHealth, newFindings, healthText, shareFiles, afterChanges, afterChangedLine, changeLines, OWNER_IDLE_MS } from '../hooks/board'
+import { type Board, type BoardTask, emptyBoard, boardHealth, newFindings, healthText, shareFiles, afterChanges, afterChangedLine, changeLines, OWNER_IDLE_MS } from '../engine/board'
 import { hist } from './timeline-fixture'
 
 const NOW = Date.parse('2026-11-13T12:00:00Z')
@@ -94,7 +94,7 @@ test('health: too serial: a chain of 3+ todo tasks that share no files', () => {
   expect(reasons(board(chain))).toEqual(['serial:T-1,T-2,T-3'])
   expect(boardHealth(board(chain), NOW)[0]!.text).toContain('T-1 → T-2 → T-3')
   // neighbours sharing files is a real chain
-  const shared = [task('T-1', { files: ['hooks/'] }), task('T-2', { after: ['T-1'], files: ['hooks/core/a.ts'] }), task('T-3', { after: ['T-2'], files: ['hooks/**'] })]
+  const shared = [task('T-1', { files: ['engine/'] }), task('T-2', { after: ['T-1'], files: ['engine/core/a.ts'] }), task('T-3', { after: ['T-2'], files: ['engine/**'] })]
   expect(reasons(board(shared))).toEqual([])
   // two links are not a chain of three
   expect(reasons(board(chain.slice(0, 2)))).toEqual([])

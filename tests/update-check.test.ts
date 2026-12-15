@@ -1,7 +1,7 @@
 // T-1204: at start, the driving session checks GitHub once for a newer symcc minor or major release and tells the lead.
 import { expect } from 'claude-code/testing'
-import { newerMinor, updateLine, checkForUpdate, forgetUpdateCheck } from '../hooks/app/update-check'
-import { S, leadQueue } from '../hooks/app/state'
+import { newerMinor, updateLine, checkForUpdate, forgetUpdateCheck } from '../engine/app/update-check'
+import { S, leadQueue } from '../engine/app/state'
 import { test } from './reset'
 import { fakeHost } from './fake-host'
 

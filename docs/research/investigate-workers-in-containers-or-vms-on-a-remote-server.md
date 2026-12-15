@@ -52,20 +52,20 @@ The board and the engine must live on the always-on machine. There are two ways,
 **(b) The engine runs alone.** `symcc serve` drives the board. When you open Claude Code on that project on the server, it starts as a follower: it shows the board and can add, change and approve tasks, but it starts nothing (`docs/running-on-its-own.md:119-125`). The driver does the merges.
 
 **Already there:**
-- `hosts/node/`: a Host made of plain Node calls; `processAgents` with `claudeRunner` (`hooks/process/`); leftover processes are cleaned up through `.symcc/processes.json`.
+- `hosts/node/`: a Host made of plain Node calls; `processAgents` with `claudeRunner` (`engine/process/`); leftover processes are cleaned up through `.symcc/processes.json`.
 - Driving and following: `lead.json` with a heartbeat every 30 s that counts as stale after 3 min, plus the hand-over.
 - The merge line: one merge at a time, even across processes.
-- An event log, `.symcc/events.jsonl` (the last 5,000 events, `hooks/app/events.ts`).
-- A digest for the lead every 2 hours (`hooks/core/digest.ts:6`).
+- An event log, `.symcc/events.jsonl` (the last 5,000 events, `engine/app/events.ts`).
+- A digest for the lead every 2 hours (`engine/core/digest.ts:6`).
 - The Node host keeps the lead's updates until someone asks for them (`wakeLead: 'next-turn'`).
-- The engine/client split, with its list in `hooks/engine.ts`.
+- The engine/client split, with its list in `engine/engine.ts`.
 
 **Missing:**
 - **A session that stays open.**
   - Today `hosts/node/session.ts:36` refuses any start outside a `tick` ("started only by a tick").
   - Its timers don't keep the process alive (`hosts/node/host.ts:164`, `main.ts:112`).
   - `serve` would be: open a session, allow starts, keep the process alive, stop cleanly on SIGTERM. Until then, a shell loop of `tick` in tmux works as a stop-gap.
-- **Board updates for a lead that doesn't drive.** "A session that does not drive gets no Board update" (`hooks/app/lead.ts:244-248`). Its panel redraws, but its lead isn't woken. So the lead needs a catch-up when you come back (T-520).
+- **Board updates for a lead that doesn't drive.** "A session that does not drive gets no Board update" (`engine/app/lead.ts:244-248`). Its panel redraws, but its lead isn't woken. So the lead needs a catch-up when you come back (T-520).
 - The VS Code `serve` (`hosts/vscode/main.ts`) does run for a long time. But it stops when the editor closes (`main.ts:262,268`) and runs Cursor or Copilot agents, so it isn't the base for this.
 
 **How you connect, best first:**
@@ -79,7 +79,7 @@ The board and the engine must live on the always-on machine. There are two ways,
 
 **Where your code lives:** the server's checkout becomes the one symcc merges into, and symcc never pushes or pulls. If you also edit on the laptop, you sync through a shared remote by hand. Editing on the server (Remote-SSH) avoids that.
 
-**Catch-up:** on your first prompt after time away, symcc would send one "while you were away" update built from `events.jsonl`: what merged, what failed, what waits for you, which scout reports wait (T-520). While the lead is off, scout findings in `auto` mode wait too, because "auto: the lead decides" (`hooks/core/scouts.ts:60`). So unattended work only gets through tasks already on the board.
+**Catch-up:** on your first prompt after time away, symcc would send one "while you were away" update built from `events.jsonl`: what merged, what failed, what waits for you, which scout reports wait (T-520). While the lead is off, scout findings in `auto` mode wait too, because "auto: the lead decides" (`engine/core/scouts.ts:60`). So unattended work only gets through tasks already on the board.
 
 ### 3. Workers in containers
 
@@ -100,7 +100,7 @@ The board and the engine must live on the always-on machine. There are two ways,
 | SIGKILL to `podman run` | **The container keeps running.** It has to be removed by name |
 
 **The design:**
-- **Command.** The box wraps the existing `claudeRunner` command, roughly: `podman run --rm -i --init --name symcc-<agent> --label symcc.root=<root> -v <folder>:<folder> -v <repo>/.git:<repo>/.git:ro -w <folder> -e CLAUDE_CODE_OAUTH_TOKEN --cpus 2 --memory 4g --pids-limit 1024 <image> claude -p ...`. It keeps the same `AgentRunner` shape (`hooks/process/agents.ts:38-52`), so stopping, `processes.json` and result reading don't change.
+- **Command.** The box wraps the existing `claudeRunner` command, roughly: `podman run --rm -i --init --name symcc-<agent> --label symcc.root=<root> -v <folder>:<folder> -v <repo>/.git:<repo>/.git:ro -w <folder> -e CLAUDE_CODE_OAUTH_TOKEN --cpus 2 --memory 4g --pids-limit 1024 <image> claude -p ...`. It keeps the same `AgentRunner` shape (`engine/process/agents.ts:38-52`), so stopping, `processes.json` and result reading don't change.
 - **Image.** One image per project, which you build from the project's own Dockerfile or devcontainer. It needs `claude`, `git` and a non-root user (Claude Code refuses `--dangerously-skip-permissions` as root). symcc would ship one example Containerfile, with no rules per stack. The one setting is the image name; start with a `--box <image>` option, next to `--claude` and `--model`.
 - **Login.**
   - `claude setup-token` makes a one-year subscription token for `CLAUDE_CODE_OAUTH_TOKEN` ("For CI pipelines, scripts, or other environments where interactive browser login isn't available"). `ANTHROPIC_API_KEY` is the pay-per-use alternative.
@@ -111,7 +111,7 @@ The board and the engine must live on the always-on machine. There are two ways,
   - For scouts, the project read-only.
   - Nothing from your home folder. Your global `~/.claude/CLAUDE.md` isn't in the box unless mounted read-only.
 - **Git.**
-  - **Recommended: keep the shared worktree.** The worker doesn't commit, because symcc already stages and commits at hand-back (`hooks/app/review.ts:109` `git add -A`, then `commitTry`). The cost: workers lose their own merge, rebase and cherry-pick (allowed since T-1053).
+  - **Recommended: keep the shared worktree.** The worker doesn't commit, because symcc already stages and commits at hand-back (`engine/app/review.ts:109` `git add -A`, then `commitTry`). The cost: workers lose their own merge, rebase and cherry-pick (allowed since T-1053).
   - **A clone per worker** gives full git inside the box, but the board machine may then only fetch from it, never run git in it. I tested this with a clone holding a hostile config and hooks:
     - `git fetch` of its branch ran nothing.
     - `git status`, `add` and `commit` run inside it on the host ran its `core.fsmonitor` and its post-commit and reference-transaction hooks, even with `--no-verify`.
@@ -126,7 +126,7 @@ The board and the engine must live on the always-on machine. There are two ways,
 ### 4. What boxes let symcc delete, and what stays
 
 **Can go, for workers that run in a box (the Node host runner):**
-- The git deny rules and the git alias lookup in `hooks/process/claude-runner.ts`. Nothing in git can be written from inside, and there are no push credentials.
+- The git deny rules and the git alias lookup in `engine/process/claude-runner.ts`. Nothing in git can be written from inside, and there are no push credentials.
 - The per-file edit rules and the scratch rules. The box allows every edit in the folder, and the merge-time scope check checks the file list once (T-1462's option A).
 - Prompt lines that exist only because of the text guard: "never touch the main project folder", no here-documents, full paths, `..`, the git rule lists (`prompts/change.ts`), and the org-mem notes about them.
 - The Claude Code host's hook guards (`path-guard`, `git-guard`, `bashOutsideFolder`) can go only when every worker runs in a box, meaning you drive with serve alone. While Claude Code subagents are workers, these guards stay.
@@ -138,7 +138,7 @@ The board and the engine must live on the always-on machine. There are two ways,
 
 **New things needed:**
 - **A hand-back check for nested repos (this hole exists today too).** I tested it: a worker leaves `sub/` with its own `.git` and a hostile `core.fsmonitor`. symcc's `git add -A` stages it, and the next `git status` on the host runs it. In the test, both `git -c core.fsmonitor=false` and `git -c diff.ignoreSubmodules=all` blocked it. The plainest rule: a worker folder holding a nested `.git` fails at hand-back.
-- **Tests in the box.** Test commands run on the board machine, in the worker's folder (`hooks/app/review.ts:471`), so the worker's code runs there. Until tests run in the box too, the safety stops at the test step.
+- **Tests in the box.** Test commands run on the board machine, in the worker's folder (`engine/app/review.ts:471`), so the worker's code runs there. Until tests run in the box too, the safety stops at the test step.
 
 ### 5. Risks and costs
 
@@ -146,7 +146,7 @@ The board and the engine must live on the always-on machine. There are two ways,
   - The worker can read the token inside its box, and the open network lets it send it out. Anthropic says dev containers "do not prevent a malicious project from exfiltrating anything accessible inside the container, including the Claude Code credentials" ([devcontainer](https://code.claude.com/docs/en/devcontainer)).
   - Use a token you can revoke, and keep `~/.ssh`, cloud credentials and git push credentials out of the boxes. Better still, keep them off the server.
 - **Tokens with nobody watching.**
-  - Today's limits: `max_parallel` 3 and `max_minutes` 45 (`hooks/core/board-file.ts:368`), with a stop at twice the limit when nobody answers.
+  - Today's limits: `max_parallel` 3 and `max_minutes` 45 (`engine/core/board-file.ts:368`), with a stop at twice the limit when nobody answers.
   - A subscription's own usage limits make work stall rather than cost more.
   - `claude -p --max-budget-usd` caps each run; I didn't check whether it counts under a subscription login.
   - A board-wide budget for unattended work is T-835. It matters mainly if you pay by API key.
@@ -166,12 +166,12 @@ The board and the engine must live on the always-on machine. There are two ways,
 
 0. **No code, try today:** run Claude Code with symcc on a small Linux server or Linux VM inside tmux, and connect with ssh or Remote Control. You get more capacity, Linux, a laptop that stays safe, and a lead that's never off. Workers aren't boxed yet.
 1. **Box runner in the Node host (the first build step).**
-   - Add `--box <image>` to `hosts/node/main.ts` and a `boxRunner` in `hooks/process/` that wraps `claudeRunner`: the mounts, the token passed by name, `--init --rm --name --label`, fixed limits, all tools allowed, no follow-up turn.
+   - Add `--box <image>` to `hosts/node/main.ts` and a `boxRunner` in `engine/process/` that wraps `claudeRunner`: the mounts, the token passed by name, `--init --rm --name --label`, fixed limits, all tools allowed, no follow-up turn.
    - When stopping, also `rm -f` the board's labelled containers.
    - Tests: unit tests of the command for a worktree, an errand and a scout; a fake `podman` script under `hosts/node/tests/`; one live run by hand.
    - Useful on its own: `tick`, or a shell loop of `tick` in tmux, with boxed workers.
-2. **Hand-back check for nested repos** (`hooks/app/review.ts`, `tests/`). It fixes today's hole too, and must land before boxes are trusted.
-3. **Tests in the box:** one optional Host hook that the test run in `review.ts` uses, filled in by the Node host from step 1. Files: `hooks/host.ts`, `hooks/app/review.ts`, `hosts/node/`, `tests/`.
+2. **Hand-back check for nested repos** (`engine/app/review.ts`, `tests/`). It fixes today's hole too, and must land before boxes are trusted.
+3. **Tests in the box:** one optional Host hook that the test run in `review.ts` uses, filled in by the Node host from step 1. Files: `engine/host.ts`, `engine/app/review.ts`, `hosts/node/`, `tests/`.
 4. **`symcc serve`:** a Node session that stays open, so agents start any time and the timers run; it stops cleanly on SIGTERM. Files: `hosts/node/`, plus a test with `fake-claude.sh` showing a task reaches review with no `tick`.
 5. **Catch-up for the lead (T-520):** one "while you were away" update on your first prompt, built from `events.jsonl`. This is engine code, so it works on every host.
 6. **Remove what boxes make unneeded for boxed runs:** the runner's git and edit rules, the prompt lines from section 4, and their org-mem notes.
@@ -191,11 +191,11 @@ Later: Windows as a Windows machine with its own serve. Workers on other machine
 
 ### Recommended next step
 
-Try step 0 for a day on a Linux VM or a small server; it needs no code. Then make step 1 a change task, with files `hooks/process/`, `hosts/node/`, `hosts/node/tests/`, `tests/` and `docs/architecture.md`. Chain steps 3 and 6 after step 1, and land step 2 before trusting boxes with real work.
+Try step 0 for a day on a Linux VM or a small server; it needs no code. Then make step 1 a change task, with files `engine/process/`, `hosts/node/`, `hosts/node/tests/`, `tests/` and `docs/architecture.md`. Chain steps 3 and 6 after step 1, and land step 2 before trusting boxes with real work.
 
 ## How it was found
 
-- **Read in the worktree:** four earlier notes, [can symcc start each worker in a sandbox?](research-can-symcc-start-each-worker-in-a-sandbox-that-only.md) (T-357), [standalone symcc](standalone-app.md) (T-336), [every limit symcc puts on workers](investigate-every-limit-symcc-puts-on-workers-why-it-exists.md) (T-1462) and [talk to symcc from Slack](investigate-talk-to-symcc-from-slack-one-bot-and-a-channel-p.md) (T-1425); `docs/architecture.md`, `docs/workspace-model.md`, `docs/running-on-its-own.md`, `docs/clients.md`; `hooks/process/*`, `hosts/node/*`, `hosts/vscode/main.ts`, `hosts/vscode/sandbox.ts`, `hosts/vscode/sandboxes.ts`; `hooks/app/lead.ts`, `review.ts`, `digest.ts`, `events.ts`; `hooks/core/git-guard.ts`; the T-1501 commit.
+- **Read in the worktree:** four earlier notes, [can symcc start each worker in a sandbox?](research-can-symcc-start-each-worker-in-a-sandbox-that-only.md) (T-357), [standalone symcc](standalone-app.md) (T-336), [every limit symcc puts on workers](investigate-every-limit-symcc-puts-on-workers-why-it-exists.md) (T-1462) and [talk to symcc from Slack](investigate-talk-to-symcc-from-slack-one-bot-and-a-channel-p.md) (T-1425); `docs/architecture.md`, `docs/workspace-model.md`, `docs/running-on-its-own.md`, `docs/clients.md`; `engine/process/*`, `hosts/node/*`, `hosts/vscode/main.ts`, `hosts/vscode/sandbox.ts`, `hosts/vscode/sandboxes.ts`; `engine/app/lead.ts`, `review.ts`, `digest.ts`, `events.ts`; `engine/core/git-guard.ts`; the T-1501 commit.
 - **Local CLI:** `claude --help` (2.1.332) for `setup-token`, `--max-budget-usd`, `--cloud`, `--environment`, `--remote-control` and `--bg`.
 - **Three probes in /tmp** (all removed): fetching from a hostile clone, a nested repo in a worktree, and the Podman box (with an image built and deleted).
 - **Web:** the Claude Code pages on authentication, devcontainer, sandbox environments, self-hosted environments, cloud sessions, Remote Control and VS Code; Docker's `run` reference; Microsoft's Windows containers pages.

@@ -2,14 +2,14 @@
 // slimmed (no timeline, details or long parts, T-891), open ones stay whole, and a view still too big is trimmed.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { slimView, VIEW_MAX_CHARS } from '../hooks/claude/panel'
-import { slimViewStep, trimNote } from '../hooks/core/view-slim'
-import { depDone } from '../hooks/core/archive'
+import { slimView, VIEW_MAX_CHARS } from '../hosts/claude/panel'
+import { slimViewStep, trimNote } from '../engine/core/view-slim'
+import { depDone } from '../engine/core/archive'
 import type { SymccView } from '../types'
-import { addTask, emptyBoard } from '../hooks/board'
-import { change } from '../hooks/app/store'
-import { publish } from '../hooks/app/lead'
-import { S, sizeNotes } from '../hooks/app/state'
+import { addTask, emptyBoard } from '../engine/board'
+import { change } from '../engine/app/store'
+import { publish } from '../engine/app/lead'
+import { S, sizeNotes } from '../engine/app/state'
 import { fakeHost, memoryFs } from './fake-host'
 
 const now = Date.parse('2026-11-22T12:00:00Z')

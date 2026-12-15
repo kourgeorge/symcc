@@ -2,9 +2,9 @@
 // An add retried after a timeout answers the task the first one made. (The wedge's real cause is not found.)
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { change } from '../hooks/app/store'
-import { runTool } from '../hooks/app/tools'
-import { S } from '../hooks/app/state'
+import { change } from '../engine/app/store'
+import { runTool } from '../engine/app/tools'
+import { S } from '../engine/app/state'
 import { fakeHost, memoryFs, done } from './fake-host'
 
 async function world() {

@@ -1,5 +1,5 @@
 // Demo data for the Settings page and the Guide in the browser preview: the board's settings in the engine's words
-// (hooks/core/settings.ts, hooks/core/setting-notes.ts), the built-in roles and task types, two projects, the scouts,
+// (engine/core/settings.ts, engine/core/setting-notes.ts), the built-in roles and task types, two projects, the scouts,
 // the extension's own settings, the owner's own model providers and the symcc copies it could run.
 import type { ExtensionToWebview, Provider } from '../../contract'
 import type { PanelKind, PanelRole, PanelScout, PanelSetting, PanelSettingGroup, PanelSettings } from '../../protocol'

@@ -3,11 +3,11 @@
 // per change; (c) the 30 s finishing beat with nothing new saves and draws nothing.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { type Board, addTask, emptyBoard, patchTask, find } from '../hooks/board'
-import { S, workers, finishing } from '../hooks/app/state'
-import { change, load, resetStore, saveBoard } from '../hooks/app/store'
-import { PREP_NOTE } from '../hooks/core/panel'
-import { workerFinished } from '../hooks/app/workers'
+import { type Board, addTask, emptyBoard, patchTask, find } from '../engine/board'
+import { S, workers, finishing } from '../engine/app/state'
+import { change, load, resetStore, saveBoard } from '../engine/app/store'
+import { PREP_NOTE } from '../engine/core/panel'
+import { workerFinished } from '../engine/app/workers'
 import { fakeHost, memoryFs, done } from './fake-host'
 
 const ROOT = '/repo'

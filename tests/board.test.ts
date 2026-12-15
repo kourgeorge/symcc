@@ -4,28 +4,28 @@ import type { SymccMode, SymccRun, SymccScout, SymccStatus, SymccTask } from '..
 import { pause, entry } from './fakes'
 import { turnNow, withStarts } from './starts'
 
-import { parseScoutMemory, parseScoutUsage, scoutMemoryText } from '../hooks/board'
-import { type Board, type Playable, DEFAULT_ARCHIVE_DAYS, toArchive, removeArchived, archivedCount, archivedNote, depDone, readArchive, emptyArchive, addToArchive, archiveText, bringBack, parseSettingsCommand } from '../hooks/board'
-import { detailRows, wrapSegs, makeOrigin, fromText, originWho, createdLine, evidenceText, emptyHeard, utcTime } from '../hooks/board'
-import { putTask, tryMark, tryTag, bandLeads, settingShown, settingChoices, settingInfo, bandSummary } from '../hooks/board'
-import { projectTestsList, nextScoutPart, PLAN_NOTE } from '../hooks/board'
-import { cleanFiles, taskCopyText, copyToast, realPathOf, brokenLinkText } from '../hooks/board'
-import { sizeWarnText, tooBigText } from '../hooks/core/board-parts'
-import { idNumber } from '../hooks/core/board-file'
+import { parseScoutMemory, parseScoutUsage, scoutMemoryText } from '../engine/board'
+import { type Board, type Playable, DEFAULT_ARCHIVE_DAYS, toArchive, removeArchived, archivedCount, archivedNote, depDone, readArchive, emptyArchive, addToArchive, archiveText, bringBack, parseSettingsCommand } from '../engine/board'
+import { detailRows, wrapSegs, makeOrigin, fromText, originWho, createdLine, evidenceText, emptyHeard, utcTime } from '../engine/board'
+import { putTask, tryMark, tryTag, bandLeads, settingShown, settingChoices, settingInfo, bandSummary } from '../engine/board'
+import { projectTestsList, nextScoutPart, PLAN_NOTE } from '../engine/board'
+import { cleanFiles, taskCopyText, copyToast, realPathOf, brokenLinkText } from '../engine/board'
+import { sizeWarnText, tooBigText } from '../engine/core/board-parts'
+import { idNumber } from '../engine/core/board-file'
 import { fakeDisk } from './fake-disk'
 import { runBy, usedRun } from './agent-fixture'
-import { tryCost } from '../hooks/board'
+import { tryCost } from '../engine/board'
 import { readOld, stillOld } from './old-data-fixture'
-import { upgradeArchiveTask } from '../hooks/core/old-data'
+import { upgradeArchiveTask } from '../engine/core/old-data'
 import { rowEndBoard, ROW_END, LEAD_BEFORE, ROW_END_NOW } from './row-end-cases'
-import { DEFAULT_NAME, ICON, ICON_ART, cleanName, namesFor } from '../hooks/name'
-import { lastRunOf, addScoutRunRecord, parseScoutRuns, scoutRunsText, SCOUT_RUNS_KEPT, STEP_WORD, asChecking, shownNote, STEP_NOTE, inLineNote, PREP_NOTE, everyText, scoutStateText, scoutRanText, scoutRow, scoutOrder, sortScouts, scoutFile, scoutHowTo, scoutPrompt, recentClosed, SCOUT_CLOSED_SHOWN, scoutLeadMessage, boardSections, dayLabel, groupLabel, taskDay, bannerLines, bannerRule, bannerText, startBranch, goneBranchQuestion, goneBranchOptions, parseGoneBranch, saysMergeInstead, crossBranchNotes, intoOf, branchesToDelete, worktreesToRemove, cleanupText, gitStateOf, gitNote, noGitText, setupAskText, gitignoreBase, gitignoreWith, isSecretName, parseLsTree, riskyFiles, ignoreLineFor, setupDoneText, BIG_FILE_BYTES, folderName, shortHome, boardTitle, statusLine, openOnStart, spokenDone, notifyOf, notifyChoices, notifyRefusal, unplayableNote, bestNotify, startRun, endRun, sumRuns, fmtDuration, fmtCost, fmtTokens, fmtTotal, fmtRun, workerName, workerDescription, scoutAgentName, scoutDescription, AGENT_DESCRIPTION_CHARS, DEFAULT_AUTO_RETRIES, TEST_OUTPUT_CHARS, onTestFail, testTail, MAX_NOT_READY, onNotReady, liveDriver, ownedHere, resetDoing, relabelSession, isFresh, backToTodo, statusCounts, STATUS_WORD, LEAD_STALE_MS, LOCK_STALE_MS, addTask, leadText, parseLead, whoDrives, boardText, emptyBoard, isLockStale, lockText, outOfScope, outOfScopeText, needFilesQuestion, parseAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, pathAliases, resolvePath, parseLock, parseBoard, parseScout, scoutText, scoutNameError, everyMinutesOf, scoutDraftError, patchTask, ready, needsReview, rejectTask, reviewTask, setMode, modeOf, modeLabel, MODE_LABEL, MODE_NAME, modeButton, nextMode, parseDiffStat, parseNumstat, statCount, statText, cutDiff, diffKinds, DIFF_COLOR, parseCommand, commandNames, modeText, needsYouFirst, stashTask, promoteTask, backlogMoreLabel, BACKLOG_SHOWN, panelSections, foldedRow, crewParts, withCrew, statusRoom, STATUS_WIDTH, nextScoutText, statusCell, rowExtra, fileWaitText, fitRow, hintLines, hintLineText, hintText, packRows, listKeys, diffKeys, scoutKeys, scoutListKeys, scoutIcon, scoutTone, scoutLastText, countFindings, scoutListRows, scoutListText, scoutPausedText, scoutWhyNot, OPEN, SETTINGS, applySettings, parseSettingValue, settingSetText, settingValue, settingsText, skippedRoleNote, roleMark, roleChoices, mergeRoles, findRole, checkRole, roleOf, tryLabel, rolesLeadText, BUILT_IN_ROLES, WEB_SAFETY_LINE, leftoverTmpFiles, tmpName, normId, dayOf, runMs, isNothing, agentSafeName, onDemand, readBoard } from '../hooks/board'
-import { usageTokens } from '../hooks/claude/usage'
-import { EXTRA_TOOLS, ROLE_TOOL_MAP, claudeRoleTools, BASE_WORKER_TOOLS, workerTypeFor, workerTypeSuffix, workerAgentTypes, isWorkerType, claudeNames } from '../hooks/claude/agent-types'
-import { type AgentInfo, hostAgent, isNotReady } from '../hooks/claude/agents'
-import * as core from '../hooks/board'
-import { roleChanges } from '../hooks/core/role-changes'
-import { taskStateGroups } from '../hooks/core/page-header'
+import { DEFAULT_NAME, ICON, ICON_ART, cleanName, namesFor } from '../engine/name'
+import { lastRunOf, addScoutRunRecord, parseScoutRuns, scoutRunsText, SCOUT_RUNS_KEPT, STEP_WORD, asChecking, shownNote, STEP_NOTE, inLineNote, PREP_NOTE, everyText, scoutStateText, scoutRanText, scoutRow, scoutOrder, sortScouts, scoutFile, scoutHowTo, scoutPrompt, recentClosed, SCOUT_CLOSED_SHOWN, scoutLeadMessage, boardSections, dayLabel, groupLabel, taskDay, bannerLines, bannerRule, bannerText, startBranch, goneBranchQuestion, goneBranchOptions, parseGoneBranch, saysMergeInstead, crossBranchNotes, intoOf, branchesToDelete, worktreesToRemove, cleanupText, gitStateOf, gitNote, noGitText, setupAskText, gitignoreBase, gitignoreWith, isSecretName, parseLsTree, riskyFiles, ignoreLineFor, setupDoneText, BIG_FILE_BYTES, folderName, shortHome, boardTitle, statusLine, openOnStart, spokenDone, notifyOf, notifyChoices, notifyRefusal, unplayableNote, bestNotify, startRun, endRun, sumRuns, fmtDuration, fmtCost, fmtTokens, fmtTotal, fmtRun, workerName, workerDescription, scoutAgentName, scoutDescription, AGENT_DESCRIPTION_CHARS, DEFAULT_AUTO_RETRIES, TEST_OUTPUT_CHARS, onTestFail, testTail, MAX_NOT_READY, onNotReady, liveDriver, ownedHere, resetDoing, relabelSession, isFresh, backToTodo, statusCounts, STATUS_WORD, LEAD_STALE_MS, LOCK_STALE_MS, addTask, leadText, parseLead, whoDrives, boardText, emptyBoard, isLockStale, lockText, outOfScope, outOfScopeText, needFilesQuestion, parseAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, pathAliases, resolvePath, parseLock, parseBoard, parseScout, scoutText, scoutNameError, everyMinutesOf, scoutDraftError, patchTask, ready, needsReview, rejectTask, reviewTask, setMode, modeOf, modeLabel, MODE_LABEL, MODE_NAME, modeButton, nextMode, parseDiffStat, parseNumstat, statCount, statText, cutDiff, diffKinds, DIFF_COLOR, parseCommand, commandNames, modeText, needsYouFirst, stashTask, promoteTask, backlogMoreLabel, BACKLOG_SHOWN, panelSections, foldedRow, crewParts, withCrew, statusRoom, STATUS_WIDTH, nextScoutText, statusCell, rowExtra, fileWaitText, fitRow, hintLines, hintLineText, hintText, packRows, listKeys, diffKeys, scoutKeys, scoutListKeys, scoutIcon, scoutTone, scoutLastText, countFindings, scoutListRows, scoutListText, scoutPausedText, scoutWhyNot, OPEN, SETTINGS, applySettings, parseSettingValue, settingSetText, settingValue, settingsText, skippedRoleNote, roleMark, roleChoices, mergeRoles, findRole, checkRole, roleOf, tryLabel, rolesLeadText, BUILT_IN_ROLES, WEB_SAFETY_LINE, leftoverTmpFiles, tmpName, normId, dayOf, runMs, isNothing, agentSafeName, onDemand, readBoard } from '../engine/board'
+import { usageTokens } from '../hosts/claude/usage'
+import { EXTRA_TOOLS, ROLE_TOOL_MAP, claudeRoleTools, BASE_WORKER_TOOLS, workerTypeFor, workerTypeSuffix, workerAgentTypes, isWorkerType, claudeNames } from '../hosts/claude/agent-types'
+import { type AgentInfo, hostAgent, isNotReady } from '../hosts/claude/agents'
+import * as core from '../engine/board'
+import { roleChanges } from '../engine/core/role-changes'
+import { taskStateGroups } from '../engine/core/page-header'
 
 /** The page header's status (T-751: its state line's first group): its text and color. */
 const headState = (t: unknown, nowMs: number) => {
@@ -34,7 +34,7 @@ const headState = (t: unknown, nowMs: number) => {
 }
 import { keysFor } from './task-keys'
 import { inToday, todayAt } from './day-clock'
-import { type HostAgentStarted, agentState } from '../hooks/host'
+import { type HostAgentStarted, agentState } from '../engine/host'
 
 // The core role functions (role tools in symcc's words), and $.agent.list() entries through the Claude adapter
 // (hostAgent) as AgentState.
@@ -1149,7 +1149,7 @@ test('the board text names a task in review', () => {
 
 test('git diff --stat output becomes one row per file with +/- counts', () => {
   const out = [
-    ' hooks/board.ts       | 12 +++++++++---',
+    ' engine/board.ts       | 12 +++++++++---',
     ' README.md            |  4 ----',
     ' tests/new.test.ts    |  3 +++',
     ' img/logo.png         | Bin 0 -> 1234 bytes',
@@ -1158,7 +1158,7 @@ test('git diff --stat output becomes one row per file with +/- counts', () => {
     ' 6 files changed, 16 insertions(+), 7 deletions(-)',
   ].join('\n')
   expect(parseDiffStat(out)).toEqual([
-    { file: 'hooks/board.ts', added: 9, removed: 3 },
+    { file: 'engine/board.ts', added: 9, removed: 3 },
     { file: 'README.md', added: 0, removed: 4 },
     { file: 'tests/new.test.ts', added: 3, removed: 0 },
     { file: 'img/logo.png', added: 0, removed: 0, binary: true },
@@ -1172,7 +1172,7 @@ test('git diff --stat output becomes one row per file with +/- counts', () => {
   expect(statCount({ file: 'a', added: 0, removed: 0, binary: true })).toBe('binary')
   const text = statText('T-5', parseDiffStat(out).slice(0, 2))
   expect(text.split('\n')[0]).toBe('T-5 changes 2 files (+9 -7):')
-  expect(text).toContain('hooks/board.ts  +9 -3')
+  expect(text).toContain('engine/board.ts  +9 -3')
   expect(text).toContain('/symcc-task T-5 diff <file>')
   expect(statText('T-5', parseDiffStat(out).slice(0, 2), 'crew')).toContain('/crew-task T-5 diff <file>')
   expect(statText('T-5', [])).toContain('no changes')
@@ -1230,7 +1230,7 @@ test('slash commands all start with the plugin name: open, one task, scout, sett
   expect(parseCommand('symcc-task', 'T-5 reject the button  should be blue')).toEqual({ kind: 'reject', id: 'T-5', reason: 'the button  should be blue' })
   expect(parseCommand('symcc-task', 'T-5 reject too slow')).toEqual({ kind: 'reject', id: 'T-5', reason: 'too slow' })
   expect(parseCommand('symcc-task', 'T-5 diff')).toEqual({ kind: 'diff', id: 'T-5' })
-  expect(parseCommand('symcc-task', 'T-5 diff hooks/board.ts')).toEqual({ kind: 'diff', id: 'T-5', file: 'hooks/board.ts' })
+  expect(parseCommand('symcc-task', 'T-5 diff engine/board.ts')).toEqual({ kind: 'diff', id: 'T-5', file: 'engine/board.ts' })
   expect(parseCommand('symcc-task', 'T-5 diff a.ts')).toEqual({ kind: 'diff', id: 'T-5', file: 'a.ts' })
   expect(parseCommand('symcc-scout', 'bugs')).toEqual({ kind: 'scout', name: 'bugs' })
   // T-562: a scout's parts, and turning a role or task type off, on or back to the built-in one
@@ -2327,7 +2327,7 @@ test('a hand-broken task origin does not break the board or the task page', () =
 })
 
 // ---------------- the commits of a task (T-85) ----------------
-import { commitMessage, originTag, trailerPrefix, oneLine, isSha, addCommits, cleanCommitFields, taskCommits, find, commitText, shortSha, WHY_TRAILER_CHARS } from '../hooks/board'
+import { commitMessage, originTag, trailerPrefix, oneLine, isSha, addCommits, cleanCommitFields, taskCommits, find, commitText, shortSha, WHY_TRAILER_CHARS } from '../engine/board'
 
 const SHA1 = 'a'.repeat(40)
 const SHA2 = 'b'.repeat(40)
@@ -2485,7 +2485,7 @@ test('T-631: the Tries row shows the last try and the sum of all on one line', (
   expect(tries(0, [])).toBe('0')
 })
 
-import { mergedDone, alreadyMergedLine } from '../hooks/board'
+import { mergedDone, alreadyMergedLine } from '../engine/board'
 
 test('a task found already merged names its commit by the short sha', () => {
   const [, t] = addTask(emptyBoard(), { origin: W, title: 'x' }, T)
@@ -2495,7 +2495,7 @@ test('a task found already merged names its commit by the short sha', () => {
   expect(done.timeline!.at(-1)?.text).toContain('(aaaaaaaa) when it was about to be sent back to todo, so it is done')
 })
 
-import { symccOn, setEnabled, offAnswer, offStatusLine, offStatusParts } from '../hooks/board'
+import { symccOn, setEnabled, offAnswer, offStatusLine, offStatusParts } from '../engine/board'
 
 test('symcc is on for a board without the setting and new ones, and off only when the board says so', () => {
   expect(symccOn(parseBoard(JSON.stringify({ tasks: [] })))).toBe(true)
@@ -2952,9 +2952,9 @@ test('T-912: each Scouts list row shows its findings choice: its own (auto or ba
   expect(findingsDefaultLine('backlog')).toBe('scout findings by default: backlog')
 })
 
-import { findingsLine, nextFindings, findingsDefaultLine } from '../hooks/board'
+import { findingsLine, nextFindings, findingsDefaultLine } from '../engine/board'
 
-import { parseStatusZ, mergeBlockers, blockedText, waitFilesNote, stillBlocks, moveTarget, type GitRun } from '../hooks/board'
+import { parseStatusZ, mergeBlockers, blockedText, waitFilesNote, stillBlocks, moveTarget, type GitRun } from '../engine/board'
 
 test('git status -z is read into codes and paths; a rename keeps its old path in from', () => {
   expect(parseStatusZ(' M a.txt\0?? new dir/x.txt\0R  b.txt\0old.txt\0')).toEqual([
@@ -3192,9 +3192,9 @@ test('fixText lists dropped task entries as they are and keeps "set to the defau
 })
 
 // ---------------- a scout run that fails to start, or is stopped ----------------
-import { fixText } from '../hooks/app/store'
-import { runScout, runScoutNow, scoutFinished } from '../hooks/app/scouts'
-import { S as PS, scoutState, scoutRuns, timers as scoutTimers, leadQueue as scoutLeadQueue } from '../hooks/app/state'
+import { fixText } from '../engine/app/store'
+import { runScout, runScoutNow, scoutFinished } from '../engine/app/scouts'
+import { S as PS, scoutState, scoutRuns, timers as scoutTimers, leadQueue as scoutLeadQueue } from '../engine/app/state'
 
 /** The shared fake Host for the scout code: in-memory files, a board in auto mode, one scout "gaps", and a spawn
  *  that answers with `spawn` (a function so a test can change it between calls; a start that fails rejects). */
@@ -3441,7 +3441,7 @@ test('archive_days is a setting like the others: shown, set and cut to its limit
 
 // ---------------- timeline lines for restarts and answers ----------------
 
-import { changeLines, changedFields, filesWidenedLine, ownerAnsweredLine, stoppedLine, ANSWER_LINE_CHARS } from '../hooks/board'
+import { changeLines, changedFields, filesWidenedLine, ownerAnsweredLine, stoppedLine, ANSWER_LINE_CHARS } from '../engine/board'
 
 test('changeLines names the changed fields of a restart, the widened files and the owner answer', async () => {
   const t = { attempts: 2, role: 'general', files: ['hooks/'], details: 'old', after: [] as string[] }
@@ -3456,7 +3456,7 @@ test('changeLines names the changed fields of a restart, the widened files and t
   expect(changeLines(t, {}, false, undefined, ' check docs ')).toEqual([['note', 'note from the lead']])
 })
 
-import { addDetailsText, detailsBothRefusal } from '../hooks/board'
+import { addDetailsText, detailsBothRefusal } from '../engine/board'
 
 test('addDetailsText keeps the old details and adds the note as a new paragraph; both params are refused', () => {
   expect(addDetailsText('Do x.\nDone when y.\n', ' also z ', '2026-11-13')).toBe('Do x.\nDone when y.\n\nNote (lead, 2026-11-13): also z')
@@ -3475,7 +3475,7 @@ test('backToTodo of a running task says in its timeline why it restarts', async 
 
 // ---------------- saved reports and clean cuts ----------------
 
-import { cutLine, reportText, reportFile, taskReports, researchNotes, reportPreview, REPORT_MAX_CHARS } from '../hooks/board'
+import { cutLine, reportText, reportFile, taskReports, researchNotes, reportPreview, REPORT_MAX_CHARS } from '../engine/board'
 import { fakeHost } from './fake-host'
 import { hist } from './timeline-fixture'
 const CHECKER_NOTE = STEP_NOTE.checker

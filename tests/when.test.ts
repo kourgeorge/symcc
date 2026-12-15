@@ -1,9 +1,9 @@
-// The one short date and time both hosts show on a task page (T-574): hooks/core's `when` turns a stored ISO time
+// The one short date and time both hosts show on a task page (T-574): engine/core's `when` turns a stored ISO time
 // (UTC) into local time for the time zone it is given, the same text Claude Code's pages and OpenCode's page show.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { when, localOffset } from '../hooks/core/days'
-import { when as boardWhen } from '../hooks/board'
+import { when, localOffset } from '../engine/core/days'
+import { when as boardWhen } from '../engine/board'
 
 const ISO = '2026-11-17T12:00:00.000Z'
 

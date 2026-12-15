@@ -2,10 +2,10 @@
 // the board module still hands out every moved name, so callers that import from '../board' don't change.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import * as board from '../hooks/board'
-import * as ask from '../hooks/core/ask'
-import * as pathGuard from '../hooks/core/path-guard'
-import * as gitGuard from '../hooks/core/git-guard'
+import * as board from '../engine/board'
+import * as ask from '../engine/core/ask'
+import * as pathGuard from '../engine/core/path-guard'
+import * as gitGuard from '../engine/core/git-guard'
 
 test('board re-exports the split guard files unchanged', () => {
   const b = board as Record<string, unknown>

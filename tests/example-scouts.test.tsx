@@ -3,10 +3,10 @@
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { SCOUT_SOON_MS, SCOUT_SPREAD_MS, PAUSED_RECHECK_MS } from '../hooks/app/scouts'
+import { SCOUT_SOON_MS, SCOUT_SPREAD_MS, PAUSED_RECHECK_MS } from '../engine/app/scouts'
 import { ran, entry, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
-import { parseScout } from '../hooks/board'
+import { parseScout } from '../engine/board'
 
 const T0 = 1_800_000_000_000
 const EXAMPLES = ['backlog-review', 'big-files', 'bugs', 'deps', 'docs-check', 'gaps', 'ideabot', 'org-mem-review', 'org-reflection', 'recent-changes', 'secrets', 'simplify', 'test-gaps']

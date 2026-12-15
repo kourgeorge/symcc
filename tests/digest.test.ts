@@ -1,11 +1,11 @@
 // T-1173: the lead's digest (what is stuck or repeating), and the board updates that carry a report now that reports are muted.
 import { expect } from 'claude-code/testing'
-import { emptyBoard, addTask, patchTask, scoutLeadMessage, type Board } from '../hooks/board'
-import { digestText, DIGEST_EVERY_MS } from '../hooks/core/digest'
-import { digestTick } from '../hooks/app/digest'
-import { S, leadQueue } from '../hooks/app/state'
-import { saveBoard } from '../hooks/app/store'
-import { takeBoardUpdate } from '../hooks/app/tell'
+import { emptyBoard, addTask, patchTask, scoutLeadMessage, type Board } from '../engine/board'
+import { digestText, DIGEST_EVERY_MS } from '../engine/core/digest'
+import { digestTick } from '../engine/app/digest'
+import { S, leadQueue } from '../engine/app/state'
+import { saveBoard } from '../engine/app/store'
+import { takeBoardUpdate } from '../engine/app/tell'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
 

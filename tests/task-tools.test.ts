@@ -1,11 +1,11 @@
-// T-1627: the retry, ask, pause, resume, reject and run-now tools live in hooks/app/task-tools.ts; runTool calls them.
+// T-1627: the retry, ask, pause, resume, reject and run-now tools live in engine/app/task-tools.ts; runTool calls them.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { change, load } from '../hooks/app/store'
-import { runTool, runNowTool as runNowFromTools } from '../hooks/app/tools'
-import { resumeTool, runNowTool } from '../hooks/app/task-tools'
-import { S } from '../hooks/app/state'
-import { find, addTask } from '../hooks/board'
+import { change, load } from '../engine/app/store'
+import { runTool, runNowTool as runNowFromTools } from '../engine/app/tools'
+import { resumeTool, runNowTool } from '../engine/app/task-tools'
+import { S } from '../engine/app/state'
+import { find, addTask } from '../engine/board'
 
 const ISO = '2026-01-01T00:00:00.000Z'
 import { fakeHost, memoryFs, done } from './fake-host'

@@ -3,18 +3,18 @@
 // numbers from the slim view as from the whole tasks.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { slimView, slimViewStep, trimNote } from '../hooks/core/view-slim'
-import { segText } from '../hooks/core/live-seg'
-import { liveTodayLines, pastDays } from '../hooks/core/live-today'
+import { slimView, slimViewStep, trimNote } from '../engine/core/view-slim'
+import { segText } from '../engine/core/live-seg'
+import { liveTodayLines, pastDays } from '../engine/core/live-today'
 import type { SymccView } from '../types'
-import { addTask, emptyBoard } from '../hooks/board'
-import { publish } from '../hooks/app/lead'
-import { S } from '../hooks/app/state'
+import { addTask, emptyBoard } from '../engine/board'
+import { publish } from '../engine/app/lead'
+import { S } from '../engine/app/state'
 import { fakeHost, memoryFs } from './fake-host'
 import { todayTasks } from './live-today-fixture'
 import { pastTasks } from './live-past-fixture'
 import { inToday, todayAt } from './day-clock'
-import { searchReads } from '../hooks/app/search-parts'
+import { searchReads } from '../engine/app/search-parts'
 
 const now = Date.now()
 const iso = (msAgo: number) => new Date(now - msAgo).toISOString()

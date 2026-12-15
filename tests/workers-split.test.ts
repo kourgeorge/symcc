@@ -1,14 +1,14 @@
-// T-603: board mode / stopping moved out of hooks/app/workers.ts into board-mode.ts, and leftover / overtime
+// T-603: board mode / stopping moved out of engine/app/workers.ts into board-mode.ts, and leftover / overtime
 // cleanup into cleanup.ts (dropLeadUpdates and waitingOnOld moved too but stay private). Each name lives in one place only, so importers can't pick up a stale copy.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import * as workers from '../hooks/app/workers'
-import * as boardMode from '../hooks/app/board-mode'
-import * as cleanup from '../hooks/app/cleanup'
-import * as approveMod from '../hooks/app/approve'
-import * as watch from '../hooks/app/watch'
-import * as limits from '../hooks/app/limits'
-import * as finish from '../hooks/app/finish'
+import * as workers from '../engine/app/workers'
+import * as boardMode from '../engine/app/board-mode'
+import * as cleanup from '../engine/app/cleanup'
+import * as approveMod from '../engine/app/approve'
+import * as watch from '../engine/app/watch'
+import * as limits from '../engine/app/limits'
+import * as finish from '../engine/app/finish'
 
 const BOARD_MODE = ['haltWorkers', 'haltAll', 'stopWorker', 'setBoardMode', 'setSymcc', 'stopForQuit']
 const CLEANUP = ['LIVE', 'stopOrphans', 'RELOAD_SETTLE_MS', 'cleanLeftoverTmp', 'timedOut', 'overtimeLeadText', 'askOvertime', 'wrapUp', 'answerOvertime']

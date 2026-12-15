@@ -1,10 +1,10 @@
 // T-1247: fewer process starts per board change: the lock is linked and its temp file dropped by one `sh -c`,
 // and the branch is read from .git/HEAD (git only when that file does not say).
 import { expect } from 'claude-code/testing'
-import { S } from '../hooks/app/state'
-import { takeLock, dropLock, change, safeWrite } from '../hooks/app/store'
-import { addTask, emptyBoard, lockText } from '../hooks/board'
-import { currentBranch, homeBranch } from '../hooks/app/git'
+import { S } from '../engine/app/state'
+import { takeLock, dropLock, change, safeWrite } from '../engine/app/store'
+import { addTask, emptyBoard, lockText } from '../engine/board'
+import { currentBranch, homeBranch } from '../engine/app/git'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
 

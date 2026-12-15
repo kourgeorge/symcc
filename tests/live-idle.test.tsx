@@ -2,12 +2,12 @@
 // runs and what to do next (liveIdle in core/live.ts): paused, open tasks that wait, all done, or a brand-new board.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { liveIdle, liveIdleLine } from '../hooks/core/live'
-import { LIVE_INDENT } from '../hooks/core/live-seg'
-import { liveStatusText } from '../hooks/core/live-text'
-import { vsHref } from '../hooks/claude/ui/vscode'
-import { LIVE_UP_NEXT } from '../hooks/claude/ui/vscode-live'
-import { ASK_LEAD } from '../hooks/claude/ui/vscode-list'
+import { liveIdle, liveIdleLine } from '../engine/core/live'
+import { LIVE_INDENT } from '../engine/core/live-seg'
+import { liveStatusText } from '../engine/core/live-text'
+import { vsHref } from '../hosts/claude/ui/vscode'
+import { LIVE_UP_NEXT } from '../hosts/claude/ui/vscode-live'
+import { ASK_LEAD } from '../hosts/claude/ui/vscode-list'
 import { PANE, T0, seedBoard } from './board-fixture'
 import { tabBar, wantTabs } from './vscode-tabs'
 

@@ -1,10 +1,10 @@
 // T-1161: details past the size limit are refused, never cut silently.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { change, load } from '../hooks/app/store'
-import { runTool } from '../hooks/app/tools'
-import { S } from '../hooks/app/state'
-import { DETAILS_MAX, find } from '../hooks/board'
+import { change, load } from '../engine/app/store'
+import { runTool } from '../engine/app/tools'
+import { S } from '../engine/app/state'
+import { DETAILS_MAX, find } from '../engine/board'
 import { fakeHost, memoryFs, done } from './fake-host'
 
 async function world() {

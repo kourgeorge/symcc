@@ -2,11 +2,11 @@
 // cancelled and dropped, and the private queues of store.ts and review.ts forgotten.
 import { expect } from 'claude-code/testing'
 import { test, resetPlugin, withTimeout, RESET_TEST_TIMEOUT_MS } from './reset'
-import { S, startS, timers } from '../hooks/app/state'
-import { oneAtATime } from '../hooks/app/store'
-import { inMergeLine } from '../hooks/app/merge-line'
+import { S, startS, timers } from '../engine/app/state'
+import { oneAtATime } from '../engine/app/store'
+import { inMergeLine } from '../engine/app/merge-line'
 import { fakeHost } from './fake-host'
-import { logo, playLogo, resetLogo } from '../hooks/app/logo'
+import { logo, playLogo, resetLogo } from '../engine/app/logo'
 
 const never = () => new Promise<never>(() => undefined)
 

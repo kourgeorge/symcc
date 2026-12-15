@@ -5,12 +5,12 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { PANE, T0, seedBoard } from './board-fixture'
-import { timelineEntry, timelineEvent, TIMELINE_COLOR } from '../hooks/core/timeline'
-import { detailRows, type DetailRow } from '../hooks/core/details'
-import { when } from '../hooks/core/days'
-import { TIMELINE_FIRST, vsRowKeys } from '../hooks/claude/ui/vscode-task'
-import { VS_LABEL_W } from '../hooks/claude/ui/vscode'
-import { vsHref } from '../hooks/claude/ui/vscode'
+import { timelineEntry, timelineEvent, TIMELINE_COLOR } from '../engine/core/timeline'
+import { detailRows, type DetailRow } from '../engine/core/details'
+import { when } from '../engine/core/days'
+import { TIMELINE_FIRST, vsRowKeys } from '../hosts/claude/ui/vscode-task'
+import { VS_LABEL_W } from '../hosts/claude/ui/vscode'
+import { vsHref } from '../hosts/claude/ui/vscode'
 import { RICH_TASKS, seedRich } from './task-page-fixture'
 
 type Node = { type?: string; key?: string; props?: Record<string, unknown>; children?: unknown[] }

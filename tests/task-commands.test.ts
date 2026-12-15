@@ -3,12 +3,12 @@
 // role <name> and note. Each runs the lead's own tool (as the terminal's buttons do), so the task ends in the same
 // state. These run the real code on the shared fake Host with a small scripted fake git (as merged-outside.test.ts).
 import { expect } from 'claude-code/testing'
-import { type Board, addTask, emptyBoard, patchTask, find, parseCommand, TASK_VERBS } from '../hooks/board'
-import { S, leadQueue, meanwhile, approving } from '../hooks/app/state'
-import { saveBoard, load } from '../hooks/app/store'
-import { COMMANDS, runCommand, taskDoTool } from '../hooks/app/symcc'
-import { SCOUT_EDIT_FIELDS } from '../hooks/core/commands'
-import { manual } from '../hooks/app/manual'
+import { type Board, addTask, emptyBoard, patchTask, find, parseCommand, TASK_VERBS } from '../engine/board'
+import { S, leadQueue, meanwhile, approving } from '../engine/app/state'
+import { saveBoard, load } from '../engine/app/store'
+import { COMMANDS, runCommand, taskDoTool } from '../engine/app/symcc'
+import { SCOUT_EDIT_FIELDS } from '../engine/core/commands'
+import { manual } from '../engine/app/manual'
 import { test } from './reset'
 import { fakeHost, memoryFs } from './fake-host'
 

@@ -5,12 +5,12 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { PANE, T0, seedBoard } from './board-fixture'
-import { timelineEntry, timelineEvent, timelineTime, TIMELINE_MARK } from '../hooks/core/timeline'
+import { timelineEntry, timelineEvent, timelineTime, TIMELINE_MARK } from '../engine/core/timeline'
 import { hist } from './timeline-fixture'
-import { handedOff, withTimeline, type BoardTask } from '../hooks/board'
+import { handedOff, withTimeline, type BoardTask } from '../engine/board'
 
 /** An old line (from before T-522) as the one-time conversion reads it, as an event. */
-import { oldTimelineEntry } from '../hooks/core/old-data'
+import { oldTimelineEntry } from '../engine/core/old-data'
 const old = (l: string) => timelineEvent(oldTimelineEntry(l))
 
 const iso = (ms: number) => new Date(ms).toISOString()

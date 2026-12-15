@@ -3,18 +3,18 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
-import { S } from '../hooks/app/state'
-import { runTool } from '../hooks/app/tools'
-import { leadGuide } from '../hooks/app/manual'
-import { workerQuestionText, secretFilesLeadText, reviewLeadText } from '../hooks/app/finish'
-import { overtimeLeadText } from '../hooks/app/cleanup'
-import { form } from '../hooks/app/questions'
-import { change } from '../hooks/app/store'
-import { type Board, readBoard } from '../hooks/board'
-import { ALL_FEATURES, SYMCC_WORDS, type HostWords } from '../hooks/host'
-import { CLAUDE_WORDS } from '../hooks/claude/host'
+import { S } from '../engine/app/state'
+import { runTool } from '../engine/app/tools'
+import { leadGuide } from '../engine/app/manual'
+import { workerQuestionText, secretFilesLeadText, reviewLeadText } from '../engine/app/finish'
+import { overtimeLeadText } from '../engine/app/cleanup'
+import { form } from '../engine/app/questions'
+import { change } from '../engine/app/store'
+import { type Board, readBoard } from '../engine/board'
+import { ALL_FEATURES, SYMCC_WORDS, type HostWords } from '../engine/host'
+import { CLAUDE_WORDS } from '../hosts/claude/host'
 
-// OpenCode's words (hooks/opencode/host.ts OPENCODE_WORDS), copied so this test doesn't load the OpenCode host.
+// OpenCode's words (hosts/opencode/host.ts OPENCODE_WORDS), copied so this test doesn't load the OpenCode host.
 const OPENCODE_WORDS: HostWords = { tool: (name, tool) => `${name}_${tool}`, fileTools: 'read, edit and write', planMode: 'Plan', askPopup: '', updateWith: 'opencode' }
 const OPENCODE_FEATURES = { ...ALL_FEATURES, panel: false, band: false, planMode: false, startQueue: false }
 

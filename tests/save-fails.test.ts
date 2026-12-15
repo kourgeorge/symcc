@@ -2,8 +2,8 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { fakeHost } from './fake-host'
-import { S, leadQueue, saveProblem } from '../hooks/app/state'
-import { locked } from '../hooks/app/store'
+import { S, leadQueue, saveProblem } from '../engine/app/state'
+import { locked } from '../engine/app/store'
 
 const NEEDS = "symcc on Windows needs Git for Windows' tools (mkdir, rm, mv, sh); install Git for Windows"
 

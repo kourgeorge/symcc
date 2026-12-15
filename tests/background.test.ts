@@ -1,7 +1,7 @@
-// hooks/claude/background.ts on its own (T-457): which of an agent's background commands still ran at its SubagentStop.
+// hosts/claude/background.ts on its own (T-457): which of an agent's background commands still ran at its SubagentStop.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { noteBackground, stopBackground, stopSeen, takeBackground, useTaskStop } from '../hooks/claude/background'
+import { noteBackground, stopBackground, stopSeen, takeBackground, useTaskStop } from '../hosts/claude/background'
 
 test("T-457: a command tied to the worker by id still running is its own, even with an id-less one and another agent's running", () => {
   noteBackground('a1', { tool: 'Bash', command: 'lint', run_in_background: true }, { result: { stdout: '' } })

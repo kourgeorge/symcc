@@ -3,10 +3,10 @@
 // task's row, and "it looks idle" when a task has waited more than 5 minutes for its worker to start in the driving session.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { bandNote, bannerLines, bannerText, driveWarning, driverLooksIdle, statusLine, DRIVER_IDLE_MS, boardText } from '../hooks/core/banner'
-import { detailRows, OTHER_SESSION_NOTE, STATE_LABEL, sessionNote } from '../hooks/core/details'
-import { taskStateGroups } from '../hooks/core/page-header'
-import { emptyBoard } from '../hooks/core/board-file'
+import { bandNote, bannerLines, bannerText, driveWarning, driverLooksIdle, statusLine, DRIVER_IDLE_MS, boardText } from '../engine/core/banner'
+import { detailRows, OTHER_SESSION_NOTE, STATE_LABEL, sessionNote } from '../engine/core/details'
+import { taskStateGroups } from '../engine/core/page-header'
+import { emptyBoard } from '../engine/core/board-file'
 
 const NOW = Date.parse('2026-11-20T12:00:00.000Z')
 const ago = (ms: number) => new Date(NOW - ms).toISOString()

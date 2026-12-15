@@ -1,8 +1,8 @@
 // The fixed texts of a change task's worker prompt (the files are changed, then committed, tested and merged).
-// The prompt is put together from sections, in a fixed order (hooks/core/prompt-sections.ts); this file holds the
+// The prompt is put together from sections, in a fixed order (engine/core/prompt-sections.ts); this file holds the
 // sections that say the same for every task. It can't be swapped out per project. To shape what a worker does, use
 // roles (roles/*.md, or the Roles page in Settings): a role fills the {{role}} section. The other {{...}} words are
-// placeholders symcc fills in for each task, and {{task.<path>}} gives any field of the task (see hooks/core/prompts.ts).
+// placeholders symcc fills in for each task, and {{task.<path>}} gives any field of the task (see engine/core/prompts.ts).
 import { pullRequestSignLine } from './created-with'
 
 export const TEXT: Record<string, string> = {
@@ -25,5 +25,5 @@ When you are done, answer in one or two plain sentences: what you changed.
 {{learned}}`,
 }
 
-// All the fixed words in one text (the built-in text a host checks for tool names); the real prompt is built by hooks/core/prompt-sections.ts.
+// All the fixed words in one text (the built-in text a host checks for tool names); the real prompt is built by engine/core/prompt-sections.ts.
 export default Object.values(TEXT).join('\n\n')

@@ -1,5 +1,5 @@
-// The board panel's values as Claude Code's PluginState holds them (see hooks/claude/panel.ts). Kept apart from
-// index.d.ts, so a program that imports symcc's own types (hooks/app/, hooks/core/) needs no Claude Code types.
+// The board panel's values as Claude Code's PluginState holds them (see hosts/claude/panel.ts). Kept apart from
+// index.d.ts, so a program that imports symcc's own types (engine/app/, engine/core/) needs no Claude Code types.
 import type { SymccView } from './index'
 
 declare module 'claude-code' {

@@ -1,16 +1,16 @@
-// The board panel in VS Code's side panel has its own layout (hooks/claude/ui/vscode.tsx, vscode-list.tsx); on the
+// The board panel in VS Code's side panel has its own layout (hosts/claude/ui/vscode.tsx, vscode-list.tsx); on the
 // terminal and the desktop it draws exactly as before (board-snapshot.ts holds the trees captured before the change).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { PANE, BOARD_TASKS, BOARD_VIEW, T0, seedBoard, drawnData, changedTree, localAdded } from './board-fixture'
 import { BEFORE, BEFORE_DROPPED } from './board-snapshot'
-import { plainLabel } from '../hooks/claude/ui/surface'
-import { shortTests, logoWidthFor, twoLines, MORE, vsHref, mdText, mdLink, VS_LABEL_W } from '../hooks/claude/ui/vscode'
-import { ASK_LEAD, ASK_LEAD_DRAFT, vsFit, vsRowRoom, VS_ROW_SCALE, NEEDS_YOU_OTHER } from '../hooks/claude/ui/vscode-list'
-import { drawNow } from '../hooks/claude/ui/now'
-import { mayMove } from '../hooks/core/logo'
-import { modeLabel, MODE_MEANING, panelSections, fitRow } from '../hooks/board'
-import { paneWidth, VS_WIDE } from '../hooks/claude/ui/parts'
+import { plainLabel } from '../hosts/claude/ui/surface'
+import { shortTests, logoWidthFor, twoLines, MORE, vsHref, mdText, mdLink, VS_LABEL_W } from '../hosts/claude/ui/vscode'
+import { ASK_LEAD, ASK_LEAD_DRAFT, vsFit, vsRowRoom, VS_ROW_SCALE, NEEDS_YOU_OTHER } from '../hosts/claude/ui/vscode-list'
+import { drawNow } from '../hosts/claude/ui/now'
+import { mayMove } from '../engine/core/logo'
+import { modeLabel, MODE_MEANING, panelSections, fitRow } from '../engine/board'
+import { paneWidth, VS_WIDE } from '../hosts/claude/ui/parts'
 import { hist } from './timeline-fixture'
 import { tabBar, wantTabs } from './vscode-tabs'
 

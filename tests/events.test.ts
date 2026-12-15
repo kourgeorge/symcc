@@ -2,12 +2,12 @@
 // change (state, stage, wait, created, removed); emitTaskEvents hands them to the listeners and never lets one that
 // throws stop the write. The real flow (finish → checker → queue → test → merge) is in checker.test.ts.
 import { expect } from 'claude-code/testing'
-import type { BoardTask } from '../hooks/board'
-import { phaseEvents, boardEvents, transitionLine, withTransitionTimeline, type TaskEvent } from '../hooks/core/events'
-import { EVENTS_MAX_BYTES, emitTaskEvents, eventsArchiveFile, eventsWritten, logEvents, onTaskEvent } from '../hooks/app/events'
-import { change, load, saveBoard } from '../hooks/app/store'
-import { addTask, emptyBoard, find } from '../hooks/board'
-import { S } from '../hooks/app/state'
+import type { BoardTask } from '../engine/board'
+import { phaseEvents, boardEvents, transitionLine, withTransitionTimeline, type TaskEvent } from '../engine/core/events'
+import { EVENTS_MAX_BYTES, emitTaskEvents, eventsArchiveFile, eventsWritten, logEvents, onTaskEvent } from '../engine/app/events'
+import { change, load, saveBoard } from '../engine/app/store'
+import { addTask, emptyBoard, find } from '../engine/board'
+import { S } from '../engine/app/state'
 import { appendLineRun, fakeHost, memoryFs, done } from './fake-host'
 import { test } from './reset'
 import { pause } from './fakes'

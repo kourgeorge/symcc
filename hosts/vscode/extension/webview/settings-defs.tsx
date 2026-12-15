@@ -8,7 +8,7 @@ import { Button, Textarea, Textfield, focusMe, valueOf } from './ui'
 import { CHECKER, same, words, domId, Ctx, Dir, useSaid, SaidLine, Confirm, place, Select, Check, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels } from './settings-controls'
 import { Warning } from './settings-projects'
 
-/** How a task type's workflow runs (hooks/core/workflows.ts summaries). */
+/** How a task type's workflow runs (engine/core/workflows.ts summaries). */
 export const WORKFLOW: Record<string, string> = {
   code: 'the worker changes project files; then the optional check, the tests and the merge',
   investigation: 'the worker finds an answer and hands it back; nothing is committed or merged, and you read it',
@@ -16,9 +16,9 @@ export const WORKFLOW: Record<string, string> = {
 }
 export const WORKFLOW_ICON: Record<string, string> = { code: 'git-merge', investigation: 'search', errand: 'checklist' }
 
-/** The roles and task types that are always on (hooks/core/roles.ts, kinds.ts), and the role only the Checker setting uses. */
+/** The roles and task types that are always on (engine/core/roles.ts, kinds.ts), and the role only the Checker setting uses. */
 export const ALWAYS_ON: Record<'role' | 'kind', string[]> = { role: ['general'], kind: ['change', 'investigation'] }
-/** A role's or task type's name (hooks/core/def-files.ts DEF_NAME), and a project's (hooks/core/test-sets.ts isProjectName). */
+/** A role's or task type's name (engine/core/def-files.ts DEF_NAME), and a project's (engine/core/test-sets.ts isProjectName). */
 export const DEF_NAME = /^[A-Za-z0-9_-]{1,64}$/
 export type Def = PanelRole | PanelKind
 export type RoleDraft = { description: string; agents: string; model: string; skills: string; web: boolean; prose: boolean; prompt: string }

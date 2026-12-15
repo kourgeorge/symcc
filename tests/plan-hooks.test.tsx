@@ -1,4 +1,4 @@
-// Plan mode read from agent.spawn and prompt.attachment (hooks/register.tsx → hooks/claude/plan.ts): only the main
+// Plan mode read from agent.spawn and prompt.attachment (hooks/register.tsx → hosts/claude/plan.ts): only the main
 // session's events count; a worker's sub-agent spawn (parentAgentId) or a worker's attachment (agentId) is skipped.
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'

@@ -4,15 +4,15 @@
 // data file close to the 4 MB read limit is warned about (a read refused for size says so).
 import { expect } from 'claude-code/testing'
 import type { SymccTimelineEntry, SymccRun } from '../types'
-import { type Board, type BoardTask, addTask, emptyBoard, parseBoard, readBoard } from '../hooks/board'
-import { ARCHIVE_FILE_BYTES, READ_LIMIT_BYTES, SIZE_WARN_BYTES, archiveChunks, joinedText, partsFileOf, sizeWarnText, viewStubFilled, viewTask, withViewParts } from '../hooks/core/board-parts'
-import { scoutToolLines } from '../hooks/core/scouts'
-import { change, load, readWhole, resetStore, saveBoard, saveMigrated } from '../hooks/app/store'
-import { archiveOld, readArchiveFile, saveArchive } from '../hooks/app/archive'
-import { publish } from '../hooks/app/lead'
-import { cleanLeftoverTmp } from '../hooks/app/cleanup'
-import { statsText } from '../hooks/app/tools'
-import { S, leadQueue, sizeNotes, type PaneView } from '../hooks/app/state'
+import { type Board, type BoardTask, addTask, emptyBoard, parseBoard, readBoard } from '../engine/board'
+import { ARCHIVE_FILE_BYTES, READ_LIMIT_BYTES, SIZE_WARN_BYTES, archiveChunks, joinedText, partsFileOf, sizeWarnText, viewStubFilled, viewTask, withViewParts } from '../engine/core/board-parts'
+import { scoutToolLines } from '../engine/core/scouts'
+import { change, load, readWhole, resetStore, saveBoard, saveMigrated } from '../engine/app/store'
+import { archiveOld, readArchiveFile, saveArchive } from '../engine/app/archive'
+import { publish } from '../engine/app/lead'
+import { cleanLeftoverTmp } from '../engine/app/cleanup'
+import { statsText } from '../engine/app/tools'
+import { S, leadQueue, sizeNotes, type PaneView } from '../engine/app/state'
 import { fakeHost, memoryFs, done } from './fake-host'
 import { test } from './reset'
 
@@ -56,7 +56,7 @@ function bigBoard(): Board {
     const status: BoardTask['status'] = i > 660 ? (i % 2 ? 'todo' : 'backlog') : i % 10 === 0 ? 'dropped' : 'done'
     const open = status !== 'done' && status !== 'dropped'
     b.tasks.push({
-      id: `T-${i}`, title: `Task ${i}: ${words(8, 't')}`, details: words(220, 'd'), files: ['hooks/app/', 'tests/'], status, note: open ? '' : 'merged into main (aaaaaaa); tests passed',
+      id: `T-${i}`, title: `Task ${i}: ${words(8, 't')}`, details: words(220, 'd'), files: ['engine/app/', 'tests/'], status, note: open ? '' : 'merged into main (aaaaaaa); tests passed',
       priority: 0, after: i > 1 ? [`T-${i - 1}`] : [], attempts: open ? 0 : 3, timeline: open ? [] : timeline, ...(open ? {} : { runs, merged: 'b'.repeat(40) }), branch: open ? null : `symcc/T-${i}`, merge_into: 'main',
       origin: { by: 'owner', why: words(12, 'w'), request: words(60, 'r'), evidence: `last owner prompt: ${words(110, 'e')}`, at }, kind: 'bug', role: 'general', created_at: at, updated_at: at,
     } as BoardTask)

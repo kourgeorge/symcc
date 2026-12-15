@@ -2,9 +2,9 @@
 // decides (ask.for_lead), and "waits for you" once it is the owner's. It lives here, not in tests/, so the Claude Code
 // type check never pulls the Cursor host in.
 import { test, expect } from 'bun:test'
-import { emptyBoard } from '../../../hooks/board'
-import { addTask, patchTask } from '../../../hooks/core/task'
-import { makeAsk } from '../../../hooks/core/questions'
+import { emptyBoard } from '../../../engine/board'
+import { addTask, patchTask } from '../../../engine/core/task'
+import { makeAsk } from '../../../engine/core/questions'
 import { statusWord } from '../view'
 
 const now = Date.parse('2026-12-12T12:00:00Z')

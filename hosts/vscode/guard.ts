@@ -1,16 +1,16 @@
 // symcc's edit guard in the Cursor host, bound to one agent and the folder it runs in (no agentId: the lead). Nothing
 // here decides on its own: each call is put into symcc's words and judged by symcc's own checks (toolCall for a stopped
-// agent, toolCheck for a worker's or checker's edits and shell commands, hooks/app/symcc.ts). GitHub Copilot's agents
-// ask it before each tool call, through the Copilot CLI host's guard (hooks/copilot/guard.ts, T-958), which also has
+// agent, toolCheck for a worker's or checker's edits and shell commands, engine/app/symcc.ts). GitHub Copilot's agents
+// ask it before each tool call, through the Copilot CLI host's guard (hosts/copilot/guard.ts, T-958), which also has
 // their shell commands run from their folder. Cursor's SDK asks it before each shell command and each file write
 // (sdk.ts providerGuards). So a worker's edit outside its task's files, or anything written outside its folder, is
 // refused before it runs.
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import type { FileTouch, Host } from '../../hooks/engine'
-import { preToolUse } from '../../hooks/copilot/guard'
-import { realPathOf } from '../../hooks/opencode/guard'
-import { toolCall, toolCheck, toolCheckFailed, useName, normalPath, isAbsolute, shQuote } from '../../hooks/engine'
+import type { FileTouch, Host } from '../../engine/engine'
+import { preToolUse } from '../copilot/guard'
+import { realPathOf } from '../opencode/guard'
+import { toolCall, toolCheck, toolCheckFailed, useName, normalPath, isAbsolute, shQuote } from '../../engine/engine'
 import type { SdkToolCall, SdkToolGuard } from './sdk'
 
 /** symcc's guard for one of GitHub Copilot's agents: the Copilot CLI host's preToolUse, its answer in the Sdk's words. */
@@ -42,7 +42,7 @@ export function shellFolder(dir: string, given: string, home: string = homedir()
  * What a call the Cursor SDK asks about touches, in symcc's words; undefined when it can't be read. The SDK's shell
  * keeps its folder between calls, and a call can name one, so the SDK says which folder each command runs in: a
  * command it would run in another folder than the agent's own `dir` is judged as `cd <folder> && <command>`, so its
- * text shows where it runs (as OpenCode's guard does for its shell tool's workdir, hooks/opencode/guard.ts).
+ * text shows where it runs (as OpenCode's guard does for its shell tool's workdir, hosts/opencode/guard.ts).
  */
 async function cursorTouch(dir: string, call: SdkToolCall): Promise<FileTouch | undefined> {
   const f = call.toolArgs && typeof call.toolArgs === 'object' ? (call.toolArgs as Record<string, unknown>) : {}

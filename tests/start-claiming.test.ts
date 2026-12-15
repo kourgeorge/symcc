@@ -3,12 +3,12 @@
 // a live other driver still gets that warning at once.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { emptyBoard, leadText } from '../hooks/board'
-import { S } from '../hooks/app/state'
-import { claimLead } from '../hooks/app/lead'
-import { saveBoard, aboutToWait } from '../hooks/app/store'
-import { sessionStart, sessionEnd } from '../hooks/app/symcc'
-import { everyMs } from '../hooks/app/limits'
+import { emptyBoard, leadText } from '../engine/board'
+import { S } from '../engine/app/state'
+import { claimLead } from '../engine/app/lead'
+import { saveBoard, aboutToWait } from '../engine/app/store'
+import { sessionStart, sessionEnd } from '../engine/app/symcc'
+import { everyMs } from '../engine/app/limits'
 import { fakeHost, memoryFs, done } from './fake-host'
 
 const ROOT = '/repo'

@@ -1,6 +1,6 @@
 // The few Node/Bun APIs hosts/node/ uses, written by hand so the folder type-checks with no @types/node or bun-types
 // installed (hosts/node/tsconfig.json, run by scripts/typecheck.sh). Only what is used here is declared: add a line
-// when the host needs one more. Kept out of the main tsconfig.json, so hooks/ never sees Node's globals.
+// when the host needs one more. Kept out of the main tsconfig.json, so the engine never sees Node's globals.
 
 declare module 'node:fs/promises' {
   type Stats = { size: number; mtimeMs: number; isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }

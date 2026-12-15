@@ -1,11 +1,11 @@
-// T-1590: the short date texts live in one file, hooks/core/clock-text.ts; days.ts and driver-notice.ts re-export them,
+// T-1590: the short date texts live in one file, engine/core/clock-text.ts; days.ts and driver-notice.ts re-export them,
 // and the timeline's older-day time is startedText's text.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { MONTHS, localOffset as clockOffset, startedText as clockStarted, when as clockWhen } from '../hooks/core/clock-text'
-import { localOffset, when } from '../hooks/core/days'
-import { startedText } from '../hooks/core/driver-notice'
-import { timelineTime } from '../hooks/core/timeline'
+import { MONTHS, localOffset as clockOffset, startedText as clockStarted, when as clockWhen } from '../engine/core/clock-text'
+import { localOffset, when } from '../engine/core/days'
+import { startedText } from '../engine/core/driver-notice'
+import { timelineTime } from '../engine/core/timeline'
 
 test('days.ts and driver-notice.ts re-export the clock-text functions', () => {
   expect(when === clockWhen).toBe(true)

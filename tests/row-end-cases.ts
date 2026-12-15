@@ -1,7 +1,7 @@
 // T-615: one board with a task in each state a row's end text speaks of, and the end text every view gives it (both
 // bands and the lead's text board; see rowEndText). Used by tests/pane.test.tsx (Claude Code's band), tests/board.test.ts
-// (the lead's text board) and hooks/opencode/tests/opencode-tui.spec.ts (OpenCode's band). Not a test file itself.
-import { addTask, emptyBoard, patchTask, type Board, type BoardTask } from '../hooks/board'
+// (the lead's text board) and hosts/opencode/tests/opencode-tui.spec.ts (OpenCode's band). Not a test file itself.
+import { addTask, emptyBoard, patchTask, type Board, type BoardTask } from '../engine/board'
 
 /** The time the board is looked at (ms). */
 export const ROW_END_NOW = Date.parse('2026-11-20T12:00:00.000Z')

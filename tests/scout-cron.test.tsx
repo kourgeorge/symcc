@@ -1,9 +1,9 @@
 import { expect, mock } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { parseCron, cronNext, cronWords, cronAfterRun } from '../hooks/core/cron'
-import { parseScout, everyText, onDemand, scoutText, scoutStateText, leadScoutText } from '../hooks/board'
-import { SCOUT_SOON_MS, nextRunFor, nextAfterRun } from '../hooks/app/scouts'
+import { parseCron, cronNext, cronWords, cronAfterRun } from '../engine/core/cron'
+import { parseScout, everyText, onDemand, scoutText, scoutStateText, leadScoutText } from '../engine/board'
+import { SCOUT_SOON_MS, nextRunFor, nextAfterRun } from '../engine/app/scouts'
 import { inProject } from './project'
 import { ran, readText, entry, pause } from './fakes'
 

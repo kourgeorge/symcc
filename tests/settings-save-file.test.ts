@@ -1,12 +1,12 @@
-// T-1470: saving settings (saveSettings, ownerSettings and their helpers) moved out of hooks/app/tools.ts into
-// hooks/app/settings-save.ts. Each name lives in settings-save.ts only; the lead's settings tool (runTool in tools.ts)
-// still uses them, and hooks/engine.ts re-exports ownerSettings from the new file.
+// T-1470: saving settings (saveSettings, ownerSettings and their helpers) moved out of engine/app/tools.ts into
+// engine/app/settings-save.ts. Each name lives in settings-save.ts only; the lead's settings tool (runTool in tools.ts)
+// still uses them, and engine/engine.ts re-exports ownerSettings from the new file.
 import { expect, test } from 'claude-code/testing'
-import * as settingsSave from '../hooks/app/settings-save'
-import * as toolsFile from '../hooks/app/tools'
-import * as engine from '../hooks/engine'
-import { runTool } from '../hooks/app/tools'
-import type { Host } from '../hooks/host'
+import * as settingsSave from '../engine/app/settings-save'
+import * as toolsFile from '../engine/app/tools'
+import * as engine from '../engine/engine'
+import { runTool } from '../engine/app/tools'
+import type { Host } from '../engine/host'
 
 const MOVED = ['SOUND_SET_GONE', 'ownerSettings', 'playOwnerSound', 'saveSettings', 'unknownSetting']
 
@@ -14,7 +14,7 @@ test('T-1470: settings-save.ts exports the settings-saving names, and only those
   expect(Object.keys(settingsSave).sort()).toEqual(MOVED)
 })
 
-test('T-1470: tools.ts no longer exports them, and hooks/engine.ts re-exports ownerSettings from settings-save.ts', () => {
+test('T-1470: tools.ts no longer exports them, and engine/engine.ts re-exports ownerSettings from settings-save.ts', () => {
   for (const name of MOVED) expect(name in toolsFile).toBe(false)
   expect((engine as Record<string, unknown>).ownerSettings).toBe(settingsSave.ownerSettings)
 })

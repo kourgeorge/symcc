@@ -1,10 +1,10 @@
 // T-1284: /symcc-update checks GitHub for a newer symcc and updates it for the client it runs in; the banner says when one is out.
 import { expect } from 'claude-code/testing'
-import { newerVersion, checkForUpdate, forgetUpdateCheck } from '../hooks/app/update-check'
-import { runCommand, COMMANDS } from '../hooks/app/symcc'
-import { S } from '../hooks/app/state'
-import { SYMCC_WORDS } from '../hooks/host'
-import { bannerLines, bannerText, emptyBoard } from '../hooks/board'
+import { newerVersion, checkForUpdate, forgetUpdateCheck } from '../engine/app/update-check'
+import { runCommand, COMMANDS } from '../engine/app/symcc'
+import { S } from '../engine/app/state'
+import { SYMCC_WORDS } from '../engine/host'
+import { bannerLines, bannerText, emptyBoard } from '../engine/board'
 import { test } from './reset'
 import { fakeHost, done } from './fake-host'
 

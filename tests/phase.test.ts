@@ -1,10 +1,10 @@
-// T-610 (taskPhase 1/6): one place that works out where a task is now (hooks/core/phase.ts), reading today's fields:
+// T-610 (taskPhase 1/6): one place that works out where a task is now (engine/core/phase.ts), reading today's fields:
 // its saved status, the status the boards show, its step, its place in the merge queue, what it waits for from the
 // owner, whether it was approved, and since when. A table of tasks: every status, every step fresh and stale, an
 // approve running in each step, a files-merge waiting in the queue, leftovers, more time asked, an answered investigation.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { taskPhase, type TaskPhase, type PhaseTask, type CheckStep, rowMark, rowCell, shownStatus, approveRunning, needsYou, ownersTurn, statusBadge, stepNowWord, taskStage, stageText, STATUS_BADGE } from '../hooks/board'
+import { taskPhase, type TaskPhase, type PhaseTask, type CheckStep, rowMark, rowCell, shownStatus, approveRunning, needsYou, ownersTurn, statusBadge, stepNowWord, taskStage, stageText, STATUS_BADGE } from '../engine/board'
 import { askShape } from './ask-shape'
 
 const NOW = Date.parse('2026-11-20T12:00:00.000Z')

@@ -3,11 +3,11 @@
 // task, so its task goes back to "todo" (folder and branch kept) at its hand-back or by the next regular
 // check, and the lead is told. The plugin runs as loaded by the test kit, against the in-memory world
 // below and the kit's fake clock.
-import { joinedText } from '../hooks/core/board-parts'
+import { joinedText } from '../engine/core/board-parts'
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { type Board, addTask, emptyBoard, patchTask, workerIdOf } from '../hooks/board'
+import { type Board, addTask, emptyBoard, patchTask, workerIdOf } from '../engine/board'
 import { runBy } from './agent-fixture'
 import { ran, linkArgv } from './fakes'
 

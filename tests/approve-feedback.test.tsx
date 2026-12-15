@@ -5,11 +5,11 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { ICON } from '../hooks/name'
+import { ICON } from '../engine/name'
 import { inProject } from './project'
 import { ran, readText, entry, pause } from './fakes'
-import { MERGING_LINE } from '../hooks/claude/ui/task-page'
-import { DATA_VERSION } from '../hooks/core/board-file'
+import { MERGING_LINE } from '../hosts/claude/ui/task-page'
+import { DATA_VERSION } from '../engine/core/board-file'
 
 const PANE = {
   plugin: 'symcc',

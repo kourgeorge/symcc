@@ -11,8 +11,8 @@ import type { ChatItem, ModelInfo, PanelNeed, PanelOrgNote, PanelStep, PanelView
 import { LEAD_AGENT, addStep, turnSteps } from '../steps'
 import { fakeSdk, until } from './fake-sdk'
 import { panelView } from '../view'
-import { addTask } from '../../../hooks/core/task'
-import { emptyBoard } from '../../../hooks/core/board-file'
+import { addTask } from '../../../engine/core/task'
+import { emptyBoard } from '../../../engine/core/board-file'
 
 test('T-1228: a doing task asking for more time keeps its lane and counts as running (the pause warning)', () => {
   const nowMs = Date.now()

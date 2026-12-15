@@ -278,7 +278,7 @@
     row('Type', 'bug', 'heading')
     row('From', 'lead', 'text')
     row('Why', 'On T-738 a doubled hand-back started two checkers and a stopped checker\'s "stopped" answer sent the task back, wasting a try (~$7)', 'text')
-    row('Files', 'hooks/app/checker.ts, hooks/app/workers.ts, tests/', 'file')
+    row('Files', 'engine/app/checker.ts, engine/app/workers.ts, tests/', 'file')
     row('Into', 'merges into: main', 'text')
     L.push('')
     L.push(heading(`Timeline (${s.t740.length}, newest first)`))

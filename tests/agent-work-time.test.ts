@@ -2,7 +2,7 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import type { SymccRun, SymccTask } from '../types'
-import { todayMore, pastDays } from '../hooks/core/live-today'
+import { todayMore, pastDays } from '../engine/core/live-today'
 import { todayAt } from './day-clock'
 
 const MIN = 60_000

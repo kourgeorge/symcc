@@ -3,10 +3,10 @@
 import { expect, mock } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { LEAD_BEAT_MS, addTask, emptyBoard, patchTask } from '../hooks/board'
+import { LEAD_BEAT_MS, addTask, emptyBoard, patchTask } from '../engine/board'
 import { runBy } from './agent-fixture'
-import { SCOUT_SOON_MS, scheduleScouts, scoutFinished } from '../hooks/app/scouts'
-import { S, scoutRuns, scoutState } from '../hooks/app/state'
+import { SCOUT_SOON_MS, scheduleScouts, scoutFinished } from '../engine/app/scouts'
+import { S, scoutRuns, scoutState } from '../engine/app/state'
 import { ran, entry, pause, slash } from './fakes'
 import { fakeHost } from './fake-host'
 

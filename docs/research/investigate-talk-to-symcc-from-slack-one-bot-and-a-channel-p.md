@@ -16,21 +16,21 @@ None of this has been tried live. Everything below comes from reading code and d
 
 - **Chat mode starts on a channel message.** In `hooks/register.tsx:132`, a prompt with origin kind `'channel'` counts as yours. Line 154 then sets `S.chat` to the channel server's name, and line 155 turns chat mode off again when you next type at the terminal.
 - **Chat mode changes how the lead talks:**
-  - Every board update ends with "post your short reply with the `<server>` server's reply tool" (`chatPostLine` in `hooks/core/dam.ts`, used in `hooks/app/tell.ts:126` and `hooks/app/symcc.ts:60`).
-  - Questions become numbered text: `popup()` and `answerTail()` in `hooks/app/questions.ts:21,34`.
-  - Views are short: `chatTasksText` and `chatStatusText` in `hooks/app/tools.ts:258-263`, and `chatTaskText` in `hooks/app/slash-commands.ts:268`.
-  - Plain words like "status", "tasks", "show T-5", "more" and the board as a picture are covered by the lead guide (`hooks/app/manual.ts:324`, `boardHtmlText` in `hooks/app/tools.ts:267`).
-- **Your Slack words become the task's origin.** `ownerTyped()` (`hooks/app/symcc.ts:77`) saves the message. A task the lead adds afterwards gets `origin.request` plus evidence like "last owner prompt at … : “…”" (`evidenceText`, `hooks/core/origin.ts:168`).
-- **The example's actions already exist as board tools** (`hooks/app/tools.ts:130`):
+  - Every board update ends with "post your short reply with the `<server>` server's reply tool" (`chatPostLine` in `engine/core/dam.ts`, used in `engine/app/tell.ts:126` and `engine/app/symcc.ts:60`).
+  - Questions become numbered text: `popup()` and `answerTail()` in `engine/app/questions.ts:21,34`.
+  - Views are short: `chatTasksText` and `chatStatusText` in `engine/app/tools.ts:258-263`, and `chatTaskText` in `engine/app/slash-commands.ts:268`.
+  - Plain words like "status", "tasks", "show T-5", "more" and the board as a picture are covered by the lead guide (`engine/app/manual.ts:324`, `boardHtmlText` in `engine/app/tools.ts:267`).
+- **Your Slack words become the task's origin.** `ownerTyped()` (`engine/app/symcc.ts:77`) saves the message. A task the lead adds afterwards gets `origin.request` plus evidence like "last owner prompt at … : “…”" (`evidenceText`, `engine/core/origin.ts:168`).
+- **The example's actions already exist as board tools** (`engine/app/tools.ts:130`):
   - `change` with `priority` saves the new priority and keeps the worker running.
   - `change` with `add_details` sends the note to the running worker as a message (no restart) and writes it in the task's timeline.
 - **Hooks into Claude Code:**
-  - `$.prompt.submit` wakes the lead (`host.lead.send`, `hooks/claude/host.ts:270`).
+  - `$.prompt.submit` wakes the lead (`host.lead.send`, `hosts/claude/host.ts:270`).
   - `$.http.fetch` can POST (types: `.claude-plugin/types/claude-code/index.d.ts:3640-3659`).
   - `$.mcp.connect` / `$.mcp.call` reach MCP servers listed in the plugin's own manifest (index.d.ts:2825-2856).
   - I found no WebSocket API for plugin hooks, so a hook can't hold a Socket Mode connection itself. A separate process has to.
-- **Heartbeat:** `lead.json` already holds the driving window's heartbeat. It is written every 30 s and goes stale after 3 minutes (`LEAD_STALE_MS`, `hooks/core/lead.ts:18`). That's a ready signal for Connected/Offline.
-- **DAM path:** `hooks/core/dam.ts` and `docs/research/dam-slack-probe.md`. Every step there is still untested.
+- **Heartbeat:** `lead.json` already holds the driving window's heartbeat. It is written every 30 s and goes stale after 3 minutes (`LEAD_STALE_MS`, `engine/core/lead.ts:18`). That's a ready signal for Connected/Offline.
+- **DAM path:** `engine/core/dam.ts` and `docs/research/dam-slack-probe.md`. Every step there is still untested.
 
 ### 2. Outside facts (with sources)
 
@@ -112,7 +112,7 @@ None of this has been tried live. Everything below comes from reading code and d
 | Copilot CLI | GitHub Mobile remote control | No channels; plain chat with the lead |
 | symcc's own Cursor/VS Code extension | None found | Would need the router to call `symcc: Message the lead`-style input (new work) |
 
-**Q4. Task history:** today's recording is enough to trace things back. The task's origin quotes your words, and timeline lines record answers and `add_details`. One small gap: nothing says the words came from Slack. I'd add an `origin.via: 'slack'` field (or put the channel server's name in the evidence line). That's about 5 lines in `hooks/core/origin.ts` plus `hooks/register.tsx`. Not needed to start.
+**Q4. Task history:** today's recording is enough to trace things back. The task's origin quotes your words, and timeline lines record answers and `add_details`. One small gap: nothing says the words came from Slack. I'd add an `origin.via: 'slack'` field (or put the channel server's name in the evidence line). That's about 5 lines in `engine/core/origin.ts` plus `hooks/register.tsx`. Not needed to start.
 
 **Q5. Security and limits:**
 
@@ -130,7 +130,7 @@ None of this has been tried live. Everything below comes from reading code and d
      - the whole conversation with the lead
      - symcc's questions as real `AskUserQuestion` questions, which stay open and send a push to your phone
      - re-prioritizing and steering in plain words
-   - **Probably** symcc's board panel too. symcc's drawing code has a `mobile` surface (`hooks/claude/ui/*.tsx`, "terminal, desktop and mobile"), but I haven't seen it on a phone.
+   - **Probably** symcc's board panel too. symcc's drawing code has a `mobile` surface (`hosts/claude/ui/*.tsx`, "terminal, desktop and mobile"), but I haven't seen it on a phone.
    - **Cost:** about 5 minutes.
    - **Missing:** no API-key or gateway logins; it's one session at a time per process; plugin slash commands are unconfirmed; there's no list of projects showing Online or Offline, except the session list's green dot. That list actually comes close to "a channel per project".
 2. **Channels with Telegram or iMessage + symcc chat mode.** These channels are official and need no "dangerously" flag. iMessage needs no bot at all. You get the full chat mode we built. **Cost:** 10-15 minutes. **Missing:** one session per bot; no board panel.

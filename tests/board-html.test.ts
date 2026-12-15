@@ -2,16 +2,16 @@
 // and the chat-mode guide line.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { S } from '../hooks/app/state'
-import { runTool, boardHtmlText } from '../hooks/app/tools'
-import { boardHtml } from '../hooks/core/board-html'
-import { scoutToolRefusal } from '../hooks/core/scouts'
-import { COMMANDS } from '../hooks/app/slash-commands'
-import { parseCommand } from '../hooks/core/commands'
+import { S } from '../engine/app/state'
+import { runTool, boardHtmlText } from '../engine/app/tools'
+import { boardHtml } from '../engine/core/board-html'
+import { scoutToolRefusal } from '../engine/core/scouts'
+import { COMMANDS } from '../engine/app/slash-commands'
+import { parseCommand } from '../engine/core/commands'
 import { taskListBoard } from './task-list-fixture'
 import { fakeHost, memoryFs } from './fake-host'
-import { saveBoard } from '../hooks/app/store'
-import { sessionStart } from '../hooks/app/symcc'
+import { saveBoard } from '../engine/app/store'
+import { sessionStart } from '../engine/app/symcc'
 
 const now = Date.now()
 

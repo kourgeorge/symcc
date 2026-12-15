@@ -1,7 +1,7 @@
 // T-1396: joinWords writes a list as "a", "a and b", "a, b and c" (or with "or").
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { joinWords } from '../hooks/core/text'
+import { joinWords } from '../engine/core/text'
 
 test('joinWords joins 0, 1, 2 and 3 items with "and"', () => {
   expect(joinWords([])).toBe('')

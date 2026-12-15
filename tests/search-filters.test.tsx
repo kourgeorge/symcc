@@ -2,7 +2,7 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
 import type { SymccTask } from '../types'
-import { parseSearch, searchTasks, taskMatches, boardText, emptyBoard, type Board } from '../hooks/board'
+import { parseSearch, searchTasks, taskMatches, boardText, emptyBoard, type Board } from '../engine/board'
 
 // T-539: filter words in a search (last:N, top:N, since:, status:, kind:, role:), the same in the panel and the board tool
 

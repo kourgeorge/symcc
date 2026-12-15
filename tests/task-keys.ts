@@ -1,5 +1,5 @@
 // A task page's key hints for a plain task of one status (T-575: taskKeys takes the page's actions, taskActions).
-import { taskActions, taskKeys, type BoardTask, type KeyHint } from '../hooks/board'
+import { taskActions, taskKeys, type BoardTask, type KeyHint } from '../engine/board'
 
 const T = '2026-11-09T00:00:00.000Z'
 

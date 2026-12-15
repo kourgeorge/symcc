@@ -1,22 +1,22 @@
-// T-959: symcc's agents in GitHub Copilot CLI (hooks/copilot/agents.ts), run on a fake Copilot SDK (no Copilot at
+// T-959: symcc's agents in GitHub Copilot CLI (hosts/copilot/agents.ts), run on a fake Copilot SDK (no Copilot at
 // all): spawn makes a CopilotClient that spawns the copilot binary with the whole environment (the owner's own model
 // provider, COPILOT_PROVIDER_*, kept), then a child session in the agent's folder with its model, its base prompt, only
 // the tools symcc's guard knows (no `task`, no ask_user) and symcc's guard bound to its id; session.idle hands back its
 // last message, session.error a failure; stop aborts and closes the client; followUp sends to the same session.
 import { expect } from 'claude-code/testing'
-import { addTask, emptyBoard, patchTask, blockedEditText } from '../hooks/board'
+import { addTask, emptyBoard, patchTask, blockedEditText } from '../engine/board'
 import { runBy } from './agent-fixture'
-import { S, workers, scoutRuns } from '../hooks/app/state'
+import { S, workers, scoutRuns } from '../engine/app/state'
 import { test } from './reset'
 import { pause } from './fakes'
 import { fakeHost, memoryFs, done } from './fake-host'
-import type { Host, HostAgentStart } from '../hooks/host'
-import type { AgentRunEnd } from '../hooks/app/symcc'
-import { copilotAgents, copilotModel, parseModels, AGENT_BUILTIN_TOOLS, AGENT_EXCLUDED_TOOLS, MODELS_ENV, type CopilotAgentsOptions } from '../hooks/copilot/agents'
-import { knownTool, shellWrap, unknownToolText } from '../hooks/copilot/guard'
-import { startCopilot, PROVIDER_SECRETS } from '../hooks/copilot/extension'
-import { COPILOT_WORDS } from '../hooks/copilot/host'
-import type { CpChildSession, CpCreateSession, CpJoinOptions, CpSdk, CpSession, CpSessionEvent, CpSpawnedStdio, CpTool } from '../hooks/copilot/sdk'
+import type { Host, HostAgentStart } from '../engine/host'
+import type { AgentRunEnd } from '../engine/app/symcc'
+import { copilotAgents, copilotModel, parseModels, AGENT_BUILTIN_TOOLS, AGENT_EXCLUDED_TOOLS, MODELS_ENV, type CopilotAgentsOptions } from '../hosts/copilot/agents'
+import { knownTool, shellWrap, unknownToolText } from '../hosts/copilot/guard'
+import { startCopilot, PROVIDER_SECRETS } from '../hosts/copilot/extension'
+import { COPILOT_WORDS } from '../hosts/copilot/host'
+import type { CpChildSession, CpCreateSession, CpJoinOptions, CpSdk, CpSession, CpSessionEvent, CpSpawnedStdio, CpTool } from '../hosts/copilot/sdk'
 
 const ROOT = '/repo'
 const WT = `${ROOT}/.symcc/worktrees/T-1`

@@ -27,7 +27,7 @@ main was moved by hand during the turn. There is one time limit per turn.
 
 Every way into a merge joins the same line: `finishTry`/`finishWork`, approve
 (`mergeFinished`/`mergeWork`), running the tests again by hand, `retryFileWaits` → `mergeWaiting`, and
-`restartCheckers` → `checkerStepAgain` (which starts the checker again before the line). The checker (`afterChecker`, hooks/app/workers.ts) is done
+`restartCheckers` → `checkerStepAgain` (which starts the checker again before the line). The checker (`afterChecker`, engine/app/workers.ts) is done
 before the task joins; there is no second trip through the line after it.
 
 ## The line
@@ -35,7 +35,7 @@ before the task joins; there is no second trip through the line after it.
 - Kept in `<board folder>/merge-line.json` (`MERGE_LINE_FILE`): a list of entries, oldest first.
   Each entry has the task id, a key for that one go, the session, when it joined, and `at` (the last
   time its copy of the plugin said it is alive).
-- `inMergeLine` (hooks/app/merge-line.ts) joins the back of the line, waits until it is at the front,
+- `inMergeLine` (engine/app/merge-line.ts) joins the back of the line, waits until it is at the front,
   runs the turn, and leaves however the turn ends. `checkAndMerge` runs its whole turn
   (`upToDateTestMove`: catch-up, tests, move) through it.
 - Changes to the file are made under the board lock, so two sessions never lose each other's change.

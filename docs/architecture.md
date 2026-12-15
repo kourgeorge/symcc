@@ -4,26 +4,28 @@ For people who change symcc itself: where the code is, the line between the engi
 
 ## For developers: where the code is
 
+The engine is in [`engine/`](../engine/) and each client in its own folder under [`hosts/`](../hosts/). `hooks/` holds only what Claude Code's loader needs there: `hooks.json` and `register.tsx`.
+
 | File or folder | What's in it |
 |---|---|
 | [`hooks/register.tsx`](../hooks/register.tsx) | Only the wiring: the `on(...)` calls that hand Claude Code events to the modules below |
-| [`hooks/core/`](../hooks/core/) | The board as plain data (`board-file.ts`, `task.ts`, `review.ts`, `banner.ts`, `scouts.ts`, ...). No Claude Code calls, so it's easy to test |
-| [`hooks/board.ts`](../hooks/board.ts) | A barrel: it only re-exports `hooks/core/*`, so tests and other files import from one place |
-| [`hooks/app/`](../hooks/app/) | What symcc does, with no Claude Code in it (it talks to the host through `Host` in [`hooks/host.ts`](../hooks/host.ts)): the lead's tools (`tools.ts`; its change and drop tools are in `change-tool.ts`, the retry, ask, pause, resume, reject and run-now tools in `task-tools.ts`, the input readers in `tool-args.ts`), workers (`workers.ts`), git (`git.ts`), worker folders (`worktree.ts`), review and merge, scouts, roles (the built-in worker prompts they go in are in [`prompts/`](../prompts/)). Finding the project folder and worker folders is in `project-root.ts`, storing the board in `store.ts`. Shared state is the `S` object in `state.ts`; the entry points are in `symcc.ts` |
-| [`hooks/claude/`](../hooks/claude/) | The Claude Code adapter: the `Host` made from Claude Code's `$` (`host.ts`), the tool registrations, the agent types and the panel atoms (`panel.ts`) |
-| [`hooks/claude/ui/`](../hooks/claude/ui/) | The panel pages and the part above the prompt (`list.tsx`, `task-page.tsx`, `scouts-page.tsx`, `settings.tsx`, `roles-page.tsx` (its Roles and Task types pages), ...) |
-| [`hooks/name.ts`](../hooks/name.ts) | Everything made from the plugin's name |
+| [`engine/core/`](../engine/core/) | The board as plain data (`board-file.ts`, `task.ts`, `review.ts`, `banner.ts`, `scouts.ts`, ...). No Claude Code calls, so it's easy to test |
+| [`engine/board.ts`](../engine/board.ts) | A barrel: it only re-exports `engine/core/*`, so tests and other files import from one place |
+| [`engine/app/`](../engine/app/) | What symcc does, with no Claude Code in it (it talks to the host through `Host` in [`engine/host.ts`](../engine/host.ts)): the lead's tools (`tools.ts`; its change and drop tools are in `change-tool.ts`, the retry, ask, pause, resume, reject and run-now tools in `task-tools.ts`, the input readers in `tool-args.ts`), workers (`workers.ts`), git (`git.ts`), worker folders (`worktree.ts`), review and merge, scouts, roles (the built-in worker prompts they go in are in [`prompts/`](../prompts/)). Finding the project folder and worker folders is in `project-root.ts`, storing the board in `store.ts`. Shared state is the `S` object in `state.ts`; the entry points are in `symcc.ts` |
+| [`hosts/claude/`](../hosts/claude/) | The Claude Code adapter: the `Host` made from Claude Code's `$` (`host.ts`), the tool registrations, the agent types and the panel atoms (`panel.ts`) |
+| [`hosts/claude/ui/`](../hosts/claude/ui/) | The panel pages and the part above the prompt (`list.tsx`, `task-page.tsx`, `scouts-page.tsx`, `settings.tsx`, `roles-page.tsx` (its Roles and Task types pages), ...) |
+| [`engine/name.ts`](../engine/name.ts) | Everything made from the plugin's name |
 | [`types/index.d.ts`](../types/index.d.ts) | The shapes of a task, a try, a scout |
 | [`tests/`](../tests/) | The tests: one file per area (the board logic, the panel, merging, scouts, stats, and so on) |
-| [`hosts/node/`](../hosts/node/) | symcc with no Claude Code: a `Host` made of plain Node/Bun calls (`host.ts`), the running of agents as `claude -p` processes (shared code in [`hooks/process/`](../hooks/process/): `agents.ts`, `claude-runner.ts`, `container-runner.ts` (the same command inside a podman or docker container, with the `container` setting), `record.ts`, `system.ts`; the Node version of the system calls is `system.ts` here), a tiny command line (`main.ts`), and an MCP server (`mcp.ts`, new in T-1679: the lead's tools over stdio for any MCP client). See "Running symcc without Claude Code" below |
-| [`hooks/opencode/`](../hooks/opencode/), [`opencode/`](../opencode/) | symcc in OpenCode 2.x: the plugin's setup and which copy runs the board (`plugin.ts`), its `Host` (`host.ts`), the edit guard (`guard.ts`), workers and scouts as OpenCode sessions (`agents.ts`), the lead (`lead.ts`), symcc's tools and slash commands (`tools.ts`), the view file for the TUI (`view.ts`), what the TUI draws (`board-view.ts`) and how (`tui.ts`), and the plugin entries OpenCode loads (`opencode/server.ts`, `opencode/tui.ts`). See [Using symcc in OpenCode](clients.md#using-symcc-in-opencode) |
+| [`hosts/node/`](../hosts/node/) | symcc with no Claude Code: a `Host` made of plain Node/Bun calls (`host.ts`), the running of agents as `claude -p` processes (shared code in [`engine/process/`](../engine/process/): `agents.ts`, `claude-runner.ts`, `container-runner.ts` (the same command inside a podman or docker container, with the `container` setting), `record.ts`, `system.ts`; the Node version of the system calls is `system.ts` here), a tiny command line (`main.ts`), and an MCP server (`mcp.ts`, new in T-1679: the lead's tools over stdio for any MCP client). See "Running symcc without Claude Code" below |
+| [`hosts/opencode/`](../hosts/opencode/), [`opencode/`](../opencode/) | symcc in OpenCode 2.x: the plugin's setup and which copy runs the board (`plugin.ts`), its `Host` (`host.ts`), the edit guard (`guard.ts`), workers and scouts as OpenCode sessions (`agents.ts`), the lead (`lead.ts`), symcc's tools and slash commands (`tools.ts`), the view file for the TUI (`view.ts`), what the TUI draws (engine code: [`engine/board-view.ts`](../engine/board-view.ts) and its `board-view-*.ts` parts) and how (`tui.ts`), and the plugin entries OpenCode loads (`opencode/server.ts`, `opencode/tui.ts`). See [Using symcc in OpenCode](clients.md#using-symcc-in-opencode) |
 
-**Where to add a new feature:** pure logic goes in `hooks/core/`; what symcc does goes in `hooks/app/`; Claude Code wiring goes in `hooks/claude/`; panel pages go in `hooks/claude/ui/`. `hooks/app/` and `hooks/core/` must not import `claude-code` or `node:` modules, or name Claude Code's tools: `sh tests/host-free.sh` (run by `sh scripts/typecheck.sh`) checks this.
+**Where to add a new feature:** pure logic goes in `engine/core/`; what symcc does goes in `engine/app/`; Claude Code wiring goes in `hosts/claude/`; panel pages go in `hosts/claude/ui/`. `engine/app/` and `engine/core/` must not import `claude-code` or `node:` modules, or name Claude Code's tools: `sh tests/host-free.sh` (run by `sh scripts/typecheck.sh`) checks this.
 
 **Two rules the loader needs:**
 
 - A function that takes `$` and is imported from another file must be a `function` declaration, not an arrow `const`.
-- Panel atoms (`read` / `update`) must be used in the file that declares them. From other files, use the `readX` / `updateX` helpers in `hooks/app/state.ts` (they reach the atoms in `hooks/claude/panel.ts` through the `Host`).
+- Panel atoms (`read` / `update`) must be used in the file that declares them. From other files, use the `readX` / `updateX` helpers in `engine/app/state.ts` (they reach the atoms in `hosts/claude/panel.ts` through the `Host`).
 
 ## Engine and clients
 
@@ -33,32 +35,32 @@ For people who change symcc's code. symcc is split into two sides: the **engine*
 
 | Side | What it is | Where it lives |
 |---|---|---|
-| Engine | Board logic, prompts, the entry functions, the `Host` interface, the process runner, and the screen helpers that need no host | `hooks/core/`, `hooks/app/`, `hooks/process/`, `hooks/host.ts`, `hooks/board.ts`, `hooks/name.ts`, `prompts/`, `kinds/`, `types/`, `hooks/opencode/board-view.ts`, and `hooks/engine.ts` |
-| Client (host adapter) | Code that knows one program: its tools, screens, hooks and plugin files | `hooks/claude/`, `hooks/register.tsx`, `hooks/opencode/` (except `board-view.ts`), `opencode/`, `hosts/node/`, `hosts/vscode/` (built into `editor/`; its `daemon.ts` is the editor-free entry), `hooks/copilot/` |
+| Engine | Board logic, prompts, the entry functions, the `Host` interface, the process runner, and the screen helpers that need no host | `engine/core/`, `engine/app/`, `engine/process/`, `engine/host.ts`, `engine/board.ts`, `engine/name.ts`, `prompts/`, `kinds/`, `types/`, `engine/board-view.ts` (and its `board-view-*.ts` parts), and `engine/engine.ts` |
+| Client (host adapter) | Code that knows one program: its tools, screens, hooks and plugin files | `hosts/claude/`, `hooks/register.tsx`, `hosts/opencode/`, `opencode/`, `hosts/node/`, `hosts/vscode/` (built into `editor/`; its `daemon.ts` is the editor-free entry), `hosts/copilot/` |
 
-`hooks/copilot/` is the GitHub Copilot CLI host (started in T-957, not usable yet): an extension that joins the Copilot session with symcc's lead tools and `/symcc` commands, shows the text board with `session.log`, and wakes the lead with `session.send`. Its file, command and timer parts are given in, so it imports no Node and is type-checked with the rest of `hooks/`; its tests are `tests/copilot-host.test.ts`. Agents, the edit guard, the band and the bundled `extension.mjs` come later.
+`hosts/copilot/` is the GitHub Copilot CLI host (started in T-957, not usable yet): an extension that joins the Copilot session with symcc's lead tools and `/symcc` commands, shows the text board with `session.log`, and wakes the lead with `session.send`. Its file, command and timer parts are given in, so it imports no Node and is type-checked with the engine; its tests are `tests/copilot-host.test.ts`. Agents, the edit guard, the band and the bundled `extension.mjs` come later.
 
 `hosts/node/mcp.ts` is one more client of the same engine: it serves the lead's tools (plus `guide` and `command`) over MCP on stdio, so any MCP client can be the lead; it never drives the board (T-1698): it only talks to a long-lived `main.ts serve` session that drives it and writes `lead-news.jsonl` (it opens its session with `follow: true`); see [Use symcc as an MCP server](clients.md#use-symcc-as-an-mcp-server).
 
-`hooks/opencode/board-view.ts` holds no OpenCode code, so it counts as engine, even though it sits in an OpenCode folder. Moving it is left for later (see "What is done and what is next").
+`engine/board-view.ts` and its parts are the text board's screen helpers. They hold no OpenCode code, so they are engine: OpenCode's TUI draws with them, and a later client can too.
 
 ### The rule
 
-- The engine never imports a host. No import of `hooks/claude/`, `hooks/opencode/` (the one exception is `board-view.ts`, which `hooks/engine.ts` may re-export), `hosts/node/`, `hosts/vscode/`, `hooks/register.tsx`, `claude-code`, OpenCode, a Node built-in or Bun. Comments that only name a host are fine. Only imports count.
-- Hosts reach the engine through `hooks/engine.ts` only. Their tests may still import engine files directly. The one exception is the extension's webview (`hosts/vscode/extension/`): it is built for the browser, and all of `hooks/engine.ts` would pull in Node code there.
+- The engine never imports a host. No import of anything in `hosts/` (`hosts/claude/`, `hosts/opencode/`, `hosts/node/`, `hosts/vscode/`, `hosts/copilot/`), `opencode/`, `hooks/register.tsx`, `claude-code`, OpenCode, a Node built-in or Bun. Comments that only name a host are fine. Only imports count.
+- Hosts reach the engine through `engine/engine.ts` only. Their tests may still import engine files directly. The one exception is the extension's webview (`hosts/vscode/extension/`): it is built for the browser, and all of `engine/engine.ts` would pull in Node code there.
 
-### hooks/engine.ts
+### engine/engine.ts
 
-`hooks/engine.ts` is a list: it only re-exports names, it holds no code. It lists every engine name the hosts' code (not their tests) imports, from all the client folders in the table above. Every host imports the engine from it. When a host needs a new engine name, add it here; the type check fails until you do.
+`engine/engine.ts` is a list: it only re-exports names, it holds no code. It lists every engine name the hosts' code (not their tests) imports, from all the client folders in the table above. Every host imports the engine from it. When a host needs a new engine name, add it here; the type check fails until you do.
 
-Each name is listed from the file the hosts import it from. A few names reach the hosts through two files, because one file passes the other's names on (`hooks/board.ts` passes on most of `hooks/core/`); those are listed once, from the file that declares them.
+Each name is listed from the file the hosts import it from. A few names reach the hosts through two files, because one file passes the other's names on (`engine/board.ts` passes on most of `engine/core/`); those are listed once, from the file that declares them.
 
 ### The checks
 
 - `.github/workflows/windows.yml` (GitHub Actions, real Windows with Git for Windows 2.56.1 x64) runs `scripts/windows-check.ts`: symcc must find and run Git's mkdir, mv, sh and rm through `git --exec-path` when it names `ucrt64`. `scripts/windows-board-check.ts` (same job) then runs real board work (init, add, settings, board) through the Node host, whose `run` goes through `withWindowsTools` like OpenCode's, and checks `board.json`, that `board.lock` is gone and that no `*.tmp` is left in `.symcc/`.
-- `tests/host-free.sh` (run by `sh scripts/typecheck.sh`) fails when the engine imports a host, and when a host file (not a test, not the extension's webview) imports an engine file directly instead of `hooks/engine.ts`. It prints the file, the line and the fix.
-- `tests/engine-names.mjs` (run by `tests/host-free.sh`) notes the names in `hooks/engine.ts` that no host imports any more. A note never fails the tests; it fails only when `hooks/engine.ts` holds something other than re-exports. `tests/engine-drift.sh` checks it.
-- `tests/engine.test.ts` checks that each name in `hooks/engine.ts` is the same value as in its source file.
+- `tests/host-free.sh` (run by `sh scripts/typecheck.sh`) fails when the engine imports a host, and when a host file (not a test, not the extension's webview) imports an engine file directly instead of `engine/engine.ts`. It prints the file, the line and the fix.
+- `tests/engine-names.mjs` (run by `tests/host-free.sh`) notes the names in `engine/engine.ts` that no host imports any more. A note never fails the tests; it fails only when `engine/engine.ts` holds something other than re-exports. `tests/engine-drift.sh` checks it.
+- `tests/engine.test.ts` checks that each name in `engine/engine.ts` is the same value as in its source file.
 
 Run the first one alone with `sh tests/host-free.sh`.
 
@@ -125,205 +127,201 @@ Either way, write the line it prints into the record. How to release a raised nu
 
 ### What is done and what is next
 
-Done now (no code moves, nothing the owner sees changes): the `host-free` check also covers `hooks/process/`, `board-view.ts` and `hooks/engine.ts`, and `hooks/engine.ts` exists as a list of every engine name the hosts use. Each host imports the engine only through `hooks/engine.ts` (S4), and `tests/host-free.sh` fails when a host file imports an engine file directly (S5).
-
-Next, for when the separate app is built:
-
-- Move the screen helpers out of `hooks/opencode/` (S1 in the note).
+Done now (no code moves, nothing the owner sees changes): the `host-free` check also covers `engine/process/`, `board-view.ts` and `engine/engine.ts`, and `engine/engine.ts` exists as a list of every engine name the hosts use. Each host imports the engine only through `engine/engine.ts` (S4), and `tests/host-free.sh` fails when a host file imports an engine file directly (S5). The engine has its own folder, `engine/`, and every client is under `hosts/` (T-1701), with the screen helpers (`board-view.ts`) moved out of the OpenCode folder (S1 in the note).
 
 ### The export list
 
-This is the list in `hooks/engine.ts`, by the file each name comes from (paths are relative to the project folder; `hooks/app/ask` means `hooks/app/ask.ts`). A name marked `type` is a type only.
+This is the list in `engine/engine.ts`, by the file each name comes from (paths are relative to the project folder; `engine/app/ask` means `engine/app/ask.ts`). A name marked `type` is a type only.
 
-**`hooks/app/answer`**: `ANSWER_COMMAND`, `answerCommand`, `answerTask`
+**`engine/app/answer`**: `ANSWER_COMMAND`, `answerCommand`, `answerTask`
 
-**`hooks/app/approve`**: `mergeOutcome`
+**`engine/app/approve`**: `mergeOutcome`
 
-**`hooks/app/ask`**: `type AgentKindOf`, `ASK_TOOL_DEF`, `hookFailed`, `inOwnFolder`, `listedKind`, `readAllowed`
+**`engine/app/ask`**: `type AgentKindOf`, `ASK_TOOL_DEF`, `hookFailed`, `inOwnFolder`, `listedKind`, `readAllowed`
 
-**`hooks/app/board-mode`**: `setBoardMode`, `stopForQuit`
+**`engine/app/board-mode`**: `setBoardMode`, `stopForQuit`
 
-**`hooks/app/branches`**: `taskBranchFacts`
+**`engine/app/branches`**: `taskBranchFacts`
 
-**`hooks/app/changes`**: `changedFiles`, `folderDiff`, `mergedChanges`, `mergedDiff`
+**`engine/app/changes`**: `changedFiles`, `folderDiff`, `mergedChanges`, `mergedDiff`
 
-**`hooks/app/dam`**: `damOwnerPrompt`
+**`engine/app/dam`**: `damOwnerPrompt`
 
-**`hooks/app/evidence`**: `logsWritten`
+**`engine/app/evidence`**: `logsWritten`
 
-**`hooks/app/git`**: `git`, `projectNames`, `recheckGit`, `setupGit`, `workspaceNow`
+**`engine/app/git`**: `git`, `projectNames`, `recheckGit`, `setupGit`, `workspaceNow`
 
-**`hooks/app/kinds`**: `changeKind`, `kindDraftOf`, `kindLists`, `kindView`, `loadKinds`, `newKindFile`, `saveKindDraft`
+**`engine/app/kinds`**: `changeKind`, `kindDraftOf`, `kindLists`, `kindView`, `loadKinds`, `newKindFile`, `saveKindDraft`
 
-**`hooks/app/lead`**: `driveHere`, `publish`
+**`engine/app/lead`**: `driveHere`, `publish`
 
-**`hooks/app/lead-news`**: `leadNewsSince`, `leadNewsWritten`, `onLeadNews`
+**`engine/app/lead-news`**: `leadNewsSince`, `leadNewsWritten`, `onLeadNews`
 
 T-1680: each update built for the lead goes to every onLeadNews listener in memory, in order, and is appended to .symcc/lead-news.jsonl with an increasing id; leadNewsSince catches up after a restart or a late start. Delivery to the lead itself is unchanged.
 
-**`hooks/app/limits`**: `everyMs`, `type TurnEnd`
+**`engine/app/limits`**: `everyMs`, `type TurnEnd`
 
-**`hooks/app/logo`**: `logoNow`, `noteLogoWidth`
+**`engine/app/logo`**: `logoNow`, `noteLogoWidth`
 
-**`hooks/app/open`**: `openPane`, `paneArgs`, `type PaneTab`, `resetPane`
+**`engine/app/open`**: `openPane`, `paneArgs`, `type PaneTab`, `resetPane`
 
-**`hooks/app/org-mem`**: `deleteOrgMem`, `orgMemNow`, `orgMemView`, `resetOrgMemView`
+**`engine/app/org-mem`**: `deleteOrgMem`, `orgMemNow`, `orgMemView`, `resetOrgMemView`
 
-**`hooks/app/plan`**: `seePlan`
+**`engine/app/plan`**: `seePlan`
 
-**`hooks/app/project-root`**: `findRoot`, `isAbsolute`, `isWorkerFolder`, `normalPath`, `projectRoot`
+**`engine/app/project-root`**: `findRoot`, `isAbsolute`, `isWorkerFolder`, `normalPath`, `projectRoot`
 
-**`hooks/app/projects`**: `addProject`
+**`engine/app/projects`**: `addProject`
 
-**`hooks/app/questions`**: `answerOnBoard`, `boardAnswered`, `popupCall`
+**`engine/app/questions`**: `answerOnBoard`, `boardAnswered`, `popupCall`
 
-**`hooks/app/roles`**: `changeRole`, `loadRoles`, `newRoleFile`, `type RoleDraft`, `roleDraftOf`, `roleFileDay`, `roleLists`, `roleView`, `saveRoleDraft`
+**`engine/app/roles`**: `changeRole`, `loadRoles`, `newRoleFile`, `type RoleDraft`, `roleDraftOf`, `roleFileDay`, `roleLists`, `roleView`, `saveRoleDraft`
 
-**`hooks/app/scout-edit`**: `cancelScoutEdit`, `cycleScoutFindings`, `editScout`, `newScout`, `saveScout`
+**`engine/app/scout-edit`**: `cancelScoutEdit`, `cycleScoutFindings`, `editScout`, `newScout`, `saveScout`
 
-**`hooks/app/scouts`**: `loadScoutResults`, `loadScoutRunHistory`, `readScoutRunReport`, `runScoutNow`, `scoutPlace`, `scoutPlaceValue`, `setScoutPaused`
+**`engine/app/scouts`**: `loadScoutResults`, `loadScoutRunHistory`, `readScoutRunReport`, `runScoutNow`, `scoutPlace`, `scoutPlaceValue`, `setScoutPaused`
 
-**`hooks/app/search-parts`**: `loadSearchParts`, `searchMore`
+**`engine/app/search-parts`**: `loadSearchParts`, `searchMore`
 
-**`hooks/app/session-start`**: `refreshFresh`
+**`engine/app/session-start`**: `refreshFresh`
 
-**`hooks/app/settings-save`**: `ownerSettings`, `saveSettings`
+**`engine/app/settings-save`**: `ownerSettings`, `saveSettings`
 
-**`hooks/app/starts`**: `drainStarts`, `leadTurn`, `StartCancelled`, `starterEnded`
+**`engine/app/starts`**: `drainStarts`, `leadTurn`, `StartCancelled`, `starterEnded`
 
-**`hooks/app/state`**: `approving`, `changesCache`, `checkerRuns`, `finishing`, `onHere`, `openDays`, `type PaneView`, `queuedWorkers`, `S`, `saveProblem`, `scoutRuns`, `scoutState`, `starting`, `toolName`, `useName`, `type Worker`, `workers`
+**`engine/app/state`**: `approving`, `changesCache`, `checkerRuns`, `finishing`, `onHere`, `openDays`, `type PaneView`, `queuedWorkers`, `S`, `saveProblem`, `scoutRuns`, `scoutState`, `starting`, `toolName`, `useName`, `type Worker`, `workers`
 
-**`hooks/app/store`**: `load`, `path`, `safeWrite`, `startingText`, `taskWithParts`
+**`engine/app/store`**: `load`, `path`, `safeWrite`, `startingText`, `taskWithParts`
 
-**`hooks/app/symcc`**: `agentFinished`, `type AgentRunEnd`, `BOARD_OPENED`, `type CommandAnswer`, `COMMANDS`, `guardStart`, `isSymccTool`, `leadGuideText`, `leadUpdate`, `otherToolDone`, `ownerTyped`, `runCommand`, `sessionCleared`, `sessionEnd`, `sessionStart`, `sessionStarting`, `toolCall`, `toolCallFailed`, `toolCheck`, `toolCheckFailed`
+**`engine/app/symcc`**: `agentFinished`, `type AgentRunEnd`, `BOARD_OPENED`, `type CommandAnswer`, `COMMANDS`, `guardStart`, `isSymccTool`, `leadGuideText`, `leadUpdate`, `otherToolDone`, `ownerTyped`, `runCommand`, `sessionCleared`, `sessionEnd`, `sessionStart`, `sessionStarting`, `toolCall`, `toolCallFailed`, `toolCheck`, `toolCheckFailed`
 
-**`hooks/app/tell`**: `brief`, `isOwnUpdate`, `meanwhileForPrompt`, `noteForLead`, `tellLead`
+**`engine/app/tell`**: `brief`, `isOwnUpdate`, `meanwhileForPrompt`, `noteForLead`, `tellLead`
 
-**`hooks/app/test-sets`**: `closeTestSetPage`, `deleteOpenTestSet`, `openTestSet`, `resetTestSetsView`, `saveRawTestSets`, `saveTestSetPage`, `startNewTestSet`, `startRawTestSets`, `testSetsView`
+**`engine/app/test-sets`**: `closeTestSetPage`, `deleteOpenTestSet`, `openTestSet`, `resetTestSetsView`, `saveRawTestSets`, `saveTestSetPage`, `startNewTestSet`, `startRawTestSets`, `testSetsView`
 
-**`hooks/app/tools`**: `runTool`, `TOOLS`
+**`engine/app/tools`**: `runTool`, `TOOLS`
 
-**`hooks/app/voice`**: `playBoardSound`
+**`engine/app/voice`**: `playBoardSound`
 
-**`hooks/app/workers`**: `agentOnBoard`, `mergingNow`, `pump`
+**`engine/app/workers`**: `agentOnBoard`, `mergingNow`, `pump`
 
-**`hooks/app/worktree`**: `PLAIN_MARKER`, `removeWorktree`
+**`engine/app/worktree`**: `PLAIN_MARKER`, `removeWorktree`
 
-**`hooks/board`**: `ALL_CLEAR`, `answerChoices`, `answerText`, `archivedNote`, `archivedOf`, `askedForYou`, `BACKLOG_SHOWN`, `backlogMoreLabel`, `BAND_INDENT`, `bandBrand`, `bandClosedHint`, `bandFronts`, `type BandItem`, `bandItems`, `bandNote`, `bandSummary`, `type BandSummaryView`, `bandWhere`, `bannerCounts`, `bannerLines`, `bannerRule`, `type BannerTone`, `bestNotify`, `type Board`, `type BoardPage`, `type BoardTask`, `boxHint`, `canMarkMerged`, `canPickRole`, `canPickWorkflow`, `cantPlayNotify`, `type ChangeSize`, `checkerOn`, `choiceLines`, `containerOf`, `copyToast`, `cutDiff`, `type DefEditField`, `defEditFields`, `type DetailRow`, `detailRows`, `DIFF_COLOR`, `DIFF_LINES`, `type DiffFile`, `diffKeys`, `diffKinds`, `DRIVE_HERE_LABEL`, `driveNoticeParts`, `driveWarning`, `editTestSets`, `emptyBoard`, `everyMinutesOf`, `everyText`, `failAsks`, `failNext`, `fieldEditText`, `fileWaitText`, `find`, `FINDINGS_PICKS`, `findingsDefaultLine`, `findingsLine`, `findKind`, `findRole`, `fitRow`, `fmtTotal`, `foldedRow`, `folderName`, `footerRule`, `gitNotice`, `groupHint`, `groupLabel`, `groupSettings`, `groupSummaryParts`, `hintLines`, `intoOf`, `isAnswered`, `isCheckerRole`, `isFinished`, `isNothing`, `isScoutRunReport`, `isSettingPage`, `isTimelineKind`, `type KeyHint`, `type KindDef`, `kindMark`, `kindOf`, `kindsKeys`, `kindTag`, `LEAD_STALE_MS`, `LIST_TONE`, `listKeys`, `liveFinishedLanes`, `liveIdleLine`, `type LiveView`, `localOffset`, `mergeKinds`, `mergeRoles`, `MODE_MEANING`, `MODE_NAME`, `modeButton`, `modeLabel`, `modeOf`, `needsYou`, `NEW_KIND_TEMPLATE`, `NEW_ROLE_TEMPLATE`, `NEW_SCOUT_EVERY`, `newestFirst`, `nextFindings`, `nextMode`, `notSetUpAnswer`, `offStatusLine`, `offStatusParts`, `onDemand`, `openAfter`, `outOfScope`, `type OwnerQuestion`, `ownersTurn`, `packRows`, `panelSections`, `parseBoard`, `parseCommand`, `parseLead`, `parseScoutRuns`, `parseSettingsCommand`, `parseSettingValue`, `parseTestSetId`, `pickHint`, `planBandText`, `projectsWithoutTests`, `projectTestsList`, `promptsOfRole`, `questionsLabel`, `replaceTestSets`, `ROLE_PLACEHOLDERS`, `ROLE_PROMPTS`, `ROLE_SLOT`, `roleChoices`, `roleEditKeys`, `roleKeys`, `roleOf`, `rolePromptKeys`, `type RolePromptKind`, `rolesKeys`, `rowCell`, `rowExtra`, `rowMark`, `rowStates`, `rowTitle`, `safeScoutFile`, `SCOUT_FILE_NAME`, `type ScoutEditField`, `scoutEditKeys`, `scoutFile`, `scoutFileNameError`, `scoutFindingsOf`, `scoutHowTo`, `scoutKeys`, `scoutLastRunProblem`, `scoutListKeys`, `type ScoutListRow`, `scoutListRows`, `scoutOutcomeTone`, `scoutProjectNames`, `scoutProjectsHint`, `scoutProjectsLine`, `scoutRow`, `scoutRunLine`, `scoutRunsFile`, `scoutRunTasks`, `SEARCH_WORDS`, `searchBoxHint`, `searchLine`, `searchTasks`, `SECTION_LABEL`, `sessionNote`, `setsCountText`, `setsOfScope`, `SETTING_GROUPS`, `SETTING_NAMES`, `settingChoices`, `settingDots`, `type SettingInfo`, `settingInfo`, `type SettingName`, `type SettingPage`, `settingRowRoom`, `settingRowText`, `settingRowValue`, `SETTINGS`, `settingsHelpOf`, `settingShown`, `type SettingsInput`, `settingsKeys`, `settingsRuleWidth`, `settingValue`, `shownStatus`, `showsAnswer`, `showsDriveButton`, `showsHeader`, `sizeText`, `sortScouts`, `stateText`, `STATUS_WORD`, `statusCell`, `statusLine`, `statusMark`, `statusRoom`, `statusWordOf`, `sumRuns`, `type TaskAction`, `type TaskActionId`, `taskActions`, `taskAsks`, `taskCopyText`, `taskKeys`, `taskReports`, `type TestSetEdit`, `testSetFieldRefusal`, `testSetsRawText`, `testSetsShort`, `TIMELINE_KINDS`, `TITLE_ROOM`, `updateNoticeParts`, `versionMark`, `viewAsBoard`, `WAITS_FOR`, `whyFailed`, `workflowOf`, `YOUR_EDITS`
+**`engine/board`**: `ALL_CLEAR`, `answerChoices`, `answerText`, `archivedNote`, `archivedOf`, `askedForYou`, `BACKLOG_SHOWN`, `backlogMoreLabel`, `BAND_INDENT`, `bandBrand`, `bandClosedHint`, `bandFronts`, `type BandItem`, `bandItems`, `bandNote`, `bandSummary`, `type BandSummaryView`, `bandWhere`, `bannerCounts`, `bannerLines`, `bannerRule`, `type BannerTone`, `bestNotify`, `type Board`, `type BoardPage`, `type BoardTask`, `boxHint`, `canMarkMerged`, `canPickRole`, `canPickWorkflow`, `cantPlayNotify`, `type ChangeSize`, `checkerOn`, `choiceLines`, `containerOf`, `copyToast`, `cutDiff`, `type DefEditField`, `defEditFields`, `type DetailRow`, `detailRows`, `DIFF_COLOR`, `DIFF_LINES`, `type DiffFile`, `diffKeys`, `diffKinds`, `DRIVE_HERE_LABEL`, `driveNoticeParts`, `driveWarning`, `editTestSets`, `emptyBoard`, `everyMinutesOf`, `everyText`, `failAsks`, `failNext`, `fieldEditText`, `fileWaitText`, `find`, `FINDINGS_PICKS`, `findingsDefaultLine`, `findingsLine`, `findKind`, `findRole`, `fitRow`, `fmtTotal`, `foldedRow`, `folderName`, `footerRule`, `gitNotice`, `groupHint`, `groupLabel`, `groupSettings`, `groupSummaryParts`, `hintLines`, `intoOf`, `isAnswered`, `isCheckerRole`, `isFinished`, `isNothing`, `isScoutRunReport`, `isSettingPage`, `isTimelineKind`, `type KeyHint`, `type KindDef`, `kindMark`, `kindOf`, `kindsKeys`, `kindTag`, `LEAD_STALE_MS`, `LIST_TONE`, `listKeys`, `liveFinishedLanes`, `liveIdleLine`, `type LiveView`, `localOffset`, `mergeKinds`, `mergeRoles`, `MODE_MEANING`, `MODE_NAME`, `modeButton`, `modeLabel`, `modeOf`, `needsYou`, `NEW_KIND_TEMPLATE`, `NEW_ROLE_TEMPLATE`, `NEW_SCOUT_EVERY`, `newestFirst`, `nextFindings`, `nextMode`, `notSetUpAnswer`, `offStatusLine`, `offStatusParts`, `onDemand`, `openAfter`, `outOfScope`, `type OwnerQuestion`, `ownersTurn`, `packRows`, `panelSections`, `parseBoard`, `parseCommand`, `parseLead`, `parseScoutRuns`, `parseSettingsCommand`, `parseSettingValue`, `parseTestSetId`, `pickHint`, `planBandText`, `projectsWithoutTests`, `projectTestsList`, `promptsOfRole`, `questionsLabel`, `replaceTestSets`, `ROLE_PLACEHOLDERS`, `ROLE_PROMPTS`, `ROLE_SLOT`, `roleChoices`, `roleEditKeys`, `roleKeys`, `roleOf`, `rolePromptKeys`, `type RolePromptKind`, `rolesKeys`, `rowCell`, `rowExtra`, `rowMark`, `rowStates`, `rowTitle`, `safeScoutFile`, `SCOUT_FILE_NAME`, `type ScoutEditField`, `scoutEditKeys`, `scoutFile`, `scoutFileNameError`, `scoutFindingsOf`, `scoutHowTo`, `scoutKeys`, `scoutLastRunProblem`, `scoutListKeys`, `type ScoutListRow`, `scoutListRows`, `scoutOutcomeTone`, `scoutProjectNames`, `scoutProjectsHint`, `scoutProjectsLine`, `scoutRow`, `scoutRunLine`, `scoutRunsFile`, `scoutRunTasks`, `SEARCH_WORDS`, `searchBoxHint`, `searchLine`, `searchTasks`, `SECTION_LABEL`, `sessionNote`, `setsCountText`, `setsOfScope`, `SETTING_GROUPS`, `SETTING_NAMES`, `settingChoices`, `settingDots`, `type SettingInfo`, `settingInfo`, `type SettingName`, `type SettingPage`, `settingRowRoom`, `settingRowText`, `settingRowValue`, `SETTINGS`, `settingsHelpOf`, `settingShown`, `type SettingsInput`, `settingsKeys`, `settingsRuleWidth`, `settingValue`, `shownStatus`, `showsAnswer`, `showsDriveButton`, `showsHeader`, `sizeText`, `sortScouts`, `stateText`, `STATUS_WORD`, `statusCell`, `statusLine`, `statusMark`, `statusRoom`, `statusWordOf`, `sumRuns`, `type TaskAction`, `type TaskActionId`, `taskActions`, `taskAsks`, `taskCopyText`, `taskKeys`, `taskReports`, `type TestSetEdit`, `testSetFieldRefusal`, `testSetsRawText`, `testSetsShort`, `TIMELINE_KINDS`, `TITLE_ROOM`, `updateNoticeParts`, `versionMark`, `viewAsBoard`, `WAITS_FOR`, `whyFailed`, `workflowOf`, `YOUR_EDITS`
 
-**`hooks/core/agents`**: `isOwnAgentName`, `isStarterName`
+**`engine/core/agents`**: `isOwnAgentName`, `isStarterName`
 
-**`hooks/core/ask`**: `ASK_TOOL`
+**`engine/core/ask`**: `ASK_TOOL`
 
-**`hooks/core/banner`**: `shortHome`
+**`engine/core/banner`**: `shortHome`
 
-**`hooks/core/board-file`**: `byRunOrder`, `hasMergedChanges`, `normId`
+**`engine/core/board-file`**: `byRunOrder`, `hasMergedChanges`, `normId`
 
-**`hooks/core/board-parts`**: `joinedText`, `PARTS_KEY`, `safePartsFile`, `viewMarks`, `viewStubFilled`, `viewTask`, `withViewParts`
+**`engine/core/board-parts`**: `joinedText`, `PARTS_KEY`, `safePartsFile`, `viewMarks`, `viewStubFilled`, `viewTask`, `withViewParts`
 
-**`hooks/core/days`**: `when`
+**`engine/core/days`**: `when`
 
-**`hooks/core/def-files`**: `type BrokenDef`, `brokenLabel`, `brokenNamed`, `defNamed`, `type DefSource`, `defSource`, `sourceLabel`
+**`engine/core/def-files`**: `type BrokenDef`, `brokenLabel`, `brokenNamed`, `defNamed`, `type DefSource`, `defSource`, `sourceLabel`
 
-**`hooks/core/def-table`**: `brokenTableRow`, `CODE_PICK_HINT`, `CODE_PICK_LABEL`, `CODE_PICKS`, `type CodePick`, `codePickOf`, `CURSOR_MARK`, `DEF_COL_HEADS`, `type DefCell`, `defCells`, `defCellTone`, `type DefCol`, `defLayout`, `defLineText`, `type DefRow`, `defsCountText`, `defWord`, `KIND_COLS`, `kindTableRow`, `newDefText`, `ROLE_COLS`, `roleTableRow`, `roleWritesLine`, `TABLE_GAP`, `TABLE_INDENT`, `WORKFLOW_HINT`, `workflowFixedText`
+**`engine/core/def-table`**: `brokenTableRow`, `CODE_PICK_HINT`, `CODE_PICK_LABEL`, `CODE_PICKS`, `type CodePick`, `codePickOf`, `CURSOR_MARK`, `DEF_COL_HEADS`, `type DefCell`, `defCells`, `defCellTone`, `type DefCol`, `defLayout`, `defLineText`, `type DefRow`, `defsCountText`, `defWord`, `KIND_COLS`, `kindTableRow`, `newDefText`, `ROLE_COLS`, `roleTableRow`, `roleWritesLine`, `TABLE_GAP`, `TABLE_INDENT`, `WORKFLOW_HINT`, `workflowFixedText`
 
-**`hooks/core/details`**: `type Seg`, `STATUS_MARK`, `wrapSegs`
+**`engine/core/details`**: `type Seg`, `STATUS_MARK`, `wrapSegs`
 
-**`hooks/core/driver-notice`**: `driverFacts`
+**`engine/core/driver-notice`**: `driverFacts`
 
-**`hooks/core/failure`**: `isUsageLimit`
+**`engine/core/failure`**: `isUsageLimit`
 
-**`hooks/core/live`**: `laneLines`, `laneRight`, `LIVE_AGENT_MARK`, `LIVE_IDLE`, `LIVE_RUN_MARK`, `LIVE_TABS`, `liveBold`, `liveColumns`, `liveIdle`, `liveIdleFacts`, `liveKeys`, `liveLabelSegs`, `type LiveLane`, `liveLanes`, `type LiveLayout`, `liveLayout`, `liveLegend`, `liveNeeds`, `liveNowSegs`, `type LiveStation`, `liveTaskLanes`, `liveTrains`, `tabRow`, `trainRows`
+**`engine/core/live`**: `laneLines`, `laneRight`, `LIVE_AGENT_MARK`, `LIVE_IDLE`, `LIVE_RUN_MARK`, `LIVE_TABS`, `liveBold`, `liveColumns`, `liveIdle`, `liveIdleFacts`, `liveKeys`, `liveLabelSegs`, `type LiveLane`, `liveLanes`, `type LiveLayout`, `liveLayout`, `liveLegend`, `liveNeeds`, `liveNowSegs`, `type LiveStation`, `liveTaskLanes`, `liveTrains`, `tabRow`, `trainRows`
 
-**`hooks/core/live-branches`**: `liveBranchBlocks`
+**`engine/core/live-branches`**: `liveBranchBlocks`
 
-**`hooks/core/live-orgmem`**: `liveOrgMem`
+**`engine/core/live-orgmem`**: `liveOrgMem`
 
-**`hooks/core/live-seg`**: `LIVE_INDENT`, `LIVE_SECTIONS`, `LIVE_TONE`, `liveHeading`, `liveIndented`, `liveInner`, `type LiveSeg`, `segText`
+**`engine/core/live-seg`**: `LIVE_INDENT`, `LIVE_SECTIONS`, `LIVE_TONE`, `liveHeading`, `liveIndented`, `liveInner`, `type LiveSeg`, `segText`
 
-**`hooks/core/live-today`**: `liveTodayLines`, `liveTodayRows`, `nextRange`, `TODAY_RANGES`, `todayHeading`, `type TodayRange`
+**`engine/core/live-today`**: `liveTodayLines`, `liveTodayRows`, `nextRange`, `TODAY_RANGES`, `todayHeading`, `type TodayRange`
 
-**`hooks/core/logo`**: `isDoubleClick`, `LOGO_FRAME_MS`, `type LogoFrame`, `singFrames`
+**`engine/core/logo`**: `isDoubleClick`, `LOGO_FRAME_MS`, `type LogoFrame`, `singFrames`
 
-**`hooks/core/org-mem`**: `ORG_MEM_EMPTY`, `ORG_MEM_MAX_LINES`, `ORG_MEM_SUBTITLE`, `ORG_MEM_TITLE`, `orgMemAbout`, `orgMemDeleteAsk`, `orgMemFile`, `orgMemFind`, `orgMemKeys`, `type OrgMemNote`, `orgMemNoteHead`, `orgMemNoteKey`, `orgMemOfTopic`, `orgMemPageCount`, `orgMemPageTitle`, `orgMemTopicCounts`, `orgMemTopicEmpty`
+**`engine/core/org-mem`**: `ORG_MEM_EMPTY`, `ORG_MEM_MAX_LINES`, `ORG_MEM_SUBTITLE`, `ORG_MEM_TITLE`, `orgMemAbout`, `orgMemDeleteAsk`, `orgMemFile`, `orgMemFind`, `orgMemKeys`, `type OrgMemNote`, `orgMemNoteHead`, `orgMemNoteKey`, `orgMemOfTopic`, `orgMemPageCount`, `orgMemPageTitle`, `orgMemTopicCounts`, `orgMemTopicEmpty`
 
-**`hooks/core/origin`**: `ORIGIN_MARK`
+**`engine/core/origin`**: `ORIGIN_MARK`
 
-**`hooks/core/page-header`**: `BACK_ARROW`, `backText`, `defActions`, `groupSegLines`, `type HeaderButton`, `headerRule`, `inGroups`, `ITEM_GAP`, `NAV_KEYS`, `navHint`, `navRow`, `packGroups`, `type PageFrom`, `PILL_COLOR`, `pillText`, `type Place`, `placeIn`, `roleButtons`, `scoutAbout`, `scoutButtons`, `scoutListNames`, `scoutStateGroups`, `sizeSegs`, `TASK_ID_COLOR`, `taskPlace`, `taskStateGroups`, `titleLines`, `whereLine`
+**`engine/core/page-header`**: `BACK_ARROW`, `backText`, `defActions`, `groupSegLines`, `type HeaderButton`, `headerRule`, `inGroups`, `ITEM_GAP`, `NAV_KEYS`, `navHint`, `navRow`, `packGroups`, `type PageFrom`, `PILL_COLOR`, `pillText`, `type Place`, `placeIn`, `roleButtons`, `scoutAbout`, `scoutButtons`, `scoutListNames`, `scoutStateGroups`, `sizeSegs`, `TASK_ID_COLOR`, `taskPlace`, `taskStateGroups`, `titleLines`, `whereLine`
 
-**`hooks/core/patch-files`**: `patchFiles`, `patchOddHeader`, `patchOddText`
+**`engine/core/patch-files`**: `patchFiles`, `patchOddHeader`, `patchOddText`
 
-**`hooks/core/path-guard`**: `type PathLookup`, `realPathOf`, `spawnFailedText`
+**`engine/core/path-guard`**: `type PathLookup`, `realPathOf`, `spawnFailedText`
 
-**`hooks/core/process-shared`**: `isMap`, `isString`, `processShared`
+**`engine/core/process-shared`**: `isMap`, `isString`, `processShared`
 
-**`hooks/core/prompts`**: `basePromptFor`, `SCOUT_BASE`, `WORKER_BASE`
+**`engine/core/prompts`**: `basePromptFor`, `SCOUT_BASE`, `WORKER_BASE`
 
-**`hooks/core/questions`**: `isOpenQuestion`
+**`engine/core/questions`**: `isOpenQuestion`
 
-**`hooks/core/role-changes`**: `CHANGED_HEADING`, `changeLines`, `changesOfRole`, `type RolePageFacts`, `roleStateGroups`
+**`engine/core/role-changes`**: `CHANGED_HEADING`, `changeLines`, `changesOfRole`, `type RolePageFacts`, `roleStateGroups`
 
-**`hooks/core/roles`**: `ROLE_TOOL_WORDS`, `type RoleDef`
+**`engine/core/roles`**: `ROLE_TOOL_WORDS`, `type RoleDef`
 
-**`hooks/core/run-now`**: `canRunNow`, `RUN_NOW_NO`, `RUN_NOW_YES`, `runNowQuestion`, `runNowWaits`
+**`engine/core/run-now`**: `canRunNow`, `RUN_NOW_NO`, `RUN_NOW_YES`, `runNowQuestion`, `runNowWaits`
 
-**`hooks/core/runs`**: `addTokens`, `billedTokens`, `cleanTokens`, `fmtCost`, `fmtDuration`, `fmtTokenKinds`, `fmtTokens`, `sumTokens`, `TOKEN_KINDS`, `tokenCount`
+**`engine/core/runs`**: `addTokens`, `billedTokens`, `cleanTokens`, `fmtCost`, `fmtDuration`, `fmtTokenKinds`, `fmtTokens`, `sumTokens`, `TOKEN_KINDS`, `tokenCount`
 
-**`hooks/core/scouts`**: `SCOUT_BOARD_TOOLS`, `SCOUT_LIST_TOOL`
+**`engine/core/scouts`**: `SCOUT_BOARD_TOOLS`, `SCOUT_LIST_TOOL`
 
-**`hooks/core/search-parts`**: `searchParts`
+**`engine/core/search-parts`**: `searchParts`
 
-**`hooks/core/setting-notes`**: `choiceNote`, `pickBoxParts`, `settingAbout`, `wrapWords`
+**`engine/core/setting-notes`**: `choiceNote`, `pickBoxParts`, `settingAbout`, `wrapWords`
 
-**`hooks/core/stats`**: `BILLED_FOOTNOTE`, `countingText`, `durOr`, `failedShown`, `type FailReason`, `type LeadCall`, `pctText`, `rangeSpan`, `rangeText`, `scoutResultsText`, `type SpreadRow`, `type Stage`, `type StatsData`, `type StatsGroup`, `type StatsRange`, `type StatsScout`, `type StatsTop`, `tokOr`, `unlinkedText`
+**`engine/core/stats`**: `BILLED_FOOTNOTE`, `countingText`, `durOr`, `failedShown`, `type FailReason`, `type LeadCall`, `pctText`, `rangeSpan`, `rangeText`, `scoutResultsText`, `type SpreadRow`, `type Stage`, `type StatsData`, `type StatsGroup`, `type StatsRange`, `type StatsScout`, `type StatsTop`, `tokOr`, `unlinkedText`
 
-**`hooks/core/stats-text`**: `failedCountsNote`, `statsDataOf`, `unreadText`
+**`engine/core/stats-text`**: `failedCountsNote`, `statsDataOf`, `unreadText`
 
-**`hooks/core/task-sections`**: `checkerReportOf`, `type ReportPick`, `resolveReport`, `runLines`, `type SectionLine`, `type TaskSection`, `taskSections`
+**`engine/core/task-sections`**: `checkerReportOf`, `type ReportPick`, `resolveReport`, `runLines`, `type SectionLine`, `type TaskSection`, `taskSections`
 
-**`hooks/core/test-sets-page`**: `deleteTestSetAsk`, `NEW_TEST_SET_TEXT`, `newTestSetId`, `NO_TEST_SETS_TEXT`, `RAW_TEST_SETS_TEXT`, `TEST_SET_FIELD_HELP`, `TEST_SET_FIELD_LABEL`, `TEST_SET_FIELDS`, `TEST_SETS_ABOUT`, `TEST_SETS_HEADS`, `TEST_SETS_TITLE`, `testSetCells`, `testSetCellTone`, `testSetCursorScope`, `type TestSetField`, `type TestSetGroup`, `testSetGroups`, `testSetId`, `testSetIds`, `testSetsCountText`, `testSetsKeys`, `testSetsLayout`
+**`engine/core/test-sets-page`**: `deleteTestSetAsk`, `NEW_TEST_SET_TEXT`, `newTestSetId`, `NO_TEST_SETS_TEXT`, `RAW_TEST_SETS_TEXT`, `TEST_SET_FIELD_HELP`, `TEST_SET_FIELD_LABEL`, `TEST_SET_FIELDS`, `TEST_SETS_ABOUT`, `TEST_SETS_HEADS`, `TEST_SETS_TITLE`, `testSetCells`, `testSetCellTone`, `testSetCursorScope`, `type TestSetField`, `type TestSetGroup`, `testSetGroups`, `testSetId`, `testSetIds`, `testSetsCountText`, `testSetsKeys`, `testSetsLayout`
 
-**`hooks/core/text`**: `jsonObj`, `plural`, `shellQuote`, `shQuote`
+**`engine/core/text`**: `jsonObj`, `plural`, `shellQuote`, `shQuote`
 
-**`hooks/core/timeline`**: `TIMELINE_COLOR`, `timelineEvent`, `timelineTime`
+**`engine/core/timeline`**: `TIMELINE_COLOR`, `timelineEvent`, `timelineTime`
 
-**`hooks/core/view-slim`**: `slimView`, `slimViewStep`, `trimNote`, `VIEW_MAX_CHARS`, `VIEW_TARGET_CHARS`
+**`engine/core/view-slim`**: `slimView`, `slimViewStep`, `trimNote`, `VIEW_MAX_CHARS`, `VIEW_TARGET_CHARS`
 
-**`hooks/core/width`**: `cutTitle`, `padWidth`, `textWidth`
+**`engine/core/width`**: `cutTitle`, `padWidth`, `textWidth`
 
-**`hooks/core/workflows`**: `WORKFLOW_NAMES`, `type WorkflowName`
+**`engine/core/workflows`**: `WORKFLOW_NAMES`, `type WorkflowName`
 
-**`hooks/host`**: `ALL_FEATURES`, `etimeArgv`, `type FileTouch`, `gitRepoRoot`, `holderFromPs`, `type Host`, `type HostAgent`, `type HostAgentKind`, `type HostAgentStart`, `type HostFeatures`, `type HostFileEntry`, `type HostFileStat`, `type HostLead`, `type HostProcess`, `type HostProcesses`, `type HostRunResult`, `type HostWords`, `type LeadSend`, `type LeadUsage`, `manifestVersion`, `noUi`, `type PanelValues`, `startFromEtime`, `SYMCC_WORDS`, `windowsToolMapper`, `withWindowsTools`
+**`engine/host`**: `ALL_FEATURES`, `etimeArgv`, `type FileTouch`, `gitRepoRoot`, `holderFromPs`, `type Host`, `type HostAgent`, `type HostAgentKind`, `type HostAgentStart`, `type HostFeatures`, `type HostFileEntry`, `type HostFileStat`, `type HostLead`, `type HostProcess`, `type HostProcesses`, `type HostRunResult`, `type HostWords`, `type LeadSend`, `type LeadUsage`, `manifestVersion`, `noUi`, `type PanelValues`, `startFromEtime`, `SYMCC_WORDS`, `windowsToolMapper`, `withWindowsTools`
 
-**`hooks/name`**: `cleanName`, `dataDir`, `DEFAULT_NAME`, `ICON`, `namesFor`
+**`engine/name`**: `cleanName`, `dataDir`, `DEFAULT_NAME`, `ICON`, `namesFor`
 
-**`hooks/opencode/board-view`**: `actionCommand`, `answerOptions`, `approveInProgress`, `type ApproveSent`, `approveSent`, `BACKLOG_MORE_ID`, `bandDraw`, `type BandHit`, `boardPageOf`, `branchIdTask`, `CHOICE_KEYS`, `type ChoiceKey`, `dayId`, `dayOfId`, `DEF_EDIT_BOXES`, `type DefDraft`, `defDraftOf`, `defPageId`, `draftChanges`, `draftError`, `EDIT_CANCEL_ID`, `EDIT_FIRST_BOX`, `EDIT_SAVE_ID`, `editBoxId`, `editOf`, `groupId`, `groupOf`, `GROUPS_OPEN`, `hasPage`, `LETTER_KEYS`, `type LetterKey`, `type Line`, `LIVE_OM_ALL_ID`, `liveNoteId`, `liveTopicId`, `moveCursor`, `NEW_OPEN_MS`, `newNameError`, `ORG_MEM_PAGE`, `orgMemIn`, `orgMemNoteOf`, `orgMemPageId`, `orgMemPageTopic`, `OWN_ANSWER`, `pagePlace`, `PANEL_MARK`, `PANEL_TABS`, `type PanelAction`, `type PanelChoice`, `type PanelDraw`, `type PanelGroup`, `type PanelHit`, `type PanelKey`, `panelKeys`, `panelLines`, `panelRoleChoices`, `type PanelTab`, `panelTaskActions`, `parseViewFile`, `removeAsk`, `reportPickId`, `reportPickOf`, `resetAsk`, `rolePromptId`, `type ScoutRuns`, `scoutRunsIn`, `settingGroupId`, `settingGroupOf`, `SETTINGS_OPEN`, `settingsPlace`, `SETUP_GIT_ASK`, `TASK_ACTION_COMMANDS`, `TEST_SETS_PAGE`, `VIEW_FILE`, `VIEW_RUNS_KEPT`, `type ViewChanges`, `type ViewDef`, `viewDefs`, `type ViewFile`, `viewFileText`
+**`engine/board-view`**: `actionCommand`, `answerOptions`, `approveInProgress`, `type ApproveSent`, `approveSent`, `BACKLOG_MORE_ID`, `bandDraw`, `type BandHit`, `boardPageOf`, `branchIdTask`, `CHOICE_KEYS`, `type ChoiceKey`, `dayId`, `dayOfId`, `DEF_EDIT_BOXES`, `type DefDraft`, `defDraftOf`, `defPageId`, `draftChanges`, `draftError`, `EDIT_CANCEL_ID`, `EDIT_FIRST_BOX`, `EDIT_SAVE_ID`, `editBoxId`, `editOf`, `groupId`, `groupOf`, `GROUPS_OPEN`, `hasPage`, `LETTER_KEYS`, `type LetterKey`, `type Line`, `LIVE_OM_ALL_ID`, `liveNoteId`, `liveTopicId`, `moveCursor`, `NEW_OPEN_MS`, `newNameError`, `ORG_MEM_PAGE`, `orgMemIn`, `orgMemNoteOf`, `orgMemPageId`, `orgMemPageTopic`, `OWN_ANSWER`, `pagePlace`, `PANEL_MARK`, `PANEL_TABS`, `type PanelAction`, `type PanelChoice`, `type PanelDraw`, `type PanelGroup`, `type PanelHit`, `type PanelKey`, `panelKeys`, `panelLines`, `panelRoleChoices`, `type PanelTab`, `panelTaskActions`, `parseViewFile`, `removeAsk`, `reportPickId`, `reportPickOf`, `resetAsk`, `rolePromptId`, `type ScoutRuns`, `scoutRunsIn`, `settingGroupId`, `settingGroupOf`, `SETTINGS_OPEN`, `settingsPlace`, `SETUP_GIT_ASK`, `TASK_ACTION_COMMANDS`, `TEST_SETS_PAGE`, `VIEW_FILE`, `VIEW_RUNS_KEPT`, `type ViewChanges`, `type ViewDef`, `viewDefs`, `type ViewFile`, `viewFileText`
 
-**`hooks/process/agents`**: `type AgentRunner`, `type ProcessAgents`, `processAgents`
+**`engine/process/agents`**: `type AgentRunner`, `type ProcessAgents`, `processAgents`
 
-**`hooks/process/claude-runner`**: `claudeRunner`
+**`engine/process/claude-runner`**: `claudeRunner`
 
-**`hooks/process/container-runner`**: `containerRunner`, `imageChecker`
+**`engine/process/container-runner`**: `containerRunner`, `imageChecker`
 
-**`hooks/process/record`**: `PROCESSES_FILE`
+**`engine/process/record`**: `PROCESSES_FILE`
 
-**`hooks/process/system`**: `type ProcessSystem`
+**`engine/process/system`**: `type ProcessSystem`
 
 **`types`**: `type SymccMode`, `type SymccScout`, `type SymccStatus`, `type SymccTask`, `type SymccTokens`, `type SymccView`
 
 ## Working on symcc
 
-- **Type-check:** `sh scripts/typecheck.sh` works from a clean checkout or VS Code/Cursor worktree with no Claude Code setup needed: it runs strict host-neutral checks via the committed `tsconfig.json`, plus `tests/host-free.sh` and `tests/editor-contract.sh`, using a pinned TypeScript cached via `bun` or `npm`. When Claude Code's generated types exist at `.claude-plugin/types/tsconfig.json`, it also runs `tsconfig.claude.json` to strictly type-check `hooks/claude/`, `hooks/register.tsx`, `types/claude.d.ts`, and `tests/`.
+- **Type-check:** `sh scripts/typecheck.sh` works from a clean checkout or VS Code/Cursor worktree with no Claude Code setup needed: it runs strict host-neutral checks via the committed `tsconfig.json`, plus `tests/host-free.sh` and `tests/editor-contract.sh`, using a pinned TypeScript cached via `bun` or `npm`. When Claude Code's generated types exist at `.claude-plugin/types/tsconfig.json`, it also runs `tsconfig.claude.json` to strictly type-check `hosts/claude/`, `hooks/register.tsx`, `types/claude.d.ts`, and `tests/`.
 - **Run the tests:** `claude plugin test .` from the project folder.
 - **Where tests live:** in `tests/`, one file per area (for example `board.test.ts` for the board logic and `pane.test.tsx` for the panel).
-- **Layout:** `hooks/core/` holds the logic you can test (plain data, no Claude Code calls). `hooks/app/` holds what symcc does, also with no Claude Code. `hooks/claude/` and `hooks/claude/ui/` do the wiring to Claude Code, and `hooks/register.tsx` only connects events. Put new logic in `hooks/core/` when you can. See the code map above.
+- **Layout:** `engine/core/` holds the logic you can test (plain data, no Claude Code calls). `engine/app/` holds what symcc does, also with no Claude Code. `hosts/claude/` and `hosts/claude/ui/` do the wiring to Claude Code, and `hooks/register.tsx` only connects events. Put new logic in `engine/core/` when you can. See the code map above.
 - **Test the Node host:** `sh scripts/test-node-host.sh` (bun test, not `claude plugin test`: it needs files and processes).
 - **Test the OpenCode plugin:** `sh scripts/test-opencode-host.sh` (bun test with a fake OpenCode context; OpenCode itself is not needed).
 - **Rebuild the SVG pictures:** the pictures are made by scripts, so don't edit them by hand. The steps are in [How to change the picture](#how-to-change-the-picture) below (for `architecture.svg`), in [`demo.md`](demo.md) (for `demo.svg`) and in [`editor-pictures.md`](editor-pictures.md) (for the `editor-*.svg` pictures of the VS Code and Cursor extension).
 
 ### Running symcc without Claude Code
 
-`hosts/node/` runs the same engine (`hooks/app/` and `hooks/core/`) from a plain command line, with each worker as its own `claude -p` process. It has no board panel, no band and no plan mode. It is a small test of the idea, not a full client. Each command is one session:
+`hosts/node/` runs the same engine (`engine/app/` and `engine/core/`) from a plain command line, with each worker as its own `claude -p` process. It has no board panel, no band and no plan mode. It is a small test of the idea, not a full client. Each command is one session:
 
 ```
 bun hosts/node/main.ts --root <project> tool settings '{"test_sets":[{"name":"always","commands":["npm test"]}]}'
@@ -333,7 +331,7 @@ bun hosts/node/main.ts --root <project> board
 bun hosts/node/main.ts --root <project> cmd symcc-settings mode review    # any slash command
 ```
 
-What the lead would be told is printed after each answer, under `[lead]`. A worker's file list is handed to `claude -p` as its own permission rules (`--permission-mode dontAsk`, with `Edit(...)` and `Write(...)` rules for the task's files, and git writes denied). There is no symcc hook guard there, so those rules are the only check on git. They come from the same deny list as the hook guard (`hooks/core/git-guard.ts`): a worker may run any git that only changes its own branch, index and files (commit, any merge, cherry-pick, revert, restore, reset, add, rm, clean, bisect, rebase of its own branch, fetch...), while `checkout`, `switch`, `branch`, `rebase`, `reset`, `update-ref`, `symbolic-ref`, `cherry-pick`, `revert`, `restore`, `tag`, `push`, `pull` and `fetch` naming main or master (`WORKER_NODE`; also `checkout main -- <file>` and `--source main`, because a rule that matches how a command starts can't tell them apart), a forced, deleting or mirror push, stash, config and worktree are refused; a checker or scout may not change git at all. Claude Code's rules match the start of a command, not the folder it acts on, so every git call that starts with an option (`git -C <dir> ...`, `git --git-dir=...`, `git -c ...`) is refused, as are `env git`, `xargs git` and the like. Reading with git (`status`, `diff`, `log`, `show`, `blame`, `grep`) still works. A command that hides git inside another program (`sh -c "git push"`, a script) is not caught by these rules. The scope check at merge time still stands behind it. A `claude -p` worker has no `ask_owner` tool, and it can't be sent messages while it runs: to stop it, its process is ended. Every running worker, scout or checker process is written to `.symcc/processes.json` (its pid, task, folder and start time) and removed when it ends; on a fresh start symcc stops the ones an earlier run left alive and clears the rest.
+What the lead would be told is printed after each answer, under `[lead]`. A worker's file list is handed to `claude -p` as its own permission rules (`--permission-mode dontAsk`, with `Edit(...)` and `Write(...)` rules for the task's files, and git writes denied). There is no symcc hook guard there, so those rules are the only check on git. They come from the same deny list as the hook guard (`engine/core/git-guard.ts`): a worker may run any git that only changes its own branch, index and files (commit, any merge, cherry-pick, revert, restore, reset, add, rm, clean, bisect, rebase of its own branch, fetch...), while `checkout`, `switch`, `branch`, `rebase`, `reset`, `update-ref`, `symbolic-ref`, `cherry-pick`, `revert`, `restore`, `tag`, `push`, `pull` and `fetch` naming main or master (`WORKER_NODE`; also `checkout main -- <file>` and `--source main`, because a rule that matches how a command starts can't tell them apart), a forced, deleting or mirror push, stash, config and worktree are refused; a checker or scout may not change git at all. Claude Code's rules match the start of a command, not the folder it acts on, so every git call that starts with an option (`git -C <dir> ...`, `git --git-dir=...`, `git -c ...`) is refused, as are `env git`, `xargs git` and the like. Reading with git (`status`, `diff`, `log`, `show`, `blame`, `grep`) still works. A command that hides git inside another program (`sh -c "git push"`, a script) is not caught by these rules. The scope check at merge time still stands behind it. A `claude -p` worker has no `ask_owner` tool, and it can't be sent messages while it runs: to stop it, its process is ended. Every running worker, scout or checker process is written to `.symcc/processes.json` (its pid, task, folder and start time) and removed when it ends; on a fresh start symcc stops the ones an earlier run left alive and clears the rest.
 
 ## Renaming the plugin
 
@@ -343,9 +341,9 @@ the agent types (`<name>:worker`, `<name>:scout`), the tool names (`mcp__<name>_
 slash commands (`/<name>`, `/<name>-mode`, `/<name>-help`, ...) and all the text on the board.
 To rename it:
 
-1. Change `"name"` in `.claude-plugin/plugin.json`, and `DEFAULT_NAME` in `hooks/name.ts`.
+1. Change `"name"` in `.claude-plugin/plugin.json`, and `DEFAULT_NAME` in `engine/name.ts`.
 2. Change the name in the `atom({ plugin: ... })` lines near the top of
-   `hooks/claude/panel.ts` (`opened`, `tab`, `scout`, `view`) and under `PluginState` in `types/claude.d.ts`. Claude Code reads
+   `hosts/claude/panel.ts` (`opened`, `tab`, `scout`, `view`) and under `PluginState` in `types/claude.d.ts`. Claude Code reads
    which values a plugin keeps before it runs, so these must be written out as text.
 3. Move the old data folder in each project, e.g. `mv .symcc .crew`. Nothing is moved for
    you, and nothing tells you: until you move it, the plugin starts a new, empty board.
@@ -363,7 +361,7 @@ With no files in `docs/blog/`, there is no Blog link and no blog pages.
 
 ## Workflows
 
-A workflow is how a task runs from work to its end. They are a fixed registry in `hooks/core/workflows.ts`: `code`, `investigation` and `errand`. Each entry lists its steps and has a one-line `summary` and traits (`end`, `writesOutside`, `needsProject`). Engine code asks a trait (`workflowOf(task).end`, `hasCheckStep(w)`), never a workflow's name. Each task type (kind) names its workflow with a `workflow:` line; the task saves it when its kind is set. To add a fourth workflow: add its name to `WorkflowName`, one entry to `WORKFLOWS` (with a `summary`), and the prompt texts its agent steps name. The lead text, the kinds tool and its error text list the names from the registry, so they need no change.
+A workflow is how a task runs from work to its end. They are a fixed registry in `engine/core/workflows.ts`: `code`, `investigation` and `errand`. Each entry lists its steps and has a one-line `summary` and traits (`end`, `writesOutside`, `needsProject`). Engine code asks a trait (`workflowOf(task).end`, `hasCheckStep(w)`), never a workflow's name. Each task type (kind) names its workflow with a `workflow:` line; the task saves it when its kind is set. To add a fourth workflow: add its name to `WorkflowName`, one entry to `WORKFLOWS` (with a `summary`), and the prompt texts its agent steps name. The lead text, the kinds tool and its error text list the names from the registry, so they need no change.
 
 ## The team picture
 

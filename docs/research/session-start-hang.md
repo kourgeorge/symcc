@@ -7,7 +7,7 @@
 The path, in order:
 
 1. `session.start` hook, hooks/register.tsx:96. Line 115 calls `await claimLead($, true)`.
-2. `claimLead`, hooks/plugin/lead.ts:23. On a fresh load with nobody else driving the board (no lead.json gives `'become'`, hooks/core/lead.ts:43), it calls `await stopOrphans($, leadBefore)` at hooks/plugin/lead.ts:35.
+2. `claimLead`, hooks/plugin/lead.ts:23. On a fresh load with nobody else driving the board (no lead.json gives `'become'`, engine/core/lead.ts:43), it calls `await stopOrphans($, leadBefore)` at hooks/plugin/lead.ts:35.
 3. `stopOrphans`, hooks/plugin/workers.ts:673. At the end (line 707):
    ```ts
    if (leadNow !== undefined && (await waitingOnOld($, agents))) await $.clock.sleep(RELOAD_SETTLE_MS)
@@ -15,7 +15,7 @@ The path, in order:
    `RELOAD_SETTLE_MS = 2_000` (workers.ts:712).
 4. `waitingOnOld`, workers.ts:715-720, is true when a task is `doing`, has `session === S.me`, has no `finishing` mark, nothing in this copy of the plugin is working on it, and **no live agent from `$.agent.list()` works on it**. That is exactly the "doing task whose agent isn't listed" case.
 
-After the 2 s, `claimLead` calls `waitEnded` (lead.ts:39; returns at once because there are no orphans), then `resetDoing` (lead.ts:44, hooks/core/lead.ts:115) sends the task back to `todo` with the note "restarted after Claude Code was reopened".
+After the 2 s, `claimLead` calls `waitEnded` (lead.ts:39; returns at once because there are no orphans), then `resetDoing` (lead.ts:44, engine/core/lead.ts:115) sends the task back to `todo` with the note "restarted after Claude Code was reopened".
 
 The scout path does not wait. `scheduleScouts` (hooks/plugin/scouts.ts:240-270) only sets timers with `$.clock.after` / `$.clock.every` and never awaits one.
 

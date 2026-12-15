@@ -786,7 +786,7 @@ def scene_rot(c, t, dur, q):
         cc.text(366, 440, "ode rots.", font("goth", 116), INK, "ls")))
     crack(c, ramp(t, q.at(0, 0.3), 2.6))
     notes = [
-        (460, 680, -3, "hooks/core/board-file.ts", ["catch {", "  return emptyBoard()", "}"],
+        (460, 680, -3, "engine/core/board-file.ts", ["catch {", "  return emptyBoard()", "}"],
          "BUG", q.at(1, 0.45)),
         (600, 930, 2.5, "tests/merge.test.ts", ["test(\"+1 hour\")", "test(\"no rush\")  ???"],
          "NO TEST", q.at(1, 0.66)),
@@ -839,7 +839,7 @@ def scene_scouts(c, t, dur, q):
 
     def code(cc):
         sheet(cc, cx, cy, 760, 170, 0, mono_note(
-            "hooks/core/task.ts", ["if (/^(stop|no\\b|end|fail)/", "      .test(answer)) stop()"]),
+            "engine/core/task.ts", ["if (/^(stop|no\\b|end|fail)/", "      .test(answer)) stop()"]),
             key="scout-code")
         f = font("mono", 26)
         x0 = cx - 380 + 24 + f.getlength("if (/^(stop|") / S
@@ -1029,7 +1029,7 @@ def scene_task(c, t, dur, q):
     rows = [
         ("what", "stop only on a clear “stop”", "book", q.at(1, 0.05)),
         ("why", "“no rush” ended the work", "book", q.at(1, 0.2)),
-        ("files", "hooks/core/task.ts, tests/", "mono", q.at(1, 0.4)),
+        ("files", "engine/core/task.ts, tests/", "mono", q.at(1, 0.4)),
         ("from", "scout test-gaps", "book", q.at(1, 0.65)),
         ("tries", "2, the second one merged", "book", q.at(2, 0.05)),
         ("report", "“no rush, another hour” gives 60 min", "book", q.at(2, 0.3)),
@@ -1230,7 +1230,7 @@ def thumbnail(path):
     heading(c, "Of Scouts and Tasks")
     c.text(W / 2, 400, "The holes in your code,", font("italic", 58), INK, "mm")
     c.text(W / 2, 480, "found and closed", font("goth", 92), RED, "mm")
-    sheet(c, 420, 770, 560, 200, -3, mono_note("hooks/core/task.ts",
+    sheet(c, 420, 770, 560, 200, -3, mono_note("engine/core/task.ts",
                                                ["if (/^(stop|no\\b)/", "  .test(answer)) stop()"]))
     stamp(c, 590, 885, "FOUND BY A SCOUT", ang=-6, size=32)
     sheet(c, 600, 1060, 560, 190, 2.5, lambda cc, x, y: lines_in(cc, x + 26, y + 28, 500, [

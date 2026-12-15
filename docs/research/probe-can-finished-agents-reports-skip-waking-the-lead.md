@@ -28,13 +28,13 @@ What could not be done: test a new agent's report in the real app. Starting a se
 
 ### 2. What symcc needs from the report, and whether it already has it
 It already has all of it without the lead:
-- `turn.complete` calls `agentFinished(host, e.agentId, { answer, end, isAborted, tokens })` (`hooks/register.tsx:223-232`, `hooks/app/symcc.ts:207-229`).
+- `turn.complete` calls `agentFinished(host, e.agentId, { answer, end, isAborted, tokens })` (`hooks/register.tsx:223-232`, `engine/app/symcc.ts:207-229`).
 - That gives the report text (saved to the reports folder by `workerFinished`), the tokens (`usageTokens(e.usage)`), the end reason, and commands still running in the background (SubagentStop).
 - The debrief answer comes the same way. It never shows up as a separate report in the lead's log.
 - `prompt.submit` reads nothing from reports except the starter check.
 
 ### 3. Which finishes must still wake the lead, and which can be quiet
-- **Already told by symcc's own board update** (all in `hooks/app/workers.ts`, so they stay):
+- **Already told by symcc's own board update** (all in `engine/app/workers.ts`, so they stay):
   - a worker's question (`ask_owner`, urgent, sent while the worker runs, not with its report)
   - a request for more files (:1059)
   - a failed task (:1067, :1549, which includes the checker's problems)
@@ -52,8 +52,8 @@ It already has all of it without the lead:
   - a scout that found NOTHING (45 such reports this week, each waking the lead for nothing)
 - **What would need to change:**
   - The answered-investigation and errand updates only say "the answer is on the task". They should include the report text, or the lead has to call `board task` first.
-  - The scout-findings update (`scoutLeadMessage`, `hooks/core/scouts.ts:571-577`) says "its report is the scout's own message to you". It must include the report instead.
-  - The lead guide line in `hooks/app/tools.ts` (about line 401: "A worker's or scout's own report reaches you as its message … the board update … doesn't repeat it") must change.
+  - The scout-findings update (`scoutLeadMessage`, `engine/core/scouts.ts:571-577`) says "its report is the scout's own message to you". It must include the report instead.
+  - The lead guide line in `engine/app/tools.ts` (about line 401: "A worker's or scout's own report reaches you as its message … the board update … doesn't repeat it") must change.
 
 ### 4. Measured saving (from the lead logs, 2026-11-20 to 2026-11-27 09:43; scripts deleted)
 - **Total:** 6,771 lead calls and 2,210M cache reads.
@@ -82,13 +82,13 @@ It already has all of it without the lead:
 - **When symcc is switched off,** reports must not be dropped: make the drop depend on `S.enabledNow`.
 - **The owner loses the lead's short "what changed for you" summary after each task.** Merge lines carry the worker's "Done:" sentence, but merges now arrive only as Meanwhile lines.
 - **Identifying symcc's agents.** Match only symcc's own agent names (`symcc-T-n`, `symcc-T-n-checker`, `symcc-scout-x`). The type docs say the `plugin` field on a peer message is just a claim (`index.d.ts:12360-12365`). Muting by it is fine, but not as a guard.
-- **OpenCode, Copilot, Cursor and Node don't have this problem (from reading code only).** Each agent is a separate session, and its end goes only to symcc's `agentFinished` (`hooks/opencode/agents.ts:1-10`, `hooks/copilot/agents.ts:1-13`). The lead hears only symcc's board update.
+- **OpenCode, Copilot, Cursor and Node don't have this problem (from reading code only).** Each agent is a separate session, and its end goes only to symcc's `agentFinished` (`hosts/opencode/agents.ts:1-10`, `hosts/copilot/agents.ts:1-13`). The lead hears only symcc's board update.
   - A side issue there: the scout-findings update says the report is "the scout's own message to you", but on those hosts no such message exists. So the lead never sees the findings. Not confirmed by running.
 
 ## Recommended next step
 
 1. A short real-app test (needs the owner's permission to start a second Claude Code session): a throwaway plugin whose agent's report is muted with `session.receive` `{consumed}`. Check that no lead turn starts, nothing shows, and a follow-up message to the agent still works.
-2. Then a change task in `hooks/register.tsx`, `hooks/app/tools.ts` (lead guide), `hooks/core/scouts.ts` (`scoutLeadMessage`), `hooks/app/workers.ts` (answered-investigation and errand texts) and `tests/`. It should:
+2. Then a change task in `hooks/register.tsx`, `engine/app/tools.ts` (lead guide), `engine/core/scouts.ts` (`scoutLeadMessage`), `engine/app/workers.ts` (answered-investigation and errand texts) and `tests/`. It should:
    - mute every symcc agent's report while symcc is on, using `session.receive` if the test passes, else the existing `prompt.submit` drop
    - put the report text into the few board updates that need it
    - leave everything else to the existing board updates and Meanwhile lines.

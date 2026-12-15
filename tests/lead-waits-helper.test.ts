@@ -1,9 +1,9 @@
 // T-1668: waitsForLead / leadWaits are the one "waiting for the lead" check; statusWordOf names it.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { type Board, emptyBoard, waitsForLead, leadWaits, statusWordOf } from '../hooks/board'
-import { addTask, patchTask } from '../hooks/core/task'
-import { makeAsk } from '../hooks/core/questions'
+import { type Board, emptyBoard, waitsForLead, leadWaits, statusWordOf } from '../engine/board'
+import { addTask, patchTask } from '../engine/core/task'
+import { makeAsk } from '../engine/core/questions'
 
 const at = '2026-12-13T10:00:00.000Z'
 

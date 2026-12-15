@@ -31,7 +31,7 @@ The smallest fix is one new file that does the same job as the Cursor and Copilo
         +--> OpenAI-compatible /v1/chat/completions  (OpenAI, vLLM, LiteLLM, Ollama, Gemini)
         +--> Anthropic /v1/messages                   (second adapter)
         |
-   workers: sdkAgents on Cursor / Copilot (as today), later claude -p (hooks/process)
+   workers: sdkAgents on Cursor / Copilot (as today), later claude -p (engine/process)
 ```
 
 ### 1. What exists
@@ -50,11 +50,11 @@ The smallest fix is one new file that does the same job as the Cursor and Copilo
 - The comment at the top of copilot.ts says the SDK marks running without a sign-in "experimental".
 
 **Other things that exist:**
-- **Lead tools:** `TOOLS()` (`hooks/app/tools.ts:112`) is 21 tools, about 38.7k characters of schema (measured with a throwaway bun script). They are served to the lead through `leadTools` (`session.ts`, about lines 306–320). Each call goes through `toolCall`, which already checks who is calling.
+- **Lead tools:** `TOOLS()` (`engine/app/tools.ts:112`) is 21 tools, about 38.7k characters of schema (measured with a throwaway bun script). They are served to the lead through `leadTools` (`session.ts`, about lines 306–320). Each call goes through `toolCall`, which already checks who is calling.
 - **What the lead uses besides symcc's tools:** today the lead disallows only `task` (`lead.ts`, `getAgent`). So it also gets the SDK's own shell, edit and read tools.
-  - The guide expects some reading. For example, "Propose test commands by looking at the repo" (`hooks/app/manual.ts:308`). It also says "Don't do the tasks' work yourself" (around line 357).
-  - The guard lets the lead do anything. `toolCheck` returns undefined when there is no agentId (`hooks/app/symcc.ts:211`), and `hooks/copilot/guard.ts` says "The lead may use any tool."
-- **Waking:** `tellLead` (`hooks/app/tell.ts:46–51`) groups news for 1.5 s and sends it when `wakeLead === 'now'`, which the daemon sets.
+  - The guide expects some reading. For example, "Propose test commands by looking at the repo" (`engine/app/manual.ts:308`). It also says "Don't do the tasks' work yourself" (around line 357).
+  - The guard lets the lead do anything. `toolCheck` returns undefined when there is no agentId (`engine/app/symcc.ts:211`), and `hosts/copilot/guard.ts` says "The lead may use any tool."
+- **Waking:** `tellLead` (`engine/app/tell.ts:46–51`) groups news for 1.5 s and sends it when `wakeLead === 'now'`, which the daemon sets.
 - **The MCP server (T-1679, `hosts/node/mcp.ts`):** it exists as commit 23f809fa on another branch. It is not in my copy of main, so I did not rely on it. It is not needed for this plan.
 
 ### 2. A provider-neutral leader runtime
@@ -100,7 +100,7 @@ A new `directSdk()` would do the same job as `cursorSdk` and `copilotSdk`. One "
 They are separate, and nothing changes for them.
 - `openCursorSession` already takes `workerAgents` and `sdkFor` (session.ts around line 283; daemon `--worker-agents`). With `--agents direct`, the workers run on `cursor` or `copilot` as today.
 - One trap: when `--worker-agents` isn't given, workers default to the lead's Sdk (`daemon.ts`, `workerCursor`; `sdkAgents`). A chat model can't edit files, so `--agents direct` must refuse to start without `--worker-agents`, or default the workers to `cursor`. That is an open choice below.
-- Later: `claude -p` workers through `processAgents(claudeRunner)` (`hooks/process/agents.ts:82`, `hooks/process/claude-runner.ts`). That is already step 3 of the T-1660 plan. `codex exec` runners don't exist yet (T-1642 note).
+- Later: `claude -p` workers through `processAgents(claudeRunner)` (`engine/process/agents.ts:82`, `engine/process/claude-runner.ts`). That is already step 3 of the T-1660 plan. `codex exec` runners don't exist yet (T-1642 note).
 
 ### 4. Keys and safety
 
@@ -166,7 +166,7 @@ Add task step 1 (`hosts/vscode/direct.ts` with a fake-server spec). Then add ste
 
 ## How it was found
 
-- Read the daemon, the extension entry and the Sdk adapters in `hosts/vscode/` (`daemon.ts`, `main.ts`, `session.ts`, `lead.ts`, `sdk.ts`, `copilot.ts`, `providers.ts`, `retry.ts`, `models-config.ts`), the lead tools and guide in `hooks/app/` (`tools.ts`, `manual.ts`, `symcc.ts`, `tell.ts`), `hooks/copilot/guard.ts`, `hooks/process/` and [docs/clients.md](../clients.md).
+- Read the daemon, the extension entry and the Sdk adapters in `hosts/vscode/` (`daemon.ts`, `main.ts`, `session.ts`, `lead.ts`, `sdk.ts`, `copilot.ts`, `providers.ts`, `retry.ts`, `models-config.ts`), the lead tools and guide in `engine/app/` (`tools.ts`, `manual.ts`, `symcc.ts`, `tell.ts`), `hosts/copilot/guard.ts`, `engine/process/` and [docs/clients.md](../clients.md).
 - Measured the size of the lead tools' schema with a throwaway bun script (deleted afterwards).
 - Checked package versions and sizes with `npm view`, and read the providers' own pages on OpenAI compatibility.
 - No project files were changed.

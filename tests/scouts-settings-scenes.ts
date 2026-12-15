@@ -2,7 +2,7 @@
 // and presses its way to one page. scouts-settings-snapshot.ts holds the trees the terminal, the desktop and mobile
 // drew for these scenes before the VS Code Scouts and Settings pages (T-415).
 import type { On } from 'claude-code'
-import { SETTING_GROUPS } from '../hooks/board'
+import { SETTING_GROUPS } from '../engine/board'
 import { SCOUT_PAGES, seedScouts, seedRolesKinds } from './scouts-settings-fixture'
 
 type Mount = { press: (t: { key: string }) => Promise<unknown> }

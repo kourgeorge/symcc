@@ -1,6 +1,6 @@
 // The "Created with" line symcc signs its work with, in a file that imports nothing but the name, so the prompt texts
-// (prompts/change.ts, prompts/investigation.ts) can use it while they load. hooks/core/commits.ts builds createdWithLine from it.
-import { DEFAULT_NAME, cleanName } from '../hooks/name'
+// (prompts/change.ts, prompts/investigation.ts) can use it while they load. engine/core/commits.ts builds createdWithLine from it.
+import { DEFAULT_NAME, cleanName } from '../engine/name'
 
 /** "♪ Created with [symcc](https://github.com/kourgeorge/symcc)", with the plugin's cleaned name. */
 export const createdWith = (name: string = DEFAULT_NAME): string => `♪ Created with [${cleanName(name)}](https://github.com/kourgeorge/symcc)`

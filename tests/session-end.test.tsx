@@ -5,7 +5,7 @@
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { type Board, LEAD_BEAT_MS, addTask, emptyBoard, patchTask, workerIdOf } from '../hooks/board'
+import { type Board, LEAD_BEAT_MS, addTask, emptyBoard, patchTask, workerIdOf } from '../engine/board'
 import { runBy } from './agent-fixture'
 import { ran, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'

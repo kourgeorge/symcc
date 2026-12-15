@@ -2,7 +2,7 @@
 // Turn off or on, Reset to built-in, Remove), used by the terminal, desktop, mobile, VS Code and OpenCode pages.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { defActions } from '../hooks/core/page-header'
+import { defActions } from '../engine/core/page-header'
 
 const BUILT_IN = [{ name: 'general' }, { name: 'tester' }, { name: 'checker' }]
 const KINDS = [{ name: 'change' }, { name: 'investigation' }, { name: 'bug' }]

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'claude-code/testing'
-import { reportBlock } from '../hooks/board'
+import { reportBlock } from '../engine/board'
 
 describe('reportBlock', () => {
   test('reads Result and Done', () => {

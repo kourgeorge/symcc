@@ -2,7 +2,7 @@
 // checks are tested against this instead. `entries` maps a real absolute path to 'dir', 'file' or '-> target'
 // (a symbolic link; a relative target is taken from the link's folder). Lookups behave like the system's:
 // links are followed, and ".." after a link goes up from where the link leads.
-import { type PathLookup, resolvePath } from '../hooks/board'
+import { type PathLookup, resolvePath } from '../engine/board'
 
 const parent = (p: string) => resolvePath('/', `${p}/..`)
 

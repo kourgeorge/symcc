@@ -5,15 +5,15 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { pause, entry } from './fakes'
 import { withStarts, turnNow } from './starts'
-import { queuedStarts } from '../hooks/app/starts'
-import { emptyBoard, leadText, handRequest, parseLead, scoutsRunning, liveScoutMark } from '../hooks/board'
-import { claimLead } from '../hooks/app/lead'
-import { runScout, runScoutNow, scoutFinished, loadScoutRunHistory, scheduleScouts, stopAnswer, changeScoutMemory } from '../hooks/app/scouts'
-import { checkEdit, movedText, unknownAgentText } from '../hooks/app/ask'
-import { toolCall, notLeadText } from '../hooks/app/symcc'
-import { S, scoutState, scoutRuns, timers, leadQueue, stopped, movedAgents, movedRefused, DRIVING_MOVED } from '../hooks/app/state'
+import { queuedStarts } from '../engine/app/starts'
+import { emptyBoard, leadText, handRequest, parseLead, scoutsRunning, liveScoutMark } from '../engine/board'
+import { claimLead } from '../engine/app/lead'
+import { runScout, runScoutNow, scoutFinished, loadScoutRunHistory, scheduleScouts, stopAnswer, changeScoutMemory } from '../engine/app/scouts'
+import { checkEdit, movedText, unknownAgentText } from '../engine/app/ask'
+import { toolCall, notLeadText } from '../engine/app/symcc'
+import { S, scoutState, scoutRuns, timers, leadQueue, stopped, movedAgents, movedRefused, DRIVING_MOVED } from '../engine/app/state'
 import { fakeHost } from './fake-host'
-import type { HostAgent } from '../hooks/host'
+import type { HostAgent } from '../engine/host'
 
 const ROOT = '/repo'
 const LEAD = `${ROOT}/.symcc/lead.json`
@@ -159,13 +159,13 @@ test('(c) only the exact stop answers count as stopped; a real short finding tha
   expect(stopAnswer(' "Stopped." ')).toBe(true)
   expect(stopAnswer(DRIVING_MOVED)).toBe(true)
   expect(stopAnswer(`**${DRIVING_MOVED}.**`)).toBe(true)
-  expect(stopAnswer('Stopped workers keep their worktrees: hooks/app/git.ts:120 never removes them. Fix: remove on stop.')).toBe(false)
-  expect(stopAnswer('**Stopped** tasks lose notes (hooks/app/x.ts:3)')).toBe(false)
+  expect(stopAnswer('Stopped workers keep their worktrees: engine/app/git.ts:120 never removes them. Fix: remove on stop.')).toBe(false)
+  expect(stopAnswer('**Stopped** tasks lose notes (engine/app/x.ts:3)')).toBe(false)
   const w = world()
   await scheduleScouts(w.host)
   scoutRuns.set('s2', 'gaps')
   scoutState.get('gaps')!.running = true
-  await scoutFinished(w.host, 's2', 'Stopped workers keep their worktrees: hooks/app/git.ts:120 never removes them. Fix: remove on stop.')
+  await scoutFinished(w.host, 's2', 'Stopped workers keep their worktrees: engine/app/git.ts:120 never removes them. Fix: remove on stop.')
   const runs = await loadScoutRunHistory(w.host, 'gaps')
   expect(runs.at(-1)?.outcome).toBe('found')
 })
@@ -209,7 +209,7 @@ test('(c) a scout another copy of symcc refused with the "driving moved" note en
   // a scout never refused that answers with a real finding starting "Stopped" stays a finding
   scoutRuns.set('s2', 'gaps')
   scoutState.get('gaps')!.running = true
-  await scoutFinished(w.host, 's2', 'Stopped workers keep their worktrees: hooks/app/git.ts:120 never removes them. Fix: remove on stop.')
+  await scoutFinished(w.host, 's2', 'Stopped workers keep their worktrees: engine/app/git.ts:120 never removes them. Fix: remove on stop.')
   expect((await loadScoutRunHistory(w.host, 'gaps')).at(-1)?.outcome).toBe('found')
 })
 

@@ -1,7 +1,7 @@
-// T-1536: the shell-quote helpers (hooks/core/text.ts) every guard and the Cursor sandbox share.
+// T-1536: the shell-quote helpers (engine/core/text.ts) every guard and the Cursor sandbox share.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { shQuote, shellQuote } from '../hooks/core/text'
+import { shQuote, shellQuote } from '../engine/core/text'
 
 test("quoting: shQuote puts any word in single quotes (a ' closed, escaped and opened again); shellQuote leaves a plain word as it is", () => {
   expect(['plain', 'a b', "it's"].map(shQuote)).toEqual(["'plain'", "'a b'", "'it'\\''s'"])

@@ -10,16 +10,16 @@ Can the Node, Cursor (VS Code) and Copilot hosts report how many tokens the lead
 
 Copilot: yes. Cursor: partly. Node: no.
 
-### Copilot (`hooks/copilot/`): yes, the cheapest
+### Copilot (`hosts/copilot/`): yes, the cheapest
 
-- The lead is the owner's own Copilot CLI chat session, which the extension joins (`hooks/copilot/lead.ts:1-6`). Copilot writes `~/.copilot/session-state/<session-id>/events.jsonl` for each session.
+- The lead is the owner's own Copilot CLI chat session, which the extension joins (`hosts/copilot/lead.ts:1-6`). Copilot writes `~/.copilot/session-state/<session-id>/events.jsonl` for each session.
 - The log has a `session.usage_record` event for each model call:
   - Id: `data.usage.accounting.usageId`, plus `sequence` and `sourceSessionId`.
   - Time: the top-level `timestamp`.
   - Tokens: `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens`, plus model, cost and duration.
 - `session.shutdown` has totals per model, but no times.
-- Live SDK `assistant.usage` events (used in `hosts/vscode/copilot.ts:197-201`) carry `agentId` for sub-agents (`hooks/copilot/sdk.ts:86`). We did not confirm that `usage_record` marks sub-agents the same way. Filter on that, so worker calls are not counted as the lead's.
-- To build it: fill `usage` in `copilotLead` (`hooks/copilot/lead.ts:33`). The extension knows its session id, so it can open that session's `events.jsonl`. About 60-80 lines, modelled on `hooks/claude/lead-usage.ts`, plus a fixture test.
+- Live SDK `assistant.usage` events (used in `hosts/vscode/copilot.ts:197-201`) carry `agentId` for sub-agents (`hosts/copilot/sdk.ts:86`). We did not confirm that `usage_record` marks sub-agents the same way. Filter on that, so worker calls are not counted as the lead's.
+- To build it: fill `usage` in `copilotLead` (`hosts/copilot/lead.ts:33`). The extension knows its session id, so it can open that session's `events.jsonl`. About 60-80 lines, modelled on `hosts/claude/lead-usage.ts`, plus a fixture test.
 - Reading the file is better than listening live, because live events miss calls from before an extension restart (such as after `/clear`).
 - Risks: the log format is not a public contract. The log also holds prompts and replies, so read only the usage lines. A big log may need chunked reads (the read size limit on this host was not checked).
 

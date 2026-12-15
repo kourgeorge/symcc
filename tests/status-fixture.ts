@@ -1,12 +1,12 @@
 // T-902: one board for the /<name>-status tests in every client (Claude Code, OpenCode, the Node host): T-1 waits for the
 // owner's answer, T-2 runs its second try and is in tests, T-3 is in review, T-4 (to do) waits for T-2 (a waiting train),
-// T-5 and T-6 were merged earlier today. Only hooks/core: the OpenCode and Node host specs (bun test) import it too.
-import { addTask } from '../hooks/core/task'
-import { emptyBoard, type Board, type BoardTask } from '../hooks/core/board-file'
-import { localOffset } from '../hooks/core/days'
-import { liveNowSegs, liveTaskLanes, liveLegend } from '../hooks/core/live'
-import { segText, LIVE_INDENT, liveInner } from '../hooks/core/live-seg'
-import { liveTodayLines } from '../hooks/core/live-today'
+// T-5 and T-6 were merged earlier today. Only engine/core: the OpenCode and Node host specs (bun test) import it too.
+import { addTask } from '../engine/core/task'
+import { emptyBoard, type Board, type BoardTask } from '../engine/core/board-file'
+import { localOffset } from '../engine/core/days'
+import { liveNowSegs, liveTaskLanes, liveLegend } from '../engine/core/live'
+import { segText, LIVE_INDENT, liveInner } from '../engine/core/live-seg'
+import { liveTodayLines } from '../engine/core/live-today'
 
 /** A moment inside nowMs's local day: `share` 0 is midnight, 1 is nowMs (tests/day-clock.ts's inToday, kept here so
  *  the bun specs need nothing more). */

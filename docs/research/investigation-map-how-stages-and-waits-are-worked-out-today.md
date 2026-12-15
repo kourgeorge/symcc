@@ -50,7 +50,7 @@ These came from running the real core helpers with bun on sample tasks.
 - **T-596:** an approved task that is merging had to be taken out of needs-you on every board, in each view separately.
 - **T-605 try 1:** words left over after the queue note changed wording. The rename also needed a board conversion of the note text. One stale comment is still there: merge-line.ts:166 says "in line (n)".
 
-## 2. Proposal: one pure helper in a new `hooks/core/phase.ts`
+## 2. Proposal: one pure helper in a new `engine/core/phase.ts`
 
 `taskPhase(t, nowMs, board?, { merging? })` returns:
 
@@ -93,7 +93,7 @@ Every helper in the table becomes a few lines over `taskPhase`, or goes away (`i
 ## 4. Plan of small tasks, in order
 
 1. **Add `taskPhase`**, reading today's fields (including the note for now), with a new tests/phase.test.ts covering a table of tasks (each state, each step, stale step, waiting files-merge, time_ask in a step). Nothing else changes; no snapshots change. Run it after T-606 is merged.
-2. **Rewrite the core helpers as thin wrappers:** approveRunning, shownStatus, needsYou, waitsForYou, ownersTurn, asksMoreTime, rowMark, statusCell, rowCell, stepNowWord, statusBadge, taskStage. This fixes disagreements 1 and 2. Tests: board.test.ts, merge.test.ts, pane.test.tsx, vscode-board.test.tsx, vscode-task-page.test.tsx, hooks/opencode/tests/opencode-tui.spec.ts. The snapshot files tests/board-snapshot.ts, tests/task-page-snapshot.ts and tests/task-page-mobile-snapshot.ts should stay unchanged, because their sample tasks have no steps or queue. That is the check that nothing else moved.
+2. **Rewrite the core helpers as thin wrappers:** approveRunning, shownStatus, needsYou, waitsForYou, ownersTurn, asksMoreTime, rowMark, statusCell, rowCell, stepNowWord, statusBadge, taskStage. This fixes disagreements 1 and 2. Tests: board.test.ts, merge.test.ts, pane.test.tsx, vscode-board.test.tsx, vscode-task-page.test.tsx, hosts/opencode/tests/opencode-tui.spec.ts. The snapshot files tests/board-snapshot.ts, tests/task-page-snapshot.ts and tests/task-page-mobile-snapshot.ts should stay unchanged, because their sample tasks have no steps or queue. That is the check that nothing else moved.
 3. **Save the queue as a real step** (`'queue'` plus `place`, written by inMergeLine), have `taskPhase` read it, and do the one-time conversion while removing the old ones. Tests: merge.test.ts (queue tests), board.test.ts (conversion), opencode-tui.spec.ts. No snapshots should change.
 4. **Clear `time_ask` at the hand-back**, and have `taskPhase` report a time wait only in the worker stage. Tests: merge.test.ts.
 5. **One `merging` input for the whole page:** pass it to `detailRows` as well, and have OpenCode pass it too. Tests: approve-feedback.test.tsx, vscode-task-page.test.tsx. The task-page snapshots don't change.

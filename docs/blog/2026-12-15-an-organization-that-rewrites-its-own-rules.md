@@ -71,7 +71,7 @@ To be plain: neither is proven yet. If the numbers don't move, the line was the 
 
 ## Short on purpose
 
-The general checklist has 2 lines. One was replaced rather than added. A checklist is refused past 15 non-blank lines ([hooks/core/roles.ts](../../hooks/core/roles.ts)), so each new line has to earn its place.
+The general checklist has 2 lines. One was replaced rather than added. A checklist is refused past 15 non-blank lines ([hooks/core/roles.ts](../../engine/core/roles.ts)), so each new line has to earn its place.
 
 ## Other ways symcc improved itself
 

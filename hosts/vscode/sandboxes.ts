@@ -3,7 +3,7 @@
 // run runs as the sandbox's line instead, so it can write only in the worker's own folder, /tmp and the folders the
 // owner adds (and, for an errand, the folders outside the project its task names); a command the guard refuses stays
 // refused, as it is. The sandbox is made at the worker's first shell command, once per agent, from what the engine
-// itself holds (hooks/app/state.ts): the folder and branch it records for the worker, and the board's repositories,
+// itself holds (engine/app/state.ts): the folder and branch it records for the worker, and the board's repositories,
 // which the folder must be a worktree of. It has a /tmp of its own that lasts until the agent's turn ends.
 // A session is given these only on a machine that can sandbox: serve asks first (noSandboxHere), and tells the owner
 // when it can't. Should the tool stop working later, the commands run as before and the owner is told once; where
@@ -13,7 +13,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { S, workers, type Worker } from '../../hooks/engine'
+import { S, workers, type Worker } from '../../engine/engine'
 import { makeNeeded, sandboxedCommand, sandboxFor, workingTool, type NoSandbox, type Sandbox, type SandboxOptions } from './sandbox'
 import { shellFolder } from './guard'
 import type { SdkToolCall, SdkToolGuard, SdkToolVerdict } from './sdk'
@@ -111,7 +111,7 @@ export async function noSandboxHere(machine: Pick<SandboxOptions, 'os' | 'path' 
 }
 
 /**
- * The repositories the engine makes its workers' worktrees in (hooks/app/git.ts repoOf): the board's own folder, and
+ * The repositories the engine makes its workers' worktrees in (engine/app/git.ts repoOf): the board's own folder, and
  * each project in its table. A worker's folder is believed to be a worktree only of one of them.
  */
 const boardRepos = (): string[] => [...new Set([S.root, ...Object.values(S.projects)].filter(Boolean))]

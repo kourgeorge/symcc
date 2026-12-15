@@ -1,7 +1,7 @@
 // T-1361: the Test sets page of Settings, in Claude Code's board (the terminal, and VS Code's side panel): one line per set
 // (name, when, commands), the board's sets and each project's under its name; add a set, change its name, when or commands,
 // delete one (asked first), a bad value refused under its box, the limits, and the raw JSON box. The shared rows and checks are
-// also tested alone (core/test-sets-page.ts). OpenCode's page is tested in hooks/opencode/tests/opencode-tui.spec.ts.
+// also tested alone (core/test-sets-page.ts). OpenCode's page is tested in hosts/opencode/tests/opencode-tui.spec.ts.
 import { expect, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import { PANE, BOARD_VIEW, seedBoard } from './board-fixture'
@@ -10,8 +10,8 @@ import type { On } from 'claude-code'
 import {
   MAX_TEST_SETS, MAX_TEST_COMMANDS, testSetGroups, testSetIds, editTestSets, parseWhen, parseCommands, testSetsLayout, testSetLineText, testSetsInput, replaceTestSets, parseTestSetsRaw,
   type TestSet, testSetsRefusal, parseCommand, ALWAYS_WHEN,
-} from '../hooks/board'
-import { mdLink, vsHref } from '../hooks/claude/ui/vscode'
+} from '../engine/board'
+import { mdLink, vsHref } from '../hosts/claude/ui/vscode'
 
 const SITE: TestSet = { name: 'site', when: ['site/', 'docs/'], commands: ['sh tests/build-site.sh'] }
 const ALL: TestSet = { name: 'all', commands: ['claude plugin test .', 'sh scripts/typecheck.sh'] }

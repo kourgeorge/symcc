@@ -1,8 +1,8 @@
 // T-1048: a step over 200 ms writes one line to .symcc/slow.log; a fast one writes none; the file is capped.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { S } from '../hooks/app/state'
-import { timed, timedSync, startLagTimer, slowClock, slowLogSettled, SLOW_LINES } from '../hooks/app/slow-log'
+import { S } from '../engine/app/state'
+import { timed, timedSync, startLagTimer, slowClock, slowLogSettled, SLOW_LINES } from '../engine/app/slow-log'
 import { fakeHost, memoryFs } from './fake-host'
 
 const FILE = '/repo/.symcc/slow.log'

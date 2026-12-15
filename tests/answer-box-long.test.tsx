@@ -7,7 +7,7 @@ import { test } from './reset'
 import type { On } from 'claude-code'
 import { inProject } from './project'
 import { askShape } from './ask-shape'
-import { answerRoom, fieldRows, questionLines, MAX_FIELD_ROWS } from '../hooks/claude/ui/answer-box'
+import { answerRoom, fieldRows, questionLines, MAX_FIELD_ROWS } from '../hosts/claude/ui/answer-box'
 
 /** Seeds the plugin's state values; once the plugin writes one, the kit's own store answers it (and redraws). */
 function stateOf(on: On, seed: Record<string, unknown>) {

@@ -1,4 +1,4 @@
-# Checks symcc's Windows tool lookup (withWindowsTools in hooks/host.ts) on real Windows with Git for Windows 2.56.1 x64,
+# Checks symcc's Windows tool lookup (withWindowsTools in engine/host.ts) on real Windows with Git for Windows 2.56.1 x64,
 # whose `git --exec-path` names the ucrt64 folder (T-1449). scripts/windows-check.ts runs mkdir, mv, sh and rm through it.
 name: windows
 
@@ -7,8 +7,8 @@ on:
   push:
     branches: [main]
     paths:
-      - hooks/host.ts
-      - hooks/app/store.ts
+      - engine/host.ts
+      - engine/app/store.ts
       - hosts/node/**
       - scripts/windows-check.ts
       - scripts/windows-board-check.ts

@@ -2,9 +2,9 @@
 // its tests, read-only git and throwaway files under /tmp are allowed. Worker and checker guards are unchanged.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { checkEdit } from '../hooks/app/ask'
-import { gitWriteText, workerGitWriteText, scoutGitWriteText, scoutEditText, editInProject } from '../hooks/board'
-import { S, scoutRuns, workers, checkerRuns } from '../hooks/app/state'
+import { checkEdit } from '../engine/app/ask'
+import { gitWriteText, workerGitWriteText, scoutGitWriteText, scoutEditText, editInProject } from '../engine/board'
+import { S, scoutRuns, workers, checkerRuns } from '../engine/app/state'
 import { fakeHost } from './fake-host'
 
 const ROOT = '/repo'

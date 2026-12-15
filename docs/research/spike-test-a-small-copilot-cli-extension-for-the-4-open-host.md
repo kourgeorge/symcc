@@ -191,7 +191,7 @@ await child.send({ prompt: "…" });
 
 ## Does the T-953 plan hold?
 
-Yes. The main plan works: a `hooks/copilot/` adapter as an extension, the lead woken with
+Yes. The main plan works: a `hosts/copilot/` adapter as an extension, the lead woken with
 `session.send`, and workers as SDK child sessions with their own guard. The `copilot -p`
 runner is still a good fallback: the extension and its guard also load in `-p` mode, and
 `--output-format json` gives a clean event stream. Its limit is that slash commands don't work
@@ -203,11 +203,11 @@ installs are deprecated.
 
 ## Suggested first build tasks
 
-1. **Copilot host core:** `hooks/copilot/host.ts`, `tools.ts` and `lead.ts`. Register symcc's
+1. **Copilot host core:** `hosts/copilot/host.ts`, `tools.ts` and `lead.ts`. Register symcc's
    tools and the `/symcc` commands through `joinSession`, show board text with `session.log`,
    and wake the lead with `session.send` (`enqueue` normally, `immediate` for urgent notes).
    Lead state lives on disk because `/clear` restarts the extension.
-2. **Copilot guard:** `hooks/copilot/guard.ts`. Map `onPreToolUse` to symcc's file and shell
+2. **Copilot guard:** `hosts/copilot/guard.ts`. Map `onPreToolUse` to symcc's file and shell
    rules, including reading the file paths out of `apply_patch` patch text. Test it on the
    fake host.
 3. **Copilot agents:** workers, checkers and scouts as child sessions through
@@ -218,6 +218,6 @@ installs are deprecated.
    manifest (and a marketplace file), so the plugin installs with
    `copilot plugin install owner/repo:path` or from a marketplace.
 5. **Fallback runner and band:** a `copilot -p … --output-format json` runner in
-   `hooks/process/`, and a statusLine script for the band.
+   `engine/process/`, and a statusLine script for the band.
 
 Before task 3, check choosing a model for each worker on a paid Copilot plan.

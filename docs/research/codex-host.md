@@ -129,5 +129,5 @@ Check whether the open TUI shows and runs the message. If it does, a "symcc for 
 reasonable size: an MCP server, a few hooks and `codex exec` workers, with a text board instead of
 the panel. If it doesn't, the lead only hears about finished work when the owner next types or a
 turn ends (the `Stop` hook). That is a much weaker product, and it may be better to wait for Codex
-to add a way in. If the spike passes, the next task is to split symcc's core (`hooks/core/`, which
+to add a way in. If the spike passes, the next task is to split symcc's core (`engine/core/`, which
 is mostly plain logic) from the Claude Code `$` calls, so both hosts can share it.

@@ -1,7 +1,7 @@
 // TEST ONLY (T-1116): compares the new git guard with main's old regex guard (tests/git-guard-old.ts) on random
 // wrapper, option, shell, redirect and quote mixes. The new guard must refuse everything the old one refused, except
 // for a short named list of shapes that never run git (ALLOWED), where the old guard read the shell wrongly.
-import { gitWriteIn } from '../hooks/core/git-guard'
+import { gitWriteIn } from '../engine/core/git-guard'
 import { gitWriteIn as oldGitWriteIn } from './git-guard-old'
 
 type Who = 'reader' | 'worker'

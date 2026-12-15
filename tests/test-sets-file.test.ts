@@ -1,10 +1,10 @@
 // T-1469: the test-set code (which test sets a merge runs for the changed files, and the file pattern matcher) moved
-// out of hooks/core/board-file.ts into hooks/core/test-sets.ts. Each name lives in test-sets.ts only, and hooks/board.ts
+// out of engine/core/board-file.ts into engine/core/test-sets.ts. Each name lives in test-sets.ts only, and engine/board.ts
 // re-exports that very value (board-file.ts must not export it too: a name exported twice through `export *` is an error).
 import { expect, test } from 'claude-code/testing'
-import * as testSets from '../hooks/core/test-sets'
-import * as boardFile from '../hooks/core/board-file'
-import * as board from '../hooks/board'
+import * as testSets from '../engine/core/test-sets'
+import * as boardFile from '../engine/core/board-file'
+import * as board from '../engine/board'
 
 const MOVED = ['hasTestSets', 'isProjectName', 'isTestSets', 'matchesPath', 'matchesWhen', 'mergeTestCount', 'skippedWhy', 'testCommandsFor', 'testPlan', 'testSetsOf', 'whenOf', 'whenWords']
 
@@ -12,7 +12,7 @@ test('T-1469: core/test-sets.ts exports the test-set names, and only those (proj
   expect(Object.keys(testSets).sort()).toEqual(MOVED)
 })
 
-test('T-1469: board-file.ts no longer exports them, and hooks/board.ts re-exports the same values from test-sets.ts', () => {
+test('T-1469: board-file.ts no longer exports them, and engine/board.ts re-exports the same values from test-sets.ts', () => {
   const B = board as Record<string, unknown>
   const T = testSets as Record<string, unknown>
   for (const name of MOVED) {

@@ -50,7 +50,7 @@ if (!(s.perDone.medianTokens > 0) || !(s.perDone.medianMs > 0)) fail(`perDone: $
 if (!s.perDay.length) fail('no perDay')
 if (s.perDay.reduce((n, d) => n + d.done, 0) !== s.tasks.done - s.tasks.answered - s.tasks.errands) fail(`perDay sums to ${JSON.stringify(s.perDay)}, tasks.done ${s.tasks.done}`)
 // T-1147: a fixed offset: a change task done at 23:30 UTC is on the next day at UTC+2; an answered investigation is not counted
-const { siteStats } = await import(join(repo, 'hooks/core/site-stats.ts'))
+const { siteStats } = await import(join(repo, 'engine/core/site-stats.ts'))
 const at = '2026-11-20T23:30:00.000Z'
 const mk = (id, over) => ({ ...base(id, 't', 'done', { timeline: [{ at, kind: 'merged', text: 'x', how: 'own' }], updated_at: at, runs: [run(10, 1000)] }), ...over })
 const nowFixed = Date.parse('2026-11-21T12:00:00Z')

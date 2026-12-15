@@ -1,17 +1,17 @@
-// The Host type (hooks/host.ts, T-240): the plugin's logic asks for a Host, not for Claude Code's `$`.
+// The Host type (engine/host.ts, T-240): the plugin's logic asks for a Host, not for Claude Code's `$`.
 // Claude Code's real `$` with the adapter's parts added (claude/host.ts) must fit a Host (checked by the type check, below), and a Host written by hand,
 // as another program (an OpenCode plugin, a standalone app) would build one, must be enough to run the logic.
 import { expect } from 'claude-code/testing'
 import type { EngineInterface } from 'claude-code'
-import { type Host, type HostProcess, type HostRunResult, type PanelValues, ALL_FEATURES, SYMCC_WORDS, noUi, notReadyYet } from '../hooks/host'
-import { S, type PaneView } from '../hooks/app/state'
-import { load, saveBoard, takeLock, dropLock, change } from '../hooks/app/store'
-import { findRoot } from '../hooks/app/project-root'
-import { tellLead } from '../hooks/app/tell'
-import { addTask, emptyBoard, type Board, lockText, parseLock, lockHolder, isLockStale, LOCK_STALE_MS } from '../hooks/board'
+import { type Host, type HostProcess, type HostRunResult, type PanelValues, ALL_FEATURES, SYMCC_WORDS, noUi, notReadyYet } from '../engine/host'
+import { S, type PaneView } from '../engine/app/state'
+import { load, saveBoard, takeLock, dropLock, change } from '../engine/app/store'
+import { findRoot } from '../engine/app/project-root'
+import { tellLead } from '../engine/app/tell'
+import { addTask, emptyBoard, type Board, lockText, parseLock, lockHolder, isLockStale, LOCK_STALE_MS } from '../engine/board'
 import { test } from './reset'
 import { linkArgv } from './fakes'
-import { claudeHost, selfFromScript } from '../hooks/claude/host'
+import { claudeHost, selfFromScript } from '../hosts/claude/host'
 
 // Fails the type check (scripts/typecheck.sh) if Claude Code's `$`, with the adapter's agents added, stops fitting a Host.
 const fromClaude = (claude: EngineInterface): Host => claudeHost(claude)

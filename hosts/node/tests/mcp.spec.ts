@@ -4,7 +4,7 @@ import { test, expect } from 'bun:test'
 import { mkdtemp, mkdir, writeFile, readFile, rm, realpath } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { runCommand, PLUGIN_ROOT } from '../host'
-import { TOOLS } from '../../../hooks/app/tools'
+import { TOOLS } from '../../../engine/app/tools'
 
 const FAKE = `${PLUGIN_ROOT}/hosts/node/tests/fake-claude.sh`
 const MAIN = `${PLUGIN_ROOT}/hosts/node/main.ts`

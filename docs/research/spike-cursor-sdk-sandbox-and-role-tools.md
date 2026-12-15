@@ -36,18 +36,18 @@ different roles different skills and tools? And does "SDK" only apply to the edi
 
 | Host | How a worker starts | Source |
 |---|---|---|
-| Claude Code | a subagent of an agent type symcc registers | `hooks/claude/registration.ts:17-25`, `hooks/claude/host.ts:71-75` |
-| OpenCode | a child session through the plugin API | `hooks/opencode/agents.ts:270-273` |
-| Copilot CLI | the Copilot SDK: a `CopilotClient` that starts its own `copilot` process | `hooks/copilot/agents.ts:1-6`, `:203` |
+| Claude Code | a subagent of an agent type symcc registers | `hosts/claude/registration.ts:17-25`, `hosts/claude/host.ts:71-75` |
+| OpenCode | a child session through the plugin API | `hosts/opencode/agents.ts:270-273` |
+| Copilot CLI | the Copilot SDK: a `CopilotClient` that starts its own `copilot` process | `hosts/copilot/agents.ts:1-6`, `:203` |
 | VS Code / Cursor | Cursor SDK local agents, or the Copilot SDK | `hosts/vscode/agents.ts:192-203`, `sdk.ts:181-190`, `copilot.ts:319-346` |
-| Node host | a `claude -p` process | `hooks/process/agents.ts:1-5`, `hooks/process/claude-runner.ts:133` |
+| Node host | a `claude -p` process | `engine/process/agents.ts:1-5`, `engine/process/claude-runner.ts:133` |
 
 In the editor, the agents don't run in the editor's own process. The extension starts `serve` (`editor/serve.mjs`, or
 `hosts/vscode/dist/engine.mjs` in a development clone) as a separate Node process with the editor's Node
 (`hosts/vscode/extension/src/engine.ts:49-54`, `extension/src/find.ts:97-106`). Serve loads the SDK and runs the lead and
 every agent of one project (`hosts/vscode/main.ts:53-54`).
 
-ACP: a search of the code finds it only in a comment about DAM, which runs Claude Code through ACP (`hooks/core/dam.ts:1`).
+ACP: a search of the code finds it only in a comment about DAM, which runs Claude Code through ACP (`engine/core/dam.ts:1`).
 The design note [standalone-app.md](standalone-app.md) (section 5c) plans an ACP runner, not built.
 
 ## The three levers today
@@ -56,13 +56,13 @@ There are three levers: which tools each role gets, which skills each role gets,
 on disk, on the network and in git).
 
 - **Tools.** Claude Code registers one worker type per set of role tool words (`worker`, `worker-web`, plus `-prose`),
-  each with its own tool list (`hooks/claude/agent-types.ts:24-27`, `:78-83`). Copilot CLI offers an allow list
-  (`availableTools`), a deny list and symcc's guard (`hooks/copilot/agents.ts:68-74`, `:214-218`). The Node host passes
+  each with its own tool list (`hosts/claude/agent-types.ts:24-27`, `:78-83`). Copilot CLI offers an allow list
+  (`availableTools`), a deny list and symcc's guard (`hosts/copilot/agents.ts:68-74`, `:214-218`). The Node host passes
   `--allowedTools` and `--disallowedTools` (`claude-runner.ts:133`). The Cursor host had only a deny list
   (`hosts/vscode/agents.ts:33-38`).
 - **Skills.** A role names them in its front matter (`skills:`). The worker's prompt says "Use these skills if they are
-  available: ..." (`hooks/core/roles.ts:228`). Claude Code and OpenCode agents find skills on their own (the comment on
-  `skills` in `hooks/host.ts`, added on this branch).
+  available: ..." (`engine/core/roles.ts:228`). Claude Code and OpenCode agents find skills on their own (the comment on
+  `skills` in `engine/host.ts`, added on this branch).
 - **Isolation.** Each worker has its own worktree (a folder of its own, on its own git branch). Claude Code's tool hook
   refuses an edit outside the task's files before it runs. The Cursor host checked nothing before a call when this was
   written (the follow-up at the end changes that). It looks when a worker's turn ends and asks it to undo such files;
@@ -201,7 +201,7 @@ gets its own in-memory `/tmp`.
 
 What it means for symcc: its own `FileSystem` over the worktree would give a check before every file write, with
 published options only. But without a shell there are no tests, builds or git. That fits prose-only roles
-(`code: false`, whose tests are skipped, `hooks/core/roles.ts:17-19`), and read-only agents if their git reading came
+(`code: false`, whose tests are skipped, `engine/core/roles.ts:17-19`), and read-only agents if their git reading came
 through symcc tools. For workers that need a shell, results 5 and 6 give the same check on the real disk. Before the
 follow-up at the end, symcc's guard only ran on Copilot (the `SdkToolGuard` comments in `hosts/vscode/sdk.ts`).
 
@@ -301,8 +301,8 @@ skills", with `editor/` rebuilt after it:
   with `tools: web`. It goes in as `SdkAgentOptions.allowedTools`, and `hosts/vscode/sdk.ts:190` passes it to the Cursor
   SDK as `tools`. The Copilot SDK path keeps its deny list and guard. The lead chat is unchanged
   (`hosts/vscode/lead.ts:80`).
-- **Role skills.** The engine now passes the role's skills as `HostAgentStart.skills` (`hooks/host.ts`,
-  `hooks/app/workers.ts:236`). The Cursor host looks each one up in the folders Cursor reads skills from (`.cursor/skills`,
+- **Role skills.** The engine now passes the role's skills as `HostAgentStart.skills` (`engine/host.ts`,
+  `engine/app/workers.ts:236`). The Cursor host looks each one up in the folders Cursor reads skills from (`.cursor/skills`,
   `.agents/skills`, `.claude/skills`), in the worker's folder, the board's root and the user's home
   (`hosts/vscode/skills.ts:9`, `:49-56`). It adds each `SKILL.md` path to the worker's prompt and names the ones not
   found (`roleSkillsText`, `hosts/vscode/agents.ts:58-70`, used at `:200-202`). Plugin skills
@@ -317,7 +317,7 @@ skills", with `editor/` rebuilt after it:
 
 The Cursor SDK takes `mcpServers` per agent. What is missing is where a role's list lives:
 
-1. **A new role front matter key**, such as `mcp: github`: an engine change in `hooks/core/roles.ts`. Today only the
+1. **A new role front matter key**, such as `mcp: github`: an engine change in `engine/core/roles.ts`. Today only the
    tools word `web` is accepted (`ROLE_TOOL_WORDS`, line 43), a role file with any other tools word is skipped (lines
    131-132), and other unknown keys are ignored. The role page, the file writer (line 258) and the lead's roles tool
    would change too. Other hosts would ignore it, or map it to their own per-agent tools (not checked).
@@ -359,9 +359,9 @@ working while symcc's own tools don't.
 - A real symcc worker with this branch's skill lines, and any model but one. (Real workers ran in the follow-up,
   result 11, with the allow list but in a role that names no skills.)
 - `systemPrompt` and per-agent `mcpServers`: read from the typings only. ACP: see above.
-- A side finding: Cursor scouts and checkers start with no `tools` (`hooks/app/scouts.ts:291`, `hooks/app/checker.ts:79`),
-  so they get no web tools, while Claude Code's and Copilot CLI's have them (`hooks/claude/agent-types.ts:36`,
-  `hooks/copilot/agents.ts:76`). This branch doesn't change that. Whether it is wanted was not asked.
+- A side finding: Cursor scouts and checkers start with no `tools` (`engine/app/scouts.ts:291`, `engine/app/checker.ts:79`),
+  so they get no web tools, while Claude Code's and Copilot CLI's have them (`hosts/claude/agent-types.ts:36`,
+  `hosts/copilot/agents.ts:76`). This branch doesn't change that. Whether it is wanted was not asked.
 
 ## Recommendation
 
@@ -405,7 +405,7 @@ From `out-state.json` and `out-raw.json`. The stand-in was a plain object with t
 
 What it means: a check that reads only the command's text misses a command that names the owner's copy as its folder
 (`npm test` with the project's folder as working directory). OpenCode's shell tool has the same argument, and symcc's
-OpenCode guard judges such a command as `cd <folder> && <command>` (`hooks/opencode/guard.ts:63-68`). The Cursor guard
+OpenCode guard judges such a command as `cd <folder> && <command>` (`hosts/opencode/guard.ts:63-68`). The Cursor guard
 does the same.
 
 ### 9. What the stream tells of a tool call

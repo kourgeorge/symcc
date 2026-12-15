@@ -4,14 +4,14 @@
 // drive from here". Shorter forms when narrow: "started …" goes first, then the commands get short.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { emptyBoard, leadText, parseLead, beatText, handRequest, noHandRequest, handedText, statusLine, statusRoom, offStatusLine, offHereAnswer, driveWarning } from '../hooks/board'
-import { agoShort, driverFacts, startedText } from '../hooks/core/driver-notice'
-import { claimLead, startHere, disableHere, driveHere } from '../hooks/app/lead'
-import { lastTitle, sessionName } from '../hooks/claude/lead-usage'
-import { runCommand } from '../hooks/app/symcc'
-import { takeBoardUpdate } from '../hooks/app/tell'
-import { S } from '../hooks/app/state'
-import { saveBoard } from '../hooks/app/store'
+import { emptyBoard, leadText, parseLead, beatText, handRequest, noHandRequest, handedText, statusLine, statusRoom, offStatusLine, offHereAnswer, driveWarning } from '../engine/board'
+import { agoShort, driverFacts, startedText } from '../engine/core/driver-notice'
+import { claimLead, startHere, disableHere, driveHere } from '../engine/app/lead'
+import { lastTitle, sessionName } from '../hosts/claude/lead-usage'
+import { runCommand } from '../engine/app/symcc'
+import { takeBoardUpdate } from '../engine/app/tell'
+import { S } from '../engine/app/state'
+import { saveBoard } from '../engine/app/store'
 import { fakeHost, memoryFs, done } from './fake-host'
 
 // local time, as the notice shows it

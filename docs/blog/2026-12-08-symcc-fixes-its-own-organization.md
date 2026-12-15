@@ -95,7 +95,7 @@ The prediction: the follow-up share falls from 34% to under 15%, and send-backs 
 
 symcc often fixes its own rules: a prompt line, a guard, a role. But a merged fix goes live only with a release, a plugin update and a reload. Until then, agents follow the old rules. The scout measured that gap at 12 to 15 hours.
 
-In one day, 12 tries stopped on a git-guard rule ([hooks/core/git-guard.ts](../../hooks/core/git-guard.ts)) that was already fixed on main. Each one waited for a person to answer it; the waits ran from 13 seconds to 7 hours. Even the release task lost 2 tries to the rule its own release removed.
+In one day, 12 tries stopped on a git-guard rule ([hooks/core/git-guard.ts](../../engine/core/git-guard.ts)) that was already fixed on main. Each one waited for a person to answer it; the waits ran from 13 seconds to 7 hours. Even the release task lost 2 tries to the rule its own release removed.
 
 The change: the version-reminder scout runs every 3 hours instead of once a day. It also names merged prompt, guard and role fixes that aren't live yet, with the refusals they caused since.
 

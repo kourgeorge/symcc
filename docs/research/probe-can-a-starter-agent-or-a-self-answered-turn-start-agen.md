@@ -71,6 +71,6 @@ This confirms T-389's result, now in the interactive app:
 ## Recommended next step
 Open a change task for option 1:
 - When a start is queued and the lead is idle, a timer starts a hidden `<name>:starter` agent (haiku, no tools, "Reply OK") instead of calling `tellLead`. The existing `drainStarts` in every turn.complete (`hooks/register.tsx`) then starts the queued agent, so most of the work is already there.
-- The task's files: `hooks/app/starts.ts`, `hooks/app/tell.ts`, `hooks/claude/registration.ts`, `hooks/claude/agent-types.ts`, `hooks/register.tsx`, `hooks/app/symcc.ts` (so `agentFinished` ignores the starter), and `tests/`.
+- The task's files: `engine/app/starts.ts`, `engine/app/tell.ts`, `hosts/claude/registration.ts`, `hosts/claude/agent-types.ts`, `hooks/register.tsx`, `engine/app/symcc.ts` (so `agentFinished` ignores the starter), and `tests/`.
 - Keep `tellLead` as the fallback if the starter can't start.
 - Keep option 2 in reserve. Use it only if the prompt-suggestion cost turns out to be small in the real lead session.

@@ -1,8 +1,8 @@
 // T-901: one board for the /<name>-tasks tests in every client (Claude Code, OpenCode, the Node host): a task waiting
 // for the owner, one running (its second try), one in review, one failed, two to do (the second after the first), two
-// backlog items and one done today. Only hooks/core: the OpenCode and Node host specs (bun test) import it too.
-import { addTask, patchTask } from '../hooks/core/task'
-import { emptyBoard, type Board } from '../hooks/core/board-file'
+// backlog items and one done today. Only engine/core: the OpenCode and Node host specs (bun test) import it too.
+import { addTask, patchTask } from '../engine/core/task'
+import { emptyBoard, type Board } from '../engine/core/board-file'
 
 /** The board, made at `nowMs` (its running try started 4 minutes before). */
 export function taskListBoard(nowMs: number): Board {

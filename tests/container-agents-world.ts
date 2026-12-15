@@ -1,10 +1,10 @@
 // T-1521: a fake Host for the container setting's start path: in-memory files, a board with `container` set, and host.run that plays
 // the container program: the long `sh -c ... exec podman run ...` of an agent process waits until the test ends it (`end`), a `kill`
 // ends it with 143, and `podman rm -f` is logged. Shared by tests/container-agents.test.ts and the host tests that run the same start path.
-import { emptyBoard } from '../hooks/board'
-import { S } from '../hooks/app/state'
+import { emptyBoard } from '../engine/board'
+import { S } from '../engine/app/state'
 import { fakeHost, type HostParts } from './fake-host'
-import type { HostRunResult } from '../hooks/host'
+import type { HostRunResult } from '../engine/host'
 
 export const ROOT = '/repo'
 

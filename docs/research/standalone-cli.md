@@ -12,7 +12,7 @@ with the board panel, the line above the prompt, slash commands and instant hand
 To get those back, symcc would have to rebuild a whole chat app.
 
 **Recommendation:** stay a Claude Code plugin (A) and do the first steps of the host layer (B, task
-T-234): split `hooks/core/` from the `$` calls. Build the Codex side as a small **symcc daemon**
+T-234): split `engine/core/` from the `$` calls. Build the Codex side as a small **symcc daemon**
 (MCP server + worker runner + board in a terminal or web page) that runs beside the owner's Codex
 session. That daemon is most of option C's "beside" form anyway. Later it can start workers on other
 agents through one "agent runner" interface (`claude -p`, `codex exec` / app-server, ACP for the rest).
@@ -94,7 +94,7 @@ to be its own product, separate from the hosts.
 
 ## 3. A vs B vs C
 
-Today's code, counted with `wc -l`: `hooks/core/` is 24 files and 5,133 lines. Its imports touch no
+Today's code, counted with `wc -l`: `engine/core/` is 24 files and 5,133 lines. Its imports touch no
 host (only `../name`, `../../types` and other core files; `$` appears only in comments in
 `core/agents.ts:47,97`). Host-bound: `hooks/plugin/` is 3,881 lines, `hooks/plugin/ui/` is 1,430 lines,
 and `hooks/register.tsx` is 424 lines, about 5,700 in all. All 26 files in `tests/` match
@@ -149,7 +149,7 @@ agents build. This search was not complete (guess: there may be smaller projects
 
 ## Recommended next step
 
-1. Keep A as the main product. Go on with T-234's refactor (split `hooks/core/` from `$`).
+1. Keep A as the main product. Go on with T-234's refactor (split `engine/core/` from `$`).
    Design the interface so the core can also run inside a separate daemon process.
 2. Run the `codex queue` spike from T-233. If it passes, build the Codex side as a symcc daemon
    (L2). If it fails, the daemon still helps as a worker runner.

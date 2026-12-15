@@ -2,8 +2,8 @@
 // (nameList: at most 10 names, then "and N more") is shared by core/review's texts and app/review's failures.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { shownPath } from '../hooks/core/text'
-import { nameList, secretsLeftText, outOfScopeText } from '../hooks/board'
+import { shownPath } from '../engine/core/text'
+import { nameList, secretsLeftText, outOfScopeText } from '../engine/board'
 
 test('shownPath turns control characters into "?" and keeps the rest', () => {
   expect(shownPath('a\nb\u001b[31mc\u007f\u0085d\u0000.env')).toBe('a?b?[31mc??d?.env')

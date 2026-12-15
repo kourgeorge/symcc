@@ -5,12 +5,12 @@
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
-import { ICON } from '../hooks/name'
+import { ICON } from '../engine/name'
 import { inProject } from './project'
 import { ran, slash } from './fakes'
-import { vsHref } from '../hooks/claude/ui/vscode'
-import { emptyBoard, showsHeader,type BoardPage } from '../hooks/board'
-import { textWidth } from '../hooks/core/width'
+import { vsHref } from '../hosts/claude/ui/vscode'
+import { emptyBoard, showsHeader,type BoardPage } from '../engine/board'
+import { textWidth } from '../engine/core/width'
 
 /** Seeds the plugin's state values; once the plugin writes one, the kit's own store answers it (and redraws). */
 function stateOf(on: On, seed: Record<string, unknown>) {

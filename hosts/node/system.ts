@@ -1,8 +1,8 @@
-// The process runner's view of Node (hooks/process/system.ts, T-474): agent processes start detached (each in its own
+// The process runner's view of Node (engine/process/system.ts, T-474): agent processes start detached (each in its own
 // process group), a stop signals the whole group, and a recorded process counts as alive only while `ps` still shows
 // it as the program it was started as, started at the recorded time (a reused pid is someone else's).
 import { spawn, spawnSync } from 'node:child_process'
-import type { ProcessSystem } from '../../hooks/engine'
+import type { ProcessSystem } from '../../engine/engine'
 
 const base = (cmd: string) => cmd.slice(cmd.lastIndexOf('/') + 1)
 

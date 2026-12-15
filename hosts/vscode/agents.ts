@@ -1,11 +1,11 @@
 // host.agents as Cursor SDK local agents (or GitHub Copilot's, through the same Sdk): each worker, scout or checker is
-// one agent in its folder, given its base prompt and its task's prompt as one turn. Unlike a `claude -p` process (hooks/process/agents.ts) a running agent
+// one agent in its folder, given its base prompt and its task's prompt as one turn. Unlike a `claude -p` process (engine/process/agents.ts) a running agent
 // takes messages (send: the SDK's steer, e.g. "wrap up"), and symcc's own tools are served to it from this process
 // (the workers' ask_owner; the scouts' board, stats and scouts), so its prompt names them as Claude Code's does.
 import { homedir } from 'node:os'
 import { basename, dirname } from 'node:path'
-import type { Host, HostAgent, HostAgentStart, AgentRunEnd } from '../../hooks/engine'
-import { SYMCC_WORDS, basePromptFor, ASK_TOOL_DEF, TOOLS, SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL, addTokens, cleanTokens, S, workers } from '../../hooks/engine'
+import type { Host, HostAgent, HostAgentStart, AgentRunEnd } from '../../engine/engine'
+import { SYMCC_WORDS, basePromptFor, ASK_TOOL_DEF, TOOLS, SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL, addTokens, cleanTokens, S, workers } from '../../engine/engine'
 import type { Sdk, SdkAgent, SdkRun, SdkRunResult, SdkStep, SdkTool, SdkToolGuard } from './sdk'
 import { RETRY_DELAYS_MS, pause, resumeText, retryingText, serviceError, serviceErrorText } from './retry'
 import { listSkills, type Skill } from './skills'

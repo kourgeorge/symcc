@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { SETTINGS, SETTING_GROUPS, SETTING_NAMES, SETTING_PAGES, emptyBoard, leadSettingsText, settingsText, settingDots, settingsRuleWidth, settingInfo, settingRowText, settingsHelpOf, settingValue } from '../hooks/board'
+import { SETTINGS, SETTING_GROUPS, SETTING_NAMES, SETTING_PAGES, emptyBoard, leadSettingsText, settingsText, settingDots, settingsRuleWidth, settingInfo, settingRowText, settingsHelpOf, settingValue } from '../engine/board'
 
 test('T-1055: both boards share the Settings dot leaders and rule width: every value starts in one column', () => {
   const ends = [...SETTINGS.map(x => x.label), 'Roles', 'Task types'].map(l => (l + settingDots(l)).length)

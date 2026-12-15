@@ -2,15 +2,15 @@
 // the lead's notes apart from the text, and {{task.<path>}} for any task fact. All of it is pure.
 import { expect, test } from 'claude-code/testing'
 import type { SymccTask } from '../types'
-import { buildPrompt, PROMPT_SECTIONS, PROMPT_ORDER, promptTemplate, type PromptSection } from '../hooks/core/prompt-sections'
-import { fillPlaceholders, taskValue } from '../hooks/core/prompt-fill'
-import { fillPrompt, fillRole, ROLE_PLACEHOLDERS, promptSectionLines } from '../hooks/core/prompts'
-import { roleSection, leadRoleText } from '../hooks/core/roles'
-import { splitLeadNotes, leadNotesText, withOwnerAnswer } from '../hooks/core/lead-notes'
-import { checkerEntry, checkerProblems } from '../hooks/core/checker'
+import { buildPrompt, PROMPT_SECTIONS, PROMPT_ORDER, promptTemplate, type PromptSection } from '../engine/core/prompt-sections'
+import { fillPlaceholders, taskValue } from '../engine/core/prompt-fill'
+import { fillPrompt, fillRole, ROLE_PLACEHOLDERS, promptSectionLines } from '../engine/core/prompts'
+import { roleSection, leadRoleText } from '../engine/core/roles'
+import { splitLeadNotes, leadNotesText, withOwnerAnswer } from '../engine/core/lead-notes'
+import { checkerEntry, checkerProblems } from '../engine/core/checker'
 import checkerText from '../prompts/checker'
-import { firstFinding,triesRows,triesTable } from '../hooks/core/tries-table'
-import { addDetailsText } from '../hooks/core/timeline'
+import { firstFinding,triesRows,triesTable } from '../engine/core/tries-table'
+import { addDetailsText } from '../engine/core/timeline'
 import { hist } from './timeline-fixture'
 
 const task = (over: Partial<SymccTask> = {}): SymccTask =>
@@ -164,7 +164,7 @@ test('T-859: the old-line fallback strips all list and bold marks after "problem
 })
 
 test('T-859: an old squashed line with only list items and no problem text gives an empty finding; abbreviations do not cut a sentence', () => {
-  const report = 'I read the diff and ran probes in /tmp.\n\n**What works:**\n- **Band line:** `bandSummary` gives the right text\n- hooks/core/b.ts:4 is fine'
+  const report = 'I read the diff and ran probes in /tmp.\n\n**What works:**\n- **Band line:** `bandSummary` gives the right text\n- engine/core/b.ts:4 is fine'
   const squashed = report.replace(/\s+/g, ' ')
   const t = task({ timeline: [({ kind: 'checker-problems', text: `try 1: checker found problems: ${squashed}`, try: 1 })] as never })
   expect(triesRows(t)[0]!.finding).toBe('')

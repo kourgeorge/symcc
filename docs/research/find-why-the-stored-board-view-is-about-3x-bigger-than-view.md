@@ -21,12 +21,12 @@ you want the atom as small as view.json.
 
 ## Where the difference comes from
 
-- `publish()` in `hooks/app/lead.ts` (about line 506) builds the view with `tasks: b.tasks`.
+- `publish()` in `engine/app/lead.ts` (about line 506) builds the view with `tasks: b.tasks`.
   That is the board after `load()` has joined each finished task back with its full parts from
-  `.symcc/tasks/T-n.json` (`joinParts`, `hooks/app/store.ts`, about line 387). Before da4a9d7e
-  (08:30 on 2026-11-22), `hooks/claude/panel.ts` stored that value as it was.
-- view.json is written only by the OpenCode host (`hooks/opencode/view.ts`, about line 52). It
-  uses `tasks: v.tasks.map(viewTask)`. `viewTask` (`hooks/core/board-parts.ts`, about line 158)
+  `.symcc/tasks/T-n.json` (`joinParts`, `engine/app/store.ts`, about line 387). Before da4a9d7e
+  (08:30 on 2026-11-22), `hosts/claude/panel.ts` stored that value as it was.
+- view.json is written only by the OpenCode host (`hosts/opencode/view.ts`, about line 52). It
+  uses `tasks: v.tasks.map(viewTask)`. `viewTask` (`engine/core/board-parts.ts`, about line 158)
   removes `VIEW_LEFT_OUT = ['history','details','test_output','answer','suggested','research_notes']`
   and the origin's `request` and `evidence` from every finished task. It keeps only the
   `history_marks` times and a `parts` file name.
@@ -42,7 +42,7 @@ you want the atom as small as view.json.
 Mostly not.
 
 - When the full view is over the 70% target (about 2.9 MB), `slimViewStep`
-  (`hooks/core/view-slim.ts`) cuts down every finished task. The atom then lands within about 2%
+  (`engine/core/view-slim.ts`) cuts down every finished task. The atom then lands within about 2%
   of view.json, as in the table below.
 - When it is under the target, finished tasks changed in the last 2 days (`VIEW_WHOLE_MS`) stay in
   full on purpose. In a run with 150 finished tasks spread over 75 hours, the atom was 1,982,399
@@ -88,6 +88,6 @@ Board with 230 finished tasks and 15 open ones, all changed recently:
 Leaving it as it is is fine; T-827 already handles the size. To make the atom as small as
 view.json every time, store finished tasks always cut down. When one is opened, the Claude task
 page would read its parts back with `withViewParts`, the way the OpenCode TUI already does
-(`hooks/opencode/tui.ts`, about line 367). Today the Claude page shows a cut-down task's history
-and details empty. That would be a small change task covering `hooks/core/view-slim.ts` and the
+(`hosts/opencode/tui.ts`, about line 367). Today the Claude page shows a cut-down task's history
+and details empty. That would be a small change task covering `engine/core/view-slim.ts` and the
 Claude task page.

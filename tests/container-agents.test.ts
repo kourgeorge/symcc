@@ -3,11 +3,11 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { withStarts } from './starts'
-import { startAgent } from '../hooks/app/starts'
-import { useName } from '../hooks/app/state'
-import { NO_LOGIN_TEXT, stopContainerAgents } from '../hooks/app/container-agents'
+import { startAgent } from '../engine/app/starts'
+import { useName } from '../engine/app/state'
+import { NO_LOGIN_TEXT, stopContainerAgents } from '../engine/app/container-agents'
 import { containerWorld, claudeEnd } from './container-agents-world'
-import type { HostAgentStart } from '../hooks/host'
+import type { HostAgentStart } from '../engine/host'
 
 const start = (kind: HostAgentStart['kind'], name: string, cwd?: string): HostAgentStart => ({ kind, prompt: `do ${name}`, name, description: name, ...(cwd ? { cwd } : {}) })
 const until = async (f: () => boolean) => {

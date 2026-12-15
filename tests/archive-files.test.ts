@@ -1,7 +1,7 @@
 // T-1651: archiveFiles lists the archive files that are there, in order, stopping at the first one missing.
 import { expect } from 'claude-code/testing'
-import { archiveFiles } from '../hooks/app/archive'
-import { S } from '../hooks/app/state'
+import { archiveFiles } from '../engine/app/archive'
+import { S } from '../engine/app/state'
 import { fakeHost, memoryFs } from './fake-host'
 import { test } from './reset'
 

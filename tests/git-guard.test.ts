@@ -2,9 +2,9 @@
 // and turned into the Node host's Claude Code rules; and one shell path rule (no owner's folder in the text, no `..`).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { checkEdit } from '../hooks/app/ask'
-import { gitWriteIn, gitDeniedRules, gitAliases, gitWriteText, workerGitWriteText, scoutGitWriteText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE } from '../hooks/board'
-import { S, scoutRuns, workers, checkerRuns } from '../hooks/app/state'
+import { checkEdit } from '../engine/app/ask'
+import { gitWriteIn, gitDeniedRules, gitAliases, gitWriteText, workerGitWriteText, scoutGitWriteText, bashOutsideFolder, bashOutsideText, BASH_DOTDOT, BASH_ABOVE } from '../engine/board'
+import { S, scoutRuns, workers, checkerRuns } from '../engine/app/state'
 import { fakeHost } from './fake-host'
 import { bestPairMsOf } from './timing'
 import { ALLOWED, newGuardMisses, oldGitWriteIn, randomCommands } from './git-guard-compare'
@@ -213,7 +213,7 @@ test('T-1062: the git text is read whole: git inside quotes, after a wrapper, or
   ] as const)
     expect([c, gitWriteIn(c, 'worker')]).toEqual([c, what])
   // file names with git in them are no git call; a pipe or redirection ends git's words
-  for (const c of ['cat hooks/core/git-guard.ts', 'ls .git', 'cat .gitignore', 'rm -rf /tmp/git-scratch', 'git merge feat 2>&1 | tail -20', 'git log > /tmp/log', 'cd "$(git rev-parse --show-toplevel)"', 'tee -a "$LOG"', 'echo "use git"', 'git commit -F .scratch/msg', 'git --version', 'git help log'])
+  for (const c of ['cat engine/core/git-guard.ts', 'ls .git', 'cat .gitignore', 'rm -rf /tmp/git-scratch', 'git merge feat 2>&1 | tail -20', 'git log > /tmp/log', 'cd "$(git rev-parse --show-toplevel)"', 'tee -a "$LOG"', 'echo "use git"', 'git commit -F .scratch/msg', 'git --version', 'git help log'])
     expect([c, gitWriteIn(c, 'worker')]).toEqual([c, undefined])
   // "git" counts only where a command starts: not in a search pattern or a commit message
   for (const c of ['grep "git push" docs/', "echo 'git stash'", 'grep -c "git push" a', 'git log --grep "git push"'])

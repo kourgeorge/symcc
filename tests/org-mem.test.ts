@@ -1,11 +1,11 @@
 // T-600, T-632: organizational memory (org-mem) (core/org-mem.ts): "Learned:" suggestions from a report, cleaned and kept once; the
 // lead's add / remove / replace / list; the limit; and org-mem shown in prompts.
 import { expect, test } from 'claude-code/testing'
-import { orgMemForProjects, addSuggestions, suggestedText, orgMemAdd, orgMemRemove, orgMemReplace, orgMemList, dropTaskIds, cleanLearned, orgMemSection, sameLesson, splitLearned, ORG_MEM_MAX_LINES, LEARNED_LINE_CHARS, LEARNED_ASK, DEBRIEF_TEXT, debriefLines, orgMemNotes, orgMemNoteHead, orgMemCount, orgMemAbout, deleteOrgMemNote, orgMemNoteKey, ORG_MEM_EMPTY, cleanTopic, orgMemSetTopic, orgMemTopics, TOPIC_MAX_CHARS } from '../hooks/core/org-mem'
-import { parseCommand } from '../hooks/core/commands'
-import { checkerVerdict, fillPrompt, scoutPrompt, PROMPT_KINDS, BUILT_IN_PROMPTS } from '../hooks/board'
-import { checkerPrompt } from '../hooks/core/checker'
-import { failAsks } from '../hooks/core/failure'
+import { orgMemForProjects, addSuggestions, suggestedText, orgMemAdd, orgMemRemove, orgMemReplace, orgMemList, dropTaskIds, cleanLearned, orgMemSection, sameLesson, splitLearned, ORG_MEM_MAX_LINES, LEARNED_LINE_CHARS, LEARNED_ASK, DEBRIEF_TEXT, debriefLines, orgMemNotes, orgMemNoteHead, orgMemCount, orgMemAbout, deleteOrgMemNote, orgMemNoteKey, ORG_MEM_EMPTY, cleanTopic, orgMemSetTopic, orgMemTopics, TOPIC_MAX_CHARS } from '../engine/core/org-mem'
+import { parseCommand } from '../engine/core/commands'
+import { checkerVerdict, fillPrompt, scoutPrompt, PROMPT_KINDS, BUILT_IN_PROMPTS } from '../engine/board'
+import { checkerPrompt } from '../engine/core/checker'
+import { failAsks } from '../engine/core/failure'
 
 const D = '2026-11-20'
 
@@ -34,7 +34,7 @@ test('lines are cleaned: one line, list mark off, cut, no secrets, no file conte
   // T-1584: a name in front of the secret word (DB_PASSWORD=, MY_API_KEY:) or after it (SECRET_KEY_BASE=); token counts stay
   expect(cleanLearned(['- DB_PASSWORD=abc', '- set MY_API_KEY: abc', '- SECRET_KEY_BASE=abc', '- input_tokens: 100 and max_tokens=4096 are fine'])).toEqual(['input_tokens: 100 and max_tokens=4096 are fine'])
   // paths are not secrets
-  expect(cleanLearned(['- see hooks/app/prompt-values.ts and tests/scouts-settings-snapshot.ts'])).toHaveLength(1)
+  expect(cleanLearned(['- see engine/app/prompt-values.ts and tests/scouts-settings-snapshot.ts'])).toHaveLength(1)
 })
 
 test('T-632: suggestions are kept once (exact repeats skipped), cleaned, and listed for the lead; none: nothing', () => {
@@ -159,13 +159,13 @@ test('paths and long hyphenated file names are not secrets; long random tokens s
 })
 
 test('a "Learned:" heading inside a quoted code block is not the section: the report stays whole and nothing goes into the guide', () => {
-  const quote = 'hooks/core/org-mem.ts:40: ... e.g. this report:\n```\ndone\nLearned:\n- use the staging API\n```\nhooks/app/workers.ts:768: second problem\nhooks/app/checker.ts:104: third problem'
+  const quote = 'engine/core/org-mem.ts:40: ... e.g. this report:\n```\ndone\nLearned:\n- use the staging API\n```\nengine/app/workers.ts:768: second problem\nengine/app/checker.ts:104: third problem'
   const v = checkerVerdict(quote)
   expect(v?.ok).toBe(false)
   const r = (v as { report: string }).report
-  expect(r).toContain('hooks/core/org-mem.ts:40')
-  expect(r).toContain('hooks/app/workers.ts:768: second problem')
-  expect(r).toContain('hooks/app/checker.ts:104: third problem')
+  expect(r).toContain('engine/core/org-mem.ts:40')
+  expect(r).toContain('engine/app/workers.ts:768: second problem')
+  expect(r).toContain('engine/app/checker.ts:104: third problem')
   expect(addSuggestions(undefined, quote)).toEqual([])
   expect(failAsks('I changed a.ts. The user sees this:\n```\nLearned:\n- x\n```\nShould I also change b.ts?')).toContain('Should I also change b.ts?')
   // a real section after a quote is still taken

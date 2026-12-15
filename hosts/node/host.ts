@@ -1,14 +1,14 @@
-// A Host (hooks/host.ts) made of plain Node/Bun APIs, with no Claude Code at all (T-377): files are node:fs, commands
+// A Host (engine/host.ts) made of plain Node/Bun APIs, with no Claude Code at all (T-377): files are node:fs, commands
 // and git are child processes, timers are setTimeout/setInterval, the environment is process.env. It has no screen
 // (no panel, no band, no plan mode, no lead usage): the board is the text board, and a board update for the lead is
-// kept until the CLI takes it (wakeLead 'next-turn', see leadUpdate in hooks/app/symcc.ts) and prints it. The agents
-// are external processes (hooks/process/, with hosts/node/system.ts). This is the proof that hooks/app/ and hooks/core/ run outside Claude Code; an
+// kept until the CLI takes it (wakeLead 'next-turn', see leadUpdate in engine/app/symcc.ts) and prints it. The agents
+// are external processes (engine/process/, with hosts/node/system.ts). This is the proof that engine/app/ and engine/core/ run outside Claude Code; an
 // OpenCode plugin or a standalone client builds its Host the same way.
 import { readFile, writeFile, mkdir, readdir, lstat, stat, realpath, access } from 'node:fs/promises'
 import { spawn, spawnSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type Host, type HostFeatures, type HostFileEntry, type HostFileStat, type HostProcess, type HostProcesses, type HostRunResult, SYMCC_WORDS, etimeArgv, gitRepoRoot, holderFromPs, manifestVersion, noUi, startFromEtime, withWindowsTools } from '../../hooks/engine'
+import { type Host, type HostFeatures, type HostFileEntry, type HostFileStat, type HostProcess, type HostProcesses, type HostRunResult, SYMCC_WORDS, etimeArgv, gitRepoRoot, holderFromPs, manifestVersion, noUi, startFromEtime, withWindowsTools } from '../../engine/engine'
 
 /** What this host can do: no screen, and the lead is told when the CLI asks (it prints the update). */
 export const NODE_FEATURES: HostFeatures = { panel: false, band: false, wakeLead: 'next-turn', planMode: false, leadUsage: false, startQueue: false }
@@ -19,7 +19,7 @@ export const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../
 export type NodeHostOptions = {
   /** the project folder (a git repository, or the folder to make one in) */
   root: string
-  /** the workers, scouts and checkers (hooks/process/agents.ts processAgents) */
+  /** the workers, scouts and checkers (engine/process/agents.ts processAgents) */
   agents: Host['agents']
   /** this session's id; the CLI uses one fixed id, so each run takes the board over from the last one */
   sessionId?: string
@@ -151,7 +151,7 @@ export function nodeProcessesWith(ps: PsRunners): HostProcesses {
       }
       // the pid runs; with no start time to compare, can't tell
       if (typeof started !== 'number' || !Number.isFinite(started)) return undefined
-      // ps found no such process (it ended just now): gone; ps could not run or its line can't be read: can't tell (hooks/host.ts)
+      // ps found no such process (it ended just now): gone; ps could not run or its line can't be read: can't tell (engine/host.ts)
       return holderFromPs(await ps.run(etimeArgv(pid)).catch(() => undefined), started)
     },
   }
@@ -176,7 +176,7 @@ export const nodeClock: Host['clock'] = {
   sleep: ms => new Promise<void>(r => void setTimeout(r, ms)),
 }
 
-/** The Host for project `o.root`, with plain Node/Bun APIs and `o.agents` (hooks/process/agents.ts). */
+/** The Host for project `o.root`, with plain Node/Bun APIs and `o.agents` (engine/process/agents.ts). */
 export function nodeHost(o: NodeHostOptions): Host {
   const pluginRoot = o.pluginRoot ?? PLUGIN_ROOT
   const say = o.say ?? ((line: string) => void process.stderr.write(`${line}\n`))

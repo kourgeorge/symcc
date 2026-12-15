@@ -3,9 +3,9 @@
 // it, are refused; the worker's own copy stays allowed, and a board with no outside projects works as before.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { checkEdit, guardedRoots } from '../hooks/app/ask'
-import { outsideFolderText, bashOutsideText, scoutEditText } from '../hooks/board'
-import { S, scoutRuns, workers, checkerRuns } from '../hooks/app/state'
+import { checkEdit, guardedRoots } from '../engine/app/ask'
+import { outsideFolderText, bashOutsideText, scoutEditText } from '../engine/board'
+import { S, scoutRuns, workers, checkerRuns } from '../engine/app/state'
 import { fakeHost } from './fake-host'
 
 const ROOT = '/ws'

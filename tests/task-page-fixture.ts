@@ -65,7 +65,7 @@ export const RICH_TASKS = [
   task('T-508', 'done'),
   task('T-509', 'dropped'),
   task('T-510', 'review', { kind: 'investigation', answer: 'Use the full width.', note: 'answered; waiting for you to read it' }),
-  task('T-511', 'waiting', { asked_files: ['hooks/board.ts'], options: undefined }),
+  task('T-511', 'waiting', { asked_files: ['engine/board.ts'], options: undefined }),
   { id: 'T-499', title: 'The first VS Code board task', details: '', files: [], status: 'done', note: '', priority: 0, after: [], attempts: 1, timeline: [], branch: null, created_at: iso(T0), updated_at: iso(T0) },
   { id: 'T-498', title: 'Another task it waits for', details: '', files: [], status: 'todo', note: '', priority: 0, after: [], attempts: 0, timeline: [], branch: null, created_at: iso(T0), updated_at: iso(T0) },
 ]

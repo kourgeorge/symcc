@@ -9,7 +9,7 @@ import { TaskDepChips } from './deps'
 import { TaskStageStepper, TaskTimelineList } from './timeline'
 import { Badge, Button, Collapsible, Textarea, Textfield, focusMe, valueOf } from './ui'
 
-/** The words of the board's empty list (hooks/core/panel.ts ALL_CLEAR). */
+/** The words of the board's empty list (engine/core/panel.ts ALL_CLEAR). */
 const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what you want next.'] as const
 
 /* ---------- Board: every task, grouped ---------- */

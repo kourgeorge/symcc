@@ -1,5 +1,5 @@
 // T-1299: test-only workflows added to the registry (WORKFLOWS), so a test can show a call site follows a workflow's traits, not its name.
-import { WORKFLOWS, type WorkflowDef, type WorkflowName } from '../hooks/core/workflows'
+import { WORKFLOWS, type WorkflowDef, type WorkflowName } from '../engine/core/workflows'
 
 /** The fake workflow names are not WorkflowNames; the registry is a plain object, so a cast is all it takes. */
 export const fakeName = (n: string) => n as WorkflowName

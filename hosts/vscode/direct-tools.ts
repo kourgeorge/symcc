@@ -1,7 +1,7 @@
 // The direct leader's read-only tools (T-1684): a chat model has no file tools of its own, so symcc hands it these
 // three next to its own TOOLS(): read_file, list_dir and grep, all inside the project. No shell, no writes.
 // Paths are relative to the project root (or absolute inside it); anything outside, and symcc's live files, is refused.
-import type { Host } from '../../hooks/engine'
+import type { Host } from '../../engine/engine'
 
 /** A tool's definition, the same shape as ToolDef in agents.ts. */
 export type DirectToolDef = { name: string; description: string; inputSchema: Record<string, unknown> }

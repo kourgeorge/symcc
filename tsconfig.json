@@ -13,11 +13,12 @@
     "typeRoots": []
   },
   "exclude": [
-    "hooks/claude",
+    "hosts/claude",
     "hooks/register.tsx",
-    "hooks/opencode",
+    "hosts/opencode",
     "opencode",
-    "hosts",
+    "hosts/node",
+    "hosts/vscode",
     "copilot",
     "scripts",
     "tests",

@@ -37,7 +37,7 @@ These must never go in:
 
 Anything not on the first list stays out.
 
-Why: mounting the whole `~/.claude` read-only would show every worker your transcripts from all projects, your history and, on Linux, your sign-in file. A worker with open network could send them out. The sign-in still comes only from the token passed by name (`BOX_ENV` in `hooks/process/box-runner.ts`).
+Why: mounting the whole `~/.claude` read-only would show every worker your transcripts from all projects, your history and, on Linux, your sign-in file. A worker with open network could send them out. The sign-in still comes only from the token passed by name (`BOX_ENV` in `engine/process/box-runner.ts`).
 
 One small extra: if `NODE_EXTRA_CA_CERTS` is set, mount that file read-only too, so `claude` works behind a company proxy.
 
@@ -75,7 +75,7 @@ Two further ideas from the answer, not checked: keep a bare git store on the hos
 
 1. **Copying all ssh keys and git or gh logins into every container**, along with cluster and registry logins. A worker with open network could send them out or push anywhere. symcc puts only the Claude token in a container.
 2. **Agents pushing to the real upstream**, with checkpoints force-pushed there. symcc never pushes from a worker. The upstream may also be behind your local `main`, so cloning from it wouldn't even give the right starting code.
-3. **`--memory` without `--memory-swap`.** The container can then use as much again in swap. symcc's `BOX_LIMITS` in `hooks/process/box-runner.ts` has exactly this today; the fix is to add `--memory-swap 4g`. Two more limits are hidden inside a container: `free` and `nproc` show the host's size, not the limit, so test runners may start too many processes; and running out of memory kills one process, maybe `claude` itself, which leaves no result line.
+3. **`--memory` without `--memory-swap`.** The container can then use as much again in swap. symcc's `BOX_LIMITS` in `engine/process/box-runner.ts` has exactly this today; the fix is to add `--memory-swap 4g`. Two more limits are hidden inside a container: `free` and `nproc` show the host's size, not the limit, so test runners may start too many processes; and running out of memory kills one process, maybe `claude` itself, which leaves no result line.
 4. **The last bytes of a stream lost through `kubectl exec`.** symcc reads the last line of a worker's output for its result, so on a cluster the result must go to a file.
 5. **Rootless podman on a remote host needs linger.** Without `loginctl enable-linger` (run once on that host), the container is killed when the ssh session ends. Containers also don't come back after a reboot unless `podman-restart.service` is on; symcc doesn't need them to, since a dead container is a failed try.
 

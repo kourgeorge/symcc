@@ -14,14 +14,14 @@ A small shared block is worth it only in a much smaller form than the first sket
 
 | Producer | Prompt | What it writes | Code that reads it |
 |---|---|---|---|
-| Worker (bug, feature, refactor, docs) | `prompts/change.ts`, `done` section | First line `Done:` (1-2 sentences), then what changed and which test covers it. Optional `Learned:`. | `doneLine()` in `hooks/core/reports.ts` (first 5 lines, cut at 300 characters). `finishTryBody` in `hooks/app/finish.ts` saves it as `task.done`. `keepSuggestions` reads `Learned:`. The outcome comes from commits, tests and whether the turn ended, never from the text. |
-| Checker | `prompts/checker.ts`, `roles/checker.md` | Last line `OK`, or a `Problems:` line followed by `- ` lines. Optional `Learned:` after it. | `checkerVerdict()` in `hooks/core/checker.ts`. Problems send the task back. No verdict holds it for the owner (`hooks/app/review.ts`, `noVerdict`). |
-| Researcher / investigation | `prompts/investigation.ts`, `hand_back` in `hooks/app/prompt-values.ts` | The full answer, no fixed shape. | `endInvestigation` and `answered` in `hooks/app/finish.ts` keep it as the answer. |
+| Worker (bug, feature, refactor, docs) | `prompts/change.ts`, `done` section | First line `Done:` (1-2 sentences), then what changed and which test covers it. Optional `Learned:`. | `doneLine()` in `engine/core/reports.ts` (first 5 lines, cut at 300 characters). `finishTryBody` in `engine/app/finish.ts` saves it as `task.done`. `keepSuggestions` reads `Learned:`. The outcome comes from commits, tests and whether the turn ended, never from the text. |
+| Checker | `prompts/checker.ts`, `roles/checker.md` | Last line `OK`, or a `Problems:` line followed by `- ` lines. Optional `Learned:` after it. | `checkerVerdict()` in `engine/core/checker.ts`. Problems send the task back. No verdict holds it for the owner (`engine/app/review.ts`, `noVerdict`). |
+| Researcher / investigation | `prompts/investigation.ts`, `hand_back` in `engine/app/prompt-values.ts` | The full answer, no fixed shape. | `endInvestigation` and `answered` in `engine/app/finish.ts` keep it as the answer. |
 | Errand | `kinds/errand.ts` | `Done:`, or `Not done:` plus the reason (T-1307). | Same path as an investigation. `doneLine` matches only `Done:`; `Not done:` is read by no code. |
-| Scout | Prompt built in `hooks/core/scouts.ts`, plus the scout's own instructions | Findings, or exactly `NOTHING`. | `isNothing`, `scoutReport`, `scoutLastText`. First line `NOTHING` means outcome `nothing`, otherwise `found`. |
-| Debrief | `DEBRIEF_TEXT` in `hooks/core/org-mem.ts` | `Suggested for org-mem:` and 0-N short lines. | `debriefLines`, `splitLearned`, `cleanLearned`. |
+| Scout | Prompt built in `engine/core/scouts.ts`, plus the scout's own instructions | Findings, or exactly `NOTHING`. | `isNothing`, `scoutReport`, `scoutLastText`. First line `NOTHING` means outcome `nothing`, otherwise `found`. |
+| Debrief | `DEBRIEF_TEXT` in `engine/core/org-mem.ts` | `Suggested for org-mem:` and 0-N short lines. | `debriefLines`, `splitLearned`, `cleanLearned`. |
 
-All these prompts are built in shared `hooks/core` and `hooks/app` code, so a wording change lands on every host at once. No host needs its own change.
+All these prompts are built in shared `engine/core` and `engine/app` code, so a wording change lands on every host at once. No host needs its own change.
 
 ### The proposal
 
@@ -49,9 +49,9 @@ What `Result:` may do: show a small label ("partial", "blocked") on the task row
 
 ### Plan, smallest first, each its own task
 
-1. Shared parser: a `reportBlock(text)` helper in `hooks/core/reports.ts` returning `{result, done}` or null, with its own new test file.
+1. Shared parser: a `reportBlock(text)` helper in `engine/core/reports.ts` returning `{result, done}` or null, with its own new test file.
 2. Checker mapping: probably only a test that the parser and `checkerVerdict` agree on `OK` / `Problems:` endings (`tests/checker.test.ts`).
-3. Workers: ask for `Result:` in `prompts/change.ts` and `hooks/app/prompt-values.ts`; keep it on the task in `finishTryBody`. Tests: `tests/merge.test.ts`, `tests/prompts.test.tsx`, `tests/prompt-sections.test.ts`.
+3. Workers: ask for `Result:` in `prompts/change.ts` and `engine/app/prompt-values.ts`; keep it on the task in `finishTryBody`. Tests: `tests/merge.test.ts`, `tests/prompts.test.tsx`, `tests/prompt-sections.test.ts`.
 4. Researcher and errand: the `hand_back` string and `kinds/errand.ts`, plus the T-1307 test (`tests/merge.test.ts`).
 5. Show the label in the panel and task page. This is a look change, so it must cover terminal, VS Code, OpenCode, `site/demo.js`, `site/index.html` and `docs/board.md`. Postpone: biggest work, least value.
 6. Docs: `docs/tasks.md` and the guide.
@@ -72,4 +72,4 @@ One small task for steps 1 and 3 only: the shared parser, then `Result:` for cha
 
 ## How it was found
 
-By reading the code in T-1348's worktree. No code was changed and no tests were run. Not checked: the scouts' own instruction files under `.symcc/scouts` (the guard blocked that path), the exact task type fields in `hooks/core/task.ts`, and which docs mention reports.
+By reading the code in T-1348's worktree. No code was changed and no tests were run. Not checked: the scouts' own instruction files under `.symcc/scouts` (the guard blocked that path), the exact task type fields in `engine/core/task.ts`, and which docs mention reports.

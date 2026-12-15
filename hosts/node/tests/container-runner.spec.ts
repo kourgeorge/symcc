@@ -3,10 +3,10 @@
 import { test, expect } from 'bun:test'
 import { readFile, mkdtemp, mkdir, rm, readdir, writeFile, chmod } from 'node:fs/promises'
 import { runCommand, PLUGIN_ROOT } from '../host'
-import { containerRunner, imageChecker, containerCommand, containerProgram, outsideMounts, CONTAINER_ENV } from '../../../hooks/process/container-runner'
-import { claudeRunner } from '../../../hooks/process/claude-runner'
-import { processAgents } from '../../../hooks/process/agents'
-import type { ProcessSystem } from '../../../hooks/process/system'
+import { containerRunner, imageChecker, containerCommand, containerProgram, outsideMounts, CONTAINER_ENV } from '../../../engine/process/container-runner'
+import { claudeRunner } from '../../../engine/process/claude-runner'
+import { processAgents } from '../../../engine/process/agents'
+import type { ProcessSystem } from '../../../engine/process/system'
 import { nodeProcessSystem } from '../system'
 
 const base = { prompt: 'do it', description: 'd' }

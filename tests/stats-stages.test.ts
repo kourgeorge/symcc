@@ -1,10 +1,10 @@
 // T-719: /symcc-stats time per stage, totals next to averages, the "inside" window and the scout-linkage line.
 import { expect, test } from 'claude-code/testing'
 import type { SymccTimelineEntry, SymccTask } from '../types'
-import { statsData, statsReport, stageFigures, taskStages, doneAtMs, unlinkedCount } from '../hooks/board'
-import { statsHtml } from '../hooks/core/stats-html'
+import { statsData, statsReport, stageFigures, taskStages, doneAtMs, unlinkedCount } from '../engine/board'
+import { statsHtml } from '../engine/core/stats-html'
 import { hist } from './timeline-fixture'
-import { oldTimelineFacts } from '../hooks/core/old-data'
+import { oldTimelineFacts } from '../engine/core/old-data'
 
 const NOW = Date.now()
 const MIN = 60_000

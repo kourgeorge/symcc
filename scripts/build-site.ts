@@ -10,7 +10,7 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 
-import type { SiteStats } from '../hooks/core/site-stats'
+import type { SiteStats } from '../engine/core/site-stats'
 import { fillStats, homeNumber } from './site-stats-html'
 
 const GITHUB = 'https://github.com/kourgeorge/symcc'
@@ -583,7 +583,7 @@ function firstHeading(md: string): string | undefined {
 
 // The build writes this file into its output folder; a folder that has it may be deleted and rebuilt.
 export const MARKER = '.symcc-site'
-const PROTECTED = ['site', 'docs', '.git', '.symcc', 'hooks', 'scripts', 'tests', '.github']
+const PROTECTED = ['site', 'docs', '.git', '.symcc', 'hooks', 'engine', 'hosts', 'scripts', 'tests', '.github']
 
 // true when `child` is `parent` or a folder inside it
 function within(parent: string, child: string): boolean {

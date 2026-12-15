@@ -1,8 +1,8 @@
 // T-1264: claudeAgents turns CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS off around its own agent starts.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { claudeAgents } from '../hooks/claude/host'
-import type { HostAgentStart } from '../hooks/host'
+import { claudeAgents } from '../hosts/claude/host'
+import type { HostAgentStart } from '../engine/host'
 
 const NAME = 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS'
 

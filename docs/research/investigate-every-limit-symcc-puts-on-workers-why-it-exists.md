@@ -38,11 +38,11 @@ Line numbers are from the code as it was on 2026-12-06, when T-1462 ran; they ma
 
 #### A. The edit guard (task's files only; stop and ask)
 - **Where:**
-  - `hooks/core/path-guard.ts:232-239` `blockedEdit` and `:255` "is outside this task's files… Stop and hand back."
-  - `hooks/app/ask.ts:218-225` records the path on the try.
-  - `hooks/app/finish.ts:285-290` the task waits with a file request.
-  - In the prompt: `hooks/core/prompt-sections.ts:205-209` and `hooks/core/ask.ts:35`.
-  - `hooks/core/prompts.ts:171` ("keep the change small and inside the task's files").
+  - `engine/core/path-guard.ts:232-239` `blockedEdit` and `:255` "is outside this task's files… Stop and hand back."
+  - `engine/app/ask.ts:218-225` records the path on the try.
+  - `engine/app/finish.ts:285-290` the task waits with a file request.
+  - In the prompt: `engine/core/prompt-sections.ts:205-209` and `engine/core/ask.ts:35`.
+  - `engine/core/prompts.ts:171` ("keep the change small and inside the task's files").
 - **Blocks:** in a change task, any Edit, Write or NotebookEdit in its own folder outside its file list. The worker must stop, and the task waits for Allow. Investigations and errands have no file list, so their edits are never refused (`ask.ts:219`). Files written from the shell are only caught at merge.
 - **Why:**
   - It was in the first design (5e900458, 2026-11-09: "Changes outside a task's files… are never merged").
@@ -50,7 +50,7 @@ Line numbers are from the code as it was on 2026-12-06, when T-1462 ran; they ma
   - T-285 (2026-11-16, owner): refuse at edit time instead of reading "NEED FILES" out of the report text. Why line: "end the chain of hand-back parser fixes".
   - No incident of harm; it is a design choice for scope and review.
 - **Risk if loosened:**
-  - Own copy: none. The merge's scope check (`hooks/app/review.ts:176-181`) still refuses every file outside the list, over every commit of the branch.
+  - Own copy: none. The merge's scope check (`engine/app/review.ts:176-181`) still refuses every file outside the list, over every commit of the branch.
   - Owner's files: none (this guard only covers the worker's copy).
   - Outside world: none.
 - **Recommendation: loosen.** Let the worker edit freely in its own copy, and check the file list once, at hand-back. Files outside the list become the same Allow question, but the work is already done, so Allow merges without another try. This is less code (no edit-time path or `live.refused`), and the merge scope check still catches everything.
@@ -78,7 +78,7 @@ Line numbers are from the code as it was on 2026-12-06, when T-1462 ran; they ma
 - **Recommendation: keep.** It is one rule in effect: "stay out of the owner's checkout". Its side rules (`..`, cd above, no here-docs, full paths, never name the path) exist only because the check reads text. They cause false refusals and several org-mem workaround notes. They could all go only with an operating-system sandbox (T-357 research, [Research: can symcc start each worker in a sandbox?](research-can-symcc-start-each-worker-in-a-sandbox-that-only.md)). That is a bigger step, not for now.
 
 #### C. Git rules
-- **Where:** `hooks/core/git-guard.ts`.
+- **Where:** `engine/core/git-guard.ts`.
   - Read-only list `:33-36`.
   - Change-task worker writes `:46`: commit, merge, cherry-pick, revert, restore, reset, add, rm, mv, clean, am, apply, bisect, rebase, checkout of a file.
   - Extra limits `:98-125`: no `checkout <branch>`, no `rebase -x`, `bisect run` or `--autostash`.
@@ -112,9 +112,9 @@ Line numbers are from the code as it was on 2026-12-06, when T-1462 ran; they ma
 
 #### D. Ending the turn ends the work ("leave no background runs")
 - **Where:**
-  - Prompts: `prompts/change.ts:17`, `prompts/investigation.ts:16`, `prompts/checker.ts:25`, `hooks/core/scouts.ts:639`.
-  - Code: the first turn end is the hand-back (`hooks/app/symcc.ts:228`, then `workers.ts:339`).
-  - With a report, the worker's leftover commands are stopped (`hooks/app/finish.ts:109-120`). Without a report, the try fails (`finish.ts:327-330`, `hooks/core/failure.ts:44`).
+  - Prompts: `prompts/change.ts:17`, `prompts/investigation.ts:16`, `prompts/checker.ts:25`, `engine/core/scouts.ts:639`.
+  - Code: the first turn end is the hand-back (`engine/app/symcc.ts:228`, then `workers.ts:339`).
+  - With a report, the worker's leftover commands are stopped (`engine/app/finish.ts:109-120`). Without a report, the try fails (`finish.ts:327-330`, `engine/core/failure.ts:44`).
   - Org-mem note: "Wait for every command you started to finish before handing back; leave no background runs."
 - **Blocks:** starting a long command (a CI watch, a long build) in the background and waiting for it.
 - **Why:**
@@ -124,17 +124,17 @@ Line numbers are from the code as it was on 2026-12-06, when T-1462 ran; they ma
 - **The host already supports waiting:**
   - Claude Code: "A background subagent can leave a background Bash or PowerShell command running past the end of its turn. When that command ends, Claude Code sends the subagent a notification" ([sub-agents](https://code.claude.com/docs/en/sub-agents)).
   - A local interactive session "has no time limit on background commands" ([tools reference](https://code.claude.com/docs/en/tools-reference)).
-  - symcc already uses this for scouts: T-919 waits up to 30 min for the wake-up (`hooks/app/scouts.ts:122-130`, `symcc.ts:229-231`). For checkers it holds the answer (`hooks/app/checker.ts:275-278`).
+  - symcc already uses this for scouts: T-919 waits up to 30 min for the wake-up (`engine/app/scouts.ts:122-130`, `symcc.ts:229-231`). For checkers it holds the answer (`engine/app/checker.ts:275-278`).
 - **Risk if loosened:** low. The time limit still bounds the wait. The merge checks still run on the final hand-back.
 - **Recommendation: remove with one rule.** A worker whose turn ends while its own background commands still run is still working, as scouts already are. The hand-back is the turn that ends with none left. This drops the prompt rule, the "ended early" failure and the stop-leftovers code, and shares one path with scouts.
 
 #### E. Time limit (`max_minutes`, 45; "more time?")
 - **Where:**
-  - Default 45 (`hooks/core/board-file.ts:468`), range 5-600 (`hooks/core/settings.ts:35`).
-  - Check: `hooks/app/watch.ts:199-216`.
-  - `hooks/core/task.ts:263-284`: options +30/+60/Stop; hard cap at twice the limit; 3-minute wrap-up.
-  - `hooks/app/cleanup.ts:159` (fail with the work kept), `:180` (ask), `:192` (wrap up).
-  - Checker: max_minutes+1 (`hooks/app/checker.ts:46`).
+  - Default 45 (`engine/core/board-file.ts:468`), range 5-600 (`engine/core/settings.ts:35`).
+  - Check: `engine/app/watch.ts:199-216`.
+  - `engine/core/task.ts:263-284`: options +30/+60/Stop; hard cap at twice the limit; 3-minute wrap-up.
+  - `engine/app/cleanup.ts:159` (fail with the work kept), `:180` (ask), `:192` (wrap up).
+  - Checker: max_minutes+1 (`engine/app/checker.ts:46`).
 - **Blocks:** with no answer from the owner, a worker is told to wrap up after 2× the limit, then stopped, and the task fails. Over the limit, it keeps working while the owner is asked.
 - **Why:**
   - It was in an early design (4803346a, 2026-11-10: "stops workers over the time limit"), with no incident behind it.
@@ -165,35 +165,35 @@ Where each one came from couldn't be traced: `.symcc/org-mem.md` is git-ignored,
 - Keep "never pkill or killall: stop only what you started" as part of the general safety line. It protects the owner's programs.
 
 #### H. Role and tool limits
-- **Fixed tool list:** `hooks/claude/agent-types.ts:25`: Read, Edit, Write, Bash, plus ask_owner (`:78-83`).
+- **Fixed tool list:** `hosts/claude/agent-types.ts:25`: Read, Edit, Write, Bash, plus ask_owner (`:78-83`).
   - Workers have no Grep, Glob, TodoWrite, Monitor, Agent (subagents), Skill or MCP tools.
   - Glob and Grep were dropped in T-1200 (984810ea). The commit doesn't say why.
   - Claude Code would let a background subagent keep Grep, Glob, Monitor, TodoWrite, Skill and MCP tools if they were listed ([sub-agents](https://code.claude.com/docs/en/sub-agents)).
-  - Likely, not tested: role `skills:` can't work in Claude Code. The spawn call doesn't pass them (`hooks/claude/host.ts:72`), and workers have no Skill tool.
-- **Web only for roles with `tools: web`:** `roles/researcher.md:3` and `roles/writer.md:3`, through `agent-types.ts:28`. They get `WEB_SAFETY_LINE` (`hooks/core/roles.ts:37`). T-138 (owner): researchers couldn't use the web. It was built opt-in per role, with no incident behind it. Scouts and checkers always have web (`agent-types.ts:37`). Any worker can already reach the web with `curl`.
-- **`code: false`** (`roles/writer.md:4`; enforced at merge: `hooks/app/review.ts:183-191`): a prose-only role can merge only `.md`-style files. T-900 was the owner's choice from earlier research, with no incident. This is a rule per file type.
+  - Likely, not tested: role `skills:` can't work in Claude Code. The spawn call doesn't pass them (`hosts/claude/host.ts:72`), and workers have no Skill tool.
+- **Web only for roles with `tools: web`:** `roles/researcher.md:3` and `roles/writer.md:3`, through `agent-types.ts:28`. They get `WEB_SAFETY_LINE` (`engine/core/roles.ts:37`). T-138 (owner): researchers couldn't use the web. It was built opt-in per role, with no incident behind it. Scouts and checkers always have web (`agent-types.ts:37`). Any worker can already reach the web with `curl`.
+- **`code: false`** (`roles/writer.md:4`; enforced at merge: `engine/app/review.ts:183-191`): a prose-only role can merge only `.md`-style files. T-900 was the owner's choice from earlier research, with no incident. This is a rule per file type.
 - **Recommendation:**
   - **Remove the web gate**: every worker gets web and the safety line. The risk is prompt injection from a web page; the merge checks catch changes in the copy.
   - **Give back Grep, Glob and TodoWrite** (read-only, low risk).
-  - **Add Monitor only together with a guard change.** `hooks/claude/tools.ts:36-41` maps only Bash to a command, so Monitor's commands would skip every guard.
+  - **Add Monitor only together with a guard change.** `hosts/claude/tools.ts:36-41` maps only Bash to a command, so Monitor's commands would skip every guard.
   - **Don't add the Agent tool yet.** A guess: a worker's own subagent may not be recognised as symcc's (`ask.ts:251-252`), so it would edit with no guard. This needs a probe.
   - **Remove `code: false`.** The file list and the role's checklist already cover it.
 
 #### I. Errands' outside folders
-- **Where:** `kinds/errand.ts:7`; `hooks/core/board-file.ts:719` `errandFolders`. It is only a prompt line in Claude Code ("You may write here…", `hooks/app/workers.ts:237`). On the Node host it becomes allow rules (`hooks/process/claude-runner.ts:15-24`).
+- **Where:** `kinds/errand.ts:7`; `engine/core/board-file.ts:719` `errandFolders`. It is only a prompt line in Claude Code ("You may write here…", `engine/app/workers.ts:237`). On the Node host it becomes allow rules (`engine/process/claude-runner.ts:15-24`).
 - **What symcc actually checks:** symcc never checks paths outside the project for anyone. A probe confirmed `editOutsideFolder('/Users/o/.zshrc', …)` returns nothing. Only the host's permissions apply.
 - **Why:** T-1129 (owner): the lead missed errands for work outside the project.
 - **Recommendation: keep** as a hint ("write where the task says"). It isn't a guard in Claude Code.
 
 #### J. What a worker can't read
 - **Where:**
-  - The board tool and other lead tools are refused for agents (`hooks/app/symcc.ts:129-136`; T-525: "An agent symcc forgot could act as the lead").
+  - The board tool and other lead tools are refused for agents (`engine/app/symcc.ts:129-136`; T-525: "An agent symcc forgot could act as the lead").
   - The worker type has no board tool (`agent-types.ts:81`).
   - Bash naming `.symcc/` is refused (rule B).
   - The Read tool is *not* refused (`claude/tools.ts:36-41` gives no touch for Read). So "can't read the board" is half a prompt rule.
-  - Lead guide: `hooks/app/manual.ts:304`.
+  - Lead guide: `engine/app/manual.ts:304`.
 - **Why:** T-927: workers "couldn't read the research answer their task told them to read, and built on guesses". The fix was copying reports into the worker's folder.
-- **Recommendation: remove.** Give workers the read-only board and stats tools, as checkers already have (T-905). Writes stay refused (`hooks/core/scouts.ts:28-35`).
+- **Recommendation: remove.** Give workers the read-only board and stats tools, as checkers already have (T-905). Writes stay refused (`engine/core/scouts.ts:28-35`).
 
 #### K. The checker's limits
 - **Where:**
@@ -202,13 +202,13 @@ Where each one came from couldn't be traced: `.symcc/org-mem.md` is git-ignored,
   - Stays inside the task folder.
   - No ask_owner (`ask.ts:79-82`).
   - Never runs the project's tests (`roles/checker.md:6`; T-551).
-  - The branch is put back if it moved (`hooks/app/checker.ts:34-35`, `:247-248`).
+  - The branch is put back if it moved (`engine/app/checker.ts:34-35`, `:247-248`).
   - Time limit max_minutes+1.
 - **Why:** T-369 (gaps-bot): "a checker's git commands can make untested commits merge, and its shell can change the owner's own folder". T-375 enforced it.
 - **Recommendation:** **keep** "branch put back" and no edits. Its git rule could follow the shared worker rule; that is of little value either way.
 
 #### L. Scouts
-- **Where:** they run in the owner's own folder. Edits in the project are refused, and git is read-only (`ask.ts:354-363`; `path-guard.ts:221`). Board writes are refused. Prompt: no installs (`hooks/core/scouts.ts:637`).
+- **Where:** they run in the owner's own folder. Edits in the project are refused, and git is read-only (`ask.ts:354-363`; `path-guard.ts:221`). Board writes are refused. Prompt: no installs (`engine/core/scouts.ts:637`).
 - **Why:** T-433 (gaps-bot): "scouts run in the owner's main folder, so git stash/checkout/reset could wreck uncommitted edits".
 - **Recommendation: keep.** They work in the owner's live checkout.
 
@@ -216,7 +216,7 @@ Where each one came from couldn't be traced: `.symcc/org-mem.md` is git-ignored,
 - Stopped agents are refused (T-1432).
 - Unknown symcc agents are refused (T-555, `ask.ts:251-261`).
 - A guard that fails refuses the call (T-390: "any error in symcc's guard lets a worker's call through"; `ask.ts:388-392`).
-- Agents start only from hooks (T-391, `hooks/app/starts.ts:1-10`).
+- Agents start only from hooks (T-391, `engine/app/starts.ts:1-10`).
 - **Recommendation: keep all of these.**
 
 #### N. Limits from the host, not symcc
@@ -224,18 +224,18 @@ Where each one came from couldn't be traced: `.symcc/org-mem.md` is git-ignored,
 - **Shell command time:** a foreground Bash command gets 2 min by default and 10 min at most. `BASH_MAX_TIMEOUT_MS` raises the ceiling; it is an owner setting.
 - **Moving to the background:** at its timeout, a command moves to the background instead of stopping, "unless the command starts with `sleep`". A background subagent's command "can move after 3 minutes".
 - **No AskUserQuestion:** subagents never get it, which is why ask_owner exists.
-- **`permissionMode`:** it is "Ignored for plugin subagents", and also ignored in auto mode. So `permissionMode: 'acceptEdits'` in `hooks/claude/registration.ts:24` probably does nothing.
+- **`permissionMode`:** it is "Ignored for plugin subagents", and also ignored in auto mode. So `permissionMode: 'acceptEdits'` in `hosts/claude/registration.ts:24` probably does nothing.
 - **Permission prompts:** the docs say a background subagent's prompts appear in the owner's main session. symcc's own comment says a background agent can't answer them (`ask.ts:19`). Which is true for symcc's agents wasn't confirmed.
 - **Auto mode:** the T-1462 worker's session text said "auto mode is active", so the owner's session seems to be in auto mode (a guess). Its classifier blocks force push, production deploys, sending secrets out and merging unapproved PRs. It allows pushes to any branch of the working repo.
-- **symcc's own test runs:** `$.process.run` is capped at 10 min (T-1303, `hooks/claude/host.ts:215`).
+- **symcc's own test runs:** `$.process.run` is capped at 10 min (T-1303, `hosts/claude/host.ts:215`).
 
 **OpenCode v2:**
 - Every agent starts with an allow-all policy, external folders and web included ([permissions](https://opencode.ai/docs/permissions/)).
-- symcc only denies the `question` tool to its agents (`hooks/opencode/agents.ts:80`; T-1360).
+- symcc only denies the `question` tool to its agents (`hosts/opencode/agents.ts:80`; T-1360).
 - The shell tool defaults to 2 min, then moves the command to the background (opencode v2.4.3 `packages/core/src/tool/plugin/shell.ts:28,51`).
 
 **Node host (`claude -p`):**
-- `--permission-mode dontAsk` with an allow list: Read, all of Bash, edits of the task's files, plus web for web roles. git deny rules are added on top (`hooks/process/claude-runner.ts:36-47,133`).
+- `--permission-mode dontAsk` with an allow list: Read, all of Bash, edits of the task's files, plus web for web roles. git deny rules are added on top (`engine/process/claude-runner.ts:36-47,133`).
 
 **What symcc doesn't check at all:** a probe of `gitWriteIn` and `bashOutsideFolder` showed that `gh workflow run`, `gh run watch`, `gh api -X PATCH …/git/refs/heads/main`, `gh pr merge`, `curl -X POST` and `npm publish` all pass every symcc guard, for every role. Only the host can stop them.
 
@@ -300,7 +300,7 @@ What a worker needs to do:
 - Whether Claude Code's 10-minute subagent "stall" timeout (`CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`) counts a long tool call.
 - The Cursor and Copilot hosts.
 
-Also noticed: the text for prose-only roles says their tests are skipped (`hooks/core/roles.ts:28`), but `docs/tasks.md` says they run "the same as for any role".
+Also noticed: the text for prose-only roles says their tests are skipped (`engine/core/roles.ts:28`), but `docs/tasks.md` says they run "the same as for any role".
 
 ### Recommended next step
 1. A change task: one git rule for every worker (the errand rule plus config, stash and hooks protection) and the general safety line in the worker prompt.
