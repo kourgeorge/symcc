@@ -8,6 +8,7 @@
 //     cmd <name> [args]                                      a slash command, e.g. cmd symcc-settings mode review
 // What symcc would tell the lead is printed after the answer, under "[lead]".
 import { claudeRunner, type AgentRunner, containerRunner, imageChecker, S, containerOf, load, leadUpdate } from '../../engine/engine'
+import { resolve } from 'node:path'
 import { nodeProcessSystem } from './system'
 import { openSession, leadTool, slashCommand, settle, closeSession, type NodeSession } from './session'
 
@@ -133,7 +134,8 @@ async function main() {
     console.log(USAGE)
     return 2
   }
-  const root = opts.root ?? process.cwd()
+  // absolute: S.root is set from it by sessionStart as given, and the container label and mount guard need a real path (T-1711)
+  const root = resolve(opts.root ?? process.cwd())
   // the board's container setting (T-1520): with an image, every agent runs in a container of it; any container left by an earlier run is removed first
   const image = () => {
     try {
@@ -157,12 +159,12 @@ async function main() {
     },
     command: a => {
       const img = image()
-      return img ? containerRunner(nodeProcessSystem, { image: img, root, session: sessionId, ...model }).command(a) : plain.command(a)
+      return img ? containerRunner(nodeProcessSystem, { image: img, root: S.root || root, session: sessionId, ...model }).command(a) : plain.command(a)
     },
     // a container run has no session to continue (the container is gone)
     session: out => (image() ? undefined : plain.session?.(out)),
     // whatever the setting says now: containers started while it was on must still go
-    cleanup: all => containerRunner(nodeProcessSystem, { image: image(), root, session: sessionId }).cleanup?.(all),
+    cleanup: all => containerRunner(nodeProcessSystem, { image: image(), root: S.root || root, session: sessionId }).cleanup?.(all),
   }
   const serving = rest[0] === 'serve'
   const s = await openSession({ root, runner, ...(serving ? { serve: true, sessionId } : {}) })
