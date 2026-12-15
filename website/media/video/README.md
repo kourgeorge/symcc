@@ -5,7 +5,7 @@ A Remotion (React) project that draws the explainer video from the script in
 
 ## Set up
 
-    cd video
+    cd website/media/video
     npm ci
 
 ## Preview
