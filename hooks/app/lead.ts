@@ -75,7 +75,7 @@ export function claimLead(host: Host, fresh = false): Promise<boolean> {
 async function claimLeadNow(host: Host, fresh: boolean): Promise<boolean> {
   await refreshMe(host)
   // T-793: a window turned off here never drives (nor takes driving back)
-  if (S.offHere || S.fresh) {
+  if (S.offHere || S.fresh || S.followOnly) { // T-1698: a follow-only session (the MCP server) never claims
     S.claiming = false
     S.driving = false
     return false

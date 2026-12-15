@@ -15,9 +15,10 @@ When a set of user-facing changes is ready to release, bump the version in both 
 - The direct lead starts a new conversation, and gets its guide again, when its chat history no longer fits the model's context.
 
 ### Fixed
+- The MCP server never drives the board any more; only `symcc serve` runs work. Stopping serve no longer lets the MCP server take over inside Codex, where the work died with the turn. With no serve running, `news`, `board` and the server's instructions say so.
+- A worker stuck on one tool call for 20 minutes gets a new try, instead of the lead being asked whether it needs more time.
 - The MCP server refuses an option it doesn't know, and a `--root` that isn't a folder, with one error line and exit code 2.
 - The VS Code host and the daemon wait for the last log writes before they exit, so no line is lost.
-- A closing MCP server lets go of the lead claim (`.symcc/lead.json`) first, so the next server can start work at once instead of waiting 3 minutes.
 - The OpenCode guard now reads indented patch headers, as the Copilot guard does, and refuses a patch with odd characters in a header.
 
 ## 0.7.11 (2026-12-13)

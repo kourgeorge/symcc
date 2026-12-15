@@ -1,18 +1,18 @@
 // symcc's lead tools as an MCP server (stdio), so any MCP client (Codex, ...) can be the lead (T-1679).
 //   bun hosts/node/mcp.ts [--root <project>] [--claude <bin>] [--model <model>]
-// JSON-RPC 2.0, one message per line (the MCP stdio transport). It opens one serve session on the project, so the
-// engine's loop (starts, checks, merges, scouts, health) runs while the client is connected, and answers
-// initialize, ping, tools/list and tools/call. Stdout carries only MCP messages; every log line goes to stderr.
-// When a `symcc serve` session drives the board (T-1694), this server is only a client: its tools change the board
-// through the normal lock, news reads the log serve wrote, and closing it never touches serve's workers or lead claim.
+// JSON-RPC 2.0, one message per line (the MCP stdio transport); it answers initialize, ping, tools/list and tools/call.
+// Stdout carries only MCP messages; every log line goes to stderr.
+// T-1698: this server NEVER drives the board (it dies with the client's turn). Only `symcc serve` runs the work: this
+// server's tools change the board through the normal lock, news reads the log serve wrote, and it never touches lead.json.
 // News (T-1680): each update for the lead is pushed as notifications/resources/updated (symcc://news) and kept in
 // .symcc/lead-news.jsonl; the news tool returns what came after an id.
-import { claudeRunner, TOOLS, leadGuideText, leadUpdate, leadNewsSince, onLeadNews, S, load } from '../../hooks/engine'
+import { claudeRunner, TOOLS, leadGuideText, leadNewsSince, S, load, parseLead, LEAD_STALE_MS } from '../../hooks/engine'
 import { stdin } from 'node:process'
 import { resolve } from 'node:path'
 import { stat } from 'node:fs/promises'
 import { nodeProcessSystem } from './system'
-import { openSession, leadTool, slashCommand, closeSession, releaseLeadNow, type NodeSession } from './session'
+import { openSession, leadTool, slashCommand, closeSession, type NodeSession } from './session'
+import { PLUGIN_ROOT } from './host'
 
 /** The options (--name value); main.ts is not imported, it would run the CLI. */
 function parseArgs(argv: readonly string[]): { opts: Record<string, string> } {
@@ -57,14 +57,13 @@ function mcpTools(): Tool[] {
   return [...(TOOLS() as Tool[]).map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })), ...EXTRA_TOOLS]
 }
 
-/** Waits for the session start, then says whether this session drives the board ('' = yes, else why not). */
-async function notDrivingWhy(s: NodeSession, root: string): Promise<string> {
+/** Waits for the session start, then says why the board can't be used from here ('' = it can). */
+async function boardWhyNot(s: NodeSession, root: string): Promise<string> {
   for (const until = Date.now() + 120_000; !(S.startupDone || S.guardOnly) && Date.now() < until; ) await s.host.clock.sleep(100)
   if (S.fresh) return `no symcc board in ${S.root || root} yet; run the command tool with symcc-init`
   const bad = await load(s.host).then(() => '', (err: unknown) => (err as Error).message)
   if (bad) return bad
   if (!S.enabledNow) return 'symcc is disabled for this project; the command tool with symcc-enable turns it on'
-  if (!S.driving) return 'another session already drives this board; this server answers tools but does not drive (no agents start from here)'
   return ''
 }
 
@@ -87,17 +86,15 @@ async function main(): Promise<number> {
   const out = (m: Json) => void process.stdout.write(`${JSON.stringify(m)}\n`)
   const runner = claudeRunner(nodeProcessSystem, { ...(opts.claude ? { bin: opts.claude } : {}), ...(opts.model ? { model: opts.model } : {}) })
   const sessionId = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-  const s = await openSession({ root, runner, serve: true, sessionId })
-  const why = await notDrivingWhy(s, root)
-  if (why) console.error(`symcc mcp: not driving: ${why}`)
-  else console.error('symcc mcp: driving the board; stops when the client closes stdin, or on SIGTERM / Ctrl-C')
-
-  // T-1694: say plainly who drives the board
-  const drivenBy = S.driving
-    ? 'This server drives the board itself: workers run only while this server is connected, and stop when it closes.'
-    : S.startupDone && !S.fresh && S.enabledNow
-      ? 'A `symcc serve` session (or another window) drives the board, not this server: every tool here works and changes the board, but workers start and run in that session, so they keep going between your turns.'
-      : `This server does not drive the board: ${why}.`
+  const s = await openSession({ root, runner, follow: true, sessionId }) // T-1698: never drives
+  const why = await boardWhyNot(s, root)
+  if (why) console.error(`symcc mcp: ${why}`)
+  // T-1698: whether a `symcc serve` session drives is asked per call (serve may start or stop while this server lives)
+  const serveRuns = async (): Promise<boolean> => Date.now() - (parseLead(await s.host.fs.read(`${S.root || root}/${S.N.leadFile}`).catch(() => null))?.heartbeat ?? 0) < LEAD_STALE_MS
+  const noServe = `no \`symcc serve\` is running here, so nothing starts; start it with \`bun ${PLUGIN_ROOT}/hosts/node/main.ts serve --root ${S.root || root}\`.`
+  const drivenBy = why
+    ? `This server does not drive the board: ${why}.`
+    : `This server never drives the board: a \`symcc serve\` session does the work (starts, checks, merges), so it keeps going between your turns. Every tool here works and changes the board. If ${noServe}`
   const instructions = `symcc is a task board with workers. You are its lead: call the guide tool first, then use the board, add and other tools. The command tool runs slash commands (symcc-settings, ...). ${drivenBy} The board's news (tasks that finished, questions for you) is kept in order: call the news tool at the start of each turn, and again after a notifications/resources/updated for ${NEWS_URI}; pass the \`last\` it gave you as \`since\` so you miss nothing.`
 
   const text = (t: string, isError = false): Json => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) })
@@ -108,9 +105,10 @@ async function main(): Promise<number> {
       if (!cmd) return text('command needs a name, e.g. symcc-settings', true)
       return text(await slashCommand(s, cmd, typeof input.args === 'string' ? input.args : ''))
     }
-    if (name === 'news') return text(JSON.stringify(await leadNewsSince(s.host, typeof input.since === 'number' ? input.since : undefined)))
+    const running = await serveRuns()
+    if (name === 'news') return text(JSON.stringify({ ...(await leadNewsSince(s.host, typeof input.since === 'number' ? input.since : undefined)), ...(running ? {} : { note: noServe }) }))
     const r = await leadTool(s, name, input)
-    return text(r, r.startsWith('refused: '))
+    return text(!running && name === 'board' ? `${noServe}\n\n${r}` : r, r.startsWith('refused: '))
   }
 
   const handle = async (msg: Json): Promise<void> => {
@@ -167,27 +165,12 @@ async function main(): Promise<number> {
         buf = buf.slice(i + 1)
       }
     })
-    // T-1693: the lead claim is let go at once here (not only in closeSession, which waits for the last tool call first):
-    // a client may kill the server soon after it closes stdin
-    stdin.on('end', () => {
-      void releaseLeadNow(s).catch(() => undefined)
-      resolve('the client closed stdin')
-    })
-    for (const name of ['SIGINT', 'SIGTERM']) {
-      process.on(name as 'SIGINT' | 'SIGTERM', () => {
-        void releaseLeadNow(s).catch(() => undefined)
-        resolve(name)
-      })
-    }
+    stdin.on('end', () => resolve('the client closed stdin'))
+    for (const name of ['SIGINT', 'SIGTERM']) process.on(name as 'SIGINT' | 'SIGTERM', () => resolve(name))
   })
-  // Each news update goes to the client as a notification (sent to every client, subscribed or not: the plainest way
-  // the spec offers is notifications/resources/updated for symcc://news). No other reader takes the waiting lines in
-  // this host, so this loop does (leadUpdate builds the update and publishes it); they never pile up unread.
-  const unsubscribe = onLeadNews(() => out({ jsonrpc: '2.0', method: 'notifications/resources/updated', params: { uri: NEWS_URI } }))
-  // T-1694: when another session (symcc serve) drives, it writes the news log; this server only watches the file for a new id
+  // T-1694: serve writes the news log; this server only watches the file for a new id and tells the client
   let seen = (await leadNewsSince(s.host).catch(() => ({ last: 0 }))).last
   const keepAlive = setInterval(() => {
-    if (S.driving) return void Promise.resolve(leadUpdate()).catch(() => undefined)
     void leadNewsSince(s.host).then(r => {
       if (r.last === seen) return
       seen = r.last
@@ -196,7 +179,6 @@ async function main(): Promise<number> {
   }, 2000)
   const reason = await ended
   clearInterval(keepAlive)
-  unsubscribe()
   await chain.catch(() => undefined)
   await closeSession(s, `mcp server: ${reason}`).catch(() => undefined)
   return 0

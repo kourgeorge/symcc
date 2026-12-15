@@ -17,7 +17,7 @@ import { nodeProcessSystem } from './system'
 /** `working`: a tick runs now, so agents may start (see settle). */
 export type NodeSession = { host: Host; agents: ProcessAgents; say: (line: string) => void; closing: boolean; working: boolean; serving: boolean }
 
-export type SessionOptions = { root: string; runner: AgentRunner; say?: (line: string) => void; sessionId?: string; pluginRoot?: string; serve?: boolean }
+export type SessionOptions = { root: string; runner: AgentRunner; say?: (line: string) => void; sessionId?: string; pluginRoot?: string; serve?: boolean; follow?: boolean }
 
 /** Starts a session on project `o.root` with agents from `o.runner`, as Claude Code's session.start hook does. */
 export async function openSession(o: SessionOptions): Promise<NodeSession> {
@@ -38,6 +38,7 @@ export async function openSession(o: SessionOptions): Promise<NodeSession> {
   // set before the start, so a serve session's first pump (inside sessionStart) may already start agents
   const session: NodeSession = (ref.s = { host, agents, say, closing: false, working: false, serving: o.serve === true })
   useName(host)
+  S.followOnly = o.follow === true // T-1698: never claims lead.json, beats, pumps or starts work
   sessionStarting()
   await sessionStart(host)
   return session

@@ -52,7 +52,7 @@ export function watchdogTick(host: Host) {
 /** The lead heartbeat's timer went off: the driver refreshes its heartbeat; the others look whether it went stale and take over. */
 export function leadBeat(host: Host) {
   // T-793: a window off here drives nothing; it only keeps the driver notice fresh
-  if (S.fresh || S.guardOnly) return // guardOnly: a worker folder never claims a lead
+  if (S.fresh || S.guardOnly || S.followOnly) return // guardOnly: a worker folder never claims a lead; followOnly (T-1698) never drives
   if (S.offHere) return void offHereBeat(host).catch(() => undefined)
   void claimLead(host)
     .then(async d => (d ? pump(host) : undefined))
@@ -117,7 +117,7 @@ export async function sessionStart(host: Host) {
     // from before a reload are stopped first and their tasks go back to "todo".
     const waits = new Promise<void>(r => (startWait.mark = r))
     leadDone = false
-    lead = claimLead(host, true)
+    lead = (S.followOnly ? Promise.resolve(false) : claimLead(host, true)) // T-1698: a follow-only session never claims
       .catch(async () => {
         S.driving = false
         S.claiming = false
@@ -237,7 +237,7 @@ export async function initProject(host: Host, tell: (text: string) => void): Pro
   await startHere(host).catch(() => undefined)
   S.startupDone = false
   try {
-    await claimLead(host, true).catch(() => (S.driving = false))
+    if (!S.followOnly) await claimLead(host, true).catch(() => (S.driving = false))
     // no leftover temp files to clean in a board just made (the regular check cleans them anyway); the panel opens unless it is shown already
     const b = (await startSteps(host, { cleanTmp: false, unreadable: 'throw', openIf: async b => openOnStart(b) && !(await host.ui.panes().then(ps => ps.some(p => p.id === S.N.pane && p.isShown), () => false)) }))!
     // T-1451: no .git here at all: the git check calls that fine (a workspace over repos), so say it here; with no commits or no git the check told the lead already

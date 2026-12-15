@@ -241,11 +241,9 @@ unchanged.
 
 ## Use symcc as an MCP server
 
-`hosts/node/mcp.ts` serves symcc's lead tools over MCP (stdio), so Codex or any MCP client can be the lead. Besides every lead tool (`board`, `add`, `settings`, ...) it has `guide` (the lead's guide; read it first) and `command` (a slash command, e.g. name `symcc-settings`, args `mode review`). There are two ways to run it.
+`hosts/node/mcp.ts` serves symcc's lead tools over MCP (stdio), so Codex or any MCP client can be the lead. Besides every lead tool (`board`, `add`, `settings`, ...) it has `guide` (the lead's guide; read it first) and `command` (a slash command, e.g. name `symcc-settings`, args `mode review`). It works in two pieces: `symcc serve` does the work, and the MCP server only talks. The MCP server never drives the board (T-1698), because a client such as `codex exec` closes it when its turn ends, and a server that drove would stop every worker with it. With no `symcc serve` running, the tools still change the board, but nothing starts, and `news`, `board` and the server's instructions say so.
 
-### Two pieces: `symcc serve` works, the MCP server only talks (Codex)
-
-A `codex exec` turn closes its MCP server when the turn ends, and a server that drives the board stops every worker with it (T-1694). So let a long-lived session do the work, and make the MCP server only a client:
+Set it up:
 
 1. Start the work in a terminal or tmux, and leave it running:
 
@@ -263,18 +261,13 @@ A `codex exec` turn closes its MCP server when the turn ends, and a server that 
 
 Now Codex turns can come and go while the work goes on. Every tool works through the MCP server (they change the board through the normal lock); `add` creates a task that the serve session starts, checks and merges. The server starts no work itself, and closing it never touches serve's workers or its lead claim. `serve` writes each update for the lead to `.symcc/lead-news.jsonl`; the `news` tool reads that file, and the server also sends a notification when a new one appears. Codex does not act on notifications, so the lead must call `news` at the start of each turn (the server's instructions say so). Stop the work with Ctrl-C or SIGTERM in the serve session.
 
-### One piece: the MCP server drives the board (clients that stay connected)
-
-With no serve session, the MCP server runs the engine itself while the client is connected: tasks start, get checked and merge, and scouts run. The client must stay connected: when it closes stdin or sends SIGTERM, the server stops the workers, and lets go of the lead claim (`.symcc/lead.json`) first, so the next server can start work at once instead of waiting 3 minutes.
-
-Other clients, in their JSON config:
+Other clients, in their JSON config (start `symcc serve` the same way):
 
     {"mcpServers": {"symcc": {"command": "bun", "args": ["<symcc>/hosts/node/mcp.ts", "--root", "<project>"]}}}
 
+Optional: `--claude <bin>` and `--model <model>`. Any other option, or a `--root` that is not a folder, makes the server print one error line and exit with code 2 before it opens a session. Logs go to stderr; stdout holds only MCP messages.
 
-If another session already drives the board, the server still answers tools but starts no work, and says so in its instructions (whether it or a serve session drives the board) and on stderr. Optional: `--claude <bin>` and `--model <model>` for the workers. Any other option, or a `--root` that is not a folder, makes the server print one error line and exit with code 2 before it opens a session. Logs go to stderr; stdout holds only MCP messages.
-
-News (T-1680): each update the lead would be told is sent to the client as a `notifications/resources/updated` for the resource `symcc://news` (the plainest push the MCP spec offers; the server also answers `resources/subscribe`, but sends it to every client). It is also kept in `.symcc/lead-news.jsonl` with an id. The `news` tool, `{since?: number}`, returns the updates after that id (oldest first, at most 20) and `last`, the id to pass next time; with no `since` it returns the latest few. The server's instructions tell the lead to call `news` at the start of each turn and after a notification. The server driving the board takes the waiting updates itself every two seconds, so they never pile up unread; with a serve session driving, serve does that, and the server watches the log file for new ids.
+News (T-1680): each update the lead would be told is sent to the client as a `notifications/resources/updated` for the resource `symcc://news` (the plainest push the MCP spec offers; the server also answers `resources/subscribe`, but sends it to every client). It is also kept in `.symcc/lead-news.jsonl` with an id. The `news` tool, `{since?: number}`, returns the updates after that id (oldest first, at most 20) and `last`, the id to pass next time; with no `since` it returns the latest few. The server's instructions tell the lead to call `news` at the start of each turn and after a notification. Serve takes the waiting updates and writes the log, and the server watches the log file for new ids.
 
 What is missing: a client that does not show server notifications only sees news when it calls `news`. Workers do not run in containers from here yet.
 

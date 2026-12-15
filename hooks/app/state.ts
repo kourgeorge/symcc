@@ -109,6 +109,8 @@ export const startS = () => ({
   paneOpen: false,
   /** T-793: this window only is turned off (/<name>-disable here); never saved, gone when the session ends */
   offHere: false,
+  /** T-1698: this session only follows: it never claims lead.json, beats, pumps or starts scouts (the MCP server); never saved */
+  followOnly: false,
   /** T-952: what lead.json said of the driving window at this window's last look, while another window drives (see seeDriver) */
   driver: undefined as DriverFacts | undefined,
   /** T-952: when the owner last typed a prompt here or the lead's turn last ended (saved in lead.json as `active` while this window drives) */
