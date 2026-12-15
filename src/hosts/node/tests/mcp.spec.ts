@@ -406,3 +406,88 @@ test('T-1720: with serve driving, approve and run through the MCP server return 
     await rm(dir, { recursive: true, force: true })
   }
 }, 300_000)
+
+test('T-1723: pause and mode paused through the MCP server end the worker in serve within seconds; resume starts a fresh try', async () => {
+  const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-stop-'))
+  const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir })
+  const wait = (ms: number) => new Promise<void>(r => setTimeout(() => r(), ms))
+  const exists = (f: string) => readFile(f, 'utf8').then(() => true, () => false)
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+  const until = async (f: () => Promise<boolean> | boolean, ms = 60_000) => { for (const end = Date.now() + ms; Date.now() < end && !(await f()); await wait(200)); }
+  const task = async (id: string) => (JSON.parse(await readFile(`${dir}/.symcc/board.json`, 'utf8')) as { tasks: { id: string; status: string; attempts: number }[] }).tasks.find(t => t.id === id)
+  const pids: number[] = []
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let serve: any
+  try {
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${dir}/readme.txt`, 'x')
+    await writeFile(`${dir}/.gitignore`, '.scratch/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    await runCommand(['bun', MAIN, '--root', dir, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: dir, timeoutMs: 120_000 })
+    serve = spawn('bun', [MAIN, '--root', dir, '--claude', FAKE, 'serve'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/worker.pid`, FAKE_SLEEP: '120' } })
+    serve.stdout.resume()
+    serve.stderr.on('data', (c: unknown) => process.stderr.write(`[serve] ${String(c)}`))
+    const serveClosed = new Promise<void>(r => serve.on('close', () => r()))
+    await until(() => exists(`${dir}/.symcc/lead.json`), 60_000)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const child: any = spawn('bun', [MCP, '--root', dir], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
+    let raw = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (c: string) => (raw += c))
+    child.stderr.on('data', (c: unknown) => process.stderr.write(`[mcp] ${String(c)}`))
+    const closed = new Promise<void>(r => child.on('exit', () => r()))
+    let n = 0
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rpc = async (method: string, params: unknown = {}): Promise<{ result?: any }> => {
+      const id = ++n
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      for (const end = Date.now() + 60_000; Date.now() < end; await wait(50)) {
+        const hit = raw.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id)
+        if (hit) return hit
+      }
+      throw new Error(`no answer to ${method}`)
+    }
+    const callText = async (name: string, args: unknown = {}) => (await rpc('tools/call', { name, arguments: args })).result.content[0].text as string
+    const workerPid = async () => Number((await readFile(`${dir}/worker.pid`, 'utf8')).trim())
+    try {
+      await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
+      await callText('settings', { mode: 'auto' })
+      expect(await callText('add', { title: 'Slow', details: 'Write hello.txt', files: ['hello.txt'], why: 'test', origin_by: 'owner', request: 'test' })).toContain('T-1')
+      await until(() => exists(`${dir}/worker.pid`))
+      const first = await workerPid()
+      pids.push(first)
+      expect(alive(first)).toBe(true)
+      // pause through the server: serve's own worker ends within a few seconds
+      const said = await callText('pause', { task: 'T-1' })
+      expect(said).toContain('symcc serve stops its worker')
+      await until(() => !alive(first), 15_000)
+      expect(alive(first)).toBe(false)
+      await until(async () => (await task('T-1'))?.status === 'paused', 15_000)
+      expect((await task('T-1'))?.status).toBe('paused')
+      // resume starts a fresh try
+      await rm(`${dir}/worker.pid`, { recursive: true, force: true })
+      await callText('resume', { task: 'T-1' })
+      await until(() => exists(`${dir}/worker.pid`), 30_000)
+      const second = await workerPid()
+      pids.push(second)
+      expect(second).not.toBe(first)
+      expect(alive(second)).toBe(true)
+      expect((await task('T-1'))?.attempts).toBe(2)
+      // mode paused through the server ends every running worker
+      await callText('settings', { mode: 'paused' })
+      await until(() => !alive(second), 15_000)
+      expect(alive(second)).toBe(false)
+      await until(async () => (await task('T-1'))?.status === 'todo', 15_000)
+      expect((await task('T-1'))?.status).toBe('todo')
+    } finally {
+      child.stdin.end()
+      await closed
+      serve.kill('SIGTERM')
+      await serveClosed
+    }
+  } finally {
+    for (const p of pids) if (p && alive(p)) { try { process.kill(p, 'SIGKILL') } catch { /* gone */ } }
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 300_000)

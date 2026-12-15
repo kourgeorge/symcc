@@ -50,12 +50,17 @@ export function stopTask(x0: Board, id: string, queued: boolean, why: string, pa
 /** Stops every worker, then every scout run; `then` runs after each worker is told to stop. */
 export async function haltAll(host: Host, why: string, then?: (w: Worker, queued: boolean) => Promise<unknown>) {
   await haltWorkers(host, why, undefined, then)
-  for (const agentId of [...scoutRuns.keys()]) await halt(host, agentId, why)
-  scoutRuns.clear()
-  for (const s of scoutState.values()) s.running = false
+  await haltScouts(host, why)
   await haltCheckers(host, why)
   // scouts and checkers still waiting in the start queue never start
   cancelStarts(a => a.kind !== 'worker', why)
+}
+
+/** Stops every running scout. */
+export async function haltScouts(host: Host, why: string) {
+  for (const agentId of [...scoutRuns.keys()]) await halt(host, agentId, why)
+  scoutRuns.clear()
+  for (const s of scoutState.values()) s.running = false
 }
 
 /** Stops the task's worker; answers whether it was still waiting in the start queue (never started, see unclaimIfQueued). */

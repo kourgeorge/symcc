@@ -2,10 +2,15 @@
 // The follow-only session does its normal checks, then writes a DriverRequest on the board (sendToDriver) and answers at
 // once; the driver (`symcc serve`) takes each request off the board on its next pump (takeDriverRequests), runs it as a
 // local call would, and tells the lead the outcome through the usual lead news.
-import { type Board, type DriverRequest, find, isFinished, parseLead, LEAD_STALE_MS } from '../board'
+import { type Board, type BoardTask, type DriverRequest, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf, stoppedEntry, withTimeline } from '../board'
 import { type Host } from '../host'
-import { S } from './state'
-import { change, load } from './store'
+import { S, workers, queuedWorkers, finishing, approving, scoutRuns, onHere } from './state'
+import { haltWorkers, haltScouts, stopTask } from './board-mode'
+import { haltChecker } from './checker'
+import { stopAsked } from './limits'
+import { removeWorktree, worktreeDir } from './worktree'
+import { stopChecks } from './workers'
+import { change, load, now } from './store'
 import { readLeadText } from './lead'
 import { tellLead } from './tell'
 import { approve, mergeWaiting } from './approve'
@@ -60,5 +65,65 @@ export async function takeDriverRequests(host: Host): Promise<void> {
         tellLead(host, `${label(r)} (asked through the MCP server): ${out}`)
       })
       .catch(() => undefined)
+  }
+}
+
+/** What a task's check or merge stops for, when the board says so (a follow-only session wrote it); '' when it goes on. */
+function checkStopWhy(t: BoardTask | undefined, merging: boolean): string {
+  if (!t) return ''
+  if (t.status === 'dropped') return 'dropped'
+  if (t.status === 'paused') return 'paused'
+  // a waiting task is only stopped when the lead asked the owner (a worker's question or a file request ends its own check)
+  if (!merging && t.status === 'waiting' && t.ask?.by === 'lead') return 'sent to the owner'
+  return ''
+}
+
+/**
+ * T-1723: the driving session lines its own agents up with the board. A follow-only session (the MCP server) pauses,
+ * drops, asks, restarts or changes the board's mode, but the agents live here, so nothing it wrote stopped them. Every
+ * worker whose task is no longer "doing", or whose try changed, is stopped; so is every check or merge
+ * of a dropped or paused task (the check ends with no verdict; a dropped task's folder is removed then). A paused board
+ * or a disabled symcc stops every worker, scout and check (a merge the owner approved goes on). The board is already
+ * as the other session wrote it, so only the agents are stopped, except that a paused or disabled board puts the stopped
+ * tasks back to "todo", as the local actions do.
+ */
+export async function reconcileOwn(host: Host, b: Board): Promise<void> {
+  if (!S.driving || S.followOnly) return
+  if (!workers.size && !queuedWorkers.size && !finishing.size && !approving.size && !scoutRuns.size) return
+  if (modeOf(b) === 'paused' || !onHere(b)) {
+    const why = modeOf(b) === 'paused' ? 'the board was paused' : `${S.N.name} was disabled`
+    await haltWorkers(host, why, undefined, async (w, queued) => {
+      await change(host, x0 => stopTask(x0, w.task, queued, why, x => {
+        const cur = queued ? undefined : find(x, w.task)
+        return { status: 'todo', note: `stopped: ${why}; continues when work runs again`, ...(cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, why)) } : {}) }
+      }))
+    })
+    await haltScouts(host, why)
+    for (const id of (await stopChecks(host, why, false)).back) await haltChecker(host, id, why)
+    return
+  }
+  const stale = new Set<string>()
+  for (const [agentId, w] of workers) {
+    const t = find(b, w.task)
+    const mine = !t || t.status === 'doing' // (not the live session: after a /clear the old id stays on the task while its worker runs on)
+    const other = t ? workerIdOf(t) : undefined
+    if (!mine || (other && other !== agentId)) stale.add(w.task)
+  }
+  for (const w of queuedWorkers.values()) {
+    const t = find(b, w.task)
+    if (t && t.status !== 'doing') stale.add(w.task)
+  }
+  if (stale.size) {
+    await haltWorkers(host, 'the task was changed on the board', w => stale.has(w.task))
+    for (const id of stale) if (find(b, id)?.status === 'dropped') await removeWorktree(host, id, worktreeDir(id)).catch(() => undefined)
+  }
+  for (const [ids, merging] of [[finishing, false], [approving, true]] as const) {
+    for (const id of [...ids]) {
+      if (stopAsked.has(id)) continue
+      const why = checkStopWhy(find(b, id), merging)
+      if (!why) continue
+      stopAsked.set(id, why)
+      await haltChecker(host, id, `the task was ${why}`)
+    }
   }
 }

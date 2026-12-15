@@ -7,8 +7,10 @@ import { withStarts, turnNow } from './starts'
 import { addTask, find, emptyBoard, leadText, parseBoard } from '../engine/board'
 import { moveStage } from '../engine/app/move'
 import { runScoutNow, scheduleScouts } from '../engine/app/scouts'
-import { takeDriverRequests } from '../engine/app/driver-requests'
-import { S, scoutState, scoutRuns, timers, leadQueue } from '../engine/app/state'
+import { takeDriverRequests, reconcileOwn } from '../engine/app/driver-requests'
+import { dropTool } from '../engine/app/change-tool'
+import { endCheck, stopAsked } from '../engine/app/limits'
+import { S, scoutState, scoutRuns, timers, leadQueue, approving } from '../engine/app/state'
 import { fakeHost } from './fake-host'
 
 const ROOT = '/repo'
@@ -145,4 +147,37 @@ test('T-1721: the driver runs a handed move to tests: it moves to review and goe
   expect(texts.some(x => x.includes('failed → review') && x.includes('moved to tests by the lead'))).toBe(true)
   expect(texts.some(x => x.includes('prep → failed'))).toBe(true) // the merge line ran in the driver
   expect(requests(w.files)).toBeUndefined()
+})
+
+// T-1723: a drop from a follow-only session never removes the folder (serve may be merging in it); the driver stops the
+// task's agents and removes the folder then.
+test('T-1723: drop during a merge from a follow-only session keeps the folder; the driver stops the merge and removes it', async () => {
+  const w = world()
+  gitFake(w)
+  const removed: string[] = []
+  const run = w.host.run
+  w.host.run = async (argv, o) => {
+    if (argv[0] === 'git' && argv.includes('worktree') && argv.includes('remove')) removed.push(argv.at(-1)!)
+    return run(argv, o)
+  }
+  const id = failedBoard(w)
+  const b0 = parseBoard(w.files.get(BOARD)!)
+  w.files.set(BOARD, JSON.stringify({ ...b0, tasks: b0.tasks.map(x => ({ ...x, status: 'review' })) }))
+  S.driving = false
+  S.followOnly = true
+  expect(await dropTool(w.host, id, {})).toContain(`${id} dropped`)
+  expect(taskOf(w.files, id).status).toBe('dropped')
+  expect(removed).toEqual([])
+  // the driver is merging it (approving): its next pump stops the merge, and the folder goes when that check ends
+  S.followOnly = false
+  S.driving = true
+  approving.add(id)
+  await reconcileOwn(w.host, parseBoard(w.files.get(BOARD)!))
+  expect(stopAsked.get(id)).toBe('dropped')
+  expect(removed).toEqual([])
+  approving.delete(id)
+  await endCheck(w.host, id)
+  expect(removed.length).toBe(1)
+  expect(removed[0]).toContain(id)
+  expect(stopAsked.has(id)).toBe(false)
 })

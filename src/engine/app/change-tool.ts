@@ -360,7 +360,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
     return patchTask(x, t.id, { ...patch, ...end, ...(lines.length ? { timeline: withTimeline(cur.timeline, now(), ...lines) } : {}) }, now(), S.N.dir)
   })
   void pump($)
-  const how = queued ? ` (it had not started yet: it starts${note ? ' with the note' : ''} on the same try number)` : fresh ? ` (its try had just started: it starts again${note ? ' with the note' : ''} on the same try number)` : wasDoing ? ` (restarting${note ? ' with the note' : ''})` : ''
+  const how = queued ? ` (it had not started yet: it starts${note ? ' with the note' : ''} on the same try number)` : fresh ? ` (its try had just started: it starts again${note ? ' with the note' : ''} on the same try number)` : wasDoing ? ` (restarting${note ? ' with the note' : ''}${S.followOnly ? '; symcc serve stops the running worker within a few seconds' : ''})` : ''
   return `${t.id} ${note ? 'note added' : 'updated'}${how}${t.status === 'paused' ? ` (still paused; ${S.N.name} resume ${t.id} continues it)` : ''}${into ? `; it now merges into ${into}` : ''}${steerFailed}`
 }
 
@@ -375,7 +375,9 @@ export async function dropTool($: Host, id: string, a: In): Promise<string> {
   else if (t.status === 'doing') await stopWorker($, t.id, 'dropped')
   await change($, x => patchTask(x, t.id, { status: 'dropped', note: str(a.reason) ?? 'dropped', ...(failedOnClash(t) ? { merge_main: true } : {}), ...endedBy(find(x, t.id), now(), 'stopped', 'dropped') }, now()))
   if (checking) await haltChecker($, t.id, 'the task was dropped')
-  if (!checking) await removeWorktree($, t.id, worktreeDir(t.id)).catch(() => undefined)
+  // T-1723: a follow-only session (the MCP server) never removes the folder: the driver uses it; it removes it once it has stopped the task's agents
+  if (!checking && !S.followOnly) await removeWorktree($, t.id, worktreeDir(t.id)).catch(() => undefined)
   void pump($)
+  if (S.followOnly && t.status === 'doing') return `${t.id} dropped; symcc serve stops its work within a few seconds and removes its folder` // T-1723
   return checking ? `${t.id} dropped; ${CHECKING_TEXT(t.id)}, so that stops before the merge (if the merge already happened, it stays done)` : `${t.id} dropped`
 }

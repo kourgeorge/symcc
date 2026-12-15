@@ -60,7 +60,7 @@ export async function askTool($: Host, id: string, a: In): Promise<string> {
   const line: TimelineAdd | null = asked ? leadLine([stopped[0], stoppedLine(t, askedLine), stopped[2]]) : t.status === 'todo' || queued ? ['asked', askedLine, { by: 'lead' }] : null
   await change($, x0 => stopTask(x0, t.id, queued, 'the lead asked the owner a question', x => ({ status: 'waiting', ask: fileAsk ? { ...fileAsk, for_lead: undefined, lead: { text: question } } : makeAsk('lead', question, now()), note: 'waiting for you', ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}) })))
   await haltChecker($, t.id, 'the task was sent to the owner')
-  return `${t.id} now waits for the owner`
+  return `${t.id} now waits for the owner${S.followOnly && t.status === 'doing' ? '; symcc serve stops its work within a few seconds' : ''}`
 }
 
 export async function pauseTool($: Host, id: string, a: In): Promise<string> {
@@ -82,7 +82,7 @@ export async function pauseTool($: Host, id: string, a: In): Promise<string> {
   const line: TimelineAdd | null = wasDoing && !queued ? stoppedEntry(t, paused) : t.status === 'todo' || queued ? ['stopped', paused, waitsForOwner(paused) ? { owner: true } : {}] : null
   await change($, x0 => stopTask(x0, t.id, queued, paused, x => ({ status: 'paused', note: paused, ...(failedOnClash(t) ? { merge_main: true } : {}), ...(line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {}) })))
   void pump($)
-  return `${t.id} paused${wasDoing && !queued ? ' (its worker was stopped)' : ''}; ${S.N.name} resume ${t.id} continues it`
+  return `${t.id} paused${wasDoing && !queued ? (S.followOnly ? ' (symcc serve stops its worker within a few seconds)' : ' (its worker was stopped)') : ''}; ${S.N.name} resume ${t.id} continues it`
 }
 
 export async function resumeTool($: Host, id: string): Promise<string> {
