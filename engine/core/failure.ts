@@ -207,7 +207,7 @@ export function errorLines(output: string, n = 2): string {
  * "path:12, what is wrong" (symcc's checker prompt), "1. path:12 …" or "- **path:12** — …".
  */
 const PROBLEM_LINE = /^(?:[-*]|\d+[.)])?\s*(?:\*\*)?`?[^\s`*]*[./][^\s`*]*:\d+(?:-\d+)?`?(?:\*\*)?(?:[,:]|\s+[—–-])?\s+\S/
-const NAMES_FILE = /(^|[\s(`/*])(hooks|tests)\/\S/
+const NAMES_FILE = /(^|[\s(`/*])(engine|hosts|hooks|tests)\/\S/
 /** A short heading line such as "Problems:", "**What passed:**" or "## What works:". */
 const heading = (l: string) => /^[\w '’/()-]{1,40}:$/.test(l.replace(/[*#]/g, '').trim())
 const isProblemsHead = (l: string) => heading(l) && /^problems?\b/i.test(l.replace(/[*#\s]/g, ''))
@@ -216,8 +216,8 @@ const isPassHead = (l: string) => heading(l) && /^what\s+(passed|works|worked|is
 /**
  * The first problem in a checker's report. It looks only in the problems part: after a "Problems:" /
  * "Problem:" line when there is one, else the whole report; never in a "What passed" / "What works"
- * part. There it takes the first "path:line …" line, else the first line naming a file under hooks/ or
- * tests/ (without a "Problems:" line, only among the last 8 lines); when nothing matches, the report's first line.
+ * part. There it takes the first "path:line …" line, else the first line naming a file under engine/,
+ * hosts/, hooks/ or tests/ (without a "Problems:" line, only among the last 8 lines); when nothing matches, the report's first line.
  */
 export function firstProblem(report: string): string {
   const lines = report.split('\n').map(l => l.trim()).filter(l => l && l !== CHECKER_MARK && l !== '…')

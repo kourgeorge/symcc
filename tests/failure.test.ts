@@ -291,6 +291,9 @@ test("the checker's first problem is taken from its list of problems, not its op
   // no list: the first line naming a file; nothing at all: the first line
   expect(firstProblem('I found a problem.\nThe save in tests/a.test.ts never runs.\nAll else fine.')).toBe('The save in tests/a.test.ts never runs.')
   expect(firstProblem('The save button is never enabled.\nAlso no test.')).toBe('The save button is never enabled.')
+  // engine and client files count as named files too
+  for (const path of ['engine/core/x.ts', 'hosts/claude/x.ts', 'hooks/register.tsx'])
+    expect(firstProblem(`Intro line.\nI looked around.\nThe merge breaks when ${path} reads an empty file.\nAll else fine.`)).toBe(`The merge breaks when ${path} reads an empty file.`)
 })
 
 test("a long checker report that quotes a \"(fail)\" line is cut plainly, with no failed-tests heading as its first problem", () => {
