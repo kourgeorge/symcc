@@ -1,7 +1,7 @@
 // T-1515: containerRunner builds `podman run` (else `docker run`) around claude's command; a fake `podman` script shows a contained
 // run starts, returns its answer, and is stopped with its containers removed by label.
 import { test, expect } from 'bun:test'
-import { readFile, mkdtemp, mkdir, rm, readdir, writeFile, chmod } from 'node:fs/promises'
+import { readFile, mkdtemp, mkdir, rm, readdir, writeFile, chmod, realpath } from 'node:fs/promises'
 import { runCommand, PLUGIN_ROOT } from '../host'
 import { containerRunner, imageChecker, containerCommand, containerProgram, outsideMounts, CONTAINER_ENV } from '../../../engine/process/container-runner'
 import { claudeRunner } from '../../../engine/process/claude-runner'
@@ -333,3 +333,28 @@ test('T-1526: the check runs once for several starts and again after the image c
     await f.done()
   }
 }, 60_000)
+
+test('T-1711: the CLI gives the container runner the project\'s top folder when started with --root .', async () => {
+  const f = await withFakePodman()
+  try {
+    const repo = await realpath(await mkdtemp('/tmp/symcc-t1711-'))
+    const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${repo}/.gitignore`, '.symcc/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    const main = `${PLUGIN_ROOT}/src/hosts/node/main.ts`
+    const cli = (cwd: string, ...args: string[]) => runCommand(['bun', main, '--root', '.', '--claude', `${PLUGIN_ROOT}/src/hosts/node/tests/fake-claude.sh`, ...args], { cwd, timeoutMs: 120_000 })
+    await cli(repo, 'cmd', 'symcc-init')
+    await cli(repo, 'tool', 'settings', JSON.stringify({ container: 'fake-image' }))
+    // a container an earlier run left, labelled with the project's top folder
+    await writeFile(`${f.state}/containers/old-one`, `symcc.root=${repo}\n`)
+    const tick = await cli(repo, 'tick')
+    expect(tick.exitCode).toBe(0)
+    // the take-over's cleanup found it by that label (the raw "." would have matched nothing)
+    expect(await f.names()).toEqual([])
+    await rm(repo, { recursive: true, force: true })
+  } finally {
+    await f.done()
+  }
+}, 120_000)
