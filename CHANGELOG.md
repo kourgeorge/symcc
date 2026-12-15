@@ -2,7 +2,7 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `docs/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
-## Unreleased
+## 0.7.12 (2026-12-15)
 
 ### Added
 - An MCP server, `hosts/node/mcp.ts`, so Codex or any MCP client can be the lead. It serves every lead tool (`board`, `add`, `settings`, ...) plus `guide` (the lead's guide), `command` (a slash command) and `news`. See "Use symcc as an MCP server" in `docs/clients.md`.
@@ -11,6 +11,8 @@ When a set of user-facing changes is ready to release, bump the version in both 
 - A lead news log, `.symcc/lead-news.jsonl`: each board update the lead was given, one JSON line with an id that keeps increasing. The MCP server's `news` tool takes `since` and returns the updates after it plus `last`, the id to pass next time, so a lead that was away can catch up.
 
 ### Changed
+- The engine moved out of `hooks/` into `engine/`, and every client into `hosts/`. Nothing changes for you; the committed editor and Copilot bundles were rebuilt from the new places. The board's data shape stays 4.
+- Internal: one builder for the failure of a try that ran over time (`ranOverTry` and `stuckTry`).
 - The Node CLI (`hosts/node/main.ts`) refuses an option it does not know (`unknown option --file`), so a mistyped `--files` can no longer make a task with no file limit.
 - Security: the direct lead takes a provider's key only from `SYMCC_KEY_<PROVIDER ID>`. `OPENAI_API_KEY` is never read, so your OpenAI key never goes to another server.
 - The direct lead starts a new conversation, and gets its guide again, when its chat history no longer fits the model's context.

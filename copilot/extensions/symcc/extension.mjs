@@ -2533,7 +2533,7 @@ function cleanLearned(lines) {
     if (!s || NOTHING.test(s) || looksSecret(s))
       continue;
     const max = CHECKLIST_EDIT.test(s) ? CHECKLIST_LINE_CHARS : LEARNED_LINE_CHARS;
-    out.push(s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
+    out.push(ellipsis(s, max));
     if (out.length >= LEARNED_MAX)
       break;
   }
@@ -2754,7 +2754,7 @@ function orgMemForProjects(guide, all, keep) {
 `);
 }
 function orgMemSection(guide, file) {
-  const lines = orgMemLines(guide).slice(-ORG_MEM_MAX_LINES).map((l) => l.length > 400 ? `${l.slice(0, 399)}…` : l);
+  const lines = orgMemLines(guide).slice(-ORG_MEM_MAX_LINES).map((l) => ellipsis(l, 400));
   if (!lines.length)
     return "";
   return `
@@ -3963,7 +3963,7 @@ function guardReason(kind, message) {
   const head = kind === "timeout" ? "it ran out of time" : "it failed";
   const msg = typeof message === "string" ? message.replace(/[\u0000-\u001f\u007f]+/g, " ").trim() : "";
   const text = msg ? `${head} (${msg})` : head;
-  return text.length > GUARD_REASON_MAX_CHARS ? `${text.slice(0, GUARD_REASON_MAX_CHARS - 1)}…` : text;
+  return ellipsis(text, GUARD_REASON_MAX_CHARS);
 }
 var guardFailedText = (name, reason) => `${name} couldn't check this call, so it was refused: ${reason}`;
 // engine/core/git-guard.ts
@@ -6669,12 +6669,12 @@ function firstProblemOf(report) {
   if (h >= 0) {
     const item = raw.slice(h + 1).find(Boolean);
     if (item?.startsWith("- ") && item.slice(2).trim())
-      return oneLine2(item.slice(2).trim(), 300);
+      return oneLine(item.slice(2).trim(), 300);
   }
   const lines = raw.filter(Boolean);
   const inline2 = lines.findLast((l) => /^(\*\*|__|\*|_)?Problems:(\*\*|__|\*|_)?\s*\S/.test(l));
   const after = inline2?.replace(/^(\*\*|__|\*|_)?Problems:(\*\*|__|\*|_)?\s*/, "").replace(/^[-*]\s+/, "");
-  return oneLine2(after || lines.find((l) => l !== CHECKER_MARK) || "", 300);
+  return oneLine(after || lines.find((l) => l !== CHECKER_MARK) || "", 300);
 }
 var CHECKER_PROBLEMS_MAX = 5;
 function checkerProblems(report, max = CHECKER_PROBLEMS_MAX) {
@@ -6687,7 +6687,7 @@ function checkerProblems(report, max = CHECKER_PROBLEMS_MAX) {
   let cur = null;
   const flush = () => {
     if (cur !== null && cur.trim())
-      out.push(oneLine2(cur, 300));
+      out.push(oneLine(cur, 300));
     cur = null;
   };
   for (const l of lines.slice(h + 1)) {
@@ -6715,7 +6715,7 @@ function problemsBlockLines(report, max = CHECKER_PROBLEMS_MAX) {
     if (/^#{1,6}\s/.test(l))
       break;
     if (l)
-      out.push(oneLine2(l.replace(/^[-*+]\s+/, ""), 300));
+      out.push(oneLine(l.replace(/^[-*+]\s+/, ""), 300));
   }
   return out.filter(Boolean).slice(0, max);
 }
@@ -6723,16 +6723,12 @@ var checkerEntry = (tryLabel2, v, why = "", tryNo2 = 0, who = {}) => {
   const problems = v && "report" in v ? checkerProblems(v.report) : [];
   return [!v ? "checker" : ("report" in v) ? "checker-problems" : "checker-ok", checkerLine(tryLabel2, v, why), { try: tryNo2, ...problems.length ? { problems } : {}, ...who.agent ? { agent: who.agent } : {}, ...who.report ? { report: who.report } : {} }];
 };
-var oneLine2 = (s, max) => {
-  const t = s.replace(/\s+/g, " ").trim();
-  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
-};
 var CHECKER_SEND_BACKS = 2;
 var CHECKER_RESULT = "the checker found problems";
 var isRetryResult = (h) => h.kind === "checker-problems" || h.kind === "failed" && (h.reason === "timeout" || !!h.result && h.result !== CHECKER_RESULT);
 var checkerSendBacks = (t) => (t.timeline ?? []).filter(isRetryResult).slice(-((t.test_tries ?? 0) + 1)).filter((h) => h.kind === "checker-problems").length;
 var CHECKER_ASK_OPTIONS = ["Merge as is", "Keep fixing", "Drop"];
-var checkerAskText = (id, n, finding) => `${id} was sent back ${n === 2 ? "twice" : `${n} times`} by the checker: ${oneLine2(finding, 300).replace(/[.\s]+$/, "")}. Merge as is / Keep fixing / Drop`;
+var checkerAskText = (id, n, finding) => `${id} was sent back ${n === 2 ? "twice" : `${n} times`} by the checker: ${oneLine(finding, 300).replace(/[.\s]+$/, "")}. Merge as is / Keep fixing / Drop`;
 var isCheckerAsk = (q) => /^T-\d+ was sent back (twice|\d+ times) by the checker: [\s\S]*\. Merge as is \/ Keep fixing \/ Drop$/.test(String(q ?? "").trim());
 function parseCheckerAnswer(answer) {
   const a = String(answer ?? "").trim().toLowerCase();
@@ -6994,7 +6990,7 @@ function errorLines(output, n = 2) {
   return picks.length ? cutLine(picks.join(" | "), 240) : "";
 }
 var PROBLEM_LINE = /^(?:[-*]|\d+[.)])?\s*(?:\*\*)?`?[^\s`*]*[./][^\s`*]*:\d+(?:-\d+)?`?(?:\*\*)?(?:[,:]|\s+[—–-])?\s+\S/;
-var NAMES_FILE = /(^|[\s(`/*])(hooks|tests)\/\S/;
+var NAMES_FILE = /(^|[\s(`/*])(engine|hosts|hooks|tests)\/\S/;
 var heading = (l) => /^[\w '’/()-]{1,40}:$/.test(l.replace(/[*#]/g, "").trim());
 var isProblemsHead = (l) => heading(l) && /^problems?\b/i.test(l.replace(/[*#\s]/g, ""));
 var isPassHead = (l) => heading(l) && /^what\s+(passed|works|worked|is fine|went well|i checked)/i.test(l.replace(/[*#]/g, "").trim());
@@ -10511,6 +10507,7 @@ var startS = () => ({
   fresh: false,
   paneOpen: false,
   offHere: false,
+  followOnly: false,
   driver: undefined,
   activeAt: null,
   roles: [],
@@ -10527,6 +10524,7 @@ var startS = () => ({
   claiming: false,
   chat: "",
   guardOnly: false,
+  clockNow: null,
   newerData: 0,
   boardMtime: null,
   readMtime: null,
@@ -10596,6 +10594,18 @@ var toolName = (tool) => S.W.tool(S.N.name, tool);
 var skippedRoles = new Map;
 var skippedKinds = new Map;
 var workers = new Map;
+var STUCK_CALL_MS = 20 * 60000;
+async function clockNow() {
+  try {
+    const ms2 = S.clockNow ? await S.clockNow() : NaN;
+    return Number.isFinite(ms2) ? ms2 : Date.now();
+  } catch {
+    return Date.now();
+  }
+}
+function stuckCallOf(w, nowMs) {
+  return [...w.calls?.values() ?? []].filter((c) => nowMs - c.at >= STUCK_CALL_MS).sort((x, y) => x.at - y.at)[0];
+}
 var askedWorkers = new Map;
 var starting = new Set;
 var queuedWorkers = new Map;
@@ -10697,6 +10707,112 @@ var damGuideCore = (name = DEFAULT_NAME) => [
 `);
 var notDrivingText = (name = DEFAULT_NAME) => `This window does not drive the board, but you still add, change, drop, approve and answer tasks here as usual; the window that drives runs the workers, scouts and merges. Mention /${name}-drive only when the owner wants this window to run the work itself.`;
 
+// engine/app/events.ts
+var EVENTS_MAX_BYTES = 512 * 1024;
+var eventsFile = () => `${S.root}/${S.N.dir}/events.jsonl`;
+var eventsArchiveFile = (d = new Date) => `${S.root}/${S.N.dir}/events-archive-${d.toISOString().replace(/[:.]/g, "-")}.jsonl`;
+var APPEND_SCRIPT = 'if [ -f "$2" ] && [ "$(wc -c < "$2")" -gt "$3" ]; then mv -n "$2" "$4"; fi; printf "%s\\n" "$1" >> "$2"';
+async function appendLine(host, file, text, maxBytes, archive2) {
+  await host.run(["sh", "-c", APPEND_SCRIPT, "sh", text, file, String(maxBytes), archive2]);
+}
+var pending = Promise.resolve();
+function logEvents(events, host) {
+  if (!S.root || !events.length)
+    return Promise.resolve();
+  const file = eventsFile();
+  const text = events.map((e) => JSON.stringify(e)).join(`
+`);
+  const archive2 = eventsArchiveFile();
+  const run = pending.then(() => appendLine(host, file, text, EVENTS_MAX_BYTES, archive2)).catch(() => {
+    return;
+  });
+  pending = run;
+  return run;
+}
+var listeners = new Set;
+var failed = new WeakSet;
+function onTaskEvent(fn) {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+function reportOnce(host, fn, what, e) {
+  if (failed.has(fn))
+    return;
+  failed.add(fn);
+  try {
+    host.ui.toast(S.N.toast(`${what}: ${e?.message ?? String(e)}`));
+  } catch {}
+}
+function logTaskEvents(host, events) {
+  if (!events.length)
+    return;
+  logEvents(events, host);
+}
+async function emitTaskEvents(host, events) {
+  if (!events.length)
+    return;
+  for (const fn of [...listeners]) {
+    try {
+      await fn(events, host);
+    } catch (e) {
+      reportOnce(host, fn, "a task event listener failed", e);
+    }
+  }
+}
+
+// engine/app/lead-news.ts
+var LEAD_NEWS_MAX_BYTES = 512 * 1024;
+var leadNewsFile = () => `${S.root}/${S.N.dir}/lead-news.jsonl`;
+var archiveFile = (d = new Date) => `${S.root}/${S.N.dir}/lead-news-archive-${d.toISOString().replace(/[:.]/g, "-")}.jsonl`;
+var listeners2 = [];
+var pending2 = Promise.resolve();
+var lastId = 0;
+var loadedFor = "";
+var lastHost;
+function newsHost(host) {
+  lastHost = host;
+}
+var parseLines = (text) => {
+  const out = [];
+  for (const l of text.split(`
+`)) {
+    if (!l.trim())
+      continue;
+    try {
+      const n = JSON.parse(l);
+      if (typeof n.id === "number" && typeof n.text === "string")
+        out.push(n);
+    } catch {}
+  }
+  return out;
+};
+function publishNews(update, host = lastHost) {
+  if (!host || !S.root)
+    return;
+  const h = host;
+  const above = update.text.split(/\n\n(?:Reply with one short line|Lead: decide)/)[0];
+  const tasks = [...new Set(above.match(/\bT-\d+\b/g) ?? [])];
+  const run = pending2.then(async () => {
+    const file = leadNewsFile();
+    if (loadedFor !== file) {
+      lastId = Math.max(0, ...parseLines(await h.fs.read(file).catch(() => "")).map((n) => n.id));
+      loadedFor = file;
+    }
+    const news = { id: ++lastId, at: new Date().toISOString(), urgent: update.urgent, text: update.text, ...tasks.length ? { tasks } : {} };
+    for (const l of [...listeners2]) {
+      try {
+        Promise.resolve(l(news)).catch(() => {
+          return;
+        });
+      } catch {}
+    }
+    await appendLine(h, file, JSON.stringify(news), LEAD_NEWS_MAX_BYTES, archiveFile());
+  }).catch(() => {
+    return;
+  });
+  pending2 = run;
+}
+
 // engine/app/tell.ts
 var START_LINE_END = " Nothing to do for it.";
 var MEANWHILE_SHOWN = 10;
@@ -10709,6 +10825,7 @@ function meanwhileText(lines) {
 function tellLead(host, text, how) {
   if (!S.enabledNow)
     return;
+  newsHost(host);
   leadQueue.push(text);
   if (how?.kind)
     lineKinds.set(text, how.kind);
@@ -10739,6 +10856,7 @@ function sendBoardUpdate(host) {
     const update = buildUpdate(lines);
     if (!update)
       return;
+    publishNews({ urgent, text: update }, host);
     const meanwhileBack = used ? [] : before;
     used = true;
     (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {}, (err) => {
@@ -10954,59 +11072,6 @@ async function startNow(host, w) {
 }
 var STARTING_NOTE = "worker starting";
 var claimNote = (host) => host.features.startQueue ? QUEUED_NOTE : STARTING_NOTE;
-
-// engine/app/events.ts
-var EVENTS_MAX_BYTES = 512 * 1024;
-var eventsFile = () => `${S.root}/${S.N.dir}/events.jsonl`;
-var eventsArchiveFile = (d = new Date) => `${S.root}/${S.N.dir}/events-archive-${d.toISOString().replace(/[:.]/g, "-")}.jsonl`;
-var APPEND_SCRIPT = 'if [ -f "$2" ] && [ "$(wc -c < "$2")" -gt "$3" ]; then mv -n "$2" "$4"; fi; printf "%s\\n" "$1" >> "$2"';
-async function appendLine(host, file, text, maxBytes, archive2) {
-  await host.run(["sh", "-c", APPEND_SCRIPT, "sh", text, file, String(maxBytes), archive2]);
-}
-var pending = Promise.resolve();
-function logEvents(events, host) {
-  if (!S.root || !events.length)
-    return Promise.resolve();
-  const file = eventsFile();
-  const text = events.map((e) => JSON.stringify(e)).join(`
-`);
-  const archive2 = eventsArchiveFile();
-  const run = pending.then(() => appendLine(host, file, text, EVENTS_MAX_BYTES, archive2)).catch(() => {
-    return;
-  });
-  pending = run;
-  return run;
-}
-var listeners = new Set;
-var failed = new WeakSet;
-function onTaskEvent(fn) {
-  listeners.add(fn);
-  return () => void listeners.delete(fn);
-}
-function reportOnce(host, fn, what, e) {
-  if (failed.has(fn))
-    return;
-  failed.add(fn);
-  try {
-    host.ui.toast(S.N.toast(`${what}: ${e?.message ?? String(e)}`));
-  } catch {}
-}
-function logTaskEvents(host, events) {
-  if (!events.length)
-    return;
-  logEvents(events, host);
-}
-async function emitTaskEvents(host, events) {
-  if (!events.length)
-    return;
-  for (const fn of [...listeners]) {
-    try {
-      await fn(events, host);
-    } catch (e) {
-      reportOnce(host, fn, "a task event listener failed", e);
-    }
-  }
-}
 
 // engine/core/old-data.ts
 var has = (t, k) => {
@@ -12830,7 +12895,7 @@ function problemCount(report) {
 var cleanFiles2 = (files) => files.slice(0, FILES_MAX).map((f) => cleanBit(f, WHAT_MAX * 2));
 
 // engine/app/evidence.ts
-var pending2 = Promise.resolve();
+var pending3 = Promise.resolve();
 var evidenceFile = () => `${S.root}/${S.N.dir}/evidence.jsonl`;
 var EVIDENCE_MAX_BYTES = 2 * 1024 * 1024;
 var evidenceArchiveFile = (d = new Date) => `${S.root}/${S.N.dir}/evidence-archive-${d.toISOString().replace(/[:.]/g, "-")}.jsonl`;
@@ -12851,7 +12916,7 @@ function logEvidence(host, e) {
     })().catch(() => {
       return;
     });
-    pending2 = Promise.all([pending2, run]);
+    pending3 = Promise.all([pending3, run]);
   } catch {}
 }
 var at = () => new Date().toISOString();
@@ -13178,7 +13243,7 @@ async function backOnBranch($, dir, branch) {
   return await off() ? `the worker left its folder off the task's branch ${branch} (HEAD is elsewhere), so symcc could not commit the work there` : "";
 }
 async function endUnfinished($, dir) {
-  const pending3 = async (ref) => {
+  const pending4 = async (ref) => {
     const r = await git($, ["rev-parse", "-q", "--verify", ref], dir);
     return r.exitCode === 0 && !!r.stdout.trim();
   };
@@ -13188,7 +13253,7 @@ async function endUnfinished($, dir) {
   };
   if (await unmerged()) {
     for (const [ref, cmd] of [["MERGE_HEAD", "merge"], ["CHERRY_PICK_HEAD", "cherry-pick"], ["REVERT_HEAD", "revert"]]) {
-      if (await pending3(ref))
+      if (await pending4(ref))
         await git($, [cmd, "--abort"], dir);
     }
     if (await unmerged())
@@ -14241,6 +14306,109 @@ async function playSample(host, set) {
   return null;
 }
 
+// engine/app/project-root.ts
+async function mainRoot(host, dir) {
+  if (!dir)
+    return "";
+  const clean3 = dir.replace(/\/+$/, "") || "/";
+  const board = await boardAbove(host, clean3);
+  if (board)
+    return board;
+  const r = await host.run(["git", "rev-parse", "--git-common-dir"], { cwd: clean3, timeoutMs: 15000 }).catch(() => null);
+  const common = r && r.exitCode === 0 ? r.stdout.trim().replace(/\/+$/, "") : "";
+  if (common && /(^|[\\/])\.git$/.test(common)) {
+    const abs = isAbsolute(common) ? common : `${clean3}/${common}`;
+    const main = normalPath(abs.slice(0, -".git".length));
+    const t = await host.run(["git", "rev-parse", "--show-toplevel"], { cwd: clean3, timeoutMs: 15000 }).catch(() => null);
+    const top = t && t.exitCode === 0 ? t.stdout.trim() : "";
+    const inMain = top && isAbsolute(top) ? within(normalPath(top), main) && within(main, normalPath(top)) : !isAbsolute(common);
+    if (inMain)
+      return main;
+    return await isWorkerFolder(host, clean3, main) ? main : clean3;
+  }
+  const mark = `/${S.N.worktrees}/`;
+  const at2 = clean3.indexOf(mark);
+  return at2 > 0 ? clean3.slice(0, at2) : clean3;
+}
+async function realOf(host, p) {
+  const real = await Promise.resolve().then(() => host.fs.stat(p, { resolve: true })).then((st) => st.realPath, () => {
+    return;
+  });
+  return normalPath(real || p).replace(/\\/g, "/");
+}
+var within = (p, dir) => {
+  const slash = (x) => x.replace(/\\/g, "/").replace(/\/+$/, "");
+  const a = slash(p);
+  const d = slash(dir);
+  return a === d || a.startsWith(`${d}/`);
+};
+async function isWorkerFolder(host, dir, main) {
+  if (!dir || !main)
+    return false;
+  const [d, w] = await Promise.all([realOf(host, dir), realOf(host, `${main}/${S.N.worktrees}`)]);
+  return d !== w && within(d, w);
+}
+async function boardAbove(host, dir) {
+  if (!dir)
+    return "";
+  const clean3 = normalPath(dir);
+  const slashed = clean3.replace(/\\/g, "/");
+  const mark = `/${S.N.worktrees}/`;
+  let at2 = slashed.indexOf(mark);
+  while (at2 > 0) {
+    const id = slashed.slice(at2 + mark.length).split("/")[0];
+    const top = clean3.slice(0, at2);
+    if (id) {
+      const sep = clean3.includes("\\") && !clean3.includes("/") ? "\\" : "/";
+      const has2 = await host.fs.exists(`${top}${sep}${S.N.boardFile.split("/").join(sep)}`).catch(() => false);
+      if (has2)
+        return top;
+    }
+    at2 = slashed.indexOf(mark, at2 + 1);
+  }
+  return "";
+}
+var isAbsolute = (p) => /^([\\/]|[A-Za-z]:[\\/])/.test(p);
+function normalPath(p) {
+  const start = /^[A-Za-z]:[\\/]/.test(p) ? p.slice(0, 3) : /^[\\/]{2}[^\\/]/.test(p) ? p.slice(0, 2) : p.startsWith("/") ? "/" : "";
+  const out = [];
+  for (const part of p.slice(start.length).split(/[\\/]/)) {
+    if (!part || part === ".")
+      continue;
+    if (part === "..")
+      out.pop();
+    else
+      out.push(part);
+  }
+  const sep = start.includes("\\") ? "\\" : "/";
+  return `${start}${out.join(sep)}` || "/";
+}
+async function findRoot(host) {
+  if (S.root)
+    return true;
+  const root = await projectRoot(host, await sessionFolder(host)).catch(() => "");
+  if (root && !S.root)
+    S.root = root;
+  return !!S.root;
+}
+async function sessionFolder(host) {
+  const own = await host.session.root().catch(() => "");
+  if (own && own !== "/")
+    return own;
+  return (await host.session.repo().catch(() => null))?.root || own || "";
+}
+async function projectRoot(host, dir) {
+  if (!dir)
+    return "";
+  const own = dir.replace(/[\\/]+$/, "") || "/";
+  if (!own.replace(/\\/g, "/").includes(`/${S.N.worktrees}/`))
+    return own;
+  const main = await mainRoot(host, own).catch(() => own);
+  if (main && main !== own && await isWorkerFolder(host, own, main).catch(() => false))
+    return main;
+  return own;
+}
+
 // engine/app/questions.ts
 var REST_ON_BOARD = "the rest on the board";
 var popup = () => S.chat ? "" : S.W.askPopup;
@@ -14385,11 +14553,15 @@ async function finishRanOver(host, id, tryNo2, limitMs) {
     tellLead(host, ranOverText(next, min, retries));
 }
 function ranOverTry(t, min, retries) {
+  const why = ranOverNote(min);
+  return timeoutTry(t, retries, why, (retry, tries) => retry ? `${why}; a new try will look at it (${tries + 1} of ${retries})` : `${why}; nothing was merged (after ${tries} automatic ${tries === 1 ? "retry" : "retries"})`);
+}
+function timeoutTry(t, retries, why, note2) {
   const { live: _l, test_output: _o, ...rest } = t;
   const tries = t.test_tries ?? 0;
   const retry = onTestFail(t, retries) === "retry";
-  const note2 = retry ? `${ranOverNote(min)}; a new try will look at it (${tries + 1} of ${retries})` : `${ranOverNote(min)}; nothing was merged (after ${tries} automatic ${tries === 1 ? "retry" : "retries"})`;
-  return { ...rest, status: retry ? "todo" : "failed", note: note2, ...retry ? { test_tries: tries + 1 } : {}, updated_at: now(), timeline: withTimeline(t.timeline, now(), tryEntry(t, "failed", note2, { reason: "timeout" })), ...t.status === "doing" ? endedBy(t, now(), "stopped", ranOverNote(min)) : {} };
+  const text = note2(retry, tries);
+  return { ...rest, status: retry ? "todo" : "failed", note: text, ...retry ? { test_tries: tries + 1 } : {}, updated_at: now(), timeline: withTimeline(t.timeline, now(), tryEntry(t, "failed", text, { reason: "timeout" })), ...t.status === "doing" ? endedBy(t, now(), "stopped", why) : {} };
 }
 function ranOverText(t, min, retries) {
   if (t.status === "failed")
@@ -14816,7 +14988,7 @@ var ANSWERED_NOTE = "answered; waiting for you to read it";
 var ANSWERED_LATE_NOTE = "answered (time ran out); waiting for you to read it";
 async function answered(host, t, answer, summary, limit, agentId) {
   const text = answer.trim() || "(no answer)";
-  const kept = text.length > ANSWER_MAX_CHARS ? `${text.slice(0, ANSWER_MAX_CHARS - 1)}…` : text;
+  const kept = ellipsis(text, ANSWER_MAX_CHARS);
   const late = limit !== undefined;
   const errand = workflowOf(t).end === "done";
   if (await writeIfSame(host, t, (cur) => ({ status: "review", note: late ? ANSWERED_LATE_NOTE : ANSWERED_NOTE, answer: kept, merge_main: undefined, test_output: undefined, time_ask: undefined, wrap_up: undefined, timeline: withTimeline(cur.timeline, now(), tryEntry(t, "answered", `answered${late ? ` (time ran out after ${limit} min)` : ""}: ${cutLine(summary, 300)}`, { agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), late ? "timed out" : "finished", late ? `${ANSWERED}; ran over ${limit} min` : finishedNote({ ok: true, detail: "", answered: true })) })))
@@ -15652,6 +15824,22 @@ async function answerOvertime(host, id, answer) {
   if (out === null)
     return;
   return `${t.id} has ${pick2.add} more minutes: its limit is now ${out} min, and its worker goes on.`;
+}
+async function stuckTry(host, id, t, label, minutes) {
+  const same2 = (cur) => cur?.status === "doing" && (!t || cur.attempts === t.attempts);
+  const why = `stuck on one tool call for ${Math.round(minutes)} min (likely an approval prompt): ${label.slice(0, 80)}`;
+  const out = await change(host, (x) => {
+    const cur = find(x, id);
+    if (!same2(cur))
+      return [x, null];
+    const retries2 = x.auto_retries ?? DEFAULT_AUTO_RETRIES;
+    const next2 = timeoutTry(cur, retries2, why, (retry, tries) => retry ? `${why}; a new try will start (${tries + 1} of ${retries2})` : `${why}; no automatic retries left`);
+    return [putTask(x, next2), { next: next2, retries: retries2 }];
+  });
+  if (!out)
+    return;
+  const { next, retries } = out;
+  tellLead(host, next.status === "failed" ? `✗ ${id} "${next.title}" failed: its worker was stuck on one tool call for ${Math.round(minutes)} minutes (likely an approval prompt nobody saw): ${label.slice(0, 80)}. It has no automatic retries left; its folder and branch are kept. ${S.N.name} retry ${id} starts again.` : `${id} "${next.title}": its worker was stuck on one tool call for ${Math.round(minutes)} minutes (likely an approval prompt nobody saw): ${label.slice(0, 80)}. I stopped it; a new try starts on its own (${next.test_tries ?? 1} of ${retries}). Nothing to do.`);
 }
 
 // engine/app/workers.ts
@@ -18421,13 +18609,13 @@ function taskBranchesView(host, b, nowMs = Date.now()) {
     return { facts: {}, done: [] };
   const facts = {};
   const list2 = viewBranchTasks(b.tasks);
-  const pending3 = [];
+  const pending4 = [];
   const read = (t) => {
     let end2 = () => {};
     const ended = new Promise((r) => end2 = r);
     const got = taskBranchFacts(host, t, intoOf(t), nowMs, end2);
     if (taskRunning.has(t.id))
-      pending3.push(ended);
+      pending4.push(ended);
     return got;
   };
   const finished = list2.filter((t) => isFinished(t));
@@ -18448,9 +18636,9 @@ function taskBranchesView(host, b, nowMs = Date.now()) {
       await tipsRead;
     for (const t of finished)
       read(t);
-    if (!pending3.length)
+    if (!pending4.length)
       return;
-    await Promise.all(pending3);
+    await Promise.all(pending4);
     if (S.gitState !== "ok")
       return;
     await updateView(host, (v) => {
@@ -18518,7 +18706,7 @@ function claimLead(host, fresh = false) {
 }
 async function claimLeadNow(host, fresh) {
   await refreshMe(host);
-  if (S.offHere || S.fresh) {
+  if (S.offHere || S.fresh || S.followOnly) {
     S.claiming = false;
     S.driving = false;
     return false;
@@ -18629,6 +18817,8 @@ var shortSession = (id) => id.slice(0, 8);
 async function driveHere(host) {
   if (S.offHere)
     return offHereAnswer(S.N.name);
+  if (S.followOnly)
+    return "This session never drives the board. Start `symcc serve` to run work.";
   if (handing)
     return "This session is handing the board over to another session right now; type it again in a minute.";
   const [ask2, text] = await locked(host, async () => {
@@ -19096,9 +19286,9 @@ function withTransitionTimeline(before, after, events, nowMs) {
         return t;
       const was = b.timeline;
       const tail = was.at(-1);
-      const pending3 = tail && !tail.to && VERDICTS.has(tail.kind) && tail.try === (Number(t.attempts) || 0) ? tail : undefined;
-      const kept = pending3 ? was.slice(0, -1) : was;
-      const fresh = [...pending3 ? [pending3] : [], ...t.timeline.slice(was.length)];
+      const pending4 = tail && !tail.to && VERDICTS.has(tail.kind) && tail.try === (Number(t.attempts) || 0) ? tail : undefined;
+      const kept = pending4 ? was.slice(0, -1) : was;
+      const fresh = [...pending4 ? [pending4] : [], ...t.timeline.slice(was.length)];
       let fromW = stateWord3(b, nowMs);
       const byLead = fromW === "waiting for the lead (files)";
       const byLeadCheck = fromW.startsWith("waiting for the lead (checker");
@@ -19153,107 +19343,6 @@ var path = (rel) => {
     throw new Error(`the project folder is not known yet, so ${rel} has no place`);
   return `${S.root}/${rel}`;
 };
-async function mainRoot(host, dir) {
-  if (!dir)
-    return "";
-  const clean3 = dir.replace(/\/+$/, "") || "/";
-  const board = await boardAbove(host, clean3);
-  if (board)
-    return board;
-  const r = await host.run(["git", "rev-parse", "--git-common-dir"], { cwd: clean3, timeoutMs: 15000 }).catch(() => null);
-  const common = r && r.exitCode === 0 ? r.stdout.trim().replace(/\/+$/, "") : "";
-  if (common && /(^|[\\/])\.git$/.test(common)) {
-    const abs = isAbsolute(common) ? common : `${clean3}/${common}`;
-    const main = normalPath(abs.slice(0, -".git".length));
-    const t = await host.run(["git", "rev-parse", "--show-toplevel"], { cwd: clean3, timeoutMs: 15000 }).catch(() => null);
-    const top = t && t.exitCode === 0 ? t.stdout.trim() : "";
-    const inMain = top && isAbsolute(top) ? within(normalPath(top), main) && within(main, normalPath(top)) : !isAbsolute(common);
-    if (inMain)
-      return main;
-    return await isWorkerFolder(host, clean3, main) ? main : clean3;
-  }
-  const mark = `/${S.N.worktrees}/`;
-  const at2 = clean3.indexOf(mark);
-  return at2 > 0 ? clean3.slice(0, at2) : clean3;
-}
-async function realOf(host, p) {
-  const real = await Promise.resolve().then(() => host.fs.stat(p, { resolve: true })).then((st) => st.realPath, () => {
-    return;
-  });
-  return normalPath(real || p).replace(/\\/g, "/");
-}
-var within = (p, dir) => {
-  const slash = (x) => x.replace(/\\/g, "/").replace(/\/+$/, "");
-  const a = slash(p);
-  const d = slash(dir);
-  return a === d || a.startsWith(`${d}/`);
-};
-async function isWorkerFolder(host, dir, main) {
-  if (!dir || !main)
-    return false;
-  const [d, w] = await Promise.all([realOf(host, dir), realOf(host, `${main}/${S.N.worktrees}`)]);
-  return d !== w && within(d, w);
-}
-async function boardAbove(host, dir) {
-  if (!dir)
-    return "";
-  const clean3 = normalPath(dir);
-  const slashed = clean3.replace(/\\/g, "/");
-  const mark = `/${S.N.worktrees}/`;
-  let at2 = slashed.indexOf(mark);
-  while (at2 > 0) {
-    const id = slashed.slice(at2 + mark.length).split("/")[0];
-    const top = clean3.slice(0, at2);
-    if (id) {
-      const sep = clean3.includes("\\") && !clean3.includes("/") ? "\\" : "/";
-      const has2 = await host.fs.exists(`${top}${sep}${S.N.boardFile.split("/").join(sep)}`).catch(() => false);
-      if (has2)
-        return top;
-    }
-    at2 = slashed.indexOf(mark, at2 + 1);
-  }
-  return "";
-}
-var isAbsolute = (p) => /^([\\/]|[A-Za-z]:[\\/])/.test(p);
-function normalPath(p) {
-  const start = /^[A-Za-z]:[\\/]/.test(p) ? p.slice(0, 3) : /^[\\/]{2}[^\\/]/.test(p) ? p.slice(0, 2) : p.startsWith("/") ? "/" : "";
-  const out = [];
-  for (const part of p.slice(start.length).split(/[\\/]/)) {
-    if (!part || part === ".")
-      continue;
-    if (part === "..")
-      out.pop();
-    else
-      out.push(part);
-  }
-  const sep = start.includes("\\") ? "\\" : "/";
-  return `${start}${out.join(sep)}` || "/";
-}
-async function findRoot(host) {
-  if (S.root)
-    return true;
-  const root = await projectRoot(host, await sessionFolder(host)).catch(() => "");
-  if (root && !S.root)
-    S.root = root;
-  return !!S.root;
-}
-async function sessionFolder(host) {
-  const own = await host.session.root().catch(() => "");
-  if (own && own !== "/")
-    return own;
-  return (await host.session.repo().catch(() => null))?.root || own || "";
-}
-async function projectRoot(host, dir) {
-  if (!dir)
-    return "";
-  const own = dir.replace(/[\\/]+$/, "") || "/";
-  if (!own.replace(/\\/g, "/").includes(`/${S.N.worktrees}/`))
-    return own;
-  const main = await mainRoot(host, own).catch(() => own);
-  if (main && main !== own && await isWorkerFolder(host, own, main).catch(() => false))
-    return main;
-  return own;
-}
 function cantRun(host, e) {
   saveProblem.reason = String(e?.message ?? e).slice(0, 200);
   if (saveProblem.told || S.guardOnly)
@@ -22801,7 +22890,7 @@ async function check(host) {
   const agents2 = await host.agents.list().catch(() => {
     return;
   });
-  const nowMs = Date.now();
+  const nowMs = await clockNow();
   for (const id of seenEnded)
     if (!workers.has(id))
       seenEnded.delete(id);
@@ -22828,6 +22917,14 @@ async function check(host) {
         await halt(host, agentId, `its time is up (it ran longer than ${limit} minutes)`);
         await timedOut(host, w.task, t, limit, minutes);
       }
+      continue;
+    }
+    const stuck2 = t?.status === "doing" && !t.live?.wrap_up ? stuckCallOf(w, nowMs) : undefined;
+    if (stuck2) {
+      onPurpose.set(w.task, 0);
+      workers.delete(agentId);
+      await halt(host, agentId, "stuck on one tool call");
+      await stuckTry(host, w.task, t, stuck2.label, (nowMs - stuck2.at) / 60000);
       continue;
     }
     if (t?.status === "doing" && minutes > limit) {
@@ -23963,7 +24060,7 @@ function watchdogTick(host) {
   });
 }
 function leadBeat(host) {
-  if (S.fresh || S.guardOnly)
+  if (S.fresh || S.guardOnly || S.followOnly)
     return;
   if (S.offHere)
     return void offHereBeat(host).catch(() => {
@@ -24019,7 +24116,7 @@ async function sessionStart(host) {
     S.claiming = !S.driver;
     const waits = new Promise((r) => startWait.mark = r);
     leadDone = false;
-    lead2 = claimLead(host, true).catch(async () => {
+    lead2 = (S.followOnly ? Promise.resolve(false) : claimLead(host, true)).catch(async () => {
       S.driving = false;
       S.claiming = false;
       if (await host.fs.exists(path(S.N.boardFile)).catch(() => false))
@@ -24135,7 +24232,8 @@ async function initProject(host, tell) {
   });
   S.startupDone = false;
   try {
-    await claimLead(host, true).catch(() => S.driving = false);
+    if (!S.followOnly)
+      await claimLead(host, true).catch(() => S.driving = false);
     const b = await startSteps(host, { cleanTmp: false, unreadable: "throw", openIf: async (b2) => openOnStart(b2) && !await host.ui.panes().then((ps) => ps.some((p) => p.id === S.N.pane && p.isShown), () => false) });
     const noRepo = S.driving && S.gitRoot === "no-repo" ? ` This folder has no git repo of its own. Ask the owner whether to set one up here (a .gitignore and a first commit); only on their yes run ${S.N.name} setup_git. If this is a control center over several repos, they can say no and add the repos as projects.` : "";
     tell(`The owner ran /${S.N.name}-init in this folder. You are the lead now; the board is in mode ${modeOf(b)}.${S.driving ? "" : " Another window drives the board."}${noRepo}`);
@@ -24185,6 +24283,28 @@ async function sessionEnd(host) {
   if (!S.guardOnly)
     await releaseLead(host);
 }
+// engine/core/patch-files.ts
+var SPACE = "\\s\\u0085";
+var LEAD_SPACE = new RegExp(`^[${SPACE}]+`);
+var EDGE_SPACE = new RegExp(`^[${SPACE}]+|[${SPACE}]+$`, "g");
+var HEADER = new RegExp(`^\\*\\*\\*[${SPACE}]*(?:(?:add|update|delete)[${SPACE}]+file|move[${SPACE}]+to)[${SPACE}]*:([^\\n]*)$`, "i");
+var ODD_CHAR = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029\ufeff]/;
+var patchHeaders = (text) => text.split(`
+`).filter((line) => line.replace(LEAD_SPACE, "").startsWith("***"));
+function patchFiles(text) {
+  const out = [];
+  for (const line of patchHeaders(text)) {
+    const m = HEADER.exec(line.replace(LEAD_SPACE, ""));
+    const p = (m?.[1] ?? "").replace(EDGE_SPACE, "");
+    if (p && !out.includes(p))
+      out.push(p);
+  }
+  return out;
+}
+function patchOddHeader(text) {
+  return patchHeaders(text).some((line) => ODD_CHAR.test(line));
+}
+var patchOddText = "Refused: symcc can't read this patch's file names safely; remove control characters (like \\r) and odd line breaks from its '***' lines.";
 // engine/core/view-slim.ts
 var VIEW_MAX_CHARS = 4 * 1024 * 1024;
 var VIEW_TARGET_CHARS = Math.floor(VIEW_MAX_CHARS * 0.7);
@@ -24341,27 +24461,6 @@ function knownTool(tool) {
   return READ_ONLY_TOOLS.has(tool) || FILE_TOOLS.has(tool) || SHELL_TOOLS.has(tool) || SHELL_INPUT_TOOLS.has(tool) || tool === "apply_patch" || isSymccTool(tool);
 }
 var unknownToolText = (tool) => `Refused: symcc workers in Copilot may only use known tools; ${tool || "a tool with no name"} is not one.`;
-var SPACE = "\\s\\u0085";
-var LEAD_SPACE = new RegExp(`^[${SPACE}]+`);
-var EDGE_SPACE = new RegExp(`^[${SPACE}]+|[${SPACE}]+$`, "g");
-var HEADER = new RegExp(`^\\*\\*\\*[${SPACE}]*(?:(?:add|update|delete)[${SPACE}]+file|move[${SPACE}]+to)[${SPACE}]*:([^\\n]*)$`, "i");
-var ODD_CHAR = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029\ufeff]/;
-var patchHeaders = (text) => text.split(`
-`).filter((line) => line.replace(LEAD_SPACE, "").startsWith("***"));
-function patchFiles(text) {
-  const out = [];
-  for (const line of patchHeaders(text)) {
-    const m = HEADER.exec(line.replace(LEAD_SPACE, ""));
-    const p = (m?.[1] ?? "").replace(EDGE_SPACE, "");
-    if (p && !out.includes(p))
-      out.push(p);
-  }
-  return out;
-}
-function patchOddHeader(text) {
-  return patchHeaders(text).some((line) => ODD_CHAR.test(line));
-}
-var patchOddText = "Refused: symcc can't read this patch's file names safely; remove control characters (like \\r) and odd line breaks from its '***' lines.";
 var str2 = (v) => typeof v === "string" ? v : "";
 function commandOf(v) {
   if (typeof v === "string")

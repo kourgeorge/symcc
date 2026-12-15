@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.7.12
+
+- Carries symcc 0.7.12 (see symcc's CHANGELOG).
+- **Stuck calls**: a worker stuck on one tool call for 20 minutes gets a new try instead of a "more time?" question.
+- **Engine moved**: the engine now lives in `engine/` and the clients in `hosts/`; the extension looks the same.
+
 ## 0.7.11
 
 - Carries symcc 0.7.11 (see symcc's CHANGELOG).
