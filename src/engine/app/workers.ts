@@ -17,6 +17,7 @@ import { startAgent, startCancelled, claimNote } from './starts'
 import { load, change, now, aboutToWait, holdPublish } from './store'
 import { timed } from './slow-log'
 import { tellLead, noteForLead } from './tell'
+import { takeDriverRequests } from './driver-requests'
 import { changeValues, investigationValues } from './prompt-values'
 import { debriefing, learnedAsk, startDebrief } from './debrief'
 import { orgMemText } from './org-mem'
@@ -104,6 +105,7 @@ export async function pump(host: Host) {
   if (inPlan(S.plan)) return // plan mode: nothing starts; workers already running keep going
   if (S.newerData) return // T-1202: the board's data is newer than this symcc: read-only, nothing starts
   const b = await load(host)
+  if (b.driver_requests?.length) void takeDriverRequests(host).catch(() => undefined) // T-1720: what the MCP server asked this driver to run
   if (modeOf(b) === 'paused' || !onHere(b)) return
   if (!ready(b).length) return
   // T-887: while git is missing, pump (every 30 s from the lead heartbeat, every 2 min from the watchdog) runs no git:

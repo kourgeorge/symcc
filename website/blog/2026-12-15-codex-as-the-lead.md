@@ -71,7 +71,7 @@ For a one-off run, pass it on the command line instead:
 
 The server's own instructions say the same, but saying it once helps.
 
-**5. Add a task.** Ask in plain words, for example "add a task to fix the broken link in the README". Codex calls `add`. serve sees the new task and starts a worker.
+**5. Add a task.** Ask in plain words, for example "add a task to fix the broken link in the README". Codex calls `add`. serve sees the new task and starts a worker. The same goes for `approve`, `run` and a scout run: the tool answers at once ("T-5: approve sent to symcc serve; see news") and serve does the work, so a Codex turn ending never cuts a merge off.
 
 **6. Watch it run.** Ask "what's on the board?" (Codex calls `board`) or "any news?" (Codex calls `news`). You hear when a task is done, failed, or has a question for you.
 

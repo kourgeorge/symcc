@@ -5,6 +5,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ## Unreleased
 
 ### Fixed
+- With Codex (the MCP server) as the lead, approve, Merge now, the stage move to tests, run now and a scout run are handed to `symcc serve` and answer at once ("T-5: approve sent to symcc serve; see news"); serve runs them and the outcome comes as news. Before, a merge ran inside the MCP process, which Codex closes at the end of its turn, and run now and scout run always refused.
 - The MCP server no longer accepts `--claude` and `--model` (a follow-only session never starts a worker, so they did nothing); give them to `symcc serve`. The Codex guide now says so, and says serve runs agents in containers when the board's container setting has an image.
 - `symcc serve` starts work within about 2 seconds of a board change made by another process (the MCP server, so Codex), instead of waiting up to 30 seconds for the lead heartbeat.
 

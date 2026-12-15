@@ -1,0 +1,93 @@
+// T-1720: a follow-only session (the MCP server) hands a scout run to the driving session: the request is written on the
+// board with nothing started here, and the driver takes it off the board and runs it.
+import { expect } from 'claude-code/testing'
+import { test } from './reset'
+import { entry } from './fakes'
+import { withStarts, turnNow } from './starts'
+import { emptyBoard, leadText, parseBoard } from '../engine/board'
+import { runScoutNow, scheduleScouts } from '../engine/app/scouts'
+import { takeDriverRequests } from '../engine/app/driver-requests'
+import { S, scoutState, scoutRuns, timers, leadQueue } from '../engine/app/state'
+import { fakeHost } from './fake-host'
+
+const ROOT = '/repo'
+const LEAD = `${ROOT}/.symcc/lead.json`
+const BOARD = `${ROOT}/.symcc/board.json`
+const sleep = (ms: number) => new Promise<void>(r => (globalThis as unknown as { setTimeout(fn: () => void, ms: number): unknown }).setTimeout(r, ms))
+
+/** In-memory files (a board in auto mode, one on-demand scout "gaps"). */
+function world() {
+  const files = new Map<string, string>()
+  files.set(BOARD, JSON.stringify({ ...emptyBoard(), mode: 'auto' }))
+  files.set(`${ROOT}/.symcc/scouts/gaps.md`, '---\nevery_minutes: 0\n---\nLook for gaps.\n')
+  const w = fakeHost({
+    session: { id: async () => S.me },
+    fs: {
+      exists: async (p: string) => files.has(p) || [...files.keys()].some(k => k.startsWith(`${p}/`)),
+      read: async (p: string) => {
+        if (!files.has(p)) throw new Error(`no file ${p}`)
+        return files.get(p)!
+      },
+      write: async (p: string, t: string) => void files.set(p, t),
+      list: async (d: string) => [...files.keys()].filter(k => k.startsWith(`${d}/`)).map(k => entry(k.slice(d.length + 1))),
+    },
+    run: async argv => {
+      const args = argv.slice(1).filter(a => !a.startsWith('-'))
+      if (argv[0] === 'mv') {
+        files.set(args[1]!, files.get(args[0]!)!)
+        files.delete(args[0]!)
+      }
+      if (argv[0] === 'ln' && !files.has(args[1]!)) files.set(args[1]!, files.get(args[0]!) ?? '')
+      if (argv[0] === 'rm') for (const a of args) files.delete(a)
+      return { exitCode: 0, stdout: argv[0] === 'git' ? 'main' : '', stderr: '' }
+    },
+    agents: { list: async () => [] },
+    clock: { after: (_ms, _f) => ({ cancel() {} }) },
+    lead: { send: async () => undefined },
+  })
+  S.root = ROOT
+  S.me = 'a'
+  S.driving = true
+  S.followOnly = false
+  S.gitState = 'ok'
+  S.enabledNow = true
+  S.leadTimer = null
+  scoutState.clear()
+  scoutRuns.clear()
+  timers.splice(0)
+  leadQueue.splice(0)
+  return { ...w, files }
+}
+
+const requests = (files: Map<string, string>) => parseBoard(files.get(BOARD)!).driver_requests
+
+test('a follow-only session writes a scout-run request for the driver (nothing starts here); the driving session takes it and starts the scout', async () => {
+  const w = world()
+  await scheduleScouts(w.host)
+  S.driving = false
+  S.followOnly = true
+  // no driver (no lead.json): nothing is written
+  expect(await runScoutNow(w.host, 'gaps')).toContain('no `symcc serve` is running')
+  expect(requests(w.files)).toBeUndefined()
+  // a driver beats: the request is written and answered at once; nothing starts here
+  w.files.set(LEAD, leadText('serve-session', Date.now()))
+  expect(await runScoutNow(w.host, 'gaps')).toBe('scout gaps: run sent to symcc serve; see news')
+  expect(requests(w.files)).toEqual([{ action: 'scout', id: 'gaps' }])
+  await turnNow(w.host)
+  expect(w.spawns.length).toBe(0)
+  // a follow-only session takes no request either
+  await takeDriverRequests(w.host)
+  expect(requests(w.files)?.length).toBe(1)
+  // the driver takes it off the board and runs the scout
+  S.followOnly = false
+  S.driving = true
+  w.files.set(LEAD, leadText(S.me, Date.now()))
+  await withStarts(w.host, takeDriverRequests(w.host))
+  for (let i = 0; i < 100 && !w.spawns.length; i++) {
+    await turnNow(w.host)
+    await sleep(5)
+  }
+  expect(w.spawns.length).toBe(1)
+  expect(requests(w.files)).toBeUndefined()
+  expect(scoutState.get('gaps')?.running).toBe(true)
+})

@@ -76,6 +76,24 @@ export type Board = {
   questions?: OwnerQuestion[]
   /** the next question number ("Q-n"); absent until the first question */
   next_question?: number
+  /** T-1720: what a follow-only session (the MCP server) asked the driving session to run for it (see DriverRequest); absent when none */
+  driver_requests?: DriverRequest[]
+}
+
+/**
+ * T-1720: work only the driving session runs (`symcc serve`), asked by a follow-only session (the MCP server): `approve`,
+ * `merge` (a merge that waited for the owner's files) and `tests` (the stage move to tests) of task `id`; `run` (run now,
+ * `anyway`: past what it waits on) of task `id`; `scout` (run now) of the scout named `id`. The driver takes each one
+ * off the board, runs it as a local call would, and tells the lead the outcome.
+ */
+export type DriverRequest = { action: 'approve' | 'merge' | 'tests' | 'run' | 'scout'; id: string; anyway?: boolean }
+const DRIVER_ACTIONS: readonly string[] = ['approve', 'merge', 'tests', 'run', 'scout']
+
+/** `v` as a list of driver requests: the good entries (a bad one is dropped); undefined when none is left. */
+function cleanDriverRequests(v: unknown): DriverRequest[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out = v.flatMap((r): DriverRequest[] => (isObj(r) && DRIVER_ACTIONS.includes(r.action as string) && typeof r.id === 'string' && r.id.trim() ? [{ action: r.action as DriverRequest['action'], id: r.id, ...(r.anyway === true ? { anyway: true } : {}) }] : []))
+  return out.length ? out : undefined
 }
 
 /** The 7 sound sets a "sound N" notify can play, so the owner can tell which project chimed. */
@@ -392,7 +410,7 @@ const STATUSES: SymccStatus[] = ['backlog', 'todo', 'doing', 'paused', 'waiting'
 
 
 /** Each setting with the test its value must pass; a value that fails is replaced by the default. */
-const SETTING_OK: { [K in Exclude<keyof Board, 'data_version' | 'tasks' | 'next_id' | 'archived' | 'archived_done' | 'questions' | 'next_question'>]: (v: unknown) => boolean } = {
+const SETTING_OK: { [K in Exclude<keyof Board, 'data_version' | 'tasks' | 'next_id' | 'archived' | 'archived_done' | 'questions' | 'next_question' | 'driver_requests'>]: (v: unknown) => boolean } = {
   name: v => typeof v === 'string' && /^[a-z]+-[a-z]+$/.test(v),
   mode: v => isMode(v),
   test_sets: v => isTestSets(v),
@@ -590,6 +608,9 @@ export function readBoardValue(file: unknown): BoardRead {
     const top = Math.max(0, ...(questions ?? []).map(q => Number(/^Q-(\d+)$/.exec(q.id)?.[1] ?? 0)))
     board.next_question = Math.max(isNum(raw.next_question) && Number.isInteger(raw.next_question) && raw.next_question >= 1 ? raw.next_question : 1, top + 1)
   }
+  const requests = cleanDriverRequests(raw.driver_requests)
+  if (requests) board.driver_requests = requests
+  else if ('driver_requests' in raw) fixed.push('driver_requests')
   let skipped = 0
   const seen = new Set<string>()
   for (const t of (raw.tasks as unknown[] | undefined) ?? []) {

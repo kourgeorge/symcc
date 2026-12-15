@@ -311,3 +311,98 @@ test('T-1698: serve then the MCP server, serve stops: after the beat (30 s) the 
     await rm(dir, { recursive: true, force: true })
   }
 }, 240_000)
+
+test('T-1720: with serve driving, approve and run through the MCP server return at once and serve does the work (merge; start past max_parallel)', async () => {
+  const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-req-'))
+  const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir })
+  const wait = (ms: number) => new Promise<void>(r => setTimeout(() => r(), ms))
+  const exists = (f: string) => readFile(f, 'utf8').then(() => true, () => false)
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+  const until = async (f: () => Promise<boolean>, ms = 90_000) => { for (const end = Date.now() + ms; Date.now() < end && !(await f()); await wait(200)); }
+  const statusOf = async (id: string) => (JSON.parse(await readFile(`${dir}/.symcc/board.json`, 'utf8')) as { tasks: { id: string; status: string }[] }).tasks.find(t => t.id === id)?.status
+  const pids: number[] = []
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let serve: any
+  try {
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${dir}/readme.txt`, 'x')
+    await writeFile(`${dir}/.gitignore`, '.scratch/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    await writeFile(`${dir}-claude.sh`, `#!/bin/sh\nif [ -f "${dir}-slow" ]; then FAKE_SLEEP=60 FAKE_EDIT=other.txt; export FAKE_SLEEP FAKE_EDIT; fi\nexec sh ${FAKE} "$@"\n`)
+    await runCommand(['chmod', '+x', `${dir}-claude.sh`])
+    const claude = `${dir}-claude.sh`
+    await runCommand(['bun', MAIN, '--root', dir, '--claude', claude, 'cmd', 'symcc-init'], { cwd: dir, timeoutMs: 120_000 })
+    serve = spawn('bun', [MAIN, '--root', dir, '--claude', claude, 'serve'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/worker.pid` } })
+    serve.stdout.resume()
+    serve.stderr.on('data', (c: unknown) => process.stderr.write(`[serve] ${String(c)}`))
+    const serveClosed = new Promise<void>(r => serve.on('close', () => r()))
+    await until(() => exists(`${dir}/.symcc/lead.json`), 60_000)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const child: any = spawn('bun', [MCP, '--root', dir], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
+    let raw = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (c: string) => (raw += c))
+    child.stderr.on('data', (c: unknown) => process.stderr.write(`[mcp] ${String(c)}`))
+    const closed = new Promise<void>(r => child.on('exit', () => r()))
+    let n = 0
+    const rpc = async (method: string, params: unknown = {}): Promise<{ result?: any }> => {
+      const id = ++n
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      for (const end = Date.now() + 60_000; Date.now() < end; await wait(50)) {
+        const hit = raw.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id)
+        if (hit) return hit
+      }
+      throw new Error(`no answer to ${method}`)
+    }
+    const callText = async (name: string, args: unknown = {}) => (await rpc('tools/call', { name, arguments: args })).result.content[0].text as string
+    const addArgs = (title: string) => ({ title, details: `Write ${title}`, files: ['hello.txt', 'other.txt'], why: 'test', origin_by: 'owner', request: 'test' })
+    try {
+      await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
+      await callText('settings', { mode: 'review' })
+      // (a) approve: the finished task waits in review; approve through the server answers at once and serve merges it
+      expect(await callText('add', addArgs('First'))).toContain('T-1')
+      await until(async () => (await statusOf('T-1')) === 'review')
+      expect(await statusOf('T-1')).toBe('review')
+      const t0 = Date.now()
+      const sent = await callText('approve', { task: 'T-1' })
+      expect(Date.now() - t0).toBeLessThan(5_000)
+      expect(sent).toContain('T-1: approve sent to symcc serve; see news')
+      await until(async () => (await git('log', '--format=%s', 'main')).stdout.includes('First'))
+      expect((await git('log', '--format=%s', 'main')).stdout).toContain('First')
+      expect(await statusOf('T-1')).toBeDefined()
+      // the request is gone from the board
+      expect(await readFile(`${dir}/.symcc/board.json`, 'utf8')).not.toContain('driver_requests')
+
+      // (b) run now: max_parallel 1 and one task running; run on a second task makes serve start it
+      await callText('settings', { max_parallel: 1 })
+      await writeFile(`${dir}-slow`, '1')
+      await rm(`${dir}/worker.pid`, { recursive: true, force: true })
+      expect(await callText('add', addArgs('Second'))).toContain('T-2')
+      await until(() => exists(`${dir}/worker.pid`))
+      pids.push(Number((await readFile(`${dir}/worker.pid`, 'utf8')).trim()))
+      expect(await callText('add', addArgs('Third'))).toContain('T-3')
+      await wait(3_000)
+      expect(await statusOf('T-3')).toBe('todo')
+      await rm(`${dir}/worker.pid`, { recursive: true, force: true })
+      const r0 = Date.now()
+      const ran = await callText('run', { task: 'T-3' })
+      expect(Date.now() - r0).toBeLessThan(5_000)
+      expect(ran).toContain('T-3: run now sent to symcc serve; see news')
+      await until(() => exists(`${dir}/worker.pid`), 30_000)
+      expect(await exists(`${dir}/worker.pid`)).toBe(true)
+      pids.push(Number((await readFile(`${dir}/worker.pid`, 'utf8')).trim()))
+      expect(await statusOf('T-3')).toBe('doing')
+    } finally {
+      child.stdin.end()
+      await closed
+      serve.kill('SIGTERM')
+      await serveClosed
+    }
+  } finally {
+    for (const p of pids) if (p && alive(p)) { try { process.kill(p, 'SIGKILL') } catch { /* gone */ } }
+    await rm(`${dir}-claude.sh`, { recursive: true, force: true })
+    await rm(`${dir}-slow`, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 300_000)
