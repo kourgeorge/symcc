@@ -83,9 +83,10 @@ The server's own instructions say the same, but saying it once helps.
 
 - **Quick pick-up.** serve starts work within about 2 seconds of a change Codex makes (T-1715), not up to 30 seconds as before.
 - **News is pulled, not pushed.** The server sends a notification when news arrives, but Codex doesn't act on notifications. So the lead reads `news` at the start of each turn. Between your turns, nobody reads it.
-- **Workers are still Claude.** Only the lead changes. Workers run as `claude -p`, so you still need Claude Code installed. You can pass `--claude <bin>` and `--model <model>` to the MCP server.
+- **Workers are still Claude.** Only the lead changes. Workers run as `claude -p`, so you still need Claude Code installed. To pick the binary or the model, pass `--claude <bin>` and `--model <model>` to `symcc serve` (step 1); the MCP server takes only `--root`.
 - **Typos are refused.** Any other option, or a `--root` that isn't a folder, makes the server print one error line and exit with code 2. `main.ts` refuses unknown options too (`unknown option --file`).
-- **Not built yet:** workers don't run in containers from here, and a client that hides notifications sees news only when it calls `news`.
+- **Containers work.** serve runs agents in containers when the board's container setting has an image.
+- **Not built yet:** a client that hides notifications sees news only when it calls `news`.
 
 ## Troubleshooting
 

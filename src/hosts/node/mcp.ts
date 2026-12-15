@@ -1,5 +1,5 @@
 // symcc's lead tools as an MCP server (stdio), so any MCP client (Codex, ...) can be the lead (T-1679).
-//   bun src/hosts/node/mcp.ts [--root <project>] [--claude <bin>] [--model <model>]
+//   bun src/hosts/node/mcp.ts [--root <project>]
 // JSON-RPC 2.0, one message per line (the MCP stdio transport); it answers initialize, ping, tools/list and tools/call.
 // Stdout carries only MCP messages; every log line goes to stderr.
 // T-1698: this server NEVER drives the board (it dies with the client's turn). Only `symcc serve` runs the work: this
@@ -27,7 +27,7 @@ function parseArgs(argv: readonly string[]): { opts: Record<string, string> } {
   return { opts }
 }
 
-const MCP_OPTIONS = ['root', 'claude', 'model']
+const MCP_OPTIONS = ['root']
 
 type Json = Record<string, unknown>
 type Tool = { name: string; description: string; inputSchema: unknown }
@@ -72,7 +72,7 @@ async function main(): Promise<number> {
   try {
     args = parseArgs(process.argv.slice(2))
   } catch (err) {
-    console.error(`error: ${(err as Error).message} (usage: mcp.ts [--root <project>] [--claude <bin>] [--model <model>])`)
+    console.error(`error: ${(err as Error).message} (usage: mcp.ts [--root <project>])`)
     return 2
   }
   const { opts } = args
@@ -84,7 +84,7 @@ async function main(): Promise<number> {
   // a stray console.log from the engine must never reach the client as a non-JSON line
   console.log = (...a: unknown[]) => console.error(...a)
   const out = (m: Json) => void process.stdout.write(`${JSON.stringify(m)}\n`)
-  const runner = claudeRunner(nodeProcessSystem, { ...(opts.claude ? { bin: opts.claude } : {}), ...(opts.model ? { model: opts.model } : {}) })
+  const runner = claudeRunner(nodeProcessSystem, {}) // never starts a worker (follow-only); the model and binary come from `symcc serve`
   const sessionId = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   const s = await openSession({ root, runner, follow: true, sessionId }) // T-1698: never drives
   const why = await boardWhyNot(s, root)

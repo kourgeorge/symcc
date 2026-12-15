@@ -21,7 +21,7 @@ test('T-1679, T-1698: the MCP server lists and runs the lead tools; alone it sta
     await git('commit', '-qm', 'init')
     await runCommand(['bun', MAIN, '--root', dir, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: dir, timeoutMs: 120_000 })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const child: any = spawn('bun', [MCP, '--root', dir, '--claude', FAKE], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child: any = spawn('bun', [MCP, '--root', dir], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
     let raw = ''
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (c: string) => (raw += c))
@@ -126,6 +126,20 @@ test('T-1690: the MCP server refuses an unknown option and a --root that is not 
   }
 }, 120_000)
 
+test('T-1719: --claude and --model are serve options: the MCP server refuses them with exit 2', async () => {
+  const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-opt-'))
+  try {
+    for (const opt of ['--model', '--claude']) {
+      const r = await runCommand(['bun', MCP, '--root', dir, opt, 'x'], { cwd: dir, timeoutMs: 60_000 })
+      expect(r.exitCode).toBe(2)
+      expect(r.stdout).toBe('')
+      expect(r.stderr).toContain(`unknown option ${opt}`)
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 120_000)
+
 test('T-1694: with a serve session driving, the MCP server starts no work, add runs in serve, news reads serve\'s log, and closing it leaves serve alone', async () => {
   const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-serve-'))
   const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir })
@@ -154,7 +168,7 @@ test('T-1694: with a serve session driving, the MCP server starts no work, add r
     await until(() => exists(`${dir}/.symcc/lead.json`), 60_000)
     const lead = await readFile(`${dir}/.symcc/lead.json`, 'utf8')
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const child: any = spawn('bun', [MCP, '--root', dir, '--claude', claude], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/mcp-worker.pid` } })
+    const child: any = spawn('bun', [MCP, '--root', dir], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/mcp-worker.pid` } })
     let raw = ''
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (c: string) => (raw += c))
@@ -254,7 +268,7 @@ test('T-1698: serve then the MCP server, serve stops: after the beat (30 s) the 
     serve.stderr.resume()
     const serveClosed = new Promise<void>(r => serve.on('close', () => r()))
     await until(() => exists(`${dir}/.symcc/lead.json`))
-    child = spawn('bun', [MCP, '--root', dir, '--claude', FAKE], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/mcp-worker.pid` } })
+    child = spawn('bun', [MCP, '--root', dir], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/mcp-worker.pid` } })
     let raw = ''
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (c: string) => (raw += c))

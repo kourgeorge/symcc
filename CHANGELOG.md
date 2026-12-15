@@ -5,6 +5,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ## Unreleased
 
 ### Fixed
+- The MCP server no longer accepts `--claude` and `--model` (a follow-only session never starts a worker, so they did nothing); give them to `symcc serve`. The Codex guide now says so, and says serve runs agents in containers when the board's container setting has an image.
 - `symcc serve` starts work within about 2 seconds of a board change made by another process (the MCP server, so Codex), instead of waiting up to 30 seconds for the lead heartbeat.
 
 ### Changed

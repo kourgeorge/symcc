@@ -265,11 +265,11 @@ Other clients, in their JSON config (start `symcc serve` the same way):
 
     {"mcpServers": {"symcc": {"command": "bun", "args": ["<symcc>/src/hosts/node/mcp.ts", "--root", "<project>"]}}}
 
-Optional: `--claude <bin>` and `--model <model>`. Any other option, or a `--root` that is not a folder, makes the server print one error line and exit with code 2 before it opens a session. Logs go to stderr; stdout holds only MCP messages.
+The only option is `--root`; `--claude <bin>` and `--model <model>` belong to `symcc serve`. Any other option, or a `--root` that is not a folder, makes the server print one error line and exit with code 2 before it opens a session. Logs go to stderr; stdout holds only MCP messages.
 
 News (T-1680): each update the lead would be told is sent to the client as a `notifications/resources/updated` for the resource `symcc://news` (the plainest push the MCP spec offers; the server also answers `resources/subscribe`, but sends it to every client). It is also kept in `.symcc/lead-news.jsonl` with an id. The `news` tool, `{since?: number}`, returns the updates after that id (oldest first, at most 20) and `last`, the id to pass next time; with no `since` it returns the latest few. The server's instructions tell the lead to call `news` at the start of each turn and after a notification. Serve takes the waiting updates and writes the log, and the server watches the log file for new ids.
 
-What is missing: a client that does not show server notifications only sees news when it calls `news`. Workers do not run in containers from here yet.
+What is missing: a client that does not show server notifications only sees news when it calls `news`. serve runs agents in containers when the board's container setting has an image.
 
 ## Using symcc in OpenCode
 
