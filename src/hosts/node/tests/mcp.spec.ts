@@ -370,7 +370,7 @@ test('T-1720: with serve driving, approve and run through the MCP server return 
       expect(sent).toContain('T-1: approve sent to symcc serve; see news')
       await until(async () => (await git('log', '--format=%s', 'main')).stdout.includes('First'))
       expect((await git('log', '--format=%s', 'main')).stdout).toContain('First')
-      expect(await statusOf('T-1')).toBeDefined()
+      expect((await statusOf('T-1')) === undefined).toBe(false)
       // the request is gone from the board
       expect(await readFile(`${dir}/.symcc/board.json`, 'utf8')).not.toContain('driver_requests')
 
