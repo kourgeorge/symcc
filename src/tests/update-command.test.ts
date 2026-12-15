@@ -92,6 +92,9 @@ test('the extension: nothing runs, the steps are printed', async () => {
   const text = await cmd(host)
   expect(ran).toEqual([])
   expect(text).toContain('git pull in <symcc clone>')
+  expect(text).toContain('cd <symcc clone>/src/hosts/vscode && npm ci')
+  expect(text).toContain('<symcc clone>/src/hosts/vscode/extension/symcc.vsix')
+  expect(text).not.toContain('<symcc clone>/hosts/')
   expect(text).toContain('symcc: Restart symcc')
 })
 

@@ -209,7 +209,7 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     const now = testSetsRawText(setsOfScope(f.view, scope))
     let error = ''
     for (;;) {
-      const text = await ctx.ui.dialog.prompt({ title: `Test sets as JSON${scope ? ` (project ${scope})` : ''}`, description: error || (now ? `now: ${now}` : 'now: none'), placeholder: '[{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}], or none' })
+      const text = await ctx.ui.dialog.prompt({ title: `Test sets as JSON${scope ? ` (project ${scope})` : ''}`, description: error || (now ? `now: ${now}` : 'now: none'), placeholder: '[{"name": "site", "when": ["site/"], "commands": ["sh src/tests/build-site.sh"]}], or none' })
       if (!text?.trim()) return
       const r = replaceTestSets(text)
       if (r.ok) return void (await sendOk(sessionID, { kind: 'test-sets', scope, sets: r.sets }))

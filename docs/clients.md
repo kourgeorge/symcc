@@ -106,14 +106,14 @@ Use this to run Claude's agents inside VS Code. You need only the Claude Code ex
 - **Build the file yourself** (only when you can't install it as above). Clone symcc if you have no clone yet (`git clone https://github.com/kourgeorge/symcc`). Then, with `<symcc clone>` being that clone's folder:
 
   ```bash
-  cd <symcc clone>/hosts/vscode && npm ci
+  cd <symcc clone>/src/hosts/vscode && npm ci
   cd extension && npm ci && npx -y @vscode/vsce@4.1.1 package --out symcc.vsix
   ```
 
-  That writes `symcc.vsix` in `<symcc clone>/hosts/vscode/extension`. Install it from that same folder, or give the full path from anywhere:
+  That writes `symcc.vsix` in `<symcc clone>/src/hosts/vscode/extension`. Install it from that same folder, or give the full path from anywhere:
 
   ```bash
-  code --install-extension <symcc clone>/hosts/vscode/extension/symcc.vsix
+  code --install-extension <symcc clone>/src/hosts/vscode/extension/symcc.vsix
   ```
 
   In Cursor, use `cursor --install-extension` with the same full path. On a Mac, don't add `--omit=optional` to `npm ci`: it leaves out esbuild's Mac program, and the build fails with "Expected 0.25.12 but got 0.21.5".
@@ -247,11 +247,11 @@ Set it up:
 
 1. Start the work in a terminal or tmux, and leave it running:
 
-       bun <symcc>/hosts/node/main.ts --root <project> serve
+       bun <symcc>/src/hosts/node/main.ts --root <project> serve
 
 2. Add the talk-only server to Codex:
 
-       codex mcp add symcc -- bun <symcc>/hosts/node/mcp.ts --root <project>
+       codex mcp add symcc -- bun <symcc>/src/hosts/node/mcp.ts --root <project>
 
 3. Codex refuses every symcc tool call ("MCP tool call requires approval, but approval policy is never") until the server's tools are approved. `codex mcp add` has no flag for it, so add this line under `[mcp_servers.symcc]` in `~/.codex/config.toml`:
 
@@ -263,7 +263,7 @@ Now Codex turns can come and go while the work goes on. Every tool works through
 
 Other clients, in their JSON config (start `symcc serve` the same way):
 
-    {"mcpServers": {"symcc": {"command": "bun", "args": ["<symcc>/hosts/node/mcp.ts", "--root", "<project>"]}}}
+    {"mcpServers": {"symcc": {"command": "bun", "args": ["<symcc>/src/hosts/node/mcp.ts", "--root", "<project>"]}}}
 
 Optional: `--claude <bin>` and `--model <model>`. Any other option, or a `--root` that is not a folder, makes the server print one error line and exit with code 2 before it opens a session. Logs go to stderr; stdout holds only MCP messages.
 
@@ -391,7 +391,7 @@ Copilot CLI can draw a status line under its prompt from a command you name. sym
 Add this to `~/.copilot/settings.json`, with `<plugin folder>` being the folder symcc is in (your clone, or where Copilot installed it):
 
 ```json
-"statusLine": { "type": "command", "command": "bun <plugin folder>/hosts/copilot/band.ts" }
+"statusLine": { "type": "command", "command": "bun <plugin folder>/src/hosts/copilot/band.ts" }
 ```
 
 The command looks for `.symcc/board.json` in the folder Copilot runs it from, then in each folder above. Outside a symcc project it prints nothing. Two optional environment variables change what it shows:
@@ -399,7 +399,7 @@ The command looks for `.symcc/board.json` in the folder Copilot runs it from, th
 - `SYMCC_ROOT=<project folder>`: use this project when Copilot runs the command from some other folder.
 - `SYMCC_SESSION=<session id>`: this window's session id. With it, a window that doesn't drive the lead shows who does. Without it, the line always says this window drives.
 
-For example: `"command": "SYMCC_ROOT=/path/to/project bun <plugin folder>/hosts/copilot/band.ts"`.
+For example: `"command": "SYMCC_ROOT=/path/to/project bun <plugin folder>/src/hosts/copilot/band.ts"`.
 
 Limits:
 
@@ -649,7 +649,7 @@ wakes by itself when the board has news. It prints the lead's answers, errors an
 
    ```sh
    tmux new -s symcc
-   bun ~/code/symcc/hosts/vscode/daemon.ts --root ~/code/myproject
+   bun ~/code/symcc/src/hosts/vscode/daemon.ts --root ~/code/myproject
    ```
 
    Options (any other `--name` is refused with "unknown option"): `--root` (the project folder; one that isn't an existing folder is refused with "is not a folder"),

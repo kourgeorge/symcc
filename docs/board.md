@@ -157,7 +157,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   the focused row only: what it means, then its name (the one `/symcc-settings NAME VALUE`
   takes), default and range; on a group heading it shows a one-line hint. The Test sets
   row shows a short summary, never the JSON list: `none`, or `2 sets: code, site` (the set names). Focus it and the help area lists
-  every set on its own line (`site [site/]: sh tests/build-site.sh`; a set with no `when` reads `[always]`), each cut to the panel width. The rows are
+  every set on its own line (`site [site/]: sh src/tests/build-site.sh`; a set with no `when` reads `[always]`), each cut to the panel width. The rows are
   grouped under short headings (names below are the setting names):
   - **Work**: `mode`, `max_parallel`, `max_minutes`, `auto_retries`, `enabled`
   - **Checks before merging**: `test_sets` (named sets of the commands that must pass before a merge, each run only when a change touches the files its `when` lists; a set with no `when` always runs, before every merge; none by default), `test_minutes` (how many minutes each test
@@ -192,7 +192,7 @@ The board shows every task, what it is doing now and what it did. This page cove
 
   ```
     NAME   WHEN              COMMANDS
-  ❯ site   site/, docs/      sh tests/build-site.sh
+  ❯ site   site/, docs/      sh src/tests/build-site.sh
     all    always            claude plugin test .
   ```
 

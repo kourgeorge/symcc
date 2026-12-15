@@ -101,7 +101,7 @@ export async function checkForUpdate(host: Host): Promise<void> {
   }
 }
 
-const CLONE_STEPS = ['git pull in <symcc clone>', 'build and install the .vsix again (see docs/clients.md: cd <symcc clone>/hosts/vscode && npm ci; cd extension && npm ci && npx -y @vscode/vsce@4.1.1 package --out symcc.vsix; code --install-extension <symcc clone>/hosts/vscode/extension/symcc.vsix, or cursor --install-extension)', 'run "symcc: Restart symcc"']
+const CLONE_STEPS = ['git pull in <symcc clone>', 'build and install the .vsix again (see docs/clients.md: cd <symcc clone>/src/hosts/vscode && npm ci; cd extension && npm ci && npx -y @vscode/vsce@4.1.1 package --out symcc.vsix; code --install-extension <symcc clone>/src/hosts/vscode/extension/symcc.vsix, or cursor --install-extension)', 'run "symcc: Restart symcc"']
 
 /** The commands /<name>-update runs for each client, one at a time (no shell, so no &&). */
 function stepsFor(w: 'claude' | 'copilot' | 'opencode', clone: boolean): string[][] {

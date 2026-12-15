@@ -2,7 +2,7 @@
 # Checks scripts/test-node-host.sh (T-1124). Not a `claude plugin test` file: that runtime can't run processes.
 # Run: sh src/tests/node-host-script.sh
 # Uses a fake `bun` first on PATH (fast: no real tests run), so it checks the script itself:
-# 1. It runs both the Node host's tests (./hosts/node/) and the Cursor host's tests (./hosts/vscode/).
+# 1. It runs both the Node host's tests (./src/hosts/node/) and the Cursor host's tests (./src/hosts/vscode/).
 # 2. When bun passes, it exits 0 with no failure summary.
 # 3. When bun fails (say a Cursor test), it exits with bun's code and names the failing test last.
 set -u

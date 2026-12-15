@@ -230,7 +230,7 @@ export const MAX_TEST_SETS = 10
 /** T-1317: test sets as text: "none", else the JSON list (parseSettingValue reads the same text back). */
 export const testSetsText = (sets: readonly TestSet[]): string => (!sets.length ? 'none' : JSON.stringify(sets))
 
-/** T-1317: one set in one short line: `site [site/, docs/]: sh tests/build-site.sh`; no `when` shows as [always]. */
+/** T-1317: one set in one short line: `site [site/, docs/]: sh src/tests/build-site.sh`; no `when` shows as [always]. */
 export const testSetLine = (s: TestSet): string => `${s.name} [${s.when?.length ? s.when.join(', ') : 'always'}]: ${s.commands.join(' ; ') || 'no commands'}`
 
 /** T-1317: all sets, one short line each, joined with " · " ("none" for no set). */
@@ -459,7 +459,7 @@ export function parseSettingValue(name: SettingName, raw: string): { ok: true; i
         const a: unknown = JSON.parse(v)
         if (isTestSets(a)) return { ok: true, input: { [name]: a } }
       } catch {}
-      return bad(`${name} must be none or a JSON list like [{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}]`)
+      return bad(`${name} must be none or a JSON list like [{"name": "site", "when": ["site/"], "commands": ["sh src/tests/build-site.sh"]}]`)
     }
   }
 }

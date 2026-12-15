@@ -1,7 +1,7 @@
 // The Test sets page of the panel's Settings view on the terminal, desktop and mobile (T-1361; VS Code has its own, vscode-test-sets.tsx).
 // Opened from Settings' Test sets row. A table, one line per set (core/test-sets-page.ts):
 //     NAME   WHEN            COMMANDS
-//   ❯ site   site/, docs/    sh tests/build-site.sh
+//   ❯ site   site/, docs/    sh src/tests/build-site.sh
 //     + New test set
 // the board's sets first, then each project's under its name. Enter opens a set's page: a box each for its name, when and
 // commands, Save, Cancel (x) and Delete (d, asks first); a refused value shows under its box. On the table x on a set asks
@@ -39,7 +39,7 @@ export function testSetsPage($: $, pane: PaneParts) {
           <Button key="testset-cancel" label="Cancel (x)" hotkey="x" onPress={() => closeTestSetPage(host)} />
         </Box>
         {v.error ? <Text key="testset-error" color={C('error')}>{v.error}</Text> : null}
-        <Input key="testset-raw" value={r.value} rows={8} autoFocus placeholder={'[{"name": "site", "when": ["site/"], "commands": ["sh tests/build-site.sh"]}], or empty for none'} submitLabel="keep" onInput={value => void (r.value = value)} onSubmit={value => void (r.value = value)} />
+        <Input key="testset-raw" value={r.value} rows={8} autoFocus placeholder={'[{"name": "site", "when": ["site/"], "commands": ["sh src/tests/build-site.sh"]}], or empty for none'} submitLabel="keep" onInput={value => void (r.value = value)} onSubmit={value => void (r.value = value)} />
         <Text color={C('inactive')}>the whole list as JSON; Save replaces this list, empty or none clears it</Text>
         {footer(SET_PAGE_KEYS, 'testset-keys')}
       </Box>
