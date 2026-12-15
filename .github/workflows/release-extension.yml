@@ -64,7 +64,7 @@ jobs:
             echo "::error::CHANGELOG.md has no '## $VERSION' section"
             exit 1
           fi
-          symcc=$(node -p "require('../../../.claude-plugin/plugin.json').version")
+          symcc=$(node -p "require('../../../../.claude-plugin/plugin.json').version")
           if [ "$VERSION" != "$symcc" ]; then
             echo "::error::package.json says $VERSION, but symcc (.claude-plugin/plugin.json) says $symcc"
             exit 1

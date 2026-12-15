@@ -23,7 +23,7 @@ for arg in "$@"; do
   esac
   case $name in
     src/tests/*) ;;
-    src/tests/*) name="src/$name" ;;
+    tests/*) name="src/$name" ;;
     *) name="src/tests/$name" ;;
   esac
   case $name in

@@ -68,6 +68,11 @@ if command -v cygpath >/dev/null 2>&1; then
   echo "$out" | grep -q "Ran 1 test across 1 file" || bad "native Windows TMPDIR: selected test did not run: $out"
 fi
 
+# The old tests/<name> form (before the move into src/) still finds src/tests/<name>.
+out="$(TMPDIR="$runs" sh "$script" tests/zz-pass.test.ts 2>&1)"; code=$?
+[ "$code" -eq 0 ] || bad "old tests/ form: expected exit 0, got $code: $out"
+echo "$out" | grep -q "Ran 1 test across 1 file" || bad "old tests/ form: the file did not run: $out"
+
 out="$(TMPDIR="$runs" sh "$script" zz-fail.test.ts 2>&1)"; code=$?
 [ "$code" -ne 0 ] || bad "one failing file: expected a non-zero exit: $out"
 echo "$out" | grep -q "zz the failing probe" || bad "one failing file: the failure was not shown: $out"

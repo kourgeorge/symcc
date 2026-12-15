@@ -74587,7 +74587,7 @@ async function loadCopilot() {
   try {
     return await Promise.resolve().then(() => (init_dist(), dist_exports));
   } catch (err) {
-    throw new Error(`symcc on Copilot needs ${COPILOT_SDK}: run npm install in hosts/vscode (${err.message})`);
+    throw new Error(`symcc on Copilot needs ${COPILOT_SDK}: run npm install in src/hosts/vscode (${err.message})`);
   }
 }
 var nodeFs2 = { exists: existsSync4, real: (p) => realpathSync2(p), read: (p) => readFileSync(p, "utf8") };
