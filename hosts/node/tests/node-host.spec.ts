@@ -864,6 +864,24 @@ test('T-1133: a worktree of a repo below a workspace board (ws/.symcc/worktrees/
   }
 }, 60_000)
 
+test('T-1705: an unknown option is refused (a mistyped --file never drops the file limit); every known option still parses', async () => {
+  const dir = await mkdtemp('/tmp/symcc-node-args-')
+  try {
+    for (const argv of [['add', 't', 'd', '--file', 'a.ts'], ['serve', '--modle', 'haiku']]) {
+      const r = await runCommand(['bun', MAIN, '--root', dir, ...argv], { cwd: dir })
+      expect(r.exitCode).toBe(2)
+      expect(r.stderr).toContain(`unknown option ${argv.find(a => a.startsWith('--'))}`)
+    }
+    expect(await readFile(`${dir}/.symcc/board.json`, 'utf8').catch(() => 'none')).toBe('none')
+    // every known option gets past the option check (no "unknown option"); `board` with a bad wait-minutes stops early
+    const ok = await runCommand(['bun', MAIN, '--root', dir, '--claude', 'x', '--model', 'm', '--files', 'a', '--why', 'w', '--wait-minutes', 'abc', 'board'], { cwd: dir })
+    expect(ok.stderr).not.toContain('unknown option')
+    expect(ok.stderr).toContain('--wait-minutes needs a positive number')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('an option with no value is refused: a bare --files never adds a task that may edit anywhere', async () => {
   const dir = await mkdtemp('/tmp/symcc-node-args-')
   try {

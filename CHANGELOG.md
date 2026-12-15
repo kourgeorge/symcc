@@ -11,6 +11,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 - A lead news log, `.symcc/lead-news.jsonl`: each board update the lead was given, one JSON line with an id that keeps increasing. The MCP server's `news` tool takes `since` and returns the updates after it plus `last`, the id to pass next time, so a lead that was away can catch up.
 
 ### Changed
+- The Node CLI (`hosts/node/main.ts`) refuses an option it does not know (`unknown option --file`), so a mistyped `--files` can no longer make a task with no file limit.
 - Security: the direct lead takes a provider's key only from `SYMCC_KEY_<PROVIDER ID>`. `OPENAI_API_KEY` is never read, so your OpenAI key never goes to another server.
 - The direct lead starts a new conversation, and gets its guide again, when its chat history no longer fits the model's context.
 

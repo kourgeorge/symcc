@@ -15,6 +15,8 @@ import { openSession, leadTool, slashCommand, settle, closeSession, type NodeSes
  * The CLI's words: the options (--name value) apart from the rest. An option with no value after it (the last word,
  * or another option next) is refused, so e.g. a bare `--files` never becomes the task's details with no file limit.
  */
+export const CLI_OPTIONS = ['root', 'claude', 'model', 'files', 'why', 'wait-minutes']
+
 export function parseArgs(argv: readonly string[]): { opts: Record<string, string>; rest: string[] } {
   const opts: Record<string, string> = {}
   const rest: string[] = []
@@ -24,6 +26,7 @@ export function parseArgs(argv: readonly string[]): { opts: Record<string, strin
       rest.push(a)
       continue
     }
+    if (!CLI_OPTIONS.includes(a.slice(2))) throw new Error(`unknown option ${a}`)
     const v = argv[i + 1]
     if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value after it`)
     opts[a.slice(2)] = v
