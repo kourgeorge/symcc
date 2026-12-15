@@ -159,10 +159,12 @@ test('T-1694: with a serve session driving, the MCP server starts no work, add r
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (c: string) => (raw += c))
     child.stderr.on('data', (c: unknown) => process.stderr.write(`[mcp] ${String(c)}`))
-    const closed = new Promise<void>(r => child.on('close', () => r()))
+    // T-1716: wait for exit, not close: a worker serve started can hold the closed server's pipes open until it ends
+    const closed = new Promise<void>(r => child.on('exit', () => r()))
     let n = 0
     const rpc = async (method: string, params: unknown = {}): Promise<{ result?: any }> => {
       const id = ++n
+      if (child.exitCode !== null || child.signalCode !== null) throw new Error(`server exited before ${method}`)
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
       for (const end = Date.now() + 60_000; Date.now() < end; await wait(50)) {
         const hit = raw.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id)
@@ -257,10 +259,12 @@ test('T-1698: serve then the MCP server, serve stops: after the beat (30 s) the 
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (c: string) => (raw += c))
     child.stderr.resume()
-    const closed = new Promise<void>(r => child.on('close', () => r()))
+    // T-1716: wait for exit, not close: a worker serve started can hold the closed server's pipes open until it ends
+    const closed = new Promise<void>(r => child.on('exit', () => r()))
     let n = 0
     const rpc = async (method: string, params: unknown = {}): Promise<{ result?: any }> => {
       const id = ++n
+      if (child.exitCode !== null || child.signalCode !== null) throw new Error(`server exited before ${method}`)
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
       for (const end = Date.now() + 60_000; Date.now() < end; await wait(50)) {
         const hit = raw.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id)
