@@ -10,6 +10,7 @@ import { stopWorker, stopTask } from './board-mode'
 import { checkingNow, mergingNow, MERGING_TEXT, CHECKING_TEXT, checkAgain, pump } from './workers'
 import { stopAsked } from './limits'
 import { mergeFinished } from './approve'
+import { sendToDriver } from './driver-requests'
 
 /** The stages the lead can move a task to (the `stage` of symcc change). */
 export const STAGES = ['work', 'check', 'tests', 'review'] as const
@@ -41,6 +42,8 @@ export async function moveStage($: Host, id: string, word: string): Promise<stri
     if (!(await branchExists($, taskBranch(t), repoOf(t)))) throw new Error(`${t.id} has no branch yet (no worker has made work for it); move it to work instead`)
     if (!(await taskGitReady($, await load($), t))) throw new Error(`${t.id} can't be moved to ${stage} now: ${projectGone(t) || gitNote(gitStateOfTask(t)) || projectNotes() || gitNote(S.gitState)}`)
   }
+  // T-1721: a follow-only session (the MCP server) hands the whole move to the driver, before anything is written
+  if (S.followOnly && (stage === 'tests' || stage === 'check')) return sendToDriver($, { action: 'move', id: t.id, stage })
   const why = `moved to ${stage} by the lead`
   // The task is written in a status the old step can't write over; then what ran is stopped and let go of.
   let said = false // one timeline line per move

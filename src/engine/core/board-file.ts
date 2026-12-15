@@ -86,13 +86,13 @@ export type Board = {
  * `anyway`: past what it waits on) of task `id`; `scout` (run now) of the scout named `id`. The driver takes each one
  * off the board, runs it as a local call would, and tells the lead the outcome.
  */
-export type DriverRequest = { action: 'approve' | 'merge' | 'tests' | 'run' | 'scout'; id: string; anyway?: boolean }
-const DRIVER_ACTIONS: readonly string[] = ['approve', 'merge', 'tests', 'run', 'scout']
+export type DriverRequest = { action: 'approve' | 'merge' | 'move' | 'run' | 'scout'; id: string; anyway?: boolean; stage?: 'tests' | 'check' }
+const DRIVER_ACTIONS: readonly string[] = ['approve', 'merge', 'move', 'run', 'scout']
 
 /** `v` as a list of driver requests: the good entries (a bad one is dropped); undefined when none is left. */
 function cleanDriverRequests(v: unknown): DriverRequest[] | undefined {
   if (!Array.isArray(v)) return undefined
-  const out = v.flatMap((r): DriverRequest[] => (isObj(r) && DRIVER_ACTIONS.includes(r.action as string) && typeof r.id === 'string' && r.id.trim() ? [{ action: r.action as DriverRequest['action'], id: r.id, ...(r.anyway === true ? { anyway: true } : {}) }] : []))
+  const out = v.flatMap((r): DriverRequest[] => (isObj(r) && DRIVER_ACTIONS.includes(r.action as string) && typeof r.id === 'string' && r.id.trim() ? [{ action: r.action as DriverRequest['action'], id: r.id, ...(r.anyway === true ? { anyway: true } : {}), ...(r.stage === 'tests' || r.stage === 'check' ? { stage: r.stage } : {}) }] : []))
   return out.length ? out : undefined
 }
 

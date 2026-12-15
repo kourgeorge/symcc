@@ -8,11 +8,12 @@ import { S } from './state'
 import { change, load } from './store'
 import { readLeadText } from './lead'
 import { tellLead } from './tell'
-import { approve, mergeWaiting, mergeFinished } from './approve'
+import { approve, mergeWaiting } from './approve'
+import { moveStage } from './move'
 import { runNowTool } from './task-tools'
 import { runScoutNow } from './scouts'
 
-const label = (r: DriverRequest) => (r.action === 'scout' ? `scout ${r.id}: run` : `${r.id}: ${r.action === 'run' ? 'run now' : r.action}`)
+const label = (r: DriverRequest) => (r.action === 'scout' ? `scout ${r.id}: run` : `${r.id}: ${r.action === 'run' ? 'run now' : r.action === 'move' ? `move to ${r.stage}` : r.action}`)
 
 /** Whether a session drives this board now (a fresh heartbeat in lead.json: `symcc serve`, or an editor window). */
 async function driverRuns(host: Host): Promise<boolean> {
@@ -35,11 +36,7 @@ async function runRequest(host: Host, r: DriverRequest): Promise<string> {
   if (r.action === 'merge') return mergeWaiting(host, r.id)
   if (r.action === 'run') return runNowTool(host, r.id, r.anyway === true)
   if (r.action === 'scout') return runScoutNow(host, r.id)
-  // tests: the lead's move to the tests stage (the task is in review), merged with the tests forced
-  const b = await load(host)
-  const t = find(b, r.id)
-  if (t?.status !== 'review') return `${r.id} is not in review; nothing was run`
-  return mergeFinished(host, b, t, 'merge', true)
+  return moveStage(host, r.id, r.stage ?? 'tests') // move: the lead's move to tests or check, run here as a local call would
 }
 
 /**

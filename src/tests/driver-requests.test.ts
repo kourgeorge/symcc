@@ -4,7 +4,8 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { entry } from './fakes'
 import { withStarts, turnNow } from './starts'
-import { emptyBoard, leadText, parseBoard } from '../engine/board'
+import { addTask, find, emptyBoard, leadText, parseBoard } from '../engine/board'
+import { moveStage } from '../engine/app/move'
 import { runScoutNow, scheduleScouts } from '../engine/app/scouts'
 import { takeDriverRequests } from '../engine/app/driver-requests'
 import { S, scoutState, scoutRuns, timers, leadQueue } from '../engine/app/state'
@@ -90,4 +91,58 @@ test('a follow-only session writes a scout-run request for the driver (nothing s
   expect(w.spawns.length).toBe(1)
   expect(requests(w.files)).toBeUndefined()
   expect(scoutState.get('gaps')?.running).toBe(true)
+})
+
+// T-1721: the lead's move to tests or check from a follow-only session is handed whole to the driver; nothing is written here.
+const failedBoard = (w: ReturnType<typeof world>) => {
+  const [b, t] = addTask(emptyBoard(), { title: 'x', details: 'y', origin: { by: 'owner', why: 'a test' } }, new Date().toISOString())
+  w.files.set(BOARD, JSON.stringify({ ...b, mode: 'auto', tasks: b.tasks.map(x => (x.id === t.id ? { ...x, status: 'failed', note: 'broke', attempts: 2 } : x)) }))
+  w.files.set(`${ROOT}/.symcc/worktrees/${t.id}/.git`, 'gitdir')
+  return t.id
+}
+const gitFake = (w: ReturnType<typeof world>) => {
+  const run = w.host.run
+  w.host.run = async (argv, o) => (argv[0] === 'git' && (argv.includes('--is-inside-work-tree') || argv.includes('--show-cdup')) ? { exitCode: 0, stdout: argv.includes('--show-cdup') ? '' : 'true\n', stderr: '' } : run(argv, o))
+}
+const taskOf = (files: Map<string, string>, id: string) => find(parseBoard(files.get(BOARD)!), id)!
+
+test('T-1721: a move to tests from a follow-only session changes nothing with no driver, and is one request with a driver; check starts no checker here', async () => {
+  const w = world()
+  gitFake(w)
+  const id = failedBoard(w)
+  S.driving = false
+  S.followOnly = true
+  const before = JSON.stringify(taskOf(w.files, id))
+  expect(await moveStage(w.host, id, 'tests')).toContain('was not sent')
+  expect(await moveStage(w.host, id, 'check')).toContain('was not sent')
+  expect(JSON.stringify(taskOf(w.files, id))).toBe(before)
+  expect(requests(w.files)).toBeUndefined()
+  w.files.set(LEAD, leadText('serve-session', Date.now()))
+  expect(await moveStage(w.host, id, 'tests')).toContain('sent to symcc serve')
+  expect(requests(w.files)).toEqual([{ action: 'move', id, stage: 'tests' }])
+  // one request per task: a later move replaces it
+  expect(await moveStage(w.host, id, 'check')).toContain('sent to symcc serve')
+  expect(requests(w.files)).toEqual([{ action: 'move', id, stage: 'check' }])
+  expect(JSON.stringify(taskOf(w.files, id))).toBe(before)
+  expect(w.spawns.length).toBe(0)
+})
+
+test('T-1721: the driver runs a handed move to tests: it moves to review and goes into the merge line (the fake repo then fails it at prep)', async () => {
+  const w = world()
+  gitFake(w)
+  const id = failedBoard(w)
+  S.driving = false
+  S.followOnly = true
+  w.files.set(LEAD, leadText('serve-session', Date.now()))
+  await moveStage(w.host, id, 'tests')
+  S.followOnly = false
+  S.driving = true
+  w.files.set(LEAD, leadText(S.me, Date.now()))
+  await withStarts(w.host, takeDriverRequests(w.host))
+  for (let i = 0; i < 100 && !taskOf(w.files, id).timeline.some(h => h.text.includes('prep → failed')); i++) await sleep(5)
+  const t = taskOf(w.files, id)
+  const texts = t.timeline.map(h => h.text)
+  expect(texts.some(x => x.includes('failed → review') && x.includes('moved to tests by the lead'))).toBe(true)
+  expect(texts.some(x => x.includes('prep → failed'))).toBe(true) // the merge line ran in the driver
+  expect(requests(w.files)).toBeUndefined()
 })

@@ -54,7 +54,7 @@ export async function mergeWaiting(host: Host, id: string): Promise<string> {
  */
 export async function mergeFinished(host: Host, b: Board, t: SymccTask, kind: 'approve' | 'merge', force = false): Promise<string> {
   // T-1720: a follow-only session (the MCP server) never merges: `symcc serve` does, from the request (it may outlive this process, which a client closes)
-  if (S.followOnly) return sendToDriver(host, { action: force ? 'tests' : kind, id: t.id })
+  if (S.followOnly) return sendToDriver(host, { action: kind, id: t.id })
   const stays = kind === 'approve' ? 'stays in review' : 'keeps waiting'
   if (approving.has(t.id)) return `${t.id} is already being merged`
   if (!(await taskGitReady(host, b, t))) return `${t.id} ${stays}: ${projectGone(t) || gitNote(gitStateOfTask(t)) || projectNotes() || gitNote(S.gitState)}`
