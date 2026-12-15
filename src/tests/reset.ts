@@ -14,6 +14,7 @@ import { resetLogo } from '../engine/app/logo'
 import { resetMergedChanges } from '../engine/app/changes'
 import { onPurpose } from '../engine/app/workers'
 import { stopAsked, offAsked } from '../engine/app/limits'
+import { forgetPaused } from '../engine/app/driver-requests'
 import { seenEnded } from '../engine/app/watch'
 import { saidNeedsYou } from '../engine/app/voice'
 import { guardLogged } from '../engine/app/ask'
@@ -54,6 +55,7 @@ export function resetPlugin() {
   logoPress.step = -1
   live.frame = 0
   resetBackground()
+  forgetPaused()
   resetClaudeSelf()
   resetDebriefs()
   resetEvidence()

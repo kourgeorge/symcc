@@ -177,7 +177,7 @@ test('T-954: on a paused board run now starts only that task; the rest stays pau
   await w.clock.advance(2 * 60_000)
   await w.clock.settle()
   expect(w.task('T-1').status).toBe('todo')
-  expect(w.task('T-1').status).toBe('todo')
+  expect(w.task('T-2').status).toBe('doing') // T-1723: the driver's board check doesn't stop it
 })
 
 test('T-954: /symcc-task T-5 run (and run anyway) runs the lead\'s run tool; a task in review or running is refused', async ($, on) => {

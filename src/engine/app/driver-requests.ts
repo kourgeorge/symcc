@@ -78,6 +78,10 @@ function checkStopWhy(t: BoardTask | undefined, merging: boolean): string {
   return ''
 }
 
+let wasPaused = false
+/** Forgets that the board was paused (tests). */
+export const forgetPaused = () => { wasPaused = false }
+
 /**
  * T-1723: the driving session lines its own agents up with the board. A follow-only session (the MCP server) pauses,
  * drops, asks, restarts or changes the board's mode, but the agents live here, so nothing it wrote stopped them. Every
@@ -89,9 +93,12 @@ function checkStopWhy(t: BoardTask | undefined, merging: boolean): string {
  */
 export async function reconcileOwn(host: Host, b: Board): Promise<void> {
   if (!S.driving || S.followOnly) return
+  // a board that was paused before stays paused with Run now's tasks running (T-954): only the change to paused stops everything
+  const justPaused = modeOf(b) === 'paused' && !wasPaused
+  wasPaused = modeOf(b) === 'paused'
   if (!workers.size && !queuedWorkers.size && !finishing.size && !approving.size && !scoutRuns.size) return
-  if (modeOf(b) === 'paused' || !onHere(b)) {
-    const why = modeOf(b) === 'paused' ? 'the board was paused' : `${S.N.name} was disabled`
+  if (justPaused || !onHere(b)) {
+    const why = justPaused ? 'the board was paused' : `${S.N.name} was disabled`
     await haltWorkers(host, why, undefined, async (w, queued) => {
       await change(host, x0 => stopTask(x0, w.task, queued, why, x => {
         const cur = queued ? undefined : find(x, w.task)
