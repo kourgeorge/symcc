@@ -22,7 +22,7 @@ The engine has no opinion on which model you use. It doesn't plan. It doesn't ta
 
 The leader is an agent. It reads what you ask, turns it into tasks, sets the order, and decides what to do when something goes wrong. It is the one you talk to.
 
-The leader can't change the board by hand. It changes it only through symcc's tools: `add`, `change`, `approve`, `board` and the rest ([hooks/app/tools.ts](../../engine/app/tools.ts)). So whatever the leader decides, the engine's rules still apply.
+The leader can't change the board by hand. It changes it only through symcc's tools: `add`, `change`, `approve`, `board` and the rest ([hooks/app/tools.ts](../../src/engine/app/tools.ts)). So whatever the leader decides, the engine's rules still apply.
 
 The engine also talks back. When a task finishes, fails or needs a decision, the engine sends the leader news. The leader then asks you only what it can't decide itself. In auto mode, two things that used to come straight to you now go to the leader first: a worker's request for more files, and a task the checker sent back twice. The leader can keep it going, or hand it to you with a clear question.
 
@@ -32,12 +32,12 @@ The leader can be any capable agent. Today it is Claude in Claude Code, the mode
 
 The host is the program symcc runs in. Today that is Claude Code, OpenCode, Copilot CLI, the VS Code and Cursor extension, and a plain Node command line.
 
-The host gives the engine what it needs from the outside world: files, git, timers, a screen, a way to run agents, and a way to reach the leader (`lead.send`). The engine asks for these in its own words, through one interface: [hooks/host.ts](../../engine/host.ts). It never imports a host. The rule and the checks that keep it are in [Engine and clients](../architecture.md#engine-and-clients).
+The host gives the engine what it needs from the outside world: files, git, timers, a screen, a way to run agents, and a way to reach the leader (`lead.send`). The engine asks for these in its own words, through one interface: [hooks/host.ts](../../src/engine/host.ts). It never imports a host. The rule and the checks that keep it are in [Engine and clients](../architecture.md#engine-and-clients).
 
 Each host also says how its leader is woken when news arrives:
 
-- **Now.** Claude Code submits the news as a new prompt, so an idle leader starts thinking at once ([hooks/claude/host.ts](../../hosts/claude/host.ts)). OpenCode, Copilot CLI and the editor extension wake their leaders now too.
-- **At its next turn.** The Node command line keeps the news until its next step and prints it under `[lead]` ([hosts/node/host.ts](../../hosts/node/host.ts), `NODE_FEATURES`).
+- **Now.** Claude Code submits the news as a new prompt, so an idle leader starts thinking at once ([hooks/claude/host.ts](../../src/hosts/claude/host.ts)). OpenCode, Copilot CLI and the editor extension wake their leaders now too.
+- **At its next turn.** The Node command line keeps the news until its next step and prints it under `[lead]` ([hosts/node/host.ts](../../src/hosts/node/host.ts), `NODE_FEATURES`).
 
 ## The agents do the work
 
@@ -57,7 +57,7 @@ All of this is shipped and working:
 
 - The engine and the host interface, with the five hosts above.
 - Claude Code waking its leader with a new prompt.
-- The VS Code and Cursor extension running **its own leader**. Its `editor/serve.mjs` runs the engine and a leader chat on the Cursor or Copilot SDK ([hosts/vscode/lead.ts](../../hosts/vscode/lead.ts)). Started in a terminal, it is a small chat, so it runs even with no editor open.
+- The VS Code and Cursor extension running **its own leader**. Its `editor/serve.mjs` runs the engine and a leader chat on the Cursor or Copilot SDK ([hosts/vscode/lead.ts](../../src/hosts/vscode/lead.ts)). Started in a terminal, it is a small chat, so it runs even with no editor open.
 - `bun hosts/node/main.ts serve`, which runs the engine with no window until you stop it ([Running symcc without Claude Code](../architecture.md#running-symcc-without-claude-code)).
 
 So today you can already run symcc's own leader in `tmux` on your computer and reach it over SSH. It is just not written down as a path yet.

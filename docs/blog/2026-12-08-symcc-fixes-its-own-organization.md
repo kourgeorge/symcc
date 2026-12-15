@@ -46,7 +46,7 @@ The org-reflection scout runs once a day. It changes nothing; it only reads:
 - the task history: statuses, tries, timelines, tokens and checker verdicts;
 - the reports of workers, checkers and scouts, its own earlier ones too;
 - an evidence log: guard refusals, checker verdicts, merge outcomes, file requests and questions;
-- what agents are told: org-mem (the shared notes every agent reads), role checklists, and prompt templates like [prompts/checker.ts](../../prompts/checker.ts).
+- what agents are told: org-mem (the shared notes every agent reads), role checklists, and prompt templates like [prompts/checker.ts](../../src/prompts/checker.ts).
 
 It reports at most 5 hypotheses, each in six parts:
 
@@ -95,7 +95,7 @@ The prediction: the follow-up share falls from 34% to under 15%, and send-backs 
 
 symcc often fixes its own rules: a prompt line, a guard, a role. But a merged fix goes live only with a release, a plugin update and a reload. Until then, agents follow the old rules. The scout measured that gap at 12 to 15 hours.
 
-In one day, 12 tries stopped on a git-guard rule ([hooks/core/git-guard.ts](../../engine/core/git-guard.ts)) that was already fixed on main. Each one waited for a person to answer it; the waits ran from 13 seconds to 7 hours. Even the release task lost 2 tries to the rule its own release removed.
+In one day, 12 tries stopped on a git-guard rule ([hooks/core/git-guard.ts](../../src/engine/core/git-guard.ts)) that was already fixed on main. Each one waited for a person to answer it; the waits ran from 13 seconds to 7 hours. Even the release task lost 2 tries to the rule its own release removed.
 
 The change: the version-reminder scout runs every 3 hours instead of once a day. It also names merged prompt, guard and role fixes that aren't live yet, with the refusals they caused since.
 
@@ -139,7 +139,7 @@ The same report looked back at earlier hypotheses:
 
 - One about a lighter checker had a partly wrong premise: the model changed on Nov 29, not Dec 4. The scout said so, and hypothesis 1 replaced it.
 - One about tests failing for reasons unrelated to the task had too little data.
-- One led to a change: T-1502 asks workers to check each "Done when" item before handing back ([prompts/change.ts](../../prompts/change.ts)). It had been live only a few hours, so there was not enough data yet.
+- One led to a change: T-1502 asks workers to check each "Done when" item before handing back ([prompts/change.ts](../../src/prompts/change.ts)). It had been live only a few hours, so there was not enough data yet.
 
 Being wrong is part of the loop. A wrong guess is named and goes on the rejected list, like "checkers that probe prevent follow-ups".
 

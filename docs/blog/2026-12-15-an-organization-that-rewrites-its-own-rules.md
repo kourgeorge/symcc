@@ -18,13 +18,13 @@ Two earlier posts set this up. [Checklists that get better](2026-12-07-checklist
 
 ## From an empty checklist to two lines
 
-On Dec 7 the general role's checklist was empty ([roles/general.md](../../roles/general.md) still has only its description). The general role does most tasks. Both lines below came from the org-reflection scout, not from one task's worker. The scout reads many tasks across a time window. Each line needed your Apply.
+On Dec 7 the general role's checklist was empty ([roles/general.md](../../src/roles/general.md) still has only its description). The general role does most tasks. Both lines below came from the org-reflection scout, not from one task's worker. The scout reads many tasks across a time window. Each line needed your Apply.
 
 ### Line 1: tests that pass once, then break other merges
 
 On Dec 13, the scout's 8th run found that in 6 days about 20 tries were lost to new tests. Each passed once in its own task's merge, then failed other tasks' merges. The cause was timing, or what the folder contained. For example, T-1646's test imported `hosts/vscode` and broke the type check for 5 tries. T-1650's test had a race (two things running at once in an order the test did not expect) that cost 4 tries.
 
-The tester's checklist already said "tests must not be flaky" ([roles/tester.md](../../roles/tester.md)). But these were general-role tasks, and the general checklist was empty. So you applied:
+The tester's checklist already said "tests must not be flaky" ([roles/tester.md](../../src/roles/tester.md)). But these were general-role tasks, and the general checklist was empty. So you applied:
 
 > If you add or change a test, run it 5 copies at once before handing back; if any copy fails, it isn't done.
 
@@ -32,7 +32,7 @@ The next day the scout checked. 10 of the 12 latest worker reports mentioned run
 
 ### Line 1, replaced: a test must fail without the fix
 
-The same Dec 14 run found a new gap. 7 of 66 checker send-backs since Dec 4 said "the new test passes even without the fix". In T-1691, the worker ran 5 copies and all passed, but it never ran the test on the old code. The checker showed it passed on main too. That rule was only in the checker's checklist ("Check that a new test would fail without the change", [roles/checker.md](../../roles/checker.md)).
+The same Dec 14 run found a new gap. 7 of 66 checker send-backs since Dec 4 said "the new test passes even without the fix". In T-1691, the worker ran 5 copies and all passed, but it never ran the test on the old code. The checker showed it passed on main too. That rule was only in the checker's checklist ("Check that a new test would fail without the change", [roles/checker.md](../../src/roles/checker.md)).
 
 Line 1 was replaced, not joined by a new line:
 
@@ -71,7 +71,7 @@ To be plain: neither is proven yet. If the numbers don't move, the line was the 
 
 ## Short on purpose
 
-The general checklist has 2 lines. One was replaced rather than added. A checklist is refused past 15 non-blank lines ([hooks/core/roles.ts](../../engine/core/roles.ts)), so each new line has to earn its place.
+The general checklist has 2 lines. One was replaced rather than added. A checklist is refused past 15 non-blank lines ([hooks/core/roles.ts](../../src/engine/core/roles.ts)), so each new line has to earn its place.
 
 ## Other ways symcc improved itself
 

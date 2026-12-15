@@ -3,18 +3,18 @@
 # `claude plugin test` only takes a plugin folder and runs every test file in it, so this copies the plugin
 # (without .git, .symcc, node_modules and the other test files) to a temporary folder, runs it there, and
 # deletes the copy. Prints the same pass/fail summary and exits with the same code (non-zero on a failure).
-# Usage: sh scripts/test-files.sh tests/checker.test.ts tests/merge.test.ts
-#   A name may also be given without "tests/" (checker.test.ts). Unknown names stop with exit 2.
+# Usage: sh scripts/test-files.sh src/tests/checker.test.ts src/tests/merge.test.ts
+#   A name may also be given without "src/tests/" (checker.test.ts) or as src/tests/checker.test.ts. Unknown names stop with exit 2.
 set -eu
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
 if [ $# -eq 0 ]; then
-  echo "test-files: name one or more test files, e.g. sh scripts/test-files.sh tests/checker.test.ts" >&2
+  echo "test-files: name one or more test files, e.g. sh scripts/test-files.sh src/tests/checker.test.ts" >&2
   exit 2
 fi
 
-# Turn each name into a path under tests/, or stop with a clear error.
+# Turn each name into a path under src/tests/, or stop with a clear error.
 files=""
 for arg in "$@"; do
   name=${arg#./}
@@ -22,13 +22,14 @@ for arg in "$@"; do
     "$root"/*) name=${name#"$root"/} ;;
   esac
   case $name in
-    tests/*) ;;
-    *) name="tests/$name" ;;
+    src/tests/*) ;;
+    src/tests/*) name="src/$name" ;;
+    *) name="src/tests/$name" ;;
   esac
   case $name in
     *.test.ts|*.test.tsx) ;;
     *)
-      echo "test-files: $arg is not a test file (a test file is tests/<name>.test.ts or .test.tsx)" >&2
+      echo "test-files: $arg is not a test file (a test file is src/tests/<name>.test.ts or .test.tsx)" >&2
       exit 2 ;;
   esac
   if [ ! -f "$root/$name" ]; then
@@ -45,8 +46,8 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 mkdir "$tmp/plugin"
 # Git for Windows includes tar, but does not include rsync.
 (cd "$tmp" && tar -cf plugin.tar --exclude='./.git' --exclude='./.symcc' \
-  --exclude='./.scratch' --exclude='node_modules' --exclude='./tests/*.test.ts' \
-  --exclude='./tests/*.test.tsx' -C "$root" .)
+  --exclude='./.scratch' --exclude='node_modules' --exclude='./src/tests/*.test.ts' \
+  --exclude='./src/tests/*.test.tsx' -C "$root" .)
 (cd "$tmp" && tar -xf plugin.tar -C plugin)
 for f in $files; do
   cp "$root/$f" "$tmp/plugin/$f"

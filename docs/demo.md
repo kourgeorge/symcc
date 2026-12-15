@@ -28,8 +28,8 @@ merge), and the agents are proactive (workers build on their own, scouts find th
 | 52.5–58 | (end card) | "symcc: many agents, one board. Organized, supervised, proactive." |
 
 The status line, the banner and the Scouts view use the plugin's real text (see
-`statusLine`, `modeLabel`, `bannerLines` and `scoutRow` in `engine/core/`, and the Scouts
-view in `hosts/claude/ui/scouts-page.tsx`). The status line has the same parts as the real one:
+`statusLine`, `modeLabel`, `bannerLines` and `scoutRow` in `src/engine/core/`, and the Scouts
+view in `src/hosts/claude/ui/scouts-page.tsx`). The status line has the same parts as the real one:
 the mode, who drives, the branch, the next scout, how many tasks merged today and today's cost,
 e.g. `⏸ approve merge · drives here · main · scout tests running · today ✓ 1 · $1.84`. The
 banner counts and the status line's merged count are worked out from the `tasks` list in the

@@ -42,10 +42,10 @@ So it looked just like an injection. The checker did what it was trained to do.
 
 **T-1432** made the stop clear, and then made it real:
 
-- The refusal now names the task and the role, for example "symcc stopped this agent (the checker of T-1403)" (`stoppedText` in [hooks/app/ask.ts](../../engine/app/ask.ts)).
-- One line in the worker and scout starting prompts says that this refusal is real and comes from symcc itself (`stopLine` in [hooks/core/prompts.ts](../../engine/core/prompts.ts)).
-- Every plugin copy shares one stop record (`haltedAnywhere` in [hooks/app/state.ts](../../engine/app/state.ts)). So a stopped agent's late answer is never counted, whichever copy reads it.
-- The host really ends the session. In Claude Code, symcc calls the TaskStop tool ([hooks/claude/host.ts](../../hosts/claude/host.ts)). In OpenCode, it calls the session's `interrupt` ([hooks/opencode/agents.ts](../../hosts/opencode/agents.ts)). The Node host already killed the process.
+- The refusal now names the task and the role, for example "symcc stopped this agent (the checker of T-1403)" (`stoppedText` in [hooks/app/ask.ts](../../src/engine/app/ask.ts)).
+- One line in the worker and scout starting prompts says that this refusal is real and comes from symcc itself (`stopLine` in [hooks/core/prompts.ts](../../src/engine/core/prompts.ts)).
+- Every plugin copy shares one stop record (`haltedAnywhere` in [hooks/app/state.ts](../../src/engine/app/state.ts)). So a stopped agent's late answer is never counted, whichever copy reads it.
+- The host really ends the session. In Claude Code, symcc calls the TaskStop tool ([hooks/claude/host.ts](../../src/hosts/claude/host.ts)). In OpenCode, it calls the session's `interrupt` ([hooks/opencode/agents.ts](../../src/hosts/opencode/agents.ts)). The Node host already killed the process.
 
 **T-1433 and T-1435** keep a second plugin copy from starting another checker on the same try. One record for the whole process, per task try (`checkingTries` and `checkedAnywhere`), says a checker is already on it.
 

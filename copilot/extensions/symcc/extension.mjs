@@ -4,7 +4,7 @@
 import { joinSession } from "@microsoft/copilot-sdk/extension";
 import { CopilotClient, RuntimeConnection, approveAll } from "@microsoft/copilot-sdk";
 
-// engine/name.ts
+// src/engine/name.ts
 var DEFAULT_NAME = "symcc";
 var ICON = "\uD834\uDD1E";
 var ICON_ART = [
@@ -40,7 +40,7 @@ function namesFor(raw = DEFAULT_NAME, friendly = "") {
   };
 }
 
-// engine/core/text.ts
+// src/engine/core/text.ts
 function parseStamp(text, key, emptyOk) {
   try {
     const l = JSON.parse(text ?? "");
@@ -81,7 +81,7 @@ var jsonObj = (text) => {
   }
 };
 
-// engine/core/runs.ts
+// src/engine/core/runs.ts
 var startRun = (runs, now, mergeMain = false) => [...runs ?? [], { started: now, ...mergeMain ? { merge_main: true } : {} }];
 var restartsOf = (r) => {
   const x = r?.restarts;
@@ -538,7 +538,7 @@ function fmtRun(r, i, nowMs) {
   return `try ${i + 1}: ${fmtTotal(sumRuns([r], nowMs))}${end ? ` · ${end}` : ""}${r.ended ? "" : " (running)"}`;
 }
 
-// engine/core/ask.ts
+// src/engine/core/ask.ts
 var ASK_TOOL = "ask_owner";
 var OPTIONS_MIN = 2;
 var OPTIONS_MAX = 6;
@@ -567,7 +567,7 @@ function parseAsk(a) {
   return { question: question.slice(0, QUESTION_MAX_CHARS), options };
 }
 
-// engine/core/prompt-fill.ts
+// src/engine/core/prompt-fill.ts
 var PLACEHOLDER = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)\s*\}\}/g;
 var TASK_VALUE_MAX = 8000;
 var TASK_PLACEHOLDER = "task.<path>";
@@ -622,11 +622,11 @@ function fillPlaceholders(text, known, values, task) {
   });
 }
 
-// prompts/created-with.ts
+// src/prompts/created-with.ts
 var createdWith = (name = DEFAULT_NAME) => `♪ Created with [${cleanName(name)}](https://github.com/kourgeorge/symcc)`;
 var pullRequestSignLine = (name = DEFAULT_NAME) => `When you open or edit a pull request, end its body with exactly this line instead of the default "Generated with" line the coding tool adds: ${createdWith(DEFAULT_NAME).replace(`[${DEFAULT_NAME}]`, `[${name}]`)}`;
 
-// prompts/change.ts
+// src/prompts/change.ts
 var TEXT = {
   intro: `You are a {{name}} worker. Do exactly this one task, then stop.`,
   where: `Work ONLY inside this folder, your own copy of the project on branch {{branch}}:
@@ -650,7 +650,7 @@ var change_default = Object.values(TEXT).join(`
 
 `);
 
-// prompts/investigation.ts
+// src/prompts/investigation.ts
 var TEXT2 = {
   intro: `You are a {{name}} worker. Do exactly this one {{kind_name}}, then stop.
 
@@ -671,7 +671,7 @@ var investigation_default = Object.values(TEXT2).join(`
 
 `);
 
-// prompts/checker.ts
+// src/prompts/checker.ts
 var TEXT3 = {
   intro: `You are a {{name}} checker. A worker has just finished task {{task_id}}. Before it joins the merge queue (where its tests run, then it merges), your job is to try to break it.`,
   where: `The change is in this folder, on branch {{branch}} (everything is committed):
@@ -703,11 +703,11 @@ var checker_default = Object.values(TEXT3).join(`
 
 `);
 
-// engine/core/checker-mark.ts
+// src/engine/core/checker-mark.ts
 var CHECKER_MARK = "The checker found these problems:";
 var isCheckerOutput = (s) => typeof s === "string" && s.startsWith(CHECKER_MARK);
 
-// engine/core/lead-notes.ts
+// src/engine/core/lead-notes.ts
 var NOTE_START = /^Note \(lead(?:, ([^)]*))?\):\s*/;
 var ANSWER_START = /^(?:(?:Owner|Lead)'s answer\b|Follow-up question \(owner\b)/;
 function withOwnerAnswer(details, answer, question, byLead = false) {
@@ -753,7 +753,7 @@ ${list.join(`
 `)}`;
 }
 
-// engine/core/test-output-heading.ts
+// src/engine/core/test-output-heading.ts
 function testOutputHeading(kept) {
   const lines = kept.split(`
 `);
@@ -763,7 +763,7 @@ function testOutputHeading(kept) {
   return kept.startsWith("…") ? "The end of the test output:" : "The test output:";
 }
 
-// engine/core/tries-table.ts
+// src/engine/core/tries-table.ts
 var TRIES_SHOWN = 5;
 var ENDINGS = new Set(["checker-problems", "merged", "done", "failed", "try-result", "not-merged", "out-of-time", "rejected", "approve-failed", "stopped", "restarted", "answered", "asked"]);
 var REASON_WORDS = {
@@ -867,7 +867,7 @@ function triesTable(t, max = TRIES_SHOWN) {
 `);
 }
 
-// engine/core/clock-text.ts
+// src/engine/core/clock-text.ts
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 var two = (n) => String(n).padStart(2, "0");
 var localOffset = (atMs = Date.now()) => -new Date(atMs).getTimezoneOffset();
@@ -883,7 +883,7 @@ function startedText(ms) {
   return `${MONTHS[d.getMonth()]} ${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
-// engine/core/changed-since.ts
+// src/engine/core/changed-since.ts
 var STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 var CHANGED_SINCE_MAX = 15;
 var cameFromBacklog = (t) => (t.timeline ?? []).some((e) => e.kind === "moved-backlog" && !e.backlog && !/^moved to the backlog\b/.test(e.text));
@@ -958,7 +958,7 @@ ${s.commits.map((l) => `- ${l}`).join(`
 ${check}`;
 }
 
-// engine/core/prompt-sections.ts
+// src/engine/core/prompt-sections.ts
 var checkerRetryText = (output) => `
 A checker reviewed your last try and found problems; fix them (if one is wrong, say why in your report). Its report:
 \`\`\`
@@ -1181,7 +1181,7 @@ ${clean2(s.template(kind))}` : clean2(s.template(kind)));
 `);
 }
 
-// engine/core/prompts.ts
+// src/engine/core/prompts.ts
 var PROMPT_KINDS = ["change", "investigation"];
 var lazyTable = (keys, make) => {
   const table = {};
@@ -1272,7 +1272,7 @@ var SCOUT_BASE = (name, tool, o = {}, kind) => {
 var basePromptFor = (kind, name, tool, o = {}) => kind === "worker" ? WORKER_BASE(name, tool, o.web === true, o.symccTools !== false, o.prose === true) : SCOUT_BASE(name, tool, o, kind);
 var withoutSymccTools = (prompt, tool) => prompt.split(ASK_LINE(tool(ASK_TOOL))).join(`${NO_TOOLS_ASK}. If an edit is refused as outside your files, stop and hand back.`).split(CHANGED_ASK(tool(ASK_TOOL))).join(CHANGED_ASK_NO_TOOLS);
 
-// engine/core/def-files.ts
+// src/engine/core/def-files.ts
 var DEF_NAME = /^[A-Za-z0-9_-]{1,64}$/;
 var defNamed = (defs, name) => defs.find((d) => d.name.toLowerCase() === name.trim().toLowerCase());
 var brokenNamed = (broken, name) => defNamed(broken, name);
@@ -1293,7 +1293,7 @@ function leadBrokenDefLine(noun, b, builtIn) {
   return `- ${b.name} (${brokenLabel(b)}; ${b.file}): ${out}`;
 }
 
-// engine/core/roles.ts
+// src/engine/core/roles.ts
 function cleanAgents(value) {
   if (typeof value !== "string")
     return;
@@ -1506,7 +1506,7 @@ function leadRoleText(r, source, file) {
     `${leadRoleLine(r, source).slice(2)}
 file: ${file}
 ${roleFileText(r).trim()}`,
-    "The checklist fills the {{role}} slot of the built-in worker prompt (prompts/change.ts, prompts/investigation.ts); it may use these placeholders, filled in for each task (any other {{word}} is left as written):",
+    "The checklist fills the {{role}} slot of the built-in worker prompt (src/prompts/change.ts, src/prompts/investigation.ts); it may use these placeholders, filled in for each task (any other {{word}} is left as written):",
     ...rolePlaceholderLines(),
     `The built-in prompts are sections in a fixed order; a worker on a change task is told:`,
     ...promptSectionLines("change").map((l) => `  ${l}`)
@@ -1519,7 +1519,7 @@ var NEW_ROLE_TEMPLATE = {
 - the next thing`
 };
 
-// engine/core/timeline.ts
+// src/engine/core/timeline.ts
 var ANSWER_LINE_CHARS = 300;
 var CHANGE_FIELDS = ["title", "details", "files", "after", "priority", "role", "needs_review", "merge_into", "project", "kind"];
 var same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -1722,7 +1722,7 @@ function timelineLineWords(e) {
   return `${v.label ? `${v.label}: ` : ""}${v.text}`;
 }
 
-// engine/core/questions.ts
+// src/engine/core/questions.ts
 var strs = (v) => Array.isArray(v) && v.every((x) => typeof x === "string") ? v : undefined;
 var gitPlacesOf = (v) => {
   const p = strs(v);
@@ -1895,7 +1895,7 @@ function questionsText(b, recent = 5) {
 `);
 }
 
-// engine/core/workflows.ts
+// src/engine/core/workflows.ts
 var WORKFLOWS = {
   code: {
     name: "code",
@@ -1946,7 +1946,7 @@ function workflowOfKind(kinds, kindName) {
   return k?.workflow ? WORKFLOWS[k.workflow] : byKindName(n);
 }
 
-// engine/core/test-sets.ts
+// src/engine/core/test-sets.ts
 var isTestSets = (v) => Array.isArray(v) && v.every((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim() !== "" && Array.isArray(x.commands) && x.commands.every((c) => typeof c === "string") && (x.when === undefined || Array.isArray(x.when) && x.when.every((c) => typeof c === "string")));
 function matchesPath(pattern, file) {
   const re = (g) => {
@@ -2004,7 +2004,7 @@ var hasTestSets = (b, t) => {
 };
 var mergeTestCount = (b, t) => new Set(testSetsOf(b, t).flatMap((s) => s.commands).map((c) => c.trim()).filter(Boolean)).size;
 
-// engine/core/board-file.ts
+// src/engine/core/board-file.ts
 var DATA_VERSION = 4;
 var SOUND_SETS = [1, 2, 3, 4, 5, 6, 7];
 var DEFAULT_SOUND_SETS = [1, 2, 3];
@@ -2438,7 +2438,7 @@ var statusWordOf = (t) => waitsForLead(t) ? "waiting for the lead" : STATUS_WORD
 var waitsForLead = (t) => t.status === "waiting" && !!t.ask?.for_lead;
 var leadWaits = (b) => b.tasks.filter(waitsForLead);
 var STATUS_WORD = { backlog: "backlog", review: "ready for review", waiting: "waiting for you", failed: "failed", doing: "doing", paused: "paused", todo: "to do", done: "done", dropped: "dropped" };
-// engine/core/org-mem.ts
+// src/engine/core/org-mem.ts
 var ORG_MEM_FILE_NAME = "org-mem.md";
 var orgMemFile = (dir) => `${dir}/${ORG_MEM_FILE_NAME}`;
 var ORG_MEM_MAX_LINES = 60;
@@ -2811,7 +2811,7 @@ function orgMemTopicCounts(notes) {
 }
 var orgMemShortDay = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : "—";
 
-// engine/core/commits.ts
+// src/engine/core/commits.ts
 function addCommits(runs, shas) {
   const out = [...runs ?? []];
   const last = out[out.length - 1];
@@ -2917,7 +2917,7 @@ var commitText = (c) => {
   return `${shortSha(c.sha)}${more ? ` (${more})` : ""}`;
 };
 
-// engine/core/phase.ts
+// src/engine/core/phase.ts
 var STEP_STAGE = { prep: "prep", testing: "test", checker: "checker", queue: "queue", merging: "merge" };
 var stageStep = (stage) => stage === "prep" ? "prep" : stage === "test" ? "testing" : stage === "checker" ? "checker" : stage === "queue" ? "queue" : stage === "merge" ? "merging" : "";
 function taskPhase(t, nowMs, _board, o = {}) {
@@ -2946,7 +2946,7 @@ function ownerWait(t) {
   return { waitsFor, approved: files && t.status === "review", ...waitsFor ? { since: t.updated_at } : {} };
 }
 
-// engine/core/lead.ts
+// src/engine/core/lead.ts
 var LEAD_BEAT_MS = 30000;
 var LEAD_STALE_MS = 3 * 60000;
 var leadText = (session, heartbeat, hand = {}) => JSON.stringify({ session, heartbeat, ...hand }) + `
@@ -3119,7 +3119,7 @@ function lastAlive(t, leadBefore, now) {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : now;
 }
 
-// engine/core/agents.ts
+// src/engine/core/agents.ts
 var AGENT_DESCRIPTION_CHARS = 60;
 function agentSafeName(raw) {
   const s = String(raw ?? "").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^[-_]+/, "").slice(0, 64).replace(/-+$/, "");
@@ -3181,7 +3181,7 @@ function onNotReady(misses, max = MAX_NOT_READY) {
   return misses + 1 >= max ? "fail" : "retry";
 }
 
-// engine/core/origin.ts
+// src/engine/core/origin.ts
 var ORIGIN_BY = ["owner", "scout", "worker", "lead"];
 var ORIGIN_HOW = ["split", "follow-up"];
 function makeOrigin(o, now, b) {
@@ -3308,7 +3308,7 @@ function evidenceText(o, h) {
   const parts = [ownerLine, h.last ? `last report: ${h.last.what} at ${utcTime(h.last.at)}` : ""].filter(Boolean);
   return parts.length ? parts.join("; ") : "nothing from the owner, a scout or a worker was seen in this session";
 }
-// engine/core/archive.ts
+// src/engine/core/archive.ts
 var ARCHIVE_EVERY_MS = 60 * 60000;
 var emptyArchive = () => ({ version: 1, tasks: [] });
 var noArchived = () => ({ done: 0, dropped: 0, tries: 0, ms: 0 });
@@ -3400,7 +3400,7 @@ function archivedLine(b, name = DEFAULT_NAME) {
   return `archived: ${[a.done ? `${a.done} done` : "", a.dropped ? `${a.dropped} dropped` : ""].filter(Boolean).join(", ")} (in ${namesFor(name).archiveFile}; /${name}-task T-n still shows one)`;
 }
 
-// engine/core/task.ts
+// src/engine/core/task.ts
 var DETAILS_MAX = 8000;
 function detailsTooLong(length) {
   if (length <= DETAILS_MAX)
@@ -3804,7 +3804,7 @@ The earlier answer (try ${t.attempts})`;
 ${body}` : `${head}${where || " was not saved"}.`;
   return patchTask(b, t.id, { status: "todo", note: `asked more: ${q.slice(0, 280)}`, details: withAsk(t.details.trimEnd(), added), answer: undefined, test_tries: 0, test_output: undefined, merge_main: undefined, timeline: withTimeline(t.timeline, now, ["asked", `try ${t.attempts}: the owner asked more: ${q}`, { try: Number(t.attempts) || 0 }]) }, now);
 }
-// engine/core/path-guard.ts
+// src/engine/core/path-guard.ts
 function editTarget(path) {
   return typeof path === "string" && path.trim() ? path.trim() : undefined;
 }
@@ -3966,7 +3966,7 @@ function guardReason(kind, message) {
   return ellipsis(text, GUARD_REASON_MAX_CHARS);
 }
 var guardFailedText = (name, reason) => `${name} couldn't check this call, so it was refused: ${reason}`;
-// engine/core/git-guard.ts
+// src/engine/core/git-guard.ts
 var GIT_ALL = `add am annotate apply archimport archive backfill bisect blame branch bugreport bundle cat-file check-attr
 check-ignore check-mailmap check-ref-format checkout checkout--worker checkout-index cherry cherry-pick clean
 clone column commit commit-graph commit-tree config count-objects credential credential-cache
@@ -4504,7 +4504,7 @@ var gitAskedText = (what) => `${workerGitWriteText(what)} The owner can allow th
 var gitUnreadableText = (what) => `Refused: ${what}. The guard can't read this command, or its text may change when it runs, so the owner can't allow it. Write the git command plainly (one command, no $, backquotes or very long scripts) and try again.`;
 var GIT_PENDING_TEXT = "Refused: this question was not sent, because your refused git command is already with the owner as a request, and the task waits on that first. Stop now and hand back: say in your report that you wait for the git request, and put this question there too; a new try can ask it once the owner answers.";
 var scoutGitWriteText = (what) => `Refused: ${what} may change the repository, and a scout may only read with git (diff, log, show, status, blame, grep, rev-parse, ls-files, branch --list, tag --list). You run in the owner's own folder: don't commit, push, merge, reset, switch branches, stash or move any branch or tag. Report what you find instead. ${PLAIN_TEXT} Any other git command (an alias too) is refused.`;
-// engine/core/git-setup.ts
+// src/engine/core/git-setup.ts
 function startBranch(current, originHead, branches) {
   const cur = String(current ?? "").trim();
   if (cur)
@@ -4670,7 +4670,7 @@ function setupDoneText(o) {
   return `Git is set up: ${steps.join(", ")}. Work merges into ${o.branch}; nothing was pushed and no remote was added.${warn}`;
 }
 
-// engine/core/review.ts
+// src/engine/core/review.ts
 var secretFiles = (files) => files.filter(isSecretName);
 var nameList = (files) => `${files.slice(0, 10).map(shownPath).join(", ")}${files.length > 10 ? `, and ${files.length - 10} more` : ""}`;
 var secretsLeftText = (files, where = "still in the task's folder") => `left out ${nameList(files)}: the name looks like a secret, so it was not committed or merged (${shownPath(where)})`;
@@ -4929,7 +4929,7 @@ ${cas.stdout}`)?.[1];
   const after = back.exitCode === 0 ? `${o.target} is back where it was and your files are unchanged` : `and putting ${o.target} back failed too (${gitError(back)}); run "git reset --soft ${o.from.slice(0, 12)}" on ${o.target} to undo it`;
   return { ok: false, reason: "notmerged", detail: `not merged: your files on ${o.target} could not be updated (${gitError(rt)}); ${after}. Fix that, then ${thenDo(action, o.id)}` };
 }
-// engine/core/width.ts
+// src/engine/core/width.ts
 var chars = (s) => {
   const Seg = Intl.Segmenter;
   return Seg ? Array.from(new Seg(undefined, { granularity: "grapheme" }).segment(s), (x) => x.segment) : Array.from(s);
@@ -4988,7 +4988,7 @@ function wrapLine(l, width = STATS_WIDTH) {
   return [...out, rest];
 }
 
-// engine/core/setting-notes.ts
+// src/engine/core/setting-notes.ts
 var UNIT = { test_minutes: " minutes", max_minutes: " minutes", archive_days: " days" };
 function settingAbout(name) {
   const x = settingInfo(name);
@@ -5041,7 +5041,7 @@ function settingWords(name, raw = false) {
   return [settingAbout(name), ...notes].join(" · ");
 }
 
-// engine/core/test-timeout.ts
+// src/engine/core/test-timeout.ts
 function ranOutOfTime(r, thrown) {
   if (thrown !== undefined)
     return /\bstill running after \d+\s*ms\b|\btimed out after \d+\s*ms\b/i.test(thrown);
@@ -5054,7 +5054,7 @@ var timedOutHead = (cmd, min) => `$ ${cmd} (ran out of time after ${min} min; ${
 var timedOutRetryNote = (min, n, max) => `tests ran out of time after ${min} min; a new try will look at them (${n} of ${max}); ${RAISE_TEST_MINUTES}`;
 var MAX_TEST_MINUTES = 120;
 
-// engine/core/on-off.ts
+// src/engine/core/on-off.ts
 var openOnStart = (b) => b.open_on_start !== false;
 var bestNotify = (can) => can.sound ? "sound 2" : can.voice ? "voice" : "off";
 var notifyOf = (b, can) => isNotify(b.notify) ? b.notify : can ? bestNotify(can) : "sound 2";
@@ -5126,7 +5126,7 @@ function spokenLine(items) {
   return [spokenDone(done), spokenNeedsYou(needs), bare].filter(Boolean).join(". ");
 }
 
-// engine/core/settings.ts
+// src/engine/core/settings.ts
 var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "container", "mode", "enabled"];
 var containerValue = (v) => ["off", "none"].includes(v.trim().toLowerCase()) ? "" : v.trim();
 var containerRefusal = (v) => typeof v === "string" && !/\s/.test(v.trim()) && !v.trim().startsWith("-") ? "" : `container must be a container image name, or "off" (got ${JSON.stringify(v)})`;
@@ -5407,7 +5407,7 @@ function newestFirst(x, y) {
   return (y.created_at || "").localeCompare(x.created_at || "") || idNumber(y.id, 0) - idNumber(x.id, 0);
 }
 
-// engine/core/commands.ts
+// src/engine/core/commands.ts
 var SCOUT_EDIT_FIELDS = ["every", "cron", "agents", "model", "prompt", "findings", "projects"];
 var NEW_SCOUT_EVERY = 60;
 var DEF_ACTIONS = ["on", "off", "reset", "remove"];
@@ -5594,7 +5594,7 @@ function needsYouFirst(tasks) {
   };
   return tasks.map((t, i) => [t, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([t]) => t);
 }
-// engine/core/test-output.ts
+// src/engine/core/test-output.ts
 var retryOrFail = (tries, max) => (tries ?? 0) < max ? "retry" : "fail";
 var TEST_OUTPUT_CHARS = 3000;
 function onTestFail(t, max = DEFAULT_AUTO_RETRIES) {
@@ -5696,7 +5696,7 @@ function testTail(output, n = TEST_OUTPUT_CHARS) {
   return [...first.startsWith("$ ") ? [first] : [], failedTestsHead(blocks.length), ...kept, end].join(`
 `);
 }
-// engine/core/days.ts
+// src/engine/core/days.ts
 function dayOf(ms, offsetMin) {
   if (!Number.isFinite(ms))
     return "";
@@ -5739,42 +5739,42 @@ function boardSections(tasks, nowMs, offsetMin) {
   const days = [...byDay.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([day, ts]) => ({ day, label: dayLabel(day, today), done: ts.filter((t) => t.status === "done").length, dropped: ts.filter((t) => t.status === "dropped").length, tasks: ts }));
   return { open, backlog, today: closed.filter((t) => !isOld(t)), days };
 }
-// kinds/change.ts
+// src/kinds/change.ts
 var change_default2 = `---
 description: a general coding task (code, tests, config) when no other task type fits (the default)
 ---
 The worker changes project files, which are committed, tested and merged.
 `;
 
-// kinds/bug.ts
+// src/kinds/bug.ts
 var bug_default = `---
 description: something that works wrongly
 ---
 The worker finds why it goes wrong and fixes it, with a test that fails before the fix and passes after.
 `;
 
-// kinds/feature.ts
+// src/kinds/feature.ts
 var feature_default = `---
 description: new behavior for the owner
 ---
 The worker adds the new behavior, with tests that show it works.
 `;
 
-// kinds/refactor.ts
+// src/kinds/refactor.ts
 var refactor_default = `---
 description: cleaning up code without changing what it does
 ---
 The worker changes how the code is written, not what it does; the tests that pass before still pass after.
 `;
 
-// kinds/docs.ts
+// src/kinds/docs.ts
 var docs_default = `---
 description: documentation only
 ---
 The worker changes documentation only (README, docs/, comments), not code.
 `;
 
-// kinds/investigation.ts
+// src/kinds/investigation.ts
 var investigation_default2 = `---
 description: find an answer and hand it back; nothing is merged
 workflow: investigation
@@ -5782,7 +5782,7 @@ workflow: investigation
 The worker finds the answer and hands it back in full; nothing is committed, tested or merged.
 `;
 
-// kinds/errand.ts
+// src/kinds/errand.ts
 var errand_default = `---
 description: work outside the project or with nothing to merge (make or tidy files elsewhere such as ~/Desktop, gather, write, run something); ends done with a report
 workflow: errand
@@ -5790,10 +5790,10 @@ workflow: errand
 This is an errand, not an investigation: do the work the task asks for (for example tidy a folder outside the project, gather files, write something outside the project), then hand back a short report of what you did and where (paths, results). You may write outside the project where the task says (for example a folder on ~/Desktop). You may use git and gh freely (clone, fetch, pull, push a feature branch, tag), but never push to main or master, never force a push, and never change the project's own folder or its .symcc/ folder. Changes inside your project copy are thrown away; nothing is committed, tested or merged. The task ends done on its own with your report kept.
 `;
 
-// kinds/index.ts
+// src/kinds/index.ts
 var BUILT_IN_KIND_TEXTS = { change: change_default2, bug: bug_default, feature: feature_default, refactor: refactor_default, docs: docs_default, investigation: investigation_default2, errand: errand_default };
 
-// engine/core/kinds.ts
+// src/engine/core/kinds.ts
 var BUILT_IN_KINDS = [DEFAULT_KIND, "bug", "feature", "refactor", "docs", INVESTIGATION, ERRAND];
 function readKind(name, text) {
   const n = name.trim().toLowerCase();
@@ -5934,7 +5934,7 @@ var NEW_KIND_TEMPLATE = {
   body: "What the worker does for this task type."
 };
 
-// engine/core/plan.ts
+// src/engine/core/plan.ts
 var emptyPlan = () => ({ on: null, added: [] });
 var PLAN_NOTE = "plan mode: nothing starts";
 var inPlan = (p) => p.on === true;
@@ -5945,7 +5945,7 @@ function planAdded(p, id) {
 var planAddText = (id, title) => `plan mode: ${id} ${title} added to the backlog; nothing starts`;
 var planScoutText = (scout) => `plan mode: nothing starts, so scout ${scout} waits; leave plan mode first`;
 
-// engine/core/cron.ts
+// src/engine/core/cron.ts
 var MONTHS2 = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 var DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 var DAY_NAMES = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
@@ -6074,7 +6074,7 @@ function cronWords(c) {
   return plain;
 }
 
-// engine/core/scouts.ts
+// src/engine/core/scouts.ts
 var SCOUT_BOARD_TOOLS = ["board", "stats"];
 var SCOUT_LIST_TOOL = "scouts";
 var scoutsAction = (input) => typeof input.action === "string" && input.action.trim() ? input.action.trim().toLowerCase() : "list";
@@ -6541,7 +6541,7 @@ function scoutRunLine(r, tasks, nowMs) {
   return `${when2} · ${scoutOutcomeText(r.outcome)} · ${n} · ${made}`;
 }
 
-// engine/core/checker.ts
+// src/engine/core/checker.ts
 var checkerOn = (b) => b?.checker === true;
 var AGENT_DIRS = new Set([
   "roles",
@@ -6747,7 +6747,7 @@ function parseCheckerAnswer(answer) {
   return picks.size === 1 ? [...picks][0] : undefined;
 }
 
-// engine/core/reports.ts
+// src/engine/core/reports.ts
 var REPORT_MAX_CHARS = 50000;
 var REPORT_PREVIEW_LINES = 40;
 var reportFile = (dir, id, attempt) => `${dir}/reports/${id}-try-${attempt}.md`;
@@ -6839,7 +6839,7 @@ function reportBlock(report) {
   }
 }
 
-// engine/core/failure.ts
+// src/engine/core/failure.ts
 function failedHow(t) {
   const note = (t.note ?? "").trim();
   const last = t.runs?.[t.runs.length - 1];
@@ -7069,7 +7069,7 @@ function whyFailed(t) {
   }
 }
 
-// engine/core/run-tests.ts
+// src/engine/core/run-tests.ts
 function testsOf(r) {
   const x = r?.tests;
   if (!x || typeof x !== "object")
@@ -7116,7 +7116,7 @@ function withRunTests(runs, tests) {
   return [...runs.slice(0, -1), { ...runs.at(-1), tests }];
 }
 
-// engine/core/search.ts
+// src/engine/core/search.ts
 var BOARD_STATUSES = ["todo", "doing", "review", "waiting", "failed", "paused", "done", "dropped", "backlog"];
 var searchId = (v) => {
   const m = /^(?:t-?)?(\d+)$/.exec(v);
@@ -7278,7 +7278,7 @@ function waitOrder(tasks, tie) {
   return [...out, ...left];
 }
 
-// engine/core/health.ts
+// src/engine/core/health.ts
 var STARVE_AFTER_CHANGES = 3;
 var STARVE_MS = 2 * 60 * 60000;
 var STARVE_NEWER = 2;
@@ -7466,7 +7466,7 @@ function healthText(found) {
 `);
 }
 
-// engine/core/run-now.ts
+// src/engine/core/run-now.ts
 var canRunNow = (t) => t.status === "todo";
 var stateWord = (s) => s === "doing" ? "running" : STATUS_WORD[s];
 function runNowWaits(b, t) {
@@ -7494,7 +7494,7 @@ function runNowLine(o) {
 var runNowRefusal = (t) => t.status === "doing" ? `${t.id} is already running` : `${t.id} is ${STATUS_WORD[t.status]}; Run now is only for a task that is to do; retry it or move it to to do first`;
 var runNowPlanText = (id) => `${id} didn't start: plan mode: nothing starts; run it when plan mode ends`;
 
-// engine/core/details.ts
+// src/engine/core/details.ts
 var STATE_LABEL = "Now";
 var stateLabelLower = () => STATE_LABEL.toLowerCase();
 var STATUS_MARK = { backlog: "◇", review: "◆", waiting: "?", failed: "✗", doing: "▶", paused: "‖", todo: "○", done: "✓", dropped: "–" };
@@ -7514,7 +7514,7 @@ function doneHeading(status) {
 }
 var DETAIL_LABEL_WIDTH = "Research: ".length;
 
-// engine/core/panel.ts
+// src/engine/core/panel.ts
 var HEADER_PAGES = new Set(["tasks", "live", "scouts", "settings", "roles", "kinds", "testsets"]);
 var SECTION_LABEL = { needsYou: "NEEDS YOU" };
 function nextScoutText(scouts, nowMs) {
@@ -7618,7 +7618,7 @@ function panelSections(tasks, nowMs, offsetMin) {
     dropped: tasks.filter((t) => t.status === "dropped").sort(finishedFirst)
   };
 }
-// engine/core/task-actions.ts
+// src/engine/core/task-actions.ts
 var asksOwner = (t) => asksMoreTime(t) || t.status === "waiting" && !fileWaitText(t);
 function taskAsks(t, maxMinutes) {
   if (!asksOwner(t))
@@ -7661,7 +7661,7 @@ function answerChoices(allow, options) {
     return [...options.slice(0, 8), "Answer…"];
   return [];
 }
-// engine/core/driver-notice.ts
+// src/engine/core/driver-notice.ts
 function agoShort(ms) {
   const s = Math.floor(Math.max(0, ms) / 1000);
   if (s < 5)
@@ -7715,7 +7715,7 @@ function fitForm(forms, width = Infinity, before = "") {
 }
 var noticeText = formText;
 
-// engine/core/board-parts.ts
+// src/engine/core/board-parts.ts
 var PARTS_DIR = "tasks";
 var PARTS_PER_FILE = 50;
 var STUB_KEYS = ["id", "title", "status", "priority", "after", "kind", "role", "project", "attempts", "branch", "merge_into", "merged", "size", "created_at", "updated_at"];
@@ -7851,7 +7851,7 @@ var mbText = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 var sizeWarnText = (file, bytes) => bytes > READ_LIMIT_BYTES ? `${file} is ${mbText(bytes)}, over the 4 MB limit on reading or writing one file, so symcc can't read it` : `${file} is ${mbText(bytes)}, close to the 4 MB limit on reading or writing one file; past it symcc can't read it`;
 var shortSizeWarns = (text) => text.replace(/(\S+) is ([\d.]+ MB), over the 4 MB limit on (?:reading or writing|reading|writing) one file, so symcc can't (read|write) it(?:; nothing that needs it works until it is smaller)?/g, (_m, file, mb, doing) => `${file.split("/").pop()} ${mb}: too big, can't ${doing} it`).replace(/(\S+) is ([\d.]+ MB), close to the 4 MB limit on reading or writing one file; past it symcc can't read it/g, "$1 $2, near the 4 MB limit");
 var tooBigText = (file, bytes, doing = "read") => `${file} is ${mbText(bytes)}, over the 4 MB limit on ${doing === "read" ? "reading" : "writing"} one file, so symcc can't ${doing} it; nothing that needs it works until it is smaller`;
-// engine/core/lead-usage.ts
+// src/engine/core/lead-usage.ts
 var KEEP_SESSIONS = 1000;
 function parseLeadUsage(text) {
   const raw = jsonObj(text);
@@ -7917,7 +7917,7 @@ function leadDayTotals(days, s) {
   return out;
 }
 
-// engine/core/scout-usage.ts
+// src/engine/core/scout-usage.ts
 var num2 = (x) => typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : 0;
 var figs = (v) => {
   if (!isObj(v))
@@ -7986,7 +7986,7 @@ function scoutTotals(usage, s) {
   return out;
 }
 
-// engine/core/stats.ts
+// src/engine/core/stats.ts
 var statsUsage = (name = DEFAULT_NAME) => `Use: /${name}-stats, /${name}-stats 7d (the last 7 days) or /${name}-stats T-100..T-130 (an id range); add "full" for every detail, e.g. /${name}-stats full 7d, or "inside" to count only the work inside the days, e.g. /${name}-stats 7d inside`;
 function parseStatsRange(args, name = DEFAULT_NAME) {
   const s = String(args ?? "").trim();
@@ -8527,7 +8527,7 @@ function teamData(team, span, workers, merged) {
   return { lead, ...lead ? {} : { leadProblem: team.leadProblem ?? "no session logs" }, ...team.leadUnread ? { leadUnread: team.leadUnread } : {}, workers, scouts: sc, total: sumTokens([lead?.tokens, workers.tokens, sc.tokens]), merged, ...team.sessionUsd !== undefined ? { sessionUsd: team.sessionUsd } : {} };
 }
 
-// engine/core/live-seg.ts
+// src/engine/core/live-seg.ts
 function marksOf(t) {
   const timeline = Array.isArray(t.timeline) ? t.timeline : [];
   return timeline.length > 0 ? timeline : viewMarks(t) ?? timeline;
@@ -8574,7 +8574,7 @@ var ms = (iso) => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-// engine/core/live.ts
+// src/engine/core/live.ts
 var LIVE_STATIONS = ["work", "check", "queue", "tests", "you", "done"];
 var LIVE_AGENT_MARK = "✧";
 var LIVE_LEGEND = `${LIVE_AGENT_MARK} = an agent works here (needs an agent slot) · ${TOKEN_SIGN} = tokens`;
@@ -9098,7 +9098,7 @@ function trainLine(x, depth, width) {
   return [{ text: fitText(lead + x.id, width), tone: "dim" }];
 }
 
-// engine/core/live-today.ts
+// src/engine/core/live-today.ts
 var DAY_MS = 86400000;
 function spanOf(range, nowMs, offsetMin) {
   const today = dayOf(nowMs, offsetMin);
@@ -9469,7 +9469,7 @@ function liveTodayLines(v, nowMs, width, offsetMin = localOffset(nowMs), range =
   return [...first, ...todayMoreLines(more, width), ...past.length ? [[]] : [], ...past];
 }
 
-// engine/core/logo.ts
+// src/engine/core/logo.ts
 var LOGO_FRAME_MS = 250;
 var SWAY_EVERY_MS = 5 * 60000;
 var LOGO_AREA = 7;
@@ -9551,7 +9551,7 @@ function pickMove(before, after, isNothing2) {
   return null;
 }
 
-// engine/core/chat-text.ts
+// src/engine/core/chat-text.ts
 var CHAT_MAX = 3500;
 var TITLE_MAX = 70;
 var PART_MAX = 600;
@@ -9698,7 +9698,7 @@ function chatTaskText(t, report, nowMs, page = 1) {
 `), `say 'more ${t.id}'`, page);
 }
 
-// engine/core/banner.ts
+// src/engine/core/banner.ts
 function folderName(path) {
   return path.replace(/\/+$/, "").split("/").pop() ?? "";
 }
@@ -9872,7 +9872,7 @@ function boardText(b, nowMs, where, name = DEFAULT_NAME, offsetMin = localOffset
   return [...top, head, ...asks, ...body, ...gone ? [gone] : []].join(`
 `);
 }
-// engine/core/stats-text.ts
+// src/engine/core/stats-text.ts
 var row = (label, text, w = 12) => `  ${label.padEnd(w)} ${text}`;
 var barRow = (label, w, value, max, total, rest = "") => `  ${label.padEnd(w)} ${bar(value, max).padEnd(BAR_WIDTH)} ${String(value).padStart(4)}${total === null ? "" : ` ${pctText(value, total).padStart(4)}`}${rest ? `  ${rest}` : ""}`;
 var kindsRow = (t, w = 12) => tokenCount(t) ? [row("", fmtTokenKinds(t), w)] : [];
@@ -10070,7 +10070,7 @@ function teamDataLines(d, name = DEFAULT_NAME, full = false) {
   out.push(row("dollars", `not shown: ${name} doesn't know the model prices${d.sessionUsd !== undefined ? ` (this session so far, as /cost says: ${fmtCost(d.sessionUsd)}, all of it, not split by range)` : ""}`));
   return out;
 }
-// engine/core/live-orgmem.ts
+// src/engine/core/live-orgmem.ts
 var ORG_MEM_GRID_MAX = 4;
 var GRID_LEAD = "  ";
 var GRID_GAP = "    ";
@@ -10155,7 +10155,7 @@ function liveOrgMem(notes, width) {
     grid: topicGrid(orgMemTopicCounts(notes), w)
   };
 }
-// engine/core/live-branches.ts
+// src/engine/core/live-branches.ts
 var BRANCH_STATUSES = ["doing", "review", "waiting", "failed", "paused"];
 var BRANCH_COMMITS = 7;
 var BRANCH_ROWS_MAX = 8;
@@ -10307,13 +10307,13 @@ function branchBlock(view, facts, nowMs, width, project) {
     rows.push({ kind: "more", col: 0, lines: [], tee: false, segs: [{ text: fitText(`${" ".repeat(indent)}+${hidden} more`, w), tone: "dim" }], label: [{ text: `+${hidden} more`, tone: "dim" }] });
   return { head, main, name, commits: shown, step, indent, right: right.trim(), rows };
 }
-// engine/core/test-sets-page.ts
+// src/engine/core/test-sets-page.ts
 var TEST_SET_FIELD_HELP = {
   name: "a short name for the set",
   when: `file patterns like a task's files, comma-separated: a folder ("site/"), a file ("README.md") or a glob ("src/**/*.ts"); empty: always`,
   commands: `shell commands, one per line or comma-separated, up to ${MAX_TEST_COMMANDS}`
 };
-// engine/core/process-shared.ts
+// src/engine/core/process-shared.ts
 function processShared(key, isIt, make) {
   const g = globalThis;
   if (!isIt(g[key]))
@@ -10323,7 +10323,7 @@ function processShared(key, isIt, make) {
 var isSet = (x) => x instanceof Set;
 var isMap = (x) => x instanceof Map;
 
-// engine/host.ts
+// src/engine/host.ts
 var ENDED_STATUSES = ["completed", "failed", "killed"];
 function agentState(a) {
   return { ...a, worker: a.kind === "worker", alive: !ENDED_STATUSES.includes(a.status) };
@@ -10448,7 +10448,7 @@ function withWindowsTools(run, platform = nodePlatform(), now = () => Date.now()
   };
 }
 
-// engine/app/state.ts
+// src/engine/app/state.ts
 var noPanel = {
   readOpened: async () => "",
   updateOpened: async () => {
@@ -10689,7 +10689,7 @@ var hasWorker = (id) => [...workers.values()].some((w) => w.task === id);
 var busyHere = (id) => starting.has(id) || finishing.has(id) || approving.has(id) || hasWorker(id);
 var tmpWarned = new Set;
 
-// engine/core/dam.ts
+// src/engine/core/dam.ts
 var DAM_ENV = "PLATFORM_HARNESS";
 var DAM_ENV_VALUE = "claude-code";
 var isDamValue = (value) => (value ?? "").trim() === DAM_ENV_VALUE;
@@ -10707,7 +10707,7 @@ var damGuideCore = (name = DEFAULT_NAME) => [
 `);
 var notDrivingText = (name = DEFAULT_NAME) => `This window does not drive the board, but you still add, change, drop, approve and answer tasks here as usual; the window that drives runs the workers, scouts and merges. Mention /${name}-drive only when the owner wants this window to run the work itself.`;
 
-// engine/app/events.ts
+// src/engine/app/events.ts
 var EVENTS_MAX_BYTES = 512 * 1024;
 var eventsFile = () => `${S.root}/${S.N.dir}/events.jsonl`;
 var eventsArchiveFile = (d = new Date) => `${S.root}/${S.N.dir}/events-archive-${d.toISOString().replace(/[:.]/g, "-")}.jsonl`;
@@ -10760,7 +10760,7 @@ async function emitTaskEvents(host, events) {
   }
 }
 
-// engine/app/lead-news.ts
+// src/engine/app/lead-news.ts
 var LEAD_NEWS_MAX_BYTES = 512 * 1024;
 var leadNewsFile = () => `${S.root}/${S.N.dir}/lead-news.jsonl`;
 var archiveFile = (d = new Date) => `${S.root}/${S.N.dir}/lead-news-archive-${d.toISOString().replace(/[:.]/g, "-")}.jsonl`;
@@ -10813,7 +10813,7 @@ function publishNews(update, host = lastHost) {
   pending2 = run;
 }
 
-// engine/app/tell.ts
+// src/engine/app/tell.ts
 var START_LINE_END = " Nothing to do for it.";
 var MEANWHILE_SHOWN = 10;
 function meanwhileText(lines) {
@@ -10927,7 +10927,7 @@ function meanwhileForPrompt() {
 (Happened since your last message; take it into account.)`, back };
 }
 
-// engine/app/health.ts
+// src/engine/app/health.ts
 var toldFile = () => path(`${S.N.dir}/health-told.json`);
 async function checkHealth($, b, nowMs = Date.now()) {
   if (!S.driving || !onHere(b))
@@ -10966,7 +10966,7 @@ ${waits.map((t) => `- ${leadWaitWhat(t)}. Consider: ${leadWaitConsider(t)}.`).jo
 `)}`);
 }
 
-// engine/app/starts.ts
+// src/engine/app/starts.ts
 class StartCancelled extends Error {
   cancelled = true;
   constructor(why = "it was stopped before it started") {
@@ -11073,7 +11073,7 @@ async function startNow(host, w) {
 var STARTING_NOTE = "worker starting";
 var claimNote = (host) => host.features.startQueue ? QUEUED_NOTE : STARTING_NOTE;
 
-// engine/core/old-data.ts
+// src/engine/core/old-data.ts
 var has = (t, k) => {
   const v = t[k];
   return v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0);
@@ -11778,7 +11778,7 @@ function oldDataRows(i) {
   return rows.filter((r) => r.n > 0);
 }
 
-// engine/core/doctor.ts
+// src/engine/core/doctor.ts
 var BACKUP_MARK = ".before-migrate-";
 var branchId = (taskId) => `b-${taskId}`;
 var folderId = (taskId) => `w-${taskId}`;
@@ -11886,7 +11886,7 @@ var mergeRunsText = (name, id) => `${name} doctor doesn't fix anything while a m
 var pruneLines = (out) => out.split(`
 `).map((l) => l.trim()).filter((l) => /^Removing /.test(l));
 
-// engine/core/board-name.ts
+// src/engine/core/board-name.ts
 var ADJECTIVES = [
   "able",
   "bold",
@@ -12103,7 +12103,7 @@ async function pickBoardName(taken, random = Math.random) {
   return name;
 }
 
-// engine/app/def-files.ts
+// src/engine/app/def-files.ts
 var defGitWarned = false;
 async function defFiles(host, k, dir, shown, broken) {
   if (!await host.fs.exists(dir).catch(() => false))
@@ -12267,7 +12267,7 @@ async function manageText(host, k, a) {
   return err || await done(`saved ${noun} ${name} (${file})${copied}`, "edit");
 }
 
-// engine/app/roles.ts
+// src/engine/app/roles.ts
 var codeOf = (v) => v === false || /^(false|no)$/i.test(String(v ?? "").trim()) ? false : v === true || /^(true|yes)$/i.test(String(v ?? "").trim()) ? true : undefined;
 var listOf = (v) => Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : typeof v === "string" ? v.split(",").map((x) => x.trim()).filter(Boolean) : undefined;
 var ROLES = {
@@ -12282,12 +12282,12 @@ var ROLES = {
   get fixHint() {
     return `(front matter with a description; a name of letters, digits, - and _; tools only from ${ROLE_TOOL_WORDS.join(", ")}).`;
   },
-  builtIn: "roles",
+  builtIn: "src/roles",
   merge: mergeRoles,
   get: () => S.roles,
   set: (all) => void (S.roles = all),
   newName: (asked) => asked,
-  builtInFile: (name) => `roles/${name}.md (in the plugin)`,
+  builtInFile: (name) => `src/roles/${name}.md (in the plugin)`,
   listText: leadRolesText,
   brokenLine: leadBrokenLine,
   oneText: leadRoleText,
@@ -12353,7 +12353,7 @@ function resetRoleView() {
   roleView.prompt = "";
 }
 
-// engine/process/claude-runner.ts
+// src/engine/process/claude-runner.ts
 function editRule(file) {
   const abs = file.startsWith("/");
   const f = abs ? file.replace(/^\/+/, "/") : file.replace(/^\.\//, "");
@@ -12451,7 +12451,7 @@ function claudeRunner(sys, o = {}) {
   };
 }
 
-// engine/process/container-runner.ts
+// src/engine/process/container-runner.ts
 var CONTAINER_LABEL = "symcc.root";
 var SESSION_LABEL = "symcc.session";
 var CONTAINER_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"];
@@ -12630,7 +12630,7 @@ Note: these named paths are not available in your container (a folder that holds
   };
 }
 
-// engine/app/slow-log.ts
+// src/engine/app/slow-log.ts
 var SLOW_MS = 200;
 var LAG_BEAT_MS = 250;
 var LAG_LATE_MS = 1000;
@@ -12689,7 +12689,7 @@ function startLagTimer(host) {
   });
 }
 
-// engine/app/merge-line.ts
+// src/engine/app/merge-line.ts
 var MERGE_LINE_POLL_MS = 2000;
 var REDATE_MS = 60000;
 var local = [];
@@ -12860,7 +12860,7 @@ async function inMergeLine($, task2, run, o = {}) {
   }
 }
 
-// engine/core/evidence.ts
+// src/engine/core/evidence.ts
 var REASON_MAX = 120;
 var WHAT_MAX = 60;
 var FILES_MAX = 20;
@@ -12894,7 +12894,7 @@ function problemCount(report) {
 }
 var cleanFiles2 = (files) => files.slice(0, FILES_MAX).map((f) => cleanBit(f, WHAT_MAX * 2));
 
-// engine/app/evidence.ts
+// src/engine/app/evidence.ts
 var pending3 = Promise.resolve();
 var evidenceFile = () => `${S.root}/${S.N.dir}/evidence.jsonl`;
 var EVIDENCE_MAX_BYTES = 2 * 1024 * 1024;
@@ -12944,7 +12944,7 @@ function logQueue(host, task2, n, r) {
   });
 }
 
-// engine/core/passed-trees.ts
+// src/engine/core/passed-trees.ts
 var PASSED_TREES_FILE = "passed-trees.json";
 var PASSED_TREES_MAX = 200;
 var isTreeId = (s) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(s);
@@ -12973,7 +12973,7 @@ var passedTreesText = (list) => JSON.stringify({ passed: list }) + `
 `;
 var testsSkippedText = (tree) => `tests: this exact code already passed (tree ${tree.slice(0, 7)}); not run again`;
 
-// engine/app/review.ts
+// src/engine/app/review.ts
 var AGAIN_MAX = 2;
 var MOVED_AGAIN = "main moved by hand; testing again";
 var RELOAD_AGAIN = "tests cut off by a reload; testing again";
@@ -13483,7 +13483,7 @@ async function recordCommits($, id, made, merged, size) {
   }
 }
 
-// engine/app/prompt-values.ts
+// src/engine/app/prompt-values.ts
 var sharedValues = (t, dir) => ({
   name: S.N.name,
   task_id: t.id,
@@ -13533,7 +13533,7 @@ var changeValues = (t, b, dir) => ({
   test_command: workerTestText(S.N.name, testSetsOf(b, t))
 });
 
-// engine/app/org-mem.ts
+// src/engine/app/org-mem.ts
 async function readGuide(host) {
   try {
     return await host.fs.read(path(orgMemFile(S.N.dir)));
@@ -13706,7 +13706,7 @@ async function deleteOrgMem(host, n, expect, key) {
   }).catch((err) => ({ ok: false, text: `Couldn't delete note ${n}: ${err?.message ?? err}` }));
 }
 
-// engine/app/debrief.ts
+// src/engine/app/debrief.ts
 var debriefs = new Map;
 var learnedAsk = (host) => host.agents.followUp ? "" : LEARNED_ASK;
 function startDebrief(host, agentId, task2, attempts, report = "") {
@@ -13786,7 +13786,7 @@ async function applyDebrief(host, agentId, d, run) {
     tellLead(host, suggestedText(d.task, late, toolName("orgmem")));
 }
 
-// engine/app/checker.ts
+// src/engine/app/checker.ts
 var STOPPED_AGAIN = "it was stopped; a new checker starts";
 var checkerName = (name, id) => agentSafeName(`${name}-${id}-checker`);
 async function runChecker($, t, b, dir, stop = () => {
@@ -14050,7 +14050,7 @@ async function haltCheckersOf($, why, which) {
   }
 }
 
-// engine/app/voice.ts
+// src/engine/app/voice.ts
 var WIN_TEXT_VAR = "SYMCC_NOTIFY_TEXT";
 var PS = ["powershell", "-NoProfile", "-NonInteractive", "-Command"];
 var WIN_SPEAK = `Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak($env:${WIN_TEXT_VAR})`;
@@ -14306,7 +14306,7 @@ async function playSample(host, set) {
   return null;
 }
 
-// engine/app/project-root.ts
+// src/engine/app/project-root.ts
 async function mainRoot(host, dir) {
   if (!dir)
     return "";
@@ -14409,7 +14409,7 @@ async function projectRoot(host, dir) {
   return own;
 }
 
-// engine/app/questions.ts
+// src/engine/app/questions.ts
 var REST_ON_BOARD = "the rest on the board";
 var popup = () => S.chat ? "" : S.W.askPopup;
 var FORM_TOOL = "question";
@@ -14472,7 +14472,7 @@ function boardAnswered(id, answer, tell = () => {}) {
 }
 var BOARD_ANSWER_MS = 10 * 60 * 1000;
 
-// engine/app/limits.ts
+// src/engine/app/limits.ts
 async function stoppedBySymcc(host, agentId, end2) {
   if (end2.reason !== "error" && end2.reason !== "aborted")
     return false;
@@ -14614,7 +14614,7 @@ function sameTry(cur, was, agentId) {
   return cur.status === "doing" && workerIdOf(cur) === workerIdOf(was) && (agentId === undefined || (workerIdOf(cur) ?? agentId) === agentId) && (cur.runs?.length ?? 0) === (was.runs?.length ?? 0) && cur.runs?.[cur.runs.length - 1]?.started === was.runs?.[was.runs.length - 1]?.started;
 }
 
-// engine/app/finish.ts
+// src/engine/app/finish.ts
 async function waitIfBranchGone(host, b, t, when2) {
   if (projectGone(t))
     return false;
@@ -15203,7 +15203,7 @@ async function endInvestigation(host, t, keepNote, handBackFrom) {
   return `${t.id} done: the answer was read; nothing was merged. Added ${added.id} "${added.title}": it writes ${added.files[0]} from the answer and merges as usual${kept ? `.${kept}` : ""}`;
 }
 
-// engine/app/worktree.ts
+// src/engine/app/worktree.ts
 var PLAIN_MARKER = ".symcc-plain";
 var madeAsPlain = async ($, dir) => !await $.fs.exists(`${dir}/.git`) && await $.fs.exists(`${dir}/${PLAIN_MARKER}`);
 var unmarkedText = (id) => `${id}'s folder has no .git and wasn't made as a plain folder; left as it is`;
@@ -15554,7 +15554,7 @@ async function cleanupMerged($, b) {
   }
 }
 
-// engine/app/kinds.ts
+// src/engine/app/kinds.ts
 var workflowArg = (a) => {
   if (a.workflow === undefined || a.workflow === "")
     return;
@@ -15574,7 +15574,7 @@ var KINDS = {
   get: () => S.kinds,
   set: (all) => void (S.kinds = all),
   newName: (asked) => asked.toLowerCase(),
-  builtInFile: (name) => `kinds/${name}.ts (in the plugin)`,
+  builtInFile: (name) => `src/kinds/${name}.ts (in the plugin)`,
   listText: leadKindsText,
   brokenLine: leadBrokenKindLine,
   oneText: leadKindText,
@@ -15620,7 +15620,7 @@ function resetKindView() {
   kindView.naming = null;
 }
 
-// engine/app/cleanup.ts
+// src/engine/app/cleanup.ts
 var LIVE = new Set(["pending", "running", "waiting"]);
 async function stopOrphans(host, leadNow) {
   const leftovers = await host.agents.stopLeftovers?.().catch(() => []) ?? [];
@@ -15842,7 +15842,7 @@ async function stuckTry(host, id, t, label, minutes) {
   tellLead(host, next.status === "failed" ? `✗ ${id} "${next.title}" failed: its worker was stuck on one tool call for ${Math.round(minutes)} minutes (likely an approval prompt nobody saw): ${label.slice(0, 80)}. It has no automatic retries left; its folder and branch are kept. ${S.N.name} retry ${id} starts again.` : `${id} "${next.title}": its worker was stuck on one tool call for ${Math.round(minutes)} minutes (likely an approval prompt nobody saw): ${label.slice(0, 80)}. I stopped it; a new try starts on its own (${next.test_tries ?? 1} of ${retries}). Nothing to do.`);
 }
 
-// engine/app/workers.ts
+// src/engine/app/workers.ts
 var WORKER_PROMPT = (t, b, dir, role, guide = "", learned = "", commits2 = [], since = null) => {
   const kind = workPromptOf(workflowOf(t)) === "investigation" ? "investigation" : "change";
   const values = { ...kind === "investigation" ? investigationValues(t, dir) : changeValues(t, b, dir), learned };
@@ -16424,7 +16424,7 @@ function unclaimQueued(b, me, live2, at2, keep = []) {
   return { ...b, tasks: b.tasks.map((t) => queuedNeverStarted(t) && ownedHere(t, me, live2) && !keep.includes(t.id) ? unclaimed(t, at2) : t) };
 }
 
-// engine/app/git.ts
+// src/engine/app/git.ts
 var asSymcc = () => ["-c", `user.name=${S.N.author.name}`, "-c", `user.email=${S.N.author.email}`];
 async function git($, args, cwd = S.root, timeoutMs = 120000) {
   return $.run(["git", ...args], { cwd, timeoutMs });
@@ -16747,7 +16747,7 @@ async function setupGit($, who) {
 var ownerSetGitText = (branch, sha, out) => `The owner set up git here (branch ${branch}${sha ? `, first commit ${sha}` : ""}): ${out} Tasks can start now; don't ask the owner about git again.`;
 var gitFoundText = () => "Git is ready here now: this folder is a git repo with commits (the owner set it up, or a check found it). Tasks can start now; don't ask the owner about git again.";
 
-// engine/app/board-name.ts
+// src/engine/app/board-name.ts
 var useFriendly = (friendly) => {
   if (S.N.friendly !== friendly) {
     S.N = namesFor(S.N.name, friendly);
@@ -16806,7 +16806,7 @@ async function renameIfOld(host, t, repo) {
   return r?.exitCode === 0 ? next : old;
 }
 
-// engine/app/migrate-data.ts
+// src/engine/app/migrate-data.ts
 var jsonOf = (text) => {
   try {
     return JSON.parse(text ?? "");
@@ -17147,7 +17147,7 @@ async function migrateData(host, reuseBackup, nameIt = false) {
   return { failed: "", done, backup };
 }
 
-// engine/app/archive.ts
+// src/engine/app/archive.ts
 var MOST_ARCHIVE_FILES = 1000;
 async function archiveFiles(host, root = S.root) {
   const base = root ? `${root}/${S.N.archiveFile}` : path(S.N.archiveFile);
@@ -17334,7 +17334,7 @@ async function bringBackArchived(host, id) {
   return `${t.id} brought back from the archive and queued`;
 }
 
-// engine/app/scouts.ts
+// src/engine/app/scouts.ts
 var unreadableScouts = [];
 var unreadableScoutsText = () => unreadableScouts.map((f) => `${f}: can't be read, skipped (fix or remove ${S.N.scouts}/${f})`).join(`
 `);
@@ -17841,7 +17841,7 @@ async function runScoutNow(host, name) {
   return `scout ${s.name} is starting`;
 }
 
-// engine/app/projects.ts
+// src/engine/app/projects.ts
 var expand = (p) => {
   const t = p.trim();
   const home = S.home.replace(/\/+$/, "");
@@ -17957,7 +17957,7 @@ async function removeProject($, name) {
   return { text: `project ${name} removed` };
 }
 
-// engine/app/board-mode.ts
+// src/engine/app/board-mode.ts
 async function haltWorkers(host, why, which = () => true, then) {
   const queued = [];
   for (const [agentId, w] of [...workers]) {
@@ -18095,7 +18095,7 @@ async function setSymcc(host, on) {
   return `${S.N.name} is ${before ? "already " : ""}enabled, in mode ${settingShown("mode", modeOf(b))}: ${modeText(modeOf(b))}.${paused}`;
 }
 
-// engine/app/tool-args.ts
+// src/engine/app/tool-args.ts
 var str = (v) => typeof v === "string" ? v : undefined;
 var list = (v) => Array.isArray(v) ? v.map(String) : undefined;
 function fixArgs(schema, input) {
@@ -18132,7 +18132,7 @@ async function taskOrThrow($, id) {
   return t;
 }
 
-// engine/app/settings-save.ts
+// src/engine/app/settings-save.ts
 var SOUND_SET_GONE = 'there is no sound_set setting any more: use notify "sound 1" to "sound 7"';
 function unknownSetting(a) {
   const unknown = Object.keys(a).filter((k) => a[k] !== undefined && k.startsWith("test_") && !SETTING_NAMES.includes(k));
@@ -18237,7 +18237,7 @@ async function ownerSettings($, a, where) {
   return text;
 }
 
-// engine/app/test-sets.ts
+// src/engine/app/test-sets.ts
 var testSetsView = {
   list: false,
   open: null,
@@ -18262,7 +18262,7 @@ function resetTestSetsView() {
   clearTestSetsBoxes();
 }
 
-// engine/app/open.ts
+// src/engine/app/open.ts
 async function resetPane($, which, task2 = "") {
   await updateOpened($, () => task2);
   if (!which)
@@ -18297,7 +18297,7 @@ async function openPane($, o = {}) {
 }
 var paneArgs = (focus) => ({ id: S.N.pane, title: boardTitle(S.root, S.N.name, S.version, S.N.friendly), ...focus ? { focus: true, closeOnEscape: true } : {} });
 
-// engine/app/logo.ts
+// src/engine/app/logo.ts
 var logo = {
   play: null,
   t: 0,
@@ -18355,13 +18355,13 @@ async function logoIdle(host) {
   await playLogo(host, "sway", await readView(host));
 }
 
-// engine/core/task-branch.ts
+// src/engine/core/task-branch.ts
 var TASK_BRANCH_MAIN = 40;
 var TASK_BRANCH_COMMITS = 100;
 var SHA = 7;
 var OWN_GAP = SHA + 2;
 
-// engine/app/branches.ts
+// src/engine/app/branches.ts
 var BRANCH_CACHE_MS = 30000;
 var GIT_MS = 15000;
 var cache = { facts: undefined, key: "", readAt: -Infinity, running: false };
@@ -18660,7 +18660,7 @@ function taskBranchesView(host, b, nowMs = Date.now()) {
   return { facts, done: [done] };
 }
 
-// engine/app/lead.ts
+// src/engine/app/lead.ts
 async function writeLead(host, text) {
   await safeWrite(host, path(S.N.leadFile), text, S.N.leadFile);
 }
@@ -19146,7 +19146,7 @@ function refreshStatus(host) {
     host.ui.status(statusText());
 }
 
-// engine/core/events.ts
+// src/engine/core/events.ts
 function savedPhase(t, nowMs) {
   const marked = t.live?.checking?.at ? Date.parse(t.live?.checking.at) : NaN;
   return taskPhase(t, Number.isFinite(marked) ? marked : nowMs);
@@ -19335,7 +19335,7 @@ function withTransitionTimeline(before, after, events, nowMs) {
   };
 }
 
-// engine/app/store.ts
+// src/engine/app/store.ts
 var now = () => new Date().toISOString();
 var startingText = () => `${S.N.name} is still starting, try again in a moment`;
 var path = (rel) => {
@@ -19865,7 +19865,7 @@ function locked(host, fn, defer) {
   return run2;
 }
 
-// engine/app/lead-usage-file.ts
+// src/engine/app/lead-usage-file.ts
 var leadUsageFile = () => path(`${S.N.dir}/lead-usage.json`);
 async function recordLeadUsage(host, range, nowMs) {
   const file = leadUsageFile();
@@ -19880,7 +19880,7 @@ async function recordLeadUsage(host, range, nowMs) {
   return { usage, file: parseLeadUsage(next ?? text) };
 }
 
-// engine/app/scout-edit.ts
+// src/engine/app/scout-edit.ts
 async function readScoutFile(host, scout) {
   const rel = safeScoutFile(scout, S.N.name);
   if (rel === null)
@@ -19981,13 +19981,13 @@ async function leadScouts(host, a) {
   return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every, cron)}${agents2 ? `, agents ${agents2}` : ""}${model ? `, model ${model}` : ""}${findings ? `, findings → ${findings}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
 }
 
-// engine/core/task-sections.ts
+// src/engine/core/task-sections.ts
 function checkerReportOf(t, tryNo2) {
   const e = t.timeline.findLast((h) => h.report && h.try === tryNo2 && (h.kind === "checker-ok" || h.kind === "checker-problems"));
   return e?.report ? { try: tryNo2, file: e.report, agent: e.agent ?? "", ok: e.kind === "checker-ok" } : null;
 }
 
-// engine/core/page-header.ts
+// src/engine/core/page-header.ts
 var dot = () => ({ text: " · ", color: "inactive" });
 function sizeSegs(t) {
   const z = t.size;
@@ -19999,7 +19999,7 @@ function sizeSegs(t) {
 }
 var EDIT_WORD = "Edit ".trim();
 
-// engine/core/stats-html.ts
+// src/engine/core/stats-html.ts
 var escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 var E = escapeHtml;
 var STATE_COLOUR = { done: "var(--green)", dropped: "var(--grey)", doing: "var(--blue)", todo: "var(--slate)", review: "var(--purple)", waiting: "var(--amber)", paused: "var(--orange)", failed: "var(--red)", backlog: "var(--grey)" };
@@ -20184,7 +20184,7 @@ function openCommands(file, platform) {
   return [mac, linux, win];
 }
 
-// engine/core/board-html.ts
+// src/engine/core/board-html.ts
 var TODO_MAX = 300;
 var CSS2 = `:root{--bg:#f6f7fa;--fg:#1c2230;--muted:#667085;--card:#fff;--line:#dfe3ea;--amber:#b25e00;--red:#c0262d;--blue:#1f5fbf;--green:#1a7f42;--purple:#7a3fc0}
 @media (prefers-color-scheme:dark){:root{--bg:#12151c;--fg:#e6e9f0;--muted:#98a0b3;--card:#1b2029;--line:#2b3240;--amber:#f0a040;--red:#ff7b80;--blue:#6aa5ff;--green:#4cc27a;--purple:#b98cff}}
@@ -20228,7 +20228,7 @@ function boardHtml(view, project, nowMs, offsetMin = localOffset(nowMs)) {
 `;
 }
 
-// engine/app/doctor.ts
+// src/engine/app/doctor.ts
 async function mergeRuns(host, b) {
   const nowMs = Date.now();
   const t = b?.tasks.find((x) => finishingNow(x, nowMs) || !!checkStepNow(x, nowMs));
@@ -20580,7 +20580,7 @@ ${list2}`;
   return fixedText(done, S.N.name, gone);
 }
 
-// engine/app/changes.ts
+// src/engine/app/changes.ts
 var diffRange = (target, t) => `${target}...${taskBranch(t)}`;
 function gitDiff($, target, t, opts, file = "") {
   if (projectGone(t))
@@ -20706,7 +20706,7 @@ async function mergedDiff($, t, file = "") {
   return r && r.exitCode === 0 ? String(r.stdout ?? "") : DIFF_GONE;
 }
 
-// engine/app/approve.ts
+// src/engine/app/approve.ts
 async function approve(host, id, keepNote = false) {
   if (!approving.has(id))
     outcomes.set(id, "failed");
@@ -20891,7 +20891,7 @@ ${r.testOutput}`);
   }
 }
 
-// engine/app/merged.ts
+// src/engine/app/merged.ts
 var OWN_COMMITS_MAX = 50;
 async function ownCommits($, cwd, id, tip) {
   const r = await git($, ["log", `-n${OWN_COMMITS_MAX}`, "--format=%H%x1f%B%x1e", "-F", `--grep=${trailerPrefix(S.N.name)}-Task: ${id}`, tip], cwd);
@@ -21007,7 +21007,7 @@ async function markMerged($, id, by) {
   return `${t.id} done: its work is already in ${into} (${shortSha(found.sha)}), merged outside the board; nothing was merged or tested${wasDoing ? "; its worker was stopped" : ""}${kept}`;
 }
 
-// engine/core/task-list.ts
+// src/engine/core/task-list.ts
 var NO_OPEN_TASKS = "No open tasks.";
 var tasksHint = (name = DEFAULT_NAME) => `/${name} opens the board · /${name}-task T-n opens one task`;
 function tasksCounts(b, nowMs, offsetMin = localOffset(nowMs)) {
@@ -21071,7 +21071,7 @@ function tasksListText(b, nowMs, name = DEFAULT_NAME, width2 = 80, offsetMin = l
 `);
 }
 
-// engine/core/live-text.ts
+// src/engine/core/live-text.ts
 var statusHint = (name = DEFAULT_NAME) => `/${name} opens the board · /${name} tasks lists the tasks`;
 var tryText = (n) => n > 1 ? ` ↺${n}` : "";
 function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width2 = 80, offsetMin = localOffset(nowMs)) {
@@ -21139,7 +21139,7 @@ function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width2 = 80, of
 `);
 }
 
-// engine/app/move.ts
+// src/engine/app/move.ts
 var STAGES2 = ["work", "check", "tests", "review"];
 var NOT_TESTED = "not tested yet: moved to review by the lead";
 var MOVABLE = ["todo", "doing", "failed", "waiting", "review"];
@@ -21217,7 +21217,7 @@ async function moveStage($, id, word) {
   return `${t.id} moved to check: a fresh checker starts on its branch (no new worker try)`;
 }
 
-// engine/app/change-tool.ts
+// src/engine/app/change-tool.ts
 var leadLine = (l, board = false) => l[0] === "answer" ? board ? [l[0], l[1], { ...l[2], from: "board" }] : l : [l[0], l[1], { ...l[2], by: "lead" }];
 var boardAnswering = new Set;
 var askedLead = (t) => !!t.ask?.for_lead && !boardAnswering.has(t.id);
@@ -21556,7 +21556,7 @@ async function dropTool($, id, a) {
   return checking ? `${t.id} dropped; ${CHECKING_TEXT(t.id)}, so that stops before the merge (if the merge already happened, it stays done)` : `${t.id} dropped`;
 }
 
-// engine/app/manual.ts
+// src/engine/app/manual.ts
 var MANUAL = (features = ALL_FEATURES) => ({
   overview: `${S.N.name} turns this session into a small team.
   • The board (${S.N.dir}/board.json) holds the tasks. You and the lead manage it by talking.
@@ -21912,7 +21912,7 @@ Talk like a team lead about the board. News first: the first line says what happ
 - A worker's or checker's report: at most 3 short bullets of what matters to the owner (what changed for them, any limit or risk), not its file list.
 - Longer explanations (the owner asks how, why, WDYT): plain English, short sentences, a table or a sketch when it helps.`;
 
-// engine/app/task-tools.ts
+// src/engine/app/task-tools.ts
 async function retryTool($, id) {
   const t = await taskOrThrow($, id);
   if (t.status === "doing")
@@ -22056,7 +22056,7 @@ async function runNowTool($, id, anyway) {
   ].join("");
 }
 
-// engine/app/tools.ts
+// src/engine/app/tools.ts
 var TOPIC_RULES = "reuse an existing topic when it fits (a new one only when nothing fits); keep about 6-10 topics; split a topic past ~15 notes, and merge one with only 1-2 notes into a close one; a topic disappears when its last note goes.";
 var sameJson = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 var ADD_AGAIN_MS = 5 * 60000;
@@ -22169,12 +22169,12 @@ var TOOLS = () => [
   },
   {
     name: "roles",
-    description: `List, add, edit, reset, remove, turn off or turn on the worker roles (built-in ones in the plugin's roles/ folder, the owner's own in ${S.N.dir}/roles/<name>.md). action "list" (the default): every role with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that role in full (front matter and checklist, and the {{placeholders}} the checklist may use: {{task_id}}, {{title}}, {{files}}, {{test_command}}, {{folder}}, {{branch}}, {{kind}}, filled in for each task; the checklist fills the {{role}} slot of the built-in worker prompt). "add": writes ${S.N.dir}/roles/<name>.md (name: letters, digits, - and _; description needed; optional agents SDK/provider, model, skills, tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web), code (false: a prose-only role) and checklist); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in role is first copied to ${S.N.dir}/roles/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added role's file (confirm with the owner first). "off": the role is never picked and not offered on the task page (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off, the checker setting runs it; tasks that already have it keep it); "on" turns it back on. A change counts from the next worker on. Optional reason (a short text, e.g. "from T-123: workers forgot the OpenCode side") goes into the change's git message. Only change roles when the owner asks or approves a checklist suggestion.`,
+    description: `List, add, edit, reset, remove, turn off or turn on the worker roles (built-in ones in the plugin's src/roles/ folder, the owner's own in ${S.N.dir}/roles/<name>.md). action "list" (the default): every role with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that role in full (front matter and checklist, and the {{placeholders}} the checklist may use: {{task_id}}, {{title}}, {{files}}, {{test_command}}, {{folder}}, {{branch}}, {{kind}}, filled in for each task; the checklist fills the {{role}} slot of the built-in worker prompt). "add": writes ${S.N.dir}/roles/<name>.md (name: letters, digits, - and _; description needed; optional agents SDK/provider, model, skills, tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web), code (false: a prose-only role) and checklist); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in role is first copied to ${S.N.dir}/roles/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added role's file (confirm with the owner first). "off": the role is never picked and not offered on the task page (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off, the checker setting runs it; tasks that already have it keep it); "on" turns it back on. A change counts from the next worker on. Optional reason (a short text, e.g. "from T-123: workers forgot the OpenCode side") goes into the change's git message. Only change roles when the owner asks or approves a checklist suggestion.`,
     inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "reset", "remove", "off", "on"], description: "What to do; list when left out." }, name: { type: "string", description: "The role, e.g. tester (letters, digits, - and _)." }, description: { type: "string", description: "For add / edit: what the role is for, in a few words (the lead reads it to choose)." }, agents: { type: "string", description: 'For add / edit: optional agent SDK, cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; an empty text, "default" or "inherit" removes it.' }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, skills: { type: "array", items: { type: "string" }, description: "For add / edit: optional skills the worker should use." }, tools: { type: "array", items: { type: "string" }, description: `For add / edit: optional extra tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web); an empty list removes them.` }, code: { type: "boolean", description: `For add / edit: false makes a prose-only role (code: false in its file): ${PROSE_ROLE_TEXT}, and its workers check facts and links instead of running tests; true makes it a normal role again; left out keeps it as it is.` }, checklist: { type: "string", description: "For add / edit: the checklist the worker follows (the file's body)." }, reason: { type: "string", description: "Optional: why, a short text for the change's git message." } } }
   },
   {
     name: "kinds",
-    description: `List, add, edit, reset, remove, turn off or turn on the task types (built-in ones in the plugin's kinds/ folder, the owner's own in ${S.N.dir}/kinds/<name>.md). action "list" (the default): every task type with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that task type in full (front matter and body). "add": writes ${S.N.dir}/kinds/<name>.md (name: letters, digits, - and _; description needed; optional body); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in task type is first copied to ${S.N.dir}/kinds/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added task type's file (confirm with the owner first). "off": the task type is never picked for a new task and add refuses it (change and investigation can't be turned off; tasks that already have it keep it); "on" turns it back on. Only change task types when the owner asks.`,
+    description: `List, add, edit, reset, remove, turn off or turn on the task types (built-in ones in the plugin's src/kinds/ folder, the owner's own in ${S.N.dir}/kinds/<name>.md). action "list" (the default): every task type with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that task type in full (front matter and body). "add": writes ${S.N.dir}/kinds/<name>.md (name: letters, digits, - and _; description needed; optional body); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in task type is first copied to ${S.N.dir}/kinds/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added task type's file (confirm with the owner first). "off": the task type is never picked for a new task and add refuses it (change and investigation can't be turned off; tasks that already have it keep it); "on" turns it back on. Only change task types when the owner asks.`,
     inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "reset", "remove", "off", "on"], description: "What to do; list when left out." }, name: { type: "string", description: "The task type name, e.g. chore (letters, digits, - and _)." }, description: { type: "string", description: "For add / edit: what this task type is, in a few words (the lead reads it to choose)." }, body: { type: "string", description: "For add / edit: free text about the task type (the file's body)." }, workflow: { type: "string", enum: [...WORKFLOW_NAMES], description: `For add / edit: how tasks of this type run: ${WORKFLOW_NAMES.map((w) => `${w} (${WORKFLOWS[w].summary})`).join("; ")}. add: code when left out; edit: kept when left out. Tasks that already have the type keep how they run.` } } }
   },
   {
@@ -22419,7 +22419,7 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
   }
   throw new Error(`unknown tool ${name}`);
 }
-// engine/app/ask.ts
+// src/engine/app/ask.ts
 var gitWrite = ($, command, who) => timedSync($, "gitWriteIn", () => gitWriteIn(command, who));
 function recordOnTry($, w, attempts, patch) {
   return change($, (b) => {
@@ -22687,7 +22687,7 @@ function hookFailed($, hook, failure2, outcome) {
   }
   return reason;
 }
-// engine/app/dam.ts
+// src/engine/app/dam.ts
 var harness = false;
 async function isDamSession(host) {
   harness = isDamValue(await host.env(DAM_ENV).catch(() => {
@@ -22697,7 +22697,7 @@ async function isDamSession(host) {
     return;
   }));
 }
-// engine/core/search-parts.ts
+// src/engine/core/search-parts.ts
 function searchParts() {
   const texts = new Map;
   const reads = { files: 0 };
@@ -22734,12 +22734,12 @@ function searchParts() {
   };
 }
 
-// engine/app/search-parts.ts
+// src/engine/app/search-parts.ts
 var cache2 = searchParts();
 var searchReads = cache2.reads;
 var searchMore = cache2.more;
 var forgetSearchParts = cache2.forget;
-// engine/app/watch.ts
+// src/engine/app/watch.ts
 async function retryFileWaits(host) {
   const b = await load(host);
   if (modeOf(b) === "paused")
@@ -22976,7 +22976,7 @@ async function check(host) {
   await pump(host);
 }
 
-// engine/core/digest.ts
+// src/engine/core/digest.ts
 var DIGEST_EVERY_MS = 2 * 3600000;
 var DIGEST_STUCK_MS = 3 * 3600000;
 var ENDED = ["done", "dropped"];
@@ -23026,7 +23026,7 @@ ${lines.map((l) => `- ${l}`).join(`
 `)}` : null;
 }
 
-// engine/app/digest.ts
+// src/engine/app/digest.ts
 var seen = new Map;
 async function digestTick(host, nowMs = Date.now()) {
   if (!S.enabledNow || !S.driving || S.fresh || S.guardOnly)
@@ -23049,7 +23049,7 @@ async function digestTick(host, nowMs = Date.now()) {
   return true;
 }
 
-// engine/process/record.ts
+// src/engine/process/record.ts
 var PROCESSES_FILE = "processes.json";
 function parseEntries(text) {
   if (!text)
@@ -23089,7 +23089,7 @@ function recordEditor(r) {
 }
 var taskInName = (name) => /\bT-\d+\b/.exec(name)?.[0];
 
-// engine/process/agents.ts
+// src/engine/process/agents.ts
 var withBasePrompt = (a) => {
   const tool = (t) => SYMCC_WORDS.tool(DEFAULT_NAME, t);
   const web = a.tools?.includes("web") === true;
@@ -23239,7 +23239,7 @@ function processAgents(runner, onEnd, o) {
   }
 }
 
-// engine/process/host-system.ts
+// src/engine/process/host-system.ts
 var RUN_LIMIT_MS = 24 * 3600 * 1000;
 var ANSWER_MS = 1e4;
 var SCRIPT = 'echo $$ > "$1"; f=$2; shift 2; if [ -n "$f" ]; then exec "$@" < "$f"; else exec "$@" < /dev/null; fi';
@@ -23361,7 +23361,7 @@ function hostProcessSystem(host, dir) {
     }
   };
 }
-// engine/app/update-check.ts
+// src/engine/app/update-check.ts
 var PLUGIN_URL = "https://raw.githubusercontent.com/kourgeorge/symcc/main/.claude-plugin/marketplace.json";
 var TIMEOUT_MS = 5000;
 var minorOf = (v) => {
@@ -23482,7 +23482,7 @@ ${r.stderr}`);
 `);
 }
 
-// engine/app/slash-commands.ts
+// src/engine/app/slash-commands.ts
 var BOARD_OPENED = "Board opened: ↑↓ to move, Enter to open, f to search, t tasks, s scouts, c settings.";
 var boardOpened = () => S.W.backToBoard ? `${BOARD_OPENED} (${S.W.backToBoard} goes back to it.)` : BOARD_OPENED;
 function COMMANDS(features = ALL_FEATURES) {
@@ -23762,7 +23762,7 @@ ${taskText(old, false, b.tasks, undefined, b.archived_done)}`);
   return null;
 }
 
-// engine/app/symcc.ts
+// src/engine/app/symcc.ts
 async function leadGuideText(host) {
   if (!await findRoot(host))
     return;
@@ -23886,7 +23886,7 @@ function agentFinished(host, agentId, run2) {
     });
 }
 
-// engine/app/container-agents.ts
+// src/engine/app/container-agents.ts
 var NO_LOGIN_TEXT = "container is set, but no CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY is set: run claude setup-token and set it, or clear the container setting";
 var NO_PROGRAM_TEXT = "container is set, but neither podman nor docker runs here: start one, or clear the container setting";
 var ID_START = "container-";
@@ -24039,7 +24039,7 @@ async function stopContainerAgents() {
   });
 }
 
-// engine/app/session-start.ts
+// src/engine/app/session-start.ts
 var starts = 0;
 function sessionStarting() {
   S.startupDone = false;
@@ -24283,7 +24283,7 @@ async function sessionEnd(host) {
   if (!S.guardOnly)
     await releaseLead(host);
 }
-// engine/core/patch-files.ts
+// src/engine/core/patch-files.ts
 var SPACE = "\\s\\u0085";
 var LEAD_SPACE = new RegExp(`^[${SPACE}]+`);
 var EDGE_SPACE = new RegExp(`^[${SPACE}]+|[${SPACE}]+$`, "g");
@@ -24305,10 +24305,10 @@ function patchOddHeader(text) {
   return patchHeaders(text).some((line) => ODD_CHAR.test(line));
 }
 var patchOddText = "Refused: symcc can't read this patch's file names safely; remove control characters (like \\r) and odd line breaks from its '***' lines.";
-// engine/core/view-slim.ts
+// src/engine/core/view-slim.ts
 var VIEW_MAX_CHARS = 4 * 1024 * 1024;
 var VIEW_TARGET_CHARS = Math.floor(VIEW_MAX_CHARS * 0.7);
-// hosts/copilot/lead.ts
+// src/hosts/copilot/lead.ts
 var SYMCC_SOURCE = "automation-symcc";
 var NOT_JOINED = "symcc's Copilot extension has not joined its session yet";
 var leadSend = (text, how) => ({ prompt: text, mode: how?.urgent ? "immediate" : "enqueue", source: SYMCC_SOURCE });
@@ -24368,7 +24368,7 @@ function copilotLead(session2, sent = () => {
   };
 }
 
-// hosts/copilot/host.ts
+// src/hosts/copilot/host.ts
 var COPILOT_FEATURES = { panel: false, band: false, wakeLead: "now", planMode: false, leadUsage: true, startQueue: false };
 var COPILOT_WORDS = {
   tool: (name, tool) => `${name}_${tool}`,
@@ -24428,7 +24428,7 @@ function copilotHost(o) {
   };
 }
 
-// hosts/copilot/guard.ts
+// src/hosts/copilot/guard.ts
 var READ_ONLY_TOOLS = new Set([
   "view",
   "grep",
@@ -24579,7 +24579,7 @@ async function preToolUse(host, dir, agentId, input, kindOf2) {
   }
 }
 
-// hosts/copilot/tools.ts
+// src/hosts/copilot/tools.ts
 var argsOf = (args) => args && typeof args === "object" && !Array.isArray(args) ? args : {};
 function copilotTools(host) {
   return TOOLS().map((t) => ({
@@ -24682,7 +24682,7 @@ function copilotHooks(host, dir, ours, ended) {
   };
 }
 
-// hosts/copilot/agents.ts
+// src/hosts/copilot/agents.ts
 var AGENT_BUILTIN_TOOLS = [
   ...[...READ_ONLY_TOOLS].filter((t) => !["task", "read_agent", "list_agents", "ask_user", "web_fetch", "web_search"].includes(t)),
   "edit",
@@ -24878,7 +24878,7 @@ function copilotAgents(o) {
   };
 }
 
-// hosts/copilot/extension.ts
+// src/hosts/copilot/extension.ts
 var PROVIDER_SECRETS = ["COPILOT_PROVIDER_API_KEY", "COPILOT_PROVIDER_BEARER_TOKEN"];
 var SENT_KEPT = 20;
 async function startCopilot(o) {
@@ -24936,12 +24936,12 @@ async function startCopilot(o) {
   return { host, session: ref.session, end: end2 };
 }
 
-// hosts/node/host.ts
+// src/hosts/node/host.ts
 import { readFile as readFile2, writeFile, mkdir, readdir, lstat, stat, realpath, access } from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-var PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+var PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 function runCommand2(argv, init = {}) {
   return new Promise((resolve2) => {
     const [cmd, ...args] = argv;

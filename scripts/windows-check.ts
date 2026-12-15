@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type Host, withWindowsTools } from '../engine/host'
+import { type Host, withWindowsTools } from '../src/engine/host'
 
 const proc = (globalThis as unknown as { process: { platform: string; argv: string[]; exit(code: number): never } }).process
 

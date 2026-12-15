@@ -18,7 +18,7 @@ So you can swap the lead and nothing else moves. Whatever plans the work, every 
 
 ## Path one: any MCP client as the lead
 
-MCP (the Model Context Protocol) is a common way for an AI app to call tools from another program. [hosts/node/mcp.ts](../../hosts/node/mcp.ts) is a small MCP server that talks over stdio (plain input and output). It offers every lead tool (`board`, `add`, `settings` and the rest), plus two more: `guide`, the lead's guide, which the lead should read first, and `command`, which runs a slash command (for example name `symcc-settings`, args `mode review`).
+MCP (the Model Context Protocol) is a common way for an AI app to call tools from another program. [hosts/node/mcp.ts](../../src/hosts/node/mcp.ts) is a small MCP server that talks over stdio (plain input and output). It offers every lead tool (`board`, `add`, `settings` and the rest), plus two more: `guide`, the lead's guide, which the lead should read first, and `command`, which runs a slash command (for example name `symcc-settings`, args `mode review`).
 
 While a client is connected, the server also runs the engine on your project: tasks start, get checked and merge, and scouts run.
 
@@ -47,7 +47,7 @@ To be fair: a client that doesn't show server notifications to its model only se
 
 ## Path two: your own model as the lead
 
-symcc's daemon, [hosts/vscode/daemon.ts](../../hosts/vscode/daemon.ts), runs the engine and a lead with no editor open. With `--agents direct`, that lead runs on any OpenAI-compatible server: Ollama, LM Studio, vLLM or OpenAI itself. No Cursor or Copilot sign-in is needed for the lead.
+symcc's daemon, [hosts/vscode/daemon.ts](../../src/hosts/vscode/daemon.ts), runs the engine and a lead with no editor open. With `--agents direct`, that lead runs on any OpenAI-compatible server: Ollama, LM Studio, vLLM or OpenAI itself. No Cursor or Copilot sign-in is needed for the lead.
 
 The lead gets symcc's tools and three read-only ones: `read_file`, `list_dir` and `grep`, all inside the project. It can look at your code, but it can't change it.
 

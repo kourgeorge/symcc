@@ -1,0 +1,287 @@
+// T-1679: symcc's lead tools over MCP (src/hosts/node/mcp.ts) on a scratch git repo with the fake `claude -p`: initialize,
+// tools/list, add and board, a worker run and merge while the server runs, a bad tool name, and stdout holding only JSON-RPC.
+import { test, expect } from 'bun:test'
+import { mkdtemp, mkdir, writeFile, readFile, rm, realpath } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { runCommand, PLUGIN_ROOT } from '../host'
+import { TOOLS } from '../../../engine/app/tools'
+
+const FAKE = `${PLUGIN_ROOT}/src/hosts/node/tests/fake-claude.sh`
+const MAIN = `${PLUGIN_ROOT}/src/hosts/node/main.ts`
+const MCP = `${PLUGIN_ROOT}/src/hosts/node/mcp.ts`
+
+test('T-1679, T-1698: the MCP server lists and runs the lead tools; alone it starts nothing and says so; a serve session started after it runs the task', async () => {
+  const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-'))
+  const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir })
+  try {
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${dir}/readme.txt`, 'x')
+    await writeFile(`${dir}/.gitignore`, '.scratch/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    await runCommand(['bun', MAIN, '--root', dir, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: dir, timeoutMs: 120_000 })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const child: any = spawn('bun', [MCP, '--root', dir, '--claude', FAKE], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'] })
+    let raw = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (c: string) => (raw += c))
+    child.stderr.resume()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let serve: any
+    let n = 0
+    const rpc = async (method: string, params: unknown = {}): Promise<{ result?: any; error?: any }> => {
+      const id = ++n
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      for (const until = Date.now() + 60_000; Date.now() < until; await new Promise<void>(r => setTimeout(() => r(), 50))) {
+        const hit = raw.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id)
+        if (hit) return hit
+      }
+      throw new Error(`no answer to ${method}`)
+    }
+    const callText = async (name: string, args: unknown = {}) => (await rpc('tools/call', { name, arguments: args })).result.content[0].text as string
+    try {
+      const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
+      expect(typeof init.result.serverInfo.name).toBe('string')
+      expect(init.result.instructions).toContain('guide')
+
+      const names = (await rpc('tools/list')).result.tools.map((t: { name: string }) => t.name)
+      for (const t of TOOLS()) expect(names).toContain(t.name)
+      expect(names).toContain('guide')
+      expect(names).toContain('command')
+      expect((await callText('guide')).length).toBeGreaterThan(100)
+
+      await callText('settings', { test_sets: [{ name: 'always', commands: ['test -f hello.txt'] }] })
+      const added = await callText('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'test', origin_by: 'owner', request: 'test' })
+      expect(added).toContain('T-1')
+      expect(await callText('board')).toContain('Say hello')
+
+      // T-1698: with no serve session the server drives nothing, claims no lead.json, and says so in news and board
+      await new Promise<void>(r => setTimeout(() => r(), 2500))
+      expect(await readFile(`${dir}/.symcc/lead.json`, 'utf8').then(() => true, () => false)).toBe(false)
+      expect(await readFile(`${dir}/hello.txt`, 'utf8').then(() => true, () => false)).toBe(false)
+      expect(JSON.parse(await callText('news', {})).note).toContain('no `symcc serve` is running here')
+      expect(await callText('board')).toContain('no `symcc serve` is running here, so nothing starts; start it with `bun')
+      expect((await rpc('initialize', { protocolVersion: '2025-06-18' })).result.instructions).toContain('no `symcc serve` is running here')
+
+      // a serve session started after the server claims the board and runs the task: the worker edits, tests pass, the task merges
+      serve = spawn('bun', [MAIN, '--root', dir, '--claude', FAKE, 'serve'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] })
+      serve.stdout.resume()
+      serve.stderr.resume()
+      let board = ''
+      for (const until = Date.now() + 90_000; Date.now() < until; await new Promise<void>(r => setTimeout(() => r(), 500))) {
+        board = await callText('board', { task: 'T-1' })
+        if (/done/i.test(board) && (await git('log', '--format=%s', 'main')).stdout.includes('Say hello')) break
+      }
+      expect(await readFile(`${dir}/hello.txt`, 'utf8')).toContain('fake worker')
+
+      // T-1680: the finished task reached the lead as news: a notification was pushed and the news tool serves it
+      let news: { updates: { id: number; text: string }[]; last: number } = { updates: [], last: 0 }
+      for (const until = Date.now() + 30_000; Date.now() < until && !news.updates.some(u => u.text.includes('T-1')); await new Promise<void>(r => setTimeout(() => r(), 300))) {
+        news = JSON.parse(await callText('news', {}))
+      }
+      expect(news.updates.length).toBeGreaterThan(0)
+      expect(news.updates.some(u => u.text.includes('T-1'))).toBe(true)
+      expect(raw).toContain('notifications/resources/updated')
+      expect(raw).toContain('symcc://news')
+      expect(JSON.parse(await callText('news', { since: news.last })).updates).toEqual([])
+      expect((await rpc('initialize', { protocolVersion: '2025-06-18' })).result.instructions).toContain('news')
+
+      const bad = await rpc('tools/call', { name: 'no_such_tool', arguments: {} })
+      expect(bad.error.message).toContain('no_such_tool')
+
+      // a line that is JSON but not an object gets an error, and the server keeps answering
+      child.stdin.write('null\n')
+      expect(Object.keys((await rpc('ping')).result ?? { x: 1 }).length).toBe(0)
+      expect(raw).toContain('-32600')
+    } finally {
+      child.stdin.end()
+      await new Promise<void>(r => child.on('close', () => r()))
+      if (serve) {
+        const gone = new Promise<void>(r => serve.on('close', () => r()))
+        serve.kill('SIGTERM')
+        await gone
+      }
+    }
+    const lines = raw.split('\n').filter(Boolean)
+    expect(lines.length).toBeGreaterThan(5)
+    for (const l of lines) expect(JSON.parse(l).jsonrpc).toBe('2.0')
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 240_000)
+
+test('T-1690: the MCP server refuses an unknown option and a --root that is not a folder, and opens no session', async () => {
+  const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-bad-'))
+  try {
+    for (const args of [['--rot', dir], ['--root', `${dir}/no/such`]]) {
+      const r = await runCommand(['bun', MCP, ...args], { cwd: dir, timeoutMs: 60_000 })
+      expect(r.exitCode).toBe(2)
+      expect(r.stdout).toBe('')
+      expect(r.stderr.trim().split('\n').length).toBe(1)
+      expect(r.stderr).toContain(args[0] === '--rot' ? 'unknown option --rot' : 'is not a folder')
+    }
+    expect(await readFile(`${dir}/.symcc`, 'utf8').then(() => true, () => false)).toBe(false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 120_000)
+
+test('T-1694: with a serve session driving, the MCP server starts no work, add runs in serve, news reads serve\'s log, and closing it leaves serve alone', async () => {
+  const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-serve-'))
+  const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir })
+  const wait = (ms: number) => new Promise<void>(r => setTimeout(() => r(), ms))
+  const exists = (f: string) => readFile(f, 'utf8').then(() => true, () => false)
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
+  const until = async (f: () => Promise<boolean>, ms = 90_000) => { for (const end = Date.now() + ms; Date.now() < end && !(await f()); await wait(200)); }
+  let workerPid = 0
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let serve: any
+  try {
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${dir}/readme.txt`, 'x')
+    await writeFile(`${dir}/.gitignore`, '.scratch/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    // a worker that is quick until the flag file exists, then slow and editing another file
+    await writeFile(`${dir}-claude.sh`, `#!/bin/sh\nif [ -f "${dir}-slow" ]; then FAKE_SLEEP=60 FAKE_EDIT=other.txt; export FAKE_SLEEP FAKE_EDIT; fi\nexec sh ${FAKE} "$@"\n`)
+    await runCommand(['chmod', '+x', `${dir}-claude.sh`])
+    const claude = `${dir}-claude.sh`
+    await runCommand(['bun', MAIN, '--root', dir, '--claude', claude, 'cmd', 'symcc-init'], { cwd: dir, timeoutMs: 120_000 })
+    serve = spawn('bun', [MAIN, '--root', dir, '--claude', claude, 'serve'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/worker.pid` } })
+    serve.stdout.resume()
+    serve.stderr.on('data', (c: unknown) => process.stderr.write(`[serve] ${String(c)}`))
+    const serveClosed = new Promise<void>(r => serve.on('close', () => r()))
+    await until(() => exists(`${dir}/.symcc/lead.json`), 60_000)
+    const lead = await readFile(`${dir}/.symcc/lead.json`, 'utf8')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const child: any = spawn('bun', [MCP, '--root', dir, '--claude', claude], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/mcp-worker.pid` } })
+    let raw = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (c: string) => (raw += c))
+    child.stderr.on('data', (c: unknown) => process.stderr.write(`[mcp] ${String(c)}`))
+    const closed = new Promise<void>(r => child.on('close', () => r()))
+    let n = 0
+    const rpc = async (method: string, params: unknown = {}): Promise<{ result?: any }> => {
+      const id = ++n
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      for (const end = Date.now() + 60_000; Date.now() < end; await wait(50)) {
+        const hit = raw.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id)
+        if (hit) return hit
+      }
+      throw new Error(`no answer to ${method}`)
+    }
+    const callText = async (name: string, args: unknown = {}) => (await rpc('tools/call', { name, arguments: args })).result.content[0].text as string
+    const addArgs = (title: string) => ({ title, details: `Write ${title}`, files: ['hello.txt', 'other.txt'], why: 'test', origin_by: 'owner', request: 'test' })
+    try {
+      const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
+      expect(init.result.instructions).toContain('symcc serve')
+      expect(init.result.instructions).toContain('news')
+      await callText('settings', { test_sets: [{ name: 'always', commands: ['test -f hello.txt'] }] })
+      await wait(1500)
+      expect(await exists(`${dir}/mcp-worker.pid`)).toBe(false)
+
+      // add through the server: serve runs it and merges it
+      expect(await callText('add', addArgs('First'))).toContain('T-1')
+      await until(async () => (await git('log', '--format=%s', 'main')).stdout.includes('First'))
+      expect((await git('log', '--format=%s', 'main')).stdout).toContain('First')
+      expect(await exists(`${dir}/mcp-worker.pid`)).toBe(false)
+
+      // news: what serve wrote to the log
+      let news: { updates: { id: number; text: string }[]; last: number } = { updates: [], last: 0 }
+      await until(async () => (news = JSON.parse(await callText('news', {}))).updates.some((u: { text: string }) => u.text.includes('T-1')), 30_000)
+      expect(news.updates.some(u => u.text.includes('T-1'))).toBe(true)
+      const file = (await readFile(`${dir}/.symcc/lead-news.jsonl`, 'utf8')).split('\n').filter(Boolean).map(l => JSON.parse(l) as { id: number })
+      expect(file.some(u => u.id === news.last)).toBe(true)
+      expect(JSON.parse(await callText('news', { since: news.last })).updates).toEqual([])
+      await until(async () => raw.includes('notifications/resources/updated'), 15_000)
+      expect(raw).toContain('symcc://news')
+
+      // a slow second task runs in serve; closing the server leaves it, and lead.json, alone
+      await writeFile(`${dir}-slow`, '1')
+      await rm(`${dir}/worker.pid`, { recursive: true, force: true })
+      expect(await callText('add', addArgs('Second'))).toContain('T-2')
+      await until(() => exists(`${dir}/worker.pid`))
+      workerPid = Number((await readFile(`${dir}/worker.pid`, 'utf8')).trim())
+      expect(workerPid).toBeGreaterThan(0)
+      child.stdin.end()
+      await closed
+      expect(alive(workerPid)).toBe(true)
+      expect(await readFile(`${dir}/.symcc/lead.json`, 'utf8').then(t => (JSON.parse(t) as { session: string }).session)).toBe((JSON.parse(lead) as { session: string }).session)
+      expect(await callText('board').catch(() => 'closed')).toBe('closed')
+    } finally {
+      child.stdin.end()
+      await closed
+      serve.kill('SIGTERM')
+      await serveClosed
+    }
+  } finally {
+    if (workerPid && alive(workerPid)) { try { process.kill(workerPid, 'SIGKILL') } catch { /* gone */ } }
+    await rm(`${dir}-claude.sh`, { recursive: true, force: true })
+    await rm(`${dir}-slow`, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 300_000)
+
+test('T-1698: serve then the MCP server, serve stops: after the beat (30 s) the MCP server still starts no worker and lead.json stays gone', async () => {
+  const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-stop-'))
+  const git = (...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir })
+  const wait = (ms: number) => new Promise<void>(r => setTimeout(() => r(), ms))
+  const exists = (f: string) => readFile(f, 'utf8').then(() => true, () => false)
+  const until = async (f: () => Promise<boolean>, ms = 60_000) => { for (const end = Date.now() + ms; Date.now() < end && !(await f()); await wait(200)); }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let serve: any
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let child: any
+  try {
+    await git('init', '-q', '-b', 'main')
+    await writeFile(`${dir}/readme.txt`, 'x')
+    await writeFile(`${dir}/.gitignore`, '.scratch/\n')
+    await git('add', '.')
+    await git('commit', '-qm', 'init')
+    await runCommand(['bun', MAIN, '--root', dir, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: dir, timeoutMs: 120_000 })
+    serve = spawn('bun', [MAIN, '--root', dir, '--claude', FAKE, 'serve'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] })
+    serve.stdout.resume()
+    serve.stderr.resume()
+    const serveClosed = new Promise<void>(r => serve.on('close', () => r()))
+    await until(() => exists(`${dir}/.symcc/lead.json`))
+    child = spawn('bun', [MCP, '--root', dir, '--claude', FAKE], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/mcp-worker.pid` } })
+    let raw = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (c: string) => (raw += c))
+    child.stderr.resume()
+    const closed = new Promise<void>(r => child.on('close', () => r()))
+    let n = 0
+    const rpc = async (method: string, params: unknown = {}): Promise<{ result?: any }> => {
+      const id = ++n
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      for (const end = Date.now() + 60_000; Date.now() < end; await wait(50)) {
+        const hit = raw.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === id)
+        if (hit) return hit
+      }
+      throw new Error(`no answer to ${method}`)
+    }
+    const callText = async (name: string, args: unknown = {}) => (await rpc('tools/call', { name, arguments: args })).result.content[0].text as string
+    try {
+      await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } })
+      serve.kill('SIGTERM')
+      await serveClosed
+      expect(await exists(`${dir}/.symcc/lead.json`)).toBe(false)
+      expect(await callText('add', { title: 'Late', details: 'Write hello.txt', files: ['hello.txt'], why: 'test', origin_by: 'owner', request: 'test' })).toContain('T-1')
+      expect(await callText('command', { name: 'symcc-drive' })).toContain('never drives')
+      await wait(35_000)
+      expect(await exists(`${dir}/.symcc/lead.json`)).toBe(false)
+      expect(await exists(`${dir}/mcp-worker.pid`)).toBe(false)
+      expect(await exists(`${dir}/hello.txt`)).toBe(false)
+      expect(await callText('board', { task: 'T-1' })).toContain('[to do]')
+      expect(JSON.parse(await callText('news', {})).note).toContain('no `symcc serve` is running here')
+      // the call after all that still works
+      expect(Object.keys((await rpc('ping')).result ?? { x: 1 }).length).toBe(0)
+    } finally {
+      child.stdin.end()
+      await closed
+    }
+  } finally {
+    if (serve && serve.exitCode === null) serve.kill('SIGKILL')
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 240_000)

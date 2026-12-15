@@ -1,19 +1,19 @@
 // symcc's GitHub Copilot CLI extension entry (T-960): what scripts/build-copilot.sh bundles into
 // copilot/extensions/symcc/extension.mjs, the one JavaScript file Copilot CLI runs (a Copilot extension must be one
 // .mjs file; it can't be TypeScript). It hands plain Node's parts (the Node host's files, commands, timers and
-// processes) and the SDK to startCopilot (hosts/copilot/extension.ts), which joins the session and starts symcc.
-// It lives here, not in hosts/copilot/, because it uses Node (tests/host-free.sh keeps Node out of hosts/copilot/).
+// processes) and the SDK to startCopilot (src/hosts/copilot/extension.ts), which joins the session and starts symcc.
+// It lives here, not in src/hosts/copilot/, because it uses Node (src/tests/host-free.sh keeps Node out of src/hosts/copilot/).
 // The two SDK imports stay outside the bundle: Copilot CLI gives every extension its own copy of the SDK at run time.
 import { joinSession } from '@microsoft/copilot-sdk/extension'
 import { CopilotClient, RuntimeConnection, approveAll } from '@microsoft/copilot-sdk'
-import type { CpJoinSession, CpSdk } from '../hosts/copilot/sdk'
-import { startCopilot } from '../hosts/copilot/extension'
-import { nodeFs, runCommand, nodeClock, nodeProcesses } from '../hosts/node/host'
+import type { CpJoinSession, CpSdk } from '../src/hosts/copilot/sdk'
+import { startCopilot } from '../src/hosts/copilot/extension'
+import { nodeFs, runCommand, nodeClock, nodeProcesses } from '../src/hosts/node/host'
 import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
- * symcc's own folder (roles/, kinds/, examples/, .claude-plugin/plugin.json): the repo root, three folders above the
+ * symcc's own folder (src/roles/, src/kinds/, examples/, .claude-plugin/plugin.json): the repo root, three folders above the
  * built copilot/extensions/symcc/extension.mjs (one above this file when run unbundled).
  */
 const HERE = dirname(fileURLToPath(import.meta.url))

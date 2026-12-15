@@ -2,6 +2,11 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `docs/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## Unreleased
+
+### Changed
+- The source moved into one folder, `src/`: `engine/`, `hosts/`, `kinds/`, `prompts/`, `roles/`, `types/` and `tests/` are now under `src/`. The folders a program loads from the root (`.claude-plugin/`, `hooks/`, `opencode/`, `copilot/`, `editor/`) stay there, so nothing changes for you and no extension update is needed. Test commands are now `sh src/tests/<name>.sh` and `sh scripts/test-files.sh src/tests/<file>`.
+
 ## 0.7.12 (2026-12-15)
 
 ### Added

@@ -1,4 +1,4 @@
-// Built by scripts/build-editor.sh from hosts/vscode/main.ts: do not edit by hand.
+// Built by scripts/build-editor.sh from src/hosts/vscode/main.ts: do not edit by hand.
 import { createRequire as __symccRequire } from 'node:module'; const require = __symccRequire(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -51794,7 +51794,7 @@ function leadRoleText(r, source, file) {
     `${leadRoleLine(r, source).slice(2)}
 file: ${file}
 ${roleFileText(r).trim()}`,
-    "The checklist fills the {{role}} slot of the built-in worker prompt (prompts/change.ts, prompts/investigation.ts); it may use these placeholders, filled in for each task (any other {{word}} is left as written):",
+    "The checklist fills the {{role}} slot of the built-in worker prompt (src/prompts/change.ts, src/prompts/investigation.ts); it may use these placeholders, filled in for each task (any other {{word}} is left as written):",
     ...rolePlaceholderLines(),
     `The built-in prompts are sections in a fixed order; a worker on a change task is told:`,
     ...promptSectionLines("change").map((l) => `  ${l}`)
@@ -59778,9 +59778,9 @@ var startS = () => ({
   driver: void 0,
   /** T-952: when the owner last typed a prompt here or the lead's turn last ended (saved in lead.json as `active` while this window drives) */
   activeAt: null,
-  /** the worker roles: the plugin's roles/ with the project's .<name>/roles/ over them (see loadRoles) */
+  /** the worker roles: the plugin's src/roles/ with the project's .<name>/roles/ over them (see loadRoles) */
   roles: [],
-  /** the task types: the plugin's kinds/ with the project's .<name>/kinds/ over them (see loadKinds) */
+  /** the task types: the plugin's src/kinds/ with the project's .<name>/kinds/ over them (see loadKinds) */
   kinds: [],
   /** the home folder, to shorten it to "~" where the project's path is shown */
   home: "",
@@ -61362,12 +61362,12 @@ var ROLES = {
   get fixHint() {
     return `(front matter with a description; a name of letters, digits, - and _; tools only from ${ROLE_TOOL_WORDS.join(", ")}).`;
   },
-  builtIn: "roles",
+  builtIn: "src/roles",
   merge: mergeRoles,
   get: () => S.roles,
   set: (all) => void (S.roles = all),
   newName: (asked) => asked,
-  builtInFile: (name) => `roles/${name}.md (in the plugin)`,
+  builtInFile: (name) => `src/roles/${name}.md (in the plugin)`,
   listText: leadRolesText,
   brokenLine: leadBrokenLine,
   oneText: leadRoleText,
@@ -62444,7 +62444,7 @@ var sharedValues = (t, dir) => ({
   kind: kindSection(kindOf(t), S.kinds),
   kind_name: kindOf(t),
   role_name: roleOf(t),
-  // How a worker asks the owner and what a refused edit means (see engine/app/ask.ts).
+  // How a worker asks the owner and what a refused edit means (see src/engine/app/ask.ts).
   ask: ASK_LINE(toolName(ASK_TOOL)),
   // T-936: the ask_owner tool's name, for the "what changed since" section's check-first rule
   ask_tool: toolName(ASK_TOOL),
@@ -64220,7 +64220,7 @@ var KINDS = {
   get: () => S.kinds,
   set: (all) => void (S.kinds = all),
   newName: (asked) => asked.toLowerCase(),
-  builtInFile: (name) => `kinds/${name}.ts (in the plugin)`,
+  builtInFile: (name) => `src/kinds/${name}.ts (in the plugin)`,
   listText: leadKindsText,
   brokenLine: leadBrokenKindLine,
   oneText: leadKindText,
@@ -69905,12 +69905,12 @@ var TOOLS = () => [
   },
   {
     name: "roles",
-    description: `List, add, edit, reset, remove, turn off or turn on the worker roles (built-in ones in the plugin's roles/ folder, the owner's own in ${S.N.dir}/roles/<name>.md). action "list" (the default): every role with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that role in full (front matter and checklist, and the {{placeholders}} the checklist may use: {{task_id}}, {{title}}, {{files}}, {{test_command}}, {{folder}}, {{branch}}, {{kind}}, filled in for each task; the checklist fills the {{role}} slot of the built-in worker prompt). "add": writes ${S.N.dir}/roles/<name>.md (name: letters, digits, - and _; description needed; optional agents SDK/provider, model, skills, tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web), code (false: a prose-only role) and checklist); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in role is first copied to ${S.N.dir}/roles/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added role's file (confirm with the owner first). "off": the role is never picked and not offered on the task page (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off, the checker setting runs it; tasks that already have it keep it); "on" turns it back on. A change counts from the next worker on. Optional reason (a short text, e.g. "from T-123: workers forgot the OpenCode side") goes into the change's git message. Only change roles when the owner asks or approves a checklist suggestion.`,
+    description: `List, add, edit, reset, remove, turn off or turn on the worker roles (built-in ones in the plugin's src/roles/ folder, the owner's own in ${S.N.dir}/roles/<name>.md). action "list" (the default): every role with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that role in full (front matter and checklist, and the {{placeholders}} the checklist may use: {{task_id}}, {{title}}, {{files}}, {{test_command}}, {{folder}}, {{branch}}, {{kind}}, filled in for each task; the checklist fills the {{role}} slot of the built-in worker prompt). "add": writes ${S.N.dir}/roles/<name>.md (name: letters, digits, - and _; description needed; optional agents SDK/provider, model, skills, tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web), code (false: a prose-only role) and checklist); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in role is first copied to ${S.N.dir}/roles/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added role's file (confirm with the owner first). "off": the role is never picked and not offered on the task page (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off, the checker setting runs it; tasks that already have it keep it); "on" turns it back on. A change counts from the next worker on. Optional reason (a short text, e.g. "from T-123: workers forgot the OpenCode side") goes into the change's git message. Only change roles when the owner asks or approves a checklist suggestion.`,
     inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "reset", "remove", "off", "on"], description: "What to do; list when left out." }, name: { type: "string", description: "The role, e.g. tester (letters, digits, - and _)." }, description: { type: "string", description: "For add / edit: what the role is for, in a few words (the lead reads it to choose)." }, agents: { type: "string", description: 'For add / edit: optional agent SDK, cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; an empty text, "default" or "inherit" removes it.' }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, skills: { type: "array", items: { type: "string" }, description: "For add / edit: optional skills the worker should use." }, tools: { type: "array", items: { type: "string" }, description: `For add / edit: optional extra tools (only ${ROLE_TOOL_WORDS.join(", ")}: web searches and reads the web); an empty list removes them.` }, code: { type: "boolean", description: `For add / edit: false makes a prose-only role (code: false in its file): ${PROSE_ROLE_TEXT}, and its workers check facts and links instead of running tests; true makes it a normal role again; left out keeps it as it is.` }, checklist: { type: "string", description: "For add / edit: the checklist the worker follows (the file's body)." }, reason: { type: "string", description: "Optional: why, a short text for the change's git message." } } }
   },
   {
     name: "kinds",
-    description: `List, add, edit, reset, remove, turn off or turn on the task types (built-in ones in the plugin's kinds/ folder, the owner's own in ${S.N.dir}/kinds/<name>.md). action "list" (the default): every task type with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that task type in full (front matter and body). "add": writes ${S.N.dir}/kinds/<name>.md (name: letters, digits, - and _; description needed; optional body); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in task type is first copied to ${S.N.dir}/kinds/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added task type's file (confirm with the owner first). "off": the task type is never picked for a new task and add refuses it (change and investigation can't be turned off; tasks that already have it keep it); "on" turns it back on. Only change task types when the owner asks.`,
+    description: `List, add, edit, reset, remove, turn off or turn on the task types (built-in ones in the plugin's src/kinds/ folder, the owner's own in ${S.N.dir}/kinds/<name>.md). action "list" (the default): every task type with its description and where it comes from (built-in, replaced = the owner's file over a built-in, added = the owner's own, off); with name, that task type in full (front matter and body). "add": writes ${S.N.dir}/kinds/<name>.md (name: letters, digits, - and _; description needed; optional body); refused when the name exists (use edit). "edit": changes what you give and keeps the rest; a built-in task type is first copied to ${S.N.dir}/kinds/<name>.md. "reset": removes the owner's file for a built-in name, so the built-in comes back. "remove": deletes an added task type's file (confirm with the owner first). "off": the task type is never picked for a new task and add refuses it (change and investigation can't be turned off; tasks that already have it keep it); "on" turns it back on. Only change task types when the owner asks.`,
     inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "reset", "remove", "off", "on"], description: "What to do; list when left out." }, name: { type: "string", description: "The task type name, e.g. chore (letters, digits, - and _)." }, description: { type: "string", description: "For add / edit: what this task type is, in a few words (the lead reads it to choose)." }, body: { type: "string", description: "For add / edit: free text about the task type (the file's body)." }, workflow: { type: "string", enum: [...WORKFLOW_NAMES], description: `For add / edit: how tasks of this type run: ${WORKFLOW_NAMES.map((w) => `${w} (${WORKFLOWS[w].summary})`).join("; ")}. add: code when left out; edit: kept when left out. Tasks that already have the type keep how they run.` } } }
   },
   {
@@ -71721,7 +71721,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 var NODE_FEATURES = { panel: false, band: false, wakeLead: "next-turn", planMode: false, leadUsage: false, startQueue: false };
-var PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+var PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 function runCommand2(argv, init = {}) {
   return new Promise((resolve6) => {
     const [cmd, ...args] = argv;
@@ -73240,7 +73240,7 @@ function panelRoles(l, o) {
       const bad = brokenNamed(l.broken, r.name);
       if (bad) return role(r, "replaced", projectFile(o.root, bad.file), brokenLabel(bad));
       const source = defSource(r.name, l.builtIn, l.project) ?? "built-in";
-      const at3 = source === "built-in" ? { file: `roles/${r.name}.md`, path: join4(o.pluginRoot, "roles", `${r.name}.md`) } : projectFile(o.root, `${l.dir}/${r.name}.md`);
+      const at3 = source === "built-in" ? { file: `src/roles/${r.name}.md`, path: join4(o.pluginRoot, "src", "roles", `${r.name}.md`) } : projectFile(o.root, `${l.dir}/${r.name}.md`);
       return role(r, SOURCE[source], at3, r.warning);
     }),
     ...l.broken.filter((b) => !defNamed(shown, b.name)).map((b) => role({ name: b.name, description: "", skills: [], prompt: "" }, "project", projectFile(o.root, b.file), brokenLabel(b)))
@@ -73263,7 +73263,7 @@ function panelKinds(l, o) {
       const bad = brokenNamed(l.broken, k.name);
       if (bad) return kind(k, "replaced", projectFile(o.root, bad.file), brokenLabel(bad));
       const source = defSource(k.name, l.builtIn, l.project) ?? "built-in";
-      const at3 = source === "built-in" ? { file: `kinds/${k.name}.ts`, path: join4(o.pluginRoot, "kinds", `${k.name}.ts`) } : projectFile(o.root, `${l.dir}/${k.name}.md`);
+      const at3 = source === "built-in" ? { file: `src/kinds/${k.name}.ts`, path: join4(o.pluginRoot, "src", "kinds", `${k.name}.ts`) } : projectFile(o.root, `${l.dir}/${k.name}.md`);
       return kind(k, SOURCE[source], at3);
     }),
     ...l.broken.filter((b) => !defNamed(shown, b.name)).map((b) => kind({ name: b.name, description: "", body: "" }, "project", projectFile(o.root, b.file), brokenLabel(b)))
@@ -75572,7 +75572,7 @@ var PROTOCOL = 1;
 
 // main.ts
 var HERE = dirname8(fileURLToPath3(import.meta.url));
-var PLUGIN_ROOT2 = resolve5(HERE, basename6(HERE) === "editor" ? ".." : basename6(HERE) === "dist" ? "../../.." : "../..");
+var PLUGIN_ROOT2 = resolve5(HERE, basename6(HERE) === "editor" ? ".." : basename6(HERE) === "dist" ? "../../../.." : "../../..");
 function parseOptions(argv) {
   const opts = {};
   for (let i = 0; i < argv.length; i++) {

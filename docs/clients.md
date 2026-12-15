@@ -241,7 +241,7 @@ unchanged.
 
 ## Use symcc as an MCP server
 
-`hosts/node/mcp.ts` serves symcc's lead tools over MCP (stdio), so Codex or any MCP client can be the lead. Besides every lead tool (`board`, `add`, `settings`, ...) it has `guide` (the lead's guide; read it first) and `command` (a slash command, e.g. name `symcc-settings`, args `mode review`). It works in two pieces: `symcc serve` does the work, and the MCP server only talks. The MCP server never drives the board (T-1698), because a client such as `codex exec` closes it when its turn ends, and a server that drove would stop every worker with it. With no `symcc serve` running, the tools still change the board, but nothing starts, and `news`, `board` and the server's instructions say so.
+`src/hosts/node/mcp.ts` serves symcc's lead tools over MCP (stdio), so Codex or any MCP client can be the lead. Besides every lead tool (`board`, `add`, `settings`, ...) it has `guide` (the lead's guide; read it first) and `command` (a slash command, e.g. name `symcc-settings`, args `mode review`). It works in two pieces: `symcc serve` does the work, and the MCP server only talks. The MCP server never drives the board (T-1698), because a client such as `codex exec` closes it when its turn ends, and a server that drove would stop every worker with it. With no `symcc serve` running, the tools still change the board, but nothing starts, and `news`, `board` and the server's instructions say so.
 
 Set it up:
 
@@ -321,7 +321,7 @@ symcc's board runs in OpenCode's server, not in its window. By default the windo
 
 Workers, scouts and checkers are OpenCode sessions of their own. Each one is a child of the lead's session and works in its task's own folder (a git worktree, as in Claude Code). The same checks guard them: an edit outside the task's files is refused, a shell command that writes into your own copy is refused (judged by the command's text, since OpenCode can't tell which files a command writes), and an agent symcc stopped is refused anything. Stopping a worker interrupts its session.
 
-**The model per role.** Each role picks its model in its `model:` line, as in Claude Code (the built-in roles in `roles/`, your own in `.symcc/roles/<name>.md`; a scout in its scout file; a checker in the `checker` role):
+**The model per role.** Each role picks its model in its `model:` line, as in Claude Code (the built-in roles in `src/roles/`, your own in `.symcc/roles/<name>.md`; a scout in its scout file; a checker in the `checker` role):
 
 - A Claude name (`sonnet`, `opus`, `haiku`, `claude-opus-4-5` ...) runs on OpenCode's own **Claude Agent** provider (`claude-agent/sonnet` ...). That provider runs the real Claude Code with your Claude Code login (`claude auth login`). Connect it once in OpenCode.
 - **Any other model** OpenCode knows is written as `provider/model`, for example `model: openai/gpt-5`. You can mix them, for example Claude for the general role and a cheaper model for scouts.
@@ -356,9 +356,9 @@ The panel reads `.symcc/view.json` once a second; the board writes that file on 
 - **Starting a worker.** symcc makes the session a child of the lead's (the last session in your project folder you typed in), moves it into its task's folder and waits until OpenCode shows it there (a child session first opens in its parent's folder), and only then gives it its prompt, once the board names it, so the guard in that folder knows it. When it ends, symcc reads its final answer and its tokens.
 - **The lead** is never a child session or one of symcc's own. symcc remembers it for the project while OpenCode runs, also across plugin reloads. As in Claude Code, reports close together go in one update, your own board actions wait as "Meanwhile" lines, and starting a worker sends nothing. An update sent before you have typed anywhere waits for your first prompt.
 - **Tools per session.** Each session is offered only what it may use: a worker only `symcc_ask_owner`, a scout or a checker only `symcc_board` and `symcc_stats`; a call of anything else is refused. The tools are normal OpenCode tools, not hidden in OpenCode's Code Mode. A command's answer meant only for you comes as a normal chat message (it starts a short lead turn), or, for a board panel key press, as a note that doesn't wake the model. Where the TUI part doesn't take `/symcc`, `/symcc-help` leaves out the Claude panel's keys and lines.
-- **The panel** runs in OpenCode's TUI, apart from the server part, so it draws from `.symcc/view.json`. It takes Solid and OpenTUI from OpenCode: OpenCode 2.3 swaps the plain names `solid-js` and `@opentui/solid` in a plugin's files for its own copies, so `opencode/tui.ts` writes them out in its `import()` calls (a name kept in a variable isn't swapped and fails with "Cannot find package 'solid-js'"), and `loadTuiRuntime` in `hosts/opencode/tui.ts` gives an error naming the package when one is missing.
+- **The panel** runs in OpenCode's TUI, apart from the server part, so it draws from `.symcc/view.json`. It takes Solid and OpenTUI from OpenCode: OpenCode 2.3 swaps the plain names `solid-js` and `@opentui/solid` in a plugin's files for its own copies, so `opencode/tui.ts` writes them out in its `import()` calls (a name kept in a variable isn't swapped and fails with "Cannot find package 'solid-js'"), and `loadTuiRuntime` in `src/hosts/opencode/tui.ts` gives an error naming the package when one is missing.
 
-The code is in `hosts/opencode/` and `opencode/`; `sh scripts/test-opencode-host.sh` runs its tests (with a stand-in for OpenCode; OpenCode itself is not needed).
+The code is in `src/hosts/opencode/` and `opencode/`; `sh scripts/test-opencode-host.sh` runs its tests (with a stand-in for OpenCode; OpenCode itself is not needed).
 
 ## Using symcc in Copilot CLI
 
@@ -386,7 +386,7 @@ The marketplace file is `.github/plugin/marketplace.json`, and the plugin's mani
 
 ### Show symcc's status line in Copilot's terminal
 
-Copilot CLI can draw a status line under its prompt from a command you name. symcc ships one, `hosts/copilot/band.ts`, that prints the same one line Claude Code shows (for example `symcc: ⏵ auto merge · ...`). It needs [bun](https://bun.sh); plain Node can't run it.
+Copilot CLI can draw a status line under its prompt from a command you name. symcc ships one, `src/hosts/copilot/band.ts`, that prints the same one line Claude Code shows (for example `symcc: ⏵ auto merge · ...`). It needs [bun](https://bun.sh); plain Node can't run it.
 
 Add this to `~/.copilot/settings.json`, with `<plugin folder>` being the folder symcc is in (your clone, or where Copilot installed it):
 
@@ -423,7 +423,7 @@ Limits:
 
 ### Building the extension
 
-Copilot runs one JavaScript file per extension, so symcc's TypeScript is bundled: `sh scripts/build-copilot.sh` builds `copilot/entry.ts` (which gives the Node parts and the Copilot SDK to `hosts/copilot/`) into `copilot/extensions/symcc/extension.mjs`. The SDK (`@microsoft/copilot-sdk` and `@microsoft/copilot-sdk/extension`) is left out of the bundle: Copilot gives it to every extension. The built file is committed, since an install from GitHub copies the repository as it is and runs no build step. So rebuild it after engine changes, before a release: `sh scripts/build-copilot.sh --check` says whether the committed file is out of date. `sh tests/copilot-bundle.sh` builds it into a scratch folder, runs it against a stand-in SDK, and checks the manifest and the marketplace file. The manifest's `"hooks": "copilot/hooks.json"` points Copilot at an empty hooks file; without it Copilot would read Claude Code's `hooks/hooks.json` and log "Invalid hooks config" on every start. Paths in `.github/plugin/plugin.json` are read from the repository root.
+Copilot runs one JavaScript file per extension, so symcc's TypeScript is bundled: `sh scripts/build-copilot.sh` builds `copilot/entry.ts` (which gives the Node parts and the Copilot SDK to `src/hosts/copilot/`) into `copilot/extensions/symcc/extension.mjs`. The SDK (`@microsoft/copilot-sdk` and `@microsoft/copilot-sdk/extension`) is left out of the bundle: Copilot gives it to every extension. The built file is committed, since an install from GitHub copies the repository as it is and runs no build step. So rebuild it after engine changes, before a release: `sh scripts/build-copilot.sh --check` says whether the committed file is out of date. `sh src/tests/copilot-bundle.sh` builds it into a scratch folder, runs it against a stand-in SDK, and checks the manifest and the marketplace file. The manifest's `"hooks": "copilot/hooks.json"` points Copilot at an empty hooks file; without it Copilot would read Claude Code's `hooks/hooks.json` and log "Invalid hooks config" on every start. Paths in `.github/plugin/plugin.json` are read from the repository root.
 
 ## Using symcc in VS Code and Cursor
 
@@ -485,7 +485,7 @@ It needs VS Code 1.101 or newer, or a Cursor built on it: symcc needs Node 22.13
 
 ### Building it
 
-The extension runs the plugin's `editor/serve.mjs` and shows its `editor/webview/`. Both are built from `hosts/vscode/` and committed, like the Copilot CLI extension: `sh scripts/build-editor.sh` rebuilds them, and `--check` says whether the committed files are out of date. To work on the extension, open the repository in VS Code or Cursor and press F5 (**symcc: Cursor extension**): it runs this clone's `hosts/vscode/dist/engine.mjs` and its own webview build. How the extension and the plugin are released: [Releasing](releasing.md).
+The extension runs the plugin's `editor/serve.mjs` and shows its `editor/webview/`. Both are built from `src/hosts/vscode/` and committed, like the Copilot CLI extension: `sh scripts/build-editor.sh` rebuilds them, and `--check` says whether the committed files are out of date. To work on the extension, open the repository in VS Code or Cursor and press F5 (**symcc: Cursor extension**): it runs this clone's `src/hosts/vscode/dist/engine.mjs` and its own webview build. How the extension and the plugin are released: [Releasing](releasing.md).
 
 ## Chat apps
 
@@ -635,7 +635,7 @@ hard to use on a small screen.
 
 ### Run symcc's own lead without an editor
 
-symcc's own daemon, `hosts/vscode/daemon.ts`, runs the engine and its own lead (on the Cursor or
+symcc's own daemon, `src/hosts/vscode/daemon.ts`, runs the engine and its own lead (on the Cursor or
 GitHub Copilot SDK, or on your own OpenAI-compatible model with `--agents direct`, see
 [Your own model as the leader](#your-own-model-as-the-leader)) with no editor open. A line you type goes to the lead, `/<command> [args]`
 runs a slash command (such as `/symcc-init` or `/symcc`), and `/quit` ends it. The lead also
@@ -661,7 +661,7 @@ wakes by itself when the board has news. It prints the lead's answers, errors an
    to the lead.
 
 The daemon asks for no board panel, so `/symcc` prints the text board (no "Board opened"). If
-another session already drives the board, it says so and ends, as `bun hosts/node/main.ts serve`
+another session already drives the board, it says so and ends, as `bun src/hosts/node/main.ts serve`
 does.
 
 #### Your own model as the leader
@@ -686,7 +686,7 @@ With Ollama:
 ```sh
 ollama serve
 echo '[{"id":"ollama","type":"openai","baseUrl":"http://localhost:11434/v1","models":[{"id":"qwen3"}]}]' > providers.json
-bun hosts/vscode/daemon.ts --root <proj> --providers providers.json --agents direct --lead-model ollama/qwen3 --worker-agents cursor
+bun src/hosts/vscode/daemon.ts --root <proj> --providers providers.json --agents direct --lead-model ollama/qwen3 --worker-agents cursor
 ```
 
 What doesn't work yet in this mode:

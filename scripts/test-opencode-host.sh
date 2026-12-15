@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the OpenCode plugin's tests (hosts/opencode/, T-462) with bun test: a fake OpenCode ctx on a scratch git repo
+# Runs the OpenCode plugin's tests (src/hosts/opencode/, T-462) with bun test: a fake OpenCode ctx on a scratch git repo
 # with a worker's worktree. It checks which copy runs symcc's engine (one per real main folder), and that a worker's
 # edits and shell writes are refused through permission.evaluate; and, on a fake session API, that workers are
 # OpenCode sessions (create -> move -> prompt -> wait or interrupt, tokens, the model per role, T-463); and that symcc's lead tools and slash commands are added and run its own handlers (T-465); and that a lead.json a stopped
@@ -20,7 +20,7 @@ need_bun test-opencode-host
 out=$(mktemp "${TMPDIR:-/tmp}/symcc-test-out.XXXXXX")
 code=$(mktemp "${TMPDIR:-/tmp}/symcc-test-code.XXXXXX")
 trap 'rm -f "$out" "$code"' EXIT
-{ set +e; bun test ./hosts/opencode/ 2>&1; echo $? >"$code"; } | tee "$out"
+{ set +e; bun test ./src/hosts/opencode/ 2>&1; echo $? >"$code"; } | tee "$out"
 status=$(cat "$code"); status=${status:-1}
 if [ "$status" != 0 ]; then
   # bun prints a test's error (code frame, "error: ...", the diff, "at ...") before its "(fail) <name>" line

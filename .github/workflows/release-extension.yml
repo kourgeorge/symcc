@@ -1,4 +1,4 @@
-# Releases the VS Code and Cursor extension (hosts/vscode/extension, kourgeorge.symcc). Run workflow with publish on
+# Releases the VS Code and Cursor extension (src/hosts/vscode/extension, kourgeorge.symcc). Run workflow with publish on
 # tags the commit vscode-v<version>; that run, or a tag vscode-v<version> pushed by hand, publishes the VSIX to the
 # VS Code Marketplace and Open VSX and attaches it to a GitHub release. With publish off, the run only builds and checks
 # the VSIX and keeps it as the run's artifact. docs/releasing.md has the steps and the one-time setup.
@@ -38,7 +38,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     defaults:
       run:
-        working-directory: hosts/vscode/extension
+        working-directory: src/hosts/vscode/extension
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -90,7 +90,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: symcc-${{ env.VERSION }}.vsix
-          path: hosts/vscode/extension/symcc-${{ env.VERSION }}.vsix
+          path: src/hosts/vscode/extension/symcc-${{ env.VERSION }}.vsix
           if-no-files-found: error
 
   # Before the stores, so a store that fails can't lose the tag or the GitHub release
@@ -118,7 +118,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           awk -v head="## $VERSION" '$0 == head { on = 1; next } /^## / { on = 0 } on' \
-            hosts/vscode/extension/CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+            src/hosts/vscode/extension/CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           if gh release view "vscode-v$VERSION" > /dev/null 2>&1; then
             gh release upload "vscode-v$VERSION" "symcc-$VERSION.vsix" --clobber
           else

@@ -183,7 +183,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   setting does (a number's range is in it), then an empty line; in a pick list each choice has a short dim note
   after it, or under it when the line is too narrow, e.g. `paused`: "nothing starts; running work stops". VS Code
   shows the sentence above the choices and the notes under them; OpenCode shows them in its dialog (the words are in
-  `engine/core/setting-notes.ts`). Enter on an empty box or Cancel (`x`) cancels; Back (`b`) goes to the Tasks list. Saving uses the same checks and limits as
+  `src/engine/core/setting-notes.ts`). Enter on an empty box or Cancel (`x`) cancels; Back (`b`) goes to the Tasks list. Saving uses the same checks and limits as
   telling the lead, and a toast says what changed, e.g. `max_parallel set to 5`. A value
   over its limit is cut to it and the toast says so.
 - Under **Checks before merging**, Enter (or a click) on the **Test sets** row opens the
@@ -257,7 +257,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   page. Prompt shows the built-in worker prompt the role is put
   into, view only, with `{{role}}` marked where the checklist goes; it can switch between the
   `change` and `investigation` prompts (for the `checker` role it shows the checker's prompt,
-  `prompts/checker.ts`, instead), and Back (`b`) returns to the role.
+  `src/prompts/checker.ts`, instead), and Back (`b`) returns to the role.
   Edit opens the role's edit page in the panel (like a scout's): the same names in the same
   order, one box each for **Description**, **Model**, **Skills**, **Tools** and **Checklist**,
   and between Tools and Checklist a **Writes** pick: `code` or `prose only` (Save writes
@@ -279,7 +279,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   ```
 
   **WORKFLOW** is the workflow the task type runs: `code`, `investigation` or `errand` (the
-  list comes from `engine/core/workflows.ts`, so a new workflow shows up by itself). When the
+  list comes from `src/engine/core/workflows.ts`, so a new workflow shows up by itself). When the
   panel is narrow, FROM goes first, then the description is cut; WORKFLOW and the name stay.
   A task type's Edit page has a **Workflow** pick (one choice per workflow) under Description,
   with the line "open tasks keep how they run" under it; Save writes the `workflow:` line of
@@ -821,7 +821,7 @@ Two things listen today:
   outside the board lock. Past 512 KB (about 5,000 lines) the file is moved to
   `events-archive-<time>.jsonl` and a new one started.
 - **The timeline**: each `state`, `stage` or `wait` event of a save gives the task one line,
-  built in one engine function (`transitionLine` in `engine/core/events.ts`), such as
+  built in one engine function (`transitionLine` in `src/engine/core/events.ts`), such as
   `try 1  checker → queue (place 2)  · checker OK` or `try 1  queue → tests`. The facts
   that caused the change (a checker's verdict, a try's result, your answer) go into that one
   line, so every board draws the same words. Prep gets no line of its own when it passes, and a
@@ -845,11 +845,11 @@ No full commands, file contents or secret-looking text are kept. When the file p
 renamed to `evidence-archive-<time>.jsonl` and a fresh one starts.
 
 For developers: code that wants these events calls `onTaskEvent(fn)` from
-`engine/app/events.ts`. `fn` gets the events of each save, and the call returns a function that
+`src/engine/app/events.ts`. `fn` gets the events of each save, and the call returns a function that
 stops listening.
 
-The events come from `phaseEvents` in `engine/core/events.ts` (pure, the same on every host).
-`writeBoard` in `engine/app/store.ts` is the one place every board save goes through.
+The events come from `phaseEvents` in `src/engine/core/events.ts` (pure, the same on every host).
+`writeBoard` in `src/engine/app/store.ts` is the one place every board save goes through.
 
 A listener that fails never stops the save; you are told once. Listeners run after the board
 lock is let go, so a listener may change the board itself. (The activity log is appended after

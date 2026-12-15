@@ -8,23 +8,23 @@ An organization learns when its instructions can change. In symcc they change on
 
 A design task read symcc's fixed prompt files line by line ([the design note](../research/design-editable-agent-playbooks-so-symcc-s-prompts-can-evolv.md)). Nearly every sentence in them is something symcc reads back or enforces. The "how to work well" text was already somewhere else: in each role's checklist, `roles/<name>.md`, with your own copies in `.symcc/roles/`. So the checklist became the editable part. No new kind of file was added.
 
-The general role did about 69% of tasks (953 of 1,380, see [Built with symcc](../built-with-symcc.md)), and its checklist was empty then ([roles/general.md](../../roles/general.md)). It now has two lines from real use: see [An organization that rewrites its own rules](2026-12-15-an-organization-that-rewrites-its-own-rules.md).
+The general role did about 69% of tasks (953 of 1,380, see [Built with symcc](../built-with-symcc.md)), and its checklist was empty then ([roles/general.md](../../src/roles/general.md)). It now has two lines from real use: see [An organization that rewrites its own rules](2026-12-15-an-organization-that-rewrites-its-own-rules.md).
 
 ## One rule for what stays fixed
 
 A sentence stays fixed if symcc reads it back, enforces it, or says what symcc itself does (it commits, runs the tests, merges). Everything else goes in the checklist.
 
-T-1497 applied this rule to the checker. Its how-to lines, like "hunt for edge cases" and "no style wishes", moved into [roles/checker.md](../../roles/checker.md). One line moved the other way. The bar for sending work back ("only if the change made things worse than main") now sits in the fixed [prompts/checker.ts](../../prompts/checker.ts), because code reads it: an answer that says "worse than main: none" counts as OK ([hooks/core/checker.ts](../../engine/core/checker.ts)).
+T-1497 applied this rule to the checker. Its how-to lines, like "hunt for edge cases" and "no style wishes", moved into [roles/checker.md](../../src/roles/checker.md). One line moved the other way. The bar for sending work back ("only if the change made things worse than main") now sits in the fixed [prompts/checker.ts](../../src/prompts/checker.ts), because code reads it: an answer that says "worse than main: none" counts as OK ([hooks/core/checker.ts](../../src/engine/core/checker.ts)).
 
 ## An agent suggests, you approve
 
-After a task, symcc already asks each worker and checker for notes for org-mem (organizational memory, the shared notes every agent reads). Now an agent may also suggest one edit to its role's checklist, in one of these shapes ([hooks/core/org-mem.ts](../../engine/core/org-mem.ts)):
+After a task, symcc already asks each worker and checker for notes for org-mem (organizational memory, the shared notes every agent reads). Now an agent may also suggest one edit to its role's checklist, in one of these shapes ([hooks/core/org-mem.ts](../../src/engine/core/org-mem.ts)):
 
     checklist <role>: add "<line>"
     checklist <role>: replace "<old line>" with "<new line>"
     checklist <role>: remove "<line>"
 
-The lead skips most of them. For one worth keeping, it asks you: Apply or Skip. It asks one at a time, and names the role, the line before and after, and the task that suggested it and why ([hooks/app/manual.ts](../../engine/app/manual.ts)).
+The lead skips most of them. For one worth keeping, it asks you: Apply or Skip. It asks one at a time, and names the role, the line before and after, and the task that suggested it and why ([hooks/app/manual.ts](../../src/engine/app/manual.ts)).
 
 ![A role's checklist gets better in a loop of four steps. An agent suggests one line to add, replace or remove; the lead skips most and asks you about one worth keeping; you choose Apply or Skip, one at a time; and an applied edit becomes one commit in .symcc/roles. Then every prompt for that role reads the new checklist. A checklist has at most 15 non-blank lines, and git -C .symcc/roles log shows every change.](checklist-loop.svg)
 
@@ -32,7 +32,7 @@ Why one line at a time? Because whole rewrites wear away detail. The ACE paper c
 
 ## Every edit is a commit
 
-`.symcc/` is git-ignored, so your role files had no history. Since T-1496, `.symcc/roles` and `.symcc/kinds` are each their own small git repo. Every change is one commit by symcc ([hooks/app/git.ts](../../engine/app/git.ts)). To see the history:
+`.symcc/` is git-ignored, so your role files had no history. Since T-1496, `.symcc/roles` and `.symcc/kinds` are each their own small git repo. Every change is one commit by symcc ([hooks/app/git.ts](../../src/engine/app/git.ts)). To see the history:
 
     git -C .symcc/roles log
 
@@ -40,7 +40,7 @@ A message looks like `role tester: edit (from T-123: workers forgot the OpenCode
 
 ## Short on purpose
 
-Adding a role, or editing its checklist, is refused past 15 non-blank lines, with "replace or merge lines instead of adding" ([hooks/core/roles.ts](../../engine/core/roles.ts)). A longer file you wrote by hand still loads (T-1498).
+Adding a role, or editing its checklist, is refused past 15 non-blank lines, with "replace or merge lines instead of adding" ([hooks/core/roles.ts](../../src/engine/core/roles.ts)). A longer file you wrote by hand still loads (T-1498).
 
 To be plain: 15 is a judgment call, not a measured number. Our guess is that long lists get followed less.
 

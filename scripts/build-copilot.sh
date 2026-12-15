@@ -1,9 +1,9 @@
 #!/bin/sh
-# Builds symcc's GitHub Copilot CLI extension (T-960): bundles copilot/entry.ts (with hosts/copilot/, the engine and
+# Builds symcc's GitHub Copilot CLI extension (T-960): bundles copilot/entry.ts (with src/hosts/copilot/, the engine and
 # the Node host's parts) into one file, copilot/extensions/symcc/extension.mjs, the only form Copilot CLI runs.
 # "@microsoft/copilot-sdk" and "@microsoft/copilot-sdk/extension" stay outside the bundle: Copilot CLI gives them.
 # The plugin manifest is .github/plugin/plugin.json ("extensions": "copilot/extensions") and the marketplace file
-# .github/plugin/marketplace.json, so the plugin is the whole repo (the extension finds roles/, kinds/ and examples/
+# .github/plugin/marketplace.json, so the plugin is the whole repo (the extension finds src/roles/, src/kinds/ and examples/
 # three folders up). The built file is committed: an install from GitHub copies the repo as it is and runs no build.
 # Rebuild after engine changes, before going live; --check says whether the committed file is out of date.
 # Usage: sh scripts/build-copilot.sh [--out <folder>] [--check]

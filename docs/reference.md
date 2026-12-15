@@ -179,7 +179,7 @@ Task types: `investigation` hands back an answer for you to read; `errand` is wo
 
 ## The kinds tool
 
-The lead's `kinds` tool manages task types (`list`, `add`, `edit`, `reset`, `remove`, `off`, `on`). `add` and `edit` take `workflow`: one of `code`, `investigation` or `errand` (the names come from `engine/core/workflows.ts`); `add` uses `code` when it is left out, `edit` keeps the current one. A bad value is refused with the allowed names. The list shows each task type's workflow. After an edit that changes it, the answer says tasks that already have the task type keep how they run. See [Task types](tasks.md#task-types).
+The lead's `kinds` tool manages task types (`list`, `add`, `edit`, `reset`, `remove`, `off`, `on`). `add` and `edit` take `workflow`: one of `code`, `investigation` or `errand` (the names come from `src/engine/core/workflows.ts`); `add` uses `code` when it is left out, `edit` keeps the current one. A bad value is refused with the allowed names. The list shows each task type's workflow. After an edit that changes it, the answer says tasks that already have the task type keep how they run. See [Task types](tasks.md#task-types).
 
 ## Settings
 
@@ -252,10 +252,10 @@ into `develop`" to move one task). More tips: [good to know](troubleshooting.md#
 
 ## For developers
 
-The code is split into modules: [`engine/core/`](../engine/core/) (the board as plain data, easy
-to test), [`engine/app/`](../engine/app/) (what symcc does, with no Claude Code in it),
-[`hosts/claude/`](../hosts/claude/) and [`hosts/claude/ui/`](../hosts/claude/ui/) (everything
+The code is split into modules: [`src/engine/core/`](../src/engine/core/) (the board as plain data, easy
+to test), [`src/engine/app/`](../src/engine/app/) (what symcc does, with no Claude Code in it),
+[`src/hosts/claude/`](../src/hosts/claude/) and [`src/hosts/claude/ui/`](../src/hosts/claude/ui/) (everything
 that talks to Claude Code, and the panel), and [`hooks/register.tsx`](../hooks/register.tsx) (only
-the wiring), with tests in [`tests/`](../tests/). See the
+the wiring), with tests in [`src/tests/`](../src/tests/). See the
 [code map](architecture.md#for-developers-where-the-code-is) for more, and for
 [renaming the plugin](architecture.md#renaming-the-plugin).

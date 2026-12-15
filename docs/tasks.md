@@ -581,7 +581,7 @@ task and the diff and checks the change with its own throwaway probe tests (in `
 run; that costs one new try, with the failing output.
 
 A narrow test command is one that runs only some test files. On symcc itself that is
-`sh scripts/test-files.sh tests/checker.test.ts tests/merge.test.ts`: it runs just those files
+`sh scripts/test-files.sh src/tests/checker.test.ts src/tests/merge.test.ts`: it runs just those files
 through `claude plugin test` (from a temporary copy of the plugin) and exits non-zero when one
 fails. The repo's `CLAUDE.md` tells workers and checkers about it. In your own project, say how
 to run one test file in its `CLAUDE.md` (or `AGENTS.md`) the same way.
@@ -1066,7 +1066,7 @@ Each task has a **task type**: what the task is for. It is shown next to the tas
 Markdown file, like a role (see [Worker roles](#worker-roles)); task types live in `.symcc/kinds/` (the folder keeps its old name). The worker is told its task's type and
 what it means.
 
-The built-in task types (in the plugin, one file each: `kinds/<name>.ts`):
+The built-in task types (in the plugin, one file each: `src/kinds/<name>.ts`):
 
 | Task type | What it is for |
 |---|---|
@@ -1080,7 +1080,7 @@ The built-in task types (in the plugin, one file each: `kinds/<name>.ts`):
 
 **Errands.** An `errand` runs like an investigation (no checks, no tests, its folder is removed after), with one difference: when the worker hands back, the task ends done on its own, in every mode, with the report kept, and the lead is told to read the report (the task being done does not mean the job was done; the worker starts its report with `Done:` or `Not done:`). Use an investigation when you want an answer to read, an errand when you want something done. A failing errand fails like any task. An errand's worker may write outside the project, for example in a folder on your Desktop: name that folder in the errand's files as an absolute path (for example `/Users/me/Desktop/talk/`) and the worker may edit there (a leading `~/` means your home folder). Folders that are the project, inside it (its board, `.git`), `/` or your home folder itself are ignored. With the `claude -p` runner the worker may then edit only in the named folders. The worker works like a Claude Code subagent and may use git (and `gh`) freely, in any folder: clone, fetch, pull, tag, branch, `git -C`, and push a branch by name (`git push origin my-branch`). Only three things are refused: a push to `main` or `master` (and moving those branches) or a forced push (`--force`, `-f`, `+branch`); writing in the project's own `.symcc/` folder, its board files or its main checkout; and git run in the project's own folder.
 
-**Workflows.** Every task type runs one of three workflows (the list is in `engine/core/workflows.ts`):
+**Workflows.** Every task type runs one of three workflows (the list is in `src/engine/core/workflows.ts`):
 
 | Workflow | How a task runs |
 |---|---|
@@ -1169,7 +1169,7 @@ skills: [code-review]
   - **Where it shows:** the role's page has a **Code** section that says what it means, and
     the lead's role list marks it `code: false`. Ask the lead to set it ("make the docs role
     prose only"); its `roles` tool takes `code: false`.
-- The built-in roles live in the plugin's `roles/` folder: `general`, `docs`, `refactor`,
+- The built-in roles live in the plugin's `src/roles/` folder: `general`, `docs`, `refactor`,
   `researcher`, `security`, `tester` and `writer`.
 - `writer` is for plain-English writing: guides, plans, articles and notes. It has
   `tools: web` and `code: false`, and its checklist asks it to check every claim, cite the
@@ -1218,8 +1218,8 @@ skills: [code-review]
 - Every role gets the same safety checks: its own copy of the code, the scope check, the
   tests and (if set) your review.
 - The worker prompts (what every worker gets: its folder, its files, the tests, how to ask you)
-  are built in (the fixed words are in `prompts/change.ts`, `prompts/investigation.ts` and
-  `prompts/checker.ts`) and can't be changed; a role fills the role section of that prompt, so
+  are built in (the fixed words are in `src/prompts/change.ts`, `src/prompts/investigation.ts` and
+  `src/prompts/checker.ts`) and can't be changed; a role fills the role section of that prompt, so
   roles are the one place to shape what a worker does. A role's page in the panel shows the
   prompt it goes in ([Prompt], `p`).
 - A prompt is sections under markdown headings, the task first and the rules last. A change
@@ -1235,7 +1235,7 @@ skills: [code-review]
   (org-mem) and **When you're done**. A section with nothing to say is left out. An
   investigation and a checker get the sections that fit them.
 - To add a task fact to a prompt later, add one entry to the section registry
-  (`engine/core/prompt-sections.ts`: a name, the prompt kinds, a heading and a function from the
+  (`src/engine/core/prompt-sections.ts`: a name, the prompt kinds, a heading and a function from the
   task and board to its text, or `null` to leave it out) and its place in the order.
 - A checklist may use these placeholders; symcc fills them in for each task when it builds the
   worker's prompt, and for the `checker` role the checker's prompt, from the task it checks (any

@@ -1,7 +1,7 @@
 ---
 version: 1
 slug: "hosts-vscode-extension"
-primary_target: "hosts/vscode/extension"
+primary_target: "src/hosts/vscode/extension"
 related_targets: []
 ---
 
