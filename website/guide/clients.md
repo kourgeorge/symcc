@@ -321,11 +321,12 @@ symcc's board runs in OpenCode's server, not in its window. By default the windo
 
 Workers, scouts and checkers are OpenCode sessions of their own. Each one is a child of the lead's session and works in its task's own folder (a git worktree, as in Claude Code). The same checks guard them: an edit outside the task's files is refused, a shell command that writes into your own copy is refused (judged by the command's text, since OpenCode can't tell which files a command writes), and an agent symcc stopped is refused anything. Stopping a worker interrupts its session.
 
-**The model per role.** Each role picks its model in its `model:` line, as in Claude Code (the built-in roles in `src/roles/`, your own in `.symcc/roles/<name>.md`; a scout in its scout file; a checker in the `checker` role):
+**The model per role.** Each role picks its model in its `model:` line, as in Claude Code (the built-in roles in `src/roles/`, your own in `.symcc/roles/<name>.md`; a scout in its scout file; a checker in the `checker` role). The shared picker uses this rule: no name, `inherit` or `default` means the lead's model; an exact listed model is used; a family name (`opus`, `sonnet`, `haiku` or `fable`) picks the newest listed model in that family, preferring the lead's provider (date stamps in ids are ignored). A listed id ending in `/name` also matches. If nothing matches, it uses the lead's model or the first listed model and logs why.
 
-- A Claude name (`sonnet`, `opus`, `haiku`, `claude-opus-4-5` ...) runs on OpenCode's own **Claude Agent** provider (`claude-agent/sonnet` ...). That provider runs the real Claude Code with your Claude Code login (`claude auth login`). Connect it once in OpenCode.
-- **Any other model** OpenCode knows is written as `provider/model`, for example `model: openai/gpt-5`. You can mix them, for example Claude for the general role and a cheaper model for scouts.
-- With no `model:` line (or `model: inherit` / `default`), the worker, scout or checker runs on **the model your lead session is using right now** (its provider and model), so it works with whatever OpenCode is set up for. The debug log says "(the lead's model)" on that agent's start line. Only if symcc can't find the lead's model (no lead session yet, or OpenCode didn't answer) does it fall back to `claude-agent/sonnet` for workers and `claude-agent/haiku` for checkers and scouts, and the log says so once.
+- **Claude Code and Node (`symcc serve`):** have no model list, so pass the name to Claude Code as written. Claude Code knows `sonnet`, `opus` and `haiku`; other names fail at the first model call.
+- **OpenCode:** uses its model list. With no role model, it uses the lead's model when known; otherwise it uses its worker, scout or checker default.
+- **Cursor / VS Code:** use the SDK's model list when available.
+- **Copilot:** uses its model list when available; `SYMCC_COPILOT_MODELS` mappings take precedence. With no role model, Copilot chooses its own default.
 
 **About the Claude login.** Whether using your Claude subscription login through OpenCode's Claude Agent provider is allowed is **not settled by Anthropic**. The Agent SDK's own docs say other products may not offer a claude.ai login unless Anthropic approved it, while a Claude Code team member later said nothing changed for Agent SDK use with Max plans; nobody has said publicly whether OpenCode's provider is fine. See the notes in the [OpenCode spike](../../docs/research/opencode-spike-can-a-small-symcc-plugin-refuse-edits-start-a.md#is-the-claude-login-allowed-not-settled). Other models avoid the question: give your roles and scouts `provider/model` names (with that provider's own key). Or use symcc in Claude Code itself for Claude workers.
 
@@ -411,7 +412,7 @@ Limits:
 
 - The `COPILOT_PROVIDER_*` and `COPILOT_MODEL` variables you start Copilot with reach symcc's workers, scouts and checkers too (each runs in a copilot process of its own, started with the extension's environment).
 - Copilot keeps secret variables away from extensions. When `COPILOT_PROVIDER_API_KEY` or `COPILOT_PROVIDER_BEARER_TOKEN` is set, Copilot asks once whether symcc may have them, so its agents can use your provider. If you say no, Copilot doesn't load symcc at all.
-- A role's or scout's `model:` line (`sonnet`, `haiku` ...) is passed to Copilot as it is. To map symcc's names to your own model ids, set `SYMCC_COPILOT_MODELS="sonnet=<id>,haiku=<id>"`. With no `model:` line, Copilot picks the model (or uses `COPILOT_MODEL`).
+- A role's or scout's `model:` line is mapped by `SYMCC_COPILOT_MODELS` first when there is a match; otherwise Copilot's model list is used when available, or the name is passed as written. For example, set `SYMCC_COPILOT_MODELS="sonnet=<id>,haiku=<id>"` to map symcc's names to your own model ids. With no `model:` line, Copilot picks the model (or uses `COPILOT_MODEL`).
 
 ### What works and what doesn't yet
 
