@@ -81,6 +81,8 @@ function checkStopWhy(t: BoardTask | undefined, merging: boolean): string {
 let wasPaused = false
 /** Forgets that the board was paused (tests). */
 export const forgetPaused = () => { wasPaused = false }
+/** T-1724: this session set the board mode itself (its own stops are already done), so a pause it wrote is not "just paused" later. */
+export const notePausedHere = (paused: boolean) => { wasPaused = paused }
 
 /**
  * T-1723: the driving session lines its own agents up with the board. A follow-only session (the MCP server) pauses,
