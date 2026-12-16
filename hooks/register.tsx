@@ -13,7 +13,7 @@ import { readInsideProjects } from '../src/hosts/claude/project-reads'
 import type { $ } from '../src/hosts/claude/panel'
 import { usageTokens, turnEnd } from '../src/hosts/claude/usage'
 import { noteBackground, stopSeen, takeBackground } from '../src/hosts/claude/background'
-import { sessionStarting, sessionStart, sessionCleared, sessionEnd, leadGuideText, ownerTyped, meanwhileForPrompt, toolCall, otherToolDone, toolCallFailed, toolCheck, toolCheckFailed, agentFinished, runCommand, S, useName, damOwnerPrompt, isOwnUpdate, hookFailed, readAllowed, inOwnFolder, popupCall, spawnFailedText, DEFAULT_NAME, cleanName, drainStarts, leadTurn, starterEnded, isOwnAgentName, isStarterName, findRoot, workers } from '../src/engine/engine'
+import { sessionStarting, sessionStart, sessionCleared, sessionEnd, leadGuideText, ownerTyped, meanwhileForPrompt, toolCall, otherToolDone, toolCallFailed, toolCheck, toolCheckFailed, agentFinished, runCommand, S, useName, damOwnerPrompt, isOwnUpdate, hookFailed, readAllowed, inOwnFolder, popupCall, spawnFailedText, DEFAULT_NAME, cleanName, drainStarts, leadTurn, leadTurnEnded, starterEnded, isOwnAgentName, isStarterName, findRoot, workers } from '../src/engine/engine'
 import { renderAbovePrompt } from '../src/hosts/claude/ui/above-prompt'
 import { arrowMove, noteFocus } from '../src/hosts/claude/ui/arrows'
 import { paneClosing } from '../src/hosts/claude/ui/esc'
@@ -241,7 +241,11 @@ export const register: Register = on => {
     const r = await next(e)
     // T-831: the hidden starter's end only gives this hook: no bookkeeping, then the queue below
     if (!(await starterEnded(host, e.agentId))) agentFinished(host, e.agentId, { answer: e.answer, end: turnEnd(e, takeBackground(e.agentId)), isAborted: e.isAborted, tokens: usageTokens(e.usage) })
-    if (!e.agentId) leadTurn(false)
+    if (!e.agentId) {
+      leadTurn(false)
+      // T-1743: the lead's own turn ended: routine board lines held while the owner's prompt was open go out as one
+      leadTurnEnded(host)
+    }
     // any turn's end (the lead's or an agent's) starts the queued agents (see app/starts.ts)
     await drainStarts(host)
     return r

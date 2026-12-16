@@ -665,6 +665,41 @@ test("an approve and a worker's merge at the same moment both land on main", asy
   expect(subjects(w)).toEqual([expect.stringMatching(/^T-1: Change 1/), expect.stringMatching(/^T-2: Change 2/)])
 })
 
+// ---------------- the lead's turn end releases held board updates (T-1743) ----------------
+
+test("T-1743: three merges during the owner's turn send no board update until the lead's own turn.complete, then exactly one; a subagent's turn end releases nothing", async ($, on) => {
+  // docs-only changes: each merge is a plain routine line (no "changed code but no test" note)
+  const work = { 'T-1': ['docs/a.md'], 'T-2': ['docs/b.md'], 'T-3': ['docs/c.md'] }
+  const w = world(on, { work, agents: [1, 2, 3].map(n => ({ id: `a${n}`, type: 'symcc:worker' })) })
+  w.files.set(BOARD, JSON.stringify(doingBoard('auto', [1, 2, 3].map(n => ({ agent: `a${n}`, files: [`docs/${'abc'[n - 1]}.md`] })))))
+  await $.session.start({ cwd: ROOT } as never)
+  await w.clock.settle()
+  await w.clock.advance(60_000)
+  // the owner's own prompt opens their turn
+  await $.prompt.submit({ text: 'how is it going?', origin: { kind: 'composer' } } as never)
+  const from = w.prompts.length
+  const updates = () => w.prompts.slice(from).filter(p => p.includes('merged'))
+  // the three workers' turns end (subagent turns) and all three merge while the lead's turn is open
+  for (const n of [1, 2, 3]) {
+    await finish($, `a${n}`, `changed ${n}`)
+    await w.clock.settle()
+  }
+  expect([w.task('T-1').status, w.task('T-2').status, w.task('T-3').status]).toEqual(['done', 'done', 'done'])
+  // past the 1.5 s wait and the routine window: still nothing, and another subagent's turn end releases nothing
+  await w.clock.advance(60_000)
+  await finish($, 'zz', 'some other agent')
+  await w.clock.settle()
+  await w.clock.advance(1500)
+  expect(updates()).toEqual([])
+  // the lead's own turn ends: the three merge lines go together as one update
+  await $.turn.complete({ answer: 'all fine', isAborted: false, reason: 'answer', durationMs: 1000, turnId: 'main' } as never)
+  await w.clock.settle()
+  await w.clock.advance(1500)
+  const sent = updates()
+  expect(sent.length).toBe(1)
+  for (const id of ['T-1', 'T-2', 'T-3']) expect(sent[0]).toContain(id)
+})
+
 // ---------------- a scout's report ----------------
 // The test kit can't hand the plugin an agent id from $.agent.spawn (a hook's agentId is the engine's own), so a
 // scout this copy started itself (scoutRuns) can't be made here; what is reachable is a scout left from before a reload.
