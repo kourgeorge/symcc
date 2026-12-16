@@ -26,8 +26,15 @@ test('T-1735: the backlog is newest first, as Claude Code lists it; the other ta
 })
 
 test('panelView keeps every dropped task newest-finished first and leaves other groups unchanged', () => {
-  const nowMs = Date.parse('2026-12-16T12:00:00Z')
-  const at = (days: number, hours = 0) => new Date(nowMs - days * 86_400_000 - hours * 3_600_000).toISOString()
+  const today = new Date()
+  today.setHours(12, 0, 0, 0)
+  const nowMs = today.getTime()
+  const at = (days: number, hours = 0) => {
+    const date = new Date(nowMs)
+    date.setDate(date.getDate() - days)
+    date.setHours(12 - hours, 0, 0, 0)
+    return date.toISOString()
+  }
   const task = (id: string, status: string, updated: string) => ({ id, title: id, status, created_at: updated, updated_at: updated, files: ['src/'], timeline: [] })
   const tasks = [
     task('T-1', 'dropped', at(2)),
