@@ -198,7 +198,7 @@ test('T-6: workerAgents, per-role and per-scout agents + model overrides dispatc
   const wrapped: string[] = []
   const answer = async () => ({ status: 'finished' as const, result: 'ok' })
   const cursor = {
-    ...fakeSdk(answer, [COMPOSER]),
+    ...fakeSdk(answer, [COMPOSER, { id: 'gpt-5', label: 'GPT-5', options: [], variants: [] }]),
     name: 'Cursor',
     defaultModel: 'composer-2.5',
     guard: (a: { agentId?: string }) => async (c: SdkToolCall) => void judged.push(`cursor ${a.agentId ?? 'lead'} ${c.toolName}`),
@@ -242,7 +242,7 @@ test('T-6: workerAgents, per-role and per-scout agents + model overrides dispatc
   const wDefault = await agents.spawn({ kind: 'worker', prompt: 'do default', name: 'w-default', description: 'T-1', cwd: '/tmp' })
   // 2. Role with explicit agents: 'cursor' and model: 'gpt-5' overrides workerAgents and gets Cursor sandbox + guard
   const wCursor = await agents.spawn({ kind: 'worker', prompt: 'do cursor', name: 'w-cursor', description: 'T-2', cwd: '/tmp', agents: 'cursor', model: 'gpt-5' })
-  // 3. Role with explicit agents: 'copilot' and Claude word 'sonnet' falls back to workerModel
+  // 3. Role with explicit agents: 'copilot' and Claude word 'sonnet', with no Sonnet listed, falls back to workerModel
   const wClaudeWord = await agents.spawn({ kind: 'worker', prompt: 'do word', name: 'w-word', description: 'T-3', cwd: '/tmp', agents: 'copilot', model: 'sonnet' })
   // 4. Checker with explicit agents: 'copilot' and model: 'gpt-5-mini'
   const checker = await agents.spawn({ kind: 'checker', prompt: 'check it', name: 'checker', description: 'T-4', cwd: '/tmp', agents: 'copilot', model: 'gpt-5-mini' })

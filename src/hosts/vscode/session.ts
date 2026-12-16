@@ -291,6 +291,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     sdk: o.sdk,
     ...(o.workerAgents ? { workerAgents: o.workerAgents } : {}),
     ...(o.workerModel ? { workerModel: o.workerModel } : {}),
+    leadModel: () => lead.choice().model?.id ?? o.leadModel,
     sdkFor: sdkForId,
     ...(o.home ? { home: o.home } : {}),
     onEnd: (agentId, end) => agentFinished(ref.host!, agentId, end),

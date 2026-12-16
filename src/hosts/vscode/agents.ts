@@ -5,7 +5,7 @@
 import { homedir } from 'node:os'
 import { basename, dirname } from 'node:path'
 import type { Host, HostAgent, HostAgentStart, AgentRunEnd } from '../../engine/engine'
-import { SYMCC_WORDS, basePromptFor, ASK_TOOL_DEF, TOOLS, SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL, addTokens, cleanTokens, S, workers } from '../../engine/engine'
+import { SYMCC_WORDS, basePromptFor, ASK_TOOL_DEF, TOOLS, SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL, addTokens, cleanTokens, pickModel, S, workers, type ModelRef } from '../../engine/engine'
 import type { Sdk, SdkAgent, SdkRun, SdkRunResult, SdkStep, SdkTool, SdkToolGuard } from './sdk'
 import { RETRY_DELAYS_MS, pause, resumeText, retryingText, serviceError, serviceErrorText } from './retry'
 import { listSkills, type Skill } from './skills'
@@ -71,8 +71,11 @@ export function roleSkillsText(names: readonly string[], skills: readonly Skill[
 /** The folders outside the project worker `a` may write: an errand's, which its start names as full paths (a change task's files are relative to its folder). */
 export const outsideFolders = (a: Pick<HostAgentStart, 'files'>): string[] => (a.files ?? []).filter(f => f.startsWith('/'))
 
-/** Role models in Claude Code's words mean "symcc's default" here; any other name is a model id of the SDK's. */
+/** Without a model list, a role model in Claude Code's words means "symcc's default" here; any other name is a model id of the SDK's. */
 const CLAUDE_MODEL_WORDS = /^(opus|sonnet|haiku|inherit|default)$/i
+
+/** How long a listed set of models is kept before an agent start lists them again. */
+const MODELS_MS = 60_000
 
 /** Single-line error text clipped to `max` characters. */
 const clipLine = (s: string, max: number): string => {
@@ -245,6 +248,8 @@ export type SdkAgentsOptions = {
   sdk: Sdk
   /** the model for an agent whose role names none (or names a Claude Code model word); used when `workerModel` is absent and the agent runs on `sdk` */
   model?: string
+  /** the lead's model now (the owner's pick in the chat), read at each start; wins over `model` when it answers one */
+  leadModel?: () => string | undefined
   /** default SDK id for workers, checkers and scouts whose role/scout names none (empty inherits `sdk`) */
   workerAgents?: string
   /** explicit model override for workers, checkers and scouts whose role/scout names none (empty uses the chosen SDK's `defaultModel`) */
@@ -294,7 +299,24 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
   const entries = new Map<string, Entry>()
   const log = o.log ?? (() => undefined)
   let n = 0
+  const listed = new Map<Sdk, { at: number; list: Promise<ModelRef[] | undefined> }>()
 
+  /** `sdk`'s models as pickModel takes them, kept MODELS_MS; undefined when it lists none or listing fails (a role's model then goes as today). */
+  const modelsOf = (sdk: Sdk): Promise<ModelRef[] | undefined> => {
+    const kept = listed.get(sdk)
+    if (kept && Date.now() - kept.at < MODELS_MS) return kept.list
+    if (!sdk.models) return Promise.resolve(undefined)
+    const list = sdk.models().then(
+      ms => (ms.length ? ms.map(m => ({ id: m.id })) : undefined),
+      err => {
+        log(`couldn't list ${sdk.name}'s models: ${(err as Error).message}`)
+        if (listed.get(sdk)?.list === list) listed.delete(sdk)
+        return undefined
+      },
+    )
+    listed.set(sdk, { at: Date.now(), list })
+    return list
+  }
   const tools = (agentId: string, kind: HostAgentStart['kind']): Record<string, SdkTool> =>
     Object.fromEntries(
       agentToolDefs(kind).map(d => [
@@ -423,10 +445,17 @@ export function sdkAgents(o: SdkAgentsOptions): SdkAgents {
       const chosenSdk = foundSdk ?? o.sdk
       const slug = chosenSdk.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'agent'
       const id = `${slug}-${++n}-${Date.now().toString(36)}`
-      const model =
-        a.model && !CLAUDE_MODEL_WORDS.test(a.model)
-          ? a.model
-          : o.workerModel || (chosenSdk === o.sdk && o.model ? o.model : chosenSdk.defaultModel)
+      const leadModel = o.leadModel?.() || o.model
+      const fallback = o.workerModel || (chosenSdk === o.sdk && leadModel ? leadModel : chosenSdk.defaultModel)
+      const named = a.model?.trim()
+      const list = named && !/^(inherit|default)$/i.test(named) ? await modelsOf(chosenSdk) : undefined
+      let model: string
+      if (!named || !list) model = named && !CLAUDE_MODEL_WORDS.test(named) ? named : fallback
+      else {
+        const pick = pickModel(named, list, { id: fallback })
+        model = pick.model?.id ?? fallback
+        if (pick.why) log(`${id}: ${pick.why}`)
+      }
       const cwd = a.cwd ?? S.root
       const runtime = chosenSdk.runtimeOf?.(model)
       const who = runtime?.name ?? chosenSdk.name
