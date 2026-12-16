@@ -243,8 +243,20 @@ function world(g: Partial<Git> = {}, tests: Record<string, Res> = {}) {
     },
     fs: (() => {
       const fs = memoryFs(files, p => mtime.get(p)!)
+      const read = fs.read
       const write = fs.write
-      return { ...fs, write: async (p: string, text: string) => (saveFails(p) ? Promise.reject(new Error('disk full')) : write(p, text)) }
+      return {
+        ...fs,
+        read: async (p: string) => {
+          try {
+            return await read(p)
+          } catch (e) {
+            if (e instanceof Error && e.message === `no file ${p}`) throw Object.assign(e, { code: 'ENOENT' })
+            throw e
+          }
+        },
+        write: async (p: string, text: string) => (saveFails(p) ? Promise.reject(new Error('disk full')) : write(p, text)),
+      }
     })(),
     // no agent starts in this world unless a test gives one (spawn = ...)
     agents: { spawn: async () => Promise.reject(new Error('no agents in this world')) },
@@ -8212,8 +8224,9 @@ test('an unreadable merge line blocks the merge and is left unchanged', async ()
   const [t1] = await twoChecking(w)
   const original = mergeLineText([lineEntry('T-2')])
   w.put(LINE, original)
-  const fs = (w.$ as unknown as { fs: { read: (p: string) => Promise<string> } }).fs
+  const fs = w.$.fs
   const read = fs.read
+  fs.exists = async p => p === LINE ? false : true
   fs.read = async p => {
     if (p === LINE) throw new Error('EACCES')
     return read(p)
@@ -8235,25 +8248,37 @@ test('an invalid merge line shape blocks the merge and is left unchanged', async
   expect(w.files.get(LINE)).toBe('{"line":[{"task":"T-2","key":3}]}')
 })
 
-test('corrupting the merge line during an active turn blocks a second session until the queue is repaired', async () => {
-  S.me = 'me'
-  const w = world()
-  const [t1, t2] = await twoChecking(w)
+test('corrupting the shared merge line during a turn blocks a separate session from starting', async () => {
+  S.me = 'first-session'
+  const firstWorld = world()
+  const secondWorld = world()
+  const [t1] = await twoChecking(firstWorld)
+  const [t2] = await twoChecking(secondWorld)
   let open = () => {}
   const gate = new Promise<void>(r => (open = r))
   let started = false
-  const first = inMergeLine(w.$, 'T-1', async () => (started = true, await gate, 'first'), { t: t1 })
-  await turns(w, () => started)
-  w.put(LINE, '{corrupt while active')
+  const first = inMergeLine(firstWorld.$, 'T-1', async () => (started = true, await gate, 'first'), { t: t1 })
+  await turns(firstWorld, () => started)
+  firstWorld.put(LINE, '{corrupt while active')
 
+  const fs = secondWorld.$.fs
+  const read = fs.read
+  const exists = fs.exists
+  fs.read = async p => p === LINE ? firstWorld.files.get(LINE)! : read(p)
+  fs.exists = async p => p === LINE ? false : exists(p)
+
+  // Isolate the second session from this test process's module-local line state.
+  resetMergeLine()
+  S.me = 'second-session'
   let ranSecond = false
-  await expect(inMergeLine(w.$, 'T-2', async () => (ranSecond = true, 'second'), { t: t2 })).rejects.toThrow(/merge queue/i)
+  await expect(inMergeLine(secondWorld.$, 'T-2', async () => (ranSecond = true, 'second'), { t: t2 })).rejects.toThrow(/merge queue/i)
   expect(ranSecond).toBe(false)
-  expect(w.files.get(LINE)).toBe('{corrupt while active')
+  expect(firstWorld.files.get(LINE)).toBe('{corrupt while active')
 
+  S.me = 'first-session'
   open()
   await expect(first).resolves.toBe('first')
-  expect(w.files.get(LINE)).toBe('{corrupt while active')
+  expect(firstWorld.files.get(LINE)).toBe('{corrupt while active')
 })
 
 test('when the merge line file cannot be written, this copy\'s tasks still take turns in the order they joined', async () => {

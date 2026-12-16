@@ -53,17 +53,11 @@ export class MergeQueueError extends Error {
 
 /** The line as the file has it; empty only for a genuinely missing file. */
 async function readFile($: Host): Promise<LineEntry[]> {
-  let exists: boolean
-  try {
-    exists = await $.fs.exists(lineFile())
-  } catch (e) {
-    throw new MergeQueueError(e instanceof Error ? e.message : 'could not check the queue file')
-  }
-  if (!exists) return []
   let text: string
   try {
     text = await $.fs.read(lineFile())
   } catch (e) {
+    if (typeof e === 'object' && e !== null && 'code' in e && e.code === 'ENOENT') return []
     throw new MergeQueueError(e instanceof Error ? e.message : 'could not read the queue file')
   }
   try {
