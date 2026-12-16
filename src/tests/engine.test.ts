@@ -58,6 +58,7 @@ import * as m_core_live_orgmem from '../engine/core/live-orgmem'
 import * as m_core_live_seg from '../engine/core/live-seg'
 import * as m_core_live_today from '../engine/core/live-today'
 import * as m_core_logo from '../engine/core/logo'
+import * as m_core_model_pick from '../engine/core/model-pick'
 import * as m_core_org_mem from '../engine/core/org-mem'
 import * as m_core_origin from '../engine/core/origin'
 import * as m_core_page_header from '../engine/core/page-header'
@@ -143,6 +144,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./core/live-seg', m_core_live_seg],
   ['./core/live-today', m_core_live_today],
   ['./core/logo', m_core_logo],
+  ['./core/model-pick', m_core_model_pick],
   ['./core/org-mem', m_core_org_mem],
   ['./core/origin', m_core_origin],
   ['./core/page-header', m_core_page_header],
