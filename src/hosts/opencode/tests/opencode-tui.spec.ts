@@ -1290,9 +1290,11 @@ test('T-1393: OpenCode\'s strip says how to open the board while the panel is cl
     })),
   } }
   for (const width of [80, 120, 200]) {
-    const closed = head(busy, width, false)
+    const closedDraw = bandDraw(busy, NOW, width)
+    const closed = lineText(closedDraw.lines[0]!)
     const opened = head(busy, width, true)
     expect(closed.endsWith(HINT)).toBe(true)
+    expect(closedDraw.lines[0]!.at(-1)).toEqual({ text: HINT, color: 'inactive' })
     expect(textWidthOf(closed)).toBeLessThan(width + 1)
     expect(opened).not.toContain(HINT)
     expect(textWidthOf(opened)).toBeLessThan(width + 1)

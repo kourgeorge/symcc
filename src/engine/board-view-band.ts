@@ -70,9 +70,9 @@ export function bandDraw(f: ViewFile | null, nowMs: number, width: number, rows 
   const drive = driveWarning(v.driving ?? false, tasks, nowMs, f.name, Math.max(24, width - brand.length - 33), v.driver)
   const mark = drive ? ` ${drive}` : ''
   const factsRoom = Math.max(0, width - textWidth(brand) - textWidth(mark) - textWidth(closedHint))
-  const head = { brand, facts: facts(width - brand.length - mark.length - 1 - closedHint.length) }
+  const headFacts = facts(factsRoom)
   const hint = closedHint ? [{ text: closedHint, color: 'inactive' }] : []
-  const out: Line[] = [[{ text: head.brand, color: 'ide', bold: true }, ...(mark ? [{ text: mark, color: 'warning' }] : []), { text: factsRoom ? cutTitle(head.facts, factsRoom) : '', color: 'inactive' }, ...hint]]
+  const out: Line[] = [[{ text: brand, color: 'ide', bold: true }, ...(mark ? [{ text: mark, color: 'warning' }] : []), { text: factsRoom ? cutTitle(headFacts, factsRoom) : '', color: 'inactive' }, ...hint]]
   const hits: (BandHit | null)[] = [{ board: true }]
   const asks = questions.slice(0, rows)
   for (const q of asks) hits.push({ open: q.id }), out.push([{ text: `${q.id} for you`, color: 'yellow' }, { text: ` ${q.text}`, color: 'text' }, ...(q.options.length ? [{ text: ` — ${q.options.join(' | ')}`, color: 'inactive' }] : [])])
