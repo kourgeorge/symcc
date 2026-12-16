@@ -43,7 +43,8 @@ before the task joins; there is no second trip through the line after it.
   confirms the file is absent. If the file exists but cannot be read, or the folder cannot be listed,
   unreadable data, invalid JSON, and invalid queue shapes are fail-closed: they block the merge turn
   and are never cleared or overwritten. The error stays visible until the file is repaired (or the
-  missing/unreadable condition is resolved).
+  missing/unreadable condition is resolved). Before the project folder is known there is no queue
+  file at all, so the line counts as empty.
 - Tasks of one copy wake each other when one leaves (no polling); a task with another session's task
   in front looks again every 2 seconds (`MERGE_LINE_POLL_MS`).
 - Stale rule (like tests.lock's): an entry of another copy is cleared when it is older than twice

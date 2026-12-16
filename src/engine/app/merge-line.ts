@@ -53,6 +53,8 @@ export class MergeQueueError extends Error {
 
 /** The line as the file has it; empty only for a genuinely missing file. */
 async function readFile($: Host): Promise<LineEntry[]> {
+  // no project folder yet: the queue file has no place, so there is no file another session could share
+  if (!S.root) return []
   let text: string
   try {
     text = await $.fs.read(lineFile())
@@ -222,7 +224,6 @@ export type TurnLimit = { start(): void; stop(): void }
  * step, say each test command). The task leaves the line however `run` ends. See LineOptions for the rest.
  */
 export async function inMergeLine<T>($: Host, task: string, run: (refresh: () => Promise<void>) => Promise<T>, o: LineOptions<T> = {}): Promise<T> {
-  await readMergeLine($)
   const { me, joined } = join($, task, o.repo && o.repo !== S.root ? o.repo : '')
   void o.release?.then(() => leave($, me), () => leave($, me))
   let shown = 0
