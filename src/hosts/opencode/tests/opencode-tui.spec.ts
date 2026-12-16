@@ -1233,7 +1233,7 @@ test('T-567: a click on the band above the prompt: the header opens the board pa
   // the header opens the board panel (the hint goes), and closes it when it is open (as the palette's "symcc board" does; the hint is back)
   click(t => t.includes('symcc · proj'))
   expect(fc.current()?.name).toBe(BOARD_PANEL)
-  expect(rows()[0]!.text).not.toContain('board closed')
+  expect(rows()[0]!.text).not.toContain(HINT)
   click(t => t.includes('symcc · proj'))
   expect(fc.current()).toBe(undefined)
   expect(rows()[0]!.text.endsWith(HINT)).toBe(true)
@@ -1268,12 +1268,21 @@ test('T-1393: OpenCode\'s strip says how to open the board while the panel is cl
   // (a) closed: the hint is at the first line's end at every tested width; (b) open: it is not
   for (const width of [80, 120, 200]) expect(head(f, width, false).endsWith(HINT)).toBe(true)
   expect(head(f, 200, true)).not.toContain('▸ board')
+  const busyTasks = [
+    ...f.view.tasks.slice(0, 4).map((t, i) => ({
+      ...t,
+      status: 'doing' as const,
+      ...(i === 0 ? { live: { checking: { step: 'testing' as const, at: new Date(NOW - 10_000).toISOString() } } } : {}),
+    })),
+    { ...f.view.tasks[4]!, status: 'todo' as const },
+    ...Array.from({ length: 139 }, (_, i) => ({ ...f.view.tasks[0]!, id: `T-${i + 6}`, status: 'done' as const })),
+  ]
   const busy = { ...f, view: {
     ...f.view,
-    tasks: f.view.tasks.map(t => ({ ...t, status: 'doing' as const })),
-    max_parallel: 8,
+    tasks: busyTasks,
+    max_parallel: 3,
     scouts: Array.from({ length: 16 }, (_, i) => ({
-      name: `busy-scout-${i}`,
+      name: i === 0 ? 'version-reminder' : `busy-scout-${i}`,
       every_minutes: 60,
       last_run: null,
       running: false,
@@ -1281,11 +1290,19 @@ test('T-1393: OpenCode\'s strip says how to open the board while the panel is cl
     })),
   } }
   for (const width of [80, 120, 200]) {
-    expect(head(busy, width, false).endsWith(HINT)).toBe(true)
-    expect(head(busy, width, true)).not.toContain('▸ board')
+    const closed = head(busy, width, false)
+    const opened = head(busy, width, true)
+    expect(closed.endsWith(HINT)).toBe(true)
+    expect(textWidthOf(closed)).toBeLessThan(width + 1)
+    expect(opened).not.toContain(HINT)
+    expect(textWidthOf(opened)).toBeLessThan(width + 1)
   }
-  // (c) a board with no tasks and no questions: closed, just the brand line with the hint; open, nothing
   const empty = { ...f, view: { ...f.view, tasks: [], questions: [] } }
+  const longFolder = { ...empty, root: `/work/${'long-folder-name'.repeat(12)}` }
+  const longHead = head(longFolder, 80, false)
+  expect(longHead.endsWith(HINT)).toBe(true)
+  expect(textWidthOf(longHead)).toBeLessThan(81)
+  // (c) a board with no tasks and no questions: closed, just the brand line with the hint; open, nothing
   const lines = bandLines(empty, NOW, 200).map(lineText)
   expect(lines).toEqual([`${ICON} symcc · proj${HINT}`])
   expect(bandDraw(empty, NOW, 200).hits).toEqual([{ board: true }])

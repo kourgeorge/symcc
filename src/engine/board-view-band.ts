@@ -3,6 +3,7 @@
 import { statusCounts, newestFirst, bandLeads, bandNote, bandBrand, bandWhere, modeLabel, modeOf, planBandText, withCrew, askedForYou, rowTitle, driveWarning, rowEndText, taskPhase, shownStatus } from './board'
 import type { Line } from './board-view'
 import type { ViewFile } from './board-view-file'
+import { cutTitle, textWidth } from './core/width'
 
 /** The colors of the band's rows, as Claude Code's band has them (above-prompt.tsx). */
 const BAND_COLOR: Record<string, string> = { review: 'cyan', waiting: 'yellow', failed: 'red', doing: 'green' }
@@ -51,7 +52,9 @@ export function bandDraw(f: ViewFile | null, nowMs: number, width: number, rows 
     if (open) return { lines: [], hits: [] }
     const brand = bandBrand(f.name)
     const where = bandWhere(f.root, f.name)
-    return { lines: [[{ text: brand, color: 'ide', bold: true }, ...(where ? [{ text: where, color: 'inactive' }] : []), ...(closedHint ? [{ text: closedHint, color: 'inactive' }] : [])]], hits: [{ board: true }] }
+    const whereRoom = Math.max(0, width - textWidth(brand) - textWidth(closedHint))
+    const fittedWhere = whereRoom ? cutTitle(where, whereRoom) : ''
+    return { lines: [[{ text: brand, color: 'ide', bold: true }, ...(fittedWhere ? [{ text: fittedWhere, color: 'inactive' }] : []), ...(closedHint ? [{ text: closedHint, color: 'inactive' }] : [])]], hits: [{ board: true }] }
   }
   // an approved task whose approve runs counts and shows as doing (shownStatus)
   const summary = statusCounts(tasks, ['doing', 'todo', 'paused', 'review', 'waiting', 'failed', 'done'], nowMs).join(' · ')
@@ -66,9 +69,10 @@ export function bandDraw(f: ViewFile | null, nowMs: number, width: number, rows 
   // T-952: it names the driver when there is room; the band's facts keep about 32 columns beside it
   const drive = driveWarning(v.driving ?? false, tasks, nowMs, f.name, Math.max(24, width - brand.length - 33), v.driver)
   const mark = drive ? ` ${drive}` : ''
+  const factsRoom = Math.max(0, width - textWidth(brand) - textWidth(mark) - textWidth(closedHint))
   const head = { brand, facts: facts(width - brand.length - mark.length - 1 - closedHint.length) }
   const hint = closedHint ? [{ text: closedHint, color: 'inactive' }] : []
-  const out: Line[] = [[{ text: head.brand, color: 'ide', bold: true }, ...(mark ? [{ text: mark, color: 'warning' }] : []), { text: head.facts, color: 'inactive' }, ...hint]]
+  const out: Line[] = [[{ text: head.brand, color: 'ide', bold: true }, ...(mark ? [{ text: mark, color: 'warning' }] : []), { text: factsRoom ? cutTitle(head.facts, factsRoom) : '', color: 'inactive' }, ...hint]]
   const hits: (BandHit | null)[] = [{ board: true }]
   const asks = questions.slice(0, rows)
   for (const q of asks) hits.push({ open: q.id }), out.push([{ text: `${q.id} for you`, color: 'yellow' }, { text: ` ${q.text}`, color: 'text' }, ...(q.options.length ? [{ text: ` — ${q.options.join(' | ')}`, color: 'inactive' }] : [])])
