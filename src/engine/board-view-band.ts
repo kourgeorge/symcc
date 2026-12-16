@@ -1,6 +1,6 @@
 // The band above OpenCode's prompt (session.composer.top), as plain data (T-798: split out of board-view.ts): its
 // lines of colored text and what a click on each does, made from the view file with src/engine/core's band helpers.
-import { statusCounts, newestFirst, bandLeads, bandNote, bandBrand, bandWhere, bandClosedHint, modeLabel, modeOf, planBandText, withCrew, askedForYou, rowTitle, driveWarning, rowEndText, taskPhase, shownStatus } from './board'
+import { statusCounts, newestFirst, bandLeads, bandNote, bandBrand, bandWhere, modeLabel, modeOf, planBandText, withCrew, askedForYou, rowTitle, driveWarning, rowEndText, taskPhase, shownStatus } from './board'
 import type { Line } from './board-view'
 import type { ViewFile } from './board-view-file'
 
@@ -11,12 +11,8 @@ const BAND_COLOR: Record<string, string> = { review: 'cyan', waiting: 'yellow', 
  *  page in it. */
 export type BandHit = { board: true } | { open: string }
 
-/** The ways to open the board panel, as the hint says them when it is closed (T-1393): the command palette (ctrl+p)
- *  and a click on the strip's header. */
-export const BAND_OPEN_WAYS = (_name: string) => ['ctrl+p', 'click here']
-
-/** The dim hint at the header's end while the board panel is closed (bandClosedHint); dropped first when the line has no room for it. */
-export const bandClosedText = (name: string) => `  ${bandClosedHint(BAND_OPEN_WAYS(name))}`
+/** The dim click hint at the header's end while the board panel is closed. */
+export const bandClosedText = (_name: string) => '  ▸ board'
 
 /** What OpenCode's strip says in a folder with no board. */
 export const NO_BOARD_HINT = 'no board here · /symcc-init'
@@ -36,7 +32,7 @@ export const saveErrorText = (reason: string) => `symcc can't save the board: ${
  * The band above the prompt, like Claude Code's (T-455/T-461), with what a click on each line does (the header and
  * the "+N more" line open the board panel, a question's or task's row opens its page): the header line (brand,
  * folder, mode, questions for you, workers, counts, scouts, then, while the board panel is closed (`open` false), the
- * dim "board closed · ctrl+p or click here" hint, dropped first when short of room), the owner's open
+ * dim "▸ board" click hint, then the owner's open
  * questions, then the tasks that need the owner or run, newest first, each with its
  * lined-up front ("T-434 ✎ 2m ↺2", "T-440 ▶ 12m", see bandLeads) and its note when the state doesn't already say
  * it (bandNote), and "+N more" when they don't all fit. A board with nothing on it shows just the header with the
@@ -55,8 +51,7 @@ export function bandDraw(f: ViewFile | null, nowMs: number, width: number, rows 
     if (open) return { lines: [], hits: [] }
     const brand = bandBrand(f.name)
     const where = bandWhere(f.root, f.name)
-    const hint = brand.length + where.length + closedHint.length <= width ? [{ text: closedHint, color: 'inactive' }] : []
-    return { lines: [[{ text: brand, color: 'ide', bold: true }, ...(where ? [{ text: where, color: 'inactive' }] : []), ...hint]], hits: [{ board: true }] }
+    return { lines: [[{ text: brand, color: 'ide', bold: true }, ...(where ? [{ text: where, color: 'inactive' }] : []), ...(closedHint ? [{ text: closedHint, color: 'inactive' }] : [])]], hits: [{ board: true }] }
   }
   // an approved task whose approve runs counts and shows as doing (shownStatus)
   const summary = statusCounts(tasks, ['doing', 'todo', 'paused', 'review', 'waiting', 'failed', 'done'], nowMs).join(' · ')
@@ -71,9 +66,8 @@ export function bandDraw(f: ViewFile | null, nowMs: number, width: number, rows 
   // T-952: it names the driver when there is room; the band's facts keep about 32 columns beside it
   const drive = driveWarning(v.driving ?? false, tasks, nowMs, f.name, Math.max(24, width - brand.length - 33), v.driver)
   const mark = drive ? ` ${drive}` : ''
-  const head = { brand, facts: facts(width - brand.length - mark.length - 1) }
-  const headLen = head.brand.length + mark.length + head.facts.length
-  const hint = headLen + closedHint.length <= width && closedHint ? [{ text: closedHint, color: 'inactive' }] : []
+  const head = { brand, facts: facts(width - brand.length - mark.length - 1 - closedHint.length) }
+  const hint = closedHint ? [{ text: closedHint, color: 'inactive' }] : []
   const out: Line[] = [[{ text: head.brand, color: 'ide', bold: true }, ...(mark ? [{ text: mark, color: 'warning' }] : []), { text: head.facts, color: 'inactive' }, ...hint]]
   const hits: (BandHit | null)[] = [{ board: true }]
   const asks = questions.slice(0, rows)

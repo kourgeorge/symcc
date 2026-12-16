@@ -1208,17 +1208,15 @@ function rowEls(node: unknown): { text: string; el: El; segs: El[] }[] {
   return rows(node)
 }
 
-test('T-567: a click on the band above the prompt: the header opens the board panel (and closes it when open), a task\'s row opens its page; the header shows the closed-board hint when there is room', async () => {
+test('T-567: a click on the band above the prompt: the header opens the board panel (and closes it when open), a task\'s row opens its page; the header always shows the closed-board hint', async () => {
   const f = viewFile()
-  // the hint: at the header's end when there is room, dropped first when narrow
+  // the hint stays at the header's end, even when the facts are cut short
   const HINT = bandClosedText('symcc')
   const wide = bandDraw(f, NOW, 220)
   expect(lineText(wide.lines[0]!).endsWith(HINT)).toBe(true)
   expect(wide.hits[0]).toEqual({ board: true })
   expect(wide.hits.length).toBe(wide.lines.length)
-  const headLen = lineText(wide.lines[0]!).length - HINT.length
-  expect(lineText(bandDraw(f, NOW, headLen + HINT.length - 1).lines[0]!)).not.toContain('board closed')
-  expect(lineText(bandDraw(f, NOW, 40).lines[0]!)).not.toContain('board closed')
+  for (const width of [80, 120, 200]) expect(lineText(bandDraw(f, NOW, width).lines[0]!).endsWith(HINT)).toBe(true)
   const files = new Map([['/work/proj/.symcc/view.json', viewFileText({ ...f, view: { ...f.view, open_on_start: false } })]])  // T-756: the board doesn't open by itself here
   const fc = fakeCtx({})
   const board = startTui({ ...fc.ctx, renderer: { width: 224, height: 200 } }, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
@@ -1262,15 +1260,30 @@ test('T-567: a click on the band above the prompt: the header opens the board pa
   board.stop()
 })
 
-test('T-1393: OpenCode\'s strip says how to open the board while the panel is closed: the hint is on the first line, gone when it is open, kept for a board with nothing on it, and dropped before the mode when narrow', async () => {
+test('T-1393: OpenCode\'s strip says how to open the board while the panel is closed: the hint is always on the first line, gone when it is open, and kept for a board with nothing on it', async () => {
   const f = viewFile()
   const HINT = bandClosedText('symcc')
-  expect(HINT).toBe('  board closed · ctrl+p or click here')
+  expect(HINT).toBe('  ▸ board')
   const head = (file: ViewFile | null, width: number, open: boolean) => lineText(bandDraw(file, NOW, width, 6, open).lines[0]!)
-  // (a) closed: the hint is in the first line; (b) open: it is not
-  expect(head(f, 200, false)).toContain('board closed · ctrl+p or click here')
-  expect(head(f, 200, true)).not.toContain('board closed')
-  expect(head(f, 200, true)).not.toContain('click: board')
+  // (a) closed: the hint is at the first line's end at every tested width; (b) open: it is not
+  for (const width of [80, 120, 200]) expect(head(f, width, false).endsWith(HINT)).toBe(true)
+  expect(head(f, 200, true)).not.toContain('▸ board')
+  const busy = { ...f, view: {
+    ...f.view,
+    tasks: f.view.tasks.map(t => ({ ...t, status: 'doing' as const })),
+    max_parallel: 8,
+    scouts: Array.from({ length: 16 }, (_, i) => ({
+      name: `busy-scout-${i}`,
+      every_minutes: 60,
+      last_run: null,
+      running: false,
+      next_run: new Date(NOW + (i + 1) * 60_000).toISOString(),
+    })),
+  } }
+  for (const width of [80, 120, 200]) {
+    expect(head(busy, width, false).endsWith(HINT)).toBe(true)
+    expect(head(busy, width, true)).not.toContain('▸ board')
+  }
   // (c) a board with no tasks and no questions: closed, just the brand line with the hint; open, nothing
   const empty = { ...f, view: { ...f.view, tasks: [], questions: [] } }
   const lines = bandLines(empty, NOW, 200).map(lineText)
@@ -1280,11 +1293,6 @@ test('T-1393: OpenCode\'s strip says how to open the board while the panel is cl
   // symcc off here, or no board here: no hint added
   expect(bandLines({ ...f, view: { ...f.view, on_here: false } }, NOW, 200)).toEqual([])
   expect(bandLines(null, NOW, 200).map(lineText)).toEqual(['no board here · /symcc-init'])
-  // (e) narrow: the hint goes first, the mode stays
-  const room = head(f, 200, true).length
-  expect(head(f, room + HINT.length, false)).toContain('board closed')
-  expect(head(f, room + HINT.length - 1, false)).not.toContain('board closed')
-  expect(head(f, room + HINT.length - 1, false)).toContain('auto merge')
   // (d) the panel opening and closing, as the TUI draws the strip
   const files = new Map([['/work/proj/.symcc/view.json', viewFileText({ ...f, view: { ...f.view, open_on_start: false } })]])
   const fc = fakeCtx({})
@@ -1292,13 +1300,13 @@ test('T-1393: OpenCode\'s strip says how to open the board while the panel is cl
   await board.refresh()
   const band = fc.slots.find(s => s.append === 'session.composer.top')!.render({ sessionID: 's' } as never)
   const first = () => rowEls(band)[0]!.text
-  expect(first()).toContain('board closed · ctrl+p or click here')
+  expect(first().endsWith(HINT)).toBe(true)
   await fc.layers.find(l => l.mode === 'global')!.commands![0]!.run()
   expect(fc.current()?.name).toBe(BOARD_PANEL)
-  expect(first()).not.toContain('board closed')
+  expect(first()).not.toContain('▸ board')
   await board.press('close', 's')
   expect(fc.current()).toBe(undefined)
-  expect(first()).toContain('board closed · ctrl+p or click here')
+  expect(first().endsWith(HINT)).toBe(true)
   board.stop()
 })
 
