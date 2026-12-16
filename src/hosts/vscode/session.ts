@@ -4,7 +4,7 @@
 // Node CLI it stays open: agents start any time, and a board update reaches the lead at once (wakeLead 'now'), so an
 // idle lead wakes up for it.
 import type { SymccScout, SymccView, Host, HostFeatures, PanelValues } from '../../engine/engine'
-import { noUi, sessionStarting, sessionStart, sessionEnd, logsWritten, leadNewsWritten, toolCall, runCommand, agentFinished, ownerTyped, leadGuideText, meanwhileForPrompt, COMMANDS, S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns, scoutState, type PaneView, stopForQuit, TOOLS, saveSettings, ANSWER_COMMAND, answerCommand, changedFiles, orgMemNow, changeRole, roleLists, changeKind, kindLists, projectNames, workspaceNow, addProject, publish, findRoot, load, startingText, refreshFresh, brief, noteForLead, defNamed, type DiffFile, intoOf, isAnswered, type BoardTask, type KindDef, type RoleDef, NEW_KIND_TEMPLATE, NEW_ROLE_TEMPLATE, SCOUT_FILE_NAME, SETTING_NAMES, canPickWorkflow, everyMinutesOf, notSetUpAnswer, parseCommand, parseSettingsCommand, scoutFileNameError, scoutProjectNames, settingInfo } from '../../engine/engine'
+import { noUi, sessionStarting, sessionStart, sessionEnd, logsWritten, leadNewsWritten, toolCall, runCommand, agentFinished, ownerTyped, leadTurnEnded, leadGuideText, meanwhileForPrompt, COMMANDS, S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns, scoutState, type PaneView, stopForQuit, TOOLS, saveSettings, ANSWER_COMMAND, answerCommand, changedFiles, orgMemNow, changeRole, roleLists, changeKind, kindLists, projectNames, workspaceNow, addProject, publish, findRoot, load, startingText, refreshFresh, brief, noteForLead, defNamed, type DiffFile, intoOf, isAnswered, type BoardTask, type KindDef, type RoleDef, NEW_KIND_TEMPLATE, NEW_ROLE_TEMPLATE, SCOUT_FILE_NAME, SETTING_NAMES, canPickWorkflow, everyMinutesOf, notSetUpAnswer, parseCommand, parseSettingsCommand, scoutFileNameError, scoutProjectNames, settingInfo } from '../../engine/engine'
 import { nodeHost } from '../node/host'
 import { sdkAgents, type SdkAgents } from './agents'
 import { leadChat, type LeadChat, type LeadChoice, type LeadEvent, type LeadSent } from './lead'
@@ -344,6 +344,8 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     // the lead's words still waiting go first, so its answer has all it said
     onEvent: e => (sendWords(LEAD_AGENT), o.onLead?.(e)),
     onStep: s => onStep(LEAD_AGENT, s),
+    // routine board lines held while the owner's turn was open go now, as one update
+    onTurnEnd: () => ref.host && leadTurnEnded(ref.host),
     settings: ['project', 'plugins'],
     ...(guard ? { guard: call => guard({ host: ref.host!, dir: o.root })(call) } : {}),
   })

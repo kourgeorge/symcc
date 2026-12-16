@@ -18,6 +18,7 @@ import { LEAD_AGENT, addStep, readSteps, sessionMarkdown, turnSteps } from '../s
 import { CHECKER_SHOWN_CHARS, TIMELINE_SHOWN, panelView, taskSessions } from '../view'
 import { askedWorkers, workers, type PaneView } from '../../../engine/app/state'
 import { debriefing } from '../../../engine/app/debrief'
+import { tellLead } from '../../../engine/app/tell'
 import { type BoardTask, driveWarning, timelineTime } from '../../../engine/board'
 import { modelInfos, type SdkRunResult, type SdkStep, type SdkToolVerdict } from '../sdk'
 import { copilotGuard, cursorGuard, shellFolder } from '../guard'
@@ -1286,6 +1287,46 @@ test("T-1508: the owner's answer to a worker's question given on the Cursor boar
     await rm(repo, { recursive: true, force: true })
   }
 }, 120_000)
+
+test("T-1742: board merges during the owner's turn wait for the lead's answer, then go as exactly one board-update turn", async () => {
+  const repo = await scratchRepo()
+  const ask = 'Which of these should I add as tasks?'
+  let open: (() => void) | undefined
+  const sdk = fakeSdk(async t => {
+    if (isLead(t) && t.text.includes(ask)) await new Promise<void>(r => (open = r))
+    return { status: 'finished', result: isLead(t) ? (t.text.includes(ask) ? 'the owner gets this answer' : 'Noted.') : 'Looks fine.' }
+  })
+  const ev: LeadEvent[] = []
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-turn-end', onLead: e => void ev.push(e) })
+  try {
+    await s.command('symcc-init')
+    await s.lead.idle()
+    const leadTurns = () => sdk.agents.find(a => 'add' in a.tools)?.turns ?? []
+    const before = leadTurns().length
+    const answersBefore = ev.filter(e => e.type === 'answer').length
+    await s.message(ask)
+    await until(() => !!open, 10_000, "the owner's turn to start")
+    for (const n of [1, 2, 3]) tellLead(s.host, `✓ T-${n} merged.`, { kind: 'done' })
+    // the merges wait while the owner's turn runs: nothing goes into it, no turn starts
+    await new Promise(r => setTimeout(r, 1800))
+    expect(leadTurns().length).toBe(before + 1)
+    expect(leadTurns().at(-1)!.steered).toEqual([])
+    open!()
+    await until(() => leadTurns().some(t => t.text.includes('T-3 merged')), 10_000, 'the held merges to reach the lead')
+    await s.lead.idle()
+    await new Promise(r => setTimeout(r, 300))
+    const turns = leadTurns().slice(before)
+    expect(turns.length).toBe(2)
+    expect(turns[0]!.text).toContain(ask)
+    expect(turns[0]!.text).not.toContain('merged.')
+    for (const n of [1, 2, 3]) expect(turns[1]!.text).toContain(`✓ T-${n} merged.`)
+    expect(turns[1]!.text).toContain('Board update')
+    expect(ev.filter(e => e.type === 'answer').slice(answersBefore).map(e => (e as { text: string }).text)).toEqual(['the owner gets this answer', 'Noted.'])
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 60_000)
 
 test('context-limit classification distinguishes terminal model context limits from transient service, rate-limit, auth, and usage errors', () => {
   const ctxErrors: SdkRunResult[] = [

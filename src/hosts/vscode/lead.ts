@@ -50,6 +50,9 @@ export type LeadChatOptions = {
   guard?: SdkToolGuard
   /** how long to wait before each new try of a turn the agent service cut off */
   retryDelaysMs?: readonly number[]
+  /** a turn of the lead ended with no owner's message waiting for the next (the engine's leadTurnEnded); a message
+   *  sent from it waits, so it goes with the others waiting as the next turn */
+  onTurnEnd?: () => void
 }
 
 export type LeadChat = {
@@ -198,6 +201,8 @@ export function leadChat(o: LeadChatOptions): LeadChat {
       o.onEvent({ type: 'error', text: `the lead could not run: ${(err as Error).message}` })
     }
     run = undefined
+    // still running here, so an update sent from onTurnEnd waits and goes with the others waiting as one turn
+    if (!closed && !waiting.some(m => m.from === 'owner')) o.onTurnEnd?.()
     running = false
     o.onEvent({ type: 'busy', busy: false })
     next()
