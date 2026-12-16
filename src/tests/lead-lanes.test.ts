@@ -2,6 +2,7 @@ import { expect } from 'claude-code/testing'
 import { leadTurnEnded } from '../engine/engine'
 import { ownerTyped, sessionEnd } from '../engine/app/symcc'
 import { noteForLead, tellLead, ROUTINE_LEAD_WINDOW_MS, OWNER_TURN_HOLD_MS, LEAD_RETRY_MS } from '../engine/app/tell'
+import { S } from '../engine/app/state'
 import { fakeHost } from './fake-host'
 import { test } from './reset'
 
@@ -171,4 +172,53 @@ test('a lead turn end with no owner turn open does not cut a routine line\'s win
   expect(w.sent).toEqual([])
   await w.advance(1)
   expect(w.sent).toHaveLength(1)
+})
+
+test('a clock that runs a timer at once leaves each timer slot empty, so the next tellLead starts a new timer', async () => {
+  const asked: number[] = []
+  const sent: string[] = []
+  const { host } = fakeHost({
+    lead: { send: async text => void sent.push(text) },
+    clock: {
+      after: (ms, run) => {
+        asked.push(ms)
+        run()
+        return { cancel: () => {} }
+      },
+    },
+  })
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+  }
+  const slotsEmpty = () => expect([S.leadTimer, S.leadRoutineTimer, S.leadHoldTimer]).toEqual([null, null, null])
+
+  // the send timer (leadTimer)
+  tellLead(host, 'T-1 needs you.')
+  slotsEmpty()
+  tellLead(host, 'T-2 needs you.')
+  slotsEmpty()
+  expect(asked.filter(ms => ms === 1500)).toHaveLength(2)
+
+  // the routine window (leadRoutineTimer)
+  await settle()
+  tellLead(host, 'T-3 merged.', { kind: 'done' })
+  slotsEmpty()
+  await settle()
+  tellLead(host, 'T-4 merged.', { kind: 'done' })
+  slotsEmpty()
+  expect(asked.filter(ms => ms === ROUTINE_LEAD_WINDOW_MS)).toHaveLength(2)
+
+  // the owner's turn limit (leadHoldTimer): inside an owner's turn the routine window runs at once, then the turn limit does
+  await settle()
+  ownerTyped('hi')
+  tellLead(host, 'T-5 merged.', { kind: 'done' })
+  slotsEmpty()
+  await settle()
+  ownerTyped('again')
+  tellLead(host, 'T-6 merged.', { kind: 'done' })
+  slotsEmpty()
+  expect(asked.filter(ms => ms > ROUTINE_LEAD_WINDOW_MS).length).toBeGreaterThanOrEqual(2)
+  await settle()
+  const joined = sent.join('\n')
+  for (const line of ['T-1 needs you.', 'T-2 needs you.', 'T-3 merged.', 'T-4 merged.', 'T-5 merged.', 'T-6 merged.']) expect(joined).toContain(line)
 })
