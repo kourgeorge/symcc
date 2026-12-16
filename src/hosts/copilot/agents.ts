@@ -14,11 +14,11 @@
 // The SDK and the program parts are given in (`sdk`, `environment`): this folder imports no Node and no Copilot package.
 import {
   type Host, type HostAgent, type HostAgentKind, type HostAgentStart, type AgentRunEnd, type SymccTokens,
-  workers, scoutRuns, checkerRuns, addTokens, cleanTokens, basePromptFor,
+  workers, scoutRuns, checkerRuns, addTokens, cleanTokens, basePromptFor, pickModel,
 } from '../../engine/engine'
 import { preToolUse, deny, READ_ONLY_TOOLS } from './guard'
 import { copilotAgentTools } from './tools'
-import type { CpChildSession, CpClient, CpPreToolUseOutput, CpSdk, CpSessionEvent } from './sdk'
+import type { CpChildSession, CpClient, CpModelInfo, CpPreToolUseOutput, CpSdk, CpSessionEvent } from './sdk'
 
 /** Copilot's built-in tools symcc's agents are offered: those the guard checks or knows only read, but the ones below. */
 export const AGENT_BUILTIN_TOOLS: readonly string[] = [
@@ -55,13 +55,22 @@ export function parseModels(text: string | undefined): Record<string, string> {
 /**
  * The Copilot model for `name` (a role's or scout's `model:`): none (or "inherit", "default") is none, so Copilot
  * picks (its own choice, or COPILOT_MODEL with the owner's own provider); a name in `models` is its id there (a BYOK
- * model's id, say); any other is passed on as it is.
+ * model's id, say); any other goes through the engine's pickModel with the account's models (`list`), so "sonnet"
+ * lands on a listed Sonnet and an unlisted name on the first listed model (`why` says so). With no list it is passed on
+ * as it is.
  */
-export function copilotModel(name: string | undefined, models: Readonly<Record<string, string>> = {}): string | undefined {
+export function copilotModelPick(name: string | undefined, models: Readonly<Record<string, string>> = {}, list?: readonly CpModelInfo[]): { model?: string; why?: string } {
   const m = (name ?? '').trim()
-  if (!m || m === 'inherit' || m === 'default') return undefined
-  return models[m] ?? m
+  if (!m || m === 'inherit' || m === 'default') return {}
+  if (models[m]) return { model: models[m] }
+  const usable = list?.filter(x => !x.policy?.state || x.policy.state === 'enabled')
+  const pick = pickModel(m, usable?.length ? usable.map(x => ({ id: x.id })) : undefined)
+  return { model: pick.model?.id ?? m, ...(pick.why ? { why: pick.why } : {}) }
 }
+
+/** copilotModelPick's model alone. */
+export const copilotModel = (name: string | undefined, models: Readonly<Record<string, string>> = {}, list?: readonly CpModelInfo[]): string | undefined =>
+  copilotModelPick(name, models, list).model
 
 /** The tools offered to agent `a`'s session (availableTools): the built-ins symcc's guard knows, the web ones when allowed, and its symcc tools. */
 export function agentAvailableTools(a: Pick<HostAgentStart, 'kind' | 'tools'>, symccTools: readonly string[]): string[] {
@@ -134,6 +143,17 @@ export function copilotAgents(o: CopilotAgentsOptions): CopilotAgents {
   const keepMs = o.keepMs ?? 10 * 60_000
   const ready = o.ready ?? ((id: string) => workers.has(id) || scoutRuns.has(id) || checkerRuns.has(id))
   const ended = (r: Run) => r.status === 'completed' || r.status === 'failed' || r.status === 'killed'
+  // the account's models, listed once (through the first agent's client that needs them); a failed list is tried again next time
+  let listed: Promise<CpModelInfo[] | undefined> | undefined
+  const accountModels = (client: CpClient): Promise<CpModelInfo[] | undefined> =>
+    (listed ??= client.listModels().then(
+      l => (Array.isArray(l) && l.length ? l : undefined),
+      err => {
+        listed = undefined
+        log(`${name}: Copilot's models could not be listed (${(err as Error)?.message ?? err}); model names are passed on as written`)
+        return undefined
+      },
+    ))
 
   /** Stops run `r`'s session and client (once). */
   const close = async (r: Run) => {
@@ -202,7 +222,10 @@ export function copilotAgents(o: CopilotAgentsOptions): CopilotAgents {
       // the session's id is only known once it is made: the guard and the tools refuse anything before that
       let id: string | undefined
       const symccTools = copilotAgentTools(host, a.kind, () => id)
-      const model = copilotModel(a.model, models)
+      const wanted = (a.model ?? '').trim()
+      const needList = !!wanted && wanted !== 'inherit' && wanted !== 'default' && !models[wanted]
+      const { model, why } = copilotModelPick(a.model, models, needList ? await accountModels(client) : undefined)
+      if (why) log(`${a.kind} ${a.name}: ${why}`)
       let session: CpChildSession
       try {
         session = await client.createSession({

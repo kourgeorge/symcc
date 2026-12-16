@@ -16,17 +16,17 @@ import { copilotAgents, copilotModel, parseModels, AGENT_BUILTIN_TOOLS, AGENT_EX
 import { knownTool, shellWrap, unknownToolText } from '../hosts/copilot/guard'
 import { startCopilot, PROVIDER_SECRETS } from '../hosts/copilot/extension'
 import { COPILOT_WORDS } from '../hosts/copilot/host'
-import type { CpChildSession, CpCreateSession, CpJoinOptions, CpSdk, CpSession, CpSessionEvent, CpSpawnedStdio, CpTool } from '../hosts/copilot/sdk'
+import type { CpChildSession, CpCreateSession, CpJoinOptions, CpModelInfo, CpSdk, CpSession, CpSessionEvent, CpSpawnedStdio, CpTool } from '../hosts/copilot/sdk'
 
 const ROOT = '/repo'
 const WT = `${ROOT}/.symcc/worktrees/T-1`
 const EXEC = '/opt/copilot/copilot'
 
 /** A fake SDK: each client records how it was made, its sessions and whether it was stopped; each session its sends and handlers. */
-function fakeSdk(opts: { failCreate?: boolean; ids?: string[] } = {}) {
+function fakeSdk(opts: { failCreate?: boolean; ids?: string[]; models?: () => Promise<CpModelInfo[]> } = {}) {
   const approveAll = () => ({ kind: 'approved' })
   type FakeSession = CpChildSession & { sends: { prompt: string; mode?: string }[]; emit: (e: CpSessionEvent) => void; aborted: number; disconnected: number }
-  const clients: { runtime: { kind: string } & CpSpawnedStdio; created: CpCreateSession[]; sessions: FakeSession[]; stopped: number }[] = []
+  const clients: { runtime: { kind: string } & CpSpawnedStdio; created: CpCreateSession[]; sessions: FakeSession[]; stopped: number; listed: number }[] = []
   const ids = [...(opts.ids ?? ['ag1', 'ag2', 'ag3'])]
   const sdk: CpSdk = {
     approveAll,
@@ -35,8 +35,12 @@ function fakeSdk(opts: { failCreate?: boolean; ids?: string[] } = {}) {
       rec: (typeof clients)[number]
       constructor(o: { mode: 'coding-agent'; runtime: unknown }) {
         expect(o.mode).toBe('coding-agent')
-        this.rec = { runtime: o.runtime as (typeof clients)[number]['runtime'], created: [], sessions: [], stopped: 0 }
+        this.rec = { runtime: o.runtime as (typeof clients)[number]['runtime'], created: [], sessions: [], stopped: 0, listed: 0 }
         clients.push(this.rec)
+      }
+      async listModels() {
+        this.rec.listed++
+        return opts.models ? opts.models() : []
       }
       async createSession(c: CpCreateSession) {
         this.rec.created.push(c)
@@ -94,8 +98,8 @@ function world() {
 
 const ENV = { HOME: '/home/me', PATH: '/bin', COPILOT_PROVIDER_TYPE: 'openai', COPILOT_PROVIDER_BASE_URL: 'http://localhost:4000', COPILOT_PROVIDER_API_KEY: 'sk-1', COPILOT_MODEL: 'gpt-x', [MODELS_ENV]: 'sonnet=litellm-sonnet, haiku = litellm-haiku' }
 
-function agents(host: Host, extra: Partial<CopilotAgentsOptions> = {}) {
-  const f = fakeSdk()
+function agents(host: Host, extra: Partial<CopilotAgentsOptions> = {}, models?: () => Promise<CpModelInfo[]>) {
+  const f = fakeSdk({ models })
   const ends: { id: string; end: AgentRunEnd }[] = []
   const a = copilotAgents({ host: () => host, sdk: f.sdk, execPath: EXEC, environment: () => ENV, dir: ROOT, onEnd: (id, end) => void ends.push({ id, end }), ...extra })
   return { ...f, ends, a }
@@ -298,6 +302,53 @@ test('model names: none picks Copilot\'s own (COPILOT_MODEL with BYOK); a mapped
   // the tool lists stay inside what the guard knows
   for (const t of AGENT_BUILTIN_TOOLS) expect([t, knownTool(t)]).toEqual([t, true])
   expect(AGENT_EXCLUDED_TOOLS.includes('task')).toBe(true)
+})
+
+test('model list (T-1731): "sonnet" starts on the listed Sonnet; an unlisted name on the first listed model, logged; listed once per session', async () => {
+  const { host } = world()
+  const logs: string[] = []
+  const list = async (): Promise<CpModelInfo[]> => [{ id: 'claude-sonnet-4.6', name: 'Claude Sonnet 4.6' }, { id: 'gpt-5', name: 'GPT-5' }]
+  const w = agents(host, { environment: () => ({ ...ENV, [MODELS_ENV]: '' }), log: t => void logs.push(t), ready: () => true }, list)
+  await w.a.spawn(WORKER)
+  expect(w.clients[0]!.created[0]!.model).toBe('claude-sonnet-4.6')
+  await w.a.spawn({ ...WORKER, model: 'no-such-model' })
+  expect(w.clients[1]!.created[0]!.model).toBe('claude-sonnet-4.6')
+  expect(logs.some(l => l.includes("no-such-model isn't available here; used claude-sonnet-4.6"))).toBe(true)
+  // an exact listed id is kept; none sends no model and lists nothing
+  await w.a.spawn({ ...WORKER, model: 'gpt-5' })
+  expect(w.clients[2]!.created[0]!.model).toBe('gpt-5')
+  expect(w.clients.reduce((n, c) => n + c.listed, 0)).toBe(1)
+  workers.clear()
+})
+
+test('model list (T-1731): a SYMCC_COPILOT_MODELS mapping wins over the list; none sends no model', async () => {
+  const { host } = world()
+  const w = agents(host, { ready: () => true }, async () => [{ id: 'claude-sonnet-4.6' }, { id: 'gpt-5' }])
+  await w.a.spawn(WORKER)
+  expect(w.clients[0]!.created[0]!.model).toBe('litellm-sonnet')
+  await w.a.spawn({ ...WORKER, model: undefined })
+  expect('model' in w.clients[1]!.created[0]!).toBe(false)
+  await w.a.spawn({ ...WORKER, model: 'inherit' })
+  expect('model' in w.clients[2]!.created[0]!).toBe(false)
+  expect(w.clients.reduce((n, c) => n + c.listed, 0)).toBe(0)
+  workers.clear()
+})
+
+test('model list (T-1731): a failing listModels passes the name on as written, and the next spawn lists again', async () => {
+  const { host } = world()
+  let fail = true
+  const logs: string[] = []
+  const w = agents(host, { environment: () => ({ ...ENV, [MODELS_ENV]: '' }), log: t => void logs.push(t), ready: () => true }, async () => {
+    if (fail) throw new Error('models.list failed')
+    return [{ id: 'claude-sonnet-4.6' }]
+  })
+  await w.a.spawn(WORKER)
+  expect(w.clients[0]!.created[0]!.model).toBe('sonnet')
+  expect(logs.some(l => l.includes('could not be listed'))).toBe(true)
+  fail = false
+  await w.a.spawn(WORKER)
+  expect(w.clients[1]!.created[0]!.model).toBe('claude-sonnet-4.6')
+  workers.clear()
 })
 
 test('startCopilot with the SDK: agents start (no "not ready" stub), the provider secrets are asked for, and the session end stops every client', async () => {
