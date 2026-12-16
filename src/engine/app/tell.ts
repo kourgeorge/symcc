@@ -58,30 +58,44 @@ export function tellLead(host: Host, text: string, how?: { urgent?: boolean; kin
   S.leadRetry = null
   if (isRoutine(text)) {
     if (!S.leadRoutineTimer) {
-      let fired = false
-      const timer = host.clock.after(ROUTINE_LEAD_WINDOW_MS, () => {
-        fired = true
-        S.leadRoutineTimer = null
+      slotTimer(host, 'leadRoutineTimer', ROUTINE_LEAD_WINDOW_MS, () => {
         if (S.ownerTurnOpen) ensureOwnerTurnLimit(host)
-        else {
-          markReady(isRoutine)
-          if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
-        }
+        else sendReady(host, isRoutine)
       })
-      S.leadRoutineTimer = fired ? null : timer
     }
     if (S.ownerTurnOpen) ensureOwnerTurnLimit(host)
   }
   if (host.features.wakeLead === 'now' && (!isRoutine(text) || leadQueue.some(line => readyLines.has(line))) && !S.leadTimer) {
-    let fired = false
-    const timer = host.clock.after(1500, () => {
-      fired = true
-      S.leadTimer = null
-      markReady(l => !isRoutine(l))
-      if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
-    })
-    S.leadTimer = fired ? null : timer
+    slotTimer(host, 'leadTimer', 1500, () => sendReady(host, l => !isRoutine(l)))
   }
+}
+
+/** The state slots that hold one of tell's one-shot timers. */
+type TimerSlot = 'leadTimer' | 'leadRoutineTimer' | 'leadHoldTimer'
+
+/**
+ * Starts a one-shot timer in `slot`: when it fires the slot is emptied first, then `run` runs. A clock that runs the
+ * timer at once (inside host.clock.after) leaves the slot empty too, so a later tellLead can start a new one.
+ */
+function slotTimer(host: Host, slot: TimerSlot, ms: number, run: () => void) {
+  let fired = false
+  const timer = host.clock.after(ms, () => {
+    fired = true
+    S[slot] = null
+    run()
+  })
+  S[slot] = fired ? null : timer
+}
+
+/** Marks the waiting lines `pick` chooses as ready and, on a host that wakes the lead at once, sends them. */
+function sendReady(host: Host, pick: (line: string) => boolean) {
+  markReady(pick)
+  if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
+}
+
+/** Takes `lines` out of the lead's queue. */
+function forget(lines: readonly string[]) {
+  for (const line of lines) leadQueue.splice(leadQueue.indexOf(line), 1)
 }
 
 /** How long a board update whose send failed waits before it is tried again (unless a new update comes first). */
@@ -107,20 +121,14 @@ function markReady(pick: (line: string) => boolean) {
 /** Sets the owner's turn's time limit (OWNER_TURN_HOLD_MS from its start) if none is set: then the turn ends as with leadTurnEnded. */
 function ensureOwnerTurnLimit(host: Host) {
   if (S.leadHoldTimer || !S.ownerTurnOpen) return
-  let fired = false
   const left = Math.max(0, OWNER_TURN_HOLD_MS - (Date.now() - S.ownerTurnAt))
-  const timer = host.clock.after(left, () => {
-    fired = true
-    S.leadHoldTimer = null
-    leadTurnEnded(host)
-  })
-  S.leadHoldTimer = fired ? null : timer
+  slotTimer(host, 'leadHoldTimer', left, () => leadTurnEnded(host))
 }
 
 function sendReadyBoardUpdate(host: Host) {
   const all = leadQueue.filter(l => readyLines.has(l) && (!S.ownerTurnOpen || !isRoutine(l)))
   if (!all.length) return
-  for (const line of all) leadQueue.splice(leadQueue.indexOf(line), 1)
+  forget(all)
   const urgentOnes = all.filter(l => urgentLines.has(l))
   const ordinaryOnes = all.filter(l => !urgentLines.has(l))
   const routineWaiting = ordinaryOnes.some(isRoutine)
@@ -167,8 +175,7 @@ export function leadTurnEnded(host: Host) {
   S.leadHoldTimer = null
   S.leadRoutineTimer?.cancel()
   S.leadRoutineTimer = null
-  markReady(isRoutine)
-  if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
+  sendReady(host, isRoutine)
 }
 
 /** Set while the session ends: a failed send then waits in the queue (for leadUpdate) instead of setting a retry timer. */
@@ -186,8 +193,7 @@ export function releaseHeldLeadLines(host: Host) {
   S.leadRoutineTimer = null
   S.leadHoldTimer = null
   if (!leadQueue.length) return
-  markReady(() => true)
-  if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
+  sendReady(host, () => true)
 }
 
 /**
@@ -197,7 +203,7 @@ export function releaseHeldLeadLines(host: Host) {
 export function takeBoardUpdate(): string | undefined {
   const lines = leadQueue.filter(l => !isRoutine(l) || (!S.ownerTurnOpen && readyLines.has(l)))
   if (!lines.length) return undefined
-  for (const line of lines) leadQueue.splice(leadQueue.indexOf(line), 1)
+  forget(lines)
   const before = meanwhile.splice(0, MEANWHILE_SHOWN)
   const update = buildUpdate(lines, before)
   for (const line of lines) {
