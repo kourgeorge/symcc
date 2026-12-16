@@ -44,6 +44,9 @@ export function isOwnUpdate(text: string): boolean {
 export function tellLead(host: Host, text: string, how?: { urgent?: boolean; kind?: 'done' | 'start' }) {
   if (!S.enabledNow) return // the plugin is disabled: no "[name] Board update" messages
   newsHost(host)
+  S.leadHost = host
+  // an owner's turn older than its time limit (no timer could be set for it) is over
+  if (S.ownerTurnOpen && !S.leadHoldTimer && Date.now() - S.ownerTurnAt >= OWNER_TURN_HOLD_MS) S.ownerTurnOpen = false
   leadQueue.push(text)
   // `kind`: 'done' (a plain finished task, nothing to act on) or 'start' (an agent start); no kind = needs a decision
   if (how?.kind) lineKinds.set(text, how.kind)
@@ -100,17 +103,15 @@ function markReady(pick: (line: string) => boolean) {
   for (const line of leadQueue) if (pick(line)) readyLines.add(line)
 }
 
+/** Sets the owner's turn's time limit (OWNER_TURN_HOLD_MS from its start) if none is set: then the turn ends as with leadTurnEnded. */
 function ensureOwnerTurnLimit(host: Host) {
   if (S.leadHoldTimer || !S.ownerTurnOpen) return
   let fired = false
-  const timer = host.clock.after(OWNER_TURN_HOLD_MS, () => {
+  const left = Math.max(0, OWNER_TURN_HOLD_MS - (Date.now() - S.ownerTurnAt))
+  const timer = host.clock.after(left, () => {
     fired = true
     S.leadHoldTimer = null
-    S.ownerTurnOpen = false
-    S.leadRoutineTimer?.cancel()
-    S.leadRoutineTimer = null
-    markReady(isRoutine)
-    if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
+    leadTurnEnded(host)
   })
   S.leadHoldTimer = fired ? null : timer
 }
@@ -125,7 +126,7 @@ function sendReadyBoardUpdate(host: Host) {
   let meanwhileUsed = false
   const sendOne = (lines: string[], urgent: boolean) => {
     if (!lines.length) return
-    const includeMeanwhile = !S.ownerTurnOpen && !meanwhileUsed && (routineWaiting ? lines.some(isRoutine) : true)
+    const includeMeanwhile = !meanwhileUsed && (routineWaiting ? lines.some(isRoutine) : true)
     const before = includeMeanwhile ? meanwhile.splice(0, MEANWHILE_SHOWN) : []
     meanwhileUsed ||= includeMeanwhile
     const update = buildUpdate(lines, before)
@@ -157,6 +158,8 @@ function sendReadyBoardUpdate(host: Host) {
 
 /** The owner's turn ended: release any held routine lines together as one summary. */
 export function leadTurnEnded(host: Host) {
+  // a lead turn with no owner's prompt open (one for symcc's own update) leaves routine lines in their window
+  if (!S.ownerTurnOpen) return
   S.ownerTurnOpen = false
   S.leadHoldTimer?.cancel()
   S.leadHoldTimer = null
@@ -174,7 +177,7 @@ export function takeBoardUpdate(): string | undefined {
   const lines = leadQueue.filter(l => !isRoutine(l) || (!S.ownerTurnOpen && readyLines.has(l)))
   if (!lines.length) return undefined
   for (const line of lines) leadQueue.splice(leadQueue.indexOf(line), 1)
-  const before = !S.ownerTurnOpen ? meanwhile.splice(0, MEANWHILE_SHOWN) : []
+  const before = meanwhile.splice(0, MEANWHILE_SHOWN)
   const update = buildUpdate(lines, before)
   for (const line of lines) {
     readyLines.delete(line)
@@ -216,9 +219,16 @@ export function noteForLead(text: string) {
   meanwhile.push(text.trim())
 }
 
-/** Marks the start of an owner's prompt so routine board updates wait until the lead's turn ends. */
+/**
+ * The owner sent the lead a prompt: routine board lines wait until the lead's turn ends (leadTurnEnded), or at most
+ * OWNER_TURN_HOLD_MS from now. Each prompt starts the limit again.
+ */
 export function ownerTurnStarted() {
   S.ownerTurnOpen = true
+  S.ownerTurnAt = Date.now()
+  S.leadHoldTimer?.cancel()
+  S.leadHoldTimer = null
+  if (S.leadHost) ensureOwnerTurnLimit(S.leadHost)
 }
 
 /**

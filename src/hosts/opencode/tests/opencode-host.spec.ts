@@ -1185,6 +1185,11 @@ test('the plugin\'s lead: the owner\'s session (no child, none of symcc\'s agent
     expect([...leads().values()]).toEqual([owner])
     expect(S.ownerTurnOpen).toBe(true)
     leadTurnEnded(host!)
+    expect(S.ownerTurnOpen).toBe(false)
+    // OpenCode fires the hook for symcc's own board update too (its text is in the event): that is not the owner's turn
+    const ownUpdate = { sessionID: owner, prompt: { text: `[${S.N.name}] Board update:\n\n✓ T-1 merged.` } }
+    await c.hooks.prompt!(ownUpdate)
+    expect(S.ownerTurnOpen).toBe(false)
     // every copy sees every session: a top-level session in another project, or one opened in a worker's folder,
     // never takes over this project's lead
     const elsewhere = f.lead('/some/other/project')

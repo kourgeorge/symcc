@@ -73,6 +73,8 @@ test('routine lines wait for the owner turn to end; urgent lines still go prompt
   expect(w.sent).toHaveLength(1)
   expect(w.sent[0]!.text).toContain('The owner answered your question Q-1')
   expect(w.sent[0]!.text).not.toContain('T-1 merged.')
+  // the owner's own actions are no routine line: they go with the first update sent
+  expect(w.sent[0]!.text).toContain('The owner approved T-3.')
 
   tellLead(w.host, 'T-2 needs you.', { urgent: true })
   await w.advance(1499)
@@ -80,7 +82,6 @@ test('routine lines wait for the owner turn to end; urgent lines still go prompt
   await w.advance(1)
   expect(w.sent).toHaveLength(2)
   expect(w.sent[1]!.urgent).toBe(true)
-  expect(w.sent[1]!.text).not.toContain('The owner approved T-3.')
   leadTurnEnded(w.host)
   await w.advance(0)
   expect(w.sent).toHaveLength(3)
@@ -101,4 +102,29 @@ test('held routine lines release after five minutes when the owner turn has no e
   await w.advance(1)
   expect(w.sent).toHaveLength(1)
   expect(w.sent[0]!.text).toContain('T-1 merged.')
+})
+
+test('the owner turn closes five minutes after the owner\'s prompt, so a later routine line waits only its own window', async () => {
+  const w = world()
+  tellLead(w.host, 'T-0 needs you.', { urgent: true })
+  await w.advance(1500)
+  expect(w.sent).toHaveLength(1)
+  ownerTyped('hello')
+  await w.advance(60 * 60_000)
+  noteForLead('The owner approved T-3.')
+  tellLead(w.host, 'T-1 merged.', { kind: 'done' })
+  await w.advance(ROUTINE_LEAD_WINDOW_MS)
+  expect(w.sent).toHaveLength(2)
+  expect(w.sent[1]!.text).toContain('T-1 merged.')
+  expect(w.sent[1]!.text).toContain('The owner approved T-3.')
+})
+
+test('a lead turn end with no owner turn open does not cut a routine line\'s window short', async () => {
+  const w = world()
+  tellLead(w.host, 'T-1 merged.', { kind: 'done' })
+  leadTurnEnded(w.host)
+  await w.advance(ROUTINE_LEAD_WINDOW_MS - 1)
+  expect(w.sent).toEqual([])
+  await w.advance(1)
+  expect(w.sent).toHaveLength(1)
 })
