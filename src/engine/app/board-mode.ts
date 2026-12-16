@@ -9,6 +9,7 @@ import type { Host } from '../host'
 import { openPane } from './open'
 import { cancelStarts } from './starts'
 import { load, change, now } from './store'
+import { notePausedHere } from './driver-requests'
 import { tellLead } from './tell'
 import { sayNeedsYou } from './voice'
 import { pump, stopChecks, stoppedChecksText, onPurpose, unclaimed } from './workers'
@@ -82,6 +83,7 @@ export async function setBoardMode(host: Host, m: SymccMode, who: string): Promi
     const y = setMode(x, m)
     return [y, y] as [Board, Board]
   })
+  notePausedHere(m === 'paused')
   const extra: string[] = []
   // T-1659: in review the owner decides: every wait the lead was to decide becomes the owner's question ("needs you")
   if (m === 'review') {

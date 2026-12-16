@@ -10,7 +10,10 @@ import { runScoutNow, scheduleScouts } from '../engine/app/scouts'
 import { takeDriverRequests, sendToDriver, reconcileOwn } from '../engine/app/driver-requests'
 import { dropTool } from '../engine/app/change-tool'
 import { endCheck, stopAsked } from '../engine/app/limits'
-import { S, scoutState, scoutRuns, timers, leadQueue, approving } from '../engine/app/state'
+import { setBoardMode } from '../engine/app/board-mode'
+import { runNowTool } from '../engine/app/task-tools'
+import { pump } from '../engine/app/workers'
+import { S, scoutState, scoutRuns, timers, leadQueue, approving, workers, queuedWorkers } from '../engine/app/state'
 import { load } from '../engine/app/store'
 import { fakeHost } from './fake-host'
 
@@ -232,6 +235,38 @@ test('T-1722: readBoardValue drops the driver_requests key when no entry is good
   const r = readBoardValue({ ...emptyBoard(), driver_requests: [{ action: 'nuke', id: 'T-1' }, { action: 'run', id: '' }, 7] })
   expect('driver_requests' in r.board).toBe(false)
   expect(r.fixed).toContain('driver_requests')
+})
+
+// T-1724: a pause this session wrote itself (its own stops are done) is not "just paused" at the next pump: Run now's task keeps running.
+test('T-1724: pause in this window, then run now: the next pump keeps the run now task running', async () => {
+  const w = world()
+  gitFake(w)
+  w.files.set(BOARD, JSON.stringify(addTask({ ...emptyBoard(), mode: 'auto' }, { origin: { why: 'a test' }, title: 'One', files: ['src/'], merge_into: 'main' }, new Date().toISOString())[0]))
+  S.startupDone = true
+  await reconcileOwn(w.host, parseBoard(w.files.get(BOARD)!)) // a pump on the unpaused board
+  // setBoardMode itself (every pause goes through it: /symcc-settings, the panel, the lead's settings tool) pumps nothing on pause
+  expect(await setBoardMode(w.host, 'paused', 'you')).toContain('paused')
+  expect(parseBoard(w.files.get(BOARD)!).mode).toBe('paused')
+  expect(await runNowTool(w.host, 'T-1', false)).toContain('T-1 started now')
+  expect(taskOf(w.files, 'T-1').status).toBe('doing')
+  await pump(w.host)
+  expect(taskOf(w.files, 'T-1').status).toBe('doing')
+  expect(taskOf(w.files, 'T-1').note ?? '').not.toContain('stopped')
+  expect(queuedWorkers.has('T-1') || [...workers.values()].some(x => x.task === 'T-1')).toBe(true)
+})
+
+// T-1724: a pause another process wrote (the board turns paused under this session) still stops this session's workers.
+test('T-1724: a pause written by another process stops the workers at the next pump', async () => {
+  const w = world()
+  w.files.set(BOARD, JSON.stringify(addTask({ ...emptyBoard(), mode: 'auto' }, { origin: { why: 'a test' }, title: 'One', files: ['src/'], merge_into: 'main' }, new Date().toISOString())[0]))
+  await reconcileOwn(w.host, parseBoard(w.files.get(BOARD)!))
+  const b0 = parseBoard(w.files.get(BOARD)!)
+  w.files.set(BOARD, JSON.stringify({ ...b0, mode: 'paused', tasks: b0.tasks.map(x => ({ ...x, status: 'doing' })) }))
+  workers.set('ag1', { task: 'T-1', worktree: '/wt', branch: 'symcc/T-1', since: Date.now() })
+  await reconcileOwn(w.host, parseBoard(w.files.get(BOARD)!))
+  expect(workers.has('ag1')).toBe(false)
+  expect(w.sent.map(x => x.to)).toContain('ag1')
+  expect(taskOf(w.files, 'T-1').status).toBe('todo')
 })
 
 // T-1723: a drop from a follow-only session never removes the folder (serve may be merging in it); the driver stops the
