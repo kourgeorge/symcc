@@ -17,6 +17,7 @@ import { logVerdict } from './evidence'
 import { orgMemText, keepSuggestions } from './org-mem'
 import { learnedAsk, startDebrief } from './debrief'
 import { addTokens } from '../core/runs'
+import { namedModel } from '../core/model-pick'
 
 /** What a checker came to: its verdict, or null with why there is none (it was stopped, ran over its time, or didn't start). */
 /** `stopped` (T-740): symcc itself stopped this checker (its agent is in `stopped`) before its verdict, so whatever it answered is no verdict. */
@@ -94,7 +95,7 @@ async function runCheckerOn($: Host, t: SymccTask, b: Board, dir: string, stop: 
       const name = checkerName(S.N.name, t.id)
       startingCheckers.set(t.id, new Set((await Promise.resolve().then(() => $.agents.list()).catch(() => [])).filter(a => a.name === name).map(a => a.id)))
       // queued: it starts at the next turn's start or end, where Claude Code keeps symcc's hooks (see starts.ts)
-      const spawned = await startAgent($, { kind: 'checker', prompt, name, description: `${S.N.name} checker for ${t.id}`, cwd: dir, ...(role?.agents ? { agents: role.agents } : {}), ...(role?.model ? { model: role.model } : {}) })
+      const spawned = await startAgent($, { kind: 'checker', prompt, name, description: `${S.N.name} checker for ${t.id}`, cwd: dir, ...(role?.agents ? { agents: role.agents } : {}), ...(namedModel(role?.model) ? { model: namedModel(role?.model) } : {}) })
       if (!spawned.agentId) throw new Error('the checker did not start')
       agentId = spawned.agentId
     } catch (err) {

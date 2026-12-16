@@ -1,6 +1,7 @@
 import type { SymccTask, SymccTokens } from '../../types'
 export type { TurnEnd } from './limits'
 import { workflowOf, workPromptOf, hasCheckStep } from '../core/workflows'
+import { namedModel } from '../core/model-pick'
 import { checkStepNow, endedBy, type Board, type BoardTask, type RoleDef, roleSection, mayStart, modeOf, ready, patchTask, putTask, find, startRun, findRole, roleOf, workerName, workerDescription, onNotReady, endRun, tryLabel, intoOf, liveDriver, ownedHere, backToTodo, stoppedEntry, withTimeline, type TimelineAdd, tryEntry, taskWasResult, inPlan, mergedThisTry, mergedDone, handedBack, addCommits, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, WRAP_UP_TEXT, checkerOn, checkerLine, errandFolders, fillPrompt, shortSha, withAgentUsed, goOnRun, undoGoOn, restartsOf, workerIdOf, checkerIdOf, onTask, withWorkerStart, withLostCheckerEnd, DEFAULT_ROLE, workerSince, isProseRole } from '../board'
 import { repoOf, plainTask, projectGone, gitReady, taskGitReady, git, gitLines } from './git'
 import { prepareWorktree, worktreeDir, taskBranch, copyReports, type BehindWhy } from './worktree'
@@ -260,7 +261,7 @@ async function queueWorker(host: Host, id: string): Promise<{ started: Promise<v
         ...(files.length ? { files } : {}),
         cwd: dir,
         ...(role?.agents ? { agents: role.agents } : {}),
-        ...(role?.model ? { model: role.model } : {}),
+        ...(namedModel(role?.model) ? { model: namedModel(role?.model) } : {}),
       },
       still,
     )

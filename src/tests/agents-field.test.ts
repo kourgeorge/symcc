@@ -2,7 +2,9 @@
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { fakeHost, memoryFs } from './fake-host'
-import { entry } from './fakes'
+import { entry, pause } from './fakes'
+import type { HostAgentStart } from '../engine/host'
+import { claudeRunner } from '../engine/process/claude-runner'
 import { withStarts } from './starts'
 import {
   cleanAgents,
@@ -357,4 +359,84 @@ test('HostAgentStart: workers, checkers, and scouts pass agents when set and omi
     expect(a2.kind).toBe('scout')
     expect('agents' in a2).toBe(false)
   }
+})
+
+test('T-1758: a role or scout with model inherit or default (any case) starts with no model; the claude runner then uses serve\'s --model or none, a real name passes', async () => {
+  const sys = { run: () => ({ status: 0, stdout: '' }), env: () => undefined }
+  const modelArg = (a: HostAgentStart, model?: string): (string | undefined)[] => {
+    const r = claudeRunner(sys, model ? { model } : {})
+    const words = (argv: readonly string[]) => (argv.includes('--model') ? argv[argv.indexOf('--model') + 1] : undefined)
+    return [words(r.command(a).argv), words(r.followUp!('s1', 'more', a).argv), words(claudeRunner(sys, { ...(model ? { model } : {}), contained: true }).command(a).argv)]
+  }
+  // 1. workers: Inherit, DEFAULT, inherit and a real name
+  const roles: [string, string | undefined][] = [['up', 'Inherit'], ['dflt', 'DEFAULT'], ['low', 'inherit'], ['real', 'claude-opus-4-5']]
+  const files = new Map<string, string>(roles.map(([r, m]) => [`${ROOT}/.symcc/roles/${r}.md`, `---\ndescription: ${r}\nmodel: ${m}\n---\n`]))
+  let b = emptyBoard()
+  const ids: string[] = []
+  for (const [r] of roles) {
+    const [nb, t] = addTask(b, { origin: { why: 'test' }, title: r, details: 'd', files: [`${r}.ts`], role: r }, ISO)
+    b = nb
+    ids.push(t.id)
+  }
+  const w = fakeHost({
+    plugin: { root: PLUGIN },
+    session: { id: async () => S.me },
+    features: { startQueue: false },
+    fs: memFs(files),
+    run: async argv => {
+      handleFsCmd(files, argv)
+      const s = argv.join(' ')
+      if (s.includes('rev-parse') && s.includes('refs/heads/symcc/')) return { exitCode: 1, stdout: '', stderr: '' }
+      if (s.includes('rev-parse --show-toplevel')) return { exitCode: 0, stdout: ROOT, stderr: '' }
+      if (s.includes('rev-parse') && s.includes('HEAD')) return { exitCode: 0, stdout: 'a'.repeat(40), stderr: '' }
+      if (s.includes('rev-parse') && s.includes('main')) return { exitCode: 0, stdout: 'a'.repeat(40), stderr: '' }
+      if (s.includes('merge-base --is-ancestor')) return { exitCode: 1, stdout: '', stderr: '' }
+      return { exitCode: 0, stdout: 'main', stderr: '' }
+    },
+    clock: { after: () => ({ cancel() {} }) },
+  })
+  S.root = ROOT
+  S.me = 'lead-1'
+  S.startupDone = true
+  S.driving = true
+  S.gitRoot = 'ok'
+  S.gitState = 'ok'
+  S.enabledNow = true
+  await saveBoard(w.host, { ...b, mode: 'auto' })
+  for (const id of ids) await startWorker(w.host, id)
+  for (const [i, id] of ids.entries()) {
+    const s = w.spawns.find(x => x.name.endsWith(id))!
+    if (i < 3) {
+      expect('model' in s).toBe(false)
+      expect(modelArg(s, 'serve-model')).toEqual(['serve-model', 'serve-model', 'serve-model'])
+      expect(modelArg(s)).toEqual([undefined, undefined, undefined])
+    } else {
+      expect(s.model).toBe('claude-opus-4-5')
+      expect(modelArg(s, 'serve-model')).toEqual(['claude-opus-4-5', 'claude-opus-4-5', 'claude-opus-4-5'])
+    }
+  }
+  workers.clear()
+
+  // 2. a checker role with model DEFAULT
+  files.set(`${ROOT}/.symcc/roles/checker.md`, '---\ndescription: checks\nmodel: DEFAULT\noff: true\n---\n- verify\n')
+  const t = patchTask(b, ids[0]!, { status: 'doing', attempts: 1 }, ISO).tasks.find(x => x.id === ids[0])!
+  const before = w.spawns.length
+  const p = withStarts(w.host, runChecker(w.host, t, b, `${ROOT}/.symcc/worktrees/${ids[0]}`))
+  while (checkerRuns.size === 0) await pause(1)
+  checkerFinished([...checkerRuns.keys()][0]!, 'OK', false)
+  await p
+  const c = w.spawns[before]!
+  expect(c.kind).toBe('checker')
+  expect('model' in c).toBe(false)
+  expect(modelArg(c)).toEqual([undefined, undefined, undefined])
+
+  // 3. a scout with model Inherit
+  files.set(`${ROOT}/.symcc/scouts/up.md`, '---\nevery_minutes: 0\nmodel: Inherit\n---\nLook.\n')
+  scoutState.clear()
+  scoutRuns.clear()
+  await scheduleScouts(w.host)
+  await withStarts(w.host, runScoutNow(w.host, 'up'))
+  const sc = w.spawns.find(x => x.kind === 'scout' && x.name.endsWith('up'))!
+  expect('model' in sc).toBe(false)
+  expect(modelArg(sc, 'serve-model')).toEqual(['serve-model', 'serve-model', 'serve-model'])
 })
