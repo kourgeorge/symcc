@@ -574,6 +574,11 @@ describe('Now work pane resizing', () => {
       ;(aside.props.ref as { current: unknown }).current = { getBoundingClientRect: () => ({ width: 310 }) }
       for (const effect of deferredEffects) effect()
       deferredEffects = null
+      // Before any drag the CSS default clamp(280px, 31%, 380px) stays in charge: no width is saved or set inline.
+      expect(tree.props.style).toBeUndefined()
+      expect(hookSlots?.[1]).toBe(null)
+      onResize?.()
+      expect(hookSlots?.[1]).toBe(null)
 
       let capturedPointer: number | undefined
       const keyEvent = { key: 'ArrowLeft', preventDefault: () => undefined }
@@ -591,9 +596,25 @@ describe('Now work pane resizing', () => {
       expect(hookSlots?.[1]).toBe(280)
       ;(divider.props.onPointerMove as (event: Record<string, unknown>) => void)({ pointerId: 7, clientX: 0 })
       expect(hookSlots?.[1]).toBe(672)
+      // A narrower panel caps the shown width but keeps the chosen one, so widening again gives it back.
       rootWidth = 721
       onResize?.()
-      expect(hookSlots?.[1]).toBe(393)
+      expect(hookSlots?.[1]).toBe(672)
+      expect(hookSlots?.[3]).toBe(721)
+      rootWidth = 1000
+      onResize?.()
+      expect(hookSlots?.[1]).toBe(672)
+      expect(hookSlots?.[3]).toBe(1000)
+      // The keys start from the shown (capped) width: 721 - 320 - 8 = 393, one step narrower is 377.
+      rootWidth = 721
+      hookIndex = 0
+      const again = pages.Now(props) as VNode
+      expect((again.props.style as Record<string, string>)['--now-views-width']).toBe('672px')
+      const againChildren = again.props.children as Renderable[]
+      ;(again.props.ref as { current: unknown }).current = { getBoundingClientRect: () => ({ width: rootWidth, right: rootWidth }) }
+      const againDivider = againChildren.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-divider') as VNode
+      ;(againDivider.props.onKeyDown as (event: typeof keyEvent) => void)({ key: 'ArrowRight', preventDefault: () => undefined })
+      expect(hookSlots?.[1]).toBe(377)
 
       const stackedTree = makeTree(true)
       const stackedChildren = stackedTree.props.children as Renderable[]

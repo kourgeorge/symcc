@@ -71,10 +71,17 @@ export function Now({
   const viewsRef = useRef<HTMLElement>(null)
   const dragPointer = useRef<number | null>(null)
   const chatRef = useRef<HTMLElement>(null)
-  const containerWidth = nowRef.current?.getBoundingClientRect().width ?? 0
-  const defaultWorkWidth = Math.min(380, Math.max(MIN_WORK_WIDTH, containerWidth * 0.31))
-  const currentWorkWidth = workWidth ?? viewsRef.current?.getBoundingClientRect().width ?? defaultWorkWidth
-  const maxWorkWidth = Math.max(MIN_WORK_WIDTH, containerWidth - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
+  // The owner's chosen width stays as chosen (null = the CSS default clamp); the panel's width only caps what is shown,
+  // like the CSS's own `min(…, calc(100% - 328px))`, so a panel that narrows and widens again gives the chosen width back.
+  const [, setPanelWidth] = useState(0)
+  const maxWidthNow = () => Math.max(MIN_WORK_WIDTH, (nowRef.current?.getBoundingClientRect().width ?? 0) - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
+  const shownWorkWidth = () => {
+    if (workWidth !== null) return Math.min(workWidth, maxWidthNow())
+    const containerWidth = nowRef.current?.getBoundingClientRect().width ?? 0
+    return viewsRef.current?.getBoundingClientRect().width ?? Math.min(380, Math.max(MIN_WORK_WIDTH, containerWidth * 0.31))
+  }
+  const maxWorkWidth = maxWidthNow()
+  const currentWorkWidth = shownWorkWidth()
   const resizeWork = (width: number) => {
     const availableWidth = nowRef.current?.getBoundingClientRect().width ?? 0
     if (stacked || availableWidth <= 0) return
@@ -82,16 +89,9 @@ export function Now({
     setWorkWidth(Math.min(maxWidth, Math.max(MIN_WORK_WIDTH, width)))
   }
   useEffect(() => {
-    const width = viewsRef.current?.getBoundingClientRect().width
-    if (!stacked && width) setWorkWidth(width)
-  }, [])
-  useEffect(() => {
     const root = nowRef.current
     if (!root || stacked) return
-    const observer = new ResizeObserver(() => {
-      const maxWidth = Math.max(MIN_WORK_WIDTH, root.getBoundingClientRect().width - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
-      setWorkWidth(width => width === null ? null : Math.min(width, maxWidth))
-    })
+    const observer = new ResizeObserver(() => setPanelWidth(root.getBoundingClientRect().width))
     observer.observe(root)
     return () => observer.disconnect()
   }, [stacked])
@@ -165,12 +165,10 @@ export function Now({
         onKeyDown={event => {
           if (event.key === 'ArrowLeft') {
             event.preventDefault()
-            const width = workWidth ?? viewsRef.current?.getBoundingClientRect().width ?? defaultWorkWidth
-            resizeWork(width + 16)
+            resizeWork(shownWorkWidth() + 16)
           } else if (event.key === 'ArrowRight') {
             event.preventDefault()
-            const width = workWidth ?? viewsRef.current?.getBoundingClientRect().width ?? defaultWorkWidth
-            resizeWork(width - 16)
+            resizeWork(shownWorkWidth() - 16)
           }
         }}
       />}
