@@ -25,6 +25,28 @@ test('T-1735: the backlog is newest first, as Claude Code lists it; the other ta
   expect(v.counts.backlog).toBe(3)
 })
 
+test('panelView keeps every dropped task newest-finished first and leaves other groups unchanged', () => {
+  const nowMs = Date.parse('2026-12-16T12:00:00Z')
+  const at = (days: number, hours = 0) => new Date(nowMs - days * 86_400_000 - hours * 3_600_000).toISOString()
+  const task = (id: string, status: string, updated: string) => ({ id, title: id, status, created_at: updated, updated_at: updated, files: ['src/'], timeline: [] })
+  const tasks = [
+    task('T-1', 'dropped', at(2)),
+    task('T-2', 'dropped', at(0, 2)),
+    task('T-3', 'done', at(3)),
+    task('T-4', 'todo', at(3)),
+    task('T-5', 'failed', at(3)),
+    task('T-6', 'done', at(3, 6)),
+    task('T-7', 'done', at(4)),
+  ]
+  const v = panelView({ ...emptyBoard(), tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+
+  expect(v.tasks.filter(t => t.status === 'dropped').map(t => t.id)).toEqual(['T-2', 'T-1'])
+  expect(v.doneToday?.map(t => t.id)).toEqual([])
+  expect(v.doneDays?.map(day => day.tasks.map(t => t.id))).toEqual([['T-3', 'T-6'], ['T-7']])
+  expect(v.tasks.filter(t => t.status === 'todo').map(t => t.id)).toEqual(['T-4'])
+  expect(v.tasks.filter(t => t.status === 'failed').map(t => t.id)).toEqual(['T-5'])
+})
+
 test('T-1228: a doing task asking for more time keeps its lane and counts as running (the pause warning)', () => {
   const nowMs = Date.now()
   const iso = new Date(nowMs).toISOString()

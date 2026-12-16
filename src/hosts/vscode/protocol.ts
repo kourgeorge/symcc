@@ -82,6 +82,8 @@ export type PanelDepRef = {
   title?: string
 }
 
+export type PanelDoneDay = { day: string; label: string; tasks: PanelTask[] }
+
 export type PanelTask = {
   id: string
   title: string
@@ -303,6 +305,8 @@ export type PanelView = {
   lanes: PanelLane[]
   next: PanelTask[]
   tasks: PanelTask[]
+  doneToday?: PanelTask[]
+  doneDays?: PanelDoneDay[]
   news: PanelNews[]
   scouts: PanelScout[]
   counts: { needs: number; running: number; next: number; doneToday: number; backlog: number }
