@@ -84,15 +84,21 @@ export type Board = {
  * T-1720: work only the driving session runs (`symcc serve`), asked by a follow-only session (the MCP server): `approve`,
  * `merge` (a merge that waited for the owner's files) and `tests` (the stage move to tests) of task `id`; `run` (run now,
  * `anyway`: past what it waits on) of task `id`; `scout` (run now) of the scout named `id`. The driver takes each one
- * off the board, runs it as a local call would, and tells the lead the outcome.
+ * off the board, runs it as a local call would, and tells the lead the outcome. T-1729: `send` gives task `id`'s running
+ * worker a message: `text` 'note' (the lead's `note`, already in the details) or 'wrap-up' (its time is up).
  */
-export type DriverRequest = { action: 'approve' | 'merge' | 'move' | 'run' | 'scout'; id: string; anyway?: boolean; stage?: 'tests' | 'check' }
-const DRIVER_ACTIONS: readonly string[] = ['approve', 'merge', 'move', 'run', 'scout']
+export type DriverRequest = { action: 'approve' | 'merge' | 'move' | 'run' | 'scout' | 'send'; id: string; anyway?: boolean; stage?: 'tests' | 'check'; text?: 'note' | 'wrap-up'; note?: string }
+const DRIVER_ACTIONS: readonly string[] = ['approve', 'merge', 'move', 'run', 'scout', 'send']
 
 /** `v` as a list of driver requests: the good entries (a bad one is dropped); undefined when none is left. */
 function cleanDriverRequests(v: unknown): DriverRequest[] | undefined {
   if (!Array.isArray(v)) return undefined
-  const out = v.flatMap((r): DriverRequest[] => (isObj(r) && DRIVER_ACTIONS.includes(r.action as string) && typeof r.id === 'string' && r.id.trim() ? [{ action: r.action as DriverRequest['action'], id: r.id, ...(r.anyway === true ? { anyway: true } : {}), ...(r.stage === 'tests' || r.stage === 'check' ? { stage: r.stage } : {}) }] : []))
+  const out = v.flatMap((r): DriverRequest[] => {
+    if (!isObj(r) || !DRIVER_ACTIONS.includes(r.action as string) || typeof r.id !== 'string' || !r.id.trim()) return []
+    // a send says what it sends: a note (with its text) or the wrap-up
+    if (r.action === 'send' && !(r.text === 'wrap-up' || (r.text === 'note' && typeof r.note === 'string' && r.note.trim()))) return []
+    return [{ action: r.action as DriverRequest['action'], id: r.id, ...(r.anyway === true ? { anyway: true } : {}), ...(r.stage === 'tests' || r.stage === 'check' ? { stage: r.stage } : {}), ...(r.action === 'send' ? { text: r.text as 'note' | 'wrap-up', ...(r.text === 'note' ? { note: r.note as string } : {}) } : {}) }]
+  })
   return out.length ? out : undefined
 }
 

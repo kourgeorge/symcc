@@ -14,6 +14,7 @@ import { tellLead } from './tell'
 import { PARTS_DIR } from '../core/board-parts'
 import { sayNeedsYou } from './voice'
 import { answerTail, optionsVia, popupTied, formTail } from './questions'
+import { sendToDriver } from './driver-requests'
 
 export const LIVE = new Set(['pending', 'running', 'waiting'])
 
@@ -189,12 +190,18 @@ export async function askOvertime(host: Host, b: Board, id: string, limit: numbe
   tellLead(host, overtimeLeadText(id, t.title, limit), { urgent: true })
 }
 
+/** Board `x` with task `id` told its time is up (wrap_up); null when it is not doing or already told. */
+function wrapUpPatch(x: Board, id: string): Board | null {
+  const cur = find(x, id)
+  if (cur?.status !== 'doing' || cur.live?.wrap_up) return null
+  return patchTask(x, id, { live: { time_ask: undefined, wrap_up: now() }, note: 'time is up: the worker was told to hand back', timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'out-of-time', 'time is up; the worker was told to hand back', { time: 'up' })) }, now())
+}
+
 /** Task `id`'s time is up (`why`): its worker is told to write down what it has and hand back; it is stopped WRAP_UP_GRACE_MS later. */
 export async function wrapUp(host: Host, id: string, why: string) {
   const t = await change(host, x => {
-    const cur = find(x, id)
-    if (cur?.status !== 'doing' || cur.live?.wrap_up) return [x, null] as [Board, null]
-    return [patchTask(x, id, { live: { time_ask: undefined, wrap_up: now() }, note: 'time is up: the worker was told to hand back', timeline: withTimeline(cur.timeline, now(), tryEntry(cur, 'out-of-time', 'time is up; the worker was told to hand back', { time: 'up' })) }, now()), cur] as [Board, BoardTask]
+    const y = wrapUpPatch(x, id)
+    return y ? [y, true] as [Board, boolean] : [x, null] as [Board, null]
   })
   if (!t) return false
   for (const [agentId, w] of workers) if (w.task === id) await host.agents.send(agentId, WRAP_UP_TEXT).catch(() => undefined)
@@ -255,6 +262,11 @@ export async function answerOvertime(host: Host, id: string, answer: string): Pr
   const pick = parseOvertimeAnswer(answer)
   if (!pick) throw new Error(`Nothing changed: ${t.id} asks for more time; answer one of ${OVERTIME_OPTIONS.join(', ')} (or "+N min").`)
   if ('stop' in pick) {
+    // T-1729: in a follow-only session (the MCP server) the worker runs in `symcc serve`: wrap_up is written and serve tells it
+    if (S.followOnly) {
+      const sent = await sendToDriver(host, { action: 'send', id: t.id, text: 'wrap-up' }, x => wrapUpPatch(x, t.id))
+      return sent.includes('was not sent') ? sent : `${t.id}: "time is up" sent to symcc serve for its worker (write down what it has and hand back); it is stopped in ${WRAP_UP_GRACE_MS / 60_000} min at the latest, and the task fails with its work kept.`
+    }
     await wrapUp(host, t.id, 'the owner said stop')
     return `${t.id}: its worker was told to write down what it has and hand back; it is stopped in ${WRAP_UP_GRACE_MS / 60_000} min at the latest, and the task fails with its work kept.`
   }

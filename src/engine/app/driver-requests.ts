@@ -2,14 +2,14 @@
 // The follow-only session does its normal checks, then writes a DriverRequest on the board (sendToDriver) and answers at
 // once; the driver (`symcc serve`) takes each request off the board on its next pump (takeDriverRequests), runs it as a
 // local call would, and tells the lead the outcome through the usual lead news.
-import { type Board, type BoardTask, type DriverRequest, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf, stoppedEntry, withTimeline } from '../board'
+import { type Board, type BoardTask, type DriverRequest, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf, stoppedEntry, withTimeline, patchTask, handedBack, endedBy, stopEnd, changeRestartWhy, changeRestartLine, STEER_TEXT, WRAP_UP_TEXT } from '../board'
 import { type Host } from '../host'
 import { S, workers, queuedWorkers, finishing, approving, scoutRuns, onHere } from './state'
-import { haltWorkers, haltScouts, stopTask } from './board-mode'
+import { haltWorkers, haltScouts, stopTask, stopWorker, unclaimIfQueued } from './board-mode'
 import { haltChecker } from './checker'
 import { stopAsked } from './limits'
 import { removeWorktree, worktreeDir } from './worktree'
-import { stopChecks } from './workers'
+import { stopChecks, pump } from './workers'
 import { change, load, now } from './store'
 import { readLeadText } from './lead'
 import { tellLead } from './tell'
@@ -18,7 +18,9 @@ import { moveStage } from './move'
 import { runNowTool } from './task-tools'
 import { runScoutNow } from './scouts'
 
-const label = (r: DriverRequest) => (r.action === 'scout' ? `scout ${r.id}: run` : `${r.id}: ${r.action === 'run' ? 'run now' : r.action === 'move' ? `move to ${r.stage}` : r.action}`)
+const label = (r: DriverRequest) => (r.action === 'scout' ? `scout ${r.id}: run` : `${r.id}: ${r.action === 'run' ? 'run now' : r.action === 'move' ? `move to ${r.stage}` : r.action === 'send' ? (r.text === 'wrap-up' ? '"time is up" for its running worker' : 'note for its running worker') : r.action}`)
+// one request per action and id, except notes: each note is sent
+const sameRequest = (r: DriverRequest, req: DriverRequest) => r.action === req.action && r.id === req.id && (req.action !== 'send' || (req.text !== 'note' && r.text === req.text))
 
 /** Whether a session drives this board now (a fresh heartbeat in lead.json: `symcc serve`, or an editor window). */
 async function driverRuns(host: Host): Promise<boolean> {
@@ -28,11 +30,50 @@ async function driverRuns(host: Host): Promise<boolean> {
 /**
  * A follow-only session (S.followOnly) hands `req` to the driver: written on the board under the normal lock (one
  * request per action and id), answered at once. With no driver running, nothing is written and the answer says so.
+ * `also` is the board change that goes with it, written in the same change (T-1729); when it returns null nothing is
+ * written (the task is no longer as it was).
  */
-export async function sendToDriver(host: Host, req: DriverRequest): Promise<string> {
+export async function sendToDriver(host: Host, req: DriverRequest, also?: (x: Board) => Board | null): Promise<string> {
   if (!(await driverRuns(host))) return `${label(req)} was not sent: no \`symcc serve\` is running here, so nothing runs; start it with \`symcc serve\` and ask again.`
-  await change(host, x => ({ ...x, driver_requests: [...(x.driver_requests ?? []).filter(r => !(r.action === req.action && r.id === req.id)), req] }))
-  return `${label(req)} sent to symcc serve; see news`
+  const sent = await change(host, x0 => {
+    const x = also ? also(x0) : x0
+    if (!x) return [x0, false] as [Board, boolean]
+    return [{ ...x, driver_requests: [...(x.driver_requests ?? []).filter(r => !sameRequest(r, req)), req] }, true] as [Board, boolean]
+  })
+  return sent ? `${label(req)} sent to symcc serve; see news` : `${label(req)} was not sent: ${req.id} changed meanwhile; nothing was written`
+}
+
+/**
+ * T-1729: a `send` request, run by the driver: task `r.id`'s running worker (here) gets the lead's note (STEER_TEXT) or
+ * its "time is up" (WRAP_UP_TEXT). A note that can't be sent (no such worker here, or the send fails) restarts the task
+ * as a local change would (the note is already in its details); a wrap-up that can't be sent still stops the worker
+ * after its grace (the board says wrap_up).
+ */
+async function runSend(host: Host, r: DriverRequest): Promise<string> {
+  const t = find(await load(host), r.id)
+  const agents = t?.status === 'doing' && !handedBack(t) && t.live?.phase !== 'checker' ? [...workers].filter(([, w]) => w.task === r.id).map(([a]) => a) : []
+  const text = r.text === 'wrap-up' ? WRAP_UP_TEXT : STEER_TEXT(r.note ?? '')
+  let why = agents.length ? '' : 'symcc serve has no running worker for it'
+  if (agents.length) {
+    try {
+      for (const a of agents) await host.agents.send(a, text)
+      return r.text === 'wrap-up' ? 'its worker was told to write down what it has and hand back' : 'sent to its running worker (no restart)'
+    } catch (err) {
+      why = `the send failed (${(err as Error)?.message ?? err})`
+    }
+  }
+  if (r.text === 'wrap-up') return `not sent: ${why}; it is stopped when its time is up`
+  if (t?.status !== 'doing') return `not sent: ${why}; ${r.id} is not running, the note is in its details for its next try`
+  const queued = await stopWorker(host, r.id, 'the task changed')
+  await change(host, x0 => {
+    const x = unclaimIfQueued(x0, r.id, queued)
+    const cur = find(x, r.id)
+    if (!cur || cur.status !== 'doing') return x
+    const restart = queued ? {} : { ...endedBy(cur, now(), ...stopEnd(changeRestartWhy(['details']))), timeline: withTimeline(cur.timeline, now(), ['restarted', changeRestartLine(cur, ['details']), { try: Number(cur.attempts) || 0, reason: 'changed' }]) }
+    return patchTask(x, r.id, { status: 'todo', note: 'changed; restarting', ...restart }, now(), S.N.dir)
+  })
+  void pump(host)
+  return `not sent: ${why}; so it restarts with the note`
 }
 
 /** Runs one request as a local call would; the answer is its text. */
@@ -41,6 +82,7 @@ async function runRequest(host: Host, r: DriverRequest): Promise<string> {
   if (r.action === 'merge') return mergeWaiting(host, r.id)
   if (r.action === 'run') return runNowTool(host, r.id, r.anyway === true)
   if (r.action === 'scout') return runScoutNow(host, r.id)
+  if (r.action === 'send') return runSend(host, r)
   return moveStage(host, r.id, r.stage ?? 'tests') // move: the lead's move to tests or check, run here as a local call would
 }
 

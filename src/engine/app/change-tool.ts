@@ -17,6 +17,7 @@ import { stopWorker, stopTask, unclaimIfQueued } from './board-mode'
 import { answerOvertime, sameTryTime } from './cleanup'
 import { haltChecker } from './checker'
 import { moveStage } from './move'
+import { sendToDriver } from './driver-requests'
 import { boardAnswered } from './questions'
 import { clean } from '../core/text'
 import { asksAllow } from '../core/questions'
@@ -275,18 +276,28 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   // T-1239: a note alone (with an answer, priority, after or needs_review) goes to the running worker as a message:
   // the same try goes on. If nothing can be sent (no worker, or the host can't), the task restarts as before.
   let steerFailed = ''
-  const runningAgents = t.status === 'doing' && note && !handedBack(t) && t.live?.phase !== 'checker' && !mergingNow(t.id, t) ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : []
-  if (runningAgents.length && givenOnly(a, ['add_details', 'answer', 'priority', 'after', 'needs_review', 'backlog'])) {
+  const steerable = t.status === 'doing' && !!note && !handedBack(t) && t.live?.phase !== 'checker' && !mergingNow(t.id, t)
+  const noteOnly = givenOnly(a, ['add_details', 'answer', 'priority', 'after', 'needs_review', 'backlog'])
+  const steerPatch = (x: Board): Board => {
+    const cur = find(x, t.id) ?? t
+    const answer = str(a.answer)?.trim()
+    const answered = answer ? withOwnerAnswer(noted ?? t.details, answer, t.ask?.text, askedLead(t)) : undefined
+    const p = { ...fields(), ...(answered ? { details: answered } : {}) }
+    const lines = [...leadLines(changeLines(t, p, false, answer), t.id), ...leadLines([['note', noteSteeredLine(note!)] as TimelineAdd], t.id)]
+    return patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, now(), ...lines) }, now(), S.N.dir)
+  }
+  // T-1729: in a follow-only session (the MCP server) the worker runs in `symcc serve`: the note is saved and serve sends it
+  if (S.followOnly && steerable && noteOnly) {
+    return sendToDriver($, { action: 'send', id: t.id, text: 'note', note: note! }, x => {
+      const cur = find(x, t.id)
+      return cur?.status === 'doing' && cur.attempts === t.attempts ? steerPatch(x) : null
+    })
+  }
+  const runningAgents = steerable ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : []
+  if (runningAgents.length && noteOnly) {
     try {
       for (const agentId of runningAgents) await $.agents.send(agentId, STEER_TEXT(note!))
-      const answer = str(a.answer)?.trim()
-      const answered = answer ? withOwnerAnswer(noted ?? t.details, answer, t.ask?.text, askedLead(t)) : undefined
-      await change($, x => {
-        const cur = find(x, t.id) ?? t
-        const p = { ...fields(), ...(answered ? { details: answered } : {}) }
-        const lines = [...leadLines(changeLines(t, p, false, answer), t.id), ...leadLines([['note', noteSteeredLine(note!)] as TimelineAdd], t.id)]
-        return patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, now(), ...lines) }, now(), S.N.dir)
-      })
+      await change($, steerPatch)
       return `${t.id} note added; sent to its running worker (no restart)`
     } catch (err) {
       steerFailed = `; the note could not be sent to the running worker (${(err as Error)?.message ?? err}), so it restarts`

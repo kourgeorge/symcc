@@ -4,11 +4,11 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { entry } from './fakes'
 import { withStarts, turnNow } from './starts'
-import { addTask, find, emptyBoard, leadText, parseBoard, readBoardValue } from '../engine/board'
+import { addTask, find, emptyBoard, leadText, parseBoard, readBoardValue, STEER_TEXT, WRAP_UP_TEXT } from '../engine/board'
 import { moveStage } from '../engine/app/move'
 import { runScoutNow, scheduleScouts } from '../engine/app/scouts'
 import { takeDriverRequests, sendToDriver, reconcileOwn } from '../engine/app/driver-requests'
-import { dropTool } from '../engine/app/change-tool'
+import { dropTool, changeTool } from '../engine/app/change-tool'
 import { endCheck, stopAsked } from '../engine/app/limits'
 import { setBoardMode } from '../engine/app/board-mode'
 import { runNowTool } from '../engine/app/task-tools'
@@ -300,4 +300,94 @@ test('T-1723: drop during a merge from a follow-only session keeps the folder; t
   expect(removed.length).toBe(1)
   expect(removed[0]).toContain(id)
   expect(stopAsked.has(id)).toBe(false)
+})
+
+// T-1729: a note or "Stop it" from a follow-only session reaches the worker that runs in the driver (`symcc serve`).
+/** A board with T-1 doing on try 1 (started 10 minutes ago), `live` as given. */
+const doingBoard = (w: ReturnType<typeof world>, live: Record<string, unknown> = {}) => {
+  const [b] = addTask(emptyBoard(), { title: 'x', details: 'y', origin: { by: 'owner', why: 'a test' } }, new Date().toISOString())
+  const started = new Date(Date.now() - 600_000).toISOString()
+  w.files.set(BOARD, JSON.stringify({ ...b, mode: 'auto', tasks: b.tasks.map(t => ({ ...t, status: 'doing', attempts: 1, note: 'worker on it', runs: [{ started }], live: { session: 'serve-session', phase: 'worker', ...live } })) }))
+}
+const asFollower = (w: ReturnType<typeof world>) => {
+  S.driving = false
+  S.followOnly = true
+  w.files.set(LEAD, leadText('serve-session', Date.now()))
+}
+
+test('T-1729: a note-only change from a follow-only session keeps the task doing and writes one send request; the driver sends the note to its worker, no restart', async () => {
+  const w = world()
+  doingBoard(w)
+  asFollower(w)
+  const out = await changeTool(w.host, 'T-1', { add_details: 'use the new helper' })
+  expect(out).toContain('sent to symcc serve')
+  const t = taskOf(w.files, 'T-1')
+  expect(t.status).toBe('doing')
+  expect(t.attempts).toBe(1)
+  expect(t.details).toContain('use the new helper') // a later try still gets it
+  expect(t.runs?.at(-1)?.ended).toBeUndefined()
+  expect(requests(w.files)).toEqual([{ action: 'send', id: 'T-1', text: 'note', note: 'use the new helper' }])
+  // the driver has the worker: the note goes to it, the task stays on the same try
+  asDriver(w)
+  workers.set('ag1', { task: 'T-1', worktree: '/wt', branch: 'symcc/T-1', since: Date.now() })
+  await takeDriverRequests(w.host)
+  const lines = await leadLine('T-1: note for its running worker')
+  expect(lines[0]).toContain('no restart')
+  expect(w.sent).toEqual([{ to: 'ag1', text: STEER_TEXT('use the new helper') }])
+  expect(workers.has('ag1')).toBe(true)
+  const after = taskOf(w.files, 'T-1')
+  expect(after.status).toBe('doing')
+  expect(after.attempts).toBe(1)
+  expect(requests(w.files)).toBeUndefined()
+  // and its next pump leaves the worker running
+  await reconcileOwn(w.host, parseBoard(w.files.get(BOARD)!))
+  expect(workers.has('ag1')).toBe(true)
+  workers.delete('ag1')
+})
+
+test('T-1729: a note the driver has no worker for restarts the task with the note in its details, and the lead is told', async () => {
+  const w = world()
+  doingBoard(w)
+  asFollower(w)
+  await changeTool(w.host, 'T-1', { add_details: 'use the new helper' })
+  asDriver(w)
+  await takeDriverRequests(w.host)
+  const lines = await leadLine('T-1: note for its running worker')
+  expect(lines[0]).toContain('restarts with the note')
+  const t = taskOf(w.files, 'T-1')
+  expect(t.status === 'todo' || t.status === 'doing').toBe(true)
+  expect(t.details).toContain('use the new helper')
+  expect(t.timeline.some(h => h.kind === 'restarted')).toBe(true)
+})
+
+test('T-1729: "Stop it" from a follow-only session writes wrap_up and the driver tells its worker WRAP_UP_TEXT', async () => {
+  const w = world()
+  doingBoard(w, { time_ask: new Date().toISOString() })
+  asFollower(w)
+  const out = await changeTool(w.host, 'T-1', { answer: 'Stop it' })
+  expect(out).toContain('sent to symcc serve')
+  expect(taskOf(w.files, 'T-1').live?.wrap_up).toBeDefined()
+  expect(requests(w.files)).toEqual([{ action: 'send', id: 'T-1', text: 'wrap-up' }])
+  asDriver(w)
+  workers.set('ag1', { task: 'T-1', worktree: '/wt', branch: 'symcc/T-1', since: Date.now() })
+  await takeDriverRequests(w.host)
+  await leadLine('T-1: "time is up"')
+  expect(w.sent).toEqual([{ to: 'ag1', text: WRAP_UP_TEXT }])
+  expect(requests(w.files)).toBeUndefined()
+  workers.delete('ag1')
+})
+
+test('T-1729: with no driver running, a note or "Stop it" from a follow-only session writes nothing and says so', async () => {
+  const w = world()
+  doingBoard(w, { time_ask: new Date().toISOString() })
+  S.driving = false
+  S.followOnly = true
+  const before = w.files.get(BOARD)
+  expect(await changeTool(w.host, 'T-1', { answer: 'Stop it' })).toContain('no `symcc serve` is running')
+  expect(w.files.get(BOARD)).toBe(before)
+  doingBoard(w)
+  const before2 = w.files.get(BOARD)
+  expect(await changeTool(w.host, 'T-1', { add_details: 'use the new helper' })).toContain('no `symcc serve` is running')
+  expect(w.files.get(BOARD)).toBe(before2)
+  expect(w.sent).toEqual([])
 })
