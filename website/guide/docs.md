@@ -28,6 +28,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Plug in your own leader](../blog/2026-12-14-plug-in-your-own-leader.md): blog post on swapping the lead: any MCP client through `src/hosts/node/mcp.ts`, or your own model on an OpenAI-compatible server with the daemon's `--agents direct`, how news reaches a lead that only thinks on its turn, where keys go, and the limits.
 - [Codex as the lead: a hands-on guide](../blog/2026-12-15-codex-as-the-lead.md): blog post on running symcc with Codex (or any MCP client) as the lead: `symcc serve` does the work, the MCP server only talks, the setup step by step, what to expect, and fixes for common problems.
 - [An organization that rewrites its own rules](../blog/2026-12-15-an-organization-that-rewrites-its-own-rules.md): blog post on the checklist loop in real use: scouts find repeated failures, you approve a line, the next run checks it; how the general checklist went from empty to two lines, and other ways symcc improved itself.
+- [Model names that travel](../blog/2026-12-16-model-names-that-travel.md): blog post on how the shared model picker resolves role names, and what those names do and don't guarantee across clients.
 - [What's new](../../CHANGELOG.md): every release, newest first, as a timeline.
 
 ## For contributors
