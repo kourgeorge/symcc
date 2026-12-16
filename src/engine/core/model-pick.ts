@@ -14,9 +14,9 @@ const familyOf = (name: string): string | undefined => {
 }
 
 // major.minor of a model id for one family: sonnet-4-5 = 4.5, sonnet-4 = 4.0, claude-3-5-sonnet = 3.5.
-// Date stamps (6+ digits) and provider tails (-v1:0, @...) are dropped first. No version reads as [-1, -1].
+// Date stamps (6+ digits), provider tails (-v1:0, @...) and size tags (1m, 200k) are dropped first. No version reads as [-1, -1].
 export const modelVersion = (id: string, family: string): [number, number] => {
-  const s = id.toLowerCase().replace(/@.*$/, '').replace(/-v\d+(?::\d+)?$/, '').replace(/\d{6,}/g, '')
+  const s = id.toLowerCase().replace(/@.*$/, '').replace(/-v\d+(?::\d+)?$/, '').replace(/\d{6,}/g, '').replace(/(^|[-_.[])\d+[a-z]+(?=$|[-_.\]:])/g, '$1')
   const after = new RegExp(`${family}[-_.]?(\\d+)(?:[-_.](\\d+))?`).exec(s)
   const before = after ? null : new RegExp(`(\\d+)(?:[-_.](\\d+))?[-_.]${family}`).exec(s)
   const m = after ?? before
@@ -29,7 +29,7 @@ const byLabel = (a: ModelRef, b: ModelRef): number => label(a) < label(b) ? -1 :
 export const pickModel = (name: string | undefined, list: readonly ModelRef[] | undefined, lead?: ModelRef): ModelPick => {
   const n = (name ?? '').trim()
   // 1. no name, inherit or default: the lead's model, else none (the client's default applies)
-  if (!n || n === 'inherit' || n === 'default') return lead ? { model: { ...lead } } : {}
+  if (!n || /^(?:inherit|default)$/i.test(n)) return lead ? { model: { ...lead } } : {}
   // 2. no list: the name as written
   if (!list) return { model: { id: n } }
   // 3. exact match
