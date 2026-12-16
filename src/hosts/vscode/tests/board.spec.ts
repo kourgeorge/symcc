@@ -14,6 +14,17 @@ import { panelView } from '../view'
 import { addTask } from '../../../engine/core/task'
 import { emptyBoard } from '../../../engine/core/board-file'
 
+test('T-1735: the backlog is newest first, as Claude Code lists it; the other tasks keep their order', () => {
+  const nowMs = Date.now()
+  const at = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+  const task = (id: string, status: string, created: string) => ({ id, title: id, status, created_at: created, updated_at: created, files: ['src/'], timeline: [] })
+  const tasks = [task('T-3', 'backlog', at(30)), task('T-2', 'todo', at(25)), task('T-7', 'backlog', at(20)), task('T-1', 'todo', at(15)), task('T-5', 'backlog', at(10)), task('T-4', 'done', at(5))]
+  const v = panelView({ ...emptyBoard(), tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  expect(v.tasks.filter(t => t.status === 'backlog').map(t => t.id)).toEqual(['T-5', 'T-7', 'T-3'])
+  expect(v.tasks.filter(t => t.status !== 'backlog').map(t => t.id)).toEqual(['T-2', 'T-1', 'T-4'])
+  expect(v.counts.backlog).toBe(3)
+})
+
 test('T-1228: a doing task asking for more time keeps its lane and counts as running (the pause warning)', () => {
   const nowMs = Date.now()
   const iso = new Date(nowMs).toISOString()
