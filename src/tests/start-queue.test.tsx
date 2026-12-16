@@ -11,7 +11,7 @@ import { runBy } from './agent-fixture'
 import type { Host, HostAgentStart } from '../engine/host'
 import { ALL_FEATURES, noUi } from '../engine/host'
 import { S, leadQueue } from '../engine/app/state'
-import { takeBoardUpdate, tellLead } from '../engine/app/tell'
+import { ROUTINE_LEAD_WINDOW_MS, takeBoardUpdate, tellLead } from '../engine/app/tell'
 import { queuedNeverStarted, unclaimQueued } from '../engine/app/workers'
 import { agentFinished } from '../engine/app/symcc'
 import { claudeAgents } from '../hosts/claude/host'
@@ -100,8 +100,8 @@ test('an idle lead is woken once for several queued starts; after the queue empt
   void startAgent(host, worker('symcc-T-1'))
   void startAgent(host, worker('symcc-T-2'))
   void startAgent(host, { kind: 'scout', prompt: 'look', name: 'symcc-scout-a', description: 'scout a' })
-  // one board update (tellLead's 1.5 s timer), with one line
-  expect(timers.map(t => t.ms)).toEqual([1500])
+  // routine starts share one delayed board update
+  expect(timers.map(t => t.ms)).toEqual([ROUTINE_LEAD_WINDOW_MS])
   expect(leadQueue.length).toBe(1)
   expect(leadQueue[0]).toContain('Starting worker symcc-T-1 (task symcc-T-1)')
   expect(leadQueue[0]).toContain('Nothing to do for it.')
@@ -111,9 +111,11 @@ test('an idle lead is woken once for several queued starts; after the queue empt
   expect(leadQueue[1]).toContain('symcc-T-4')
 })
 
-test('T-825: a start-only update asks for no reply; a start with other news keeps the usual ending', async () => {
-  const { host } = fakeHost()
+test('a routine start gets the quiet ending; needs-the-lead news stays on its prompt lane', async () => {
+  const { host, timers } = fakeHost()
+  host.features = { ...host.features, wakeLead: 'next-turn' }
   void startAgent(host, worker('symcc-T-1'))
+  timers[0]!.f()
   const only = takeBoardUpdate() ?? ''
   expect(only).toContain('Starting worker symcc-T-1')
   expect(only).toContain('Reply with one short line per task, like "✓ T-5 merged   what it means". Nothing else; no questions, no new tasks unless something above needs them.')
@@ -123,10 +125,13 @@ test('T-825: a start-only update asks for no reply; a start with other news keep
   void startAgent(host, worker('symcc-T-2'))
   tellLead(host, 'T-3 "x" was merged.')
   const mixed = takeBoardUpdate() ?? ''
-  expect(mixed).toContain('Starting worker symcc-T-2')
   expect(mixed).toContain('was merged')
   expect(mixed).toContain('Lead: decide what happens next')
   expect(mixed).not.toContain('No reply needed')
+  timers[1]!.f()
+  const startOnly = takeBoardUpdate() ?? ''
+  expect(startOnly).toContain('Starting worker symcc-T-2')
+  expect(startOnly).toContain('Nothing else; no questions, no new tasks unless something above needs them.')
 })
 
 test('while the lead is in a turn, a queued start wakes nobody: that turn ends and starts it', async () => {
@@ -253,7 +258,7 @@ test('loaded: work found by a timer (the start-up pump) is queued, the idle lead
   expect(w.task('T-1').note).toBe(QUEUED_NOTE)
   expect(w.task('T-2').note).toBe(QUEUED_NOTE)
   // one wake-up for both
-  await w.clock.advance(1500)
+  await w.clock.advance(ROUTINE_LEAD_WINDOW_MS)
   await w.clock.settle()
   expect(wakeUps(w.prompts).length).toBe(1)
   // the wake-up's turn starts them (inside turn.start, where Claude Code keeps symcc's hooks)
@@ -292,7 +297,7 @@ test('loaded: a worker asked for by a lead tool call (add) is queued, wakes nobo
   const r = (await $.tool.call({ tool: 'mcp__symcc__add', title: 'Fix it', why: 'a test', files: ['src/'], origin_by: 'lead' } as never)) as { result?: string }
   expect(String(r?.result ?? r)).toContain('added T-1')
   await w.clock.settle()
-  await w.clock.advance(1500)
+  await w.clock.advance(ROUTINE_LEAD_WINDOW_MS)
   await w.clock.settle()
   expect(w.spawned).toEqual([])
   expect(w.task('T-1').note).toBe(QUEUED_NOTE)
@@ -317,7 +322,7 @@ test('T-884 loaded: a worker queued in a lead turn whose end never came is woken
     await w.clock.advance(2 * 60_000)
     await w.clock.settle()
   }
-  await w.clock.advance(1500)
+  await w.clock.advance(ROUTINE_LEAD_WINDOW_MS)
   await w.clock.settle()
   expect(wakeUps(w.prompts).length).toBe(1)
   await leadTurnStarts($, 'wake')

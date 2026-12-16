@@ -4025,6 +4025,7 @@ const QUIET_END = 'Nothing else; no questions, no new tasks unless something abo
 
 test('T-1344: only lines given kind done or start make a quiet update; the text is never read', () => {
   const { $ } = leadWorld()
+  $.features.wakeLead = 'next-turn'
   S.leadTimer = { cancel() {} }
   // (a) done lines alone, also one whose title says "ask the owner" (c)
   tellLead($, '✓ T-1 "x" merged into main.', { kind: 'done' })

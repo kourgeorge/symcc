@@ -43,7 +43,7 @@ export { approving, changesCache, checkerRuns, finishing, onHere, openDays, type
 export { findRoot, isAbsolute, isWorkerFolder, normalPath, projectRoot } from './app/project-root'
 export { boardMtime, load, path, safeWrite, startingText, taskWithParts } from './app/store'
 export { agentFinished, type AgentRunEnd, BOARD_OPENED, type CommandAnswer, COMMANDS, guardStart, isSymccTool, leadGuideText, leadUpdate, otherToolDone, ownerTyped, runCommand, sessionCleared, sessionEnd, sessionStart, sessionStarting, toolCall, toolCallFailed, toolCheck, toolCheckFailed } from './app/symcc'
-export { brief, isOwnUpdate, meanwhileForPrompt, noteForLead, tellLead } from './app/tell'
+export { brief, isOwnUpdate, leadTurnEnded, meanwhileForPrompt, noteForLead, ownerTurnStarted, tellLead } from './app/tell'
 export { closeTestSetPage, deleteOpenTestSet, openTestSet, resetTestSetsView, saveRawTestSets, saveTestSetPage, startNewTestSet, startRawTestSets, testSetsView } from './app/test-sets'
 export { runTool, TOOLS } from './app/tools'
 export { playBoardSound } from './app/voice'

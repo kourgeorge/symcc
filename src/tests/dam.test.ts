@@ -6,7 +6,7 @@ import { emptyBoard } from '../engine/board'
 import { S } from '../engine/app/state'
 import { leadGuideText, sessionStart } from '../engine/app/symcc'
 import { saveBoard } from '../engine/app/store'
-import { tellLead, takeBoardUpdate, START_LINE_END } from '../engine/app/tell'
+import { ROUTINE_LEAD_WINDOW_MS, tellLead, takeBoardUpdate, START_LINE_END } from '../engine/app/tell'
 import { workerQuestionText } from '../engine/app/finish'
 import { damOwnerPrompt, isDamSession } from '../engine/app/dam'
 import { DAM_ENV, DAM_POST_LINE, damGuideCore, notDrivingText } from '../engine/core/dam'
@@ -17,9 +17,13 @@ const ROOT = '/repo'
 
 function world(env: Record<string, string>) {
   const files = new Map<string, string>()
+  const timers: { ms: number; run: () => void }[] = []
   const w = fakeHost({
     fs: memoryFs(files),
     env: async name => env[name],
+    clock: {
+      after: (ms, run) => (timers.push({ ms, run }), { cancel: () => undefined }),
+    },
     session: { id: async () => 'a', repo: async () => ({ root: ROOT }), root: async () => ROOT },
     run: async argv => {
       const [cmd, ...rest] = argv
@@ -36,7 +40,7 @@ function world(env: Record<string, string>) {
       return done()
     },
   })
-  return { ...w, files }
+  return { ...w, files, timers }
 }
 
 /** Starts a session in a project with a board, with `env`; answers the board update for a merge and for a worker's question. */
@@ -51,6 +55,9 @@ async function updates(env: Record<string, string>, sdkPrompt = false) {
   tellLead(w.host, workerQuestionText('T-6', 'Which color?', ['red', 'blue']), { urgent: true })
   const needs = w.toLead.shift() ?? takeBoardUpdate() ?? ''
   tellLead(w.host, `Starting T-7.${START_LINE_END}`, { kind: 'start' })
+  const routineTimer = w.timers.find(t => t.ms === ROUTINE_LEAD_WINDOW_MS)
+  if (!routineTimer) throw new Error('the routine start timer was not scheduled')
+  routineTimer.run()
   const start = w.toLead.shift() ?? takeBoardUpdate() ?? ''
   return { w, merged, needs, start }
 }

@@ -37,7 +37,7 @@ import { symccServer, owners, leads, SYMCC_ENGINE, type CopyRole, type Engine } 
 import { opencodeLead, leadText, SUBAGENT_LABEL, OPENCODE_LEAD_FROM, OPENCODE_LEAD_MESSAGES_FROM, NO_LEAD_YET, leadMessagesUnread, leadUndated } from '../lead'
 import { leadTotals, rangeSpan } from '../../../engine/core/stats'
 import { teamLines } from '../../../engine/core/stats-text'
-import { tellLead, noteForLead } from '../../../engine/app/tell'
+import { tellLead, noteForLead, leadTurnEnded } from '../../../engine/app/tell'
 import { PLUGIN_ROOT, opencodeHost, OPENCODE_FEATURES } from '../host'
 import type { Host } from '../../../engine/host'
 import { TOOLS } from '../../../engine/app/tools'
@@ -65,7 +65,7 @@ const WAIT_MS = 60_000
 
 /** Puts symcc's memory back to its start values, as a fresh copy of the plugin has (bun shares one copy across tests). */
 function reset() {
-  for (const t of [...timers, S.watchdog, S.leadTimer, S.leadRetry, S.beat, S.sayTimer]) t?.cancel()
+  for (const t of [...timers, S.watchdog, S.leadTimer, S.leadRoutineTimer, S.leadHoldTimer, S.leadRetry, S.beat, S.sayTimer]) t?.cancel()
   timers.length = 0
   for (const k of Object.keys(S)) delete (S as Record<string, unknown>)[k]
   Object.assign(S, startS())
@@ -1183,6 +1183,13 @@ test('the plugin\'s lead: the owner\'s session (no child, none of symcc\'s agent
     expect(leads().size).toBe(0)
     await c.hooks.prompt!({ sessionID: owner })
     expect([...leads().values()]).toEqual([owner])
+    expect(S.ownerTurnOpen).toBe(true)
+    leadTurnEnded(host!)
+    expect(S.ownerTurnOpen).toBe(false)
+    // OpenCode fires the hook for symcc's own board update too (its text is in the event): that is not the owner's turn
+    const ownUpdate = { sessionID: owner, prompt: { text: `[${S.N.name}] Board update:\n\n✓ T-1 merged.` } }
+    await c.hooks.prompt!(ownUpdate)
+    expect(S.ownerTurnOpen).toBe(false)
     // every copy sees every session: a top-level session in another project, or one opened in a worker's folder,
     // never takes over this project's lead
     const elsewhere = f.lead('/some/other/project')

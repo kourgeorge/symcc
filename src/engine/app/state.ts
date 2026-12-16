@@ -123,6 +123,16 @@ export const startS = () => ({
   home: '',
   watchdog: null as { cancel(): void } | null,
   leadTimer: null as { cancel(): void } | null,
+  /** routine board lines (finished tasks, starts, org-mem suggestions) wait for this timer (ROUTINE_LEAD_WINDOW_MS, tell.ts) */
+  leadRoutineTimer: null as { cancel(): void } | null,
+  /** the owner's turn closes on its own when this timer goes off (OWNER_TURN_HOLD_MS after its start, tell.ts) */
+  leadHoldTimer: null as { cancel(): void } | null,
+  /** the owner sent the lead a prompt and the lead's turn has not ended yet: routine board lines wait (tell.ts) */
+  ownerTurnOpen: false,
+  /** when the owner's open turn started (Date.now()), so it closes after OWNER_TURN_HOLD_MS even with no timer set */
+  ownerTurnAt: 0,
+  /** the host the last board line was told with, so an owner's turn can set its time limit (tell.ts) */
+  leadHost: null as Host | null,
   /** a board update whose send failed waits for this timer (or the next update) to try again (see tellLead) */
   leadRetry: null as { cancel(): void } | null,
   /** the board health findings already told to the lead (their keys; see newFindings); kept per project, and saved in the data folder so a reload keeps them */
@@ -413,6 +423,8 @@ export const leadQueue: string[] = []
 export const urgentLines = new Set<string>()
 /** the lines in leadQueue told with tellLead's `kind`: 'done' (a plain finished task) or 'start' (an agent start); any other line needs a decision */
 export const lineKinds = new Map<string, 'done' | 'start'>()
+/** the lines in leadQueue whose waiting window has elapsed and may be sent */
+export const readyLines = new Set<string>()
 /** the owner's own actions since the last board update: short lines put at the top of the next one (see noteForLead) */
 export const meanwhile: string[] = []
 /** task id → spawns in a row that failed only because the plugin wasn't ready yet (see notReadyYet in host.ts) */

@@ -13,7 +13,8 @@ test('symcc.ts re-exports the session start entry points from session-start.ts',
   expect(symcc.sessionStart).toBe(start.sessionStart)
   expect(symcc.guardStart).toBe(start.guardStart)
   expect(symcc.sessionCleared).toBe(start.sessionCleared)
-  expect(symcc.sessionEnd).toBe(start.sessionEnd)
+  // T-1740: symcc.ts's sessionEnd lets held lead lines go first, then runs session-start.ts's
+  expect(typeof symcc.sessionEnd).toBe('function')
 })
 
 test('symcc.ts re-exports the slash commands from slash-commands.ts', () => {

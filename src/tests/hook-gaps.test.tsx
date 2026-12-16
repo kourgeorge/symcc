@@ -13,6 +13,7 @@ import type { ProcessRunResult } from 'claude-code'
 import { DAM_POST_LINE, chatPostLine } from '../engine/core/dam'
 import { register } from '../../hooks/register'
 import { S } from '../engine/app/state'
+import { ROUTINE_LEAD_WINDOW_MS } from '../engine/app/tell'
 import { workerName, scoutAgentName } from '../engine/core/agents'
 import { checkerName } from '../engine/app/checker'
 
@@ -574,7 +575,7 @@ test("session.start with a board.json that isn't JSON finishes quietly, tells th
   await w.clock.advance(LEAD_BEAT_MS)
   // a timer never starts an agent (T-391): the worker is queued, and the idle lead is woken with a board update
   expect(w.spawned).toEqual([])
-  await w.clock.advance(1500)
+  await w.clock.advance(ROUTINE_LEAD_WINDOW_MS)
   expect(w.prompts.filter(p => p.includes('Starting worker symcc-T-1 ')).length).toBe(1)
   // the wake-up's turn starts it
   await $.turn.start({ text: '', turnId: 'wake' } as never)
@@ -602,7 +603,7 @@ test('/symcc-settings mode paused then review: work starts again, T-1 gets a wor
   const before = w.spawned.length
   const review = await run($, 'symcc-settings', 'mode review')
   expect(review.text).toContain('work starts again')
-  await w.clock.advance(2000)
+  await w.clock.advance(ROUTINE_LEAD_WINDOW_MS)
   // queued (T-391): it starts at the lead's next turn
   await $.turn.start({ text: '', turnId: 'wake' } as never)
   await w.clock.settle()
@@ -618,7 +619,7 @@ test('/symcc-settings mode auto with a task in review says it still waits for ap
   const r = await run($, 'symcc-settings', 'mode auto')
   expect(r.text).toContain('1 already in review still waits for approve or reject')
   expect(r.text).not.toContain('work starts again')
-  await w.clock.advance(2000)
+  await w.clock.advance(ROUTINE_LEAD_WINDOW_MS)
   expect(w.board().tasks.find(t => t.id === 'T-1')!.status).toBe('review')
 })
 
@@ -689,7 +690,7 @@ test('T-1508: a worker option picked on the task page reaches the lead as a boar
   const ui = await $.ui.mount({ plugin: 'symcc', component: 'Pane', requestId: 'symcc-panel', surface: 'terminal', props: { title: 'symcc board', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} } } as never)
   await ui.press({ key: 'live-need:T-1' })
   await ui.press({ key: 'choice-2' })
-  await w.clock.advance(2000)
+  await w.clock.advance(ROUTINE_LEAD_WINDOW_MS)
   const update = w.prompts.find(p => p.includes('The owner answered T-1')) ?? ''
   expect(update).toContain('The owner answered T-1 ("Blue")')
   expect(update).not.toContain('Meanwhile')

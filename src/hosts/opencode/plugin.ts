@@ -21,7 +21,7 @@
 // loaded again, still knows it; board updates sent before it was known go to it then.
 import {
   manifestVersion, type Host, type HostAgentKind, sessionStarting, sessionStart, guardStart, sessionEnd, agentFinished, leadGuideText,
-  meanwhileForPrompt, useName, scoutRuns, projectRoot, isWorkerFolder, agentOnBoard, processShared, isMap,
+  meanwhileForPrompt, ownerTurnStarted, isOwnUpdate, useName, scoutRuns, projectRoot, isWorkerFolder, agentOnBoard, processShared, isMap,
 } from '../../engine/engine'
 import type { OcContext, OcRegistration, OcServerPlugin } from './ctx'
 import { opencodeHost, type OpencodeHostOptions } from './host'
@@ -193,13 +193,21 @@ export function symccServer(o: ServerOptions = {}): OcServerPlugin {
         await ctx.session.hook('prompt', async e => {
           const id = e.sessionID
           if (!id || agents?.has(id)) return
+          // OpenCode fires this hook for symcc's own board updates too (lead.ts sends them as prompts): only the owner's
+          // prompt opens the owner's turn (tell.ts holds routine board lines while it is open)
+          const text = (e as { prompt?: { text?: unknown } }).prompt?.text
+          const owners = !(typeof text === 'string' && isOwnUpdate(text))
           // the lead may already be known from another main copy's hook (copies share it): still send what this copy kept
-          if (id === lead()) return (await withMeanwhile(id, e.delivery), void (await leadApi?.known()))
+          if (id === lead()) {
+            if (owners) ownerTurnStarted()
+            return (await withMeanwhile(id, e.delivery), void (await leadApi?.known()))
+          }
           // a child session (one of symcc's agents from an earlier copy, or OpenCode's own subagent) is never the lead
           const info = await ctx.session.get({ sessionID: id }).catch(() => undefined)
           if (!info || info.parentID || info.metadata?.symcc) return
           const at = await place
           if (!at.inMain || !(await isLeadFolder(host, info.location?.directory, at.main, at.realMain))) return
+          if (owners) ownerTurnStarted()
           if (id !== lead()) {
             ownLead = id
             if (leadKey) leads().set(leadKey, id)
