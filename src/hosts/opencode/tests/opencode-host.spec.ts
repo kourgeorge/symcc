@@ -661,6 +661,53 @@ test("no model (none, inherit, default) runs on the lead's current model for a w
   }
 })
 
+test("T-1726: with no claude-agent provider, a bare Claude name or a default runs on a model OpenCode has (the family's newest, the lead's provider first), else the lead's model; claude-agent present, \"provider/model\" or a failing list keep today's result", async () => {
+  const lit = (id: string, providerID = 'litellm-int') => ({ id, providerID, enabled: true })
+  const noAgent = [lit('aws/claude-sonnet-4-5'), lit('aws/claude-opus-5-5'), lit('aws/gpt-oss-120b'), lit('text-embedding', 'litellm-int'), { ...lit('aws/claude-sonnet-9'), enabled: false }]
+  const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-avail-')))
+  const main = `${base}/proj`
+  await mkdir(main, { recursive: true })
+  const run = async (list: () => Promise<{ data: ReadonlyArray<{ id: string; providerID: string; enabled?: boolean }> }>, leadAt?: { providerID: string; id: string }, names: (string | undefined)[] = ['sonnet', 'opus', 'claude-opus-4-5', 'opus[1m]', 'haiku', 'openai/gpt-5', undefined]) => {
+    const f = fakeSessions(0)
+    const lead = leadAt ? f.lead(main, leadAt) : undefined
+    const log: string[] = []
+    let asked = 0
+    const agents = opencodeAgents(f.api, { dir: main, ...(lead ? { lead: () => lead } : {}), onEnd: () => undefined, log: t => void log.push(t), pollMs: 5, waitMs: 500, models: { list: () => (asked++, list()) } })
+    for (const [i, model] of names.entries()) await agents.spawn({ kind: 'worker', prompt: 'x', name: `w${i}`, description: 'w', ...(model === undefined ? {} : { model }) })
+    return { models: f.calls.filter(c => c.startsWith('create')).map(c => c.replace(/^.* model /, '')), log, asked }
+  }
+  try {
+    // no claude-agent: the family's model on litellm-int; haiku has none, so (no lead) the first model; the list is asked once
+    const a = await run(async () => ({ data: noAgent }))
+    expect(a.models).toEqual(['litellm-int/aws/claude-sonnet-4-5', 'litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-sonnet-4-5', 'openai/gpt-5', 'litellm-int/aws/claude-sonnet-4-5'])
+    expect(a.asked).toBe(1)
+    expect(a.log.find(t => t.startsWith('worker w0:'))!.replace(/session \S+ /, '')).toBe('worker w0: OpenCode on litellm-int/aws/claude-sonnet-4-5 instead of sonnet: OpenCode has no claude-agent provider; it is the model for "sonnet" OpenCode has')
+    expect(a.log.find(t => t.startsWith('worker w5:'))!.replace(/session \S+ /, '')).toBe('worker w5: OpenCode on openai/gpt-5')
+    // with a lead: a family with no model falls back to the lead's model; one with several prefers the lead's provider, then the newest
+    const b = await run(async () => ({ data: [...noAgent, lit('claude-sonnet-4', 'other'), lit('claude-opus-6', 'other'), lit('aws/claude-opus-5-6')] }), { providerID: 'litellm-int', id: 'aws/claude-opus-5-5' }, ['haiku', 'sonnet', 'opus'])
+    expect(b.models).toEqual(['litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-sonnet-4-5', 'litellm-int/aws/claude-opus-5-6'])
+    expect(b.log.find(t => t.startsWith('worker w0:'))!.replace(/session \S+ /, '')).toBe('worker w0: OpenCode on litellm-int/aws/claude-opus-5-5 (the lead\'s model) instead of haiku: OpenCode has no claude-agent provider, and no model for "haiku": the lead\'s model')
+    // claude-agent has the family: today's results
+    const c = await run(async () => ({ data: [...noAgent, lit('sonnet', 'claude-agent'), lit('opus', 'claude-agent'), lit('haiku', 'claude-agent')] }))
+    expect(c.models).toEqual(['claude-agent/sonnet', 'claude-agent/opus', 'claude-agent/opus', 'claude-agent/opus', 'claude-agent/haiku', 'openai/gpt-5', 'claude-agent/sonnet'])
+    // the list fails: today's results, said in the log; it is asked again next time, and that works
+    let fail = true
+    const d = await run(async () => (fail ? Promise.reject(new Error('down')) : { data: noAgent }), undefined, ['sonnet'])
+    expect(d.models).toEqual(['claude-agent/sonnet'])
+    expect(d.log.some(t => t.endsWith("symcc's model names are used as they are: down"))).toBe(true)
+    const f = fakeSessions(0)
+    const agents = opencodeAgents(f.api, { dir: main, onEnd: () => undefined, pollMs: 5, waitMs: 500, models: { list: async () => (fail ? Promise.reject(new Error('down')) : { data: noAgent }) } })
+    await agents.spawn({ kind: 'worker', prompt: 'x', name: 'a', description: 'a', model: 'sonnet' })
+    fail = false
+    await agents.spawn({ kind: 'worker', prompt: 'x', name: 'b', description: 'b', model: 'sonnet' })
+    expect(f.calls.filter(c => c.startsWith('create')).map(c => c.replace(/^.* model /, ''))).toEqual(['claude-agent/sonnet', 'litellm-int/aws/claude-sonnet-4-5'])
+    // an empty list (or none given): today's results
+    expect((await run(async () => ({ data: [] }), undefined, ['sonnet'])).models).toEqual(['claude-agent/sonnet'])
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
 test('T-656: an OpenCode agent that handed back gets one follow-up prompt in its own session (the debrief); its end reaches onEnd again with only that turn\'s tokens and cost', async () => {
   const f = fakeSessions(0)
   const base = await realpath(await mkdtemp(join(tmpdir(), 'symcc-oc-follow-')))

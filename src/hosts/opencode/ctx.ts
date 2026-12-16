@@ -69,6 +69,12 @@ export type OcSessionMessage = {
   readonly cost?: number
 }
 
+/** One model OpenCode can use, as ctx.model.list answers it (Model.Info; the parts symcc reads). */
+export type OcModelInfo = { readonly id: string; readonly providerID: string; readonly type?: string; readonly enabled?: boolean }
+
+/** The model API of a plugin's context (ctx.model), as far as symcc uses it: the models of the available providers. */
+export type OcModelApi = { readonly list: (input?: { location?: { directory?: string } }) => Promise<{ readonly data: ReadonlyArray<OcModelInfo> }> }
+
 /** A prompt a session is about to take ("prompt" session hook). */
 export type OcSessionPrompt = { readonly sessionID: string; readonly messageID?: string; readonly delivery?: string }
 
@@ -156,6 +162,8 @@ export type OcContext = {
   /** changes the slash commands this copy offers */
   readonly command: { readonly transform: (fn: (editor: { add: (command: OcCommandDefinition) => void }) => void) => Promise<OcRegistration> }
   readonly session: OcSessionApi
+  /** the models OpenCode can use (optional, so a stand-in without it keeps symcc's own model names) */
+  readonly model?: OcModelApi
 }
 
 /** What a plugin's server entry exports as its default (`Plugin.define` in @opencode/plugin 2.3.0 only hands it back). */
