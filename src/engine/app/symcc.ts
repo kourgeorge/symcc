@@ -28,7 +28,7 @@ import { fileToolHits, scheduleScouts, scoutFinished, scoutTurnEnded } from './s
 import { S, halt, toolName, heard, stopped, workers, scoutRuns, checkerRuns, isOwnAgent } from './state'
 import { load, isOn, now, startingText } from './store'
 import { findRoot } from './project-root'
-import { ownerTurnStarted, takeBoardUpdate } from './tell'
+import { ownerTurnStarted, releaseHeldLeadLines, takeBoardUpdate } from './tell'
 // T-968: the host attaches this to the owner's prompt (see meanwhileForPrompt)
 export { meanwhileForPrompt } from './tell'
 import { TOOLS, runTool } from './tools'
@@ -41,11 +41,20 @@ import { stoppedHandBack } from './watch'
 import { isStarter } from './starts'
 import { chatPostLine, notDrivingText } from '../core/dam'
 import { logRefusal, type Who } from './evidence'
-import { guardOnlyText } from './session-start'
+import { guardOnlyText, sessionEnd as endSession } from './session-start'
 
 // The session's start and end live in session-start.ts, the slash commands in slash-commands.ts (T-877); a host
 // still imports every entry point from here.
-export { sessionStarting, watchdogTick, leadBeat, sessionStart, guardStart, sessionCleared, sessionEnd } from './session-start'
+export { sessionStarting, watchdogTick, leadBeat, sessionStart, guardStart, sessionCleared } from './session-start'
+
+/**
+ * The session ends (session-start.ts's sessionEnd), after T-1740: board lines still held for the lead (a routine
+ * line's window, an owner's turn) are let go first, so the last update before the host exits still carries them.
+ */
+export async function sessionEnd(host: Host) {
+  releaseHeldLeadLines(host)
+  await endSession(host)
+}
 export { BOARD_OPENED, boardOpened, COMMANDS, taskDoTool, runCommand, type CommandAnswer } from './slash-commands'
 
 // ---------------- the lead's prompt ----------------

@@ -1,6 +1,6 @@
 import { expect } from 'claude-code/testing'
 import { leadTurnEnded } from '../engine/engine'
-import { ownerTyped } from '../engine/app/symcc'
+import { ownerTyped, sessionEnd } from '../engine/app/symcc'
 import { noteForLead, tellLead, ROUTINE_LEAD_WINDOW_MS, OWNER_TURN_HOLD_MS } from '../engine/app/tell'
 import { fakeHost } from './fake-host'
 import { test } from './reset'
@@ -117,6 +117,22 @@ test('the owner turn closes five minutes after the owner\'s prompt, so a later r
   expect(w.sent).toHaveLength(2)
   expect(w.sent[1]!.text).toContain('T-1 merged.')
   expect(w.sent[1]!.text).toContain('The owner approved T-3.')
+})
+
+test('the session end lets every held line go at once, so a host that exits right after loses none', async () => {
+  const w = world()
+  ownerTyped('Add all of them')
+  tellLead(w.host, 'T-1 merged.', { kind: 'done' })
+  tellLead(w.host, 'Suggested for org-mem: T-1', { kind: 'done' })
+  await w.advance(1000)
+  expect(w.sent).toEqual([])
+  await sessionEnd(w.host)
+  await w.advance(0)
+  expect(w.sent).toHaveLength(1)
+  expect(w.sent[0]!.text).toContain('T-1 merged.')
+  expect(w.sent[0]!.text).toContain('Suggested for org-mem: T-1')
+  await w.advance(OWNER_TURN_HOLD_MS)
+  expect(w.sent).toHaveLength(1)
 })
 
 test('a lead turn end with no owner turn open does not cut a routine line\'s window short', async () => {

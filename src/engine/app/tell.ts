@@ -45,6 +45,7 @@ export function tellLead(host: Host, text: string, how?: { urgent?: boolean; kin
   if (!S.enabledNow) return // the plugin is disabled: no "[name] Board update" messages
   newsHost(host)
   S.leadHost = host
+  ending = false
   // an owner's turn older than its time limit (no timer could be set for it) is over
   if (S.ownerTurnOpen && !S.leadHoldTimer && Date.now() - S.ownerTurnAt >= OWNER_TURN_HOLD_MS) S.ownerTurnOpen = false
   leadQueue.push(text)
@@ -145,7 +146,7 @@ function sendReadyBoardUpdate(host: Host) {
       leadQueue.unshift(...lines)
       if (before.length) meanwhile.unshift(...before)
       host.ui.log(`${S.N.name}: a board update didn't reach the lead (${(err as Error)?.message ?? err}); it goes with the next one`, { to: 'debug' })
-      if (S.leadTimer || S.leadRoutineTimer || S.leadRetry) return
+      if (ending || S.leadTimer || S.leadRoutineTimer || S.leadRetry) return
       S.leadRetry = host.clock.after(LEAD_RETRY_MS, () => {
         S.leadRetry = null
         sendReadyBoardUpdate(host)
@@ -166,6 +167,25 @@ export function leadTurnEnded(host: Host) {
   S.leadRoutineTimer?.cancel()
   S.leadRoutineTimer = null
   markReady(isRoutine)
+  if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
+}
+
+/** Set while the session ends: a failed send then waits in the queue (for leadUpdate) instead of setting a retry timer. */
+let ending = false
+
+/**
+ * The session ends: every line still held (a routine line's window, an owner's turn) is ready now, and on a host
+ * that wakes the lead it is sent at once; on any other, the host's last leadUpdate takes it. Nothing is dropped.
+ */
+export function releaseHeldLeadLines(host: Host) {
+  ending = true
+  S.ownerTurnOpen = false
+  for (const t of [S.leadTimer, S.leadRoutineTimer, S.leadHoldTimer]) t?.cancel()
+  S.leadTimer = null
+  S.leadRoutineTimer = null
+  S.leadHoldTimer = null
+  if (!leadQueue.length) return
+  markReady(() => true)
   if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
 }
 
