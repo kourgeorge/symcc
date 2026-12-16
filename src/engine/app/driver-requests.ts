@@ -2,10 +2,10 @@
 // The follow-only session does its normal checks, then writes a DriverRequest on the board (sendToDriver) and answers at
 // once; the driver (`symcc serve`) takes each request off the board on its next pump (takeDriverRequests), runs it as a
 // local call would, and tells the lead the outcome through the usual lead news.
-import { type Board, type BoardTask, type DriverRequest, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf, stoppedEntry, withTimeline, patchTask, handedBack, endedBy, stopEnd, changeRestartWhy, changeRestartLine, STEER_TEXT, WRAP_UP_TEXT } from '../board'
+import { type Board, type BoardTask, type DriverRequest, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf, withTimeline, patchTask, handedBack, endedBy, stopEnd, changeRestartWhy, changeRestartLine, STEER_TEXT, WRAP_UP_TEXT } from '../board'
 import { type Host } from '../host'
 import { S, workers, queuedWorkers, finishing, approving, scoutRuns, onHere } from './state'
-import { haltWorkers, haltScouts, stopTask, stopWorker, unclaimIfQueued } from './board-mode'
+import { haltWorkers, haltScouts, backToTodo, stopWorker, unclaimIfQueued } from './board-mode'
 import { haltChecker } from './checker'
 import { stopAsked } from './limits'
 import { removeWorktree, worktreeDir } from './worktree'
@@ -64,15 +64,22 @@ async function runSend(host: Host, r: DriverRequest): Promise<string> {
   }
   if (r.text === 'wrap-up') return `not sent: ${why}; it is stopped when its time is up`
   if (t?.status !== 'doing') return `not sent: ${why}; ${r.id} is not running, the note is in its details for its next try`
+  // its worker handed back (or its check runs): a local change refuses such a task, so this one is not restarted either
+  const checking = (x: BoardTask) => handedBack(x) || x.live?.phase === 'checker' || finishing.has(r.id) || approving.has(r.id)
+  const kept = `not sent: its worker already handed back and its work is being checked; the note is in its details for a later try`
+  if (checking(t)) return kept
   const queued = await stopWorker(host, r.id, 'the task changed')
+  let skipped = false
   await change(host, x0 => {
     const x = unclaimIfQueued(x0, r.id, queued)
     const cur = find(x, r.id)
     if (!cur || cur.status !== 'doing') return x
+    if (checking(cur)) { skipped = true; return x }
     const restart = queued ? {} : { ...endedBy(cur, now(), ...stopEnd(changeRestartWhy(['details']))), timeline: withTimeline(cur.timeline, now(), ['restarted', changeRestartLine(cur, ['details']), { try: Number(cur.attempts) || 0, reason: 'changed' }]) }
     return patchTask(x, r.id, { status: 'todo', note: 'changed; restarting', ...restart }, now(), S.N.dir)
   })
   void pump(host)
+  if (skipped) return kept
   return `not sent: ${why}; so it restarts with the note`
 }
 
@@ -143,12 +150,7 @@ export async function reconcileOwn(host: Host, b: Board): Promise<void> {
   if (!workers.size && !queuedWorkers.size && !finishing.size && !approving.size && !scoutRuns.size) return
   if (justPaused || !onHere(b)) {
     const why = justPaused ? 'the board was paused' : `${S.N.name} was disabled`
-    await haltWorkers(host, why, undefined, async (w, queued) => {
-      await change(host, x0 => stopTask(x0, w.task, queued, why, x => {
-        const cur = queued ? undefined : find(x, w.task)
-        return { status: 'todo', note: `stopped: ${why}; continues when work runs again`, ...(cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, why)) } : {}) }
-      }))
-    })
+    await haltWorkers(host, why, undefined, backToTodo(host, why, `stopped: ${why}; continues when work runs again`))
     await haltScouts(host, why)
     for (const id of (await stopChecks(host, why, false)).back) await haltChecker(host, id, why)
     return

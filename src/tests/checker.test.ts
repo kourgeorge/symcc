@@ -2670,6 +2670,17 @@ test('T-1575: pausing the whole board, pausing and resuming a task, and the owne
   ])
 })
 
+test("T-1728: disabling symcc while a worker runs leaves 'try 1  worker → to do  · symcc was disabled' on the timeline", async () => {
+  const w = await todoWorld(false)
+  await claimTry(w, 1)
+  S.driving = true
+  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
+  await setSymcc(w.$, false)
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('todo')
+  expect((await lineTexts(w)).slice(1)).toEqual(['try 1  to do → worker  · role general', 'try 1  worker → to do  · symcc was disabled'])
+})
+
 test('T-1656: the checker prompt tells the checker to finish the whole check and list every problem', () => {
   expect((CHECKER_TEXT.done ?? '').includes('Before you answer, finish checking every changed file and every place the task names, and list every problem you found, not only the first.')).toBe(true)
 })

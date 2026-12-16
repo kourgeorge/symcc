@@ -360,6 +360,25 @@ test('T-1729: a note the driver has no worker for restarts the task with the not
   expect(t.timeline.some(h => h.kind === 'restarted')).toBe(true)
 })
 
+test('T-1729: a note whose task handed back before the driver took it leaves the task and its check alone', async () => {
+  const w = world()
+  doingBoard(w)
+  asFollower(w)
+  await changeTool(w.host, 'T-1', { add_details: 'use the new helper' })
+  // the worker hands back before serve's next pump: its run ended, its check runs
+  const b = parseBoard(w.files.get(BOARD)!)
+  w.files.set(BOARD, JSON.stringify({ ...b, tasks: b.tasks.map(t => ({ ...t, runs: [{ ...t.runs![0], ended: new Date().toISOString(), ended_by: 'handed back' }], live: { ...t.live, checking: new Date().toISOString() } })) }))
+  asDriver(w)
+  await takeDriverRequests(w.host)
+  const lines = await leadLine('T-1: note for its running worker')
+  expect(lines[0]).toContain('handed back')
+  const t = taskOf(w.files, 'T-1')
+  expect(t.status).toBe('doing')
+  expect(t.runs?.at(-1)?.ended_by).toBe('handed back')
+  expect(t.details).toContain('use the new helper')
+  expect(t.timeline.some(h => h.kind === 'restarted')).toBe(false)
+})
+
 test('T-1729: "Stop it" from a follow-only session writes wrap_up and the driver tells its worker WRAP_UP_TEXT', async () => {
   const w = world()
   doingBoard(w, { time_ask: new Date().toISOString() })

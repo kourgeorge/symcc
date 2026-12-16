@@ -48,6 +48,23 @@ export function stopTask(x0: Board, id: string, queued: boolean, why: string, pa
   return patchTask(x, id, { ...patch(x), ...(queued ? {} : endedBy(find(x, id), now(), 'stopped', why)) }, now(), dir)
 }
 
+/**
+ * T-1728: the step after a worker is told to stop for `why`: its task goes back to "todo" with `note` and, when the
+ * worker ran, a stopped line on the timeline. `also` runs first (e.g. to collect the stopped ids).
+ */
+export function backToTodo(host: Host, why: string, note: string, also?: (w: Worker) => void): (w: Worker, queued: boolean) => Promise<unknown> {
+  return async (w, queued) => {
+    also?.(w)
+    await change(host, x0 =>
+      stopTask(x0, w.task, queued, why, x => {
+        // the stopped line reads the still-open run, so it is built here, before stopTask ends that run
+        const cur = queued ? undefined : find(x, w.task)
+        return { status: 'todo', note, ...(cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, why)) } : {}) }
+      }),
+    )
+  }
+}
+
 /** Stops every worker, then every scout run; `then` runs after each worker is told to stop. */
 export async function haltAll(host: Host, why: string, then?: (w: Worker, queued: boolean) => Promise<unknown>) {
   await haltWorkers(host, why, undefined, then)
@@ -97,17 +114,8 @@ export async function setBoardMode(host: Host, m: SymccMode, who: string): Promi
   }
   if (m === 'paused') {
     const ids: string[] = []
-    await haltAll(host, `${who} paused the board`, async (w, queued) => {
-      ids.push(w.task)
-      const why = `${who} paused the board`
-      await change(host, x0 =>
-        stopTask(x0, w.task, queued, why, x => {
-          // the stopped line reads the still-open run, so it is built here, before stopTask ends that run
-          const cur = queued ? undefined : find(x, w.task)
-          return { status: 'todo', note: `stopped by ${who}; continues when the board runs again`, ...(cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, why)) } : {}) }
-        }),
-      )
-    })
+    const why = `${who} paused the board`
+    await haltAll(host, why, backToTodo(host, why, `stopped by ${who}; continues when the board runs again`, w => ids.push(w.task)))
     if (ids.length) extra.push(`stopped ${ids.join(', ')}`)
     const checks = stoppedChecksText(await stopChecks(host, 'the board was paused'))
     if (checks) extra.push(checks)
@@ -157,10 +165,7 @@ export async function setSymcc(host: Host, on: boolean): Promise<string> {
   S.enabledNow = on && !S.offHere
   if (!on) {
     const ids: string[] = []
-    await haltAll(host, `you disabled ${S.N.name}`, async (w, queued) => {
-      ids.push(w.task)
-      await change(host, x0 => stopTask(x0, w.task, queued, `${S.N.name} was disabled`, () => ({ status: 'todo', note: `stopped: ${S.N.name} was disabled; continues when it is enabled again` })))
-    })
+    await haltAll(host, `you disabled ${S.N.name}`, backToTodo(host, `${S.N.name} was disabled`, `stopped: ${S.N.name} was disabled; continues when it is enabled again`, w => ids.push(w.task)))
     const checks = stoppedChecksText(await stopChecks(host, `${S.N.name} was disabled`))
     dropLeadUpdates()
     await publish(host, await load(host))
