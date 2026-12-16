@@ -10,7 +10,7 @@
 // goes to `onEnd` again, with only that turn's tokens. See docs/research/opencode-spike-can-a-small-symcc-plugin-refuse-edits-start-a.md, points 2 and 7.
 import type { HostAgent, HostAgentKind, HostAgentStart, AgentRunEnd, SymccTokens } from '../../engine/engine'
 import { addTokens, cleanTokens, basePromptFor } from '../../engine/engine'
-import type { OcModelRef, OcSessionApi, OcSessionInfo, OcSessionMessage, OcTokens } from './ctx'
+import type { OcModelApi, OcModelInfo, OcModelRef, OcSessionApi, OcSessionInfo, OcSessionMessage, OcTokens } from './ctx'
 import { realPathOf } from './guard'
 
 /**
@@ -52,6 +52,43 @@ function modelRef(m: unknown): OcModelRef | undefined {
   const o = m && typeof m === 'object' ? (m as Record<string, unknown>) : {}
   if (typeof o.providerID !== 'string' || !o.providerID || typeof o.id !== 'string' || !o.id) return undefined
   return { providerID: o.providerID, id: o.id, ...(typeof o.variant === 'string' && o.variant ? { variant: o.variant } : {}) }
+}
+
+/** The numbers in a model id, in order ("aws/claude-sonnet-4-5" gives 4, 5), to tell a newer version. */
+const versionOf = (id: string): number[] => (id.match(/\d+/g) ?? []).map(Number)
+
+/** Whether model id `a` looks newer than `b` (its numbers compared one by one; more numbers win a tie). */
+function newer(a: string, b: string): number {
+  const x = versionOf(a)
+  const y = versionOf(b)
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? -1) - (y[i] ?? -1)
+    if (d) return d
+  }
+  return 0
+}
+
+/**
+ * T-1726: the model to run on instead of `want` (a Claude Agent model, from a bare name like "sonnet" or a default),
+ * when OpenCode's `models` don't have it: `want` itself when the Claude Agent provider has it; else a model whose id
+ * names the same family ("sonnet" in "aws/claude-sonnet-4-5"), the lead's provider first, then the newest-looking
+ * id, then the id's letters; else the lead's model `lead`; else the first model OpenCode has. `why` says why it isn't
+ * `want` (undefined when it is).
+ */
+export function availableModel(name: string, want: OcModelRef, models: ReadonlyArray<OcModelInfo>, lead?: OcModelRef): { model: OcModelRef; why?: string } {
+  const usable = models.filter(m => m && typeof m.id === 'string' && typeof m.providerID === 'string' && m.enabled !== false && (!m.type || m.type === 'chat'))
+  const family = CLAUDE_FAMILIES.find(f => f === want.id)
+  const fits = (id: string) => (family ? new RegExp(`(^|[^a-z])${family}([^a-z]|$)`, 'i').test(id) : id === want.id || id.endsWith(`/${want.id}`))
+  const agent = usable.filter(m => m.providerID === CLAUDE_AGENT)
+  if (agent.some(m => m.id === want.id || fits(m.id))) return { model: want }
+  const why = agent.length ? `OpenCode's ${CLAUDE_AGENT} provider has no ${want.id} model` : `OpenCode has no ${CLAUDE_AGENT} provider`
+  const matches = usable
+    .filter(m => fits(m.id))
+    .sort((a, b) => Number(b.providerID === lead?.providerID) - Number(a.providerID === lead?.providerID) || newer(b.id, a.id) || (a.providerID + '/' + a.id < b.providerID + '/' + b.id ? -1 : 1))
+  if (matches[0]) return { model: { providerID: matches[0].providerID, id: matches[0].id }, why: `${why}; it is the model for "${name}" OpenCode has` }
+  if (lead) return { model: lead, why: `${why}, and no model for "${name}": the lead's model` }
+  if (usable[0]) return { model: { providerID: usable[0].providerID, id: usable[0].id }, why: `${why}, and no model for "${name}": the first model OpenCode has` }
+  return { model: want }
 }
 
 /**
@@ -155,7 +192,12 @@ export type OpencodeAgentsOptions = {
   sleep?: (ms: number) => Promise<void>
   /** a line for the debug log */
   log?: (text: string) => void
+  /** T-1726: OpenCode's model list (ctx.model): a bare Claude name or a default goes to a model it has */
+  models?: OcModelApi
 }
+
+/** How long OpenCode's model list is kept before it is asked again. */
+const MODELS_MS = 60_000
 
 /** The agents an OpencodeAgents keeps: Host['agents'], plus whether a session is one of them. */
 export type OpencodeAgents = {
@@ -183,8 +225,11 @@ export function opencodeAgents(api: OcSessionApi, o: OpencodeAgentsOptions): Ope
    * The model agent `a` runs on, and whether it is the lead's: a named one as opencodeModel says; none, the lead's
    * current model, else DEFAULT_MODELS (said once in the log).
    */
-  const modelFor = async (a: HostAgentStart, parentID: string | undefined): Promise<{ model: OcModelRef; fromLead: boolean }> => {
-    if (!namesNoModel(a.model)) return { model: opencodeModel(a.model, a.kind), fromLead: false }
+  const modelFor = async (a: HostAgentStart, parentID: string | undefined): Promise<{ model: OcModelRef; fromLead: boolean; why?: string }> => {
+    if (!namesNoModel(a.model)) {
+      const model = opencodeModel(a.model, a.kind)
+      return a.model!.includes('/') ? { model, fromLead: false } : swapIfMissing(a.model!.trim(), model, parentID)
+    }
     let why = 'no lead session known yet'
     if (parentID) {
       try {
@@ -199,7 +244,36 @@ export function opencodeAgents(api: OcSessionApi, o: OpencodeAgentsOptions): Ope
       saidNoLeadModel = true
       log(`agents with no model of their own run on symcc's default models (${Object.entries(DEFAULT_MODELS).map(([k, v]) => `${k} ${v}`).join(', ')}): ${why}`)
     }
-    return { model: opencodeModel(a.model, a.kind), fromLead: false }
+    return swapIfMissing(DEFAULT_MODELS[a.kind], opencodeModel(a.model, a.kind), undefined)
+  }
+
+  /** The models OpenCode has (o.models), asked at most once a minute; undefined when it can't say. */
+  let known: { at: number; models: Promise<ReadonlyArray<OcModelInfo> | undefined> } | undefined
+  const models = () => {
+    if (!o.models) return Promise.resolve(undefined)
+    if (!known || Date.now() - known.at > MODELS_MS) {
+      const at = Date.now()
+      const asked = o.models
+        .list({ location: { directory: o.dir } })
+        .then(r => (Array.isArray(r?.data) ? r.data : undefined))
+        .catch((err: unknown) => {
+          log(`couldn't list OpenCode's models, so symcc's model names are used as they are: ${(err as Error)?.message ?? err}`)
+          if (known?.at === at) known = undefined
+          return undefined
+        })
+      known = { at, models: asked }
+    }
+    return known.models
+  }
+
+  /** T-1726: `want` (from bare name `name`), or the model OpenCode has for it when it has no such Claude Agent model. */
+  const swapIfMissing = async (name: string, want: OcModelRef, parentID: string | undefined): Promise<{ model: OcModelRef; fromLead: boolean; why?: string }> => {
+    if (want.providerID !== CLAUDE_AGENT) return { model: want, fromLead: false }
+    const list = await models()
+    if (!list?.length) return { model: want, fromLead: false }
+    const lead = parentID ? await leadModel(api, parentID).catch(() => undefined) : undefined
+    const got = availableModel(name, want, list, lead)
+    return { model: got.model, fromLead: !!lead && got.model === lead, ...(got.why ? { why: got.why } : {}) }
   }
 
   /** Waits until `check` says yes, looking every pollMs for at most waitMs; answers whether it did. */
@@ -266,11 +340,11 @@ export function opencodeAgents(api: OcSessionApi, o: OpencodeAgentsOptions): Ope
   return {
     async spawn(a) {
       const parentID = o.lead?.()
-      const { model, fromLead } = await modelFor(a, parentID)
+      const { model, fromLead, why } = await modelFor(a, parentID)
       const s = await api.create({ ...(parentID ? { parentID } : {}), title: a.description || a.name, model, location: { directory: a.cwd ?? o.dir }, metadata: { symcc: a.kind }, permissions: AGENT_PERMISSIONS })
       const id = s.id
       runs.set(id, { id, kind: a.kind === 'worker' ? 'worker' : 'scout', status: 'pending', name: a.name, description: a.description })
-      log(`${a.kind} ${a.name}: OpenCode session ${id} on ${model.providerID}/${model.id}${fromLead ? " (the lead's model)" : ''}`)
+      log(`${a.kind} ${a.name}: OpenCode session ${id} on ${model.providerID}/${model.id}${fromLead ? " (the lead's model)" : ''}${why ? ` instead of ${a.model?.trim() || DEFAULT_MODELS[a.kind]}: ${why}` : ''}`)
       try {
         if (a.cwd) await moveTo(id, a.cwd)
       } catch (err) {

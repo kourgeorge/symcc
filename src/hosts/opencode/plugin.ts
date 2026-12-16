@@ -153,6 +153,7 @@ export function symccServer(o: ServerOptions = {}): OcServerPlugin {
         : opencodeAgents(ctx.session, {
             ...o.agentOptions,
             dir,
+            ...(ctx.model ? { models: ctx.model } : {}),
             lead,
             ready: (id, kind) => recorded(ref.host!, id, kind),
             onEnd: (id, end) => {
