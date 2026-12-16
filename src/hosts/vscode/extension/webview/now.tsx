@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { ChatItem, PanelAction, PanelActionId, PanelLane, PanelNeed, PanelStep, PanelTask, PanelView } from '../../protocol'
 import { LEAD_AGENT } from '../../steps'
 import type { Focus, Lead, Say, Steps } from './App'
@@ -13,6 +13,9 @@ import { Badge, Button, Collapsible, Textarea, Textfield, focusMe, valueOf } fro
 /* ---------- Now: the chat, and the work beside it ---------- */
 
 const STACKED = '(max-width: 720px)'
+const MIN_CHAT_WIDTH = 320
+const MIN_WORK_WIDTH = 280
+const DIVIDER_WIDTH = 8
 
 /** Whether the page is narrow enough that the views stack above the chat (styles.css's same media query). */
 function useStacked() {
@@ -62,7 +65,26 @@ export function Now({
   onOpenSession?: (req: SessionRequest) => void
 }) {
   const stacked = useStacked()
+  const [workWidth, setWorkWidth] = useState<number | null>(null)
+  const [resizing, setResizing] = useState(false)
+  const nowRef = useRef<HTMLDivElement>(null)
+  const viewsRef = useRef<HTMLElement>(null)
+  const dragPointer = useRef<number | null>(null)
   const chatRef = useRef<HTMLElement>(null)
+  const containerWidth = nowRef.current?.getBoundingClientRect().width ?? 0
+  const defaultWorkWidth = Math.min(380, Math.max(MIN_WORK_WIDTH, containerWidth * 0.31))
+  const currentWorkWidth = workWidth ?? viewsRef.current?.getBoundingClientRect().width ?? defaultWorkWidth
+  const maxWorkWidth = Math.max(MIN_WORK_WIDTH, containerWidth - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
+  const resizeWork = (width: number) => {
+    const availableWidth = nowRef.current?.getBoundingClientRect().width ?? 0
+    if (stacked || availableWidth <= 0) return
+    const maxWidth = Math.max(MIN_WORK_WIDTH, availableWidth - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
+    setWorkWidth(Math.min(maxWidth, Math.max(MIN_WORK_WIDTH, width)))
+  }
+  useEffect(() => {
+    const width = viewsRef.current?.getBoundingClientRect().width
+    if (!stacked && width) setWorkWidth(width)
+  }, [])
   const jumpChat = useCallback((chatKey: string) => {
     const root = chatRef.current
     if (!root) return
@@ -74,7 +96,7 @@ export function Now({
     target.classList.add('flash')
   }, [])
   return (
-    <div className="now">
+    <div className={`now${resizing ? ' is-resizing' : ''}`} ref={nowRef} style={workWidth === null ? undefined : { '--now-views-width': `${workWidth}px` } as CSSProperties}>
       <section className="now-chat" aria-label="The lead" ref={chatRef}>
         <TaskStatusStrip view={view} selectedTaskId={selectedTask} onSelectTask={onSelectTask} />
         <LeadChat
@@ -95,7 +117,54 @@ export function Now({
           onOpenSession={onOpenSession}
         />
       </section>
-      <aside className="now-views" aria-label="The work">
+      {!stacked && <div
+        className="now-divider"
+        role="separator"
+        aria-label="Resize work pane"
+        aria-orientation="vertical"
+        aria-valuemin={MIN_WORK_WIDTH}
+        aria-valuemax={maxWorkWidth}
+        aria-valuenow={currentWorkWidth}
+        tabIndex={0}
+        onPointerDown={event => {
+          if (event.button !== 0) return
+          event.preventDefault()
+          dragPointer.current = event.pointerId
+          event.currentTarget.setPointerCapture(event.pointerId)
+          setResizing(true)
+        }}
+        onPointerMove={event => {
+          if (dragPointer.current !== event.pointerId) return
+          const bounds = nowRef.current?.getBoundingClientRect()
+          if (bounds) resizeWork(bounds.right - event.clientX - DIVIDER_WIDTH / 2)
+        }}
+        onPointerUp={event => {
+          if (dragPointer.current !== event.pointerId) return
+          dragPointer.current = null
+          setResizing(false)
+        }}
+        onPointerCancel={event => {
+          if (dragPointer.current !== event.pointerId) return
+          dragPointer.current = null
+          setResizing(false)
+        }}
+        onLostPointerCapture={() => {
+          dragPointer.current = null
+          setResizing(false)
+        }}
+        onKeyDown={event => {
+          if (event.key === 'ArrowLeft') {
+            event.preventDefault()
+            const width = workWidth ?? viewsRef.current?.getBoundingClientRect().width ?? defaultWorkWidth
+            resizeWork(width + 16)
+          } else if (event.key === 'ArrowRight') {
+            event.preventDefault()
+            const width = workWidth ?? viewsRef.current?.getBoundingClientRect().width ?? defaultWorkWidth
+            resizeWork(width - 16)
+          }
+        }}
+      />}
+      <aside className="now-views" aria-label="The work" ref={viewsRef}>
         <WorkViews
           view={view}
           chat={chat}

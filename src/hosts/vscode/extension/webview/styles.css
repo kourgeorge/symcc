@@ -725,13 +725,39 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(280px, 31%, 380px);
+  grid-template-columns: minmax(320px, 1fr) 8px minmax(280px, var(--now-views-width, clamp(280px, 31%, 380px)));
 }
 .now-chat {
-  min-width: 0;
+  min-width: 320px;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+.now-divider {
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.now-divider::after {
+  position: absolute;
+  inset: 0 3px;
+  background: var(--vscode-sideBar-border, var(--line));
+  content: "";
+}
+.now-divider:hover::after,
+.now-divider:focus-visible::after,
+.now.is-resizing .now-divider::after {
+  background: var(--focus);
+}
+.now-divider:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+.now.is-resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 .now-views {
   min-height: 0;
@@ -744,6 +770,12 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   .now {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+  }
+  .now-chat {
+    min-width: 0;
+  }
+  .now-divider {
+    display: none;
   }
   .now-views {
     order: -1;

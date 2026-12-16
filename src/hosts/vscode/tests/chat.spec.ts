@@ -277,6 +277,7 @@ function loadChat(): Promise<ChatExports> {
 
 /** What the tests use of the Now page (now.tsx) and the Board page (board-page.tsx). */
 type PageExports = {
+  Now: (props: Parameters<typeof import('../extension/webview/now').Now>[0]) => Renderable
   Board:(props: { view: PanelView; steps: Record<string, PanelStep[]>; focus: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   TaskRow: (props: { task: PanelTask; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; focus: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedItem: (props: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
@@ -513,6 +514,84 @@ function findVNode(node: Renderable, match: (v: VNode) => boolean): VNode | unde
   if (typeof node.type === 'function') return findVNode((node.type as (p: Record<string, unknown>) => Renderable)(node.props), match)
   return findVNode(node.props.children as Renderable, match)
 }
+
+describe('Now work pane resizing', () => {
+  test('drags and keyboard-resizes the work pane, but omits the divider when stacked', async () => {
+    const { pages } = await loadViews()
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
+    const view: PanelView = {
+      on: true, project: 'project', branch: 'branch', mode: 'review', modes: [], maxParallel: 1,
+      needs: [], lanes: [], next: [], tasks: [], news: [], scouts: [],
+      counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 },
+      idle: { kind: 'done', text: 'idle', next: [], more: 0 },
+      orgMem: { file: '', max: 0, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
+      dir: '', nowMs: 0,
+    }
+    const props: Parameters<typeof pages.Now>[0] = {
+      view, chat: [], busy: false, steps: {},
+      lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
+      ready: true, focus: null, draft: '', onDraftChange: () => undefined,
+      selectedTask: null, onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+      onSay: () => undefined, onTask: () => undefined,
+    }
+    const makeTree = (stacked: boolean) => {
+      Object.defineProperty(globalThis, 'matchMedia', {
+        configurable: true,
+        value: () => ({ matches: stacked, addEventListener: () => undefined, removeEventListener: () => undefined }),
+      })
+      hookSlots = []
+      hookIndex = 0
+      return pages.Now(props) as VNode
+    }
+
+    try {
+      const tree = makeTree(false)
+      const children = tree.props.children as Renderable[]
+      const divider = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-divider') as VNode
+      expect(divider).toBeDefined()
+      expect(divider.props.role).toBe('separator')
+      expect(divider.props['aria-orientation']).toBe('vertical')
+      expect(divider.props.tabIndex).toBe(0)
+
+      const rootWidth = 1000
+      const rootRef = tree.props.ref as { current: unknown }
+      rootRef.current = { getBoundingClientRect: () => ({ width: rootWidth, right: rootWidth }) }
+      const aside = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-views') as VNode
+      ;(aside.props.ref as { current: unknown }).current = { getBoundingClientRect: () => ({ width: 310 }) }
+
+      let capturedPointer: number | undefined
+      const keyEvent = { key: 'ArrowLeft', preventDefault: () => undefined }
+      ;(divider.props.onKeyDown as (event: typeof keyEvent) => void)(keyEvent)
+      expect(hookSlots?.[1]).toBe(326)
+
+      ;(divider.props.onPointerDown as (event: Record<string, unknown>) => void)({
+        button: 0, pointerId: 7, preventDefault: () => undefined,
+        currentTarget: { setPointerCapture: (id: number) => { capturedPointer = id } },
+      })
+      expect(capturedPointer).toBe(7)
+      ;(divider.props.onPointerMove as (event: Record<string, unknown>) => void)({ pointerId: 7, clientX: 650 })
+      expect(hookSlots?.[1]).toBe(346)
+      ;(divider.props.onPointerMove as (event: Record<string, unknown>) => void)({ pointerId: 7, clientX: 999 })
+      expect(hookSlots?.[1]).toBe(280)
+      ;(divider.props.onPointerMove as (event: Record<string, unknown>) => void)({ pointerId: 7, clientX: 0 })
+      expect(hookSlots?.[1]).toBe(672)
+
+      const stackedTree = makeTree(true)
+      const stackedChildren = stackedTree.props.children as Renderable[]
+      expect(stackedChildren.some(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-divider')).toBe(false)
+
+      const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8')
+      expect(/grid-template-columns:\s*minmax\(320px,\s*1fr\)\s+8px\s+minmax\(280px,\s*var\(--now-views-width,\s*clamp\(280px,\s*31%,\s*380px\)\)\)/.test(css)).toBe(true)
+      expect(css).toContain('@media (max-width: 720px) {')
+      expect(css).toContain('.now {\n    grid-template-columns: minmax(0, 1fr);\n    grid-template-rows: auto minmax(0, 1fr);\n  }')
+      expect(css).toContain('.now-divider {\n    display: none;\n  }')
+    } finally {
+      hookSlots = null
+      if (originalMatchMedia) Object.defineProperty(globalThis, 'matchMedia', originalMatchMedia)
+      else Reflect.deleteProperty(globalThis, 'matchMedia')
+    }
+  })
+})
 
 describe('extension chat input history navigation', () => {
   test('ownerHistory keeps only non-empty submitted owner messages in chronological order without consecutive duplicates', async () => {
