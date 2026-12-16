@@ -21,8 +21,8 @@ export async function retryTool($: Host, id: string): Promise<string> {
   const t = await taskOrThrow($, id)
   if (t.status === 'doing') return `${t.id} is already running`
   if (t.status === 'done') return `${t.id} is already done`
-  if (mergingNow(t.id)) return MERGING_TEXT(t.id)
-  if (checkingNow(t.id)) return `${CHECKING_TEXT(t.id)}; retry it again when that ends`
+  if (mergingNow(t.id, t)) return MERGING_TEXT(t.id)
+  if (checkingNow(t.id, t)) return `${CHECKING_TEXT(t.id)}; retry it again when that ends`
   // Finished work that waited only for the owner's files: just the merge runs again, no worker.
   if (waitsForFiles(t)) return mergeWaiting($, t.id)
   // Its automatic retries start over; if it last failed on a clash, the new worker merges main first.
@@ -41,16 +41,16 @@ export async function retryTool($: Host, id: string): Promise<string> {
 export async function askTool($: Host, id: string, a: In): Promise<string> {
   const t = await taskOrThrow($, id)
   if (isFinished(t)) throw new Error(`${t.id} is ${t.status}; retry it first if it needs more work`)
-  if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
+  if (mergingNow(t.id, t)) throw new Error(MERGING_TEXT(t.id))
   if (t.status === 'waiting' && t.ask && t.ask.by !== 'lead' && !waitsForLead(t)) {
     const open = t.ask.text.length > 150 ? `${t.ask.text.slice(0, 150)}…` : t.ask.text
     throw new Error(`${t.id} already waits for the owner on: ${open}. Ask the owner about that one in the chat (header ${t.id}), or add your words with change add_details.`)
   }
   if (!canAsk(t)) throw new Error(askRefusal(t))
-  if (checkingNow(t.id)) stopAsked.set(t.id, 'sent to the owner')
+  if (checkingNow(t.id, t)) stopAsked.set(t.id, 'sent to the owner')
   let queued = false
-  if (!checkingNow(t.id) && t.status === 'doing') queued = await stopWorker($, t.id, 'waiting for the owner')
-  const asked = t.status === 'doing' && !checkingNow(t.id) && !queued
+  if (!checkingNow(t.id, t) && t.status === 'doing') queued = await stopWorker($, t.id, 'waiting for the owner')
+  const asked = t.status === 'doing' && !checkingNow(t.id, t) && !queued
   // T-732: a to-do task asked about gets a line too, so the stats count the wait as waiting for the owner
   // T-1641: a file request the lead hands on keeps its files, so the owner still gets Allow / Don't allow; a checker stop keeps its choices
   const fileAsk = waitsForLead(t) ? t.ask! : null
@@ -65,8 +65,8 @@ export async function askTool($: Host, id: string, a: In): Promise<string> {
 
 export async function pauseTool($: Host, id: string, a: In): Promise<string> {
   const t = await taskOrThrow($, id)
-  if (mergingNow(t.id)) return MERGING_TEXT(t.id)
-  const checking = checkingNow(t.id)
+  if (mergingNow(t.id, t)) return MERGING_TEXT(t.id)
+  const checking = checkingNow(t.id, t)
   if (!checking && !canPause(t)) return pauseRefusal(t)
   const reason = str(a.reason)
   const paused = `paused${reason ? `: ${reason}` : ''}`
@@ -96,7 +96,7 @@ export async function resumeTool($: Host, id: string): Promise<string> {
 export async function rejectTool($: Host, id: string, a: In): Promise<string> {
   const reason = str(a.reason) ?? ''
   const t = await taskOrThrow($, id)
-  if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
+  if (mergingNow(t.id, t)) throw new Error(MERGING_TEXT(t.id))
   // An answered investigation: Ask more. The reason is the follow-up question; a fresh try gets it and the earlier answer.
   if (isAnswered(t)) {
     const full = await fullAnswer($, t)
@@ -117,8 +117,8 @@ export async function rejectTool($: Host, id: string, a: In): Promise<string> {
 export async function runNowTool($: Host, id: string, anyway: boolean): Promise<string> {
   const t = await taskOrThrow($, id)
   if (!canRunNow(t)) return runNowRefusal(t)
-  if (mergingNow(t.id)) return MERGING_TEXT(t.id)
-  if (checkingNow(t.id)) return `${CHECKING_TEXT(t.id)}; run it now again when that ends`
+  if (mergingNow(t.id, t)) return MERGING_TEXT(t.id)
+  if (checkingNow(t.id, t)) return `${CHECKING_TEXT(t.id)}; run it now again when that ends`
   if (!S.driving && !S.followOnly) return `${t.id} didn't start: another window drives this board${S.driver?.name ? `: "${S.driver.name}"` : ''}, so run it now from there`
   // plan mode: nothing starts, not even a run now (T-964); the task is left as it is (a backlog one stays there)
   if (inPlan(S.plan)) return runNowPlanText(t.id)

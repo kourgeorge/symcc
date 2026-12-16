@@ -1,7 +1,7 @@
 import type { SymccTask, SymccTokens } from '../../types'
 export type { TurnEnd } from './limits'
 import { workflowOf, workPromptOf, hasCheckStep } from '../core/workflows'
-import { endedBy, type Board, type BoardTask, type RoleDef, roleSection, mayStart, modeOf, ready, patchTask, putTask, find, startRun, findRole, roleOf, workerName, workerDescription, onNotReady, endRun, tryLabel, intoOf, liveDriver, ownedHere, backToTodo, stoppedEntry, withTimeline, type TimelineAdd, tryEntry, taskWasResult, inPlan, mergedThisTry, mergedDone, handedBack, addCommits, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, WRAP_UP_TEXT, checkerOn, checkerLine, errandFolders, fillPrompt, shortSha, withAgentUsed, goOnRun, undoGoOn, restartsOf, workerIdOf, checkerIdOf, onTask, withWorkerStart, withLostCheckerEnd, DEFAULT_ROLE, workerSince, isProseRole } from '../board'
+import { checkStepNow, endedBy, type Board, type BoardTask, type RoleDef, roleSection, mayStart, modeOf, ready, patchTask, putTask, find, startRun, findRole, roleOf, workerName, workerDescription, onNotReady, endRun, tryLabel, intoOf, liveDriver, ownedHere, backToTodo, stoppedEntry, withTimeline, type TimelineAdd, tryEntry, taskWasResult, inPlan, mergedThisTry, mergedDone, handedBack, addCommits, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, WRAP_UP_TEXT, checkerOn, checkerLine, errandFolders, fillPrompt, shortSha, withAgentUsed, goOnRun, undoGoOn, restartsOf, workerIdOf, checkerIdOf, onTask, withWorkerStart, withLostCheckerEnd, DEFAULT_ROLE, workerSince, isProseRole } from '../board'
 import { repoOf, plainTask, projectGone, gitReady, taskGitReady, git, gitLines } from './git'
 import { prepareWorktree, worktreeDir, taskBranch, copyReports, type BehindWhy } from './worktree'
 import { drivesHere, readLeadText } from './lead'
@@ -617,13 +617,13 @@ export function stoppedChecksText(s: { back: string[]; review: string[] }): stri
 }
 
 /** Whether task `id`'s finished work is being checked and merged right now. */
-export const checkingNow = (id: string) => finishing.has(id) || approving.has(id)
+export const checkingNow = (id: string, t?: Pick<BoardTask, 'status' | 'live'>) => finishing.has(id) || approving.has(id) || !!t && !!checkStepNow(t, Date.now())
 
 /** The words the lead's tools use when a task they stop is being checked. */
 export const CHECKING_TEXT = (id: string) => `${id} is being tested and merged`
 
 /** Whether the owner's approve of task `id` is merging it right now: drop, reject, retry, change and ask refuse it meanwhile. */
-export const mergingNow = (id: string) => approving.has(id)
+export const mergingNow = (id: string, t?: Pick<BoardTask, 'status' | 'live'>) => approving.has(id) || !!t && t.status !== 'doing' && !!checkStepNow(t, Date.now())
 
 /** What those tools answer while task `id` is being approved and merged. */
 export const MERGING_TEXT = (id: string) => `${id} is being merged; wait a moment`

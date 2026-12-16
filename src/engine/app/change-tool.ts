@@ -137,9 +137,9 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
     if (extra.length) throw new Error(`stage moves a task on its own; nothing was saved. Send ${extra.join(', ')} in a separate change call`)
     return moveStage($, t.id, String(a.stage))
   }
-  if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
+  if (mergingNow(t.id, t)) throw new Error(MERGING_TEXT(t.id))
   // Refused, not saved for later: the lead sees the result of the check first, then changes it.
-  if (checkingNow(t.id)) throw new Error(`${CHECKING_TEXT(t.id)}; try again in a moment`)
+  if (checkingNow(t.id, t)) throw new Error(`${CHECKING_TEXT(t.id)}; try again in a moment`)
   // An answer to a running worker's "give it more time?" question: only that, nothing else changes.
   const overtime = str(a.answer)?.trim() && (t as BoardTask).live?.time_ask ? await answerOvertime($, t.id, str(a.answer)!) : undefined
   if (overtime) return overtime
@@ -275,7 +275,7 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
   // T-1239: a note alone (with an answer, priority, after or needs_review) goes to the running worker as a message:
   // the same try goes on. If nothing can be sent (no worker, or the host can't), the task restarts as before.
   let steerFailed = ''
-  const runningAgents = t.status === 'doing' && note && !handedBack(t) && t.live?.phase !== 'checker' && !mergingNow(t.id) ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : []
+  const runningAgents = t.status === 'doing' && note && !handedBack(t) && t.live?.phase !== 'checker' && !mergingNow(t.id, t) ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : []
   if (runningAgents.length && givenOnly(a, ['add_details', 'answer', 'priority', 'after', 'needs_review', 'backlog'])) {
     try {
       for (const agentId of runningAgents) await $.agents.send(agentId, STEER_TEXT(note!))
@@ -368,9 +368,9 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
 export async function dropTool($: Host, id: string, a: In): Promise<string> {
   const t = await taskOrThrow($, id)
   if (t.status === 'done') throw new Error(`${t.id} is already done`)
-  if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
+  if (mergingNow(t.id, t)) throw new Error(MERGING_TEXT(t.id))
   // While its work is checked, the check stops before the merge and removes the folder when it ends.
-  const checking = checkingNow(t.id)
+  const checking = checkingNow(t.id, t)
   if (checking) stopAsked.set(t.id, 'dropped')
   else if (t.status === 'doing') await stopWorker($, t.id, 'dropped')
   await change($, x => patchTask(x, t.id, { status: 'dropped', note: str(a.reason) ?? 'dropped', ...(failedOnClash(t) ? { merge_main: true } : {}), ...endedBy(find(x, t.id), now(), 'stopped', 'dropped') }, now()))
