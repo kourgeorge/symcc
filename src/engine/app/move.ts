@@ -32,10 +32,13 @@ export async function moveStage($: Host, id: string, word: string): Promise<stri
   const t = find(await load($), id)
   if (!t) throw new Error(`${id} is not on the board`)
   if (!MOVABLE.includes(t.status)) throw new Error(`${t.id} is ${t.status}; a task can be moved from todo, doing, failed, waiting or review`)
-  if (mergingNow(t.id)) throw new Error(MERGING_TEXT(t.id))
+  if (mergingNow(t.id, t)) throw new Error(MERGING_TEXT(t.id))
+  const checking = checkingNow(t.id, t)
+  // T-1725: another session (symcc serve) checks it: this one can't stop that check, so only a move serve runs itself goes on
+  if (checking && !checkingNow(t.id) && !(S.followOnly && (stage === 'tests' || stage === 'check'))) throw new Error(`${CHECKING_TEXT(t.id)}; try again in a moment`)
   // A running worker may have half-done uncommitted edits: only "work" may stop it (a move never commits or deletes them).
   // Whether this session tracks the worker or not (another session's, or not found again after a reload).
-  if (stage !== 'work' && t.status === 'doing' && !checkingNow(t.id) && t.live?.phase !== 'checker') throw new Error(`${t.id}'s worker is still running; move it to work, or wait until it hands back`)
+  if (stage !== 'work' && t.status === 'doing' && !checking && t.live?.phase !== 'checker') throw new Error(`${t.id}'s worker is still running; move it to work, or wait until it hands back`)
   if (stage !== 'work') {
     if (workflowOf(t).end !== 'merge') throw new Error(`${t.id} is an investigation: it has no work to check, test or review`)
     if (projectGone(t)) throw new Error(`${t.id} can't be moved to ${stage} now: ${projectGone(t)}`)

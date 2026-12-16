@@ -69,6 +69,21 @@ test('T-1725: with a fresh mark from another session, change and reject are refu
   expect(review.board()).toBe(before2)
 })
 
+test('T-1725: a move to work is refused while another session checks or merges the task, and goes on with a stale mark', async () => {
+  const doing = world('doing', 'testing', ago(1000))
+  const before = doing.board()
+  await expect(changeTool(doing.host, 'T-1', { stage: 'work' })).rejects.toThrow('T-1 is being tested and merged; try again in a moment')
+  expect(doing.board()).toBe(before)
+  const review = world('review', 'merging', ago(1000))
+  const before2 = review.board()
+  await expect(changeTool(review.host, 'T-1', { stage: 'work' })).rejects.toThrow('T-1 is being merged; wait a moment')
+  expect(review.board()).toBe(before2)
+
+  const stale = world('review', 'merging', ago(10 * 60_000))
+  expect(await changeTool(stale.host, 'T-1', { stage: 'work' })).toContain('T-1 moved to work')
+  expect(find(parseBoard(stale.board()), 'T-1')!.status).toBe('todo')
+})
+
 test('T-1725: a stale mark does not block change and reject', async () => {
   const doing = world('doing', 'testing', ago(10 * 60_000))
   await changeTool(doing.host, 'T-1', { title: 'New title' })
