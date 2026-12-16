@@ -2,8 +2,9 @@
 // runs, a network problem and the proxy, files and sessions the lead names, worktree actions and their confirms, the
 // notices and the status bar item. Run with `npx -y bun test ./tests/` in src/hosts/vscode/ (or `npm test` there).
 import { test, expect } from 'bun:test'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { openBoard, type BoardOptions, type BoardSession } from '../board'
 import type { EditorAction, Provider, Surface } from '../contract'
 import { leadChat, type LeadChoice } from '../lead'
@@ -15,6 +16,64 @@ import { addTask } from '../../../engine/core/task'
 import { emptyBoard } from '../../../engine/core/board-file'
 import { liveTodayRows, TODAY_RANGES } from '../../../engine/engine'
 import { todayAt } from '../../../tests/day-clock'
+
+test("T-1756: an open task on the Board tab has a titled, separated part for each kind of content, Claude Code's task page order, and keeps all of it", async () => {
+  // the webview pulls in lit web components that need a browser, so this reads the page's source and its styles
+  const webview = join(dirname(fileURLToPath(import.meta.url)), '..', 'extension', 'webview')
+  const page = await readFile(join(webview, 'board-page.tsx'), 'utf8')
+  const css = await readFile(join(webview, 'styles.css'), 'utf8')
+  const row = page.slice(page.indexOf('export function TaskRow'), page.indexOf('const workTitle'))
+  const body = row.slice(row.indexOf('<div className="task-body">'))
+
+  // the titled parts, in this order; the timeline and the session keep the headings they draw themselves
+  const parts = [...body.matchAll(/<DetailSection task=\{task\} part="(\w+)" title=\{?"?([^"}]+)"?\}?/g)].map(m => [m[1], m[2]])
+  expect(parts).toEqual([
+    ['progress', 'Progress'],
+    ['work', 'workTitle(task)'],
+    ['facts', 'Details'],
+    ['branch', 'Branch'],
+    ['deps', 'Dependencies'],
+    ['what', 'What to do'],
+    ['checker', 'Checker report'],
+    ['actions', 'Actions'],
+  ])
+  expect(page).toContain("t.status === 'done' ? 'Done'")
+  expect(page).toContain("'Work so far'")
+  expect(body.match(/<div className="detail-section">/g)?.length).toBe(2)
+
+  // each part is a section named by a real heading
+  const section = page.slice(page.indexOf('function DetailSection'))
+  expect(section).toContain('<section className={`detail-section')
+  expect(section).toContain('aria-labelledby={id}')
+  expect(section).toContain('<h4 className="detail-head" id={id}>')
+
+  // nothing the open task showed before is lost, and each sits in its own part
+  const inPart = (part: string, what: string) => {
+    const from = body.indexOf(`part="${part}"`)
+    const to = body.indexOf('</DetailSection>', from)
+    expect(from).toBeGreaterThan(-1)
+    expect(body.slice(from, to)).toContain(what)
+  }
+  inPart('progress', '<TaskStageStepper task={task} lane={lane} />')
+  inPart('work', '<Markdown text={task.done} onTask={onTask} />')
+  inPart('work', '<Linked text={task.note} onTask={onTask} />')
+  inPart('facts', 'role {task.role}')
+  inPart('facts', '<ReportResultBadge result={task.reportResult} />')
+  inPart('branch', '<Size size={task.size} />')
+  inPart('deps', '<TaskDepChips task={task} tasks={tasks} onTask={onTask} />')
+  inPart('what', '<Markdown text={task.details} onTask={onTask} />')
+  inPart('checker', '<CheckerReport checker={task.checker} onTask={onTask} />')
+  inPart('actions', 'task.actions.map')
+  inPart('actions', '<div className="need-box">')
+  expect(body).toContain('<TaskTimelineList task={task} news={news} onTask={onTask} />')
+  expect(body).toContain('<TaskSession task={task} steps={steps} onOpenSession={onOpenSession} />')
+
+  // separated by the theme's own line, the first part without one; the headings in the theme's colors
+  const rule = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf('}', css.indexOf(`${sel} {`)))
+  expect(rule('.task-body > .detail-section')).toContain('border-top: 1px solid var(--line)')
+  expect(rule('.task-body > .detail-section:first-child')).toContain('border-top: 0')
+  expect(css).toMatch(/\.task-body > \.detail-section \.detail-head,[^{]*\.vtimeline-head h4,[^{]*\.session-head h4 \{[^}]*var\(--vscode-settings-headerForeground, var\(--fg\)\)/)
+})
 
 test('T-1735: the backlog is newest first, as Claude Code lists it; the other tasks keep their order', () => {
   const nowMs = Date.now()

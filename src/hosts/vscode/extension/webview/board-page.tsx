@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PanelAction, PanelChecker, PanelLane, PanelNews, PanelTask, PanelView } from '../../protocol'
 import type { Focus, Say, Steps } from './App'
 import { ask, tell } from './bridge'
@@ -119,62 +119,104 @@ export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, 
       </button>
       {open && (
         <div className="task-body">
-          <TaskStageStepper task={task} lane={lane} />
-          <p className="facts">
-            <span>role {task.role}</span>
-            {task.attempts > 0 && <span>{task.attempts === 1 ? '1 try' : `${task.attempts} tries`}</span>}
-            <ReportResultBadge result={task.reportResult} />
-            {task.size && <Size size={task.size} />}
-          </p>
-          <TaskDepChips task={task} tasks={tasks} onTask={onTask} />
-          {task.done && (
-            <div className="part">
-              <h4 className="part-head">
-                Done
-                <ReportResultBadge result={task.reportResult} compact />
-              </h4>
-              <Markdown text={task.done} onTask={onTask} />
-            </div>
+          <DetailSection task={task} part="progress" title="Progress">
+            <TaskStageStepper task={task} lane={lane} />
+          </DetailSection>
+          {(task.done || task.note) && (
+            <DetailSection task={task} part="work" title={workTitle(task)} head={<ReportResultBadge result={task.reportResult} compact />}>
+              {task.done && <Markdown text={task.done} onTask={onTask} />}
+              {task.note && (
+                <p className="task-note">
+                  <Linked text={task.note} onTask={onTask} />
+                </p>
+              )}
+            </DetailSection>
           )}
-          {task.note && (
-            <p className="task-note">
-              <Linked text={task.note} onTask={onTask} />
+          <DetailSection task={task} part="facts" title="Details">
+            <p className="facts">
+              <span>role {task.role}</span>
+              {task.attempts > 0 && <span>{task.attempts === 1 ? '1 try' : `${task.attempts} tries`}</span>}
+              <ReportResultBadge result={task.reportResult} />
             </p>
+          </DetailSection>
+          {!!task.size?.length && (
+            <DetailSection task={task} part="branch" title="Branch">
+              <p className="facts">
+                <Size size={task.size} />
+              </p>
+            </DetailSection>
+          )}
+          {!!(task.after?.length || task.blocks?.length) && (
+            <DetailSection task={task} part="deps" title="Dependencies">
+              <TaskDepChips task={task} tasks={tasks} onTask={onTask} />
+            </DetailSection>
           )}
           {task.details && (
-            <div className="part details">
+            <DetailSection task={task} part="what" title="What to do" className="details">
               <Markdown text={task.details} onTask={onTask} />
+            </DetailSection>
+          )}
+          {/* the timeline and the session draw their own headings (they are shared with the Now pane) */}
+          <div className="detail-section">
+            <TaskTimelineList task={task} news={news} onTask={onTask} />
+          </div>
+          {task.checker && (
+            <DetailSection task={task} part="checker" title="Checker report">
+              <CheckerReport checker={task.checker} onTask={onTask} />
+            </DetailSection>
+          )}
+          {!!task.sessions.length && (
+            <div className="detail-section">
+              <TaskSession task={task} steps={steps} onOpenSession={onOpenSession} />
             </div>
           )}
-          <TaskTimelineList task={task} news={news} onTask={onTask} />
-          {task.checker && <CheckerReport checker={task.checker} onTask={onTask} />}
-          <TaskSession task={task} steps={steps} onOpenSession={onOpenSession} />
-          {box ? (
-            <div className="need-box">
-              <Textarea aria-label={box.ask} rows={2} placeholder={box.ask} value={text} ref={focusMe} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Escape' && setBox(null)} />
-              <div className="actions">
-                <Button disabled={!!sending || (!text.trim() && box.id !== 'drop')} onClick={() => (text.trim() || box.id === 'drop') && act(box, text.trim())}>
-                  {box.label.replace('…', '')}
-                </Button>
-                <Button secondary onClick={() => setBox(null)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : (
-            !!task.actions.length && (
-              <div className="actions">
-                {task.actions.map(a => (
-                  <Button key={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => (a.ask ? setBox(a) : act(a))} {...(sending === a.label ? { icon: 'loading', iconSpin: true } : {})}>
-                    {a.label}
-                  </Button>
-                ))}
-              </div>
-            )
+          {(box || !!task.actions.length) && (
+            <DetailSection task={task} part="actions" title="Actions">
+              {box ? (
+                <div className="need-box">
+                  <Textarea aria-label={box.ask} rows={2} placeholder={box.ask} value={text} ref={focusMe} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Escape' && setBox(null)} />
+                  <div className="actions">
+                    <Button disabled={!!sending || (!text.trim() && box.id !== 'drop')} onClick={() => (text.trim() || box.id === 'drop') && act(box, text.trim())}>
+                      {box.label.replace('…', '')}
+                    </Button>
+                    <Button secondary onClick={() => setBox(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                !!task.actions.length && (
+                  <div className="actions">
+                    {task.actions.map(a => (
+                      <Button key={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => (a.ask ? setBox(a) : act(a))} {...(sending === a.label ? { icon: 'loading', iconSpin: true } : {})}>
+                        {a.label}
+                      </Button>
+                    ))}
+                  </div>
+                )
+              )}
+            </DetailSection>
           )}
         </div>
       )}
     </li>
+  )
+}
+
+/** The heading of the worker's summary: what the task's state makes it (the Claude Code task page's words). */
+const workTitle = (t: PanelTask): string => (t.status === 'done' ? 'Done' : t.status === 'dropped' ? 'Dropped' : t.status === 'failed' ? 'Failed' : 'Work so far')
+
+/** One titled part of an open task: a real heading (screen readers can jump between them), a line above it, its content. */
+function DetailSection({ task, part, title, head, className, children }: { task: PanelTask; part: string; title: string; head?: ReactNode; className?: string; children: ReactNode }) {
+  const id = `${task.id}-${part}-head`
+  return (
+    <section className={`detail-section is-${part}${className ? ` ${className}` : ''}`} aria-labelledby={id}>
+      <h4 className="detail-head" id={id}>
+        {title}
+        {head}
+      </h4>
+      {children}
+    </section>
   )
 }
 
