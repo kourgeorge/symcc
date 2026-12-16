@@ -26,7 +26,7 @@ import { S, startS, timers, workers, stopped, boardAgents, starting, finishing, 
 import { resetStore, change } from '../../../engine/app/store'
 import { stoppedText, unknownAgentText } from '../../../engine/app/ask'
 import { runCommand, nodeClock } from '../../node/host'
-import type { OcContext, OcEditableTool, OcToolResult, OcPermissionEvaluation, OcToolBefore, OcSessionApi, OcSessionInfo, OcSessionMessage, OcSessionPrompt, OcSessionContext, OcToolInfo, OcCommandDefinition } from '../ctx'
+import type { OcContext, OcEditableTool, OcToolResult, OcPermissionEvaluation, OcToolBefore, OcSessionApi, OcSessionInfo, OcSessionMessage, OcSessionPrompt, OcSessionContext, OcSessionIdle, OcToolInfo, OcCommandDefinition } from '../ctx'
 import { opencodeAgents, opencodeModel, leadModel, sessionEnd, DEFAULT_MODELS, AGENT_PERMISSIONS } from '../agents'
 import { toolTouches } from '../guard'
 import { patchOddText } from '../../../engine/core/patch-files'
@@ -187,6 +187,7 @@ function fakeCtx(dir: string, session: OcSessionApi = fakeSessions().api) {
     before?: (e: OcToolBefore) => Promise<void> | void
     prompt?: (e: OcSessionPrompt) => Promise<void> | void
     context?: (e: OcSessionContext) => Promise<void> | void
+    'experimental.idle'?: (e: OcSessionIdle) => Promise<void> | void
   } = {}
   const tools = new Map<string, OcToolInfo>()
   /** OpenCode's own tools (e.g. `question`) that the editor's update can change; a test puts one in */
@@ -319,7 +320,8 @@ test('one copy runs the engine: the main folder\'s first copy; a second copy for
     // the engine copy is unloaded: its engine ends and the waiting copy takes over; nothing else starts one
     await endA!()
     expect(calls.slice(3)).toEqual([`end ${p.main}`, `start ${p.link}`])
-    expect(a.disposed()).toBe(6)
+    // prompt, experimental.idle (T-1741), evaluate, execute.before, tools, commands, context
+    expect(a.disposed()).toBe(7)
     await endW!()
     await endB!()
     expect(calls.slice(5)).toEqual([`end ${p.link}`])
@@ -1228,6 +1230,79 @@ test('the plugin\'s lead: the owner\'s session (no child, none of symcc\'s agent
     await endCopy!()
     // the lead is kept for the board owner when the copy goes: a copy loaded again knows it at once
     expect([...leads().values()]).toEqual([owner])
+  } finally {
+    await finish(p)
+  }
+}, TEST_MS)
+
+test('T-1741: the owner\'s prompt, then three merges during the lead\'s turn: no board update until the lead session\'s "experimental.idle" hook fires, then exactly one; a worker session going idle releases nothing', async () => {
+  reset()
+  const p = await project()
+  try {
+    const f = fakeSessions()
+    let host: Host | undefined
+    const plugin = symccServer({ engine: recordingEngine().engine, host: o => (host = opencodeHost(o)), hostOptions: { say: () => undefined, sessionId: 'opencode-lead' } })
+    const c = fakeCtx(p.main, f.api)
+    const endCopy = await plugin.setup(c.ctx)
+    expect(typeof c.hooks['experimental.idle']).toBe('function')
+    const owner = f.lead(p.main)
+    const worker = (await f.api.create({ parentID: owner, location: { directory: p.main } })).id
+    S.enabledNow = true
+    await c.hooks.prompt!({ sessionID: owner })
+    expect(S.ownerTurnOpen).toBe(true)
+    for (const n of [1, 2, 3]) tellLead(host!, `✓ T-${n} "change ${n}" merged into main (abc000${n}); it is done.`, { kind: 'done' })
+    // past the 1.5 s send timer: the routine lines wait for the lead's turn to end
+    await new Promise<void>(r => setTimeout(() => r(), 2000))
+    expect(f.prompts.length).toBe(0)
+    // a worker's session going idle is not the lead's turn ending
+    await c.hooks['experimental.idle']!({ sessionID: worker, background: [] })
+    await new Promise<void>(r => setTimeout(() => r(), 300))
+    expect(f.prompts.length).toBe(0)
+    expect(S.ownerTurnOpen).toBe(true)
+    // the lead's session goes idle: one update with all three merges
+    await c.hooks['experimental.idle']!({ sessionID: owner, background: [] })
+    await until(() => f.prompts.length >= 1)
+    await new Promise<void>(r => setTimeout(() => r(), 2000))
+    expect(f.prompts.length).toBe(1)
+    expect(f.prompts[0]!.sessionID).toBe(owner)
+    for (const n of [1, 2, 3]) expect(f.prompts[0]!.text).toContain(`T-${n} "change ${n}" merged`)
+    expect(S.ownerTurnOpen).toBe(false)
+    // the lead going idle again (after symcc's own update) sends nothing more
+    await c.hooks['experimental.idle']!({ sessionID: owner, background: [] })
+    await new Promise<void>(r => setTimeout(() => r(), 300))
+    expect(f.prompts.length).toBe(1)
+    await endCopy!()
+  } finally {
+    await finish(p)
+  }
+}, TEST_MS)
+
+test('T-1741: an OpenCode without the "experimental.idle" hook (it refuses the name): the copy still starts, knows the lead and opens the owner\'s turn (the engine\'s time limit then closes it)', async () => {
+  reset()
+  const p = await project()
+  try {
+    const f = fakeSessions()
+    const plugin = symccServer({ engine: recordingEngine().engine, hostOptions: { say: () => undefined, sessionId: 'opencode-lead' } })
+    const c = fakeCtx(p.main, f.api)
+    const known = c.ctx.session.hook
+    let refused = 0
+    const hook: OcSessionApi['hook'] = async (name, fn) => {
+      if (name === 'experimental.idle') {
+        refused++
+        throw new Error('unknown session hook: experimental.idle')
+      }
+      return known(name, fn)
+    }
+    const endCopy = await plugin.setup({ ...c.ctx, session: { ...c.ctx.session, hook } })
+    expect(refused).toBe(1)
+    expect(c.hooks['experimental.idle']).toBe(undefined)
+    expect(typeof c.hooks.prompt).toBe('function')
+    expect(typeof c.hooks.context).toBe('function')
+    const owner = f.lead(p.main)
+    await c.hooks.prompt!({ sessionID: owner })
+    expect([...leads().values()]).toEqual([owner])
+    expect(S.ownerTurnOpen).toBe(true)
+    await endCopy!()
   } finally {
     await finish(p)
   }

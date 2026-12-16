@@ -21,7 +21,7 @@
 // loaded again, still knows it; board updates sent before it was known go to it then.
 import {
   manifestVersion, type Host, type HostAgentKind, sessionStarting, sessionStart, guardStart, sessionEnd, agentFinished, leadGuideText,
-  meanwhileForPrompt, ownerTurnStarted, isOwnUpdate, useName, scoutRuns, projectRoot, isWorkerFolder, agentOnBoard, processShared, isMap,
+  meanwhileForPrompt, ownerTurnStarted, leadTurnEnded, isOwnUpdate, useName, scoutRuns, projectRoot, isWorkerFolder, agentOnBoard, processShared, isMap,
 } from '../../engine/engine'
 import type { OcContext, OcRegistration, OcServerPlugin } from './ctx'
 import { opencodeHost, type OpencodeHostOptions } from './host'
@@ -216,6 +216,20 @@ export function symccServer(o: ServerOptions = {}): OcServerPlugin {
           await leadApi?.known()
         }),
       )
+      // T-1741: the lead's session goes idle, so its turn ended: the engine sends the routine board lines it held during
+      // the owner's turn as one update. Only the lead's session, in the copy running the engine. An older OpenCode
+      // without this hook may refuse it: then the engine's time limit (OWNER_TURN_HOLD_MS) releases them.
+      try {
+        regs.push(
+          await ctx.session.hook('experimental.idle', e => {
+            if (!running || !e?.sessionID || e.sessionID !== lead()) return
+            useName(host)
+            leadTurnEnded(host)
+          }),
+        )
+      } catch {
+        host.ui.log('this OpenCode has no "experimental.idle" hook: board updates held during the owner\'s turn go after the time limit', { to: 'debug' })
+      }
       // a session's symcc metadata: the kind of symcc agent it was made for (agents.ts), nothing for any other
       const kindOf = (sessionID: string) => ctx.session.get({ sessionID }).then(i => i.metadata?.symcc)
       // the guard first, so a session's edits are judged from the start (an unknown project refuses nothing); a

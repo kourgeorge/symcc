@@ -112,8 +112,15 @@ export type OcSessionContext = {
   tools: Record<string, { description: string; input: unknown }>
 }
 
-/** The session hooks symcc uses, by name. */
-export type OcSessionHooks = { prompt: OcSessionPrompt; context: OcSessionContext }
+/**
+ * A session finished its model work and has no input waiting, just before it goes idle ("experimental.idle" session
+ * hook, OpenCode 2.5's SessionIdle; not after an interrupt or a failure). `background`: work still running (shells,
+ * subagents); symcc doesn't read it.
+ */
+export type OcSessionIdle = { readonly sessionID: string; readonly background?: ReadonlyArray<unknown> }
+
+/** The session hooks symcc uses, by name ("experimental.idle" only on OpenCode 2.5 and later). */
+export type OcSessionHooks = { prompt: OcSessionPrompt; context: OcSessionContext; 'experimental.idle': OcSessionIdle }
 
 /** What a plugin tool's execute is given besides its input: who calls it. */
 export type OcToolContext = {
