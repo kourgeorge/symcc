@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import type { Host } from '../host'
-import { type Checking, MERGE_LINE_FILE, type LineEntry, parseMergeLine, mergeLineText, mergeLineStaleMs, lineEntryStale, testMinutesOf, find, checkStepNow, patchTask } from '../board'
+import { type Checking, MERGE_LINE_FILE, type LineEntry, parseMergeLineStrict, mergeLineText, mergeLineStaleMs, lineEntryStale, testMinutesOf, find, checkStepNow, patchTask } from '../board'
 import { S } from './state'
 import { change, load, locked, now, path, safeWrite } from './store'
 
@@ -44,16 +44,40 @@ export function resetMergeLine() {
 
 const lineFile = () => path(`${S.N.dir}/${MERGE_LINE_FILE}`)
 
-/** The line as the file has it; empty when there is no file or it can't be read. */
-async function readFile($: Host): Promise<LineEntry[]> {
-  try {
-    return parseMergeLine(await $.fs.read(lineFile()).catch(() => null))
-  } catch {
-    return []
+export class MergeQueueError extends Error {
+  constructor(detail: string) {
+    super(`merge queue is unreadable or invalid; merge turn blocked and merge-line.json left unchanged (${detail})`)
+    this.name = 'MergeQueueError'
   }
 }
 
-/** The line as the file has it, less this copy's entries that already left (departed); empty when there is no file or it can't be read. */
+/** The line as the file has it; empty only for a genuinely missing file. */
+async function readFile($: Host): Promise<LineEntry[]> {
+  // no project folder yet: the queue file has no place, so there is no file another session could share
+  if (!S.root) return []
+  let text: string
+  try {
+    text = await $.fs.read(lineFile())
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : 'could not read the queue file'
+    let files
+    try {
+      files = await $.fs.list(path(S.N.dir))
+    } catch (listError) {
+      const listing = listError instanceof Error ? listError.message : 'could not list the queue folder'
+      throw new MergeQueueError(`${detail}; could not verify whether the queue file exists (${listing})`)
+    }
+    if (!files.some(file => file.name === MERGE_LINE_FILE)) return []
+    throw new MergeQueueError(detail)
+  }
+  try {
+    return parseMergeLineStrict(text)
+  } catch (e) {
+    throw new MergeQueueError(e instanceof Error ? e.message : 'could not parse the queue file')
+  }
+}
+
+/** The line as the file has it, less this copy's entries that already left (departed); missing files are empty. */
 export async function readMergeLine($: Host): Promise<LineEntry[]> {
   return (await readFile($)).filter(e => !departed.has(e.key))
 }
@@ -69,7 +93,8 @@ async function editLine($: Host, fn: (line: LineEntry[]) => LineEntry[]): Promis
       else await $.run(['rm', '-f', lineFile()])
       return after
     })
-  } catch {
+  } catch (e) {
+    if (e instanceof MergeQueueError) throw e
     return null
   }
 }
@@ -119,7 +144,11 @@ async function leave($: Host, me: Mine) {
   const at = local.indexOf(me)
   if (at >= 0) local.splice(at, 1)
   signal()
-  if (await editLine($, line => line.filter(e => e.key !== me.entry.key))) departed.delete(me.entry.key)
+  try {
+    if (await editLine($, line => line.filter(e => e.key !== me.entry.key))) departed.delete(me.entry.key)
+  } catch (e) {
+    if (!(e instanceof MergeQueueError)) throw e
+  }
 }
 
 /** Dates this copy's entries again, so no other session takes them as stale while a long turn (or wait) goes on. */
