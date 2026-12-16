@@ -2,8 +2,8 @@
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote } from '../../engine/engine'
-import type { PanelAction, PanelActionId, PanelChecker, PanelDepRef, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSession, PanelSize, PanelTask, PanelView } from './protocol'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset } from '../../engine/engine'
+import type { PanelAction, PanelActionId, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSession, PanelSize, PanelTask, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
@@ -292,12 +292,6 @@ function backlogNewestFirst(tasks: BoardTask[]): BoardTask[] {
   return tasks.map(t => (t.status === 'backlog' ? backlog[i++]! : t))
 }
 
-const startOfDay = (nowMs: number) => {
-  const d = new Date(nowMs)
-  d.setHours(0, 0, 0, 0)
-  return d.getTime()
-}
-
 /**
  * The panel's view of published view `v` at `nowMs`. `changes` holds the changed files of each task in review (read
  * with git by the caller, see session.ts); `project` is the project folder's name; `name` the plugin's (its commands'
@@ -316,9 +310,20 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...(v.archived_done ? { archived_done: v.archived_done } : {}) }
   const byId = new Map(tasks.map(t => [t.id, t]))
   const lanes = [...liveLanes(view, nowMs),...liveFinishedLanes(view, nowMs)].map(l => panelLane(l, byId.get(l.id)))
-  const open = backlogNewestFirst(tasks.filter(t => !isFinished(t) || (ms(t.updated_at) ?? 0) >= startOfDay(nowMs)))
+  const sections = panelSections(tasks, nowMs, localOffset(nowMs))
+  const done = [...sections.doneToday, ...sections.doneDays.flatMap(day => day.tasks)]
+  const doneIds = new Set(done.map(t => t.id))
+  const droppedIds = new Set(sections.dropped.map(t => t.id))
+  let doneIndex = 0
+  let droppedIndex = 0
+  const open = backlogNewestFirst(
+    tasks
+      .filter(t => !isFinished(t) || doneIds.has(t.id) || droppedIds.has(t.id))
+      .map(t => (t.status === 'dropped' ? sections.dropped[droppedIndex++]! : t.status === 'done' ? done[doneIndex++]! : t)),
+  )
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const deps = depIndex(tasks, open, v.archived_done ?? [])
+  const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, tasks: day.tasks.map(t => panelTask(t, nowMs, o.checkers, deps)) }))
   const scouts = (v.scouts ?? []).map(
     (s: SymccScout): PanelScout => ({
       name: s.name,
@@ -351,13 +356,15 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     lanes,
     next: next.map(t => panelTask(t, nowMs, o.checkers, deps)),
     tasks: open.map(t => panelTask(t, nowMs, o.checkers, deps)),
+    doneToday: sections.doneToday.map(t => panelTask(t, nowMs, o.checkers, deps)),
+    doneDays,
     news: newsOf(tasks, nowMs),
     scouts,
     counts: {
       needs: needs.length,
       running: lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you').length,
       next: next.length,
-      doneToday: tasks.filter(t => t.status === 'done' && (ms(t.updated_at) ?? 0) >= startOfDay(nowMs)).length,
+      doneToday: sections.doneToday.length,
       backlog: tasks.filter(t => t.status === 'backlog').length,
     },
     idle: panelIdle(view, nowMs),

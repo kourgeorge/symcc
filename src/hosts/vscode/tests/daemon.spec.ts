@@ -310,7 +310,7 @@ test('--agents direct: refused without --worker-agents, with an unknown provider
     expect(directLead({ providers: file, 'lead-model': 'local/m1' }, dir, { OPENAI_API_KEY: 'a', SYMCC_KEY_LOCAL: 'b' }).key).toBe('b')
     expect(keyVariable('my-ollama')).toBe('SYMCC_KEY_MY_OLLAMA')
     // the real command line: one line, exit 1
-    const run = await runCommand(['bun', resolve(PLUGIN_ROOT, 'src/hosts/vscode/daemon.ts'), '--root', dir, '--agents', 'direct', '--providers', file, '--lead-model', 'local/m1'], { cwd: dir })
+    const run = await runCommand(['bun', resolve(PLUGIN_ROOT, 'src/hosts/vscode/daemon.ts'), '--root', dir, '--agents', 'direct', '--providers', file, '--lead-model', 'local/m1'], { cwd: dir, env: { SYMCC_DEBUG: '' } })
     expect(run.stderr.trim()).toBe('symcc: --agents direct needs --worker-agents cursor or copilot (workers must edit files)')
   } finally {
     await rm(dir, { recursive: true, force: true })

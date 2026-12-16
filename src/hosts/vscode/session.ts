@@ -53,6 +53,19 @@ export function actionCommand(name: string, task: string, action: PanelActionId,
 /** The empty view, as a panel starts with. */
 const emptyView = (): SymccView => ({ tasks: [], working: [], scouts: [], mode: 'auto' })
 
+/** Review-task changed files, cached once per task update; each uncached read publishes its own result. */
+export async function reviewDiffs(host: Host, tasks: readonly BoardTask[], changes: Map<string, { at: string; files: DiffFile[] }>): Promise<void> {
+  const reads: Promise<void>[] = []
+  for (const t of tasks) {
+    if (t.status !== 'review' || isAnswered(t) || changes.get(t.id)?.at === t.updated_at) continue
+    reads.push(changedFiles(host, intoOf(t), t).then(
+      files => { changes.set(t.id, { at: t.updated_at, files }) },
+      () => { changes.set(t.id, { at: t.updated_at, files: [] }) },
+    ))
+  }
+  await Promise.all(reads)
+}
+
 export type CursorSessionOptions = {
   /** the project folder */
   root: string
@@ -357,10 +370,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
   const agentsHere: AgentChoice = o.agents ?? { id: o.sdk.name.toLowerCase(), name: o.sdk.name }
   const draw = async () => {
     const v = published as PaneView
-    for (const t of v.tasks ?? []) {
-      if (t.status !== 'review' || isAnswered(t as BoardTask) || changes.get(t.id)?.at === t.updated_at) continue
-      changes.set(t.id, { at: t.updated_at, files: await changedFiles(ref.host!, intoOf(t), t).catch(() => []) })
-    }
+    await reviewDiffs(ref.host!, v.tasks ?? [], changes)
     for (const t of v.tasks ?? []) {
       const c = checkerOf(t)
       if (!c || checkers.has(c.file)) continue
