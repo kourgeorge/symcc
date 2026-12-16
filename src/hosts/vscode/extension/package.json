@@ -59,7 +59,7 @@
         {
           "type": "webview",
           "id": "symcc.side",
-          "name": "Board",
+          "name": "Tasks",
           "icon": "media/activity.svg",
           "contextualTitle": "symcc",
           "when": "symcc.found"
