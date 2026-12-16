@@ -4,7 +4,7 @@
 // and puts S back to its start values, as a plugin reload does, so a test starts the same whatever ran before it.
 import { test as plainTest, type TestBody, type TestOptions, type TestRest } from 'claude-code/testing'
 import { emptyHeard } from '../engine/board'
-import { S, startS, timers, workers, starting, queuedWorkers, finishing, scoutRuns, checkerRuns, stopped, movedAgents, movedRefused, haltedAnywhere, boardAgents, reminded, scoutState, leadQueue, meanwhile, notReady, checkerNotReady, adoptedCheckers, startingCheckers, openDays, heard, sayQueue, keptDirty, changesCache, scratchUse, approving, tmpWarned, skippedRoles, skippedKinds } from '../engine/app/state'
+import { S, startS, timers, workers, starting, queuedWorkers, finishing, scoutRuns, checkerRuns, stopped, movedAgents, movedRefused, haltedAnywhere, boardAgents, reminded, scoutState, leadQueue, urgentLines, lineKinds, readyLines, meanwhile, notReady, checkerNotReady, adoptedCheckers, startingCheckers, openDays, heard, sayQueue, keptDirty, changesCache, scratchUse, approving, tmpWarned, skippedRoles, skippedKinds } from '../engine/app/state'
 import { resetScoutRuns } from '../engine/app/scouts'
 import { resetStarts } from '../engine/app/starts'
 import { resetContainerAgents } from '../engine/app/container-agents'
@@ -33,7 +33,7 @@ import { forgetSearchParts } from '../engine/app/search-parts'
 /** Empties the plugin's in-memory state (agents, tasks being checked, queues for the lead, timers, S): what a reload starts with. */
 export function resetPlugin() {
   // A timer left by an earlier test must not go off during this one.
-  for (const t of [...timers, S.watchdog, S.leadTimer, S.leadRetry, S.beat, S.sayTimer]) {
+  for (const t of [...timers, S.watchdog, S.leadTimer, S.leadRoutineTimer, S.leadHoldTimer, S.leadRetry, S.beat, S.sayTimer]) {
     try {
       t?.cancel()
     } catch {
@@ -69,6 +69,8 @@ export function resetPlugin() {
   movedRefused().clear()
   haltedAnywhere().clear()
   for (const q of [leadQueue, meanwhile, sayQueue]) q.length = 0
+  for (const s of [urgentLines, readyLines]) s.clear()
+  lineKinds.clear()
   for (const k of Object.keys(heard)) delete (heard as Record<string, unknown>)[k]
   Object.assign(heard, emptyHeard())
 }

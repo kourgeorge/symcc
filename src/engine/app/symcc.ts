@@ -28,7 +28,7 @@ import { fileToolHits, scheduleScouts, scoutFinished, scoutTurnEnded } from './s
 import { S, halt, toolName, heard, stopped, workers, scoutRuns, checkerRuns, isOwnAgent } from './state'
 import { load, isOn, now, startingText } from './store'
 import { findRoot } from './project-root'
-import { takeBoardUpdate } from './tell'
+import { ownerTurnStarted, takeBoardUpdate } from './tell'
 // T-968: the host attaches this to the owner's prompt (see meanwhileForPrompt)
 export { meanwhileForPrompt } from './tell'
 import { TOOLS, runTool } from './tools'
@@ -84,6 +84,7 @@ export function leadUpdate(): string | undefined {
  * symcc's own board update). It is kept, so a task added after it can point back to the request.
  */
 export function ownerTyped(text: string) {
+  if (text.trim()) ownerTurnStarted()
   if (text.trim()) heard.owner = { text: text.trim().slice(0, 2000), at: now() }
   // T-952: the owner's prompt counts as this window being active (lead.json's `active` while it drives)
   S.activeAt = Date.now()

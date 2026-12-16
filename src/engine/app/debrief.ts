@@ -117,5 +117,5 @@ async function applyDebrief(host: Host, agentId: string, d: Debrief, run: Debrie
     }
     return [Object.keys(patch).length ? patchTask(x, d.task, patch, cur.updated_at) : x, told] as [Board, string[]]
   })
-  if (late.length) tellLead(host, suggestedText(d.task, late, toolName('orgmem')))
+  if (late.length) tellLead(host, suggestedText(d.task, late, toolName('orgmem')), { kind: 'done' })
 }

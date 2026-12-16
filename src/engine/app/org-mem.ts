@@ -69,7 +69,7 @@ async function onDoneOrDropped(events: readonly { task: string; kind: string; to
     }
     return [y, out] as [Board, [string, string[]][]]
   })
-  for (const [id, lines] of told) tellLead(host, suggestedText(id, lines, toolName('orgmem')))
+  for (const [id, lines] of told) tellLead(host, suggestedText(id, lines, toolName('orgmem')), { kind: 'done' })
 }
 
 onTaskEvent(onDoneOrDropped)

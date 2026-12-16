@@ -123,6 +123,9 @@ export const startS = () => ({
   home: '',
   watchdog: null as { cancel(): void } | null,
   leadTimer: null as { cancel(): void } | null,
+  leadRoutineTimer: null as { cancel(): void } | null,
+  leadHoldTimer: null as { cancel(): void } | null,
+  ownerTurnOpen: false,
   /** a board update whose send failed waits for this timer (or the next update) to try again (see tellLead) */
   leadRetry: null as { cancel(): void } | null,
   /** the board health findings already told to the lead (their keys; see newFindings); kept per project, and saved in the data folder so a reload keeps them */
@@ -413,6 +416,8 @@ export const leadQueue: string[] = []
 export const urgentLines = new Set<string>()
 /** the lines in leadQueue told with tellLead's `kind`: 'done' (a plain finished task) or 'start' (an agent start); any other line needs a decision */
 export const lineKinds = new Map<string, 'done' | 'start'>()
+/** the lines in leadQueue whose waiting window has elapsed and may be sent */
+export const readyLines = new Set<string>()
 /** the owner's own actions since the last board update: short lines put at the top of the next one (see noteForLead) */
 export const meanwhile: string[] = []
 /** task id → spawns in a row that failed only because the plugin wasn't ready yet (see notReadyYet in host.ts) */

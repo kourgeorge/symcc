@@ -1,6 +1,6 @@
 import { cutLine } from '../core/reports'
 import { chatPostLine, damGuideCore } from '../core/dam'
-import { S, leadQueue, urgentLines, lineKinds, meanwhile } from './state'
+import { S, leadQueue, urgentLines, lineKinds, readyLines, meanwhile } from './state'
 import { newsHost, publishNews } from './lead-news'
 import type { Host } from '../host'
 
@@ -18,6 +18,10 @@ export const START_LINE_END = ' Nothing to do for it.'
 
 /** At most this many "Meanwhile" lines go in one update or prompt; the rest wait (never dropped) for the next one. */
 export const MEANWHILE_SHOWN = 10
+/** Routine lines wait this long so related updates, such as a merge and its org-mem suggestions, arrive together. */
+export const ROUTINE_LEAD_WINDOW_MS = 30_000
+/** A routine summary is never held through an owner's turn for longer than this. */
+export const OWNER_TURN_HOLD_MS = 5 * 60_000
 
 /** The "Meanwhile": block for `lines` ('' when there are none). */
 export function meanwhileText(lines: readonly string[]): string {
@@ -45,15 +49,35 @@ export function tellLead(host: Host, text: string, how?: { urgent?: boolean; kin
   if (how?.kind) lineKinds.set(text, how.kind)
   else lineKinds.delete(text)
   if (how?.urgent) urgentLines.add(text)
-  if (host.features.wakeLead !== 'now') return
   // an update that failed to send goes out with this one, in a moment, not after the retry wait
   S.leadRetry?.cancel()
   S.leadRetry = null
-  if (S.leadTimer) return
-  S.leadTimer = host.clock.after(1500, () => {
-    S.leadTimer = null
-    sendBoardUpdate(host)
-  })
+  if (isRoutine(text)) {
+    if (!S.leadRoutineTimer) {
+      let fired = false
+      const timer = host.clock.after(ROUTINE_LEAD_WINDOW_MS, () => {
+        fired = true
+        S.leadRoutineTimer = null
+        if (S.ownerTurnOpen) ensureOwnerTurnLimit(host)
+        else {
+          markReady(isRoutine)
+          if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
+        }
+      })
+      S.leadRoutineTimer = fired ? null : timer
+    }
+    if (S.ownerTurnOpen) ensureOwnerTurnLimit(host)
+  }
+  if ((!isRoutine(text) || leadQueue.some(line => readyLines.has(line))) && !S.leadTimer) {
+    let fired = false
+    const timer = host.clock.after(1500, () => {
+      fired = true
+      S.leadTimer = null
+      markReady(l => !isRoutine(l))
+      if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
+    })
+    S.leadTimer = fired ? null : timer
+  }
 }
 
 /** How long a board update whose send failed waits before it is tried again (unless a new update comes first). */
@@ -64,35 +88,78 @@ export const LEAD_RETRY_MS = 2 * 60_000
  * restarting), its lines go back to the front of the queue (still urgent if they were) and go out with the next
  * update, or after LEAD_RETRY_MS.
  */
-function sendBoardUpdate(host: Host) {
-  const all = leadQueue.splice(0)
+function isRoutine(line: string): boolean {
+  return lineKinds.has(line) && !urgentLines.has(line)
+}
+
+function markReady(pick: (line: string) => boolean) {
+  for (const line of leadQueue) if (pick(line)) readyLines.add(line)
+}
+
+function ensureOwnerTurnLimit(host: Host) {
+  if (S.leadHoldTimer || !S.ownerTurnOpen) return
+  let fired = false
+  const timer = host.clock.after(OWNER_TURN_HOLD_MS, () => {
+    fired = true
+    S.leadHoldTimer = null
+    S.ownerTurnOpen = false
+    S.leadRoutineTimer?.cancel()
+    S.leadRoutineTimer = null
+    markReady(isRoutine)
+    if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
+  })
+  S.leadHoldTimer = fired ? null : timer
+}
+
+function sendReadyBoardUpdate(host: Host) {
+  const all = leadQueue.filter(l => readyLines.has(l) && (!S.ownerTurnOpen || !isRoutine(l)))
+  if (!all.length) return
+  for (const line of all) leadQueue.splice(leadQueue.indexOf(line), 1)
   const urgentOnes = all.filter(l => urgentLines.has(l))
-  const routineOnes = all.filter(l => !urgentLines.has(l))
-  urgentLines.clear()
-  const before = meanwhile.slice(0, MEANWHILE_SHOWN)
-  let used = false
+  const ordinaryOnes = all.filter(l => !urgentLines.has(l))
+  const routineWaiting = ordinaryOnes.some(isRoutine)
+  let meanwhileUsed = false
   const sendOne = (lines: string[], urgent: boolean) => {
-    const update = buildUpdate(lines)
+    if (!lines.length) return
+    const includeMeanwhile = !S.ownerTurnOpen && !meanwhileUsed && (routineWaiting ? lines.some(isRoutine) : true)
+    const before = includeMeanwhile ? meanwhile.splice(0, MEANWHILE_SHOWN) : []
+    meanwhileUsed ||= includeMeanwhile
+    const update = buildUpdate(lines, before)
     if (!update) return
     publishNews({ urgent, text: update }, host)
-    const meanwhileBack = used ? [] : before
-    used = true
-    void (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {}, err => {
+    void (urgent ? host.lead.send(update, { urgent: true }) : host.lead.send(update)).then(() => {
+      for (const line of lines) {
+        if (leadQueue.includes(line)) continue
+        readyLines.delete(line)
+        urgentLines.delete(line)
+        lineKinds.delete(line)
+      }
+    }, err => {
       if (!S.enabledNow) return
       // the lines go back to the front; only the urgent ones stay urgent
       leadQueue.unshift(...lines)
-      if (urgent) for (const l of lines) urgentLines.add(l)
-      meanwhile.unshift(...meanwhileBack)
+      if (before.length) meanwhile.unshift(...before)
       host.ui.log(`${S.N.name}: a board update didn't reach the lead (${(err as Error)?.message ?? err}); it goes with the next one`, { to: 'debug' })
-      if (S.leadTimer || S.leadRetry) return
+      if (S.leadTimer || S.leadRoutineTimer || S.leadRetry) return
       S.leadRetry = host.clock.after(LEAD_RETRY_MS, () => {
         S.leadRetry = null
-        sendBoardUpdate(host)
+        sendReadyBoardUpdate(host)
       })
     })
   }
   sendOne(urgentOnes, true)
-  sendOne(routineOnes, false)
+  sendOne(ordinaryOnes, false)
+}
+
+/** The owner's turn ended: release any held routine lines together as one summary. */
+export function leadTurnEnded(host: Host) {
+  S.ownerTurnOpen = false
+  S.leadHoldTimer?.cancel()
+  S.leadHoldTimer = null
+  S.leadRoutineTimer?.cancel()
+  S.leadRoutineTimer = null
+  markReady(isRoutine)
+  if (host.features.wakeLead === 'now') sendReadyBoardUpdate(host)
 }
 
 /**
@@ -100,18 +167,25 @@ function sendBoardUpdate(host: Host) {
  * undefined when nothing waits (only "Meanwhile" lines don't make one) or the plugin is disabled.
  */
 export function takeBoardUpdate(): string | undefined {
-  urgentLines.clear()
-  const update = buildUpdate(leadQueue.splice(0))
-  lineKinds.clear()
+  const lines = leadQueue.filter(l => !isRoutine(l) || (!S.ownerTurnOpen && readyLines.has(l)))
+  if (!lines.length) return undefined
+  for (const line of lines) leadQueue.splice(leadQueue.indexOf(line), 1)
+  const before = !S.ownerTurnOpen ? meanwhile.splice(0, MEANWHILE_SHOWN) : []
+  const update = buildUpdate(lines, before)
+  for (const line of lines) {
+    readyLines.delete(line)
+    urgentLines.delete(line)
+    lineKinds.delete(line)
+  }
   if (update) publishNews({ urgent: false, text: update })
   return update
 }
 
 /** One update text from `lines` (with the waiting "Meanwhile": lines at its top); undefined when there are none or the plugin is disabled. */
-function buildUpdate(lines: string[]): string | undefined {
+function buildUpdate(lines: string[], meanwhileLines: string[]): string | undefined {
   const body = lines.join('\n\n')
   if (!body || !S.enabledNow) return undefined
-  const before = meanwhileText(meanwhile.splice(0, MEANWHILE_SHOWN))
+  const before = meanwhileText(meanwhileLines)
   const kinds = lines.map(l => lineKinds.get(l))
   // only news: every line is a finished task or an agent start (a start line with "Meanwhile" lines above it is not)
   const quiet = kinds.every(k => k === 'done' || k === 'start') && (!before || !kinds.includes('start'))
@@ -136,6 +210,11 @@ export const brief = (text: string) => cutLine(text, 200)
 export function noteForLead(text: string) {
   if (!S.enabledNow) return
   meanwhile.push(text.trim())
+}
+
+/** Marks the start of an owner's prompt so routine board updates wait until the lead's turn ends. */
+export function ownerTurnStarted() {
+  S.ownerTurnOpen = true
 }
 
 /**
