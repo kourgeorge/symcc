@@ -396,20 +396,20 @@ const NEWS: Record<string, { icon: string; word: string }> = {
   stopped: { icon: 'debug-stop', word: 'stopped' },
 }
 
-const REPORT_RESULT_META: Record<PanelReportResult, { icon: string; label: string; title: string }> = {
-  done: { icon: 'pass', label: 'done', title: 'Worker reported: done' },
-  partial: { icon: 'warning', label: 'partial', title: 'Worker reported: partial' },
-  blocked: { icon: 'error', label: 'blocked', title: 'Worker reported: blocked' },
-}
+const REPORT_RESULT_ICON: Record<PanelReportResult, string> = { done: 'pass', partial: 'warning', blocked: 'error' }
 
-/** Compact, theme-native badge for a worker's informational report_result (`done` / `partial` / `blocked`). */
+/**
+ * Compact, theme-native badge for a worker's informational report_result (`done` / `partial` / `blocked`).
+ * It is what the worker said, never the task's status: the label always names it as a report
+ * ("reported done" in a row, "Worker reported: done" in full), so a running task never looks done.
+ */
 export function ReportResultBadge({ result, compact = false }: { result?: PanelReportResult; compact?: boolean }) {
   if (!result) return null
-  const m = REPORT_RESULT_META[result]
+  const title = `Worker reported: ${result}`
   return (
-    <span className={`result-pill result-${result}${compact ? ' compact' : ''}`} title={m.title} aria-label={m.title} data-report-result={result}>
-      <Icon name={m.icon} />
-      <span className="result-pill-label">{m.label}</span>
+    <span className={`result-pill result-${result}${compact ? ' compact' : ''}`} title={title} aria-label={title} data-report-result={result}>
+      <Icon name={REPORT_RESULT_ICON[result]} />
+      <span className="result-pill-label">{compact ? `reported ${result}` : title}</span>
     </span>
   )
 }

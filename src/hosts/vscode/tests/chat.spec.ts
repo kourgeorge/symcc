@@ -1768,7 +1768,11 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
       expect(badgeHtml).toContain(`result-${r}`)
       expect(badgeHtml).toContain(EXPECTED_ICON[r])
       expect(badgeHtml).toContain(`aria-label="Worker reported: ${r}"`)
-      expect(badgeHtml).toContain(`>${r}<`)
+      expect(badgeHtml).toContain(`>Worker reported: ${r}<`)
+      expect(badgeHtml).not.toContain(`>${r}<`)
+      const compactHtml = renderToHtml(ReportResultBadge({ result: r, compact: true }))
+      expect(compactHtml).toContain(`>reported ${r}<`)
+      expect(compactHtml).not.toContain(`>${r}<`)
 
       const newsHtml = renderToHtml(
         NewsLine({ n: { key: `T-1:0:done`, atMs: 1, task: 'T-1', title: 'Update API', tone: 'good', kind: 'done', text: 'ready for review', reportResult: r } }),
@@ -1852,6 +1856,35 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
     expect(plainNeedHtml).not.toContain('data-report-result')
     const plainLaneHtml = renderToHtml(LaneRow({ lane: mkLane('L-plain', true), onSay: () => undefined, onTask: () => undefined }))
     expect(plainLaneHtml).not.toContain('data-report-result')
+  })
+
+  test('a running task whose worker reported done shows its real status, never a bare done, on Board, Now and sidebar', async () => {
+    const { pages, sidebar } = await loadViews()
+    const { TaskRow, LaneRow } = pages
+    const running = mkTask('T-9', 'done', { status: 'doing', word: 'working', needsYou: false, done: undefined, actions: [] })
+    const rowHtml = renderToHtml(TaskRow({ task: running, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
+    expect(rowHtml).toContain('is-doing')
+    expect(rowHtml).toContain('<span class="row-end">working</span>')
+    expect(rowHtml).toContain('>reported done<')
+    expect(rowHtml).not.toContain('>done<')
+    const openHtml = renderToHtml(TaskRow({ task: running, steps: {}, focus: { id: 'T-9' }, onSay: () => undefined, onTask: () => undefined }))
+    expect(openHtml).toContain('>Worker reported: done<')
+    expect(openHtml).not.toContain('<span class="result-pill-label">done<')
+    expect(openHtml).toContain('<span class="row-end">working</span>')
+
+    const laneHtml = renderToHtml(LaneRow({ lane: mkLane('T-9', true, 'done'), onSay: () => undefined, onTask: () => undefined }))
+    expect(laneHtml).toContain('>reported done<')
+    expect(laneHtml).not.toContain('>done<')
+    const sideHtml = renderToHtml(sidebar.Running({ view: mkView([], [], [mkLane('T-9', true, 'done')]) }))
+    expect(sideHtml).toContain('>reported done<')
+    expect(sideHtml).not.toContain('>done<')
+
+    // A task that is really done still shows its own status word
+    const finished = mkTask('T-10', 'done', { status: 'done', word: 'done', needsYou: false, actions: [] })
+    const doneHtml = renderToHtml(TaskRow({ task: finished, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
+    expect(doneHtml).toContain('is-done')
+    expect(doneHtml).toContain('<span class="row-end">done</span>')
+    expect(doneHtml).toContain('>reported done<')
   })
 
   test('Sidebar Needs and Running rows surface compact reportResult badges and accessible labels', async () => {
