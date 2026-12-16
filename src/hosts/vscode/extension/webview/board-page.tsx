@@ -47,13 +47,30 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
       </div>
       {!tasks.length && <p className="empty">{f ? `No task matches “${filter}”.` : ALL_CLEAR.join(' ')}</p>}
       {GROUPS.map(g => {
-        const xs = tasks.filter(g.has)
+        const xs = (g.key === 'done' ? (view.doneToday ?? tasks.filter(t => t.status === 'done')) : tasks.filter(g.has)).filter(t => !f || matchesTaskFilter(t, f))
         if (!xs.length) return null
         const hasFocus = xs.some(t => t.id === focus?.id)
         const open = g.open || !!f || hasFocus
         return (
           <Collapsible key={hasFocus ? `${g.key}-focus-${focus?.seq ?? 0}` : `${g.key}-${open}`} heading={g.title} open={open} className={`view is-${g.key}`}>
             <Badge slot="decorations" variant={g.key === 'needs' ? 'activity-bar-counter' : 'counter'}>
+              {xs.length}
+            </Badge>
+            <ul className="rows">
+              {xs.map(t => (
+                <TaskRow key={t.id} task={t} tasks={view.tasks} lane={view.lanes.find(l => l.id === t.id)} news={view.news} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
+              ))}
+            </ul>
+          </Collapsible>
+        )
+      })}
+      {(view.doneDays ?? []).map(day => {
+        const xs = day.tasks.filter(t => !f || matchesTaskFilter(t, f))
+        if (!xs.length) return null
+        const hasFocus = xs.some(t => t.id === focus?.id)
+        return (
+          <Collapsible key={`done-${day.day}`} heading={`Done ${day.label}`} open={!!f || hasFocus} className="view is-done-day">
+            <Badge slot="decorations" variant="counter">
               {xs.length}
             </Badge>
             <ul className="rows">

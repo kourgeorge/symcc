@@ -116,10 +116,10 @@ export async function changesOf(host: Host, v: SymccView, opened = ''): Promise<
       continue
     }
     if (t.status !== 'review' || isAnswered(t as BoardTask)) continue
-    out[t.id] = await changedFiles(host, intoOf(t), t).then(
-      files => ({ files, error: '' }),
-      (err: Error) => ({ files: [], error: err?.message ?? String(err) }),
-    )
+    reads.push(changedFiles(host, intoOf(t), t).then(
+      files => { out[t.id] = { files, error: '' } },
+      (err: Error) => { out[t.id] = { files: [], error: err?.message ?? String(err) } },
+    ))
   }
   await Promise.all(reads)
   return out

@@ -341,17 +341,45 @@ export const mergeLineStaleMs = (testMinutes: number) => 2 * testMinutes * 60_00
 /** `repo` is the task's repo (T-1181): each repo has its own line inside the file; none is the line of a board that is its own repo. */
 export type LineEntry = { task: string; key: string; session: string; joined: string; at: number; repo?: string }
 export const mergeLineText = (line: readonly LineEntry[]) => JSON.stringify({ line }, null, 2) + '\n'
-/** The entries of merge line file text `text`, oldest first; entries that are not one are skipped, a file that can't be read is an empty line. */
+/** The entries of merge line file text `text`, oldest first; malformed data is skipped for callers that need tolerant display/compatibility. */
 export function parseMergeLine(text: string | null): LineEntry[] {
-  let raw: unknown
-  try {
-    raw = (JSON.parse(text ?? '') as { line?: unknown })?.line
-  } catch {
+  if (text === null) return []
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { return [] }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { line?: unknown }).line)) {
     return []
   }
-  if (!Array.isArray(raw)) return []
+  const raw = (parsed as { line: unknown[] }).line
   const str = (v: unknown) => typeof v === 'string' && v.length > 0
-  return raw.filter((e): e is LineEntry => !!e && typeof e === 'object' && str(e.task) && str(e.key) && typeof e.session === 'string' && typeof e.joined === 'string' && typeof e.at === 'number' && Number.isFinite(e.at))
+  return raw.filter((e): e is LineEntry => !!e && typeof e === 'object'
+    && str((e as Partial<LineEntry>).task)
+    && str((e as Partial<LineEntry>).key)
+    && str((e as Partial<LineEntry>).session)
+    && str((e as Partial<LineEntry>).joined)
+    && typeof (e as Partial<LineEntry>).at === 'number'
+    && Number.isFinite((e as Partial<LineEntry>).at)
+    && ((e as Partial<LineEntry>).repo === undefined || typeof (e as Partial<LineEntry>).repo === 'string'))
+}
+
+/** Strict queue parsing: malformed JSON or any invalid root/entry shape is rejected. */
+export function parseMergeLineStrict(text: string): LineEntry[] {
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { throw new Error('invalid merge-line.json: invalid JSON') }
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { line?: unknown }).line)) {
+    throw new Error('invalid merge-line.json: queue shape is invalid')
+  }
+  const raw = (parsed as { line: unknown[] }).line
+  const str = (v: unknown) => typeof v === 'string' && v.length > 0
+  const valid = raw.every(e => !!e && typeof e === 'object'
+    && str((e as Partial<LineEntry>).task)
+    && str((e as Partial<LineEntry>).key)
+    && str((e as Partial<LineEntry>).session)
+    && str((e as Partial<LineEntry>).joined)
+    && typeof (e as Partial<LineEntry>).at === 'number'
+    && Number.isFinite((e as Partial<LineEntry>).at)
+    && ((e as Partial<LineEntry>).repo === undefined || typeof (e as Partial<LineEntry>).repo === 'string'))
+  if (!valid) throw new Error('invalid merge-line.json: queue entry shape is invalid')
+  return raw as LineEntry[]
 }
 /** Whether line entry `e` is older (or dated further ahead) than `maxAgeMs`. */
 export const lineEntryStale = (e: Pick<LineEntry, 'at'>, nowMs: number, maxAgeMs: number) => nowMs - e.at > maxAgeMs || e.at - nowMs > maxAgeMs

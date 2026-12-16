@@ -164,7 +164,7 @@ test("each agent's session has the guard bound to its own id and folder; its she
 test("an agent's tools are bound to its id: a worker's ask_owner is its own, a scout gets board, stats and scouts only", async () => {
   const { host } = world()
   const w = agents(host, { ready: () => true })
-  await w.a.spawn({ kind: 'scout', prompt: 'look', name: 'board-review', description: 'a scout', model: 'inherit' })
+  await w.a.spawn({ kind: 'scout', prompt: 'look', name: 'board-review', description: 'a scout' })
   const o = w.clients[0]!.created[0]!
   expect(o.workingDirectory).toBe(ROOT)
   expect('model' in o).toBe(false)
@@ -293,8 +293,7 @@ test('a session that fails to start stops its client; an agent symcc never recor
 
 test('model names: none picks Copilot\'s own (COPILOT_MODEL with BYOK); a mapped name is its BYOK id; any other passes', () => {
   expect(copilotModel(undefined)).toBe(undefined)
-  expect(copilotModel('inherit')).toBe(undefined)
-  expect(copilotModel('default')).toBe(undefined)
+  expect(copilotModel(' ')).toBe(undefined)
   expect(copilotModel('gpt-5.3-codex')).toBe('gpt-5.3-codex')
   expect(copilotModel('sonnet', parseModels(ENV[MODELS_ENV]))).toBe('litellm-sonnet')
   expect(copilotModel('haiku', parseModels(ENV[MODELS_ENV]))).toBe('litellm-haiku')
@@ -328,7 +327,7 @@ test('model list (T-1731): a SYMCC_COPILOT_MODELS mapping wins over the list; no
   expect(w.clients[0]!.created[0]!.model).toBe('litellm-sonnet')
   await w.a.spawn({ ...WORKER, model: undefined })
   expect('model' in w.clients[1]!.created[0]!).toBe(false)
-  await w.a.spawn({ ...WORKER, model: 'inherit' })
+  await w.a.spawn({ ...WORKER, model: ' ' })
   expect('model' in w.clients[2]!.created[0]!).toBe(false)
   expect(w.clients.reduce((n, c) => n + c.listed, 0)).toBe(0)
   workers.clear()
