@@ -39,6 +39,9 @@ before the task joins; there is no second trip through the line after it.
   runs the turn, and leaves however the turn ends. `checkAndMerge` runs its whole turn
   (`upToDateTestMove`: catch-up, tests, move) through it.
 - Changes to the file are made under the board lock, so two sessions never lose each other's change.
+- A missing `merge-line.json` is an empty line. Unreadable data, invalid JSON, and invalid queue
+  shapes are fail-closed: they block the merge turn and are never cleared or overwritten. The error
+  stays visible until the file is repaired (or the missing/unreadable condition is resolved).
 - Tasks of one copy wake each other when one leaves (no polling); a task with another session's task
   in front looks again every 2 seconds (`MERGE_LINE_POLL_MS`).
 - Stale rule (like tests.lock's): an entry of another copy is cleared when it is older than twice

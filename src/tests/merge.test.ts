@@ -8194,14 +8194,66 @@ test('a fresh merge line entry whose task is no longer being checked is stale: c
   expect(w.files.has(LINE)).toBe(false)
 })
 
-test('a merge line file that is not JSON counts as an empty line: the task goes at once and the file is gone afterwards', async () => {
+test('a corrupt merge line blocks the merge and is left unchanged', async () => {
   S.me = 'me'
   const w = world()
   const [t1] = await twoChecking(w)
   w.put(LINE, '{not json')
-  expect(await inMergeLine(w.$, 'T-1', async () => 'ran', { t: t1 })).toBe('ran')
+  let ran = false
+  await expect(inMergeLine(w.$, 'T-1', async () => (ran = true, 'ran'), { t: t1 })).rejects.toThrow(/merge queue/i)
+  expect(ran).toBe(false)
   expect(w.sleeps).toEqual([])
-  expect(w.files.has(LINE)).toBe(false)
+  expect(w.files.get(LINE)).toBe('{not json')
+})
+
+test('an unreadable merge line blocks the merge and is left unchanged', async () => {
+  S.me = 'me'
+  const w = world()
+  const [t1] = await twoChecking(w)
+  const original = mergeLineText([lineEntry('T-2')])
+  w.put(LINE, original)
+  const fs = (w.$ as unknown as { fs: { read: (p: string) => Promise<string> } }).fs
+  const read = fs.read
+  fs.read = async p => {
+    if (p === LINE) throw new Error('EACCES')
+    return read(p)
+  }
+  let ran = false
+  await expect(inMergeLine(w.$, 'T-1', async () => (ran = true, 'ran'), { t: t1 })).rejects.toThrow(/merge queue/i)
+  expect(ran).toBe(false)
+  expect(w.files.get(LINE)).toBe(original)
+})
+
+test('an invalid merge line shape blocks the merge and is left unchanged', async () => {
+  S.me = 'me'
+  const w = world()
+  const [t1] = await twoChecking(w)
+  w.put(LINE, '{"line":[{"task":"T-2","key":3}]}')
+  let ran = false
+  await expect(inMergeLine(w.$, 'T-1', async () => (ran = true, 'ran'), { t: t1 })).rejects.toThrow(/merge queue/i)
+  expect(ran).toBe(false)
+  expect(w.files.get(LINE)).toBe('{"line":[{"task":"T-2","key":3}]}')
+})
+
+test('corrupting the merge line during an active turn blocks a second session until the queue is repaired', async () => {
+  S.me = 'me'
+  const w = world()
+  const [t1, t2] = await twoChecking(w)
+  let open = () => {}
+  const gate = new Promise<void>(r => (open = r))
+  let started = false
+  const first = inMergeLine(w.$, 'T-1', async () => (started = true, await gate, 'first'), { t: t1 })
+  await turns(w, () => started)
+  w.put(LINE, '{corrupt while active')
+
+  let ranSecond = false
+  await expect(inMergeLine(w.$, 'T-2', async () => (ranSecond = true, 'second'), { t: t2 })).rejects.toThrow(/merge queue/i)
+  expect(ranSecond).toBe(false)
+  expect(w.files.get(LINE)).toBe('{corrupt while active')
+
+  open()
+  await expect(first).resolves.toBe('first')
+  expect(w.files.get(LINE)).toBe('{corrupt while active')
 })
 
 test('when the merge line file cannot be written, this copy\'s tasks still take turns in the order they joined', async () => {
