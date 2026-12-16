@@ -243,6 +243,8 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/core/logo`**: `isDoubleClick`, `LOGO_FRAME_MS`, `type LogoFrame`, `singFrames`
 
+**`src/engine/core/model-pick`**: `type ModelPick`, `type ModelRef`, `pickModel`
+
 **`src/engine/core/org-mem`**: `ORG_MEM_EMPTY`, `ORG_MEM_MAX_LINES`, `ORG_MEM_SUBTITLE`, `ORG_MEM_TITLE`, `orgMemAbout`, `orgMemDeleteAsk`, `orgMemFile`, `orgMemFind`, `orgMemKeys`, `type OrgMemNote`, `orgMemNoteHead`, `orgMemNoteKey`, `orgMemOfTopic`, `orgMemPageCount`, `orgMemPageTitle`, `orgMemTopicCounts`, `orgMemTopicEmpty`
 
 **`src/engine/core/origin`**: `ORIGIN_MARK`
