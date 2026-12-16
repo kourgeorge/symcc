@@ -53,7 +53,8 @@ export function parseModels(text: string | undefined): Record<string, string> {
 }
 
 /**
- * The Copilot model for `name` (a role's or scout's `model:`): none (or "inherit", "default") is none, so Copilot
+ * The Copilot model for `name` (a role's or scout's `model:`, which the engine sends as none for "inherit" or
+ * "default", T-1758): none is none, so Copilot
  * picks (its own choice, or COPILOT_MODEL with the owner's own provider); a name in `models` is its id there (a BYOK
  * model's id, say); any other goes through the engine's pickModel with the account's models (`list`), so "sonnet"
  * lands on a listed Sonnet and an unlisted name on the first listed model (`why` says so). With no list it is passed on
@@ -61,7 +62,7 @@ export function parseModels(text: string | undefined): Record<string, string> {
  */
 export function copilotModelPick(name: string | undefined, models: Readonly<Record<string, string>> = {}, list?: readonly CpModelInfo[]): { model?: string; why?: string } {
   const m = (name ?? '').trim()
-  if (!m || m === 'inherit' || m === 'default') return {}
+  if (!m) return {}
   if (models[m]) return { model: models[m] }
   const usable = list?.filter(x => !x.policy?.state || x.policy.state === 'enabled')
   const pick = pickModel(m, usable?.length ? usable.map(x => ({ id: x.id })) : undefined)
@@ -223,7 +224,7 @@ export function copilotAgents(o: CopilotAgentsOptions): CopilotAgents {
       let id: string | undefined
       const symccTools = copilotAgentTools(host, a.kind, () => id)
       const wanted = (a.model ?? '').trim()
-      const needList = !!wanted && wanted !== 'inherit' && wanted !== 'default' && !models[wanted]
+      const needList = !!wanted && !models[wanted]
       const { model, why } = copilotModelPick(a.model, models, needList ? await accountModels(client) : undefined)
       if (why) log(`${a.kind} ${a.name}: ${why}`)
       let session: CpChildSession

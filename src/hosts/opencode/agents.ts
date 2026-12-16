@@ -25,17 +25,14 @@ export const CLAUDE_AGENT = 'claude-agent'
 /** Claude's model families, as the Claude Agent provider names its models. */
 const CLAUDE_FAMILIES = ['opus', 'sonnet', 'haiku', 'fable']
 
-/** Whether a role's or scout's `model:` names no model: none, "inherit" or "default" (any case). */
-export function namesNoModel(name: string | undefined): boolean {
-  const m = (name ?? '').trim()
-  return !m || /^(?:inherit|default)$/i.test(m)
-}
+/** Whether a role's or scout's `model:` names no model (the engine sends none for "inherit" or "default", T-1758). */
+const namesNoModel = (name: string | undefined): boolean => !(name ?? '').trim()
 
 /**
  * The OpenCode model for `name` (a role's or scout's `model:`), for an agent of kind `kind` (R8): "provider/model"
  * as it is (e.g. "openai/gpt-5", "claude-agent/opus"); a Claude name as Claude Code says it ("sonnet",
  * "claude-opus-4-5", "opus[1m]") becomes that family on the Claude Agent provider; any other bare name is taken as a
- * Claude Agent model id. None (or "inherit", "default"): the lead's current model `lead` when known (T-504), else
+ * Claude Agent model id. None: the lead's current model `lead` when known (T-504), else
  * DEFAULT_MODELS for the kind.
  */
 export function opencodeModel(name: string | undefined, kind: HostAgentKind, lead?: OcModelRef): OcModelRef {

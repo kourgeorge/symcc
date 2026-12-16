@@ -26,10 +26,19 @@ export const modelVersion = (id: string, family: string): [number, number] => {
 const isPreview = (id: string): boolean => /(?:^|[^a-z])(?:preview|beta)(?:[^a-z]|$)/.test(id.toLowerCase())
 const byLabel = (a: ModelRef, b: ModelRef): number => label(a) < label(b) ? -1 : label(a) > label(b) ? 1 : 0
 
-export const pickModel = (name: string | undefined, list: readonly ModelRef[] | undefined, lead?: ModelRef): ModelPick => {
+/**
+ * T-1758: the model a role's or scout's `model:` names: the trimmed name, or undefined for none, "inherit" or
+ * "default" (any case). The engine starts agents with this, so a client never sees "inherit" or "default".
+ */
+export const namedModel = (name: string | undefined): string | undefined => {
   const n = (name ?? '').trim()
+  return !n || /^(?:inherit|default)$/i.test(n) ? undefined : n
+}
+
+export const pickModel = (name: string | undefined, list: readonly ModelRef[] | undefined, lead?: ModelRef): ModelPick => {
+  const n = namedModel(name)
   // 1. no name, inherit or default: the lead's model, else none (the client's default applies)
-  if (!n || /^(?:inherit|default)$/i.test(n)) return lead ? { model: { ...lead } } : {}
+  if (!n) return lead ? { model: { ...lead } } : {}
   // 2. no list: the name as written
   if (!list) return { model: { id: n } }
   // 3. exact match
