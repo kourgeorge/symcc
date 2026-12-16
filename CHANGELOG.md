@@ -4,15 +4,32 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.13 (2026-12-16)
+
+Breaking (small): the MCP server's `--claude` and `--model` options moved to `symcc serve` (see Fixed below). The board's data shape stays 4: the new `driver_requests` list in `board.json` is optional, and nothing is migrated.
+
+### Added
+- One shared rule turns a role's or scout's `model:` name into a model the client really has, in every client (Claude Code, Copilot, OpenCode, Cursor/VS Code, `symcc serve`). In OpenCode a short name like "sonnet" now lands on a model this OpenCode can use instead of failing with "Model unavailable", and Copilot gets a real Copilot model. `model: inherit` or `default`, in any letter case, means "no model named" everywhere, so the client falls back to its usual model. The guide explains how the name is picked in each client.
+- VS Code: the Now page's work pane can be resized by dragging the divider (or with the arrow keys).
+
+### Changed
+- Routine board updates (a finished task, a start, org-mem suggestions) no longer each become a lead turn while your turn with the lead is open: they are held and sent as one summary when the lead's turn ends. OpenCode, Claude Code and Cursor/VS Code all tell the engine when the lead's turn ends.
+- VS Code: the board view is named Tasks; every dropped task shows, older done tasks show in one folded group per day, and the backlog lists newest first, as Claude Code's board does.
+- OpenCode: the strip above the prompt always shows "▸ board", so you can tell clicking it opens the board.
+- Review pages in OpenCode and VS Code read the tasks' diffs in parallel, so they draw faster when several tasks wait for review.
+- The website lives in one `website/` folder that reads from the code, never the reverse.
+- The source moved into one folder, `src/`: `engine/`, `hosts/`, `kinds/`, `prompts/`, `roles/`, `types/` and `tests/` are now under `src/`. The folders a program loads from the root (`.claude-plugin/`, `hooks/`, `opencode/`, `copilot/`, `editor/`) stay there, so nothing changes for you and no extension update is needed. Test commands are now `sh src/tests/<name>.sh` and `sh scripts/test-files.sh src/tests/<file>`.
+
 ### Fixed
+- A corrupt merge queue (`merge-line.json` that can't be read or has the wrong shape) blocks the merge and leaves the file as it is, instead of being read as empty, so two merges can never run at once.
+- Run now after pausing the board in the same window is no longer stopped by the next pump.
+- With Codex (the MCP server) as the lead, change, reject and merged are refused while `symcc serve` checks or merges the task ("try again in a moment"), as they are locally. A note for a running worker and "Stop" to a "more time?" question reach serve's worker instead of restarting the task.
+- The Node CLI gives the container runner the project's full path instead of the raw `--root` text, so container cleanup and the mount guard work with `--root .`.
 - With Codex (the MCP server) as the lead, pause, drop, ask, a restarting change and a paused board (or a disabled symcc) now stop the work running in `symcc serve`: serve lines its own workers and checks up with the board every 2 seconds and stops any whose task changed. Before, the answer said "its worker was stopped" while serve's worker ran on, and a drop could remove the folder in the middle of a merge. A drop from the MCP server no longer removes the folder; serve does, after it stops the task's agents.
 - With Codex (the MCP server) as the lead, a move to tests or check is handed whole to `symcc serve`, and changes nothing when serve isn't running. Before, a move to tests changed the task (and lost its failed state) before saying nothing ran, and a move to check ran a checker inside the MCP process.
 - With Codex (the MCP server) as the lead, approve, Merge now, the stage move to tests, run now and a scout run are handed to `symcc serve` and answer at once ("T-5: approve sent to symcc serve; see news"); serve runs them and the outcome comes as news. Before, a merge ran inside the MCP process, which Codex closes at the end of its turn, and run now and scout run always refused.
 - The MCP server no longer accepts `--claude` and `--model` (a follow-only session never starts a worker, so they did nothing); give them to `symcc serve`. The Codex guide now says so, and says serve runs agents in containers when the board's container setting has an image.
 - `symcc serve` starts work within about 2 seconds of a board change made by another process (the MCP server, so Codex), instead of waiting up to 30 seconds for the lead heartbeat.
-
-### Changed
-- The source moved into one folder, `src/`: `engine/`, `hosts/`, `kinds/`, `prompts/`, `roles/`, `types/` and `tests/` are now under `src/`. The folders a program loads from the root (`.claude-plugin/`, `hooks/`, `opencode/`, `copilot/`, `editor/`) stay there, so nothing changes for you and no extension update is needed. Test commands are now `sh src/tests/<name>.sh` and `sh scripts/test-files.sh src/tests/<file>`.
 
 ## 0.7.12 (2026-12-15)
 

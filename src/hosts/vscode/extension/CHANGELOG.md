@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.7.13
+
+- Carries symcc 0.7.13 (see symcc's CHANGELOG).
+- **Tasks view**: the board view in the side bar is named Tasks.
+- **Same lists as Claude Code**: every dropped task shows, older done tasks show in one folded group per day, and
+  the backlog lists newest first.
+- **Resizable Now pane**: drag the divider (or use the arrow keys) to resize the Now page's work pane.
+- **Held board updates**: routine board updates wait while your turn with the lead is open and come as one when the
+  lead's turn ends.
+- **Model names**: a role's `model:` goes to a model Cursor really has, by the same rule as every client.
+- **Faster review**: the review page reads the tasks' diffs in parallel.
+
 ## 0.7.12
 
 - Carries symcc 0.7.12 (see symcc's CHANGELOG).
