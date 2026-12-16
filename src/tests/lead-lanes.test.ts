@@ -1,7 +1,7 @@
 import { expect } from 'claude-code/testing'
 import { leadTurnEnded } from '../engine/engine'
 import { ownerTyped, sessionEnd } from '../engine/app/symcc'
-import { noteForLead, tellLead, ROUTINE_LEAD_WINDOW_MS, OWNER_TURN_HOLD_MS } from '../engine/app/tell'
+import { noteForLead, tellLead, ROUTINE_LEAD_WINDOW_MS, OWNER_TURN_HOLD_MS, LEAD_RETRY_MS } from '../engine/app/tell'
 import { fakeHost } from './fake-host'
 import { test } from './reset'
 
@@ -133,6 +133,34 @@ test('the session end lets every held line go at once, so a host that exits righ
   expect(w.sent[0]!.text).toContain('Suggested for org-mem: T-1')
   await w.advance(OWNER_TURN_HOLD_MS)
   expect(w.sent).toHaveLength(1)
+})
+
+test('an urgent update whose send fails during the owner turn is retried at two minutes, as before', async () => {
+  let fails = 1
+  const w = world()
+  const send = w.host.lead.send
+  w.host.lead.send = async (text, how) => {
+    if (fails-- > 0) throw new Error('busy')
+    return send(text, how)
+  }
+  ownerTyped('hi')
+  tellLead(w.host, 'T-1 merged.', { kind: 'done' })
+  tellLead(w.host, 'T-2 needs you.', { urgent: true })
+  await w.advance(1500)
+  expect(w.sent).toEqual([])
+  await w.advance(LEAD_RETRY_MS - 1)
+  expect(w.sent).toEqual([])
+  await w.advance(1)
+  expect(w.sent).toHaveLength(1)
+  expect(w.sent[0]!.urgent).toBe(true)
+  expect(w.sent[0]!.text).toContain('T-2 needs you.')
+  expect(w.sent[0]!.text).not.toContain('T-1 merged.')
+  leadTurnEnded(w.host)
+  await w.advance(0)
+  expect(w.sent).toHaveLength(2)
+  expect(w.sent[1]!.text).toContain('T-1 merged.')
+  const joined = w.sent.map(s => s.text).join('\n')
+  for (const line of ['T-1 merged.', 'T-2 needs you.']) expect(joined.split(line).length - 1).toBe(1)
 })
 
 test('a lead turn end with no owner turn open does not cut a routine line\'s window short', async () => {

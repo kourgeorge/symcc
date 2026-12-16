@@ -146,7 +146,8 @@ function sendReadyBoardUpdate(host: Host) {
       leadQueue.unshift(...lines)
       if (before.length) meanwhile.unshift(...before)
       host.ui.log(`${S.N.name}: a board update didn't reach the lead (${(err as Error)?.message ?? err}); it goes with the next one`, { to: 'debug' })
-      if (ending || S.leadTimer || S.leadRoutineTimer || S.leadRetry) return
+      // the routine window or an owner's turn never delays this retry: a failed urgent update is tried again as before
+      if (ending || S.leadTimer || S.leadRetry) return
       S.leadRetry = host.clock.after(LEAD_RETRY_MS, () => {
         S.leadRetry = null
         sendReadyBoardUpdate(host)
