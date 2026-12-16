@@ -2,15 +2,15 @@
 // The follow-only session does its normal checks, then writes a DriverRequest on the board (sendToDriver) and answers at
 // once; the driver (`symcc serve`) takes each request off the board on its next pump (takeDriverRequests), runs it as a
 // local call would, and tells the lead the outcome through the usual lead news.
-import { type Board, type BoardTask, type DriverRequest, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf, stoppedEntry, withTimeline } from '../board'
+import { type Board, type BoardTask, type DriverRequest, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf } from '../board'
 import { type Host } from '../host'
 import { S, workers, queuedWorkers, finishing, approving, scoutRuns, onHere } from './state'
-import { haltWorkers, haltScouts, stopTask } from './board-mode'
+import { haltWorkers, haltScouts, backToTodo } from './board-mode'
 import { haltChecker } from './checker'
 import { stopAsked } from './limits'
 import { removeWorktree, worktreeDir } from './worktree'
 import { stopChecks } from './workers'
-import { change, load, now } from './store'
+import { change, load } from './store'
 import { readLeadText } from './lead'
 import { tellLead } from './tell'
 import { approve, mergeWaiting } from './approve'
@@ -101,12 +101,7 @@ export async function reconcileOwn(host: Host, b: Board): Promise<void> {
   if (!workers.size && !queuedWorkers.size && !finishing.size && !approving.size && !scoutRuns.size) return
   if (justPaused || !onHere(b)) {
     const why = justPaused ? 'the board was paused' : `${S.N.name} was disabled`
-    await haltWorkers(host, why, undefined, async (w, queued) => {
-      await change(host, x0 => stopTask(x0, w.task, queued, why, x => {
-        const cur = queued ? undefined : find(x, w.task)
-        return { status: 'todo', note: `stopped: ${why}; continues when work runs again`, ...(cur ? { timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, why)) } : {}) }
-      }))
-    })
+    await haltWorkers(host, why, undefined, backToTodo(host, why, `stopped: ${why}; continues when work runs again`))
     await haltScouts(host, why)
     for (const id of (await stopChecks(host, why, false)).back) await haltChecker(host, id, why)
     return
