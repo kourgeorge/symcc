@@ -100,9 +100,14 @@ export type CpChildSession = {
   disconnect: () => Promise<void>
 }
 
+/** A model the account can use (ModelInfo, the parts read): a model whose `policy.state` isn't "enabled" can't be used. */
+export type CpModelInfo = { id: string; name?: string; policy?: { state?: string } }
+
 /** A CopilotClient (the parts used). */
 export type CpClient = {
   createSession: (options: CpCreateSession) => Promise<CpChildSession>
+  /** the models the account has (a models.list request; starts the client's copilot process if it isn't yet) */
+  listModels: () => Promise<CpModelInfo[]>
   /** ends its copilot process; answers the errors it met */
   stop: () => Promise<unknown>
 }

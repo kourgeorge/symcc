@@ -679,16 +679,17 @@ test("T-1726: with no claude-agent provider, a bare Claude name or a default run
   try {
     // no claude-agent: the family's model on litellm-int; haiku has none, so (no lead) the first model; the list is asked once
     const a = await run(async () => ({ data: noAgent }))
-    expect(a.models).toEqual(['litellm-int/aws/claude-sonnet-4-5', 'litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-sonnet-4-5', 'openai/gpt-5', 'litellm-int/aws/claude-sonnet-4-5'])
+    expect(a.models).toEqual(['litellm-int/aws/claude-sonnet-4-5', 'litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-sonnet-4-5', 'litellm-int/aws/claude-sonnet-4-5', 'litellm-int/aws/claude-sonnet-4-5'])
     expect(a.asked).toBe(1)
-    expect(a.log.find(t => t.startsWith('worker w0:'))!.replace(/session \S+ /, '')).toBe('worker w0: OpenCode on litellm-int/aws/claude-sonnet-4-5 instead of sonnet: OpenCode has no claude-agent provider; it is the model for "sonnet" OpenCode has')
-    expect(a.log.find(t => t.startsWith('worker w5:'))!.replace(/session \S+ /, '')).toBe('worker w5: OpenCode on openai/gpt-5')
+    expect(a.log.find(t => t.startsWith('worker w0:'))!.replace(/session \S+ /, '')).toBe("worker w0: OpenCode on litellm-int/aws/claude-sonnet-4-5 instead of sonnet: sonnet isn't available here; used litellm-int/aws/claude-sonnet-4-5")
+    // T-1733: an unlisted "provider/model" (no lead) falls back to the first listed model, with why, instead of failing at start
+    expect(a.log.find(t => t.startsWith('worker w5:'))!.replace(/session \S+ /, '')).toBe("worker w5: OpenCode on litellm-int/aws/claude-sonnet-4-5 instead of openai/gpt-5: openai/gpt-5 isn't available here; used litellm-int/aws/claude-sonnet-4-5")
     // with a lead: a family with no model falls back to the lead's model; one with several prefers the lead's provider, then the newest
     const b = await run(async () => ({ data: [...noAgent, lit('claude-sonnet-4', 'other'), lit('claude-opus-6', 'other'), lit('aws/claude-opus-5-6')] }), { providerID: 'litellm-int', id: 'aws/claude-opus-5-5' }, ['haiku', 'sonnet', 'opus'])
     expect(b.models).toEqual(['litellm-int/aws/claude-opus-5-5', 'litellm-int/aws/claude-sonnet-4-5', 'litellm-int/aws/claude-opus-5-6'])
-    expect(b.log.find(t => t.startsWith('worker w0:'))!.replace(/session \S+ /, '')).toBe('worker w0: OpenCode on litellm-int/aws/claude-opus-5-5 (the lead\'s model) instead of haiku: OpenCode has no claude-agent provider, and no model for "haiku": the lead\'s model')
-    // claude-agent has the family: today's results
-    const c = await run(async () => ({ data: [...noAgent, lit('sonnet', 'claude-agent'), lit('opus', 'claude-agent'), lit('haiku', 'claude-agent')] }))
+    expect(b.log.find(t => t.startsWith('worker w0:'))!.replace(/session \S+ /, '')).toBe("worker w0: OpenCode on litellm-int/aws/claude-opus-5-5 (the lead's model) instead of haiku: haiku isn't available here; used litellm-int/aws/claude-opus-5-5")
+    // claude-agent has the family: today's results; a listed "provider/model" is used as it is
+    const c = await run(async () => ({ data: [...noAgent, lit('sonnet', 'claude-agent'), lit('opus', 'claude-agent'), lit('haiku', 'claude-agent'), lit('gpt-5', 'openai')] }))
     expect(c.models).toEqual(['claude-agent/sonnet', 'claude-agent/opus', 'claude-agent/opus', 'claude-agent/opus', 'claude-agent/haiku', 'openai/gpt-5', 'claude-agent/sonnet'])
     // the list fails: today's results, said in the log; it is asked again next time, and that works
     let fail = true
@@ -703,6 +704,13 @@ test("T-1726: with no claude-agent provider, a bare Claude name or a default run
     expect(f.calls.filter(c => c.startsWith('create')).map(c => c.replace(/^.* model /, ''))).toEqual(['claude-agent/sonnet', 'litellm-int/aws/claude-sonnet-4-5'])
     // an empty list (or none given): today's results
     expect((await run(async () => ({ data: [] }), undefined, ['sonnet'])).models).toEqual(['claude-agent/sonnet'])
+    // T-1733: the shared rule reads a date stamp as no version, so "sonnet" picks 4-5 over 4-<date>, in either list order
+    const bed = [lit('anthropic.claude-sonnet-4-5-20250929-v1:0'), lit('anthropic.claude-sonnet-4-20250514-v1:0')]
+    for (const list of [bed, [...bed].reverse()]) expect((await run(async () => ({ data: list }), undefined, ['sonnet'])).models).toEqual(['litellm-int/anthropic.claude-sonnet-4-5-20250929-v1:0'])
+    // T-1733: an unlisted "provider/model" falls back to the lead's model, said in the log
+    const e = await run(async () => ({ data: noAgent }), { providerID: 'litellm-int', id: 'aws/claude-opus-5-5' }, ['openai/gpt-9'])
+    expect(e.models).toEqual(['litellm-int/aws/claude-opus-5-5'])
+    expect(e.log.find(t => t.startsWith('worker w0:'))!.replace(/session \S+ /, '')).toBe("worker w0: OpenCode on litellm-int/aws/claude-opus-5-5 (the lead's model) instead of openai/gpt-9: openai/gpt-9 isn't available here; used litellm-int/aws/claude-opus-5-5")
   } finally {
     await rm(base, { recursive: true, force: true })
   }

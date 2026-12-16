@@ -76,3 +76,19 @@ test("rule 6: else the lead's model, else the first listed one, with why", () =>
   expect(none.model).toBeUndefined()
   expect(typeof none.why).toBe('string')
 })
+
+test('T-1733: Inherit, DEFAULT and other capitals are rule 1 too', () => {
+  for (const n of ['Inherit', 'INHERIT', 'Default', 'DEFAULT', ' inherit ']) {
+    expect(pickModel(n, [BED_NEW], LEAD)).toEqual({ model: LEAD })
+    expect(pickModel(n, [BED_NEW])).toEqual({})
+  }
+})
+
+test('T-1733: a size tag like 1m or 200k is not read as a minor version', () => {
+  expect(modelVersion('claude-sonnet-4-1m', 'sonnet')).toEqual([4, 0])
+  expect(modelVersion('claude-sonnet-4-200k', 'sonnet')).toEqual([4, 0])
+  expect(modelVersion('claude-sonnet-4-5-1m', 'sonnet')).toEqual([4, 5])
+  for (const list of [[{ id: 'claude-sonnet-4-1m' }, { id: 'claude-sonnet-4-0' }, { id: 'claude-sonnet-4-5' }], [{ id: 'claude-sonnet-4-5' }, { id: 'claude-sonnet-4-1m' }]]) {
+    expect(pickModel('sonnet', list).model).toEqual({ id: 'claude-sonnet-4-5' })
+  }
+})

@@ -284,6 +284,14 @@ function followsOf(v: PaneView, name: string, nowMs: number): PanelFollows | und
   return { parts: driveNoticeParts(v.tasks ?? [], nowMs, name, Infinity, v.driver), button: DRIVE_HERE_LABEL.replace(/\s*\(\w\)$/, ''), command: `${name}-drive` }
 }
 
+/** `tasks` with its backlog tasks newest first, as Claude Code's board lists them (core/days.ts boardSections); every
+ *  other task keeps its place. */
+function backlogNewestFirst(tasks: BoardTask[]): BoardTask[] {
+  const backlog = tasks.filter(t => t.status === 'backlog').sort(newestFirst as (a: SymccTask, b: SymccTask) => number)
+  let i = 0
+  return tasks.map(t => (t.status === 'backlog' ? backlog[i++]! : t))
+}
+
 const startOfDay = (nowMs: number) => {
   const d = new Date(nowMs)
   d.setHours(0, 0, 0, 0)
@@ -308,7 +316,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...(v.archived_done ? { archived_done: v.archived_done } : {}) }
   const byId = new Map(tasks.map(t => [t.id, t]))
   const lanes = [...liveLanes(view, nowMs),...liveFinishedLanes(view, nowMs)].map(l => panelLane(l, byId.get(l.id)))
-  const open = tasks.filter(t => !isFinished(t) || (ms(t.updated_at) ?? 0) >= startOfDay(nowMs))
+  const open = backlogNewestFirst(tasks.filter(t => !isFinished(t) || (ms(t.updated_at) ?? 0) >= startOfDay(nowMs)))
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const deps = depIndex(tasks, open, v.archived_done ?? [])
   const scouts = (v.scouts ?? []).map(
