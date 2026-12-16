@@ -594,7 +594,7 @@ test('the model per role (R8): a role\'s Claude name runs on OpenCode\'s Claude 
   expect(DEFAULT_MODELS).toEqual({ worker: 'claude-agent/sonnet', scout: 'claude-agent/haiku', checker: 'claude-agent/haiku' })
   expect(opencodeModel(undefined, 'worker')).toEqual({ providerID: 'claude-agent', id: 'sonnet' })
   expect(opencodeModel('', 'scout')).toEqual({ providerID: 'claude-agent', id: 'haiku' })
-  expect(opencodeModel('inherit', 'checker')).toEqual({ providerID: 'claude-agent', id: 'haiku' })
+  expect(opencodeModel(' ', 'checker')).toEqual({ providerID: 'claude-agent', id: 'haiku' })
   expect(opencodeModel('sonnet', 'checker')).toEqual({ providerID: 'claude-agent', id: 'sonnet' })
   expect(opencodeModel('opus', 'worker')).toEqual({ providerID: 'claude-agent', id: 'opus' })
   expect(opencodeModel('claude-opus-4-5', 'worker')).toEqual({ providerID: 'claude-agent', id: 'opus' })
@@ -604,10 +604,10 @@ test('the model per role (R8): a role\'s Claude name runs on OpenCode\'s Claude 
   expect(opencodeModel('opencode/deepseek-v4.1-flash-free', 'scout')).toEqual({ providerID: 'opencode', id: 'deepseek-v4.1-flash-free' })
 })
 
-test("no model (none, inherit, default) runs on the lead's current model for a worker, scout and checker; lead unknown or unreadable gives DEFAULT_MODELS; a named model is unchanged (T-504)", async () => {
+test("no model runs on the lead's current model for a worker, scout and checker; lead unknown or unreadable gives DEFAULT_MODELS; a named model is unchanged (T-504)", async () => {
   const gpt = { providerID: 'openai', id: 'gpt-5' }
   for (const kind of ['worker', 'scout', 'checker'] as const) {
-    for (const name of [undefined, '', 'inherit', 'default']) expect(opencodeModel(name, kind, gpt)).toEqual(gpt)
+    for (const name of [undefined, '', ' ']) expect(opencodeModel(name, kind, gpt)).toEqual(gpt)
     expect(opencodeModel('opus', kind, gpt)).toEqual({ providerID: 'claude-agent', id: 'opus' })
     expect(opencodeModel('opencode/big-pickle', kind, gpt)).toEqual({ providerID: 'opencode', id: 'big-pickle' })
   }
@@ -628,8 +628,8 @@ test("no model (none, inherit, default) runs on the lead's current model for a w
     const log: string[] = []
     const agents = opencodeAgents(f.api, { dir: main, lead: () => lead, onEnd: () => undefined, log: t => void log.push(t), pollMs: 5, waitMs: 500 })
     await agents.spawn({ kind: 'worker', prompt: 'x', name: 'w', description: 'w', cwd: wt })
-    await agents.spawn({ kind: 'scout', prompt: 'x', name: 's', description: 's', model: 'inherit' })
-    await agents.spawn({ kind: 'checker', prompt: 'x', name: 'c', description: 'c', cwd: wt, model: 'default' })
+    await agents.spawn({ kind: 'scout', prompt: 'x', name: 's', description: 's', model: '' })
+    await agents.spawn({ kind: 'checker', prompt: 'x', name: 'c', description: 'c', cwd: wt, model: ' ' })
     await agents.spawn({ kind: 'worker', prompt: 'x', name: 'w2', description: 'w2', cwd: wt, model: 'sonnet' })
     expect(f.calls.filter(c => c.startsWith('create')).map(c => c.replace(/^create \S+ parent \S+ /, ''))).toEqual(['model opencode/big-pickle', 'model opencode/big-pickle', 'model opencode/big-pickle', 'model claude-agent/sonnet'])
     expect(log.filter(t => t.includes(': OpenCode session ')).map(t => t.replace(/session \S+ /, ''))).toEqual([

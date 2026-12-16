@@ -11,6 +11,7 @@ import { tellLead } from './tell'
 import { archivedTasksCached, forgetArchiveCache } from './archive'
 import { orgMemText } from './org-mem'
 import { addTokens } from '../core/runs'
+import { namedModel } from '../core/model-pick'
 import { cronAfterRun, cronDue, parseCron } from '../core/cron'
 
 // ---------------- scouts ----------------
@@ -294,7 +295,7 @@ async function queueScout(host: Host, s: ScoutDef, misses = 0, byHand = false): 
     return scoutWhyNot(st, { driving: false, gitOk: true, mode: modeOf(b), on: true }, S.N.name)
   }
   // and asked again right before it starts (it waits in the start queue until a turn starts or ends)
-  const spawn = startAgent(host, { kind: 'scout', prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...(s.agents ? { agents: s.agents } : {}), ...(s.model ? { model: s.model } : {}) }, () => drivesHere(host))
+  const spawn = startAgent(host, { kind: 'scout', prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...(s.agents ? { agents: s.agents } : {}), ...(namedModel(s.model) ? { model: namedModel(s.model) } : {}) }, () => drivesHere(host))
   return { started: scoutStarted(host, s, st, spawn, lastRun, misses, byHand) }
 }
 
