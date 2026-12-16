@@ -85,6 +85,16 @@ export function Now({
     const width = viewsRef.current?.getBoundingClientRect().width
     if (!stacked && width) setWorkWidth(width)
   }, [])
+  useEffect(() => {
+    const root = nowRef.current
+    if (!root || stacked) return
+    const observer = new ResizeObserver(() => {
+      const maxWidth = Math.max(MIN_WORK_WIDTH, root.getBoundingClientRect().width - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
+      setWorkWidth(width => width === null ? null : Math.min(width, maxWidth))
+    })
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [stacked])
   const jumpChat = useCallback((chatKey: string) => {
     const root = chatRef.current
     if (!root) return

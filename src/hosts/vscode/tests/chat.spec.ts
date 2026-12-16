@@ -124,6 +124,7 @@ type TimelineExports = {
 
 let composerText = ''
 let runEffects = false
+let deferredEffects: (() => void)[] | null = null
 let hookSlots: unknown[] | null = null
 let hookIndex = 0
 const setTextCalls: string[] = []
@@ -171,7 +172,8 @@ function loadChat(): Promise<ChatExports> {
         return [slots[idx] as T, set] as const
       },
       useEffect: (fn: () => void) => {
-        if (runEffects) fn()
+        if (deferredEffects) deferredEffects.push(fn)
+        else if (runEffects) fn()
       },
       useLayoutEffect: () => undefined,
       useMemo: <T,>(fn: () => T) => fn(),
@@ -519,6 +521,17 @@ describe('Now work pane resizing', () => {
   test('drags and keyboard-resizes the work pane, but omits the divider when stacked', async () => {
     const { pages } = await loadViews()
     const originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
+    const originalResizeObserver = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver')
+    const originalDeferredEffects = deferredEffects
+    let onResize: (() => void) | undefined
+    Object.defineProperty(globalThis, 'ResizeObserver', {
+      configurable: true,
+      value: class {
+        constructor(callback: () => void) { onResize = callback }
+        observe() {}
+        disconnect() {}
+      },
+    })
     const view: PanelView = {
       on: true, project: 'project', branch: 'branch', mode: 'review', modes: [], maxParallel: 1,
       needs: [], lanes: [], next: [], tasks: [], news: [], scouts: [],
@@ -545,6 +558,7 @@ describe('Now work pane resizing', () => {
     }
 
     try {
+      deferredEffects = []
       const tree = makeTree(false)
       const children = tree.props.children as Renderable[]
       const divider = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-divider') as VNode
@@ -553,11 +567,13 @@ describe('Now work pane resizing', () => {
       expect(divider.props['aria-orientation']).toBe('vertical')
       expect(divider.props.tabIndex).toBe(0)
 
-      const rootWidth = 1000
+      let rootWidth = 1000
       const rootRef = tree.props.ref as { current: unknown }
       rootRef.current = { getBoundingClientRect: () => ({ width: rootWidth, right: rootWidth }) }
       const aside = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-views') as VNode
       ;(aside.props.ref as { current: unknown }).current = { getBoundingClientRect: () => ({ width: 310 }) }
+      for (const effect of deferredEffects) effect()
+      deferredEffects = null
 
       let capturedPointer: number | undefined
       const keyEvent = { key: 'ArrowLeft', preventDefault: () => undefined }
@@ -575,20 +591,26 @@ describe('Now work pane resizing', () => {
       expect(hookSlots?.[1]).toBe(280)
       ;(divider.props.onPointerMove as (event: Record<string, unknown>) => void)({ pointerId: 7, clientX: 0 })
       expect(hookSlots?.[1]).toBe(672)
+      rootWidth = 721
+      onResize?.()
+      expect(hookSlots?.[1]).toBe(393)
 
       const stackedTree = makeTree(true)
       const stackedChildren = stackedTree.props.children as Renderable[]
       expect(stackedChildren.some(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-divider')).toBe(false)
 
       const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8')
-      expect(/grid-template-columns:\s*minmax\(320px,\s*1fr\)\s+8px\s+minmax\(280px,\s*var\(--now-views-width,\s*clamp\(280px,\s*31%,\s*380px\)\)\)/.test(css)).toBe(true)
+      expect(css).toContain('minmax(280px, min(var(--now-views-width, clamp(280px, 31%, 380px)), calc(100% - 328px)))')
       expect(css).toContain('@media (max-width: 720px) {')
       expect(css).toContain('.now {\n    grid-template-columns: minmax(0, 1fr);\n    grid-template-rows: auto minmax(0, 1fr);\n  }')
       expect(css).toContain('.now-divider {\n    display: none;\n  }')
     } finally {
       hookSlots = null
+      deferredEffects = originalDeferredEffects
       if (originalMatchMedia) Object.defineProperty(globalThis, 'matchMedia', originalMatchMedia)
       else Reflect.deleteProperty(globalThis, 'matchMedia')
+      if (originalResizeObserver) Object.defineProperty(globalThis, 'ResizeObserver', originalResizeObserver)
+      else Reflect.deleteProperty(globalThis, 'ResizeObserver')
     }
   })
 })
