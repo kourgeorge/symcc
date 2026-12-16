@@ -261,6 +261,17 @@ export type PanelSettings = {
  */
 export type PanelIdle = { kind: 'fresh' | 'paused' | 'waiting' | 'done'; text: string; hint?: string; next: { id: string; title: string }[]; more: number }
 
+/** A piece of a Live line in its tone (src/engine/core/live-seg.ts LiveSeg; the tone is a LiveTone name). */
+export type PanelSeg = { text: string; tone: string }
+/** A row of the Branches section (core/live-branches.ts BranchRow): a task's branch, a just-merged task, one not started, or "+N more". */
+export type PanelBranchRow = { id?: string; kind: 'branch' | 'merged' | 'new' | 'more'; segs: PanelSeg[] }
+/** One repo's Branches block (core/live-branches.ts liveBranchBlocks): its main line (`name`, `right` its newest commit and age) and its rows; `repo` names the repo on a board with projects. */
+export type PanelBranches = { repo?: PanelSeg[]; name: string; right: string; rows: PanelBranchRow[] }
+/** The ranges the Today section shows (core/live-today.ts TodayRange). */
+export type PanelTodayRange = 'today' | 'yesterday' | 'week' | 'all'
+/** The Today section for one range (core/live-today.ts liveTodayRows): the range's choice word, heading name and label/value rows ('gap' is a blank row). */
+export type PanelToday = { range: PanelTodayRange; label: string; name: string; rows: { key: string; label: string; segs: PanelSeg[] }[] }
+
 /**
  * One note of organizational memory (src/engine/core/org-mem.ts OrgMemNote): `n` is its place in the file (1 = the oldest
  * line), `key` its check word, so a delete never takes another note after the file changed; `head` "#3 · 2026-11-20"
@@ -312,6 +323,10 @@ export type PanelView = {
   counts: { needs: number; running: number; next: number; doneToday: number; backlog: number }
   /** what nothing running means, for when no lane runs */
   idle: PanelIdle
+  /** the Branches section as Claude Code's Live tab shows it; absent or empty when git has no task branch to show */
+  branches?: PanelBranches[]
+  /** the Today section for each range (today, yesterday, 7 days, all), in that order */
+  today?: PanelToday[]
   orgMem: PanelOrgMem
   /** a note about the board itself (git missing, a data file near its size limit) */
   note?: string

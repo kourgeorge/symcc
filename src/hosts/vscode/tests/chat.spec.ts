@@ -1298,50 +1298,16 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     })
     expect(findTimelineCollapsible(reExpandedTree)?.props.open).toBe(true)
 
-    // Controlled WorkViews + WebviewStateStore: collapse state survives live updates and view/tab remounts
-    let persisted: unknown = undefined
-    const hostApi = {
-      getState: () => persisted,
-      setState: <T,>(next: T) => {
-        persisted = next
-        return next
-      },
-    }
-    const store1 = createWebviewStateStore(hostApi)
-    const viewsBefore = WorkViews({
-      view: makeLiveView({ stage: 'work' }),
-      chat: [],
-      steps: {},
-      focus: null,
-      selectedTask: 'T-45',
-      onSelectTask: () => undefined,
-      timelineOpen: store1.getTimelineOpen(),
-      onTimelineOpenChange: open => store1.setTimelineOpen(open),
-      onJumpChat: () => undefined,
-      onSay: () => undefined,
-      onTask: () => undefined,
-    })
-    const viewsCollapsible = findTimelineCollapsible(viewsBefore)
-    expect(viewsCollapsible?.props.open).toBe(true)
-    ;(viewsCollapsible!.props.onVscCollapsibleToggle as (e: { detail: { open: boolean } }) => void)({ detail: { open: false } })
-    expect(store1.getTimelineOpen()).toBe(false)
-
-    // Simulated live update + remount (e.g., switching tabs or webview recreation)
-    const store2 = createWebviewStateStore(hostApi)
-    const viewsAfter = WorkViews({
+    // T-1753: the Now work pane has no inline task timeline any more (a task click opens it on the board)
+    const views = WorkViews({
       view: makeLiveView({ stage: 'tests', extraEvent: 'live refresh', extraTask: true }),
-      chat: [{ key: 'c-2', who: 'lead', atMs: 1_700_000_010_000, text: 'T-45 running tests.' }],
       steps: { 'cursor-1': [{ atMs: 1_700_000_010_000, kind: 'status', text: 'running' }] },
       focus: null,
       selectedTask: 'T-45',
-      onSelectTask: () => undefined,
-      timelineOpen: store2.getTimelineOpen(),
-      onTimelineOpenChange: open => store2.setTimelineOpen(open),
-      onJumpChat: () => undefined,
       onSay: () => undefined,
       onTask: () => undefined,
     })
-    expect(findTimelineCollapsible(viewsAfter)?.props.open).toBe(false)
+    expect(findTimelineCollapsible(views)).toBeUndefined()
   })
 
   test('timeline styles follow DESIGN.md theme tokens and high-contrast border conventions', async () => {
@@ -2280,7 +2246,7 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(gCycle.edges.some(e => e.isBackEdge && e.inCycle)).toBe(true)
   })
 
-  test('WorkViews renders Dependencies and Paused sections (with inline Resume) and removes Organizational memory', async () => {
+  test('WorkViews renders Dependencies, leaves Paused and Backlog to the board, and removes Organizational memory', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
 
@@ -2298,19 +2264,15 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
         after: ['T-2'],
         afterInfo: { 'T-2': { status: 'paused', title: 'Webhook v2 worker' } },
       }),
+      mkTask('T-4', 'backlog', { title: 'Someday idea' }),
     ]
-    const selected: string[] = []
     const opened: string[] = []
-    askCalls.length = 0
 
     const tree = WorkViews({
       view: mkView(tasks),
-      chat: [],
       steps: {},
       focus: null,
       selectedTask: 'T-2',
-      onSelectTask: id => selected.push(id),
-      onJumpChat: () => undefined,
       onSay: () => undefined,
       onTask: id => opened.push(id),
     })
@@ -2319,23 +2281,11 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     // Organizational memory removed from WorkViews
     expect(html).not.toContain('Organizational memory')
 
-    // Paused collapsible is present, open, with count badge, debug-pause icon, task id/title, and Resume button
-    expect(html).toContain('heading="Paused"')
-    expect(html).toContain('codicon-debug-pause')
-    expect(html).toContain('Webhook v2 worker')
-    expect(html).toContain('aria-label="Resume T-2"')
-    expect(html).toContain('codicon-debug-continue')
-
-    // Clicking paused task selects it; clicking Resume sends act: resume
-    const pausedBtn = findVNode(tree, v => v.type === 'button' && v.props.title === 'T-2 Webhook v2 worker')
-    expect(pausedBtn).toBeDefined()
-    ;(pausedBtn!.props.onClick as () => void)()
-    expect(selected).toEqual(['T-2'])
-
-    const resumeBtn = findVNode(tree, v => v.type === 'button' && v.props['aria-label'] === 'Resume T-2')
-    expect(resumeBtn).toBeDefined()
-    ;(resumeBtn!.props.onClick as () => void)()
-    expect(askCalls.at(-1)).toEqual({ type: 'act', task: 'T-2', action: 'resume' })
+    // T-1753: paused and backlog tasks are on the board (Tasks tab), not in the work pane
+    expect(html).not.toContain('heading="Paused"')
+    expect(html).not.toContain('heading="Backlog"')
+    expect(html).not.toContain('aria-label="Resume T-2"')
+    expect(html).not.toContain('Someday idea')
 
     // Dependencies collapsible renders SVG DAG, edges, nodes, stuck cue, and Open on Board button
     expect(html).toContain('heading="Dependencies"')
@@ -2348,27 +2298,25 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     const depNode = findVNode(tree, v => v.type === 'button' && v.props['data-dep-node'] === 'T-3')
     expect(depNode).toBeDefined()
     ;(depNode!.props.onClick as () => void)()
-    expect(selected.at(-1)).toBe('T-3')
+    // T-1753: a task click in the work pane opens it on the board
+    expect(opened).toEqual(['T-3'])
 
     const openBoardBtn = findVNode(tree, v => v.type === 'button' && String(v.props.className ?? '').includes('dep-board-link'))
     expect(openBoardBtn).toBeDefined()
     ;(openBoardBtn!.props.onClick as () => void)()
-    expect(opened).toEqual(['T-2'])
+    expect(opened).toEqual(['T-3', 'T-2'])
 
-    // Empty paused and empty dependencies render clean empty states
+    // Empty dependencies render a clean empty state
     const emptyTree = WorkViews({
       view: mkView([mkTask('T-9', 'todo')]),
-      chat: [],
       steps: {},
       focus: null,
       selectedTask: null,
-      onSelectTask: () => undefined,
-      onJumpChat: () => undefined,
       onSay: () => undefined,
       onTask: () => undefined,
     })
     const emptyHtml = renderToHtml(emptyTree)
-    expect(emptyHtml).toContain('No paused tasks.')
+    expect(emptyHtml).not.toContain('No paused tasks.')
     expect(emptyHtml).toContain('No task dependencies yet')
     expect(emptyHtml).not.toContain('Organizational memory')
   })
@@ -2439,6 +2387,113 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(builtCss).toContain('.task-deps')
     expect(builtJs).toContain('No task dependencies yet')
     expect(builtJs).toContain('No paused tasks.')
+  })
+})
+
+describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
+  const task = (id: string, status: PanelTask['status'], title: string): PanelTask => ({ id, title, status, word: status, kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
+  const rows = (merged: number) => [
+    { key: 'results', label: 'Results', segs: [{ text: `✓ ${merged} merged`, tone: 'passed' }, { text: ' · ', tone: 'dim' }, { text: '↺ 0 sent back', tone: 'warning' }] },
+    { key: 'tokens', label: 'Tokens', segs: [{ text: '1.2M', tone: 'text' }, { text: ' · ', tone: 'dim' }, { text: 'workers 80%', tone: 'workers' }] },
+    { key: 'per-task', label: 'Per task', segs: [{ text: `first try ${merged * 10}%`, tone: 'text' }] },
+    { key: 'gap', label: '', segs: [] },
+    { key: 'week', label: '7 days', segs: [{ text: '9 merged', tone: 'text' }] },
+  ]
+  const view = (): PanelView =>
+    ({
+      on: true,
+      project: 'demo',
+      branch: 'main',
+      dir: '.symcc',
+      mode: 'auto',
+      modes: [],
+      maxParallel: 3,
+      nowMs: Date.now(),
+      counts: { needs: 0, running: 1, next: 1, doneToday: 0, backlog: 1 },
+      idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      needs: [],
+      lanes: [{ id: 'T-2', title: 'Busy one', kind: '', stations: ['work', 'tests', 'done'], at: 0, skipped: [], tryNo: 1, tries: 1, agent: true }],
+      next: [task('T-5', 'todo', 'Next one')],
+      tasks: [task('T-2', 'doing', 'Busy one'), task('T-3', 'paused', 'Resting one'), task('T-4', 'backlog', 'Someday one'), task('T-5', 'todo', 'Next one')],
+      news: [],
+      scouts: [],
+      orgMem: { file: '', max: 0, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
+      branches: [{ name: 'main', right: 'abcdef1 · 3 min ago', rows: [{ id: 'T-2', kind: 'branch', segs: [{ text: 'T-2', tone: 'id' }, { text: ' ● running · ', tone: 'run' }, { text: '+3 commits · 1 behind', tone: 'text' }] }, { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }],
+      today: [
+        { range: 'today', label: 'today', name: 'Today', rows: rows(1) },
+        { range: 'yesterday', label: 'yesterday', name: 'Yesterday', rows: rows(2) },
+        { range: 'week', label: '7 days', name: 'Last 7 days', rows: rows(7) },
+        { range: 'all', label: 'all', name: 'All', rows: rows(40) },
+      ],
+    }) as unknown as PanelView
+
+  test('sections: Needs you, Running, Branches, Today in that order; no Paused, Backlog or task timeline', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const html = renderToHtml(WorkViews({ view: view(), steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const headings = [...html.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
+    expect(headings.slice(0, 4)).toEqual(['Needs you', 'Running', 'Branches', 'Today'])
+    for (const gone of ['Paused', 'Backlog', 'Task timeline']) expect(headings).not.toContain(gone)
+    expect(html).not.toContain('Resting one')
+    expect(html).not.toContain('Someday one')
+    // Branches: the main line with its newest commit, the task rows, "+N more"
+    expect(html).toContain('abcdef1 · 3 min ago')
+    expect(html).toContain('+3 commits · 1 behind')
+    expect(html).toContain('+2 more')
+    // Today: the range choices and the figures as label/value rows
+    for (const label of ['today', 'yesterday', '7 days', 'all']) expect(html).toContain(`>${label}</button>`)
+    expect(html).toContain('✓ 1 merged')
+    expect(html).toContain('workers 80%')
+    expect(html).toContain('first try 10%')
+    expect(html).toContain('<dt class="dim">7 days</dt>')
+    // no branch figures and no Today: neither section shows
+    const bare = renderToHtml(WorkViews({ view: { ...view(), branches: undefined, today: undefined }, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    expect(bare).not.toContain('heading="Branches"')
+    expect(bare).not.toContain('heading="Today"')
+  })
+
+  test('a click on a task (running, branch, up next) opens it on the board', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const opened: string[] = []
+    const tree = WorkViews({ view: view(), steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: id => opened.push(id) })
+    const running = findVNode(tree, v => typeof v.type === 'function' && (v.type as { name?: string }).name === 'LaneRow')
+    ;(running!.props.onTask as (id: string) => void)('T-2')
+    const lane = findVNode(running, v => v.type === 'button' && String(v.props.title ?? '').startsWith('T-2 Busy one'))
+    ;(lane!.props.onClick as () => void)()
+    const branch = findVNode(tree, v => v.type === 'button' && String(v.props.title ?? '').includes('+3 commits · 1 behind'))
+    ;(branch!.props.onClick as () => void)()
+    const next = findVNode(tree, v => v.type === 'button' && v.props.title === 'T-5 Next one')
+    ;(next!.props.onClick as () => void)()
+    expect(opened).toEqual(['T-2', 'T-2', 'T-2', 'T-5'])
+  })
+
+  test("Today's range choices switch the heading and rows; a range missing from the view falls back to the first", async () => {
+    await loadChat()
+    const { TodayView } = await import('../extension/webview/now')
+    const slots: unknown[] = []
+    const draw = (today: PanelView['today']) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return TodayView({ today })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const first = draw(view().today)
+    expect(findVNode(first, v => v.type === 'section')?.props.heading).toBe('Today')
+    expect(findVNode(first, v => v.type === 'button' && v.props['aria-pressed'] === true)?.props.children).toBe('today')
+    const week = findVNode(first, v => v.type === 'button' && v.props.children === '7 days')
+    ;(week!.props.onClick as () => void)()
+    const after = draw(view().today)
+    expect(findVNode(after, v => v.type === 'section')?.props.heading).toBe('Last 7 days')
+    expect(renderToHtml(after)).toContain('✓ 7 merged')
+    expect(renderToHtml(after)).toContain('first try 70%')
+    expect(findVNode(after, v => v.type === 'button' && v.props['aria-pressed'] === true)?.props.children).toBe('7 days')
+    // the chosen range is gone from a later view: the first range shows
+    const fallback = draw(view().today!.filter(t => t.range !== 'week'))
+    expect(findVNode(fallback, v => v.type === 'section')?.props.heading).toBe('Today')
   })
 })
 
@@ -2573,19 +2628,15 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     for (const btn of tlRefs) (btn.props.onClick as () => void)()
     expect(boardNav).toContain('T-13')
 
-    // 4. WorkViews passes onTask (not onSelectTask) to NeedItem so clicking T-n inside a need navigates to Board
+    // 4. WorkViews passes onTask to NeedItem so clicking T-n inside a need navigates to Board
     const navCalls: string[] = []
-    const selectCalls: string[] = []
     const wvTree = WorkViews({
       view: mkView([t12], {
         needs: [{ id: 'T-12', kind: 'review', title: 'Fix auth', meta: 'T-12 · ready for review', choices: [], actions: [] }],
       }),
-      chat: [],
       steps: {},
       focus: { id: 'T-12', seq: 1 },
       selectedTask: null,
-      onSelectTask: id => selectCalls.push(id),
-      onJumpChat: () => undefined,
       onSay: () => undefined,
       onTask: id => navCalls.push(id),
     })
@@ -2593,7 +2644,6 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     expect(wvRef).toBeDefined()
     ;(wvRef!.props.onClick as () => void)()
     expect(navCalls).toEqual(['T-12'])
-    expect(selectCalls).toEqual([])
 
     // 5. Worktrees T-n button calls onTask
     const wtNav: string[] = []

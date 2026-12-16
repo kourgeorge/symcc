@@ -13,6 +13,8 @@ import { fakeSdk, until } from './fake-sdk'
 import { panelView } from '../view'
 import { addTask } from '../../../engine/core/task'
 import { emptyBoard } from '../../../engine/core/board-file'
+import { liveTodayRows, TODAY_RANGES } from '../../../engine/engine'
+import { todayAt } from '../../../tests/day-clock'
 
 test('T-1735: the backlog is newest first, as Claude Code lists it; the other tasks keep their order', () => {
   const nowMs = Date.now()
@@ -23,6 +25,45 @@ test('T-1735: the backlog is newest first, as Claude Code lists it; the other ta
   expect(v.tasks.filter(t => t.status === 'backlog').map(t => t.id)).toEqual(['T-5', 'T-7', 'T-3'])
   expect(v.tasks.filter(t => t.status !== 'backlog').map(t => t.id)).toEqual(['T-2', 'T-1', 'T-4'])
   expect(v.counts.backlog).toBe(3)
+})
+
+test("T-1753: panelView gives the Now pane Claude Code's Branches and its Today rows for every range, from the engine's own figures", () => {
+  const nowMs = todayAt(12)
+  const iso = (ago: number) => new Date(nowMs - ago).toISOString()
+  const tasks = [
+    { id: 'T-1', title: 'Shipped one', status: 'done', created_at: iso(7_200_000), updated_at: iso(600_000), files: ['src/'], merged: 'abcdef1234567', timeline: [{ kind: 'merged', at: iso(600_000), text: 'merged' }] },
+    { id: 'T-2', title: 'Busy one', status: 'doing', branch: 'symcc/x/T-2', created_at: iso(3_600_000), updated_at: iso(60_000), files: ['src/'], attempts: 1, runs: [{ started: iso(1_800_000) }], timeline: [] },
+  ]
+  const branches = { into: 'main', commits: [{ sha: 'abcdef1234567', at: nowMs - 600_000 }, { sha: '1234567abcdef', at: nowMs - 7_200_000 }], tasks: { 'T-2': { ahead: 3, behind: 1, base: '1234567abcdef' } }, at: nowMs }
+  const board = { ...emptyBoard(), tasks, branches }
+  const v = panelView(board as never, { project: 'p', dir: '/tmp/p', nowMs })
+
+  // Branches: the main line and a row per task branch, each with its task id (the client opens it on the board)
+  expect(v.branches?.length).toBe(1)
+  const block = v.branches![0]!
+  expect(block.name).toBe('main')
+  expect(block.right).toContain('abcdef1')
+  const row = block.rows.find(r => r.id === 'T-2')!
+  expect(row.kind).toBe('branch')
+  expect(row.segs.map(s => s.text).join('')).toContain('+3 commits · 1 behind')
+  expect(row.segs[0]!.text).toBe('T-2')
+
+  // Today: the four ranges in Claude Code's order, each the engine's liveTodayRows for it
+  expect(v.today?.map(t => [t.range, t.label, t.name])).toEqual(TODAY_RANGES.map(r => [r.range, r.label, r.name]))
+  for (const t of v.today!) {
+    const engine = liveTodayRows({ tasks: tasks as never }, nowMs, undefined, t.range)
+    expect(t.rows.map(r => [r.key, r.label, r.segs.map(s => s.text).join('')])).toEqual(engine.map(r => [r.key, r.label, r.segs.map(s => s.text).join('').replace(/^\s+/, '')]))
+  }
+  const results = (range: string) => v.today!.find(t => t.range === range)!.rows.find(r => r.key === 'results')!.segs.map(s => s.text).join('')
+  expect(results('today')).toContain('✓ 1 merged')
+  expect(results('yesterday')).toContain('✓ 0 merged')
+  expect(v.today![0]!.rows.map(r => r.key)).toContain('tokens')
+  expect(v.today![0]!.rows.map(r => r.key)).toContain('time')
+
+  // No branch figures (git not read yet): no Branches; Today is always there
+  const bare = panelView({ ...emptyBoard(), tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  expect(bare.branches).toBeUndefined()
+  expect(bare.today?.length).toBe(4)
 })
 
 test('panelView keeps every dropped task newest-finished first and leaves other groups unchanged', () => {

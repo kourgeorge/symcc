@@ -2,8 +2,8 @@
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset } from '../../engine/engine'
-import type { PanelAction, PanelActionId, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSession, PanelSize, PanelTask, PanelView } from './protocol'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg } from '../../engine/engine'
+import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
@@ -277,6 +277,27 @@ function panelIdle(view: Parameters<typeof liveIdleFacts>[0], nowMs: number): Pa
   return { kind: f.kind, text: f.text, ...(hint ? { hint } : {}), next: f.next, more: f.more }
 }
 
+/** Live pieces as the panel's, the first one's leading blanks off (the client lays the rows out, not spaces). */
+function panelSegs(xs: readonly LiveSeg[]): PanelSeg[] {
+  return xs.map((x, i) => ({ text: i ? x.text : x.text.replace(/^\s+/, ''), tone: x.tone })).filter(x => x.text)
+}
+
+/** Claude Code's Branches section (core's liveBranchBlocks) in its widest wording: the client cuts what doesn't fit. */
+function panelBranches(view: Parameters<typeof liveBranchBlocks>[0], nowMs: number): PanelBranches[] {
+  return liveBranchBlocks(view, nowMs, 200).map(b => ({
+    ...(b.repoHead ? { repo: panelSegs(b.repoHead) } : {}),
+    name: b.name,
+    right: b.right,
+    rows: b.rows.map(r => ({ ...(r.id ? { id: r.id } : {}), kind: r.kind, segs: panelSegs(r.label) })),
+  }))
+}
+
+/** Claude Code's Today section (core's liveTodayRows) for each of its ranges, so the client switches without asking. */
+function panelToday(view: Parameters<typeof liveTodayRows>[0], nowMs: number): PanelToday[] {
+  const offset = localOffset(nowMs)
+  return TODAY_RANGES.map(r => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map(x => ({ key: x.key, label: x.label, segs: panelSegs(x.segs) })) }))
+}
+
 /** Another window drives the board and this one is on: the board's notice and its Drive here button; none while this
  *  window drives, and none before the first publish says (driving unknown). */
 function followsOf(v: PaneView, name: string, nowMs: number): PanelFollows | undefined {
@@ -310,6 +331,8 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...(v.archived_done ? { archived_done: v.archived_done } : {}) }
   const byId = new Map(tasks.map(t => [t.id, t]))
   const lanes = [...liveLanes(view, nowMs),...liveFinishedLanes(view, nowMs)].map(l => panelLane(l, byId.get(l.id)))
+  const branches = panelBranches({ ...view, ...(v.branches ? { branches: v.branches } : {}) }, nowMs)
+  const today = panelToday({ tasks, ...(v.today_team ? { today_team: v.today_team } : {}), ...(v.archived ? { archived: v.archived } : {}) }, nowMs)
   const sections = panelSections(tasks, nowMs, localOffset(nowMs))
   const done = [...sections.doneToday, ...sections.doneDays.flatMap(day => day.tasks)]
   const doneIds = new Set(done.map(t => t.id))
@@ -368,6 +391,8 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
       backlog: tasks.filter(t => t.status === 'backlog').length,
     },
     idle: panelIdle(view, nowMs),
+    ...(branches.length ? { branches } : {}),
+    today,
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),
     ...(v.branch_note ? { note: v.branch_note } : {}),
     ...(follows ? { follows } : {}),

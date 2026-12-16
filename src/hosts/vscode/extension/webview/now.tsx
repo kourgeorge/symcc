@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { ChatItem, PanelAction, PanelActionId, PanelLane, PanelNeed, PanelStep, PanelTask, PanelView } from '../../protocol'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import type { ChatItem, PanelAction, PanelActionId, PanelBranchRow, PanelBranches, PanelLane, PanelNeed, PanelSeg, PanelStep, PanelTask, PanelToday, PanelTodayRange, PanelView } from '../../protocol'
 import { LEAD_AGENT } from '../../steps'
 import type { Focus, Lead, Say, Steps } from './App'
 import { ask } from './bridge'
@@ -7,7 +7,7 @@ import { LeadChat, ReportResultBadge } from './chat'
 import { Icon, IdleNote, Linked, STATION_WORD, Size, ago, duration, tokensWord, useNow } from './parts'
 import { latestStep, openSession, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { DependenciesPanel } from './deps'
-import { TaskStageStepper, TaskStatusStrip, TaskTimelinePanel } from './timeline'
+import { TaskStageStepper, TaskStatusStrip } from './timeline'
 import { Badge, Button, Collapsible, Textarea, Textfield, focusMe, valueOf } from './ui'
 
 /* ---------- Now: the chat, and the work beside it ---------- */
@@ -41,8 +41,6 @@ export function Now({
   onDraftChange,
   selectedTask,
   onSelectTask,
-  timelineOpen,
-  onTimelineOpenChange,
   onSay,
   onTask,
   onOpenSession,
@@ -58,8 +56,9 @@ export function Now({
   onDraftChange: (text: string) => void
   selectedTask: string | null
   onSelectTask: (id: string) => void
-  timelineOpen: boolean | null
-  onTimelineOpenChange: (open: boolean) => void
+  /** the old inline task timeline's open state; the work pane no longer has one (a task click opens it on the board) */
+  timelineOpen?: boolean | null
+  onTimelineOpenChange?: (open: boolean) => void
   onSay: Say
   onTask: (id: string) => void
   onOpenSession?: (req: SessionRequest) => void
@@ -95,16 +94,6 @@ export function Now({
     observer.observe(root)
     return () => observer.disconnect()
   }, [stacked])
-  const jumpChat = useCallback((chatKey: string) => {
-    const root = chatRef.current
-    if (!root) return
-    const target = Array.from(root.querySelectorAll<HTMLElement>('[data-chat-key]')).find(el => el.dataset.chatKey === chatKey)
-    if (!target) return
-    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    target.classList.remove('flash')
-    void target.offsetWidth
-    target.classList.add('flash')
-  }, [])
   return (
     <div className={`now${resizing ? ' is-resizing' : ''}`} ref={nowRef} style={workWidth === null ? undefined : { '--now-views-width': `${workWidth}px` } as CSSProperties}>
       <section className="now-chat" aria-label="The lead" ref={chatRef}>
@@ -173,21 +162,7 @@ export function Now({
         }}
       />}
       <aside className="now-views" aria-label="The work" ref={viewsRef}>
-        <WorkViews
-          view={view}
-          chat={chat}
-          steps={steps}
-          focus={focus}
-          selectedTask={selectedTask}
-          onSelectTask={onSelectTask}
-          timelineOpen={timelineOpen}
-          onTimelineOpenChange={onTimelineOpenChange}
-          onJumpChat={jumpChat}
-          onSay={onSay}
-          onTask={onTask}
-          onOpenSession={onOpenSession}
-          stacked={stacked}
-        />
+        <WorkViews view={view} steps={steps} focus={focus} selectedTask={selectedTask} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} stacked={stacked} />
       </aside>
     </div>
   )
@@ -195,47 +170,143 @@ export function Now({
 
 const NEXT_SHOWN = 8
 
+/** The colour of each Live tone the work pane marks (src/engine/core/live-seg.ts LiveTone); the rest keep the text's. */
+const TONE_COLOR: Partial<Record<string, string>> = { passed: 'var(--good)', failed: 'var(--bad)', warning: 'var(--warn)', paused: 'var(--warn)', dim: 'var(--dim)', future: 'var(--dim)', wait: 'var(--dim)', run: 'var(--run)', now: 'var(--run)', current: 'var(--ask)', bar: 'var(--ask)' }
+
+/** Live pieces in their tones; a task id is an `id` span, like the rows'. */
+export function Segs({ segs }: { segs: readonly PanelSeg[] }) {
+  return (
+    <>
+      {segs.map((s, i) => (
+        <span key={i} className={s.tone === 'id' ? 'id' : undefined} style={TONE_COLOR[s.tone] ? { color: TONE_COLOR[s.tone] } : undefined}>
+          {s.text}
+        </span>
+      ))}
+    </>
+  )
+}
+
+const segsText = (segs: readonly PanelSeg[]) => segs.map(s => s.text).join('')
+
+const BRANCH_ICON: Record<PanelBranchRow['kind'], string> = { branch: 'git-branch', merged: 'git-merge', new: 'circle-large-outline', more: 'ellipsis' }
+
 /**
- * The work as folding views, like a side bar's: what needs the owner (each opens to be decided in place, `focus` among
- * them opened and scrolled to), an inline task timeline for the selected/active task, what runs with what its agent
- * does now, paused tasks (with inline resume), what's next, and the task dependency graph; merged and backlog sit
- * folded below. `stacked` (the views above the chat on a narrow page) folds Running, Paused, Up next and Dependencies
- * to their headers and counts.
+ * Claude Code's Branches section (core's liveBranchBlocks): per repo its main line (the branch tasks merge into, its
+ * newest commit and age), then a row per task branch; a task's row opens it on the board. None when git shows no branch.
+ */
+export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: readonly PanelBranches[]; stacked?: boolean; onTask: (id: string) => void }) {
+  if (!blocks?.length) return null
+  const open = blocks.reduce((n, b) => n + b.rows.filter(r => r.kind === 'branch').length, 0)
+  return (
+    <Collapsible heading="Branches" open={!stacked} className="view is-branches">
+      {!!open && (
+        <Badge slot="decorations" variant="counter">
+          {open}
+        </Badge>
+      )}
+      {blocks.map((b, bi) => (
+        <ul key={bi} className="rows" aria-label={`Branches merging into ${b.name}`}>
+          {b.repo && (
+            <li className="row-sub" style={{ paddingLeft: 16 }}>
+              <Segs segs={b.repo} />
+            </li>
+          )}
+          <li className="branch-main">
+            <div className="row" style={{ cursor: 'default' }} title={b.right ? `${b.name} · ${b.right}` : b.name}>
+              <Icon name="git-commit" />
+              <span className="title">{b.name}</span>
+              {b.right && <span className="row-end">{b.right}</span>}
+            </div>
+          </li>
+          {b.rows.map((r, ri) =>
+            r.id ? (
+              <li key={r.id} className={`branch is-${r.kind}`}>
+                <button type="button" className="row" style={{ paddingLeft: 28 }} onClick={() => onTask(r.id!)} title={`${segsText(r.segs)} · open on the board`}>
+                  <Icon name={BRANCH_ICON[r.kind]} />
+                  <span className="title">
+                    <Segs segs={r.segs} />
+                  </span>
+                </button>
+              </li>
+            ) : (
+              <li key={`more-${ri}`} className="empty" style={{ paddingLeft: 28 }}>
+                {segsText(r.segs)}
+              </li>
+            ),
+          )}
+        </ul>
+      ))}
+    </Collapsible>
+  )
+}
+
+/**
+ * Claude Code's Today section (core's liveTodayRows) with its range choices (today · yesterday · 7 days · all): the
+ * results, the tokens and who spent them, agent time and cost, per task (first try, tries), the hours and the past days.
+ */
+export function TodayView({ today, stacked = false }: { today?: readonly PanelToday[]; stacked?: boolean }) {
+  const [range, setRange] = useState<PanelTodayRange>('today')
+  if (!today?.length) return null
+  const shown = today.find(x => x.range === range) ?? today[0]!
+  return (
+    <Collapsible heading={shown.name} open={!stacked} className="view is-today">
+      <div className="today-ranges" role="group" aria-label="Range" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '2px 12px 4px 16px', fontSize: 12 }}>
+        {today.map((x, i) => (
+          <span key={x.range}>
+            {i ? <span className="dim">· </span> : null}
+            <button type="button" className="link" aria-pressed={x.range === shown.range} style={x.range === shown.range ? { fontWeight: 600 } : undefined} onClick={() => setRange(x.range)}>
+              {x.label}
+            </button>
+          </span>
+        ))}
+      </div>
+      <dl className="today-rows" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 8, rowGap: 2, margin: 0, padding: '0 12px 8px 16px', fontSize: 12 }}>
+        {shown.rows.map(r =>
+          r.key === 'gap' ? (
+            <div key="gap" style={{ gridColumn: '1 / -1', height: 6 }} />
+          ) : (
+            <div key={r.key} data-today-row={r.key} style={{ display: 'contents' }}>
+              <dt className="dim">{r.label}</dt>
+              <dd style={{ margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
+                <Segs segs={r.segs} />
+              </dd>
+            </div>
+          ),
+        )}
+      </dl>
+    </Collapsible>
+  )
+}
+
+/**
+ * The work as folding views, like Claude Code's Live tab: what needs the owner (each opens to be decided in place,
+ * `focus` among them opened and scrolled to), what runs with what its agent does now, the branches, and the Today
+ * figures; then what's next, the task dependency graph and what just merged. Paused and backlog tasks are on the board.
+ * A click on a task opens it on the board (`onTask`). `stacked` (the views above the chat on a narrow page) folds the
+ * views but Needs you to their headers and counts.
  */
 export function WorkViews({
   view,
-  chat,
   steps,
   focus,
   selectedTask,
-  onSelectTask,
-  timelineOpen,
-  onTimelineOpenChange,
-  onJumpChat,
   onSay,
   onTask,
   onOpenSession,
   stacked = false,
 }: {
   view: PanelView
-  chat: ChatItem[]
   steps: Steps
   focus: Focus | null
   selectedTask: string | null
-  onSelectTask: (id: string) => void
-  timelineOpen?: boolean | null
-  onTimelineOpenChange?: (open: boolean) => void
-  onJumpChat: (chatKey: string) => void
   onSay: Say
   onTask: (id: string) => void
   onOpenSession?: (req: SessionRequest) => void
   stacked?: boolean
 }) {
   const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
-  const paused = view.tasks.filter(t => t.status === 'paused')
   const merged = view.lanes.filter(l => l.doneMs !== undefined)
   const next = view.next.slice(0, NEXT_SHOWN)
-  const backlog = view.tasks.filter(t => t.status === 'backlog')
   return (
     <div className="views">
       <Collapsible heading="Needs you" open className="view is-needs">
@@ -256,19 +327,6 @@ export function WorkViews({
           </p>
         )}
       </Collapsible>
-      <TaskTimelinePanel
-        view={view}
-        chat={chat}
-        steps={steps}
-        selectedTaskId={selectedTask}
-        onSelectTask={onSelectTask}
-        onOpenBoard={onTask}
-        onOpenSession={onOpenSession}
-        onJumpChat={onJumpChat}
-        stacked={stacked}
-        timelineOpen={timelineOpen}
-        onTimelineOpenChange={onTimelineOpenChange}
-      />
       <Collapsible heading="Running" open={!stacked} className="view">
         {!!view.counts.running && (
           <Badge slot="decorations" variant="counter">
@@ -278,29 +336,15 @@ export function WorkViews({
         {running.length ? (
           <ul className="rows">
             {running.map(l => (
-              <LaneRow key={l.id} lane={l} step={l.agentId ? latestStep(steps[l.agentId]) : undefined} task={view.tasks.find(t => t.id === l.id)} selected={selectedTask === l.id} onSay={onSay} onTask={onSelectTask} />
+              <LaneRow key={l.id} lane={l} step={l.agentId ? latestStep(steps[l.agentId]) : undefined} task={view.tasks.find(t => t.id === l.id)} selected={selectedTask === l.id} onSay={onSay} onTask={onTask} />
             ))}
           </ul>
         ) : (
-          <IdleNote idle={view.idle} onTask={onSelectTask} />
+          <IdleNote idle={view.idle} onTask={onTask} />
         )}
       </Collapsible>
-      <Collapsible heading="Paused" open={!stacked && paused.length > 0} className="view is-paused">
-        {!!paused.length && (
-          <Badge slot="decorations" variant="counter">
-            {paused.length}
-          </Badge>
-        )}
-        {paused.length ? (
-          <ul className="rows">
-            {paused.map(t => (
-              <PausedRow key={t.id} task={t} selected={selectedTask === t.id} onSay={onSay} onTask={onSelectTask} />
-            ))}
-          </ul>
-        ) : (
-          <p className="empty">No paused tasks.</p>
-        )}
-      </Collapsible>
+      <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
+      <TodayView today={view.today} stacked={stacked} />
       <Collapsible heading="Up next" open={!stacked} className="view">
         {!!view.counts.next && (
           <Badge slot="decorations" variant="counter">
@@ -311,7 +355,7 @@ export function WorkViews({
           <ul className="rows">
             {next.map(t => (
               <li key={t.id}>
-                <button type="button" className={`row${selectedTask === t.id ? ' selected' : ''}`} onClick={() => onSelectTask(t.id)} title={`${t.id} ${t.title}`}>
+                <button type="button" className={`row${selectedTask === t.id ? ' selected' : ''}`} onClick={() => onTask(t.id)} title={`${t.id} ${t.title}`}>
                   <Icon name="circle-large-outline" />
                   <span className="id">{t.id}</span>
                   <span className="title">{t.title}</span>
@@ -330,7 +374,7 @@ export function WorkViews({
           <p className="empty">Nothing waits to start.</p>
         )}
       </Collapsible>
-      <DependenciesPanel tasks={view.tasks} selectedTaskId={selectedTask} onSelectTask={onSelectTask} onOpenBoard={onTask} stacked={stacked} />
+      <DependenciesPanel tasks={view.tasks} selectedTaskId={selectedTask} onSelectTask={onTask} onOpenBoard={onTask} stacked={stacked} />
       {!!merged.length && (
         <Collapsible heading="Just merged" className="view">
           <Badge slot="decorations" variant="counter">
@@ -338,64 +382,12 @@ export function WorkViews({
           </Badge>
           <ul className="rows">
             {merged.map(l => (
-              <LaneRow key={l.id} lane={l} task={view.tasks.find(t => t.id === l.id)} selected={selectedTask === l.id} onSay={onSay} onTask={onSelectTask} />
+              <LaneRow key={l.id} lane={l} task={view.tasks.find(t => t.id === l.id)} selected={selectedTask === l.id} onSay={onSay} onTask={onTask} />
             ))}
-          </ul>
-        </Collapsible>
-      )}
-      {!!view.counts.backlog && (
-        <Collapsible heading="Backlog" className="view">
-          <Badge slot="decorations" variant="counter">
-            {view.counts.backlog}
-          </Badge>
-          <ul className="rows">
-            {backlog.slice(0, NEXT_SHOWN).map(t => (
-              <li key={t.id}>
-                <button type="button" className={`row${selectedTask === t.id ? ' selected' : ''}`} onClick={() => onSelectTask(t.id)} title={`${t.id} ${t.title}`}>
-                  <Icon name="archive" />
-                  <span className="id">{t.id}</span>
-                  <span className="title">{t.title}</span>
-                  {t.kind && <span className="row-end">{t.kind}</span>}
-                </button>
-              </li>
-            ))}
-            {backlog.length > NEXT_SHOWN && <li className="empty">and {backlog.length - NEXT_SHOWN} more on the board</li>}
-            {!backlog.length && <li className="empty">They show on the board.</li>}
           </ul>
         </Collapsible>
       )}
     </div>
-  )
-}
-
-/** A paused task row in Now's Paused section: clicking selects it, and a Resume icon button restarts it in place. */
-export function PausedRow({ task, selected = false, onSay, onTask }: { task: PanelTask; selected?: boolean; onSay: Say; onTask: (id: string) => void }) {
-  const [sending, setSending] = useState(false)
-  const resume = task.actions.find(a => a.id === 'resume')
-  const doResume = () => {
-    if (!resume || sending) return
-    setSending(true)
-    ask({ type: 'act', task: task.id, action: 'resume' })
-      .then(t => t && onSay(t), (e: Error) => onSay(e.message, true))
-      .finally(() => setSending(false))
-  }
-  return (
-    <li className={`paused-item${selected ? ' selected' : ''}`}>
-      <div className="row-line">
-        <button type="button" className={`row${selected ? ' selected' : ''}`} aria-pressed={selected} onClick={() => onTask(task.id)} title={`${task.id} ${task.title}`}>
-          <Icon name="debug-pause" />
-          <span className="id">{task.id}</span>
-          <span className="title">{task.title}</span>
-        </button>
-        {resume && (
-          <span className="row-actions">
-            <button type="button" className="icon-btn" title={`Resume ${task.id}`} aria-label={`Resume ${task.id}`} disabled={sending} onClick={doResume}>
-              <Icon name={sending ? 'loading' : 'debug-continue'} />
-            </button>
-          </span>
-        )}
-      </div>
-    </li>
   )
 }
 
