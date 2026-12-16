@@ -57,8 +57,16 @@ async function readFile($: Host): Promise<LineEntry[]> {
   try {
     text = await $.fs.read(lineFile())
   } catch (e) {
-    if (typeof e === 'object' && e !== null && 'code' in e && e.code === 'ENOENT') return []
-    throw new MergeQueueError(e instanceof Error ? e.message : 'could not read the queue file')
+    const detail = e instanceof Error ? e.message : 'could not read the queue file'
+    let files
+    try {
+      files = await $.fs.list(path(S.N.dir))
+    } catch (listError) {
+      const listing = listError instanceof Error ? listError.message : 'could not list the queue folder'
+      throw new MergeQueueError(`${detail}; could not verify whether the queue file exists (${listing})`)
+    }
+    if (!files.some(file => file.name === MERGE_LINE_FILE)) return []
+    throw new MergeQueueError(detail)
   }
   try {
     return parseMergeLineStrict(text)

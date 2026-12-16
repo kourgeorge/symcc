@@ -8218,6 +8218,21 @@ test('a corrupt merge line blocks the merge and is left unchanged', async () => 
   expect(w.files.get(LINE)).toBe('{not json')
 })
 
+test('a missing merge line is empty when the host does not mark missing-file errors', async () => {
+  S.me = 'me'
+  const w = world()
+  const [t1] = await twoChecking(w)
+  const read = w.$.fs.read
+  w.$.fs.read = async p => {
+    try {
+      return await read(p)
+    } catch {
+      throw new Error(`no file ${p}`)
+    }
+  }
+  expect(await inMergeLine(w.$, 'T-1', async () => 'ran', { t: t1 })).toBe('ran')
+})
+
 test('an unreadable merge line blocks the merge and is left unchanged', async () => {
   S.me = 'me'
   const w = world()
@@ -8226,11 +8241,15 @@ test('an unreadable merge line blocks the merge and is left unchanged', async ()
   w.put(LINE, original)
   const fs = w.$.fs
   const read = fs.read
+  const list = fs.list
   fs.exists = async p => p === LINE ? false : true
   fs.read = async p => {
     if (p === LINE) throw new Error('EACCES')
     return read(p)
   }
+  fs.list = async p => p === LINE.slice(0, LINE.lastIndexOf('/'))
+    ? [{ name: 'merge-line.json', kind: 'file', size: original.length, mtimeMs: 0, isLink: false }]
+    : list(p)
   let ran = false
   await expect(inMergeLine(w.$, 'T-1', async () => (ran = true, 'ran'), { t: t1 })).rejects.toThrow(/merge queue/i)
   expect(ran).toBe(false)
@@ -8264,8 +8283,12 @@ test('corrupting the shared merge line during a turn blocks a separate session f
   const fs = secondWorld.$.fs
   const read = fs.read
   const exists = fs.exists
+  const list = fs.list
   fs.read = async p => p === LINE ? firstWorld.files.get(LINE)! : read(p)
   fs.exists = async p => p === LINE ? false : exists(p)
+  fs.list = async p => p === LINE.slice(0, LINE.lastIndexOf('/'))
+    ? [{ name: 'merge-line.json', kind: 'file', size: firstWorld.files.get(LINE)!.length, mtimeMs: 0, isLink: false }]
+    : list(p)
 
   // Isolate the second session from this test process's module-local line state.
   resetMergeLine()
