@@ -1765,7 +1765,7 @@ vscode-collapsible.view > [slot='decorations'] {
   padding-top: 0;
   border-top: 0;
 }
-.task-body > .detail-section .detail-head,
+.task-body > .detail-section .part-head,
 .task-body > .detail-section .vtimeline-head h4,
 .task-body > .detail-section .session-head h4 {
   display: flex;
@@ -1778,7 +1778,7 @@ vscode-collapsible.view > [slot='decorations'] {
   text-transform: uppercase;
   color: var(--vscode-settings-headerForeground, var(--fg));
 }
-.task-body > .detail-section .detail-head .dim,
+.task-body > .detail-section .part-head .dim,
 .task-body > .detail-section .vtimeline-head h4 .dim {
   font-weight: 400;
 }

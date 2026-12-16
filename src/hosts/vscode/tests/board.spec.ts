@@ -45,7 +45,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   const section = page.slice(page.indexOf('function DetailSection'))
   expect(section).toContain('<section className={`detail-section')
   expect(section).toContain('aria-labelledby={id}')
-  expect(section).toContain('<h4 className="detail-head" id={id}>')
+  expect(section).toContain('<h4 className="part-head" id={id}>')
 
   // nothing the open task showed before is lost, and each sits in its own part
   const inPart = (part: string, what: string) => {
@@ -72,7 +72,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   const rule = (sel: string) => css.slice(css.indexOf(`${sel} {`), css.indexOf('}', css.indexOf(`${sel} {`)))
   expect(rule('.task-body > .detail-section')).toContain('border-top: 1px solid var(--line)')
   expect(rule('.task-body > .detail-section:first-child')).toContain('border-top: 0')
-  expect(css).toMatch(/\.task-body > \.detail-section \.detail-head,[^{]*\.vtimeline-head h4,[^{]*\.session-head h4 \{[^}]*var\(--vscode-settings-headerForeground, var\(--fg\)\)/)
+  expect(css).toMatch(/\.task-body > \.detail-section \.part-head,[^{]*\.vtimeline-head h4,[^{]*\.session-head h4 \{[^}]*var\(--vscode-settings-headerForeground, var\(--fg\)\)/)
 })
 
 test('T-1735: the backlog is newest first, as Claude Code lists it; the other tasks keep their order', () => {

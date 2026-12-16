@@ -211,7 +211,7 @@ function DetailSection({ task, part, title, head, className, children }: { task:
   const id = `${task.id}-${part}-head`
   return (
     <section className={`detail-section is-${part}${className ? ` ${className}` : ''}`} aria-labelledby={id}>
-      <h4 className="detail-head" id={id}>
+      <h4 className="part-head" id={id}>
         {title}
         {head}
       </h4>
