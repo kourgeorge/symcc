@@ -3195,6 +3195,7 @@ test('fixText lists dropped task entries as they are and keeps "set to the defau
 import { fixText } from '../engine/app/store'
 import { runScout, runScoutNow, scoutFinished } from '../engine/app/scouts'
 import { S as PS, scoutState, scoutRuns, timers as scoutTimers, leadQueue as scoutLeadQueue } from '../engine/app/state'
+import { ROUTINE_LEAD_WINDOW_MS } from '../engine/app/tell'
 
 /** The shared fake Host for the scout code: in-memory files, a board in auto mode, one scout "gaps", and a spawn
  *  that answers with `spawn` (a function so a test can change it between calls; a start that fails rejects). */
@@ -3269,8 +3270,8 @@ test('a scout whose start fails keeps its old last_run; "run now" says it is sta
   expect(st.running).toBe(false)
   // the owner is told once, not on every failed try
   expect(w.toasts.filter(t => t.includes("didn't start")).length).toBe(1)
-  // no retry timer; the only timer is the lead's wake-up for the queued start (1.5 s, T-391)
-  expect(w.later.filter(l => l.ms !== 1500).length).toBe(0)
+  // no retry timer; the only timer is the lead's routine start update
+  expect(w.later.filter(l => l.ms !== ROUTINE_LEAD_WINDOW_MS).length).toBe(0)
 })
 
 test('a scout whose type is not ready yet is tried again shortly, then starts with the old last_run in its prompt', async () => {
@@ -3283,8 +3284,8 @@ test('a scout whose type is not ready yet is tried again shortly, then starts wi
   expect(why).toContain('trying again')
   expect(st.last_run).toBe(OLD_RUN)
   expect(w.toasts.length).toBe(0)
-  // the retry timers (one per failed start); the lead's wake-up for the queued start is a timer too (1.5 s)
-  const retries = w.later.filter(l => l.ms !== 1500)
+  // the retry timers (one per failed start); the lead's routine start update is a timer too
+  const retries = w.later.filter(l => l.ms !== ROUTINE_LEAD_WINDOW_MS)
   expect(retries.length).toBe(2)
   ready = true
   retries.at(-1)!.f()

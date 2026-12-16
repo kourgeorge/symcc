@@ -65,7 +65,7 @@ const WAIT_MS = 60_000
 
 /** Puts symcc's memory back to its start values, as a fresh copy of the plugin has (bun shares one copy across tests). */
 function reset() {
-  for (const t of [...timers, S.watchdog, S.leadTimer, S.leadRetry, S.beat, S.sayTimer]) t?.cancel()
+  for (const t of [...timers, S.watchdog, S.leadTimer, S.leadRoutineTimer, S.leadHoldTimer, S.leadRetry, S.beat, S.sayTimer]) t?.cancel()
   timers.length = 0
   for (const k of Object.keys(S)) delete (S as Record<string, unknown>)[k]
   Object.assign(S, startS())

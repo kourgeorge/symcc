@@ -68,7 +68,7 @@ export function tellLead(host: Host, text: string, how?: { urgent?: boolean; kin
     }
     if (S.ownerTurnOpen) ensureOwnerTurnLimit(host)
   }
-  if ((!isRoutine(text) || leadQueue.some(line => readyLines.has(line))) && !S.leadTimer) {
+  if (host.features.wakeLead === 'now' && (!isRoutine(text) || leadQueue.some(line => readyLines.has(line))) && !S.leadTimer) {
     let fired = false
     const timer = host.clock.after(1500, () => {
       fired = true
