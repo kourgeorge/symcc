@@ -37,7 +37,7 @@ import { symccServer, owners, leads, SYMCC_ENGINE, type CopyRole, type Engine } 
 import { opencodeLead, leadText, SUBAGENT_LABEL, OPENCODE_LEAD_FROM, OPENCODE_LEAD_MESSAGES_FROM, NO_LEAD_YET, leadMessagesUnread, leadUndated } from '../lead'
 import { leadTotals, rangeSpan } from '../../../engine/core/stats'
 import { teamLines } from '../../../engine/core/stats-text'
-import { tellLead, noteForLead } from '../../../engine/app/tell'
+import { tellLead, noteForLead, leadTurnEnded } from '../../../engine/app/tell'
 import { PLUGIN_ROOT, opencodeHost, OPENCODE_FEATURES } from '../host'
 import type { Host } from '../../../engine/host'
 import { TOOLS } from '../../../engine/app/tools'
@@ -1183,6 +1183,8 @@ test('the plugin\'s lead: the owner\'s session (no child, none of symcc\'s agent
     expect(leads().size).toBe(0)
     await c.hooks.prompt!({ sessionID: owner })
     expect([...leads().values()]).toEqual([owner])
+    expect(S.ownerTurnOpen).toBe(true)
+    leadTurnEnded(host!)
     // every copy sees every session: a top-level session in another project, or one opened in a worker's folder,
     // never takes over this project's lead
     const elsewhere = f.lead('/some/other/project')

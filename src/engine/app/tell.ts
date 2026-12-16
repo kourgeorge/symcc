@@ -89,8 +89,12 @@ export const LEAD_RETRY_MS = 2 * 60_000
  * update, or after LEAD_RETRY_MS.
  */
 function isRoutine(line: string): boolean {
-  return lineKinds.has(line) && !urgentLines.has(line)
+  // the owner's board answers (answer.ts tells them with kind 'done') still go at once: the lead acts on them
+  return lineKinds.has(line) && !urgentLines.has(line) && !line.startsWith(OWNER_ANSWER_START)
 }
+
+/** How an owner's board answer to the lead starts (answer.ts, core/questions.ts). */
+const OWNER_ANSWER_START = 'The owner answered '
 
 function markReady(pick: (line: string) => boolean) {
   for (const line of leadQueue) if (pick(line)) readyLines.add(line)

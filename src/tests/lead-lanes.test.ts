@@ -66,21 +66,30 @@ test('routine lines wait for the owner turn to end; urgent lines still go prompt
   await w.advance(ROUTINE_LEAD_WINDOW_MS)
   expect(w.sent).toEqual([])
 
-  tellLead(w.host, 'T-2 needs you.', { urgent: true })
+  tellLead(w.host, 'The owner answered your question Q-1 (yes). Act on it.', { kind: 'done' })
   await w.advance(1499)
   expect(w.sent).toEqual([])
   await w.advance(1)
   expect(w.sent).toHaveLength(1)
-  expect(w.sent[0]!.urgent).toBe(true)
-  expect(w.sent[0]!.text).not.toContain('The owner approved T-3.')
+  expect(w.sent[0]!.text).toContain('The owner answered your question Q-1')
+  expect(w.sent[0]!.text).not.toContain('T-1 merged.')
+
+  tellLead(w.host, 'T-2 needs you.', { urgent: true })
+  await w.advance(1499)
+  expect(w.sent).toHaveLength(1)
+  await w.advance(1)
+  expect(w.sent).toHaveLength(2)
+  expect(w.sent[1]!.urgent).toBe(true)
+  expect(w.sent[1]!.text).not.toContain('The owner approved T-3.')
   leadTurnEnded(w.host)
   await w.advance(0)
-  expect(w.sent).toHaveLength(2)
+  expect(w.sent).toHaveLength(3)
   const joined = w.sent.map(s => s.text).join('\n')
-  for (const line of ['T-1 merged.', 'Suggested for org-mem: T-1', 'T-2 needs you.', 'The owner approved T-3.']) {
+  for (const line of ['T-1 merged.', 'Suggested for org-mem: T-1', 'The owner answered your question Q-1', 'T-2 needs you.', 'The owner approved T-3.']) {
     expect(joined.split(line).length - 1).toBe(1)
   }
-  expect(w.sent[1]!.text.indexOf('T-1 merged.')).toBeLessThan(w.sent[1]!.text.indexOf('Suggested for org-mem: T-1'))
+  expect(w.sent[2]!.text).toContain('T-1 merged.')
+  expect(w.sent[2]!.text.indexOf('T-1 merged.')).toBeLessThan(w.sent[2]!.text.indexOf('Suggested for org-mem: T-1'))
 })
 
 test('held routine lines release after five minutes when the owner turn has no end signal', async () => {

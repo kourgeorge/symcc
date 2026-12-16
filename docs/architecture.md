@@ -195,7 +195,7 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/app/symcc`**: `agentFinished`, `type AgentRunEnd`, `BOARD_OPENED`, `type CommandAnswer`, `COMMANDS`, `guardStart`, `isSymccTool`, `leadGuideText`, `leadUpdate`, `otherToolDone`, `ownerTyped`, `runCommand`, `sessionCleared`, `sessionEnd`, `sessionStart`, `sessionStarting`, `toolCall`, `toolCallFailed`, `toolCheck`, `toolCheckFailed`
 
-**`src/engine/app/tell`**: `brief`, `isOwnUpdate`, `leadTurnEnded`, `meanwhileForPrompt`, `noteForLead`, `tellLead`
+**`src/engine/app/tell`**: `brief`, `isOwnUpdate`, `leadTurnEnded`, `meanwhileForPrompt`, `noteForLead`, `ownerTurnStarted`, `tellLead`
 
 **`src/engine/app/test-sets`**: `closeTestSetPage`, `deleteOpenTestSet`, `openTestSet`, `resetTestSetsView`, `saveRawTestSets`, `saveTestSetPage`, `startNewTestSet`, `startRawTestSets`, `testSetsView`
 
