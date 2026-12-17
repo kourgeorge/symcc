@@ -8,6 +8,8 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ChatItem, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
 import { createWebviewStateStore, normalizeWebviewState } from '../extension/webview/state'
+// input-history.ts has no React, so its tests import it directly, without the React mocks loadChat sets up
+import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
 import { TURN_START, addStep, turnSteps } from '../steps'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
@@ -47,9 +49,6 @@ function renderToHtml(node: Renderable): string {
   return `${open}${renderToHtml(children)}</${type}>`
 }
 
-type InputHistoryState = { index: number | null; draft: string; recalled: string | null }
-type InputHistoryStep = { handled: false; state: InputHistoryState } | { handled: true; state: InputHistoryState; text?: string; caret?: number }
-
 type ChatExports = {
   LeadChat: (props: {
     chat: ChatItem[]
@@ -72,13 +71,6 @@ type ChatExports = {
   workOf: (steps: readonly PanelStep[], answer?: string) => { work: PanelStep[]; said: string }
   liveTurnSteps: (chat: readonly ChatItem[], lead: readonly PanelStep[]) => PanelStep[]
   streamMessages: (chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number) => { metadata?: { custom?: Record<string, unknown> } }[]
-  INITIAL_INPUT_HISTORY: InputHistoryState
-  ownerHistory: (chat: readonly ChatItem[]) => string[]
-  stepInputHistory: (
-    state: InputHistoryState,
-    history: readonly string[],
-    input: { key: 'ArrowUp' | 'ArrowDown'; value: string; selectionStart: number; selectionEnd: number },
-  ) => InputHistoryStep
   Composer: (props: {
     ready: boolean
     busy: boolean
@@ -637,8 +629,7 @@ describe('Now work pane resizing', () => {
 })
 
 describe('extension chat input history navigation', () => {
-  test('ownerHistory keeps only non-empty submitted owner messages in chronological order without consecutive duplicates', async () => {
-    const { ownerHistory } = await loadChat()
+  test('ownerHistory keeps only non-empty submitted owner messages in chronological order without consecutive duplicates', () => {
     const chat: ChatItem[] = [
       { key: '1', who: 'owner', text: 'First prompt', atMs: 1 },
       { key: '2', who: 'lead', text: 'Lead reply', atMs: 2 },
@@ -652,8 +643,7 @@ describe('extension chat input history navigation', () => {
     expect(ownerHistory(chat)).toEqual(['First prompt', 'Second prompt', 'First prompt'])
   })
 
-  test('traverses history up/down from empty input and clamps at oldest and newest boundaries', async () => {
-    const { INITIAL_INPUT_HISTORY, stepInputHistory } = await loadChat()
+  test('traverses history up/down from empty input and clamps at oldest and newest boundaries', () => {
     const history = ['first', 'second', 'third']
 
     // Empty history is a no-op
@@ -689,8 +679,7 @@ describe('extension chat input history navigation', () => {
     expect(sAfter).toEqual({ handled: false, state: INITIAL_INPUT_HISTORY })
   })
 
-  test('preserves and restores an in-progress draft, and resets browsing if a recalled entry is edited', async () => {
-    const { INITIAL_INPUT_HISTORY, stepInputHistory } = await loadChat()
+  test('preserves and restores an in-progress draft, and resets browsing if a recalled entry is edited', () => {
     const history = ['Add CSV export', 'Retry T-40']
     const draft = 'Work in progress'
 
@@ -711,8 +700,7 @@ describe('extension chat input history navigation', () => {
     expect(editedDown).toEqual({ handled: false, state: INITIAL_INPUT_HISTORY })
   })
 
-  test('preserves normal multiline cursor movement and selection behavior', async () => {
-    const { INITIAL_INPUT_HISTORY, stepInputHistory } = await loadChat()
+  test('preserves normal multiline cursor movement and selection behavior', () => {
     const history = ['first', 'line one\nline two', 'third']
 
     // Multiline draft with caret on line 2: ArrowUp must move caret to line 1, not recall history
