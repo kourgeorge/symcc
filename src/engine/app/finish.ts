@@ -5,7 +5,7 @@ import { repoOf, plainTask, projectGone, taskProject, branchExists, homeBranch, 
 import { removeWorktree, worktreeDir, taskWork, resetScratch, clearScratch, taskBranch, deleteMergedBranch } from './worktree'
 import { publish } from './lead'
 import { type BeforeLine, type CheckResult, checkAndMerge, recordCommits, alreadyMerged } from './review'
-import type { TurnLimit } from './merge-line'
+import { MergeQueueError, type TurnLimit } from './merge-line'
 import { timedOutRetryNote } from '../core/test-timeout'
 import { withRunTests } from '../core/run-tests'
 import { logNeedsFiles } from './evidence'
@@ -351,7 +351,7 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
     await letGo?.()
     // The checker setting: a change that is not docs only gets a checker after its prep step, before it joins the merge line (checkerFirst).
     const first = checkerOn(b) && hasCheckStep(workflowOf(t)) ? checkerFirst(host, t, b, w.worktree, made, stop) : undefined
-    const r: CheckResult = await checkAndMerge(host, t, w.worktree, b, 'finish', made, stop, false, release, limit, first).catch((e: Error) => ({ ok: false, reason: 'other' as const, detail: `checking failed: ${e.message.slice(0, 300)}` }))
+    const r: CheckResult = await checkAndMerge(host, t, w.worktree, b, 'finish', made, stop, false, release, limit, first).catch((e: Error) => ({ ok: false, reason: 'other' as const, detail: `checking failed: ${e instanceof MergeQueueError ? e.message : e.message.slice(0, 300)}` }))
     // T-428: the checker was stopped before its verdict: the task stays "doing" in its checker step, and a new checker starts (restartCheckers)
     if (r.again) return false
     await finishTail(host, t, b, r, made, summary, w.worktree, agentId, gaveUp)
