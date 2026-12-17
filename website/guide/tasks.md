@@ -761,8 +761,17 @@ lead the outcome in row 9. Tests and the merge are the plugin's own work, not me
 
 **How the board update (row 9) is built.**
 
-- **Batching.** A line waits about 1.5 seconds, so lines that come close together go out as one update.
-  A host that can't wake the lead keeps the update until it takes it on its next hook.
+- **Batching.** A line that needs the lead waits about 1.5 seconds, so lines that come close together
+  go out as one update. A host that can't wake the lead keeps the update until it takes it on its next hook.
+- **Routine lines wait longer.** A routine line (a finished task, an agent start, or org-mem suggestions)
+  waits about 30 seconds, so related news, such as a merge and its org-mem suggestions, arrives together.
+  If a line that needs the lead goes out first, routine lines whose 30 seconds are up go with it.
+- **Held during your turn.** While the lead is answering your chat message, routine lines are held, so
+  they don't cut into your conversation. They go out together as one summary when the lead's turn ends
+  (each client tells symcc when it does), or after at most 5 minutes from your last message. When the
+  session ends, anything still held goes out; nothing is dropped.
+- **Never held.** Urgent lines and your answers to a task's question on the board are never held: they
+  go out with the next update, in your turn too, because the lead must act on them.
 - **Urgent lines go alone.** A worker's question and a worker out of time are sent in their own update,
   marked urgent (OpenCode shows it mid-turn); the rest follow in a normal update.
 - **Each line has a type.** A finished task is `done`, an agent start is `start`, anything else has no
