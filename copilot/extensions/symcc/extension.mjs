@@ -10872,34 +10872,37 @@ function tellLead(host, text, how) {
   S.leadRetry = null;
   if (isRoutine(text)) {
     if (!S.leadRoutineTimer) {
-      let fired = false;
-      const timer = host.clock.after(ROUTINE_LEAD_WINDOW_MS, () => {
-        fired = true;
-        S.leadRoutineTimer = null;
+      slotTimer(host, "leadRoutineTimer", ROUTINE_LEAD_WINDOW_MS, () => {
         if (S.ownerTurnOpen)
           ensureOwnerTurnLimit(host);
-        else {
-          markReady(isRoutine);
-          if (host.features.wakeLead === "now")
-            sendReadyBoardUpdate(host);
-        }
+        else
+          sendReady(host, isRoutine);
       });
-      S.leadRoutineTimer = fired ? null : timer;
     }
     if (S.ownerTurnOpen)
       ensureOwnerTurnLimit(host);
   }
   if (host.features.wakeLead === "now" && (!isRoutine(text) || leadQueue.some((line) => readyLines.has(line))) && !S.leadTimer) {
-    let fired = false;
-    const timer = host.clock.after(1500, () => {
-      fired = true;
-      S.leadTimer = null;
-      markReady((l) => !isRoutine(l));
-      if (host.features.wakeLead === "now")
-        sendReadyBoardUpdate(host);
-    });
-    S.leadTimer = fired ? null : timer;
+    slotTimer(host, "leadTimer", 1500, () => sendReady(host, (l) => !isRoutine(l)));
   }
+}
+function slotTimer(host, slot, ms2, run) {
+  let fired = false;
+  const timer = host.clock.after(ms2, () => {
+    fired = true;
+    S[slot] = null;
+    run();
+  });
+  S[slot] = fired ? null : timer;
+}
+function sendReady(host, pick) {
+  markReady(pick);
+  if (host.features.wakeLead === "now")
+    sendReadyBoardUpdate(host);
+}
+function forget(lines) {
+  for (const line of lines)
+    leadQueue.splice(leadQueue.indexOf(line), 1);
 }
 var LEAD_RETRY_MS = 2 * 60000;
 function isRoutine(line) {
@@ -10914,21 +10917,14 @@ function markReady(pick) {
 function ensureOwnerTurnLimit(host) {
   if (S.leadHoldTimer || !S.ownerTurnOpen)
     return;
-  let fired = false;
   const left = Math.max(0, OWNER_TURN_HOLD_MS - (Date.now() - S.ownerTurnAt));
-  const timer = host.clock.after(left, () => {
-    fired = true;
-    S.leadHoldTimer = null;
-    leadTurnEnded(host);
-  });
-  S.leadHoldTimer = fired ? null : timer;
+  slotTimer(host, "leadHoldTimer", left, () => leadTurnEnded(host));
 }
 function sendReadyBoardUpdate(host) {
   const all = leadQueue.filter((l) => readyLines.has(l) && (!S.ownerTurnOpen || !isRoutine(l)));
   if (!all.length)
     return;
-  for (const line of all)
-    leadQueue.splice(leadQueue.indexOf(line), 1);
+  forget(all);
   const urgentOnes = all.filter((l) => urgentLines.has(l));
   const ordinaryOnes = all.filter((l) => !urgentLines.has(l));
   const routineWaiting = ordinaryOnes.some(isRoutine);
@@ -10977,9 +10973,7 @@ function leadTurnEnded(host) {
   S.leadHoldTimer = null;
   S.leadRoutineTimer?.cancel();
   S.leadRoutineTimer = null;
-  markReady(isRoutine);
-  if (host.features.wakeLead === "now")
-    sendReadyBoardUpdate(host);
+  sendReady(host, isRoutine);
 }
 var ending = false;
 function releaseHeldLeadLines(host) {
@@ -10992,9 +10986,7 @@ function releaseHeldLeadLines(host) {
   S.leadHoldTimer = null;
   if (!leadQueue.length)
     return;
-  markReady(() => true);
-  if (host.features.wakeLead === "now")
-    sendReadyBoardUpdate(host);
+  sendReady(host, () => true);
 }
 function buildUpdate(lines, meanwhileLines) {
   const body = lines.join(`
@@ -23113,14 +23105,14 @@ async function isDamSession(host) {
 function searchParts() {
   const texts = new Map;
   const reads = { files: 0 };
-  const forget = () => texts.clear();
+  const forget2 = () => texts.clear();
   return {
     more: (t) => texts.get(t.id) ?? "",
-    forget,
+    forget: forget2,
     reads,
     async load(tasks, query, read) {
       if (!query.trim())
-        return forget(), false;
+        return forget2(), false;
       if (!parseSearch(query).words.length)
         return false;
       const byFile = new Map;
@@ -25344,10 +25336,12 @@ async function startCopilot(o) {
   ref2.host = host;
   useName(host);
   let ended = false;
+  let off;
   const end2 = async () => {
     if (ended)
       return;
     ended = true;
+    off?.();
     useName(host);
     await sessionEnd2(host).catch(() => {
       return;
@@ -25361,6 +25355,12 @@ async function startCopilot(o) {
     commands: copilotCommands(host, () => ref.session),
     hooks: { handlers: copilotHooks(host, o.dir, ours, end2) },
     ...agents2 ? { requestedEnvironmentVariables: [...PROVIDER_SECRETS] } : {}
+  });
+  off = ref.session.on?.((e) => {
+    if (e.type !== "session.idle" || e.agentId)
+      return;
+    useName(host);
+    leadTurnEnded(host);
   });
   useName(host);
   sessionStarting();

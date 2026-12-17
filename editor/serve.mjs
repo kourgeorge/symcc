@@ -58535,6 +58535,12 @@ function trainLine(x, depth, width) {
 }
 
 // ../../engine/core/live-today.ts
+var TODAY_RANGES = [
+  { range: "today", label: "today", name: "Today" },
+  { range: "yesterday", label: "yesterday", name: "Yesterday" },
+  { range: "week", label: "7 days", name: "Last 7 days" },
+  { range: "all", label: "all", name: "All" }
+];
 var DAY_MS = 864e5;
 function spanOf(range, nowMs, offsetMin) {
   const today = dayOf(nowMs, offsetMin);
@@ -58862,6 +58868,47 @@ function liveTodayLines(v, nowMs, width, offsetMin = localOffset(nowMs), range =
   const first = todayLines({ ...d, tokens }, width, triesOnly).map((text3) => text3.endsWith(TRIES_ONLY) ? [{ text: text3.slice(0, -TRIES_ONLY.length), tone: "text" }, { text: TRIES_ONLY, tone: "dim" }] : [{ text: text3, tone: "text" }]);
   const past = pastLines(pastDays(v.tasks, nowMs, 1, offsetMin, v.today_team?.past?.yesterday), pastDays(v.tasks, nowMs, 7, offsetMin, v.today_team?.past?.week), width);
   return [...first, ...todayMoreLines(more, width), ...past.length ? [[]] : [], ...past];
+}
+var TODAY_ROW = { results: "Results", tokens: "Tokens", time: "Agent time", perTask: "Per task", hours: "Hours", yesterday: "Yesterday", week: "7 days" };
+function liveTodayRows(v, nowMs, offsetMin = localOffset(nowMs), range = "today") {
+  const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin, range, v.archived);
+  const d = liveToday(v.tasks, nowMs, offsetMin, range, v.archived);
+  const tokens = Math.max(more.who.reduce((s, x) => s + x.tokens, 0), d.tokens, ...more.hours);
+  const dot2 = { text: " \xB7 ", tone: "dim" };
+  const rows = [
+    { key: "results", label: TODAY_ROW.results, segs: [{ text: `\u2713 ${d.merged} merged`, tone: "passed" }, dot2, { text: `\u21BA ${d.sentBack} sent back`, tone: "warning" }, dot2, { text: `\u2717 ${d.failed} failed`, tone: "failed" }] }
+  ];
+  const sh = shares(more.who);
+  rows.push({
+    key: "tokens",
+    label: TODAY_ROW.tokens,
+    segs: [{ text: fmtTokens(tokens), tone: "text" }, ...more.who.flatMap((x, i) => [dot2, { text: `${x.who} ${sh[i]}`, tone: x.who }]), ...more.teamKnown ? [] : [{ text: TRIES_ONLY, tone: "dim" }]]
+  });
+  rows.push({ key: "time", label: TODAY_ROW.time, segs: [{ text: fmtDuration(more.workMs), tone: "text" }, ...more.usd !== void 0 ? [dot2, { text: todayCostText(more.usd, !more.past), tone: "dim" }] : []] });
+  const per = more.perTask;
+  const perParts = [
+    ...per?.tokens !== void 0 ? [`\u2300 ${fmtTokens(per.tokens)}/task`] : [],
+    ...per?.workMs !== void 0 ? [`${fmtDuration(per.workMs)} work`] : [],
+    ...per?.mergeMs !== void 0 ? [`${fmtDuration(per.mergeMs)} start-to-merge`] : [],
+    ...more.firstTry !== void 0 ? [`first try ${Math.round(more.firstTry)}%`] : [],
+    ...more.avgTries !== void 0 ? [`avg ${more.avgTries.toFixed(1)} tries/task`] : [],
+    ...more.sentBack !== void 0 ? [`\u2315 ${more.sentBack} sent back by the checker`] : []
+  ];
+  if (per && perParts.length && (per.tokens !== void 0 || per.workMs !== void 0 || per.mergeMs !== void 0)) perParts[0] = `median ${perParts[0]}`;
+  if (perParts.length) rows.push({ key: "per-task", label: TODAY_ROW.perTask, segs: perParts.flatMap((x, i) => [...i ? [dot2] : [], { text: x, tone: "text" }]) });
+  if (more.hours.length) {
+    const busiest = more.hours.indexOf(Math.max(...more.hours));
+    rows.push({ key: "hours", label: TODAY_ROW.hours, segs: [{ text: "00", tone: "dim" }, ...sparkSegs(more.hours, 1, !more.past), { text: "24", tone: "dim" }, { text: `   busiest ${busiestText(more, busiest, false)}`, tone: "dim" }] });
+  }
+  const past = (key, label3, p) => {
+    const parts = [p.merged > 0 && `${p.merged} merged`, p.tokens > 0 && fmtTokens(p.tokens), p.workMs >= 1e3 && pastTime(p.workMs)].filter((x) => !!x);
+    if (parts.length) rows.push({ key, label: label3, segs: [{ text: parts.join(" \xB7 "), tone: "text" }] });
+  };
+  const before = rows.length;
+  past("yesterday", TODAY_ROW.yesterday, pastDays(v.tasks, nowMs, 1, offsetMin, v.today_team?.past?.yesterday));
+  past("week", TODAY_ROW.week, pastDays(v.tasks, nowMs, 7, offsetMin, v.today_team?.past?.week));
+  if (rows.length > before) rows.splice(before, 0, { key: "gap", label: "", segs: [] });
+  return rows;
 }
 
 // ../../engine/core/logo.ts
@@ -60177,30 +60224,32 @@ function tellLead(host, text3, how) {
   S.leadRetry = null;
   if (isRoutine(text3)) {
     if (!S.leadRoutineTimer) {
-      let fired = false;
-      const timer = host.clock.after(ROUTINE_LEAD_WINDOW_MS, () => {
-        fired = true;
-        S.leadRoutineTimer = null;
+      slotTimer(host, "leadRoutineTimer", ROUTINE_LEAD_WINDOW_MS, () => {
         if (S.ownerTurnOpen) ensureOwnerTurnLimit(host);
-        else {
-          markReady(isRoutine);
-          if (host.features.wakeLead === "now") sendReadyBoardUpdate(host);
-        }
+        else sendReady(host, isRoutine);
       });
-      S.leadRoutineTimer = fired ? null : timer;
     }
     if (S.ownerTurnOpen) ensureOwnerTurnLimit(host);
   }
   if (host.features.wakeLead === "now" && (!isRoutine(text3) || leadQueue.some((line) => readyLines.has(line))) && !S.leadTimer) {
-    let fired = false;
-    const timer = host.clock.after(1500, () => {
-      fired = true;
-      S.leadTimer = null;
-      markReady((l) => !isRoutine(l));
-      if (host.features.wakeLead === "now") sendReadyBoardUpdate(host);
-    });
-    S.leadTimer = fired ? null : timer;
+    slotTimer(host, "leadTimer", 1500, () => sendReady(host, (l) => !isRoutine(l)));
   }
+}
+function slotTimer(host, slot, ms3, run2) {
+  let fired = false;
+  const timer = host.clock.after(ms3, () => {
+    fired = true;
+    S[slot] = null;
+    run2();
+  });
+  S[slot] = fired ? null : timer;
+}
+function sendReady(host, pick2) {
+  markReady(pick2);
+  if (host.features.wakeLead === "now") sendReadyBoardUpdate(host);
+}
+function forget(lines) {
+  for (const line of lines) leadQueue.splice(leadQueue.indexOf(line), 1);
 }
 var LEAD_RETRY_MS = 2 * 6e4;
 function isRoutine(line) {
@@ -60212,19 +60261,13 @@ function markReady(pick2) {
 }
 function ensureOwnerTurnLimit(host) {
   if (S.leadHoldTimer || !S.ownerTurnOpen) return;
-  let fired = false;
   const left = Math.max(0, OWNER_TURN_HOLD_MS - (Date.now() - S.ownerTurnAt));
-  const timer = host.clock.after(left, () => {
-    fired = true;
-    S.leadHoldTimer = null;
-    leadTurnEnded(host);
-  });
-  S.leadHoldTimer = fired ? null : timer;
+  slotTimer(host, "leadHoldTimer", left, () => leadTurnEnded(host));
 }
 function sendReadyBoardUpdate(host) {
   const all = leadQueue.filter((l) => readyLines.has(l) && (!S.ownerTurnOpen || !isRoutine(l)));
   if (!all.length) return;
-  for (const line of all) leadQueue.splice(leadQueue.indexOf(line), 1);
+  forget(all);
   const urgentOnes = all.filter((l) => urgentLines.has(l));
   const ordinaryOnes = all.filter((l) => !urgentLines.has(l));
   const routineWaiting = ordinaryOnes.some(isRoutine);
@@ -60266,8 +60309,7 @@ function leadTurnEnded(host) {
   S.leadHoldTimer = null;
   S.leadRoutineTimer?.cancel();
   S.leadRoutineTimer = null;
-  markReady(isRoutine);
-  if (host.features.wakeLead === "now") sendReadyBoardUpdate(host);
+  sendReady(host, isRoutine);
 }
 var ending = false;
 function releaseHeldLeadLines(host) {
@@ -60278,8 +60320,7 @@ function releaseHeldLeadLines(host) {
   S.leadRoutineTimer = null;
   S.leadHoldTimer = null;
   if (!leadQueue.length) return;
-  markReady(() => true);
-  if (host.features.wakeLead === "now") sendReadyBoardUpdate(host);
+  sendReady(host, () => true);
 }
 function buildUpdate(lines, meanwhileLines) {
   const body = lines.join("\n\n");
@@ -70744,13 +70785,13 @@ async function isDamSession(host) {
 function searchParts() {
   const texts = /* @__PURE__ */ new Map();
   const reads = { files: 0 };
-  const forget = () => texts.clear();
+  const forget2 = () => texts.clear();
   return {
     more: (t) => texts.get(t.id) ?? "",
-    forget,
+    forget: forget2,
     reads,
     async load(tasks, query, read) {
-      if (!query.trim()) return forget(), false;
+      if (!query.trim()) return forget2(), false;
       if (!parseSearch(query).words.length) return false;
       const byFile = /* @__PURE__ */ new Map();
       for (const t of tasks) {
@@ -73489,6 +73530,21 @@ function panelIdle(view, nowMs) {
   const hint = f.kind === "done" ? liveIdle(view, nowMs, Infinity)[1] : void 0;
   return { kind: f.kind, text: f.text, ...hint ? { hint } : {}, next: f.next, more: f.more };
 }
+function panelSegs(xs) {
+  return xs.map((x, i) => ({ text: i ? x.text : x.text.replace(/^\s+/, ""), tone: x.tone })).filter((x) => x.text);
+}
+function panelBranches(view, nowMs) {
+  return liveBranchBlocks(view, nowMs, 200).map((b) => ({
+    ...b.repoHead ? { repo: panelSegs(b.repoHead) } : {},
+    name: b.name,
+    right: b.right,
+    rows: b.rows.map((r) => ({ ...r.id ? { id: r.id } : {}, kind: r.kind, segs: panelSegs(r.label) }))
+  }));
+}
+function panelToday(view, nowMs) {
+  const offset = localOffset(nowMs);
+  return TODAY_RANGES.map((r) => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map((x) => ({ key: x.key, label: x.label, segs: panelSegs(x.segs) })) }));
+}
 function followsOf(v, name, nowMs) {
   if (!showsDriveButton(v, v.driving ?? true)) return void 0;
   return { parts: driveNoticeParts(v.tasks ?? [], nowMs, name, Infinity, v.driver), button: DRIVE_HERE_LABEL.replace(/\s*\(\w\)$/, ""), command: `${name}-drive` };
@@ -73510,6 +73566,8 @@ function panelView(v, o) {
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...v.archived_done ? { archived_done: v.archived_done } : {} };
   const byId2 = new Map(tasks.map((t) => [t.id, t]));
   const lanes = [...liveLanes(view, nowMs), ...liveFinishedLanes(view, nowMs)].map((l) => panelLane(l, byId2.get(l.id)));
+  const branches = panelBranches({ ...view, ...v.branches ? { branches: v.branches } : {} }, nowMs);
+  const today = panelToday({ tasks, ...v.today_team ? { today_team: v.today_team } : {}, ...v.archived ? { archived: v.archived } : {} }, nowMs);
   const sections = panelSections(tasks, nowMs, localOffset(nowMs));
   const done = [...sections.doneToday, ...sections.doneDays.flatMap((day) => day.tasks)];
   const doneIds = new Set(done.map((t) => t.id));
@@ -73566,6 +73624,8 @@ function panelView(v, o) {
       backlog: tasks.filter((t) => t.status === "backlog").length
     },
     idle: panelIdle(view, nowMs),
+    ...branches.length ? { branches } : {},
+    today,
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),
     ...v.branch_note ? { note: v.branch_note } : {},
     ...follows ? { follows } : {},
