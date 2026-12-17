@@ -44,7 +44,11 @@ export function Now({
   onTask,
   onOpenSession,
   onScouts,
+  todayRange,
+  onTodayRange,
 }: {
+  todayRange?: PanelTodayRange
+  onTodayRange?: (range: PanelTodayRange) => void
   view: PanelView
   chat: ChatItem[]
   busy: boolean
@@ -164,7 +168,7 @@ export function Now({
         }}
       />}
       <aside className="now-views" aria-label="The work" ref={viewsRef}>
-        <WorkViews view={view} steps={steps} focus={focus} selectedTask={selectedTask} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked} />
+        <WorkViews view={view} steps={steps} focus={focus} selectedTask={selectedTask} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
       </aside>
     </div>
   )
@@ -172,6 +176,9 @@ export function Now({
 
 /** T-1770: at most this many Next up tasks under the running ones; the rest are "+N more". */
 const NEXT_SHOWN = 3
+
+/** T-1793: the Now pane's last line, what its marks mean (Claude Code's liveLegend, without its ✧ agent mark). */
+export const NOW_LEGEND = '⌀ = tokens · ⌕ = checker'
 
 /**
  * T-1770: the Running view's Next up, under all the running tasks, like the Live tab's next up: the tasks free to start
@@ -260,9 +267,6 @@ export function NowLine({ now, onScouts }: { now?: PanelView['now']; onScouts?: 
   )
 }
 
-/** How many commit dots main's line draws (Claude Code's live status draws 7); a narrow panel clips the oldest. */
-const MAIN_DOTS = 7
-
 /** The joint a task row hangs from main by: a tee (├) for every row but the last, a corner (╰) for the last. */
 const branchJoints = (rows: readonly PanelBranchRow[]) => {
   const last = rows.reduce((at, r, i) => (r.kind === 'more' ? at : i), -1)
@@ -296,7 +300,8 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
             <li className="branch-main" title={b.right ? `${b.name} · ${b.right}` : b.name}>
               <span className="branch-name">{b.name}</span>
               <span className="branch-line" aria-hidden="true">
-                {Array.from({ length: MAIN_DOTS }, (_, i) => (
+                {/* the real recent commits (core shows at most 7, as Claude Code's line); a narrow panel clips the oldest */}
+                {Array.from({ length: b.commits }, (_, i) => (
                   <span key={i} className="branch-commit" />
                 ))}
               </span>
@@ -423,8 +428,10 @@ export function rangeHeaderRef(pick: (range: PanelTodayRange) => void) {
   }
 }
 
-export function TodayView({ today, stacked = false }: { today?: readonly PanelToday[]; stacked?: boolean }) {
-  const [range, setRange] = useState<PanelTodayRange>('today')
+export function TodayView({ today, stacked = false, range: kept, onRange }: { today?: readonly PanelToday[]; stacked?: boolean; /** T-1793: the range the panel keeps across tabs (App's), with its setter; else this view's own */ range?: PanelTodayRange; onRange?: (range: PanelTodayRange) => void }) {
+  const [own, setOwn] = useState<PanelTodayRange>('today')
+  const range = kept ?? own
+  const setRange = onRange ?? setOwn
   if (!today?.length) return null
   const shown = today.find(x => x.range === range) ?? today[0]!
   return (
@@ -483,6 +490,8 @@ export function WorkViews({
   onOpenSession,
   onScouts,
   stacked = false,
+  todayRange,
+  onTodayRange,
 }: {
   view: PanelView
   steps: Steps
@@ -494,6 +503,9 @@ export function WorkViews({
   /** opens the Scouts page (the Now line's scout part) */
   onScouts?: () => void
   stacked?: boolean
+  /** T-1793: Today's chosen range, kept by App so it stays across tabs until a reload */
+  todayRange?: PanelTodayRange
+  onTodayRange?: (range: PanelTodayRange) => void
 }) {
   const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
   const merged = view.lanes.filter(l => l.doneMs !== undefined)
@@ -544,8 +556,10 @@ export function WorkViews({
         <UpNextList view={view} selectedTask={selectedTask} onTask={onTask} />
       </Collapsible>
       <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
-      <TodayView today={view.today} stacked={stacked} />
+      <TodayView today={view.today} stacked={stacked} {...(todayRange ? { range: todayRange } : {})} {...(onTodayRange ? { onRange: onTodayRange } : {})} />
       <DependenciesPanel tasks={view.tasks} selectedTaskId={selectedTask} onSelectTask={onTask} onOpenBoard={onTask} stacked={stacked} />
+      {/* T-1793: what the marks mean, as the Live tab's last line (no ✧ here: Cursor draws no agent mark) */}
+      <p className="dim now-legend">{NOW_LEGEND}</p>
     </div>
   )
 }

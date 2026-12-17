@@ -2422,7 +2422,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
       news: [],
       scouts: [],
       orgMem: { file: '', max: 0, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
-      branches: [{ name: 'main', right: 'abcdef1 · 3 min ago', rows: [{ id: 'T-2', kind: 'branch', segs: [{ text: 'T-2', tone: 'id' }, { text: ' ● running · ', tone: 'run' }, { text: '+3 commits · 1 behind', tone: 'text' }] }, { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }],
+      branches: [{ name: 'main', commits: 7, right: 'abcdef1 · 3 min ago', rows: [{ id: 'T-2', kind: 'branch', segs: [{ text: 'T-2', tone: 'id' }, { text: ' ● running · ', tone: 'run' }, { text: '+3 commits · 1 behind', tone: 'text' }] }, { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }],
       today: [
         { range: 'today', label: 'today', name: 'Today', rows: rows(1) },
         { range: 'yesterday', label: 'yesterday', name: 'Yesterday', rows: rows(2) },
@@ -2476,7 +2476,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     await loadChat()
     const { BranchesView } = await import('../extension/webview/now')
     const row = (id: string, kind: 'branch' | 'new', text: string) => ({ id, kind, segs: [{ text: id, tone: 'id' }, { text, tone: 'text' }] })
-    const blocks = [{ name: 'main', right: '7ec3026 · 3 h ago', rows: [row('T-1774', 'branch', ' ⊛ test · +1 commit · 0 behind'), row('T-1775', 'branch', ' ⧗ queue · +1 commit · 0 behind'), row('T-1777', 'new', ' ▶ running · +0 commits · 0 behind'), { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }] as PanelView['branches']
+    const blocks = [{ name: 'main', commits: 7, right: '7ec3026 · 3 h ago', rows: [row('T-1774', 'branch', ' ⊛ test · +1 commit · 0 behind'), row('T-1775', 'branch', ' ⧗ queue · +1 commit · 0 behind'), row('T-1777', 'new', ' ▶ running · +0 commits · 0 behind'), { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }] as PanelView['branches']
     const opened: string[] = []
     const tree = BranchesView({ blocks, onTask: id => opened.push(id) })
     const html = renderToHtml(tree)
@@ -2495,6 +2495,25 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(html).toContain('<span slot="decorations" variant="counter">2</span>')
     for (const id of ['T-1775', 'T-1777']) (findVNode(tree, v => v.type === 'button' && String(v.props.title ?? '').startsWith(id))!.props.onClick as () => void)()
     expect(opened).toEqual(['T-1775', 'T-1777'])
+  })
+
+  test('T-1793: main\'s line draws the real number of recent commits, not always 7', async () => {
+    await loadChat()
+    const { BranchesView } = await import('../extension/webview/now')
+    const dots = (commits: number) => {
+      const html = renderToHtml(BranchesView({ blocks: [{ name: 'main', commits, right: 'abc · 1 h ago', rows: [] }], onTask: () => undefined }))
+      return html.match(/class="branch-commit"/g)?.length ?? 0
+    }
+    expect([dots(3), dots(1), dots(7)]).toEqual([3, 1, 7])
+  })
+
+  test('T-1793: the Now pane ends with one dim line saying what ⌀ and ⌕ mean', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const html = renderToHtml(WorkViews({ view: view(), steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    expect(html).toContain('<p class="dim now-legend">⌀ = tokens · ⌕ = checker</p>')
+    expect(html.trimEnd().endsWith('<p class="dim now-legend">⌀ = tokens · ⌕ = checker</p></div>')).toBe(true)
+    expect(html).not.toContain('✧')
   })
 
   test('T-1770: Up next sits in the Running view under the running tasks, like the Live tab: at most 3, a stuck one marked, then "+N more"; no Up next view', async () => {
@@ -3374,7 +3393,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     }) as unknown as PanelView
 
   /** Renders App the way React would: App's own hooks keep their slots and run their effects; the pages under it start fresh. */
-  async function app() {
+  async function app(first: PanelView = view()) {
     const g = globalThis as Record<string, unknown>
     const had = g.matchMedia
     g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -3391,9 +3410,30 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     }
     render()
     toWebview!({ type: 'engine', engine: { state: 'ready' } })
-    toWebview!({ type: 'view', view: view() })
+    toWebview!({ type: 'view', view: first })
     return { render, done: () => void (g.matchMedia = had) }
   }
+
+  test("T-1793: Today's chosen range stays after switching to another tab and back", async () => {
+    const day = (range: string, label: string, name: string, merged: number) => ({ range, label, name, rows: [{ key: 'results', label: 'Results', segs: [{ text: `✓ ${merged} merged`, tone: 'passed' }] }] })
+    const { render, done } = await app({ ...view(), today: [day('today', 'today', 'Today', 1), day('yesterday', 'yesterday', 'Yesterday', 2), day('week', '7 days', 'Last 7 days', 7), day('all', 'all', 'All', 40)] } as PanelView)
+    try {
+      const heading = () => findVNode(render(), v => v.type === 'section' && ['Today', 'Yesterday', 'Last 7 days', 'All'].includes(v.props.heading as string))?.props.heading
+      expect(heading()).toBe('Today')
+      pressRange(render(), '7 days')
+      expect(heading()).toBe('Last 7 days')
+      const tabs = () => findVNode(render(), v => typeof v.props.onVscTabsSelect === 'function')!.props.onVscTabsSelect as (e: { detail: { selectedIndex: number } }) => void
+      const headers = () => tabHeaders(renderToHtml(render())).map(h => h.split(':')[0])
+      tabs()({ detail: { selectedIndex: headers().indexOf('Tasks') } })
+      expect(tabHeaders(renderToHtml(render()))).toContain('Tasks:true')
+      expect(heading()).toBeUndefined()
+      tabs()({ detail: { selectedIndex: headers().indexOf('Now') } })
+      expect(tabHeaders(renderToHtml(render()))).toContain('Now:true')
+      expect(heading()).toBe('Last 7 days')
+    } finally {
+      done()
+    }
+  })
 
   const tabHeaders = (html: string) => [...html.matchAll(/<button slot="header" panel aria-selected="(true|false)">([^<]*)<\/button>/g)].map(m => `${m[2]}:${m[1]}`)
 

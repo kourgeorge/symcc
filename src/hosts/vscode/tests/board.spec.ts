@@ -104,6 +104,8 @@ test("T-1753: panelView gives the Now pane Claude Code's Branches and its Today 
   const block = v.branches![0]!
   expect(block.name).toBe('main')
   expect(block.right).toContain('abcdef1')
+  // T-1793: the real number of recent commits, for the main line's dots
+  expect(block.commits).toBe(2)
   const row = block.rows.find(r => r.id === 'T-2')!
   expect(row.kind).toBe('branch')
   expect(row.segs.map(s => s.text).join('')).toContain('+3 commits · 1 behind')

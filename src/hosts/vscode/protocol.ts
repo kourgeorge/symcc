@@ -302,8 +302,8 @@ export type PanelNow = { busy: number; max: number; scouts: PanelSeg[] }
 export type PanelSeg = { text: string; tone: string }
 /** A row of the Branches section (core/live-branches.ts BranchRow): a task's branch, a just-merged task, one not started, or "+N more". */
 export type PanelBranchRow = { id?: string; kind: 'branch' | 'merged' | 'new' | 'more'; segs: PanelSeg[] }
-/** One repo's Branches block (core/live-branches.ts liveBranchBlocks): its main line (`name`, `right` its newest commit and age) and its rows; `repo` names the repo on a board with projects. */
-export type PanelBranches = { repo?: PanelSeg[]; name: string; right: string; rows: PanelBranchRow[] }
+/** One repo's Branches block (core/live-branches.ts liveBranchBlocks): its main line (`name`, `commits` how many recent commits it draws, at most 7; `right` its newest commit and age) and its rows; `repo` names the repo on a board with projects. */
+export type PanelBranches = { repo?: PanelSeg[]; name: string; commits: number; right: string; rows: PanelBranchRow[] }
 /** The ranges the Today section shows (core/live-today.ts TodayRange). */
 export type PanelTodayRange = 'today' | 'yesterday' | 'week' | 'all'
 /**

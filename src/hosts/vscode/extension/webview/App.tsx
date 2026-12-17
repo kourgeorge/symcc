@@ -4,7 +4,7 @@
 // VS Code stacks views in a side bar: what needs the owner (each decided in place when opened), what runs, what's next.
 // Settings and the Guide open in place of the tab's page, with no tab shown as selected.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelView, SlashItem } from '../../protocol'
+import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem } from '../../protocol'
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
 import { ask, getDraft, getSelectedTask, getTimelineOpen, onMessage, setDraft, setSelectedTask, setTimelineOpen, tell } from './bridge'
@@ -144,6 +144,8 @@ export function App() {
   const [timelineOpen, setTimelineOpenState] = useState<boolean | null>(() => getTimelineOpen())
   const [activeSession, setActiveSession] = useState<SessionRequest | null>(null)
   const [loadedSession, setLoadedSession] = useState<LoadedSession | null>(null)
+  // T-1793: Today's chosen range, kept here (not in the Now page, drawn only while shown) so it stays across tabs until a reload
+  const [todayRange, setTodayRange] = useState<PanelTodayRange>('today')
   const focusSeq = useRef(0)
   const sessionSeq = useRef(0)
   const activeAgentRef = useRef<string | null>(null)
@@ -276,6 +278,8 @@ export function App() {
         onTask={openTask}
         onOpenSession={openSessionView}
         onScouts={() => go('scouts')}
+        todayRange={todayRange}
+        onTodayRange={setTodayRange}
       />
     ) : p === 'board' ? (
       <Board view={view} steps={steps} focus={focus} onSay={say} onTask={openTask} onOpenSession={openSessionView} />

@@ -345,6 +345,7 @@ function panelBranches(view: Parameters<typeof liveBranchBlocks>[0], nowMs: numb
   return liveBranchBlocks(view, nowMs, 200).map(b => ({
     ...(b.repoHead ? { repo: panelSegs(b.repoHead) } : {}),
     name: b.name,
+    commits: b.commits.length,
     right: b.right,
     rows: b.rows.map(r => ({ ...(r.id ? { id: r.id } : {}), kind: r.kind, segs: panelSegs(r.label) })),
   }))

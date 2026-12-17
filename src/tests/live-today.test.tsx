@@ -355,3 +355,11 @@ test('T-1597: noon is a dim ┊ while still to come', () => {
     expect(str(13, per).includes('┊')).toBe(false)
   }
 })
+
+test('T-1793: no Agent time row at 0, as the terminal leaves out "⏱ … agent work"; with agent work the row shows', () => {
+  const none = liveTodayRows({ tasks: [], today_team: undefined }, T0, 0)
+  expect(none.map(r => r.key)).not.toContain('time')
+  expect(liveTodayLines({ tasks: [], today_team: undefined }, T0, 140, 0).some(l => segText(l).includes('agent work'))).toBe(false)
+  const some = liveTodayRows({ tasks: todayTasks(T0) as never[], today_team: undefined }, T0, 0)
+  expect(some.find(r => r.key === 'time')?.label).toBe('Agent time')
+})
