@@ -4,6 +4,20 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.14 (2026-12-17)
+
+The board's data shape stays 4; nothing is migrated.
+
+### Added
+- A new blog post: "Slow or stuck? How to tell a busy agent from a hung one".
+
+### Changed
+- VS Code: the Now page's work pane is reshaped into Needs you, Running, Branches and Today's numbers; clicking a task opens it on the Tasks tab.
+- A worker's own result shows as "reported done", never a bare "done" on a task that is still running, so the task's state and what the worker said can't be mixed up.
+- VS Code: the task page is split into sections with clear titles.
+- Copilot tells the engine when the lead's turn ends, so held routine board updates go out right after it, as in the other clients.
+- Inside: tell.ts's timers are tidied, and the VS Code chat file is split into smaller parts. Nothing changes for you.
+
 ## 0.7.13 (2026-12-16)
 
 Breaking (small): the MCP server's `--claude` and `--model` options moved to `symcc serve` (see Fixed below). The board's data shape stays 4: the new `driver_requests` list in `board.json` is optional, and nothing is migrated.

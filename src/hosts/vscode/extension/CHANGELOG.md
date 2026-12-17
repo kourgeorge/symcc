@@ -4,6 +4,14 @@
 
 - **/clear in the chat**: empties the chat and starts the lead on a new conversation (a running turn is stopped first).
 
+## 0.7.14
+
+- Carries symcc 0.7.14 (see symcc's CHANGELOG).
+- **Now pane**: the work pane shows Needs you, Running, Branches and Today's numbers; clicking a task opens it on
+  the Tasks tab.
+- **Reported done**: a worker's own result shows as "reported done", never a bare "done" on a running task.
+- **Task page sections**: the task page is split into sections with clear titles.
+
 ## 0.7.13
 
 - Carries symcc 0.7.13 (see symcc's CHANGELOG).
