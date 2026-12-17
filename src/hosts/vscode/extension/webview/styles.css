@@ -900,6 +900,10 @@ vscode-collapsible.view > [slot='decorations'] {
 .row-sub .codicon {
   font-size: 12px;
 }
+/* T-1789: a running lane's second line (try · ⏱ · ⌀ · split · ⌕ · task type); pre keeps the two spaces before the type */
+.lane-meta > span {
+  white-space: pre;
+}
 /* Today's range choices (today · yesterday · 7 days · all) on the section's header row, right-aligned, one line. */
 .today-ranges {
   display: inline-flex;

@@ -680,7 +680,7 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
   const [sending, setSending] = useState<PanelActionId | null>(null)
   const station = lane.stations[lane.at]
   const done = lane.doneMs !== undefined
-  const what = done ? (ago(lane.doneMs, now) === 'now' ? 'just now' : `${ago(lane.doneMs, now)} ago`) : station === 'you' ? 'waits for you' : `${STATION_WORD[station!]}${lane.sinceMs !== undefined ? ` ${duration(now - lane.sinceMs)}` : ''}`
+  const what = done ? (ago(lane.doneMs, now) === 'now' ? 'just now' : `${ago(lane.doneMs, now)} ago`) : station === 'you' ? 'waits for you' : station === 'queue' && lane.place ? `#${lane.place}` : `${STATION_WORD[station!]}${lane.sinceMs !== undefined ? ` ${duration(now - lane.sinceMs)}` : ''}`
   const facts = [lane.tries > 1 ? `try ${lane.tryNo} of ${lane.tries}` : '', lane.tokens ? `${tokensWord(lane.tokens)} tokens` : ''].filter(Boolean).join(' · ')
   const pause = done ? undefined : task?.actions.find(a => a.id === 'pause')
   const drop = done ? undefined : task?.actions.find(a => a.id === 'drop')
@@ -714,6 +714,13 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
           </span>
         )}
       </div>
+      {!done && lane.meta && (
+        <p className="row-sub lane-meta" title={segsText(lane.meta)}>
+          <span>
+            <Segs segs={lane.meta} />
+          </span>
+        </p>
+      )}
       {!done && task && (
         <div className="lane-stepper">
           <TaskStageStepper task={task} lane={lane} compact />

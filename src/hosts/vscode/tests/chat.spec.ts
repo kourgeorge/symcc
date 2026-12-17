@@ -3413,3 +3413,36 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
     ])
   })
 })
+
+describe("T-1789: a running lane's second line and its queue place", () => {
+  const META = [
+    { text: 'try 2/3', tone: 'dim' },
+    { text: ' · ', tone: 'dim' },
+    { text: '⏱ 41m', tone: 'dim' },
+    { text: ' · ', tone: 'dim' },
+    { text: '⌀ 7.3M', tone: 'text' },
+    { text: ' (7.3×median)', tone: 'warning' },
+    { text: ' · ', tone: 'dim' },
+    { text: 'worker 5.4M · checker 1.9M', tone: 'dim' },
+    { text: ' · ', tone: 'dim' },
+    { text: '⌕ × 2', tone: 'dim' },
+    { text: '  bug', tone: 'dim' },
+  ]
+  const lane = (x: Partial<PanelLane> = {}): PanelLane => ({ id: 'T-5', title: 'Fix it', kind: 'bug', stations: ['work', 'check', 'queue', 'tests', 'done'], at: 0, skipped: [], sinceMs: Date.now() - 60_000, tryNo: 2, tries: 3, agent: true, ...x })
+  const draw = async (l: PanelLane) => (await loadViews()).pages.LaneRow({ lane: l, onSay: () => undefined, onTask: () => undefined })
+
+  test('the meta line is drawn dim under the title, every part in order', async () => {
+    const html = renderToHtml(await draw(lane({ meta: META })))
+    expect(html).toContain('class="row-sub lane-meta"')
+    const line = html.slice(html.indexOf('lane-meta'))
+    expect(line.replace(/<[^>]+>/g, '')).toContain('try 2/3 · ⏱ 41m · ⌀ 7.3M (7.3×median) · worker 5.4M · checker 1.9M · ⌕ × 2  bug')
+    // a lane without it (and a merged lane) has no second line
+    expect(renderToHtml(await draw(lane()))).not.toContain('lane-meta')
+    expect(renderToHtml(await draw(lane({ meta: META, at: 4, doneMs: Date.now() - 1000 })))).not.toContain('lane-meta')
+  })
+
+  test('a queued lane shows its place "#2" at the right instead of its time', async () => {
+    expect(renderToHtml(await draw(lane({ at: 2, place: 2, agent: false })))).toContain('<span class="row-end">#2</span>')
+    expect(renderToHtml(await draw(lane({ at: 2, agent: false })))).toMatch(/<span class="row-end">[^#<]+<\/span>/)
+  })
+})

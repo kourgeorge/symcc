@@ -177,6 +177,28 @@ test('T-1228: a doing task asking for more time keeps its lane and counts as run
   expect(v.counts.running).toBe(2)
 })
 
+test("T-1789: a running lane carries the Live tab's second-line facts and core's line; a queued one its place", () => {
+  const nowMs = Date.now()
+  const iso = (minAgo: number) => new Date(nowMs - minAgo * 60_000).toISOString()
+  const base = { details: '', files: [], note: '', priority: 0, after: [], timeline: [], branch: null, created_at: iso(300), updated_at: iso(1) }
+  const tasks = [
+    { ...base, id: 'T-1', title: 'Done at 1M', status: 'done', attempts: 1, runs: [{ started: iso(300), ended: iso(200), agents: [{ kind: 'worker', started: iso(300), ended: iso(200), tokens: { input: 1_000_000 } }] }], timeline: [{ kind: 'merged', at: iso(200), text: 'try 1 → merged into main' }] },
+    { ...base, id: 'T-2', title: 'Runs again', kind: 'bug', status: 'doing', attempts: 2, timeline: [{ kind: 'checker-problems', at: iso(40), text: 'sent back' }, { kind: 'checker-problems', at: iso(35), text: 'sent back' }], runs: [{ started: iso(60), ended: iso(30), agents: [{ kind: 'worker', started: iso(60), ended: iso(35), tokens: { input: 5_400_000 } }, { kind: 'checker', started: iso(35), ended: iso(30), tokens: { input: 1_900_000 } }] }, { started: iso(11) }] },
+    { ...base, id: 'T-3', title: 'Queued', status: 'doing', attempts: 1, runs: [{ started: iso(20), ended: iso(10), agents: [{ kind: 'worker', started: iso(20), ended: iso(10), tokens: { input: 500_000 } }] }], live: { checking: { step: 'queue', at: iso(0), place: 2 } }, timeline: [{ kind: 'stage', at: iso(5), text: 'try 1: waits in the merge queue (place 2)', try: 1, step: 'queue' }] },
+  ]
+  const v = panelView({ ...emptyBoard(), checker: true, tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  const lane = v.lanes.find(l => l.id === 'T-2')!
+  expect([lane.tryNo, lane.activeMs, lane.tokens, lane.more, lane.usual, lane.workerTokens, lane.checkerTokens, lane.sentBack, lane.place]).toEqual([2, 41 * 60_000, 7_300_000, true, 1_000_000, 5_400_000, 1_900_000, 2, undefined])
+  const text = (lane.meta ?? []).map(s => s.text).join('')
+  expect(text).toMatch(/^try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \+ … \(7\.3×median\) · worker 5\.4M · checker 1\.9M · ⌕ × 2  bug$/)
+  expect(lane.meta?.find(s => s.text.includes('×median'))?.tone).toBe('warning')
+  const queued = v.lanes.find(l => l.id === 'T-3')!
+  expect(queued.stations[queued.at]).toBe('queue')
+  expect(queued.place).toBe(2)
+  expect(queued.sentBack).toBeUndefined()
+  expect((queued.meta ?? []).map(s => s.text).join('')).not.toContain('⌕')
+})
+
 test('T-1487: a waiting task with a git request gets the request card with the command', () => {
   const nowMs = Date.now()
   const iso = new Date(nowMs).toISOString()
