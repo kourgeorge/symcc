@@ -363,3 +363,17 @@ test('T-1793: no Agent time row at 0, as the terminal leaves out "⏱ … agent 
   const some = liveTodayRows({ tasks: todayTasks(T0) as never[], today_team: undefined }, T0, 0)
   expect(some.find(r => r.key === 'time')?.label).toBe('Agent time')
 })
+
+test('T-1793: at 0 agent time a known cost keeps a Cost row, as the terminal still prints "≈ $… this session"', () => {
+  const team = { day: dayOf(T0, 0), lead: 300_000, usd: 4.2 }
+  const rows = liveTodayRows({ tasks: [], today_team: team }, T0, 0)
+  expect(rows.map(r => r.key)).not.toContain('time')
+  const cost = rows.find(r => r.key === 'cost')
+  expect(cost?.label).toBe('Cost')
+  expect(cost?.segs.map(s => s.text).join('')).toBe('≈ $4.20 this session')
+  expect(liveTodayLines({ tasks: [], today_team: team }, T0, 140, 0).some(l => segText(l).includes('≈ $4.20 this session'))).toBe(true)
+  // with agent work the cost stays on the Agent time row, and no Cost row
+  const some = liveTodayRows({ tasks: todayTasks(T0) as never[], today_team: team }, T0, 0)
+  expect(some.find(r => r.key === 'time')?.segs.map(s => s.text).join('')).toContain('≈ $4.20 this session')
+  expect(some.map(r => r.key)).not.toContain('cost')
+})

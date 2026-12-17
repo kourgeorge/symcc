@@ -514,12 +514,12 @@ export type TodayShare = { who: TodayWho; tokens: number; share: string }
  */
 export type TodayChart = { hours: number[]; days?: number; tips: string[]; busiest: string; current: boolean }
 /** T-973: the labels of the Today rows. */
-export const TODAY_ROW = { results: 'Results', tokens: 'Tokens', time: 'Agent time', perTask: 'Per task', hours: 'Hours', yesterday: 'Yesterday', week: '7 days' } as const
+export const TODAY_ROW = { results: 'Results', tokens: 'Tokens', time: 'Agent time', cost: 'Cost', perTask: 'Per task', hours: 'Hours', yesterday: 'Yesterday', week: '7 days' } as const
 
 /**
  * T-973: ▍Today's figures as label/value rows (VS Code's Live tab draws them as a block, the labels in one column), the
  * same numbers as liveTodayLines: Results (✓ merged · ↺ sent back · ✗ failed), Tokens (everyone's, then who spent them),
- * Agent time (and the cost when known; none at 0), Per task (the medians, first try, tries, the checker's send-backs; only when
+ * Agent time (and the cost when known; at 0 only a Cost row, when the cost is known), Per task (the medians, first try, tries, the checker's send-backs; only when
  * there are some), Hours (the day's sparkline and the busiest hour; only once tokens were spent), Yesterday and 7 days
  * (merged · tokens · time; only when not all 0). Nothing is cut: the client wraps.
  */
@@ -538,8 +538,10 @@ export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team' | 'archiv
     segs: [{ text: fmtTokens(tokens), tone: 'text' }, ...more.who.flatMap((x, i): LiveSeg[] => [dot, { text: `${x.who} ${sh[i]}`, tone: x.who }]), ...(more.teamKnown ? [] : [{ text: TRIES_ONLY, tone: 'dim' as const }])],
     ...(more.who.length ? { bar: more.who.map((x, i) => ({ who: x.who, tokens: x.tokens, share: sh[i]! })) } : {}),
   })
-  // T-1793: no Agent time row at 0, as the terminal leaves out its "⏱ … agent work"
-  if (more.workMs > 0) rows.push({ key: 'time', label: TODAY_ROW.time, segs: [{ text: fmtDuration(more.workMs), tone: 'text' }, ...(more.usd !== undefined ? [dot, { text: todayCostText(more.usd, !more.past), tone: 'dim' as const }] : [])] })
+  // T-1793: no Agent time row at 0, as the terminal leaves out its "⏱ … agent work"; a known cost then gets a Cost row of its own
+  const cost: LiveSeg[] = more.usd !== undefined ? [{ text: todayCostText(more.usd, !more.past), tone: 'dim' }] : []
+  if (more.workMs > 0) rows.push({ key: 'time', label: TODAY_ROW.time, segs: [{ text: fmtDuration(more.workMs), tone: 'text' }, ...(cost.length ? [dot, ...cost] : [])] })
+  else if (cost.length) rows.push({ key: 'cost', label: TODAY_ROW.cost, segs: cost })
   const per = more.perTask
   const perParts = [
     ...(per?.tokens !== undefined ? [`⌀ ${fmtTokens(per.tokens)}/task`] : []),
