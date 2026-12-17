@@ -487,7 +487,8 @@ describe('extension chat visual distinction', () => {
     expect(builtJs).toContain('data-role')
     expect(builtJs).toContain('msg-avatar')
     expect(builtJs).toContain('note-who')
-    expect(builtJs).toContain('Task timeline')
+    // T-1753 dropped the Now pane's inline task timeline, so 'Task timeline' is no longer in the bundle; the board's timeline is
+    expect(builtJs).toContain('vtimeline')
     expect(builtJs).toContain('Open on Board')
     expect(fake).toContain('getState')
     expect(fake).toContain('setState')
@@ -2407,7 +2408,8 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(builtCss).toContain('.dep-node')
     expect(builtCss).toContain('.task-deps')
     expect(builtJs).toContain('No task dependencies yet')
-    expect(builtJs).toContain('No paused tasks.')
+    // T-1753 dropped the Now pane's Paused section; paused tasks now show in the board's "Paused and waiting" group
+    expect(builtJs).toContain('Paused and waiting')
   })
 })
 
