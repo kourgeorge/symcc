@@ -534,23 +534,19 @@ export function WorkViews({
         ) : (
           <IdleNote idle={view.idle} onTask={onTask} />
         )}
+        {/* T-1792: what just merged, under the running lanes and dim, as the Live tab's Tasks section has it */}
+        {!!merged.length && (
+          <ul className="rows lanes-merged" aria-label="Just merged">
+            {merged.map(l => (
+              <LaneRow key={l.id} lane={l} task={view.tasks.find(t => t.id === l.id)} selected={selectedTask === l.id} onSay={onSay} onTask={onTask} />
+            ))}
+          </ul>
+        )}
         <UpNextList view={view} selectedTask={selectedTask} onTask={onTask} />
       </Collapsible>
       <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
       <TodayView today={view.today} stacked={stacked} />
       <DependenciesPanel tasks={view.tasks} selectedTaskId={selectedTask} onSelectTask={onTask} onOpenBoard={onTask} stacked={stacked} />
-      {!!merged.length && (
-        <Collapsible heading="Just merged" className="view">
-          <Badge slot="decorations" variant="counter">
-            {merged.length}
-          </Badge>
-          <ul className="rows">
-            {merged.map(l => (
-              <LaneRow key={l.id} lane={l} task={view.tasks.find(t => t.id === l.id)} selected={selectedTask === l.id} onSay={onSay} onTask={onTask} />
-            ))}
-          </ul>
-        </Collapsible>
-      )}
     </div>
   )
 }
@@ -728,7 +724,9 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
   const [sending, setSending] = useState<PanelActionId | null>(null)
   const station = lane.stations[lane.at]
   const done = lane.doneMs !== undefined
-  const what = done ? (ago(lane.doneMs, now) === 'now' ? 'just now' : `${ago(lane.doneMs, now)} ago`) : station === 'you' ? 'waits for you' : station === 'queue' && lane.place ? `#${lane.place}` : `${STATION_WORD[station!]}${lane.sinceMs !== undefined ? ` ${duration(now - lane.sinceMs)}` : ''}`
+  // T-1792: a merged lane says when, as the Live tab's: "merged 3m ago" ("merged just now" in its first minute)
+  const mergedAgo = done ? (ago(lane.doneMs, now) === 'now' ? 'merged just now' : `merged ${ago(lane.doneMs, now)} ago`) : ''
+  const what = done ? '' : station === 'you' ? 'waits for you' : station === 'queue' && lane.place ? `#${lane.place}` : `${STATION_WORD[station!]}${lane.sinceMs !== undefined ? ` ${duration(now - lane.sinceMs)}` : ''}`
   const facts = [lane.tries > 1 ? `try ${lane.tryNo} of ${lane.tries}` : '', lane.tokens ? `${tokensWord(lane.tokens)} tokens` : ''].filter(Boolean).join(' · ')
   const pause = done ? undefined : task?.actions.find(a => a.id === 'pause')
   const drop = done ? undefined : task?.actions.find(a => a.id === 'drop')
@@ -742,10 +740,10 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
     <li className={`lane${done ? ' merged' : ''}${selected ? ' selected' : ''}`}>
       <div className="row-line">
         <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${facts ? ` · ${facts}` : ''}`}>
-          <Icon name={done ? 'git-merge' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
+          <Icon name={done ? 'check' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
           <span className="id">{lane.id}</span>
           <span className="title">{lane.title}</span>
-          <span className="row-end">{what}</span>
+          {what && <span className="row-end">{what}</span>}
         </button>
         {(pause || drop) && (
           <span className="row-actions">
@@ -796,11 +794,40 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
           </div>
         </div>
       )}
-      {done && lane.size && (
-        <p className="row-sub">
-          <Size size={lane.size} />
-          {facts && <span className="dim"> · {facts}</span>}
+      {done && (
+        <p className="row-sub lane-meta dim" title={`${mergedAgo}${lane.meta ? ` · ${segsText(lane.meta)}` : ''}`}>
+          <span>
+            {mergedAgo}
+            {lane.meta ? (
+              <>
+                {' · '}
+                <Segs segs={lane.meta.map(s => ({ ...s, tone: 'dim' }))} />
+              </>
+            ) : lane.size ? (
+              <>
+                {' · '}
+                <Size size={lane.size} />
+              </>
+            ) : null}
+          </span>
         </p>
+      )}
+      {!done && !!lane.waiting?.length && (
+        <ul className="rows lane-waiting" aria-label={`Waiting on ${lane.id}`}>
+          {lane.waiting.map((w, i) => (
+            <li key={w.id ?? `more-${i}`} style={{ '--train-depth': w.depth } as CSSProperties}>
+              {w.id ? (
+                <button type="button" className="row train" onClick={() => onTask(w.id!)} title={segsText(w.segs)}>
+                  <span>
+                    <Segs segs={w.segs} />
+                  </span>
+                </button>
+              ) : (
+                <span className="row train more dim">{segsText(w.segs)}</span>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </li>
   )

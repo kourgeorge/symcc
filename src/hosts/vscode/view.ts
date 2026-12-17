@@ -2,7 +2,7 @@
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard } from '../../engine/engine'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard } from '../../engine/engine'
 import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelNow, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
@@ -243,14 +243,20 @@ function newsOf(tasks: readonly BoardTask[], nowMs: number): PanelNews[] {
   return out.sort((a, b) => a.atMs - b.atMs).slice(-NEWS_MAX)
 }
 
+type LiveTrains = ReturnType<typeof liveTrains>
+type LiveTrain = Parameters<typeof trainRows>[0][number]
+
 /** Wide enough that core's laneLines keeps every part of a lane's second line (the webview cuts it to fit). */
 const META_WIDTH = 1000
 
-function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undefined, nowMs: number): PanelLane {
+function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undefined, nowMs: number, trains: readonly LiveTrain[] = []): PanelLane {
   const now = t ? taskSessions(t).find(x => x.running) : undefined
   const reportResult = reportResultOf(t)
-  // T-1789: the Live tab's second line ("try 4/4 · ⏱ 41m · ⌀ 7.3M (7.6×median) · …  bug"), drawn by core's laneLines
-  const meta = l.done ? [] : panelSegs(laneLines(l, liveLayout([l], l.stations, META_WIDTH), { nowMs, frame: 0, steady: true })[1])
+  // T-1789: the Live tab's second line ("try 4/4 · ⏱ 41m · ⌀ 7.3M (7.6×median) · …  bug"), drawn by core's laneLines;
+  // T-1792: a merged lane's too, without its "merged 3m ago" (noTime: the client draws the time as it passes)
+  const meta = panelSegs(laneLines(l, liveLayout([l], l.stations, META_WIDTH), { nowMs, frame: 0, steady: true, ...(l.done ? { noTime: true } : {}) })[1])
+  // T-1792: the tasks waiting on it, as the Live tab hangs them under its lane (same depth limit, "+N more waiting")
+  const waiting = l.done ? [] : trainRows(trains, META_WIDTH).map(r => ({ ...(r.id ? { id: r.id } : {}), depth: r.depth, segs: panelSegs(r.segs) }))
   return {
     id: l.id,
     title: l.title,
@@ -270,6 +276,7 @@ function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undef
     ...(l.sentBack ? { sentBack: l.sentBack } : {}),
     ...(l.station === 'queue' && l.place ? { place: l.place } : {}),
     ...(meta.length ? { meta } : {}),
+    ...(waiting.length ? { waiting } : {}),
     agent: l.agent,
     ...(now ? { agentId: now.agent } : {}),
     ...(l.done ? { doneMs: l.done.atMs } : {}),
@@ -298,12 +305,14 @@ function panelIdle(view: Parameters<typeof liveIdleFacts>[0], nowMs: number): Pa
 }
 
 /**
- * T-1770: the Live tab's next up (core's liveTrains), a stuck task marked "waits T-3, failed". The panel draws no trains
- * under the running tasks, so the tasks waiting on them (`hung`) count in "+N more" too.
+ * T-1770: the Live tab's next up (core's liveTrains), a stuck task marked "waits T-3, failed". T-1792: the tasks hung
+ * under a running lane show there (PanelLane.waiting), so they are not in "+N more"; those under a lane at the "you"
+ * station are, as the Running view leaves that lane out.
  */
-function panelUpNext(view: Parameters<typeof liveTrains>[0], nowMs: number): PanelUpNext {
-  const t = liveTrains(view, nowMs)
-  return { tasks: t.next.map(x => ({ id: x.id, title: x.title, ...(x.stuck.length ? { stuck: `waits ${x.stuck.map(s => `${s.id}, ${s.status}`).join('; ')}` } : {}) })), more: t.more + t.hung }
+function panelUpNext(t: LiveTrains, lanes: readonly { id: string; station: string }[]): PanelUpNext {
+  const count = (xs: readonly LiveTrain[]): number => xs.reduce((n, x) => n + 1 + count(x.trains), 0)
+  const unshown = lanes.filter(l => l.station === 'you').reduce((n, l) => n + count(t.lanes[l.id] ?? []), 0)
+  return { tasks: t.next.map(x => ({ id: x.id, title: x.title, ...(x.stuck.length ? { stuck: `waits ${x.stuck.map(s => `${s.id}, ${s.status}`).join('; ')}` } : {}) })), more: t.more + unshown }
 }
 
 /**
@@ -373,7 +382,9 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   ]
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...(v.archived_done ? { archived_done: v.archived_done } : {}) }
   const byId = new Map(tasks.map(t => [t.id, t]))
-  const lanes = [...liveLanes(view, nowMs),...liveFinishedLanes(view, nowMs)].map(l => panelLane(l, byId.get(l.id), nowMs))
+  const runningLanes = liveLanes(view, nowMs)
+  const trains = liveTrains(view, nowMs, runningLanes)
+  const lanes = [...runningLanes.map(l => panelLane(l, byId.get(l.id), nowMs, trains.lanes[l.id])), ...liveFinishedLanes(view, nowMs).map(l => panelLane(l, byId.get(l.id), nowMs))]
   const branches = panelBranches({ ...view, ...(v.branches ? { branches: v.branches } : {}) }, nowMs)
   const today = panelToday({ tasks, ...(v.today_team ? { today_team: v.today_team } : {}), ...(v.archived ? { archived: v.archived } : {}) }, nowMs)
   const sections = panelSections(tasks, nowMs, localOffset(nowMs))
@@ -434,7 +445,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
       backlog: tasks.filter(t => t.status === 'backlog').length,
     },
     idle: panelIdle(view, nowMs),
-    upNext: panelUpNext(view, nowMs),
+    upNext: panelUpNext(trains, runningLanes),
     now: panelNow(view, v.scouts ?? [], nowMs),
     ...(branches.length ? { branches } : {}),
     today,

@@ -73,8 +73,13 @@ export type PanelLane = {
   checkerTokens?: number
   sentBack?: number
   place?: number
-  /** that second line as core's laneLines draws it ("try 4/4 · ⏱ 41m · ⌀ 7.3M (7.6×median) · worker 5.4M · checker 1.9M · ⌕ × 2  bug"); not on a merged lane */
+  /** that second line as core's laneLines draws it ("try 4/4 · ⏱ 41m · ⌀ 7.3M (7.6×median) · worker 5.4M · checker 1.9M · ⌕ × 2  bug");
+   *  T-1792: on a merged lane without its "merged 3m ago" (the client draws the time) and ending with its size ("try 1/1 · ⌀ 1.2M · +539 −3,722  bug") */
   meta?: PanelSeg[]
+  /** T-1792: the tasks waiting on it, as the Live tab hangs them under its lane (core's liveTrains and trainRows): each
+   *  one's id and depth (1, 2, 3) and its row in the board's words ("└─◇ T-713 Task files: no si…  waits  + also T-690"),
+   *  then one "└─ +N more waiting" row (no id) for the rest past TRAIN_DEPTH levels or TRAIN_MAX trains */
+  waiting?: PanelTrain[]
   /** an agent works on it now */
   agent: boolean
   /** the id of the agent on its try now (its steps come as step messages) */
@@ -86,6 +91,9 @@ export type PanelLane = {
   /** the worker's informational self-reported outcome, when set on the task */
   reportResult?: PanelReportResult
 }
+
+/** T-1792: a row under a running lane: a task waiting on it (`id`, at `depth`), or the "+N more waiting" row (no id). */
+export type PanelTrain = { id?: string; depth: number; segs: PanelSeg[] }
 
 /** Status of a referenced prerequisite task (including archived done or missing tasks not in PanelView.tasks). */
 export type PanelDepStatus = PanelTask['status'] | 'missing'
@@ -278,7 +286,8 @@ export type PanelIdle = { kind: 'fresh' | 'paused' | 'waiting' | 'done'; text: s
 /**
  * T-1770: the Running view's Next up list, the Live tab's next up (src/engine/core/live.ts liveTrains): the tasks free to
  * start and those stuck behind a task that neither runs nor waits to run, in start order; `stuck` "waits T-3, failed"
- * for a stuck one. `more` counts the other todo tasks (they wait for work that runs or is still to start).
+ * for a stuck one. `more` counts the other todo tasks that wait for work still to start (T-1792: not the ones hung under
+ * a running lane, PanelLane.waiting shows those).
  */
 export type PanelUpNext = { tasks: { id: string; title: string; stuck?: string }[]; more: number }
 

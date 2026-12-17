@@ -2516,7 +2516,8 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
     expect(v.upNext.tasks[0]).toEqual({ id: 'T-4', title: 'Stuck one', stuck: 'waits T-3, failed' })
     expect(v.upNext.tasks.map(x => x.id)).not.toContain('T-2')
-    expect(v.upNext.more).toBe(1)
+    // T-1792: T-2 hangs under T-1's lane, so Up next's "+N more" no longer counts it
+    expect(v.upNext.more).toBe(0)
     const opened: string[] = []
     const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: id => opened.push(id) })
     const html = renderToHtml(tree)
@@ -2526,16 +2527,78 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     // the Running view: the running task, then Up next below it with the stuck mark, then "+N more"
     const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
     const at = (s: string) => running.indexOf(s)
-    for (const s of ['Busy one', '>Up next<', 'Stuck one', '(waits T-3, failed)', 'Free A', 'Free B', '+2 more']) expect(at(s)).toBeGreaterThan(-1)
+    for (const s of ['Busy one', '>Up next<', 'Stuck one', '(waits T-3, failed)', 'Free A', 'Free B', '+1 more']) expect(at(s)).toBeGreaterThan(-1)
     expect(at('>Up next<')).toBeGreaterThan(at('Busy one'))
     expect(at('Stuck one')).toBeGreaterThan(at('>Up next<'))
-    expect(at('+2 more')).toBeGreaterThan(at('Free B'))
+    expect(at('+1 more')).toBeGreaterThan(at('Free B'))
     expect(running).not.toContain('Free C')
-    expect(running).not.toContain('Waits on busy')
+    // T-1792: the task waiting on the running one hangs under its lane, above Up next
+    expect(at('Waits on busy')).toBeGreaterThan(at('Busy one'))
+    expect(at('>Up next<')).toBeGreaterThan(at('Waits on busy'))
     // clicks open the task on the Tasks tab, "+N more" the first one not shown
     ;(findVNode(tree, x => x.type === 'button' && x.props.title === 'T-4 Stuck one (waits T-3, failed)')!.props.onClick as () => void)()
     ;(findVNode(tree, x => x.type === 'button' && typeof x.props.className === 'string' && x.props.className.includes('more'))!.props.onClick as () => void)()
     expect(opened).toEqual(['T-4', 'T-7'])
+  })
+
+  test('T-1792: a just merged task sits under Running, dim, "merged 3m ago" with its size; no separate Just merged view', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const { panelView } = await import('../view')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const tasks = [
+      { id: 'T-1', title: 'Busy one', status: 'doing', created_at: iso(60), updated_at: iso(5), files: ['src/'], timeline: [], attempts: 1, runs: [{ started: iso(5) }] },
+      { id: 'T-7', title: 'CSV export', status: 'done', created_at: iso(90), updated_at: iso(3), files: ['src/'], attempts: 1, merged: '1a2b3c4', size: { files: 25, added: 539, removed: 3722 }, timeline: [{ kind: 'merged', at: iso(3), text: 'merged' }] },
+    ]
+    const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const headings = [...html.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
+    expect(headings).not.toContain('Just merged')
+    const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+    const text = running.replace(/<[^>]+>/g, '')
+    expect(text).toContain('CSV export')
+    expect(text).toContain('merged 3m ago · try 1/3')
+    expect(text).toContain('+539 −3,722')
+    expect(running.indexOf('CSV export')).toBeGreaterThan(running.indexOf('Busy one'))
+    expect(running).toContain('class="lane merged"')
+  })
+
+  test('T-1792: the tasks waiting on a running task hang under its lane (3 deep, then "+N more waiting"); a click opens one; Up next does not count them', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const { panelView } = await import('../view')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
+    const busy = t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] })
+    const runningOf = (html: string) => html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+    // two tasks waiting on T-1: both under its lane
+    const two = panelView({ tasks: [busy, t('T-2', 'First waiter', 'todo', { after: ['T-1'] }), t('T-3', 'Second waiter', 'todo', { after: ['T-1'] })], mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const lane = two.lanes.find(l => l.id === 'T-1')!
+    expect(lane.waiting?.map(w => [w.id, w.depth])).toEqual([['T-2', 1], ['T-3', 1]])
+    expect(two.upNext).toEqual({ tasks: [], more: 0 })
+    const opened: string[] = []
+    const tree = WorkViews({ view: two, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: id => opened.push(id) })
+    const running = runningOf(renderToHtml(tree))
+    const text = running.replace(/<[^>]+>/g, '')
+    expect(text).toContain('└─◇ T-2 First waiter  waits')
+    expect(text).toContain('└─◇ T-3 Second waiter  waits')
+    expect(running.indexOf('First waiter')).toBeGreaterThan(running.indexOf('Busy one'))
+    expect(running).not.toContain('>Up next<')
+    ;(findVNode(tree, x => x.type === 'button' && String(x.props.title ?? '').includes('T-3 Second waiter'))!.props.onClick as () => void)()
+    expect(opened).toEqual(['T-3'])
+    // four in a chain on T-1: three deep, then "+1 more waiting"; Up next counts none of them
+    const chain = [busy, t('T-2', 'Wait A', 'todo', { after: ['T-1'] }), t('T-3', 'Wait B', 'todo', { after: ['T-2'] }), t('T-4', 'Wait C', 'todo', { after: ['T-3'] }), t('T-5', 'Wait D', 'todo', { after: ['T-4'] })]
+    const four = panelView({ tasks: chain, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const rows = four.lanes.find(l => l.id === 'T-1')!.waiting!
+    expect(rows.map(w => [w.id, w.depth])).toEqual([['T-2', 1], ['T-3', 2], ['T-4', 3], [undefined, 1]])
+    expect(rows[3]!.segs.map(s => s.text).join('')).toBe('└─ +1 more waiting')
+    expect(four.upNext).toEqual({ tasks: [], more: 0 })
+    const html4 = runningOf(renderToHtml(WorkViews({ view: four, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined })))
+    expect(html4).toContain('+1 more waiting')
+    expect(html4).not.toContain('Wait D')
+    expect(html4).not.toContain('>Up next<')
   })
 
   test('T-1790: panelView passes the Now line (agents busy, running or next scout); the work pane draws "Now: agents 1/3 busy" and the scout part opens Scouts', async () => {
@@ -3536,9 +3599,12 @@ describe("T-1789: a running lane's second line and its queue place", () => {
     expect(html).toContain('class="row-sub lane-meta"')
     const line = html.slice(html.indexOf('lane-meta'))
     expect(line.replace(/<[^>]+>/g, '')).toContain('try 2/3 · ⏱ 41m · ⌀ 7.3M (7.3×median) · worker 5.4M · checker 1.9M · ⌕ × 2  bug')
-    // a lane without it (and a merged lane) has no second line
+    // a lane without it has no second line
     expect(renderToHtml(await draw(lane()))).not.toContain('lane-meta')
-    expect(renderToHtml(await draw(lane({ meta: META, at: 4, doneMs: Date.now() - 1000 })))).not.toContain('lane-meta')
+    // T-1792: a merged lane's second line starts with when it merged, dim, as the Live tab's
+    const merged = renderToHtml(await draw(lane({ meta: META, at: 4, doneMs: Date.now() - 1000 })))
+    expect(merged).toContain('class="row-sub lane-meta dim"')
+    expect(merged.replace(/<[^>]+>/g, '')).toContain('merged just now · try 2/3')
   })
 
   test('a queued lane shows its place "#2" at the right instead of its time', async () => {

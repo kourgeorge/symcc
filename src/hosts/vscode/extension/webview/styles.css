@@ -1078,6 +1078,16 @@ vscode-collapsible.view > [slot='decorations'] {
 .lane.merged .title {
   color: var(--dim);
 }
+/* T-1792: the tasks waiting on a running lane, hung under it as the Live tab's "└─◇ T-713 …  waits" rows, one step in per depth */
+.lane-waiting > li > .train {
+  padding-left: calc(16px + (var(--train-depth, 1) - 1) * 14px);
+  font-size: 12px;
+}
+.lane-waiting > li > .train > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
 
 .need .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down) {
   color: var(--ask);
