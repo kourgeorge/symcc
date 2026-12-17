@@ -474,6 +474,7 @@ It needs VS Code 1.101 or newer, or a Cursor built on it: symcc needs Node 22.13
 - On the Board page, a task shows what it has done so far, its change size, its timeline with who wrote each line, and its checker's report.
 - When another window drives the board, the header says so. **Drive here** makes this window drive it.
 - While the lead works, Enter sends your message into its running turn. Alt+Enter keeps it for after the turn. Esc or the Stop button stops the lead.
+- The chat has its own commands: `/model` (pick the lead's model), `/plan` and `/agent` (the lead's mode), `/summarize` (condense the chat to free the lead's memory), `/stop` (stop the lead's turn) and `/clear` (stop the lead's turn if one runs, empty the chat and start the lead on a new conversation; the board, tasks, notes and settings stay, and board updates waiting for the lead go to the new conversation).
 - A running task has Pause and Stop on its row. Stop asks first, then drops the task.
 - When the agent service cuts a run off (an HTTP 504, for example), symcc sends it on after 15 seconds, 45 seconds and 2 minutes before the try fails.
 - When an SDK worker hits a model's context window limit (for example `context_length_exceeded` or `prompt is too long`, distinct from transient `429`/`5xx` service or rate-limit errors), symcc compacts the worker's conversation and continues the same task in its existing worktree, keeping all edits and summing tokens across the original turn, compaction, and continuation (capped at 2 automatic compactions per turn).

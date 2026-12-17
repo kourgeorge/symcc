@@ -2978,3 +2978,16 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
   })
 })
 
+test('T-1763: /clear is one of the chat commands and asks serve to chat-clear', async () => {
+  await loadChat()
+  const { CHAT_COMMANDS, runChatCommand } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/chat-commands.ts'))) as typeof import('../extension/webview/chat-commands')
+  expect(CHAT_COMMANDS.find(c => c.name === 'clear')).toEqual({ name: 'clear', description: 'Clear the chat and start the lead on a new conversation', kind: 'chat' })
+  askCalls.length = 0
+  tellCalls.length = 0
+  const said: string[] = []
+  expect(runChatCommand('/clear', { settings: { mode: 'agent' }, onSay: t => void said.push(t) })).toBe(true)
+  expect(askCalls).toEqual([{ type: 'chat-clear' }])
+  expect(tellCalls).toEqual([])
+  expect(said).toEqual([])
+})
+

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **/clear in the chat**: empties the chat and starts the lead on a new conversation (a running turn is stopped first).
+
 ## 0.7.13
 
 - Carries symcc 0.7.13 (see symcc's CHANGELOG).

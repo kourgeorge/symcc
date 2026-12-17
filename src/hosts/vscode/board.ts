@@ -187,6 +187,16 @@ export function openBoard(o: BoardOptions): Board {
     if (typeof a.said === 'string') addChat('note', a.said)
     return a.said ?? ''
   }
+  /** /clear: stops the lead's running turn, lets go of its conversation, and empties the chat (kept empty too) */
+  const clearChat = async () => {
+    await s()
+      .lead.clear()
+      .catch(err => o.log?.(`couldn't clear the lead's conversation: ${(err as Error).message}`))
+    chat = []
+    turnLog = []
+    keep('chat.json', chat)
+    post({ type: 'chat', items: chat, busy })
+  }
   const sendAll = (surface?: Surface) => {
     post({ type: 'chat', items: chat, busy }, surface)
     post({ type: 'network', problem: network }, surface)
@@ -366,6 +376,10 @@ export function openBoard(o: BoardOptions): Board {
     if (m.type === 'summarize') {
       const said = (await s().lead.summarize()) ?? 'summarizing'
       if (said !== 'summarizing') addChat('note', `${said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}`)
+      return ''
+    }
+    if (m.type === 'chat-clear') {
+      await clearChat()
       return ''
     }
     if (m.type === 'answer') return s().answer(m.need, m.text)

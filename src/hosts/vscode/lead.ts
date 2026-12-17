@@ -67,6 +67,9 @@ export type LeadChat = {
   stop: () => Promise<void>
   /** condenses the chat so far to free the lead's context; answers why not when it can't (a turn runs, nothing to condense) */
   summarize: () => Promise<string | undefined>
+  /** stops the running turn, if any, and lets go of the agent: the next turn starts a new conversation with the guide
+   *  again; what waits for the lead still goes, to the new conversation */
+  clear: () => Promise<void>
   /** resolves once no turn runs and nothing waits */
   idle: () => Promise<void>
   /** ends the running turn and lets go of the agent */
@@ -83,6 +86,14 @@ export function leadChat(o: LeadChatOptions): LeadChat {
   let wake: (() => void) | undefined
   const waiting: { text: string; from: LeadFrom; images?: readonly SdkImage[] }[] = []
   let idleWaiters: (() => void)[] = []
+  // a clear holds the waiting messages until the old agent is let go, and waits for the turn it stopped to end
+  let holding = false
+  let endWaiters: (() => void)[] = []
+  const ended = () => {
+    const w = endWaiters
+    endWaiters = []
+    for (const f of w) f()
+  }
   let choice: LeadChoice = { mode: 'agent' }
   // the model the agent is made with, and whether it has had a turn (a conversation the owner would lose)
   let agentModel = o.model
@@ -205,11 +216,12 @@ export function leadChat(o: LeadChatOptions): LeadChat {
     if (!closed && !waiting.some(m => m.from === 'owner')) o.onTurnEnd?.()
     running = false
     o.onEvent({ type: 'busy', busy: false })
+    ended()
     next()
   }
 
   function next() {
-    if (closed || running || !waiting.length) return settled()
+    if (closed || running || holding || !waiting.length) return settled()
     const batch = waiting.splice(0)
     const from: LeadFrom = batch.some(m => m.from === 'owner') ? 'owner' : 'symcc'
     void start(
@@ -222,7 +234,7 @@ export function leadChat(o: LeadChatOptions): LeadChat {
   return {
     async send(text, from, how) {
       if (closed) throw new Error('the lead chat is closed')
-      if (!running) {
+      if (!running && !holding) {
         void start(text, from, how?.images)
         return 'started'
       }
@@ -266,8 +278,30 @@ export function leadChat(o: LeadChatOptions): LeadChat {
       run = undefined
       running = false
       o.onEvent({ type: 'busy', busy: false })
+      ended()
       next()
       return why
+    },
+    async clear() {
+      if (closed) return
+      holding = true
+      try {
+        while (running) {
+          const end = new Promise<void>(r => endWaiters.push(r))
+          stopped = true
+          wake?.()
+          await run?.cancel().catch(() => undefined)
+          await end
+        }
+        const old = agent
+        agent = undefined
+        guided = false
+        talked = false
+        await (await old?.catch(() => undefined))?.close().catch(() => undefined)
+      } finally {
+        holding = false
+        next()
+      }
     },
     idle: () => (running || waiting.length ? new Promise<void>(r => idleWaiters.push(r)) : Promise.resolve()),
     async close() {

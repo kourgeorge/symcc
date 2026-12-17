@@ -446,6 +446,8 @@ export type FromWebview =
   | { type: 'send'; id: number; text: string; images?: ChatImage[]; queue?: boolean }
   | { type: 'lead-set'; settings: LeadSettings }
   | { type: 'lead-stop' }
+  /** /clear: stop the lead's turn, empty the chat and start the lead on a new conversation */
+  | { type: 'chat-clear'; id: number }
   | { type: 'summarize'; id: number }
   | { type: 'act'; id: number; task: string; action: PanelActionId; text?: string }
   | { type: 'answer'; id: number; need: string; text: string }

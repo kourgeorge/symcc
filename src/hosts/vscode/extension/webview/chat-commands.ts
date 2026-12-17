@@ -1,4 +1,4 @@
-// The lead chat's own slash commands (/model, /plan, /agent, /summarize, /stop) and what each one does.
+// The lead chat's own slash commands (/model, /plan, /agent, /summarize, /stop, /clear) and what each one does.
 import type { LeadSettings, SlashItem } from '../../protocol'
 import { ask, tell } from './bridge'
 
@@ -10,6 +10,7 @@ export const CHAT_COMMANDS: SlashItem[] = [
   { name: 'agent', description: 'Agent mode: the lead works as usual', kind: 'chat' },
   { name: 'summarize', description: "Condense the chat so far, to free the lead's memory", kind: 'chat' },
   { name: 'stop', description: "Stop the lead's running turn", kind: 'chat' },
+  { name: 'clear', description: 'Clear the chat and start the lead on a new conversation', kind: 'chat' },
 ]
 
 let openModels: (() => void) | undefined
@@ -28,8 +29,8 @@ export function runChatCommand(text: string, o: { settings: LeadSettings; onSay:
     tell({ type: 'lead-set', settings: { ...o.settings, mode: name } })
     o.onSay(name === 'plan' ? 'Plan mode: the lead changes no files.' : 'Agent mode: the lead works as usual.')
   } else if (name === 'stop') tell({ type: 'lead-stop' })
-  else if (name === 'summarize')
-    void ask({ type: 'summarize' }).then(
+  else if (name === 'summarize' || name === 'clear')
+    void ask({ type: name === 'clear' ? 'chat-clear' : 'summarize' }).then(
       () => undefined,
       (err: Error) => o.onSay(err.message, true),
     )

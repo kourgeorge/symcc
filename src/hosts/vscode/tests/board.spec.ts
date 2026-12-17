@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openBoard, type BoardOptions, type BoardSession } from '../board'
 import type { EditorAction, Provider, Surface } from '../contract'
-import { leadChat, type LeadChoice } from '../lead'
+import { leadChat, type LeadChoice, type LeadEvent } from '../lead'
 import type { ChatItem, ModelInfo, PanelNeed, PanelOrgNote, PanelStep, PanelView, PanelWorktree, ToWebview } from '../protocol'
 import { LEAD_AGENT, addStep, turnSteps } from '../steps'
 import { fakeSdk, until } from './fake-sdk'
@@ -734,6 +734,55 @@ test('leadChat + openBoard isolates Turn 2 steps and live turn even when the SDK
     ['tool', 'chat.tsx'],
     ['text', 'Second answer.'],
   ])
+  await lead.close()
+})
+
+test('T-1763: /clear empties the chat (kept empty), stops a running turn first, and the lead starts a new conversation with its guide; waiting updates go to it', async () => {
+  const stateDir = await mkdtemp('/tmp/symcc-board-')
+  const sdk = fakeSdk(async turn => (turn.text.includes('long') ? await turn.onCancel.then(() => ({ status: 'cancelled' as const })) : { status: 'finished', result: 'ok' }))
+  const { session } = fakeSession(() => viewOf())
+  let onLead: (e: LeadEvent) => void = () => undefined
+  const lead = leadChat({ sdk, model: 'm', cwd: '/tmp/w', tools: () => ({}), guide: async () => 'GUIDE', onEvent: e => onLead(e) })
+  const message = async (text: string) => ({ sent: await lead.send(text, 'owner') })
+  const t = board({ stateDir, session: () => ({ ...session, lead, message }) as unknown as BoardSession })
+  onLead = e => t.b.onLead(e)
+  const lastChat = () => t.sent.filter(x => x.m.type === 'chat').at(-1)!.m as Extract<ToWebview, { type: 'chat' }>
+  const savedChat = async () => JSON.parse(await readFile(join(stateDir, 'chat.json'), 'utf8')) as ChatItem[]
+  await t.b.start()
+
+  // an idle lead: the chat empties, is kept empty, and the next owner message is a new agent's first, with the guide
+  await t.b.fromWebview({ type: 'send', id: 1, text: 'first' }, 'panel')
+  await lead.idle()
+  expect(lastChat().items.map(c => c.who)).toEqual(['owner', 'lead'])
+  await t.b.fromWebview({ type: 'chat-clear', id: 9 }, 'panel')
+  expect(lastChat()).toEqual({ type: 'chat', items: [], busy: false })
+  await t.b.idle()
+  expect(await savedChat()).toEqual([])
+  expect(sdk.agents[0]!.closed).toBe(true)
+  await t.b.fromWebview({ type: 'send', id: 2, text: 'second' }, 'panel')
+  await lead.idle()
+  expect(sdk.agents.length).toBe(2)
+  expect(sdk.agents[1]!.turns.map(x => x.text)).toEqual(['GUIDE\n\n---\n\nsecond'])
+  // the cleared chat says nothing of a new conversation
+  expect(lastChat().items.map(c => `${c.who}: ${c.text}`)).toEqual(['owner: second', 'lead: ok'])
+
+  // a running turn: it is stopped first, and a board update waiting for the lead goes to the new conversation
+  await t.b.fromWebview({ type: 'send', id: 3, text: 'a long job' }, 'panel')
+  await until(() => sdk.agents[1]!.turns.length === 2)
+  expect(await lead.send('update A', 'symcc')).toBe('queued')
+  const before = t.sent.length
+  await t.b.fromWebview({ type: 'chat-clear', id: 10 }, 'panel')
+  expect(t.replies().filter(r => r.id === 9 || r.id === 10)).toEqual([{ type: 'reply', id: 9, ok: true, text: '' }, { type: 'reply', id: 10, ok: true, text: '' }])
+  expect(sdk.agents[1]!.closed).toBe(true)
+  // empty; busy again, as the waiting update already started the new conversation's turn
+  expect(lastChat()).toEqual({ type: 'chat', items: [], busy: true })
+  // the turn ended as stopped before the chat was emptied
+  const chats = t.sent.slice(before).flatMap(x => (x.m.type === 'chat' ? [x.m.items.map(c => c.text)] : []))
+  expect(chats.at(-2)).toEqual(['second', 'ok', 'a long job', 'You stopped the lead.'])
+  await lead.idle()
+  expect(sdk.agents.length).toBe(3)
+  expect(sdk.agents[2]!.turns.map(x => x.text)).toEqual(['GUIDE\n\n---\n\nupdate A'])
+  await t.b.idle()
   await lead.close()
 })
 
