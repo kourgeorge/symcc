@@ -103,7 +103,7 @@ export async function releaseLeadNow(s: NodeSession): Promise<void> {
   S.driving = false
   const file = `${S.root}/${S.N.leadFile}`
   const l = parseLead(await s.host.fs.read(file).catch(() => null))
-  if (l && l.session === S.me) await s.host.run(['rm', '-f', file]).catch(() => undefined)
+  if (l && l.session === S.me) await s.host.fs.remove!(file).catch(() => undefined)
 }
 
 /**

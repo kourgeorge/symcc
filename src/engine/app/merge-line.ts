@@ -2,7 +2,7 @@ import type { SymccTask } from '../../types'
 import type { Host } from '../host'
 import { type Checking, MERGE_LINE_FILE, type LineEntry, parseMergeLineStrict, mergeLineText, mergeLineStaleMs, lineEntryStale, testMinutesOf, find, checkStepNow, patchTask } from '../board'
 import { S } from './state'
-import { change, load, locked, now, path, safeWrite } from './store'
+import { change, load, locked, now, path, removeFile, safeWrite } from './store'
 
 // ---------------- the merge line: one task's merge turn at a time per repo (T-546) ----------------
 
@@ -90,7 +90,7 @@ async function editLine($: Host, fn: (line: LineEntry[]) => LineEntry[]): Promis
       const after = fn(before.filter(e => !departed.has(e.key)))
       if (after.length === before.length && after.every((e, i) => e === before[i])) return after
       if (after.length) await safeWrite($, lineFile(), mergeLineText(after), 'the merge queue')
-      else await $.run(['rm', '-f', lineFile()])
+      else await removeFile($, lineFile())
       return after
     })
   } catch (e) {
