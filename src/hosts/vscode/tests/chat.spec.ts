@@ -3081,6 +3081,71 @@ test('T-1763: /clear is one of the chat commands and asks serve to chat-clear', 
   expect(said).toEqual([])
 })
 
+describe('T-1794: a multiSelect question on Now', () => {
+  const textOf = (v: VNode): string => {
+    const c = v.props.children as Renderable
+    return Array.isArray(c) ? c.filter(x => typeof x === 'string').join('') : typeof c === 'string' ? c : ''
+  }
+  /** Renders NeedBody the way React would (its hooks keep their slots); `button(text)` finds a button by its words. */
+  async function needBody(need: PanelNeed) {
+    const { pages } = await loadViews()
+    hookSlots = []
+    askCalls.length = 0
+    const render = () => {
+      hookIndex = 0
+      return pages.NeedBody({ need, onSay: () => undefined, onTask: () => undefined })
+    }
+    const button = (text: string) => findVNode(render(), v => v.type === 'button' && textOf(v).trim() === text)
+    const click = (text: string) => (button(text)!.props.onClick as () => void)()
+    return { render, button, click }
+  }
+  const settle = () => new Promise(r => setTimeout(r, 0))
+  const q = (multi: boolean): PanelNeed => ({ id: 'Q-4', kind: 'question', title: 'Which parts?', meta: 'Q-4 · question from the lead', choices: ['A', 'B', 'C', 'D', 'Answer…'], actions: [], ...(multi ? { multiSelect: true as const } : {}) })
+
+  test('3 ticked choices go together as "A, B, C" with Send picks; a second click unticks', async () => {
+    const { button, click } = await needBody(q(true))
+    try {
+      expect(button('Send picks')!.props.disabled).toBe(true)
+      for (const c of ['C', 'A', 'D', 'B', 'D']) click(c)
+      expect(askCalls).toEqual([])
+      expect(['A', 'B', 'C', 'D'].map(c => button(c)!.props['aria-pressed'])).toEqual([true, true, true, false])
+      expect(button('A')!.props.secondary).toBe(false)
+      expect(button('D')!.props.secondary).toBe(true)
+      expect(button('Send picks')!.props.disabled).toBe(false)
+      click('Send picks')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'A, B, C' }])
+      await settle()
+      // sent: the ticks are gone
+      expect(button('A')!.props['aria-pressed']).toBe(false)
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('own words typed with ticks go after them; a single-choice question still answers at the first click', async () => {
+    const multi = await needBody(q(true))
+    try {
+      multi.click('B')
+      multi.click('D')
+      const field = findVNode(multi.render(), v => v.type === 'input' && v.props['aria-label'] === 'Your answer')!
+      ;(field.props.onInput as (e: unknown) => void)({ target: { value: 'and the lid' } })
+      multi.click('Answer')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'B, D, and the lid' }])
+    } finally {
+      hookSlots = null
+    }
+    const one = await needBody(q(false))
+    try {
+      expect(one.button('Send picks')).toBeUndefined()
+      expect('aria-pressed' in one.button('B')!.props).toBe(false)
+      one.click('B')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'B' }])
+    } finally {
+      hookSlots = null
+    }
+  })
+})
+
 describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
   const task = (id: string, status: PanelTask['status'], title: string): PanelTask => ({ id, title, status, word: status, kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
   const view = (): PanelView =>

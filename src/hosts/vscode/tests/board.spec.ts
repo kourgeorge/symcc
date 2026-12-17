@@ -15,6 +15,7 @@ import { fakeSdk, until } from './fake-sdk'
 import { panelView } from '../view'
 import { addTask } from '../../../engine/core/task'
 import { emptyBoard } from '../../../engine/core/board-file'
+import { addQuestion } from '../../../engine/core/questions'
 import { liveTodayRows, TODAY_RANGES } from '../../../engine/engine'
 import { todayAt } from '../../../tests/day-clock'
 
@@ -166,6 +167,19 @@ test('T-1228: a doing task asking for more time keeps its lane and counts as run
   expect(v.lanes.map(l => l.id).sort()).toEqual(['T-1', 'T-2'])
   expect(v.needs.map(n => n.id)).toEqual(['T-1'])
   expect(v.counts.running).toBe(2)
+})
+
+test('T-1794: a multiSelect board question is a multiSelect need; a single-choice one is not', () => {
+  const nowMs = Date.now()
+  const iso = new Date(nowMs).toISOString()
+  const [b1] = addQuestion(emptyBoard(), 'Which parts?', ['A', 'B', 'C'], iso, true)
+  const [b] = addQuestion(b1, 'Which color?', ['Red', 'Blue'], iso)
+  const v = panelView(b as never, { project: 'p', dir: '/tmp/p', nowMs })
+  expect(v.needs.map(n => [n.id, n.multiSelect, n.meta, n.choices])).toEqual([
+    ['Q-1', true, 'Q-1 · question from the lead · pick one or more', ['A', 'B', 'C', 'Answer…']],
+    ['Q-2', undefined, 'Q-2 · question from the lead', ['Red', 'Blue', 'Answer…']],
+  ])
+  expect('multiSelect' in v.needs[1]!).toBe(false)
 })
 
 test('T-1487: a waiting task with a git request gets the request card with the command', () => {
