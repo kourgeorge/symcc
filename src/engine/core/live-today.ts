@@ -504,7 +504,13 @@ export function todayHeading(range: TodayRange, width: number): TodayHeadSeg[] {
 }
 
 /** T-973: one label/value row of a section (VS Code's Live tab): its key, its label ("Tokens") and its value in parts. */
-export type LiveRow = { key: string; label: string; segs: LiveSeg[] }
+export type LiveRow = { key: string; label: string; segs: LiveSeg[]; chart?: TodayChart }
+/**
+ * T-1769: the Hours row's figures for a real bar chart (VS Code's panel): the tokens per hour from 00 (today: up to the
+ * current hour, the hours to come are missing), the days they add up (7 days, all), each hour's hover text
+ * ("09:00 · 9.4M (1.3M/day)"), the busiest line ("busiest 09:00 · 9.4M") and whether the last hour is the current one.
+ */
+export type TodayChart = { hours: number[]; days?: number; tips: string[]; busiest: string; current: boolean }
 /** T-973: the labels of the Today rows. */
 export const TODAY_ROW = { results: 'Results', tokens: 'Tokens', time: 'Agent time', perTask: 'Per task', hours: 'Hours', yesterday: 'Yesterday', week: '7 days' } as const
 
@@ -544,7 +550,14 @@ export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team' | 'archiv
   if (perParts.length) rows.push({ key: 'per-task', label: TODAY_ROW.perTask, segs: perParts.flatMap((x, i): LiveSeg[] => [...(i ? [dot] : []), { text: x, tone: 'text' }]) })
   if (more.hours.length) {
     const busiest = more.hours.indexOf(Math.max(...more.hours))
-    rows.push({ key: 'hours', label: TODAY_ROW.hours, segs: [{ text: '00', tone: 'dim' }, ...sparkSegs(more.hours, 1, !more.past), { text: '24', tone: 'dim' }, { text: `   busiest ${busiestText(more, busiest, false)}`, tone: 'dim' }] })
+    const chart: TodayChart = {
+      hours: [...more.hours],
+      ...(more.days ? { days: more.days } : {}),
+      tips: more.hours.map((_, h) => busiestText(more, h, false)),
+      busiest: `busiest ${busiestText(more, busiest, false)}`,
+      current: !more.past,
+    }
+    rows.push({ key: 'hours', label: TODAY_ROW.hours, segs: [{ text: '00', tone: 'dim' }, ...sparkSegs(more.hours, 1, !more.past), { text: '24', tone: 'dim' }, { text: `   busiest ${busiestText(more, busiest, false)}`, tone: 'dim' }], chart })
   }
   const past = (key: string, label: string, p: PastDays) => {
     const parts = [p.merged > 0 && `${p.merged} merged`, p.tokens > 0 && fmtTokens(p.tokens), p.workMs >= 1000 && pastTime(p.workMs)].filter((x): x is string => !!x)

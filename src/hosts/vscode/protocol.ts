@@ -269,8 +269,14 @@ export type PanelBranchRow = { id?: string; kind: 'branch' | 'merged' | 'new' | 
 export type PanelBranches = { repo?: PanelSeg[]; name: string; right: string; rows: PanelBranchRow[] }
 /** The ranges the Today section shows (core/live-today.ts TodayRange). */
 export type PanelTodayRange = 'today' | 'yesterday' | 'week' | 'all'
-/** The Today section for one range (core/live-today.ts liveTodayRows): the range's choice word, heading name and label/value rows ('gap' is a blank row). */
-export type PanelToday = { range: PanelTodayRange; label: string; name: string; rows: { key: string; label: string; segs: PanelSeg[] }[] }
+/**
+ * T-1769: the Hours row's figures for VS Code's bar chart (core/live-today.ts TodayChart): tokens per hour from 00 (today
+ * only up to now), the days they add up (7 days, all), each hour's hover text, the "busiest …" line, and whether the last
+ * hour is the current one.
+ */
+export type PanelTodayChart = { hours: number[]; days?: number; tips: string[]; busiest: string; current: boolean }
+/** The Today section for one range (core/live-today.ts liveTodayRows): the range's choice word, heading name and label/value rows ('gap' is a blank row; 'hours' carries its chart). */
+export type PanelToday = { range: PanelTodayRange; label: string; name: string; rows: { key: string; label: string; segs: PanelSeg[]; chart?: PanelTodayChart }[] }
 
 /**
  * One note of organizational memory (src/engine/core/org-mem.ts OrgMemNote): `n` is its place in the file (1 = the oldest
