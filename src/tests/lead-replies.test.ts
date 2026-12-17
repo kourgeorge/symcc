@@ -31,6 +31,8 @@ for (const [name, words, features] of hosts) {
     expect(part).toContain('✓ T-743  merged (b089022)    a reopen keeps the same try')
     // the routine-update rule
     expect(part).toContain('Quiet lines')
+    // T-1780: a woken shared-failure line means a fix task now; the quiet one is the lead's call
+    expect(part).toContain('"Add one fix task now": do it; "may save retries": you pick.')
     expect(part).not.toContain('T-751 retrying')
     // the new-task shape
     expect(part).toContain('New task: "Added T-n  <title in ≤ 10 words>"')

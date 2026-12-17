@@ -5,6 +5,7 @@
 // are external processes (src/engine/process/, with src/hosts/node/system.ts). This is the proof that src/engine/app/ and src/engine/core/ run outside Claude Code; an
 // OpenCode plugin or a standalone client builds its Host the same way.
 import { readFile, writeFile, mkdir, readdir, lstat, stat, realpath, access } from 'node:fs/promises'
+import * as fsPromises from 'node:fs/promises'
 import { spawn, spawnSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -69,6 +70,13 @@ export function runCommand(argv: readonly string[], init: { cwd?: string; env?: 
 
 const kindOf = (s: { isFile(): boolean; isDirectory(): boolean }): HostFileEntry['kind'] => (s.isFile() ? 'file' : s.isDirectory() ? 'dir' : 'other')
 
+/** T-1781: the node:fs calls behind host.fs.link, rename and remove (typed here; env.d.ts declares only what the rest uses). */
+const moreFs = fsPromises as unknown as {
+  link(from: string, to: string): Promise<void>
+  rename(from: string, to: string): Promise<void>
+  unlink(path: string): Promise<void>
+}
+
 /** host.fs over node:fs: write makes the file's folder first (as Claude Code's $.fs.write does). */
 export const nodeFs: Host['fs'] = {
   read: p => readFile(p, 'utf8'),
@@ -97,6 +105,12 @@ export const nodeFs: Host['fs'] = {
     const out: HostFileStat = { kind: kindOf(real), size: real.size, mtimeMs: real.mtimeMs, isLink: link, realPath: await realpath(p) }
     return out
   },
+  /** T-1781: board.lock and saves with no ln, mv or rm process (see Host['fs']) */
+  link: (from, to) => moreFs.link(from, to),
+  rename: (from, to) => moreFs.rename(from, to),
+  remove: p => moreFs.unlink(p).catch((e: { code?: string }) => {
+    if (e?.code !== 'ENOENT') throw e
+  }),
 }
 
 /** How the Node processes ask ps (tests swap these to make ps fail). */

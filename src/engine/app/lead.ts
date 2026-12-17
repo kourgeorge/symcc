@@ -5,7 +5,7 @@ import { homeBranch, noProjectText, openProjects, projectNotes, projectPath } fr
 import { S, onHere, workers, queuedWorkers, hasWorker, scoutRuns, type PaneView, scoutState, updateView, fitView, sizeNotes, MOVED_WHY, TAKEN_WHY } from './state'
 import { type Host, agentState } from '../host'
 import { timed } from './slow-log'
-import { path, locked, change, now, load, safeWrite, boardMtime } from './store'
+import { path, locked, change, now, load, safeWrite, boardMtime, removeFile } from './store'
 import { openPane } from './open'
 import { playable } from './voice'
 import { logoIdle, logoOnPublish } from './logo'
@@ -288,7 +288,7 @@ export async function disableHere(host: Host): Promise<string> {
       await stopDriving(host)
       await locked(host, async () => {
         const l = await readLead(host)
-        if (l && l.session === S.me) await host.run(['rm', '-f', path(S.N.leadFile)])
+        if (l && l.session === S.me) await removeFile(host, path(S.N.leadFile))
       })
     } finally {
       handing = false
@@ -299,7 +299,7 @@ export async function disableHere(host: Host): Promise<string> {
       const text = await readLeadText(host)
       const l = parseLead(text)
       if (!l) return
-      if (l.session === S.me && l.handFrom) await host.run(['rm', '-f', path(S.N.leadFile)])
+      if (l.session === S.me && l.handFrom) await removeFile(host, path(S.N.leadFile))
       else if (l.handTo === S.me) await writeLead(host, noHandRequest(text)!)
     }).catch(() => undefined)
   }
@@ -344,7 +344,7 @@ export async function offHereBeat(host: Host) {
   // a hand-over that landed on this window (it asked with /drive before turning off): give the board straight back
   await locked(host, async () => {
     const l = await readLead(host)
-    if (l && l.session === S.me && l.handFrom) await host.run(['rm', '-f', path(S.N.leadFile)])
+    if (l && l.session === S.me && l.handFrom) await removeFile(host, path(S.N.leadFile))
   }).catch(() => undefined)
   // a window turned off on purpose stays off, whatever other windows do, until /<name>-enable: it only keeps the driver notice fresh
   seeDriver(await readLeadText(host))
@@ -362,7 +362,7 @@ export async function releaseLead(host: Host) {
     const l = parseLead(text)
     if (!l) return
     // whatever names this session (the driver, a session the board was just handed to, or a claim that failed): let go at once
-    if (l.session === S.me) await host.run(['rm', '-f', path(S.N.leadFile)])
+    if (l.session === S.me) await removeFile(host, path(S.N.leadFile))
     // a hand-over this session asked for (/<name>-drive) is dropped: the driver keeps driving
     else if (l.handTo === S.me) await writeLead(host, noHandRequest(text)!)
   }).catch(() => undefined)

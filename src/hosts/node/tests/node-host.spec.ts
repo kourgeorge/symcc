@@ -24,6 +24,9 @@ import { statusHint } from '../../../engine/core/live-text'
 import { TOOLS } from '../../../engine/app/tools'
 import { S, toolName, starting } from '../../../engine/app/state'
 import { pump } from '../../../engine/app/workers'
+import { change, load } from '../../../engine/app/store'
+import { addTask } from '../../../engine/core/task'
+import type { Board } from '../../../engine/board'
 import { WORKER_BASE, SCOUT_BASE, NO_TOOLS_ASK } from '../../../engine/core/prompts'
 import { ASK_LINE, ASK_TOOL } from '../../../engine/core/ask'
 import { changedSinceText, CHANGED_ASK, CHANGED_ASK_NO_TOOLS } from '../../../engine/core/changed-since'
@@ -688,6 +691,48 @@ test('T-659: the Node host names this process as a board lock holder, and tells 
     await rm(repo, { recursive: true, force: true })
   }
 }, 120_000)
+
+test('T-1781: nodeFs links (EEXIST when taken), renames over a file and removes (a missing file is fine); a board change on the Node host starts no ln, mv or rm', async () => {
+  const dir = await mkdtemp('/tmp/symcc-t1781-')
+  try {
+    await writeFile(`${dir}/a`, 'A')
+    await nodeFs.link!(`${dir}/a`, `${dir}/b`)
+    expect(await readFile(`${dir}/b`, 'utf8')).toBe('A')
+    const taken = await nodeFs.link!(`${dir}/a`, `${dir}/b`).then(() => '', (e: { code?: string }) => e.code)
+    expect(taken).toBe('EEXIST')
+    await writeFile(`${dir}/c`, 'C')
+    await nodeFs.rename!(`${dir}/c`, `${dir}/b`)
+    expect(await readFile(`${dir}/b`, 'utf8')).toBe('C')
+    await nodeFs.remove!(`${dir}/b`)
+    await nodeFs.remove!(`${dir}/b`)
+    expect(await nodeFs.exists(`${dir}/b`)).toBe(false)
+
+    const ran: string[] = []
+    const host = nodeHost({ root: dir, agents: {} as never, runner: async (argv, init) => (ran.push(argv[0]!), runCommand(argv, init)) })
+    const before = { root: S.root }
+    S.root = dir
+    try {
+      await mkdir(`${dir}/.symcc`, { recursive: true })
+      await writeFile(`${dir}/.symcc/board.json`, JSON.stringify(emptyBoard()))
+      const add = (title: string) => (b: Board) => addTask(b, { title, origin: { why: 'w' } }, new Date().toISOString())[0]
+      await change(host, add('one'))
+      ran.length = 0
+      const t0 = Date.now()
+      await change(host, b => b)
+      const noop = Date.now() - t0
+      await change(host, add('two'))
+      expect(ran.filter(c => ['ln', 'mv', 'rm'].includes(c))).toEqual([])
+      expect((await load(host)).tasks.map(t => t.title)).toEqual(['one', 'two'])
+      const left = (await readdir(`${dir}/.symcc`, { withFileTypes: true })).map(d => d.name)
+      expect(left.filter(n => n === 'board.lock' || n.endsWith('.tmp'))).toEqual([])
+      expect(noop).toBeLessThan(1_000)
+    } finally {
+      S.root = before.root
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
 
 test('T-474: a worker process left running by a CLI that was killed is in the record, and the next run stops it (and drops a dead entry)', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-left-')

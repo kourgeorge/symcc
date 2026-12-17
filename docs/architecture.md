@@ -44,6 +44,8 @@ For people who change symcc's code. symcc is split into two sides: the **engine*
 
 `src/engine/board-view.ts` and its parts are the text board's screen helpers. They hold no OpenCode code, so they are engine: OpenCode's TUI draws with them, and a later client can too.
 
+`Host['fs']` has optional `link`, `rename` and `remove` (T-1781): the Node host's `nodeFs` (so the Node CLI, VS Code/Cursor and OpenCode) gives them with `node:fs`, and the board lock and saves then start no process; a host without them (Claude Code) gets `ln`, `mv` and `rm` through `run`, in the same order (`linkFile`, `renameFile`, `removeFile` in `src/engine/app/store.ts`).
+
 ### The rule
 
 - The engine never imports a host. No import of anything in `src/hosts/` (`src/hosts/claude/`, `src/hosts/opencode/`, `src/hosts/node/`, `src/hosts/vscode/`, `src/hosts/copilot/`), `opencode/`, `hooks/register.tsx`, `claude-code`, OpenCode, a Node built-in or Bun. Comments that only name a host are fine. Only imports count.
