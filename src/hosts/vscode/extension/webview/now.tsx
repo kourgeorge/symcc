@@ -167,7 +167,51 @@ export function Now({
   )
 }
 
-const NEXT_SHOWN = 8
+/** T-1770: at most this many Next up tasks under the running ones; the rest are "+N more". */
+const NEXT_SHOWN = 3
+
+/**
+ * T-1770: the Running view's Next up, under all the running tasks, like the Live tab's next up: the tasks free to start
+ * and the stuck ones ("waits T-3, failed"), in start order, at most NEXT_SHOWN, then "+N more" for the other todo tasks.
+ */
+export function UpNextList({ view, selectedTask, onTask }: { view: PanelView; selectedTask: string | null; onTask: (id: string) => void }) {
+  const up = view.upNext ?? { tasks: view.next.map(t => ({ id: t.id, title: t.title })), more: 0 }
+  if (!up.tasks.length && !up.more) return null
+  const shown = up.tasks.slice(0, NEXT_SHOWN)
+  const ids = new Set(shown.map(t => t.id))
+  const more = up.tasks.length - shown.length + up.more
+  const firstHidden = up.tasks[shown.length]?.id ?? view.next.find(t => !ids.has(t.id))?.id
+  return (
+    <div className="up-next">
+      <p className="row-sub dim" style={{ padding: '4px 12px 2px 16px', margin: 0, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+        Up next
+      </p>
+      <ul className="rows" aria-label="Up next">
+        {shown.map(t => (
+          <li key={t.id}>
+            <button type="button" className={`row${selectedTask === t.id ? ' selected' : ''}`} onClick={() => onTask(t.id)} title={t.stuck ? `${t.id} ${t.title} (${t.stuck})` : `${t.id} ${t.title}`}>
+              <Icon name="circle-large-outline" />
+              <span className="id">{t.id}</span>
+              <span className="title">{t.title}</span>
+              {t.stuck && <span className="row-end stuck" style={{ color: 'var(--warn)' }}>({t.stuck})</span>}
+            </button>
+          </li>
+        ))}
+        {more > 0 && (
+          <li>
+            {firstHidden ? (
+              <button type="button" className="row more dim" onClick={() => onTask(firstHidden)}>
+                +{more} more
+              </button>
+            ) : (
+              <span className="empty">+{more} more</span>
+            )}
+          </li>
+        )}
+      </ul>
+    </div>
+  )
+}
 
 /** The colour of each Live tone the work pane marks (src/engine/core/live-seg.ts LiveTone); the rest keep the text's. */
 const TONE_COLOR: Partial<Record<string, string>> = { passed: 'var(--good)', failed: 'var(--bad)', warning: 'var(--warn)', paused: 'var(--warn)', dim: 'var(--dim)', future: 'var(--dim)', wait: 'var(--dim)', run: 'var(--run)', now: 'var(--run)', current: 'var(--ask)', bar: 'var(--ask)' }
@@ -328,8 +372,9 @@ export function TodayView({ today, stacked = false }: { today?: readonly PanelTo
 
 /**
  * The work as folding views, like Claude Code's Live tab: what needs the owner (each opens to be decided in place,
- * `focus` among them opened and scrolled to), what runs with what its agent does now, the branches, and the Today
- * figures; then what's next, the task dependency graph and what just merged. Paused and backlog tasks are on the board.
+ * `focus` among them opened and scrolled to), what runs with what its agent does now and, under it, what's next (or,
+ * with nothing running, why), the branches, and the Today figures; then the task dependency graph and what just merged.
+ * Paused and backlog tasks are on the board.
  * A click on a task opens it on the board (`onTask`). `stacked` (the views above the chat on a narrow page) folds the
  * views but Needs you to their headers and counts.
  */
@@ -354,7 +399,6 @@ export function WorkViews({
 }) {
   const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
   const merged = view.lanes.filter(l => l.doneMs !== undefined)
-  const next = view.next.slice(0, NEXT_SHOWN)
   return (
     <div className="views">
       <Collapsible heading="Needs you" open className="view is-needs">
@@ -390,38 +434,10 @@ export function WorkViews({
         ) : (
           <IdleNote idle={view.idle} onTask={onTask} />
         )}
+        <UpNextList view={view} selectedTask={selectedTask} onTask={onTask} />
       </Collapsible>
       <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
       <TodayView today={view.today} stacked={stacked} />
-      <Collapsible heading="Up next" open={!stacked} className="view">
-        {!!view.counts.next && (
-          <Badge slot="decorations" variant="counter">
-            {view.counts.next}
-          </Badge>
-        )}
-        {next.length ? (
-          <ul className="rows">
-            {next.map(t => (
-              <li key={t.id}>
-                <button type="button" className={`row${selectedTask === t.id ? ' selected' : ''}`} onClick={() => onTask(t.id)} title={`${t.id} ${t.title}`}>
-                  <Icon name="circle-large-outline" />
-                  <span className="id">{t.id}</span>
-                  <span className="title">{t.title}</span>
-                </button>
-              </li>
-            ))}
-            {view.next.length > next.length && (
-              <li>
-                <button type="button" className="row more" onClick={() => onTask(view.next[next.length]!.id)}>
-                  and {view.next.length - next.length} more on the Tasks tab
-                </button>
-              </li>
-            )}
-          </ul>
-        ) : (
-          <p className="empty">Nothing waits to start.</p>
-        )}
-      </Collapsible>
       <DependenciesPanel tasks={view.tasks} selectedTaskId={selectedTask} onSelectTask={onTask} onOpenBoard={onTask} stacked={stacked} />
       {!!merged.length && (
         <Collapsible heading="Just merged" className="view">

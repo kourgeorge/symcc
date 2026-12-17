@@ -300,6 +300,7 @@ function view(): PanelView {
     tasks: v.tasks.filter(t => t.status === 'done' || t.status === 'backlog'),
     counts: { needs: 0, running: 0, next: 0, doneToday: 6, backlog: backlog.length },
     idle: { kind: 'done', text: 'All done · last merged T-38, 4m ago', hint: `Tell the lead what's next, or move one of ${backlog.length} backlog items to todo.`, next: backlog.map(t => ({ id: t.id, title: t.title })), more: 0 },
+    upNext: { tasks: [], more: 0 },
   }
 }
 
@@ -425,6 +426,7 @@ function busyView(): PanelView {
     scouts,
     counts: { needs: needs.length, running: 3, next: next.length, doneToday: 6, backlog: 3 },
     idle: { kind: 'waiting', text: 'Nothing running · 2 waiting: T-46 waits for T-42, T-47 waits for T-46', next: [], more: 0 },
+    upNext: { tasks: [], more: next.length },
     orgMem: orgMem(),
     ...(state === 'follows' && !drives ? { follows: { parts: [{ text: 'this window follows (driver started Nov 26 09:12, active 2 min ago); ' }, { text: '/symcc-drive', command: true }, { text: ' to drive from here' }], button: 'Drive here', command: 'symcc-drive' } } : {}),
     dir: '.symcc',

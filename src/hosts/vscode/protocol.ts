@@ -261,6 +261,13 @@ export type PanelSettings = {
  */
 export type PanelIdle = { kind: 'fresh' | 'paused' | 'waiting' | 'done'; text: string; hint?: string; next: { id: string; title: string }[]; more: number }
 
+/**
+ * T-1770: the Running view's Next up list, the Live tab's next up (src/engine/core/live.ts liveTrains): the tasks free to
+ * start and those stuck behind a task that neither runs nor waits to run, in start order; `stuck` "waits T-3, failed"
+ * for a stuck one. `more` counts the other todo tasks (they wait for work that runs or is still to start).
+ */
+export type PanelUpNext = { tasks: { id: string; title: string; stuck?: string }[]; more: number }
+
 /** A piece of a Live line in its tone (src/engine/core/live-seg.ts LiveSeg; the tone is a LiveTone name). */
 export type PanelSeg = { text: string; tone: string }
 /** A row of the Branches section (core/live-branches.ts BranchRow): a task's branch, a just-merged task, one not started, or "+N more". */
@@ -329,6 +336,8 @@ export type PanelView = {
   counts: { needs: number; running: number; next: number; doneToday: number; backlog: number }
   /** what nothing running means, for when no lane runs */
   idle: PanelIdle
+  /** the Next up list under the running tasks */
+  upNext: PanelUpNext
   /** the Branches section as Claude Code's Live tab shows it; absent or empty when git has no task branch to show */
   branches?: PanelBranches[]
   /** the Today section for each range (today, yesterday, 7 days, all), in that order */

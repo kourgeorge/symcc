@@ -534,6 +534,7 @@ describe('Now work pane resizing', () => {
       needs: [], lanes: [], next: [], tasks: [], news: [], scouts: [],
       counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 },
       idle: { kind: 'done', text: 'idle', next: [], more: 0 },
+      upNext: { tasks: [], more: 0 },
       orgMem: { file: '', max: 0, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
       dir: '', nowMs: 0,
     }
@@ -1092,6 +1093,7 @@ describe('extension task timeline, stage stepper, conversation context, and acce
       scouts: [],
       counts: { needs: 1, running: 1, next: 0, doneToday: 0, backlog: 0 },
       idle: { kind: 'done', text: 'idle', hint: '', next: [], more: 0 },
+      upNext: { tasks: [], more: 0 },
       orgMem: { file: '.symcc/org-mem.md', max: 60, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
       dir: '.symcc',
       nowMs: Date.now(),
@@ -1742,6 +1744,7 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
       nowMs: Date.now(),
       counts: { needs: needs.length, running: lanes.filter(l => l.doneMs === undefined).length, next: 0, doneToday: 0, backlog: 0 },
       idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      upNext: { tasks: [], more: 0 },
       needs,
       lanes,
       next: [],
@@ -2186,6 +2189,7 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
         backlog: tasks.filter(t => t.status === 'backlog').length,
       },
       idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      upNext: { tasks: tasks.filter(t => t.status === 'todo').map(t => ({ id: t.id, title: t.title })), more: 0 },
       needs: [],
       lanes: [],
       next: tasks.filter(t => t.status === 'todo'),
@@ -2494,6 +2498,61 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const next = findVNode(tree, v => v.type === 'button' && v.props.title === 'T-5 Next one')
     ;(next!.props.onClick as () => void)()
     expect(opened).toEqual(['T-2', 'T-2', 'T-2', 'T-5'])
+  })
+
+  test('T-1770: Up next sits in the Running view under the running tasks, like the Live tab: at most 3, a stuck one marked, then "+N more"; no Up next view', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const { panelView } = await import('../view')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
+    const tasks = [
+      t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] }),
+      t('T-2', 'Waits on busy', 'todo', { after: ['T-1'] }),
+      t('T-3', 'Broke', 'failed'),
+      t('T-4', 'Stuck one', 'todo', { after: ['T-3'], priority: -1 }),
+      t('T-5', 'Free A', 'todo'),
+      t('T-6', 'Free B', 'todo'),
+      t('T-7', 'Free C', 'todo'),
+    ]
+    const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    expect(v.upNext.tasks[0]).toEqual({ id: 'T-4', title: 'Stuck one', stuck: 'waits T-3, failed' })
+    expect(v.upNext.tasks.map(x => x.id)).not.toContain('T-2')
+    expect(v.upNext.more).toBe(1)
+    const opened: string[] = []
+    const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: id => opened.push(id) })
+    const html = renderToHtml(tree)
+    const headings = [...html.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
+    expect(headings).toContain('Running')
+    expect(headings).not.toContain('Up next')
+    // the Running view: the running task, then Up next below it with the stuck mark, then "+N more"
+    const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+    const at = (s: string) => running.indexOf(s)
+    for (const s of ['Busy one', '>Up next<', 'Stuck one', '(waits T-3, failed)', 'Free A', 'Free B', '+2 more']) expect(at(s)).toBeGreaterThan(-1)
+    expect(at('>Up next<')).toBeGreaterThan(at('Busy one'))
+    expect(at('Stuck one')).toBeGreaterThan(at('>Up next<'))
+    expect(at('+2 more')).toBeGreaterThan(at('Free B'))
+    expect(running).not.toContain('Free C')
+    expect(running).not.toContain('Waits on busy')
+    // clicks open the task on the Tasks tab, "+N more" the first one not shown
+    ;(findVNode(tree, x => x.type === 'button' && x.props.title === 'T-4 Stuck one (waits T-3, failed)')!.props.onClick as () => void)()
+    ;(findVNode(tree, x => x.type === 'button' && typeof x.props.className === 'string' && x.props.className.includes('more'))!.props.onClick as () => void)()
+    expect(opened).toEqual(['T-4', 'T-7'])
+  })
+
+  test('T-1770: with nothing running, the Running view shows why (the idle text) and still lists Up next', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const { panelView } = await import('../view')
+    const nowMs = Date.now()
+    const iso = new Date(nowMs - 60_000).toISOString()
+    const tasks = [{ id: 'T-9', title: 'Waiting work', status: 'todo', created_at: iso, updated_at: iso, files: ['src/'], timeline: [] }]
+    const v = panelView({ tasks, mode: 'paused', max_parallel: 3 } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+    expect(running).toContain(v.idle.text)
+    expect(running.indexOf('Waiting work')).toBeGreaterThan(running.indexOf(v.idle.text))
   })
 
   test("Today's range choices switch the heading and rows; a range missing from the view falls back to the first", async () => {
@@ -3041,6 +3100,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       nowMs: Date.now(),
       counts: { needs: 0, running: 1, next: 1, doneToday: 0, backlog: 0 },
       idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      upNext: { tasks: [{ id: 'T-5', title: 'Next work' }], more: 0 },
       needs: [],
       lanes: [{ id: 'T-2', title: 'Running work', kind: '', stations: ['work', 'tests', 'done'], at: 0, skipped: [], tryNo: 1, tries: 1, agent: true }],
       next: [task('T-5', 'todo', 'Next work')],
