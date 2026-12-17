@@ -2523,6 +2523,35 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const fallback = draw(view().today!.filter(t => t.range !== 'week'))
     expect(findVNode(fallback, v => v.type === 'section')?.props.heading).toBe('Today')
   })
+
+  test('T-1769: the Hours row is a 24-bar chart: heights to the busiest hour, the hours to come empty, a tooltip per hour, ticks and the busiest line', async () => {
+    await loadChat()
+    const { TodayView } = await import('../extension/webview/now')
+    const hours = [0, 0, 0, 0, 0, 0, 0, 0, 0, 2_000_000, 8_000_000, 4_000_000]
+    const chart = { hours, days: 7, tips: hours.map((n, h) => `${String(h).padStart(2, '0')}:00 · ${n / 1e6}M`), busiest: 'busiest 10:00 · 8M', current: true }
+    const today: PanelView['today'] = [{ range: 'today', label: 'today', name: 'Today', rows: [{ key: 'hours', label: 'Hours', segs: [{ text: '00▕▁█▏24', tone: 'dim' }], chart }] }]
+    const tree = TodayView({ today })
+    const bars: VNode[] = []
+    const walk = (n: Renderable) => {
+      if (Array.isArray(n)) return n.forEach(walk)
+      if (n == null || typeof n !== 'object') return
+      if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props))
+      if (n.props['data-hour'] !== undefined) bars.push(n)
+      walk(n.props.children as Renderable)
+    }
+    walk(tree)
+    expect(bars.length).toBe(24)
+    expect(bars.slice(9, 12).map(b => b.props['data-pct'])).toEqual([25, 100, 50])
+    expect(bars[0]!.props['data-pct']).toBe(0)
+    // hours still to come: no height figure and no tooltip
+    expect(bars.slice(12).every(b => b.props['data-pct'] === undefined && b.props.title === undefined)).toBe(true)
+    expect(bars[10]!.props.title).toBe('10:00 · 8M')
+    const html = renderToHtml(tree)
+    expect(html).toContain('<div class="today-hours-busiest dim">busiest 10:00 · 8M</div>')
+    for (const t of ['00', '06', '12', '18', '24']) expect(html).toContain(`<span>${t}</span>`)
+    // the text sparkline is gone from the panel
+    expect(html).not.toContain('▕')
+  })
 })
 
 describe('T-13: Task reference navigation and structured session viewer', () => {

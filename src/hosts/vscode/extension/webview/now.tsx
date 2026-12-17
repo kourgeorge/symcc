@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { ChatItem, PanelAction, PanelActionId, PanelBranchRow, PanelBranches, PanelLane, PanelNeed, PanelSeg, PanelStep, PanelTask, PanelToday, PanelTodayRange, PanelView } from '../../protocol'
+import type { ChatItem, PanelAction, PanelActionId, PanelBranchRow, PanelBranches, PanelLane, PanelNeed, PanelSeg, PanelStep, PanelTask, PanelToday, PanelTodayChart, PanelTodayRange, PanelView } from '../../protocol'
 import { LEAD_AGENT } from '../../steps'
 import type { Focus, Lead, Say, Steps } from './App'
 import { ask } from './bridge'
@@ -239,6 +239,55 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
   )
 }
 
+/** T-1769: the tick labels under the Hours chart. */
+const HOUR_TICKS = ['00', '06', '12', '18', '24']
+
+/**
+ * T-1769: the Hours row as a real bar chart: 24 bars (00 to 23) flexing to the panel's width, each as tall as its share of
+ * the busiest hour (a past hour with none a thin floor, an hour still to come faint and empty), its tokens on hover, the
+ * ticks 00 · 06 · 12 · 18 · 24 under it and the busiest hour on its own line.
+ */
+export function HoursChart({ chart }: { chart: PanelTodayChart }) {
+  const max = Math.max(0, ...chart.hours)
+  const last = chart.hours.length - 1
+  return (
+    <div className="today-hours" style={{ minWidth: 0, maxWidth: 360 }}>
+      <div className="today-hours-bars" role="img" aria-label={chart.busiest} style={{ display: 'flex', alignItems: 'flex-end', gap: 1, height: 28, minWidth: 0, borderBottom: '1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent))' }}>
+        {Array.from({ length: 24 }, (_, h) => {
+          const n = chart.hours[h]
+          const future = n === undefined
+          const pct = future || max <= 0 ? 0 : Math.round((n / max) * 100)
+          const now = chart.current && h === last
+          return (
+            <div
+              key={h}
+              data-hour={h}
+              data-pct={future ? undefined : pct}
+              title={future ? undefined : chart.tips[h]}
+              style={{
+                flex: '1 1 0',
+                minWidth: 0,
+                height: future ? '100%' : `${Math.max(pct, 4)}%`,
+                background: future ? 'transparent' : pct > 0 ? (now ? 'var(--vscode-charts-orange)' : 'var(--vscode-charts-blue)') : 'var(--vscode-disabledForeground)',
+                opacity: future ? 1 : pct > 0 ? 1 : 0.4,
+                outline: future ? '1px dotted var(--vscode-disabledForeground)' : undefined,
+                outlineOffset: -1,
+                borderRadius: '1px 1px 0 0',
+              }}
+            />
+          )
+        })}
+      </div>
+      <div className="today-hours-ticks dim" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, lineHeight: '12px' }}>
+        {HOUR_TICKS.map(t => (
+          <span key={t}>{t}</span>
+        ))}
+      </div>
+      <div className="today-hours-busiest dim">{chart.busiest}</div>
+    </div>
+  )
+}
+
 /**
  * Claude Code's Today section (core's liveTodayRows) with its range choices (today · yesterday · 7 days · all): the
  * results, the tokens and who spent them, agent time and cost, per task (first try, tries), the hours and the past days.
@@ -267,7 +316,7 @@ export function TodayView({ today, stacked = false }: { today?: readonly PanelTo
             <div key={r.key} data-today-row={r.key} style={{ display: 'contents' }}>
               <dt className="dim">{r.label}</dt>
               <dd style={{ margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
-                <Segs segs={r.segs} />
+                {r.key === 'hours' && r.chart ? <HoursChart chart={r.chart} /> : <Segs segs={r.segs} />}
               </dd>
             </div>
           ),

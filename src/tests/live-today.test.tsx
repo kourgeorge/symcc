@@ -19,6 +19,7 @@ import { inToday, todayAt } from './day-clock'
 import { PANE, T0, seedBoard } from './board-fixture'
 import { TODAY_LINE_3, todayTasks, todayTeamOf } from './live-today-fixture'
 import { oldTimelineFacts } from '../engine/core/old-data'
+import { fmtTokens } from '../engine/core/runs'
 
 // T0 is 12:00 UTC: every time of the fixture is within today (UTC)
 const TASKS = todayTasks(T0)
@@ -301,6 +302,23 @@ test('T-806: the slim view\'s marks carry the reason, so a clash and a failed te
   const t = { id: 'T-1', status: 'done' as const, timeline: [{ at, kind: 'failed', text: 'try 1: x → y', reason: 'tests' }, { at, kind: 'failed', text: 'try 2: x → y', reason: 'clash' }, { at, kind: 'failed', text: 'try 3: x → y', reason: 'nochange' }, { at, kind: 'checker-problems', text: 'try 4: checker found problems: y' }], runs: [] }
   const slim = viewTask(t as never) as unknown as { timeline_marks: { kind: string; reason?: string }[] }
   expect(slim.timeline_marks.map(m => [m.kind, m.reason])).toEqual([['failed', 'tests'], ['failed', 'clash'], ['checker-problems', undefined]])
+})
+
+test('T-1769: the Hours row carries its chart: the hours, a hover text per hour and the busiest line; its text segs stay', () => {
+  const rows = liveTodayRows({ tasks: TASKS as never[], today_team: TEAM }, T0, 0)
+  const hours = rows.find(r => r.key === 'hours')!
+  const m = todayMore(TASKS as never[], TEAM, T0, 0)
+  const top = m.hours.indexOf(Math.max(...m.hours))
+  expect(hours.chart?.hours).toEqual(m.hours)
+  expect(hours.chart?.tips.length).toBe(m.hours.length)
+  expect(hours.chart?.tips[top]).toBe(`${String(top).padStart(2, '0')}:00 · ${fmtTokens(m.hours[top]!)}`)
+  expect(hours.chart?.current).toBe(true)
+  expect(segText(hours.segs)).toEndWith(hours.chart!.busiest)
+  // a day later, today's tries are in the 7 days before: the hours add up 7 days, with no current hour
+  const week = liveTodayRows({ tasks: TASKS as never[], today_team: TEAM }, T0 + 24 * 3_600_000, 0, 'week').find(r => r.key === 'hours')!
+  expect([week.chart?.days, week.chart?.current, week.chart?.hours.length]).toEqual([7, false, 24])
+  expect(week.chart?.busiest).toContain('/day)')
+  expect(rows.filter(r => r.key !== 'hours').every(r => r.chart === undefined)).toBe(true)
 })
 
 test('T-1159: the VS Code Per task row starts with "median" even when no task has a token figure', () => {
