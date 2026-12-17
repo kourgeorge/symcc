@@ -900,6 +900,19 @@ vscode-collapsible.view > [slot='decorations'] {
 .row-sub .codicon {
   font-size: 12px;
 }
+/* Today's range choices (today · yesterday · 7 days · all) on the section's header row, right-aligned, one line. */
+.today-ranges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: normal;
+  text-transform: none;
+}
+.today-ranges > span {
+  white-space: nowrap;
+}
 /* The Branches graph: main as a line of commit dots, each task row hanging off its end by a tee or a corner. Three
    columns shared by every row (subgrid): main's name (kept whole, up to 40% of the panel), its line (shrinks first in
    a narrow panel), the rows' text (gets what is left after the name and a 16px line). --branch-name is the name's

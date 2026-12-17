@@ -19,6 +19,24 @@ type Renderable = VNode | string | number | boolean | null | undefined | Rendera
 
 const FRAGMENT = Symbol.for('symcc.test.fragment')
 
+/**
+ * Mounts Today's header range group (slot "decorations") on a fake element through its ref, then sends it a native
+ * click from the button labelled `label` and an Enter keydown; returns which events were stopped there.
+ */
+function pressRange(tree: Renderable, label: string): { stops: string[] } {
+  const group = findVNode(tree, v => v.props.slot === 'decorations' && v.props.className === 'today-ranges')!
+  const button = findVNode(group, v => v.type === 'button' && v.props.children === label)!
+  const listeners: Record<string, (e: unknown) => void> = {}
+  const el = { addEventListener: (type: string, fn: (e: unknown) => void) => void (listeners[type] = fn), removeEventListener: () => undefined }
+  const cleanup = (group.props.ref as (el: unknown) => (() => void) | undefined)(el)
+  const stops: string[] = []
+  const target = { closest: (sel: string) => (sel === 'button[data-range]' ? { getAttribute: (name: string) => (button.props as Record<string, unknown>)[name] } : null) }
+  listeners.click!({ target, stopPropagation: () => stops.push('click') })
+  listeners.keydown!({ key: 'Enter', target, stopPropagation: () => stops.push('keydown') })
+  cleanup?.()
+  return { stops }
+}
+
 function makeElement(type: unknown, props: Record<string, unknown> | null, key?: unknown): VNode {
   return { type, props: { ...(props ?? {}), ...(key === undefined ? {} : { key }) } }
 }
@@ -2596,8 +2614,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const first = draw(view().today)
     expect(findVNode(first, v => v.type === 'section')?.props.heading).toBe('Today')
     expect(findVNode(first, v => v.type === 'button' && v.props['aria-pressed'] === true)?.props.children).toBe('today')
-    const week = findVNode(first, v => v.type === 'button' && v.props.children === '7 days')
-    ;(week!.props.onClick as () => void)()
+    pressRange(first, '7 days')
     const after = draw(view().today)
     expect(findVNode(after, v => v.type === 'section')?.props.heading).toBe('Last 7 days')
     expect(renderToHtml(after)).toContain('✓ 7 merged')
@@ -2606,6 +2623,44 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     // the chosen range is gone from a later view: the first range shows
     const fallback = draw(view().today!.filter(t => t.range !== 'week'))
     expect(findVNode(fallback, v => v.type === 'section')?.props.heading).toBe('Today')
+  })
+
+  test("T-1785: Today's range choices sit on the section's header row (slot decorations, one line); a click switches the range and never folds the section", async () => {
+    await loadChat()
+    const { TodayView } = await import('../extension/webview/now')
+    const slots: unknown[] = []
+    const draw = (stacked = false) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return TodayView({ today: view().today, stacked })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const first = draw()
+    const html = renderToHtml(first)
+    const header = findVNode(first, v => v.props.slot === 'decorations')
+    expect(header?.props.className).toBe('today-ranges')
+    const inHeader = renderToHtml(header!)
+    for (const label of ['today', 'yesterday', '7 days', 'all']) expect(inHeader).toContain(`>${label}</button>`)
+    expect(inHeader.match(/· /g)?.length).toBe(3)
+    // only the header has the choices: no second row of them in the body
+    expect(html.match(/>yesterday<\/button>/g)?.length).toBe(1)
+    // a click or key in the header slot is stopped before it reaches the header's fold toggle (native listeners: the
+    // collapsible stops native clicks on its slot, so a React onClick there would never run)
+    expect(findVNode(header!, v => v.type === 'button' && typeof v.props.onClick === 'function')).toBeUndefined()
+    const { stops } = pressRange(first, '7 days')
+    expect(stops).toEqual(['click', 'keydown'])
+    const after = draw()
+    const section = findVNode(after, v => v.type === 'section')
+    expect(section?.props.heading).toBe('Last 7 days')
+    expect(section?.props.open).toBe(true)
+    expect(findVNode(after, v => v.type === 'button' && v.props['aria-pressed'] === true)?.props.children).toBe('7 days')
+    // stacked (folded) mode: the section starts folded and the choices still show on its header
+    const folded = draw(true)
+    expect(findVNode(folded, v => v.type === 'section')?.props.open).toBe(false)
+    expect(renderToHtml(findVNode(folded, v => v.props.slot === 'decorations')!)).toContain('>all</button>')
   })
 
   test('T-1769: the Hours row is a 24-bar chart: heights to the busiest hour, the hours to come empty, a tooltip per hour, ticks and the busiest line', async () => {
