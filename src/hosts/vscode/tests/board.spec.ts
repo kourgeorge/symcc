@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { openBoard, type BoardOptions, type BoardSession } from '../board'
 import type { EditorAction, Provider, Surface } from '../contract'
 import { leadChat, type LeadChoice, type LeadEvent } from '../lead'
+import { NewAgentNeeded, type SdkSendOptions } from '../sdk'
 import type { ChatItem, ModelInfo, PanelNeed, PanelOrgNote, PanelStep, PanelView, PanelWorktree, ToWebview } from '../protocol'
 import { LEAD_AGENT, addStep, turnSteps } from '../steps'
 import { fakeSdk, until } from './fake-sdk'
@@ -783,6 +784,40 @@ test('T-1763: /clear empties the chat (kept empty), stops a running turn first, 
   expect(sdk.agents.length).toBe(3)
   expect(sdk.agents[2]!.turns.map(x => x.text)).toEqual(['GUIDE\n\n---\n\nupdate A'])
   await t.b.idle()
+  await lead.close()
+})
+
+test('T-1772: after /clear the lead has no conversation to lose, so a new agent needed on the first turn tells nothing of a new conversation; one needed after a turn does', async () => {
+  const base = fakeSdk(async () => ({ status: 'finished', result: 'ok' }))
+  // a message saying "full" asks for a new agent the first time it is sent
+  const refused = new Set<string>()
+  const sdk = {
+    ...base,
+    async create(options: Parameters<typeof base.create>[0]) {
+      const a = await base.create(options)
+      const send = (text: string, so?: SdkSendOptions) => {
+        const said = text.split('\n').at(-1)!
+        if (!said.includes('full') || refused.has(said)) return a.send(text, so)
+        refused.add(said)
+        return Promise.reject(new NewAgentNeeded('it is full'))
+      }
+      return { ...a, send, close: () => a.close() }
+    },
+  }
+  const events: LeadEvent[] = []
+  const lead = leadChat({ sdk, model: 'm', cwd: '/tmp/w', tools: () => ({}), guide: async () => 'GUIDE', onEvent: e => events.push(e) })
+  await lead.send('first', 'owner')
+  await lead.idle()
+  await lead.clear()
+  await lead.send('second full', 'owner')
+  await lead.idle()
+  expect(events.filter(e => e.type === 'new-conversation')).toEqual([])
+  expect(base.agents.map(a => a.closed)).toEqual([true, true, false])
+  expect(base.agents[2]!.turns.map(x => x.text)).toEqual(['GUIDE\n\n---\n\nsecond full'])
+  await lead.send('third full', 'owner')
+  await lead.idle()
+  expect(events.filter(e => e.type === 'new-conversation')).toEqual([{ type: 'new-conversation', model: 'm', why: 'it is full' }])
+  expect(base.agents[3]!.turns.map(x => x.text)).toEqual(['GUIDE\n\n---\n\nthird full'])
   await lead.close()
 })
 

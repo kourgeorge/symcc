@@ -104,13 +104,27 @@ export function leadChat(o: LeadChatOptions): LeadChat {
 
   /** Lets go of the agent, so the next turn makes a new one on `model`; the chat hears of it when there was a conversation. */
   async function newAgent(model: string, why: string) {
+    const had = talked
+    const closing = dropAgent()
+    agentModel = model
+    if (had) o.onEvent({ type: 'new-conversation', model, why })
+    await closing
+  }
+
+  /** Forgets the agent and its conversation at once (before the first await), then closes it. */
+  async function dropAgent() {
     const old = agent
     agent = undefined
-    agentModel = model
     guided = false
-    if (talked) o.onEvent({ type: 'new-conversation', model, why })
     talked = false
     await (await old?.catch(() => undefined))?.close().catch(() => undefined)
+  }
+
+  /** Stops the running turn, and a retry's wait. */
+  async function cancelTurn() {
+    stopped = true
+    wake?.()
+    await run?.cancel().catch(() => undefined)
   }
 
   function settled() {
@@ -253,11 +267,7 @@ export function leadChat(o: LeadChatOptions): LeadChat {
     busy: () => running,
     configure: c => (choice = { ...choice, ...c }),
     choice: () => choice,
-    async stop() {
-      stopped = true
-      wake?.()
-      await run?.cancel().catch(() => undefined)
-    },
+    stop: cancelTurn,
     async summarize() {
       if (running) return 'the lead is working: summarize once its turn is done'
       if (!agent) return 'there is nothing to summarize yet'
@@ -288,16 +298,10 @@ export function leadChat(o: LeadChatOptions): LeadChat {
       try {
         while (running) {
           const end = new Promise<void>(r => endWaiters.push(r))
-          stopped = true
-          wake?.()
-          await run?.cancel().catch(() => undefined)
+          await cancelTurn()
           await end
         }
-        const old = agent
-        agent = undefined
-        guided = false
-        talked = false
-        await (await old?.catch(() => undefined))?.close().catch(() => undefined)
+        await dropAgent()
       } finally {
         holding = false
         next()
@@ -307,8 +311,8 @@ export function leadChat(o: LeadChatOptions): LeadChat {
     async close() {
       closed = true
       waiting.length = 0
-      wake?.()
-      await run?.cancel().catch(() => undefined)
+      // also sets stopped: the same, as every read of stopped reads closed too
+      await cancelTurn()
       if (agent) await (await agent.catch(() => undefined))?.close().catch(() => undefined)
       settled()
     },
