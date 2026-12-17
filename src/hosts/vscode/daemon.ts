@@ -1,5 +1,5 @@
 // daemon: symcc's own lead and engine with no editor, driven by lines in and out (T-1664). Meant for tmux, reached from
-// the phone over SSH:  bun src/hosts/vscode/daemon.ts --root <project> [--agents cursor|copilot|direct] [--worker-agents ...]
+// the phone over SSH:  bun src/hosts/vscode/daemon.ts --root <project> [--agents cursor|copilot|claude|direct] [--worker-agents ...]
 //   [--lead-model <m>] [--worker-model <m>] [--sandbox on]
 // A line goes to the lead, "/<command> [args]" runs a slash command (e.g. /symcc, /symcc-init), "/quit" ends.
 // It prints the lead's answers, errors and toasts, and one "T-n needs you: <title>" line when a task starts to need you.
@@ -14,7 +14,8 @@ import { fileURLToPath } from 'node:url'
 import { openCursorSession, CURSOR_FEATURES, type CursorSession } from './session'
 import { cursorSdk } from './sdk'
 import { copilotSdk } from './copilot'
-import { copilotGuard, cursorGuard } from './guard'
+import { claudeSdk } from './claude-agent'
+import { claudeGuard, copilotGuard, cursorGuard } from './guard'
 import { SDK_KEYS, noSandboxHere, noSandboxHereText, sandboxSetting } from './sandboxes'
 import { afterModels, modelsStore, scrubbed } from './models-config'
 import { directSdk } from './direct'
@@ -26,8 +27,8 @@ import type { Sdk } from './sdk'
 import type { PanelView } from './protocol'
 import { S } from '../../engine/engine'
 
-const AGENT_IDS = ['cursor', 'copilot']
-/** --agents also takes "direct": symcc's own lead on an OpenAI-compatible provider (its workers are cursor or copilot) */
+const AGENT_IDS = ['cursor', 'copilot', 'claude']
+/** --agents also takes "direct": symcc's own lead on an OpenAI-compatible provider (its workers are cursor, copilot or claude) */
 const LEAD_IDS = [...AGENT_IDS, 'direct']
 
 export type DaemonOptions = {
@@ -155,6 +156,7 @@ function sdkFor(agents: string, models: ReturnType<typeof modelsStore>): Sdk {
     return routedSdk({ cursor, copilot: { sdk: copilot, guard: copilotGuard }, providers: () => models.now().providers })
   }
   if (agents === 'copilot') return copilotSdk({ guard: copilotGuard, models: models.now })
+  if (agents === 'claude') return claudeSdk({ guard: claudeGuard })
   throw new Error(`--agents is one of ${AGENT_IDS.join(', ')}, not ${agents}`)
 }
 
@@ -176,7 +178,7 @@ export function daemonArgs(argv: string[]): { opts: Record<string, string>; lead
   if (!LEAD_IDS.includes(lead)) throw new Error(`--agents is one of ${AGENT_IDS.join(', ')}, not ${lead}`)
   const worker = opts['worker-agents']?.trim().toLowerCase() || undefined
   if (worker && !AGENT_IDS.includes(worker)) throw new Error(`--worker-agents is one of ${AGENT_IDS.join(', ')}, not ${worker}`)
-  if (lead === 'direct' && !worker) throw new Error('--agents direct needs --worker-agents cursor or copilot (workers must edit files)')
+  if (lead === 'direct' && !worker) throw new Error('--agents direct needs --worker-agents cursor, copilot or claude (workers must edit files)')
   return { opts, lead, worker }
 }
 

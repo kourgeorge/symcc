@@ -24,7 +24,7 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
 ]
 
 /** Provider ids the menus and settings use for something else. */
-const RESERVED = new Set(['cursor', 'copilot', 'auto', 'default', 'symcc'])
+const RESERVED = new Set(['cursor', 'copilot', 'claude', 'auto', 'default', 'symcc'])
 /** Headers that carry a key, which belongs in the secret storage. */
 const KEY_HEADERS = new Set(['authorization', 'api-key', 'x-api-key', 'proxy-authorization'])
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/

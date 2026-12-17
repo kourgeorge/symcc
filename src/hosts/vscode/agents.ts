@@ -229,12 +229,13 @@ function tokensOf(u: SdkRunResult['usage']): AgentRunEnd['tokens'] {
 /** How a run of `who`'s agent ended, in symcc's words. */
 export function runEnd(r: SdkRunResult, killed: boolean, who = 'Cursor'): AgentRunEnd {
   const tokens = tokensOf(r.usage)
-  if (killed || r.status === 'cancelled') return { answer: r.result ?? '', end: { reason: 'aborted' }, isAborted: true, tokens }
-  if (r.status === 'finished') return { answer: r.result ?? '', end: { reason: 'answer' }, isAborted: false, tokens }
+  const cost = r.cost !== undefined ? { cost: r.cost } : {}
+  if (killed || r.status === 'cancelled') return { answer: r.result ?? '', end: { reason: 'aborted' }, isAborted: true, tokens, ...cost }
+  if (r.status === 'finished') return { answer: r.result ?? '', end: { reason: 'answer' }, isAborted: false, tokens, ...cost }
   const err = errorText(r.error)
   const why = err ? `: ${err}`.slice(0, 500) : ''
   const endError = err ? clipLine(err, 300) : `the ${who} agent run ended with status ${r.status}`
-  return { answer: r.result || `the ${who} agent run ended with status ${r.status}${why}`, end: { reason: 'error', error: endError }, isAborted: false, tokens }
+  return { answer: r.result || `the ${who} agent run ended with status ${r.status}${why}`, end: { reason: 'error', error: endError }, isAborted: false, tokens, ...cost }
 }
 
 /** Normalizes an optional per-agent SDK id, returning undefined when absent or set to inherit/default/none. */

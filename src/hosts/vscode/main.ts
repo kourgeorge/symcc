@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url'
 import { openCursorSession, type CursorSession } from './session'
 import { cursorSdk } from './sdk'
 import { copilotSdk, type CopilotSdk } from './copilot'
-import { copilotGuard, cursorGuard } from './guard'
+import { claudeSdk } from './claude-agent'
+import { claudeGuard, copilotGuard, cursorGuard } from './guard'
 import { SDK_KEYS, noSandboxHere, noSandboxHereText, sandboxSetting } from './sandboxes'
 import { MODES, PANEL_ACTIONS, openBoard } from './board'
 import { afterModels, modelsStore, type ModelsStore } from './models-config'
@@ -51,6 +52,7 @@ export function parseOptions(argv: readonly string[]): Record<string, string> {
 export const AGENT_CHOICES: readonly AgentChoice[] = [
   { id: 'cursor', name: 'Cursor' },
   { id: 'copilot', name: 'GitHub Copilot' },
+  { id: 'claude', name: 'Claude' },
 ]
 
 /** What --tool-list, --check-calls and --undo-check leave on: each one is on unless it says "off". */
@@ -60,7 +62,8 @@ export function safetyOf(opts: Readonly<Record<string, string>>): { toolList: bo
 
 /**
  * Whose agents run the lead and the workers: Cursor's when nothing says, with the owner's own models (`models`) on the
- * GitHub Copilot runtime, which Copilot's agents run them on too; `copilot`: that runtime, for a provider's test.
+ * GitHub Copilot runtime, which Copilot's agents run them on too; `copilot`: that runtime, for a provider's test;
+ * `claude`: the Claude Agent SDK on an Anthropic API key, with no symcc sandbox.
  */
 export function sdkFor(agents: string | undefined, models: () => ModelsConfig = () => ({ providers: [], keys: {} }), log?: (line: string) => void): { sdk: Sdk; copilot: () => CopilotSdk } {
   if (agents === undefined || agents === 'cursor') {
@@ -72,6 +75,10 @@ export function sdkFor(agents: string | undefined, models: () => ModelsConfig = 
   if (agents === 'copilot') {
     const sdk = copilotSdk({ guard: copilotGuard, models })
     return { sdk, copilot: () => sdk }
+  }
+  if (agents === 'claude') {
+    const sdk = claudeSdk({ guard: claudeGuard })
+    return { sdk, copilot: () => copilotSdk({ guard: copilotGuard, models, capi: false, noCli: OWN_NO_CLI }) }
   }
   throw new Error(`--agents is one of ${AGENT_CHOICES.map(c => c.id).join(', ')}, not ${agents}`)
 }

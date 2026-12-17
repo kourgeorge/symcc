@@ -195,10 +195,11 @@ test('daemonArgs: a wrong --agents is a one-line error', () => {
       return (e as Error).message
     }
   }
-  expect(fails(['--agents', 'claude'])).toBe('--agents is one of cursor, copilot, not claude')
+  expect(fails(['--agents', 'gemini'])).toBe('--agents is one of cursor, copilot, claude, not gemini')
   expect(fails(['--agents', ' Copilot '])).toBe('no error')
   expect(daemonArgs(['--agents', 'Copilot', '--root', '/x']).lead).toBe('copilot')
-  expect(fails(['--worker-agents', 'x'])).toBe('--worker-agents is one of cursor, copilot, not x')
+  expect(daemonArgs(['--agents', 'Claude', '--worker-agents', 'claude']).worker).toBe('claude')
+  expect(fails(['--worker-agents', 'x'])).toBe('--worker-agents is one of cursor, copilot, claude, not x')
 })
 
 // --agents direct (T-1685): the lead on a fake OpenAI-compatible server
@@ -297,7 +298,7 @@ test('--agents direct: refused without --worker-agents, with an unknown provider
         return (e as Error).message
       }
     }
-    expect(fails(() => daemonArgs(['--agents', 'direct', '--lead-model', 'local/m1']))).toBe('--agents direct needs --worker-agents cursor or copilot (workers must edit files)')
+    expect(fails(() => daemonArgs(['--agents', 'direct', '--lead-model', 'local/m1']))).toBe('--agents direct needs --worker-agents cursor, copilot or claude (workers must edit files)')
     expect(daemonArgs(['--agents', 'direct', '--worker-agents', 'cursor', '--providers', file]).lead).toBe('direct')
     expect(fails(() => directLead({ providers: file, 'lead-model': 'local/nope' }, dir, {}))).toBe('--lead-model: provider local has no model nope (one of m1)')
     expect(fails(() => directLead({ providers: file, 'lead-model': 'x/m1' }, dir, {}))).toBe('--lead-model: no provider for x/m1 (providers: local)')
@@ -312,7 +313,7 @@ test('--agents direct: refused without --worker-agents, with an unknown provider
     // the real command line: one line, exit 1 (SYMCC_DEBUG emptied: the caller's environment must not turn the line into a stack)
     const run = await runCommand(['bun', resolve(PLUGIN_ROOT, 'src/hosts/vscode/daemon.ts'), '--root', dir, '--agents', 'direct', '--providers', file, '--lead-model', 'local/m1'], { cwd: dir, env: { SYMCC_DEBUG: '' } })
     expect(run.exitCode).toBe(1)
-    expect(run.stderr.trim()).toBe('symcc: --agents direct needs --worker-agents cursor or copilot (workers must edit files)')
+    expect(run.stderr.trim()).toBe('symcc: --agents direct needs --worker-agents cursor, copilot or claude (workers must edit files)')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

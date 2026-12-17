@@ -22,6 +22,36 @@ export const copilotGuard =
     return r.permissionDecision === 'deny' ? { deny: r.permissionDecisionReason } : { args: r.modifiedArgs }
   }
 
+/** Claude's built-in tools that only read, wait or talk, judged as Copilot's read-only view is (a stopped agent is still refused). */
+const CLAUDE_READ_ONLY: ReadonlySet<string> = new Set(['Read', 'Grep', 'Glob', 'LS', 'NotebookRead', 'TodoWrite', 'WebFetch', 'WebSearch', 'BashOutput', 'TaskOutput', 'KillShell', 'KillBash', 'TaskStop', 'Agent', 'Task', 'ToolSearch', 'LSP'])
+
+/** Claude's file tools and the argument naming the file each writes. */
+const CLAUDE_FILE_TOOLS: Readonly<Record<string, string>> = { Edit: 'file_path', Write: 'file_path', MultiEdit: 'file_path', NotebookEdit: 'notebook_path' }
+
+/** Claude's tool call `call` as the Copilot CLI host's guard reads one: Bash as bash, a file tool as edit of its file, symcc's MCP tools by their own names. */
+export function claudeAsCopilot(call: SdkToolCall): SdkToolCall {
+  const name = call.toolName
+  const f = call.toolArgs && typeof call.toolArgs === 'object' && !Array.isArray(call.toolArgs) ? (call.toolArgs as Record<string, unknown>) : {}
+  if (name === 'Bash') return { toolName: 'bash', toolArgs: f }
+  if (name in CLAUDE_FILE_TOOLS) return { toolName: 'edit', toolArgs: { path: f[CLAUDE_FILE_TOOLS[name]!] } }
+  if (CLAUDE_READ_ONLY.has(name)) return { toolName: 'view', toolArgs: {} }
+  if (name.startsWith('mcp__symcc__')) return { toolName: name.slice('mcp__symcc__'.length), toolArgs: f }
+  return call
+}
+
+/**
+ * symcc's guard for one of Claude's agents (./claude-agent.ts), its PreToolUse hook: each call in the Copilot CLI host's
+ * words (claudeAsCopilot), judged by copilotGuard's preToolUse. An agent's Bash command that passes is handed back
+ * wrapped to run in a new shell from its folder (shellWrap); symcc's sandbox doesn't wrap it, as it does Cursor's.
+ */
+export const claudeGuard =
+  (agent: { host: Host; dir: string; agentId?: string }): SdkToolGuard =>
+  async call => {
+    const r = await preToolUse(agent.host, agent.dir, agent.agentId, claudeAsCopilot(call), async () => 'symcc')
+    if (!r) return undefined
+    return r.permissionDecision === 'deny' ? { deny: r.permissionDecisionReason } : { args: r.modifiedArgs }
+  }
+
 /**
  * The folder the Cursor SDK's shell runs a command in when a call names `given` as its working directory, read as the
  * SDK reads it: "~" is the home folder `home`, a file URL is its path, a relative path starts at the agent's folder `dir`.

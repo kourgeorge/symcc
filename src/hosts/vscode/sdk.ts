@@ -12,8 +12,8 @@ export type SdkTool = { description: string; inputSchema: Record<string, unknown
 
 export type SdkUsage = { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number }
 
-/** How a run ended: `status` is "finished", "cancelled" or "error". */
-export type SdkRunResult = { status: string; result?: string; usage?: SdkUsage; error?: unknown }
+/** How a run ended: `status` is "finished", "cancelled" or "error"; `cost` in US dollars, where the SDK says (Claude's). */
+export type SdkRunResult = { status: string; result?: string; usage?: SdkUsage; cost?: number; error?: unknown }
 
 /**
  * One turn of an agent. `steer` puts a message into the running turn and answers "complete_delivered" when the turn

@@ -21,7 +21,7 @@ import { debriefing } from '../../../engine/app/debrief'
 import { tellLead } from '../../../engine/app/tell'
 import { type BoardTask, driveWarning, timelineTime } from '../../../engine/board'
 import { modelInfos, type SdkRunResult, type SdkStep, type SdkToolVerdict } from '../sdk'
-import { copilotGuard, cursorGuard, shellFolder } from '../guard'
+import { claudeGuard, copilotGuard, cursorGuard, shellFolder } from '../guard'
 import { skillOf } from '../skills'
 import { parseLog, parseNumstat, parseWorktreeList } from '../worktrees'
 import { fakeSdk, until, type Turn } from './fake-sdk'
@@ -1082,6 +1082,35 @@ test("on Copilot's agents symcc's guard judges each tool call first: a worker's 
     await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
     const lead = sdk.agents.find(a => 'add' in a.tools)!
     expect(await lead.options.guard!({ toolName: 'create', toolArgs: { path: `${repo}/notes.txt`, file_text: 'hi' } })).toBe(undefined)
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 120_000)
+
+test("on Claude's agents symcc's guard judges each of Claude's tool calls by its name in Copilot's words: Write and Edit as edits of their file, Bash as a shell command run from the folder, symcc's own tools by their names", async () => {
+  const repo = await scratchRepo()
+  const sdk = fakeSdk(async t => (isWorker(t) ? await t.onCancel.then(() => ({ status: 'cancelled' as const })) : { status: 'finished' as const, result: 'ok' }))
+  sdk.guard = claudeGuard
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'claude-guard' })
+  const denied = (v: SdkToolVerdict) => (v && 'deny' in v ? v.deny : '')
+  try {
+    await s.command('symcc-init')
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
+    const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
+    const guard = worker.options.guard!
+    expect(await guard({ toolName: 'Write', toolArgs: { file_path: `${worker.options.cwd}/hello.txt`, content: 'hi' } })).toBe(undefined)
+    expect(denied(await guard({ toolName: 'Write', toolArgs: { file_path: `${worker.options.cwd}/notes.txt`, content: 'hi' } }))).toContain("notes.txt is outside this task's files")
+    expect(denied(await guard({ toolName: 'Edit', toolArgs: { file_path: `${repo}/check.sh`, old_string: 'test', new_string: 'true' } }))).toContain("outside your own folder")
+    expect(denied(await guard({ toolName: 'Bash', toolArgs: { command: `echo true > ${repo}/check.sh` } }))).toContain('outside your own folder')
+    expect(await guard({ toolName: 'Read', toolArgs: { file_path: `${repo}/check.sh` } })).toBe(undefined)
+    expect(await guard({ toolName: 'mcp__symcc__ask_owner', toolArgs: { question: 'which greeting?' } })).toBe(undefined)
+    expect(denied(await guard({ toolName: 'mcp__other__x', toolArgs: {} }))).toContain('mcp__other__x is not one')
+    const shell = await guard({ toolName: 'Bash', toolArgs: { command: 'cat hello.txt', description: 'show it' } })
+    const args = (shell && 'args' in shell ? shell.args : {}) as { command?: string; description?: string }
+    expect(args.command ?? '').toContain(`cd -- '${worker.options.cwd}'`)
+    expect(args.description).toBe('show it')
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
