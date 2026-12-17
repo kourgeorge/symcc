@@ -2645,6 +2645,37 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     // the text sparkline is gone from the panel
     expect(html).not.toContain('▕')
   })
+
+  test('T-1786: the Tokens row draws a stacked bar, one part per who as wide as its share, in its color, with the text shares kept', async () => {
+    await loadChat()
+    const { TodayView } = await import('../extension/webview/now')
+    const bar = [
+      { who: 'workers', tokens: 63_000_000, share: '63%' },
+      { who: 'checkers', tokens: 20_000_000, share: '20%' },
+      { who: 'scouts', tokens: 17_000_000, share: '17%' },
+    ]
+    const segs = [{ text: '100M', tone: 'text' }, { text: ' · ', tone: 'dim' }, { text: 'workers 63%', tone: 'workers' }, { text: ' · ', tone: 'dim' }, { text: 'checkers 20%', tone: 'checkers' }, { text: ' · ', tone: 'dim' }, { text: 'scouts 17%', tone: 'scouts' }]
+    const today: PanelView['today'] = [{ range: 'today', label: 'today', name: 'Today', rows: [{ key: 'tokens', label: 'Tokens', segs, bar }] }]
+    const tree = TodayView({ today })
+    const parts: VNode[] = []
+    const walk = (n: Renderable) => {
+      if (Array.isArray(n)) return n.forEach(walk)
+      if (n == null || typeof n !== 'object') return
+      if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props))
+      if (n.props['data-who'] !== undefined) parts.push(n)
+      if (n.type === 'span' && typeof n.props.children === 'string') spans.push(n)
+      walk(n.props.children as Renderable)
+    }
+    const spans: VNode[] = []
+    walk(tree)
+    expect(parts.map(p => [p.props['data-who'], p.props['data-pct'], p.props.title])).toEqual([['workers', 63, 'workers 63%'], ['checkers', 20, 'checkers 20%'], ['scouts', 17, 'scouts 17%']])
+    expect(parts.map(p => (p.props.style as { width: string }).width)).toEqual(['63%', '20%', '17%'])
+    const colors = parts.map(p => (p.props.style as { background: string }).background)
+    expect(new Set(colors).size).toBe(3)
+    // the text shares stay, each in the same color as its part of the bar
+    const textColor = (t: string) => (spans.find(s => s.props.children === t)?.props.style as { color?: string } | undefined)?.color
+    expect(['workers 63%', 'checkers 20%', 'scouts 17%'].map(textColor)).toEqual(colors)
+  })
 })
 
 describe('T-13: Task reference navigation and structured session viewer', () => {

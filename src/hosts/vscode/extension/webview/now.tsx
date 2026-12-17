@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { ChatItem, PanelAction, PanelActionId, PanelBranchRow, PanelBranches, PanelLane, PanelNeed, PanelSeg, PanelStep, PanelTask, PanelToday, PanelTodayChart, PanelTodayRange, PanelView } from '../../protocol'
+import type { ChatItem, PanelAction, PanelActionId, PanelBranchRow, PanelBranches, PanelLane, PanelNeed, PanelSeg, PanelStep, PanelTask, PanelToday, PanelTodayChart, PanelTodayRange, PanelTodayShare, PanelView } from '../../protocol'
 import { LEAD_AGENT } from '../../steps'
 import type { Focus, Lead, Say, Steps } from './App'
 import { ask } from './bridge'
@@ -214,7 +214,10 @@ export function UpNextList({ view, selectedTask, onTask }: { view: PanelView; se
 }
 
 /** The colour of each Live tone the work pane marks (src/engine/core/live-seg.ts LiveTone); the rest keep the text's. */
-const TONE_COLOR: Partial<Record<string, string>> = { passed: 'var(--good)', failed: 'var(--bad)', warning: 'var(--warn)', paused: 'var(--warn)', dim: 'var(--dim)', future: 'var(--dim)', wait: 'var(--dim)', run: 'var(--run)', now: 'var(--run)', current: 'var(--ask)', bar: 'var(--ask)' }
+/** T-1786: who spent the tokens, in the Tokens row's text and its stacked bar (Claude Code's LIVE_TONE hues). */
+const WHO_COLOR: Record<string, string> = { lead: 'var(--good)', workers: 'var(--vscode-charts-blue, #3794ff)', checkers: 'var(--vscode-charts-purple, #b180d7)', scouts: 'var(--vscode-charts-yellow, #cca700)' }
+
+const TONE_COLOR: Partial<Record<string, string>> = { passed: 'var(--good)', failed: 'var(--bad)', warning: 'var(--warn)', paused: 'var(--warn)', dim: 'var(--dim)', future: 'var(--dim)', wait: 'var(--dim)', run: 'var(--run)', now: 'var(--run)', current: 'var(--ask)', bar: 'var(--ask)', ...WHO_COLOR }
 
 /** Live pieces in their tones; a task id is an `id` span, like the rows'. */
 export function Segs({ segs }: { segs: readonly PanelSeg[] }) {
@@ -296,6 +299,24 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
         )
       })}
     </Collapsible>
+  )
+}
+
+/**
+ * T-1786: the Tokens row's stacked bar: one part per who (lead, workers, checkers, scouts), as wide as its share of the
+ * tokens, in the who's color, its share on hover. Drawn above the row's text, which keeps the shares in words.
+ */
+export function ShareBar({ bar }: { bar: readonly PanelTodayShare[] }) {
+  const all = bar.reduce((s, x) => s + x.tokens, 0)
+  if (!(all > 0)) return null
+  const parts = bar.filter(x => x.tokens > 0)
+  return (
+    <div className="today-share" role="img" aria-label={parts.map(x => `${x.who} ${x.share}`).join(', ')} style={{ display: 'flex', height: 6, maxWidth: 360, margin: '4px 0 2px', borderRadius: 2, overflow: 'hidden' }}>
+      {parts.map(x => {
+        const pct = Math.round((x.tokens / all) * 1000) / 10
+        return <div key={x.who} data-who={x.who} data-pct={pct} title={`${x.who} ${x.share}`} style={{ width: `${pct}%`, flex: 'none', background: WHO_COLOR[x.who] ?? 'var(--dim)' }} />
+      })}
+    </div>
   )
 }
 
@@ -401,7 +422,14 @@ export function TodayView({ today, stacked = false }: { today?: readonly PanelTo
             <div key={r.key} data-today-row={r.key} style={{ display: 'contents' }}>
               <dt className="dim">{r.label}</dt>
               <dd style={{ margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
-                {r.key === 'hours' && r.chart ? <HoursChart chart={r.chart} /> : <Segs segs={r.segs} />}
+                {r.key === 'hours' && r.chart ? (
+                  <HoursChart chart={r.chart} />
+                ) : (
+                  <>
+                    {r.bar?.length ? <ShareBar bar={r.bar} /> : null}
+                    <Segs segs={r.segs} />
+                  </>
+                )}
               </dd>
             </div>
           ),

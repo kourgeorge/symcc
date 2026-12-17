@@ -321,6 +321,17 @@ test('T-1769: the Hours row carries its chart: the hours, a hover text per hour 
   expect(rows.filter(r => r.key !== 'hours').every(r => r.chart === undefined)).toBe(true)
 })
 
+test('T-1786: the Tokens row carries who spent the tokens for its stacked bar, the same shares as its text', () => {
+  const rows = liveTodayRows({ tasks: TASKS as never[], today_team: TEAM }, T0, 0)
+  const tok = rows.find(r => r.key === 'tokens')!
+  const m = todayMore(TASKS as never[], TEAM, T0, 0)
+  expect(m.who.length).toBeGreaterThan(1)
+  expect(tok.bar?.map(x => [x.who, x.tokens])).toEqual(m.who.map(x => [x.who, x.tokens]))
+  for (const x of tok.bar!) expect(segText(tok.segs)).toContain(`${x.who} ${x.share}`)
+  expect(tok.bar!.map(x => x.share).every(s => /^(<1|\d+)%$/.test(s))).toBe(true)
+  expect(rows.filter(r => r.key !== 'tokens').every(r => r.bar === undefined)).toBe(true)
+})
+
 test('T-1159: the VS Code Per task row starts with "median" even when no task has a token figure', () => {
   const tasks = (todayTasks(T0) as any[]).map(t => ({ ...t, runs: t.runs.map((r: any) => ({ ...r, agents: r.agents.map(({ tokens: _t, ...a }: any) => a) })) }))
   const rows = liveTodayRows({ tasks: tasks as never, today_team: undefined }, T0, 0)
