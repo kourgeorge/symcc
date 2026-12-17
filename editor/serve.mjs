@@ -2445,11 +2445,11 @@ var require_request = __commonJS({
           } else if (typeof val[i] === "object") {
             throw new InvalidArgumentError(`invalid ${key} header`);
           } else {
-            const str4 = `${val[i]}`;
-            if (!isValidHeaderValue(str4)) {
+            const str5 = `${val[i]}`;
+            if (!isValidHeaderValue(str5)) {
               throw new InvalidArgumentError(`invalid ${key} header`);
             }
-            arr.push(str4);
+            arr.push(str5);
           }
         }
         val = arr;
@@ -3992,8 +3992,8 @@ var require_infra = __commonJS({
     }
     var ASCII_WHITESPACE_REPLACE_REGEX = /[\u0009\u000A\u000C\u000D\u0020]/g;
     var nonASCIIRegex = /[^\x00-\x7F]/;
-    function asciiLowercase(str4) {
-      return nonASCIIRegex.test(str4) ? str4.replace(/[A-Z]+/g, (upper2) => upper2.toLowerCase()) : str4.toLowerCase();
+    function asciiLowercase(str5) {
+      return nonASCIIRegex.test(str5) ? str5.replace(/[A-Z]+/g, (upper2) => upper2.toLowerCase()) : str5.toLowerCase();
     }
     function forgivingBase64(data) {
       data = data.replace(ASCII_WHITESPACE_REPLACE_REGEX, "");
@@ -4046,19 +4046,19 @@ var require_infra = __commonJS({
     function parseJSONFromBytes(bytes) {
       return JSON.parse(utf8DecodeBytes(bytes));
     }
-    function removeASCIIWhitespace(str4, leading = true, trailing = true) {
-      return removeChars(str4, leading, trailing, isASCIIWhitespace);
+    function removeASCIIWhitespace(str5, leading = true, trailing = true) {
+      return removeChars(str5, leading, trailing, isASCIIWhitespace);
     }
-    function removeChars(str4, leading, trailing, predicate) {
+    function removeChars(str5, leading, trailing, predicate) {
       let lead = 0;
-      let trail = str4.length - 1;
+      let trail = str5.length - 1;
       if (leading) {
-        while (lead < str4.length && predicate(str4.charCodeAt(lead))) lead++;
+        while (lead < str5.length && predicate(str5.charCodeAt(lead))) lead++;
       }
       if (trailing) {
-        while (trail > 0 && predicate(str4.charCodeAt(trail))) trail--;
+        while (trail > 0 && predicate(str5.charCodeAt(trail))) trail--;
       }
-      return lead === 0 && trail === str4.length - 1 ? str4 : str4.slice(lead, trail + 1);
+      return lead === 0 && trail === str5.length - 1 ? str5 : str5.slice(lead, trail + 1);
     }
     function serializeJavascriptValueToJSONString(value) {
       const result = JSON.stringify(value);
@@ -4310,8 +4310,8 @@ var require_data_url = __commonJS({
     function isHTTPWhiteSpace(char) {
       return char === 13 || char === 10 || char === 9 || char === 32;
     }
-    function removeHTTPWhitespace(str4, leading = true, trailing = true) {
-      return removeChars(str4, leading, trailing, isHTTPWhiteSpace);
+    function removeHTTPWhitespace(str5, leading = true, trailing = true) {
+      return removeChars(str5, leading, trailing, isHTTPWhiteSpace);
     }
     function minimizeSupportedMimeType(mimeType) {
       switch (mimeType.essence) {
@@ -6432,7 +6432,7 @@ var require_body = __commonJS({
         const boundary = `----formdata-undici-0${`${random(1e11)}`.padStart(11, "0")}`;
         const prefix = `--${boundary}\r
 Content-Disposition: form-data`;
-        const formdataEscape = (str4) => str4.replace(/\n/g, "%0A").replace(/\r/g, "%0D").replace(/"/g, "%22");
+        const formdataEscape = (str5) => str5.replace(/\n/g, "%0A").replace(/\r/g, "%0D").replace(/"/g, "%22");
         const normalizeLinefeeds = (value) => value.replace(/\r?\n|\r/g, "\r\n");
         const blobParts = [];
         const rn = new Uint8Array([13, 10]);
@@ -23462,9 +23462,9 @@ var require_cookies = __commonJS({
       webidl.argumentLengthCheck(arguments, 2, "setCookie");
       brandChecks(headers);
       cookie = webidl.converters.Cookie(cookie);
-      const str4 = stringify2(cookie);
-      if (str4) {
-        headers.append("set-cookie", str4, true);
+      const str5 = stringify2(cookie);
+      if (str5) {
+        headers.append("set-cookie", str5, true);
       }
     }
     webidl.converters.DeleteCookieAttributes = webidl.dictionaryConverter([
@@ -23974,8 +23974,8 @@ var require_util5 = __commonJS({
           return false;
         }
       }
-      const num4 = Number.parseInt(value, 10);
-      return num4 >= 8 && num4 <= 15;
+      const num5 = Number.parseInt(value, 10);
+      return num5 >= 8 && num5 <= 15;
     }
     function getURLRecord(url, baseURL) {
       let urlRecord;
@@ -26694,13 +26694,13 @@ var require_ms = __commonJS({
         "val is not a non-empty string or a valid number. val=" + JSON.stringify(val)
       );
     };
-    function parse2(str4) {
-      str4 = String(str4);
-      if (str4.length > 100) {
+    function parse2(str5) {
+      str5 = String(str5);
+      if (str5.length > 100) {
         return;
       }
       var match = /^(-?(?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)?$/i.exec(
-        str4
+        str5
       );
       if (!match) {
         return;
@@ -27304,7 +27304,7 @@ var require_node = __commonJS({
     var { formatters } = module.exports;
     formatters.o = function(v) {
       this.inspectOpts.colors = this.useColors;
-      return util.inspect(v, this.inspectOpts).split("\n").map((str4) => str4.trim()).join(" ");
+      return util.inspect(v, this.inspectOpts).split("\n").map((str5) => str5.trim()).join(" ");
     };
     formatters.O = function(v) {
       this.inspectOpts.colors = this.useColors;
@@ -27372,12 +27372,12 @@ var require_helpers = __commonJS({
     exports.toBuffer = toBuffer;
     async function json(stream) {
       const buf = await toBuffer(stream);
-      const str4 = buf.toString("utf8");
+      const str5 = buf.toString("utf8");
       try {
-        return JSON.parse(str4);
+        return JSON.parse(str5);
       } catch (_err) {
         const err = _err;
-        err.message += ` (input: ${str4})`;
+        err.message += ` (input: ${str5})`;
         throw err;
       }
     }
@@ -41187,11 +41187,11 @@ function isSafeNumber(value, config2) {
   if (isInteger(value)) {
     return Number.isSafeInteger(Number.parseInt(value, 10));
   }
-  const num4 = Number.parseFloat(value);
-  if (Number.isInteger(num4) && !Number.isSafeInteger(num4)) {
+  const num5 = Number.parseFloat(value);
+  if (Number.isInteger(num5) && !Number.isSafeInteger(num5)) {
     return false;
   }
-  const parsed = String(num4);
+  const parsed = String(num5);
   if (value === parsed) {
     return true;
   }
@@ -41217,11 +41217,11 @@ function getUnsafeNumberReason(value) {
   if (isInteger(value)) {
     return UnsafeNumberReason.truncate_integer;
   }
-  const num4 = Number.parseFloat(value);
-  if (!Number.isFinite(num4)) {
+  const num5 = Number.parseFloat(value);
+  if (!Number.isFinite(num5)) {
     return UnsafeNumberReason.overflow;
   }
-  if (num4 === 0) {
+  if (num5 === 0) {
     return UnsafeNumberReason.underflow;
   }
   return UnsafeNumberReason.truncate_float;
@@ -41841,11 +41841,11 @@ function stringify(value, replacer, space, numberStringifiers) {
     if (Array.isArray(numberStringifiers)) {
       const stringifier = numberStringifiers.find((item) => item.test(value2));
       if (stringifier) {
-        const str4 = stringifier.stringify(value2);
-        if (typeof str4 !== "string" || !isNumber(str4)) {
-          throw new Error(`Invalid JSON number: output of a number stringifier must be a string containing a JSON number (output: ${str4})`);
+        const str5 = stringifier.stringify(value2);
+        if (typeof str5 !== "string" || !isNumber(str5)) {
+          throw new Error(`Invalid JSON number: output of a number stringifier must be a string containing a JSON number (output: ${str5})`);
         }
-        return str4;
+        return str5;
       }
     }
     if (typeof value2 === "boolean" || typeof value2 === "number" || typeof value2 === "string" || value2 === null || value2 instanceof Date || value2 instanceof Boolean || value2 instanceof Number || value2 instanceof String) {
@@ -41870,25 +41870,25 @@ function stringify(value, replacer, space, numberStringifiers) {
       return "[]";
     }
     const childIndent = resolvedSpace ? indent + resolvedSpace : void 0;
-    let str4 = resolvedSpace ? "[\n" : "[";
+    let str5 = resolvedSpace ? "[\n" : "[";
     for (let i = 0; i < array.length; i++) {
       const item = typeof replacer === "function" ? replacer.call(array, String(i), array[i]) : array[i];
       if (resolvedSpace) {
-        str4 += childIndent;
+        str5 += childIndent;
       }
       if (typeof item !== "undefined" && typeof item !== "function") {
         const serialized = stringifyValue(item, childIndent);
-        str4 += serialized === void 0 ? "null" : serialized;
+        str5 += serialized === void 0 ? "null" : serialized;
       } else {
-        str4 += "null";
+        str5 += "null";
       }
       if (i < array.length - 1) {
-        str4 += resolvedSpace ? ",\n" : ",";
+        str5 += resolvedSpace ? ",\n" : ",";
       }
     }
-    str4 += resolvedSpace ? `
+    str5 += resolvedSpace ? `
 ${indent}]` : "]";
-    return str4;
+    return str5;
   }
   function stringifyObject(object, indent) {
     if (typeof object.toJSON === "function") {
@@ -41900,7 +41900,7 @@ ${indent}]` : "]";
     }
     const childIndent = resolvedSpace ? indent + resolvedSpace : void 0;
     let first = true;
-    let str4 = resolvedSpace ? "{\n" : "{";
+    let str5 = resolvedSpace ? "{\n" : "{";
     for (const key of keys) {
       const value2 = typeof replacer === "function" ? replacer.call(object, key, object[key]) : object[key];
       if (includeProperty(key, value2)) {
@@ -41911,16 +41911,16 @@ ${indent}]` : "]";
         if (first) {
           first = false;
         } else {
-          str4 += resolvedSpace ? ",\n" : ",";
+          str5 += resolvedSpace ? ",\n" : ",";
         }
         const keyStr = JSON.stringify(key);
-        str4 += resolvedSpace ? `${childIndent + keyStr}: ` : `${keyStr}:`;
-        str4 += serialized;
+        str5 += resolvedSpace ? `${childIndent + keyStr}: ` : `${keyStr}:`;
+        str5 += serialized;
       }
     }
-    str4 += resolvedSpace ? `
+    str5 += resolvedSpace ? `
 ${indent}}` : "}";
-    return str4;
+    return str5;
   }
   function includeProperty(_key, value2) {
     return typeof value2 !== "undefined" && typeof value2 !== "function" && typeof value2 !== "symbol";
@@ -50471,8 +50471,8 @@ var init_dist = __esm({
 });
 
 // main.ts
-import { homedir as homedir9 } from "node:os";
-import { basename as basename6, dirname as dirname8, join as join11, resolve as resolve5 } from "node:path";
+import { homedir as homedir10 } from "node:os";
+import { basename as basename6, dirname as dirname8, join as join12, resolve as resolve5 } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
@@ -51269,12 +51269,12 @@ function pathsNamed(text3) {
 }
 function changedSincePaths(t, tracked = []) {
   if (t.files?.length) return { paths: [...t.files], scope: "files" };
-  const named = realPaths(pathsNamed(`${t.title ?? ""}
+  const named2 = realPaths(pathsNamed(`${t.title ?? ""}
 ${t.details ?? ""}`), tracked);
-  return named.length ? { paths: named, scope: "named" } : { paths: [], scope: "none" };
+  return named2.length ? { paths: named2, scope: "named" } : { paths: [], scope: "none" };
 }
-function realPaths(named, tracked) {
-  return named.filter((p) => {
+function realPaths(named2, tracked) {
+  return named2.filter((p) => {
     const dir = p.endsWith("/") ? p : `${p}/`;
     if (tracked.some((f) => f === p || f.startsWith(dir))) return true;
     return !p.endsWith("/") && EXT.test(p);
@@ -52386,8 +52386,8 @@ function parseMergeLineStrict(text3) {
     throw new Error("invalid merge-line.json: queue shape is invalid");
   }
   const raw = parsed.line;
-  const str4 = (v) => typeof v === "string" && v.length > 0;
-  const valid = raw.every((e) => !!e && typeof e === "object" && str4(e.task) && str4(e.key) && str4(e.session) && str4(e.joined) && typeof e.at === "number" && Number.isFinite(e.at) && (e.repo === void 0 || typeof e.repo === "string"));
+  const str5 = (v) => typeof v === "string" && v.length > 0;
+  const valid = raw.every((e) => !!e && typeof e === "object" && str5(e.task) && str5(e.key) && str5(e.session) && str5(e.joined) && typeof e.at === "number" && Number.isFinite(e.at) && (e.repo === void 0 || typeof e.repo === "string"));
   if (!valid) throw new Error("invalid merge-line.json: queue entry shape is invalid");
   return raw;
 }
@@ -52813,8 +52813,8 @@ function orgMemAdd(guide, notes, date, max = ORG_MEM_MAX_LINES) {
 }
 function findOrgMemNote(guide, which) {
   const notes = orgMemNotes(guide);
-  const num4 = typeof which === "number" ? which : /^\s*#?\d+\s*$/.test(String(which)) ? Number(String(which).replace(/\D/g, "")) : NaN;
-  if (!Number.isNaN(num4)) return notes.find((x) => x.n === num4) ?? null;
+  const num5 = typeof which === "number" ? which : /^\s*#?\d+\s*$/.test(String(which)) ? Number(String(which).replace(/\D/g, "")) : NaN;
+  if (!Number.isNaN(num5)) return notes.find((x) => x.n === num5) ?? null;
   const w = wordsOf(lessonOf(String(which ?? "")));
   if (!w) return null;
   const same2 = notes.find((x) => wordsOf(x.text) === w);
@@ -53087,14 +53087,14 @@ function parseLead(text3) {
   const l = parseStamp(text3, "heartbeat", false);
   if (!l) return null;
   const raw = JSON.parse(text3);
-  const str4 = (v) => typeof v === "string" && v ? v : void 0;
-  const num4 = (v) => typeof v === "number" && Number.isFinite(v) ? v : void 0;
-  const handTo = str4(raw.handTo);
-  const handFrom = str4(raw.handFrom);
-  const handAt = num4(raw.handAt);
-  const since2 = num4(raw.since);
-  const active = num4(raw.active);
-  const name = str4(raw.name);
+  const str5 = (v) => typeof v === "string" && v ? v : void 0;
+  const num5 = (v) => typeof v === "number" && Number.isFinite(v) ? v : void 0;
+  const handTo = str5(raw.handTo);
+  const handFrom = str5(raw.handFrom);
+  const handAt = num5(raw.handAt);
+  const since2 = num5(raw.since);
+  const active = num5(raw.active);
+  const name = str5(raw.name);
   return { ...l, ...handTo ? { handTo, ...handAt !== void 0 ? { handAt } : {} } : {}, ...handFrom ? { handFrom } : {}, ...since2 !== void 0 ? { since: since2 } : {}, ...active !== void 0 ? { active } : {}, ...name ? { name } : {} };
 }
 var driverTimes = (l) => ({ ...l?.since !== void 0 ? { since: l.since } : {}, ...l?.active !== void 0 ? { active: l.active } : {}, ...l?.name ? { name: l.name } : {} });
@@ -56171,8 +56171,8 @@ function trimScoutRuns(all, keep = SCOUT_RUNS_KEPT) {
 var addScoutRunRecord = (runs, run2, keep = SCOUT_RUNS_KEPT) => trimScoutRuns([...runs, run2], keep);
 var foundRun = (r) => r.outcome === "found";
 var byNumber = (ids) => {
-  const num4 = (id) => Number(/\d+/.exec(id)?.[0] ?? 0);
-  return [...new Set(ids)].sort((a, b) => num4(a) - num4(b));
+  const num5 = (id) => Number(/\d+/.exec(id)?.[0] ?? 0);
+  return [...new Set(ids)].sort((a, b) => num5(a) - num5(b));
 };
 function scoutRunTasks(runs, tasks, scout) {
   const out = runs.map((r) => [...r.tasks ?? []]);
@@ -56300,8 +56300,8 @@ var checkerChangedFiles = (changed) => {
   return [...shown, ...changed.length > CHECKER_FILES_MAX ? [`  \u2026 and ${changed.length - CHECKER_FILES_MAX} more (run git diff --name-only for all)`] : []].join("\n");
 };
 function checkerTestsText(name, commands, hasSets = false, unknownSets) {
-  const named = (unknownSets ?? []).filter((s) => s.commands.some((c) => c.trim()));
-  const where = named.length ? `${name} runs the project's test sets in the merge queue after you (${named.map((s) => `"${s.name}" ${whenOf(s).length ? `only if the change touches ${whenWords(s)}` : "always"}`).join("; ")})` : commands.length ? `${name} runs the project's test commands once, in the merge queue, after you` : hasSets ? `no test set matches this change, so no tests run after you in the merge queue; check the tests yourself by reading them, and don't run them` : `no test commands are set for this project, so nothing runs its tests in the merge queue after you; still, don't look for them`;
+  const named2 = (unknownSets ?? []).filter((s) => s.commands.some((c) => c.trim()));
+  const where = named2.length ? `${name} runs the project's test sets in the merge queue after you (${named2.map((s) => `"${s.name}" ${whenOf(s).length ? `only if the change touches ${whenWords(s)}` : "always"}`).join("; ")})` : commands.length ? `${name} runs the project's test commands once, in the merge queue, after you` : hasSets ? `no test set matches this change, so no tests run after you in the merge queue; check the tests yourself by reading them, and don't run them` : `no test commands are set for this project, so nothing runs its tests in the merge queue after you; still, don't look for them`;
   return `Don't run the project's own tests (its test files or test commands): ${where}. Check the change with your own throwaway probe tests and scripts (in .scratch/ or /tmp) instead, and say a new test would pass without the change only where your own probe shows it.`;
 }
 var checkerPrompt = (v, task) => {
@@ -56598,8 +56598,8 @@ function firstProblem(report) {
       return !inPass;
     });
   }
-  const named = head >= 0 ? part : part.slice(-8);
-  const pick2 = part.find((l) => PROBLEM_LINE.test(l)) ?? named.find((l) => NAMES_FILE.test(l)) ?? (head >= 0 ? part[0] : void 0) ?? lines[0] ?? "";
+  const named2 = head >= 0 ? part : part.slice(-8);
+  const pick2 = part.find((l) => PROBLEM_LINE.test(l)) ?? named2.find((l) => NAMES_FILE.test(l)) ?? (head >= 0 ? part[0] : void 0) ?? lines[0] ?? "";
   return cutLine(pick2.replace(/^(?:[-*]|\d+[.)])\s+/, "").replace(/\*\*/g, "").replace(/\S*\/\.symcc\/worktrees\/[^/\s]+\//g, ""), 240);
 }
 var end = (s) => /[.!?…]$/.test(s) ? s : `${s}.`;
@@ -57785,8 +57785,8 @@ function failedFirst(tasks, id, sinceMs) {
   const mine = failedTryFigures(tasks.filter((t) => t.id === id)).tries.at(-1);
   const what = mine?.test ?? mine?.command;
   if (!what) return { isTest: false, also: [] };
-  const key = (x) => x.test ?? x.command;
-  const hits = failedTryFigures(tasks.filter((t) => t.id !== id), sinceMs).tries.filter((x) => key(x) === what && x.ended).reverse();
+  if (!mine?.test) return { what, isTest: false, also: [] };
+  const hits = failedTryFigures(tasks.filter((t) => t.id !== id), sinceMs).tries.filter((x) => x.test === what && x.ended).reverse();
   const also = [];
   for (const h of hits) if (!also.includes(h.id) && also.length < 3) also.push(h.id);
   const since2 = hits.filter((h) => also.includes(h.id)).at(-1)?.ended;
@@ -58898,7 +58898,14 @@ function liveTodayRows(v, nowMs, offsetMin = localOffset(nowMs), range = "today"
   if (perParts.length) rows.push({ key: "per-task", label: TODAY_ROW.perTask, segs: perParts.flatMap((x, i) => [...i ? [dot2] : [], { text: x, tone: "text" }]) });
   if (more.hours.length) {
     const busiest = more.hours.indexOf(Math.max(...more.hours));
-    rows.push({ key: "hours", label: TODAY_ROW.hours, segs: [{ text: "00", tone: "dim" }, ...sparkSegs(more.hours, 1, !more.past), { text: "24", tone: "dim" }, { text: `   busiest ${busiestText(more, busiest, false)}`, tone: "dim" }] });
+    const chart = {
+      hours: [...more.hours],
+      ...more.days ? { days: more.days } : {},
+      tips: more.hours.map((_, h) => busiestText(more, h, false)),
+      busiest: `busiest ${busiestText(more, busiest, false)}`,
+      current: !more.past
+    };
+    rows.push({ key: "hours", label: TODAY_ROW.hours, segs: [{ text: "00", tone: "dim" }, ...sparkSegs(more.hours, 1, !more.past), { text: "24", tone: "dim" }, { text: `   busiest ${busiestText(more, busiest, false)}`, tone: "dim" }], chart });
   }
   const past = (key, label3, p) => {
     const parts = [p.merged > 0 && `${p.merged} merged`, p.tokens > 0 && fmtTokens(p.tokens), p.workMs >= 1e3 && pastTime(p.workMs)].filter((x) => !!x);
@@ -63142,8 +63149,12 @@ The task now waits for you, not the owner: decide yourself. To go on, ${S.N.name
     if (!await write((cur2) => ({ status: "todo", note: note2, test_tries: tries + 1, test_output: r.testOutput, merge_main: void 0, timeline: withTimeline(cur2.timeline, now(), line) }))) return;
     const first = r.checker ? void 0 : failedFirst((await load(host)).tasks, t.id, Date.parse(now()) - 7 * 864e5);
     const which = first?.what ? ` (${first.isTest ? "test" : "command"}: ${first.what})` : "";
-    const tail = first?.also.length ? `it also failed ${first.also.join(", ")}${first.since ? ` since ${first.since.slice(0, 10)}` : ""}: likely not this task's change; one fix task may save retries` : "Nothing to do.";
-    noteForLead(`${t.id} "${t.title}" ${r.checker ? "was sent back by the checker" : r.timedOut !== void 0 ? `ran out of time in its tests (${r.timedOut} min)` : "failed its tests"}${which}; retrying on its own (${tries + 1} of ${retries}). ${tail}`);
+    const also = first?.also.length ? `it also failed ${first.also.join(", ")}${first.since ? ` since ${first.since.slice(0, 10)}` : ""}: likely not this task's change` : "";
+    const shared = (first?.also.length ?? 0) >= 2;
+    const tail = !also ? "Nothing to do." : shared ? `${also}. Add one fix task now; the other tasks can wait on it.` : `${also}; one fix task may save retries`;
+    const text3 = `${t.id} "${t.title}" ${r.checker ? "was sent back by the checker" : r.timedOut !== void 0 ? `ran out of time in its tests (${r.timedOut} min)` : "failed its tests"}${which}; retrying on its own (${tries + 1} of ${retries}). ${tail}`;
+    if (shared) tellLead(host, text3);
+    else noteForLead(text3);
     return;
   }
   const detail = r.conflict ? `conflicts with the latest ${intoOf(t)} (after ${tries} automatic ${tries === 1 ? "retry" : "retries"})` : r.detail;
@@ -63152,8 +63163,11 @@ The task now waits for you, not the owner: decide yourself. To go on, ${S.N.name
   if (r.ok) sayDone(host, b, t.id);
   if (r.ok && await removeWorktree(host, t.id, worktree, agentId, true)) await deleteMergedBranch(host, taskBranch(t), intoOf(t), repoOf(t));
   const triesText = `${tries} of ${retries} automatic ${retries === 1 ? "try" : "tries"} used`;
+  const lastFirst = !r.ok && r.testOutput !== void 0 && !r.checker ? failedFirst((await load(host).catch(() => b)).tasks, t.id, Date.parse(now()) - 7 * 864e5) : void 0;
+  const alsoFailed = lastFirst?.what && lastFirst.also.length ? `
+Its first failing ${lastFirst.isTest ? "test" : "command"} (${lastFirst.what}) also failed in ${lastFirst.also.join(", ")}${lastFirst.since ? ` since ${lastFirst.since.slice(0, 10)}` : ""}: likely not this task's change. Add one fix task now; the other tasks can wait on it.` : "";
   const gaveUp = r.testOutput !== void 0 && !r.checker ? `
-It already had ${tries} automatic ${tries === 1 ? "retry" : "retries"}. The last test run: ${gaveUpTestsText(r.testOutput)}` : "";
+It already had ${tries} automatic ${tries === 1 ? "retry" : "retries"}. The last test run: ${gaveUpTestsText(r.testOutput)}${alsoFailed}` : "";
   if (!r.ok && r.checker && r.testOutput !== void 0) {
     const report = r.testOutput.replace(/^[^\n]*\n/, "");
     const who = checkerName(S.N.name, t.id);
@@ -63364,8 +63378,8 @@ async function copyTypes($, dir, repo = S.root) {
   return true;
 }
 async function copyReports($, t, dir) {
-  const named = namedReports(t.details, S.N.dir);
-  const wanted = t.origin?.task ? [latestReportPattern(S.N.dir, t.origin.task), ...named] : named;
+  const named2 = namedReports(t.details, S.N.dir);
+  const wanted = t.origin?.task ? [latestReportPattern(S.N.dir, t.origin.task), ...named2] : named2;
   if (!wanted.length) return [];
   const reports = `${S.N.dir}/reports`;
   let names2 = null;
@@ -63874,9 +63888,9 @@ var WORKER_PROMPT = (t, b, dir, role, guide = "", learned = "", commits = [], si
 async function changedSince2(host, t, dir, nowMs = Date.now()) {
   if (!mayBeStale(t, nowMs)) return null;
   let tracked = [];
-  const named = t.files?.length ? [] : pathsNamed(`${t.title ?? ""}
+  const named2 = t.files?.length ? [] : pathsNamed(`${t.title ?? ""}
 ${t.details ?? ""}`);
-  if (named.length) tracked = await gitLines(host, ["ls-files", "--", ...named], dir);
+  if (named2.length) tracked = await gitLines(host, ["ls-files", "--", ...named2], dir);
   const { paths, scope } = changedSincePaths(t, tracked);
   const range = ["--no-merges", `--since=${t.created_at}`, `refs/heads/${intoOf(t)}`, ...paths.length ? ["--", ...paths] : []];
   const count4 = await git(host, ["rev-list", "--count", ...range], dir).catch(() => null);
@@ -66485,8 +66499,8 @@ function upgradeTask(t0, into = "main") {
   return out === t0 ? null : out;
 }
 function upgradeArchiveTask(t0) {
-  const named = withTimelineName(t0) ?? t0;
-  const stageless = withoutStages(named) ?? named;
+  const named2 = withTimelineName(t0) ?? t0;
+  const stageless = withoutStages(named2) ?? named2;
   const clash = withoutConflictTries(stageless) ?? stageless;
   const split = migrateRunTokens(clash.runs);
   const timeline = migrateTimeline(clash);
@@ -66932,8 +66946,8 @@ async function lastMigratedMs(host, nowMs) {
   let best = 0;
   for (const f of await host.fs.list(dir).catch(() => [])) {
     if (f.kind !== "dir" || !f.name.startsWith(`data${BACKUP_MARK}`)) continue;
-    const named = backupTimeMs(f.name);
-    if (!Number.isFinite(named) || nowMs - named >= CAME_BACK_MS) continue;
+    const named2 = backupTimeMs(f.name);
+    if (!Number.isFinite(named2) || nowMs - named2 >= CAME_BACK_MS) continue;
     const mark = jsonOf(await host.fs.read(`${dir}/${f.name}/${MIGRATED_FILE}`).catch(() => null));
     const at3 = typeof mark?.at === "string" ? Date.parse(mark.at) : NaN;
     if (Number.isFinite(at3) && mark?.version === S.version && at3 > best) best = at3;
@@ -66995,8 +67009,8 @@ async function migrateData(host, reuseBackup, nameIt = false) {
       const upgraded = upgradeBoard(raw, S.root, await repoFolders(host));
       if (isObj(upgraded) && isObj(upgraded.projects))
         S.projects = Object.fromEntries(Object.entries(upgraded.projects).flatMap(([n2, p]) => isObj(p) && typeof p.path === "string" && p.path ? [[n2, p.path]] : []));
-      const named = unnamed && isObj(upgraded) ? { ...upgraded, name: await newFriendlyName(host) } : upgraded;
-      const read = readBoardValue(named);
+      const named2 = unnamed && isObj(upgraded) ? { ...upgraded, name: await newFriendlyName(host) } : upgraded;
+      const read = readBoardValue(named2);
       if (read.broken) return `board.json: ${read.broken}`;
       if (read.board.name) {
         useFriendly(read.board.name);
@@ -71356,12 +71370,12 @@ function updateLine(own, published, steps) {
   return steps ? `${head}. To update: ${steps}.` : `${head}; update it.`;
 }
 function newerVersion(own, published) {
-  const num4 = (v) => {
+  const num5 = (v) => {
     const m = /^\s*v?(\d+)\.(\d+)(?:\.(\d+))?/.exec(v);
     return m ? [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)] : null;
   };
-  const a = num4(own);
-  const b = num4(published);
+  const a = num5(own);
+  const b = num5(published);
   if (!a || !b) return false;
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return b[i] > a[i];
   return false;
@@ -72549,12 +72563,13 @@ function tokensOf(u) {
 }
 function runEnd(r, killed, who = "Cursor") {
   const tokens = tokensOf(r.usage);
-  if (killed || r.status === "cancelled") return { answer: r.result ?? "", end: { reason: "aborted" }, isAborted: true, tokens };
-  if (r.status === "finished") return { answer: r.result ?? "", end: { reason: "answer" }, isAborted: false, tokens };
+  const cost = r.cost !== void 0 ? { cost: r.cost } : {};
+  if (killed || r.status === "cancelled") return { answer: r.result ?? "", end: { reason: "aborted" }, isAborted: true, tokens, ...cost };
+  if (r.status === "finished") return { answer: r.result ?? "", end: { reason: "answer" }, isAborted: false, tokens, ...cost };
   const err = errorText(r.error);
   const why2 = err ? `: ${err}`.slice(0, 500) : "";
   const endError = err ? clipLine(err, 300) : `the ${who} agent run ended with status ${r.status}`;
-  return { answer: r.result || `the ${who} agent run ended with status ${r.status}${why2}`, end: { reason: "error", error: endError }, isAborted: false, tokens };
+  return { answer: r.result || `the ${who} agent run ended with status ${r.status}${why2}`, end: { reason: "error", error: endError }, isAborted: false, tokens, ...cost };
 }
 function cleanAgentId(value) {
   if (typeof value !== "string") return void 0;
@@ -72699,12 +72714,12 @@ function sdkAgents(o) {
       const id = `${slug2}-${++n}-${Date.now().toString(36)}`;
       const leadModel = o.leadModel?.() || o.model;
       const fallback = o.workerModel || (chosenSdk === o.sdk && leadModel ? leadModel : chosenSdk.defaultModel);
-      const named = a.model?.trim();
-      const list2 = named && !/^(inherit|default)$/i.test(named) ? await modelsOf(chosenSdk) : void 0;
+      const named2 = a.model?.trim();
+      const list2 = named2 && !/^(inherit|default)$/i.test(named2) ? await modelsOf(chosenSdk) : void 0;
       let model;
-      if (!named || !list2) model = named && !CLAUDE_MODEL_WORDS.test(named) ? named : fallback;
+      if (!named2 || !list2) model = named2 && !CLAUDE_MODEL_WORDS.test(named2) ? named2 : fallback;
       else {
-        const pick2 = pickModel(named, list2, { id: fallback });
+        const pick2 = pickModel(named2, list2, { id: fallback });
         model = pick2.model?.id ?? fallback;
         if (pick2.why) log(`${id}: ${pick2.why}`);
       }
@@ -73082,19 +73097,36 @@ function leadChat(o) {
   let wake3;
   const waiting2 = [];
   let idleWaiters = [];
+  let holding = false;
+  let endWaiters = [];
+  const ended = () => {
+    const w = endWaiters;
+    endWaiters = [];
+    for (const f of w) f();
+  };
   let choice = { mode: "agent" };
   let agentModel = o.model;
   let talked = false;
   const runtime = (model) => o.sdk.runtimeOf?.(model).id ?? "";
   const getAgent = () => agent ??= o.sdk.create({ model: agentModel, cwd: o.cwd, tools: o.tools(), disallowedTools: ["task"], ...o.settings ? { settings: o.settings } : {}, ...o.guard ? { guard: o.guard } : {} });
   async function newAgent(model, why2) {
+    const had = talked;
+    const closing = dropAgent();
+    agentModel = model;
+    if (had) o.onEvent({ type: "new-conversation", model, why: why2 });
+    await closing;
+  }
+  async function dropAgent() {
     const old = agent;
     agent = void 0;
-    agentModel = model;
     guided = false;
-    if (talked) o.onEvent({ type: "new-conversation", model, why: why2 });
     talked = false;
     await (await old?.catch(() => void 0))?.close().catch(() => void 0);
+  }
+  async function cancelTurn() {
+    stopped2 = true;
+    wake3?.();
+    await run2?.cancel().catch(() => void 0);
   }
   function settled() {
     if (running || waiting2.length) return;
@@ -73194,10 +73226,11 @@ ${body}` : body;
     if (!closed && !waiting2.some((m) => m.from === "owner")) o.onTurnEnd?.();
     running = false;
     o.onEvent({ type: "busy", busy: false });
+    ended();
     next();
   }
   function next() {
-    if (closed || running || !waiting2.length) return settled();
+    if (closed || running || holding || !waiting2.length) return settled();
     const batch = waiting2.splice(0);
     const from = batch.some((m) => m.from === "owner") ? "owner" : "symcc";
     void start(
@@ -73209,7 +73242,7 @@ ${body}` : body;
   return {
     async send(text3, from, how) {
       if (closed) throw new Error("the lead chat is closed");
-      if (!running) {
+      if (!running && !holding) {
         void start(text3, from, how?.images);
         return "started";
       }
@@ -73227,11 +73260,7 @@ ${body}` : body;
     busy: () => running,
     configure: (c) => choice = { ...choice, ...c },
     choice: () => choice,
-    async stop() {
-      stopped2 = true;
-      wake3?.();
-      await run2?.cancel().catch(() => void 0);
-    },
+    stop: cancelTurn,
     async summarize() {
       if (running) return "the lead is working: summarize once its turn is done";
       if (!agent) return "there is nothing to summarize yet";
@@ -73252,15 +73281,30 @@ ${body}` : body;
       run2 = void 0;
       running = false;
       o.onEvent({ type: "busy", busy: false });
+      ended();
       next();
       return why2;
+    },
+    async clear() {
+      if (closed) return;
+      holding = true;
+      try {
+        while (running) {
+          const end2 = new Promise((r) => endWaiters.push(r));
+          await cancelTurn();
+          await end2;
+        }
+        await dropAgent();
+      } finally {
+        holding = false;
+        next();
+      }
     },
     idle: () => running || waiting2.length ? new Promise((r) => idleWaiters.push(r)) : Promise.resolve(),
     async close() {
       closed = true;
       waiting2.length = 0;
-      wake3?.();
-      await run2?.cancel().catch(() => void 0);
+      await cancelTurn();
       if (agent) await (await agent.catch(() => void 0))?.close().catch(() => void 0);
       settled();
     }
@@ -73285,10 +73329,10 @@ async function changedInFolder($, dir, target) {
   return { base, files: [...files] };
 }
 function outsideTaskText(bad, allowed, base) {
-  const named = bad.slice(0, NAMED).join(", ") + (bad.length > NAMED ? ` and ${bad.length - NAMED} more` : "");
+  const named2 = bad.slice(0, NAMED).join(", ") + (bad.length > NAMED ? ` and ${bad.length - NAMED} more` : "");
   const at3 = base === "HEAD" ? "HEAD" : base.slice(0, 12);
   return [
-    `Before you hand back: you changed files outside this task's files, and symcc's merge refuses the whole try while any of them is left: ${named}.`,
+    `Before you hand back: you changed files outside this task's files, and symcc's merge refuses the whole try while any of them is left: ${named2}.`,
     `This task may change only ${allowed.join(", ")}.`,
     `Undo them now. Delete the files you added there (helper scripts and notes too), and put back the ones you changed or deleted with \`git checkout ${at3} -- <file>\` (also when you committed them already; then commit again).`,
     "For throwaway files use a folder outside the project, such as /tmp.",
@@ -73530,6 +73574,10 @@ function panelIdle(view, nowMs) {
   const hint = f.kind === "done" ? liveIdle(view, nowMs, Infinity)[1] : void 0;
   return { kind: f.kind, text: f.text, ...hint ? { hint } : {}, next: f.next, more: f.more };
 }
+function panelUpNext(view, nowMs) {
+  const t = liveTrains(view, nowMs);
+  return { tasks: t.next.map((x) => ({ id: x.id, title: x.title, ...x.stuck.length ? { stuck: `waits ${x.stuck.map((s) => `${s.id}, ${s.status}`).join("; ")}` } : {} })), more: t.more + t.hung };
+}
 function panelSegs(xs) {
   return xs.map((x, i) => ({ text: i ? x.text : x.text.replace(/^\s+/, ""), tone: x.tone })).filter((x) => x.text);
 }
@@ -73543,7 +73591,7 @@ function panelBranches(view, nowMs) {
 }
 function panelToday(view, nowMs) {
   const offset = localOffset(nowMs);
-  return TODAY_RANGES.map((r) => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map((x) => ({ key: x.key, label: x.label, segs: panelSegs(x.segs) })) }));
+  return TODAY_RANGES.map((r) => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map((x) => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...x.chart ? { chart: x.chart } : {} })) }));
 }
 function followsOf(v, name, nowMs) {
   if (!showsDriveButton(v, v.driving ?? true)) return void 0;
@@ -73624,6 +73672,7 @@ function panelView(v, o) {
       backlog: tasks.filter((t) => t.status === "backlog").length
     },
     idle: panelIdle(view, nowMs),
+    upNext: panelUpNext(view, nowMs),
     ...branches.length ? { branches } : {},
     today,
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),
@@ -74094,6 +74143,22 @@ async function realPathOf2(p) {
 // guard.ts
 var copilotGuard = (agent) => async (call) => {
   const r = await preToolUse(agent.host, agent.dir, agent.agentId, call, async () => "symcc");
+  if (!r) return void 0;
+  return r.permissionDecision === "deny" ? { deny: r.permissionDecisionReason } : { args: r.modifiedArgs };
+};
+var CLAUDE_READ_ONLY = /* @__PURE__ */ new Set(["Read", "Grep", "Glob", "LS", "NotebookRead", "TodoWrite", "WebFetch", "WebSearch", "BashOutput", "TaskOutput", "KillShell", "KillBash", "TaskStop", "Agent", "Task", "ToolSearch", "LSP"]);
+var CLAUDE_FILE_TOOLS = { Edit: "file_path", Write: "file_path", MultiEdit: "file_path", NotebookEdit: "notebook_path" };
+function claudeAsCopilot(call) {
+  const name = call.toolName;
+  const f = call.toolArgs && typeof call.toolArgs === "object" && !Array.isArray(call.toolArgs) ? call.toolArgs : {};
+  if (name === "Bash") return { toolName: "bash", toolArgs: f };
+  if (name in CLAUDE_FILE_TOOLS) return { toolName: "edit", toolArgs: { path: f[CLAUDE_FILE_TOOLS[name]] } };
+  if (CLAUDE_READ_ONLY.has(name)) return { toolName: "view", toolArgs: {} };
+  if (name.startsWith("mcp__symcc__")) return { toolName: name.slice("mcp__symcc__".length), toolArgs: f };
+  return call;
+}
+var claudeGuard = (agent) => async (call) => {
+  const r = await preToolUse(agent.host, agent.dir, agent.agentId, claudeAsCopilot(call), async () => "symcc");
   if (!r) return void 0;
   return r.permissionDecision === "deny" ? { deny: r.permissionDecisionReason } : { args: r.modifiedArgs };
 };
@@ -74852,7 +74917,7 @@ function copilotModels(list2) {
 
 // providers.ts
 var PROVIDER_TYPES = ["openai", "azure", "anthropic", "google"];
-var RESERVED = /* @__PURE__ */ new Set(["cursor", "copilot", "auto", "default", "symcc"]);
+var RESERVED = /* @__PURE__ */ new Set(["cursor", "copilot", "claude", "auto", "default", "symcc"]);
 var KEY_HEADERS = /* @__PURE__ */ new Set(["authorization", "api-key", "x-api-key", "proxy-authorization"]);
 var ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
@@ -75054,24 +75119,24 @@ async function loadCopilot() {
 var nodeFs2 = { exists: existsSync4, real: (p) => realpathSync2(p), read: (p) => readFileSync(p, "utf8") };
 function copilotCli(env = process.env, os = process.platform, fs = nodeFs2) {
   const win = os === "win32";
-  const { join: join12 } = win ? win322 : posix;
+  const { join: join13 } = win ? win322 : posix;
   const home = env.HOME || env.USERPROFILE || homedir7();
-  const known = win ? [join12(env.LOCALAPPDATA || join12(home, "AppData", "Local"), "Microsoft", "WinGet", "Links"), join12(env.APPDATA || join12(home, "AppData", "Roaming"), "npm")] : [join12(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
+  const known = win ? [join13(env.LOCALAPPDATA || join13(home, "AppData", "Local"), "Microsoft", "WinGet", "Links"), join13(env.APPDATA || join13(home, "AppData", "Roaming"), "npm")] : [join13(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
   const dirs = [...(env.PATH ?? env.Path ?? "").split(win ? ";" : ":").filter(Boolean), ...known];
   const npmEntry = (dir) => {
-    const pkg = join12(dir, "node_modules", "@github", "copilot");
+    const pkg = join13(dir, "node_modules", "@github", "copilot");
     try {
-      const bin = JSON.parse(fs.read(join12(pkg, "package.json"))).bin;
+      const bin = JSON.parse(fs.read(join13(pkg, "package.json"))).bin;
       const entry = typeof bin === "string" ? bin : bin?.copilot;
-      return entry && fs.exists(join12(pkg, entry)) ? join12(pkg, entry) : void 0;
+      return entry && fs.exists(join13(pkg, entry)) ? join13(pkg, entry) : void 0;
     } catch {
       return void 0;
     }
   };
   for (const dir of dirs) {
-    if (!win && fs.exists(join12(dir, "copilot"))) return fs.real(join12(dir, "copilot"));
-    if (win && fs.exists(join12(dir, "copilot.exe"))) return join12(dir, "copilot.exe");
-    if (win && fs.exists(join12(dir, "copilot.cmd"))) {
+    if (!win && fs.exists(join13(dir, "copilot"))) return fs.real(join13(dir, "copilot"));
+    if (win && fs.exists(join13(dir, "copilot.exe"))) return join13(dir, "copilot.exe");
+    if (win && fs.exists(join13(dir, "copilot.cmd"))) {
       const entry = npmEntry(dir);
       if (entry) return entry;
     }
@@ -75455,10 +75520,303 @@ function copilotSdk(o = {}) {
   };
 }
 
+// claude-agent.ts
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { existsSync as existsSync5, realpathSync as realpathSync3 } from "node:fs";
+import { homedir as homedir8 } from "node:os";
+import { join as join10 } from "node:path";
+var CLAUDE_SDK = [
+  { name: "@anthropic-ai/claude-agent-sdk", version: "0.3.351", integrity: "sha512-ejOUE4r91ZEwT914EpRVg94TX6NRQ29+iCuRSKSvc/9BKfwW56BCCN7QGTsuJQ0rBVxQAWlKcMwbtfFeq0ISug==" }
+];
+var ZOD = CURSOR_SDK.filter((p) => p.name === "zod");
+var CLAUDE_TOOLS = {
+  read: ["Read"],
+  grep: ["Grep"],
+  glob: ["Glob"],
+  ls: [],
+  semSearch: [],
+  readLints: [],
+  shell: ["Bash", "BashOutput", "KillShell", "TaskOutput", "TaskStop"],
+  await: [],
+  readTodos: ["TodoWrite"],
+  updateTodos: ["TodoWrite"],
+  mcp: [],
+  edit: ["Edit", "Write", "MultiEdit", "NotebookEdit"],
+  delete: [],
+  applyAgentDiff: [],
+  generateImage: [],
+  webSearch: ["WebSearch"],
+  webFetch: ["WebFetch"],
+  task: ["Agent", "Task"]
+};
+var CLAUDE_ALWAYS_OFF = ["AskUserQuestion", "ExitPlanMode", "EnterPlanMode", "EnterWorktree", "ExitWorktree", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "Monitor", "RemoteTrigger", "PushNotification"];
+var claudeNames = (names2) => [...new Set(names2.flatMap((n) => CLAUDE_TOOLS[n] ?? []))];
+function claudeTools(a) {
+  const off = claudeNames(a.disallowedTools);
+  const disallowedTools = [.../* @__PURE__ */ new Set([...off, ...CLAUDE_ALWAYS_OFF])];
+  if (!a.allowedTools) return { tools: { type: "preset", preset: "claude_code" }, disallowedTools };
+  return { tools: claudeNames(a.allowedTools).filter((n) => !disallowedTools.includes(n)), disallowedTools };
+}
+var CLAUDE_MODELS = [
+  { id: "default", label: "Default", description: "Claude's recommended model", options: [], variants: [] },
+  { id: "opus", label: "Opus", options: [], variants: [] },
+  { id: "sonnet", label: "Sonnet", options: [], variants: [] },
+  { id: "haiku", label: "Haiku", options: [], variants: [] }
+];
+var NO_KEY = "Claude's agents need an Anthropic API key: set ANTHROPIC_API_KEY, then restart symcc (a claude.ai sign-in can't be used by other apps).";
+var NO_CLI2 = "symcc on Claude runs your claude CLI, and found none. Install Claude Code, then restart symcc. Or set CLAUDE_CLI_PATH to it.";
+function claudeCli(env = process.env, exists2 = existsSync5, real3 = realpathSync3) {
+  if (env.CLAUDE_CLI_PATH) return env.CLAUDE_CLI_PATH;
+  const home = env.HOME || homedir8();
+  const win = process.platform === "win32";
+  const dirs = [...(env.PATH ?? env.Path ?? "").split(win ? ";" : ":").filter(Boolean), join10(home, ".local", "bin"), join10(home, ".claude", "local"), "/opt/homebrew/bin", "/usr/local/bin"];
+  for (const dir of dirs) {
+    const p = join10(dir, win ? "claude.exe" : "claude");
+    if (exists2(p)) return real3(p);
+  }
+  return void 0;
+}
+var named = async (name) => {
+  try {
+    return await import(name);
+  } catch (err) {
+    if (err.code !== "ERR_MODULE_NOT_FOUND") throw err;
+    return void 0;
+  }
+};
+async function loadClaude(env) {
+  const fetched = (files) => cachedImport({ files, cache: cacheDir(env), ...env.SYMCC_NPM_REGISTRY ? { registry: env.SYMCC_NPM_REGISTRY } : {} });
+  try {
+    const sdk = await named("@anthropic-ai/claude-agent-sdk") ?? await fetched(CLAUDE_SDK);
+    const zod = await named("zod") ?? await fetched(ZOD);
+    return { sdk, zod };
+  } catch (err) {
+    throw new Error(`symcc couldn't get the Claude Agent SDK into ${cacheDir(env)}: ${err.message}`);
+  }
+}
+function inbox() {
+  const items = [];
+  let wake3;
+  let done = false;
+  return {
+    push(m) {
+      items.push(m);
+      wake3?.();
+    },
+    end() {
+      done = true;
+      wake3?.();
+    },
+    async *[Symbol.asyncIterator]() {
+      for (; ; ) {
+        if (items.length) yield items.shift();
+        else if (done) return;
+        else await new Promise((r) => wake3 = r);
+      }
+    }
+  };
+}
+var userMessage = (content, priority) => ({ type: "user", message: { role: "user", content }, parent_tool_use_id: null, ...priority ? { priority } : {} });
+var num3 = (v) => typeof v === "number" && Number.isFinite(v) ? v : 0;
+var str3 = (v) => typeof v === "string" ? v : "";
+function totalsOf(m) {
+  const models = m.modelUsage && typeof m.modelUsage === "object" ? Object.values(m.modelUsage) : [];
+  if (models.length) {
+    const sum = (k) => models.reduce((n, u2) => n + num3(u2[k]), 0);
+    const [read2, write2] = [sum("cacheReadInputTokens"), sum("cacheCreationInputTokens")];
+    return { inputTokens: sum("inputTokens") + read2 + write2, outputTokens: sum("outputTokens"), cacheReadTokens: read2, cacheWriteTokens: write2 };
+  }
+  const u = m.usage ?? {};
+  const [read, write] = [num3(u.cache_read_input_tokens), num3(u.cache_creation_input_tokens)];
+  return { inputTokens: num3(u.input_tokens) + read + write, outputTokens: num3(u.output_tokens), cacheReadTokens: read, cacheWriteTokens: write };
+}
+var hookOf = (guard) => async (input) => {
+  const v = await guard({ toolName: input.tool_name, toolArgs: input.tool_input });
+  if (!v) return {};
+  if ("deny" in v) return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: v.deny } };
+  if (!v.args || typeof v.args !== "object" || Array.isArray(v.args)) return {};
+  return { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: v.args } };
+};
+function claudeAgent(q, input, id, model, abort) {
+  let turn;
+  let now2 = model;
+  let mode = "bypassPermissions";
+  let spent = { cost: 0, ...totalsOf({ type: "result" }) };
+  let over;
+  const end2 = (t, m) => {
+    turn = void 0;
+    const totals = totalsOf(m);
+    const cost = num3(m.total_cost_usd);
+    const usage = {
+      inputTokens: Math.max(0, totals.inputTokens - spent.inputTokens),
+      outputTokens: Math.max(0, totals.outputTokens - spent.outputTokens),
+      cacheReadTokens: Math.max(0, totals.cacheReadTokens - spent.cacheReadTokens),
+      cacheWriteTokens: Math.max(0, totals.cacheWriteTokens - spent.cacheWriteTokens)
+    };
+    const turnCost = Math.max(0, cost - spent.cost);
+    spent = { cost, ...totals };
+    const result = str3(m.result) || t.answer;
+    const errors = Array.isArray(m.errors) ? m.errors.map(str3).filter(Boolean) : [];
+    const failed2 = m.subtype !== "success" || m.is_error === true;
+    const error = failed2 ? errors.join("; ") || str3(m.result) || `Claude ended the turn with ${m.subtype ?? "an error"}` : void 0;
+    const status = t.cancelled ? "cancelled" : failed2 ? "error" : "finished";
+    t.finish({ status, result, usage, cost: turnCost, ...error && !t.cancelled ? { error } : {} });
+  };
+  const read = (m) => {
+    const t = turn;
+    if (!t || m.parent_tool_use_id) return;
+    if (m.type === "stream_event") {
+      const e = m.event ?? {};
+      if (e.type !== "content_block_delta") return;
+      if (e.delta?.type === "text_delta" && str3(e.delta.text)) {
+        t.streamed.text = true;
+        t.step({ kind: "text", text: str3(e.delta.text) });
+      } else if (e.delta?.type === "thinking_delta" && str3(e.delta.thinking)) {
+        t.streamed.thinking = true;
+        t.step({ kind: "thinking", text: str3(e.delta.thinking) });
+      }
+    } else if (m.type === "assistant") {
+      const blocks = m.message?.content ?? [];
+      for (const b of Array.isArray(blocks) ? blocks : []) {
+        if (b.type === "text" && str3(b.text)) {
+          t.answer = str3(b.text);
+          if (!t.streamed.text) t.step({ kind: "text", text: str3(b.text) });
+        } else if (b.type === "thinking" && str3(b.thinking) && !t.streamed.thinking) t.step({ kind: "thinking", text: str3(b.thinking) });
+        else if (b.type === "tool_use") {
+          const call = { tool: str3(b.name) || "tool", args: short2(argWords(b.input), 400) };
+          t.tools.set(str3(b.id), call);
+          t.step({ kind: "tool", tool: call.tool, callId: str3(b.id), status: "running", text: call.args });
+        }
+      }
+      t.streamed = { text: false, thinking: false };
+    } else if (m.type === "user") {
+      const blocks = m.message?.content ?? [];
+      for (const b of Array.isArray(blocks) ? blocks : []) {
+        if (b.type !== "tool_result") continue;
+        const call = t.tools.get(str3(b.tool_use_id));
+        if (!call) continue;
+        const failed2 = b.is_error === true;
+        const why2 = failed2 ? typeof b.content === "string" ? b.content : argWords(b.content) : "";
+        t.step({ kind: "tool", tool: call.tool, callId: str3(b.tool_use_id), status: failed2 ? "error" : "completed", text: call.args + (why2 ? ` \u2192 ${short2(why2, 300)}` : "") });
+      }
+    } else if (m.type === "system" && m.subtype === "compact_boundary") t.step({ kind: "status", text: "summarizing the conversation so far" });
+    else if (m.type === "result" && !(num3(m.queued_turn_count) > 0)) end2(t, m);
+  };
+  void (async () => {
+    try {
+      for await (const m of q) read(m);
+      over = "the Claude agent stopped";
+    } catch (err) {
+      over = err?.message ?? String(err);
+    }
+    const t = turn;
+    turn = void 0;
+    t?.finish({ status: t.cancelled ? "cancelled" : "error", result: t.answer, error: over });
+  })();
+  return {
+    id,
+    async send(prompt, so) {
+      if (over) throw new Error(over);
+      const want = so?.model?.id ?? model;
+      if (want !== now2) {
+        await q.setModel(want === "default" ? void 0 : want);
+        now2 = want;
+      }
+      const wantMode = so?.mode === "plan" ? "plan" : "bypassPermissions";
+      if (wantMode !== mode) {
+        await q.setPermissionMode(wantMode);
+        mode = wantMode;
+      }
+      let finish;
+      const ended = new Promise((r) => finish = r);
+      const t = { step: (s) => so?.onStep?.(s), finish, cancelled: false, answer: "", streamed: { text: false, thinking: false }, tools: /* @__PURE__ */ new Map() };
+      turn = t;
+      t.step({ ...TURN_START });
+      const images = (so?.images ?? []).map((i) => ({ type: "image", source: { type: "base64", media_type: i.mimeType, data: i.data } }));
+      input.push(userMessage(images.length ? [...images, { type: "text", text: prompt }] : prompt));
+      return {
+        // a message sent while the turn runs is taken by it at its next step; once it ended, it is a new turn
+        async steer(text3) {
+          if (turn !== t) return "revert_to_followup";
+          input.push(userMessage(text3, "now"));
+          return "complete_delivered";
+        },
+        async cancel() {
+          if (turn !== t) return;
+          t.cancelled = true;
+          await q.interrupt();
+        },
+        wait: () => ended
+      };
+    },
+    async close() {
+      over ??= "the Claude agent was closed";
+      input.end();
+      q.close?.();
+      abort.abort();
+    }
+  };
+}
+function claudeSdk(o = {}) {
+  const env = o.env ?? process.env;
+  let loaded;
+  const load2 = () => loaded ??= (o.load ?? (() => loadClaude(env)))().catch((err) => {
+    loaded = void 0;
+    throw err;
+  });
+  return {
+    name: "Claude",
+    defaultModel: o.defaultModel ?? "default",
+    ...o.guard ? { guard: o.guard } : {},
+    models: async () => [...CLAUDE_MODELS],
+    async create(a) {
+      const key = (o.key ?? (() => env.ANTHROPIC_API_KEY))()?.trim();
+      if (!key) throw new Error(NO_KEY);
+      const cli = (o.cli ?? (() => claudeCli(env)))();
+      if (!cli) throw new Error(NO_CLI2);
+      const { sdk, zod } = await load2();
+      const fromJSONSchema = zod.z?.fromJSONSchema ?? zod.fromJSONSchema;
+      if (!fromJSONSchema) throw new Error("symcc couldn't read zod's fromJSONSchema, which Claude's tools need");
+      const tools = Object.entries(a.tools).map(
+        ([name, t]) => sdk.tool(name, t.description, fromJSONSchema(t.inputSchema).shape ?? {}, async (args) => ({ content: [{ type: "text", text: await t.execute(args ?? {}) }] }))
+      );
+      const { tools: builtIn, disallowedTools } = claudeTools(a);
+      const id = randomUUID2();
+      const abort = new AbortController();
+      const input = inbox();
+      const q = sdk.query({
+        prompt: input,
+        options: {
+          cwd: a.cwd,
+          ...a.model && a.model !== "default" ? { model: a.model } : {},
+          sessionId: id,
+          tools: builtIn,
+          // symcc's tools run without asking, as on the other SDKs
+          allowedTools: Object.keys(a.tools).map((n) => `mcp__symcc__${n}`),
+          disallowedTools,
+          // the project's CLAUDE.md, settings and hooks only where the project's settings load; never the owner's own
+          settingSources: a.settings?.includes("project") ? ["project"] : [],
+          systemPrompt: { type: "preset", preset: "claude_code" },
+          // nothing waits on a person: what an agent may do is its tools and symcc's guard, which the hook asks first
+          permissionMode: "bypassPermissions",
+          allowDangerouslySkipPermissions: true,
+          pathToClaudeCodeExecutable: cli,
+          env: { ...env, ANTHROPIC_API_KEY: key },
+          includePartialMessages: true,
+          abortController: abort,
+          mcpServers: { symcc: sdk.createSdkMcpServer({ name: "symcc", version: "1.0.0", tools }) },
+          ...a.guard ? { hooks: { PreToolUse: [{ hooks: [hookOf(a.guard)] }] } } : {}
+        }
+      });
+      return claudeAgent(q, input, id, a.model, abort);
+    }
+  };
+}
+
 // board.ts
 import { mkdir as mkdir5, readFile as readFile5, readdir as readdir3, stat as stat4, writeFile as writeFile3 } from "node:fs/promises";
-import { homedir as homedir8 } from "node:os";
-import { basename as basename5, isAbsolute as isAbsolute4, join as join10 } from "node:path";
+import { homedir as homedir9 } from "node:os";
+import { basename as basename5, isAbsolute as isAbsolute4, join as join11 } from "node:path";
 var NETWORK_ERROR = /network request failed|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|getaddrinfo|socket hang up|proxy/i;
 var CHAT_KEPT = 300;
 var TURN_STEPS_KEPT = 120;
@@ -75508,11 +75866,11 @@ function openBoard(o) {
     if (!o.stateDir) return;
     const dir = o.stateDir;
     const text3 = JSON.stringify(data);
-    writing = writing.then(() => mkdir5(dir, { recursive: true })).then(() => writeFile3(join10(dir, file), text3)).catch((err) => o.log?.(`couldn't keep ${file}: ${err.message}`));
+    writing = writing.then(() => mkdir5(dir, { recursive: true })).then(() => writeFile3(join11(dir, file), text3)).catch((err) => o.log?.(`couldn't keep ${file}: ${err.message}`));
   };
   const kept = async (file) => {
     if (!o.stateDir) return void 0;
-    return readFile5(join10(o.stateDir, file), "utf8").then(
+    return readFile5(join11(o.stateDir, file), "utf8").then(
       (t) => JSON.parse(t),
       () => void 0
     );
@@ -75558,6 +75916,13 @@ function openBoard(o) {
     if (a.sent === "steered" || a.sent === "queued") markChat(key, { sent: a.sent });
     if (typeof a.said === "string") addChat("note", a.said);
     return a.said ?? "";
+  };
+  const clearChat = async () => {
+    await s().lead.clear().catch((err) => o.log?.(`couldn't clear the lead's conversation: ${err.message}`));
+    chat = [];
+    turnLog = [];
+    keep("chat.json", chat);
+    post({ type: "chat", items: chat, busy });
   };
   const sendAll = (surface) => {
     post({ type: "chat", items: chat, busy }, surface);
@@ -75605,7 +75970,7 @@ function openBoard(o) {
       return "Copied the folder's path.";
     } else if (action === "changes") o.editor({ do: "show-text", name: `${name} changes.diff`, language: "diff", content: await s().worktrees.diff(dir) });
     else if (action === "file" && file) {
-      const there = await stat4(join10(dir, file)).then(
+      const there = await stat4(join11(dir, file)).then(
         () => true,
         () => false
       );
@@ -75666,12 +76031,12 @@ function openBoard(o) {
     return failed2 ? `${failed2.step}: ${failed2.text}` : r.steps.at(-1)?.text ?? "";
   };
   const openFile = async (name, line) => {
-    const full = name.startsWith("~/") ? join10(homedir8(), name.slice(2)) : isAbsolute4(name) ? name : join10(o.root, name);
+    const full = name.startsWith("~/") ? join11(homedir9(), name.slice(2)) : isAbsolute4(name) ? name : join11(o.root, name);
     let found = await stat4(full).catch(() => null) ? full : void 0;
     if (!found && !isAbsolute4(name) && !name.startsWith("~/")) {
-      const dir = join10(o.root, view?.dir ?? ".symcc", "worktrees");
+      const dir = join11(o.root, view?.dir ?? ".symcc", "worktrees");
       const ids = await readdir3(dir).catch(() => []);
-      const there = (await Promise.all(ids.map(async (id) => await stat4(join10(dir, id, name)).catch(() => null) ? join10(dir, id, name) : null))).filter((x) => !!x);
+      const there = (await Promise.all(ids.map(async (id) => await stat4(join11(dir, id, name)).catch(() => null) ? join11(dir, id, name) : null))).filter((x) => !!x);
       if (there.length === 1) found = there[0];
     }
     if (!found) throw new Error(`There's no ${name} in this project.`);
@@ -75679,7 +76044,7 @@ function openBoard(o) {
     o.editor({ do: "open-file", path: found, ...line ? { line } : {} });
   };
   const loadSessionSteps = async (agent) => {
-    const file = join10(o.root, sessionPath(view?.dir ?? ".symcc", agent));
+    const file = join11(o.root, sessionPath(view?.dir ?? ".symcc", agent));
     const saved = await readFile5(file, "utf8").then(readSteps, () => []);
     if (saved.length) return { steps: saved, source: "file" };
     const mem = steps[agent] ?? [];
@@ -75707,6 +76072,10 @@ function openBoard(o) {
     if (m.type === "summarize") {
       const said = await s().lead.summarize() ?? "summarizing";
       if (said !== "summarizing") addChat("note", `${said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? "" : "."}`);
+      return "";
+    }
+    if (m.type === "chat-clear") {
+      await clearChat();
       return "";
     }
     if (m.type === "answer") return s().answer(m.need, m.text);
@@ -75855,8 +76224,8 @@ function modelListRequest(p, key) {
   if (key) headers.authorization = `Bearer ${key}`;
   return { url: `${base}/models`, headers };
 }
-var num3 = (v) => typeof v === "number" && Number.isInteger(v) && v > 0 ? v : void 0;
-var str3 = (v) => typeof v === "string" ? v.trim() : "";
+var num4 = (v) => typeof v === "number" && Number.isInteger(v) && v > 0 ? v : void 0;
+var str4 = (v) => typeof v === "string" ? v.trim() : "";
 function modelsOfList(body, type) {
   const b = body && typeof body === "object" ? body : {};
   const list2 = Array.isArray(b.data) ? b.data : Array.isArray(b.models) ? b.models : void 0;
@@ -75865,11 +76234,11 @@ function modelsOfList(body, type) {
   for (const x of list2) {
     const m = x && typeof x === "object" ? x : {};
     if (type === "google" && Array.isArray(m.supportedGenerationMethods) && !m.supportedGenerationMethods.includes("generateContent")) continue;
-    const id = type === "google" ? str3(m.name).replace(/^models\//, "") || str3(m.id) : str3(m.id) || str3(m.name);
+    const id = type === "google" ? str4(m.name).replace(/^models\//, "") || str4(m.id) : str4(m.id) || str4(m.name);
     if (!id || out.some((o) => o.id === id)) continue;
-    const name = str3(m.display_name) || str3(m.displayName);
-    const contextTokens = num3(m.max_model_len) ?? num3(m.context_length) ?? num3(m.context_window) ?? num3(m.max_context_length) ?? num3(m.inputTokenLimit) ?? num3(m.max_input_tokens);
-    const outputTokens = num3(m.outputTokenLimit) ?? num3(m.max_output_tokens);
+    const name = str4(m.display_name) || str4(m.displayName);
+    const contextTokens = num4(m.max_model_len) ?? num4(m.context_length) ?? num4(m.context_window) ?? num4(m.max_context_length) ?? num4(m.inputTokenLimit) ?? num4(m.max_input_tokens);
+    const outputTokens = num4(m.outputTokenLimit) ?? num4(m.max_output_tokens);
     out.push({ id, ...name && name !== id ? { name } : {}, ...contextTokens ? { contextTokens } : {}, ...outputTokens ? { outputTokens } : {} });
   }
   return out;
@@ -76048,7 +76417,8 @@ function parseOptions(argv) {
 }
 var AGENT_CHOICES = [
   { id: "cursor", name: "Cursor" },
-  { id: "copilot", name: "GitHub Copilot" }
+  { id: "copilot", name: "GitHub Copilot" },
+  { id: "claude", name: "Claude" }
 ];
 function safetyOf(opts) {
   return { toolList: opts["tool-list"] !== "off", checkCalls: opts["check-calls"] !== "off", undoCheck: opts["undo-check"] !== "off" };
@@ -76063,6 +76433,10 @@ function sdkFor(agents, models = () => ({ providers: [], keys: {} }), log) {
   if (agents === "copilot") {
     const sdk = copilotSdk({ guard: copilotGuard, models });
     return { sdk, copilot: () => sdk };
+  }
+  if (agents === "claude") {
+    const sdk = claudeSdk({ guard: claudeGuard });
+    return { sdk, copilot: () => copilotSdk({ guard: copilotGuard, models, capi: false, noCli: OWN_NO_CLI }) };
   }
   throw new Error(`--agents is one of ${AGENT_CHOICES.map((c) => c.id).join(", ")}, not ${agents}`);
 }
@@ -76190,7 +76564,7 @@ async function main() {
   let ended = false;
   lines.on("line", (line) => onLine(line));
   lines.on("close", () => (ended = true, models.giveUp()));
-  const asked = sandboxSetting(opts.sandbox, opts["sandbox-writable"], homedir9());
+  const asked = sandboxSetting(opts.sandbox, opts["sandbox-writable"], homedir10());
   const effectiveWorkerAgents = workerAgentsId ?? leadAgentsId;
   const workerCursor = effectiveWorkerAgents === "cursor";
   const workerSdkName = workerAgentsId ? AGENT_CHOICES.find((c) => c.id === workerAgentsId)?.name ?? workerAgentsId : sdk.name;
@@ -76243,7 +76617,7 @@ async function main() {
     ...debug ? { log: debug } : {},
     // the Cursor SDK's login is not for the workers' commands: the folder it is kept in shows empty to them, and the
     // key in the environment is dropped from theirs
-    ...sandbox ? { sandbox: { ...sandbox, hide: [join11(homedir9(), ".cursor", "sdk")], unset: SDK_KEYS } } : {},
+    ...sandbox ? { sandbox: { ...sandbox, hide: [join12(homedir10(), ".cursor", "sdk")], unset: SDK_KEYS } } : {},
     ...asked && noSandboxWhy !== void 0 ? { noSandbox: { why: noSandboxWhy, write: asked.write } } : {},
     ...safety,
     agents: AGENT_CHOICES.find((c) => c.id === leadAgentsId) ?? AGENT_CHOICES[0],
