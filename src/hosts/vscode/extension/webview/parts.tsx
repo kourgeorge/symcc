@@ -167,7 +167,8 @@ export function pathOf(text: string): { path: string; line?: number } | null {
   const path = m[1]!
   const last = path.split('/').pop() ?? ''
   // a branch (origin/main, symcc/T-4) has a slash too: a path names a file with its extension, or starts like one
-  const named = path.includes('/') ? /\.\w{1,10}$/.test(last) || /^(?:~|\.{1,2}|\.[\w-]+)?\//.test(path) : /^[\w.-]+\.(?:[cm]?[jt]sx?|json[c5]?|md|mdx|css|s[ac]ss|html?|py|go|rs|java|kt|rb|php|sh|ya?ml|toml|lock|txt|sql|c|h|cc|cpp|hpp|cs|swift|vue|svelte|xml|ini|env|gradle)$/i.test(path)
+  // a slash command (/clear, /symcc-settings) is one "/word" with no extension
+  const named = /^\/[^/.]+$/.test(path) ? false : path.includes('/') ? /\.\w{1,10}$/.test(last) || /^(?:~|\.{1,2}|\.[\w-]+)?\//.test(path) : /^[\w.-]+\.(?:[cm]?[jt]sx?|json[c5]?|md|mdx|css|s[ac]ss|html?|py|go|rs|java|kt|rb|php|sh|ya?ml|toml|lock|txt|sql|c|h|cc|cpp|hpp|cs|swift|vue|svelte|xml|ini|env|gradle)$/i.test(path)
   if (!named || /^[.\d]+$/.test(path) || path.length > 240) return null
   const line = Number(m[2] ?? m[3])
   return { path, ...(Number.isFinite(line) && line > 0 ? { line } : {}) }
