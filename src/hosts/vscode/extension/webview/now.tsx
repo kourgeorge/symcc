@@ -258,7 +258,7 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
       {blocks.map((b, bi) => {
         const joints = branchJoints(b.rows)
         return (
-          <ul key={bi} className="rows branch-graph" aria-label={`Branches merging into ${b.name}`}>
+          <ul key={bi} className="rows branch-graph" aria-label={`Branches merging into ${b.name}`} style={{ '--branch-name': `${[...b.name].length}ch` } as CSSProperties}>
             {b.repo && (
               <li className="row-sub branch-repo" style={{ paddingLeft: 16 }}>
                 <Segs segs={b.repo} />

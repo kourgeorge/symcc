@@ -8320,8 +8320,9 @@ function failedFirst(tasks, id, sinceMs) {
   const what = mine?.test ?? mine?.command;
   if (!what)
     return { isTest: false, also: [] };
-  const key = (x) => x.test ?? x.command;
-  const hits = failedTryFigures(tasks.filter((t) => t.id !== id), sinceMs).tries.filter((x) => key(x) === what && x.ended).reverse();
+  if (!mine?.test)
+    return { what, isTest: false, also: [] };
+  const hits = failedTryFigures(tasks.filter((t) => t.id !== id), sinceMs).tries.filter((x) => x.test === what && x.ended).reverse();
   const also = [];
   for (const h of hits)
     if (!also.includes(h.id) && also.length < 3)
@@ -14176,8 +14177,14 @@ The task now waits for you, not the owner: decide yourself. To go on, ${S.N.name
       return;
     const first = r.checker ? undefined : failedFirst((await load(host)).tasks, t.id, Date.parse(now()) - 7 * 86400000);
     const which = first?.what ? ` (${first.isTest ? "test" : "command"}: ${first.what})` : "";
-    const tail = first?.also.length ? `it also failed ${first.also.join(", ")}${first.since ? ` since ${first.since.slice(0, 10)}` : ""}: likely not this task's change; one fix task may save retries` : "Nothing to do.";
-    noteForLead(`${t.id} "${t.title}" ${r.checker ? "was sent back by the checker" : r.timedOut !== undefined ? `ran out of time in its tests (${r.timedOut} min)` : "failed its tests"}${which}; retrying on its own (${tries + 1} of ${retries}). ${tail}`);
+    const also = first?.also.length ? `it also failed ${first.also.join(", ")}${first.since ? ` since ${first.since.slice(0, 10)}` : ""}: likely not this task's change` : "";
+    const shared = (first?.also.length ?? 0) >= 2;
+    const tail = !also ? "Nothing to do." : shared ? `${also}. Add one fix task now; the other tasks can wait on it.` : `${also}; one fix task may save retries`;
+    const text = `${t.id} "${t.title}" ${r.checker ? "was sent back by the checker" : r.timedOut !== undefined ? `ran out of time in its tests (${r.timedOut} min)` : "failed its tests"}${which}; retrying on its own (${tries + 1} of ${retries}). ${tail}`;
+    if (shared)
+      tellLead(host, text);
+    else
+      noteForLead(text);
     return;
   }
   const detail = r.conflict ? `conflicts with the latest ${intoOf(t)} (after ${tries} automatic ${tries === 1 ? "retry" : "retries"})` : r.detail;
@@ -14189,8 +14196,11 @@ The task now waits for you, not the owner: decide yourself. To go on, ${S.N.name
   if (r.ok && await removeWorktree(host, t.id, worktree, agentId, true))
     await deleteMergedBranch(host, taskBranch(t), intoOf(t), repoOf(t));
   const triesText = `${tries} of ${retries} automatic ${retries === 1 ? "try" : "tries"} used`;
+  const lastFirst = !r.ok && r.testOutput !== undefined && !r.checker ? failedFirst((await load(host).catch(() => b)).tasks, t.id, Date.parse(now()) - 7 * 86400000) : undefined;
+  const alsoFailed = lastFirst?.what && lastFirst.also.length ? `
+Its first failing ${lastFirst.isTest ? "test" : "command"} (${lastFirst.what}) also failed in ${lastFirst.also.join(", ")}${lastFirst.since ? ` since ${lastFirst.since.slice(0, 10)}` : ""}: likely not this task's change. Add one fix task now; the other tasks can wait on it.` : "";
   const gaveUp = r.testOutput !== undefined && !r.checker ? `
-It already had ${tries} automatic ${tries === 1 ? "retry" : "retries"}. The last test run: ${gaveUpTestsText(r.testOutput)}` : "";
+It already had ${tries} automatic ${tries === 1 ? "retry" : "retries"}. The last test run: ${gaveUpTestsText(r.testOutput)}${alsoFailed}` : "";
   if (!r.ok && r.checker && r.testOutput !== undefined) {
     const report = r.testOutput.replace(/^[^\n]*\n/, "");
     const who = checkerName(S.N.name, t.id);

@@ -470,8 +470,8 @@ It needs VS Code 1.101 or newer, or a Cursor built on it: symcc needs Node 22.13
 ### Using it
 
 - **symcc: Set up symcc in this project** (or `/symcc-init` to the lead) creates the board. Then tell the lead what you want done.
-- The panel has the Now, Board, Worktrees, Scouts and Memory pages. The sidebar shows the board at a glance, and its badge counts what needs you.
-- On the Board page, a task shows what it has done so far, its change size, its timeline with who wrote each line, and its checker's report.
+- The panel has the Now, Tasks, Worktrees, Scouts and Memory pages. Its title-bar buttons open Settings and the guide (How symcc works). The sidebar shows the board at a glance, and its badge counts what needs you.
+- On the Tasks page, a task shows what it has done so far, its change size, its timeline with who wrote each line, and its checker's report.
 - When another window drives the board, the header says so. **Drive here** makes this window drive it.
 - While the lead works, Enter sends your message into its running turn. Alt+Enter keeps it for after the turn. Esc or the Stop button stops the lead.
 - The chat has its own commands: `/model` (pick the lead's model), `/plan` and `/agent` (the lead's mode), `/summarize` (condense the chat to free the lead's memory), `/stop` (stop the lead's turn) and `/clear` (stop the lead's turn if one runs, empty the chat and start the lead on a new conversation; the board, tasks, notes and settings stay, and board updates waiting for the lead go to the new conversation).

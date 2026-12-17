@@ -2510,6 +2510,8 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const html = renderToHtml(tree)
     const main = html.slice(html.indexOf('class="branch-main"'), html.indexOf('</li>', html.indexOf('class="branch-main"')))
     expect(main).toContain('>main<')
+    // main's name keeps its width in a narrow panel: the graph reserves its length so only the line shrinks
+    expect(findVNode(tree, v => v.type === 'ul')!.props.style).toEqual({ '--branch-name': '4ch' })
     expect(main.match(/class="branch-commit"/g)?.length).toBeGreaterThan(1)
     expect(main).toContain('7ec3026 · 3 h ago')
     expect([...html.matchAll(/data-joint="(\w+)"/g)].map(m => m[1])).toEqual(['tee', 'tee', 'corner'])
@@ -2831,6 +2833,22 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     expect(boardHtml).toContain('is-backlog')
     expect(boardHtml).toContain('T-50')
     expect(boardHtml).toContain('focused')
+  })
+
+  test('T-1777: inline code /clear or /symcc-settings stays plain code, while real paths open as file links', async () => {
+    await loadChat()
+    const { Markdown, pathOf } = await import('../extension/webview/parts')
+    const tree = Markdown({ text: '`/clear`' }) as unknown as VNode
+    const code = ((tree.props.children as VNode).props.components as { code: (p: { children?: unknown }) => Renderable }).code
+    for (const word of ['/clear', '/model', '/symcc-settings']) {
+      expect(pathOf(word)).toBeNull()
+      const html = renderToHtml(code({ children: word }))
+      expect(html).toBe(`<code>${word}</code>`)
+    }
+    for (const path of ['/Users/x/a.ts', './a/b.md', '~/x/y.ts', 'src/a.ts:12', 'README.md#L4', '.symcc/reports/T-1-try-1.md']) {
+      expect(pathOf(path)).not.toBe(null)
+      expect(renderToHtml(code({ children: path }))).toContain('class="md-file"')
+    }
   })
 
   test('the Scouts and Memory pages, each in its own file, open T-n links and send Run now and delete', async () => {

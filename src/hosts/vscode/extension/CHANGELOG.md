@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+## 0.7.15
+
+- Carries symcc 0.7.15 (see symcc's CHANGELOG).
 - **/clear in the chat**: empties the chat and starts the lead on a new conversation (a running turn is stopped first).
 - **Tasks tab**: the panel's Board tab is now called Tasks. A task clicked anywhere on Now (the progress strip, Running,
-  Up next, Needs you) switches to it with that task open, scrolled into view and focused.
+  Needs you) switches to it with that task open, scrolled into view and focused.
+- **Running**: Up next is folded into the Running view, like the CLI's Live tab.
+- **Today's Hours**: a real 24-bar chart instead of a text sparkline.
+- **Claude agents (code only)**: Claude is a third agent choice in the extension's code, through the Claude Agent SDK,
+  with an Anthropic API key only; Claude workers run unsandboxed. It is not offered in the menus or settings yet.
 
 ## 0.7.14
 

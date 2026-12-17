@@ -901,12 +901,18 @@ vscode-collapsible.view > [slot='decorations'] {
   font-size: 12px;
 }
 /* The Branches graph: main as a line of commit dots, each task row hanging off its end by a tee or a corner. Three
-   columns shared by every row (subgrid): main's name, its line (shrinks first in a narrow panel), the rows' text. */
+   columns shared by every row (subgrid): main's name (kept whole, up to 40% of the panel), its line (shrinks first in
+   a narrow panel), the rows' text (gets what is left after the name and a 16px line). --branch-name is the name's
+   length in ch, set by the markup. */
 .branch-graph {
   --branch: var(--vscode-scmGraph-foreground1, var(--ask));
   --branch-dot: 8px;
+  --branch-name-w: min(calc(var(--branch-name, 4ch) + 24px), 40%);
   display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(16px, 140px) minmax(min(220px, 75%), 1fr);
+  grid-template-columns:
+    minmax(var(--branch-name-w), max-content)
+    minmax(16px, 140px)
+    minmax(min(220px, calc(100% - var(--branch-name-w) - 16px)), 1fr);
   overflow: hidden;
 }
 .branch-graph > li {
