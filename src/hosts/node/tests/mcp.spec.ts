@@ -265,9 +265,15 @@ test('T-1698: serve then the MCP server, serve stops: after the beat (30 s) the 
     await runCommand(['bun', MAIN, '--root', dir, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: dir, timeoutMs: 120_000 })
     serve = spawn('bun', [MAIN, '--root', dir, '--claude', FAKE, 'serve'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] })
     serve.stdout.resume()
-    serve.stderr.resume()
+    let serveErr = ''
+    serve.stderr.setEncoding('utf8')
+    serve.stderr.on('data', (c: string) => (serveErr += c))
     const serveClosed = new Promise<void>(r => serve.on('close', () => r()))
-    await until(() => exists(`${dir}/.symcc/lead.json`))
+    // T-1788: wait for serve's "driving the board" line, not just lead.json: serve writes lead.json during its start but
+    // listens for SIGTERM only after that line, so a SIGTERM sent in between (a busy machine) killed it with lead.json left
+    await until(async () => serveErr.includes('symcc serve: driving the board'))
+    expect(serveErr).toContain('symcc serve: driving the board')
+    expect(await exists(`${dir}/.symcc/lead.json`)).toBe(true)
     child = spawn('bun', [MCP, '--root', dir], { cwd: dir, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, FAKE_PID: `${dir}/mcp-worker.pid` } })
     let raw = ''
     child.stdout.setEncoding('utf8')

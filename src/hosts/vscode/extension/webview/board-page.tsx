@@ -20,7 +20,7 @@ const GROUPS: { key: string; title: string; has: (t: PanelTask) => boolean; open
   { key: 'next', title: 'Up next', has: t => !t.needsYou && t.status === 'todo', open: true },
   { key: 'paused', title: 'Paused and waiting', has: t => !t.needsYou && (t.status === 'paused' || t.status === 'waiting' || t.status === 'review'), open: true },
   { key: 'backlog', title: 'Backlog', has: t => t.status === 'backlog', open: false },
-  { key: 'done', title: 'Done today', has: t => t.status === 'done', open: false },
+  { key: 'done', title: 'Done', has: t => t.status === 'done', open: false },
   { key: 'dropped', title: 'Dropped', has: t => !t.needsYou && (t.status === 'dropped' || t.status === 'failed'), open: false },
 ]
 
@@ -48,36 +48,31 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
       {!tasks.length && <p className="empty">{f ? `No task matches “${filter}”.` : ALL_CLEAR.join(' ')}</p>}
       {GROUPS.map(g => {
         const xs = (g.key === 'done' ? (view.doneToday ?? tasks.filter(t => t.status === 'done')) : tasks.filter(g.has)).filter(t => !f || matchesTaskFilter(t, f))
-        if (!xs.length) return null
-        const hasFocus = xs.some(t => t.id === focus?.id)
+        // older days' done tasks sit inside the Done group, newest day first (view.doneDays comes in that order)
+        const days = g.key === 'done' ? (view.doneDays ?? []).map(day => ({ day, xs: day.tasks.filter(t => !f || matchesTaskFilter(t, f)) })).filter(d => d.xs.length) : []
+        const count = xs.length + days.reduce((n, d) => n + d.xs.length, 0)
+        if (!count) return null
+        const hasFocus = xs.some(t => t.id === focus?.id) || days.some(d => d.xs.some(t => t.id === focus?.id))
         const open = g.open || !!f || hasFocus
+        const row = (t: PanelTask) => <TaskRow key={t.id} task={t} tasks={view.tasks} lane={view.lanes.find(l => l.id === t.id)} news={view.news} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
         return (
           <Collapsible key={hasFocus ? `${g.key}-focus-${focus?.seq ?? 0}` : `${g.key}-${open}`} heading={g.title} open={open} className={`view is-${g.key}`}>
             <Badge slot="decorations" variant={g.key === 'needs' ? 'activity-bar-counter' : 'counter'}>
-              {xs.length}
+              {count}
             </Badge>
-            <ul className="rows">
-              {xs.map(t => (
-                <TaskRow key={t.id} task={t} tasks={view.tasks} lane={view.lanes.find(l => l.id === t.id)} news={view.news} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
-              ))}
-            </ul>
-          </Collapsible>
-        )
-      })}
-      {(view.doneDays ?? []).map(day => {
-        const xs = day.tasks.filter(t => !f || matchesTaskFilter(t, f))
-        if (!xs.length) return null
-        const hasFocus = xs.some(t => t.id === focus?.id)
-        return (
-          <Collapsible key={`done-${day.day}`} heading={`Done ${day.label}`} open={!!f || hasFocus} className="view is-done-day">
-            <Badge slot="decorations" variant="counter">
-              {xs.length}
-            </Badge>
-            <ul className="rows">
-              {xs.map(t => (
-                <TaskRow key={t.id} task={t} tasks={view.tasks} lane={view.lanes.find(l => l.id === t.id)} news={view.news} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
-              ))}
-            </ul>
+            {!!xs.length && <ul className="rows">{xs.map(row)}</ul>}
+            {days.map(({ day, xs: dayXs }) => {
+              const dayFocus = dayXs.some(t => t.id === focus?.id)
+              const dayOpen = !!f || dayFocus
+              return (
+                <Collapsible key={dayFocus ? `done-${day.day}-focus-${focus?.seq ?? 0}` : `done-${day.day}-${dayOpen}`} heading={day.label} open={dayOpen} className="view is-done-day">
+                  <Badge slot="decorations" variant="counter">
+                    {dayXs.length}
+                  </Badge>
+                  <ul className="rows">{dayXs.map(row)}</ul>
+                </Collapsible>
+              )
+            })}
           </Collapsible>
         )
       })}
