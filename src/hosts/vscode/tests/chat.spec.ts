@@ -67,7 +67,7 @@ type ChatExports = {
   ChatLine: (props: { c: ChatItem }) => Renderable
   LiveTurn: (props: { steps: PanelStep[] }) => Renderable
   NewsLine: (props: { n: PanelNews; lane?: PanelLane }) => Renderable
-  ReportResultBadge: (props: { result?: PanelReportResult; compact?: boolean }) => Renderable
+  WorkerReport: (props: { result?: PanelReportResult; task?: { status: string; word: string } }) => Renderable
   workOf: (steps: readonly PanelStep[], answer?: string) => { work: PanelStep[]; said: string }
   liveTurnSteps: (chat: readonly ChatItem[], lead: readonly PanelStep[]) => PanelStep[]
   streamMessages: (chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number) => { metadata?: { custom?: Record<string, unknown> } }[]
@@ -1034,8 +1034,8 @@ describe('extension task timeline, stage stepper, conversation context, and acce
 
   test('T-1657: the timeline says "waiting for the lead" for a lead-decided checker stop, "waiting for you" otherwise', async () => {
     const { deriveTaskStages } = await loadTimeline()
-    const lead = sampleTask('T-9', 'waiting', 'waits for the lead')
-    const owner = sampleTask('T-9', 'waiting', 'waits for you')
+    const lead = sampleTask('T-9', 'waiting', 'waiting for the lead')
+    const owner = sampleTask('T-9', 'waiting', 'waiting for you')
     expect(deriveTaskStages(lead).summary.startsWith('T-9 waiting for the lead')).toBe(true)
     expect(deriveTaskStages(owner).summary.startsWith('T-9 waiting for you')).toBe(true)
   })
@@ -1754,37 +1754,30 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
       orgMem: { file: '.symcc/org-mem.md', max: 100, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
     }) as PanelView
 
-  test('ReportResultBadge and Chat NewsLine render done, partial, and blocked badges and omit when absent', async () => {
-    const { ReportResultBadge, NewsLine } = await loadChat()
+  test('T-1782: WorkerReport words the report as a report, and NewsLine never shows it', async () => {
+    const { WorkerReport, NewsLine } = await loadChat()
 
-    expect(renderToHtml(ReportResultBadge({ result: undefined }))).toBe('')
+    expect(renderToHtml(WorkerReport({ result: undefined }))).toBe('')
 
     for (const r of RESULTS) {
-      const badgeHtml = renderToHtml(ReportResultBadge({ result: r }))
-      expect(badgeHtml).toContain(`data-report-result="${r}"`)
-      expect(badgeHtml).toContain(`result-${r}`)
-      expect(badgeHtml).toContain(EXPECTED_ICON[r])
-      expect(badgeHtml).toContain(`aria-label="Worker reported: ${r}"`)
-      expect(badgeHtml).toContain(`>Worker reported: ${r}<`)
-      expect(badgeHtml).not.toContain(`>${r}<`)
-      const compactHtml = renderToHtml(ReportResultBadge({ result: r, compact: true }))
-      expect(compactHtml).toContain(`>reported ${r}<`)
-      expect(compactHtml).not.toContain(`>${r}<`)
+      const html = renderToHtml(WorkerReport({ result: r, task: { status: 'doing', word: 'test' } }))
+      expect(html).toContain(`data-report-result="${r}"`)
+      expect(html).toContain(`result-${r}`)
+      expect(html).toContain(EXPECTED_ICON[r])
+      expect(html).toContain(`>Worker's report: ${r} (its part; the task now: test)<`)
+      expect(html).not.toContain('reported')
+      // a task that is done: just the report
+      expect(renderToHtml(WorkerReport({ result: r, task: { status: 'done', word: 'done' } }))).toContain(`>Worker's report: ${r}<`)
 
       const newsHtml = renderToHtml(
         NewsLine({ n: { key: `T-1:0:done`, atMs: 1, task: 'T-1', title: 'Update API', tone: 'good', kind: 'done', text: 'ready for review', reportResult: r } }),
       )
-      expect(newsHtml).toContain(`data-report-result="${r}"`)
-      expect(newsHtml).toContain(`result-pill result-${r} compact`)
+      expect(newsHtml).not.toContain('data-report-result')
+      expect(newsHtml).not.toContain('reported')
     }
-
-    const plainNewsHtml = renderToHtml(
-      NewsLine({ n: { key: 'T-2:0:created', atMs: 1, task: 'T-2', title: 'Started', tone: 'other', kind: 'created', text: 'added' } }),
-    )
-    expect(plainNewsHtml).not.toContain('data-report-result')
   })
 
-  test('Board filter matches reportResult values and TaskRow surfaces result on collapsed rows and expanded Done/facts', async () => {
+  test('T-1782: a task row and its headings never show the report; its Details does, once', async () => {
     const { pages } = await loadViews()
     const { matchesTaskFilter, Board, TaskRow } = pages
     const tDone = mkTask('T-1', 'done')
@@ -1793,115 +1786,76 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
     const tPlain = mkTask('T-4', undefined)
     const tasks = [tDone, tPartial, tBlocked, tPlain]
 
-    expect(tasks.filter(t => matchesTaskFilter(t, 'done')).map(t => t.id)).toEqual(['T-1'])
     expect(tasks.filter(t => matchesTaskFilter(t, 'partial')).map(t => t.id)).toEqual(['T-2'])
     expect(tasks.filter(t => matchesTaskFilter(t, 'BLOCKED')).map(t => t.id)).toEqual(['T-3'])
-    expect(tasks.filter(t => matchesTaskFilter(t, '')).map(t => t.id)).toEqual(['T-1', 'T-2', 'T-3', 'T-4'])
 
     const boardHtml = renderToHtml(Board({ view: mkView(tasks), steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
-    for (const r of RESULTS) {
-      expect(boardHtml).toContain(`data-report-result="${r}"`)
-      expect(boardHtml).toContain(EXPECTED_ICON[r])
-    }
+    expect(boardHtml).not.toContain('data-report-result')
+    expect(boardHtml).not.toContain('reported')
 
-    // Expanded TaskRow shows reportResult in .facts and next to the Done section heading
     for (const [task, r] of [
       [tDone, 'done'],
       [tPartial, 'partial'],
       [tBlocked, 'blocked'],
     ] as const) {
-      const expandedHtml = renderToHtml(
-        TaskRow({ task, steps: {}, focus: { id: task.id }, onSay: () => undefined, onTask: () => undefined }),
-      )
-      expect(expandedHtml).toContain('class="facts"')
-      expect(expandedHtml).toContain('class="part-head"')
-      // Collapsed row + expanded .facts + Done heading all carry the result badge
-      expect(expandedHtml.split(`data-report-result="${r}"`).length - 1).toBeGreaterThanOrEqual(3)
+      const html = renderToHtml(TaskRow({ task, steps: {}, focus: { id: task.id }, onSay: () => undefined, onTask: () => undefined }))
+      expect(html.split(`data-report-result="${r}"`).length - 1).toBe(1)
+      const facts = html.slice(html.indexOf('class="facts"'))
+      expect(facts).toContain(`data-report-result="${r}"`)
+      expect(facts).toContain(`Worker's report: ${r} (its part; the task now: ${task.word})`)
+      expect(html).not.toContain('reported')
     }
+    // blocked keeps its error tone
+    expect(renderToHtml(TaskRow({ task: tBlocked, steps: {}, focus: { id: 'T-3' }, onSay: () => undefined, onTask: () => undefined }))).toContain('result-pill result-blocked')
 
     const plainHtml = renderToHtml(TaskRow({ task: tPlain, steps: {}, focus: { id: 'T-4' }, onSay: () => undefined, onTask: () => undefined }))
     expect(plainHtml).not.toContain('data-report-result')
   })
 
-  test('Now NeedItem, NeedBody, and LaneRow (running and Just merged) surface reportResult for all three values', async () => {
+  test('T-1782: Now rows and lanes never show the report; the need body does', async () => {
     const { pages } = await loadViews()
     const { NeedItem, NeedBody, LaneRow } = pages
 
     for (const r of RESULTS) {
       const need = mkNeed(`T-${r}`, r, r === 'blocked' ? 'failed' : 'review')
-      const itemHtml = renderToHtml(NeedItem({ need, first: true, onSay: () => undefined, onTask: () => undefined }))
-      expect(itemHtml).toContain(`data-report-result="${r}"`)
-      expect(itemHtml).toContain(`Worker reported: ${r}`)
+      const itemHtml = renderToHtml(NeedItem({ need, first: false, onSay: () => undefined, onTask: () => undefined }))
+      expect(itemHtml).not.toContain('data-report-result')
+      expect(itemHtml).not.toContain('reported')
 
       const bodyHtml = renderToHtml(NeedBody({ need, onSay: () => undefined, onTask: () => undefined }))
       expect(bodyHtml).toContain(`data-report-result="${r}"`)
-      expect(bodyHtml).toContain(EXPECTED_ICON[r])
+      expect(bodyHtml).toContain(`Worker's report: ${r}`)
 
-      const runningLaneHtml = renderToHtml(
-        LaneRow({ lane: mkLane(`L-run-${r}`, true, r), onSay: () => undefined, onTask: () => undefined }),
-      )
-      expect(runningLaneHtml).toContain(`data-report-result="${r}"`)
-      expect(runningLaneHtml).toContain(`Worker reported: ${r}`)
-
-      const mergedLaneHtml = renderToHtml(
-        LaneRow({ lane: mkLane(`L-done-${r}`, false, r), onSay: () => undefined, onTask: () => undefined }),
-      )
-      expect(mergedLaneHtml).toContain(`data-report-result="${r}"`)
+      for (const running of [true, false]) {
+        const laneHtml = renderToHtml(LaneRow({ lane: mkLane(`L-${r}`, running, r), onSay: () => undefined, onTask: () => undefined }))
+        expect(laneHtml).not.toContain('data-report-result')
+        expect(laneHtml).not.toContain('reported')
+      }
     }
-
-    const plainNeedHtml = renderToHtml(NeedItem({ need: mkNeed('T-plain'), first: true, onSay: () => undefined, onTask: () => undefined }))
-    expect(plainNeedHtml).not.toContain('data-report-result')
-    const plainLaneHtml = renderToHtml(LaneRow({ lane: mkLane('L-plain', true), onSay: () => undefined, onTask: () => undefined }))
-    expect(plainLaneHtml).not.toContain('data-report-result')
   })
 
-  test('a running task whose worker reported done shows its real status, never a bare done, on Board, Now and sidebar', async () => {
+  test('T-1782: a running task whose worker reported done never says done on Board, Now or the sidebar; a done task does', async () => {
     const { pages, sidebar } = await loadViews()
     const { TaskRow, LaneRow } = pages
-    const running = mkTask('T-9', 'done', { status: 'doing', word: 'working', needsYou: false, done: undefined, actions: [] })
+    const running = mkTask('T-9', 'done', { status: 'doing', word: 'test', needsYou: false, done: undefined, actions: [] })
     const rowHtml = renderToHtml(TaskRow({ task: running, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     expect(rowHtml).toContain('is-doing')
-    expect(rowHtml).toContain('<span class="row-end">working</span>')
-    expect(rowHtml).toContain('>reported done<')
+    expect(rowHtml).toContain('<span class="row-end">test</span>')
     expect(rowHtml).not.toContain('>done<')
-    const openHtml = renderToHtml(TaskRow({ task: running, steps: {}, focus: { id: 'T-9' }, onSay: () => undefined, onTask: () => undefined }))
-    expect(openHtml).toContain('>Worker reported: done<')
-    expect(openHtml).not.toContain('<span class="result-pill-label">done<')
-    expect(openHtml).toContain('<span class="row-end">working</span>')
+    expect(rowHtml).not.toContain('reported')
 
     const laneHtml = renderToHtml(LaneRow({ lane: mkLane('T-9', true, 'done'), onSay: () => undefined, onTask: () => undefined }))
-    expect(laneHtml).toContain('>reported done<')
-    expect(laneHtml).not.toContain('>done<')
-    const sideHtml = renderToHtml(sidebar.Running({ view: mkView([], [], [mkLane('T-9', true, 'done')]) }))
-    expect(sideHtml).toContain('>reported done<')
-    expect(sideHtml).not.toContain('>done<')
+    expect(laneHtml).not.toContain('reported')
+    const view = mkView([], [mkNeed('T-1', 'done')], [mkLane('T-9', true, 'done')])
+    for (const html of [renderToHtml(sidebar.Running({ view })), renderToHtml(sidebar.Needs({ view }))]) {
+      expect(html).not.toContain('data-report-result')
+      expect(html).not.toContain('reported')
+    }
 
-    // A task that is really done still shows its own status word
     const finished = mkTask('T-10', 'done', { status: 'done', word: 'done', needsYou: false, actions: [] })
     const doneHtml = renderToHtml(TaskRow({ task: finished, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     expect(doneHtml).toContain('is-done')
     expect(doneHtml).toContain('<span class="row-end">done</span>')
-    expect(doneHtml).toContain('>reported done<')
-  })
-
-  test('Sidebar Needs and Running rows surface compact reportResult badges and accessible labels', async () => {
-    const { sidebar } = await loadViews()
-    const { Needs, Running } = sidebar
-    const needs = [mkNeed('T-1', 'done'), mkNeed('T-2', 'partial'), mkNeed('T-3', 'blocked', 'failed'), mkNeed('T-4')]
-    const lanes = [mkLane('T-5', true, 'done'), mkLane('T-6', true, 'partial'), mkLane('T-7', true, 'blocked'), mkLane('T-8', true)]
-    const view = mkView([], needs, lanes)
-
-    const needsHtml = renderToHtml(Needs({ view }))
-    const runningHtml = renderToHtml(Running({ view }))
-    for (const r of RESULTS) {
-      expect(needsHtml).toContain(`data-report-result="${r}"`)
-      expect(needsHtml).toContain(`Worker reported: ${r}`)
-      expect(runningHtml).toContain(`data-report-result="${r}"`)
-      expect(runningHtml).toContain(`Worker reported: ${r}`)
-    }
-    // Exactly 3 badges (the 4th row has no reportResult)
-    expect(needsHtml.split('data-report-result=').length - 1).toBe(3)
-    expect(runningHtml.split('data-report-result=').length - 1).toBe(3)
   })
 
   test('result pill CSS uses theme tokens only, DESIGN.md & preview/fake.ts document/demo all values, and editor bundle is rebuilt', async () => {
@@ -1927,7 +1881,7 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
     expect(builtCss).toContain('.result-pill')
     expect(builtCss).toContain('.result-blocked')
     expect(builtJs).toContain('data-report-result')
-    expect(builtJs).toContain('Worker reported:')
+    expect(builtJs).toContain("Worker's report:")
   })
 })
 

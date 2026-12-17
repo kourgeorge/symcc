@@ -59,7 +59,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   inPart('work', '<Markdown text={task.done} onTask={onTask} />')
   inPart('work', '<Linked text={task.note} onTask={onTask} />')
   inPart('facts', 'role {task.role}')
-  inPart('facts', '<ReportResultBadge result={task.reportResult} />')
+  inPart('facts', '<WorkerReport result={task.reportResult} task={task} />')
   inPart('branch', '<Size size={task.size} />')
   inPart('deps', '<TaskDepChips task={task} tasks={tasks} onTask={onTask} />')
   inPart('what', '<Markdown text={task.details} onTask={onTask} />')
@@ -178,6 +178,52 @@ test('T-1487: a waiting task with a git request gets the request card with the c
   expect(v.needs[0]?.kind).toBe('files')
   expect(v.needs[0]?.text).toBe('git push')
   expect(v.needs[0]?.choices).toEqual(['Allow', "Don't allow", 'Answer…'])
+})
+
+test("T-1782: a task in its test step says the step, not \"reported done\" or a stale \"worker on it\"; done is only for a done task; a blocked report stays on the task page", async () => {
+  const nowMs = Date.parse('2026-12-03T12:00:00Z')
+  const iso = new Date(nowMs - 60_000).toISOString()
+  const justNow = new Date(nowMs - 5_000).toISOString()
+  let b = emptyBoard()
+  for (const title of ['In its tests', 'Merged', 'Blocked']) b = addTask(b, { origin: { why: 'T-1782 test' }, title, files: ['src/'] }, iso)[0]
+  const handedBack = { started: iso, ended: justNow, agents: [{ id: 'a', role: 'worker', started: iso, ended: justNow }] }
+  const tasks = b.tasks.map(t =>
+    t.id === 'T-1'
+      ? { ...t, status: 'doing', note: 'worker on it', runs: [handedBack], report_result: 'done' as const, live: { checking: { step: 'testing', at: justNow } } }
+      : t.id === 'T-2'
+        ? { ...t, status: 'done', merged: true, finished: justNow, report_result: 'done' as const }
+        : { ...t, status: 'failed', runs: [handedBack], report_result: 'blocked' as const, done: 'Could not reach the server' },
+  )
+  const v = panelView({ ...b, tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  const task = (id: string) => [...v.tasks, ...(v.doneToday ?? []), ...(v.doneDays ?? []).flatMap(d => d.tasks)].find(t => t.id === id)!
+
+  // the doing task in its tests: the step word, as Claude Code's task header says it, and no note the step already says
+  expect(task('T-1').word).toBe('test')
+  expect(task('T-1').note).toBeUndefined()
+  // a done task is the only one that says done
+  expect(task('T-2').word).toBe('done')
+  expect(task('T-3').word).toBe('failed')
+  expect(task('T-3').reportResult).toBe('blocked')
+
+  // the page: no report in the row or the headings; one plain report in Details, worded as a report
+  const webview = join(dirname(fileURLToPath(import.meta.url)), '..', 'extension', 'webview')
+  const page = await readFile(join(webview, 'board-page.tsx'), 'utf8')
+  const chat = await readFile(join(webview, 'chat.tsx'), 'utf8')
+  const row = page.slice(page.indexOf('export function TaskRow'), page.indexOf('const workTitle'))
+  const head = row.slice(row.indexOf('<button type="button" className="row"'), row.indexOf('</button>'))
+  expect(head).toContain('{task.word}')
+  expect(head).not.toContain('reportResult')
+  const facts = row.slice(row.indexOf('part="facts"'), row.indexOf('</DetailSection>', row.indexOf('part="facts"')))
+  expect(row.split('reportResult').length - 1).toBe(1)
+  expect(facts).toContain('<WorkerReport result={task.reportResult} task={task} />')
+  expect(page).not.toMatch(/head=\{/)
+  const report = chat.slice(chat.indexOf('export function WorkerReport'), chat.indexOf('export function NewsLine'))
+  expect(report).toContain('data-report-result={result}')
+  expect(report).toContain('result-pill result-${result}')
+  expect(chat).toContain("`Worker's report: ${result}`")
+  expect(chat).not.toMatch(/reported \$\{/)
+  const news = chat.slice(chat.indexOf('export function NewsLine'))
+  expect(news.slice(0, news.indexOf('\n}\n'))).not.toContain('reportResult')
 })
 
 test('T-3: panelView maps report_result onto tasks, needs, lanes, and outcome news without altering status or actions', () => {

@@ -2,7 +2,7 @@
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg } from '../../engine/engine'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg } from '../../engine/engine'
 import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
@@ -25,13 +25,19 @@ function panelAction(x: TaskAction): PanelAction | null {
 
 const actionsOf = (t: BoardTask): PanelAction[] => taskActions(t).map(panelAction).filter((a): a is PanelAction => !!a)
 
-/** The status as the owner reads it. */
+/**
+ * The status as the owner reads it, in Claude Code's words (its task header, core/details.ts statusBadge): the check
+ * step a task is in ("prep", "checker", "queue", "test", "merge", STEP_WORD via statusCell), "worker" while a worker
+ * agent works on it, else its status word (STATUS_WORD via statusWordOf: "to do", "ready for review", "waiting for you",
+ * "done"...). "done" only for a task that is done. An answered investigation in review: "answer to read".
+ */
 export function statusWord(t: BoardTask, nowMs: number): string {
   const s = shownStatus(t, nowMs)
-  if (s === 'waiting' && t.ask?.for_lead) return 'waits for the lead'
-  if (s === 'doing') return 'running'
-  if (s === 'review') return isAnswered(t) ? 'answer to read' : 'ready for review'
-  return ({ todo: 'up next', backlog: 'backlog', paused: 'paused', waiting: 'waits for you', failed: 'failed', done: 'done', dropped: 'dropped' } as Record<string, string>)[s] ?? s
+  // in a check step the row's mark is the step's icon, not the task's own mark; statusCell then says the step's word
+  if (rowMark(t, nowMs) !== statusMark(t)) return statusCell(t, nowMs)
+  if (s === 'doing') return 'worker'
+  if (s === 'review' && isAnswered(t)) return 'answer to read'
+  return statusWordOf({ ...t, status: s })
 }
 
 const kindWord = (t: { kind?: unknown }) => (kindOf(t) === 'change' ? '' : kindOf(t))
@@ -185,7 +191,8 @@ function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string>
     role: roleOf(t),
     attempts: Number(t.attempts) || 0,
     ...(ms(t.updated_at) !== undefined ? { updatedMs: ms(t.updated_at)! } : {}),
-    ...(t.note?.trim() ? { note: t.note.trim() } : {}),
+    // the note, but not one the step already says ("worker on it" once the worker handed back), as Claude Code's band
+    ...(bandNote(t, nowMs).trim() ? { note: bandNote(t, nowMs).trim() } : {}),
     ...(t.details?.trim() ? { details: t.details.trim() } : {}),
     ...(t.done?.trim() ? { done: t.done.trim() } : {}),
     ...(reportResult ? { reportResult } : {}),
