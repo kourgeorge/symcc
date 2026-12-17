@@ -2645,6 +2645,37 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     // the text sparkline is gone from the panel
     expect(html).not.toContain('▕')
   })
+
+  test('T-1786: the Tokens row draws a stacked bar, one part per who as wide as its share, in its color, with the text shares kept', async () => {
+    await loadChat()
+    const { TodayView } = await import('../extension/webview/now')
+    const bar = [
+      { who: 'workers', tokens: 63_000_000, share: '63%' },
+      { who: 'checkers', tokens: 20_000_000, share: '20%' },
+      { who: 'scouts', tokens: 17_000_000, share: '17%' },
+    ]
+    const segs = [{ text: '100M', tone: 'text' }, { text: ' · ', tone: 'dim' }, { text: 'workers 63%', tone: 'workers' }, { text: ' · ', tone: 'dim' }, { text: 'checkers 20%', tone: 'checkers' }, { text: ' · ', tone: 'dim' }, { text: 'scouts 17%', tone: 'scouts' }]
+    const today: PanelView['today'] = [{ range: 'today', label: 'today', name: 'Today', rows: [{ key: 'tokens', label: 'Tokens', segs, bar }] }]
+    const tree = TodayView({ today })
+    const parts: VNode[] = []
+    const walk = (n: Renderable) => {
+      if (Array.isArray(n)) return n.forEach(walk)
+      if (n == null || typeof n !== 'object') return
+      if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props))
+      if (n.props['data-who'] !== undefined) parts.push(n)
+      if (n.type === 'span' && typeof n.props.children === 'string') spans.push(n)
+      walk(n.props.children as Renderable)
+    }
+    const spans: VNode[] = []
+    walk(tree)
+    expect(parts.map(p => [p.props['data-who'], p.props['data-pct'], p.props.title])).toEqual([['workers', 63, 'workers 63%'], ['checkers', 20, 'checkers 20%'], ['scouts', 17, 'scouts 17%']])
+    expect(parts.map(p => (p.props.style as { width: string }).width)).toEqual(['63%', '20%', '17%'])
+    const colors = parts.map(p => (p.props.style as { background: string }).background)
+    expect(new Set(colors).size).toBe(3)
+    // the text shares stay, each in the same color as its part of the bar
+    const textColor = (t: string) => (spans.find(s => s.props.children === t)?.props.style as { color?: string } | undefined)?.color
+    expect(['workers 63%', 'checkers 20%', 'scouts 17%'].map(textColor)).toEqual(colors)
+  })
 })
 
 describe('T-13: Task reference navigation and structured session viewer', () => {
@@ -3134,6 +3165,71 @@ test('T-1763: /clear is one of the chat commands and asks serve to chat-clear', 
   expect(askCalls).toEqual([{ type: 'chat-clear' }])
   expect(tellCalls).toEqual([])
   expect(said).toEqual([])
+})
+
+describe('T-1794: a multiSelect question on Now', () => {
+  const textOf = (v: VNode): string => {
+    const c = v.props.children as Renderable
+    return Array.isArray(c) ? c.filter(x => typeof x === 'string').join('') : typeof c === 'string' ? c : ''
+  }
+  /** Renders NeedBody the way React would (its hooks keep their slots); `button(text)` finds a button by its words. */
+  async function needBody(need: PanelNeed) {
+    const { pages } = await loadViews()
+    hookSlots = []
+    askCalls.length = 0
+    const render = () => {
+      hookIndex = 0
+      return pages.NeedBody({ need, onSay: () => undefined, onTask: () => undefined })
+    }
+    const button = (text: string) => findVNode(render(), v => v.type === 'button' && textOf(v).trim() === text)
+    const click = (text: string) => (button(text)!.props.onClick as () => void)()
+    return { render, button, click }
+  }
+  const settle = () => new Promise(r => setTimeout(r, 0))
+  const q = (multi: boolean): PanelNeed => ({ id: 'Q-4', kind: 'question', title: 'Which parts?', meta: 'Q-4 · question from the lead', choices: ['A', 'B', 'C', 'D', 'Answer…'], actions: [], ...(multi ? { multiSelect: true as const } : {}) })
+
+  test('3 ticked choices go together as "A, B, C" with Send picks; a second click unticks', async () => {
+    const { button, click } = await needBody(q(true))
+    try {
+      expect(button('Send picks')!.props.disabled).toBe(true)
+      for (const c of ['C', 'A', 'D', 'B', 'D']) click(c)
+      expect(askCalls).toEqual([])
+      expect(['A', 'B', 'C', 'D'].map(c => button(c)!.props['aria-pressed'])).toEqual([true, true, true, false])
+      expect(button('A')!.props.secondary).toBe(false)
+      expect(button('D')!.props.secondary).toBe(true)
+      expect(button('Send picks')!.props.disabled).toBe(false)
+      click('Send picks')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'A, B, C' }])
+      await settle()
+      // sent: the ticks are gone
+      expect(button('A')!.props['aria-pressed']).toBe(false)
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('own words typed with ticks go after them; a single-choice question still answers at the first click', async () => {
+    const multi = await needBody(q(true))
+    try {
+      multi.click('B')
+      multi.click('D')
+      const field = findVNode(multi.render(), v => v.type === 'input' && v.props['aria-label'] === 'Your answer')!
+      ;(field.props.onInput as (e: unknown) => void)({ target: { value: 'and the lid' } })
+      multi.click('Answer')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'B, D, and the lid' }])
+    } finally {
+      hookSlots = null
+    }
+    const one = await needBody(q(false))
+    try {
+      expect(one.button('Send picks')).toBeUndefined()
+      expect('aria-pressed' in one.button('B')!.props).toBe(false)
+      one.click('B')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'B' }])
+    } finally {
+      hookSlots = null
+    }
+  })
 })
 
 describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {

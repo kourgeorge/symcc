@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { ChatItem, PanelAction, PanelActionId, PanelBranchRow, PanelBranches, PanelLane, PanelNeed, PanelSeg, PanelStep, PanelTask, PanelToday, PanelTodayChart, PanelTodayRange, PanelView } from '../../protocol'
+import type { ChatItem, PanelAction, PanelActionId, PanelBranchRow, PanelBranches, PanelLane, PanelNeed, PanelSeg, PanelStep, PanelTask, PanelToday, PanelTodayChart, PanelTodayRange, PanelTodayShare, PanelView } from '../../protocol'
 import { LEAD_AGENT } from '../../steps'
 import type { Focus, Lead, Say, Steps } from './App'
 import { ask } from './bridge'
@@ -214,7 +214,10 @@ export function UpNextList({ view, selectedTask, onTask }: { view: PanelView; se
 }
 
 /** The colour of each Live tone the work pane marks (src/engine/core/live-seg.ts LiveTone); the rest keep the text's. */
-const TONE_COLOR: Partial<Record<string, string>> = { passed: 'var(--good)', failed: 'var(--bad)', warning: 'var(--warn)', paused: 'var(--warn)', dim: 'var(--dim)', future: 'var(--dim)', wait: 'var(--dim)', run: 'var(--run)', now: 'var(--run)', current: 'var(--ask)', bar: 'var(--ask)' }
+/** T-1786: who spent the tokens, in the Tokens row's text and its stacked bar (Claude Code's LIVE_TONE hues). */
+const WHO_COLOR: Record<string, string> = { lead: 'var(--good)', workers: 'var(--vscode-charts-blue, #3794ff)', checkers: 'var(--vscode-charts-purple, #b180d7)', scouts: 'var(--vscode-charts-yellow, #cca700)' }
+
+const TONE_COLOR: Partial<Record<string, string>> = { passed: 'var(--good)', failed: 'var(--bad)', warning: 'var(--warn)', paused: 'var(--warn)', dim: 'var(--dim)', future: 'var(--dim)', wait: 'var(--dim)', run: 'var(--run)', now: 'var(--run)', current: 'var(--ask)', bar: 'var(--ask)', ...WHO_COLOR }
 
 /** Live pieces in their tones; a task id is an `id` span, like the rows'. */
 export function Segs({ segs }: { segs: readonly PanelSeg[] }) {
@@ -296,6 +299,24 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
         )
       })}
     </Collapsible>
+  )
+}
+
+/**
+ * T-1786: the Tokens row's stacked bar: one part per who (lead, workers, checkers, scouts), as wide as its share of the
+ * tokens, in the who's color, its share on hover. Drawn above the row's text, which keeps the shares in words.
+ */
+export function ShareBar({ bar }: { bar: readonly PanelTodayShare[] }) {
+  const all = bar.reduce((s, x) => s + x.tokens, 0)
+  if (!(all > 0)) return null
+  const parts = bar.filter(x => x.tokens > 0)
+  return (
+    <div className="today-share" role="img" aria-label={parts.map(x => `${x.who} ${x.share}`).join(', ')} style={{ display: 'flex', height: 6, maxWidth: 360, margin: '4px 0 2px', borderRadius: 2, overflow: 'hidden' }}>
+      {parts.map(x => {
+        const pct = Math.round((x.tokens / all) * 1000) / 10
+        return <div key={x.who} data-who={x.who} data-pct={pct} title={`${x.who} ${x.share}`} style={{ width: `${pct}%`, flex: 'none', background: WHO_COLOR[x.who] ?? 'var(--dim)' }} />
+      })}
+    </div>
   )
 }
 
@@ -401,7 +422,14 @@ export function TodayView({ today, stacked = false }: { today?: readonly PanelTo
             <div key={r.key} data-today-row={r.key} style={{ display: 'contents' }}>
               <dt className="dim">{r.label}</dt>
               <dd style={{ margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
-                {r.key === 'hours' && r.chart ? <HoursChart chart={r.chart} /> : <Segs segs={r.segs} />}
+                {r.key === 'hours' && r.chart ? (
+                  <HoursChart chart={r.chart} />
+                ) : (
+                  <>
+                    {r.bar?.length ? <ShareBar bar={r.bar} /> : null}
+                    <Segs segs={r.segs} />
+                  </>
+                )}
               </dd>
             </div>
           ),
@@ -530,11 +558,13 @@ export function NeedBody({ need, task: of, onSay, onTask, onOpenSession }: { nee
   const [text, setText] = useState('')
   const [sending, setSending] = useState<string | null>(null)
   const [nudge, setNudge] = useState(false)
+  // T-1794: the choices ticked so far on a multiSelect question
+  const [picks, setPicks] = useState<string[]>([])
 
   const run = (label: string, p: Promise<string>) => {
     setSending(label)
     p.then(
-      t => (t && onSay(t), setBox(null), setText('')),
+      t => (t && onSay(t), setBox(null), setText(''), setPicks([])),
       (e: Error) => onSay(e.message, true),
     ).finally(() => setSending(null))
   }
@@ -544,10 +574,14 @@ export function NeedBody({ need, task: of, onSay, onTask, onOpenSession }: { nee
   const submit = () => {
     const words = text.trim()
     if (box?.action) return box.action.id === 'drop' || words ? act(box.action, words) : undefined
-    if (words) answer(words)
+    if (words) answer(multi ? joined(words) : words)
     else setNudge(true)
   }
   const choices = need.choices.filter(c => c !== 'Answer…')
+  const multi = !!need.multiSelect
+  /** a multiSelect answer: the ticked choices in their order, then the owner's own words, joined with ", " (as the pop-up joins them) */
+  const joined = (typed = '') => [...choices.filter(c => picks.includes(c)), typed.trim()].filter(Boolean).join(', ')
+  const toggle = (c: string) => setPicks(p => (p.includes(c) ? p.filter(x => x !== c) : [...p, c]))
   const ownAnswer = need.choices.includes('Answer…') || (!need.choices.length && !need.actions.length)
   const isTask = /^T-\d+$/.test(need.id)
   const spin = (label: string) => (sending === label ? { icon: 'loading', iconSpin: true } : {})
@@ -611,11 +645,22 @@ export function NeedBody({ need, task: of, onSay, onTask, onOpenSession }: { nee
                 {a.label}
               </Button>
             ))}
-            {choices.map(c => (
-              <Button key={c} secondary disabled={!!sending} onClick={() => answer(c)} {...spin(c)}>
-                {c}
-              </Button>
-            ))}
+            {multi
+              ? [
+                  ...choices.map(c => (
+                    <Button key={c} secondary={!picks.includes(c)} aria-pressed={picks.includes(c)} disabled={!!sending} onClick={() => toggle(c)} {...(picks.includes(c) ? { icon: 'check' } : {})}>
+                      {c}
+                    </Button>
+                  )),
+                  <Button key="send-picks" disabled={!!sending || !picks.length} onClick={() => answer(joined())} {...(sending && sending === joined() ? { icon: 'loading', iconSpin: true } : {})}>
+                    Send picks
+                  </Button>,
+                ]
+              : choices.map(c => (
+                  <Button key={c} secondary disabled={!!sending} onClick={() => answer(c)} {...spin(c)}>
+                    {c}
+                  </Button>
+                ))}
           </div>
         )
       )}

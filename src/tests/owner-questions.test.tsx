@@ -329,6 +329,76 @@ test("T-651: in VS Code a question's options are numbered link lines, one under 
   await vs.unmount()
 })
 
+test('T-1794: a multiSelect question\'s page ticks several options and Send picks sends them together', async ($, on) => {
+  const [b] = addQuestion({ ...emptyBoard(), tasks: [] as never }, 'Which parts?', ['A', 'B', 'C', 'D'], ISO, true)
+  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', questions: b.questions }
+  stateOf(on, { opened: b.questions![0]!.id, view: { shape: 'view-1', value: view } })
+  const written = fakeFiles(on, { '/board.json': JSON.stringify(b), '/board.lock': null })
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => (toasts.push(String((e as { text?: string }).text)), { value: undefined }))
+  const answers = () => Object.entries(written).filter(([p]) => /board\.json\..*\.tmp$/.test(p)).map(([, text]) => JSON.parse(text).questions[0].answer)
+  const term = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const labels = async () => Promise.all([1, 2, 3, 4, 5, 6].map(async i => (await term.find({ key: `choice-${i}` }))?.props.label))
+  expect(await labels()).toEqual(['[ ] A', '[ ] B', '[ ] C', '[ ] D', 'Send picks', 'Answer…'])
+  // Send picks with nothing ticked sends nothing
+  await term.press({ key: 'choice-5' })
+  expect(answers()).toEqual([])
+  for (let i = 0; i < 100 && !toasts.length; i++) await pause(10)
+  expect(toasts).toEqual(['symcc: pick one or more options first'])
+  // ticking does not send; a second press unticks
+  await term.press({ key: 'choice-3' })
+  await term.press({ key: 'choice-2' })
+  await term.press({ key: 'choice-4' })
+  await term.press({ key: 'choice-4' })
+  await term.press({ key: 'choice-1' })
+  expect(await labels()).toEqual(['[x] A', '[x] B', '[x] C', '[ ] D', 'Send picks', 'Answer…'])
+  expect(answers()).toEqual([])
+  await term.press({ key: 'choice-5' })
+  expect(answers()).toEqual(['A, B, C'])
+  await term.unmount()
+})
+
+test('T-1794: in VS Code a multiSelect question\'s numbered links tick options and Send picks sends them together', async ($, on) => {
+  const [b] = addQuestion({ ...emptyBoard(), tasks: [] as never }, 'Which parts?', ['A', 'B', 'C', 'D'], ISO, true)
+  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', questions: b.questions }
+  stateOf(on, { opened: b.questions![0]!.id, view: { shape: 'view-1', value: view } })
+  const written = fakeFiles(on, { '/board.json': JSON.stringify(b), '/board.lock': null })
+  on('ui.toast', () => ({ value: undefined }))
+  const answers = () => Object.entries(written).filter(([p]) => /board\.json\..*\.tmp$/.test(p)).map(([, text]) => JSON.parse(text).questions[0].answer)
+  const vs = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect((await vs.find({ key: 'choice-1' }))?.props.text).toBe(mdLink('1. [ ] A', vsHref('choice', '1')))
+  expect((await vs.find({ key: 'choice-5' }))?.props.text).toBe(mdLink('5. Send picks', vsHref('choice', '5')))
+  for (const i of [1, 2, 4]) await vs.press({ key: `choice-${i}`, link: { href: vsHref('choice', String(i)) } })
+  expect((await vs.find({ key: 'choice-4' }))?.props.text).toBe(mdLink('4. [x] D', vsHref('choice', '4')))
+  await vs.press({ key: 'choice-5', link: { href: vsHref('choice', '5') } })
+  expect(answers()).toEqual(['A, B, D'])
+  await vs.unmount()
+})
+
+test('T-1794: own words typed on a multiSelect question go after the picks; a single-choice question answers at the first press', async ($, on) => {
+  const [b1] = addQuestion({ ...emptyBoard(), tasks: [] as never }, 'Which parts?', ['A', 'B', 'C'], ISO, true)
+  const [b] = addQuestion(b1, 'Which color?', ['Red', 'Blue'], ISO)
+  const view = { tasks: b.tasks, working: [], scouts: [], mode: 'auto', questions: b.questions }
+  stateOf(on, { opened: 'Q-1', view: { shape: 'view-1', value: view } })
+  const written = fakeFiles(on, { '/board.json': JSON.stringify(b), '/board.lock': null })
+  on('ui.toast', () => ({ value: undefined }))
+  const saved = () => Object.entries(written).filter(([p]) => /board\.json\..*\.tmp$/.test(p)).map(([, text]) => JSON.parse(text).questions as { id: string; answer?: string }[])
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'choice-1' })
+  await ui.press({ key: 'choice-3' })
+  await ui.press({ key: 'choice-5' })
+  await ui.input({ key: 'answer', text: 'and the lid' })
+  expect(saved().at(-1)!.find(q => q.id === 'Q-1')?.answer).toBe('A, C, and the lid')
+  await ui.unmount()
+  // the single-choice question: its options have no marks, and a press answers
+  const one = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await one.press({ key: 'Q-2' })
+  expect([(await one.find({ key: 'choice-1' }))?.props.label, (await one.find({ key: 'choice-3' }))?.props.label]).toEqual(['Red', 'Answer…'])
+  await one.press({ key: 'choice-2' })
+  expect(saved().at(-1)!.find(q => q.id === 'Q-2')?.answer).toBe('Blue')
+  await one.unmount()
+})
+
 test('the band says "2 questions for you" and lists them in the warning color, also with no task on the board', async ($, on) => {
   const [b1] = addQuestion(emptyBoard(), 'Raise the version?', ['Yes', 'No'], ISO)
   const [b2] = addQuestion(b1, 'Add a scout?', ['Yes', 'No'], ISO)

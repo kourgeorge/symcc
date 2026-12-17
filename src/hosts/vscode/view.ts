@@ -311,7 +311,7 @@ function panelBranches(view: Parameters<typeof liveBranchBlocks>[0], nowMs: numb
 /** Claude Code's Today section (core's liveTodayRows) for each of its ranges, so the client switches without asking. */
 function panelToday(view: Parameters<typeof liveTodayRows>[0], nowMs: number): PanelToday[] {
   const offset = localOffset(nowMs)
-  return TODAY_RANGES.map(r => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map(x => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...(x.chart ? { chart: x.chart } : {}) })) }))
+  return TODAY_RANGES.map(r => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map(x => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...(x.chart ? { chart: x.chart } : {}), ...(x.bar ? { bar: x.bar } : {}) })) }))
 }
 
 /** Another window drives the board and this one is on: the board's notice and its Drive here button; none while this
@@ -341,7 +341,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const tasks = (v.tasks ?? []) as BoardTask[]
   const questions = (v.questions ?? []).filter(q => isOpenQuestion(q))
   const needs: PanelNeed[] = [
-    ...questions.map((q): PanelNeed => ({ id: q.id, kind: 'question', title: q.text, meta: meta(q.id, q.notice ? 'notice from the lead' : 'question from the lead'), choices: q.notice ? [...q.options] : [...q.options, 'Answer…'], actions: [], ...(ms(q.asked_at) !== undefined ? { sinceMs: ms(q.asked_at)! } : {}) })),
+    ...questions.map((q): PanelNeed => ({ id: q.id, kind: 'question', title: q.text, meta: meta(q.id, q.notice ? 'notice from the lead' : 'question from the lead', q.multiSelect && !q.notice ? 'pick one or more' : undefined), choices: q.notice ? [...q.options] : [...q.options, 'Answer…'], ...(q.multiSelect && !q.notice ? { multiSelect: true as const } : {}), actions: [], ...(ms(q.asked_at) !== undefined ? { sinceMs: ms(q.asked_at)! } : {}) })),
     ...tasks.filter(t => needsYou(t, nowMs)).sort(newestFirst as (a: SymccTask, b: SymccTask) => number).map(t => taskNeed(t, v, o.changes ?? {})),
   ]
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...(v.archived_done ? { archived_done: v.archived_done } : {}) }
