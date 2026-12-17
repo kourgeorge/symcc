@@ -17,7 +17,8 @@ import { notReadyYet } from '../engine/host'
 import { startCopilot } from '../hosts/copilot/extension'
 import { COPILOT_FEATURES, AGENTS_NOT_BUILT } from '../hosts/copilot/host'
 import { leadSend, SYMCC_SOURCE, NOT_JOINED, copilotLead } from '../hosts/copilot/lead'
-import type { CpJoinOptions, CpSend, CpSession, CpTool } from '../hosts/copilot/sdk'
+import type { CpJoinOptions, CpSend, CpSession, CpSessionEvent, CpTool } from '../hosts/copilot/sdk'
+import { ROUTINE_LEAD_WINDOW_MS } from '../engine/app/tell'
 
 const ROOT = '/repo'
 const ISO = '2026-11-18T10:00:00.000Z'
@@ -27,13 +28,19 @@ function fakeCopilot() {
   const joined: CpJoinOptions[] = []
   const sends: CpSend[] = []
   const logs: string[] = []
+  const handlers: ((e: CpSessionEvent) => void)[] = []
   const session: CpSession = {
     sessionId: 'cp-1',
     send: async m => (sends.push(m), `msg-${sends.length}`),
     log: async text => void logs.push(text),
+    on: h => (handlers.push(h), () => void handlers.splice(handlers.indexOf(h), 1)),
+  }
+  /** the session says `e` to everyone listening */
+  const emit = (e: CpSessionEvent) => {
+    for (const h of [...handlers]) h(e)
   }
   const joinSession = async (o: CpJoinOptions) => (joined.push(o), session)
-  return { joined, sends, logs, session, joinSession }
+  return { joined, sends, logs, session, joinSession, emit, handlers }
 }
 
 /** The program parts: files in memory, a git that says /repo is a repository, `mv` and `rm` on the files, timers kept. */
@@ -231,6 +238,37 @@ test('a board update wakes the Copilot lead with session.send: enqueue, and imme
   expect(w.sends[1]!.mode).toBe('immediate')
   expect(w.sends[1]!.prompt).toContain('T-1 needs you')
   await w.run.end()
+})
+
+test('T-1761: a merge line held through the owner\'s turn goes to the Copilot lead once its session is idle, not on a sub-agent\'s idle', async () => {
+  const w = await started()
+  const hook = w.opts.hooks!.handlers!.onUserPromptSubmitted!
+  await hook({ prompt: 'merge what is ready', sessionId: 'cp-1', workingDirectory: ROOT }, { sessionId: 'cp-1' })
+  w.sends.length = 0
+  tellLead(w.run.host, 'T-1 merged.', { kind: 'done' })
+  /** runs the 1.5 s send and the 30 s routine window, never the owner-turn limit (5 minutes less the time gone by) */
+  const fireShort = () => {
+    for (const t of w.timers.splice(0)) if (t.ms <= ROUTINE_LEAD_WINDOW_MS) t.fn()
+  }
+  fireShort()
+  await Promise.resolve()
+  expect(w.sends.length).toBe(0)
+  // one of Copilot's own sub-agents going idle is not the lead's turn ending
+  w.emit({ type: 'session.idle', agentId: 'sub-1', data: {} })
+  fireShort()
+  await Promise.resolve()
+  expect(w.sends.length).toBe(0)
+  w.emit({ type: 'session.idle', data: {} })
+  fireShort()
+  await Promise.resolve()
+  expect(w.sends.length).toBe(1)
+  expect(w.sends[0]!.prompt).toContain('T-1 merged.')
+  w.emit({ type: 'session.idle', data: {} })
+  fireShort()
+  await Promise.resolve()
+  expect(w.sends.length).toBe(1)
+  await w.run.end()
+  expect(w.handlers.length).toBe(0)
 })
 
 test('Copilot lead and agents before they are built: a send before the join is refused, an agent start is "not ready"', async () => {

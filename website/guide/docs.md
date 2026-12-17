@@ -29,6 +29,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Codex as the lead: a hands-on guide](../blog/2026-12-15-codex-as-the-lead.md): blog post on running symcc with Codex (or any MCP client) as the lead: `symcc serve` does the work, the MCP server only talks, the setup step by step, what to expect, and fixes for common problems.
 - [An organization that rewrites its own rules](../blog/2026-12-15-an-organization-that-rewrites-its-own-rules.md): blog post on the checklist loop in real use: scouts find repeated failures, you approve a line, the next run checks it; how the general checklist went from empty to two lines, and other ways symcc improved itself.
 - [Model names that travel](../blog/2026-12-16-model-names-that-travel.md): blog post on how the shared model picker resolves role names, and what those names do and don't guarantee across clients.
+- [Slow or stuck? How to tell a busy agent from a hung one](../blog/2026-12-17-slow-or-stuck.md): blog post on why a quiet agent is often stuck on an approval prompt nobody sees, which time limit (`test_minutes`, `max_minutes`, the 20-minute stuck-call rule) catches which kind of quiet, and when symcc asks you versus retries on its own.
 - [What's new](../../CHANGELOG.md): every release, newest first, as a timeline.
 
 ## For contributors
