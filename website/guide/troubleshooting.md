@@ -158,6 +158,13 @@ the `T-<n>` that the file names in `.symcc/reports/` start with, and the `T-<n>`
 never used twice. `/symcc-init` also works over a `board.json` that is empty or only blank space; a
 `board.json` that has something in it but can't be read still has to be fixed by hand.
 
+## A broken merge-line.json
+
+`.symcc/merge-line.json` is the merge queue: it lets one task of a repo merge at a time. If it can't be read
+(say, it is not valid JSON), symcc leaves it as it is and every merge in that repo fails with "the merge queue
+file <full path> can't be read (…); if no merge is running, remove it and retry the task". Do just that: when
+no task is merging, delete the file and retry the failed tasks. symcc makes a new one on the next merge.
+
 ## Good to know
 
 - **A worker's copy has no installed packages.** `node_modules/` and other ignored

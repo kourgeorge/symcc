@@ -8270,6 +8270,19 @@ test('a corrupt merge line blocks the merge and is left unchanged', async () => 
   expect(w.files.get(LINE)).toBe('{not json')
 })
 
+test("T-1795: a corrupt merge line fails the task with the file's full path and how to clear it, on the task and in the lead's update", async () => {
+  S.me = 'me'
+  const w = world()
+  await aboutToFinish(w)
+  w.put(LINE, '{not json')
+  await workerFinished(w.$, 'ag1', 'made the change')
+  const t = find(await load(w.$), 'T-1')!
+  const says = `the merge queue file ${LINE} can't be read (invalid merge-line.json: invalid JSON); if no merge is running, remove it and retry the task`
+  expect(t.note).toContain(says)
+  expect(leadQueue.join('\n')).toContain(says)
+  expect(w.files.get(LINE)).toBe('{not json')
+})
+
 test('a missing merge line is empty when the host does not mark missing-file errors', async () => {
   S.me = 'me'
   const w = world()

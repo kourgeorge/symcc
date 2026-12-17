@@ -44,9 +44,10 @@ export function resetMergeLine() {
 
 const lineFile = () => path(`${S.N.dir}/${MERGE_LINE_FILE}`)
 
+/** The merge line file can't be read or is broken: every merge of the repo stops until it is removed, so the message says where it is and that it may go. */
 export class MergeQueueError extends Error {
   constructor(detail: string) {
-    super(`merge queue is unreadable or invalid; merge turn blocked and merge-line.json left unchanged (${detail})`)
+    super(`the merge queue file ${lineFile()} can't be read (${detail.slice(0, 120)}); if no merge is running, remove it and retry the task`)
     this.name = 'MergeQueueError'
   }
 }

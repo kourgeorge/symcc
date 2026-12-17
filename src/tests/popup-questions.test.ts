@@ -115,6 +115,41 @@ test("the lead's own open question with the same text is reused, not added again
   expect(((await r) as { result: { answers: unknown } }).result.answers).toEqual({ 'Which one?': 'E' })
 })
 
+test('T-1794: a multiSelect pop-up question becomes a multiSelect Q-n; 3 picks on the board or in the pop-up close the other with all 3', async () => {
+  // the board answers first with 3 picks: the pop-up gets "A, B, C", and so does the Q-n
+  const w = world()
+  const d = dialog()
+  const questions = [ask('Which parts?', ['A', 'B', 'C', 'D'], { multiSelect: true })]
+  const r = popupCall(w.host, undefined, { questions }, d.open, w.notice)
+  await pause(0)
+  expect(openQuestions(w.board()).map(q => [q.id, q.options, q.multiSelect])).toEqual([['Q-1', ['A', 'B', 'C', 'D'], true]])
+  await answerOnBoard(w.host, 'Q-1', 'A, B, C')
+  expect(((await r) as { result: unknown }).result).toEqual({ questions, answers: { 'Which parts?': 'A, B, C' } })
+  expect(w.board().questions![0]).toMatchObject({ answer: 'A, B, C', answered_by: 'board', multiSelect: true })
+
+  // the pop-up answers first with 3 picks: the Q-n closes with all 3
+  const w2 = world()
+  const d2 = dialog()
+  const r2 = popupCall(w2.host, undefined, { questions }, d2.open, w2.notice)
+  await pause(0)
+  d2.answer({ 'Which parts?': 'A, B, C' })
+  await r2
+  expect(w2.board().questions![0]).toMatchObject({ id: 'Q-1', answer: 'A, B, C', answered_by: 'chat', multiSelect: true })
+
+  // a single-choice pop-up question stays single-choice; the lead's own Q-n asked again with multiSelect turns multiSelect
+  const w3 = world()
+  void popupCall(w3.host, undefined, { questions: [ask('Which color?', ['Red', 'Blue'])] }, dialog().open, w3.notice)
+  await pause(0)
+  expect('multiSelect' in w3.board().questions![0]!).toBe(false)
+  await runTool(w3.host, 'question', { action: 'add', text: 'Which size?', options: ['S', 'M', 'L'] })
+  expect('multiSelect' in w3.board().questions![1]!).toBe(false)
+  void popupCall(w3.host, undefined, { questions: [ask('Which size?', ['S', 'M', 'L'], { multiSelect: true })] }, dialog().open, w3.notice)
+  await pause(0)
+  expect(w3.board().questions!.map(q => [q.id, q.multiSelect])).toEqual([['Q-1', undefined], ['Q-2', true]])
+  // the board file keeps the flag; an old question without it reads as single-choice
+  expect(readBoard(JSON.stringify({ ...w3.board(), questions: [...w3.board().questions!, { id: 'Q-9', by: 'lead', text: 'Old?', options: ['Y', 'N'], asked_at: ISO }] })).board.questions!.map(q => q.multiSelect)).toEqual([undefined, true, undefined])
+})
+
 test('a call of several questions: the board must answer each; a multi-select answer comes comma-joined', async () => {
   const w = world()
   const d = dialog()

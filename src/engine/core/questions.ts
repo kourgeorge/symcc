@@ -14,6 +14,8 @@ export type OwnerQuestion = SymccAsk & {
   id: string
   /** 2 to 6 short choices (always a list here, maybe empty in an old file); the owner may also type their own answer */
   options: string[]
+  /** T-1794: the owner may pick more than one option (the pop-up asked with multiSelect); the answer is the picks joined with ", ", as the pop-up returns them */
+  multiSelect?: true
   /** where the answer came from: the board's buttons or box, or the chat (the lead put it in) */
   answered_by?: 'board' | 'chat'
   /** T-1241: a notice, not a question: the lead's message the owner must mark read (one choice, NOTICE_CHOICE) */
@@ -144,6 +146,7 @@ export function cleanQuestions(v: unknown): OwnerQuestion[] | undefined {
     if (typeof r.answered_at === 'string' && r.answered_at) q.answered_at = r.answered_at
     if (r.answered_by === 'board' || r.answered_by === 'chat') q.answered_by = r.answered_by
     if (r.notice === true) q.notice = true
+    if (r.multiSelect === true && !q.notice) q.multiSelect = true
     if (r.dropped === true) {
       q.dropped = true
       if (typeof r.drop_note === 'string' && r.drop_note) q.drop_note = r.drop_note
@@ -169,14 +172,14 @@ function trimmed(qs: OwnerQuestion[]): OwnerQuestion[] {
 }
 
 /** Adds question `text` with `options` to board `b`: the new board and the question. Throws when the text or the options don't do. */
-export function addQuestion<B extends WithQuestions>(b: B, text: unknown, options: unknown, at: string): [B, OwnerQuestion] {
+export function addQuestion<B extends WithQuestions>(b: B, text: unknown, options: unknown, at: string, multiSelect = false): [B, OwnerQuestion] {
   const words = clean(squash(String(text ?? '')), QUESTION_MAX)
   if (!words) throw new Error('text is missing: the question for the owner, plain and short')
   const opts = [...new Set((Array.isArray(options) ? options : []).map(o => clean(squash(String(o ?? '')), OPTION_MAX)).filter(Boolean))]
   if (opts.length < QUESTION_OPTIONS.min || opts.length > QUESTION_OPTIONS.max)
     throw new Error(`options: give ${QUESTION_OPTIONS.min} to ${QUESTION_OPTIONS.max} short choices (the owner can always type their own answer too); got ${opts.length}`)
   const n = nextNumber(b)
-  const q: OwnerQuestion = { id: `Q-${n}`, by: 'lead', text: words, options: opts, asked_at: at }
+  const q: OwnerQuestion = { id: `Q-${n}`, by: 'lead', text: words, options: opts, asked_at: at, ...(multiSelect ? { multiSelect: true as const } : {}) }
   return [{ ...b, questions: trimmed([...(b.questions ?? []), q]), next_question: n + 1 }, q]
 }
 

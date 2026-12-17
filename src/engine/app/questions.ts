@@ -136,7 +136,7 @@ export async function answerOnBoard(host: Host, id: string, answer: string): Pro
 // the pop-up's answer (the open dialog then closes); a pop-up answer closes the Q-n or is put into the task.
 
 /** One question of a pop-up call, as the host's tool takes it (Claude Code's AskUserQuestion input). */
-type PopupQuestion = { question: string; header?: string; options?: { label?: unknown }[] }
+type PopupQuestion = { question: string; header?: string; options?: { label?: unknown }[]; multiSelect?: unknown }
 
 /** A pop-up question's board question: a Q-n, or task `id`'s own question. */
 type PopupLink = { kind: 'question' | 'task'; id: string }
@@ -217,11 +217,16 @@ async function linkQuestions(host: Host, qs: PopupQuestion[]): Promise<(PopupLin
       if (task) return { kind: 'task', id: task }
       if (goneTask(y, q)) return undefined
       const text = clean(squash(q.question), QUESTION_MAX)
+      // T-1794: a pop-up that lets the owner pick several options makes (or turns) its Q-n multiSelect
+      const multi = q.multiSelect === true
       const same = openQuestions(y).find(o => o.text === text)
-      if (same) return { kind: 'question', id: same.id }
+      if (same) {
+        if (multi && !same.multiSelect && !same.notice) y = { ...y, questions: (y.questions ?? []).map(o => (o.id === same.id ? { ...o, multiSelect: true as const } : o)) }
+        return { kind: 'question', id: same.id }
+      }
       const opts = labels(q)
       if (opts.length < QUESTION_OPTIONS.min) return undefined
-      const [z, nq] = addQuestion(y, q.question, opts, now())
+      const [z, nq] = addQuestion(y, q.question, opts, now(), multi)
       y = z
       added.push(nq)
       return { kind: 'question', id: nq.id }

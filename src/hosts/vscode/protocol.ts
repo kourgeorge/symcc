@@ -43,6 +43,8 @@ export type PanelNeed = {
   sinceMs?: number
   /** answer buttons; the last one may be "Answer…" (a box for the owner's own words) */
   choices: string[]
+  /** T-1794: the owner may tick several choices and send them together ("A, B, C") */
+  multiSelect?: true
   actions: PanelAction[]
   files?: PanelFile[]
   /** the worker's informational self-reported outcome, when set on the task */
