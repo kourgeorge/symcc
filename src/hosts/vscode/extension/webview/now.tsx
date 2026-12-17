@@ -231,11 +231,19 @@ export function Segs({ segs }: { segs: readonly PanelSeg[] }) {
 
 const segsText = (segs: readonly PanelSeg[]) => segs.map(s => s.text).join('')
 
-const BRANCH_ICON: Record<PanelBranchRow['kind'], string> = { branch: 'git-branch', merged: 'git-merge', new: 'circle-large-outline', more: 'ellipsis' }
+/** How many commit dots main's line draws (Claude Code's live status draws 7); a narrow panel clips the oldest. */
+const MAIN_DOTS = 7
+
+/** The joint a task row hangs from main by: a tee (├) for every row but the last, a corner (╰) for the last. */
+const branchJoints = (rows: readonly PanelBranchRow[]) => {
+  const last = rows.reduce((at, r, i) => (r.kind === 'more' ? at : i), -1)
+  return rows.map((r, i) => (r.kind === 'more' ? undefined : i === last ? 'corner' : 'tee'))
+}
 
 /**
- * Claude Code's Branches section (core's liveBranchBlocks): per repo its main line (the branch tasks merge into, its
- * newest commit and age), then a row per task branch; a task's row opens it on the board. None when git shows no branch.
+ * Claude Code's Branches section (core's liveBranchBlocks), drawn as a graph: per repo its main line (the branch tasks
+ * merge into as a line of commit dots, then its newest commit and age), then a row per task branch hanging off the
+ * line's end by a tee or a corner and a hollow dot; a task's row opens it on the board. None when git shows no branch.
  */
 export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: readonly PanelBranches[]; stacked?: boolean; onTask: (id: string) => void }) {
   if (!blocks?.length) return null
@@ -247,38 +255,46 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
           {open}
         </Badge>
       )}
-      {blocks.map((b, bi) => (
-        <ul key={bi} className="rows" aria-label={`Branches merging into ${b.name}`}>
-          {b.repo && (
-            <li className="row-sub" style={{ paddingLeft: 16 }}>
-              <Segs segs={b.repo} />
+      {blocks.map((b, bi) => {
+        const joints = branchJoints(b.rows)
+        return (
+          <ul key={bi} className="rows branch-graph" aria-label={`Branches merging into ${b.name}`}>
+            {b.repo && (
+              <li className="row-sub branch-repo" style={{ paddingLeft: 16 }}>
+                <Segs segs={b.repo} />
+              </li>
+            )}
+            <li className="branch-main" title={b.right ? `${b.name} · ${b.right}` : b.name}>
+              <span className="branch-name">{b.name}</span>
+              <span className="branch-line" aria-hidden="true">
+                {Array.from({ length: MAIN_DOTS }, (_, i) => (
+                  <span key={i} className="branch-commit" />
+                ))}
+              </span>
+              {b.right && <span className="branch-right row-end">{b.right}</span>}
             </li>
-          )}
-          <li className="branch-main">
-            <div className="row" style={{ cursor: 'default' }} title={b.right ? `${b.name} · ${b.right}` : b.name}>
-              <Icon name="git-commit" />
-              <span className="title">{b.name}</span>
-              {b.right && <span className="row-end">{b.right}</span>}
-            </div>
-          </li>
-          {b.rows.map((r, ri) =>
-            r.id ? (
-              <li key={r.id} className={`branch is-${r.kind}`}>
-                <button type="button" className="row" style={{ paddingLeft: 28 }} onClick={() => onTask(r.id!)} title={`${segsText(r.segs)} · open on the Tasks tab`}>
-                  <Icon name={BRANCH_ICON[r.kind]} />
-                  <span className="title">
-                    <Segs segs={r.segs} />
-                  </span>
-                </button>
-              </li>
-            ) : (
-              <li key={`more-${ri}`} className="empty" style={{ paddingLeft: 28 }}>
-                {segsText(r.segs)}
-              </li>
-            ),
-          )}
-        </ul>
-      ))}
+            {b.rows.map((r, ri) =>
+              r.id ? (
+                <li key={r.id} className={`branch is-${r.kind} is-${joints[ri]}`} data-joint={joints[ri]}>
+                  <button type="button" className="row branch-row" onClick={() => onTask(r.id!)} title={`${segsText(r.segs)} · open on the Tasks tab`}>
+                    <span className="branch-cell">
+                      <span className={`branch-joint is-${joints[ri]}`} aria-hidden="true" />
+                      <span className="branch-dot" aria-hidden="true" />
+                      <span className="title">
+                        <Segs segs={r.segs} />
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ) : (
+                <li key={`more-${ri}`} className="empty branch-more">
+                  {segsText(r.segs)}
+                </li>
+              ),
+            )}
+          </ul>
+        )
+      })}
     </Collapsible>
   )
 }

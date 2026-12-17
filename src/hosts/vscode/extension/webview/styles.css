@@ -900,6 +900,131 @@ vscode-collapsible.view > [slot='decorations'] {
 .row-sub .codicon {
   font-size: 12px;
 }
+/* The Branches graph: main as a line of commit dots, each task row hanging off its end by a tee or a corner. Three
+   columns shared by every row (subgrid): main's name, its line (shrinks first in a narrow panel), the rows' text. */
+.branch-graph {
+  --branch: var(--vscode-scmGraph-foreground1, var(--ask));
+  --branch-dot: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(16px, 140px) minmax(min(220px, 75%), 1fr);
+  overflow: hidden;
+}
+.branch-graph > li {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.branch-graph > .branch-main,
+.branch-graph > .branch {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.branch-main {
+  align-items: center;
+  min-height: var(--row);
+  white-space: nowrap;
+}
+.branch-name {
+  grid-column: 1;
+  min-width: 0;
+  padding: 0 8px 0 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.branch-line {
+  grid-column: 2;
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  height: var(--branch-dot);
+  overflow: hidden;
+}
+.branch-line::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: calc(var(--branch-dot) / 2);
+  top: calc(50% - 0.5px);
+  border-top: 1px solid var(--branch);
+}
+.branch-commit {
+  flex: none;
+  position: relative;
+  width: var(--branch-dot);
+  height: var(--branch-dot);
+  border-radius: 50%;
+  background: var(--branch);
+}
+.branch-main > .branch-right {
+  grid-column: 3;
+  min-width: 0;
+  max-width: none;
+  padding: 0 12px 0 8px;
+}
+.branch-graph .branch-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  gap: 0;
+  padding: 0;
+}
+.branch-cell {
+  grid-column: 3;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 12px;
+}
+.branch-joint {
+  flex: none;
+  position: relative;
+  align-self: stretch;
+  width: 10px;
+  margin-left: calc(var(--branch-dot) / -2);
+}
+.branch-joint::before {
+  content: '';
+  position: absolute;
+  left: -0.5px;
+  top: calc(var(--row) / -2);
+  bottom: 0;
+  border-left: 1px solid var(--branch);
+}
+.branch-joint.is-tee::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 0.5px);
+  border-top: 1px solid var(--branch);
+}
+.branch-joint.is-corner::before {
+  right: 0;
+  bottom: calc(50% - 0.5px);
+  border-bottom: 1px solid var(--branch);
+  border-bottom-left-radius: 6px;
+}
+.branch-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--branch-dot);
+  height: var(--branch-dot);
+  margin-right: 6px;
+  border: 1.5px solid var(--branch);
+  border-radius: 50%;
+}
+.branch.is-merged .branch-dot {
+  border-color: var(--good);
+}
+.branch.is-new .branch-dot {
+  border-color: var(--dim);
+}
+.branch-graph > .branch-more {
+  grid-column: 3;
+  padding: 2px 12px 4px 20px;
+}
 .lane .row > .codicon-loading {
   color: var(--run);
 }

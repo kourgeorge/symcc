@@ -2500,6 +2500,29 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(opened).toEqual(['T-2', 'T-2', 'T-2', 'T-5'])
   })
 
+  test('T-1778: Branches is drawn as a graph: main a line of commit dots, task rows hang off it by tees and a last corner; a row click opens its task', async () => {
+    await loadChat()
+    const { BranchesView } = await import('../extension/webview/now')
+    const row = (id: string, kind: 'branch' | 'new', text: string) => ({ id, kind, segs: [{ text: id, tone: 'id' }, { text, tone: 'text' }] })
+    const blocks = [{ name: 'main', right: '7ec3026 · 3 h ago', rows: [row('T-1774', 'branch', ' ⊛ test · +1 commit · 0 behind'), row('T-1775', 'branch', ' ⧗ queue · +1 commit · 0 behind'), row('T-1777', 'new', ' ▶ running · +0 commits · 0 behind'), { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }] as PanelView['branches']
+    const opened: string[] = []
+    const tree = BranchesView({ blocks, onTask: id => opened.push(id) })
+    const html = renderToHtml(tree)
+    const main = html.slice(html.indexOf('class="branch-main"'), html.indexOf('</li>', html.indexOf('class="branch-main"')))
+    expect(main).toContain('>main<')
+    expect(main.match(/class="branch-commit"/g)?.length).toBeGreaterThan(1)
+    expect(main).toContain('7ec3026 · 3 h ago')
+    expect([...html.matchAll(/data-joint="(\w+)"/g)].map(m => m[1])).toEqual(['tee', 'tee', 'corner'])
+    expect(html.match(/class="branch-dot"/g)?.length).toBe(3)
+    // "+N more" stays plain text: no joint, no dot
+    const more = html.slice(html.lastIndexOf('<li', html.indexOf('+2 more')))
+    expect(more).not.toContain('branch-dot')
+    expect(more).not.toContain('data-joint')
+    expect(html).toContain('<span slot="decorations" variant="counter">2</span>')
+    for (const id of ['T-1775', 'T-1777']) (findVNode(tree, v => v.type === 'button' && String(v.props.title ?? '').startsWith(id))!.props.onClick as () => void)()
+    expect(opened).toEqual(['T-1775', 'T-1777'])
+  })
+
   test('T-1770: Up next sits in the Running view under the running tasks, like the Live tab: at most 3, a stuck one marked, then "+N more"; no Up next view', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
