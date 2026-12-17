@@ -1,4 +1,4 @@
-// The board panel, drawn like the workbench around it: VS Code's panel tabs (Now, Board, Worktrees, Scouts, Memory)
+// The board panel, drawn like the workbench around it: VS Code's panel tabs (Now, Tasks, Worktrees, Scouts, Memory)
 // with the project, its counts, the mode switch and two title-bar buttons (Settings, How symcc works) at their right,
 // and the page under them. Now is the lead's chat in the main area and the work beside it as folding views, the way
 // VS Code stacks views in a side bar: what needs the owner (each decided in place when opened), what runs, what's next.
@@ -114,7 +114,7 @@ export function NoticeLine({ notice }: { notice: Notice | null }) {
 
 const PAGES: { page: TabPage; word: string }[] = [
   { page: 'now', word: 'Now' },
-  { page: 'board', word: 'Board' },
+  { page: 'board', word: 'Tasks' },
   { page: 'trees', word: 'Worktrees' },
   { page: 'scouts', word: 'Scouts' },
   { page: 'memory', word: 'Memory' },

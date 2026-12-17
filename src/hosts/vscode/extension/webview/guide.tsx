@@ -296,7 +296,7 @@ function Flow({ view, onPage }: { view: PanelView; onPage: (page: BoardPage) => 
           Tell the lead what you want
         </button>
         <button type="button" className="link" onClick={() => onPage('board')}>
-          Open the board
+          Open the Tasks tab
         </button>
       </p>
     </div>

@@ -87,6 +87,30 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
 
 const STATUS_ICON: Record<PanelTask['status'], string> = { backlog: 'archive', todo: 'circle-large-outline', doing: 'loading', paused: 'debug-pause', waiting: 'bell-dot', review: 'git-pull-request', failed: 'error', done: 'pass', dropped: 'circle-slash' }
 
+type Drawn = { updateComplete?: Promise<unknown> }
+
+/**
+ * Scrolls a task opened from elsewhere (a click on Now) into view and focuses its row, once the page around it is drawn.
+ * React runs a click's effects at once, before the tabs show the Tasks panel and before a new folding group draws its
+ * content (those web components update a moment later), and a hidden row can't scroll or take focus: so this waits for
+ * them, then for the next frame. Gives back the cancel for the effect.
+ */
+export function showWhenDrawn(li: HTMLElement | null): () => void {
+  let gone = false
+  if (!li) return () => {}
+  const around = [li.closest('vscode-tabs'), li.closest('vscode-collapsible')] as (Drawn | null)[]
+  void Promise.all(around.map(el => el?.updateComplete)).then(() =>
+    requestAnimationFrame(() => {
+      if (gone || !li.isConnected) return
+      li.scrollIntoView({ block: 'center' })
+      li.querySelector('button')?.focus()
+    }),
+  )
+  return () => {
+    gone = true
+  }
+}
+
 export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, onOpenSession }: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const focused = focus?.id === task.id
   const [open, setOpen] = useState(focused)
@@ -97,8 +121,7 @@ export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, 
   useEffect(() => {
     if (!focused) return
     setOpen(true)
-    li.current?.scrollIntoView({ block: 'center' })
-    li.current?.querySelector('button')?.focus()
+    return showWhenDrawn(li.current)
   }, [focus])
   const act = (a: PanelAction, words = '') => {
     setSending(a.label)

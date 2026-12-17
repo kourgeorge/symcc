@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **/clear in the chat**: empties the chat and starts the lead on a new conversation (a running turn is stopped first).
+- **Tasks tab**: the panel's Board tab is now called Tasks. A task clicked anywhere on Now (the progress strip, Running,
+  Up next, Needs you) switches to it with that task open, scrolled into view and focused.
 
 ## 0.7.14
 
