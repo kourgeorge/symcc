@@ -4323,6 +4323,26 @@ test('T-1771: a test that also failed in 2 other tasks asks the lead for one fix
   meanwhile.splice(0); leadQueue.splice(0)
 })
 
+test('T-1773: tasks that only share a failing command (no test name, e.g. jest output) are no shared break, on a retry or out of tries', async () => {
+  const others = (n: number) => async (w: ReturnType<typeof world>) => {
+    for (let i = 0; i < n; i++) await change(w.$, b => { const [b2, t2] = addTask(b, { origin: { why: 'a test' }, title: `Other ${i}`, files: ['lib/'] }, ISO); return patchTask(b2, t2.id, { status: 'failed', runs: [{ started: ISO, ended: new Date().toISOString(), ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test' }] }, ISO) })
+    await answers('made the change')(w)
+  }
+  const tests = { 'npm test': { exitCode: 1, stdout: 'FAIL src/a.test.js\n  ● board › saves\n\nTests: 1 failed, 3 passed', stderr: '' } }
+  meanwhile.splice(0); leadQueue.splice(0)
+  await tryEnds(others(2), { tests })
+  expect(meanwhile.join('\n')).toContain('failed its tests (command: npm test); retrying on its own (1 of 2). Nothing to do.')
+  expect([...meanwhile, ...leadQueue].join('\n')).not.toContain('Add one fix task now')
+  expect([...meanwhile, ...leadQueue].join('\n')).not.toContain('likely not this task\'s change')
+  meanwhile.splice(0); leadQueue.splice(0)
+  await tryEnds(others(1), { tests, extra: { test_tries: 2 } })
+  const gave = leadQueue.join('\n')
+  expect(gave).toContain('was not merged')
+  expect(gave).not.toContain('also failed in')
+  expect(gave).not.toContain('Add one fix task now')
+  meanwhile.splice(0); leadQueue.splice(0)
+})
+
 test('T-721: a try that fails a test command keeps that command and the failing tests read from its output', async () => {
   const out = ['tests/a.test.ts:', '(pass) adds [0.10ms]', '(fail) board > saves the board [1.23ms]', '  error: expected 1, got 2', '(fail) merge keeps the branch', '', ' 1 pass', ' 2 fail'].join('\n')
   const failed = await tryEnds(answers('made the change'), { tests: { 'npm test': { exitCode: 1, stdout: out, stderr: '' } } })

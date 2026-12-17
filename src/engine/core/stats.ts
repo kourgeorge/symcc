@@ -475,14 +475,16 @@ export function failedTryFigures(tasks: Pick<SymccTask, 'id' | 'title' | 'runs'>
 
 /**
  * T-1587: what failed first in `task`'s last try (the first failing test's name, else the failing command), and which other
- * tasks (at most 3, newest first) failed a try on the same one since `sinceMs`, with when the oldest of them ended.
+ * tasks (at most 3, newest first) failed a try on the same named test since `sinceMs`, with when the oldest of them ended.
+ * T-1773: with no test name, `also` is always empty.
  */
 export function failedFirst(tasks: Pick<SymccTask, 'id' | 'title' | 'runs'>[], id: string, sinceMs: number): { what?: string; isTest: boolean; also: string[]; since?: string } {
   const mine = failedTryFigures(tasks.filter(t => t.id === id)).tries.at(-1)
   const what = mine?.test ?? mine?.command
   if (!what) return { isTest: false, also: [] }
-  const key = (x: StatsFailedTry) => x.test ?? x.command
-  const hits = failedTryFigures(tasks.filter(t => t.id !== id), sinceMs).tries.filter(x => key(x) === what && x.ended).reverse()
+  // T-1773: only the same named test is a shared break; a shared command (npm test) says nothing about the cause
+  if (!mine?.test) return { what, isTest: false, also: [] }
+  const hits = failedTryFigures(tasks.filter(t => t.id !== id), sinceMs).tries.filter(x => x.test === what && x.ended).reverse()
   const also: string[] = []
   for (const h of hits) if (!also.includes(h.id) && also.length < 3) also.push(h.id)
   const since = hits.filter(h => also.includes(h.id)).at(-1)?.ended
