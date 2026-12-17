@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PanelAction, PanelChecker, PanelLane, PanelNews, PanelTask, PanelView } from '../../protocol'
 import type { Focus, Say, Steps } from './App'
 import { ask, tell } from './bridge'
-import { ReportResultBadge } from './chat'
+import { WorkerReport } from './chat'
 import { Icon, Linked, Markdown, Size } from './parts'
 import { TaskSession, type SessionRequest } from './session'
 import { TaskDepChips } from './deps'
@@ -136,7 +136,6 @@ export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, 
         <Icon name={STATUS_ICON[task.status]} />
         <span className="id">{task.id}</span>
         <span className="title">{task.title}</span>
-        <ReportResultBadge result={task.reportResult} compact />
         {task.kind && <span className="tag">{task.kind}</span>}
         <span className="row-end">{task.word}</span>
       </button>
@@ -146,7 +145,7 @@ export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, 
             <TaskStageStepper task={task} lane={lane} />
           </DetailSection>
           {(task.done || task.note) && (
-            <DetailSection task={task} part="work" title={workTitle(task)} head={<ReportResultBadge result={task.reportResult} compact />}>
+            <DetailSection task={task} part="work" title={workTitle(task)}>
               {task.done && <Markdown text={task.done} onTask={onTask} />}
               {task.note && (
                 <p className="task-note">
@@ -159,7 +158,7 @@ export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, 
             <p className="facts">
               <span>role {task.role}</span>
               {task.attempts > 0 && <span>{task.attempts === 1 ? '1 try' : `${task.attempts} tries`}</span>}
-              <ReportResultBadge result={task.reportResult} />
+              <WorkerReport result={task.reportResult} task={task} />
             </p>
           </DetailSection>
           {!!task.size?.length && (
@@ -230,13 +229,12 @@ export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, 
 const workTitle = (t: PanelTask): string => (t.status === 'done' ? 'Done' : t.status === 'dropped' ? 'Dropped' : t.status === 'failed' ? 'Failed' : 'Work so far')
 
 /** One titled part of an open task: a real heading (screen readers can jump between them), a line above it, its content. */
-function DetailSection({ task, part, title, head, className, children }: { task: PanelTask; part: string; title: string; head?: ReactNode; className?: string; children: ReactNode }) {
+function DetailSection({ task, part, title, className, children }: { task: PanelTask; part: string; title: string; className?: string; children: ReactNode }) {
   const id = `${task.id}-${part}-head`
   return (
     <section className={`detail-section is-${part}${className ? ` ${className}` : ''}`} aria-labelledby={id}>
       <h4 className="part-head" id={id}>
         {title}
-        {head}
       </h4>
       {children}
     </section>

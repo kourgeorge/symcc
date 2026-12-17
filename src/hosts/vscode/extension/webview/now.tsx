@@ -3,7 +3,7 @@ import type { ChatItem, PanelAction, PanelActionId, PanelBranchRow, PanelBranche
 import { LEAD_AGENT } from '../../steps'
 import type { Focus, Lead, Say, Steps } from './App'
 import { ask } from './bridge'
-import { LeadChat, ReportResultBadge } from './chat'
+import { LeadChat, WorkerReport } from './chat'
 import { Icon, IdleNote, Linked, STATION_WORD, Size, ago, duration, tokensWord, useNow } from './parts'
 import { latestStep, openSession, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { DependenciesPanel } from './deps'
@@ -511,11 +511,10 @@ export function NeedItem({ need, task, first = false, focus, onSay, onTask, onOp
   }, [focus])
   return (
     <li ref={li} className={`need is-${need.kind}${open ? ' open' : ''}`}>
-      <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(o => !o)} title={need.reportResult ? `${need.title} (Worker reported: ${need.reportResult})` : need.title}>
+      <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(o => !o)} title={need.title}>
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />
         <Icon name={NEED_ICON[need.kind]} />
         <span className="title">{need.title}</span>
-        <ReportResultBadge result={need.reportResult} compact />
         <span className="row-end">
           {need.id}
           {need.sinceMs !== undefined && ` · ${ago(need.sinceMs, now)}`}
@@ -564,7 +563,7 @@ export function NeedBody({ need, task: of, onSay, onTask, onOpenSession }: { nee
           <span className="id">{need.id}</span>
         )}
         <span>{need.meta.replace(`${need.id} · `, '')}</span>
-        <ReportResultBadge result={need.reportResult} />
+        <WorkerReport result={need.reportResult} {...(of ? { task: of } : {})} />
         {of?.sessions[0] && (
           <button
             type="button"
@@ -666,11 +665,10 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
   return (
     <li className={`lane${done ? ' merged' : ''}${selected ? ' selected' : ''}`}>
       <div className="row-line">
-        <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${facts ? ` · ${facts}` : ''}${lane.reportResult ? ` · Worker reported: ${lane.reportResult}` : ''}`}>
+        <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${facts ? ` · ${facts}` : ''}`}>
           <Icon name={done ? 'git-merge' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
           <span className="id">{lane.id}</span>
           <span className="title">{lane.title}</span>
-          <ReportResultBadge result={lane.reportResult} compact />
           <span className="row-end">{what}</span>
         </button>
         {(pause || drop) && (

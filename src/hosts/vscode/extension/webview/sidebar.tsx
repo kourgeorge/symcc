@@ -3,7 +3,7 @@
 // and the panel's pages to go to. Every row opens the panel: a need at the Now page, where it is decided, a running
 // task on the Tasks tab.
 import type { BoardPage, PanelView } from '../../protocol'
-import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, ReportResultBadge, useNotice, useSymcc, type Say } from './App'
+import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, useNotice, useSymcc, type Say } from './App'
 import { LANE_ICON, NEED_ICON } from './now'
 import { tell } from './bridge'
 import { Icon, IdleNote, STATION_WORD, ago, useNow } from './parts'
@@ -76,14 +76,12 @@ export function Needs({ view }: { view: PanelView }) {
             const about = n.meta.replace(`${n.id} · `, '')
             return (
               <li key={n.id} className={`need is-${n.kind}`}>
-                <button type="button" className="row" title={`${n.title} · ${about}${n.reportResult ? ` · Worker reported: ${n.reportResult}` : ''}`} onClick={() => go('now', n.id)}>
+                <button type="button" className="row" title={`${n.title} · ${about}`} onClick={() => go('now', n.id)}>
                   <Icon name={NEED_ICON[n.kind]} />
                   <span className="id">{n.id}</span>
                   <span className="title">{n.title}</span>
-                  <ReportResultBadge result={n.reportResult} compact />
                   <span className="sr">
                     , {about}
-                    {n.reportResult ? `, worker reported ${n.reportResult}` : ''}
                   </span>
                   {n.sinceMs !== undefined && <span className="row-end">{ago(n.sinceMs, now)}</span>}
                 </button>
@@ -116,11 +114,10 @@ export function Running({ view }: { view: PanelView }) {
             const station = l.stations[l.at]!
             return (
               <li key={l.id} className="lane">
-                <button type="button" className="row" title={`${l.id} ${l.title} · ${STATION_WORD[station]}${l.reportResult ? ` · Worker reported: ${l.reportResult}` : ''}`} onClick={() => go('board', l.id)}>
+                <button type="button" className="row" title={`${l.id} ${l.title} · ${STATION_WORD[station]}`} onClick={() => go('board', l.id)}>
                   <Icon name={l.agent ? 'loading' : (LANE_ICON[station] ?? 'circle-large-outline')} />
                   <span className="id">{l.id}</span>
                   <span className="title">{l.title}</span>
-                  <ReportResultBadge result={l.reportResult} compact />
                   <span className="row-end">{STATION_WORD[station]}</span>
                 </button>
               </li>

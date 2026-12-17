@@ -215,6 +215,7 @@ export const bandHasState = (t: Pick<SymccTask, 'status' | 'runs'> & Pick<BoardT
 const STATE_NOTES = new Set(['worker on it', STEP_NOTE.testing, STEP_NOTE.merging, 'starting at the next turn', 'worker starting'])
 
 /** The note a doing row in the band shows as its tail: '' when its state already says it (see STATE_NOTES), else the note.
+ *  The VS Code/Cursor task page shows this note too (src/hosts/vscode/view.ts, T-1782), so no stale "worker on it" there.
  *  `driving` false (another session drives the board): a claim note ("starting at the next turn") becomes
  *  OTHER_SESSION_NOTE, as that task's worker starts in the driving session, not here (T-643). */
 export const bandNote = (t: Pick<SymccTask, 'status' | 'runs' | 'note'> & Pick<BoardTask, 'live' | 'kind'>, nowMs: number, since?: number | string, driving = true): string =>
