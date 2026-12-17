@@ -285,7 +285,9 @@ export type PanelTodayRange = 'today' | 'yesterday' | 'week' | 'all'
  */
 export type PanelTodayChart = { hours: number[]; days?: number; tips: string[]; busiest: string; current: boolean }
 /** The Today section for one range (core/live-today.ts liveTodayRows): the range's choice word, heading name and label/value rows ('gap' is a blank row; 'hours' carries its chart). */
-export type PanelToday = { range: PanelTodayRange; label: string; name: string; rows: { key: string; label: string; segs: PanelSeg[]; chart?: PanelTodayChart }[] }
+/** T-1786: one part of the Tokens row's stacked bar (core/live-today.ts TodayShare): who, their tokens and the share text ("63%"). */
+export type PanelTodayShare = { who: string; tokens: number; share: string }
+export type PanelToday = { range: PanelTodayRange; label: string; name: string; rows: { key: string; label: string; segs: PanelSeg[]; chart?: PanelTodayChart; bar?: PanelTodayShare[] }[] }
 
 /**
  * One note of organizational memory (src/engine/core/org-mem.ts OrgMemNote): `n` is its place in the file (1 = the oldest

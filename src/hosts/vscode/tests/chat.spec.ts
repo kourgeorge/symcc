@@ -19,6 +19,24 @@ type Renderable = VNode | string | number | boolean | null | undefined | Rendera
 
 const FRAGMENT = Symbol.for('symcc.test.fragment')
 
+/**
+ * Mounts Today's header range group (slot "decorations") on a fake element through its ref, then sends it a native
+ * click from the button labelled `label` and an Enter keydown; returns which events were stopped there.
+ */
+function pressRange(tree: Renderable, label: string): { stops: string[] } {
+  const group = findVNode(tree, v => v.props.slot === 'decorations' && v.props.className === 'today-ranges')!
+  const button = findVNode(group, v => v.type === 'button' && v.props.children === label)!
+  const listeners: Record<string, (e: unknown) => void> = {}
+  const el = { addEventListener: (type: string, fn: (e: unknown) => void) => void (listeners[type] = fn), removeEventListener: () => undefined }
+  const cleanup = (group.props.ref as (el: unknown) => (() => void) | undefined)(el)
+  const stops: string[] = []
+  const target = { closest: (sel: string) => (sel === 'button[data-range]' ? { getAttribute: (name: string) => (button.props as Record<string, unknown>)[name] } : null) }
+  listeners.click!({ target, stopPropagation: () => stops.push('click') })
+  listeners.keydown!({ key: 'Enter', target, stopPropagation: () => stops.push('keydown') })
+  cleanup?.()
+  return { stops }
+}
+
 function makeElement(type: unknown, props: Record<string, unknown> | null, key?: unknown): VNode {
   return { type, props: { ...(props ?? {}), ...(key === undefined ? {} : { key }) } }
 }
@@ -2550,8 +2568,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const first = draw(view().today)
     expect(findVNode(first, v => v.type === 'section')?.props.heading).toBe('Today')
     expect(findVNode(first, v => v.type === 'button' && v.props['aria-pressed'] === true)?.props.children).toBe('today')
-    const week = findVNode(first, v => v.type === 'button' && v.props.children === '7 days')
-    ;(week!.props.onClick as () => void)()
+    pressRange(first, '7 days')
     const after = draw(view().today)
     expect(findVNode(after, v => v.type === 'section')?.props.heading).toBe('Last 7 days')
     expect(renderToHtml(after)).toContain('✓ 7 merged')
@@ -2560,6 +2577,44 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     // the chosen range is gone from a later view: the first range shows
     const fallback = draw(view().today!.filter(t => t.range !== 'week'))
     expect(findVNode(fallback, v => v.type === 'section')?.props.heading).toBe('Today')
+  })
+
+  test("T-1785: Today's range choices sit on the section's header row (slot decorations, one line); a click switches the range and never folds the section", async () => {
+    await loadChat()
+    const { TodayView } = await import('../extension/webview/now')
+    const slots: unknown[] = []
+    const draw = (stacked = false) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return TodayView({ today: view().today, stacked })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const first = draw()
+    const html = renderToHtml(first)
+    const header = findVNode(first, v => v.props.slot === 'decorations')
+    expect(header?.props.className).toBe('today-ranges')
+    const inHeader = renderToHtml(header!)
+    for (const label of ['today', 'yesterday', '7 days', 'all']) expect(inHeader).toContain(`>${label}</button>`)
+    expect(inHeader.match(/· /g)?.length).toBe(3)
+    // only the header has the choices: no second row of them in the body
+    expect(html.match(/>yesterday<\/button>/g)?.length).toBe(1)
+    // a click or key in the header slot is stopped before it reaches the header's fold toggle (native listeners: the
+    // collapsible stops native clicks on its slot, so a React onClick there would never run)
+    expect(findVNode(header!, v => v.type === 'button' && typeof v.props.onClick === 'function')).toBeUndefined()
+    const { stops } = pressRange(first, '7 days')
+    expect(stops).toEqual(['click', 'keydown'])
+    const after = draw()
+    const section = findVNode(after, v => v.type === 'section')
+    expect(section?.props.heading).toBe('Last 7 days')
+    expect(section?.props.open).toBe(true)
+    expect(findVNode(after, v => v.type === 'button' && v.props['aria-pressed'] === true)?.props.children).toBe('7 days')
+    // stacked (folded) mode: the section starts folded and the choices still show on its header
+    const folded = draw(true)
+    expect(findVNode(folded, v => v.type === 'section')?.props.open).toBe(false)
+    expect(renderToHtml(findVNode(folded, v => v.props.slot === 'decorations')!)).toContain('>all</button>')
   })
 
   test('T-1769: the Hours row is a 24-bar chart: heights to the busiest hour, the hours to come empty, a tooltip per hour, ticks and the busiest line', async () => {
@@ -2589,6 +2644,37 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     for (const t of ['00', '06', '12', '18', '24']) expect(html).toContain(`<span>${t}</span>`)
     // the text sparkline is gone from the panel
     expect(html).not.toContain('▕')
+  })
+
+  test('T-1786: the Tokens row draws a stacked bar, one part per who as wide as its share, in its color, with the text shares kept', async () => {
+    await loadChat()
+    const { TodayView } = await import('../extension/webview/now')
+    const bar = [
+      { who: 'workers', tokens: 63_000_000, share: '63%' },
+      { who: 'checkers', tokens: 20_000_000, share: '20%' },
+      { who: 'scouts', tokens: 17_000_000, share: '17%' },
+    ]
+    const segs = [{ text: '100M', tone: 'text' }, { text: ' · ', tone: 'dim' }, { text: 'workers 63%', tone: 'workers' }, { text: ' · ', tone: 'dim' }, { text: 'checkers 20%', tone: 'checkers' }, { text: ' · ', tone: 'dim' }, { text: 'scouts 17%', tone: 'scouts' }]
+    const today: PanelView['today'] = [{ range: 'today', label: 'today', name: 'Today', rows: [{ key: 'tokens', label: 'Tokens', segs, bar }] }]
+    const tree = TodayView({ today })
+    const parts: VNode[] = []
+    const walk = (n: Renderable) => {
+      if (Array.isArray(n)) return n.forEach(walk)
+      if (n == null || typeof n !== 'object') return
+      if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props))
+      if (n.props['data-who'] !== undefined) parts.push(n)
+      if (n.type === 'span' && typeof n.props.children === 'string') spans.push(n)
+      walk(n.props.children as Renderable)
+    }
+    const spans: VNode[] = []
+    walk(tree)
+    expect(parts.map(p => [p.props['data-who'], p.props['data-pct'], p.props.title])).toEqual([['workers', 63, 'workers 63%'], ['checkers', 20, 'checkers 20%'], ['scouts', 17, 'scouts 17%']])
+    expect(parts.map(p => (p.props.style as { width: string }).width)).toEqual(['63%', '20%', '17%'])
+    const colors = parts.map(p => (p.props.style as { background: string }).background)
+    expect(new Set(colors).size).toBe(3)
+    // the text shares stay, each in the same color as its part of the bar
+    const textColor = (t: string) => (spans.find(s => s.props.children === t)?.props.style as { color?: string } | undefined)?.color
+    expect(['workers 63%', 'checkers 20%', 'scouts 17%'].map(textColor)).toEqual(colors)
   })
 })
 
@@ -3290,3 +3376,105 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
   })
 })
 
+
+describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group", () => {
+  const mkTask = (id: string, title = `Task ${id}`): PanelTask => ({ id, title, status: 'done', word: 'done', kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
+  const today = [mkTask('T-1')]
+  const yesterday = [mkTask('T-2'), mkTask('T-3')]
+  const older = [mkTask('T-4', 'Older fix')]
+  const view = {
+    on: true,
+    project: 'demo',
+    branch: 'main',
+    dir: '.symcc',
+    mode: 'review',
+    modes: [],
+    maxParallel: 3,
+    nowMs: Date.now(),
+    counts: { needs: 0, running: 0, next: 0, doneToday: 1, backlog: 0 },
+    idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+    upNext: { tasks: [], more: 0 },
+    needs: [],
+    lanes: [],
+    next: [],
+    tasks: [mkTask('T-9', 'Running one'), ...today, ...yesterday, ...older].map(t => (t.id === 'T-9' ? { ...t, status: 'doing' as const, word: 'doing' } : t)),
+    doneToday: today,
+    doneDays: [
+      { day: '2026-12-16', label: 'Yesterday', tasks: yesterday },
+      { day: '2026-12-15', label: 'Tue 15 Dec', tasks: older },
+    ],
+    news: [],
+    scouts: [],
+    orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
+  } as unknown as PanelView
+
+  type Group = { heading: string; open: boolean; className: string; badge: string; rows: string[]; groups: Group[] }
+  /** The folding groups the Board draws, nested as drawn: each with its heading, open state, badge and own task rows. */
+  const groupsOf = (node: Renderable): Group[] => {
+    const out: Group[] = []
+    const walk = (n: Renderable, into: Group[], at: Group | null) => {
+      if (n == null || typeof n !== 'object') return
+      if (Array.isArray(n)) return n.forEach(c => walk(c, into, at))
+      if (!('type' in n)) return
+      if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props), into, at)
+      const cls = String(n.props.className ?? '')
+      if (n.type === 'section' && /\bview\b/.test(cls)) {
+        const g: Group = { heading: String(n.props.heading), open: !!n.props.open, className: cls, badge: '', rows: [], groups: [] }
+        into.push(g)
+        return walk(n.props.children as Renderable, g.groups, g)
+      }
+      if (at && n.props.slot === 'decorations') at.badge = renderToHtml(n.props.children as Renderable)
+      if (at && n.type === 'li' && /\btask\b/.test(cls)) {
+        at.rows.push(String(renderToHtml(n).match(/<span class="id">([^<]+)<\/span>/)?.[1]))
+        return
+      }
+      walk(n.props.children as Renderable, into, at)
+    }
+    walk(node, out, null)
+    return out
+  }
+  const draw = async (filter: string, focus: { id: string; seq?: number } | null) => {
+    const { pages } = await loadViews()
+    hookSlots = [filter]
+    hookIndex = 0
+    try {
+      return groupsOf(pages.Board({ view, steps: {}, focus, onSay: () => undefined, onTask: () => undefined }))
+    } finally {
+      hookSlots = null
+    }
+  }
+
+  test('one folded Done group counts every done task and holds the older days, newest first, folded', async () => {
+    const groups = await draw('', null)
+    expect(groups.map(g => g.heading)).toEqual(['Running', 'Done'])
+    expect(groups.some(g => /^Done /.test(g.heading))).toBe(false)
+    const done = groups.find(g => g.heading === 'Done')!
+    expect(done.open).toBe(false)
+    expect(done.badge).toBe('4')
+    expect(done.rows).toEqual(['T-1'])
+    expect(done.groups.map(d => [d.heading, d.badge, d.open, d.rows])).toEqual([
+      ['Yesterday', '2', false, ['T-2', 'T-3']],
+      ['Tue 15 Dec', '1', false, ['T-4']],
+    ])
+    expect(done.groups.every(d => d.className.includes('is-done-day'))).toBe(true)
+  })
+
+  test("a filter matching an older task opens Done and that day's section", async () => {
+    const groups = await draw('older fix', null)
+    expect(groups.map(g => g.heading)).toEqual(['Done'])
+    const done = groups[0]!
+    expect(done.open).toBe(true)
+    expect(done.badge).toBe('1')
+    expect(done.rows).toEqual([])
+    expect(done.groups.map(d => [d.heading, d.open, d.rows])).toEqual([['Tue 15 Dec', true, ['T-4']]])
+  })
+
+  test("focusing an older task opens Done and that day's section only", async () => {
+    const done = (await draw('', { id: 'T-2', seq: 1 })).find(g => g.heading === 'Done')!
+    expect(done.open).toBe(true)
+    expect(done.groups.map(d => [d.heading, d.open])).toEqual([
+      ['Yesterday', true],
+      ['Tue 15 Dec', false],
+    ])
+  })
+})

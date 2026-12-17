@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { ChatItem, PanelAction, PanelActionId, PanelBranchRow, PanelBranches, PanelLane, PanelNeed, PanelSeg, PanelStep, PanelTask, PanelToday, PanelTodayChart, PanelTodayRange, PanelView } from '../../protocol'
+import type { ChatItem, PanelAction, PanelActionId, PanelBranchRow, PanelBranches, PanelLane, PanelNeed, PanelSeg, PanelStep, PanelTask, PanelToday, PanelTodayChart, PanelTodayRange, PanelTodayShare, PanelView } from '../../protocol'
 import { LEAD_AGENT } from '../../steps'
 import type { Focus, Lead, Say, Steps } from './App'
 import { ask } from './bridge'
@@ -214,7 +214,10 @@ export function UpNextList({ view, selectedTask, onTask }: { view: PanelView; se
 }
 
 /** The colour of each Live tone the work pane marks (src/engine/core/live-seg.ts LiveTone); the rest keep the text's. */
-const TONE_COLOR: Partial<Record<string, string>> = { passed: 'var(--good)', failed: 'var(--bad)', warning: 'var(--warn)', paused: 'var(--warn)', dim: 'var(--dim)', future: 'var(--dim)', wait: 'var(--dim)', run: 'var(--run)', now: 'var(--run)', current: 'var(--ask)', bar: 'var(--ask)' }
+/** T-1786: who spent the tokens, in the Tokens row's text and its stacked bar (Claude Code's LIVE_TONE hues). */
+const WHO_COLOR: Record<string, string> = { lead: 'var(--good)', workers: 'var(--vscode-charts-blue, #3794ff)', checkers: 'var(--vscode-charts-purple, #b180d7)', scouts: 'var(--vscode-charts-yellow, #cca700)' }
+
+const TONE_COLOR: Partial<Record<string, string>> = { passed: 'var(--good)', failed: 'var(--bad)', warning: 'var(--warn)', paused: 'var(--warn)', dim: 'var(--dim)', future: 'var(--dim)', wait: 'var(--dim)', run: 'var(--run)', now: 'var(--run)', current: 'var(--ask)', bar: 'var(--ask)', ...WHO_COLOR }
 
 /** Live pieces in their tones; a task id is an `id` span, like the rows'. */
 export function Segs({ segs }: { segs: readonly PanelSeg[] }) {
@@ -299,6 +302,24 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
   )
 }
 
+/**
+ * T-1786: the Tokens row's stacked bar: one part per who (lead, workers, checkers, scouts), as wide as its share of the
+ * tokens, in the who's color, its share on hover. Drawn above the row's text, which keeps the shares in words.
+ */
+export function ShareBar({ bar }: { bar: readonly PanelTodayShare[] }) {
+  const all = bar.reduce((s, x) => s + x.tokens, 0)
+  if (!(all > 0)) return null
+  const parts = bar.filter(x => x.tokens > 0)
+  return (
+    <div className="today-share" role="img" aria-label={parts.map(x => `${x.who} ${x.share}`).join(', ')} style={{ display: 'flex', height: 6, maxWidth: 360, margin: '4px 0 2px', borderRadius: 2, overflow: 'hidden' }}>
+      {parts.map(x => {
+        const pct = Math.round((x.tokens / all) * 1000) / 10
+        return <div key={x.who} data-who={x.who} data-pct={pct} title={`${x.who} ${x.share}`} style={{ width: `${pct}%`, flex: 'none', background: WHO_COLOR[x.who] ?? 'var(--dim)' }} />
+      })}
+    </div>
+  )
+}
+
 /** T-1769: the tick labels under the Hours chart. */
 const HOUR_TICKS = ['00', '06', '12', '18', '24']
 
@@ -352,22 +373,47 @@ export function HoursChart({ chart }: { chart: PanelTodayChart }) {
  * Claude Code's Today section (core's liveTodayRows) with its range choices (today · yesterday · 7 days · all): the
  * results, the tokens and who spent them, agent time and cost, per task (first try, tries), the hours and the past days.
  */
+/**
+ * Native listeners for the range choices on a Collapsible's header (slot "decorations"). vscode-collapsible stops every
+ * native click on that slot, so React's onClick (handled at the root) never sees it, and Enter on the header folds the
+ * section. So: a native click picks the range of the button it hit; click and keydown stop here, before the header.
+ */
+export function rangeHeaderRef(pick: (range: PanelTodayRange) => void) {
+  return (el: HTMLElement | null) => {
+    if (!el) return
+    const click = (e: Event) => {
+      e.stopPropagation()
+      const button = (e.target as Element | null)?.closest?.('button[data-range]')
+      const range = button?.getAttribute('data-range')
+      if (range) pick(range as PanelTodayRange)
+    }
+    const key = (e: Event) => e.stopPropagation()
+    el.addEventListener('click', click)
+    el.addEventListener('keydown', key)
+    return () => {
+      el.removeEventListener('click', click)
+      el.removeEventListener('keydown', key)
+    }
+  }
+}
+
 export function TodayView({ today, stacked = false }: { today?: readonly PanelToday[]; stacked?: boolean }) {
   const [range, setRange] = useState<PanelTodayRange>('today')
   if (!today?.length) return null
   const shown = today.find(x => x.range === range) ?? today[0]!
   return (
     <Collapsible heading={shown.name} open={!stacked} className="view is-today">
-      <div className="today-ranges" role="group" aria-label="Range" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '2px 12px 4px 16px', fontSize: 12 }}>
+      {/* on the header row, right-aligned (shown folded too); a click or key here must not fold the section (rangeHeaderRef) */}
+      <span slot="decorations" className="today-ranges" role="group" aria-label="Range" ref={rangeHeaderRef(setRange)}>
         {today.map((x, i) => (
           <span key={x.range}>
             {i ? <span className="dim">· </span> : null}
-            <button type="button" className="link" aria-pressed={x.range === shown.range} style={x.range === shown.range ? { fontWeight: 600 } : undefined} onClick={() => setRange(x.range)}>
+            <button type="button" className="link" data-range={x.range} aria-pressed={x.range === shown.range} style={x.range === shown.range ? { fontWeight: 600 } : undefined}>
               {x.label}
             </button>
           </span>
         ))}
-      </div>
+      </span>
       <dl className="today-rows" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 8, rowGap: 2, margin: 0, padding: '0 12px 8px 16px', fontSize: 12 }}>
         {shown.rows.map(r =>
           r.key === 'gap' ? (
@@ -376,7 +422,14 @@ export function TodayView({ today, stacked = false }: { today?: readonly PanelTo
             <div key={r.key} data-today-row={r.key} style={{ display: 'contents' }}>
               <dt className="dim">{r.label}</dt>
               <dd style={{ margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
-                {r.key === 'hours' && r.chart ? <HoursChart chart={r.chart} /> : <Segs segs={r.segs} />}
+                {r.key === 'hours' && r.chart ? (
+                  <HoursChart chart={r.chart} />
+                ) : (
+                  <>
+                    {r.bar?.length ? <ShareBar bar={r.bar} /> : null}
+                    <Segs segs={r.segs} />
+                  </>
+                )}
               </dd>
             </div>
           ),

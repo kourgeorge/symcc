@@ -311,7 +311,7 @@ function panelBranches(view: Parameters<typeof liveBranchBlocks>[0], nowMs: numb
 /** Claude Code's Today section (core's liveTodayRows) for each of its ranges, so the client switches without asking. */
 function panelToday(view: Parameters<typeof liveTodayRows>[0], nowMs: number): PanelToday[] {
   const offset = localOffset(nowMs)
-  return TODAY_RANGES.map(r => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map(x => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...(x.chart ? { chart: x.chart } : {}) })) }))
+  return TODAY_RANGES.map(r => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map(x => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...(x.chart ? { chart: x.chart } : {}), ...(x.bar ? { bar: x.bar } : {}) })) }))
 }
 
 /** Another window drives the board and this one is on: the board's notice and its Drive here button; none while this

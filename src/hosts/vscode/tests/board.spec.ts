@@ -127,6 +127,15 @@ test("T-1753: panelView gives the Now pane Claude Code's Branches and its Today 
   expect(bare.today?.length).toBe(4)
 })
 
+test("T-1786: panelView passes the Tokens row's who shares on to the panel for its stacked bar", () => {
+  const nowMs = todayAt(12)
+  const tasks = [{ id: 'T-1', title: 'One', status: 'done', created_at: new Date(nowMs - 7_200_000).toISOString(), updated_at: new Date(nowMs - 600_000).toISOString(), files: [], runs: [{ started: new Date(nowMs - 3_600_000).toISOString(), ended: new Date(nowMs - 1_800_000).toISOString(), agents: [{ kind: 'worker', started: new Date(nowMs - 3_600_000).toISOString(), ended: new Date(nowMs - 2_400_000).toISOString(), tokens: { input: 750_000 } }, { kind: 'checker', started: new Date(nowMs - 2_400_000).toISOString(), ended: new Date(nowMs - 1_800_000).toISOString(), tokens: { input: 250_000 } }] }], timeline: [] }]
+  const v = panelView({ ...emptyBoard(), tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  const bar = v.today![0]!.rows.find(r => r.key === 'tokens')!.bar
+  expect(bar?.map(x => [x.who, x.tokens, x.share])).toEqual([['workers', 750_000, '75%'], ['checkers', 250_000, '25%']])
+  expect(v.today![0]!.rows.filter(r => r.key !== 'tokens').every(r => r.bar === undefined)).toBe(true)
+})
+
 test('panelView keeps every dropped task newest-finished first and leaves other groups unchanged', () => {
   const today = new Date()
   today.setHours(12, 0, 0, 0)

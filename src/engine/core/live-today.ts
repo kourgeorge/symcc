@@ -504,7 +504,9 @@ export function todayHeading(range: TodayRange, width: number): TodayHeadSeg[] {
 }
 
 /** T-973: one label/value row of a section (VS Code's Live tab): its key, its label ("Tokens") and its value in parts. */
-export type LiveRow = { key: string; label: string; segs: LiveSeg[]; chart?: TodayChart }
+export type LiveRow = { key: string; label: string; segs: LiveSeg[]; chart?: TodayChart; bar?: TodayShare[] }
+/** T-1786: one part of the Tokens row's stacked bar (VS Code's panel): who spent the tokens, how many, and the share text ("63%"). */
+export type TodayShare = { who: TodayWho; tokens: number; share: string }
 /**
  * T-1769: the Hours row's figures for a real bar chart (VS Code's panel): the tokens per hour from 00 (today: up to the
  * current hour, the hours to come are missing), the days they add up (7 days, all), each hour's hover text
@@ -534,6 +536,7 @@ export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team' | 'archiv
     key: 'tokens',
     label: TODAY_ROW.tokens,
     segs: [{ text: fmtTokens(tokens), tone: 'text' }, ...more.who.flatMap((x, i): LiveSeg[] => [dot, { text: `${x.who} ${sh[i]}`, tone: x.who }]), ...(more.teamKnown ? [] : [{ text: TRIES_ONLY, tone: 'dim' as const }])],
+    ...(more.who.length ? { bar: more.who.map((x, i) => ({ who: x.who, tokens: x.tokens, share: sh[i]! })) } : {}),
   })
   rows.push({ key: 'time', label: TODAY_ROW.time, segs: [{ text: fmtDuration(more.workMs), tone: 'text' }, ...(more.usd !== undefined ? [dot, { text: todayCostText(more.usd, !more.past), tone: 'dim' as const }] : [])] })
   const per = more.perTask
