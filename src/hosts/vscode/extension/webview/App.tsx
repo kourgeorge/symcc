@@ -8,8 +8,6 @@ import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, Model
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
 import { ask, getDraft, getSelectedTask, getTimelineOpen, onMessage, setDraft, setSelectedTask, setTimelineOpen, tell } from './bridge'
-import { ReportResultBadge } from './chat'
-export { ReportResultBadge }
 import { useDismiss } from './use-dismiss'
 import { GuidePage } from './guide'
 import { LOGO_PLAY_MS, logoClicks } from './logo'

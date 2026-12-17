@@ -398,18 +398,25 @@ const NEWS: Record<string, { icon: string; word: string }> = {
 
 const REPORT_RESULT_ICON: Record<PanelReportResult, string> = { done: 'pass', partial: 'warning', blocked: 'error' }
 
+/** The words of a worker's report (its report_result) on a task page: "Worker's report: done (its part; the task now: test)". */
+export function workerReportText(result: PanelReportResult, task?: { status: string; word: string }): string {
+  const head = `Worker's report: ${result}`
+  return task && task.status !== 'done' ? `${head} (its part; the task now: ${task.word})` : head
+}
+
 /**
- * Compact, theme-native badge for a worker's informational report_result (`done` / `partial` / `blocked`).
- * It is what the worker said, never the task's status: the label always names it as a report
- * ("reported done" in a row, "Worker reported: done" in full), so a running task never looks done.
+ * A worker's informational report_result (`done` / `partial` / `blocked`) in one plain place on the task page (its
+ * Details, and the body of a Now need): what the worker said of its own part, never the task's state, so it is worded
+ * as a report and names where the task is now. Rows, headings and news lines never show it: only a task that is done
+ * says "done" there (T-1782). "partial" and "blocked" keep the warning and error tone.
  */
-export function ReportResultBadge({ result, compact = false }: { result?: PanelReportResult; compact?: boolean }) {
+export function WorkerReport({ result, task }: { result?: PanelReportResult; task?: { status: string; word: string } }) {
   if (!result) return null
-  const title = `Worker reported: ${result}`
+  const text = workerReportText(result, task)
   return (
-    <span className={`result-pill result-${result}${compact ? ' compact' : ''}`} title={title} aria-label={title} data-report-result={result}>
+    <span className={`result-pill result-${result}`} data-report-result={result}>
       <Icon name={REPORT_RESULT_ICON[result]} />
-      <span className="result-pill-label">{compact ? `reported ${result}` : title}</span>
+      <span className="result-pill-label">{text}</span>
     </span>
   )
 }
@@ -425,7 +432,6 @@ export function NewsLine({ n, lane }: { n: PanelNews; lane?: PanelLane }) {
       </button>
       <span className="news-title">{n.title}</span>
       <span className="news-word">{k.word}</span>
-      <ReportResultBadge result={n.reportResult} compact />
       {n.why && n.tone === 'bad' && (
         <span className="news-more" title={n.why}>
           {n.why}
