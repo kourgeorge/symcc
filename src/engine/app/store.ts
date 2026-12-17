@@ -42,6 +42,44 @@ export function cantRun(host: Host, e: unknown) {
 /** Counts this copy of the plugin's temp files, so each save gets its own (see tmpName). */
 let tmpCount = 0
 
+type RunLike = { exitCode: number; stdout: string; stderr: string }
+
+/** A host fs call's error as a failed run (exit 1, its message as stderr), so callers keep today's paths and messages. */
+const asRun = (p: Promise<void>): Promise<RunLike> =>
+  p.then(() => ({ exitCode: 0, stdout: '', stderr: '' }), (e: Error) => ({ exitCode: 1, stdout: '', stderr: String(e?.message ?? e) }))
+
+/** T-1781: hard-links `from` as `to` (failing when `to` exists): host.fs.link when the host has it, else `ln`. */
+export function linkFile(host: Host, from: string, to: string): Promise<RunLike> {
+  return host.fs.link ? asRun(host.fs.link(from, to)) : host.run(['ln', from, to])
+}
+
+/** Errors a rename gets on Windows while another program has the file open; they pass in a moment. */
+const BUSY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY'])
+
+/**
+ * T-1781: renames `from` over `to`: host.fs.rename when the host has it, else `mv -f`. A rename refused as busy
+ * (Windows: the file is open elsewhere) is tried again a few times, then left to mv, so it never fails where mv works.
+ */
+export async function renameFile(host: Host, from: string, to: string): Promise<RunLike> {
+  if (!host.fs.rename) return host.run(['mv', '-f', from, to])
+  for (let i = 0; ; i++) {
+    try {
+      await host.fs.rename(from, to)
+      return { exitCode: 0, stdout: '', stderr: '' }
+    } catch (e) {
+      if (!BUSY_CODES.has(String((e as { code?: unknown })?.code))) return { exitCode: 1, stdout: '', stderr: String((e as Error)?.message ?? e) }
+      if (i >= 3) return host.run(['mv', '-f', from, to])
+      await host.clock.sleep(20 * (i + 1))
+    }
+  }
+}
+
+/** T-1781: deletes `file` (no error when missing): host.fs.remove when the host has it, else `rm -f`. A failed remove is ignored, as rm's exit code is. */
+export async function removeFile(host: Host, file: string): Promise<void> {
+  if (host.fs.remove) await host.fs.remove(file).catch(() => undefined)
+  else await host.run(['rm', '-f', file])
+}
+
 /** A new temp file name for one save of `file` (never the same twice, in this session or another). */
 export const tmpFor = (file: string) => tmpName(file, S.me || 'unknown', `${++tmpCount}-${Math.random().toString(36).slice(2, 8)}`)
 
@@ -64,20 +102,20 @@ export async function safeWrite(host: Host, file: string, text: string, what: st
       defer.final = { tmp, file, what, done: false }
       return
     }
-    // host.fs has no rename; mv within one folder is an atomic rename
-    r = await host.run(['mv', '-f', tmp, file]).catch(e => {
+    // an atomic rename within one folder (T-1781: host.fs.rename, else mv)
+    r = await renameFile(host, tmp, file).catch(e => {
       cantRun(host, e)
       throw e
     })
   } catch (e) {
-    await host.run(['rm', '-f', tmp]).catch(() => undefined)
+    await removeFile(host, tmp).catch(() => undefined)
     throw e
   }
   if (r.exitCode === 0) {
     saveProblem.reason = ''
     return
   }
-  await host.run(['rm', '-f', tmp]).catch(() => undefined)
+  await removeFile(host, tmp).catch(() => undefined)
   throw new Error(`couldn't save ${what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`)
 }
 
@@ -427,15 +465,15 @@ export async function takeLock(host: Host): Promise<string> {
     const until = Date.now() + 5_000
     let noLock = 0
     for (;;) {
-      // T-1463: plain ln, then rm of the temp file (no `sh -c`: it is slower than two plain processes)
-      const ln = await host.run(['ln', tmp, lock]).catch(e => {
+      // T-1463: plain ln, then rm of the temp file (no `sh -c`: it is slower than two plain processes); T-1781: host.fs.link when there
+      const ln = await linkFile(host, tmp, lock).catch(e => {
         cantRun(host, e)
         throw e
       })
       if (ln.exitCode === 0) {
         saveProblem.reason = ''
         linked = true
-        await host.run(['rm', '-f', tmp]).catch(() => undefined)
+        await removeFile(host, tmp).catch(() => undefined)
         return mine
       }
       const held = await host.fs.read(lock).catch(() => null)
@@ -459,7 +497,7 @@ export async function takeLock(host: Host): Promise<string> {
       await host.clock.sleep(100)
     }
   } finally {
-    if (!linked) await host.run(['rm', '-f', tmp]).catch(() => undefined)
+    if (!linked) await removeFile(host, tmp).catch(() => undefined)
   }
 }
 
@@ -488,7 +526,7 @@ export async function dropLock(host: Host, mine: string) {
 
 /** Removes lock file `file` only while it still holds `text` (ours, or the stale one just read). Never throws. */
 export async function dropIfSame(host: Host, file: string, text: string) {
-  if ((await host.fs.read(file).catch(() => null)) === text) await host.run(['rm', '-f', file]).catch(() => undefined)
+  if ((await host.fs.read(file).catch(() => null)) === text) await removeFile(host, file).catch(() => undefined)
 }
 
 /** The parts folders known to exist this session (a failed write forgets it, see safeWriteIn). */
@@ -569,7 +607,7 @@ export async function saveBoard(host: Host, b: Board, defer?: Deferred) {
   for (const file of [...partsSeen.keys()]) {
     if (want.has(file) || !file.startsWith(partsDir)) continue
     partsSeen.delete(file)
-    await host.run(['rm', '-f', file]).catch(() => undefined)
+    await removeFile(host, file).catch(() => undefined)
   }
   // a deferred rename notes the board's mtime and stamp once it is done (commitFinal)
   if (defer?.final) return
@@ -687,20 +725,19 @@ async function commitFinal(host: Host, mine: string, fin: NonNullable<Deferred['
   fin.done = true
   const lock = path(S.N.lockFile)
   const ours = (await host.fs.read(lock).catch(() => null)) === mine
-  const cmd = ['mv', '-f', fin.tmp, fin.file]
   let r: { exitCode: number; stdout: string; stderr: string }
   try {
-    r = await host.run(cmd)
+    r = await renameFile(host, fin.tmp, fin.file)
   } catch (e) {
-    await host.run(['rm', '-f', fin.tmp]).catch(() => undefined)
+    await removeFile(host, fin.tmp).catch(() => undefined)
     throw e
   }
   if (r.exitCode !== 0) {
-    await host.run(['rm', '-f', fin.tmp]).catch(() => undefined)
+    await removeFile(host, fin.tmp).catch(() => undefined)
     throw new Error(`couldn't save ${fin.what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`)
   }
   // T-1463: the rename is done; now let the lock go (only when it is still ours)
-  if (ours && (await host.fs.read(lock).catch(() => null)) === mine) await host.run(['rm', '-f', lock]).catch(() => undefined)
+  if (ours && (await host.fs.read(lock).catch(() => null)) === mine) await removeFile(host, lock).catch(() => undefined)
   await noteMtime(host, true)
   currentStamp = await boardStamp(host)
 }
@@ -714,7 +751,7 @@ export function locked<T>(host: Host, fn: () => Promise<T>, defer?: Deferred): P
       if (defer?.final) await commitFinal(host, mine, defer.final)
       return v
     } catch (e) {
-      if (defer?.final && !defer.final.done) await host.run(['rm', '-f', defer.final.tmp]).catch(() => undefined)
+      if (defer?.final && !defer.final.done) await removeFile(host, defer.final.tmp).catch(() => undefined)
       throw e
     } finally {
       await dropLock(host, mine)

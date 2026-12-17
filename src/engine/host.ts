@@ -332,6 +332,14 @@ export interface Host {
     exists: (path: string) => Promise<boolean>
     list: (path: string) => Promise<HostFileEntry[]>
     stat: (path: string, options?: { resolve: boolean }) => Promise<HostFileStat>
+    /**
+     * T-1781: optional, for a host with node:fs (Node, VS Code/Cursor, OpenCode); without them symcc runs ln, mv and
+     * rm (see app/store.ts linkFile, renameFile, removeFile). link: a hard link `to` of `from`, rejecting (code
+     * EEXIST) when `to` exists. rename: `from` over `to`. remove: deletes the file, no error when it is missing.
+     */
+    link?: (from: string, to: string) => Promise<void>
+    rename?: (from: string, to: string) => Promise<void>
+    remove?: (path: string) => Promise<void>
   }
   /**
    * Only a host that can see processes (T-659): `self` is the process symcc runs in (its pid and when it started, ms

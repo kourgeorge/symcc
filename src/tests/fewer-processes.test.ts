@@ -3,7 +3,7 @@
 import { expect } from 'claude-code/testing'
 import { S } from '../engine/app/state'
 import { takeLock, dropLock, change, safeWrite } from '../engine/app/store'
-import { addTask, emptyBoard, lockText } from '../engine/board'
+import { addTask, emptyBoard, lockText, LOCK_STALE_MS } from '../engine/board'
 import { currentBranch, homeBranch } from '../engine/app/git'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
@@ -202,4 +202,143 @@ test('T-1457: a failed mv in safeWrite reports its stderr', async () => {
   host.run = async argv => (argv[0] === 'mv' ? done({ exitCode: 1, stderr: 'mv: cannot move: Permission denied' }) : run(argv))
   const msg = await safeWrite(host, `${ROOT}/.symcc/x.json`, '{}', 'x').catch((e: Error) => e.message)
   expect(msg).toContain('Permission denied')
+})
+
+// T-1781: a host with fs.link, rename and remove (node:fs) starts no ln, mv or rm; without them the same steps run as processes
+type Mode = 'run' | 'fs'
+const MODES: Mode[] = ['run', 'fs']
+
+const fsError = (code: string, message: string) => Object.assign(new Error(`${code}: ${message}`), { code })
+
+/** A board world for `mode`: `lnFails` link tries fail as "exists", `mvFails` makes every rename fail with that code (ENOSPC: disk full). */
+function modeWorld(mode: Mode, o: { lnFails?: number; mvFails?: string } = {}) {
+  let left = o.lnFails ?? 0
+  const files = new Map<string, string>()
+  const calls: string[][] = []
+  const lock = `${ROOT}/${S.N.lockFile}`
+  const board = `${ROOT}/${S.N.boardFile}`
+  files.set(board, JSON.stringify(emptyBoard()))
+  const fs = memoryFs(files)
+  const link = (from: string, to: string) => {
+    if (left-- > 0 || files.has(to)) return false
+    files.set(to, files.get(from)!)
+    return true
+  }
+  if (mode === 'fs') {
+    fs.link = async (from, to) => {
+      calls.push(['fs.link', from, to])
+      if (!link(from, to)) throw fsError('EEXIST', `file already exists, link '${from}' -> '${to}'`)
+    }
+    fs.rename = async (from, to) => {
+      calls.push(['fs.rename', from, to])
+      if (o.mvFails) throw fsError(o.mvFails, o.mvFails === 'ENOSPC' ? 'disk full' : 'operation not permitted')
+      files.set(to, files.get(from)!)
+      files.delete(from)
+    }
+    fs.remove = async p => {
+      calls.push(['fs.remove', p])
+      files.delete(p)
+    }
+  }
+  const { host } = fakeHost({ fs, session: { id: async () => 'a', repo: async () => ({ root: ROOT }), root: async () => ROOT } })
+  host.run = async argv => {
+    calls.push([...argv])
+    if (argv[0] === 'ln') return link(argv[1]!, argv[2]!) ? done() : done({ exitCode: 1, stderr: 'File exists' })
+    if (argv[0] === 'mv') {
+      if (o.mvFails === 'ENOSPC') return done({ exitCode: 1, stderr: 'disk full' })
+      files.set(argv[3]!, files.get(argv[2]!)!)
+      files.delete(argv[2]!)
+    }
+    if (argv[0] === 'rm') for (const a of argv.slice(2)) files.delete(a)
+    return done()
+  }
+  const steps = () => calls.filter(c => c[0] !== 'git').map(c => c[0]!)
+  return { host, files, calls, steps, lock, board }
+}
+
+test('T-1781: with fs.link, rename and remove one change runs no ln, mv or rm and leaves no lock or temp file', async () => {
+  S.root = ROOT
+  const { host, files, calls, steps, lock, board } = modeWorld('fs')
+  await change(host, b => ({ ...b, name: 'one' }))
+  calls.length = 0
+  await change(host, b => ({ ...b, name: 'two' }))
+  expect(calls.some(c => ['ln', 'mv', 'rm', 'sh'].includes(c[0]!))).toBe(false)
+  expect(steps()).toEqual(['fs.link', 'fs.remove', 'fs.rename', 'fs.remove'])
+  expect(calls[3]![1]).toBe(lock)
+  expect([...files.keys()].some(k => k.includes('.tmp'))).toBe(false)
+  expect(files.has(lock)).toBe(false)
+  expect(JSON.parse(files.get(board)!).name).toBe('two')
+})
+
+test('T-1781: without them the same change runs ln, rm, mv, rm in that order', async () => {
+  S.root = ROOT
+  const { host, files, calls, steps, lock } = modeWorld('run')
+  await change(host, b => ({ ...b, name: 'one' }))
+  calls.length = 0
+  await change(host, b => ({ ...b, name: 'two' }))
+  expect(steps()).toEqual(['ln', 'rm', 'mv', 'rm'])
+  expect(files.has(lock)).toBe(false)
+})
+
+for (const mode of MODES) {
+  test(`T-1781 (${mode}): a lock that is held is waited for`, async () => {
+    S.root = ROOT
+    const { host, files, lock } = modeWorld(mode)
+    const held = lockText('other:2', Date.now(), undefined)
+    files.set(lock, held)
+    host.clock.sleep = async () => {
+      throw new Error('waited')
+    }
+    // a held lock is waited for (until "the board is busy"), never taken over or reported as a failed link
+    expect(await takeLock(host).catch((e: Error) => e.message)).toBe('waited')
+    expect(files.get(lock)).toBe(held)
+    expect([...files.keys()].some(k => k.includes('.tmp'))).toBe(false)
+  })
+
+  test(`T-1781 (${mode}): a stale lock is taken over`, async () => {
+    S.root = ROOT
+    const { host, files, lock } = modeWorld(mode)
+    const stale = lockText('other:2', Date.now() - LOCK_STALE_MS - 5_000, undefined)
+    files.set(lock, stale)
+    const mine = await takeLock(host)
+    expect(files.get(lock)).toBe(mine)
+    expect([...files.keys()].some(k => k.includes('.tmp'))).toBe(false)
+    await dropLock(host, mine)
+    expect(files.has(lock)).toBe(false)
+  })
+
+  test(`T-1781 (${mode}): a failed rename leaves the board, says "couldn't save" and drops the lock`, async () => {
+    S.root = ROOT
+    const { host, files, lock, board } = modeWorld(mode, { mvFails: 'ENOSPC' })
+    const before = files.get(board)
+    await expect(change(host, b => ({ ...b, name: 'x' }))).rejects.toThrow(/couldn't save the board: .*disk full/)
+    expect(files.get(board)).toBe(before)
+    expect(files.has(lock)).toBe(false)
+    expect([...files.keys()].some(k => k.includes('.tmp'))).toBe(false)
+    // and the next change still works
+    const ok = modeWorld(mode)
+    await change(ok.host, b => ({ ...b, name: 'y' }))
+    expect(JSON.parse(ok.files.get(ok.board)!).name).toBe('y')
+  })
+}
+
+test('T-1781: a link that fails with no lock present says why, not "busy"', async () => {
+  S.root = ROOT
+  const { host } = modeWorld('fs')
+  host.fs.link = async () => {
+    throw fsError('EINVAL', 'invalid argument, link')
+  }
+  const msg = await takeLock(host).catch((e: Error) => e.message)
+  expect(msg).toContain(`couldn't create ${S.N.lockFile}`)
+  expect(msg).toContain('EINVAL')
+  expect(msg.includes('busy')).toBe(false)
+})
+
+test('T-1781: a rename refused as busy (Windows EPERM) is tried again, then left to mv', async () => {
+  S.root = ROOT
+  const { host, files, steps, board } = modeWorld('fs', { mvFails: 'EPERM' })
+  await change(host, b => ({ ...b, name: 'saved' }))
+  expect(steps().filter(s => s === 'fs.rename').length).toBe(4)
+  expect(steps().includes('mv')).toBe(true)
+  expect(JSON.parse(files.get(board)!).name).toBe('saved')
 })
