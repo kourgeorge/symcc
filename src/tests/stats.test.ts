@@ -6,7 +6,7 @@ import { tryTokens } from '../engine/board'
 import { oldFailReason as failReason, upgradeArchiveTask, upgradeScoutUsage } from '../engine/core/old-data'
 import { addScoutRun, bar, cutTitle, textWidth, parseStatsArgs, wrapLine, billedTokens, billedText, readArchive, tokenCount, fmtTokenKinds, inRange, keepScoutUsage, leadTotals, mean, median, mergedHow, originKey, parseScoutMemory, parseScoutUsage, parseStatsRange, rangeSpan, scoutMemoryText, scoutTotals, statsReport, statsData, scoutResultsLine, taskFigures } from '../engine/board'
 import { statsHtml } from '../engine/core/stats-html'
-import { FAILED_TESTS_SHORT, FAILED_TRIES_SHORT, durOr, failedShown, tokOr } from '../engine/core/stats'
+import { FAILED_TESTS_SHORT, FAILED_TRIES_SHORT, durOr, failedFirst, failedShown, tokOr } from '../engine/core/stats'
 import { plural } from '../engine/core/text'
 import { leadCalls, leadUsage, projectFolderName } from '../hosts/claude/lead-usage'
 import type { LeadUsage } from '../engine/host'
@@ -858,4 +858,13 @@ test('T-808: a scout run keeps only the last 365 days in its usage days; the tot
   const u = parseScoutUsage(next).bugs!
   expect(Object.keys(u.days)).toEqual([new Date(NOW).toISOString().slice(0, 10)])
   expect(u).toMatchObject({ runs: 2, ms: 3000 })
+})
+
+test('T-1773: failedFirst matches other tasks only by the same named test, never by the same command alone', () => {
+  const run = (ended: string, failed_tests?: string[]) => ({ started: ended, ended, ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test', ...(failed_tests ? { failed_tests } : {}) })
+  const task = (id: string, ended: string, failed_tests?: string[]) => ({ id, title: id, runs: [run(ended, failed_tests)] }) as unknown as Pick<SymccTask, 'id' | 'title' | 'runs'>
+  const plain = [task('T-1', '2026-12-01T00:00:00Z'), task('T-2', '2026-12-02T00:00:00Z'), task('T-3', '2026-12-03T00:00:00Z')]
+  expect(failedFirst(plain, 'T-3', 0)).toEqual({ what: 'npm test', isTest: false, also: [] })
+  const named = [task('T-1', '2026-12-01T00:00:00Z', ['a']), task('T-2', '2026-12-02T00:00:00Z'), task('T-4', '2026-12-02T00:00:00Z', ['b']), task('T-3', '2026-12-03T00:00:00Z', ['a'])]
+  expect(failedFirst(named, 'T-3', 0)).toEqual({ what: 'a', isTest: true, also: ['T-1'], since: '2026-12-01T00:00:00Z' })
 })
