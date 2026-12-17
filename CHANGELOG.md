@@ -4,6 +4,23 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.15 (2026-12-17)
+
+The board's data shape stays 4; nothing is migrated.
+
+### Added
+- VS Code/Cursor: `/clear` in the pane chat empties the chat and starts the lead on a fresh conversation (a running turn is stopped first).
+- VS Code extension, in its code only: Claude is a third agent choice next to Cursor and Copilot, through the Claude Agent SDK. It needs an Anthropic API key (no Claude subscription login), and Claude workers run unsandboxed. It is not offered in the extension's menus or settings yet.
+- A new blog post on who does what: the harness, the board and the UI.
+- A research note: can the extension run Claude agents (`symcc.agents: claude`)?
+
+### Changed
+- VS Code: on Now, clicking a task opens it on the Tasks tab; the panel's Board tab is renamed Tasks.
+- VS Code: Up next is folded into the Running view, like the CLI's Live tab.
+- VS Code: Today's Hours is a real 24-bar chart instead of a text sparkline.
+- A test failing in 3 tasks now asks the lead, as an action, to add one fix task the other tasks can wait on, instead of a Meanwhile line. Tasks count as failing on the same thing only when the same named test fails, never just the same test command.
+- Inside: the VS Code lead chat's stop, clear, new-agent and close share one drop-agent and one cancel-turn step. Nothing changes for you.
+
 ## 0.7.14 (2026-12-17)
 
 The board's data shape stays 4; nothing is migrated.
