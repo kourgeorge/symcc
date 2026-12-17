@@ -2810,6 +2810,22 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     expect(boardHtml).toContain('focused')
   })
 
+  test('T-1777: inline code /clear or /symcc-settings stays plain code, while real paths open as file links', async () => {
+    await loadChat()
+    const { Markdown, pathOf } = await import('../extension/webview/parts')
+    const tree = Markdown({ text: '`/clear`' }) as unknown as VNode
+    const code = ((tree.props.children as VNode).props.components as { code: (p: { children?: unknown }) => Renderable }).code
+    for (const word of ['/clear', '/model', '/symcc-settings']) {
+      expect(pathOf(word)).toBeNull()
+      const html = renderToHtml(code({ children: word }))
+      expect(html).toBe(`<code>${word}</code>`)
+    }
+    for (const path of ['/Users/x/a.ts', './a/b.md', '~/x/y.ts', 'src/a.ts:12', 'README.md#L4', '.symcc/reports/T-1-try-1.md']) {
+      expect(pathOf(path)).not.toBe(null)
+      expect(renderToHtml(code({ children: path }))).toContain('class="md-file"')
+    }
+  })
+
   test('the Scouts and Memory pages, each in its own file, open T-n links and send Run now and delete', async () => {
     await loadChat()
     const [{ Scouts }, { Memory }] = await Promise.all([import('../extension/webview/scouts-page'), import('../extension/webview/memory-page')])
