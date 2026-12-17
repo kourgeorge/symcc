@@ -31,6 +31,7 @@ Every detail of symcc, one topic per page. New here? Start with [Get started](ge
 - [Model names that travel](../blog/2026-12-16-model-names-that-travel.md): blog post on how the shared model picker resolves role names, and what those names do and don't guarantee across clients.
 - [Slow or stuck? How to tell a busy agent from a hung one](../blog/2026-12-17-slow-or-stuck.md): blog post on why a quiet agent is often stuck on an approval prompt nobody sees, which time limit (`test_minutes`, `max_minutes`, the 20-minute stuck-call rule) catches which kind of quiet, and when symcc asks you versus retries on its own.
 - [The harness, the board and the UI: who does what](../blog/2026-12-17-harness-board-ui.md): blog post on what Claude Code, Copilot, Cursor or OpenCode still do when the screen is all symcc: the harness brings the agents, the board brings the organization, the UI is a view of the board; plus mixing harnesses and where Claude fits today.
+- [Don't talk over the person](../blog/2026-12-18-dont-talk-over-the-person.md): blog post on how symcc sorts board news into urgent, needs a decision and routine, holds routine news while you talk to the lead (sent as one summary when the lead's turn ends, or after 5 minutes), and why anything that needs action must never be marked routine.
 - [What's new](../../CHANGELOG.md): every release, newest first, as a timeline.
 
 ## For contributors

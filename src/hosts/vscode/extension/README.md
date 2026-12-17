@@ -99,9 +99,9 @@ Choosing a folder sets `symcc.pluginPath`, which wins over `symcc.source`. **Aut
 Open the symcc icon in the activity bar, or run **symcc: Open the board**. In a new project, run **symcc: Set up symcc
 in this project** (or type `/symcc-init` to the lead). Then tell the lead what you want done.
 
-The **Board** page shows each task with its agent's steps as they happen:
+The **Tasks** page shows each task with its agent's steps as they happen:
 
-![The Board page with a task's steps](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/board-steps.png)
+![The Tasks page with a task's steps](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/board-steps.png)
 
 The **Worktrees** page shows the folder each piece of work is in, on its branch, with its changes:
 
