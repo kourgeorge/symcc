@@ -2,8 +2,8 @@
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg } from '../../engine/engine'
-import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelView } from './protocol'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard } from '../../engine/engine'
+import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelNow, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
@@ -306,6 +306,20 @@ function panelUpNext(view: Parameters<typeof liveTrains>[0], nowMs: number): Pan
   return { tasks: t.next.map(x => ({ id: x.id, title: x.title, ...(x.stuck.length ? { stuck: `waits ${x.stuck.map(s => `${s.id}, ${s.status}`).join('; ')}` } : {}) })), more: t.more + t.hung }
 }
 
+/**
+ * T-1790: the Now line (core's liveNowSegs) without its "Now: " label and mode line: the agents at work out of
+ * max_parallel (liveHeader's count), and the scout part after the mode line's " · " gap.
+ */
+function panelNow(view: Parameters<typeof liveLanes>[0] & { max_parallel?: number }, scouts: readonly SymccScout[], nowMs: number): PanelNow {
+  const lanes = liveLanes(view, nowMs)
+  const tail = liveNowSegs({ ...view, scouts }, lanes, nowMs).slice(2)
+  return {
+    busy: lanes.filter(l => l.agent).length,
+    max: view.max_parallel ?? emptyBoard().max_parallel,
+    scouts: (tail[0]?.text.trim() === '·' ? tail.slice(1) : tail).map(x => ({ text: x.text, tone: x.tone })),
+  }
+}
+
 /** Live pieces as the panel's, the first one's leading blanks off (the client lays the rows out, not spaces). */
 function panelSegs(xs: readonly LiveSeg[]): PanelSeg[] {
   return xs.map((x, i) => ({ text: i ? x.text : x.text.replace(/^\s+/, ''), tone: x.tone })).filter(x => x.text)
@@ -421,6 +435,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     },
     idle: panelIdle(view, nowMs),
     upNext: panelUpNext(view, nowMs),
+    now: panelNow(view, v.scouts ?? [], nowMs),
     ...(branches.length ? { branches } : {}),
     today,
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),

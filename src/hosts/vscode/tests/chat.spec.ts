@@ -2538,6 +2538,41 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(opened).toEqual(['T-4', 'T-7'])
   })
 
+  test('T-1790: panelView passes the Now line (agents busy, running or next scout); the work pane draws "Now: agents 1/3 busy" and the scout part opens Scouts', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const { panelView } = await import('../view')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const tasks = [{ id: 'T-1', title: 'Busy one', status: 'doing', created_at: iso(60), updated_at: iso(5), files: ['src/'], timeline: [], attempts: 1, runs: [{ started: iso(5) }] }]
+    const scout = (name: string, more: Record<string, unknown>) => ({ name, every_minutes: 60, last_run: null, running: false, paused: false, ...more })
+    const board = (scouts: unknown[]) => ({ tasks, mode: 'auto', max_parallel: 3, checker: true, scouts }) as never
+    // a scout running: its name and time, then the next one due
+    const v = panelView(board([scout('gaps-bot', { running: true, started: true, last_run: iso(4) }), scout('simplify', { next_run: new Date(nowMs + 40 * 60_000 + 20_000).toISOString() })]), { project: 'p', dir: '/tmp/p', nowMs })
+    expect(v.now?.busy).toBe(1)
+    expect(v.now?.max).toBe(3)
+    expect(v.now!.scouts.map(s => s.text).join('')).toBe('⌕ gaps-bot 4m · next: simplify in 40m')
+    const opened: string[] = []
+    const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined, onScouts: () => opened.push('scouts') })
+    const html = renderToHtml(tree)
+    const line = html.slice(html.lastIndexOf('<p', html.indexOf('class="now-line"')), html.indexOf('</p>', html.indexOf('class="now-line"')))
+    expect(line.replace(/<[^>]+>/g, '')).toBe('Now: agents 1/3 busy · ⌕ gaps-bot 4m · next: simplify in 40m')
+    // the mode stays in the title bar only
+    expect(line).not.toContain('auto merge')
+    expect(html.indexOf('<section heading="Needs you"')).toBeGreaterThan(html.indexOf('class="now-line"'))
+    ;(findVNode(tree, x => x.type === 'button' && x.props.className === 'now-line-scouts')!.props.onClick as () => void)()
+    expect(opened).toEqual(['scouts'])
+    // no scout running: the next one due alone
+    const next = panelView(board([scout('simplify', { next_run: new Date(nowMs + 40 * 60_000 + 20_000).toISOString() })]), { project: 'p', dir: '/tmp/p', nowMs })
+    expect(next.now!.scouts.map(s => s.text).join('')).toBe('⌕ next: simplify in 40m')
+    // no scouts at all: no scout part, no button
+    const none = panelView(board([]), { project: 'p', dir: '/tmp/p', nowMs })
+    expect(none.now).toEqual({ busy: 1, max: 3, scouts: [] })
+    const bare = WorkViews({ view: none, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined })
+    expect(findVNode(bare, x => x.type === 'button' && x.props.className === 'now-line-scouts')).toBeUndefined()
+    expect(renderToHtml(bare).replace(/<[^>]+>/g, '')).toContain('Now: agents 1/3 busy')
+  })
+
   test('T-1770: with nothing running, the Running view shows why (the idle text) and still lists Up next', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')

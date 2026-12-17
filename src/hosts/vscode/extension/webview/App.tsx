@@ -275,6 +275,7 @@ export function App() {
         onSay={say}
         onTask={openTask}
         onOpenSession={openSessionView}
+        onScouts={() => go('scouts')}
       />
     ) : p === 'board' ? (
       <Board view={view} steps={steps} focus={focus} onSay={say} onTask={openTask} onOpenSession={openSessionView} />

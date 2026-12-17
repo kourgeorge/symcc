@@ -43,6 +43,7 @@ export function Now({
   onSay,
   onTask,
   onOpenSession,
+  onScouts,
 }: {
   view: PanelView
   chat: ChatItem[]
@@ -61,6 +62,8 @@ export function Now({
   onSay: Say
   onTask: (id: string) => void
   onOpenSession?: (req: SessionRequest) => void
+  /** opens the Scouts page (the Now line's scout part) */
+  onScouts?: () => void
 }) {
   const stacked = useStacked()
   const [workWidth, setWorkWidth] = useState<number | null>(null)
@@ -161,7 +164,7 @@ export function Now({
         }}
       />}
       <aside className="now-views" aria-label="The work" ref={viewsRef}>
-        <WorkViews view={view} steps={steps} focus={focus} selectedTask={selectedTask} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} stacked={stacked} />
+        <WorkViews view={view} steps={steps} focus={focus} selectedTask={selectedTask} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked} />
       </aside>
     </div>
   )
@@ -233,6 +236,30 @@ export function Segs({ segs }: { segs: readonly PanelSeg[] }) {
 }
 
 const segsText = (segs: readonly PanelSeg[]) => segs.map(s => s.text).join('')
+
+/**
+ * T-1790: Claude Code's Live tab "Now:" line without the mode (the title bar's mode menu shows it): "Now: agents 1/3 busy
+ * · ⌕ gaps-bot 4m · next: simplify in 40m". The scout part is a button to the Scouts page.
+ */
+export function NowLine({ now, onScouts }: { now?: PanelView['now']; onScouts?: () => void }) {
+  if (!now) return null
+  return (
+    <p className="now-line">
+      <span className="dim">Now: </span>
+      <span>
+        agents {now.busy}/{now.max} busy
+      </span>
+      {!!now.scouts.length && (
+        <>
+          <span className="dim"> · </span>
+          <button type="button" className="now-line-scouts" title={`${segsText(now.scouts).trim()} (open Scouts)`} onClick={() => onScouts?.()}>
+            <Segs segs={now.scouts} />
+          </button>
+        </>
+      )}
+    </p>
+  )
+}
 
 /** How many commit dots main's line draws (Claude Code's live status draws 7); a narrow panel clips the oldest. */
 const MAIN_DOTS = 7
@@ -455,6 +482,7 @@ export function WorkViews({
   onSay,
   onTask,
   onOpenSession,
+  onScouts,
   stacked = false,
 }: {
   view: PanelView
@@ -464,12 +492,15 @@ export function WorkViews({
   onSay: Say
   onTask: (id: string) => void
   onOpenSession?: (req: SessionRequest) => void
+  /** opens the Scouts page (the Now line's scout part) */
+  onScouts?: () => void
   stacked?: boolean
 }) {
   const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
   const merged = view.lanes.filter(l => l.doneMs !== undefined)
   return (
     <div className="views">
+      <NowLine now={view.now} onScouts={onScouts} />
       <Collapsible heading="Needs you" open className="view is-needs">
         {!!view.needs.length && (
           <Badge slot="decorations" variant="activity-bar-counter">

@@ -282,6 +282,13 @@ export type PanelIdle = { kind: 'fresh' | 'paused' | 'waiting' | 'done'; text: s
  */
 export type PanelUpNext = { tasks: { id: string; title: string; stuck?: string }[]; more: number }
 
+/**
+ * T-1790: the Now tab's Now line, Claude Code's Live tab "Now:" line (src/engine/core/live.ts liveNowSegs) without the mode
+ * (the title bar's mode menu shows it): the agents at work (`busy`) out of max_parallel (`max`), and `scouts` the scout
+ * part in the board's words ("⌕ gaps-bot 4m · next: simplify in 40m"), empty when no scout runs and none is due.
+ */
+export type PanelNow = { busy: number; max: number; scouts: PanelSeg[] }
+
 /** A piece of a Live line in its tone (src/engine/core/live-seg.ts LiveSeg; the tone is a LiveTone name). */
 export type PanelSeg = { text: string; tone: string }
 /** A row of the Branches section (core/live-branches.ts BranchRow): a task's branch, a just-merged task, one not started, or "+N more". */
@@ -354,6 +361,8 @@ export type PanelView = {
   idle: PanelIdle
   /** the Next up list under the running tasks */
   upNext: PanelUpNext
+  /** the Now line: agents busy and the running or next scout */
+  now?: PanelNow
   /** the Branches section as Claude Code's Live tab shows it; absent or empty when git has no task branch to show */
   branches?: PanelBranches[]
   /** the Today section for each range (today, yesterday, 7 days, all), in that order */
