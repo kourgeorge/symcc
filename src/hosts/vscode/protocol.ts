@@ -287,9 +287,9 @@ export type PanelIdle = { kind: 'fresh' | 'paused' | 'waiting' | 'done'; text: s
  * T-1770: the Running view's Next up list, the Live tab's next up (src/engine/core/live.ts liveTrains): the tasks free to
  * start and those stuck behind a task that neither runs nor waits to run, in start order; `stuck` "waits T-3, failed"
  * for a stuck one. `more` counts the other todo tasks that wait for work still to start (T-1792: not the ones hung under
- * a running lane, PanelLane.waiting shows those).
+ * a running lane, PanelLane.waiting shows those). `firstMore` is the first task `more` counts, the one "+N more" opens.
  */
-export type PanelUpNext = { tasks: { id: string; title: string; stuck?: string }[]; more: number }
+export type PanelUpNext = { tasks: { id: string; title: string; stuck?: string }[]; more: number; firstMore?: string }
 
 /**
  * T-1790: the Now tab's Now line, Claude Code's Live tab "Now:" line (src/engine/core/live.ts liveNowSegs) without the mode

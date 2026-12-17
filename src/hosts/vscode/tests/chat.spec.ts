@@ -2601,6 +2601,23 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(html4).not.toContain('>Up next<')
   })
 
+  test('T-1792: Up next\'s "+N more" opens a task it counts, never one already hung under a running lane', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const { panelView } = await import('../view')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
+    const tasks = [t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] }), t('T-2', 'Hung one', 'todo', { after: ['T-1'] }), t('T-4', 'Free one', 'todo'), t('T-5', 'Behind free', 'todo', { after: ['T-4'] })]
+    const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    expect(v.upNext).toEqual({ tasks: [{ id: 'T-4', title: 'Free one' }], more: 1, firstMore: 'T-5' })
+    const opened: string[] = []
+    const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: id => opened.push(id) })
+    expect(renderToHtml(tree)).toContain('+1 more')
+    ;(findVNode(tree, x => x.type === 'button' && typeof x.props.className === 'string' && x.props.className.includes('more'))!.props.onClick as () => void)()
+    expect(opened).toEqual(['T-5'])
+  })
+
   test('T-1790: panelView passes the Now line (agents busy, running or next scout); the work pane draws "Now: agents 1/3 busy" and the scout part opens Scouts', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')

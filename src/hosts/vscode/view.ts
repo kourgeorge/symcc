@@ -309,10 +309,16 @@ function panelIdle(view: Parameters<typeof liveIdleFacts>[0], nowMs: number): Pa
  * under a running lane show there (PanelLane.waiting), so they are not in "+N more"; those under a lane at the "you"
  * station are, as the Running view leaves that lane out.
  */
-function panelUpNext(t: LiveTrains, lanes: readonly { id: string; station: string }[]): PanelUpNext {
+function panelUpNext(t: LiveTrains, lanes: readonly { id: string; station: string }[], todo: readonly { id: string }[]): PanelUpNext {
   const count = (xs: readonly LiveTrain[]): number => xs.reduce((n, x) => n + 1 + count(x.trains), 0)
   const unshown = lanes.filter(l => l.station === 'you').reduce((n, l) => n + count(t.lanes[l.id] ?? []), 0)
-  return { tasks: t.next.map(x => ({ id: x.id, title: x.title, ...(x.stuck.length ? { stuck: `waits ${x.stuck.map(s => `${s.id}, ${s.status}`).join('; ')}` } : {}) })), more: t.more + unshown }
+  const more = t.more + unshown
+  // the first task "+N more" counts: a todo task neither in the list nor hung under a lane the Running view shows
+  const skip = new Set(t.next.map(x => x.id))
+  const hang = (xs: readonly LiveTrain[]): void => xs.forEach(x => (skip.add(x.id), hang(x.trains)))
+  for (const l of lanes) if (l.station !== 'you') hang(t.lanes[l.id] ?? [])
+  const firstMore = more > 0 ? todo.find(x => !skip.has(x.id))?.id : undefined
+  return { tasks: t.next.map(x => ({ id: x.id, title: x.title, ...(x.stuck.length ? { stuck: `waits ${x.stuck.map(s => `${s.id}, ${s.status}`).join('; ')}` } : {}) })), more, ...(firstMore ? { firstMore } : {}) }
 }
 
 /**
@@ -445,7 +451,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
       backlog: tasks.filter(t => t.status === 'backlog').length,
     },
     idle: panelIdle(view, nowMs),
-    upNext: panelUpNext(trains, runningLanes),
+    upNext: panelUpNext(trains, runningLanes, next),
     now: panelNow(view, v.scouts ?? [], nowMs),
     ...(branches.length ? { branches } : {}),
     today,

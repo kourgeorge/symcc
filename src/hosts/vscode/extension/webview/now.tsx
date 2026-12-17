@@ -181,9 +181,8 @@ export function UpNextList({ view, selectedTask, onTask }: { view: PanelView; se
   const up = view.upNext ?? { tasks: view.next.map(t => ({ id: t.id, title: t.title })), more: 0 }
   if (!up.tasks.length && !up.more) return null
   const shown = up.tasks.slice(0, NEXT_SHOWN)
-  const ids = new Set(shown.map(t => t.id))
   const more = up.tasks.length - shown.length + up.more
-  const firstHidden = up.tasks[shown.length]?.id ?? view.next.find(t => !ids.has(t.id))?.id
+  const firstHidden = up.tasks[shown.length]?.id ?? up.firstMore
   return (
     <div className="up-next">
       <p className="row-sub dim" style={{ padding: '4px 12px 2px 16px', margin: 0, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
