@@ -15,7 +15,8 @@ import { PROCESSES_FILE, entriesText, parseEntries } from '../../../engine/proce
 import { nodeProcessSystem, runsProgram, elapsedSeconds } from '../system'
 import { nodeFs, nodeProcesses, nodeProcessesWith, nodeHost } from '../host'
 import { lockText, LOCK_STALE_MS } from '../../../engine/core/board-file'
-import { openSession, leadTool, closeSession, settle, slashCommand } from '../session'
+import { openSession, leadTool, closeSession, settle, slashCommand, releaseLeadNow, type NodeSession } from '../session'
+import { leadText } from '../../../engine/core/lead'
 import { toolCall, notLeadText } from '../../../engine/app/symcc'
 import { emptyBoard } from '../../../engine/core/board-file'
 import { taskListBoard, TASK_LIST_TEXT, EMPTY_TASK_LIST_TEXT } from '../../../tests/task-list-fixture'
@@ -730,6 +731,29 @@ test('T-1781: nodeFs links (EEXIST when taken), renames over a file and removes 
       S.root = before.root
     }
   } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('T-1783: releaseLeadNow removes lead.json through node:fs and starts no rm', async () => {
+  const dir = await mkdtemp('/tmp/symcc-t1783-')
+  const before = { root: S.root, me: S.me, guardOnly: S.guardOnly, fresh: S.fresh, beat: S.beat, driving: S.driving }
+  try {
+    const ran: string[] = []
+    const host = nodeHost({ root: dir, agents: {} as never, runner: async (argv, init) => (ran.push(argv[0]!), runCommand(argv, init)) })
+    S.root = dir
+    S.me = 'me:1'
+    S.guardOnly = false
+    S.fresh = false
+    S.beat = null
+    const file = `${dir}/${S.N.leadFile}`
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, leadText('me:1', Date.now()))
+    await releaseLeadNow({ host } as NodeSession)
+    expect(await nodeFs.exists(file)).toBe(false)
+    expect(ran.includes('rm')).toBe(false)
+  } finally {
+    Object.assign(S, before)
     await rm(dir, { recursive: true, force: true })
   }
 })

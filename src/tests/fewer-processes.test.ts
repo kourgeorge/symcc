@@ -5,6 +5,9 @@ import { S } from '../engine/app/state'
 import { takeLock, dropLock, change, safeWrite } from '../engine/app/store'
 import { addTask, emptyBoard, lockText, LOCK_STALE_MS } from '../engine/board'
 import { currentBranch, homeBranch } from '../engine/app/git'
+import { inMergeLine } from '../engine/app/merge-line'
+import { saveArchive } from '../engine/app/archive'
+import { MERGE_LINE_FILE } from '../engine/board'
 import { test } from './reset'
 import { fakeHost, memoryFs, done } from './fake-host'
 
@@ -342,3 +345,24 @@ test('T-1781: a rename refused as busy (Windows EPERM) is tried again, then left
   expect(steps().includes('mv')).toBe(true)
   expect(JSON.parse(files.get(board)!).name).toBe('saved')
 })
+
+for (const mode of MODES) {
+  test(`T-1783 (${mode}): emptying the merge queue and shrinking the archive files ${mode === 'fs' ? 'run no rm' : 'still run rm -f'}`, async () => {
+    S.root = ROOT
+    const { host, files, steps } = modeWorld(mode)
+    const line = `${ROOT}/${S.N.dir}/${MERGE_LINE_FILE}`
+    let inLine = false
+    expect(await inMergeLine(host, 'T-1', async () => ((inLine = files.has(line)), 'ran'))).toBe('ran')
+    expect(inLine).toBe(true)
+    expect(files.has(line)).toBe(false)
+
+    const base = `${ROOT}/${S.N.archiveFile}`
+    const second = base.replace(/\.json$/, '-2.json')
+    files.set(base, '{"version":1,"tasks":[]}')
+    files.set(second, '{"version":1,"tasks":[]}')
+    await saveArchive(host, { version: 1, tasks: [] })
+    expect(files.has(base)).toBe(true)
+    expect(files.has(second)).toBe(false)
+    expect(steps().includes('rm')).toBe(mode === 'run')
+  })
+}

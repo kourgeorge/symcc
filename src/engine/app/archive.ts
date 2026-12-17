@@ -3,7 +3,7 @@ import { archiveChunkFile, archiveChunks } from '../core/board-parts'
 import { publish } from './lead'
 import { S, onHere } from './state'
 import type { Host } from '../host'
-import { fileName, isStubbed, load, locked, now, path, readWhole, safeWrite, writeBoard } from './store'
+import { fileName, isStubbed, load, locked, now, path, readWhole, removeFile, safeWrite, writeBoard } from './store'
 import { emitTaskEvents } from './events'
 import { tellLead } from './tell'
 import { migrateIfOld } from './migrate-data'
@@ -109,7 +109,7 @@ export async function saveArchive(host: Host, a: Archive) {
     const now = await host.fs.exists(file).catch(() => false) ? await readWhole(host, file).catch(() => null) : null
     if (now !== chunks[i]) await safeWrite(host, file, chunks[i]!, i ? `the archive (${fileName(file)})` : 'the archive')
   }
-  for (const file of (await archiveFiles(host)).slice(chunks.length)) await host.run(['rm', '-f', file]).catch(() => undefined)
+  for (const file of (await archiveFiles(host)).slice(chunks.length)) await removeFile(host, file).catch(() => undefined)
 }
 
 /**
