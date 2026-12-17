@@ -1831,6 +1831,10 @@ vscode-collapsible.view > [slot='decorations'] {
 .trees vscode-collapsible.view {
   margin: 0 12px;
 }
+/* an older day's done tasks, folded inside the Done group: indented a little under its heading */
+.board vscode-collapsible.view vscode-collapsible.is-done-day {
+  margin: 0 0 0 12px;
+}
 .task .row {
   padding-left: 8px;
 }

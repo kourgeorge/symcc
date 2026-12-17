@@ -3271,3 +3271,105 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
   })
 })
 
+
+describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group", () => {
+  const mkTask = (id: string, title = `Task ${id}`): PanelTask => ({ id, title, status: 'done', word: 'done', kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
+  const today = [mkTask('T-1')]
+  const yesterday = [mkTask('T-2'), mkTask('T-3')]
+  const older = [mkTask('T-4', 'Older fix')]
+  const view = {
+    on: true,
+    project: 'demo',
+    branch: 'main',
+    dir: '.symcc',
+    mode: 'review',
+    modes: [],
+    maxParallel: 3,
+    nowMs: Date.now(),
+    counts: { needs: 0, running: 0, next: 0, doneToday: 1, backlog: 0 },
+    idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+    upNext: { tasks: [], more: 0 },
+    needs: [],
+    lanes: [],
+    next: [],
+    tasks: [mkTask('T-9', 'Running one'), ...today, ...yesterday, ...older].map(t => (t.id === 'T-9' ? { ...t, status: 'doing' as const, word: 'doing' } : t)),
+    doneToday: today,
+    doneDays: [
+      { day: '2026-12-16', label: 'Yesterday', tasks: yesterday },
+      { day: '2026-12-15', label: 'Tue 15 Dec', tasks: older },
+    ],
+    news: [],
+    scouts: [],
+    orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
+  } as unknown as PanelView
+
+  type Group = { heading: string; open: boolean; className: string; badge: string; rows: string[]; groups: Group[] }
+  /** The folding groups the Board draws, nested as drawn: each with its heading, open state, badge and own task rows. */
+  const groupsOf = (node: Renderable): Group[] => {
+    const out: Group[] = []
+    const walk = (n: Renderable, into: Group[], at: Group | null) => {
+      if (n == null || typeof n !== 'object') return
+      if (Array.isArray(n)) return n.forEach(c => walk(c, into, at))
+      if (!('type' in n)) return
+      if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props), into, at)
+      const cls = String(n.props.className ?? '')
+      if (n.type === 'section' && /\bview\b/.test(cls)) {
+        const g: Group = { heading: String(n.props.heading), open: !!n.props.open, className: cls, badge: '', rows: [], groups: [] }
+        into.push(g)
+        return walk(n.props.children as Renderable, g.groups, g)
+      }
+      if (at && n.props.slot === 'decorations') at.badge = renderToHtml(n.props.children as Renderable)
+      if (at && n.type === 'li' && /\btask\b/.test(cls)) {
+        at.rows.push(String(renderToHtml(n).match(/<span class="id">([^<]+)<\/span>/)?.[1]))
+        return
+      }
+      walk(n.props.children as Renderable, into, at)
+    }
+    walk(node, out, null)
+    return out
+  }
+  const draw = async (filter: string, focus: { id: string; seq?: number } | null) => {
+    const { pages } = await loadViews()
+    hookSlots = [filter]
+    hookIndex = 0
+    try {
+      return groupsOf(pages.Board({ view, steps: {}, focus, onSay: () => undefined, onTask: () => undefined }))
+    } finally {
+      hookSlots = null
+    }
+  }
+
+  test('one folded Done group counts every done task and holds the older days, newest first, folded', async () => {
+    const groups = await draw('', null)
+    expect(groups.map(g => g.heading)).toEqual(['Running', 'Done'])
+    expect(groups.some(g => /^Done /.test(g.heading))).toBe(false)
+    const done = groups.find(g => g.heading === 'Done')!
+    expect(done.open).toBe(false)
+    expect(done.badge).toBe('4')
+    expect(done.rows).toEqual(['T-1'])
+    expect(done.groups.map(d => [d.heading, d.badge, d.open, d.rows])).toEqual([
+      ['Yesterday', '2', false, ['T-2', 'T-3']],
+      ['Tue 15 Dec', '1', false, ['T-4']],
+    ])
+    expect(done.groups.every(d => d.className.includes('is-done-day'))).toBe(true)
+  })
+
+  test("a filter matching an older task opens Done and that day's section", async () => {
+    const groups = await draw('older fix', null)
+    expect(groups.map(g => g.heading)).toEqual(['Done'])
+    const done = groups[0]!
+    expect(done.open).toBe(true)
+    expect(done.badge).toBe('1')
+    expect(done.rows).toEqual([])
+    expect(done.groups.map(d => [d.heading, d.open, d.rows])).toEqual([['Tue 15 Dec', true, ['T-4']]])
+  })
+
+  test("focusing an older task opens Done and that day's section only", async () => {
+    const done = (await draw('', { id: 'T-2', seq: 1 })).find(g => g.heading === 'Done')!
+    expect(done.open).toBe(true)
+    expect(done.groups.map(d => [d.heading, d.open])).toEqual([
+      ['Yesterday', true],
+      ['Tue 15 Dec', false],
+    ])
+  })
+})
