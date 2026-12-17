@@ -376,7 +376,7 @@ export function TaskStatusStrip({
                 data-task-chip={t.id}
                 aria-pressed={selected}
                 onClick={() => onSelectTask(t.id)}
-                title={`${t.id} ${t.title} — ${stage}. Click to inspect timeline`}
+                title={`${t.id} ${t.title} — ${stage}. Click to open it on the Tasks tab`}
               >
                 <Icon name={lane?.doneMs !== undefined ? 'git-merge' : TASK_STATUS_ICON[t.status]} />
                 <span className="id">{t.id}</span>
@@ -497,9 +497,9 @@ export function TaskTimelinePanel({
               type="button"
               className="link timeline-board-link"
               onClick={() => onOpenBoard(task.id)}
-              title={`Open ${task.id} on the Board tab`}
+              title={`Open ${task.id} on the Tasks tab`}
             >
-              Open on Board
+              Open on Tasks
             </button>
           </div>
         </div>

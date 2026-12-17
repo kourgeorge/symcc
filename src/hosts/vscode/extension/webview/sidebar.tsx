@@ -1,7 +1,7 @@
 // The sidebar in the activity bar: a launcher and an inbox for the board panel, which is the board's one full home.
 // The head says which board this is and switches its mode; under it what needs the owner and what runs, a row each,
 // and the panel's pages to go to. Every row opens the panel: a need at the Now page, where it is decided, a running
-// task on the Board.
+// task on the Tasks tab.
 import type { BoardPage, PanelView } from '../../protocol'
 import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, ReportResultBadge, useNotice, useSymcc, type Say } from './App'
 import { LANE_ICON, NEED_ICON } from './now'
@@ -100,7 +100,7 @@ export function Needs({ view }: { view: PanelView }) {
   )
 }
 
-/** What runs, a line each with the stage it is at; a row opens the task on the Board. */
+/** What runs, a line each with the stage it is at; a row opens the task on the Tasks tab. */
 export function Running({ view }: { view: PanelView }) {
   const running = view.lanes.filter(l => l.doneMs === undefined && l.stations[l.at] !== 'you')
   return (
@@ -137,7 +137,7 @@ export function Running({ view }: { view: PanelView }) {
 /** The board panel's pages, each opened from here; the end of a row says what is there when that helps. */
 const PAGES: { page: BoardPage; icon: string; word: string; end?: (v: PanelView, busy: boolean) => string }[] = [
   { page: 'now', icon: 'comment-discussion', word: 'Chat', end: (_, busy) => (busy ? 'working' : '') },
-  { page: 'board', icon: 'project', word: 'Board', end: v => `${v.tasks.length}` },
+  { page: 'board', icon: 'project', word: 'Tasks', end: v => `${v.tasks.length}` },
   { page: 'trees', icon: 'repo-forked', word: 'Worktrees' },
   { page: 'scouts', icon: 'telescope', word: 'Scouts', end: v => (v.scouts.some(s => s.running) ? `${v.scouts.filter(s => s.running).length} running` : `${v.scouts.length || ''}`) },
   { page: 'memory', icon: 'book', word: 'Memory', end: v => `${v.orgMem.notes.length} / ${v.orgMem.max}` },

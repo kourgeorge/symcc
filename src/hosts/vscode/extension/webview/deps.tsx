@@ -731,7 +731,7 @@ export function DependenciesPanel({
                   </span>
                 </span>
                 <button type="button" className="link dep-board-link" onClick={() => onOpenBoard(selectedNode.id)}>
-                  Open on Board
+                  Open on Tasks
                 </button>
               </div>
             )}

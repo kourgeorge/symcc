@@ -40,7 +40,6 @@ export function Now({
   draft,
   onDraftChange,
   selectedTask,
-  onSelectTask,
   onSay,
   onTask,
   onOpenSession,
@@ -97,7 +96,7 @@ export function Now({
   return (
     <div className={`now${resizing ? ' is-resizing' : ''}`} ref={nowRef} style={workWidth === null ? undefined : { '--now-views-width': `${workWidth}px` } as CSSProperties}>
       <section className="now-chat" aria-label="The lead" ref={chatRef}>
-        <TaskStatusStrip view={view} selectedTaskId={selectedTask} onSelectTask={onSelectTask} />
+        <TaskStatusStrip view={view} selectedTaskId={selectedTask} onSelectTask={onTask} />
         <LeadChat
           chat={chat}
           news={view.news}
@@ -221,7 +220,7 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
           {b.rows.map((r, ri) =>
             r.id ? (
               <li key={r.id} className={`branch is-${r.kind}`}>
-                <button type="button" className="row" style={{ paddingLeft: 28 }} onClick={() => onTask(r.id!)} title={`${segsText(r.segs)} · open on the board`}>
+                <button type="button" className="row" style={{ paddingLeft: 28 }} onClick={() => onTask(r.id!)} title={`${segsText(r.segs)} · open on the Tasks tab`}>
                   <Icon name={BRANCH_ICON[r.kind]} />
                   <span className="title">
                     <Segs segs={r.segs} />
@@ -365,7 +364,7 @@ export function WorkViews({
             {view.next.length > next.length && (
               <li>
                 <button type="button" className="row more" onClick={() => onTask(view.next[next.length]!.id)}>
-                  and {view.next.length - next.length} more on the board
+                  and {view.next.length - next.length} more on the Tasks tab
                 </button>
               </li>
             )}

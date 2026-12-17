@@ -124,6 +124,8 @@ const sendCalls: string[] = []
 const askCalls: Record<string, unknown>[] = []
 const tellCalls: Record<string, unknown>[] = []
 let lastOnNew: ((m: { content: { type: string; text?: string }[]; attachments?: unknown[] }) => Promise<void>) | undefined
+/** What the webview's bridge last listened with (App's useSymcc): a test sends the extension's messages through it. */
+let toWebview: ((m: Record<string, unknown>) => void) | undefined
 let loadedChat: Promise<ChatExports> | undefined
 let loadedTimeline: Promise<TimelineExports> | undefined
 
@@ -228,7 +230,10 @@ function loadChat(): Promise<ChatExports> {
       tell: (msg: Record<string, unknown>) => {
         tellCalls.push(msg)
       },
-      onMessage: () => () => undefined,
+      onMessage: (fn: (m: Record<string, unknown>) => void) => {
+        toWebview = fn
+        return () => undefined
+      },
       getDraft: () => '',
       setDraft: () => undefined,
       getSelectedTask: () => null,
@@ -489,7 +494,6 @@ describe('extension chat visual distinction', () => {
     expect(builtJs).toContain('note-who')
     // T-1753 dropped the Now pane's inline task timeline, so 'Task timeline' is no longer in the bundle; the board's timeline is
     expect(builtJs).toContain('vtimeline')
-    expect(builtJs).toContain('Open on Board')
     expect(fake).toContain('getState')
     expect(fake).toContain('setState')
   })
@@ -1128,9 +1132,10 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(panelHtml).toContain('Checker (try 1)')
     expect(panelHtml).toContain('aria-label="Conversation references for T-45"')
     expect(panelHtml).toContain('T-45 is on try 2 adding exponential backoff.')
-    expect(panelHtml).toContain('Open on Board')
+    expect(panelHtml).toContain('Open on Tasks')
+    expect(panelHtml).not.toContain('Open on Board')
 
-    // Clicking "Open on Board" navigates to Board as durable source of truth; clicking context ref jumps to chat
+    // Clicking "Open on Tasks" navigates to the Tasks tab as durable source of truth; clicking context ref jumps to chat
     const boardBtn = findVNode(panelTree, v => v.type === 'button' && String(v.props.className ?? '').includes('timeline-board-link'))
     expect(boardBtn).toBeDefined()
     ;(boardBtn!.props.onClick as () => void)()
@@ -2309,13 +2314,13 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(html).not.toContain('aria-label="Resume T-2"')
     expect(html).not.toContain('Someday idea')
 
-    // Dependencies collapsible renders SVG DAG, edges, nodes, stuck cue, and Open on Board button
+    // Dependencies collapsible renders SVG DAG, edges, nodes, stuck cue, and Open on Tasks button
     expect(html).toContain('heading="Dependencies"')
     expect(html).toContain('<svg')
     expect(html).toContain('dep-edge')
     expect(html).toContain('data-dep-node="T-3"')
     expect(html).toContain('data-dep-cue="stuck"')
-    expect(html).toContain('Open on Board')
+    expect(html).toContain('Open on Tasks')
 
     const depNode = findVNode(tree, v => v.type === 'button' && v.props['data-dep-node'] === 'T-3')
     expect(depNode).toBeDefined()
@@ -2991,5 +2996,148 @@ test('T-1763: /clear is one of the chat commands and asks serve to chat-clear', 
   expect(askCalls).toEqual([{ type: 'chat-clear' }])
   expect(tellCalls).toEqual([])
   expect(said).toEqual([])
+})
+
+describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
+  const task = (id: string, status: PanelTask['status'], title: string): PanelTask => ({ id, title, status, word: status, kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
+  const view = (): PanelView =>
+    ({
+      on: true,
+      project: 'demo',
+      branch: 'main',
+      dir: '.symcc',
+      mode: 'auto',
+      modes: [],
+      maxParallel: 3,
+      nowMs: Date.now(),
+      counts: { needs: 0, running: 1, next: 1, doneToday: 0, backlog: 0 },
+      idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      needs: [],
+      lanes: [{ id: 'T-2', title: 'Running work', kind: '', stations: ['work', 'tests', 'done'], at: 0, skipped: [], tryNo: 1, tries: 1, agent: true }],
+      next: [task('T-5', 'todo', 'Next work')],
+      tasks: [task('T-2', 'doing', 'Running work'), task('T-3', 'todo', 'Older work'), task('T-5', 'todo', 'Next work')],
+      news: [],
+      scouts: [],
+      orgMem: { file: '', max: 0, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
+      branches: [],
+      today: [],
+    }) as unknown as PanelView
+
+  /** Renders App the way React would: App's own hooks keep their slots and run their effects; the pages under it start fresh. */
+  async function app() {
+    const g = globalThis as Record<string, unknown>
+    const had = g.matchMedia
+    g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+    await loadChat()
+    const { App } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/App.tsx'))) as typeof import('../extension/webview/App')
+    hookSlots = []
+    const render = () => {
+      hookIndex = 0
+      runEffects = true
+      const tree = App()
+      runEffects = false
+      hookSlots!.length = hookIndex
+      return tree
+    }
+    render()
+    toWebview!({ type: 'engine', engine: { state: 'ready' } })
+    toWebview!({ type: 'view', view: view() })
+    return { render, done: () => void (g.matchMedia = had) }
+  }
+
+  const tabHeaders = (html: string) => [...html.matchAll(/<button slot="header" panel aria-selected="(true|false)">([^<]*)<\/button>/g)].map(m => `${m[2]}:${m[1]}`)
+
+  for (const [where, pick] of [
+    ['the progress strip', (v: VNode) => v.type === 'button' && v.props['data-task-chip'] === 'T-2'],
+    ['the Running row', (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && 'aria-pressed' in v.props],
+    ['the Up next row', (v: VNode) => v.type === 'button' && v.props.title === 'T-5 Next work'],
+  ] as const) {
+    test(`a click on ${where} switches to the Tasks tab with that task open`, async () => {
+      const { render, done } = await app()
+      try {
+        const id = where === 'the Up next row' ? 'T-5' : 'T-2'
+        const before = renderToHtml(render())
+        expect(tabHeaders(before)).toContain('Now:true')
+        expect(tabHeaders(before).some(h => h.startsWith('Board:'))).toBe(false)
+        const chip = findVNode(render(), pick as (v: VNode) => boolean)
+        expect(chip).toBeTruthy()
+        ;(chip!.props.onClick as (e?: unknown) => void)({ stopPropagation() {}, preventDefault() {} })
+        const after = renderToHtml(render())
+        expect(tabHeaders(after)).toContain('Tasks:true')
+        expect(tabHeaders(after)).toContain('Now:false')
+        expect([...after.matchAll(/<li [^>]*class="task [^"]*"/g)].length).toBeGreaterThan(1)
+        const open = [...after.matchAll(/<li [^>]*class="task [^"]* open focused"><button [^>]*aria-expanded="true">(?:(?!<\/button>).)*?<span class="id">(T-\d+)<\/span>(?:(?!<\/button>).)*<\/button><div class="task-body">/gs)].map(m => m[1])
+        expect(open).toEqual([id])
+      } finally {
+        done()
+      }
+    })
+  }
+
+  test('the tab that lists the tasks reads "Tasks", on the panel and the sidebar', async () => {
+    await loadChat()
+    const src = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/sidebar.tsx'), 'utf8')
+    expect(src).toMatch(/page: 'board', icon: '[^']+', word: 'Tasks'/)
+    expect(src).not.toContain("word: 'Board'")
+    const { render, done } = await app()
+    try {
+      const tabs = tabHeaders(renderToHtml(render()))
+      expect(tabs.map(t => t.split(':')[0])).toContain('Tasks')
+      expect(tabs.map(t => t.split(':')[0])).not.toContain('Board')
+    } finally {
+      done()
+    }
+  })
+
+  test('the opened row is scrolled to and focused only once its tab and folder have drawn', async () => {
+    await loadChat()
+    const { showWhenDrawn } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/board-page.tsx'))) as typeof import('../extension/webview/board-page')
+    const g = globalThis as Record<string, unknown>
+    const hadFrame = g.requestAnimationFrame
+    const frames: (() => void)[] = []
+    g.requestAnimationFrame = (f: () => void) => (frames.push(f), frames.length)
+    const flush = async () => {
+      for (let i = 0; i < 10; i++) await Promise.resolve()
+    }
+    try {
+      const make = () => {
+        let drawTabs!: () => void
+        let drawFold!: () => void
+        const tabs = { updateComplete: new Promise<void>(r => (drawTabs = r)) }
+        const fold = { updateComplete: new Promise<void>(r => (drawFold = r)) }
+        const calls: string[] = []
+        const li = {
+          isConnected: true,
+          closest: (sel: string) => (sel === 'vscode-tabs' ? tabs : sel === 'vscode-collapsible' ? fold : null),
+          scrollIntoView: () => void calls.push('scroll'),
+          querySelector: () => ({ focus: () => void calls.push('focus') }),
+        }
+        return { li, calls, drawTabs: () => drawTabs(), drawFold: () => drawFold() }
+      }
+      const a = make()
+      showWhenDrawn(a.li as unknown as HTMLElement)
+      expect(a.calls).toEqual([])
+      a.drawTabs()
+      await flush()
+      expect(a.calls).toEqual([])
+      a.drawFold()
+      await flush()
+      expect(a.calls).toEqual([])
+      expect(frames.length).toBe(1)
+      frames.splice(0).forEach(f => f())
+      expect(a.calls).toEqual(['scroll', 'focus'])
+
+      const b = make()
+      const cancel = showWhenDrawn(b.li as unknown as HTMLElement)
+      b.drawTabs()
+      b.drawFold()
+      await flush()
+      cancel()
+      frames.splice(0).forEach(f => f())
+      expect(b.calls).toEqual([])
+    } finally {
+      g.requestAnimationFrame = hadFrame
+    }
+  })
 })
 
