@@ -132,6 +132,8 @@ export type CpSession = {
   send: (options: CpSend) => Promise<string>
   /** a line in the chat timeline */
   log: (message: string, options?: { level?: 'info' | 'warning' | 'error'; ephemeral?: boolean }) => Promise<void>
+  /** every event of the session (CopilotSession.on); answers the unsubscribe */
+  on?: (handler: (event: CpSessionEvent) => void) => () => void
 }
 
 /** joinSession from "@microsoft/copilot-sdk/extension". */

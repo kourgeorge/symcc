@@ -6,7 +6,7 @@
 // joinSession and the program parts (`system`) are given in: the extension's entry passes the SDK's joinSession and
 // plain Node's parts; the tests pass fakes. Building that entry (one bundled extension.mjs and the plugin manifest) is
 // a later task. Extensions are experimental in Copilot CLI 1.0.114: start it with --experimental.
-import { type Host, sessionStarting, sessionStart, sessionEnd, agentFinished, useName } from '../../engine/engine'
+import { type Host, sessionStarting, sessionStart, sessionEnd, agentFinished, leadTurnEnded, useName } from '../../engine/engine'
 import type { CpJoinSession, CpSession } from './sdk'
 import { copilotHost, type CopilotHostOptions } from './host'
 import { copilotTools, copilotCommands, copilotHooks } from './tools'
@@ -66,9 +66,11 @@ export async function startCopilot(o: CopilotStartOptions): Promise<CopilotRun> 
   ref2.host = host
   useName(host)
   let ended = false
+  let off: (() => void) | undefined
   const end = async () => {
     if (ended) return
     ended = true
+    off?.()
     useName(host)
     await sessionEnd(host).catch(() => undefined)
     // no agent's copilot process outlives the session
@@ -79,6 +81,13 @@ export async function startCopilot(o: CopilotStartOptions): Promise<CopilotRun> 
     commands: copilotCommands(host, () => ref.session),
     hooks: { handlers: copilotHooks(host, o.dir, ours, end) },
     ...(agents ? { requestedEnvironmentVariables: [...PROVIDER_SECRETS] } : {}),
+  })
+  // T-1761: the lead's turn ends when its session goes idle: that releases routine board news held while the owner's
+  // turn was open. Events of Copilot's own sub-agents (agentId) are not the lead's turn.
+  off = ref.session.on?.(e => {
+    if (e.type !== 'session.idle' || e.agentId) return
+    useName(host)
+    leadTurnEnded(host)
   })
   useName(host)
   sessionStarting()
