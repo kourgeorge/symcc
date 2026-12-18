@@ -411,6 +411,11 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   gap: 2px;
   margin-left: -6px;
 }
+.head-version {
+  flex: none;
+  white-space: nowrap;
+  font-size: 0.9em;
+}
 .head-project {
   display: inline-flex;
   align-items: center;
