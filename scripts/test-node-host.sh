@@ -18,7 +18,7 @@ need_bun test-node-host
 out=$(mktemp "${TMPDIR:-/tmp}/symcc-test-out.XXXXXX")
 code=$(mktemp "${TMPDIR:-/tmp}/symcc-test-code.XXXXXX")
 trap 'rm -f "$out" "$code"' EXIT
-{ set +e; bun test ./src/hosts/node/ ./src/hosts/vscode/ 2>&1; echo $? >"$code"; } | tee "$out"
+{ set +e; bun test ./src/hosts/node/ ./src/hosts/vscode/ ./src/hosts/web/ 2>&1; echo $? >"$code"; } | tee "$out"
 status=$(cat "$code"); status=${status:-1}
 if [ "$status" != 0 ]; then
   # bun prints a test's error (code frame, "error: ...", the diff, "at ...") before its "(fail) <name>" line
