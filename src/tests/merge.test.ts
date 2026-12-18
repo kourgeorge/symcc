@@ -2871,6 +2871,49 @@ test('T-703: a task that failed on a clash keeps its merge-main-in try through t
   }
 })
 
+test('T-1799: moving a task that failed on a clash with main to work queues a try that merges main in first, and its prompt says so', async () => {
+  try {
+    const { w, start } = await failedLive()
+    const prompts: string[] = []
+    w.$.agents.spawn = async e => (prompts.push(String(e.prompt)), { agentId: `ag${prompts.length + 1}` })
+    const out = await runTool(w.$, 'change', { task: 'T-1', stage: 'work' })
+    expect(out.endsWith('; it merges the latest main first')).toBe(true)
+    const queued = find(await load(w.$), 'T-1')!
+    expect(queued.status).toBe('todo')
+    expect(queued.merge_main).toBe(true)
+    const t = await start()
+    expect(t.runs?.at(-1)?.merge_main).toBe(true)
+    expect(prompts.length).toBe(1)
+    expect(prompts[0]).toContain('your branch now conflicts with it. In that folder, run `git merge main`')
+  } finally {
+    cleanUp()
+  }
+})
+
+test('T-1799: moving a task that failed on its tests to work queues a normal try, with no merge of main', async () => {
+  const w = world()
+  const [b] = boardWith('auto', [], { status: 'failed', note: 'tests failed', test_tries: 2, merge_main: undefined })
+  await saveBoard(w.$, b)
+  const out = await runTool(w.$, 'change', { task: 'T-1', stage: 'work' })
+  expect(out).toBe('T-1 moved to work: a new worker try is queued')
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('todo')
+  expect(t.merge_main ?? false).toBe(false)
+})
+
+test('T-1799: a review or to-do task that already merges main in first keeps it when moved to work', async () => {
+  for (const status of ['review', 'todo'] as const) {
+    const w = world()
+    const [b] = boardWith('auto', [], { status, merge_main: true })
+    await saveBoard(w.$, b)
+    const out = await runTool(w.$, 'change', { task: 'T-1', stage: 'work' })
+    expect(out).toBe('T-1 moved to work: a new worker try is queued; it merges the latest main first')
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('todo')
+    expect(t.merge_main).toBe(true)
+  }
+})
+
 test('T-548: the old conflict_tries field is dropped from the board (once) and from the archive', () => {
   const [b, x] = boardWith('auto', [], { status: 'todo', merge_main: true })
   const r = readOld(JSON.stringify({ ...b, tasks: [{ ...x, conflict_tries: 2 }] }))
@@ -9160,6 +9203,35 @@ test('T-1538: a container program that fails itself (exit 125, or cannot run) fa
   ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: unknown) => (argv[1] === 'run' ? Promise.resolve({ exitCode: 1, stdout: '', stderr: 'boom' }) : run(argv as string[], o as never))
   const [b0, t] = boardWith('auto', ['npm test'])
   expect((await checkAndMerge(w.$, t, WT, { ...b0, container: 'img' })).reason).toBe('tests')
+})
+
+test('T-1800: a container program the host reports as missing (exit 127, not thrown) stops the merge turn once as other, no test runs; a 127 inside a working container is a failing test', async () => {
+  for (const code of [127, 126]) {
+    const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })
+    const run = w.$.run.bind(w.$)
+    const seen: string[] = []
+    ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: unknown) => {
+      if (argv[0] === 'podman' && argv[1] === 'info') return Promise.resolve({ exitCode: 127, stdout: '', stderr: 'Executable not found in $PATH: "podman"' })
+      if (argv[0] === 'docker') { seen.push(argv.slice(0, 2).join(' ')); return Promise.resolve({ exitCode: code, stdout: '', stderr: 'Executable not found in $PATH: "docker"' }) }
+      return run(argv as string[], o as never)
+    }
+    const [b0, t] = boardWith('auto', ['npm test', 'npm run lint'])
+    const r = await checkAndMerge(w.$, t, WT, { ...b0, container: 'img-x' })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('other')
+    expect(r.detail).toBe('the test container could not start (docker, image img-x): Executable not found in $PATH: "docker"')
+    expect(r.testOutput).toBeUndefined()
+    expect(seen).toEqual(['docker version'])
+    expect(ranTests(w)).toEqual([])
+  }
+  // the program is there, but the test command is missing from the image: /bin/sh -c gives 127, a real failing test
+  const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })
+  const run = w.$.run.bind(w.$)
+  ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: unknown) => (argv[1] === 'run' ? Promise.resolve({ exitCode: 127, stdout: '', stderr: '/bin/sh: npm: not found' }) : run(argv as string[], o as never))
+  const [b0, t] = boardWith('auto', ['npm test'])
+  const r = await checkAndMerge(w.$, t, WT, { ...b0, container: 'img' })
+  expect(r.reason).toBe('tests')
+  expect(r.detail).toContain('(exit 127)')
 })
 
 test('T-1520: with the container setting a merge test command runs in a container (task folder rw, repo folder ro, same time limit); a failing one still fails with its output; with it empty tests run as before', async () => {
