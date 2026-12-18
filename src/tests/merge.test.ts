@@ -2871,6 +2871,49 @@ test('T-703: a task that failed on a clash keeps its merge-main-in try through t
   }
 })
 
+test('T-1799: moving a task that failed on a clash with main to work queues a try that merges main in first, and its prompt says so', async () => {
+  try {
+    const { w, start } = await failedLive()
+    const prompts: string[] = []
+    w.$.agents.spawn = async e => (prompts.push(String(e.prompt)), { agentId: `ag${prompts.length + 1}` })
+    const out = await runTool(w.$, 'change', { task: 'T-1', stage: 'work' })
+    expect(out.endsWith('; it merges the latest main first')).toBe(true)
+    const queued = find(await load(w.$), 'T-1')!
+    expect(queued.status).toBe('todo')
+    expect(queued.merge_main).toBe(true)
+    const t = await start()
+    expect(t.runs?.at(-1)?.merge_main).toBe(true)
+    expect(prompts.length).toBe(1)
+    expect(prompts[0]).toContain('your branch now conflicts with it. In that folder, run `git merge main`')
+  } finally {
+    cleanUp()
+  }
+})
+
+test('T-1799: moving a task that failed on its tests to work queues a normal try, with no merge of main', async () => {
+  const w = world()
+  const [b] = boardWith('auto', [], { status: 'failed', note: 'tests failed', test_tries: 2, merge_main: undefined })
+  await saveBoard(w.$, b)
+  const out = await runTool(w.$, 'change', { task: 'T-1', stage: 'work' })
+  expect(out).toBe('T-1 moved to work: a new worker try is queued')
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('todo')
+  expect(t.merge_main ?? false).toBe(false)
+})
+
+test('T-1799: a review or to-do task that already merges main in first keeps it when moved to work', async () => {
+  for (const status of ['review', 'todo'] as const) {
+    const w = world()
+    const [b] = boardWith('auto', [], { status, merge_main: true })
+    await saveBoard(w.$, b)
+    const out = await runTool(w.$, 'change', { task: 'T-1', stage: 'work' })
+    expect(out).toBe('T-1 moved to work: a new worker try is queued; it merges the latest main first')
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('todo')
+    expect(t.merge_main).toBe(true)
+  }
+})
+
 test('T-548: the old conflict_tries field is dropped from the board (once) and from the archive', () => {
   const [b, x] = boardWith('auto', [], { status: 'todo', merge_main: true })
   const r = readOld(JSON.stringify({ ...b, tasks: [{ ...x, conflict_tries: 2 }] }))
