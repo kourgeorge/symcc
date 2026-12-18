@@ -314,7 +314,7 @@ export function App() {
             </TabHeader>
           ))}
           <div slot="addons" className="tab-addons">
-            <Header view={view} page={page} sessionOpen={activeSession?.agent === LEAD_AGENT} onOpenLeadSession={toggleLeadSession} onToggle={p => go(p === page ? tab : p)} onSay={say} />
+            <Header view={view} editor={editor} page={page} sessionOpen={activeSession?.agent === LEAD_AGENT} onOpenLeadSession={toggleLeadSession} onToggle={p => go(p === page ? tab : p)} onSay={say} />
           </div>
           {PAGES.map(p => (
             <TabPanel key={p.page} panel className="page-panel">
@@ -341,8 +341,17 @@ export function App() {
   )
 }
 
+/** The symcc the panel runs, as "v0.7.15", with a hover that names the extension's version too when the two differ. */
+export function headVersion(editor: EditorInfo | null): { text: string; title: string } | null {
+  const symcc = editor?.symcc?.version
+  if (!symcc) return null
+  const ext = editor?.version
+  return { text: `v${symcc}`, title: ext && ext !== symcc ? `symcc ${symcc} (from ${editor.symcc!.from}), extension ${ext}` : `symcc ${symcc}` }
+}
+
 function Header({
   view,
+  editor,
   page,
   sessionOpen,
   onOpenLeadSession,
@@ -350,6 +359,7 @@ function Header({
   onSay,
 }: {
   view: PanelView
+  editor: EditorInfo | null
   page: Page
   sessionOpen: boolean
   onOpenLeadSession: () => void
@@ -357,6 +367,7 @@ function Header({
   onSay: Say
 }) {
   const c = view.counts
+  const version = headVersion(editor)
   const [playing, setPlaying] = useState(false)
   // a double click on the logo: the engine plays this board's sound (/symcc-settings sound), the logo bounces for a second
   const click = useRef(
@@ -371,6 +382,11 @@ function Header({
       <button type="button" className={`head-logo${playing ? ' playing' : ''}`} title="Double-click to hear this board's sound" aria-label="symcc" onClick={() => click.current()}>
         {'\u{1D11E}'}
       </button>
+      {version && (
+        <span className="head-version dim" title={version.title}>
+          {version.text}
+        </span>
+      )}
       <span className="head-project" title={view.branch ? `New tasks merge into ${view.branch}` : undefined}>
         <b>{view.project}</b>
         {view.branch && (

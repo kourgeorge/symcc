@@ -1,7 +1,7 @@
 // Visual and structural distinction between owner, lead, live turn, board note/error, and board news messages in the
 // extension chat stream, plus theme-token compliance of the chat stylesheet and rebuilt editor bundle.
 import { describe, expect, mock, test } from 'bun:test'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -13,6 +13,8 @@ import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extens
 import { TURN_START, addStep, turnSteps } from '../steps'
 import { panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
+import { nodeHost } from '../../node/host'
+import { S, emptyBoard, load, runTool } from '../../../engine/engine'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -3373,6 +3375,42 @@ describe('T-1794: a multiSelect question on Now', () => {
       hookSlots = null
     }
   })
+
+  // T-1801: the VS Code lead has no pop-up, so it asks through the question tool; multiSelect there reaches Now
+  test('a question the lead adds with the question tool and multiSelect true offers Send picks on Now', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'symcc-t1801-'))
+    const before = { root: S.root }
+    try {
+      S.root = dir
+      const host = nodeHost({ root: dir, agents: {} as never, say: () => undefined })
+      await mkdir(join(dir, S.N.dir), { recursive: true })
+      await writeFile(join(dir, S.N.boardFile), JSON.stringify(emptyBoard()))
+      await runTool(host, 'question', { action: 'add', text: 'Which parts?', options: ['A', 'B', 'C'], multiSelect: true } as never)
+      await runTool(host, 'question', { action: 'add', text: 'Which color?', options: ['Red', 'Blue'] } as never)
+      const v = panelView((await load(host)) as never, { project: 'p', dir, nowMs: Date.now() })
+      const [multi, one] = [v.needs.find(n => n.id === 'Q-1')!, v.needs.find(n => n.id === 'Q-2')!]
+      expect(multi.multiSelect).toBe(true)
+      const picks = await needBody(multi)
+      try {
+        expect(picks.button('Send picks')).toBeDefined()
+        picks.click('A')
+        picks.click('C')
+        picks.click('Send picks')
+        expect(askCalls).toEqual([{ type: 'answer', need: 'Q-1', text: 'A, C' }])
+      } finally {
+        hookSlots = null
+      }
+      const single = await needBody(one)
+      try {
+        expect(single.button('Send picks')).toBeUndefined()
+      } finally {
+        hookSlots = null
+      }
+    } finally {
+      S.root = before.root
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
@@ -3445,6 +3483,24 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
   })
 
   const tabHeaders = (html: string) => [...html.matchAll(/<button slot="header" panel aria-selected="(true|false)">([^<]*)<\/button>/g)].map(m => `${m[2]}:${m[1]}`)
+
+  test('T-1804: the header shows the symcc version after the logo, and no version when none is known', async () => {
+    const { render, done } = await app()
+    try {
+      const head = () => renderToHtml(findVNode(render(), v => v.type === 'div' && v.props.className === 'head')!)
+      expect(head()).not.toContain('head-version')
+      expect(head()).not.toMatch(/v\d+\.\d+/)
+      toWebview!({ type: 'editor', version: '0.7.14', settings: {}, folders: [], symcc: { version: '0.7.15', from: 'claude', root: '/x' } })
+      const html = head()
+      expect(html).toContain('<span class="head-version dim" title="symcc 0.7.15 (from claude), extension 0.7.14">v0.7.15</span>')
+      expect(html.indexOf('head-project')).toBeGreaterThan(html.indexOf('v0.7.15'))
+      expect(html.indexOf('v0.7.15')).toBeGreaterThan(html.indexOf('head-logo'))
+      toWebview!({ type: 'editor', version: '0.7.15', settings: {}, folders: [] })
+      expect(head()).not.toContain('head-version')
+    } finally {
+      done()
+    }
+  })
 
   for (const [where, pick] of [
     ['the progress strip', (v: VNode) => v.type === 'button' && v.props['data-task-chip'] === 'T-2'],
