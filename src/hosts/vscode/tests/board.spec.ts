@@ -191,14 +191,14 @@ test("T-1789: a running lane carries the Live tab's second-line facts and core's
   ]
   const v = panelView({ ...emptyBoard(), checker: true, tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
   const lane = v.lanes.find(l => l.id === 'T-2')!
-  expect([lane.tryNo, lane.activeMs, lane.tokens, lane.more, lane.usual, lane.workerTokens, lane.checkerTokens, lane.sentBack, lane.place]).toEqual([2, 41 * 60_000, 7_300_000, true, 1_000_000, 5_400_000, 1_900_000, 2, undefined])
+  expect([lane.tryNo, lane.tokens, lane.place]).toEqual([2, 7_300_000, undefined])
+  // the second-line facts reach the client only through meta, the text the user sees
   const text = (lane.meta ?? []).map(s => s.text).join('')
   expect(text).toMatch(/^try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \+ … \(7\.3×median\) · worker 5\.4M · checker 1\.9M · ⌕ × 2  bug$/)
   expect(lane.meta?.find(s => s.text.includes('×median'))?.tone).toBe('warning')
   const queued = v.lanes.find(l => l.id === 'T-3')!
   expect(queued.stations[queued.at]).toBe('queue')
   expect(queued.place).toBe(2)
-  expect(queued.sentBack).toBeUndefined()
   expect((queued.meta ?? []).map(s => s.text).join('')).not.toContain('⌕')
 })
 
