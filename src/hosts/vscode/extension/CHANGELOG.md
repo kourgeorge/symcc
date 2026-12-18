@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.7.17
+
+- Carries symcc 0.7.17 (see symcc's CHANGELOG).
+- **Scouts page**: like Claude Code's, one row per scout and each scout's run history.
+- **Header**: the symcc version shows after the logo.
+- **Questions**: the lead can ask pick-several questions here too.
+
 ## 0.7.16
 
 - Carries symcc 0.7.16 (see symcc's CHANGELOG).

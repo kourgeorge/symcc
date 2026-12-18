@@ -52022,6 +52022,7 @@ function timelineLineWords(e) {
 }
 
 // ../../engine/core/questions.ts
+var isMultiPick = (q) => q.multiSelect === true && !q.notice;
 var strs = (v) => Array.isArray(v) && v.every((x) => typeof x === "string") ? v : void 0;
 var gitPlacesOf = (v) => {
   const p = strs(v);
@@ -55835,6 +55836,7 @@ function scoutToolRefusal(tool, name = DEFAULT_NAME, input = {}, who = "scout") 
   return `Refused: ${name} scouts can only read the board (board, stats${who === "scout" ? " and scouts with action list" : ""}); ${what} is only for the lead. Put what you would change in your report instead.`;
 }
 var scoutFindingsChoice = (v) => isScoutFindings(typeof v === "string" ? v.trim().toLowerCase() : v) ? v.trim().toLowerCase() : void 0;
+var findingsMark = (f, board = "auto") => f === "auto" ? "\u2192 todo (auto)" : f === "backlog" ? "\u2192 backlog" : `board: ${board}`;
 var badEveryWarning = (value) => `every_minutes "${value}" is not valid: runs only on demand until fixed`;
 var badCronWarning = (value) => cronNeverHappens(value) ? `cron "${value}" never happens (no such date): runs only on demand until fixed` : `cron "${value}" is not valid: runs only on demand until fixed`;
 var onDemand = (s) => !(Number.isFinite(s.every_minutes) && s.every_minutes >= 1) && !s.cron;
@@ -56000,6 +56002,14 @@ function everyText(minutes, cron) {
   if (m % 60 === 0) return `every ${m / 60} hours`;
   return `every ${m} min`;
 }
+function scoutStateText(s, nowMs) {
+  if (s.running) return "running now\u2026";
+  if (s.paused) return "paused";
+  if (s.every_minutes !== void 0 && onDemand({ every_minutes: s.every_minutes, cron: s.cron })) return "";
+  const at3 = Date.parse(s.next_run ?? "");
+  if (!Number.isFinite(at3)) return "";
+  return at3 <= nowMs ? "due now" : `next in ${fmtDuration(at3 - nowMs)}`;
+}
 function scoutWhyNot(s, o, name = DEFAULT_NAME) {
   if (o.newerData) return `this board's data is newer than this symcc (shape ${o.newerData}); no scout runs. Update symcc (claude plugin update symcc@symcc) and reload.`;
   if (s.running) return `${s.name} is already running`;
@@ -56011,6 +56021,8 @@ function scoutWhyNot(s, o, name = DEFAULT_NAME) {
   return "";
 }
 var SCOUT_RETRY_MS = 5e3;
+var scoutIcon = (s) => s.running ? "\u25C9" : s.paused ? "\u25CB" : "\u25CE";
+var scoutTone = (s) => s.running ? "ide" : s.paused ? "inactive" : "text";
 function countFindings(report) {
   const seen2 = /* @__PURE__ */ new Set();
   for (const line of String(report ?? "").split("\n")) {
@@ -56018,6 +56030,48 @@ function countFindings(report) {
     if (m) seen2.add(m[1]);
   }
   return seen2.size;
+}
+function scoutLastText(s) {
+  if (!s.last_run && s.last_report === void 0) return { text: "never ran", tone: "inactive" };
+  if (isNothing(s.last_report)) return { text: "last: nothing", tone: "inactive" };
+  const n = countFindings(s.last_report);
+  return { text: n ? `last: found ${n}` : "last: found something", tone: "warning" };
+}
+var BAD_EVERY_STATE = "bad every_minutes";
+var BAD_CRON_STATE = "bad cron";
+var BAD_PROJECT_STATE = "unknown project";
+var badState = (s) => s.warning?.startsWith("every_minutes ") ? BAD_EVERY_STATE : s.warning?.startsWith("cron ") ? BAD_CRON_STATE : BAD_PROJECT_STATE;
+function scoutListRows(scouts, nowMs, width, indent = 2, board = "auto") {
+  const raw = scouts.map((s) => ({
+    s,
+    every: everyText(s.every_minutes, s.cron) + (s.projects?.length ? `, projects ${s.projects.join(", ")}` : ""),
+    state: s.warning && !s.running && !s.paused ? badState(s) : scoutStateText(s, nowMs),
+    last: s.running ? { text: "", tone: "inactive" } : scoutLastText(s),
+    findings: findingsMark(s.findings, board),
+    agents: s.agents ?? "",
+    model: s.model ?? ""
+  }));
+  const w = (f) => Math.max(0, ...raw.map((r) => f(r).length));
+  const cols = { name: w((r) => r.s.name), every: w((r) => r.every), state: w((r) => r.state), last: w((r) => r.last.text), findings: w((r) => r.findings), agents: w((r) => r.agents), model: w((r) => r.model) };
+  const shown = { every: cols.every > 0, state: cols.state > 0, last: cols.last > 0, findings: cols.findings > 0, agents: cols.agents > 0, model: cols.model > 0 };
+  const ORDER = ["every", "state", "last", "findings", "agents", "model"];
+  const total = () => indent + 2 + cols.name + ORDER.reduce((n, k) => n + (shown[k] ? 2 + cols[k] : 0), 0);
+  for (const k of ["agents", "model", "last", "findings", "state", "every"]) if (total() > width) shown[k] = false;
+  const lastCol = [...ORDER].reverse().find((k) => shown[k]);
+  const cell2 = (k, text3) => !shown[k] ? "" : `  ${k === lastCol ? text3 : text3.padEnd(cols[k])}`;
+  return raw.map((r) => ({
+    icon: scoutIcon(r.s),
+    tone: scoutTone(r.s),
+    name: lastCol ? r.s.name.padEnd(cols.name) : r.s.name,
+    every: cell2("every", r.every),
+    state: cell2("state", r.state),
+    stateTone: r.s.warning && !r.s.running && !r.s.paused ? "warning" : scoutTone(r.s),
+    last: cell2("last", r.last.text),
+    lastTone: r.last.tone,
+    findings: cell2("findings", r.findings),
+    ...shown.agents ? { agents: cell2("agents", r.agents) } : {},
+    model: cell2("model", r.model)
+  }));
 }
 var scoutFile = (scout, name = DEFAULT_NAME) => `${namesFor(name).scouts}/${scout}.md`;
 var SCOUT_FILE_NAME = /^(?!\.\.?$)[A-Za-z0-9._-]{1,64}$/;
@@ -56198,11 +56252,20 @@ function linkScoutRunTask(runs, id, scout, boardTasks) {
   return runs.map((r, j) => j === i ? { ...r, tasks: byNumber([...had, id]) } : r);
 }
 var scoutOutcomeText = (o) => ({ found: "found", nothing: "nothing", stopped: "stopped", error: "API error", refusal: "refusal", "not started": "couldn't start" })[o];
+var scoutOutcomeTone = (o) => o === "found" ? "warning" : o === "error" || o === "refusal" || o === "not started" ? "error" : "inactive";
 function scoutRunLine(r, tasks, nowMs) {
   const when2 = fromNow(r.ended, nowMs) || r.ended;
   const n = plural(r.findings, "finding");
   const made = tasks.length ? `task${tasks.length > 1 ? "s" : ""} ${tasks.join(", ")}` : "no tasks";
   return `${when2} \xB7 ${scoutOutcomeText(r.outcome)} \xB7 ${n} \xB7 ${made}`;
+}
+function scoutLastRunProblem(runs) {
+  const last = runs[runs.length - 1];
+  if (!last) return "";
+  if (last.outcome === "error") return "Its last run ended on an API error, so nothing was reported.";
+  if (last.outcome === "refusal") return "Its last run ended on a refusal, so nothing was reported.";
+  if (last.outcome === "not started") return `Its last run couldn't start${last.why ? ` (${last.why})` : ""}, so nothing was reported.`;
+  return "";
 }
 
 // ../../engine/core/checker.ts
@@ -61936,8 +61999,7 @@ async function markStep($, t, step, stopped2, queued = false) {
     return patchTask(x, t.id, { live: { checking: { step, at: now(), ...q ? { queued: true } : {} }, ...cur2.status === "doing" ? { phase } : {} } }, cur2.updated_at);
   }).catch(() => void 0);
 }
-async function testContainer($, image, id, dir, cmd) {
-  const prog = programFor((await $.run(["podman", "info"], { timeoutMs: 15e3 }).catch(() => ({ exitCode: 1 }))).exitCode === 0);
+async function testContainer($, prog, image, id, dir, cmd) {
   const g = await git($, ["rev-parse", "--path-format=absolute", "--git-common-dir"], dir);
   const gitDir = g.exitCode === 0 ? g.stdout.trim() : "";
   const mounts = [{ path: dir, mode: "rw" }];
@@ -61975,10 +62037,21 @@ ${m.stderr}`)) return { ok: false, reason: "clash", detail: `conflicts with the 
   if (testsRun && cmds.length) {
     const failed2 = await (async () => {
       await markStep($, t, "testing", stopped2);
+      const image = containerOf(b);
+      const prog = image ? programFor((await $.run(["podman", "info"], { timeoutMs: 15e3 }).catch(() => ({ exitCode: 1 }))).exitCode === 0) : "";
+      if (image) {
+        let thrown;
+        const v = await $.run([prog, "version"], { timeoutMs: 15e3 }).catch((e) => (thrown = String(e?.message ?? e), { exitCode: 1, stdout: "", stderr: thrown }));
+        if (thrown !== void 0 || v.exitCode === 126 || v.exitCode === 127) {
+          const first = `${v.stderr}
+${v.stdout}`.split("\n").map((l) => l.trim()).find((l) => l) ?? `exit ${v.exitCode}`;
+          return stopped2() ?? { ok: false, reason: "other", command: cmds[0], ...testsOn(0), detail: `the test container could not start (${prog}, image ${image}): ${first}` };
+        }
+      }
       for (const [at3, cmd] of cmds.entries()) {
         await refresh();
         let thrown;
-        const container = containerOf(b) ? await testContainer($, containerOf(b), t.id, dir, cmd) : void 0;
+        const container = image ? await testContainer($, prog, image, t.id, dir, cmd) : void 0;
         const r = await timed($, `${t.id} test run`, () => $.run(container?.argv ?? ["/bin/sh", "-c", cmd], { cwd: dir, timeoutMs: testTimeoutMs(b) })).catch((e) => (thrown = String(e?.message ?? e), { exitCode: 1, stdout: "", stderr: thrown }));
         if (container && r.exitCode !== 0 && ranOutOfTime(r, thrown)) await $.run([container.argv[0], "rm", "-f", container.name], { timeoutMs: 3e4 }).catch(() => void 0);
         if (r.exitCode !== 0 && ranOutOfTime(r, thrown)) {
@@ -62411,13 +62484,14 @@ async function questionTool(host, a) {
   }
   if (action === "add") {
     const [q, b] = await change(host, (x) => {
-      const [y, q2] = addQuestion(x, a.text, a.options, now());
+      const [y, q2] = addQuestion(x, a.text, a.options, now(), a.multiSelect === true);
       return [y, [q2, y]];
     });
     sayQuestion(host, b, q.id);
+    const picks = q.multiSelect ? ` The owner may pick more than one: the answer is their picks joined with ", " (e.g. "${q.options.slice(0, 2).join(", ")}").` : "";
     if (popup())
-      return `added ${q.id} "${q.text}" with the options ${q.options.join(" | ")} (the owner can also type their own). It shows on the board under "Questions for you" until it is answered. Ask it briefly in the chat too, offering the options ${optionsVia(q.options.length)}, with the same question text: ${S.N.name} ties that pop-up to ${q.id}, so whichever the owner answers first closes the other, and a board answer comes back as the pop-up's answer. (Next time just ask with ${popup()}: it puts the question on the board by itself.)`;
-    return `added ${q.id} "${q.text}" with the options ${q.options.join(" | ")} (the owner can also type their own). It shows on the board under "Questions for you" until it is answered. Ask it briefly in the chat too, offering the options ${optionsVia(q.options.length)}, plus "${answerTail()}". If the owner answers in the chat, close it with ${S.N.name} question action answer, id ${q.id} and their answer; a board answer reaches you at once in a board update ("The owner answered your question ${q.id} \u2026: \u2026 Act on it.").`;
+      return `added ${q.id} "${q.text}" with the options ${q.options.join(" | ")} (the owner can also type their own).${picks} It shows on the board under "Questions for you" until it is answered. Ask it briefly in the chat too, offering the options ${optionsVia(q.options.length)}, with the same question text: ${S.N.name} ties that pop-up to ${q.id}, so whichever the owner answers first closes the other, and a board answer comes back as the pop-up's answer. (Next time just ask with ${popup()}: it puts the question on the board by itself.)`;
+    return `added ${q.id} "${q.text}" with the options ${q.options.join(" | ")} (the owner can also type their own).${picks} It shows on the board under "Questions for you" until it is answered. Ask it briefly in the chat too, offering the options ${optionsVia(q.options.length)}, plus "${answerTail()}". If the owner answers in the chat, close it with ${S.N.name} question action answer, id ${q.id} and their answer; a board answer reaches you at once in a board update ("The owner answered your question ${q.id} \u2026: \u2026 Act on it.").`;
   }
   if (action === "answer" || action === "drop") {
     const id = normQid(a.id);
@@ -70187,8 +70261,8 @@ The project has a shared task board (${S.N.dir}/board.json) that you and the own
 - Workers start by themselves on ready tasks, each in its own copy of the code. When a change task finishes, its change is tested and, if it passes, merged (investigations and errands are not merged). Each task merges into the branch you were on when it was made (the branch checked out in the project then; its worker's copy starts from it). If that branch is gone when it starts or merges, the task waits for the owner with a question; ${S.N.name} change merge_into moves a task to another existing branch. You then get a "[${S.N.name}] Board update" message: decide what's next (retry with ${S.N.name} change / ${S.N.name} retry, split, ${S.N.name} ask the owner, or ${S.N.name} drop). Agents' own reports do not reach you as messages (${S.N.name} mutes them): you get board updates (the outcome; an answered investigation's, an errand's and a scout's update carry the report), "Meanwhile" lines, and now and then a short digest of what is stuck or repeating. Read any task's report with ${S.N.name} board task T-n.
 - The owner's own actions on the board (approve, reject, drop, move to todo, stash, mode and settings changes) and merges they approved don't send you a message: they come as "Meanwhile" lines (also quiet retries, reload restarts and plain merges): at the top of the next board update, or beside the owner's next message if that comes first. They need no reply; just take them into account. Only the owner setting up git, or allowing or refusing a task's files on the board, or answering a task's question there (a board update), wakes you at once with a board update.
 ${popup() ? `- Ask every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") with ${popup()} (2 to 4 short options). ${S.N.name} puts each such question on the board by itself as a Q-n, so don't also add a ${S.N.name} question for it. Whichever the owner answers first closes the other: a board answer comes back as the pop-up's answer, and a pop-up answer closes the Q-n (the tool result says so). If the owner closes the pop-up without answering, the Q-n stays on the board, and a later board answer wakes you with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it." (already closed: act on it and don't ask again). Only for a question with 5 or 6 options, first add it with ${S.N.name} question (action add), then ask it with ${popup()} with the same question text and the first 3 options plus "the rest on the board": the pop-up is tied to that Q-n. Drop a question that no longer matters (${S.N.name} question action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
-- Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time) you ask in the chat with ${popup()}, with the same options (where a line here says numbered plain chat text, use ${popup()} with those options), with the question's header set to exactly the task id (T-5; an id only mentioned in the question text doesn't tie it). ${S.N.name} ties that pop-up to the task's own board question (no Q-n is added): whichever the owner answers first closes the other. A board answer comes back as the pop-up's answer; a pop-up answer is put into the task for you (an answer, more time, Allow or Don't allow, Approve, Done, Keep as a note), and the tool result says what was done and what is left for you (e.g. a reject's reason: then ${S.N.name} reject yourself). ${popup()} takes at most 4 options per question: when a question has more, show the first 3 plus "the rest on the board" (or the owner types one under Other); when the owner picks "the rest on the board", the board question stays open and a board update brings their answer. Don't stack two questions under the same numbers: ask one at a time.` : form() ? `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options), then ask it in the chat with the ${form()} tool (one question per form, a short header, the same options as its choices; the owner can always type their own words). Their pick or typed answer closes it: ${S.N.name} question action answer (id and their words). If they dismiss the form, the question stays on the board for them. A board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again; if the owner answered on the board first, don't ask. Drop a question that no longer matters (action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
-- Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time, a task the checker sent back twice) you ask in the chat with the ${form()} tool, not as plain text: one question per form, a short header (the task id), the same options as the board's buttons as its choices (the owner can always type their own words), and one question at a time. The owner's pick or typed answer goes into the task like a chat answer (${S.N.name} change with answer: their words; ${S.N.name} approve or reject for a review; for a file request Allow or Don't allow as the answer). If they dismiss the form, put nothing in: the question stays on the board for them. If they answered on the board first (a "Meanwhile" line), don't ask again.` : `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options), and ask it briefly in the chat too, with the options as numbered plain chat text, plus "${answerTail()}". Never leave a question only in the chat: chat questions scroll away and get forgotten. If the owner answers in the chat, close it with ${S.N.name} question action answer (id and their words); a board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again. Drop a question that no longer matters (action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
+- Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time) you ask in the chat with ${popup()}, with the same options (where a line here says numbered plain chat text, use ${popup()} with those options), with the question's header set to exactly the task id (T-5; an id only mentioned in the question text doesn't tie it). ${S.N.name} ties that pop-up to the task's own board question (no Q-n is added): whichever the owner answers first closes the other. A board answer comes back as the pop-up's answer; a pop-up answer is put into the task for you (an answer, more time, Allow or Don't allow, Approve, Done, Keep as a note), and the tool result says what was done and what is left for you (e.g. a reject's reason: then ${S.N.name} reject yourself). ${popup()} takes at most 4 options per question: when a question has more, show the first 3 plus "the rest on the board" (or the owner types one under Other); when the owner picks "the rest on the board", the board question stays open and a board update brings their answer. Don't stack two questions under the same numbers: ask one at a time.` : form() ? `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options; multiSelect true when the owner may pick several: the answer is the picks joined with ", "), then ask it in the chat with the ${form()} tool (one question per form, a short header, the same options as its choices; the owner can always type their own words). Their pick or typed answer closes it: ${S.N.name} question action answer (id and their words). If they dismiss the form, the question stays on the board for them. A board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again; if the owner answered on the board first, don't ask. Drop a question that no longer matters (action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
+- Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time, a task the checker sent back twice) you ask in the chat with the ${form()} tool, not as plain text: one question per form, a short header (the task id), the same options as the board's buttons as its choices (the owner can always type their own words), and one question at a time. The owner's pick or typed answer goes into the task like a chat answer (${S.N.name} change with answer: their words; ${S.N.name} approve or reject for a review; for a file request Allow or Don't allow as the answer). If they dismiss the form, put nothing in: the question stays on the board for them. If they answered on the board first (a "Meanwhile" line), don't ask again.` : `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options; multiSelect true when the owner may pick several: the answer is the picks joined with ", "), and ask it briefly in the chat too, with the options as numbered plain chat text, plus "${answerTail()}". Never leave a question only in the chat: chat questions scroll away and get forgotten. If the owner answers in the chat, close it with ${S.N.name} question action answer (id and their words); a board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again. Drop a question that no longer matters (action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
 - Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time) you ask as plain chat text with numbered options, plus "${answerTail()}". Don't stack two questions under the same numbers: ask one at a time.`}${S.chat ? `
 - When the owner asks "status", "tasks", "what's running" or "show T-5" in plain words, answer with ${S.N.name} board view status, view tasks, or task T-5, and post that text to the chat. When the owner says "more" or "more tasks" (or the text ended with "say 'more \u2026'"), call the same view (or task) again with page 2, then 3, and so on, and post that. Page again only on "say 'more \u2026'": a filtered list's "+N more match: narrow the search" can't be paged. To show the board as a picture, make it with ${S.N.name} board view html and send the file it names with the chat's reply tool (Telegram's reply takes files).` : ""}
 - The board has one mode (${S.N.name} settings mode): "paused" stops every worker and scout and starts nothing new, "review" (shown to the owner as "approve merge") runs work but every finished task that passes waits for the owner, "auto" (shown as "auto merge"; the default) merges finished work that passes on its own. Tasks in review can be approved or rejected in every mode.
@@ -70315,7 +70389,7 @@ var TOOLS = () => [
   {
     name: "question",
     description: `Put a question for the owner that is not about one task (a settings choice, "add a scout?", "raise the version?") on the board, so it can't scroll away in the chat. action "add": text (the question, plain and short) and options (2 to 6 short choices; the owner can always type their own answer too); it gets an id like Q-3, shows in the board panel under "Questions for you", in the band ("1 question for you"), and the owner hears "needs you" once. "list" (the default): the open questions and the last closed ones. "answer": id and answer: the owner answered in the chat; closes it with their words (says so when it was already answered on the board). "notice": text only (no options): an important message the owner must know ("the guard now auto-allows reads in project repos", "tests on main are broken"). It is a question with one button, Got it, and shows in the same places ("1 notice for you"). Use it only for things the owner must know, never for routine news, and rarely. Show it in the chat too, plainly, and say it waits on the board until they mark it read. It stays open until they press Got it (you get a board update "The owner read notice Q-7 (\u2026)") or say in the chat they read it (then close it with action "answer" and answer "read"); it never closes on its own. "drop": id: takes a question back that no longer matters. When the owner answers on the board you get a board update at once: "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", and the question is already closed. For a question about one task use ${S.N.name} ask instead.`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["add", "notice", "list", "answer", "drop"], description: "What to do; list when left out." }, text: { type: "string", description: "For add: the question, plain and short. For notice: the message, in plain words." }, options: { type: "array", items: { type: "string" }, description: "For add: 2 to 6 short choices (buttons on the board)." }, id: { type: "string", description: "For answer / drop: the question, e.g. Q-3." }, answer: { type: "string", description: "For answer: the owner's answer from the chat, their words or the option they picked." } } }
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["add", "notice", "list", "answer", "drop"], description: "What to do; list when left out." }, text: { type: "string", description: "For add: the question, plain and short. For notice: the message, in plain words." }, options: { type: "array", items: { type: "string" }, description: "For add: 2 to 6 short choices (buttons on the board)." }, multiSelect: { type: "boolean", description: "For add: the owner may pick more than one option; the answer is the picks joined with ', '." }, id: { type: "string", description: "For answer / drop: the question, e.g. Q-3." }, answer: { type: "string", description: "For answer: the owner's answer from the chat, their words or the option they picked." } } }
   },
   { name: "drop", description: "Stop and drop a task.", inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, reason: { type: "string" } } } },
   { name: "merged", description: `Mark a task done whose work is already merged outside the board (by hand), e.g. after its only failure was the merge tests timing out. ${S.N.name} checks it with git first: every commit on the task's branch must be in the branch it merges into (merged, fast-forwarded, or rebased as equal changes); if not, it is refused with the reason ("T-5's branch has 2 commits that aren't in main yet"). Works for a task that is to do, running (its worker is stopped first), failed, waiting, paused, in review or dropped. The task becomes done with the timeline line "merged outside the board (<commit>); marked done by the lead", its commits are recorded, its folder and branch are cleaned up like after a merge, and tasks waiting on it can start. Nothing is merged and no test runs. Only on the owner's word or a rule the owner set.`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" } } } },
@@ -72144,6 +72218,9 @@ var patchOddText = "Refused: symcc can't read this patch's file names safely; re
 var VIEW_MAX_CHARS = 4 * 1024 * 1024;
 var VIEW_TARGET_CHARS = Math.floor(VIEW_MAX_CHARS * 0.7);
 
+// ../../engine/board-view-file.ts
+var VIEW_RUNS_KEPT = 20;
+
 // ../node/host.ts
 import { readFile as readFile2, writeFile, mkdir, readdir, lstat, stat, realpath, access } from "node:fs/promises";
 import * as fsPromises from "node:fs/promises";
@@ -73390,6 +73467,31 @@ var ms2 = (iso) => {
   const n = typeof iso === "string" ? Date.parse(iso) : NaN;
   return Number.isFinite(n) ? n : void 0;
 };
+function reportStart(report) {
+  const line = String(report ?? "").split("\n").map((l) => l.trim()).find((l) => l && !/^#{1,6}\s/.test(l)) ?? "";
+  const num5 = line.match(/^(\*\*|__)?\d{1,2}[.):]\s+/);
+  let t = num5 ? line.slice(num5[0].length) : line;
+  if (num5?.[1] && t.endsWith(num5[1])) t = t.slice(0, -num5[1].length);
+  return t.replace(/\*\*(\S(?:.*?\S)?)\*\*/g, "$1").replace(/__(\S(?:.*?\S)?)__/g, "$1").replace(/\*(\S(?:.*?\S)?)\*/g, "$1").replace(/`([^`]+)`/g, "$1");
+}
+async function panelScoutRuns(host, v) {
+  const out = {};
+  for (const sc of v.scouts ?? []) {
+    const runs = await loadScoutRunHistory(host, sc.name).catch(() => []);
+    if (!runs.length) continue;
+    const made = scoutRunTasks(runs, v.tasks ?? [], sc.name);
+    out[sc.name] = runs.map((run2, i) => ({ run: run2, tasks: made[i] })).reverse().slice(0, VIEW_RUNS_KEPT);
+  }
+  return out;
+}
+function panelRuns(runs, nowMs) {
+  return (runs ?? []).flatMap(({ run: run2, tasks }) => {
+    const endedMs = ms2(run2.ended);
+    if (endedMs === void 0) return [];
+    const outcome = scoutRunLine(run2, tasks, nowMs).split(" \xB7 ")[1] ?? run2.outcome;
+    return [{ ended: run2.ended, endedMs, outcome, tone: scoutOutcomeTone(run2.outcome), findings: run2.findings, tasks: [...tasks], ...run2.report ? { report: run2.report } : {}, ...run2.why ? { why: run2.why } : {} }];
+  });
+}
 var PANEL_ACTIONS = /* @__PURE__ */ new Set(["approve", "reject", "done", "keep-note", "ask-more", "retry", "run-now", "drop", "pause", "resume", "show-changes", "to-todo", "merge-now"]);
 var ASKS = { reject: "What is wrong, for the next worker", "ask-more": "Your follow-up question", drop: "Why (optional)" };
 function panelAction(x) {
@@ -73665,7 +73767,7 @@ function panelView(v, o) {
   const tasks = v.tasks ?? [];
   const questions = (v.questions ?? []).filter((q) => isOpenQuestion(q));
   const needs = [
-    ...questions.map((q) => ({ id: q.id, kind: "question", title: q.text, meta: meta(q.id, q.notice ? "notice from the lead" : "question from the lead", q.multiSelect && !q.notice ? "pick one or more" : void 0), choices: q.notice ? [...q.options] : [...q.options, "Answer\u2026"], ...q.multiSelect && !q.notice ? { multiSelect: true } : {}, actions: [], ...ms2(q.asked_at) !== void 0 ? { sinceMs: ms2(q.asked_at) } : {} })),
+    ...questions.map((q) => ({ id: q.id, kind: "question", title: q.text, meta: meta(q.id, q.notice ? "notice from the lead" : "question from the lead", isMultiPick(q) ? "pick one or more" : void 0), choices: q.notice ? [...q.options] : [...q.options, "Answer\u2026"], ...isMultiPick(q) ? { multiSelect: true } : {}, actions: [], ...ms2(q.asked_at) !== void 0 ? { sinceMs: ms2(q.asked_at) } : {} })),
     ...tasks.filter((t) => needsYou(t, nowMs)).sort(newestFirst).map((t) => taskNeed(t, v, o.changes ?? {}))
   ];
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...v.archived_done ? { archived_done: v.archived_done } : {} };
@@ -73687,24 +73789,41 @@ function panelView(v, o) {
   const next = tasks.filter((t) => t.status === "todo").sort(byRunOrder);
   const deps = depIndex(tasks, open, v.archived_done ?? []);
   const doneDays = sections.doneDays.map((day) => ({ day: day.day, label: day.label, tasks: day.tasks.map((t) => panelTask(t, nowMs, o.checkers, deps)) }));
-  const scouts = (v.scouts ?? []).map(
-    (s) => ({
-      name: s.name,
-      ...s.summary ? { summary: s.summary } : {},
-      every: onDemand(s) ? "on demand" : everyText(s.every_minutes, s.cron),
-      running: !!s.running,
-      paused: !!s.paused,
-      ...ms2(s.last_run) !== void 0 ? { lastRunMs: ms2(s.last_run) } : {},
-      ...ms2(s.next_run) !== void 0 ? { nextRunMs: ms2(s.next_run) } : {},
-      ...s.last_report ? { lastReport: s.last_report } : {},
-      ...s.warning ? { warning: s.warning } : {},
-      everyMinutes: onDemand(s) ? 0 : s.every_minutes,
-      ...s.cron ? { cron: s.cron } : {},
-      ...s.model ? { model: s.model } : {},
-      ...s.findings ? { findings: s.findings } : {},
-      ...s.projects?.length ? { projects: [...s.projects] } : {},
-      file: scoutFile(s.name, o.name ?? DEFAULT_NAME)
-    })
+  const rawScouts = v.scouts ?? [];
+  const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0, scoutFindingsOf(v));
+  const allRuns = o.scoutRuns ?? v.scout_runs ?? {};
+  const scouts = rawScouts.map(
+    (s, i) => {
+      const r = rows[i];
+      const last = r.last.trim();
+      const start = last && !s.running && !isNothing(s.last_report) ? reportStart(s.last_report) : "";
+      const state = r.state.trim();
+      const runs = panelRuns(Array.isArray(allRuns[s.name]) ? allRuns[s.name] : void 0, nowMs);
+      const problem = s.running ? "" : scoutLastRunProblem([...allRuns[s.name] ?? []].reverse().map((x) => x.run));
+      return {
+        name: s.name,
+        ...s.summary ? { summary: s.summary } : {},
+        every: onDemand(s) ? "on demand" : everyText(s.every_minutes, s.cron),
+        running: !!s.running,
+        paused: !!s.paused,
+        ...ms2(s.last_run) !== void 0 ? { lastRunMs: ms2(s.last_run) } : {},
+        ...ms2(s.next_run) !== void 0 ? { nextRunMs: ms2(s.next_run) } : {},
+        ...s.last_report ? { lastReport: s.last_report } : {},
+        ...s.warning ? { warning: s.warning } : {},
+        everyMinutes: onDemand(s) ? 0 : s.every_minutes,
+        ...s.cron ? { cron: s.cron } : {},
+        ...s.model ? { model: s.model } : {},
+        ...s.findings ? { findings: s.findings } : {},
+        ...s.projects?.length ? { projects: [...s.projects] } : {},
+        file: scoutFile(s.name, o.name ?? DEFAULT_NAME),
+        ...last ? { last, lastTone: r.lastTone } : {},
+        ...start ? { start } : {},
+        ...r.stateTone === "warning" && state ? { bad: state } : {},
+        ...s.prompt?.trim() ? { prompt: s.prompt.trim() } : {},
+        ...runs.length ? { runs } : {},
+        ...problem ? { problem } : {}
+      };
+    }
   );
   const off = v.on_here === false ? v.off_here === "new" ? "symcc is not set up in this project yet." : typeof v.off_here === "string" ? v.off_here : "symcc is off in this project." : void 0;
   return {
@@ -74750,7 +74869,8 @@ async function openCursorSession(o) {
       ...o.workerAgentChoice ? { workerAgents: o.workerAgentChoice } : {}
     }) : void 0;
     const rawScouts = new Map((v.scouts ?? []).map((s) => [s.name, s]));
-    const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...orgMem ? { orgMem } : {}, checkers: Object.fromEntries(checkers) });
+    const scoutRuns2 = await panelScoutRuns(ref.host, v).catch(() => void 0);
+    const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...orgMem ? { orgMem } : {}, checkers: Object.fromEntries(checkers), ...scoutRuns2 ? { scoutRuns: scoutRuns2 } : {} });
     const scouts = baseView.scouts.map((s) => {
       const raw = rawScouts.get(s.name);
       return raw?.agents ? { ...s, agents: raw.agents } : s;
