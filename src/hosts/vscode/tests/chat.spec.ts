@@ -1,7 +1,7 @@
 // Visual and structural distinction between owner, lead, live turn, board note/error, and board news messages in the
 // extension chat stream, plus theme-token compliance of the chat stylesheet and rebuilt editor bundle.
 import { describe, expect, mock, test } from 'bun:test'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -11,6 +11,9 @@ import { createWebviewStateStore, normalizeWebviewState } from '../extension/web
 // input-history.ts has no React, so its tests import it directly, without the React mocks loadChat sets up
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
 import { TURN_START, addStep, turnSteps } from '../steps'
+import { panelView } from '../view'
+import { nodeHost } from '../../node/host'
+import { S, emptyBoard, load, runTool } from '../../../engine/engine'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -3362,6 +3365,42 @@ describe('T-1794: a multiSelect question on Now', () => {
       expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'B' }])
     } finally {
       hookSlots = null
+    }
+  })
+
+  // T-1801: the VS Code lead has no pop-up, so it asks through the question tool; multiSelect there reaches Now
+  test('a question the lead adds with the question tool and multiSelect true offers Send picks on Now', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'symcc-t1801-'))
+    const before = { root: S.root }
+    try {
+      S.root = dir
+      const host = nodeHost({ root: dir, agents: {} as never, say: () => undefined })
+      await mkdir(join(dir, S.N.dir), { recursive: true })
+      await writeFile(join(dir, S.N.boardFile), JSON.stringify(emptyBoard()))
+      await runTool(host, 'question', { action: 'add', text: 'Which parts?', options: ['A', 'B', 'C'], multiSelect: true } as never)
+      await runTool(host, 'question', { action: 'add', text: 'Which color?', options: ['Red', 'Blue'] } as never)
+      const v = panelView((await load(host)) as never, { project: 'p', dir, nowMs: Date.now() })
+      const [multi, one] = [v.needs.find(n => n.id === 'Q-1')!, v.needs.find(n => n.id === 'Q-2')!]
+      expect(multi.multiSelect).toBe(true)
+      const picks = await needBody(multi)
+      try {
+        expect(picks.button('Send picks')).toBeDefined()
+        picks.click('A')
+        picks.click('C')
+        picks.click('Send picks')
+        expect(askCalls).toEqual([{ type: 'answer', need: 'Q-1', text: 'A, C' }])
+      } finally {
+        hookSlots = null
+      }
+      const single = await needBody(one)
+      try {
+        expect(single.button('Send picks')).toBeUndefined()
+      } finally {
+        hookSlots = null
+      }
+    } finally {
+      S.root = before.root
+      await rm(dir, { recursive: true, force: true })
     }
   })
 })
