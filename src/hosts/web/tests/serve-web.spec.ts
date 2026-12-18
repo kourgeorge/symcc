@@ -1,0 +1,145 @@
+// The web host (serve-web.ts) against a real serve: the page needs the token, foreign requests are refused, and a
+// webview's ready posted in gets the board's view back on the event stream.
+import { afterAll, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { startWebServer, type WebServer } from '../serve-web'
+
+// Bun's fetch and TextDecoder, typed here only: a global declaration would reach the engine's own code too
+type WebResponse = {
+  status: number
+  headers: { get(name: string): string | null }
+  text(): Promise<string>
+  body: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> } } | null
+}
+const { fetch, TextDecoder } = globalThis as unknown as {
+  fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<WebResponse>
+  TextDecoder: new () => { decode(bytes?: Uint8Array, options?: { stream: boolean }): string }
+}
+
+const dirs: string[] = []
+const servers: WebServer[] = []
+afterAll(async () => {
+  for (const s of servers) await s.close()
+  for (const d of dirs) await rm(d, { recursive: true, force: true })
+})
+
+async function project(): Promise<{ root: string; state: string }> {
+  const tmp = await mkdtemp(join(tmpdir(), 'symcc-web-'))
+  dirs.push(tmp)
+  const root = join(tmp, 'project')
+  for (const args of [['init', '-q', root], ['-C', root, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'first']]) {
+    const r = spawnSync('git', args, { encoding: 'utf8' })
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`)
+  }
+  return { root, state: join(tmp, 'state') }
+}
+
+async function start(): Promise<WebServer> {
+  const { root, state } = await project()
+  const dead = 'http://127.0.0.1:9'
+  const web = await startWebServer({
+    root,
+    args: ['--state-dir', state],
+    env: { SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead },
+    code: false,
+    log: () => undefined,
+  })
+  servers.push(web)
+  return web
+}
+
+type Event = { event: string; data: Record<string, unknown> }
+/** The event stream as a list that fills as events come, and a wait for the first event that fits. */
+async function stream(base: string, token: string, client: string) {
+  const res = await fetch(`${base}/events?token=${token}&client=${client}`)
+  expect(res.status).toBe(200)
+  const events: Event[] = []
+  const reader = res.body!.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  void (async () => {
+    for (;;) {
+      const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }))
+      if (done) return
+      buffer += decoder.decode(value, { stream: true })
+      let at: number
+      while ((at = buffer.indexOf('\n\n')) >= 0) {
+        const block = buffer.slice(0, at)
+        buffer = buffer.slice(at + 2)
+        let event = 'message'
+        let data = ''
+        for (const line of block.split('\n')) {
+          if (line.startsWith('event: ')) event = line.slice(7)
+          else if (line.startsWith('data: ')) data += line.slice(6)
+        }
+        if (data) events.push({ event, data: JSON.parse(data) as Record<string, unknown> })
+      }
+    }
+  })()
+  const waitFor = async (fits: (e: Event) => boolean, ms = 30_000): Promise<Event> => {
+    const until = Date.now() + ms
+    for (;;) {
+      const e = events.find(fits)
+      if (e) return e
+      if (Date.now() > until) throw new Error(`no such event; got ${events.map(e => String(e.data.type)).join(', ')}`)
+      await new Promise<void>(done => setTimeout(done, 50))
+    }
+  }
+  return { events, waitFor, stop: () => reader.cancel().catch(() => undefined) }
+}
+
+test('the board page needs the token; a ready posted in gets the view back on the stream', async () => {
+  const web = await start()
+  const base = `http://127.0.0.1:${web.port}`
+  const origin = { origin: base, 'content-type': 'application/json' }
+
+  const page = await fetch(web.url)
+  expect(page.status).toBe(200)
+  const html = await page.text()
+  expect(html).toContain('acquireVsCodeApi')
+  expect(html).toContain('/webview/webview.js')
+  expect(html).toContain('--vscode-editor-background')
+  expect(page.headers.get('content-security-policy') ?? '').toContain("script-src 'nonce-")
+  expect((await fetch(`${base}/webview/webview.js?token=${web.token}`)).status).toBe(200)
+
+  // refused: no token, a wrong one, another site's page, a POST from no page, a name other than this machine's
+  expect((await fetch(`${base}/`)).status).toBe(403)
+  expect((await fetch(`${base}/?token=${web.token.slice(1)}x`)).status).toBe(403)
+  expect((await fetch(`${base}/events?client=a`)).status).toBe(403)
+  expect((await fetch(web.url, { headers: { origin: 'http://evil.example' } })).status).toBe(403)
+  expect((await fetch(`${base}/post?token=${web.token}`, { method: 'POST', body: '{"type":"ready"}' })).status).toBe(403)
+  expect((await fetch(web.url, { headers: { host: `evil.example:${web.port}` } })).status).toBe(403)
+  expect((await fetch(`${base}/webview/%2e%2e/serve.mjs?token=${web.token}`)).status).toBe(404)
+
+  const s = await stream(base, web.token, 'tab1')
+  // bad input first: not JSON, then not a message; the server answers the next one as ever
+  expect((await fetch(`${base}/post?token=${web.token}&client=tab1`, { method: 'POST', headers: origin, body: '{nope' })).status).toBe(400)
+  expect((await fetch(`${base}/post?token=${web.token}&client=tab1`, { method: 'POST', headers: origin, body: '[1]' })).status).toBe(400)
+  expect((await fetch(`${base}/post?token=${web.token}&client=tab1`, { method: 'POST', headers: origin, body: '{"type":"ready"}' })).status).toBe(204)
+
+  expect((await s.waitFor(e => e.data.type === 'engine')).event).toBe('message')
+  const editor = await s.waitFor(e => e.data.type === 'editor')
+  expect((editor.data.folders as string[]).length).toBe(1)
+  const view = await s.waitFor(e => e.data.type === 'view', 60_000)
+  expect(view.event).toBe('message')
+  await s.stop()
+
+  // a tab that comes back (a reload) still gets the board
+  const again = await stream(base, web.token, 'tab2')
+  expect((await fetch(`${base}/post?token=${web.token}&client=tab2`, { method: 'POST', headers: origin, body: '{"type":"ready"}' })).status).toBe(204)
+  await again.waitFor(e => e.data.type === 'view', 60_000)
+  await again.stop()
+
+  // serve stopped and started again (the board's Restart): the next ready still gets the board
+  const after = await stream(base, web.token, 'tab3')
+  expect((await fetch(`${base}/post?token=${web.token}&client=tab3`, { method: 'POST', headers: origin, body: '{"type":"restart"}' })).status).toBe(204)
+  await after.waitFor(e => e.data.type === 'engine' && (e.data.engine as { state?: string }).state === 'stopped')
+  await after.waitFor(e => e.data.type === 'engine' && (e.data.engine as { state?: string }).state === 'ready')
+  const seen = after.events.length
+  expect((await fetch(`${base}/post?token=${web.token}&client=tab3`, { method: 'POST', headers: origin, body: '{"type":"ready"}' })).status).toBe(204)
+  await after.waitFor(e => e.data.type === 'view' && after.events.indexOf(e) >= seen, 60_000)
+  await after.stop()
+}, 120_000)

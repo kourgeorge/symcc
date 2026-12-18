@@ -1,0 +1,345 @@
+// The symcc board in a browser tab, with no editor: a small server on 127.0.0.1 that runs serve (editor/serve.mjs) for
+// one project and gives a browser the board's own webview (editor/webview/webview.js, as built) in page.html, which
+// stands in for VS Code's webview API (postMessage → POST /post, serve's messages back on the event stream /events).
+//
+// Run:  bun src/hosts/web/serve-web.ts --root <project> [--port <n>] [--node <node>] [--symcc <folder with editor/>]
+//       then open the URL it prints (no package.json script: the root one must stay script-free, T-497).
+//       Only that URL's token gets in: every
+//       request and the event stream must carry it, from this machine (127.0.0.1) and from a page of this server.
+//       Any other argument (--agents cursor, --state-dir <dir>, ...) is passed on to serve. Ctrl-C stops both.
+
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { readFile, realpath } from 'node:fs/promises'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { dirname, extname, join, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import type { EditorAction, EditorSettings, ExtensionToWebview } from '../vscode/contract'
+import { Engine } from '../vscode/extension/src/engine'
+
+export type WebOptions = {
+  /** the project serve runs for */
+  root: string
+  /** the symcc folder whose editor/serve.mjs and editor/webview/ are used (default: this checkout) */
+  symcc?: string
+  /** 0 (the default): any free port */
+  port?: number
+  /** the Node serve runs with (default: `node` on the PATH) */
+  node?: string
+  /** more of serve's command line, and of its environment */
+  args?: string[]
+  env?: Record<string, string>
+  /** the token (default: a random one) */
+  token?: string
+  log?: (line: string) => void
+  /** false: open-file does not run `code -g` (tests) */
+  code?: boolean
+}
+export type WebServer = { url: string; port: number; token: string; close: () => Promise<void> }
+
+const TYPES: Record<string, string> = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.ttf': 'font/ttf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+}
+/** The largest message the page may post. */
+const MAX_POST = 1024 * 1024
+/** The webview messages only an editor can act on: dropped here. */
+const EDITOR_ONLY = new Set(['log', 'editor-setting', 'open-settings', 'choose-symcc', 'update-symcc', 'providers-set', 'api-key'])
+
+const here = dirname(fileURLToPath(import.meta.url))
+
+/** The editor's settings as the board's Settings page reads them: the extension's defaults (editor-settings.ts). */
+const SETTINGS: EditorSettings = {
+  agents: 'cursor',
+  workerAgents: '',
+  leadModel: '',
+  workerModel: '',
+  proxy: '',
+  pluginPath: '',
+  source: 'auto',
+  nodePath: '',
+  notify: true,
+  'safety.toolList': true,
+  'safety.checkCalls': true,
+  'safety.undoCheck': true,
+  'safety.sandbox': false,
+  'safety.sandboxWritable': [],
+}
+
+/** Same length and same characters, in a time that does not tell how much of it matched. */
+function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+const header = (req: IncomingMessage, name: string): string | undefined => {
+  const v = req.headers[name]
+  return Array.isArray(v) ? v[0] : v
+}
+
+function cookie(req: IncomingMessage, name: string): string | undefined {
+  for (const part of (header(req, 'cookie') ?? '').split(';')) {
+    const at = part.indexOf('=')
+    if (at > 0 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim()
+  }
+  return undefined
+}
+
+export async function startWebServer(o: WebOptions): Promise<WebServer> {
+  const root = await realpath(resolve(o.root))
+  const symcc = resolve(o.symcc ?? join(here, '..', '..', '..'))
+  const webview = join(symcc, 'editor', 'webview')
+  const token = o.token ?? randomBytes(24).toString('hex')
+  const log = o.log ?? (line => process.stderr.write(`symcc web: ${line}\n`))
+  const page = await readFile(join(here, 'page.html'), 'utf8')
+  const version = await readFile(join(symcc, '.claude-plugin', 'plugin.json'), 'utf8')
+    .then(t => String((JSON.parse(t) as { version?: unknown }).version ?? ''))
+    .catch(() => '')
+
+  type Client = { id: string; res: ServerResponse }
+  const clients = new Map<string, Client>()
+  const write = (c: Client, data: unknown, event?: string) => c.res.write(`${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`)
+  const toAll = (data: unknown, event?: string) => {
+    for (const c of clients.values()) write(c, data, event)
+  }
+  const editorInfo = (): ExtensionToWebview => ({
+    type: 'editor',
+    version,
+    settings: { ...SETTINGS, 'safety.sandboxWritable': [] },
+    folders: [root],
+    symcc: { version, from: 'web', root: symcc },
+  })
+
+  const openFile = (a: Extract<EditorAction, { do: 'open-file' }>) => {
+    if (o.code === false) return
+    const args = a.folder ? [a.path] : ['-g', a.line ? `${a.path}:${a.line}` : a.path]
+    try {
+      const child = spawn('code', args, { cwd: root, stdio: 'ignore' })
+      child.on('error', () => log('open-file: no `code` command on the PATH; ignored'))
+    } catch {
+      log('open-file: could not run `code`; ignored')
+    }
+  }
+
+  const engine = new Engine(
+    {
+      root,
+      serve: () => join(symcc, 'editor', 'serve.mjs'),
+      node: () => o.node ?? 'node',
+      args: () => o.args ?? [],
+      env: () => o.env ?? {},
+    },
+    {
+      state: s => toAll({ type: 'engine', engine: s }),
+      ready: r => log(`serve ${r.version} is running for ${root}`),
+      webview: (m, surface) => {
+        if (surface !== 'side') toAll(m)
+      },
+      editor: a => {
+        if (a.do === 'confirm') {
+          if (clients.size) toAll(a, 'host')
+          else engine.send({ op: 'confirmed', id: a.id, ok: false })
+        } else if (a.do === 'show-text' || a.do === 'copy') toAll(a, 'host')
+        else if (a.do === 'open-board') toAll({ type: 'go', page: a.page ?? 'tasks', ...(a.task ? { task: a.task } : {}) })
+        else if (a.do === 'open-file') openFile(a)
+      },
+      log,
+    },
+  )
+
+  const fromPage = (client: Client | undefined, m: { type: string } & Record<string, unknown>) => {
+    if (m.type === 'ready') {
+      if (client) {
+        write(client, { type: 'engine', engine: engine.state })
+        write(client, editorInfo())
+      }
+    } else if (m.type === 'restart') return engine.restart()
+    else if (m.type === 'open-board') {
+      if (client) write(client, { type: 'go', page: typeof m.page === 'string' ? m.page : 'tasks', ...(typeof m.task === 'string' ? { task: m.task } : {}) })
+      return
+    } else if (m.type === 'pick-folder') {
+      if (client && typeof m.id === 'number') write(client, { type: 'reply', id: m.id, ok: true, text: '' })
+      return
+    } else if (m.type === 'web-confirmed') {
+      if (typeof m.id === 'number') engine.send({ op: 'confirmed', id: m.id, ok: m.ok === true })
+      return
+    } else if (EDITOR_ONLY.has(m.type)) return log(`${m.type}: only an editor can do that; ignored`)
+    engine.send({ op: 'webview', surface: 'panel', message: m })
+  }
+
+  let port = 0
+  const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`]
+  const cookieName = () => `symcc_web_${port}`
+
+  /** Why a request is refused, or undefined when it comes from this machine, from a page of this server, with the token. */
+  const refusal = (req: IncomingMessage, url: URL): string | undefined => {
+    const host = header(req, 'host')
+    if (!host || !hosts().includes(host.toLowerCase())) return 'wrong Host'
+    const origin = header(req, 'origin')
+    if (origin !== undefined && !hosts().some(h => origin.toLowerCase() === `http://${h}`)) return 'wrong Origin'
+    if (req.method === 'POST' && origin === undefined) return 'a POST with no Origin'
+    if (header(req, 'sec-fetch-site') === 'cross-site') return 'cross-site'
+    const given = url.searchParams.get('token') ?? cookie(req, cookieName()) ?? ''
+    if (!sameText(given, token)) return 'no token'
+    return undefined
+  }
+
+  const send = (res: ServerResponse, status: number, body: string | Uint8Array, type = 'text/plain; charset=utf-8', more: Record<string, string> = {}) => {
+    res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', ...more })
+    res.end(body)
+  }
+
+  const handle = async (req: IncomingMessage, res: ServerResponse) => {
+    let url: URL
+    try {
+      url = new URL(req.url ?? '/', 'http://127.0.0.1')
+    } catch {
+      return send(res, 400, 'bad request\n')
+    }
+    const why = refusal(req, url)
+    if (why) {
+      log(`refused ${req.method} ${url.pathname}: ${why}`)
+      return send(res, 403, 'forbidden\n')
+    }
+    const clientId = (url.searchParams.get('client') ?? '').slice(0, 64)
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+      const nonce = randomBytes(16).toString('base64')
+      const html = page.replaceAll('{{NONCE}}', nonce).replaceAll('{{TOKEN}}', token)
+      const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
+      return send(res, 200, html, 'text/html; charset=utf-8', {
+        'content-security-policy': csp,
+        'set-cookie': `${cookieName()}=${token}; HttpOnly; SameSite=Strict; Path=/`,
+      })
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/webview/')) {
+      let file: string
+      try {
+        file = resolve(webview, decodeURIComponent(url.pathname.slice('/webview/'.length)))
+      } catch {
+        return send(res, 400, 'bad path\n')
+      }
+      const type = TYPES[extname(file)]
+      if (!file.startsWith(webview + sep) || !type) return send(res, 404, 'not found\n')
+      const body = await readFile(file).catch(() => undefined)
+      return body ? send(res, 200, body, type) : send(res, 404, 'not found\n')
+    }
+    if (req.method === 'GET' && url.pathname === '/events') {
+      if (!clientId) return send(res, 400, 'no client\n')
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', connection: 'keep-alive' })
+      res.write(': symcc\n\n')
+      const client = { id: clientId, res }
+      clients.get(clientId)?.res.end()
+      clients.set(clientId, client)
+      res.on('close', () => {
+        if (clients.get(clientId) === client) clients.delete(clientId)
+      })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/post') {
+      const body = await new Promise<string | undefined>(done => {
+        let text = ''
+        let size = 0
+        req.on('data', chunk => {
+          size += chunk.length
+          if (size > MAX_POST) {
+            done(undefined)
+            req.destroy()
+          } else text += chunk.toString()
+        })
+        req.on('end', () => done(text))
+        req.on('error', () => done(undefined))
+      })
+      if (body === undefined) return send(res, 413, 'too large\n')
+      let m: unknown
+      try {
+        m = JSON.parse(body)
+      } catch {
+        return send(res, 400, 'not JSON\n')
+      }
+      if (!m || typeof m !== 'object' || Array.isArray(m) || typeof (m as { type?: unknown }).type !== 'string') return send(res, 400, 'not a message\n')
+      fromPage(clients.get(clientId), m as { type: string } & Record<string, unknown>)
+      return send(res, 204, '')
+    }
+    return send(res, 404, 'not found\n')
+  }
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch(e => {
+      log(`error: ${(e as Error).message}`)
+      try {
+        send(res, 500, 'error\n')
+      } catch {}
+    })
+  })
+  await new Promise<void>((done, fail) => {
+    server.on('error', fail)
+    server.listen(o.port ?? 0, '127.0.0.1', done)
+  })
+  const at = server.address()
+  port = typeof at === 'object' && at ? at.port : 0
+  const beat = setInterval(() => {
+    for (const c of clients.values()) c.res.write(': beat\n\n')
+  }, 25_000)
+  engine.start()
+
+  let closed: Promise<void> | undefined
+  const close = () =>
+    (closed ??= (async () => {
+      clearInterval(beat)
+      for (const c of clients.values()) c.res.end()
+      clients.clear()
+      await engine.stop()
+      await new Promise<void>(done => {
+        server.close(() => done())
+        server.closeAllConnections?.()
+      })
+    })())
+  return { url: `http://127.0.0.1:${port}/?token=${token}`, port, token, close }
+}
+
+function parseArgs(argv: string[]): WebOptions | string {
+  const o: WebOptions = { root: '', args: [] }
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    const value = () => {
+      const v = argv[++i]
+      if (v === undefined) throw new Error(`${a} needs a value`)
+      return v
+    }
+    if (a === '--root') o.root = value()
+    else if (a === '--port') o.port = Number(value())
+    else if (a === '--node') o.node = value()
+    else if (a === '--symcc') o.symcc = value()
+    else if (a === '--help' || a === '-h') return 'usage: bun src/hosts/web/serve-web.ts --root <project> [--port <n>] [--node <node>] [--symcc <folder>] [serve options]'
+    else if (a !== undefined) o.args!.push(a)
+  }
+  if (!o.root) return 'symcc web: --root <project> is needed'
+  if (o.port !== undefined && !(Number.isInteger(o.port) && o.port >= 0 && o.port < 65536)) return 'symcc web: --port takes a number from 0 to 65535'
+  return o
+}
+
+if ((import.meta as { main?: boolean }).main) {
+  let o: WebOptions | string
+  try {
+    o = parseArgs(process.argv.slice(2))
+  } catch (e) {
+    o = `symcc web: ${(e as Error).message}`
+  }
+  if (typeof o === 'string') {
+    process.stderr.write(`${o}\n`)
+    process.exit(o.startsWith('usage') ? 0 : 2)
+  }
+  const web = await startWebServer(o)
+  process.stdout.write(`symcc board for ${o.root}: ${web.url}\n`)
+  const stop = () => void web.close().then(() => process.exit(0))
+  process.on('SIGINT', stop)
+  process.on('SIGTERM', stop)
+}
